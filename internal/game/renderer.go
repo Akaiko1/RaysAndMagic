@@ -182,6 +182,7 @@ type Renderer struct {
 	goldSprites         map[*ebiten.Image][]goldSprite // shaded copies per source frame
 	goldBySprite        map[string]float32             // spriteGoldStrength's table
 	goldBySpriteOf      *monster.MonsterYAMLConfig     // the catalog goldBySprite was built from
+	goldLook            *goldLookPack                  // graphics.gold_reflection's look, packed once
 	treeSpatial         renderSpatialIndex
 	propSpatial         renderSpatialIndex
 	loadDiagnostics     renderLoadDiagnostics
@@ -3388,42 +3389,48 @@ func (s *UnifiedSpriteRenderData) paintDepth() float64 {
 	return s.depthPerp - s.paintAhead
 }
 
-func compareUnifiedSprites(a, b UnifiedSpriteRenderData) int {
-	if c := cmp.Compare(b.paintDepth(), a.paintDepth()); c != 0 {
-		return c
+// paintDepthTie is how far apart, in world pixels, two painter depths may lie
+// and still be one depth. Geometry that is level in depth (a view along a grid
+// axis, as turn-based mode always has, puts a column of tile-centred scenery
+// and the paired arms of every cross at one depth) comes out of the float
+// maths a few last bits apart, and those bits change with each camera
+// position: compared exactly, such pairs swap back and forth while the party
+// glides. Far below any visible depth difference.
+//
+// The tie is not transitive: objects strung 1e-6 apart in a chain may order
+// differently from frame to frame. Only depths that close can, and no draw
+// shows which of them is in front. Rounding depths to a grid would be
+// transitive but splits a level group whenever its float bits straddle a grid
+// line, which brings the swapping back.
+const paintDepthTie = 1e-6
+
+// comparePaintDepth orders two painter depths: negative when a is farther and
+// paints first, zero when they lie within paintDepthTie.
+func comparePaintDepth(a, b float64) int {
+	if math.Abs(a-b) <= paintDepthTie {
+		return 0
 	}
-	// Monsters pulled onto one key keep their own depth order.
-	if c := cmp.Compare(b.depthPerp, a.depthPerp); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.tileY, b.tileY); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.tileX, b.tileX); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.screenX, b.screenX); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.treeArmIndex, b.treeArmIndex)
+	return cmp.Compare(b, a)
 }
 
-// spritePaintKey is what compareUnifiedSprites reads of a sprite, with its
-// place in the collected list.
+// spritePaintKey is what the painter order reads of a sprite, with its place
+// in the collected list.
 type spritePaintKey struct {
 	paint, depth               float64
 	tileY, tileX, screenX, arm int
 	index                      int
 }
 
-// compareSpritePaintKeys orders keys as compareUnifiedSprites orders their
-// sprites; the place in the list settles what that leaves equal, as a stable
-// sort would.
+// compareSpritePaintKeys is the painter order, far to near. What the depths
+// leave equal is settled by the tile, the screen column, the arm and the place
+// in the list: a move without a turn reverses none of them, since two objects
+// at one depth keep their left-to-right order.
 func compareSpritePaintKeys(a, b spritePaintKey) int {
-	if c := cmp.Compare(b.paint, a.paint); c != 0 {
+	if c := comparePaintDepth(a.paint, b.paint); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(b.depth, a.depth); c != 0 {
+	// Monsters pulled onto one key keep their own depth order.
+	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(a.tileY, b.tileY); c != 0 {
@@ -3441,10 +3448,10 @@ func compareSpritePaintKeys(a, b spritePaintKey) int {
 	return cmp.Compare(a.index, b.index)
 }
 
-// sortSpritesForPainting returns the sprites back to front, in the order a
-// stable sort by compareUnifiedSprites gives. It sorts small keys and moves
-// each sprite record once: a record is several hundred bytes, and the sort
-// used to copy two per comparison.
+// sortSpritesForPainting returns the sprites back to front by
+// compareSpritePaintKeys. It sorts small keys and moves each sprite record
+// once: a record is several hundred bytes, and the sort used to copy two per
+// comparison.
 func (r *Renderer) sortSpritesForPainting(sprites []UnifiedSpriteRenderData) []UnifiedSpriteRenderData {
 	keys := r.spritePaintKeys[:0]
 	for i := range sprites {
@@ -3843,12 +3850,11 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectTileCurtains(sprites)
 
 	// Sort all sprites by depth (back to front). Depth ties are REAL and
-	// common: a row of trees seen head-on at range collapses to identical
-	// depthPerp (the per-tile difference underflows float64), and an unstable
-	// order there reshuffles every frame - overlapping crossed standees
-	// flicker and a distant treeline visibly shudders as silhouettes
-	// alternate. Tie-break by stable identity, with the collected order
-	// covering identity-less entries (monsters, NPCs).
+	// common: a view along a grid axis puts rows of scenery and the paired
+	// arms of every cross at one depth, a few float bits apart that change
+	// with the camera (paintDepthTie). Ordered by those bits, overlapping
+	// crosses flicker and a treeline shudders. Ties break by stable identity,
+	// with the collected order covering identity-less entries (monsters, NPCs).
 	sprites = r.sortSpritesForPainting(sprites)
 
 	// Update buffer for next frame
@@ -4398,16 +4404,14 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 	r.drawMonsterHeadBadges(screen, s, screenY, v)
 	r.drawAdditionalMonsterStatusFX(screen, s, screenY, v)
 	r.drawMonsterSpellVisuals(screen, s, screenY)
-	// Head-anchored glyphs hide behind terrain like the head badges, and each
-	// monster runs its own phase.
-	if r.monsterAnchorVisible(s) {
-		phase := float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
-		if s.monster.Stun.Active() {
-			r.drawMonsterStunStars(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), phase)
-		}
-		if s.monster.PoisonedFramesRemaining > 0 {
-			r.drawMonsterPoisonBubbles(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), phase)
-		}
+	// Glyphs hide behind terrain like the head badges, and each monster runs
+	// its own phase.
+	phase := float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
+	if s.monster.Stun.Active() {
+		r.drawMonsterStunStars(screen, s, float64(screenY), phase)
+	}
+	if s.monster.PoisonedFramesRemaining > 0 {
+		r.drawMonsterPoisonBubbles(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), s.depthPerp, phase)
 	}
 	if s.monster.BurnFramesRemaining > 0 {
 		r.drawMonsterBurnFlames(screen, s)
@@ -4419,9 +4423,10 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 const poisonBubbleSeconds = 0.6
 
 // drawMonsterPoisonBubbles rises a column of small green bubbles past a
-// poisoned monster - the world-space sibling of the character HUD's
-// drawCardPoisonBubbles (ui_hud.go).
-func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, phase float64) {
+// poisoned monster at depth - the world-space sibling of the character HUD's
+// drawCardPoisonBubbles (ui_hud.go). They rise from the feet, so each bubble
+// takes its own wall test: behind a low wall only those above its top show.
+func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, depth, phase float64) {
 	r.statusGlyphs.reset()
 	defer r.statusGlyphs.flush(screen)
 	t := r.game.worldSeconds() + phase
@@ -4437,6 +4442,9 @@ func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY,
 			continue
 		}
 		rad := float32(spriteSize * (0.015 + 0.02*phase)) // swells as it rises
+		if !r.cueSpanVisible(depth, bx, 2*float64(rad), by+float64(rad), false) {
+			continue
+		}
 		r.statusGlyphs.circle(bx, by, float64(rad), color.RGBA{70, 210, 90, a})
 	}
 }
@@ -4455,12 +4463,6 @@ func (r *Renderer) drawMonsterBurnFlames(screen *ebiten.Image, s UnifiedSpriteRe
 			.16, auraRiseFraction*monsterFlameRiseMultiplier, maxDepth, flameBaseAlpha,
 			flameCoreColor, salt, i, firePlumeTongues)
 	}
-}
-
-// monsterAnchorVisible: the monster's screen column shows it in front of the
-// terrain - the gate for every glyph anchored on its sprite.
-func (r *Renderer) monsterAnchorVisible(s UnifiedSpriteRenderData) bool {
-	return s.screenX >= 0 && s.screenX < len(r.game.depthBuffer) && s.depthPerp < r.game.depthBuffer[s.screenX]
 }
 
 // fxSaltSeconds is one step of a monsterFXSalt phase offset: one tick of the
@@ -4496,12 +4498,19 @@ func stunStarRingGeometry(proj paniniProjection, centerX, topY, spriteSize float
 // drawMonsterStunStars wheels a ring of twinkling four-point stars above a
 // stunned monster - the world-space sibling of the character HUD's
 // drawCardStunStars (ui_hud.go), same visual, anchored over a monster sprite
-// instead of a portrait card.
-func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, centerX, topY, spriteSize, phase float64) {
+// instead of a portrait card. The ring hides behind a wall reaching above its
+// lowest row.
+func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRenderData, topY, phase float64) {
+	centerX, spriteSize := float64(s.screenX), float64(s.spriteSize)
+	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, topY, spriteSize)
+	armBase, armTwinkle := spriteSize*0.02, spriteSize*0.03
+	arm := armBase + armTwinkle // a star's longest reach past the ring
+	if !r.cueSpanVisible(s.depthPerp, centerX, 2*(rx+arm), cy+ry+arm, false) {
+		return
+	}
 	r.statusGlyphs.reset()
 	defer r.statusGlyphs.flush(screen)
-	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, topY, spriteSize)
-	stunStarGlyphs(r.game.worldSeconds()+phase, centerX, cy, rx, ry, spriteSize*0.02, spriteSize*0.03,
+	stunStarGlyphs(r.game.worldSeconds()+phase, centerX, cy, rx, ry, armBase, armTwinkle,
 		r.statusGlyphs.line, r.statusGlyphs.circle)
 }
 

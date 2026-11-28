@@ -370,6 +370,8 @@ type Monster3D struct {
 	FaceAccX         float64 // Render-only: accumulated per-tick WALK displacement since the last facing commit (band snaps / teleports excluded)
 	FaceAccY         float64
 	GleamTravel      float64          // Render-only: distance the drawn body has walked (gold_reflection gleam)
+	GleamStruck      float64          // Render-only: strikes the drawn body has made, in passes (gold_reflection gleam)
+	GleamStrikeLast  float64          // Render-only: the strike progress last drawn
 	GleamX, GleamY   float64          // Render-only: where the body was last drawn
 	GleamSeen        bool             // Render-only: GleamX, GleamY hold a drawn position
 	GleamPhase       float64          // Render-only: the gleam phase last drawn, kept by the corpse

@@ -29,6 +29,7 @@ func TestWalkablePropFadeSettings(t *testing.T) {
 		change func(*WalkablePropFadeConfig)
 	}{
 		{"to_tiles", func(c *WalkablePropFadeConfig) { c.ToTiles = 0 }},
+		{"to_tiles", func(c *WalkablePropFadeConfig) { c.ToTiles = WalkablePropFadeMinToTiles - 0.01 }},
 		{"to_tiles", func(c *WalkablePropFadeConfig) { c.ToTiles = c.FromTiles }},
 		{"to_tiles", func(c *WalkablePropFadeConfig) { c.ToTiles = math.NaN() }},
 		{"from_tiles", func(c *WalkablePropFadeConfig) { c.FromTiles = WalkablePropFadeMaxTiles + 1 }},

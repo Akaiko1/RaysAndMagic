@@ -89,11 +89,6 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	if !designated && badges == 0 && summoner == nil && !catalysis {
 		return
 	}
-	// Hide the markers when their anchor is behind terrain, including a partly
-	// visible monster peeking from a doorway. The normal sprite pass owns FOV.
-	if !r.monsterAnchorVisible(s) {
-		return
-	}
 	radius := float32(min(14, max(9, s.spriteSize/12)))
 	type headBadge struct {
 		radius float32
@@ -136,6 +131,12 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		} else {
 			y = max(y, float32(cy)+extent+tallest+5)
 		}
+	}
+	// Hide the row where terrain covers any of it, including a partly visible
+	// monster peeking from a doorway; above a low wall's top it shows. The
+	// normal sprite pass owns FOV.
+	if !r.cueSpanVisible(s.depthPerp, float64(s.screenX), float64(width-gap), float64(y+tallest), false) {
+		return
 	}
 	for _, b := range row {
 		r.drawWorldHeadBadge(screen, b.key, x+b.radius, y, b.radius, b.draw)

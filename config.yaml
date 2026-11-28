@@ -673,7 +673,7 @@ graphics:
   # props stay drawn.
   walkable_prop_fade:
     from_tiles: 2.0  # fully drawn from this far out (above 0, at most 6)
-    to_tiles: 1.0    # gone at this distance and closer (above 0, below from_tiles)
+    to_tiles: 1.0    # gone at this distance and closer (at least 0.71, as the party's own tile draws no scenery; below from_tiles)
 
   # Corner lights of maps with wall_torches: true (map_configs.yaml); the map's
   # wall_torch_style picks a torch or a paper lantern.
@@ -696,9 +696,28 @@ graphics:
 
   # The gleam on monsters with gold_reflection (monsters.yaml) crosses the body
   # once per strike, once per half turn around it, and once per this many tiles
-  # it walks.
+  # it walks. The rest is the metal itself: a metal shows what it reflects,
+  # tinted gold. The painted brightness picks a colour on the ramp, so the ramp
+  # ends in yellow, never white. The light stands to the party's left.
   gold_reflection:
     tiles_per_pass: 1.5  # above 0
+    ramp:                # exactly 6 stops; display-space RGB 0-1, positions rise from 0 to 1
+      - {at: 0.00, color: [0.07, 0.022, 0.006]}  # folds where the body reflects itself
+      - {at: 0.22, color: [0.32, 0.12, 0.015]}
+      - {at: 0.44, color: [0.66, 0.34, 0.03]}    # orange in the shade
+      - {at: 0.66, color: [0.90, 0.58, 0.07]}
+      - {at: 0.85, color: [1.00, 0.76, 0.14]}    # saturated yellow in the light
+      - {at: 1.00, color: [1.00, 0.86, 0.30]}
+    paint_black: 0.10    # painted brightness at the ramp's dark end (0-1, below paint_white)
+    paint_white: 0.92    # painted brightness at its light end (at most 1)
+    contrast: 0.6        # share of an S-curve on that brightness: metal has few mid-tones (0-1)
+    side_light: 0.10     # how far the light lifts the left side's mid-tones and lowers the right's (0-1)
+    band_across: 0.9     # gleams across the body's width
+    band_tilt: 0.5       # lean of a gleam down the body
+    band_bend: 0.55      # how far the painted light bends a gleam, in periods: it follows the forms
+    band_swing: 0.16     # how far a gleam moves the mid-tones along the ramp (0-1)
+    glint: 0.10          # extra lift at a gleam's crest, on lit forms only (0-1)
+    metal_green_red: [0.40, 0.52]  # green/red of the paint: below the first it stays paint (red eyes), above the second it is gold
 
   # Distance effects
   brightness_min: 0.3

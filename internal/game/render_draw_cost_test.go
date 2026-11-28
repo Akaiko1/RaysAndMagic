@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"math"
 	"math/rand"
 	"os"
@@ -11,6 +12,27 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
+
+// compareUnifiedSprites restates the painter order on whole records: the
+// oracle for the key sort, and the order of hand-built scenes in tests.
+func compareUnifiedSprites(a, b UnifiedSpriteRenderData) int {
+	if c := comparePaintDepth(a.paintDepth(), b.paintDepth()); c != 0 {
+		return c
+	}
+	if c := comparePaintDepth(a.depthPerp, b.depthPerp); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.tileY, b.tileY); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.tileX, b.tileX); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.screenX, b.screenX); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.treeArmIndex, b.treeArmIndex)
+}
 
 // The painter sort reorders keys, not sprite records. Its order must be the
 // stable sort by compareUnifiedSprites, ties and all: an order that differed

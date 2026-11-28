@@ -72,6 +72,12 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 		{"width_px: 5", "width_px: 0", "graphics.monster.hover_halo.width_px"},
 		{"from_tiles: 2.0", "from_tiles: 9.0", "graphics.walkable_prop_fade.from_tiles"},
 		{"cross_flip_blend_deg: 3", "cross_flip_blend_deg: 31", "graphics.standee.cross_flip_blend_deg"},
+		{"to_tiles: 1.0", "to_tiles: 0.5", "graphics.walkable_prop_fade.to_tiles"},
+		{"- {at: 1.00, color: [1.00, 0.86, 0.30]}", "", "graphics.gold_reflection.ramp"},
+		{"{at: 0.44,", "{at: 0.10,", "graphics.gold_reflection.ramp[2].at"},
+		{"paint_black: 0.10", "paint_black: 0.95", "graphics.gold_reflection.paint_black"},
+		{"glint: 0.10", "glint: 2", "graphics.gold_reflection.glint"},
+		{"[0.40, 0.52]", "[0.52, 0.40]", "graphics.gold_reflection.metal_green_red"},
 	} {
 		if !strings.Contains(string(shipped), tt.good) {
 			t.Fatalf("config.yaml no longer has %q", tt.good)

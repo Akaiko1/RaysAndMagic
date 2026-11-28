@@ -1331,20 +1331,100 @@ func (c WallTorchRenderConfig) Validate() error {
 	return nil
 }
 
+// GoldRampStops is how many colours the gold ramp holds: the GoldRamp
+// uniform of gold_reflection.kageinc has exactly this many.
+const GoldRampStops = 6
+
+// GoldRampStop is one colour of the gold ramp: Color, display-space RGB 0-1,
+// at ramp position At.
+type GoldRampStop struct {
+	At    float64    `yaml:"at"`
+	Color [3]float64 `yaml:"color"`
+}
+
 // GoldReflectionRenderConfig: the gleam on a gold monster crosses its body
 // once per strike, once per half turn around it, and once per TilesPerPass
-// tiles it walks.
+// tiles it walks. The rest is the metal's look (gold_reflection.kageinc).
 type GoldReflectionRenderConfig struct {
-	TilesPerPass float64 `yaml:"tiles_per_pass"`
+	TilesPerPass  float64        `yaml:"tiles_per_pass"`
+	Ramp          []GoldRampStop `yaml:"ramp"`
+	PaintBlack    float64        `yaml:"paint_black"`
+	PaintWhite    float64        `yaml:"paint_white"`
+	Contrast      float64        `yaml:"contrast"`
+	SideLight     float64        `yaml:"side_light"`
+	BandAcross    float64        `yaml:"band_across"`
+	BandTilt      float64        `yaml:"band_tilt"`
+	BandBend      float64        `yaml:"band_bend"`
+	BandSwing     float64        `yaml:"band_swing"`
+	Glint         float64        `yaml:"glint"`
+	MetalGreenRed [2]float64     `yaml:"metal_green_red"`
 }
 
 func DefaultGoldReflectionRenderConfig() GoldReflectionRenderConfig {
-	return GoldReflectionRenderConfig{TilesPerPass: 1.5}
+	return GoldReflectionRenderConfig{
+		TilesPerPass: 1.5,
+		Ramp: []GoldRampStop{
+			{0, [3]float64{0.07, 0.022, 0.006}},
+			{0.22, [3]float64{0.32, 0.12, 0.015}},
+			{0.44, [3]float64{0.66, 0.34, 0.03}},
+			{0.66, [3]float64{0.90, 0.58, 0.07}},
+			{0.85, [3]float64{1.00, 0.76, 0.14}},
+			{1, [3]float64{1.00, 0.86, 0.30}},
+		},
+		PaintBlack: 0.10, PaintWhite: 0.92, Contrast: 0.6, SideLight: 0.10,
+		BandAcross: 0.9, BandTilt: 0.5, BandBend: 0.55, BandSwing: 0.16, Glint: 0.10,
+		MetalGreenRed: [2]float64{0.40, 0.52},
+	}
 }
 
 func (c GoldReflectionRenderConfig) Validate() error {
+	const key = "graphics.gold_reflection."
 	if !(c.TilesPerPass > 0) {
-		return fmt.Errorf("graphics.gold_reflection.tiles_per_pass: %v must be above 0", c.TilesPerPass)
+		return fmt.Errorf(key+"tiles_per_pass: %v must be above 0", c.TilesPerPass)
+	}
+	if len(c.Ramp) != GoldRampStops {
+		return fmt.Errorf(key+"ramp: %d stops, want %d", len(c.Ramp), GoldRampStops)
+	}
+	last := len(c.Ramp) - 1
+	for i, stop := range c.Ramp {
+		switch {
+		case i == 0 && stop.At != 0:
+			return fmt.Errorf(key+"ramp[0].at: %v must be 0", stop.At)
+		case i == last && stop.At != 1:
+			return fmt.Errorf(key+"ramp[%d].at: %v must be 1", i, stop.At)
+		case i > 0 && !(stop.At > c.Ramp[i-1].At):
+			return fmt.Errorf(key+"ramp[%d].at: %v must be above the stop before it (%v)", i, stop.At, c.Ramp[i-1].At)
+		}
+		for _, v := range stop.Color {
+			if !(v >= 0 && v <= 1) {
+				return fmt.Errorf(key+"ramp[%d].color: %v must lie in [0, 1]", i, stop.Color)
+			}
+		}
+	}
+	if !(c.PaintBlack >= 0 && c.PaintBlack < c.PaintWhite) {
+		return fmt.Errorf(key+"paint_black: %v must be at least 0 and below paint_white (%v)", c.PaintBlack, c.PaintWhite)
+	}
+	if !(c.PaintWhite <= 1) {
+		return fmt.Errorf(key+"paint_white: %v must be at most 1", c.PaintWhite)
+	}
+	for _, f := range []struct {
+		name  string
+		value float64
+	}{{"contrast", c.Contrast}, {"side_light", c.SideLight}, {"band_swing", c.BandSwing}, {"glint", c.Glint}} {
+		if !(f.value >= 0 && f.value <= 1) {
+			return fmt.Errorf(key+"%s: %v must lie in [0, 1]", f.name, f.value)
+		}
+	}
+	for _, f := range []struct {
+		name  string
+		value float64
+	}{{"band_across", c.BandAcross}, {"band_tilt", c.BandTilt}, {"band_bend", c.BandBend}} {
+		if math.IsNaN(f.value) || math.IsInf(f.value, 0) {
+			return fmt.Errorf(key+"%s: %v must be a finite number", f.name, f.value)
+		}
+	}
+	if from, to := c.MetalGreenRed[0], c.MetalGreenRed[1]; !(from >= 0 && from < to) {
+		return fmt.Errorf(key+"metal_green_red: %v must rise from at least 0", c.MetalGreenRed)
 	}
 	return nil
 }
@@ -1361,6 +1441,12 @@ type WalkablePropFadeConfig struct {
 // scenery the party is not walking through.
 const WalkablePropFadeMaxTiles = 6
 
+// WalkablePropFadeMinToTiles is how far a tile's centre can lie from a party
+// standing on that tile (its corner, half the diagonal). Scenery on the
+// party's own tile is not drawn, so the fade must end before the party steps
+// on, or the prop vanishes at once.
+const WalkablePropFadeMinToTiles = math.Sqrt2 / 2
+
 func DefaultWalkablePropFadeConfig() WalkablePropFadeConfig {
 	return WalkablePropFadeConfig{FromTiles: 2, ToTiles: 1}
 }
@@ -1369,8 +1455,9 @@ func (c WalkablePropFadeConfig) Validate() error {
 	if !(c.FromTiles > 0 && c.FromTiles <= WalkablePropFadeMaxTiles) {
 		return fmt.Errorf("graphics.walkable_prop_fade.from_tiles: %v is outside (0, %d]", c.FromTiles, WalkablePropFadeMaxTiles)
 	}
-	if !(c.ToTiles > 0 && c.ToTiles < c.FromTiles) {
-		return fmt.Errorf("graphics.walkable_prop_fade.to_tiles: %v must be above 0 and below from_tiles (%v)", c.ToTiles, c.FromTiles)
+	if !(c.ToTiles >= WalkablePropFadeMinToTiles && c.ToTiles < c.FromTiles) {
+		return fmt.Errorf("graphics.walkable_prop_fade.to_tiles: %v must be at least %.2f (the party's own tile draws no scenery) and below from_tiles (%v)",
+			c.ToTiles, WalkablePropFadeMinToTiles, c.FromTiles)
 	}
 	return nil
 }

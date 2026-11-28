@@ -256,7 +256,7 @@ func (r *Renderer) collectWorldModels() {
 	// Sort small indices instead of thousands of full scene sprite records.
 	// Equal-depth faces retain their authored order deterministically.
 	slices.SortFunc(m.order, func(a, b int) int {
-		if c := cmp.Compare(m.faces[b].depth, m.faces[a].depth); c != 0 {
+		if c := comparePaintDepth(m.faces[a].depth, m.faces[b].depth); c != 0 {
 			return c
 		}
 		return cmp.Compare(a, b)
@@ -265,13 +265,14 @@ func (r *Renderer) collectWorldModels() {
 
 // Merge the face stream with the sprite painter, flushing only at an actual
 // scenery/actor boundary. Transparent openings retain the correct background.
+// A face level with the sprite in depth paints first.
 func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, depth float64) {
 	m := &r.worldMesh
-	if m.nextFace >= len(m.order) || m.faces[m.order[m.nextFace]].depth < depth {
+	if m.nextFace >= len(m.order) || comparePaintDepth(m.faces[m.order[m.nextFace]].depth, depth) > 0 {
 		return
 	}
 	r.flushAuraCurtains(dst)
-	for m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].depth >= depth {
+	for m.nextFace < len(m.order) && comparePaintDepth(m.faces[m.order[m.nextFace]].depth, depth) <= 0 {
 		if len(m.vertices) > 60000 {
 			r.flushWorldFaces(dst)
 		}

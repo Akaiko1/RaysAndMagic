@@ -780,7 +780,10 @@ func (r *Renderer) drawStandeeIntoLayer(layer, screen *ebiten.Image, slab stande
 	if band.Empty() {
 		return band
 	}
-	layer.SubImage(band).(*ebiten.Image).Clear()
+	// Bands move every frame: a cached SubImage per band would pile up.
+	part := layer.RecyclableSubImage(band)
+	part.Clear()
+	part.Recycle()
 	r.drawStandeeSlabColumns(layer, slab, minX, maxX)
 	return band
 }
@@ -799,7 +802,9 @@ func (r *Renderer) drawStandeeFadeLayer(screen *ebiten.Image, slab standeeSlab, 
 	var op ebiten.DrawImageOptions
 	op.GeoM.Translate(float64(band.Min.X), float64(band.Min.Y))
 	op.ColorScale.Scale(a, a, a, a) // premultiplied colour fades in all four
-	screen.DrawImage(layer.SubImage(band).(*ebiten.Image), &op)
+	part := layer.RecyclableSubImage(band)
+	screen.DrawImage(part, &op)
+	part.Recycle()
 }
 
 // drawStandeeFlipBlend draws a crossed plane near edge-on as both readings of
@@ -836,11 +841,14 @@ func (r *Renderer) drawStandeeFlipBlend(screen *ebiten.Image, slab standeeSlab, 
 		opts.Uniforms = map[string]any{"Weight": make([]float32, 1)}
 	}
 	opts.Uniforms["Weight"].([]float32)[0] = slab.flipBlend
-	opts.Images[0] = mainLayer.SubImage(band).(*ebiten.Image)
-	opts.Images[1] = otherLayer.SubImage(band).(*ebiten.Image)
+	mainPart, otherPart := mainLayer.RecyclableSubImage(band), otherLayer.RecyclableSubImage(band)
+	opts.Images[0], opts.Images[1] = mainPart, otherPart
 	opts.GeoM.Reset()
 	opts.GeoM.Translate(float64(band.Min.X), float64(band.Min.Y))
 	screen.DrawRectShader(band.Dx(), band.Dy(), shader, opts)
+	opts.Images[0], opts.Images[1] = nil, nil
+	mainPart.Recycle()
+	otherPart.Recycle()
 }
 
 // releaseStandeeLayers frees the fade and flip-blend targets.
@@ -1566,7 +1574,7 @@ func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab,
 	}
 	opts.Uniforms["Horizon"].([]float32)[0] = float32(r.game.viewHorizon())
 	opts.Uniforms["Fade"].([]float32)[0] = slab.fade
-	setStandeeGold(opts, slab.gold)
+	r.setStandeeGold(opts, slab.gold)
 	opts.Blend = ebiten.BlendSourceOver
 	opts.Images[0] = stickerMips.levels[0]
 	opts.Images[1] = stickerMips.levels[mipLevel]
@@ -1749,7 +1757,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 		opts.Images[2] = stickerMips.levels[nextMipLevel]
 		opts.Images[3] = coreMips.levels[coreMipLevel]
 	}
-	setStandeeGold(opts, slab.gold)
+	r.setStandeeGold(opts, slab.gold)
 	opts.Blend = ebiten.BlendSourceOver
 
 	if filtered {
@@ -2270,7 +2278,7 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 		// A handful of arms: an inline insertion sort avoids sort.Slice's
 		// reflection/closure allocation in every crossed tree every frame.
 		for i := 1; i < count; i++ {
-			for j := i; j > 0 && arms[j-1].depth < arms[j].depth; j-- {
+			for j := i; j > 0 && comparePaintDepth(arms[j-1].depth, arms[j].depth) > 0; j-- {
 				arms[j-1], arms[j] = arms[j], arms[j-1]
 			}
 		}

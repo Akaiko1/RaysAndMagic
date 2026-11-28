@@ -370,6 +370,79 @@ func TestCrossedTreeArmsInterleaveWithAdjacentStandee(t *testing.T) {
 	}
 }
 
+// A move without a turn shifts every depth alike, so the painter order must
+// not change anywhere along it. A view along a grid axis (turn-based mode
+// always has one) puts the paired arms of each cross, and the arms of crosses
+// side by side, at one depth: the crossings of a 2x2 boulder block blinked
+// while the party glided toward it, as float noise reordered them each frame.
+func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
+	cfg := loadTestConfig(t)
+	previous := world.GlobalTileManager
+	t.Cleanup(func() { world.GlobalTileManager = previous })
+	tm := world.NewTileManager(cfg.Graphics.SizeClasses)
+	if err := tm.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	world.GlobalTileManager = tm
+	boulder, ok := tm.GetTileTypeFromKey("sakura_moss_outcrop")
+	if !ok || !tileIsNaturalCross(boulder) {
+		t.Fatal("missing tree-class cross fixture")
+	}
+	const size = 40
+	g := newTestGame(cfg, newTestWorldSized(cfg, size, size))
+	g.camera.ViewDist = cfg.GetViewDistance()
+	g.renderHelper = NewRenderingHelper(g)
+	r := &Renderer{game: g}
+	ts := float64(cfg.GetTileSize())
+	viewDistSq := g.camera.ViewDist * g.camera.ViewDist
+
+	type armID struct{ x, y, arm int }
+	order := func() []armID {
+		var sprites []UnifiedSpriteRenderData
+		dirX, dirY := math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
+		for _, tile := range [][2]int{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
+			tx, ty := 20+tile[0], 20+tile[1]
+			td := TransparentSpriteData{tileX: tx, tileY: ty, tileType: boulder}
+			td.worldX, td.worldY = TileCenterFromTile(tx, ty, ts)
+			if s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, dirX, dirY, viewDistSq); ok {
+				sprites = append(sprites, s)
+			}
+		}
+		sprites = r.splitCrossedTreesForPainterOrder(sprites, 0, len(sprites))
+		var ids []armID
+		for _, s := range r.sortSpritesForPainting(sprites) {
+			ids = append(ids, armID{s.tileX, s.tileY, s.treeArmIndex})
+		}
+		return ids
+	}
+	// The block sits ahead on the camera's own row; the camera glides one tile
+	// toward it, then one tile across, through the fractional glide positions.
+	for k := 0; k < 4; k++ {
+		angle := float64(k) * math.Pi / 2
+		fx, fy := math.Round(math.Cos(angle)), math.Round(math.Sin(angle))
+		startX := 20.5 - 6*fx
+		startY := 20.5 - 6*fy
+		g.camera.Angle = angle
+		var want []armID
+		for _, move := range [][2]float64{{fx, fy}, {-fy, fx}} {
+			for step := 0; step <= 32; step++ {
+				f := float64(step) / 32
+				g.camera.X, g.camera.Y = (startX+move[0]*f)*ts, (startY+move[1]*f)*ts
+				got := order()
+				if len(got) != 16 {
+					t.Fatalf("facing %d deg: %d arms collected, want 16", k*90, len(got))
+				}
+				if want == nil {
+					want = got
+				} else if !slices.Equal(got, want) {
+					t.Fatalf("facing %d deg, camera %.3f,%.3f: painter order\n%v\nwant\n%v",
+						k*90, g.camera.X/ts, g.camera.Y/ts, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestStandeeMipBlendIsContinuousAcrossLevels(t *testing.T) {
 	tests := []struct {
 		name      string

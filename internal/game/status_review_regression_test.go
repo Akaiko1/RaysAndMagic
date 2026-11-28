@@ -257,7 +257,7 @@ func TestStatusReviewBatchedGeometry(t *testing.T) {
 				t.Fatalf("%s: badge=%v but %d paths", e.key, badge, b.used)
 			}
 		}
-		c.visible = func(float64, float64) bool { return false }
+		c.visible = func(float64, float64, float64) bool { return false }
 		b.used = 0
 		c.build(visualRoot | visualSlow | visualCharm)
 		if b.used != 0 {

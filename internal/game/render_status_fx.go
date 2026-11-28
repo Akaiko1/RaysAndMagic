@@ -235,8 +235,8 @@ func (g *MMGame) partyConditionLabels(m *character.MMCharacter) (full, short str
 type statusCanvas struct {
 	dst        *ebiten.Image
 	x, y, w, h float64
-	clock      float64 // seconds
-	visible    func(centerX, width float64) bool
+	clock      float64                                   // seconds
+	visible    func(centerX, width, bottom float64) bool // a primitive's span and lowest row
 	batch      *statusPathBatch
 	world      *worldStatusBatch
 }
@@ -289,7 +289,7 @@ func (c statusCanvas) stroke(x1, y1, x2, y2, width float64, col color.RGBA) {
 	x1, x2 = c.x+x1*c.w, c.x+x2*c.w
 	y1, y2 = c.y+y1*c.h, c.y+y2*c.h
 	px := max(1, min(3, width*min(c.w, c.h)))
-	if c.visible != nil && !c.visible((x1+x2)/2, math.Abs(x2-x1)+px+1) {
+	if c.visible != nil && !c.visible((x1+x2)/2, math.Abs(x2-x1)+px+1, max(y1, y2)+px/2+1) {
 		return
 	}
 	for _, paint := range []struct {
@@ -310,7 +310,7 @@ func (c statusCanvas) stroke(x1, y1, x2, y2, width float64, col color.RGBA) {
 
 func (c statusCanvas) dot(x, y, rad float64, col color.RGBA) {
 	x, y, rad = c.x+x*c.w, c.y+y*c.h, max(0.8, min(c.w, c.h)*rad)
-	if c.visible != nil && !c.visible(x, rad*2+1) {
+	if c.visible != nil && !c.visible(x, rad*2+1, y+rad+1) {
 		return
 	}
 	for _, paint := range []struct {
@@ -340,7 +340,7 @@ func (c statusCanvas) diamond(x, y, rx, ry float64, col color.RGBA) {
 // A faceted chip has a solid dark body and a lit edge; unlike a glyph, it reads
 // as material circling the actor. Roots use the same primitive for small leaves.
 func (c statusCanvas) chip(x, y, rx, ry float64, col color.RGBA) {
-	if c.visible != nil && !c.visible(c.x+x*c.w, rx*c.w*2+2) {
+	if c.visible != nil && !c.visible(c.x+x*c.w, rx*c.w*2+2, c.y+(y+ry)*c.h+1) {
 		return
 	}
 	fill := color.RGBA{col.R / 3, col.G / 3, col.B / 3, col.A}
@@ -361,11 +361,12 @@ func (c statusCanvas) chip(x, y, rx, ry float64, col color.RGBA) {
 // fillTriangle paints hourglass sand in normalized actor coordinates.
 func (c statusCanvas) fillTriangle(col color.RGBA, a, b, d [2]float64) {
 	pts := [3][2]float64{a, b, d}
-	lo, hi := math.Inf(1), math.Inf(-1)
+	lo, hi, bottom := math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, q := range pts {
 		lo, hi = min(lo, c.x+q[0]*c.w), max(hi, c.x+q[0]*c.w)
+		bottom = max(bottom, c.y+q[1]*c.h)
 	}
-	if c.visible != nil && !c.visible((lo+hi)/2, hi-lo+1) {
+	if c.visible != nil && !c.visible((lo+hi)/2, hi-lo+1, bottom) {
 		return
 	}
 	if c.world != nil {
@@ -647,7 +648,7 @@ func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s Unified
 	c := statusCanvas{dst: screen, x: float64(s.screenX) - width/2, y: top, w: width, h: bottom - top,
 		world:   &r.statusGlyphs,
 		clock:   r.game.worldSeconds() + float64(monsterFXSalt(s.monster.ID))*fxSaltSeconds,
-		visible: func(x, w float64) bool { return r.statusFxSpanVisible(depth, x, w) }}
+		visible: func(x, w, bottom float64) bool { return r.statusFxSpanVisible(depth, x, w, bottom) }}
 	c.draw(v)
 }
 
@@ -659,11 +660,20 @@ func statusCueSpan(proj paniniProjection, x, headY, size, viewBottom float64) (t
 	return max(proj.sourceEdgeY(left, right, 4), headY), min(proj.sourceEdgeY(left, right, viewBottom-4), headY+size)
 }
 
-// statusFxSpanVisible conservatively depth-tests the complete horizontal span of
-// one status primitive against wall/actor columns already drawn. The painter
-// pass handles nearer sprite silhouettes. Culling a small primitive when any
-// column is hidden avoids painting its edge through a wall beside its centre.
-func (r *Renderer) statusFxSpanVisible(depth float64, centerX, width float64) bool {
+// statusFxSpanVisible is cueSpanVisible for a status primitive, which nearer
+// actors hide as well as walls.
+func (r *Renderer) statusFxSpanVisible(depth float64, centerX, width, bottom float64) bool {
+	return r.cueSpanVisible(depth, centerX, width, bottom, true)
+}
+
+// cueSpanVisible conservatively depth-tests the complete horizontal span of
+// one cue riding an actor at depth against the columns already drawn: the
+// painter pass handles nearer sprite silhouettes, and culling a small cue when
+// any column is hidden avoids painting its edge through a wall beside its
+// centre. A wall hides it only when the cue reaches below the wall's top
+// (wallHides): above a low wall, it shows with the head it rides. With actors,
+// a nearer actor's column hides it too.
+func (r *Renderer) cueSpanVisible(depth, centerX, width, bottom float64, actors bool) bool {
 	if r == nil || r.game == nil || width <= 0 {
 		return false
 	}
@@ -682,10 +692,10 @@ func (r *Renderer) statusFxSpanVisible(depth float64, centerX, width float64) bo
 	left = max(0, left)
 	right = min(bufferWidth-1, right)
 	for x := left; x <= right; x++ {
-		if x < len(r.game.actorDepthBuffer) && depth >= r.game.actorDepthBuffer[x] {
+		if actors && x < len(r.game.actorDepthBuffer) && depth >= r.game.actorDepthBuffer[x] {
 			return false
 		}
-		if x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x] {
+		if r.game.wallHides(x, depth, 0, bottom) {
 			return false
 		}
 	}
