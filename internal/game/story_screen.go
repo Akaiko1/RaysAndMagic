@@ -197,7 +197,7 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 			dw, dh := float64(iw)*k, float64(ih)*k
 			return (float64(w) - dw) / 2, (float64(h) - dh) / 2, dw, dh
 		}
-		s.scene.draw(screen, uiPixelRect(screen, image.Rect(inner.x, inner.y, inner.right(), inner.bottom())), img, contain, float32(plateIn), false, g.config.Camping)
+		s.scene.draw(screen, uiPixelRect(screen, image.Rect(inner.x, inner.y, inner.right(), inner.bottom())), img, contain, float32(plateIn), false, g.config.Camping, nil)
 	} else if !g.sprites.HasSprite(s.event.Art) {
 		s.presented = true // nothing to wait for: the text still shows
 	}

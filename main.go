@@ -72,6 +72,9 @@ func main() {
 	if err := world.GlobalWorldManager.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
 		log.Fatalf("Failed to load map configs: %v", err)
 	}
+	if err := game.LoadCampArt("assets/camp_art.yaml", cfg, world.GlobalWorldManager); err != nil {
+		log.Fatalf("Failed to load camp art: %v", err)
+	}
 	if cfg.OpenWorldEnabled() {
 		world.GlobalWorldManager.SetOpenWorldConfig(config.MustLoadOpenWorldConfig("assets/open_world.yaml"))
 	}

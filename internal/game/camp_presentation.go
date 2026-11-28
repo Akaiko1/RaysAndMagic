@@ -12,6 +12,7 @@ import (
 )
 
 type campRestPresentation struct {
+	partyArt                       *campPartyArt
 	sprite                         string
 	elapsed, fadeIn, hold, fadeOut int
 	presented                      bool
@@ -49,7 +50,7 @@ func (d *dissolveScene) release() {
 // place lays the picture out inside the rect. hiding switches to the second,
 // independent pattern so the picture leaves differently from how it came.
 func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *ebiten.Image,
-	place func(w, h, iw, ih int) (x, y, dw, dh float64), progress float32, hiding bool, c config.CampingConfig) {
+	place func(w, h, iw, ih int) (x, y, dw, dh float64), progress float32, hiding bool, c config.CampingConfig, overlay func(*ebiten.Image, float64, float64, float64, float64)) {
 	w, h := rect.Dx(), rect.Dy()
 	if w <= 0 || h <= 0 {
 		return
@@ -69,6 +70,9 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 	d.surface.Clear()
 	x, y, dw, dh := place(w, h, img.Bounds().Dx(), img.Bounds().Dy())
 	graphics.DrawImageScaled(d.surface, img, x, y, dw, dh, nil)
+	if overlay != nil {
+		overlay(d.surface, x, y, dw, dh)
+	}
 	pixels := c.DissolvePixelSize
 	if pixels <= 0 {
 		pixels = config.DefaultCampingConfig().DissolvePixelSize
@@ -118,6 +122,7 @@ func (g *MMGame) beginCampRest(hurt bool) {
 		fadeIn:  g.campRestFrames(c.FadeInSeconds, defaults.FadeInSeconds),
 		hold:    g.campRestFrames(c.HoldSeconds, defaults.HoldSeconds),
 		fadeOut: g.campRestFrames(c.FadeOutSeconds, defaults.FadeOutSeconds)}
+	g.campRest.partyArt = g.campPartyArtwork(g.campRest.sprite)
 	g.campRest.watcherLine = g.watcherCampLine(hurt)
 }
 
@@ -125,6 +130,7 @@ func (g *MMGame) cancelCampPresentation() {
 	g.campConfirmOpen = false
 	if s := g.campRest; s != nil {
 		s.scene.release()
+		s.partyArt.release()
 	}
 	g.campRest = nil
 }
@@ -169,6 +175,14 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 		return
 	}
 	img := g.sprites.GetSprite(s.sprite)
+	var overlay func(*ebiten.Image, float64, float64, float64, float64)
+	if a := s.partyArt; a != nil {
+		images, ready := a.images(g)
+		if !ready {
+			return
+		}
+		overlay = func(dst *ebiten.Image, x, y, w, h float64) { a.draw(dst, img, images, x, y, w, h, g.uiSeconds()) }
+	}
 	if img == nil && g.sprites.HasSprite(s.sprite) {
 		return // still streaming: the clock waits for the picture
 	}
@@ -180,9 +194,21 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 		// is cover-fitted at native resolution, leaving the party HUD untouched.
 		viewport := uiPixelRect(screen, uiBounds(screen).Intersect(image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))))
 		cover := func(w, h, iw, ih int) (float64, float64, float64, float64) {
-			return campSceneCoverGeometry(w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
+			x, y, dw, dh := campSceneCoverGeometry(w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
+			if a := s.partyArt; a != nil {
+				// Keep the fire and the sitting ground in frame on wide windows,
+				// never cropping more off the top than max_top_crop_fraction:
+				// the heads sit there.
+				band := campArt.Layout.FireBand
+				fireY := y + a.scene.FireY*dh
+				visibleY := max(float64(h)*band[0], min(float64(h)*band[1], fireY))
+				lowest := max(float64(h)-dh, -dh*campTopCrop(g.config.Camping.MaxTopCropFraction))
+				y = max(lowest, min(0, y+visibleY-fireY))
+				x = max(float64(w)-dw, min(0, float64(w)*.5-a.scene.FireX*dw))
+			}
+			return x, y, dw, dh
 		}
-		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping)
+		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping, overlay)
 	}
 	if s.watcherLine != nil {
 		view := image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))
@@ -247,10 +273,16 @@ func (p campDissolvePattern) coverageRadius(w, h int) float32 {
 
 // Crop the foreground before the headroom. The authored scenes share a safe
 // upper margin; YAML limits its removal independently of the viewport aspect.
-func campSceneCoverGeometry(w, h, iw, ih int, maxTopCrop float64) (x, y, dw, dh float64) {
+// campTopCrop is camping.max_top_crop_fraction, or its default when unusable.
+func campTopCrop(maxTopCrop float64) float64 {
 	if maxTopCrop <= 0 || maxTopCrop > 1 || math.IsNaN(maxTopCrop) {
-		maxTopCrop = config.DefaultCampingConfig().MaxTopCropFraction
+		return config.DefaultCampingConfig().MaxTopCropFraction
 	}
+	return maxTopCrop
+}
+
+func campSceneCoverGeometry(w, h, iw, ih int, maxTopCrop float64) (x, y, dw, dh float64) {
+	maxTopCrop = campTopCrop(maxTopCrop)
 	scale := math.Max(float64(w)/float64(iw), float64(h)/float64(ih))
 	dw, dh = float64(iw)*scale, float64(ih)*scale
 	return math.Min(0, (float64(w)-dw)/2), -math.Max(0, math.Min((dh-float64(h))/2, dh*maxTopCrop)), dw, dh

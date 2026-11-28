@@ -1,0 +1,193 @@
+# fire_y anchors seats to the ring. flame_y locates the bright flame on the
+# same full background for directional lighting. flame_top includes the tallest
+# painted tongue or spark. ring_top and ring_radius
+# bound the back edge and half-width of the stones in background coordinates.
+# Ambient RGB scales
+# neutral character colors before the light from the fire is added.
+scenes:
+  camp_forest:          {fire_x: 0.505, fire_y: 0.658, flame_y: 0.577, flame_top: 0.45, ring_radius: 0.12, ring_top: 0.576, ambient: [0.68, 0.68, 0.76]}
+  camp_highlands:       {fire_x: 0.5, fire_y: 0.714, flame_y: 0.607, flame_top: 0.39, ring_radius: 0.15, ring_top: 0.626, ambient: [0.69, 0.69, 0.79]}
+  camp_desert:          {fire_x: 0.5, fire_y: 0.71, flame_y: 0.614, flame_top: 0.435, ring_radius: 0.145, ring_top: 0.626, ambient: [0.77, 0.65, 0.61]}
+  camp_dragon_cliffs:   {fire_x: 0.5, fire_y: 0.73, flame_y: 0.623, flame_top: 0.4, ring_radius: 0.147, ring_top: 0.64, ambient: [0.72, 0.58, 0.61]}
+  camp_dungeon:         {fire_x: 0.5, fire_y: 0.72, flame_y: 0.612, flame_top: 0.395, ring_radius: 0.157, ring_top: 0.625, ambient: [0.57, 0.58, 0.68]}
+  camp_japanese_castle: {fire_x: 0.5, fire_y: 0.766, flame_y: 0.653, flame_top: 0.438, ring_radius: 0.15, ring_top: 0.667, ambient: [0.70, 0.65, 0.73]}
+  camp_sakura_garden:   {fire_x: 0.5, fire_y: 0.746, flame_y: 0.655, flame_top: 0.415, ring_radius: 0.159, ring_top: 0.651, ambient: [0.78, 0.68, 0.76]}
+  camp_jungle:          {fire_x: 0.5, fire_y: 0.69, flame_y: 0.602, flame_top: 0.445, ring_radius: 0.133, ring_top: 0.619, ambient: [0.59, 0.68, 0.62]}
+  camp_water:           {fire_x: 0.5, fire_y: 0.71, flame_y: 0.659, flame_top: 0.405, ring_radius: 0.16, ring_top: 0.625, ambient: [0.53, 0.72, 0.83]}
+
+# From the furthest ground contact to the nearest. The same pose fits any seat.
+seats:
+  1:
+    - {x: -0.18, y: 0.018, size: 0.32}
+  2:
+    - {x: -0.21, y: 0.018, size: 0.32}
+    - {x: 0.21, y: 0.018, size: 0.32}
+  3:
+    - {x: -0.18, y: -0.076, size: 0.258}
+    - {x: 0.22, y: 0.005, size: 0.29}
+    - {x: -0.345, y: 0.087, size: 0.30}
+  4:
+    - {x: -0.18, y: -0.076, size: 0.25}
+    - {x: 0.18, y: -0.076, size: 0.25}
+    - {x: -0.345, y: 0.084, size: 0.30}
+    - {x: 0.345, y: 0.084, size: 0.30}
+
+# Keyed by the HUD portrait, including promoted and shared class portraits.
+figures:
+  alchemist: camp_hero_alchemist
+  arms_master: camp_hero_arms_master
+  auralis: camp_hero_auralis
+  battle_mage: camp_hero_battle_mage
+  brinna: camp_hero_brinna
+  celestine: camp_hero_celestine
+  druid: camp_hero_druid
+  druid_archmage: camp_hero_druid_archmage
+  druid_lich: camp_hero_druid_lich
+  elara: camp_hero_alchemist
+  gareth: camp_hero_gareth
+  grikka: camp_hero_grikka
+  kael: camp_hero_kael
+  lysander: camp_hero_lysander
+  lysander_archmage: camp_hero_lysander_archmage
+  lysander_lich: camp_hero_lysander_lich
+  mara: camp_hero_mara
+  nyra: camp_hero_nyra
+  paladin: camp_hero_paladin
+  silvelyn: camp_hero_silvelyn
+  sora: camp_hero_sora
+  vaelith: camp_hero_vaelith
+  vaelith_archmage: camp_hero_vaelith_archmage
+  vaelith_lich: camp_hero_vaelith_lich
+  wayfarer: camp_hero_kael
+
+# Center of the face in the original, unmirrored sitting sprite (UV).
+face_centers:
+  camp_hero_alchemist: [0.49, 0.21]
+  camp_hero_arms_master: [0.55, 0.225]
+  camp_hero_auralis: [0.515, 0.175]
+  camp_hero_battle_mage: [0.47, 0.21]
+  camp_hero_brinna: [0.53, 0.24]
+  camp_hero_celestine: [0.525, 0.195]
+  camp_hero_druid: [0.52, 0.19]
+  camp_hero_druid_archmage: [0.51, 0.17]
+  camp_hero_druid_lich: [0.535, 0.2]
+  camp_hero_gareth: [0.5, 0.19]
+  camp_hero_grikka: [0.535, 0.18]
+  camp_hero_kael: [0.48, 0.17]
+  camp_hero_lysander: [0.53, 0.2]
+  camp_hero_lysander_archmage: [0.51, 0.19]
+  camp_hero_lysander_lich: [0.55, 0.18]
+  camp_hero_mara: [0.49, 0.235]
+  camp_hero_silvelyn: [0.555, 0.23]
+  camp_hero_nyra: [0.54, 0.2]
+  camp_hero_paladin: [0.525, 0.19]
+  camp_hero_sora: [0.53, 0.25]
+  camp_hero_vaelith: [0.518, 0.174]
+  camp_hero_vaelith_archmage: [0.518, 0.174]
+  camp_hero_vaelith_lich: [0.518, 0.174]
+
+# Relative figure height within a seat. Brinna is a halfling.
+figure_scales:
+  camp_hero_brinna: 0.78
+
+# Portraits for custom-named members from older rosters.
+class_portraits:
+  knight: gareth
+  sorcerer: lysander
+  cleric: celestine
+  archer: silvelyn
+  paladin: paladin
+  druid: druid
+  thief: nyra
+  arms_master: arms_master
+  monk: sora
+  battle_mage: battle_mage
+  sniper: mara
+  alchemist: alchemist
+  wayfarer: wayfarer
+
+# Native gaze points left in these sources. All other poses face right.
+facing_left:
+  camp_hero_gareth: true
+  camp_hero_lysander_archmage: true
+  camp_hero_lysander_lich: true
+
+# Sprite folders under assets/sprites: the seated figures, and the HUD hero
+# portraits, every one of which needs a seated figure.
+figure_dir: interface/camping/heroes
+portrait_dir: characters/heroes
+
+# Where the scene and the party sit on screen.
+layout:
+  fire_band: [0.64, 0.74]  # on windows wider than the art, the fire stays at this height (shares of the screen); never crops past camping.max_top_crop_fraction
+  flame_patch:             # the animated patch above the ring, cut from the background
+    half_width: 0.70       # in ring radii
+    height: 1.3            # in heights of the flame above the patch bottom
+    bottom: 0.75           # the patch bottom between the fire (0) and the ring's back (1)
+  seat_gap:                # how close a hero sits to the ring
+    gap: 0.012             # clear ground before the stones, in stage widths
+    stone_band: 0.033      # height over which a rear seat rises clear of the back stones, in stage widths
+    relief: 0.48           # share of the ring's radius a rear seat clear of the stones may come in (0-1)
+  contact_shadow:          # the shadow under a seated hero
+    feet: 0.95             # the feet line, as a share of the figure's height from its top
+    height: 0.19           # the shadow's height, in figure heights
+    width: 0.97            # its width, in figure widths
+    follow: 0.12           # how far it slides toward the seat's side, in figure widths per unit of seat x
+  portrait_row:            # framed portraits standing in for a party larger than any seat layout
+    columns: 9             # the row is sized for at least this many portraits
+    height: 0.14           # the largest portrait, as a share of the screen height
+    gap: 0.07              # gap between portraits, as a share of a portrait
+    gap_min_px: 3
+    border_px: 2           # the frame's width
+    frame: [118, 89, 58]   # the frame's colour
+
+# Firelight on the resting party (camp_firelight.kage) and on the ground round
+# the ring. The fire's brightness is noise, never a loop: a slow drift, a
+# flicker at the puffing rate of a fire about half a metre across
+# (1.68 / sqrt(0.5 m) = 2.4 Hz) and rare gusts. One signal drives the light,
+# its colour, the flame's tongues, the ground and the shadows.
+lighting:
+  drift_hz: 0.3            # slow wander of the fire's brightness
+  drift: 0.07              # its depth, as a share of the mean brightness
+  flicker_hz: 2.4          # puffing rate of the flame
+  flicker: 0.18            # its depth
+  gust_rate_hz: 0.15       # how often a gust may rise
+  gust_chance: 0.25        # share of the time a gust blows (0-1)
+  gust_hz: 5.0             # flutter of a gust
+  gust: 0.12               # its depth
+  sway: 0.25               # sideways wander of the light's centre, in ring radii
+  sway_hz: 0.8
+  lift: 0.6                # how far a flare raises the light, in flame heights per unit of brightness
+  flame_rates: [4.3, 10.6, 6.9, 12.2]  # radians per second of the flame's four tongue waves; unrelated, so they never realign
+  flame_warp: 0.8          # how far the flicker hurries and slows the tongues, in radians
+  temperature_dim: 1750    # kelvin of the light at the dimmest flicker (redder)
+  temperature_bright: 2400 # kelvin at the brightest (yellower)
+  temperature_span: 0.15   # brightness swing either side of the mean that spans the two
+  key: 1.5                 # the fire's light on a hero beside the ring
+  falloff: 4.5             # light = key / (1 + falloff * d^2), d in stage widths
+  wrap: 0.6                # how far the light wraps past the terminator (0 hard, 1 half-Lambert)
+  terminator: 0.7          # reddening where the light turns into shadow (0-1)
+  rim: 1.2                 # warm edge on the side of a silhouette facing the fire
+  rim_power: 2.0           # rim sharpness: higher keeps it to the very edge
+  rim_front: 0.3           # share of the rim left when the fire burns in front of a hero (0-1)
+  shadow_tint: [0.95, 0.97, 1.05]  # the night fill on the side turned away: cooler, not only darker
+  shoulder: 0.82           # brightness where highlights begin to roll off (0-1)
+  seat_depth: 1.2          # stage widths of depth per unit of seat y: how far behind or before the fire a seat is
+  body_turn: 0.45          # the heroes sit turned toward the fire, as a share of a quarter turn (0-1)
+  height:                  # the form the light falls on, built from each figure's own pixels
+    fine: 0.012            # silhouette bevel, as a share of the figure's height
+    broad: 0.06            # body roundness, the same
+    broad_weight: 0.6      # share of the broad bevel in the height (0-1)
+    face_dome: 0.6         # how far the face stands out, at the authored face centre
+    face_radius: 0.09      # its radius, as a share of the figure's height
+    emboss: 0.12           # share of the painted brightness in the height (0-1)
+    strength: 1.3          # slope of the fine bevel at the silhouette (1 = 45 degrees)
+  pool:                    # the fire's light on the ground round the ring
+    radius: 0.34           # in stage widths
+    aspect: 0.3            # its depth on screen against its width
+    gain: 0.9              # how far the flicker brightens and dims it
+  shadow:                  # contact shadows, cast away from the fire
+    contact: 0.66          # opacity under the figure
+    cast: 0.4              # opacity of the cast shadow at mean brightness
+    cast_length: 0.6       # its length, in figure heights
+    cast_width: 0.6        # its width, in figure widths
