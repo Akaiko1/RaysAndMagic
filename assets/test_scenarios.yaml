@@ -24,6 +24,25 @@ scenarios:
         schools: {fire: grandmaster, air: grandmaster, water: grandmaster, earth: grandmaster, spirit: grandmaster, mind: grandmaster, body: grandmaster}
         equipment: [verdant_eye_scepter, padded_vest, padded_cap, padded_boots, stormfold_umbrella, padded_gloves, belt_of_speed, mirror_basin, onmyoji_talisman, rain_ward_ofuda]
     items: [mana_potion, mana_potion, mana_potion, mana_potion, health_potion, health_potion]
+  # Camp talk and the captain's lines (docs/camp-talk-plan.md): four random
+  # roster heroes at level 50, each in the bench build of its class, every
+  # skill and open school at Grandmaster. The captain is already introduced
+  # and remarks at a quarter of the rests and boss kills, never waiting out
+  # days or a budget; the heroes talk at every rest (about his words when he
+  # spoke), a chain's next scene comes at the next rest, and the party carries
+  # food for many rests.
+  dialogs:
+    random_party: 4
+    level: 50
+    skill_mastery: grandmaster
+    school_mastery: grandmaster
+    learn_school_spells: true
+    story_seen: [prologue, captain_first]
+    watcher: {camp_chance: 0.25, kill_chance: 0.25, max_random_lines: 1000, min_days_between: 0, card_seconds: 6}
+    camp_talk: {idle_chance: 1, event_wait_rests: 2, chain_gap_rests: 1}
+    food: 200
+    gold: 50000
+    items: [health_potion, health_potion, health_potion, mana_potion, mana_potion, mana_potion]
   solstice:
     bench_party: seabright
     level: 20

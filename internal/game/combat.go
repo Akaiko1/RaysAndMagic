@@ -92,6 +92,7 @@ func (cs *CombatSystem) knockOut(target *character.MMCharacter) {
 	}
 	target.AddCondition(character.ConditionUnconscious)
 	target.ClearReactiveCombat()
+	cs.game.noteCampTalkHero(campFactFell, target)
 	cs.game.logCombat(logToneBad, "%s %s!", logHeroName(target), logColored("falls unconscious", logDyingHP))
 }
 
@@ -3458,6 +3459,7 @@ func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce 
 			character.RecalculateMaxStatsKeepingCurrent(cs.game.config)
 
 			if announce {
+				cs.game.noteCampTalkHero(campFactLevelUp, character)
 				cs.game.playSound(soundLevelUp)
 				cs.game.logCombatLine(logToneReward, uitext.Text("combat.reached_was_level_stat_points", logSlot, logSlot, oldLevel, StatPointsPerLevel), logHeroName(character), logColored(fmt.Sprintf("level %d", character.Level), combatMessageGold))
 			}

@@ -521,7 +521,9 @@ func (a *campPartyArt) drawBackdrop(dst, plate *ebiten.Image, x, y, dw, dh float
 	dst.DrawImage(a.backdrop, op)
 }
 
-func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x, y, dw, dh, seconds float64) {
+// draw seats the party round the fire; focus scales each figure's light
+// (the speaker's lift while the heroes talk), nil for none.
+func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x, y, dw, dh, seconds float64, focus func(figure int) float64) {
 	w, h := float64(dst.Bounds().Dx()), float64(dst.Bounds().Dy())
 	fireX, fireY := x+a.scene.FireX*dw, y+a.scene.FireY*dh
 	stage := campStage(dw, h)
@@ -582,8 +584,17 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 			sourceFireX = 1 - sourceFireX
 		}
 		transform.Translate(left, top)
+		lit := 1.0
+		if focus != nil {
+			lit = focus(i)
+		}
 		if compileShader(&campFirelight, "camp_firelight.kage") != nil || a.normals[i] == nil {
-			dst.DrawImage(src, &ebiten.DrawImageOptions{GeoM: transform, Filter: ebiten.FilterLinear})
+			// Premultiplied colour cannot rise past its alpha: this plain draw
+			// only dims the listeners, the lift needs the firelight shader.
+			dim := float32(min(lit, 1))
+			op := &ebiten.DrawImageOptions{GeoM: transform, Filter: ebiten.FilterLinear}
+			op.ColorScale.Scale(dim, dim, dim, 1)
+			dst.DrawImage(src, op)
 			continue
 		}
 		ambient := a.scene.Ambient
@@ -595,8 +606,8 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 				"Fire":      []float32{float32(sourceFireX), float32((lightY - top) / height), float32(-seat.Y * light.SeatDepth)},
 				"Extent":    []float32{float32(width / stage), float32(height / stage)},
 				"FireColor": []float32{float32(tint[0]), float32(tint[1]), float32(tint[2])},
-				"Strength":  float32(light.Key * fire.level),
-				"Ambient":   []float32{float32(ambient[0]), float32(ambient[1]), float32(ambient[2])},
+				"Strength":  float32(light.Key * fire.level * lit),
+				"Ambient":   []float32{float32(ambient[0] * lit), float32(ambient[1] * lit), float32(ambient[2] * lit)},
 				"Look": []float32{
 					float32(light.Wrap), float32(light.Falloff), float32(light.Rim), float32(light.RimPower),
 					float32(light.RimFront), float32(light.Terminator), float32(light.Shoulder), float32(light.BodyTurn),

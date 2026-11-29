@@ -257,9 +257,11 @@ func TestModalContentMutationActivatesRedrawBarrier(t *testing.T) {
 	}
 	openCamp := func(wordsUp bool) func(*MMGame, *UISystem) {
 		return func(g *MMGame, _ *UISystem) {
-			c := &campRestPresentation{watcherLine: &WatcherLine{ID: "x", Text: "t"}, fadeIn: 10, hold: 10000, fadeOut: 10, elapsed: 10}
-			if wordsUp {
-				c.elapsed = c.watcherWordsAt(g.storyTiming()) + g.storyTiming().textFade
+			line := &WatcherLine{ID: "x", Text: "t"}
+			c := &campRestPresentation{voices: []campVoice{{captain: line, figure: -1, text: line.Text}}, fadeIn: 10, hold: 10000, fadeOut: 10, elapsed: 10}
+			if wordsUp { // up and shown: the tick spends words as they appear
+				c.voiceClock = c.wordsAt(&c.voices[0], g.storyTiming()) + g.storyTiming().textFade
+				c.voices[0].shown = true
 			}
 			g.campRest = c
 		}
@@ -308,8 +310,8 @@ func TestModalContentMutationActivatesRedrawBarrier(t *testing.T) {
 			}
 		}, true},
 		{"story page revealed", openStory, func(_ *testing.T, g *MMGame, _ *UISystem) { g.advanceStory() }, true},
-		{"captain's words revealed", openCamp(false), func(_ *testing.T, g *MMGame, _ *UISystem) { g.releaseCampWatcher() }, true},
-		{"captain's words read", openCamp(true), func(_ *testing.T, g *MMGame, _ *UISystem) { g.releaseCampWatcher() }, true},
+		{"captain's words revealed", openCamp(false), func(_ *testing.T, g *MMGame, _ *UISystem) { g.advanceCampVoice() }, true},
+		{"captain's words read", openCamp(true), func(_ *testing.T, g *MMGame, _ *UISystem) { g.advanceCampVoice() }, true},
 		{"entry screen over a background dialog", openDialog, func(_ *testing.T, g *MMGame, ui *UISystem) {
 			g.appScreen = AppScreenMainMenu
 			ui.renderedModalSnapshot = modalLayerSnapshot{}

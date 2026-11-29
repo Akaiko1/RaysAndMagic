@@ -178,77 +178,10 @@ func (g *MMGame) buildBenchMembers(p BenchParty, level int) ([]*character.MMChar
 	var members []*character.MMCharacter
 	withheld := map[string]bool{}
 	for _, data := range p.Members {
-		class, _ := character.ClassFromKey(data.Class)
-		build := data.Builds[level]
-		m := character.CreateCharacter(data.Name, class, g.config)
-		if data.Race != "" {
-			if _, ok := g.config.Characters.Races[data.Race]; !ok {
-				return nil, fmt.Errorf("bench: %s has unknown race %q", data.Name, data.Race)
-			}
-			m.ApplyRace(data.Race, g.config)
+		m, err := g.buildBenchMember(data, data.Builds[level], level, p.WithoutSpells, withheld)
+		if err != nil {
+			return nil, err
 		}
-		for m.Level < level {
-			m.Experience += xpStepCost(m.Level)
-			g.combat.checkLevelUp(m, false)
-		}
-		autoDistributeStatPoints(m, autoClassStats(m.Class, g.config), g.config)
-		for key, tier := range build.Skills {
-			skill, ok := character.SkillTypeFromKey(key)
-			mastery, okTier := character.MasteryFromKey(tier)
-			if !ok || !okTier || m.Skills[skill] == nil {
-				return nil, fmt.Errorf("bench: %s cannot hold %s at %q", data.Name, key, tier)
-			}
-			m.Skills[skill].Mastery = mastery
-		}
-		for key, tier := range build.Schools {
-			school := character.MagicSchoolID(key)
-			mastery, ok := character.MasteryFromKey(tier)
-			if !ok || !slices.Contains(character.AllMagicSchools, school) {
-				return nil, fmt.Errorf("bench: %s has invalid school %s %q", data.Name, key, tier)
-			}
-			if m.MagicSchools[school] == nil {
-				m.MagicSchools[school] = &character.MagicSkill{}
-			}
-			m.MagicSchools[school].Mastery = mastery
-		}
-		learnAllSchoolSpells(m)
-		for _, s := range m.MagicSchools {
-			if s == nil {
-				continue
-			}
-			s.KnownSpells = slices.DeleteFunc(s.KnownSpells, func(id spells.SpellID) bool {
-				drop := slices.Contains(p.WithoutSpells, string(id))
-				if drop {
-					withheld[string(id)] = true
-				}
-				return drop
-			})
-		}
-		// The build lists everything worn; the kit keeps only its readied spell.
-		for slot := range m.Equipment {
-			if slot != items.SlotQuickAction {
-				delete(m.Equipment, slot)
-			}
-		}
-		for _, key := range build.Equipment {
-			it, err := items.FromKey(key)
-			if err != nil {
-				return nil, err
-			}
-			if _, _, ok := m.EquipItem(it); !ok {
-				return nil, fmt.Errorf("bench: %s cannot equip %s", data.Name, key)
-			}
-		}
-		if build.Spell == "" {
-			if kit := m.Equipment[items.SlotQuickAction].SpellEffect; slices.Contains(p.WithoutSpells, string(kit)) {
-				return nil, fmt.Errorf("bench: %s still readies the kit's %s; ready another action", data.Name, kit)
-			}
-		}
-		if err := readyBuildActions(m, build.Spell, build.Quick); err != nil {
-			return nil, fmt.Errorf("bench: %w", err)
-		}
-		m.CalculateDerivedStats(g.config)
-		m.HitPoints, m.SpellPoints = m.MaxHitPoints, m.MaxSpellPoints
 		members = append(members, m)
 	}
 	for _, id := range p.WithoutSpells {
@@ -259,6 +192,106 @@ func (g *MMGame) buildBenchMembers(p BenchParty, level int) ([]*character.MMChar
 	g.levelUpChoiceQueue = g.levelUpChoiceQueue[:0]
 	g.closeLevelUpChoice()
 	return members, nil
+}
+
+// buildBenchMember builds one hero by the normal progression - class kit,
+// race, level-ups to level, the class auto stats - in a bench build: its
+// skill and school tiers, every open school's spells less without, exactly
+// its equipment, its readied action and quick bar. withheld collects the
+// spells without took away.
+func (g *MMGame) buildBenchMember(data BenchMember, build BenchBuild, level int, without []string, withheld map[string]bool) (*character.MMCharacter, error) {
+	class, _ := character.ClassFromKey(data.Class)
+	m := character.CreateCharacter(data.Name, class, g.config)
+	if data.Race != "" {
+		if _, ok := g.config.Characters.Races[data.Race]; !ok {
+			return nil, fmt.Errorf("bench: %s has unknown race %q", data.Name, data.Race)
+		}
+		m.ApplyRace(data.Race, g.config)
+	}
+	for m.Level < level {
+		m.Experience += xpStepCost(m.Level)
+		g.combat.checkLevelUp(m, false)
+	}
+	autoDistributeStatPoints(m, autoClassStats(m.Class, g.config), g.config)
+	for key, tier := range build.Skills {
+		skill, ok := character.SkillTypeFromKey(key)
+		mastery, okTier := character.MasteryFromKey(tier)
+		if !ok || !okTier || m.Skills[skill] == nil {
+			return nil, fmt.Errorf("bench: %s cannot hold %s at %q", data.Name, key, tier)
+		}
+		m.Skills[skill].Mastery = mastery
+	}
+	for key, tier := range build.Schools {
+		school := character.MagicSchoolID(key)
+		mastery, ok := character.MasteryFromKey(tier)
+		if !ok || !slices.Contains(character.AllMagicSchools, school) {
+			return nil, fmt.Errorf("bench: %s has invalid school %s %q", data.Name, key, tier)
+		}
+		if m.MagicSchools[school] == nil {
+			m.MagicSchools[school] = &character.MagicSkill{}
+		}
+		m.MagicSchools[school].Mastery = mastery
+	}
+	learnAllSchoolSpells(m)
+	for _, s := range m.MagicSchools {
+		if s == nil {
+			continue
+		}
+		s.KnownSpells = slices.DeleteFunc(s.KnownSpells, func(id spells.SpellID) bool {
+			drop := slices.Contains(without, string(id))
+			if drop {
+				withheld[string(id)] = true
+			}
+			return drop
+		})
+	}
+	// The build lists everything worn; the kit keeps only its readied spell.
+	for slot := range m.Equipment {
+		if slot != items.SlotQuickAction {
+			delete(m.Equipment, slot)
+		}
+	}
+	for _, key := range build.Equipment {
+		it, err := items.FromKey(key)
+		if err != nil {
+			return nil, err
+		}
+		if _, _, ok := m.EquipItem(it); !ok {
+			return nil, fmt.Errorf("bench: %s cannot equip %s", data.Name, key)
+		}
+	}
+	if build.Spell == "" {
+		if kit := m.Equipment[items.SlotQuickAction].SpellEffect; slices.Contains(without, string(kit)) {
+			return nil, fmt.Errorf("bench: %s still readies the kit's %s; ready another action", data.Name, kit)
+		}
+	}
+	if err := readyBuildActions(m, build.Spell, build.Quick); err != nil {
+		return nil, fmt.Errorf("bench: %w", err)
+	}
+	m.CalculateDerivedStats(g.config)
+	m.HitPoints, m.SpellPoints = m.MaxHitPoints, m.MaxSpellPoints
+	return m, nil
+}
+
+// buildFor is the bench build at level that suits a roster hero: the hero's
+// own (same name, class and race), else one of the same class and race, else
+// one of the same class; the first found in party key order.
+func (c *BenchCatalog) buildFor(e config.RosterEntry, level int) (BenchBuild, bool) {
+	keys := slices.Sorted(maps.Keys(c.Parties))
+	for _, fits := range []func(BenchMember) bool{
+		func(m BenchMember) bool { return m.Name == e.Name && m.Class == e.Class && m.Race == e.Race },
+		func(m BenchMember) bool { return m.Class == e.Class && m.Race == e.Race },
+		func(m BenchMember) bool { return m.Class == e.Class },
+	} {
+		for _, key := range keys {
+			for _, m := range c.Parties[key].Members {
+				if build, ok := m.Builds[level]; ok && fits(m) {
+					return build, true
+				}
+			}
+		}
+	}
+	return BenchBuild{}, false
 }
 
 // applyBenchPartyState adds the party-wide part of a build after the party

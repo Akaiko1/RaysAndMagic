@@ -21,19 +21,24 @@ import (
 type logTone int
 
 const (
-	logToneNone    logTone = iota // system lines, misses
-	logToneGood                   // the party deals damage, heals, kills
-	logToneBad                    // the party is hit, afflicted, knocked out
-	logToneReward                 // experience, loot, levels
-	logToneWatcher                // the Pursuers' captain speaks (watcher.go)
+	logToneNone     logTone = iota // system lines, misses
+	logToneGood                    // the party deals damage, heals, kills
+	logToneBad                     // the party is hit, afflicted, knocked out
+	logToneReward                  // experience, loot, levels
+	logToneWatcher                 // the Pursuers' captain speaks (watcher.go)
+	logToneCampTalk                // a hero speaks at rest (camp_talk.go)
 )
 
 var logToneStripes = map[logTone]color.RGBA{
-	logToneGood:    {90, 200, 110, 255},
-	logToneBad:     {230, 80, 70, 255},
-	logToneReward:  {240, 200, 60, 255},
-	logToneWatcher: storyCaptainInk,
+	logToneGood:     {90, 200, 110, 255},
+	logToneBad:      {230, 80, 70, 255},
+	logToneReward:   {240, 200, 60, 255},
+	logToneWatcher:  storyCaptainInk,
+	logToneCampTalk: campTalkStripe,
 }
+
+// campTalkStripe marks the heroes' words at rest: the colour of the fire.
+var campTalkStripe = color.RGBA{226, 150, 84, 255}
 
 // The prose dims so names and numbers carry the line.
 var (

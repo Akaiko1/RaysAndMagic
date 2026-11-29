@@ -196,3 +196,7 @@ lighting:
     cast: 0.4              # opacity of the cast shadow at mean brightness
     cast_length: 0.6       # its length, in figure heights
     cast_width: 0.6        # its width, in figure widths
+  talk:                    # the firelight while the heroes talk at rest
+    speaker: 1.12          # the speaker's light, against the fire alone (1-2)
+    listener: 0.72         # the others' light (0.2-1)
+    ease_seconds: 0.35     # how long the light takes to pass to the next speaker

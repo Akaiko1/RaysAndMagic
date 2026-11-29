@@ -70,15 +70,15 @@ func (p *Party) SwapActiveReserve(activeIdx, reserveIdx int) bool {
 // Fallback rosters used when config.yaml omits the lists (keeps older/minimal
 // configs and tests working). The canonical roster lives in config.yaml.
 var defaultStartingParty = []config.RosterEntry{
-	{Name: "Gareth", Class: "knight"},
-	{Name: "Lysander", Class: "sorcerer"},
-	{Name: "Celestine", Class: "cleric"},
-	{Name: "Silvelyn", Class: "archer"},
+	{Name: "Gareth", Class: "knight", Pronouns: "she"},
+	{Name: "Lysander", Class: "sorcerer", Pronouns: "she"},
+	{Name: "Celestine", Class: "cleric", Pronouns: "she"},
+	{Name: "Silvelyn", Class: "archer", Pronouns: "she"},
 }
 
 var defaultCaptives = []config.RosterEntry{
-	{Name: "Auberon", Class: "paladin"},
-	{Name: "Mirelle", Class: "druid"},
+	{Name: "Auberon", Class: "paladin", Pronouns: "he"},
+	{Name: "Mirelle", Class: "druid", Pronouns: "she"},
 }
 
 // createRosterCharacter builds a roster hero from a config entry, or nil on an

@@ -25,6 +25,14 @@ func watcherGame(t *testing.T) *MMGame {
 	return g
 }
 
+// campCaptainLine is the captain's remark over the current rest, or nil.
+func campCaptainLine(g *MMGame) *WatcherLine {
+	if s := g.campRest; s != nil && len(s.voices) > 0 {
+		return s.voices[0].captain
+	}
+	return nil
+}
+
 // shownAtCamp picks the remark a rest would carry and spends it as the strip
 // does once his words appear.
 func shownAtCamp(g *MMGame) *WatcherLine {
@@ -290,7 +298,7 @@ func TestWatcherCampVisits(t *testing.T) {
 	g.party.Food = CampFoodCost
 	g.campConfirmOpen = true
 	g.resolveCampConfirmation(true)
-	if s := g.campRest; s == nil || s.watcherLine == nil || s.watcherLine.PartyHurt {
+	if l := campCaptainLine(g); l == nil || l.PartyHurt {
 		t.Fatalf("a rest with only a benched hero wounded heard %+v, want a plain line", g.campRest)
 	}
 	g.cancelCampPresentation() // cut short before his words: the line stays unspent
@@ -302,7 +310,7 @@ func TestWatcherCampVisits(t *testing.T) {
 	}
 	g.campConfirmOpen = true
 	g.resolveCampConfirmation(true)
-	if s := g.campRest; s == nil || s.watcherLine == nil || !s.watcherLine.PartyHurt || m.HitPoints != m.MaxHitPoints {
+	if l := campCaptainLine(g); l == nil || !l.PartyHurt || m.HitPoints != m.MaxHitPoints {
 		t.Fatalf("a party that lay down hurt rested to %d HP and heard %+v, want healed and a hurt line", m.HitPoints, g.campRest)
 	}
 	g.cancelCampPresentation()
@@ -332,14 +340,15 @@ func TestWatcherCampVisits(t *testing.T) {
 	g.calendarDay += 2
 	g.beginCampRest(false)
 	s := g.campRest
-	if s == nil || s.watcherLine == nil {
+	line := campCaptainLine(g)
+	if line == nil {
 		t.Fatal("the rest carried no line")
 	}
 	s.presented = true
 	logged := func() int {
 		n := 0
 		for _, e := range g.combatLogHistory {
-			if strings.Contains(e.Text, s.watcherLine.Text) {
+			if strings.Contains(e.Text, line.Text) {
 				n++
 			}
 		}
@@ -349,8 +358,8 @@ func TestWatcherCampVisits(t *testing.T) {
 	if logged() != 0 {
 		t.Fatal("his words reached the log before the strip showed them")
 	}
-	g.releaseCampWatcher() // still fading in: shows his words, keeps the scene
-	if s.watcherRead || s.elapsed < s.watcherWordsAt(g.storyTiming()) {
+	g.advanceCampVoice() // still fading in: shows his words, keeps the scene
+	if s.voice != 0 || !s.wordsUp(g.storyTiming()) {
 		t.Fatal("an early press must show his words, not dismiss them")
 	}
 	g.tickCampRest()
@@ -363,7 +372,7 @@ func TestWatcherCampVisits(t *testing.T) {
 	if g.campRest == nil {
 		t.Fatal("the camp scene ended before his line was read")
 	}
-	g.releaseCampWatcher()
+	g.advanceCampVoice()
 	for i := 0; i < s.fadeOut+10; i++ {
 		g.tickCampRest()
 	}

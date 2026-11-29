@@ -321,9 +321,11 @@ func (ih *InputHandler) handleTopModalInput() bool {
 	case modalLayerLevelChoice:
 		ih.handleLevelUpChoiceInput()
 	case modalLayerCampRest:
-		if ih.keys.Consume(ebiten.KeySpace) || ih.keys.Consume(ebiten.KeyEnter) ||
-			ih.keys.Consume(ebiten.KeyNumpadEnter) || ih.keys.Consume(ebiten.KeyEscape) {
-			g.releaseCampWatcher()
+		if ih.keys.Consume(ebiten.KeyEscape) {
+			g.skipCampVoices()
+		} else if ih.keys.Consume(ebiten.KeySpace) || ih.keys.Consume(ebiten.KeyEnter) ||
+			ih.keys.Consume(ebiten.KeyNumpadEnter) {
+			g.advanceCampVoice()
 		}
 	case modalLayerStory:
 		if ih.keys.Consume(ebiten.KeyEscape) {

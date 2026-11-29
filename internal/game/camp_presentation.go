@@ -17,11 +17,14 @@ type campRestPresentation struct {
 	elapsed, fadeIn, hold, fadeOut int
 	presented                      bool
 	scene                          dissolveScene
-	// watcherLine is the captain's remark over this rest (watcher.go); the
-	// scene holds until it is read.
-	watcherLine   *WatcherLine
-	watcherRead   bool
-	watcherLogged bool // his words showed: the line is spent and logged
+	// voices are the words over this rest in order - the captain's remark
+	// (watcher.go), then the heroes' scene (camp_talk.go) - and the scene
+	// holds until the last is read (camp_voices.go). voice is the one being
+	// read, len(voices) once all are; voiceClock counts its frames.
+	voices     []campVoice
+	voice      int
+	voiceClock int
+	talk       *campTalkCast
 }
 
 // dissolveScene draws one picture through the camp dissolve shader: the
@@ -126,12 +129,13 @@ func (g *MMGame) beginCampRest(hurt bool) {
 		hold:    g.campRestFrames(c.HoldSeconds, defaults.HoldSeconds),
 		fadeOut: g.campRestFrames(c.FadeOutSeconds, defaults.FadeOutSeconds)}
 	g.campRest.partyArt = g.campPartyArtwork(g.campRest.sprite)
-	g.campRest.watcherLine = g.watcherCampLine(hurt)
+	g.campRest.addVoices(g, hurt)
 }
 
 func (g *MMGame) cancelCampPresentation() {
 	g.campConfirmOpen = false
 	if s := g.campRest; s != nil {
+		g.endTalk(s)
 		s.scene.release()
 		s.partyArt.release()
 	}
@@ -148,11 +152,13 @@ func (g *MMGame) tickCampRest() {
 	if g.loadingStall() {
 		return
 	}
-	if l := s.watcherLine; l != nil && !s.watcherLogged && s.elapsed >= s.watcherWordsAt(g.storyTiming()) {
-		s.watcherLogged = true
-		g.speakWatcherLine(l)
+	if s.voice < len(s.voices) && s.elapsed >= s.fadeIn {
+		if v := &s.voices[s.voice]; !v.shown && s.voiceClock >= s.wordsAt(v, g.storyTiming()) {
+			g.showCampVoice(s, v)
+		}
+		s.voiceClock++
 	}
-	if s.campWatcherHolding() {
+	if s.holding() {
 		return
 	}
 	s.elapsed++
@@ -185,13 +191,16 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 			return
 		}
 		backdrop = func(dst *ebiten.Image, x, y, w, h float64) { a.drawBackdrop(dst, img, x, y, w, h) }
-		overlay = func(dst *ebiten.Image, x, y, w, h float64) { a.draw(dst, img, images, x, y, w, h, g.uiSeconds()) }
+		ease := g.framesForSeconds(campArt.Lighting.Talk.EaseSeconds)
+		overlay = func(dst *ebiten.Image, x, y, w, h float64) {
+			a.draw(dst, img, images, x, y, w, h, g.uiSeconds(), func(figure int) float64 { return s.figureLight(figure, ease) })
+		}
 	}
 	if img == nil && g.sprites.HasSprite(s.sprite) {
 		return // still streaming: the clock waits for the picture
 	}
 	// Display acknowledgement, not simulation progress. Missing art must not
-	// trap the player in a permanent modal: the clock runs and his line shows.
+	// trap the player in a permanent modal: the clock runs and the words show.
 	s.presented = true
 	if img != nil {
 		// The dissolve shader works in the screen's own pixels, so the scene art
@@ -205,10 +214,10 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 		}
 		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping, backdrop, overlay)
 	}
-	if s.watcherLine != nil {
+	if len(s.voices) > 0 {
 		view := image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))
-		ui.drawCampWatcherLine(screen, view)
-		ui.onGatedClick(layoutRectOf(view), func() bool { return ui.topModalLayer() == modalLayerCampRest && g.campRest == s }, g.releaseCampWatcher)
+		ui.drawCampVoice(screen, view)
+		ui.onGatedClick(layoutRectOf(view), func() bool { return ui.topModalLayer() == modalLayerCampRest && g.campRest == s }, g.advanceCampVoice)
 	}
 }
 

@@ -491,6 +491,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		WatcherSeen:      watcherSeen,
 		WatcherLastDay:   watcherLastDay,
 		WatcherQueue:     watcherQueue,
+		CampTalk:         g.campTalkSaveState(),
 		QuestPropLayouts: cloneQuestPropLayouts(g.questPropLayouts),
 		Alchemy:          g.alchemy.Clone(), SpatialReuse: g.spatialReuse.Saved(), OpenerCooldown: g.openerCooldown.Saved(), PartyMoveClock: g.partyMoveClock.Saved(),
 		BossFireTraps:               bossFireTrapSaves,

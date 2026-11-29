@@ -3,6 +3,7 @@ package game
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"ugataima/internal/character"
@@ -40,6 +41,14 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		"scenarios: {test: {skill_mastery: legendary}}",
 		"scenarios: {test: {party: [{name: Mage, class: sorcerer, schools: {fire: legendary}}]}}",
 		"scenarios: {test: {party: [{name: Mage, class: sorcerer, schools: {firre: expert}}]}}",
+		"scenarios: {test: {random_party: 4}}",
+		"scenarios: {test: {random_party: 5, level: 50}}",
+		"scenarios: {test: {random_party: 4, level: 50, bench_party: rogues}}",
+		"scenarios: {test: {random_party: 4, level: 50, auto_stats: true}}",
+		"scenarios: {test: {school_mastery: legendary}}",
+		"scenarios: {test: {food: -1}}",
+		"scenarios: {test: {watcher: {camp_chance: 2, kill_chance: 1, card_seconds: 6}}}",
+		"scenarios: {test: {camp_talk: {idle_chance: 1, event_wait_rests: 0, chain_gap_rests: 1}}}",
 	} {
 		path := filepath.Join(t.TempDir(), "test.yaml")
 		os.WriteFile(path, []byte(body), 0600)
@@ -79,5 +88,66 @@ func TestSpellPlaytestScenario(t *testing.T) {
 	}
 	if g.currentLevelUpChoice() != nil {
 		t.Fatal("training left a blocking level-up picker open")
+	}
+}
+
+// The dialog check: four different roster heroes at level 50 in their bench
+// builds, fully trained, the captain introduced and speaking at a quarter of
+// the rests, the heroes at every rest; any draw works because every roster
+// hero has a bench build that dresses them.
+func TestDialogPlaytestScenario(t *testing.T) {
+	g, _ := storyGame(t)
+	if err := LoadWatcherConfig("assets/watcher.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { globalWatcher = nil })
+	loadBenchContent(t)
+	if err := g.ApplyTestScenario("assets/test_scenarios.yaml", "dialogs"); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, hero := range g.party.Members {
+		names[hero.Name] = true
+		if hero.Level != 50 || hero.HitPoints != hero.MaxHitPoints || len(hero.Equipment) < 4 {
+			t.Errorf("%s: level %d, %d/%d HP, %d slots worn", hero.Name, hero.Level, hero.HitPoints, hero.MaxHitPoints, len(hero.Equipment))
+		}
+		for _, skill := range hero.Skills {
+			if skill.Mastery != character.MasteryGrandMaster {
+				t.Errorf("%s has an untrained skill", hero.Name)
+			}
+		}
+		for id, school := range hero.MagicSchools {
+			if school != nil && school.Mastery != character.MasteryGrandMaster {
+				t.Errorf("%s: %s school at %v", hero.Name, id, school.Mastery)
+			}
+		}
+	}
+	w, c := g.config.Watcher, g.config.CampTalk
+	if len(names) != 4 || !g.watcherIntroduced(false) || w.CampChance != 0.25 || w.KillChance != 0.25 || w.MinDaysBetween != 0 || c.IdleChance != 1 || g.party.Food != 200 {
+		t.Fatalf("party %v, captain introduced %v, watcher %+v, talk %+v, food %d", names, g.watcherIntroduced(false), w, c, g.party.Food)
+	}
+	if g.currentLevelUpChoice() != nil {
+		t.Fatal("training left a blocking level-up picker open")
+	}
+
+	bench, err := LoadBenchCatalog("assets/bench_parties.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, captives, recruits := character.StartingRoster(g.config)
+	scenarios, err := LoadTestScenarios("assets/test_scenarios.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	benchLevel := bench.levelAtOrBelow(scenarios["dialogs"].Level)
+	for _, e := range slices.Concat(active, captives, recruits) {
+		build, ok := bench.buildFor(e, benchLevel)
+		if !ok {
+			t.Errorf("%s has no bench build", e.Name)
+			continue
+		}
+		if _, err := g.buildBenchMember(BenchMember{Name: e.Name, Class: e.Class, Race: e.Race}, build, 50, nil, nil); err != nil {
+			t.Errorf("%s: %v", e.Name, err)
+		}
 	}
 }

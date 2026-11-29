@@ -86,6 +86,14 @@ watcher:
   min_days_between: 2
   card_seconds: 6
 
+# The heroes' talk at rest (assets/camp_talk.yaml). A rest carries at most one
+# scene: a reaction to the captain's words first, then a scene about something
+# that happened since the last rest, then - by idle_chance - ordinary talk.
+camp_talk:
+  idle_chance: 0.5        # chance of ordinary talk when nothing else answers
+  event_wait_rests: 2     # rests an event waits for a scene before it is dropped (rests where Oruun spoke or the scene was skipped unread do not count)
+  chain_gap_rests: 3      # fewest rests between ordinary talk and the next of its chain (events and reactions answer at once)
+
 # Game world settings
 world:
   tile_size: 64
@@ -545,30 +553,31 @@ characters:
   # Starting roster (data-driven). class is a class key; name is the display
   # name and (lowercased) the portrait sprite key - falls back to the class
   # sprite if no per-name portrait exists.
+  # pronouns (he, she, they) fill the hero's pronoun placeholders in camp talk.
   starting_party:
-    - { name: Gareth,    class: knight }
-    - { name: Lysander,  class: sorcerer }
-    - { name: Celestine, class: cleric }
-    - { name: Silvelyn,  class: archer }
+    - { name: Gareth,    class: knight, pronouns: she }
+    - { name: Lysander,  class: sorcerer, pronouns: she }
+    - { name: Celestine, class: cleric, pronouns: she }
+    - { name: Silvelyn,  class: archer, pronouns: she }
   # Heroes imprisoned in the mountain prison: they train with the party from the
   # start and join the reserve when freed.
   captives:
-    - { name: Auberon, class: paladin }
-    - { name: Mirelle, class: druid }
+    - { name: Auberon, class: paladin, pronouns: he }
+    - { name: Mirelle, class: druid, pronouns: she }
   # The second hero set: benched at the tavern from the very start of a new
   # game - same classes as the starting party, stats shifted by race.
   tavern_recruits:
-    - { name: Nyra,    class: thief,    race: dark_elf }
-    - { name: Grikka,  class: knight,   race: half_orc }
-    - { name: Vaelith, class: sorcerer, race: dark_elf }
-    - { name: Auralis, class: cleric,   race: celestial }
-    - { name: Brinna,  class: archer,   race: halfling }
-    - { name: Gwen,    class: arms_master }
-    - { name: Sora,    class: monk }
-    - { name: Isolde,  class: battle_mage }
-    - { name: Mara,    class: sniper, available_in_existing_saves: true }
-    - { name: Elara,   class: alchemist, available_in_existing_saves: true }
-    - { name: Kael,    class: wayfarer, available_in_existing_saves: true }
+    - { name: Nyra,    class: thief,    race: dark_elf, pronouns: she }
+    - { name: Grikka,  class: knight,   race: half_orc, pronouns: she }
+    - { name: Vaelith, class: sorcerer, race: dark_elf, pronouns: she }
+    - { name: Auralis, class: cleric,   race: celestial, pronouns: she }
+    - { name: Brinna,  class: archer,   race: halfling, pronouns: she }
+    - { name: Gwen,    class: arms_master, pronouns: she }
+    - { name: Sora,    class: monk, pronouns: she }
+    - { name: Isolde,  class: battle_mage, pronouns: she }
+    - { name: Mara,    class: sniper, available_in_existing_saves: true, pronouns: she }
+    - { name: Elara,   class: alchemist, available_in_existing_saves: true, pronouns: she }
+    - { name: Kael,    class: wayfarer, available_in_existing_saves: true, pronouns: he }
 
 
 # Monster stats and AI

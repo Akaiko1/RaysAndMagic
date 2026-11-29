@@ -42,6 +42,15 @@ type campLighting struct {
 	Height            campHeight     `yaml:"height"`
 	Pool              campLightPool  `yaml:"pool"`
 	Shadow            campShadowLook `yaml:"shadow"`
+	Talk              campTalkLight  `yaml:"talk"`
+}
+
+// campTalkLight is the firelight on the figures while the heroes talk: the
+// speaker lifts, the others dim (camp_voices.go).
+type campTalkLight struct {
+	Speaker     float64 `yaml:"speaker"`
+	Listener    float64 `yaml:"listener"`
+	EaseSeconds float64 `yaml:"ease_seconds"`
 }
 
 // campHeight shapes the form the light falls on, built from a figure's pixels.
@@ -94,6 +103,8 @@ func (l campLighting) validate() error {
 		{"pool.radius", l.Pool.Radius, 0.01, 2}, {"pool.aspect", l.Pool.Aspect, 0.05, 1}, {"pool.gain", l.Pool.Gain, 0, 4},
 		{"shadow.contact", l.Shadow.Contact, 0, 1}, {"shadow.cast", l.Shadow.Cast, 0, 1},
 		{"shadow.cast_length", l.Shadow.CastLength, 0, 4}, {"shadow.cast_width", l.Shadow.CastWidth, 0, 4},
+		{"talk.speaker", l.Talk.Speaker, 1, 2}, {"talk.listener", l.Talk.Listener, 0.2, 1},
+		{"talk.ease_seconds", l.Talk.EaseSeconds, 0.01, 5},
 	}
 	for i, rate := range l.FlameRates {
 		fields = append(fields, field{fmt.Sprintf("flame_rates[%d]", i), rate, 0, 100})

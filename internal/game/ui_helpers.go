@@ -458,10 +458,11 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 			s.state[2] = boolInt(st.textShown(g.storyTiming()))
 		}
 	case modalLayerCampRest:
-		// The same for the captain's words over the camp scene.
-		if c := g.campRest; c != nil && c.watcherLine != nil {
-			s.state[0] = boolInt(c.watcherWordsUp(g.storyTiming()))
-			s.state[1] = boolInt(c.watcherRead)
+		// The same for the words over the camp scene: a press reveals a voice
+		// or reads it.
+		if c := g.campRest; c != nil {
+			s.state[0] = boolInt(c.wordsUp(g.storyTiming()))
+			s.state[1] = c.voice
 		}
 	case modalLayerLevelChoice:
 		s.levelChoice = g.currentLevelUpChoice()

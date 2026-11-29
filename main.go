@@ -88,6 +88,10 @@ func main() {
 	if err := game.LoadWatcherConfig("assets/watcher.yaml"); err != nil {
 		log.Fatalf("Failed to load the watcher: %v", err)
 	}
+	// The heroes' talk at rest gates on story events and the captain's lines.
+	if err := game.LoadCampTalk("assets/camp_talk.yaml", cfg, quests.GlobalQuestManager, world.GlobalWorldManager); err != nil {
+		log.Fatalf("Failed to load camp talk: %v", err)
+	}
 	audioManager, err := sound.LoadGlobal("assets/audio.yaml", storage.AppSavePath("audio_settings.json"))
 	if err != nil {
 		if sound.IsCatalogContractError(err) {

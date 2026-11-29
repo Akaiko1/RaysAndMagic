@@ -23,6 +23,7 @@ func TestCampArtRejectsBadValues(t *testing.T) {
 		{"flame_rates: [4.3, 10.6, 6.9, 12.2]", "flame_rates: [4.3, 10.6, -1, 12.2]", "lighting.flame_rates[2]"},
 		{"strength: 1.3", "strength: 11", "lighting.height.strength"},
 		{"cast: 0.4", "cast: 1.5", "lighting.shadow.cast"},
+		{"listener: 0.72", "listener: 0", "lighting.talk.listener"},
 		{"fire_band: [0.64, 0.74]", "fire_band: [0.8, 0.74]", "layout.fire_band"},
 		{"half_width: 0.70", "half_width: 0", "layout.flame_patch.half_width"},
 		{"columns: 9", "columns: 0", "layout.portrait_row.columns"},

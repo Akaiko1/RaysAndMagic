@@ -676,6 +676,8 @@ type MMGame struct {
 	watcherLastDay int
 	watcherQueue   []string
 	watcherCard    *watcherCard
+	// campTalk is the heroes' talk at rest (camp_talk.go), persisted whole.
+	campTalk CampTalkState
 	// bossFireTraps: the Brood Mother's armed fire-trap field (persisted) and
 	// the collision ID of the boss that sowed it. See boss_fire_traps.go.
 	bossFireTraps      []bossFireTrap

@@ -47,6 +47,7 @@ type GameSave struct {
 	WatcherSeen        []string                 `json:"watcher_seen,omitempty"`
 	WatcherLastDay     int                      `json:"watcher_last_day,omitempty"`
 	WatcherQueue       []string                 `json:"watcher_queue,omitempty"`
+	CampTalk           *CampTalkState           `json:"camp_talk,omitempty"`
 	QuestPropLayouts   map[string]string        `json:"quest_prop_layouts,omitempty"`
 	BossFireTraps      []bossFireTrap           `json:"boss_fire_traps,omitempty"`
 	BossFireTrapsOwner string                   `json:"boss_fire_traps_owner,omitempty"`

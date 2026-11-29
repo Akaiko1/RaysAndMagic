@@ -331,6 +331,7 @@ type Config struct {
 	Camping                CampingConfig          `yaml:"camping"`
 	StoryScreen            StoryScreenConfig      `yaml:"story_screen"`
 	Watcher                WatcherConfig          `yaml:"watcher"`
+	CampTalk               CampTalkConfig         `yaml:"camp_talk"`
 	AdventureScaling       AdventureScalingConfig `yaml:"adventure_scaling"`
 
 	// PlayerInterfaceSize is the saved interface preset key ("" until loaded).
@@ -380,7 +381,37 @@ type WatcherConfig struct {
 	CardSeconds    float64 `yaml:"card_seconds"`
 }
 
-func (c WatcherConfig) validate() error {
+// CampTalkConfig paces the heroes' talk at rest (camp_talk.go,
+// assets/camp_talk.yaml).
+type CampTalkConfig struct {
+	// IdleChance is the chance a rest with no reaction or event to answer
+	// carries ordinary talk.
+	IdleChance float64 `yaml:"idle_chance"`
+	// EventWaitRests is how many rests an event waits for a scene; a rest
+	// where the captain spoke or whose scene was skipped unread does not count.
+	EventWaitRests int `yaml:"event_wait_rests"`
+	// ChainGapRests is the fewest rests between a scene and the next scene of
+	// its chain (a scene whose after names it) in ordinary talk; an event or a
+	// reaction answers its moment at once.
+	ChainGapRests int `yaml:"chain_gap_rests"`
+}
+
+// Validate refuses pacing that would break the heroes' talk.
+func (c CampTalkConfig) Validate() error {
+	if !(c.IdleChance >= 0 && c.IdleChance <= 1) {
+		return fmt.Errorf("camp_talk.idle_chance must be in [0,1], got %v", c.IdleChance)
+	}
+	if c.EventWaitRests < 1 {
+		return fmt.Errorf("camp_talk.event_wait_rests must be at least 1, got %d", c.EventWaitRests)
+	}
+	if c.ChainGapRests < 1 {
+		return fmt.Errorf("camp_talk.chain_gap_rests must be at least 1, got %d", c.ChainGapRests)
+	}
+	return nil
+}
+
+// Validate refuses pacing that would break the captain's lines.
+func (c WatcherConfig) Validate() error {
 	for _, v := range []struct {
 		name  string
 		value float64
@@ -748,12 +779,38 @@ type CharacterConfig struct {
 // tavern recruit). Class is a class key (knight/paladin/...); Name is the
 // display name (and, lowercased, the portrait sprite key - falls back to the
 // class sprite); Race (optional) keys characters.races stat modifiers - empty
-// means human/baseline.
+// means human/baseline. Pronouns (he, she, they) fill a hero's pronoun
+// placeholders in camp talk.
 type RosterEntry struct {
 	AvailableInExistingSaves bool   `yaml:"available_in_existing_saves,omitempty"`
 	Name                     string `yaml:"name"`
 	Class                    string `yaml:"class"`
 	Race                     string `yaml:"race,omitempty"`
+	Pronouns                 string `yaml:"pronouns"`
+}
+
+// HeroPronounForms is each pronoun set a roster hero may name, with its
+// forms by placeholder field ({x.he}, {x.him}, {x.his} in camp talk). It is
+// the one table of pronouns: a set added here needs every field.
+var HeroPronounForms = map[string]map[string]string{
+	"he":   {"he": "he", "him": "him", "his": "his"},
+	"she":  {"he": "she", "him": "her", "his": "her"},
+	"they": {"he": "they", "him": "them", "his": "their"},
+}
+
+// validatePronouns: every roster hero names a pronoun set of HeroPronounForms.
+func (c CharacterConfig) validatePronouns() error {
+	for _, group := range []struct {
+		key     string
+		entries []RosterEntry
+	}{{"starting_party", c.StartingParty}, {"captives", c.Captives}, {"tavern_recruits", c.TavernRecruits}} {
+		for _, e := range group.entries {
+			if _, ok := HeroPronounForms[e.Pronouns]; !ok {
+				return fmt.Errorf("characters.%s %s: pronouns %q must be one of %v", group.key, e.Name, e.Pronouns, slices.Sorted(maps.Keys(HeroPronounForms)))
+			}
+		}
+	}
+	return nil
 }
 
 // RaceStats are ADDITIVE stat modifiers a race applies over class base stats.
@@ -2459,7 +2516,13 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.StoryScreen.validate(config.Camping, config.GetTPS()); err != nil {
 		return nil, err
 	}
-	if err := config.Watcher.validate(); err != nil {
+	if err := config.Watcher.Validate(); err != nil {
+		return nil, err
+	}
+	if err := config.CampTalk.Validate(); err != nil {
+		return nil, err
+	}
+	if err := config.Characters.validatePronouns(); err != nil {
 		return nil, err
 	}
 	for _, pack := range config.DayNight.Packs {
