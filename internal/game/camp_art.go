@@ -20,7 +20,8 @@ import (
 )
 
 // Coordinates of the fire are fractions of the full background. Seat offsets
-// and figure sizes are fractions of the visible stage width, relative to it.
+// and figure sizes are fractions of the stage (campStage): the drawn
+// picture's width, capped at twice the scene height.
 type campArtScene struct {
 	FireX      float64   `yaml:"fire_x"`
 	FireY      float64   `yaml:"fire_y"`
@@ -56,6 +57,14 @@ type campLayout struct {
 	SeatGap       campSeatGap       `yaml:"seat_gap"`
 	ContactShadow campContactShadow `yaml:"contact_shadow"`
 	PortraitRow   campPortraitRow   `yaml:"portrait_row"`
+	Backdrop      campBackdrop      `yaml:"backdrop"`
+}
+
+// campBackdrop fills what a picture drawn smaller than the window leaves
+// bare: the same picture, blurred and dimmed.
+type campBackdrop struct {
+	Downscale float64 `yaml:"downscale"`
+	Dim       float64 `yaml:"dim"`
 }
 
 // campPortraitRow is the row of framed portraits that stands in for a party
@@ -106,6 +115,7 @@ func (l campLayout) validate() error {
 		{"portrait_row.columns", float64(l.PortraitRow.Columns), 1, 32}, {"portrait_row.height", l.PortraitRow.Height, 0.01, 0.5},
 		{"portrait_row.gap", l.PortraitRow.Gap, 0, 0.5}, {"portrait_row.gap_min_px", l.PortraitRow.GapMin, 0, 32},
 		{"portrait_row.border_px", l.PortraitRow.Border, 0, 16},
+		{"backdrop.downscale", l.Backdrop.Downscale, 1, 64}, {"backdrop.dim", l.Backdrop.Dim, 0, 1},
 	} {
 		if !(f.value >= f.min && f.value <= f.max) {
 			return fmt.Errorf("layout.%s: %v must lie in [%v, %v]", f.name, f.value, f.min, f.max)
@@ -251,8 +261,12 @@ type campPartyArt struct {
 	seats     []campSeat
 	portraits int
 	loaded    []*ebiten.Image
+	sizes     []image.Point   // the figures' source sizes, once loaded
 	normals   []*ebiten.Image // each seated figure's form (campFigureNormals)
 	forms     chan [][]byte   // the forms being derived off the main thread
+	backdrop  *ebiten.Image   // the picture, small, for the blurred fill
+	reach     [2]float64      // partyReach for reachFor, once known
+	reachFor  image.Point
 }
 
 func (g *MMGame) campPartyArtwork(background string) *campPartyArt {
@@ -322,7 +336,7 @@ func (a *campPartyArt) images(g *MMGame) ([]*ebiten.Image, bool) {
 		if !ready {
 			return images, false
 		}
-		a.loaded = images
+		a.setLoaded(images)
 	}
 	if a.normals == nil {
 		if a.forms == nil {
@@ -381,10 +395,136 @@ func (a *campPartyArt) drawFlame(dst, plate *ebiten.Image, x, y, dw, dh float64,
 	dst.DrawRectShader(rect.Dx(), rect.Dy(), campFlame, op)
 }
 
+// campCover lays a camp picture of iw x ih out on a w x h scene. The heroes
+// are placed by the fire and scale with the picture, and the party always sits
+// whole: the picture covers the scene, but is drawn no larger than lets the
+// party's span fit across, and moves sideways rather than push a hero off an
+// edge; drawBackdrop fills what that leaves bare. The fire is put in
+// layout.fire_band, which may crop more off the top than
+// max_top_crop_fraction, the starting crop.
+func campCover(a *campPartyArt, w, h, iw, ih int, maxTopCrop float64) (x, y, dw, dh float64) {
+	fw, fh := float64(w), float64(h)
+	scale := max(fw/float64(iw), fh/float64(ih))
+	reach := a.partyReach(iw, ih)
+	if span := reach[0] + reach[1]; span*scale > fw {
+		scale = fw / span
+	}
+	dw, dh = float64(iw)*scale, float64(ih)*scale
+	if dh >= fh {
+		y = -min((dh-fh)/2, dh*campTopCrop(maxTopCrop))
+	} else {
+		y = (fh - dh) / 2
+	}
+	band := campArt.Layout.FireBand
+	fireY := y + a.scene.FireY*dh
+	visibleY := max(fh*band[0], min(fh*band[1], fireY))
+	y = max(min(0, fh-dh), min(max(0, fh-dh), y+visibleY-fireY))
+	// The fire in the middle, the picture's edges off the scene where it
+	// covers it, and above both the party inside the scene.
+	x = fw*.5 - a.scene.FireX*dw
+	x = max(min(0, fw-dw), min(max(0, fw-dw), x))
+	fireX := a.scene.FireX * dw
+	x = max(reach[0]*scale-fireX, min(fw-reach[1]*scale-fireX, x))
+	return x, y, dw, dh
+}
+
+// partyReach is how far the seated party reaches from the fire to the left
+// and to the right, in picture pixels: on a scene too tall to cap the stage,
+// everything of the party scales with the picture. Worked out once per
+// picture size.
+func (a *campPartyArt) partyReach(iw, ih int) [2]float64 {
+	if a.reachFor == image.Pt(iw, ih) {
+		return a.reach
+	}
+	places := a.seatPlacements(0, 0, float64(iw), float64(ih), math.Inf(1))
+	fireX := a.scene.FireX * float64(iw)
+	var reach [2]float64
+	for _, p := range places {
+		if p.width > 0 {
+			reach = [2]float64{max(reach[0], fireX-p.left), max(reach[1], p.left+p.width-fireX)}
+		}
+	}
+	a.reach, a.reachFor = reach, image.Pt(iw, ih)
+	return reach
+}
+
+// campStage is what seats, the ground pool and the firelight are measured in:
+// the drawn picture's width, capped at twice the scene height on very wide
+// windows.
+func campStage(dw, h float64) float64 { return min(dw, h*2) }
+
+// setLoaded keeps the figures and their source sizes, which the seats read.
+func (a *campPartyArt) setLoaded(images []*ebiten.Image) {
+	a.loaded = images
+	a.sizes = make([]image.Point, len(images))
+	for i, img := range images {
+		if img != nil {
+			a.sizes[i] = img.Bounds().Size()
+		}
+	}
+}
+
+// campPlace is a seated figure's rectangle on the stage.
+type campPlace struct{ left, top, width, height float64 }
+
+// seatPlacements seats the figures round the fire of the picture drawn at x,
+// y, dw, dh on a scene h high; seat sizes and offsets are shares of campStage.
+func (a *campPartyArt) seatPlacements(x, y, dw, dh, h float64) []campPlace {
+	layout := campArt.Layout
+	stage := campStage(dw, h)
+	fireX, fireY := x+a.scene.FireX*dw, y+a.scene.FireY*dh
+	places := make([]campPlace, len(a.seats))
+	for i, seat := range a.seats {
+		if i >= len(a.sizes) || a.sizes[i].X <= 0 || a.sizes[i].Y <= 0 {
+			continue
+		}
+		height := seat.Size * stage
+		if scale, ok := campArt.FigureScales[a.figures[i]]; ok {
+			height *= scale
+		}
+		width := height * float64(a.sizes[i].X) / float64(a.sizes[i].Y)
+		top := fireY + seat.Y*stage - height
+		// Rear seats above the back stones only need to clear the flames.
+		// Test the entire sprite, including boots, cloaks and held equipment.
+		gap := layout.SeatGap.Gap * stage
+		aboveStones := (y + a.scene.RingTop*dh - (top + height + gap)) / (layout.SeatGap.StoneBand * stage)
+		clearance := a.scene.RingRadius * dw * (1 - layout.SeatGap.Relief*max(0, min(1, aboveStones)))
+		offset := max(math.Abs(seat.X)*stage, clearance+gap+width/2)
+		places[i] = campPlace{fireX + math.Copysign(offset, seat.X) - width/2, top, width, height}
+	}
+	return places
+}
+
+// drawBackdrop fills what the picture laid out at x, y, dw, dh leaves bare of
+// dst: the same picture covering dst, blurred by drawing it small, and dimmed.
+func (a *campPartyArt) drawBackdrop(dst, plate *ebiten.Image, x, y, dw, dh float64) {
+	b := dst.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	if x <= 0 && y <= 0 && x+dw >= w && y+dh >= h {
+		return
+	}
+	look := campArt.Layout.Backdrop
+	if a.backdrop == nil {
+		pb := plate.Bounds()
+		sw, sh := max(1, int(float64(pb.Dx())/look.Downscale)), max(1, int(float64(pb.Dy())/look.Downscale))
+		a.backdrop = ebiten.NewImage(sw, sh)
+		op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+		op.GeoM.Scale(float64(sw)/float64(pb.Dx()), float64(sh)/float64(pb.Dy()))
+		a.backdrop.DrawImage(plate, op)
+	}
+	sb := a.backdrop.Bounds()
+	scale := max(w/float64(sb.Dx()), h/float64(sb.Dy()))
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate((w-float64(sb.Dx())*scale)/2, (h-float64(sb.Dy())*scale)/2)
+	op.ColorScale.Scale(float32(look.Dim), float32(look.Dim), float32(look.Dim), 1)
+	dst.DrawImage(a.backdrop, op)
+}
+
 func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x, y, dw, dh, seconds float64) {
 	w, h := float64(dst.Bounds().Dx()), float64(dst.Bounds().Dy())
 	fireX, fireY := x+a.scene.FireX*dw, y+a.scene.FireY*dh
-	stage := min(w, h*2)
+	stage := campStage(dw, h)
 	// One fire drives everything: its light wanders with the flame and rises
 	// with a flare, its colour warms and cools with its brightness.
 	light := campArt.Lighting
@@ -397,6 +537,7 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 	a.drawFlame(dst, plate, x, y, dw, dh, fire.phases, fire.level)
 	drawCampGroundPool(dst, fireX, fireY, stage, fire.level, tint, light.Pool)
 	layout := campArt.Layout
+	places := a.seatPlacements(x, y, dw, dh, h)
 	seatIndex, portraitIndex := 0, 0
 	for i, key := range a.figures {
 		src := images[i]
@@ -423,19 +564,8 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 			continue
 		}
 		b := src.Bounds()
-		height := seat.Size * stage
-		if scale, ok := campArt.FigureScales[key]; ok {
-			height *= scale
-		}
-		width := height * float64(b.Dx()) / float64(b.Dy())
-		top := fireY + seat.Y*stage - height
-		// Rear seats above the back stones only need to clear the flames.
-		// Test the entire sprite, including boots, cloaks and held equipment.
-		gap := layout.SeatGap.Gap * stage
-		aboveStones := (y + a.scene.RingTop*dh - (top + height + gap)) / (layout.SeatGap.StoneBand * stage)
-		clearance := a.scene.RingRadius * dw * (1 - layout.SeatGap.Relief*max(0, min(1, aboveStones)))
-		offset := max(math.Abs(seat.X)*stage, clearance+gap+width/2)
-		left := fireX + math.Copysign(offset, seat.X) - width/2
+		place := places[i]
+		left, top, width, height := place.left, place.top, place.width, place.height
 		contact := layout.ContactShadow
 		feetY := top + height*contact.Feet
 		drawCampCastShadow(dst, left+width/2, feetY, fireX, fireY, width, height, fire.level, light)

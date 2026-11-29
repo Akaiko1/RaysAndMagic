@@ -50,7 +50,7 @@ func (d *dissolveScene) release() {
 // place lays the picture out inside the rect. hiding switches to the second,
 // independent pattern so the picture leaves differently from how it came.
 func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *ebiten.Image,
-	place func(w, h, iw, ih int) (x, y, dw, dh float64), progress float32, hiding bool, c config.CampingConfig, overlay func(*ebiten.Image, float64, float64, float64, float64)) {
+	place func(w, h, iw, ih int) (x, y, dw, dh float64), progress float32, hiding bool, c config.CampingConfig, backdrop, overlay func(*ebiten.Image, float64, float64, float64, float64)) {
 	w, h := rect.Dx(), rect.Dy()
 	if w <= 0 || h <= 0 {
 		return
@@ -69,6 +69,9 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 	// The render target clips any overflow, preserving one uniform scale.
 	d.surface.Clear()
 	x, y, dw, dh := place(w, h, img.Bounds().Dx(), img.Bounds().Dy())
+	if backdrop != nil {
+		backdrop(d.surface, x, y, dw, dh)
+	}
 	graphics.DrawImageScaled(d.surface, img, x, y, dw, dh, nil)
 	if overlay != nil {
 		overlay(d.surface, x, y, dw, dh)
@@ -175,12 +178,13 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 		return
 	}
 	img := g.sprites.GetSprite(s.sprite)
-	var overlay func(*ebiten.Image, float64, float64, float64, float64)
+	var backdrop, overlay func(*ebiten.Image, float64, float64, float64, float64)
 	if a := s.partyArt; a != nil {
 		images, ready := a.images(g)
 		if !ready {
 			return
 		}
+		backdrop = func(dst *ebiten.Image, x, y, w, h float64) { a.drawBackdrop(dst, img, x, y, w, h) }
 		overlay = func(dst *ebiten.Image, x, y, w, h float64) { a.draw(dst, img, images, x, y, w, h, g.uiSeconds()) }
 	}
 	if img == nil && g.sprites.HasSprite(s.sprite) {
@@ -194,21 +198,12 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 		// is cover-fitted at native resolution, leaving the party HUD untouched.
 		viewport := uiPixelRect(screen, uiBounds(screen).Intersect(image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))))
 		cover := func(w, h, iw, ih int) (float64, float64, float64, float64) {
-			x, y, dw, dh := campSceneCoverGeometry(w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
 			if a := s.partyArt; a != nil {
-				// Keep the fire and the sitting ground in frame on wide windows,
-				// never cropping more off the top than max_top_crop_fraction:
-				// the heads sit there.
-				band := campArt.Layout.FireBand
-				fireY := y + a.scene.FireY*dh
-				visibleY := max(float64(h)*band[0], min(float64(h)*band[1], fireY))
-				lowest := max(float64(h)-dh, -dh*campTopCrop(g.config.Camping.MaxTopCropFraction))
-				y = max(lowest, min(0, y+visibleY-fireY))
-				x = max(float64(w)-dw, min(0, float64(w)*.5-a.scene.FireX*dw))
+				return campCover(a, w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
 			}
-			return x, y, dw, dh
+			return campSceneCoverGeometry(w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
 		}
-		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping, overlay)
+		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping, backdrop, overlay)
 	}
 	if s.watcherLine != nil {
 		view := image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))
@@ -271,8 +266,6 @@ func (p campDissolvePattern) coverageRadius(w, h int) float32 {
 	return float32(farthest + math.Hypot(aspect, 1)/(2*steps))
 }
 
-// Crop the foreground before the headroom. The authored scenes share a safe
-// upper margin; YAML limits its removal independently of the viewport aspect.
 // campTopCrop is camping.max_top_crop_fraction, or its default when unusable.
 func campTopCrop(maxTopCrop float64) float64 {
 	if maxTopCrop <= 0 || maxTopCrop > 1 || math.IsNaN(maxTopCrop) {
@@ -281,6 +274,9 @@ func campTopCrop(maxTopCrop float64) float64 {
 	return maxTopCrop
 }
 
+// Crop the foreground before the headroom. The authored scenes share a safe
+// upper margin; YAML limits its removal independently of the viewport aspect.
+// A picture with a seated party is laid out by campCover instead.
 func campSceneCoverGeometry(w, h, iw, ih int, maxTopCrop float64) (x, y, dw, dh float64) {
 	maxTopCrop = campTopCrop(maxTopCrop)
 	scale := math.Max(float64(w)/float64(iw), float64(h)/float64(ih))

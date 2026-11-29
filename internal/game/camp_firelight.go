@@ -416,7 +416,7 @@ func (a *campPartyArt) uploadForms(forms [][]byte) []*ebiten.Image {
 	return normals
 }
 
-// release frees the figures' normal maps.
+// release frees the figures' normal maps and the backdrop.
 func (a *campPartyArt) release() {
 	if a == nil {
 		return
@@ -427,4 +427,8 @@ func (a *campPartyArt) release() {
 		}
 	}
 	a.normals = nil
+	if a.backdrop != nil {
+		a.backdrop.Deallocate()
+		a.backdrop = nil
+	}
 }

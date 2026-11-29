@@ -56,7 +56,10 @@ engine:
 autocast_interval_rounds: 2
 
 camping:
-  # Keep all four heads below the crop, including on ultrawide displays.
+  # How much the rest picture loses off its top, before the rest, when the
+  # window is wider than the art. With a seated party the fire band
+  # (camp_art.yaml layout.fire_band) then moves the picture so the heroes
+  # stay in frame, which may crop more.
   max_top_crop_fraction: 0.08
   dissolve_pixel_size: 4
   dissolve_clusters_min: 5
