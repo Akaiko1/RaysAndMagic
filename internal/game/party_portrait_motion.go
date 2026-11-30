@@ -57,7 +57,9 @@ func (c portraitClip) poseAt(ms int) string {
 }
 
 type portraitMotionCatalog struct {
-	NearTiles  float64      `yaml:"near_tiles"`
+	NearTiles float64 `yaml:"near_tiles"`
+	// StaggerMS puts each party slot's loops this far behind the slot before.
+	StaggerMS  int          `yaml:"stagger_ms"`
 	Calm       portraitClip `yaml:"calm"`
 	CloseEnemy portraitClip `yaml:"close_enemy"`
 	Attack     portraitClip `yaml:"attack"`
@@ -77,6 +79,9 @@ func LoadPartyPortraitMotion(path string) error {
 	}
 	if !(clips.NearTiles > 0) || math.IsInf(clips.NearTiles, 0) {
 		return fmt.Errorf("%s: near_tiles must be finite and positive", path)
+	}
+	if clips.StaggerMS < 0 || clips.StaggerMS > 60000 {
+		return fmt.Errorf("%s: stagger_ms must be 0..60000", path)
 	}
 	for name, clip := range map[string]portraitClip{"calm": clips.Calm, "close_enemy": clips.CloseEnemy, "attack": clips.Attack, "hurt": clips.Hurt} {
 		if len(clip) == 0 {
@@ -130,7 +135,7 @@ func (c portraitMotionCatalog) validateLayers(sprites map[string]string) error {
 // A slot can acquire a different hero at a tavern or after loading a save.
 type heroPortraitMotion struct {
 	hero                   *character.MMCharacter
-	hp, maxHP              int
+	hp                     int
 	attackUntil, hurtUntil int64
 }
 
@@ -141,7 +146,7 @@ func (g *MMGame) portraitSlot(i int) *heroPortraitMotion {
 	p := &g.portraitSlots[i]
 	hero := g.party.Members[i]
 	if p.hero != hero {
-		*p = heroPortraitMotion{hero: hero, hp: hero.HitPoints, maxHP: hero.MaxHitPoints}
+		*p = heroPortraitMotion{hero: hero, hp: hero.HitPoints}
 	}
 	return p
 }
@@ -181,10 +186,11 @@ func (g *MMGame) updatePortraitHealth() {
 			continue
 		}
 		p := g.portraitSlot(i)
-		if m.HitPoints < p.hp && m.MaxHitPoints == p.maxHP {
+		// A lowered maximum clamps hit points without hurting.
+		if m.HitPoints < min(p.hp, m.MaxHitPoints) {
 			p.hurtUntil = g.portraitDeadline(portraitMotion.Hurt)
 		}
-		p.hp, p.maxHP = m.HitPoints, m.MaxHitPoints
+		p.hp = m.HitPoints
 	}
 }
 
@@ -196,8 +202,7 @@ func (g *MMGame) settlePortraitHealth() {
 	}
 	for i, m := range g.party.Members {
 		if m != nil {
-			p := g.portraitSlot(i)
-			p.hp, p.maxHP = m.HitPoints, m.MaxHitPoints
+			g.portraitSlot(i).hp = m.HitPoints
 		}
 	}
 }
@@ -229,7 +234,7 @@ func (g *MMGame) hudPortraitName(i int, enemyClose bool, base string) string {
 		clip = portraitMotion.CloseEnemy
 	}
 	// Stagger ambient loops so the party does not blink in unison.
-	elapsed := int(g.uiSeconds()*1000) + i*997
+	elapsed := int(g.uiSeconds()*1000) + i*portraitMotion.StaggerMS
 	if i < len(g.portraitSlots) && g.portraitSlots[i].hero == hero {
 		p := g.portraitSlots[i]
 		var until int64

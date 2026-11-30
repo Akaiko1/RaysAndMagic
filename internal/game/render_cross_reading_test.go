@@ -9,7 +9,8 @@ import (
 // turns it after a crossing: over cross_flip_seconds, sooner once the camera
 // is cross_flip_blend_deg off the line. Shake and the plane's own thickness
 // are no crossing; a pause keeps the reading; a plane not drawn while the
-// camera crossed shows no turn; a placement of the party starts afresh.
+// camera crossed shows no turn; a push keeps the reading, a placement of the
+// party in a new scene starts afresh.
 func TestCrossPlaneReadingTurnsAfterACrossing(t *testing.T) {
 	cfg := loadTestConfig(t)
 	g := newTestGame(cfg, newTestWorldSized(cfg, 20, 20))
@@ -70,6 +71,8 @@ func TestCrossPlaneReadingTurnsAfterACrossing(t *testing.T) {
 
 	stand(3, -2*half)
 	want("across once more", true, 0.9, 1)
+	g.displaceParty(g.camera.X, g.camera.Y, "") // a push, a current, a jump
+	want("after a push", true, 0.9, 1)
 	g.setPartyPosition(g.camera.X, g.camera.Y)
 	stand(3, ts)
 	want("after the party is placed on the + side", false, 0, 0)

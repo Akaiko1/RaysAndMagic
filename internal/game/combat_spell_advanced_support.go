@@ -387,6 +387,10 @@ func (cs *CombatSystem) sharePartyLife(bonus int) bool {
 	if len(living) == 0 {
 		return false
 	}
+	// Life moves between heroes: losses before the share still hurt, the
+	// share itself hurts nobody.
+	cs.game.updatePortraitHealth()
+	defer cs.game.settlePortraitHealth()
 	// Water filling caps small heroes without discarding the overflow owed to
 	// larger ones. Sorting affects only the local view, never party order.
 	sort.SliceStable(living, func(i, j int) bool { return living[i].MaxHitPoints < living[j].MaxHitPoints })
@@ -402,7 +406,6 @@ func (cs *CombatSystem) sharePartyLife(bonus int) bool {
 		cs.queueOverflow(c, excess)
 		pool -= excess
 	}
-	cs.game.settlePortraitHealth() // life moved between heroes: nobody was hurt
 	return true
 }
 

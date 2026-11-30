@@ -45,6 +45,19 @@ type gameLoadingState struct {
 	uploads       []*ebiten.Image
 	pattern       <-chan struct{}
 	inlineUIBytes int
+	// uiPass marks Update-time requests for interface art (asUIResources).
+	uiPass bool
+}
+
+// asUIResources runs fn with the cold sources it asks for requested as
+// interface art: streamed behind the barrier like any Update-time request,
+// but held by no region, as panels and icons are, so leaving a region never
+// drops them.
+func (gl *GameLoop) asUIResources(fn func()) {
+	l := gl.loading
+	l.uiPass = true
+	defer func() { l.uiPass = false }()
+	fn()
 }
 
 func (gl *GameLoop) ensureResourceLoading() bool {
@@ -94,7 +107,7 @@ func (gl *GameLoop) deferGameplayResource(request graphics.SpriteResourceRequest
 		}
 	}
 	l.stream.Request(request)
-	if l.worldPass || !l.rendering {
+	if l.worldPass || !l.rendering && !l.uiPass {
 		l.worldRequests[request] = true
 		l.beginArea(time.Now())
 	} else {

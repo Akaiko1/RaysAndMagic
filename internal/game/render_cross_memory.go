@@ -18,6 +18,14 @@ type crossHeld[V any] struct {
 // crossMemoryFrames is how long an undrawn entry is kept.
 const crossMemoryFrames = 600
 
+// crossUnseen: an entry idle this long missed what happened to its cross -
+// it was past the last band or out of view for longer than a turn of its art
+// lasts (cross_flip_seconds, at least a tick), and the camera may have
+// crossed its line or come round it meanwhile.
+func crossUnseen(g *MMGame, idle int64) bool {
+	return idle > int64(max(1, g.framesForSeconds(g.config.Graphics.Standee.CrossFlipSeconds)))
+}
+
 func (m *crossMemory[K, V]) scene(g *MMGame) {
 	if m.held == nil || g.sceneCuts != m.cuts {
 		m.held, m.cuts = map[K]crossHeld[V]{}, g.sceneCuts

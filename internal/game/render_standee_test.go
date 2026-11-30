@@ -521,7 +521,7 @@ func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
 // the other plane: its arm pointing at the camera paints last, its arm
 // pointing away first, whichever way the view leans off the diagonal. A cross
 // the camera comes dead ahead of keeps the order it came with, through a
-// pause and under shake.
+// pause and under shake, but not once it went unseen.
 func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
 	g, r, boulder, ts := crossArmScene(t)
 	g.combatPreferences.WideView = true // a diagonal of the view lies outside Classic
@@ -568,10 +568,14 @@ func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
 			}
 		})
 	}
+	var came [][4]int
 	for _, from := range []float64{-.25, .25} {
 		t.Run(fmt.Sprintf("dead ahead, come from %+.2f across", from), func(t *testing.T) {
 			g.sceneCuts++
+			fresh := indices(stand(2, 0, 0, 0)) // seen first from dead ahead
+			g.sceneCuts++
 			want := indices(stand(2, from, 0, 0))
+			came = append(came, want)
 			if got := indices(stand(2, 0, 0, 0)); got != want {
 				t.Fatalf("arms changed places on arrival: %v, came with %v", got, want)
 			}
@@ -582,7 +586,15 @@ func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
 			if got := indices(stand(2, 0, 0, 3)); got != want {
 				t.Fatalf("arms changed places under shake: %v, want %v", got, want)
 			}
+			// Out of view for a while, the camera may have come round it.
+			g.frameCount += int64(g.framesForSeconds(1))
+			if got := indices(stand(2, 0, 0, 0)); got != fresh {
+				t.Fatalf("a cross unseen for a second kept the places %v, want %v as seen afresh", got, fresh)
+			}
 		})
+	}
+	if len(came) == 2 && came[0] == came[1] {
+		t.Fatal("fixture: both sides came with one order, so no case shows held places")
 	}
 }
 

@@ -15,7 +15,12 @@
 # close_enemy.
 near_tiles: 3
 
-# Looped while no foe is near; heroes run it out of step with each other.
+# Each party slot runs its calm and close_enemy loops this many milliseconds
+# behind the slot before it, so the heroes do not blink in unison. 0 runs them
+# together; a value that divides a loop's length lines some of them up.
+stagger_ms: 997
+
+# Looped while no foe is near.
 calm:
   - {pose: neutral, ms: 3300}
   - {pose: blink, ms: 120}

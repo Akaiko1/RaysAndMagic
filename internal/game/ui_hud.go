@@ -604,9 +604,10 @@ func (ui *UISystem) partyPortraitBackground(slot int, base string) *partyPortrai
 // size before a card needs it. The sources are authored at four times the
 // card, too large to load inside a Draw (smallUIResourceBytes): a hero taking
 // a slot mid-game - a tavern hire, a promotion - would raise the loading
-// barrier. Update calls this every tick: a cold source is queued behind the
-// barrier the game is loading under anyway and baked once it lands, and a
-// changed interface scale starts over.
+// barrier. Update calls this every tick as interface art (asUIResources): a
+// cold source is queued behind the barrier the game is loading under anyway
+// and baked once it lands, and a changed interface scale bakes again from the
+// sources, which no region holds.
 func (ui *UISystem) warmPartyPortraitBackdrops() {
 	ui.syncPortraitScale()
 	if ui.portraitBackdropsWarm || ui.game.sprites == nil {

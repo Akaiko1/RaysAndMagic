@@ -38,6 +38,7 @@ func TestPartyPortraitMotionCatalog(t *testing.T) {
 		"unknown pose": {"{pose: blink, ms: 120}", "{pose: wink, ms: 120}"},
 		"no duration":  {"{pose: blink, ms: 120}", "{pose: blink, ms: 0}"},
 		"no radius":    {"near_tiles: 3", "near_tiles: 0"},
+		"back stagger": {"stagger_ms: 997", "stagger_ms: -1"},
 	} {
 		if !strings.Contains(string(good), edit[0]) {
 			t.Fatalf("%s: the shipped file no longer has %q", name, edit[0])
@@ -74,7 +75,8 @@ func TestPartyPortraitMotionCatalog(t *testing.T) {
 	}
 }
 
-// The hurt clip is for lost hit points, not for life moved between heroes;
+// The hurt clip is for lost hit points - before a share of life, or as the
+// maximum falls - not for life moved between heroes or a clamped maximum;
 // an offensive cast plays the attack clip whether or not it reached a foe;
 // and a hero who cannot act holds the plain portrait whatever is armed.
 func TestPartyPortraitHurtAndStill(t *testing.T) {
@@ -99,13 +101,33 @@ func TestPartyPortraitHurtAndStill(t *testing.T) {
 		t.Fatal("a hero at full health plays the hurt clip")
 	}
 
-	g.party.Members[1].HitPoints = 1
+	g.party.Members[1].HitPoints = 1 // a loss the portraits have not seen yet
 	before := donor.HitPoints
 	if !g.combat.sharePartyLife(0) || donor.HitPoints >= before {
 		t.Fatalf("fixture: life sharing left the donor at %d of %d", donor.HitPoints, before)
 	}
 	if hurt(0) {
 		t.Fatal("life sharing played the donor's hurt clip")
+	}
+	if !hurt(1) {
+		t.Fatal("life sharing swallowed the hurt clip of a loss before it")
+	}
+
+	// A lowered maximum clamps hit points without hurting; a loss below the
+	// new maximum hurts.
+	clamped := g.party.Members[3]
+	clamped.HitPoints = clamped.MaxHitPoints
+	g.updatePortraitHealth()
+	g.portraitSlot(3).hurtUntil = 0
+	clamped.MaxHitPoints -= 10
+	clamped.HitPoints = clamped.MaxHitPoints
+	if hurt(3) {
+		t.Fatal("a lowered maximum played the hurt clip")
+	}
+	clamped.MaxHitPoints -= 10
+	clamped.HitPoints = clamped.MaxHitPoints - 3
+	if !hurt(3) {
+		t.Fatal("hit points lost as the maximum fell played no hurt clip")
 	}
 
 	// An offensive cast plays the attack clip even when it reaches nobody.
@@ -143,8 +165,8 @@ func TestPartyPortraitHurtAndStill(t *testing.T) {
 }
 
 // A hero's backdrop is too large to load inside a Draw: the game queues every
-// one from Update, behind the loading barrier, and reports them warm only
-// once each is baked.
+// one from Update, behind the loading barrier, as interface art no region
+// holds, and reports them warm only once each is baked.
 func TestPartyPortraitBackdropsLoadOutsideDraw(t *testing.T) {
 	gl := loadingFixture(t)
 	t.Chdir("../..")
@@ -154,14 +176,12 @@ func TestPartyPortraitBackdropsLoadOutsideDraw(t *testing.T) {
 	}
 	gl.game.sprites.SetDeferredResourceHandler(gl.deferGameplayResource)
 	defer gl.game.sprites.SetDeferredResourceHandler(nil)
-	gl.ui.warmPartyPortraitBackdrops() // as Update does: no Draw is under way
+	gl.asUIResources(gl.ui.warmPartyPortraitBackdrops) // as Update does: no Draw is under way
 	l := gl.loading
 	if !l.awaitingFrame || !l.stream.Pending() || gl.ui.portraitBackdropsWarm {
 		t.Fatalf("pause=%v pending=%v warm=%v, want the backdrops queued behind the barrier", l.awaitingFrame, l.stream.Pending(), gl.ui.portraitBackdropsWarm)
 	}
-	for _, name := range backdrops {
-		if !l.worldRequests[graphics.SpriteResourceRequest{Name: name}] {
-			t.Fatalf("%s was not queued", name)
-		}
+	if l.area || len(l.worldRequests) != 0 {
+		t.Fatalf("area=%v with %d region requests, want interface art no region holds", l.area, len(l.worldRequests))
 	}
 }

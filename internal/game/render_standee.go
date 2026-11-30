@@ -1013,12 +1013,14 @@ type crossArmPlace struct {
 // such arms backwards. So an arm that hides a nearer one takes that arm's
 // depth, and treeArm.order settles level arms: the arm turned further from
 // the camera first. Arms turned alike keep the places they had - a cross
-// dead ahead changes nothing until the camera is past it.
+// dead ahead changes nothing until the camera is past it - unless the cross
+// went unseen meanwhile (crossUnseen).
 func (r *Renderer) crossArmPaintOrder(worldX, worldY float64, arms []treeArm, views []crossArmView) {
 	g := r.game
 	center := [2]float64{worldX, worldY}
-	held, _, known := r.crossArmPlaces.get(g, center)
-	known = known && held.count == len(arms)
+	held, idle, known := r.crossArmPlaces.get(g, center)
+	// Places held from before the cross went unseen may be from the other side.
+	known = known && held.count == len(arms) && !crossUnseen(g, idle)
 	// before reports whether arm j paints before arm i when depth leaves
 	// them level.
 	before := func(j, i int) bool {

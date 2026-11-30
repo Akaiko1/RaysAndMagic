@@ -563,7 +563,7 @@ characters:
   # Starting roster (data-driven). class is a class key; name is the display
   # name and (lowercased) the portrait sprite key - falls back to the class
   # sprite if no per-name portrait exists.
-  # pronouns names a set of pronoun_sets below.
+  # pronouns names a set of pronoun_sets above.
   starting_party:
     - { name: Gareth,    class: knight, pronouns: she }
     - { name: Lysander,  class: sorcerer, pronouns: she }

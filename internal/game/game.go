@@ -393,9 +393,10 @@ type MMGame struct {
 	hitEffectsMu           sync.Mutex
 
 	cameraPresentation cameraPresentation
-	// sceneCuts counts the placements of the party (setPartyPosition): a
-	// teleport, a map change, a load. What the renderer remembers of the scene
-	// from frame to frame does not carry across one; a pause is no cut.
+	// sceneCuts counts the placements of the party that start a new scene
+	// (setPartyPosition): a teleport, a map change, a load. What the renderer
+	// remembers of the scene from frame to frame does not carry across one;
+	// a pause, a push or a jump is no cut (shiftPartyPosition).
 	sceneCuts uint64
 
 	// Smooth turn-based rotation: logic snaps camera.Angle 90deg instantly (no
@@ -1616,7 +1617,7 @@ func (g *MMGame) settleAshore(message string) {
 		x, y := TileCenterFromTile(tx, ty, float64(g.config.GetTileSize()))
 		return g.canMovePartyTo(x, y)
 	})
-	g.setPartyPosition(sx, sy)
+	g.shiftPartyPosition(sx, sy)
 	g.AddCombatMessage(message)
 }
 
@@ -1947,13 +1948,22 @@ func (g *MMGame) turnViewFrames() int {
 	return g.framesForSeconds(turnViewSeconds)
 }
 
-// setPartyPosition is the single point for placing the party: it moves the
-// camera AND the party's collision entity together. Writing the camera alone
-// leaves projectiles, monster reach and terrain override checks resolving against the old
-// spot until the next ordinary step. This placement is unconditional: live
+// setPartyPosition places the party in a new scene - a teleport, a map
+// change, a load - and shiftPartyPosition within the one it is in. They are
+// the single points for placing the party: each moves the camera AND the
+// party's collision entity together. Writing the camera alone leaves
+// projectiles, monster reach and terrain override checks resolving against
+// the old spot until the next ordinary step. Placement is unconditional: live
 // movement validates its destination through collision before committing.
 func (g *MMGame) setPartyPosition(x, y float64) {
 	g.sceneCuts++
+	g.shiftPartyPosition(x, y)
+}
+
+// shiftPartyPosition moves the party by no step of its own within the scene
+// it is in (displaceParty, settleAshore): the view restarts, what the
+// renderer remembers of the scene stays.
+func (g *MMGame) shiftPartyPosition(x, y float64) {
 	g.resetCameraPresentation()
 	g.placeParty(x, y)
 }
@@ -2429,8 +2439,9 @@ func (g *MMGame) tickRate() int {
 	return config.GetTargetTPS()
 }
 
-// HitSparkSeconds is how long the hit feedback (whole-card red flash + spark
-// burst) plays on a party card after the member takes a hit.
+// HitSparkSeconds is how long the hit feedback (a red flash of the portrait -
+// of a layered one, the hero and not the backdrop - and a spark burst) plays
+// on a party card after the member takes a hit.
 const HitSparkSeconds = 0.15
 
 // PartyFlameSeconds is how long the Inferno flame overlay burns on a card.
