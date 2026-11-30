@@ -52,9 +52,13 @@ func restTalk(g *MMGame, captain string) string {
 // restTalkAfter is the scene a rest picks after the captain says line; the
 // scene plays whole and the rest ends.
 func restTalkAfter(g *MMGame, line *WatcherLine) string {
-	rest := campTalkRest{scene: "camp_forest", region: "forest", captain: line}
+	return restTalkAt(g, campTalkRest{scene: "camp_forest", region: "forest", captain: line})
+}
+
+// restTalkAt is the scene a rest picks; it plays whole and the rest ends.
+func restTalkAt(g *MMGame, rest campTalkRest) string {
 	cast := g.campTalkForRest(rest)
-	g.endCampTalkRest(line != nil, true)
+	g.endCampTalkRest(rest.captain != nil, true)
 	if cast != nil {
 		g.markCampTalkSeen(cast.scene)
 		return cast.scene.ID
@@ -75,9 +79,9 @@ func hero(t *testing.T, g *MMGame, key string) *character.MMCharacter {
 
 // What a rest talks about: a reaction to the captain first (a named hero over
 // the fallback any two can hold, his line over his topic, this rest's words
-// over an earlier kill line), then an event (a story gate over a kill), each
-// only when its heroes are there to speak. When he spoke at this rest the
-// heroes answer him or keep quiet, and the events wait.
+// over an earlier kill line), then an event (a kill before a story gate,
+// which waits), each only when its heroes are there to speak. When he spoke
+// at this rest the heroes answer him or keep quiet, and the events wait.
 func TestCampTalkPicksTheMostSpecificScene(t *testing.T) {
 	g := campTalkGame(t)
 	for _, tt := range []struct {
@@ -94,10 +98,10 @@ func TestCampTalkPicksTheMostSpecificScene(t *testing.T) {
 		{"an earlier kill line, by topic", func(t *testing.T, g *MMGame) { g.speakWatcherLine(watcherLine("kill_lich_king")) }, "", "lysander_oruun_tower"},
 		{"this rest's words beat an earlier kill line", func(t *testing.T, g *MMGame) { g.speakWatcherLine(watcherLine("kill_lich_king")) }, "camp_count_wounds", "celestine_oruun_wounds"},
 		{"a kill", func(t *testing.T, g *MMGame) { g.noteStoryKill(killFor(t, g, "elder_dragon_red")) }, "", "silvelyn_dragon_arrow"},
-		{"a story gate beats a kill", func(t *testing.T, g *MMGame) {
+		{"a kill goes before a story gate, which waits", func(t *testing.T, g *MMGame) {
 			g.noteStoryKill(killFor(t, g, "elder_dragon_red"))
 			g.markStorySeen(storyEvent("tower"), 3)
-		}, "", "lysander_tower_gate"},
+		}, "", "silvelyn_dragon_arrow"},
 		{"a kill with its speaker dead waits", func(t *testing.T, g *MMGame) {
 			g.noteStoryKill(killFor(t, g, "elder_dragon_red"))
 			hero(t, g, "silvelyn").HitPoints = 0
@@ -132,6 +136,68 @@ func TestCampTalkPicksTheMostSpecificScene(t *testing.T) {
 	}
 	if got := restTalk(g, ""); got != "silvelyn_dragon_arrow" {
 		t.Fatalf("the next quiet rest picked %q, want the waiting kill", got)
+	}
+}
+
+// Scenes a gate opened wait in no fixed order - a chain or a more specific
+// scene does not always go first - behind a passing kill, and by tier: one an
+// until can close, then a story beat, then a region's talk.
+func TestCampTalkGateScenesComeInNoFixedOrder(t *testing.T) {
+	g := campTalkGame(t)
+	gates := []string{"lysander_tower_gate", "gareth_lamps_seen"} // the second one is in a chain
+	open := func() {
+		g.resetCampTalk()
+		g.clearStoryState()
+		g.markStorySeen(storyEvent("tower"), 3)
+		g.markStorySeen(storyEvent("lamps"), 3)
+		g.markCampTalkSeen(globalCampTalk.scene("gareth_flood"))
+		g.campTalk.Rests += g.config.CampTalk.ChainGapRests
+	}
+	first := map[string]int{}
+	for range 64 {
+		open()
+		first[restTalk(g, "")]++
+	}
+	if len(first) != len(gates) || first[gates[0]] == 0 || first[gates[1]] == 0 {
+		t.Fatalf("first scenes over 64 rests from one state: %v, want both of %v", first, gates)
+	}
+
+	fixture, err := os.ReadFile(campTalkRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := `
+  - id: celestine_test_until
+    kind: event
+    cast: [celestine]
+    after: [tower]
+    until: [kill_lich_king]
+    lines:
+      - {by: celestine, text: "Before the Lich."}
+
+  - id: gareth_test_desert
+    kind: event
+    cast: [gareth]
+    if: {region: [desert]}
+    lines:
+      - {by: gareth, text: "Sand."}
+`
+	path := filepath.Join(t.TempDir(), "camp_talk.yaml")
+	if err := os.WriteFile(path, append(fixture, extra...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadCampTalk(path, g.config, g.questManager, world.GlobalWorldManager); err != nil {
+		t.Fatal(err)
+	}
+	open()
+	g.noteStoryKill(killFor(t, g, "elder_dragon_red"))
+	var got []string
+	for range 6 {
+		got = append(got, restTalkAt(g, campTalkRest{scene: "camp_forest", region: "desert"}))
+	}
+	if got[0] != "silvelyn_dragon_arrow" || got[1] != "celestine_test_until" || !slices.Contains(got[2:4], gates[0]) ||
+		!slices.Contains(got[2:4], gates[1]) || got[4] != "gareth_test_desert" || got[5] != "" {
+		t.Fatalf("rests in the desert after a kill played %q, want the kill, the until scene, both beats, the region's talk", got)
 	}
 }
 
@@ -192,13 +258,9 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
 	if restTalk(g, "") == "gareth_lamps_seen" {
 		t.Fatal("the lamps scene played before the flood scene it follows")
 	}
-	// An event in a chain answers at once: it must not outwait its moment.
-	g.markCampTalkSeen(globalCampTalk.scene("gareth_flood"))
-	if got := restTalk(g, ""); got != "gareth_lamps_seen" {
-		t.Fatalf("the rest after the flood scene picked %q, want the lamps scene", got)
-	}
 
-	// Ordinary talk in a chain waits chain_gap_rests after the scene before.
+	// Ordinary talk and a gate scene in a chain wait chain_gap_rests after
+	// the scene before; a kill in a chain answers at once, its moment passes.
 	shipped, err := os.ReadFile(campTalkRules)
 	if err != nil {
 		t.Fatal(err)
@@ -216,6 +278,21 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
     after: [gareth_chain_one]
     lines:
       - {by: gareth, text: "Two."}
+
+  - id: gareth_chain_gate
+    kind: event
+    cast: [gareth]
+    after: [gareth_chain_one, tower]
+    lines:
+      - {by: gareth, text: "The tower."}
+
+  - id: gareth_chain_kill
+    kind: event
+    cast: [gareth]
+    after: [gareth_chain_one]
+    if: {killed: [elder_dragon_red]}
+    lines:
+      - {by: gareth, text: "The dragon."}
 `
 	path := filepath.Join(t.TempDir(), "camp_talk.yaml")
 	if err := os.WriteFile(path, []byte(chained), 0o600); err != nil {
@@ -225,14 +302,17 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.resetCampTalk()
+	g.markStorySeen(storyEvent("tower"), 3)
 	g.markCampTalkSeen(globalCampTalk.scene("gareth_chain_one"))
-	two := globalCampTalk.scene("gareth_chain_two")
 	for gap := 1; gap <= g.config.CampTalk.ChainGapRests; gap++ {
 		g.campTalk.Rests++
-		if open := g.campTalkOpen(two); open != (gap == g.config.CampTalk.ChainGapRests) {
-			t.Fatalf("%d rests after the first scene the second is open %v", gap, open)
+		for id, paced := range map[string]bool{"gareth_chain_two": true, "gareth_chain_gate": true, "gareth_chain_kill": false} {
+			if open := g.campTalkOpen(globalCampTalk.scene(id)); open != (!paced || gap == g.config.CampTalk.ChainGapRests) {
+				t.Fatalf("%d rests after the first scene %s is open %v", gap, id, open)
+			}
 		}
 	}
+	g.clearStoryState()
 	if err := LoadCampTalk(campTalkRules, g.config, g.questManager, world.GlobalWorldManager); err != nil {
 		t.Fatal(err)
 	}

@@ -21,8 +21,9 @@ import (
 
 // Camp talk: the heroes speak at rest (assets/camp_talk.yaml,
 // docs/camp-talk-plan.md). A rest carries at most one scene of 1-4 lines,
-// after the captain's words: a reaction to what he said, else a scene about
-// something that happened since the last rest, else - by chance - ordinary
+// after the captain's words: a reaction to what he said, else a scene about a
+// kill, a fall, a level or a promotion since the last rest, else an event
+// scene a story beat, a quest or a region opened, else - by chance - ordinary
 // talk. A scene plays once a run.
 
 type campTalkKind string
@@ -122,6 +123,18 @@ type campTalkIf struct {
 	OruunLine  []string          `yaml:"oruun_line,omitempty"`
 	OruunTopic []string          `yaml:"oruun_topic,omitempty"`
 	RestsMin   int               `yaml:"rests_min,omitempty"`
+}
+
+// answersEvent: the scene answers an event that passes (a kill, a fall, a
+// level, a promotion). An event scene without one waits on a gate - a story
+// beat, a quest, a region.
+func (f campTalkIf) answersEvent() bool {
+	return len(f.Killed) > 0 || len(f.Fell) > 0 || len(f.LevelUp) > 0 || len(f.Promoted) > 0
+}
+
+// storyBeat: a story event in after or a quest done gates the scene.
+func (s *campTalkScene) storyBeat() bool {
+	return len(s.If.QuestDone) > 0 || slices.ContainsFunc(s.After, func(id string) bool { return storyEvent(id) != nil })
 }
 
 type campTalkLine struct {
@@ -278,8 +291,8 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 		}
 		f := s.If
 		oruun := len(f.OruunLine) > 0 || len(f.OruunTopic) > 0
-		event := len(f.Killed) > 0 || len(f.Fell) > 0 || len(f.LevelUp) > 0 || len(f.Promoted) > 0
-		storyGate := len(f.QuestDone) > 0 || len(f.Region) > 0 || slices.ContainsFunc(s.After, func(id string) bool { return storyEvent(id) != nil })
+		event := f.answersEvent()
+		storyGate := s.storyBeat() || len(f.Region) > 0
 		switch s.Kind {
 		case campTalkOruun:
 			if !oruun || event {
@@ -632,49 +645,60 @@ func (g *MMGame) endCampTalkRest(captainSpoke, talkSpent bool) {
 	g.campTalk.Events = events
 }
 
-// pickCampTalk: a reaction to the captain first, then an event, then - by
-// chance - ordinary talk. The first two take the most specific scene, the
-// last any one. When he spoke at this rest the heroes answer what he said or
-// keep quiet: their own talk and the events wait for the next rest.
+// pickCampTalk: a reaction to the captain first, then an event, then a scene
+// a gate opened, then - by chance - ordinary talk. A reaction or an event
+// answers a moment that passes, so it takes the most specific scene; a gate
+// scene waits for its heroes, the one most at risk of being lost first
+// (campTalkGateTier), and like ordinary talk comes in no fixed order. When he
+// spoke at this rest the heroes answer what he said or keep quiet: everything
+// else waits for the next rest.
 func (g *MMGame) pickCampTalk(rest campTalkRest) *campTalkCast {
-	if pick := g.bestCampTalk(rest, campTalkOruun); pick != nil || rest.captain != nil {
+	specific := func(s *campTalkScene) int { return g.campTalkWeight(s, rest) }
+	if pick := g.bestCampTalk(rest, func(s *campTalkScene) bool { return s.Kind == campTalkOruun }, specific); pick != nil || rest.captain != nil {
 		return pick
 	}
-	if pick := g.bestCampTalk(rest, campTalkEvent); pick != nil {
+	if pick := g.bestCampTalk(rest, func(s *campTalkScene) bool { return s.Kind == campTalkEvent && s.If.answersEvent() }, specific); pick != nil {
+		return pick
+	}
+	if pick := g.bestCampTalk(rest, func(s *campTalkScene) bool { return s.Kind == campTalkEvent && !s.If.answersEvent() }, campTalkGateTier); pick != nil {
 		return pick
 	}
 	if rand.Float64() >= g.config.CampTalk.IdleChance {
 		return nil
 	}
-	var pool []*campTalkCast
-	for i := range globalCampTalk.Scenes {
-		s := &globalCampTalk.Scenes[i]
-		if s.Kind == campTalkSolo || s.Kind == campTalkPair || s.Kind == campTalkGroup {
-			if cast := g.castCampTalk(s, rest); cast != nil {
-				pool = append(pool, cast)
-			}
-		}
-	}
-	if len(pool) == 0 {
-		return nil
-	}
-	return pool[rand.IntN(len(pool))]
+	return g.bestCampTalk(rest, func(s *campTalkScene) bool {
+		return s.Kind == campTalkSolo || s.Kind == campTalkPair || s.Kind == campTalkGroup
+	}, func(*campTalkScene) int { return 0 })
 }
 
-// bestCampTalk is the most specific open scene of a kind; ties are random.
-func (g *MMGame) bestCampTalk(rest campTalkRest, kind campTalkKind) *campTalkCast {
+// campTalkGateTier orders the scenes a gate opened by what they can lose: one
+// an until can close for good first, then a story beat or a quest, whose
+// moment fades, then a region's talk, which keeps until the party is back.
+func campTalkGateTier(s *campTalkScene) int {
+	switch {
+	case len(s.Until) > 0:
+		return 2
+	case s.storyBeat():
+		return 1
+	}
+	return 0
+}
+
+// bestCampTalk is the open scene of those taken that weighs the most; ties,
+// so all of them when the weight is flat, are random.
+func (g *MMGame) bestCampTalk(rest campTalkRest, take func(*campTalkScene) bool, weight func(*campTalkScene) int) *campTalkCast {
 	var best *campTalkCast
 	bestWeight, ties := -1, 0
 	for i := range globalCampTalk.Scenes {
 		s := &globalCampTalk.Scenes[i]
-		if s.Kind != kind {
+		if !take(s) {
 			continue
 		}
 		cast := g.castCampTalk(s, rest)
 		if cast == nil {
 			continue
 		}
-		w := g.campTalkWeight(s, rest)
+		w := weight(s)
 		switch {
 		case w > bestWeight:
 			best, bestWeight, ties = cast, w, 1
@@ -687,14 +711,14 @@ func (g *MMGame) bestCampTalk(rest campTalkRest, kind campTalkKind) *campTalkCas
 	return best
 }
 
-// campTalkWeight ranks scenes of one kind. A scene that names its heroes
+// campTalkWeight ranks reactions or events. A scene that names its heroes
 // beats one cast only by roles (the fallback any party can hold), and a scene
 // in a chain - a hero's or a pair's story - beats one outside it, so a thread
 // keeps its moment against other talk about the same kill. Then a reaction to
 // the line said at this rest beats one to an earlier kill line, and a line
-// beats its topic; among events a story gate beats a kill, a kill a fall, a
-// fall a level or a promotion. Then a scene with more named heroes, trait
-// roles and conditions is the more specific.
+// beats its topic; among events a kill beats a fall, a fall a level or a
+// promotion. Then a scene with more named heroes, trait roles and conditions
+// is the more specific.
 func (g *MMGame) campTalkWeight(s *campTalkScene, rest campTalkRest) int {
 	f := s.If
 	rank := 0
@@ -703,15 +727,11 @@ func (g *MMGame) campTalkWeight(s *campTalkScene, rest campTalkRest) int {
 		rank = g.campTalkHeard(f, rest)
 	case campTalkEvent:
 		switch {
-		case len(f.QuestDone) > 0 || slices.ContainsFunc(s.After, func(id string) bool { return storyEvent(id) != nil }):
-			rank = 5
 		case len(f.Killed) > 0:
-			rank = 4
-		case len(f.Fell) > 0:
 			rank = 3
-		case len(f.LevelUp) > 0 || len(f.Promoted) > 0:
+		case len(f.Fell) > 0:
 			rank = 2
-		default:
+		case len(f.LevelUp) > 0 || len(f.Promoted) > 0:
 			rank = 1
 		}
 	}
@@ -769,14 +789,14 @@ func (g *MMGame) campTalkHeard(f campTalkIf, rest campTalkRest) int {
 	return heard
 }
 
-// campTalkOpen: unplayed, its gates hold, and in ordinary talk a chain's
-// previous scene is far enough behind. An event or a reaction answers its
-// moment at once: it cannot outwait an event that expires.
+// campTalkOpen: unplayed, its gates hold, and a chain's previous scene is far
+// enough behind. A reaction or an event answers its moment at once: it cannot
+// outwait a moment that expires. A gate scene waits like ordinary talk.
 func (g *MMGame) campTalkOpen(s *campTalkScene) bool {
 	if _, played := g.campTalkSeenAt(s.ID); played {
 		return false
 	}
-	paced := s.Kind != campTalkEvent && s.Kind != campTalkOruun
+	paced := s.Kind != campTalkOruun && !(s.Kind == campTalkEvent && s.If.answersEvent())
 	for _, id := range s.After {
 		if !g.campTalkHasSeen(id) {
 			return false

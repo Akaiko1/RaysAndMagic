@@ -1,41 +1,7 @@
 # TEST FIXTURE for the camp talk rule tests (camp_talk_test.go): a small fixed
 # catalog, so the rules are tested apart from the shipped content in
-# assets/camp_talk.yaml, which grows. Same format as the shipped file.
-#
-# The heroes' talk at rest (internal/game/camp_talk.go, docs/camp-talk-plan.md).
-# A rest carries at most one scene, after the captain's words: a reaction to
-# what he said (kind oruun), else a scene about something that happened since
-# the last rest (kind event), else - by camp_talk.idle_chance in config.yaml -
-# ordinary talk (solo, pair, group). When he spoke at this rest the heroes
-# answer what he said or keep quiet. Oruun and event scenes: a scene naming
-# its heroes beats one cast only by roles, then the most specific wins;
-# ordinary talk: any open scene. A scene plays once a run.
-#
-# Scene fields:
-#   id      lowercase, unique, never a story event or captain line id
-#   kind    oruun | event | solo | pair | group (solo 1 hero, pair 2, group 3-4)
-#   cast    roster heroes by key (the name, lowercased)
-#   roles   slots filled by any other hero: {trait: x} and/or {not_trait: y}
-#   if      conditions, all of which must hold (a list of keys holds when any
-#           one does; a list of participants needs every one):
-#             night, hurt (the party lay down below half health)
-#             scene: camp pictures   region: maps the party camps in
-#             quest_done: quests     killed: monsters since the last rest, or boss
-#             fell, level_up, promoted: participants, since the last rest
-#             form: {participant: archmage | lich | none}
-#             was_captive: participants freed from the Mountain Prison this run
-#             oruun_line: captain lines   oruun_topic: captain topics
-#             rests_min: rests this run, this one counted
-#   after   scenes, story events or captain lines that must all be seen; in
-#           solo, pair and group talk a scene named here plays at least
-#           camp_talk.chain_gap_rests before (events and reactions do not wait)
-#   until   any one of them seen closes the scene
-#   lines   1-4 lines {by, text, variants}; by names a participant
-# Text: ASCII, at most 150 characters with names filled in. Placeholders
-# {who.name}, {who.he}, {who.him}, {who.his} (capitalised {who.He}...) take a
-# participant's name and pronouns (config.yaml roster). variants: {hero: text}
-# replaces a role's line when that hero fills the role.
-# Events wait camp_talk.event_wait_rests rests for a scene.
+# assets/camp_talk.yaml, which grows. Same format as the shipped file: its
+# header describes the fields and the order in which a rest picks a scene.
 
 # Closed set of traits. devout: trusts the Light and the Tower. doubter:
 # questions them. practical: food, gear, pay. curious: asks how things work.

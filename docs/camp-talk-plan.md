@@ -68,20 +68,30 @@ a pair's story over a run, one scene at a time.
 At most one scene a rest, after the captain's words. Order:
 
 1. A reaction to the captain, if the party can cast one.
-2. Otherwise an event.
-3. Otherwise, with chance `camp_talk.idle_chance`: any open solo, pair or
+2. Otherwise an event: a kill, a fall, a level or a promotion.
+3. Otherwise an event scene a gate opened (a story beat, a quest done, a
+   region): one with `until` first, then a story beat or a quest, then a
+   region, at random within each tier.
+4. Otherwise, with chance `camp_talk.idle_chance`: any open solo, pair or
    group scene, at random.
 
-In steps 1 and 2 the most specific scene wins, ties at random. A scene that
-names its heroes beats one cast only by roles (the fallbacks), and a scene in
-a chain - a hero's or a pair's story - beats talk outside one, so a thread
-keeps its moment against other scenes about the same kill. Then a reaction to
-the line said at this rest beats one to an earlier kill line, and a scene that
-names the line beats one that names its topic. Among events a story gate beats
-a kill, a kill a fall, a fall a level or a promotion. Then more named heroes,
-trait roles and conditions make a scene more specific. Step 3 is random so
-that a party's six pairs do not crowd out its four heroes' own lines. A scene
-plays once a run. When a step has nothing castable, the next step runs.
+Steps 1 and 2 answer a moment that passes, so the most specific scene wins,
+ties at random. A scene that names its heroes beats one cast only by roles
+(the fallbacks), and a scene in a chain - a hero's or a pair's story - beats
+talk outside one, so a thread keeps its moment against other scenes about
+the same kill. Then a reaction to the line said at this rest beats one to an
+earlier kill line, and a scene that names the line beats one that names its
+topic. Among events a kill beats a fall, a fall a level or a promotion. Then
+more named heroes, trait roles and conditions make a scene more specific.
+Step 3 comes after the events because a kill expires in
+`event_wait_rests` rests, while most gate scenes only wait a rest. Its tiers
+put first what is most at risk: an `until` can close a scene for good, a
+beat's moment fades, a region's talk keeps until the party camps there
+again. Within a tier the pick is random, because a ranking there is a fixed
+queue - after a reload, or with several beats behind the party, the same
+scenes would come in the same order every time. Step 4 is random so that a
+party's six pairs do not crowd out its four heroes' own lines. A scene plays once a run. When a step has nothing castable, the next
+step runs.
 
 Events wait. An event that nothing answers at this rest stays for
 `camp_talk.event_wait_rests` rests. A rest counts against that wait only
@@ -91,13 +101,14 @@ later rest; so a scene is not lost because the right
 hero was in the reserve that night. Baldur's Gate 3 picks the highest-priority
 eligible camp event at each long rest, and players lost companion talks to
 that queue when they rested too little ([TechRadar](https://techradar.com/gaming/consoles-pc/baldurs-gate-3-mod-makes-it-harder-to-miss-those-companion-chats));
-story gates and chains therefore never expire, they only wait for their
-heroes.
+gate scenes and chains therefore do not expire, they only wait for their
+heroes (an `until` can still close one, hence step 3's first tier).
 
-In ordinary talk a chain's next scene plays `camp_talk.chain_gap_rests` rests
-or more after the scene it follows, so a pair's story does not run on four
-nights in a row. An event or a reaction in a chain answers its moment at
-once: a kill waits only `event_wait_rests`, and a gap could outlast it.
+A chain's next scene plays `camp_talk.chain_gap_rests` rests or more after
+the scene it follows, so a pair's story does not run on four nights in a
+row; a gate scene waits that gap like ordinary talk. A reaction or a kill,
+fall, level or promotion scene in a chain answers its moment at once: the
+event waits only `event_wait_rests`, and a gap could outlast it.
 
 ## Data
 

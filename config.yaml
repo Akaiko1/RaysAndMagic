@@ -87,12 +87,14 @@ watcher:
   card_seconds: 6
 
 # The heroes' talk at rest (assets/camp_talk.yaml). A rest carries at most one
-# scene: a reaction to the captain's words first, then a scene about something
-# that happened since the last rest, then - by idle_chance - ordinary talk.
+# scene: a reaction to the captain's words first, then a scene about a kill, a
+# fall, a level or a promotion since the last rest, then one a story beat,
+# quest or region opened (one with until first, at random within each tier),
+# then - by idle_chance - ordinary talk.
 camp_talk:
   idle_chance: 0.5        # chance of ordinary talk when nothing else answers
   event_wait_rests: 2     # rests an event waits for a scene before it is dropped (rests where Oruun spoke or the scene was skipped unread do not count)
-  chain_gap_rests: 3      # fewest rests between ordinary talk and the next of its chain (events and reactions answer at once)
+  chain_gap_rests: 3      # fewest rests between a scene and the next of its chain (reactions and kill/fall/level events answer at once)
 
 # Game world settings
 world:
@@ -875,7 +877,7 @@ graphics:
     # where a magenta rim shows on art that is not purple or pink; full despill
     # where magenta residue sits inside such art (specks in gaps and holes,
     # creases in dark fur, background trapped between tentacles). Redrawn art
-    # is re-checked against its class (last pass 2026-11-25): a family whose new
+    # is re-checked against its class (last pass 2026-11-30): a family whose new
     # art is purple leaves the lists, one that no longer changes a pixel too.
     enabled: true           # false: every sprite loads exactly as its PNG
     color: [255, 0, 255]    # key RGB (magenta); [0, 0, 0] or absent means magenta
@@ -989,7 +991,6 @@ graphics:
       - bat
       - bear
       - bronze_gatekeeper
-      - dark_elf_sorceress_attacking_r
       - desert_dervish
       - dire_wolf
       - dragon

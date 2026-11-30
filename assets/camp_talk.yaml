@@ -1,12 +1,15 @@
 # The heroes' talk at rest (internal/game/camp_talk.go, docs/camp-talk-plan.md).
 # A rest carries at most one scene, after the captain's words: a reaction to
-# what he said (kind oruun), else a scene about something that happened since
-# the last rest (kind event), else - by camp_talk.idle_chance in config.yaml -
-# ordinary talk (solo, pair, group). When he spoke at this rest the heroes
-# answer what he said or keep quiet. Oruun and event scenes: a scene naming
-# its heroes beats one cast only by roles, a scene in a chain (linked by
-# after) beats one outside it, then the most specific wins; ordinary talk:
-# any open scene. A scene plays once a run.
+# what he said (kind oruun), else a scene about a kill, a fall, a level or a
+# promotion since the last rest (kind event), else an event scene a gate
+# opened (a story beat, a quest done, a region), else - by
+# camp_talk.idle_chance in config.yaml - ordinary talk (solo, pair, group).
+# When he spoke at this rest the heroes answer what he said or keep quiet.
+# Reactions and kill/fall/level events: a scene naming its heroes beats one
+# cast only by roles, a scene in a chain (linked by after) beats one outside
+# it, then the most specific wins. Gate scenes: one with until first, then a
+# story beat or a quest, then a region, at random within each. Ordinary talk:
+# any open scene, at random. A scene plays once a run.
 #
 # Scene fields:
 #   id      lowercase, unique, never a story event or captain line id
@@ -24,9 +27,9 @@
 #             was_captive: participants freed from the Mountain Prison this run
 #             oruun_line: captain lines   oruun_topic: captain topics
 #             rests_min: rests this run, this one counted
-#   after   scenes, story events or captain lines that must all be seen; in
-#           solo, pair and group talk a scene named here plays at least
-#           camp_talk.chain_gap_rests before (events and reactions do not wait)
+#   after   scenes, story events or captain lines that must all be seen; a
+#           scene named here plays at least camp_talk.chain_gap_rests before
+#           (reactions and kill/fall/level/promotion events do not wait)
 #   until   any one of them seen closes the scene
 #   lines   1-4 lines {by, text, variants}; by names a participant
 # Text: ASCII, at most 150 characters with names filled in. Placeholders
