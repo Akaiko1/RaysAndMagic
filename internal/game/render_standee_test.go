@@ -142,16 +142,31 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 				restore := g.swapCameraPose(cameraPose{g.camera.X + .8*ts, g.camera.Y + .8*ts, g.camera.Angle})
 				defer restore()
 			}
-			// Opposite shake phases must not toggle shells.
+			// Opposite shake phases must not toggle shells, nor turn the art
+			// of the plane the camera stands on the line of.
 			g.screenShake = .1 * ts
-			for _, phase := range []int64{0, 1} {
+			mirrored := func(surfaces []standeeSurface) bool { return surfaces[:cap(surfaces)][0].mirrored }
+			var beyond [2]bool // the shaken camera is past the diagonal plane's line
+			var readings [2][2]bool
+			// The first frame the shake stands on its other side.
+			for g.frameCount = 0; jitterSign(g.worldSeconds()) == jitterSign(0); g.frameCount++ {
+			}
+			for i, phase := range []int64{0, g.frameCount} {
 				g.frameCount = phase
 				restore := g.beginScreenShakeSwap()
 				got := interiors(t)
+				beyond[i] = g.camera.Y-y < g.camera.X-x
+				readings[i] = [2]bool{mirrored(r.standeeSurfaces), mirrored(r.standeeSurfacesMore[0])}
 				restore()
 				if got[0] < tc.face || got[1] < tc.side || got[1] > tc.sideAt {
 					t.Fatalf("shake phase %d: planes carry %v interiors, want %d..%d on the plane seen along its length and at least %d on the other", phase, got, tc.side, tc.sideAt, tc.face)
 				}
+			}
+			if tc.dx == tc.dy && beyond[0] == beyond[1] {
+				t.Fatal("fixture: the shake must carry the camera across the plane's line")
+			}
+			if readings[0] != readings[1] {
+				t.Fatalf("the shake turned the art: planes mirrored %v, then %v", readings[0], readings[1])
 			}
 		})
 	}
@@ -452,7 +467,7 @@ func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
 		startX := 20.5 - 6*fx
 		startY := 20.5 - 6*fy
 		g.camera.Angle = angle
-		g.resetCameraPresentation() // each facing is its own scene
+		g.sceneCuts++ // each facing is its own scene
 		// leftAhead lists the neighbouring arms of each cross the move across
 		// leaves dead ahead by arm: what holds of an order once their level
 		// arms may change places.
@@ -505,7 +520,8 @@ func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
 // has every such cross - shows its thickness and end walls on both sides of
 // the other plane: its arm pointing at the camera paints last, its arm
 // pointing away first, whichever way the view leans off the diagonal. A cross
-// the camera comes dead ahead of keeps the order it came with, shake or no.
+// the camera comes dead ahead of keeps the order it came with, through a
+// pause and under shake.
 func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
 	g, r, boulder, ts := crossArmScene(t)
 	g.combatPreferences.WideView = true // a diagonal of the view lies outside Classic
@@ -545,7 +561,7 @@ func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
 		{"left diagonal, view leaning away", 2, -2, .05},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			g.resetCameraPresentation()
+			g.sceneCuts++
 			arms := stand(tc.forward, tc.across, tc.angle, 0)
 			if first, last := toward(arms[0], tc.forward, tc.across), toward(arms[3], tc.forward, tc.across); first > -.99 || last < .99 {
 				t.Fatalf("first arm turns %.2f to the camera and the last %.2f, want -1 and 1", first, last)
@@ -554,10 +570,14 @@ func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
 	}
 	for _, from := range []float64{-.25, .25} {
 		t.Run(fmt.Sprintf("dead ahead, come from %+.2f across", from), func(t *testing.T) {
-			g.resetCameraPresentation()
+			g.sceneCuts++
 			want := indices(stand(2, from, 0, 0))
 			if got := indices(stand(2, 0, 0, 0)); got != want {
 				t.Fatalf("arms changed places on arrival: %v, came with %v", got, want)
+			}
+			g.resetCameraPresentation() // an overlay's pause is no new scene
+			if got := indices(stand(2, 0, 0, 0)); got != want {
+				t.Fatalf("arms changed places over a pause: %v, want %v", got, want)
 			}
 			if got := indices(stand(2, 0, 0, 3)); got != want {
 				t.Fatalf("arms changed places under shake: %v, want %v", got, want)

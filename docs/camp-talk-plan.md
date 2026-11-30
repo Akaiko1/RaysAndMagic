@@ -114,9 +114,11 @@ event waits only `event_wait_rests`, and a gap could outlast it.
 
 By the rule that data lives with its kind:
 
-- **The roster** in config.yaml: `pronouns: he | she | they` on every hero
-  (`characters.starting_party`, `captives`, `tavern_recruits`); the config
-  loader refuses a hero without them.
+- **The roster** in config.yaml: `pronouns` on every hero
+  (`characters.starting_party`, `captives`, `tavern_recruits`) names a set of
+  `characters.pronoun_sets` (he, she, they: the word for each of the
+  placeholder fields he, him, his); the config loader refuses a hero without
+  one and a set that lacks a form.
 - **assets/camp_talk.yaml**: `traits` (the closed set, each defined in the
   file), `coverage` (the quotas a test enforces), `voices` (traits per hero,
   every roster hero) and `scenes`.

@@ -1017,7 +1017,7 @@ type crossArmPlace struct {
 func (r *Renderer) crossArmPaintOrder(worldX, worldY float64, arms []treeArm, views []crossArmView) {
 	g := r.game
 	center := [2]float64{worldX, worldY}
-	held, known := r.crossArmPlaces.get(g, center)
+	held, _, known := r.crossArmPlaces.get(g, center)
 	known = known && held.count == len(arms)
 	// before reports whether arm j paints before arm i when depth leaves
 	// them level.
@@ -1311,7 +1311,10 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 	if mirrorBySide {
 		// Both stickers carry the SAME image, applied outward on each face;
 		// flip the sampling with the viewing side so the art never mirrors.
-		mirrored = camSide < 0
+		// The side is the unshaken camera's: shake rattles the camera across
+		// a plane it stands on, and the art must not flip with it.
+		pose := r.game.unshakenCameraPose()
+		mirrored = nx*(pose.x-entX)+ny*(pose.y-entY) < 0
 	}
 
 	core := r.standeeCoreSilhouette(coreKey, sprite)

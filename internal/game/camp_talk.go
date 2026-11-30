@@ -68,10 +68,11 @@ type campTalkCatalog struct {
 	Voices   map[string]campTalkVoice `yaml:"voices"`
 	Scenes   []campTalkScene          `yaml:"scenes"`
 
-	pronouns map[string]string // roster key -> he, she, they
-	classes  map[string]string // roster key -> class key
-	killed   map[string]bool   // monster keys (and boss) some scene waits for
-	sceneIDs map[string]bool
+	pronouns    map[string]string // roster key -> its set of pronounSets
+	pronounSets map[string]config.PronounForms
+	classes     map[string]string // roster key -> class key
+	killed      map[string]bool   // monster keys (and boss) some scene waits for
+	sceneIDs    map[string]bool
 }
 
 type campTalkCoverage struct {
@@ -189,14 +190,15 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 
 	active, captives, recruits := character.StartingRoster(cfg)
 	cat.pronouns, cat.classes = map[string]string{}, map[string]string{}
+	cat.pronounSets = cfg.Characters.PronounSets
 	longest := 0
 	for _, e := range slices.Concat(active, captives, recruits) {
 		key := strings.ToLower(e.Name)
 		if _, dup := cat.pronouns[key]; dup {
 			return bad("voices", "two roster heroes share the name %q", e.Name)
 		}
-		if _, ok := config.HeroPronounForms[e.Pronouns]; !ok {
-			return bad("voices", "roster hero %q names no pronouns of config.HeroPronounForms", e.Name)
+		if _, ok := cat.pronounSets[e.Pronouns]; !ok {
+			return bad("voices", "roster hero %q names no set of config.yaml characters.pronoun_sets", e.Name)
 		}
 		cat.pronouns[key] = e.Pronouns
 		cat.classes[key] = e.Class
@@ -473,7 +475,7 @@ func campTalkField(f string) bool {
 		return true
 	}
 	lower := strings.ToLower(f)
-	_, ok := config.HeroPronounForms["he"][lower]
+	_, ok := config.PronounForms{}.Form(lower)
 	return ok && (f == lower || f == strings.ToUpper(lower[:1])+lower[1:])
 }
 
@@ -587,13 +589,33 @@ func (g *MMGame) campTalkEvent(fact campTalkFact, key string) bool {
 	return slices.ContainsFunc(g.campTalk.Events, func(e CampTalkEvent) bool { return e.Fact == fact && e.Key == key })
 }
 
+// campTalkSeenIndex answers campTalkSeenAt without walking CampTalkState.Seen:
+// the rest each scene played at, for the list it was built from.
+type campTalkSeenIndex struct {
+	rest  map[string]int
+	first *CampTalkSeen // the list's first entry: a reset or a load brings another
+	count int
+}
+
+// campTalkSeenAt is the rest scene id played at. A rest's pick asks for every
+// authored scene and its gates, so the answer comes from an index, rebuilt
+// whenever Seen is another list or has grown.
 func (g *MMGame) campTalkSeenAt(id string) (int, bool) {
-	for _, s := range g.campTalk.Seen {
-		if s.ID == id {
-			return s.Rest, true
+	seen, ix := g.campTalk.Seen, &g.campTalkSeen
+	var first *CampTalkSeen
+	if len(seen) > 0 {
+		first = &seen[0]
+	}
+	if ix.rest == nil || ix.count != len(seen) || ix.first != first {
+		ix.rest, ix.first, ix.count = make(map[string]int, len(seen)), first, len(seen)
+		for _, s := range seen {
+			if _, earlier := ix.rest[s.ID]; !earlier {
+				ix.rest[s.ID] = s.Rest
+			}
 		}
 	}
-	return 0, false
+	rest, played := ix.rest[id]
+	return rest, played
 }
 
 // campTalkHasSeen answers a gate: a scene played, a story event shown or a
@@ -922,7 +944,7 @@ func (c *campTalkCast) text(l campTalkLine) string {
 		if m[2] == "name" {
 			return hero.Name
 		}
-		word := config.HeroPronounForms[globalCampTalk.pronouns[campHeroKey(hero)]][strings.ToLower(m[2])]
+		word, _ := globalCampTalk.pronounSets[globalCampTalk.pronouns[campHeroKey(hero)]].Form(strings.ToLower(m[2]))
 		if m[2] != strings.ToLower(m[2]) {
 			word = strings.ToUpper(word[:1]) + word[1:]
 		}

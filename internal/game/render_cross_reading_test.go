@@ -8,7 +8,8 @@ import (
 // A crossed plane keeps its reading while the camera stands on its line and
 // turns it after a crossing: over cross_flip_seconds, sooner once the camera
 // is cross_flip_blend_deg off the line. Shake and the plane's own thickness
-// are no crossing; a teleport starts afresh.
+// are no crossing; a pause keeps the reading; a plane not drawn while the
+// camera crossed shows no turn; a placement of the party starts afresh.
 func TestCrossPlaneReadingTurnsAfterACrossing(t *testing.T) {
 	cfg := loadTestConfig(t)
 	g := newTestGame(cfg, newTestWorldSized(cfg, 20, 20))
@@ -58,9 +59,20 @@ func TestCrossPlaneReadingTurnsAfterACrossing(t *testing.T) {
 
 	stand(3, -2*half)
 	want("across again", true, 0.9, 1)
-	g.resetCameraPresentation()
+	tick(1)
+	g.resetCameraPresentation() // what an open inventory does every tick
+	stand(3, 0)
+	want("on the line after a pause", true, 0, 0)
+
+	tick(1) // undrawn: past the last band, or out of view
+	stand(3, 2*half)
+	want("crossed while not drawn", false, 0, 0)
+
+	stand(3, -2*half)
+	want("across once more", true, 0.9, 1)
+	g.setPartyPosition(g.camera.X, g.camera.Y)
 	stand(3, ts)
-	want("after a teleport to the + side", false, 0, 0)
+	want("after the party is placed on the + side", false, 0, 0)
 
 	standee.CrossFlipSeconds = 0
 	stand(3, -2*half)

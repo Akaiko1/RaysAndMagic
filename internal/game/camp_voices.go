@@ -146,6 +146,17 @@ func (g *MMGame) skipCampVoices() {
 	s.voice = len(s.voices)
 }
 
+// standing is the voice whose words stay up once the talk is over: the last
+// that showed, -1 when Escape came before any did.
+func (s *campRestPresentation) standing() int {
+	for i := len(s.voices) - 1; i >= 0; i-- {
+		if s.voices[i].shown {
+			return i
+		}
+	}
+	return -1
+}
+
 // figureLight scales a seated figure's firelight while the heroes talk: the
 // speaker lifts, the others dim, and the light passes to each new speaker over
 // ease frames. The captain's words and a quiet camp leave the fire alone.
@@ -162,7 +173,7 @@ func (s *campRestPresentation) figureLight(figure, ease int) float64 {
 	}
 	current, blend := s.voice, smoothStep(float64(s.voiceClock)/float64(max(1, ease)))
 	if current >= len(s.voices) {
-		current, blend = len(s.voices)-1, 1 // all read: the last speaker keeps the light
+		current, blend = s.standing(), 1 // the talk is over: the last to speak keeps the light
 	}
 	from, to := at(current-1), at(current)
 	return from + (to-from)*blend
@@ -170,16 +181,23 @@ func (s *campRestPresentation) figureLight(figure, ease int) float64 {
 
 // drawCampVoice draws the current voice in a strip above the viewport's foot:
 // the captain's light blinks before his words; a hero's name heads theirs.
-// Once all are read the last words stay up until the scene starts to fade.
+// Once the talk is over the last words that showed stay up until the scene
+// starts to fade.
 func (ui *UISystem) drawCampVoice(screen *ebiten.Image, view image.Rectangle) {
 	g, s := ui.game, ui.game.campRest
 	if s == nil || len(s.voices) == 0 || s.elapsed < s.fadeIn || s.elapsed > s.fadeIn+s.hold {
 		return
 	}
 	t := g.storyTiming()
-	v := &s.voices[min(s.voice, len(s.voices)-1)]
+	at, over := s.voice, s.voice >= len(s.voices)
+	if over {
+		if at = s.standing(); at < 0 {
+			return
+		}
+	}
+	v := &s.voices[at]
 	k := s.voiceClock
-	if s.voice >= len(s.voices) {
+	if over {
 		k = s.wordsAt(v, t) + t.textFade
 	}
 	captain := v.captain != nil

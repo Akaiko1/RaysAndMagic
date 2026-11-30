@@ -453,6 +453,9 @@ func TestCampTalkVoicesOverTheRest(t *testing.T) {
 			t.Fatalf("Escape left %q logged %d times, want once", v.text, logged(v.text))
 		}
 	}
+	if at := s.standing(); at != len(s.voices)-1 {
+		t.Fatalf("after Escape over a begun scene voice %d stays up, want its last, %d", at, len(s.voices)-1)
+	}
 	for i := 0; i < s.fadeOut+10; i++ {
 		g.tickCampRest()
 	}
@@ -472,6 +475,10 @@ func TestCampTalkVoicesOverTheRest(t *testing.T) {
 	}
 	if _, played := g.campTalkSeenAt(s.talk.scene.ID); played {
 		t.Fatal("Escape before the scene began spent it")
+	}
+	// Words that were never spent never stay on screen.
+	if at := s.standing(); at != -1 {
+		t.Fatalf("Escape before any words left voice %d up, want none", at)
 	}
 }
 

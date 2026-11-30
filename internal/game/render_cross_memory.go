@@ -1,11 +1,12 @@
 package game
 
 // crossMemory is what the renderer holds about crossed tiles from one frame
-// to the next, for one scene: a load or a teleport (cameraPresentation.epoch)
-// empties it, and what no draw has touched for crossMemoryFrames is dropped.
+// to the next, for one scene: a placement of the party (MMGame.sceneCuts)
+// empties it, a pause does not, and what no draw has touched for
+// crossMemoryFrames is dropped.
 type crossMemory[K comparable, V any] struct {
 	held  map[K]crossHeld[V]
-	epoch uint64
+	cuts  uint64
 	swept int64
 }
 
@@ -18,16 +19,17 @@ type crossHeld[V any] struct {
 const crossMemoryFrames = 600
 
 func (m *crossMemory[K, V]) scene(g *MMGame) {
-	if epoch := g.cameraPresentation.epoch; m.held == nil || epoch != m.epoch {
-		// A load or a teleport is a new scene: nothing carries over.
-		m.held, m.epoch = map[K]crossHeld[V]{}, epoch
+	if m.held == nil || g.sceneCuts != m.cuts {
+		m.held, m.cuts = map[K]crossHeld[V]{}, g.sceneCuts
 	}
 }
 
-func (m *crossMemory[K, V]) get(g *MMGame, key K) (V, bool) {
+// get returns what is held under key and idle, the world frames since it was
+// last put.
+func (m *crossMemory[K, V]) get(g *MMGame, key K) (value V, idle int64, known bool) {
 	m.scene(g)
 	entry, known := m.held[key]
-	return entry.value, known
+	return entry.value, g.frameCount - entry.seen, known
 }
 
 func (m *crossMemory[K, V]) put(g *MMGame, key K, value V) {

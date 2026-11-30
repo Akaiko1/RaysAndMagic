@@ -393,6 +393,10 @@ type MMGame struct {
 	hitEffectsMu           sync.Mutex
 
 	cameraPresentation cameraPresentation
+	// sceneCuts counts the placements of the party (setPartyPosition): a
+	// teleport, a map change, a load. What the renderer remembers of the scene
+	// from frame to frame does not carry across one; a pause is no cut.
+	sceneCuts uint64
 
 	// Smooth turn-based rotation: logic snaps camera.Angle 90deg instantly (no
 	// gameplay change), but the RENDER uses viewAngleRender, which eases toward it
@@ -677,7 +681,8 @@ type MMGame struct {
 	watcherQueue   []string
 	watcherCard    *watcherCard
 	// campTalk is the heroes' talk at rest (camp_talk.go), persisted whole.
-	campTalk CampTalkState
+	campTalk     CampTalkState
+	campTalkSeen campTalkSeenIndex // campTalkSeenAt's index of campTalk.Seen
 	// bossFireTraps: the Brood Mother's armed fire-trap field (persisted) and
 	// the collision ID of the boss that sowed it. See boss_fire_traps.go.
 	bossFireTraps      []bossFireTrap
@@ -1941,6 +1946,7 @@ func (g *MMGame) turnViewFrames() int {
 // spot until the next ordinary step. This placement is unconditional: live
 // movement validates its destination through collision before committing.
 func (g *MMGame) setPartyPosition(x, y float64) {
+	g.sceneCuts++
 	g.resetCameraPresentation()
 	g.placeParty(x, y)
 }

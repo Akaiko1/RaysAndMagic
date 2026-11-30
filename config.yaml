@@ -552,10 +552,18 @@ characters:
       description:
         - {skill: celestial_providence, text: "{auto:Celestial Providence}: while the Celestial is alive in the active party, every dawn and dusk gives the party a {auto:random Master-tier buff} until the next dawn or dusk."}
 
+  # Pronoun sets a roster hero may name in pronouns. A set gives the word for
+  # each pronoun placeholder of camp talk ({x.he}, {x.him}, {x.his}) and needs
+  # all three, in lowercase: a line capitalizes the one that starts a sentence.
+  pronoun_sets:
+    he:   { he: he,   him: him,  his: his }
+    she:  { he: she,  him: her,  his: her }
+    they: { he: they, him: them, his: their }
+
   # Starting roster (data-driven). class is a class key; name is the display
   # name and (lowercased) the portrait sprite key - falls back to the class
   # sprite if no per-name portrait exists.
-  # pronouns (he, she, they) fill the hero's pronoun placeholders in camp talk.
+  # pronouns names a set of pronoun_sets below.
   starting_party:
     - { name: Gareth,    class: knight, pronouns: she }
     - { name: Lysander,  class: sorcerer, pronouns: she }

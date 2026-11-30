@@ -767,9 +767,12 @@ type CharacterConfig struct {
 	ProvidencePool []string `yaml:"providence_pool"`
 	// Races holds additive stat modifiers applied on top of class base stats
 	// (the classic roster is human = no modifiers).
-	Races         map[string]RaceStats `yaml:"races,omitempty"`
-	StartingParty []RosterEntry        `yaml:"starting_party,omitempty"`
-	Captives      []RosterEntry        `yaml:"captives,omitempty"`
+	Races map[string]RaceStats `yaml:"races,omitempty"`
+	// PronounSets are the pronoun sets a roster hero may name
+	// (RosterEntry.Pronouns), by key.
+	PronounSets   map[string]PronounForms `yaml:"pronoun_sets"`
+	StartingParty []RosterEntry           `yaml:"starting_party,omitempty"`
+	Captives      []RosterEntry           `yaml:"captives,omitempty"`
 	// TavernRecruits are benched heroes available at the tavern from the very
 	// start of a new game (they join the reserve roster).
 	TavernRecruits []RosterEntry `yaml:"tavern_recruits,omitempty"`
@@ -779,8 +782,8 @@ type CharacterConfig struct {
 // tavern recruit). Class is a class key (knight/paladin/...); Name is the
 // display name (and, lowercased, the portrait sprite key - falls back to the
 // class sprite); Race (optional) keys characters.races stat modifiers - empty
-// means human/baseline. Pronouns (he, she, they) fill a hero's pronoun
-// placeholders in camp talk.
+// means human/baseline. Pronouns names the set of characters.pronoun_sets
+// that fills the hero's pronoun placeholders in camp talk.
 type RosterEntry struct {
 	AvailableInExistingSaves bool   `yaml:"available_in_existing_saves,omitempty"`
 	Name                     string `yaml:"name"`
@@ -789,24 +792,51 @@ type RosterEntry struct {
 	Pronouns                 string `yaml:"pronouns"`
 }
 
-// HeroPronounForms is each pronoun set a roster hero may name, with its
-// forms by placeholder field ({x.he}, {x.him}, {x.his} in camp talk). It is
-// the one table of pronouns: a set added here needs every field.
-var HeroPronounForms = map[string]map[string]string{
-	"he":   {"he": "he", "him": "him", "his": "his"},
-	"she":  {"he": "she", "him": "her", "his": "her"},
-	"they": {"he": "they", "him": "them", "his": "their"},
+// PronounForms is one pronoun set of characters.pronoun_sets: the word for
+// each placeholder field of camp talk. The fields are the grammar the lines
+// are written in ({x.he}, {x.him}, {x.his}) and stay in code; the sets and
+// their words are data.
+type PronounForms struct {
+	He  string `yaml:"he"`
+	Him string `yaml:"him"`
+	His string `yaml:"his"`
 }
 
-// validatePronouns: every roster hero names a pronoun set of HeroPronounForms.
+// Form is the set's word for a placeholder field (he, him, his).
+func (f PronounForms) Form(field string) (string, bool) {
+	switch field {
+	case "he":
+		return f.He, true
+	case "him":
+		return f.Him, true
+	case "his":
+		return f.His, true
+	}
+	return "", false
+}
+
+// validatePronouns: characters.pronoun_sets holds whole sets of lowercase
+// words, and every roster hero names one of them.
 func (c CharacterConfig) validatePronouns() error {
+	if len(c.PronounSets) == 0 {
+		return fmt.Errorf("characters.pronoun_sets: no pronoun set is defined")
+	}
+	for _, key := range slices.Sorted(maps.Keys(c.PronounSets)) {
+		set := c.PronounSets[key]
+		for _, form := range []struct{ field, word string }{{"he", set.He}, {"him", set.Him}, {"his", set.His}} {
+			lowercase := form.word != "" && strings.Trim(form.word, "abcdefghijklmnopqrstuvwxyz") == ""
+			if !lowercase {
+				return fmt.Errorf("characters.pronoun_sets.%s.%s: %q must be a lowercase word", key, form.field, form.word)
+			}
+		}
+	}
 	for _, group := range []struct {
 		key     string
 		entries []RosterEntry
 	}{{"starting_party", c.StartingParty}, {"captives", c.Captives}, {"tavern_recruits", c.TavernRecruits}} {
 		for _, e := range group.entries {
-			if _, ok := HeroPronounForms[e.Pronouns]; !ok {
-				return fmt.Errorf("characters.%s %s: pronouns %q must be one of %v", group.key, e.Name, e.Pronouns, slices.Sorted(maps.Keys(HeroPronounForms)))
+			if _, ok := c.PronounSets[e.Pronouns]; !ok {
+				return fmt.Errorf("characters.%s %s: pronouns %q must be one of characters.pronoun_sets %v", group.key, e.Name, e.Pronouns, slices.Sorted(maps.Keys(c.PronounSets)))
 			}
 		}
 	}
