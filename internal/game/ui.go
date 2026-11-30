@@ -104,9 +104,11 @@ type UISystem struct {
 	renderedModalSnapshot modalLayerSnapshot
 	// cardPortraitCache holds cover-fitted portraits, including the exact party
 	// card aperture mask where requested; keyed by name, size, and mask mode.
-	cardPortraitCache    map[string]*ebiten.Image
-	cardPortraitScale    float64 // the screen scale the cached portraits were baked at
-	partyCardEffectLayer [4]*ebiten.Image
+	cardPortraitCache      map[string]*ebiten.Image
+	cardPortraitScale      float64 // the screen scale the cached portraits were baked at
+	partyPortraitBackdrops []partyPortraitBackdrop
+	portraitBackdropsWarm  bool // every hero's backdrop is baked at this scale (warmPartyPortraitBackdrops)
+	partyCardEffectLayer   [4]*ebiten.Image
 	// statHoldStat is the name of the stat whose +button the user is
 	// currently holding the mouse on. Empty means no hold in progress.
 	// Single clicks go through consumeLeftClickIn; hold-to-repeat kicks in

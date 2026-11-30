@@ -606,7 +606,8 @@ type MMGame struct {
 	// Per-member, per-effect card-overlay timers (frames remaining): blink/scorch/
 	// spark/heal. One table instead of four parallel arrays - see cardFx and
 	// triggerCardFx. Indexed [effect][memberIndex].
-	cardFxTimers [cardFxCount][4]int
+	cardFxTimers  [cardFxCount][4]int
+	portraitSlots []heroPortraitMotion
 
 	// Multi-threading components
 	threading *threading.ThreadingComponents
@@ -1300,7 +1301,13 @@ func (g *MMGame) partyEngaged() bool {
 // interaction (e.g. the map-exit NPC) from across the map, and an ally's fight
 // alone never does.
 func (g *MMGame) interactionBlockedByCombat() bool {
-	radius := PartyInteractionCombatRadiusTiles * float64(g.config.GetTileSize())
+	return g.partyTargetedWithin(PartyInteractionCombatRadiusTiles)
+}
+
+// partyTargetedWithin: a combatant targeting the party stands within tiles
+// of it.
+func (g *MMGame) partyTargetedWithin(tiles float64) bool {
+	radius := tiles * float64(g.config.GetTileSize())
 	px, py := g.partyFightPos()
 	return g.combatantMatches(func(m *monster.Monster3D) bool {
 		return m.TargetsParty() && Distance(px, py, m.X, m.Y) <= radius
@@ -2457,6 +2464,9 @@ func (g *MMGame) triggerDamageFx(characterIndex int) {
 func (g *MMGame) TriggerDamageHit(characterIndex, damage int) {
 	g.triggerDamageFx(characterIndex)
 	if damage > 0 {
+		if g.party != nil && characterIndex >= 0 && characterIndex < len(g.party.Members) && g.party.Members[characterIndex] != nil {
+			g.portraitHurt(characterIndex)
+		}
 		g.playSound(soundPartyHit)
 	}
 }

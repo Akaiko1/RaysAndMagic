@@ -129,6 +129,10 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 	}
 	defer func() { cs.overflow = previousOverflow }()
 	outcome := effect()
+	if outcome.handled() && def.IsOffensive() {
+		// The hero made the cast, even one that reached nobody.
+		g.portraitAttack(caster)
+	}
 	if outcome == castCommitted {
 		cs.overflow.commit()
 		if req.Cost > 0 && def.IsOffensive() {

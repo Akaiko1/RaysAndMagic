@@ -1,0 +1,40 @@
+# Motion of the heroes' portraits on the party cards (party_portrait_motion.go).
+#
+# A portrait is layered: assets/sprites/characters/heroes/backgrounds/
+# <hero>_hud_background.png behind one pose layer, expressions/
+# <hero>_hud_<pose>.png. A hero who ships any layer needs the backdrop, the
+# neutral layer and every pose named below; a hero with none keeps the flat
+# portrait. Pose layers share the card's 128px framing.
+#
+# A clip is a list of beats, each a pose held for ms milliseconds (1..60000).
+# Poses: neutral, blink, alert, glance, ready, strike, recover, flinch, pain.
+# A hero who cannot act (down, stunned, asleep, paralyzed, stone) holds the
+# plain portrait.
+
+# A foe of the party's fight within this many tiles switches calm to
+# close_enemy.
+near_tiles: 3
+
+# Looped while no foe is near; heroes run it out of step with each other.
+calm:
+  - {pose: neutral, ms: 3300}
+  - {pose: blink, ms: 120}
+  - {pose: neutral, ms: 1850}
+
+# Looped while a foe is near.
+close_enemy:
+  - {pose: alert, ms: 1450}
+  - {pose: glance, ms: 360}
+
+# Played once when the hero attacks, casts an offensive spell, throws a flask
+# or sets a trap.
+attack:
+  - {pose: ready, ms: 65}
+  - {pose: strike, ms: 175}
+  - {pose: recover, ms: 100}
+
+# Played once when the hero loses hit points; it overrides attack.
+hurt:
+  - {pose: flinch, ms: 70}
+  - {pose: pain, ms: 160}
+  - {pose: flinch, ms: 100}

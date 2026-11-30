@@ -771,6 +771,7 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	// Card procs only fire on an attack that actually happened (gated above), so a
 	// capped ranged weapon can't be spammed for free Ningyo/Orc Warlord procs.
 	if acted {
+		cs.game.portraitAttack(attacker)
 		if cs.strikeLanded {
 			// Fate and Fire Aura empower a swing that lands (strikeCarried); a
 			// miss and a card spell spend neither. Shots settle in chargeShots.

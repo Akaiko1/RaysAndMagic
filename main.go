@@ -72,6 +72,9 @@ func main() {
 	if err := world.GlobalWorldManager.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
 		log.Fatalf("Failed to load map configs: %v", err)
 	}
+	if err := game.LoadPartyPortraitMotion("assets/party_portrait_motion.yaml"); err != nil {
+		log.Fatalf("Failed to load party portrait motion: %v", err)
+	}
 	if err := game.LoadCampArt("assets/camp_art.yaml", cfg, world.GlobalWorldManager); err != nil {
 		log.Fatalf("Failed to load camp art: %v", err)
 	}

@@ -205,6 +205,7 @@ func (cs *CombatSystem) placeTrapByKey(caster *character.MMCharacter, trapKey st
 	}
 	trap.Life.Arm(def.LifetimeSeconds, cs.game.config.GetTPS())
 	cs.game.traps = append(cs.game.traps, trap)
+	cs.game.portraitAttack(caster)
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.arms_a", logSlot, logSlot), logHeroName(caster), logAbility(def.Name))
 	// A trap thrown under a monster's feet fires immediately (TB has no
 	// per-frame sweep; in RT the next frame's sweep would catch it anyway).

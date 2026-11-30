@@ -402,6 +402,7 @@ func (cs *CombatSystem) sharePartyLife(bonus int) bool {
 		cs.queueOverflow(c, excess)
 		pool -= excess
 	}
+	cs.game.settlePortraitHealth() // life moved between heroes: nobody was hurt
 	return true
 }
 

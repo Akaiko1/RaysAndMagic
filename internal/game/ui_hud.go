@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/status"
 
@@ -574,6 +575,90 @@ func newPartyPortraitApertureMaskImage() *image.Alpha {
 
 var partyPortraitApertureMask = ebiten.NewImageFromImage(newPartyPortraitApertureMaskImage())
 
+type partyPortraitBackdrop struct {
+	base    string
+	layered bool
+	image   *ebiten.Image
+}
+
+// The slot holds its fitted backdrop through every expression and combat tint.
+// The shared portrait cache owns the image and releases it when UI scale changes.
+func (ui *UISystem) partyPortraitBackground(slot int, base string) *partyPortraitBackdrop {
+	ui.syncPortraitScale()
+	for len(ui.partyPortraitBackdrops) <= slot {
+		ui.partyPortraitBackdrops = append(ui.partyPortraitBackdrops, partyPortraitBackdrop{})
+	}
+	binding := &ui.partyPortraitBackdrops[slot]
+	if binding.base != base {
+		*binding = partyPortraitBackdrop{base: base, layered: ui.game.sprites.HasSprite(portraitLayerName(base, portraitBackdropLayer))}
+	}
+	// warmPartyPortraitBackdrops baked it while the game loaded; a preview
+	// game with no loading stage bakes it here.
+	if binding.layered && binding.image == nil {
+		binding.image = ui.cardPortrait(portraitLayerName(base, portraitBackdropLayer), panelPortraitW, panelPortraitH, true)
+	}
+	return binding
+}
+
+// warmPartyPortraitBackdrops bakes every hero's HUD backdrop at the card's
+// size before a card needs it. The sources are authored at four times the
+// card, too large to load inside a Draw (smallUIResourceBytes): a hero taking
+// a slot mid-game - a tavern hire, a promotion - would raise the loading
+// barrier. Update calls this every tick: a cold source is queued behind the
+// barrier the game is loading under anyway and baked once it lands, and a
+// changed interface scale starts over.
+func (ui *UISystem) warmPartyPortraitBackdrops() {
+	ui.syncPortraitScale()
+	if ui.portraitBackdropsWarm || ui.game.sprites == nil {
+		return
+	}
+	warm := true
+	for _, name := range ui.game.sprites.SpriteNamesWithSuffix(portraitLayerName("", portraitBackdropLayer)) {
+		if ui.cardPortrait(name, panelPortraitW, panelPortraitH, true) == nil {
+			warm = false
+		}
+	}
+	ui.portraitBackdropsWarm = warm
+}
+
+func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortrait, portraitName string, px, py int, damageBlink bool) {
+	portraitOpts := &ebiten.DrawImageOptions{}
+	portraitOpts.GeoM.Translate(float64(px), float64(py))
+	backdrop := ui.partyPortraitBackground(slot, basePortrait)
+	neutral := basePortrait
+	if backdrop.image != nil {
+		uiDrawImage(screen, backdrop.image, portraitOpts)
+		neutral = portraitLayerName(basePortrait, portraitNeutralPose)
+		if portraitName == basePortrait {
+			portraitName = neutral
+		}
+	} else if backdrop.layered {
+		portraitName = neutral
+	}
+	card := ui.cardPortrait(portraitName, panelPortraitW, panelPortraitH, true)
+	if card == nil && portraitName != neutral {
+		card = ui.cardPortrait(neutral, panelPortraitW, panelPortraitH, true)
+	}
+	if card != nil {
+		if damageBlink {
+			portraitOpts.ColorScale.Scale(1.5, 0.5, 0.5, 1)
+		}
+		uiDrawImage(screen, card, portraitOpts)
+	}
+}
+
+func (ui *UISystem) syncPortraitScale() {
+	if ui.cardPortraitScale == uiScreenScale {
+		return
+	}
+	ui.partyPortraitBackdrops, ui.portraitBackdropsWarm = nil, false
+	for _, img := range ui.cardPortraitCache {
+		uiReleaseLayer(img)
+	}
+	ui.cardPortraitCache = nil
+	ui.cardPortraitScale = uiScreenScale
+}
+
 // cardPortrait returns a cover-fitted portrait. Party-card portraits use the
 // exact authored aperture mask; other callers keep an ordinary rectangular
 // cover fit. Results are cached per name, size, and mask mode.
@@ -581,14 +666,7 @@ func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *
 	if w <= 0 || h <= 0 || usePartyAperture && (w != panelPortraitW || h != panelPortraitH) {
 		return nil
 	}
-	if ui.cardPortraitScale != uiScreenScale {
-		// Portraits are baked at the screen's resolution.
-		for _, img := range ui.cardPortraitCache {
-			uiReleaseLayer(img)
-		}
-		ui.cardPortraitCache = nil
-		ui.cardPortraitScale = uiScreenScale
-	}
+	ui.syncPortraitScale()
 	key := fmt.Sprintf("%s|%dx%d|party-mask=%t", name, w, h, usePartyAperture)
 	if img, ok := ui.cardPortraitCache[key]; ok {
 		return img
@@ -601,7 +679,7 @@ func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *
 	// The party panel supplies a second, irregular frame, so keeping that source
 	// border creates a false empty seam even when the aperture mask is exact.
 	// Unmasked callers outside this HUD intentionally preserve the source.
-	if usePartyAperture && src.Bounds().Dx() > 2 && src.Bounds().Dy() > 2 {
+	if usePartyAperture && !strings.Contains(name, portraitLayerInfix) && src.Bounds().Dx() > 2 && src.Bounds().Dy() > 2 {
 		b := src.Bounds()
 		src = src.SubImage(image.Rect(b.Min.X+1, b.Min.Y+1, b.Max.X-1, b.Max.Y-1)).(*ebiten.Image)
 	}
@@ -745,6 +823,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 	uiFillRect(screen, 0, float32(startY), float32(ui.game.config.GetScreenWidth()), 1, color.RGBA{104, 114, 128, 235}, false)
 	uiFillRect(screen, 0, float32(startY+1), float32(ui.game.config.GetScreenWidth()), 1, color.RGBA{38, 44, 53, 245}, false)
 
+	enemyClose := ui.game.portraitEnemyClose()
 	for i, member := range ui.game.party.Members {
 		x := baseLeft + i*portraitWidth
 		selected := i == ui.game.selectedChar
@@ -755,22 +834,15 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 
 		// The promotion-aware portrait follows the measured painted recess exactly.
 		// It is neither stretched nor resized with the viewport.
-		portraitName := ui.game.portraitSpriteName(member)
+		basePortrait := ui.game.portraitSpriteName(member)
+		portraitName := ui.game.hudPortraitName(i, enemyClose, basePortrait)
 		px := panelX + panelPortraitX
 		py := panelY + panelPortraitY
 		pw := panelPortraitW
 		ph := panelPortraitH
 		portraitColWidth := partyPanelContentLeft
 
-		portraitOpts := &ebiten.DrawImageOptions{}
-		portraitOpts.GeoM.Translate(float64(px), float64(py))
-		// Apply red tint if character is blinking from damage
-		if ui.game.IsCharacterBlinking(i) {
-			portraitOpts.ColorScale.Scale(1.5, 0.5, 0.5, 1.0) // Red tint: more red, less green/blue
-		}
-		if card := ui.cardPortrait(portraitName, pw, ph, true); card != nil {
-			uiDrawImage(screen, card, portraitOpts)
-		}
+		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, px, py, ui.game.IsCharacterBlinking(i))
 
 		isDown := partyCardDown(member)
 		isPoisoned := member.HasCondition(character.ConditionPoisoned)

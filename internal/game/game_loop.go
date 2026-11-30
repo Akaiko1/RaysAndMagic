@@ -96,6 +96,7 @@ func (gl *GameLoop) Update() error {
 		if gl.loading != nil {
 			gl.game.sprites.SetDeferredResourceHandler(gl.deferGameplayResource)
 			defer gl.game.sprites.SetDeferredResourceHandler(nil)
+			gl.ui.warmPartyPortraitBackdrops()
 		}
 		if gl.loadingBarrier() {
 			gl.tickLoadingPause()
