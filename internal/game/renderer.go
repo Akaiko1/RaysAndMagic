@@ -174,6 +174,11 @@ type Renderer struct {
 	standeeFlipSurfaces    []standeeSurface
 	standeeFlipBlendShader *ebiten.Shader
 	standeeFlipBlendOpts   ebiten.DrawRectShaderOptions
+	// crossReadings holds the reading each crossed plane shows
+	// (crossPlaneReading), for the scene of crossReadingsEpoch.
+	crossReadings      map[crossPlaneID]crossReading
+	crossReadingsEpoch uint64
+	crossReadingsSwept int64
 	// One surface buffer per further plane of a cross drawn whole.
 	standeeSurfacesMore [maxCrossPlanes - 1][]standeeSurface
 	crossedGeometry     crossedFrameGeometry

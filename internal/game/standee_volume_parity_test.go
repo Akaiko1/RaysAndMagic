@@ -36,7 +36,6 @@ func TestNaturalCrossLayerBudgetReachesBothRenderPaths(t *testing.T) {
 			{DistanceTiles: 0, Layers: 16}, {DistanceTiles: 1, Layers: 8},
 			{DistanceTiles: 2, Layers: 4}, {DistanceTiles: 3, Layers: 2}, {DistanceTiles: 5, Layers: 0},
 		},
-		ForwardHalfWidthTiles: 1.5, OffAxisMaxDistanceTiles: 1,
 	}
 	if !tileIsNaturalCross(world.TileTree) {
 		t.Fatal("fixture must be a natural cross")
@@ -55,8 +54,8 @@ func TestNaturalCrossLayerBudgetReachesBothRenderPaths(t *testing.T) {
 	}{
 		{"point blank", .5, 0, 0, 16}, {"one", 1, 0, 0, 8}, {"two", 2, 0, 0, 4},
 		{"three", 3, 0, 0, 2}, {"four", 4, 0, 0, 2}, {"five", 5, 0, 0, 0},
-		{"far cross", 30, 0, 0, 0}, {"side lane", 3, 1.4, 0, 2}, {"outside lanes", 3, 1.6, 0, 0},
-		{"rotated lane", 2.1, 1.2, .7, 4}, {"rotated outside", 2.1, -1.6, .7, 0},
+		{"far cross", 30, 0, 0, 0}, {"beside", 3, 1.4, 0, 2}, {"further beside", 3, 1.6, 0, 2},
+		{"rotated", 2.1, 1.2, .7, 4}, {"rotated beside", 2.1, -1.6, .7, 4},
 		{"authored budget", 2.25, 0, 0, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,8 +82,10 @@ func TestNaturalCrossLayerBudgetReachesBothRenderPaths(t *testing.T) {
 				}
 				for i := 0; i < r.crossedGeometry.used; i++ {
 					slab := r.crossedGeometry.slabs[i].slab
-					if got := len(slab.surfaces) - 2; got != tc.want {
-						t.Errorf("slab %d: %d interior layers, want %d", i, got, tc.want)
+					// The band caps the shells; within it a plane takes
+					// what its visible side needs.
+					if got := len(slab.surfaces) - 2; got > tc.want {
+						t.Errorf("slab %d: %d interior layers, its band allows %d", i, got, tc.want)
 					}
 					if len(slab.surfaces) < 2 || slab.surfaces[0].mipKey.layer != standeeMipSticker || slab.surfaces[len(slab.surfaces)-1].mipKey.layer != standeeMipSticker {
 						t.Error("outer faces lost")

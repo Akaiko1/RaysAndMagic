@@ -1608,15 +1608,26 @@ type StandeeConfig struct {
 	// camera's sight line, so a monster crossing the view never degenerates
 	// into an invisible edge-on sliver. 0 disables the clamp.
 	MinViewAngleDeg float64 `yaml:"min_view_angle_deg"`
-	// CrossFlipBlendDeg is how many degrees either side of edge-on a crossed
-	// plane takes to turn its art to the viewer's side, so the art never reads
-	// mirrored and an uneven silhouette does not jump; 0 flips at once.
+	// A crossed plane's art never reads mirrored: it turns to the viewer's
+	// side after the camera crosses the plane's line. So that an uneven
+	// silhouette does not jump, the turn takes CrossFlipSeconds and is over
+	// sooner once the camera stands CrossFlipBlendDeg off the line; either at
+	// 0 turns the art at once.
 	CrossFlipBlendDeg float64 `yaml:"cross_flip_blend_deg"`
+	CrossFlipSeconds  float64 `yaml:"cross_flip_seconds"`
 }
 
 // StandeeCrossFlipBlendMaxDeg caps cross_flip_blend_deg: wider, a plane would
 // show both readings over much of its turn.
 const StandeeCrossFlipBlendMaxDeg = 30
+
+// StandeeCrossFlipMaxSeconds caps cross_flip_seconds: a turn is a moment,
+// and every plane in one costs a mixing pass.
+const StandeeCrossFlipMaxSeconds = 2
+
+// DefaultStandeeCrossFlipSeconds is cross_flip_seconds when config.yaml
+// leaves it out.
+const DefaultStandeeCrossFlipSeconds = 0.2
 
 // DefaultStandeeCrossFlipBlendDeg is cross_flip_blend_deg when config.yaml
 // leaves it out.
@@ -1625,6 +1636,9 @@ const DefaultStandeeCrossFlipBlendDeg = 3
 func (c StandeeConfig) Validate() error {
 	if !(c.CrossFlipBlendDeg >= 0 && c.CrossFlipBlendDeg <= StandeeCrossFlipBlendMaxDeg) {
 		return fmt.Errorf("graphics.standee.cross_flip_blend_deg: %v is outside [0, %d]", c.CrossFlipBlendDeg, StandeeCrossFlipBlendMaxDeg)
+	}
+	if !(c.CrossFlipSeconds >= 0 && c.CrossFlipSeconds <= StandeeCrossFlipMaxSeconds) {
+		return fmt.Errorf("graphics.standee.cross_flip_seconds: %v is outside [0, %d]", c.CrossFlipSeconds, StandeeCrossFlipMaxSeconds)
 	}
 	return nil
 }
@@ -2468,6 +2482,7 @@ func LoadConfig(filename string) (*Config, error) {
 	config.Graphics.Props3D = true
 	config.Graphics.Standee.CoreTint = 1.0 // sprite-average standee core by default
 	config.Graphics.Standee.CrossFlipBlendDeg = DefaultStandeeCrossFlipBlendDeg
+	config.Graphics.Standee.CrossFlipSeconds = DefaultStandeeCrossFlipSeconds
 	config.Graphics.NightMotes = NightMoteRenderConfig{
 		EmissionRadiusTiles:     10,
 		EmissionIntervalSeconds: 2,

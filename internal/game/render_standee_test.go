@@ -15,8 +15,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Drive the actual split and whole-cross paths without GPU readback. Inspect
-// their prepared surface stacks; pixel parity remains in the live GPU suite.
+// A natural cross spends shells where a plane shows its side: the plane seen
+// along its length carries them, beside the view as well as ahead, the plane
+// seen face-on none, and the distance band of the logical camera caps them.
+// Drives the split and whole-cross paths without GPU readback; pixel parity
+// remains in the live GPU suite.
 func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 	previousConfig := config.GlobalConfig
 	t.Cleanup(func() { config.GlobalConfig = previousConfig })
@@ -48,7 +51,6 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 			{DistanceTiles: 0, Layers: 16}, {DistanceTiles: 1, Layers: 8},
 			{DistanceTiles: 2, Layers: 4}, {DistanceTiles: 3, Layers: 2}, {DistanceTiles: 5, Layers: 0},
 		},
-		ForwardHalfWidthTiles: 1.5, OffAxisMaxDistanceTiles: 1,
 	}
 	// Use the same source art for both classifications so only dispatch differs.
 	tile := tm.GetTileData(world.TileTree)
@@ -57,85 +59,97 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 	}
 	ts := float64(cfg.GetTileSize())
 	x, y := TileCenterFromTile(10, 10, ts)
+	// interiors prepares the cross through the split and the whole-cross path
+	// and returns its two planes' interior layer counts, fewest first.
+	interiors := func(t *testing.T) [2]int {
+		t.Helper()
+		count := func(surfaces []standeeSurface) int {
+			// Whole-cross scratch is reclaimed to length zero after drawing;
+			// its second sticker still delimits the prepared stack.
+			stack := surfaces[:cap(surfaces)]
+			for i := 1; i < len(stack); i++ {
+				if stack[i].mipKey.layer == standeeMipSticker {
+					return i - 1
+				}
+			}
+			t.Fatal("missing outer faces")
+			return 0
+		}
+		depth := (x-g.camera.X)*math.Cos(g.camera.Angle) + (y-g.camera.Y)*math.Sin(g.camera.Angle)
+		size := 2 * ts * g.viewFocal() / depth
+		entry := UnifiedSpriteRenderData{spriteType: SpriteTypeTree, tileType: world.TileTree, tileX: 10, tileY: 10, spriteName: "tree", sizeF: size, bottomF: g.renderHelper.calculateFloorScreenYF(depth), depthPerp: depth}
+		r.crossedGeometry.begin()
+		parts := r.splitCrossedTreesForPainterOrder([]UnifiedSpriteRenderData{entry}, 0, 1)
+		if len(parts) != 4 {
+			t.Fatalf("got %d arms, want four", len(parts))
+		}
+		for _, part := range parts {
+			r.drawCrossedTreeStandees(dst, part)
+		}
+		used := r.crossedGeometry.used
+		var split [2]int
+		if used == 2 {
+			split = [2]int{count(r.crossedGeometry.slabs[0].slab.surfaces), count(r.crossedGeometry.slabs[1].slab.surfaces)}
+		}
+		r.crossedGeometry.end()
+		if used != 2 {
+			t.Fatalf("prepared %d slabs, want two", used)
+		}
+		r.drawCrossedTreeStandees(dst, entry)
+		whole := [2]int{count(r.standeeSurfaces), count(r.standeeSurfacesMore[0])}
+		slices.Sort(split[:])
+		slices.Sort(whole[:])
+		if split != whole {
+			t.Fatalf("split arms carry %v interiors, the whole cross %v", split, whole)
+		}
+		return whole
+	}
+	stand := func(dx, dy, angle float64) {
+		g.camera.X, g.camera.Y, g.camera.Angle = x+dx*ts, y+dy*ts, angle
+	}
+	// A cross's planes stand on the tile's diagonals: from a tile on a
+	// diagonal one plane is seen along its length and shows the most side.
 	for _, tc := range []struct {
-		name                    string
-		forward, lateral, angle float64
-		want                    int
-		presented, prop         bool
+		name          string
+		dx, dy, angle float64 // the camera, in tiles from the cross
+		presented     bool    // drawn from a pose 0.8 tile closer than the logical one
+		prop          bool
+		// interiors of the plane seen along its length: at least side, at
+		// most sideAt (its band); the other plane has at least face.
+		face, side, sideAt int
 	}{
-		{name: "near", forward: .5, want: 16},
-		{name: "one", forward: 1.25, want: 8},
-		{name: "two", forward: 2.25, want: 4},
-		{name: "three", forward: 3.25, want: 2},
-		{name: "four", forward: 4.25, want: 2},
-		{name: "far retains cross", forward: 30, want: 0},
-		{name: "inside positive", forward: 3, lateral: 1.49, want: 2},
-		{name: "outside negative", forward: 3, lateral: -1.51, want: 0},
-		{name: "rotated inside", forward: 2.1, lateral: -1.2, angle: .7, want: 4},
-		{name: "rotated outside", forward: 2.1, lateral: 1.6, angle: .7, want: 0},
-		{name: "interpolation", forward: 2.99, want: 4, presented: true},
-		{name: "built prop", forward: 3, lateral: 1.51, prop: true},
+		{name: "beside the view", dx: -3, dy: -3, angle: math.Pi/4 - .44, side: 1, sideAt: 2},
+		{name: "ahead", dx: -2, dy: -2, angle: math.Pi / 4, side: 1, sideAt: 4},
+		{name: "past the last band", dx: -6, dy: -6, angle: math.Pi / 4},
+		{name: "band of the logical camera", dx: -2.3, dy: -2.3, angle: math.Pi / 4, presented: true, side: 2, sideAt: 2},
+		{name: "built prop", dx: -2, dy: -2, angle: math.Pi / 4, prop: true, face: 1, side: 1, sideAt: config.MaxStandeeCoreLayers},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tile.RenderType = config.TileRenderCrossedStandee
 			if tc.prop {
 				tile.RenderType = config.TileRenderCrossedProp
 			}
-			cs, sn := math.Cos(tc.angle), math.Sin(tc.angle)
-			g.camera.X, g.camera.Y = x-ts*(tc.forward*cs-tc.lateral*sn), y-ts*(tc.forward*sn+tc.lateral*cs)
-			g.camera.Angle = tc.angle
+			stand(tc.dx, tc.dy, tc.angle)
 			if tc.presented {
-				restore := g.swapCameraPose(cameraPose{g.camera.X - ts, g.camera.Y, g.camera.Angle + .2})
+				// The closer pose alone would show more side than its band allows.
+				stand(tc.dx+.8, tc.dy+.8, tc.angle)
+				if got := interiors(t); got[1] <= tc.sideAt {
+					t.Fatalf("fixture: from the presented pose the plane carries %v interiors, need more than %d", got, tc.sideAt)
+				}
+				stand(tc.dx, tc.dy, tc.angle)
+				restore := g.swapCameraPose(cameraPose{g.camera.X + .8*ts, g.camera.Y + .8*ts, g.camera.Angle})
 				defer restore()
 			}
-			// Opposite shake phases cross the lane boundary in both directions.
+			// Opposite shake phases must not toggle shells.
 			g.screenShake = .1 * ts
 			for _, phase := range []int64{0, 1} {
 				g.frameCount = phase
 				restore := g.beginScreenShakeSwap()
-				depth := tc.forward * ts
-				size := 2 * ts * g.viewFocal() / depth
-				entry := UnifiedSpriteRenderData{spriteType: SpriteTypeTree, tileType: world.TileTree, tileX: 10, tileY: 10, spriteName: "tree", sizeF: size, bottomF: g.renderHelper.calculateFloorScreenYF(depth), depthPerp: depth}
-				check := func(surfaces []standeeSurface) {
-					t.Helper()
-					// Whole-cross scratch is reclaimed to length zero after drawing;
-					// its second sticker still delimits the prepared stack.
-					stack := surfaces[:cap(surfaces)]
-					for i := 1; i < len(stack); i++ {
-						if stack[i].mipKey.layer != standeeMipSticker {
-							continue
-						}
-						got := i - 1
-						if tc.prop {
-							if got < 1 {
-								t.Fatal("built prop incorrectly received the natural off-axis budget")
-							}
-						} else if got != tc.want {
-							t.Fatalf("shake phase %d: got %d interiors, want %d", phase, got, tc.want)
-						}
-						return
-					}
-					t.Fatal("missing outer faces")
-				}
-				r.crossedGeometry.begin()
-				parts := r.splitCrossedTreesForPainterOrder([]UnifiedSpriteRenderData{entry}, 0, 1)
-				if len(parts) != 4 {
-					t.Fatalf("got %d arms, want four", len(parts))
-				}
-				for _, part := range parts {
-					r.drawCrossedTreeStandees(dst, part)
-				}
-				if r.crossedGeometry.used != 2 {
-					t.Fatalf("prepared %d slabs, want two", r.crossedGeometry.used)
-				}
-				for i := 0; i < r.crossedGeometry.used; i++ {
-					check(r.crossedGeometry.slabs[i].slab.surfaces)
-				}
-				r.crossedGeometry.end()
-				r.drawCrossedTreeStandees(dst, entry)
-				check(r.standeeSurfaces)
-				check(r.standeeSurfacesMore[0])
+				got := interiors(t)
 				restore()
+				if got[0] < tc.face || got[1] < tc.side || got[1] > tc.sideAt {
+					t.Fatalf("shake phase %d: planes carry %v interiors, want %d..%d on the plane seen along its length and at least %d on the other", phase, got, tc.side, tc.sideAt, tc.face)
+				}
 			}
 		})
 	}

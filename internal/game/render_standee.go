@@ -807,8 +807,8 @@ func (r *Renderer) drawStandeeFadeLayer(screen *ebiten.Image, slab standeeSlab, 
 	part.Recycle()
 }
 
-// drawStandeeFlipBlend draws a crossed plane near edge-on as both readings of
-// its art, mixed by flipBlend: each into its own layer, then one exact mix
+// drawStandeeFlipBlend draws a crossed plane turning its art over as both
+// readings, mixed by flipBlend: each into its own layer, then one exact mix
 // onto screen. Where both readings are solid the background never shows;
 // where only one is, it fades as that reading's share does.
 func (r *Renderer) drawStandeeFlipBlend(screen *ebiten.Image, slab standeeSlab, minX, maxX int) {
@@ -950,8 +950,8 @@ type standeeSlab struct {
 	// a linked panel's lone half is cut at the tile centre in the world, since
 	// cutting it by screen columns shows the other half end-on.
 	half int8
-	// flipBlend is the share of the other side's art reading in a crossed
-	// plane seen near edge-on (prepareCrossPlane): 0 outside the window.
+	// flipBlend is the share of the reading a crossed plane had before the
+	// camera crossed its line (prepareCrossPlane): 0 once its art has turned.
 	flipBlend float32
 	// volumeComposite is set only for crosses: they and fading tokens use the
 	// one-pass volume compositor; other standees keep the general material
@@ -1001,7 +1001,7 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 
 	cam := r.game.camera
 	camDirX, camDirY := math.Cos(cam.Angle), math.Sin(cam.Angle)
-	halfThickness := r.game.config.Graphics.Standee.ThicknessTiles * float64(r.game.config.GetTileSize()) / 2
+	halfThickness := r.standeeHalfThickness()
 	anyVisible := false
 	armIndex := 0
 	for slabIdx, plane := range layout.planes[:layout.count] {
@@ -1109,6 +1109,41 @@ func standeeShellCount(halfThicknessWorld float64, screenW int, halfFovTan, cent
 	return shells
 }
 
+// standeeSideShells is how many of at most limit shells a plane needs to keep
+// them standeeShellSpacing apart across the side it shows on screen: the gap
+// between its far and near faces at the wider end. A plane seen face-on shows
+// no side and keeps its faces alone; one seen along its length fills, beside
+// the view as well as ahead. The side is measured in presented pixels, so
+// Wide's field of view and Panini's column magnification count, and without
+// screen shake, which must not toggle shells. An end behind the camera keeps
+// the whole budget.
+func (r *Renderer) standeeSideShells(entX, entY, sx, sy, nx, ny, length, h float64, limit int) int {
+	g := r.game
+	projection := g.widePaniniProjection()
+	// Shake moves the camera, never turns it: projecting a point moved with it
+	// is projecting the point from the unshaken camera.
+	ox, oy := g.screenShakeOffsetX, g.screenShakeOffsetY
+	side := 0.0
+	for _, end := range [2]float64{-length / 2, length / 2} {
+		ex, ey := entX+sx*end+ox, entY+sy*end+oy
+		far, _, okFar := g.renderHelper.projectToScreenXF(ex-nx*h, ey-ny*h)
+		near, _, okNear := g.renderHelper.projectToScreenXF(ex+nx*h, ey+ny*h)
+		if !okFar || !okNear {
+			return limit
+		}
+		presentedFar, _ := projection.presentedPoint(far, projection.horizon)
+		presentedNear, _ := projection.presentedPoint(near, projection.horizon)
+		side = math.Max(side, math.Abs(presentedFar-presentedNear))
+	}
+	return min(limit, max(0, int(math.Ceil(side/standeeShellSpacing(g.worldWidth())))-1))
+}
+
+// standeeHalfThickness is half a token's thickness in world units: its faces
+// stand this far either side of its plane.
+func (r *Renderer) standeeHalfThickness() float64 {
+	return r.game.config.Graphics.Standee.ThicknessTiles * float64(r.game.config.GetTileSize()) / 2
+}
+
 // standeeShellSpacing is the screen distance between neighbouring shells.
 func standeeShellSpacing(screenW int) float64 {
 	if screenW > standeeShellRefWidth {
@@ -1120,11 +1155,20 @@ func standeeShellSpacing(screenW int) float64 {
 // standeeEndWallOpacity keeps the end walls where the shells cannot stand in
 // for them: seen nearly along its plane, a slab's faces are narrower on screen
 // than its thickness, and they and the shells are lines with gaps between them.
-// The walls are whole while the faces are no wider than the thickness (or two
-// shell spacings, for a slab too far away to show either) and gone once they
-// are twice as wide.
-func standeeEndWallOpacity(faceWidth, thicknessWidth float64, screenW int) float32 {
-	reach := max(thicknessWidth, 2*standeeShellSpacing(screenW))
+// The walls are whole while the faces are no wider than the thickness and
+// gone once they are twice as wide. A slab with shells reaches at least two
+// shell spacings, for one too far away to show either. A slab of its outer
+// faces alone gets walls only where its faces stand further apart than one
+// shell spacing - the gap that rule gives shells to - since a narrower one
+// shows no background between them.
+func standeeEndWallOpacity(faceWidth, thicknessWidth float64, screenW int, shelled bool) float32 {
+	spacing := standeeShellSpacing(screenW)
+	reach := thicknessWidth
+	if shelled {
+		reach = max(reach, 2*spacing)
+	} else if thicknessWidth <= spacing {
+		return 0
+	}
 	return float32(1 - max(0, min(1, (faceWidth-reach)/reach)))
 }
 
@@ -1154,7 +1198,7 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 	sy := math.Sin(yaw)
 	// Slab normal and half-thickness: the front/back faces sit at +/-h along it.
 	nx, ny := -sy, sx
-	h := r.game.config.Graphics.Standee.ThicknessTiles * float64(r.game.config.GetTileSize()) / 2
+	h := r.standeeHalfThickness()
 
 	// Which side faces the camera?
 	camSide := 1.0
@@ -1188,6 +1232,8 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 	shells := coreLayers
 	if shells < 0 {
 		shells = standeeShellCount(h, screenW, halfFovTan, centerDepth)
+	} else if shells > 0 {
+		shells = r.standeeSideShells(entX, entY, sx, sy, nx, ny, length, h, shells)
 	}
 	// Painter's order per column is fixed for parallel surfaces: build far -> near.
 	surfaces := dst[:0]
@@ -1692,17 +1738,17 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	// Very thin faces retain per-surface material coverage. That path chooses
 	// spans or individual columns independently from this projected-width gate.
 	trim := newStandeeTrim(stickerMips, coreMips, mipLevel, nextMipLevel, coreMipLevel, filtered)
-	// Every token shows its ends when seen along its plane. Decided before a
-	// fade thins the slab, so a fading token keeps its thickness to the end.
-	// The walls are part of the thickness: a slab built as its outer faces
-	// alone (a crossed_standee_layers band of 0) has none.
+	// Every token shows its ends when seen along its plane, a slab of its
+	// outer faces alone too: without them it would read as two thin faces
+	// with the background between. Decided before a fade thins the slab, so a
+	// fading token keeps its thickness to the end.
 	var endWalls []standeeEndWall
-	endWallOpacity := (1 - slab.sideFade) * (1 - slab.fade) * standeeEndWallOpacity(slab.faceWidth, slab.thicknessWidth, screenW)
+	endWallOpacity := (1 - slab.sideFade) * (1 - slab.fade) * standeeEndWallOpacity(slab.faceWidth, slab.thicknessWidth, screenW, len(slab.surfaces) > 2)
 	var endRows *standeeLevelRows
 	if len(stickerMips.rows) > 0 {
 		endRows = &stickerMips.rows[0]
 	}
-	if endWallOpacity > 0 && endRows != nil && endRows.endTone[3] > 0 && len(slab.surfaces) > 2 {
+	if endWallOpacity > 0 && endRows != nil && endRows.endTone[3] > 0 {
 		endWalls = r.visibleStandeeEndWalls(slab, endRows, cam.X, cam.Y)
 	}
 	// A fading token's faces and end walls overlap, and fading each would
@@ -1970,7 +2016,7 @@ func standeeSourceU(u float64, mirrored bool) float64 {
 
 // tileIsNaturalCross reports whether a crossed tile is the natural cross
 // (render_type crossed_standee: trees, rocks, dunes). Only these author frame
-// WIDTH, take the distance/lane interior budget, canopy shade, earthquake toppling and
+// WIDTH, take the distance-capped interior budget, canopy shade, earthquake toppling and
 // the foliage depth shading; a crossed_prop is a static built object that
 // authors visible height like the flat standee it replaced.
 func tileIsNaturalCross(tileType world.TileType3D) bool {
@@ -2109,14 +2155,11 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 	isTree := tileIsNaturalCross(s.tileType)
 	coreLayers := -1
 	if isTree {
-		// Budget is a logical-world decision, not a projection decision: camera
-		// interpolation and screen shake must not toggle shells at a boundary.
+		// The band cap is a logical-world decision: camera interpolation and
+		// screen shake must not toggle it at a boundary. Within it each plane
+		// takes what its side shows (standeeSideShells).
 		pose := r.game.logicalCameraPose()
-		budgetDX, budgetDY := worldX-pose.x, worldY-pose.y
-		// Unlike cameraSpaceXY, use the logical pose and world-space lateral
-		// distance without FOV scaling. The corridor keeps its authored tile width.
-		lateral := (-budgetDX*math.Sin(pose.angle) + budgetDY*math.Cos(pose.angle)) / tileSize
-		coreLayers = r.game.config.Graphics.Standee.CrossedStandeeLayers.LayerCount(math.Hypot(budgetDX, budgetDY)/tileSize, lateral)
+		coreLayers = r.game.config.Graphics.Standee.CrossedStandeeLayers.MaxLayers(math.Hypot(worldX-pose.x, worldY-pose.y) / tileSize)
 	}
 
 	// Foliage depth shading is for trees; a boiler lights like the flat standee
@@ -2168,7 +2211,7 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 		if cacheable {
 			surfaces = cache.buffer()
 		}
-		slab, ok := r.prepareCrossPlane(sprite, key, worldX, worldY, plane, centerDepth, heightF, bottomF, b, surfaces, coreLayers)
+		slab, ok := r.prepareCrossPlane(sprite, key, worldX, worldY, s.treeArmSlab, plane, centerDepth, heightF, bottomF, b, surfaces, coreLayers)
 		slab.volumeComposite = volume
 		if cacheable {
 			cache.store(s, slab, ok)
@@ -2185,36 +2228,24 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 	r.drawCrossedSlabs(screen, sprite, key, worldX, worldY, layout, s.depthPerp, heightF, bottomF, b, volume, coreLayers)
 }
 
-// prepareCrossPlane prepares one plane of a crossed layout. Its art reads
-// unmirrored from either side; within cross_flip_blend_deg of edge-on the
-// other side's reading mixes in (standeeSlab.flipBlend), since flipping at
-// once swaps which end of an uneven silhouette is nearest and the cross would
-// jump as the party walks across its plane. Like the end walls, the blend is
-// part of the thickness: a plane built as its outer faces alone (a
-// crossed_standee_layers band of 0, far or beside the view) flips at once.
+// prepareCrossPlane prepares plane index of the crossed layout centred on
+// (worldX, worldY). Its art reads unmirrored from either side and turns over
+// after the camera crosses its line (crossPlaneReading); while it turns the
+// reading it had mixes in (standeeSlab.flipBlend). The mix needs shells: a
+// plane built as its outer faces alone - past the last crossed_standee_layers
+// band, or showing less side than one shell spacing - turns at once, and past
+// the last band it simply reads from the camera's side.
 // The caller sets the half an arm draws (standeeSlab.half).
-func (r *Renderer) prepareCrossPlane(sprite *ebiten.Image, key standeeCoreKey, worldX, worldY float64, plane crossPlane, depthPerp, heightF, bottomF float64, b float32, dst []standeeSurface, coreLayers int) (standeeSlab, bool) {
-	slab, ok := r.prepareStandeeSlab(sprite, key, worldX, worldY, plane.yaw, depthPerp, heightF, bottomF, b, b, b, true, false, plane.footprint, dst, coreLayers)
+func (r *Renderer) prepareCrossPlane(sprite *ebiten.Image, key standeeCoreKey, worldX, worldY float64, index int, plane crossPlane, depthPerp, heightF, bottomF float64, b float32, dst []standeeSurface, coreLayers int) (standeeSlab, bool) {
+	if coreLayers == 0 {
+		return r.prepareStandeeSlab(sprite, key, worldX, worldY, plane.yaw, depthPerp, heightF, bottomF, b, b, b, true, false, plane.footprint, dst, coreLayers)
+	}
+	mirrored, previous := r.crossPlaneReading(worldX, worldY, index, plane.yaw)
+	slab, ok := r.prepareStandeeSlab(sprite, key, worldX, worldY, plane.yaw, depthPerp, heightF, bottomF, b, b, b, false, mirrored, plane.footprint, dst, coreLayers)
 	if len(slab.surfaces) > 2 {
-		slab.flipBlend = r.crossFlipBlend(worldX, worldY, plane.yaw)
+		slab.flipBlend = previous
 	}
 	return slab, ok
-}
-
-// crossFlipBlend is the share of the far side's reading in a plane through
-// (x, y) at yaw: from 0 at cross_flip_blend_deg off edge-on to one half on it.
-func (r *Renderer) crossFlipBlend(x, y, yaw float64) float32 {
-	window := r.game.config.Graphics.Standee.CrossFlipBlendDeg * math.Pi / 180
-	cam := r.game.camera
-	vx, vy := cam.X-x, cam.Y-y
-	dist := math.Hypot(vx, vy)
-	if window <= 0 || dist <= 0 {
-		return 0
-	}
-	off := math.Asin(max(-1, min(1, (-math.Sin(yaw)*vx+math.Cos(yaw)*vy)/dist)))
-	t := max(0, min(1, (off/window+1)/2))
-	near := t * t * (3 - 2*t) // the + side reading's share
-	return float32(min(near, 1-near))
 }
 
 // drawCrossArm draws one arm of a split cross: its half of its plane's slab,
@@ -2252,7 +2283,7 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 		if i > 0 {
 			buffer = r.standeeSurfacesMore[i-1][:0]
 		}
-		slabs[i], slabOK[i] = r.prepareCrossPlane(sprite, key, worldX, worldY, plane, depthPerp, heightF, bottomF, b, buffer, coreLayers)
+		slabs[i], slabOK[i] = r.prepareCrossPlane(sprite, key, worldX, worldY, i, plane, depthPerp, heightF, bottomF, b, buffer, coreLayers)
 		slabs[i].volumeComposite = volumeComposite
 	}
 

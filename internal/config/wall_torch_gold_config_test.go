@@ -50,6 +50,12 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 			t.Fatalf("cross_flip_blend_deg %v: error %v", deg, err)
 		}
 	}
+	for _, seconds := range []float64{-1, StandeeCrossFlipMaxSeconds + 1, math.NaN()} {
+		c := StandeeConfig{CrossFlipSeconds: seconds}
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "graphics.standee.cross_flip_seconds") {
+			t.Fatalf("cross_flip_seconds %v: error %v", seconds, err)
+		}
+	}
 	for _, passes := range []float64{0, -1, math.NaN()} {
 		c := GoldReflectionRenderConfig{TilesPerPass: passes}
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "graphics.gold_reflection.tiles_per_pass") {
@@ -72,6 +78,7 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 		{"width_px: 5", "width_px: 0", "graphics.monster.hover_halo.width_px"},
 		{"from_tiles: 2.0", "from_tiles: 9.0", "graphics.walkable_prop_fade.from_tiles"},
 		{"cross_flip_blend_deg: 3", "cross_flip_blend_deg: 31", "graphics.standee.cross_flip_blend_deg"},
+		{"cross_flip_seconds: 0.2", "cross_flip_seconds: 3", "graphics.standee.cross_flip_seconds"},
 		{"to_tiles: 1.0", "to_tiles: 0.5", "graphics.walkable_prop_fade.to_tiles"},
 		{"- {at: 1.00, color: [1.00, 0.86, 0.30]}", "", "graphics.gold_reflection.ramp"},
 		{"{at: 0.44,", "{at: 0.10,", "graphics.gold_reflection.ramp[2].at"},
@@ -92,20 +99,23 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 	}
 }
 
-// Without cross_flip_blend_deg, config.yaml keeps the default blend.
-func TestStandeeCrossFlipBlendDefault(t *testing.T) {
+// Without the cross flip keys, config.yaml keeps the default turn.
+func TestStandeeCrossFlipDefaults(t *testing.T) {
 	shipped, err := os.ReadFile("../../config.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var kept []string
+	dropped := 0
 	for _, line := range strings.Split(string(shipped), "\n") {
-		if !strings.Contains(line, "cross_flip_blend_deg:") {
-			kept = append(kept, line)
+		if strings.Contains(line, " cross_flip_blend_deg:") || strings.Contains(line, " cross_flip_seconds:") {
+			dropped++
+			continue
 		}
+		kept = append(kept, line)
 	}
-	if len(kept) == len(strings.Split(string(shipped), "\n")) {
-		t.Fatal("config.yaml no longer sets cross_flip_blend_deg")
+	if dropped != 2 {
+		t.Fatalf("config.yaml sets %d of the two cross flip keys", dropped)
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0600); err != nil {
@@ -115,8 +125,8 @@ func TestStandeeCrossFlipBlendDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.Graphics.Standee.CrossFlipBlendDeg; got != DefaultStandeeCrossFlipBlendDeg {
-		t.Fatalf("cross_flip_blend_deg without the key = %v, want %v", got, DefaultStandeeCrossFlipBlendDeg)
+	if got := cfg.Graphics.Standee; got.CrossFlipBlendDeg != DefaultStandeeCrossFlipBlendDeg || got.CrossFlipSeconds != DefaultStandeeCrossFlipSeconds {
+		t.Fatalf("without the keys the turn is %v deg, %v s; want %v, %v", got.CrossFlipBlendDeg, got.CrossFlipSeconds, DefaultStandeeCrossFlipBlendDeg, DefaultStandeeCrossFlipSeconds)
 	}
 }
 

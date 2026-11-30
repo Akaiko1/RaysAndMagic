@@ -1,9 +1,10 @@
 //kage:unit pixels
 package main
 
-// Mixes a crossed plane's two readings near edge-on (drawStandeeFlipBlend in
-// render_standee.go). Image 0 holds the reading for the viewer's side, image 1
-// the other side's, both premultiplied; Weight is the other side's share.
+// Mixes a crossed plane's two readings while its art turns over
+// (drawStandeeFlipBlend in render_standee.go). Image 0 holds the reading it
+// shows now, image 1 the one it had, both premultiplied; Weight is the
+// share of the one it had.
 var Weight float
 
 func Fragment(dst vec4, src vec2, color vec4) vec4 {
