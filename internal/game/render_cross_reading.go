@@ -21,32 +21,25 @@ type crossPlaneID struct {
 type crossReading struct {
 	side     int8    // +1 or -1: the side of the plane whose reading shows
 	turnedAt float64 // worldSeconds of the last crossing
-	seen     int64   // frameCount of the last draw
 }
-
-// crossReadingSweepFrames is how long an undrawn plane's reading is kept.
-const crossReadingSweepFrames = 600
 
 // crossPlaneReading is the reading the plane through (x, y) at yaw shows now:
 // whether its art is mirrored, and the share of the other reading still
 // mixed in after a crossing.
 func (r *Renderer) crossPlaneReading(x, y float64, plane int, yaw float64) (mirrored bool, previous float32) {
 	g := r.game
-	if epoch := g.cameraPresentation.epoch; r.crossReadings == nil || epoch != r.crossReadingsEpoch {
-		// A load or a teleport is a new scene: nothing turns into view.
-		r.crossReadings, r.crossReadingsEpoch = map[crossPlaneID]crossReading{}, epoch
-	}
 	// Screen shake rattles the camera across a line it stands on; the reading
 	// follows the unshaken view.
-	vx, vy := g.camera.X-g.screenShakeOffsetX-x, g.camera.Y-g.screenShakeOffsetY-y
+	pose := g.unshakenCameraPose()
+	vx, vy := pose.x-x, pose.y-y
 	off := -math.Sin(yaw)*vx + math.Cos(yaw)*vy
 	side := int8(1)
 	if off < 0 {
 		side = -1
 	}
-	now, frame := g.worldSeconds(), g.frameCount
+	now := g.worldSeconds()
 	id := crossPlaneID{x, y, plane}
-	state, known := r.crossReadings[id]
+	state, known := r.crossReadings.get(g, id)
 	switch {
 	case !known:
 		state = crossReading{side: side, turnedAt: math.Inf(-1)}
@@ -55,16 +48,7 @@ func (r *Renderer) crossPlaneReading(x, y float64, plane int, yaw float64) (mirr
 		// keeps its reading until the camera is out on the other side.
 		state.side, state.turnedAt = side, now
 	}
-	state.seen = frame
-	r.crossReadings[id] = state
-	if frame-r.crossReadingsSwept >= crossReadingSweepFrames || frame < r.crossReadingsSwept {
-		r.crossReadingsSwept = frame
-		for key, old := range r.crossReadings {
-			if frame-old.seen >= crossReadingSweepFrames || old.seen > frame {
-				delete(r.crossReadings, key)
-			}
-		}
-	}
+	r.crossReadings.put(g, id, state)
 	return state.side < 0, crossTurnShare(now-state.turnedAt, off, math.Hypot(vx, vy), g.config.Graphics.Standee.CrossFlipSeconds, g.config.Graphics.Standee.CrossFlipBlendDeg)
 }
 

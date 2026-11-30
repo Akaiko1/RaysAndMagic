@@ -31,7 +31,7 @@ func compareUnifiedSprites(a, b UnifiedSpriteRenderData) int {
 	if c := cmp.Compare(a.screenX, b.screenX); c != 0 {
 		return c
 	}
-	return cmp.Compare(a.treeArmIndex, b.treeArmIndex)
+	return cmp.Compare(a.treeArmOrder, b.treeArmOrder)
 }
 
 // The painter sort reorders keys, not sprite records. Its order must be the
@@ -50,7 +50,7 @@ func TestSortSpritesForPaintingMatchesTheStableSort(t *testing.T) {
 				tileX:        rng.Intn(3),
 				tileY:        rng.Intn(3),
 				screenX:      rng.Intn(3),
-				treeArmIndex: rng.Intn(4),
+				treeArmOrder: rng.Intn(4),
 				spriteSize:   i, // tells otherwise equal records apart
 			}
 		}

@@ -973,15 +973,102 @@ type standeeSlab struct {
 type treeArm struct {
 	slabIdx int
 	lo, hi  int
-	depth   float64
-	side    int8 // +1 the plane's +yaw half, -1 its -yaw half (standeeSlab.half)
+	// depth is the arm's painter key: the perpendicular depth of its
+	// midpoint, drawn nearer for an arm that hides a nearer one
+	// (crossArmPaintOrder).
+	depth float64
+	side  int8 // +1 the plane's +yaw half, -1 its -yaw half (standeeSlab.half)
+	// order settles arms of one cross that lie level in depth: the arm turned
+	// further from the camera paints first (crossArmPaintOrder).
+	order int
+}
+
+// compareTreeArms is the painter order of two arms of one cross, far to near.
+func compareTreeArms(a, b treeArm) int {
+	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.order, b.order)
+}
+
+// crossArmView is how one arm of a cross lies to the unshaken camera, in
+// world pixels: toward is how far its end stands from the centre along the
+// line to the camera, across how far to one side of that line.
+type crossArmView struct{ toward, across float64 }
+
+// crossArmPlace is the order the arms of a cross last painted in
+// (Renderer.crossArmPlaces).
+type crossArmPlace struct {
+	order [maxCrossArms]int8
+	count int
+}
+
+// crossArmPaintOrder makes the painter keys of the arms of the cross centred
+// on (worldX, worldY) follow the order the arms hide each other in. Arms from
+// one centre that lie to one side of the line to the camera hide each other
+// by how far they turn to it, and an arm along that line stands, thickness
+// and end walls, before or behind every other. Perpendicular depth alone gets
+// this wrong twice: a view along a grid axis puts the arms of a diagonal
+// cross level in pairs, and more than 45 degrees off the view axis it orders
+// such arms backwards. So an arm that hides a nearer one takes that arm's
+// depth, and treeArm.order settles level arms: the arm turned further from
+// the camera first. Arms turned alike keep the places they had - a cross
+// dead ahead changes nothing until the camera is past it.
+func (r *Renderer) crossArmPaintOrder(worldX, worldY float64, arms []treeArm, views []crossArmView) {
+	g := r.game
+	center := [2]float64{worldX, worldY}
+	held, known := r.crossArmPlaces.get(g, center)
+	known = known && held.count == len(arms)
+	// before reports whether arm j paints before arm i when depth leaves
+	// them level.
+	before := func(j, i int) bool {
+		if more := views[i].toward - views[j].toward; math.Abs(more) > paintDepthTie {
+			return more > 0
+		}
+		if known && held.order[j] != held.order[i] {
+			return held.order[j] < held.order[i]
+		}
+		return j < i
+	}
+	place := crossArmPlace{count: len(arms)}
+	var byOrder [maxCrossArms]int
+	for i := range arms {
+		arms[i].order = 0
+		for j := range arms {
+			if j != i && before(j, i) {
+				arms[i].order++
+			}
+		}
+		place.order[i] = int8(arms[i].order)
+		at := i
+		for ; at > 0 && arms[byOrder[at-1]].order > arms[i].order; at-- {
+			byOrder[at] = byOrder[at-1]
+		}
+		byOrder[at] = i
+	}
+	r.crossArmPlaces.put(g, center, place)
+
+	halfThickness := r.standeeHalfThickness()
+	for at, i := range byOrder[:len(arms)] {
+		for _, j := range byOrder[:at] {
+			if views[i].toward-views[j].toward <= paintDepthTie {
+				continue
+			}
+			oneSide := views[i].across*views[j].across > 0 ||
+				math.Abs(views[i].across) <= halfThickness || math.Abs(views[j].across) <= halfThickness
+			if oneSide {
+				arms[i].depth = min(arms[i].depth, arms[j].depth)
+			}
+		}
+	}
 }
 
 // crossedStandeeArms projects the disjoint centre-to-end arms a crossed
 // layout raises and returns how many there are. Camera-space perpendicular
 // depth is the renderer-wide painter key; using Euclidean distance here can
 // invert two arms near the edge of the view even though the unified sprite
-// pass orders everything else by perpendicular depth.
+// pass orders everything else by perpendicular depth. Among themselves the
+// arms follow crossArmPaintOrder.
 func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout) ([maxCrossArms]treeArm, int, bool) {
 	var arms [maxCrossArms]treeArm
 	if r == nil || r.game == nil || r.game.camera == nil || r.game.renderHelper == nil {
@@ -1001,6 +1088,14 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 
 	cam := r.game.camera
 	camDirX, camDirY := math.Cos(cam.Angle), math.Sin(cam.Angle)
+	// Screen shake rattles the camera across a cross it faces; the order of
+	// its arms follows the unshaken view.
+	pose := r.game.unshakenCameraPose()
+	toCamX, toCamY := pose.x-worldX, pose.y-worldY
+	if dist := math.Hypot(toCamX, toCamY); dist > 0 {
+		toCamX, toCamY = toCamX/dist, toCamY/dist
+	}
+	var views [maxCrossArms]crossArmView
 	halfThickness := r.standeeHalfThickness()
 	anyVisible := false
 	armIndex := 0
@@ -1050,9 +1145,15 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 				}
 			}
 			arms[armIndex] = arm
+			reach := side * footprint / 2
+			views[armIndex] = crossArmView{
+				toward: reach * (dx*toCamX + dy*toCamY),
+				across: reach * (dy*toCamX - dx*toCamY),
+			}
 			armIndex++
 		}
 	}
+	r.crossArmPaintOrder(worldX, worldY, arms[:armIndex], views[:armIndex])
 	return arms, armIndex, anyVisible
 }
 
@@ -2270,7 +2371,8 @@ func (r *Renderer) drawCrossArm(screen *ebiten.Image, slab standeeSlab, s Unifie
 // occlude a farther arm and its transparent pixels reveal it, with no slab
 // interpenetration even when one plane is edge-on. (Ordering the two whole
 // planes can't: near the axis the slabs interleave and whichever draws last
-// wins - the see-through artifact.) Each arm draws its own half of the slab,
+// wins - the see-through artifact.) Arms level in depth paint in the order
+// they turn to the camera (treeArm.order). Each arm draws its own half of the slab,
 // cut in the world (standeeSlab.half): its thickness spreads it over columns of
 // the other half seen along the plane. Both arms of a plane share one slab, so each yaw's slab
 // is prepared ONCE and reused; the two slabs stay live together for the
@@ -2309,7 +2411,7 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 		// A handful of arms: an inline insertion sort avoids sort.Slice's
 		// reflection/closure allocation in every crossed tree every frame.
 		for i := 1; i < count; i++ {
-			for j := i; j > 0 && comparePaintDepth(arms[j-1].depth, arms[j].depth) > 0; j-- {
+			for j := i; j > 0 && compareTreeArms(arms[j-1], arms[j]) > 0; j-- {
 				arms[j-1], arms[j] = arms[j], arms[j-1]
 			}
 		}

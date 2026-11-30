@@ -175,10 +175,10 @@ type Renderer struct {
 	standeeFlipBlendShader *ebiten.Shader
 	standeeFlipBlendOpts   ebiten.DrawRectShaderOptions
 	// crossReadings holds the reading each crossed plane shows
-	// (crossPlaneReading), for the scene of crossReadingsEpoch.
-	crossReadings      map[crossPlaneID]crossReading
-	crossReadingsEpoch uint64
-	crossReadingsSwept int64
+	// (crossPlaneReading); crossArmPlaces the order the arms of each cross
+	// last painted in, by its centre (crossArmPaintOrder).
+	crossReadings  crossMemory[crossPlaneID, crossReading]
+	crossArmPlaces crossMemory[[2]float64, crossArmPlace]
 	// One surface buffer per further plane of a cross drawn whole.
 	standeeSurfacesMore [maxCrossPlanes - 1][]standeeSurface
 	crossedGeometry     crossedFrameGeometry
@@ -3165,6 +3165,7 @@ type UnifiedSpriteRenderData struct {
 	// depthPerp becomes only that arm's global sort key.
 	treeArmOnly     bool
 	treeArmIndex    int
+	treeArmOrder    int // treeArm.order
 	treeArmSlab     int
 	treeArmSide     int8 // treeArm.side
 	treeArmLo       int
@@ -3375,6 +3376,7 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 			part := tree
 			part.treeArmOnly = true
 			part.treeArmIndex = armIndex
+			part.treeArmOrder = arm.order
 			part.treeArmSlab = arm.slabIdx
 			part.treeArmSide = arm.side
 			part.treeArmLo, part.treeArmHi = arm.lo, arm.hi
@@ -3427,9 +3429,11 @@ type spritePaintKey struct {
 }
 
 // compareSpritePaintKeys is the painter order, far to near. What the depths
-// leave equal is settled by the tile, the screen column, the arm and the place
-// in the list: a move without a turn reverses none of them, since two objects
-// at one depth keep their left-to-right order.
+// leave equal is settled by the tile, the screen column, the arm's order in
+// its cross (treeArm.order) and the place in the list. A move without a turn
+// reverses none of them, since two objects at one depth keep their
+// left-to-right order - but for the level arms of a cross, which change
+// places once the camera has passed dead ahead of it.
 func compareSpritePaintKeys(a, b spritePaintKey) int {
 	if c := comparePaintDepth(a.paint, b.paint); c != 0 {
 		return c
@@ -3461,7 +3465,7 @@ func (r *Renderer) sortSpritesForPainting(sprites []UnifiedSpriteRenderData) []U
 	keys := r.spritePaintKeys[:0]
 	for i := range sprites {
 		s := &sprites[i]
-		keys = append(keys, spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmIndex, i})
+		keys = append(keys, spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmOrder, i})
 	}
 	slices.SortFunc(keys, compareSpritePaintKeys)
 	sorted := r.sortedSprites[:0]
@@ -3859,7 +3863,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// arms of every cross at one depth, a few float bits apart that change
 	// with the camera (paintDepthTie). Ordered by those bits, overlapping
 	// crosses flicker and a treeline shudders. Ties break by stable identity,
-	// with the collected order covering identity-less entries (monsters, NPCs).
+	// with the collected order covering identity-less entries (monsters, NPCs);
+	// the level arms of one cross by how they turn to the camera (treeArm.order).
 	sprites = r.sortSpritesForPainting(sprites)
 
 	// Update buffer for next frame

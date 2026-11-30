@@ -1,6 +1,8 @@
 package game
 
 import (
+	"cmp"
+	"fmt"
 	"image"
 	"image/draw"
 	"math"
@@ -384,12 +386,10 @@ func TestCrossedTreeArmsInterleaveWithAdjacentStandee(t *testing.T) {
 	}
 }
 
-// A move without a turn shifts every depth alike, so the painter order must
-// not change anywhere along it. A view along a grid axis (turn-based mode
-// always has one) puts the paired arms of each cross, and the arms of crosses
-// side by side, at one depth: the crossings of a 2x2 boulder block blinked
-// while the party glided toward it, as float noise reordered them each frame.
-func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
+// crossArmScene is an open field for painter-order tests of a tree-class
+// cross: the game, its renderer, the cross's tile type and the tile size.
+func crossArmScene(t *testing.T) (*MMGame, *Renderer, world.TileType3D, float64) {
+	t.Helper()
 	cfg := loadTestConfig(t)
 	previous := world.GlobalTileManager
 	t.Cleanup(func() { world.GlobalTileManager = previous })
@@ -406,25 +406,40 @@ func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
 	g := newTestGame(cfg, newTestWorldSized(cfg, size, size))
 	g.camera.ViewDist = cfg.GetViewDistance()
 	g.renderHelper = NewRenderingHelper(g)
-	r := &Renderer{game: g}
-	ts := float64(cfg.GetTileSize())
-	viewDistSq := g.camera.ViewDist * g.camera.ViewDist
+	return g, &Renderer{game: g}, boulder, float64(cfg.GetTileSize())
+}
+
+// paintedCrossArms is the painter order of the arms of crosses of tileType
+// standing on tiles, as the frame collects and sorts them.
+func paintedCrossArms(r *Renderer, tileType world.TileType3D, tiles ...[2]int) []UnifiedSpriteRenderData {
+	g := r.game
+	ts := float64(g.config.GetTileSize())
+	var sprites []UnifiedSpriteRenderData
+	dirX, dirY := math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
+	for _, tile := range tiles {
+		td := TransparentSpriteData{tileX: tile[0], tileY: tile[1], tileType: tileType}
+		td.worldX, td.worldY = TileCenterFromTile(tile[0], tile[1], ts)
+		if s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, dirX, dirY, g.camera.ViewDist*g.camera.ViewDist); ok {
+			sprites = append(sprites, s)
+		}
+	}
+	return r.sortSpritesForPainting(r.splitCrossedTreesForPainterOrder(sprites, 0, len(sprites)))
+}
+
+// A move without a turn shifts every depth alike, so the painter order must
+// not change along it. A view along a grid axis (turn-based mode always has
+// one) puts the paired arms of each cross, and the arms of crosses side by
+// side, at one depth: the crossings of a 2x2 boulder block blinked while the
+// party glided toward it, as float noise reordered them each frame. Only the
+// level arms of a cross the camera leaves dead ahead may change places, once,
+// as it moves across.
+func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
+	g, r, boulder, ts := crossArmScene(t)
 
 	type armID struct{ x, y, arm int }
 	order := func() []armID {
-		var sprites []UnifiedSpriteRenderData
-		dirX, dirY := math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
-		for _, tile := range [][2]int{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
-			tx, ty := 20+tile[0], 20+tile[1]
-			td := TransparentSpriteData{tileX: tx, tileY: ty, tileType: boulder}
-			td.worldX, td.worldY = TileCenterFromTile(tx, ty, ts)
-			if s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, dirX, dirY, viewDistSq); ok {
-				sprites = append(sprites, s)
-			}
-		}
-		sprites = r.splitCrossedTreesForPainterOrder(sprites, 0, len(sprites))
 		var ids []armID
-		for _, s := range r.sortSpritesForPainting(sprites) {
+		for _, s := range paintedCrossArms(r, boulder, [2]int{20, 20}, [2]int{21, 20}, [2]int{20, 21}, [2]int{21, 21}) {
 			ids = append(ids, armID{s.tileX, s.tileY, s.treeArmIndex})
 		}
 		return ids
@@ -437,8 +452,26 @@ func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
 		startX := 20.5 - 6*fx
 		startY := 20.5 - 6*fy
 		g.camera.Angle = angle
-		var want []armID
-		for _, move := range [][2]float64{{fx, fy}, {-fy, fx}} {
+		g.resetCameraPresentation() // each facing is its own scene
+		// leftAhead lists the neighbouring arms of each cross the move across
+		// leaves dead ahead by arm: what holds of an order once their level
+		// arms may change places.
+		leftAhead := func(ids []armID) []armID {
+			out := slices.Clone(ids)
+			for i := 0; i < len(out); {
+				j := i
+				for j < len(out) && out[j].x == out[i].x && out[j].y == out[i].y {
+					j++
+				}
+				if fx != 0 && out[i].y == 20 || fy != 0 && out[i].x == 20 {
+					slices.SortFunc(out[i:j], func(a, b armID) int { return cmp.Compare(a.arm, b.arm) })
+				}
+				i = j
+			}
+			return out
+		}
+		var want, across []armID
+		for moveIndex, move := range [][2]float64{{fx, fy}, {-fy, fx}} {
 			for step := 0; step <= 32; step++ {
 				f := float64(step) / 32
 				g.camera.X, g.camera.Y = (startX+move[0]*f)*ts, (startY+move[1]*f)*ts
@@ -446,14 +479,90 @@ func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
 				if len(got) != 16 {
 					t.Fatalf("facing %d deg: %d arms collected, want 16", k*90, len(got))
 				}
-				if want == nil {
+				moved := moveIndex == 1 && step > 0
+				switch {
+				case want == nil:
 					want = got
-				} else if !slices.Equal(got, want) {
+				case !moved && !slices.Equal(got, want):
 					t.Fatalf("facing %d deg, camera %.3f,%.3f: painter order\n%v\nwant\n%v",
 						k*90, g.camera.X/ts, g.camera.Y/ts, got, want)
+				case moved && across == nil:
+					across = got
+					if !slices.Equal(leftAhead(got), leftAhead(want)) {
+						t.Fatalf("facing %d deg, moving across: more than the arms of the crosses left dead ahead changed places\n%v\nfrom\n%v", k*90, got, want)
+					}
+				case moved && !slices.Equal(got, across):
+					t.Fatalf("facing %d deg, camera %.3f,%.3f across: painter order\n%v\nwant\n%v",
+						k*90, g.camera.X/ts, g.camera.Y/ts, got, across)
 				}
 			}
 		}
+	}
+}
+
+// The arms of one cross paint in the order they hide each other. A plane
+// seen along its length - on a diagonal of the view, where a turn-based stop
+// has every such cross - shows its thickness and end walls on both sides of
+// the other plane: its arm pointing at the camera paints last, its arm
+// pointing away first, whichever way the view leans off the diagonal. A cross
+// the camera comes dead ahead of keeps the order it came with, shake or no.
+func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
+	g, r, boulder, ts := crossArmScene(t)
+	g.combatPreferences.WideView = true // a diagonal of the view lies outside Classic
+	const tileX, tileY = 20, 20
+	crossX, crossY := TileCenterFromTile(tileX, tileY, ts)
+	// stand puts the camera so that the cross lies forward and across of it,
+	// in tiles, the view turned by angle and shaken across by shake pixels.
+	stand := func(forward, across, angle, shake float64) []UnifiedSpriteRenderData {
+		g.camera.X, g.camera.Y, g.camera.Angle = crossX-forward*ts, crossY-across*ts+shake, angle
+		g.screenShakeOffsetX, g.screenShakeOffsetY = 0, shake
+		defer func() { g.screenShakeOffsetX, g.screenShakeOffsetY = 0, 0 }()
+		arms := paintedCrossArms(r, boulder, [2]int{tileX, tileY})
+		if len(arms) != 4 {
+			t.Fatalf("%d arms collected, want 4", len(arms))
+		}
+		return arms
+	}
+	// toward is how far the arm turns to the unshaken camera: 1 pointing at it.
+	toward := func(s UnifiedSpriteRenderData, forward, across float64) float64 {
+		yaw := r.crossLayoutOf(s, ts).planes[s.treeArmSlab].yaw
+		return -float64(s.treeArmSide) * (math.Cos(yaw)*forward + math.Sin(yaw)*across) / math.Hypot(forward, across)
+	}
+	indices := func(arms []UnifiedSpriteRenderData) (ids [4]int) {
+		for i, s := range arms {
+			ids[i] = s.treeArmIndex
+		}
+		return ids
+	}
+
+	for _, tc := range []struct {
+		name                   string
+		forward, across, angle float64
+	}{
+		{"on the right diagonal", 2, 2, 0},
+		{"on the left diagonal", 2, -2, 0},
+		{"right diagonal, view leaning away", 2, 2, -.05},
+		{"left diagonal, view leaning away", 2, -2, .05},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g.resetCameraPresentation()
+			arms := stand(tc.forward, tc.across, tc.angle, 0)
+			if first, last := toward(arms[0], tc.forward, tc.across), toward(arms[3], tc.forward, tc.across); first > -.99 || last < .99 {
+				t.Fatalf("first arm turns %.2f to the camera and the last %.2f, want -1 and 1", first, last)
+			}
+		})
+	}
+	for _, from := range []float64{-.25, .25} {
+		t.Run(fmt.Sprintf("dead ahead, come from %+.2f across", from), func(t *testing.T) {
+			g.resetCameraPresentation()
+			want := indices(stand(2, from, 0, 0))
+			if got := indices(stand(2, 0, 0, 0)); got != want {
+				t.Fatalf("arms changed places on arrival: %v, came with %v", got, want)
+			}
+			if got := indices(stand(2, 0, 0, 3)); got != want {
+				t.Fatalf("arms changed places under shake: %v, want %v", got, want)
+			}
+		})
 	}
 }
 

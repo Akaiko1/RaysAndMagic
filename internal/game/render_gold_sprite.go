@@ -41,9 +41,7 @@ func (r *Renderer) monsterGleam(m *monster.Monster3D, x, y float64) float64 {
 		m.GleamTravel += step
 	}
 	m.GleamX, m.GleamY, m.GleamSeen = x, y, true
-	pose := r.game.cameraPose()
-	pose.x -= r.game.screenShakeOffsetX
-	pose.y -= r.game.screenShakeOffsetY
+	pose := r.game.unshakenCameraPose()
 	walked := m.GleamTravel / tile / r.game.config.Graphics.GoldReflection.TilesPerPass
 	// A strike's progress drops to 0 when it ends or restarts: only its rise
 	// is kept, so the gleam never runs back.

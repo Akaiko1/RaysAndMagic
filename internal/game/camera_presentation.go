@@ -30,6 +30,13 @@ func (g *MMGame) logicalCameraPose() cameraPose {
 	if g.cameraPresentation.active {
 		return g.cameraPresentation.logical
 	}
+	return g.unshakenCameraPose()
+}
+
+// unshakenCameraPose is the displayed camera without screen shake: for a
+// draw-time choice that follows the view's glide but must not rattle with the
+// shake.
+func (g *MMGame) unshakenCameraPose() cameraPose {
 	pose := g.cameraPose()
 	pose.x -= g.screenShakeOffsetX
 	pose.y -= g.screenShakeOffsetY
