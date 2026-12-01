@@ -890,8 +890,10 @@ graphics:
     # where a magenta rim shows on art that is not purple or pink; full despill
     # where magenta residue sits inside such art (specks in gaps and holes,
     # creases in dark fur, background trapped between tentacles). Redrawn art
-    # is re-checked against its class (last pass 2026-11-30): a family whose new
-    # art is purple leaves the lists, one that no longer changes a pixel too.
+    # is re-checked against its class (last pass 2026-12-01): a family whose new
+    # art is purple leaves the lists, one that no longer changes a pixel too,
+    # and so does one whose own rim colour the despill greys while the default
+    # mode leaves no key residue to remove.
     enabled: true           # false: every sprite loads exactly as its PNG
     color: [255, 0, 255]    # key RGB (magenta); [0, 0, 0] or absent means magenta
     tolerance: 60           # per-channel slack: a pixel this close to the key is a key pixel
@@ -908,7 +910,6 @@ graphics:
       - miko_shiori
       - nomad_caravan_merchant
       - nomad_combat_trainer
-      - nomad_oasis_spell_seller
       - ronin_outcast
       - solstice_sera
       - solstice_tovan

@@ -73,6 +73,9 @@ that is part of the task. Store intermediate sources, overlays, previews, and
 logs in the system temporary directory outside the repository. Only selected
 runtime assets and deliberate documentation belong in the change.
 
+Native-alpha generations often return the body at alpha 250-254. Set it to 255
+when importing, or the sprite is faintly see-through.
+
 ### Sprite colour key
 
 Every indexed sprite passes a load-time chroma key, `graphics.color_key` in
@@ -104,11 +107,15 @@ that icon, so list the icon itself.
 
 How to choose:
 
-1. Import art clean: remove the background offline with the chroma-key script
-   from the asset rules. Clean art needs no list entry, and the default mode is
-   the only one that never changes a colour.
-2. Take the weakest mode that leaves no visible magenta: default, then rim,
-   then full.
+1. Generate new cutouts with native PNG alpha. Clean art needs no list entry.
+   Purple and magenta can be part of the subject or its effects, but the
+   default mode still erases a key pixel (each channel within `tolerance` of
+   `color`) that touches transparency, with every key pixel joined to it, and
+   no setting exempts one family. Keep intentional magenta out of that range
+   where it meets transparency, and compare the source with the loaded sprite
+   there.
+2. For legacy keyed art, choose the weakest mode that removes actual key spill:
+   default, then rim, then full.
 3. Decide by looking. Compare the raw sprite with the loaded one in each
    candidate mode at 2-4x nearest-neighbour on a neutral backdrop, then check
    it in game.
@@ -136,7 +143,9 @@ shows on other art, and full despill where magenta residue sits inside it:
 specks in gaps and holes, creases in dark fur, background trapped between
 tentacles. Small residue left on purple, pink and red art (a thin rim line, a
 single speck) needs a cleaned source, since either despill mode would also
-change the art.
+change the art. Redrawn art is re-checked against its class: a family leaves
+its list when its new art is purple, when the list no longer changes a pixel,
+or when despill greys its own rim while the default mode leaves no residue.
 
 ## Damage and hit scope
 
