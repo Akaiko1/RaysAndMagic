@@ -80,6 +80,18 @@ func TestMonsterAbilitiesRequireTheirNumbers(t *testing.T) {
 		{"push cooldown of part of a round", "boss: true\n    abilities:\n      push: {cooldown_seconds: 4}", "whole number of 3s rounds"},
 		{"push from before cooldowns", "boss: true\n    abilities:\n      push: {every_actions: 3}", "every_actions"},
 		{"push on a common monster", "abilities:\n      push: {cooldown_seconds: 9}", "push is a boss ability"},
+		{"complete toll", tollYAML("", ""), ""},
+		{"toll on a common monster", strings.Replace(tollYAML("", ""), "boss: true\n    ", "", 1), "toll is a boss ability"},
+		{"toll ring of part of a round", tollYAML("ring_cooldown_seconds: 4", ""), "whole number of 3s rounds"},
+		{"toll without max_chimes", tollYAML("max_chimes: 0", ""), "toll needs a chime and max_chimes"},
+		{"toll ring missing from party_attacks", tollYAML("ring_attack: knell", ""), `toll ring_attack "knell" must name`},
+		{"toll ring with a chance", tollYAML("", "chance: 0.2"), "it takes no chance"},
+		{"toll ring on part of the party", tollYAML("", "targets: 2"), "it needs targets: all"},
+		{"complete judgment", judgmentYAML("", ""), ""},
+		{"judgment low-HP feather over the feather", judgmentYAML("low_hp_feather_percent: 20", ""), "low_hp_feather_percent from 1 to feather_percent"},
+		{"judgment without decay", judgmentYAML("decay_percent: 0", ""), "decay_percent in 1..100"},
+		{"judgment attack with targets", judgmentYAML("", "targets: all"), "it takes no targets"},
+		{"judgment attack under another trigger", judgmentYAML("", "trigger: attack; chance: 0.2; targets: all"), `judgment attack "verdict" must name`},
 		{"unknown ability kind", "abilities:\n      posion: {chance: 0.2, duration_seconds: 4}", "posion"},
 		{"unknown ability field", "abilities:\n      poison: {chanse: 0.2, duration_seconds: 4}", "chanse"},
 		{"key from before the abilities map", "poison_chance: 0.2", "poison_chance"},
@@ -101,10 +113,9 @@ func TestMonsterAbilitiesRequireTheirNumbers(t *testing.T) {
 	}
 }
 
-// partyAttackEntry is a complete fireburst entry; override replaces fields
-// ("key: x; targets: 2").
-func partyAttackEntry(override string) string {
-	fields := []string{"key: fireburst", `name: "Fireburst"`, "trigger: attack", "delivery: spell", "school: fire", "chance: 0.2", "damage_percent: 80", "targets: all", "riders: true"}
+// overrideFields renders a YAML flow map from fields, with overrides
+// ("key: x; targets: 2") replacing or adding fields.
+func overrideFields(fields []string, override string) string {
 	for _, field := range strings.Split(override, "; ") {
 		if field == "" {
 			continue
@@ -121,6 +132,31 @@ func partyAttackEntry(override string) string {
 		}
 	}
 	return "{" + strings.Join(fields, ", ") + "}"
+}
+
+// tollYAML is a complete toll boss that hangs itself as the chime (the probe
+// is inert; the catalog-wide check of the chime is ValidateCatalogReferences),
+// with overrides for the toll and for its ring attack.
+func tollYAML(toll, ring string) string {
+	return "boss: true\n    inert: true\n    abilities:\n      toll: " +
+		overrideFields([]string{"ring_cooldown_seconds: 12", "chime: probe", "max_chimes: 6", "ring_attack: ring"}, toll) +
+		"\n      party_attacks:\n        - " +
+		overrideFields([]string{"key: ring", `name: "Ring"`, "trigger: toll", "delivery: spell", "school: air", "chance: 0", "damage_percent: 45", "targets: all", "riders: false"}, ring)
+}
+
+// judgmentYAML is a complete judgment boss, with overrides for the judgment
+// and for its attack.
+func judgmentYAML(judgment, attack string) string {
+	return "boss: true\n    abilities:\n      judgment: " +
+		overrideFields([]string{"feather_percent: 10", "low_hp_percent: 50", "low_hp_feather_percent: 5", "decay_percent: 25", "attack: verdict"}, judgment) +
+		"\n      party_attacks:\n        - " +
+		overrideFields([]string{"key: verdict", `name: "Verdict"`, "trigger: judgment", "delivery: spell", "school: light", "chance: 0", "damage_percent: 170", "riders: false"}, attack)
+}
+
+// partyAttackEntry is a complete fireburst entry; override replaces fields
+// ("key: x; targets: 2").
+func partyAttackEntry(override string) string {
+	return overrideFields([]string{"key: fireburst", `name: "Fireburst"`, "trigger: attack", "delivery: spell", "school: fire", "chance: 0.2", "damage_percent: 80", "targets: all", "riders: true"}, override)
 }
 
 func partyAttackYAML(override string) string {

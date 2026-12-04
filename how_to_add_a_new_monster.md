@@ -200,7 +200,7 @@ monsters:
 |---|---|
 | `key` | The attack's identity (tests, the balance sweep). |
 | `name` | What the monster card and the log call it: "Ash Drake unleashes Dragon Breath!" (`combat.party_attack.cast`). |
-| `trigger` | `attack`: replaces the monster's attack on the party on a roll. `nova`: a boss nova; it rolls at the boss's action while the party is within `range_tiles`, and between attacks every `BossNovaRangedRollSeconds`. A nova needs `boss: true` and `range_tiles`. |
+| `trigger` | `attack`: replaces the monster's attack on the party on a roll. `nova`: a boss nova; it rolls at the boss's action while the party is within `range_tiles`, and between attacks every `BossNovaRangedRollSeconds`. A nova needs `boss: true` and `range_tiles`. `toll` and `judgment`: fired only by the boss ability of that name (`chance: 0`, no `range_tiles`); a judgment attack strikes the judged hero and takes no `targets`; a toll ring strikes the whole party and needs `targets: all`. |
 | `delivery` | `spell`: a spell channel (magic wards absorb it; a fire spell burns the cards). `shot`: a weapon shot (the ranged ward stops it). |
 | `school` | Any damage school. |
 | `damage_percent` | A percent of the monster's attack band (1-200), rolled per member: at 100 it hits like the monster's attack. It follows the attack through auto-level. |
@@ -222,15 +222,18 @@ attack.
 - `passive_until_quest` + `evade_radius_tiles` + `boss_cooldown_seconds` -
   evades (blinks away, never attacks) until the named quest completes
 
-Five ability kinds need `boss: true`, and so does a `party_attacks` nova:
+Seven ability kinds need `boss: true`, and so do `party_attacks` entries
+triggered by `nova`, `toll` or `judgment`:
 
 | Kind | Fields | Effect |
 |---|---|---|
 | `trap_volley` | `count`, `radius_tiles`, `interval_seconds`, `interval_turns`, `damage_percent` (each trap's hit, percent of the attack), `riders` | Sows fire traps around itself on a cadence; each new volley replaces the old field. |
 | `teleport` | `at_hp`, `chance` | At or below `at_hp` it may blink to a random tile. |
-| `summon` | `monsters` and either `chance` (optional `first_guaranteed`) or `cooldown_seconds` (whole rounds); optional `count` (default 1), `max` (0 = no cap) | Rallies adds picked from `monsters` (monster keys). Rolled: at most once a round at its attack, in that attack's place (in turn-based play the whole action), and at most once a round when a hero's attack takes HP off it, costing no attack - up to two rolls a round in either mode; damage over time, zones, traps and allies never roll. Timed: surely each time the timer runs out (the first right as the fight starts; kiting cannot stall it). Nothing is rolled or summoned at `max` live adds. Adds spawn inside the boss's arena, at its auto-level; they give no XP but drop their own gold and loot (intended). |
+| `summon` | `monsters` and either `chance` (optional `first_guaranteed`) or `cooldown_seconds` (whole rounds); optional `count` (default 1), `max` (0 = no cap) | Rallies adds picked from `monsters` (monster keys). Rolled: at most once a round at its attack, in that attack's place (in turn-based play the whole action), and at most once a round when a hero's attack takes HP off it, costing no attack - up to two rolls a round in either mode; damage over time, zones, traps and allies never roll. Timed: surely each time the timer runs out (the first right as the fight starts; kiting cannot stall it). Nothing is rolled or summoned at `max` live adds. Adds spawn about two tiles out, inside the boss's arena and in its sight (never behind a wall), at its auto-level; they give no XP but drop their own gold and loot (intended). |
 | `push` | `cooldown_seconds` (whole rounds) | Once its cooldown is over, the boss's next landed attack (on anyone, dodged or not) also shoves the party 1 tile toward the nearest lane of its current health phase; free, the boss still attacks, then the cooldown restarts. Only for the boss of a chamber with `lanes` (map load fails otherwise). |
 | `enrage` | `at_hp`, `damage_mult` and/or `cooldown_mult` | At or below `at_hp` it hits harder and/or faster. |
+| `toll` | `ring_cooldown_seconds` (whole rounds), `chime` (an `inert: true` monster key), `max_chimes`, `ring_attack` (a party attack with `trigger: toll`) | Each blow on the party (the attack, a pounce or a shot; in turn-based play each swing) hangs a chime on a free tile beside the boss and in its sight instead of landing; past `max_chimes`, or with no such tile, the blows land. Every `ring_cooldown_seconds` from the first chime the boss rings: every live chime lands the ring attack on the living party once (one ward decision per chime). Chimes stay and ring again at each ring until broken; breaking a chime or killing the boss stops it. A boss killed mid-ring (a reflected chime) rings no further chime; the boss's death voids them all. See old_tally. |
+| `judgment` | `feather_percent`, `low_hp_percent`, `low_hp_feather_percent` (at most `feather_percent`), `decay_percent`, `attack` (a party attack with `trigger: judgment`) | Each hero's own blows on the boss add the HP they took to that hero's weight; it falls by `decay_percent` each round (in turn-based play at the start of the party turn, so the monster turn judges what the party turn dealt). At its blow the boss judges the heaviest living hero whose weight reached the feather (`feather_percent` of max HP, `low_hp_feather_percent` under `low_hp_percent` HP) with `attack` instead; that hero's weight resets. Zones, card bolts, allies and damage over time weigh nobody. The portrait badge shows each hero's share of the feather. See sekhat_weigher. |
 
 `at_hp` values are absolute HP; scale them with `max_hit_points`. An evasive
 phase without its tuning fails startup like an ability without its magnitude.

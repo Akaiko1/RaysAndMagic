@@ -67,6 +67,7 @@ const (
 	bodyMainspringPike
 	bodyMinuteHand
 	bodyStoneScript
+	bodySandglassKhopesh
 	meleeBodyCount
 )
 
@@ -154,6 +155,7 @@ var meleeBodies = [meleeBodyCount]struct {
 	bodyMainspringPike:   {"mainspring_pike", familyClock},
 	bodyMinuteHand:       {"minute_hand", familyClock},
 	bodyStoneScript:      {"solstice_stone_script", familyUnique},
+	bodySandglassKhopesh: {"sandglass_khopesh", familySword},
 }
 
 var weaponBodyModels = func() map[string]meleeBody {

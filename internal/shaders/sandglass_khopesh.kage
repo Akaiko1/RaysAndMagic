@@ -1,0 +1,61 @@
+//kage:unit pixels
+package main
+
+//include volume_vertex.kageinc
+
+const (
+	khopeshBlade = 0
+	khopeshGold = 1
+	khopeshLapis = 2
+)
+
+// Blade UVs follow the two rails around the return hook. Thus the recessed
+// channel and its sand occupy the same piece of bronze throughout the swing.
+func Fragment(dst vec4, uv vec2, color vec4, custom vec4) vec4 {
+	n := normalize(custom.xyz)
+	l := normalize(vec3(-.38,-.61,-.70))
+	diffuse := max(0.0,dot(n,l))
+	halfway := normalize(l+vec3(0,0,-1))
+	reflection := max(0.0,dot(n,halfway))
+	material := volumeMaterial(custom.w)
+	footprint := clamp(fwidth(uv.y),.008,.12)
+	alongAA := clamp(fwidth(uv.x),.002,.035)
+	gradient := vec2(dfdx(uv.x),dfdy(uv.x))
+	fall := gradient.y/max(.0001,length(gradient))
+	paint := color.rgb*(.56+.47*diffuse)
+	if material == khopeshBlade {
+		// A warm cutting bevel catches a long reflection. The inner face
+		// stays a darker bronze, with a separate bright line at the edge.
+		shine := .5+.5*cos(uv.x*6.1 - n.x*3.0+n.y*1.7)
+		grind := smoothstep(.58,.70,uv.y)
+		paint = color.rgb*(.46+.38*diffuse+.19*shine)
+		paint *= mix(vec3(1),vec3(.71,.56,.44),grind)
+		paint += vec3(.23,.17,.085)*pow(reflection,15)
+		paint += vec3(.19,.14,.074)*smoothstep(.66,.98,shine)*(.35+.65*grind)
+		bevel := 1.0-smoothstep(.08-footprint,.12+footprint,uv.y)
+		paint = mix(paint,vec3(1,.86,.55)*(.80+.20*diffuse),bevel)
+		inner := smoothstep(.95-footprint,.98+footprint,uv.y)
+		paint += vec3(.17,.13,.08)*inner
+		// A short closed window, with a gold rim, smoky glass and one
+		// continuous bed of pale sand. Nothing is emitted off the blade.
+		end := smoothstep(.232-alongAA,.259+alongAA,uv.x)*(1.0-smoothstep(.70-alongAA,.744+alongAA,uv.x))
+		d := abs(uv.y-.342)
+		rim := (1.0-smoothstep(.132-footprint,.154+footprint,d))*end
+		channel := (1.0-smoothstep(.092-footprint*.65,.122+footprint*.65,d))*end
+		paint = mix(paint,vec3(.92,.69,.34)*(.78+.22*diffuse),rim)
+		glass := mix(vec3(.22,.145,.09),vec3(.44,.37,.25),.45+.45*shine)
+		// The projected slope changes as the rigid blade turns. Sand
+		// pools at the downhill end while the gold lips stay fixed.
+		fill := .337+fall*(uv.x-.49)*.33
+		sand := 1.0-smoothstep(fill-footprint*.45,fill+footprint*.45,uv.y)
+		glass = mix(glass,vec3(.86,.69,.39)*(.84+.16*diffuse),sand)
+		glint := 1.0-smoothstep(.0,.020+footprint,abs(uv.y-.28))
+		glass += vec3(.31,.33,.29)*glint*shine
+		paint = mix(paint,glass,channel)
+	} else if material == khopeshGold {
+		paint += vec3(.43,.38,.25)*pow(reflection,18)
+	} else if material == khopeshLapis {
+		paint += vec3(.11,.14,.23)*pow(reflection,10)
+	}
+	return vec4(paint*color.a,color.a)
+}

@@ -448,6 +448,9 @@ type MMGame struct {
 	partyMoveClock  status.DualClock // a round after the party moves (saved)
 	partyWasInFight bool
 	openerCooldown  status.DualClock // a round after a fight ends, before a new one arms an opener (saved)
+	// knockoutDebtsUsed: knockouts the Old Tally Card put off in this fight
+	// (saved; a new fight re-arms it like the opener).
+	knockoutDebtsUsed int
 	// fightAggroAnswered: the automatic turn-based switch had its one chance
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
@@ -2995,6 +2998,11 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	if len(initial) == 0 || !initial[0] {
 		g.logTurnDivider("Party turn")
 	}
+	for _, member := range g.party.Members {
+		if member != nil {
+			member.Clockwork.PartyTurnStarted()
+		}
+	}
 	if w := g.GetCurrentWorld(); w != nil {
 		for _, m := range w.Monsters {
 			if m != nil {
@@ -3220,6 +3228,7 @@ func (g *MMGame) reconcileTBRoundActionFloorAfterEquipmentChange(characterIndex 
 // turn end too.
 func (g *MMGame) endPartyTurn() {
 	g.tickPartyRoot(true)
+	g.tickHeroDebts(true)
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
 		member.TickRegen(true, inCombat)

@@ -89,16 +89,21 @@ func (g *MMGame) reactiveHitReduction(source *monsterPkg.Monster3D, s *character
 // Resolve one landed hit before HP loss, regardless of its attack dispatcher.
 func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
 	amount = cs.game.absorbCelestialDamage(cs.game.heldGroundReduction(source, target, amount))
-	return cs.redirectDamageThroughSacrifice(target, cs.game.reactiveHitReduction(source, &target.ReactiveCombat, amount))
+	amount = cs.game.lowestHPGuardReduction(source, target, amount)
+	amount = cs.redirectDamageThroughSacrifice(target, cs.game.reactiveHitReduction(source, &target.ReactiveCombat, amount))
+	amount = cs.shareCappedHit(source, target, amount)
+	return cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
 }
 
 // previewHeroHitDamage is resolveHeroHitDamage's defenses without spending
-// anything: Celestial Armor and the reactive shell and chain, the latter read
-// on a copy of the hero's reactive state. Sacrifice redirects a landed hit,
-// so a preview leaves it out.
+// anything: Celestial Armor, the lowest-HP guard and the reactive shell and
+// chain, the latter read on a copy of the hero's reactive state. Sacrifice,
+// the hit cap and the debts move or delay a landed hit, so a preview leaves
+// them out.
 func (cs *CombatSystem) previewHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
 	amount = cs.game.heldGroundReduction(source, target, amount)
 	amount -= cs.game.celestialAbsorb(amount)
+	amount = cs.game.lowestHPGuardReduction(source, target, amount)
 	preview := target.ReactiveCombat
 	return cs.game.reactiveHitReduction(source, &preview, amount)
 }

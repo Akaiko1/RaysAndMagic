@@ -97,6 +97,9 @@ type MonsterDefinition struct {
 	// boss: UNIQUE - once active, relentlessly chases from anywhere (else relentless only after normal aggro)
 	DeathRalliesType string `yaml:"death_rallies_type,omitempty"` // on this monster's death, every live map monster of this Type goes relentless (revenge)
 	WarlordIdol      bool   `yaml:"warlord_idol,omitempty"`       // this monster is a ward idol
+	// Inert: an encounter prop that never moves or acts but can be struck (a
+	// toll's chime). An idol is inert by its own flag.
+	Inert bool `yaml:"inert,omitempty"`
 	// Banding: while calm, same-type banding mobs stack onto one tile (rendered as
 	// a small fanned pile, centred) and patrol as a flock; on aggro/being hit they
 	// scatter to a ring of nearby tiles. BandGroup opts into a named mixed
@@ -397,6 +400,11 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 				return fmt.Errorf("monster %q abilities.summon.monsters[%d] references unknown monster %q", key, i, summonKey)
 			}
 		}
+		if chime := def.Abilities.Toll.Chime; chime != "" {
+			if d, ok := monsters.Monsters[chime]; !ok || !d.Inert {
+				return fmt.Errorf("monster %q abilities.toll.chime %q must name an inert monster", key, chime)
+			}
+		}
 	}
 	if config.GlobalLoots != nil {
 		for monsterKey := range config.GlobalLoots.Loots {
@@ -463,6 +471,17 @@ func (c *MonsterYAMLConfig) GetMonsterByKey(key string) (*MonsterDefinition, err
 		return nil, fmt.Errorf("monster with key '%s' not found", key)
 	}
 	return &monster, nil
+}
+
+// MonsterNameOf is the display name of a monster key in the loaded catalog,
+// or the key itself while no catalog is loaded.
+func MonsterNameOf(key string) string {
+	if MonsterConfig != nil {
+		if def, ok := MonsterConfig.Monsters[key]; ok && def.Name != "" {
+			return def.Name
+		}
+	}
+	return key
 }
 
 // GetMonsterByLetterForBiome resolves a monster spawn marker for a map biome.
@@ -558,6 +577,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.RallyMaxTargets = def.RallyMaxTargets
 	m.DeathRalliesType = def.DeathRalliesType
 	m.WarlordIdol = def.WarlordIdol
+	m.Inert = def.Inert
 	m.Banding = def.Banding
 	m.BandGroup = def.BandGroup
 

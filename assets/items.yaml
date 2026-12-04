@@ -2881,6 +2881,54 @@ items:
     rarity: "rare"
     value: 3400
 
+  # ================= ACCOUNT BOSS RELICS (Old Tally, Sekhat) =================
+  debtors_ledger:
+    name: "Debtor's Ledger"
+    type: "accessory"
+    description: "A bell-clasped ledger whose page edges are ruled with tally strokes"
+    flavor: "Every wound is written down. Payment is due tomorrow."
+    equip_slot: "offhand"  # held in the off hand, in place of a shield or a second weapon
+    armor_class_base: 3
+    defer_damage_pct: 30   # this share of each enemy hit lands later
+    defer_damage_rounds: 1 # how many rounds later
+    rarity: "rare"
+    value: 3600
+    no_loot: true
+
+  feather_of_the_weigher:
+    name: "Feather of the Weigher"
+    type: "accessory"
+    description: "A feather of pale gold light that will not sit level in the hand"
+    flavor: "No single blow may weigh more than it allows."
+    equip_slot: "amulet"
+    hit_cap_hp_pct: 35   # the excess is shared by the rest of the party
+    resistances:
+      light: 25
+    rarity: "legendary"
+    value: 6500
+    no_loot: true
+
+  old_tally_card:
+    name: "Old Tally Card"
+    type: "card"
+    card_knockout_debt_rounds: 2
+    card_knockout_debt_uses: 5
+    description: "A rare monster card prized by collectors"
+    flavor: "A stamped card of a walking bell, its rim notched with old debts."
+    rarity: "legendary"
+    value: 500
+    no_loot: true
+
+  sekhat_weigher_card:
+    name: "Sekhat Card"
+    type: "card"
+    card_lowest_hp_guard_pct: 10
+    description: "A rare monster card prized by collectors"
+    flavor: "A stamped card of a gold mask above a balance beam, one pan raised."
+    rarity: "legendary"
+    value: 500
+    no_loot: true
+
   # ================= DRAKEFORGED ARMOR (Scalewright tier) =================
   broodscale_aegis:
     name: "Broodscale Aegis"

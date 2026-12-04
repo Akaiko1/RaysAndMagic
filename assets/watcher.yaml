@@ -57,6 +57,8 @@ lines:
   - {id: kill_god_of_death, when: monster_killed, story: true, monsters: [ancient_god_of_death], topics: [tower], text: "The tower's watchman in the sand is gone. You have opened a door it was guarding."}
   - {id: kill_alien_enforcer, when: monster_killed, story: true, monsters: [alien_enforcer], topics: [enforcer], text: "You broke my Enforcer. Then I will come up myself."}
   - {id: kill_solstice, when: monster_killed, monsters: [solstice_aureth, solstice_talura, solstice_vaelith, solstice_neressa], topics: [ruins], text: "The ruins in the jungle still keep their old hours. Whoever built them is not coming back."}
+  - {id: kill_old_tally, when: monster_killed, monsters: [old_tally], topics: [ruins], text: "That bell was never cast to ring the hours. It held what you gave it. It will fill again."}
+  - {id: kill_sekhat_weigher, when: monster_killed, monsters: [sekhat_weigher], topics: [ruins], text: "It weighed you and found you worth stopping. It will not be the last thing that weighs you."}
 
   # --- Kills: any other boss ---
   - {id: kill_pool_well_done, when: monster_killed, boss: true, topics: [praise], text: "Well done. Keep going."}

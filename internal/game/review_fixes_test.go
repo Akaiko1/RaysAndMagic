@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -488,26 +489,35 @@ func TestShippedMonsterCatalogReferencesResolve(t *testing.T) {
 	if err := monsterPkg.ValidateCatalogReferences(shipped, cs.game.config); err != nil {
 		t.Fatalf("shipped monster catalog reference: %v", err)
 	}
+	// withMonster is the shipped catalog with one entry replaced.
+	withMonster := func(key string, def monsterPkg.MonsterDefinition) *monsterPkg.MonsterYAMLConfig {
+		bad := &monsterPkg.MonsterYAMLConfig{Monsters: maps.Clone(shipped.Monsters)}
+		bad.Monsters[key] = def
+		return bad
+	}
+	withChime := func(chime string) *monsterPkg.MonsterYAMLConfig {
+		bell := shipped.Monsters["old_tally"]
+		bell.Abilities.Toll.Chime = chime
+		return withMonster("old_tally", bell)
+	}
 	for _, tc := range []struct {
 		name, want string
+		ref        string // the key the error must name; "missing" when empty
 		breakRef   func(t *testing.T) *monsterPkg.MonsterYAMLConfig
 	}{
-		{"boss summon", "abilities.summon.monsters", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
-			bad := &monsterPkg.MonsterYAMLConfig{Monsters: map[string]monsterPkg.MonsterDefinition{}}
-			for k, v := range shipped.Monsters {
-				bad.Monsters[k] = v
-			}
-			bad.Monsters["summoner"] = monsterPkg.MonsterDefinition{Abilities: monsterPkg.Abilities{Summon: monsterPkg.SummonAbility{Monsters: []string{"missing"}}}}
-			return bad
+		{"boss summon", "abilities.summon.monsters", "", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
+			return withMonster("summoner", monsterPkg.MonsterDefinition{Abilities: monsterPkg.Abilities{Summon: monsterPkg.SummonAbility{Monsters: []string{"missing"}}}})
 		}},
-		{"summon spell", "summon_monster", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
+		{"toll chime", "abilities.toll.chime", "", func(t *testing.T) *monsterPkg.MonsterYAMLConfig { return withChime("missing") }},
+		{"toll chime that fights", "must name an inert monster", "goblin", func(t *testing.T) *monsterPkg.MonsterYAMLConfig { return withChime("goblin") }},
+		{"summon spell", "summon_monster", "", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
 			spell := config.GlobalSpells.Spells["summon_ice_elemental"]
 			prev := spell.SummonMonster
 			spell.SummonMonster = "missing"
 			t.Cleanup(func() { spell.SummonMonster = prev })
 			return shipped
 		}},
-		{"summon card", "card_summon_monster", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
+		{"summon card", "card_summon_monster", "", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
 			card := config.GlobalItems.Items["orc_warlord_card"]
 			prev := card.CardSummonMonster
 			card.CardSummonMonster = "missing"
@@ -516,8 +526,12 @@ func TestShippedMonsterCatalogReferencesResolve(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			ref := tc.ref
+			if ref == "" {
+				ref = "missing"
+			}
 			err := monsterPkg.ValidateCatalogReferences(tc.breakRef(t), cs.game.config)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "missing") {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), ref) {
 				t.Fatalf("unknown %s key passed catalog validation: %v", tc.want, err)
 			}
 		})

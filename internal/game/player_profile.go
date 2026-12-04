@@ -1,8 +1,10 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -343,9 +345,81 @@ func (g *MMGame) recordProfileStep(oldX, oldY float64) {
 }
 
 // Damage rankings measure net HP lost to direct attacks (including sacrifice,
-// AoE and eradication), after mitigation and survival effects. DoTs/environment
-// have no persistent attacker identity and are deliberately not attributed.
+// AoE and eradication), after mitigation and survival effects; a share put
+// off as a debt counts when it lands. DoTs/environment have no persistent
+// attacker identity and are deliberately not attributed.
 func (g *MMGame) beginProfileMonsterHit(m *monster.Monster3D, name string) func() {
+	if g.playerProfile == nil || g.party == nil {
+		return func() {}
+	}
+	return g.beginProfileAttack(profileAttacker(m, name))
+}
+
+// profileAttacker is a hit's attacker as the damage rankings name it: the
+// monster by key, else the named source.
+func profileAttacker(m *monster.Monster3D, name string) character.Attacker {
+	if m != nil {
+		return character.Attacker{Key: m.Key, Name: m.Name, Icon: "monster:" + m.GetSpriteType()}
+	}
+	return character.Attacker{Key: "source:" + strings.ToLower(name), Name: name, Icon: "icon_achievement_first_blood"}
+}
+
+// creditProfileShares credits one landing of put-off shares: its HP loss split
+// between the shares' attackers by amount, each point the rounding leaves to
+// a different attacker, the largest fraction first (the first booked on a
+// tie), so nobody is credited past their share; the knockout to the largest
+// share (the first booked on a tie).
+func (g *MMGame) creditProfileShares(shares []character.HeroDebt, loss, ko int) {
+	if g.playerProfile == nil || loss <= 0 {
+		return
+	}
+	var by []character.HeroDebt // one entry per attacker, in booking order
+	total := 0
+	for _, s := range shares {
+		total += s.Amount
+		i := slices.IndexFunc(by, func(o character.HeroDebt) bool { return o.Attacker == s.Attacker })
+		if i < 0 {
+			by = append(by, character.HeroDebt{Attacker: s.Attacker})
+			i = len(by) - 1
+		}
+		by[i].Amount += s.Amount
+	}
+	if total <= 0 {
+		return
+	}
+	loss = min(loss, total) // the shares are all there is to credit
+	top := 0
+	for i, s := range by {
+		if s.Amount > by[top].Amount {
+			top = i
+		}
+	}
+	left := loss
+	fraction := make([]int, len(by))
+	for i, s := range by {
+		by[i].Amount, fraction[i] = loss*s.Amount/total, loss*s.Amount%total
+		left -= by[i].Amount
+	}
+	order := make([]int, len(by))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(fraction[b], fraction[a]) })
+	for _, i := range order[:left] { // each fraction is under a point: left < len(by)
+		by[i].Amount++
+	}
+	for i, s := range by {
+		k := 0
+		if i == top {
+			k = ko
+		}
+		g.creditProfileAttack(s.Attacker, s.Amount, k)
+	}
+}
+
+// beginProfileAttack credits to a the party's HP loss and knockouts between
+// this call and the call of the func it returns.
+func (g *MMGame) beginProfileAttack(a character.Attacker) func() {
 	if g.playerProfile == nil || g.party == nil {
 		return func() {}
 	}
@@ -366,22 +440,24 @@ func (g *MMGame) beginProfileMonsterHit(m *monster.Monster3D, name string) func(
 				ko++
 			}
 		}
-		if loss == 0 {
-			return
+		if loss > 0 {
+			g.creditProfileAttack(a, loss, ko)
 		}
-		key, icon := "source:"+strings.ToLower(name), "icon_achievement_first_blood"
-		if m != nil {
-			key, name, icon = m.Key, m.Name, "monster:"+m.GetSpriteType()
-		}
-		if name == "" {
-			name = "Unknown monster"
-		}
-		d := &g.playerProfile.Data
-		d.Add("monster_damage", int64(loss))
-		d.Add("knockouts", int64(ko))
-		d.Rank("danger", key, name, icon, int64(loss))
-		d.Rank("knockouts", key, name, icon, int64(ko))
 	}
+}
+
+// creditProfileAttack adds loss HP and ko knockouts to the totals and to a's
+// danger and knockout ranks.
+func (g *MMGame) creditProfileAttack(a character.Attacker, loss, ko int) {
+	name := a.Name
+	if name == "" {
+		name = "Unknown monster"
+	}
+	d := &g.playerProfile.Data
+	d.Add("monster_damage", int64(loss))
+	d.Add("knockouts", int64(ko))
+	d.Rank("danger", a.Key, name, a.Icon, int64(loss))
+	d.Rank("knockouts", a.Key, name, a.Icon, int64(ko))
 }
 
 // Paused achievements use the interface clock; the world clock owns all other

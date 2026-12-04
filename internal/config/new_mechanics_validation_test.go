@@ -100,6 +100,10 @@ func TestWeaponStatusTooltipUsesSharedDuration(t *testing.T) {
 }
 
 func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
+	// A worn item that puts a share of each enemy hit off for some rounds.
+	debtItem := func(pct, rounds int) *ItemDefinitionConfig {
+		return &ItemDefinitionConfig{Type: "accessory", EquipSlot: "offhand", DeferDamagePct: pct, DeferDamageRounds: rounds}
+	}
 	// A complete reusable flask device: valid only with no recharge of its own.
 	flaskDevice := func(recharge int) *ItemDefinitionConfig {
 		return &ItemDefinitionConfig{Type: "device", UseAction: "throw_flask", UseCooldownSeconds: recharge, BrewColor: [3]int{1, 2, 3},
@@ -111,6 +115,10 @@ func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		"flask device without a recharge": flaskDevice(0),
 		"jump device with a recharge":     {Type: "device", UseAction: "jump", UseSpell: "jump", UseJumpExtraTiles: 1, UseCooldownSeconds: 10},
 		"summon device with a recharge":   {Type: "device", UseAction: "summon", SummonDistanceTiles: 3, UseCooldownSeconds: 10},
+		"worn debt":                       debtItem(30, 1),
+		"worn rewind":                     {Type: "accessory", EquipSlot: "cloak", RewindCooldownSeconds: 30},
+		"worn base damage":                {Type: "accessory", EquipSlot: "offhand", WeaponBaseDamageBonus: 15},
+		"endurance-scaled leather":        {Type: "armor", EquipSlot: "armor", ArmorType: "leather", ArmorClassBase: 5, EnduranceScalingDivisor: 5},
 	} {
 		if err := validateItemConfig(&ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{"test": control}}); err != nil {
 			t.Fatalf("control: a complete %s must validate: %v", name, err)
@@ -147,6 +155,14 @@ func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		{"regen without duration", &ItemDefinitionConfig{Type: "consumable", BuffHPRegenPct: 3, StatusIcon: "regen"}},
 		{"regen without icon", &ItemDefinitionConfig{Type: "consumable", BuffManaRegenPct: 5, BuffDurationSeconds: 60}},
 		{"regen on armor", &ItemDefinitionConfig{Type: "armor", BuffHPRegenPct: 3, BuffDurationSeconds: 60, StatusIcon: "regen"}},
+		{"debt on an item nobody wears", &ItemDefinitionConfig{Type: "quest", EquipSlot: "offhand", DeferDamagePct: 30, DeferDamageRounds: 1}},
+		{"rewind on an item nobody wears", &ItemDefinitionConfig{Type: "trinket", EquipSlot: "cloak", RewindCooldownSeconds: 30}},
+		{"base damage on an item nobody wears", &ItemDefinitionConfig{Type: "trinket", EquipSlot: "offhand", WeaponBaseDamageBonus: 15}},
+		{"debt without rounds", debtItem(30, 0)},
+		{"debt rounds without a share", debtItem(0, 1)},
+		{"debt put off too long", debtItem(30, MaxDebtRounds+1)},
+		{"endurance scaling off scaled armor", &ItemDefinitionConfig{Type: "accessory", EquipSlot: "offhand", ArmorClassBase: 3, EnduranceScalingDivisor: 5}},
+		{"endurance scaling on cloth", &ItemDefinitionConfig{Type: "armor", EquipSlot: "armor", ArmorType: "cloth", ArmorClassBase: 2, EnduranceScalingDivisor: 5}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

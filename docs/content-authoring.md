@@ -76,6 +76,26 @@ runtime assets and deliberate documentation belong in the change.
 Native-alpha generations often return the body at alpha 250-254. Set it to 255
 when importing, or the sprite is faintly see-through.
 
+### Flickering sprite outlines
+
+Review the silhouette shape and its painted edge separately. An alpha overlay
+can match perfectly while a dark or pale stroke flashes just inside it. Flip
+adjacent colour frames at encounter size on the game background, then on light
+and dark solid backdrops. Include the walk seam and attack entry and recovery.
+Follow a lit edge, a shaded edge and an opening such as a chain link. At native
+size, look from the outer antialiased pixels into the same material. A narrow
+stripe that changes weight or vanishes identifies the offending cel. Keep real
+bevels, overlap shadows and deliberately animated glow.
+
+For a stroke in the native source, regenerate the complete cel in ImageGen.
+Supply the accepted master for paint and the corresponding pose for placement.
+For example, ask for light brass to reach transparency on the lit side and
+shaded brass on the far side, including inside openings. Lock the pose, ground
+contact, proportions, exposure and interior shading. Compare the replacement
+to both neighbours again after packing. If the fringe appears only after
+export, compare the same native, resized, packed and displayed cel on the same
+backdrop to locate the faulty alpha or colour-key step.
+
 ### Sprite colour key
 
 Every indexed sprite passes a load-time chroma key, `graphics.color_key` in

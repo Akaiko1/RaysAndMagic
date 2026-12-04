@@ -262,6 +262,9 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 		}
 		r.weaponMaterialOpts.Images[0] = nil
 	}
+	if shader, err := sandglassProgram(); err == nil {
+		r.drawCameraVolume(dst, 8, 8, 2, 0, equipmentTransform(-1, .1, 0, -1), shader, &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)
+	}
 	// The charged Sun Crucible flame and every ranged depth-resolve stage
 	// (both depth targets, min/copy/clear blends) exist before the first shot.
 	r.drawRangedSunFlame(dst, 0, 0, 1, 0)

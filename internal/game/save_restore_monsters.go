@@ -215,6 +215,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				m.SummonCD.Restore(ms.SummonCD)
 				m.PushCD.Restore(ms.PushCD)
 				m.LaneCD.Restore(ms.LaneCD)
+				m.Toll, m.Judgment = ms.Toll, ms.Judgment.Clone()
 				m.SummonedBy = ms.SummonedBy
 				m.SummonerName = ms.SummonerName
 				m.LootGuarding = ms.LootGuarding

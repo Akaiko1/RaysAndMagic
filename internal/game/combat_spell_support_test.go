@@ -12,6 +12,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -198,6 +199,72 @@ func castAdvancedSupport(t *testing.T, g *MMGame, key string, tier int, target *
 		t.Fatalf("%s charged SP incorrectly: %d -> %d", key, before, caster.SpellPoints)
 	}
 	return d
+}
+
+// A monster's damage on a hero logs the resolved hit, overkill and what
+// Preservation stopped included; what answers the loss - a Drakehide scale,
+// reflection, the card's flash - reads the HP actually taken, on every path
+// that lands it: a hit, an undodgeable packet and damage passed on (a debt
+// come due; the Feather's share and Sacrifice land the same way). A strike
+// always flashes the card; passed damage only when it took HP.
+func TestHeroDamageLogsTheHitAndAnswersTheLoss(t *testing.T) {
+	hit := func(g *MMGame, hero *character.MMCharacter, m *monsterPkg.Monster3D) int {
+		g.combat.monsterHitCharacter(m, hero, m.Name, hitFromMonster(m, 100, "physical", true, 0, false, false))
+		return 0
+	}
+	for _, tc := range []struct {
+		name      string
+		hp        int
+		preserved bool
+		lost      int
+		logged    string // the line naming the hit
+		reports   int    // what the path hands its caller's line
+		flash     bool
+		land      func(g *MMGame, hero *character.MMCharacter, m *monsterPkg.Monster3D) int
+	}{
+		{name: "hit, preserved", hp: 1, preserved: true, logged: "for 100 damage", flash: true, land: hit},
+		{name: "hit, overkill", hp: 50, lost: 50, logged: "for 100 damage", flash: true, land: hit},
+		{name: "undodgeable packet, preserved", hp: 1, preserved: true, reports: 100, flash: true, land: func(g *MMGame, hero *character.MMCharacter, m *monsterPkg.Monster3D) int {
+			dealt, _ := g.combat.damagePartyMemberPartsFromSource(g.combat.findCharacterIndex(hero), hero, damagecalc.Parts{True: 100}, "physical", false, m) // true damage: past the gauntlets' armor
+			return dealt
+		}},
+		{name: "debt come due, preserved", hp: 1, preserved: true, logged: "takes 30 true damage from a debt", land: func(g *MMGame, hero *character.MMCharacter, m *monsterPkg.Monster3D) int {
+			wear(hero, "debtors_ledger")
+			g.deferHitShare(m, hero, 100)
+			passRounds(g, 1)
+			return 0
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := advancedSupportGame(t, false)
+			if tc.preserved {
+				castAdvancedSupport(t, g, "preservation", 0, nil)
+			}
+			g.cardSlots[0] = cardSlot{key: "vengeful_ningyo_card"}
+			hero := g.party.Members[1]
+			hero.Equipment[items.SlotGauntlets] = items.CreateItemFromYAML("drakehide_gauntlets")
+			hero.HitPoints = tc.hp
+			m := mkTestMonster("Goblin", 1000)
+			m.Key = "goblin"
+			idx := g.combat.findCharacterIndex(hero)
+			got := tc.land(g, hero, m)
+			if hero.HitPoints != tc.hp-tc.lost || got != tc.reports {
+				t.Fatalf("HP %d -> %d (want %d lost), path reports %d (want %d)", tc.hp, hero.HitPoints, tc.lost, got, tc.reports)
+			}
+			if wantScale := min(1, tc.lost); hero.ScaleStacks != wantScale {
+				t.Fatalf("%d Drakehide scales for %d HP lost, want %d", hero.ScaleStacks, tc.lost, wantScale)
+			}
+			if reflected, want := 1000-m.HitPoints, tc.lost*g.cardThornsPct()/100; reflected != want {
+				t.Fatalf("thorns reflected %d for %d HP lost, want %d", reflected, tc.lost, want)
+			}
+			if tc.logged != "" && countCombatLog(g, tc.logged) != 1 {
+				t.Fatalf("no line %q names the hit", tc.logged)
+			}
+			if flashed := g.cardFxActive(fxBlink, idx) > 0; flashed != tc.flash {
+				t.Fatalf("card flashed %v, want %v", flashed, tc.flash)
+			}
+		})
+	}
 }
 
 func TestAdvancedSharedLifeScalesAndRedistributesThroughCast(t *testing.T) {

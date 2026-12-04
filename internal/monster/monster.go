@@ -522,6 +522,7 @@ type Monster3D struct {
 	// and it activates as a normal aggressive boss. Idols are immobile, never attack.
 	WardedByIdols     bool    // static: this boss is warded while any WarlordIdol lives
 	WarlordIdol       bool    // static: this monster is a ward idol (immobile, vulnerable, counts toward the ward)
+	Inert             bool    // static: an authored prop that never moves or acts (a toll's chime)
 	RallyOnAggroTiles float64 // alarm bell: on aggro, wake every monster within N tiles
 	RallyMaxTargets   int     // alarm bell: 0 = no cap; otherwise wake at most this many calm monsters
 	// RallyDone is persisted. It is consumed either by ringing or by being
@@ -583,6 +584,11 @@ type Monster3D struct {
 	// abilities.summon.cooldown_seconds, abilities.push.cooldown_seconds and
 	// the chamber boss's lane cadence (its adventure config).
 	SummonCD, PushCD, LaneCD status.DualClock
+
+	// Toll and Judgment (Abilities.Toll, Abilities.Judgment): the boss's
+	// account of booked blows and its scale of hero weights. Save-backed.
+	Toll     TollState
+	Judgment JudgmentState
 
 	// Enrage (Abilities.Enrage) is derived LIVE from current HP in
 	// GetAttackDamage/AttackCooldownFrames, so it is save-safe (no mutated stats
@@ -684,10 +690,10 @@ func NewMonster3DFromConfig(x, y float64, monsterKey string, cfg *config.Config)
 }
 
 // IsInertSetPiece reports whether this monster is a scripted encounter prop for
-// the current frame. Dormant bosses, idol-warded bosses, and their ward idols
-// must neither move nor acquire/strike crossfire targets.
+// the current frame. Dormant bosses, idol-warded bosses, their ward idols and
+// authored inert props must neither move nor acquire/strike crossfire targets.
 func (m *Monster3D) IsInertSetPiece() bool {
-	return m != nil && (m.BossDormant || m.BossWarded || m.WarlordIdol)
+	return m != nil && (m.BossDormant || m.BossWarded || m.WarlordIdol || m.Inert)
 }
 
 // IsDamageInvulnerable reports the two encounter states that absorb every
@@ -1205,29 +1211,32 @@ func (m *Monster3D) ArmTrapVolleyCooldown() {
 
 // TickAbilityClocks spends one tick of the running mode on every ability
 // cooldown: RT each frame, TB once per monster turn, in or out of a fight.
-// The hurt reactions' TB round starts with the party turn instead
-// (TickHurtReactionTurn).
+// The TB round of the hurt reactions and the judgment's decay starts with the
+// party turn instead (TickHurtReactionTurn).
 func (m *Monster3D) TickAbilityClocks(turn bool) {
 	if m == nil {
 		return
 	}
-	for _, c := range []*status.DualClock{&m.PounceCD, &m.PhaseShiftCD, &m.TrapVolleyCD, &m.SummonCD, &m.AttackSummonCD, &m.PushCD, &m.LaneCD, &m.NovaRollCD} {
+	for _, c := range []*status.DualClock{&m.PounceCD, &m.PhaseShiftCD, &m.TrapVolleyCD, &m.SummonCD, &m.AttackSummonCD, &m.PushCD, &m.LaneCD, &m.NovaRollCD, &m.Toll.Ring} {
 		c.Tick(turn)
 	}
 	if !turn {
 		m.BossCD.TickFrame()
 		m.HurtSummonCD.TickFrame()
+		m.Judgment.tick(m.Abilities.Judgment.DecayPercent, false, m.tps())
 	}
 }
 
-// TickHurtReactionTurn spends a TB round of the cooldowns that answer the
-// party's round - the evasive blink and the summon roll on a hero's blow - at
-// the start of the party turn, so an answer on the monster turn is ready again
-// for the next party round.
+// TickHurtReactionTurn spends a TB round of what answers the party's round -
+// the evasive blink, the summon roll on a hero's blow and the judgment's
+// decay - at the start of the party turn: an answer on the monster turn is
+// ready again for the next party round, and the weight a party turn dealt is
+// judged whole on the monster turn that follows.
 func (m *Monster3D) TickHurtReactionTurn() {
 	if m != nil {
 		m.BossCD.TickTurn()
 		m.HurtSummonCD.TickTurn()
+		m.Judgment.tick(m.Abilities.Judgment.DecayPercent, true, m.tps())
 	}
 }
 

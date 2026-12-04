@@ -23,6 +23,7 @@ type GameSave struct {
 	SpatialReuseFrames int               `json:"spatial_reuse_frames,omitempty" ticks:"frames"` // legacy, read into SpatialReuse
 	OpenerCooldown     *status.DualClock `json:"opener_cooldown,omitempty"`
 	PartyMoveClock     *status.DualClock `json:"party_move_clock,omitempty"`
+	KnockoutDebtsUsed  int               `json:"knockout_debts_used,omitempty"`
 	PartyRoot          status.DualClock  `json:"party_root,omitzero"`
 	TerrainChanges     []TerrainChange   `json:"terrain_changes,omitempty"`
 	Ecology            EcologyState      `json:"ecology,omitempty"`
@@ -420,6 +421,8 @@ type MonsterSave struct {
 	SummonCD            *status.DualClock                      `json:"summon_cd,omitempty"`
 	PushCD              *status.DualClock                      `json:"push_cd,omitempty"`
 	LaneCD              *status.DualClock                      `json:"lane_cd,omitempty"`
+	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's ring clock and full latch
+	Judgment            monster.JudgmentState                  `json:"judgment,omitzero"` // a judgment boss's hero weights
 	SummonedBy          string                                 `json:"summoned_by,omitempty"`
 	SummonerName        string                                 `json:"summoner_name,omitempty"`
 	IsEncounterMonster  bool                                   `json:"is_encounter_monster,omitempty"`

@@ -805,6 +805,29 @@ scenes:
     lines:
       - {by: elara, text: "Two jars of the great ape's blood. It is only blood. I am a little disappointed."}
 
+  - id: brinna_bell_tally
+    kind: event
+    cast: [brinna]
+    if: {killed: [old_tally]}
+    lines:
+      - {by: brinna, text: "I notch my meals on the pot handle. That bell notched every blow it owed us."}
+      - {by: brinna, text: "Mine is the friendlier tally."}
+
+  - id: kael_weigher_opinion
+    kind: event
+    cast: [kael]
+    if: {killed: [sekhat_weigher]}
+    lines:
+      - {by: kael, text: "Twenty years I guided Dunehold caravans, and the Weigher never stopped me once. I took that for luck."}
+      - {by: kael, text: "It was an opinion."}
+
+  - id: vaelith_weigher_beam
+    kind: event
+    cast: [vaelith]
+    if: {killed: [sekhat_weigher]}
+    lines:
+      - {by: vaelith, text: "My mother sold ruin bronze by weight at the Dunehold well. She would have asked what that beam fetched by the pound."}
+
   - id: elara_oruun_recipe
     kind: oruun
     cast: [elara]

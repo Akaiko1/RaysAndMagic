@@ -1597,6 +1597,26 @@ weapons:
       slash_length: 62
       slash_fx: dragon_fang
 
+  sandglass_khopesh:
+    name: "Sandglass Khopesh"
+    description: "A hooked bronze blade with a channel of running sand along its spine"
+    category: "sword"
+    damage: 22
+    range: 1
+    bonus_stat: "Might"
+    crit_chance: 15
+    hp_gap_damage_pct: 50   # bites harder the fuller the target is than the wielder
+    rarity: "legendary"
+    value: 5500
+    no_loot: true
+    flavor: "The sand runs toward whoever has more to lose."
+    melee:
+      arc_type: 2
+    graphics:
+      slash_color: [235, 200, 120]
+      slash_width: 38
+      slash_length: 56
+
   wyrmcleaver:
     name: "Wyrmcleaver, the Closing Jaws"
     description: "A greataxe of fused jawbone and scale; the wounded should not be near it"

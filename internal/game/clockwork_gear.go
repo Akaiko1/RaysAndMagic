@@ -140,6 +140,9 @@ func (g *MMGame) tickClockworkGear(turn bool) {
 	}
 	tps := g.config.GetTPS()
 	g.tickPendingTolls(turn)
+	if !turn {
+		g.tickHeroDebts(false) // real time; turn-based debts tick in endPartyTurn
+	}
 	inFight := g.partyWasInFight
 	if !inFight {
 		g.openerCooldown.Tick(turn)
@@ -237,7 +240,9 @@ func (g *MMGame) heldGroundReduction(source *monsterPkg.Monster3D, target *chara
 // grants its actions at once; otherwise it waits for the next party turn (TB)
 // or the wearer's first weapon attack (RT, no recovery). Leaving the fight
 // drops an unspent opener and starts a round's cooldown, spent only out of a
-// fight: stepping out of reach and straight back is not a new fight.
+// fight: stepping out of reach and straight back is not a new fight. A new
+// fight also re-arms the Old Tally Card's knockout debts. Runs each frame and
+// again at the card's check, so a fight's first hit sees that fight.
 func (g *MMGame) updateFightOpeners() {
 	if g.party == nil {
 		return
@@ -250,6 +255,8 @@ func (g *MMGame) updateFightOpeners() {
 	rested := !g.openerCooldown.Active()
 	if !in {
 		g.openerCooldown.Arm(config.CombatRoundSeconds, g.config.GetTPS())
+	} else if rested {
+		g.knockoutDebtsUsed = 0
 	}
 	for _, ch := range g.party.Members {
 		if ch == nil {

@@ -43,40 +43,59 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 	if !a.Targets.All {
 		targets = cs.randomLivingMembers(a.Targets.Count)
 	} else {
-		for _, member := range cs.game.party.Members {
-			if member != nil && member.HitPoints > 0 {
-				targets = append(targets, member)
-			}
-		}
+		targets = cs.livingPartyMembers()
 	}
 	if len(targets) == 0 {
 		return false
 	}
-	defer cs.partyDamageEvent()()
-	school, name := a.School.String(), a.Name
 	cs.monsterActionScope(m, nil, func() bool {
-		phrase := logAbility(name)
-		if a.Spell() {
-			phrase = logSchoolWord(school, name)
-			cs.game.playMonsterSchoolSound(school, true, m)
-		} else if weaponDef, ok := config.GetWeaponDefinition(m.ProjectileWeapon); ok {
-			cs.game.playMonsterRangedWeaponAttackSound(weaponDef, m)
-		}
-		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), phrase)
-		source := uitext.Text("combat.party_attack.source", m.Name, name)
-		flame := a.Spell() && a.School == damagecalc.Fire
-		for _, member := range targets {
-			hit := cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
-			hit.Projectile = !a.Spell()
-			hit.NoRiders = !a.Riders.Carried()
-			if flame {
-				hit.Flame, hit.LogKind = true, damageLogScorch
-			}
-			cs.monsterHitCharacter(m, member, source, hit)
-		}
+		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), cs.soundPartyAttack(m, a))
+		cs.landPartyAttack(m, a, targets)
 		return true
 	})
 	return true
+}
+
+// livingPartyMembers lists the members a whole-party attack strikes.
+func (cs *CombatSystem) livingPartyMembers() []*character.MMCharacter {
+	var out []*character.MMCharacter
+	for _, member := range cs.game.party.Members {
+		if member != nil && member.HitPoints > 0 {
+			out = append(out, member)
+		}
+	}
+	return out
+}
+
+// soundPartyAttack plays a party attack's cast or shot sound and returns
+// its styled name for the log.
+func (cs *CombatSystem) soundPartyAttack(m *monsterPkg.Monster3D, a *monsterPkg.PartyAttack) logPart {
+	if a.Spell() {
+		cs.game.playMonsterSchoolSound(a.School.String(), true, m)
+		return logSchoolWord(a.School.String(), a.Name)
+	}
+	if weaponDef, ok := config.GetWeaponDefinition(m.ProjectileWeapon); ok {
+		cs.game.playMonsterRangedWeaponAttackSound(weaponDef, m)
+	}
+	return logAbility(a.Name)
+}
+
+// landPartyAttack lands one party attack on targets as one party damage event
+// (one ward decision): each takes its own damage roll and its own dodge.
+func (cs *CombatSystem) landPartyAttack(m *monsterPkg.Monster3D, a *monsterPkg.PartyAttack, targets []*character.MMCharacter) {
+	defer cs.partyDamageEvent()()
+	school := a.School.String()
+	source := uitext.Text("combat.party_attack.source", m.Name, a.Name)
+	flame := a.Spell() && a.School == damagecalc.Fire
+	for _, member := range targets {
+		hit := cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
+		hit.Projectile = !a.Spell()
+		hit.NoRiders = !a.Riders.Carried()
+		if flame {
+			hit.Flame, hit.LogKind = true, damageLogScorch
+		}
+		cs.monsterHitCharacter(m, member, source, hit)
+	}
 }
 
 // partyAttackDamage rolls one member's damage from m's current attack band.

@@ -17,6 +17,80 @@ type ClockworkGearState struct {
 	Pendulum status.DualClock `json:"pendulum,omitzero"`
 	// Cogleather: a fight started and the opener is not spent yet.
 	QuickDraw bool `json:"quick_draw,omitempty"`
+	// Debts: damage put off to come due later (Debtor's Ledger, the Old
+	// Tally Card), each share on its own clock.
+	Debts []HeroDebt `json:"debts,omitempty"`
+}
+
+// HeroDebt is one share of a hero's damage that comes due when its clock
+// runs out.
+type HeroDebt struct {
+	Amount int              `json:"amount"`
+	Clock  status.DualClock `json:"clock"`
+	// AfterTurn: booked during the party's own turn-based turn, whose end
+	// does not count; real time spent meanwhile (a Tab out and back resumes
+	// the same turn) does. A new party turn ends the exemption
+	// (PartyTurnStarted).
+	AfterTurn bool `json:"after_turn,omitempty"`
+	// Attacker is the monster whose hit booked it, credited with the HP it
+	// costs when it lands.
+	Attacker Attacker `json:"attacker,omitzero"`
+}
+
+// Attacker names a hit's attacker as the player profile ranks it.
+type Attacker struct {
+	Key  string `json:"key,omitempty"`
+	Name string `json:"name,omitempty"`
+	Icon string `json:"icon,omitempty"`
+}
+
+// BookDebt puts d.Amount off for rounds rounds of either mode; a share like
+// one already booked (same clock, attacker and exemption) joins it.
+func (s *ClockworkGearState) BookDebt(d HeroDebt, rounds, tps int) {
+	if d.Amount <= 0 {
+		return
+	}
+	d.Clock = status.DualClock{}
+	d.Clock.Arm(rounds*config.CombatRoundSeconds, tps)
+	for i := range s.Debts {
+		if o := &s.Debts[i]; o.Clock == d.Clock && o.AfterTurn == d.AfterTurn && o.Attacker == d.Attacker {
+			o.Amount += d.Amount
+			return
+		}
+	}
+	s.Debts = append(s.Debts, d)
+}
+
+// TickDebts spends one tick of every debt and returns the debts that came
+// due, to land together. The end of a debt's booking turn spends its
+// exemption instead.
+func (s *ClockworkGearState) TickDebts(turn bool) []HeroDebt {
+	var due []HeroDebt
+	kept := s.Debts[:0]
+	for _, d := range s.Debts {
+		switch {
+		case d.AfterTurn && turn:
+			d.AfterTurn = false
+			kept = append(kept, d)
+		case d.Clock.Tick(turn):
+			due = append(due, d)
+		default:
+			kept = append(kept, d)
+		}
+	}
+	s.Debts = kept
+	if len(s.Debts) == 0 {
+		s.Debts = nil
+	}
+	return due
+}
+
+// PartyTurnStarted ends every booking-turn exemption: a new party turn means
+// the turn the debt was booked in is over.
+func (s *ClockworkGearState) PartyTurnStarted() {
+	for i := range s.Debts {
+		s.Debts[i].AfterTurn = false
+	}
 }
 
 // SetFightOpenerActions sums Cogleather-style fight openers from completed sets.
@@ -40,6 +114,30 @@ func (c *MMCharacter) SetStationaryDamageReductionPct() int {
 	total := 0
 	c.forEachCompletedSet(func(set *config.ItemSetConfig) { total += set.StationaryDamageReductionPct })
 	return min(total, config.MaxStationaryDamageReductionPct)
+}
+
+// DeferDamageItem is the worn item that puts off the largest share of an
+// enemy hit (defer_damage_pct, Debtor's Ledger); nil when none does.
+func (c *MMCharacter) DeferDamageItem() *config.ItemDefinitionConfig {
+	var best *config.ItemDefinitionConfig
+	c.forEachEquippedItemDefinition(func(def *config.ItemDefinitionConfig) {
+		if def.DeferDamagePct > 0 && (best == nil || def.DeferDamagePct > best.DeferDamagePct) {
+			best = def
+		}
+	})
+	return best
+}
+
+// HitCapItem is the worn item with the lowest per-hit cap (hit_cap_hp_pct,
+// Feather of the Weigher); nil when none caps.
+func (c *MMCharacter) HitCapItem() *config.ItemDefinitionConfig {
+	var best *config.ItemDefinitionConfig
+	c.forEachEquippedItemDefinition(func(def *config.ItemDefinitionConfig) {
+		if def.HitCapHPPct > 0 && (best == nil || def.HitCapHPPct < best.HitCapHPPct) {
+			best = def
+		}
+	})
+	return best
 }
 
 // RewindCooldownSeconds is the shortest rewind cooldown among worn items

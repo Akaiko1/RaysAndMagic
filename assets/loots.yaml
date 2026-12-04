@@ -1032,6 +1032,15 @@ loots:
       key: "inlaid_key"  # even the tower's old custodians keep a belfry key
       chance: 0.03
 
+  # Old Tally: a purse of clock hands for Odile's counter every time it is
+  # silenced (it returns with the floor); its relics are kill-only, so the
+  # Belfry chests never roll them.
+  old_tally:
+    - {type: gold, min: 3000, max: 5000}
+    - {type: item, key: clock_hand, chance: 1.0, min: 8, max: 12}
+    - {type: item, key: debtors_ledger, chance: 0.10, kill_only: true}
+    - {type: item, key: old_tally_card, chance: 0.03, kill_only: true}
+
   # ============ ENDGAME BOSS TRIAD ============
   # The Brood Mother: 3 black scales guaranteed (the Scalewright's top coin)
   # + a 25% roll on each other colour.
@@ -1088,6 +1097,13 @@ loots:
     - type: "item"
       key: "diamond"
       chance: 0.4
+
+  # Sekhat the Weigher: a one-time quest boss, so its feather always drops.
+  sekhat_weigher:
+    - {type: gold, min: 8000, max: 12000}
+    - {type: item, key: feather_of_the_weigher, chance: 1.0, kill_only: true}
+    - {type: weapon, key: sandglass_khopesh, chance: 0.5, kill_only: true}
+    - {type: item, key: sekhat_weigher_card, chance: 0.03, kill_only: true}
 
   # Champions drop the arena trophy: at most one set piece per kill.
   hobbit_archer: [{type: first_of, key: champion_trophies}]

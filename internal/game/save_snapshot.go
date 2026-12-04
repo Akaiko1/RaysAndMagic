@@ -247,6 +247,8 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				SummonCD:                mon.SummonCD.Saved(),
 				PushCD:                  mon.PushCD.Saved(),
 				LaneCD:                  mon.LaneCD.Saved(),
+				Toll:                    mon.Toll,
+				Judgment:                mon.Judgment.Clone(),
 				SummonedBy:              mon.SummonedBy,
 				SummonerName:            mon.SummonerName,
 			}
@@ -493,7 +495,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		WatcherQueue:     watcherQueue,
 		CampTalk:         g.campTalkSaveState(),
 		QuestPropLayouts: cloneQuestPropLayouts(g.questPropLayouts),
-		Alchemy:          g.alchemy.Clone(), SpatialReuse: g.spatialReuse.Saved(), OpenerCooldown: g.openerCooldown.Saved(), PartyMoveClock: g.partyMoveClock.Saved(),
+		Alchemy:          g.alchemy.Clone(), SpatialReuse: g.spatialReuse.Saved(), OpenerCooldown: g.openerCooldown.Saved(), PartyMoveClock: g.partyMoveClock.Saved(), KnockoutDebtsUsed: g.knockoutDebtsUsed,
 		BossFireTraps:               bossFireTrapSaves,
 		BossFireTrapsOwner:          g.bossFireTrapsOwner,
 		GroundContainers:            groundContainerSaves,

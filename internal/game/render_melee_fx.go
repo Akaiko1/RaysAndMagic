@@ -146,6 +146,10 @@ func (r *Renderer) drawMeleeParticles(screen *ebiten.Image, s SlashEffect, cx, c
 		r.drawSignatureSilhouette(screen, s, cx, cy, screenH)
 		return
 	}
+	if s.WeaponKey == meleeBodies[bodySandglassKhopesh].key {
+		r.drawSandglassSwing(screen, s, cx, cy, screenH)
+		return
+	}
 	if s.Kind == swingPunch {
 		r.drawGauntletStrike(screen, s, cx, cy, screenH)
 		return

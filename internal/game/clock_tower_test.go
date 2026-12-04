@@ -543,7 +543,7 @@ func TestMerchantShopTabs(t *testing.T) {
 		t.Fatalf("tabs = %v, want authored order %v", tabs, want)
 	}
 	for ti, label := range want {
-		g.dialogTab = ti
+		g.dialogTab = g.merchantStockTabOffset() + ti // her stock tabs follow Talk
 		vis := g.merchantVisibleStock()
 		if len(vis) != perTab[label] {
 			t.Fatalf("tab %s: %d entries, want the %d authored", label, len(vis), perTab[label])

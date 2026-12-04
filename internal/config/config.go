@@ -245,6 +245,9 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	if w.FreshTargetMinHPPct > 0 {
 		lines = append(lines, uitext.Text("weapon.fresh_target", NumberText(w.FreshTargetMultiplier), w.FreshTargetMinHPPct))
 	}
+	if w.HPGapDamagePct > 0 {
+		lines = append(lines, uitext.Text("weapon.hp_gap", w.HPGapDamagePct))
+	}
 	if w.JamSeconds > 0 {
 		lines = append(lines, uitext.Text("weapon.jam", w.JamSeconds, CombatRoundSeconds/w.JamSeconds))
 	}
@@ -2304,6 +2307,9 @@ type WeaponDefinitionConfig struct {
 	// HP deal FreshTargetMultiplier (Mainspring Pike).
 	FreshTargetMinHPPct   int     `yaml:"fresh_target_min_hp_pct,omitempty"`
 	FreshTargetMultiplier float64 `yaml:"fresh_target_multiplier,omitempty"`
+	// HPGapDamagePct: hits deal up to +N% damage, in step with how far the
+	// target's HP share is above the wielder's (Sandglass Khopesh).
+	HPGapDamagePct int `yaml:"hp_gap_damage_pct,omitempty"`
 	// JamSeconds: a hit delays the target's next attack by this long; more hits
 	// add nothing until the delayed attack (Cogfang Blade); turn-based takes
 	// it as a share of a turn's attacks.
@@ -3221,6 +3227,9 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 		if def.FreshTargetMinHPPct < 0 || def.FreshTargetMinHPPct > 100 || (def.FreshTargetMinHPPct > 0) != (def.FreshTargetMultiplier != 0) || def.FreshTargetMultiplier != 0 && def.FreshTargetMultiplier <= 1 {
 			return fmt.Errorf("weapon '%s': fresh_target_min_hp_pct (1..100) and fresh_target_multiplier (>1) must be authored together", key)
 		}
+		if def.HPGapDamagePct < 0 || def.HPGapDamagePct > 100 {
+			return fmt.Errorf("weapon '%s': hp_gap_damage_pct must be in [0,100]", key)
+		}
 		if def.JamSeconds < 0 || def.JamSeconds > 0 && (def.JamSeconds >= CombatRoundSeconds || CombatRoundSeconds%def.JamSeconds != 0) {
 			return fmt.Errorf("weapon '%s': jam_seconds must divide the %d s round and be shorter than it", key, CombatRoundSeconds)
 		}
@@ -3485,6 +3494,28 @@ type ItemSetConfig struct {
 // or several together, below a full block.
 const MaxStationaryDamageReductionPct = 90
 
+// Wearable reports an item a hero can put on: armor or an accessory with an
+// equip_slot, the only items.yaml types an equipment slot takes
+// (character.itemFitsSlot). Worn-item effects need one.
+func (def *ItemDefinitionConfig) Wearable() bool {
+	return def.EquipSlot != "" && (def.Type == "armor" || def.Type == "accessory")
+}
+
+// EnduranceScalesArmor reports an armor category whose
+// endurance_scaling_divisor counts toward armor class: the skilled categories
+// leather, chain and plate.
+func EnduranceScalesArmor(category string) bool {
+	switch strings.ToLower(category) {
+	case "leather", "chain", "plate":
+		return true
+	}
+	return false
+}
+
+// MaxDebtRounds is the longest a hero's damage may be put off
+// (defer_damage_rounds, card_knockout_debt_rounds).
+const MaxDebtRounds = 3
+
 // RequiredPieceCount is the player-facing size of a set. Exact-piece sets
 // derive it from their explicit list so their authored contract stays truthful.
 func (s *ItemSetConfig) RequiredPieceCount() int {
@@ -3550,6 +3581,14 @@ type ItemDefinitionConfig struct {
 	// a round ago when that was higher, at most once per this many seconds
 	// (whole rounds; Chrono Cape).
 	RewindCooldownSeconds int `yaml:"rewind_cooldown_seconds,omitempty"`
+	// DeferDamagePct: this share of each enemy hit on the wearer is booked
+	// and comes due DeferDamageRounds rounds later (Debtor's Ledger).
+	DeferDamagePct    int `yaml:"defer_damage_pct,omitempty"`
+	DeferDamageRounds int `yaml:"defer_damage_rounds,omitempty"`
+	// HitCapHPPct: while another hero is alive, no enemy hit takes more than
+	// this share of the wearer's max HP; the rest is split evenly over the
+	// other living heroes (Feather of the Weigher).
+	HitCapHPPct int `yaml:"hit_cap_hp_pct,omitempty"`
 	// Per-school % damage resistance the wearer gains (e.g. {fire: 100}); physical stacks after armor.
 	Resistances map[string]int `yaml:"resistances,omitempty"`
 	// Monster-card collection effects (type: "card"). The same fields drive both
@@ -3616,6 +3655,9 @@ type ItemDefinitionConfig struct {
 	CardCrumbleCapPct       int     `yaml:"card_crumble_cap_pct,omitempty"`       // erosion cap: N% of the victim's base armor
 	CardStormReversalPct    int     `yaml:"card_storm_reversal_pct,omitempty"`    // N% of a perfectly dodged hit returned to the attacker
 	CardStormReversalSchool string  `yaml:"card_storm_reversal_school,omitempty"` // the returned damage's school
+	CardKnockoutDebtRounds  int     `yaml:"card_knockout_debt_rounds,omitempty"`  // a blow that would knock a hero out comes due this many rounds later
+	CardKnockoutDebtUses    int     `yaml:"card_knockout_debt_uses,omitempty"`    // that many times a fight
+	CardLowestHPGuardPct    int     `yaml:"card_lowest_hp_guard_pct,omitempty"`   // the hero with the lowest HP share takes N% less from enemy hits
 
 	// PartyArmorBonus: flat AC granted to every OTHER party member while this
 	// item is equipped (the Parma's shield wall).
@@ -3790,15 +3832,26 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 			return fmt.Errorf("item %q: weapon_base_damage_bonus must be nonnegative and personal_inventory_regen_pct must be 0..100", key)
 		}
 		if def.RewindCooldownSeconds != 0 {
-			if def.EquipSlot == "" {
-				return fmt.Errorf("item %q: rewind_cooldown_seconds needs a worn item", key)
+			if !def.Wearable() {
+				return fmt.Errorf("item %q: rewind_cooldown_seconds needs a worn item (armor or accessory with an equip_slot)", key)
 			}
 			if err := ValidateEffectSeconds(fmt.Sprintf("item %q: rewind_cooldown_seconds", key), def.RewindCooldownSeconds); err != nil {
 				return err
 			}
 		}
-		if def.WeaponBaseDamageBonus > 0 && def.EquipSlot == "" && def.Type != "card" {
-			return fmt.Errorf("item %q: weapon base damage bonus requires an equipment slot or card type", key)
+		if def.EnduranceScalingDivisor < 0 || def.EnduranceScalingDivisor > 0 && !EnduranceScalesArmor(def.ArmorType) {
+			return fmt.Errorf("item %q: endurance_scaling_divisor counts only on leather, chain or plate armor", key)
+		}
+		if def.DeferDamagePct != 0 || def.HitCapHPPct != 0 {
+			if !def.Wearable() || def.DeferDamagePct < 0 || def.DeferDamagePct > 100 || def.HitCapHPPct < 0 || def.HitCapHPPct > 100 {
+				return fmt.Errorf("item %q: defer_damage_pct and hit_cap_hp_pct need a worn item (armor or accessory with an equip_slot) and 1..100", key)
+			}
+		}
+		if (def.DeferDamagePct != 0) != (def.DeferDamageRounds != 0) || def.DeferDamageRounds < 0 || def.DeferDamageRounds > MaxDebtRounds {
+			return fmt.Errorf("item %q: defer_damage_pct needs defer_damage_rounds in 1..%d, and only with it", key, MaxDebtRounds)
+		}
+		if def.WeaponBaseDamageBonus > 0 && !def.Wearable() && def.Type != "card" {
+			return fmt.Errorf("item %q: weapon base damage bonus requires a worn item (armor or accessory with an equip_slot) or a card", key)
 		}
 		if err := validateDeviceDefinition(key, def); err != nil {
 			return err

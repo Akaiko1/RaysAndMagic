@@ -3010,8 +3010,9 @@ func (r *Renderer) monsterAnimFrameImage(anim *graphics.SpriteAnimation, mon *mo
 		return anim.Frames[int(frame%int64(len(anim.Frames)))]
 	}
 	// An attack without its own sheet still holds the first walking frame.
-	// Fish and inert encounter props retain their separate presentation rules.
-	if mon.AnimateWhenIdle && mon.IsAlive() && !mon.IsInertSetPiece() && !mon.IsFish() && mon.AttackAnimFrames == 0 {
+	// Fish and scripted set pieces retain their separate presentation rules;
+	// an authored inert prop keeps its idle loop.
+	if mon.AnimateWhenIdle && mon.IsAlive() && (mon.Inert || !mon.IsInertSetPiece()) && !mon.IsFish() && mon.AttackAnimFrames == 0 {
 		frame = r.game.frameCount / period
 		return anim.Frames[int(frame%int64(len(anim.Frames)))]
 	}

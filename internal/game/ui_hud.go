@@ -825,6 +825,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 	uiFillRect(screen, 0, float32(startY+1), float32(ui.game.config.GetScreenWidth()), 1, color.RGBA{38, 44, 53, 245}, false)
 
 	enemyClose := ui.game.portraitEnemyClose()
+	judges := ui.game.judgmentBosses()
 	for i, member := range ui.game.party.Members {
 		x := baseLeft + i*portraitWidth
 		selected := i == ui.game.selectedChar
@@ -1006,7 +1007,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 				ui.queueOverwatchTooltip(member, mouseX+12, mouseY+8)
 			}
 		}
-		ui.drawPersonalSpellEffects(screen, member, px, py, pw, mouseX, mouseY)
+		ui.drawPersonalSpellEffects(screen, member, px, py, pw, mouseX, mouseY, judges)
 		if ui.game.partyMemberFocused(i) {
 			// Focus belongs to the portrait, not to the whole party slot. Its tip
 			// deliberately overlaps the authored top rim so the marker reads as

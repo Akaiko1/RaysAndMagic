@@ -107,7 +107,8 @@ Additional supported mechanics include `volley`, `pierce_count`,
 `death_burst_max_hp_pct` with `death_burst_radius_tiles`, the Clock Tower
 riders (`hour_strike_marks` with `hour_strike_multiplier`, `toll_echo_pct`,
 `fresh_target_min_hp_pct` with `fresh_target_multiplier`, `jam_seconds`,
-`buff_duration_pct`), a `signature` (`solar_flare`, `rune_discharge`,
+`buff_duration_pct`), `hp_gap_damage_pct` (more damage the higher the
+target's HP share stands over the wielder's: the Sandglass Khopesh), a `signature` (`solar_flare`, `rune_discharge`,
 `returning`, `skirmish`, `wind_up`; `skirmish` stores `charge_limit` charges,
 one per `charge_move_tiles` the party moves, and a charged shot always crits;
 `wind_up` winds a spring per unfired round and fires them as extra bullets),

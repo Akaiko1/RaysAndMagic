@@ -220,6 +220,50 @@ func TestProfileDamageUsesActualHPLossAndSurvival(t *testing.T) {
 	}
 }
 
+// A share of a hit put off as a debt counts for its attacker when it lands:
+// the profile takes the whole hit and the knockout, the Ledger's share and a
+// knockout put on the Old Tally Card's tally alike.
+func TestProfileCreditsDebtsToTheirAttacker(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		ledger     bool // else the Old Tally Card
+		hp, now    int  // HP before the hit, HP right after it
+		damage, ko int64
+	}{
+		{name: "ledger share", ledger: true, hp: 1000, now: 930, damage: 100},
+		{name: "ledger share knocks out", ledger: true, hp: 100, now: 30, damage: 100, ko: 1},
+		{name: "knockout on the tally", hp: 50, now: 50, damage: 50, ko: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs, hero := clockworkHero(t, false)
+			g := cs.game
+			attachTestProfile(t, g)
+			hero.MaxHitPoints, hero.HitPoints = 1000, tc.hp
+			var rounds int
+			if tc.ledger {
+				wear(hero, "debtors_ledger")
+				rounds = hero.DeferDamageItem().DeferDamageRounds
+			} else {
+				g.cardSlots[0] = cardSlot{key: "old_tally_card"}
+				rounds = g.cardRule(config.CardKnockoutDebt).CardKnockoutDebtRounds
+				startFight(t, g)
+			}
+			m := &monster.Monster3D{Key: "goblin", Name: "Goblin"}
+			cs.monsterHitCharacter(m, hero, m.Name, hitFromMonster(m, 100, "physical", true, 0, false, false))
+			if hero.HitPoints != tc.now || len(hero.Clockwork.Debts) != 1 {
+				t.Fatalf("fixture: after the hit HP %d (want %d), debts %+v", hero.HitPoints, tc.now, hero.Clockwork.Debts)
+			}
+			passRounds(g, rounds)
+			d := g.playerProfile.Data
+			if d.Counters["monster_damage"] != tc.damage || d.Counters["knockouts"] != tc.ko ||
+				d.Rankings["danger"]["goblin"].Count != tc.damage || d.Rankings["knockouts"]["goblin"].Count != tc.ko {
+				t.Fatalf("profile: damage %d, knockouts %d, goblin ranks %+v / %+v; want %d and %d",
+					d.Counters["monster_damage"], d.Counters["knockouts"], d.Rankings["danger"]["goblin"], d.Rankings["knockouts"]["goblin"], tc.damage, tc.ko)
+			}
+		})
+	}
+}
+
 func TestProfileLifetimeSurvivesSaveRestoration(t *testing.T) {
 	h := newDisplayedModalHarness(t, 1024, 768)
 	g := h.g

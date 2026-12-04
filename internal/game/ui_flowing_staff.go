@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 // Like Overwatch's reticle, this is a native-size HUD glyph: a gold staff
@@ -65,4 +66,31 @@ func drawWindUpCharge(screen *ebiten.Image, box layoutRect) {
 		px, py = nx, ny
 	}
 	uiFillCircle(screen, x, y, 1.1, compassRGB(clockSteel, 255), true)
+}
+
+// A judgment boss's weight on a hero: a pale gold feather on a dark backing,
+// ringed by an arc that fills toward the feather (pct 100); at the feather the
+// ring closes and both turn the dying-HP red.
+func drawJudgmentWeight(screen *ebiten.Image, box layoutRect, pct int) {
+	x, y := float32(box.x+6), float32(box.y+6)
+	quill, ring := color.Color(color.NRGBA{244, 226, 170, 255}), color.Color(combatMessageGold)
+	if pct >= 100 {
+		quill, ring = logDyingHP, logDyingHP
+	}
+	uiFillCircle(screen, x, y, 5.8, color.NRGBA{22, 18, 10, 242}, true)
+	uiStrokeCircle(screen, x, y, 5.1, .8, color.NRGBA{92, 76, 44, 255}, true)
+	if share := math.Min(1, float64(pct)/100); share > 0 {
+		var arc vector.Path
+		start := -math.Pi / 2
+		arc.Arc(x, y, 5.1, float32(start), float32(start+share*2*math.Pi), vector.Clockwise)
+		op := &vector.DrawPathOptions{AntiAlias: true}
+		op.ColorScale.ScaleWithColor(ring)
+		uiStrokePath(screen, &arc, &vector.StrokeOptions{Width: 1.3}, op)
+	}
+	uiStrokeLine(screen, x-2.6, y+3.2, x+2.4, y-3.0, .9, quill, true)
+	for _, t := range []float32{.3, .55, .8} {
+		bx, by := x-2.6+5*t, y+3.2-6.2*t
+		uiStrokeLine(screen, bx, by, bx-1.6, by-.4, .7, quill, true)
+		uiStrokeLine(screen, bx, by, bx+.4, by+1.6, .7, quill, true)
+	}
 }
