@@ -120,8 +120,9 @@ func (cs *CombatSystem) tryAttackZoneProc(def *config.WeaponDefinitionConfig, ow
 	if err != nil {
 		panic(err)
 	}
-	// A fixed-stat proxy borrows identity, never equipment, buffs or mastery.
-	caster := &character.MMCharacter{Name: owner.Name, Intellect: p.Intellect}
+	// A fixed-stat proxy borrows identity, never equipment, buffs or mastery;
+	// the owner's ActorID makes the zone's damage the owner's.
+	caster := &character.MMCharacter{Name: owner.Name, ActorID: relicActorID(owner), Intellect: p.Intellect}
 	cs.castPersistentDamageZone(spell.ID, spell, caster, true)
 }
 

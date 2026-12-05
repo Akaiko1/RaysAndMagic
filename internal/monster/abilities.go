@@ -196,23 +196,23 @@ type PushAbility struct {
 	CooldownSeconds int `yaml:"cooldown_seconds"` // whole rounds, the same span in both modes
 }
 
-// TollAbility: the boss books its blows on the party instead of landing
-// them. Each booked blow hangs a chime (an inert add) beside it, up to
-// MaxChimes; past that its blows land. Every RingCooldownSeconds from the
-// first booking it rings: each live chime lands RingAttack. Chimes stay until
-// broken.
+// TollAbility: once every CooldownSeconds the boss's blow on the party is a
+// toll instead of a hit: a new chime (an inert add) hangs beside it, up to
+// MaxChimes, then each chime, the new one too, lands RingAttack. Its other
+// blows land. Chimes stay until broken.
 type TollAbility struct {
-	RingCooldownSeconds int    `yaml:"ring_cooldown_seconds"` // whole rounds, the same span in both modes
-	Chime               string `yaml:"chime"`                 // monster key of the chime a booked blow hangs
-	MaxChimes           int    `yaml:"max_chimes"`
-	RingAttack          string `yaml:"ring_attack"` // a party_attacks entry with trigger toll
+	CooldownSeconds int    `yaml:"cooldown_seconds"` // whole rounds, the same span in both modes
+	Chime           string `yaml:"chime"`            // monster key of the chime a toll hangs
+	MaxChimes       int    `yaml:"max_chimes"`
+	RingAttack      string `yaml:"ring_attack"` // a party_attacks entry with trigger toll
 }
 
-// JudgmentAbility: each hero's own blows on the boss add the HP they took to
-// that hero's weight, which falls by DecayPercent each round. At its attack
-// the boss judges the heaviest hero past the feather (FeatherPercent of its
-// max HP, LowHPFeatherPercent while its HP is under LowHPPercent) instead:
-// Attack strikes that hero, whose weight resets.
+// JudgmentAbility: the HP each hero's damage takes off the boss is added to
+// that hero's weight, which falls by DecayPercent each round. With each of
+// its blows the boss also judges the heaviest hero past the feather
+// (FeatherPercent of its max HP, LowHPFeatherPercent while its HP is under
+// LowHPPercent): Attack strikes that hero, whose weight resets, and the blow
+// lands as well.
 type JudgmentAbility struct {
 	FeatherPercent      int    `yaml:"feather_percent"`
 	LowHPPercent        int    `yaml:"low_hp_percent"`
@@ -414,7 +414,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			kind: "toll", bossOnly: true, present: set(a.Toll),
 			problems: func() []string {
 				t := a.Toll
-				problems := append(duration("toll ring", t.RingCooldownSeconds),
+				problems := append(duration("toll cooldown", t.CooldownSeconds),
 					need(t.Chime != "" && t.MaxChimes > 0, "toll needs a chime and max_chimes")...)
 				ring := a.PartyAttackByKey(t.RingAttack)
 				return append(problems, need(ring != nil && ring.Trigger == PartyAttackToll,
@@ -426,9 +426,8 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				if ring == nil {
 					return nil
 				}
-				return append(line(uitext.Text("monster.ability.toll", MonsterNameOf(t.Chime), t.MaxChimes)),
-					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring",
-						config.DurationText(t.RingCooldownSeconds), ring.targetsText(), ring.damageText()))...)
+				return append(line(uitext.Text("monster.ability.toll", config.DurationText(t.CooldownSeconds), MonsterNameOf(t.Chime), t.MaxChimes)),
+					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), ring.damageText()))...)
 			},
 		},
 		{

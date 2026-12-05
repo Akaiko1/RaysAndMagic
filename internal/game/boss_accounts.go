@@ -8,18 +8,24 @@ import (
 	monsterPkg "ugataima/internal/monster"
 )
 
-// Two boss abilities that take a delivered blow's place and settle it later:
-// the toll books the blow as a chime and rings every chime at once; the
-// judgment weighs the heroes by their own blows and strikes the heaviest.
+// Two boss abilities that keep an account of the fight: the toll hangs its
+// blows as chimes and rings them all at each toll; the judgment weighs the
+// heroes by their damage and strikes the heaviest beside its blow.
 
-// bossTakesBlow lets a toll or judgment boss replace one blow it delivers to
-// the party (RT: its attack; TB: each swing), from tryMonsterAttackSpecial.
-// True when the blow was taken.
+// bossTakesBlow runs a toll or judgment boss's account on one blow it
+// delivers to the party (RT: its attack; TB: each swing), from
+// tryMonsterAttackSpecial: the judgment strikes beside the blow; the toll
+// may take the blow's place. True when the blow was taken; a boss its own
+// judgment killed (a reflected strike) delivers nothing more.
 func (cs *CombatSystem) bossTakesBlow(m *monsterPkg.Monster3D) bool {
 	if !m.IsBoss() || !cs.bossMayAct(m) {
 		return false
 	}
-	return cs.judgeHeaviestHero(m) || cs.bookTollBlow(m)
+	cs.judgeHeaviestHero(m)
+	if !m.IsAlive() {
+		return true
+	}
+	return cs.tollBlow(m)
 }
 
 // tollChimes lists the boss's live chimes.
@@ -38,54 +44,33 @@ func (cs *CombatSystem) tollChimes(m *monsterPkg.Monster3D) []*monsterPkg.Monste
 	return out
 }
 
-// bookTollBlow hangs a chime beside the boss in place of its blow and starts
-// the ring's clock unless it already runs. At max_chimes, or with no free tile for
-// a chime in the boss's sight, the blow lands; reaching the full count is announced once, again
-// after a booking (a chime was killed and the count filled up anew).
-func (cs *CombatSystem) bookTollBlow(m *monsterPkg.Monster3D) bool {
+// tollBlow makes the boss's first blow after its cooldown a toll instead of
+// a hit: a new chime hangs on a free tile beside the boss and in its sight
+// while fewer than max_chimes hang, then every chime, the new one too, lands
+// the ring attack on the living party (one ward decision per chime). A bell
+// killed mid-ring (a reflected chime) rings no further chime. With no chime
+// to ring and nowhere to hang one, the blow lands and the cooldown waits.
+func (cs *CombatSystem) tollBlow(m *monsterPkg.Monster3D) bool {
 	t := m.Abilities.Toll
-	if t.MaxChimes <= 0 {
+	if t.MaxChimes <= 0 || m.Toll.Cooldown.Active() {
 		return false
 	}
-	booked := len(cs.tollChimes(m))
-	if booked >= t.MaxChimes {
-		if !m.Toll.Full {
-			m.Toll.Full = true
-			cs.game.logCombatLine(logToneBad, uitext.Text("combat.toll_full", logSlot), logMonsterName(m))
-		}
-		return false
-	}
-	x, y, ok := cs.bossAddSpot(m, 1)
-	if !ok {
-		return false
-	}
-	cs.spawnBossAdd(m, t.Chime, x, y)
-	m.Toll.Full = false
-	if !m.Toll.Ring.Active() {
-		m.Toll.Ring.Arm(t.RingCooldownSeconds, cs.game.config.GetTPS())
-	}
-	cs.game.logCombatLine(logToneBad, uitext.Text("combat.toll_booked", logSlot, logSlot, booked+1, t.MaxChimes),
-		logMonsterName(m), logAbility(monsterPkg.MonsterNameOf(t.Chime)))
-	return true
-}
-
-// tryBossTollRing rings a toll boss whose clock has run out: each live chime
-// lands the ring attack on the living party, one ward decision per chime. The
-// chimes stay until broken and the clock starts over for the next ring. A bell
-// killed mid-ring (a reflected chime) rings no further chime; the chime
-// already striking finishes. With no chime left the ring has nothing to
-// collect and the account starts over.
-func (cs *CombatSystem) tryBossTollRing(m *monsterPkg.Monster3D) bool {
-	t := m.Abilities.Toll
-	if t.MaxChimes <= 0 || m.Toll.Ring.Active() {
-		return false
-	}
-	chimes := cs.tollChimes(m)
 	ring := m.Abilities.PartyAttackByKey(t.RingAttack)
-	if len(chimes) == 0 || ring == nil {
-		m.Toll = monsterPkg.TollState{}
+	chimes := cs.tollChimes(m)
+	if ring == nil {
 		return false
 	}
+	if len(chimes) < t.MaxChimes {
+		if x, y, ok := cs.bossAddSpot(m, 1); ok {
+			chimes = append(chimes, cs.spawnBossAdd(m, t.Chime, x, y))
+			cs.game.logCombatLine(logToneBad, uitext.Text("combat.toll_booked", logSlot, logSlot, len(chimes), t.MaxChimes),
+				logMonsterName(m), logAbility(monsterPkg.MonsterNameOf(t.Chime)))
+		}
+	}
+	if len(chimes) == 0 {
+		return false
+	}
+	m.Toll.Cooldown.Arm(t.CooldownSeconds, cs.game.config.GetTPS())
 	cs.monsterActionScope(m, nil, func() bool {
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.toll_rings", logSlot, len(chimes)), logMonsterName(m))
 		cs.soundPartyAttack(m, ring)
@@ -97,9 +82,6 @@ func (cs *CombatSystem) tryBossTollRing(m *monsterPkg.Monster3D) bool {
 		}
 		return true
 	})
-	if m.IsAlive() {
-		m.Toll.Ring.Arm(t.RingCooldownSeconds, cs.game.config.GetTPS())
-	}
 	return true
 }
 
@@ -147,18 +129,17 @@ func (cs *CombatSystem) heaviestHero(m *monsterPkg.Monster3D) *character.MMChara
 }
 
 // judgeHeaviestHero strikes the heaviest hero past the feather with the
-// judgment attack in the blow's place; that hero's weight resets.
-func (cs *CombatSystem) judgeHeaviestHero(m *monsterPkg.Monster3D) bool {
+// judgment attack; that hero's weight resets.
+func (cs *CombatSystem) judgeHeaviestHero(m *monsterPkg.Monster3D) {
 	hero := cs.heaviestHero(m)
 	attack := m.Abilities.PartyAttackByKey(m.Abilities.Judgment.Attack)
 	if hero == nil || attack == nil {
-		return false
+		return
 	}
 	cs.game.logCombatLine(logToneBad, uitext.Text("combat.judgment_weighs", logSlot, logSlot), logMonsterName(m), logHeroName(hero))
 	cs.soundPartyAttack(m, attack)
 	cs.landPartyAttack(m, attack, []*character.MMCharacter{hero})
 	m.Judgment.Clear(hero.ActorID)
-	return true
 }
 
 // announceLighterJudgment tells once that a judgment boss fell under its
@@ -172,10 +153,12 @@ func (cs *CombatSystem) announceLighterJudgment(m *monsterPkg.Monster3D) {
 	cs.game.logCombatLine(logToneBad, uitext.Text("combat.judgment_feather", logSlot, j.LowHPPercent, j.LowHPFeatherPercent), logMonsterName(m))
 }
 
-// weighHeroBlow puts the HP a hero's own blow took on a judgment boss's
-// scale, then turns its mask toward a new heaviest hero past the feather.
+// weighHeroBlow puts the HP a hero's damage took on a judgment boss's
+// scale, then turns its mask toward a new heaviest hero past the feather. The
+// damage boundary calls it for every packet with an Author, weighMonsterDoT
+// for the DoT ticks a hero laid; a killing blow weighs nothing.
 func (cs *CombatSystem) weighHeroBlow(m *monsterPkg.Monster3D, hero *character.MMCharacter, lost int) {
-	if m.Abilities.Judgment.Attack == "" || hero == nil || !m.IsAlive() {
+	if m.Abilities.Judgment.Attack == "" || hero == nil || lost <= 0 || !m.IsAlive() {
 		return
 	}
 	m.Judgment.Add(relicActorID(hero), lost)
@@ -186,6 +169,28 @@ func (cs *CombatSystem) weighHeroBlow(m *monsterPkg.Monster3D, hero *character.M
 	case heaviest.ActorID != m.Judgment.Facing:
 		m.Judgment.Facing = heaviest.ActorID
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.judgment_turns", logSlot, logSlot), logMonsterName(m), logHeroName(heaviest))
+	}
+}
+
+// weighMonsterDoT puts the HP poison and burn ticks took off a judgment boss
+// since the last pass on the scale of the hero who laid each DoT, as if each
+// tick weighed the moment it took HP: before the round's decay and the
+// boss's blows. Turn-based ticks run on the game goroutine and weigh right
+// after them (tickMonsterTurnStatuses); real-time ones run in the parallel
+// monster update, and the monster keeps their tally until the frame's serial
+// pass starts on it (handleMonsterInteraction).
+func (cs *CombatSystem) weighMonsterDoT(m *monsterPkg.Monster3D) {
+	if cs.game.party == nil {
+		return
+	}
+	owed := m.TakeDoTWeight()
+	if len(owed) == 0 {
+		return
+	}
+	for hero := range cs.game.party.Heroes() {
+		if lost := owed[hero.ActorID]; lost > 0 && hero.ActorID != 0 {
+			cs.weighHeroBlow(m, hero, lost)
+		}
 	}
 }
 

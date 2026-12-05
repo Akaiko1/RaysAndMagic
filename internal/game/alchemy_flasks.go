@@ -204,8 +204,8 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 				mark.Clock.ArmFrames(p.CatalysisFrames, cs.game.config.GetTPS())
 				m.Relics.Catalysis[p.ActorID] = mark
 			}
-			cs.afflictMonster(m, monsterPoison, p.PoisonFrames, logToneGood, false)
-			cs.afflictMonster(m, monsterBurn, p.BurnFrames, logToneGood, false)
+			cs.afflictMonster(m, p.Attacker, monsterPoison, p.PoisonFrames, logToneGood, false)
+			cs.afflictMonster(m, p.Attacker, monsterBurn, p.BurnFrames, logToneGood, false)
 		}
 		cs.finishIndirectKill(m)
 	})

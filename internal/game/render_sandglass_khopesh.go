@@ -11,6 +11,7 @@ const (
 	khopeshBlade = iota
 	khopeshGold
 	khopeshLapis
+	khopeshDischarge
 )
 
 // The two rails follow the inventory illustration from the socket, over the
@@ -129,49 +130,163 @@ var sandglassProgram = sync.OnceValues(func() (*ebiten.Shader, error) {
 })
 
 func (r *Renderer) drawSandglassSwing(dst *ebiten.Image, s SlashEffect, cx, cy, screenH float64) {
-	p, _, _, _ := meleeFxTiming(s)
-	// Contact is mid-arc. The hook carries through for the same number
-	// of ticks, so it does not stop rotating on the contact frame.
-	sweepTicks := float64(s.SweepFrames)
-	if sweepTicks <= 0 {
-		sweepTicks = float64(s.MaxFrames) * meleeSweepFrac
-	}
-	lead := smoothStep(float64(s.AnimationFrame) / (2 * sweepTicks))
-	recover := max(0, (p-meleeSweepFrac)/(1-meleeSweepFrac))
-	if recover >= .45 {
+	swing := newSwordSwing(s)
+	alpha := swing.opacity()
+	if alpha <= 0 {
 		return
-	}
-	h, _ := arenaFxScale(s, screenH)
-	path := func(t float64) (float64, float64) {
-		return cx + h*(.27-.59*t), cy + h*(-.20+.065*t-.12*math.Sin(math.Pi*t))
 	}
 	shader, err := sandglassProgram()
 	if err != nil || r.ensureWeaponMaterialShaders() != nil {
 		return
 	}
+	h, _ := arenaFxScale(s, screenH)
+	// The outside of the hook sweeps below the target. The point then climbs
+	// the far side and doubles back inward while the hook opens toward camera.
+	path := func(t float64) (float64, float64) {
+		return cx + h*(.45-.87*math.Sin(2.58*t)), cy + h*(-.24+.31*math.Sin(math.Pi*t)-.21*t*t)
+	}
+	head, tail := swing.travel(swing.time), swing.travel(swing.time-.28)
+	if head > tail {
+		r.drawKhopeshLightning(dst, shader, path, h, tail, head, swing, alpha)
+	}
+	x, y := path(head)
+	angle := tangentAt(path, head) - math.Pi/2 - .18
+	pitch := .12 + .64*math.Sin(math.Pi*head)
+	roll := .82 - 1.64*head
+	r.drawCameraVolume(dst, x, y, h*.078, alpha, equipmentTransform(angle, pitch, roll, -1), shader, &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)
+}
 
-	tail := smoothStep(recover / .45)
-	if lead > tail {
-		// The last trace drains toward the tip. It is separate from the
-		// solid and never fills the opening in the hook.
-		r.drawDissolveStroke(dst, dissolveStroke{
-			path:   func(t float64) (float64, float64) { return path(tail + (1-tail)*t) },
-			width:  func(t float64) float64 { return h * .018 * (.25 + .75*math.Sin(t*math.Pi)) },
-			color:  func(t float64) [3]int { return mixColor(s.Color, [3]int{255, 223, 151}, .32*t) },
-			alpha:  func(float64) float64 { return .78 * (1 - tail) },
-			length: h * .68 * (1 - tail), seed: r.weaponMaterialState.seed, salt: 1047, blend: ebiten.BlendSourceOver,
-		}, (lead-tail)/(1-tail), p)
+type dischargePoint struct {
+	x, y, radius, light float64
+}
+
+// Each joint is shared by the two adjoining strips. The corona therefore
+// stays continuous through corners without a bright dot at every endpoint.
+func appendDischargeChannel(verts []ebiten.Vertex, indices []uint16, points []dischargePoint, alpha float64) ([]ebiten.Vertex, []uint16) {
+	if len(points) < 2 {
+		return verts, indices
 	}
-	settle := smoothStep(min(1, recover/.40))
-	alpha := 1 - smoothStep(min(1, recover/.38))
-	if alpha <= 0 {
-		return
+	var prevX, prevY float64
+	for i, p := range points {
+		nx, ny := prevX, prevY
+		if i+1 < len(points) {
+			dx, dy := points[i+1].x-p.x, points[i+1].y-p.y
+			d := max(.001, math.Hypot(dx, dy))
+			nx, ny = -dy/d, dx/d
+		}
+		if i == 0 {
+			prevX, prevY = nx, ny
+		}
+		// The equal projections of the miter on both normals give the
+		// channel a constant perpendicular width. Cap very acute corners.
+		denom := max(.55, 1+prevX*nx+prevY*ny)
+		mx, my := (prevX+nx)/denom, (prevY+ny)/denom
+		base := uint16(len(verts))
+		for _, side := range [2]float64{-1, 1} {
+			dist := (p.radius*6 + 1) * side
+			verts = append(verts, ebiten.Vertex{
+				DstX: float32(p.x + mx*dist), DstY: float32(p.y + my*dist),
+				SrcY: float32(dist), ColorA: float32(min(1, alpha*p.light)),
+				Custom0: float32(p.radius), Custom3: khopeshDischarge + .25,
+			})
+		}
+		if i > 0 {
+			indices = append(indices, base-2, base-1, base, base-1, base+1, base)
+		}
+		prevX, prevY = nx, ny
 	}
-	x, y := path(lead)
-	x -= h * .025 * settle
-	y += h * .035 * settle
-	angle := -1.00 - 1.64*lead - .12*settle
-	pitch := .09 + .24*math.Sin(lead*math.Pi)
-	roll := -.22 + .52*lead
-	r.drawCameraVolume(dst, x, y, h*.090, alpha, equipmentTransform(angle, pitch, roll, -1), shader, &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)
+	return verts, indices
+}
+
+// The main channel opens along the tip's recent path. Its unequal steps and
+// forks keep their positions through the bright return stroke and afterglow.
+func (r *Renderer) drawKhopeshLightning(dst *ebiten.Image, shader *ebiten.Shader, path func(float64) (float64, float64), h, tail, head float64, swing swordSwing, alpha float64) {
+	knots := [...]struct{ t, bend float64 }{
+		{.034, .010}, {.093, -.008}, {.120, -.029}, {.194, .009}, {.218, -.011},
+		{.281, -.038}, {.35, -.009}, {.376, .025}, {.453, .008}, {.489, .030},
+		{.55, -.012}, {.569, -.035}, {.656, -.003}, {.71, .031}, {.734, .010},
+		{.810, .027}, {.853, -.019}, {.916, -.005}, {.942, .018}, {1, 0},
+	}
+	seed := r.weaponMaterialState.seed
+	age := swing.time - swing.contact
+	power := .57 + .43*math.Exp(-760*age*age) + .30*math.Exp(-1050*(age-.13)*(age-.13))
+	verts, idx := r.standeeVerts[:0], r.standeeIdx[:0]
+	var trunk [1 + 3*len(knots)]dischargePoint
+	x0, y0 := path(tail)
+	trunk[0] = dischargePoint{x: x0, y: y0}
+	channel := trunk[:1]
+	addKnot := func(t, bend float64, i int, fork bool) {
+		if t <= tail {
+			return
+		}
+		t = min(t, head)
+		x, y := path(t)
+		angle := tangentAt(path, t)
+		sn, cs := math.Sincos(angle)
+		offset := h * bend * (.75 + .5*auraHash(seed, i, 64, 0)) * smoothStep((head-t)/.045) * smoothStep((t-tail)/.05)
+		x, y = x-sn*offset, y+cs*offset
+		strength := smoothStep((t - tail) / .075)
+		width := h * .0035 * (.63 + .36*power + .25*auraHash(seed, i, 83, 0))
+		last := channel[len(channel)-1]
+		if math.Hypot(x-last.x, y-last.y) < .08 {
+			return
+		}
+		channel = append(channel, dischargePoint{x, y, width * (.55 + .45*strength), power * strength})
+		if fork && t < head {
+			// Leaders split at a real bend. Thinner forks grow down the
+			// same fixed routes and fade before the main channel.
+			sign := 1.0
+			if i == 6 || i == 13 {
+				sign = -1
+			}
+			a := angle + sign*(1.80+.62*auraHash(seed, i, 66, 0))
+			reach := h * (.10 + .074*auraHash(seed, i, 67, 0))
+			advance := smoothStep((head - t) / .08)
+			light := power * strength * advance
+			step := func(x, y, angle, distance float64) (float64, float64) {
+				s, c := math.Sincos(angle)
+				return x + c*distance, y + s*distance
+			}
+			kx, ky := step(x, y, a, reach*.38)
+			mx, my := step(kx, ky, a-sign*.69, reach*.27)
+			ex, ey := step(mx, my, a+sign*.20, reach*.46)
+			branch := [...]dischargePoint{{x, y, width * .80, light}, {kx, ky, width * .64, light * .97}, {mx, my, width * .52, light * .90}, {ex, ey, width * .10, light * .55}}
+			verts, idx = appendDischargeChannel(verts, idx, branch[:], alpha)
+			if i == 6 || i == 10 || i == 16 {
+				fx, fy := step(kx, ky, a+sign*.87, reach*.31)
+				tx, ty := step(fx, fy, a+sign*.40, reach*.27)
+				twig := [...]dischargePoint{{kx, ky, width * .46, light * .85}, {fx, fy, width * .28, light * .76}, {tx, ty, width * .08, light * .48}}
+				verts, idx = appendDischargeChannel(verts, idx, twig[:], alpha)
+			}
+		}
+	}
+
+	var startT, startBend float64
+	for i, k := range knots {
+		gap := k.t - startT
+		// Within the long steps, add fine changes of direction. Both scales
+		// belong to the same fixed channel on subsequent flashes.
+		if gap > .043 {
+			for j, f := range [...]float64{.31, .58} {
+				f += .10 * (auraHash(seed, i, 81, j) - .5)
+				t := startT + gap*f
+				bend := startBend + (k.bend-startBend)*f + gap*.67*(auraHash(seed, i, 82, j)-.5)
+				addKnot(t, bend, i, false)
+				if t >= head {
+					break
+				}
+			}
+		}
+		addKnot(k.t, k.bend, i, i == 2 || i == 6 || i == 10 || i == 13 || i == 16)
+		if k.t >= head {
+			break
+		}
+		startT, startBend = k.t, k.bend
+	}
+	verts, idx = appendDischargeChannel(verts, idx, channel, alpha)
+	if len(idx) > 0 {
+		r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
+		worldDrawTrianglesShader(dst, verts, idx, shader, &r.weaponMaterialOpts)
+	}
+	r.standeeVerts, r.standeeIdx = verts[:0], idx[:0]
 }

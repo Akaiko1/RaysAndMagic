@@ -91,8 +91,8 @@ type AdventureExperience struct {
 }
 
 type MMCharacter struct {
-	// ActorID is the hero's stable identity for marks it leaves on monsters
-	// (Catalysis): assigned on first use, saved.
+	// ActorID is the hero's stable identity for what it leaves behind (marks,
+	// DoTs, judgment weight, traps, spell fields): assigned on first use, saved.
 	ActorID        uint64
 	ReactiveCombat ReactiveCombatState
 	Clockwork      ClockworkGearState

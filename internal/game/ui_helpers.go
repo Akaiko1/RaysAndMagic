@@ -1296,7 +1296,7 @@ func drawMetalBody(screen *ebiten.Image, x, y, w, h int, base color.Color) {
 		c := metalShade(opaque, (float64(sy)+float64(sh)/2)/float64(h))
 		strip := uiTextScratch.RecyclableSubImage(image.Rect(0, sy, w, sy+sh))
 		op := &ebiten.DrawImageOptions{}
-		op.ColorScale.ScaleWithColor(color.NRGBA{c.R, c.G, c.B, tint.A})
+		op.ColorScale = colorScaleRGBA(color.NRGBA{c.R, c.G, c.B, tint.A}.RGBA())
 		op.GeoM.Translate(float64(x), float64(y+sy))
 		uiDrawImage(screen, strip, op)
 		strip.Recycle()

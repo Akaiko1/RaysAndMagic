@@ -31,7 +31,7 @@ func (cs *CombatSystem) applyElementalWeaponAbility(target *monster.Monster3D, d
 			return
 		}
 		if target.IsAlive() {
-			cs.elementalWeaponBonus(target, damage, def.DamageType, "Backwash")
+			cs.elementalWeaponBonus(target, attacker, damage, def.DamageType, "Backwash")
 		}
 		cs.spawnBackwashCharge(target, def, shot, map[string]int{target.ID: 1})
 		return
@@ -48,7 +48,7 @@ func (cs *CombatSystem) applyElementalWeaponAbility(target *monster.Monster3D, d
 	if a.Kind == config.AbilityAnchor {
 		mark.Count = min(mark.Count, a.MaxStacks)
 		target.SetElementalMark(string(a.Kind), mark, frames, turns)
-		cs.elementalWeaponBonus(target, damage*mark.Count, def.DamageType, "Stored Load")
+		cs.elementalWeaponBonus(target, attacker, damage*mark.Count, def.DamageType, "Stored Load")
 		return
 	}
 	if mark.Count < a.Hits {
@@ -61,7 +61,7 @@ func (cs *CombatSystem) applyElementalWeaponAbility(target *monster.Monster3D, d
 		label = "Transfer"
 		cs.pushElementalTarget(target, a.RangeTiles)
 	}
-	cs.elementalWeaponBonus(target, damage, def.DamageType, label)
+	cs.elementalWeaponBonus(target, attacker, damage, def.DamageType, label)
 }
 
 // A chain owns one hit ledger. Only its current, single projectile carries it;
@@ -141,7 +141,7 @@ func (cs *CombatSystem) resolveBackwashCharge(shot *Arrow, target *monster.Monst
 		return
 	}
 	c.Hits[target.ID]++
-	cs.elementalWeaponBonus(target, shot.ElementalAbilityDamage, def.DamageType, "Backwash")
+	cs.elementalWeaponBonus(target, shot.Attacker, shot.ElementalAbilityDamage, def.DamageType, "Backwash")
 	cs.spawnBackwashCharge(target, def, shot, c.Hits)
 	if !target.IsAlive() {
 		cs.finishWeaponKill(target, nil, shot.Attacker)
@@ -176,10 +176,11 @@ func (cs *CombatSystem) pushElementalTarget(m *monster.Monster3D, tiles float64)
 }
 
 // A bonus is a separate resisted elemental impact, without recursive riders,
-// crit rolls, or a second kill settlement for the primary target.
-func (cs *CombatSystem) elementalWeaponBonus(target *monster.Monster3D, amount int, school, label string) {
+// crit rolls, or a second kill settlement for the primary target; author's
+// damage (nil when no hero's, a card's answer).
+func (cs *CombatSystem) elementalWeaponBonus(target *monster.Monster3D, author *character.MMCharacter, amount int, school, label string) {
 	parts := cs.game.elementalDamageBuff(damagecalc.Parts{Normal: amount}, school)
-	dealt := cs.applyMonsterDamagePacket(target, singleMonsterDamagePacket(parts, school, 0), monsterDamageOptions{})
+	dealt := cs.applyMonsterDamagePacket(target, singleMonsterDamagePacket(parts, school, 0), monsterDamageOptions{Author: author})
 	cs.markMonsterHit(target)
 	x, y := cs.monsterVisualPos(target)
 	cs.game.createElementalAbilityImpact(x, y, school, target)

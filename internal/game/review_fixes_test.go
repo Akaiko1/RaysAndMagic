@@ -320,12 +320,12 @@ func TestWeakenScalesWholeOutgoingPacketOnce(t *testing.T) {
 func TestMonsterPoisonImmunityLivesAtStatusEntryPoint(t *testing.T) {
 	undead := mkTestMonster("Undead", 100)
 	undead.MonsterType = "undead"
-	if undead.ApplyPoison(120) || undead.PoisonedFramesRemaining != 0 {
+	if undead.ApplyPoison(120, 0) || undead.PoisonedFramesRemaining != 0 {
 		t.Fatal("undead accepted poison through Monster3D.ApplyPoison")
 	}
 
 	living := mkTestMonster("Living", 100)
-	if !living.ApplyPoison(120) || living.PoisonedFramesRemaining != 120 {
+	if !living.ApplyPoison(120, 0) || living.PoisonedFramesRemaining != 120 {
 		t.Fatal("living monster rejected poison")
 	}
 }
@@ -901,8 +901,8 @@ func TestSaveLoadPreservesPartyAndMonsterDoTTickPhases(t *testing.T) {
 	saveWorld := newTestWorld(cfg)
 	mob := monsterPkg.NewMonster3DFromConfig(96, 96, "goblin", cfg)
 	mob.ID = "dot_phase_monster"
-	mob.ApplyPoison(3 * tps)
-	mob.ApplyBurn(3 * tps)
+	mob.ApplyPoison(3*tps, 0)
+	mob.ApplyBurn(3*tps, 0)
 	mob.TickPoisonTurn(phase)
 	mob.TickBurnTurn(phase)
 	saveWorld.Monsters = []*monsterPkg.Monster3D{mob}

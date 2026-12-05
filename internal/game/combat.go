@@ -1602,7 +1602,7 @@ func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef 
 		cs.applyCrumbling(monster)
 	}
 	if monster.IsAlive() {
-		cs.tryApplyWeaponHitRiders(monster, weaponDef)
+		cs.tryApplyWeaponHitRiders(monster, weaponDef, attacker)
 		if weaponDef != nil && weaponDef.TollEchoPct > 0 {
 			cs.scheduleToll(monster, landed, weaponDef)
 		}
@@ -1736,6 +1736,8 @@ func (cs *CombatSystem) handleMonsterInteraction(monster *monsterPkg.Monster3D) 
 		monster.OffHandCDFrames--
 	}
 
+	// The frame's DoT ticks weigh before the round's decay and the blows.
+	cs.weighMonsterDoT(monster)
 	monster.TickAbilityClocks(false)
 	monster.LimitPlayerEngagement(cs.game.camera.X, cs.game.camera.Y)
 	behavior := monster.CurrentAIBehavior()
@@ -2590,11 +2592,11 @@ type monsterHitTarget struct {
 func (t monsterHitTarget) announce() bool { return !quietActorCombat(t.attacker, t.target) }
 
 func (t monsterHitTarget) poison(frames int) {
-	t.cs.afflictMonster(t.target, monsterPoison, frames, monsterStatusTone(t.target), !t.announce())
+	t.cs.afflictMonster(t.target, nil, monsterPoison, frames, monsterStatusTone(t.target), !t.announce())
 }
 
 func (t monsterHitTarget) ignite(frames int) {
-	t.cs.afflictMonster(t.target, monsterBurn, frames, monsterStatusTone(t.target), !t.announce())
+	t.cs.afflictMonster(t.target, nil, monsterBurn, frames, monsterStatusTone(t.target), !t.announce())
 }
 
 // monsterDoT is a damage-over-time status a monster can carry.
@@ -2607,21 +2609,26 @@ const (
 
 // afflictMonster lands a DoT on m from any source - a hit's rider, a weapon,
 // a card, a flask, a field - and names it in the log when it starts; a
-// refresh is silent, as is an immune target. quiet keeps a wildlife hunt out
-// of the log.
-func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, dot monsterDoT, frames int, tone logTone, quiet bool) {
+// refresh is silent, as is an immune target. by is the hero whose damage it
+// is (nil: an ally or a monster); its ticks weigh on a judgment
+// boss's scale for that hero. quiet keeps a wildlife hunt out of the log.
+func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, by *character.MMCharacter, dot monsterDoT, frames int, tone logTone, quiet bool) {
 	if m == nil || frames <= 0 {
 		return
+	}
+	author := uint64(0)
+	if by != nil {
+		author = relicActorID(by)
 	}
 	switch dot {
 	case monsterPoison:
 		started := m.PoisonedFramesRemaining <= 0
-		if m.ApplyPoison(frames) && started && !quiet {
+		if m.ApplyPoison(frames, author) && started && !quiet {
 			cs.game.logCombatLine(tone, uitext.Text("combat.status.poisoned", logSlot, logSlot), logMonsterName(m), logColored(uitext.Text("combat.status.poisoned_word"), logPoison))
 		}
 	case monsterBurn:
 		started := m.BurnFramesRemaining <= 0
-		m.ApplyBurn(frames)
+		m.ApplyBurn(frames, author)
 		if started && !quiet {
 			cs.game.logCombatLine(tone, uitext.Text("combat.status.ignited", logSlot, logSlot), logMonsterName(m), logSchoolWord(monsterPkg.DamageFire.String(), uitext.Text("combat.status.fire_word")))
 		}
@@ -2847,7 +2854,7 @@ func (cs *CombatSystem) spawnMonsterRangedAttack(monster *monsterPkg.Monster3D) 
 
 // tryMonsterAttackSpecial selects one replacement action regardless of target.
 // Every blow on the party passes here (a swing, a shot, a pounce, a
-// champion's main hand), so a toll or judgment boss takes it first. Party
+// champion's main hand), so a toll or judgment boss keeps its account first. Party
 // attacks strike party members only; they do not redirect their victim list
 // to a single summon.
 func (cs *CombatSystem) tryMonsterAttackSpecial(monster *monsterPkg.Monster3D, target monsterAttackDestination) bool {
@@ -3086,10 +3093,10 @@ func (cs *CombatSystem) tryApplyWeaponStun(monster *monsterPkg.Monster3D, weapon
 // tryApplyWeaponHitRiders applies every on-hit weapon and card rider to a
 // surviving target. This is the single rider entry point for melee and
 // projectile weapon hits.
-func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig) {
+func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig, attacker *character.MMCharacter) {
 	cs.tryApplyWeaponStun(monster, weaponDef)
 	if monster == nil || weaponDef == nil {
-		cs.tryCardPoisonProc(monster)
+		cs.tryCardPoisonProc(monster, attacker)
 		return
 	}
 	tps := cs.game.config.GetTPS()
@@ -3102,10 +3109,10 @@ func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, w
 	}
 	// Drakeforged riders: DoTs bill elapsed seconds in both modes.
 	if weaponDef.IgniteChance > 0 && weaponDef.IgniteSeconds > 0 && rand.Float64() < weaponDef.IgniteChance {
-		cs.afflictMonster(monster, monsterBurn, weaponDef.IgniteSeconds*tps, logToneGood, false)
+		cs.afflictMonster(monster, attacker, monsterBurn, weaponDef.IgniteSeconds*tps, logToneGood, false)
 	}
 	if weaponDef.PoisonChance > 0 && weaponDef.PoisonSeconds > 0 && rand.Float64() < weaponDef.PoisonChance {
-		cs.afflictMonster(monster, monsterPoison, weaponDef.PoisonSeconds*tps, logToneGood, false)
+		cs.afflictMonster(monster, attacker, monsterPoison, weaponDef.PoisonSeconds*tps, logToneGood, false)
 	}
 	if weaponDef.SlowPct > 0 && weaponDef.SlowSeconds > 0 {
 		frames, rounds := config.EffectClock(weaponDef.SlowSeconds, tps)
@@ -3128,7 +3135,7 @@ func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, w
 	if weaponDef.JamSeconds > 0 {
 		cs.jamMonster(monster, weaponDef.JamSeconds)
 	}
-	cs.tryCardPoisonProc(monster)
+	cs.tryCardPoisonProc(monster, attacker)
 }
 
 // jamMonster delays the struck monster's next attack (Cogfang Blade); more hits
@@ -3188,10 +3195,10 @@ func weaponStunnedBonusMultiplier(weaponDef *config.WeaponDefinitionConfig, mons
 }
 
 // tryCardPoisonProc rolls the Venom-proc cards' (rat/spider/forest_spider)
-// on-hit poison chance against a struck monster.
+// on-hit poison chance against a monster attacker struck.
 // Undead are immune, matching the genre convention (and this game's own
 // mind/body/light resist baseline for the type).
-func (cs *CombatSystem) tryCardPoisonProc(monster *monsterPkg.Monster3D) {
+func (cs *CombatSystem) tryCardPoisonProc(monster *monsterPkg.Monster3D, attacker *character.MMCharacter) {
 	if monster == nil {
 		return
 	}
@@ -3199,7 +3206,7 @@ func (cs *CombatSystem) tryCardPoisonProc(monster *monsterPkg.Monster3D) {
 	if chancePct <= 0 || rand.Intn(100) >= chancePct {
 		return
 	}
-	cs.afflictMonster(monster, monsterPoison, cs.game.config.GetTPS()*durationSec, logToneGood, false)
+	cs.afflictMonster(monster, attacker, monsterPoison, cs.game.config.GetTPS()*durationSec, logToneGood, false)
 }
 
 // markMonsterHit applies the side effects every hit shares regardless of source

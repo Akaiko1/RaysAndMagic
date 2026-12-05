@@ -257,7 +257,8 @@ func TestStatusReviewBatchedGeometry(t *testing.T) {
 				t.Fatalf("%s: badge=%v but %d paths", e.key, badge, b.used)
 			}
 		}
-		c.visible = func(float64, float64, float64) bool { return false }
+		hide := &MMGame{depthBuffer: make([]float64, int(size)+2)} // an indoor wall nearer in every column
+		c.occluder = statusOccluder{r: &Renderer{game: hide}, depth: 1}
 		b.used = 0
 		c.build(visualRoot | visualSlow | visualCharm)
 		if b.used != 0 {

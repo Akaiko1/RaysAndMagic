@@ -7,11 +7,28 @@ const (
 	khopeshBlade = 0
 	khopeshGold = 1
 	khopeshLapis = 2
+	khopeshDischarge = 3
 )
+
+// Signed distance across the joined strip and its interpolated core radius
+// are in screen pixels, including along a tapering branch.
+func discharge(dist, radius, opacity float) vec4 {
+	core := 1.0-smoothstep(max(0.0,radius-.55),radius+.55,dist)
+	u := dist/max(.3,radius)
+	sheath := exp(-.26*u*u)
+	corona := exp(-.085*u*u)
+	a := opacity*(core+(1.0-core)*(.72*sheath+.23*corona))
+	paint := mix(vec3(.22,.30,1.0),vec3(.42,.78,1.0),sheath)
+	paint = mix(paint,vec3(.96,.99,1.0),core)
+	return vec4(paint*a,a)
+}
 
 // Blade UVs follow the two rails around the return hook. Thus the recessed
 // channel and its sand occupy the same piece of bronze throughout the swing.
 func Fragment(dst vec4, uv vec2, color vec4, custom vec4) vec4 {
+	if volumeMaterial(custom.w) == khopeshDischarge {
+		return discharge(abs(uv.y),custom.x,color.a)
+	}
 	n := normalize(custom.xyz)
 	l := normalize(vec3(-.38,-.61,-.70))
 	diffuse := max(0.0,dot(n,l))

@@ -119,7 +119,9 @@ func vertexBetween(a, b ebiten.Vertex, t float32) ebiten.Vertex {
 	}
 }
 
-func clipPaniniPolygon(out, in []ebiten.Vertex, axis int, edge float32, greater bool) []ebiten.Vertex {
+// clipVertexPolygon keeps the part of convex polygon in on one side of the
+// line dst[axis] == edge, interpolating every vertex attribute at the cut.
+func clipVertexPolygon(out, in []ebiten.Vertex, axis int, edge float32, greater bool) []ebiten.Vertex {
 	out = out[:0]
 	if len(in) == 0 {
 		return out
@@ -191,10 +193,10 @@ func projectWorldTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten
 			continue
 		}
 		for k := start; k+1 < len(p.knots) && p.knots[k] < hi; k++ {
-			poly := clipPaniniPolygon(a[:0], tri[:], 0, float32(p.knots[k]), true)
-			poly = clipPaniniPolygon(b[:0], poly, 0, float32(p.knots[k+1]), false)
-			poly = clipPaniniPolygon(a[:0], poly, 1, float32(p.bounds.Min.Y), true)
-			poly = clipPaniniPolygon(b[:0], poly, 1, float32(p.bounds.Max.Y), false)
+			poly := clipVertexPolygon(a[:0], tri[:], 0, float32(p.knots[k]), true)
+			poly = clipVertexPolygon(b[:0], poly, 0, float32(p.knots[k+1]), false)
+			poly = clipVertexPolygon(a[:0], poly, 1, float32(p.bounds.Min.Y), true)
+			poly = clipVertexPolygon(b[:0], poly, 1, float32(p.bounds.Max.Y), false)
 			if len(poly) < 3 {
 				continue
 			}

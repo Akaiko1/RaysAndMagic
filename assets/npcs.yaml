@@ -3454,7 +3454,7 @@ npcs:
       choices:
         - text: "What rings upstairs?"
           action: "info"
-          response: "Old Tally, the great bell of the Belfry. It came off its beam forty years ago and walks the top floor on four of my escapements. It does not strike the hours. It books the blows it would give you instead, up to six: each one hangs a chime in the air beside it. Four rounds later it rings, and every chime comes due at once. The chimes do not go quiet after; it rings them again every four rounds. Break the chimes, or keep it from striking."
+          response: "Old Tally, the great bell of the Belfry. It came off its beam forty years ago and walks the top floor on four of my escapements. It does not strike the hours. Once a round it holds back a blow and tolls instead: it hangs one more chime in the air beside it, up to six, and every chime it hung rings and strikes you all. The chimes stay until you break them. Break the chimes, or keep it from striking."
           choices:
             - text: "We will silence Old Tally."
               action: "give_quest"

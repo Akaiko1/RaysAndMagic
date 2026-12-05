@@ -82,7 +82,7 @@ func TestMonsterAbilitiesRequireTheirNumbers(t *testing.T) {
 		{"push on a common monster", "abilities:\n      push: {cooldown_seconds: 9}", "push is a boss ability"},
 		{"complete toll", tollYAML("", ""), ""},
 		{"toll on a common monster", strings.Replace(tollYAML("", ""), "boss: true\n    ", "", 1), "toll is a boss ability"},
-		{"toll ring of part of a round", tollYAML("ring_cooldown_seconds: 4", ""), "whole number of 3s rounds"},
+		{"toll cooldown of part of a round", tollYAML("cooldown_seconds: 4", ""), "whole number of 3s rounds"},
 		{"toll without max_chimes", tollYAML("max_chimes: 0", ""), "toll needs a chime and max_chimes"},
 		{"toll ring missing from party_attacks", tollYAML("ring_attack: knell", ""), `toll ring_attack "knell" must name`},
 		{"toll ring with a chance", tollYAML("", "chance: 0.2"), "it takes no chance"},
@@ -139,7 +139,7 @@ func overrideFields(fields []string, override string) string {
 // with overrides for the toll and for its ring attack.
 func tollYAML(toll, ring string) string {
 	return "boss: true\n    inert: true\n    abilities:\n      toll: " +
-		overrideFields([]string{"ring_cooldown_seconds: 12", "chime: probe", "max_chimes: 6", "ring_attack: ring"}, toll) +
+		overrideFields([]string{"cooldown_seconds: 3", "chime: probe", "max_chimes: 6", "ring_attack: ring"}, toll) +
 		"\n      party_attacks:\n        - " +
 		overrideFields([]string{"key: ring", `name: "Ring"`, "trigger: toll", "delivery: spell", "school: air", "chance: 0", "damage_percent: 45", "targets: all", "riders: false"}, ring)
 }

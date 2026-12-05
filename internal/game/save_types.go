@@ -390,6 +390,8 @@ type MonsterSave struct {
 	ArmorMelt           *status.DualClock                      `json:"armor_melt,omitempty"`
 	BurnFramesRemaining int                                    `json:"burn_frames_remaining,omitempty" ticks:"frames"`
 	BurnTickTimer       int                                    `json:"burn_tick_timer,omitempty" ticks:"frames"`
+	PoisonBy            uint64                                 `json:"poison_by,omitempty"` // the hero who laid the poison (ActorID)
+	BurnBy              uint64                                 `json:"burn_by,omitempty"`   // the hero who laid the burn (ActorID)
 	TrapVolleyCD        *status.DualClock                      `json:"trap_volley_clock,omitempty"`
 	SlowPct             int                                    `json:"slow_pct,omitempty"`
 	Slow                *status.DualClock                      `json:"slow_clock,omitempty"`
@@ -421,7 +423,7 @@ type MonsterSave struct {
 	SummonCD            *status.DualClock                      `json:"summon_cd,omitempty"`
 	PushCD              *status.DualClock                      `json:"push_cd,omitempty"`
 	LaneCD              *status.DualClock                      `json:"lane_cd,omitempty"`
-	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's ring clock and full latch
+	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's cooldown
 	Judgment            monster.JudgmentState                  `json:"judgment,omitzero"` // a judgment boss's hero weights
 	SummonedBy          string                                 `json:"summoned_by,omitempty"`
 	SummonerName        string                                 `json:"summoner_name,omitempty"`

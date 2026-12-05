@@ -184,6 +184,16 @@ func uiLineWidth(width, s float32) float32 {
 	return max(width*s, min(width, 1))
 }
 
+// colorScaleRGBA is ColorScale.ScaleWithColor for the premultiplied 16-bit
+// channels a concrete colour's RGBA method returns: colorScaleRGBA(c.RGBA())
+// is the same scale without boxing c into color.Color, which allocates on
+// every call.
+func colorScaleRGBA(r, g, b, a uint32) ebiten.ColorScale {
+	var s ebiten.ColorScale
+	s.Scale(float32(r)/0xffff, float32(g)/0xffff, float32(b)/0xffff, float32(a)/0xffff)
+	return s
+}
+
 func uiFillRect(dst *ebiten.Image, x, y, w, h float32, clr color.Color, aa bool) {
 	s := float32(uiScaleOf(dst))
 	vector.FillRect(dst, x*s, y*s, w*s, h*s, clr, aa)

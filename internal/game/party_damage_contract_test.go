@@ -413,7 +413,7 @@ func TestRestoredSpellZoneKeepsVictimBonusesAndBilling(t *testing.T) {
 			secondary.MonsterType = "dragon"
 			zones := []PersistentDamageZone{{SpellID: "firewall", FieldID: 1, X: primary.X, Y: primary.Y, Radius: 2 * tile, FramesLeft: 60, TickDamage: 100, TrueTickDamage: 13}}
 			if restored {
-				zones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(zones), "")
+				zones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(zones), "", g.party)
 			}
 			z := &zones[0]
 			for range 2 {

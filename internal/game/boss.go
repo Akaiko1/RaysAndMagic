@@ -42,19 +42,20 @@ func (cs *CombatSystem) bossEvasive(m *monsterPkg.Monster3D) bool {
 // runBossSpecials is the ONE boss rider for every combat action: RT and TB,
 // party fight and summon fight alike. Reads the special cadences (BossCD, the
 // at-range nova cooldown; Monster3D.TickAbilityClocks spends them), owns the
-// trap field, the timed summon, the toll ring and updateBoss; true = a special consumed the
-// action. The toll's ring, like the timed summon, does not wait for an attack
-// moment. Bosses previously lost the WHOLE kit whenever a summon out-competed
-// the party for aggro. A party blow's summon roll is no action: answerBossHurt.
+// trap field, the timed summon and updateBoss; true = a special consumed the
+// action. The timed summon does not wait for an attack moment. Bosses
+// previously lost the WHOLE kit whenever a summon out-competed the party for
+// aggro. A party blow's summon roll is no action: answerBossHurt; the toll and
+// the judgment ride the boss's blows: bossTakesBlow.
 func (cs *CombatSystem) runBossSpecials(m *monsterPkg.Monster3D, attackTick, turnBased bool) bool {
 	if m == nil || !m.IsBoss() || !cs.bossMayAct(m) {
 		return false
 	}
 	cs.updateChamberBossReach(m)
 	cs.tryBossTrapVolley(m)
-	if cs.tryBossTimedSummon(m) || cs.tryBossTollRing(m) {
+	if cs.tryBossTimedSummon(m) {
 		if !turnBased {
-			cs.armMonsterRTAttackCooldowns(m) // the summon or the ring spends the boss's next attack
+			cs.armMonsterRTAttackCooldowns(m) // the summon spends the boss's next attack
 		}
 		return true
 	}

@@ -1427,7 +1427,7 @@ func TestConversionCardShareOnTheCard(t *testing.T) {
 							t.Fatalf("fixture: %s must be a physical damage trap", key)
 						}
 						card, full = buildTrapTooltipUnifiedRows(key, def, c, g.combat, false), buildTrapTooltipUnifiedRows(key, def, c, g.combat, true)
-						g.combat.applyTrapDamage(m, trapDamage(def, c), def.Element, def.Name)
+						g.combat.applyTrapDamage(m, c, trapDamage(def, c), def.Element, def.Name)
 						return card, full, 10000 - m.HitPoints
 					}
 					weapon := "iron_sword"
@@ -1604,7 +1604,7 @@ func TestRatSpiderCards_PoisonsMonsterOnHit(t *testing.T) {
 	var m *monster.Monster3D
 	for i := 0; i < trials; i++ {
 		m = mkTestMonster("Target", 1000)
-		cs.tryCardPoisonProc(m)
+		cs.tryCardPoisonProc(m, nil)
 		if m.PoisonedFramesRemaining > 0 {
 			poisoned++
 		}
@@ -1619,7 +1619,7 @@ func TestRatSpiderCards_PoisonsMonsterOnHit(t *testing.T) {
 	// A poisoned monster loses HP over (simulated) time via TickPoison.
 	tps := config.GetTargetTPS()
 	m = mkTestMonster("Ticking", 1000)
-	m.ApplyPoison(tps * 2) // 2 seconds of poison
+	m.ApplyPoison(tps*2, 0) // 2 seconds of poison
 	before := m.HitPoints
 	for i := 0; i < tps; i++ { // 1 second - one tick should have fired
 		m.TickPoison()

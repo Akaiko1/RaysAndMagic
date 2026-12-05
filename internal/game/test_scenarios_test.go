@@ -31,6 +31,7 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		"scenarios: {test: {levle: 15}}",
 		"scenarios: {test: {level: -1}}",
 		"scenarios: {test: {party: [{name: Monk, class: monster}]}}",
+		"scenarios: {test: {party: [{name: Monk, class: monk}, {name: monk, class: cleric}]}}",
 		"scenarios: {test: {party: [{name: Monk, class: monk, skills: {iron_boddy: expert}}]}}",
 		"scenarios: {test: {party: [{name: Monk, class: monk, skills: {iron_body: legendary}}]}}",
 		"scenarios: {test: {level: 15}}\n---\nscenarios: {}",

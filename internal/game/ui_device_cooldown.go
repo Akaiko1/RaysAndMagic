@@ -53,7 +53,7 @@ func drawIconCooldown(screen *ebiten.Image, progress float64, x, y, size int) {
 	}
 	edge(2 * math.Pi)
 	path.Close()
-	uiFillPath(screen, &path, nil, &vector.DrawPathOptions{ColorScale: statusColorScale(shade), AntiAlias: true})
+	uiFillPath(screen, &path, nil, &vector.DrawPathOptions{ColorScale: colorScaleRGBA(shade.RGBA()), AntiAlias: true})
 }
 
 // drawSpellReuse is the lockout dial on a spell's icon: the spellbook and

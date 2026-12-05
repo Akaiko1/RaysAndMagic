@@ -130,7 +130,7 @@ func TestTrapDamageDoesNotInheritAttackOnlyCardBonus(t *testing.T) {
 	g.cardSlots[0].key = "elf_archer_card" // x1.25 vs Dragon attacks, not traps
 	target := mkTestMonster("Dragon", 1000)
 
-	cs.applyTrapDamage(target, 100, monsterPkg.DamagePhysical.String(), "Test Trap")
+	cs.applyTrapDamage(target, nil, 100, monsterPkg.DamagePhysical.String(), "Test Trap")
 	if got := 1000 - target.HitPoints; got != 100 {
 		t.Fatalf("trap dealt %d, want 100 without attack-only card bonus", got)
 	}

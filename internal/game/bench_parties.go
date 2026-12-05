@@ -53,6 +53,19 @@ type BenchBuild struct {
 	Quick     []string          `yaml:"quick"`
 }
 
+// uniqueMemberNames checks that an authored party's n members, named by name,
+// each have a name of their own (character.RepeatedHeroName).
+func uniqueMemberNames(n int, name func(i int) string) error {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = name(i)
+	}
+	if first, repeat := character.RepeatedHeroName(names); repeat >= 0 {
+		return fmt.Errorf("members %d and %d share the name %q (case-insensitive)", first, repeat, names[repeat])
+	}
+	return nil
+}
+
 func LoadBenchCatalog(path string) (*BenchCatalog, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -99,6 +112,9 @@ func LoadBenchCatalog(path string) (*BenchCatalog, error) {
 					return nil, fmt.Errorf("bench party %q: L%d carries %d %s", key, level, n, item)
 				}
 			}
+		}
+		if err := uniqueMemberNames(len(p.Members), func(i int) string { return p.Members[i].Name }); err != nil {
+			return nil, fmt.Errorf("bench party %q: %w", key, err)
 		}
 		for _, m := range p.Members {
 			if _, ok := character.ClassFromKey(m.Class); !ok || m.Name == "" {

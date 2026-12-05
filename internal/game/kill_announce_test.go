@@ -38,7 +38,7 @@ func TestEveryKillIsAnnouncedOnceWithItsExperience(t *testing.T) {
 			g.combat.ApplyDamageToMonster(m, 5, items.Item{}, false)
 		}, blow: "hits Goblin for", want: ""},
 		"trap": {kill: func(g *MMGame, m *monsterPkg.Monster3D) {
-			g.combat.applyTrapDamage(m, 500, monsterPkg.DamagePhysical.String(), "Test Trap")
+			g.combat.applyTrapDamage(m, nil, 500, monsterPkg.DamagePhysical.String(), "Test Trap")
 		}, blow: "takes", want: "Goblin is slain! +480 XP (120 each)", tone: logToneGood, killed: true},
 		"damage over time": {kill: func(g *MMGame, m *monsterPkg.Monster3D) {
 			m.HitPoints = 0 // a poison tick left it here
@@ -51,7 +51,9 @@ func TestEveryKillIsAnnouncedOnceWithItsExperience(t *testing.T) {
 		"caravan": {setup: func(g *MMGame, m *monsterPkg.Monster3D) { m.Disposition = monsterPkg.DispositionCaravan },
 			kill: func(g *MMGame, m *monsterPkg.Monster3D) { m.HitPoints = 0; g.combat.finishMonsterKill(m) }, want: "", killed: true},
 		"boss add": {setup: func(g *MMGame, m *monsterPkg.Monster3D) { m.SummonedBy = "boss" },
-			kill: func(g *MMGame, m *monsterPkg.Monster3D) { g.combat.applyTrapDamage(m, 500, "physical", "Test Trap") },
+			kill: func(g *MMGame, m *monsterPkg.Monster3D) {
+				g.combat.applyTrapDamage(m, nil, 500, "physical", "Test Trap")
+			},
 			want: "Goblin is slain!", tone: logToneGood, killed: true},
 		"the party's summon falls": {victimF: func(g *MMGame) *monsterPkg.Monster3D {
 			s := *summon
@@ -67,7 +69,9 @@ func TestEveryKillIsAnnouncedOnceWithItsExperience(t *testing.T) {
 			g.combat.finishMonsterKill(m)
 		}, want: "Goblin is slain! +480 XP (120 each)", tone: logToneGood, killed: true},
 		"a lone hero": {setup: func(g *MMGame, m *monsterPkg.Monster3D) { g.party.Members = g.party.Members[:1] },
-			kill: func(g *MMGame, m *monsterPkg.Monster3D) { g.combat.applyTrapDamage(m, 500, "physical", "Test Trap") },
+			kill: func(g *MMGame, m *monsterPkg.Monster3D) {
+				g.combat.applyTrapDamage(m, nil, 500, "physical", "Test Trap")
+			},
 			want: "Goblin is slain! +480 XP", tone: logToneGood, killed: true},
 	} {
 		t.Run(name, func(t *testing.T) {

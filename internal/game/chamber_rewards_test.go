@@ -107,7 +107,7 @@ func TestChamberCrumblingDirectHitContract(t *testing.T) {
 			if m.Relics.CrumbleArmor != 3 || m.EffectiveArmorClass() != 98 {
 				t.Fatal("first direct hit or duplicate card rule failed")
 			}
-			g.combat.elementalWeaponBonus(m, 10, "earth", "Bonus")
+			g.combat.elementalWeaponBonus(m, nil, 10, "earth", "Bonus")
 			if m.Relics.CrumbleArmor != 3 {
 				t.Fatal("secondary elemental bonus eroded armor")
 			}
@@ -367,7 +367,7 @@ func TestChamberAreaRidersHurtLikeASplash(t *testing.T) {
 			case "wildfire":
 				g.cardSlots[0].key = "solstice_aureth_card"
 				primary.HitPoints = 0
-				primary.ApplyBurn(g.config.GetTPS())
+				primary.ApplyBurn(g.config.GetTPS(), 0)
 				g.combat.triggerWildfire(primary)
 			}
 			for kind, want := range victims {
@@ -818,7 +818,7 @@ func TestChamberWildfireLastBurnTick(t *testing.T) {
 			g.cardSlots[0].key = "solstice_aureth_card"
 			m, n := partyDamageTargets(g, tile)
 			m.MaxHitPoints, m.HitPoints = 1000, 1
-			m.ApplyBurn(1)
+			m.ApplyBurn(1, 0)
 			m.RestoreDoTTickTimers(0, g.config.GetTPS()-1)
 			if tb {
 				g.tickMonsterTurnStatuses(m, true)

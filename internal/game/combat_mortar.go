@@ -141,7 +141,7 @@ func (cs *CombatSystem) detonateMortar(m pendingMortar) {
 	// bloom falls on everything around the landing point, walls or not.
 	bloom := cs.pointBlast(m.X, m.Y, m.RadiusTiles)
 	bloom.throughWalls = true
-	blow := partyBlow{caster: m.Caster, attack: attack, name: name, school: damageTypeStr, kind: damageLogCrush}
+	blow := partyBlow{attack: attack, name: name, school: damageTypeStr, kind: damageLogCrush}
 	cs.forEachAreaVictim(bloom, partyAreaHurts, func(target *monsterPkg.Monster3D) {
 		if _, landed := cs.landPartyHit(target, blow); !landed || !target.IsAlive() {
 			return

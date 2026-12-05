@@ -120,16 +120,19 @@ type monsterDamageOptions struct {
 	// PostArmorNormal preserves the established combat order: armor first,
 	// source/target multipliers second, resistance and one shared soak last.
 	PostArmorNormal func(int) int
+	// Author is the hero whose damage this is, nil when no hero dealt it: a
+	// judgment boss weighs that hero by the HP it takes (weighHeroBlow).
+	Author *character.MMCharacter
 }
 
 // applyMonsterDamagePacket is the only game-side monster mitigation boundary.
 // It applies target armor to every normal component, then hands all schools to
-// Monster3D together for per-school resistance and one shared flat soak.
+// Monster3D together for per-school resistance and one shared flat soak. The
+// HP it took weighs its author on a judgment boss's scale.
 func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, packet monsterDamagePacket, options monsterDamageOptions) monsterPkg.DealtDamage {
 	if target == nil || len(packet.Components) == 0 {
 		return monsterPkg.DealtDamage{}
 	}
-
 	armorClass := target.EffectiveArmorClass()
 	armorClass = armorAfterPierce(armorClass, options.ArmorPiercePct)
 
@@ -152,10 +155,12 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 	}
 	// Input may cross a region seam and hit before the serial AI pre-pass.
 
+	before := target.HitPoints
 	dealt := target.TakeDamagePacket(components)
 	if target.BandGroup != "" {
 		cs.game.rallyAuthoredBandHit(target)
 	}
+	cs.weighHeroBlow(target, options.Author, before-target.HitPoints)
 	return dealt
 }
 
@@ -181,12 +186,15 @@ func (cs *CombatSystem) monsterPerfectDodges(target *monsterPkg.Monster3D) bool 
 // target and every AoE victim. Target-specific bonuses and defenses resolve
 // separately for each monster.
 type partyMonsterAttack struct {
-	VampiricPct          int
-	Packet               monsterDamagePacket
-	CriticalPacket       monsterDamagePacket
-	Critical             bool
-	BaseCritChance       int
-	DesignationBonuses   map[string]int
+	VampiricPct        int
+	Packet             monsterDamagePacket
+	CriticalPacket     monsterDamagePacket
+	Critical           bool
+	BaseCritChance     int
+	DesignationBonuses map[string]int
+	// Attacker is the hero whose damage this is - the attack, its splash, a
+	// rider or field of it - nil when no hero dealt it (a card burst, an
+	// ally): the damage boundary's Author.
 	Attacker             *character.MMCharacter
 	WeaponDef            *config.WeaponDefinitionConfig
 	WeaponName           string
@@ -204,8 +212,8 @@ type partyMonsterAttack struct {
 	// HeroBlow marks a hero's own attack - a weapon hit, spell or flask
 	// (byHero), or the hero's own shot (Arrow.HeroBlow) - with its splash. A
 	// boss answers its blows (noteBossBlow); riders that strike on their own
-	// (the Toll echo, a death burst), card-proc bolts, zones and procs carry
-	// none.
+	// (the Toll echo, a death burst), card-proc bolts, fields and procs carry
+	// none. It is not the damage's author: that is Attacker.
 	HeroBlow bool
 }
 
@@ -326,6 +334,7 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 		Projectile:     attack.Projectile,
 		IgnoreArmor:    ignoreArmor,
 		ArmorPiercePct: weaponArmorPiercePct(attack.WeaponDef),
+		Author:         attack.Attacker,
 		PostArmorNormal: func(damage int) int {
 			if !attack.IsSpell {
 				damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(attack.WeaponDef, target), true)
@@ -377,10 +386,9 @@ type partyMonsterHit struct {
 }
 
 // partyBlow is one party blow as an area effect lands it on each victim:
-// whose it is (a caster may bind as a Dark Elf; nil for traps, zones and
-// riders), the packet, and the damage line's words.
+// the packet (its Attacker may bind as a Dark Elf instead) and the damage
+// line's words.
 type partyBlow struct {
-	caster *character.MMCharacter
 	attack partyMonsterAttack
 	name   string // the effect's name, worded with its school
 	school string
@@ -391,7 +399,7 @@ type partyBlow struct {
 // Elf bind instead, the packet, the hit mark and school burst, the damage
 // line, and an immediate kill finish. False when the bind took the blow.
 func (cs *CombatSystem) landPartyHit(target *monsterPkg.Monster3D, b partyBlow) (partyMonsterHit, bool) {
-	if b.caster != nil && cs.tryDarkElfBindInstead(b.caster, target) {
+	if b.attack.Attacker != nil && cs.tryDarkElfBindInstead(b.attack.Attacker, target) {
 		return partyMonsterHit{}, false
 	}
 	hit := cs.applyPartyMonsterAttack(target, b.attack)
@@ -445,7 +453,7 @@ func (cs *CombatSystem) applyPartyMonsterAttack(target *monsterPkg.Monster3D, at
 
 // landPartyPacket lands one packet of a party attack: mitigation, the
 // attacker's drain, and the boss's note of a hero's blow that took HP off it
-// (noteBossBlow, and a judgment boss's scale: weighHeroBlow).
+// (noteBossBlow).
 func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack partyMonsterAttack, packet monsterDamagePacket) monsterPkg.DealtDamage {
 	beforeHP := target.HitPoints
 	dealt := cs.applyMonsterDamagePacket(target, packet, cs.partyMonsterDamageOptions(attack, target))
@@ -453,7 +461,6 @@ func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack par
 	settleVampiricHit(attack.Attacker, attack.VampiricPct, lost)
 	if attack.HeroBlow && lost > 0 {
 		cs.noteBossBlow(target)
-		cs.weighHeroBlow(target, attack.Attacker, lost)
 	}
 	return dealt
 }

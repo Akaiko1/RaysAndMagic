@@ -116,6 +116,9 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 				return nil, fmt.Errorf("scenario %q: %w", key, err)
 			}
 		}
+		if err := uniqueMemberNames(len(s.Party), func(i int) string { return s.Party[i].Name }); err != nil {
+			return nil, fmt.Errorf("scenario %q: %w", key, err)
+		}
 		for _, m := range s.Party {
 			if _, ok := character.ClassFromKey(m.Class); !ok || m.Name == "" {
 				return nil, fmt.Errorf("scenario %q: invalid member %q", key, m.Class)

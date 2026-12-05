@@ -138,7 +138,7 @@ func TestInertIdolPoisonTicksInBothModes(t *testing.T) {
 		idol.WarlordIdol = true
 		idol.MaxHitPoints = 200
 		idol.HitPoints = 200
-		idol.ApplyPoison(game.config.GetTPS())
+		idol.ApplyPoison(game.config.GetTPS(), 0)
 		game.world.Monsters = []*monsterPkg.Monster3D{idol}
 		game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
 

@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -537,6 +538,11 @@ func TestBandOfHeroesRequiresEveryActiveHero(t *testing.T) {
 			if _, ok := d.Unlocked["full_roster"]; ok {
 				t.Fatal("unlocked before last hero served")
 			}
+			// The check runs every tick: it builds nothing while the roster
+			// stands still.
+			if n := gameAllocsPerRun(20, g.recordProfileActiveHeroes); n != 0 {
+				t.Fatalf("the active-hero check allocates %.0f times a tick", n)
+			}
 			seen := len(d.AchievementHeroes)
 			if err := g.LoadGameFromFile(oldSave); err != nil {
 				t.Fatal(err)
@@ -545,6 +551,9 @@ func TestBandOfHeroesRequiresEveryActiveHero(t *testing.T) {
 			if len(d.AchievementHeroes) != seen {
 				t.Fatal("old save lost active hero history")
 			}
+			// A save may spell a roster hero's name another way; the hero is
+			// still that roster hero.
+			last.Name = strings.ToLower(last.Name)
 			g.party.Reserve = append(g.party.Reserve, last)
 			if !g.swapRosterMember(0, len(g.party.Reserve)-1) {
 				t.Fatal("final swap failed")

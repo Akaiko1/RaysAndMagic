@@ -15,8 +15,9 @@ func (r *Renderer) drawZonePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 // Fire plume looks, selected per draw: zone_plume.kage branches on them by
 // name and TestShaderConstantsMatchGo keeps its const block equal.
 const (
-	firePlumeTongues float32 = iota // eroded tongues: burning actors and traps
+	firePlumeTongues float32 = iota // eroded tongues for traps
 	firePlumeBlaze                  // fire zones: a merging blaze shedding sparks
+	firePlumeBurning                // gilded folds in fire attached to an actor
 )
 
 // World fields seed from their position; attached flames use stable actor IDs
@@ -38,7 +39,9 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 	seed := auraHash(seedX, seedY, 911, 0) * 47
 	alpha *= math.Min(1, (maxDepth-depth)/(maxDepth*.3))
 	verts, indices := r.standeeVerts[:0], r.standeeIdx[:0]
-	appendSpan := func(a, b int) {
+	visibleColumnRuns(lo, hi+1, func(x int) bool {
+		return !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x])
+	}, func(a, b int) {
 		base := uint16(len(verts))
 		for _, p := range [4][2]float64{{float64(a), 1}, {float64(b), 1}, {float64(a), 0}, {float64(b), 0}} {
 			v := weaponMaterialVertex(p[0], floor-p[1]*rise, (p[0]-sx)/half, p[1], rgb, alpha)
@@ -46,23 +49,48 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 			verts = append(verts, v)
 		}
 		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
-	}
-	start := -1
-	for x := lo; x <= hi+1; x++ {
-		visible := x <= hi && !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x])
-		if start >= 0 && !visible {
-			appendSpan(start, x)
-			start = -1
-		}
-		if start < 0 && visible {
-			start = x
-		}
-	}
+	})
 	if len(indices) > 0 {
-		r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-		r.weaponMaterialOpts.Images[0] = r.ensureFireNoise()
-		worldDrawTrianglesShader(dst, verts, indices, r.zonePlumeShader, &r.weaponMaterialOpts)
-		r.weaponMaterialOpts.Images[0] = nil
+		o := &r.firePlumeOpts
+		if o.Uniforms == nil {
+			o.Uniforms = map[string]any{"BurnShape": r.firePlumeShape[:]}
+		}
+		if look == firePlumeBurning {
+			burningShape(&r.firePlumeShape, phase, seed)
+		}
+		o.Images[0] = r.ensureFireNoise()
+		worldDrawTrianglesShader(dst, verts, indices, r.zonePlumeShader, o)
+		o.Images[0] = nil
 	}
 	r.standeeVerts, r.standeeIdx = verts[:0], indices[:0]
+}
+
+// burningShape sets the burning look's per-draw constants (zone_plume.kage
+// BurnShape) for plume time t and seed: each tongue's root, base, reach and
+// width, then its sway, tip, curl phase and pocket phase, then each coal's
+// centre and glow. None depends on the pixel, so their sines run once per
+// draw instead of for every pixel of the flame.
+func burningShape(dst *[40]float32, t, seed float64) {
+	for k := range 4 {
+		angle := seed + 2.37*float64(k)
+		sin, cos := math.Sincos(angle)
+		shape, motion := dst[4*k:4*k+4], dst[16+4*k:16+4*k+4]
+		shape[0] = float32(-.69 + .46*float64(k) + .039*sin)
+		shape[1] = float32(.035 + .035*cos)
+		shape[2] = float32(.65 + .17*math.Sin(t*3.7+angle) + .13*math.Cos(1.9*t-1.7*angle))
+		shape[3] = float32(.245 + .054*sin)
+		motion[0] = float32(.10 * math.Sin(2.1*t+angle))
+		motion[1] = float32(.13 * math.Sin(2.9*t+angle))
+		motion[2] = float32(math.Mod(angle-3.4*t, 2*math.Pi))
+		motion[3] = float32(math.Mod(-angle, 2*math.Pi))
+	}
+	// Two coals lift free between the tips, then burn out.
+	for i := range 2 {
+		lift := .72*t + .51*float64(i) + seed - math.Floor(seed)
+		lift -= math.Floor(lift)
+		coal := dst[32+4*i : 32+4*i+4]
+		coal[0] = float32(-.43 + .87*float64(i) + .14*math.Sin(4*lift+seed+float64(i)))
+		coal[1] = float32(.31 + .64*lift)
+		coal[2] = float32(math.Sin(math.Pi * lift))
+	}
 }

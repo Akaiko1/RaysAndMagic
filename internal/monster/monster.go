@@ -402,6 +402,12 @@ type Monster3D struct {
 	// WITH poison (independent clocks, same cadence contract).
 	BurnFramesRemaining int
 	burnTickTimer       int
+	// PoisonBy and BurnBy are the ActorID of the hero whose hit set the
+	// running poison's and burn's end; 0 for an ally or a monster.
+	PoisonBy, BurnBy uint64
+	// dotWeight is the HP the DoT ticks took for each author since the
+	// game last took it (TakeDoTWeight); kept on judgment bosses only.
+	dotWeight map[uint64]int
 	// Slow (Tarn Trident silt): real-time movement and attack cadence drop by
 	// SlowPct while active; turn-based play skips one turn in the configured
 	// cadence instead (SlowSkip). Same rated dual-clock contract as armor
@@ -803,20 +809,30 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 }
 
 // ApplyPoison applies or refreshes a party-inflicted poison DoT (Venom-proc
-// cards and poisoned weapons). Immunity belongs here so every current and
-// future poison source follows the same rule. Refreshing never shortens an
-// existing, longer poison.
-func (m *Monster3D) ApplyPoison(frames int) bool {
+// cards and poisoned weapons) laid by the hero by (0: none). Immunity belongs
+// here so every current and future poison source follows the same rule.
+// Refreshing never shortens an existing, longer poison.
+func (m *Monster3D) ApplyPoison(frames int, by uint64) bool {
 	if m == nil || frames <= 0 || m.MonsterType == TypeUndead {
 		return false
 	}
-	return status.Refresh(&m.PoisonedFramesRemaining, frames)
+	return refreshDoT(&m.PoisonedFramesRemaining, &m.PoisonBy, frames, by)
 }
 
-func (m *Monster3D) applyDoTTicks(key string, ticks int) {
+// refreshDoT extends a DoT to at least frames; the hero whose application
+// sets its end (by) becomes its author.
+func refreshDoT(remaining *int, author *uint64, frames int, by uint64) bool {
+	if frames > *remaining {
+		*author = by
+	}
+	return status.Refresh(remaining, frames)
+}
+
+func (m *Monster3D) applyDoTTicks(key string, ticks int, by uint64) {
 	if ticks <= 0 || m.HitPoints <= 0 || m.IsDamageInvulnerable() {
 		return
 	}
+	before := m.HitPoints
 	damage := config.DoTDamage(key, m.MaxHitPoints, m.IsBoss()) * ticks
 	m.HitPoints -= damage
 	if m.HitPoints < 0 {
@@ -825,6 +841,21 @@ func (m *Monster3D) applyDoTTicks(key string, ticks int) {
 	if damage > 0 {
 		m.markBossHurt()
 	}
+	if by != 0 && m.Abilities.Judgment.Attack != "" {
+		if m.dotWeight == nil {
+			m.dotWeight = map[uint64]int{}
+		}
+		m.dotWeight[by] += before - m.HitPoints
+	}
+}
+
+// TakeDoTWeight hands over the HP the DoT ticks took for each author since
+// the last call and clears it. Real-time ticks run in the parallel monster
+// update; the game weighs every tick on its own goroutine.
+func (m *Monster3D) TakeDoTWeight() map[uint64]int {
+	owed := m.dotWeight
+	m.dotWeight = nil
+	return owed
 }
 
 // markBossHurt records HP a boss with an evasive phase just lost, whatever
@@ -835,16 +866,19 @@ func (m *Monster3D) markBossHurt() {
 	}
 }
 
-func (m *Monster3D) tickDoT(key string, remaining, timer *int, elapsedFrames int) {
+func (m *Monster3D) tickDoT(key string, remaining, timer *int, author *uint64, elapsedFrames int) {
 	ticks, _ := status.TickDoT(remaining, timer, elapsedFrames, m.tps())
-	m.applyDoTTicks(key, ticks)
+	m.applyDoTTicks(key, ticks, *author)
+	if *remaining <= 0 {
+		*author = 0
+	}
 }
 
 func (m *Monster3D) tickPoison(elapsedFrames int) {
 	if m.PoisonedFramesRemaining <= 0 {
 		return
 	}
-	m.tickDoT("poison", &m.PoisonedFramesRemaining, &m.poisonTickTimer, elapsedFrames)
+	m.tickDoT("poison", &m.PoisonedFramesRemaining, &m.poisonTickTimer, &m.PoisonBy, elapsedFrames)
 }
 
 // TickPoison advances the poison timer by one REAL-TIME frame (RT mode),
@@ -971,19 +1005,20 @@ func (m *Monster3D) TickDebuffs(turn bool) {
 }
 
 // ApplyBurn applies or refreshes a party-inflicted burn DoT (Drakefang
-// ignite). Refreshing never shortens an existing, longer burn.
-func (m *Monster3D) ApplyBurn(frames int) {
+// ignite) laid by the hero by (0: none). Refreshing never shortens an
+// existing, longer burn.
+func (m *Monster3D) ApplyBurn(frames int, by uint64) {
 	if frames <= 0 {
 		return
 	}
-	status.Refresh(&m.BurnFramesRemaining, frames)
+	refreshDoT(&m.BurnFramesRemaining, &m.BurnBy, frames, by)
 }
 
 func (m *Monster3D) tickBurn(elapsedFrames int) {
 	if m.BurnFramesRemaining <= 0 || elapsedFrames <= 0 {
 		return
 	}
-	m.tickDoT("burn", &m.BurnFramesRemaining, &m.burnTickTimer, elapsedFrames)
+	m.tickDoT("burn", &m.BurnFramesRemaining, &m.burnTickTimer, &m.BurnBy, elapsedFrames)
 	// A death on the burn's last tick still counts as burning (Wildfire).
 	m.Relics.BurnKilled = !m.IsAlive()
 }
@@ -1217,7 +1252,7 @@ func (m *Monster3D) TickAbilityClocks(turn bool) {
 	if m == nil {
 		return
 	}
-	for _, c := range []*status.DualClock{&m.PounceCD, &m.PhaseShiftCD, &m.TrapVolleyCD, &m.SummonCD, &m.AttackSummonCD, &m.PushCD, &m.LaneCD, &m.NovaRollCD, &m.Toll.Ring} {
+	for _, c := range []*status.DualClock{&m.PounceCD, &m.PhaseShiftCD, &m.TrapVolleyCD, &m.SummonCD, &m.AttackSummonCD, &m.PushCD, &m.LaneCD, &m.NovaRollCD, &m.Toll.Cooldown} {
 		c.Tick(turn)
 	}
 	if !turn {

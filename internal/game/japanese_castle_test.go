@@ -213,7 +213,7 @@ func TestSealedBossIgnoresIndirectEffects(t *testing.T) {
 	assertInert("AoE splash")
 
 	// Trap payload directly on the boss.
-	cs.applyTrapDamage(boss, 9999, "fire", "Spike Trap")
+	cs.applyTrapDamage(boss, nil, 9999, "fire", "Spike Trap")
 	assertInert("trap")
 
 	// Turn-based pack aggro from a struck same-key mob must not wake a sealed one.

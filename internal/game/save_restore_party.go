@@ -104,7 +104,7 @@ func (g *MMGame) ensureAdditionalRecruits() {
 		found := false
 		experience := 0
 		for ch := range g.party.Heroes() {
-			if ch.Name == entry.Name {
+			if character.SameHeroName(ch.Name, entry.Name) {
 				found = true
 			}
 			if xp := earnedExperienceForCharacter(ch.Level, ch.Experience); xp > experience {

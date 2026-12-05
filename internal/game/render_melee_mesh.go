@@ -181,6 +181,8 @@ var meleeWeaponMeshes volumeMeshCache[meleeBody]
 func buildMeleeWeaponMesh(body meleeBody) []modelFace {
 	var m weaponMeshBuilder
 	switch body {
+	case bodyGoldSword, bodySilverSword:
+		m.goldOrSilverSword(body)
 	case bodyStoneScript:
 		m.stoneScript()
 	case bodyRainfang:
@@ -266,14 +268,6 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 	length, width, curve := 3.4, .15, 0.0
 	steel, guard, grip := meshSteel, meshSteel, meshWood
 	switch body {
-	case bodySilverSword:
-		length = 3.6
-		steel = meshSilver
-		grip = [3]int{32, 55, 101}
-	case bodyGoldSword:
-		steel = meshGold
-		guard = meshGold
-		grip = meshRed
 	case bodyGladius:
 		length = 2.65
 		width = .22
@@ -433,7 +427,7 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 		m.rod([3]float64{-length - .92, rootY + .1, 0}, [3]float64{-length - .9, rootY + .61, 0}, .018, .018, meshGold, meshMetal)
 		m.gem([3]float64{-length - .9, rootY + .68, 0}, [3]float64{.055, .13, .065}, meshJade)
 	}
-	if body == bodyGoldSword || body == bodyMagicDagger || body == bodyTransferBlade {
+	if body == bodyMagicDagger || body == bodyTransferBlade {
 		m.gem([3]float64{-length - .055, rootY, -.09}, [3]float64{.095, .10, .04}, meshJade)
 	}
 	if body == bodyVibroBlade {

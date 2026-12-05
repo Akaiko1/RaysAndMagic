@@ -562,7 +562,9 @@ characters:
 
   # Starting roster (data-driven). class is a class key; name is the display
   # name and (lowercased) the portrait sprite key - falls back to the class
-  # sprite if no per-name portrait exists.
+  # sprite if no per-name portrait exists. Every hero of starting_party,
+  # captives and tavern_recruits needs a name no other one has (case-insensitive):
+  # the boot refuses a repeat.
   # pronouns names a set of pronoun_sets above.
   starting_party:
     - { name: Gareth,    class: knight, pronouns: she }

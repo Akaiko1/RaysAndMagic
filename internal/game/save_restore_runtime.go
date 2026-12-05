@@ -99,7 +99,7 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	g.combatBuffs = restoreCombatBuffs(save.CombatBuffs)
 	g.celestialBuffSpellID = save.CelestialBuffSpellID
 	g.restoreCelestialProvidenceOwnership(save.TimedBuffSourceVersion)
-	g.persistentDamageZones = restorePersistentDamageZones(save.PersistentDamageZones, save.MapKey)
+	g.persistentDamageZones = restorePersistentDamageZones(save.PersistentDamageZones, save.MapKey, g.party)
 	ice := append([]FrozenWaterTile(nil), save.FrozenWater...)
 	for i := range ice {
 		status.MigrateFrames(&ice[i].Clock, &ice[i].LegacyFrames, g.config.GetTPS())

@@ -126,11 +126,9 @@ func (ui *UISystem) drawAlchemyBrewAnimation(screen *ebiten.Image, area layoutRe
 		glass.QuadTo(x(226), y(164), x(217), y(145))
 		glass.LineTo(x(175), y(77))
 		glass.LineTo(x(175), y(43))
-		op := &vector.DrawPathOptions{AntiAlias: true}
-		op.ColorScale.ScaleWithColor(color.NRGBA{7, 18, 22, 255})
+		op := &vector.DrawPathOptions{AntiAlias: true, ColorScale: colorScaleRGBA(color.NRGBA{7, 18, 22, 255}.RGBA())}
 		uiStrokePath(screen, &glass, &vector.StrokeOptions{Width: float32(6 * scale)}, op)
-		op.ColorScale.Reset()
-		op.ColorScale.ScaleWithColor(color.NRGBA{108, 175, 184, 235})
+		op.ColorScale = colorScaleRGBA(color.NRGBA{108, 175, 184, 235}.RGBA())
 		uiStrokePath(screen, &glass, &vector.StrokeOptions{Width: float32(2 * scale)}, op)
 		line(150, 50, 150, 76, 2, color.NRGBA{215, 243, 236, 220})
 		line(144, 90, 119, 133, 3, color.NRGBA{209, 240, 231, 130})

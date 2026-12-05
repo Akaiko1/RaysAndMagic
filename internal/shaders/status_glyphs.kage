@@ -1,0 +1,196 @@
+//kage:unit pixels
+package main
+
+// Shapes by name: the statusShape* constants in render_status_glyphs.go;
+// TestShaderConstantsMatchGo keeps the values equal.
+const (
+	statusShapeDisc = 0
+	statusShapeBox = 1
+	statusShapeDiamond = 2
+	statusShapeTriangle = 3
+	statusShapeBubble = 4
+	statusShapeShield = 5
+	statusShapeFlame = 6
+	statusShapeHeat = 7
+	statusShapeStar = 8
+	statusShapeLinks = 9
+	statusShapeMelt = 10
+	statusShapeRoot = 11
+	statusShapeHourglass = 12
+	statusShapeHeart = 13
+	statusShapeChevron = 14
+	statusShapeSpore = 15
+	statusShapeSleep = 16
+	statusShapeBolt = 17
+	statusShapeFearEye = 18
+	statusShapeGroundRoot = 19
+	statusShapeEnrageArrow = 20
+)
+
+//include status_motifs.kageinc
+
+func segmentDistance(p, a, b vec2) float {
+	v := b-a
+	return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0,1))
+}
+
+// Each primitive stays attached to its authored path. Measure coverage in
+// final pixels so the lip of a bubble and the bevel of a shard survive Panini.
+func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
+	kind := floor(custom.w)
+	radii := max(custom.xy, vec2(.001))
+	p := src/radii
+	// The motif's turn on screen: the screen X axis in its own coordinates.
+	screenX := dfdx(src)
+	d := length(src) - radii.x
+	paint := color.rgb
+	opacity := color.a
+	if kind == statusShapeBox {
+		// Light one edge of the painted ribbon. Keep the adjoining ends
+		// the same shade, especially around the vines and broken shield.
+		q := abs(src)-radii
+		d = length(max(q,vec2(0)))+min(max(q.x,q.y),0)
+		core := 1.0-smoothstep(.18,1,abs(p.y))
+		lip := 1.0-smoothstep(.18,.66,abs(p.y+.42))
+		paint = paint*(.66+.34*core) + (.27*paint+.075)*lip
+	} else if kind == statusShapeStar {
+		// Four long points and two short crossing glints, in one silhouette.
+		q := abs(p)
+		rays := max(q.x,q.y)+2.60*min(q.x,q.y)-1
+		glints := abs(q.x-q.y)*4.2+max(q.x,q.y)-.57
+		d = min(rays,glints)
+		bevel := smoothstep(-.42,-.08,d)
+		face := mix(paint,vec3(1,1,.94),smoothstep(-.09,.09,p.x*p.y))
+		paint = mix(face,vec3(.66,.34,.055),bevel*.85)
+		opacity = sqrt(opacity)
+	} else if kind == statusShapeDiamond {
+		d = abs(p.x)+abs(p.y)-1
+		// Three cleavage planes share a single raised ridge.
+		ridge := p.x+.19+.24*p.y
+		face := smoothstep(-.04,.04,-ridge)
+		crown := smoothstep(-.06,.06,-p.y-.20-.42*abs(p.x))
+		paint = paint*(.58+.39*face+.27*crown) + .20*(1-smoothstep(.02,.13,abs(ridge)))
+	} else if kind == statusShapeTriangle {
+		bary := vec3(src,1-src.x-src.y)
+		width := max(abs(dfdx(bary))+abs(dfdy(bary)),vec3(0.00001))
+		coverage := clamp(bary/width+vec3(0.5),vec3(0),vec3(1))
+		// One warm bank of sand in each bulb of the turning hourglass.
+		paint *= .78+.28*clamp(bary.x+.75*bary.z,0,1)
+		opacity *= min(coverage.x,min(coverage.y,coverage.z))
+		return vec4(min(paint,vec3(1))*opacity,opacity)
+	} else if kind == statusShapeShield || kind == statusShapeMelt {
+		// Two broken plates share a silhouette. A dry fracture catches light
+		// on its bevel; a molten fracture emits light from inside the metal.
+		side := abs(p.x)
+		outside := max(side+.24*max(p.y+.52,0)-.98,
+			max(-p.y-.99+side*.36,p.y+.55*side-1.03))
+		jag := mix(-.03,-.27,smoothstep(-.84,-.12,p.y))
+		jag = mix(jag,.14,smoothstep(-.12,.13,p.y))
+		jag = mix(jag,-.11,smoothstep(.13,.85,p.y))
+		crack := abs(p.x-jag)
+		d = max(outside,.084-crack)
+		rim := 1-smoothstep(.025,.12,abs(outside+.15))
+		bevel := 1-smoothstep(.10,.24,crack)
+		plane := smoothstep(-.13,.13,-p.x-.30*p.y)
+		sheen := 1-smoothstep(.06,.38,abs(.66*p.x+p.y+.35))
+		rivet := 1-smoothstep(.05,.17,length(vec2(side-.66,p.y+.42)))
+		paint = paint*(.39+.26*plane+.15*sheen) + vec3(.68,.61,.51)*(rim*.86+rivet*.75)
+		if kind == statusShapeMelt {
+			pulse := .84+.16*cos(6.2831853*custom.z*.25+3*p.y)
+			heat := (1-smoothstep(.12,.50,crack))*pulse
+			paint = mix(paint,vec3(1,.39,.025),heat)
+			paint = mix(paint,vec3(1,.92,.43),bevel*pulse)
+		} else {
+			breakLine := segmentDistance(p,vec2(.12,.08),vec2(.61,-.10))
+			paint *= .63+.37*smoothstep(.015,.075,breakLine)
+			paint += vec3(.89,.68,.40)*bevel
+		}
+	} else if kind == statusShapeRoot {
+		d,paint = bindingRoot(p,custom.z)
+	} else if kind == statusShapeGroundRoot {
+		d,paint = creepingRoot(p,custom.z)
+	} else if kind == statusShapeHourglass {
+		var transmission float
+		d,paint,transmission = slowHourglass(p,custom.z,screenX.x/max(length(screenX),.00001))
+		opacity *= transmission
+	} else if kind == statusShapeHeart {
+		lobes := length(vec2(abs(p.x)-.43,p.y+.36))-.52
+		tip := max(abs(p.x)+.77*p.y-.74,-.38-p.y)
+		d = min(lobes,tip)
+		light := 1-smoothstep(.07,.35,length(p-vec2(-.44,-.53)))
+		paint = mix(paint*vec3(.72,.39,.58),paint,smoothstep(-.26,.45,-p.x-.65*p.y))
+		paint += vec3(.46,.55,.44)*light
+	} else if kind == statusShapeChevron {
+		fold := p.y+1.55*abs(p.x)-.62
+		d = max(abs(fold)-(.24+.08*(1-abs(p.x))),abs(p.x)-.95)
+		paint = paint*(.72+.27*smoothstep(-.08,.08,-p.x)) + .28*(1-smoothstep(.03,.17,abs(fold+.16)))
+	} else if kind == statusShapeSpore {
+		wing := length(vec2((abs(p.x)-.47)*1.85,(p.y+.22+.10*sin(custom.z))*1.48))-.83
+		body := length(vec2(p.x*2.7,p.y*1.24))-.94
+		d = min(wing,body)
+		paint = mix(paint*.46,vec3(.95,.88,.44),smoothstep(-.15,.25,body))
+		paint += vec3(.28,.32,.08)*(1-smoothstep(.05,.34,length(p-vec2(-.12,-.45))))
+	} else if kind == statusShapeSleep {
+		top := segmentDistance(p,vec2(-.78,-.75),vec2(.79,-.75))
+		slash := segmentDistance(p,vec2(.79,-.75),vec2(-.79,.73))
+		base := segmentDistance(p,vec2(-.79,.73),vec2(.80,.73))
+		d = min(slash,min(top,base))-.17
+		paint = mix(paint*vec3(.61,.58,.91),vec3(.88,.94,1),1-smoothstep(.045,.16,d+.17))
+	} else if kind == statusShapeBolt {
+		q := vec2(p.x*custom.z,p.y)
+		// Project the old three-segment lightning path into the same tall box.
+		v := vec2(q.x*.43,q.y)
+		a,b,c,e := vec2(-.18,-.94),vec2(-.38,-.067),vec2(.38,-.23),vec2(-.18,.94)
+		dist := min(segmentDistance(v,a,b),min(segmentDistance(v,b,c),segmentDistance(v,c,e)))
+		d = dist-(.041+.030*(1-abs(p.y)))
+		paint = mix(paint*.82,vec3(1,1,.84),1-smoothstep(.012,.052,dist))
+	} else if kind == statusShapeFearEye {
+		d,paint = fearEye(p,radii.y/radii.x,custom.z)
+	} else if kind == statusShapeEnrageArrow {
+		d,paint = enrageArrow(p)
+	} else if kind == statusShapeFlame {
+		// The root rounds out and the tip thins into a leaning lick.
+		y := clamp((1-p.y)*.5,0,1)
+		spine := .58*y*y-.23*sin(4*y)
+		x := (p.x-spine+.07)/(1.13-.91*y)
+		d = length(vec2(x,(p.y-.04)/.95))-1
+		lick := length(vec2((p.x+.43-.13*y)/(.25+.20*(1-y)),(p.y-.18)/.65))-1
+		d = min(d,lick)
+		heat := 1-smoothstep(.14,.93,abs(x+.13))
+		paint = paint*(.76+.31*heat) + vec3(.20,.13,.015)*heat*(1-y)
+		opacity = sqrt(opacity)*smoothstep(0,.07,opacity)
+	} else if kind == statusShapeHeat {
+		d = max(abs(p.x),abs(p.y))-1
+		opacity *= smoothstep(-1,.99,p.y)
+	} else if kind == statusShapeLinks {
+		// The two existing turquoise rings pass over and under one another.
+		left := length(p+vec2(.224,0))-.32
+		right := length(p-vec2(.224,0))-.32
+		near := left
+		far := right
+		if p.y>0 {near,far=right,left}
+		d = min(abs(near)-.050,max(abs(far)-.050,.088-abs(near)))
+		paint *= .80+.38*(1-smoothstep(.008,.050,min(abs(near+.011),abs(far+.011))))
+	} else if kind == statusShapeBubble {
+		// A meniscus catches light on opposite edges of the rising drops.
+		// At subpixel radii the two reflections collapse to one bright seed.
+		r := length(p)
+		rim := smoothstep(.56,.88,r)
+		glint := 1.0-smoothstep(.10,.39,length(p-vec2(-.33,-.42)))
+		lower := rim*smoothstep(.03,.77,p.x*.48+p.y*.76)
+		resolved := smoothstep(.8,2.5,radii.x/max(fwidth(src.x),.001))
+		pool := smoothstep(.06,.25,p.y-.18*p.x*p.x)
+		edge := 1-smoothstep(.025,.15,abs(r-.78))
+		lacquer := paint*(.76+.64*pool+.22*lower)
+		lacquer += mix(paint,vec3(.86,1,.81),.60)*(.71*edge+.32*lower) + vec3(.91,1,.83)*glint
+		paint = mix(paint*1.12,lacquer,resolved)
+		opacity = pow(opacity,.32)*smoothstep(0,.10,opacity)*mix(1.0,.88+.12*max(max(rim,pool),glint),resolved)
+	} else {
+		// Solid motes, seam flakes and the points at the centers of stars.
+		face := 1-smoothstep(.08,1.17,length(p+vec2(.24,.32)))
+		paint = paint*(.75+.39*face)+.09*face
+	}
+	width := max(abs(dfdx(d))+abs(dfdy(d)),0.00001)
+	opacity *= clamp(.5-d/width,0,1)
+	return vec4(min(paint,vec3(1))*opacity,opacity)
+}

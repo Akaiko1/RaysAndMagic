@@ -1,18 +1,36 @@
 package monster
 
 import (
+	"encoding/json"
 	"maps"
 
 	"ugataima/internal/config"
 	"ugataima/internal/status"
 )
 
-// TollState is a toll boss's account (Abilities.Toll): the clock to its next
-// ring, armed by the first booked blow and again by each ring, and the
-// one-shot latch of the "count is full" line. Save-backed.
+// TollState is a toll boss's account (Abilities.Toll): the cooldown each
+// toll arms. Save-backed.
 type TollState struct {
-	Ring status.DualClock `json:"ring,omitzero"`
-	Full bool             `json:"full,omitempty"`
+	Cooldown status.DualClock `json:"cooldown,omitzero"`
+}
+
+// UnmarshalJSON also reads a save from before the toll took a cooldown: its
+// "ring" clock, the time to the chimes' next ring, is the time to the next
+// toll, which rings them. An explicit "cooldown" wins.
+func (s *TollState) UnmarshalJSON(data []byte) error {
+	type stateJSON TollState
+	var decoded struct {
+		stateJSON
+		Ring *status.DualClock `json:"ring"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*s = TollState(decoded.stateJSON)
+	if decoded.Ring != nil && s.Cooldown == (status.DualClock{}) {
+		s.Cooldown = *decoded.Ring
+	}
+	return nil
 }
 
 // JudgmentState is a judgment boss's scale (Abilities.Judgment): each hero's

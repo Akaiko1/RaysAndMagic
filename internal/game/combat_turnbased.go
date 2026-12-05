@@ -812,6 +812,8 @@ func (g *MMGame) tickMonsterTurnStatuses(m *monster.Monster3D, tickTurnStatuses 
 		m.TickAbilityClocks(true)
 		m.TickPoisonTurn(turnBasedPeriodicEffectFrames(g.config.GetTPS())) // Venom-proc cards; ticks regardless of stun
 		m.TickBurnTurn(turnBasedPeriodicEffectFrames(g.config.GetTPS()))   // Drakefang ignite; stacks with poison
+		// The ticks weigh before the turn's blows and the party turn's wear.
+		g.combat.weighMonsterDoT(m)
 		m.TickDebuffs(true)
 		if !m.IsAlive() {
 			// Matches RT: HandleMonsterInteractions skips a monster the parallel

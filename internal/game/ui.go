@@ -67,6 +67,7 @@ const (
 
 // UISystem handles all user interface rendering and logic
 type UISystem struct {
+	statusGlyphs         statusGlyphBatch // Reused by condition effects on party cards.
 	modeDomainIcons      map[string]modeDomainIconCache
 	modeDomainIconShader *ebiten.Shader
 	// The Storage Clerk's collections screen: the surface shader and its

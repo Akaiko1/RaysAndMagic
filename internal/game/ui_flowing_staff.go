@@ -73,7 +73,7 @@ func drawWindUpCharge(screen *ebiten.Image, box layoutRect) {
 // ring closes and both turn the dying-HP red.
 func drawJudgmentWeight(screen *ebiten.Image, box layoutRect, pct int) {
 	x, y := float32(box.x+6), float32(box.y+6)
-	quill, ring := color.Color(color.NRGBA{244, 226, 170, 255}), color.Color(combatMessageGold)
+	quill, ring := color.Color(color.NRGBA{244, 226, 170, 255}), combatMessageGold
 	if pct >= 100 {
 		quill, ring = logDyingHP, logDyingHP
 	}
@@ -83,8 +83,7 @@ func drawJudgmentWeight(screen *ebiten.Image, box layoutRect, pct int) {
 		var arc vector.Path
 		start := -math.Pi / 2
 		arc.Arc(x, y, 5.1, float32(start), float32(start+share*2*math.Pi), vector.Clockwise)
-		op := &vector.DrawPathOptions{AntiAlias: true}
-		op.ColorScale.ScaleWithColor(ring)
+		op := &vector.DrawPathOptions{AntiAlias: true, ColorScale: colorScaleRGBA(ring.RGBA())}
 		uiStrokePath(screen, &arc, &vector.StrokeOptions{Width: 1.3}, op)
 	}
 	uiStrokeLine(screen, x-2.6, y+3.2, x+2.4, y-3.0, .9, quill, true)

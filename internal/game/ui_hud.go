@@ -878,7 +878,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 			if fx.stun {
 				ui.drawCardStunStars(effects, 0, 0, portraitColWidth, panelH)
 			}
-			statusCanvas{dst: effects, x: float64(px - panelX), y: float64(py - panelY), w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.draw(fx.status)
+			statusCanvas{dst: effects, x: float64(px - panelX), y: float64(py - panelY), w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.drawHUD(&ui.statusGlyphs, fx.status)
 			ui.drawCardFlames(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardSparks(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardHealPlus(effects, 0, 0, panelW, panelH, i)
@@ -1123,6 +1123,9 @@ func (ui *UISystem) drawCardHealPlus(screen *ebiten.Image, x, startY, w, h, idx 
 // drawCardPoisonBubbles draws green bubbles drifting up a poisoned member's card
 // (replaces the old flat green tint). Runs continuously while poisoned.
 func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, startY, w, h int) {
+	b := &ui.statusGlyphs
+	b.reset()
+	defer b.flush2D(screen)
 	t := ui.game.uiSeconds()
 	const n = 6
 	for k := 0; k < n; k++ {
@@ -1133,8 +1136,8 @@ func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, startY, w, h 
 		if a < 12 {
 			continue
 		}
-		r := float32(1.5 + 2.2*phase) // swells as it rises
-		uiFillCircle(screen, float32(bx), float32(by), r, color.RGBA{70, 210, 90, a}, true)
+		r := 1.5 + 2.2*phase // swells as it rises
+		b.quad(bx, by, r, r, 1, 0, statusShapeBubble, color.RGBA{70, 210, 90, a})
 	}
 }
 
@@ -1152,14 +1155,16 @@ func hashNoise(seed float64) float64 {
 // embers that float up and wink out. Built to read as real fire, not a recolour
 // of the poison bubbles. Runs continuously while ConditionBurning.
 func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx int) {
+	b := &ui.statusGlyphs
+	b.reset()
+	defer b.flush2D(screen)
 	t := ui.game.uiSeconds()
 	fx, fb, fw, fh := float64(x), float64(startY+h), float64(w), float64(h)
 	salt := float64(idx) * 13.7
 
 	// Flickering warm glow banked along the bottom of the card.
 	glow := uint8(35 + 25*math.Sin(t*36+salt))
-	uiFillRect(screen, float32(x), float32(startY)+float32(fh*0.55), float32(w-2), float32(fh*0.45),
-		color.RGBA{120, 40, 10, glow}, false)
+	b.quad(fx+(fw-2)*.5, fb-fh*.225, (fw-2)*.5, fh*.225, 1, 0, statusShapeHeat, color.RGBA{120, 40, 10, glow})
 
 	const n = 22
 	for k := 0; k < n; k++ {
@@ -1174,16 +1179,16 @@ func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx in
 			continue
 		}
 		py := fb - ph*fh*1.05 - 4
-		base := float32(4 + 5*rise)
+		base := 4 + 5*rise
 		if a := uint8(85 * rise); a > 8 { // outer red glow
-			uiFillCircle(screen, float32(px), float32(py), base*1.7, color.RGBA{200, 30, 0, a}, true)
+			b.quad(px, py, base*1.7, base*1.7, 1, 0, statusShapeFlame, color.RGBA{200, 30, 0, a})
 		}
 		if a := uint8(170 * rise); a > 8 { // orange body
-			uiFillCircle(screen, float32(px), float32(py), base, color.RGBA{255, uint8(40 + 120*rise), 0, a}, true)
+			b.quad(px, py, base, base, 1, 0, statusShapeFlame, color.RGBA{255, uint8(40 + 120*rise), 0, a})
 		}
 		if rise > 0.55 { // hot core, only near the base
 			a := uint8(230 * (rise - 0.55) / 0.45)
-			uiFillCircle(screen, float32(px), float32(py), base*0.5, color.RGBA{255, 240, 170, a}, true)
+			b.quad(px, py, base*.5, base*.5, 1, 0, statusShapeFlame, color.RGBA{255, 240, 170, a})
 		}
 	}
 
@@ -1197,7 +1202,7 @@ func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx in
 		if a < 12 {
 			continue
 		}
-		uiFillCircle(screen, float32(px), float32(py), float32(1+1.5*(1-ph)), color.RGBA{255, 200, 90, a}, true)
+		b.circle(px, py, 1+1.5*(1-ph), color.RGBA{255, 200, 90, a})
 	}
 }
 
@@ -1205,15 +1210,12 @@ func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx in
 // member's portrait head - the classic "seeing stars" daze. Each star orbits,
 // pulses in size/alpha on its own phase, and carries a faint diagonal sparkle.
 func (ui *UISystem) drawCardStunStars(screen *ebiten.Image, x, startY, w, h int) {
+	b := &ui.statusGlyphs
+	b.reset()
+	defer b.flush2D(screen)
 	cx := float64(x) + float64(w)*0.5
 	cy := float64(startY) + float64(h)*0.30 // ring around the upper portrait (head)
-	stunStarGlyphs(ui.game.uiSeconds(), cx, cy, float64(w)*0.42, float64(h)*0.20, 2.5, 3.5,
-		func(x0, y0, x1, y1, width float64, c color.RGBA) {
-			uiStrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), float32(width), c, true)
-		},
-		func(px, py, radius float64, c color.RGBA) {
-			uiFillCircle(screen, float32(px), float32(py), float32(radius), c, true)
-		})
+	b.stunStars(ui.game.uiSeconds(), cx, cy, float64(w)*0.42, float64(h)*0.20, 2.5, 3.5)
 }
 
 // drawPartyProgressionBadgeShadow lifts a badge off the portrait beneath it.

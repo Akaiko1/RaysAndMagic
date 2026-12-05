@@ -1,7 +1,11 @@
 package character
 
 import (
+	"fmt"
 	"iter"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -117,6 +121,63 @@ func StartingRoster(cfg *config.Config) (active, captives, recruits []config.Ros
 		captives = defaultCaptives
 	}
 	return active, captives, cfg.Characters.TavernRecruits
+}
+
+// HeroNameKey is the identity a hero's name gives it. Summons, camp talk and
+// achievements tell heroes apart by name, so no two heroes of a party may share
+// one (RepeatedHeroName).
+func HeroNameKey(name string) string { return strings.ToLower(name) }
+
+// SameHeroName reports whether a and b name one hero, HeroNameKey(a) ==
+// HeroNameKey(b), without building either key: per-tick checks stay
+// allocation-free.
+func SameHeroName(a, b string) bool {
+	for a != "" && b != "" {
+		ra, na := utf8.DecodeRuneInString(a)
+		rb, nb := utf8.DecodeRuneInString(b)
+		if unicode.ToLower(ra) != unicode.ToLower(rb) {
+			return false
+		}
+		a, b = a[na:], b[nb:]
+	}
+	return a == b
+}
+
+// RepeatedHeroName finds the first of names that an earlier one already took
+// (HeroNameKey): the indexes of both, or -1, -1 when every name is its own.
+func RepeatedHeroName(names []string) (first, repeat int) {
+	seen := map[string]int{}
+	for i, name := range names {
+		key := HeroNameKey(name)
+		if j, taken := seen[key]; taken {
+			return j, i
+		}
+		seen[key] = i
+	}
+	return -1, -1
+}
+
+// ValidateRoster checks that every roster hero (StartingRoster: the starting
+// party, the captives and the tavern recruits, one pool) has a name of its own.
+func ValidateRoster(cfg *config.Config) error {
+	active, captives, recruits := StartingRoster(cfg)
+	var paths, names []string
+	for _, group := range []struct {
+		key     string
+		entries []config.RosterEntry
+	}{{"starting_party", active}, {"captives", captives}, {"tavern_recruits", recruits}} {
+		for i, e := range group.entries {
+			path := fmt.Sprintf("characters.%s[%d]", group.key, i)
+			if e.Name == "" {
+				return fmt.Errorf("%s: a roster hero needs a name", path)
+			}
+			paths, names = append(paths, path), append(names, e.Name)
+		}
+	}
+	if first, repeat := RepeatedHeroName(names); repeat >= 0 {
+		return fmt.Errorf("%s: name %q is already %s's %q; every roster hero needs its own name (case-insensitive)", paths[repeat], names[repeat], paths[first], names[first])
+	}
+	return nil
 }
 
 // LeftoverHero is a benched hero awaiting assignment to the jail or the tavern
@@ -285,6 +346,41 @@ func (p *Party) Heroes() iter.Seq[*MMCharacter] {
 			}
 		}
 	}
+}
+
+// SavedHero is the hero a saved trap or spell field belongs to: the one with
+// ActorID id, nil for none. A save from before the ID (id 0) names the hero,
+// and the owner is the one the build that wrote it gave a trap: the last hero
+// of that name in the party and the reserve, else a captive of that name.
+func (p *Party) SavedHero(id uint64, name string) *MMCharacter {
+	if p == nil {
+		return nil
+	}
+	if id != 0 {
+		for ch := range p.Heroes() {
+			if ch.ActorID == id {
+				return ch
+			}
+		}
+		return nil
+	}
+	if name == "" {
+		return nil
+	}
+	for _, tier := range [][][]*MMCharacter{{p.Members, p.Reserve}, {p.Captive}} {
+		var last *MMCharacter
+		for _, roster := range tier {
+			for _, ch := range roster {
+				if ch != nil && ch.Name == name {
+					last = ch
+				}
+			}
+		}
+		if last != nil {
+			return last
+		}
+	}
+	return nil
 }
 
 // walkOwned is the one list of places a party item lives: the shared bag,

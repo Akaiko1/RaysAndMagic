@@ -61,7 +61,7 @@ func TestApproachWeaponActions(t *testing.T) {
 				strong.FramesLeft = 2 * z.FramesLeft
 				g.persistentDamageZones = []PersistentDamageZone{strong}
 				if restored {
-					g.persistentDamageZones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(g.persistentDamageZones), strong.MapKey)
+					g.persistentDamageZones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(g.persistentDamageZones), strong.MapKey, g.party)
 				}
 				g.combat.EquipmentMeleeAttack()
 				if len(g.persistentDamageZones) != 1 || g.persistentDamageZones[0].TickDamage != 100 {

@@ -218,6 +218,8 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				ArmorMelt:               mon.ArmorMelt.Saved(),
 				BurnFramesRemaining:     mon.BurnFramesRemaining,
 				BurnTickTimer:           burnTickTimer,
+				PoisonBy:                mon.PoisonBy,
+				BurnBy:                  mon.BurnBy,
 				TrapVolleyCD:            mon.TrapVolleyCD.Saved(),
 				Telegraph:               mon.Telegraph.Clone(),
 				SlowPct:                 mon.SlowPct,

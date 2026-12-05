@@ -217,7 +217,8 @@ func (g *MMGame) updatePlayerProfile(now time.Time) {
 
 }
 
-// Authored hero names identify roster members (classes are not unique).
+// Authored hero names (character.SameHeroName) identify roster members
+// (classes are not unique).
 // Benched and captive heroes are deliberately absent from this observation.
 func (g *MMGame) recordProfileActiveHeroes() {
 	d := &g.playerProfile.Data
@@ -230,7 +231,7 @@ func (g *MMGame) recordProfileActiveHeroes() {
 		for _, hero := range group {
 			total++
 			for _, member := range g.party.Members {
-				if member != nil && member.Name == hero.Name {
+				if member != nil && character.SameHeroName(member.Name, hero.Name) {
 					d.AchievementHeroes[hero.Name] = true
 					break
 				}

@@ -146,9 +146,9 @@ type campTalkLine struct {
 
 var globalCampTalk *campTalkCatalog
 
-// campHeroKey is a hero's key in camp talk: the roster name, lowercased.
+// campHeroKey is a hero's key in camp talk (character.HeroNameKey).
 func campHeroKey(c *character.MMCharacter) string {
-	return strings.ToLower(c.Name)
+	return character.HeroNameKey(c.Name)
 }
 
 // LoadCampTalk loads assets/camp_talk.yaml; the story events and the captain
@@ -192,11 +192,9 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 	cat.pronouns, cat.classes = map[string]string{}, map[string]string{}
 	cat.pronounSets = cfg.Characters.PronounSets
 	longest := 0
+	// Every roster hero has a name of its own (character.ValidateRoster).
 	for _, e := range slices.Concat(active, captives, recruits) {
-		key := strings.ToLower(e.Name)
-		if _, dup := cat.pronouns[key]; dup {
-			return bad("voices", "two roster heroes share the name %q", e.Name)
-		}
+		key := character.HeroNameKey(e.Name)
 		if _, ok := cat.pronounSets[e.Pronouns]; !ok {
 			return bad("voices", "roster hero %q names no set of config.yaml characters.pronoun_sets", e.Name)
 		}

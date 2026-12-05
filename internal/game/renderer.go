@@ -63,9 +63,10 @@ type standeeKeyNameParts struct {
 
 // Renderer handles all 3D rendering functionality
 type Renderer struct {
-	statusGlyphs     worldStatusBatch
-	worldBadgeImages map[worldBadgeKey]*ebiten.Image
-	floorPreparation *floorPreparation
+	statusGlyphs       statusGlyphBatch
+	statusGlyphsWarmed bool
+	worldBadgeImages   map[worldBadgeKey]*ebiten.Image
+	floorPreparation   *floorPreparation
 
 	rangedPoser              rangedPoser
 	rangedSunFlame           rangedSunFlameRenderer
@@ -333,6 +334,10 @@ type Renderer struct {
 	weaponOrbShader      *ebiten.Shader
 	spellBodyShader      *ebiten.Shader
 	zonePlumeShader      *ebiten.Shader
+	// firePlumeOpts draws every fire plume; firePlumeShape backs its
+	// BurnShape uniform (burningShape).
+	firePlumeOpts        ebiten.DrawTrianglesShaderOptions
+	firePlumeShape       [40]float32
 	fireNoise            *ebiten.Image
 	weaponBodyShader     *ebiten.Shader
 	relicMaterialShader  *ebiten.Shader
@@ -4439,7 +4444,7 @@ const poisonBubbleSeconds = 0.6
 // takes its own wall test: behind a low wall only those above its top show.
 func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, depth, phase float64) {
 	r.statusGlyphs.reset()
-	defer r.statusGlyphs.flush(screen)
+	defer r.statusGlyphs.flushWorld(screen)
 	t := r.game.worldSeconds() + phase
 	const n = 6
 	w := spriteSize * 0.5
@@ -4456,7 +4461,7 @@ func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY,
 		if !r.cueSpanVisible(depth, bx, 2*float64(rad), by+float64(rad), false) {
 			continue
 		}
-		r.statusGlyphs.circle(bx, by, float64(rad), color.RGBA{70, 210, 90, a})
+		r.statusGlyphs.quad(bx, by, float64(rad), float64(rad), 1, 0, statusShapeBubble, color.RGBA{70, 210, 90, a})
 	}
 }
 
@@ -4467,13 +4472,9 @@ func (r *Renderer) drawMonsterBurnFlames(screen *ebiten.Image, s UnifiedSpriteRe
 	tile := float64(r.game.config.GetTileSize())
 	maxDepth := monsterFlameMaxDepth(tile)
 	salt := monsterFXSalt(s.monster.ID)
-	rx, ry := -math.Sin(r.game.camera.Angle), math.Cos(r.game.camera.Angle)
-	for i := 0; i < monsterFlameColumns; i++ {
-		off := ((float64(i)+0.5)/float64(monsterFlameColumns) - 0.5) * tile * .5
-		r.drawFirePlume(screen, s.monsterRenderX+rx*off, s.monsterRenderY+ry*off,
-			.16, auraRiseFraction*monsterFlameRiseMultiplier, maxDepth, flameBaseAlpha,
-			flameCoreColor, salt, i, firePlumeTongues)
-	}
+	r.drawFirePlume(screen, s.monsterRenderX, s.monsterRenderY,
+		monsterFlameHalfWidth, auraRiseFraction*monsterFlameRiseMultiplier, maxDepth, flameBaseAlpha,
+		flameCoreColor, salt, 0, firePlumeBurning)
 }
 
 // fxSaltSeconds is one step of a monsterFXSalt phase offset: one tick of the
@@ -4520,17 +4521,14 @@ func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRen
 		return
 	}
 	r.statusGlyphs.reset()
-	defer r.statusGlyphs.flush(screen)
-	stunStarGlyphs(r.game.worldSeconds()+phase, centerX, cy, rx, ry, armBase, armTwinkle,
-		r.statusGlyphs.line, r.statusGlyphs.circle)
+	defer r.statusGlyphs.flushWorld(screen)
+	r.statusGlyphs.stunStars(r.game.worldSeconds()+phase, centerX, cy, rx, ry, armBase, armTwinkle)
 }
 
-// stunStarGlyphs is the dazed ring the portrait card and the world share:
+// stunStars is the dazed ring the portrait card and the world share:
 // five four-point stars orbit the ellipse at time t (seconds), each twinkling on its
-// own phase with a faint diagonal sparkle. line and dot draw in the caller's
-// primitives.
-func stunStarGlyphs(t, cx, cy, rx, ry, armBase, armTwinkle float64,
-	line func(x0, y0, x1, y1, width float64, c color.RGBA), dot func(x, y, radius float64, c color.RGBA)) {
+// own phase with a faint diagonal sparkle.
+func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, armBase, armTwinkle float64) {
 	const n = 5
 	for k := 0; k < n; k++ {
 		ang := t*7.2 + 2*math.Pi*float64(k)/float64(n)
@@ -4540,13 +4538,7 @@ func stunStarGlyphs(t, cx, cy, rx, ry, armBase, armTwinkle float64,
 		a := uint8(120 + 135*tw)
 		arm := armBase + armTwinkle*tw
 		col := color.RGBA{255, 240, 120, a}
-		line(sx-arm, sy, sx+arm, sy, 1.5, col)
-		line(sx, sy-arm, sx, sy+arm, 1.5, col)
-		d := arm * 0.6
-		spark := color.RGBA{255, 255, 200, uint8(a / 2)}
-		line(sx-d, sy-d, sx+d, sy+d, 1, spark)
-		line(sx-d, sy+d, sx+d, sy-d, 1, spark)
-		dot(sx, sy, 1.2, color.RGBA{255, 255, 230, a})
+		b.quad(sx, sy, arm, arm, 1, 0, statusShapeStar, col)
 	}
 }
 
@@ -4896,14 +4888,58 @@ const (
 // while its glow or hand offset can still reach the view, as a view-width share.
 const projectileViewMargin = .2
 
-// wallHides reports whether the nearest wall in screen column x hides a point
-// at depth whose screen Y is y: only below that wall's top, and only once the
-// point lies more than slack beyond the wall.
-func (g *MMGame) wallHides(x int, depth, slack, y float64) bool {
-	if x < 0 || x >= len(g.depthBuffer) || depth <= g.depthBuffer[x]+slack {
-		return false
+// visibleColumnRuns calls run(a, b) for each maximal run of screen columns
+// a..b-1 in [lo, end) that visible accepts (columnLimitRuns).
+func visibleColumnRuns(lo, end int, visible func(x int) bool, run func(a, b int)) {
+	columnLimitRuns(lo, end, func(x int) float64 {
+		if visible(x) {
+			return math.Inf(1)
+		}
+		return math.Inf(-1)
+	}, func(a, b int, _ float64) { run(a, b) })
+}
+
+// columnLimitRuns calls run(a, b, limit) for each maximal run of screen
+// columns a..b-1 in [lo, end) that share one limit, the screen Y a piece shows
+// above in that column (+Inf: all of it), and skips columns limited to -Inf:
+// the one splitter of a depth-clipped span into the pieces worth drawing.
+func columnLimitRuns(lo, end int, limit func(x int) float64, run func(a, b int, limit float64)) {
+	start, runLimit := -1, 0.
+	for x := lo; x <= end; x++ {
+		l := math.Inf(-1)
+		if x < end {
+			l = limit(x)
+		}
+		if start >= 0 && l == runLimit {
+			continue
+		}
+		if start >= 0 {
+			run(start, x, runLimit)
+		}
+		start, runLimit = -1, l
+		if !math.IsInf(l, -1) {
+			start = x
+		}
 	}
-	return x >= len(g.wallTopBuffer) || y >= g.wallTopBuffer[x]
+}
+
+// wallHides reports whether the nearest wall in screen column x hides a point
+// at depth whose screen Y is y (wallLimit).
+func (g *MMGame) wallHides(x int, depth, slack, y float64) bool {
+	return y >= g.wallLimit(x, depth, slack)
+}
+
+// wallLimit is the screen Y from which the nearest wall in screen column x
+// hides a point at depth: that wall's top once the point lies more than slack
+// beyond the wall, +Inf while it does not.
+func (g *MMGame) wallLimit(x int, depth, slack float64) float64 {
+	if x < 0 || x >= len(g.depthBuffer) || depth <= g.depthBuffer[x]+slack {
+		return math.Inf(1)
+	}
+	if x >= len(g.wallTopBuffer) {
+		return math.Inf(-1)
+	}
+	return g.wallTopBuffer[x]
 }
 
 // projectileProjection bundles the camera-space projection of a point-like

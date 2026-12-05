@@ -514,6 +514,7 @@ func TestBenchCatalogFailsOnTypos(t *testing.T) {
 	member := "{name: Sora, class: monk, levels: {15: {}}}"
 	for _, body := range []string{
 		"levels: [15]\nparties: {p: {members: [" + member + "], cardz: {}}}",
+		"levels: [15]\nparties: {p: {members: [" + member + ", {name: SORA, class: monk, levels: {15: {}}}]}}",
 		"levels: [15]\nparties: {p: {members: [{name: Sora, class: monster, levels: {15: {}}}]}}",
 		"levels: [15, 20]\nparties: {p: {members: [" + member + "]}}",
 		"levels: [20]\nparties: {p: {members: [{name: Sora, class: monk, levels: {15: {}, 20: {}}}]}}",

@@ -181,28 +181,19 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 		b.DstY = float32(bottom)
 		return v, b
 	}
-	start := -1
-	for x := lo; x <= hi+1; x++ {
-		visible := false
-		if x <= hi {
-			inv := edge.inv0 + (math.Max(sx0, math.Min(sx1, float64(x)+0.5))-edge.left)*edge.invStep
-			depth := 1 / inv
-			visible = !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x])
-			floorRise := r.game.viewFocal() * eyeHeightTiles * edge.tileSize * inv
-			visible = visible && r.game.viewHorizon()+floorRise*(1-edge.riseFraction) < float64(height)
-		}
-		if start >= 0 && !visible {
-			lt, lb := vertex(math.Max(float64(start), sx0))
-			rt, rb := vertex(math.Min(float64(x), sx1))
-			base := uint32(len(verts))
-			verts = append(verts, lt, rt, lb, rb)
-			indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
-			start = -1
-		}
-		if start < 0 && visible {
-			start = x
-		}
-	}
+	visibleColumnRuns(lo, hi+1, func(x int) bool {
+		inv := edge.inv0 + (math.Max(sx0, math.Min(sx1, float64(x)+0.5))-edge.left)*edge.invStep
+		depth := 1 / inv
+		floorRise := r.game.viewFocal() * eyeHeightTiles * edge.tileSize * inv
+		return !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x]) &&
+			r.game.viewHorizon()+floorRise*(1-edge.riseFraction) < float64(height)
+	}, func(a, b int) {
+		lt, lb := vertex(math.Max(float64(a), sx0))
+		rt, rb := vertex(math.Min(float64(b), sx1))
+		base := uint32(len(verts))
+		verts = append(verts, lt, rt, lb, rb)
+		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
+	})
 	r.auraCurtainVerts, r.auraCurtainIndices = verts, indices
 }
 

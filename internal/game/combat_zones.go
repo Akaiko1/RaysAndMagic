@@ -28,6 +28,9 @@ type PersistentDamageZone struct {
 	TickDamage     int
 	TrueTickDamage int
 	ResistPierce   int // snapshotted from the caster's school mastery
+	// Caster is the hero who laid the field, nil when that hero is gone: its
+	// damage is that hero's (a judgment boss weighs it). Saved by its ActorID.
+	Caster         *character.MMCharacter
 	IntervalFrames int // RT damage cadence
 	tickCounter    int // frames since last RT tick
 	// AxisX/AxisY is the unit vector a WALL zone runs along (Firewall). Zero for
@@ -96,6 +99,7 @@ func (cs *CombatSystem) castPersistentDamageZone(spellID spells.SpellID, def spe
 		TickDamage:     tickParts.Normal,
 		TrueTickDamage: tickParts.True,
 		ResistPierce:   cs.spellResistPierce(caster, string(spellID)),
+		Caster:         caster,
 		IntervalFrames: interval,
 	}
 
@@ -476,17 +480,13 @@ func (cs *CombatSystem) damageZoneMonstersIn(spellID string, coverage, view []*P
 			raw.Normal = raw.Normal * def.ZoneEdgeDamagePercent / 100
 			raw.True = raw.True * def.ZoneEdgeDamagePercent / 100
 		}
-		parts, _, _ := cs.spellPartsWithOutgoingBuff(
-			raw,
-			damageTypeStr,
-		)
-		attack := cs.newPartyMonsterAttack(parts.Normal, parts.True, damageTypeStr, z.ResistPierce, nil, zoneSourceName(spellID), false, true, false)
+		attack := cs.spellAttack(z.Caster, spellID, raw, z.ResistPierce)
 		cs.reportIndirectHit(m, cs.applyPartyMonsterAttack(m, attack).DealtDamage, zoneSourceName(spellID), damageTypeStr)
 		if damageTypeStr == damagecalc.Water.String() {
 			cs.game.spawnSteamPuff(m.X, m.Y) // scalding steam keeps its own puff
 		}
 		if def != nil && def.ZoneBurnSeconds > 0 && m.IsAlive() {
-			cs.afflictMonster(m, monsterBurn, cs.game.framesForSeconds(def.ZoneBurnSeconds), logToneGood, false)
+			cs.afflictMonster(m, z.Caster, monsterBurn, cs.game.framesForSeconds(def.ZoneBurnSeconds), logToneGood, false)
 		}
 		cs.finishIndirectKill(m)
 	}
@@ -665,6 +665,8 @@ type PersistentDamageZoneSave struct {
 	TickDamage     int     `json:"tick_damage"`
 	TrueTickDamage int     `json:"true_tick_damage,omitempty"`
 	ResistPierce   int     `json:"resist_pierce,omitempty"`
+	CasterID       uint64  `json:"caster_id,omitempty"` // the casting hero's ActorID
+	Caster         string  `json:"caster,omitempty"`    // its name, read from saves without caster_id
 	IntervalFrames int     `json:"interval_frames" ticks:"frames"`
 	TickCounter    int     `json:"tick_counter,omitempty" ticks:"frames"`
 	AxisX          float64 `json:"axis_x,omitempty"`
@@ -683,13 +685,16 @@ func buildPersistentDamageZoneSaves(zones []PersistentDamageZone) []PersistentDa
 			IntervalFrames: z.IntervalFrames, TickCounter: z.tickCounter,
 			AxisX: z.AxisX, AxisY: z.AxisY,
 		}
+		if z.Caster != nil {
+			out[i].CasterID, out[i].Caster = relicActorID(z.Caster), z.Caster.Name
+		}
 	}
 	return out
 }
 
 // restorePersistentDamageZones rebuilds zones from a save; legacy entries without a map
 // are pinned to the map the save was made on (same migration as loot bags).
-func restorePersistentDamageZones(saves []PersistentDamageZoneSave, saveMapKey string) []PersistentDamageZone {
+func restorePersistentDamageZones(saves []PersistentDamageZoneSave, saveMapKey string, party *character.Party) []PersistentDamageZone {
 	if len(saves) == 0 {
 		return nil
 	}
@@ -702,7 +707,7 @@ func restorePersistentDamageZones(saves []PersistentDamageZoneSave, saveMapKey s
 		out[i] = PersistentDamageZone{
 			SpellID: s.SpellID, FieldID: s.FieldID, MapKey: mapKey, X: s.X, Y: s.Y, Radius: s.Radius,
 			FramesLeft: s.FramesLeft, TickDamage: s.TickDamage, TrueTickDamage: s.TrueTickDamage, ResistPierce: s.ResistPierce,
-			IntervalFrames: s.IntervalFrames, tickCounter: s.TickCounter,
+			Caster: party.SavedHero(s.CasterID, s.Caster), IntervalFrames: s.IntervalFrames, tickCounter: s.TickCounter,
 			AxisX: s.AxisX, AxisY: s.AxisY,
 		}
 	}

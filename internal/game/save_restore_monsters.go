@@ -171,6 +171,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				}
 				m.ArmorMelt.Restore(ms.ArmorMelt)
 				m.BurnFramesRemaining = ms.BurnFramesRemaining
+				m.PoisonBy, m.BurnBy = ms.PoisonBy, ms.BurnBy
 				m.RestoreDoTTickTimers(ms.PoisonTickTimer, ms.BurnTickTimer)
 				m.TrapVolleyCD = savedClock(ms.TrapVolleyCD, status.DualClock{Frames: ms.TrapVolleyCDFrames, Turns: ms.TrapVolleyTurnCD, Rate: ms.TrapVolleyCDRate})
 				m.Telegraph = ms.Telegraph.Clone()
