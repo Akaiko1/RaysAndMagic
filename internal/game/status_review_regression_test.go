@@ -243,26 +243,28 @@ func TestCardMoveBurstObstacles(t *testing.T) {
 
 func TestStatusReviewBatchedGeometry(t *testing.T) {
 	for _, size := range []float64{47, 112, 800} {
-		b := &statusPathBatch{}
-		c := statusCanvas{w: size, h: size, clock: 42, batch: b}
-		c.build(visualRoot)
-		if b.used > 14 {
-			t.Fatalf("root uses %d paths at %v pixels, want at most 14", b.used, size)
-		}
+		var b statusGlyphBatch
+		// The canvas sits one width in from the screen's left edge, so every
+		// motif, edge pieces included, lands on depth-buffer columns.
+		c := statusCanvas{x: size, w: size, h: size, clock: 42, glyphs: &b}
 		for _, e := range statusVisualCatalog {
-			b.used = 0
+			b.reset()
 			c.build(e.flag)
 			// Badges ride above the head; every other motif paints geometry.
-			if badge := e.flag&statusBadgeVisuals != 0; badge != (b.used == 0) {
-				t.Fatalf("%s: badge=%v but %d paths", e.key, badge, b.used)
+			if badge := e.flag&statusBadgeVisuals != 0; badge != (len(b.vertices) == 0) {
+				t.Fatalf("%s at %v pixels: badge=%v but %d vertices", e.key, size, badge, len(b.vertices))
 			}
 		}
-		hide := &MMGame{depthBuffer: make([]float64, int(size)+2)} // an indoor wall nearer in every column
+		hide := &MMGame{depthBuffer: make([]float64, 3*int(size)+4)} // an indoor wall nearer in every column
 		c.occluder = statusOccluder{r: &Renderer{game: hide}, depth: 1}
-		b.used = 0
-		c.build(visualRoot | visualSlow | visualCharm)
-		if b.used != 0 {
-			t.Fatal("occluded geometry entered batch")
+		b.reset()
+		var all statusVisuals
+		for _, e := range statusVisualCatalog {
+			all |= e.flag
+		}
+		c.build(all)
+		if len(b.vertices) != 0 || len(b.indices) != 0 {
+			t.Fatalf("at %v pixels: occluded geometry entered the batch: %d vertices", size, len(b.vertices))
 		}
 	}
 }

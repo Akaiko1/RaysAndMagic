@@ -3158,11 +3158,10 @@ func (cs *CombatSystem) jamMonster(m *monsterPkg.Monster3D, seconds int) {
 }
 
 // weaponVictimMultiplier is a weapon's multiplier for the victim's state:
-// stunned (Gladius), still fresh (Mainspring Pike), its HP share above the
-// wielder's (Sandglass Khopesh; wielderMaxHP 0 = no wielder), or, on the
-// landed primary hit whose rider counts the marks, the hour struck (Minute
-// Hand).
-func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Monster3D, primaryHit bool, wielderHP, wielderMaxHP int) float64 {
+// stunned (Gladius), still fresh (Mainspring Pike), its remaining HP share
+// (Sandglass Khopesh), or, on the landed primary hit whose rider counts the
+// marks, the hour struck (Minute Hand).
+func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Monster3D, primaryHit bool) float64 {
 	mult := weaponStunnedBonusMultiplier(def, m)
 	if def == nil || m == nil {
 		return mult
@@ -3170,11 +3169,9 @@ func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Mo
 	if def.FreshTargetMinHPPct > 0 && m.MaxHitPoints > 0 && m.HitPoints*100 >= m.MaxHitPoints*def.FreshTargetMinHPPct {
 		mult *= def.FreshTargetMultiplier
 	}
-	if def.HPGapDamagePct > 0 && m.MaxHitPoints > 0 && wielderMaxHP > 0 {
-		gap := float64(m.HitPoints)/float64(m.MaxHitPoints) - float64(max(0, wielderHP))/float64(wielderMaxHP)
-		if gap > 0 {
-			mult *= 1 + float64(def.HPGapDamagePct)/100*gap
-		}
+	if def.TargetHPDamagePct > 0 && m.MaxHitPoints > 0 {
+		share := min(1, max(0, float64(m.HitPoints)/float64(m.MaxHitPoints)))
+		mult *= 1 + float64(def.TargetHPDamagePct)/100*share
 	}
 	if primaryHit && def.HourStrikeMarks > 0 && m.HourMarks >= def.HourStrikeMarks-1 {
 		mult *= def.HourStrikeMultiplier
@@ -4072,7 +4069,7 @@ func (cs *CombatSystem) strikeMonsterPacketFor(
 	}
 	hp := target.HitPoints
 	outcome := cs.landMonsterOnMonster(attacker, target, monsterOnMonsterHit{
-		packet: packet, opts: cs.monsterWeaponDamageOptions(weaponDef, attacker, target, isRanged),
+		packet: packet, opts: cs.monsterWeaponDamageOptions(weaponDef, target, isRanged),
 		canDodge: canDodge, grazesDodge: grazesDodge, kind: kind, evades: uitext.Text("combat.noun.attack"), riders: true, critical: critical,
 	})
 	return outcome == monsterHitStruck && target.HitPoints < hp

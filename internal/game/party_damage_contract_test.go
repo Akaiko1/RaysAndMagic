@@ -456,6 +456,11 @@ func TestAuthoredSingleTargetWeaponsUseDesignation(t *testing.T) {
 			chance := def.DisintegrateChance
 			def.DisintegrateChance = 0
 			t.Cleanup(func() { def.DisintegrateChance = chance })
+			// The Sandglass Khopesh reads any HP share, wounded or not; its rider
+			// has its own table (TestSandglassKhopeshScalesWithTargetHP).
+			targetHP := def.TargetHPDamagePct
+			def.TargetHPDamagePct = 0
+			t.Cleanup(func() { def.TargetHPDamagePct = targetHP })
 			// First-hit riders are separate resisted impacts, not part of the
 			// designated weapon packet. In particular they must not double.
 			firstHitBonus := 0

@@ -158,7 +158,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 	// this hit only, never on the splash.
 	packet := singleMonsterDamagePacket(parts, dmgTypeStr, 0)
 	if cs.landMonsterOnMonster(srcMonster, target, monsterOnMonsterHit{
-		packet: packet, source: sourceName, opts: cs.monsterWeaponDamageOptions(weaponDef, srcMonster, target, true),
+		packet: packet, source: sourceName, opts: cs.monsterWeaponDamageOptions(weaponDef, target, true),
 		canDodge: true, grazesDodge: grazesDodge, disintegrate: disintegrateChance, spellID: spellFx,
 		kind: damageLogBolt, evades: uitext.Text("combat.noun.bolt"), riders: true, critical: crit,
 	}) != monsterHitStruck {

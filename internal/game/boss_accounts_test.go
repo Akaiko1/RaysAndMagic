@@ -1119,7 +1119,7 @@ func TestFallenHeroTakesNoFurtherHit(t *testing.T) {
 	}
 }
 
-// Sekhat Card: an enemy hit on the hero with the lowest HP share loses 10%;
+// Sekhat Card: an enemy hit on the hero with the lowest HP share loses half;
 // tied heroes are all guarded, a hero down does not count, and damage with
 // no attacker is untouched.
 func TestSekhatCardGuardsTheWeakest(t *testing.T) {
@@ -1130,10 +1130,10 @@ func TestSekhatCardGuardsTheWeakest(t *testing.T) {
 		source bool
 		want   int
 	}{
-		{name: "lowest share", hp: []int{300, 500, 800, 1000}, target: 0, source: true, want: 90},
+		{name: "lowest share", hp: []int{300, 500, 800, 1000}, target: 0, source: true, want: 50},
 		{name: "not the lowest", hp: []int{300, 500, 800, 1000}, target: 1, source: true, want: 100},
-		{name: "tied lowest", hp: []int{300, 300, 800, 1000}, target: 1, source: true, want: 90},
-		{name: "a hero down does not count", hp: []int{0, 500, 800, 1000}, target: 1, source: true, want: 90},
+		{name: "tied lowest", hp: []int{300, 300, 800, 1000}, target: 1, source: true, want: 50},
+		{name: "a hero down does not count", hp: []int{0, 500, 800, 1000}, target: 1, source: true, want: 50},
 		{name: "no attacker", hp: []int{300, 500, 800, 1000}, target: 0, want: 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1245,20 +1245,20 @@ func TestOldTallyCardPutsOffAKnockout(t *testing.T) {
 	}
 }
 
-// Sandglass Khopesh: a hit deals more the higher the target's HP share stands
-// over the wielder's - +50% damage for each full share of the gap - and never
-// less than a plain hit. A monster wielding one reads its own HP the same way.
-func TestSandglassKhopeshReadsTheHPGap(t *testing.T) {
+// Sandglass Khopesh: a hit deals up to double, in step with the target's
+// remaining HP share - x2 on a full target, x1.5 at half - whatever the
+// wielder's own HP. A monster wielding one reads its target the same way.
+func TestSandglassKhopeshScalesWithTargetHP(t *testing.T) {
 	cs, hero := clockworkHero(t, false)
 	hero.MaxHitPoints = 1000
 	for _, tc := range []struct {
 		heroPct, targetPct, want int
 	}{
-		{100, 100, 100},
-		{50, 100, 125},
-		{20, 100, 140},
-		{60, 60, 100},
-		{100, 40, 100},
+		{100, 100, 200},
+		{20, 100, 200}, // the wielder's HP no longer matters
+		{100, 50, 150},
+		{100, 25, 125},
+		{100, 1, 101},
 	} {
 		hero.HitPoints = 10 * tc.heroPct
 		m := mkTestMonster("Target", 100000)
@@ -1269,14 +1269,20 @@ func TestSandglassKhopeshReadsTheHPGap(t *testing.T) {
 			t.Errorf("wielder at %d%%, target at %d%%: dealt %d, want %d", tc.heroPct, tc.targetPct, got, tc.want)
 		}
 	}
+	// The neighbour: an Iron Sword on the same full target stays a plain hit.
+	m := mkTestMonster("Target", 100000)
+	cs.ApplyDamageToMonster(m, 100, testWeapon("Iron Sword"), false)
+	if got := 100000 - m.HitPoints; got != 100 {
+		t.Errorf("an Iron Sword on a full target dealt %d, want 100", got)
+	}
 	def, _, ok := config.GetWeaponDefinitionByName("Sandglass Khopesh")
 	if !ok {
 		t.Fatal("no Sandglass Khopesh in the catalog")
 	}
-	wielder, target := mkTestMonster("Wielder", 1000), mkTestMonster("Target", 1000)
-	wielder.HitPoints = 500
-	if got := cs.monsterWeaponDamageOptions(def, wielder, target, false).PostArmorNormal(100); got != 125 {
-		t.Fatalf("a monster at half HP on a fresh target deals %d, want 125", got)
+	target := mkTestMonster("Target", 1000)
+	target.HitPoints = 500
+	if got := cs.monsterWeaponDamageOptions(def, target, false).PostArmorNormal(100); got != 150 {
+		t.Fatalf("a monster's khopesh on a half-HP target deals %d, want 150", got)
 	}
 }
 

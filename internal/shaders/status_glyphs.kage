@@ -7,24 +7,23 @@ const (
 	statusShapeDisc = 0
 	statusShapeBox = 1
 	statusShapeDiamond = 2
-	statusShapeTriangle = 3
-	statusShapeBubble = 4
-	statusShapeShield = 5
-	statusShapeFlame = 6
-	statusShapeHeat = 7
-	statusShapeStar = 8
-	statusShapeLinks = 9
-	statusShapeMelt = 10
-	statusShapeRoot = 11
-	statusShapeHourglass = 12
-	statusShapeHeart = 13
-	statusShapeChevron = 14
-	statusShapeSpore = 15
-	statusShapeSleep = 16
-	statusShapeBolt = 17
-	statusShapeFearEye = 18
-	statusShapeGroundRoot = 19
-	statusShapeEnrageArrow = 20
+	statusShapeBubble = 3
+	statusShapeShield = 4
+	statusShapeFlame = 5
+	statusShapeHeat = 6
+	statusShapeStar = 7
+	statusShapeLinks = 8
+	statusShapeMelt = 9
+	statusShapeRoot = 10
+	statusShapeHourglass = 11
+	statusShapeHeart = 12
+	statusShapeChevron = 13
+	statusShapeSpore = 14
+	statusShapeSleep = 15
+	statusShapeBolt = 16
+	statusShapeFearEye = 17
+	statusShapeGroundRoot = 18
+	statusShapeEnrageArrow = 19
 )
 
 //include status_motifs.kageinc
@@ -70,14 +69,6 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 		face := smoothstep(-.04,.04,-ridge)
 		crown := smoothstep(-.06,.06,-p.y-.20-.42*abs(p.x))
 		paint = paint*(.58+.39*face+.27*crown) + .20*(1-smoothstep(.02,.13,abs(ridge)))
-	} else if kind == statusShapeTriangle {
-		bary := vec3(src,1-src.x-src.y)
-		width := max(abs(dfdx(bary))+abs(dfdy(bary)),vec3(0.00001))
-		coverage := clamp(bary/width+vec3(0.5),vec3(0),vec3(1))
-		// One warm bank of sand in each bulb of the turning hourglass.
-		paint *= .78+.28*clamp(bary.x+.75*bary.z,0,1)
-		opacity *= min(coverage.x,min(coverage.y,coverage.z))
-		return vec4(min(paint,vec3(1))*opacity,opacity)
 	} else if kind == statusShapeShield || kind == statusShapeMelt {
 		// Two broken plates share a silhouette. A dry fracture catches light
 		// on its bevel; a molten fracture emits light from inside the metal.

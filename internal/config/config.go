@@ -245,8 +245,8 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	if w.FreshTargetMinHPPct > 0 {
 		lines = append(lines, uitext.Text("weapon.fresh_target", NumberText(w.FreshTargetMultiplier), w.FreshTargetMinHPPct))
 	}
-	if w.HPGapDamagePct > 0 {
-		lines = append(lines, uitext.Text("weapon.hp_gap", w.HPGapDamagePct))
+	if w.TargetHPDamagePct > 0 {
+		lines = append(lines, uitext.Text("weapon.target_hp", w.TargetHPDamagePct))
 	}
 	if w.JamSeconds > 0 {
 		lines = append(lines, uitext.Text("weapon.jam", w.JamSeconds, CombatRoundSeconds/w.JamSeconds))
@@ -2307,9 +2307,9 @@ type WeaponDefinitionConfig struct {
 	// HP deal FreshTargetMultiplier (Mainspring Pike).
 	FreshTargetMinHPPct   int     `yaml:"fresh_target_min_hp_pct,omitempty"`
 	FreshTargetMultiplier float64 `yaml:"fresh_target_multiplier,omitempty"`
-	// HPGapDamagePct: hits deal up to +N% damage, in step with how far the
-	// target's HP share is above the wielder's (Sandglass Khopesh).
-	HPGapDamagePct int `yaml:"hp_gap_damage_pct,omitempty"`
+	// TargetHPDamagePct: hits deal up to +N% damage, in step with the target's
+	// remaining HP share (Sandglass Khopesh).
+	TargetHPDamagePct int `yaml:"target_hp_damage_pct,omitempty"`
 	// JamSeconds: a hit delays the target's next attack by this long; more hits
 	// add nothing until the delayed attack (Cogfang Blade); turn-based takes
 	// it as a share of a turn's attacks.
@@ -3227,8 +3227,8 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 		if def.FreshTargetMinHPPct < 0 || def.FreshTargetMinHPPct > 100 || (def.FreshTargetMinHPPct > 0) != (def.FreshTargetMultiplier != 0) || def.FreshTargetMultiplier != 0 && def.FreshTargetMultiplier <= 1 {
 			return fmt.Errorf("weapon '%s': fresh_target_min_hp_pct (1..100) and fresh_target_multiplier (>1) must be authored together", key)
 		}
-		if def.HPGapDamagePct < 0 || def.HPGapDamagePct > 100 {
-			return fmt.Errorf("weapon '%s': hp_gap_damage_pct must be in [0,100]", key)
+		if def.TargetHPDamagePct < 0 || def.TargetHPDamagePct > 100 {
+			return fmt.Errorf("weapon '%s': target_hp_damage_pct must be in [0,100]", key)
 		}
 		if def.JamSeconds < 0 || def.JamSeconds > 0 && (def.JamSeconds >= CombatRoundSeconds || CombatRoundSeconds%def.JamSeconds != 0) {
 			return fmt.Errorf("weapon '%s': jam_seconds must divide the %d s round and be shorter than it", key, CombatRoundSeconds)

@@ -1605,7 +1605,7 @@ weapons:
     range: 1
     bonus_stat: "Might"
     crit_chance: 15
-    hp_gap_damage_pct: 50   # bites harder the fuller the target is than the wielder
+    target_hp_damage_pct: 100   # x2 on a full-HP target, x1.5 at half
     rarity: "legendary"
     value: 5500
     no_loot: true

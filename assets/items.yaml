@@ -2922,7 +2922,7 @@ items:
   sekhat_weigher_card:
     name: "Sekhat Card"
     type: "card"
-    card_lowest_hp_guard_pct: 10
+    card_lowest_hp_guard_pct: 50
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a gold mask above a balance beam, one pan raised."
     rarity: "legendary"

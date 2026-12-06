@@ -338,11 +338,7 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 		PostArmorNormal: func(damage int) int {
 			if !attack.IsSpell {
 				damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(attack.WeaponDef, target), true)
-				hp, maxHP := 0, 0
-				if a := attack.Attacker; a != nil {
-					hp, maxHP = a.HitPoints, a.MaxHitPoints
-				}
-				damage = applyRoundedMultiplier(damage, weaponVictimMultiplier(attack.WeaponDef, target, attack.PrimaryHit, hp, maxHP), false)
+				damage = applyRoundedMultiplier(damage, weaponVictimMultiplier(attack.WeaponDef, target, attack.PrimaryHit), false)
 			}
 			damage = applyRoundedMultiplier(damage, cs.game.cardBonusVsMultiplier(target), true)
 			if attack.IsMelee {
@@ -362,19 +358,15 @@ func weaponArmorPiercePct(def *config.WeaponDefinitionConfig) int {
 
 func (cs *CombatSystem) monsterWeaponDamageOptions(
 	def *config.WeaponDefinitionConfig,
-	wielder, target *monsterPkg.Monster3D,
+	target *monsterPkg.Monster3D,
 	projectile bool,
 ) monsterDamageOptions {
-	hp, maxHP := 0, 0
-	if wielder != nil {
-		hp, maxHP = wielder.HitPoints, wielder.MaxHitPoints
-	}
 	return monsterDamageOptions{
 		Projectile:     projectile,
 		ArmorPiercePct: weaponArmorPiercePct(def),
 		PostArmorNormal: func(damage int) int {
 			damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(def, target), true)
-			return applyRoundedMultiplier(damage, weaponVictimMultiplier(def, target, false, hp, maxHP), false)
+			return applyRoundedMultiplier(damage, weaponVictimMultiplier(def, target, false), false)
 		},
 	}
 }

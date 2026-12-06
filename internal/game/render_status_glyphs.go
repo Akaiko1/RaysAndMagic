@@ -62,7 +62,6 @@ const (
 	statusShapeDisc = iota
 	statusShapeBox
 	statusShapeDiamond
-	statusShapeTriangle
 	statusShapeBubble
 	statusShapeShield
 	statusShapeFlame
@@ -166,23 +165,4 @@ func (b *statusGlyphBatch) line(x0, y0, x1, y1, width float64, col color.RGBA) {
 	if length > 0 && width > 0 {
 		b.quad((x0+x1)/2, (y0+y1)/2, length/2, width/2, dx/length, dy/length, statusShapeBox, col)
 	}
-}
-
-func (b *statusGlyphBatch) triangle(p [3][2]float64, col color.RGBA) {
-	ax, ay := p[1][0]-p[0][0], p[1][1]-p[0][1]
-	cx, cy := p[2][0]-p[0][0], p[2][1]-p[0][1]
-	det := ax*cy - ay*cx
-	if math.Abs(det) < 1e-8 {
-		return
-	}
-	// A padded bounding quad lets the shader cover every triangle edge once;
-	// no stencil, overlapping triangle fan or internal antialias seam is needed.
-	x0, x1 := min(p[0][0], p[1][0], p[2][0])-2, max(p[0][0], p[1][0], p[2][0])+2
-	y0, y1 := min(p[0][1], p[1][1], p[2][1])-2, max(p[0][1], p[1][1], p[2][1])+2
-	base := uint32(len(b.vertices))
-	for _, q := range [4][2]float64{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}} {
-		x, y := q[0]-p[0][0], q[1]-p[0][1]
-		b.vertex(q[0], q[1], (x*cy-y*cx)/det, (ax*y-ay*x)/det, 0, 0, statusShapeTriangle, col)
-	}
-	b.quadIndices(base)
 }
