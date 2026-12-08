@@ -2,6 +2,8 @@ package character
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"ugataima/internal/config"
@@ -89,8 +91,8 @@ type AdventureExperience struct {
 }
 
 type MMCharacter struct {
-	// ActorID is the hero's stable identity for marks it leaves on monsters
-	// (Catalysis): assigned on first use, saved.
+	// ActorID is the hero's stable identity for what it leaves behind (marks,
+	// DoTs, judgment weight, traps, spell fields): assigned on first use, saved.
 	ActorID        uint64
 	ReactiveCombat ReactiveCombatState
 	Clockwork      ClockworkGearState
@@ -389,6 +391,11 @@ const (
 // promotionKeys is the authored vocabulary of promotions (a quest's
 // rewards.promotion, promoted sprite suffixes).
 var promotionKeys = map[Promotion]string{PromotionArchmage: "archmage", PromotionLich: "lich"}
+
+// PromotionKeys lists the authored promotion keys, sorted.
+func PromotionKeys() []string {
+	return slices.Sorted(maps.Values(promotionKeys))
+}
 
 // PromotionByKey resolves an authored promotion key.
 func PromotionByKey(key string) (Promotion, bool) {

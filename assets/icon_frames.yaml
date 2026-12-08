@@ -14,6 +14,11 @@ icons:
   icon_item_solstice_neressa_card: boss
   icon_item_solstice_talura_card: boss
   icon_item_solstice_vaelith_card: boss
+  icon_item_old_tally_card: boss
+  icon_item_sekhat_weigher_card: boss
+  icon_item_debtors_ledger: boss
+  icon_item_feather_of_the_weigher: boss
+  icon_weapon_sandglass_khopesh: boss
   icon_spell_fire_aura: basic
   icon_spell_haste: basic
   icon_spell_shield: basic

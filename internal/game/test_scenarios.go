@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/strictyaml"
@@ -41,6 +43,19 @@ type TestScenario struct {
 	// AutoStats spends level-up points by each class's auto chain (as bench
 	// parties do) instead of the speed/endurance targets.
 	AutoStats bool `yaml:"auto_stats"`
+	// RandomParty draws this many heroes at random from the roster, each built
+	// at Level in the bench build of its class (BenchCatalog.buildFor) at the
+	// highest bench level not above Level.
+	RandomParty int `yaml:"random_party"`
+	// SchoolMastery raises every open magic school to this tier.
+	SchoolMastery string `yaml:"school_mastery"`
+	// StorySeen marks story events as already shown, without their plates.
+	StorySeen []string `yaml:"story_seen"`
+	// Food replaces the party's food.
+	Food int `yaml:"food"`
+	// Watcher and CampTalk replace config.yaml's sections for the run.
+	Watcher  *config.WatcherConfig  `yaml:"watcher"`
+	CampTalk *config.CampTalkConfig `yaml:"camp_talk"`
 }
 type ScenarioMember struct {
 	Name      string            `yaml:"name"`
@@ -67,8 +82,9 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 	if len(data.Scenarios) == 0 {
 		return nil, fmt.Errorf("empty scenario catalog")
 	}
+	partySize := len(partyCreateState{}.slots)
 	for key, s := range data.Scenarios {
-		if key == "" || strings.ContainsAny(key, "/\\.") || s.Level < 0 || s.Level > 100 || len(s.Party) > 4 || s.Gold < 0 || s.SpeedTarget < 0 || s.EnduranceTarget < 0 || s.SafeRadius < 0 || (s.SafeRadius > 0 && s.Map == "") {
+		if key == "" || strings.ContainsAny(key, "/\\.") || s.Level < 0 || s.Level > 100 || len(s.Party) > partySize || s.Gold < 0 || s.SpeedTarget < 0 || s.EnduranceTarget < 0 || s.SafeRadius < 0 || (s.SafeRadius > 0 && s.Map == "") {
 			return nil, fmt.Errorf("invalid scenario %q", key)
 		}
 		// A bench party is a complete build: it owns the roster, stats and spells.
@@ -78,8 +94,30 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 		if s.AutoStats && (s.SpeedTarget > 0 || s.EnduranceTarget > 0) {
 			return nil, fmt.Errorf("scenario %q: auto_stats replaces speed_target and endurance_target", key)
 		}
-		if _, ok := character.MasteryFromKey(s.SkillMastery); s.SkillMastery != "" && !ok {
-			return nil, fmt.Errorf("scenario %q: unknown skill_mastery %q", key, s.SkillMastery)
+		// A random party is built from bench builds: they own the roster and stats.
+		if s.RandomParty < 0 || s.RandomParty > partySize || s.RandomParty > 0 && (len(s.Party) > 0 || s.BenchParty != "" || s.Level == 0 || s.SpeedTarget > 0 || s.EnduranceTarget > 0 || s.AutoStats) {
+			return nil, fmt.Errorf("scenario %q: random_party is 1-%d heroes at a level, without party, bench_party or stat targets", key, partySize)
+		}
+		for field, tier := range map[string]string{"skill_mastery": s.SkillMastery, "school_mastery": s.SchoolMastery} {
+			if _, ok := character.MasteryFromKey(tier); tier != "" && !ok {
+				return nil, fmt.Errorf("scenario %q: unknown %s %q", key, field, tier)
+			}
+		}
+		if s.Food < 0 {
+			return nil, fmt.Errorf("scenario %q: food must not be negative", key)
+		}
+		if s.Watcher != nil {
+			if err := s.Watcher.Validate(); err != nil {
+				return nil, fmt.Errorf("scenario %q: %w", key, err)
+			}
+		}
+		if s.CampTalk != nil {
+			if err := s.CampTalk.Validate(); err != nil {
+				return nil, fmt.Errorf("scenario %q: %w", key, err)
+			}
+		}
+		if err := uniqueMemberNames(len(s.Party), func(i int) string { return s.Party[i].Name }); err != nil {
+			return nil, fmt.Errorf("scenario %q: %w", key, err)
 		}
 		for _, m := range s.Party {
 			if _, ok := character.ClassFromKey(m.Class); !ok || m.Name == "" {
@@ -113,7 +151,7 @@ func (g *MMGame) ApplyTestScenario(path, key string) error {
 		return fmt.Errorf("unknown test scenario %q", key)
 	}
 	var bench *BenchCatalog
-	if s.BenchParty != "" {
+	if s.BenchParty != "" || s.RandomParty > 0 {
 		if bench, err = LoadBenchCatalog(filepath.Join(filepath.Dir(path), "bench_parties.yaml")); err != nil {
 			return err
 		}
@@ -148,6 +186,11 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			return fmt.Errorf("scenario: unknown quest %q", id)
 		}
 	}
+	for _, id := range s.StorySeen {
+		if storyEvent(id) == nil {
+			return fmt.Errorf("scenario: unknown story event %q", id)
+		}
+	}
 	var loot []items.Item
 	for _, key := range s.Weapons {
 		it, err := items.TryCreateWeaponFromYAML(key)
@@ -171,6 +214,13 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			return fmt.Errorf("scenario: no bench party %q at level %d", s.BenchParty, s.Level)
 		}
 		built, err := g.buildBenchMembers(benchParty, s.Level)
+		if err != nil {
+			return err
+		}
+		members = built
+	}
+	if s.RandomParty > 0 {
+		built, err := g.randomBenchMembers(bench, s.RandomParty, s.Level)
 		if err != nil {
 			return err
 		}
@@ -256,6 +306,14 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			addMainDamageStat(m, pts)
 		}
 		m.FreeStatPoints = 0
+		if s.SchoolMastery != "" {
+			mastery, _ := character.MasteryFromKey(s.SchoolMastery)
+			for _, school := range m.MagicSchools {
+				if school != nil {
+					school.Mastery = mastery
+				}
+			}
+		}
 		if s.LearnSchoolSpells {
 			learnAllSchoolSpells(m)
 		}
@@ -283,6 +341,18 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	g.awardGold(s.Gold)
 	for _, it := range loot {
 		g.party.AddItem(it)
+	}
+	if s.Food > 0 {
+		g.party.Food = s.Food
+	}
+	if s.Watcher != nil {
+		g.config.Watcher = *s.Watcher
+	}
+	if s.CampTalk != nil {
+		g.config.CampTalk = *s.CampTalk
+	}
+	for _, id := range s.StorySeen {
+		g.markStorySeen(storyEvent(id), g.currentCalendarDay())
 	}
 	if s.Map != "" {
 		if err := g.switchToMap(s.Map); err != nil {
@@ -314,6 +384,47 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	}
 	g.AddCombatMessage(uitext.Text("scenario.ready"))
 	return nil
+}
+
+// levelAtOrBelow is the highest bench level not above level, 0 for none.
+func (c *BenchCatalog) levelAtOrBelow(level int) int {
+	best := 0
+	for _, l := range c.Levels {
+		if l <= level {
+			best = max(best, l)
+		}
+	}
+	return best
+}
+
+// randomBenchMembers draws n roster heroes at random, each built at level in
+// the bench build of its class at the highest bench level not above it.
+func (g *MMGame) randomBenchMembers(bench *BenchCatalog, n, level int) ([]*character.MMCharacter, error) {
+	benchLevel := bench.levelAtOrBelow(level)
+	if benchLevel == 0 {
+		return nil, fmt.Errorf("scenario: no bench level at or below %d", level)
+	}
+	active, captives, recruits := character.StartingRoster(g.config)
+	roster := slices.Concat(active, captives, recruits)
+	if n > len(roster) {
+		return nil, fmt.Errorf("scenario: random_party %d exceeds the roster of %d", n, len(roster))
+	}
+	var members []*character.MMCharacter
+	for _, i := range rand.Perm(len(roster))[:n] {
+		e := roster[i]
+		build, ok := bench.buildFor(e, benchLevel)
+		if !ok {
+			return nil, fmt.Errorf("scenario: no bench build for %s, a %s", e.Name, e.Class)
+		}
+		m, err := g.buildBenchMember(BenchMember{Name: e.Name, Class: e.Class, Race: e.Race}, build, level, nil, nil)
+		if err != nil {
+			return nil, fmt.Errorf("scenario: %s: %w", e.Name, err)
+		}
+		members = append(members, m)
+	}
+	g.levelUpChoiceQueue = g.levelUpChoiceQueue[:0]
+	g.closeLevelUpChoice()
+	return members, nil
 }
 
 // TestScenarioArg also retains the old arena shortcut. Ambiguous/missing

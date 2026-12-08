@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/status"
 
@@ -574,6 +575,91 @@ func newPartyPortraitApertureMaskImage() *image.Alpha {
 
 var partyPortraitApertureMask = ebiten.NewImageFromImage(newPartyPortraitApertureMaskImage())
 
+type partyPortraitBackdrop struct {
+	base    string
+	layered bool
+	image   *ebiten.Image
+}
+
+// The slot holds its fitted backdrop through every expression and combat tint.
+// The shared portrait cache owns the image and releases it when UI scale changes.
+func (ui *UISystem) partyPortraitBackground(slot int, base string) *partyPortraitBackdrop {
+	ui.syncPortraitScale()
+	for len(ui.partyPortraitBackdrops) <= slot {
+		ui.partyPortraitBackdrops = append(ui.partyPortraitBackdrops, partyPortraitBackdrop{})
+	}
+	binding := &ui.partyPortraitBackdrops[slot]
+	if binding.base != base {
+		*binding = partyPortraitBackdrop{base: base, layered: ui.game.sprites.HasSprite(portraitLayerName(base, portraitBackdropLayer))}
+	}
+	// warmPartyPortraitBackdrops baked it while the game loaded; a preview
+	// game with no loading stage bakes it here.
+	if binding.layered && binding.image == nil {
+		binding.image = ui.cardPortrait(portraitLayerName(base, portraitBackdropLayer), panelPortraitW, panelPortraitH, true)
+	}
+	return binding
+}
+
+// warmPartyPortraitBackdrops bakes every hero's HUD backdrop at the card's
+// size before a card needs it. The sources are authored at four times the
+// card, too large to load inside a Draw (smallUIResourceBytes): a hero taking
+// a slot mid-game - a tavern hire, a promotion - would raise the loading
+// barrier. Update calls this every tick as interface art (asUIResources): a
+// cold source is queued behind the barrier the game is loading under anyway
+// and baked once it lands, and a changed interface scale bakes again from the
+// sources, which no region holds.
+func (ui *UISystem) warmPartyPortraitBackdrops() {
+	ui.syncPortraitScale()
+	if ui.portraitBackdropsWarm || ui.game.sprites == nil {
+		return
+	}
+	warm := true
+	for _, name := range ui.game.sprites.SpriteNamesWithSuffix(portraitLayerName("", portraitBackdropLayer)) {
+		if ui.cardPortrait(name, panelPortraitW, panelPortraitH, true) == nil {
+			warm = false
+		}
+	}
+	ui.portraitBackdropsWarm = warm
+}
+
+func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortrait, portraitName string, px, py int, damageBlink bool) {
+	portraitOpts := &ebiten.DrawImageOptions{}
+	portraitOpts.GeoM.Translate(float64(px), float64(py))
+	backdrop := ui.partyPortraitBackground(slot, basePortrait)
+	neutral := basePortrait
+	if backdrop.image != nil {
+		uiDrawImage(screen, backdrop.image, portraitOpts)
+		neutral = portraitLayerName(basePortrait, portraitNeutralPose)
+		if portraitName == basePortrait {
+			portraitName = neutral
+		}
+	} else if backdrop.layered {
+		portraitName = neutral
+	}
+	card := ui.cardPortrait(portraitName, panelPortraitW, panelPortraitH, true)
+	if card == nil && portraitName != neutral {
+		card = ui.cardPortrait(neutral, panelPortraitW, panelPortraitH, true)
+	}
+	if card != nil {
+		if damageBlink {
+			portraitOpts.ColorScale.Scale(1.5, 0.5, 0.5, 1)
+		}
+		uiDrawImage(screen, card, portraitOpts)
+	}
+}
+
+func (ui *UISystem) syncPortraitScale() {
+	if ui.cardPortraitScale == uiScreenScale {
+		return
+	}
+	ui.partyPortraitBackdrops, ui.portraitBackdropsWarm = nil, false
+	for _, img := range ui.cardPortraitCache {
+		uiReleaseLayer(img)
+	}
+	ui.cardPortraitCache = nil
+	ui.cardPortraitScale = uiScreenScale
+}
+
 // cardPortrait returns a cover-fitted portrait. Party-card portraits use the
 // exact authored aperture mask; other callers keep an ordinary rectangular
 // cover fit. Results are cached per name, size, and mask mode.
@@ -581,14 +667,7 @@ func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *
 	if w <= 0 || h <= 0 || usePartyAperture && (w != panelPortraitW || h != panelPortraitH) {
 		return nil
 	}
-	if ui.cardPortraitScale != uiScreenScale {
-		// Portraits are baked at the screen's resolution.
-		for _, img := range ui.cardPortraitCache {
-			uiReleaseLayer(img)
-		}
-		ui.cardPortraitCache = nil
-		ui.cardPortraitScale = uiScreenScale
-	}
+	ui.syncPortraitScale()
 	key := fmt.Sprintf("%s|%dx%d|party-mask=%t", name, w, h, usePartyAperture)
 	if img, ok := ui.cardPortraitCache[key]; ok {
 		return img
@@ -601,7 +680,7 @@ func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *
 	// The party panel supplies a second, irregular frame, so keeping that source
 	// border creates a false empty seam even when the aperture mask is exact.
 	// Unmasked callers outside this HUD intentionally preserve the source.
-	if usePartyAperture && src.Bounds().Dx() > 2 && src.Bounds().Dy() > 2 {
+	if usePartyAperture && !strings.Contains(name, portraitLayerInfix) && src.Bounds().Dx() > 2 && src.Bounds().Dy() > 2 {
 		b := src.Bounds()
 		src = src.SubImage(image.Rect(b.Min.X+1, b.Min.Y+1, b.Max.X-1, b.Max.Y-1)).(*ebiten.Image)
 	}
@@ -745,6 +824,8 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 	uiFillRect(screen, 0, float32(startY), float32(ui.game.config.GetScreenWidth()), 1, color.RGBA{104, 114, 128, 235}, false)
 	uiFillRect(screen, 0, float32(startY+1), float32(ui.game.config.GetScreenWidth()), 1, color.RGBA{38, 44, 53, 245}, false)
 
+	enemyClose := ui.game.portraitEnemyClose()
+	judges := ui.game.judgmentBosses()
 	for i, member := range ui.game.party.Members {
 		x := baseLeft + i*portraitWidth
 		selected := i == ui.game.selectedChar
@@ -755,22 +836,15 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 
 		// The promotion-aware portrait follows the measured painted recess exactly.
 		// It is neither stretched nor resized with the viewport.
-		portraitName := ui.game.portraitSpriteName(member)
+		basePortrait := ui.game.portraitSpriteName(member)
+		portraitName := ui.game.hudPortraitName(i, enemyClose, basePortrait)
 		px := panelX + panelPortraitX
 		py := panelY + panelPortraitY
 		pw := panelPortraitW
 		ph := panelPortraitH
 		portraitColWidth := partyPanelContentLeft
 
-		portraitOpts := &ebiten.DrawImageOptions{}
-		portraitOpts.GeoM.Translate(float64(px), float64(py))
-		// Apply red tint if character is blinking from damage
-		if ui.game.IsCharacterBlinking(i) {
-			portraitOpts.ColorScale.Scale(1.5, 0.5, 0.5, 1.0) // Red tint: more red, less green/blue
-		}
-		if card := ui.cardPortrait(portraitName, pw, ph, true); card != nil {
-			uiDrawImage(screen, card, portraitOpts)
-		}
+		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, px, py, ui.game.IsCharacterBlinking(i))
 
 		isDown := partyCardDown(member)
 		isPoisoned := member.HasCondition(character.ConditionPoisoned)
@@ -804,7 +878,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 			if fx.stun {
 				ui.drawCardStunStars(effects, 0, 0, portraitColWidth, panelH)
 			}
-			statusCanvas{dst: effects, x: float64(px - panelX), y: float64(py - panelY), w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.draw(fx.status)
+			statusCanvas{dst: effects, x: float64(px - panelX), y: float64(py - panelY), w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.drawHUD(&ui.statusGlyphs, fx.status)
 			ui.drawCardFlames(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardSparks(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardHealPlus(effects, 0, 0, panelW, panelH, i)
@@ -933,7 +1007,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 				ui.queueOverwatchTooltip(member, mouseX+12, mouseY+8)
 			}
 		}
-		ui.drawPersonalSpellEffects(screen, member, px, py, pw, mouseX, mouseY)
+		ui.drawPersonalSpellEffects(screen, member, px, py, pw, mouseX, mouseY, judges)
 		if ui.game.partyMemberFocused(i) {
 			// Focus belongs to the portrait, not to the whole party slot. Its tip
 			// deliberately overlaps the authored top rim so the marker reads as
@@ -1049,6 +1123,9 @@ func (ui *UISystem) drawCardHealPlus(screen *ebiten.Image, x, startY, w, h, idx 
 // drawCardPoisonBubbles draws green bubbles drifting up a poisoned member's card
 // (replaces the old flat green tint). Runs continuously while poisoned.
 func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, startY, w, h int) {
+	b := &ui.statusGlyphs
+	b.reset()
+	defer b.flush2D(screen)
 	t := ui.game.uiSeconds()
 	const n = 6
 	for k := 0; k < n; k++ {
@@ -1059,8 +1136,8 @@ func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, startY, w, h 
 		if a < 12 {
 			continue
 		}
-		r := float32(1.5 + 2.2*phase) // swells as it rises
-		uiFillCircle(screen, float32(bx), float32(by), r, color.RGBA{70, 210, 90, a}, true)
+		r := 1.5 + 2.2*phase // swells as it rises
+		b.quad(bx, by, r, r, 1, 0, statusShapeBubble, color.RGBA{70, 210, 90, a})
 	}
 }
 
@@ -1078,14 +1155,16 @@ func hashNoise(seed float64) float64 {
 // embers that float up and wink out. Built to read as real fire, not a recolour
 // of the poison bubbles. Runs continuously while ConditionBurning.
 func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx int) {
+	b := &ui.statusGlyphs
+	b.reset()
+	defer b.flush2D(screen)
 	t := ui.game.uiSeconds()
 	fx, fb, fw, fh := float64(x), float64(startY+h), float64(w), float64(h)
 	salt := float64(idx) * 13.7
 
 	// Flickering warm glow banked along the bottom of the card.
 	glow := uint8(35 + 25*math.Sin(t*36+salt))
-	uiFillRect(screen, float32(x), float32(startY)+float32(fh*0.55), float32(w-2), float32(fh*0.45),
-		color.RGBA{120, 40, 10, glow}, false)
+	b.quad(fx+(fw-2)*.5, fb-fh*.225, (fw-2)*.5, fh*.225, 1, 0, statusShapeHeat, color.RGBA{120, 40, 10, glow})
 
 	const n = 22
 	for k := 0; k < n; k++ {
@@ -1100,16 +1179,16 @@ func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx in
 			continue
 		}
 		py := fb - ph*fh*1.05 - 4
-		base := float32(4 + 5*rise)
+		base := 4 + 5*rise
 		if a := uint8(85 * rise); a > 8 { // outer red glow
-			uiFillCircle(screen, float32(px), float32(py), base*1.7, color.RGBA{200, 30, 0, a}, true)
+			b.quad(px, py, base*1.7, base*1.7, 1, 0, statusShapeFlame, color.RGBA{200, 30, 0, a})
 		}
 		if a := uint8(170 * rise); a > 8 { // orange body
-			uiFillCircle(screen, float32(px), float32(py), base, color.RGBA{255, uint8(40 + 120*rise), 0, a}, true)
+			b.quad(px, py, base, base, 1, 0, statusShapeFlame, color.RGBA{255, uint8(40 + 120*rise), 0, a})
 		}
 		if rise > 0.55 { // hot core, only near the base
 			a := uint8(230 * (rise - 0.55) / 0.45)
-			uiFillCircle(screen, float32(px), float32(py), base*0.5, color.RGBA{255, 240, 170, a}, true)
+			b.quad(px, py, base*.5, base*.5, 1, 0, statusShapeFlame, color.RGBA{255, 240, 170, a})
 		}
 	}
 
@@ -1123,7 +1202,7 @@ func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx in
 		if a < 12 {
 			continue
 		}
-		uiFillCircle(screen, float32(px), float32(py), float32(1+1.5*(1-ph)), color.RGBA{255, 200, 90, a}, true)
+		b.circle(px, py, 1+1.5*(1-ph), color.RGBA{255, 200, 90, a})
 	}
 }
 
@@ -1131,15 +1210,12 @@ func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx in
 // member's portrait head - the classic "seeing stars" daze. Each star orbits,
 // pulses in size/alpha on its own phase, and carries a faint diagonal sparkle.
 func (ui *UISystem) drawCardStunStars(screen *ebiten.Image, x, startY, w, h int) {
+	b := &ui.statusGlyphs
+	b.reset()
+	defer b.flush2D(screen)
 	cx := float64(x) + float64(w)*0.5
 	cy := float64(startY) + float64(h)*0.30 // ring around the upper portrait (head)
-	stunStarGlyphs(ui.game.uiSeconds(), cx, cy, float64(w)*0.42, float64(h)*0.20, 2.5, 3.5,
-		func(x0, y0, x1, y1, width float64, c color.RGBA) {
-			uiStrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), float32(width), c, true)
-		},
-		func(px, py, radius float64, c color.RGBA) {
-			uiFillCircle(screen, float32(px), float32(py), float32(radius), c, true)
-		})
+	b.stunStars(ui.game.uiSeconds(), cx, cy, float64(w)*0.42, float64(h)*0.20, 2.5, 3.5)
 }
 
 // drawPartyProgressionBadgeShadow lifts a badge off the portrait beneath it.

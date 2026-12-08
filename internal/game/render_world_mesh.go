@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 )
 
@@ -34,6 +35,33 @@ type worldMeshRenderer struct {
 	warmed   bool
 	models   map[string]trapCachedModel
 	builder  worldModelBuilder
+	// props holds each prop model's face range this frame; hover is the
+	// hovered one's (hoverProp). Each rim column paints where the face giving
+	// it its depth paints: painted is the painter depth of the last of the
+	// prop's faces drawn, rimmed how far the rim has followed them.
+	props []propFaceRange
+	hover struct {
+		first, last     int
+		painted, rimmed float64
+		pending         bool
+	}
+}
+
+// propFaceRange is a prop model's faces [first, last) in worldMeshRenderer.faces.
+type propFaceRange struct {
+	npc         *character.NPC
+	first, last int
+}
+
+// hoverProp arms the rim of npc's prop model, if it drew one this frame.
+func (m *worldMeshRenderer) hoverProp(npc *character.NPC) {
+	m.hover.first, m.hover.last, m.hover.rimmed, m.hover.pending = 0, 0, math.Inf(1), false
+	for _, p := range m.props {
+		if npc != nil && p.npc == npc {
+			m.hover.first, m.hover.last = p.first, p.last
+			return
+		}
+	}
 }
 
 type trapBurst struct {
@@ -48,19 +76,21 @@ const (
 	worldIron  = iota // metal; iron, brass and steel shade alike (scratched,
 	worldBrass        // specular) and differ only in their authored colour
 	worldSteel
-	worldGlass   // transparent cyan glass
-	worldSand    // flowing hourglass sand and lit seams
-	worldGlow    // slowly shimmering glow
-	worldEmber   // coal bed
-	worldPlume   // world-oriented flame plume planes
-	worldWood    // grain, knots and plank joints
-	worldStone   // stone grain
-	worldFlame   // the camp flame volume
-	worldPlaster // dry plaster infill
-	worldWindow  // warm light behind window leadwork
-	worldGlacier // dense blue ice
-	worldFrost   // frost crystallizing across a tile
-	worldSunPyre // Destroy Undead's solar lightning
+	worldGlass      // transparent cyan glass
+	worldSand       // flowing hourglass sand and lit seams
+	worldGlow       // slowly shimmering glow
+	worldEmber      // coal bed
+	worldPlume      // world-oriented flame plume planes
+	worldWood       // grain, knots and plank joints
+	worldStone      // stone grain
+	worldFlame      // the camp flame volume
+	worldPlaster    // dry plaster infill
+	worldWindow     // warm light behind window leadwork
+	worldGlacier    // dense blue ice
+	worldFrost      // frost crystallizing across a tile
+	worldSunPyre    // Destroy Undead's solar lightning
+	worldTorchFlame // the camp flame volume with a torch's teardrop profile
+	worldPaper      // lantern paper lit from inside
 )
 
 // worldTwoSided reports the materials drawn from both sides; every other
@@ -239,8 +269,10 @@ func (r *Renderer) collectWorldModels() {
 	m := &r.worldMesh
 	m.faces = m.faces[:0]
 	m.order, m.nextFace = m.order[:0], 0
+	m.props, m.hover.first, m.hover.last, m.hover.pending = m.props[:0], 0, 0, false
 	r.collectTrapModels()
 	r.collectPropModels()
+	r.collectWallTorchModels()
 	r.collectGlacierModels()
 	r.collectSunPyres()
 	r.collectSolarFlares()
@@ -253,7 +285,7 @@ func (r *Renderer) collectWorldModels() {
 	// Sort small indices instead of thousands of full scene sprite records.
 	// Equal-depth faces retain their authored order deterministically.
 	slices.SortFunc(m.order, func(a, b int) int {
-		if c := cmp.Compare(m.faces[b].depth, m.faces[a].depth); c != 0 {
+		if c := comparePaintDepth(m.faces[a].depth, m.faces[b].depth); c != 0 {
 			return c
 		}
 		return cmp.Compare(a, b)
@@ -262,20 +294,60 @@ func (r *Renderer) collectWorldModels() {
 
 // Merge the face stream with the sprite painter, flushing only at an actual
 // scenery/actor boundary. Transparent openings retain the correct background.
+// A face level with the sprite in depth paints first.
 func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, depth float64) {
 	m := &r.worldMesh
-	if m.nextFace >= len(m.order) || m.faces[m.order[m.nextFace]].depth < depth {
+	if m.nextFace >= len(m.order) || comparePaintDepth(m.faces[m.order[m.nextFace]].depth, depth) > 0 {
 		return
 	}
 	r.flushAuraCurtains(dst)
-	for m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].depth >= depth {
+	for m.nextFace < len(m.order) && comparePaintDepth(m.faces[m.order[m.nextFace]].depth, depth) <= 0 {
 		if len(m.vertices) > 60000 {
 			r.flushWorldFaces(dst)
 		}
-		r.appendWorldFace(m.order[m.nextFace])
+		i := m.order[m.nextFace]
+		own := i >= m.hover.first && i < m.hover.last
+		if !own {
+			r.drawPropModelHoverHalo(dst)
+		}
+		r.appendWorldFace(i)
 		m.nextFace++
+		if own {
+			m.hover.painted, m.hover.pending = m.faces[i].depth, true
+		}
+	}
+	r.drawPropModelHoverHalo(dst)
+	r.flushWorldFaces(dst)
+}
+
+// drawPropModelHoverHalo rims the hovered prop model's columns whose faces
+// are painted, before anything nearer paints: a sprite or another model
+// between its faces covers the far faces' rim and not the near ones'. Its own
+// faces never cover the rim, which lies outside them.
+func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
+	m := &r.worldMesh
+	if !m.hover.pending {
+		return
 	}
 	r.flushWorldFaces(dst)
+	cols := hoverHaloColumns{banded: true, after: m.hover.rimmed, upTo: m.hover.painted}
+	m.hover.rimmed, m.hover.pending = m.hover.painted, false
+	faces := m.faces[m.hover.first:m.hover.last]
+	flat := hoverHaloFlat{left: math.Inf(1), top: math.Inf(1), right: math.Inf(-1), bottom: math.Inf(-1), depth: math.Inf(1), faces: faces}
+	for _, f := range faces {
+		flat.depth = math.Min(flat.depth, f.depth)
+		for _, v := range f.vertices {
+			x, y := float64(v.DstX), float64(v.DstY)
+			flat.left, flat.right = math.Min(flat.left, x), math.Max(flat.right, x)
+			flat.top, flat.bottom = math.Min(flat.top, y), math.Max(flat.bottom, y)
+		}
+	}
+	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
+		for i := m.hover.first; i < m.hover.last; i++ {
+			r.appendWorldFace(i)
+		}
+		r.flushWorldFaces(mask)
+	})
 }
 
 // Adjacent faces share one material submission without changing painter order.
@@ -406,10 +478,13 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			if face.material == worldSunPyre {
 				vertex.Custom0 = float32(b.progress)
 			}
-			if face.material == worldFlame {
+			if face.material == worldPaper {
+				vertex.Custom0 = float32(math.Max(0, facing/eyeLength)) // how squarely the paper faces the eye
+			}
+			if face.material == worldFlame || face.material == worldTorchFlame {
 				vertex.Custom0 = float32((p.height/b.ts - b.fireBase) * q)
 				vertex.Custom1 = float32(face.alpha)
-				vertex.Custom3 = float32(worldFlame) + .125 + float32(b.fireSeed)*.75
+				vertex.Custom3 = float32(face.material) + .125 + float32(b.fireSeed)*.75
 				vertex.ColorR = float32((cam.X - b.x) / b.ts)
 				vertex.ColorG = float32((cam.Y - b.y) / b.ts)
 				vertex.ColorB = float32(.5 - b.fireBase)

@@ -92,7 +92,7 @@ func TestRace_MonsterParallelUpdate(t *testing.T) {
 	}
 	for i, m := range w.Monsters {
 		if i%2 == 0 {
-			m.ApplyPoison(6000) // ticks every parallel update for the whole run
+			m.ApplyPoison(6000, 0) // ticks every parallel update for the whole run
 		}
 	}
 

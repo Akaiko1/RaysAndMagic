@@ -88,6 +88,12 @@ func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
 	if d.RewindCooldownSeconds > 0 {
 		lines = append(lines, uitext.Text("item.rewind", DurationText(d.RewindCooldownSeconds)))
 	}
+	if d.DeferDamagePct > 0 {
+		lines = append(lines, uitext.Text("item.defer_damage", d.DeferDamagePct, DurationText(d.DeferDamageRounds*CombatRoundSeconds)))
+	}
+	if d.HitCapHPPct > 0 {
+		lines = append(lines, uitext.Text("item.hit_cap", d.HitCapHPPct))
+	}
 	if d.ScaleStackAC > 0 {
 		lines = append(lines, uitext.Text("item.growing_scales_ac_per_hit_taken_max", d.ScaleStackAC, d.ScaleStackAC*d.ScaleStackMax))
 	}

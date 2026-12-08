@@ -72,6 +72,12 @@ func main() {
 	if err := world.GlobalWorldManager.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
 		log.Fatalf("Failed to load map configs: %v", err)
 	}
+	if err := game.LoadPartyPortraitMotion("assets/party_portrait_motion.yaml"); err != nil {
+		log.Fatalf("Failed to load party portrait motion: %v", err)
+	}
+	if err := game.LoadCampArt("assets/camp_art.yaml", cfg, world.GlobalWorldManager); err != nil {
+		log.Fatalf("Failed to load camp art: %v", err)
+	}
 	if cfg.OpenWorldEnabled() {
 		world.GlobalWorldManager.SetOpenWorldConfig(config.MustLoadOpenWorldConfig("assets/open_world.yaml"))
 	}
@@ -84,6 +90,10 @@ func main() {
 	}
 	if err := game.LoadWatcherConfig("assets/watcher.yaml"); err != nil {
 		log.Fatalf("Failed to load the watcher: %v", err)
+	}
+	// The heroes' talk at rest gates on story events and the captain's lines.
+	if err := game.LoadCampTalk("assets/camp_talk.yaml", cfg, quests.GlobalQuestManager, world.GlobalWorldManager); err != nil {
+		log.Fatalf("Failed to load camp talk: %v", err)
 	}
 	audioManager, err := sound.LoadGlobal("assets/audio.yaml", storage.AppSavePath("audio_settings.json"))
 	if err != nil {

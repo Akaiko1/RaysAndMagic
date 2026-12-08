@@ -106,7 +106,7 @@ func TestMonsterPoisonKillRT_FinalizedByIndirectSweep(t *testing.T) {
 	game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
 
 	tps := game.config.GetTPS()
-	m.ApplyPoison(2 * tps)
+	m.ApplyPoison(2*tps, 0)
 	m.State = monsterPkg.StatePursuing
 	m.StateTimer = 7
 
@@ -154,7 +154,7 @@ func TestMonsterPoisonKillTB_FinalizesKill(t *testing.T) {
 	game.turnBasedMode = true
 
 	m := &monsterPkg.Monster3D{ID: "tb_poison_victim", Name: "Rat", X: 64, Y: 0, HitPoints: 1, MaxHitPoints: 1, Experience: 5}
-	m.ApplyPoison(2 * game.config.GetTPS())
+	m.ApplyPoison(2*game.config.GetTPS(), 0)
 	game.world.Monsters = []*monsterPkg.Monster3D{m}
 	game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
 
@@ -203,7 +203,7 @@ func TestTurnBasedPeriodicEffectsBillThreeSecondsPerRound(t *testing.T) {
 		ID: "tb_periodic_victim", Name: "Rat", X: 64, Y: 0,
 		HitPoints: 100, MaxHitPoints: 100, PassiveUntilAttacked: true,
 	}
-	mob.ApplyPoison(2 * wantStep)
+	mob.ApplyPoison(2*wantStep, 0)
 	g.world.Monsters = []*monsterPkg.Monster3D{mob}
 	g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
 	gl := &GameLoop{game: g}

@@ -14,11 +14,11 @@ func monsterFlyingBottom(horizon, groundBottom, size float64) float64 {
 	return math.Min(horizon+size/2, (horizon+groundBottom)/2)
 }
 
-func (g *MMGame) corpseBottom(c *monsterCorpse, depth, groundBottom, size float64) float64 {
+func (g *MMGame) corpseBottom(c *monsterCorpse, depth, groundBottom, size, screenX float64) float64 {
 	age := float64(g.frameCount-c.started) / float64(g.config.GetTPS())
 	t := math.Max(0, math.Min(1, age/g.monsterDeathSettings().FallSeconds))
 	a := monsterVisualAnchor{sizeTiles: c.sizeTiles, heightTiles: c.arborealHeight, flying: c.flying}
-	return a.bottomDuringFall(g, depth, groundBottom, size, t)
+	return a.bottomDuringFall(g, depth, groundBottom, size, t, screenX)
 }
 
 func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX, camY, dirX, dirY, viewDistSq float64) []UnifiedSpriteRenderData {
@@ -40,7 +40,7 @@ func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX
 		if !visible {
 			continue
 		}
-		bottom = r.game.corpseBottom(c, depth, bottom, size)
+		bottom = r.game.corpseBottom(c, depth, bottom, size, sx)
 		sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeMonsterCorpse,
 			screenX: int(sx), screenY: int(bottom - size), spriteSize: int(size), screenXF: sx, bottomF: bottom, sizeF: size,
 			depthPerp: depth, distance: distance, sprite: anim.Frames[min(frame, len(anim.Frames)-1)], corpse: c})
@@ -49,7 +49,7 @@ func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX
 }
 
 func (r *Renderer) drawMonsterCorpse(screen *ebiten.Image, s UnifiedSpriteRenderData) {
-	if s.corpse == nil || s.sprite == nil || !r.spriteDepthBufferVisible(s) {
+	if s.corpse == nil || s.sprite == nil || !r.tokenShowsPastWalls(s) {
 		return
 	}
 	c := s.corpse
@@ -57,5 +57,5 @@ func (r *Renderer) drawMonsterCorpse(screen *ebiten.Image, s UnifiedSpriteRender
 	b := float32(r.calculateBrightnessWithTorchLight(c.x, c.y, s.distance))
 	r.drawMob(screen, s, mobFrame{sprite: s.sprite, key: c.key, standee: r.game.config.Graphics.Standee.Enabled,
 		x: c.x, y: c.y, yaw: c.yaw, left: s.screenXF - s.sizeF/2, top: s.bottomF - s.sizeF,
-		mirror: c.mirror, rr: b, gg: b, bb: b, fade: 1 - alpha})
+		mirror: c.mirror, rr: b, gg: b, bb: b, fade: 1 - alpha, gleam: c.gleam})
 }

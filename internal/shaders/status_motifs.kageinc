@@ -1,0 +1,154 @@
+// Coordinates are local to each piece. The two sides of a root wind in
+// opposite directions but grow from fixed points on the ground.
+func rootBark(cross, along float) vec3 {
+	face := 1-smoothstep(.27,1,abs(cross+.19))
+	bark := mix(vec3(.21,.14,.094),vec3(.54,.34,.16),face)
+	grain := cross+.28+.25*sin(10*along)+.14*sin(16*along+cross)
+	bark += vec3(.21,.17,.10)*(1-smoothstep(.09,.38,abs(grain)))
+	bark *= 1-.46*(1-smoothstep(.035,.18,abs(grain-.64)))
+	return bark
+}
+
+func rootSpine(t, side, wave float) float {
+	return -.42*sin(6.1*t)+.39*t+.20*sin(10*t+side)*t+.17*side*t+.15*wave*t*t
+}
+
+func bindingRoot(p vec2, phase float) (float,vec3) {
+	side := sign(phase)
+	x := p.x*side
+	t := clamp((1-p.y)*.5,0,1)
+	wave := sin(abs(phase)-1)
+	spine := rootSpine(t,side,wave)
+	r := .018+.31*(1-t)+.18*(1-smoothstep(.05,.20,t))+.13*(1-smoothstep(.025,.15,abs(t-.34)))
+	cross := (x-spine)/r
+	d := max(abs(x-spine)-r,max(-p.y-.98,p.y-.94+.10*cos(4.3*x)))
+	paint := rootBark(cross,t)
+	knot := length(vec2((cross-.20)*1.9,(t-.34)*21))
+	paint = mix(paint,vec3(.28,.19,.10),1-smoothstep(.13,.30,knot))
+	paint += vec3(.13,.12,.055)*(1-smoothstep(.04,.20,abs(knot-.52)))
+	// Each side shoot starts inside the main root and tapers to a bent point.
+	for i:=0; i<2; i++ {
+		start := .26+.29*float(i)+.045*side
+		span := .51-.21*float(i)-.035*side
+		h := clamp((t-start)/span,0,1)
+		origin := rootSpine(start,side,wave)
+		dir := 2*float(i)-1
+		// Shoots break away across the grain, bend at a joint, then hook back.
+		reach := min(.52-.16*side+.21*float(i),(.88-dir*origin)/1.5)
+		axis := origin+dir*reach*(1.46*smoothstep(0,.57,h)-.69*smoothstep(.5,1,h))+.08*wave*h
+		width := mix(.20,.012,h)
+		fork := max(abs(x-axis)-width,max(start-t,t-start-span)*2.0)
+		if fork<d {
+			d = fork
+			paint = mix(rootBark((x-axis)/width,h),vec3(.49,.55,.22),h*h*.54)
+		}
+		// Paired olive buds grow out of the fork, with the base on the wood.
+		budH := (h-.59)/.19
+		blade := (x-axis)*dir-.22*budH
+		leaf := max(abs(blade)-.19*(1-(2*budH-1)*(2*budH-1)),abs(budH-.5)-.5)
+		if leaf<d {
+			d = leaf
+			paint = mix(vec3(.21,.30,.13),vec3(.59,.66,.28),smoothstep(-.11,.11,-blade))
+		}
+	}
+	return d,paint
+}
+
+func creepingRoot(p vec2, phase float) (float,vec3) {
+	t := clamp((1+p.x*sign(phase))*.5,0,1)
+	spine := .11-.70*sin(6.4*t+.45*sign(phase)+.16*sin(abs(phase)-1)*t)
+	r := (.61*(1-t)+.025)*smoothstep(0,.16,t)
+	r = max(.005,r)
+	cross := (p.y-spine)/r
+	d := max(abs(p.y-spine)-r,abs(p.x)-.98)
+	paint := rootBark(cross,t)
+	h := clamp((t-.39)/.52,0,1)
+	axis := -.18-.52*sin(3.6*h)+.58*h
+	width := .28-.257*h
+	fork := max(abs(p.y-axis)-width,max(.39-t,t-.91)*3)
+	if fork < d { d,paint = fork,rootBark((p.y-axis)/width,h) }
+	return d,paint
+}
+
+// The glass, liquid shadows and metal frame turn as one object. The sand
+// level is the same draining fraction used by the four-second game clock.
+// facing is the screen X axis's share along the glass's own X: the glint
+// keeps to the side the light on the screen's left falls on, so it eases
+// across while the glass turns over instead of jumping when the turn
+// restarts.
+func slowHourglass(p vec2, flow, facing float) (float,vec3,float) {
+	x,y := abs(p.x),abs(p.y)
+	bulb := .10+.59*smoothstep(.008,.57,y)-.11*smoothstep(.57,.76,y)
+	glass := max(x-bulb,y-.74)
+	rim := 1-smoothstep(.02,.16,abs(x-bulb+.08))
+	lit := smoothstep(-.35,.35,facing)
+	glint := max((1-smoothstep(.02,.12,abs(p.x+.65*bulb)))*lit,(1-smoothstep(.02,.12,abs(p.x-.65*bulb)))*(1-lit))
+	depth := 1-smoothstep(.15,1.0,x/bulb)
+	paint := mix(vec3(.055,.19,.20),vec3(.16,.41,.38),depth)
+	paint = mix(paint,vec3(.66,.91,.85),max(rim*.92,glint*.87))
+	transmission := .79+.20*max(rim,glint)
+	top := -.025-.69*sqrt(max(0,1-flow))
+	pile := .73-.67*sqrt(max(0,flow))+.21*x
+	sand := min(max(top-p.y,p.y+.025),pile-p.y)
+	grains := 1-smoothstep(-.025,.025,max(sand,glass+.060))
+	if flow<1 {
+		stream := max(x-.046,max(-p.y-.05,p.y-pile))
+		grains = max(grains,1-smoothstep(-.012,.025,stream))
+	}
+	surface := 1-smoothstep(.015,.10,min(abs(p.y-top),abs(p.y-pile)))
+	gold := mix(vec3(.91,.49,.085),vec3(1,.87,.38),max(surface,.42*(1-x)))
+	paint = mix(paint,gold,grains)
+	transmission = mix(transmission,1,grains)
+	// Carved twin posts tuck into the broad brass end caps.
+	postAxis := .79-.17*sin(3.5*y)
+	post := max(abs(x-postAxis)-(.086+.042*smoothstep(.51,.78,y)),y-.80)
+	cap := max(x-(.95-.12*smoothstep(.01,.14,abs(y-.86))),abs(y-.86)-.123)
+	metal := min(cap,post)
+	face := 1-smoothstep(.018,.095,abs(x-postAxis+.027))
+	if cap<post { face = 1-smoothstep(.014,.061,abs(y-.895)) }
+	if metal<glass {
+		paint = mix(vec3(.24,.18,.105),vec3(.92,.76,.34),face)
+		transmission = 1
+	}
+	return min(glass,metal),paint,transmission
+}
+
+// The amethyst eye and its dark lid follow the game's Mass Fear illustration.
+// The eye floats at the top of a trailing, bifurcated ectoplasmic streamer.
+func fearEye(p vec2, aspect, phase float) (float,vec3) {
+	h := clamp((p.y+.42)/1.38,0,1)
+	drift := .30*sin(phase)*h+.46*sin(phase-5*h)*h
+	axis := drift-.17*sin(5.4*h)
+	r := .035+.48*(1-h)*(1-h)
+	ribbon := max(abs(p.x-axis)-r,max(-.46-p.y,p.y-.98))
+	hook := axis+.48*sin(3.1*h)
+	wake := max(abs(p.x-hook)-.16*(1-h),max(-.31-p.y,p.y-.68))
+	d := min(ribbon,wake)
+	sheen := 1-smoothstep(.05,.85,abs((p.x-axis)/r+.26))
+	paint := mix(vec3(.22,.12,.40),vec3(.72,.53,.94),sheen)
+	q := vec2(p.x,(p.y+.51-.055*sin(phase))*aspect)
+	lid := abs(q.y+.09*(1-q.x*q.x))-.53*(1-q.x*q.x)
+	if lid < d {
+		d = lid
+		paint = mix(vec3(.17,.075,.25),vec3(.81,.57,.98),1-smoothstep(-.16,-.025,lid))
+		iris := q-vec2(.17*sin(phase),-.04)
+		paint = mix(paint,vec3(.58,.20,.91),1-smoothstep(.27,.35,length(iris)))
+		pupil := length(vec2(iris.x*2.2,iris.y))-.22
+		paint = mix(paint,vec3(.12,.047,.21),1-smoothstep(-.02,.055,pupil))
+		paint += vec3(.83,.75,.75)*(1-smoothstep(.025,.12,length(iris+vec2(.11,.15))))
+	}
+	return d,paint
+}
+
+func enrageArrow(p vec2) (float,vec3) {
+	// Broad scarlet fletches flank a hot central crest. The lower edge cuts
+	// back up toward the point, keeping the rising chevron easy to read.
+	x := abs(p.x)
+	upper := -.94+1.23*x
+	lower := .31+.65*x
+	d := max(max(upper-p.y,p.y-lower),x-.97)
+	rim := smoothstep(-.22,-.035,d)
+	face := mix(vec3(.93,.18,.043),vec3(1,.53,.095),smoothstep(-.06,.06,-p.x))
+	face = mix(face,vec3(1,.87,.40),1-smoothstep(.06,.27,abs(p.y-upper-.25)))
+	return d,mix(face,vec3(.43,.067,.032),rim)
+}

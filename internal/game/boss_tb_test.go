@@ -69,7 +69,7 @@ func TestEvasiveBossTB_BlinksWhenHurtMidPartyRound(t *testing.T) {
 		{name: "hero attack", blow: func(g *MMGame, b *monsterPkg.Monster3D) { strikeBoss(g.combat, b, true) }, blinks: true},
 		{name: "zone", blow: func(g *MMGame, b *monsterPkg.Monster3D) { strikeBoss(g.combat, b, false) }, blinks: true},
 		{name: "poison", blow: func(g *MMGame, b *monsterPkg.Monster3D) {
-			b.ApplyPoison(10 * g.config.GetTPS())
+			b.ApplyPoison(10*g.config.GetTPS(), 0)
 			g.tickMonsterTurnStatuses(b, true)
 		}, blinks: true},
 	} {
@@ -313,10 +313,10 @@ func TestBossSummonRollsOnPartyBlows(t *testing.T) {
 			f.g.combat.applyPartyMonsterAttack(f.m, attack)
 		}}}},
 		{name: "poison", steps: []step{{act: func(f fixture) {
-			f.m.ApplyPoison(10 * f.g.config.GetTPS())
+			f.m.ApplyPoison(10*f.g.config.GetTPS(), 0)
 			f.g.tickMonsterTurnStatuses(f.m, true)
 		}}}},
-		{name: "trap", steps: []step{{act: func(f fixture) { f.g.combat.applyTrapDamage(f.m, 50, "fire", "Trap") }}}},
+		{name: "trap", steps: []step{{act: func(f fixture) { f.g.combat.applyTrapDamage(f.m, nil, 50, "fire", "Trap") }}}},
 		{name: "ally", steps: []step{{act: func(f fixture) {
 			ally := spawnSpecialsMonster(f.g, "goblin", 9, 8)
 			ally.Bound, ally.BoundClock, ally.AIFoe = true, framesClock(100000), f.m

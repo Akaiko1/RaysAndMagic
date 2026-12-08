@@ -6,7 +6,19 @@ Run `./build_bin.sh`, then double-click `bin/test_pilgrimage.command`, or run:
 bin/test_scenario.command pilgrimage
 bin/test_scenario.command arena
 bin/test_spells.command
+bin/test_dialogs.command
 ```
+
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| AC | Armor class: a hero's armor rating. |
+| ID | Identifier: the key that names a quest, scene or item. |
+| L15, L20, L25, L30 (Ln) | Character level n. |
+| NPC | Non-player character. |
+| XP | Experience points. |
+| YAML | YAML Ain't Markup Language: the text format of the content files. |
 
 The binary accepts `--test-scenario NAME` (also `--test-scenario=NAME`).
 `--test-arena` remains an alias for `--test-scenario arena`.
@@ -30,6 +42,11 @@ Supported fields:
 | `auto_stats` | Spend earned attribute points by each class's auto chain (`auto_stats` in `config.yaml`), as benchmark parties do; replaces the targets and clears pending level-up picks. |
 | `learn_school_spells` | Learn spells from each member's existing schools. |
 | `skill_mastery` | Set every existing skill to this mastery and clear pending level-up picks after training. Does not add new class skills. |
+| `random_party` | Draw this many (1-4) heroes at random from the roster, each built at `level` in the bench build of its class and race (its own when the bench has one) at the highest bench level not above `level`. Excludes `party`, `bench_party`, the stat targets and `auto_stats`. |
+| `school_mastery` | Raise every open magic school to this mastery. |
+| `story_seen` | Story event ids marked as already shown, without their plates. |
+| `food` | The party's food. |
+| `watcher`, `camp_talk` | Replace those sections of `config.yaml` for the run (same keys, same checks). |
 | `map`, `x`, `y`, `angle` | Map-local tile position and heading in radians; works in separate and stitched worlds. |
 | `safe_radius` | Clear existing monsters within this many tiles of the start, without rewards; later quest spawns are unaffected. |
 | `items`, `gold` | Extra inventory item keys and gold. |
@@ -59,6 +76,16 @@ cover every player spell, including Light and Dark; all their class skills are
 trained to Grandmaster. The scenario grants potions and 50,000 gold and uses
 the normal starting location. It is intentionally a spell-testing sandbox,
 not a progression-legal benchmark party. Saves remain in `test-runs/spells/`.
+
+## Dialog check
+
+`bin/test_dialogs.command` starts four random roster heroes at level 50, each
+in the bench build of its class and race, every skill and open school at
+Grandmaster, with 200 food. The captain is already introduced and remarks at
+a quarter of the rests and boss kills (no budget, no days between); the
+heroes talk at every rest that has a castable scene - about his words when
+he spoke - and a chain's next scene comes at the next rest. Each launch
+draws a new party. Saves remain in `test-runs/dialogs/`.
 
 ## Benchmark parties
 

@@ -63,15 +63,16 @@ type WeaponBreakdown struct {
 	OrcishFury   int
 }
 
-// WeaponDamageAtNight changes only base damage (authored plus item/card base
-// bonuses, which a night multiplier scales by design); all
+// WeaponDamageInDark evaluates a weapon hit; dark (night under an open sky,
+// any hour without one) applies the night multiplier to base damage only
+// (authored plus item/card base bonuses, which it scales by design); all
 // additions retain their normal order. Gameplay and the live tooltip share it.
-func WeaponDamageAtNight(def *config.WeaponDefinitionConfig, c *MMCharacter, night bool) WeaponBreakdown {
+func WeaponDamageInDark(def *config.WeaponDefinitionConfig, c *MMCharacter, dark bool) WeaponBreakdown {
 	f := WeaponDamageFormula(def)
 	if def != nil && c != nil {
 		f.Base += c.WeaponBaseDamageBonus()
 	}
-	if night && def != nil && def.NightBaseDamageMultiplier > 0 {
+	if dark && def != nil && def.NightBaseDamageMultiplier > 0 {
 		f.Base *= def.NightBaseDamageMultiplier
 	}
 	out := WeaponBreakdown{Breakdown: f.Evaluate(EffectiveCombatStats(c), 0)}

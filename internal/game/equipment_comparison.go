@@ -15,7 +15,7 @@ import (
 )
 
 // equipmentComparisonContext isolates the equipment mutation while retaining
-// party membership, cards, auras, active buffs, the night and the party hinder
+// party membership, cards, auras, active buffs, the dark and the party hinder
 // for the real combat formulas. Other members and read-only skill/buff
 // definitions are shared, never mutated.
 func equipmentComparisonContext(cs *CombatSystem, original *character.MMCharacter) (*character.MMCharacter, *CombatSystem) {
@@ -26,7 +26,7 @@ func equipmentComparisonContext(cs *CombatSystem, original *character.MMCharacte
 	}
 	source := cs.game
 	preview := &MMGame{config: source.config, cardSlots: source.cardSlots, combatBuffs: source.combatBuffs, turnBasedMode: source.turnBasedMode,
-		dayNightIsNight: source.dayNightIsNight, partyHinder: source.partyHinder}
+		dayNightIsNight: source.dayNightIsNight, dayNightOutdoor: source.dayNightOutdoor, partyHinder: source.partyHinder}
 	if source.party != nil {
 		preview.party = &character.Party{Members: slices.Clone(source.party.Members)}
 		for i, member := range preview.party.Members {

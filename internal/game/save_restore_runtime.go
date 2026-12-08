@@ -20,6 +20,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.spatialReuse = restoreClock(save.SpatialReuse, save.SpatialReuseFrames)
 	g.openerCooldown.Restore(save.OpenerCooldown)
 	g.partyMoveClock.Restore(save.PartyMoveClock)
+	g.knockoutDebtsUsed = save.KnockoutDebtsUsed
 	g.rareBookMessage = ""
 	g.brewAnimation = nil
 	g.turnBasedMode = save.TurnBased
@@ -98,7 +99,7 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	g.combatBuffs = restoreCombatBuffs(save.CombatBuffs)
 	g.celestialBuffSpellID = save.CelestialBuffSpellID
 	g.restoreCelestialProvidenceOwnership(save.TimedBuffSourceVersion)
-	g.persistentDamageZones = restorePersistentDamageZones(save.PersistentDamageZones, save.MapKey)
+	g.persistentDamageZones = restorePersistentDamageZones(save.PersistentDamageZones, save.MapKey, g.party)
 	ice := append([]FrozenWaterTile(nil), save.FrozenWater...)
 	for i := range ice {
 		status.MigrateFrames(&ice[i].Clock, &ice[i].LegacyFrames, g.config.GetTPS())

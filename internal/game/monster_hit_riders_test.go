@@ -182,7 +182,7 @@ func TestMonsterDoTIsAnnouncedWhenItStarts(t *testing.T) {
 				land := func() {
 					switch source {
 					case "weapon rider":
-						cs.tryApplyWeaponHitRiders(victim, &config.WeaponDefinitionConfig{Name: "Venom Test", PoisonChance: 1, PoisonSeconds: 6})
+						cs.tryApplyWeaponHitRiders(victim, &config.WeaponDefinitionConfig{Name: "Venom Test", PoisonChance: 1, PoisonSeconds: 6}, nil)
 					case "monster rider":
 						attacker.Abilities.Poison = monsterPkg.DoTAbility{Chance: 1, DurationSeconds: 6}
 						cs.applyMonsterHitRiders(attacker, "", monsterHitTarget{cs, attacker, victim}, true)

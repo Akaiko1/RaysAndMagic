@@ -388,11 +388,16 @@ type MMGame struct {
 	spellWorldVisuals      []spellWorldVisual
 	impactLights           []ImpactLight // short-lived light flashes at spell impacts (guarded by hitEffectsMu)
 	screenShake            float64       // camera shake amplitude in world units, decays each tick
-	screenShakeOffsetX     float64       // live Draw-time camera shake displacement (0 outside Draw); subtract for logical camera
+	screenShakeOffsetX     float64       // live camera shake displacement (0 outside Draw and beginDrawnCameraSwap); subtract for logical camera
 	screenShakeOffsetY     float64
 	hitEffectsMu           sync.Mutex
 
 	cameraPresentation cameraPresentation
+	// sceneCuts counts the placements of the party that start a new scene
+	// (setPartyPosition): a teleport, a map change, a load. What the renderer
+	// remembers of the scene from frame to frame does not carry across one;
+	// a pause, a push or a jump is no cut (shiftPartyPosition).
+	sceneCuts uint64
 
 	// Smooth turn-based rotation: logic snaps camera.Angle 90deg instantly (no
 	// gameplay change), but the RENDER uses viewAngleRender, which eases toward it
@@ -443,6 +448,9 @@ type MMGame struct {
 	partyMoveClock  status.DualClock // a round after the party moves (saved)
 	partyWasInFight bool
 	openerCooldown  status.DualClock // a round after a fight ends, before a new one arms an opener (saved)
+	// knockoutDebtsUsed: knockouts the Old Tally Card put off in this fight
+	// (saved; a new fight re-arms it like the opener).
+	knockoutDebtsUsed int
 	// fightAggroAnswered: the automatic turn-based switch had its one chance
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
@@ -601,8 +609,12 @@ type MMGame struct {
 
 	// Per-member, per-effect card-overlay timers (frames remaining): blink/scorch/
 	// spark/heal. One table instead of four parallel arrays - see cardFx and
-	// triggerCardFx. Indexed [effect][memberIndex].
-	cardFxTimers [cardFxCount][4]int
+	// triggerCardFx. Indexed [effect][memberIndex]. cardFxOwners is the hero
+	// each slot's timers belong to: a slot that changes hands (a roster swap,
+	// a load) shows none of its last hero's overlays.
+	cardFxTimers  [cardFxCount][4]int
+	cardFxOwners  [4]*character.MMCharacter
+	portraitSlots []heroPortraitMotion
 
 	// Multi-threading components
 	threading *threading.ThreadingComponents
@@ -624,6 +636,7 @@ type MMGame struct {
 	// wallTopBuffer is the screen-Y of the nearest solid wall's TOP per column
 	// (parallel to depthBuffer). Preserve the wall geometry's fractional edge
 	// so tall sprites above it neither leave a sky gap nor overdraw the wall.
+	// Indoors (no open sky) it is 0: a wall there hides everything behind it.
 	wallTopBuffer []float64
 
 	// Systems
@@ -675,6 +688,9 @@ type MMGame struct {
 	watcherLastDay int
 	watcherQueue   []string
 	watcherCard    *watcherCard
+	// campTalk is the heroes' talk at rest (camp_talk.go), persisted whole.
+	campTalk     CampTalkState
+	campTalkSeen campTalkSeenIndex // campTalkSeenAt's index of campTalk.Seen
 	// bossFireTraps: the Brood Mother's armed fire-trap field (persisted) and
 	// the collision ID of the boss that sowed it. See boss_fire_traps.go.
 	bossFireTraps      []bossFireTrap
@@ -1292,7 +1308,13 @@ func (g *MMGame) partyEngaged() bool {
 // interaction (e.g. the map-exit NPC) from across the map, and an ally's fight
 // alone never does.
 func (g *MMGame) interactionBlockedByCombat() bool {
-	radius := PartyInteractionCombatRadiusTiles * float64(g.config.GetTileSize())
+	return g.partyTargetedWithin(PartyInteractionCombatRadiusTiles)
+}
+
+// partyTargetedWithin: a combatant targeting the party stands within tiles
+// of it.
+func (g *MMGame) partyTargetedWithin(tiles float64) bool {
+	radius := tiles * float64(g.config.GetTileSize())
 	px, py := g.partyFightPos()
 	return g.combatantMatches(func(m *monster.Monster3D) bool {
 		return m.TargetsParty() && Distance(px, py, m.X, m.Y) <= radius
@@ -1367,7 +1389,7 @@ func (g *MMGame) updateFocusedNPC() {
 
 // npcTakesInteraction reports whether an NPC can be acted on: present
 // (npcAbsent), not a raised portcullis, not an emptied prop. ONE predicate for
-// interact focus, clicks and both hover cues (sprites and prop models).
+// interact focus, clicks and the hover target (selectWorldHover).
 func (g *MMGame) npcTakesInteraction(npc *character.NPC) bool {
 	return !g.npcAbsent(npc) && !g.npcDoorOpen(npc) && !g.npcPropSpent(npc)
 }
@@ -1397,12 +1419,22 @@ func (g *MMGame) npcAbsent(npc *character.NPC) bool {
 // given point in UI units (nearest wins). inRange reports whether it is close
 // enough to interact (InteractionDistance) - a hit beyond that only prompts.
 func (g *MMGame) findNPCAtScreen(clickX, clickY int) (npc *character.NPC, inRange bool) {
+	npc, dist := g.nearestNPCAtScreen(clickX, clickY, math.Inf(1))
+	return npc, npc != nil && dist <= InteractionDistance
+}
+
+// nearestNPCAtScreen returns the nearest NPC no farther than maxDist whose
+// rendered sprite is under the point (UI units), and its distance from the
+// party (the logical pose, also during Draw). Within InteractionDistance it
+// answers what findNPCAtScreen answers in range: the nearest hit overall is in
+// reach exactly when some hit is.
+func (g *MMGame) nearestNPCAtScreen(clickX, clickY int, maxDist float64) (npc *character.NPC, bestDist float64) {
 	currentWorld := g.GetCurrentWorld()
 	if currentWorld == nil || g.renderHelper == nil {
-		return nil, false
+		return nil, 0
 	}
 	clickX, clickY = g.uiToWorldPoint(clickX, clickY)
-	bestDist := math.MaxFloat64
+	party := g.logicalCameraPose()
 	for _, n := range currentWorld.NPCs {
 		if n.Sprite == "" || n.Sprite == "none" {
 			continue // invisible portal NPCs aren't clickable
@@ -1411,8 +1443,8 @@ func (g *MMGame) findNPCAtScreen(clickX, clickY int) (npc *character.NPC, inRang
 			continue
 		}
 		ex, ey := g.npcEffectivePos(n)
-		dist := Distance(g.camera.X, g.camera.Y, ex, ey)
-		if dist >= bestDist {
+		dist := Distance(party.x, party.y, ex, ey)
+		if dist > maxDist || (npc != nil && dist >= bestDist) {
 			continue
 		}
 		// Nothing is drawn past the view distance (a building reaches its span
@@ -1427,7 +1459,7 @@ func (g *MMGame) findNPCAtScreen(clickX, clickY int) (npc *character.NPC, inRang
 		npc = n
 		bestDist = dist
 	}
-	return npc, npc != nil && bestDist <= InteractionDistance
+	return npc, bestDist
 }
 
 // npcScreenHitTest projects the NPC with the same metrics the renderer uses
@@ -1436,7 +1468,7 @@ func (g *MMGame) findNPCAtScreen(clickX, clickY int) (npc *character.NPC, inRang
 // effective (rendered) position - see npcEffectivePos. Occlusion is checked
 // against the wall depth buffer at the sprite's centre column.
 func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) bool {
-	defer g.beginPresentedCameraSwap()()
+	defer g.beginDrawnCameraSwap()()
 	if g.usesPropModel(npc) {
 		return g.propModelHitTest(npc, x, y)
 	}
@@ -1601,7 +1633,7 @@ func (g *MMGame) settleAshore(message string) {
 		x, y := TileCenterFromTile(tx, ty, float64(g.config.GetTileSize()))
 		return g.canMovePartyTo(x, y)
 	})
-	g.setPartyPosition(sx, sy)
+	g.shiftPartyPosition(sx, sy)
 	g.AddCombatMessage(message)
 }
 
@@ -1932,12 +1964,22 @@ func (g *MMGame) turnViewFrames() int {
 	return g.framesForSeconds(turnViewSeconds)
 }
 
-// setPartyPosition is the single point for placing the party: it moves the
-// camera AND the party's collision entity together. Writing the camera alone
-// leaves projectiles, monster reach and terrain override checks resolving against the old
-// spot until the next ordinary step. This placement is unconditional: live
+// setPartyPosition places the party in a new scene - a teleport, a map
+// change, a load - and shiftPartyPosition within the one it is in. They are
+// the single points for placing the party: each moves the camera AND the
+// party's collision entity together. Writing the camera alone leaves
+// projectiles, monster reach and terrain override checks resolving against
+// the old spot until the next ordinary step. Placement is unconditional: live
 // movement validates its destination through collision before committing.
 func (g *MMGame) setPartyPosition(x, y float64) {
+	g.sceneCuts++
+	g.shiftPartyPosition(x, y)
+}
+
+// shiftPartyPosition moves the party by no step of its own within the scene
+// it is in (displaceParty, settleAshore): the view restarts, what the
+// renderer remembers of the scene stays.
+func (g *MMGame) shiftPartyPosition(x, y float64) {
 	g.resetCameraPresentation()
 	g.placeParty(x, y)
 }
@@ -1970,7 +2012,9 @@ func (g *MMGame) snapFacing(angle float64) {
 
 // beginScreenShakeSwap confines cosmetic displacement to the scene pass.
 // Restore the original coordinates exactly, not by subtracting rounded offsets.
+// The offset drawn is kept for pointer hit tests (beginDrawnCameraSwap).
 func (g *MMGame) beginScreenShakeSwap() func() {
+	g.cameraPresentation.presentedShake = [2]float64{}
 	if g.camera == nil || g.screenShake <= 0 {
 		return func() {}
 	}
@@ -1983,6 +2027,7 @@ func (g *MMGame) beginScreenShakeSwap() func() {
 	camera.X, camera.Y = x+ox, y+oy
 	shakenX, shakenY := camera.X, camera.Y
 	g.screenShakeOffsetX, g.screenShakeOffsetY = ox, oy
+	g.cameraPresentation.presentedShake = [2]float64{ox, oy}
 	return func() {
 		if g.camera == camera && camera.X == shakenX && camera.Y == shakenY {
 			camera.X, camera.Y = x, y
@@ -2102,11 +2147,6 @@ func (g *MMGame) uiToWorldPoint(x, y int) (int, int) {
 	return g.uiToScenePoint(x, y)
 }
 
-// worldCursorPosition is the pointer in the 3D view's pixels.
-func (g *MMGame) worldCursorPosition() (int, int) {
-	return g.uiToWorldPoint(pointerPosition())
-}
-
 // worldViewportBottom is gameplayViewportBottom in the 3D view's pixels.
 func worldViewportBottom(g *MMGame) int {
 	return gameplayViewportBottom(g) * g.worldHeight() / max(1, g.config.GetScreenHeight())
@@ -2125,7 +2165,11 @@ func (g *MMGame) uiPixelScale() float64 {
 func (g *MMGame) Shutdown() {
 	g.cancelCampPresentation()
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
-		g.gameLoop.renderer.releaseEquipmentLayers()
+		r := g.gameLoop.renderer
+		r.releaseEquipmentLayers()
+		r.releaseStandeeLayers()
+		r.hoverHalo.release()
+		r.releaseGoldSprites()
 	}
 	if g.gameLoop != nil && g.gameLoop.ui != nil && g.gameLoop.ui.profileViewport != nil {
 		uiReleaseLayer(g.gameLoop.ui.profileViewport)
@@ -2409,8 +2453,9 @@ func (g *MMGame) tickRate() int {
 	return config.GetTargetTPS()
 }
 
-// HitSparkSeconds is how long the hit feedback (whole-card red flash + spark
-// burst) plays on a party card after the member takes a hit.
+// HitSparkSeconds is how long the hit feedback (a red flash of the portrait -
+// of a layered one, the hero and not the backdrop - and a spark burst) plays
+// on a party card after the member takes a hit.
 const HitSparkSeconds = 0.15
 
 // PartyFlameSeconds is how long the Inferno flame overlay burns on a card.
@@ -2419,19 +2464,36 @@ const PartyFlameSeconds = 0.375
 // HealEffectSeconds is how long the rising green "+" overlay plays on a card.
 const HealEffectSeconds = 0.4
 
-// triggerCardFx lights one card overlay on one member for `frames` frames.
+// triggerCardFx lights one card overlay on one member for `frames` frames. A
+// slot taken over by another hero first drops the overlays of the last one.
 func (g *MMGame) triggerCardFx(fx cardFx, characterIndex, frames int) {
-	if characterIndex >= 0 && characterIndex < len(g.cardFxTimers[fx]) {
-		g.cardFxTimers[fx][characterIndex] = frames
+	if characterIndex < 0 || characterIndex >= len(g.cardFxOwners) {
+		return
 	}
+	if hero := g.cardSlotHero(characterIndex); g.cardFxOwners[characterIndex] != hero {
+		for f := range g.cardFxTimers {
+			g.cardFxTimers[f][characterIndex] = 0
+		}
+		g.cardFxOwners[characterIndex] = hero
+	}
+	g.cardFxTimers[fx][characterIndex] = frames
 }
 
-// cardFxActive returns the remaining frames of a card overlay (0 = inactive).
+// cardFxActive returns the remaining frames of a card overlay (0 = inactive);
+// none while the slot holds another hero than the one it was lit for.
 func (g *MMGame) cardFxActive(fx cardFx, characterIndex int) int {
-	if characterIndex >= 0 && characterIndex < len(g.cardFxTimers[fx]) {
-		return g.cardFxTimers[fx][characterIndex]
+	if characterIndex < 0 || characterIndex >= len(g.cardFxOwners) || g.cardFxOwners[characterIndex] != g.cardSlotHero(characterIndex) {
+		return 0
 	}
-	return 0
+	return g.cardFxTimers[fx][characterIndex]
+}
+
+// cardSlotHero is the hero in party slot i, nil for an empty slot.
+func (g *MMGame) cardSlotHero(i int) *character.MMCharacter {
+	if g.party == nil || i < 0 || i >= len(g.party.Members) {
+		return nil
+	}
+	return g.party.Members[i]
 }
 
 // triggerDamageFx is the visual-only damage preview used by TriggerDamageHit
@@ -2444,6 +2506,9 @@ func (g *MMGame) triggerDamageFx(characterIndex int) {
 func (g *MMGame) TriggerDamageHit(characterIndex, damage int) {
 	g.triggerDamageFx(characterIndex)
 	if damage > 0 {
+		if g.party != nil && characterIndex >= 0 && characterIndex < len(g.party.Members) && g.party.Members[characterIndex] != nil {
+			g.portraitHurt(characterIndex)
+		}
 		g.playSound(soundPartyHit)
 	}
 }
@@ -2961,6 +3026,11 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	if len(initial) == 0 || !initial[0] {
 		g.logTurnDivider("Party turn")
 	}
+	for _, member := range g.party.Members {
+		if member != nil {
+			member.Clockwork.PartyTurnStarted()
+		}
+	}
 	if w := g.GetCurrentWorld(); w != nil {
 		for _, m := range w.Monsters {
 			if m != nil {
@@ -3186,6 +3256,7 @@ func (g *MMGame) reconcileTBRoundActionFloorAfterEquipmentChange(characterIndex 
 // turn end too.
 func (g *MMGame) endPartyTurn() {
 	g.tickPartyRoot(true)
+	g.tickHeroDebts(true)
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
 		member.TickRegen(true, inCombat)

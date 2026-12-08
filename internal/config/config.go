@@ -245,6 +245,9 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	if w.FreshTargetMinHPPct > 0 {
 		lines = append(lines, uitext.Text("weapon.fresh_target", NumberText(w.FreshTargetMultiplier), w.FreshTargetMinHPPct))
 	}
+	if w.TargetHPDamagePct > 0 {
+		lines = append(lines, uitext.Text("weapon.target_hp", w.TargetHPDamagePct))
+	}
 	if w.JamSeconds > 0 {
 		lines = append(lines, uitext.Text("weapon.jam", w.JamSeconds, CombatRoundSeconds/w.JamSeconds))
 	}
@@ -331,6 +334,7 @@ type Config struct {
 	Camping                CampingConfig          `yaml:"camping"`
 	StoryScreen            StoryScreenConfig      `yaml:"story_screen"`
 	Watcher                WatcherConfig          `yaml:"watcher"`
+	CampTalk               CampTalkConfig         `yaml:"camp_talk"`
 	AdventureScaling       AdventureScalingConfig `yaml:"adventure_scaling"`
 
 	// PlayerInterfaceSize is the saved interface preset key ("" until loaded).
@@ -380,7 +384,37 @@ type WatcherConfig struct {
 	CardSeconds    float64 `yaml:"card_seconds"`
 }
 
-func (c WatcherConfig) validate() error {
+// CampTalkConfig paces the heroes' talk at rest (camp_talk.go,
+// assets/camp_talk.yaml).
+type CampTalkConfig struct {
+	// IdleChance is the chance a rest with no reaction or event to answer
+	// carries ordinary talk.
+	IdleChance float64 `yaml:"idle_chance"`
+	// EventWaitRests is how many rests an event waits for a scene; a rest
+	// where the captain spoke or whose scene was skipped unread does not count.
+	EventWaitRests int `yaml:"event_wait_rests"`
+	// ChainGapRests is the fewest rests between a scene and the next scene of
+	// its chain (a scene whose after names it) in ordinary talk; an event or a
+	// reaction answers its moment at once.
+	ChainGapRests int `yaml:"chain_gap_rests"`
+}
+
+// Validate refuses pacing that would break the heroes' talk.
+func (c CampTalkConfig) Validate() error {
+	if !(c.IdleChance >= 0 && c.IdleChance <= 1) {
+		return fmt.Errorf("camp_talk.idle_chance must be in [0,1], got %v", c.IdleChance)
+	}
+	if c.EventWaitRests < 1 {
+		return fmt.Errorf("camp_talk.event_wait_rests must be at least 1, got %d", c.EventWaitRests)
+	}
+	if c.ChainGapRests < 1 {
+		return fmt.Errorf("camp_talk.chain_gap_rests must be at least 1, got %d", c.ChainGapRests)
+	}
+	return nil
+}
+
+// Validate refuses pacing that would break the captain's lines.
+func (c WatcherConfig) Validate() error {
 	for _, v := range []struct {
 		name  string
 		value float64
@@ -736,9 +770,12 @@ type CharacterConfig struct {
 	ProvidencePool []string `yaml:"providence_pool"`
 	// Races holds additive stat modifiers applied on top of class base stats
 	// (the classic roster is human = no modifiers).
-	Races         map[string]RaceStats `yaml:"races,omitempty"`
-	StartingParty []RosterEntry        `yaml:"starting_party,omitempty"`
-	Captives      []RosterEntry        `yaml:"captives,omitempty"`
+	Races map[string]RaceStats `yaml:"races,omitempty"`
+	// PronounSets are the pronoun sets a roster hero may name
+	// (RosterEntry.Pronouns), by key.
+	PronounSets   map[string]PronounForms `yaml:"pronoun_sets"`
+	StartingParty []RosterEntry           `yaml:"starting_party,omitempty"`
+	Captives      []RosterEntry           `yaml:"captives,omitempty"`
 	// TavernRecruits are benched heroes available at the tavern from the very
 	// start of a new game (they join the reserve roster).
 	TavernRecruits []RosterEntry `yaml:"tavern_recruits,omitempty"`
@@ -748,12 +785,65 @@ type CharacterConfig struct {
 // tavern recruit). Class is a class key (knight/paladin/...); Name is the
 // display name (and, lowercased, the portrait sprite key - falls back to the
 // class sprite); Race (optional) keys characters.races stat modifiers - empty
-// means human/baseline.
+// means human/baseline. Pronouns names the set of characters.pronoun_sets
+// that fills the hero's pronoun placeholders in camp talk.
 type RosterEntry struct {
 	AvailableInExistingSaves bool   `yaml:"available_in_existing_saves,omitempty"`
 	Name                     string `yaml:"name"`
 	Class                    string `yaml:"class"`
 	Race                     string `yaml:"race,omitempty"`
+	Pronouns                 string `yaml:"pronouns"`
+}
+
+// PronounForms is one pronoun set of characters.pronoun_sets: the word for
+// each placeholder field of camp talk. The fields are the grammar the lines
+// are written in ({x.he}, {x.him}, {x.his}) and stay in code; the sets and
+// their words are data.
+type PronounForms struct {
+	He  string `yaml:"he"`
+	Him string `yaml:"him"`
+	His string `yaml:"his"`
+}
+
+// Form is the set's word for a placeholder field (he, him, his).
+func (f PronounForms) Form(field string) (string, bool) {
+	switch field {
+	case "he":
+		return f.He, true
+	case "him":
+		return f.Him, true
+	case "his":
+		return f.His, true
+	}
+	return "", false
+}
+
+// validatePronouns: characters.pronoun_sets holds whole sets of lowercase
+// words, and every roster hero names one of them.
+func (c CharacterConfig) validatePronouns() error {
+	if len(c.PronounSets) == 0 {
+		return fmt.Errorf("characters.pronoun_sets: no pronoun set is defined")
+	}
+	for _, key := range slices.Sorted(maps.Keys(c.PronounSets)) {
+		set := c.PronounSets[key]
+		for _, form := range []struct{ field, word string }{{"he", set.He}, {"him", set.Him}, {"his", set.His}} {
+			lowercase := form.word != "" && strings.Trim(form.word, "abcdefghijklmnopqrstuvwxyz") == ""
+			if !lowercase {
+				return fmt.Errorf("characters.pronoun_sets.%s.%s: %q must be a lowercase word", key, form.field, form.word)
+			}
+		}
+	}
+	for _, group := range []struct {
+		key     string
+		entries []RosterEntry
+	}{{"starting_party", c.StartingParty}, {"captives", c.Captives}, {"tavern_recruits", c.TavernRecruits}} {
+		for _, e := range group.entries {
+			if _, ok := c.PronounSets[e.Pronouns]; !ok {
+				return fmt.Errorf("characters.%s %s: pronouns %q must be one of characters.pronoun_sets %v", group.key, e.Name, e.Pronouns, slices.Sorted(maps.Keys(c.PronounSets)))
+			}
+		}
+	}
+	return nil
 }
 
 // RaceStats are ADDITIVE stat modifiers a race applies over class base stats.
@@ -1183,7 +1273,10 @@ type GraphicsConfig struct {
 	SizeClasses map[string]float64 `yaml:"size_classes"`
 	// ContainerSizeTiles maps a ground-container kind (loot_bag/treasure_chest)
 	// to sprite height in tile units.
-	ContainerSizeTiles map[string]float64   `yaml:"container_size_tiles"`
+	ContainerSizeTiles map[string]float64 `yaml:"container_size_tiles"`
+	// ContainerHoverHalo is the rim around the ground container under the
+	// cursor.
+	ContainerHoverHalo HoverHaloConfig      `yaml:"container_hover_halo"`
 	ImpassableAura     ImpassableAuraConfig `yaml:"impassable_aura"`
 	ColorKey           ColorKeyConfig       `yaml:"color_key"`
 	// Standee renders monsters, NPCs and scenery objects as flat two-sided
@@ -1201,6 +1294,273 @@ type GraphicsConfig struct {
 
 	// NightMotes controls the moving motes emitted by authored tree tiles at night.
 	NightMotes NightMoteRenderConfig `yaml:"night_motes"`
+
+	// WalkablePropFade fades scenery the party walks through as it closes in.
+	WalkablePropFade WalkablePropFadeConfig `yaml:"walkable_prop_fade"`
+
+	// WallTorches styles the corner torches of maps with wall_torches.
+	WallTorches WallTorchRenderConfig `yaml:"wall_torches"`
+
+	// GoldReflection paces the gleam on monsters with gold_reflection.
+	GoldReflection GoldReflectionRenderConfig `yaml:"gold_reflection"`
+}
+
+// WallTorchRenderConfig: the light a corner torch throws, how far its model
+// keeps its detail, and its colours. The model's shape stays in code.
+type WallTorchRenderConfig struct {
+	LightRadiusTiles float64 `yaml:"light_radius_tiles"` // reach of the torch's point light
+	LightIntensity   float64 `yaml:"light_intensity"`    // the light's peak brightness contribution, 0-1
+	SelfLight        float64 `yaml:"self_light"`         // how brightly the flame lights its own torch, 0-1
+	DetailTiles      float64 `yaml:"detail_tiles"`       // the full model with its bracket is drawn within this distance
+	BodyTiles        float64 `yaml:"body_tiles"`         // a simpler body within this one; past it only the flame or the paper
+	Wood             [3]int  `yaml:"wood"`               // handle, RGB 0-255
+	Iron             [3]int  `yaml:"iron"`               // plate, arms, bands and cup
+	Coals            [3]int  `yaml:"coals"`              // the glowing bed in the cup
+	LanternFrame     [3]int  `yaml:"lantern_frame"`      // paper lantern: lacquered caps, cord and bracket
+	LanternPaper     [3]int  `yaml:"lantern_paper"`      // paper lantern: the paper lit from inside
+	// The soft glow in the air around each light, and a torch's sparks.
+	TorchHalo   WallTorchHaloConfig `yaml:"torch_halo"`
+	LanternHalo WallTorchHaloConfig `yaml:"lantern_halo"`
+	Spark       [3]int              `yaml:"spark"`
+}
+
+// WallTorchHaloConfig is the glow around a corner light.
+type WallTorchHaloConfig struct {
+	Color   [3]int  `yaml:"color"`   // RGB 0-255
+	Size    float64 `yaml:"size"`    // diameter, in tenths of the wall's half height
+	Opacity float64 `yaml:"opacity"` // 0-1 at the centre; 0 hides the halo
+}
+
+// WallTorchMaxHaloSize keeps a halo within its own corner.
+const WallTorchMaxHaloSize = 12
+
+// Wall light styles (wall_torch_style in map_configs.yaml).
+const (
+	WallTorchStyleTorch        = "torch"
+	WallTorchStylePaperLantern = "paper_lantern"
+)
+
+var wallTorchStyles = [...]string{WallTorchStyleTorch, WallTorchStylePaperLantern}
+
+// WallTorchModel is the light the map hangs at its corners.
+func (m MapConfig) WallTorchModel() string {
+	if m.WallTorchStyle == "" {
+		return WallTorchStyleTorch
+	}
+	return m.WallTorchStyle
+}
+
+// ValidateWallTorches rejects an unknown wall_torch_style and a style on a
+// map without wall_torches.
+func (c MapConfigs) ValidateWallTorches() error {
+	for name, m := range c.Maps {
+		if m.WallTorchStyle == "" {
+			continue
+		}
+		if !m.WallTorches {
+			return fmt.Errorf("map %q: wall_torch_style %q needs wall_torches: true", name, m.WallTorchStyle)
+		}
+		if !slices.Contains(wallTorchStyles[:], m.WallTorchStyle) {
+			return fmt.Errorf("map %q: wall_torch_style %q is not one of %v", name, m.WallTorchStyle, wallTorchStyles)
+		}
+	}
+	return nil
+}
+
+// WallTorchMaxLightRadiusTiles keeps a torch's light within a room's reach.
+const WallTorchMaxLightRadiusTiles = 8
+
+func DefaultWallTorchRenderConfig() WallTorchRenderConfig {
+	return WallTorchRenderConfig{
+		LightRadiusTiles: 2, LightIntensity: .7, SelfLight: .85, DetailTiles: 5, BodyTiles: 12,
+		Wood: [3]int{138, 90, 48}, Iron: [3]int{96, 98, 108}, Coals: [3]int{255, 122, 34},
+		LanternFrame: [3]int{52, 34, 30}, LanternPaper: [3]int{255, 186, 112},
+		TorchHalo:   WallTorchHaloConfig{Color: [3]int{255, 170, 60}, Size: 3.6, Opacity: .38},
+		LanternHalo: WallTorchHaloConfig{Color: [3]int{255, 176, 96}, Size: 4.6, Opacity: .26},
+		Spark:       [3]int{255, 200, 110},
+	}
+}
+
+func (c WallTorchRenderConfig) Validate() error {
+	if !(c.LightRadiusTiles > 0 && c.LightRadiusTiles <= WallTorchMaxLightRadiusTiles) {
+		return fmt.Errorf("graphics.wall_torches.light_radius_tiles: %v is outside (0, %d]", c.LightRadiusTiles, WallTorchMaxLightRadiusTiles)
+	}
+	for _, v := range []struct {
+		key   string
+		value float64
+	}{{"light_intensity", c.LightIntensity}, {"self_light", c.SelfLight}} {
+		if !(v.value >= 0 && v.value <= 1) {
+			return fmt.Errorf("graphics.wall_torches.%s: %v is outside 0-1", v.key, v.value)
+		}
+	}
+	if !(c.BodyTiles > 0) {
+		return fmt.Errorf("graphics.wall_torches.body_tiles: %v must be above 0", c.BodyTiles)
+	}
+	if !(c.DetailTiles > 0 && c.DetailTiles <= c.BodyTiles) {
+		return fmt.Errorf("graphics.wall_torches.detail_tiles: %v must be above 0 and at most body_tiles (%v)", c.DetailTiles, c.BodyTiles)
+	}
+	for _, v := range []struct {
+		key  string
+		halo WallTorchHaloConfig
+	}{{"torch_halo", c.TorchHalo}, {"lantern_halo", c.LanternHalo}} {
+		if !(v.halo.Size > 0 && v.halo.Size <= WallTorchMaxHaloSize) {
+			return fmt.Errorf("graphics.wall_torches.%s.size: %v is outside (0, %d]", v.key, v.halo.Size, WallTorchMaxHaloSize)
+		}
+		if !(v.halo.Opacity >= 0 && v.halo.Opacity <= 1) {
+			return fmt.Errorf("graphics.wall_torches.%s.opacity: %v is outside 0-1", v.key, v.halo.Opacity)
+		}
+	}
+	for _, v := range []struct {
+		key string
+		rgb [3]int
+	}{{"wood", c.Wood}, {"iron", c.Iron}, {"coals", c.Coals}, {"lantern_frame", c.LanternFrame}, {"lantern_paper", c.LanternPaper},
+		{"torch_halo.color", c.TorchHalo.Color}, {"lantern_halo.color", c.LanternHalo.Color}, {"spark", c.Spark}} {
+		for _, channel := range v.rgb {
+			if channel < 0 || channel > 255 {
+				return fmt.Errorf("graphics.wall_torches.%s: %v is not RGB in 0-255", v.key, v.rgb)
+			}
+		}
+	}
+	return nil
+}
+
+// GoldRampStops is how many colours the gold ramp holds: the GoldRamp
+// uniform of gold_reflection.kageinc has exactly this many.
+const GoldRampStops = 6
+
+// GoldRampStop is one colour of the gold ramp: Color, display-space RGB 0-1,
+// at ramp position At.
+type GoldRampStop struct {
+	At    float64    `yaml:"at"`
+	Color [3]float64 `yaml:"color"`
+}
+
+// GoldReflectionRenderConfig: the gleam on a gold monster crosses its body
+// once per strike, once per half turn around it, and once per TilesPerPass
+// tiles it walks. The rest is the metal's look (gold_reflection.kageinc).
+type GoldReflectionRenderConfig struct {
+	TilesPerPass  float64        `yaml:"tiles_per_pass"`
+	Ramp          []GoldRampStop `yaml:"ramp"`
+	PaintBlack    float64        `yaml:"paint_black"`
+	PaintWhite    float64        `yaml:"paint_white"`
+	Contrast      float64        `yaml:"contrast"`
+	SideLight     float64        `yaml:"side_light"`
+	BandAcross    float64        `yaml:"band_across"`
+	BandTilt      float64        `yaml:"band_tilt"`
+	BandBend      float64        `yaml:"band_bend"`
+	BandSwing     float64        `yaml:"band_swing"`
+	Glint         float64        `yaml:"glint"`
+	MetalGreenRed [2]float64     `yaml:"metal_green_red"`
+}
+
+func DefaultGoldReflectionRenderConfig() GoldReflectionRenderConfig {
+	return GoldReflectionRenderConfig{
+		TilesPerPass: 1.5,
+		Ramp: []GoldRampStop{
+			{0, [3]float64{0.07, 0.022, 0.006}},
+			{0.22, [3]float64{0.32, 0.12, 0.015}},
+			{0.44, [3]float64{0.66, 0.34, 0.03}},
+			{0.66, [3]float64{0.90, 0.58, 0.07}},
+			{0.85, [3]float64{1.00, 0.76, 0.14}},
+			{1, [3]float64{1.00, 0.86, 0.30}},
+		},
+		PaintBlack: 0.10, PaintWhite: 0.92, Contrast: 0.6, SideLight: 0.10,
+		BandAcross: 0.9, BandTilt: 0.5, BandBend: 0.55, BandSwing: 0.16, Glint: 0.10,
+		MetalGreenRed: [2]float64{0.40, 0.52},
+	}
+}
+
+func (c GoldReflectionRenderConfig) Validate() error {
+	const key = "graphics.gold_reflection."
+	if !(c.TilesPerPass > 0) {
+		return fmt.Errorf(key+"tiles_per_pass: %v must be above 0", c.TilesPerPass)
+	}
+	if len(c.Ramp) != GoldRampStops {
+		return fmt.Errorf(key+"ramp: %d stops, want %d", len(c.Ramp), GoldRampStops)
+	}
+	last := len(c.Ramp) - 1
+	for i, stop := range c.Ramp {
+		switch {
+		case i == 0 && stop.At != 0:
+			return fmt.Errorf(key+"ramp[0].at: %v must be 0", stop.At)
+		case i == last && stop.At != 1:
+			return fmt.Errorf(key+"ramp[%d].at: %v must be 1", i, stop.At)
+		case i > 0 && !(stop.At > c.Ramp[i-1].At):
+			return fmt.Errorf(key+"ramp[%d].at: %v must be above the stop before it (%v)", i, stop.At, c.Ramp[i-1].At)
+		}
+		for _, v := range stop.Color {
+			if !(v >= 0 && v <= 1) {
+				return fmt.Errorf(key+"ramp[%d].color: %v must lie in [0, 1]", i, stop.Color)
+			}
+		}
+	}
+	if !(c.PaintBlack >= 0 && c.PaintBlack < c.PaintWhite) {
+		return fmt.Errorf(key+"paint_black: %v must be at least 0 and below paint_white (%v)", c.PaintBlack, c.PaintWhite)
+	}
+	if !(c.PaintWhite <= 1) {
+		return fmt.Errorf(key+"paint_white: %v must be at most 1", c.PaintWhite)
+	}
+	for _, f := range []struct {
+		name  string
+		value float64
+	}{{"contrast", c.Contrast}, {"side_light", c.SideLight}, {"band_swing", c.BandSwing}, {"glint", c.Glint}} {
+		if !(f.value >= 0 && f.value <= 1) {
+			return fmt.Errorf(key+"%s: %v must lie in [0, 1]", f.name, f.value)
+		}
+	}
+	for _, f := range []struct {
+		name  string
+		value float64
+	}{{"band_across", c.BandAcross}, {"band_tilt", c.BandTilt}, {"band_bend", c.BandBend}} {
+		if math.IsNaN(f.value) || math.IsInf(f.value, 0) {
+			return fmt.Errorf(key+"%s: %v must be a finite number", f.name, f.value)
+		}
+	}
+	if from, to := c.MetalGreenRed[0], c.MetalGreenRed[1]; !(from >= 0 && from < to) {
+		return fmt.Errorf(key+"metal_green_red: %v must rise from at least 0", c.MetalGreenRed)
+	}
+	return nil
+}
+
+// WalkablePropFadeConfig: walkable scenery (grass, ferns, walk-through benches)
+// is fully drawn from FromTiles away, fades out on the way in and is gone at
+// ToTiles. Solid and wall-mounted props are never walked through and stay.
+type WalkablePropFadeConfig struct {
+	FromTiles float64 `yaml:"from_tiles"`
+	ToTiles   float64 `yaml:"to_tiles"`
+}
+
+// WalkablePropFadeMaxTiles caps the fade start: beyond it the fade would touch
+// scenery the party is not walking through.
+const WalkablePropFadeMaxTiles = 6
+
+// WalkablePropFadeMinToTiles is how far a tile's centre can lie from a party
+// standing on that tile (its corner, half the diagonal). Scenery on the
+// party's own tile is not drawn, so the fade must end before the party steps
+// on, or the prop vanishes at once.
+const WalkablePropFadeMinToTiles = math.Sqrt2 / 2
+
+func DefaultWalkablePropFadeConfig() WalkablePropFadeConfig {
+	return WalkablePropFadeConfig{FromTiles: 2, ToTiles: 1}
+}
+
+func (c WalkablePropFadeConfig) Validate() error {
+	if !(c.FromTiles > 0 && c.FromTiles <= WalkablePropFadeMaxTiles) {
+		return fmt.Errorf("graphics.walkable_prop_fade.from_tiles: %v is outside (0, %d]", c.FromTiles, WalkablePropFadeMaxTiles)
+	}
+	if !(c.ToTiles >= WalkablePropFadeMinToTiles && c.ToTiles < c.FromTiles) {
+		return fmt.Errorf("graphics.walkable_prop_fade.to_tiles: %v must be at least %.2f (the party's own tile draws no scenery) and below from_tiles (%v)",
+			c.ToTiles, WalkablePropFadeMinToTiles, c.FromTiles)
+	}
+	return nil
+}
+
+// Opacity at a distance in tiles: 1 from FromTiles out, 0 at ToTiles and
+// closer, a smoothstep between.
+func (c WalkablePropFadeConfig) Opacity(distanceTiles float64) float64 {
+	t := (distanceTiles - c.ToTiles) / (c.FromTiles - c.ToTiles)
+	t = math.Max(0, math.Min(1, t))
+	return t * t * (3 - 2*t)
 }
 
 // RangedHeldConfig frames cosmetic equipment and limits recovery without delaying attacks.
@@ -1284,6 +1644,39 @@ type StandeeConfig struct {
 	// camera's sight line, so a monster crossing the view never degenerates
 	// into an invisible edge-on sliver. 0 disables the clamp.
 	MinViewAngleDeg float64 `yaml:"min_view_angle_deg"`
+	// A crossed plane's art never reads mirrored: it turns to the viewer's
+	// side after the camera crosses the plane's line. So that an uneven
+	// silhouette does not jump, the turn takes CrossFlipSeconds and is over
+	// sooner once the camera stands CrossFlipBlendDeg off the line; either at
+	// 0 turns the art at once.
+	CrossFlipBlendDeg float64 `yaml:"cross_flip_blend_deg"`
+	CrossFlipSeconds  float64 `yaml:"cross_flip_seconds"`
+}
+
+// StandeeCrossFlipBlendMaxDeg caps cross_flip_blend_deg: wider, a plane would
+// show both readings over much of its turn.
+const StandeeCrossFlipBlendMaxDeg = 30
+
+// StandeeCrossFlipMaxSeconds caps cross_flip_seconds: a turn is a moment,
+// and every plane in one costs a mixing pass.
+const StandeeCrossFlipMaxSeconds = 2
+
+// DefaultStandeeCrossFlipSeconds is cross_flip_seconds when config.yaml
+// leaves it out.
+const DefaultStandeeCrossFlipSeconds = 0.2
+
+// DefaultStandeeCrossFlipBlendDeg is cross_flip_blend_deg when config.yaml
+// leaves it out.
+const DefaultStandeeCrossFlipBlendDeg = 3
+
+func (c StandeeConfig) Validate() error {
+	if !(c.CrossFlipBlendDeg >= 0 && c.CrossFlipBlendDeg <= StandeeCrossFlipBlendMaxDeg) {
+		return fmt.Errorf("graphics.standee.cross_flip_blend_deg: %v is outside [0, %d]", c.CrossFlipBlendDeg, StandeeCrossFlipBlendMaxDeg)
+	}
+	if !(c.CrossFlipSeconds >= 0 && c.CrossFlipSeconds <= StandeeCrossFlipMaxSeconds) {
+		return fmt.Errorf("graphics.standee.cross_flip_seconds: %v is outside [0, %d]", c.CrossFlipSeconds, StandeeCrossFlipMaxSeconds)
+	}
+	return nil
 }
 
 // ColorKeyConfig makes a key color (default magenta) transparent at sprite load,
@@ -1363,10 +1756,56 @@ type MonsterRenderConfig struct {
 	WalkFrameSeconds float64                  `yaml:"walk_frame_seconds"`
 	Death            MonsterDeathRenderConfig `yaml:"death"`
 	MinSpriteSize    int                      `yaml:"min_sprite_size"`
+	HoverHalo        HoverHaloConfig          `yaml:"hover_halo"`
+}
+
+// HoverHaloConfig is the glowing rim around the monster, NPC or ground
+// container under the cursor.
+type HoverHaloConfig struct {
+	Color [3]int `yaml:"color"` // RGB, 0-255
+	// WidthPx is how far the glow reaches from the outline in a 720-row view;
+	// it scales with the view height.
+	WidthPx float64 `yaml:"width_px"`
+	// Strength is the glow's opacity at the outline; 0 hides the halo.
+	Strength float64 `yaml:"strength"`
+}
+
+// HoverHaloMaxWidthPx is the widest halo the blur keeps smooth: its taps stay
+// about a pixel apart up to a 1080-row view.
+const HoverHaloMaxWidthPx = 8
+
+func DefaultHoverHaloConfig() HoverHaloConfig {
+	return HoverHaloConfig{Color: [3]int{255, 232, 150}, WidthPx: 5, Strength: 1}
+}
+
+func DefaultNPCHoverHaloConfig() HoverHaloConfig {
+	return HoverHaloConfig{Color: [3]int{96, 168, 255}, WidthPx: 5, Strength: 1}
+}
+
+func DefaultContainerHoverHaloConfig() HoverHaloConfig {
+	return HoverHaloConfig{Color: [3]int{255, 190, 60}, WidthPx: 5, Strength: 1}
+}
+
+// Validate names the offending key under path, the settings' YAML location
+// (graphics.monster.hover_halo).
+func (c HoverHaloConfig) Validate(path string) error {
+	for _, channel := range c.Color {
+		if channel < 0 || channel > 255 {
+			return fmt.Errorf("%s.color: %v is not RGB in 0-255", path, c.Color)
+		}
+	}
+	if !(c.WidthPx >= 1 && c.WidthPx <= HoverHaloMaxWidthPx) {
+		return fmt.Errorf("%s.width_px: %v is outside 1-%d", path, c.WidthPx, HoverHaloMaxWidthPx)
+	}
+	if !(c.Strength >= 0 && c.Strength <= 1) {
+		return fmt.Errorf("%s.strength: %v is outside 0-1", path, c.Strength)
+	}
+	return nil
 }
 
 type NPCRenderConfig struct {
-	MinSpriteSize int `yaml:"min_sprite_size"`
+	MinSpriteSize int             `yaml:"min_sprite_size"`
+	HoverHalo     HoverHaloConfig `yaml:"hover_halo"`
 }
 
 type ProjectileRenderConfig struct {
@@ -1517,6 +1956,14 @@ type TileData struct {
 	// back to a centred standee when no wall is adjacent. Animated sheets
 	// (w == h*4) cycle frames like any standee.
 	WallMounted bool `yaml:"wall_mounted,omitempty"`
+	// LinkedPanels turns a crossed_prop into flat panels exactly a tile long
+	// that join every neighbouring linked_panels tile, whatever its kind: half
+	// a panel runs from the tile centre to each one beside it (edge to edge)
+	// or diagonal to it (corner to corner), so a row reads as one screen and a
+	// corner folds. One neighbour gives a whole straight panel; none, a whole
+	// panel standing out from the wall beside the tile, or with walls on both
+	// axes or neither, lengthwise or crosswise by the world's layout seed.
+	LinkedPanels bool `yaml:"linked_panels,omitempty"`
 	// ImpassableAura forces the rising "impassable" bubble glow on a FLOOR tile
 	// (render_type floor) that blocks movement but reads like walkable
 	// ground - e.g. a chasm pit. Wall/billboard blockers get the aura
@@ -1626,10 +2073,13 @@ type MapConfig struct {
 	// CanopyShade locally lowers ambient light where crossed standees are dense.
 	// It keeps open areas at normal map ambient while making forests feel shaded.
 	CanopyShade *MapCanopyShadeConfig `yaml:"canopy_shade,omitempty"`
-	// WallTorches places a flickering torch (particle flame + point light) at
-	// every inner wall corner of the map - the classic dungeon/temple dressing
-	// for dark maps.
+	// WallTorches hangs a light (a burning torch by default, plus a
+	// flickering point light) at every inner wall corner of the map - the
+	// classic dungeon/temple dressing for dark maps.
 	WallTorches bool `yaml:"wall_torches,omitempty"`
+	// WallTorchStyle picks the light hung there: torch (the default) or
+	// paper_lantern. It needs wall_torches.
+	WallTorchStyle string `yaml:"wall_torch_style,omitempty"`
 	// RespawnDays > 0 makes the map a FARMING zone: on arrival, if at least this
 	// many calendar days have passed since the roster was last spawned,
 	// the authored monsters respawn in full (the clock tower winds new horrors).
@@ -1872,6 +2322,9 @@ type WeaponDefinitionConfig struct {
 	// HP deal FreshTargetMultiplier (Mainspring Pike).
 	FreshTargetMinHPPct   int     `yaml:"fresh_target_min_hp_pct,omitempty"`
 	FreshTargetMultiplier float64 `yaml:"fresh_target_multiplier,omitempty"`
+	// TargetHPDamagePct: hits deal up to +N% damage, in step with the target's
+	// remaining HP share (Sandglass Khopesh).
+	TargetHPDamagePct int `yaml:"target_hp_damage_pct,omitempty"`
 	// JamSeconds: a hit delays the target's next attack by this long; more hits
 	// add nothing until the delayed attack (Cogfang Blade); turn-based takes
 	// it as a share of a turn's attacks.
@@ -2068,6 +2521,12 @@ func LoadConfig(filename string) (*Config, error) {
 	var config Config
 	config.Camping = DefaultCampingConfig()
 	config.Graphics.Monster.Death = DefaultMonsterDeathRenderConfig()
+	config.Graphics.Monster.HoverHalo = DefaultHoverHaloConfig()
+	config.Graphics.NPC.HoverHalo = DefaultNPCHoverHaloConfig()
+	config.Graphics.ContainerHoverHalo = DefaultContainerHoverHaloConfig()
+	config.Graphics.WalkablePropFade = DefaultWalkablePropFadeConfig()
+	config.Graphics.WallTorches = DefaultWallTorchRenderConfig()
+	config.Graphics.GoldReflection = DefaultGoldReflectionRenderConfig()
 	config.Graphics.Monster.WalkFrameSeconds = DefaultMonsterWalkFrameSeconds
 	config.Graphics.View.TurnStepSeconds = DefaultTurnStepSeconds
 	// Defaults applied before unmarshal so an absent key keeps the default while a
@@ -2075,6 +2534,8 @@ func LoadConfig(filename string) (*Config, error) {
 	config.Graphics.TreesAsBillboards = true // crossed-standee trees on by default
 	config.Graphics.Props3D = true
 	config.Graphics.Standee.CoreTint = 1.0 // sprite-average standee core by default
+	config.Graphics.Standee.CrossFlipBlendDeg = DefaultStandeeCrossFlipBlendDeg
+	config.Graphics.Standee.CrossFlipSeconds = DefaultStandeeCrossFlipSeconds
 	config.Graphics.NightMotes = NightMoteRenderConfig{
 		EmissionRadiusTiles:     10,
 		EmissionIntervalSeconds: 2,
@@ -2123,7 +2584,13 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.StoryScreen.validate(config.Camping, config.GetTPS()); err != nil {
 		return nil, err
 	}
-	if err := config.Watcher.validate(); err != nil {
+	if err := config.Watcher.Validate(); err != nil {
+		return nil, err
+	}
+	if err := config.CampTalk.Validate(); err != nil {
+		return nil, err
+	}
+	if err := config.Characters.validatePronouns(); err != nil {
 		return nil, err
 	}
 	for _, pack := range config.DayNight.Packs {
@@ -2274,8 +2741,29 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.Graphics.Monster.Death.Validate(); err != nil {
 		return nil, err
 	}
+	if err := config.Graphics.Monster.HoverHalo.Validate("graphics.monster.hover_halo"); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.NPC.HoverHalo.Validate("graphics.npc.hover_halo"); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.ContainerHoverHalo.Validate("graphics.container_hover_halo"); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.WalkablePropFade.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.WallTorches.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.GoldReflection.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
 	if err := validateNightMoteRenderConfig(config.Graphics.NightMotes); err != nil {
 		return nil, err
+	}
+	if err := config.Graphics.Standee.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := config.Graphics.Standee.CrossedStandeeLayers.Validate(); err != nil {
 		return nil, err
@@ -2762,6 +3250,9 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 		if def.FreshTargetMinHPPct < 0 || def.FreshTargetMinHPPct > 100 || (def.FreshTargetMinHPPct > 0) != (def.FreshTargetMultiplier != 0) || def.FreshTargetMultiplier != 0 && def.FreshTargetMultiplier <= 1 {
 			return fmt.Errorf("weapon '%s': fresh_target_min_hp_pct (1..100) and fresh_target_multiplier (>1) must be authored together", key)
 		}
+		if def.TargetHPDamagePct < 0 || def.TargetHPDamagePct > 100 {
+			return fmt.Errorf("weapon '%s': target_hp_damage_pct must be in [0,100]", key)
+		}
 		if def.JamSeconds < 0 || def.JamSeconds > 0 && (def.JamSeconds >= CombatRoundSeconds || CombatRoundSeconds%def.JamSeconds != 0) {
 			return fmt.Errorf("weapon '%s': jam_seconds must divide the %d s round and be shorter than it", key, CombatRoundSeconds)
 		}
@@ -3026,6 +3517,28 @@ type ItemSetConfig struct {
 // or several together, below a full block.
 const MaxStationaryDamageReductionPct = 90
 
+// Wearable reports an item a hero can put on: armor or an accessory with an
+// equip_slot, the only items.yaml types an equipment slot takes
+// (character.itemFitsSlot). Worn-item effects need one.
+func (def *ItemDefinitionConfig) Wearable() bool {
+	return def.EquipSlot != "" && (def.Type == "armor" || def.Type == "accessory")
+}
+
+// EnduranceScalesArmor reports an armor category whose
+// endurance_scaling_divisor counts toward armor class: the skilled categories
+// leather, chain and plate.
+func EnduranceScalesArmor(category string) bool {
+	switch strings.ToLower(category) {
+	case "leather", "chain", "plate":
+		return true
+	}
+	return false
+}
+
+// MaxDebtRounds is the longest a hero's damage may be put off
+// (defer_damage_rounds, card_knockout_debt_rounds).
+const MaxDebtRounds = 3
+
 // RequiredPieceCount is the player-facing size of a set. Exact-piece sets
 // derive it from their explicit list so their authored contract stays truthful.
 func (s *ItemSetConfig) RequiredPieceCount() int {
@@ -3091,6 +3604,14 @@ type ItemDefinitionConfig struct {
 	// a round ago when that was higher, at most once per this many seconds
 	// (whole rounds; Chrono Cape).
 	RewindCooldownSeconds int `yaml:"rewind_cooldown_seconds,omitempty"`
+	// DeferDamagePct: this share of each enemy hit on the wearer is booked
+	// and comes due DeferDamageRounds rounds later (Debtor's Ledger).
+	DeferDamagePct    int `yaml:"defer_damage_pct,omitempty"`
+	DeferDamageRounds int `yaml:"defer_damage_rounds,omitempty"`
+	// HitCapHPPct: while another hero is alive, no enemy hit takes more than
+	// this share of the wearer's max HP; the rest is split evenly over the
+	// other living heroes (Feather of the Weigher).
+	HitCapHPPct int `yaml:"hit_cap_hp_pct,omitempty"`
 	// Per-school % damage resistance the wearer gains (e.g. {fire: 100}); physical stacks after armor.
 	Resistances map[string]int `yaml:"resistances,omitempty"`
 	// Monster-card collection effects (type: "card"). The same fields drive both
@@ -3157,6 +3678,9 @@ type ItemDefinitionConfig struct {
 	CardCrumbleCapPct       int     `yaml:"card_crumble_cap_pct,omitempty"`       // erosion cap: N% of the victim's base armor
 	CardStormReversalPct    int     `yaml:"card_storm_reversal_pct,omitempty"`    // N% of a perfectly dodged hit returned to the attacker
 	CardStormReversalSchool string  `yaml:"card_storm_reversal_school,omitempty"` // the returned damage's school
+	CardKnockoutDebtRounds  int     `yaml:"card_knockout_debt_rounds,omitempty"`  // a blow that would knock a hero out comes due this many rounds later
+	CardKnockoutDebtUses    int     `yaml:"card_knockout_debt_uses,omitempty"`    // that many times a fight
+	CardLowestHPGuardPct    int     `yaml:"card_lowest_hp_guard_pct,omitempty"`   // the hero with the lowest HP share takes N% less from enemy hits
 
 	// PartyArmorBonus: flat AC granted to every OTHER party member while this
 	// item is equipped (the Parma's shield wall).
@@ -3331,15 +3855,26 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 			return fmt.Errorf("item %q: weapon_base_damage_bonus must be nonnegative and personal_inventory_regen_pct must be 0..100", key)
 		}
 		if def.RewindCooldownSeconds != 0 {
-			if def.EquipSlot == "" {
-				return fmt.Errorf("item %q: rewind_cooldown_seconds needs a worn item", key)
+			if !def.Wearable() {
+				return fmt.Errorf("item %q: rewind_cooldown_seconds needs a worn item (armor or accessory with an equip_slot)", key)
 			}
 			if err := ValidateEffectSeconds(fmt.Sprintf("item %q: rewind_cooldown_seconds", key), def.RewindCooldownSeconds); err != nil {
 				return err
 			}
 		}
-		if def.WeaponBaseDamageBonus > 0 && def.EquipSlot == "" && def.Type != "card" {
-			return fmt.Errorf("item %q: weapon base damage bonus requires an equipment slot or card type", key)
+		if def.EnduranceScalingDivisor < 0 || def.EnduranceScalingDivisor > 0 && !EnduranceScalesArmor(def.ArmorType) {
+			return fmt.Errorf("item %q: endurance_scaling_divisor counts only on leather, chain or plate armor", key)
+		}
+		if def.DeferDamagePct != 0 || def.HitCapHPPct != 0 {
+			if !def.Wearable() || def.DeferDamagePct < 0 || def.DeferDamagePct > 100 || def.HitCapHPPct < 0 || def.HitCapHPPct > 100 {
+				return fmt.Errorf("item %q: defer_damage_pct and hit_cap_hp_pct need a worn item (armor or accessory with an equip_slot) and 1..100", key)
+			}
+		}
+		if (def.DeferDamagePct != 0) != (def.DeferDamageRounds != 0) || def.DeferDamageRounds < 0 || def.DeferDamageRounds > MaxDebtRounds {
+			return fmt.Errorf("item %q: defer_damage_pct needs defer_damage_rounds in 1..%d, and only with it", key, MaxDebtRounds)
+		}
+		if def.WeaponBaseDamageBonus > 0 && !def.Wearable() && def.Type != "card" {
+			return fmt.Errorf("item %q: weapon base damage bonus requires a worn item (armor or accessory with an equip_slot) or a card", key)
 		}
 		if err := validateDeviceDefinition(key, def); err != nil {
 			return err

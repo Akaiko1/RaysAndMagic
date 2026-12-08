@@ -23,6 +23,7 @@ type GameSave struct {
 	SpatialReuseFrames int               `json:"spatial_reuse_frames,omitempty" ticks:"frames"` // legacy, read into SpatialReuse
 	OpenerCooldown     *status.DualClock `json:"opener_cooldown,omitempty"`
 	PartyMoveClock     *status.DualClock `json:"party_move_clock,omitempty"`
+	KnockoutDebtsUsed  int               `json:"knockout_debts_used,omitempty"`
 	PartyRoot          status.DualClock  `json:"party_root,omitzero"`
 	TerrainChanges     []TerrainChange   `json:"terrain_changes,omitempty"`
 	Ecology            EcologyState      `json:"ecology,omitempty"`
@@ -47,6 +48,7 @@ type GameSave struct {
 	WatcherSeen        []string                 `json:"watcher_seen,omitempty"`
 	WatcherLastDay     int                      `json:"watcher_last_day,omitempty"`
 	WatcherQueue       []string                 `json:"watcher_queue,omitempty"`
+	CampTalk           *CampTalkState           `json:"camp_talk,omitempty"`
 	QuestPropLayouts   map[string]string        `json:"quest_prop_layouts,omitempty"`
 	BossFireTraps      []bossFireTrap           `json:"boss_fire_traps,omitempty"`
 	BossFireTrapsOwner string                   `json:"boss_fire_traps_owner,omitempty"`
@@ -388,6 +390,8 @@ type MonsterSave struct {
 	ArmorMelt           *status.DualClock                      `json:"armor_melt,omitempty"`
 	BurnFramesRemaining int                                    `json:"burn_frames_remaining,omitempty" ticks:"frames"`
 	BurnTickTimer       int                                    `json:"burn_tick_timer,omitempty" ticks:"frames"`
+	PoisonBy            uint64                                 `json:"poison_by,omitempty"` // the hero who laid the poison (ActorID)
+	BurnBy              uint64                                 `json:"burn_by,omitempty"`   // the hero who laid the burn (ActorID)
 	TrapVolleyCD        *status.DualClock                      `json:"trap_volley_clock,omitempty"`
 	SlowPct             int                                    `json:"slow_pct,omitempty"`
 	Slow                *status.DualClock                      `json:"slow_clock,omitempty"`
@@ -419,6 +423,8 @@ type MonsterSave struct {
 	SummonCD            *status.DualClock                      `json:"summon_cd,omitempty"`
 	PushCD              *status.DualClock                      `json:"push_cd,omitempty"`
 	LaneCD              *status.DualClock                      `json:"lane_cd,omitempty"`
+	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's cooldown
+	Judgment            monster.JudgmentState                  `json:"judgment,omitzero"` // a judgment boss's hero weights
 	SummonedBy          string                                 `json:"summoned_by,omitempty"`
 	SummonerName        string                                 `json:"summoner_name,omitempty"`
 	IsEncounterMonster  bool                                   `json:"is_encounter_monster,omitempty"`

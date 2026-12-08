@@ -73,6 +73,29 @@ that is part of the task. Store intermediate sources, overlays, previews, and
 logs in the system temporary directory outside the repository. Only selected
 runtime assets and deliberate documentation belong in the change.
 
+Native-alpha generations often return the body at alpha 250-254. Set it to 255
+when importing, or the sprite is faintly see-through.
+
+### Flickering sprite outlines
+
+Review the silhouette shape and its painted edge separately. An alpha overlay
+can match perfectly while a dark or pale stroke flashes just inside it. Flip
+adjacent colour frames at encounter size on the game background, then on light
+and dark solid backdrops. Include the walk seam and attack entry and recovery.
+Follow a lit edge, a shaded edge and an opening such as a chain link. At native
+size, look from the outer antialiased pixels into the same material. A narrow
+stripe that changes weight or vanishes identifies the offending cel. Keep real
+bevels, overlap shadows and deliberately animated glow.
+
+For a stroke in the native source, regenerate the complete cel in ImageGen.
+Supply the accepted master for paint and the corresponding pose for placement.
+For example, ask for light brass to reach transparency on the lit side and
+shaded brass on the far side, including inside openings. Lock the pose, ground
+contact, proportions, exposure and interior shading. Compare the replacement
+to both neighbours again after packing. If the fringe appears only after
+export, compare the same native, resized, packed and displayed cel on the same
+backdrop to locate the faulty alpha or colour-key step.
+
 ### Sprite colour key
 
 Every indexed sprite passes a load-time chroma key, `graphics.color_key` in
@@ -104,11 +127,15 @@ that icon, so list the icon itself.
 
 How to choose:
 
-1. Import art clean: remove the background offline with the chroma-key script
-   from the asset rules. Clean art needs no list entry, and the default mode is
-   the only one that never changes a colour.
-2. Take the weakest mode that leaves no visible magenta: default, then rim,
-   then full.
+1. Generate new cutouts with native PNG alpha. Clean art needs no list entry.
+   Purple and magenta can be part of the subject or its effects, but the
+   default mode still erases a key pixel (each channel within `tolerance` of
+   `color`) that touches transparency, with every key pixel joined to it, and
+   no setting exempts one family. Keep intentional magenta out of that range
+   where it meets transparency, and compare the source with the loaded sprite
+   there.
+2. For legacy keyed art, choose the weakest mode that removes actual key spill:
+   default, then rim, then full.
 3. Decide by looking. Compare the raw sprite with the loaded one in each
    candidate mode at 2-4x nearest-neighbour on a neutral backdrop, then check
    it in game.
@@ -136,7 +163,9 @@ shows on other art, and full despill where magenta residue sits inside it:
 specks in gaps and holes, creases in dark fur, background trapped between
 tentacles. Small residue left on purple, pink and red art (a thin rim line, a
 single speck) needs a cleaned source, since either despill mode would also
-change the art.
+change the art. Redrawn art is re-checked against its class: a family leaves
+its list when its new art is purple, when the list no longer changes a pixel,
+or when despill greys its own rim while the default mode leaves no residue.
 
 ## Damage and hit scope
 
@@ -208,9 +237,12 @@ a foreground monster's click.
 
 Explicit aim keeps its direction through melee resolution and projectile flight,
 with the normal weapon arcs, splash, and physical interception. A held attack
-ends on release, leaving the target, losing line of sight, or opening a menu;
-acquiring another target requires a new press. Keep these rules consistent when
-extending [combat input](../internal/game/input.go).
+keeps its target when the pointer leaves it and pauses while the target is out
+of sight or the pointer is over the HUD; sweeping onto another enemy retargets.
+It ends on release, opening a menu, or a world or combat-mode change. Reach for
+a click and for the hover rim is measured from the party, not from the drawn
+view. Keep these rules consistent when extending
+[combat input](../internal/game/input.go).
 
 Equipped item tooltips mark completed set bonuses in green with `[ACTIVE]`.
 Loose items show requirements without claiming an active bonus. Skill effects

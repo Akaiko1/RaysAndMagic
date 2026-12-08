@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -11,6 +12,7 @@ import (
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/game/keytracker"
+	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -562,8 +564,8 @@ func TestMouseHoldTracksMovingProjectileTarget(t *testing.T) {
 					if launch.target != want || math.Abs(math.Remainder(math.Atan2(vy, vx)-angle, 2*math.Pi)) > 1e-6 {
 						t.Fatal("held shot did not follow the selected actor's current position")
 					}
-					r.selectMonsterHover()
-					if r.hoveredMonster != want {
+					r.selectWorldHover()
+					if r.hover.monster != want {
 						t.Fatal("highlight and fired target disagree")
 					}
 				}
@@ -588,8 +590,8 @@ func TestMouseHoldTracksMovingProjectileTarget(t *testing.T) {
 				for range 120 {
 					tick()
 				}
-				r.selectMonsterHover()
-				if shots() != before || r.hoveredMonster != nil || ih.mouseAttackWorld != g.world {
+				r.selectWorldHover()
+				if shots() != before || r.hover.monster != nil || ih.mouseAttackWorld != g.world {
 					t.Fatal("lost focus did not pause fire while preserving the gesture")
 				}
 				visible(target, 410)
@@ -609,5 +611,172 @@ func TestMouseHoldTracksMovingProjectileTarget(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The hover rim marks exactly what a click at the pointer acts on
+// (handleWorldMouseInput): a container first, then a monster unless a nearer
+// NPC covers it, then the nearest NPC in reach. Each cell stacks objects on one
+// ray through the pointer; distances are in tiles.
+func TestWorldHoverIsTheClickTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		bag     float64 // a loot bag at this distance, 0 for none
+		monster float64 // the monster's drawn depth, 0 for none
+		npcs    []float64
+		hud     bool
+		// glide puts the drawn view this many tiles ahead of the party: the
+		// RT interpolation and a TB step glide draw from a pose other than the
+		// logical one, while reach stays the party's.
+		glide float64
+		// shake draws the frame under the strongest screen shake, the pointer
+		// on a pixel of the NPC only the shaken frame shows.
+		shake bool
+		want  string // "bag", "monster", "npc<i>" or "" for nothing
+	}{
+		{"bag over monster and NPC", 1.3, 1.2, []float64{1.4}, false, 0, false, "bag"},
+		{"monster before NPC", 0, 1.0, []float64{1.6}, false, 0, false, "monster"},
+		{"NPC before monster", 0, 1.8, []float64{1.2}, false, 0, false, "npc0"},
+		{"nearer of two NPCs", 0, 0, []float64{1.7, 1.2}, false, 0, false, "npc1"},
+		{"NPC out of reach", 0, 0, []float64{3}, false, 0, false, ""},
+		{"HUD over NPC", 0, 0, []float64{1.2}, true, 0, false, ""},
+		{"bag past reach, view gliding toward it", 2.05, 2.4, nil, false, 0.3, false, "monster"},
+		{"NPC at the reach edge, view gliding away", 0, 0, []float64{1.95}, false, -0.3, false, "npc0"},
+		{"NPC edge in a shaken frame", 0, 0, []float64{1.2}, false, 0, true, "npc0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, ih, fp, m, _ := mouseCombatHarness(t, false)
+			ts := float64(g.config.GetTileSize())
+			g.camera.Angle, g.camera.ViewDist = 0, 5000
+			g.sprites = graphics.NewSpriteManager() // loot picking reads the bag's art
+			g.world.Monsters, g.world.NPCs, g.groundContainers = nil, nil, nil
+			var npcs []*character.NPC
+			for i, d := range tc.npcs {
+				n := &character.NPC{Name: fmt.Sprintf("Bystander %d", i), Sprite: "missing_pick_fixture", RenderCategory: "npc", SizeClass: "full_tile", X: g.camera.X + d*ts, Y: g.camera.Y}
+				npcs = append(npcs, n)
+				g.world.NPCs = append(g.world.NPCs, n)
+			}
+			// draw runs f the way a frame does: on the drawn pose, shake on top,
+			// which picking also uses on a click (beginDrawnCameraSwap).
+			draw := func(f func()) { f() }
+			drawn := g.cameraPose()
+			if tc.glide != 0 || tc.shake {
+				if !g.cameraPresentationAllowed() {
+					t.Fatal("fixture: camera presentation is off")
+				}
+				if tc.glide != 0 {
+					d, reach := 0.0, InteractionDistance/ts
+					if tc.bag > 0 {
+						d, reach = tc.bag, g.groundContainerPickupRange()/ts
+					} else {
+						d = tc.npcs[0]
+					}
+					if (d <= reach) == (d-tc.glide <= reach) {
+						t.Fatal("fixture: the drawn pose must sit across the reach edge from the party")
+					}
+				}
+				if tc.shake {
+					g.screenShake = screenShakeMaxAmp
+				}
+				drawn.x += tc.glide * ts
+				g.cameraPresentation.presented, g.cameraPresentation.presentedValid = drawn, true
+				draw = func(f func()) {
+					defer g.swapCameraPose(drawn)()
+					defer g.beginScreenShakeSwap()()
+					f()
+				}
+			}
+			// The pointer: the bag's middle, or else the first NPC's.
+			var px, py int
+			if tc.bag > 0 {
+				g.groundContainers = []GroundContainer{{X: g.camera.X + tc.bag*ts, Y: g.camera.Y, Sprite: "missing_pick_fixture"}}
+				draw(func() {
+					info := g.groundContainerRenderInfo(&g.groundContainers[0], -1)
+					px, py = info.ScreenX, info.ScreenY+info.SpriteSize/2
+				})
+			} else {
+				draw(func() {
+					n := npcs[0]
+					sx, sy, size, _ := g.renderHelper.NPCSpriteMetrics(n, n.X, n.Y, Distance(g.camera.X, g.camera.Y, n.X, n.Y))
+					px, py = sx, sy+size/2
+				})
+			}
+			if tc.shake {
+				n, found := npcs[0], false
+				for x := 0; x < g.worldWidth() && !found; x++ {
+					var shaken, still bool
+					draw(func() { shaken = g.npcScreenHitTest(n, n.X, n.Y, x, py) })
+					func() {
+						defer g.swapCameraPose(drawn)()
+						still = g.npcScreenHitTest(n, n.X, n.Y, x, py)
+					}()
+					if shaken && !still {
+						px, found = x, true
+					}
+				}
+				if !found {
+					t.Fatal("fixture: the shake uncovers no pixel of the NPC")
+				}
+			}
+			fp.moveTo(px, py)
+			r := g.gameLoop.renderer
+			r.beginMonsterPickFrame()
+			if tc.monster > 0 {
+				g.world.Monsters = []*monster.Monster3D{m}
+				r.monsterPick.hits = []monsterPickHit{{monster: m, left: float64(px) - 40, top: float64(py) - 40, size: 80, depth: tc.monster * ts}}
+			}
+			// Every object is under the pointer on its own.
+			for i, n := range npcs {
+				if !g.npcScreenHitTest(n, n.X, n.Y, px, py) {
+					t.Fatalf("fixture: NPC %d not under the pointer", i)
+				}
+			}
+			if tc.bag > 0 && g.findGroundContainerIndexAtScreen(px, py, 10*ts) != 0 {
+				t.Fatal("fixture: bag not under the pointer")
+			}
+			if tc.hud {
+				g.gameLoop.ui.displayedInput.commands = []uiInputCommand{{bounds: layoutRect{px - 10, py - 10, 20, 20}}}
+			}
+
+			draw(r.selectWorldHover)
+			if r.hover.container != nil && r.hover.monster != nil || (r.hover.container != nil || r.hover.monster != nil) && r.hover.npc != nil {
+				t.Fatalf("several objects rimmed at once: %+v", r.hover)
+			}
+			hover := ""
+			switch {
+			case r.hover.container != nil:
+				hover = "bag"
+			case r.hover.monster == m:
+				hover = "monster"
+			}
+			for i, n := range npcs {
+				if r.hover.npc == n {
+					hover = fmt.Sprintf("npc%d", i)
+				}
+			}
+			if hover != tc.want {
+				t.Fatalf("hover %q, want %q", hover, tc.want)
+			}
+			if tc.hud {
+				return // the HUD takes the press before the world
+			}
+			g.mouseLeftClicks = []queuedClick{{x: px, y: py, at: time.Now().UnixMilli()}}
+			ih.handleWorldMouseInput()
+			click := ""
+			switch {
+			case tc.bag > 0 && len(g.groundContainers) == 0:
+				click = "bag"
+			case ih.mouseAttackTarget == m:
+				click = "monster"
+			}
+			for i, n := range npcs {
+				if g.dialogActive && g.dialogNPC == n {
+					click = fmt.Sprintf("npc%d", i)
+				}
+			}
+			if click != hover {
+				t.Fatalf("click acted on %q, the rim marked %q", click, hover)
+			}
+		})
 	}
 }

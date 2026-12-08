@@ -53,6 +53,9 @@ type MonsterDefinition struct {
 	// chroma-weighted art average; silhouette_edge uses the mean colour of the
 	// silhouette border, for art whose small saturated accents tint the side.
 	StandeeCore string `yaml:"standee_core,omitempty"`
+	// GoldReflection turns the painted body into gold metal (the eyes keep
+	// their paint). Zero leaves the art as painted; one is solid gold.
+	GoldReflection float32 `yaml:"gold_reflection,omitempty"`
 	// Champion, when set, names a champions.yaml build (a real character on the
 	// monster AI). game.mirrorChampionStats mirrors that character's weapon
 	// damage, attack cadence, HP and armor onto this monster at spawn. Its melee
@@ -94,6 +97,9 @@ type MonsterDefinition struct {
 	// boss: UNIQUE - once active, relentlessly chases from anywhere (else relentless only after normal aggro)
 	DeathRalliesType string `yaml:"death_rallies_type,omitempty"` // on this monster's death, every live map monster of this Type goes relentless (revenge)
 	WarlordIdol      bool   `yaml:"warlord_idol,omitempty"`       // this monster is a ward idol
+	// Inert: an encounter prop that never moves or acts but can be struck (a
+	// toll's chime). An idol is inert by its own flag.
+	Inert bool `yaml:"inert,omitempty"`
 	// Banding: while calm, same-type banding mobs stack onto one tile (rendered as
 	// a small fanned pile, centred) and patrol as a flock; on aggro/being hit they
 	// scatter to a ring of nearby tiles. BandGroup opts into a named mixed
@@ -152,6 +158,9 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		}
 		if monster.AttackCooldownMult < 0 {
 			conflicts = append(conflicts, fmt.Sprintf("monster %q: attack_cooldown_multiplier must be positive (or omitted for the default speed)", key))
+		}
+		if reflection := monster.GoldReflection; !(0 <= reflection && reflection <= 1) {
+			conflicts = append(conflicts, fmt.Sprintf("monster %q: gold_reflection must be between 0 and 1", key))
 		}
 		if monster.Arboreal != nil {
 			if err := monster.Arboreal.validate(); err != nil {
@@ -391,6 +400,11 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 				return fmt.Errorf("monster %q abilities.summon.monsters[%d] references unknown monster %q", key, i, summonKey)
 			}
 		}
+		if chime := def.Abilities.Toll.Chime; chime != "" {
+			if d, ok := monsters.Monsters[chime]; !ok || !d.Inert {
+				return fmt.Errorf("monster %q abilities.toll.chime %q must name an inert monster", key, chime)
+			}
+		}
 	}
 	if config.GlobalLoots != nil {
 		for monsterKey := range config.GlobalLoots.Loots {
@@ -457,6 +471,17 @@ func (c *MonsterYAMLConfig) GetMonsterByKey(key string) (*MonsterDefinition, err
 		return nil, fmt.Errorf("monster with key '%s' not found", key)
 	}
 	return &monster, nil
+}
+
+// MonsterNameOf is the display name of a monster key in the loaded catalog,
+// or the key itself while no catalog is loaded.
+func MonsterNameOf(key string) string {
+	if MonsterConfig != nil {
+		if def, ok := MonsterConfig.Monsters[key]; ok && def.Name != "" {
+			return def.Name
+		}
+	}
+	return key
 }
 
 // GetMonsterByLetterForBiome resolves a monster spawn marker for a map biome.
@@ -552,6 +577,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.RallyMaxTargets = def.RallyMaxTargets
 	m.DeathRalliesType = def.DeathRalliesType
 	m.WarlordIdol = def.WarlordIdol
+	m.Inert = def.Inert
 	m.Banding = def.Banding
 	m.BandGroup = def.BandGroup
 

@@ -33,6 +33,8 @@ type Abilities struct {
 	Dispel       ChanceAbility      `yaml:"dispel,omitempty"`
 	MeltArmor    ChanceAbility      `yaml:"melt_armor,omitempty"`
 	PartyAttacks []PartyAttack      `yaml:"party_attacks,omitempty"`
+	Toll         TollAbility        `yaml:"toll,omitempty"`
+	Judgment     JudgmentAbility    `yaml:"judgment,omitempty"`
 	AllyHeal     AllyHealAbility    `yaml:"ally_heal,omitempty"`
 	Teleport     TeleportAbility    `yaml:"teleport,omitempty"`
 	Summon       SummonAbility      `yaml:"summon,omitempty"`
@@ -49,6 +51,26 @@ func (a Abilities) Clone() Abilities {
 		a.Telegraph = &t
 	}
 	return a
+}
+
+// PartyAttackByKey is the party_attacks entry with key, or nil.
+func (a *Abilities) PartyAttackByKey(key string) *PartyAttack {
+	for i := range a.PartyAttacks {
+		if a.PartyAttacks[i].Key == key {
+			return &a.PartyAttacks[i]
+		}
+	}
+	return nil
+}
+
+// SpawnedMonsters lists every monster key the abilities bring into the world:
+// the summon roster and the toll's chime.
+func (a Abilities) SpawnedMonsters() []string {
+	keys := slices.Clone(a.Summon.Monsters)
+	if a.Toll.Chime != "" {
+		keys = append(keys, a.Toll.Chime)
+	}
+	return keys
 }
 
 // MaxAttackPercent caps an ability's damage authored as a percent of its
@@ -172,6 +194,45 @@ type SummonAbility struct {
 // phase. It is free: the boss still attacks.
 type PushAbility struct {
 	CooldownSeconds int `yaml:"cooldown_seconds"` // whole rounds, the same span in both modes
+}
+
+// TollAbility: once every CooldownSeconds the boss's blow on the party is a
+// toll instead of a hit: a new chime (an inert add) hangs beside it, up to
+// MaxChimes, then each chime, the new one too, lands RingAttack. Its other
+// blows land. Chimes stay until broken.
+type TollAbility struct {
+	CooldownSeconds int    `yaml:"cooldown_seconds"` // whole rounds, the same span in both modes
+	Chime           string `yaml:"chime"`            // monster key of the chime a toll hangs
+	MaxChimes       int    `yaml:"max_chimes"`
+	RingAttack      string `yaml:"ring_attack"` // a party_attacks entry with trigger toll
+}
+
+// JudgmentAbility: the HP each hero's damage takes off the boss is added to
+// that hero's weight, which falls by DecayPercent each round. With each of
+// its blows the boss also judges the heaviest hero past the feather
+// (FeatherPercent of its max HP, LowHPFeatherPercent while its HP is under
+// LowHPPercent): Attack strikes that hero, whose weight resets, and the blow
+// lands as well.
+type JudgmentAbility struct {
+	FeatherPercent      int    `yaml:"feather_percent"`
+	LowHPPercent        int    `yaml:"low_hp_percent"`
+	LowHPFeatherPercent int    `yaml:"low_hp_feather_percent"`
+	DecayPercent        int    `yaml:"decay_percent"`
+	Attack              string `yaml:"attack"` // a party_attacks entry with trigger judgment
+}
+
+// LowHP reports a boss under the judgment's low-HP mark.
+func (j JudgmentAbility) LowHP(hp, maxHP int) bool {
+	return hp*100 < maxHP*j.LowHPPercent
+}
+
+// Feather is the weight a hero must reach to be judged, at least 1.
+func (j JudgmentAbility) Feather(hp, maxHP int) int {
+	pct := j.FeatherPercent
+	if j.LowHP(hp, maxHP) {
+		pct = j.LowHPFeatherPercent
+	}
+	return max(1, maxHP*pct/100)
 }
 
 // EnrageAbility: at or below AtHP the boss hits harder and/or faster.
@@ -333,15 +394,66 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 					}
 					seen[attack.Key] = true
 					out = append(out, attack.problems(d.Boss)...)
+					if owner := a.attackOwner(attack.Trigger); attack.FiredByAbility() && owner != attack.Key {
+						out = append(out, fmt.Sprintf("party_attacks %q: a %s attack fires only as abilities.%s names it", attack.Key, attack.Trigger, attack.Trigger))
+					}
 				}
 				return out
 			},
 			lines: func() []EffectLine {
 				out := make([]EffectLine, 0, len(a.PartyAttacks))
 				for _, attack := range a.PartyAttacks {
-					out = append(out, attack.line())
+					if !attack.FiredByAbility() { // its ability's line describes it
+						out = append(out, attack.line())
+					}
 				}
 				return out
+			},
+		},
+		{
+			kind: "toll", bossOnly: true, present: set(a.Toll),
+			problems: func() []string {
+				t := a.Toll
+				problems := append(duration("toll cooldown", t.CooldownSeconds),
+					need(t.Chime != "" && t.MaxChimes > 0, "toll needs a chime and max_chimes")...)
+				ring := a.PartyAttackByKey(t.RingAttack)
+				return append(problems, need(ring != nil && ring.Trigger == PartyAttackToll,
+					fmt.Sprintf("toll ring_attack %q must name a party_attacks entry with trigger toll", t.RingAttack))...)
+			},
+			lines: func() []EffectLine {
+				t := a.Toll
+				ring := a.PartyAttackByKey(t.RingAttack)
+				if ring == nil {
+					return nil
+				}
+				return append(line(uitext.Text("monster.ability.toll", config.DurationText(t.CooldownSeconds), MonsterNameOf(t.Chime), t.MaxChimes)),
+					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), ring.damageText()))...)
+			},
+		},
+		{
+			kind: "judgment", bossOnly: true, present: set(a.Judgment),
+			problems: func() []string {
+				j := a.Judgment
+				problems := need(j.FeatherPercent > 0 && j.FeatherPercent <= 100 && j.LowHPPercent > 0 && j.LowHPPercent < 100 &&
+					j.LowHPFeatherPercent > 0 && j.LowHPFeatherPercent <= j.FeatherPercent && j.DecayPercent > 0 && j.DecayPercent <= 100,
+					"judgment needs feather_percent in 1..100, low_hp_percent in 1..99, low_hp_feather_percent from 1 to feather_percent and decay_percent in 1..100")
+				attack := a.PartyAttackByKey(j.Attack)
+				return append(problems, need(attack != nil && attack.Trigger == PartyAttackJudgment,
+					fmt.Sprintf("judgment attack %q must name a party_attacks entry with trigger judgment", j.Attack))...)
+			},
+			lines: func() []EffectLine {
+				j := a.Judgment
+				attack := a.PartyAttackByKey(j.Attack)
+				if attack == nil {
+					return nil
+				}
+				armor := ""
+				if attack.IgnoreArmor {
+					armor = uitext.Text("monster.party_attack.ignores_armor")
+				}
+				return append(line(uitext.Text("monster.ability.judgment", j.DecayPercent)),
+					schoolLine(attack.School.String(), uitext.Text("monster.ability.judgment_strike",
+						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, attack.damageText(), armor))...)
 			},
 		},
 		{
@@ -398,6 +510,18 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			},
 		},
 	}
+}
+
+// attackOwner is the key of the party attack the ability of trigger fires
+// ("" for a trigger no ability owns).
+func (a Abilities) attackOwner(trigger PartyAttackTrigger) string {
+	switch trigger {
+	case PartyAttackToll:
+		return a.Toll.RingAttack
+	case PartyAttackJudgment:
+		return a.Judgment.Attack
+	}
+	return ""
 }
 
 func (s SummonAbility) line() string {

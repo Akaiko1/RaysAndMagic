@@ -56,7 +56,10 @@ engine:
 autocast_interval_rounds: 2
 
 camping:
-  # Keep all four heads below the crop, including on ultrawide displays.
+  # How much the rest picture loses off its top, before the rest, when the
+  # window is wider than the art. With a seated party the fire band
+  # (camp_art.yaml layout.fire_band) then moves the picture so the heroes
+  # stay in frame, which may crop more.
   max_top_crop_fraction: 0.08
   dissolve_pixel_size: 4
   dissolve_clusters_min: 5
@@ -75,13 +78,23 @@ story_screen:
 
 # The Pursuers' captain (assets/watcher.yaml). Story-boss lines always play;
 # the rest are random remarks: chance per rest, chance per kill, at most
-# max_random_lines per run, min_days_between apart (3-4 a run on average).
+# max_random_lines per run, min_days_between apart.
 watcher:
   camp_chance: 0.2
   kill_chance: 0.35
-  max_random_lines: 5
+  max_random_lines: 15
   min_days_between: 2
   card_seconds: 6
+
+# The heroes' talk at rest (assets/camp_talk.yaml). A rest carries at most one
+# scene: a reaction to the captain's words first, then a scene about a kill, a
+# fall, a level or a promotion since the last rest, then one a story beat,
+# quest or region opened (one with until first, at random within each tier),
+# then - by idle_chance - ordinary talk.
+camp_talk:
+  idle_chance: 0.5        # chance of ordinary talk when nothing else answers
+  event_wait_rests: 2     # rests an event waits for a scene before it is dropped (rests where Oruun spoke or the scene was skipped unread do not count)
+  chain_gap_rests: 3      # fewest rests between a scene and the next of its chain (reactions and kill/fall/level events answer at once)
 
 # Game world settings
 world:
@@ -539,33 +552,44 @@ characters:
       description:
         - {skill: celestial_providence, text: "{auto:Celestial Providence}: while the Celestial is alive in the active party, every dawn and dusk gives the party a {auto:random Master-tier buff} until the next dawn or dusk."}
 
+  # Pronoun sets a roster hero may name in pronouns. A set gives the word for
+  # each pronoun placeholder of camp talk ({x.he}, {x.him}, {x.his}) and needs
+  # all three, in lowercase: a line capitalizes the one that starts a sentence.
+  pronoun_sets:
+    he:   { he: he,   him: him,  his: his }
+    she:  { he: she,  him: her,  his: her }
+    they: { he: they, him: them, his: their }
+
   # Starting roster (data-driven). class is a class key; name is the display
   # name and (lowercased) the portrait sprite key - falls back to the class
-  # sprite if no per-name portrait exists.
+  # sprite if no per-name portrait exists. Every hero of starting_party,
+  # captives and tavern_recruits needs a name no other one has (case-insensitive):
+  # the boot refuses a repeat.
+  # pronouns names a set of pronoun_sets above.
   starting_party:
-    - { name: Gareth,    class: knight }
-    - { name: Lysander,  class: sorcerer }
-    - { name: Celestine, class: cleric }
-    - { name: Silvelyn,  class: archer }
+    - { name: Gareth,    class: knight, pronouns: she }
+    - { name: Lysander,  class: sorcerer, pronouns: she }
+    - { name: Celestine, class: cleric, pronouns: she }
+    - { name: Silvelyn,  class: archer, pronouns: she }
   # Heroes imprisoned in the mountain prison: they train with the party from the
   # start and join the reserve when freed.
   captives:
-    - { name: Auberon, class: paladin }
-    - { name: Mirelle, class: druid }
+    - { name: Auberon, class: paladin, pronouns: he }
+    - { name: Mirelle, class: druid, pronouns: she }
   # The second hero set: benched at the tavern from the very start of a new
   # game - same classes as the starting party, stats shifted by race.
   tavern_recruits:
-    - { name: Nyra,    class: thief,    race: dark_elf }
-    - { name: Grikka,  class: knight,   race: half_orc }
-    - { name: Vaelith, class: sorcerer, race: dark_elf }
-    - { name: Auralis, class: cleric,   race: celestial }
-    - { name: Brinna,  class: archer,   race: halfling }
-    - { name: Gwen,    class: arms_master }
-    - { name: Sora,    class: monk }
-    - { name: Isolde,  class: battle_mage }
-    - { name: Mara,    class: sniper, available_in_existing_saves: true }
-    - { name: Elara,   class: alchemist, available_in_existing_saves: true }
-    - { name: Kael,    class: wayfarer, available_in_existing_saves: true }
+    - { name: Nyra,    class: thief,    race: dark_elf, pronouns: she }
+    - { name: Grikka,  class: knight,   race: half_orc, pronouns: she }
+    - { name: Vaelith, class: sorcerer, race: dark_elf, pronouns: she }
+    - { name: Auralis, class: cleric,   race: celestial, pronouns: she }
+    - { name: Brinna,  class: archer,   race: halfling, pronouns: she }
+    - { name: Gwen,    class: arms_master, pronouns: she }
+    - { name: Sora,    class: monk, pronouns: she }
+    - { name: Isolde,  class: battle_mage, pronouns: she }
+    - { name: Mara,    class: sniper, available_in_existing_saves: true, pronouns: she }
+    - { name: Elara,   class: alchemist, available_in_existing_saves: true, pronouns: she }
+    - { name: Kael,    class: wayfarer, available_in_existing_saves: true, pronouns: he }
 
 
 # Monster stats and AI
@@ -668,6 +692,57 @@ graphics:
     lifetime_seconds: 7
     max_active: 96
 
+  # Scenery the party walks through (grass, ferns, walk-through benches) fades
+  # out on the way in instead of vanishing at once. Solid and wall-mounted
+  # props stay drawn.
+  walkable_prop_fade:
+    from_tiles: 2.0  # fully drawn from this far out (above 0, at most 6)
+    to_tiles: 1.0    # gone at this distance and closer (at least 0.71, as the party's own tile draws no scenery; below from_tiles)
+
+  # Corner lights of maps with wall_torches: true (map_configs.yaml); the map's
+  # wall_torch_style picks a torch or a paper lantern.
+  wall_torches:
+    light_radius_tiles: 2.0  # reach of each torch's flickering light (at most 8)
+    light_intensity: 0.7     # the light's peak brightness contribution (0-1)
+    self_light: 0.85         # how brightly the flame lights its own torch (0-1)
+    detail_tiles: 5          # full model with its bracket within this distance (at most body_tiles)
+    body_tiles: 12           # a simpler body within this one; past it only the flame or the paper
+    wood: [138, 90, 48]      # handle colour, RGB
+    iron: [96, 98, 108]      # plate, arms, bands and fire cup
+    coals: [255, 122, 34]    # glowing bed in the cup
+    lantern_frame: [52, 34, 30]     # paper lantern (wall_torch_style: paper_lantern): lacquered caps, cord, bracket
+    lantern_paper: [255, 186, 112]  # paper lantern: the paper lit from inside
+    # The soft glow in the air around each light: colour, diameter in tenths of
+    # the wall's half height (at most 12), and opacity at its centre (0-1).
+    torch_halo: {color: [255, 170, 60], size: 3.6, opacity: 0.38}
+    lantern_halo: {color: [255, 176, 96], size: 4.6, opacity: 0.26}
+    spark: [255, 200, 110]          # sparks a torch sheds
+
+  # The gleam on monsters with gold_reflection (monsters.yaml) crosses the body
+  # once per strike, once per half turn around it, and once per this many tiles
+  # it walks. The rest is the metal itself: a metal shows what it reflects,
+  # tinted gold. The painted brightness picks a colour on the ramp, so the ramp
+  # ends in yellow, never white. The light stands to the party's left.
+  gold_reflection:
+    tiles_per_pass: 1.5  # above 0
+    ramp:                # exactly 6 stops; display-space RGB 0-1, positions rise from 0 to 1
+      - {at: 0.00, color: [0.07, 0.022, 0.006]}  # folds where the body reflects itself
+      - {at: 0.22, color: [0.32, 0.12, 0.015]}
+      - {at: 0.44, color: [0.66, 0.34, 0.03]}    # orange in the shade
+      - {at: 0.66, color: [0.90, 0.58, 0.07]}
+      - {at: 0.85, color: [1.00, 0.76, 0.14]}    # saturated yellow in the light
+      - {at: 1.00, color: [1.00, 0.86, 0.30]}
+    paint_black: 0.10    # painted brightness at the ramp's dark end (0-1, below paint_white)
+    paint_white: 0.92    # painted brightness at its light end (at most 1)
+    contrast: 0.6        # share of an S-curve on that brightness: metal has few mid-tones (0-1)
+    side_light: 0.10     # how far the light lifts the left side's mid-tones and lowers the right's (0-1)
+    band_across: 0.9     # gleams across the body's width
+    band_tilt: 0.5       # lean of a gleam down the body
+    band_bend: 0.55      # how far the painted light bends a gleam, in periods: it follows the forms
+    band_swing: 0.16     # how far a gleam moves the mid-tones along the ramp (0-1)
+    glint: 0.10          # extra lift at a gleam's crest, on lit forms only (0-1)
+    metal_green_red: [0.40, 0.52]  # green/red of the paint: below the first it stays paint (red eyes), above the second it is gold
+
   # Distance effects
   brightness_min: 0.3
 
@@ -707,23 +782,29 @@ graphics:
     core_tint: 1.0              # 0 = wood core, 1 = sprite-average core color
     crossed_standee_layers:
       # Natural crosses keep both outer faces of both planes at every distance.
-      # Bands start at distance_tiles, measured to the tile centre in world space.
-      # Counts are intentional world-distance budgets, independent of FOV,
-      # resolution and thickness; built props keep projected-thickness sampling.
+      # Between them a plane takes as many shells as its side shows on screen
+      # (presented pixels: Wide's FOV and Panini's magnification count), at
+      # most the count of its distance band - so a plane seen face-on has none
+      # and one seen along its length fills, beside the view as well as ahead.
+      # Bands start at distance_tiles, measured to the tile centre in world
+      # space; past the last band a plane edge-on still shows its end walls.
+      # Built props keep projected-thickness sampling.
       distance_bands:
         - {distance_tiles: 0, layers: 16}
         - {distance_tiles: 1, layers: 8}
         - {distance_tiles: 2, layers: 4}
         - {distance_tiles: 3, layers: 2}
         - {distance_tiles: 5, layers: 0}
-      forward_half_width_tiles: 1.5 # three tile-wide lanes around the view axis
-      # With a 1.5-tile half-width every outside point is already >1 tile away.
-      # This cutoff matters independently for narrower lanes or a larger reach.
-      off_axis_max_distance_tiles: 1
     turn_speed_deg_per_sec: 270 # how fast monster tokens swivel toward their heading
     npc_spin_deg_per_sec: 12    # showcase spin of non-person NPC props (0 = off); terrain sprites use env_face instead
     env_face_deg_per_sec: 20    # scenery tokens slowly turn to face the camera (0 = fixed diagonal)
     min_view_angle_deg: 22      # monster tokens never come closer than this to edge-on (0 = off)
+    # A crossed plane's art turns to the viewer's side after the camera crosses
+    # the plane's line: over cross_flip_seconds, done sooner once the camera is
+    # cross_flip_blend_deg off the line. A party standing on the line (every
+    # turn-based stop) sees one reading. Either at 0 turns the art at once.
+    cross_flip_seconds: 0.2     # at most 2
+    cross_flip_blend_deg: 3     # at most 30
 
   # Monster rendering is uncapped so sprites do not sink at close range.
   monster:
@@ -735,10 +816,21 @@ graphics:
       fade_seconds: 5
       loot_hop_seconds: 0.45
       loot_hop_height_tiles: 0.25
+    # Glowing rim around the monster under the cursor.
+    hover_halo:
+      color: [255, 232, 150]
+      width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
+      strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
 
   # NPC rendering (larger than monsters for better visibility)
   npc:
     min_sprite_size: 16
+    # Glowing rim around the NPC under the cursor: people, props, doors,
+    # buildings. Same keys as graphics.monster.hover_halo.
+    hover_halo:
+      color: [96, 168, 255]
+      width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
+      strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
 
   # Shared visual-size classes in tile units (1.0 == a 1-tile wall).
   # Actors use frame height. Props and landmarks use visible alpha height, so
@@ -769,6 +861,12 @@ graphics:
   container_size_tiles:
     loot_bag: 0.25
     treasure_chest: 0.5
+  # Golden rim around the loot bag or chest under the cursor. Same keys as
+  # graphics.monster.hover_halo.
+  container_hover_halo:
+    color: [255, 190, 60]
+    width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
+    strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
 
   # Low aurora curtains along the walkable-facing edges of tiles authored with
   # impassable_aura. Tint follows the tile's sprite or floor colour. Telegraphed
@@ -805,7 +903,11 @@ graphics:
     # The lists come from a review of every sprite (2026-11-06): rim despill
     # where a magenta rim shows on art that is not purple or pink; full despill
     # where magenta residue sits inside such art (specks in gaps and holes,
-    # creases in dark fur, background trapped between tentacles).
+    # creases in dark fur, background trapped between tentacles). Redrawn art
+    # is re-checked against its class (last pass 2026-12-01): a family whose new
+    # art is purple leaves the lists, one that no longer changes a pixel too,
+    # and so does one whose own rim colour the despill greys while the default
+    # mode leaves no key residue to remove.
     enabled: true           # false: every sprite loads exactly as its PNG
     color: [255, 0, 255]    # key RGB (magenta); [0, 0, 0] or absent means magenta
     tolerance: 60           # per-channel slack: a pixel this close to the key is a key pixel
@@ -817,14 +919,11 @@ graphics:
       - city_weapon_merchant
       - clockmaker
       - elf_ranger_captain
-      - gladiator_gatekeeper
       - human
       - lake_bather
       - miko_shiori
       - nomad_caravan_merchant
       - nomad_combat_trainer
-      - nomad_oasis_spell_seller
-      - onmyoji_hina
       - ronin_outcast
       - solstice_sera
       - solstice_tovan
@@ -836,9 +935,6 @@ graphics:
       - arena_bones
       - arena_gate
       - bag
-      - bag_common
-      - bag_rare
-      - bag_uncommon
       - barrel_blue
       - barrel_blue_open
       - barrel_green
@@ -847,17 +943,11 @@ graphics:
       - barrel_red_open
       - broken_grandfather_clock
       - campfire
-      - chest_chrono
-      - chest_gearwood
-      - chest_regal
       - city_shop_potions
       - clocktower_door
-      - clocktower_stairs_down
       - clocktower_stairs_up
       - culvert_chest
       - culvert_valve
-      - desert_buried_saddlebags
-      - desert_buried_saddlebags_used
       - dragon_cliffs_bone_lair
       - dragon_cliffs_ember_lair
       - dragon_cliffs_wind_pine
@@ -868,25 +958,15 @@ graphics:
       - elf_moon_pavilion
       - elf_planter
       - elf_ranger_hall
-      - fern_patch
-      - grass
-      - grass0
-      - grass1
-      - highlands_heather
       - highlands_mist_collector_used
       - highlands_pine
-      - highlands_rock_outcrop
-      - large_coral
       - lich_nexus_chest
       - lich_nexus_exit
-      - mushroom_ring
       - nomad_city_exterior
-      - old_platan
-      - pilgrim_moonbell
+      - nomad_palm_planter
       - pyramid_entrance
       - pyramid_facade
       - sakura_azalea_shrub
-      - sakura_bamboo_fence
       - sakura_clover_flowers
       - sakura_ema_rack
       - sakura_fallen_petals
@@ -896,7 +976,6 @@ graphics:
       - sakura_incense_brazier
       - sakura_kitsune_statues
       - sakura_main_shrine
-      - sakura_omikuji_box
       - sakura_sake_barrels
       - sakura_stone_lantern
       - sakura_taiko_drum
@@ -904,23 +983,16 @@ graphics:
       - sakura_torii_gate
       - sakura_tsukubai_basin
       - shoji_screen
-      - solstice_deepvein_moss
-      - solstice_furnace_bloom
-      - solstice_rain_pearl
       - solstice_ruins_facade
       - solstice_sky_reed
       - solstice_sluice_control
-      - solstice_sun_resin
-      - solstice_survey_marker
       - solstice_whisper_silk
       - spell_lectern_cleric
       - steam_boiler
       - sword_rack
       - thieves_guild
       - wall_anim_landscape
-      - wall_anim_portrait
       - wall_blueprint
-      - wall_dragon
       - wall_gear_cluster
       - wall_landscape
       - wall_lever
@@ -928,7 +1000,6 @@ graphics:
       - wall_pipe_valve
       - wall_portrait
       - wall_sigil
-      - wooden_planks
       # interface
       - buff_fx_bless
       - buff_fx_day_of_the_gods
@@ -942,11 +1013,12 @@ graphics:
       - spellbook_tab_light
       - spellbook_tab_water
       # mobs
+      - alien_enforcer
       - ancient_god_of_death
       - bandit
+      - bat
       - bear
       - bronze_gatekeeper
-      - dark_elf_sorceress_attacking_r
       - desert_dervish
       - dire_wolf
       - dragon
@@ -954,6 +1026,7 @@ graphics:
       - dragon_green
       - dragon_red
       - dust_slime
+      - elder_dragon
       - elder_dragon_gold
       - elder_dragon_red
       - elf_archer
@@ -961,9 +1034,11 @@ graphics:
       - gale_novice
       - giant_spider
       - goblin
+      - gorilla_titan
       - grandfather_clock
       - hobbit_archer_attacking_r
       - isis
+      - kappa
       - karasu_tengu
       - kasa_obake
       - kitsune_onmyoji
@@ -972,6 +1047,7 @@ graphics:
       - minotaur
       - ningyo
       - octopus
+      - possessed_tome
       - puma
       - rainbow_salmon_leaping_r
       - rat
@@ -979,7 +1055,6 @@ graphics:
       - revenant
       - ring_tailed_lemur
       - ronin_marksman
-      - sakura_jorogumo
       - solstice_anchor_automaton
       - solstice_aureth
       - solstice_cinder_hound
@@ -1011,35 +1086,26 @@ graphics:
       # mobs
       - alarm_clock
       - ashigaru_firelock
-      - bat
       - deep_jungle_idol
-      - elder_dragon
       - elder_dragon_green
       - elf_swordsman
       - forest_orc
       - golden_thief_bug
-      - gorilla_titan
       - jellyfish
       - jungle_goblin
       - masked_huntress
       - masked_serpent_dancer
       - mountain_troll
       - mummy
+      - deathbound_mummy
       - ocelot
       - old_samurai
       - orc
       - orc_warlord
       - pixie
-      - possessed_tome
       - skeleton
       - troll
       # environment
-      - bag_legendary
-      - coral_reef
-      - deep_jungle_fern
-      - deep_jungle_log
-      - gear_pile
-      - parts_crate
       - wall_skull
 
 day_night:

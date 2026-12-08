@@ -2,6 +2,23 @@
 
 Status: implemented 2026-10-23, except E4 (the Noble/Selfish ending). The
 art arrived on 2026-10-22 in `~/Downloads/RaysAndMagic_story_art_20261022/`.
+The heroes' place in the story was added on 2026-11-29 with their camp talk.
+
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| A1-E4 | Work items of the work plan below, by stage (A engine, B content, C NPCs, D captain, E art and ending). |
+| Ash-walker | What the Tower calls the party: natives it sends where its own people cannot go. |
+| ASCII | American Standard Code for Information Interchange: the plain character set all game text uses. |
+| Beat | One story event: a full-screen plate shown once per run. |
+| FIFO | First in, first out: queued beats play in the order they were reached. |
+| MM, MM3, MM3-5 | Might and Magic; Might and Magic III; III, IV and V, the register model for game text. |
+| NPC | Non-player character. |
+| PNG | Portable Network Graphics, the art file format. |
+| RNG | Random number generator. |
+| UI | User interface. |
+| WxH (1536x1024) | An image or screen size, width by height in pixels. |
 
 ## The problem
 
@@ -111,12 +128,15 @@ Channels:
   ending).
 - Story bosses (the main-quest kills: elder dragon, Brood Mother, God of
   Death, Enforcer): their lines always play.
-- Everything else is a rare random remark, at most 5 per run, at least 2
-  in-game days apart (3-4 a run on average, a different few each run):
-  - camp: 20% per rest; his line plays over the camp scene and the hold
-    waits for a click instead of 2.5 s;
-  - other kills: 35% per kill, the monster's own line, else for a boss the
-    general pool. Shown only after the fight ends.
+- Everything else is a rare random remark, at most 15 per run (config.yaml
+  `watcher.max_random_lines`, raised from 5 on 2026-11-23), at least 2
+  in-game days apart (`min_days_between`), a different few each run:
+  - camp: 20% per rest (`camp_chance`); his line plays over the camp scene
+    and the hold waits for a click instead of 2.5 s; the heroes then answer
+    him (docs/camp-talk-plan.md);
+  - other kills: 35% per kill (`kill_chance`), the monster's own line, else
+    for a boss the general pool. Shown only after the fight ends; the heroes
+    talk it over at the next rests.
 
 Rules: every line plays once per save, dealt without repeats (the tavern
 rumor deck pattern); lines are gated by story progress (`after`/`until`
@@ -148,6 +168,43 @@ Line inventory to write (about 40): 4 story plates; about 22 camp lines
 Warlord, Samurai Warlord, Jorogumo, gorilla titan, Lich King, Elder Dragons,
 Brood Mother, God of Death, Enforcer, one shared for the Solstice bosses) plus
 a general pool of 4.
+
+## The heroes in the story
+
+The heroes are native ash-walkers: the Tower's name for natives it sends
+where its own people cannot go. Seventeen of them make up the roster: four
+start in the party, two sit in the Mountain Prison, eleven wait at the
+tavern; any four can make the party. None of them knows that the Light is
+machinery. Each owns one kind of oddity they report flatly, and each has a
+personal thread tied to a place, a boss or a beat of the main line. They
+speak at rest (docs/camp-talk-plan.md, assets/camp_talk.yaml), where the
+full bible and the small facts their lines set are kept.
+
+Pronouns: Auberon and Kael are men; the other fifteen, Gareth and Lysander
+among them, are women.
+
+| Hero | Home | Tie to the story |
+| --- | --- | --- |
+| Gareth, knight | Seabright watch under Brannoc | saw lamps in rows under the water the night the Culverts flooded; the `lamps` beat proves her right |
+| Lysander, sorcerer | village under the Tower | the Tower's novice hall turned her away at fourteen; she can be raised Archmage or made a Lich |
+| Celestine, cleric | the Abandoned Church | its nine priests went up to the Tower one spring; they lie among the Lich Nexus dead |
+| Silvelyn, archer | edge of the Elvish Forest | wants an Elder Dragon's eye; her arrows come back bent off plate, the eye is glass |
+| Auberon, paladin | the Highland road | his order, the Gatewardens, kept the road for the Tower 200 years and was disbanded when the seat fell empty; the Tower has no record of it |
+| Mirelle, druid | the Highland woods | followed a stag with a light in its eye onto elf ground and was jailed; she can be raised Archmage or made a Lich |
+| Nyra, thief | Seabright lower town | fenced rings to a buyer who took only those with glass under the stone; one comes back out of the Golden Thief Bug's hoard |
+| Grikka, knight | the Deep Jungle orc camps | the Orc Warlord is her mother's brother; she left the night the idols came |
+| Vaelith, sorcerer | Dunehold | her mother copied her name off a door in the Solstice ruins: it is the name of the air chamber's regulator; she can be raised Archmage or made a Lich |
+| Auralis, cleric | the Tower's alms house | found on the Tower steps; wakes exactly at dawn and dusk and knows when Oruun is watching |
+| Brinna, archer | a halfling hamlet in the Elvish Forest | her grandmother's coin bears the letters stamped on the Ancient God of Death |
+| Gwen, arms master | the Grand Arena | wants the champion's title, then a harder fight |
+| Sora, monk | the Eastern Isles, the temple on the Sakura Garden hill | her temple kept the seal on the Samurai Warlord's keep with paper a Tower priest brought |
+| Isolde, battle mage | the Tower guard | stood the inner door the night the Lich King walked out; the guard was cut when the seat fell empty and no guard stands the gate now |
+| Mara, sniper | the survey crews of the jungle road | walked with the surveyors out of Velna's camp and left before their expedition went missing in the Solstice ruins; her rifle needs no powder |
+| Elara, alchemist | a Seabright apothecary | dragon dust crawls back together in her jar; the Brood Mother's gland is a coil of wire |
+| Kael, wayfarer | the roads, twenty years a Dunehold caravan guide | a hermit taught him the Fold Step and walked into the Pyramid; he warned that the watchman in the sand must never wake |
+
+Only Lysander, Vaelith and Mirelle can become Archmage or Lich: they alone
+have the art, and the Tower raises only a hero who can be.
 
 ## Work plan
 

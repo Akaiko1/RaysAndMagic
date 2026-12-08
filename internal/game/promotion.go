@@ -67,17 +67,24 @@ func (g *MMGame) largePortraitSpriteName(base string) string {
 	return base
 }
 
+// promotionArtKeys are the sprite keys whose art lets a hero take a promotion:
+// the hero's own, then the class's.
+func promotionArtKeys(name, classKey string, kind character.Promotion) [2]string {
+	suffix := "_" + kind.Key()
+	return [2]string{strings.ToLower(name) + suffix, classKey + suffix}
+}
+
 // promotionSpriteExists reports whether a member has the asset set for the given
 // promotion (checked by name, then by class key).
-func (g *MMGame) promotionSpriteExists(c *character.MMCharacter, suffix string) bool {
-	return g.sprites.HasSprite(strings.ToLower(c.Name)+suffix) ||
-		g.sprites.HasSprite(c.GetClassKey()+suffix)
+func (g *MMGame) promotionSpriteExists(c *character.MMCharacter, kind character.Promotion) bool {
+	keys := promotionArtKeys(c.Name, c.GetClassKey(), kind)
+	return g.sprites.HasSprite(keys[0]) || g.sprites.HasSprite(keys[1])
 }
 
 // canPromote: an unpromoted member whose promoted art exists.
 func (g *MMGame) canPromote(kind character.Promotion, c *character.MMCharacter) bool {
 	return c != nil && kind != character.PromotionNone && c.Promotion == character.PromotionNone &&
-		g.promotionSpriteExists(c, "_"+kind.Key())
+		g.promotionSpriteExists(c, kind)
 }
 
 func (g *MMGame) eligiblePromotionIndices(kind character.Promotion) []int {
@@ -129,6 +136,7 @@ func (g *MMGame) applyArchmagePromotion(charIndex int) {
 	c := g.party.Members[charIndex]
 	c.Promotion = character.PromotionArchmage
 	g.profileAdd("promotion:archmage", 1)
+	g.noteCampTalkHero(campFactPromoted, c)
 	unlockSchool(c, character.MagicSchoolLight)
 	g.AddCombatMessage(uitext.Text("combat.ascends_to_archmage_master_of_light", c.Name))
 	g.openPromotionSpellPicker(charIndex, character.MagicSchoolLight, "Archmage: Choose Light Spells")
@@ -141,6 +149,7 @@ func (g *MMGame) applyLichPromotion(charIndex int) {
 	c := g.party.Members[charIndex]
 	c.Promotion = character.PromotionLich
 	g.profileAdd("promotion:lich", 1)
+	g.noteCampTalkHero(campFactPromoted, c)
 	unlockSchool(c, character.MagicSchoolDark)
 	g.AddCombatMessage(uitext.Text("combat.embraces_undeath_as_a_lich_wielder", c.Name))
 	g.openPromotionSpellPicker(charIndex, character.MagicSchoolDark, "Lich: Choose Dark Spells")

@@ -259,15 +259,10 @@ func (cs *CombatSystem) armorClassContributionWithEnd(item items.Item, char *cha
 // accidentally contains endurance_scaling_divisor.
 func armorEnduranceScalingDivisor(item items.Item) (int, bool) {
 	div := item.Attributes["endurance_scaling_divisor"]
-	if div <= 0 {
+	if div <= 0 || !config.EnduranceScalesArmor(item.ArmorCategory) {
 		return 0, false
 	}
-	switch strings.ToLower(item.ArmorCategory) {
-	case "leather", "chain", "plate":
-		return div, true
-	default:
-		return 0, false
-	}
+	return div, true
 }
 
 // CalculateTotalArmorClass returns total AC from all equipped armor slots.

@@ -205,6 +205,7 @@ func (cs *CombatSystem) placeTrapByKey(caster *character.MMCharacter, trapKey st
 	}
 	trap.Life.Arm(def.LifetimeSeconds, cs.game.config.GetTPS())
 	cs.game.traps = append(cs.game.traps, trap)
+	cs.game.portraitAttack(caster)
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.arms_a", logSlot, logSlot), logHeroName(caster), logAbility(def.Name))
 	// A trap thrown under a monster's feet fires immediately (TB has no
 	// per-frame sweep; in RT the next frame's sweep would catch it anyway).
@@ -354,10 +355,10 @@ func (cs *CombatSystem) fireTrap(t *PlacedTrap, victim *monsterPkg.Monster3D) {
 	if dmg := trapDamage(def, t.Owner); dmg > 0 {
 		if def.AoeRadiusTiles > 0 {
 			cs.forEachAreaVictim(cs.pointBlast(t.X, t.Y, def.AoeRadiusTiles), partyAreaHurts, func(m *monsterPkg.Monster3D) {
-				cs.applyTrapDamage(m, dmg, def.Element, def.Name)
+				cs.applyTrapDamage(m, t.Owner, dmg, def.Element, def.Name)
 			})
 		} else {
-			cs.applyTrapDamage(victim, dmg, def.Element, def.Name)
+			cs.applyTrapDamage(victim, t.Owner, dmg, def.Element, def.Name)
 		}
 	}
 
@@ -380,15 +381,16 @@ func (cs *CombatSystem) fireTrap(t *PlacedTrap, victim *monsterPkg.Monster3D) {
 }
 
 // applyTrapDamage lands trap damage on one monster with the shared indirect-
-// damage bookkeeping (hit flash, charm break, pack aggro, kill credit).
-func (cs *CombatSystem) applyTrapDamage(m *monsterPkg.Monster3D, dmg int, element string, sourceName string) {
+// damage bookkeeping (hit flash, charm break, pack aggro, kill credit); the
+// damage is its owner's (nil when the owner is gone).
+func (cs *CombatSystem) applyTrapDamage(m *monsterPkg.Monster3D, owner *character.MMCharacter, dmg int, element string, sourceName string) {
 	if isPurePartySummon(m) || m.IsDamageInvulnerable() {
 		return // transparent summon or invulnerable boss: no damage, FX, or aggro
 	}
 	// Weapon/attack-only target modifiers do not apply; this preserves the
 	// pre-refactor trap formula. Trap control stays undodgeable.
 	packet, _ := cs.trapDamagePacket(dmg, element)
-	cs.reportIndirectHit(m, cs.applyMonsterDamagePacket(m, packet, monsterDamageOptions{}), sourceName, normalizeDamageTypeStr(element))
+	cs.reportIndirectHit(m, cs.applyMonsterDamagePacket(m, packet, monsterDamageOptions{Author: owner}), sourceName, normalizeDamageTypeStr(element))
 	cs.finishIndirectKill(m)
 }
 
@@ -471,7 +473,8 @@ type TrapSave struct {
 	TileY      int     `json:"tile_y"`
 	X          float64 `json:"x"`
 	Y          float64 `json:"y"`
-	Owner      string  `json:"owner,omitempty"`
+	OwnerID    uint64  `json:"owner_id,omitempty"` // the arming hero's ActorID
+	Owner      string  `json:"owner,omitempty"`    // its name, read from saves without owner_id
 	FramesLeft int     `json:"frames_left,omitempty" ticks:"frames"`
 }
 
@@ -483,7 +486,7 @@ func buildTrapSaves(traps []PlacedTrap) []TrapSave {
 	for i, t := range traps {
 		ts := TrapSave{Key: t.Key, MapKey: t.MapKey, TileX: t.TileX, TileY: t.TileY, X: t.X, Y: t.Y, FramesLeft: t.Life.Frames}
 		if t.Owner != nil {
-			ts.Owner = t.Owner.Name
+			ts.OwnerID, ts.Owner = relicActorID(t.Owner), t.Owner.Name
 		}
 		out[i] = ts
 	}
@@ -493,19 +496,6 @@ func buildTrapSaves(traps []PlacedTrap) []TrapSave {
 func restoreTraps(saves []TrapSave, party *character.Party) []PlacedTrap {
 	if len(saves) == 0 {
 		return nil
-	}
-	byName := map[string]*character.MMCharacter{}
-	if party != nil {
-		for _, m := range party.Members {
-			if m != nil {
-				byName[m.Name] = m
-			}
-		}
-		for _, m := range party.Reserve {
-			if m != nil {
-				byName[m.Name] = m
-			}
-		}
 	}
 	out := make([]PlacedTrap, len(saves))
 	for i, s := range saves {
@@ -517,7 +507,7 @@ func restoreTraps(saves []TrapSave, party *character.Party) []PlacedTrap {
 		}
 		out[i] = PlacedTrap{
 			Key: s.Key, MapKey: s.MapKey, TileX: s.TileX, TileY: s.TileY,
-			X: s.X, Y: s.Y, Owner: byName[s.Owner], Life: status.FromFrames(left, config.GetTargetTPS()),
+			X: s.X, Y: s.Y, Owner: party.SavedHero(s.OwnerID, s.Owner), Life: status.FromFrames(left, config.GetTargetTPS()),
 		}
 	}
 	return out

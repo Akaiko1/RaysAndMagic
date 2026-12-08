@@ -237,7 +237,7 @@ func TestStandeeSheetMatchesLevelImages(t *testing.T) {
 					}
 					dst.Clear()
 					if !tc.narrow {
-						r.drawStandeeSlabColumns(dst, slab, -1, -1)
+						r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
 						return
 					}
 					for x := slab.minX; x <= slab.maxX; x++ {

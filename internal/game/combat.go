@@ -92,6 +92,7 @@ func (cs *CombatSystem) knockOut(target *character.MMCharacter) {
 	}
 	target.AddCondition(character.ConditionUnconscious)
 	target.ClearReactiveCombat()
+	cs.game.noteCampTalkHero(campFactFell, target)
 	cs.game.logCombat(logToneBad, "%s %s!", logHeroName(target), logColored("falls unconscious", logDyingHP))
 }
 
@@ -770,6 +771,7 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	// Card procs only fire on an attack that actually happened (gated above), so a
 	// capped ranged weapon can't be spammed for free Ningyo/Orc Warlord procs.
 	if acted {
+		cs.game.portraitAttack(attacker)
 		if cs.strikeLanded {
 			// Fate and Fire Aura empower a swing that lands (strikeCarried); a
 			// miss and a card spell spend neither. Shots settle in chargeShots.
@@ -1600,7 +1602,7 @@ func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef 
 		cs.applyCrumbling(monster)
 	}
 	if monster.IsAlive() {
-		cs.tryApplyWeaponHitRiders(monster, weaponDef)
+		cs.tryApplyWeaponHitRiders(monster, weaponDef, attacker)
 		if weaponDef != nil && weaponDef.TollEchoPct > 0 {
 			cs.scheduleToll(monster, landed, weaponDef)
 		}
@@ -1734,6 +1736,8 @@ func (cs *CombatSystem) handleMonsterInteraction(monster *monsterPkg.Monster3D) 
 		monster.OffHandCDFrames--
 	}
 
+	// The frame's DoT ticks weigh before the round's decay and the blows.
+	cs.weighMonsterDoT(monster)
 	monster.TickAbilityClocks(false)
 	monster.LimitPlayerEngagement(cs.game.camera.X, cs.game.camera.Y)
 	behavior := monster.CurrentAIBehavior()
@@ -2124,7 +2128,9 @@ func hitFromMonster(monster *monsterPkg.Monster3D, normalDamage int, damageType 
 func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) {
 	cs.recordMonsterPartyAttack(monster)
 	defer cs.game.beginProfileMonsterHit(monster, sourceName)()
-	if target == nil {
+	// A hero already down takes no hit: one that fell earlier in the same
+	// attack (a shared Feather excess) is still on that attack's target list.
+	if target == nil || target.HitPoints <= 0 {
 		return
 	}
 	if sourceName == "" {
@@ -2199,20 +2205,21 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 // landHeroDamage settles a monster hit's mitigated damage on a hero: hit
 // triggers (resolveHeroHitDamage), the HP loss and its log line, knockout, the
 // damage flash; a struck (undodged) hit adds its FX and the attacker's riders;
-// every landing answers with reflection and grows Drakehide scales.
+// every landing answers with reflection and grows Drakehide scales, by the HP
+// it took.
 func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit, mitigated damagecalc.Parts, school string, kind damageLogKind, struck bool) {
-	dealt := cs.resolveHeroHitDamage(monster, target, mitigated.Total())
+	resolved := cs.resolveHeroHitDamage(monster, target, mitigated.Total())
 	attacker := sourceName // the hit is the attacking monster's, whatever its ability
 	if monster != nil {
 		attacker = monster.Name
 	}
-	cs.takeHeroHP(target, dealt, attacker)
+	lost := cs.takeHeroHP(target, resolved, attacker)
 	cs.game.reportDamage(logToneBad, damageLog{
 		Source:   logMonsterAs(monster, sourceName),
 		Target:   heroLogTarget(target),
-		Amount:   dealt,
+		Amount:   resolved,
 		School:   school,
-		Shares:   heroShares(dealt, mitigated, normalizeDamageTypeStr(hit.DamageType)),
+		Shares:   heroShares(resolved, mitigated, normalizeDamageTypeStr(hit.DamageType)),
 		Kind:     kind,
 		Critical: hit.Critical && struck,
 	})
@@ -2220,8 +2227,8 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		cs.knockOut(target)
 	}
 	targetIndex := cs.findCharacterIndex(target)
-	cs.game.TriggerDamageHit(targetIndex, dealt)
-	if struck && dealt > 0 {
+	cs.game.TriggerDamageHit(targetIndex, lost)
+	if struck && resolved > 0 {
 		if hit.ElementalAttack {
 			cs.game.addElementalAttackFX(0, 0, target, hit.DamageType)
 		}
@@ -2232,8 +2239,8 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 	if struck && monster != nil && !hit.NoRiders {
 		cs.applyMonsterHitRiders(monster, hit.SpellID, heroHitTarget{cs, target}, hit.Melee || hit.Projectile)
 	}
-	cs.reflectMonsterDamage(monster, target, dealt, hit.Melee, hit.Hazard)
-	growScaleStacks(target, dealt) // Drakehide: every damaging hit grows a scale, a dodge's graze too
+	cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
+	growScaleStacks(target, lost) // Drakehide: every hit that took HP grows a scale, a dodge's graze too
 }
 
 // reflectMonsterDamage answers damage actually received, including a typed true
@@ -2585,11 +2592,11 @@ type monsterHitTarget struct {
 func (t monsterHitTarget) announce() bool { return !quietActorCombat(t.attacker, t.target) }
 
 func (t monsterHitTarget) poison(frames int) {
-	t.cs.afflictMonster(t.target, monsterPoison, frames, monsterStatusTone(t.target), !t.announce())
+	t.cs.afflictMonster(t.target, nil, monsterPoison, frames, monsterStatusTone(t.target), !t.announce())
 }
 
 func (t monsterHitTarget) ignite(frames int) {
-	t.cs.afflictMonster(t.target, monsterBurn, frames, monsterStatusTone(t.target), !t.announce())
+	t.cs.afflictMonster(t.target, nil, monsterBurn, frames, monsterStatusTone(t.target), !t.announce())
 }
 
 // monsterDoT is a damage-over-time status a monster can carry.
@@ -2602,21 +2609,26 @@ const (
 
 // afflictMonster lands a DoT on m from any source - a hit's rider, a weapon,
 // a card, a flask, a field - and names it in the log when it starts; a
-// refresh is silent, as is an immune target. quiet keeps a wildlife hunt out
-// of the log.
-func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, dot monsterDoT, frames int, tone logTone, quiet bool) {
+// refresh is silent, as is an immune target. by is the hero whose damage it
+// is (nil: an ally or a monster); its ticks weigh on a judgment
+// boss's scale for that hero. quiet keeps a wildlife hunt out of the log.
+func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, by *character.MMCharacter, dot monsterDoT, frames int, tone logTone, quiet bool) {
 	if m == nil || frames <= 0 {
 		return
+	}
+	author := uint64(0)
+	if by != nil {
+		author = relicActorID(by)
 	}
 	switch dot {
 	case monsterPoison:
 		started := m.PoisonedFramesRemaining <= 0
-		if m.ApplyPoison(frames) && started && !quiet {
+		if m.ApplyPoison(frames, author) && started && !quiet {
 			cs.game.logCombatLine(tone, uitext.Text("combat.status.poisoned", logSlot, logSlot), logMonsterName(m), logColored(uitext.Text("combat.status.poisoned_word"), logPoison))
 		}
 	case monsterBurn:
 		started := m.BurnFramesRemaining <= 0
-		m.ApplyBurn(frames)
+		m.ApplyBurn(frames, author)
 		if started && !quiet {
 			cs.game.logCombatLine(tone, uitext.Text("combat.status.ignited", logSlot, logSlot), logMonsterName(m), logSchoolWord(monsterPkg.DamageFire.String(), uitext.Text("combat.status.fire_word")))
 		}
@@ -2717,9 +2729,9 @@ func (cs *CombatSystem) damagePartyMemberElement(idx int, member *character.MMCh
 }
 
 // damagePartyMemberParts applies an undodgeable damage packet through the shared
-// party pipeline and returns the damage actually dealt: mitigate
-// (armor%/resist/buffs), subtract, clamp at 0, knock out at 0 (the Lich Card
-// cheat-death chokepoint), and flash the damage-blink. Callers supply their
+// party pipeline and returns the resolved damage the caller's line names:
+// mitigate (armor%/resist/buffs), subtract, clamp at 0, knock out at 0 (the
+// Lich Card cheat-death chokepoint), and flash the damage-blink. Callers supply their
 // own flavor line, hostility, and any extra VFX (e.g. party flame).
 func (cs *CombatSystem) damagePartyMemberParts(idx int, member *character.MMCharacter, parts damagecalc.Parts, school string, hostileSpell bool) int {
 	dealt, _ := cs.damagePartyMemberPartsFromSource(idx, member, parts, school, hostileSpell, nil)
@@ -2739,19 +2751,19 @@ func (cs *CombatSystem) damagePartyMemberPartsFromSource(idx int, member *charac
 		return 0, nil
 	}
 	mitigated := cs.mitigateCharacterDamageParts(parts, school, member, false)
-	dealt := cs.resolveHeroHitDamage(source, member, mitigated.Total())
+	resolved := cs.resolveHeroHitDamage(source, member, mitigated.Total())
 	hostile := ""
 	if source != nil {
 		hostile = source.Name
 	}
-	cs.takeHeroHP(member, dealt, hostile)
+	lost := cs.takeHeroHP(member, resolved, hostile)
 	if member.HitPoints == 0 {
 		cs.knockOut(member)
 	}
-	cs.game.TriggerDamageHit(idx, dealt)
-	growScaleStacks(member, dealt) // Drakehide: specials grow scales too
-	cs.reflectMonsterDamage(source, member, dealt, false, false)
-	return dealt, heroShares(dealt, mitigated, normalizeDamageTypeStr(school))
+	cs.game.TriggerDamageHit(idx, lost)
+	growScaleStacks(member, lost) // Drakehide: specials grow scales too
+	cs.reflectMonsterDamage(source, member, lost, false, false)
+	return resolved, heroShares(resolved, mitigated, normalizeDamageTypeStr(school))
 }
 
 func (g *MMGame) clearPartyScaleStacks() {
@@ -2776,14 +2788,19 @@ func growScaleStacks(target *character.MMCharacter, dealt int) {
 	}
 }
 
-// takeHeroHP takes damage off a hero, clamped at zero. A hostile hit (named
-// source) is shown to the hero-hit observer first.
-func (cs *CombatSystem) takeHeroHP(hero *character.MMCharacter, damage int, source string) {
+// takeHeroHP takes damage off a hero, clamped at zero, and returns the HP it
+// took: Preservation may keep a lethal hit at 1 HP. What answers the loss
+// (the card's hurt and sound, a Drakehide scale, reflection) reads it; the
+// log line names the resolved hit, overkill included (damageLog). A hostile
+// hit (named source) is shown to the hero-hit observer first.
+func (cs *CombatSystem) takeHeroHP(hero *character.MMCharacter, damage int, source string) int {
 	damage = cs.game.preserveFromLethal(hero, damage)
 	if obs := cs.game.heroHitObserver; obs != nil && source != "" {
 		obs(hero, source, damage)
 	}
+	before := hero.HitPoints
 	hero.HitPoints = max(0, hero.HitPoints-damage)
+	return max(0, before-hero.HitPoints)
 }
 
 // redirectDamageThroughSacrifice moves a share of an already-mitigated hit
@@ -2808,22 +2825,9 @@ func (cs *CombatSystem) redirectDamageThroughSacrifice(victim *character.MMChara
 	if protector == nil || redirected <= 0 {
 		return damage
 	}
-	cs.takeHeroHP(protector, redirected, "")
-	growScaleStacks(protector, redirected)
-	if idx := cs.findCharacterIndex(protector); idx >= 0 {
-		// One incoming hit produces one impact sound. The primary target's
-		// TriggerDamageHit owns it; Sacrifice adds only the protector's card FX.
-		cs.game.triggerDamageFx(idx)
-	}
-	cs.game.reportDamage(logToneBad, damageLog{
-		Source: logHeroName(victim),
-		Target: heroLogTarget(protector),
-		Amount: redirected,
-		Kind:   damageLogSacrifice,
-	})
-	if protector.HitPoints == 0 {
-		cs.knockOut(protector)
-	}
+	// One incoming hit produces one impact sound. The primary target's
+	// TriggerDamageHit owns it; Sacrifice adds only the protector's card FX.
+	cs.landPassedDamage(protector, redirected, damageLog{Source: logHeroName(victim), Kind: damageLogSacrifice}, false)
 	return damage - redirected
 }
 
@@ -2849,11 +2853,16 @@ func (cs *CombatSystem) spawnMonsterRangedAttack(monster *monsterPkg.Monster3D) 
 }
 
 // tryMonsterAttackSpecial selects one replacement action regardless of target.
-// Party attacks strike party members only; they do not redirect their victim
-// list to a single summon.
+// Every blow on the party passes here (a swing, a shot, a pounce, a
+// champion's main hand), so a toll or judgment boss keeps its account first. Party
+// attacks strike party members only; they do not redirect their victim list
+// to a single summon.
 func (cs *CombatSystem) tryMonsterAttackSpecial(monster *monsterPkg.Monster3D, target monsterAttackDestination) bool {
 	if monster == nil || monster.IsSilenced() || !monster.IsAlive() || cs.attackOriginBlocked(monster.X, monster.Y) {
 		return false
+	}
+	if target.foe == nil && cs.bossTakesBlow(monster) {
+		return true
 	}
 	if cs.championTryCastSpell(monster, target) || cs.tryMonsterAllyHeal(monster) {
 		return true
@@ -3084,10 +3093,10 @@ func (cs *CombatSystem) tryApplyWeaponStun(monster *monsterPkg.Monster3D, weapon
 // tryApplyWeaponHitRiders applies every on-hit weapon and card rider to a
 // surviving target. This is the single rider entry point for melee and
 // projectile weapon hits.
-func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig) {
+func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig, attacker *character.MMCharacter) {
 	cs.tryApplyWeaponStun(monster, weaponDef)
 	if monster == nil || weaponDef == nil {
-		cs.tryCardPoisonProc(monster)
+		cs.tryCardPoisonProc(monster, attacker)
 		return
 	}
 	tps := cs.game.config.GetTPS()
@@ -3100,10 +3109,10 @@ func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, w
 	}
 	// Drakeforged riders: DoTs bill elapsed seconds in both modes.
 	if weaponDef.IgniteChance > 0 && weaponDef.IgniteSeconds > 0 && rand.Float64() < weaponDef.IgniteChance {
-		cs.afflictMonster(monster, monsterBurn, weaponDef.IgniteSeconds*tps, logToneGood, false)
+		cs.afflictMonster(monster, attacker, monsterBurn, weaponDef.IgniteSeconds*tps, logToneGood, false)
 	}
 	if weaponDef.PoisonChance > 0 && weaponDef.PoisonSeconds > 0 && rand.Float64() < weaponDef.PoisonChance {
-		cs.afflictMonster(monster, monsterPoison, weaponDef.PoisonSeconds*tps, logToneGood, false)
+		cs.afflictMonster(monster, attacker, monsterPoison, weaponDef.PoisonSeconds*tps, logToneGood, false)
 	}
 	if weaponDef.SlowPct > 0 && weaponDef.SlowSeconds > 0 {
 		frames, rounds := config.EffectClock(weaponDef.SlowSeconds, tps)
@@ -3126,7 +3135,7 @@ func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, w
 	if weaponDef.JamSeconds > 0 {
 		cs.jamMonster(monster, weaponDef.JamSeconds)
 	}
-	cs.tryCardPoisonProc(monster)
+	cs.tryCardPoisonProc(monster, attacker)
 }
 
 // jamMonster delays the struck monster's next attack (Cogfang Blade); more hits
@@ -3149,8 +3158,9 @@ func (cs *CombatSystem) jamMonster(m *monsterPkg.Monster3D, seconds int) {
 }
 
 // weaponVictimMultiplier is a weapon's multiplier for the victim's state:
-// stunned (Gladius), still fresh (Mainspring Pike), or, on the landed primary
-// hit whose rider counts the marks, the hour struck (Minute Hand).
+// stunned (Gladius), still fresh (Mainspring Pike), its remaining HP share
+// (Sandglass Khopesh), or, on the landed primary hit whose rider counts the
+// marks, the hour struck (Minute Hand).
 func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Monster3D, primaryHit bool) float64 {
 	mult := weaponStunnedBonusMultiplier(def, m)
 	if def == nil || m == nil {
@@ -3158,6 +3168,10 @@ func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Mo
 	}
 	if def.FreshTargetMinHPPct > 0 && m.MaxHitPoints > 0 && m.HitPoints*100 >= m.MaxHitPoints*def.FreshTargetMinHPPct {
 		mult *= def.FreshTargetMultiplier
+	}
+	if def.TargetHPDamagePct > 0 && m.MaxHitPoints > 0 {
+		share := min(1, max(0, float64(m.HitPoints)/float64(m.MaxHitPoints)))
+		mult *= 1 + float64(def.TargetHPDamagePct)/100*share
 	}
 	if primaryHit && def.HourStrikeMarks > 0 && m.HourMarks >= def.HourStrikeMarks-1 {
 		mult *= def.HourStrikeMultiplier
@@ -3178,10 +3192,10 @@ func weaponStunnedBonusMultiplier(weaponDef *config.WeaponDefinitionConfig, mons
 }
 
 // tryCardPoisonProc rolls the Venom-proc cards' (rat/spider/forest_spider)
-// on-hit poison chance against a struck monster.
+// on-hit poison chance against a monster attacker struck.
 // Undead are immune, matching the genre convention (and this game's own
 // mind/body/light resist baseline for the type).
-func (cs *CombatSystem) tryCardPoisonProc(monster *monsterPkg.Monster3D) {
+func (cs *CombatSystem) tryCardPoisonProc(monster *monsterPkg.Monster3D, attacker *character.MMCharacter) {
 	if monster == nil {
 		return
 	}
@@ -3189,7 +3203,7 @@ func (cs *CombatSystem) tryCardPoisonProc(monster *monsterPkg.Monster3D) {
 	if chancePct <= 0 || rand.Intn(100) >= chancePct {
 		return
 	}
-	cs.afflictMonster(monster, monsterPoison, cs.game.config.GetTPS()*durationSec, logToneGood, false)
+	cs.afflictMonster(monster, attacker, monsterPoison, cs.game.config.GetTPS()*durationSec, logToneGood, false)
 }
 
 // markMonsterHit applies the side effects every hit shares regardless of source
@@ -3220,6 +3234,9 @@ func (cs *CombatSystem) finishMonsterKill(m *monsterPkg.Monster3D) int {
 	m.DeathDrawX, m.DeathDrawY = cs.monsterRestPos(m)
 	m.DeathDrawn = true
 	cs.game.recordAdventureBoss(m)
+	if m.Abilities.Toll.MaxChimes > 0 {
+		cs.voidTollChimes(m) // the fallen bell's account is void
+	}
 	cs.game.rewardOwner().noteStoryKill(m)
 	if m.IsCaravan() {
 		cs.game.recordCaravanLoss(m.ID)
@@ -3458,6 +3475,7 @@ func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce 
 			character.RecalculateMaxStatsKeepingCurrent(cs.game.config)
 
 			if announce {
+				cs.game.noteCampTalkHero(campFactLevelUp, character)
 				cs.game.playSound(soundLevelUp)
 				cs.game.logCombatLine(logToneReward, uitext.Text("combat.reached_was_level_stat_points", logSlot, logSlot, oldLevel, StatPointsPerLevel), logHeroName(character), logColored(fmt.Sprintf("level %d", character.Level), combatMessageGold))
 			}
@@ -3479,8 +3497,14 @@ func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce 
 
 // CalculateWeaponDamage calculates total weapon damage using weapon-specific bonus stat(s)
 func (cs *CombatSystem) CalculateWeaponDamage(weapon items.Item, char *character.MMCharacter) (int, int, int) {
-	result := character.WeaponDamageAtNight(lookupWeaponConfig(weapon), char, cs != nil && cs.game != nil && cs.game.dayNightIsNight)
+	result := cs.weaponBreakdown(lookupWeaponConfig(weapon), char)
 	return result.Base + result.ArmsMaster + result.OrcishFury + result.FlowingStaff, result.StatBonus, result.Total
+}
+
+// weaponBreakdown is the one weapon-damage evaluation for attacks, previews
+// and the tooltip; night-scaled weapons count the dark (inDarkness).
+func (cs *CombatSystem) weaponBreakdown(def *config.WeaponDefinitionConfig, char *character.MMCharacter) character.WeaponBreakdown {
+	return character.WeaponDamageInDark(def, char, cs != nil && cs.game != nil && cs.game.inDarkness())
 }
 
 // activeAttacker returns the currently selected party member (the attacker for

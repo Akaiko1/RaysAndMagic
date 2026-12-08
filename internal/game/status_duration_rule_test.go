@@ -97,7 +97,7 @@ func TestStatusSourcesLastTheSameSpanInBothModes(t *testing.T) {
 			def.StunChance, def.RootChance = sure(def.StunChance), sure(def.RootChance)
 			def.IgniteChance, def.PoisonChance = 0, 0
 			m := mkTestMonster("Target", 100000)
-			cs.tryApplyWeaponHitRiders(m, &def)
+			cs.tryApplyWeaponHitRiders(m, &def, nil)
 			for _, r := range []struct {
 				what    string
 				seconds int

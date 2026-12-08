@@ -20,6 +20,7 @@ func TestCardRulesValidation(t *testing.T) {
 		{"wildfire of another school", func(d *ItemDefinitionConfig) { d.CardWildfireSchool = "water" }, true},
 		{"wildfire burn of part of a round", func(d *ItemDefinitionConfig) { d.CardWildfireBurnSeconds = 4 }, false},
 		{"rule field without its strength", func(d *ItemDefinitionConfig) { d.CardOverflowCapPct = 50 }, false},
+		{"knockout debt with no uses a fight", func(d *ItemDefinitionConfig) { d.CardKnockoutDebtRounds = 2 }, false},
 		{"rule on a non-card", func(d *ItemDefinitionConfig) { d.Type = "trinket" }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

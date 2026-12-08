@@ -275,6 +275,7 @@ func (g *MMGame) noteStoryKill(m *monster.Monster3D) {
 	}
 	g.fireStoryTrigger(storyOnMonsterKilled, m.Key, m.IsBoss())
 	g.noteWatcherKill(m)
+	g.noteCampTalkKill(m)
 }
 
 // viewUncovered: the game view is on screen with nothing over it - in game,
@@ -399,11 +400,13 @@ func (g *MMGame) questDefVisible(id string, def *quests.QuestDefinition) bool {
 	return !def.Hidden || g.storyRevealed[id]
 }
 
-// resetStory clears the story state and the captain for a fresh run.
+// resetStory clears the story state, the captain and the heroes' camp talk
+// for a fresh run.
 func (g *MMGame) resetStory() {
 	g.closeStoryScreen()
 	g.clearStoryState()
 	g.resetWatcher()
+	g.resetCampTalk()
 }
 
 func (g *MMGame) clearStoryState() {

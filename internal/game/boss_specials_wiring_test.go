@@ -116,7 +116,8 @@ func TestMonsterSpecialAbilityWiring(t *testing.T) {
 		key   string
 		tileX int // spawn tile (party at 2,2)
 		prep  func(m *monsterPkg.Monster3D)
-		want  string // combat-log substring proving the ability fired
+		party func(g *MMGame, m *monsterPkg.Monster3D) // optional: state that needs the party
+		want  string                                   // combat-log substring proving the ability fired
 	}{
 		{
 			name: "gtb-inferno", key: "golden_thief_bug", tileX: 3,
@@ -191,6 +192,21 @@ func TestMonsterSpecialAbilityWiring(t *testing.T) {
 			want: "unleashes Fireburst",
 		},
 		{
+			name: "old-tally-toll", key: "old_tally", tileX: 3,
+			prep: func(m *monsterPkg.Monster3D) {},
+			want: "holds back its blow",
+		},
+		{
+			// A hero weighed exactly to the feather: the boss's first attack
+			// judges it whole in both modes.
+			name: "sekhat-judgment", key: "sekhat_weigher", tileX: 3,
+			prep: func(m *monsterPkg.Monster3D) {},
+			party: func(g *MMGame, m *monsterPkg.Monster3D) {
+				m.Judgment.Add(relicActorID(g.party.Members[0]), m.Abilities.Judgment.Feather(m.HitPoints, m.MaxHitPoints))
+			},
+			want: "weighs",
+		},
+		{
 			name: "dragon-breath", key: "dragon_gold", tileX: 5, // in range 4, on the row
 			prep: func(m *monsterPkg.Monster3D) { setPartyAttackChance(m, "dragon_breath", 1.0) },
 			want: "Dragon Breath",
@@ -203,6 +219,9 @@ func TestMonsterSpecialAbilityWiring(t *testing.T) {
 				g, gl := newSpecialsTestGame(t)
 				m := spawnSpecialsMonster(g, tc.key, tc.tileX, 2)
 				tc.prep(m)
+				if tc.party != nil {
+					tc.party(g, m)
+				}
 
 				if mode == "rt" {
 					runRTCombatSeconds(g, 4)

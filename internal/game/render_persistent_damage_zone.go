@@ -208,10 +208,10 @@ const (
 
 var flameCoreColor = [3]int{255, 176, 48} // orange base
 
-// Burning creatures carry a compact group of shader plumes up their bodies.
+// Attached fire spans the feet. Width and height use projected floor-rise units.
 const (
 	monsterFlameRiseMultiplier = .65 // about 0.36 of the projected floor-rise
-	monsterFlameColumns        = 3
+	monsterFlameHalfWidth      = .49
 	monsterFlameFadeTiles      = 12.0
 )
 

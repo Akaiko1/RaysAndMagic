@@ -857,10 +857,10 @@ npcs:
       interval_seconds: 5
       duration_seconds: 1.4
       crystals:
-        - {center: [0.3574, 0.5445], radius: [0.014, 0.028], color: [255, 65, 30]}
-        - {center: [0.3574, 0.6945], radius: [0.014, 0.028], color: [55, 170, 255]}
-        - {center: [0.6424, 0.5445], radius: [0.014, 0.028], color: [40, 255, 145]}
-        - {center: [0.6424, 0.6945], radius: [0.014, 0.028], color: [255, 190, 30]}
+        - {center: [0.32228, 0.4905], radius: [0.02029, 0.0552], color: [255, 65, 30]}
+        - {center: [0.32084, 0.73098], radius: [0.02029, 0.05574], color: [55, 170, 255]}
+        - {center: [0.67738, 0.49575], radius: [0.02002, 0.05411], color: [40, 255, 145]}
+        - {center: [0.6786, 0.73008], radius: [0.02056, 0.05628], color: [255, 190, 30]}
     prompt_verb: enter
     transparent: true
     size_class: "structure"
@@ -893,10 +893,10 @@ npcs:
       interval_seconds: 5
       duration_seconds: 1.4
       crystals:
-        - {center: [0.3574, 0.5445], radius: [0.014, 0.028], color: [255, 65, 30]}
-        - {center: [0.3574, 0.6945], radius: [0.014, 0.028], color: [55, 170, 255]}
-        - {center: [0.6424, 0.5445], radius: [0.014, 0.028], color: [40, 255, 145]}
-        - {center: [0.6424, 0.6945], radius: [0.014, 0.028], color: [255, 190, 30]}
+        - {center: [0.32228, 0.4905], radius: [0.02029, 0.0552], color: [255, 65, 30]}
+        - {center: [0.32084, 0.73098], radius: [0.02029, 0.05574], color: [55, 170, 255]}
+        - {center: [0.67738, 0.49575], radius: [0.02002, 0.05411], color: [40, 255, 145]}
+        - {center: [0.6786, 0.73008], radius: [0.02056, 0.05628], color: [255, 190, 30]}
     prompt_verb: enter
     transparent: true
     size_class: "structure"
@@ -970,7 +970,7 @@ npcs:
     biomes: ["forest"]
     name: "Apprentice Mira"
     type: "quest_giver"
-    description: "An apprentice with two water charms, a stack of bridge planks, and plans to study at the shrine"
+    description: "An apprentice hugging her spellbook, with two water charms and plans to study at the shrine"
     sprite: "beginner_spell_merchant"
     render_category: npc
     size_class: person
@@ -1054,7 +1054,7 @@ npcs:
     biomes: ["desert"]
     name: "Cartomancer Odette"
     type: "card_collector"
-    description: "A scholar with a monocle and belt pouches full of monster cards"
+    description: "A scholar in a long coat, a monster card in hand and belt pouches full of them"
     sprite: "card_collector"
     render_category: npc
     size_class: person
@@ -2574,6 +2574,14 @@ npcs:
       active_message: "The dervishes travel in daylight. If one band escapes you, keep your count for the next. My ledger can wait longer than their luck."
       completed_message: "Five crossed out. Here is your pay, and some mirage salt from the oasis caravans. May their next knife find only hot air."
       visited_message: "The wagons are moving again. Give me time to balance the books before you offer to unbalance anyone else."
+      quest_messages:
+        weigher_of_the_dunes:
+          offer: "Fewer dervishes on the road, and still my best guards do not come home. Something on the dunes picks them out."
+          accepted: "Destroy the Weigher and I will pay what three good guards cost me. It weighs whoever strikes hardest, so do not let one of you carry the fight."
+          active: "The Weigher still stands on the pyramid road. Destroy it and come back; I am keeping the page open."
+          completed: "Destroyed. I will enter that in black ink for once. Here is what three good guards cost me. The drivers who passed its body say there is a glass eye behind the mask, and that it still turns to follow them."
+          not_completed: "It is still out there. The road says so."
+          level_locked: "You are brave, but light. The Weigher would not even stop you on the road. Come back with more weight to you."
       choice_prompt: "Safiya holds her place with one ink-stained finger."
       choices:
         - text: "What would an open road mean to you?"
@@ -2594,6 +2602,21 @@ npcs:
         - text: "Report the dervishes slain."
           action: "turn_in_quest"
           quest_id: "toll_of_blades"
+        - text: "Who stops the guards on the dunes?"
+          action: "info"
+          response: "A gold mask on a sandstone body, a balance beam across its shoulders. We call it the Weigher. It lets the drivers pass and stops the guards, the ones who fight best. It strikes down the hardest hitter first. Three of my guards are crossed out in red this month, and every one was the best I had."
+          choices:
+            - text: "We will deal with the Weigher."
+              action: "give_quest"
+              quest_id: "weigher_of_the_dunes"
+            - text: "Back."
+              action: "back"
+        - text: "We will deal with the Weigher."
+          action: "give_quest"
+          quest_id: "weigher_of_the_dunes"
+        - text: "Report the Weigher destroyed."
+          action: "turn_in_quest"
+          quest_id: "weigher_of_the_dunes"
 
   nomad_city_caravan:
     shop_display: merchant_display_supplies
@@ -3419,8 +3442,33 @@ npcs:
     render_category: npc
     size_class: person
     currency: "item:clock_hand"
+    shop_dialogue: true   # the shop shares the dialog with her Old Tally errand
     dialogue:
       greeting: "Odile puts down her tools. 'Those monsters upstairs are made from my mechanisms. Bring me their CLOCK HANDS. I'll trade you weapons and armor for the parts. Keep your coins; I need my clock back.'"
+      quest_messages:
+        old_tally:
+          accepted: "Silence Old Tally and I will pay you. Mind the chimes. Each one is a blow it still owes you."
+          active: "Old Tally still walks the Belfry Halls. Silence it and come back to me."
+          completed: "Quiet. I can hear my own clocks again. Here is your pay. It climbs back onto its beam in three days; it always has."
+          not_completed: "I can still hear it from here."
+      choices:
+        - text: "What rings upstairs?"
+          action: "info"
+          response: "Old Tally, the great bell of the Belfry. It came off its beam forty years ago and walks the top floor on four of my escapements. It does not strike the hours. Once a round it holds back a blow and tolls instead: it hangs one more chime in the air beside it, up to six, and every chime it hung rings and strikes you all. The chimes stay until you break them. Break the chimes, or keep it from striking."
+          choices:
+            - text: "We will silence Old Tally."
+              action: "give_quest"
+              quest_id: "old_tally"
+            - text: "Back."
+              action: "back"
+        - text: "We will silence Old Tally."
+          action: "give_quest"
+          quest_id: "old_tally"
+        - text: "Old Tally is silent."
+          action: "turn_in_quest"
+          quest_id: "old_tally"
+        - text: "Leave."
+          action: "leave"
     inventory:
       # Leather: the scout's rig (speed and luck)
       - { key: cogleather_helm,      cost: 6,  quantity: -1, tab: "Leather" }

@@ -96,6 +96,7 @@ func (gl *GameLoop) Update() error {
 		if gl.loading != nil {
 			gl.game.sprites.SetDeferredResourceHandler(gl.deferGameplayResource)
 			defer gl.game.sprites.SetDeferredResourceHandler(nil)
+			gl.asUIResources(gl.ui.warmPartyPortraitBackdrops)
 		}
 		if gl.loadingBarrier() {
 			gl.tickLoadingPause()
@@ -682,6 +683,7 @@ func (gl *GameLoop) freeCaptivesFromRewards(rewards *monster.EncounterRewards) {
 	}
 	freed := gl.game.party.FreeCaptives()
 	gl.game.profileAdd("captives_freed", int64(len(freed)))
+	gl.game.noteCampTalkCaptives(freed)
 	for _, c := range freed {
 		gl.game.AddCombatMessage(uitext.Text("combat.the_is_freed_they_ll_wait", c.Name, c.Class.String()))
 	}

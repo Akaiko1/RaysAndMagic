@@ -36,6 +36,14 @@ rumors:
     priority: 10
     text: "Mira's building a bridge across the forest lake to Liora's shrine. Trouble is, the wolves keep driving her off. Find Apprentice Mira by the lake; she'll finish it when every Wolf in the Elvish Forest is dead."
 
+  - quest: "old_tally"
+    priority: 10
+    text: "The great bell of the Clock Tower has come off its beam and walks the Belfry Halls. Odile the Clockmaker pays anyone who silences it. Break its chimes before it rings."
+
+  - quest: "weigher_of_the_dunes"
+    priority: 10
+    text: "Something with a gold mask stops the best guards on the desert road and leaves the drivers alone. Safiya in Dunehold pays for it, but only a party of level {min_party_level} or more."
+
   - quest: "archmage_trial"
     priority: 20
     text: "The Mage Tower is taking candidates for Archmage. Accept the trial, kill the Lich King in the Lich Nexus, then return. They will raise one of your company. Rather a steep entrance examination."

@@ -334,7 +334,7 @@ func (g *MMGame) displacePartyToTile(x, y int) {
 // none). The caller lands it (applyLandingTileEffects or arriveOnTile).
 func (g *MMGame) displaceParty(x, y float64, credit string) {
 	oldX, oldY := g.camera.X, g.camera.Y
-	g.setPartyPosition(x, y)
+	g.shiftPartyPosition(x, y)
 	g.creditAdventureMovement(credit, oldX, oldY, x, y)
 	g.partyMoved(oldX, oldY)
 }

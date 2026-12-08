@@ -1,0 +1,21 @@
+//kage:unit pixels
+package main
+
+//include volume_vertex.kageinc
+//include mesh_materials.kageinc
+
+func Fragment(dst vec4, local vec2, color vec4, custom vec4) vec4 {
+	n := normalize(custom.xyz)
+	light := normalize(vec3(-.35,-.65,-.74))
+	diffuse := max(0.0,dot(n,light))
+	ref := reflect(vec3(0,0,1),n)
+	// A long reflected window travels down the bevel as the blade turns.
+	band := .5+.5*cos(2.8*local.x+3.6*ref.x-2.2*ref.y)
+	metal := color.rgb*(.50+.39*diffuse+.19*ref.x+.14*smoothstep(.20,.83,band))
+	glint := pow(max(0.0,dot(n,normalize(light+vec3(0,0,-1)))),22)
+	metal += mix(color.rgb,vec3(1),.54)*(.32*glint+.13*smoothstep(.88,1,band))
+	material := volumeMaterial(custom.w)
+	if material == meshGrip {metal=color.rgb*(.53+.52*diffuse)+vec3(.07)*glint}
+	if material == meshStone {metal=color.rgb*(.53+.80*diffuse)+vec3(.72,.45,.38)*glint}
+	return vec4(metal*color.a,color.a)
+}

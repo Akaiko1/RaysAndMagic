@@ -9,6 +9,7 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 )
 
@@ -77,18 +78,27 @@ const (
 	personalSpellBadgeCountW   = 6
 	personalSpellBadgeWidth    = 18
 	personalSpellBadgeHeight   = personalSpellBadgeIconSize
+	personalSpellBadgeTop      = -8 // the first row starts above the portrait
+	personalSpellBadgePitch    = personalSpellBadgeHeight + 1
+	// personalSpellBadgeRows is how many rows end inside the portrait.
+	personalSpellBadgeRows = (panelPortraitH-personalSpellBadgeTop-personalSpellBadgeHeight)/personalSpellBadgePitch + 1
 )
 
 // Personal effects and Flowing Staff share the original portrait gutter.
 // Counts fit an eight-pixel seal with any selected font.
 func personalSpellBadgeRect(px, py, pw, row int) layoutRect {
-	return layoutRect{px + pw, py - 8 + row*(personalSpellBadgeHeight+1), personalSpellBadgeWidth, personalSpellBadgeHeight}
+	return layoutRect{px + pw, py + personalSpellBadgeTop + row*personalSpellBadgePitch, personalSpellBadgeWidth, personalSpellBadgeHeight}
 }
 
-func (ui *UISystem) drawPersonalSpellEffects(screen *ebiten.Image, c *character.MMCharacter, px, py, pw, mx, my int) {
+// judges is the frame's judgmentBosses, looked up once for every portrait.
+func (ui *UISystem) drawPersonalSpellEffects(screen *ebiten.Image, c *character.MMCharacter, px, py, pw, mx, my int, judges []*monsterPkg.Monster3D) {
 	row := 0
 	// glyph draws a native-size mark; without one the icon sprite is scaled.
+	// Rows past the portrait's height are not drawn.
 	draw := func(icon string, glyph func(*ebiten.Image, layoutRect), label, detail string, charges int, accent color.Color) {
+		if row >= personalSpellBadgeRows {
+			return
+		}
 		box := personalSpellBadgeRect(px, py, pw, row)
 		if charges <= 0 {
 			box.w = personalSpellBadgeIconSize
@@ -116,6 +126,12 @@ func (ui *UISystem) drawPersonalSpellEffects(screen *ebiten.Image, c *character.
 			}
 			ui.queueTooltip(lines, mx+12, my+8)
 		}
+	}
+	// Only in a judgment fight, first: the threat outranks the hero's own
+	// charges, and with five more badges the last one gives way.
+	if judge, pct := judgmentWeightOn(judges, c); judge != nil {
+		glyph := func(s *ebiten.Image, box layoutRect) { drawJudgmentWeight(s, box, pct) }
+		draw("", glyph, judge.Name, uitext.Text("advanced.judgment_weight", judge.Name, pct), 0, combatMessageGold)
 	}
 	if n := c.FlowingStaffCharges(); n > 0 {
 		draw("", drawFlowingStaffCharge, character.SkillFlowingStaff.String(), uitext.Text("advanced.flowing_staff_effect", character.FlowingStaffPct(c.SkillTier(character.SkillFlowingStaff))), n, color.RGBA{86, 238, 209, 255})

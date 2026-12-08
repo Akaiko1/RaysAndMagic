@@ -152,6 +152,7 @@ func (g *MMGame) throwFlask(idx int, key string, announce bool) bool {
 		return false
 	}
 	g.flasks = append(g.flasks, p)
+	g.portraitAttack(c)
 	g.collisionSystem.RegisterEntity(collision.NewEntity(p.ID, p.X, p.Y, 10, 10, collision.CollisionTypeProjectile, false))
 	g.commitHeroAction(idx, g.combat.FlaskCooldownFrames(c, key))
 	g.actionInputStagger = g.rtActionStaggerFrames()
@@ -203,8 +204,8 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 				mark.Clock.ArmFrames(p.CatalysisFrames, cs.game.config.GetTPS())
 				m.Relics.Catalysis[p.ActorID] = mark
 			}
-			cs.afflictMonster(m, monsterPoison, p.PoisonFrames, logToneGood, false)
-			cs.afflictMonster(m, monsterBurn, p.BurnFrames, logToneGood, false)
+			cs.afflictMonster(m, p.Attacker, monsterPoison, p.PoisonFrames, logToneGood, false)
+			cs.afflictMonster(m, p.Attacker, monsterBurn, p.BurnFrames, logToneGood, false)
 		}
 		cs.finishIndirectKill(m)
 	})

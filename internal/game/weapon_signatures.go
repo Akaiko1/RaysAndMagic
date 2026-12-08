@@ -209,7 +209,7 @@ func (cs *CombatSystem) applySignatureHit(target *monster.Monster3D, def *config
 	if cs.runeSwing != nil {
 		cs.runeSwing.spent = true
 	}
-	cs.elementalWeaponBonus(target, statScaledDamage(rule.StatScaledDamage, attacker), rule.School, uitext.Text("weapon.rune_discharge_name"))
+	cs.elementalWeaponBonus(target, attacker, statScaledDamage(rule.StatScaledDamage, attacker), rule.School, uitext.Text("weapon.rune_discharge_name"))
 }
 
 func (cs *CombatSystem) releaseSolarFlare(primary *monster.Monster3D, shot *Arrow) {
@@ -231,9 +231,9 @@ func (cs *CombatSystem) releaseSolarFlare(primary *monster.Monster3D, shot *Arro
 	})
 	lane := cs.laneBlast(primary.X, primary.Y, dx, dy, rule.LaneBehindTiles, rule.LaneWidthTiles)
 	cs.forEachAreaVictim(lane, partyAreaHurts, func(victim *monster.Monster3D) {
-		cs.elementalWeaponBonus(victim, payload.Damage, rule.School, uitext.Text("weapon.solar_flare_name"))
+		cs.elementalWeaponBonus(victim, shot.Attacker, payload.Damage, rule.School, uitext.Text("weapon.solar_flare_name"))
 		if victim.IsAlive() {
-			cs.afflictMonster(victim, monsterBurn, rule.BurnSeconds*cs.game.config.GetTPS(), logToneGood, false)
+			cs.afflictMonster(victim, shot.Attacker, monsterBurn, rule.BurnSeconds*cs.game.config.GetTPS(), logToneGood, false)
 		} else if victim != primary {
 			cs.finishMonsterKillImmediately(victim)
 		}

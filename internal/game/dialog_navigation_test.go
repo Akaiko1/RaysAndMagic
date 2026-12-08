@@ -13,8 +13,8 @@ import (
 
 func clickDialogueNavigation(h *displayedModalHarness, back bool, count int) {
 	h.t.Helper()
-	dlg := npcDialogLayout(h.g)
-	layout := h.g.dialogueLayout(h.g.dialogNPC, dlg.w, npcDialogHeight)
+	dlg := npcDialogLayout(h.g) // the open frame's own size, as the UI lays it out
+	layout := h.g.dialogueLayout(h.g.dialogNPC, dlg.w, dlg.h)
 	rect := layout.leaveButton
 	if back {
 		rect = layout.backButton

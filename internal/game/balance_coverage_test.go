@@ -55,10 +55,14 @@ func foePrefix(format string) func(line, foe string) bool {
 }
 
 // partyAttackBalanceAbilities is one row per shipped party attack key, read
-// by its own cast line.
+// by its own cast line. An attack its ability fires (toll, judgment) is that
+// ability's row.
 func partyAttackBalanceAbilities() []balanceAbility {
 	var out []balanceAbility
 	for _, a := range shippedPartyAttacks() {
+		if a.FiredByAbility() {
+			continue
+		}
 		out = append(out, balanceAbility{
 			name: a.Key,
 			authored: func(d monster.MonsterDefinition) bool {
@@ -90,6 +94,8 @@ var balanceAbilities = append(partyAttackBalanceAbilities(), []balanceAbility{
 	{name: "ally_heal", foeLine: foePrefix("<foe> mends ")},
 	{name: "summon", foeLine: foeLine("<foe> raises the war-banner - retainers rush to its side!")},
 	{name: "push", foeLine: foePrefix("<foe> shoves the party toward ")},
+	{name: "toll", foeLine: foePrefix("<foe> holds back its blow: ")},
+	{name: "judgment", foeLine: foePrefix("<foe> weighs ")},
 	{name: "alarm_rally", authored: func(d monster.MonsterDefinition) bool { return d.RallyOnAggroTiles > 0 }, foeLine: foePrefix("<foe> rings out")},
 	{name: "death_rally", authored: func(d monster.MonsterDefinition) bool { return d.DeathRalliesType != "" },
 		foeLine: foePrefix("<foe> falls - its retainers turn on you")},

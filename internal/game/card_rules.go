@@ -24,6 +24,7 @@ func strongestCard(defs []*config.ItemDefinitionConfig, rule config.CardRule) *c
 	return best
 }
 
+// relicActorID is a hero's ActorID, assigned on first use.
 func relicActorID(ch *character.MMCharacter) uint64 {
 	if ch == nil {
 		return 0
@@ -75,7 +76,7 @@ func (cs *CombatSystem) triggerWildfire(victim *monsterPkg.Monster3D) {
 			hit := cs.applyPartyMonsterAttack(m, attack)
 			cs.reportIndirectHit(m, hit.DealtDamage, card.Name, school)
 			if m.IsAlive() {
-				cs.afflictMonster(m, monsterBurn, card.CardWildfireBurnSeconds*cs.game.config.GetTPS(), logToneGood, false)
+				cs.afflictMonster(m, nil, monsterBurn, card.CardWildfireBurnSeconds*cs.game.config.GetTPS(), logToneGood, false)
 			} else {
 				cs.finishMonsterKillImmediately(m)
 			}
@@ -110,7 +111,7 @@ func (cs *CombatSystem) stormReversal(source *monsterPkg.Monster3D, target *char
 	if amount <= 0 {
 		return
 	}
-	cs.elementalWeaponBonus(source, amount, d.CardStormReversalSchool, d.Name)
+	cs.elementalWeaponBonus(source, nil, amount, d.CardStormReversalSchool, d.Name)
 	if !source.IsAlive() {
 		cs.finishMonsterKillImmediately(source)
 	}

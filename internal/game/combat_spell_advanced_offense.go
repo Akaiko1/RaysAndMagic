@@ -227,7 +227,7 @@ func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellD
 		attack = withInstakillSear(attack, m)
 	}
 	before := m.HitPoints
-	if _, landed := cs.landPartyHit(m, partyBlow{caster: caster, attack: attack, name: def.Name, school: def.DamageType()}); !landed {
+	if _, landed := cs.landPartyHit(m, partyBlow{attack: attack, name: def.Name, school: def.DamageType()}); !landed {
 		return 0
 	}
 	return max(0, before-max(0, m.HitPoints))

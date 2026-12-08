@@ -358,8 +358,8 @@ func TestDamageReportsCaptureResolvedHits(t *testing.T) {
 	m.Name = "Dummy"
 	m.Resistances = map[monster.DamageType]int{monster.DamageFire: 50}
 	g.combatLogHistory = nil
-	g.combat.elementalWeaponBonus(m, 100, "fire", "Flame")
-	g.combat.applyTrapDamage(m, 40, "fire", "Fire Trap")
+	g.combat.elementalWeaponBonus(m, nil, 100, "fire", "Flame")
+	g.combat.applyTrapDamage(m, nil, 40, "fire", "Fire Trap")
 	g.damageEnvironment(config.EnvironmentEffect{Name: "Heat", School: "physical", Damage: 30}, 1)
 	// Through a Perfect Dodge: a Grandmaster graze is the attack's school, a
 	// weapon's true damage alone is true.

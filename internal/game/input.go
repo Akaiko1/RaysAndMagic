@@ -321,9 +321,11 @@ func (ih *InputHandler) handleTopModalInput() bool {
 	case modalLayerLevelChoice:
 		ih.handleLevelUpChoiceInput()
 	case modalLayerCampRest:
-		if ih.keys.Consume(ebiten.KeySpace) || ih.keys.Consume(ebiten.KeyEnter) ||
-			ih.keys.Consume(ebiten.KeyNumpadEnter) || ih.keys.Consume(ebiten.KeyEscape) {
-			g.releaseCampWatcher()
+		if ih.keys.Consume(ebiten.KeyEscape) {
+			g.skipCampVoices()
+		} else if ih.keys.Consume(ebiten.KeySpace) || ih.keys.Consume(ebiten.KeyEnter) ||
+			ih.keys.Consume(ebiten.KeyNumpadEnter) {
+			g.advanceCampVoice()
 		}
 	case modalLayerStory:
 		if ih.keys.Consume(ebiten.KeyEscape) {
@@ -400,7 +402,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.combatLogVersion++
 	g.combatLogOpen = false
 	g.combatLogScroll = 0
-	g.cardFxTimers = [cardFxCount][4]int{}
+	g.cardFxTimers, g.cardFxOwners = [cardFxCount][4]int{}, [4]*character.MMCharacter{}
 
 	// Reset spell/UI selections and cooldowns
 	g.selectedSchool = 0

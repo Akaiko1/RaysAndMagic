@@ -232,7 +232,10 @@ func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRen
 			continue
 		}
 		m.vertices, m.indices = m.vertices[:0], m.indices[:0]
-		appendSpan := func(left, right int) {
+		lo, hi := max(0, int(math.Floor(cx-rx))), min(r.game.worldWidth(), int(math.Ceil(cx+rx)))
+		visibleColumnRuns(lo, hi, func(x int) bool {
+			return x >= len(r.game.depthBuffer) || s.depthPerp < r.game.depthBuffer[x]
+		}, func(left, right int) {
 			base := uint16(len(m.vertices))
 			top := -1 - style.headroom
 			for _, p := range [4][2]float64{{float64(left), top}, {float64(right), top}, {float64(left), 1}, {float64(right), 1}} {
@@ -244,19 +247,7 @@ func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRen
 				m.vertices = append(m.vertices, vertex)
 			}
 			m.indices = append(m.indices, base, base+1, base+2, base+1, base+3, base+2)
-		}
-		lo, hi := max(0, int(math.Floor(cx-rx))), min(r.game.worldWidth(), int(math.Ceil(cx+rx)))
-		start := -1
-		for x := lo; x <= hi; x++ {
-			visible := x < hi && (x >= len(r.game.depthBuffer) || s.depthPerp < r.game.depthBuffer[x])
-			if start >= 0 && !visible {
-				appendSpan(start, x)
-				start = -1
-			}
-			if start < 0 && visible {
-				start = x
-			}
-		}
+		})
 		if len(m.indices) > 0 {
 			m.options.Images[0] = r.ensureFireNoise()
 			worldDrawTrianglesShader(dst, m.vertices, m.indices, m.shader, &m.options)

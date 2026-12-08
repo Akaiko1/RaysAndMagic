@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"ugataima/internal/character"
 	"ugataima/internal/world"
@@ -21,10 +22,20 @@ func TestSniperSaveLoadAndRecruitMigration(t *testing.T) {
 			wm.CurrentMapKey = "forest"
 			setTestWorldManager(t, wm)
 			save := g.buildSave(wm)
+			var held string
 			if legacy {
 				save.Party.Members[0] = buildCharacterSave(character.CreateCharacter("Gareth", character.ClassKnight, g.config))
 				save.Party.Reserve = nil
 				save.Party.Captive = nil
+				// The old save already holds one opt-in recruit, its name
+				// spelled another way.
+				for _, entry := range g.config.Characters.TavernRecruits {
+					if class, ok := character.ClassFromKey(entry.Class); ok && entry.AvailableInExistingSaves {
+						held = strings.ToLower(entry.Name)
+						save.Party.Reserve = []CharacterSave{buildCharacterSave(character.CreateCharacter(held, class, g.config))}
+						break
+					}
+				}
 			}
 			data, err := json.Marshal(save)
 			if err != nil {
@@ -39,18 +50,18 @@ func TestSniperSaveLoadAndRecruitMigration(t *testing.T) {
 			}
 			if legacy {
 				// Opt-in recruits the old roster lacks join once, in authored order.
-				present := map[string]bool{}
+				present := map[string]bool{held: true}
 				for _, m := range loaded.Party.Members {
-					present[m.Name] = true
+					present[strings.ToLower(m.Name)] = true
 				}
-				var want []string
+				want := []string{held}
 				for _, entry := range g.config.Characters.TavernRecruits {
-					if entry.AvailableInExistingSaves && !present[entry.Name] {
+					if entry.AvailableInExistingSaves && !present[strings.ToLower(entry.Name)] {
 						want = append(want, entry.Name)
 					}
 				}
-				if len(want) == 0 {
-					t.Fatal("no authored recruit is available in existing saves")
+				if held == "" || len(want) < 2 {
+					t.Fatal("fixture: needs two authored recruits available in existing saves")
 				}
 				var got []string
 				for _, m := range g.party.Reserve {

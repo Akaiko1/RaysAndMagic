@@ -1,0 +1,56 @@
+// GoldReflection is authored per monster (gold_reflection in monsters.yaml).
+// x: strength, 0 keeps the painted colours and 1 is solid gold.
+// y: phase, 0..1: how far the gleam has run across the body. It advances as
+// the body travels, strikes or is seen from another side.
+// z, w: the body's centre column on the destination and 1 / its width there.
+var GoldReflection vec4
+
+// The metal's look, from graphics.gold_reflection in config.yaml. A metal has
+// no colour of its own: it shows what it reflects, tinted by the metal. The
+// painted light picks a colour on GoldRamp: xyz a display-space colour, w its
+// ramp position, rising from 0 to 1.
+var GoldRamp [6]vec4
+
+// GoldLook[0]: painted luma at the ramp's ends (x, y), S-curve share (z), side
+// light (w). GoldLook[1]: gleam bands across the width (x), their tilt (y),
+// bend with the painted light (z) and swing along the ramp (w). GoldLook[2]:
+// glint at a crest (x), green/red over which paint turns to metal (y to z).
+var GoldLook [3]vec4
+
+func goldRamp(t float) vec3 {
+	c := GoldRamp[0].xyz
+	for i := 1; i < 6; i++ {
+		c = mix(c, GoldRamp[i].xyz, clamp((t-GoldRamp[i-1].w)/(GoldRamp[i].w-GoldRamp[i-1].w), 0.0, 1.0))
+	}
+	return c
+}
+
+// goldSide is a destination column as a position across the body: -0.5 at
+// its left edge, the light's side, to 0.5 at its right.
+func goldSide(dstX float) float {
+	return (dstX - GoldReflection.z) * GoldReflection.w
+}
+
+// goldReflection takes and returns a premultiplied colour. side is goldSide
+// of the pixel and v its height in the sprite frame, 0..1.
+func goldReflection(c vec4, side, v float) vec4 {
+	if GoldReflection.x <= 0.0 || c.a <= 0.0 {
+		return c
+	}
+	rgb := c.rgb / c.a
+	luma := dot(rgb, vec3(0.2126, 0.7152, 0.0722))
+	t := clamp((luma-GoldLook[0].x)/(GoldLook[0].y-GoldLook[0].x), 0.0, 1.0)
+	t = mix(t, smoothstep(0.0, 1.0, t), GoldLook[0].z)
+	// The gleam brightens and darkens the mid-tones as it passes and sparks a
+	// glint on lit forms; the darkest folds stay where the paint put them.
+	across := clamp(side, -0.5, 0.5)
+	near := 0.75 - 0.5*across // the gleam weakens away from the light
+	band := 0.5 + 0.5*cos(6.2831853*(side*GoldLook[1].x+v*GoldLook[1].y+luma*GoldLook[1].z-GoldReflection.y))
+	crest := band * band
+	crest = crest * crest * crest * crest * band * band // band^10
+	mid := 4.0 * t * (1.0 - t)
+	t = clamp(t+mid*(GoldLook[1].w*(2.0*band-1.0)*near-GoldLook[0].w*2.0*across)+GoldLook[2].x*crest*near*smoothstep(0.45, 0.8, t), 0.0, 1.0)
+	// Red paint (the eyes) is not metal.
+	metal := GoldReflection.x * smoothstep(GoldLook[2].y, GoldLook[2].z, rgb.g/max(rgb.r, 0.01))
+	return vec4(mix(rgb, goldRamp(t), metal)*c.a, c.a)
+}

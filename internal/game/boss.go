@@ -43,8 +43,10 @@ func (cs *CombatSystem) bossEvasive(m *monsterPkg.Monster3D) bool {
 // party fight and summon fight alike. Reads the special cadences (BossCD, the
 // at-range nova cooldown; Monster3D.TickAbilityClocks spends them), owns the
 // trap field, the timed summon and updateBoss; true = a special consumed the
-// action. Bosses previously lost the WHOLE kit whenever a summon out-competed
-// the party for aggro. A party blow's summon roll is no action: answerBossHurt.
+// action. The timed summon does not wait for an attack moment. Bosses
+// previously lost the WHOLE kit whenever a summon out-competed the party for
+// aggro. A party blow's summon roll is no action: answerBossHurt; the toll and
+// the judgment ride the boss's blows: bossTakesBlow.
 func (cs *CombatSystem) runBossSpecials(m *monsterPkg.Monster3D, attackTick, turnBased bool) bool {
 	if m == nil || !m.IsBoss() || !cs.bossMayAct(m) {
 		return false
@@ -104,13 +106,16 @@ func (cs *CombatSystem) updateBoss(m *monsterPkg.Monster3D, attackTick bool) boo
 	}
 	// Aggressive: it owes no blink, also none left from its evasive phase.
 	m.BossHurtPending = false
-	// Enrage is a passive HP-threshold state announced once here; its
-	// mechanical effect (harder/faster hits) is applied live in
-	// GetAttackDamage/AttackCooldownFrames, so it is save-safe.
+	// HP-threshold states are announced once here, at the boss's first
+	// update past the mark, whatever took the HP and before any action uses
+	// them; their effects are read live from HP (enrage in
+	// GetAttackDamage/AttackCooldownFrames, the judgment's lighter mark in
+	// Feather), so they are save-safe.
 	if m.Abilities.Enrage.AtHP > 0 && !m.Enraged && m.IsEnraged() {
 		m.Enraged = true
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.flies_into_a", logSlot, logSlot), logMonsterName(m), logKeyword("damage", "furious rage"))
 	}
+	cs.announceLighterJudgment(m)
 	// The low-HP blink still fires only at the melee attack moment. A nova
 	// (party_attacks trigger nova) may also roll from its reach between attacks.
 	if !attackTick {
@@ -220,8 +225,8 @@ func (cs *CombatSystem) summonsFull(m *monsterPkg.Monster3D) bool {
 }
 
 // summonBossAdds rallies the boss's adds (war-banner): up to SummonCount monsters
-// from SummonMonsters spawned ~2 tiles out on walkable tiles inside the boss's
-// movement bounds, hostile on arrival and at the boss's auto-level. Honours
+// from SummonMonsters spawned ~2 tiles out on free tiles in the boss's sight
+// (bossAddSpot), hostile on arrival and at the boss's auto-level. Honours
 // SummonMax (live summons of THIS boss). Returns true if any spawned. Adds give
 // no XP but drop their own gold and loot (killExperience): intended.
 func (cs *CombatSystem) summonBossAdds(m *monsterPkg.Monster3D) bool {
@@ -239,12 +244,6 @@ func (cs *CombatSystem) summonBossAdds(m *monsterPkg.Monster3D) bool {
 	if m.Abilities.Summon.Max > 0 && liveSummons+n > m.Abilities.Summon.Max {
 		n = m.Abilities.Summon.Max - liveSummons
 	}
-	tile := float64(cs.game.config.GetTileSize())
-	// Adds appear where the boss may move (a chamber arena).
-	var bounds collision.MovementBounds
-	if e := cs.game.collisionSystem.GetEntityByID(m.ID); e != nil {
-		bounds = e.MovementBounds()
-	}
 	spawned := 0
 	maxAttempts := n * 12
 	if maxAttempts < 12 {
@@ -252,23 +251,11 @@ func (cs *CombatSystem) summonBossAdds(m *monsterPkg.Monster3D) bool {
 	}
 	for attempts := 0; spawned < n && attempts < maxAttempts; attempts++ {
 		key := m.Abilities.Summon.Monsters[rand.Intn(len(m.Abilities.Summon.Monsters))]
-		angle := rand.Float64() * 2 * math.Pi
-		tx := m.X + math.Cos(angle)*2*tile
-		ty := m.Y + math.Sin(angle)*2*tile
-		sx, sy, ok := cs.findNearestSummonTileWithin(tx, ty, 10, bounds)
+		sx, sy, ok := cs.bossAddSpot(m, 2)
 		if !ok {
 			continue
 		}
-		add := monsterPkg.NewMonster3DFromConfig(sx, sy, key, cs.game.config)
-		// An auto-levelled boss calls adds of its own level.
-		scaleAdventureMonster(cs.game.config.AdventureScaling, add, m.AdventureScaleLevel)
-		add.WasAttacked = true
-		add.BeginPlayerEngagement() // summons wake hostile
-		add.SummonedBy = m.ID
-		add.HomeMap = m.HomeMap
-		add.QuestProgressIgnored = true // runtime summons never count toward map-clear quests
-		cs.game.registerSpawnedMonster(add)
-		cs.game.refreshMonsterCollisionState(add)
+		cs.spawnBossAdd(m, key, sx, sy)
 		spawned++
 	}
 	if spawned == 0 {
@@ -278,16 +265,59 @@ func (cs *CombatSystem) summonBossAdds(m *monsterPkg.Monster3D) bool {
 	return true
 }
 
-func (cs *CombatSystem) findNearestSummonTile(targetX, targetY float64, maxRadius int) (float64, float64, bool) {
-	return cs.findNearestSummonTileWithin(targetX, targetY, maxRadius, collision.MovementBounds{})
+// bossAddSpot picks a free walkable tile about tiles out from the boss in a
+// random direction, inside the boss's movement bounds (a chamber arena): no
+// farther than a tile past tiles, and in the boss's line of sight, so an add
+// never appears behind a wall. A blocked direction falls back to the nearest
+// such tile around the boss. False when no tile qualifies.
+func (cs *CombatSystem) bossAddSpot(m *monsterPkg.Monster3D, tiles float64) (float64, float64, bool) {
+	var bounds collision.MovementBounds
+	if e := cs.game.collisionSystem.GetEntityByID(m.ID); e != nil {
+		bounds = e.MovementBounds()
+	}
+	tile := float64(cs.game.config.GetTileSize())
+	reach := tiles * tile
+	near := func(x, y float64) bool {
+		return Distance(m.X, m.Y, x, y) <= reach+tile && cs.attackLineClear(m.X, m.Y, x, y)
+	}
+	rings := int(math.Ceil(tiles)) + 1
+	angle := rand.Float64() * 2 * math.Pi
+	if x, y, ok := cs.findNearestSummonTileWithin(m.X+math.Cos(angle)*reach, m.Y+math.Sin(angle)*reach, rings, bounds, near); ok {
+		return x, y, true
+	}
+	return cs.findNearestSummonTileWithin(m.X, m.Y, rings+1, bounds, near)
 }
 
-// findNearestSummonTileWithin also keeps the tile centre inside bounds.
-func (cs *CombatSystem) findNearestSummonTileWithin(targetX, targetY float64, maxRadius int, bounds collision.MovementBounds) (float64, float64, bool) {
+// spawnBossAdd brings one of the boss's adds into the world at (x, y): at the
+// boss's auto-level, owned by it (SummonedBy), outside map-clear quests and,
+// unless it is an inert prop, hostile on arrival.
+func (cs *CombatSystem) spawnBossAdd(m *monsterPkg.Monster3D, key string, x, y float64) *monsterPkg.Monster3D {
+	add := monsterPkg.NewMonster3DFromConfig(x, y, key, cs.game.config)
+	// An auto-levelled boss calls adds of its own level.
+	scaleAdventureMonster(cs.game.config.AdventureScaling, add, m.AdventureScaleLevel)
+	if !add.Inert {
+		add.WasAttacked = true
+		add.BeginPlayerEngagement() // summons wake hostile
+	}
+	add.SummonedBy = m.ID
+	add.HomeMap = m.HomeMap
+	add.QuestProgressIgnored = true // runtime summons never count toward map-clear quests
+	cs.game.registerSpawnedMonster(add)
+	cs.game.refreshMonsterCollisionState(add)
+	return add
+}
+
+func (cs *CombatSystem) findNearestSummonTile(targetX, targetY float64, maxRadius int) (float64, float64, bool) {
+	return cs.findNearestSummonTileWithin(targetX, targetY, maxRadius, collision.MovementBounds{}, nil)
+}
+
+// findNearestSummonTileWithin also keeps the tile centre inside bounds and,
+// with keep set, one keep accepts.
+func (cs *CombatSystem) findNearestSummonTileWithin(targetX, targetY float64, maxRadius int, bounds collision.MovementBounds, keep func(x, y float64) bool) (float64, float64, bool) {
 	tile := float64(cs.game.config.GetTileSize())
 	x, y := cs.game.findNearestWalkableTileWithMaxRadius(targetX, targetY, maxRadius, func(tx, ty int) bool {
 		x, y := TileCenterFromTile(tx, ty, tile)
-		return bounds.Allows(collision.NewBoundingBox(x, y, 0, 0)) && !cs.summonSpawnOccupied(x, y)
+		return bounds.Allows(collision.NewBoundingBox(x, y, 0, 0)) && !cs.summonSpawnOccupied(x, y) && (keep == nil || keep(x, y))
 	})
 	return x, y, x >= 0
 }
@@ -349,8 +379,8 @@ func (cs *CombatSystem) tickEvasiveBossesTB() {
 }
 
 // blinkMonsterRandom teleports the monster to a random walkable tile of the
-// current map other than its own (re-registering collision). Returns false if
-// no spot was found.
+// current map other than its own and the party's, as Phase Shift lands
+// (re-registering collision). Returns false if no spot was found.
 func (cs *CombatSystem) blinkMonsterRandom(m *monsterPkg.Monster3D) bool {
 	w := cs.game.GetCurrentWorld()
 	if w == nil || w.Width <= 0 || w.Height <= 0 {
@@ -358,11 +388,15 @@ func (cs *CombatSystem) blinkMonsterRandom(m *monsterPkg.Monster3D) bool {
 	}
 	tile := float64(cs.game.config.GetTileSize())
 	fromX, fromY := m.X, m.Y
+	px, py := cs.logicalCameraXY()
 	for try := 0; try < 40; try++ {
 		tx := rand.Intn(w.Width)
 		ty := rand.Intn(w.Height)
 		if tx == TileIndex(fromX, tile) && ty == TileIndex(fromY, tile) {
 			continue // a blink always leaves its tile
+		}
+		if tx == TileIndex(px, tile) && ty == TileIndex(py, tile) {
+			continue
 		}
 		cx, cy := TileCenterFromTile(tx, ty, tile)
 		if cs.game.monsterHasAttackTarget(m) && cs.game.collisionSystem.IsMonsterAttackPostReserved(m.ID, cx, cy) {

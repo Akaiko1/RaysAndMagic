@@ -151,7 +151,7 @@ func TestCameraPresentationPicking(t *testing.T) {
 				if kind == "NPC" {
 					n := &character.NPC{Name: "Pick target", Sprite: "missing_pick_fixture", RenderCategory: "npc", SizeClass: "full_tile", X: ex, Y: ey}
 					g.world.NPCs = []*character.NPC{n}
-					restore := g.beginPresentedCameraSwap()
+					restore := g.beginDrawnCameraSwap()
 					sx, sy, size, visible := g.renderHelper.NPCSpriteMetrics(n, ex, ey, 64)
 					restore()
 					if !visible || size <= 0 {
@@ -167,7 +167,7 @@ func TestCameraPresentationPicking(t *testing.T) {
 					}
 				} else {
 					g.groundContainers = []GroundContainer{{X: ex, Y: ey, Sprite: "missing_pick_fixture"}}
-					restore := g.beginPresentedCameraSwap()
+					restore := g.beginDrawnCameraSwap()
 					info := g.groundContainerRenderInfo(&g.groundContainers[0], -1)
 					restore()
 					if !info.Visible {

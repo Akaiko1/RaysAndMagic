@@ -1,6 +1,8 @@
 package game
 
 import (
+	"cmp"
+	"fmt"
 	"image"
 	"image/draw"
 	"math"
@@ -15,8 +17,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Drive the actual split and whole-cross paths without GPU readback. Inspect
-// their prepared surface stacks; pixel parity remains in the live GPU suite.
+// A natural cross spends shells where a plane shows its side: the plane seen
+// along its length carries them, beside the view as well as ahead, the plane
+// seen face-on none, and the distance band of the logical camera caps them.
+// Drives the split and whole-cross paths without GPU readback; pixel parity
+// remains in the live GPU suite.
 func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 	previousConfig := config.GlobalConfig
 	t.Cleanup(func() { config.GlobalConfig = previousConfig })
@@ -48,7 +53,6 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 			{DistanceTiles: 0, Layers: 16}, {DistanceTiles: 1, Layers: 8},
 			{DistanceTiles: 2, Layers: 4}, {DistanceTiles: 3, Layers: 2}, {DistanceTiles: 5, Layers: 0},
 		},
-		ForwardHalfWidthTiles: 1.5, OffAxisMaxDistanceTiles: 1,
 	}
 	// Use the same source art for both classifications so only dispatch differs.
 	tile := tm.GetTileData(world.TileTree)
@@ -57,85 +61,112 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 	}
 	ts := float64(cfg.GetTileSize())
 	x, y := TileCenterFromTile(10, 10, ts)
+	// interiors prepares the cross through the split and the whole-cross path
+	// and returns its two planes' interior layer counts, fewest first.
+	interiors := func(t *testing.T) [2]int {
+		t.Helper()
+		count := func(surfaces []standeeSurface) int {
+			// Whole-cross scratch is reclaimed to length zero after drawing;
+			// its second sticker still delimits the prepared stack.
+			stack := surfaces[:cap(surfaces)]
+			for i := 1; i < len(stack); i++ {
+				if stack[i].mipKey.layer == standeeMipSticker {
+					return i - 1
+				}
+			}
+			t.Fatal("missing outer faces")
+			return 0
+		}
+		depth := (x-g.camera.X)*math.Cos(g.camera.Angle) + (y-g.camera.Y)*math.Sin(g.camera.Angle)
+		size := 2 * ts * g.viewFocal() / depth
+		entry := UnifiedSpriteRenderData{spriteType: SpriteTypeTree, tileType: world.TileTree, tileX: 10, tileY: 10, spriteName: "tree", sizeF: size, bottomF: g.renderHelper.calculateFloorScreenYF(depth), depthPerp: depth}
+		r.crossedGeometry.begin()
+		parts := r.splitCrossedTreesForPainterOrder([]UnifiedSpriteRenderData{entry}, 0, 1)
+		if len(parts) != 4 {
+			t.Fatalf("got %d arms, want four", len(parts))
+		}
+		for _, part := range parts {
+			r.drawCrossedTreeStandees(dst, part)
+		}
+		used := r.crossedGeometry.used
+		var split [2]int
+		if used == 2 {
+			split = [2]int{count(r.crossedGeometry.slabs[0].slab.surfaces), count(r.crossedGeometry.slabs[1].slab.surfaces)}
+		}
+		r.crossedGeometry.end()
+		if used != 2 {
+			t.Fatalf("prepared %d slabs, want two", used)
+		}
+		r.drawCrossedTreeStandees(dst, entry)
+		whole := [2]int{count(r.standeeSurfaces), count(r.standeeSurfacesMore[0])}
+		slices.Sort(split[:])
+		slices.Sort(whole[:])
+		if split != whole {
+			t.Fatalf("split arms carry %v interiors, the whole cross %v", split, whole)
+		}
+		return whole
+	}
+	stand := func(dx, dy, angle float64) {
+		g.camera.X, g.camera.Y, g.camera.Angle = x+dx*ts, y+dy*ts, angle
+	}
+	// A cross's planes stand on the tile's diagonals: from a tile on a
+	// diagonal one plane is seen along its length and shows the most side.
 	for _, tc := range []struct {
-		name                    string
-		forward, lateral, angle float64
-		want                    int
-		presented, prop         bool
+		name          string
+		dx, dy, angle float64 // the camera, in tiles from the cross
+		presented     bool    // drawn from a pose 0.8 tile closer than the logical one
+		prop          bool
+		// interiors of the plane seen along its length: at least side, at
+		// most sideAt (its band); the other plane has at least face.
+		face, side, sideAt int
 	}{
-		{name: "near", forward: .5, want: 16},
-		{name: "one", forward: 1.25, want: 8},
-		{name: "two", forward: 2.25, want: 4},
-		{name: "three", forward: 3.25, want: 2},
-		{name: "four", forward: 4.25, want: 2},
-		{name: "far retains cross", forward: 30, want: 0},
-		{name: "inside positive", forward: 3, lateral: 1.49, want: 2},
-		{name: "outside negative", forward: 3, lateral: -1.51, want: 0},
-		{name: "rotated inside", forward: 2.1, lateral: -1.2, angle: .7, want: 4},
-		{name: "rotated outside", forward: 2.1, lateral: 1.6, angle: .7, want: 0},
-		{name: "interpolation", forward: 2.99, want: 4, presented: true},
-		{name: "built prop", forward: 3, lateral: 1.51, prop: true},
+		{name: "beside the view", dx: -3, dy: -3, angle: math.Pi/4 - .44, side: 1, sideAt: 2},
+		{name: "ahead", dx: -2, dy: -2, angle: math.Pi / 4, side: 1, sideAt: 4},
+		{name: "past the last band", dx: -6, dy: -6, angle: math.Pi / 4},
+		{name: "band of the logical camera", dx: -2.3, dy: -2.3, angle: math.Pi / 4, presented: true, side: 2, sideAt: 2},
+		{name: "built prop", dx: -2, dy: -2, angle: math.Pi / 4, prop: true, face: 1, side: 1, sideAt: config.MaxStandeeCoreLayers},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tile.RenderType = config.TileRenderCrossedStandee
 			if tc.prop {
 				tile.RenderType = config.TileRenderCrossedProp
 			}
-			cs, sn := math.Cos(tc.angle), math.Sin(tc.angle)
-			g.camera.X, g.camera.Y = x-ts*(tc.forward*cs-tc.lateral*sn), y-ts*(tc.forward*sn+tc.lateral*cs)
-			g.camera.Angle = tc.angle
+			stand(tc.dx, tc.dy, tc.angle)
 			if tc.presented {
-				restore := g.swapCameraPose(cameraPose{g.camera.X - ts, g.camera.Y, g.camera.Angle + .2})
+				// The closer pose alone would show more side than its band allows.
+				stand(tc.dx+.8, tc.dy+.8, tc.angle)
+				if got := interiors(t); got[1] <= tc.sideAt {
+					t.Fatalf("fixture: from the presented pose the plane carries %v interiors, need more than %d", got, tc.sideAt)
+				}
+				stand(tc.dx, tc.dy, tc.angle)
+				restore := g.swapCameraPose(cameraPose{g.camera.X + .8*ts, g.camera.Y + .8*ts, g.camera.Angle})
 				defer restore()
 			}
-			// Opposite shake phases cross the lane boundary in both directions.
+			// Opposite shake phases must not toggle shells, nor turn the art
+			// of the plane the camera stands on the line of.
 			g.screenShake = .1 * ts
-			for _, phase := range []int64{0, 1} {
+			mirrored := func(surfaces []standeeSurface) bool { return surfaces[:cap(surfaces)][0].mirrored }
+			var beyond [2]bool // the shaken camera is past the diagonal plane's line
+			var readings [2][2]bool
+			// The first frame the shake stands on its other side.
+			for g.frameCount = 0; jitterSign(g.worldSeconds()) == jitterSign(0); g.frameCount++ {
+			}
+			for i, phase := range []int64{0, g.frameCount} {
 				g.frameCount = phase
 				restore := g.beginScreenShakeSwap()
-				depth := tc.forward * ts
-				size := 2 * ts * g.viewFocal() / depth
-				entry := UnifiedSpriteRenderData{spriteType: SpriteTypeTree, tileType: world.TileTree, tileX: 10, tileY: 10, spriteName: "tree", sizeF: size, bottomF: g.renderHelper.calculateFloorScreenYF(depth), depthPerp: depth}
-				check := func(surfaces []standeeSurface) {
-					t.Helper()
-					// Whole-cross scratch is reclaimed to length zero after drawing;
-					// its second sticker still delimits the prepared stack.
-					stack := surfaces[:cap(surfaces)]
-					for i := 1; i < len(stack); i++ {
-						if stack[i].mipKey.layer != standeeMipSticker {
-							continue
-						}
-						got := i - 1
-						if tc.prop {
-							if got < 1 {
-								t.Fatal("built prop incorrectly received the natural off-axis budget")
-							}
-						} else if got != tc.want {
-							t.Fatalf("shake phase %d: got %d interiors, want %d", phase, got, tc.want)
-						}
-						return
-					}
-					t.Fatal("missing outer faces")
-				}
-				r.crossedGeometry.begin()
-				parts := r.splitCrossedTreesForPainterOrder([]UnifiedSpriteRenderData{entry}, 0, 1)
-				if len(parts) != 4 {
-					t.Fatalf("got %d arms, want four", len(parts))
-				}
-				for _, part := range parts {
-					r.drawCrossedTreeStandees(dst, part)
-				}
-				if r.crossedGeometry.used != 2 {
-					t.Fatalf("prepared %d slabs, want two", r.crossedGeometry.used)
-				}
-				for i := 0; i < r.crossedGeometry.used; i++ {
-					check(r.crossedGeometry.slabs[i].slab.surfaces)
-				}
-				r.crossedGeometry.end()
-				r.drawCrossedTreeStandees(dst, entry)
-				check(r.standeeSurfaces)
-				check(r.standeeSurfacesB)
+				got := interiors(t)
+				beyond[i] = g.camera.Y-y < g.camera.X-x
+				readings[i] = [2]bool{mirrored(r.standeeSurfaces), mirrored(r.standeeSurfacesMore[0])}
 				restore()
+				if got[0] < tc.face || got[1] < tc.side || got[1] > tc.sideAt {
+					t.Fatalf("shake phase %d: planes carry %v interiors, want %d..%d on the plane seen along its length and at least %d on the other", phase, got, tc.side, tc.sideAt, tc.face)
+				}
+			}
+			if tc.dx == tc.dy && beyond[0] == beyond[1] {
+				t.Fatal("fixture: the shake must carry the camera across the plane's line")
+			}
+			if readings[0] != readings[1] {
+				t.Fatalf("the shake turned the art: planes mirrored %v, then %v", readings[0], readings[1])
 			}
 		})
 	}
@@ -370,6 +401,203 @@ func TestCrossedTreeArmsInterleaveWithAdjacentStandee(t *testing.T) {
 	}
 }
 
+// crossArmScene is an open field for painter-order tests of a tree-class
+// cross: the game, its renderer, the cross's tile type and the tile size.
+func crossArmScene(t *testing.T) (*MMGame, *Renderer, world.TileType3D, float64) {
+	t.Helper()
+	cfg := loadTestConfig(t)
+	previous := world.GlobalTileManager
+	t.Cleanup(func() { world.GlobalTileManager = previous })
+	tm := world.NewTileManager(cfg.Graphics.SizeClasses)
+	if err := tm.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	world.GlobalTileManager = tm
+	boulder, ok := tm.GetTileTypeFromKey("sakura_moss_outcrop")
+	if !ok || !tileIsNaturalCross(boulder) {
+		t.Fatal("missing tree-class cross fixture")
+	}
+	const size = 40
+	g := newTestGame(cfg, newTestWorldSized(cfg, size, size))
+	g.camera.ViewDist = cfg.GetViewDistance()
+	g.renderHelper = NewRenderingHelper(g)
+	return g, &Renderer{game: g}, boulder, float64(cfg.GetTileSize())
+}
+
+// paintedCrossArms is the painter order of the arms of crosses of tileType
+// standing on tiles, as the frame collects and sorts them.
+func paintedCrossArms(r *Renderer, tileType world.TileType3D, tiles ...[2]int) []UnifiedSpriteRenderData {
+	g := r.game
+	ts := float64(g.config.GetTileSize())
+	var sprites []UnifiedSpriteRenderData
+	dirX, dirY := math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
+	for _, tile := range tiles {
+		td := TransparentSpriteData{tileX: tile[0], tileY: tile[1], tileType: tileType}
+		td.worldX, td.worldY = TileCenterFromTile(tile[0], tile[1], ts)
+		if s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, dirX, dirY, g.camera.ViewDist*g.camera.ViewDist); ok {
+			sprites = append(sprites, s)
+		}
+	}
+	return r.sortSpritesForPainting(r.splitCrossedTreesForPainterOrder(sprites, 0, len(sprites)))
+}
+
+// A move without a turn shifts every depth alike, so the painter order must
+// not change along it. A view along a grid axis (turn-based mode always has
+// one) puts the paired arms of each cross, and the arms of crosses side by
+// side, at one depth: the crossings of a 2x2 boulder block blinked while the
+// party glided toward it, as float noise reordered them each frame. Only the
+// level arms of a cross the camera leaves dead ahead may change places, once,
+// as it moves across.
+func TestCrossArmPaintOrderHoldsThroughAMove(t *testing.T) {
+	g, r, boulder, ts := crossArmScene(t)
+
+	type armID struct{ x, y, arm int }
+	order := func() []armID {
+		var ids []armID
+		for _, s := range paintedCrossArms(r, boulder, [2]int{20, 20}, [2]int{21, 20}, [2]int{20, 21}, [2]int{21, 21}) {
+			ids = append(ids, armID{s.tileX, s.tileY, s.treeArmIndex})
+		}
+		return ids
+	}
+	// The block sits ahead on the camera's own row; the camera glides one tile
+	// toward it, then one tile across, through the fractional glide positions.
+	for k := 0; k < 4; k++ {
+		angle := float64(k) * math.Pi / 2
+		fx, fy := math.Round(math.Cos(angle)), math.Round(math.Sin(angle))
+		startX := 20.5 - 6*fx
+		startY := 20.5 - 6*fy
+		g.camera.Angle = angle
+		g.sceneCuts++ // each facing is its own scene
+		// leftAhead lists the neighbouring arms of each cross the move across
+		// leaves dead ahead by arm: what holds of an order once their level
+		// arms may change places.
+		leftAhead := func(ids []armID) []armID {
+			out := slices.Clone(ids)
+			for i := 0; i < len(out); {
+				j := i
+				for j < len(out) && out[j].x == out[i].x && out[j].y == out[i].y {
+					j++
+				}
+				if fx != 0 && out[i].y == 20 || fy != 0 && out[i].x == 20 {
+					slices.SortFunc(out[i:j], func(a, b armID) int { return cmp.Compare(a.arm, b.arm) })
+				}
+				i = j
+			}
+			return out
+		}
+		var want, across []armID
+		for moveIndex, move := range [][2]float64{{fx, fy}, {-fy, fx}} {
+			for step := 0; step <= 32; step++ {
+				f := float64(step) / 32
+				g.camera.X, g.camera.Y = (startX+move[0]*f)*ts, (startY+move[1]*f)*ts
+				got := order()
+				if len(got) != 16 {
+					t.Fatalf("facing %d deg: %d arms collected, want 16", k*90, len(got))
+				}
+				moved := moveIndex == 1 && step > 0
+				switch {
+				case want == nil:
+					want = got
+				case !moved && !slices.Equal(got, want):
+					t.Fatalf("facing %d deg, camera %.3f,%.3f: painter order\n%v\nwant\n%v",
+						k*90, g.camera.X/ts, g.camera.Y/ts, got, want)
+				case moved && across == nil:
+					across = got
+					if !slices.Equal(leftAhead(got), leftAhead(want)) {
+						t.Fatalf("facing %d deg, moving across: more than the arms of the crosses left dead ahead changed places\n%v\nfrom\n%v", k*90, got, want)
+					}
+				case moved && !slices.Equal(got, across):
+					t.Fatalf("facing %d deg, camera %.3f,%.3f across: painter order\n%v\nwant\n%v",
+						k*90, g.camera.X/ts, g.camera.Y/ts, got, across)
+				}
+			}
+		}
+	}
+}
+
+// The arms of one cross paint in the order they hide each other. A plane
+// seen along its length - on a diagonal of the view, where a turn-based stop
+// has every such cross - shows its thickness and end walls on both sides of
+// the other plane: its arm pointing at the camera paints last, its arm
+// pointing away first, whichever way the view leans off the diagonal. A cross
+// the camera comes dead ahead of keeps the order it came with, through a
+// pause and under shake, but not once it went unseen.
+func TestCrossArmsPaintInTheOrderTheyHide(t *testing.T) {
+	g, r, boulder, ts := crossArmScene(t)
+	g.combatPreferences.WideView = true // a diagonal of the view lies outside Classic
+	const tileX, tileY = 20, 20
+	crossX, crossY := TileCenterFromTile(tileX, tileY, ts)
+	// stand puts the camera so that the cross lies forward and across of it,
+	// in tiles, the view turned by angle and shaken across by shake pixels.
+	stand := func(forward, across, angle, shake float64) []UnifiedSpriteRenderData {
+		g.camera.X, g.camera.Y, g.camera.Angle = crossX-forward*ts, crossY-across*ts+shake, angle
+		g.screenShakeOffsetX, g.screenShakeOffsetY = 0, shake
+		defer func() { g.screenShakeOffsetX, g.screenShakeOffsetY = 0, 0 }()
+		arms := paintedCrossArms(r, boulder, [2]int{tileX, tileY})
+		if len(arms) != 4 {
+			t.Fatalf("%d arms collected, want 4", len(arms))
+		}
+		return arms
+	}
+	// toward is how far the arm turns to the unshaken camera: 1 pointing at it.
+	toward := func(s UnifiedSpriteRenderData, forward, across float64) float64 {
+		yaw := r.crossLayoutOf(s, ts).planes[s.treeArmSlab].yaw
+		return -float64(s.treeArmSide) * (math.Cos(yaw)*forward + math.Sin(yaw)*across) / math.Hypot(forward, across)
+	}
+	indices := func(arms []UnifiedSpriteRenderData) (ids [4]int) {
+		for i, s := range arms {
+			ids[i] = s.treeArmIndex
+		}
+		return ids
+	}
+
+	for _, tc := range []struct {
+		name                   string
+		forward, across, angle float64
+	}{
+		{"on the right diagonal", 2, 2, 0},
+		{"on the left diagonal", 2, -2, 0},
+		{"right diagonal, view leaning away", 2, 2, -.05},
+		{"left diagonal, view leaning away", 2, -2, .05},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g.sceneCuts++
+			arms := stand(tc.forward, tc.across, tc.angle, 0)
+			if first, last := toward(arms[0], tc.forward, tc.across), toward(arms[3], tc.forward, tc.across); first > -.99 || last < .99 {
+				t.Fatalf("first arm turns %.2f to the camera and the last %.2f, want -1 and 1", first, last)
+			}
+		})
+	}
+	var came [][4]int
+	for _, from := range []float64{-.25, .25} {
+		t.Run(fmt.Sprintf("dead ahead, come from %+.2f across", from), func(t *testing.T) {
+			g.sceneCuts++
+			fresh := indices(stand(2, 0, 0, 0)) // seen first from dead ahead
+			g.sceneCuts++
+			want := indices(stand(2, from, 0, 0))
+			came = append(came, want)
+			if got := indices(stand(2, 0, 0, 0)); got != want {
+				t.Fatalf("arms changed places on arrival: %v, came with %v", got, want)
+			}
+			g.resetCameraPresentation() // an overlay's pause is no new scene
+			if got := indices(stand(2, 0, 0, 0)); got != want {
+				t.Fatalf("arms changed places over a pause: %v, want %v", got, want)
+			}
+			if got := indices(stand(2, 0, 0, 3)); got != want {
+				t.Fatalf("arms changed places under shake: %v, want %v", got, want)
+			}
+			// Out of view for a while, the camera may have come round it.
+			g.frameCount += int64(g.framesForSeconds(1))
+			if got := indices(stand(2, 0, 0, 0)); got != fresh {
+				t.Fatalf("a cross unseen for a second kept the places %v, want %v as seen afresh", got, fresh)
+			}
+		})
+	}
+	if len(came) == 2 && came[0] == came[1] {
+		t.Fatal("fixture: both sides came with one order, so no case shows held places")
+	}
+}
+
 func TestStandeeMipBlendIsContinuousAcrossLevels(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -522,7 +750,8 @@ func TestApproachAngle(t *testing.T) {
 // BEHIND the camera plane while the arms are still on screen. The arms must
 // survive that as clamped spans - a failed projection here used to abort the
 // split and drop the draw to the two-whole-slabs fallback, which paints the
-// back arm over the front one.
+// back arm over the front one. An arm wholly beside the view has no span at
+// all: clamped onto the edge column it would draw its plane's other half.
 func TestCrossedArmsSurvivePointBlankCamera(t *testing.T) {
 	cfg := loadTestConfig(t)
 	game := newTestGame(cfg, newTestWorldSized(cfg, 20, 20))
@@ -540,18 +769,39 @@ func TestCrossedArmsSurvivePointBlankCamera(t *testing.T) {
 	game.camera.X, game.camera.Y = treeX, treeY+0.6*ts
 	for deg := 0; deg < 360; deg += 15 {
 		game.camera.Angle = float64(deg) * math.Pi / 180
-		arms, ok := r.crossedStandeeArms(treeX, treeY, math.Pi/4, 3*math.Pi/4, footprint)
+		arms, count, ok := r.crossedStandeeArms(treeX, treeY, twoPlaneCross(crossDiagonalYawA, crossDiagonalYawB, footprint))
 		if !ok {
 			t.Fatalf("angle %d: point-blank arms degenerated to the whole-slab fallback", deg)
 		}
 		visible := 0
-		for _, arm := range arms {
-			if arm.lo <= arm.hi {
-				visible++
+		for _, arm := range arms[:count] {
+			if arm.lo > arm.hi {
+				continue
+			}
+			visible++
+			if arm.lo < 0 || arm.hi >= game.worldWidth() {
+				t.Fatalf("angle %d: arm span %d..%d leaves the view", deg, arm.lo, arm.hi)
 			}
 		}
+		// Turned toward the cross (it stands due north of the camera), some arm
+		// is in view; turned away, none need be.
+		if facing := math.Abs(float64(deg) - 270); facing <= 60 && visible == 0 {
+			t.Fatalf("angle %d: no visible arm spans while facing the cross", deg)
+		}
 		if visible == 0 {
-			t.Fatalf("angle %d: no visible arm spans while standing beside the cross", deg)
+			for i, arm := range arms[:count] {
+				layout := twoPlaneCross(crossDiagonalYawA, crossDiagonalYawB, footprint)
+				plane := layout.planes[arm.slabIdx]
+				side := 1.0
+				if i%2 == 1 {
+					side = -1
+				}
+				endX := treeX + math.Cos(plane.yaw)*side*footprint/2
+				endY := treeY + math.Sin(plane.yaw)*side*footprint/2
+				if lo, hi, ok := game.renderHelper.projectSegmentSpanX(treeX, treeY, endX, endY); ok && hi >= 0 && lo < game.worldWidth() {
+					t.Fatalf("angle %d: arm %d spans %d..%d inside the view but was dropped", deg, i, lo, hi)
+				}
+			}
 		}
 	}
 }
@@ -681,5 +931,64 @@ func TestRetainedSpriteCPUAvoidsReadbackForStandeeBuilds(t *testing.T) {
 				t.Fatal("retainedSpriteCPU fabricated unavailable pixels")
 			}
 		})
+	}
+}
+
+// A wall hides what stands behind it and below its top. Under the open sky a
+// standee taller than the wall shows above it, even when every one of its
+// columns is behind that wall; under a roof the wall hides it whole. A flat
+// sprite is drawn whole, so a wall in every column hides it either way.
+func TestWallHidesOnlyWhatItCoversUnderOpenSky(t *testing.T) {
+	cfg := setupPreviewSandboxTest(t)
+	game := newTestGame(cfg, newTestWorldSized(cfg, 20, 20))
+	game.camera.FOV = squareProjectionFOV(cfg.GetScreenWidth(), cfg.GetScreenHeight())
+	game.camera.ViewDist = cfg.GetViewDistance()
+	game.renderHelper = NewRenderingHelper(game)
+	r := &Renderer{game: game}
+	ts := float64(cfg.GetTileSize())
+	wall, ok := world.GlobalTileManager.GetTileTypeFromKey("city_house_4")
+	if !ok {
+		t.Fatal("no city_house_4 wall tile")
+	}
+	const wallTiles, behindTiles = 6.0, 10.0
+	// A standee behind the wall, heightTiles tall, centred on column x.
+	standee := func(heightTiles float64, x int) UnifiedSpriteRenderData {
+		depth := behindTiles * ts
+		height, bottom := game.renderHelper.CalculateWallDimensionsWithHeightF(depth, heightTiles)
+		return UnifiedSpriteRenderData{screenXF: float64(x), sizeF: height, bottomF: bottom, depthPerp: depth}
+	}
+	width := game.worldWidth()
+	game.depthBuffer, game.wallTopBuffer = make([]float64, width), make([]float64, width)
+	for _, tt := range []struct {
+		name        string
+		outdoor     bool
+		heightTiles float64
+		want        bool
+	}{
+		{"open sky, taller than the wall", true, 2, true},
+		{"open sky, as tall as the wall", true, 1, false},
+		{"under a roof, taller than the wall", false, 2, false},
+	} {
+		game.dayNightOutdoor = tt.outdoor
+		for x := range game.depthBuffer {
+			game.depthBuffer[x], game.wallTopBuffer[x] = game.camera.ViewDist, 0
+		}
+		r.writeWallColumns(0, width, wallTiles*ts, wall) // the wall fills the view
+		s := standee(tt.heightTiles, width/2)
+		if got := r.standeeShowsPastWalls(s); got != tt.want {
+			t.Errorf("%s: standee shows = %v, want %v", tt.name, got, tt.want)
+		}
+		if r.spriteDepthBufferVisible(s) {
+			t.Errorf("%s: a flat sprite with a wall in every column must stay hidden", tt.name)
+		}
+	}
+	// Positive control: where the wall ends, a standee behind it shows under a roof too.
+	game.dayNightOutdoor = false
+	for x := range game.depthBuffer {
+		game.depthBuffer[x], game.wallTopBuffer[x] = game.camera.ViewDist, 0
+	}
+	r.writeWallColumns(0, width/2, wallTiles*ts, wall)
+	if s := standee(1, width*3/4); !r.standeeShowsPastWalls(s) || !r.spriteDepthBufferVisible(s) {
+		t.Error("a sprite beside the wall must show")
 	}
 }

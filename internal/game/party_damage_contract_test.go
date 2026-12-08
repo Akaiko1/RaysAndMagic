@@ -413,7 +413,7 @@ func TestRestoredSpellZoneKeepsVictimBonusesAndBilling(t *testing.T) {
 			secondary.MonsterType = "dragon"
 			zones := []PersistentDamageZone{{SpellID: "firewall", FieldID: 1, X: primary.X, Y: primary.Y, Radius: 2 * tile, FramesLeft: 60, TickDamage: 100, TrueTickDamage: 13}}
 			if restored {
-				zones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(zones), "")
+				zones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(zones), "", g.party)
 			}
 			z := &zones[0]
 			for range 2 {
@@ -456,6 +456,11 @@ func TestAuthoredSingleTargetWeaponsUseDesignation(t *testing.T) {
 			chance := def.DisintegrateChance
 			def.DisintegrateChance = 0
 			t.Cleanup(func() { def.DisintegrateChance = chance })
+			// The Sandglass Khopesh reads any HP share, wounded or not; its rider
+			// has its own table (TestSandglassKhopeshScalesWithTargetHP).
+			targetHP := def.TargetHPDamagePct
+			def.TargetHPDamagePct = 0
+			t.Cleanup(func() { def.TargetHPDamagePct = targetHP })
 			// First-hit riders are separate resisted impacts, not part of the
 			// designated weapon packet. In particular they must not double.
 			firstHitBonus := 0

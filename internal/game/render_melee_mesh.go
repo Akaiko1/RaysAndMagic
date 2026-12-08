@@ -181,6 +181,8 @@ var meleeWeaponMeshes volumeMeshCache[meleeBody]
 func buildMeleeWeaponMesh(body meleeBody) []modelFace {
 	var m weaponMeshBuilder
 	switch body {
+	case bodyGoldSword, bodySilverSword:
+		m.goldOrSilverSword(body)
 	case bodyStoneScript:
 		m.stoneScript()
 	case bodyRainfang:
@@ -254,6 +256,10 @@ func buildMeleeWeaponMesh(body meleeBody) []modelFace {
 	return m.faces
 }
 
+// khopeshNeck is the share of the Sandglass Khopesh's length that is its
+// straight neck before the sickle.
+const khopeshNeck = .32
+
 func (m *weaponMeshBuilder) sword(body meleeBody) {
 	if body == bodyWidowHairpin {
 		m.hairpin()
@@ -262,14 +268,6 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 	length, width, curve := 3.4, .15, 0.0
 	steel, guard, grip := meshSteel, meshSteel, meshWood
 	switch body {
-	case bodySilverSword:
-		length = 3.6
-		steel = meshSilver
-		grip = [3]int{32, 55, 101}
-	case bodyGoldSword:
-		steel = meshGold
-		guard = meshGold
-		grip = meshRed
 	case bodyGladius:
 		length = 2.65
 		width = .22
@@ -340,6 +338,12 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 		steel = [3]int{91, 171, 207}
 		guard = meshGold
 		grip = [3]int{32, 75, 111}
+	case bodySandglassKhopesh:
+		length = 3.0
+		width = .30
+		steel = [3]int{196, 146, 66}
+		guard = meshGold
+		grip = [3]int{38, 66, 152}
 	}
 	sections := make([]bladeSection, 0, 14)
 	for i := 0; i <= 12; i++ {
@@ -359,10 +363,30 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 				w += .07
 			}
 		}
-		sections = append(sections, bladeSection{-length + length*t, curve * (t*t - 1), w, .045 * math.Min(1, (1-t)*6)})
+		y := curve * (t*t - 1)
+		if body == bodySandglassKhopesh {
+			// A straight neck, then the sickle: it bulges to the cutting
+			// side (+Y) and hooks back onto the axis at the tip.
+			w, y = width*.34, 0
+			if u := (t - khopeshNeck) / (1 - khopeshNeck); u > 0 {
+				w = width * (.34 + .66*math.Sin(math.Pi*math.Min(1, u*1.25))) * math.Min(1, (1-t)*4)
+				y = .62 * math.Sin(math.Pi*u)
+			}
+		}
+		sections = append(sections, bladeSection{-length + length*t, y, w, .045 * math.Min(1, (1-t)*6)})
 	}
 	m.blade(sections, steel, meshMetal)
 	rootY := -curve
+	if body == bodySandglassKhopesh {
+		// The glass channel of running sand along the sickle.
+		for _, side := range []float64{-1, 1} {
+			for i := 1; i < len(sections)-1; i++ {
+				if a, b := sections[i-1], sections[i]; a.x >= -length*(1-khopeshNeck) {
+					m.rod([3]float64{a.x, a.y, .048 * side}, [3]float64{b.x, b.y, .048 * side}, .030, .024, [3]int{232, 206, 146}, meshGlow)
+				}
+			}
+		}
+	}
 	if body == bodyMagicDagger || body == bodySerpentFang || body == bodyHatchlingFang || body == bodyDrakefangBlade || body == bodyVibroBlade || body == bodyTransferBlade {
 		inlay := [3]int{64, 164, 64}
 		if body == bodyDrakefangBlade {
@@ -386,7 +410,7 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 		m.ring([3]float64{-length - 1.0, rootY, 0}, .15, .032, steel)
 		return
 	}
-	if body == bodyKatana || body == bodyWakizashi || body == bodyMuramasa {
+	if body == bodyKatana || body == bodyWakizashi || body == bodyMuramasa || body == bodySandglassKhopesh {
 		m.rod([3]float64{-length - .055, rootY, 0}, [3]float64{-length + .015, rootY, 0}, .22, .22, guard, meshMetal)
 	} else {
 		for _, side := range []float64{-1, 1} {
@@ -403,7 +427,7 @@ func (m *weaponMeshBuilder) sword(body meleeBody) {
 		m.rod([3]float64{-length - .92, rootY + .1, 0}, [3]float64{-length - .9, rootY + .61, 0}, .018, .018, meshGold, meshMetal)
 		m.gem([3]float64{-length - .9, rootY + .68, 0}, [3]float64{.055, .13, .065}, meshJade)
 	}
-	if body == bodyGoldSword || body == bodyMagicDagger || body == bodyTransferBlade {
+	if body == bodyMagicDagger || body == bodyTransferBlade {
 		m.gem([3]float64{-length - .055, rootY, -.09}, [3]float64{.095, .10, .04}, meshJade)
 	}
 	if body == bodyVibroBlade {

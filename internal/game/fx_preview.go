@@ -735,7 +735,7 @@ func (p *FxPreview) drawCardStage(screen *ebiten.Image) {
 		// Same painter and state derivation as the HUD's party card.
 		hero := p.g.party.Members[fxHeroIdx]
 		statusCanvas{dst: screen, x: float64(x), y: float64(y), w: float64(w), h: float64(h),
-			clock: ui.partyStatusClock(fxHeroIdx)}.draw(p.g.partyStatusVisuals(hero))
+			clock: ui.partyStatusClock(fxHeroIdx)}.drawHUD(&ui.statusGlyphs, p.g.partyStatusVisuals(hero))
 		return
 	}
 	for _, c := range fxCardExhibits {

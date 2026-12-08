@@ -36,14 +36,16 @@ func (terrain rewardReachTerrain) IsTileBlocking(x, y int) bool {
 // canReachWorldReward is the terrain gate for physical rewards: lecterns,
 // crates and dropped containers. Callers keep their existing range/combat
 // rules. Recheck on consumption so stale focus cannot outlive a travel buff.
+// Reach is measured from the party (the logical pose), also during Draw.
 func (g *MMGame) canReachWorldReward(x, y float64) bool {
 	w := g.GetCurrentWorld()
 	if w == nil || g.camera == nil || g.config == nil {
 		return false
 	}
-	if g.collisionSystem != nil && !g.collisionSystem.CheckLineOfSight(g.camera.X, g.camera.Y, x, y) {
+	party := g.logicalCameraPose()
+	if g.collisionSystem != nil && !g.collisionSystem.CheckLineOfSight(party.x, party.y, x, y) {
 		return false
 	}
 	return collision.CheckMovementLine(rewardReachTerrain{World3D: w, passage: g.partyHasTerrainPassage()},
-		g.config.GetTileSize(), g.camera.X, g.camera.Y, x, y)
+		g.config.GetTileSize(), party.x, party.y, x, y)
 }

@@ -240,10 +240,12 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	return m
 }
 
-// buildCharacterSave serializes one character (active or reserve).
+// buildCharacterSave serializes one hero (active, reserve or captive). A saved
+// hero always carries its ActorID: the save's traps, spell fields, DoTs and
+// judgment scales name their hero by it.
 func buildCharacterSave(m *character.MMCharacter) CharacterSave {
 	cs := CharacterSave{
-		ActorID:          m.ActorID,
+		ActorID:          relicActorID(m),
 		ReactiveCombat:   m.ReactiveCombat,
 		Clockwork:        m.Clockwork,
 		Name:             m.Name,

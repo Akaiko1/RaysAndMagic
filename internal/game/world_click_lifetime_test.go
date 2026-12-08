@@ -35,7 +35,7 @@ func TestWorldClickCannotAcquireTargetAfterTurn(t *testing.T) {
 					g.cameraPresentation.presentedValid = true
 					x, y := 0, 0
 					g.camera.Angle = math.Pi / 2
-					restore := g.beginPresentedCameraSwap()
+					restore := g.beginDrawnCameraSwap()
 					if kind == "NPC" {
 						g.world.NPCs = []*character.NPC{n}
 						sx, sy, size, visible := g.renderHelper.NPCSpriteMetrics(n, n.X, n.Y, 64)
@@ -271,7 +271,7 @@ func TestTurnBasedClickUsesPresentedPoseDuringTurn(t *testing.T) {
 			shown := g.viewAngleRender
 			g.beginRenderCameraSwap(time.Now())()
 			g.viewAngleRender, g.viewTurnFramesLeft = g.camera.Angle, 0
-			restore := g.beginPresentedCameraSwap()
+			restore := g.beginDrawnCameraSwap()
 			if g.camera.Angle != shown {
 				t.Error("picking ignored the last shown partial turn")
 			}

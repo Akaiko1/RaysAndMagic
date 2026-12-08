@@ -20,8 +20,8 @@ func TestMonsterPoisonLifecycleRT(t *testing.T) {
 	m := statusTestMonster()
 	tps := config.GetTargetTPS() // config-less monsters fall back to this
 
-	m.ApplyPoison(2 * tps)
-	m.ApplyPoison(tps) // weaker re-apply
+	m.ApplyPoison(2*tps, 0)
+	m.ApplyPoison(tps, 0) // weaker re-apply
 	if m.PoisonedFramesRemaining != 2*tps {
 		t.Fatalf("refresh must never shorten: %d", m.PoisonedFramesRemaining)
 	}
@@ -51,7 +51,7 @@ func TestMonsterPoisonTurnBased(t *testing.T) {
 	round := 3 * tps             // one TB round = three seconds of DoT time
 	const perTick = 2            // 1% of 200 max HP
 
-	m.ApplyPoison(10 * tps)
+	m.ApplyPoison(10*tps, 0)
 	m.TickPoisonTurn(round)
 	if m.HitPoints != 200-3*perTick {
 		t.Fatalf("a 3s TB round must deal 3 poison ticks: HP=%d", m.HitPoints)
@@ -110,7 +110,7 @@ func TestInvulnerableBossAbsorbsPoisonInBothModes(t *testing.T) {
 				m := statusTestMonster()
 				flag.apply(m)
 				tps := config.GetTargetTPS()
-				m.ApplyPoison(tps)
+				m.ApplyPoison(tps, 0)
 				if turnBased {
 					m.TickPoisonTurn(tps)
 				} else {

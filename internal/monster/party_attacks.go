@@ -46,7 +46,18 @@ const (
 	// PartyAttackNova is a boss nova: it rolls at the boss's action while the
 	// party is within range_tiles, and between attacks on a fixed interval.
 	PartyAttackNova PartyAttackTrigger = "nova"
+	// PartyAttackToll is a toll's ring: each live chime lands it once
+	// (abilities.toll.ring_attack).
+	PartyAttackToll PartyAttackTrigger = "toll"
+	// PartyAttackJudgment strikes the hero a judgment weighs
+	// (abilities.judgment.attack).
+	PartyAttackJudgment PartyAttackTrigger = "judgment"
 )
+
+// FiredByAbility reports an entry that never rolls: its ability lands it.
+func (a PartyAttack) FiredByAbility() bool {
+	return a.Trigger == PartyAttackToll || a.Trigger == PartyAttackJudgment
+}
 
 // PartyAttackDelivery is the channel a party attack arrives on.
 type PartyAttackDelivery string
@@ -100,28 +111,51 @@ func (a PartyAttack) problems(boss bool) []string {
 	case PartyAttackNova:
 		add(boss, "a nova needs boss: true")
 		add(a.RangeTiles > 0, "a nova needs range_tiles")
+	case PartyAttackToll, PartyAttackJudgment:
+		add(boss, "a %s attack needs boss: true", a.Trigger)
+		add(a.RangeTiles == 0, "range_tiles is a nova's reach; a %s attack reaches the party wherever it is", a.Trigger)
 	default:
-		add(false, "trigger must be %q or %q, got %q", PartyAttackOnAttack, PartyAttackNova, a.Trigger)
+		add(false, "trigger must be %q, %q, %q or %q, got %q", PartyAttackOnAttack, PartyAttackNova, PartyAttackToll, PartyAttackJudgment, a.Trigger)
 	}
 	add(a.Delivery == PartyAttackSpell || a.Delivery == PartyAttackShot,
 		"delivery must be %q or %q, got %q", PartyAttackSpell, PartyAttackShot, a.Delivery)
 	_, err := damagecalc.ParseType(a.School.String())
 	add(err == nil, "needs a known school, got %q", a.School)
-	add(a.Chance > 0 && a.Chance <= 1, "needs a chance in (0,1]")
+	if a.FiredByAbility() {
+		add(a.Chance == 0, "a %s attack lands when its ability fires it; it takes no chance", a.Trigger)
+	} else {
+		add(a.Chance > 0 && a.Chance <= 1, "needs a chance in (0,1]")
+	}
 	add(a.DamagePercent > 0 && a.DamagePercent <= MaxAttackPercent, "needs damage_percent in 1..%d", MaxAttackPercent)
 	add(a.Riders.Authored(), "needs riders: true or false (whether the monster's on-hit riders ride it)")
-	add(a.Targets.All || a.Targets.Count > 0, "targets must be all or a positive count")
+	switch a.Trigger {
+	case PartyAttackJudgment:
+		add(a.Targets == PartyAttackTargets{}, "a judgment attack strikes the judged hero; it takes no targets")
+	case PartyAttackToll:
+		add(a.Targets.All, "a toll ring strikes the whole party; it needs targets: all")
+	default:
+		add(a.Targets.All || a.Targets.Count > 0, "targets must be all or a positive count")
+	}
 	return out
+}
+
+// damageText is the card's "P% of attack as <school>".
+func (a PartyAttack) damageText() string {
+	return uitext.Text("monster.party_attack.damage", a.DamagePercent, a.School.String())
+}
+
+// targetsText is the card's wording of whom the attack strikes.
+func (a PartyAttack) targetsText() string {
+	if a.Targets.All {
+		return uitext.Text("monster.party_attack.targets_all")
+	}
+	return uitext.Text("monster.party_attack.targets_count", a.Targets.Count)
 }
 
 // line describes the entry on the monster card.
 func (a PartyAttack) line() EffectLine {
 	school := a.School.String()
-	damage := uitext.Text("monster.party_attack.damage", a.DamagePercent, school)
-	targets := uitext.Text("monster.party_attack.targets_all")
-	if !a.Targets.All {
-		targets = uitext.Text("monster.party_attack.targets_count", a.Targets.Count)
-	}
+	damage, targets := a.damageText(), a.targetsText()
 	extras := ""
 	if a.RangeTiles > 0 {
 		extras += uitext.Text("monster.party_attack.reach", a.RangeTiles)

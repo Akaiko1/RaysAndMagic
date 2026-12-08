@@ -32,14 +32,14 @@ func (m *Monster3D) MeleeProfile(rules config.ElementalAttackConfig, school stri
 	if m.Disposition != "" {
 		school = ""
 	}
-	return meleeProfile(m.IsChampion(), m.WarlordIdol, rules, school)
+	return meleeProfile(m.IsChampion(), m.WarlordIdol || m.Inert, rules, school)
 }
 
 func (d MonsterDefinition) MeleeProfile(rules config.ElementalAttackConfig, school string) MeleeProfile {
 	if d.Disposition != "" {
 		school = ""
 	}
-	return meleeProfile(d.Champion != "", d.WarlordIdol, rules, school)
+	return meleeProfile(d.Champion != "", d.WarlordIdol || d.Inert, rules, school)
 }
 
 // Resolve rolls at most once, before target defenses, and preserves one hit.

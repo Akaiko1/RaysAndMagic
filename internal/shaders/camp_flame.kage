@@ -1,0 +1,68 @@
+//kage:unit pixels
+package main
+
+// The four tongue waves run at unrelated rates whose speed the flicker
+// varies (camp_firelight.go), so the flame never loops.
+var Phases vec4
+var Strength float
+
+// Scale is destination pixels per background texel, as the background is
+// drawn round the patch. The patch samples the background the same way, by
+// Ebitengine's pixelated filter, which turns into bilinear when the art is
+// drawn smaller; any other filter shows the patch as a box.
+var Scale vec2
+
+func flameSample(p vec2) vec4 {
+    inv := min(1.0/Scale, vec2(1))
+    p0 := p-inv/2.0
+    p1 := p+inv/2.0
+    rate := clamp(fract(p1)/inv,0.0,1.0)
+    return mix(mix(imageSrc0At(p0),imageSrc0At(vec2(p1.x,p0.y)),rate.x),
+               mix(imageSrc0At(vec2(p0.x,p1.y)),imageSrc0At(p1),rate.x),rate.y)
+}
+
+func burning(c vec3) float {
+    return smoothstep(.52,.91,c.r)*smoothstep(.18,.53,c.r-c.b)*smoothstep(.16,.38,c.g)
+}
+
+// Include the dim orange fringe as well as white-hot yellow. Nearby taps
+// extend coverage beyond antialiased edges without dragging the distant set.
+func flameCoverage(p vec2, step vec2, backgroundWarmth float) float {
+    c := imageSrc0At(p).rgb
+    left := imageSrc0At(p-vec2(step.x,0)).rgb
+    right := imageSrc0At(p+vec2(step.x,0)).rgb
+    below := imageSrc0At(p+vec2(0,step.y)).rgb
+    warmth := max(max(c.r-c.b,left.r-left.b),max(right.r-right.b,below.r-below.b))
+    return smoothstep(.07,.22,warmth-backgroundWarmth)
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+    size := imageSrc0Size()
+    uv := (src-imageSrc0Origin())/size
+    // Warp the painted surroundings along with the dim outer tongues so
+    // vacated pixels show the scenery sampled from beyond the old contour.
+    h := 1.0-uv.y
+    body := smoothstep(.035,.32,h)*(1.0-smoothstep(.82,.94,h))
+    spread := mix(.44,.28,smoothstep(.22,.83,h))
+    sides := 1.0-smoothstep(spread*.62,spread,abs(uv.x-.5))
+    sway := sin(Phases.x+9.0*h)+.46*sin(Phases.y-17.0*h+4.0*uv.x)
+    lift := sin(Phases.z+12.0*uv.x)+.38*sin(Phases.w+10.0*h)
+    shift := size*vec2(.032*sway,.012*lift-.019*(Strength-1.0))*body*sides
+    // Warm earth can be orange too. Estimate its color on this scanline
+    // outside the flame so only the plume and its immediate edge move.
+    margin := imageSrc0Origin().x
+    l := imageSrc0At(vec2(margin+.04*size.x,src.y)).rgb
+    r := imageSrc0At(vec2(margin+.96*size.x,src.y)).rgb
+    backgroundWarmth := max(.14,mix(l.r-l.b,r.r-r.b,uv.x))
+    step := size*.013
+    coverage := max(flameCoverage(src,step,backgroundWarmth),flameCoverage(src+shift,step,backgroundWarmth))
+    moving := flameSample(src+shift)
+    // Fully replace the central plume even where its color matches the
+    // backdrop. Beyond it, extend coverage to isolated tongues and embers.
+    plumeWidth := mix(.27,.11,smoothstep(.18,.78,h))
+    plume := 1.0-smoothstep(plumeWidth,plumeWidth+.045,abs(uv.x-.5))
+    edge := min(min(uv.x,1.0-uv.x),min(uv.y,h))
+    mask := smoothstep(.008,.032,edge)*max(plume,coverage)
+    rgb := moving.rgb + vec3(.08,.18,.12)*(Strength-1.0)*burning(moving.rgb)*body*sides
+    return vec4(clamp(rgb,vec3(0),vec3(1))*mask,mask)
+}

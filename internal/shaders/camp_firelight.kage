@@ -1,0 +1,79 @@
+//kage:unit pixels
+package main
+
+// A seated figure by the campfire (camp_firelight.go). Image 0 is the figure,
+// image 1 its form: the normal in R and G, 0.5 flat (campFigureNormals).
+//
+// Fire is the light in the figure's frame: x and y its source UV (y down),
+// z how far it burns before (+) or behind (-) the figure, in stage widths.
+// Extent converts UV to stage widths, so a short and a tall figure take the
+// same light at the same distance.
+var Fire vec3
+var Extent vec2
+var FireColor vec3
+var Strength float
+var Ambient vec3
+
+// Look[0]: wrap, falloff, rim, rim power. Look[1]: rim left with the fire in
+// front, terminator reddening, shoulder, body turn. Look[2]: night fill tint.
+var Look [3]vec4
+
+func figureAt(p vec2) vec4 {
+	base := floor(p-0.5) + 0.5
+	f := p - base
+	return mix(mix(imageSrc0At(base), imageSrc0At(base+vec2(1, 0)), f.x),
+		mix(imageSrc0At(base+vec2(0, 1)), imageSrc0At(base+vec2(1)), f.x), f.y)
+}
+
+// formAt samples image 1, the same size as image 0. In pixel mode
+// imageSrc1At takes image 0's coordinates and moves them itself.
+func formAt(p vec2) vec4 {
+	base := floor(p-0.5) + 0.5
+	f := p - base
+	return mix(mix(imageSrc1At(base), imageSrc1At(base+vec2(1, 0)), f.x),
+		mix(imageSrc1At(base+vec2(0, 1)), imageSrc1At(base+vec2(1)), f.x), f.y)
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	c := figureAt(src)
+	if c.a <= 0 {
+		return vec4(0)
+	}
+	paint := c.rgb / c.a
+	tilt := formAt(src).xy*2.0 - 1.0
+	uv := (src - imageSrc0Origin()) / imageSrc0Size()
+	toFire := vec3((Fire.xy-uv)*Extent, Fire.z)
+	// The heroes sit turned toward the fire: the whole form turns that way
+	// by a share of a quarter turn about the upright axis.
+	turn := Look[1].w * 1.5707963 * sign(Fire.x-0.5)
+	n0 := vec3(tilt, sqrt(max(0.0, 1.0-dot(tilt, tilt))))
+	n := vec3(n0.x*cos(turn)+n0.z*sin(turn), n0.y, n0.z*cos(turn)-n0.x*sin(turn))
+	d2 := max(dot(toFire, toFire), 1e-6)
+	l := toFire / sqrt(d2)
+	// Half-Lambert style wrap: the light reaches a little past the terminator
+	// instead of cutting off, as on cloth and skin.
+	wrap := Look[0].x
+	diffuse := clamp((dot(n, l)+wrap)/(1.0+wrap), 0.0, 1.0)
+	energy := Strength / (1.0 + Look[0].y*d2)
+	// Where the light turns into shadow it reddens.
+	band := smoothstep(0.0, 0.3, diffuse) * (1.0 - smoothstep(0.3, 0.75, diffuse))
+	key := FireColor * mix(vec3(1.0), vec3(1.25, 0.7, 0.45), band*Look[1].y) * diffuse * energy
+	// Silhouette edges turned toward the fire catch it, most when it burns
+	// behind. The edge is the outline as seen, before the body's turn.
+	across := length(toFire.xy)
+	slope := length(tilt)
+	facing := 0.0
+	if across > 1e-4 && slope > 1e-4 {
+		facing = max(0.0, dot(tilt/slope, toFire.xy/across))
+	}
+	behind := mix(Look[1].x, 1.0, 1.0-smoothstep(-0.35, 0.0, l.z))
+	rim := FireColor * Look[0].z * pow(1.0-n0.z, Look[0].w) * facing * behind * energy
+	// The side turned away keeps the night: cooler, not only darker.
+	fill := Ambient * mix(vec3(1.0), Look[2].xyz, 1.0-diffuse)
+	lit := paint * (fill + key + rim)
+	// Highlights roll off instead of clipping, keeping painted detail.
+	knee := Look[1].z
+	over := max(lit-knee, vec3(0.0))
+	lit = min(lit, vec3(knee)) + (1.0-knee)*(1.0-exp(-over/(1.0-knee)))
+	return vec4(lit*c.a, c.a)
+}

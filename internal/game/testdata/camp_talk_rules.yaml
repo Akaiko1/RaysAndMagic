@@ -1,0 +1,532 @@
+# TEST FIXTURE for the camp talk rule tests (camp_talk_test.go): a small fixed
+# catalog, so the rules are tested apart from the shipped content in
+# assets/camp_talk.yaml, which grows. Same format as the shipped file: its
+# header describes the fields and the order in which a rest picks a scene.
+
+# Closed set of traits. devout: trusts the Light and the Tower. doubter:
+# questions them. practical: food, gear, pay. curious: asks how things work.
+# proud: rank and name. blunt: says it plainly. wry: dry humor. warm: looks
+# after the others. wary: expects trouble. reckless: goes in first. greedy:
+# counts loot. bookish: reads, knows old names. superstitious: charms, omens.
+traits: [devout, doubter, practical, curious, proud, blunt, wry, warm, wary, reckless, greedy, bookish, superstitious]
+
+# What the shipped talk must reach (a test checks): per hero, solo scenes and
+# reactions to the captain; per pair of heroes, scenes naming exactly them.
+coverage: {solo: 0, oruun: 0, pair: 0}
+
+# Longest line, names filled in (each placeholder at the longest roster name):
+# two rows of the camp strip at its narrowest.
+max_text_chars: 150
+
+# Every roster hero's traits (docs/camp-talk-plan.md, hero bible).
+voices:
+  gareth:    {traits: [proud, blunt, wary]}
+  lysander:  {traits: [proud, bookish, doubter]}
+  celestine: {traits: [devout, warm]}
+  silvelyn:  {traits: [reckless, wry, practical]}
+  auberon:   {traits: [devout, proud, blunt]}
+  mirelle:   {traits: [curious, warm]}
+  nyra:      {traits: [greedy, wry, wary]}
+  grikka:    {traits: [blunt, warm, reckless]}
+  vaelith:   {traits: [bookish, curious, proud]}
+  auralis:   {traits: [devout, curious]}
+  brinna:    {traits: [warm, practical, superstitious]}
+  gwen:      {traits: [proud, reckless, blunt]}
+  sora:      {traits: [blunt, wry, devout]}
+  isolde:    {traits: [practical, proud, wary]}
+  mara:      {traits: [wary, practical, wry]}
+  elara:     {traits: [curious, reckless, practical]}
+  kael:      {traits: [wry, warm, wary]}
+
+scenes:
+  # --- Solo ---
+  - id: gareth_post
+    kind: solo
+    cast: [gareth]
+    lines:
+      - {by: gareth, text: "Two ways in, one fire, four of us. I take first watch."}
+
+  - id: gareth_flood
+    kind: solo
+    cast: [gareth]
+    lines:
+      - {by: gareth, text: "I saw lamps under the water the night the Culverts flooded. In rows. The sergeant wrote down 'drink'."}
+
+  - id: lysander_novice_hall
+    kind: solo
+    cast: [lysander]
+    until: [tower]
+    lines:
+      - {by: lysander, text: "The Tower turned me away at fourteen. It will open the gate for me now. I want to see the magister's face."}
+
+  - id: celestine_counting
+    kind: solo
+    cast: [celestine]
+    lines:
+      - {by: celestine, text: "One, two, three, four. All here. I count you every night. Humor me."}
+
+  - id: silvelyn_deer
+    kind: solo
+    cast: [silvelyn]
+    lines:
+      - {by: silvelyn, text: "I was paid to count the deer in the Elvish Forest. I counted them. Then there were fewer to count."}
+
+  # --- Pairs ---
+  - id: gareth_lysander_reading
+    kind: pair
+    cast: [gareth, lysander]
+    lines:
+      - {by: gareth, text: "You read by the fire again. It spoils your eyes and shows you to every archer in the hills."}
+      - {by: lysander, text: "Then stand in front of me. You like standing in front of things."}
+      - {by: gareth, text: "I do."}
+
+  - id: celestine_silvelyn_stew
+    kind: pair
+    cast: [celestine, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Bless the stew, Celestine. Quickly. It is getting cold."}
+      - {by: celestine, text: "Light, keep us, and keep Silvelyn's hands off the pot until I finish."}
+      - {by: silvelyn, text: "Good. Done. Bowls."}
+
+  - id: gareth_silvelyn_hare
+    kind: pair
+    cast: [gareth, silvelyn]
+    lines:
+      - {by: silvelyn, text: "You sleep with your sword in your hand."}
+      - {by: gareth, text: "And one eye on you. On your last watch you went hunting."}
+      - {by: silvelyn, text: "And came back with a hare. You ate it."}
+
+  - id: lysander_celestine_seam
+    kind: pair
+    cast: [lysander, celestine]
+    lines:
+      - {by: lysander, text: "When you heal, the cut closes from the edges in. Like a seam. Do you know why?"}
+      - {by: celestine, text: "Because the Light is kind."}
+      - {by: lysander, text: "That is a reason. It is not an answer."}
+
+  # --- Groups, cast by trait ---
+  - id: group_watch_order
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {trait: reckless}
+      c: {}
+    if: {night: true}
+    lines:
+      - {by: a, text: "Somebody keeps watch tonight."}
+      - {by: b, text: "{a.name} just volunteered. Look at {a.his} face."}
+      - {by: c, text: "Wake me for the second half.", variants: {celestine: "Wake me for the second half. I will bring tea."}}
+
+  - id: group_supper
+    kind: group
+    roles:
+      a: {trait: practical}
+      b: {}
+      c: {}
+    lines:
+      - {by: a, text: "Bread, cheese, half an onion. Tomorrow we hunt or we buy."}
+      - {by: b, text: "We buy. The last thing {a.name} hunted bit back."}
+      - {by: a, text: "It tasted fine."}
+
+  # --- Reactions to the captain ---
+  - id: gareth_oruun_fire
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: gareth, text: "Let him look. A man who watches is a man who is not attacking."}
+
+  - id: lysander_oruun_tower
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_topic: [tower]}
+    lines:
+      - {by: lysander, text: "He talks about the Tower as if he had been inside it. I have tried for ten years."}
+
+  - id: celestine_oruun_wounds
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: celestine, text: "He watches our wounds. So do I. I am the one who closes them."}
+
+  - id: silvelyn_oruun_told_it
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: silvelyn, text: "He says nothing will come for us tonight. I will sleep with my bow strung all the same."}
+
+  - id: gareth_lysander_oruun_mage
+    kind: oruun
+    cast: [gareth, lysander]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: lysander, text: "Holds the Light and does not know what it is. He means me."}
+      - {by: gareth, text: "He means to make you angry. It works."}
+      - {by: lysander, text: "It does not. Hand me the kettle."}
+
+  # --- Reactions any two heroes can hold, one per captain line: the fallback
+  # when no named hero answers him (a named reaction always comes first) ---
+  - id: oruun_camp_told_it_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: a, text: "He told it not to. Told what?"}
+      - {by: b, text: "Whatever is out there. I am not asking him."}
+
+  - id: oruun_camp_fire_seen_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: a, text: "He can see our fire from the shore."}
+      - {by: b, text: "Then we bank it low and sleep in our boots."}
+
+  - id: oruun_camp_long_road_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: a, text: "He asks why the Tower needs us."}
+      - {by: b, text: "So do I. The Tower pays. That is the only answer I have."}
+
+  - id: oruun_camp_count_wounds_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: a, text: "He counts our wounds. How does he count them from the sea?"}
+      - {by: b, text: "He does not say. Count yours anyway, {a.name}."}
+
+  - id: oruun_camp_mage_hands_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: a, text: "He says our mage does not know what the Light is."}
+      - {by: b, text: "None of us know. We know what it does. That has been enough so far."}
+
+  - id: oruun_camp_ash_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: a, text: "Ash-walkers. I never asked what burned."}
+      - {by: b, text: "Ask at the Tower. Ask politely. Then tell me what they said."}
+
+  - id: oruun_camp_tower_late_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: a, text: "An empty chair, and the Tower looking at us. I do not like being looked at."}
+      - {by: b, text: "Nobody sits in that chair for free. Remember that when they offer it."}
+
+  - id: oruun_camp_hurt_wait_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: a, text: "He can wait, he says. Wait for what?"}
+      - {by: b, text: "For us to heal. Then for something else. Hold still, {a.name}, I will bind that."}
+
+  - id: oruun_camp_hurt_use_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: a, text: "No use to him dead. So we are of use to him alive."}
+      - {by: b, text: "That is the part I do not like."}
+
+  - id: oruun_camp_night_fire_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: a, text: "He likes to look at our fire."}
+      - {by: b, text: "Let him look. Tomorrow we camp in a ditch."}
+
+  - id: oruun_camp_dragons_built_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_dragons_built]}
+    lines:
+      - {by: a, text: "The Tower built the dragons? He says it as if he was there."}
+      - {by: b, text: "Built or born, they die the same. I care about that part."}
+
+  - id: oruun_camp_seals_secret_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: a, text: "Sylwen says the seals keep the dragons in. He says they keep a secret in."}
+      - {by: b, text: "Sylwen fights beside us. He sits in the sea. I know whom I believe."}
+
+  - id: oruun_camp_one_less_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: a, text: "His ship. He has a ship, and the dragons stood between it and the Tower."}
+      - {by: b, text: "Then we are clearing his road. I would rather not think about that tonight."}
+
+  - id: oruun_camp_in_you_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_in_you]}
+    lines:
+      - {by: a, text: "He says he can see the Light in us from the sea."}
+      - {by: b, text: "Then we keep our Archmage in the middle of the line. Always."}
+
+  - id: oruun_camp_sleeps_lighter_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_sleeps_lighter]}
+    lines:
+      - {by: a, text: "He knows how our Archmage sleeps."}
+      - {by: b, text: "He knows too much about this camp. Double the watch."}
+
+  - id: oruun_camp_keep_safe_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: a, text: "The last one. He means the Lich King."}
+      - {by: b, text: "He means it as a warning. Or a promise. I cannot tell which."}
+
+  - id: oruun_camp_best_thing_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: a, text: "Just before it runs, he says. The Tower is not going anywhere."}
+      - {by: b, text: "Towers do not run. The people in them do."}
+
+  - id: oruun_camp_others_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: a, text: "He has others. And time."}
+      - {by: b, text: "So do we. Less time. Sleep."}
+
+  - id: oruun_camp_coming_up_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: a, text: "He is coming up himself."}
+      - {by: b, text: "Good. I am tired of talking to a light on the water."}
+
+  - id: oruun_kill_thief_bug_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: a, text: "The gold bug was his. He says he has more."}
+      - {by: b, text: "Then we keep our rings on our fingers and our fingers in our gloves."}
+
+  - id: oruun_kill_orc_warlord_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: a, text: "He promised the orc a crown and never paid."}
+      - {by: b, text: "He did not have to. We killed the orc first."}
+
+  - id: oruun_kill_samurai_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: a, text: "The rot got into the warlord first, he says. Into everything the Tower touched."}
+      - {by: b, text: "We have all touched the Tower. I am checking my hands tonight."}
+
+  - id: oruun_kill_lich_king_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: a, text: "Take what they give you, he says. He wants us to take it."}
+      - {by: b, text: "Then we think twice before we take anything."}
+
+  - id: oruun_kill_elder_dragon_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_elder_dragon]}
+    lines:
+      - {by: a, text: "One fewer, and he did not lift a hand. We lifted ours."}
+      - {by: b, text: "We did the work and he gets the gain. I do not like that sum."}
+
+  - id: oruun_kill_brood_mother_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: a, text: "Only us between him and the Tower now, he says."}
+      - {by: b, text: "Then we stand there. That is what we are paid for."}
+
+  - id: oruun_kill_god_of_death_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: a, text: "A door, he says. We opened a door in the sand."}
+      - {by: b, text: "Doors close. Tomorrow we find out which one he means."}
+
+  - id: oruun_kill_alien_enforcer_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_alien_enforcer]}
+    lines:
+      - {by: a, text: "We broke his Enforcer. He is coming up himself."}
+      - {by: b, text: "Let him come. He will find us awake."}
+
+  - id: oruun_kill_solstice_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: a, text: "Whoever built the ruins is not coming back, he says. He sounds sure."}
+      - {by: b, text: "Sure enough to make me wonder how he knows."}
+
+  - id: oruun_kill_pool_well_done_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: a, text: "Well done, he says. I did not ask for his praise."}
+      - {by: b, text: "Nor I. It sits badly. Pass the bread."}
+
+  - id: oruun_kill_pool_stronger_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_stronger]}
+    lines:
+      - {by: a, text: "He says we are stronger. Good for whom?"}
+      - {by: b, text: "Good for him. That is the trouble."}
+
+  - id: oruun_kill_pool_saw_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: a, text: "He saw the fight from the sea."}
+      - {by: b, text: "Then he saw where I missed. Next time I will not miss."}
+
+  - id: oruun_kill_pool_pleased_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_pleased]}
+    lines:
+      - {by: a, text: "The Tower is pleased. He is pleased. Everyone is pleased with us."}
+      - {by: b, text: "When both sides of a war are pleased with you, count your gold twice."}
+
+  # --- Events since the last rest ---
+  - id: silvelyn_dragon_arrow
+    kind: event
+    cast: [silvelyn]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: silvelyn, text: "My arrow hit square and came back bent. Scales do not bend arrows. Plate does."}
+
+  - id: celestine_fallen
+    kind: event
+    cast: [celestine]
+    roles:
+      a: {}
+    if: {fell: [a]}
+    lines:
+      - {by: celestine, text: "{a.name}, sit up. Slowly. You were on the ground and I could not find your breath."}
+      - {by: a, text: "I am up. Stop counting my ribs.", variants: {gareth: "I am up. That is enough fuss."}}
+
+  - id: level_up_noticed
+    kind: event
+    roles:
+      a: {}
+      b: {}
+    if: {level_up: [a]}
+    lines:
+      - {by: b, text: "{a.name} hit harder today. I saw it."}
+      - {by: a, text: "I have been practising on things that try to eat me."}
+
+  - id: lysander_tower_gate
+    kind: event
+    cast: [lysander]
+    after: [tower]
+    lines:
+      - {by: lysander, text: "The magister did not remember me. I stood at that gate in the rain for three days when I was fourteen."}
+
+  - id: gareth_lamps_seen
+    kind: event
+    cast: [gareth]
+    after: [lamps, gareth_flood]
+    lines:
+      - {by: gareth, text: "The sailors saw the lamps too. Rows of them, steady, on the sea floor."}
+      - {by: gareth, text: "Nobody wrote down 'drink' this time."}

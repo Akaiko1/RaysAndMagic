@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"image"
 	"math/rand/v2"
 	"os"
 	"slices"
@@ -44,17 +43,22 @@ type WatcherLine struct {
 	After string   `yaml:"after,omitempty"`
 	Until []string `yaml:"until,omitempty"`
 	// Context lines play only while it holds, and take precedence at camp.
-	PartyHurt bool   `yaml:"party_hurt,omitempty"`
-	Night     bool   `yaml:"night,omitempty"`
-	Text      string `yaml:"text"`
+	PartyHurt bool `yaml:"party_hurt,omitempty"`
+	Night     bool `yaml:"night,omitempty"`
+	// Topics say what the line is about (watcherConfig.Topics); the heroes'
+	// camp talk can answer a topic as well as a line.
+	Topics []string `yaml:"topics,omitempty"`
+	Text   string   `yaml:"text"`
 }
 
 type watcherConfig struct {
 	Speaker  string `yaml:"speaker"`
 	Portrait string `yaml:"portrait"`
 	// IntroEvent is the story beat that introduces him; no line plays before it.
-	IntroEvent string        `yaml:"intro_event"`
-	Lines      []WatcherLine `yaml:"lines"`
+	IntroEvent string `yaml:"intro_event"`
+	// Topics is the closed set a line's topics come from.
+	Topics []string      `yaml:"topics"`
+	Lines  []WatcherLine `yaml:"lines"`
 }
 
 var globalWatcher *watcherConfig
@@ -106,8 +110,22 @@ func validateWatcher(cfg *watcherConfig) error {
 		}
 		ids[l.ID] = true
 	}
+	topics := map[string]bool{}
+	for _, topic := range cfg.Topics {
+		if topic == "" || topics[topic] {
+			return fmt.Errorf("topic %q is empty or repeated", topic)
+		}
+		topics[topic] = true
+	}
+	carried := map[string]bool{}
 	known := func(id string) bool { return id == "" || ids[id] || storyEvent(id) != nil }
 	for _, l := range cfg.Lines {
+		for i, topic := range l.Topics {
+			if !topics[topic] || slices.Contains(l.Topics[:i], topic) {
+				return fmt.Errorf("%s: topic %q is not in topics or repeats", l.ID, topic)
+			}
+			carried[topic] = true
+		}
 		if l.Text == "" || !config.IsASCII(l.Text) || len(l.Text) > watcherMaxText {
 			return fmt.Errorf("%s: text must be ASCII, 1-%d characters", l.ID, watcherMaxText)
 		}
@@ -137,6 +155,11 @@ func validateWatcher(cfg *watcherConfig) error {
 			}
 		default:
 			return fmt.Errorf("%s: unknown when %q", l.ID, l.When)
+		}
+	}
+	for _, topic := range cfg.Topics {
+		if !carried[topic] {
+			return fmt.Errorf("topic %q is carried by no line", topic)
 		}
 	}
 	return nil
@@ -207,10 +230,14 @@ func (g *MMGame) pickWatcherLine(when watcherWhen, hurt bool, accept func(*Watch
 	return nil
 }
 
-// speakWatcherLine records a line as spoken and writes it to the log.
+// speakWatcherLine records a line as spoken and writes it to the log; a kill
+// line waits for the heroes to talk it over at the next rests.
 func (g *MMGame) speakWatcherLine(l *WatcherLine) {
 	g.markWatcherSpoken(l)
 	g.logWatcherLine(l)
+	if l.When == watcherOnKill {
+		g.noteCampTalk(campFactOruun, l.ID)
+	}
 }
 
 // markWatcherSpoken records a line as spoken; a random remark also restarts
@@ -421,70 +448,4 @@ func (ui *UISystem) drawWatcherCard(screen *ebiten.Image) {
 		drawCaptainLight(screen, float32(card.right()-watcherCardPad-4), float32(card.y+watcherCardPad+4), 3.5, alpha)
 	}
 	ui.onGatedClick(card, func() bool { return !ui.modalLayerOwnsInput() && g.watcherCard == c }, func() { g.watcherCard = nil })
-}
-
-// drawCampWatcherLine draws his camp remark over the camp scene: the light
-// blinks first, then the words, in a strip above the viewport's foot.
-func (ui *UISystem) drawCampWatcherLine(screen *ebiten.Image, view image.Rectangle) {
-	g, s := ui.game, ui.game.campRest
-	if s == nil || s.watcherLine == nil || s.elapsed < s.fadeIn || s.elapsed > s.fadeIn+s.hold {
-		return
-	}
-	t := g.storyTiming()
-	k := s.elapsed - s.fadeIn
-	w := min(watcherStripMax, view.Dx()-2*storyMargin)
-	textW := w - 2*storyPad - storyLightGap
-	lines := wrapUIText(s.watcherLine.Text, textW)
-	// The scene waits for the player: the hint shares the last row when it fits.
-	hint := uitext.Text("ui.story_continue")
-	rows := len(lines)
-	if uiTextWidth(lines[len(lines)-1])+2*storyPad+uiTextWidth(hint) > textW {
-		rows++
-	}
-	h := rows*storyLineH + 2*storyPad
-	strip := layoutRect{view.Min.X + (view.Dx()-w)/2, view.Max.Y - storyMargin - h, w, h}
-	drawFilledRect(screen, strip.x, strip.y, strip.w, strip.h, fadeVectorColor(interfacePanelFill, 0.82))
-	if captainLightOn(k, t) {
-		drawCaptainLight(screen, float32(strip.x+storyPad+6), float32(strip.y+storyPad+storyLineH/2), 3.5, 1)
-	}
-	if k < t.blinks*t.blink {
-		return
-	}
-	a := smoothStep(float64(k-t.blinks*t.blink) / float64(t.textFade))
-	for i, line := range lines {
-		drawStoryText(screen, line, strip.x+storyPad+storyLightGap, strip.y+storyPad+i*storyLineH, storyCaptainInk, a)
-	}
-	drawStoryText(screen, hint, strip.right()-storyPad-uiTextWidth(hint), strip.y+storyPad+(rows-1)*storyLineH, gameplayInk.muted, a)
-}
-
-// campWatcherHolding: the camp scene waits on his words until they are read.
-func (s *campRestPresentation) campWatcherHolding() bool {
-	return s.watcherLine != nil && !s.watcherRead && s.elapsed >= s.fadeIn+s.hold
-}
-
-// releaseCampWatcher lets a held camp scene fade out.
-// A press while the light still blinks shows his words at once; the next
-// press, once they are up, lets the scene go.
-func (g *MMGame) releaseCampWatcher() {
-	s := g.campRest
-	if s == nil || s.watcherLine == nil {
-		return
-	}
-	if t := g.storyTiming(); !s.watcherWordsUp(t) {
-		s.elapsed = min(s.watcherWordsAt(t)+t.textFade, s.fadeIn+s.hold) // the strip draws only within the hold
-		return
-	}
-	s.watcherRead = true
-}
-
-// watcherWordsUp: his words have fully faded in - the next press lets the
-// scene go.
-func (s *campRestPresentation) watcherWordsUp(t storyTiming) bool {
-	return s.elapsed >= s.watcherWordsAt(t)+t.textFade
-}
-
-// watcherWordsAt is the scene frame his words start to appear: after the
-// fade-in and the light's blinks.
-func (s *campRestPresentation) watcherWordsAt(t storyTiming) int {
-	return s.fadeIn + t.blinks*t.blink
 }

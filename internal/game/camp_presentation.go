@@ -12,15 +12,19 @@ import (
 )
 
 type campRestPresentation struct {
+	partyArt                       *campPartyArt
 	sprite                         string
 	elapsed, fadeIn, hold, fadeOut int
 	presented                      bool
 	scene                          dissolveScene
-	// watcherLine is the captain's remark over this rest (watcher.go); the
-	// scene holds until it is read.
-	watcherLine   *WatcherLine
-	watcherRead   bool
-	watcherLogged bool // his words showed: the line is spent and logged
+	// voices are the words over this rest in order - the captain's remark
+	// (watcher.go), then the heroes' scene (camp_talk.go) - and the scene
+	// holds until the last is read (camp_voices.go). voice is the one being
+	// read, len(voices) once all are; voiceClock counts its frames.
+	voices     []campVoice
+	voice      int
+	voiceClock int
+	talk       *campTalkCast
 }
 
 // dissolveScene draws one picture through the camp dissolve shader: the
@@ -49,7 +53,7 @@ func (d *dissolveScene) release() {
 // place lays the picture out inside the rect. hiding switches to the second,
 // independent pattern so the picture leaves differently from how it came.
 func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *ebiten.Image,
-	place func(w, h, iw, ih int) (x, y, dw, dh float64), progress float32, hiding bool, c config.CampingConfig) {
+	place func(w, h, iw, ih int) (x, y, dw, dh float64), progress float32, hiding bool, c config.CampingConfig, backdrop, overlay func(*ebiten.Image, float64, float64, float64, float64)) {
 	w, h := rect.Dx(), rect.Dy()
 	if w <= 0 || h <= 0 {
 		return
@@ -68,7 +72,13 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 	// The render target clips any overflow, preserving one uniform scale.
 	d.surface.Clear()
 	x, y, dw, dh := place(w, h, img.Bounds().Dx(), img.Bounds().Dy())
+	if backdrop != nil {
+		backdrop(d.surface, x, y, dw, dh)
+	}
 	graphics.DrawImageScaled(d.surface, img, x, y, dw, dh, nil)
+	if overlay != nil {
+		overlay(d.surface, x, y, dw, dh)
+	}
 	pixels := c.DissolvePixelSize
 	if pixels <= 0 {
 		pixels = config.DefaultCampingConfig().DissolvePixelSize
@@ -118,13 +128,16 @@ func (g *MMGame) beginCampRest(hurt bool) {
 		fadeIn:  g.campRestFrames(c.FadeInSeconds, defaults.FadeInSeconds),
 		hold:    g.campRestFrames(c.HoldSeconds, defaults.HoldSeconds),
 		fadeOut: g.campRestFrames(c.FadeOutSeconds, defaults.FadeOutSeconds)}
-	g.campRest.watcherLine = g.watcherCampLine(hurt)
+	g.campRest.partyArt = g.campPartyArtwork(g.campRest.sprite)
+	g.campRest.addVoices(g, hurt)
 }
 
 func (g *MMGame) cancelCampPresentation() {
 	g.campConfirmOpen = false
 	if s := g.campRest; s != nil {
+		g.endTalk(s)
 		s.scene.release()
+		s.partyArt.release()
 	}
 	g.campRest = nil
 }
@@ -139,11 +152,13 @@ func (g *MMGame) tickCampRest() {
 	if g.loadingStall() {
 		return
 	}
-	if l := s.watcherLine; l != nil && !s.watcherLogged && s.elapsed >= s.watcherWordsAt(g.storyTiming()) {
-		s.watcherLogged = true
-		g.speakWatcherLine(l)
+	if s.voice < len(s.voices) && s.elapsed >= s.fadeIn {
+		if v := &s.voices[s.voice]; !v.shown && s.voiceClock >= s.wordsAt(v, g.storyTiming()) {
+			g.showCampVoice(s, v)
+		}
+		s.voiceClock++
 	}
-	if s.campWatcherHolding() {
+	if s.holding() {
 		return
 	}
 	s.elapsed++
@@ -169,25 +184,40 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 		return
 	}
 	img := g.sprites.GetSprite(s.sprite)
+	var backdrop, overlay func(*ebiten.Image, float64, float64, float64, float64)
+	if a := s.partyArt; a != nil {
+		images, ready := a.images(g)
+		if !ready {
+			return
+		}
+		backdrop = func(dst *ebiten.Image, x, y, w, h float64) { a.drawBackdrop(dst, img, x, y, w, h) }
+		ease := g.framesForSeconds(campArt.Lighting.Talk.EaseSeconds)
+		overlay = func(dst *ebiten.Image, x, y, w, h float64) {
+			a.draw(dst, img, images, x, y, w, h, g.uiSeconds(), func(figure int) float64 { return s.figureLight(figure, ease) })
+		}
+	}
 	if img == nil && g.sprites.HasSprite(s.sprite) {
 		return // still streaming: the clock waits for the picture
 	}
 	// Display acknowledgement, not simulation progress. Missing art must not
-	// trap the player in a permanent modal: the clock runs and his line shows.
+	// trap the player in a permanent modal: the clock runs and the words show.
 	s.presented = true
 	if img != nil {
 		// The dissolve shader works in the screen's own pixels, so the scene art
 		// is cover-fitted at native resolution, leaving the party HUD untouched.
 		viewport := uiPixelRect(screen, uiBounds(screen).Intersect(image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))))
 		cover := func(w, h, iw, ih int) (float64, float64, float64, float64) {
+			if a := s.partyArt; a != nil {
+				return campCover(a, w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
+			}
 			return campSceneCoverGeometry(w, h, iw, ih, g.config.Camping.MaxTopCropFraction)
 		}
-		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping)
+		s.scene.draw(screen, viewport, img, cover, s.alpha(), s.elapsed > s.fadeIn+s.hold, g.config.Camping, backdrop, overlay)
 	}
-	if s.watcherLine != nil {
+	if len(s.voices) > 0 {
 		view := image.Rect(0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g))
-		ui.drawCampWatcherLine(screen, view)
-		ui.onGatedClick(layoutRectOf(view), func() bool { return ui.topModalLayer() == modalLayerCampRest && g.campRest == s }, g.releaseCampWatcher)
+		ui.drawCampVoice(screen, view)
+		ui.onGatedClick(layoutRectOf(view), func() bool { return ui.topModalLayer() == modalLayerCampRest && g.campRest == s }, g.advanceCampVoice)
 	}
 }
 
@@ -245,12 +275,19 @@ func (p campDissolvePattern) coverageRadius(w, h int) float32 {
 	return float32(farthest + math.Hypot(aspect, 1)/(2*steps))
 }
 
+// campTopCrop is camping.max_top_crop_fraction, or its default when unusable.
+func campTopCrop(maxTopCrop float64) float64 {
+	if maxTopCrop <= 0 || maxTopCrop > 1 || math.IsNaN(maxTopCrop) {
+		return config.DefaultCampingConfig().MaxTopCropFraction
+	}
+	return maxTopCrop
+}
+
 // Crop the foreground before the headroom. The authored scenes share a safe
 // upper margin; YAML limits its removal independently of the viewport aspect.
+// A picture with a seated party is laid out by campCover instead.
 func campSceneCoverGeometry(w, h, iw, ih int, maxTopCrop float64) (x, y, dw, dh float64) {
-	if maxTopCrop <= 0 || maxTopCrop > 1 || math.IsNaN(maxTopCrop) {
-		maxTopCrop = config.DefaultCampingConfig().MaxTopCropFraction
-	}
+	maxTopCrop = campTopCrop(maxTopCrop)
 	scale := math.Max(float64(w)/float64(iw), float64(h)/float64(ih))
 	dw, dh = float64(iw)*scale, float64(ih)*scale
 	return math.Min(0, (float64(w)-dw)/2), -math.Max(0, math.Min((dh-float64(h))/2, dh*maxTopCrop)), dw, dh

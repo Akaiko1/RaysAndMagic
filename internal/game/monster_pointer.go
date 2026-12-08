@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"ugataima/internal/character"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -39,20 +40,51 @@ func (r *Renderer) beginMonsterPickFrame() {
 	f.planeX, f.planeY = -f.dirY*math.Tan(g.viewFOV()/2), f.dirX*math.Tan(g.viewFOV()/2)
 	f.hits = f.hits[:0]
 }
-func (r *Renderer) selectMonsterHover() {
+
+// worldHover is the one world object under the pointer this frame: the one a
+// click would act on. Only it is rimmed.
+type worldHover struct {
+	container *GroundContainer
+	monster   *monster.Monster3D
+	npc       *character.NPC
+}
+
+// selectWorldHover resolves the hover target once a frame, after the monster
+// picks are prepared, with the click's own tests in handleWorldMouseInput's
+// order: a container, then a monster unless a nearer NPC covers it, then the
+// nearest NPC in reach. A held attack keeps its target.
+func (r *Renderer) selectWorldHover() {
 	g := r.game
-	r.hoveredMonster = nil
-	if g.gameLoop != nil && g.mouseCombatInputAllowed() {
-		x, y := pointerPosition()
-		ih := g.gameLoop.inputHandler
-		if ih != nil && pointerLeftPressed() && ih.mouseAttackWorld == g.world && ih.mouseAttackTurnBased == g.turnBasedMode {
-			if g.monsterPointerFrameAllowed(x, y) {
-				r.hoveredMonster = ih.focusedMouseAttackTarget()
-			}
-			return
-		}
-		r.hoveredMonster = g.monsterAtScreen(x, y)
+	r.hover, r.hoverHalo.prepared = worldHover{}, false
+	defer func() { r.worldMesh.hoverProp(r.hover.npc) }()
+	if g.gameLoop == nil || !g.worldClickAllowed() {
+		return
 	}
+	x, y := pointerPosition()
+	combat := g.mouseCombatInputAllowed()
+	if ih := g.gameLoop.inputHandler; combat && ih != nil && pointerLeftPressed() && ih.mouseAttackWorld == g.world && ih.mouseAttackTurnBased == g.turnBasedMode {
+		if g.monsterPointerFrameAllowed(x, y) {
+			r.hover.monster = ih.focusedMouseAttackTarget()
+		}
+		return
+	}
+	// HUD pixels and modal barriers take the press before the world.
+	if !g.monsterPointerFrameAllowed(x, y) {
+		return
+	}
+	if i := g.findGroundContainerIndexAtScreen(x, y, g.groundContainerPickupRange()); i >= 0 {
+		r.hover.container = &g.groundContainers[i]
+		return
+	}
+	// A monster under the pointer owns the press even while it cannot be
+	// attacked (an item drag); the NPC behind it stays unlit.
+	if m := g.monsterAtScreen(x, y); m != nil {
+		if combat {
+			r.hover.monster = m
+		}
+		return
+	}
+	r.hover.npc, _ = g.nearestNPCAtScreen(x, y, InteractionDistance)
 }
 
 func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {
@@ -154,20 +186,37 @@ func (g *MMGame) monsterPickHitVisible(f *monsterPickFrame, h monsterPickHit) bo
 	}
 	for x := x0; x < x1; x++ {
 		depth, top, bottom, _, ok := f.column(h, x)
+		if !ok {
+			continue
+		}
+		// Behind a wall only the slice above its top shows.
+		if x < len(g.depthBuffer) && standeeColumnOccluded(depth, g.depthBuffer[x], 0) {
+			bottom = min(bottom, g.wallTopAt(x))
+			if bottom <= top {
+				continue
+			}
+		}
 		if g.gameLoop != nil {
 			p := g.gameLoop.worldProjection
 			top = p.presentedY(float64(x)+0.5, top)
 			bottom = p.presentedY(float64(x)+0.5, bottom)
 		}
-		if !ok || bottom <= 0 || top >= float64(f.height) {
-			continue
-		}
-		if x < len(g.depthBuffer) && standeeColumnOccluded(depth, g.depthBuffer[x], 0) {
+		if bottom <= 0 || top >= float64(f.height) {
 			continue
 		}
 		return true
 	}
 	return false
+}
+
+// wallTopAt is the top of the wall drawn in column x: a token behind it shows
+// only above that row, as the renderer clips it. 0, a wall that hides all
+// (indoors, or no wall data), is the default.
+func (g *MMGame) wallTopAt(x int) float64 {
+	if x >= 0 && x < len(g.wallTopBuffer) {
+		return g.wallTopBuffer[x]
+	}
+	return 0
 }
 
 // pickMonsterAtScreen tests the point (UI units) against the displayed frame.
@@ -192,7 +241,7 @@ func (g *MMGame) pickMonsterAtScreen(x, y int) (*monsterPickHit, float64) {
 		if float64(y) < top || float64(y) >= bottom || depth >= nearest {
 			continue
 		}
-		if x < len(g.depthBuffer) && standeeColumnOccluded(depth, g.depthBuffer[x], 0) {
+		if x < len(g.depthBuffer) && standeeColumnOccluded(depth, g.depthBuffer[x], 0) && float64(y) >= g.wallTopAt(x) {
 			continue
 		}
 		if h.sprite != nil && g.sprites != nil {

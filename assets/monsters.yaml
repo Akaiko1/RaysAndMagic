@@ -1653,6 +1653,7 @@ monsters:
     boss_cooldown_seconds: 1
     aggro_whole_map: true  # UNIQUE: once the valves are opened it hunts the party from anywhere
     sprite: "golden_thief_bug"
+    gold_reflection: 1  # 0..1: the painted body renders as gold metal (eyes keep their paint)
     letter: "y"
     # Collision box must be < tile size (64): a 64px box centered on a tile spans a
     # 2x2 tile footprint (half-open bounds) and can't fit the maze's 1-wide
@@ -2321,9 +2322,56 @@ monsters:
     biomes: ["clock_tower_workshop", "clock_tower_gearworks", "clock_tower_belfry"]
     resistances: { mind: 100, physical: 15, fire: -20 }
 
-  # Boss-only adds. They deliberately have their own definitions instead of
-  # scaling the ordinary map mobs: each encounter can be balanced independently,
-  # while the shared mummy/alien sprites remain the visual identity.
+  # Floor 3 boss: the Belfry's great bell, walking on four escapements. Once a
+  # round its blow is a toll instead of a hit: it hangs one more Owed Chime,
+  # then every chime it hung rings, the new one too (abilities.toll); the
+  # chimes stay until broken. Returns with the floor.
+  old_tally:
+    name: "Old Tally"
+    type: "construct"
+    level: 33
+    max_hit_points: 7200
+    armor_class: 70
+    experience: 7000
+    damage_min: 64
+    damage_max: 88
+    alert_radius: 6
+    attack_radius: 1.4
+    attack_cooldown_multiplier: 0.75
+    speed: 1.0
+    boss: true
+    abilities:
+      toll: {cooldown_seconds: 3, chime: owed_chime, max_chimes: 6, ring_attack: tally_ring}
+      party_attacks:
+        - {key: tally_ring, name: "Tally Ring", trigger: toll, delivery: spell, school: air, chance: 0, damage_percent: 45, targets: all, riders: false}
+      enrage: {at_hp: 2160, damage_mult: 1.3, cooldown_mult: 0.7}
+    sprite: "old_tally"
+    letter: "t"
+    size_class: huge
+    biomes: ["clock_tower_belfry"]
+    resistances: { air: 100, mind: 100, physical: 20, fire: -20 }
+
+  # Old Tally's held-back blow, hanging beside it until broken and striking at
+  # every toll: never moves or attacks (inert), and gives nothing when broken.
+  owed_chime:
+    name: "Owed Chime"
+    type: "construct"
+    level: 33
+    max_hit_points: 720
+    armor_class: 10
+    experience: 0
+    damage_min: 0
+    damage_max: 0
+    attack_radius: 0
+    alert_radius: 0
+    speed: 0
+    inert: true
+    animate_when_idle: true
+    sprite: "owed_chime"
+    size_class: small
+    resistances: { air: 100, mind: 100 }
+
+  # Boss-only adds have independent encounter balance and dedicated sprite families.
   deathbound_mummy:
     type: "undead"
     name: "Deathbound Mummy"
@@ -2338,7 +2386,7 @@ monsters:
     alert_radius: 12
     attack_radius: 1
     speed: 1.25
-    sprite: "mummy"
+    sprite: "deathbound_mummy"
     size_class: person
     resistances: { mind: 100, body: 65, fire: -25, dark: 60, light: -60 }
 
@@ -2357,7 +2405,7 @@ monsters:
     projectile_spell: "alien_dark_bolt"
     ranged_attack_range: 5
     speed: 2.6
-    sprite: "alien"
+    sprite: "enforcer_alien"
     size_class: person
     resistances: { fire: 35, dark: 45, physical: -35 }
 
@@ -2458,6 +2506,32 @@ monsters:
     # Grey armour with small neon accents: colour the slab side by the outline.
     standee_core: silhouette_edge
     resistances: { air: 75, mind: 100, water: 100, physical: 40, dark: 50, spirit: -25 }
+
+  # Quest-spawned (weigher_of_the_dunes on_accept_spawns) on the pyramid
+  # approach; stands until killed. The damage each hero deals it weighs on
+  # its scale; past the feather each of its blows also judges the heaviest
+  # (abilities.judgment). Dark rattles it.
+  sekhat_weigher:
+    type: "formless"
+    name: "Sekhat the Weigher"
+    level: 37
+    max_hit_points: 8200
+    armor_class: 66
+    experience: 9000
+    damage_min: 80
+    damage_max: 112
+    true_damage: 15
+    alert_radius: 6   # the pyramid entrance and the route-3 sluice stay out of reach
+    attack_radius: 1.4
+    speed: 1.6
+    boss: true
+    abilities:
+      judgment: {feather_percent: 7, low_hp_percent: 50, low_hp_feather_percent: 5, decay_percent: 25, attack: weigher_judgment}
+      party_attacks:
+        - {key: weigher_judgment, name: "Judgment", trigger: judgment, delivery: spell, school: light, chance: 0, damage_percent: 170, ignore_armor: true, riders: false}
+    sprite: "sekhat_weigher"
+    size_class: huge
+    resistances: { light: 100, mind: 100, earth: 50, physical: 30, dark: -40 }
 
   ring_tailed_lemur:
     name: "Ring-tailed Lemur"

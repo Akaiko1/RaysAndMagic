@@ -700,13 +700,23 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	}
 }
 
-// partySpellAttack is the packet a party spell lands: its rolled launch
-// damage and crit, the live outgoing buff, true damage and resist pierce.
-func (cs *CombatSystem) partySpellAttack(caster *character.MMCharacter, spellID string, launch damagecalc.Parts, crit bool) partyMonsterAttack {
+// spellAttack is the packet every party spell lands, a cast or its field:
+// launch damage with the live outgoing buff, true damage and resistPierce,
+// dealt by author.
+func (cs *CombatSystem) spellAttack(author *character.MMCharacter, spellID string, launch damagecalc.Parts, resistPierce int) partyMonsterAttack {
 	def, _ := spells.GetSpellDefinitionByID(spells.SpellID(spellID))
 	school := def.DamageType()
 	parts, _, _ := cs.spellPartsWithOutgoingBuff(launch, school)
-	attack := cs.newPartyMonsterAttack(parts.Normal, parts.True, school, cs.spellResistPierce(caster, spellID), nil, def.Name, false, true, false)
+	attack := cs.newPartyMonsterAttack(parts.Normal, parts.True, school, resistPierce, nil, def.Name, false, true, false)
+	attack.Attacker = author
+	return attack
+}
+
+// partySpellAttack is the packet a party spell's cast lands: its rolled
+// launch damage and crit, at the caster's live resist pierce, a blow a boss
+// answers.
+func (cs *CombatSystem) partySpellAttack(caster *character.MMCharacter, spellID string, launch damagecalc.Parts, crit bool) partyMonsterAttack {
+	attack := cs.spellAttack(caster, spellID, launch, cs.spellResistPierce(caster, spellID))
 	attack.Critical = crit
 	attack.byHero(caster)
 	return attack

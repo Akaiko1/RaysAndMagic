@@ -288,7 +288,7 @@ func TestRareFlowingStaffPersistentCharges(t *testing.T) {
 				c.Skills[character.SkillFlowingStaff] = &character.Skill{Mastery: character.SkillMastery(tier)}
 				c.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("oak_staff")
 				d := lookupWeaponConfig(testWeapon("Oak Staff"))
-				base := character.WeaponDamageAtNight(d, c, false).Total
+				base := character.WeaponDamageInDark(d, c, false).Total
 				if !g.useTechnique(0, "fold_step", false, false) {
 					t.Fatal("Fold failed")
 				}
@@ -303,7 +303,7 @@ func TestRareFlowingStaffPersistentCharges(t *testing.T) {
 					t.Fatal("time, world reset or save load discarded charges")
 				}
 				for left := tier + 1; left > 0; left-- {
-					b := character.WeaponDamageAtNight(d, c, false)
+					b := character.WeaponDamageInDark(d, c, false)
 					if b.FlowingStaff != base*pct/100 || b.Total != base+base*pct/100 {
 						t.Fatal("wrong charged damage")
 					}
@@ -315,7 +315,7 @@ func TestRareFlowingStaffPersistentCharges(t *testing.T) {
 						t.Fatal("staff attack did not spend exactly one charge")
 					}
 				}
-				if character.WeaponDamageAtNight(d, c, false).FlowingStaff != 0 {
+				if character.WeaponDamageInDark(d, c, false).FlowingStaff != 0 {
 					t.Fatal("empty charges still boost damage")
 				}
 				g.partyMoved(g.camera.X-float64(g.config.GetTileSize()), g.camera.Y)

@@ -149,6 +149,9 @@ func castTestPartyAttack(cs *CombatSystem, m *monster.Monster3D, a monster.Party
 // damage fixed at damage (the full attack, pinned to damage).
 func armTestPartyAttack(m *monster.Monster3D, a monster.PartyAttack, damage int) *monster.PartyAttack {
 	a.Chance, a.DamagePercent = 1, 100
+	if a.Trigger == monster.PartyAttackJudgment {
+		a.Targets.All = true // the judged hero takes it through the same landing
+	}
 	m.DamageMin, m.DamageMax = damage, damage
 	m.Abilities.PartyAttacks = []monster.PartyAttack{a}
 	return &m.Abilities.PartyAttacks[0]

@@ -1,10 +1,90 @@
 package character
 
 import (
+	"strings"
 	"testing"
 	"ugataima/internal/config"
 	"ugataima/internal/stats"
 )
+
+// SameHeroName is HeroNameKey equality, case aside, for any pair.
+func TestSameHeroName(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Elara", "elara"}, {"Elara", "ELARA"}, {"Elara", "Elar"}, {"Elara", "Elarb"}, {"", ""}, {"", "Elara"},
+		{"\u00c6rwyn", "\u00e6rwyn"}, {"\u03a3", "\u03c3"}, {"\u03c2", "\u03c3"}, {"\xff", "\xfe"},
+	} {
+		want := HeroNameKey(pair[0]) == HeroNameKey(pair[1])
+		if got := SameHeroName(pair[0], pair[1]); got != want {
+			t.Errorf("SameHeroName(%q, %q) = %v, want %v", pair[0], pair[1], got, want)
+		}
+	}
+}
+
+// A save finds its hero by ActorID among every hero, captives too, and an ID
+// no hero has finds nobody even where the name fits. A save from before the
+// ID names the hero, and the trap goes where the build that wrote it put it:
+// the last of the name in the party and the reserve, a captive only failing
+// those.
+func TestSavedHero(t *testing.T) {
+	hero := func(name string, id uint64) *MMCharacter { return &MMCharacter{Name: name, ActorID: id} }
+	active, reserve, captive := hero("Nyra", 1), hero("Nyra", 2), hero("Nyra", 3)
+	loner := hero("Sora", 4)
+	for _, tc := range []struct {
+		name  string
+		party Party
+		id    uint64
+		want  *MMCharacter
+	}{
+		{"an ID finds a captive", Party{Members: []*MMCharacter{active}, Captive: []*MMCharacter{captive}}, 3, captive},
+		{"an unknown ID finds nobody", Party{Members: []*MMCharacter{active}}, 9, nil},
+		{"by name: the reserve's namesake comes last", Party{Members: []*MMCharacter{active}, Reserve: []*MMCharacter{reserve}}, 0, reserve},
+		{"by name: a captive namesake comes after the party", Party{Members: []*MMCharacter{loner, active}, Captive: []*MMCharacter{captive}}, 0, active},
+		{"by name: a captive when no one else has it", Party{Members: []*MMCharacter{loner}, Captive: []*MMCharacter{captive}}, 0, captive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.party.SavedHero(tc.id, "Nyra"); got != tc.want {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The shipped roster passes the boot check; a hero sharing a name with
+// another anywhere in the pool (case aside), or with a fallback hero when
+// config.yaml omits a list, or a hero with no name, stops it.
+func TestValidateRoster(t *testing.T) {
+	shipped := pitchTestConfig(t)
+	if err := ValidateRoster(shipped); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(c *config.CharacterConfig)
+		want string
+	}{
+		{"a recruit named like a starting hero, another case", func(c *config.CharacterConfig) {
+			c.TavernRecruits = append(c.TavernRecruits, config.RosterEntry{Name: strings.ToUpper(c.StartingParty[0].Name), Class: "druid"})
+		}, "is already characters.starting_party[0]'s"},
+		{"a captive named like the fallback party", func(c *config.CharacterConfig) {
+			c.StartingParty = nil
+			c.Captives = []config.RosterEntry{{Name: defaultStartingParty[1].Name, Class: "druid"}}
+		}, "is already characters.starting_party[1]'s"},
+		{"a hero with no name", func(c *config.CharacterConfig) {
+			c.Captives = append(c.Captives, config.RosterEntry{Class: "druid"})
+		}, "a roster hero needs a name"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := *shipped
+			c.Characters.StartingParty = append([]config.RosterEntry(nil), shipped.Characters.StartingParty...)
+			c.Characters.Captives = append([]config.RosterEntry(nil), shipped.Characters.Captives...)
+			c.Characters.TavernRecruits = append([]config.RosterEntry(nil), shipped.Characters.TavernRecruits...)
+			tc.edit(&c.Characters)
+			if err := ValidateRoster(&c); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
 
 func TestPartyCreation(t *testing.T) {
 	cfg := &config.Config{

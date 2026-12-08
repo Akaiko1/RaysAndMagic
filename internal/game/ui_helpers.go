@@ -458,10 +458,11 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 			s.state[2] = boolInt(st.textShown(g.storyTiming()))
 		}
 	case modalLayerCampRest:
-		// The same for the captain's words over the camp scene.
-		if c := g.campRest; c != nil && c.watcherLine != nil {
-			s.state[0] = boolInt(c.watcherWordsUp(g.storyTiming()))
-			s.state[1] = boolInt(c.watcherRead)
+		// The same for the words over the camp scene: a press reveals a voice
+		// or reads it.
+		if c := g.campRest; c != nil {
+			s.state[0] = boolInt(c.wordsUp(g.storyTiming()))
+			s.state[1] = c.voice
 		}
 	case modalLayerLevelChoice:
 		s.levelChoice = g.currentLevelUpChoice()
@@ -1295,7 +1296,7 @@ func drawMetalBody(screen *ebiten.Image, x, y, w, h int, base color.Color) {
 		c := metalShade(opaque, (float64(sy)+float64(sh)/2)/float64(h))
 		strip := uiTextScratch.RecyclableSubImage(image.Rect(0, sy, w, sy+sh))
 		op := &ebiten.DrawImageOptions{}
-		op.ColorScale.ScaleWithColor(color.NRGBA{c.R, c.G, c.B, tint.A})
+		op.ColorScale = colorScaleRGBA(color.NRGBA{c.R, c.G, c.B, tint.A}.RGBA())
 		op.GeoM.Translate(float64(x), float64(y+sy))
 		uiDrawImage(screen, strip, op)
 		strip.Recycle()

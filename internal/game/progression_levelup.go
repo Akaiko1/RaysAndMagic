@@ -185,7 +185,8 @@ func bankOwedLevelChoice(char *character.MMCharacter, level int) {
 // swapRosterMember exchanges an active party member with a reserve member and
 // reconciles the level-up choice queue: the outgoing member's un-consumed
 // queued choices are banked back onto them, and the incoming member's banked
-// choices are queued for their new slot.
+// choices are queued for their new slot. The outgoing member's fight clocks
+// close (character.ClockworkGearState.LeaveParty).
 func (g *MMGame) swapRosterMember(activeIdx, reserveIdx int) bool {
 	if g.party == nil || activeIdx < 0 || activeIdx >= len(g.party.Members) ||
 		reserveIdx < 0 || reserveIdx >= len(g.party.Reserve) {
@@ -193,6 +194,9 @@ func (g *MMGame) swapRosterMember(activeIdx, reserveIdx int) bool {
 	}
 	outgoing := g.party.Members[activeIdx]
 	g.benchQueuedChoices(activeIdx, outgoing)
+	// Fight clocks stay with the active party: what the hero owes lands now,
+	// while still a member, as it would have in the fight.
+	g.landHeroDebts(outgoing, outgoing.Clockwork.LeaveParty())
 	if !g.party.SwapActiveReserve(activeIdx, reserveIdx) {
 		return false
 	}

@@ -24,20 +24,21 @@ func drawTacticalReticle(screen *ebiten.Image, cx, cy, radius float32) {
 func drawBindBadge(screen *ebiten.Image, cx, cy, radius float32) {
 	uiFillCircle(screen, cx, cy, radius, tacticalBadgeBackground, true)
 	tint := color.RGBA{116, 224, 208, 255}
-	link := radius * 0.32
-	uiStrokeCircle(screen, cx-link*0.7, cy, link, 1.4, tint, true)
-	uiStrokeCircle(screen, cx+link*0.7, cy, link, 1.4, tint, true)
+	var b statusGlyphBatch
+	b.quad(float64(cx), float64(cy), float64(radius), float64(radius), 1, 0, statusShapeLinks, tint)
+	b.flush2D(screen)
 }
 
 // Catalysis shares the compact head-badge row instead of competing with stun
 // stars. The three bubbles identify the prepared alchemical reaction.
 func drawCatalysisBadge(screen *ebiten.Image, cx, cy, radius float32) {
 	uiFillCircle(screen, cx, cy, radius, tacticalBadgeBackground, true)
+	var b statusGlyphBatch
 	for _, p := range [][3]float32{{-.32, .23, .27}, {.31, .14, .22}, {-.03, -.36, .19}} {
 		x, y, r := cx+p[0]*radius, cy+p[1]*radius, p[2]*radius
-		uiFillCircle(screen, x, y, r, color.RGBA{40, 181, 218, 255}, true)
-		uiFillCircle(screen, x-r*.25, y-r*.3, r*.3, color.RGBA{191, 249, 255, 255}, true)
+		b.quad(float64(x), float64(y), float64(r), float64(r), 1, 0, statusShapeBubble, color.RGBA{40, 181, 218, 255})
 	}
+	b.flush2D(screen)
 }
 
 // drawSummonerBadge marks an ally with its summoner: the hero's face in a
@@ -89,11 +90,6 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	if !designated && badges == 0 && summoner == nil && !catalysis {
 		return
 	}
-	// Hide the markers when their anchor is behind terrain, including a partly
-	// visible monster peeking from a doorway. The normal sprite pass owns FOV.
-	if !r.monsterAnchorVisible(s) {
-		return
-	}
 	radius := float32(min(14, max(9, s.spriteSize/12)))
 	type headBadge struct {
 		radius float32
@@ -136,6 +132,12 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		} else {
 			y = max(y, float32(cy)+extent+tallest+5)
 		}
+	}
+	// Hide the row where terrain covers any of it, including a partly visible
+	// monster peeking from a doorway; above a low wall's top it shows. The
+	// normal sprite pass owns FOV.
+	if !r.cueSpanVisible(s.depthPerp, float64(s.screenX), float64(width-gap), float64(y+tallest), false) {
+		return
 	}
 	for _, b := range row {
 		r.drawWorldHeadBadge(screen, b.key, x+b.radius, y, b.radius, b.draw)

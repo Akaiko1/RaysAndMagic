@@ -683,7 +683,7 @@ func TestRareMonsterBurnClockAndBossRule(t *testing.T) {
 				m.Boss = boss
 				m.MaxHitPoints = 1000
 				m.HitPoints = 1000
-				m.ApplyBurn(3 * g.config.GetTPS())
+				m.ApplyBurn(3*g.config.GetTPS(), 0)
 				if tb {
 					m.TickBurnTurn(3 * g.config.GetTPS())
 				} else {

@@ -1179,13 +1179,23 @@ func (sm *SpriteManager) GetSpriteVariants(baseName string) []string {
 // source of truth for families such as bag_* and chest_*; adding an asset does
 // not require a parallel hardcoded list.
 func (sm *SpriteManager) SpriteNamesWithPrefix(prefix string) []string {
-	if sm == nil || prefix == "" {
+	return sm.spriteNamesWith(prefix, strings.HasPrefix)
+}
+
+// SpriteNamesWithSuffix is SpriteNamesWithPrefix for a family named by its
+// ending, such as the heroes' *_hud_background.
+func (sm *SpriteManager) SpriteNamesWithSuffix(suffix string) []string {
+	return sm.spriteNamesWith(suffix, strings.HasSuffix)
+}
+
+func (sm *SpriteManager) spriteNamesWith(part string, has func(name, part string) bool) []string {
+	if sm == nil || part == "" {
 		return nil
 	}
 	sm.ensureIndex()
 	names := make([]string, 0)
 	for name := range sm.spritePaths {
-		if strings.HasPrefix(name, prefix) {
+		if has(name, part) {
 			names = append(names, name)
 		}
 	}

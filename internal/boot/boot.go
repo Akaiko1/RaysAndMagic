@@ -95,6 +95,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := character.ValidateHeroPitches(cfg); err != nil {
 		log.Fatalf("Hero pitches: %v", err)
 	}
+	if err := character.ValidateRoster(cfg); err != nil {
+		log.Fatalf("Roster: %v", err)
+	}
 	config.MustLoadChampionConfig("assets/champions.yaml")
 	var mechanicsErr error
 	config.GlobalBossMechanics, mechanicsErr = config.ReadBossMechanics(config.BossMechanicsPath)

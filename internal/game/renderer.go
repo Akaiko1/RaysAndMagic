@@ -31,6 +31,8 @@ type TransparentSpriteData struct {
 	spriteName       string
 	nightMotePalette nightMotePalette
 	emitsNightMotes  bool
+	// panelArms is set on linked-panel tiles of the crossed-tile cache.
+	panelArms panelArms
 }
 
 type LightSource struct {
@@ -61,9 +63,10 @@ type standeeKeyNameParts struct {
 
 // Renderer handles all 3D rendering functionality
 type Renderer struct {
-	statusGlyphs     worldStatusBatch
-	worldBadgeImages map[worldBadgeKey]*ebiten.Image
-	floorPreparation *floorPreparation
+	statusGlyphs       statusGlyphBatch
+	statusGlyphsWarmed bool
+	worldBadgeImages   map[worldBadgeKey]*ebiten.Image
+	floorPreparation   *floorPreparation
 
 	rangedPoser              rangedPoser
 	rangedSunFlame           rangedSunFlameRenderer
@@ -158,14 +161,37 @@ type Renderer struct {
 	// many core shells. The material shader batches the whole slab with 32-bit
 	// indices instead of splitting every surface into a separate draw command.
 	standeeMaterialIdx []uint32
-	// Reusable slab-surface buffers (A/B keep both crossed-tree slabs live for
-	// the interleaved arm draw).
-	standeeSurfaces  []standeeSurface
-	standeeSurfacesB []standeeSurface
-	crossedGeometry  crossedFrameGeometry
-	treeSpatial      renderSpatialIndex
-	propSpatial      renderSpatialIndex
-	loadDiagnostics  renderLoadDiagnostics
+	// Reusable slab-surface buffers: every plane of a cross drawn whole stays
+	// live for the interleaved arm draw.
+	standeeSurfaces []standeeSurface
+	// standeeEndWallScratch holds the end walls one slab draws.
+	standeeEndWallScratch []standeeEndWall
+	// standeeLayers take a fading slab with end walls before its one fade
+	// (drawStandeeFadeLayer) or a crossed plane's two readings before their
+	// mix (drawStandeeFlipBlend); standeeLayerRaster projects into them under
+	// Panini; standeeFlipSurfaces holds the mirrored reading's surfaces.
+	standeeLayers          [standeeLayerSlots]*ebiten.Image
+	standeeLayerRaster     paniniRasterizer
+	standeeFlipSurfaces    []standeeSurface
+	standeeFlipBlendShader *ebiten.Shader
+	standeeFlipBlendOpts   ebiten.DrawRectShaderOptions
+	// crossReadings holds the reading each crossed plane shows
+	// (crossPlaneReading); crossArmPlaces the order the arms of each cross
+	// last painted in, by its centre (crossArmPaintOrder).
+	crossReadings  crossMemory[crossPlaneID, crossReading]
+	crossArmPlaces crossMemory[[2]float64, crossArmPlace]
+	// One surface buffer per further plane of a cross drawn whole.
+	standeeSurfacesMore [maxCrossPlanes - 1][]standeeSurface
+	crossedGeometry     crossedFrameGeometry
+	hoverHalo           hoverHaloPass
+	goldSpriteShader    *ebiten.Shader
+	goldSprites         map[*ebiten.Image][]goldSprite // shaded copies per source frame
+	goldBySprite        map[string]float32             // spriteGoldStrength's table
+	goldBySpriteOf      *monster.MonsterYAMLConfig     // the catalog goldBySprite was built from
+	goldLook            *goldLookPack                  // graphics.gold_reflection's look, packed once
+	treeSpatial         renderSpatialIndex
+	propSpatial         renderSpatialIndex
+	loadDiagnostics     renderLoadDiagnostics
 
 	// Per-frame draw counters surfaced in the FPS overlay (perf diagnostics).
 	statTreesDrawn      int
@@ -178,7 +204,8 @@ type Renderer struct {
 	statSpritesMs float64
 	// Wall-torch corners for the current map (flag wall_torches), rebuilt on
 	// world change alongside the other per-map caches.
-	wallTorches []wallTorchPoint
+	wallTorches     []wallTorchPoint
+	wallTorchModels wallTorchModelSet
 	// teleporterTiles caches every teleporter tile on the current map (+ its glow
 	// colour), collected during precomputeFloorColorCache's per-map tile scan so
 	// drawTeleporterTileFx doesn't rescan the world each frame.
@@ -282,7 +309,7 @@ type Renderer struct {
 	treeHits []treeHitData
 	// Unified sprite buffer for sorted rendering of all sprite types
 	monsterPick    monsterPickFrame
-	hoveredMonster *monster.Monster3D
+	hover          worldHover // the one object rimmed this frame (selectWorldHover)
 	unifiedSprites []UnifiedSpriteRenderData
 	// The painter sort's keys, and the list it reorders into: the collected
 	// list and this one swap roles every frame.
@@ -307,6 +334,10 @@ type Renderer struct {
 	weaponOrbShader      *ebiten.Shader
 	spellBodyShader      *ebiten.Shader
 	zonePlumeShader      *ebiten.Shader
+	// firePlumeOpts draws every fire plume; firePlumeShape backs its
+	// BurnShape uniform (burningShape).
+	firePlumeOpts        ebiten.DrawTrianglesShaderOptions
+	firePlumeShape       [40]float32
 	fireNoise            *ebiten.Image
 	weaponBodyShader     *ebiten.Shader
 	relicMaterialShader  *ebiten.Shader
@@ -510,6 +541,7 @@ func (r *Renderer) buildTransparentSpriteCache() {
 		}
 	}
 
+	r.linkPanels(treeCache)
 	r.transparentSpritesCache = cache
 	r.treeTilesCache = treeCache
 	r.treeSpatial.rebuild(treeCache, tileSize)
@@ -777,7 +809,8 @@ func (r *Renderer) updateActiveLights() {
 	}
 
 	// Wall torches: flickering corner lights (map flag wall_torches).
-	torchRadius := wallTorchLightRadiusTiles * tile
+	torches := r.game.config.Graphics.WallTorches
+	torchRadius := torches.LightRadiusTiles * tile
 	for _, tp := range r.wallTorches {
 		dx := tp.X - camX
 		dy := tp.Y - camY
@@ -786,7 +819,7 @@ func (r *Renderer) updateActiveLights() {
 		}
 		r.activeLights = append(r.activeLights, LightSource{
 			X: tp.X, Y: tp.Y, Radius: torchRadius,
-			Intensity: wallTorchLightIntensity * wallTorchFlicker(tp.seed, r.game.worldSeconds()),
+			Intensity: torches.LightIntensity * wallTorchFlicker(tp.seed, r.game.worldSeconds()),
 		})
 	}
 
@@ -1835,6 +1868,11 @@ type treeHitData struct {
 func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileType world.TileType3D) {
 	height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, world.GetTileHeight(tileType))
 	wallTop := bottom - height
+	if !r.game.dayNightOutdoor {
+		// Under a roof a wall hides everything behind it; only under the open
+		// sky does something taller show above it. Wall top 0 is "occlude fully".
+		wallTop = 0
+	}
 	for dx := 0; dx < width; dx++ {
 		x := screenX + dx
 		if x >= 0 && x < len(r.game.depthBuffer) {
@@ -2932,6 +2970,16 @@ func (r *Renderer) getMonsterSprite(mon *monster.Monster3D) (*ebiten.Image, bool
 	return r.game.sprites.GetSprite(spriteName), false
 }
 
+// monsterStrikeProgress is how far a monster is through its attack animation,
+// 0 at rest.
+func (r *Renderer) monsterStrikeProgress(mon *monster.Monster3D) float64 {
+	if mon.AttackAnimFrames <= 0 {
+		return 0
+	}
+	total := max(1, r.game.monsterAttackAnimationDuration(mon))
+	return math.Max(0, 1-float64(mon.AttackAnimFrames)/float64(total))
+}
+
 // attackAnimFrameImage sweeps an attack animation ONCE across the strike window:
 // AttackAnimFrames counts down from MonsterAttackAnimFrames to 0, mapped to
 // frames 0..n-1. Like a TB walk cycle, the strike plays start to
@@ -2967,8 +3015,9 @@ func (r *Renderer) monsterAnimFrameImage(anim *graphics.SpriteAnimation, mon *mo
 		return anim.Frames[int(frame%int64(len(anim.Frames)))]
 	}
 	// An attack without its own sheet still holds the first walking frame.
-	// Fish and inert encounter props retain their separate presentation rules.
-	if mon.AnimateWhenIdle && mon.IsAlive() && !mon.IsInertSetPiece() && !mon.IsFish() && mon.AttackAnimFrames == 0 {
+	// Fish and scripted set pieces retain their separate presentation rules;
+	// an authored inert prop keeps its idle loop.
+	if mon.AnimateWhenIdle && mon.IsAlive() && (mon.Inert || !mon.IsInertSetPiece()) && !mon.IsFish() && mon.AttackAnimFrames == 0 {
 		frame = r.game.frameCount / period
 		return anim.Frames[int(frame%int64(len(anim.Frames)))]
 	}
@@ -3115,16 +3164,21 @@ type UnifiedSpriteRenderData struct {
 	tileX    int
 	tileY    int
 	tileType world.TileType3D
-	// Every crossed tree expands into four arm entries at every distance.
-	// The painter pass can place other objects between the far/near arms.
+	// Every crossed tile expands into one entry per arm (four for a cross) at
+	// every distance. The painter pass can place other objects between the
+	// far/near arms.
 	// treeCenterDepth remains the projection depth used to build every arm;
 	// depthPerp becomes only that arm's global sort key.
 	treeArmOnly     bool
 	treeArmIndex    int
+	treeArmOrder    int // treeArm.order
 	treeArmSlab     int
+	treeArmSide     int8 // treeArm.side
 	treeArmLo       int
 	treeArmHi       int
 	treeCenterDepth float64
+	// panelArms is non-zero on a linked-panel tile: the arms it raises.
+	panelArms panelArms
 	// Monster specific
 	monster          *monster.Monster3D
 	monsterPickIndex int  // index in this completed frame, or -1 when culled
@@ -3249,16 +3303,29 @@ func (r *Renderer) crossedTreeRenderData(td *TransparentSpriteData, camX, camY, 
 	if td == nil || r.game == nil {
 		return UnifiedSpriteRenderData{}, false
 	}
-	distance, depthPerp, ok := cullAndProject(
-		td.worldX, td.worldY,
-		camX, camY, camDirX, camDirY,
-		0, viewDistSq,
-	)
-	if !ok {
+	dx, dy := td.worldX-camX, td.worldY-camY
+	distanceSq := dx*dx + dy*dy
+	if distanceSq > viewDistSq {
 		return UnifiedSpriteRenderData{}, false
 	}
+	// An arm reaches ahead of the tile centre, so the tile stays while that
+	// reach is in front of the camera. Its size is then measured at a point
+	// pushed forward to a safe depth: the slab takes its pose from the tile and
+	// only its vertical scale from (depth, size, bottom), which any depth on
+	// the same sight line gives alike.
+	reach := r.crossReachWorld(td)
+	depthPerp := dx*camDirX + dy*camDirY
+	if depthPerp <= -reach {
+		return UnifiedSpriteRenderData{}, false
+	}
+	measureX, measureY := td.worldX, td.worldY
+	if depthPerp < reach {
+		push := reach - depthPerp
+		measureX, measureY, depthPerp = measureX+camDirX*push, measureY+camDirY*push, reach
+	}
+	distance := math.Sqrt(distanceSq)
 	screenXf, bottomF, sizeF, visible := r.game.renderHelper.CalculateEnvironmentSpriteMetricsF(
-		td.worldX, td.worldY, distance, td.tileType, 1.0,
+		measureX, measureY, math.Hypot(measureX-camX, measureY-camY), td.tileType, 1.0,
 	)
 	if !visible {
 		return UnifiedSpriteRenderData{}, false
@@ -3277,6 +3344,7 @@ func (r *Renderer) crossedTreeRenderData(td *TransparentSpriteData, camX, camY, 
 		tileX:      td.tileX,
 		tileY:      td.tileY,
 		tileType:   td.tileType,
+		panelArms:  td.panelArms,
 	}, true
 }
 
@@ -3291,7 +3359,6 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 		return sprites
 	}
 
-	const yawA, yawB = math.Pi / 4, 3 * math.Pi / 4
 	tileSize := float64(r.game.config.GetTileSize())
 	for i := start; i < end; i++ {
 		tree := sprites[i]
@@ -3299,23 +3366,25 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 			continue
 		}
 		worldX, worldY := TileCenterFromTile(tree.tileX, tree.tileY, tileSize)
-		footprint := r.spriteFootprintWorld(r.crossedProjectedWidth(tree), tree.depthPerp)
+		layout := r.crossLayoutOf(tree, r.spriteFootprintWorld(r.crossedProjectedWidth(tree), tree.depthPerp))
 		// EVERY cross splits, unconditionally: the four center-to-corner arms
 		// are disjoint in 3D, so with each arm depth-sorted globally, crosses
 		// occlude each other (and everything else) exactly. Gating the split on
 		// a nearby-overlap scan left cross-vs-cross order to one whole-entry
 		// depth key, which is wrong the moment two crowns overlap on screen.
-		arms, ok := r.crossedStandeeArms(worldX, worldY, yawA, yawB, footprint)
+		arms, count, ok := r.crossedStandeeArms(worldX, worldY, layout)
 		if !ok {
 			continue
 		}
 
 		tree.treeCenterDepth = tree.depthPerp
-		for armIndex, arm := range arms {
+		for armIndex, arm := range arms[:count] {
 			part := tree
 			part.treeArmOnly = true
 			part.treeArmIndex = armIndex
+			part.treeArmOrder = arm.order
 			part.treeArmSlab = arm.slabIdx
+			part.treeArmSide = arm.side
 			part.treeArmLo, part.treeArmHi = arm.lo, arm.hi
 			part.depthPerp = arm.depth
 			if armIndex == 0 {
@@ -3333,42 +3402,50 @@ func (s *UnifiedSpriteRenderData) paintDepth() float64 {
 	return s.depthPerp - s.paintAhead
 }
 
-func compareUnifiedSprites(a, b UnifiedSpriteRenderData) int {
-	if c := cmp.Compare(b.paintDepth(), a.paintDepth()); c != 0 {
-		return c
+// paintDepthTie is how far apart, in world pixels, two painter depths may lie
+// and still be one depth. Geometry that is level in depth (a view along a grid
+// axis, as turn-based mode always has, puts a column of tile-centred scenery
+// and the paired arms of every cross at one depth) comes out of the float
+// maths a few last bits apart, and those bits change with each camera
+// position: compared exactly, such pairs swap back and forth while the party
+// glides. Far below any visible depth difference.
+//
+// The tie is not transitive: objects strung 1e-6 apart in a chain may order
+// differently from frame to frame. Only depths that close can, and no draw
+// shows which of them is in front. Rounding depths to a grid would be
+// transitive but splits a level group whenever its float bits straddle a grid
+// line, which brings the swapping back.
+const paintDepthTie = 1e-6
+
+// comparePaintDepth orders two painter depths: negative when a is farther and
+// paints first, zero when they lie within paintDepthTie.
+func comparePaintDepth(a, b float64) int {
+	if math.Abs(a-b) <= paintDepthTie {
+		return 0
 	}
-	// Monsters pulled onto one key keep their own depth order.
-	if c := cmp.Compare(b.depthPerp, a.depthPerp); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.tileY, b.tileY); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.tileX, b.tileX); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.screenX, b.screenX); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.treeArmIndex, b.treeArmIndex)
+	return cmp.Compare(b, a)
 }
 
-// spritePaintKey is what compareUnifiedSprites reads of a sprite, with its
-// place in the collected list.
+// spritePaintKey is what the painter order reads of a sprite, with its place
+// in the collected list.
 type spritePaintKey struct {
 	paint, depth               float64
 	tileY, tileX, screenX, arm int
 	index                      int
 }
 
-// compareSpritePaintKeys orders keys as compareUnifiedSprites orders their
-// sprites; the place in the list settles what that leaves equal, as a stable
-// sort would.
+// compareSpritePaintKeys is the painter order, far to near. What the depths
+// leave equal is settled by the tile, the screen column, the arm's order in
+// its cross (treeArm.order) and the place in the list. A move without a turn
+// reverses none of them, since two objects at one depth keep their
+// left-to-right order - but for the level arms of a cross, which change
+// places once the camera has passed dead ahead of it.
 func compareSpritePaintKeys(a, b spritePaintKey) int {
-	if c := cmp.Compare(b.paint, a.paint); c != 0 {
+	if c := comparePaintDepth(a.paint, b.paint); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(b.depth, a.depth); c != 0 {
+	// Monsters pulled onto one key keep their own depth order.
+	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(a.tileY, b.tileY); c != 0 {
@@ -3386,15 +3463,15 @@ func compareSpritePaintKeys(a, b spritePaintKey) int {
 	return cmp.Compare(a.index, b.index)
 }
 
-// sortSpritesForPainting returns the sprites back to front, in the order a
-// stable sort by compareUnifiedSprites gives. It sorts small keys and moves
-// each sprite record once: a record is several hundred bytes, and the sort
-// used to copy two per comparison.
+// sortSpritesForPainting returns the sprites back to front by
+// compareSpritePaintKeys. It sorts small keys and moves each sprite record
+// once: a record is several hundred bytes, and the sort used to copy two per
+// comparison.
 func (r *Renderer) sortSpritesForPainting(sprites []UnifiedSpriteRenderData) []UnifiedSpriteRenderData {
 	keys := r.spritePaintKeys[:0]
 	for i := range sprites {
 		s := &sprites[i]
-		keys = append(keys, spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmIndex, i})
+		keys = append(keys, spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmOrder, i})
 	}
 	slices.SortFunc(keys, compareSpritePaintKeys)
 	sorted := r.sortedSprites[:0]
@@ -3428,7 +3505,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// Get player's current tile for sprite culling
 	playerTileX, playerTileY := r.game.GetPlayerTilePosition()
 	tileSize := float64(r.game.config.GetTileSize())
-	minDistSq := tileSize * tileSize
+	fadeEnd := r.game.config.Graphics.WalkablePropFade.ToTiles * tileSize
 
 	// 1. Collect transparent environment sprites (ferns, mushrooms)
 	if world.GlobalTileManager != nil {
@@ -3443,20 +3520,19 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			if !wallMounted && spriteData.tileX == playerTileX && spriteData.tileY == playerTileY {
 				continue
 			}
-			near := minDistSq
-			// SOLID props never near-cull: the party cannot stand ON them, only
-			// right against them - and an impassable object that vanishes at
-			// point-blank reads as an invisible wall (the planks pile). Walkable
-			// greenery keeps the cull so it doesn't smear across the screen.
-			if world.GlobalTileManager != nil && world.GlobalTileManager.IsSolid(spriteData.tileType) {
-				near = 0
+			// Walkable scenery has faded out by fadeEnd and is culled there, so it
+			// never smears across the screen. Solid and wall-mounted props never
+			// near-cull: an impassable object that vanishes at point-blank reads
+			// as an invisible wall (the planks pile).
+			near := 0.0
+			if walkablePropFades(spriteData.tileType) {
+				near = fadeEnd * fadeEnd
 			}
 			// Wall-mounted decorations are drawn on the adjacent wall (wallStickPose),
 			// so cull/size from there - the tile centre culls when you stand on it.
 			// Same effective-position rule as npcEffectivePos.
 			ex, ey := spriteData.worldX, spriteData.worldY
 			if wallMounted {
-				near = 0
 				if r.game.config.Graphics.Standee.Enabled {
 					if wx, wy, _, ok := r.game.wallStickPose(ex, ey); ok {
 						ex, ey = wx, wy
@@ -3548,7 +3624,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		// No NEAR cull (unlike other standees): a tree must stay visible when
 		// the player walks right up to it. Only the far view-distance cull
-		// applies; depthPerp<=0 drops trees behind the camera.
+		// applies, and a tile whose arms all lie behind the camera drops.
 		tree, ok := r.crossedTreeRenderData(td, camX, camY, camDirX, camDirY, viewDistSq)
 		if !ok {
 			continue
@@ -3576,7 +3652,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			continue
 		}
 		r.game.measureMonsterBody(mon)
-		bottomF = visualAnchorFor(mon).bottom(r.game, depthPerp, bottomF, sizeF)
+		bottomF = visualAnchorFor(mon).bottom(r.game, depthPerp, bottomF, sizeF, screenXf)
 
 		var sprite *ebiten.Image
 		var flip, artFacesLeft bool
@@ -3759,9 +3835,9 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		})
 	}
 
-	// 6. Collect wall torches so their flames depth-sort against billboards
+	// 6. Collect wall torches so their glow depth-sorts against billboards
 	// and standees (the effects pass only tests the WALL depth buffer, which
-	// let flames shine through trees and tokens).
+	// let it shine through trees and tokens). The torch itself is a world mesh.
 	for ti := range r.wallTorches {
 		tp := &r.wallTorches[ti]
 		_, depthPerp, ok := cullAndProject(tp.X, tp.Y, camX, camY, camDirX, camDirY, 0, viewDistSq)
@@ -3789,12 +3865,12 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectTileCurtains(sprites)
 
 	// Sort all sprites by depth (back to front). Depth ties are REAL and
-	// common: a row of trees seen head-on at range collapses to identical
-	// depthPerp (the per-tile difference underflows float64), and an unstable
-	// order there reshuffles every frame - overlapping crossed standees
-	// flicker and a distant treeline visibly shudders as silhouettes
-	// alternate. Tie-break by stable identity, with the collected order
-	// covering identity-less entries (monsters, NPCs).
+	// common: a view along a grid axis puts rows of scenery and the paired
+	// arms of every cross at one depth, a few float bits apart that change
+	// with the camera (paintDepthTie). Ordered by those bits, overlapping
+	// crosses flicker and a treeline shudders. Ties break by stable identity,
+	// with the collected order covering identity-less entries (monsters, NPCs);
+	// the level arms of one cross by how they turn to the camera (treeArm.order).
 	sprites = r.sortSpritesForPainting(sprites)
 
 	// Update buffer for next frame
@@ -3812,7 +3888,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.monsterPick.hits = append(r.monsterPick.hits, hit)
 		}
 	}
-	r.selectMonsterHover()
+	r.selectWorldHover()
 
 	// Render all sprites in sorted order
 	for _, s := range sprites {
@@ -3844,7 +3920,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.drawUnifiedNPCSprite(screen, s)
 		case SpriteTypeWallTorch:
 			if s.tileX >= 0 && s.tileX < len(r.wallTorches) {
-				r.drawWallTorchFlame(screen, r.wallTorches[s.tileX])
+				r.drawWallTorchGlow(screen, r.wallTorches[s.tileX])
 			}
 		case SpriteTypeGroundContainer:
 			r.drawUnifiedGroundContainerSprite(screen, s)
@@ -3896,13 +3972,55 @@ func (r *Renderer) stampActorDepth(s UnifiedSpriteRenderData) {
 }
 
 // spriteDepthBufferVisible returns true if the sprite's screen-X span has at
-// least one pixel where the sprite is in front of the wall depth buffer.
-// Shared by all the floor-anchored sprite drawers (env / loot bag / chest).
+// least one column where the sprite is in front of the wall depth buffer.
+// For sprites drawn whole (flat billboards, effects): they cannot be clipped
+// at a wall's top, so a wall in every column hides them.
 func (r *Renderer) spriteDepthBufferVisible(s UnifiedSpriteRenderData) bool {
+	return r.spriteShowsPastWalls(s, math.Inf(1))
+}
+
+// standeeShowsPastWalls reports whether walls leave any of a standee to draw.
+// A wall hides only what stands behind it and below its top: a standee is
+// clipped per pixel (standeeClipSample), so it also shows in a column where
+// it rises above the wall - a fountain behind a house.
+func (r *Renderer) standeeShowsPastWalls(s UnifiedSpriteRenderData) bool {
+	return r.spriteShowsPastWalls(s, standeeTop(s))
+}
+
+// tokenShowsPastWalls is the wall test for anything drawn as a standee token
+// when standees are on and as a whole flat sprite otherwise.
+func (r *Renderer) tokenShowsPastWalls(s UnifiedSpriteRenderData) bool {
+	if r.game.config.Graphics.Standee.Enabled {
+		return r.standeeShowsPastWalls(s)
+	}
+	return r.spriteDepthBufferVisible(s)
+}
+
+// standeeTop is the screen row no pixel of the standee rises above: its frame
+// top, or for art taller than wide the top of a monument drawn at the art's
+// own height (drawLandmarkStandee).
+func standeeTop(s UnifiedSpriteRenderData) float64 {
+	if s.sizeF <= 0 {
+		return float64(s.screenY)
+	}
+	height := s.sizeF
+	if s.sprite != nil {
+		if b := s.sprite.Bounds(); b.Dy() > b.Dx() {
+			height = standeeHeightForWidth(s.sizeF, b.Dx(), b.Dy())
+		}
+	}
+	return s.bottomF - height
+}
+
+// spriteShowsPastWalls: some column of the sprite's span has it in front of
+// the wall, or has its top row above that wall's top.
+func (r *Renderer) spriteShowsPastWalls(s UnifiedSpriteRenderData, top float64) bool {
 	screenXF, sizeF := s.screenXF, s.sizeF
 	if sizeF <= 0 {
 		screenXF, sizeF = float64(s.screenX), float64(s.spriteSize)
 	}
+	wallTops := r.game.wallTopBuffer
+	top = math.Max(top, 0) // a wall top of 0 hides everything, a sprite reaching past the screen top too
 	left := int(math.Floor(screenXF - sizeF/2))
 	right := int(math.Ceil(screenXF + sizeF/2))
 	if left < 0 {
@@ -3912,7 +4030,7 @@ func (r *Renderer) spriteDepthBufferVisible(s UnifiedSpriteRenderData) bool {
 		right = len(r.game.depthBuffer) - 1
 	}
 	for x := left; x <= right; x++ {
-		if s.depthPerp < r.game.depthBuffer[x] {
+		if s.depthPerp < r.game.depthBuffer[x] || x < len(wallTops) && top < wallTops[x] {
 			return true
 		}
 	}
@@ -3952,17 +4070,6 @@ func (r *Renderer) drawTintedSpriteF(screen *ebiten.Image, sprite *ebiten.Image,
 	worldDrawImage(screen, sprite, opts)
 }
 
-// hoverHighlightTint is the soft yellow overlay drawn on pickup-range
-// sprites (ground containers) when the cursor is over them.
-var hoverHighlightTint = [4]float32{1.0, 0.95, 0.6, 0.6}
-
-// standeeHoverBoost brightens a standee token (container or NPC) while the
-// cursor is over it. The billboard overlay/edge-glow trick doesn't map onto
-// the token mesh: a flat silhouette halo neither turns with the token's yaw
-// nor matches its foreshortened outline, so on tokens the hover cue is the
-// token itself lighting up.
-const standeeHoverBoost = 1.4
-
 // drawUnifiedGroundContainerSprite draws a ground container (loot bag or
 // treasure chest) as a slowly spinning standee token (falling back to a
 // billboard when standee mode is off). A loot bag holding items shows its
@@ -3970,54 +4077,46 @@ const standeeHoverBoost = 1.4
 // runtime recolor); a gold-only bag shows the plain gold pile, chests their
 // chest art.
 func (r *Renderer) drawUnifiedGroundContainerSprite(screen *ebiten.Image, s UnifiedSpriteRenderData) {
-	if !r.spriteDepthBufferVisible(s) || s.groundContainer == nil {
+	if !r.tokenShowsPastWalls(s) || s.groundContainer == nil {
 		return
 	}
 	c := s.groundContainer
 	spriteName := c.effectiveSprite()
-
-	pickupRange := r.game.groundContainerPickupRange()
-	hovered := false
-	if r.game.worldClickAllowed() && s.distance <= pickupRange && !c.hop.active(r.game.frameCount) {
-		mouseX, mouseY := r.game.worldCursorPosition()
-		info := GroundContainerRenderInfo{
-			ScreenX:    s.screenX,
-			ScreenY:    s.screenY,
-			SpriteSize: s.spriteSize,
-			Distance:   s.distance,
-			Visible:    true,
-		}
-		hovered = r.game.groundContainerHitTestFromInfo(info, spriteName, mouseX, mouseY, pickupRange)
-	}
+	hovered := c == r.hover.container
 
 	brightness := r.calculateBrightnessWithTorchLight(c.X, c.Y, s.distance)
 	b := float32(brightness)
 
+	halo := r.game.config.Graphics.ContainerHoverHalo
+
 	// Standee: draw as a wooden token spinning idly in place (same path as
 	// scenery/NPC tokens), positioned by the band fan so a pile of bags on one
-	// tile reads as several. A brightness bump is the hover cue in this path.
+	// tile reads as several.
 	if r.game.config.Graphics.Standee.Enabled {
-		sb := b
-		if hovered {
-			sb = b * standeeHoverBoost
-		}
 		ox, oy := r.game.groundContainerRenderOffset(c)
 		phase := auraHash(int(c.X), int(c.Y), 0, 0) * 2 * math.Pi
 		yaw := standeeStaticYaw + phase + containerSpinDegSec*math.Pi/180*r.game.worldSeconds()
 		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("container", spriteName), s.sprite, false)
-		if r.drawStandeeSprite(screen, s.sprite, key, c.X+ox, c.Y+oy, yaw,
-			s.depthPerp, s.sizeF, s.bottomF, sb, sb, sb, true, false, 0, 0) {
+		draw := func(dst *ebiten.Image, br float32) bool {
+			return r.drawStandeeSprite(dst, s.sprite, key, c.X+ox, c.Y+oy, yaw,
+				s.depthPerp, s.sizeF, s.bottomF, br, br, br, true, false, 0, 0, goldMaterial{})
+		}
+		if draw(screen, b) {
+			if hovered {
+				r.drawHoverHalo(screen, halo, c, nil, hoverHaloColumns{}, func(mask *ebiten.Image) { draw(mask, 1) })
+			}
 			return
 		}
 	}
 
 	// Billboard fallback (standee off or off-screen).
-	drawLeftF := s.screenXF - s.sizeF/2
-	drawTopF := s.bottomF - s.sizeF
-	r.drawTintedSpriteF(screen, s.sprite, drawLeftF, drawTopF, s.sizeF, false, b, b, b, 1.0)
+	left, top := s.screenXF-s.sizeF/2, s.bottomF-s.sizeF
+	r.drawTintedSpriteF(screen, s.sprite, left, top, s.sizeF, false, b, b, b, 1.0)
 	if hovered {
-		r.drawTintedSpriteF(screen, s.sprite, drawLeftF, drawTopF, s.sizeF, false,
-			hoverHighlightTint[0], hoverHighlightTint[1], hoverHighlightTint[2], hoverHighlightTint[3])
+		flat := &hoverHaloFlat{left: left, top: top, right: left + s.sizeF, bottom: s.bottomF, depth: s.depthPerp}
+		r.drawHoverHalo(screen, halo, c, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
+			r.drawTintedSpriteF(mask, s.sprite, left, top, s.sizeF, false, 1, 1, 1, 1)
+		})
 	}
 }
 
@@ -4036,16 +4135,30 @@ func (r *Renderer) smoothYaw(st standeeEnvYawState, seen bool, target, speed flo
 	return st
 }
 
+// walkablePropFades: scenery the party walks through. Solid props are never
+// walked through and wall-mounted ones are drawn on their wall.
+func walkablePropFades(tileType world.TileType3D) bool {
+	tiles := world.GlobalTileManager
+	return tiles != nil && !tiles.IsSolid(tileType) && !tiles.IsWallMounted(tileType)
+}
+
 // drawUnifiedEnvironmentSprite draws an environment sprite from unified data
 func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedSpriteRenderData) {
 	tileSize := float64(r.game.config.GetTileSize())
 	worldX, worldY := TileCenterFromTile(s.tileX, s.tileY, tileSize)
 	distance := Distance(worldX, worldY, r.game.camera.X, r.game.camera.Y)
+	opacity := 1.0
+	if walkablePropFades(s.tileType) {
+		opacity = r.game.config.Graphics.WalkablePropFade.Opacity(distance / tileSize)
+		if opacity <= 0 {
+			return // faded out: the near cull keeps tiles exactly to_tiles away
+		}
+	}
 	if isFireflySwarmTile(s.tileType) {
 		if !r.spriteDepthBufferVisible(s) {
 			return
 		}
-		r.drawFireflySwarmEffect(screen, s, distance)
+		r.drawFireflySwarmEffect(screen, s, opacity)
 		return
 	}
 	if s.sprite == nil {
@@ -4085,7 +4198,7 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		// bypass it just like wall-mounted NPCs: their anchor is coplanar with
 		// the backing wall, so only drawWallStandee's per-column test can
 		// distinguish that wall from a true foreground occluder.
-		if !r.spriteDepthBufferVisible(s) {
+		if !r.standeeShowsPastWalls(s) {
 			return
 		}
 		yaw := standeeStaticYaw
@@ -4125,7 +4238,7 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		// (short grass tuft wearing the tall variant's silhouette).
 		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("tile", name), frame, false)
 		if r.drawStandeeSprite(screen, frame, key, worldX, worldY, yaw,
-			s.depthPerp, s.sizeF, s.bottomF, b, b, b, true, false, 0, 0) {
+			s.depthPerp, s.sizeF, s.bottomF, b, b, b, true, false, 0, float32(1-opacity), goldMaterial{}) {
 			return
 		}
 	}
@@ -4133,13 +4246,15 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		return
 	}
 
-	r.drawTintedSpriteF(screen, frame, s.screenXF-s.sizeF/2, s.bottomF-s.sizeF, s.sizeF, false, b, b, b, 1.0)
+	// ColorScale applies to premultiplied colour: a fade scales all four.
+	fade := float32(opacity)
+	r.drawTintedSpriteF(screen, frame, s.screenXF-s.sizeF/2, s.bottomF-s.sizeF, s.sizeF, false, b*fade, b*fade, b*fade, fade)
 }
 
 // prepareMonsterPick computes the pose once, before hover selection and draw.
 // Input keeps the completed frame; hover uses this frame's camera and geometry.
 func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit, bool) {
-	if !r.spriteDepthBufferVisible(s) || s.sprite == nil {
+	if !r.tokenShowsPastWalls(s) || s.sprite == nil {
 		return monsterPickHit{}, false
 	}
 	// drawAllSpritesSorted always stamps the visual position (true or pulled).
@@ -4236,15 +4351,23 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 		gg = br * (1 - 0.75*f)
 		bb = br * (1 - 0.75*f)
 	}
-	if s.monster == r.hoveredMonster {
-		rr *= standeeHoverBoost
-		gg *= standeeHoverBoost
-		bb *= standeeHoverBoost
-	}
 
-	r.drawMob(screen, s, mobFrame{sprite: h.sprite, key: s.monster.Key, standee: h.standee,
+	frame := mobFrame{sprite: h.sprite, key: s.monster.Key, standee: h.standee,
 		x: h.p0x + h.dx/2, y: h.p0y + h.dy/2, yaw: s.monster.StandeeYaw, left: drawLeftF, top: screenYF,
-		mirror: h.flipped, rr: rr, gg: gg, bb: bb})
+		mirror: h.flipped, rr: rr, gg: gg, bb: bb, gleam: r.monsterGleam(s.monster, renderX, renderY)}
+	r.drawMob(screen, s, frame)
+	// The hover cue is a rim: the monster keeps its own colours.
+	if s.monster == r.hover.monster {
+		var flat *hoverHaloFlat
+		if !h.standee {
+			flat = &hoverHaloFlat{left: h.left, top: h.top, right: h.left + h.size, bottom: h.bottom, depth: s.depthPerp}
+		}
+		silhouette := frame
+		silhouette.rr, silhouette.gg, silhouette.bb, silhouette.fade = 1, 1, 1, 0
+		r.drawHoverHalo(screen, r.game.config.Graphics.Monster.HoverHalo, s.monster, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
+			r.drawMob(mask, s, silhouette)
+		})
+	}
 	r.drawMonsterStatusFX(screen, s, screenY)
 }
 
@@ -4258,6 +4381,7 @@ type mobFrame struct {
 	mirror     bool
 	rr, gg, bb float32
 	fade       float32 // 0 = opaque
+	gleam      float64 // gold gleam phase, in passes across the body
 }
 
 // drawMob paints a mob frame at s's depth and size: the token, or the flat
@@ -4267,12 +4391,13 @@ func (r *Renderer) drawMob(screen *ebiten.Image, s UnifiedSpriteRenderData, f mo
 	if f.standee {
 		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("mob", f.key), f.sprite, true)
 		r.drawStandeeSprite(screen, f.sprite, key, f.x, f.y, f.yaw, s.depthPerp, s.sizeF, s.bottomF,
-			f.rr, f.gg, f.bb, false, f.mirror, 0, f.fade)
+			f.rr, f.gg, f.bb, false, f.mirror, 0, f.fade, r.mobGold(s, f))
 		return
 	}
 	// ColorScale applies to premultiplied colour: a fade scales all four.
 	alpha := 1 - f.fade
-	r.drawTintedSpriteF(screen, f.sprite, f.left, f.top, s.sizeF, f.mirror, f.rr*alpha, f.gg*alpha, f.bb*alpha, alpha)
+	sprite := r.goldSpriteFrame(f.sprite, monsterGoldStrength(f.key), f.mirror)
+	r.drawTintedSpriteF(screen, sprite, f.left, f.top, s.sizeF, f.mirror, f.rr*alpha, f.gg*alpha, f.bb*alpha, alpha)
 }
 
 // drawMonsterStatusFX overlays a monster's status indicators (stun stars,
@@ -4287,16 +4412,14 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 	r.drawMonsterHeadBadges(screen, s, screenY, v)
 	r.drawAdditionalMonsterStatusFX(screen, s, screenY, v)
 	r.drawMonsterSpellVisuals(screen, s, screenY)
-	// Head-anchored glyphs hide behind terrain like the head badges, and each
-	// monster runs its own phase.
-	if r.monsterAnchorVisible(s) {
-		phase := float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
-		if s.monster.Stun.Active() {
-			r.drawMonsterStunStars(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), phase)
-		}
-		if s.monster.PoisonedFramesRemaining > 0 {
-			r.drawMonsterPoisonBubbles(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), phase)
-		}
+	// Glyphs hide behind terrain like the head badges, and each monster runs
+	// its own phase.
+	phase := float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
+	if s.monster.Stun.Active() {
+		r.drawMonsterStunStars(screen, s, float64(screenY), phase)
+	}
+	if s.monster.PoisonedFramesRemaining > 0 {
+		r.drawMonsterPoisonBubbles(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), s.depthPerp, phase)
 	}
 	if s.monster.BurnFramesRemaining > 0 {
 		r.drawMonsterBurnFlames(screen, s)
@@ -4308,11 +4431,12 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 const poisonBubbleSeconds = 0.6
 
 // drawMonsterPoisonBubbles rises a column of small green bubbles past a
-// poisoned monster - the world-space sibling of the character HUD's
-// drawCardPoisonBubbles (ui_hud.go).
-func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, phase float64) {
+// poisoned monster at depth - the world-space sibling of the character HUD's
+// drawCardPoisonBubbles (ui_hud.go). They rise from the feet, so each bubble
+// takes its own wall test: behind a low wall only those above its top show.
+func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, depth, phase float64) {
 	r.statusGlyphs.reset()
-	defer r.statusGlyphs.flush(screen)
+	defer r.statusGlyphs.flushWorld(screen)
 	t := r.game.worldSeconds() + phase
 	const n = 6
 	w := spriteSize * 0.5
@@ -4326,7 +4450,10 @@ func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY,
 			continue
 		}
 		rad := float32(spriteSize * (0.015 + 0.02*phase)) // swells as it rises
-		r.statusGlyphs.circle(bx, by, float64(rad), color.RGBA{70, 210, 90, a})
+		if !r.cueSpanVisible(depth, bx, 2*float64(rad), by+float64(rad), false) {
+			continue
+		}
+		r.statusGlyphs.quad(bx, by, float64(rad), float64(rad), 1, 0, statusShapeBubble, color.RGBA{70, 210, 90, a})
 	}
 }
 
@@ -4337,19 +4464,9 @@ func (r *Renderer) drawMonsterBurnFlames(screen *ebiten.Image, s UnifiedSpriteRe
 	tile := float64(r.game.config.GetTileSize())
 	maxDepth := monsterFlameMaxDepth(tile)
 	salt := monsterFXSalt(s.monster.ID)
-	rx, ry := -math.Sin(r.game.camera.Angle), math.Cos(r.game.camera.Angle)
-	for i := 0; i < monsterFlameColumns; i++ {
-		off := ((float64(i)+0.5)/float64(monsterFlameColumns) - 0.5) * tile * .5
-		r.drawFirePlume(screen, s.monsterRenderX+rx*off, s.monsterRenderY+ry*off,
-			.16, auraRiseFraction*monsterFlameRiseMultiplier, maxDepth, flameBaseAlpha,
-			flameCoreColor, salt, i, firePlumeTongues)
-	}
-}
-
-// monsterAnchorVisible: the monster's screen column shows it in front of the
-// terrain - the gate for every glyph anchored on its sprite.
-func (r *Renderer) monsterAnchorVisible(s UnifiedSpriteRenderData) bool {
-	return s.screenX >= 0 && s.screenX < len(r.game.depthBuffer) && s.depthPerp < r.game.depthBuffer[s.screenX]
+	r.drawFirePlume(screen, s.monsterRenderX, s.monsterRenderY,
+		monsterFlameHalfWidth, auraRiseFraction*monsterFlameRiseMultiplier, maxDepth, flameBaseAlpha,
+		flameCoreColor, salt, 0, firePlumeBurning)
 }
 
 // fxSaltSeconds is one step of a monsterFXSalt phase offset: one tick of the
@@ -4385,21 +4502,25 @@ func stunStarRingGeometry(proj paniniProjection, centerX, topY, spriteSize float
 // drawMonsterStunStars wheels a ring of twinkling four-point stars above a
 // stunned monster - the world-space sibling of the character HUD's
 // drawCardStunStars (ui_hud.go), same visual, anchored over a monster sprite
-// instead of a portrait card.
-func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, centerX, topY, spriteSize, phase float64) {
-	r.statusGlyphs.reset()
-	defer r.statusGlyphs.flush(screen)
+// instead of a portrait card. The ring hides behind a wall reaching above its
+// lowest row.
+func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRenderData, topY, phase float64) {
+	centerX, spriteSize := float64(s.screenX), float64(s.spriteSize)
 	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, topY, spriteSize)
-	stunStarGlyphs(r.game.worldSeconds()+phase, centerX, cy, rx, ry, spriteSize*0.02, spriteSize*0.03,
-		r.statusGlyphs.line, r.statusGlyphs.circle)
+	armBase, armTwinkle := spriteSize*0.02, spriteSize*0.03
+	arm := armBase + armTwinkle // a star's longest reach past the ring
+	if !r.cueSpanVisible(s.depthPerp, centerX, 2*(rx+arm), cy+ry+arm, false) {
+		return
+	}
+	r.statusGlyphs.reset()
+	defer r.statusGlyphs.flushWorld(screen)
+	r.statusGlyphs.stunStars(r.game.worldSeconds()+phase, centerX, cy, rx, ry, armBase, armTwinkle)
 }
 
-// stunStarGlyphs is the dazed ring the portrait card and the world share:
+// stunStars is the dazed ring the portrait card and the world share:
 // five four-point stars orbit the ellipse at time t (seconds), each twinkling on its
-// own phase with a faint diagonal sparkle. line and dot draw in the caller's
-// primitives.
-func stunStarGlyphs(t, cx, cy, rx, ry, armBase, armTwinkle float64,
-	line func(x0, y0, x1, y1, width float64, c color.RGBA), dot func(x, y, radius float64, c color.RGBA)) {
+// own phase with a faint diagonal sparkle.
+func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, armBase, armTwinkle float64) {
 	const n = 5
 	for k := 0; k < n; k++ {
 		ang := t*7.2 + 2*math.Pi*float64(k)/float64(n)
@@ -4409,49 +4530,57 @@ func stunStarGlyphs(t, cx, cy, rx, ry, armBase, armTwinkle float64,
 		a := uint8(120 + 135*tw)
 		arm := armBase + armTwinkle*tw
 		col := color.RGBA{255, 240, 120, a}
-		line(sx-arm, sy, sx+arm, sy, 1.5, col)
-		line(sx, sy-arm, sx, sy+arm, 1.5, col)
-		d := arm * 0.6
-		spark := color.RGBA{255, 255, 200, uint8(a / 2)}
-		line(sx-d, sy-d, sx+d, sy+d, 1, spark)
-		line(sx-d, sy+d, sx+d, sy-d, 1, spark)
-		dot(sx, sy, 1.2, color.RGBA{255, 255, 230, a})
+		b.quad(sx, sy, arm, arm, 1, 0, statusShapeStar, col)
 	}
 }
 
 // drawUnifiedNPCSprite draws an NPC sprite from unified data
 func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRenderData) {
 	sprite, _, _ := r.selectNPCIdleSpriteFrame(s.sprite, r.game.frameCount)
-	// One source of truth for how this NPC renders (shared with the map editor).
-	cat := npcRenderCatOf(s.npc)
 	npcName := r.game.activityNPCSprite(s.npc)
-	npcKeyName := r.prefixedStandeeKeyName("npc", npcName)
-	visibleInRayDepth := r.spriteDepthBufferVisible(s)
-	if cat == catNPC && visibleInRayDepth {
+	t := npcToken{
+		s:       s,
+		sprite:  sprite,
+		cat:     npcRenderCatOf(s.npc), // shared with the map editor
+		name:    npcName,
+		keyName: r.prefixedStandeeKeyName("npc", npcName),
+		visible: r.tokenShowsPastWalls(s),
+	}
+	if t.cat == catNPC && t.visible {
 		r.stampActorDepth(s)
 	}
 
 	distance := Distance(s.npc.X, s.npc.Y, r.game.camera.X, r.game.camera.Y)
 	br := float32(r.calculateBrightnessWithTorchLight(s.npc.X, s.npc.Y, distance))
+	flat, cols, drew := r.drawNPCToken(screen, &t, br, false)
 
-	// Hover cue on clickable NPCs. Same hit-test as the click path, so
-	// wall-mounted standees highlight where they are actually drawn, not at
-	// their tile centre. HOW the cue renders depends on the draw path: standee
-	// tokens light up (standeeHoverBoost - a flat silhouette halo would neither
-	// turn with the token's yaw nor match its foreshortened outline); the
-	// billboard fallback keeps the silhouette edge glow drawn behind the sprite.
-	hovered := false
-	if r.game.worldClickAllowed() {
-		ex, ey := r.game.npcEffectivePos(s.npc)
-		if dist := Distance(ex, ey, r.game.camera.X, r.game.camera.Y); dist <= InteractionDistance && r.game.npcTakesInteraction(s.npc) {
-			mouseX, mouseY := r.game.worldCursorPosition()
-			hovered = r.game.npcScreenHitTest(s.npc, ex, ey, mouseX, mouseY)
-		}
+	// The hover cue: the glowing rim, on the NPC a click would open.
+	if drew && s.npc == r.hover.npc {
+		r.drawHoverHalo(screen, r.game.config.Graphics.NPC.HoverHalo, s.npc, flat, cols, func(mask *ebiten.Image) {
+			r.drawNPCToken(mask, &t, 1, true)
+		})
 	}
-	sb := br
-	if hovered {
-		sb = br * standeeHoverBoost
-	}
+}
+
+// npcToken is an NPC's draw state resolved once a frame: the screen draw and
+// the hover mask's draw share it.
+type npcToken struct {
+	s             UnifiedSpriteRenderData
+	sprite        *ebiten.Image
+	cat           npcRenderCat
+	name, keyName string
+	visible       bool
+	// yaw is the free-standing token's turn, eased once a frame (yawSet).
+	yaw    float64
+	yawSet bool
+}
+
+// drawNPCToken draws t onto dst at brightness br. The hover mask's draw
+// (mask) skips the crystal shimmer and takes a facade whole. It reports
+// whether the token was drawn and what its hover rim needs: the extent of a
+// token no slab draws, and a facade segment's rim columns.
+func (r *Renderer) drawNPCToken(dst *ebiten.Image, t *npcToken, br float32, mask bool) (flat *hoverHaloFlat, cols hoverHaloColumns, drew bool) {
+	s, sprite, cat, npcKeyName := t.s, t.sprite, t.cat, t.keyName
 
 	// Standee mode: animated NPCs (people) slowly turn to face the party, like
 	// figures attending to a visitor; static objects (statues, valves,
@@ -4472,8 +4601,8 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 			if wx, wy, wyaw, ok := r.game.wallStickPose(s.npc.X, s.npc.Y); ok {
 				wkey := makeStandeeCoreKey(npcKeyName, sprite, false)
 				// Full NPC gates stay floor-anchored (bottom at the tile's floor).
-				r.drawWallStandee(screen, sprite, wkey, wx, wy, wyaw, s.depthPerp, s.sizeF, s.bottomF, sb, 0, wallMountedDepthAllowanceWorld(r.game.config.GetTileSize(), r.game.config.Graphics.Standee.ThicknessTiles), true)
-				return
+				drew = r.drawWallStandee(dst, sprite, wkey, wx, wy, wyaw, s.depthPerp, s.sizeF, s.bottomF, br, 0, wallMountedDepthAllowanceWorld(r.game.config.GetTileSize(), r.game.config.Graphics.Standee.ThicknessTiles), true)
+				return nil, cols, drew
 			}
 		}
 		// Closed door: a slab centered on the doorway tile, spanning the two
@@ -4519,10 +4648,11 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 				// Whole-pixel height/bottom quantization would make the
 				// facade bob 1px up and down while the camera approaches.
 				bhF, bBottomF := r.game.renderHelper.CalculateWallDimensionsWithHeightF(centerDepth, heightTiles)
-				slab, okSlab := r.prepareStandeeSlab(sprite, wkey, bx, by, byaw, centerDepth, bhF, bBottomF, sb, sb, sb, true, false, span, r.standeeSurfaces[:0], -1)
+				slab, okSlab := r.prepareStandeeSlab(sprite, wkey, bx, by, byaw, centerDepth, bhF, bBottomF, br, br, br, true, false, span, r.standeeSurfaces[:0], -1)
 				if okSlab {
 					// Column-clip the shared slab to THIS entry's footprint tile
-					// (the painter sort placed the segment at its own tile depth).
+					// (the painter sort placed the segment at its own tile depth);
+					// an end segment also keeps what lies past its outer end.
 					// A boundary behind the camera plane is CLAMPED to just in
 					// front of it along the segment edge - never widened to the
 					// whole facade, which would re-break the per-segment sort.
@@ -4534,6 +4664,12 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 						dirX, dirY := math.Cos(byaw), math.Sin(byaw)
 						e1x, e1y := c[0]-dirX*ts/2, c[1]-dirY*ts/2
 						e2x, e2y := c[0]+dirX*ts/2, c[1]+dirY*ts/2
+						// An end segment owns all the facade past its outer
+						// end (the farther from the centre): the slab's ends
+						// stick out past the centre line by its thickness.
+						end := s.buildingSegment == 0 || s.buildingSegment == len(tiles)-1
+						outer1 := end && math.Hypot(e1x-bx, e1y-by) > math.Hypot(e2x-bx, e2y-by)
+						outer2 := end && !outer1
 						depthOf := func(x, y float64) float64 { return (x-cam.X)*camDX + (y-cam.Y)*camDY }
 						const nearEps = 1.0 // world px in front of the camera plane
 						d1, d2 := depthOf(e1x, e1y), depthOf(e2x, e2y)
@@ -4549,16 +4685,32 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 							x2, _, ok2 := r.game.renderHelper.projectToScreenX(e2x, e2y)
 							if ok1 && ok2 {
 								if x1 > x2 {
-									x1, x2 = x2, x1
+									x1, x2, outer1, outer2 = x2, x1, outer2, outer1
 								}
-								r.drawStandeeSlabColumns(screen, slab, x1, x2)
-								r.drawFacadeCrystalShimmer(screen, s.npc, slab, x1, x2)
+								// The segment draws, shimmers and rims its own
+								// columns [x1,x2) - a neighbour owns x2, and one
+								// wholly off-screen draws nothing; the whole
+								// facade masks the rim, so no seam rims a cut.
+								drew = true
+								cols = hoverHaloColumns{lo: x1, hi: x2 - 1, set: true}
+								if outer1 {
+									cols.lo = math.MinInt
+								}
+								if outer2 {
+									cols.hi = math.MaxInt
+								}
+								if mask {
+									r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
+								} else {
+									r.drawStandeeSlabColumns(dst, slab, cols.lo, cols.hi)
+									r.drawFacadeCrystalShimmer(dst, s.npc, slab, cols.lo, cols.hi)
+								}
 							}
 						}
 					}
 				}
 				r.standeeSurfaces = slab.surfaces[:0]
-				return
+				return nil, cols, drew
 			}
 		}
 		if cat == catDoor {
@@ -4575,68 +4727,64 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 				// down while the camera approaches (walls hide it - each column
 				// creeps alone; a single sprite hops as one piece).
 				doorHF, doorBottomF := r.game.renderHelper.CalculateWallDimensionsWithHeightF(s.depthPerp, 1.0)
-				r.drawWallStandee(screen, sprite, wkey, wx, wy, wyaw, s.depthPerp, doorHF, doorBottomF, sb, doorSpan, doorDepthAllowanceWorld(r.game.config.GetTileSize()), false)
-				return
+				drew = r.drawWallStandee(dst, sprite, wkey, wx, wy, wyaw, s.depthPerp, doorHF, doorBottomF, br, doorSpan, doorDepthAllowanceWorld(r.game.config.GetTileSize()), false)
+				return nil, cols, drew
 			}
 		}
 	}
 
-	if !visibleInRayDepth {
-		return
+	if !t.visible {
+		return nil, cols, false
 	}
 
 	if r.game.config.Graphics.Standee.Enabled {
-		yaw := standeeStaticYaw
-		facesParty := cat == catNPC // people attend to the visitor; props spin showcase-style
-		if speed := r.game.config.Graphics.Standee.EnvFaceDegPerSec; facesParty && speed > 0 {
-			target := math.Atan2(r.game.camera.Y-s.npc.Y, r.game.camera.X-s.npc.X) + math.Pi/2
-			if r.standeeNPCYaw == nil {
-				r.standeeNPCYaw = make(map[*character.NPC]standeeEnvYawState)
-			}
-			st, seen := r.standeeNPCYaw[s.npc]
-			st = r.smoothYaw(st, seen, target, speed)
-			r.standeeNPCYaw[s.npc] = st
-			yaw = st.yaw
-		} else if spin := r.game.config.Graphics.Standee.NPCSpinDegPerSec; !facesParty && spin != 0 && !s.npc.NoSpin {
-			phase := auraHash(int(s.npc.X), int(s.npc.Y), 0, 0) * 2 * math.Pi
-			yaw += phase + spin*math.Pi/180*r.game.worldSeconds()
+		// The eased turn advances once a frame: the mask's draw reuses it.
+		if !t.yawSet {
+			t.yaw, t.yawSet = r.npcTokenYaw(s.npc, cat), true
 		}
 		// Landmarks (towers, churches, the city gate, the lich nexus) render as a
 		// TALL crossed standee spinning with the same showcase yaw - a 3D monument
 		// instead of a flat token.
 		if cat == catLandmark {
-			if r.drawLandmarkStandee(screen, sprite, r.prefixedStandeeKeyName("landmark", npcName), s.npc.X, s.npc.Y, yaw, s.depthPerp, s.sizeF, s.bottomF, sb) {
-				return
+			if r.drawLandmarkStandee(dst, sprite, r.prefixedStandeeKeyName("landmark", t.name), s.npc.X, s.npc.Y, t.yaw, s.depthPerp, s.sizeF, s.bottomF, br) {
+				return nil, cols, true
 			}
 		}
 		key := makeStandeeCoreKey(npcKeyName, sprite, false)
-		if r.drawStandeeSprite(screen, sprite, key, s.npc.X, s.npc.Y, yaw,
-			s.depthPerp, s.sizeF, s.bottomF, sb, sb, sb, true, false, 0, 0) {
-			return
+		if r.drawStandeeSprite(dst, sprite, key, s.npc.X, s.npc.Y, t.yaw,
+			s.depthPerp, s.sizeF, s.bottomF, br, br, br, true, false, 0, 0, goldMaterial{}) {
+			return nil, cols, true
 		}
 	}
 
-	// Billboard: the flat silhouette edge glow matches the flat draw exactly.
-	// Drawn FIRST, so the opaque sprite covers the interior and only the rim
-	// protruding past the silhouette stays visible.
+	// Billboard fallback.
 	left, top := s.screenXF-s.sizeF/2, s.bottomF-s.sizeF
-	if hovered {
-		r.drawSpriteEdgeGlow(screen, sprite, left, top, s.sizeF)
+	r.drawTintedSpriteF(dst, sprite, left, top, s.sizeF, false, br, br, br, 1.0)
+	if !mask {
+		r.drawBillboardCrystalShimmer(dst, s.npc, sprite, left, top, s.sizeF)
 	}
-	r.drawTintedSpriteF(screen, sprite, left, top, s.sizeF, false, br, br, br, 1.0)
-	r.drawBillboardCrystalShimmer(screen, s.npc, sprite, left, top, s.sizeF)
+	return &hoverHaloFlat{left: left, top: top, right: left + s.sizeF, bottom: s.bottomF, depth: s.depthPerp}, cols, true
 }
 
-// drawSpriteEdgeGlow outlines a billboard sprite with a soft warm halo: the
-// sprite's own silhouette re-drawn additively at eight small offsets, so the
-// glow hugs the edge instead of washing over the body.
-func (r *Renderer) drawSpriteEdgeGlow(screen, sprite *ebiten.Image, left, top, size float64) {
-	b := sprite.Bounds()
-	opts := r.scaledWorldSpriteOpts(size/float64(b.Dx()), size/float64(b.Dy()))
-	opts.GeoM.Translate(left, top)
-	opts.ColorScale.Scale(1.0, 0.85, 0.45, 0.10)
-	opts.Blend = additiveGlowBlend
-	graphics.DrawImageEdgeGlow(screen, sprite, opts, math.Max(2, math.Floor(size/40)))
+// npcTokenYaw eases or spins a free-standing NPC token's turn for this frame.
+// People attend to the visitor; props spin showcase-style.
+func (r *Renderer) npcTokenYaw(npc *character.NPC, cat npcRenderCat) float64 {
+	yaw := standeeStaticYaw
+	facesParty := cat == catNPC
+	if speed := r.game.config.Graphics.Standee.EnvFaceDegPerSec; facesParty && speed > 0 {
+		target := math.Atan2(r.game.camera.Y-npc.Y, r.game.camera.X-npc.X) + math.Pi/2
+		if r.standeeNPCYaw == nil {
+			r.standeeNPCYaw = make(map[*character.NPC]standeeEnvYawState)
+		}
+		st, seen := r.standeeNPCYaw[npc]
+		st = r.smoothYaw(st, seen, target, speed)
+		r.standeeNPCYaw[npc] = st
+		yaw = st.yaw
+	} else if spin := r.game.config.Graphics.Standee.NPCSpinDegPerSec; !facesParty && spin != 0 && !npc.NoSpin {
+		phase := auraHash(int(npc.X), int(npc.Y), 0, 0) * 2 * math.Pi
+		yaw += phase + spin*math.Pi/180*r.game.worldSeconds()
+	}
+	return yaw
 }
 
 // animationFrames returns the cached per-frame SubImages of a w==h*4 sheet;
@@ -4765,14 +4913,58 @@ const (
 // while its glow or hand offset can still reach the view, as a view-width share.
 const projectileViewMargin = .2
 
-// wallHides reports whether the nearest wall in screen column x hides a point
-// at depth whose screen Y is y: only below that wall's top, and only once the
-// point lies more than slack beyond the wall.
-func (g *MMGame) wallHides(x int, depth, slack, y float64) bool {
-	if x < 0 || x >= len(g.depthBuffer) || depth <= g.depthBuffer[x]+slack {
-		return false
+// visibleColumnRuns calls run(a, b) for each maximal run of screen columns
+// a..b-1 in [lo, end) that visible accepts (columnLimitRuns).
+func visibleColumnRuns(lo, end int, visible func(x int) bool, run func(a, b int)) {
+	columnLimitRuns(lo, end, func(x int) float64 {
+		if visible(x) {
+			return math.Inf(1)
+		}
+		return math.Inf(-1)
+	}, func(a, b int, _ float64) { run(a, b) })
+}
+
+// columnLimitRuns calls run(a, b, limit) for each maximal run of screen
+// columns a..b-1 in [lo, end) that share one limit, the screen Y a piece shows
+// above in that column (+Inf: all of it), and skips columns limited to -Inf:
+// the one splitter of a depth-clipped span into the pieces worth drawing.
+func columnLimitRuns(lo, end int, limit func(x int) float64, run func(a, b int, limit float64)) {
+	start, runLimit := -1, 0.
+	for x := lo; x <= end; x++ {
+		l := math.Inf(-1)
+		if x < end {
+			l = limit(x)
+		}
+		if start >= 0 && l == runLimit {
+			continue
+		}
+		if start >= 0 {
+			run(start, x, runLimit)
+		}
+		start, runLimit = -1, l
+		if !math.IsInf(l, -1) {
+			start = x
+		}
 	}
-	return x >= len(g.wallTopBuffer) || y >= g.wallTopBuffer[x]
+}
+
+// wallHides reports whether the nearest wall in screen column x hides a point
+// at depth whose screen Y is y (wallLimit).
+func (g *MMGame) wallHides(x int, depth, slack, y float64) bool {
+	return y >= g.wallLimit(x, depth, slack)
+}
+
+// wallLimit is the screen Y from which the nearest wall in screen column x
+// hides a point at depth: that wall's top once the point lies more than slack
+// beyond the wall, +Inf while it does not.
+func (g *MMGame) wallLimit(x int, depth, slack float64) float64 {
+	if x < 0 || x >= len(g.depthBuffer) || depth <= g.depthBuffer[x]+slack {
+		return math.Inf(1)
+	}
+	if x >= len(g.wallTopBuffer) {
+		return math.Inf(-1)
+	}
+	return g.wallTopBuffer[x]
 }
 
 // projectileProjection bundles the camera-space projection of a point-like
@@ -5428,7 +5620,7 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 			if ok && depth >= 10 && depth <= r.game.camera.ViewDist {
 				scale := r.game.viewFocal() / (depth * r.game.camera.FOV)
 				radius := effect.BurstRadius * scale
-				r.drawImpactCloud(screen, float64(x), centerY+effect.Anchor.centerOffset(r.game, depth), radius, radius*.85, float64(effect.BurstAge)/float64(effect.BurstLife), effect.BurstColor, .85, int(anchor.X*31+anchor.Y*19), effect.BurstDust)
+				r.drawImpactCloud(screen, float64(x), centerY+effect.Anchor.centerOffset(r.game, depth, float64(x)), radius, radius*.85, float64(effect.BurstAge)/float64(effect.BurstLife), effect.BurstColor, .85, int(anchor.X*31+anchor.Y*19), effect.BurstDust)
 			}
 		}
 
@@ -5454,7 +5646,7 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 			// projectile sprite base sizes use a different unit convention.
 			scale := r.game.viewFocal() / (depth * fov)
 			screenX := float64(anchorX) + particle.OffsetX*scale
-			screenY := centerY + effect.Anchor.centerOffset(r.game, depth) + particle.OffsetY*scale
+			screenY := centerY + effect.Anchor.centerOffset(r.game, depth, float64(anchorX)) + particle.OffsetY*scale
 
 			if particle.DepthTest {
 				if depth < 10 || depth > r.game.camera.ViewDist || r.game.wallHides(int(screenX), depth, 2, screenY) {

@@ -35,6 +35,8 @@ items:
 ```
 
 Equipment uses `equip_slot`, armor category, numeric stats, and resistances.
+`endurance_scaling_divisor` (armor class that grows with Endurance) counts only
+on leather, chain or plate armor; the boot rejects it on anything else.
 Consumables use supported attributes such as healing, mana restoration, revival,
 or timed buffs. Timed item resistance uses `resist_buff_school_pct`, not the
 spell-only `resist_buff_pct`, and requires the complete duration/icon contract.
@@ -47,7 +49,13 @@ may carry one mechanic: `stun_duration_pct`, `bonus_crit_chance`,
 `fiery_riposte_pct`, `fight_opener_actions` (act first when a fight starts),
 `heal_follow_up_spell` (a heal swings back as a free offensive spell) or
 `stationary_damage_reduction_pct` (less damage while the party holds ground).
-A worn item may carry `rewind_cooldown_seconds` (the Chrono Cape's rewind). Cards use `type: card` and supported
+A worn item (armor or an accessory with an `equip_slot`; the boot rejects these
+fields on anything else) may carry `rewind_cooldown_seconds` (the Chrono
+Cape's rewind), `defer_damage_pct` with `defer_damage_rounds` (that share of
+an enemy hit comes due that many rounds later, 1..3: the Debtor's Ledger) or
+`hit_cap_hp_pct` (while another hero is alive, an enemy hit keeps at most
+that share of the wearer's max HP; the rest is split over the other living
+heroes: the Feather of the Weigher). Cards use `type: card` and supported
 `card_*` attributes; their bonuses apply through the collection system. A
 monster's card drops at `card_drop_chance` from `assets/loots.yaml` (bosses at
 `boss`, every other monster at `monster`, one roll); the boot rejects a card

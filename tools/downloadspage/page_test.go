@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -196,6 +197,33 @@ func TestReleaseWorkflowArchivesMatchPlatforms(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "uses: ./.github/workflows/pages.yml") {
 		t.Fatal("release.yml no longer republishes the downloads page")
+	}
+}
+
+// The page shows one screenshot whichever release's workflow renders it:
+// pages.yml takes SCREENSHOT from its own revision, while the pages.yml of
+// releases v1.2.6.3 to v1.2.9 reads src/pyramid_isis.png from the newest
+// release's tree, so that path keeps a copy of the screenshot.
+func TestPagesScreenshotKeepsLegacyCopy(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/pages.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*SCREENSHOT:\s*(\S+)\s*$`).FindSubmatch(data)
+	if m == nil {
+		t.Fatal("pages.yml names no SCREENSHOT")
+	}
+	shot, err := os.ReadFile(filepath.Join("../..", string(m[1])))
+	if err != nil {
+		t.Fatalf("pages.yml screenshot: %v", err)
+	}
+	const legacy = "src/pyramid_isis.png"
+	old, err := os.ReadFile(filepath.Join("../..", legacy))
+	if err != nil {
+		t.Fatalf("%s, read by older releases' pages.yml: %v", legacy, err)
+	}
+	if !bytes.Equal(shot, old) {
+		t.Fatalf("%s differs from %s: copy the screenshot over it", legacy, m[1])
 	}
 }
 

@@ -50,7 +50,7 @@ func TestSlowRealtimeCadence(t *testing.T) {
 		var s sample
 		hit := func(g *MMGame, m *monster.Monster3D) {
 			if slowed {
-				g.combat.tryApplyWeaponHitRiders(m, trident)
+				g.combat.tryApplyWeaponHitRiders(m, trident, nil)
 			}
 		}
 
@@ -188,7 +188,7 @@ func TestSlowTurnBasedSkipCadence(t *testing.T) {
 		g  *MMGame
 		wm *world.WorldManager
 	}
-	hit := func(e env, m *monster.Monster3D) { e.g.combat.tryApplyWeaponHitRiders(m, trident) }
+	hit := func(e env, m *monster.Monster3D) { e.g.combat.tryApplyWeaponHitRiders(m, trident, nil) }
 	// A slow one turn shorter than the cadence, reapplied as it lapses.
 	shortTurns := every - 1
 	shortSlow := func(m *monster.Monster3D) {
@@ -561,7 +561,7 @@ func TestSlowChampionHandStreams(t *testing.T) {
 		g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
 		g.refreshMonsterAIState()
 		if slowed {
-			g.combat.tryApplyWeaponHitRiders(champ, trident)
+			g.combat.tryApplyWeaponHitRiders(champ, trident, nil)
 		}
 		switch entry {
 		case "party":

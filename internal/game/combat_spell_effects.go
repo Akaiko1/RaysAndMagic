@@ -127,7 +127,7 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	}
 	// A nova fills the ground around the party: walls do not shield from it.
 	nova := areaReach{x: cx, y: cy, radius: radius, throughWalls: true}
-	blow := partyBlow{caster: caster, attack: attack, name: def.Name, school: damageTypeStr, kind: damageLogIndirect}
+	blow := partyBlow{attack: attack, name: def.Name, school: damageTypeStr, kind: damageLogIndirect}
 	cs.forEachAreaVictim(nova, hurts, func(m *monsterPkg.Monster3D) {
 		cs.landPartyHit(m, blow)
 	})

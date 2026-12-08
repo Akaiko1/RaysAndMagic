@@ -517,7 +517,7 @@ func (g *MMGame) findGroundContainerIndexAtScreen(clickX, clickY int, maxDist fl
 	}
 	clickX, clickY = g.uiToWorldPoint(clickX, clickY)
 	return g.findGroundContainerIndex(maxDist, func(c *GroundContainer, distance float64) bool {
-		defer g.beginPresentedCameraSwap()()
+		defer g.beginDrawnCameraSwap()()
 		info := g.groundContainerRenderInfo(c, -1)
 		info.Distance = distance // Logical reach, displayed projection.
 		return g.groundContainerHitTestFromInfo(info, c.effectiveSprite(), clickX, clickY, maxDist)
@@ -531,14 +531,16 @@ func (c *GroundContainer) onCurrentWorld() bool {
 	return c != nil && (c.MapKey == "" || mapKeyOnCurrentWorld(c.MapKey))
 }
 
-// findGroundContainerIndex scans containers on the current map within maxDist.
-// Returns the index of the closest match; if accept is non-nil, only
-// containers for which accept(c, distance) returns true are considered.
+// findGroundContainerIndex scans containers on the current map within maxDist
+// of the party (the logical pose, also during Draw). Returns the index of the
+// closest match; if accept is non-nil, only containers for which
+// accept(c, distance) returns true are considered.
 func (g *MMGame) findGroundContainerIndex(maxDist float64, accept func(c *GroundContainer, distance float64) bool) int {
 	if len(g.groundContainers) == 0 {
 		return -1
 	}
-	playerX, playerY := g.camera.X, g.camera.Y
+	party := g.logicalCameraPose()
+	playerX, playerY := party.x, party.y
 	maxDistSq := maxDist * maxDist
 	bestIdx := -1
 	bestDistSq := 0.0

@@ -165,7 +165,7 @@ func TestTelegraphStatusPrecedesRelease(t *testing.T) {
 				switch condition {
 				case "burn":
 					m.HitPoints = 1
-					m.ApplyBurn(1000)
+					m.ApplyBurn(1000, 0)
 					m.RestoreDoTTickTimers(0, g.config.GetTPS()-1)
 				case "poison":
 					m.HitPoints = 1

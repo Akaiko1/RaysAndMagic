@@ -69,8 +69,34 @@ var (
 			return []string{uitext.Text("item.card_storm_reversal", d.CardStormReversalPct, d.CardStormReversalSchool)}
 		},
 	}
+	CardKnockoutDebt = CardRule{
+		Fields:   "card_knockout_debt_rounds, card_knockout_debt_uses",
+		Strength: func(d *ItemDefinitionConfig) int { return d.CardKnockoutDebtRounds },
+		Copy: func(dst, src *ItemDefinitionConfig) {
+			dst.CardKnockoutDebtRounds, dst.CardKnockoutDebtUses = src.CardKnockoutDebtRounds, src.CardKnockoutDebtUses
+		},
+		Validate: func(d *ItemDefinitionConfig) bool {
+			return d.CardKnockoutDebtRounds >= 1 && d.CardKnockoutDebtRounds <= MaxDebtRounds && d.CardKnockoutDebtUses >= 1
+		},
+		Lines: func(d *ItemDefinitionConfig) []string {
+			due := DurationText(d.CardKnockoutDebtRounds * CombatRoundSeconds)
+			if d.CardKnockoutDebtUses == 1 {
+				return []string{uitext.Text("item.card_knockout_debt_once", due)}
+			}
+			return []string{uitext.Text("item.card_knockout_debt", d.CardKnockoutDebtUses, due)}
+		},
+	}
+	CardLowestHPGuard = CardRule{
+		Fields:   "card_lowest_hp_guard_pct",
+		Strength: func(d *ItemDefinitionConfig) int { return d.CardLowestHPGuardPct },
+		Copy:     func(dst, src *ItemDefinitionConfig) { dst.CardLowestHPGuardPct = src.CardLowestHPGuardPct },
+		Validate: func(d *ItemDefinitionConfig) bool { return d.CardLowestHPGuardPct >= 1 && d.CardLowestHPGuardPct <= 50 },
+		Lines: func(d *ItemDefinitionConfig) []string {
+			return []string{uitext.Text("item.card_lowest_hp_guard", d.CardLowestHPGuardPct)}
+		},
+	}
 	// CardRules lists every non-stacking card rule in text order.
-	CardRules = []CardRule{CardWildfire, CardOverflow, CardCrumbling, CardStormReversal}
+	CardRules = []CardRule{CardWildfire, CardOverflow, CardCrumbling, CardStormReversal, CardKnockoutDebt, CardLowestHPGuard}
 )
 
 // authors reports whether d sets any field of the rule.

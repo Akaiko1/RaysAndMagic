@@ -4,18 +4,18 @@ A retro first-person party RPG built with Go and [Ebiten](https://ebitengine.org
 
 [Download and play](#download-and-play) | [Controls](#controls) | [Build from source](#build-from-source) | [Add content](#add-content)
 
-![Winged Isis guardians advance down the pyramid's pillared hall](src/pyramid_isis.png)
+![The Samurai Warlord in the castle garden at night, an Ashigaru Arquebusier and a Ronin Marksman at his sides](src/castle_night.png)
 
 ## Screenshots
 
 | | |
 | --- | --- |
-| ![A mountain troll swings while an elf archer shoots from the crags](src/highlands_battle.png) | ![A kitsune onmyoji casts foxfire before a torii at night, a karasu tengu and a kasa obake at her sides](src/sakura_night.png) |
-| *Open wilds - a mountain troll charges, an elf archer shoots from the rocks* | *Day/night cycle - moonlit yokai guard the Sakura Garden shrine* |
-| ![A Black Dragon breathes fire over the bone field](src/dragon_bones.png) | ![The Arena Duel Master's shop with a unique axe tooltip](src/arena_shop.png) |
-| *Dragon hunt - a Black Dragon on the bone field of the Dragon Cliffs* | *Arena quartermaster - spend arena points on unique gear* |
-| ![An Alchemist's Fire Flask tooltip on the paperdoll, herbs in her personal bag](src/alchemist_flask.png) | ![The monster-card collection tab with slotted cards](src/card_collection.png) |
-| *Alchemist - she throws the flasks she brews herself* | *Build customization with rare monster cards* |
+| ![Sekhat the Weigher with his golden scales on the desert road, a mummy behind him](src/sekhat_desert.png) | ![Old Tally, the great bell of the Clock Tower, with an Alarm Sentry and a Grandfather Clock](src/old_tally.png) |
+| *Desert - Sekhat the Weigher waits on the pyramid approach* | *Clock Tower - Old Tally, the great bell, walks the Belfry Halls* |
+| ![The Orc Warlord in the Lost City arena, two Warlord Idols and two masked dancers around him](src/orc_warlord.png) | ![The Brood Mother breathes fire over her eggs on the Dragon Cliffs, a green dragon behind her](src/brood_mother.png) |
+| *Deep jungle - while his idols stand, the Orc Warlord takes no damage* | *Dragon Cliffs - the Brood Mother on her nest* |
+| ![Four heroes rest by a campfire in the Sakura Garden while one of them teases another](src/camp_talk.png) | ![The Storage Clerk's card binder with an Elf Archer Card tooltip](src/card_binder.png) |
+| *Camp - at rest the heroes talk among themselves* | *Card binder - monster cards shared by all your saves* |
 
 ## Features
 
@@ -98,9 +98,10 @@ achievements and statistics.
 | Esc | Menu / close dialogs |
 
 Mouse smart attack uses the same priorities and cooldowns as Space without
-turning the view. The target under the pointer brightens. Hold to repeat attacks;
-release, move off the target, or open a menu to stop. Losing sight of the target
-also stops the hold; press again to acquire it.
+turning the view. The target under the pointer gets a glowing outline. Hold to
+repeat attacks: the hold keeps its target when the pointer drifts off it, and
+only pauses while the target is out of sight or the pointer is over the HUD.
+Sweeping onto another enemy switches to it; release or open a menu to stop.
 
 Drag items into quick slots and double-click a slot to use it. Right-click a
 slotted spell or trap to ready it for Space. Skill and item tooltips describe

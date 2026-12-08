@@ -8,7 +8,14 @@ package main
 const (
 	firePlumeTongues = 0
 	firePlumeBlaze = 1
+	firePlumeBurning = 2
 )
+
+// What a burning look takes from its seed and the time, set once per draw
+// (burningShape in render_zone_plume.go): BurnShape[i] is tongue i's root,
+// base, reach and width; BurnShape[i+4] its sway, tip, curl phase and pocket
+// phase; BurnShape[8+i] coal i's centre and glow.
+var BurnShape [10]vec4
 
 // The plume's noise repeats every 8 units on the shared noise texels.
 func fireNoise(p vec2) vec2 {
@@ -45,6 +52,53 @@ func blaze(p vec2, t, seed, alphaIn float) vec4 {
 	return vec4(col*a, a)
 }
 
+// The actor's feet share one irregular bed. Separate sheets bend through
+// the same updraft and narrow to forked tips, with gaps between their roots.
+func burningActor(p vec2, t, seed, alphaIn float) vec4 {
+	y := p.y
+	flow := fireNoise(vec2(2.6*p.x+seed,2.3*y-1.9*t))
+	fold := fireNoise(vec2(6.2*p.x+.61*seed+1.25*flow.x,3.7*y-3.1*t))
+	eddy := fireNoise(vec2(9.0*p.x+2.5*fold.y-seed,4.2*y-3.8*t)).y
+	aa := clamp(fwidth(p.x)+fwidth(p.y),.007,.10)
+	field := -1.0
+	light := 0.0
+	for i:=0; i<4; i++ {
+		shape, motion := BurnShape[i], BurnShape[i+4]
+		base, reach := shape.y, shape.z
+		h := clamp((y-base)/reach,0,1)
+		axis := shape.x+motion.x*h+.13*sin(6*h+motion.z)*h
+		axis += (flow.x-.5)*(.13+.39*h)+(fold.y-.5)*(.08+.24*h)
+		width := shape.w*(1-h)*smoothstep(-.13,.12,(y-base)/reach)
+		width *= .62+.80*fold.y
+		x := p.x-axis
+		tongue := min(width-abs(x),min(y-base+.015,reach+base-y))
+		// A pocket of air curls into the cooler side and cleaves the tip.
+		pocket := abs(x+.47*width+.016*sin(8*h+motion.w))-.28*width
+		tongue = min(tongue,max(pocket,.29-h+motion.y))
+		tongue += (.58*fold.y+.42*eddy-.52)*(.075+.16*h)
+		field = max(field,tongue)
+		core := (1-smoothstep(.035,.87,abs(x+.12*width)/max(width,.001)))*(1-.79*h)
+		light = max(light,core*smoothstep(-aa,aa,tongue))
+	}
+	bed := 1-length(vec2(p.x/.90,(y-.15-.056*cos(5.4*p.x+t)-.09*(flow.x-.5))/.087))
+	field = max(field,.075*bed-.033+.20*(fold.y-.50))
+	coverage := smoothstep(-aa*.65,aa*1.15,field)
+	bank := smoothstep(-.13,.73,bed)
+	heat := clamp(.18+.67*max(light,.66*bank)+.62*(fold.y-.38)+.42*(eddy-.49),0,1)
+	tint := mix(vec3(.74,.10,.024),vec3(1,.43,.045),smoothstep(.10,.60,heat))
+	tint = mix(tint,vec3(1,.90,.48),smoothstep(.55,.93,heat))
+	// Two small coals lift free between the tips, then burn out.
+	spark := 0.0
+	for i:=0; i<2; i++ {
+		coal := BurnShape[8+i]
+		q := (p-coal.xy)/vec2(.019,.032)
+		spark = max(spark,(1-smoothstep(.55,1.25,length(q)))*coal.z)
+	}
+	tint = mix(tint,vec3(1,.84,.30),spark)
+	a := alphaIn*max(coverage*(.77+.23*heat),spark)*smoothstep(.004,.048+.066*flow.x,y)
+	return vec4(tint*a,a)
+}
+
 // Rising density is eroded throughout the flame, not only at its silhouette.
 // Independent world seeds vary the curls and the height of overlapping plumes.
 func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
@@ -53,6 +107,9 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	t, seed, look := custom.x, custom.y, floor(custom.z+.5)
 	if look == firePlumeBlaze {
 		return blaze(p, t, seed, color.a)
+	}
+	if look == firePlumeBurning {
+		return burningActor(p,t,seed,color.a)
 	}
 	flow := fireNoise(vec2(p.x*1.6+seed, p.y*2.5-t*0.85)).x
 	curl := fireNoise(vec2(p.x*3.1-seed, p.y*3.9-t*1.35)).x

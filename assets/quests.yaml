@@ -200,6 +200,38 @@ quests:
       experience: 600
       item_pool: [mirage_salt]
 
+  # Odile's bell: Old Tally walks the Belfry and returns with the floor, so
+  # the job comes back with it.
+  old_tally:
+    name: "The Bell Out of Turn"
+    description: "Old Tally, the great bell, walks the Belfry Halls and rings back every blow it is owed. Kill it and report back to Odile the Clockmaker in the Workshop."
+    type: kill
+    target_monster: old_tally
+    target_map: clock_tower_3
+    target_count: 1
+    fixed_quota: true
+    repeatable: 3d
+    rewards:
+      gold: 2500
+      experience: 4000
+
+  # Safiya's second ledger entry: the Weigher is placed once on acceptance
+  # and stands on the pyramid approach until it is killed.
+  weigher_of_the_dunes:
+    name: "The Weigher on the Dunes"
+    description: "Sekhat the Weigher stops the best guards on the desert road and strikes down the strongest first. Kill it on the pyramid approach and report back to Safiya in Dunehold. Spread your blows among your fighters."
+    type: kill
+    target_monster: sekhat_the_weigher   # kills count by normalized name
+    target_map: desert
+    target_count: 1
+    fixed_quota: true
+    min_party_level: 35
+    rewards:
+      gold: 6000
+      experience: 9000
+    on_accept_spawns:
+      - {id: weigher, map: desert, x: 36, y: 8, monster: sekhat_weigher}
+
   lake_spiders:
     name: "The Lake at Night"
     description: "Ilsa wants a bath without Forest Spiders gathering on the bank. Kill {target_count} at the forest lake and return to her for a reward. More arrive each night; she will pay for another clearing."
