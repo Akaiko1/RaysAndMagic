@@ -1,5 +1,5 @@
 # Shared presentation text. Keep printf argument types/order; %% is a literal percent.
-weapon.night_base_multiplier: "At night: base weapon damage x%d (stat bonuses unchanged)"
+weapon.night_base_multiplier: "At night or in dungeons: base weapon damage x%d (stat bonuses unchanged)"
 weapon.pressure_vent: "Pressure Vent: every %d hits on one target release %s extra fire damage."
 weapon.backwash: "Backwash: %s water damage; a charge jumps between foes less than %s tiles apart with clear sight, up to %d hits per foe."
 weapon.stored_load: "Stored Load: each hit adds a stack, then deals %d extra earth damage per stack on that target (maximum %d stacks)."

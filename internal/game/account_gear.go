@@ -128,32 +128,44 @@ func (g *MMGame) deferKnockout(source *monsterPkg.Monster3D, target *character.M
 // tickHeroDebts spends one tick of every hero's debts and lands what came
 // due: a frame in real time; in turn-based, a turn at the end of each party
 // turn, so a debt a monster's blow booked leaves the party a turn to heal.
-// Everything due on one tick lands as one blow, whatever its attackers and
-// booking order (one Preservation check); the profile splits its HP and
-// knockout between the attackers. A hero already down owes nothing.
 func (g *MMGame) tickHeroDebts(turn bool) {
 	if g.party == nil || g.combat == nil {
 		return
 	}
 	for _, ch := range g.party.Members {
-		if ch == nil || len(ch.Clockwork.Debts) == 0 {
-			continue
+		if ch != nil && len(ch.Clockwork.Debts) > 0 {
+			g.landHeroDebts(ch, ch.Clockwork.TickDebts(turn))
 		}
-		due := ch.Clockwork.TickDebts(turn)
-		if len(due) == 0 || ch.HitPoints <= 0 {
-			continue
+	}
+}
+
+// landHeroDebts lands debts that came due as one blow, whatever their
+// attackers and booking order (one Preservation check); the profile splits
+// its HP and knockout between the attackers. A hero already down owes nothing.
+func (g *MMGame) landHeroDebts(ch *character.MMCharacter, due []character.HeroDebt) {
+	if g.combat == nil || len(due) == 0 || ch.HitPoints <= 0 {
+		return
+	}
+	before := ch.HitPoints
+	g.combat.landPassedDamage(ch, character.DebtTotal(due), damageLog{Source: logAbility(uitext.Text("combat.damage.debt_source")), Kind: damageLogIndirect}, true)
+	ko := 0
+	if ch.HitPoints <= 0 {
+		ko = 1
+	}
+	g.creditProfileShares(due, max(0, before-max(0, ch.HitPoints)), ko)
+}
+
+// settleBenchedDebts lands what a hero outside the active party still owes,
+// straight off hit points - an older save kept debts on the bench. No log or
+// profile credit, so reloading the save counts nothing twice. A hero already
+// down owes nothing; one brought to zero falls unconscious.
+func settleBenchedDebts(hero *character.MMCharacter, owed []character.HeroDebt) {
+	if total := character.DebtTotal(owed); total > 0 && hero.HitPoints > 0 {
+		hero.HitPoints = max(0, hero.HitPoints-total)
+		if hero.HitPoints == 0 {
+			hero.AddCondition(character.ConditionUnconscious)
+			hero.ClearReactiveCombat()
 		}
-		total := 0
-		for _, d := range due {
-			total += d.Amount
-		}
-		before := ch.HitPoints
-		g.combat.landPassedDamage(ch, total, damageLog{Source: logAbility(uitext.Text("combat.damage.debt_source")), Kind: damageLogIndirect}, true)
-		ko := 0
-		if ch.HitPoints <= 0 {
-			ko = 1
-		}
-		g.creditProfileShares(due, max(0, before-max(0, ch.HitPoints)), ko)
 	}
 }
 

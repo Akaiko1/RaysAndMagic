@@ -7,13 +7,27 @@ import (
 )
 
 func TestHoverHaloSettings(t *testing.T) {
+	const path = "graphics.monster.hover_halo"
 	valid := DefaultHoverHaloConfig()
-	if err := valid.Validate(); err != nil {
+	if err := valid.Validate(path); err != nil {
 		t.Fatal(err)
+	}
+	// The NPC and container rims share the rules; errors name their own key.
+	for key, c := range map[string]HoverHaloConfig{
+		"graphics.npc.hover_halo":       DefaultNPCHoverHaloConfig(),
+		"graphics.container_hover_halo": DefaultContainerHoverHaloConfig(),
+	} {
+		if err := c.Validate(key); err != nil {
+			t.Fatal(err)
+		}
+		c.WidthPx = 0
+		if err := c.Validate(key); err == nil || !strings.Contains(err.Error(), key+".width_px") {
+			t.Fatalf("%s width 0: error %v, want one naming its width_px", key, err)
+		}
 	}
 	hidden := valid
 	hidden.Strength = 0
-	if err := hidden.Validate(); err != nil {
+	if err := hidden.Validate(path); err != nil {
 		t.Fatalf("strength 0 must be the way to hide the halo: %v", err)
 	}
 	tests := []struct {
@@ -32,8 +46,8 @@ func TestHoverHaloSettings(t *testing.T) {
 	for _, tt := range tests {
 		c := valid
 		tt.change(&c)
-		err := c.Validate()
-		if err == nil || !strings.Contains(err.Error(), "graphics.monster.hover_halo."+tt.key) {
+		err := c.Validate(path)
+		if err == nil || !strings.Contains(err.Error(), path+"."+tt.key) {
 			t.Fatalf("%+v: error %v, want one naming %s", c, err, tt.key)
 		}
 	}

@@ -24,6 +24,13 @@ jobs:
   # showed up, and a re-run of that job left two github-pages artifacts.
   build:
     runs-on: ubuntu-latest
+    env:
+      # The page's screenshot, taken from this workflow's own revision (the
+      # one naming it): the newest release's tree may predate the file.
+      # src/pyramid_isis.png stays a copy of it: the pages.yml of releases
+      # v1.2.6.3 to v1.2.9 reads that path from the newest release's tree
+      # whenever one of them is edited or deleted.
+      SCREENSHOT: src/castle_night.png
     steps:
       # Render with the newest release's generator, whatever triggered the run:
       # an older tag's one rejects archives added after it (fail-fast on
@@ -44,6 +51,13 @@ jobs:
         with:
           ref: ${{ steps.newest.outputs.tag }}
 
+      # No ref: the revision this workflow file comes from.
+      - uses: actions/checkout@v5
+        with:
+          path: workflow-rev
+          sparse-checkout: ${{ env.SCREENSHOT }}
+          sparse-checkout-cone-mode: false
+
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -63,7 +77,7 @@ jobs:
             -tags "${RUNNER_TEMP}/tags.ndjson" \
             -repo "${GITHUB_REPOSITORY}" \
             -run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            -image src/pyramid_isis.png \
+            -image "workflow-rev/${SCREENSHOT}" \
             -out site
 
       - uses: actions/configure-pages@v6

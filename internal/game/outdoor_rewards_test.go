@@ -212,9 +212,9 @@ func TestAmberTalismanBaseDamage(t *testing.T) {
 			t.Fatal(key)
 		}
 		delete(c.Equipment, items.SlotAmulet)
-		before := character.WeaponDamageAtNight(def, c, false)
+		before := character.WeaponDamageInDark(def, c, false)
 		c.Equipment[items.SlotAmulet] = talisman
-		after := character.WeaponDamageAtNight(def, c, false)
+		after := character.WeaponDamageInDark(def, c, false)
 		if after.Base != before.Base+bonus || after.Total != before.Total+bonus {
 			t.Fatalf("%s: %v -> %v", key, before, after)
 		}
@@ -330,6 +330,10 @@ func TestRandomSummonedQuestBossIsActive(t *testing.T) {
 // night scaling, roster changes and restoration. Inventory alone grants nothing.
 func TestCardWeaponBaseDamageLifecycle(t *testing.T) {
 	g, _, wm := clockSaveFixture(t)
+	// Open sky: the phase decides the night multiplier. The sky update derives
+	// it, here and again when the save loads.
+	wm.MapConfigs["forest"] = &config.MapConfig{SkyTexture: "forest_panorama"}
+	g.UpdateSkyAndGroundColors()
 	g.resetCardCollection()
 	for _, c := range g.party.Members {
 		c.Equipment = map[items.EquipSlot]items.Item{}
@@ -354,7 +358,7 @@ func TestCardWeaponBaseDamageLifecycle(t *testing.T) {
 					if night && key == "duskneedle" {
 						want *= 2
 					}
-					breakdown := character.WeaponDamageAtNight(def, c, night)
+					breakdown := character.WeaponDamageInDark(def, c, night)
 					if breakdown.Base != want {
 						t.Fatalf("%s/%s/night=%v base=%d, want %d", c.Name, key, night, breakdown.Base, want)
 					}

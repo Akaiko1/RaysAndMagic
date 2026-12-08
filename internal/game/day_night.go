@@ -363,6 +363,14 @@ func (g *MMGame) currentMapHasOpenSky() bool {
 	return mc != nil && skyHasDayNightVariants(mc.SkyTexture)
 }
 
+// inDarkness: night under an open sky, any hour on a map without one
+// (dungeons, interiors). Night-scaled weapons read it on every attack and
+// preview, so it takes the open-sky answer the sky update caches
+// (dayNightOutdoor) rather than stat the panorama files.
+func (g *MMGame) inDarkness() bool {
+	return g.dayNightIsNight || !g.dayNightOutdoor
+}
+
 // dropFlyWithoutOpenSky ends an active Fly the moment the party stands on a
 // map without an open sky (dungeon entry, loading an indoor save): wings need
 // the sky the cast gate demands, and a lingering Fly indoors lets the party

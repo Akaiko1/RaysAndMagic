@@ -55,6 +55,17 @@ func (g *MMGame) restoreSavedParty(save *GameSave) {
 	restoreRoster(&g.party.Members, save.Party.Members)
 	restoreRoster(&g.party.Reserve, save.Party.Reserve)
 	restoreRoster(&g.party.Captive, save.Party.Captive)
+	// Fight clocks stay with the active party (swapRosterMember); an older
+	// save could still bench a hero with them running. Closing them rewrites
+	// the slot, so the file agrees with the game.
+	for _, roster := range [][]*character.MMCharacter{g.party.Reserve, g.party.Captive} {
+		for _, m := range roster {
+			if m.Clockwork.HasFightState() {
+				settleBenchedDebts(m, m.Clockwork.LeaveParty())
+				g.loadNeedsResave = true
+			}
+		}
+	}
 	for _, roster := range [][]*character.MMCharacter{g.party.Members, g.party.Reserve, g.party.Captive} {
 		for _, m := range roster {
 			if g.returnMisfitEquipment(m) {

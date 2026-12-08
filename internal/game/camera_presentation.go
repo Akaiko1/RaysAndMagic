@@ -11,10 +11,12 @@ type cameraPose struct{ x, y, angle float64 }
 type cameraPresentation struct {
 	older, previous, current, presented cameraPose
 	logical                             cameraPose
-	tickStart                           time.Time
-	epoch                               uint64
-	valid, presentedValid, active       bool
-	historyValid                        bool
+	// presentedShake is the screen shake drawn on top of presented.
+	presentedShake                [2]float64
+	tickStart                     time.Time
+	epoch                         uint64
+	valid, presentedValid, active bool
+	historyValid                  bool
 }
 
 func (g *MMGame) cameraPose() cameraPose {
@@ -53,7 +55,7 @@ func (g *MMGame) resetCameraPresentation() {
 			gl.renderer.monsterPick.world = nil
 			clear(gl.renderer.monsterPick.hits)
 			gl.renderer.monsterPick.hits = gl.renderer.monsterPick.hits[:0]
-			gl.renderer.hoveredMonster = nil
+			gl.renderer.hover = worldHover{}
 		}
 		if gl.inputHandler != nil {
 			gl.inputHandler.blockMouseAttackUntilRelease()
@@ -162,12 +164,30 @@ func (g *MMGame) beginRenderCameraSwap(now time.Time) func() {
 	return g.swapCameraPose(pose)
 }
 
-// Screen picking uses the pose that produced the displayed depth buffer;
-// interaction range remains a gameplay decision at the logical position.
+// beginPresentedCameraSwap puts the camera on the last drawn view without its
+// shake: the Space focus band follows the view's glide but never rattles.
 func (g *MMGame) beginPresentedCameraSwap() func() {
 	p := &g.cameraPresentation
 	if !p.presentedValid || p.active || !g.cameraPresentationAllowed() {
 		return func() {}
 	}
 	return g.swapCameraPose(p.presented)
+}
+
+// beginDrawnCameraSwap replays the exact pose of the last drawn frame, its
+// screen shake included: a pointer hit test checks what the player saw and
+// the depth buffer that frame left. Interaction range stays at the logical
+// position (logicalCameraPose).
+func (g *MMGame) beginDrawnCameraSwap() func() {
+	p := &g.cameraPresentation
+	if !p.presentedValid || p.active || !g.cameraPresentationAllowed() {
+		return func() {}
+	}
+	shake := p.presentedShake
+	restore := g.swapCameraPose(cameraPose{p.presented.x + shake[0], p.presented.y + shake[1], p.presented.angle})
+	g.screenShakeOffsetX, g.screenShakeOffsetY = shake[0], shake[1]
+	return func() {
+		g.screenShakeOffsetX, g.screenShakeOffsetY = 0, 0
+		restore()
+	}
 }

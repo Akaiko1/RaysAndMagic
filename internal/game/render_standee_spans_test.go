@@ -203,7 +203,7 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 				}
 				spanImage.Clear()
 				r.statStandeeVertices = 0
-				r.drawStandeeSlabColumns(spanImage, slab, -1, -1)
+				r.drawStandeeSlabColumns(spanImage, slab, math.MinInt, math.MaxInt)
 				spanVertices = r.statStandeeVertices
 				if tc.panini {
 					raster.configure(columnImage, g.widePaniniProjection())
@@ -270,7 +270,7 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 						activeWorldRaster = &raster
 					}
 					spanImage.Clear()
-					r.drawStandeeSlabColumns(spanImage, token, -1, -1)
+					r.drawStandeeSlabColumns(spanImage, token, math.MinInt, math.MaxInt)
 					spanImage.ReadPixels(pixels)
 				})
 			}

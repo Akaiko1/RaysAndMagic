@@ -14,6 +14,10 @@ traits: [devout, doubter, practical, curious, proud, blunt, wry, warm, wary, rec
 # reactions to the captain; per pair of heroes, scenes naming exactly them.
 coverage: {solo: 0, oruun: 0, pair: 0}
 
+# Longest line, names filled in (each placeholder at the longest roster name):
+# two rows of the camp strip at its narrowest.
+max_text_chars: 150
+
 # Every roster hero's traits (docs/camp-talk-plan.md, hero bible).
 voices:
   gareth:    {traits: [proud, blunt, wary]}

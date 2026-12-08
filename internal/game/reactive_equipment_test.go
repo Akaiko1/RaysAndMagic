@@ -19,19 +19,9 @@ func TestApproachWeaponActions(t *testing.T) {
 		t.Run(fmt.Sprint(tb), func(t *testing.T) {
 			g, _, ch, tile := sniperFixture(t, tb)
 			isolateTrueDamageMember(ch, 0)
-			def, _ := config.GetWeaponDefinition("duskneedle")
-			ch.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("duskneedle")
-			weapon := ch.Equipment[items.SlotMainHand]
-			g.dayNightIsNight = false
-			_, _, day := g.combat.CalculateWeaponDamage(weapon, ch)
-			g.dayNightIsNight = true
-			_, _, night := g.combat.CalculateWeaponDamage(weapon, ch)
-			if night-day != def.Damage*(def.NightBaseDamageMultiplier-1) {
-				t.Fatalf("night changed more than base: %d -> %d", day, night)
-			}
 			partyDamageTargets(g, tile)
 			g.world.Monsters = g.world.Monsters[:1]
-			def, _ = config.GetWeaponDefinition("rainfang")
+			def, _ := config.GetWeaponDefinition("rainfang")
 			before := *def.AttackZoneProc
 			t.Cleanup(func() { *def.AttackZoneProc = before })
 			def.AttackZoneProc.ChancePct = 100
@@ -385,20 +375,53 @@ func TestReactiveProtectionIgnoresSourcelessDamage(t *testing.T) {
 	}
 }
 
-func TestDuskneedleUnownedPreviewAtNight(t *testing.T) {
+// TestDuskneedleCountsTheDark: the night multiplier applies at night under an
+// open sky and at any hour on a map without one. Attacks, the bag card (built
+// in the equip preview), the equipped and the unowned tooltip agree, stat
+// terms stay unscaled, a plain bow never moves.
+func TestDuskneedleCountsTheDark(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
-	weapon := items.CreateWeaponFromYAML("duskneedle")
 	def, _ := config.GetWeaponDefinition("duskneedle")
-	for _, night := range []bool{false, true} {
-		cs.game.dayNightIsNight = night
-		want := def.Damage
-		if night {
-			want *= def.NightBaseDamageMultiplier
-		}
-		text := buildWeaponTooltipUnifiedRows(weapon, nil, cs, true).String()
-		if !strings.Contains(text, fmt.Sprintf("Base: %d", want)) || !strings.Contains(text, fmt.Sprintf("Total Damage: %d", want)) {
-			t.Fatalf("night=%v: inconsistent tooltip: %s", night, text)
-		}
+	dusk, plain := items.CreateWeaponFromYAML("duskneedle"), items.CreateWeaponFromYAML("long_bow")
+	ch := character.CreateCharacter("Mara", character.ClassSniper, cs.game.config)
+	ch.Accuracy = 60 // a stat term the multiplier must leave alone
+	cs.game.dayNightOutdoor, cs.game.dayNightIsNight = true, false
+	_, _, lightDusk := cs.CalculateWeaponDamage(dusk, ch)
+	_, _, lightPlain := cs.CalculateWeaponDamage(plain, ch)
+	for _, tc := range []struct {
+		name                 string
+		openSky, night, dark bool
+	}{
+		{"open sky day", true, false, false},
+		{"open sky night", true, true, true},
+		{"no open sky day", false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs.game.dayNightOutdoor, cs.game.dayNightIsNight = tc.openSky, tc.night
+			mult := 1
+			if tc.dark {
+				mult = def.NightBaseDamageMultiplier
+			}
+			_, _, attack := cs.CalculateWeaponDamage(dusk, ch)
+			if attack-lightDusk != def.Damage*(mult-1) {
+				t.Fatalf("attack %d against %d in daylight, want +%d", attack, lightDusk, def.Damage*(mult-1))
+			}
+			if _, _, p := cs.CalculateWeaponDamage(plain, ch); p != lightPlain {
+				t.Fatalf("plain bow moved: %d -> %d", lightPlain, p)
+			}
+			base := fmt.Sprintf("Base: %d", def.Damage*mult)
+			if card := GetItemTooltipRows(dusk, ch, cs, true).String(); !strings.Contains(card, base) {
+				t.Fatalf("bag card (equip preview) disagrees with the attack, want %s:\n%s", base, card)
+			}
+			owned := buildWeaponTooltipUnifiedRows(dusk, ch, cs, true).String()
+			if !strings.Contains(owned, base) || cs.calculateWeaponDamagePreview(dusk, ch).FormulaNormal != attack {
+				t.Fatalf("owned tooltip disagrees with the attack %d (want %s):\n%s", attack, base, owned)
+			}
+			unowned := buildWeaponTooltipUnifiedRows(dusk, nil, cs, true).String()
+			if !strings.Contains(unowned, base) || !strings.Contains(unowned, fmt.Sprintf("Total Damage: %d", def.Damage*mult)) {
+				t.Fatalf("unowned tooltip, want %s:\n%s", base, unowned)
+			}
+		})
 	}
 }
 

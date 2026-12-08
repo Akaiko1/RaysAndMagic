@@ -32,10 +32,10 @@
 #           (reactions and kill/fall/level/promotion events do not wait)
 #   until   any one of them seen closes the scene
 #   lines   1-4 lines {by, text, variants}; by names a participant
-# Text: ASCII, at most 150 characters with names filled in. Placeholders
-# {who.name}, {who.he}, {who.him}, {who.his} (capitalised {who.He}...) take a
-# participant's name and pronouns (config.yaml roster). variants: {hero: text}
-# replaces a role's line when that hero fills the role.
+# Text: ASCII, at most max_text_chars characters with names filled in.
+# Placeholders {who.name}, {who.he}, {who.him}, {who.his} (capitalised
+# {who.He}...) take a participant's name and pronouns (config.yaml roster).
+# variants: {hero: text} replaces a role's line when that hero fills the role.
 # Events wait camp_talk.event_wait_rests rests for a scene; a rest where Oruun
 # spoke (it answers only him) or whose scene was skipped before its first line
 # does not count.
@@ -50,6 +50,10 @@ traits: [devout, doubter, practical, curious, proud, blunt, wry, warm, wary, rec
 # What the shipped talk must reach (a test checks): per hero, solo scenes and
 # reactions to the captain; per pair of heroes, scenes naming exactly them.
 coverage: {solo: 10, oruun: 10, pair: 10}
+
+# Longest line, names filled in (each placeholder at the longest roster name):
+# two rows of the camp strip at its narrowest.
+max_text_chars: 150
 
 # Every roster hero's traits (docs/camp-talk-plan.md, hero bible).
 voices:

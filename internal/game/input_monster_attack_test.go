@@ -783,9 +783,9 @@ func TestMonsterHoverUsesPointerAttackGates(t *testing.T) {
 				g.editorPreview = &editorPreviewState{}
 			}
 			r := g.gameLoop.renderer
-			r.hoveredMonster = m // A previous frame's selection must clear too.
-			r.selectMonsterHover()
-			if (r.hoveredMonster == m) != (state == "visible" || state == "bound" || state == "low wall") {
+			r.hover.monster = m // A previous frame's selection must clear too.
+			r.selectWorldHover()
+			if (r.hover.monster == m) != (state == "visible" || state == "bound" || state == "low wall") {
 				t.Fatal("hover disagrees with attack targeting")
 			}
 		})
@@ -1043,10 +1043,10 @@ func TestMouseSmartAttackHeldTargetPausesOutsideViewport(t *testing.T) {
 					for range g.framesForSeconds(rtHoldRepeatSeconds) + 120 {
 						tick()
 					}
-					r.selectMonsterHover()
+					r.selectWorldHover()
 					visible := pose == "partly visible" || pose == "low wall"
-					if ih.mouseAttackTarget != m || (m.HitPoints < hp) != visible || (r.hoveredMonster == m) != visible {
-						t.Fatalf("target kept=%v damaged=%v highlighted=%v, visible=%v", ih.mouseAttackTarget == m, m.HitPoints < hp, r.hoveredMonster == m, visible)
+					if ih.mouseAttackTarget != m || (m.HitPoints < hp) != visible || (r.hover.monster == m) != visible {
+						t.Fatalf("target kept=%v damaged=%v highlighted=%v, visible=%v", ih.mouseAttackTarget == m, m.HitPoints < hp, r.hover.monster == m, visible)
 					}
 					// Turning back resumes focus and attacks without a new press,
 					// even if the cursor is now over empty world pixels.
@@ -1057,8 +1057,8 @@ func TestMouseSmartAttackHeldTargetPausesOutsideViewport(t *testing.T) {
 					for range 120 {
 						tick()
 					}
-					r.selectMonsterHover()
-					if ih.mouseAttackTarget != m || r.hoveredMonster != m || m.HitPoints >= hp {
+					r.selectWorldHover()
+					if ih.mouseAttackTarget != m || r.hover.monster != m || m.HitPoints >= hp {
 						t.Fatal("return to view did not restore highlighted held attack")
 					}
 				})

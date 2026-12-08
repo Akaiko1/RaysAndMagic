@@ -492,8 +492,7 @@ func (cs *CombatSystem) calculateWeaponDamagePreview(item items.Item, char *char
 		return weaponDamagePreview{}
 	}
 	school := weaponDamageTypeStr(def)
-	night := cs != nil && cs.game != nil && cs.game.dayNightIsNight
-	normal := character.WeaponDamageAtNight(def, nil, night).Base
+	normal := cs.weaponBreakdown(def, nil).Base
 	if char != nil && cs != nil && cs.game != nil {
 		_, _, normal = cs.CalculateWeaponDamage(item, char)
 	}

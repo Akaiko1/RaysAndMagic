@@ -1273,7 +1273,10 @@ type GraphicsConfig struct {
 	SizeClasses map[string]float64 `yaml:"size_classes"`
 	// ContainerSizeTiles maps a ground-container kind (loot_bag/treasure_chest)
 	// to sprite height in tile units.
-	ContainerSizeTiles map[string]float64   `yaml:"container_size_tiles"`
+	ContainerSizeTiles map[string]float64 `yaml:"container_size_tiles"`
+	// ContainerHoverHalo is the rim around the ground container under the
+	// cursor.
+	ContainerHoverHalo HoverHaloConfig      `yaml:"container_hover_halo"`
 	ImpassableAura     ImpassableAuraConfig `yaml:"impassable_aura"`
 	ColorKey           ColorKeyConfig       `yaml:"color_key"`
 	// Standee renders monsters, NPCs and scenery objects as flat two-sided
@@ -1756,7 +1759,8 @@ type MonsterRenderConfig struct {
 	HoverHalo        HoverHaloConfig          `yaml:"hover_halo"`
 }
 
-// HoverHaloConfig is the glowing rim around the monster under the cursor.
+// HoverHaloConfig is the glowing rim around the monster, NPC or ground
+// container under the cursor.
 type HoverHaloConfig struct {
 	Color [3]int `yaml:"color"` // RGB, 0-255
 	// WidthPx is how far the glow reaches from the outline in a 720-row view;
@@ -1774,23 +1778,34 @@ func DefaultHoverHaloConfig() HoverHaloConfig {
 	return HoverHaloConfig{Color: [3]int{255, 232, 150}, WidthPx: 5, Strength: 1}
 }
 
-func (c HoverHaloConfig) Validate() error {
+func DefaultNPCHoverHaloConfig() HoverHaloConfig {
+	return HoverHaloConfig{Color: [3]int{96, 168, 255}, WidthPx: 5, Strength: 1}
+}
+
+func DefaultContainerHoverHaloConfig() HoverHaloConfig {
+	return HoverHaloConfig{Color: [3]int{255, 190, 60}, WidthPx: 5, Strength: 1}
+}
+
+// Validate names the offending key under path, the settings' YAML location
+// (graphics.monster.hover_halo).
+func (c HoverHaloConfig) Validate(path string) error {
 	for _, channel := range c.Color {
 		if channel < 0 || channel > 255 {
-			return fmt.Errorf("graphics.monster.hover_halo.color: %v is not RGB in 0-255", c.Color)
+			return fmt.Errorf("%s.color: %v is not RGB in 0-255", path, c.Color)
 		}
 	}
 	if !(c.WidthPx >= 1 && c.WidthPx <= HoverHaloMaxWidthPx) {
-		return fmt.Errorf("graphics.monster.hover_halo.width_px: %v is outside 1-%d", c.WidthPx, HoverHaloMaxWidthPx)
+		return fmt.Errorf("%s.width_px: %v is outside 1-%d", path, c.WidthPx, HoverHaloMaxWidthPx)
 	}
 	if !(c.Strength >= 0 && c.Strength <= 1) {
-		return fmt.Errorf("graphics.monster.hover_halo.strength: %v is outside 0-1", c.Strength)
+		return fmt.Errorf("%s.strength: %v is outside 0-1", path, c.Strength)
 	}
 	return nil
 }
 
 type NPCRenderConfig struct {
-	MinSpriteSize int `yaml:"min_sprite_size"`
+	MinSpriteSize int             `yaml:"min_sprite_size"`
+	HoverHalo     HoverHaloConfig `yaml:"hover_halo"`
 }
 
 type ProjectileRenderConfig struct {
@@ -2507,6 +2522,8 @@ func LoadConfig(filename string) (*Config, error) {
 	config.Camping = DefaultCampingConfig()
 	config.Graphics.Monster.Death = DefaultMonsterDeathRenderConfig()
 	config.Graphics.Monster.HoverHalo = DefaultHoverHaloConfig()
+	config.Graphics.NPC.HoverHalo = DefaultNPCHoverHaloConfig()
+	config.Graphics.ContainerHoverHalo = DefaultContainerHoverHaloConfig()
 	config.Graphics.WalkablePropFade = DefaultWalkablePropFadeConfig()
 	config.Graphics.WallTorches = DefaultWallTorchRenderConfig()
 	config.Graphics.GoldReflection = DefaultGoldReflectionRenderConfig()
@@ -2724,7 +2741,13 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.Graphics.Monster.Death.Validate(); err != nil {
 		return nil, err
 	}
-	if err := config.Graphics.Monster.HoverHalo.Validate(); err != nil {
+	if err := config.Graphics.Monster.HoverHalo.Validate("graphics.monster.hover_halo"); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.NPC.HoverHalo.Validate("graphics.npc.hover_halo"); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.ContainerHoverHalo.Validate("graphics.container_hover_halo"); err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := config.Graphics.WalkablePropFade.Validate(); err != nil {

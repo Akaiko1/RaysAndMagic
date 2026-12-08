@@ -402,7 +402,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.combatLogVersion++
 	g.combatLogOpen = false
 	g.combatLogScroll = 0
-	g.cardFxTimers = [cardFxCount][4]int{}
+	g.cardFxTimers, g.cardFxOwners = [cardFxCount][4]int{}, [4]*character.MMCharacter{}
 
 	// Reset spell/UI selections and cooldowns
 	g.selectedSchool = 0

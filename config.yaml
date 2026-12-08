@@ -825,6 +825,12 @@ graphics:
   # NPC rendering (larger than monsters for better visibility)
   npc:
     min_sprite_size: 16
+    # Glowing rim around the NPC under the cursor: people, props, doors,
+    # buildings. Same keys as graphics.monster.hover_halo.
+    hover_halo:
+      color: [96, 168, 255]
+      width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
+      strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
 
   # Shared visual-size classes in tile units (1.0 == a 1-tile wall).
   # Actors use frame height. Props and landmarks use visible alpha height, so
@@ -855,6 +861,12 @@ graphics:
   container_size_tiles:
     loot_bag: 0.25
     treasure_chest: 0.5
+  # Golden rim around the loot bag or chest under the cursor. Same keys as
+  # graphics.monster.hover_halo.
+  container_hover_halo:
+    color: [255, 190, 60]
+    width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
+    strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
 
   # Low aurora curtains along the walkable-facing edges of tiles authored with
   # impassable_aura. Tint follows the tile's sprite or floor colour. Telegraphed

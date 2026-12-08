@@ -7,6 +7,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"ugataima/internal/config"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
+	"ugataima/internal/status"
 	"ugataima/internal/world"
 )
 
@@ -1022,6 +1024,226 @@ func TestDebtsDueTogetherLandAsOneBlow(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A hero benched at the tavern leaves the fight's clocks behind: the debt
+// lands at the swap, as it would have in the fight (one blow, credited to its
+// attacker), and nothing armed in the fight - the pendulum, the opener, the
+// rewind's round snapshot - fires in a later one. The rewind cooldown keeps
+// its time, and a member who stays keeps the debt on its clock.
+func TestBenchedHeroSettlesFightClocks(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tb   bool
+		down bool
+	}{
+		{name: "rt"},
+		{name: "tb, booked on the party turn", tb: true},
+		{name: "a hero already down owes nothing", down: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := advancedSupportGame(t, tc.tb)
+			attachTestProfile(t, g)
+			tps := g.config.GetTPS()
+			out, stays := g.party.Members[1], g.party.Members[2]
+			g.party.Recruit(character.CreateCharacter("Auberon", character.ClassPaladin, g.config))
+			// The swap recomputes max HP from the hero's stats: start from it.
+			out.RecalculateMaxStatsKeepingCurrent(g.config)
+			out.HitPoints = out.MaxHitPoints
+			owed, wantHP, danger := out.MaxHitPoints/2, out.MaxHitPoints-out.MaxHitPoints/2, int64(out.MaxHitPoints/2)
+			if tc.down {
+				out.HitPoints, wantHP, danger = 0, 0, 0
+			}
+			goblin := &monsterPkg.Monster3D{Key: "goblin", Name: "goblin"}
+			g.bookHeroDebt(goblin, out, owed, 1)
+			g.bookHeroDebt(goblin, stays, 30, 1)
+			st := &out.Clockwork
+			st.Pendulum.Arm(config.CombatRoundSeconds, tps)
+			st.RewindRound.Arm(config.CombatRoundSeconds, tps)
+			st.RewindCD.Arm(10*config.CombatRoundSeconds, tps)
+			st.QuickDraw, st.RewindHP = true, 100
+			cooldown := st.RewindCD
+
+			if !g.swapRosterMember(1, len(g.party.Reserve)-1) {
+				t.Fatal("swap failed")
+			}
+			if g.party.Members[1] == out {
+				t.Fatal("fixture: the hero was not benched")
+			}
+			lines := 1
+			if tc.down {
+				lines = 0
+			}
+			if out.HitPoints != wantHP || countCombatLog(g, "from a debt come due") != lines {
+				t.Fatalf("benched: HP %d (want %d), %d debt lines (want %d)", out.HitPoints, wantHP, countCombatLog(g, "from a debt come due"), lines)
+			}
+			if got := g.playerProfile.Data.Rankings["danger"]["goblin"].Count; got != danger {
+				t.Fatalf("goblin credited %d damage, want %d", got, danger)
+			}
+			if !reflect.DeepEqual(*st, character.ClockworkGearState{RewindCD: cooldown}) {
+				t.Fatalf("benched hero keeps fight clocks %+v; want only the rewind cooldown", *st)
+			}
+			if d := stays.Clockwork.Debts; len(d) != 1 || d[0].Amount != 30 {
+				t.Fatalf("a member who stays: debts %+v; want the debt on its clock", d)
+			}
+			// The debt's hit flash is the benched hero's, not the newcomer's.
+			for _, fx := range []cardFx{fxBlink, fxSpark} {
+				if g.cardFxActive(fx, 1) != 0 {
+					t.Fatalf("the hero who took the slot shows card effect %d of the benched one", fx)
+				}
+			}
+			if g.TriggerDamageHit(1, 1); g.cardFxActive(fxBlink, 1) == 0 {
+				t.Fatal("a hit on the newcomer does not flash the card")
+			}
+		})
+	}
+}
+
+// An older save could bench a hero with fight clocks running. The load closes
+// them as a swap would: the debt lands, quietly (no log line, no profile
+// credit, so a reload counts nothing twice), nothing armed fires later, only
+// the rewind cooldown keeps its time, and the slot is saved again once,
+// debt or not. Party members keep theirs; a bench with only the rewind
+// cooldown is not rewritten. A card flash stays with its hero: the one a load
+// puts in the slot does not inherit it.
+func TestLegacyBenchedFightClocksSettleOnLoad(t *testing.T) {
+	cfg := loadTestConfig(t)
+	for _, tc := range []struct {
+		name    string
+		owedPct int  // the benched hero's debt in % of max HP
+		armed   bool // the pendulum, the opener and the rewind's round run too
+		down    bool
+	}{
+		{name: "a debt lands", owedPct: 50, armed: true},
+		{name: "a debt knocks the hero out", owedPct: 200},
+		{name: "a hero already down owes nothing", owedPct: 50, down: true},
+		{name: "clocks run with no debt", armed: true},
+		{name: "only the rewind cooldown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			load := func(save *GameSave) *MMGame {
+				t.Helper()
+				wm, w := world.NewWorldManager(cfg), newTestWorld(cfg)
+				wm.LoadedMaps, wm.CurrentMapKey = map[string]*world.World3D{"forest": w}, "forest"
+				old := world.GlobalWorldManager
+				world.GlobalWorldManager = wm
+				t.Cleanup(func() { world.GlobalWorldManager = old })
+				g := newTestGame(cfg, w)
+				attachTestProfile(t, g)
+				g.TriggerDamageHit(0, 1)
+				if save != nil {
+					if err := g.applySave(wm, save); err != nil {
+						t.Fatalf("apply save: %v", err)
+					}
+				}
+				return g
+			}
+			benched := func(g *MMGame) *character.MMCharacter {
+				t.Helper()
+				for _, r := range g.party.Reserve {
+					if r.Name == "Benchy" {
+						return r
+					}
+				}
+				t.Fatal("the benched hero is missing")
+				return nil
+			}
+			// A first save and load runs the fixture's own migrations, so a
+			// resave on the second load can only come from the bench.
+			fresh := load(nil)
+			fresh.party.Recruit(character.CreateCharacter("Benchy", character.ClassKnight, cfg))
+			first := fresh.buildSave(world.GlobalWorldManager)
+			game := load(&first)
+			bench := benched(game)
+			bench.RecalculateMaxStatsKeepingCurrent(cfg)
+			maxHP, tps := bench.MaxHitPoints, cfg.GetTPS()
+			owed := maxHP * tc.owedPct / 100
+			bench.HitPoints = maxHP
+			wantHP := max(0, maxHP-owed)
+			if tc.down {
+				bench.HitPoints, wantHP = 0, 0
+			}
+			goblin := &monsterPkg.Monster3D{Key: "goblin", Name: "goblin"}
+			game.bookHeroDebt(goblin, game.party.Members[0], 25, 2)
+			st := &bench.Clockwork
+			st.RewindCD.Arm(10*config.CombatRoundSeconds, tps)
+			cooldown := st.RewindCD
+			if owed > 0 {
+				game.bookHeroDebt(goblin, bench, owed, 2)
+			}
+			if tc.armed {
+				st.Pendulum.Arm(config.CombatRoundSeconds, tps)
+				st.QuickDraw = true
+				st.RewindRound.Arm(config.CombatRoundSeconds, tps)
+				st.RewindHP = bench.HitPoints
+			}
+			save := game.buildSave(world.GlobalWorldManager)
+
+			loaded := load(&save)
+			got := benched(loaded)
+			if got.HitPoints != wantHP || got.HasCondition(character.ConditionUnconscious) != (owed >= maxHP) {
+				t.Fatalf("HP %d of %d, unconscious %v; want %d", got.HitPoints, maxHP, got.HasCondition(character.ConditionUnconscious), wantHP)
+			}
+			if !reflect.DeepEqual(got.Clockwork, character.ClockworkGearState{RewindCD: cooldown}) {
+				t.Fatalf("benched hero keeps fight clocks %+v; want only the rewind cooldown", got.Clockwork)
+			}
+			if lines, credited := countCombatLog(loaded, "debt"), loaded.playerProfile.Data.Rankings["danger"]["goblin"].Count; lines != 0 || credited != 0 {
+				t.Fatalf("settled with %d log lines and %d damage credited; want quietly", lines, credited)
+			}
+			if want := owed > 0 || tc.armed; loaded.loadNeedsResave != want {
+				t.Fatalf("resave %v; want %v (debt %d, clocks armed %v)", loaded.loadNeedsResave, want, owed, tc.armed)
+			}
+			if d := loaded.party.Members[0].Clockwork.Debts; len(d) != 1 || d[0].Amount != 25 {
+				t.Fatalf("a party member's debt: %+v; want it kept", d)
+			}
+			if loaded.cardFxActive(fxBlink, 0) != 0 || loaded.cardFxActive(fxSpark, 0) != 0 {
+				t.Fatal("the hero a load put in slot 0 inherits its last hero's hit flash")
+			}
+			if loaded.TriggerDamageHit(0, 1); loaded.cardFxActive(fxBlink, 0) == 0 {
+				t.Fatal("a hit on the loaded hero does not flash the card")
+			}
+		})
+	}
+}
+
+// Every clockwork field but the rewind cooldown is fight state: HasFightState
+// sees it and LeaveParty clears it, so a load that clears one also rewrites
+// the slot - a field added later included.
+func TestLeavePartyClosesEveryFightField(t *testing.T) {
+	cooldown := status.DualClock{Frames: 300, Turns: 5}
+	var setNonZero func(t *testing.T, v reflect.Value)
+	setNonZero = func(t *testing.T, v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Bool:
+			v.SetBool(true)
+		case reflect.Int:
+			v.SetInt(1)
+		case reflect.Struct:
+			setNonZero(t, v.Field(0))
+		case reflect.Slice:
+			v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		default:
+			t.Fatalf("no non-zero value for a %s field", v.Kind())
+		}
+	}
+	typ := reflect.TypeFor[character.ClockworkGearState]()
+	for i := range typ.NumField() {
+		name := typ.Field(i).Name
+		st := character.ClockworkGearState{RewindCD: cooldown}
+		if name == "RewindCD" {
+			if st.HasFightState() {
+				t.Error("the rewind cooldown alone counts as fight state")
+			}
+			continue
+		}
+		setNonZero(t, reflect.ValueOf(&st).Elem().Field(i))
+		if !st.HasFightState() {
+			t.Errorf("%s set, yet HasFightState is false", name)
+		}
+		if st.LeaveParty(); !reflect.DeepEqual(st, character.ClockworkGearState{RewindCD: cooldown}) {
+			t.Errorf("%s: LeaveParty leaves %+v", name, st)
+		}
 	}
 }
 

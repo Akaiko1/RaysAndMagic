@@ -237,9 +237,12 @@ a foreground monster's click.
 
 Explicit aim keeps its direction through melee resolution and projectile flight,
 with the normal weapon arcs, splash, and physical interception. A held attack
-ends on release, leaving the target, losing line of sight, or opening a menu;
-acquiring another target requires a new press. Keep these rules consistent when
-extending [combat input](../internal/game/input.go).
+keeps its target when the pointer leaves it and pauses while the target is out
+of sight or the pointer is over the HUD; sweeping onto another enemy retargets.
+It ends on release, opening a menu, or a world or combat-mode change. Reach for
+a click and for the hover rim is measured from the party, not from the drawn
+view. Keep these rules consistent when extending
+[combat input](../internal/game/input.go).
 
 Equipped item tooltips mark completed set bonuses in green with `[ACTIVE]`.
 Loose items show requirements without claiming an active bonus. Skill effects

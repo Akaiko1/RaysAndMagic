@@ -527,6 +527,7 @@ func TestCampTalkRejectsBadScenes(t *testing.T) {
 		{"Look at {a.his} face.", "Look at {d.his} face.", "scenes.group_watch_order.lines[1].text"},
 		{"Look at {a.his} face.", "Look at {a.hers} face.", "scenes.group_watch_order.lines[1].text"},
 		{"\"I do.\"", "\"I do. " + strings.Repeat("Yes. ", 30) + "\"", "scenes.gareth_lysander_reading.lines[2].text"},
+		{"max_text_chars: 150", "max_text_chars: 0", "max_text_chars"},
 		{"variants: {gareth: \"I am up.", "variants: {celestine: \"I am up.", "scenes.celestine_fallen.lines[1].variants.celestine"},
 		{"  - id: celestine_counting", "  - id: tower", "scenes.tower"},
 		{"    kind: event\n    cast: [silvelyn]\n    if: {killed: [elder_dragon,", "    kind: solo\n    cast: [silvelyn]\n    if: {killed: [elder_dragon,", "scenes.silvelyn_dragon_arrow.kind"},

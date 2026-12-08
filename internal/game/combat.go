@@ -3497,8 +3497,14 @@ func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce 
 
 // CalculateWeaponDamage calculates total weapon damage using weapon-specific bonus stat(s)
 func (cs *CombatSystem) CalculateWeaponDamage(weapon items.Item, char *character.MMCharacter) (int, int, int) {
-	result := character.WeaponDamageAtNight(lookupWeaponConfig(weapon), char, cs != nil && cs.game != nil && cs.game.dayNightIsNight)
+	result := cs.weaponBreakdown(lookupWeaponConfig(weapon), char)
 	return result.Base + result.ArmsMaster + result.OrcishFury + result.FlowingStaff, result.StatBonus, result.Total
+}
+
+// weaponBreakdown is the one weapon-damage evaluation for attacks, previews
+// and the tooltip; night-scaled weapons count the dark (inDarkness).
+func (cs *CombatSystem) weaponBreakdown(def *config.WeaponDefinitionConfig, char *character.MMCharacter) character.WeaponBreakdown {
+	return character.WeaponDamageInDark(def, char, cs != nil && cs.game != nil && cs.game.inDarkness())
 }
 
 // activeAttacker returns the currently selected party member (the attacker for

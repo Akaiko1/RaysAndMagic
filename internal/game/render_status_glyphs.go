@@ -105,10 +105,6 @@ func statusGlyphVertex(x, y, u, v, a, c float64, kind int, col color.RGBA) ebite
 	}
 }
 
-func (b *statusGlyphBatch) vertex(x, y, u, v, a, c float64, kind int, col color.RGBA) {
-	b.vertices = append(b.vertices, statusGlyphVertex(x, y, u, v, a, c, kind, col))
-}
-
 // statusQuadCorners are a turned quad's corners in quadIndices order. Two
 // extra source pixels cover the final one-pixel antialias fringe in either
 // projection. Panini's viewport-normalized magnification is >= 1.

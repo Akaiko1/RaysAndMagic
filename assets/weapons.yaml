@@ -74,7 +74,7 @@ weapons:
 
   duskneedle:
     name: "Duskneedle"
-    description: "A moth-wing bow whose limbs stiffen beneath the night sky"
+    description: "A moth-wing bow whose limbs stiffen wherever the sun cannot reach"
     category: "bow"
     damage: 12
     range: 7

@@ -50,9 +50,6 @@ const (
 // campTalkBoss is the killed key any boss answers.
 const campTalkBoss = "boss"
 
-// campTalkMaxText keeps a line to the camp strip's two rows at its narrowest.
-const campTalkMaxText = 150
-
 // campTalkNoForm is the form condition's value for an unpromoted hero; the
 // others are the promotion keys.
 const campTalkNoForm = "none"
@@ -64,9 +61,12 @@ type campTalkCatalog struct {
 	Traits []string `yaml:"traits"`
 	// Coverage is what the shipped talk must reach per hero and pair
 	// (enforced by a test, raised with each content batch).
-	Coverage campTalkCoverage         `yaml:"coverage"`
-	Voices   map[string]campTalkVoice `yaml:"voices"`
-	Scenes   []campTalkScene          `yaml:"scenes"`
+	Coverage campTalkCoverage `yaml:"coverage"`
+	// MaxTextChars caps a line's length with names filled in: two rows of the
+	// camp strip at its narrowest.
+	MaxTextChars int                      `yaml:"max_text_chars"`
+	Voices       map[string]campTalkVoice `yaml:"voices"`
+	Scenes       []campTalkScene          `yaml:"scenes"`
 
 	pronouns    map[string]string // roster key -> its set of pronounSets
 	pronounSets map[string]config.PronounForms
@@ -186,6 +186,9 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 	}
 	if c := cat.Coverage; c.Solo < 0 || c.Oruun < 0 || c.Pair < 0 {
 		return bad("coverage", "quotas must not be negative")
+	}
+	if cat.MaxTextChars < 1 {
+		return bad("max_text_chars", "must be at least 1, got %d", cat.MaxTextChars)
 	}
 
 	active, captives, recruits := character.StartingRoster(cfg)
@@ -398,7 +401,7 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 				texts["variants."+hero] = text
 			}
 			for key, text := range texts {
-				if err := campTalkTextError(text, participants, longest); err != nil {
+				if err := campTalkTextError(text, participants, longest, cat.MaxTextChars); err != nil {
 					return bad(lat+"."+key, "%v", err)
 				}
 			}
@@ -442,9 +445,9 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 	return nil
 }
 
-// campTalkTextError checks one line: ASCII, within the strip once every
-// placeholder holds its longest value, and each placeholder known.
-func campTalkTextError(text string, participants map[string]bool, longestName int) error {
+// campTalkTextError checks one line: ASCII, at most maxText characters once
+// every placeholder holds its longest value, and each placeholder known.
+func campTalkTextError(text string, participants map[string]bool, longestName, maxText int) error {
 	var bad error
 	expanded := campTalkPlaceholder.ReplaceAllStringFunc(text, func(p string) string {
 		m := campTalkPlaceholder.FindStringSubmatch(p)
@@ -460,8 +463,8 @@ func campTalkTextError(text string, participants map[string]bool, longestName in
 		return bad
 	case strings.TrimSpace(text) == "" || !config.IsASCII(text) || strings.ContainsAny(expanded, "{}"):
 		return fmt.Errorf("text must be ASCII with whole placeholders")
-	case len(expanded) > campTalkMaxText:
-		return fmt.Errorf("text runs to %d characters with names filled in, past %d", len(expanded), campTalkMaxText)
+	case len(expanded) > maxText:
+		return fmt.Errorf("text runs to %d characters with names filled in, past max_text_chars %d", len(expanded), maxText)
 	}
 	return nil
 }

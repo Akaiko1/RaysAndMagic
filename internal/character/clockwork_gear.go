@@ -85,6 +85,32 @@ func (s *ClockworkGearState) TickDebts(turn bool) []HeroDebt {
 	return due
 }
 
+// DebtTotal is the damage the debts owe together.
+func DebtTotal(debts []HeroDebt) int {
+	total := 0
+	for _, d := range debts {
+		total += d.Amount
+	}
+	return total
+}
+
+// LeaveParty closes the fight clocks of a hero leaving the active party and
+// returns what the hero owes, all due at once: nothing armed in one fight
+// (a debt, the pendulum, the opener, the rewind's round snapshot) fires in
+// another. Only the rewind cooldown keeps its time.
+func (s *ClockworkGearState) LeaveParty() []HeroDebt {
+	owed := s.Debts
+	*s = ClockworkGearState{RewindCD: s.RewindCD}
+	return owed
+}
+
+// HasFightState reports whether LeaveParty has anything to close: a field
+// other than the rewind cooldown is set.
+func (s *ClockworkGearState) HasFightState() bool {
+	return len(s.Debts) > 0 || s.QuickDraw || s.RewindHP != 0 ||
+		s.Pendulum != (status.DualClock{}) || s.RewindRound != (status.DualClock{})
+}
+
 // PartyTurnStarted ends every booking-turn exemption: a new party turn means
 // the turn the debt was booked in is over.
 func (s *ClockworkGearState) PartyTurnStarted() {

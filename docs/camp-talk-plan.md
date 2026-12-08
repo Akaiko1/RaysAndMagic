@@ -240,7 +240,8 @@ in the scene; a placeholder for an unknown participant or field; a variant on
 a named hero's line or for a hero the role cannot hold; a duplicate id or one
 shared with a beat or a captain line; an `after` cycle; a `form` or `promoted`
 condition on a named hero who has no promoted art and so can never be raised;
-non-ASCII text; a line longer than 150 characters with names filled in.
+non-ASCII text; a line longer than `max_text_chars` (150) with names filled
+in.
 
 Tests (internal/game/camp_talk_test.go): selection order and specificity; an
 event waits for its hero and expires; a fall and a level cast their hero;

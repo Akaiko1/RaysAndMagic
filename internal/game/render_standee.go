@@ -1188,7 +1188,7 @@ func (r *Renderer) drawStandeeSprite(screen *ebiten.Image, sprite *ebiten.Image,
 	if ok {
 		slab.fade = fade
 		slab.gold = gold
-		r.drawStandeeSlabColumns(screen, slab, -1, -1)
+		r.drawStandeeSlabColumns(screen, slab, math.MinInt, math.MaxInt)
 	}
 	r.standeeSurfaces = slab.surfaces[:0] // reclaim the backing array (cap grows to the max needed)
 	return true
@@ -1740,23 +1740,20 @@ func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab,
 	return true
 }
 
-// drawStandeeSlabColumns rasterizes a prepared slab, optionally narrowed to
-// [clipMinX,clipMaxX] (-1 disables - crossed trees split the draw at the planes'
-// crossover column so each arm draws far->near). All far sticker, core-shell
-// and near-sticker triangles are submitted in painter order through one shader
-// call. Wide perspective-correct strips avoid rebuilding geometry per column;
-// narrow clips and near-plane cases retain individual column intersections.
+// drawStandeeSlabColumns rasterizes a prepared slab over the screen columns
+// [clipMinX,clipMaxX] it covers (math.MinInt, math.MaxInt draw it whole;
+// crossed trees split the draw at the planes' crossover column so each arm
+// draws far->near). A range wholly off the slab draws nothing. All far
+// sticker, core-shell and near-sticker triangles are submitted in painter
+// order through one shader call. Wide perspective-correct strips avoid
+// rebuilding geometry per column; narrow clips and near-plane cases retain
+// individual column intersections.
 func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab, clipMinX, clipMaxX int) {
-	minX, maxX := slab.minX, slab.maxX
-	if clipMinX >= 0 && clipMinX > minX {
-		minX = clipMinX
-	}
-	if clipMaxX >= 0 && clipMaxX < maxX {
-		maxX = clipMaxX
-	}
+	minX, maxX := max(slab.minX, clipMinX), min(slab.maxX, clipMaxX)
 	if maxX < minX {
 		return
 	}
+	r.hoverHalo.captureSlab(slab, minX, maxX, r.game.viewHorizon(), r.standeeWallOcclusion)
 	if slab.flipBlend > 0 && slab.fade == 0 {
 		r.drawStandeeFlipBlend(screen, slab, minX, maxX)
 		return
@@ -2068,15 +2065,17 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			idx = append(idx, base, base+1, base+2, base+1, base+3, base+2)
 		}
 	}
-	// The end walls, farthest first, go right before the near sticker: every
-	// ray to a wall crosses the near face first, so its art covers the walls,
-	// while the far face lies behind them. Each covers only the columns it
-	// projects to.
+	// The end walls, farthest first, go right before the near sticker: a ray
+	// that crosses both meets the near face first, so its art covers the
+	// walls, while the far face lies behind them. Each covers only the columns
+	// it projects to.
 	drawEndWalls := func() {
 		for i := range endWalls {
 			wall := &endWalls[i]
 			tone := [3]float32{endRows.endTone[0], endRows.endTone[1], endRows.endTone[2]}
-			drawSurface(standeeEndWallSurface(slab, float64(wall.u)), endWallOpacity, standeeLayerEndWall, tone, wall, minX, maxX)
+			sf := standeeEndWallSurface(slab, float64(wall.u))
+			r.hoverHalo.captureEndWall(sf)
+			drawSurface(sf, endWallOpacity, standeeLayerEndWall, tone, wall, minX, maxX)
 		}
 	}
 	for surfaceIndex := slab.firstSurface; surfaceIndex < len(slab.surfaces); surfaceIndex++ {
@@ -2410,7 +2409,7 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 			case [2]bool{false, true}:
 				slab.half = -1
 			}
-			r.drawStandeeSlabColumns(screen, slab, -1, -1)
+			r.drawStandeeSlabColumns(screen, slab, math.MinInt, math.MaxInt)
 		}
 	} else {
 		// A handful of arms: an inline insertion sort avoids sort.Slice's

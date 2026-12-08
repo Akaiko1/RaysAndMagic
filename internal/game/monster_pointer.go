@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"ugataima/internal/character"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -39,20 +40,51 @@ func (r *Renderer) beginMonsterPickFrame() {
 	f.planeX, f.planeY = -f.dirY*math.Tan(g.viewFOV()/2), f.dirX*math.Tan(g.viewFOV()/2)
 	f.hits = f.hits[:0]
 }
-func (r *Renderer) selectMonsterHover() {
+
+// worldHover is the one world object under the pointer this frame: the one a
+// click would act on. Only it is rimmed.
+type worldHover struct {
+	container *GroundContainer
+	monster   *monster.Monster3D
+	npc       *character.NPC
+}
+
+// selectWorldHover resolves the hover target once a frame, after the monster
+// picks are prepared, with the click's own tests in handleWorldMouseInput's
+// order: a container, then a monster unless a nearer NPC covers it, then the
+// nearest NPC in reach. A held attack keeps its target.
+func (r *Renderer) selectWorldHover() {
 	g := r.game
-	r.hoveredMonster = nil
-	if g.gameLoop != nil && g.mouseCombatInputAllowed() {
-		x, y := pointerPosition()
-		ih := g.gameLoop.inputHandler
-		if ih != nil && pointerLeftPressed() && ih.mouseAttackWorld == g.world && ih.mouseAttackTurnBased == g.turnBasedMode {
-			if g.monsterPointerFrameAllowed(x, y) {
-				r.hoveredMonster = ih.focusedMouseAttackTarget()
-			}
-			return
-		}
-		r.hoveredMonster = g.monsterAtScreen(x, y)
+	r.hover, r.hoverHalo.prepared = worldHover{}, false
+	defer func() { r.worldMesh.hoverProp(r.hover.npc) }()
+	if g.gameLoop == nil || !g.worldClickAllowed() {
+		return
 	}
+	x, y := pointerPosition()
+	combat := g.mouseCombatInputAllowed()
+	if ih := g.gameLoop.inputHandler; combat && ih != nil && pointerLeftPressed() && ih.mouseAttackWorld == g.world && ih.mouseAttackTurnBased == g.turnBasedMode {
+		if g.monsterPointerFrameAllowed(x, y) {
+			r.hover.monster = ih.focusedMouseAttackTarget()
+		}
+		return
+	}
+	// HUD pixels and modal barriers take the press before the world.
+	if !g.monsterPointerFrameAllowed(x, y) {
+		return
+	}
+	if i := g.findGroundContainerIndexAtScreen(x, y, g.groundContainerPickupRange()); i >= 0 {
+		r.hover.container = &g.groundContainers[i]
+		return
+	}
+	// A monster under the pointer owns the press even while it cannot be
+	// attacked (an item drag); the NPC behind it stays unlit.
+	if m := g.monsterAtScreen(x, y); m != nil {
+		if combat {
+			r.hover.monster = m
+		}
+		return
+	}
+	r.hover.npc, _ = g.nearestNPCAtScreen(x, y, InteractionDistance)
 }
 
 func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {

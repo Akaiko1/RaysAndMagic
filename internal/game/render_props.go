@@ -233,12 +233,6 @@ func (r *Renderer) collectPropModels() {
 			continue
 		}
 		brightness := r.calculateBrightnessWithTorchLight(npc.X, npc.Y, dist)
-		if dist <= InteractionDistance && g.worldClickAllowed() && g.npcTakesInteraction(npc) {
-			x, y := g.worldCursorPosition()
-			if g.propModelHitTest(npc, x, y) {
-				brightness *= standeeHoverBoost
-			}
-		}
 		firstFace := len(r.worldMesh.faces)
 		b := &r.worldMesh.builder
 		*b = worldModelBuilder{r: r, x: npc.X, y: npc.Y, ts: ts, alpha: 1,
@@ -272,6 +266,10 @@ func (r *Renderer) collectPropModels() {
 			b.fireSeed = auraHash(int(npc.X), int(npc.Y), 17, 31)
 
 			pose.eachFlameFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
+		}
+		// The hover rim outlines what the pointer picks: the body and its flame.
+		if last := len(r.worldMesh.faces); last > firstFace {
+			r.worldMesh.props = append(r.worldMesh.props, propFaceRange{npc: npc, first: firstFace, last: last})
 		}
 		if faces := r.worldMesh.faces[firstFace:]; len(faces) > 0 && npcIsSceneryProp(npc) {
 			front := faces[0].depth

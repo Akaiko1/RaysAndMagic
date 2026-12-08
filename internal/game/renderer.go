@@ -309,7 +309,7 @@ type Renderer struct {
 	treeHits []treeHitData
 	// Unified sprite buffer for sorted rendering of all sprite types
 	monsterPick    monsterPickFrame
-	hoveredMonster *monster.Monster3D
+	hover          worldHover // the one object rimmed this frame (selectWorldHover)
 	unifiedSprites []UnifiedSpriteRenderData
 	// The painter sort's keys, and the list it reorders into: the collected
 	// list and this one swap roles every frame.
@@ -3888,7 +3888,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.monsterPick.hits = append(r.monsterPick.hits, hit)
 		}
 	}
-	r.selectMonsterHover()
+	r.selectWorldHover()
 
 	// Render all sprites in sorted order
 	for _, s := range sprites {
@@ -4070,14 +4070,6 @@ func (r *Renderer) drawTintedSpriteF(screen *ebiten.Image, sprite *ebiten.Image,
 	worldDrawImage(screen, sprite, opts)
 }
 
-// hoverHighlightTint is the soft yellow overlay drawn on pickup-range
-// sprites (ground containers) when the cursor is over them.
-var hoverHighlightTint = [4]float32{1.0, 0.95, 0.6, 0.6}
-
-// standeeHoverBoost brightens a standee token (container or NPC) while the
-// cursor is over it. Monsters take the rim of drawMobHoverHalo instead.
-const standeeHoverBoost = 1.4
-
 // drawUnifiedGroundContainerSprite draws a ground container (loot bag or
 // treasure chest) as a slowly spinning standee token (falling back to a
 // billboard when standee mode is off). A loot bag holding items shows its
@@ -4090,49 +4082,41 @@ func (r *Renderer) drawUnifiedGroundContainerSprite(screen *ebiten.Image, s Unif
 	}
 	c := s.groundContainer
 	spriteName := c.effectiveSprite()
-
-	pickupRange := r.game.groundContainerPickupRange()
-	hovered := false
-	if r.game.worldClickAllowed() && s.distance <= pickupRange && !c.hop.active(r.game.frameCount) {
-		mouseX, mouseY := r.game.worldCursorPosition()
-		info := GroundContainerRenderInfo{
-			ScreenX:    s.screenX,
-			ScreenY:    s.screenY,
-			SpriteSize: s.spriteSize,
-			Distance:   s.distance,
-			Visible:    true,
-		}
-		hovered = r.game.groundContainerHitTestFromInfo(info, spriteName, mouseX, mouseY, pickupRange)
-	}
+	hovered := c == r.hover.container
 
 	brightness := r.calculateBrightnessWithTorchLight(c.X, c.Y, s.distance)
 	b := float32(brightness)
 
+	halo := r.game.config.Graphics.ContainerHoverHalo
+
 	// Standee: draw as a wooden token spinning idly in place (same path as
 	// scenery/NPC tokens), positioned by the band fan so a pile of bags on one
-	// tile reads as several. A brightness bump is the hover cue in this path.
+	// tile reads as several.
 	if r.game.config.Graphics.Standee.Enabled {
-		sb := b
-		if hovered {
-			sb = b * standeeHoverBoost
-		}
 		ox, oy := r.game.groundContainerRenderOffset(c)
 		phase := auraHash(int(c.X), int(c.Y), 0, 0) * 2 * math.Pi
 		yaw := standeeStaticYaw + phase + containerSpinDegSec*math.Pi/180*r.game.worldSeconds()
 		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("container", spriteName), s.sprite, false)
-		if r.drawStandeeSprite(screen, s.sprite, key, c.X+ox, c.Y+oy, yaw,
-			s.depthPerp, s.sizeF, s.bottomF, sb, sb, sb, true, false, 0, 0, goldMaterial{}) {
+		draw := func(dst *ebiten.Image, br float32) bool {
+			return r.drawStandeeSprite(dst, s.sprite, key, c.X+ox, c.Y+oy, yaw,
+				s.depthPerp, s.sizeF, s.bottomF, br, br, br, true, false, 0, 0, goldMaterial{})
+		}
+		if draw(screen, b) {
+			if hovered {
+				r.drawHoverHalo(screen, halo, c, nil, hoverHaloColumns{}, func(mask *ebiten.Image) { draw(mask, 1) })
+			}
 			return
 		}
 	}
 
 	// Billboard fallback (standee off or off-screen).
-	drawLeftF := s.screenXF - s.sizeF/2
-	drawTopF := s.bottomF - s.sizeF
-	r.drawTintedSpriteF(screen, s.sprite, drawLeftF, drawTopF, s.sizeF, false, b, b, b, 1.0)
+	left, top := s.screenXF-s.sizeF/2, s.bottomF-s.sizeF
+	r.drawTintedSpriteF(screen, s.sprite, left, top, s.sizeF, false, b, b, b, 1.0)
 	if hovered {
-		r.drawTintedSpriteF(screen, s.sprite, drawLeftF, drawTopF, s.sizeF, false,
-			hoverHighlightTint[0], hoverHighlightTint[1], hoverHighlightTint[2], hoverHighlightTint[3])
+		flat := &hoverHaloFlat{left: left, top: top, right: left + s.sizeF, bottom: s.bottomF, depth: s.depthPerp}
+		r.drawHoverHalo(screen, halo, c, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
+			r.drawTintedSpriteF(mask, s.sprite, left, top, s.sizeF, false, 1, 1, 1, 1)
+		})
 	}
 }
 
@@ -4373,8 +4357,16 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 		mirror: h.flipped, rr: rr, gg: gg, bb: bb, gleam: r.monsterGleam(s.monster, renderX, renderY)}
 	r.drawMob(screen, s, frame)
 	// The hover cue is a rim: the monster keeps its own colours.
-	if s.monster == r.hoveredMonster {
-		r.drawMobHoverHalo(screen, s, frame, h)
+	if s.monster == r.hover.monster {
+		var flat *hoverHaloFlat
+		if !h.standee {
+			flat = &hoverHaloFlat{left: h.left, top: h.top, right: h.left + h.size, bottom: h.bottom, depth: s.depthPerp}
+		}
+		silhouette := frame
+		silhouette.rr, silhouette.gg, silhouette.bb, silhouette.fade = 1, 1, 1, 0
+		r.drawHoverHalo(screen, r.game.config.Graphics.Monster.HoverHalo, s.monster, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
+			r.drawMob(mask, s, silhouette)
+		})
 	}
 	r.drawMonsterStatusFX(screen, s, screenY)
 }
@@ -4545,36 +4537,50 @@ func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, armBase, armTwinkle floa
 // drawUnifiedNPCSprite draws an NPC sprite from unified data
 func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRenderData) {
 	sprite, _, _ := r.selectNPCIdleSpriteFrame(s.sprite, r.game.frameCount)
-	// One source of truth for how this NPC renders (shared with the map editor).
-	cat := npcRenderCatOf(s.npc)
 	npcName := r.game.activityNPCSprite(s.npc)
-	npcKeyName := r.prefixedStandeeKeyName("npc", npcName)
-	visibleInRayDepth := r.tokenShowsPastWalls(s)
-	if cat == catNPC && visibleInRayDepth {
+	t := npcToken{
+		s:       s,
+		sprite:  sprite,
+		cat:     npcRenderCatOf(s.npc), // shared with the map editor
+		name:    npcName,
+		keyName: r.prefixedStandeeKeyName("npc", npcName),
+		visible: r.tokenShowsPastWalls(s),
+	}
+	if t.cat == catNPC && t.visible {
 		r.stampActorDepth(s)
 	}
 
 	distance := Distance(s.npc.X, s.npc.Y, r.game.camera.X, r.game.camera.Y)
 	br := float32(r.calculateBrightnessWithTorchLight(s.npc.X, s.npc.Y, distance))
+	flat, cols, drew := r.drawNPCToken(screen, &t, br, false)
 
-	// Hover cue on clickable NPCs. Same hit-test as the click path, so
-	// wall-mounted standees highlight where they are actually drawn, not at
-	// their tile centre. HOW the cue renders depends on the draw path: standee
-	// tokens light up (standeeHoverBoost - a flat silhouette halo would neither
-	// turn with the token's yaw nor match its foreshortened outline); the
-	// billboard fallback keeps the silhouette edge glow drawn behind the sprite.
-	hovered := false
-	if r.game.worldClickAllowed() {
-		ex, ey := r.game.npcEffectivePos(s.npc)
-		if dist := Distance(ex, ey, r.game.camera.X, r.game.camera.Y); dist <= InteractionDistance && r.game.npcTakesInteraction(s.npc) {
-			mouseX, mouseY := r.game.worldCursorPosition()
-			hovered = r.game.npcScreenHitTest(s.npc, ex, ey, mouseX, mouseY)
-		}
+	// The hover cue: the glowing rim, on the NPC a click would open.
+	if drew && s.npc == r.hover.npc {
+		r.drawHoverHalo(screen, r.game.config.Graphics.NPC.HoverHalo, s.npc, flat, cols, func(mask *ebiten.Image) {
+			r.drawNPCToken(mask, &t, 1, true)
+		})
 	}
-	sb := br
-	if hovered {
-		sb = br * standeeHoverBoost
-	}
+}
+
+// npcToken is an NPC's draw state resolved once a frame: the screen draw and
+// the hover mask's draw share it.
+type npcToken struct {
+	s             UnifiedSpriteRenderData
+	sprite        *ebiten.Image
+	cat           npcRenderCat
+	name, keyName string
+	visible       bool
+	// yaw is the free-standing token's turn, eased once a frame (yawSet).
+	yaw    float64
+	yawSet bool
+}
+
+// drawNPCToken draws t onto dst at brightness br. The hover mask's draw
+// (mask) skips the crystal shimmer and takes a facade whole. It reports
+// whether the token was drawn and what its hover rim needs: the extent of a
+// token no slab draws, and a facade segment's rim columns.
+func (r *Renderer) drawNPCToken(dst *ebiten.Image, t *npcToken, br float32, mask bool) (flat *hoverHaloFlat, cols hoverHaloColumns, drew bool) {
+	s, sprite, cat, npcKeyName := t.s, t.sprite, t.cat, t.keyName
 
 	// Standee mode: animated NPCs (people) slowly turn to face the party, like
 	// figures attending to a visitor; static objects (statues, valves,
@@ -4595,8 +4601,8 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 			if wx, wy, wyaw, ok := r.game.wallStickPose(s.npc.X, s.npc.Y); ok {
 				wkey := makeStandeeCoreKey(npcKeyName, sprite, false)
 				// Full NPC gates stay floor-anchored (bottom at the tile's floor).
-				r.drawWallStandee(screen, sprite, wkey, wx, wy, wyaw, s.depthPerp, s.sizeF, s.bottomF, sb, 0, wallMountedDepthAllowanceWorld(r.game.config.GetTileSize(), r.game.config.Graphics.Standee.ThicknessTiles), true)
-				return
+				drew = r.drawWallStandee(dst, sprite, wkey, wx, wy, wyaw, s.depthPerp, s.sizeF, s.bottomF, br, 0, wallMountedDepthAllowanceWorld(r.game.config.GetTileSize(), r.game.config.Graphics.Standee.ThicknessTiles), true)
+				return nil, cols, drew
 			}
 		}
 		// Closed door: a slab centered on the doorway tile, spanning the two
@@ -4642,10 +4648,11 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 				// Whole-pixel height/bottom quantization would make the
 				// facade bob 1px up and down while the camera approaches.
 				bhF, bBottomF := r.game.renderHelper.CalculateWallDimensionsWithHeightF(centerDepth, heightTiles)
-				slab, okSlab := r.prepareStandeeSlab(sprite, wkey, bx, by, byaw, centerDepth, bhF, bBottomF, sb, sb, sb, true, false, span, r.standeeSurfaces[:0], -1)
+				slab, okSlab := r.prepareStandeeSlab(sprite, wkey, bx, by, byaw, centerDepth, bhF, bBottomF, br, br, br, true, false, span, r.standeeSurfaces[:0], -1)
 				if okSlab {
 					// Column-clip the shared slab to THIS entry's footprint tile
-					// (the painter sort placed the segment at its own tile depth).
+					// (the painter sort placed the segment at its own tile depth);
+					// an end segment also keeps what lies past its outer end.
 					// A boundary behind the camera plane is CLAMPED to just in
 					// front of it along the segment edge - never widened to the
 					// whole facade, which would re-break the per-segment sort.
@@ -4657,6 +4664,12 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 						dirX, dirY := math.Cos(byaw), math.Sin(byaw)
 						e1x, e1y := c[0]-dirX*ts/2, c[1]-dirY*ts/2
 						e2x, e2y := c[0]+dirX*ts/2, c[1]+dirY*ts/2
+						// An end segment owns all the facade past its outer
+						// end (the farther from the centre): the slab's ends
+						// stick out past the centre line by its thickness.
+						end := s.buildingSegment == 0 || s.buildingSegment == len(tiles)-1
+						outer1 := end && math.Hypot(e1x-bx, e1y-by) > math.Hypot(e2x-bx, e2y-by)
+						outer2 := end && !outer1
 						depthOf := func(x, y float64) float64 { return (x-cam.X)*camDX + (y-cam.Y)*camDY }
 						const nearEps = 1.0 // world px in front of the camera plane
 						d1, d2 := depthOf(e1x, e1y), depthOf(e2x, e2y)
@@ -4672,16 +4685,32 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 							x2, _, ok2 := r.game.renderHelper.projectToScreenX(e2x, e2y)
 							if ok1 && ok2 {
 								if x1 > x2 {
-									x1, x2 = x2, x1
+									x1, x2, outer1, outer2 = x2, x1, outer2, outer1
 								}
-								r.drawStandeeSlabColumns(screen, slab, x1, x2)
-								r.drawFacadeCrystalShimmer(screen, s.npc, slab, x1, x2)
+								// The segment draws, shimmers and rims its own
+								// columns [x1,x2) - a neighbour owns x2, and one
+								// wholly off-screen draws nothing; the whole
+								// facade masks the rim, so no seam rims a cut.
+								drew = true
+								cols = hoverHaloColumns{lo: x1, hi: x2 - 1, set: true}
+								if outer1 {
+									cols.lo = math.MinInt
+								}
+								if outer2 {
+									cols.hi = math.MaxInt
+								}
+								if mask {
+									r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
+								} else {
+									r.drawStandeeSlabColumns(dst, slab, cols.lo, cols.hi)
+									r.drawFacadeCrystalShimmer(dst, s.npc, slab, cols.lo, cols.hi)
+								}
 							}
 						}
 					}
 				}
 				r.standeeSurfaces = slab.surfaces[:0]
-				return
+				return nil, cols, drew
 			}
 		}
 		if cat == catDoor {
@@ -4698,68 +4727,64 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 				// down while the camera approaches (walls hide it - each column
 				// creeps alone; a single sprite hops as one piece).
 				doorHF, doorBottomF := r.game.renderHelper.CalculateWallDimensionsWithHeightF(s.depthPerp, 1.0)
-				r.drawWallStandee(screen, sprite, wkey, wx, wy, wyaw, s.depthPerp, doorHF, doorBottomF, sb, doorSpan, doorDepthAllowanceWorld(r.game.config.GetTileSize()), false)
-				return
+				drew = r.drawWallStandee(dst, sprite, wkey, wx, wy, wyaw, s.depthPerp, doorHF, doorBottomF, br, doorSpan, doorDepthAllowanceWorld(r.game.config.GetTileSize()), false)
+				return nil, cols, drew
 			}
 		}
 	}
 
-	if !visibleInRayDepth {
-		return
+	if !t.visible {
+		return nil, cols, false
 	}
 
 	if r.game.config.Graphics.Standee.Enabled {
-		yaw := standeeStaticYaw
-		facesParty := cat == catNPC // people attend to the visitor; props spin showcase-style
-		if speed := r.game.config.Graphics.Standee.EnvFaceDegPerSec; facesParty && speed > 0 {
-			target := math.Atan2(r.game.camera.Y-s.npc.Y, r.game.camera.X-s.npc.X) + math.Pi/2
-			if r.standeeNPCYaw == nil {
-				r.standeeNPCYaw = make(map[*character.NPC]standeeEnvYawState)
-			}
-			st, seen := r.standeeNPCYaw[s.npc]
-			st = r.smoothYaw(st, seen, target, speed)
-			r.standeeNPCYaw[s.npc] = st
-			yaw = st.yaw
-		} else if spin := r.game.config.Graphics.Standee.NPCSpinDegPerSec; !facesParty && spin != 0 && !s.npc.NoSpin {
-			phase := auraHash(int(s.npc.X), int(s.npc.Y), 0, 0) * 2 * math.Pi
-			yaw += phase + spin*math.Pi/180*r.game.worldSeconds()
+		// The eased turn advances once a frame: the mask's draw reuses it.
+		if !t.yawSet {
+			t.yaw, t.yawSet = r.npcTokenYaw(s.npc, cat), true
 		}
 		// Landmarks (towers, churches, the city gate, the lich nexus) render as a
 		// TALL crossed standee spinning with the same showcase yaw - a 3D monument
 		// instead of a flat token.
 		if cat == catLandmark {
-			if r.drawLandmarkStandee(screen, sprite, r.prefixedStandeeKeyName("landmark", npcName), s.npc.X, s.npc.Y, yaw, s.depthPerp, s.sizeF, s.bottomF, sb) {
-				return
+			if r.drawLandmarkStandee(dst, sprite, r.prefixedStandeeKeyName("landmark", t.name), s.npc.X, s.npc.Y, t.yaw, s.depthPerp, s.sizeF, s.bottomF, br) {
+				return nil, cols, true
 			}
 		}
 		key := makeStandeeCoreKey(npcKeyName, sprite, false)
-		if r.drawStandeeSprite(screen, sprite, key, s.npc.X, s.npc.Y, yaw,
-			s.depthPerp, s.sizeF, s.bottomF, sb, sb, sb, true, false, 0, 0, goldMaterial{}) {
-			return
+		if r.drawStandeeSprite(dst, sprite, key, s.npc.X, s.npc.Y, t.yaw,
+			s.depthPerp, s.sizeF, s.bottomF, br, br, br, true, false, 0, 0, goldMaterial{}) {
+			return nil, cols, true
 		}
 	}
 
-	// Billboard: the flat silhouette edge glow matches the flat draw exactly.
-	// Drawn FIRST, so the opaque sprite covers the interior and only the rim
-	// protruding past the silhouette stays visible.
+	// Billboard fallback.
 	left, top := s.screenXF-s.sizeF/2, s.bottomF-s.sizeF
-	if hovered {
-		r.drawSpriteEdgeGlow(screen, sprite, left, top, s.sizeF)
+	r.drawTintedSpriteF(dst, sprite, left, top, s.sizeF, false, br, br, br, 1.0)
+	if !mask {
+		r.drawBillboardCrystalShimmer(dst, s.npc, sprite, left, top, s.sizeF)
 	}
-	r.drawTintedSpriteF(screen, sprite, left, top, s.sizeF, false, br, br, br, 1.0)
-	r.drawBillboardCrystalShimmer(screen, s.npc, sprite, left, top, s.sizeF)
+	return &hoverHaloFlat{left: left, top: top, right: left + s.sizeF, bottom: s.bottomF, depth: s.depthPerp}, cols, true
 }
 
-// drawSpriteEdgeGlow outlines a billboard sprite with a soft warm halo: the
-// sprite's own silhouette re-drawn additively at eight small offsets, so the
-// glow hugs the edge instead of washing over the body.
-func (r *Renderer) drawSpriteEdgeGlow(screen, sprite *ebiten.Image, left, top, size float64) {
-	b := sprite.Bounds()
-	opts := r.scaledWorldSpriteOpts(size/float64(b.Dx()), size/float64(b.Dy()))
-	opts.GeoM.Translate(left, top)
-	opts.ColorScale.Scale(1.0, 0.85, 0.45, 0.10)
-	opts.Blend = additiveGlowBlend
-	graphics.DrawImageEdgeGlow(screen, sprite, opts, math.Max(2, math.Floor(size/40)))
+// npcTokenYaw eases or spins a free-standing NPC token's turn for this frame.
+// People attend to the visitor; props spin showcase-style.
+func (r *Renderer) npcTokenYaw(npc *character.NPC, cat npcRenderCat) float64 {
+	yaw := standeeStaticYaw
+	facesParty := cat == catNPC
+	if speed := r.game.config.Graphics.Standee.EnvFaceDegPerSec; facesParty && speed > 0 {
+		target := math.Atan2(r.game.camera.Y-npc.Y, r.game.camera.X-npc.X) + math.Pi/2
+		if r.standeeNPCYaw == nil {
+			r.standeeNPCYaw = make(map[*character.NPC]standeeEnvYawState)
+		}
+		st, seen := r.standeeNPCYaw[npc]
+		st = r.smoothYaw(st, seen, target, speed)
+		r.standeeNPCYaw[npc] = st
+		yaw = st.yaw
+	} else if spin := r.game.config.Graphics.Standee.NPCSpinDegPerSec; !facesParty && spin != 0 && !npc.NoSpin {
+		phase := auraHash(int(npc.X), int(npc.Y), 0, 0) * 2 * math.Pi
+		yaw += phase + spin*math.Pi/180*r.game.worldSeconds()
+	}
+	return yaw
 }
 
 // animationFrames returns the cached per-frame SubImages of a w==h*4 sheet;
