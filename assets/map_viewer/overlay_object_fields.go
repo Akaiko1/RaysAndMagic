@@ -445,7 +445,9 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				if x.Dialogue.QuestMessages == nil {
 					x.Dialogue.QuestMessages = map[string]character.NPCQuestMessages{}
 				}
-				x.Dialogue.QuestMessages[id] = x.Dialogue.QuestMessages[id]
+				if _, ok := x.Dialogue.QuestMessages[id]; !ok {
+					x.Dialogue.QuestMessages[id] = character.NPCQuestMessages{}
+				}
 				return nil
 			})
 		}))

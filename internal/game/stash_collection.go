@@ -12,10 +12,11 @@ import (
 )
 
 // The Storage Clerk keeps two cross-save collections inside the shared stash:
-// a showcase with one place per legendary (weapons and gear; never quest
-// items, cards or a class's starting kit) and a card binder with a pocket per
-// monster card that holds up to stash.AlbumCopies of it. Both live in the same
-// stash file, journal and lineage claims as the chest.
+// a showcase with a place per legendary (weapons and gear; never quest items,
+// cards or a class's starting kit) that holds up to stash.ShowcaseCopies of
+// it, and a card binder with a pocket per monster card that holds up to
+// stash.AlbumCopies of it. Both live in the same stash file, journal and
+// lineage claims as the chest.
 
 // collectionCatalog is the showcase and binder order, built once per loaded
 // catalog and class config (the class kits are excluded).
@@ -123,14 +124,26 @@ func collectionBagKey(it items.Item, album bool) string {
 	return legendaryStampKey(it)
 }
 
-// collectionPlaceFull is the one capacity rule: a showcase place holds one
-// legendary, a binder pocket stash.AlbumCopies cards.
-func (g *MMGame) collectionPlaceFull(key string, album bool) bool {
+// collectionPlaces is the binder's pockets or the showcase's places, by key.
+func (g *MMGame) collectionPlaces(album bool) *map[string][]items.Item {
 	if album {
-		return len(g.stash.Album[key]) >= stash.AlbumCopies
+		return &g.stash.Album
 	}
-	_, filled := g.stash.Collection[key]
-	return filled
+	return &g.stash.Collection
+}
+
+// collectionCopies is how many items one place holds: stash.AlbumCopies cards
+// in a binder pocket, stash.ShowcaseCopies pieces in a showcase place.
+func collectionCopies(album bool) int {
+	if album {
+		return stash.AlbumCopies
+	}
+	return stash.ShowcaseCopies
+}
+
+// collectionPlaceFull is the one capacity rule for both collections.
+func (g *MMGame) collectionPlaceFull(key string, album bool) bool {
+	return len((*g.collectionPlaces(album))[key]) >= collectionCopies(album)
 }
 
 // returnUnlistedCollectionItems moves showcase and binder entries whose key
@@ -150,23 +163,23 @@ func returnUnlistedCollectionItems(st *stash.Stash) bool {
 		}
 		return false
 	}
-	for _, key := range slices.Sorted(maps.Keys(st.Collection)) {
-		if !lists.isStamp[key] && place(st.Collection[key]) {
-			delete(st.Collection, key)
-		}
-	}
-	for _, key := range slices.Sorted(maps.Keys(st.Album)) {
-		if lists.isCard[key] {
-			continue
-		}
-		page := st.Album[key]
-		for len(page) > 0 && place(page[len(page)-1]) {
-			page = page[:len(page)-1]
-		}
-		if len(page) == 0 {
-			delete(st.Album, key)
-		} else {
-			st.Album[key] = page
+	for _, side := range [2]struct {
+		places map[string][]items.Item
+		listed map[string]bool
+	}{{st.Collection, lists.isStamp}, {st.Album, lists.isCard}} {
+		for _, key := range slices.Sorted(maps.Keys(side.places)) {
+			if side.listed[key] {
+				continue
+			}
+			held := side.places[key]
+			for len(held) > 0 && place(held[len(held)-1]) {
+				held = held[:len(held)-1]
+			}
+			if len(held) == 0 {
+				delete(side.places, key)
+			} else {
+				side.places[key] = held
+			}
 		}
 	}
 	return moved
@@ -187,7 +200,7 @@ func (g *MMGame) fileIntoCollection(idx int, album bool) bool {
 		if album {
 			g.AddCombatMessage(uitext.Text("collection.page_full", stash.AlbumCopies))
 		} else {
-			g.AddCombatMessage(uitext.Text("collection.already_filed"))
+			g.AddCombatMessage(uitext.Text("collection.showcase_full", stash.ShowcaseCopies))
 		}
 		return false
 	}
@@ -200,22 +213,16 @@ func (g *MMGame) fileIntoCollection(idx int, album bool) bool {
 		unit = g.party.Inventory[idx]
 		g.party.RemoveItem(idx)
 	}
-	if album {
-		if g.stash.Album == nil {
-			g.stash.Album = map[string][]items.Item{}
-		}
-		g.stash.Album[key] = append(g.stash.Album[key], unit)
-	} else {
-		if g.stash.Collection == nil {
-			g.stash.Collection = map[string]items.Item{}
-		}
-		g.stash.Collection[key] = unit
+	places := g.collectionPlaces(album)
+	if *places == nil {
+		*places = map[string][]items.Item{}
 	}
+	(*places)[key] = append((*places)[key], unit)
 	return g.commitStashTransfer(rollback)
 }
 
-// takeFromCollection returns a showcased legendary, or the last card of a
-// binder pocket, to the party bag through the same transfer.
+// takeFromCollection returns the last piece filed in a showcase place or
+// binder pocket to the party bag through the same transfer.
 func (g *MMGame) takeFromCollection(key string, album bool) bool {
 	if g.stash == nil || g.party == nil {
 		return false
@@ -223,26 +230,17 @@ func (g *MMGame) takeFromCollection(key string, album bool) bool {
 	if !g.finishPendingStashTransfer() {
 		return false
 	}
+	places := g.collectionPlaces(album)
+	held := (*places)[key]
+	if len(held) == 0 {
+		return false
+	}
 	rollback := g.stashSnapshot()
-	var unit items.Item
-	if album {
-		page := g.stash.Album[key]
-		if len(page) == 0 {
-			return false
-		}
-		unit = page[len(page)-1]
-		if len(page) == 1 {
-			delete(g.stash.Album, key)
-		} else {
-			g.stash.Album[key] = slices.Clone(page[:len(page)-1])
-		}
+	unit := stash.Top(held)
+	if len(held) == 1 {
+		delete(*places, key)
 	} else {
-		stamp, ok := g.stash.Collection[key]
-		if !ok {
-			return false
-		}
-		unit = stamp
-		delete(g.stash.Collection, key)
+		(*places)[key] = slices.Clone(held[:len(held)-1])
 	}
 	g.party.AddItem(unit)
 	return g.commitStashTransfer(rollback)

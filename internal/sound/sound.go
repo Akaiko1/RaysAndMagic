@@ -540,9 +540,9 @@ type musicVoice struct {
 }
 
 type musicPlayer interface {
-	Close() error
 	IsPlaying() bool
 	Pause()
+	PauseAndStopReading()
 	Play()
 	Position() time.Duration
 	SetPosition(time.Duration) error
@@ -1395,8 +1395,10 @@ func musicResumeRemaining(track *musicTrack, player musicPlayer, loopCrossfadeMS
 	return track.loop.end - position
 }
 
-// Close releases every pooled player. The process-wide context is owned by
-// Ebiten and intentionally remains alive until process exit.
+// Close stops every pooled player and drops the pools; Ebitengine frees a
+// player once nothing references it (Player.Close is deprecated as of v2.10).
+// The process-wide context is owned by Ebiten and intentionally remains alive
+// until process exit.
 func (m *Manager) Close() {
 	if m == nil {
 		return
@@ -1409,13 +1411,13 @@ func (m *Manager) Close() {
 	for _, variantPools := range m.pools {
 		for _, players := range variantPools {
 			for _, player := range players {
-				_ = player.Close()
+				player.PauseAndStopReading()
 			}
 		}
 	}
 	for _, track := range m.musicTracks {
 		for _, player := range track.players {
-			_ = player.Close()
+			player.PauseAndStopReading()
 		}
 	}
 	m.pools = nil

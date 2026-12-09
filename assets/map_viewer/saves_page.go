@@ -480,11 +480,14 @@ func buildStashDetail() (party, loot []infoLine) {
 			addItem(fmt.Sprintf("  %d: ", i+1), it)
 		}
 	}
-	stamps := game.LegendaryCollectionKeys()
-	loot = appendInfoHeader(loot, "Legendary Collection (%d/%d)", len(s.Collection), len(stamps))
+	stamps, pieces := game.LegendaryCollectionKeys(), 0
+	for _, place := range s.Collection {
+		pieces += len(place)
+	}
+	loot = appendInfoHeader(loot, "Legendary Collection (%d/%d, %d pieces)", len(s.Collection), len(stamps), pieces)
 	for _, key := range stamps {
-		if it, ok := s.Collection[key]; ok {
-			addItem("  ", it)
+		if place := s.Collection[key]; len(place) > 0 {
+			addItem(fmt.Sprintf("  x%d ", len(place)), stash.Top(place))
 		}
 	}
 	pages, cards := game.CardAlbumKeys(), 0
@@ -494,7 +497,7 @@ func buildStashDetail() (party, loot []infoLine) {
 	loot = appendInfoHeader(loot, "Card Album (%d/%d cards, %d copies)", len(s.Album), len(pages), cards)
 	for _, key := range pages {
 		if page := s.Album[key]; len(page) > 0 {
-			addItem(fmt.Sprintf("  x%d ", len(page)), page[0])
+			addItem(fmt.Sprintf("  x%d ", len(page)), stash.Top(page))
 		}
 	}
 	if len(stamps) == 0 && len(pages) == 0 {

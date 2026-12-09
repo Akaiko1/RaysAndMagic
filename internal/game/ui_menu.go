@@ -219,10 +219,11 @@ func (ui *UISystem) drawCardsContent(screen *ebiten.Image, content layoutRect) {
 		hovered := ui.drawCardCell(screen, key, x, y, icon, "empty")
 		if def := cardDef(key); def != nil {
 			// Label box = one column pitch minus a small gutter, centered on the
-			// card, with text clipped to fit - so neighbouring labels never collide.
+			// card; a name cut to fit shows in full on hover, so neighbouring
+			// labels never collide.
 			labelW := layout.labelW
 			labelX := x - (labelW-icon)/2
-			drawCenteredUIText(screen, clipUIText(def.Name, labelW), labelX, y+icon+2, labelW, 14)
+			drawCenteredUIText(screen, def.Name, labelX, y+icon+2, labelW, 14)
 
 			if hovered {
 				hover = ui.appendCardArtHintRows(cardItemTooltipRows(key), key)

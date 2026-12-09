@@ -1,6 +1,7 @@
 package game
 
 import (
+	"strings"
 	"testing"
 
 	"ugataima/internal/config"
@@ -8,10 +9,11 @@ import (
 	"ugataima/internal/stash"
 )
 
-// Filing and taking back, per kind: a showcase place takes one legendary and
-// refuses a second; a stack files one unit; a binder pocket takes up to
-// stash.AlbumCopies cards; anything without a place - quest items, rares,
-// uniques, cards in the showcase, a class's starting kit - never leaves the bag.
+// Filing and taking back, per kind: a showcase place takes up to
+// stash.ShowcaseCopies of one legendary and a binder pocket up to
+// stash.AlbumCopies cards, each refusing the next; a stack files one unit at a
+// time; anything without a place - quest items, rares, uniques, cards in the
+// showcase, a class's starting kit - never leaves the bag.
 func TestCollectionFilingMovesOneUnitThroughTheStash(t *testing.T) {
 	loadTestConfig(t)
 	weapon := ""
@@ -28,8 +30,8 @@ func TestCollectionFilingMovesOneUnitThroughTheStash(t *testing.T) {
 		files  int // successful filings in a row
 		bagEnd int // units left in the bag
 	}{
-		{"legendary weapon, then its twin", []items.Item{items.CreateWeaponFromYAML(weapon), items.CreateWeaponFromYAML(weapon)}, false, 1, 1},
-		{"one unit of a legendary stack", []items.Item{withQuantity(items.CreateItemFromYAML("skeleton_key"), 2)}, false, 1, 1},
+		{"a showcase place fills at the cap", weaponStack(weapon, stash.ShowcaseCopies+1), false, stash.ShowcaseCopies, 1},
+		{"a legendary stack files one unit at a time", []items.Item{withQuantity(items.CreateItemFromYAML("skeleton_key"), 2)}, false, 2, 0},
 		{"a card pocket fills at the cap", cardStack("rat_card", stash.AlbumCopies+1), true, stash.AlbumCopies, 1},
 		{"quest statuette has no showcase place", []items.Item{items.CreateItemFromYAML("black_dragon_statuette")}, false, 0, 1},
 		{"a rare valuable has no showcase place", []items.Item{items.CreateItemFromYAML("diamond")}, false, 0, 1},
@@ -44,8 +46,11 @@ func TestCollectionFilingMovesOneUnitThroughTheStash(t *testing.T) {
 				items.EnsureInstanceID(&it)
 				g.party.Inventory = append(g.party.Inventory, it)
 			}
-			filed := 0
-			for range len(tc.bag) + 1 {
+			filed, offered := 0, 0
+			for _, it := range tc.bag {
+				offered += it.Count()
+			}
+			for range offered + 1 {
 				if len(g.party.Inventory) > 0 && g.fileIntoCollection(0, tc.album) {
 					filed++
 				}
@@ -92,6 +97,14 @@ func cardStack(key string, n int) []items.Item {
 	return out
 }
 
+func weaponStack(key string, n int) []items.Item {
+	out := make([]items.Item, n)
+	for i := range out {
+		out[i] = items.CreateWeaponFromYAML(key)
+	}
+	return out
+}
+
 // Filing and taking back are double-clicks through the displayed screen, in
 // both tabs; a single click moves nothing.
 func TestCollectionDoubleClickFilesAndTakes(t *testing.T) {
@@ -128,13 +141,13 @@ func TestCollectionDoubleClickFilesAndTakes(t *testing.T) {
 			if tc.album {
 				key, tab = CardAlbumKeys()[0], collectionTabBinder
 			}
-			g.stash = &stash.Stash{Collection: map[string]items.Item{}, Album: map[string][]items.Item{}}
+			g.stash = &stash.Stash{Collection: map[string][]items.Item{}, Album: map[string][]items.Item{}}
+			places := g.stash.Collection
+			if tc.album {
+				places = g.stash.Album
+			}
 			for range tc.filed {
-				if tc.album {
-					g.stash.Album[key] = append(g.stash.Album[key], newItem())
-				} else {
-					g.stash.Collection[key] = newItem()
-				}
+				places[key] = append(places[key], newItem())
 			}
 			g.party.Inventory = nil
 			for range tc.bag {
@@ -151,10 +164,7 @@ func TestCollectionDoubleClickFilesAndTakes(t *testing.T) {
 				x, y = L.grid.x+showcaseNiche/2, L.grid.y+showcaseNiche/2
 			}
 			h.clicks(false, x, y, tc.clicks)
-			placed := len(g.stash.Album[key])
-			if _, ok := g.stash.Collection[key]; ok && !tc.album {
-				placed = 1
-			}
+			placed := len(places[key])
 			units := 0
 			for _, it := range g.party.Inventory {
 				units += it.Count()
@@ -184,13 +194,13 @@ func TestUnlistedCollectionItemsReturnToTheChest(t *testing.T) {
 		wantChest int // units back in the chest
 		wantKept  bool
 	}{
-		{"unlisted entries come back", false, 3, false},
+		{"unlisted entries come back", false, 4, false},
 		{"a full chest keeps them in place", true, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := stashTestGame(t)
 			st := &stash.Stash{
-				Collection: map[string]items.Item{"diamond": unit("diamond"), listed: items.CreateWeaponFromYAML(listed)},
+				Collection: map[string][]items.Item{"diamond": {unit("diamond"), unit("diamond")}, listed: {items.CreateWeaponFromYAML(listed)}},
 				Album:      map[string][]items.Item{"golden_idol": {unit("golden_idol"), unit("golden_idol")}},
 			}
 			if tc.fullChest {
@@ -224,4 +234,35 @@ func TestUnlistedCollectionItemsReturnToTheChest(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Every legendary's plaque keeps its name inside the brass in every shipped
+// font: at most showcasePlaqueLines lines, none wider than the plaque's room,
+// the whole name in whole words unless the plaque reports a cut - and a cut
+// plaque shows the title before the epithet or ends in "..".
+func TestShowcasePlaqueFitsEveryName(t *testing.T) {
+	loadTestConfig(t)
+	ui := &UISystem{}
+	room := showcaseNiche - 2*showcasePlaquePad
+	forEachUIFont(t, func(t *testing.T) {
+		for _, key := range LegendaryCollectionKeys() {
+			name := ui.collectionTemplate(key).Name
+			lines, cut := plaqueText(name, room)
+			if len(lines) == 0 || len(lines) > showcasePlaqueLines {
+				t.Fatalf("%q: %d plaque lines", name, len(lines))
+			}
+			for _, line := range lines {
+				if w := uiTextWidth(line); w > room {
+					t.Fatalf("%q: line %q is %d wide, the plaque holds %d", name, line, w, room)
+				}
+			}
+			shown, whole := strings.Join(lines, " "), strings.Join(strings.Fields(name), " ")
+			if !cut && shown != whole {
+				t.Fatalf("%q shows as %q without reporting a cut", name, shown)
+			}
+			if cut && !strings.HasPrefix(whole, shown+",") && !strings.HasSuffix(shown, "..") {
+				t.Fatalf("%q is cut to %q, neither its title nor marked", name, shown)
+			}
+		}
+	})
 }

@@ -5,7 +5,7 @@ import (
 	uitext "ugataima/assets/text"
 )
 
-func npcDialogCloseRect(dlg npcDialogRect) layoutRect {
+func npcDialogCloseRect(dlg layoutRect) layoutRect {
 	return layoutRect{dlg.x + dlg.w - 42, dlg.y + 10, 28, 28}
 }
 

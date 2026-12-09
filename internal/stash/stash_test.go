@@ -114,7 +114,7 @@ func TestStash_FullChestKeepsEverySlot(t *testing.T) {
 	freshSaveDir(t)
 
 	s := &stash.Stash{
-		Collection: map[string]items.Item{"amber_talisman": {Name: "Amber Talisman", Type: items.ItemAccessory, InstanceID: 300}},
+		Collection: map[string][]items.Item{"amber_talisman": {{Name: "Amber Talisman", Type: items.ItemAccessory, InstanceID: 300}, {Name: "Amber Talisman", Type: items.ItemAccessory, InstanceID: 301}}},
 		Album:      map[string][]items.Item{"rat_card": {{Name: "Sewer Rat Card", Type: items.ItemCard, InstanceID: 400}, {Name: "Sewer Rat Card", Type: items.ItemCard, InstanceID: 401}}},
 	}
 	for i := range s.Slots {
@@ -132,8 +132,8 @@ func TestStash_FullChestKeepsEverySlot(t *testing.T) {
 			t.Errorf("slot %d = %+v, want %+v", i, got.Slots[i], want)
 		}
 	}
-	if c := got.Collection["amber_talisman"]; c.InstanceID != 300 {
-		t.Errorf("collection stamp = %+v", c)
+	if place := got.Collection["amber_talisman"]; len(place) != 2 || place[0].InstanceID != 300 || place[1].InstanceID != 301 {
+		t.Errorf("showcase place = %+v", place)
 	}
 	if page := got.Album["rat_card"]; len(page) != 2 || page[1].InstanceID != 401 {
 		t.Errorf("album page = %+v", page)
@@ -165,6 +165,37 @@ func TestStash_OldCardVaultMovesIntoGeneralCells(t *testing.T) {
 	}
 	j, err := stash.LoadTransferJournal()
 	if err != nil || j.Before.Slots[1].InstanceID != 3 || j.After.Slots[3].InstanceID != 4 {
+		t.Fatalf("old journal did not migrate: %+v, %v", j, err)
+	}
+}
+
+// The old showcase kept one item per place; such a place loads as a place with
+// one piece, from the chest file and from a transfer journal written before
+// the change, and an empty place is dropped.
+func TestStash_OldShowcasePlaceLoadsAsOnePiece(t *testing.T) {
+	freshSaveDir(t)
+	old := `{"slots":[],"collection":{"amber_talisman":{"Name":"Amber Talisman","Type":2,"instance_id":5},"gone":[]}}`
+	if err := os.WriteFile(storage.AppSavePath("stash.json"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := stash.Load()
+	if err != nil {
+		t.Fatalf("load old showcase: %v", err)
+	}
+	onePiece := func(s stash.Stash) bool {
+		place := s.Collection["amber_talisman"]
+		_, gone := s.Collection["gone"]
+		return len(s.Collection) == 1 && len(place) == 1 && place[0].InstanceID == 5 && !gone
+	}
+	if !onePiece(*got) {
+		t.Fatalf("old showcase loaded as %+v", got.Collection)
+	}
+	journal := `{"id":"7","before":` + old + `,"after":` + old + `}`
+	if err := os.WriteFile(storage.AppSavePath("stash-transfer.json"), []byte(journal), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	j, err := stash.LoadTransferJournal()
+	if err != nil || !onePiece(j.Before) || !onePiece(j.After) {
 		t.Fatalf("old journal did not migrate: %+v, %v", j, err)
 	}
 }

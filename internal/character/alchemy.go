@@ -1,10 +1,12 @@
 package character
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"sort"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
@@ -103,10 +105,10 @@ func AlchemySourceSelection(recipe *config.AlchemyRecipe, choices []int) Alchemy
 // a batch. Integer units preserve the recipe's costs without rounding or waste.
 func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected AlchemySelection, batches int) (map[int]int, error) {
 	if p == nil || recipe == nil || batches < 1 || batches > 99 {
-		return nil, fmt.Errorf("Invalid batch.")
+		return nil, errors.New(uitext.Text("alchemy.invalid_batch"))
 	}
 	if len(selected) != len(recipe.Ingredients) {
-		return nil, fmt.Errorf("Choose materials for each ingredient.")
+		return nil, errors.New(uitext.Text("alchemy.choose_materials"))
 	}
 	inventory := p.CarriedItems()
 	plan := map[int]int{}
@@ -133,12 +135,12 @@ func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected Alche
 			}
 			def, ok := config.GetItemDefinition(key)
 			if !ok {
-				return nil, fmt.Errorf("Unknown ingredient %s.", key)
+				return nil, errors.New(uitext.Text("alchemy.unknown_ingredient", key))
 			}
 			costsByName[def.Name] = count
 		}
 		if len(costsByName) == 0 {
-			return nil, fmt.Errorf("Select materials for %s.", group.Label)
+			return nil, errors.New(uitext.Text("alchemy.select_materials", group.Label))
 		}
 		target := units * batches
 		costs := make([]int64, target+1)
@@ -174,7 +176,7 @@ func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected Alche
 			}
 		}
 		if costs[target] == unreachable {
-			return nil, fmt.Errorf("Not enough selected %s.", group.Label)
+			return nil, errors.New(uitext.Text("alchemy.not_enough", group.Label))
 		}
 		for node := paths[target]; node != nil; node = node.previous {
 			plan[node.index] += node.count
@@ -187,7 +189,7 @@ func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected Alche
 // The receipt follows the allocation plan, including mixed and split stacks.
 func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, selected AlchemySelection, batches int) (int, []items.Item, error) {
 	if caster == nil || caster.Class != ClassAlchemist || !caster.CanUseCombatAction() || !caster.HasSkill(SkillAlchemy) {
-		return 0, nil, fmt.Errorf("A capable Alchemist must prepare the batch.")
+		return 0, nil, errors.New(uitext.Text("alchemy.needs_alchemist"))
 	}
 	active := false
 	for _, m := range p.Members {
@@ -196,7 +198,7 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 		}
 	}
 	if !active {
-		return 0, nil, fmt.Errorf("The Alchemist must be in the active party.")
+		return 0, nil, errors.New(uitext.Text("alchemy.alchemist_inactive"))
 	}
 	plan, err := p.PlanAlchemySelected(recipe, selected, batches)
 	if err != nil {
@@ -208,7 +210,7 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 	}
 	def, ok := config.GetItemDefinition(recipe.Output)
 	if !ok || !def.CraftedOnly {
-		return 0, nil, fmt.Errorf("Invalid recipe output.")
+		return 0, nil, errors.New(uitext.Text("alchemy.invalid_output"))
 	}
 	count := AlchemyYield(caster.SkillTier(SkillAlchemy), recipe.Family) * batches
 	output.Quantity = count

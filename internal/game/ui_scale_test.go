@@ -210,7 +210,7 @@ func TestWorldClicksHitWhatIsDrawnAtEveryInterfaceSize(t *testing.T) {
 					g.snapFacing(0)
 					n := &character.NPC{Name: "Pick target", Sprite: "missing_pick_fixture", RenderCategory: "npc", SizeClass: "full_tile", X: 430, Y: 365}
 					var wx, wy int
-					hit := func(x, y int) bool { return false }
+					var hit func(x, y int) bool
 					if kind == "NPC" {
 						g.world.NPCs = []*character.NPC{n}
 						ex, ey := g.npcEffectivePos(n)

@@ -311,12 +311,18 @@ func (ui *UISystem) drawItemIcon(screen *ebiten.Image, item items.Item, x, y, w,
 		n = ui.game.flaskStock(actor, item.Flask)
 	}
 	if n > 1 || item.Type == items.ItemThrowable || showSingleCount && item.Stackable() {
-		// Use the existing metal text at native size, independent of the icon
-		// scale. Its shadow follows the digits; there is no backing rectangle.
-		glyph := outlinedLabelImage(fmt.Sprint(n), itemCountMetal)
-		gw, gh := glyph.Bounds().Dx(), glyph.Bounds().Dy()
-		drawImageScaled(screen, glyph, iconX+iconSize-gw, iconY+iconSize-gh, gw, gh)
+		drawItemCountBadge(screen, n, iconX, iconY, iconSize)
 	}
+}
+
+// drawItemCountBadge is the count every item surface shows: the metal digits
+// at native size, independent of the icon's scale, in the bottom-right corner
+// of the icon's square at (x, y). Their shadow follows the digits; there is
+// no backing rectangle.
+func drawItemCountBadge(dst *ebiten.Image, n, x, y, size int) {
+	glyph := outlinedLabelImage(fmt.Sprint(n), itemCountMetal)
+	gw, gh := glyph.Bounds().Dx(), glyph.Bounds().Dy()
+	drawImageScaled(dst, glyph, x+size-gw, y+size-gh, gw, gh)
 }
 
 // itemDiscardable: quest items are undiscardable unless the item itself opts

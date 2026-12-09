@@ -196,16 +196,15 @@ func (ui *UISystem) displayIdentity() uiDisplayIdentity {
 		for _, it := range g.stash.Slots {
 			item(it)
 		}
-		var places uint64
-		for _, it := range g.stash.Collection {
-			places += uiItemIdentity(it)
-		}
-		for _, page := range g.stash.Album {
-			for i, it := range page {
-				places += uiItemIdentity(it) ^ uint64(i+1)*0x9e3779b97f4a7c15
+		var sum uint64
+		for _, places := range [2]map[string][]items.Item{g.stash.Collection, g.stash.Album} {
+			for _, place := range places {
+				for i, it := range place {
+					sum += uiItemIdentity(it) ^ uint64(i+1)*0x9e3779b97f4a7c15
+				}
 			}
 		}
-		mix(places)
+		mix(sum)
 	}
 	if g.dialogActive && g.dialogNPC != nil {
 		for _, entry := range g.merchantVisibleStock() {

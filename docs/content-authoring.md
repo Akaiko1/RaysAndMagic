@@ -5,6 +5,20 @@ The guides explain supported extension points; the production structs, loaders,
 and shipped YAML define the complete field set. An unknown YAML field is often
 ignored by runtime loaders, so successful parsing alone does not prove it works.
 
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| AoE | Area of effect: a spell or attack that hits every target in an area. |
+| ASCII | American Standard Code for Information Interchange: the plain character set all game text uses. |
+| HP | Hit points. |
+| HUD | Heads-up display, the in-game overlay. |
+| NPC | Non-player character. |
+| PNG | Portable Network Graphics, the art file format. |
+| TPS | Ticks per second, the simulation rate (`tps` in config.yaml). |
+| UI | User interface. |
+| YAML | YAML Ain't Markup Language, the format of the content files. |
+
 ## One definition, all consumers
 
 Choose a stable YAML key and a unique display name. Use keys for references
@@ -37,9 +51,9 @@ Raw `box_w`/`box_h` and `collision_size_tiles` are rejected at load.
 
 ## Assets and animation
 
-Runtime asset compatibility comes first: readable silhouette at gameplay scale,
-correct camera and direction, consistent identity, stable baseline, and complete
-safe margins. Follow the project's asset-generation instructions when producing new art.
+Check sprites at encounter size. The silhouette should stay readable, the
+subject should face its direction of travel, and the complete pose should fit
+inside each frame.
 
 | Asset | Location / contract |
 | --- | --- |
@@ -68,13 +82,10 @@ Do not infer direction from a map letter. Keep scale and baseline shared across
 walking, attacking, and any additional motion sheets. NPC idle detection is a
 separate path; use the layout required by the [NPC guide](../how_to_add_a_new_npc.md).
 
-Raw generated sources must remain untouched. Process or register art only when
-that is part of the task. Store intermediate sources, overlays, previews, and
-logs in the system temporary directory outside the repository. Only selected
-runtime assets and deliberate documentation belong in the change.
-
-Native-alpha generations often return the body at alpha 250-254. Set it to 255
-when importing, or the sprite is faintly see-through.
+Ship the game-size PNGs in the sprite directories. Keep original artwork
+and working previews separately. Solid body interiors should have alpha 255:
+at 250-254 the scenery can show through. Keep partial alpha on antialiased
+edges and intentionally translucent effects.
 
 ### Flickering sprite outlines
 
@@ -87,14 +98,10 @@ size, look from the outer antialiased pixels into the same material. A narrow
 stripe that changes weight or vanishes identifies the offending cel. Keep real
 bevels, overlap shadows and deliberately animated glow.
 
-For a stroke in the native source, regenerate the complete cel in ImageGen.
-Supply the accepted master for paint and the corresponding pose for placement.
-For example, ask for light brass to reach transparency on the lit side and
-shaded brass on the far side, including inside openings. Lock the pose, ground
-contact, proportions, exposure and interior shading. Compare the replacement
-to both neighbours again after packing. If the fringe appears only after
-export, compare the same native, resized, packed and displayed cel on the same
-backdrop to locate the faulty alpha or colour-key step.
+If the stripe is visible in the original drawing, correct the edge in that
+frame and check it against both neighbours in the packed sheet. If it first
+appears after export, compare the original, resized, packed and displayed
+frame on the same backdrop to locate the faulty alpha or colour-key step.
 
 ### Sprite colour key
 

@@ -358,7 +358,9 @@ func TestChamberArenaLifecycle(t *testing.T) {
 				if err := g.applySave(wm, &snap); err != nil {
 					t.Fatal(err)
 				}
-				boss = g.adventureBoss(a)
+				if g.adventureBoss(a) == nil {
+					t.Fatal("reload lost the arena boss")
+				}
 				if g.camera.X != px || g.camera.Y != py || !g.adventureArenaBounds().Enabled {
 					t.Fatal("reload reset arena")
 				}

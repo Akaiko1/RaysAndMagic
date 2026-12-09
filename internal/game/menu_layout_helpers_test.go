@@ -384,7 +384,7 @@ func skillTrainerPopupLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 func collectionLayoutBoxes(screenW, screenH, tab int) (uiBox, []uiBox) {
 	L := computeCollectionLayout(screenW, gameplayViewportBottomWithPartyHUD(screenH), tab)
 	region := namedLayoutBox("collection-panel", L.panel)
-	title, progress, about := uitext.Text("collection.tab_showcase"), uitext.Text("collection.progress_showcase", 99, 99), uitext.Text("collection.about_showcase")
+	title, progress, about := uitext.Text("collection.tab_showcase"), uitext.Text("collection.progress_showcase", 99, 99), uitext.Text("collection.about_showcase", stash.ShowcaseCopies)
 	if tab == collectionTabBinder {
 		title, progress, about = uitext.Text("collection.tab_binder"), uitext.Text("collection.progress_binder", 99, 99, 999), uitext.Text("collection.about_binder", stash.AlbumCopies)
 	}

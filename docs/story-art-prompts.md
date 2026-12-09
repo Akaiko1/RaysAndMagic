@@ -1,8 +1,17 @@
 # Story art prompt (ChatGPT image generation)
 
-One prompt for the whole story art package (docs/story-plan.md). Paste it into
-ChatGPT as is; save each image under its file name in
-`~/Downloads/RaysAndMagic_story_art_20261022/`.
+Paste the prompt below into ChatGPT to generate the 24 images in the
+[story art brief](story-plan.md#art-brief). Save each PNG under its listed
+name in a working folder outside the repository.
+
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| NPC | Non-player character. |
+| PNG | Portable Network Graphics, the art file format. |
+| RPG | Role-playing game. |
+| UI | User interface. |
 
 ```
 Generate 24 images for my retro first-person fantasy RPG, one image per reply, in the order below. After each image write only its file name, then continue with the next one without asking me. Never put text, letters, legible runes, UI, frames, borders, watermarks or signatures inside an image.

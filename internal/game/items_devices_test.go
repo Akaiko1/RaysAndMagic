@@ -243,7 +243,7 @@ func TestTranslocatorShopSave(t *testing.T) {
 		t.Fatal("Tovan does not stock the Translocator")
 		return nil, nil
 	}
-	npc, stock := find()
+	_, stock := find()
 	if stock.Cost != 25000 || stock.Quantity != 1 || stock.Item.Stackable() {
 		t.Fatal("wrong device price, stock or stacking")
 	}
@@ -264,7 +264,7 @@ func TestTranslocatorShopSave(t *testing.T) {
 	if err := g.applySave(wm, &legacy); err != nil {
 		t.Fatal(err)
 	}
-	npc, stock = find()
+	npc, stock := find()
 	if !stock.InStock() {
 		t.Fatal("old save hid newly authored merchant stock")
 	}

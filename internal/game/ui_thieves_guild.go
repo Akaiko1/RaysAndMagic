@@ -19,8 +19,7 @@ var guildInk = struct{ row, alternate, line, ready color.RGBA }{
 type guildLedgerLayout struct{ panel, list, track, footer layoutRect }
 
 func makeGuildLedgerLayout(g *MMGame) guildLedgerLayout {
-	d := npcDialogLayout(g)
-	p := layoutRect{d.x, d.y, d.w, d.h}
+	p := npcDialogLayout(g)
 	list := layoutRect{p.x + 24, p.y + 132, p.w - 64, p.h - 188}
 	return guildLedgerLayout{p, list, layoutRect{list.right() + 12, list.y, 4, list.h}, layoutRect{p.x + 28, p.bottom() - 40, p.w - 56, 24}}
 }

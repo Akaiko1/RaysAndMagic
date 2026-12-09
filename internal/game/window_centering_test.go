@@ -47,7 +47,7 @@ func TestWindowsCenteredOnEveryInterfaceFrame(t *testing.T) {
 				{"stash", stash, frame},
 				{"stack split", layoutRectOf(stackSplitPickerRect(w, hh)), frame},
 				{"level-up choice", levelPanel, frame},
-				{"npc dialog", layoutRect{npc.x, npc.y, npc.w, npc.h}, frame},
+				{"npc dialog", npc, frame},
 				{"map overlay", computeMapOverlayLayout(w, viewport.h).panel, viewport},
 				{"tabbed menu", computeTabbedMenuLayout(w, viewport.h).panel, viewport},
 			}

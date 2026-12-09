@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -182,27 +183,27 @@ func (g *MMGame) canPrepareAdventureTechnique(key string) bool {
 func (g *MMGame) enterAdventureSchedule(source string) error {
 	a := g.adventureConfig(source)
 	if a == nil || a.Schedule == nil {
-		return fmt.Errorf("No receiving schedule is installed.")
+		return errors.New(uitext.Text("adventure.no_schedule"))
 	}
 	if currentMapKey() != source {
-		return fmt.Errorf("Use the receiving threshold to enter.")
+		return errors.New(uitext.Text("adventure.enter_at_threshold"))
 	}
 	s := a.Schedule
 	if !g.questManager.Concluded(s.RequiresQuest) {
-		return fmt.Errorf("Restore the receiving anchor and report back first.")
+		return errors.New(uitext.Text("adventure.anchor_first"))
 	}
 	if !g.canPrepareSpell(s.RequiresSpell) && !g.canPrepareAdventureTechnique(s.AlternativeTechnique) && !g.canPrepareJumpDevice(s.RequiresSpell) {
-		return fmt.Errorf("%s", uitext.Text("item.traversal_required"))
+		return errors.New(uitext.Text("item.traversal_required"))
 	}
 	dest := s.Destination(g.currentCalendarDay(), g.dayNightIsNight)
 	if g.worldByKey(dest) == nil {
-		return fmt.Errorf("The receiving chamber is unavailable.")
+		return errors.New(uitext.Text("adventure.chamber_unavailable"))
 	}
 	opening := g.openingID()
 	v := g.adventure.Visits[dest]
 	request := mapTransition{mapKey: dest, arrival: mapArrivalEntrance}
 	if !g.adventureAvailable(dest, g.currentQuestDay()) {
-		return fmt.Errorf("This chamber has been cleared. %s", g.adventureScheduleText(source))
+		return errors.New(uitext.Text("adventure.chamber_cleared", g.adventureScheduleText(source)))
 	}
 	fresh := v == nil || v.Opening != opening
 	if policy := g.adventureConfig(dest); policy != nil && policy.ResetDays > 0 {

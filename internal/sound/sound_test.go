@@ -710,7 +710,7 @@ type fakeMusicPlayer struct {
 	volume   float64
 }
 
-func (p *fakeMusicPlayer) Close() error             { return nil }
+func (p *fakeMusicPlayer) PauseAndStopReading()     {}
 func (p *fakeMusicPlayer) IsPlaying() bool          { return p.playing }
 func (p *fakeMusicPlayer) Pause()                   { p.playing = false }
 func (p *fakeMusicPlayer) Play()                    { p.playing = true }

@@ -1032,7 +1032,7 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 
 		// Cost under the icon, in its own line of the cell.
 		costX, costY, costW, costH := spellTraderPriceRect(x, y)
-		drawCenteredTextWithShadow(screen, clipUIText(uitext.Text("dialog.gold_price_short", npcSpell.Cost), costW), costX, costY, costW, costH,
+		drawCenteredTextWithShadow(screen, uitext.Text("dialog.gold_price_short", npcSpell.Cost), costX, costY, costW, costH,
 			purchasePriceColor(canLearn && !alreadyKnows && ui.game.canAfford(npcSpell.Cost)))
 
 		// Dim overlay if known.

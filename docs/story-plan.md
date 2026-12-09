@@ -1,7 +1,6 @@
 # Main storyline: implementation plan
 
-Status: implemented 2026-10-23, except E4 (the Noble/Selfish ending). The
-art arrived on 2026-10-22 in `~/Downloads/RaysAndMagic_story_art_20261022/`.
+Status: implemented 2026-10-23, except E4 (the Noble/Selfish ending).
 The heroes' place in the story was added on 2026-11-29 with their camp talk.
 
 ## Terms and abbreviations
@@ -143,7 +142,7 @@ rumor deck pattern); lines are gated by story progress (`after`/`until`
 quest, as in rumors.yaml); context lines exist for a hurt party, night and the
 sea. When a pool runs out he falls silent.
 
-Draft lines (approve before building):
+Selected lines from Oruun's dialogue draft:
 
 - First plate: "I am Oruun. Your sailors call me the Lamp-Captain. I have
   watched you since the forest. You kill well. Go on to the tower,
@@ -208,11 +207,6 @@ have the art, and the Tower raises only a hero who can be.
 
 ## Work plan
 
-Load the fitting skills before each stage: interface-design (with the written
-checkpoint) before any UI code, game-test-strategy before any test,
-mm-level-design and its validator before any map edit, whole-rule-fix for
-review fixes.
-
 ### A. Story event engine (no art needed)
 
 - [x] A1. `assets/story_events.yaml`, loaded with strictyaml and validated at
@@ -254,8 +248,8 @@ review fixes.
   (calendar day, week and month already exist).
 - [x] A8. Chronicle page in the Quests tab: every seen event by date and
   title; clicking one reopens it read-only.
-- [x] A9. Layout at every frame size, font and interface scale (Normal stays
-  untouched; the user plays Large = 1280x720).
+- [x] A9. Layout at every frame size, font and interface scale, including
+  Normal and Large (1280x720).
 - [x] A10. Tests (persistent state only, no pixel tests): an event fires once
   per save; save/load keeps `StorySeen`; a legacy save resyncs without
   replaying; events wait out combat and dialogs; trigger conditions hold;
@@ -296,8 +290,8 @@ review fixes.
   jungle and points to the main line (closes pacing item 1).
 - [x] C3. `harbor_watch` in Seabright: reports the lamps and triggers the
   `lamps` event, which reveals `water_purge`.
-- [x] C4. Place them with `@` bindings; run the mm-level-design validator on
-  every map touched.
+- [x] C4. Place the three NPCs with `@` bindings. In each changed map, check
+  that the marker resolves to the intended NPC in the [map editor](../assets/map_viewer/README.md).
 - [x] C5. Extend quest_giver_content_test: each giver offers its step, in
   chain order.
 
@@ -333,12 +327,12 @@ review fixes.
 - [x] D8. Tests: a line plays once; gates hold; nothing during combat; the
   day cooldown holds; save/load keeps the seen lines and the cooldown; camp
   chance under a seeded RNG.
-- [x] D10. Write the line inventory above and get it approved.
+- [x] D10. Dialogue inventory approved.
 
 ### E. Art and ending
 
 - [x] E1. Import the plates and the portrait (see "Art brief").
-- [x] E2. Match the plates' brightness to the camp scenes (darken-art skill).
+- [x] E2. Match the plates' brightness to the camp scenes.
 - [x] E3. Assemble and import the idle strips for the three new NPCs.
 - [ ] E4. The Noble/Selfish ending, once its form is decided: the `ending`
   event hosts the choice.
@@ -357,8 +351,7 @@ review fixes.
 
 ## Art brief
 
-The full package, 24 images, with ready-to-paste ChatGPT prompts:
-docs/story-art-prompts.md.
+The [story art prompt](story-art-prompts.md) lists the 24 source images and their filenames.
 
 - 11 story plates, 1536x1024: prologue, tower, raising, four seals, dais,
   crater, lamps, enforcer, captain, reckoning, ending.
@@ -370,9 +363,9 @@ No animation is needed for the plates or the portrait. All motion is drawn
 in code: the dissolve, the slow drift, the text fade and the captain's
 blinking light. The NPC idle strips are the only animated art.
 
-Raw PNGs go untouched, with the exact names from the prompt file, into
-`~/Downloads/RaysAndMagic_story_art_20261022/`; they never go into the repo.
-Import steps are listed at the end of the prompt file.
+The shipped plates and captain portrait are in
+[the story sprite directory](../assets/sprites/interface/story/). The three
+idle strips are in [the NPC sprite directory](../assets/sprites/characters/npcs/).
 
 ## References
 

@@ -417,15 +417,18 @@ func rings(dst vec2) vec4 {
 }
 
 func plaque(uv vec2) vec3 {
+	size := Page.zw / max(Scale, .01) // the plate in UI units
+	u := uv * size
 	brass := mix(vec3(.17, .13, .08), vec3(.36, .26, .13), Filled)
-	n := vnoise(vec2(uv.x*6, uv.y*90))
+	n := vnoise(vec2(uv.x*6, u.y*6.4))
 	col := brass * (.86 + .14*n)
 	// A soft reflection across the plate, a lit top bevel, a shaded bottom.
+	// The rims are units wide, not shares: a taller plate keeps thin rims.
 	col += vec3(.20, .16, .09) * Filled * exp(-(uv.x-.3)*(uv.x-.3)*6) * (1 - uv.y)
-	col += vec3(.25, .20, .12) * (1 - smoothstep(0, .12, uv.y))
-	col *= 1 - .45*smoothstep(.82, 1, uv.y)
-	edge := min(uv.x, 1-uv.x) * 8
-	col *= .7 + .3*smoothstep(0, .25, edge)
+	col += vec3(.25, .20, .12) * (1 - smoothstep(0, 1.7, u.y))
+	col *= 1 - .45*smoothstep(size.y-2.5, size.y, u.y)
+	edge := min(u.x, size.x-u.x)
+	col *= .7 + .3*smoothstep(0, 2.5, edge)
 	return col
 }
 

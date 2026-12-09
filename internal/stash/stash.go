@@ -5,6 +5,7 @@
 package stash
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -23,19 +24,31 @@ const SlotCount = 64
 // AlbumCopies is how many copies of one card a card-album slot holds.
 const AlbumCopies = 4
 
+// ShowcaseCopies is how many pieces of one legendary a showcase place holds.
+// It stays in code with AlbumCopies: every build sharing stash.json must agree
+// on it, since a place filed under a higher limit stays over-full under a
+// lower one and takes no new pieces.
+const ShowcaseCopies = 4
+
 const fileName = "stash.json"
 
 const transferJournalFileName = "stash-transfer.json"
 
 // Stash is everything stored across saves. An empty cell is the zero Item
 // (Name == ""). Slots are the tavern chest; Collection (the Storage Clerk's
-// legendary stamps) holds one item per item key and Album up to AlbumCopies
-// cards per card key.
+// legendary showcase) holds up to ShowcaseCopies pieces per item key and
+// Album up to AlbumCopies cards per card key, the last filed last. Builds from
+// before showcase places became lists cannot read this file; their Load
+// refuses it and leaves it intact.
 type Stash struct {
 	Slots      [SlotCount]items.Item   `json:"slots"`
-	Collection map[string]items.Item   `json:"collection,omitempty"`
+	Collection map[string][]items.Item `json:"collection,omitempty"`
 	Album      map[string][]items.Item `json:"album,omitempty"`
 }
+
+// Top is the piece a showcase place or binder pocket shows and gives back
+// first: the last one filed. The place must hold at least one piece.
+func Top(place []items.Item) items.Item { return place[len(place)-1] }
 
 // MarshalJSON records the tick rate the items' frame counts (device recharge,
 // wind-up) were written at, for the chest file and the transfer journal alike.
@@ -48,20 +61,41 @@ func (s Stash) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON reads the current layout, moves the old card vault
-// (card_slots) into free general cells and rescales the items' frame counts to
-// the live tick rate (status.RescaleSaved), for the chest file and the
-// transfer journal alike, so no reader ever sees the retired bank.
+// (card_slots) into free general cells, reads an old showcase place (one item,
+// not a list) as a place with one piece and rescales the items' frame counts
+// to the live tick rate (status.RescaleSaved), for the chest file and the
+// transfer journal alike, so no reader ever sees a retired layout.
 func (s *Stash) UnmarshalJSON(data []byte) error {
 	type current Stash
 	var wire struct {
 		current
-		CardSlots []items.Item `json:"card_slots"`
-		TickRate  int          `json:"tick_rate"`
+		Collection map[string]json.RawMessage `json:"collection"`
+		CardSlots  []items.Item               `json:"card_slots"`
+		TickRate   int                        `json:"tick_rate"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
 	}
 	*s = Stash(wire.current)
+	for key, raw := range wire.Collection {
+		var place []items.Item
+		if raw = bytes.TrimSpace(raw); len(raw) > 0 && raw[0] == '{' {
+			var one items.Item
+			if err := json.Unmarshal(raw, &one); err != nil {
+				return err
+			}
+			place = []items.Item{one}
+		} else if err := json.Unmarshal(raw, &place); err != nil {
+			return err
+		}
+		if len(place) == 0 {
+			continue
+		}
+		if s.Collection == nil {
+			s.Collection = map[string][]items.Item{}
+		}
+		s.Collection[key] = place
+	}
 	for _, card := range wire.CardSlots {
 		if IsEmpty(card) {
 			continue
@@ -99,28 +133,30 @@ func (s *Stash) Each(fn func(*items.Item)) {
 			fn(&s.Slots[i])
 		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(s.Collection)) {
-		it := s.Collection[key]
-		fn(&it)
-		s.Collection[key] = it
-	}
-	for _, key := range slices.Sorted(maps.Keys(s.Album)) {
-		for i := range s.Album[key] {
-			fn(&s.Album[key][i])
+	for _, places := range [2]map[string][]items.Item{s.Collection, s.Album} {
+		for _, key := range slices.Sorted(maps.Keys(places)) {
+			for i := range places[key] {
+				fn(&places[key][i])
+			}
 		}
 	}
 }
 
-// Clone is a deep copy: a snapshot's collection and album pages never alias
-// the live stash.
+// Clone is a deep copy: a snapshot's showcase places and album pages never
+// alias the live stash.
 func (s Stash) Clone() Stash {
 	out := s
-	out.Collection = maps.Clone(s.Collection)
-	if s.Album != nil {
-		out.Album = make(map[string][]items.Item, len(s.Album))
-		for key, page := range s.Album {
-			out.Album[key] = slices.Clone(page)
-		}
+	out.Collection, out.Album = clonePlaces(s.Collection), clonePlaces(s.Album)
+	return out
+}
+
+func clonePlaces(places map[string][]items.Item) map[string][]items.Item {
+	if places == nil {
+		return nil
+	}
+	out := make(map[string][]items.Item, len(places))
+	for key, place := range places {
+		out[key] = slices.Clone(place)
 	}
 	return out
 }

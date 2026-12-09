@@ -53,7 +53,7 @@ func TestSaveReplacementEntryPoints(t *testing.T) {
 				case "stash_transfer":
 					snapshot := g.stashSnapshot()
 					g.stash.Slots[0] = items.Item{Name: "Transfer fixture", Type: items.ItemAccessory}
-					g.stash.Collection = map[string]items.Item{"fixture": {Name: "Stamp fixture", Type: items.ItemAccessory}}
+					g.stash.Collection = map[string][]items.Item{"fixture": {{Name: "Stamp fixture", Type: items.ItemAccessory}}}
 					g.stash.Album = map[string][]items.Item{"fixture": {{Name: "Card fixture", Type: items.ItemCard}}}
 					ok := g.commitStashTransfer(snapshot)
 					if ok == fail {

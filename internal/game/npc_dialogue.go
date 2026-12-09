@@ -346,10 +346,8 @@ func (g *MMGame) dialogueLayout(npc *character.NPC, dialogWidth, dialogHeight in
 	return layout
 }
 
-// npcDialogRect is the screen rect of the standard centered NPC dialog.
-type npcDialogRect struct{ x, y, w, h int }
-
-func npcDialogLayout(g *MMGame) npcDialogRect {
+// npcDialogLayout is the screen rect of the standard centered NPC dialog.
+func npcDialogLayout(g *MMGame) layoutRect {
 	width, height := npcDialogWidth, npcDialogHeight
 	if g.dialogNPC != nil && g.npcDialogKindFor(g.dialogNPC) == dialogKindThievesGuild {
 		width, height = min(1000, g.config.GetScreenWidth()-48), min(760, g.config.GetScreenHeight()-64)
@@ -361,8 +359,7 @@ func npcDialogLayout(g *MMGame) npcDialogRect {
 	} else if g.dialogNPC != nil && g.npcDialogKindFor(g.dialogNPC).drawsShop() {
 		height = merchantDialogHeight
 	}
-	r := centeredRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), width, height)
-	return npcDialogRect{x: r.x, y: r.y, w: r.w, h: r.h}
+	return centeredRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), width, height)
 }
 
 // switchDialogTab is the shared transition for mouse and keyboard tab changes.

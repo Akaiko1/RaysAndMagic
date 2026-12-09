@@ -200,8 +200,11 @@ func TestShrapmetalSharedHitLimitThroughCollision(t *testing.T) {
 					for _, target := range g.world.Monsters {
 						g.collisionSystem.RegisterEntity(collision.NewEntity(target.ID, target.X, target.Y, 16, 16, collision.CollisionTypeMonster, false))
 					}
-					if !g.combat.CastEquippedSpell() || !g.combat.CastEquippedSpell() {
-						t.Fatal("overlapping casts refused")
+					// Two casts in a row, the second while the first is in flight.
+					for range 2 {
+						if !g.combat.CastEquippedSpell() {
+							t.Fatal("overlapping casts refused")
+						}
 					}
 					if len(g.magicProjectiles) != 16 {
 						t.Fatal("authored fragment ladder not used")

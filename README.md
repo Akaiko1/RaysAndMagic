@@ -189,4 +189,4 @@ Format changed Go files with `gofmt`. After Go or game-code changes,
 `./build_bin.sh` is the required final build verification. Content changes also
 need an in-game check of appearance, interaction, and save/load behavior; loader
 tests cannot prove visual quality. Keep generated previews and intermediate
-files in a system temporary directory outside the repository.
+files out of commits.

@@ -461,11 +461,9 @@ func (ui *UISystem) drawStackSplitPicker(screen *ebiten.Image) {
 	}
 	ui.onClick(layoutRectOf(minus), true, func() {
 		ui.stackSplitAdjust(-1)
-		return
 	})
 	ui.onClick(layoutRectOf(plus), true, func() {
 		ui.stackSplitAdjust(1)
-		return
 	})
 	ui.onClick(layoutRectOf(half), true, func() {
 		// A trade halves the PICKER's maximum (a buy's item is a one-unit shelf
@@ -475,11 +473,9 @@ func (ui *UISystem) drawStackSplitPicker(screen *ebiten.Image) {
 			halfQ = ui.stackSplitMaxQuantity(item) / 2
 		}
 		ui.stackSplitChoose(halfQ)
-		return
 	})
 	ui.onClick(layoutRectOf(take), true, func() {
 		ui.stackSplitConfirm()
-		return
 	})
 	// Cancel is a BUTTON (and ESC), never a stray click on the dim: this dialog
 	// confirms a purchase or a sale, so an accidental press must not dismiss it

@@ -4,8 +4,7 @@ Status: built and written (2026-11-29): 1914 scenes in assets/camp_talk.yaml,
 every hero at 10+ solo scenes and 10+ reactions to Oruun, every one of the 136
 pairs at 10+ scenes, 32 group scenes and 4 group reactions to events (cast
 by roles, any party can hold them), and a fallback reaction to each of
-Oruun's 32 lines. Items marked DEFAULT were chosen without an answer and
-change with one field or one paragraph.
+Oruun's 32 lines.
 
 ## Terms and abbreviations
 
@@ -15,7 +14,7 @@ change with one field or one paragraph.
 | ASCII | American Standard Code for Information Interchange: the plain character set all game text uses. |
 | Beat | One story event of assets/story_events.yaml (prologue, tower, raising...). |
 | Cast | The heroes or roles a scene needs; a scene plays only when the active party can fill them. |
-| DEFAULT | A decision taken without an answer from the user; one field or one paragraph changes it. |
+| DEFAULT | A working design assumption. |
 | Event | Something that happened since the last rest and waits for a scene: a kill, a fall, a level, a promotion, a kill line Oruun said. |
 | GDC | Game Developers Conference. |
 | Line | One spoken sentence or two, by one speaker. |
@@ -257,8 +256,8 @@ each boss kill speaks (docs/test-scenarios.md).
 
 ## Volume and order of work
 
-Target, from the request: per hero at least 10 solo scenes and 10 Oruun
-reactions; per pair at least 10 scenes.
+Each hero has a target of at least 10 solo scenes and 10 Oruun reactions.
+Each pair has a target of at least 10 scenes.
 
 | Content | Scenes |
 | --- | --- |
@@ -272,26 +271,9 @@ Event scenes count toward their cast's quota: a solo scene about a boss kill
 is one of the hero's 10 solo scenes; a pair's reaction to Oruun is one of the
 pair's 10.
 
-Done 2026-11-29, all at once at the user's request (eight writers, one per
-group of heroes and their pairs, each checked by the real loader). The
-quotas in `coverage` are now 10/10/10, so the coverage test holds the line.
-
-A review read every hero whole against the bible and the other writers
-(about 430 line fixes: facts that disagreed, lines out of voice, reactions
-that misread Oruun, dead conditions), then a second pass thinned each hero's
-hook where it had become a tic (Brinna's grandmother 71 scenes to 20, Mara's
-paces 46 to 16, Kael's stone 29 to 14, quoting Oruun back 56 to 12, "forty"
-30 to 10, and others), and the spelling follows the game's American usage.
-A last pass read every scene with the dialogue skill's double-duty test (a
-scene must show the hero, move the pair, make a point or carry subtext - two
-of these at least) and rewrote the 82 scenes that did none of it: replies
-that did not answer, jokes without a setup, dead one-word closers, repeats of
-another scene of the same pair. Topic reactions must read true for every
-line of their topic (a line carries a topic only when it is about it).
-
-When the user had played the first build two rules changed: when Oruun
-speaks at a rest the heroes answer him or keep quiet, and a generic reaction
-to each of his lines lets any two heroes answer when no named one fits.
+The coverage test enforces the three quotas in `coverage`. When Oruun speaks
+at a rest, the heroes answer him or keep quiet. Each of his lines has a
+generic reaction that any two heroes can give when no named reaction fits.
 
 ## Facts set in the lines
 
@@ -345,7 +327,12 @@ Small facts the lines established. New lines must not contradict them.
   from character, not from punchlines in every line.
 - A hero's line must read true in any order the player can reach: bosses die
   in any order, and the Lich and the Raising are optional.
-- Re-read docs/dialogue-style.md and the MM sources before each batch.
+- Give each scene at least two jobs: reveal the speaker, develop the pair's
+  relationship, make a point, or carry subtext. Read a hero's scenes together
+  to catch repeated tells such as Brinna invoking her grandmother. Reactions
+  keyed to a topic must fit every Oruun line that can trigger them.
+- Use the game's American spelling. The [dialogue style guide](dialogue-style.md)
+  includes short Might and Magic examples for voice and register.
 
 ## Hero bible
 

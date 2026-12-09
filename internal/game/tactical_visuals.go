@@ -66,6 +66,7 @@ func drawSummonerBadge(screen, portrait *ebiten.Image, cx, cy, radius float32) {
 			vs = append(vs, white(cx+dx*inner, cy+dy*inner, fx+dx*src, fy+dy*src))
 			is = append(is, 0, uint16(1+i), uint16(1+(i+1)%segments))
 		}
+		//lint:ignore SA1019 vector.FillPath fills with a colour only; this fan is textured with the portrait.
 		uiDrawTriangles(screen, vs, is, portrait, &ebiten.DrawTrianglesOptions{Filter: ebiten.FilterLinear, AntiAlias: true})
 	}
 	uiStrokeCircle(screen, cx, cy, radius-1, 1.6, color.RGBA{116, 224, 208, 255}, true)

@@ -112,7 +112,7 @@
   - Optional readings: `optional: true` on objectives (outside
     `target_count`, `validateObjectives` adjusted) or the readings moved out
     of the objectives; take the smaller change.
-  - Tests (game-test-strategy): many seeds, each board passes its no-guess
+  - Tests: many seeds, each board passes its no-guess
     checks; a win and a blow-up through the real panel handler; save and
     load in the middle of a board; the quest completes with zero, one and
     two readings.

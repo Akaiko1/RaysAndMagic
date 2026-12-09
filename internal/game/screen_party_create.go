@@ -83,9 +83,15 @@ type pcLayout struct {
 	poolArea         rect
 	poolUp, poolDown rect
 	poolMaxScroll    int
+	poolPitch        int        // one roster row and its gap
+	poolRows         int        // roster rows on screen
+	poolCols         int        // roster columns
+	poolTrack        layoutRect // the roster scrollbar; zero while every row shows
 	detail           rect
+	portrait         rect // the hero's picture at the head of the detail sheet
 	begin            rect
 	back             rect
+	compact          bool
 }
 
 // newPartyCreateState builds the full hero pool from config and pre-fills the
@@ -158,6 +164,17 @@ func (pc *partyCreateState) filledSlots() int {
 // partyPoolCardGap separates the recruit cards in the pool, in both axes.
 const partyPoolCardGap = 12
 
+// Roster cards are 2:3. The authored scheme keeps them partyPoolCardW wide;
+// the compact one may narrow them to partyPoolCompactCardW to show more heroes.
+const (
+	partyPoolCardW        = 144
+	partyPoolCompactCardW = 112
+)
+
+// partyPoolTrackW is the width of the scrollbar a scrolling roster draws in
+// the screen margin beside it; the roster keeps its whole width.
+const partyPoolTrackW = 3
+
 // heroDetailTextInset is the detail panel's text margin on each side.
 const heroDetailTextInset = 16
 
@@ -165,36 +182,84 @@ const heroDetailTextInset = 16
 func heroDetailTextWidth(panel rect) int { return panel.w - 2*heroDetailTextInset }
 
 // partyCreateLayout computes all hit/draw rectangles for the given screen size.
+// The authored scheme holds while its portrait keeps the authored proportion,
+// no more than an eighth shorter than wide, a scrolling roster still shows two
+// rows, and the roster shows as many heroes as the compact scheme's would; any
+// other frame takes the compact scheme. Switching schemes never hides a hero.
 func partyCreateLayout(pc *partyCreateState, w, h int) pcLayout {
+	compact := layoutPartyCreate(pc, w, h, true)
+	if lay := layoutPartyCreate(pc, w, h, false); lay.portrait.h*8 >= lay.portrait.w*7 && (lay.poolMaxScroll == 0 || lay.poolRows >= 2) && lay.poolShown() >= compact.poolShown() {
+		return lay
+	}
+	return compact
+}
+
+// poolShown is how many heroes the roster shows at once.
+func (l pcLayout) poolShown() int { return min(l.poolCols*l.poolRows, len(l.pool)) }
+
+// layoutPartyCreate lays out one scheme. Authored: the detail sheet stands
+// above the party row, which centres on the screen. Compact: the sheet runs
+// down the whole left column under a square, uncut portrait; the party row
+// and the buttons centre under the roster, the party cards narrowing to fit
+// its column, and the roster cards narrow to show more heroes.
+func layoutPartyCreate(pc *partyCreateState, w, h int, compact bool) pcLayout {
 	const margin = 20
 	detailW := min(320, max(180, w/4))
 	detailX := margin
 	detailY := 44
 
-	slotH := min(210, h*28/100)
-	slotW, slotGap := slotH*2/3, 16
-	slotsTotalW := 4*slotW + 3*slotGap
-	slotsX := (w - slotsTotalW) / 2
-	slotsY := h - slotH - 78
-
-	var lay pcLayout
-	for i := 0; i < 4; i++ {
-		lay.slots[i] = rect{slotsX + i*(slotW+slotGap), slotsY, slotW, slotH}
-	}
-	lay.detail = rect{detailX, detailY, detailW, slotsY - detailY - 10}
-
 	poolX := detailX + detailW + 20
 	poolY := detailY
 	poolW := w - margin - poolX
+
+	rowX, rowW := 0, w         // the span the party row and the buttons centre on
+	rowH := min(210, h*28/100) // the band the party row stands in
+	rowBottom := h - 78
+	slotH := rowH
+	slotW, slotGap := slotH*2/3, 16
+	if compact {
+		rowX, rowW = poolX, poolW
+		if fit := (rowW - 3*slotGap) / 4; slotW > fit {
+			slotW, slotH = fit, fit*3/2
+		}
+	}
+	slotsTotalW := 4*slotW + 3*slotGap
+	slotsY := rowBottom - slotH
+
+	lay := pcLayout{compact: compact}
+	lay.detail = rect{detailX, detailY, detailW, slotsY - detailY - 10}
+	minCardW := partyPoolCardW
+	if compact {
+		lay.detail.h = h - detailY - margin
+		minCardW = partyPoolCompactCardW
+	}
+	slotsX := rowX + (rowW-slotsTotalW)/2
+	for i := 0; i < 4; i++ {
+		lay.slots[i] = rect{slotsX + i*(slotW+slotGap), slotsY, slotW, slotH}
+	}
+	portW := detailW - 2*partyHeroDetailPortraitInset
+	portH := min(portW*5/4, max(80, lay.detail.h/3))
+	if compact {
+		portH = portW // the portrait art is square
+	}
+	lay.portrait = rect{detailX + partyHeroDetailPortraitInset, detailY + partyHeroDetailPortraitInset, portW, portH}
+
 	const cardGap = partyPoolCardGap
-	poolH := slotsY - poolY - 16
-	// Keep cards readable; overflow uses complete rows instead of shrinking art.
-	cols := max(1, (poolW+cardGap)/(144+cardGap))
-	cardW := min(144, (poolW-(cols-1)*cardGap)/cols)
+	// The roster stops above the whole party-row band even where compact party
+	// cards narrow, so its height follows the window height alone and a wider
+	// window never costs it a row.
+	poolH := rowBottom - rowH - poolY - 16
+	cardW, cols, visibleRows := partyPoolGrid(len(pc.pool), poolW, poolH, minCardW)
 	cardH := cardW * 3 / 2
-	visibleRows := max(1, (poolH+cardGap)/(cardH+cardGap))
+	lay.poolPitch = cardH + cardGap
+	lay.poolRows, lay.poolCols = visibleRows, cols
 	rows := (len(pc.pool) + cols - 1) / cols
 	lay.poolMaxScroll = max(0, rows-visibleRows)
+	if lay.poolMaxScroll > 0 {
+		// The scrollbar and its grab strip sit in the screen margin, clear of
+		// the cards, as the Control Tips list does.
+		lay.poolTrack = layoutRect{poolX + poolW + scrollbarGrabLeft + 1, poolY, partyPoolTrackW, visibleRows*lay.poolPitch - cardGap}
+	}
 	start := min(max(0, pc.poolScroll), lay.poolMaxScroll)
 	lay.poolArea = rect{poolX, poolY, poolW, poolH}
 	lay.poolUp = rect{poolX + poolW - 64, poolY - 28, 28, 24}
@@ -217,9 +282,31 @@ func partyCreateLayout(pc *partyCreateState, w, h int) pcLayout {
 	}
 
 	beginW, beginH := 220, 44
-	lay.begin = rect{(w - beginW) / 2, h - beginH - 18, beginW, beginH}
+	lay.begin = rect{rowX + (rowW-beginW)/2, h - beginH - 18, beginW, beginH}
 	lay.back = rect{lay.begin.x - 150, lay.begin.y + 7, 110, 30}
 	return lay
+}
+
+// partyPoolGrid fits the roster in whole rows, picking a card width from
+// partyPoolCardW down to minW. Cards narrow only to spare the scroll: the
+// widest that shows every hero; when none does, the widest that still shows
+// two rows.
+func partyPoolGrid(heroes, poolW, poolH, minW int) (cardW, cols, rows int) {
+	const gap = partyPoolCardGap
+	best := -1
+	for width := partyPoolCardW; width >= minW; width-- {
+		c := max(1, (poolW+gap)/(width+gap))
+		w := min(width, (poolW-(c-1)*gap)/c)
+		r := max(1, (poolH+gap)/(w*3/2+gap))
+		score := min(r, 2)
+		if c*r >= heroes {
+			score = 3
+		}
+		if score > best {
+			best, cardW, cols, rows = score, w, c, r
+		}
+	}
+	return cardW, cols, rows
 }
 
 func (g *MMGame) leavePartyCreate() {
@@ -419,7 +506,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 	ui.drawScreenBackdrop(screen, w, h, "screen_party_create_bg")
 	drawUIText(screen, "To pick a hero, drag it into a party slot below", 24, 8)
 
-	ui.drawHeroDetailPanel(screen, pc.detail, lay.detail)
+	ui.drawHeroDetailPanel(screen, pc.detail, lay.detail, lay.portrait)
 
 	// Party slots.
 	for i := 0; i < 4; i++ {
@@ -443,11 +530,15 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 		}
 		ui.drawHeroCard(screen, hero, lay.pool[i], hero == pc.detail)
 	}
-	drawUIText(screen, "Available heroes", lay.detail.x+lay.detail.w+20, lay.detail.y-18)
+	drawUIText(screen, "Available heroes", lay.poolArea.x, lay.poolArea.y-18)
 
 	if lay.poolMaxScroll > 0 {
 		ui.drawScrollArrowButton(screen, lay.poolUp.x, lay.poolUp.y, lay.poolUp.w, lay.poolUp.h, true, lay.poolUp.contains(mouseX, mouseY), pc.poolScroll > 0)
 		ui.drawScrollArrowButton(screen, lay.poolDown.x, lay.poolDown.y, lay.poolDown.w, lay.poolDown.h, false, lay.poolDown.contains(mouseX, mouseY), pc.poolScroll < lay.poolMaxScroll)
+		// The thumb moves in whole rows, like the arrows and the wheel.
+		pitch, last := lay.poolPitch, lay.poolMaxScroll
+		ui.drawScrollbar(screen, "party_create:pool", lay.poolTrack, min(pc.poolScroll, last)*pitch, lay.poolTrack.h+last*pitch,
+			pc.drag == nil && pc.pending == nil, func(v int) { pc.poolScroll = min(last, (v+pitch/2)/pitch) })
 	}
 
 	// Begin / Back buttons.
@@ -530,9 +621,12 @@ func (ui *UISystem) drawHeroCard(screen *ebiten.Image, hero *pcHero, r rect, sel
 	}
 	picture := heroCardPortraitRect(r)
 	ui.drawPortraitCover(screen, ui.game.bigPortraitName(hero.char), picture.x, picture.y, picture.w, picture.h)
-	textY := r.y + r.h*75/100 + 1
-	drawCenteredTextWithShadow(screen, clipUIText(hero.char.Name, r.w-8), r.x+4, textY, r.w-8, 12, color.RGBA{242, 232, 210, 255})
-	drawCenteredTextWithShadow(screen, clipUIText(hero.char.Class.String(), r.w-8), r.x+4, textY+12, r.w-8, 12, color.RGBA{201, 199, 194, 255})
+	// Name and class sit on whole text lines, centred on the card stock's name
+	// plate: below its divider (source row 371) and above its bottom rim (491).
+	// A line cut to the card shows in full on hover.
+	textY := r.y + (r.h*371/496+r.h*491/496-2*uiTextCharHeight)/2
+	drawCenteredTextWithShadow(screen, hero.char.Name, r.x+4, textY, r.w-8, uiTextCharHeight, color.RGBA{242, 232, 210, 255})
+	drawCenteredTextWithShadow(screen, hero.char.Class.String(), r.x+4, textY+uiTextCharHeight, r.w-8, uiTextCharHeight, color.RGBA{201, 199, 194, 255})
 	symbol := "theme_rarity_" + rarity
 	if rarity == "legendary" {
 		symbol = "theme_rarity_gem"
@@ -558,8 +652,9 @@ func drawHeroCardSelectionGlow(screen *ebiten.Image, r rect) {
 		heroCardSelectionGlowSpread, heroCardSelectionGlowTint, heroCardSelectionGlowPeak, 1)
 }
 
-// drawHeroDetailPanel renders the full stat/skill/equipment sheet for one hero.
-func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, panel rect) {
+// drawHeroDetailPanel renders the full stat/skill/equipment sheet for one
+// hero under its portrait.
+func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, panel, portrait rect) {
 	ui.drawThemeFrame(screen, frameSilver, panel.x, panel.y, panel.w, panel.h)
 	ui.drawCornerDecor(screen, frameSilver, panel.x-8, panel.y-8, panel.w+16, panel.h+16, decorAllCorners)
 	ui.drawPanelInlay(screen, frameSilver, panel.x+panel.w/2, panel.y)
@@ -569,12 +664,7 @@ func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, pane
 	}
 	c := hero.char
 
-	// Keep a readable portrait above the scrollable details at every size.
-	portW := panel.w - 2*partyHeroDetailPortraitInset
-	portH := min(portW*5/4, max(80, panel.h/3))
-	ui.drawPortraitCover(screen, ui.game.bigPortraitName(c),
-		panel.x+partyHeroDetailPortraitInset, panel.y+partyHeroDetailPortraitInset,
-		portW, portH)
+	ui.drawPortraitCover(screen, ui.game.bigPortraitName(c), portrait.x, portrait.y, portrait.w, portrait.h)
 
 	pc := ui.game.partyCreate
 	if pc.detailScrollHero != hero {
@@ -582,7 +672,7 @@ func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, pane
 		pc.detailScroll = 0
 	}
 	tx := panel.x + heroDetailTextInset
-	textTop := panel.y + portH + 30
+	textTop := portrait.y + portrait.h + 8
 	contentBottom := panel.y + panel.h - 24
 	ty := textTop - pc.detailScroll
 	line := func(s string, col color.Color) {

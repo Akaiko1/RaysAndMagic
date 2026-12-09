@@ -108,7 +108,7 @@ func TestReconcileAgainstStashStripsOwnedIDs(t *testing.T) {
 					case "chest":
 						g.stash.Slots[0] = stashed
 					case "collection":
-						g.stash.Collection = map[string]items.Item{"fixture": stashed}
+						g.stash.Collection = map[string][]items.Item{"fixture": {stashed}}
 					case "album":
 						g.stash.Album = map[string][]items.Item{"fixture": {stashed}}
 					}

@@ -105,7 +105,6 @@ func makeEntryMenuRootLayout(w, h int) entryMenuRootLayout {
 		buttonGap = entryCompactBtnGap
 		available := h - logoY - logoH - buttonTopGap - entryBottomGap - (len(buttons)-1)*buttonGap
 		buttonH = max(entryButtonMinH, min(entryButtonH, available/len(buttons)))
-		buttonStartY = logoY + logoH + buttonTopGap
 	}
 	buttonW = min(buttonW, max(1, w-2*entryWindowSideGap))
 	stackH := len(buttons)*buttonH + (len(buttons)-1)*buttonGap

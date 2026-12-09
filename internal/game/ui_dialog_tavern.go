@@ -223,7 +223,7 @@ func (ui *UISystem) drawTavernServices(screen *ebiten.Image, npc *character.NPC,
 	if selected.Action == "buy_food" {
 		label = uitext.Text("dialog.confirm_rations_gold", selected.Cost)
 	}
-	drawCenteredUIText(screen, clipUIText(label, confirm.w-20), confirm.x, confirm.y, confirm.w, confirm.h)
+	drawCenteredUIText(screen, label, confirm.x+10, confirm.y, confirm.w-20, confirm.h)
 	ui.onClick(confirm, affordable, func() {
 		g.pendingTavernAction = selected
 	})

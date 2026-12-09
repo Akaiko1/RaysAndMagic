@@ -555,7 +555,7 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 			if src != nil {
 				border := row.Border
 				frame := color.RGBA{row.Frame[0], row.Frame[1], row.Frame[2], 255}
-				vector.DrawFilledRect(dst, float32(right-side-border), float32(bottom-side-border), float32(side+2*border), float32(side+2*border), frame, false)
+				vector.FillRect(dst, float32(right-side-border), float32(bottom-side-border), float32(side+2*border), float32(side+2*border), frame, false)
 				graphics.DrawImageScaled(dst, src, right-side, bottom-side, side, side, nil)
 			}
 			continue

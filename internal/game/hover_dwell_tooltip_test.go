@@ -236,7 +236,7 @@ func scanHeroDetailTokens(ui *UISystem, pc *partyCreateState, lay pcLayout, xs [
 	defer scratch.Deallocate()
 	draw := func() {
 		ui.beginDisplayedInput()
-		ui.drawHeroDetailPanel(scratch, pc.detail, lay.detail)
+		ui.drawHeroDetailPanel(scratch, pc.detail, lay.detail, lay.portrait)
 		ui.endDisplayedInput()
 	}
 	moveTo(image.Point{})

@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"ugataima/internal/character"
@@ -92,7 +93,7 @@ func TestSniperSaveLoadAndRecruitMigration(t *testing.T) {
 
 func TestPartyCreateRosterAccessibleAtAllSizes(t *testing.T) {
 	cfg := loadTestConfig(t)
-	for _, size := range [][2]int{{800, 600}, {1024, 768}, {1366, 768}, {1920, 1080}, {2560, 1440}, {3840, 2160}} {
+	for _, size := range withInterfaceFrames(t, [][2]int{{800, 600}, {1024, 768}, {1366, 768}, {1920, 1080}, {2560, 1440}, {3840, 2160}}) {
 		for _, extra := range []int{0, 20} {
 			t.Run(fmt.Sprintf("%dx%d/extra=%d", size[0], size[1], extra), func(t *testing.T) {
 				pc := newPartyCreateState(cfg)
@@ -100,9 +101,25 @@ func TestPartyCreateRosterAccessibleAtAllSizes(t *testing.T) {
 					pc.pool = append(pc.pool, pc.pool[0])
 				}
 				seen := make(map[int]bool)
-				for scroll := 0; scroll <= partyCreateLayout(pc, size[0], size[1]).poolMaxScroll; scroll++ {
+				first := partyCreateLayout(pc, size[0], size[1])
+				// A scrolling roster is a table, not a strip, on every real frame,
+				// and its cards narrow only to spare the scroll: where authored cards
+				// show two rows they keep the authored width.
+				if first.poolMaxScroll > 0 {
+					_, minH := MinimumWindowSize()
+					if size[1] >= minH && first.poolRows < 2 {
+						t.Fatalf("scrolling roster shows %d row(s)", first.poolRows)
+					}
+					if size == [2]int{1536, 864} && first.poolPitch != partyPoolCardW*3/2+partyPoolCardGap {
+						t.Fatalf("scrolling roster narrowed its cards: row pitch %d", first.poolPitch)
+					}
+				} else if first.poolTrack.h != 0 {
+					t.Fatalf("roster without a scroll draws a track %+v", first.poolTrack)
+				}
+				for scroll := 0; scroll <= first.poolMaxScroll; scroll++ {
 					pc.poolScroll = scroll
 					lay := partyCreateLayout(pc, size[0], size[1])
+					grab := scrollbarGrabStrip(lay.poolTrack)
 					for i, r := range lay.pool {
 						if r.w == 0 {
 							continue
@@ -110,6 +127,9 @@ func TestPartyCreateRosterAccessibleAtAllSizes(t *testing.T) {
 						seen[i] = true
 						if r.w < 100 || r.x < lay.poolArea.x || r.y < lay.poolArea.y || r.x+r.w > lay.poolArea.x+lay.poolArea.w || r.y+r.h > lay.poolArea.y+lay.poolArea.h {
 							t.Fatalf("unreadable or clipped card: %+v in %+v", r, lay.poolArea)
+						}
+						if lay.poolMaxScroll > 0 && r.x+r.w > grab.x {
+							t.Fatalf("card %+v reaches the scrollbar grab strip %+v", r, grab)
 						}
 					}
 				}
@@ -221,8 +241,8 @@ func TestSniperAutoLevelAndMasteryProgression(t *testing.T) {
 }
 
 func TestPartyCreateScrollingKeepsLastDisplayedHeroSelectableAndDraggable(t *testing.T) {
-	for _, wheel := range []bool{false, true} {
-		t.Run(fmt.Sprint(wheel), func(t *testing.T) {
+	for _, mode := range []string{"arrows", "wheel", "thumb"} {
+		t.Run(mode, func(t *testing.T) {
 			h := newDisplayedModalHarness(t, 800, 600)
 			h.g.appScreen = AppScreenPartyCreate
 			h.g.partyCreate = newPartyCreateState(h.g.config)
@@ -238,13 +258,26 @@ func TestPartyCreateScrollingKeepsLastDisplayedHeroSelectableAndDraggable(t *tes
 			defer func() { pointerWheel = oldWheel }()
 			for i := 0; i < 10; i++ {
 				lay := partyCreateLayout(pc, 800, 600)
-				if wheel {
+				switch mode {
+				case "wheel":
 					fp.moveTo(lay.poolArea.x+5, lay.poolArea.y+5)
 					pointerWheel = func() (float64, float64) { return 0, -0.2 }
 					step()
-				} else {
+				case "arrows":
 					fp.moveTo(lay.poolDown.x+4, lay.poolDown.y+4)
 					fp.press()
+					step()
+					fp.release()
+					step()
+					fp.idle()
+				case "thumb":
+					// Drag the scrollbar thumb past the end of its track.
+					track := lay.poolTrack
+					fp.moveTo(track.x+1, track.y+2)
+					fp.press()
+					step()
+					fp.hold()
+					fp.moveTo(track.x+1, track.bottom()+40)
 					step()
 					fp.release()
 					step()
@@ -284,4 +317,27 @@ func TestPartyCreateScrollingKeepsLastDisplayedHeroSelectableAndDraggable(t *tes
 			}
 		})
 	}
+}
+
+// A hero name cut to its card shows in full on hover, through the real frame:
+// the card hands the label helper the whole name.
+func TestPartyCreateCutCardNameShowsInFullOnHover(t *testing.T) {
+	h := newDisplayedModalHarness(t, 800, 680)
+	h.g.appScreen = AppScreenPartyCreate
+	pc := newPartyCreateState(h.g.config)
+	h.g.partyCreate = pc
+	const name = "Seraphina Dawnstar of the Ninefold Gate" // wider than any card
+	lay := partyCreateLayout(pc, 800, 680)
+	i := slices.IndexFunc(lay.pool, func(r rect) bool { return r.w > 0 })
+	pc.pool[i].char.Name = name
+	r := lay.pool[i]
+	fp := installFakePointer(t)
+	for y := r.y + r.h*3/4; y < r.y+r.h; y += 2 {
+		fp.moveTo(r.x+r.w/2, y)
+		h.loop.Draw(h.screen)
+		if slices.Contains(h.ui.tooltipLines, name) {
+			return
+		}
+	}
+	t.Fatalf("no hover on the card's name plate shows %q", name)
 }

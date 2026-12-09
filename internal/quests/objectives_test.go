@@ -2,7 +2,6 @@ package quests
 
 import (
 	"encoding/json"
-	"fmt"
 	"testing"
 )
 
@@ -103,7 +102,7 @@ func TestObjectiveDependenciesAndCrossing(t *testing.T) {
 			}
 			yes, _, msg := qm.CreditObjective("solstice_connection", ev)
 			if yes != (kind == "valid") {
-				t.Fatal(fmt.Sprintf("credit=%v: %s", yes, msg))
+				t.Fatalf("credit=%v: %s", yes, msg)
 			}
 		})
 	}
