@@ -170,7 +170,7 @@ func TestSolsticeDraughtRegenerationLifecycle(t *testing.T) {
 			}
 			// Thinking in TB must not advance RT clocks, or grant a second tick.
 			g.turnBasedMode = true
-			for range config.RegenerationSeconds * config.GetTargetTPS() {
+			for range config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS() {
 				g.updatePartyClocks()
 			}
 			if c.HitPoints != 570 || c.SpellPoints != 550+ordinaryMana {

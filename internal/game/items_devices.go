@@ -92,7 +92,7 @@ func (g *MMGame) useDevice(item *items.Item, charIndex int) bool {
 		g.armDeviceRecharge(item)
 		// Jump itself ends the entire TB movement turn. Do not spend a preliminary
 		// attack slot: that would incorrectly grant the monsters an extra action.
-		hero.RTCooldown = max(hero.RTCooldown, cooldown)
+		hero.ArmRecovery(cooldown)
 	}) == castCommitted
 }
 

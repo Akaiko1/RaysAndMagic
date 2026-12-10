@@ -3,8 +3,10 @@ package config
 import (
 	"fmt"
 	"iter"
+	"math"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"ugataima/internal/items"
 	"ugataima/internal/strictyaml"
@@ -31,6 +33,17 @@ type TechniqueDefinition struct {
 	// (TB: also once per turn).
 	ReuseSeconds int  `yaml:"reuse_seconds"`
 	Automatic    bool `yaml:"automatic"`
+	// Autocast is the numbers of an automatic dodge's trigger; the trigger
+	// text names them as {enemies}, {enemy_tiles} and {ally_hp_pct}.
+	Autocast *TechniqueAutocast `yaml:"autocast"`
+}
+
+// TechniqueAutocast: the party is hard pressed when this many enemies press
+// it within the distance, or a living ally is under the HP share.
+type TechniqueAutocast struct {
+	Enemies    int     `yaml:"enemies"`
+	EnemyTiles float64 `yaml:"enemy_tiles"`
+	AllyHPPct  int     `yaml:"ally_hp_pct"`
 }
 type TechniqueConfig struct {
 	Techniques []TechniqueDefinition `yaml:"techniques"`
@@ -51,6 +64,9 @@ type techniqueKindRule struct {
 	rangeTiles, duration, power, tbPower bool // tier ladders the kind reads
 	// autocastRank orders automatic techniques (lower first); 0 never autocasts.
 	autocastRank int
+	// pressTrigger: the kind autocasts when the party is hard pressed, by the
+	// technique's autocast numbers.
+	pressTrigger bool
 }
 
 // AutocastTechniqueKinds lists the technique kinds that may cast themselves;
@@ -70,7 +86,7 @@ var techniqueKindRules = map[string]techniqueKindRule{
 	TechniqueFoldStep:   {step: true, rangeTiles: true, duration: true},
 	TechniqueReturnStep: {step: true},
 	TechniquePurify:     {autocastRank: 1},
-	TechniqueDodge:      {duration: true, power: true, autocastRank: 2},
+	TechniqueDodge:      {duration: true, power: true, autocastRank: 2, pressTrigger: true},
 	TechniqueHaste:      {duration: true, power: true, tbPower: true, autocastRank: 3},
 }
 
@@ -89,8 +105,8 @@ func LoadTechniques(filename string) error {
 		return err
 	}
 	seen := map[string]bool{}
-	for _, d := range c.Techniques {
-		if err := validateTechnique(&d, seen); err != nil {
+	for i := range c.Techniques {
+		if err := validateTechnique(&c.Techniques[i], seen); err != nil {
 			return err
 		}
 	}
@@ -120,6 +136,21 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 	}
 	if d.Automatic != (strings.TrimSpace(d.Trigger) != "") {
 		return fmt.Errorf("technique %q: trigger text is required on automatic techniques and unsupported elsewhere", d.Key)
+	}
+	if a := d.Autocast; (a != nil) != (rule.pressTrigger && d.Automatic) {
+		return fmt.Errorf("technique %q: autocast (enemies, enemy_tiles, ally_hp_pct) is required on an automatic %s technique and unsupported elsewhere", d.Key, TechniqueDodge)
+	} else if a != nil {
+		if a.Enemies < 1 || !(a.EnemyTiles > 0) || math.IsInf(a.EnemyTiles, 0) || a.AllyHPPct < 1 || a.AllyHPPct > 100 {
+			return fmt.Errorf("technique %q: autocast needs enemies >= 1, enemy_tiles > 0 and ally_hp_pct in 1..100", d.Key)
+		}
+		d.Trigger = strings.NewReplacer(
+			"{enemies}", strconv.Itoa(a.Enemies),
+			"{enemy_tiles}", strconv.FormatFloat(a.EnemyTiles, 'f', -1, 64),
+			"{ally_hp_pct}", strconv.Itoa(a.AllyHPPct),
+		).Replace(d.Trigger)
+	}
+	if strings.ContainsAny(d.Trigger, "{}") {
+		return fmt.Errorf("technique %q: trigger text has an unknown placeholder", d.Key)
 	}
 	// Only steps have a shared spatial reuse lock, and they have no cooldown.
 	if d.ReuseSeconds < 0 || rule.step != (d.ReuseSeconds > 0) || rule.step && d.CooldownSeconds > 0 {

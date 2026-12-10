@@ -48,15 +48,21 @@ func (g *MMGame) partyHasTerrainPassage() bool {
 	return false
 }
 
-// updateTimedBuffs settles the party only when the last terrain-passage
-// provider expires. Expiry order cannot revoke another active provider.
-func (g *MMGame) updateTimedBuffs() {
-	if !g.turnBasedMode {
-		g.advanceUtilityBuffs(false)
+// syncWorldPassage publishes the party's traversal capabilities to the current
+// world: the one write, for the frame loop, a restore and a map change. Walk on
+// water is the chant or the Jellyfish Card's passive.
+func (g *MMGame) syncWorldPassage() {
+	if g.world == nil {
+		return
 	}
+	g.world.SetWalkOnWaterActive(g.walkOnWaterEffective())
+	g.world.SetWaterBreathingActive(g.waterBreathingActive)
+	g.world.SetTerrainPassageActive(g.partyHasTerrainPassage())
 }
 
 // advanceUtilityBuffs spends one tick of every utility buff: a frame or a turn.
+// The party settles only when the last terrain-passage provider expires;
+// expiry order cannot revoke another active provider.
 func (g *MMGame) advanceUtilityBuffs(turn bool) {
 	hadPassage := g.partyHasTerrainPassage()
 	for _, buff := range g.timedBuffs() {

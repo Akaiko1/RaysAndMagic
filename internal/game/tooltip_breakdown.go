@@ -58,7 +58,7 @@ func spellAreaLines(def spells.SpellDefinition) []string {
 func addWeaponCooldown(sec *ttSection, ch *character.MMCharacter, cs *CombatSystem, def *config.WeaponDefinitionConfig) {
 	g := cs.gameOrNil()
 	tps := float64(g.tickRate())
-	reference := float64(g.speedCurveFrames(0, RTBaseCooldownMult, character.WeaponCooldownMultiplier(def)))
+	reference := float64(g.speedCurveFrames(0, config.Balance().Tempo.RTBaseCooldownMultiplier, character.WeaponCooldownMultiplier(def)))
 	if ch == nil {
 		sec.Add("Base weapon cooldown: %.2fs", character.CardSeconds(reference/tps))
 		sec.AddDetail("Scales with wielder Speed - TB: 1 action")
@@ -67,7 +67,7 @@ func addWeaponCooldown(sec *ttSection, ch *character.MMCharacter, cs *CombatSyst
 	cd := cs.weaponCooldownBreakdown(ch, def)
 	sec.Add("%s", cooldownLine(cs, cd.TotalFrames))
 	sec.AddDetail("Base weapon cooldown: %.2fs", character.CardSeconds(reference/tps))
-	atSpeed := float64(g.speedCurveFrames(cd.Speed, RTBaseCooldownMult, cd.WeaponMultiplier))
+	atSpeed := float64(g.speedCurveFrames(cd.Speed, config.Balance().Tempo.RTBaseCooldownMultiplier, cd.WeaponMultiplier))
 	// Subtract displayed stages so their two-decimal values add up on the card.
 	delta := math.Round(atSpeed*100/tps)/100 - math.Round(reference*100/tps)/100
 	sec.AddDetail("Speed (%d): %+.2fs", cd.Speed, delta)
@@ -94,7 +94,7 @@ func addCastingCost(sec *ttSection, base int, ch *character.MMCharacter, cs *Com
 	cost := ch.MeditatedSPCost(base)
 	if cost != base {
 		sec.AddDetail("Base Cost: %d SP", base)
-		sec.AddDetail("Meditation - Grandmaster: -%d%%", MeditationGMSPCostReductionPct)
+		sec.AddDetail("Meditation - Grandmaster: -%d%%", config.Skills().Meditation.GrandmasterSPCostReductionPct)
 	}
 	sec.Add("Cost: %d SP", cost)
 	return cost

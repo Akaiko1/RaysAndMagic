@@ -149,6 +149,43 @@ func TestTelegraphOwnedDamageContract(t *testing.T) {
 	}
 }
 
+// A field burns a monster it targets in whole-second pulses in both modes,
+// and each pulse meets the foe's resistance whole: 3 a second at 50%
+// resistance is 1 a second (the chip floor), three seconds or one round.
+func TestTelegraphFieldOnMonsterPulsesPerSecond(t *testing.T) {
+	for _, tb := range []bool{false, true} {
+		t.Run(fmt.Sprintf("TB%v", tb), func(t *testing.T) {
+			g, gl, m := telegraphContractGame(t, tb)
+			contractTelegraphDefinition(t, m)
+			a := monsterTelegraph(m)
+			a.SustainPercent = 3
+			placePlayerAtTile(g, 2, 2, 64)
+			foe := spawnSpecialsMonster(g, "goblin", 6, 6)
+			foe.Bound, foe.BoundClock = true, framesClock(100000)
+			foe.HitPoints, foe.MaxHitPoints = 10000, 10000
+			foe.Speed, foe.AttackCDFrames = 0, 100000
+			foe.Resistances = map[monster.DamageType]int{a.School: 50}
+			foe.ArmorClass = 0
+			contractMonsterFrame(g, gl)
+			if m.Telegraph.TargetID != foe.ID {
+				t.Fatal("setup: the telegraph does not target the foe")
+			}
+			m.Telegraph.Warning, m.Telegraph.Remaining = status.DualClock{}, framesClock(600)
+			m.AttackCDFrames = 100000
+			frames := 1
+			if !tb {
+				frames = 3 * g.config.GetTPS()
+			}
+			for range frames {
+				contractMonsterFrame(g, gl)
+			}
+			if got := 10000 - foe.HitPoints; got != 3 {
+				t.Fatalf("three field seconds dealt %d, want 3 (one per pulse)", got)
+			}
+		})
+	}
+}
+
 func TestTelegraphStatusPrecedesRelease(t *testing.T) {
 	for _, tb := range []bool{false, true} {
 		for _, condition := range []string{"alive", "burn", "poison", "stun", "slow-skip"} {

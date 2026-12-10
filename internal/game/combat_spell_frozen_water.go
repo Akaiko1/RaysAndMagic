@@ -64,7 +64,7 @@ func (cs *CombatSystem) freezeWaterCone(def spells.SpellDefinition) bool {
 		return false
 	}
 	changed := false
-	originX, originY := cs.logicalCameraXY()
+	originX, originY := cs.game.partyPos()
 	cs.forEachFrozenConeTile(def, func(tx, ty int) {
 		tile := g.world.Tiles[ty][tx]
 		water := world.GlobalTileManager != nil && world.GlobalTileManager.IsWater(tile)
@@ -106,7 +106,7 @@ func (cs *CombatSystem) forEachFrozenConeTile(def spells.SpellDefinition, visit 
 	g := cs.game
 	a := def.Mechanic
 	ts := g.config.GetTileSize()
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	reach := int(math.Ceil(a.RadiusTiles))
 	cx, cy := TileIndex(x, ts), TileIndex(y, ts)
 	for ty := max(0, cy-reach); ty <= min(g.world.Height-1, cy+reach); ty++ {

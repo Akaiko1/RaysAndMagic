@@ -128,9 +128,9 @@ func (d *ItemDefinitionConfig) TimedBuffEffectLines() []string {
 		if d.BuffManaRegenPct > 0 {
 			recovery = append(recovery, uitext.Text("item.regeneration_mana", d.BuffManaRegenPct))
 		}
-		lines = append(lines, uitext.Text("item.party_regeneration_draught", strings.Join(recovery, uitext.Text("item.regeneration_join")), RegenerationIntervalSeconds(), RegenerationRounds))
+		lines = append(lines, uitext.Text("item.party_regeneration_draught", strings.Join(recovery, uitext.Text("item.regeneration_join")), RegenerationIntervalSeconds(), Balance().Tempo.Regeneration.Rounds))
 		if d.BuffManaRegenPct > 0 {
-			lines = append(lines, uitext.Text("item.mana_regen_while_fighting", CombatSPRegenSeconds, CombatSPRegenRounds))
+			lines = append(lines, uitext.Text("item.mana_regen_while_fighting", Balance().Tempo.CombatSPRegeneration.Seconds, Balance().Tempo.CombatSPRegeneration.Rounds))
 		}
 	}
 	if d.BuffArmorClass > 0 {
@@ -229,6 +229,9 @@ func (d *ItemDefinitionConfig) behaviorLines() []string {
 		} else {
 			lines = append(lines, uitext.Text("item.revives_a_fallen_ally"))
 		}
+	}
+	if d.GrantRandomCard {
+		lines = append(lines, uitext.Text("item.grants_random_card", d.RandomCardBossPct))
 	}
 	if d.SummonDistanceTiles > 0 && d.UseAction == "" { // devices state it in DeviceEffectLines
 		lines = append(lines, uitext.Text("item.summons_tiles_away", d.SummonDistanceTiles))
@@ -411,7 +414,7 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		p = append(p, uitext.Text("item.to_self_heal_on_weapon_attack", d.CardHealOnAtkPct, d.CardHealAmount))
 	}
 	if d.CardLethalSavePct != 0 {
-		p = append(p, uitext.Text("item.to_cheat_death_half_hp_sp", d.CardLethalSavePct))
+		p = append(p, uitext.Text("item.to_cheat_death", d.CardLethalSavePct, d.CardLethalSaveRestorePct))
 	}
 	if d.CardMoveAoePct != 0 {
 		p = append(p, uitext.Text("item.on_move_physical_true_damage_to_nearby", d.CardMoveAoePct, d.CardMoveAoeDmg, fmt.Sprintf("%g", d.CardMoveAoeRadiusTiles)))
@@ -424,10 +427,10 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		p = append(p, line)
 	}
 	if d.CardDisintegratePct != 0 {
-		p = append(p, uitext.Text("item.on_direct_hit_disintegrate_undead_and_dragons", d.CardDisintegratePct, InstakillSearMaxHPPct))
+		p = append(p, uitext.Text("item.on_direct_hit_disintegrate", d.CardDisintegratePct, DisintegrateImmuneText(), InstakillSearMaxHPPct))
 	}
 	if d.CardRegenPct != 0 {
-		p = append(p, uitext.Text("item.regenerate_max_hp_per_regeneration_tick", d.CardRegenPct, RegenerationIntervalSeconds(), RegenerationRounds))
+		p = append(p, uitext.Text("item.regenerate_max_hp_per_regeneration_tick", d.CardRegenPct, RegenerationIntervalSeconds(), Balance().Tempo.Regeneration.Rounds))
 	}
 	if d.CardDoubleAttackPct != 0 {
 		p = append(p, uitext.Text("item.on_melee_attack_strike_again", d.CardDoubleAttackPct))
@@ -473,13 +476,13 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		p = append(p, uitext.Text("item.gold_from_kills", d.CardGoldFindPct))
 	}
 	if d.CardBonusBoltPct != 0 {
-		p = append(p, uitext.Text("item.on_weapon_attack_fire_a_bonus_bolt", d.CardBonusBoltPct))
+		p = append(p, uitext.Text("item.on_weapon_attack_fire_a_bonus_bolt", d.CardBonusBoltPct, d.CardBonusBoltAccuracyDivisor))
 	}
 	if d.CardVolleyBonusPct != 0 {
 		p = append(p, uitext.Text("item.on_ranged_weapon_attack_fire_an_extra", d.CardVolleyBonusPct))
 	}
 	if d.CardStunOnHitPct != 0 {
-		p = append(p, uitext.Text("item.on_direct_hit_stun_the_target", d.CardStunOnHitPct))
+		p = append(p, uitext.Text("item.on_direct_hit_stun_the_target", d.CardStunOnHitPct, DurationText(d.CardStunOnHitSeconds)))
 	}
 	if d.CardPoisonResistPct != 0 {
 		p = append(p, uitext.Text("item.chance_to_resist_monster_poison", d.CardPoisonResistPct))
@@ -489,6 +492,9 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 	}
 	if d.CardArmorPiercePct != 0 {
 		p = append(p, uitext.Text("item.on_melee_hit_ignore_armor", d.CardArmorPiercePct))
+	}
+	if d.CardBonusVsStunned != 0 {
+		p = append(p, uitext.Text("item.card_stunned_damage", (d.CardBonusVsStunned-1)*100))
 	}
 	if len(d.CardBonusVs) > 0 {
 		keys := make([]string, 0, len(d.CardBonusVs))

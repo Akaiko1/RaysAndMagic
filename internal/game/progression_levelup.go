@@ -153,7 +153,7 @@ func (g *MMGame) forEachLivingXPRecipient(visit func(*character.MMCharacter, boo
 // experienceWithLearning applies personal and party bonuses with one rounding
 // step. Callers provide a living hero and apply any map budget afterwards.
 func experienceWithLearning(hero *character.MMCharacter, amount, teacherPct int) int {
-	pct := hero.SkillTier(character.SkillLearning)*LearningXPPctPerTier + teacherPct
+	pct := config.Skills().Learning.XPPctPerTier.At(hero.SkillTier(character.SkillLearning)) + teacherPct
 	return amount + amount*pct/100
 }
 
@@ -165,7 +165,7 @@ func (g *MMGame) learningTeacherBonusPct() int {
 	}
 	for m := range g.party.Heroes() {
 		if m.HitPoints > 0 && m.SkillTier(character.SkillLearning) >= int(character.MasteryGrandMaster) {
-			return LearningGMPartyXPPct
+			return config.Skills().Learning.GrandmasterPartyXPPct
 		}
 	}
 	return 0

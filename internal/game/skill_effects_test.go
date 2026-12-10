@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
 
@@ -16,7 +17,7 @@ func TestSpeedTooltip_NoTurnBasedLie(t *testing.T) {
 	if strings.Contains(strings.ToLower(tip), "no effect in turn-based") {
 		t.Errorf("speed tooltip still lies about turn-based: %q", tip)
 	}
-	for _, want := range []int{character.SpeedBonusAction1Threshold, character.SpeedBonusAction2Threshold} {
+	for _, want := range []int{config.Balance().Tempo.SpeedBonusActionThresholds[0], config.Balance().Tempo.SpeedBonusActionThresholds[1]} {
 		if !strings.Contains(tip, fmt.Sprint(want)) {
 			t.Errorf("speed tooltip should cite bonus-action threshold %d: %q", want, tip)
 		}
@@ -33,8 +34,8 @@ func TestBodybuilding_AddsMaxHP(t *testing.T) {
 	buff.Skills[character.SkillBodybuilding] = expertSkill()
 	base.CalculateDerivedStats(cfg)
 	buff.CalculateDerivedStats(cfg)
-	if got := buff.MaxHitPoints - base.MaxHitPoints; got != character.BodybuildingHPPerTier {
-		t.Errorf("Bodybuilding HP delta = %d, want %d", got, character.BodybuildingHPPerTier)
+	if got := buff.MaxHitPoints - base.MaxHitPoints; got != int(config.Skills().Bodybuilding.HPPerTier) {
+		t.Errorf("Bodybuilding HP delta = %d, want %d", got, int(config.Skills().Bodybuilding.HPPerTier))
 	}
 }
 
@@ -46,8 +47,8 @@ func TestMeditation_SpeedsManaRegen(t *testing.T) {
 	without := c.CalculateManaRegenAmount()
 	c.Skills[character.SkillMeditation] = expertSkill()
 	with := c.CalculateManaRegenAmount()
-	if with-without != character.MeditationRegenPerTier {
-		t.Errorf("Meditation regen delta = %d, want %d", with-without, character.MeditationRegenPerTier)
+	if with-without != int(config.Skills().Meditation.SPRegenPerTier) {
+		t.Errorf("Meditation regen delta = %d, want %d", with-without, int(config.Skills().Meditation.SPRegenPerTier))
 	}
 }
 
@@ -60,8 +61,8 @@ func TestArmsMaster_AddsWeaponDamage(t *testing.T) {
 	armed.Skills[character.SkillArmsMaster] = expertSkill()
 	_, _, base := cs.CalculateWeaponDamage(wpn, plain)
 	_, _, boosted := cs.CalculateWeaponDamage(wpn, armed)
-	if boosted-base != ArmsMasterDamagePerTier {
-		t.Errorf("ArmsMaster damage delta = %d, want %d", boosted-base, ArmsMasterDamagePerTier)
+	if boosted-base != int(config.Skills().ArmsMaster.DamagePerTier) {
+		t.Errorf("ArmsMaster damage delta = %d, want %d", boosted-base, int(config.Skills().ArmsMaster.DamagePerTier))
 	}
 }
 
@@ -74,8 +75,8 @@ func TestDisarmTrap_ReducesIncomingDamage(t *testing.T) {
 	const raw = 50 // large enough to avoid the floor-at-1
 	base := cs.mitigateCharacterDamage(raw, "physical", plain, false)
 	reduced := cs.mitigateCharacterDamage(raw, "physical", skilled, false)
-	if base-reduced != DisarmTrapDamageReductionPerTier {
-		t.Errorf("DisarmTrap reduction delta = %d, want %d", base-reduced, DisarmTrapDamageReductionPerTier)
+	if base-reduced != int(config.Skills().DisarmTrap.DamageReductionPerTier) {
+		t.Errorf("DisarmTrap reduction delta = %d, want %d", base-reduced, int(config.Skills().DisarmTrap.DamageReductionPerTier))
 	}
 }
 
@@ -87,11 +88,11 @@ func TestMerchant_AdjustsPrices(t *testing.T) {
 		t.Fatalf("no Merchant skill should leave prices unchanged")
 	}
 	g.party.Members[0].Skills[character.SkillMerchant] = expertSkill() // tier 1 -> 5%
-	if got := g.merchantBuyPrice(100); got != 100-MerchantPricePctPerTier {
-		t.Errorf("buy price = %d, want %d", got, 100-MerchantPricePctPerTier)
+	if got := g.merchantBuyPrice(100); got != 100-int(config.Skills().Merchant.PricePctPerTier) {
+		t.Errorf("buy price = %d, want %d", got, 100-int(config.Skills().Merchant.PricePctPerTier))
 	}
-	if got := g.merchantSellPrice(100); got != 100+MerchantPricePctPerTier {
-		t.Errorf("sell price = %d, want %d", got, 100+MerchantPricePctPerTier)
+	if got := g.merchantSellPrice(100); got != 100+int(config.Skills().Merchant.PricePctPerTier) {
+		t.Errorf("sell price = %d, want %d", got, 100+int(config.Skills().Merchant.PricePctPerTier))
 	}
 }
 
@@ -109,7 +110,7 @@ func TestLearning_BoostsXP(t *testing.T) {
 	g.party.Reserve = nil
 	g.party.Captive = nil
 	g.grantSharedXP(100)
-	if m.Experience != 100+100*LearningXPPctPerTier/100 {
-		t.Errorf("Learning XP = %d, want %d", m.Experience, 100+100*LearningXPPctPerTier/100)
+	if m.Experience != 100+100*int(config.Skills().Learning.XPPctPerTier)/100 {
+		t.Errorf("Learning XP = %d, want %d", m.Experience, 100+100*int(config.Skills().Learning.XPPctPerTier)/100)
 	}
 }

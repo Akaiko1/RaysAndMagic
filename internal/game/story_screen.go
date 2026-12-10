@@ -8,7 +8,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	uitext "ugataima/assets/text"
-	"ugataima/internal/config"
 )
 
 // The story screen shows one story event (story_events.go) as a two-page
@@ -67,7 +66,7 @@ type storyTiming struct{ fadeIn, blinks, blink, textFade int }
 func (g *MMGame) storyTiming() storyTiming {
 	c := g.config.StoryScreen
 	return storyTiming{
-		fadeIn:   g.campRestFrames(g.config.Camping.FadeInSeconds, config.DefaultCampingConfig().FadeInSeconds),
+		fadeIn:   g.framesForSeconds(g.config.Camping.FadeInSeconds),
 		blinks:   c.LightBlinks,
 		blink:    g.framesForSeconds(c.LightBlinkSeconds),
 		textFade: g.framesForSeconds(c.TextFadeSeconds),

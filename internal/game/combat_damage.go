@@ -79,11 +79,12 @@ func (p monsterDamagePacket) withTrue(n int) monsterDamagePacket {
 }
 
 // throughDodgeParts is what a Perfect Dodge lets through: the true damage, and
-// WeaponGMDodgeGrazePct of the normal damage when a Grandmaster's hit grazes.
+// weapon_mastery.grandmaster_dodge_graze_pct of the normal damage when a
+// Grandmaster's hit grazes.
 func throughDodgeParts(parts damagecalc.Parts, grazes bool) damagecalc.Parts {
 	normal := 0
 	if grazes {
-		normal = parts.Normal * character.WeaponGMDodgeGrazePct / 100
+		normal = parts.Normal * config.Skills().WeaponMastery.GrandmasterDodgeGrazePct / 100
 	}
 	return damagecalc.Parts{Normal: normal, True: parts.True}
 }
@@ -155,12 +156,11 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 	}
 	// Input may cross a region seam and hit before the serial AI pre-pass.
 
-	before := target.HitPoints
 	dealt := target.TakeDamagePacket(components)
 	if target.BandGroup != "" {
 		cs.game.rallyAuthoredBandHit(target)
 	}
-	cs.weighHeroBlow(target, options.Author, before-target.HitPoints)
+	cs.weighHeroBlow(target, options.Author, dealt.HPLost)
 	return dealt
 }
 
@@ -178,8 +178,14 @@ func (cs *CombatSystem) monsterPerfectDodges(target *monsterPkg.Monster3D) bool 
 	if target == nil {
 		return false
 	}
-	chance := cs.game.bossMechanicValue(target, "perfect_dodge", target.PerfectDodge)
+	chance := cs.game.monsterPerfectDodgeChance(target)
 	return chance > 0 && rand.Intn(100) < chance
+}
+
+// monsterPerfectDodgeChance is the monster's live Perfect Dodge percent: its
+// own, or the adventure boss mechanic's. The roll and Identify Monster read it.
+func (g *MMGame) monsterPerfectDodgeChance(m *monsterPkg.Monster3D) int {
+	return g.bossMechanicValue(m, "perfect_dodge", m.PerfectDodge)
 }
 
 // partyMonsterAttack is the immutable source-side result shared by a primary
@@ -249,7 +255,7 @@ func (cs *CombatSystem) newPartyWeaponAttack(
 // preview both start here.
 func (cs *CombatSystem) partyWeaponPacket(normal, trueDamage int, school string, def *config.WeaponDefinitionConfig) monsterDamagePacket {
 	buff := cs.game.combatBuffOutBonusForDamageType(school)
-	parts := weaponTrueShare(def, damagecalc.Parts{Normal: weaponDamageWithBuff(normal, buff), True: trueDamage})
+	parts := weaponTrueShare(def, damagecalc.Parts{Normal: withFlatBuff(normal, buff), True: trueDamage})
 	return cs.newPartyMonsterDamagePacket(parts.Normal, parts.True, school, 0, true)
 }
 
@@ -340,7 +346,7 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 				damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(attack.WeaponDef, target), true)
 				damage = applyRoundedMultiplier(damage, weaponVictimMultiplier(attack.WeaponDef, target, attack.PrimaryHit), false)
 			}
-			damage = applyRoundedMultiplier(damage, cs.game.cardBonusVsMultiplier(target), true)
+			damage = applyRoundedMultiplier(damage, cs.game.cardVictimMultiplier(target), true)
 			if attack.IsMelee {
 				damage = cs.weaponMeleeDamageAfterArmor(damage, true)
 			}
@@ -385,11 +391,14 @@ type partyBlow struct {
 	name   string // the effect's name, worded with its school
 	school string
 	kind   damageLogKind
+	// weaponKill: a weapon's splash - its kill is the weapon's (death burst).
+	weaponKill bool
 }
 
-// landPartyHit is the per-victim step of every party area effect: the Dark
-// Elf bind instead, the packet, the hit mark and school burst, the damage
-// line, and an immediate kill finish. False when the bind took the blow.
+// landPartyHit is the per-victim step of every party area effect, a weapon's
+// splash included: the Dark Elf bind instead, the packet, the hit mark and
+// school burst, the damage line (critical tag included), and the kill
+// finish. False when the bind took the blow.
 func (cs *CombatSystem) landPartyHit(target *monsterPkg.Monster3D, b partyBlow) (partyMonsterHit, bool) {
 	if b.attack.Attacker != nil && cs.tryDarkElfBindInstead(b.attack.Attacker, target) {
 		return partyMonsterHit{}, false
@@ -406,7 +415,11 @@ func (cs *CombatSystem) landPartyHit(target *monsterPkg.Monster3D, b partyBlow) 
 		Kind:     b.kind,
 		Critical: hit.Critical,
 	})
-	if !target.IsAlive() {
+	switch {
+	case target.IsAlive():
+	case b.weaponKill:
+		cs.finishWeaponKill(target, b.attack.WeaponDef, b.attack.Attacker)
+	default:
 		cs.finishMonsterKillImmediately(target)
 	}
 	return hit, true
@@ -447,11 +460,9 @@ func (cs *CombatSystem) applyPartyMonsterAttack(target *monsterPkg.Monster3D, at
 // attacker's drain, and the boss's note of a hero's blow that took HP off it
 // (noteBossBlow).
 func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack partyMonsterAttack, packet monsterDamagePacket) monsterPkg.DealtDamage {
-	beforeHP := target.HitPoints
 	dealt := cs.applyMonsterDamagePacket(target, packet, cs.partyMonsterDamageOptions(attack, target))
-	lost := beforeHP - target.HitPoints
-	settleVampiricHit(attack.Attacker, attack.VampiricPct, lost)
-	if attack.HeroBlow && lost > 0 {
+	settleVampiricHit(attack.Attacker, attack.VampiricPct, dealt.HPLost)
+	if attack.HeroBlow && dealt.HPLost > 0 {
 		cs.noteBossBlow(target)
 	}
 	return dealt
@@ -551,7 +562,7 @@ func (cs *CombatSystem) calculateWeaponDamagePreview(item items.Item, char *char
 			out.authoredTrue = raw.total() - raw.normalDamage() - sourceTrue
 			packet, out.gains = cs.elementalBuffGain(raw, afterArmor)
 		} else {
-			parts := weaponTrueShare(def, damagecalc.Parts{Normal: weaponDamageWithBuff(damage, preview.OutgoingBuff), True: sourceTrue})
+			parts := weaponTrueShare(def, damagecalc.Parts{Normal: withFlatBuff(damage, preview.OutgoingBuff), True: sourceTrue})
 			out.authoredTrue = parts.True - sourceTrue
 			packet = singleMonsterDamagePacket(parts, school, 0)
 		}
@@ -603,12 +614,14 @@ func weaponTrueShare(def *config.WeaponDefinitionConfig, parts damagecalc.Parts)
 
 func weaponCriticalDamage(normal int, critical bool) int {
 	if critical {
-		return normal * CritDamageMultiplier
+		return normal * config.Balance().Combat.CritDamageMultiplier
 	}
 	return normal
 }
 
-func weaponDamageWithBuff(normal, bonus int) int {
+// withFlatBuff adds the party's flat outgoing buff to a hit's normal damage;
+// a hit with none (pure true damage, a miss) gets nothing.
+func withFlatBuff(normal, bonus int) int {
 	if normal > 0 {
 		return normal + bonus
 	}

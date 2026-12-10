@@ -6,7 +6,7 @@ import (
 )
 
 func TestMonsterDeathRenderSettings(t *testing.T) {
-	valid := DefaultMonsterDeathRenderConfig()
+	valid := shippedConfig(t).Graphics.Monster.Death
 	if err := valid.Validate(); err != nil {
 		t.Fatal(err)
 	}

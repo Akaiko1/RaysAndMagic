@@ -150,7 +150,7 @@ func TestStatusSourcesLastTheSameSpanInBothModes(t *testing.T) {
 				owner.Skills[character.SkillTrapper] = &character.Skill{Mastery: tier}
 				m := mkTestMonster("Target", 100000)
 				cs.fireTrap(&PlacedTrap{Key: key, X: m.X, Y: m.Y, Owner: owner}, m)
-				bonus := character.TrapperRoundBonus(int(tier)) * config.CombatRoundSeconds
+				bonus := config.Skills().Trapper.ControlRoundBonus.At(int(tier)) * config.CombatRoundSeconds
 				if def.StunSeconds > 0 {
 					expect(t, cs, key+" stun at "+tier.String(), landed{m.Stun.Frames, m.Stun.Turns}, def.StunSeconds+bonus)
 				}

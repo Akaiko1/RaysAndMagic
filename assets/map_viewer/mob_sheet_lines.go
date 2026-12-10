@@ -59,7 +59,7 @@ func appendTurnBasedAttackLines(out []infoLine, def monster.MonsterDefinition, c
 // tbMoveRate is the monster's TB steps per movement action for a speed.
 // Ambient monsters (any disposition) may idle below one step.
 func tbMoveRate(def monster.MonsterDefinition, speed float64) float64 {
-	return monster.TurnBasedStepRate(speed, config.GlobalConfig.GetTurnStepSpeed(), def.IsAmbient())
+	return monster.TurnBasedStepRate(speed, config.Balance().AI.TurnStepSpeed, def.IsAmbient())
 }
 
 // tbStationaryText marks a monster that never moves.

@@ -7,6 +7,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/status"
@@ -315,9 +316,9 @@ func TestGoldenThiefBugInfernoIsRangeBound(t *testing.T) {
 		t.Error("in-range nova dealt no damage")
 	}
 	// ...and then respects its cadence instead of re-rolling every tick.
-	if gtb.NovaRollCD.Frames != BossNovaRangedRollSeconds*g.config.GetTPS() {
+	if gtb.NovaRollCD.Frames != config.Balance().Boss.NovaRangedRollSeconds*g.config.GetTPS() {
 		t.Errorf("ranged nova cadence = %d frames, want %d",
-			gtb.NovaRollCD.Frames, BossNovaRangedRollSeconds*g.config.GetTPS())
+			gtb.NovaRollCD.Frames, config.Balance().Boss.NovaRangedRollSeconds*g.config.GetTPS())
 	}
 	hpAfterFirst := hpBefore()
 	if cs.updateBoss(gtb, false) {

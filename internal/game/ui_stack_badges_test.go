@@ -1,0 +1,140 @@
+package game
+
+import (
+	"slices"
+	"testing"
+
+	"ugataima/internal/character"
+	"ugataima/internal/config"
+	"ugataima/internal/items"
+	monsterPkg "ugataima/internal/monster"
+)
+
+// Every stack a hero carries gets a seal, in priority order, capped where its
+// rule caps it; past the column's slots the "+N" seal holds the rest, so none
+// is dropped. Pools are not stacks: they show no number.
+func TestHeroStackSealsCoverEveryStack(t *testing.T) {
+	g := advancedSupportGame(t, false)
+	h := g.party.Members[0]
+	if got := g.heroStackBadges(nil, h, nil); len(got) != 0 {
+		t.Fatalf("hero without stacks has %d seals", len(got))
+	}
+
+	h.Skills[character.SkillFlowingStaff] = &character.Skill{Mastery: character.MasteryMaster}
+	h.RareClass.FlowCharges = 2
+	sun := items.CreateWeaponFromYAML("solstice_sun_crucible")
+	sun.Signature.Charges = 3
+	h.Equipment[items.SlotMainHand] = sun
+	h.SpellState.Set(character.PersonalSpellEffect{SpellID: "fate", Tier: 2, Charges: 8})
+	h.Equipment[items.SlotGauntlets] = items.CreateItemFromYAML("drakehide_gauntlets")
+	g.cardSlots[0].key = "dusk_moth_card"
+	g.cardSlots[1].key = "sunscarab_card"
+	_, dodgeLimit, _, _ := g.reactiveCardRules()
+	_, scaleMax := h.ScaleStackParams()
+	if dodgeLimit <= 0 || scaleMax <= 0 {
+		t.Fatalf("fixture: dodge limit %d, scale cap %d", dodgeLimit, scaleMax)
+	}
+	h.ScaleStacks = scaleMax + 3
+	h.ReactiveCombat = character.ReactiveCombatState{DodgeCharges: dodgeLimit + 2, Shell: 15, LastAttackerID: "x", RepeatedHits: 2}
+
+	want := []struct {
+		kind  stackBadgeKind
+		count int
+	}{
+		{badgeFlowingStaff, 2},
+		{badgeWeaponCharge, 3},
+		{badgePersonalSpell, 8},
+		{badgeDodgeCharge, dodgeLimit},
+		{badgeHitShell, 0},
+		{badgeScales, scaleMax},
+		{badgeRepeatedHit, 2},
+	}
+	got := g.heroStackBadges(nil, h, nil)
+	if len(got) != len(want) {
+		t.Fatalf("%d seals, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		if got[i].kind != w.kind || got[i].count != w.count || got[i].name == "" {
+			t.Fatalf("seal %d = kind %d count %d name %q, want kind %d count %d", i, got[i].kind, got[i].count, got[i].name, w.kind, w.count)
+		}
+		if got[i].kind != badgePersonalSpell {
+			config.StackBadgeFor(got[i].key) // panics on a key without a row
+		}
+	}
+	if shell := got[4]; shell.value != 15 {
+		t.Fatalf("shell seal carries %d absorb, want 15 for its hover card", shell.value)
+	}
+	// The ward's hover states the cut the same foe's next hit really gets.
+	next := h.ReactiveCombat
+	next.Shell = 0
+	if cut := 100 - g.reactiveHitReduction(&monsterPkg.Monster3D{ID: "x"}, &next, 100); got[6].value != cut {
+		t.Fatalf("repeated-hit seal states %d%%, the next hit is cut %d%%", got[6].value, cut)
+	}
+	// Charged weapons of two kinds keep a seal each; one kind in both hands
+	// shares one.
+	weaponSeals := func() (counts []int) {
+		for _, b := range g.heroStackBadges(nil, h, nil) {
+			if b.kind == badgeWeaponCharge {
+				counts = append(counts, b.count)
+			}
+		}
+		return counts
+	}
+	for _, tc := range []struct {
+		offHand string
+		charges int
+		want    []int
+	}{{"clockwork_pistol", 2, []int{3, 2}}, {"solstice_sun_crucible", 1, []int{4}}} {
+		off := items.CreateWeaponFromYAML(tc.offHand)
+		off.Signature.Charges = tc.charges
+		h.Equipment[items.SlotOffHand] = off
+		if got := weaponSeals(); !slices.Equal(got, tc.want) {
+			t.Fatalf("off-hand %s: weapon seals %v, want %v", tc.offHand, got, tc.want)
+		}
+	}
+	delete(h.Equipment, items.SlotOffHand)
+
+	for n := 0; n <= len(want); n++ {
+		// Overflow only when the badges outnumber the slots, and then "+N"
+		// takes the last slot for at least two badges: a "+1" would hide one
+		// that fits.
+		shown, overflow := heroSealsShown(n)
+		fits := !overflow && shown == n && n <= heroSealSlots
+		folds := overflow && n > heroSealSlots && shown+1 == heroSealSlots && n-shown >= 2
+		if !fits && !folds {
+			t.Fatalf("%d badges: %d seals, overflow %v, %d slots", n, shown, overflow, heroSealSlots)
+		}
+	}
+}
+
+// The seal column lives in the gutter between portrait and content and never
+// leaves the card: the names and meters keep their place.
+func TestHeroSealColumnStaysInPortraitGutter(t *testing.T) {
+	slots := heroSealColumn(0, 0)
+	for i, s := range slots {
+		if s.x < panelPortraitX+panelPortraitW || s.right() > partyPanelContentLeft || s.y < 0 || s.bottom() > partyCardPanelNativeHeight {
+			t.Fatalf("slot %d %+v leaves the gutter x %d..%d or the card height %d", i, s, panelPortraitX+panelPortraitW, partyPanelContentLeft, partyCardPanelNativeHeight)
+		}
+		if i > 0 && s.y < slots[i-1].bottom() {
+			t.Fatalf("slot %d overlaps slot %d", i, i-1)
+		}
+	}
+}
+
+// A party buff's status icon counts its charges; a barrier's absorb pool is
+// stated on hover, not counted.
+func TestPartyBuffStatusCountsCharges(t *testing.T) {
+	g := advancedSupportGame(t, false)
+	castAdvancedSupport(t, g, "preservation", 0, nil)
+	b, ok := g.combatBuffByID("preservation")
+	if !ok || b.Charges <= 0 || g.buffStatusCount("preservation") != b.Charges {
+		t.Fatalf("preservation: buff %+v, count %d", b, g.buffStatusCount("preservation"))
+	}
+	castAdvancedSupport(t, g, "celestial_armor", 0, nil)
+	if b, ok := g.combatBuffByID("celestial_armor"); !ok || b.Absorb <= 0 {
+		t.Fatalf("fixture: celestial armor %+v", b)
+	}
+	if n := g.buffStatusCount("celestial_armor"); n != 0 {
+		t.Fatalf("celestial armor counts %d, want 0 (absorb is a pool)", n)
+	}
+}

@@ -379,7 +379,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			problems: func() []string { return chance("melt_armor", a.MeltArmor.Chance) },
 			lines: func() []EffectLine {
 				return line(uitext.Text("monster.ability.melt_armor",
-					a.MeltArmor.Chance*100, config.ArmorElementalMitigationCap, config.DurationText(config.ArmorMeltSeconds())))
+					a.MeltArmor.Chance*100, config.Balance().Combat.Armor.ElementalCapPct, config.DurationText(config.ArmorMeltSeconds())))
 			},
 		},
 		{
@@ -481,12 +481,13 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			problems: func() []string {
 				s := a.Summon
 				// first_guaranteed with chance 0 is a one-shot summon.
-				rate := need(s.Chance >= 0 && s.Chance <= 1 && (s.Chance > 0 || s.FirstGuaranteed),
+				rate := need(config.IsProbability(s.Chance) && (s.Chance > 0 || s.FirstGuaranteed),
 					"summon needs a chance in (0,1], or first_guaranteed for a one-shot summon")
 				if s.CooldownSeconds != 0 {
 					rate = append(need(s.Chance == 0 && !s.FirstGuaranteed, "summon cooldown_seconds replaces chance and first_guaranteed"),
 						duration("summon cooldown", s.CooldownSeconds)...)
 				}
+				rate = append(rate, need(s.Count >= 0 && s.Max >= 0, "summon count and max cannot be negative")...)
 				return append(rate, need(len(s.Monsters) > 0, "summon needs monsters")...)
 			},
 			lines: func() []EffectLine { return line(a.Summon.line()) },
@@ -524,11 +525,14 @@ func (a Abilities) attackOwner(trigger PartyAttackTrigger) string {
 	return ""
 }
 
+// PerSummon is how many adds one summon calls: count, one when unset. The
+// boss and its ability line both read it.
+func (s SummonAbility) PerSummon() int {
+	return max(1, s.Count)
+}
+
 func (s SummonAbility) line() string {
-	n := s.Count
-	if n == 0 {
-		n = 1
-	}
+	n := s.PerSummon()
 	capText := uitext.Text("monster.ability.summon_no_cap")
 	if s.Max > 0 {
 		capText = uitext.Text("monster.ability.summon_cap", s.Max)

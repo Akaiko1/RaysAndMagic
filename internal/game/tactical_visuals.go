@@ -5,6 +5,8 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	"ugataima/internal/config"
 )
 
 var tacticalBadgeBackground = color.RGBA{12, 18, 22, 230}
@@ -72,6 +74,30 @@ func drawSummonerBadge(screen, portrait *ebiten.Image, cx, cy, radius float32) {
 	uiStrokeCircle(screen, cx, cy, radius-1, 1.6, color.RGBA{116, 224, 208, 255}, true)
 }
 
+// headBadgeCountTuck is how far a head badge's count tucks under its rim.
+const headBadgeCountTuck = 2
+
+// headBadgeCountReach is how far count n reaches past its badge's disc; 0
+// for none.
+func headBadgeCountReach(n int) float32 {
+	if n <= 0 {
+		return 0
+	}
+	return float32(sealNumeral(n, false).Bounds().Dx() - headBadgeCountTuck)
+}
+
+// drawWorldBadgeCount sets n beside a head badge, from left at the height of
+// its lower edge bottom, like a tally's subscript: at a far monster's badge
+// size a count inside the disc would bury the glyph. The digits are the seal
+// counts' at whole pixels; scaled with the cached badge they would blur.
+func drawWorldBadgeCount(dst *ebiten.Image, left, bottom float32, n int) {
+	label := sealNumeral(n, false)
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(math.Round(float64(left)), math.Round(float64(bottom))-float64(label.Bounds().Dy()))
+	op.Filter = ebiten.FilterNearest
+	worldDrawImage(dst, label, &op)
+}
+
 // statusBadgeRenderers draw the head-badge motifs, keyed by statusBadgeVisuals.
 var statusBadgeRenderers = map[statusVisuals]func(dst *ebiten.Image, cx, cy, radius float32){
 	visualBind: drawBindBadge,
@@ -79,7 +105,8 @@ var statusBadgeRenderers = map[statusVisuals]func(dst *ebiten.Image, cx, cy, rad
 
 // drawMonsterHeadBadges rides the small state markers in one row above the
 // head: the Sniper's designation reticle, the summoner's face, then each badge
-// motif in catalog order, followed by the Catalysis reaction.
+// motif in catalog order, the Catalysis reaction, the Tinder dust, and the
+// buildup of each weapon mark the party has left on it.
 func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRenderData, screenY int, badges statusVisuals) {
 	designated := r.game.designationBonus(s.monster) > 0
 	badges &= statusBadgeVisuals
@@ -88,36 +115,52 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	for _, mark := range s.monster.Relics.Catalysis {
 		catalysis = catalysis || mark.Clock.Active()
 	}
-	if !designated && badges == 0 && summoner == nil && !catalysis {
-		return
-	}
 	radius := float32(min(14, max(9, s.spriteSize/12)))
 	type headBadge struct {
 		radius float32
 		key    worldBadgeKey
 		draw   func(dst *ebiten.Image, x, y, radius float32)
+		count  int // set beside the badge when positive
 	}
 	var row []headBadge
 	if designated {
-		row = append(row, headBadge{radius, worldBadgeKey{kind: "designation"}, drawTacticalReticle})
+		row = append(row, headBadge{radius, worldBadgeKey{kind: "designation"}, drawTacticalReticle, 0})
 	}
 	if summoner != nil {
 		// A face needs more pixels than a motif to read.
 		portrait := r.game.sprites.GetSprite(r.game.portraitSpriteName(summoner))
-		row = append(row, headBadge{radius * 4 / 3, worldBadgeKey{kind: "summoner", portrait: portrait}, func(dst *ebiten.Image, x, y, radius float32) { drawSummonerBadge(dst, portrait, x, y, radius) }})
+		row = append(row, headBadge{radius * 4 / 3, worldBadgeKey{kind: "summoner", portrait: portrait}, func(dst *ebiten.Image, x, y, radius float32) { drawSummonerBadge(dst, portrait, x, y, radius) }, 0})
 	}
 	for _, e := range statusVisualCatalog {
 		if badges&e.flag != 0 {
-			row = append(row, headBadge{radius, worldBadgeKey{kind: e.key}, statusBadgeRenderers[e.flag]})
+			row = append(row, headBadge{radius, worldBadgeKey{kind: e.key}, statusBadgeRenderers[e.flag], 0})
 		}
 	}
 	if catalysis {
-		row = append(row, headBadge{radius, worldBadgeKey{kind: "catalysis"}, drawCatalysisBadge})
+		row = append(row, headBadge{radius, worldBadgeKey{kind: "catalysis"}, drawCatalysisBadge, 0})
+	}
+	// Tinder and the marks take their picture and rim from
+	// assets/stack_badges.yaml.
+	stackSeal := func(key string) func(dst *ebiten.Image, x, y, radius float32) {
+		return func(dst *ebiten.Image, x, y, radius float32) {
+			sealPenAt(dst, x, y, radius).stackSeal(r.game.sprites, key)
+		}
+	}
+	if tinder := s.monster.Relics.TinderStacks; tinder > 0 {
+		row = append(row, headBadge{radius, worldBadgeKey{kind: config.StackBadgeTinder}, stackSeal(config.StackBadgeTinder), tinder})
+	}
+	for _, kind := range config.ElementalAbilityKinds {
+		if mark := s.monster.ElementalMarks[string(kind)]; mark.Count > 0 && mark.Live() {
+			row = append(row, headBadge{radius, worldBadgeKey{kind: "mark", mark: kind}, stackSeal(string(kind)), mark.Count})
+		}
+	}
+	if len(row) == 0 {
+		return
 	}
 	const gap = 4
 	var width, tallest float32
 	for _, b := range row {
-		width += 2*b.radius + gap
+		width += 2*b.radius + headBadgeCountReach(b.count) + gap
 		tallest = max(tallest, b.radius)
 	}
 	x := float32(s.screenX) - (width-gap)/2
@@ -142,7 +185,12 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	}
 	for _, b := range row {
 		r.drawWorldHeadBadge(screen, b.key, x+b.radius, y, b.radius, b.draw)
-		x += 2*b.radius + gap
+		x += 2 * b.radius
+		if b.count > 0 {
+			drawWorldBadgeCount(screen, x-headBadgeCountTuck, y+b.radius, b.count)
+			x += headBadgeCountReach(b.count)
+		}
+		x += gap
 	}
 }
 
@@ -158,6 +206,7 @@ func headBadgeRowY(proj paniniProjection, left, width, tallest, headY float32) f
 type worldBadgeKey struct {
 	kind     string
 	portrait *ebiten.Image
+	mark     config.ElementalAbilityKind
 }
 
 func (r *Renderer) drawWorldHeadBadge(dst *ebiten.Image, key worldBadgeKey, x, y, radius float32, draw func(*ebiten.Image, float32, float32, float32)) {

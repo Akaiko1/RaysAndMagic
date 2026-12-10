@@ -9,17 +9,9 @@ import (
 // defaultTileSize covers monsters built without a config (tests).
 const defaultTileSize = 64.0
 
-// defaultMonsterAI backs ai() for a monster built without a config.
-var defaultMonsterAI = config.DefaultMonsterAI()
-
-// ai is the monster_ai block this monster runs on: its config's, else
-// config.DefaultMonsterAI (the shipped values), never whichever config
-// happens to be loaded. Read only.
-func (m *Monster3D) ai() *config.MonsterAIConfig {
-	if m.config != nil {
-		return &m.config.MonsterAI
-	}
-	return &defaultMonsterAI
+// ai is the monster AI section of balance.yaml. Read only.
+func (m *Monster3D) ai() *config.AIBalance {
+	return &config.Balance().AI
 }
 
 // tps is the simulation rate every monster clock runs at (cooldowns, DoT

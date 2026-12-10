@@ -305,12 +305,12 @@ func TestBallisticsAndMedicineUseSharedNumbers(t *testing.T) {
 		ch.Skills[character.SkillBallistics].Mastery = character.SkillMastery(tier)
 		ch.Skills[character.SkillFieldMedicine].Mastery = character.SkillMastery(tier)
 		rangeTiles, speed := character.EffectiveWeaponFlight(def, ch)
-		if rangeTiles != float64(def.Range+character.BallisticsRangeTiles(tier)) || math.Abs(speed-def.Physics.SpeedTiles*(1+float64(character.BallisticsSpeedPct(tier))/100)) > 1e-8 {
+		if rangeTiles != float64(def.Range+config.Skills().Ballistics.RangeTiles.At(tier)) || math.Abs(speed-def.Physics.SpeedTiles*(1+float64(config.Skills().Ballistics.SpeedPct.At(tier))/100)) > 1e-8 {
 			t.Fatal("flight values diverged from mastery data")
 		}
 		ch.CurePoison()
 		ch.ApplyPoison(1000)
-		if ch.PoisonFramesRemaining != 1000*(100-character.FieldMedicinePoisonReductionPct(tier))/100 {
+		if ch.PoisonFramesRemaining != 1000*(100-config.Skills().FieldMedicine.PoisonReductionPct.At(tier))/100 {
 			t.Fatal("poison reduction diverged")
 		}
 		p := items.CreateItemFromYAML("mana_potion")
@@ -523,7 +523,7 @@ func TestDesignationSharedEligibility(t *testing.T) {
 			g, _, ch, tile := sniperFixture(t, false)
 			m := spawnMonsterAtTile(g, "wolf", 10, 10, tile)
 			g.designateTarget(ch, m)
-			want := character.DesignationCritPct(ch.SkillTier(character.SkillDesignateTarget))
+			want := config.Skills().DesignateTarget.CritPct.At(ch.SkillTier(character.SkillDesignateTarget))
 			switch name {
 			case "expired":
 				ch.Designation = framesClock(1)
@@ -553,7 +553,7 @@ func TestDesignationSharedEligibility(t *testing.T) {
 				other.Skills[character.SkillDesignateTarget].Mastery = character.MasteryGrandMaster
 				g.party.Members = append(g.party.Members, other)
 				g.designateTarget(other, m)
-				want = character.DesignationCritPct(other.SkillTier(character.SkillDesignateTarget))
+				want = config.Skills().DesignateTarget.CritPct.At(other.SkillTier(character.SkillDesignateTarget))
 			}
 			if got := g.designationBonus(m); got != want {
 				t.Fatalf("mark bonus=%d want %d", got, want)

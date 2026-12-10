@@ -151,16 +151,16 @@ func TestBlasterRequiresAndUsesBlasterMastery(t *testing.T) {
 	}
 	archer.Skills[character.SkillBlaster].Mastery = character.MasteryGrandMaster
 	trueDamage, grazesDodge := cs.weaponMasteryStrike(archer, blaster)
-	if trueDamage != 3*MasteryWeaponTrueDamagePerTier || !grazesDodge {
+	if trueDamage != 3*int(config.Skills().WeaponMastery.TrueDamagePerTier) || !grazesDodge {
 		t.Fatalf("GM Blaster mastery = (%d,%v), want (%d,true)",
-			trueDamage, grazesDodge, 3*MasteryWeaponTrueDamagePerTier)
+			trueDamage, grazesDodge, 3*int(config.Skills().WeaponMastery.TrueDamagePerTier))
 	}
 }
 
 func TestElementalGMConvertsOnlySchoolMasteryBonusToTrueDamage(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	caster := character.CreateCharacter("Sorcerer", character.ClassSorcerer, cs.game.config)
-	wantTrue := int(character.MasteryGrandMaster) * MasterySpellEffectPerLevel
+	wantTrue := int(character.MasteryGrandMaster) * int(config.Skills().MagicMastery.EffectPerTier)
 	cases := []struct {
 		school character.MagicSchoolID
 		spell  spells.SpellID
@@ -195,8 +195,8 @@ func TestElementalGMConvertsOnlySchoolMasteryBonusToTrueDamage(t *testing.T) {
 	if parts = cs.spellDamageParts("harm", caster, total); parts != (damagecalc.Parts{Normal: total}) {
 		t.Fatalf("self-magic GM spell split into true damage: %+v", parts)
 	}
-	if got := cs.spellResistPierce(caster, "harm"); got != SelfMagicGMResistPiercePct {
-		t.Fatalf("self-magic GM pierce = %d, want %d", got, SelfMagicGMResistPiercePct)
+	if got := cs.spellResistPierce(caster, "harm"); got != config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce {
+		t.Fatalf("self-magic GM pierce = %d, want %d", got, config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce)
 	}
 }
 
@@ -259,7 +259,7 @@ func TestNaturalHealerScalesWholeSpellHeal(t *testing.T) {
 	for tier := 0; tier <= 3; tier++ {
 		cleric.Skills[character.SkillNaturalHealer] = &character.Skill{Mastery: character.SkillMastery(tier)}
 		_, _, got := cs.CalculateSpellHealing("heal_other", cleric)
-		want := base * (100 + character.NaturalHealerBonusPct(tier)) / 100
+		want := base * (100 + config.Skills().NaturalHealer.BonusPct.At(tier)) / 100
 		if got != want {
 			t.Errorf("Natural Healer tier %d = %d, want %d", tier, got, want)
 		}
@@ -338,14 +338,14 @@ func TestAnimalBondingBearCopiesDruidStatsAndIsPureSummon(t *testing.T) {
 	game.party.Members = []*character.MMCharacter{druid}
 	placePlayerAtTile(game, 5, 5, float64(game.config.GetTileSize()))
 
-	wantArmor := game.combat.CalculateTotalArmorClass(druid) * character.AnimalBondingStatPct(2) / 100
+	wantArmor := game.combat.CalculateTotalArmorClass(druid) * config.Skills().AnimalBonding.StatPct.At(2) / 100
 	weapon := druid.Equipment[items.SlotMainHand]
 	_, _, attack := game.combat.CalculateWeaponDamage(weapon, druid)
 	if def := lookupWeaponConfig(weapon); def != nil {
 		trueDamage, _ := game.combat.weaponMasteryStrike(druid, def)
 		attack += trueDamage
 	}
-	wantAttack := attack * character.AnimalBondingStatPct(2) / 100
+	wantAttack := attack * config.Skills().AnimalBonding.StatPct.At(2) / 100
 
 	if !game.combat.summonAnimalBondingBear(druid) {
 		t.Fatal("Animal Bonding could not place a bear")
@@ -358,7 +358,7 @@ func TestAnimalBondingBearCopiesDruidStatsAndIsPureSummon(t *testing.T) {
 		t.Fatalf("bear lifecycle flags are wrong: key=%q bound=%v owner=%q ignored=%v",
 			bear.Key, bear.Bound, bear.SummonedBy, bear.QuestProgressIgnored)
 	}
-	wantHP := druid.MaxHitPoints * character.AnimalBondingHPPct(2) / 100
+	wantHP := druid.MaxHitPoints * config.Skills().AnimalBonding.HPPct.At(2) / 100
 	if bear.MaxHitPoints != wantHP || bear.ArmorClass != wantArmor ||
 		bear.DamageMin != wantAttack || bear.DamageMax != wantAttack {
 		t.Fatalf("bear copied stats HP=%d AC=%d damage=%d-%d; want %d/%d/%d",
@@ -380,25 +380,25 @@ func TestAnimalBondingCapsLivingBearsPerDruid(t *testing.T) {
 	druid.Skills[character.SkillAnimalBonding].Mastery = character.MasteryGrandMaster
 	game.party.Members = []*character.MMCharacter{druid}
 
-	for i := 0; i < character.AnimalBondingSummonMax; i++ {
+	for i := 0; i < config.Skills().AnimalBonding.SummonMax; i++ {
 		if !game.combat.summonAnimalBondingBear(druid) {
-			t.Fatalf("Animal Bonding bear %d/%d was rejected", i+1, character.AnimalBondingSummonMax)
+			t.Fatalf("Animal Bonding bear %d/%d was rejected", i+1, config.Skills().AnimalBonding.SummonMax)
 		}
 	}
 	if game.combat.summonAnimalBondingBear(druid) {
-		t.Fatalf("Animal Bonding exceeded its %d-bear live cap", character.AnimalBondingSummonMax)
+		t.Fatalf("Animal Bonding exceeded its %d-bear live cap", config.Skills().AnimalBonding.SummonMax)
 	}
 	owner := animalBondingOwner(druid)
-	if got := game.combat.countLiveSummonsByOwner(owner); got != character.AnimalBondingSummonMax {
-		t.Fatalf("living Animal Bonding bears = %d, want %d", got, character.AnimalBondingSummonMax)
+	if got := game.combat.countLiveSummonsByOwner(owner); got != config.Skills().AnimalBonding.SummonMax {
+		t.Fatalf("living Animal Bonding bears = %d, want %d", got, config.Skills().AnimalBonding.SummonMax)
 	}
 
 	game.world.Monsters[0].HitPoints = 0
 	if !game.combat.summonAnimalBondingBear(druid) {
 		t.Fatal("a dead Animal Bonding bear did not release its summon slot")
 	}
-	if got := game.combat.countLiveSummonsByOwner(owner); got != character.AnimalBondingSummonMax {
-		t.Fatalf("living bears after replacement = %d, want %d", got, character.AnimalBondingSummonMax)
+	if got := game.combat.countLiveSummonsByOwner(owner); got != config.Skills().AnimalBonding.SummonMax {
+		t.Fatalf("living bears after replacement = %d, want %d", got, config.Skills().AnimalBonding.SummonMax)
 	}
 }
 

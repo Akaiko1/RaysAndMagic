@@ -25,7 +25,7 @@ func (g *MMGame) monsterFrameContext() monsterFrameContext {
 	frame := monsterFrameContext{tick: g.frameCount}
 	if g.camera != nil {
 		// The logical position: Draw shakes the camera (the TB overlay reads this).
-		frame.partyX, frame.partyY = g.partyFightPos()
+		frame.partyX, frame.partyY = g.partyPos()
 		frame.hasParty = true
 	}
 	return frame
@@ -41,17 +41,27 @@ func monsterAttackPostFor(m *monster.Monster3D, targetID string, hasTarget bool,
 	if m == nil || !hasTarget {
 		return monsterAttackPostState{}
 	}
-	post := monsterAttackPostState{m.AttackPost, m.AttackTransit, m.AttackPostTargetID, m.AttackPostSince}
+	post := monsterAttackPostOf(m)
 	if m.State == monster.StateAttacking {
-		if !post.held || post.targetID != targetID {
-			post.held, post.targetID, post.since = true, targetID, tick
-		}
-		post.transit = false
-		return post
+		return post.claimed(targetID, tick)
 	}
 	if m.State != monster.StateAlert || !post.held || post.targetID != targetID {
 		return monsterAttackPostState{}
 	}
+	return post
+}
+
+func monsterAttackPostOf(m *monster.Monster3D) monsterAttackPostState {
+	return monsterAttackPostState{m.AttackPost, m.AttackTransit, m.AttackPostTargetID, m.AttackPostSince}
+}
+
+// claimed is the post held against targetID: a new claim or a new target is
+// stamped with tick, a post already held keeps its seniority.
+func (post monsterAttackPostState) claimed(targetID string, tick int64) monsterAttackPostState {
+	if !post.held || post.targetID != targetID {
+		post.held, post.targetID, post.since = true, targetID, tick
+	}
+	post.transit = false
 	return post
 }
 

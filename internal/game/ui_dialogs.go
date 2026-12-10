@@ -1255,7 +1255,7 @@ func purchasePriceColor(canBuy bool) color.RGBA {
 // merchantBuyPrice / merchantSellPrice apply the party's Merchant haggling:
 // cheaper to buy, more gold when selling, scaled by the best Merchant tier.
 func (g *MMGame) merchantBuyPrice(base int) int {
-	p := base - base*g.partyMerchantTier()*MerchantPricePctPerTier/100
+	p := base - base*config.Skills().Merchant.PricePctPerTier.At(g.partyMerchantTier())/100
 	if p < 1 {
 		p = 1
 	}
@@ -1263,7 +1263,7 @@ func (g *MMGame) merchantBuyPrice(base int) int {
 }
 
 func (g *MMGame) merchantSellPrice(base int) int {
-	return base + base*g.partyMerchantTier()*MerchantPricePctPerTier/100
+	return base + base*config.Skills().Merchant.PricePctPerTier.At(g.partyMerchantTier())/100
 }
 
 // Goods a merchant has an authored offer for are lit in the bag grid: a round

@@ -30,17 +30,16 @@ func (g *MMGame) npcPropSpent(npc *character.NPC) bool {
 	return npc != nil && npc.Visited && character.IsWalkUpPropType(npc.Type)
 }
 
-// partyTrapAvoidChancePct is the Disarm Trap mastery table for avoiding a
-// chest/door trap ENTIRELY (constants beside the skill's other numbers in
-// character/catalog.go). The party's best hand does the work; the flat damage
-// reduction stays separate.
+// partyTrapAvoidChancePct is the Disarm Trap chance of avoiding a chest/door
+// trap ENTIRELY (skills.yaml disarm_trap). The party's best hand does the work;
+// the flat damage reduction stays separate.
 func (g *MMGame) partyTrapAvoidChancePct() (int, *character.MMCharacter) {
 	best, chance := (*character.MMCharacter)(nil), 0
 	for _, m := range g.party.Members {
 		if m == nil || m.IsIncapacitated() || !m.HasSkill(character.SkillDisarmTrap) {
 			continue
 		}
-		if c := character.DisarmTrapAvoidBasePct + m.SkillTier(character.SkillDisarmTrap)*character.DisarmTrapAvoidPerTierPct; c > chance {
+		if c := config.Skills().DisarmTrap.AvoidPct.At(m.SkillTier(character.SkillDisarmTrap)); c > chance {
 			chance, best = c, m
 		}
 	}
@@ -130,7 +129,7 @@ func (g *MMGame) applyCrateEffects(npc *character.NPC, crate *config.CrateConfig
 }
 
 // springCrateTrap fires the chest's trap unless the party's best Disarm Trap
-// hand defuses it (40/60/80/100% by mastery tier).
+// hand defuses it.
 func (g *MMGame) springCrateTrap(npc *character.NPC, crate *config.CrateConfig) {
 	if chance, hand := g.partyTrapAvoidChancePct(); chance > 0 && rand.Intn(100) < chance {
 		g.AddCombatMessage(uitext.Text("combat.disarms_the_trap_on_the", hand.Name, npc.Name))
@@ -138,11 +137,7 @@ func (g *MMGame) springCrateTrap(npc *character.NPC, crate *config.CrateConfig) 
 	}
 	if crate.TrapIgnite {
 		g.AddColoredCombatMessage(uitext.Text("combat.the_spews_a_gout_of_flame", npc.Name), combatMessageOrange)
-		igniteSeconds := crate.TrapIgniteSeconds
-		if igniteSeconds <= 0 {
-			igniteSeconds = config.DefaultTrapIgniteSeconds
-		}
-		burnFrames := g.config.GetTPS() * igniteSeconds
+		burnFrames := g.config.GetTPS() * crate.TrapIgniteSeconds
 		g.combat.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
 			member.ApplyBurn(g.combat.scaledStatusFrames(member, burnFrames))
 			g.TriggerPartyFlame(idx)

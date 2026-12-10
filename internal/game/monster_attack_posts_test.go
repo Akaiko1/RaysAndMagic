@@ -520,7 +520,7 @@ func TestRealTimeRearMeleeReachesDistinctPostAcrossTargets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setup := setupRearMeleeTransit(t, tc.targetSummon)
 			setup.game.turnBasedMode = false
-			setup.game.config.MonsterAI.FleeAfterAttacks = 10000
+			t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.FleeAfterAttacks = 10000 }))
 
 			for frame := 0; frame < 600; frame++ {
 				setup.game.frameCount++

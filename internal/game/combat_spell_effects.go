@@ -30,10 +30,10 @@ func (cs *CombatSystem) spellResistPierce(caster *character.MMCharacter, spellTy
 		if !caster.HasSkill(character.SkillElementalMastery) {
 			return 0
 		}
-		return character.ElementalMasteryPiercePct(caster.SkillTier(character.SkillElementalMastery))
+		return config.Skills().ElementalMastery.PiercePct.At(caster.SkillTier(character.SkillElementalMastery))
 	}
 	if ms := caster.SpellMasterySkill(def); ms != nil && ms.Mastery >= character.MasteryGrandMaster {
-		return SelfMagicGMResistPiercePct
+		return config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce
 	}
 	return 0
 }
@@ -59,7 +59,7 @@ func (cs *CombatSystem) spellMasteryBonus(char *character.MMCharacter, spellID s
 	if err != nil {
 		return 0
 	}
-	return casterSpellMasteryTier(char, def) * MasterySpellEffectPerLevel
+	return config.Skills().MagicMastery.EffectPerTier.At(casterSpellMasteryTier(char, def))
 }
 
 // tryCastSpecialEffect distinguishes an unrecognized effect from a handled
@@ -180,10 +180,7 @@ func (cs *CombatSystem) tryCastRaiseDead(def spells.SpellDefinition, caster *cha
 	}
 	var target *character.MMCharacter
 	for _, m := range cs.game.party.Members {
-		if m == nil || m.HasCondition(character.ConditionEradicated) {
-			continue
-		}
-		if m.HasCondition(character.ConditionUnconscious) || m.HasCondition(character.ConditionDead) || m.HitPoints <= 0 {
+		if m.IsFallen() {
 			target = m
 			break
 		}
@@ -237,7 +234,7 @@ func (cs *CombatSystem) tryCastResurrect(def spells.SpellDefinition, caster *cha
 			target = m
 			break
 		}
-		if target == nil && (m.HasCondition(character.ConditionUnconscious) || m.HasCondition(character.ConditionDead) || m.HitPoints <= 0) {
+		if target == nil && m.IsFallen() {
 			target = m
 		}
 	}

@@ -18,9 +18,11 @@ import (
 // bossDisabled reports whether crowd control should suppress a boss action:
 // stun (either mode), charm, or bind. The RT/TB monster loops already skip
 // disabled monsters before reaching updateBoss; this guards the few paths that
-// don't (and documents intent).
+// don't (and documents intent). It reads the live stun clock, so a blow is
+// judged when it lands; monsterStunHeld answers whether the monster's own
+// action this frame or turn is skipped.
 func (cs *CombatSystem) bossDisabled(m *monsterPkg.Monster3D) bool {
-	return m.Stun.Active() || m.Pacified || m.Bound
+	return m.Stun.Active() || m.IsPartyControlled()
 }
 
 // bossMayAct reports a boss free to use its kit: not disabled, silenced or
@@ -237,10 +239,7 @@ func (cs *CombatSystem) summonBossAdds(m *monsterPkg.Monster3D) bool {
 	if m.Abilities.Summon.Max > 0 && liveSummons >= m.Abilities.Summon.Max {
 		return false
 	}
-	n := m.Abilities.Summon.Count
-	if n < 1 {
-		n = 1
-	}
+	n := m.Abilities.Summon.PerSummon()
 	if m.Abilities.Summon.Max > 0 && liveSummons+n > m.Abilities.Summon.Max {
 		n = m.Abilities.Summon.Max - liveSummons
 	}
@@ -388,7 +387,7 @@ func (cs *CombatSystem) blinkMonsterRandom(m *monsterPkg.Monster3D) bool {
 	}
 	tile := float64(cs.game.config.GetTileSize())
 	fromX, fromY := m.X, m.Y
-	px, py := cs.logicalCameraXY()
+	px, py := cs.game.partyPos()
 	for try := 0; try < 40; try++ {
 		tx := rand.Intn(w.Width)
 		ty := rand.Intn(w.Height)

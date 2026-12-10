@@ -2,6 +2,7 @@ package character
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -15,68 +16,12 @@ import (
 // the lists. Add a class/skill in one place (the enums + these tables) and every
 // consumer picks it up.
 
-// Skill-effect balance constants. These live here (not in the game package) so
-// the SAME numbers drive combat, the in-game skill tooltip, AND the map editor -
-// one source of truth. (Bodybuilding/Meditation-regen constants live alongside
-// CalculateMaxHP in character.go.) The game package re-exports these as aliases
-// so existing combat references keep working unchanged.
+// Rule numbers the skill reference quotes but no skill owns. Every number a
+// skill adds lives in assets/skills.yaml (config.Skills()).
 const (
-	// MasteryWeaponTrueDamagePerTier: bonus TRUE damage per weapon-mastery tier
-	// (resistance applies; armor/flat/dodge do not). Expert +3 / Master +6 / GM +9.
-	MasteryWeaponTrueDamagePerTier = 3
-	// WeaponGMCritBonus: extra crit % a Grandmaster gets with their mastered weapon.
-	WeaponGMCritBonus = 7
-	// WeaponGMDodgeGrazePct: a Grandmaster's hit that meets a Perfect Dodge
-	// still lands this share of its normal damage (true damage lands whole).
-	WeaponGMDodgeGrazePct = 25
-	// MasteryArmorACPerLevel: bonus armor class per armor-mastery level.
-	MasteryArmorACPerLevel = 2
-	// ArmorGMDodgeBonus: extra Perfect-Dodge % per GM-mastered armor type worn.
-	ArmorGMDodgeBonus = 5
-	// MeditationGMSPCostReductionPct: a GM meditator pays this % less SP for spells, traps and techniques.
-	MeditationGMSPCostReductionPct = 25
-	// LearningXPPctPerTier: +% experience this character gains per Learning tier.
-	LearningXPPctPerTier = 10
-	// LearningGMPartyXPPct: a GM "teacher" grants this extra % XP to the whole party.
-	LearningGMPartyXPPct = 5
-	// ArmsMasterDamagePerTier: bonus damage with ANY weapon per ArmsMaster tier.
-	ArmsMasterDamagePerTier = 2
-	// ArmsMasterGMCritBonus: extra crit % a GM Arms Master gets with ANY weapon.
-	ArmsMasterGMCritBonus = 5
 	// LuckToCritDivisor: Luck/this adds to critical chance (percent points), on
 	// top of the weapon's base crit_chance.
 	LuckToCritDivisor = 4
-	// CritDamageMultiplier multiplies final damage on a critical hit (weapon,
-	// melee, ranged, and spells alike).
-	CritDamageMultiplier = 2
-	// DisarmTrapDamageReductionPerTier: flat incoming-damage reduction per tier
-	// after armor and resistance. Novice has tier 0, then Expert/Master/GM get
-	// 1/2/3 reduction.
-	DisarmTrapDamageReductionPerTier = 1
-	// Disarm Trap fully AVOIDS a chest/door trap at base + per-tier percent:
-	// Novice/Expert/Master/GM -> 40/60/80/100.
-	DisarmTrapAvoidBasePct    = 40
-	DisarmTrapAvoidPerTierPct = 20
-	// TrapperDamagePerTier: bonus damage of damage traps per Trapper tier.
-	TrapperDamagePerTier = 5
-	// TrapStatScalingDivisor: trap damage gains (Intellect+Accuracy)/this.
-	TrapStatScalingDivisor = 3
-	// SpellAbsorbChancePctPerTier: Battle Mage Spell Absorption chance per tier
-	// (Novice included) - 15/30/45/60% to eat a hostile spell hit.
-	SpellAbsorbChancePctPerTier = 15
-	// StrongMagicPctPerTier: Battle Mage Strong Magic exchange per tier
-	// (Novice included) - 25/50/75/100% of SP cost burned as HP, and the same
-	// percent added to the offensive spell's damage.
-	StrongMagicPctPerTier = 25
-	// SleightChancePctPerTier: pickpocket chance per Sleight of Hand tier on
-	// each melee hit. A successful pick rolls the victim's loot table; a missed
-	// loot roll pays consolation gold instead.
-	SleightChancePctPerTier = 10
-	// SleightGoldHighLevel / SleightGoldLow: consolation gold when the pick
-	// succeeds but the loot roll misses - split by SleightHighLevelThreshold.
-	SleightGoldHighLevel      = 35
-	SleightGoldLow            = 5
-	SleightHighLevelThreshold = 5
 	// WeaponPrimaryStatDivisor: a weapon's bonus_stat adds stat/this to damage.
 	WeaponPrimaryStatDivisor = 3
 	// WeaponSecondaryStatDivisor: bonus_stat_secondary adds stat/this.
@@ -84,144 +29,11 @@ const (
 	// ArmorPierceRangedChancePct: a physical projectile hit has this % chance
 	// to ignore the target's armor entirely - party, monster or ally shot alike.
 	ArmorPierceRangedChancePct = 33
-	// MasterySpellEffectPerLevel: flat bonus per magic-school mastery tier above
-	// Novice to spell damage/healing. Buff magnitudes scale through their own
-	// *_grandmaster fields; durations use explicit YAML mastery ladders.
-	MasterySpellEffectPerLevel = spells.MasterySpellEffectPerLevel
-	// SelfMagicGMResistPiercePct: a Grandmaster Body/Mind/Spirit caster's
-	// damaging spells ignore this % of the matching resistance. Elemental
-	// schools, including Light/Dark, use Elemental Mastery instead.
-	SelfMagicGMResistPiercePct = 50
-	// MerchantPricePctPerTier: % better buy AND sell prices per the party's best
-	// Merchant tier.
-	MerchantPricePctPerTier = 5
-	// DualWieldingCDReductionPerTier: % off BOTH weapons' cooldown per tier ABOVE
-	// Novice (Novice just unlocks the off-hand weapon slot, no reduction yet).
-	DualWieldingCDReductionPerTier = 10
-	// IronBodyACPerTier: flat Armor Class per Iron Body tier, INCLUDING Novice
-	// (tier+1)*this - a Monk has no armor slots, so this is their main AC source
-	// besides Endurance scaling.
-	IronBodyACPerTier = 10
-	// IronBodyGMDodgeBonus: extra Perfect Dodge % at Grandmaster Iron Body.
-	IronBodyGMDodgeBonus = 10
-	// SpiritualTrainingProcPctPerTier: chance per tier, INCLUDING Novice
-	// ((tier+1)*this), that a melee hit also fires the slotted quick-spell for
-	// free (0 SP), mirroring the Pixie Card's free Fire Bolt proc.
-	SpiritualTrainingProcPctPerTier = 10
-	// AnimalBondingSummonMax: maximum living Animal Bonding bears per Druid.
-	AnimalBondingSummonMax = 2
-	// DarkElfBindingChancePct is shared by the racial hit gate and reference text.
-	DarkElfBindingChancePct = 3
-	// OverwatchReadySeconds: stationary time before RT reactions become ready.
-	// Timer exception: not whole rounds; DualClock.ArmSeconds rounds its TB
-	// count up.
-	OverwatchReadySeconds = 1.0
 	// DoorForceChancePct is the fixed chance of a qualifying Might/Intellect
 	// attempt. DoorMaxNonKeyAttempts failed non-key attempts jam the lock.
 	DoorForceChancePct    = 20
 	DoorMaxNonKeyAttempts = 3
 )
-
-var (
-	overwatchChancePct              = [...]int{20, 30, 40, 50}
-	ballisticsSpeedPct              = [...]int{15, 25, 35, 50}
-	ballisticsRangeTiles            = [...]int{0, 0, 1, 2}
-	ballisticsCritPct               = [...]int{2, 4, 6, 8}
-	fieldMedicineRestorePct         = [...]int{15, 25, 40, 60}
-	fieldMedicinePoisonReductionPct = [...]int{10, 20, 30, 40}
-	designationCritPct              = [...]int{5, 8, 12, 15}
-	designationSeconds              = [...]int{6, 9, 12, 15}
-	elementalMasteryPiercePct       = [...]int{10, 20, 35, 50}
-	animalBondingProcPct            = [...]int{5, 8, 12, 15}
-	animalBondingStatPct            = [...]int{40, 60, 80, 100}
-	animalBondingHPPct              = [...]int{100, 200, 300, 500}
-	sacrificeRedirectPct            = [...]int{10, 20, 30, 50}
-	impenetrableDefenseFlat         = [...]int{3, 5, 7, 10}
-	lockpickingChancePct            = [...]int{20, 35, 50, 60}
-	naturalHealerBonusPct           = [...]int{20, 40, 60, 100}
-)
-
-func masteryTableValue(table [4]int, tier int) int {
-	if tier < int(MasteryNovice) {
-		return 0
-	}
-	if tier > int(MasteryGrandMaster) {
-		tier = int(MasteryGrandMaster)
-	}
-	return table[tier]
-}
-
-const OverwatchAttackChanceScale = 0.5
-
-func OverwatchChancePct(tier int) int {
-	return masteryTableValue(overwatchChancePct, tier)
-}
-
-func BallisticsSpeedPct(tier int) int {
-	return masteryTableValue(ballisticsSpeedPct, tier)
-}
-
-func BallisticsRangeTiles(tier int) int {
-	return masteryTableValue(ballisticsRangeTiles, tier)
-}
-
-func BallisticsCritPct(tier int) int {
-	return masteryTableValue(ballisticsCritPct, tier)
-}
-
-func FieldMedicineRestorePct(tier int) int {
-	return masteryTableValue(fieldMedicineRestorePct, tier)
-}
-
-func FieldMedicinePoisonReductionPct(tier int) int {
-	return masteryTableValue(fieldMedicinePoisonReductionPct, tier)
-}
-
-func DesignationCritPct(tier int) int {
-	return masteryTableValue(designationCritPct, tier)
-}
-
-func DesignationSeconds(tier int) int {
-	return masteryTableValue(designationSeconds, tier)
-}
-
-func ElementalMasteryPiercePct(tier int) int {
-	return masteryTableValue(elementalMasteryPiercePct, tier)
-}
-
-func AnimalBondingProcPct(tier int) int {
-	return masteryTableValue(animalBondingProcPct, tier)
-}
-
-func AnimalBondingStatPct(tier int) int {
-	return masteryTableValue(animalBondingStatPct, tier)
-}
-
-func AnimalBondingHPPct(tier int) int {
-	return masteryTableValue(animalBondingHPPct, tier)
-}
-
-func SacrificeRedirectPct(tier int) int {
-	return masteryTableValue(sacrificeRedirectPct, tier)
-}
-
-func ImpenetrableDefenseReduction(tier int) int {
-	return masteryTableValue(impenetrableDefenseFlat, tier)
-}
-
-var orcishFuryDamage = [...]int{3, 5, 7, 10}
-
-func OrcishFuryDamageBonus(tier int) int {
-	return masteryTableValue(orcishFuryDamage, tier)
-}
-
-func LockpickingChancePct(tier int) int {
-	return masteryTableValue(lockpickingChancePct, tier)
-}
-
-func NaturalHealerBonusPct(tier int) int {
-	return masteryTableValue(naturalHealerBonusPct, tier)
-}
 
 func elementalMagicSchoolNames() string {
 	var names []string
@@ -238,13 +50,6 @@ func elementalMagicSchoolNames() string {
 	default:
 		return strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
 	}
-}
-
-// TrapperRoundBonus is the extra whole rounds a control trap (stun/root) lasts
-// at the given Trapper tier: +0/1/1/2 on its authored base, the same span in
-// both modes.
-func TrapperRoundBonus(tier int) int {
-	return [4]int{0, 1, 1, 2}[max(0, min(3, tier))]
 }
 
 // PlayableClasses is every playable class in canonical (enum) order.
@@ -296,17 +101,17 @@ func StatDescription(stat string) string {
 		return uitext.Text("stat.might")
 	case "intellect":
 		return uitext.Text("stat.intellect",
-			spells.SpellIntellectDivisor, TrapStatScalingDivisor)
+			spells.SpellIntellectDivisor, config.Skills().Trapper.StatScalingDivisor)
 	case "personality":
 		return uitext.Text("stat.personality",
 			spells.SpellIntellectDivisor, spells.HealingPersonalityDivisor, MaxSPPersonalityDivisor)
 	case "endurance":
 		return uitext.Text("stat.endurance")
 	case "accuracy":
-		return uitext.Text("stat.accuracy", TrapStatScalingDivisor)
+		return uitext.Text("stat.accuracy", config.Skills().Trapper.StatScalingDivisor)
 	case "speed":
 		return uitext.Text("stat.speed",
-			SpeedBonusAction1Threshold, SpeedBonusAction2Threshold)
+			config.Balance().Tempo.SpeedBonusActionThresholds[0], config.Balance().Tempo.SpeedBonusActionThresholds[1])
 	case "luck":
 		return uitext.Text("stat.luck")
 	default:
@@ -359,11 +164,11 @@ func MagicMasteryDescription(school MagicSchoolID) string {
 
 func MagicMasteryReference(school MagicSchoolID) MasteryReference {
 	r := MasteryReference{Effects: uitext.Text("skill.magic",
-		MasterySpellEffectPerLevel, 2*MasterySpellEffectPerLevel, 3*MasterySpellEffectPerLevel)}
+		masteryProgression(config.Skills().MagicMastery.EffectPerTier.At))}
 	if school.IsElemental() {
-		r.Grandmaster = uitext.Text("skill.elemental_magic_grandmaster", int(MasteryGrandMaster)*MasterySpellEffectPerLevel, school.DisplayName())
+		r.Grandmaster = uitext.Text("skill.elemental_magic_grandmaster", config.Skills().MagicMastery.EffectPerTier.At(int(MasteryGrandMaster)), school.DisplayName())
 	} else {
-		r.Grandmaster = uitext.Text("skill.self_magic_grandmaster", SelfMagicGMResistPiercePct, school.DisplayName())
+		r.Grandmaster = uitext.Text("skill.self_magic_grandmaster", config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce, school.DisplayName())
 	}
 	return r
 }
@@ -427,21 +232,21 @@ func (s SkillType) Reference() MasteryReference {
 func (s SkillType) grandmasterDescription() string {
 	switch s {
 	case SkillSword, SkillDagger, SkillAxe, SkillSpear, SkillBow, SkillMace, SkillStaff, SkillBlaster, SkillMartialArts:
-		return uitext.Text("skill.weapon_grandmaster", WeaponGMCritBonus, WeaponGMDodgeGrazePct)
+		return uitext.Text("skill.weapon_grandmaster", config.Skills().WeaponMastery.GrandmasterCritPct, config.Skills().WeaponMastery.GrandmasterDodgeGrazePct)
 	case SkillLeather, SkillChain, SkillPlate:
 		return ArmorGMDodgeRule() + "."
 	case SkillShield:
-		return uitext.Text("skill.shield_grandmaster", ArmorGMDodgeBonus)
+		return uitext.Text("skill.shield_grandmaster", config.Skills().ArmorMastery.GrandmasterDodgePct)
 	case SkillBodybuilding:
-		return uitext.Text("skill.bodybuilding_grandmaster", BodybuildingGMMaxHPPct)
+		return uitext.Text("skill.bodybuilding_grandmaster", config.Skills().Bodybuilding.GrandmasterMaxHPPct)
 	case SkillMeditation:
-		return uitext.Text("skill.meditation_grandmaster", MeditationGMSPCostReductionPct)
+		return uitext.Text("skill.meditation_grandmaster", config.Skills().Meditation.GrandmasterSPCostReductionPct)
 	case SkillLearning:
-		return uitext.Text("skill.learning_grandmaster", LearningGMPartyXPPct)
+		return uitext.Text("skill.learning_grandmaster", config.Skills().Learning.GrandmasterPartyXPPct)
 	case SkillArmsMaster:
-		return uitext.Text("skill.arms_master_grandmaster", ArmsMasterGMCritBonus)
+		return uitext.Text("skill.arms_master_grandmaster", config.Skills().ArmsMaster.GrandmasterCritPct)
 	case SkillIronBody:
-		return uitext.Text("skill.iron_body_grandmaster", IronBodyGMDodgeBonus)
+		return uitext.Text("skill.iron_body_grandmaster", config.Skills().IronBody.GrandmasterDodgePct)
 	case SkillPathfinding:
 		return uitext.Text("skill.pathfinding_grandmaster")
 	default:
@@ -454,13 +259,15 @@ func (s SkillType) effectDescription() string {
 	case SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding:
 		return rareSkillDescription(s)
 	case SkillOverwatch:
-		return uitext.Text("skill.overwatch", masteryProgression(OverwatchChancePct), OverwatchReadySeconds)
+		return uitext.Text("skill.overwatch", masteryProgression(config.Skills().Overwatch.ChancePct.At), int(math.Round(100*config.Skills().Overwatch.AttackChanceScale)), config.Skills().Overwatch.ReadySeconds)
 	case SkillBallistics:
-		return uitext.Text("skill.ballistics", masteryProgression(BallisticsSpeedPct), masteryProgression(BallisticsRangeTiles), masteryProgression(BallisticsCritPct))
+		return uitext.Text("skill.ballistics", masteryProgression(config.Skills().Ballistics.SpeedPct.At), masteryProgression(config.Skills().Ballistics.RangeTiles.At), masteryProgression(config.Skills().Ballistics.CritPct.At))
 	case SkillFieldMedicine:
-		return uitext.Text("skill.field_medicine", masteryProgression(FieldMedicineRestorePct), masteryProgression(FieldMedicinePoisonReductionPct))
+		return uitext.Text("skill.field_medicine", masteryProgression(config.Skills().FieldMedicine.RestorePct.At), masteryProgression(config.Skills().FieldMedicine.PoisonReductionPct.At))
 	case SkillDesignateTarget:
-		return uitext.Text("skill.designate_target", masteryProgression(DesignationSeconds), masteryProgression(func(tier int) int { return DesignationSeconds(tier) / config.CombatRoundSeconds }), masteryProgression(DesignationCritPct))
+		return uitext.Text("skill.designate_target", masteryProgression(config.Skills().DesignateTarget.Seconds.At), masteryProgression(func(tier int) int {
+			return config.CombatRounds(config.Skills().DesignateTarget.Seconds.At(tier))
+		}), masteryProgression(config.Skills().DesignateTarget.CritPct.At))
 	case SkillSword, SkillDagger, SkillAxe, SkillSpear, SkillBow, SkillMace, SkillStaff, SkillBlaster, SkillMartialArts:
 		lead := uitext.Text("skill.weapon_permission", weaponNoun(s))
 		if s == SkillMartialArts {
@@ -468,82 +275,71 @@ func (s SkillType) effectDescription() string {
 		} else if WeaponCategorySkillOptional(weaponNoun(s)) {
 			lead = uitext.Text("skill.untrained_blaster")
 		}
-		return uitext.Text("skill.weapon", lead, MasteryWeaponTrueDamagePerTier, 2*MasteryWeaponTrueDamagePerTier, 3*MasteryWeaponTrueDamagePerTier)
+		return uitext.Text("skill.weapon", lead, masteryProgression(config.Skills().WeaponMastery.TrueDamagePerTier.At))
 	case SkillLeather, SkillChain, SkillPlate:
-		return uitext.Text("skill.armor", weaponNoun(s), MasteryArmorACPerLevel, 2*MasteryArmorACPerLevel, 3*MasteryArmorACPerLevel)
+		return uitext.Text("skill.armor", weaponNoun(s), masteryProgression(config.Skills().ArmorMastery.ArmorClassPerTier.At))
 	case SkillShield:
-		return uitext.Text("skill.shield", MasteryArmorACPerLevel, 2*MasteryArmorACPerLevel, 3*MasteryArmorACPerLevel)
+		return uitext.Text("skill.shield", masteryProgression(config.Skills().ArmorMastery.ArmorClassPerTier.At))
 	case SkillBodybuilding:
-		return uitext.Text("skill.bodybuilding", BodybuildingHPPerTier, 2*BodybuildingHPPerTier, 3*BodybuildingHPPerTier)
+		return uitext.Text("skill.bodybuilding", masteryProgression(config.Skills().Bodybuilding.HPPerTier.At))
 	case SkillMeditation:
-		return uitext.Text("skill.meditation", MeditationRegenPerTier, 2*MeditationRegenPerTier, 3*MeditationRegenPerTier, config.RegenerationIntervalSeconds(), config.RegenerationRounds, config.CombatSPRegenSeconds, config.CombatSPRegenRounds)
+		return uitext.Text("skill.meditation", masteryProgression(config.Skills().Meditation.SPRegenPerTier.At), config.RegenerationIntervalSeconds(), config.Balance().Tempo.Regeneration.Rounds, config.Balance().Tempo.CombatSPRegeneration.Seconds, config.Balance().Tempo.CombatSPRegeneration.Rounds)
 	case SkillLearning:
-		return uitext.Text("skill.learning", LearningXPPctPerTier, 2*LearningXPPctPerTier, 3*LearningXPPctPerTier)
+		return uitext.Text("skill.learning", masteryProgression(config.Skills().Learning.XPPctPerTier.At))
 	case SkillArmsMaster:
-		return uitext.Text("skill.arms_master", ArmsMasterDamagePerTier, 2*ArmsMasterDamagePerTier, 3*ArmsMasterDamagePerTier)
+		return uitext.Text("skill.arms_master", masteryProgression(config.Skills().ArmsMaster.DamagePerTier.At))
 	case SkillMerchant:
-		return uitext.Text("skill.merchant", MerchantPricePctPerTier, 2*MerchantPricePctPerTier, 3*MerchantPricePctPerTier, MerchantPricePctPerTier, 2*MerchantPricePctPerTier, 3*MerchantPricePctPerTier)
+		return uitext.Text("skill.merchant", masteryProgression(config.Skills().Merchant.PricePctPerTier.At), masteryProgression(config.Skills().Merchant.PricePctPerTier.At))
 	case SkillDisarmTrap:
-		return uitext.Text("skill.disarm_trap", DisarmTrapAvoidBasePct, DisarmTrapAvoidBasePct+DisarmTrapAvoidPerTierPct, DisarmTrapAvoidBasePct+2*DisarmTrapAvoidPerTierPct, DisarmTrapAvoidBasePct+3*DisarmTrapAvoidPerTierPct, DisarmTrapDamageReductionPerTier, 2*DisarmTrapDamageReductionPerTier, 3*DisarmTrapDamageReductionPerTier, uitext.Text("damage.flat_reduction_rules"))
+		return uitext.Text("skill.disarm_trap", masteryProgression(config.Skills().DisarmTrap.AvoidPct.At), masteryProgression(config.Skills().DisarmTrap.DamageReductionPerTier.At), uitext.Text("damage.flat_reduction_rules"))
 	case SkillTrapper:
-		return uitext.Text("skill.trapper", TrapperDamagePerTier, 2*TrapperDamagePerTier, 3*TrapperDamagePerTier, TrapStatScalingDivisor,
-			masteryProgression(TrapperRoundBonus), masteryProgression(func(tier int) int { return TrapperRoundBonus(tier) * config.CombatRoundSeconds }))
+		return uitext.Text("skill.trapper", masteryProgression(config.Skills().Trapper.DamagePerTier.At), config.Skills().Trapper.StatScalingDivisor,
+			masteryProgression(config.Skills().Trapper.ControlRoundBonus.At), masteryProgression(func(tier int) int {
+				return config.Skills().Trapper.ControlRoundBonus.At(tier) * config.CombatRoundSeconds
+			}))
 	case SkillSleightOfHand:
-		return uitext.Text("skill.sleight_of_hand", SleightChancePctPerTier, 2*SleightChancePctPerTier, 3*SleightChancePctPerTier, 4*SleightChancePctPerTier)
+		return uitext.Text("skill.sleight_of_hand", masteryProgression(config.Skills().SleightOfHand.ChancePct.At))
 	case SkillRepair, SkillIdentifyItem:
 		return uitext.Text("skill.inactive")
 	case SkillDualWielding:
-		return uitext.Text("skill.dual_wielding", DualWieldingCDReductionPerTier, 2*DualWieldingCDReductionPerTier, 3*DualWieldingCDReductionPerTier)
+		return uitext.Text("skill.dual_wielding", masteryProgression(config.Skills().DualWielding.CooldownReductionPctPerTier.At))
 	case SkillIronBody:
-		return uitext.Text("skill.iron_body", IronBodyACPerTier, 2*IronBodyACPerTier, 3*IronBodyACPerTier, 4*IronBodyACPerTier)
+		return uitext.Text("skill.iron_body", masteryProgression(config.Skills().IronBody.ArmorClass.At))
 	case SkillSpiritualTraining:
-		return uitext.Text("skill.spiritual_training", SpiritualTrainingProcPctPerTier, 2*SpiritualTrainingProcPctPerTier, 3*SpiritualTrainingProcPctPerTier, 4*SpiritualTrainingProcPctPerTier)
+		return uitext.Text("skill.spiritual_training", masteryProgression(config.Skills().SpiritualTraining.ProcPct.At))
 	case SkillElementalMastery:
-		return uitext.Text("skill.elemental_mastery", elementalMagicSchoolNames(), masteryProgression(ElementalMasteryPiercePct))
+		return uitext.Text("skill.elemental_mastery", elementalMagicSchoolNames(), masteryProgression(config.Skills().ElementalMastery.PiercePct.At))
 	case SkillAnimalBonding:
-		return uitext.Text("skill.animal_bonding", masteryProgression(AnimalBondingProcPct), AnimalBondingSummonMax, masteryProgression(AnimalBondingHPPct), masteryProgression(AnimalBondingStatPct))
+		return uitext.Text("skill.animal_bonding", masteryProgression(config.Skills().AnimalBonding.ProcPct.At), config.Skills().AnimalBonding.SummonMax, masteryProgression(config.Skills().AnimalBonding.HPPct.At), masteryProgression(config.Skills().AnimalBonding.StatPct.At))
 	case SkillSacrifice:
-		return uitext.Text("skill.sacrifice", masteryProgression(SacrificeRedirectPct))
+		return uitext.Text("skill.sacrifice", masteryProgression(config.Skills().Sacrifice.RedirectPct.At))
 	case SkillImpenetrableDefense:
-		return uitext.Text("skill.impenetrable_defense", masteryProgression(ImpenetrableDefenseReduction), uitext.Text("damage.flat_reduction_rules"))
+		return uitext.Text("skill.impenetrable_defense", masteryProgression(config.Skills().ImpenetrableDefense.DamageReduction.At), uitext.Text("damage.flat_reduction_rules"))
 	case SkillLockpicking:
-		return uitext.Text("skill.lockpicking", masteryProgression(LockpickingChancePct), DoorMaxNonKeyAttempts)
+		return uitext.Text("skill.lockpicking", masteryProgression(config.Skills().Lockpicking.ChancePct.At), DoorMaxNonKeyAttempts)
 	case SkillNaturalHealer:
-		return uitext.Text("skill.natural_healer", masteryProgression(NaturalHealerBonusPct))
+		return uitext.Text("skill.natural_healer", masteryProgression(config.Skills().NaturalHealer.BonusPct.At))
 	case SkillCelestialProvidence:
 		return uitext.Text("skill.celestial_providence")
 	case SkillOrcishFury:
-		return uitext.Text("skill.orcish_fury", masteryProgression(OrcishFuryDamageBonus))
+		return uitext.Text("skill.orcish_fury", masteryProgression(config.Skills().OrcishFury.Damage.At))
 	case SkillHalflingGuile:
 		return uitext.Text("skill.halfling_guile")
 	case SkillDarkElfBinding:
-		return uitext.Text("skill.dark_elf_binding", DarkElfBindingChancePct)
+		return uitext.Text("skill.dark_elf_binding", config.Skills().DarkElfBinding.ChancePct)
 	case SkillSpellAbsorption:
-		return uitext.Text("skill.spell_absorption", masteryProgression(SpellAbsorbChancePct))
+		return uitext.Text("skill.spell_absorption", masteryProgression(config.Skills().SpellAbsorption.ChancePct.At))
 	case SkillStrongMagic:
-		return uitext.Text("skill.strong_magic", masteryProgression(StrongMagicPct), masteryProgression(StrongMagicPct))
+		return uitext.Text("skill.strong_magic", masteryProgression(config.Skills().StrongMagic.Pct.At), masteryProgression(config.Skills().StrongMagic.Pct.At))
 	default:
 		return ""
 	}
 }
 
-// SpellAbsorbChancePct is the Spell Absorption trigger chance at the given
-// tier (0-based, Novice included like Sleight of Hand): 15/30/45/60%.
-func SpellAbsorbChancePct(tier int) int {
-	return (tier + 1) * SpellAbsorbChancePctPerTier
-}
-
 // ArmorGMDodgeRule is the armor Grandmaster dodge rule as the skill page and
 // every armor piece state it: the bonus counts once per armor type worn.
 func ArmorGMDodgeRule() string {
-	return uitext.Text("skill.armor_grandmaster", ArmorGMDodgeBonus)
-}
-
-// StrongMagicPct is the Strong Magic exchange rate at the given tier: the
-// percent of the spell's SP cost burned as HP, and the percent added to the
-// spell's damage - 25/50/75/100%.
-func StrongMagicPct(tier int) int {
-	return (tier + 1) * StrongMagicPctPerTier
+	return uitext.Text("skill.armor_grandmaster", config.Skills().ArmorMastery.GrandmasterDodgePct)
 }
 
 // StrongMagicHPCost is the HP a damaging cast burns: pct% of the paid SP,

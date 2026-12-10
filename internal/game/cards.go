@@ -3,7 +3,9 @@ package game
 import (
 	"fmt"
 	"maps"
+	"math/rand"
 	"reflect"
+	"slices"
 	"strings"
 
 	"ugataima/internal/character"
@@ -268,50 +270,119 @@ func (g *MMGame) cardCollectionEffectLines() []string {
 	return lines
 }
 
-// ValidateCardDrops enforces loots.yaml card_drop_chance on every monster
-// table: bosses use their authored override or the ordinary boss rate; other
-// monsters use the monster rate, one roll each. Needs both catalogs.
+// ValidateCardDrops checks loots.yaml card_drop_chance against the monster
+// catalog: a card is its own monster's drop (never boss_loot or a first_of
+// rung), an override names a boss, and every monster that drops a card has a
+// rate. It also checks that every random-card item has cards to draw.
 func ValidateCardDrops() error {
 	loots := config.GlobalLoots
 	if loots == nil || monsterPkg.MonsterConfig == nil {
 		return nil
 	}
 	rule := loots.CardDropChance
+	// A card is one monster's drop at its own rate: the table every boss
+	// shares holds none, so cardPools reads the boss cards off the bosses.
+	for _, e := range loots.BossLoot {
+		for _, child := range append([]config.LootEntry{e}, e.Of...) {
+			if child.IsCard() {
+				return fmt.Errorf("boss_loot: card %q; a card drops from its own monster's table", child.Key)
+			}
+		}
+	}
 	for key := range rule.BossOverrides {
-		def, known := monsterPkg.MonsterConfig.Monsters[key]
-		if !known || !def.Boss {
+		if !monsterKeyIsBoss(key) {
 			return fmt.Errorf("card_drop_chance.boss_overrides %q must name a boss", key)
 		}
 	}
-	isCard := func(e config.LootEntry) bool {
-		item, ok := config.GetItemDefinition(e.Key)
-		return e.Type == "item" && ok && item.Type == "card"
-	}
 	for key, entries := range loots.Loots {
-		def, known := monsterPkg.MonsterConfig.Monsters[key]
+		boss := monsterKeyIsBoss(key)
 		for _, e := range entries {
 			// A card is its own roll at the card rate, never a first_of rung.
 			for _, child := range e.Of {
-				if isCard(child) {
+				if child.IsCard() {
 					return fmt.Errorf("loots %q: card %q sits in first_of group %q; cards roll on their own", key, child.Key, e.Key)
 				}
 			}
-			if !isCard(e) {
+			if e.IsCard() && rule.For(key, boss) <= 0 {
+				return fmt.Errorf("loots %q: card %q has no card_drop_chance rate", key, e.Key)
+			}
+		}
+	}
+	return validateRandomCardGrants()
+}
+
+func monsterKeyIsBoss(key string) bool {
+	if monsterPkg.MonsterConfig == nil {
+		return false
+	}
+	def, ok := monsterPkg.MonsterConfig.Monsters[key]
+	return ok && def.Boss
+}
+
+// cardPools splits every monster card by the card_drop_chance rule: a card a
+// boss: true monster drops is a boss card, every other card is ordinary.
+// Kill-only trophies count too: the album may hand one out. Sorted by key so
+// a draw depends only on the roll.
+func cardPools() (ordinary, boss []string) {
+	if config.GlobalItems == nil {
+		return nil, nil
+	}
+	bossCard := map[string]bool{}
+	if config.GlobalLoots != nil {
+		for key, entries := range config.GlobalLoots.Loots {
+			if !monsterKeyIsBoss(key) {
 				continue
 			}
-			want := rule.Monster
-			if known && def.Boss {
-				want = rule.Boss
-				if override, ok := rule.BossOverrides[key]; ok {
-					want = override
+			for _, e := range entries {
+				if e.IsCard() {
+					bossCard[e.Key] = true
 				}
 			}
-			if want <= 0 {
-				return fmt.Errorf("loots.yaml: card_drop_chance is required for monster cards")
-			}
-			if e.Chance != want || e.RollCount() != 1 || e.Max > 1 {
-				return fmt.Errorf("loots %q: card %q drops at %g x%d; card_drop_chance wants %g once", key, e.Key, e.Chance, e.RollCount(), want)
-			}
+		}
+	}
+	for key, def := range config.GlobalItems.Items {
+		if def == nil || def.Type != "card" {
+			continue
+		}
+		if bossCard[key] {
+			boss = append(boss, key)
+		} else {
+			ordinary = append(ordinary, key)
+		}
+	}
+	slices.Sort(ordinary)
+	slices.Sort(boss)
+	return ordinary, boss
+}
+
+// drawRandomCard rolls the class first (a boss card at bossPct percent), then
+// one card of that class; false when the class is empty.
+func drawRandomCard(bossPct int) (items.Item, bool) {
+	ordinary, boss := cardPools()
+	pool := ordinary
+	if rand.Intn(100) < bossPct {
+		pool = boss
+	}
+	if len(pool) == 0 {
+		return items.Item{}, false
+	}
+	it, err := items.TryCreateItemFromYAML(pool[rand.Intn(len(pool))])
+	return it, err == nil
+}
+
+// validateRandomCardGrants fails the boot when a grant_random_card item could
+// roll an empty class: a boss share needs a boss card, the rest an ordinary one.
+func validateRandomCardGrants() error {
+	if config.GlobalItems == nil {
+		return nil
+	}
+	ordinary, boss := cardPools()
+	for key, def := range config.GlobalItems.Items {
+		if def == nil || !def.GrantRandomCard {
+			continue
+		}
+		if def.RandomCardBossPct > 0 && len(boss) == 0 || def.RandomCardBossPct < 100 && len(ordinary) == 0 {
+			return fmt.Errorf("items %q: grant_random_card has no card to draw (ordinary %d, boss %d)", key, len(ordinary), len(boss))
 		}
 	}
 	return nil
@@ -345,6 +416,16 @@ func foldCardDefs(defs []*config.ItemDefinitionConfig) *config.ItemDefinitionCon
 				if af.String() == "" && df.String() != "" {
 					af.Set(df)
 				}
+			case reflect.Float64:
+				// A multiplier (bonus vs stunned): copies multiply, like
+				// bonus_vs. The float radii are set below by their own rules.
+				if df.Float() != 0 {
+					if af.Float() == 0 {
+						af.Set(df)
+					} else {
+						af.SetFloat(af.Float() * df.Float())
+					}
+				}
 			case reflect.Map:
 				if df.Len() == 0 {
 					continue
@@ -372,15 +453,18 @@ func foldCardDefs(defs []*config.ItemDefinitionConfig) *config.ItemDefinitionCon
 			}
 		}
 	}
-	// Not sums: movement reach and poison duration use the max; poison resist
-	// caps at 100% (the combat roll is rand(100) < pct).
-	agg.CardPoisonDurationSec = 0
-	agg.CardMoveAoeRadiusTiles = cardMoveRadius(defs)
-	for _, def := range defs {
-		if def != nil {
-			agg.CardPoisonDurationSec = max(agg.CardPoisonDurationSec, def.CardPoisonDurationSec)
-		}
+	// Not sums: movement reach and a proc's own number (poison and stun
+	// length, the lethal save's restored share; cardProcRule, as combat reads
+	// them); the bolt is the one bonusBoltCard fires; poison resist caps at
+	// 100% (the combat roll is rand(100) < pct).
+	agg.CardBonusBoltAccuracyDivisor, agg.CardBonusBoltLabel = 0, ""
+	if bolt := bonusBoltCard(defs); bolt != nil {
+		agg.CardBonusBoltAccuracyDivisor, agg.CardBonusBoltLabel = bolt.CardBonusBoltAccuracyDivisor, bolt.CardBonusBoltLabel
 	}
+	agg.CardMoveAoeRadiusTiles = cardMoveRadius(defs)
+	_, agg.CardPoisonDurationSec = cardPoisonRule.over(defs)
+	_, agg.CardStunOnHitSeconds = cardStunRule.over(defs)
+	_, agg.CardLethalSaveRestorePct = cardLethalSaveRule.over(defs)
 	if agg.CardPoisonResistPct > 100 {
 		agg.CardPoisonResistPct = 100
 	}
@@ -641,8 +725,42 @@ func (g *MMGame) restoreCardSummonState(saved map[string]status.DualClock, legac
 	}
 }
 
-func (g *MMGame) cardLethalSavePct() int {
-	return g.cardCollectionBonus(func(d *config.ItemDefinitionConfig) int { return d.CardLethalSavePct })
+// cardProcRule is a card proc: its chance and its other number (a duration,
+// a restored share). The loader keeps the two together on every card.
+type cardProcRule struct {
+	chance, with func(*config.ItemDefinitionConfig) int
+}
+
+var (
+	cardPoisonRule = cardProcRule{
+		func(d *config.ItemDefinitionConfig) int { return d.CardPoisonProcPct },
+		func(d *config.ItemDefinitionConfig) int { return d.CardPoisonDurationSec }}
+	cardStunRule = cardProcRule{
+		func(d *config.ItemDefinitionConfig) int { return d.CardStunOnHitPct },
+		func(d *config.ItemDefinitionConfig) int { return d.CardStunOnHitSeconds }}
+	cardLethalSaveRule = cardProcRule{
+		func(d *config.ItemDefinitionConfig) int { return d.CardLethalSavePct },
+		func(d *config.ItemDefinitionConfig) int { return d.CardLethalSaveRestorePct }}
+)
+
+// over sums the proc's chance over the cards that carry it and keeps the
+// largest of its other number: copies stack the chance, never the effect.
+// Combat and the Cards tab both read it.
+func (r cardProcRule) over(defs []*config.ItemDefinitionConfig) (chancePct, best int) {
+	for _, def := range defs {
+		if def != nil && r.chance(def) > 0 {
+			chancePct += r.chance(def)
+			best = max(best, r.with(def))
+		}
+	}
+	return chancePct, best
+}
+
+// cardLethalSave is the cards' chance to cheat death and the share of max HP
+// and SP that save restores.
+func (g *MMGame) cardLethalSave() (chancePct, restorePct int) {
+	defs := g.cardCollectionDefinitions()
+	return cardLethalSaveRule.over(defs[:])
 }
 
 func (g *MMGame) cardMoveAoePct() int {
@@ -718,15 +836,8 @@ func (g *MMGame) cardPhysToLightPct() int {
 // percentages; duration is not additive, so multiple copies keep the best
 // duration instead of stretching poison indefinitely.
 func (g *MMGame) cardPoisonProc() (chancePct int, durationSec int) {
-	for slot := 0; slot < MaxCardSlots; slot++ {
-		if def := cardDef(g.cardCollectionKey(slot)); def != nil && def.CardPoisonProcPct > 0 {
-			chancePct += def.CardPoisonProcPct
-			if def.CardPoisonDurationSec > durationSec {
-				durationSec = def.CardPoisonDurationSec
-			}
-		}
-	}
-	return chancePct, durationSec
+	defs := g.cardCollectionDefinitions()
+	return cardPoisonRule.over(defs[:])
 }
 
 func (g *MMGame) cardMeleeDmgPct() int {
@@ -762,24 +873,37 @@ func (g *MMGame) cardBonusBoltPct() int {
 	return g.cardCollectionBonus(func(d *config.ItemDefinitionConfig) int { return d.CardBonusBoltPct })
 }
 
-// cardBonusBoltLabel is the chat name for a bonus-bolt proc: the authored label
-// of the first collected card that grants the bonus (so the credit follows the
-// card, not a hardcoded name). Falls back to a generic label.
-func (g *MMGame) cardBonusBoltLabel() string {
-	for slot := 0; slot < MaxCardSlots; slot++ {
-		if def := cardDef(g.cardCollectionKey(slot)); def != nil && def.CardBonusBoltPct > 0 && def.CardBonusBoltLabel != "" {
-			return def.CardBonusBoltLabel
+// bonusBoltCard is the card whose bolt flies: the first collected card that
+// grants one. Copies stack the chance (cardBonusBoltPct), not the bolt.
+func bonusBoltCard(defs []*config.ItemDefinitionConfig) *config.ItemDefinitionConfig {
+	for _, def := range defs {
+		if def != nil && def.CardBonusBoltPct > 0 {
+			return def
 		}
 	}
-	return "Bonus Bolt"
+	return nil
+}
+
+// cardBonusBolt is that card's bolt: its chat name (the credit follows the
+// card) and its damage, the attacker's Accuracy over the card's divisor.
+func (g *MMGame) cardBonusBolt(attacker *character.MMCharacter) (label string, damage int) {
+	defs := g.cardCollectionDefinitions()
+	bolt := bonusBoltCard(defs[:])
+	if bolt == nil {
+		return "", 0
+	}
+	return bolt.CardBonusBoltLabel, attacker.GetEffectiveAccuracy() / bolt.CardBonusBoltAccuracyDivisor
 }
 
 func (g *MMGame) cardVolleyBonusPct() int {
 	return g.cardCollectionBonus(func(d *config.ItemDefinitionConfig) int { return d.CardVolleyBonusPct })
 }
 
-func (g *MMGame) cardStunOnHitPct() int {
-	return g.cardCollectionBonus(func(d *config.ItemDefinitionConfig) int { return d.CardStunOnHitPct })
+// cardStunOnHit is the cards' chance to stun on a hit and that stun's length
+// in seconds.
+func (g *MMGame) cardStunOnHit() (chancePct, seconds int) {
+	defs := g.cardCollectionDefinitions()
+	return cardStunRule.over(defs[:])
 }
 
 func (g *MMGame) cardPoisonResistPct() int {
@@ -798,9 +922,11 @@ func (g *MMGame) cardArmorPiercePct() int {
 	return g.cardCollectionBonus(func(d *config.ItemDefinitionConfig) int { return d.CardArmorPiercePct })
 }
 
-// cardBonusVsMultiplier uses the same name/key/type selectors as weapons.
-// Matching entries multiply across cards, once per selector within each card.
-func (g *MMGame) cardBonusVsMultiplier(monster *monsterPkg.Monster3D) float64 {
+// cardVictimMultiplier is the collection's damage multiplier against
+// monster, the cards' side of a weapon's: card_bonus_vs with the weapons'
+// name/key/type selectors, once per selector within each card, and
+// card_bonus_vs_stunned. Every match multiplies, across cards too.
+func (g *MMGame) cardVictimMultiplier(monster *monsterPkg.Monster3D) float64 {
 	if monster == nil {
 		return 1.0
 	}
@@ -810,11 +936,7 @@ func (g *MMGame) cardBonusVsMultiplier(monster *monsterPkg.Monster3D) float64 {
 		if def == nil {
 			continue
 		}
-		for bonusKey, m := range def.CardBonusVs {
-			if m > 0 && monsterMatchesBonusTarget(monster, bonusKey) {
-				mult *= m
-			}
-		}
+		mult *= slayerMultiplier(def.CardBonusVs, monster) * stunnedBonusMultiplier(def.CardBonusVsStunned, monster)
 	}
 	return mult
 }

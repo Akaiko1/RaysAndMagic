@@ -16,7 +16,7 @@ func (g *MMGame) canIdentifyMonster(target *monster.Monster3D, def spells.SpellD
 	if target == nil || !target.IsAlive() || def.Mechanic == nil || g.world == nil {
 		return false
 	}
-	x, y := g.combat.logicalCameraXY()
+	x, y := g.partyPos()
 	for _, m := range g.world.Monsters {
 		if m == target {
 			return Distance(x, y, m.X, m.Y) <= def.Mechanic.RadiusTiles*g.config.GetTileSize() && g.combat.attackLineClear(x, y, m.X, m.Y)

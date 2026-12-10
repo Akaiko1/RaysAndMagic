@@ -1,0 +1,35 @@
+# Stack badges: the picture each stack shows on its seal, on the party cards
+# and above monsters, and the colour of the seal's rim.
+#
+# A row is keyed by the stack it shows:
+#   - a weapon signature that stores charges (weapons.yaml signature.kind);
+#   - an elemental weapon mark: every elemental_ability.kind but backwash,
+#     even one no weapon authors now (a save keeps the marks it carried);
+#   - a hero stack: flowing_staff (Flowing Staff charges), judgment (the
+#     Weigher's judgment weight on a hero), dodge_charge (card dodge charges),
+#     repeated_hit (card ward against the same foe), scales (gear scale
+#     stacks), hit_shell (a weapon's hit shell);
+#   - a monster stack: tinder (Tinder Dust a card lays on a monster).
+# Every such stack needs a row; a row for anything else fails the boot.
+#
+# sprite: PNG basename under assets/sprites, 128x128 with alpha, no frame.
+# rim_school: a damage school; the rim takes its colour (marks must name the
+#   school of their kind). rim: [r, g, b] instead, for a stack without one.
+# Personal spell seals take the spell's own target cursor and school.
+
+stack_badges:
+  flowing_staff: {sprite: badge_flowing_staff, rim: [73, 160, 155]}
+  solar_flare: {sprite: badge_solar_flare, rim_school: fire}
+  skirmish: {sprite: badge_skirmish, rim: [132, 104, 64]}
+  wind_up: {sprite: badge_wind_up, rim: [176, 142, 74]}
+  judgment: {sprite: badge_judgment, rim_school: light}
+  dodge_charge: {sprite: badge_dodge_charge, rim: [150, 110, 200]}
+  repeated_hit: {sprite: badge_repeated_hit, rim: [200, 160, 70]}
+  scales: {sprite: badge_scales, rim: [116, 150, 84]}
+  hit_shell: {sprite: badge_hit_shell, rim: [176, 160, 136]}
+
+  pressure: {sprite: badge_mark_pressure, rim_school: fire}
+  anchor: {sprite: badge_mark_anchor, rim_school: earth}
+  crosswind: {sprite: badge_mark_crosswind, rim_school: air}
+
+  tinder: {sprite: badge_tinder, rim_school: fire}

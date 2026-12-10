@@ -52,7 +52,7 @@ func TestTooltip_SpellCardRules(t *testing.T) {
 		want   []string
 		absent []string
 	}{
-		{name: "disintegrate notes universal immunity", spell: "disintegrate", want: []string{"undead and dragons immune"}},
+		{name: "disintegrate notes universal immunity", spell: "disintegrate", want: []string{"immune: undead, dragon"}},
 		{
 			name: "AoE projectile splash inherits crit and meets Perfect Dodge", spell: "fireball",
 			want:   []string{character.SplashCritRule(), "Perfect Dodge"},
@@ -68,7 +68,7 @@ func TestTooltip_SpellCardRules(t *testing.T) {
 			setup: func(c *character.MMCharacter) {
 				c.Skills[character.SkillMeditation] = &character.Skill{Mastery: character.MasteryGrandMaster}
 			},
-			want: []string{"Base Cost:", fmt.Sprintf("Meditation - Grandmaster: -%d%%", MeditationGMSPCostReductionPct)},
+			want: []string{"Base Cost:", fmt.Sprintf("Meditation - Grandmaster: -%d%%", config.Skills().Meditation.GrandmasterSPCostReductionPct)},
 		},
 		{name: "no Meditation keeps one cost row", spell: "fireball", absent: []string{"Base Cost:", "Meditation -"}},
 	} {

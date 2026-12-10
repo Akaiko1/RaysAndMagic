@@ -234,6 +234,7 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 		// from their restored equipment without refilling any action.
 		m.TBRoundActionFloor = tbPersonalActionFloor(m)
 	}
+	m.TBSlowActionCarry = cs.TBSlowActionCarry
 	m.RTCooldown = cs.RTCooldown
 	m.OffHandRTCooldown = cs.OffHandRTCooldown
 	m.NextTBAttackOffHand = cs.NextTBAttackOffHand
@@ -314,6 +315,7 @@ func buildCharacterSave(m *character.MMCharacter) CharacterSave {
 	cs.ArmorMelt = m.ArmorMelt.Saved()
 	cs.ActionsRemaining = m.ActionsRemaining
 	cs.TBRoundActionFloor = m.TBRoundActionFloor
+	cs.TBSlowActionCarry = m.TBSlowActionCarry
 	cs.RTCooldown = m.RTCooldown
 	cs.OffHandRTCooldown = m.OffHandRTCooldown
 	cs.NextTBAttackOffHand = m.NextTBAttackOffHand

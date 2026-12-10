@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
@@ -223,7 +224,7 @@ func TestTurnBasedPackAggroRequiresOwnPartyLoS(t *testing.T) {
 			t.Fatal("setup: hidden neighbour must not see the party")
 		}
 		if Distance(visible.X, visible.Y, game.camera.X, game.camera.Y) <= visible.AlertRadius ||
-			Distance(visible.X, visible.Y, hit.X, hit.Y) > TurnBasedPackAggroRadiusTiles*tile ||
+			Distance(visible.X, visible.Y, hit.X, hit.Y) > config.Balance().AI.TurnBasedPackAggroRadiusTiles*tile ||
 			!game.collisionSystem.CheckLineOfSight(visible.X, visible.Y, game.camera.X, game.camera.Y) {
 			t.Fatal("setup: visible neighbour must see the party from past its own radius, inside the pack radius")
 		}

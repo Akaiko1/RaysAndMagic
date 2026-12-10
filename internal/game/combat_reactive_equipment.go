@@ -4,6 +4,7 @@ import (
 	"math/rand"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 )
@@ -63,6 +64,10 @@ func (cs *CombatSystem) consumeDodgeCharge(attack partyMonsterAttack) partyMonst
 	return attack
 }
 
+// repeatedHitCutPct is the damage cut of the hits-th hit in a row from one
+// foe: step per hit, up to capPct.
+func repeatedHitCutPct(hits, step, capPct int) int { return min(capPct, hits*step) }
+
 func (g *MMGame) reactiveHitReduction(source *monsterPkg.Monster3D, s *character.ReactiveCombatState, amount int) int {
 	// Terrain, crate traps and friendly splash are damage, not enemy hits.
 	// They neither consume the shell nor advance/reset the attacker chain.
@@ -74,8 +79,8 @@ func (g *MMGame) reactiveHitReduction(source *monsterPkg.Monster3D, s *character
 		if s.LastAttackerID != source.ID {
 			s.LastAttackerID, s.RepeatedHits = source.ID, 0
 		}
-		s.RepeatedHits = min(max(0, s.RepeatedHits)+1, (capPct+step-1)/step)
-		amount = amount * (100 - min(capPct, s.RepeatedHits*step)) / 100
+		s.RepeatedHits = min(max(0, s.RepeatedHits)+1, mathutil.CeilDiv(capPct, step))
+		amount = amount * (100 - repeatedHitCutPct(s.RepeatedHits, step, capPct)) / 100
 	} else {
 		s.LastAttackerID, s.RepeatedHits = "", 0
 	}
@@ -86,26 +91,28 @@ func (g *MMGame) reactiveHitReduction(source *monsterPkg.Monster3D, s *character
 	return amount
 }
 
+// heroHitDefenses is the order a landed hit meets a hero's defenses: held
+// ground, Celestial Armor (absorb), the lowest-HP guard, the reactive chain
+// and shell (reactive).
+func (cs *CombatSystem) heroHitDefenses(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, absorb func(int) int, reactive *character.ReactiveCombatState) int {
+	amount = absorb(cs.game.heldGroundReduction(source, target, amount))
+	amount = cs.game.lowestHPGuardReduction(source, target, amount)
+	return cs.game.reactiveHitReduction(source, reactive, amount)
+}
+
 // Resolve one landed hit before HP loss, regardless of its attack dispatcher.
 func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
-	amount = cs.game.absorbCelestialDamage(cs.game.heldGroundReduction(source, target, amount))
-	amount = cs.game.lowestHPGuardReduction(source, target, amount)
-	amount = cs.redirectDamageThroughSacrifice(target, cs.game.reactiveHitReduction(source, &target.ReactiveCombat, amount))
-	amount = cs.shareCappedHit(source, target, amount)
+	amount = cs.heroHitDefenses(source, target, amount, cs.game.absorbCelestialDamage, &target.ReactiveCombat)
+	amount = cs.shareCappedHit(source, target, cs.redirectDamageThroughSacrifice(target, amount))
 	return cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
 }
 
-// previewHeroHitDamage is resolveHeroHitDamage's defenses without spending
-// anything: Celestial Armor, the lowest-HP guard and the reactive shell and
-// chain, the latter read on a copy of the hero's reactive state. Sacrifice,
-// the hit cap and the debts move or delay a landed hit, so a preview leaves
-// them out.
+// previewHeroHitDamage is heroHitDefenses without spending anything: the
+// absorb is only read and the reactive state is a copy. Sacrifice, the hit
+// cap and the debts move or delay a landed hit, so a preview leaves them out.
 func (cs *CombatSystem) previewHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
-	amount = cs.game.heldGroundReduction(source, target, amount)
-	amount -= cs.game.celestialAbsorb(amount)
-	amount = cs.game.lowestHPGuardReduction(source, target, amount)
 	preview := target.ReactiveCombat
-	return cs.game.reactiveHitReduction(source, &preview, amount)
+	return cs.heroHitDefenses(source, target, amount, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &preview)
 }
 
 func (cs *CombatSystem) tryAttackZoneProc(def *config.WeaponDefinitionConfig, owner *character.MMCharacter) {

@@ -16,81 +16,38 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 	// The doorway faces -Y. A little depth keeps the building readable when
 	// approached from either side; yaw_degrees rotates every part together.
 	b.propBox(0, 0, 0, .48, .36, .09, 0, stone, worldStone)
-	b.guildWallShell(.43, .30, .09, .84, stone, worldStone)
+	// The shell sits at the outer faces of the cut stones. One continuous
+	// material owns both the stones and the recessed mortar between them.
+	b.guildWallShell(.446, .316, .09, .84, stone, worldAshlar)
 	b.guildWallShell(.45, .32, .84, 1.44, [3]int{183, 166, 132}, worldPlaster)
 	for _, z := range []float64{.80, .87, 1.41} {
-		for i := 0; i < 12; i++ {
-			x := -.47 + (float64(i)+.5)*.94/12
-			for _, y := range []float64{-.33, .33} {
-				b.propBox(x, y, z, .47/12, .01, .055, 0, wood, worldWood)
-			}
+		for _, y := range []float64{-.33, .33} {
+			b.guildRail(y, z, .47, .01, .055, 12, wood, worldTimber)
 		}
 	}
 	for _, x := range []float64{-.43, 0, .43} {
 		for _, y := range []float64{-.33, .33} {
-			b.propBox(x, y, .87, .025, .01, .55, 0, wood, worldWood)
-		}
-	}
-	// Bounded courses on all four walls. Chamfered face geometry creates real
-	// mortar recesses and edge light, without noisy displacement in the shader.
-	for face := 0; face < 4; face++ {
-		wall := &worldModelBuilder{}
-		half := .43
-		if face%2 == 1 {
-			half = .30
-		}
-		for row := 0; row < 6; row++ {
-			z := .102 + float64(row)*.113
-			for col := 0; col < 7; col++ {
-				x0 := -half + float64(col)*.145 - float64(row%2)*.0725
-				x1 := math.Min(half, x0+.137)
-				x0 = math.Max(-half, x0)
-				if x1-x0 < .025 {
-					continue
-				}
-				c := stone
-				for i := range c {
-					c[i] += ((col+row*3)%5 - 2) * 5
-				}
-				for _, rect := range guildWallRects(face, x0, x1, z, z+.104) {
-					wall.guildStone(rect[0], rect[1], -.308, rect[2], rect[3], c)
-				}
-			}
-		}
-		if face%2 == 1 {
-			for i := range wall.triangles {
-				for j := range wall.triangles[i].points {
-					wall.triangles[i].points[j].y -= .13
-				}
-			}
-		}
-		// Rebuild normals/UVs after rotating the facade plane.
-		angle := float64(face) * math.Pi / 2
-		for _, f := range wall.triangles {
-			p := f.points
-			for i := range p {
-				p[i].x, p[i].y = p[i].x*math.Cos(angle)-p[i].y*math.Sin(angle), p[i].x*math.Sin(angle)+p[i].y*math.Cos(angle)
-			}
-			b.triangle(p[0], p[1], p[2], f.rgb, f.material, 1)
+			b.propBox(x, y, .87, .025, .01, .55, 0, wood, worldTimber)
 		}
 	}
 	// Door, jambs, iron straps and paired lit windows.
-	b.propBox(0, -.327, .10, .115, .02, .55, 0, wood, worldWood)
 	for _, x := range []float64{-.14, .14} {
 		b.propBox(x, -.338, .09, .022, .023, .60, 0, stone, worldStone)
 	}
 	b.propBox(0, -.34, .67, .164, .024, .05, 0, stone, worldStone)
 	for _, z := range []float64{.19, .55} {
-		b.propBox(0, -.352, z, .105, .009, .024, 0, black, worldIron)
+		b.guildRail(-.359, z, .105, .009, .024, 7, black, worldIron)
 	}
 	b.propBox(.072, -.364, .36, .012, .012, .025, 0, gold, worldIron)
 	// Recessed door planks, threshold steps, strap studs and iron ring handle.
 	for i := 0; i < 7; i++ {
-		b.propBox(-.095+float64(i)*.0315, -.350, .108, .0145, .004, .53, 0, wood, worldWood)
+		// Full-depth leaves form their own face behind the ironwork.
+		x := (float64(i) - 3) * .23 / 7
+		b.propBox(x, -.3305, .10, .115/7, .0235, .55, 0, wood, worldTimber)
 	}
 	for _, z := range []float64{.19, .55} {
 		for _, x := range []float64{-.088, -.05, .05, .088} {
-			b.propBox(x, -.364, z+.005, .003, .004, .009, 0, gold, worldIron)
+			b.propBox(x, -.370, z+.005, .003, .004, .009, 0, gold, worldIron)
 		}
 	}
 	b.guildRing(.048, -.378, .365, .025, .005, black)
@@ -99,8 +56,8 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 	}
 	for _, x := range []float64{-.30, .30} {
 		// Corbels carry the projecting upper floor; braces stop at the windows.
-		b.cylinder(worldModelPoint{x * 1.38, -.327, .70}, worldModelPoint{x * 1.38, -.369, .84}, .024, wood, worldWood, 4)
-		b.cylinder(worldModelPoint{x * .37, -.35, .92}, worldModelPoint{x * .73, -.35, 1.33}, .018, wood, worldWood, 4)
+		b.cylinder(worldModelPoint{x * 1.38, -.327, .70}, worldModelPoint{x * 1.38, -.369, .84}, .024, wood, worldTimber, 4)
+		b.cylinder(worldModelPoint{x * .37, -.35, .92}, worldModelPoint{x * .73, -.35, 1.33}, .018, wood, worldTimber, 4)
 	}
 	for _, window := range guildWindows() {
 		trim := wood
@@ -119,63 +76,38 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 	// Close the underside of the overhang. The roof extends beyond the walls,
 	// so its downward-facing soffit must remain visible from ground level.
 	b.quad(a, f, h, c, wood, worldWood, 1)
-	// Overlapping slate courses are shallow quads, not hundreds of closed
-	// boxes. They remain cached with the model and readable from both sides.
+	// Split broad slopes for depth sorting. The shader paints the individual
+	// slates across these boundaries in roof coordinates.
 	for _, side := range []float64{-1, 1} {
-		for row := 0; row < 8; row++ {
-			y0 := float64(row) * .04625
-			y1 := y0 + .04625
-			for col := 0; col < 12; col++ {
-				x0 := math.Max(-.5, -.5+float64(col)*.091-float64(row%2)*.0455)
-				x1 := math.Min(.5, -.5+float64(col+1)*.091-float64(row%2)*.0455)
-				if x1 <= x0 {
-					continue
-				}
-				shade := 12 + ((col*3+row)%5)*4
-				c := [3]int{roof[0] + shade, roof[1] + shade, roof[2] + shade}
-				v := [4]worldModelPoint{{x0, side * y0, 1.928 - y0*.48/.37}, {x1, side * y0, 1.928 - y0*.48/.37}, {x1, side * y1, 1.928 - y1*.48/.37}, {x0, side * y1, 1.928 - y1*.48/.37}}
-				if side < 0 {
-					v[1], v[3] = v[3], v[1]
-				}
-				b.quad(v[0], v[1], v[2], v[3], c, worldStone, 1)
-			}
-		}
+		b.guildRoof(11, 8, roof, func(across, down float64) worldModelPoint {
+			return worldModelPoint{across - .5, side * down * .37, 1.928 - down*.48}
+		})
 	}
 	b.triangle(a, d, f, wood, worldWood, 1)
 	b.triangle(c, h, e, wood, worldWood, 1)
 	p := worldModelPoint{0, -.39, 1.93}
 	l := worldModelPoint{-.26, -.39, 1.45}
 	r := worldModelPoint{.26, -.39, 1.45}
-	b.triangle(l, r, p, [3]int{151, 131, 96}, worldWood, 1)
+	b.triangle(l, r, p, [3]int{151, 131, 96}, worldPlanks, 1)
+	b.triangles[len(b.triangles)-1].uv = [3][2]float64{{0, 0}, {1, 0}, {.5, 1}}
 	b.quad(l, p, worldModelPoint{0, 0, 1.93}, worldModelPoint{-.26, 0, 1.45}, roof, worldStone, 1)
 	b.quad(p, r, worldModelPoint{.26, 0, 1.45}, worldModelPoint{0, 0, 1.93}, roof, worldStone, 1)
 	for _, side := range []float64{-1, 1} {
-		for row := 0; row < 6; row++ {
-			x0 := float64(row) * .0433
-			x1 := x0 + .04
-			for col := 0; col < 5; col++ {
-				y0 := -.397 + float64(col)*.079
-				y1 := y0 + .073
-				c := [3]int{57 + row%3*5, 68 + col%3*5, 86 + row%3*5}
-				v := [4]worldModelPoint{{side * x0, y0, 1.943 - x0*.48/.26}, {side * x1, y0, 1.943 - x1*.48/.26}, {side * x1, y1, 1.943 - x1*.48/.26}, {side * x0, y1, 1.943 - x0*.48/.26}}
-				if side < 0 {
-					v[1], v[3] = v[3], v[1]
-				}
-				b.quad(v[0], v[1], v[2], v[3], c, worldStone, 1)
-			}
-		}
+		b.guildRoof(5, 6, roof, func(across, down float64) worldModelPoint {
+			return worldModelPoint{side * down * .26, -.397 + across*.397, 1.943 - down*.48}
+		})
 	}
 	for _, side := range []float64{-1, 1} {
-		b.propBox(0, side*.373, 1.423, .51, .013, .034, 0, wood, worldWood)
-		b.cylinder(worldModelPoint{side * .5, -.375, 1.44}, worldModelPoint{side * .5, 0, 1.93}, .022, wood, worldWood, 4)
+		b.propBox(0, side*.373, 1.423, .51, .013, .034, 0, wood, worldTimber)
+		b.cylinder(worldModelPoint{side * .5, -.375, 1.44}, worldModelPoint{side * .5, 0, 1.93}, .022, wood, worldTimber, 4)
 	}
 	b.cylinder(worldModelPoint{-.51, 0, 1.943}, worldModelPoint{.51, 0, 1.943}, .018, roof, worldStone, 6)
-	b.propBox(0, -.405, 1.45, .014, .012, .45, 0, wood, worldWood)
+	b.propBox(0, -.405, 1.45, .014, .012, .45, 0, wood, worldTimber)
 	for _, side := range []float64{-1, 1} {
-		b.cylinder(worldModelPoint{side * .22, -.407, 1.47}, worldModelPoint{side * .025, -.407, 1.78}, .012, wood, worldWood, 4)
+		b.cylinder(worldModelPoint{side * .22, -.407, 1.47}, worldModelPoint{side * .025, -.407, 1.78}, .012, wood, worldTimber, 4)
 	}
 	for _, side := range []float64{-1, 1} {
-		b.cylinder(worldModelPoint{side * .27, -.407, 1.44}, p, .015, wood, worldWood, 4)
+		b.cylinder(worldModelPoint{side * .27, -.407, 1.44}, p, .015, wood, worldTimber, 4)
 	}
 	b.propBox(.34, .13, 1.65, .065, .065, .32, 0, stone, worldStone)
 	b.propBox(.34, .13, 1.96, .077, .077, .04, 0, stone, worldStone)
@@ -184,7 +116,7 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 		b.propBox(.34, .13, 1.66+float64(i)*.073, .067, .067, .008, 0, [3]int{71, 64, 54}, worldStone)
 	}
 	// Raised crossed-key sign: two rigid keys, separate from the facade.
-	b.propBox(0, -.374, .76, .105, .016, .14, 0, black, worldWood)
+	b.propBox(0, -.374, .76, .105, .016, .14, 0, black, worldTimber)
 	for _, x := range []float64{-.11, .11} {
 		b.propBox(x, -.394, .75, .006, .008, .16, 0, gold, worldIron)
 	}
@@ -206,6 +138,9 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 			p[i].y *= 1.35
 		}
 		wide.triangle(p[0], p[1], p[2], face.rgb, face.material, 1)
+		if worldFaceUV(face.material) {
+			wide.triangles[len(wide.triangles)-1].uv = face.uv
+		}
 	}
 	return &propModel{height: 2.002, base: wide.triangles}
 }
@@ -253,18 +188,6 @@ func guildWallRects(face int, x0, x1, z0, z1 float64) [][4]float64 {
 	return rects
 }
 
-// A single beveled face is enough for shallow masonry relief.
-func (b *worldModelBuilder) guildStone(x0, x1, y, z0, z1 float64, col [3]int) {
-	bevelX, bevelZ := math.Min(.007, (x1-x0)*.2), math.Min(.008, (z1-z0)*.2)
-	outer := [4]worldModelPoint{{x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}}
-	inner := [4]worldModelPoint{{x0 + bevelX, y - .008, z0 + bevelZ}, {x1 - bevelX, y - .008, z0 + bevelZ}, {x1 - bevelX, y - .008, z1 - bevelZ}, {x0 + bevelX, y - .008, z1 - bevelZ}}
-	b.quad(inner[0], inner[1], inner[2], inner[3], col, worldStone, 1)
-	for i := 0; i < 4; i++ {
-		j := (i + 1) % 4
-		b.quad(outer[i], outer[j], inner[j], inner[i], col, worldStone, 1)
-	}
-}
-
 // Small panels preserve the renderer's painter ordering at oblique angles.
 // Large backing triangles otherwise sort in front of near-side window trim.
 func (b *worldModelBuilder) guildWallShell(rx, ry, z0, z1 float64, col [3]int, mat int) {
@@ -277,10 +200,16 @@ func (b *worldModelBuilder) guildWallShell(rx, ry, z0, z1 float64, col [3]int, m
 		point := func(x, z float64) worldModelPoint {
 			return worldModelPoint{x*math.Cos(a) + depth*math.Sin(a), x*math.Sin(a) - depth*math.Cos(a), z}
 		}
-		for row := 0; row < 8; row++ {
-			for c := 0; c < 12; c++ {
-				x0, x1 := -half+2*half*float64(c)/12, -half+2*half*float64(c+1)/12
-				lo, hi := z0+(z1-z0)*float64(row)/8, z0+(z1-z0)*float64(row+1)/8
+		rows, cols := 4, 4
+		if face%2 == 0 {
+			// The front and back carry the timber frame, the front its door
+			// and window trim too: sort closely around them.
+			rows, cols = 8, 12
+		}
+		for row := 0; row < rows; row++ {
+			for c := 0; c < cols; c++ {
+				x0, x1 := -half+2*half*float64(c)/float64(cols), -half+2*half*float64(c+1)/float64(cols)
+				lo, hi := z0+(z1-z0)*float64(row)/float64(rows), z0+(z1-z0)*float64(row+1)/float64(rows)
 				for _, rect := range guildWallRects(face, x0, x1, lo, hi) {
 					b.quad(point(rect[0], rect[2]), point(rect[1], rect[2]), point(rect[1], rect[3]), point(rect[0], rect[3]), col, mat, 1)
 				}
@@ -304,24 +233,73 @@ func (b *worldModelBuilder) guildWindow(x, y, z, half, height float64, wood, tri
 		for col := 0; col < 4; col++ {
 			x0, x1 := x-half+float64(col)*half/2, x-half+float64(col+1)*half/2
 			z0, z1 := z+.018+float64(row)*(height-.018)/6, z+.018+float64(row+1)*(height-.018)/6
-			b.quad(worldModelPoint{x0, y - .025, z0}, worldModelPoint{x1, y - .025, z0}, worldModelPoint{x1, y - .025, z1}, worldModelPoint{x0, y - .025, z1}, [3]int{226, 143, 38}, worldWindow, 1)
+			points := [4]worldModelPoint{{x0, y - .025, z0}, {x1, y - .025, z0}, {x1, y - .025, z1}, {x0, y - .025, z1}}
+			uv := unitFaceUV
+			for i, p := range uv {
+				uv[i] = [2]float64{(float64(col) + p[0]) / 4, (float64(row) + p[1]) / 6}
+			}
+			b.surfaceQuad(points, uv, [3]int{226, 143, 38}, worldWindow)
 		}
 	}
 	for _, side := range []float64{-1, 1} {
-		b.propBox(x+side*(half+.012), y-.030, z, .012, .012, height+.025, 0, trim, worldWood)
+		b.propBox(x+side*(half+.012), y-.030, z, .012, .012, height+.025, 0, trim, worldTimber)
 	}
 	for _, zz := range []float64{z, z + height} {
-		b.propBox(x, y-.036, zz, half+.026, .024, .024, 0, trim, worldWood)
+		b.propBox(x, y-.036, zz, half+.026, .024, .024, 0, trim, worldTimber)
 	}
 	if lattice {
 		for i := 0; i < 3; i++ {
 			zz := z + .025 + float64(i)*(height-.034)/3
 			for _, s := range []float64{-1, 1} {
-				b.cylinder(worldModelPoint{x - s*half, y - .031, zz}, worldModelPoint{x + s*half, y - .031, zz + (height-.034)/3}, .0035, wood, worldWood, 4)
+				b.cylinder(worldModelPoint{x - s*half, y - .031, zz}, worldModelPoint{x + s*half, y - .031, zz + (height-.034)/3}, .0035, wood, worldTimber, 4)
 			}
 		}
 	} else {
-		b.propBox(x, y-.032, z+.024, .006, .007, height-.027, 0, wood, worldWood)
-		b.propBox(x, y-.032, z+height*.54, half, .007, .014, 0, wood, worldWood)
+		b.propBox(x, y-.032, z+.024, .006, .007, height-.027, 0, wood, worldTimber)
+		b.propBox(x, y-.032, z+height*.54, half, .007, .014, 0, wood, worldTimber)
+	}
+}
+
+// Short faces keep iron straps ahead of door planks at an oblique angle
+// and carry continuous grain along the facade timbers.
+// Only the two exposed ends need caps.
+func (b *worldModelBuilder) guildRail(y, z, rx, ry, height float64, sections int, col [3]int, mat int) {
+	ring := func(t float64) [4]worldModelPoint {
+		x := (2*t - 1) * rx
+		return [4]worldModelPoint{{x, y - ry, z}, {x, y + ry, z}, {x, y + ry, z + height}, {x, y - ry, z + height}}
+	}
+	left := ring(0)
+	b.quad(left[3], left[2], left[1], left[0], col, mat, 1)
+	for i := 0; i < sections; i++ {
+		t0, t1 := float64(i)/float64(sections), float64(i+1)/float64(sections)
+		right := ring(t1)
+		uv := [4][2]float64{{0, t0}, {1, t0}, {1, t1}, {0, t1}}
+		for j := range left {
+			k := (j + 1) % 4
+			b.surfaceQuad([4]worldModelPoint{left[j], left[k], right[k], right[j]}, uv, col, mat)
+		}
+		left = right
+	}
+	b.quad(left[0], left[1], left[2], left[3], col, mat, 1)
+}
+
+// Coordinates run along the eaves and from the ridge to the drip edge, in
+// units of one slate. The dormer and main roof use the same material.
+func (b *worldModelBuilder) guildRoof(columns, courses int, color [3]int, point func(float64, float64) worldModelPoint) {
+	for row := 0; row < courses; row++ {
+		for first := 0; first < columns; first += 3 {
+			end := min(first+3, columns)
+			uv := [4][2]float64{{float64(first), float64(row)}, {float64(end), float64(row)}, {float64(end), float64(row + 1)}, {float64(first), float64(row + 1)}}
+			var corners [4]worldModelPoint
+			for i, p := range uv {
+				corners[i] = point(p[0]/float64(columns), p[1]/float64(courses))
+			}
+			a, c, d := corners[0], corners[1], corners[3]
+			if (c.x-a.x)*(d.y-a.y) < (c.y-a.y)*(d.x-a.x) {
+				corners[1], corners[3] = corners[3], corners[1]
+				uv[1], uv[3] = uv[3], uv[1]
+			}
+			b.surfaceQuad(corners, uv, color, worldSlate)
+		}
 	}
 }

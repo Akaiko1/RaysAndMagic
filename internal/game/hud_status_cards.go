@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"image/color"
 	"strconv"
+	"ugataima/internal/mathutil"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -136,7 +137,7 @@ func statBonusLines(b stats.StatBonuses) []string {
 
 func (g *MMGame) buffRemainingText(frames int) string {
 	tps := g.config.GetTPS()
-	seconds := (max(0, frames) + tps - 1) / tps
+	seconds := mathutil.CeilDiv(max(0, frames), tps)
 	return config.DurationText(seconds)
 }
 

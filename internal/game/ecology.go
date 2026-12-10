@@ -92,8 +92,7 @@ func (g *MMGame) ecologyCollision(w *world.World3D) *collision.CollisionSystem {
 	c := collision.NewCollisionSystem(w, float64(g.config.GetTileSize()))
 	for _, m := range w.Monsters {
 		if m.IsAlive() {
-			bw, bh := m.GetSize()
-			c.RegisterEntity(collision.NewEntity(m.ID, m.X, m.Y, bw, bh, collision.CollisionTypeMonster, false))
+			c.RegisterEntity(w.NewMonsterCollisionEntity(m, desiredMonsterCollisionType(m)))
 		}
 	}
 	return c
@@ -133,13 +132,13 @@ func (g *MMGame) replenishWildlife() {
 			if !m.IsAlive() {
 				continue
 			}
-			occupied[[2]int{int(m.X / tile), int(m.Y / tile)}] = true
+			occupied[[2]int{TileIndex(m.X, tile), TileIndex(m.Y, tile)}] = true
 			if m.Population == key || (p.Hostile && m.HomeMap == p.Map && m.Population == "" && slices.Contains(p.Species(), m.Key) && !isPurePartySummon(m)) {
 				n++
 			}
 		}
 		for _, npc := range w.NPCs {
-			occupied[[2]int{int(npc.X / tile), int(npc.Y / tile)}] = true
+			occupied[[2]int{TileIndex(npc.X, tile), TileIndex(npc.Y, tile)}] = true
 		}
 		bounds := mapTileBounds(w, p.Map)
 		minX, minY, maxX, maxY := bounds.Min.X, bounds.Min.Y, bounds.Max.X, bounds.Max.Y
@@ -187,7 +186,7 @@ func (g *MMGame) prepareAmbientTarget(m *monster.Monster3D) bool {
 	}
 	tx, ty := m.X, m.Y
 	best := m.AmbientAwarenessRadius()
-	if g.camera != nil && Distance(m.X, m.Y, g.camera.X, g.camera.Y) < best && (g.collisionSystem == nil || g.collisionSystem.CheckLineOfSight(m.X, m.Y, g.camera.X, g.camera.Y)) {
+	if g.camera != nil && Distance(m.X, m.Y, g.camera.X, g.camera.Y) < best && g.sightLineClear(m.X, m.Y, g.camera.X, g.camera.Y) {
 		tx, ty = g.camera.X, g.camera.Y
 		best = Distance(m.X, m.Y, tx, ty)
 		m.AmbientFlee = true
@@ -197,7 +196,7 @@ func (g *MMGame) prepareAmbientTarget(m *monster.Monster3D) bool {
 			continue
 		}
 		d := Distance(m.X, m.Y, other.X, other.Y)
-		if d < best && (g.collisionSystem == nil || g.collisionSystem.CheckLineOfSight(m.X, m.Y, other.X, other.Y)) {
+		if d < best && g.sightLineClear(m.X, m.Y, other.X, other.Y) {
 			best, tx, ty = d, other.X, other.Y
 			m.AmbientFlee = true
 		}
@@ -211,11 +210,11 @@ func (g *MMGame) prepareAmbientTarget(m *monster.Monster3D) bool {
 	if !m.AmbientFlee {
 		best = m.PreyRadius
 		for _, other := range g.world.Monsters {
-			if !m.Hunts(other) || !other.IsAlive() {
+			if !m.CanAttackActor(other) {
 				continue
 			}
 			d := Distance(m.X, m.Y, other.X, other.Y)
-			if d < best && (g.collisionSystem == nil || g.collisionSystem.CheckLineOfSight(m.X, m.Y, other.X, other.Y)) {
+			if d < best && g.sightLineClear(m.X, m.Y, other.X, other.Y) {
 				best = d
 				m.AIFoe = other
 				tx, ty = other.X, other.Y
@@ -246,7 +245,7 @@ func (g *MMGame) caravanFoe(m *monster.Monster3D) *monster.Monster3D {
 		return nil
 	}
 	d := Distance(m.X, m.Y, other.X, other.Y)
-	if d > m.AlertRadius || !g.collisionSystem.CheckLineOfSight(m.X, m.Y, other.X, other.Y) {
+	if d > m.AlertRadiusPixels() || !g.sightLineClear(m.X, m.Y, other.X, other.Y) {
 		return nil
 	}
 	if m.TargetsParty() && g.camera != nil && Distance(m.X, m.Y, g.camera.X, g.camera.Y) <= d {

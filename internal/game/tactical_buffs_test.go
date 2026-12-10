@@ -137,7 +137,7 @@ func TestOverwatchAttackActionWiring(t *testing.T) {
 	}
 }
 
-// An observed attack reacts at OverwatchAttackChanceScale of the movement
+// An observed attack reacts at overwatch.attack_chance_scale of the movement
 // chance; both thresholds are exact boundaries.
 func TestOverwatchAttackUsesScaledMovementChance(t *testing.T) {
 	for tier := 0; tier < 4; tier++ {
@@ -147,9 +147,9 @@ func TestOverwatchAttackUsesScaledMovementChance(t *testing.T) {
 				ch.Skills[character.SkillOverwatch].Mastery = character.SkillMastery(tier)
 				scale := 1.0
 				if attack {
-					scale = character.OverwatchAttackChanceScale
+					scale = config.Skills().Overwatch.AttackChanceScale
 				}
-				threshold := float64(character.OverwatchChancePct(tier)) * scale / 100
+				threshold := float64(config.Skills().Overwatch.ChancePct.At(tier)) * scale / 100
 				roll := threshold
 				if below {
 					roll -= 0.00001
@@ -186,7 +186,7 @@ func TestBallisticsCriticalChanceAndTooltip(t *testing.T) {
 				skill.Mastery = character.SkillMastery(tier)
 				want := 0
 				if character.BallisticsWeapon(lookupWeaponConfig(weapon)) {
-					want = character.BallisticsCritPct(tier)
+					want = config.Skills().Ballistics.CritPct.At(tier)
 				}
 				if got := g.combat.CalculateWeaponCritChance(weapon, ch); got != min(100, before+want) {
 					t.Fatalf("crit=%d before=%d bonus=%d", got, before, want)

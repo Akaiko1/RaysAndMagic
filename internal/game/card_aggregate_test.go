@@ -71,6 +71,24 @@ func TestFoldCardDefsPoisonNotSummed(t *testing.T) {
 	}
 }
 
+// Bolt cards stack their chance, but the summary shows the bolt that flies:
+// the first bolt card's divisor and name, the same card combat fires.
+func TestFoldCardDefsBonusBoltIsTheFiredOne(t *testing.T) {
+	defs := []*config.ItemDefinitionConfig{
+		{CardMoveSpeedPct: 5}, // no bolt: skipped
+		{CardBonusBoltPct: 5, CardBonusBoltAccuracyDivisor: 5, CardBonusBoltLabel: "First Bolt"},
+		{CardBonusBoltPct: 7, CardBonusBoltAccuracyDivisor: 3, CardBonusBoltLabel: "Second Bolt"},
+	}
+	agg := foldCardDefs(defs)
+	fired := bonusBoltCard(defs)
+	if agg.CardBonusBoltPct != 12 {
+		t.Errorf("bolt chance sums = %d, want 12", agg.CardBonusBoltPct)
+	}
+	if fired != defs[1] || agg.CardBonusBoltAccuracyDivisor != 5 || agg.CardBonusBoltLabel != "First Bolt" {
+		t.Errorf("summary bolt = Accuracy/%d %q, want the first bolt card's Accuracy/5 \"First Bolt\"", agg.CardBonusBoltAccuracyDivisor, agg.CardBonusBoltLabel)
+	}
+}
+
 // An empty collection folds to a definition with no effect lines (the summary
 // then reads "No active card effects.").
 func TestFoldCardDefsEmpty(t *testing.T) {

@@ -1,0 +1,191 @@
+package config
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"maps"
+	"os"
+	"sort"
+
+	"ugataima/internal/damage"
+	"ugataima/internal/spritecatalog"
+	"ugataima/internal/strictyaml"
+)
+
+// StackBadge is one row of assets/stack_badges.yaml: the picture a stack
+// shows on its seal and the seal's rim colour.
+type StackBadge struct {
+	Sprite    string `yaml:"sprite"`
+	RimSchool string `yaml:"rim_school,omitempty"`
+	Rim       []int  `yaml:"rim,omitempty"`
+	rim       color.RGBA
+}
+
+// RimColor is the colour of the seal's rim.
+func (b *StackBadge) RimColor() color.RGBA { return b.rim }
+
+// The stacks with a badge row under their own name. A weapon's charges and
+// marks are keyed by its signature kind and its elemental ability kind.
+const (
+	StackBadgeFlowingStaff = "flowing_staff"
+	StackBadgeJudgment     = "judgment"
+	StackBadgeDodgeCharge  = "dodge_charge"
+	StackBadgeRepeatedHit  = "repeated_hit"
+	StackBadgeScales       = "scales"
+	StackBadgeHitShell     = "hit_shell"
+	StackBadgeTinder       = "tinder"
+)
+
+// namedStackBadges says what each named stack is, for the boot error of a
+// missing row.
+var namedStackBadges = map[string]string{
+	StackBadgeFlowingStaff: "hero stack",
+	StackBadgeJudgment:     "hero stack",
+	StackBadgeDodgeCharge:  "hero stack",
+	StackBadgeRepeatedHit:  "hero stack",
+	StackBadgeScales:       "hero stack",
+	StackBadgeHitShell:     "hero stack",
+	StackBadgeTinder:       "monster stack",
+}
+
+var globalStackBadges map[string]*StackBadge
+
+// StackBadgeFor is the badge of a stack. Every stack the game counts has a
+// row, so an unknown key or an unloaded table is a programming error.
+func StackBadgeFor(key string) *StackBadge {
+	if globalStackBadges == nil {
+		panic("stack badges: assets/stack_badges.yaml is not loaded")
+	}
+	b := globalStackBadges[key]
+	if b == nil {
+		panic(fmt.Sprintf("stack badges: no row %q", key))
+	}
+	return b
+}
+
+// MustLoadStackBadges loads the badge table or panics.
+func MustLoadStackBadges(path string) {
+	if err := LoadStackBadges(path); err != nil {
+		panic(err)
+	}
+}
+
+// LoadStackBadges reads the badge table and resolves each rim. The table's
+// keys are checked against the catalogs by ValidateStackBadges.
+func LoadStackBadges(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var file struct {
+		StackBadges map[string]*StackBadge `yaml:"stack_badges"`
+	}
+	if err := strictyaml.Decode(data, &file); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if len(file.StackBadges) == 0 {
+		return fmt.Errorf("%s: stack_badges is empty", path)
+	}
+	for key, b := range file.StackBadges {
+		if b == nil || b.Sprite == "" {
+			return fmt.Errorf("%s: stack_badges.%s.sprite is required", path, key)
+		}
+		switch {
+		case b.RimSchool != "" && b.Rim != nil:
+			return fmt.Errorf("%s: stack_badges.%s sets both rim_school and rim", path, key)
+		case b.RimSchool != "":
+			if _, err := damage.ParseType(b.RimSchool); err != nil {
+				return fmt.Errorf("%s: stack_badges.%s.rim_school: %w", path, key, err)
+			}
+			b.rim = SchoolRGBA(b.RimSchool)
+		case len(b.Rim) == 3:
+			for _, v := range b.Rim {
+				if v < 0 || v > 255 {
+					return fmt.Errorf("%s: stack_badges.%s.rim: %v is not 0..255", path, key, b.Rim)
+				}
+			}
+			b.rim = color.RGBA{uint8(b.Rim[0]), uint8(b.Rim[1]), uint8(b.Rim[2]), 255}
+		default:
+			return fmt.Errorf("%s: stack_badges.%s needs rim_school or rim [r, g, b]", path, key)
+		}
+	}
+	globalStackBadges = file.StackBadges
+	return nil
+}
+
+// ValidateStackBadges checks the loaded table against what the game counts:
+// a row for every named stack, every weapon signature that stores charges
+// and every elemental mark, no row for anything else, a mark's rim in its
+// own school, and each sprite a 128x128 PNG under assets/sprites with
+// transparent corners.
+func ValidateStackBadges(weapons *WeaponSystemConfig) error {
+	if globalStackBadges == nil {
+		return fmt.Errorf("stack badges: assets/stack_badges.yaml is not loaded")
+	}
+	want := maps.Clone(namedStackBadges)
+	for key, w := range weapons.Weapons {
+		if w.StoresCharges() {
+			want[string(w.Signature.Kind)] = "charges of weapon " + key
+		}
+	}
+	// Every mark kind, authored or not: a save keeps the marks it carried.
+	marks := map[string]ElementalAbilityKind{}
+	for _, kind := range ElementalAbilityKinds {
+		if kind != AbilityBackwash {
+			want[string(kind)] = "elemental mark"
+			marks[string(kind)] = kind
+		}
+	}
+	keys := make([]string, 0, len(want))
+	for key := range want {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if globalStackBadges[key] == nil {
+			return fmt.Errorf("assets/stack_badges.yaml: no row %q (%s)", key, want[key])
+		}
+	}
+	sprites, _ := spritecatalog.BuildIndex()
+	for key, b := range globalStackBadges {
+		if want[key] == "" {
+			return fmt.Errorf("assets/stack_badges.yaml: row %q is not a stack the game counts", key)
+		}
+		if kind, ok := marks[key]; ok && b.RimSchool != kind.School() {
+			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.rim_school must be %q, the mark's school", key, kind.School())
+		}
+		path := sprites[b.Sprite]
+		if path == "" {
+			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.sprite %q has no PNG", key, b.Sprite)
+		}
+		if err := validateContentIconImage(path); err != nil {
+			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.sprite: %w", key, err)
+		}
+		if err := badgeCornersClear(path); err != nil {
+			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.sprite: %w", key, err)
+		}
+	}
+	return nil
+}
+
+// badgeCornersClear checks a badge is a round picture on transparency: an
+// opaque corner would draw its background square inside the seal.
+func badgeCornersClear(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	img, _, err := image.Decode(f)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	b := img.Bounds()
+	for _, p := range []image.Point{b.Min, {b.Max.X - 1, b.Min.Y}, {b.Min.X, b.Max.Y - 1}, {b.Max.X - 1, b.Max.Y - 1}} {
+		if _, _, _, a := img.At(p.X, p.Y).RGBA(); a != 0 {
+			return fmt.Errorf("%s: corner %v is not transparent", path, p)
+		}
+	}
+	return nil
+}

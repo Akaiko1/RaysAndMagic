@@ -276,6 +276,20 @@ func (a *uiGlyphAtlas) inkBottom(r rune) int {
 	return uiTextCharHeight
 }
 
+// inkTop is the row of the highest glyph ink (not shadow) of r, from the top
+// of its cell.
+func (a *uiGlyphAtlas) inkTop(r rune) int {
+	cell := a.cells[r]
+	for y := cell.Min.Y; y < cell.Max.Y; y++ {
+		for x := cell.Min.X; x < cell.Max.X; x++ {
+			if c := a.sheet.RGBAAt(x, y); c.R >= 0x80 && c.A >= 0x80 {
+				return y - cell.Min.Y
+			}
+		}
+	}
+	return 0
+}
+
 // uiColumnSample is the prose a font's average advance is taken over.
 const uiColumnSample = "Seek the Lich beyond the gate of Silverbough, then bring the lamp back to Yusra at the shrine."
 

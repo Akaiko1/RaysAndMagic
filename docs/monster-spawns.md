@@ -30,7 +30,7 @@ Ask what should happen to the survivors when the phase changes.
 | When it runs | At every dusk and dawn | Once each time its phase begins | When the party enters the map |
 | Survivors | The outgoing phase's pack is removed | Stay; only the missing count is added | Replaced by the full authored roster |
 | Where monsters appear | Free authored monster spawn points of the map | Any free bare-ground tile of the map | Their authored positions |
-| Distance from the party | `min_player_dist_tiles` (default 8) | At least 4 tiles (fixed) | Not applicable (runs on entry) |
+| Distance from the party | `day_night.pack_min_player_dist_tiles` (8), or the pack's `min_player_dist_tiles` | At least 4 tiles (fixed) | Not applicable (runs on entry) |
 | Counts toward kill quests | Only members with `quest_progress: true` | Never | Like any authored monster |
 | Party-level options | `min_party_level`, `replacement` | None | None |
 | Open world | Allowed; scoped to the map's region | Allowed; scoped to the map's region | Not allowed |
@@ -53,23 +53,24 @@ day_night:
           count: 8
           quest_progress: true
           replacement: {monster: giant_spider, min_party_level: 20, chance: 0.20}
-      min_player_dist_tiles: 8
 ```
 
 Fields:
 
-- `day_monster` / `night_monster` with `count`: the short form for one kind
-  per phase. Leave a phase empty for no pack in that phase.
+- `day_monster` / `night_monster` with `count` (at least 1): the short form
+  for one kind per phase. Leave a phase empty for no pack in that phase; a
+  pack needs at least one phase.
 - `day_monsters` / `night_monsters`: a list for a mixed phase (for example
-  grunts plus an elite). When a list is present, it wins over the short form
-  for that phase. Each member has `monster` and `count`, and optionally:
+  grunts plus an elite). A phase uses the short form or the list, never both.
+  Each member has `monster` and `count` (at least 1), and optionally:
   - `quest_progress: true`: kills advance kill quests. Without it, pack
     members are ignored by kill quests.
   - `min_party_level`: the member spawns only once the party reaches this level.
   - `replacement: {monster, min_party_level, chance}`: once the party reaches
     the level, each spawn has this chance to use the stronger monster instead.
-- `min_player_dist_tiles`: no pack member appears closer to the party than
-  this. The default is 8.
+- `min_player_dist_tiles` (optional, positive): no pack member appears closer
+  to the party than this. Without it, `day_night.pack_min_player_dist_tiles`
+  applies.
 - `require_map_clear: true`: a new pack spawns only while the map (or its
   open-world region) has no living hostile monster, including survivors of
   the previous pack.

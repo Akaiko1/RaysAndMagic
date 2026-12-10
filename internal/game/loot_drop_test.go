@@ -1,7 +1,10 @@
 package game
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"ugataima/internal/config"
@@ -21,11 +24,11 @@ func TestRollLootEntriesHonorsRollCount(t *testing.T) {
 	}
 }
 
-// One card rule: bosses drop their card at card_drop_chance.boss, every other
-// monster at card_drop_chance.monster. The boot rejects a table that disagrees.
+// One card rule: a monster's table names its card without a chance, and every
+// reader gets it at card_drop_chance (boss, a boss override, or monster).
 func TestCardDropsFollowTheRule(t *testing.T) {
 	crateTestGame(t)
-	monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
+	cfg := monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
 	shipped := config.GlobalLoots
 	t.Cleanup(func() { config.GlobalLoots = shipped })
 	if err := ValidateCardDrops(); err != nil {
@@ -34,36 +37,80 @@ func TestCardDropsFollowTheRule(t *testing.T) {
 	rule := shipped.CardDropChance
 	for _, tc := range []struct {
 		monster, card string
-		chance        float64
+		want          float64
 	}{
-		{"goblin", "goblin_card", rule.Boss},                        // ordinary mob at the boss rate
-		{"golden_thief_bug", "golden_thief_bug_card", rule.Monster}, // boss at the mob rate
+		{"goblin", "goblin_card", rule.Monster},
+		{"golden_thief_bug", "golden_thief_bug_card", rule.Boss},
+		{"solstice_aureth", "solstice_aureth_card", rule.BossOverrides["solstice_aureth"]},
 	} {
-		edited := *shipped
-		edited.Loots = map[string][]config.LootEntry{}
-		for key, entries := range shipped.Loots {
-			edited.Loots[key] = slices.Clone(entries)
-		}
 		found := false
-		for i, e := range edited.Loots[tc.monster] {
+		for _, e := range shipped.Loots[tc.monster] {
 			if e.Key == tc.card {
-				edited.Loots[tc.monster][i].Chance, found = tc.chance, true
+				found = true
+				if e.Chance != 0 {
+					t.Errorf("%s authors a chance of %g; the rule owns it", tc.card, e.Chance)
+				}
 			}
 		}
 		if !found {
 			t.Fatalf("%s no longer drops %s", tc.monster, tc.card)
 		}
-		config.GlobalLoots = &edited
-		if ValidateCardDrops() == nil {
-			t.Fatalf("%s card at %g accepted", tc.monster, tc.chance)
+		resolved := 0
+		for _, e := range config.GetLootTable(tc.monster, cfg.Monsters[tc.monster].Boss) {
+			if e.Key == tc.card {
+				resolved++
+				if e.Chance != tc.want {
+					t.Errorf("%s drops at %g, want %g", tc.card, e.Chance, tc.want)
+				}
+			}
+		}
+		if resolved != 1 {
+			t.Errorf("%s holds %s %d times in its resolved table, want once", tc.monster, tc.card, resolved)
 		}
 	}
-	// A card at the right rate is still its own roll, never a first_of rung.
+	if rule.Monster <= 0 || rule.Boss == rule.Monster || rule.BossOverrides["solstice_aureth"] == rule.Boss {
+		t.Fatalf("card_drop_chance %+v no longer tells the three rates apart", rule)
+	}
+	// A monster that drops a card needs a rate.
 	edited := *shipped
+	edited.CardDropChance.Monster = 0
+	config.GlobalLoots = &edited
+	if ValidateCardDrops() == nil {
+		t.Fatal("ordinary cards passed without a card_drop_chance.monster rate")
+	}
+	// A card at the right rate is still its own roll, never a first_of rung.
+	edited = *shipped
 	edited.Loots = map[string][]config.LootEntry{"goblin": {{Type: "first_of", Key: "g", Of: []config.LootEntry{{Type: "item", Key: "goblin_card", Chance: rule.Monster}}}}}
 	config.GlobalLoots = &edited
 	if ValidateCardDrops() == nil {
 		t.Fatal("a card inside a first_of group passed the card rule")
+	}
+	// The loader holds the rate and the one roll: no NaN rate, no card twice.
+	asset, err := os.ReadFile("../../assets/loots.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []struct{ from, to, want string }{
+		{"  monster: 0.01\n", "  monster: .nan\n", "card_drop_chance values must lie in 0..1"},
+		{"      key: \"goblin_card\"\n", "      key: \"goblin_card\"\n    - type: \"item\"\n      key: \"goblin_card\"\n", "list it once"},
+	} {
+		if !strings.Contains(string(asset), bad.from) {
+			t.Fatalf("loots.yaml no longer holds %q", bad.from)
+		}
+		path := filepath.Join(t.TempDir(), "loots.yaml")
+		if err := os.WriteFile(path, []byte(strings.Replace(string(asset), bad.from, bad.to, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := config.LoadLootTables(path); err == nil || !strings.Contains(err.Error(), bad.want) {
+			t.Errorf("%s: error %v, want %q", bad.to, err, bad.want)
+		}
+	}
+	// The table every boss shares holds no card: a card is one monster's.
+	edited = *shipped
+	edited.BossLoot = append(slices.Clone(shipped.BossLoot), config.LootEntry{Type: "item", Key: "goblin_card", Chance: rule.Boss})
+	config.GlobalLoots = &edited
+	if ValidateCardDrops() == nil {
+		t.Fatal("a card in boss_loot passed the card rule")
 	}
 }
 

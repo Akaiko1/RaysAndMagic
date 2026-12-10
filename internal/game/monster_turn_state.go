@@ -14,11 +14,17 @@ type monsterTurnState struct {
 	turnBasedMonsterStunned     map[*monster.Monster3D]bool
 }
 
-func (s *monsterTurnState) plannedPasses() int {
-	if s.turnBasedExtraMonsterAction {
+// monsterPasses is a monster turn's pass count: one, and the anti-kiting
+// pass a party that moved after acting grants.
+func monsterPasses(extra bool) int {
+	if extra {
 		return 2
 	}
 	return 1
+}
+
+func (s *monsterTurnState) plannedPasses() int {
+	return monsterPasses(s.turnBasedExtraMonsterAction)
 }
 
 func (s *monsterTurnState) startPasses() {
@@ -40,15 +46,28 @@ func (s *monsterTurnState) beginPass() (ready, tickStatuses bool) {
 	return true, tickStatuses
 }
 
+// finishPass ends one pass and reports whether it was the turn's last;
+// endMonsterTurn then resets the round.
 func (s *monsterTurnState) finishPass(delay int) bool {
 	s.turnBasedMonsterPassesLeft--
 	if s.turnBasedMonsterPassesLeft > 0 {
 		s.turnBasedMonsterPassDelay = max(1, delay)
 		return false
 	}
-	s.resetPasses()
-	s.monsterTurnResolved = true
 	return true
+}
+
+// resetTurnBasedRound clears the round's scheduler state: whose turn it is,
+// the party's action counters and the monsters' pending passes. The ONE reset,
+// for a new game, a first entry into turn-based mode, the end of a monster
+// turn and the end of the game's last fight.
+func (g *MMGame) resetTurnBasedRound() {
+	g.currentTurn = 0
+	g.partyActionsUsed = 0
+	g.partyPenaltyFreeActionsUsed = 0
+	g.monsterTurnResolved = false
+	g.turnBasedExtraMonsterAction = false
+	g.monsterTurnState.resetPasses()
 }
 
 func (s *monsterTurnState) resetPasses() {

@@ -1,6 +1,9 @@
 package monster
 
-import "testing"
+import (
+	"testing"
+	"ugataima/internal/config"
+)
 
 // losGateChecker wraps the standard mock with a switchable line-of-sight
 // result so detection tests can put a "wall" between monster and party.
@@ -83,8 +86,8 @@ func TestCanStartPlayerEngagement(t *testing.T) {
 		if !m.CanStartPlayerEngagement(checker, guardPX, guardPY) {
 			t.Fatal("loot guard did not use its seven-tile direct-sight range")
 		}
-		if leash := m.PursuitLeashPixels(); leash != LootGuardAggroRadiusTiles*defaultTileSize {
-			t.Fatalf("loot guard leash = %.1f, want %.1f", leash, LootGuardAggroRadiusTiles*defaultTileSize)
+		if leash := m.PursuitLeashPixels(); leash != config.Balance().AI.LootGuardAggroRadiusTiles*defaultTileSize {
+			t.Fatalf("loot guard leash = %.1f, want %.1f", leash, config.Balance().AI.LootGuardAggroRadiusTiles*defaultTileSize)
 		}
 		outsidePX, outsidePY := tileToWorldCenter(10, 2) // eight tiles away
 		if m.CanStartPlayerEngagement(checker, outsidePX, outsidePY) {
@@ -99,8 +102,8 @@ func TestCanStartPlayerEngagement(t *testing.T) {
 		m.IsEngagingPlayer = true
 		m.RelieveLootGuard()
 		plain := newMob()
-		plain.AlertRadius = LootGuardAggroRadiusTiles * defaultTileSize
-		if leash := m.PursuitLeashPixels(); leash != plain.PursuitLeashPixels() || leash <= LootGuardAggroRadiusTiles*defaultTileSize {
+		plain.AlertRadius = config.Balance().AI.LootGuardAggroRadiusTiles * defaultTileSize
+		if leash := m.PursuitLeashPixels(); leash != plain.PursuitLeashPixels() || leash <= config.Balance().AI.LootGuardAggroRadiusTiles*defaultTileSize {
 			t.Fatalf("relieved guard leash = %.1f, want %.1f", leash, plain.PursuitLeashPixels())
 		}
 		if m.SeesPlayerWithinAlertRadius(checker, outsidePX, outsidePY) {

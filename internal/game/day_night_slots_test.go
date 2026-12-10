@@ -20,7 +20,7 @@ func packSlotTestGame(t *testing.T, active bool) (*MMGame, *world.WorldManager, 
 		x, y := TileCenterFromTile(tx, ty, tile)
 		w.Monsters = append(w.Monsters, monster.NewMonster3DFromConfig(x, y, key, g.config))
 	}
-	g.config.DayNight.Packs = []config.DayNightPackConfig{{Map: "pack_test", DayMonster: "wolf", NightMonster: "forest_spider", Count: 5, MinPlayerDistTiles: 0.5}}
+	g.config.DayNight.Packs = []config.DayNightPackConfig{{Map: "pack_test", DayMonster: "wolf", NightMonster: "forest_spider", Count: 5, MinPlayerDistTiles: new(0.5)}}
 	wm := world.NewWorldManager(g.config)
 	wm.CurrentMapKey = "pack_test"
 	wm.LoadedMaps = map[string]*world.World3D{"pack_test": w}

@@ -110,7 +110,7 @@ func TestTurnBasedSwingsAccumulateThroughAttackActions(t *testing.T) {
 }
 
 // Turn-based steps per movement action follow the same fractional,
-// accumulating rule: speed / monster_ai.turn_step_speed (2.0), at least one
+// accumulating rule: speed / ai.turn_step_speed (2.0), at least one
 // tile and at most four, ending where the monster can strike. Each row runs
 // real monster passes and counts the tiles crossed per pass (pathing is
 // four-directional, so one step is one tile of Manhattan distance).

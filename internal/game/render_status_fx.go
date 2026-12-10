@@ -5,11 +5,12 @@ import (
 	"math"
 	"strings"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // These visuals describe existing states, not a second status/timer registry.
@@ -151,7 +152,7 @@ func (g *MMGame) partyStatusVisuals(m *character.MMCharacter) statusVisuals {
 		return 0
 	}
 	// Death and eradication are states: the card darkens, nothing animates.
-	if m.HasCondition(character.ConditionDead) || m.HasCondition(character.ConditionEradicated) {
+	if m.IsGone() {
 		return 0
 	}
 	var v statusVisuals
@@ -204,7 +205,7 @@ func (g *MMGame) partyConditionNames(m *character.MMCharacter) (full, short []st
 			add(key, false)
 		}
 	}
-	gone := m.HasCondition(character.ConditionDead) || m.HasCondition(character.ConditionEradicated)
+	gone := m.IsGone()
 	if g.partyRooted() && !gone {
 		add("root", true)
 	}

@@ -29,10 +29,10 @@ func TestDayNightPhaseBoundaries(t *testing.T) {
 }
 
 func TestDayNightFracWrapsCycle(t *testing.T) {
-	g := &MMGame{config: &config.Config{}}
+	g := &MMGame{config: &config.Config{DayNight: config.DayNightConfig{HalfCycleSeconds: 420}}}
 	cycle := g.dayNightCycleFrames()
-	if cycle != 2*7*60*config.GetTargetTPS() {
-		t.Fatalf("default cycle = %d frames", cycle)
+	if cycle != 2*420*config.GetTargetTPS() {
+		t.Fatalf("cycle = %d frames", cycle)
 	}
 	g.dayNightFrames = cycle + cycle/2
 	if got := g.dayNightFrac(); math.Abs(got-0.5) > 1e-9 {

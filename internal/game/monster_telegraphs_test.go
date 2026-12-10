@@ -17,6 +17,55 @@ import (
 	"ugataima/internal/world"
 )
 
+// A slowed hero keeps the hinder share of every turn's actions as a rate that
+// accumulates between turns, and the banked fraction survives a save.
+func TestTurnBasedSlowAccumulatesAcrossTurnsAndSaves(t *testing.T) {
+	g, _ := newSpecialsTestGame(t)
+	g.turnBasedMode, g.currentTurn = true, 0
+	hero := g.party.Members[0]
+	gun, err := items.TryCreateWeaponFromYAML("suppressor_gun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hero.Equipment[items.SlotMainHand] = gun
+	for _, member := range g.party.Members {
+		member.Speed = -1000
+	}
+	g.startPartyTurn()
+	full := hero.ActionsRemaining
+	keep := config.HinderKeepPercent()
+	if full < 2 || keep <= 0 || keep >= 100 {
+		t.Fatalf("fixture: unslowed actions = %d, keep = %d%%; the rule needs 2+ actions and a partial share", full, keep)
+	}
+	const turns = 8
+	slowTurn := func() int {
+		g.partyHinder.Slow.Arm(turns*config.CombatRoundSeconds, g.config.GetTPS())
+		g.startPartyTurn()
+		return hero.ActionsRemaining
+	}
+	var grants []int
+	total := 0
+	for i := range turns {
+		if i == 1 {
+			// A save after the first turn: the banked fraction rides the character record.
+			saved := buildCharacterSave(hero)
+			if hero.TBSlowActionCarry == 0 || restoreCharacterSave(saved).TBSlowActionCarry != hero.TBSlowActionCarry {
+				t.Fatalf("carry %v did not survive the save (grants so far %v)", hero.TBSlowActionCarry, grants)
+			}
+		}
+		n := slowTurn()
+		if n < 1 || n > full {
+			t.Fatalf("turn %d granted %d, want 1..%d", i, n, full)
+		}
+		grants = append(grants, n)
+		total += n
+	}
+	// Over the run the hero acts at the kept share, within one action.
+	if want := float64(turns*full*keep) / 100; math.Abs(float64(total)-want) > 1 {
+		t.Fatalf("slowed grants %v total %d, want about %.2f (%d%% of %d x %d turns)", grants, total, want, keep, full, turns)
+	}
+}
+
 func TestSolsticeSlowActionFloorAndRecovery(t *testing.T) {
 	g, _ := newSpecialsTestGame(t)
 	g.turnBasedMode, g.currentTurn = true, 0
@@ -442,7 +491,7 @@ func TestSolsticeTelegraphSaveRestore(t *testing.T) {
 	}
 	m := g.world.Monsters[0]
 	id := m.ID
-	m.Telegraph = monster.TelegraphState{Warning: framesClock(56), Cooldown: framesClock(140), Remaining: framesClock(90), Tiles: [][2]int{{3, 4}, {3, 5}}, Origin: [2]int{3, 3}, Direction: [2]int{0, 1}, TargetID: "original-target", Carry: .4}
+	m.Telegraph = monster.TelegraphState{Warning: framesClock(56), Cooldown: framesClock(140), Remaining: framesClock(90), Tiles: [][2]int{{3, 4}, {3, 5}}, Origin: [2]int{3, 3}, Direction: [2]int{0, 1}, TargetID: "original-target", Carry: .4, PulseCarry: .25}
 	want := m.Telegraph.Clone()
 	g.partyHinder = PartyHinderState{Slow: framesClock(225), Recovery: framesClock(585)}
 	hinder := g.partyHinder

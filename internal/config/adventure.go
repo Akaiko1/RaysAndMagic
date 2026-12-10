@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	damagecalc "ugataima/internal/damage"
 )
 
 // AdventureConfig describes closed, calendar-owned visits and authored terrain.
@@ -203,8 +204,9 @@ func (a *AdventureConfig) Control(id string) *EnvironmentControl {
 	return nil
 }
 func (c *MapConfigs) ValidateAdventures() error {
+	physical := damagecalc.Physical.String()
 	validSchool := func(s string) bool {
-		return s == "physical" || s == "fire" || s == "water" || s == "earth" || s == "air"
+		return s == physical || s == "fire" || s == "water" || s == "earth" || s == "air"
 	}
 	for key, m := range c.Maps {
 		a := m.Adventure
@@ -218,7 +220,7 @@ func (c *MapConfigs) ValidateAdventures() error {
 		if a.ResetDays > 0 && a.Boss == nil {
 			return fail("reset_days requires a boss to start the cooldown")
 		}
-		if a.OpeningOwned && (m.RespawnDays != 0 || !validSchool(a.Element) || a.Element == "physical") {
+		if a.OpeningOwned && (m.RespawnDays != 0 || !validSchool(a.Element) || a.Element == physical) {
 			return fail("opening ownership requires an elemental school and excludes respawn_days")
 		}
 		if s := a.Schedule; s != nil {

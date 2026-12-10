@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	"ugataima/internal/config"
+	"ugataima/internal/items"
 	"ugataima/internal/mathutil"
 )
 
@@ -14,10 +15,9 @@ type TickScaler interface{ ScaleTicks(k float64) }
 var tickScalerType = reflect.TypeFor[TickScaler]()
 
 // ScaleTicks keeps the clock's seconds at a tick rate k times the old one:
-// frames and the frames-per-turn rate scale, turns stay.
-func (c *DualClock) ScaleTicks(k float64) {
-	c.Frames, c.Rate = mathutil.ScaleCount(c.Frames, k), mathutil.ScaleCount(c.Rate, k)
-}
+// frames and the frames-per-turn rate scale, turns stay. One rule with the
+// clock's items-side shape.
+func (c *DualClock) ScaleTicks(k float64) { (*items.RoundClock)(c).ScaleTicks(k) }
 
 // RescaleSaved brings the frame counts in decoded save data v (a pointer) from
 // writtenAt, the tick rate it was stamped with (0 or less: a file from before

@@ -1,0 +1,96 @@
+package game
+
+import (
+	"image/color"
+	"math"
+
+	"ugataima/internal/config"
+	"ugataima/internal/graphics"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+// sealDesignSize is the square every seal is authored on: a dark disc of
+// radius 5.8 around the centre, a thin rim at 5.1, the picture inside.
+const sealDesignSize = 12
+
+// sealPen draws a seal at any size: offsets and widths are in design units
+// around the centre (x, y); k is the drawn size over sealDesignSize.
+type sealPen struct {
+	dst     *ebiten.Image
+	x, y, k float32
+}
+
+// newSealPen fits the design square to box (UI units of dst).
+func newSealPen(dst *ebiten.Image, box layoutRect) sealPen {
+	return sealPen{dst, float32(box.x) + float32(box.w)/2, float32(box.y) + float32(box.h)/2, float32(min(box.w, box.h)) / sealDesignSize}
+}
+
+// sealPenAt fits the design disc to a round badge of radius around (cx, cy).
+func sealPenAt(dst *ebiten.Image, cx, cy, radius float32) sealPen {
+	return sealPen{dst, cx, cy, radius * 2 / sealDesignSize}
+}
+
+func (p sealPen) disc(dx, dy, r float32, c color.Color) {
+	uiFillCircle(p.dst, p.x+dx*p.k, p.y+dy*p.k, r*p.k, c, true)
+}
+
+func (p sealPen) ring(dx, dy, r, w float32, c color.Color) {
+	uiStrokeCircle(p.dst, p.x+dx*p.k, p.y+dy*p.k, r*p.k, w*p.k, c, true)
+}
+
+// arc strokes a circle of radius r around (dx, dy) from angle a0 to a1
+// (radians, clockwise from +x).
+func (p sealPen) arc(dx, dy, r, a0, a1, w float32, c color.Color) {
+	var path vector.Path
+	path.Arc(p.x+dx*p.k, p.y+dy*p.k, r*p.k, a0, a1, vector.Clockwise)
+	op := &vector.DrawPathOptions{AntiAlias: true, ColorScale: colorScaleRGBA(c.RGBA())}
+	uiStrokePath(p.dst, &path, &vector.StrokeOptions{Width: w * p.k}, op)
+}
+
+// sealSlate is the neutral ground of a seal whose rim carries its colour.
+var sealSlate = color.NRGBA{14, 16, 20, 242}
+
+// backing is a seal's ground: a dark disc and a thin rim of its colour.
+func (p sealPen) backing(fill, rim color.Color) {
+	p.disc(0, 0, 5.8, fill)
+	p.ring(0, 0, 5.1, .8, rim)
+}
+
+// glyphSeal sets a sprite glyph (nil: none) on a slate backing rimmed in
+// rim, inset a sixth of the seal on each side: personal spell seals and
+// sprite head badges.
+func (p sealPen) glyphSeal(glyph *ebiten.Image, rim color.Color) {
+	p.backing(sealSlate, rim)
+	if glyph != nil {
+		uiDrawImageScaled(p.dst, glyph, float64(p.x-4*p.k), float64(p.y-4*p.k), float64(8*p.k), float64(8*p.k), nil)
+	}
+}
+
+// stackSeal sets key's row of assets/stack_badges.yaml: its picture on a
+// seal rimmed in its colour, for hero seals and monster head badges alike.
+func (p sealPen) stackSeal(sprites *graphics.SpriteManager, key string) {
+	badge := config.StackBadgeFor(key)
+	p.glyphSeal(sprites.GetSprite(badge.Sprite), badge.RimColor())
+}
+
+// drawJudgmentArc runs the judgment weight round the rim, clockwise from the
+// top, in the dying-HP red; the ring closes when the verdict falls.
+func drawJudgmentArc(p sealPen, pct int) {
+	if pct <= 0 {
+		return
+	}
+	top := -math.Pi / 2
+	p.arc(0, 0, 5.1, float32(top), float32(top+2*math.Pi*float64(min(pct, 100))/100), 1, logDyingHP)
+}
+
+// drawSealOverflow is the "+N" seal: two empty seals stacked behind a third.
+func drawSealOverflow(p sealPen) {
+	rim := color.NRGBA{150, 120, 72, 255}
+	for _, d := range []float32{1.4, .7} {
+		p.disc(d, d, 5.8, color.NRGBA{14, 12, 9, 235})
+		p.ring(d, d, 5.1, .8, rim)
+	}
+	p.backing(sealSlate, rim)
+}

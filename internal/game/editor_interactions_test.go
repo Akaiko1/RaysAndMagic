@@ -122,7 +122,7 @@ func TestEditorBossMechanicsRuntimeAndSave(t *testing.T) {
 						g.combat.strikeMonsterFor(attacker, boss, monsterCharacterHit{Parts: damagecalc.Parts{Normal: 10}, DamageType: "physical", GrazesDodge: true}, nil, false)
 						want = 10
 						if stage.dodge == 100 {
-							want = 10 * character.WeaponGMDodgeGrazePct / 100
+							want = 10 * config.Skills().WeaponMastery.GrandmasterDodgeGrazePct / 100
 						}
 						if before-boss.HitPoints != want {
 							t.Fatalf("reload=%v: grazing attack dealt %d, want %d", reload, before-boss.HitPoints, want)

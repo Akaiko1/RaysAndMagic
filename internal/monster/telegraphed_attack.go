@@ -120,15 +120,18 @@ func (a *TelegraphedAttack) validate() error {
 // TelegraphState retains the exact announced tiles across saving and mode
 // changes. TargetID empty means the party; it never retargets on release.
 type TelegraphState struct {
-	Carry     float64          `json:"carry,omitempty"`
-	Cooldown  status.DualClock `json:"cooldown_clock,omitzero"`
-	Warning   status.DualClock `json:"warning_clock,omitzero"`
-	Remaining status.DualClock `json:"remaining_clock,omitzero"` // the lingering field
-	Tiles     [][2]int         `json:"tiles,omitempty"`
-	Origin    [2]int           `json:"origin,omitempty"`
-	Direction [2]int           `json:"direction,omitempty"`
-	TargetID  string           `json:"target_id,omitempty"`
-	Released  bool             `json:"released,omitempty"`
+	// Carry is field damage earned on a monster target and not yet landed;
+	// PulseCarry the part of a second since the field's last pulse.
+	Carry      float64          `json:"carry,omitempty"`
+	PulseCarry float64          `json:"pulse_carry,omitempty"`
+	Cooldown   status.DualClock `json:"cooldown_clock,omitzero"`
+	Warning    status.DualClock `json:"warning_clock,omitzero"`
+	Remaining  status.DualClock `json:"remaining_clock,omitzero"` // the lingering field
+	Tiles      [][2]int         `json:"tiles,omitempty"`
+	Origin     [2]int           `json:"origin,omitempty"`
+	Direction  [2]int           `json:"direction,omitempty"`
+	TargetID   string           `json:"target_id,omitempty"`
+	Released   bool             `json:"released,omitempty"`
 	// Legacy saves: the part of each span left.
 	LegacyCooldown  float64 `json:"cooldown,omitempty"`
 	LegacyWarning   float64 `json:"warning,omitempty"`

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/status"
 )
@@ -278,7 +279,7 @@ func TestAutomaticDrinkingAvailableToEveryClass(t *testing.T) {
 					g.party.Inventory = []items.Item{potion}
 					bonus := 0
 					if ch.HasSkill(character.SkillFieldMedicine) {
-						bonus = character.FieldMedicineRestorePct(ch.SkillTier(character.SkillFieldMedicine))
+						bonus = config.Skills().FieldMedicine.RestorePct.At(ch.SkillTier(character.SkillFieldMedicine))
 					}
 					stat := ch.GetEffectiveEndurance()
 					if mana {
@@ -291,9 +292,9 @@ func TestAutomaticDrinkingAvailableToEveryClass(t *testing.T) {
 					flat := 0
 					if ch.Class == character.ClassAlchemist && ch.HasSkill(character.SkillPharmacology) {
 						if mana {
-							bonus += character.PharmacologySP(ch.SkillTier(character.SkillPharmacology))
+							bonus += config.Skills().Pharmacology.SP.At(ch.SkillTier(character.SkillPharmacology))
 						} else {
-							bonus += character.PharmacologyHP(ch.SkillTier(character.SkillPharmacology))
+							bonus += config.Skills().Pharmacology.HP.At(ch.SkillTier(character.SkillPharmacology))
 							flat = ch.GetEffectiveIntellect() / 3
 						}
 					}

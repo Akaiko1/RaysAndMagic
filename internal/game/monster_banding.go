@@ -5,17 +5,8 @@ import (
 	"slices"
 	"sort"
 
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
-)
-
-const (
-	// bandBindDistTiles: compatible calm mobs within this distance form a band.
-	// Kept near one tile so a band forms when a mob actually wanders into another
-	// (opportunistic), not by magnetically yanking distant mobs together.
-	bandBindDistTiles = 0.85
-	// maxBandStackCount caps one calm visual/position band. Extra nearby mobs
-	// stay separate instead of being pulled into the band.
-	maxBandStackCount = 3
 )
 
 // isCalmBander reports whether a banding monster is in a calm (non-aggro) state
@@ -34,7 +25,7 @@ type monsterBandGroup struct {
 //   - existing bands stay bands and may recruit only solo same-key calm mobs;
 //   - existing band + existing band never merges;
 //   - solo calm mobs may form new bands with other solo calm mobs;
-//   - each band caps at maxBandStackCount.
+//   - each band caps at ai.band_max_members.
 //
 // TakeDamage makes the struck mob non-calm and records a fresh hit. Next tick
 // its existing band scatters and eligible peers join the leashed fight.
@@ -62,7 +53,7 @@ func (gl *GameLoop) updateMonsterBands() {
 	}
 
 	tile := float64(gl.game.config.GetTileSize())
-	bindDistSq := (bandBindDistTiles * tile) * (bandBindDistTiles * tile)
+	bindDistSq := (config.Balance().AI.BandBindDistanceTiles * tile) * (config.Balance().AI.BandBindDistanceTiles * tile)
 
 	banders := gl.bandersBuf[:0]
 	existing := map[int][]*monster.Monster3D{}
@@ -141,12 +132,12 @@ func (gl *GameLoop) updateMonsterBands() {
 		// Keep the stable leader first (and safe from the overflow trim) so the
 		// band's snap position doesn't jump when a lower-ID mob is in the group.
 		hoistBandLeader(calm)
-		if len(calm) > maxBandStackCount {
-			for _, m := range calm[maxBandStackCount:] {
+		if len(calm) > config.Balance().AI.BandMaxMembers {
+			for _, m := range calm[config.Balance().AI.BandMaxMembers:] {
 				leaveBand(m)
 				singles = append(singles, m)
 			}
-			calm = calm[:maxBandStackCount]
+			calm = calm[:config.Balance().AI.BandMaxMembers]
 		}
 		bands = append(bands, monsterBandGroup{id: id, members: calm})
 	}
@@ -170,7 +161,7 @@ func (gl *GameLoop) updateMonsterBands() {
 	usedSingles := gl.bandUsedSingles
 	for bi := range bands {
 		band := &bands[bi]
-		for len(band.members) < maxBandStackCount {
+		for len(band.members) < config.Balance().AI.BandMaxMembers {
 			next := firstRecruitableSingle(band.members, singles, usedSingles, bindDistSq)
 			if next == nil {
 				break
@@ -188,8 +179,8 @@ func (gl *GameLoop) updateMonsterBands() {
 		}
 	}
 	for _, group := range gl.soloBandClusters(remainingSingles, bindDistSq) {
-		for start := 0; start < len(group); start += maxBandStackCount {
-			end := start + maxBandStackCount
+		for start := 0; start < len(group); start += config.Balance().AI.BandMaxMembers {
+			end := start + config.Balance().AI.BandMaxMembers
 			if end > len(group) {
 				end = len(group)
 			}
@@ -313,8 +304,7 @@ func (gl *GameLoop) soloBandClusters(singles []*monster.Monster3D, bindDistSq fl
 }
 
 func (gl *GameLoop) stackMonsterBand(id int, band []*monster.Monster3D) {
-	var storage [maxBandStackCount]*monster.Monster3D
-	mobile := storage[:0]
+	mobile := gl.bandStackBuf[:0] // the caller's slice stays as it was
 	for _, m := range band {
 		// A slowed follower must walk at its own speed, not ride the leader.
 		if gl.game.monsterMovementHeld(m) || m.ActiveSlowPct() > 0 {
@@ -323,6 +313,7 @@ func (gl *GameLoop) stackMonsterBand(id int, band []*monster.Monster3D) {
 		}
 		mobile = append(mobile, m)
 	}
+	gl.bandStackBuf = mobile
 	band = mobile
 	if len(band) < 2 {
 		for _, m := range band {
@@ -382,7 +373,6 @@ func (gl *GameLoop) scatterBand(members, group []*monster.Monster3D, tile float6
 			used[[2]int{TileIndex(m.X, tile), TileIndex(m.Y, tile)}] = true
 		}
 	}
-	ri := 0
 	for _, m := range members {
 		gl.game.releaseMonsterAttackPost(m)
 		gl.engageBandMemberOnScatter(m, wasHit, gl.bandMemberSeesParty(m))
@@ -390,21 +380,8 @@ func (gl *GameLoop) scatterBand(members, group []*monster.Monster3D, tile float6
 		if gl.game.monsterMovementHeld(m) {
 			continue
 		}
-		for ri < len(bandScatterRing) {
-			d := bandScatterRing[ri]
-			ri++
-			key := [2]int{ctx + d[0], cty + d[1]}
-			if used[key] {
-				continue
-			}
-			nx, ny := TileCenterFromTile(key[0], key[1], tile)
-			if gl.game.collisionSystem.CanMoveToWithTileOverrides(m.ID, nx, ny, m.WalkableTileOverrides, m.Flying) {
-				used[key] = true
-				gl.game.placeMonster(m, nx, ny)
-				break
-			}
-		}
 		// No free tile found -> the mob still engages from where it stands.
+		gl.game.scatterMonsterToFreeTile(m, ctx, cty, tile, used)
 	}
 }
 
@@ -435,6 +412,6 @@ func (gl *GameLoop) engageBandMemberOnScatter(m *monster.Monster3D, wasHit, sawP
 	if wasHit {
 		gl.game.answerBandAlarm(m, true, true)
 	} else if sawParty && m.CanPursueParty(gl.game.camera.X, gl.game.camera.Y) && m.CurrentAIBehavior().Caps().AnswersBand {
-		m.BeginPlayerEngagement()
+		m.JoinPlayerFight()
 	}
 }

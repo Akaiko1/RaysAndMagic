@@ -44,15 +44,6 @@ func (g *MMGame) recomputeStatBonuses() {
 	g.applyPartyStatBonuses()
 }
 
-// tickStatBuffs spends a real-time frame of every active stat buff; a
-// turn-based round is spent at the party turn. Called once per frame next to
-// tickCombatBuffs.
-func (g *MMGame) tickStatBuffs() {
-	if !g.turnBasedMode {
-		g.advanceStatBuffs(false)
-	}
-}
-
 // advanceStatBuffs spends one tick of every stat buff, refreshes its HUD
 // status, and drops expired ones (re-deriving the aggregate).
 func (g *MMGame) advanceStatBuffs(turn bool) {

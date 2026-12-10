@@ -237,7 +237,7 @@ func TestStatusClockProvidenceCalendar(t *testing.T) {
 					}
 					g.advanceDayNightToPhase(false)
 					g.finishDayNightSkipImmediately()
-					g.tickPartyBuffsTurn()
+					g.tickPartyBuffs(true)
 					left := 0
 					if b, ok := g.statBuffByID(string(id)); ok {
 						left = b.Clock.Frames
@@ -259,7 +259,7 @@ func TestStatusClockProvidenceCalendar(t *testing.T) {
 // save's RT frames since a payout become the same part of the period;
 // malformed ones are dropped.
 func TestStatusClockRegenSaveProgress(t *testing.T) {
-	calm := config.RegenerationSeconds * config.GetTargetTPS()
+	calm := config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS()
 	for _, reserve := range []bool{false, true} {
 		for _, tc := range []struct {
 			sp, hp   int // frames left
@@ -563,7 +563,7 @@ func TestLegacyTurnBasedRegenRounds(t *testing.T) {
 		wantHP int // TB turns left; 0 = no progress, the period starts fresh
 	}{
 		{"both counts", func() *int { n := 0; return &n }(), 0},
-		{"one shared count", nil, config.RegenerationRounds - 2},
+		{"one shared count", nil, config.Balance().Tempo.Regeneration.Rounds - 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, _, wm := clockSaveFixture(t)
@@ -574,8 +574,8 @@ func TestLegacyTurnBasedRegenRounds(t *testing.T) {
 			save.LegacyTBSPRegenRounds, save.LegacyTBHPRegenRounds = 2, tc.hp
 			g.restoreSavedParty(&save)
 			c := g.party.Members[0]
-			if c.SPRegen.Turns != config.RegenerationRounds-2 || c.HPRegen.Turns != tc.wantHP {
-				t.Fatalf("periods SP %+v HP %+v, want %d and %d turns left", c.SPRegen, c.HPRegen, config.RegenerationRounds-2, tc.wantHP)
+			if c.SPRegen.Turns != config.Balance().Tempo.Regeneration.Rounds-2 || c.HPRegen.Turns != tc.wantHP {
+				t.Fatalf("periods SP %+v HP %+v, want %d and %d turns left", c.SPRegen, c.HPRegen, config.Balance().Tempo.Regeneration.Rounds-2, tc.wantHP)
 			}
 		})
 	}

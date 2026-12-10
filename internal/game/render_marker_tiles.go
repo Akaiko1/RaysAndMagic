@@ -73,7 +73,7 @@ func (r *Renderer) drawTeleporterTileFx(screen *ebiten.Image) {
 		// tile's glow when the camera can't see its centre.
 		cx := (float64(tp.tx) + 0.5) * ts
 		cy := (float64(tp.ty) + 0.5) * ts
-		if r.game.collisionSystem != nil && !r.game.collisionSystem.CheckLineOfSight(camX, camY, cx, cy) {
+		if !r.game.sightLineClear(camX, camY, cx, cy) {
 			continue
 		}
 		for gy := 0; gy < teleporterGrid; gy++ {

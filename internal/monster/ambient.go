@@ -129,7 +129,7 @@ func (m *Monster3D) stepAmbientPath(checker CollisionChecker, goal TileCoord, tu
 		return false
 	}
 	nx, ny := m.tileToWorldCenter(x, y)
-	if !checker.CanMoveToWithTileOverrides(m.ID, nx, ny, m.WalkableTileOverrides, m.Flying) {
+	if !m.CanStandAt(checker, nx, ny) {
 		return false
 	}
 	m.X, m.Y = nx, ny

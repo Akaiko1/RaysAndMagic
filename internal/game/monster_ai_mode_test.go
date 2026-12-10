@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"ugataima/internal/config"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -75,7 +76,7 @@ func TestNonHostileBehaviorClearsStaleCombatInBothModes(t *testing.T) {
 			name: "pacified",
 			apply: func(m *monsterPkg.Monster3D, tps int) {
 				m.Pacified = true
-				m.PacifiedClock = framesClock(turnBasedPeriodicEffectFrames(tps) + 1)
+				m.PacifiedClock = framesClock(config.RoundFrames(1, tps) + 1)
 			},
 		},
 		{

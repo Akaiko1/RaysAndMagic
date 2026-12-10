@@ -22,7 +22,7 @@ func TestEcologyAuthoredRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, merged := range []bool{false, true} {
-		cfg.World.OpenWorld = &merged
+		cfg.World.OpenWorld = merged
 		world.GlobalTileManager = world.NewTileManager(cfg.Graphics.SizeClasses)
 		if err := world.GlobalTileManager.LoadTileConfig("assets/tiles.yaml"); err != nil {
 			t.Fatal(err)

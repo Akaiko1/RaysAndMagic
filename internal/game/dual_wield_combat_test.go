@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -292,9 +293,9 @@ func TestConsumeSelectedCharWeaponAction_FlipsCursorEachSwing(t *testing.T) {
 	}
 }
 
-// TestIronBodyAddsFlatACPerTierIncludingNovice verifies (tier+1)*AC - the
-// Novice-included idiom (unlike Bodybuilding/ArmsMaster, which are zero at
-// Novice) - since a Monk has no armor slots to fall back on.
+// TestIronBodyAddsFlatACPerTierIncludingNovice verifies the iron_body ladder
+// already pays at Novice (unlike Bodybuilding/ArmsMaster, which are zero
+// there), since a Monk has no armor slots to fall back on.
 func TestIronBodyAddsFlatACPerTierIncludingNovice(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	member := cs.game.party.Members[0]
@@ -303,13 +304,13 @@ func TestIronBodyAddsFlatACPerTierIncludingNovice(t *testing.T) {
 	base := cs.CalculateTotalArmorClass(member)
 
 	member.Skills[character.SkillIronBody] = &character.Skill{Mastery: character.MasteryNovice}
-	if got, want := cs.CalculateTotalArmorClass(member), base+character.IronBodyACPerTier; got != want {
-		t.Errorf("Iron Body Novice AC = %d, want %d (base %d + %d)", got, want, base, character.IronBodyACPerTier)
+	if got, want := cs.CalculateTotalArmorClass(member), base+config.Skills().IronBody.ArmorClass[0]; got != want {
+		t.Errorf("Iron Body Novice AC = %d, want %d (base %d + %d)", got, want, base, config.Skills().IronBody.ArmorClass[0])
 	}
 
 	member.Skills[character.SkillIronBody].Mastery = character.MasteryGrandMaster
-	if got, want := cs.CalculateTotalArmorClass(member), base+4*character.IronBodyACPerTier; got != want {
-		t.Errorf("Iron Body Grandmaster AC = %d, want %d (base %d + %d)", got, want, base, 4*character.IronBodyACPerTier)
+	if got, want := cs.CalculateTotalArmorClass(member), base+config.Skills().IronBody.ArmorClass[3]; got != want {
+		t.Errorf("Iron Body Grandmaster AC = %d, want %d (base %d + %d)", got, want, base, config.Skills().IronBody.ArmorClass[3])
 	}
 }
 
@@ -326,8 +327,8 @@ func TestIronBodyGrandmasterAddsPerfectDodge(t *testing.T) {
 	}
 
 	member.Skills[character.SkillIronBody].Mastery = character.MasteryGrandMaster
-	if _, got := cs.RollPerfectDodge(member); got != character.IronBodyGMDodgeBonus {
-		t.Fatalf("Iron Body Grandmaster dodge = %d, want %d", got, character.IronBodyGMDodgeBonus)
+	if _, got := cs.RollPerfectDodge(member); got != config.Skills().IronBody.GrandmasterDodgePct {
+		t.Fatalf("Iron Body Grandmaster dodge = %d, want %d", got, config.Skills().IronBody.GrandmasterDodgePct)
 	}
 }
 
@@ -374,11 +375,11 @@ func TestSpiritualTrainingChanceFormula(t *testing.T) {
 	}
 
 	member.Skills[character.SkillSpiritualTraining] = &character.Skill{Mastery: character.MasteryNovice}
-	if got, want := spiritualTrainingChancePct(member), character.SpiritualTrainingProcPctPerTier; got != want {
+	if got, want := spiritualTrainingChancePct(member), config.Skills().SpiritualTraining.ProcPct[0]; got != want {
 		t.Errorf("Novice chance = %d, want %d", got, want)
 	}
 	member.Skills[character.SkillSpiritualTraining].Mastery = character.MasteryGrandMaster
-	if got, want := spiritualTrainingChancePct(member), 4*character.SpiritualTrainingProcPctPerTier; got != want {
+	if got, want := spiritualTrainingChancePct(member), config.Skills().SpiritualTraining.ProcPct[3]; got != want {
 		t.Errorf("Grandmaster chance = %d, want %d", got, want)
 	}
 }

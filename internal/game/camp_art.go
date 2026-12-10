@@ -411,7 +411,7 @@ func campCover(a *campPartyArt, w, h, iw, ih int, maxTopCrop float64) (x, y, dw,
 	}
 	dw, dh = float64(iw)*scale, float64(ih)*scale
 	if dh >= fh {
-		y = -min((dh-fh)/2, dh*campTopCrop(maxTopCrop))
+		y = -min((dh-fh)/2, dh*maxTopCrop)
 	} else {
 		y = (fh - dh) / 2
 	}

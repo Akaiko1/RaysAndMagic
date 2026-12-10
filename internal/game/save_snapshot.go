@@ -519,6 +519,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		VictoryAcknowledged:         g.victoryAcknowledged,
 		StashTransferID:             g.pendingStashTransferID,
 		TurnBasedTurnSuspended:      g.turnBasedTurnSuspended,
+		FightAggroAnswered:          g.fightAggroAnswered,
 		CurrentTurn:                 g.currentTurn,
 		PartyRoot:                   g.partyRoot,
 		PartyHinder:                 g.partyHinder,

@@ -9,6 +9,7 @@ ignored by runtime loaders, so successful parsing alone does not prove it works.
 
 | Term | Meaning |
 | --- | --- |
+| AI | Artificial intelligence: the rules a monster decides by. |
 | AoE | Area of effect: a spell or attack that hits every target in an area. |
 | ASCII | American Standard Code for Information Interchange: the plain character set all game text uses. |
 | HP | Hit points. |
@@ -256,22 +257,46 @@ Loose items show requirements without claiming an active bonus. Skill effects
 and detailed calculations belong in the shared tooltip producers, not in a
 separate README balance table.
 
-## Regular skill balance
+## Engine and presentation settings: config.yaml
 
-Regular skills, including Ballistics, Field Medicine, Designate Target and
-Overwatch, share `internal/character/catalog.go` for mastery tables and tooltip
-calculations. These four skills use the ordinary `SkillType` model; they do not
-form a separate tactical configuration category. Their former YAML tables were
-moved into the existing regular-skill catalog to keep that model consistent.
-Changing these tables requires a rebuild. Content such as weapons, spells,
-monsters and class skill access remains YAML-driven and validated at load time.
+[config.yaml](../config.yaml) sets every key the `Config` struct declares; a
+key is optional only when its field is tagged `omitempty`. A missing key, or
+one left without a value, stops the boot with the file and its path, so no
+value in code stands in for a loaded setting (`strictyaml.DecodeComplete`,
+`TestConfigKeysAreRequired`). A new setting goes into config.yaml in the same
+change as its field.
 
-Overwatch reacts to enemy attacks at half its movement reaction chance.
-Ballistics' bow/blaster critical chance bonus uses the same mastery table as its
-tooltip in [the skill catalog](../internal/character/catalog.go).
+## Rule numbers: balance.yaml
+
+Numbers that belong to a rule and not to one item, spell or monster live in
+[assets/balance.yaml](../assets/balance.yaml): monster AI timers, speeds,
+pursuit and flee rules, ally and guard distances,
+pathfinding margins, boss thresholds, regeneration and cooldown tempo, the
+buff resistance cap, the critical multiplier, the armor curve and the types
+immune to disintegrate. Each key has a comment in the
+file. Every key is required: a missing, zero or out-of-range value stops the
+boot with the file and the key named (`internal/config/balance.go`). The file
+is also built into the binary, so tests and tools run without the asset
+directory; `TestShippedBalanceLoads` checks that the two copies match.
+Values of one monster stay in its entry in `assets/monsters.yaml`.
+
+## Skill numbers: skills.yaml
+
+Every number a skill adds lives in [assets/skills.yaml](../assets/skills.yaml),
+one section per skill key from the class kits in `config.yaml`, for every class
+and race alike: per-tier bonuses, Grandmaster extras and the four-step mastery
+ladders (Novice, Expert, Master, Grandmaster). `weapon_mastery`,
+`armor_mastery` and `magic_mastery` hold the rules every weapon, armor and
+magic school skill shares. Combat, the skill reference and the editor read the
+same keys through `config.Skills()`. Every key is required; a missing value, a
+ladder that is not four rising values, or an unknown key stops the boot with
+the file and the key named (`internal/config/skills.go`). The file is also
+built into the binary; `TestShippedSkillsLoad` checks that the two copies
+match. `alchemy.yield` also fixes the recipe families `alchemy_recipes.yaml`
+may use.
 
 Automatic drinking is a party-wide mechanic configured by
 `characters.auto_drink` in `config.yaml` (`threshold_pct`, `interval_seconds`).
 Field Medicine improves both manual and automatic potion recovery through the
-same catalog used by the skill description; it does not enable automatic use
+same `field_medicine` ladder as the skill description; it does not enable automatic use
 or restrict it to Snipers.

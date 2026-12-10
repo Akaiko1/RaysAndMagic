@@ -2489,8 +2489,7 @@ func (g *MMGame) wallStickPose(npcX, npcY float64) (x, y, yaw float64, ok bool) 
 		return 0, 0, 0, false
 	}
 	ts := float64(g.config.GetTileSize())
-	cx := (math.Floor(npcX/ts) + 0.5) * ts
-	cy := (math.Floor(npcY/ts) + 0.5) * ts
+	cx, cy := TileCenter(npcX, ts), TileCenter(npcY, ts)
 	const off = 0.5 // flush against the wall face (the player's collision stops them short, so they never pass the plane)
 	// dx,dy = neighbour direction; yaw = slab long axis (runs ALONG the wall).
 	for _, d := range [4]struct {

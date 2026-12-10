@@ -27,8 +27,7 @@ func (g *MMGame) buildingPose(npc *character.NPC) (x, y, yaw float64, ok bool) {
 		return 0, 0, 0, false
 	}
 	ts := float64(g.config.GetTileSize())
-	cx := (math.Floor(npc.X/ts) + 0.5) * ts
-	cy := (math.Floor(npc.Y/ts) + 0.5) * ts
+	cx, cy := TileCenter(npc.X, ts), TileCenter(npc.Y, ts)
 	dx, dy := g.buildingWallOffset(npc)
 	cx, cy = cx+dx, cy+dy
 	// w|n appear only at runtime, when the open-world stitcher rotates a
@@ -76,8 +75,7 @@ func (g *MMGame) buildingWallOffset(npc *character.NPC) (float64, float64) {
 // buildingFootprintTiles lists the world-space tile centers the span covers.
 func (g *MMGame) buildingFootprintTiles(npc *character.NPC) [][2]float64 {
 	ts := float64(g.config.GetTileSize())
-	cx := (math.Floor(npc.X/ts) + 0.5) * ts
-	cy := (math.Floor(npc.Y/ts) + 0.5) * ts
+	cx, cy := TileCenter(npc.X, ts), TileCenter(npc.Y, ts)
 	out := make([][2]float64, 0, npc.GridSpanTiles)
 	for i := 0; i < npc.GridSpanTiles; i++ {
 		switch npc.GridSpanDir {
@@ -427,7 +425,7 @@ func (g *MMGame) rallyAggroedAlarms() {
 				continue
 			}
 
-			if !o.CanStartPlayerAggro() || math.Hypot(o.X-g.camera.X, o.Y-g.camera.Y) > g.config.MonsterAI.Pursuit.MaxRadiusTiles*ts {
+			if !o.CanStartPlayerAggro() || math.Hypot(o.X-g.camera.X, o.Y-g.camera.Y) > o.ProvokedLeashPixels() {
 				continue
 			}
 			o.WasAttacked = true

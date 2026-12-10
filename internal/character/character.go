@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"ugataima/internal/mathutil"
 
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
@@ -21,14 +22,6 @@ import (
 const (
 	ManaRegenPersonalityDivisor = 10
 	MaxSPPersonalityDivisor     = 3
-	// MeditationRegenPerTier: extra SP restored per regen tick per Meditation
-	// mastery tier (Novice=0 -> bonus from Expert up), making mana recovery faster.
-	MeditationRegenPerTier = 3
-	// BodybuildingHPPerTier: bonus Max HP per Bodybuilding mastery tier.
-	BodybuildingHPPerTier = 8
-	// BodybuildingGMMaxHPPct: a Grandmaster bodybuilder gets this percent of extra
-	// Max HP (on the pre-bonus base) on top of the flat per-tier amount.
-	BodybuildingGMMaxHPPct = 10
 )
 
 // bodybuildingBonusHP returns the Bodybuilding contribution to Max HP for a
@@ -37,9 +30,9 @@ const (
 // RecalculateMaxStatsKeepingCurrent so the two can't drift.
 func (c *MMCharacter) bodybuildingBonusHP(baseMaxHP int) int {
 	tier := c.SkillTier(SkillBodybuilding)
-	bonus := tier * BodybuildingHPPerTier
+	bonus := config.Skills().Bodybuilding.HPPerTier.At(tier)
 	if tier >= int(MasteryGrandMaster) {
-		bonus += baseMaxHP * BodybuildingGMMaxHPPct / 100
+		bonus += baseMaxHP * config.Skills().Bodybuilding.GrandmasterMaxHPPct / 100
 	}
 	return bonus
 }
@@ -223,6 +216,10 @@ type MMCharacter struct {
 	// mint fresh actions. Persisted through CharacterSave for suspended rounds.
 	TBRoundActionFloor int
 
+	// TBSlowActionCarry is the fraction of an action a slowed hero has banked
+	// between turn-based action grants. Persisted through CharacterSave.
+	TBSlowActionCarry float64
+
 	// RTCooldown is this character's remaining real-time action cooldown in
 	// frames. While > 0 the member is "busy" (grayed in the HUD, skipped by
 	// auto-select); set on each attack/cast from the weapon/spell cooldown and
@@ -244,21 +241,14 @@ type MMCharacter struct {
 	NextTBAttackOffHand bool
 }
 
-// Turn-based party bonus-action thresholds on effective Speed. Single source
-// shared by MMGame.startPartyTurn (mechanic) and the Speed stat tooltip.
-const (
-	SpeedBonusAction1Threshold = 25 // Any living Speed > this -> +1 party bonus action
-	SpeedBonusAction2Threshold = 50 // Any living Speed > this -> +2 party bonus actions
-)
-
 // SpeedBonusActionTier returns how many party-wide bonus action slots this
 // character unlocks if they are the fastest living member this turn.
 func (c *MMCharacter) SpeedBonusActionTier() int {
 	speed := c.GetEffectiveSpeed()
 	switch {
-	case speed > SpeedBonusAction2Threshold:
+	case speed > config.Balance().Tempo.SpeedBonusActionThresholds[1]:
 		return 2
-	case speed > SpeedBonusAction1Threshold:
+	case speed > config.Balance().Tempo.SpeedBonusActionThresholds[0]:
 		return 1
 	default:
 		return 0
@@ -303,6 +293,22 @@ func (c *MMCharacter) AnyWeaponHandReady() bool {
 	return c.IsDualWielding() && c.OffHandRTCooldown <= 0
 }
 
+// Recovering reports whether the hero is still recovering in real time: the
+// main cooldown (spells use it too), or the off-hand's while it holds a weapon.
+func (c *MMCharacter) Recovering() bool {
+	return c != nil && (c.RTCooldown > 0 || c.IsDualWielding() && c.OffHandRTCooldown > 0)
+}
+
+// ArmRecovery starts the hero's real-time recovery after an action; a longer
+// one already running stands. Turn-based actions arm it too, so a Tab switch
+// carries the recovery over.
+func (c *MMCharacter) ArmRecovery(frames int) { c.RTCooldown = max(c.RTCooldown, frames) }
+
+// ArmOffHandRecovery is ArmRecovery for the off-hand weapon's own swing.
+func (c *MMCharacter) ArmOffHandRecovery(frames int) {
+	c.OffHandRTCooldown = max(c.OffHandRTCooldown, frames)
+}
+
 // MainHandArmed reports whether the main hand carries a weapon. Only weapons
 // ever occupy that slot, so its occupancy IS the test - and it can be empty:
 // a caster or an unarmed brawler fights with nothing there.
@@ -320,13 +326,21 @@ func (c *MMCharacter) HasWeaponInEitherHand() bool {
 	return c.MainHandArmed() || c.IsDualWielding()
 }
 
-// CanAct reports whether this character is alive and conscious. It is used for
-// targeting and round bookkeeping; actor-specific gates additionally account
-// for statuses such as stun.
 // IsLiving reports a hero with HP left who is neither dead nor eradicated.
 // Allied spells and shared healing pools target living heroes.
 func (c *MMCharacter) IsLiving() bool {
-	return c != nil && c.HitPoints > 0 && !c.HasCondition(ConditionDead) && !c.HasCondition(ConditionEradicated)
+	return c != nil && c.HitPoints > 0 && !c.IsGone()
+}
+
+// IsGone reports the two life states only a revival ends: dead or eradicated.
+func (c *MMCharacter) IsGone() bool {
+	return c != nil && (c.HasCondition(ConditionDead) || c.HasCondition(ConditionEradicated))
+}
+
+// IsFallen reports a hero a revival can raise: knocked out, at 0 HP or dead,
+// but not eradicated (only Resurrect reaches that).
+func (c *MMCharacter) IsFallen() bool {
+	return c != nil && !c.HasCondition(ConditionEradicated) && (c.IsIncapacitated() || c.HasCondition(ConditionDead))
 }
 
 // Revive is the one return to life: Unconscious and Dead clear (Eradicated
@@ -340,16 +354,11 @@ func (c *MMCharacter) Revive(hp int, eradicated bool) {
 	c.HitPoints = max(c.HitPoints, hp, 1)
 }
 
+// CanAct reports whether this character is alive and conscious. It is used for
+// targeting and round bookkeeping; actor-specific gates additionally account
+// for statuses such as stun.
 func (c *MMCharacter) CanAct() bool {
-	if c == nil || c.HitPoints <= 0 {
-		return false
-	}
-	for _, cond := range c.Conditions {
-		if cond == ConditionUnconscious {
-			return false
-		}
-	}
-	return true
+	return c != nil && !c.IsIncapacitated()
 }
 
 // CanUseCombatAction reports whether this character may be the actor for an
@@ -762,8 +771,8 @@ type PartyClock struct {
 // Optional absorbers reduce pending DoT damage before HP is deducted.
 func (c *MMCharacter) UpdateWithMode(clock PartyClock, absorbDoT ...func(int) int) {
 	// Turn-based mode: regen and poison/burn advance once per party turn
-	// (TickRegen from endPartyTurn, TickPoisonTurn/TickBurnTurn from
-	// startPartyTurn), so deliberating over a move doesn't bleed real-time HP.
+	// (TickRegen from endPartyTurn, TickPoison/TickBurn from startPartyTurn),
+	// so deliberating over a move doesn't bleed real-time HP.
 	if clock.TurnBased {
 		return
 	}
@@ -797,26 +806,26 @@ func (c *MMCharacter) TickStunTurn() {
 	}
 }
 
-// TickPoisonTurn advances poison by one TB round: the round consumes
-// elapsedFrames of duration and deals the damage that span is worth (one tick
-// per second, so a three-second round bites three times). Mirrors
-// monster.TickPoisonTurn; called once per party turn from startPartyTurn.
-// Optional absorbers use the same damage path as UpdateWithMode.
-func (c *MMCharacter) TickPoisonTurn(elapsedFrames, tps int, absorbDoT ...func(int) int) {
-	ticks, expired := status.TickDoT(&c.PoisonFramesRemaining, &c.poisonTickTimer, elapsedFrames, tps)
-	if expired {
-		c.RemoveCondition(ConditionPoisoned)
-	}
-	c.dotDamage(c.dotTickDamage("poison", ticks), absorbDoT...)
+// TickPoison advances poison by elapsedFrames of game time - one frame in
+// real time, a second of a round in turn-based - and deals the damage that
+// span is worth: one tick per second, so a three-second round bites three
+// times. Optional absorbers stand between the tick and the hero's HP.
+func (c *MMCharacter) TickPoison(elapsedFrames, tps int, absorbDoT ...func(int) int) {
+	c.tickDoT(&c.PoisonFramesRemaining, &c.poisonTickTimer, "poison", ConditionPoisoned, elapsedFrames, tps, absorbDoT...)
 }
 
-// TickBurnTurn advances ignite by one TB round, mirroring TickPoisonTurn.
-func (c *MMCharacter) TickBurnTurn(elapsedFrames, tps int, absorbDoT ...func(int) int) {
-	ticks, expired := status.TickDoT(&c.BurnFramesRemaining, &c.burnTickTimer, elapsedFrames, tps)
+// TickBurn advances ignite the same way; it runs beside poison on its own clock.
+func (c *MMCharacter) TickBurn(elapsedFrames, tps int, absorbDoT ...func(int) int) {
+	c.tickDoT(&c.BurnFramesRemaining, &c.burnTickTimer, "burn", ConditionBurning, elapsedFrames, tps, absorbDoT...)
+}
+
+// tickDoT is the one body of a hero's once-per-second DoT in both clocks.
+func (c *MMCharacter) tickDoT(left, phase *int, key string, cond Condition, elapsedFrames, tps int, absorbDoT ...func(int) int) {
+	ticks, expired := status.TickDoT(left, phase, elapsedFrames, tps)
 	if expired {
-		c.RemoveCondition(ConditionBurning)
+		c.RemoveCondition(cond)
 	}
-	c.dotDamage(c.dotTickDamage("burn", ticks), absorbDoT...)
+	c.dotDamage(c.dotTickDamage(key, ticks), absorbDoT...)
 }
 
 // DoTTickTimers exposes the persisted sub-second cadence phase for poison and
@@ -859,9 +868,9 @@ func (c *MMCharacter) dotDamage(amount int, absorbDoT ...func(int) int) {
 // regenPeriod is a fresh regeneration period, RT seconds beside TB rounds
 // (config); SP waits the slower fight period while the party fights.
 func regenPeriod(sp, inCombat bool) status.DualClock {
-	seconds, rounds := config.RegenerationSeconds, config.RegenerationRounds
+	seconds, rounds := config.Balance().Tempo.Regeneration.Seconds, config.Balance().Tempo.Regeneration.Rounds
 	if sp && inCombat {
-		seconds, rounds = config.CombatSPRegenSeconds, config.CombatSPRegenRounds
+		seconds, rounds = config.Balance().Tempo.CombatSPRegeneration.Seconds, config.Balance().Tempo.CombatSPRegeneration.Rounds
 	}
 	return status.PairClock(float64(seconds), rounds, config.GetTargetTPS(), 1)
 }
@@ -872,7 +881,7 @@ func regenPeriod(sp, inCombat bool) status.DualClock {
 func regenLeft(period status.DualClock, spentFrames, spentTurns int) status.DualClock {
 	left := period
 	left.Frames = max(1, period.Frames-max(0, spentFrames))
-	left.Turns = max(1, min(period.Turns-max(0, spentTurns), (left.Frames+left.Rate-1)/left.Rate))
+	left.Turns = max(1, min(period.Turns-max(0, spentTurns), mathutil.CeilDiv(left.Frames, left.Rate)))
 	return left
 }
 
@@ -918,8 +927,8 @@ func (c *MMCharacter) RestoreLegacyRegen(spellFrames, hpFrames, spellRounds, hpR
 // via BuffBonuses).
 func (c *MMCharacter) updateRegenAndPoison(inCombat bool, absorbDoT ...func(int) int) {
 	tps := config.GetTargetTPS()
-	c.updatePoison(tps, absorbDoT...)
-	c.updateBurn(tps, absorbDoT...)
+	c.TickPoison(1, tps, absorbDoT...)
+	c.TickBurn(1, tps, absorbDoT...)
 	c.tickStunFrames()
 	c.ArmorMelt.TickFrame()
 
@@ -930,7 +939,7 @@ func (c *MMCharacter) updateRegenAndPoison(inCombat bool, absorbDoT ...func(int)
 func (c *MMCharacter) CalculateManaRegenAmount() int {
 	effectivePersonality := c.GetEffectivePersonality()
 	// Meditation speeds recovery: extra SP per regen tick per mastery tier.
-	regen := 1 + (effectivePersonality / ManaRegenPersonalityDivisor) + c.SkillTier(SkillMeditation)*MeditationRegenPerTier
+	regen := 1 + (effectivePersonality / ManaRegenPersonalityDivisor) + config.Skills().Meditation.SPRegenPerTier.At(c.SkillTier(SkillMeditation))
 	if regen < 1 {
 		return 1
 	}
@@ -975,7 +984,7 @@ func (c *MMCharacter) ApplyCardRegenTick() {
 // ApplyPoison applies or refreshes a poison effect for the given duration in frames.
 func (c *MMCharacter) ApplyPoison(frames int) {
 	if c.HasSkill(SkillFieldMedicine) && frames > 0 {
-		frames = max(1, frames*(100-FieldMedicinePoisonReductionPct(c.SkillTier(SkillFieldMedicine)))/100)
+		frames = max(1, frames*(100-config.Skills().FieldMedicine.PoisonReductionPct.At(c.SkillTier(SkillFieldMedicine)))/100)
 	}
 	if frames <= 0 {
 		return
@@ -987,7 +996,7 @@ func (c *MMCharacter) ApplyPoison(frames int) {
 
 // CurePoison ends an active poison outright - zeroing the frame timer, not just
 // the Poisoned condition/icon. RemoveCondition alone leaves PoisonFramesRemaining
-// ticking in the background (updatePoison keys off the timer, not the
+// ticking in the background (TickPoison keys off the timer, not the
 // condition), so a cure item would look like it worked while 1 HP/sec kept
 // draining until the poison's natural expiry.
 func (c *MMCharacter) CurePoison() {
@@ -1021,7 +1030,7 @@ func (c *MMCharacter) clearRestState() {
 // CureRestConditions clears living heroes' afflictions and their simulation
 // timers together. Death and eradication require a separate revival action.
 func (c *MMCharacter) CureRestConditions() {
-	if c.HasCondition(ConditionDead) || c.HasCondition(ConditionEradicated) {
+	if c.IsGone() {
 		return
 	}
 	c.clearRestState()
@@ -1065,14 +1074,6 @@ func (c *MMCharacter) dotTickDamage(key string, ticks int) int {
 	return ticks * config.DoTDamage(key, c.MaxHitPoints, false)
 }
 
-func (c *MMCharacter) updateBurn(tps int, absorbDoT ...func(int) int) {
-	ticks, expired := status.TickDoT(&c.BurnFramesRemaining, &c.burnTickTimer, 1, tps)
-	c.dotDamage(c.dotTickDamage("burn", ticks), absorbDoT...)
-	if expired {
-		c.RemoveCondition(ConditionBurning)
-	}
-}
-
 // ApplyCharStun stuns the character for the given RT frames / TB turns (max with
 // any existing stun). A stunned character takes no action until it wears off.
 func (c *MMCharacter) ApplyCharStun(frames, turns int) {
@@ -1090,14 +1091,6 @@ func (c *MMCharacter) ArmorMelted() bool { return c != nil && c.ArmorMelt.Active
 // IsStunned reports whether the character currently skips actions.
 func (c *MMCharacter) IsStunned() bool {
 	return c != nil && (c.Stun.Active())
-}
-
-func (c *MMCharacter) updatePoison(tps int, absorbDoT ...func(int) int) {
-	ticks, expired := status.TickDoT(&c.PoisonFramesRemaining, &c.poisonTickTimer, 1, tps)
-	c.dotDamage(c.dotTickDamage("poison", ticks), absorbDoT...)
-	if expired {
-		c.RemoveCondition(ConditionPoisoned)
-	}
 }
 
 // String returns the display name of the class (Stringer interface).
@@ -1188,6 +1181,11 @@ func (c *MMCharacter) HasCondition(cond Condition) bool {
 // Use this instead of checking HasCondition(ConditionUnconscious) || HitPoints <= 0.
 func (c *MMCharacter) IsIncapacitated() bool {
 	return c.HasCondition(ConditionUnconscious) || c.HitPoints <= 0
+}
+
+// IsDown reports a hero knocked out, dead or eradicated.
+func (c *MMCharacter) IsDown() bool {
+	return c != nil && (c.HasCondition(ConditionUnconscious) || c.IsGone())
 }
 
 // AddCondition adds a condition if not already present
@@ -1832,17 +1830,45 @@ func (c *MMCharacter) ItemStatusDurationPct() int {
 	return total
 }
 
+// ScaleStackSource is the equipped item with the strongest scale growth
+// contract, nil when none grows scales. Equal contracts go by name, so the
+// answer does not follow the equipment map's order.
+func (c *MMCharacter) ScaleStackSource() *config.ItemDefinitionConfig {
+	var best *config.ItemDefinitionConfig
+	c.forEachEquippedItemDefinition(func(def *config.ItemDefinitionConfig) {
+		if def.ScaleStackAC <= 0 {
+			return
+		}
+		if best == nil || def.ScaleStackAC != best.ScaleStackAC {
+			if best == nil || def.ScaleStackAC > best.ScaleStackAC {
+				best = def
+			}
+			return
+		}
+		if def.ScaleStackMax > best.ScaleStackMax || def.ScaleStackMax == best.ScaleStackMax && def.Name < best.Name {
+			best = def
+		}
+	})
+	return best
+}
+
+// ScaleStackArmor is how many of the hero's scales count under the strongest
+// contract, and the Armor Class they add.
+func (c *MMCharacter) ScaleStackArmor() (stacks, ac int) {
+	if def := c.ScaleStackSource(); def != nil && c.ScaleStacks > 0 {
+		stacks = min(c.ScaleStacks, def.ScaleStackMax)
+		return stacks, stacks * def.ScaleStackAC
+	}
+	return 0, 0
+}
+
 // ScaleStackParams returns the strongest scale growth contract on the equipped
 // items. Per-stack value and cap always come from the same YAML definition.
 func (c *MMCharacter) ScaleStackParams() (perStack, maxStacks int) {
-	c.forEachEquippedItemDefinition(func(def *config.ItemDefinitionConfig) {
-		if def.ScaleStackAC > perStack ||
-			(def.ScaleStackAC == perStack && def.ScaleStackMax > maxStacks) {
-			perStack = def.ScaleStackAC
-			maxStacks = def.ScaleStackMax
-		}
-	})
-	return perStack, maxStacks
+	if def := c.ScaleStackSource(); def != nil {
+		return def.ScaleStackAC, def.ScaleStackMax
+	}
+	return 0, 0
 }
 
 // GearResistPct sums the character's % resistance to a damage school from equipped gear.

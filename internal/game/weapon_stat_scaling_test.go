@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
@@ -31,7 +32,7 @@ func TestWeaponDamage_SpeedScaling(t *testing.T) {
 	katar := items.CreateWeaponFromYAML("agility_katar")
 	want := authored("agility_katar")
 	base, statBonus, total := cs.CalculateWeaponDamage(katar, char)
-	wantBonus := char.Speed/WeaponPrimaryStatDivisor + char.Accuracy/WeaponSecondaryStatDivisor
+	wantBonus := char.Speed/character.WeaponPrimaryStatDivisor + char.Accuracy/character.WeaponSecondaryStatDivisor
 	if base != want || statBonus != wantBonus || total != want+wantBonus {
 		t.Errorf("katar: base=%d bonus=%d total=%d, want %d/%d/%d (Speed must drive the primary)",
 			base, statBonus, total, want, wantBonus, want+wantBonus)
@@ -41,7 +42,7 @@ func TestWeaponDamage_SpeedScaling(t *testing.T) {
 	spear := items.CreateWeaponFromYAML("chitin_spear")
 	want = authored("chitin_spear")
 	base, statBonus, total = cs.CalculateWeaponDamage(spear, char)
-	wantBonus = char.Might/WeaponPrimaryStatDivisor + char.Speed/WeaponSecondaryStatDivisor
+	wantBonus = char.Might/character.WeaponPrimaryStatDivisor + char.Speed/character.WeaponSecondaryStatDivisor
 	if base != want || statBonus != wantBonus || total != want+wantBonus {
 		t.Errorf("spear: base=%d bonus=%d total=%d, want %d/%d/%d (secondary Speed must count)",
 			base, statBonus, total, want, wantBonus, want+wantBonus)

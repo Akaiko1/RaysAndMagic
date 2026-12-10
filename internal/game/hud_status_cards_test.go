@@ -172,7 +172,7 @@ func TestBuffStatusCardNamesNonSpellSources(t *testing.T) {
 				t.Fatal("draught not consumed")
 			}
 			g.turnBasedMode = tb
-			g.tickCombatBuffs() // the frame tick puts the draught on the rail
+			g.tickPartyBuffsFrame() // the frame tick puts the draught on the rail
 			status := g.buffStatuses["flame_ward_draught"]
 			if status == nil {
 				t.Fatal("drunk draught never reached the status rail")

@@ -153,7 +153,7 @@ func TestRarePharmacologyCoherentSourceAndTooltip(t *testing.T) {
 			t.Fatalf("wrong coherent sources: %+v %+v", hp, sp)
 		}
 		actual := character.ConsumableRestore(recipient, base, 0, false, hp)
-		want := base*(100+character.FieldMedicineRestorePct(0)+hp.HPPct)/100 + hp.HPFlat
+		want := base*(100+config.Skills().FieldMedicine.RestorePct.At(0)+hp.HPPct)/100 + hp.HPFlat
 		if actual != want {
 			t.Fatalf("recovery=%d want=%d", actual, want)
 		}
@@ -327,7 +327,7 @@ func TestRareCombatClocksAndPersistence(t *testing.T) {
 	}
 	frames := b.Clock.Frames
 	for i := 0; i < 120; i++ {
-		g.tickCombatBuffs()
+		g.tickPartyBuffsFrame()
 	}
 	b, _ = g.combatBuffByID(config.TechniqueID("quickening"))
 	if b.Clock.Frames != frames {
@@ -361,7 +361,7 @@ func TestRareCombatClocksAndPersistence(t *testing.T) {
 		t.Fatal("TB clock did not advance")
 	}
 	g.turnBasedMode = false
-	g.tickCombatBuffs()
+	g.tickPartyBuffsFrame()
 	b, _ = g.combatBuffByID(config.TechniqueID("quickening"))
 	if b.DeferFirstTurnTick {
 		t.Fatal("RT kept deferred tick")
@@ -710,7 +710,7 @@ func TestRareSpatialNoExtraTurnBothOrdersAndMeditation(t *testing.T) {
 		want := c.SpellPoints
 		for _, key := range []string{"fold_step", "phase_veil"} {
 			base := config.TierValue(config.Technique(key).SPCost, tier)
-			want -= (base*(100-MeditationGMSPCostReductionPct) + 50) / 100
+			want -= (base*(100-config.Skills().Meditation.GrandmasterSPCostReductionPct) + 50) / 100
 		}
 		step := func() {
 			if !g.useTechnique(0, "fold_step", false, false) {

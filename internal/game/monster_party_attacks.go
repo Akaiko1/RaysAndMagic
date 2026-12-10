@@ -59,10 +59,8 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 // livingPartyMembers lists the members a whole-party attack strikes.
 func (cs *CombatSystem) livingPartyMembers() []*character.MMCharacter {
 	var out []*character.MMCharacter
-	for _, member := range cs.game.party.Members {
-		if member != nil && member.HitPoints > 0 {
-			out = append(out, member)
-		}
+	for _, idx := range alivePartyIndices(cs.game.party.Members) {
+		out = append(out, cs.game.party.Members[idx])
 	}
 	return out
 }
@@ -128,5 +126,5 @@ func (cs *CombatSystem) anyNovaInReach(m *monsterPkg.Monster3D) bool {
 // after every nova too, so one at the attack moment is not followed at once
 // by a ranged one.
 func (cs *CombatSystem) armBossNovaRoll(m *monsterPkg.Monster3D) {
-	m.NovaRollCD.Arm(BossNovaRangedRollSeconds, cs.game.config.GetTPS())
+	m.NovaRollCD.Arm(config.Balance().Boss.NovaRangedRollSeconds, cs.game.config.GetTPS())
 }

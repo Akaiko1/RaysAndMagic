@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"ugataima/internal/config"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -161,7 +162,7 @@ func TestAutoTurnBasedOnAggro(t *testing.T) {
 	edgeGuard := func(h *displayedModalHarness) *monsterPkg.Monster3D {
 		guard := monsterPkg.NewMonster3DFromConfig(0, 0, "goblin", h.g.config)
 		guard.IsEngagingPlayer, guard.LootGuardAlerted = true, true
-		corners(h, guard, monsterPkg.LootGuardAggroRadiusTiles)
+		corners(h, guard, config.Balance().AI.LootGuardAggroRadiusTiles)
 		return guard
 	}
 
@@ -180,7 +181,7 @@ func TestAutoTurnBasedOnAggro(t *testing.T) {
 		}
 		// A guard that joins the fight later goes off duty too.
 		ts := float64(g.config.GetTileSize())
-		late := monsterPkg.NewMonster3DFromConfig(g.camera.X, g.camera.Y+monsterPkg.LootGuardAggroRadiusTiles*ts, "goblin", g.config)
+		late := monsterPkg.NewMonster3DFromConfig(g.camera.X, g.camera.Y+config.Balance().AI.LootGuardAggroRadiusTiles*ts, "goblin", g.config)
 		late.IsEngagingPlayer, late.LootGuardAlerted = true, true
 		g.world.Monsters = append(g.world.Monsters, late)
 		frames(h, 1)
@@ -195,7 +196,7 @@ func TestAutoTurnBasedOnAggro(t *testing.T) {
 		guard := edgeGuard(h)
 		frames(h, 2)
 		ts := float64(g.config.GetTileSize())
-		if g.turnBasedMode || guard.LootGuardRelieved || guard.PursuitLeashPixels() != monsterPkg.LootGuardAggroRadiusTiles*ts {
+		if g.turnBasedMode || guard.LootGuardRelieved || guard.PursuitLeashPixels() != config.Balance().AI.LootGuardAggroRadiusTiles*ts {
 			t.Fatalf("option off: turn-based %v, relieved %v, leash %.1f tiles; want real time and the sight-edge leash",
 				g.turnBasedMode, guard.LootGuardRelieved, guard.PursuitLeashPixels()/ts)
 		}

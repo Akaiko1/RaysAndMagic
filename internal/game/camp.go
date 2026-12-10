@@ -15,7 +15,7 @@ func (g *MMGame) restParty() {
 	g.partyRoot = status.DualClock{}
 	g.partyHinder = PartyHinderState{}
 	for i, m := range g.party.Members {
-		if m == nil || m.HasCondition(character.ConditionDead) || m.HasCondition(character.ConditionEradicated) {
+		if m == nil || m.IsGone() {
 			continue
 		}
 		healed := m.HitPoints < m.MaxHitPoints
@@ -124,6 +124,6 @@ func (g *MMGame) monsterPressesParty(m *monster.Monster3D) bool {
 	if m == nil || !m.IsAlive() || m.Bound || g.camera == nil {
 		return false
 	}
-	px, py := g.partyFightPos()
+	px, py := g.partyPos()
 	return m.PressesParty(px, py)
 }

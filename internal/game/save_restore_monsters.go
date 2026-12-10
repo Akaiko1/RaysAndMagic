@@ -18,7 +18,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 	var migratedPyramidReliquaries *monster.EncounterRewards
 	if wm != nil {
 		rewardsCache := make(map[int]*monster.EncounterRewards)
-		crumbleCap := config.CrumblingArmorCapPercent() // once per load, not per monster
+		crumbleCap, tinderCap := config.CrumblingArmorCapPercent(), config.TinderCapPercent() // once per load, not per monster
 		// Self-heal sealed bosses: a dormant boss (passive-until-quest, no evade
 		// radius) never legitimately moves while its quest is unfinished - it holds
 		// its map spawn. Saves written before the dormant-freeze fix captured it
@@ -160,7 +160,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				m.Root = savedClock(ms.Root, status.DualClock{Frames: ms.RootFramesRemaining, Turns: ms.RootTurnsRemaining, Rate: ms.RootRate})
 				m.ArmorShredPct = ms.ArmorShredPct
 				m.RestoreElementalMarks(ms.ElementalMarks)
-				m.Relics = ms.Relics.Normalized(crumbleCap)
+				m.Relics = ms.Relics.Normalized(crumbleCap, tinderCap)
 				m.ArmorShred = savedClock(ms.ArmorShred, status.DualClock{Frames: ms.ArmorShredFrames, Turns: ms.ArmorShredTurns, Rate: ms.ArmorShredRate})
 				// Pre-rated saves could preserve the inactive mode's stale clock
 				// after shred had already expired in the mode they were saved in.

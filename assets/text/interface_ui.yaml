@@ -134,3 +134,13 @@ collection.page_full: "That binder pocket already holds %d cards."
 build.label: "Build:"
 build.card_title: "%s build"
 build.main_stats: "MAIN STATS"
+
+# Stack seals on the party cards
+badge.stack: "stack"
+badge.stacks: "stacks"
+badge.more: "%d more"
+badge.dodge_charge: "Next landed weapon hit +%d%%"
+badge.repeated_hit: "Next hit from the same foe -%d%% damage"
+badge.scales: "+%d Armor Class while an enemy engages the party"
+badge.shell: "Absorbs %d damage of the next enemy hit"
+badge.shell_name: "Hit Shell"

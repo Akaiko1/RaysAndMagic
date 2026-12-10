@@ -41,12 +41,16 @@ type Breakdown struct {
 	Total     int
 }
 
+// MasteryStep is THE per-tier rule: step added once per tier above Novice
+// (tier 0), Grandmaster (3) at most.
+func MasteryStep(step, tier int) int { return max(0, min(3, tier)) * step }
+
 func (f Formula) Evaluate(values StatBonuses, tier int) Breakdown {
 	tier = max(0, min(3, tier))
 	if len(f.MasteryLadder) == 4 {
 		return Breakdown{Base: f.MasteryLadder[tier], Total: f.MasteryLadder[tier]}
 	}
-	out := Breakdown{Base: f.Base, Mastery: tier * f.MasteryPerTier}
+	out := Breakdown{Base: f.Base, Mastery: MasteryStep(f.MasteryPerTier, tier)}
 	for _, term := range f.Terms {
 		part := term.Evaluate(values.ValueByName(strings.ToLower(term.Stat)))
 		out.Terms = append(out.Terms, part)

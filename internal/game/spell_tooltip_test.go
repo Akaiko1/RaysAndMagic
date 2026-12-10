@@ -115,7 +115,7 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 		t.Cleanup(func() { monster.MonsterConfig = prev })
 		monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
 	}
-	armorCap := fmt.Sprintf("(up to %d%%)", config.ArmorElementalMitigationCap)
+	armorCap := fmt.Sprintf("(up to %d%%)", config.Balance().Combat.Armor.ElementalCapPct)
 	for _, tc := range []struct {
 		name    string
 		id      spells.SpellID
@@ -158,7 +158,7 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 			return []string{fmt.Sprintf("Disintegrate: %.0f%% chance", e.def.DisintegrateChance*100+float64(bonus)), fmt.Sprintf("Cards: +%d%% disintegrate chance", bonus)},
 				[]string{fmt.Sprintf("Disintegrate: %.0f%% chance", e.def.DisintegrateChance*100)}
 		}},
-		{id: "alien_dark_bolt", want: []string{"chance to eradicate the hero it hits", "Strikes your party and the undead your party has bound"}, mustNot: []string{"undead and dragons immune", "not other monsters"}},
+		{id: "alien_dark_bolt", want: []string{"chance to eradicate the hero it hits", "Strikes your party and the undead your party has bound"}, mustNot: []string{"immune: undead", "not other monsters"}},
 		{id: "ice_bolt", mustNot: []string{"chilling"}},
 		{id: "inferno", want: []string{"Reduced by enemy Armor " + armorCap, "Self-damage is reduced by party Armor", "Radius: Current map"}},
 		{name: "inferno/compact", id: "inferno", compact: true, tier: character.MasteryGrandMaster, derive: func(e spellCardEnv) ([]string, []string) {

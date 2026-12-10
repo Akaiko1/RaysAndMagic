@@ -29,7 +29,7 @@ func ConsumableRestore(c *MMCharacter, base, divisor int, mana bool, support ...
 			}
 		}
 		if c.HasSkill(SkillFieldMedicine) {
-			pct += FieldMedicineRestorePct(c.SkillTier(SkillFieldMedicine))
+			pct += config.Skills().FieldMedicine.RestorePct.At(c.SkillTier(SkillFieldMedicine))
 		}
 	}
 	return amount*(100+pct)/100 + flat
@@ -66,7 +66,7 @@ func AddConsumableDetails(section *CardSection, def *config.ItemDefinitionConfig
 			}
 		}
 		if bearer.HasSkill(SkillFieldMedicine) {
-			section.AddDetail("Field Medicine: +%d%% %s recovery", FieldMedicineRestorePct(bearer.SkillTier(SkillFieldMedicine)), resource.name)
+			section.AddDetail("Field Medicine: +%d%% %s recovery", config.Skills().FieldMedicine.RestorePct.At(bearer.SkillTier(SkillFieldMedicine)), resource.name)
 		}
 		if len(support) > 0 {
 			bonus := support[0]
@@ -136,11 +136,11 @@ func (p *Party) PotionSupport(recipient *MMCharacter, base, div int, mana bool) 
 		return best
 	}
 	for _, source := range p.Members {
-		if source == nil || source.Class != ClassAlchemist || !source.CanUseCombatAction() || source.HasCondition(ConditionDead) || source.HasCondition(ConditionEradicated) || !source.HasSkill(SkillPharmacology) {
+		if source == nil || source.Class != ClassAlchemist || !source.CanUseCombatAction() || source.IsGone() || !source.HasSkill(SkillPharmacology) {
 			continue
 		}
 		tier := source.SkillTier(SkillPharmacology)
-		bonus := PotionSupport{Source: source.Name, HPPct: PharmacologyHP(tier), SPPct: PharmacologySP(tier), HPFlat: source.GetEffectiveIntellect() / 3}
+		bonus := PotionSupport{Source: source.Name, HPPct: config.Skills().Pharmacology.HP.At(tier), SPPct: config.Skills().Pharmacology.SP.At(tier), HPFlat: source.GetEffectiveIntellect() / config.Skills().Pharmacology.HPIntellectDivisor}
 		if amount := ConsumableRestore(recipient, base, div, mana, bonus); amount > bestAmount {
 			best, bestAmount = bonus, amount
 		}

@@ -98,14 +98,8 @@ func (m *Monster3D) ArborealAnimation() (string, float64) {
 	return m.Arbor.Phase, m.Arbor.Progress
 }
 
-func (m *Monster3D) arborealInBounds(x, y float64) bool {
-	b := m.AmbientBounds
-	t := m.tileSize()
-	return b == nil || (x >= float64(b[0])*t && y >= float64(b[1])*t && x < float64(b[2])*t && y < float64(b[3])*t)
-}
-
 func (m *Monster3D) climbable(checker CollisionChecker, x, y float64) bool {
-	return m.arborealInBounds(x, y) &&
+	return m.inHabitat(x, y) &&
 		!checker.CanOccupyTilesWithTileOverrides(m.ID, x, y, nil, false) &&
 		checker.CanOccupyTilesWithTileOverrides(m.ID, x, y, m.Arboreal.TreeTiles, false)
 }
@@ -115,7 +109,7 @@ func (m *Monster3D) arborealRouteClear(c CollisionChecker, x, y float64) bool {
 	for i := 1; i <= n; i++ {
 		p := float64(i) / float64(n)
 		px, py := m.X+(x-m.X)*p, m.Y+(y-m.Y)*p
-		if !m.arborealInBounds(px, py) || !c.CanOccupyTilesWithTileOverrides(m.ID, px, py, m.Arboreal.TreeTiles, false) {
+		if !m.inHabitat(px, py) || !c.CanOccupyTilesWithTileOverrides(m.ID, px, py, m.Arboreal.TreeTiles, false) {
 			return false
 		}
 	}
@@ -126,7 +120,7 @@ func (m *Monster3D) arborealLanding(c CollisionChecker, x, y float64) (float64, 
 	t := m.tileSize()
 	for _, d := range [][2]float64{{1, 0}, {0, 1}, {-1, 0}, {0, -1}} {
 		gx, gy := x+d[0]*t, y+d[1]*t
-		if m.arborealInBounds(gx, gy) && c.CanMoveToWithTileOverrides(m.ID, gx, gy, nil, false) && m.arborealRouteClear(c, gx, gy) {
+		if m.inHabitat(gx, gy) && c.CanMoveToWithTileOverrides(m.ID, gx, gy, nil, false) && m.arborealRouteClear(c, gx, gy) {
 			return gx, gy, true
 		}
 	}
@@ -187,8 +181,8 @@ func (m *Monster3D) updateArboreal(c CollisionChecker, tx, ty float64, turn bool
 	s := &m.Arbor
 	// A saved canopy position can become a wall after a map edit. Ordinary
 	// route checks cannot escape that starting tile; reuse bounded recovery.
-	if s.Phase != "" && (!m.arborealInBounds(m.X, m.Y) || !c.CanOccupyTilesWithTileOverrides(m.ID, m.X, m.Y, a.TreeTiles, false)) {
-		if m.unstuckFromObstaclesWithin(c, m.arborealInBounds) {
+	if s.Phase != "" && (!m.inHabitat(m.X, m.Y) || !c.CanOccupyTilesWithTileOverrides(m.ID, m.X, m.Y, a.TreeTiles, false)) {
+		if m.unstuckFromObstaclesWithin(c, m.inHabitat) {
 			*s = ArborealState{HoldSeconds: a.RestSeconds}
 			m.ResetPathfinding()
 		}
@@ -234,7 +228,7 @@ func (m *Monster3D) updateArboreal(c CollisionChecker, tx, ty float64, turn bool
 		}
 		m.startArboreal("descending", s.GroundX, s.GroundY)
 	}
-	if s.Phase == "descending" && (!m.arborealInBounds(s.ToX, s.ToY) || !c.CanMoveToWithTileOverrides(m.ID, s.ToX, s.ToY, nil, false) || !m.arborealRouteClear(c, s.ToX, s.ToY)) {
+	if s.Phase == "descending" && (!m.inHabitat(s.ToX, s.ToY) || !c.CanMoveToWithTileOverrides(m.ID, s.ToX, s.ToY, nil, false) || !m.arborealRouteClear(c, s.ToX, s.ToY)) {
 		if x, y, ok := m.arborealLanding(c, m.X, m.Y); ok {
 			m.startArboreal("descending", x, y)
 		} else {

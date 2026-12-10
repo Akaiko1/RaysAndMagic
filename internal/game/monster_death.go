@@ -5,7 +5,6 @@ import (
 	"math/rand"
 
 	"ugataima/internal/collision"
-	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
@@ -39,13 +38,6 @@ func (h lootHop) progress(tick int64) float64 {
 }
 func (h lootHop) active(tick int64) bool  { return h.duration > 0 && h.progress(tick) < 1 }
 func (h lootHop) waiting(tick int64) bool { return h.duration > 0 && tick < h.started }
-
-func (g *MMGame) monsterDeathSettings() config.MonsterDeathRenderConfig {
-	if g.config != nil && g.config.Graphics.Monster.Death.FPS > 0 {
-		return g.config.Graphics.Monster.Death
-	}
-	return config.DefaultMonsterDeathRenderConfig()
-}
 
 func (g *MMGame) monsterDeathAnimation(m *monster.Monster3D) (string, int) {
 	if g == nil || g.sprites == nil || m == nil {
@@ -105,7 +97,7 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 }
 
 func (g *MMGame) corpseFrameAndOpacity(c *monsterCorpse) (int, float32) {
-	settings := g.monsterDeathSettings()
+	settings := g.config.Graphics.Monster.Death
 	age := math.Max(0, float64(g.frameCount-c.started)/float64(g.config.GetTPS()))
 	last := max(0, c.frameCount-1)
 	frame := min(last, int(age*float64(settings.FPS)))
@@ -236,7 +228,7 @@ func (g *MMGame) addMonsterLootDrop(m *monster.Monster3D, drops []items.Item, go
 		if g.combat != nil {
 			sx, sy = g.combat.monsterVisualPos(m)
 		}
-		settings := g.monsterDeathSettings()
+		settings := g.config.Graphics.Monster.Death
 		hop = lootHop{fromX: sx, fromY: sy, started: g.frameCount,
 			duration: int64(g.framesForSeconds(settings.LootHopSeconds)), heightTiles: settings.LootHopHeightTiles}
 		if m.Flying || m.VisualHeightTiles() > 0 {

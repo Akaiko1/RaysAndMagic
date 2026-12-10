@@ -358,7 +358,7 @@ func TestPhaseShiftOverlayShowsTheLanding(t *testing.T) {
 	}
 	landing := [2]int{plan.Landing.X, plan.Landing.Y}
 	c := &combatAuraScratch{tiles: map[[2]int]bool{}}
-	px, py := game.combat.logicalCameraXY()
+	px, py := game.partyPos()
 	for _, tc := range []struct {
 		cooldown int
 		shown    bool
@@ -423,7 +423,7 @@ func TestPhaseShiftTBRangedBlinksWithoutAReachableLane(t *testing.T) {
 	game.collisionSystem.UpdateTileChecker(game.world)
 	m.X, m.Y = TileCenterFromTile(16, phaseTestRow-3, ts)
 	game.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
-	px, py := game.combat.logicalCameraXY()
+	px, py := game.partyPos()
 	if game.combat.monsterAttackPointInReachTB(m, px, py) || Distance(m.X, m.Y, px, py) > m.GetAttackRangePixels() {
 		t.Fatal("fixture: the walker must stand in range but off every lane")
 	}
@@ -492,7 +492,7 @@ func TestPhaseShiftUnreachableLaunchDoesNotSearchEveryTick(t *testing.T) {
 		game.world.Tiles[pocket.Y+d[1]][pocket.X+d[0]] = world.TileWall
 	}
 	game.collisionSystem.UpdateTileChecker(game.world)
-	px, py := game.combat.logicalCameraXY()
+	px, py := game.partyPos()
 	m.PhasePlan = monster.PhaseShiftPlan{Planned: true, Active: true, Launch: pocket,
 		From:   monster.TileCoord{X: TileIndex(m.X, ts), Y: TileIndex(m.Y, ts)},
 		Target: monster.TileCoord{X: TileIndex(px, ts), Y: TileIndex(py, ts)}}
@@ -563,7 +563,7 @@ func TestPhaseShiftTBWaitCountsTheRoundsPasses(t *testing.T) {
 // firing lanes use the logical party position, so a shake changes neither.
 func TestPhaseShiftOverlayIgnoresScreenShake(t *testing.T) {
 	game, _, m, ts := phaseShiftScene(t, true, "solstice_gap", [2]int{0, 39}, "solstice_ember_elemental", 12, 22)
-	px, py := game.combat.logicalCameraXY()
+	px, py := game.partyPos()
 	key, lanes := game.combatAuraStateKey(px, py, 10, ts), game.turnBasedRangedGoalTiles(m)
 	game.screenShakeOffsetX, game.screenShakeOffsetY = 9, -7 // as Draw applies it
 	game.camera.X, game.camera.Y = game.camera.X+9, game.camera.Y-7

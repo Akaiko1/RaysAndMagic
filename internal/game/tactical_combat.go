@@ -5,6 +5,7 @@ import (
 	"math/rand"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
@@ -29,7 +30,7 @@ func (g *MMGame) resetOverwatch() {
 func (g *MMGame) armOverwatchStill() {
 	tps := g.config.GetTPS()
 	g.tactics.still = status.DualClock{}
-	g.tactics.still.ArmSeconds(character.OverwatchReadySeconds, tps)
+	g.tactics.still.ArmSeconds(config.Skills().Overwatch.ReadySeconds, tps)
 }
 
 func (g *MMGame) updateTacticalClocks() {
@@ -61,7 +62,7 @@ func (g *MMGame) overwatchReady(ch *character.MMCharacter) bool {
 	if g.camera == nil || g.combat == nil {
 		return false
 	}
-	x, y := g.combat.logicalCameraXY()
+	x, y := g.partyPos()
 	if math.Abs(x-g.tactics.x) > 1e-7 || math.Abs(y-g.tactics.y) > 1e-7 {
 		return false
 	}
@@ -72,10 +73,14 @@ func (g *MMGame) overwatchReady(ch *character.MMCharacter) bool {
 	return ok && character.BallisticsWeapon(lookupWeaponConfig(weapon)) && g.combat != nil && !g.combat.partyInsideSolidTerrain()
 }
 
+// overwatchWalkStepMaxTiles separates a walk step (one tile, diagonals
+// included) from a blink or shove, which is not an approach.
+const overwatchWalkStepMaxTiles = 1.5
+
 // observeOverwatchMovement runs only after serial publication of an AI walk.
 // Count actual approach distance, not grid-boundary jitter or party movement.
 func (g *MMGame) observeOverwatchMovement(m *monster.Monster3D, oldX, oldY float64) {
-	if m == nil || !m.IsAlive() || !m.IsEngagingPlayer || m.Bound || m.Pacified || m.AIFoe != nil || m.IsDamageInvulnerable() {
+	if m == nil || !m.IsAlive() || !m.IsEngagingPlayer || m.IsPartyControlled() || m.AIFoe != nil || m.IsDamageInvulnerable() {
 		return
 	}
 	ready := false
@@ -94,7 +99,7 @@ func (g *MMGame) observeOverwatchMovement(m *monster.Monster3D, oldX, oldY float
 	if distance == 0 {
 		return
 	}
-	if distance > tile*1.5 || math.Hypot(m.X-g.camera.X, m.Y-g.camera.Y) >= math.Hypot(oldX-g.camera.X, oldY-g.camera.Y) {
+	if distance > overwatchWalkStepMaxTiles*tile || math.Hypot(m.X-g.camera.X, m.Y-g.camera.Y) >= math.Hypot(oldX-g.camera.X, oldY-g.camera.Y) {
 		delete(g.tactics.approach, m)
 		return
 	}
@@ -112,7 +117,7 @@ func (g *MMGame) observeOverwatchMovement(m *monster.Monster3D, oldX, oldY float
 // observeOverwatchAttack runs once after an enemy's committed attack action,
 // not on animation ticks, failed attempts, or every projectile in a volley.
 func (g *MMGame) observeOverwatchAttack(m *monster.Monster3D) {
-	g.tryOverwatchReaction(m, character.OverwatchAttackChanceScale)
+	g.tryOverwatchReaction(m, config.Skills().Overwatch.AttackChanceScale)
 }
 
 func (g *MMGame) tryOverwatchReaction(m *monster.Monster3D, chanceScale float64) {
@@ -125,11 +130,11 @@ func (g *MMGame) tryOverwatchReaction(m *monster.Monster3D, chanceScale float64)
 		}
 		def := lookupWeaponConfig(ch.Equipment[items.SlotMainHand])
 		reach, _ := character.EffectiveWeaponFlight(def, ch)
-		x, y := g.combat.logicalCameraXY()
+		x, y := g.partyPos()
 		if Distance(x, y, m.X, m.Y) > reach*float64(g.config.GetTileSize()) || !g.combat.attackLineClear(x, y, m.X, m.Y) {
 			continue
 		}
-		chance := float64(character.OverwatchChancePct(ch.SkillTier(character.SkillOverwatch))) * chanceScale / 100
+		chance := float64(config.Skills().Overwatch.ChancePct.At(ch.SkillTier(character.SkillOverwatch))) * chanceScale / 100
 		roll := rand.Float64
 		if g.combat.reactionRoll != nil {
 			roll = g.combat.reactionRoll
@@ -166,7 +171,7 @@ func (g *MMGame) designateTarget(ch *character.MMCharacter, target *monster.Mons
 	}
 	ch.DesignatedTargetID = target.ID
 	ch.Designation = status.DualClock{}
-	ch.Designation.Arm(character.DesignationSeconds(ch.SkillTier(character.SkillDesignateTarget)), g.config.GetTPS())
+	ch.Designation.Arm(config.Skills().DesignateTarget.Seconds.At(ch.SkillTier(character.SkillDesignateTarget)), g.config.GetTPS())
 }
 
 // designationBonus is shared by weapon damage and the visible target marker.
@@ -187,7 +192,7 @@ func activeDesignationBonus(ch *character.MMCharacter) int {
 	if ch == nil || !ch.HasSkill(character.SkillDesignateTarget) || !ch.CanUseCombatAction() || !ch.Designation.Active() || ch.DesignatedTargetID == "" {
 		return 0
 	}
-	return character.DesignationCritPct(ch.SkillTier(character.SkillDesignateTarget))
+	return config.Skills().DesignateTarget.CritPct.At(ch.SkillTier(character.SkillDesignateTarget))
 }
 
 // Snapshot once per impact: a ranged hit can replace its owner's mark before

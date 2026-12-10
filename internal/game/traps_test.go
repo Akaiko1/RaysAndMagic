@@ -287,12 +287,12 @@ func TestTrapDamage_ScalesWithStatsAndMastery(t *testing.T) {
 	if !ok {
 		t.Fatal("cleave_trap missing")
 	}
-	base := def.DamageBase + (thief.GetEffectiveIntellect()+thief.GetEffectiveAccuracy())/character.TrapStatScalingDivisor
+	base := def.DamageBase + (thief.GetEffectiveIntellect()+thief.GetEffectiveAccuracy())/config.Skills().Trapper.StatScalingDivisor
 	if got := trapDamage(def, thief); got != base {
 		t.Errorf("novice trapper: want %d, got %d", base, got)
 	}
 	thief.Skills[character.SkillTrapper].Mastery = character.MasteryMaster // tier 2
-	if want, got := base+2*character.TrapperDamagePerTier, trapDamage(def, thief); got != want {
+	if want, got := base+2*int(config.Skills().Trapper.DamagePerTier), trapDamage(def, thief); got != want {
 		t.Errorf("master trapper: want %d, got %d", want, got)
 	}
 }
@@ -354,12 +354,12 @@ func TestTrap_StasisStunsAndBearRootsTB(t *testing.T) {
 	}
 }
 
-// Each mastery tier adds SleightChancePctPerTier, Novice included; no skill = 0.
+// Each mastery tier takes its sleight_of_hand.chance_pct step; no skill = 0.
 func TestSleightChance_AllMasteries(t *testing.T) {
 	_, thief := newThiefTestGame(t)
 	for tier := character.MasteryNovice; tier <= character.MasteryGrandMaster; tier++ {
 		thief.Skills[character.SkillSleightOfHand].Mastery = tier
-		if got, want := sleightChancePct(thief), (int(tier)+1)*character.SleightChancePctPerTier; got != want {
+		if got, want := sleightChancePct(thief), config.Skills().SleightOfHand.ChancePct[tier]; got != want {
 			t.Errorf("%v: want %d%%, got %d%%", tier, want, got)
 		}
 	}
@@ -390,8 +390,8 @@ func TestSleightOfHand_PaysGoldOnce(t *testing.T) {
 	if gotGold == 0 && gotItems == 0 {
 		t.Fatal("successful pick must yield loot or gold")
 	}
-	if gotGold != 0 && gotGold != character.SleightGoldLow {
-		t.Errorf("low-level victim pays %d gold, got %d", character.SleightGoldLow, gotGold)
+	if gotGold != 0 && gotGold != config.Skills().SleightOfHand.GoldLow {
+		t.Errorf("low-level victim pays %d gold, got %d", config.Skills().SleightOfHand.GoldLow, gotGold)
 	}
 	msgs := g.GetCombatMessages()
 	if len(msgs) < 2 {

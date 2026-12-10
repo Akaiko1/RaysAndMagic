@@ -32,7 +32,7 @@ import (
 
 // dayNightCycleFrames is the full day+night cycle length in ticks.
 func (g *MMGame) dayNightCycleFrames() int {
-	return 2 * g.config.DayNight.HalfCycleSecondsOrDefault() * g.config.GetTPS()
+	return 2 * g.config.DayNight.HalfCycleSeconds * g.config.GetTPS()
 }
 
 // dayNightFrac is the cycle position in [0,1): 0 = noon, 0.5 = midnight.
@@ -56,12 +56,19 @@ func dayNightLightScale(frac, dayLight, nightLight float64) float64 {
 // dayNightIsNightAt: night is the half-cycle centered on midnight, i.e. the
 // panorama/pack flip happens where the light curve crosses its midpoint.
 func dayNightIsNightAt(frac float64) bool {
-	return frac > 0.25 && frac <= 0.75
+	return frac > dayNightDuskFrac && frac <= dayNightDawnFrac
 }
+
+// The cycle starts at noon; night is (dusk, dawn] of it. The predicate above
+// and dayNightPhaseStartFrame both read these two.
+const (
+	dayNightDuskFrac = 0.25
+	dayNightDawnFrac = 0.75
+)
 
 // dayNightLightScaleNow is the current frame's outdoor ambient multiplier.
 func (g *MMGame) dayNightLightScaleNow() float64 {
-	return dayNightLightScale(g.dayNightFrac(), g.config.DayNight.DayLightOrDefault(), g.config.DayNight.NightLightOrDefault())
+	return dayNightLightScale(g.dayNightFrac(), g.config.DayNight.DayLight, g.config.DayNight.NightLight)
 }
 
 // updateDayNight advances the clock one tick and fires the phase flip
@@ -193,8 +200,7 @@ func (g *MMGame) refreshCelestialProvidence() {
 	hasLivingCelestial := false
 	if g.party != nil {
 		for _, member := range g.party.Members {
-			if member != nil && member.HasSkill(character.SkillCelestialProvidence) && member.HitPoints > 0 &&
-				!member.HasCondition(character.ConditionDead) && !member.HasCondition(character.ConditionEradicated) {
+			if member.IsLiving() && member.HasSkill(character.SkillCelestialProvidence) {
 				hasLivingCelestial = true
 				break
 			}
@@ -238,11 +244,11 @@ func (g *MMGame) refreshCelestialProvidence() {
 
 // The first frame after the quarter-cycle boundary belongs to the new phase.
 func (g *MMGame) dayNightPhaseStartFrame(night bool) int {
-	cycle := g.dayNightCycleFrames()
+	frac := dayNightDawnFrac
 	if night {
-		return cycle/4 + 1
+		frac = dayNightDuskFrac
 	}
-	return 3*cycle/4 + 1
+	return int(frac*float64(g.dayNightCycleFrames())) + 1
 }
 
 func (g *MMGame) celestialProvidenceFramesLeft() int {
@@ -262,17 +268,14 @@ func (g *MMGame) advanceDayNightToPhase(night bool) {
 	if cycle <= 0 {
 		return
 	}
-	// Cycle: frac 0 = noon, night = (0.25, 0.75] (see dayNightIsNightAt); the
-	// phase flips entering the frame just past 1/4 (dusk) and 3/4 (dawn).
+	// The phase flips entering the frame just past dusk and dawn.
 	duskFrame, dawnFrame := g.dayNightPhaseStartFrame(true), g.dayNightPhaseStartFrame(false)
 	target := dawnFrame
 	if night {
 		target = duskFrame
 	}
-	delta := target - g.dayNightFrames
-	if delta <= 0 {
-		delta += cycle // already at/past it: advance a full cycle, never backward
-	}
+	// Already at or past it: a full cycle forward, never backward.
+	delta := dayNightForwardDistance(g.dayNightFrames, target, cycle)
 	phaseAt, remaining := g.dayNightFrames, delta
 	for remaining > 0 {
 		duskDist := dayNightForwardDistance(phaseAt, duskFrame, cycle)
@@ -381,9 +384,7 @@ func (g *MMGame) dropFlyWithoutOpenSky() {
 	}
 	g.flyActive = false
 	g.flyClock = status.DualClock{}
-	if g.world != nil {
-		g.world.SetTerrainPassageActive(g.partyHasTerrainPassage())
-	}
+	g.syncWorldPassage()
 	g.AddCombatMessage(uitext.Text("combat.the_close_air_presses_down_fly"))
 }
 
@@ -424,7 +425,7 @@ func (g *MMGame) applySkyForPhase(fade bool) {
 	g.updateSkyPanorama(name)
 	if fade && prev != nil && g.skyPanorama != nil {
 		g.skyPanoramaPrev = prev
-		total := g.framesForSeconds(g.config.DayNight.PanoramaFadeSecondsOrDefault())
+		total := g.framesForSeconds(g.config.DayNight.PanoramaFadeSeconds)
 		g.skyFadeFrames, g.skyFadeTotal = total, total
 	} else {
 		g.cancelSkyFade()
@@ -479,7 +480,7 @@ func (g *MMGame) syncDayNightPacks(night bool) {
 			continue
 		}
 		tag := dayNightPackTag(pack.Map, night)
-		slots := g.availablePackSpawnTiles(w, pack.MinPlayerDistTilesOrDefault(), bx, by, bw, bh)
+		slots := g.availablePackSpawnTiles(w, g.config.DayNight.PackMinPlayerDist(pack), bx, by, bw, bh)
 		// One tag covers every member of the phase, so a mixed pack (e.g. grunts
 		// + an elite) shares one slot pool and never self-clears mid-spawn.
 		for _, mem := range pack.PhaseMembers(night) {

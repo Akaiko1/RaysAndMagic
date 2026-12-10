@@ -33,12 +33,6 @@ func absorptionTestMember(cs *CombatSystem, tier character.SkillMastery) *charac
 // the party, so the absorber is only one of the weighted targets - still far
 // past any chance of 400 misses.
 func TestSpellAbsorptionChannelTable(t *testing.T) {
-	if got := []int{
-		character.SpellAbsorbChancePct(0), character.SpellAbsorbChancePct(1),
-		character.SpellAbsorbChancePct(2), character.SpellAbsorbChancePct(3),
-	}; got[0] != 15 || got[1] != 30 || got[2] != 45 || got[3] != 60 {
-		t.Fatalf("absorption chance ladder = %v, want 15/30/45/60", got)
-	}
 
 	// Channel labeling at the constructors (the "spell label revision" rows).
 	mob := mkTestMonster("Goblin", 1000)
@@ -200,12 +194,6 @@ func TestSpellAbsorptionChannelTable(t *testing.T) {
 // AND tooltips read spellDamageParts), the HP burn at the one SP-payment site,
 // and the never-self-kill clamp.
 func TestStrongMagicExchangeTable(t *testing.T) {
-	if got := []int{
-		character.StrongMagicPct(0), character.StrongMagicPct(1),
-		character.StrongMagicPct(2), character.StrongMagicPct(3),
-	}; got[0] != 25 || got[1] != 50 || got[2] != 75 || got[3] != 100 {
-		t.Fatalf("strong magic ladder = %v, want 25/50/75/100", got)
-	}
 
 	cs := newTestCombatSystemWithConfig(t)
 	caster := cs.game.party.Members[0]

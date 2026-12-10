@@ -196,21 +196,16 @@ func (g *MMGame) clearMapAndTally(mapKey string) (perMemberXP, gold int) {
 	return perMemberXP, gold
 }
 
-// tallyMonsterKill resolves one monster kill the way the live combat path does:
-// rolls its loot table (by real drop chance) into the party inventory and
-// returns the gold it carried plus the per-member XP share
-// (monster.Experience / party size, floored - matching awardExperienceAndGold).
+// tallyMonsterKill resolves one monster kill with awardExperienceAndGold's own
+// rules (the credit gate, the XP share, gold find, real drop chances) but no
+// world side effects: the loot goes straight into the party inventory and the
+// gold and per-member XP share are returned.
 func (g *MMGame) tallyMonsterKill(mon *monster.Monster3D) (perMemberXP, gold int) {
-	if mon == nil {
+	if g.combat == nil || !killCredited(mon) {
 		return 0, 0
 	}
-	if g.combat != nil {
-		for _, drop := range g.combat.checkMonsterLootDrop(mon) {
-			g.party.AddItem(drop)
-		}
+	for _, drop := range g.combat.checkMonsterLootDrop(mon) {
+		g.party.AddItem(drop)
 	}
-	if members := len(g.party.Members); members > 0 {
-		perMemberXP = mon.Experience / members
-	}
-	return perMemberXP, mon.Gold
+	return g.xpShare(g.combat.killExperience(mon)), g.killGold(mon)
 }

@@ -1,7 +1,6 @@
 package game
 
 import (
-	"ugataima/internal/config"
 	"ugataima/internal/monster"
 )
 
@@ -66,9 +65,5 @@ func (r *Renderer) monsterWalkElapsed(mon *monster.Monster3D) (int64, bool) {
 }
 
 func (r *Renderer) monsterWalkTicksPerFrame() int {
-	seconds := r.game.config.Graphics.Monster.WalkFrameSeconds
-	if seconds <= 0 {
-		seconds = config.DefaultMonsterWalkFrameSeconds
-	}
-	return r.game.framesForSeconds(seconds)
+	return r.game.framesForSeconds(r.game.config.Graphics.Monster.WalkFrameSeconds)
 }

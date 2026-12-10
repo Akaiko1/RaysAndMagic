@@ -2,43 +2,61 @@ package character
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"ugataima/assets"
 	"ugataima/internal/config"
 )
 
+// A skill's reference quotes its skills.yaml ladder, without a loaded game
+// config, and the ladder reads 0 below Novice and the Grandmaster value above.
 func TestSkillCatalogProgressionsWithoutGlobalConfig(t *testing.T) {
 	previous := config.GlobalConfig
 	config.GlobalConfig = nil
 	t.Cleanup(func() { config.GlobalConfig = previous })
+	sk := config.Skills()
 	for _, tc := range []struct {
-		skill SkillType
-		value func(int) int
-		want  [4]int
+		skill  SkillType
+		ladder config.Tiers
 	}{
-		{SkillOverwatch, OverwatchChancePct, [4]int{20, 30, 40, 50}},
-		{SkillBallistics, BallisticsSpeedPct, [4]int{15, 25, 35, 50}},
-		{SkillBallistics, BallisticsRangeTiles, [4]int{0, 0, 1, 2}},
-		{SkillBallistics, BallisticsCritPct, [4]int{2, 4, 6, 8}},
-		{SkillFieldMedicine, FieldMedicineRestorePct, [4]int{15, 25, 40, 60}},
-		{SkillFieldMedicine, FieldMedicinePoisonReductionPct, [4]int{10, 20, 30, 40}},
-		{SkillDesignateTarget, DesignationCritPct, [4]int{5, 8, 12, 15}},
-		{SkillDesignateTarget, DesignationSeconds, [4]int{6, 9, 12, 15}},
+		{SkillOverwatch, sk.Overwatch.ChancePct},
+		{SkillBallistics, sk.Ballistics.SpeedPct},
+		{SkillBallistics, sk.Ballistics.RangeTiles},
+		{SkillBallistics, sk.Ballistics.CritPct},
+		{SkillFieldMedicine, sk.FieldMedicine.RestorePct},
+		{SkillFieldMedicine, sk.FieldMedicine.PoisonReductionPct},
+		{SkillDesignateTarget, sk.DesignateTarget.CritPct},
+		{SkillDesignateTarget, sk.DesignateTarget.Seconds},
+		{SkillElementalMastery, sk.ElementalMastery.PiercePct},
+		{SkillOrcishFury, sk.OrcishFury.Damage},
+		{SkillPathfinding, sk.Pathfinding.SpeedPct},
 	} {
-		t.Run(fmt.Sprintf("%s/%v", tc.skill.String(), tc.want), func(t *testing.T) {
-			for tier, want := range tc.want {
-				if got := tc.value(tier); got != want {
-					t.Fatalf("tier=%d got=%d want=%d", tier, got, want)
-				}
-			}
-			if tc.value(-1) != 0 || tc.value(99) != tc.want[3] {
+		t.Run(fmt.Sprintf("%s/%v", tc.skill.String(), tc.ladder), func(t *testing.T) {
+			if tc.ladder.At(-1) != 0 || tc.ladder.At(99) != tc.ladder[3] {
 				t.Fatal("mastery boundary rule diverged from the common catalog")
 			}
-			progression := fmt.Sprintf("%d/%d/%d/%d", tc.want[0], tc.want[1], tc.want[2], tc.want[3])
+			progression := fmt.Sprintf("%d/%d/%d/%d", tc.ladder[0], tc.ladder[1], tc.ladder[2], tc.ladder[3])
 			if text := tc.skill.Description(); !strings.Contains(text, progression) || strings.Contains(text, "%!") {
 				t.Fatalf("shared description lost progression: %s", text)
 			}
 		})
+	}
+}
+
+// Every skills.yaml section is a skill key, or a section all weapon, armor
+// or magic school skills share.
+func TestSkillsFileSectionsAreSkills(t *testing.T) {
+	shared := map[string]bool{"weapon_mastery": true, "armor_mastery": true, "magic_mastery": true}
+	typ := reflect.TypeFor[config.SkillsConfig]()
+	for i := range typ.NumField() {
+		key := typ.Field(i).Tag.Get("yaml")
+		if _, ok := SkillTypeFromKey(key); !ok && !shared[key] {
+			t.Errorf("skills.yaml section %q is no skill key", key)
+		}
 	}
 }
 
@@ -117,6 +135,70 @@ func TestRaceOwnedSkillsComeFromRaces(t *testing.T) {
 			if st, ok := SkillTypeFromKey(sk); ok && st.RaceOwned() {
 				t.Errorf("class %s kit lists race-owned %s", key, sk)
 			}
+		}
+	}
+}
+
+// loadSkillsVariant loads skills.yaml with from replaced by to for one test.
+func loadSkillsVariant(t *testing.T, from, to string) {
+	t.Helper()
+	shipped := string(assets.SkillsYAML)
+	edited := strings.Replace(shipped, from, to, 1)
+	if edited == shipped {
+		t.Fatalf("fixture %q absent from the shipped file", from)
+	}
+	path := filepath.Join(t.TempDir(), "skills.yaml")
+	if err := os.WriteFile(path, []byte(edited), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.LoadSkills(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := config.LoadSkills(filepath.Join("..", "..", config.SkillsPath)); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// The alchemy text has one line per recipe family: skills.yaml must yield
+// exactly those families, or the boot names the file and the family.
+func TestAlchemyFamiliesMatchSkillText(t *testing.T) {
+	if err := ValidateAlchemyFamilies(); err != nil {
+		t.Fatalf("shipped skills.yaml: %v", err)
+	}
+	for _, tc := range []struct{ name, from, to, want string }{
+		{"missing family", "    revival: [1, 2, 3, 4]\n", "    rebirth: [1, 2, 3, 4]\n", `no "revival"`},
+		{"extra family", "    revival: [1, 2, 3, 4]\n", "    revival: [1, 2, 3, 4]\n    tonic: [1, 2, 3, 4]\n", "beyond"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			loadSkillsVariant(t, tc.from, tc.to)
+			err := ValidateAlchemyFamilies()
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), config.SkillsPath) {
+				t.Fatalf("err = %v, want one naming %s and %q", err, config.SkillsPath, tc.want)
+			}
+		})
+	}
+}
+
+// Even a full Grandmaster discount leaves a paid action at 1 SP; a free one
+// stays free, and below Grandmaster the price is untouched.
+func TestMeditatedSPCostNeverFreesAPaidAction(t *testing.T) {
+	loadSkillsVariant(t, "grandmaster_sp_cost_reduction_pct: 25", "grandmaster_sp_cost_reduction_pct: 100")
+	hero := func(m SkillMastery) *MMCharacter {
+		return &MMCharacter{Skills: map[SkillType]*Skill{SkillMeditation: {Mastery: m}}}
+	}
+	for _, tc := range []struct {
+		mastery    SkillMastery
+		base, want int
+	}{
+		{MasteryGrandMaster, 0, 0},
+		{MasteryGrandMaster, 1, 1},
+		{MasteryGrandMaster, 40, 1},
+		{MasteryMaster, 40, 40},
+	} {
+		if got := hero(tc.mastery).MeditatedSPCost(tc.base); got != tc.want {
+			t.Errorf("mastery %d, cost %d -> %d, want %d", tc.mastery, tc.base, got, tc.want)
 		}
 	}
 }

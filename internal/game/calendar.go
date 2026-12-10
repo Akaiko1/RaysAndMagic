@@ -16,10 +16,10 @@ func calendarFromSave(day, week, month, phaseChanges int, cfg config.DayNightCon
 		day = calendarDayFromPhase(phaseChanges)
 	}
 	if week < 1 {
-		week = (day-1)/cfg.DaysPerWeekOrDefault() + 1
+		week = (day-1)/cfg.DaysPerWeek + 1
 	}
 	if month < 1 {
-		month = (day-1)/cfg.DaysPerMonthOrDefault() + 1
+		month = (day-1)/cfg.DaysPerMonth + 1
 	}
 	return day, week, month
 }
@@ -32,15 +32,15 @@ func (g *MMGame) advanceCalendarAtDawn() (weekChanged, monthChanged bool) {
 		g.calendarDay = 1
 	}
 	if g.calendarWeek < 1 {
-		g.calendarWeek = (g.calendarDay-1)/g.config.DayNight.DaysPerWeekOrDefault() + 1
+		g.calendarWeek = (g.calendarDay-1)/g.config.DayNight.DaysPerWeek + 1
 	}
 	if g.calendarMonth < 1 {
-		g.calendarMonth = (g.calendarDay-1)/g.config.DayNight.DaysPerMonthOrDefault() + 1
+		g.calendarMonth = (g.calendarDay-1)/g.config.DayNight.DaysPerMonth + 1
 	}
 	oldWeek, oldMonth := g.calendarWeek, g.calendarMonth
 	g.calendarDay++
-	g.calendarWeek = (g.calendarDay-1)/g.config.DayNight.DaysPerWeekOrDefault() + 1
-	g.calendarMonth = (g.calendarDay-1)/g.config.DayNight.DaysPerMonthOrDefault() + 1
+	g.calendarWeek = (g.calendarDay-1)/g.config.DayNight.DaysPerWeek + 1
+	g.calendarMonth = (g.calendarDay-1)/g.config.DayNight.DaysPerMonth + 1
 	return g.calendarWeek != oldWeek, g.calendarMonth != oldMonth
 }
 

@@ -244,7 +244,7 @@ func TestLemurPartialSlowProgression(t *testing.T) {
 			t.Run(fmt.Sprintf("TPS=%d/TB=%v", tps, turn), func(t *testing.T) {
 				g, m, _ := lemurTestGame(t, "ring_tailed_lemur")
 				g.config.Engine.TPS = tps
-				m.Speed = g.config.GetTurnStepSpeed() // one step per turn
+				m.Speed = config.Balance().AI.TurnStepSpeed // one step per turn
 				stepLemur(g, m, false)
 				before, x, y := m.Arbor, m.X, m.Y
 				m.TurnBasedStepCarry = 0

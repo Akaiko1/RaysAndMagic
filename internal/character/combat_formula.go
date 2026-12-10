@@ -2,6 +2,7 @@ package character
 
 import (
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/spells"
 	"ugataima/internal/stats"
 )
@@ -35,7 +36,7 @@ type HealingBreakdown struct {
 func SpellHealingBreakdown(def spells.SpellDefinition, c *MMCharacter) HealingBreakdown {
 	out := HealingBreakdown{Breakdown: def.HealingFormula().Evaluate(EffectiveCombatStats(c), SpellMasteryTier(c, def))}
 	if def.HealAmount > 0 && c != nil && c.HasSkill(SkillNaturalHealer) {
-		out.HealerPercent = NaturalHealerBonusPct(c.SkillTier(SkillNaturalHealer))
+		out.HealerPercent = config.Skills().NaturalHealer.BonusPct.At(c.SkillTier(SkillNaturalHealer))
 		out.Total = out.Total * (100 + out.HealerPercent) / 100
 	}
 	return out
@@ -77,13 +78,13 @@ func WeaponDamageInDark(def *config.WeaponDefinitionConfig, c *MMCharacter, dark
 	}
 	out := WeaponBreakdown{Breakdown: f.Evaluate(EffectiveCombatStats(c), 0)}
 	if def != nil && c != nil {
-		out.ArmsMaster = c.ArmsMasterTier() * ArmsMasterDamagePerTier
+		out.ArmsMaster = config.Skills().ArmsMaster.DamagePerTier.At(c.ArmsMasterTier())
 		if c.HasSkill(SkillOrcishFury) {
-			out.OrcishFury = OrcishFuryDamageBonus(c.SkillTier(SkillOrcishFury))
+			out.OrcishFury = config.Skills().OrcishFury.Damage.At(c.SkillTier(SkillOrcishFury))
 		}
 		out.Total += out.ArmsMaster + out.OrcishFury
 		if c.HasChargedStaffAttack(def) {
-			out.FlowingStaff = out.Total * FlowingStaffPct(c.SkillTier(SkillFlowingStaff)) / 100
+			out.FlowingStaff = out.Total * config.Skills().FlowingStaff.DamagePct.At(c.SkillTier(SkillFlowingStaff)) / 100
 			out.Total += out.FlowingStaff
 		}
 	}
@@ -105,18 +106,10 @@ func SpellFormulaTiers(f stats.Formula) [4]stats.Breakdown {
 	return out
 }
 
-// WeaponStrikeCount and WeaponStrikeDamage describe one melee action. Ranged
-// volleys retain full damage per projectile; their count is authored separately.
-func WeaponStrikeCount(def *config.WeaponDefinitionConfig) int {
-	if def != nil && !def.IsRanged() && def.DoubleStrike {
-		return 2
-	}
-	return 1
-}
-
+// WeaponStrikeDamage splits one melee action between its strikes. Ranged
+// volleys retain full damage per projectile.
 func WeaponStrikeDamage(def *config.WeaponDefinitionConfig, normal int) int {
-	strikes := WeaponStrikeCount(def)
-	return (normal + strikes - 1) / strikes
+	return mathutil.CeilDiv(normal, def.StrikeCount())
 }
 
 func BallisticsWeapon(def *config.WeaponDefinitionConfig) bool {
@@ -133,8 +126,8 @@ func EffectiveWeaponFlight(def *config.WeaponDefinitionConfig, c *MMCharacter) (
 		speedTiles = def.Physics.SpeedTiles
 	}
 	if BallisticsWeapon(def) && c != nil && c.HasSkill(SkillBallistics) {
-		rangeTiles += float64(BallisticsRangeTiles(c.SkillTier(SkillBallistics)))
-		speedTiles *= 1 + float64(BallisticsSpeedPct(c.SkillTier(SkillBallistics)))/100
+		rangeTiles += float64(config.Skills().Ballistics.RangeTiles.At(c.SkillTier(SkillBallistics)))
+		speedTiles *= 1 + float64(config.Skills().Ballistics.SpeedPct.At(c.SkillTier(SkillBallistics)))/100
 	}
 	return
 }

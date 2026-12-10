@@ -60,7 +60,7 @@ func (g *MMGame) reconcileWorldPursuit(w *world.World3D) {
 			continue
 		}
 		g.stampMonsterHome(w, m)
-		m.BossAggro = m.IsBoss() && m.AggroWholeMap && !m.BossDormant && !m.BossEvasive && !m.BossWarded
+		m.RefreshBossAggro()
 		if w == g.world && g.camera != nil {
 			m.LimitPlayerEngagement(g.camera.X, g.camera.Y)
 		}

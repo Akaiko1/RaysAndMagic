@@ -30,6 +30,12 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 
 	cfg := config.MustLoadConfig("config.yaml")
+	if err := config.LoadBalance(config.BalancePath); err != nil {
+		log.Fatalf("Balance: %v", err)
+	}
+	if err := config.LoadSkills(config.SkillsPath); err != nil {
+		log.Fatalf("Skills: %v", err)
+	}
 	// Statuses first: every catalog below validates its durations against them.
 	config.MustLoadStatuses("assets/statuses.yaml")
 	config.MustLoadSpellConfig("assets/spells.yaml")
@@ -73,6 +79,12 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := config.LoadIconFrames("assets/icon_frames.yaml"); err != nil {
 		log.Fatalf("Icon frames: %v", err)
 	}
+	if err := config.LoadStackBadges("assets/stack_badges.yaml"); err != nil {
+		log.Fatalf("Stack badges: %v", err)
+	}
+	if err := config.ValidateStackBadges(config.GlobalWeapons); err != nil {
+		log.Fatalf("Stack badges: %v", err)
+	}
 	monster.SetSizeClassHeights(cfg.Graphics.SizeClasses)
 	if err := monster.ValidateSizeClassHeights(); err != nil {
 		log.Fatalf("Size class config: %v", err)
@@ -88,6 +100,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 	if err := character.ValidateAlchemyTradeMaterials(config.GlobalAlchemy, character.NPCConfigInstance); err != nil {
 		log.Fatalf("Alchemy materials: %v", err)
+	}
+	if err := character.ValidateAlchemyFamilies(); err != nil {
+		log.Fatalf("Alchemy families: %v", err)
 	}
 	if err := character.ValidateRaceSkills(cfg); err != nil {
 		log.Fatalf("Race skills: %v", err)

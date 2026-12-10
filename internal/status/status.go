@@ -18,6 +18,7 @@ package status
 // running status. Reports whether the status is active afterwards.
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"ugataima/internal/config"
 )
@@ -67,7 +68,7 @@ func DualRate(frames, turns int) int {
 	if turns <= 0 || frames <= 0 {
 		return 0
 	}
-	return (frames + turns - 1) / turns
+	return mathutil.CeilDiv(frames, turns)
 }
 
 // TickFrameRated advances the RT clock one frame and clamps the TB clock to
@@ -85,7 +86,7 @@ func TickFrameRated(frames, turns, rate *int) (expired bool) {
 		return true
 	}
 	if *rate > 0 {
-		if t := (*frames + *rate - 1) / *rate; t < *turns {
+		if t := mathutil.CeilDiv(*frames, *rate); t < *turns {
 			*turns = t
 		}
 	}
@@ -112,7 +113,7 @@ func TickTurnRated(turns, frames, rate *int) (expired bool) {
 			*turns, *rate = 0, 0
 			return true
 		}
-		*turns = min(*turns, (*frames+*rate-1) / *rate)
+		*turns = min(*turns, mathutil.CeilDiv(*frames, *rate))
 	}
 	return false
 }
@@ -163,7 +164,7 @@ func (c *DualClock) ArmFrames(frames, tps int) {
 		return
 	}
 	round := config.RoundFrames(1, normalTPS(tps))
-	c.armRounds(frames, (frames+round-1)/round, tps)
+	c.armRounds(frames, mathutil.CeilDiv(frames, round), tps)
 }
 
 // armRounds refreshes the clock at the one RT/TB conversion: a turn spends a

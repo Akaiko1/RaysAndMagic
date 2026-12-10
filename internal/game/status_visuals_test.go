@@ -64,7 +64,7 @@ func TestStatusVisualPartyConditionCoverage(t *testing.T) {
 			}
 		case character.ConditionUnconscious, character.ConditionDead, character.ConditionEradicated:
 			// Down states darken the card; they never animate.
-			if v != 0 || !partyCardDown(c) {
+			if v != 0 || !c.IsDown() {
 				t.Fatalf("%s must darken the card without a motif", cond)
 			}
 		default:
@@ -81,7 +81,7 @@ func TestStatusVisualPartyConditionCoverage(t *testing.T) {
 		}
 		g.partyRoot = status.DualClock{}
 	}
-	if partyCardDown(&character.MMCharacter{HitPoints: 100, Conditions: []character.Condition{character.ConditionPoisoned}}) {
+	if (&character.MMCharacter{HitPoints: 100, Conditions: []character.Condition{character.ConditionPoisoned}}).IsDown() {
 		t.Fatal("a living poisoned hero darkened")
 	}
 	c := &character.MMCharacter{HitPoints: 100}

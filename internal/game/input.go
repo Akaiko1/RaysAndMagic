@@ -56,15 +56,11 @@ func NewInputHandler(game *MMGame) *InputHandler {
 // inputDebounceSeconds is a minimal cooldown to prevent key repeat issues.
 const inputDebounceSeconds = 0.08
 
-// rtActionStaggerSeconds is the short global gap between any two real-time
-// combat actions. The big gate is each character's own RTCooldown; this small
-// stagger only spaces out a held-key volley so the party visibly fires in turn
-// instead of several members acting on one frame.
-const rtActionStaggerSeconds = 0.07
-
-// rtActionStaggerFrames is rtActionStaggerSeconds at the live rate.
+// rtActionStaggerFrames is the short global gap between any two real-time
+// party actions (balance.yaml tempo.rt_action_stagger_seconds) at the live
+// rate: it spaces a held-key volley so the party visibly fires in turn.
 func (g *MMGame) rtActionStaggerFrames() int {
-	return g.framesForSeconds(rtActionStaggerSeconds)
+	return g.framesForSeconds(config.Balance().Tempo.RTActionStaggerSeconds)
 }
 
 // rtHoldRepeatSeconds is how long an attack key must be HELD before it starts
@@ -97,7 +93,7 @@ func (g *MMGame) spacePickupWanted(just bool, holdFrames int) bool {
 // actionCooldown returns the number of frames to wait before the next action.
 // In turn-based mode, returns a minimal debounce value since actions are limited by turns.
 // In real-time mode, uses Speed-based scaling; the underlying curve reaches its
-// minimum at AttackCooldownCapSpeed.
+// minimum at tempo.attack_cooldown.cap_speed (balance.yaml).
 func (ih *InputHandler) actionCooldown() int {
 	var g *MMGame
 	if ih != nil {
@@ -431,12 +427,9 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 
 	// Reset turn-based state
 	g.turnBasedMode = false
-	g.currentTurn = 0
-	g.partyActionsUsed = 0
-	g.partyPenaltyFreeActionsUsed = 0
+	g.resetTurnBasedRound()
 	g.turnBasedMoveCooldown = 0
 	g.turnBasedRotCooldown = 0
-	g.monsterTurnResolved = false
 
 	// Clear pending level-up choices
 	g.levelUpChoiceQueue = nil
@@ -1107,7 +1100,7 @@ func (ih *InputHandler) performRTCombatAction(kind rtActionKind, freshCast bool)
 // action (so a held key keeps cycling among capable members of that action).
 func (ih *InputHandler) commitRTAction(kind rtActionKind, cooldownFrames int) {
 	sel := ih.game.party.Members[ih.game.selectedChar]
-	sel.RTCooldown = cooldownFrames
+	sel.ArmRecovery(cooldownFrames)
 	ih.game.actionInputStagger = ih.game.rtActionStaggerFrames()
 	ih.game.advanceRTActor(kind)
 }
@@ -1118,12 +1111,7 @@ func (ih *InputHandler) commitRTAction(kind rtActionKind, cooldownFrames int) {
 // cooldown starts - the other keeps counting down independently. Everyone
 // else always swings (and cools down) the main hand, same as before.
 func (ih *InputHandler) commitRTWeaponAttack(kind rtActionKind, sel *character.MMCharacter) {
-	slot := ih.game.combat.attackSlotFor(sel)
-	if slot == items.SlotOffHand {
-		sel.OffHandRTCooldown = ih.game.combat.OffHandWeaponCooldownFrames(sel)
-	} else {
-		sel.RTCooldown = ih.game.combat.WeaponCooldownFrames(sel)
-	}
+	slot := ih.game.combat.bookWeaponSwing(sel)
 	if sel.Clockwork.QuickDraw { // Cogleather: a fight's first attack has no recovery
 		sel.Clockwork.QuickDraw = false
 		if slot == items.SlotOffHand {
@@ -1132,7 +1120,6 @@ func (ih *InputHandler) commitRTWeaponAttack(kind rtActionKind, sel *character.M
 			sel.RTCooldown = 0
 		}
 	}
-	sel.NextTBAttackOffHand = slot == items.SlotMainHand
 	ih.game.actionInputStagger = ih.game.rtActionStaggerFrames()
 	ih.game.advanceRTActor(kind)
 }
@@ -1351,14 +1338,14 @@ func (ih *InputHandler) moveSpeed() float64 {
 		speed *= float64(config.HinderKeepPercent()) / 100
 	}
 	if ih.isRunning() {
-		speed *= ih.game.config.GetRunMultiplier()
+		speed *= ih.game.config.Movement.RunMultiplier
 	}
 	// Monster cards (e.g. the Thief Bug Card) speed up party travel.
 	if pct := ih.game.cardMoveSpeedPct(); pct != 0 {
 		speed *= 1 + float64(pct)/100
 	}
 	if tier := ih.game.party.PathfindingTier(); tier >= 0 {
-		speed *= 1 + float64(character.PathfindingSpeedPct(tier))/100
+		speed *= 1 + float64(config.Skills().Pathfinding.SpeedPct.At(tier))/100
 	}
 	return speed
 }
@@ -1392,7 +1379,9 @@ func (ih *InputHandler) checkTeleporter() {
 			ih.game.announceBlockedPartyMove(newX, newY)
 			return
 		}
+		oldX, oldY := ih.game.camera.X, ih.game.camera.Y
 		ih.game.setPartyPosition(newX, newY)
+		ih.game.partyMoved(oldX, oldY)
 		if ih.game.turnBasedMode {
 			ih.game.snapToCardinalDirection()
 		}

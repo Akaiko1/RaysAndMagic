@@ -45,8 +45,8 @@ Key requirements:
 - `alert_radius` and `attack_radius` are in tiles.
 - `speed` is the one movement speed (real time: pixels per 60 Hz frame).
   Turn-based combat turns it into steps per
-  movement action, `speed / monster_ai.turn_step_speed` (2.0 in
-  `config.yaml`). The rate can be fractional: the remainder carries over, so
+  movement action, `speed / ai.turn_step_speed` (2.0 in
+  `assets/balance.yaml`). The rate can be fractional: the remainder carries over, so
   2.4 walks 1, 1, 2, 1, 1 and 3.0 walks 2, 1, 2, 1, 2. A walking monster
   moves at least one tile and at most 4 per action, and a walk stops where
   the monster can strike. `speed: 0` never moves. Wildlife and caravans
@@ -136,7 +136,7 @@ monsters:
 | `root_party` | `chance`, `seconds` | An attack roots the whole party. |
 | `rear_blink` | `chance`, `range_tiles` | A ranged attacker blinks behind the party and strikes. Needs a ranged attack; `range_tiles` runs from 2 up to `ranged_attack_range`. |
 | `pounce` | `range_tiles`, `cooldown_seconds` | Leaps to melee from range, e.g. the puma. |
-| `phase_shift` | `range_tiles`, `cooldown_seconds` | A walker blinks up to `range_tiles` (2-8) straight along a row or column across chasms or water, onto the first walkable tile beyond them (it may pass over the party), toward the party, only when its pursuit finds no walking route to an attack position or that walk is more than `monster_ai.phase_shift.detour_factor` times the walk-and-blink plan (config.yaml; the cooldown still to run counts as walking; with no route it waits on the launch tile). Walls, doors and exits block it. Not for `flying: true`; `cooldown_seconds` is whole 3 s rounds. Planning it costs several pursuit repaths per replan: author it for small dungeon maps, not open-world packs. E.g. the solstice chamber mobs. |
+| `phase_shift` | `range_tiles`, `cooldown_seconds` | A walker blinks up to `range_tiles` (2-8) straight along a row or column across chasms or water, onto the first walkable tile beyond them (it may pass over the party), toward the party, only when its pursuit finds no walking route to an attack position or that walk is more than `ai.phase_shift.detour_factor` (`assets/balance.yaml`) times the walk-and-blink plan (config.yaml; the cooldown still to run counts as walking; with no route it waits on the launch tile). Walls, doors and exits block it. Not for `flying: true`; `cooldown_seconds` is whole 3 s rounds. Planning it costs several pursuit repaths per replan: author it for small dungeon maps, not open-world packs. E.g. the solstice chamber mobs. |
 | `poison` | `chance`, `duration_seconds` | A hit poisons the target. |
 | `ignite` | `chance`, `duration_seconds` | A hit sets the target on fire. |
 | `stun` | `chance`, `seconds` | A hit stuns the target. |
@@ -200,7 +200,7 @@ monsters:
 |---|---|
 | `key` | The attack's identity (tests, the balance sweep). |
 | `name` | What the monster card and the log call it: "Ash Drake unleashes Dragon Breath!" (`combat.party_attack.cast`). |
-| `trigger` | `attack`: replaces the monster's attack on the party on a roll. `nova`: a boss nova; it rolls at the boss's action while the party is within `range_tiles`, and between attacks every `BossNovaRangedRollSeconds`. A nova needs `boss: true` and `range_tiles`. `toll` and `judgment`: fired only by the boss ability of that name (`chance: 0`, no `range_tiles`); a judgment attack strikes the judged hero and takes no `targets`; a toll ring strikes the whole party and needs `targets: all`. |
+| `trigger` | `attack`: replaces the monster's attack on the party on a roll. `nova`: a boss nova; it rolls at the boss's action while the party is within `range_tiles`, and between attacks every `boss.nova_ranged_roll_seconds` (`assets/balance.yaml`). A nova needs `boss: true` and `range_tiles`. `toll` and `judgment`: fired only by the boss ability of that name (`chance: 0`, no `range_tiles`); a judgment attack strikes the judged hero and takes no `targets`; a toll ring strikes the whole party and needs `targets: all`. |
 | `delivery` | `spell`: a spell channel (magic wards absorb it; a fire spell burns the cards). `shot`: a weapon shot (the ranged ward stops it). |
 | `school` | Any damage school. |
 | `damage_percent` | A percent of the monster's attack band (1-200), rolled per member: at 100 it hits like the monster's attack. It follows the attack through auto-level. |
@@ -213,8 +213,9 @@ attack.
 
 ### Boss kit (all data-driven; see golden_thief_bug)
 - `boss: true` - an instakill (disintegrate, Destroy Undead) sears it for
-  20% of its max HP as true damage instead of the kill (undead and dragons
-  stay immune to disintegrate). `elite: true` only classifies a strong common
+  20% of its max HP as true damage instead of the kill (the types in
+  `combat.disintegrate_immune_types` of `assets/balance.yaml` stay immune to
+  disintegrate). `elite: true` only classifies a strong common
   monster (never with `boss`); an instakill erases it like any other.
 - `type: "formless"` - a boss-only type (it fails the load without
   `boss: true`) that blocks Bind Undead and Charm. A boss does not have to

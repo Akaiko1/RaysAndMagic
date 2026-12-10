@@ -107,15 +107,13 @@ func (g *MMGame) answerBandAlarm(m *monster.Monster3D, hit, alarm bool) {
 	allowed := m.CanPursueParty(g.camera.X, g.camera.Y)
 	// A witness may use the provoked leash without first mutating its saved state.
 	if hit && m.Retaliation.Frames <= 0 && !m.PartyOutsideHome() {
-		allowed = Distance(m.X, m.Y, g.camera.X, g.camera.Y) <= m.PursuitLimitTiles()*g.config.GetTileSize()
+		allowed = Distance(m.X, m.Y, g.camera.X, g.camera.Y) <= m.ProvokedLeashPixels()
 	}
 	if alarm && allowed {
 		if hit {
 			m.WasAttacked = true
 		}
-		if !m.IsEngagingPlayer {
-			m.BeginPlayerEngagement()
-		}
+		m.JoinPlayerFight()
 	} else if m.IsEngagingPlayer {
 		m.EndPlayerEngagement()
 	}
@@ -155,7 +153,7 @@ func (cs *CombatSystem) blinkBehindParty(m *monster.Monster3D, cadence monsterAt
 		return false
 	}
 	tile := float64(g.config.GetTileSize())
-	px, py := cs.logicalCameraXY()
+	px, py := cs.game.partyPos()
 	tx, ty := TileIndex(px, tile), TileIndex(py, tile)
 	angle := g.camera.Angle
 	fx, fy := math.Cos(angle), math.Sin(angle)

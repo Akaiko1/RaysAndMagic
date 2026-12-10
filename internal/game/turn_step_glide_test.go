@@ -232,7 +232,7 @@ func TestTurnStepGlideFollowsTheRules(t *testing.T) {
 	wantX, wantY := g.camera.X, g.camera.Y
 	restore := g.beginRenderCameraSwap(time.Now())
 	slidX := g.camera.X
-	x, y := g.combat.logicalCameraXY()
+	x, y := g.partyPos()
 	restore()
 	if slidX == wantX || x != wantX || y != wantY {
 		t.Fatalf("mid-slide: view at %.1f, rules at (%.1f,%.1f); want the view between tiles and the rules on (%.1f,%.1f)", slidX, x, y, wantX, wantY)

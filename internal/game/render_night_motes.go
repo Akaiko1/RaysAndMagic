@@ -6,9 +6,10 @@ import (
 	"math/rand"
 	"slices"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/config"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 type nightMotePalette struct {
@@ -279,8 +280,7 @@ type nightMoteDraw struct {
 }
 
 func (r *Renderer) nightMoteHasLineOfSight(x, y float64) bool {
-	return r.game.collisionSystem == nil ||
-		r.game.collisionSystem.CheckLineOfSight(r.game.camera.X, r.game.camera.Y, x, y)
+	return r.game.sightLineClear(r.game.camera.X, r.game.camera.Y, x, y)
 }
 
 func (r *Renderer) drawNightMotes(screen *ebiten.Image) {

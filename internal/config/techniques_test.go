@@ -27,11 +27,22 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 	if strings.Join(order, ",") != "purify,dodge,haste" {
 		t.Fatalf("autocast order = %v, want purify, dodge, haste", order)
 	}
+	// The trigger text reads its numbers from the technique's autocast block.
+	if d := Technique("phase_veil"); d == nil || d.Autocast == nil ||
+		d.Trigger != "Engaged, and either 2 enemies within 2 tiles or a living ally below 35% HP." {
+		t.Fatalf("phase_veil trigger not filled from autocast: %+v", d)
+	}
+	const autocast = "    autocast: {enemies: 2, enemy_tiles: 2, ally_hp_pct: 35}\n"
 	for _, tc := range []struct{ name, old, new, want string }{
+		{"automatic dodge without autocast", autocast, "", "autocast (enemies, enemy_tiles, ally_hp_pct) is required"},
+		{"autocast on another kind", "kind: purify\n", "kind: purify\n" + autocast, "unsupported elsewhere"},
+		{"autocast share out of range", "ally_hp_pct: 35}", "ally_hp_pct: 0}", "autocast needs"},
+		{"autocast without enemies", "{enemies: 2,", "{enemies: 0,", "autocast needs"},
+		{"unknown trigger placeholder", "{enemies} enemies", "{foes} enemies", "unknown placeholder"},
 		{"unknown kind", "kind: dodge\n", "kind: dodgy\n", "unknown kind"},
 		{"second fold step", "kind: return_step\n", "kind: fold_step\n", "only one fold_step"},
 		{"automatic step", "kind: fold_step\n", "kind: fold_step\n    automatic: true\n", "cannot autocast"},
-		{"automatic without trigger", "trigger: \"Engaged, and either two enemies within 2 tiles or a living ally below 35% HP.\"", "trigger: \"\"", "trigger text is required"},
+		{"automatic without trigger", "trigger: \"Engaged, and either {enemies} enemies within {enemy_tiles} tiles or a living ally below {ally_hp_pct}% HP.\"", "trigger: \"\"", "trigger text is required"},
 		{"step with cooldown", "kind: return_step\n", "kind: return_step\n    cooldown_seconds: 2\n", "cooldown_seconds unsupported"},
 		{"ladder the kind ignores", "kind: purify\n", "kind: purify\n    power: [5, 5, 5, 5]\n", "does not use power"},
 		{"removed free_step knob", "kind: return_step\n", "kind: return_step\n    free_step: true\n", "free_step"},

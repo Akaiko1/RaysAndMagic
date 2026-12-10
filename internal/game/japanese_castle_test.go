@@ -145,7 +145,7 @@ func TestSamuraiBoss_DormantUntilArmoryQuest(t *testing.T) {
 	}
 	boss.IsEngagingPlayer = true
 	cs.game.refreshMonsterAIState()
-	if boss.BossAggro || boss.PursuitLeashPixels() > cs.game.config.MonsterAI.Pursuit.MaxRadiusTiles*cs.game.config.GetTileSize() {
+	if boss.BossAggro || boss.PursuitLeashPixels() > config.Balance().AI.Pursuit.MaxRadiusTiles*cs.game.config.GetTileSize() {
 		t.Error("an engaged unsealed Samurai must retain its finite pursuit leash")
 	}
 }

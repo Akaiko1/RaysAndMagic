@@ -206,7 +206,8 @@ func TestBackwashChainThroughProjectileCollisions(t *testing.T) {
 					want := 0
 					if target == m {
 						want = 100 + bonus
-						if scenario == "pair" || scenario == "three" || scenario == "lethal_secondary" {
+						// A bound former enemy is a fair auto-target, like for a ricochet.
+						if scenario == "pair" || scenario == "bound" || scenario == "three" || scenario == "lethal_secondary" {
 							want += bonus
 						}
 						if scenario == "dodge_primary" || scenario == "sealed_primary" {
@@ -215,7 +216,7 @@ func TestBackwashChainThroughProjectileCollisions(t *testing.T) {
 						if scenario == "lethal_primary" {
 							want = 1
 						}
-					} else if scenario == "pair" || scenario == "three" {
+					} else if scenario == "pair" || scenario == "bound" || scenario == "three" {
 						want = 2 * bonus
 						if target.ID == "third" {
 							want = bonus // Both possible return targets have exhausted their cap.

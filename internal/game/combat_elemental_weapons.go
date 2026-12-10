@@ -18,7 +18,7 @@ func elementalAbilityDamage(def *config.WeaponDefinitionConfig, attacker *charac
 // Direct, landed party weapon hits alone can charge marks. Projectile scaling
 // is captured at launch; a secondary charge never re-enters this hook.
 func (cs *CombatSystem) applyElementalWeaponAbility(target *monster.Monster3D, def *config.WeaponDefinitionConfig, attacker *character.MMCharacter, shot *Arrow) {
-	if def == nil || def.ElementalAbility == nil || target == nil || target.Bound || isPurePartySummon(target) || target.IsDamageInvulnerable() {
+	if def == nil || def.ElementalAbility == nil || target == nil || isPurePartySummon(target) || target.IsDamageInvulnerable() {
 		return
 	}
 	a, g := def.ElementalAbility, cs.game
@@ -41,7 +41,7 @@ func (cs *CombatSystem) applyElementalWeaponAbility(target *monster.Monster3D, d
 	}
 	frames, turns := config.EffectClock(a.DurationSeconds, g.config.GetTPS())
 	mark := target.ElementalMarks[string(a.Kind)]
-	if mark.Frames <= 0 || mark.Turns <= 0 {
+	if !mark.Live() {
 		mark.Count = 0
 	}
 	mark.Count++
@@ -91,8 +91,9 @@ func (cs *CombatSystem) prepareBackwashCharge(shot *Arrow) {
 }
 
 func (cs *CombatSystem) backwashTargetEligible(fromX, fromY float64, target *monster.Monster3D, a *config.ElementalWeaponAbility, hits map[string]int) bool {
-	return target != nil && target.IsAlive() && !target.Bound && !isExcludedFromPartyAutoTarget(target) &&
-		!target.IsDamageInvulnerable() && hits[target.ID] < a.HitsPerTarget &&
+	// The chain picks its next victim by the auto-target policy, like a ricochet.
+	return target != nil && target.IsAlive() && partyAutoHits(target) &&
+		hits[target.ID] < a.HitsPerTarget &&
 		Distance(fromX, fromY, target.X, target.Y) < a.RangeTiles*float64(cs.game.config.GetTileSize()) &&
 		cs.attackLineClear(fromX, fromY, target.X, target.Y)
 }
@@ -155,7 +156,7 @@ func (cs *CombatSystem) pushElementalTarget(m *monster.Monster3D, tiles float64)
 	if g.collisionSystem == nil || !g.monsterCanBeDisplaced(m) {
 		return
 	}
-	px, py := cs.logicalCameraXY()
+	px, py := cs.game.partyPos()
 	angle := math.Atan2(m.Y-py, m.X-px)
 	tile := float64(g.config.GetTileSize())
 	distance := tiles * tile

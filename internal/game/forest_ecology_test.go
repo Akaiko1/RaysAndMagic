@@ -51,7 +51,7 @@ func TestForestReplacementLevelPhaseAndPersistence(t *testing.T) {
 					replacement.Chance = 1
 					member.Replacement = &replacement
 					member.Count = 5
-					pack := config.DayNightPackConfig{Map: "pack_test", MinPlayerDistTiles: .5}
+					pack := config.DayNightPackConfig{Map: "pack_test", MinPlayerDistTiles: new(.5)}
 					if night {
 						pack.NightMonsters = []config.PackMemberConfig{member}
 					} else {
@@ -133,7 +133,7 @@ func TestHighlandsRespawnAuthoredPhases(t *testing.T) {
 			}
 			want := min(total, len(w.MonsterSpawns)) // a pack refills vacant authored slots
 			p.Map = "pack_test"
-			p.MinPlayerDistTiles = .5
+			p.MinPlayerDistTiles = new(.5)
 			g.config.DayNight.Packs = []config.DayNightPackConfig{p}
 			for _, m := range w.Monsters {
 				m.HitPoints = 0

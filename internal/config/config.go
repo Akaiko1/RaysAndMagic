@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	uitext "ugataima/assets/text"
+	"ugataima/internal/mathutil"
 
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
@@ -39,25 +40,19 @@ const CombatRoundSeconds = 3
 // share of its max HP as true damage instead.
 const InstakillSearMaxHPPct = 20
 
-// Armor mitigation - a PERCENTAGE model with diminishing returns, for party and
-// monster armor alike:
+// Armor mitigation is a percentage with diminishing returns, for party and
+// monster armor alike (assets/balance.yaml, combat.armor):
 //
-//	physical% = min(ArmorPhysicalMitigationCap, 100*AC/(AC+ArmorMitigationK))
-//	elemental% = physical% * ArmorElementalMitigationCap / ArmorPhysicalMitigationCap
+//	physical% = min(physical_cap_pct, 100*AC/(AC+mitigation_k))
+//	elemental% = physical% * elemental_cap_pct / physical_cap_pct
 //
-// Elemental is the SAME curve scaled down, so it reaches its 33% cap at the
-// exact AC where physical reaches 75% - not capping out far earlier. Melted
-// armor meets physical hits on the elemental curve. K sets the curve (AC == K
-// gives 50% pre-cap).
-const (
-	ArmorMitigationK            = 45
-	ArmorPhysicalMitigationCap  = 75
-	ArmorElementalMitigationCap = 33
-)
+// Elemental is the same curve scaled down, so it reaches its cap at the AC
+// where physical reaches its own. Melted armor meets physical hits on the
+// elemental curve.
 
 // CombatRounds converts real-time seconds to whole TB rounds, rounding up.
 func CombatRounds(seconds int) int {
-	return (seconds + CombatRoundSeconds - 1) / CombatRoundSeconds
+	return mathutil.CeilDiv(seconds, CombatRoundSeconds)
 }
 
 // RoundFrames is the RT length of rounds TB turns, in frames.
@@ -161,7 +156,7 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 		lines = append(lines, uitext.Text("weapon.stun_chance", w.StunChance*100, DurationText(w.StunSeconds)))
 	}
 	if w.DisintegrateChance > 0 {
-		lines = append(lines, uitext.Text("weapon.disintegrate_chance_undead_and_dragons_immune", w.DisintegrateChance*100, InstakillSearMaxHPPct))
+		lines = append(lines, uitext.Text("weapon.disintegrate_chance", w.DisintegrateChance*100, DisintegrateImmuneText(), InstakillSearMaxHPPct))
 	}
 	if includeStructured && w.AoeRadiusTiles > 0 {
 		lines = append(lines, uitext.Text("weapon.aoe_radius_tiles_splashes_all_nearby_monsters", w.AoeRadiusTiles))
@@ -214,8 +209,8 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	if w.PierceCount > 0 {
 		lines = append(lines, uitext.Text("weapon.pierces_through_target_s_and_flies_on", w.PierceCount))
 	}
-	if includeStructured && w.DoubleStrike {
-		lines = append(lines, uitext.Text("weapon.pair_strikes_twice"))
+	if strikes := w.StrikeCount(); includeStructured && strikes > 1 {
+		lines = append(lines, uitext.Text("weapon.pair_strikes", strikes))
 	}
 	if w.EquipPersonalityMin > 0 {
 		lines = append(lines, uitext.Text("weapon.wieldable_by_anyone_with_personality_no_skill", w.EquipPersonalityMin))
@@ -228,7 +223,7 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 		lines = append(lines, uitext.Text("weapon.brood_venom_chance_to_poison_s", w.PoisonChance*100, DurationText(w.PoisonSeconds)))
 	}
 	if w.ExecuteBelowPct > 0 {
-		lines = append(lines, uitext.Text("weapon.the_maw_targets_left_under_hp_are", w.ExecuteBelowPct))
+		lines = append(lines, uitext.Text("weapon.the_maw_targets_left_at_hp_or_less", w.ExecuteBelowPct))
 	}
 	if w.DeathBurstMaxHPPct > 0 && w.DeathBurstRadiusTiles > 0 {
 		lines = append(lines, uitext.Text("weapon.clutchburst_max_hp_fire_within_tiles", w.DeathBurstMaxHPPct, w.DeathBurstRadiusTiles))
@@ -327,9 +322,7 @@ type Config struct {
 	Camera                 CameraConfig           `yaml:"camera"`
 	UI                     UIConfig               `yaml:"ui"`
 	Characters             CharacterConfig        `yaml:"characters"`
-	MonsterAI              MonsterAIConfig        `yaml:"monster_ai"`
 	Graphics               GraphicsConfig         `yaml:"graphics"`
-	Tiles                  TileConfig             `yaml:"tiles"`
 	DayNight               DayNightConfig         `yaml:"day_night"`
 	Camping                CampingConfig          `yaml:"camping"`
 	StoryScreen            StoryScreenConfig      `yaml:"story_screen"`
@@ -360,8 +353,32 @@ type CampingConfig struct {
 	FadeOutSeconds      float64 `yaml:"fade_out_seconds"`
 }
 
-func DefaultCampingConfig() CampingConfig {
-	return CampingConfig{DissolveClustersMin: 5, DissolveClustersMax: 6, MaxTopCropFraction: 0.08, DissolvePixelSize: 4, DefaultScene: "camp_dungeon", FadeInSeconds: 0.65, HoldSeconds: 2.5, FadeOutSeconds: 0.8}
+// CampDissolveMaxClusters is the most dissolve origins the camp shader holds.
+const CampDissolveMaxClusters = 6
+
+// Validate refuses a camp scene the presentation cannot play.
+func (c CampingConfig) Validate() error {
+	if !(1 <= c.DissolveClustersMin && c.DissolveClustersMin <= c.DissolveClustersMax && c.DissolveClustersMax <= CampDissolveMaxClusters) {
+		return fmt.Errorf("camping.dissolve_clusters_min/max must satisfy 1 <= min <= max <= %d", CampDissolveMaxClusters)
+	}
+	if !(c.MaxTopCropFraction > 0 && c.MaxTopCropFraction <= 1) {
+		return fmt.Errorf("camping.max_top_crop_fraction must be in (0, 1], got %v", c.MaxTopCropFraction)
+	}
+	if c.DissolvePixelSize <= 0 {
+		return fmt.Errorf("camping.dissolve_pixel_size must be positive")
+	}
+	if c.DefaultScene == "" {
+		return fmt.Errorf("camping.default_scene must name a scene")
+	}
+	for _, v := range []struct {
+		name  string
+		value float64
+	}{{"fade_in_seconds", c.FadeInSeconds}, {"hold_seconds", c.HoldSeconds}, {"fade_out_seconds", c.FadeOutSeconds}} {
+		if !(v.value > 0) || math.IsInf(v.value, 0) {
+			return fmt.Errorf("camping.%s must be positive", v.name)
+		}
+	}
+	return nil
 }
 
 // StoryScreenConfig times the story event screen. Its plate reuses the camping
@@ -401,7 +418,7 @@ type CampTalkConfig struct {
 
 // Validate refuses pacing that would break the heroes' talk.
 func (c CampTalkConfig) Validate() error {
-	if !(c.IdleChance >= 0 && c.IdleChance <= 1) {
+	if !IsProbability(c.IdleChance) {
 		return fmt.Errorf("camp_talk.idle_chance must be in [0,1], got %v", c.IdleChance)
 	}
 	if c.EventWaitRests < 1 {
@@ -419,7 +436,7 @@ func (c WatcherConfig) Validate() error {
 		name  string
 		value float64
 	}{{"camp_chance", c.CampChance}, {"kill_chance", c.KillChance}} {
-		if !(v.value >= 0 && v.value <= 1) {
+		if !IsProbability(v.value) {
 			return fmt.Errorf("watcher.%s must be in [0,1], got %v", v.name, v.value)
 		}
 	}
@@ -459,9 +476,6 @@ func (c StoryScreenConfig) validate(camp CampingConfig, tps int) error {
 		return fmt.Errorf("story_screen.light_blinks must be positive")
 	}
 	hold := camp.HoldSeconds
-	if hold <= 0 {
-		hold = DefaultCampingConfig().HoldSeconds
-	}
 	need := c.LightBlinks*SecondsToFrames(c.LightBlinkSeconds, tps) + SecondsToFrames(c.TextFadeSeconds, tps)
 	if have := SecondsToFrames(hold, tps); have < need {
 		return fmt.Errorf("camping.hold_seconds %.2f (%d frames) is shorter than the captain's light and words (%d frames)", hold, have, need)
@@ -469,24 +483,96 @@ func (c StoryScreenConfig) validate(camp CampingConfig, tps int) error {
 	return nil
 }
 
-// DayNightConfig tunes the day/night cycle. Zero values fall back to the
-// defaults below, so configs (and tests) that omit the block keep working.
+// DayNightConfig tunes the day/night cycle.
 type DayNightConfig struct {
-	HalfCycleSeconds    int                  `yaml:"half_cycle_seconds"`    // length of one day (and one night)
-	DayLight            float64              `yaml:"day_light"`             // outdoor ambient scale at noon
-	NightLight          float64              `yaml:"night_light"`           // outdoor ambient scale at midnight
-	PanoramaFadeSeconds float64              `yaml:"panorama_fade_seconds"` // sky crossfade at each phase flip
-	DaysPerWeek         int                  `yaml:"days_per_week"`         // calendar days; weekly events fire on this boundary
-	DaysPerMonth        int                  `yaml:"days_per_month"`        // calendar days; monthly events fire on this boundary
-	Packs               []DayNightPackConfig `yaml:"packs"`
+	HalfCycleSeconds    int     `yaml:"half_cycle_seconds"`    // length of one day (and one night)
+	DayLight            float64 `yaml:"day_light"`             // outdoor ambient scale at noon
+	NightLight          float64 `yaml:"night_light"`           // outdoor ambient scale at midnight
+	PanoramaFadeSeconds float64 `yaml:"panorama_fade_seconds"` // sky crossfade at each phase flip
+	DaysPerWeek         int     `yaml:"days_per_week"`         // calendar days; weekly events fire on this boundary
+	DaysPerMonth        int     `yaml:"days_per_month"`        // calendar days; monthly events fire on this boundary
+	// PackMinPlayerDistTiles keeps a pack's spawn points this far from the
+	// party; a pack's own min_player_dist_tiles replaces it.
+	PackMinPlayerDistTiles float64              `yaml:"pack_min_player_dist_tiles"`
+	Packs                  []DayNightPackConfig `yaml:"packs"`
+}
+
+// Validate refuses a cycle or calendar that cannot run.
+func (d DayNightConfig) Validate() error {
+	for _, v := range []struct {
+		name  string
+		value float64
+	}{
+		{"half_cycle_seconds", float64(d.HalfCycleSeconds)}, {"day_light", d.DayLight}, {"night_light", d.NightLight},
+		{"panorama_fade_seconds", d.PanoramaFadeSeconds}, {"days_per_week", float64(d.DaysPerWeek)},
+		{"days_per_month", float64(d.DaysPerMonth)}, {"pack_min_player_dist_tiles", d.PackMinPlayerDistTiles},
+	} {
+		if !(v.value > 0) || math.IsInf(v.value, 0) {
+			return fmt.Errorf("day_night.%s must be positive", v.name)
+		}
+	}
+	for _, pack := range d.Packs {
+		if v := pack.MinPlayerDistTiles; v != nil && (!(*v > 0) || math.IsInf(*v, 0)) {
+			return fmt.Errorf("day_night pack %q: min_player_dist_tiles must be positive", pack.Map)
+		}
+		if err := pack.validatePhases(); err != nil {
+			return fmt.Errorf("day_night pack %q: %w", pack.Map, err)
+		}
+	}
+	return nil
+}
+
+// validatePhases refuses a phase that would spawn nothing or ignore what it
+// lists: each authored phase names its monsters one way, every member with a
+// count of at least 1, and the pack has at least one phase.
+func (p DayNightPackConfig) validatePhases() error {
+	spawns := false
+	for _, night := range []bool{false, true} {
+		phase, list, mono := "day", p.DayMonsters, p.DayMonster
+		if night {
+			phase, list, mono = "night", p.NightMonsters, p.NightMonster
+		}
+		if len(list) > 0 && mono != "" {
+			return fmt.Errorf("author %s_monster or %s_monsters, not both", phase, phase)
+		}
+		if mono != "" && p.Count < 1 {
+			return fmt.Errorf("%s_monster needs count of at least 1", phase)
+		}
+		for _, member := range list {
+			if member.Monster == "" || member.Count < 1 {
+				return fmt.Errorf("every %s_monsters entry needs a monster and a count of at least 1", phase)
+			}
+		}
+		for _, member := range p.PhaseMembers(night) {
+			spawns = true
+			if member.MinPartyLevel < 0 {
+				return fmt.Errorf("%s min_party_level must not be negative", phase)
+			}
+			if r := member.Replacement; r != nil && (r.Monster == "" || r.MinPartyLevel < 1 || r.Chance <= 0 || !IsProbability(r.Chance)) {
+				return fmt.Errorf("invalid %s replacement", phase)
+			}
+		}
+	}
+	if !spawns {
+		return fmt.Errorf("spawns nothing by day or by night")
+	}
+	return nil
+}
+
+// PackMinPlayerDist is how far from the party the pack may spawn.
+func (d DayNightConfig) PackMinPlayerDist(p DayNightPackConfig) float64 {
+	if p.MinPlayerDistTiles != nil {
+		return *p.MinPlayerDistTiles
+	}
+	return d.PackMinPlayerDistTiles
 }
 
 // DayNightPackConfig is an ambient monster pack that swaps with the phase:
 // day_monster roams by day, night_monster by night (either may be empty). For a
 // MIXED phase (several monster kinds at once, e.g. 4 grunts + 1 elite), author
-// day_monsters/night_monsters as a list instead; when present the list wins over
-// the single-monster+count shorthand for that phase. require_map_clear gates a
-// phase pack until every living monster on its map has been defeated.
+// day_monsters/night_monsters as a list instead of the single-monster+count
+// shorthand for that phase (validatePhases). require_map_clear gates a phase
+// pack until every living monster on its map has been defeated.
 type DayNightPackConfig struct {
 	Map                string             `yaml:"map"`
 	DayMonster         string             `yaml:"day_monster"`
@@ -494,7 +580,7 @@ type DayNightPackConfig struct {
 	Count              int                `yaml:"count"`
 	DayMonsters        []PackMemberConfig `yaml:"day_monsters,omitempty"`
 	NightMonsters      []PackMemberConfig `yaml:"night_monsters,omitempty"`
-	MinPlayerDistTiles float64            `yaml:"min_player_dist_tiles"`
+	MinPlayerDistTiles *float64           `yaml:"min_player_dist_tiles,omitempty"`
 	RequireMapClear    bool               `yaml:"require_map_clear,omitempty"`
 }
 
@@ -531,65 +617,6 @@ func (p DayNightPackConfig) PhaseMembers(night bool) []PackMemberConfig {
 	return nil
 }
 
-const (
-	defaultDayNightHalfCycleSeconds = 7 * 60
-	defaultDayNightDayLight         = 1.0
-	defaultDayNightNightLight       = 0.7
-	defaultDayNightFadeSeconds      = 3.0
-	defaultDayNightPackDistTiles    = 8.0
-	defaultCalendarDaysPerWeek      = 7
-	defaultCalendarDaysPerMonth     = 28
-)
-
-func (d DayNightConfig) HalfCycleSecondsOrDefault() int {
-	if d.HalfCycleSeconds > 0 {
-		return d.HalfCycleSeconds
-	}
-	return defaultDayNightHalfCycleSeconds
-}
-
-func (d DayNightConfig) DayLightOrDefault() float64 {
-	if d.DayLight > 0 {
-		return d.DayLight
-	}
-	return defaultDayNightDayLight
-}
-
-func (d DayNightConfig) NightLightOrDefault() float64 {
-	if d.NightLight > 0 {
-		return d.NightLight
-	}
-	return defaultDayNightNightLight
-}
-
-func (d DayNightConfig) PanoramaFadeSecondsOrDefault() float64 {
-	if d.PanoramaFadeSeconds > 0 {
-		return d.PanoramaFadeSeconds
-	}
-	return defaultDayNightFadeSeconds
-}
-
-func (d DayNightConfig) DaysPerWeekOrDefault() int {
-	if d.DaysPerWeek > 0 {
-		return d.DaysPerWeek
-	}
-	return defaultCalendarDaysPerWeek
-}
-
-func (d DayNightConfig) DaysPerMonthOrDefault() int {
-	if d.DaysPerMonth > 0 {
-		return d.DaysPerMonth
-	}
-	return defaultCalendarDaysPerMonth
-}
-
-func (p DayNightPackConfig) MinPlayerDistTilesOrDefault() float64 {
-	if p.MinPlayerDistTiles > 0 {
-		return p.MinPlayerDistTiles
-	}
-	return defaultDayNightPackDistTiles
-}
-
 type DisplayConfig struct {
 	ScreenWidth       int    `yaml:"screen_width"`
 	ScreenHeight      int    `yaml:"screen_height"`
@@ -622,8 +649,8 @@ type WorldConfig struct {
 	MapWidth  int `yaml:"map_width"`
 	MapHeight int `yaml:"map_height"`
 	// OpenWorld merges the outdoor maps into one unified world at load time
-	// (rules in assets/open_world.yaml). Pointer so an absent key defaults ON.
-	OpenWorld *bool `yaml:"open_world"`
+	// (rules in assets/open_world.yaml); false keeps the classic split maps.
+	OpenWorld bool `yaml:"open_world"`
 	// MonsterBodies is the square collision body edge in tiles per actor size
 	// class. The same box moves the monster and takes projectile hits.
 	MonsterBodies map[string]float64 `yaml:"monster_bodies"`
@@ -652,17 +679,11 @@ func (c *Config) ProjectileHitboxTiles(p *ProjectilePhysicsConfig) float64 {
 	return c.World.ProjectileHitboxes[p.Hitbox]
 }
 
-// OpenWorldEnabled reports whether the unified open world is on (default true;
-// set world.open_world: false in config.yaml for the classic split maps).
-func (c *Config) OpenWorldEnabled() bool {
-	return c.World.OpenWorld == nil || *c.World.OpenWorld
-}
-
 type MovementConfig struct {
 	MoveSpeed     float64 `yaml:"move_speed"`
 	RotationSpeed float64 `yaml:"rotation_speed"`
 	// RunMultiplier scales real-time translation speed while the run key (Shift)
-	// is held. <= 1 (or absent) falls back to RunMultiplierDefault.
+	// is held; above 1.
 	RunMultiplier float64 `yaml:"run_multiplier"`
 }
 
@@ -950,7 +971,7 @@ type SpellDefinitionConfig struct {
 	// cooldown_seconds. Mana, TB action costs and any reuse timer still apply.
 	Category string `yaml:"category,omitempty"`
 	// CooldownSeconds is the real-time cast cooldown for this spell at the
-	// reference Speed (see ActionCooldownSpeedRefSpeed); Speed scales it.
+	// reference Speed (balance.yaml tempo.action_cooldown_speed); Speed scales it.
 	// Required for non-buffs and forbidden for buffs (zero recovery by rule).
 	CooldownSeconds float64 `yaml:"cooldown_seconds,omitempty"`
 	ReuseSeconds    int     `yaml:"reuse_seconds,omitempty"` // Personal spell lockout, independent of action recovery.
@@ -1136,89 +1157,6 @@ type SpellDefinitionConfig struct {
 	Graphics *ProjectileRenderConfig `yaml:"graphics,omitempty"`
 }
 
-// DefaultMonsterAI is monster_ai for a monster built without a config (unit
-// fixtures, the FX preview's contact target): the shipped config.yaml values
-// of every field the AI falls back on. A loaded config never takes them - its
-// keys are required (validateRequired).
-func DefaultMonsterAI() MonsterAIConfig {
-	return MonsterAIConfig{
-		IdlePatrolSeconds: 0.5, PatrolIdleSeconds: 10, AttackCooldownSeconds: 1, FleeSeconds: 7,
-		IdleToPatrolMeanSeconds: 0.079, PathCheckSeconds: 0.25,
-		NormalSpeedMultiplier: 0.5, FleeSpeedMultiplier: 1.5, FleeDistanceTiles: 4,
-		DefaultAlertRadiusTiles: 4, DisengageDistanceMultiplier: 2,
-		FleeAfterAttacks: 5, FleeAfterAttacksChance: 0.5,
-	}
-}
-
-// validateRequired fails the boot on a missing or non-positive monster_ai key
-// that DefaultMonsterAI covers, so a loaded config never falls back to it.
-func (c MonsterAIConfig) validateRequired() error {
-	for _, f := range []struct {
-		key   string
-		value float64
-	}{
-		{"idle_patrol_seconds", c.IdlePatrolSeconds},
-		{"patrol_idle_seconds", c.PatrolIdleSeconds},
-		{"attack_cooldown_seconds", c.AttackCooldownSeconds},
-		{"flee_seconds", c.FleeSeconds},
-		{"idle_to_patrol_mean_seconds", c.IdleToPatrolMeanSeconds},
-		{"path_check_seconds", c.PathCheckSeconds},
-		{"normal_speed_multiplier", c.NormalSpeedMultiplier},
-		{"flee_speed_multiplier", c.FleeSpeedMultiplier},
-		{"flee_distance_tiles", c.FleeDistanceTiles},
-		{"default_alert_radius_tiles", c.DefaultAlertRadiusTiles},
-		{"disengage_distance_multiplier", c.DisengageDistanceMultiplier},
-		{"flee_after_attacks", float64(c.FleeAfterAttacks)},
-		{"flee_after_attacks_chance", c.FleeAfterAttacksChance},
-	} {
-		if !(f.value > 0) {
-			return fmt.Errorf("monster_ai.%s must be positive", f.key)
-		}
-	}
-	if c.FleeAfterAttacksChance > 1 {
-		return fmt.Errorf("monster_ai.flee_after_attacks_chance must be at most 1")
-	}
-	return nil
-}
-
-type MonsterAIConfig struct {
-	Pursuit    MonsterPursuitConfig    `yaml:"pursuit"`
-	PhaseShift MonsterPhaseShiftConfig `yaml:"phase_shift"`
-
-	// AI behavior timers in seconds.
-	IdlePatrolSeconds     float64 `yaml:"idle_patrol_seconds"`
-	PatrolIdleSeconds     float64 `yaml:"patrol_idle_seconds"`
-	AttackCooldownSeconds float64 `yaml:"attack_cooldown_seconds"`
-	FleeSeconds           float64 `yaml:"flee_seconds"`
-
-	// IdleToPatrolMeanSeconds is the mean extra wait, once IdlePatrolSeconds
-	// passed, before an idle monster starts patrolling: an exponential wait,
-	// the same at any tick rate.
-	IdleToPatrolMeanSeconds float64 `yaml:"idle_to_patrol_mean_seconds"`
-
-	// Movement parameters
-	NormalSpeedMultiplier float64 `yaml:"normal_speed_multiplier"`
-	FleeSpeedMultiplier   float64 `yaml:"flee_speed_multiplier"`
-	// TurnStepSpeed is the monster speed that walks one tile per turn-based
-	// movement action; see GetTurnStepSpeed.
-	TurnStepSpeed float64 `yaml:"turn_step_speed"`
-
-	// Vision distance used while fleeing
-	FleeDistanceTiles float64 `yaml:"flee_distance_tiles"`
-
-	// PathCheckSeconds throttles repathing.
-	PathCheckSeconds float64 `yaml:"path_check_seconds"`
-
-	// Detection tuning. Distances are in tiles; the rest are multipliers.
-	DefaultAlertRadiusTiles     float64 `yaml:"default_alert_radius_tiles"`    // fallback when a monster omits alert_radius
-	DisengageDistanceMultiplier float64 `yaml:"disengage_distance_multiplier"` // lose engagement at detection x this (hysteresis)
-	AttackEnterRangeFraction    float64 `yaml:"attack_enter_range_fraction"`   // enter attack at <= range x this (exit at > range)
-
-	// Flee cycle: after this many consecutive attacks, roll this chance to flee
-	FleeAfterAttacks       int     `yaml:"flee_after_attacks"`
-	FleeAfterAttacksChance float64 `yaml:"flee_after_attacks_chance"`
-}
-
 // StreamingConfig schedules the background loading of open-world regions.
 // A region is required once it can come into view; it starts loading
 // PrefetchLeadTiles earlier, so a walking party meets it already resident.
@@ -1370,17 +1308,6 @@ func (c MapConfigs) ValidateWallTorches() error {
 // WallTorchMaxLightRadiusTiles keeps a torch's light within a room's reach.
 const WallTorchMaxLightRadiusTiles = 8
 
-func DefaultWallTorchRenderConfig() WallTorchRenderConfig {
-	return WallTorchRenderConfig{
-		LightRadiusTiles: 2, LightIntensity: .7, SelfLight: .85, DetailTiles: 5, BodyTiles: 12,
-		Wood: [3]int{138, 90, 48}, Iron: [3]int{96, 98, 108}, Coals: [3]int{255, 122, 34},
-		LanternFrame: [3]int{52, 34, 30}, LanternPaper: [3]int{255, 186, 112},
-		TorchHalo:   WallTorchHaloConfig{Color: [3]int{255, 170, 60}, Size: 3.6, Opacity: .38},
-		LanternHalo: WallTorchHaloConfig{Color: [3]int{255, 176, 96}, Size: 4.6, Opacity: .26},
-		Spark:       [3]int{255, 200, 110},
-	}
-}
-
 func (c WallTorchRenderConfig) Validate() error {
 	if !(c.LightRadiusTiles > 0 && c.LightRadiusTiles <= WallTorchMaxLightRadiusTiles) {
 		return fmt.Errorf("graphics.wall_torches.light_radius_tiles: %v is outside (0, %d]", c.LightRadiusTiles, WallTorchMaxLightRadiusTiles)
@@ -1453,23 +1380,6 @@ type GoldReflectionRenderConfig struct {
 	MetalGreenRed [2]float64     `yaml:"metal_green_red"`
 }
 
-func DefaultGoldReflectionRenderConfig() GoldReflectionRenderConfig {
-	return GoldReflectionRenderConfig{
-		TilesPerPass: 1.5,
-		Ramp: []GoldRampStop{
-			{0, [3]float64{0.07, 0.022, 0.006}},
-			{0.22, [3]float64{0.32, 0.12, 0.015}},
-			{0.44, [3]float64{0.66, 0.34, 0.03}},
-			{0.66, [3]float64{0.90, 0.58, 0.07}},
-			{0.85, [3]float64{1.00, 0.76, 0.14}},
-			{1, [3]float64{1.00, 0.86, 0.30}},
-		},
-		PaintBlack: 0.10, PaintWhite: 0.92, Contrast: 0.6, SideLight: 0.10,
-		BandAcross: 0.9, BandTilt: 0.5, BandBend: 0.55, BandSwing: 0.16, Glint: 0.10,
-		MetalGreenRed: [2]float64{0.40, 0.52},
-	}
-}
-
 func (c GoldReflectionRenderConfig) Validate() error {
 	const key = "graphics.gold_reflection."
 	if !(c.TilesPerPass > 0) {
@@ -1540,10 +1450,6 @@ const WalkablePropFadeMaxTiles = 6
 // on, or the prop vanishes at once.
 const WalkablePropFadeMinToTiles = math.Sqrt2 / 2
 
-func DefaultWalkablePropFadeConfig() WalkablePropFadeConfig {
-	return WalkablePropFadeConfig{FromTiles: 2, ToTiles: 1}
-}
-
 func (c WalkablePropFadeConfig) Validate() error {
 	if !(c.FromTiles > 0 && c.FromTiles <= WalkablePropFadeMaxTiles) {
 		return fmt.Errorf("graphics.walkable_prop_fade.from_tiles: %v is outside (0, %d]", c.FromTiles, WalkablePropFadeMaxTiles)
@@ -1582,8 +1488,6 @@ type ViewRenderConfig struct {
 	TurnStepSeconds float64 `yaml:"turn_step_seconds"`
 }
 
-const DefaultTurnStepSeconds = 0.15
-
 // NightMoteRenderConfig controls the shared runtime budget and timing for
 // moving night motes. Per-tile night_motes data only selects the palette.
 type NightMoteRenderConfig struct {
@@ -1602,7 +1506,7 @@ func validateNightMoteRenderConfig(nightMotes NightMoteRenderConfig) error {
 	if nightMotes.EmissionIntervalSeconds <= 0 {
 		return fmt.Errorf("graphics.night_motes.emission_interval_seconds must be > 0")
 	}
-	if nightMotes.EmissionChance < 0 || nightMotes.EmissionChance > 1 {
+	if !IsProbability(nightMotes.EmissionChance) {
 		return fmt.Errorf("graphics.night_motes.emission_chance must be in [0, 1]")
 	}
 	if nightMotes.MaxPerTree <= 0 {
@@ -1660,14 +1564,6 @@ const StandeeCrossFlipBlendMaxDeg = 30
 // StandeeCrossFlipMaxSeconds caps cross_flip_seconds: a turn is a moment,
 // and every plane in one costs a mixing pass.
 const StandeeCrossFlipMaxSeconds = 2
-
-// DefaultStandeeCrossFlipSeconds is cross_flip_seconds when config.yaml
-// leaves it out.
-const DefaultStandeeCrossFlipSeconds = 0.2
-
-// DefaultStandeeCrossFlipBlendDeg is cross_flip_blend_deg when config.yaml
-// leaves it out.
-const DefaultStandeeCrossFlipBlendDeg = 3
 
 func (c StandeeConfig) Validate() error {
 	if !(c.CrossFlipBlendDeg >= 0 && c.CrossFlipBlendDeg <= StandeeCrossFlipBlendMaxDeg) {
@@ -1737,10 +1633,6 @@ type MonsterDeathRenderConfig struct {
 	LootHopHeightTiles float64 `yaml:"loot_hop_height_tiles"`
 }
 
-func DefaultMonsterDeathRenderConfig() MonsterDeathRenderConfig {
-	return MonsterDeathRenderConfig{FPS: 6, FallSeconds: 1, FadeSeconds: 5, LootHopSeconds: 0.45, LootHopHeightTiles: 0.25}
-}
-
 func (c MonsterDeathRenderConfig) Validate() error {
 	if c.FPS <= 0 || c.FPS > 120 || !(c.FadeSeconds > 0 && c.FadeSeconds <= 60) ||
 		!(c.FallSeconds > 0 && c.FallSeconds <= 5) ||
@@ -1749,8 +1641,6 @@ func (c MonsterDeathRenderConfig) Validate() error {
 	}
 	return nil
 }
-
-const DefaultMonsterWalkFrameSeconds = 0.15
 
 type MonsterRenderConfig struct {
 	WalkFrameSeconds float64                  `yaml:"walk_frame_seconds"`
@@ -1773,18 +1663,6 @@ type HoverHaloConfig struct {
 // HoverHaloMaxWidthPx is the widest halo the blur keeps smooth: its taps stay
 // about a pixel apart up to a 1080-row view.
 const HoverHaloMaxWidthPx = 8
-
-func DefaultHoverHaloConfig() HoverHaloConfig {
-	return HoverHaloConfig{Color: [3]int{255, 232, 150}, WidthPx: 5, Strength: 1}
-}
-
-func DefaultNPCHoverHaloConfig() HoverHaloConfig {
-	return HoverHaloConfig{Color: [3]int{96, 168, 255}, WidthPx: 5, Strength: 1}
-}
-
-func DefaultContainerHoverHaloConfig() HoverHaloConfig {
-	return HoverHaloConfig{Color: [3]int{255, 190, 60}, WidthPx: 5, Strength: 1}
-}
 
 // Validate names the offending key under path, the settings' YAML location
 // (graphics.monster.hover_halo).
@@ -2286,7 +2164,7 @@ type WeaponDefinitionConfig struct {
 	// PierceCount lets a projectile pass through that many targets and fly on
 	// (Arena Arbalest: 1 = hits up to two monsters in a line).
 	PierceCount int `yaml:"pierce_count,omitempty"`
-	// DoubleStrike: each swing lands twice at half damage (Bronze Cesti pair).
+	// DoubleStrike: a melee pair splits each swing into strikes (StrikeCount).
 	DoubleStrike bool `yaml:"double_strike,omitempty"`
 	// EquipPersonalityMin, when > 0, lets ANY character with this much effective
 	// Personality wield the weapon even without its category skill (Lanista's Scepter).
@@ -2368,23 +2246,14 @@ type WeaponDefinitionConfig struct {
 	Graphics *WeaponGraphicsConfig `yaml:"graphics"`
 }
 
-// DefaultTPS is the simulation tick rate the game SHIPS at: config.yaml sets
-// engine.tps to it. It is the fallback here so a config-less path ticks at the
-// shipped rate, and the rate a save without a recorded tick rate was written at.
+// DefaultTPS is the rate a save without a recorded tick rate was written at,
+// and the rate before a config is loaded (a loaded config always sets
+// engine.tps).
 //
 // A frame count is a duration only at one rate: 60 frames is half a second
 // here, not one. Author durations in seconds and convert with GetTPS
 // (MMGame.framesForSeconds does exactly that).
 const DefaultTPS = 120
-
-// Regeneration ticks every RegenerationSeconds in real time and every
-// RegenerationRounds in turn-based play. Timer exception: an authored RT/TB
-// pair, not the 1 round = 3 s conversion; Meditation and Personality regen
-// ride this period.
-const (
-	RegenerationSeconds = 5
-	RegenerationRounds  = 3
-)
 
 func (c *Config) GetTPS() int {
 	if c != nil && c.Engine.TPS > 0 {
@@ -2393,40 +2262,17 @@ func (c *Config) GetTPS() int {
 	return DefaultTPS
 }
 
-// DefaultTurnStepSpeed backs GetTurnStepSpeed when no config is loaded.
-const DefaultTurnStepSpeed = 2.0
-
-// GetTurnStepSpeed is the monster speed worth one tile per turn-based movement
-// action. A monster's turn-based steps per action are its speed divided by
-// this (monster.TurnBasedStepRate), so slower monsters take one step and
-// faster ones accumulate extra steps.
-func (c *Config) GetTurnStepSpeed() float64 {
-	if c != nil && c.MonsterAI.TurnStepSpeed > 0 {
-		return c.MonsterAI.TurnStepSpeed
-	}
-	return DefaultTurnStepSpeed
-}
-
 // GetTargetTPS is the loaded config's tick rate, or DefaultTPS before one is
 // loaded; never zero. Code without a config at hand reads the rate here.
 func GetTargetTPS() int {
 	return GlobalConfig.GetTPS()
 }
 
-// SP regenerates slower while the party fights: every CombatSPRegenSeconds in
-// real time and every CombatSPRegenRounds in turn-based, instead of the
-// RegenerationSeconds / RegenerationRounds cadence every other regen keeps.
-// Both real-time intervals are seconds, so the fight stays slower at any TPS.
-// Timer exception: an authored RT/TB pair, not the 1 round = 3 s conversion.
-const (
-	CombatSPRegenSeconds = 9
-	CombatSPRegenRounds  = 4
-)
-
-// RegenerationIntervalSeconds is RegenerationSeconds for the tooltips' float
-// formats.
+// RegenerationIntervalSeconds is the regeneration period (balance.yaml,
+// tempo.regeneration) for the tooltips' float formats. Meditation and
+// Personality regen ride it; SP in a fight rides tempo.combat_sp_regeneration.
 func RegenerationIntervalSeconds() float64 {
-	return RegenerationSeconds
+	return float64(Balance().Tempo.Regeneration.Seconds)
 }
 
 var GlobalConfig *Config
@@ -2519,55 +2365,17 @@ func LoadConfig(filename string) (*Config, error) {
 	}
 
 	var config Config
-	config.Camping = DefaultCampingConfig()
-	config.Graphics.Monster.Death = DefaultMonsterDeathRenderConfig()
-	config.Graphics.Monster.HoverHalo = DefaultHoverHaloConfig()
-	config.Graphics.NPC.HoverHalo = DefaultNPCHoverHaloConfig()
-	config.Graphics.ContainerHoverHalo = DefaultContainerHoverHaloConfig()
-	config.Graphics.WalkablePropFade = DefaultWalkablePropFadeConfig()
-	config.Graphics.WallTorches = DefaultWallTorchRenderConfig()
-	config.Graphics.GoldReflection = DefaultGoldReflectionRenderConfig()
-	config.Graphics.Monster.WalkFrameSeconds = DefaultMonsterWalkFrameSeconds
-	config.Graphics.View.TurnStepSeconds = DefaultTurnStepSeconds
-	// Defaults applied before unmarshal so an absent key keeps the default while a
-	// present key overrides it (bool can't otherwise distinguish unset from false).
-	config.Graphics.TreesAsBillboards = true // crossed-standee trees on by default
-	config.Graphics.Props3D = true
-	config.Graphics.Standee.CoreTint = 1.0 // sprite-average standee core by default
-	config.Graphics.Standee.CrossFlipBlendDeg = DefaultStandeeCrossFlipBlendDeg
-	config.Graphics.Standee.CrossFlipSeconds = DefaultStandeeCrossFlipSeconds
-	config.Graphics.NightMotes = NightMoteRenderConfig{
-		EmissionRadiusTiles:     10,
-		EmissionIntervalSeconds: 2,
-		EmissionChance:          0.20,
-		MaxPerTree:              3,
-		LifetimeSeconds:         7,
-		MaxActive:               96,
-	}
-	err = strictyaml.Decode(data, &config)
-	if err != nil {
-		return nil, err
+	if err := strictyaml.DecodeComplete(data, &config); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if config.AutocastIntervalRounds <= 0 {
 		return nil, fmt.Errorf("autocast_interval_rounds must be positive")
 	}
-	if err := config.MonsterAI.Pursuit.validate(); err != nil {
-		return nil, err
-	}
-	if err := config.MonsterAI.PhaseShift.validate(); err != nil {
-		return nil, err
-	}
-	if config.MonsterAI.TurnStepSpeed <= 0 {
-		return nil, fmt.Errorf("monster_ai.turn_step_speed must be positive")
-	}
-	if f := config.MonsterAI.AttackEnterRangeFraction; !(f > 0 && f <= 1) {
-		return nil, fmt.Errorf("monster_ai.attack_enter_range_fraction must be in (0,1]")
+	if config.Engine.TPS <= 0 {
+		return nil, fmt.Errorf("%s: engine.tps must be positive", filename)
 	}
 	if !(config.UI.InputStaggerSeconds > 0) || !(config.UI.DamageBlinkSeconds > 0) {
 		return nil, fmt.Errorf("ui.input_stagger_seconds and ui.damage_blink_seconds must be positive")
-	}
-	if err := config.MonsterAI.validateRequired(); err != nil {
-		return nil, err
 	}
 	if err := config.UI.TurnBasedMouseHold.validate(); err != nil {
 		return nil, err
@@ -2581,6 +2389,9 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.StatusEffects.validate(); err != nil {
 		return nil, err
 	}
+	if err := config.Camping.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
 	if err := config.StoryScreen.validate(config.Camping, config.GetTPS()); err != nil {
 		return nil, err
 	}
@@ -2593,17 +2404,11 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.Characters.validatePronouns(); err != nil {
 		return nil, err
 	}
-	for _, pack := range config.DayNight.Packs {
-		for _, night := range []bool{false, true} {
-			for _, member := range pack.PhaseMembers(night) {
-				if member.MinPartyLevel < 0 {
-					return nil, fmt.Errorf("day_night pack %q: min_party_level must not be negative", pack.Map)
-				}
-				if r := member.Replacement; r != nil && (r.Monster == "" || r.MinPartyLevel < 1 || r.Chance <= 0 || r.Chance > 1) {
-					return nil, fmt.Errorf("day_night pack %q: invalid replacement", pack.Map)
-				}
-			}
-		}
+	if err := config.DayNight.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if !(config.Movement.RunMultiplier > 1) || math.IsInf(config.Movement.RunMultiplier, 0) {
+		return nil, fmt.Errorf("%s: movement.run_multiplier must be above 1, got %v", filename, config.Movement.RunMultiplier)
 	}
 	for key, race := range config.Characters.Races {
 		if strings.TrimSpace(race.Name) == "" {
@@ -3016,7 +2821,7 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 		if (def.ZoneEdgeTiles > 0) != (def.ZoneEdgeDamagePercent > 0) || def.ZoneEdgeTiles > 0 && def.ZoneWidthTiles < 2 || (def.ZoneEdgeTiles > 0 || def.ZoneBurnSeconds > 0) && def.ZoneRadiusTiles <= 0 {
 			return fmt.Errorf("spell '%s': zone edge settings require a wall zone; burn requires a damage zone", id)
 		}
-		if def.StandeeDestroyChance < 0 || def.StandeeDestroyChance > 1 {
+		if !IsProbability(def.StandeeDestroyChance) {
 			return fmt.Errorf("spell '%s': standee_destroy_chance must be in [0,1]", id)
 		}
 		hasStunEffect := def.StunChance > 0 || def.StunRadiusTiles > 0
@@ -3365,7 +3170,7 @@ func validateClassMinimums(cfg *WeaponSystemConfig) error {
 }
 
 func validateChanceDuration(weaponKey, effect string, chance float64, seconds int) error {
-	if chance < 0 || chance > 1 {
+	if !IsProbability(chance) {
 		return fmt.Errorf("weapon '%s': %s_chance must be in [0,1]", weaponKey, effect)
 	}
 	if seconds < 0 || (chance == 0) != (seconds == 0) {
@@ -3402,6 +3207,15 @@ const RangedWeaponMinRangeTiles = 4
 // IsRanged reports whether the weapon attacks with projectiles.
 func (d *WeaponDefinitionConfig) IsRanged() bool {
 	return d != nil && d.Range >= RangedWeaponMinRangeTiles
+}
+
+// StrikeCount is how many strikes one melee swing lands; a ranged shot's
+// projectile count is its volley.
+func (d *WeaponDefinitionConfig) StrikeCount() int {
+	if d != nil && !d.IsRanged() && d.DoubleStrike {
+		return 2
+	}
+	return 1
 }
 
 // projectileCategory names categories that only make sense as ranged weapons;
@@ -3618,50 +3432,54 @@ type ItemDefinitionConfig struct {
 	// the passive party-wide mechanic and the derived effect text (single source).
 	// Int fields STACK additively across the collection; CardWalkOnWater is a
 	// capability (present-or-not).
-	CardMoveSpeedPct            int                `yaml:"card_move_speed_pct,omitempty"`      // +N% party movement speed
-	CardBonusActions            int                `yaml:"card_bonus_actions,omitempty"`       // +N party actions per turn-based round
-	CardStatBonuses             map[string]int     `yaml:"card_stat_bonuses,omitempty"`        // flat party-wide stat bonuses (e.g. {speed: 15}); reuses StatBonusesFromMap
-	CardRangedDmgPct            int                `yaml:"card_ranged_dmg_pct,omitempty"`      // +N% ranged weapon damage
-	CardMeleeTrueDmg            int                `yaml:"card_melee_true_dmg,omitempty"`      // +N flat true damage on melee hits
-	CardPhysToFirePct           int                `yaml:"card_phys_to_fire_pct,omitempty"`    // N% of physical damage (melee/ranged/trap) dealt as fire instead
-	CardHealOnAtkPct            int                `yaml:"card_heal_on_attack_pct,omitempty"`  // N% chance to self-heal on a weapon attack
-	CardHealAmount              int                `yaml:"card_heal_amount,omitempty"`         // HP restored by the self-heal-on-attack proc
-	CardLethalSavePct           int                `yaml:"card_lethal_save_pct,omitempty"`     // N% chance a lethal hit leaves the member at half HP+SP
-	CardMoveAoePct              int                `yaml:"card_move_aoe_pct,omitempty"`        // N% chance, on party move, to burst nearby foes
-	CardMoveAoeDmg              int                `yaml:"card_move_aoe_dmg,omitempty"`        // physical true damage dealt by the move-burst
-	CardWalkOnWater             bool               `yaml:"card_walk_on_water,omitempty"`       // permanent walk-on-water while collected
-	CardSummonChance            int                `yaml:"card_summon_chance,omitempty"`       // N% chance, on any party action, to summon allied adds
-	CardSummonLimit             int                `yaml:"card_summon_limit,omitempty"`        // max live allied summons from one copy of this card
-	CardSummonMonster           string             `yaml:"card_summon_monster,omitempty"`      // monster key summoned as a party ally
-	CardSummonCDSeconds         int                `yaml:"card_summon_cd_seconds,omitempty"`   // proc cooldown: the CARD can't fire again for N seconds (never gates the character)
-	CardDisintegratePct         int                `yaml:"card_disintegrate_pct,omitempty"`    // N% chance any hit instantly disintegrates the monster
-	CardRegenPct                int                `yaml:"card_regen_pct,omitempty"`           // % of maxHP regenerated per regen tick
-	CardDoubleAttackPct         int                `yaml:"card_double_attack_pct,omitempty"`   // N% chance a melee attack strikes again immediately
-	CardSpellProcPct            int                `yaml:"card_spell_proc_pct,omitempty"`      // N% chance a melee swing casts a fire bolt instead (Intellect-scaled)
-	CardDodgeBonusPct           int                `yaml:"card_dodge_bonus_pct,omitempty"`     // +N Perfect Dodge chance
-	CardArmorBonus              int                `yaml:"card_armor_bonus,omitempty"`         // +N flat party Armor Class
-	CardThornsPct               int                `yaml:"card_thorns_pct,omitempty"`          // N% of incoming monster damage reflected back to it
-	CardPhysToDarkPct           int                `yaml:"card_phys_to_dark_pct,omitempty"`    // N% of physical damage (melee/ranged/trap) dealt as dark instead
-	CardPhysToLightPct          int                `yaml:"card_phys_to_light_pct,omitempty"`   // N% of physical damage (melee/ranged/trap) dealt as light instead
-	CardPoisonProcPct           int                `yaml:"card_poison_proc_pct,omitempty"`     // N% chance on hit to poison the monster
-	CardPoisonDurationSec       int                `yaml:"card_poison_duration_sec,omitempty"` // duration of the on-hit poison proc
-	CardMeleeDmgPct             int                `yaml:"card_melee_dmg_pct,omitempty"`       // +N% melee weapon damage
-	CardMaxHPBonus              int                `yaml:"card_max_hp_bonus,omitempty"`        // +N flat party max HP
-	CardResistBonus             map[string]int     `yaml:"card_resist_bonus,omitempty"`        // flat party elemental resist, e.g. {fire: 50}
-	CardGoldFindPct             int                `yaml:"card_gold_find_pct,omitempty"`       // +N% gold from monster kills
-	CardBonusBoltPct            int                `yaml:"card_bonus_bolt_pct,omitempty"`      // N% chance on a weapon attack to also fire a bonus bolt (Accuracy/3 dmg)
-	CardBonusBoltLabel          string             `yaml:"card_bonus_bolt_label,omitempty"`    // chat name of that bolt (defaults to a generic label)
-	CardVolleyBonusPct          int                `yaml:"card_volley_bonus_pct,omitempty"`    // N% chance a ranged weapon attack fires one extra projectile
-	CardStunOnHitPct            int                `yaml:"card_stun_on_hit_pct,omitempty"`     // N% chance on hit to stun the monster
-	CardPoisonResistPct         int                `yaml:"card_poison_resist_pct,omitempty"`   // N% chance to resist an incoming monster poison proc
-	CardCritBonusPct            int                `yaml:"card_crit_bonus_pct,omitempty"`      // +N critical hit chance
-	CardBonusVs                 map[string]float64 `yaml:"card_bonus_vs,omitempty"`            // dmg multiplier vs monster Name/Key/Type, mirrors weapon bonus_vs
-	CardArmorPiercePct          int                `yaml:"card_armor_pierce_pct,omitempty"`    // N% chance a melee hit ignores the target's armor entirely
-	CardDodgeChargePct          int                `yaml:"card_dodge_charge_pct,omitempty"`
-	CardDodgeChargeLimit        int                `yaml:"card_dodge_charge_limit,omitempty"`
-	CardRepeatedHitReductionPct int                `yaml:"card_repeated_hit_reduction_pct,omitempty"`
-	CardRepeatedHitReductionCap int                `yaml:"card_repeated_hit_reduction_cap,omitempty"`
-	CardHealingCleanse          bool               `yaml:"card_healing_cleanse,omitempty"`
+	CardMoveSpeedPct             int                `yaml:"card_move_speed_pct,omitempty"`              // +N% party movement speed
+	CardBonusActions             int                `yaml:"card_bonus_actions,omitempty"`               // +N party actions per turn-based round
+	CardStatBonuses              map[string]int     `yaml:"card_stat_bonuses,omitempty"`                // flat party-wide stat bonuses (e.g. {speed: 15}); reuses StatBonusesFromMap
+	CardRangedDmgPct             int                `yaml:"card_ranged_dmg_pct,omitempty"`              // +N% ranged weapon damage
+	CardMeleeTrueDmg             int                `yaml:"card_melee_true_dmg,omitempty"`              // +N flat true damage on melee hits
+	CardPhysToFirePct            int                `yaml:"card_phys_to_fire_pct,omitempty"`            // N% of physical damage (melee/ranged/trap) dealt as fire instead
+	CardHealOnAtkPct             int                `yaml:"card_heal_on_attack_pct,omitempty"`          // N% chance to self-heal on a weapon attack
+	CardHealAmount               int                `yaml:"card_heal_amount,omitempty"`                 // HP restored by the self-heal-on-attack proc
+	CardLethalSavePct            int                `yaml:"card_lethal_save_pct,omitempty"`             // N% chance a lethal hit leaves the member alive
+	CardLethalSaveRestorePct     int                `yaml:"card_lethal_save_restore_pct,omitempty"`     // that save restores HP and SP to this % of max
+	CardMoveAoePct               int                `yaml:"card_move_aoe_pct,omitempty"`                // N% chance, on party move, to burst nearby foes
+	CardMoveAoeDmg               int                `yaml:"card_move_aoe_dmg,omitempty"`                // physical true damage dealt by the move-burst
+	CardWalkOnWater              bool               `yaml:"card_walk_on_water,omitempty"`               // permanent walk-on-water while collected
+	CardSummonChance             int                `yaml:"card_summon_chance,omitempty"`               // N% chance, on any party action, to summon allied adds
+	CardSummonLimit              int                `yaml:"card_summon_limit,omitempty"`                // max live allied summons from one copy of this card
+	CardSummonMonster            string             `yaml:"card_summon_monster,omitempty"`              // monster key summoned as a party ally
+	CardSummonCDSeconds          int                `yaml:"card_summon_cd_seconds,omitempty"`           // proc cooldown: the CARD can't fire again for N seconds (never gates the character)
+	CardDisintegratePct          int                `yaml:"card_disintegrate_pct,omitempty"`            // N% chance any hit instantly disintegrates the monster
+	CardRegenPct                 int                `yaml:"card_regen_pct,omitempty"`                   // % of maxHP regenerated per regen tick
+	CardDoubleAttackPct          int                `yaml:"card_double_attack_pct,omitempty"`           // N% chance a melee attack strikes again immediately
+	CardSpellProcPct             int                `yaml:"card_spell_proc_pct,omitempty"`              // N% chance a melee swing casts a fire bolt instead (Intellect-scaled)
+	CardDodgeBonusPct            int                `yaml:"card_dodge_bonus_pct,omitempty"`             // +N Perfect Dodge chance
+	CardArmorBonus               int                `yaml:"card_armor_bonus,omitempty"`                 // +N flat party Armor Class
+	CardThornsPct                int                `yaml:"card_thorns_pct,omitempty"`                  // N% of incoming monster damage reflected back to it
+	CardPhysToDarkPct            int                `yaml:"card_phys_to_dark_pct,omitempty"`            // N% of physical damage (melee/ranged/trap) dealt as dark instead
+	CardPhysToLightPct           int                `yaml:"card_phys_to_light_pct,omitempty"`           // N% of physical damage (melee/ranged/trap) dealt as light instead
+	CardPoisonProcPct            int                `yaml:"card_poison_proc_pct,omitempty"`             // N% chance on hit to poison the monster
+	CardPoisonDurationSec        int                `yaml:"card_poison_duration_sec,omitempty"`         // duration of the on-hit poison proc
+	CardMeleeDmgPct              int                `yaml:"card_melee_dmg_pct,omitempty"`               // +N% melee weapon damage
+	CardMaxHPBonus               int                `yaml:"card_max_hp_bonus,omitempty"`                // +N flat party max HP
+	CardResistBonus              map[string]int     `yaml:"card_resist_bonus,omitempty"`                // flat party elemental resist, e.g. {fire: 50}
+	CardGoldFindPct              int                `yaml:"card_gold_find_pct,omitempty"`               // +N% gold from monster kills
+	CardBonusBoltPct             int                `yaml:"card_bonus_bolt_pct,omitempty"`              // N% chance on a weapon attack to also fire a bonus bolt
+	CardBonusBoltAccuracyDivisor int                `yaml:"card_bonus_bolt_accuracy_divisor,omitempty"` // the bolt deals Accuracy / this
+	CardBonusBoltLabel           string             `yaml:"card_bonus_bolt_label,omitempty"`            // chat name of that bolt, required with it
+	CardVolleyBonusPct           int                `yaml:"card_volley_bonus_pct,omitempty"`            // N% chance a ranged weapon attack fires one extra projectile
+	CardStunOnHitPct             int                `yaml:"card_stun_on_hit_pct,omitempty"`             // N% chance on hit to stun the monster
+	CardStunOnHitSeconds         int                `yaml:"card_stun_on_hit_seconds,omitempty"`         // length of that stun (whole rounds)
+	CardPoisonResistPct          int                `yaml:"card_poison_resist_pct,omitempty"`           // N% chance to resist an incoming monster poison proc
+	CardCritBonusPct             int                `yaml:"card_crit_bonus_pct,omitempty"`              // +N critical hit chance
+	CardBonusVs                  map[string]float64 `yaml:"card_bonus_vs,omitempty"`                    // dmg multiplier vs monster Name/Key/Type, mirrors weapon bonus_vs
+	CardBonusVsStunned           float64            `yaml:"card_bonus_vs_stunned,omitempty"`            // dmg multiplier vs a stunned enemy, mirrors weapon bonus_vs_stunned
+	CardArmorPiercePct           int                `yaml:"card_armor_pierce_pct,omitempty"`            // N% chance a melee hit ignores the target's armor entirely
+	CardDodgeChargePct           int                `yaml:"card_dodge_charge_pct,omitempty"`
+	CardDodgeChargeLimit         int                `yaml:"card_dodge_charge_limit,omitempty"`
+	CardRepeatedHitReductionPct  int                `yaml:"card_repeated_hit_reduction_pct,omitempty"`
+	CardRepeatedHitReductionCap  int                `yaml:"card_repeated_hit_reduction_cap,omitempty"`
+	CardHealingCleanse           bool               `yaml:"card_healing_cleanse,omitempty"`
 
 	// Duplicate cards use the largest movement-burst radius, not its sum.
 	CardMoveAoeRadiusTiles float64 `yaml:"card_move_aoe_radius_tiles,omitempty"`
@@ -3681,6 +3499,9 @@ type ItemDefinitionConfig struct {
 	CardKnockoutDebtRounds  int     `yaml:"card_knockout_debt_rounds,omitempty"`  // a blow that would knock a hero out comes due this many rounds later
 	CardKnockoutDebtUses    int     `yaml:"card_knockout_debt_uses,omitempty"`    // that many times a fight
 	CardLowestHPGuardPct    int     `yaml:"card_lowest_hp_guard_pct,omitempty"`   // the hero with the lowest HP share takes N% less from enemy hits
+	CardTinderPct           int     `yaml:"card_tinder_pct,omitempty"`            // each direct weapon hit: +N% fire damage taken by the target
+	CardTinderCapPct        int     `yaml:"card_tinder_cap_pct,omitempty"`        // tinder cap, until the target dies
+	CardWakeUpHPPct         int     `yaml:"card_wake_up_hp_pct,omitempty"`        // once a fight per hero: dropping below N% HP ends the recovery
 
 	// PartyArmorBonus: flat AC granted to every OTHER party member while this
 	// item is equipped (the Parma's shield wall).
@@ -3706,6 +3527,10 @@ type ItemDefinitionConfig struct {
 	CurePoison           bool `yaml:"cure_poison,omitempty"` // clears the Poisoned condition on use
 	DoorKey              int  `yaml:"door_key,omitempty"`    // 1: a single-use key, consumed opening a matching door
 	MasterKey            int  `yaml:"master_key,omitempty"`  // 1: the Skeleton Key, opens ANY door, never consumed
+	// GrantRandomCard hands over one random monster card on use; the card is
+	// a boss card RandomCardBossPct percent of the time.
+	GrantRandomCard   bool `yaml:"grant_random_card,omitempty"`
+	RandomCardBossPct int  `yaml:"random_card_boss_pct,omitempty"`
 	// Mana restoration (mirror of heal_base/heal_endurance_divisor for SP):
 	// restores mana_base + Personality/mana_personality_divisor spell points.
 	ManaBase               int `yaml:"mana_base,omitempty"`
@@ -3888,6 +3713,30 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		if err := validateCraftedItem(key, def); err != nil {
 			return err
 		}
+		if (def.CardBonusBoltPct > 0) != (strings.TrimSpace(def.CardBonusBoltLabel) != "") {
+			return fmt.Errorf("item %q: card_bonus_bolt_pct and card_bonus_bolt_label (the bolt's chat name) come together", key)
+		}
+		if def.CardBonusVsStunned != 0 && (def.Type != "card" || !(def.CardBonusVsStunned > 1) || math.IsInf(def.CardBonusVsStunned, 0)) {
+			return fmt.Errorf("item %q: card_bonus_vs_stunned needs type card and a finite multiplier above 1", key)
+		}
+		// A card proc and the number it acts with come as a pair.
+		for _, pair := range []struct {
+			chance, with       string
+			chancePct, withVal int
+			withMax            int
+		}{
+			{"card_poison_proc_pct", "card_poison_duration_sec", def.CardPoisonProcPct, def.CardPoisonDurationSec, math.MaxInt},
+			{"card_lethal_save_pct", "card_lethal_save_restore_pct", def.CardLethalSavePct, def.CardLethalSaveRestorePct, 100},
+			{"card_bonus_bolt_pct", "card_bonus_bolt_accuracy_divisor", def.CardBonusBoltPct, def.CardBonusBoltAccuracyDivisor, math.MaxInt},
+			{"card_stun_on_hit_pct", "card_stun_on_hit_seconds", def.CardStunOnHitPct, def.CardStunOnHitSeconds, math.MaxInt},
+		} {
+			if pair.chancePct == 0 && pair.withVal == 0 {
+				continue
+			}
+			if def.Type != "card" || pair.chancePct < 1 || pair.chancePct > 100 || pair.withVal < 1 || pair.withVal > pair.withMax {
+				return fmt.Errorf("item %q: %s (1..100) and a positive %s come together, on a card", key, pair.chance, pair.with)
+			}
+		}
 		if def.CardMoveAoePct != 0 || def.CardMoveAoeDmg != 0 || def.CardMoveAoeRadiusTiles != 0 {
 			if def.Type != "card" || def.CardMoveAoePct <= 0 || def.CardMoveAoePct > 100 ||
 				def.CardMoveAoeDmg <= 0 || def.CardMoveAoeRadiusTiles <= 0 ||
@@ -3988,8 +3837,16 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		if err := validateEffectFields(
 			effectField{fmt.Sprintf("item '%s': buff_duration_seconds", key), def.BuffDurationSeconds},
 			effectField{fmt.Sprintf("item '%s': card_poison_duration_sec", key), def.CardPoisonDurationSec},
+			effectField{fmt.Sprintf("item '%s': card_stun_on_hit_seconds", key), def.CardStunOnHitSeconds},
 		); err != nil {
 			return err
+		}
+		if def.RandomCardBossPct < 0 || def.RandomCardBossPct > 100 || def.RandomCardBossPct > 0 && !def.GrantRandomCard {
+			return fmt.Errorf("item %q: random_card_boss_pct must be 0..100 and needs grant_random_card", key)
+		}
+		if def.GrantRandomCard && (def.Type != "consumable" || def.HealBase > 0 || def.ManaBase > 0 || def.Revive || def.CurePoison ||
+			def.SummonDistanceTiles != 0 || def.HasTimedBuff() || def.Flask != nil || def.UseAction != "") {
+			return fmt.Errorf("item %q: grant_random_card needs a consumable with no other use effect", key)
 		}
 		switch def.Type {
 		case "consumable":
@@ -4189,11 +4046,32 @@ type LootTablesConfig struct {
 }
 
 // CardDropChance is the single drop rule for monster cards: boss: true
-// monsters drop theirs at Boss, every other monster at Monster.
+// monsters drop theirs at Boss (or their own BossOverrides rate), every other
+// monster at Monster. A card entry in a monster's table carries no chance of
+// its own; GetLootTable fills it from here.
 type CardDropChance struct {
 	Boss          float64            `yaml:"boss"`
 	Monster       float64            `yaml:"monster"`
 	BossOverrides map[string]float64 `yaml:"boss_overrides,omitempty"`
+}
+
+// For is the card rate of one monster.
+func (r CardDropChance) For(monsterKey string, boss bool) float64 {
+	if !boss {
+		return r.Monster
+	}
+	if override, ok := r.BossOverrides[monsterKey]; ok {
+		return override
+	}
+	return r.Boss
+}
+
+// IsCard reports a loot entry that drops a monster card. It reads the item
+// catalog, which boot loads before the loot tables (an unknown key already
+// fails the loot load's reference check).
+func (e LootEntry) IsCard() bool {
+	item, ok := GetItemDefinition(e.Key)
+	return e.Type == "item" && ok && item.Type == "card"
 }
 
 // CrateConfig is one chest's loot + trap behavior. Tier semantics are data:
@@ -4205,8 +4083,8 @@ type CardDropChance struct {
 //
 // trap_damage blasts the party flat on opening. trap_damage_types chooses one
 // of its listed damage types at random (empty means physical). trap_ignite
-// sets the party burning for TrapIgniteSeconds (DefaultTrapIgniteSeconds when
-// unset). Disarm Trap mastery avoids either entirely at 40/60/80/100%.
+// sets the party burning for trap_ignite_seconds, which it requires. Disarm
+// Trap mastery may avoid either (disarm_trap in assets/skills.yaml).
 type CrateConfig struct {
 	Buff             *CrateBuffConfig  `yaml:"buff,omitempty"`
 	TreasureChest    bool              `yaml:"treasure_chest,omitempty"` // Chest loot provenance, independent of sprite or name.
@@ -4228,13 +4106,8 @@ type CrateConfig struct {
 	TrapDamage        int      `yaml:"trap_damage,omitempty"`
 	TrapDamageTypes   []string `yaml:"trap_damage_types,omitempty"`
 	TrapIgnite        bool     `yaml:"trap_ignite,omitempty"`
-	TrapIgniteSeconds int      `yaml:"trap_ignite_seconds,omitempty"` // 0 = DefaultTrapIgniteSeconds
+	TrapIgniteSeconds int      `yaml:"trap_ignite_seconds,omitempty"`
 }
-
-// DefaultTrapIgniteSeconds is the burn duration for a trap_ignite crate that
-// authors no trap_ignite_seconds. Named here so the default lives with the
-// field, not as a literal in the trap code.
-const DefaultTrapIgniteSeconds = 12
 
 // CrateRollSource is one entry of a crate's roll table:
 //   - map: one entry from the drop tables of the monster kinds the current map
@@ -4453,11 +4326,11 @@ func LoadLootTables(filename string) (*LootTablesConfig, error) {
 	if err := validateCrates(&loots); err != nil {
 		return nil, err
 	}
-	if r := loots.CardDropChance; r.Boss < 0 || r.Boss > 1 || r.Monster < 0 || r.Monster > 1 {
+	if r := loots.CardDropChance; !IsProbability(r.Boss) || !IsProbability(r.Monster) {
 		return nil, fmt.Errorf("card_drop_chance values must lie in 0..1")
 	}
 	for key, chance := range loots.CardDropChance.BossOverrides {
-		if key == "" || math.IsNaN(chance) || math.IsInf(chance, 0) || chance <= 0 || chance > 1 {
+		if key == "" || chance <= 0 || !IsProbability(chance) {
 			return nil, fmt.Errorf("card_drop_chance.boss_overrides %q must lie in (0,1]", key)
 		}
 	}
@@ -4480,7 +4353,7 @@ func validateLootEntry(scope string, index int, e LootEntry) error {
 	if (e.Min != 0 || e.Max != 0) && (e.Min < 1 || e.Max < e.Min) {
 		return fmt.Errorf("%s[%d] %q: a drop quantity needs 1 <= min <= max", scope, index, e.Key)
 	}
-	if e.Chance < 0 || e.Chance > 1 {
+	if !IsProbability(e.Chance) {
 		return fmt.Errorf("%s[%d] %q: chance must be in [0,1]", scope, index, e.Key)
 	}
 	if e.Rolls < 0 {
@@ -4527,10 +4400,21 @@ func validateLootCatalogReference(scope, entryType, key string) error {
 func validateMonsterLoot(lt *LootTablesConfig) error {
 	for monsterKey, entries := range lt.Loots {
 		scope := fmt.Sprintf("loots.%s", monsterKey)
+		cards := map[string]bool{}
 		for i, entry := range entries {
 			if err := validateLootEntry(scope, i, entry); err != nil {
 				return err
 			}
+			if !entry.IsCard() {
+				continue
+			}
+			if entry.Chance != 0 || entry.Rolls != 0 || entry.Min != 0 || entry.Max != 0 {
+				return fmt.Errorf("%s[%d] %q: a card drops once at card_drop_chance; remove chance, rolls, min and max", scope, i, entry.Key)
+			}
+			if cards[entry.Key] {
+				return fmt.Errorf("%s[%d] %q: a card drops once at card_drop_chance; list it once", scope, i, entry.Key)
+			}
+			cards[entry.Key] = true
 		}
 	}
 	return nil
@@ -4592,7 +4476,10 @@ func validateCrates(lt *LootTablesConfig) error {
 		if err := validateCrateBuff(key, c.Buff); err != nil {
 			return err
 		}
-		if c.TrapIgniteSeconds != 0 {
+		if c.TrapIgnite != (c.TrapIgniteSeconds != 0) {
+			return fmt.Errorf("crate %q: trap_ignite and trap_ignite_seconds go together", key)
+		}
+		if c.TrapIgnite {
 			if err := ValidateEffectSeconds(fmt.Sprintf("crate %q: trap_ignite_seconds", key), c.TrapIgniteSeconds); err != nil {
 				return err
 			}
@@ -4797,20 +4684,30 @@ func MustLoadLootTables(filename string) *LootTablesConfig {
 	return lt
 }
 
-// GetLootTable returns the complete ordinary loot table for one monster.
+// GetLootTable returns the complete ordinary loot table for one monster: its
+// card at the card_drop_chance rate, and for a boss the universal boss pool.
 // Boss classification is authored in monsters.yaml and passed by the caller so
-// the universal boss pool is resolved identically by every consumer.
+// every consumer resolves both identically.
 func GetLootTable(monsterKey string, isBoss bool) []LootEntry {
 	if GlobalLoots == nil {
 		return nil
 	}
 	authored := GlobalLoots.Loots[monsterKey]
-	if !isBoss || len(GlobalLoots.BossLoot) == 0 {
+	var bossLoot []LootEntry
+	if isBoss {
+		bossLoot = GlobalLoots.BossLoot
+	}
+	if len(bossLoot) == 0 && !slices.ContainsFunc(authored, LootEntry.IsCard) {
 		return authored
 	}
-	entries := make([]LootEntry, 0, len(authored)+len(GlobalLoots.BossLoot))
-	entries = append(entries, authored...)
-	return append(entries, GlobalLoots.BossLoot...)
+	entries := make([]LootEntry, 0, len(authored)+len(bossLoot))
+	for _, e := range authored {
+		if e.IsCard() {
+			e.Chance = GlobalLoots.CardDropChance.For(monsterKey, isBoss)
+		}
+		entries = append(entries, e)
+	}
+	return append(entries, bossLoot...)
 }
 
 // Helper functions for easy access to commonly used values
@@ -4828,19 +4725,6 @@ func (c *Config) GetTileSize() float64 {
 
 func (c *Config) GetMoveSpeed() float64 {
 	return c.Movement.MoveSpeed
-}
-
-// RunMultiplierDefault is the fallback run/sprint speed multiplier when the
-// config omits (or zeroes) movement.run_multiplier.
-const RunMultiplierDefault = 2.0
-
-// GetRunMultiplier returns the real-time sprint multiplier (Shift held),
-// falling back to RunMultiplierDefault when unset.
-func (c *Config) GetRunMultiplier() float64 {
-	if c.Movement.RunMultiplier > 1 {
-		return c.Movement.RunMultiplier
-	}
-	return RunMultiplierDefault
 }
 
 func (c *Config) GetRotSpeed() float64 {

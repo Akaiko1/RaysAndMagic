@@ -84,7 +84,7 @@ func ValidateEcologyContent(cfg *config.Config, qm *quests.QuestManager) error {
 				continue
 			}
 			w, x, y := ecologyPoint(p, float64(cfg.GetTileSize()))
-			if w == nil || w.IsTileBlockingForMonster(int(x/float64(cfg.GetTileSize())), int(y/float64(cfg.GetTileSize())), nil, false) {
+			if w == nil || w.IsTileBlockingForMonster(TileIndex(x, float64(cfg.GetTileSize())), TileIndex(y, float64(cfg.GetTileSize())), nil, false) {
 				return fmt.Errorf("caravan route %q has blocked/missing anchor %+v", r.ID, p)
 			}
 		}

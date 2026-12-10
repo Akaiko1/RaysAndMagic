@@ -1,0 +1,145 @@
+# Balance numbers that belong to the rules, not to one item, spell or monster.
+# Every key is required and checked at load (internal/config/balance.go); the
+# same file is built into the binary for tools and tests that run without the
+# asset directory. Distances are tiles, times are seconds unless a key says
+# rounds or turns.
+
+ai:
+  # Monster state timers.
+  idle_patrol_seconds: 0.5      # Time before starting patrol from idle
+  patrol_idle_seconds: 10       # Time before returning to idle
+  attack_cooldown_seconds: 1    # Attack delay duration
+  flee_seconds: 7               # How long to flee (7 s RT / 7 TB turns; Timer exception: 1 TB turn = 1 s)
+  idle_to_patrol_mean_seconds: 0.079  # mean extra wait before an idle monster starts patrolling
+
+  # Movement parameters
+  normal_speed_multiplier: 0.5  # Normal movement speed multiplier
+  flee_speed_multiplier: 1.5    # Speed multiplier when fleeing
+  # Turn-based steps per movement action = monster speed / this. Speed 2.0 and
+  # slower walk one tile; faster monsters bank the fraction and take extra
+  # steps (2.4 -> 1 1 2 1 1 over five turns). Range 1..4 steps.
+  turn_step_speed: 2.0
+
+  # Vision and pathfinding
+  flee_distance_tiles: 4        # How far a fleeing monster runs before reconsidering
+
+  path_check_seconds: 0.25      # Check for blocked paths this often
+
+  # Detection (distances in tiles, the rest are multipliers)
+  pursuit:
+    max_radius_tiles: 16
+    retaliation_seconds: 10      # Timer exception: own RT/TB pair with retaliation_turns, not 1 round = 3 s
+    retaliation_turns: 4
+    retaliation_margin_tiles: 2  # extra reach beyond the incoming shot distance
+  phase_shift:                   # abilities.phase_shift planner (costly: for small dungeon maps)
+    detour_factor: 2             # blink only when the pursuit route is over this x the plan
+    window_tiles: 24             # search margin around the party and the monster
+    max_walk_tiles: 16           # farthest walk to a launch tile
+    replan_seconds: 0.25         # real-time plans refresh at least this often
+  default_alert_radius_tiles: 4        # fallback when a monster omits alert_radius
+  # No detection without line of sight: an unaware monster never aggros through
+  # walls/trees (hard rule in PlayerDetectionRange, not a multiplier).
+  disengage_distance_multiplier: 2.0   # lose engagement at detection x this (hysteresis)
+  attack_enter_range_fraction: 0.9     # enter attack at <= range x this (exit at > range)
+
+  # Flee cycle: after N consecutive attacks, roll the chance to flee
+  flee_after_attacks: 5
+  flee_after_attacks_chance: 0.5
+
+  # Escort distance a party ally holds when it has no enemy to hunt.
+  ally_follow_distance_tiles: 3
+  # Sight and disengage radius of a crate or lectern guard. Replaces the usual
+  # alert radius and disengage multiplier while it guards.
+  loot_guard_aggro_radius_tiles: 7
+  # How far a bound undead looks for an enemy to walk to.
+  bound_ally_seek_tiles: 10
+  # Turn-based only: after a party-caused hit, same-key neighbours this close
+  # join the fight if each sees the party.
+  turn_based_pack_aggro_radius_tiles: 8
+  # Turn-based only: calm stacked monsters this close to the party are spread
+  # apart. A workload limit, not an alert radius.
+  turn_based_calm_stack_separation_radius_tiles: 6
+  # A pursuer this close steers straight at its target when no path tile is in
+  # reach.
+  final_approach_tiles: 1.5
+  # Calm banding monsters this close form a band, of at most band_max_members.
+  band_bind_distance_tiles: 0.85
+  band_max_members: 3
+  # A monster roams this far from its spawn point unless it is in a fight.
+  tether_radius_tiles: 4
+  # How long wildlife remembers a threat it lost sight of.
+  ambient_threat_seconds: 3
+  # How often a monster checks that it is not inside an obstacle, and how long
+  # a route may make no progress (under stall_progress_tiles) before it is
+  # dropped.
+  unstuck_probe_seconds: 0.125
+  stall_watch_seconds: 0.5
+  stall_progress_tiles: 0.03125
+  # Rings searched, nearest first, for free ground around a monster stuck in
+  # an obstacle.
+  unstuck_radii_tiles: [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 2]
+  pathfinding:
+    # Detour room of a pursuit search: pursuit_margin_alert_factor x the alert
+    # radius, the radius counted as at least pursuit_margin_min_alert_tiles.
+    pursuit_margin_alert_factor: 2
+    pursuit_margin_min_alert_tiles: 4
+    # Detour room of a map-wide hunter (maze detours on a 50x50 map).
+    relentless_margin_tiles: 48
+    # Detour room of a search to one tile: the distance plus
+    # tile_margin_extra_tiles, at least tile_margin_min_tiles.
+    tile_margin_extra_tiles: 8
+    tile_margin_min_tiles: 6
+    # Ring around a target whose free tiles queue the monsters that found
+    # every attack post taken.
+    approach_ring_tiles: 2
+
+boss:
+  # A chamber boss switches to its low_health_range at or below this HP share.
+  low_health_range_hp_pct: 25
+  # How often a boss may roll its nova from outside melee reach. Not whole
+  # rounds: the turn-based count rounds up.
+  nova_ranged_roll_seconds: 2
+  # Turn-based pounce cooldown, for every monster; real time uses the
+  # monster's authored seconds.
+  turn_based_pounce_cooldown_turns: 2
+
+tempo:
+  # HP and SP regeneration period: an authored real-time / turn-based pair,
+  # not the 1 round = 3 s conversion.
+  regeneration: {seconds: 5, rounds: 3}
+  # SP regeneration period while the party fights.
+  combat_sp_regeneration: {seconds: 9, rounds: 4}
+  # Turn-based party bonus actions: an effective Speed above the first value
+  # gives +1, above the second +2.
+  speed_bonus_action_thresholds: [25, 50]
+  # Weapon recovery by Speed: seconds = intercept_seconds - slope x Speed,
+  # kept within min_seconds..max_seconds; the slope reaches min_seconds at
+  # cap_speed.
+  attack_cooldown: {intercept_seconds: 0.5277777, cap_speed: 150, min_seconds: 0.125, max_seconds: 0.75}
+  # Real-time weapon recovery is the curve above times this.
+  rt_base_cooldown_multiplier: 2
+  # Safety clamp on any real-time recovery, weapon or spell.
+  rt_cooldown: {min_seconds: 0.1, max_seconds: 7.5}
+  # Authored cooldown_seconds apply as written at ref_speed; Speed scales
+  # them between factor_min (fastest, at most 1) and factor_max (slowest, at
+  # least 1).
+  action_cooldown_speed: {ref_speed: 25, factor_min: 0.5, factor_max: 1.35}
+  # Gap between any two real-time party actions, so a held key fires the
+  # party in turn.
+  rt_action_stagger_seconds: 0.07
+
+tactics:
+  # Cap on the summed percent damage reduction of party buffs.
+  buff_resist_cap_pct: 90
+
+combat:
+  # Final damage multiplier of a critical hit: weapons and spells alike.
+  crit_damage_multiplier: 2
+  # Armor: physical % = min(physical_cap_pct, 100 x AC / (AC + mitigation_k));
+  # elemental % is the same curve scaled to elemental_cap_pct.
+  armor: {mitigation_k: 45, physical_cap_pct: 75, elemental_cap_pct: 33}
+  # Share of single-target ranged hits that pass the front slot, for an
+  # all-human party: 0.01..0.99, read in whole percents.
+  ranged_off_tank_chance: 0.30
+  # Monster types a disintegrate never erases.
+  disintegrate_immune_types: [undead, dragon]

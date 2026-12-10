@@ -175,7 +175,7 @@ func TestWeaponKillResolverRunsClutchburstForEveryWeaponKillPath(t *testing.T) {
 		attacker := g.party.Members[g.selectedChar]
 		attacker.Skills[character.SkillMace] = &character.Skill{Mastery: character.MasteryExpert}
 
-		primary := mkTestMonster("Dodger", MasteryWeaponTrueDamagePerTier)
+		primary := mkTestMonster("Dodger", int(config.Skills().WeaponMastery.TrueDamagePerTier))
 		primary.MaxHitPoints = 300 // the burst is a share of the corpse's max HP
 		primary.X, primary.Y = 10*ts, 10*ts
 		primary.PerfectDodge = 100
@@ -911,8 +911,8 @@ func TestSaveLoadPreservesPartyAndMonsterDoTTickPhases(t *testing.T) {
 	member := saveGame.party.Members[0]
 	member.ApplyPoison(3 * tps)
 	member.ApplyBurn(3 * tps)
-	member.TickPoisonTurn(phase, tps)
-	member.TickBurnTurn(phase, tps)
+	member.TickPoison(phase, tps)
+	member.TickBurn(phase, tps)
 	wantPartyPoison, wantPartyBurn := member.DoTTickTimers()
 	wantMonsterPoison, wantMonsterBurn := mob.DoTTickTimers()
 	loaded := reloadIntoFreshGame(t, saveGame, "forest", newTestWorld(cfg), nil)

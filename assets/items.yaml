@@ -326,6 +326,31 @@ items:
     rarity: "legendary"
     value: 500
 
+  dust_slime_card:
+    name: "Dust Slime Card"
+    type: "card"
+    description: "Tinder Dust"
+    card_tinder_pct: 5
+    card_tinder_cap_pct: 25
+    rarity: "legendary"
+    value: 500
+
+  alarm_clock_card:
+    name: "Alarm Sentry Card"
+    type: "card"
+    description: "Wake-Up Call"
+    card_wake_up_hp_pct: 30
+    rarity: "legendary"
+    value: 500
+
+  grandfather_clock_card:
+    name: "Grandfather Clock Card"
+    type: "card"
+    description: "Heavy Pendulum"
+    card_bonus_vs_stunned: 1.25
+    rarity: "legendary"
+    value: 500
+
   translocator:
     name: "Translocator"
     type: "device"
@@ -1490,6 +1515,7 @@ items:
     name: "Lich Card"
     type: "card"
     card_lethal_save_pct: 10
+    card_lethal_save_restore_pct: 50
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card showing a crowned lich wreathed in shadow."
     rarity: "legendary"
@@ -2201,6 +2227,7 @@ items:
     name: "Bandit Card"
     type: "card"
     card_bonus_bolt_pct: 5
+    card_bonus_bolt_accuracy_divisor: 3
     card_bonus_bolt_label: "Bandit Bolt"
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a hooded bandit, blade drawn."
@@ -2434,6 +2461,7 @@ items:
     name: "Minotaur Card"
     type: "card"
     card_stun_on_hit_pct: 8
+    card_stun_on_hit_seconds: 3
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a minotaur, horns lowered to charge."
     rarity: "legendary"
@@ -2498,6 +2526,7 @@ items:
     name: "Revenant Card"
     type: "card"
     card_lethal_save_pct: 8
+    card_lethal_save_restore_pct: 50
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a revenant, armor rusted, eyes still burning."
     rarity: "legendary"
@@ -2643,6 +2672,19 @@ items:
     rarity: "rare"
     value: 180
     door_key: 1
+
+  # One random monster card; boss cards come up random_card_boss_pct of the
+  # time (a card a boss: true monster drops, see card_drop_chance in loots.yaml).
+  lost_collectors_album:
+    name: "Lost Collector's Album"
+    type: "consumable"
+    description: "A card album left in the tower library - one sleeve still holds a card"
+    flavor: "The owner never came back for it. The tomes kept it anyway."
+    grant_random_card: true
+    random_card_boss_pct: 3
+    no_loot: true
+    rarity: "legendary"
+    value: 500
 
   skeleton_key:
     name: "Skeleton Key"

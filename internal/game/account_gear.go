@@ -179,18 +179,13 @@ func (cs *CombatSystem) landPassedDamage(hero *character.MMCharacter, amount int
 	if amount <= 0 {
 		return
 	}
-	lost := cs.takeHeroHP(hero, amount, "")
-	growScaleStacks(hero, lost)
+	line.Target, line.Amount = heroLogTarget(hero), amount
+	lost := cs.heroLosesHP(hero, amount, "", &line)
 	if idx := cs.findCharacterIndex(hero); idx >= 0 && lost > 0 {
 		if sound {
 			cs.game.TriggerDamageHit(idx, lost)
 		} else {
 			cs.game.triggerDamageFx(idx)
 		}
-	}
-	line.Target, line.Amount = heroLogTarget(hero), amount
-	cs.game.reportDamage(logToneBad, line)
-	if hero.HitPoints == 0 {
-		cs.knockOut(hero)
 	}
 }

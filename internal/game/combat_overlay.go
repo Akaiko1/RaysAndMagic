@@ -5,22 +5,16 @@ import (
 	"hash/maphash"
 	"math"
 	"slices"
+
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 )
 
-// Fight rules read the party at the logical camera, against the battlefield
-// radius (the pursuit cap). Unrelated ecology and friendly summons never take
-// part.
-
-func (g *MMGame) partyFightPos() (float64, float64) {
-	if g.combat != nil {
-		return g.combat.logicalCameraXY()
-	}
-	return g.camera.X, g.camera.Y
-}
+// Fight rules read the party at partyPos, against the battlefield radius (the
+// pursuit cap). Unrelated ecology and friendly summons never take part.
 
 func (g *MMGame) battlefieldReach() float64 {
-	return g.config.MonsterAI.Pursuit.MaxRadiusTiles * float64(g.config.GetTileSize())
+	return config.Balance().AI.Pursuit.MaxRadiusTiles * float64(g.config.GetTileSize())
 }
 
 func (g *MMGame) fightCandidate(m *monster.Monster3D) bool {
@@ -41,14 +35,14 @@ func (g *MMGame) battlefieldCombatant(m *monster.Monster3D) bool {
 	if !g.fightCandidate(m) {
 		return false
 	}
-	px, py := g.partyFightPos()
+	px, py := g.partyPos()
 	return Distance(px, py, m.X, m.Y) <= g.battlefieldReach() && (m.PressesParty(px, py) || g.fightsPartyAlly(m, px, py))
 }
 
 // monsterInPartyFight is one combatant of the party's fight, behind the
 // partyInCombat flag: a battlefield combatant, or a monster still fighting the
 // party out to its own reach (a long-shot retaliation until it lapses). px, py
-// is partyFightPos, read once per scan.
+// is partyPos, read once per scan.
 func (g *MMGame) monsterInPartyFight(m *monster.Monster3D, px, py float64) bool {
 	return g.fightCandidate(m) && (m.FightsParty(px, py) || g.fightsPartyAlly(m, px, py))
 }
@@ -67,7 +61,7 @@ func (g *MMGame) monsterTurnPasses(m *monster.Monster3D) int {
 	if g.currentTurn == 1 && g.turnBasedMonsterPassesLeft > 0 {
 		return g.turnBasedMonsterPassesLeft
 	} else if g.currentTurn == 0 && g.movementGrantsExtraMonsterPass() {
-		return 2
+		return monsterPasses(true)
 	}
 	return g.monsterTurnState.plannedPasses()
 }
@@ -108,7 +102,7 @@ func (g *MMGame) combatAuraMovement(c *combatAuraScratch, m *monster.Monster3D, 
 
 func (g *MMGame) combatAuraAttacks(c *combatAuraScratch, m *monster.Monster3D, ts float64) {
 	clear(c.tiles)
-	if !m.CurrentAIBehavior().Caps().MayAttack || m.Stun.Turns > 0 || g.turnBasedMonsterStunned[m] {
+	if !m.CurrentAIBehavior().Caps().MayAttack || g.monsterStunHeld(m, true) {
 		return
 	}
 	tx, ty := TileIndex(m.X, ts), TileIndex(m.Y, ts)
@@ -166,7 +160,7 @@ func (g *MMGame) combatAuraTurnCooldown(turns int) int {
 }
 
 func (g *MMGame) prepareCombatAura(c *combatAuraScratch, ts float64) bool {
-	px, py := g.combat.logicalCameraXY()
+	px, py := g.partyPos()
 	radius := 0.0
 	for _, m := range g.world.Monsters {
 		if g.battlefieldCombatant(m) {
@@ -253,7 +247,7 @@ func (g *MMGame) combatAuraStateKey(px, py, radius, ts float64) uint64 {
 		}
 		_, tx, ty, target := g.monsterAttackTarget(m)
 		state := combatAuraActorKey{id: m.ID, x: m.X, y: m.Y, rangePixels: m.GetAttackRangePixels(), pounce: m.PounceRangePixels(), targetX: tx, targetY: ty,
-			behavior: m.CurrentAIBehavior(), steps: g.combatAuraMoveSteps(m), cooldown: g.combatAuraTurnCooldown(m.PounceCD.Turns), phaseCooldown: g.combatAuraTurnCooldown(m.PhaseShiftCD.Turns), alive: m.IsAlive(), hostile: g.battlefieldCombatant(m), hasTarget: target, ranged: m.HasRangedAttack(), champion: m.IsChampion(), flying: m.Flying, pounceReady: m.CanPounce(), stunned: m.Stun.Turns > 0 || g.turnBasedMonsterStunned[m]}
+			behavior: m.CurrentAIBehavior(), steps: g.combatAuraMoveSteps(m), cooldown: g.combatAuraTurnCooldown(m.PounceCD.Turns), phaseCooldown: g.combatAuraTurnCooldown(m.PhaseShiftCD.Turns), alive: m.IsAlive(), hostile: g.battlefieldCombatant(m), hasTarget: target, ranged: m.HasRangedAttack(), champion: m.IsChampion(), flying: m.Flying, pounceReady: m.CanPounce(), stunned: g.monsterStunHeld(m, true)}
 		if m.AmbientBounds != nil {
 			state.bounds = *m.AmbientBounds
 			state.hasBounds = true

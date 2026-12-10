@@ -381,8 +381,8 @@ func TestChampionAttackDamage(t *testing.T) {
 	crits := 0
 	for i := 0; i < 200; i++ {
 		dmg, _ := cs.monsterAttackDamage(m)
-		if dmg < base || dmg > base*CritDamageMultiplier {
-			t.Fatalf("champion damage %d outside [%d, %d]", dmg, base, base*CritDamageMultiplier)
+		if dmg < base || dmg > base*config.Balance().Combat.CritDamageMultiplier {
+			t.Fatalf("champion damage %d outside [%d, %d]", dmg, base, base*config.Balance().Combat.CritDamageMultiplier)
 		}
 		if dmg > base {
 			crits++

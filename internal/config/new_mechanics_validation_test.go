@@ -119,6 +119,9 @@ func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		"worn rewind":                     {Type: "accessory", EquipSlot: "cloak", RewindCooldownSeconds: 30},
 		"worn base damage":                {Type: "accessory", EquipSlot: "offhand", WeaponBaseDamageBonus: 15},
 		"endurance-scaled leather":        {Type: "armor", EquipSlot: "armor", ArmorType: "leather", ArmorClassBase: 5, EnduranceScalingDivisor: 5},
+		"card bonus vs stunned":           {Type: "card", CardBonusVsStunned: 1.25},
+		"random card album":               {Type: "consumable", GrantRandomCard: true, RandomCardBossPct: 3},
+		"random card album, bosses only":  {Type: "consumable", GrantRandomCard: true, RandomCardBossPct: 100},
 	} {
 		if err := validateItemConfig(&ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{"test": control}}); err != nil {
 			t.Fatalf("control: a complete %s must validate: %v", name, err)
@@ -140,6 +143,8 @@ func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		{"device with negative range", &ItemDefinitionConfig{Type: "device", UseAction: "jump", UseSpell: "jump", UseJumpExtraTiles: -1, UseCooldownSeconds: 10}},
 		{"device behavior on potion", &ItemDefinitionConfig{Type: "consumable", UseAction: "jump", UseSpell: "jump", UseJumpExtraTiles: 1, UseCooldownSeconds: 10}},
 		{"base damage without equipment or collection", &ItemDefinitionConfig{Type: "trinket", WeaponBaseDamageBonus: 15}},
+		{"bonus vs stunned that weakens", &ItemDefinitionConfig{Type: "card", CardBonusVsStunned: 0.8}},
+		{"bonus vs stunned off a card", &ItemDefinitionConfig{Type: "trinket", CardBonusVsStunned: 1.25}},
 		{"negative card base damage", &ItemDefinitionConfig{Type: "card", WeaponBaseDamageBonus: -1}},
 		{"reflect over one hundred", &ItemDefinitionConfig{ProjectileReflectPct: 101}},
 		{"status below floor", &ItemDefinitionConfig{StatusDurationPct: MinHostileStatusDurationPct - 1}},
@@ -163,6 +168,11 @@ func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		{"debt put off too long", debtItem(30, MaxDebtRounds+1)},
 		{"endurance scaling off scaled armor", &ItemDefinitionConfig{Type: "accessory", EquipSlot: "offhand", ArmorClassBase: 3, EnduranceScalingDivisor: 5}},
 		{"endurance scaling on cloth", &ItemDefinitionConfig{Type: "armor", EquipSlot: "armor", ArmorType: "cloth", ArmorClassBase: 2, EnduranceScalingDivisor: 5}},
+		{"boss card share without an album", &ItemDefinitionConfig{Type: "consumable", RandomCardBossPct: 3}},
+		{"boss card share over one hundred", &ItemDefinitionConfig{Type: "consumable", GrantRandomCard: true, RandomCardBossPct: 101}},
+		{"negative boss card share", &ItemDefinitionConfig{Type: "consumable", GrantRandomCard: true, RandomCardBossPct: -1}},
+		{"random card off a consumable", &ItemDefinitionConfig{Type: "trinket", GrantRandomCard: true}},
+		{"random card on a healing potion", &ItemDefinitionConfig{Type: "consumable", GrantRandomCard: true, HealBase: 20, HealEnduranceDivisor: 4}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -287,29 +297,24 @@ func TestValidateCratesRequiresReadablePercentageWeights(t *testing.T) {
 	}
 }
 
-// Pursuit is required authored gameplay data, not a silent code fallback.
-func TestMonsterPursuitValidation(t *testing.T) {
-	valid := MonsterPursuitConfig{MaxRadiusTiles: 16, RetaliationSeconds: 10, RetaliationTurns: 4, RetaliationMarginTiles: 2}
-	if err := valid.validate(); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name   string
-		change func(*MonsterPursuitConfig)
+// A fire trap needs its burn length, and a burn length needs the fire trap.
+func TestValidateCratesPairsTrapIgnite(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		crate CrateConfig
+		ok    bool
 	}{
-		{"missing leash", func(c *MonsterPursuitConfig) { c.MaxRadiusTiles = 0 }},
-		{"infinite leash", func(c *MonsterPursuitConfig) { c.MaxRadiusTiles = math.Inf(1) }},
-		{"invalid time", func(c *MonsterPursuitConfig) { c.RetaliationSeconds = math.NaN() }},
-		{"missing turns", func(c *MonsterPursuitConfig) { c.RetaliationTurns = 0 }},
-		{"negative margin", func(c *MonsterPursuitConfig) { c.RetaliationMarginTiles = -1 }},
+		{"ignite with seconds", CrateConfig{Rolls: 1, TrapIgnite: true, TrapIgniteSeconds: 9}, true},
+		{"ignite without seconds", CrateConfig{Rolls: 1, TrapIgnite: true}, false},
+		{"seconds without ignite", CrateConfig{Rolls: 1, TrapIgniteSeconds: 9}, false},
+		{"neither", CrateConfig{Rolls: 1}, true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := valid
-			tc.change(&c)
-			if c.validate() == nil {
-				t.Fatal("invalid pursuit configuration accepted")
-			}
-		})
+		crate := tt.crate
+		crate.RollSources = []CrateRollSource{{Pool: "nothing", Weight: 100}}
+		err := validateCrates(&LootTablesConfig{Crates: map[string]*CrateConfig{"chest": &crate}})
+		if (err == nil) != tt.ok || (err != nil && !strings.Contains(err.Error(), "trap_ignite")) {
+			t.Errorf("%s: error %v", tt.name, err)
+		}
 	}
 }
 

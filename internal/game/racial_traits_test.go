@@ -170,8 +170,8 @@ func newRacialTarget(name, monsterType string) *monster.Monster3D {
 func forceRacialProc(cs *CombatSystem, t *testing.T) {
 	t.Helper()
 	cs.racialProcRoll = func(chance int) bool {
-		if chance != darkElfBindingChancePct {
-			t.Fatalf("racial proc chance = %d, want %d", chance, darkElfBindingChancePct)
+		if chance != config.Skills().DarkElfBinding.ChancePct {
+			t.Fatalf("racial proc chance = %d, want %d", chance, config.Skills().DarkElfBinding.ChancePct)
 		}
 		return true
 	}

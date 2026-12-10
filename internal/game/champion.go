@@ -244,12 +244,19 @@ func (cs *CombatSystem) championAlternatingStrike(m *monster.Monster3D) bool {
 	if ch == nil {
 		return false
 	}
-	off := false
-	if _, dual := championOffHandWeapon(ch); dual {
-		off = m.NextHandOff
-		m.NextHandOff = !m.NextHandOff
+	return cs.championMeleeStrike(m, championNextHandOff(m, ch))
+}
+
+// championNextHandOff takes the champion's next turn-based hand (true: off)
+// and moves the cursor: a dual wielder alternates, anyone else swings the main
+// hand.
+func championNextHandOff(m *monster.Monster3D, ch *character.MMCharacter) bool {
+	if _, dual := championOffHandWeapon(ch); !dual {
+		return false
 	}
-	return cs.championMeleeStrike(m, off)
+	off := m.NextHandOff
+	m.NextHandOff = !off
+	return off
 }
 
 // championMeleeStrike is a champion's melee swing against the party with the
@@ -292,7 +299,7 @@ func championMeleeHit(m *monster.Monster3D, wd *config.WeaponDefinitionConfig, d
 // share this sink so the selected hand's damage, riders, arc, and AoE cannot
 // diverge or re-roll between targets caught by the same swing.
 func (cs *CombatSystem) applyChampionMeleeSwingToParty(m *monster.Monster3D, wd *config.WeaponDefinitionConfig, hit monsterCharacterHit) bool {
-	camX, camY := cs.logicalCameraXY()
+	camX, camY := cs.game.partyPos()
 	if m == nil || !cs.attackLineClear(m.X, m.Y, camX, camY) {
 		return false
 	}
@@ -315,6 +322,11 @@ func (cs *CombatSystem) applyChampionMeleeSwingToParty(m *monster.Monster3D, wd 
 		}
 	}
 	targets := cs.randomLivingMembers(n)
+	if n > 1 {
+		// An arc over the formation is one event: one ward decision, and
+		// never the single direct hit Storm Reversal answers.
+		defer cs.partyDamageEvent()()
+	}
 	for _, t := range targets {
 		cs.monsterHitCharacter(m, t, m.Name, hit)
 	}
@@ -347,15 +359,15 @@ func (cs *CombatSystem) championCrossfireStrike(m *monster.Monster3D, foe *monst
 	partyCaught := false
 
 	if wd != nil && wd.AoeRadiusTiles > 0 {
-		// AoE: every bound-ally summon the blast reaches, and (as the extra
-		// action) the party if it stands in the same blast.
+		// AoE: every monster this champion may attack that the blast reaches,
+		// and (as the extra action) the party if it stands in the same blast.
 		blast := cs.pointBlast(m.X, m.Y, wd.AoeRadiusTiles)
-		cs.forEachAreaVictim(blast, func(o *monster.Monster3D) bool { return o.Bound }, func(o *monster.Monster3D) {
+		cs.forEachAreaVictim(blast, m.CanAttackActor, func(o *monster.Monster3D) {
 			cs.strikeMonsterPacketFor(m, o, packet, wd, false, hit.GrazesDodge, false, hit.Critical)
 		})
 		partyCaught = cs.reachesParty(blast)
 	} else {
-		// Arc: the weapon's cone catches summons AND, if it reaches the party
+		// Arc: the weapon's cone catches its legal foes AND, if it reaches the party
 		// point, the party too - resolved by the shared applyMeleeArc.
 		rangeTiles := 1
 		arc := 1
@@ -369,7 +381,7 @@ func (cs *CombatSystem) championCrossfireStrike(m *monster.Monster3D, foe *monst
 		}
 		var cands []meleeArcCandidate
 		for _, o := range cs.game.world.Monsters {
-			if o == nil || !o.Bound || !o.IsAlive() || monsterInAttackTransit(o) {
+			if !m.CanAttackActor(o) || monsterInAttackTransit(o) {
 				continue
 			}
 			if ang, ok := meleeReachAngle(m.X, m.Y, facing, rangeTiles, ts, o.X, o.Y); ok && cs.attackLineClear(m.X, m.Y, o.X, o.Y) {
@@ -399,12 +411,7 @@ func (cs *CombatSystem) championAlternatingCrossfireStrike(m, foe *monster.Monst
 		cs.monsterStrikeMonster(m, foe)
 		return
 	}
-	offHand := false
-	if _, dual := championOffHandWeapon(ch); dual {
-		offHand = m.NextHandOff
-		m.NextHandOff = !m.NextHandOff
-	}
-	cs.championCrossfireStrike(m, foe, offHand)
+	cs.championCrossfireStrike(m, foe, championNextHandOff(m, ch))
 }
 
 // championOffHandCooldownFrames is the champion's off-hand weapon cadence under
@@ -563,7 +570,7 @@ func (g *MMGame) mirrorChampionStats(m *monster.Monster3D) {
 	// resolves to the character's weapon cooldown (Speed + weapon + dual-wield).
 	// Turn-based swings ignore it: champions have their own fixed rule,
 	// monster.ChampionTurnBasedSwings.
-	if base := g.framesForSeconds(g.config.MonsterAI.AttackCooldownSeconds); base > 0 {
+	if base := g.framesForSeconds(config.Balance().AI.AttackCooldownSeconds); base > 0 {
 		m.AttackCooldownMultiplier = float64(cs.WeaponCooldownFrames(ch)) / float64(base)
 	}
 

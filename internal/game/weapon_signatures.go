@@ -184,7 +184,7 @@ func (g *MMGame) consumeSignatureCharge(id uint64) bool {
 }
 
 func (cs *CombatSystem) applySignatureHit(target *monster.Monster3D, def *config.WeaponDefinitionConfig, attacker *character.MMCharacter, shot *Arrow) {
-	if target == nil || attacker == nil || target.IsDamageInvulnerable() || monsterIsPartyAlly(target) {
+	if target == nil || attacker == nil || target.IsDamageInvulnerable() || isPurePartySummon(target) {
 		return
 	}
 	if shot != nil {
@@ -235,7 +235,7 @@ func (cs *CombatSystem) releaseSolarFlare(primary *monster.Monster3D, shot *Arro
 		if victim.IsAlive() {
 			cs.afflictMonster(victim, shot.Attacker, monsterBurn, rule.BurnSeconds*cs.game.config.GetTPS(), logToneGood, false)
 		} else if victim != primary {
-			cs.finishMonsterKillImmediately(victim)
+			cs.finishIndirectKill(victim)
 		}
 	})
 }
@@ -278,7 +278,7 @@ func (cs *CombatSystem) aimReturningBlade(shot *Arrow) {
 	if shot == nil || !shot.Active || !shot.Signature.ReturnLeg {
 		return
 	}
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	dx, dy := x-shot.X, y-shot.Y
 	distance, speed := math.Hypot(dx, dy), math.Hypot(shot.VelX, shot.VelY)
 	if distance <= speed {
@@ -309,7 +309,7 @@ func (cs *CombatSystem) applyReturningBladeHit(shot *Arrow, target *monster.Mons
 		return
 	}
 	hit := cs.applyPartyMonsterAttack(target, attack)
-	cs.applyCrumbling(target)
+	cs.markWeaponHit(target)
 	cs.markMonsterHit(target)
 	cs.spawnHitSparks(target)
 	cs.reportProjectileHit(target, shot.Signature.Name, school, hit)

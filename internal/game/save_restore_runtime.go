@@ -157,12 +157,8 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	g.victoryAcknowledged = save.VictoryAcknowledged
 	g.showHighScores = false
 
-	if g.world != nil {
-		g.world.SetWalkOnWaterActive(g.walkOnWaterActive)
-		g.world.SetTerrainPassageActive(g.partyHasTerrainPassage())
-		g.dropFlyWithoutOpenSky() // an indoor save (or a pre-rule one) must not restore wings
-		g.world.SetWaterBreathingActive(g.waterBreathingActive)
-	}
+	g.dropFlyWithoutOpenSky() // an indoor save (or a pre-rule one) must not restore wings
+	g.syncWorldPassage()
 
 }
 

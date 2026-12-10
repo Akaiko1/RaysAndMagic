@@ -201,9 +201,7 @@ func (g *MMGame) switchToMap(targetMapKey string) error {
 	// Sync the new world's traversal capability now, before placement: it may
 	// carry stale permissions from a previous visit, which would make walls read
 	// as passable to anything querying it before the frame's buff sync runs.
-	if g.world != nil {
-		g.world.SetTerrainPassageActive(g.partyHasTerrainPassage())
-	}
+	g.syncWorldPassage()
 	g.syncAdventureArenaBounds()
 	g.clearTransientCombatState()
 	// A map change ends every approach: drop the focus identity and any nudge

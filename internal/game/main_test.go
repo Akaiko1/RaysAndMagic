@@ -35,6 +35,10 @@ var debugLiveGame ebiten.Game
 // Used by the -tags debug simulations (staticcheck reports it unused without
 // that tag).
 func runOnDrawFrame(fn func(screen *ebiten.Image)) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		// Nothing drains the channel: fail now, not at the suite timeout.
+		panic("runOnDrawFrame needs RAM_DEBUG_SIM=1: skip the test without it")
+	}
 	done := make(chan struct{})
 	debugSimJobs <- func(s *ebiten.Image) {
 		fn(s)
@@ -115,6 +119,7 @@ func (*testMainGame) Layout(w, h int) (int, int) {
 
 func TestMain(m *testing.M) {
 	config.MustLoadStatuses("../../assets/statuses.yaml")
+	config.MustLoadStackBadges("../../assets/stack_badges.yaml")
 	// Map configs validate adventure techniques against this catalog.
 	if err := config.LoadTechniques("../../assets/techniques.yaml"); err != nil {
 		panic(err)

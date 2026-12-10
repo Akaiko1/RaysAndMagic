@@ -331,7 +331,7 @@ func trapCard(section, key string, def *config.TrapDefinitionConfig) contentCard
 func weaponCard(section, key string, def *config.WeaponDefinitionConfig) contentCard {
 	formula := character.WeaponDamageFormula(def)
 	subtitle := fmt.Sprintf("Base dmg %d  Range %d", formula.Base, def.Range)
-	if character.WeaponStrikeCount(def) > 1 {
+	if def.StrikeCount() > 1 {
 		subtitle = fmt.Sprintf("Pre-split dmg %d  Range %d", formula.Base, def.Range)
 	}
 	if def.AoeRadiusTiles > 0 {

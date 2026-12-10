@@ -4,6 +4,10 @@ monster_combat:
     damage_multiplier: 2.0
 
 # UgaTaima Game Configuration
+#
+# Every key is required unless the loader marks it optional (omitempty): a
+# missing or blank one stops the boot with its path, for example
+# "graphics.view.turn_step_seconds is missing".
 
 # Display settings
 display:
@@ -400,7 +404,7 @@ characters:
 
     # Spellblade in plate. Two class passives: Spell Absorption (a hostile
     # spell hit can be eaten for HP+SP) and Strong Magic (offensive casts burn
-    # extra HP for proportionally harder hits) - numbers in character/catalog.go.
+    # extra HP for proportionally harder hits) - numbers in assets/skills.yaml.
     battle_mage:
       description:
         - {text: "Spellblade in plate. Starts with {heal:Resurrect}, {damage:Rock Blast}, {damage:Firewall} and {damage:Sparks}."}
@@ -431,7 +435,7 @@ characters:
     sniper:
       description:
         - {text: "Marksman with a rifle."}
-        - {skill: overwatch, text: "{auto:Overwatch}: while the party stands still, every enemy step toward the party in range, and every enemy attack (at half the chance), can draw a {auto:free automatic shot}."}
+        - {skill: overwatch, text: "{auto:Overwatch}: while the party stands still, every enemy step toward the party in range, and every enemy attack (at a lower chance), can draw a {auto:free automatic shot}."}
         - {skill: designate_target, text: "{buff:Designate Target}: ranged hits mark a foe and raise the party's critical chance."}
         - {skill: ballistics, text: "{damage:Ballistics} adds shot speed and crits, and range from Master."}
         - {skill: field_medicine, text: "{heal:Field Medicine} strengthens the potions the Sniper drinks and adds to an Alchemist's Pharmacology."}
@@ -590,50 +594,6 @@ characters:
     - { name: Mara,    class: sniper, available_in_existing_saves: true, pronouns: she }
     - { name: Elara,   class: alchemist, available_in_existing_saves: true, pronouns: she }
     - { name: Kael,    class: wayfarer, available_in_existing_saves: true, pronouns: he }
-
-
-# Monster stats and AI
-monster_ai:
-  # State timers in seconds.
-  idle_patrol_seconds: 0.5      # Time before starting patrol from idle
-  patrol_idle_seconds: 10       # Time before returning to idle
-  attack_cooldown_seconds: 1    # Attack delay duration
-  flee_seconds: 7               # How long to flee (7 s RT / 7 TB turns; Timer exception: 1 TB turn = 1 s)
-  idle_to_patrol_mean_seconds: 0.079  # mean extra wait before an idle monster starts patrolling
-
-  # Movement parameters
-  normal_speed_multiplier: 0.5  # Normal movement speed multiplier
-  flee_speed_multiplier: 1.5    # Speed multiplier when fleeing
-  # Turn-based steps per movement action = monster speed / this. Speed 2.0 and
-  # slower walk one tile; faster monsters bank the fraction and take extra
-  # steps (2.4 -> 1 1 2 1 1 over five turns). Range 1..4 steps.
-  turn_step_speed: 2.0
-
-  # Vision and pathfinding
-  flee_distance_tiles: 4        # How far a fleeing monster runs before reconsidering
-
-  path_check_seconds: 0.25      # Check for blocked paths this often
-
-  # Detection (distances in tiles, the rest are multipliers)
-  pursuit:
-    max_radius_tiles: 16
-    retaliation_seconds: 10      # Timer exception: own RT/TB pair with retaliation_turns, not 1 round = 3 s
-    retaliation_turns: 4
-    retaliation_margin_tiles: 2  # extra reach beyond the incoming shot distance
-  phase_shift:                   # abilities.phase_shift planner (costly: for small dungeon maps)
-    detour_factor: 2             # blink only when the pursuit route is over this x the plan
-    window_tiles: 24             # search margin around the party and the monster
-    max_walk_tiles: 16           # farthest walk to a launch tile
-    replan_seconds: 0.25         # real-time plans refresh at least this often
-  default_alert_radius_tiles: 4        # fallback when a monster omits alert_radius
-  # No detection without line of sight: an unaware monster never aggros through
-  # walls/trees (hard rule in PlayerDetectionRange, not a multiplier).
-  disengage_distance_multiplier: 2.0   # lose engagement at detection x this (hysteresis)
-  attack_enter_range_fraction: 0.9     # enter attack at <= range x this (exit at > range)
-
-  # Flee cycle: after N consecutive attacks, roll the chance to flee
-  flee_after_attacks: 5
-  flee_after_attacks_chance: 0.5
 
 # Graphics and rendering
 graphics:
@@ -808,7 +768,7 @@ graphics:
 
   # Monster rendering is uncapped so sprites do not sink at close range.
   monster:
-    walk_frame_seconds: 0.15  # Seconds per walking frame; matches the code default (about 6.7 FPS)
+    walk_frame_seconds: 0.15  # Seconds per walking frame (about 6.7 FPS)
     min_sprite_size: 8
     death:
       fps: 6
@@ -1115,6 +1075,9 @@ day_night:
   panorama_fade_seconds: 3
   days_per_week: 7
   days_per_month: 28
+  # Pack spawn points stay at least this many tiles from the party; a pack's
+  # own min_player_dist_tiles replaces it.
+  pack_min_player_dist_tiles: 8
   # Phase-only packs: each dusk/dawn removes the outgoing phase's pack and spawns
   # the incoming one. Groups that should persist belong in assets/ecology.yaml
   # populations instead. Guide: docs/monster-spawns.md.
@@ -1130,7 +1093,6 @@ day_night:
           count: 8
           quest_progress: true
           replacement: {monster: giant_spider, min_party_level: 20, chance: 0.20}
-      min_player_dist_tiles: 8
     - map: highlands
       day_monster: puma
       night_monster: mountain_troll

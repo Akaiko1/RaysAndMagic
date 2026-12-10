@@ -80,9 +80,6 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 		overlay(d.surface, x, y, dw, dh)
 	}
 	pixels := c.DissolvePixelSize
-	if pixels <= 0 {
-		pixels = config.DefaultCampingConfig().DissolvePixelSize
-	}
 	pattern, radius := &d.revealPattern, d.revealRadius
 	if hiding {
 		pattern, radius = &d.hidePattern, d.hideRadius
@@ -104,30 +101,18 @@ func (g *MMGame) campSceneSprite() string {
 			return scene
 		}
 	}
-	if scene := g.config.Camping.DefaultScene; scene != "" {
-		return scene
-	}
-	return config.DefaultCampingConfig().DefaultScene
-}
-
-// campRestFrames converts a camping duration to frames; an unset value takes
-// the shipped default.
-func (g *MMGame) campRestFrames(seconds, fallback float64) int {
-	if seconds <= 0 || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
-		seconds = fallback
-	}
-	return g.framesForSeconds(seconds)
+	return g.config.Camping.DefaultScene
 }
 
 // beginCampRest starts the camp scene; hurt is whether the party lay down
 // wounded (the rest has healed it by now), for the captain's line.
 func (g *MMGame) beginCampRest(hurt bool) {
 	g.cancelCampPresentation()
-	c, defaults := g.config.Camping, config.DefaultCampingConfig()
+	c := g.config.Camping
 	g.campRest = &campRestPresentation{sprite: g.campSceneSprite(), scene: newDissolveScene(c),
-		fadeIn:  g.campRestFrames(c.FadeInSeconds, defaults.FadeInSeconds),
-		hold:    g.campRestFrames(c.HoldSeconds, defaults.HoldSeconds),
-		fadeOut: g.campRestFrames(c.FadeOutSeconds, defaults.FadeOutSeconds)}
+		fadeIn:  g.framesForSeconds(c.FadeInSeconds),
+		hold:    g.framesForSeconds(c.HoldSeconds),
+		fadeOut: g.framesForSeconds(c.FadeOutSeconds)}
 	g.campRest.partyArt = g.campPartyArtwork(g.campRest.sprite)
 	g.campRest.addVoices(g, hurt)
 }
@@ -224,31 +209,23 @@ func (ui *UISystem) drawCampRest(screen *ebiten.Image) {
 // Patterns are sampled once per camp, separately for appearing/disappearing.
 // Normalized centers survive resizing; Draw never consumes random numbers.
 type campDissolvePattern struct {
-	centers   [12]float32 // Six vec2 uniforms; the sixth duplicates the fifth for five clusters.
+	centers   [2 * config.CampDissolveMaxClusters]float32 // vec2 uniforms; unused ones repeat the last origin
 	noiseSeed float32
 }
 
 func newCampDissolvePattern(c config.CampingConfig) campDissolvePattern {
-	defaults := config.DefaultCampingConfig()
 	low, high := c.DissolveClustersMin, c.DissolveClustersMax
-	if low <= 0 {
-		low = defaults.DissolveClustersMin
-	}
-	if high <= 0 {
-		high = defaults.DissolveClustersMax
-	}
-	high = min(6, max(1, high))
-	low = min(high, max(1, low))
 	count := low + rand.IntN(high-low+1)
 	p := campDissolvePattern{noiseSeed: rand.Float32() * 1000}
-	// Jittered cells separate the origins so each reads as its own growing patch.
-	cells := rand.Perm(6)
+	// Jittered cells of a 3x2 grid, one per possible origin, separate the
+	// origins so each reads as its own growing patch.
+	cells := rand.Perm(config.CampDissolveMaxClusters)
 	for i := 0; i < count; i++ {
 		cell := cells[i]
 		p.centers[i*2] = (float32(cell%3) + .2 + rand.Float32()*.6) / 3
 		p.centers[i*2+1] = (float32(cell/3) + .2 + rand.Float32()*.6) / 2
 	}
-	for i := count; i < 6; i++ {
+	for i := count; i < config.CampDissolveMaxClusters; i++ {
 		p.centers[i*2], p.centers[i*2+1] = p.centers[(count-1)*2], p.centers[(count-1)*2+1]
 	}
 	return p
@@ -264,7 +241,7 @@ func (p campDissolvePattern) coverageRadius(w, h int) float32 {
 	for y := 0; y <= steps; y++ {
 		for x := 0; x <= steps; x++ {
 			nearest := math.Inf(1)
-			for i := 0; i < 6; i++ {
+			for i := 0; i < config.CampDissolveMaxClusters; i++ {
 				dx := (float64(x)/steps - float64(p.centers[i*2])) * aspect
 				dy := float64(y)/steps - float64(p.centers[i*2+1])
 				nearest = math.Min(nearest, math.Hypot(dx, dy))
@@ -275,19 +252,10 @@ func (p campDissolvePattern) coverageRadius(w, h int) float32 {
 	return float32(farthest + math.Hypot(aspect, 1)/(2*steps))
 }
 
-// campTopCrop is camping.max_top_crop_fraction, or its default when unusable.
-func campTopCrop(maxTopCrop float64) float64 {
-	if maxTopCrop <= 0 || maxTopCrop > 1 || math.IsNaN(maxTopCrop) {
-		return config.DefaultCampingConfig().MaxTopCropFraction
-	}
-	return maxTopCrop
-}
-
 // Crop the foreground before the headroom. The authored scenes share a safe
 // upper margin; YAML limits its removal independently of the viewport aspect.
 // A picture with a seated party is laid out by campCover instead.
 func campSceneCoverGeometry(w, h, iw, ih int, maxTopCrop float64) (x, y, dw, dh float64) {
-	maxTopCrop = campTopCrop(maxTopCrop)
 	scale := math.Max(float64(w)/float64(iw), float64(h)/float64(ih))
 	dw, dh = float64(iw)*scale, float64(ih)*scale
 	return math.Min(0, (float64(w)-dw)/2), -math.Max(0, math.Min((dh-float64(h))/2, dh*maxTopCrop)), dw, dh

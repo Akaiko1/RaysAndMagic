@@ -118,7 +118,7 @@ func TestMonsterDeathLifecycle(t *testing.T) {
 					if corpses > 0 {
 						c := &g.monsterCorpses[0]
 						tps := float64(g.config.GetTPS())
-						cfg := g.monsterDeathSettings()
+						cfg := g.config.Graphics.Monster.Death
 						collapse := float64(c.frameCount-1) / float64(cfg.FPS)
 						for _, sample := range []struct {
 							age   float64
@@ -257,7 +257,7 @@ func TestMonsterDeathFlight(t *testing.T) {
 				if c.flying != flying {
 					t.Fatal("finalizer lost flight state")
 				}
-				cfg, tps := g.monsterDeathSettings(), float64(g.config.GetTPS())
+				cfg, tps := g.config.Graphics.Monster.Death, float64(g.config.GetTPS())
 				const ground, size = 600.0, 120.0
 				air := monsterFlyingBottom(float64(g.config.GetScreenHeight())/2, ground, size)
 				for _, part := range []float64{0, 0.5, 1} {

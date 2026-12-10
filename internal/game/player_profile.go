@@ -245,7 +245,7 @@ func (g *MMGame) recordProfileActiveHeroes() {
 }
 
 func (g *MMGame) recordProfileKill(m *monster.Monster3D) {
-	if g.playerProfile == nil || m == nil || isPurePartySummon(m) || m.Bound || m.CharmedByParty {
+	if g.playerProfile == nil || m == nil || monsterIsPartyAlly(m) || m.CharmedByParty {
 		return
 	}
 	// This transient guard belongs to the loaded world: a kill replayed after

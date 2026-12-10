@@ -185,7 +185,7 @@ func TestPilgrimageSetEligibilityAndCap(t *testing.T) {
 			if class == character.ClassMonk {
 				for tier := character.MasteryNovice; tier <= character.MasteryGrandMaster; tier++ {
 					c.Skills[character.SkillIronBody] = &character.Skill{Mastery: tier}
-					if got := cs.CalculateTotalArmorClass(c); got != wantAC+(int(tier)+1)*character.IronBodyACPerTier {
+					if got := cs.CalculateTotalArmorClass(c); got != wantAC+config.Skills().IronBody.ArmorClass[tier] {
 						t.Fatalf("tier%d AC%d", tier, got)
 					}
 				}

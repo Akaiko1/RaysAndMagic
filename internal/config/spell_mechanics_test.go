@@ -13,10 +13,7 @@ import (
 func TestLoadConfigRejectsInvalidAutocastInterval(t *testing.T) {
 	for _, value := range []string{"0", "-1"} {
 		t.Run(value, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "config.yaml")
-			if err := os.WriteFile(path, []byte("autocast_interval_rounds: "+value), 0600); err != nil {
-				t.Fatal(err)
-			}
+			path := configVariant(t, "autocast_interval_rounds: 2", "autocast_interval_rounds: "+value)
 			if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "autocast_interval_rounds") {
 				t.Fatalf("invalid automatic retry cadence accepted: %v", err)
 			}

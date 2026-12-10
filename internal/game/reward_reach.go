@@ -43,7 +43,7 @@ func (g *MMGame) canReachWorldReward(x, y float64) bool {
 		return false
 	}
 	party := g.logicalCameraPose()
-	if g.collisionSystem != nil && !g.collisionSystem.CheckLineOfSight(party.x, party.y, x, y) {
+	if !g.sightLineClear(party.x, party.y, x, y) {
 		return false
 	}
 	return collision.CheckMovementLine(rewardReachTerrain{World3D: w, passage: g.partyHasTerrainPassage()},

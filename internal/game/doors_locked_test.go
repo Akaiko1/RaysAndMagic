@@ -191,7 +191,7 @@ func TestDoorLockpickingUsesBestLivingSkillAndKeysBypassJam(t *testing.T) {
 
 	opts := g.availableDoorUnlocks(npc)
 	if len(opts) != 1 || opts[0].kind != character.DoorOpeningLockpick ||
-		opts[0].chancePct != character.LockpickingChancePct(2) {
+		opts[0].chancePct != config.Skills().Lockpicking.ChancePct.At(2) {
 		t.Fatalf("lockpick options = %+v", opts)
 	}
 

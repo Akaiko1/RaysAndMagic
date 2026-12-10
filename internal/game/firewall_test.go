@@ -412,7 +412,7 @@ func TestJump_EndsTheTurnLikeMovementInTB(t *testing.T) {
 	if g.partyInCombat() {
 		t.Fatal("fixture: a fight changes the SP period")
 	}
-	if got := g.party.Members[0].SPRegen.Turns; got != config.RegenerationRounds-1 {
+	if got := g.party.Members[0].SPRegen.Turns; got != config.Balance().Tempo.Regeneration.Rounds-1 {
 		t.Errorf("Jump left %d TB rounds of the SP period, want exactly one round spent", got)
 	}
 }

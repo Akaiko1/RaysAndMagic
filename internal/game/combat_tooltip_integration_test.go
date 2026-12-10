@@ -133,7 +133,7 @@ func TestSharedSpellFormulaThroughCastAndTooltip(t *testing.T) {
 						caster.MaxHitPoints, caster.HitPoints, caster.SpellPoints = 10000, 5000, 10000
 						g.cardSlots = [MaxCardSlots]cardSlot{}
 						if boosted {
-							caster.Luck = 100 * LuckToCritDivisor
+							caster.Luck = 100 * character.LuckToCritDivisor
 							caster.Skills[character.SkillStrongMagic] = &character.Skill{Mastery: tier}
 							caster.Skills[character.SkillNaturalHealer] = &character.Skill{Mastery: tier}
 							g.addCombatBuff(TimedCombatBuff{ID: "test", Clock: framesClock(600), OutBonus: 7, OutDamageType: "all"})
@@ -271,7 +271,7 @@ func TestWeaponTooltipMatchesRealAttackStages(t *testing.T) {
 					caster.Equipment[items.SlotMainHand] = weapon
 					caster.Might, caster.Accuracy = 29, 38
 					if crit {
-						caster.Luck = 100 * LuckToCritDivisor
+						caster.Luck = 100 * character.LuckToCritDivisor
 					}
 					g.cardSlots = [MaxCardSlots]cardSlot{}
 					if boosted {

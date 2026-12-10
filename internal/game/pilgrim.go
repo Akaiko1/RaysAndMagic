@@ -107,16 +107,9 @@ func (g *MMGame) partyNeedsHaste() bool {
 		}
 		return false
 	}
-	eligible := 0
-	pool := g.cardBonusActions()
-	speed := 0
-	for _, c := range g.party.Members {
-		if c != nil && c.CanUseCombatAction() {
-			eligible++
-			speed = max(speed, c.SpeedBonusActionTier())
-		}
-	}
-	return eligible > pool+speed
+	// Asked for the coming round: whoever can act now is credited then.
+	pool, actors := g.tbBonusActionPool((*character.MMCharacter).CanUseCombatAction)
+	return actors > pool
 }
 func (g *MMGame) techniqueSPCost(c *character.MMCharacter, d *config.TechniqueDefinition) int {
 	return c.MeditatedSPCost(config.TierValue(d.SPCost, c.SkillTier(character.SkillTranslocation)))
@@ -158,7 +151,6 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 			b := TimedCombatBuff{ID: config.TechniqueID(d.Key), CombatClock: true, MasteryTier: tier}
 			b.Clock.Arm(config.TierValue(d.Duration, tier), tps)
 			applyTechniqueBuff(&b, d, tier)
-			b.DeferFirstTurnTick = d.Kind == config.TechniqueHaste
 			g.addCombatBuff(b)
 		}
 	}
@@ -196,7 +188,7 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 	if c == nil {
 		return
 	}
-	c.RTCooldown = max(c.RTCooldown, cooldown)
+	c.ArmRecovery(cooldown)
 	if !g.turnBasedMode || g.currentTurn != 0 {
 		return
 	}
@@ -215,15 +207,18 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 func (g *MMGame) useTechniqueFromBook(key string) bool {
 	return g.dispatchCharacterHubWorldAction(func() bool { return g.useTechnique(g.selectedChar, key, false, true) })
 }
+
+// quickenRecovery applies the party's tempo statuses to an already clamped
+// recovery: Slow stretches it - past the safety cap, that is its effect - and
+// Quickening cuts whatever results by its percent, never below the floor.
 func (g *MMGame) quickenRecovery(c *character.MMCharacter, frames int) int {
-	pct := g.quickenRecoveryPct(c)
 	if g.isPartyMember(c) {
 		frames = g.hinderRecovery(frames)
 	}
-	if frames <= 0 || pct == 0 {
-		return frames
+	if pct := g.quickenRecoveryPct(c); frames > 0 && pct != 0 {
+		frames = max(g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds), frames*(100-pct)/100)
 	}
-	return g.clampRTCooldown(frames * (100 - pct) / 100)
+	return frames
 }
 
 // quickenRecoveryPct is the recovery cut Quickening gives c right now (0 when
@@ -262,7 +257,7 @@ func (g *MMGame) tickPartyClocks(turn bool) {
 		c.AutocastCD.Tick(turn)
 		c.AutoDrinkCD.Tick(turn)
 		c.Designation.Tick(turn)
-		if c.HasCondition(character.ConditionDead) || c.HasCondition(character.ConditionEradicated) {
+		if c.IsGone() {
 			c.RareClass.Anchor = character.SpatialAnchor{}
 		}
 	}
@@ -287,7 +282,7 @@ func (g *MMGame) partyMoved(x, y float64) {
 			continue
 		}
 		if status.Accrue(&c.RareClass.FlowDistance, distance, float64(g.config.GetTileSize())) > 0 {
-			c.RareClass.FlowCharges = character.FlowingStaffCapacity(c.SkillTier(character.SkillFlowingStaff))
+			c.RareClass.FlowCharges = config.Skills().FlowingStaff.Charges.At(c.SkillTier(character.SkillFlowingStaff))
 		}
 	}
 }
@@ -496,16 +491,18 @@ var spellAutocastTriggers = map[config.MechanicKind]func(*MMGame, spells.SpellDe
 		return g.advancedBuff(d.Mechanic.Kind) == nil && g.partyEngaged()
 	},
 	config.MechanicPurify: func(g *MMGame, _ spells.SpellDefinition) bool { return g.partyNeedsPurify() },
-	config.MechanicHaste:  func(g *MMGame, _ spells.SpellDefinition) bool { return g.partyUnderAttack() && g.partyNeedsHaste() },
+	config.MechanicHaste:  func(g *MMGame, _ spells.SpellDefinition) bool { return g.hasteAutocastDue() },
 }
+
+// hasteAutocastDue is the one automatic haste trigger, for the Haste spell
+// and the Quickening technique: the party is pressed and a haste would help.
+func (g *MMGame) hasteAutocastDue() bool { return g.partyUnderAttack() && g.partyNeedsHaste() }
 
 var techniqueAutocastTriggers = map[string]func(*MMGame, *config.TechniqueDefinition) bool{
 	config.TechniquePurify: func(g *MMGame, _ *config.TechniqueDefinition) bool { return g.partyNeedsPurify() },
-	config.TechniqueHaste: func(g *MMGame, _ *config.TechniqueDefinition) bool {
-		return g.partyUnderAttack() && g.partyNeedsHaste()
-	},
+	config.TechniqueHaste:  func(g *MMGame, _ *config.TechniqueDefinition) bool { return g.hasteAutocastDue() },
 	config.TechniqueDodge: func(g *MMGame, d *config.TechniqueDefinition) bool {
-		return g.partyUnderAttack() && g.techniqueUseful(d) && g.partyHardPressed()
+		return g.partyUnderAttack() && g.techniqueUseful(d) && g.partyHardPressed(d.Autocast)
 	},
 }
 
@@ -539,21 +536,22 @@ func (g *MMGame) techniqueAutocastFires(d *config.TechniqueDefinition) bool {
 	return ok && trigger(g, d)
 }
 
-// partyHardPressed: two attackers in contact, or an ally near defeat.
-func (g *MMGame) partyHardPressed() bool {
-	ts := float64(g.config.GetTileSize())
-	px, py := g.partyFightPos()
+// partyHardPressed: enough attackers in contact, or an ally near defeat, by
+// the technique's autocast numbers.
+func (g *MMGame) partyHardPressed(a *config.TechniqueAutocast) bool {
+	reach := a.EnemyTiles * float64(g.config.GetTileSize())
+	px, py := g.partyPos()
 	near := 0
 	for m := range g.combatants() {
-		if g.monsterPressesParty(m) && math.Hypot(m.X-px, m.Y-py) <= 2*ts {
+		if g.monsterPressesParty(m) && math.Hypot(m.X-px, m.Y-py) <= reach {
 			near++
 		}
 	}
-	if near >= 2 {
+	if near >= a.Enemies {
 		return true
 	}
 	for _, m := range g.party.Members {
-		if m != nil && m.CanAct() && m.HitPoints*100 < m.MaxHitPoints*35 {
+		if m != nil && m.CanAct() && m.HitPoints*100 < m.MaxHitPoints*a.AllyHPPct {
 			return true
 		}
 	}

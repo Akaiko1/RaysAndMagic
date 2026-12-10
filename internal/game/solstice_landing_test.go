@@ -30,7 +30,7 @@ func TestSolsticeFlyingLandings(t *testing.T) {
 						t.Fatal("real kill path did not retain the flying corpse")
 					}
 					c := &g.monsterCorpses[0]
-					settings := g.monsterDeathSettings()
+					settings := g.config.Graphics.Monster.Death
 					const ground, size = 600.0, 120.0
 					air := monsterFlyingBottom(float64(g.worldHeight())/2, ground, size)
 					for _, phase := range []float64{0, 0.5, 1} {

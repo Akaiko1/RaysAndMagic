@@ -3,11 +3,9 @@ package monster
 import (
 	"math"
 
+	"ugataima/internal/config"
 	"ugataima/internal/status"
 )
-
-// ambientThreatSeconds is how long wildlife remembers a threat it lost sight of.
-const ambientThreatSeconds = 3
 
 // AmbientThreat preserves a short memory across occlusion and save/load.
 // Its position uses the same map coordinate space as the animal.
@@ -26,16 +24,16 @@ type AmbientThreat struct {
 // movement rule), not a 3 s round, so the memory spans the same escape in
 // both modes.
 func (m *Monster3D) threatClock(part float64) status.DualClock {
-	turnSeconds := m.tileSize() / (60 * m.turnStepSpeed())
-	turns := int(math.Ceil(ambientThreatSeconds/turnSeconds - 1e-9))
-	return status.PairClock(ambientThreatSeconds, turns, m.tps(), part)
+	turnSeconds := m.tileSize() / speedPerSecond(m.turnStepSpeed())
+	turns := int(math.Ceil(config.Balance().AI.AmbientThreatSeconds/turnSeconds - 1e-9))
+	return status.PairClock(config.Balance().AI.AmbientThreatSeconds, turns, m.tps(), part)
 }
 
 // RestoreAmbientThreat resumes a saved memory; an old save's seconds left
 // become the clock.
 func (m *Monster3D) RestoreAmbientThreat(saved AmbientThreat) {
 	if saved.LegacySeconds > 0 {
-		saved.Clock = m.threatClock(saved.LegacySeconds / ambientThreatSeconds)
+		saved.Clock = m.threatClock(saved.LegacySeconds / config.Balance().AI.AmbientThreatSeconds)
 	}
 	saved.LegacySeconds = 0
 	m.Threat = saved

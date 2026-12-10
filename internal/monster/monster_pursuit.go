@@ -2,6 +2,7 @@ package monster
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/status"
 )
 
@@ -39,12 +40,7 @@ func (m *Monster3D) partyScopeAllowsPursuit() bool {
 }
 
 func (m *Monster3D) PursuitLimitTiles() float64 {
-	// Standalone, unconfigured simulation actors have no authored distance rule.
-	// Loaded games validate this required field before constructing monsters.
-	if m.config == nil {
-		return math.Inf(1)
-	}
-	return m.config.MonsterAI.Pursuit.MaxRadiusTiles
+	return m.ai().Pursuit.MaxRadiusTiles
 }
 
 // RetaliateAgainstParty is an incoming party attack event, never a sight check
@@ -58,9 +54,7 @@ func (m *Monster3D) RetaliateAgainstParty(x, y float64) {
 	r := &m.Retaliation
 	r.RadiusTiles = math.Max(m.PursuitLimitTiles(), math.Hypot(m.X-x, m.Y-y)/m.tileSize()+c.RetaliationMarginTiles)
 	r.ArmPair(c.RetaliationSeconds, c.RetaliationTurns, m.tps())
-	if !m.IsEngagingPlayer {
-		m.BeginPlayerEngagement()
-	}
+	m.JoinPlayerFight()
 }
 
 func (m *Monster3D) TickRetaliation(turnBased bool) {
@@ -82,6 +76,6 @@ func (m *Monster3D) RestoreRetaliation(saved RetaliationState) {
 	}
 	saved.Frames = min(saved.Frames, full.Frames)
 	saved.Rate = rate
-	saved.Turns = (saved.Frames + rate - 1) / rate
+	saved.Turns = mathutil.CeilDiv(saved.Frames, rate)
 	m.Retaliation = saved
 }

@@ -1,0 +1,123 @@
+# Damage layers of a party hit on a monster
+
+A party hit on a monster passes 16 steps in a fixed order: ten on the attacker's
+side, computed once per attack, then six for each victim. A new damage bonus
+joins the step that already holds its kind. A card effect that a weapon field
+already expresses mirrors that field: the same name with a `card_` prefix, the
+same unit and one shared helper. The defense chain of a hero hit by a monster
+is out of scope; it lives in `mitigateCharacterParts` (`scaleCharacterParts`
+for armor and resistance, then `flatDefense`; `internal/game`).
+
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| HP | Hit points: what a hit takes from its target. |
+| YAML | YAML Ain't Markup Language: the text format of the content files. |
+| normal part | Damage that armor, flat soak and dodge reduce (`damage.Parts.Normal`). |
+| true part | Damage that skips armor, soak and dodge but still meets resistance (`damage.Parts.True`). |
+| packet | One hit split by damage school (`monsterDamagePacket`); every school meets its own resistance. |
+
+## Attacker side: once per attack
+
+`newPartyWeaponAttack` and `partyWeaponPacket` (`internal/game/combat_damage.go`)
+build one packet that every victim of the attack shares, splash included.
+
+| Step | What | Where | Content fields |
+| --- | --- | --- | --- |
+| 1 | Base damage: weapon formula plus worn and card base bonus, night multiplier on the base, then stat bonus, Arms Master, Orcish Fury, Flowing Staff | `character.WeaponDamageInDark` | weapon damage fields, `weapon_base_damage_bonus` |
+| 2 | Ranged cards, at launch | `weaponRangedDamageAtLaunch` | `card_ranged_dmg_pct` |
+| 3 | Critical hit | `weaponCriticalDamage` | `combat.crit_damage_multiplier` (`assets/balance.yaml`) |
+| 4 | True damage sources | `weaponMasteryStrike`, `cardMeleeTrueDmg` | `card_melee_true_dmg` |
+| 5 | Flat outgoing buff of the school, normal part only | `combatBuffOutBonusForDamageType` | buff YAML |
+| 6 | Weapon's own true share | `weaponTrueShare` | `true_damage_pct` |
+| 7 | Physical conversion, fire, then dark, then light | `splitPhysConversions` | `card_phys_to_fire_pct`, `card_phys_to_dark_pct`, `card_phys_to_light_pct` |
+| 8 | Per-school percent buffs (not physical) | `elementalBuffPacket` | buff YAML |
+| 9 | Fire Aura payload | `addPersonalSpellPayload` | spell YAML |
+| 10 | Critical packet kept for designated victims | `newPartyWeaponAttack` | Designate Target skill |
+
+A spell builds its packet in `spellDamageParts` (mastery true split, Strong
+Magic boost), rolls its critical hit in `rollSpellCritParts`, then takes the
+flat outgoing buff and the per-school percent buff of its school in
+`spellPartsWithOutgoingBuff`. It enters at step 11 through
+`newPartyMonsterAttack` with `isSpell` set; steps 2, 4, 6, 7, 9 and 10 are
+weapon steps and do not apply to it.
+
+## Victim side: once per victim
+
+`applyPartyMonsterAttack` -> `landPartyPacket` -> `applyMonsterDamagePacket`
+(`internal/game/combat_damage.go`) -> `Monster3D.TakeDamagePacket`
+(`internal/monster/monster.go`).
+
+| Step | What | Where | Content fields |
+| --- | --- | --- | --- |
+| 11 | Perfect Dodge of a direct hit; a grandmaster hit grazes through with the plain packet, never the designation roll | `monsterPerfectDodges`, `applyDamageThroughDodge` | `perfect_dodge` |
+| 12 | Designation roll may swap in the critical packet | `applyPartyMonsterAttack` | |
+| 13 | Armor percent, after weapon pierce, the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce` | `armor_pierce_pct`, `card_armor_pierce_pct` |
+| 14a | Weapon slayer bonus (not spells) | `weaponBonusMultiplier` | `bonus_vs` |
+| 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike | `weaponVictimMultiplier`, `stunnedBonusMultiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*` |
+| 14c | Card victim bonus (spells too) | `cardVictimMultiplier`, `stunnedBonusMultiplier` | `card_bonus_vs`, `card_bonus_vs_stunned` |
+| 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
+| 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |
+| 16 | HP loss, then vampiric drain and the hit's riders (Crumbling, Tinder stacks, procs) | `settleVampiricHit`, `settlePartyHit`, `markWeaponHit` | rider fields |
+
+Steps 14a to 14d run in `partyMonsterDamageOptions.PostArmorNormal` on the normal
+part of each school; each rounds on its own (`applyRoundedMultiplier`). Step 15
+scales both parts of the fire share. The chip floor of step 15 is one rule for
+monsters and heroes (`damage.Parts.Resisted`): a normal part that entered above
+zero leaves resistance at 1 or more unless the resistance is 100; flat soak
+comes after and may still bring it to 0.
+
+Hits outside step 14: traps (`internal/game/traps.go`) and elemental weapon
+releases (`combat_elemental_weapons.go`) carry their hero as `Author` but skip
+14a to 14d. Monster-on-monster hits, thorns, the card move burst and reflected
+bolts have no hero at all. The Wildfire burst uses `newPartyMonsterAttack`, so
+it takes 14c.
+
+## Weapon fields and their card mirrors
+
+| Effect | Weapon field | Card field | Copies on several cards |
+| --- | --- | --- | --- |
+| Slayer bonus by monster name, key or type | `bonus_vs` (x multiplier) | `card_bonus_vs` (x multiplier) | multiply |
+| Bonus against a stunned monster | `bonus_vs_stunned` (x multiplier) | `card_bonus_vs_stunned` (x multiplier) | multiply |
+
+## Worked examples
+
+Values are illustrative.
+
+**Gladius melee hit on a stunned monster.** The Gladius has `bonus_vs_stunned:
+1.5`. The collection holds the Grandfather Clock Card (`card_bonus_vs_stunned:
+1.25`) and the Masked Serpent Dancer Card (`card_melee_dmg_pct: 20`). After armor
+the hit has 60 physical normal damage.
+
+| Step | Calculation | Normal damage |
+| --- | --- | --- |
+| 14a | no `bonus_vs` on the Gladius | 60 |
+| 14b | round(60 x 1.5) | 90 |
+| 14c | round(90 x 1.25) | 113 |
+| 14d | 113 x 120 / 100, rounded down | 135 |
+| 15 | physical resistance 0, no soak | 135 |
+
+The same hit on a monster that is not stunned lands 60 x 120 / 100 = 72.
+
+**Fire Bolt on a monster with fire resistance 50 and five Tinder stacks.** The
+monster has no armor and is stunned; the Grandfather Clock Card is collected;
+the caster has no resistance pierce. The spell packet carries 100 fire normal
+damage.
+
+| Step | Calculation | Fire damage |
+| --- | --- | --- |
+| 14a, 14b, 14d | spells skip the weapon and melee steps | 100 |
+| 14c | round(100 x 1.25) | 125 |
+| 15, resistance | 125 x (100 - 50) / 100, rounded down | 62 |
+| 15, Tinder | 62 x (100 + 25) / 100, rounded down | 77 |
+
+A monster immune to fire (resistance 100) takes 0: Tinder multiplies what
+resistance lets through.
+
+## Known inconsistencies
+
+This describes the code as it is; changing it moves numbers.
+
+- Steps 14a to 14d round separately: 14a and 14c round to nearest and raise a
+  result below 1 to 1, 14b rounds to nearest, 14d rounds down.

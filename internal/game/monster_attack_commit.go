@@ -68,11 +68,7 @@ func (cs *CombatSystem) monsterAttackStillValid(m *monster.Monster3D, target mon
 	if !m.CurrentAIBehavior().Caps().MayAttack {
 		return false
 	}
-	if cadence == monsterAttackTurn {
-		if m.Stun.Turns > 0 || cs.game.turnBasedMonsterStunned[m] {
-			return false
-		}
-	} else if m.Stun.Frames > 0 {
+	if cs.game.monsterStunHeld(m, cadence == monsterAttackTurn) {
 		return false
 	}
 	if target.foe != nil {
@@ -91,7 +87,7 @@ func (cs *CombatSystem) monsterAttackStillValid(m *monster.Monster3D, target mon
 	if !m.TargetsParty() || cs.game.party == nil || len(alivePartyIndices(cs.game.party.Members)) == 0 {
 		return false
 	}
-	if !m.CanPursueParty(cs.logicalCameraXY()) {
+	if !m.CanPursueParty(cs.game.partyPos()) {
 		return false
 	}
 	return cs.partyInStrikeReach(m, cadence == monsterAttackTurn)
@@ -190,7 +186,7 @@ func (cs *CombatSystem) deliverMonsterAttack(m *monster.Monster3D, target monste
 
 func (cs *CombatSystem) monsterAttackAim(m *monster.Monster3D, target monsterAttackDestination) (float64, float64, ProjectileOwner) {
 	if target.foe == nil {
-		x, y := cs.logicalCameraXY()
+		x, y := cs.game.partyPos()
 		return x, y, ProjectileOwnerMonster
 	}
 	owner := ProjectileOwnerMonsterAtActor

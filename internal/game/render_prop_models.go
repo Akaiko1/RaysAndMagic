@@ -112,10 +112,18 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 	for i := 0; i < sides; i++ {
 		t, u := float64(i)*2*math.Pi/float64(sides), float64(i+1)*2*math.Pi/float64(sides)
 		p, q, r, s := point(a, t), point(a, u), point(c, u), point(c, t)
-		b.quad(p, q, r, s, col, mat, 1)
+		if worldFaceUV(mat) {
+			b.surfaceQuad([4]worldModelPoint{p, q, r, s}, unitFaceUV, col, mat)
+		} else {
+			b.quad(p, q, r, s, col, mat, 1)
+		}
 		if caps {
-			b.triangle(a, q, p, col, mat, 1)
-			b.triangle(c, s, r, col, mat, 1)
+			capMat := mat
+			if mat == worldTimber {
+				capMat = worldWood
+			}
+			b.triangle(a, q, p, col, capMat, 1)
+			b.triangle(c, s, r, col, capMat, 1)
 		}
 	}
 }
@@ -133,9 +141,9 @@ func buildPropModel(spec character.NPCPropModel) *propModel {
 			body := &worldModelBuilder{}
 			body.crateShell(x, y, z, size, spec.Body, spec.Trim)
 			lid := &worldModelBuilder{}
-			lid.propBox(x, y, z+size-.035, size*.5, size*.43, .035, 0, spec.Body, worldWood)
+			lid.propBox(x, y, z+size-.035, size*.5, size*.43, .035, 0, spec.Body, worldPlanks)
 			for _, side := range []float64{-1, 1} {
-				lid.propBox(x+side*size*.40, y, z+size, size*.04, size*.43, .026, 0, spec.Trim, worldIron)
+				lid.propBox(x+side*size*.40, y, z+size, size*.04, size*.43, .026, 0, spec.Trim, worldCrateStrap)
 			}
 			if index == 2 {
 				faces := append(body.triangles, lid.triangles...)
@@ -178,21 +186,84 @@ func buildPropModel(spec character.NPCPropModel) *propModel {
 }
 
 func (b *worldModelBuilder) crateShell(x, y, z, size float64, wood, trim [3]int) {
-	b.propBox(x, y, z, size*.5, size*.43, .027, 0, [3]int{45, 29, 17}, worldWood)
+	b.propBox(x, y, z, size*.5, size*.43, .027, 0, [3]int{45, 29, 17}, worldTimber)
+	b.crateWalls(x, y, z, size, wood)
 	for _, side := range []float64{-1, 1} {
-		b.propBox(x, y+side*size*.408, z, size*.5, size*.022, size, 0, wood, worldWood)
-		b.propBox(x+side*size*.48, y, z, size*.02, size*.408, size, 0, wood, worldWood)
-		b.cylinder(worldModelPoint{x + side*size*.514, y - size*.33, z + .07}, worldModelPoint{x + side*size*.514, y + size*.33, z + size - .08}, size*.041, wood, worldWood, 4)
+		b.crateBrace(worldModelPoint{x + side*size*.50, y - size*.33, z + .07}, worldModelPoint{x + side*size*.50, y + size*.33, z + size - .08}, side, 0, size, wood)
 		for _, zz := range []float64{z + .025, z + size - .07} {
-			b.propBox(x+side*size*.51, y, zz, size*.024, size*.43, size*.10, 0, wood, worldWood)
+			b.propBox(x+side*size*.51, y, zz, size*.024, size*.43, size*.10, 0, wood, worldTimber)
 		}
 		for _, zz := range []float64{z + .025, z + size - .07} {
-			b.propBox(x, y+side*size*.443, zz, size*.52, size*.024, size*.10, 0, wood, worldWood)
+			b.propBox(x, y+side*size*.443, zz, size*.52, size*.024, size*.10, 0, wood, worldTimber)
 		}
 		for _, xx := range []float64{x - size*.42, x + size*.42} {
-			b.propBox(xx, y+side*size*.456, z, size*.054, size*.016, size, 0, trim, worldIron)
+			b.propBox(xx, y+side*size*.456, z, size*.054, size*.016, size, 0, trim, worldCrateStrap)
 		}
-		b.cylinder(worldModelPoint{x - size*.36, y + side*size*.457, z + .07}, worldModelPoint{x + size*.36, y + side*size*.457, z + size - .08}, size*.041, wood, worldWood, 4)
+		b.crateBrace(worldModelPoint{x - size*.36, y + side*size*.43, z + .07}, worldModelPoint{x + size*.36, y + side*size*.43, z + size - .08}, 0, side, size, wood)
+	}
+}
+
+// A shallow hewn brace meets the outer planks along its back. Its two
+// exposed planes meet at a low ridge; both cut ends remain visible.
+func (b *worldModelBuilder) crateBrace(start, end worldModelPoint, nx, ny, size float64, wood [3]int) {
+	dx, dy, dz := end.x-start.x, end.y-start.y, end.z-start.z
+	scale := .052 * size / math.Sqrt(dx*dx+dy*dy+dz*dz)
+	// Across the brace, perpendicular to both its length and the wall normal.
+	wx, wy, wz := -ny*dz*scale, nx*dz*scale, (ny*dx-nx*dy)*scale
+	section := func(p worldModelPoint) [3]worldModelPoint {
+		return [3]worldModelPoint{
+			{p.x - wx, p.y - wy, p.z - wz},
+			{p.x + nx*size*.045, p.y + ny*size*.045, p.z},
+			{p.x + wx, p.y + wy, p.z + wz},
+		}
+	}
+	a, c := section(start), section(end)
+	for j := 0; j < 2; j++ {
+		lo, hi := float64(j)*.5, float64(j+1)*.5
+		b.surfaceQuad([4]worldModelPoint{a[j], a[j+1], c[j+1], c[j]}, [4][2]float64{{lo, 0}, {hi, 0}, {hi, 1}, {lo, 1}}, wood, worldCrateBrace)
+	}
+	b.triangle(a[2], a[1], a[0], wood, worldWood, 1)
+	b.triangle(c[0], c[1], c[2], wood, worldWood, 1)
+}
+
+// Four joined walls share a top rim. The solid floor supplies the underside;
+// the open box still has all four inner faces when its lid comes off.
+func (b *worldModelBuilder) crateWalls(x, y, z, size float64, wood [3]int) {
+	ring := func(rx, ry, h float64) [4]worldModelPoint {
+		return [4]worldModelPoint{{x - rx*size, y - ry*size, h}, {x + rx*size, y - ry*size, h}, {x + rx*size, y + ry*size, h}, {x - rx*size, y + ry*size, h}}
+	}
+	out, top := ring(.5, .43, z), ring(.5, .43, z+size)
+	in, rim := ring(.46, .386, z), ring(.46, .386, z+size)
+	for i := range out {
+		k := (i + 1) % 4
+		uv := cratePanelUV(x, y, z, i)
+		b.surfaceQuad([4]worldModelPoint{out[i], out[k], top[k], top[i]}, uv, wood, worldPlanks)
+		b.surfaceQuad([4]worldModelPoint{in[k], in[i], rim[i], rim[k]}, uv, wood, worldPlanks)
+		b.surfaceQuad([4]worldModelPoint{top[i], top[k], rim[k], rim[i]}, unitFaceUV, wood, worldTimber)
+	}
+}
+
+// Separate UV bands select a fixed knot pattern per panel.
+func cratePanelUV(x, y, z float64, side int) [4][2]float64 {
+	uv := unitFaceUV
+	band := 2 * math.Mod(math.Abs(math.Round(11*x+17*y+7*z))+float64(side), 7)
+	for i := range uv {
+		uv[i][1] += band
+	}
+	return uv
+}
+
+var unitFaceUV = [4][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+
+// Assign the same material coordinates to both triangles along their diagonal.
+func (b *worldModelBuilder) surfaceQuad(points [4]worldModelPoint, uv [4][2]float64, color [3]int, material int) {
+	for _, corners := range [2][3]int{{0, 1, 2}, {0, 2, 3}} {
+		a, c, d := corners[0], corners[1], corners[2]
+		before := len(b.triangles)
+		b.triangle(points[a], points[c], points[d], color, material, 1)
+		if len(b.triangles) > before {
+			b.triangles[before].uv = [3][2]float64{uv[a], uv[c], uv[d]}
+		}
 	}
 }
 
@@ -202,8 +273,37 @@ func (b *worldModelBuilder) propBox(x, y, z, rx, ry, h, angle float64, col [3]in
 		return worldModelPoint{x + u*math.Cos(angle) - v*math.Sin(angle), y + u*math.Sin(angle) + v*math.Cos(angle), z + w}
 	}
 	v := [8]worldModelPoint{p(-rx, -ry, 0), p(rx, -ry, 0), p(rx, ry, 0), p(-rx, ry, 0), p(-rx, -ry, h), p(rx, -ry, h), p(rx, ry, h), p(-rx, ry, h)}
-	for _, f := range [][4]int{{4, 5, 6, 7}, {3, 2, 1, 0}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}} {
-		b.quad(v[f[0]], v[f[1]], v[f[2]], v[f[3]], col, mat, 1)
+	for side, f := range [][4]int{{4, 5, 6, 7}, {3, 2, 1, 0}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}} {
+		points := [4]worldModelPoint{v[f[0]], v[f[1]], v[f[2]], v[f[3]]}
+		if !worldFaceUV(mat) {
+			b.quad(points[0], points[1], points[2], points[3], col, mat, 1)
+			continue
+		}
+		width, height, thickness := 2*rx, 2*ry, h
+		switch side {
+		case 2, 4:
+			height, thickness = h, 2*ry
+		case 3, 5:
+			width, height, thickness = 2*ry, h, 2*rx
+		}
+		faceMat, uv := mat, unitFaceUV
+		if thickness > min(width, height) {
+			switch mat {
+			case worldCrateStrap:
+				b.quad(points[0], points[1], points[2], points[3], col, worldIron, 1)
+				continue
+			case worldPlanks:
+				faceMat = worldTimber
+			}
+		}
+		if faceMat == worldPlanks {
+			uv = cratePanelUV(x, y, z, side)
+		} else if width > height {
+			for i, p := range uv {
+				uv[i] = [2]float64{p[1], p[0]}
+			}
+		}
+		b.surfaceQuad(points, uv, col, faceMat)
 	}
 }
 

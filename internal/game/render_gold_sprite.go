@@ -76,13 +76,8 @@ type goldLookPack struct {
 	look []float32 // 3 x vec4, laid out as the shader reads them
 }
 
-// packGoldLook packs the look. A config that fails validation (one built in
-// code, with no ramp) packs the default look: zero stops would divide by zero
-// in the shader.
+// packGoldLook packs the look; load validation guarantees a full ramp.
 func packGoldLook(c config.GoldReflectionRenderConfig) *goldLookPack {
-	if c.Validate() != nil {
-		c = config.DefaultGoldReflectionRenderConfig()
-	}
 	u := &goldLookPack{ramp: make([]float32, 4*config.GoldRampStops)}
 	for i, stop := range c.Ramp {
 		copy(u.ramp[4*i:], []float32{float32(stop.Color[0]), float32(stop.Color[1]), float32(stop.Color[2]), float32(stop.At)})

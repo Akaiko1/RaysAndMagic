@@ -26,7 +26,7 @@ type ElementalAttackFXConfig struct {
 }
 
 func (c ElementalAttackConfig) Validate() error {
-	if math.IsNaN(c.Chance) || math.IsInf(c.Chance, 0) || c.Chance < 0 || c.Chance > 1 {
+	if !IsProbability(c.Chance) {
 		return fmt.Errorf("monster_combat.elemental_attack.chance must be in [0,1]")
 	}
 	if math.IsNaN(c.DamageMultiplier) || math.IsInf(c.DamageMultiplier, 0) || c.DamageMultiplier < 0 || (c.Chance > 0 && c.DamageMultiplier <= 0) {

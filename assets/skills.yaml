@@ -1,0 +1,205 @@
+# Skill numbers: every number a skill adds, for every class and race. A section
+# is the skill key used in config.yaml class kits; weapon_mastery,
+# armor_mastery and magic_mastery are shared by every weapon, armor and magic
+# school skill. Combat, tooltips and the editor all read this file.
+#
+# A ladder lists Novice, Expert, Master, Grandmaster. A "per_tier" value is
+# added once per tier above Novice: Novice 0, Expert 1x, Master 2x,
+# Grandmaster 3x.
+# Every key is required and checked at load (internal/config/skills.go); the
+# same file is built into the binary for tools and tests that run without the
+# asset directory.
+# A share that cuts or moves part of a quantity (a graze, a pierce, a cost,
+# price, cooldown or poison cut, a redirected hit) is at most 100 at
+# Grandmaster; the load refuses more.
+
+weapon_mastery:
+  # True damage per tier with the mastered weapon (resistance applies; armor,
+  # flat reduction and dodge do not).
+  true_damage_per_tier: 3
+  # Extra critical chance (percentage points) of a Grandmaster.
+  grandmaster_crit_pct: 7
+  # A Grandmaster's hit that meets a Perfect Dodge still lands this share of
+  # its normal damage (true damage lands whole).
+  grandmaster_dodge_graze_pct: 25
+
+armor_mastery:
+  # Armor Class per tier with the mastered armor type or shield.
+  armor_class_per_tier: 2
+  # Extra Perfect Dodge chance per Grandmaster armor type worn.
+  grandmaster_dodge_pct: 5
+
+magic_mastery:
+  # Flat spell damage and healing per tier of the school.
+  effect_per_tier: 5
+  # A Grandmaster Body, Mind or Spirit caster's damaging spells ignore this
+  # share of the matching resistance (elemental schools use elemental_mastery).
+  self_magic_grandmaster_resist_pierce_pct: 50
+
+bodybuilding:
+  hp_per_tier: 8
+  # Extra Max HP of a Grandmaster, as a share of the base before the bonus.
+  grandmaster_max_hp_pct: 10
+
+meditation:
+  # Extra SP per regeneration tick.
+  sp_regen_per_tier: 3
+  # A Grandmaster pays this share less SP for spells, traps and techniques.
+  grandmaster_sp_cost_reduction_pct: 25
+
+learning:
+  # Extra experience for this hero.
+  xp_pct_per_tier: 10
+  # A Grandmaster teacher grants the whole party this much extra experience.
+  grandmaster_party_xp_pct: 5
+
+arms_master:
+  # Damage with any weapon.
+  damage_per_tier: 2
+  # Extra critical chance with any weapon at Grandmaster.
+  grandmaster_crit_pct: 5
+
+merchant:
+  # Better buy and sell prices, from the party's best Merchant.
+  price_pct_per_tier: 5
+
+disarm_trap:
+  # Flat reduction of each incoming hit, after armor and resistance.
+  damage_reduction_per_tier: 1
+  # Chance to avoid a chest or door trap.
+  avoid_pct: [40, 60, 80, 100]
+
+trapper:
+  # Damage of damage traps.
+  damage_per_tier: 5
+  # Trap damage also gains (Intellect + Accuracy) / this.
+  stat_scaling_divisor: 3
+  # Extra whole rounds a control trap (stun, root) lasts, in both modes.
+  control_round_bonus: [0, 1, 1, 2]
+
+sleight_of_hand:
+  # Pickpocket chance on each melee hit.
+  chance_pct: [10, 20, 30, 40]
+  # Gold when the pick succeeds but the loot roll misses: gold_high_level from
+  # a victim above level high_level_threshold, else gold_low.
+  gold_high_level: 35
+  gold_low: 5
+  high_level_threshold: 5
+
+dual_wielding:
+  # Real-time cooldown off both weapons (Novice only unlocks the off hand).
+  cooldown_reduction_pct_per_tier: 10
+
+iron_body:
+  # Armor Class: a Monk's main armor.
+  armor_class: [10, 20, 30, 40]
+  # Extra Perfect Dodge chance at Grandmaster.
+  grandmaster_dodge_pct: 10
+
+spiritual_training:
+  # Chance that a melee swing also casts the slotted spell free.
+  proc_pct: [10, 20, 30, 40]
+
+spell_absorption:
+  # Chance to absorb a hostile spell hit.
+  chance_pct: [15, 30, 45, 60]
+
+strong_magic:
+  # Share of a damaging spell's SP cost burned as HP, and the same share
+  # added to its damage.
+  pct: [25, 50, 75, 100]
+
+elemental_mastery:
+  # Share of the matching resistance elemental spells ignore.
+  pierce_pct: [10, 20, 35, 50]
+
+animal_bonding:
+  # Living bears per Druid.
+  summon_max: 2
+  # Chance a weapon attack or spell summons a bear.
+  proc_pct: [5, 8, 12, 15]
+  # Bear Armor Class and damage, as a share of the hero's.
+  stat_pct: [40, 60, 80, 100]
+  # Bear HP, as a share of the hero's Max HP.
+  hp_pct: [100, 200, 300, 500]
+
+sacrifice:
+  # Share of hits on allies this hero takes instead.
+  redirect_pct: [10, 20, 30, 50]
+
+impenetrable_defense:
+  # Flat reduction of each incoming hit.
+  damage_reduction: [3, 5, 7, 10]
+
+lockpicking:
+  # Locked-door success chance.
+  chance_pct: [20, 35, 50, 60]
+
+natural_healer:
+  # Extra HP healed by healing spells.
+  bonus_pct: [20, 40, 60, 100]
+
+orcish_fury:
+  # Normal weapon damage.
+  damage: [3, 5, 7, 10]
+
+dark_elf_binding:
+  # Chance a weapon or spell hit binds the target as an ally.
+  chance_pct: 3
+
+ballistics:
+  # Bow and blaster projectile speed.
+  speed_pct: [15, 25, 35, 50]
+  range_tiles: [0, 0, 1, 2]
+  # Critical chance, percentage points.
+  crit_pct: [2, 4, 6, 8]
+
+field_medicine:
+  # Extra HP and SP from consumables.
+  restore_pct: [15, 25, 40, 60]
+  # Shorter poison.
+  poison_reduction_pct: [10, 20, 30, 40]
+
+designate_target:
+  # Party weapon critical chance against the marked target, percentage points.
+  crit_pct: [5, 8, 12, 15]
+  # How long the mark lasts.
+  seconds: [6, 9, 12, 15]
+
+overwatch:
+  # Chance of a free shot per tile an enemy advances.
+  chance_pct: [20, 30, 40, 50]
+  # Stationary time before real-time reactions are ready.
+  ready_seconds: 1.0
+  # An enemy attack triggers a reaction at this share of chance_pct (at most 1).
+  attack_chance_scale: 0.5
+
+alchemy:
+  # Items one batch brews, by recipe family. The keys are the closed set of
+  # families alchemy_recipes.yaml may use.
+  yield:
+    common: [2, 3, 4, 6]
+    protective: [1, 2, 3, 4]
+    empowering: [1, 2, 3, 4]
+    revival: [1, 2, 3, 4]
+
+pharmacology:
+  # Extra party HP and SP from restoratives; HP also gains the Alchemist's
+  # Intellect / hp_intellect_divisor.
+  hp: [20, 35, 50, 75]
+  sp: [10, 15, 20, 25]
+  hp_intellect_divisor: 3
+
+bomb_throwing:
+  # Flask damage gains Intellect / this.
+  intellect_divisor: 3
+
+flowing_staff:
+  # Charges one tile of movement fills the staff to.
+  charges: [1, 2, 3, 4]
+  # Normal damage a charged staff attack adds.
+  damage_pct: [25, 50, 75, 100]
+
+pathfinding:
+  # Party real-time movement speed.
+  speed_pct: [5, 10, 15, 20]

@@ -7,6 +7,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
 )
@@ -63,7 +64,7 @@ func (g *MMGame) applyTelegraphHinder(a *monster.TelegraphedAttack) {
 func (g *MMGame) hinderRecovery(cooldown int) int {
 	if g.partyHinder.Slow.Active() {
 		keep := config.HinderKeepPercent()
-		return (cooldown*100 + keep - 1) / keep
+		return mathutil.CeilDiv(cooldown*100, keep)
 	}
 	return cooldown
 }
@@ -78,10 +79,23 @@ func monsterTelegraph(m *monster.Monster3D) *monster.TelegraphedAttack {
 
 // telegraphAllowed: every telegraph is elemental, so silence stops it.
 func (g *MMGame) telegraphAllowed(m *monster.Monster3D) bool {
-	return m != nil && !m.IsSilenced() && m.IsAlive() && !m.IsPartyControlled() && !m.Pacified && !m.BossDormant && m.CurrentAIBehavior().Caps().MayAttack && !m.Stun.Active() && !g.turnBasedMonsterStunned[m]
+	return m != nil && !m.IsSilenced() && m.IsAlive() && !m.IsPartyControlled() && !m.Pacified && !m.BossDormant && m.CurrentAIBehavior().Caps().MayAttack && !g.monsterStunHeld(m, g.turnBasedMode)
 }
+
+// telegraphLOS: a telegraph is an attack, so its footprint and its release
+// obey the delivery line every other attack uses.
 func (g *MMGame) telegraphLOS(m *monster.Monster3D, x, y float64) bool {
-	return g.collisionSystem != nil && g.collisionSystem.CheckLineOfSight(m.X, m.Y, x, y)
+	return g.attackLineClear(m.X, m.Y, x, y)
+}
+
+// telegraphShieldReaches is the one rule for who a shield telegraph may cover,
+// at the pick and again at the release: a living, awake fellow monster without
+// a shield, in range on a clear line.
+func (g *MMGame) telegraphShieldReaches(m *monster.Monster3D, a *monster.TelegraphedAttack, other *monster.Monster3D) bool {
+	if other == m || !other.IsAlive() || other.IsPartyControlled() || other.Pacified || other.BossDormant || m.CanAttackActor(other) || other.SoakDamage > 0 {
+		return false
+	}
+	return Distance(m.X, m.Y, other.X, other.Y) <= float64(a.Range)*g.config.GetTileSize() && g.telegraphLOS(m, other.X, other.Y)
 }
 func cardinalDelta(x, y int) [2]int {
 	if absInt(x) >= absInt(y) {
@@ -163,10 +177,7 @@ func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) b
 	if a.Kind == monster.TelegraphShield {
 		var ally *monster.Monster3D
 		for _, other := range g.world.Monsters {
-			if other == m || !other.IsAlive() || other.IsPartyControlled() || other.Pacified || other.BossDormant || m.CanAttackActor(other) || other.SoakDamage > 0 {
-				continue
-			}
-			if Distance(m.X, m.Y, other.X, other.Y) > float64(a.Range)*g.config.GetTileSize() || !g.telegraphLOS(m, other.X, other.Y) {
+			if !g.telegraphShieldReaches(m, a, other) {
 				continue
 			}
 			if ally == nil || other.ID < ally.ID {
@@ -241,12 +252,20 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 		g.combat.armMonsterRTAttackCooldowns(m)
 	}
 }
+
+// tickRemoteTelegraphs is the telegraph step of a world the party is not on:
+// warnings release and sustained fields pulse and run out. The party's own
+// adventure effects (tickEnvironment) never run there.
+func (g *MMGame) tickRemoteTelegraphs(turn bool) {
+	g.tickMonsterTelegraphs(turn)
+	g.monsterFieldExposures(turn) // no party to expose; monsters in the field are hit inside
+}
 func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.TelegraphedAttack) {
 	s := &m.Telegraph
 	ts := float64(g.config.GetTileSize())
 	if a.Kind == monster.TelegraphShield {
 		for _, ally := range g.world.Monsters {
-			if ally.ID != s.TargetID || !ally.IsAlive() || ally.IsPartyControlled() || ally.Pacified || m.CanAttackActor(ally) || !g.telegraphLOS(m, ally.X, ally.Y) || Distance(m.X, m.Y, ally.X, ally.Y) > float64(a.Range)*ts {
+			if ally.ID != s.TargetID || !g.telegraphShieldReaches(m, a, ally) {
 				continue
 			}
 			frames, rounds := config.EffectClock(a.DurationSeconds, g.config.GetTPS())
@@ -334,9 +353,6 @@ func (g *MMGame) strikeTelegraphParty(source *monster.Monster3D, name, school st
 func (g *MMGame) burnTelegraphFieldParty(source *monster.Monster3D, name, school string, parts damagecalc.Parts) {
 	defer g.beginProfileMonsterHit(source, name)()
 	g.combat.forEachDamageablePartyMember(func(i int, c *character.MMCharacter) {
-		if g.combat.magicWardBlocks(school, false, source != nil) {
-			return
-		}
 		dealt, shares := g.combat.damagePartyMemberPartsFromSource(i, c, parts, school, false, source)
 		if dealt > 0 {
 			g.reportDamage(logToneBad, damageLog{
@@ -379,9 +395,7 @@ func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
 			continue
 		}
 		s := &m.Telegraph
-		// Whole rounds: the field spans the same seconds in both modes.
-		tps := g.config.GetTPS()
-		elapsed := min(tickSeconds(turn, tps), float64(s.Remaining.Frames)/float64(tps))
+		elapsed := fieldTickSeconds(turn, g.config.GetTPS(), s.Remaining)
 		s.Remaining.Tick(turn)
 		if !g.telegraphAllowed(m) {
 			continue
@@ -397,13 +411,15 @@ func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
 				if foe.ID != s.TargetID || !foe.IsAlive() || !m.CanAttackActor(foe) || !slices.Contains(s.Tiles, [2]int{TileIndex(foe.X, ts), TileIndex(foe.Y, ts)}) {
 					continue
 				}
-				if damage := status.Accrue(&s.Carry, float64(rate)*elapsed, 1); damage > 0 {
-					// A field pulse is a hazard over time: no dodge, no riders.
-					g.combat.landMonsterOnMonster(m, foe, monsterOnMonsterHit{
-						packet: singleMonsterDamagePacket(damagecalc.Parts{Normal: damage}, a.School.String(), 0), source: a.Name,
-						kind: damageLogHit,
-					})
-				}
+				fieldPulses(&s.PulseCarry, elapsed, func(step float64) { s.Carry += step * float64(rate) }, func() {
+					if damage := status.Accrue(&s.Carry, 0, 1); damage > 0 {
+						// A field pulse is a hazard over time: no dodge, no riders.
+						g.combat.landMonsterOnMonster(m, foe, monsterOnMonsterHit{
+							packet: singleMonsterDamagePacket(damagecalc.Parts{Normal: damage}, a.School.String(), 0), source: a.Name,
+							kind: damageLogHit,
+						})
+					}
+				})
 			}
 		}
 	}

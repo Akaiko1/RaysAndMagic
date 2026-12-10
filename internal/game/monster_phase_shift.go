@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -14,7 +15,7 @@ import (
 // water toward its attack target: whatever it fights (a party summon, a bound
 // ally, a berserk or caravan foe), else the party. It is a movement fallback
 // only: while the monster's
-// own pursuit reaches an attack position within monster_ai.phase_shift's
+// own pursuit reaches an attack position within ai.phase_shift's
 // detour_factor times the best walk-and-blink plan (counting the cooldown
 // still to wait), pursuit runs exactly as before. The blink runs straight
 // along a row or column, over at least one gap tile, onto the first walkable
@@ -103,7 +104,7 @@ func (cs *CombatSystem) newPhasePlanner(m *monster.Monster3D, target, a, b monst
 	g := cs.game
 	minX, minY := max(0, min(a.X, b.X)-margin), max(0, min(a.Y, b.Y)-margin)
 	maxX, maxY := min(g.world.Width-1, max(a.X, b.X)+margin), min(g.world.Height-1, max(a.Y, b.Y)+margin)
-	px, py := cs.logicalCameraXY()
+	px, py := cs.game.partyPos()
 	ts := float64(g.config.GetTileSize())
 	party := monster.TileCoord{X: TileIndex(px, ts), Y: TileIndex(py, ts)}
 	p := &phasePlanner{cs: cs, m: m, target: target, party: party, minX: minX, minY: minY, w: maxX - minX + 1, h: maxY - minY + 1, s: &cs.phase}
@@ -243,7 +244,7 @@ func (p *phasePlanner) sightClear(from, to monster.TileCoord) bool {
 // blink goes once both the launch walk and the wait are over.
 func (cs *CombatSystem) planPhaseShift(m *monster.Monster3D, wait int) monster.PhaseShiftPlan {
 	g := cs.game
-	tune := g.config.MonsterAI.PhaseShift
+	tune := config.Balance().AI.PhaseShift
 	ts := float64(g.config.GetTileSize())
 	tx, ty, target, ok := cs.phaseShiftTarget(m)
 	from := monster.TileCoord{X: TileIndex(m.X, ts), Y: TileIndex(m.Y, ts)}
@@ -310,7 +311,7 @@ func (cs *CombatSystem) refreshPhaseShiftPlan(m *monster.Monster3D) {
 	ts := float64(cs.game.config.GetTileSize())
 	p := &m.PhasePlan
 	x, y, target, ok := cs.phaseShiftTarget(m)
-	if p.Planned && p.Age < cs.game.framesForSeconds(cs.game.config.MonsterAI.PhaseShift.ReplanSeconds) &&
+	if p.Planned && p.Age < cs.game.framesForSeconds(config.Balance().AI.PhaseShift.ReplanSeconds) &&
 		p.From == (monster.TileCoord{X: TileIndex(m.X, ts), Y: TileIndex(m.Y, ts)}) && p.Target == target {
 		if p.Active && !(ok && cs.phaseShiftOutOfReach(m, x, y)) {
 			m.PhasePlan = monster.PhaseShiftPlan{}

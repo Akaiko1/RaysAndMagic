@@ -15,7 +15,7 @@ var fishNeighbors = [4][2]int{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}
 // unblocked standing tile with a clear path from the hit, including shallows.
 func (g *MMGame) fishLootLanding(m *monster.Monster3D) (float64, float64) {
 	tile := g.config.GetTileSize()
-	tx, ty := int(m.X/tile), int(m.Y/tile)
+	tx, ty := TileIndex(m.X, tile), TileIndex(m.Y, tile)
 	best, bx, by := math.Inf(1), m.X, m.Y
 	for y := max(0, ty-8); y < min(g.world.Height, ty+9); y++ {
 		for x := max(0, tx-8); x < min(g.world.Width, tx+9); x++ {
@@ -76,7 +76,7 @@ func (g *MMGame) fishDestinations(key string, x, y int, water bool) [][2]int {
 func (g *MMGame) fishSources(key string, radius float64) [][2]int {
 	var out [][2]int
 	tile := g.config.GetTileSize()
-	cx, cy := int(g.camera.X/tile), int(g.camera.Y/tile)
+	cx, cy := TileIndex(g.camera.X, tile), TileIndex(g.camera.Y, tile)
 	r := int(math.Ceil(radius))
 	for y := max(0, cy-r); y < min(g.world.Height, cy+r+1); y++ {
 		for x := max(0, cx-r); x < min(g.world.Width, cx+r+1); x++ {
@@ -85,7 +85,7 @@ func (g *MMGame) fishSources(key string, radius float64) [][2]int {
 			}
 			wx, wy := (float64(x)+.5)*tile, (float64(y)+.5)*tile
 			d := Distance(wx, wy, g.camera.X, g.camera.Y) / tile
-			if d < 1.5 || d > radius || (g.collisionSystem != nil && !g.collisionSystem.CheckLineOfSight(g.camera.X, g.camera.Y, wx, wy)) {
+			if d < 1.5 || d > radius || (!g.sightLineClear(g.camera.X, g.camera.Y, wx, wy)) {
 				continue
 			}
 			out = append(out, [2]int{x, y})

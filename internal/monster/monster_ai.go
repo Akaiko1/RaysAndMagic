@@ -1,10 +1,10 @@
 package monster
 
 import (
-	"cmp"
 	"math"
 	"math/rand"
 	"ugataima/internal/collision"
+	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
 )
 
@@ -163,7 +163,8 @@ func (m *Monster3D) Update(collisionChecker CollisionChecker, partyX, partyY flo
 // game.MonsterWrapper.Update, not on its own. Tests that need RT fidelity (not
 // just AI/position behavior) should do the same.
 func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, partyY, targetX, targetY float64) {
-	m.movementHeldThisFrame = m.Stun.Frames > 0 || m.Root.Frames > 0 || m.EffectiveSpeed() <= 0
+	m.stunHeldThisFrame = m.Stun.Frames > 0
+	m.movementHeldThisFrame = m.stunHeldThisFrame || m.Root.Frames > 0 || m.EffectiveSpeed() <= 0
 	m.TickPoison() // Venom-proc cards; ticks regardless of stun/root state
 	m.TickBurn()   // Drakefang ignite; independent clock, stacks with poison
 	m.TickDebuffs(false)
@@ -177,9 +178,9 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 	if m.IsAfraid() {
 		m.State = StateFleeing
 	}
-	// RT roots run on frames; a TB-turn hold left over from a mode switch
-	// must not keep gating pounce here.
-	m.rootHeldThisTurn = false
+	// RT roots run on frames: the hold is this frame's own, never a TB-turn
+	// hold left over from a mode switch.
+	m.rootHeldThisTurn = m.Root.Frames > 0
 	if m.Stun.Frames > 0 {
 		// Expiry clears the TB clock too, or the stun-star overlay stays on.
 		// Rated: the TB clock drains proportionally so a mode switch cannot
@@ -217,7 +218,7 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 
 	// Safety: if the monster somehow ended up in a blocked position (e.g., spawn overlap or jitter),
 	// attempt to gently nudge it to a nearby free spot to avoid getting stuck inside walls/trees.
-	if collisionChecker != nil && m.Arbor.Phase == "" && m.StateTimer%m.framesForSeconds(unstuckProbeSeconds) == 0 { // throttle checks
+	if collisionChecker != nil && m.Arbor.Phase == "" && m.StateTimer%m.framesForSeconds(config.Balance().AI.UnstuckProbeSeconds) == 0 { // throttle checks
 		if !collisionChecker.CanMoveToWithTileOverrides(m.ID, m.X, m.Y, m.WalkableTileOverrides, m.Flying) {
 			m.unstuckFromObstacles(collisionChecker)
 		}
@@ -269,10 +270,18 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 // animation looping). The LoS requirement matters at a tree/wall CORNER: a
 // diagonal contact whose line is blocked is NOT real reach, so the monster keeps
 // pursuing (routes around) instead of freezing in an attack stance it can never
-// land. Ranged attackers never count as melee-adjacent.
+// land.
 func (m *Monster3D) meleeTileAdjacent(targetX, targetY float64, checker CollisionChecker) bool {
-	return !m.HasRangedAttack() && m.TileNeighbour(targetX, targetY) &&
+	return m.MeleesAdjacent() && m.TileNeighbour(targetX, targetY) &&
 		collision.AttackLineClear(checker, m.X, m.Y, targetX, targetY)
+}
+
+// MeleesAdjacent: this monster strikes hand-to-hand from a neighbour tile. A
+// ranged profile adds the long-distance option, it does not ban contact; only
+// an arena champion's ranged build owns its delivery and has no melee profile.
+// The AI's attack entry and the strike delivery both read it.
+func (m *Monster3D) MeleesAdjacent() bool {
+	return m != nil && (!m.HasRangedAttack() || !m.IsChampion())
 }
 
 // TileNeighbour is the melee contact geometry: the target stands on one of
@@ -282,8 +291,8 @@ func (m *Monster3D) TileNeighbour(targetX, targetY float64) bool {
 	if ts <= 0 {
 		return false
 	}
-	dx := mathutil.IntAbs(int(m.X/ts) - int(targetX/ts))
-	dy := mathutil.IntAbs(int(m.Y/ts) - int(targetY/ts))
+	dx := mathutil.IntAbs(m.worldToTile(m.X) - m.worldToTile(targetX))
+	dy := mathutil.IntAbs(m.worldToTile(m.Y) - m.worldToTile(targetY))
 	return dx <= 1 && dy <= 1 && (dx != 0 || dy != 0)
 }
 
@@ -296,6 +305,16 @@ func (m *Monster3D) startsAttack(checker CollisionChecker, targetX, targetY floa
 	inReach := (distance(m.X, m.Y, targetX, targetY) <= m.attackEnterReach() && collision.AttackLineClear(checker, m.X, m.Y, targetX, targetY)) ||
 		m.meleeTileAdjacent(targetX, targetY, checker)
 	return inReach && m.canClaimAttackPost(checker, targetX, targetY)
+}
+
+// HoldsEscortFormation: an escort needs no step while the party is within the
+// follow distance on a clear line. It is the hold rule of both clocks (the RT
+// attack state leaves past the same reach); RT entry still goes through
+// startsAttack's narrower band, so a following escort does not flicker
+// between walking and standing at the edge.
+func (m *Monster3D) HoldsEscortFormation(checker CollisionChecker, partyX, partyY float64) bool {
+	return distance(m.X, m.Y, partyX, partyY) <= m.PursuitReachPixels() &&
+		collision.AttackLineClear(checker, m.X, m.Y, partyX, partyY)
 }
 
 // attackEnterReach is the reach an attack starts within: the pursuit reach x
@@ -408,6 +427,15 @@ func (m *Monster3D) BeginPlayerEngagement() {
 	m.BeginCombatEngagement()
 }
 
+// JoinPlayerFight answers a provocation - a hit, an alarm, a rally, a hostile
+// spell: it starts the engagement unless the monster already fights the party,
+// so a second provocation never restarts its alert state, attack count or path.
+func (m *Monster3D) JoinPlayerFight() {
+	if m != nil && !m.IsEngagingPlayer {
+		m.BeginPlayerEngagement()
+	}
+}
+
 // BeginCombatEngagement records a fresh active combat loop without assuming
 // the target is the party. Bound allies and enemies redirected to a summon use
 // this too, because IsEngagingPlayer is the legacy shared combat marker used by
@@ -489,7 +517,7 @@ func (m *Monster3D) SeesPlayerWithinAlertRadius(collisionChecker CollisionChecke
 	if m == nil {
 		return false
 	}
-	return distance(m.X, m.Y, playerX, playerY) <= m.playerAlertRadius() &&
+	return distance(m.X, m.Y, playerX, playerY) <= m.AlertRadiusPixels() &&
 		m.HasLineOfSightToPlayer(collisionChecker, playerX, playerY)
 }
 
@@ -521,17 +549,23 @@ func (m *Monster3D) RelieveLootGuard() {
 	}
 }
 
-// playerAlertRadius is the sight radius in pixels, the same in both clocks:
+// AlertRadiusPixels is the sight radius in pixels, the same in both clocks:
 // authored, the fallback, or the loot-guard sight.
-func (m *Monster3D) playerAlertRadius() float64 {
+func (m *Monster3D) AlertRadiusPixels() float64 {
 	if m.usesLootGuardSight() {
-		return LootGuardAggroRadiusTiles * m.tileSize()
+		return config.Balance().AI.LootGuardAggroRadiusTiles * m.tileSize()
 	}
 	radius := m.AlertRadius
 	if radius <= 0 {
-		radius = cmp.Or(m.ai().DefaultAlertRadiusTiles, defaultMonsterAI.DefaultAlertRadiusTiles) * m.tileSize()
+		radius = m.ai().DefaultAlertRadiusTiles * m.tileSize()
 	}
-	return math.Min(radius, m.PursuitLimitTiles()*m.tileSize())
+	return math.Min(radius, m.ProvokedLeashPixels())
+}
+
+// ProvokedLeashPixels is the pursuit cap in pixels: how far a provoked
+// monster follows the party, and the ceiling of every sight radius.
+func (m *Monster3D) ProvokedLeashPixels() float64 {
+	return m.PursuitLimitTiles() * m.tileSize()
 }
 
 // fightReachTiles is how far the monster keeps up a fight with the party: the
@@ -550,13 +584,13 @@ func (m *Monster3D) PursuitLeashPixels() float64 {
 		return m.fightReachTiles() * m.tileSize()
 	}
 	if m.WasAttacked {
-		return m.PursuitLimitTiles() * m.tileSize()
+		return m.ProvokedLeashPixels()
 	}
-	multiplier := cmp.Or(m.ai().DisengageDistanceMultiplier, defaultMonsterAI.DisengageDistanceMultiplier)
+	multiplier := m.ai().DisengageDistanceMultiplier
 	if m.usesLootGuardSight() && !m.LootGuardRelieved {
 		multiplier = 1 // a guard on duty lets go at its sight edge
 	}
-	return math.Min(m.PursuitLimitTiles(), math.Ceil(m.playerAlertRadius()/m.tileSize()*multiplier)) * m.tileSize()
+	return math.Min(m.PursuitLimitTiles(), math.Ceil(m.AlertRadiusPixels()/m.tileSize()*multiplier)) * m.tileSize()
 }
 
 func (m *Monster3D) CanPursueParty(playerX, playerY float64) bool {
@@ -641,13 +675,6 @@ func (m *Monster3D) NextReturnHomeStep(checker CollisionChecker) (int, int, bool
 	}
 	return path[1].X, path[1].Y, true
 }
-
-// Movement watchdogs: how often a monster probes for being stuck inside an
-// obstacle, and how long a route may make no progress before it is dropped.
-const (
-	unstuckProbeSeconds = 0.125
-	stallWatchSeconds   = 0.5
-)
 
 func (m *Monster3D) updateIdle(playerX, playerY float64) {
 	ai := m.ai()
@@ -773,8 +800,8 @@ func (m *Monster3D) updatePursuing(collisionChecker CollisionChecker, playerX, p
 	// stays fixed. No net progress in half a second means some dynamic condition
 	// invalidated it; drop the route and replan, or wait if no route exists.
 	m.stallTimer++
-	if m.stallTimer >= m.framesForSeconds(stallWatchSeconds) {
-		if distance(m.X, m.Y, m.stallAnchorX, m.stallAnchorY) < 2 {
+	if m.stallTimer >= m.framesForSeconds(config.Balance().AI.StallWatchSeconds) {
+		if distance(m.X, m.Y, m.stallAnchorX, m.stallAnchorY) < config.Balance().AI.StallProgressTiles*m.tileSize() {
 			m.ResetPathfinding()
 		}
 		m.stallAnchorX, m.stallAnchorY = m.X, m.Y
@@ -799,7 +826,7 @@ func (m *Monster3D) updatePursuing(collisionChecker CollisionChecker, playerX, p
 	// is blocked by the player's body - leaving a melee monster frozen a few
 	// pixels out of range. A direct collision-checked step has no such
 	// quantization; walls still win.
-	if distance(m.X, m.Y, playerX, playerY) <= m.tileSize()*1.5 && m.stepToward(collisionChecker, playerX, playerY) {
+	if distance(m.X, m.Y, playerX, playerY) <= m.tileSize()*config.Balance().AI.FinalApproachTiles && m.stepToward(collisionChecker, playerX, playerY) {
 		return
 	}
 
@@ -885,15 +912,15 @@ func (m *Monster3D) stepToward(collisionChecker CollisionChecker, tx, ty float64
 	}
 	newX := m.X + dx/dist*step
 	newY := m.Y + dy/dist*step
-	if !m.entersTargetTile(newX, newY, tx, ty) && collisionChecker.CanMoveToWithTileOverrides(m.ID, newX, newY, m.WalkableTileOverrides, m.Flying) {
+	if !m.entersTargetTile(newX, newY, tx, ty) && m.CanStandAt(collisionChecker, newX, newY) {
 		m.X, m.Y = newX, newY
 		return true
 	}
-	if dx != 0 && !m.entersTargetTile(newX, m.Y, tx, ty) && collisionChecker.CanMoveToWithTileOverrides(m.ID, newX, m.Y, m.WalkableTileOverrides, m.Flying) {
+	if dx != 0 && !m.entersTargetTile(newX, m.Y, tx, ty) && m.CanStandAt(collisionChecker, newX, m.Y) {
 		m.X = newX
 		return true
 	}
-	if dy != 0 && !m.entersTargetTile(m.X, newY, tx, ty) && collisionChecker.CanMoveToWithTileOverrides(m.ID, m.X, newY, m.WalkableTileOverrides, m.Flying) {
+	if dy != 0 && !m.entersTargetTile(m.X, newY, tx, ty) && m.CanStandAt(collisionChecker, m.X, newY) {
 		m.Y = newY
 		return true
 	}
@@ -924,7 +951,7 @@ func (m *Monster3D) stepOutOfBlockedMeleeDiagonal(collisionChecker CollisionChec
 		{x: m.X, y: m.Y + float64(mathutil.IntSign(dyTile))*step},
 	}
 	for _, c := range candidates {
-		if !m.entersTargetTile(c.x, c.y, targetX, targetY) && collisionChecker.CanMoveToWithTileOverrides(m.ID, c.x, c.y, m.WalkableTileOverrides, m.Flying) {
+		if !m.entersTargetTile(c.x, c.y, targetX, targetY) && m.CanStandAt(collisionChecker, c.x, c.y) {
 			m.X, m.Y = c.x, c.y
 			m.ResetPathfinding()
 			return true
@@ -1005,7 +1032,7 @@ func (m *Monster3D) pickPatrolTarget(collisionChecker CollisionChecker) (TileCoo
 		tileX := spawnTileX + dx
 		tileY := spawnTileY + dy
 		centerX, centerY := m.tileToWorldCenter(tileX, tileY)
-		if distance(centerX, centerY, m.SpawnX, m.SpawnY) > m.TetherRadius {
+		if !m.CanMoveWithinTether(centerX, centerY) {
 			continue
 		}
 		if m.HasPathToTile(collisionChecker, tileX, tileY) {
@@ -1025,7 +1052,7 @@ func (m *Monster3D) pickFleeTarget(collisionChecker CollisionChecker, playerX, p
 		return TileCoord{}, false
 	}
 
-	fleeDistance := cmp.Or(m.ai().FleeDistanceTiles, defaultMonsterAI.FleeDistanceTiles) * m.tileSize()
+	fleeDistance := m.ai().FleeDistanceTiles * m.tileSize()
 
 	dx := m.X - playerX
 	dy := m.Y - playerY
@@ -1060,7 +1087,7 @@ func (m *Monster3D) pickFleeTarget(collisionChecker CollisionChecker, playerX, p
 
 // pathCheckFrequency returns the configured repath throttle in ticks.
 func (m *Monster3D) pathCheckFrequency() int {
-	return m.framesForSeconds(cmp.Or(m.ai().PathCheckSeconds, defaultMonsterAI.PathCheckSeconds))
+	return m.framesForSeconds(m.ai().PathCheckSeconds)
 }
 
 // followPathToTarget computes (or reuses) an A* path and moves toward the next tile.
@@ -1078,10 +1105,7 @@ func (m *Monster3D) followPathToTarget(collisionChecker CollisionChecker, target
 		shouldRepath = true
 	}
 
-	// A failed search (boxed in: previous A* toward this same target found no
-	// path) retries at pathCheckFrequency, not every tick - otherwise a wedged
-	// pursuer reruns a full A* 120x/s for as long as it stays blocked.
-	if shouldRepath && !targetChanged && len(m.PathTiles) == 0 && m.LastPathCalcTick > 0 && !m.canRepath(m.pathCheckFrequency()) {
+	if m.failedSearchThrottled(targetChanged) {
 		return false
 	}
 
@@ -1102,8 +1126,7 @@ func (m *Monster3D) followPathToTile(collisionChecker CollisionChecker, targetTi
 		shouldRepath = true
 	}
 
-	if m.isReturnHomeGoal(TileCoord{X: targetTileX, Y: targetTileY}) && shouldRepath && !targetChanged && len(m.PathTiles) == 0 && m.LastPathCalcTick > 0 &&
-		m.StateTimer >= m.LastPathCalcTick && !m.canRepath(m.pathCheckFrequency()) {
+	if m.isReturnHomeGoal(TileCoord{X: targetTileX, Y: targetTileY}) && m.StateTimer >= m.LastPathCalcTick && m.failedSearchThrottled(targetChanged) {
 		return false
 	}
 	failedSearch := false
@@ -1154,7 +1177,7 @@ func (m *Monster3D) isReturnHomeGoal(goal TileCoord) bool {
 func (m *Monster3D) followPathStep(collisionChecker CollisionChecker, targetTileX, targetTileY int, shouldRepath bool, computePath func() []TileCoord, speed float64, haltOnZeroSpeed, cornerSlide bool, blocked *TileCoord) bool {
 	leavingBlocked := blocked != nil && m.worldToTile(m.X) == blocked.X && m.worldToTile(m.Y) == blocked.Y
 	canMove := func(x, y float64) bool {
-		return (leavingBlocked || blocked == nil || m.worldToTile(x) != blocked.X || m.worldToTile(y) != blocked.Y) && collisionChecker.CanMoveToWithTileOverrides(m.ID, x, y, m.WalkableTileOverrides, m.Flying)
+		return (leavingBlocked || blocked == nil || m.worldToTile(x) != blocked.X || m.worldToTile(y) != blocked.Y) && m.CanStandAt(collisionChecker, x, y)
 	}
 	if shouldRepath {
 		m.PathTiles = computePath()
@@ -1281,19 +1304,22 @@ func pathWindow(start TileCoord, goals []TileCoord, margin int) (minX, maxX, min
 	return minX - margin, maxX + margin, minY - margin, maxY + margin
 }
 
-// pursuitMargin is a pursuit search's detour room: twice the alert radius (at
-// least 8 tiles); a map-wide hunter gets 48 for maze detours (a 50x50 map).
+// pursuitMargin is a pursuit search's detour room (balance.yaml,
+// ai.pathfinding): a multiple of the alert radius, or the map-wide hunter's
+// own margin.
 func (m *Monster3D) pursuitMargin() int {
+	p := config.Balance().AI.Pathfinding
 	if m.relentlessHunter() {
-		return 48
+		return p.RelentlessMarginTiles
 	}
-	return 2 * mathutil.IntMax(4, int(math.Ceil(m.AlertRadius/m.tileSize())))
+	return p.PursuitMarginAlertFactor * mathutil.IntMax(p.PursuitMarginMinAlertTiles, int(math.Ceil(m.AlertRadiusPixels()/m.tileSize())))
 }
 
 // tileMargin is an exact-tile search's detour room: the distance again plus
-// 8 tiles (at least 6).
+// the extra tiles, at least the minimum (balance.yaml, ai.pathfinding).
 func tileMargin(start, goal TileCoord) int {
-	return mathutil.IntMax(6, mathutil.IntMax(mathutil.IntAbs(goal.X-start.X), mathutil.IntAbs(goal.Y-start.Y))+8)
+	p := config.Balance().AI.Pathfinding
+	return mathutil.IntMax(p.TileMarginMinTiles, mathutil.IntMax(mathutil.IntAbs(goal.X-start.X), mathutil.IntAbs(goal.Y-start.Y))+p.TileMarginExtraTiles)
 }
 
 // PursuitRoute is the real-time pursuit toward the target: its attack
@@ -1536,17 +1562,12 @@ func (m *Monster3D) collectGoalTiles(collisionChecker CollisionChecker, targetX,
 			if attackPosts && ((dx == 0 && dy == 0) || (!melee && !collision.CanAttackFrom(collisionChecker, centerX, centerY))) {
 				continue
 			}
-			if melee {
-				if !adjacent && distance(targetX, targetY, centerX, centerY) > reach+0.1 {
-					continue
-				}
-			} else {
-				if distance(targetX, targetY, centerX, centerY) > reach+0.1 {
-					continue
-				}
+			// The ring is exactly the reach an attack may start within.
+			if !(melee && adjacent) && distance(targetX, targetY, centerX, centerY) > reach {
+				continue
 			}
 			if (attackPosts && m.attackPostReserved(collisionChecker, centerX, centerY)) ||
-				!collisionChecker.CanMoveToWithTileOverrides(m.ID, centerX, centerY, m.WalkableTileOverrides, m.Flying) {
+				!m.CanStandAt(collisionChecker, centerX, centerY) {
 				continue
 			}
 			if !melee && adjacent {
@@ -1585,7 +1606,7 @@ func (m *Monster3D) collectGoalTiles(collisionChecker CollisionChecker, targetX,
 func (m *Monster3D) MeleeApproachRingGoals(collisionChecker CollisionChecker, targetX, targetY float64) []TileCoord {
 	targetTileX := int(targetX / m.tileSize())
 	targetTileY := int(targetY / m.tileSize())
-	const approachRing = 2
+	approachRing := config.Balance().AI.Pathfinding.ApproachRingTiles
 	reservations, hasReservations := collisionChecker.(AttackPostReservationChecker)
 	goals := make([]TileCoord, 0, approachRing*8)
 	for dy := -approachRing; dy <= approachRing; dy++ {
@@ -1598,7 +1619,7 @@ func (m *Monster3D) MeleeApproachRingGoals(collisionChecker CollisionChecker, ta
 			if hasReservations && reservations.IsMonsterAttackPostReserved(m.ID, centerX, centerY) {
 				continue
 			}
-			if !collisionChecker.CanMoveToWithTileOverrides(m.ID, centerX, centerY, m.WalkableTileOverrides, m.Flying) {
+			if !m.CanStandAt(collisionChecker, centerX, centerY) {
 				continue
 			}
 			goals = append(goals, TileCoord{X: tileX, Y: tileY})
@@ -1609,11 +1630,37 @@ func (m *Monster3D) MeleeApproachRingGoals(collisionChecker CollisionChecker, ta
 
 // CanTraverseTile is shared by pathfinding and gameplay movement previews.
 func (m *Monster3D) CanTraverseTile(collisionChecker CollisionChecker, tile TileCoord) bool {
-	if b := m.AmbientBounds; b != nil && (tile.X < b[0] || tile.Y < b[1] || tile.X >= b[2] || tile.Y >= b[3]) {
-		return false
-	}
 	centerX, centerY := m.tileToWorldCenter(tile.X, tile.Y)
-	return collisionChecker.CanMoveToWithTileOverrides(m.ID, centerX, centerY, m.WalkableTileOverrides, m.Flying)
+	return m.CanStandAt(collisionChecker, centerX, centerY)
+}
+
+// CanStandAt is the one rule for where this monster may walk or stop - path
+// tiles, goal tiles and direct steps alike: inside its habitat window, on
+// terrain it may enter. A creature displaced out of its habitat may only move
+// closer to it, so it walks back in and goes nowhere else.
+func (m *Monster3D) CanStandAt(collisionChecker CollisionChecker, x, y float64) bool {
+	return (m.inHabitat(x, y) || m.habitatGap(x, y) < m.habitatGap(m.X, m.Y)) &&
+		collisionChecker.CanMoveToWithTileOverrides(m.ID, x, y, m.WalkableTileOverrides, m.Flying)
+}
+
+// habitatGap is the distance from (x, y) to the creature's habitat window: 0
+// inside it, and 0 without one.
+func (m *Monster3D) habitatGap(x, y float64) float64 {
+	b := m.AmbientBounds
+	if b == nil {
+		return 0
+	}
+	t := m.tileSize()
+	return math.Hypot(
+		max(float64(b[0])*t-x, x-float64(b[2])*t, 0),
+		max(float64(b[1])*t-y, y-float64(b[3])*t, 0))
+}
+
+// inHabitat: (x, y) lies inside the creature's habitat window, or it has none.
+func (m *Monster3D) inHabitat(x, y float64) bool {
+	b := m.AmbientBounds
+	t := m.tileSize()
+	return b == nil || (x >= float64(b[0])*t && y >= float64(b[1])*t && x < float64(b[2])*t && y < float64(b[3])*t)
 }
 
 func reconstructPathGrid(ps *pathScratch, endIdx int) []TileCoord {
@@ -1661,9 +1708,17 @@ func (m *Monster3D) movementSpeed(state MonsterState) float64 {
 func (m *Monster3D) movementSpeedMultipliers() movementSpeedMultipliers {
 	ai := m.ai()
 	return movementSpeedMultipliers{
-		Patrol: cmp.Or(ai.NormalSpeedMultiplier, defaultMonsterAI.NormalSpeedMultiplier),
-		Flee:   cmp.Or(ai.FleeSpeedMultiplier, defaultMonsterAI.FleeSpeedMultiplier),
+		Patrol: ai.NormalSpeedMultiplier,
+		Flee:   ai.FleeSpeedMultiplier,
 	}
+}
+
+// failedSearchThrottled: the last search toward this same target found no
+// path (boxed in) and its retry is not due. A failed search retries at
+// pathCheckFrequency, not every tick - a wedged pursuer would rerun a full A*
+// 120x/s for as long as it stays blocked.
+func (m *Monster3D) failedSearchThrottled(targetChanged bool) bool {
+	return !targetChanged && len(m.PathTiles) == 0 && m.LastPathCalcTick > 0 && !m.canRepath(m.pathCheckFrequency())
 }
 
 func (m *Monster3D) canRepath(pathCheckFrequency int) bool {
@@ -1749,8 +1804,8 @@ func (m *Monster3D) updateAttacking(collisionChecker CollisionChecker, playerX, 
 
 		// After enough consecutive attacks, roll the configured chance to flee
 		ai := m.ai()
-		fleeAfter := cmp.Or(ai.FleeAfterAttacks, defaultMonsterAI.FleeAfterAttacks)
-		fleeChance := cmp.Or(ai.FleeAfterAttacksChance, defaultMonsterAI.FleeAfterAttacksChance)
+		fleeAfter := ai.FleeAfterAttacks
+		fleeChance := ai.FleeAfterAttacksChance
 		if !m.IsBoss() && m.AttackCount >= fleeAfter && rand.Float64() < fleeChance {
 			// Start fleeing
 			m.State = StateFleeing
@@ -1878,21 +1933,21 @@ func (m *Monster3D) unstuckFromObstacles(collisionChecker CollisionChecker) {
 	m.unstuckFromObstaclesWithin(collisionChecker, nil)
 }
 
-// Recovery may escape an invalid starting tile, but never the actor's region.
+// Recovery may escape an invalid starting tile, but lands only where the
+// monster may stand (CanStandAt) and allowed, if given, agrees.
 func (m *Monster3D) unstuckFromObstaclesWithin(collisionChecker CollisionChecker, allowed func(float64, float64) bool) bool {
 	if collisionChecker == nil {
 		return false
 	}
 	canLand := func(x, y float64) bool {
-		return (allowed == nil || allowed(x, y)) && collisionChecker.CanMoveToWithTileOverrides(m.ID, x, y, m.WalkableTileOverrides, m.Flying)
+		return (allowed == nil || allowed(x, y)) && m.CanStandAt(collisionChecker, x, y)
 	}
 
-	// Search outwards in rings for a free spot
-	// Use small steps to avoid teleporting too far
-	radii := []float64{8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 128}
+	// Search outwards in rings for a free spot, in small steps so the
+	// recovery never teleports far.
 	const samples = 16
-
-	for _, r := range radii {
+	for _, tiles := range config.Balance().AI.UnstuckRadiiTiles {
+		r := tiles * m.tileSize()
 		for i := 0; i < samples; i++ {
 			angle := (2 * math.Pi * float64(i)) / samples
 			nx := m.X + math.Cos(angle)*r

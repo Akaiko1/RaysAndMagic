@@ -1,0 +1,373 @@
+package game
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"sync"
+
+	uitext "ugataima/assets/text"
+	"ugataima/internal/character"
+	"ugataima/internal/config"
+	monsterPkg "ugataima/internal/monster"
+	"ugataima/internal/spells"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+// The seal column stands in the card's gutter between the portrait recess
+// and its text, centred on the portrait. When a hero carries more than it
+// holds, the last seal reads "+N" and lists the rest on hover.
+const (
+	heroSealSize  = 18
+	heroSealGap   = 1
+	heroSealSlots = 4
+)
+
+// heroSealColumn is the slot rectangles of the card whose panel is at
+// (panelX, panelY), top first.
+func heroSealColumn(panelX, panelY int) [heroSealSlots]layoutRect {
+	gutterX := panelPortraitX + panelPortraitW
+	x := panelX + gutterX + (partyPanelContentLeft-gutterX-heroSealSize)/2
+	h := heroSealSlots*heroSealSize + (heroSealSlots-1)*heroSealGap
+	y := panelY + panelPortraitY + (panelPortraitH-h)/2
+	var slots [heroSealSlots]layoutRect
+	for i := range slots {
+		slots[i] = layoutRect{x, y + i*(heroSealSize+heroSealGap), heroSealSize, heroSealSize}
+	}
+	return slots
+}
+
+// heroSealsShown is how many of n badges get their own seal; the rest go
+// under the "+N" seal in the last slot.
+func heroSealsShown(n int) (shown int, overflow bool) {
+	if n <= heroSealSlots {
+		return n, false
+	}
+	return heroSealSlots - 1, true
+}
+
+type stackBadgeKind uint8
+
+const (
+	badgeJudgment stackBadgeKind = iota
+	badgeFlowingStaff
+	badgeWeaponCharge
+	badgePersonalSpell
+	badgeDodgeCharge
+	badgeHitShell
+	badgeScales
+	badgeRepeatedHit
+)
+
+// stackBadge is one charge, stack or threat a hero carries. It keeps the
+// values its seal and hover card read; the card's text is built on hover.
+type stackBadge struct {
+	kind   stackBadgeKind
+	key    string // its row in assets/stack_badges.yaml; "" for a personal spell
+	name   string
+	count  int // the stacks or charges on the seal; 0 shows none
+	value  int // the effect's size: percent, armor class, damage absorbed
+	weapon *config.WeaponDefinitionConfig
+	spell  *config.SpellDefinitionConfig
+	effect character.PersonalSpellEffect
+}
+
+// heroStackBadges appends the hero's badges to dst[:0], most pressing first:
+// a judgment threat, the charges an attack spends, the personal enchantments,
+// then what the hero's gear and cards have stacked up.
+func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, judges []*monsterPkg.Monster3D) []stackBadge {
+	out := dst[:0]
+	if c == nil {
+		return out
+	}
+	if judge, pct := judgmentWeightOn(judges, c); judge != nil {
+		out = append(out, stackBadge{kind: badgeJudgment, key: config.StackBadgeJudgment, name: judge.Name, value: pct})
+	}
+	if n := c.FlowingStaffCharges(); n > 0 {
+		out = append(out, stackBadge{kind: badgeFlowingStaff, key: config.StackBadgeFlowingStaff, name: character.SkillFlowingStaff.String(), count: n,
+			value: config.Skills().FlowingStaff.DamagePct.At(c.SkillTier(character.SkillFlowingStaff))})
+	}
+	// One weapon-charge badge per signature kind counts both hands.
+	charges := len(out)
+	for i, def := range equippedWeaponDefinitions(c) {
+		n := c.Equipment[equippedWeaponSlots[i]].Signature.Charges
+		if n <= 0 || !def.StoresCharges() {
+			continue
+		}
+		j := charges
+		for j < len(out) && out[j].weapon.Signature.Kind != def.Signature.Kind {
+			j++
+		}
+		if j < len(out) {
+			out[j].count += n
+			continue
+		}
+		out = append(out, stackBadge{kind: badgeWeaponCharge, key: string(def.Signature.Kind), name: def.Name, count: n, weapon: def})
+	}
+	for _, e := range c.SpellState.Effects {
+		d, ok := config.GetSpellDefinition(e.SpellID)
+		if !ok || d.Mechanic == nil {
+			continue
+		}
+		out = append(out, stackBadge{kind: badgePersonalSpell, name: d.Name, count: e.Charges, spell: d, effect: e})
+	}
+	pct, limit, step, capPct := g.reactiveCardRules()
+	if n := min(c.ReactiveCombat.DodgeCharges, limit); n > 0 && pct > 0 {
+		out = append(out, stackBadge{kind: badgeDodgeCharge, key: config.StackBadgeDodgeCharge, name: g.reactiveCardName(func(d *config.ItemDefinitionConfig) bool { return d.CardDodgeChargePct > 0 }),
+			count: n, value: pct * n})
+	}
+	if shell := c.ReactiveCombat.Shell; shell > 0 {
+		name := uitext.Text("badge.shell_name")
+		for _, def := range equippedWeaponDefinitions(c) {
+			if def != nil && def.HitShellAbsorption > 0 {
+				name = def.Name
+				break
+			}
+		}
+		// A shell is a pool, not a stack: its amount is on the hover card.
+		out = append(out, stackBadge{kind: badgeHitShell, key: config.StackBadgeHitShell, name: name, value: shell})
+	}
+	if n, ac := c.ScaleStackArmor(); n > 0 {
+		out = append(out, stackBadge{kind: badgeScales, key: config.StackBadgeScales, name: c.ScaleStackSource().Name, count: n, value: ac})
+	}
+	if n := c.ReactiveCombat.RepeatedHits; n > 0 && step > 0 {
+		// The hover states the cut of the foe's next hit, the (n+1)-th in a row.
+		out = append(out, stackBadge{kind: badgeRepeatedHit, key: config.StackBadgeRepeatedHit, name: g.reactiveCardName(func(d *config.ItemDefinitionConfig) bool { return d.CardRepeatedHitReductionPct > 0 }),
+			count: n, value: repeatedHitCutPct(n+1, step, capPct)})
+	}
+	return out
+}
+
+// reactiveCardName names the first collected card that grants a reactive rule.
+func (g *MMGame) reactiveCardName(grants func(*config.ItemDefinitionConfig) bool) string {
+	for _, d := range g.cardCollectionDefinitions() {
+		if d != nil && grants(d) {
+			return d.Name
+		}
+	}
+	return ""
+}
+
+// lines is the badge's hover card: its name, what it does now, its count.
+func (b *stackBadge) lines(g *MMGame) []string {
+	var detail, count string
+	switch b.kind {
+	case badgeJudgment:
+		detail = uitext.Text("advanced.judgment_weight", b.name, b.value)
+	case badgeFlowingStaff:
+		detail = uitext.Text("advanced.flowing_staff_effect", b.value)
+		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+	case badgeWeaponCharge:
+		switch {
+		case b.weapon.HasSignature(config.SignatureSolarFlare):
+			detail = b.weapon.Signature.FlareLine()
+		case b.weapon.HasSignature(config.SignatureSkirmish):
+			detail = uitext.Text("weapon.skirmish_ready")
+		case b.weapon.HasSignature(config.SignatureWindUp):
+			detail = uitext.Text("weapon.wind_up_ready")
+		}
+		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+	case badgePersonalSpell:
+		detail = b.spell.Mechanic.SummaryText(b.effect.Tier, b.spell.DurationByMastery)
+		if b.effect.Clock.Active() {
+			detail += " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.effect.Clock.Frames))
+		}
+		if b.count > 0 {
+			count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		}
+	case badgeDodgeCharge:
+		detail = uitext.Text("badge.dodge_charge", b.value)
+		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+	case badgeHitShell:
+		detail = uitext.Text("badge.shell", b.value)
+	case badgeScales:
+		detail = uitext.Text("badge.scales", b.value)
+		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+	case badgeRepeatedHit:
+		detail = uitext.Text("badge.repeated_hit", b.value)
+		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+	}
+	lines := []string{b.name, detail}
+	if count != "" {
+		lines = append(lines, count)
+	}
+	return lines
+}
+
+// drawSeal draws the badge's picture on a seal over a soft round shadow: the
+// stack's picture and rim from assets/stack_badges.yaml, or for a personal
+// enchantment the spell's targeting glyph rimmed in its school.
+func (ui *UISystem) drawSeal(dst *ebiten.Image, b *stackBadge, box layoutRect) {
+	drawSealShadow(dst, box)
+	p := newSealPen(dst, box)
+	if b.kind == badgePersonalSpell {
+		icon := spellTooltipIconName(spells.SpellID(b.effect.SpellID))
+		if b.spell.Graphics != nil && b.spell.Graphics.TargetCursor != "" {
+			icon = b.spell.Graphics.TargetCursor
+		}
+		var glyph *ebiten.Image
+		if ui.game.sprites.HasSprite(icon) {
+			glyph = ui.game.sprites.GetSprite(icon)
+		}
+		p.glyphSeal(glyph, SchoolColor(b.spell.School))
+		return
+	}
+	p.stackSeal(ui.game.sprites, b.key)
+	if b.kind == badgeJudgment {
+		drawJudgmentArc(p, b.value)
+	}
+}
+
+// drawHeroSeals draws a hero's seal column on the card at (panelX, panelY).
+// judges is the frame's judgmentBosses, looked up once for every card.
+func (ui *UISystem) drawHeroSeals(screen *ebiten.Image, c *character.MMCharacter, panelX, panelY, mx, my int, judges []*monsterPkg.Monster3D) {
+	ui.sealBadges = ui.game.heroStackBadges(ui.sealBadges, c, judges)
+	badges := ui.sealBadges
+	if len(badges) == 0 {
+		return
+	}
+	slots := heroSealColumn(panelX, panelY)
+	shown, overflow := heroSealsShown(len(badges))
+	hoverLive := !ui.modalLayerOwnsInput()
+	for i := 0; i < shown; i++ {
+		b, box := &badges[i], slots[i]
+		ui.drawSeal(screen, b, box)
+		if b.count > 0 {
+			// Left: the card's name and meters start right after the column.
+			drawStackTag(screen, box, b.count, true)
+		}
+		if hoverLive && isMouseHoveringBox(mx, my, box.x, box.y, box.right(), box.bottom()) {
+			ui.queueTooltip(b.lines(ui.game), mx+12, my+8)
+		}
+	}
+	if !overflow {
+		return
+	}
+	box, rest := slots[shown], badges[shown:]
+	drawSealShadow(screen, box)
+	drawSealOverflow(newSealPen(screen, box))
+	label := sealNumeral(len(rest), true)
+	lw, lh := label.Bounds().Dx(), label.Bounds().Dy()
+	drawImageScaled(screen, label, box.x+(box.w-lw)/2, box.y+(box.h-lh)/2, lw, lh)
+	if hoverLive && isMouseHoveringBox(mx, my, box.x, box.y, box.right(), box.bottom()) {
+		var rows character.CardRows
+		rows.Add(character.CardRowTitle, uitext.Text("badge.more", len(rest)))
+		for i := range rest {
+			for j, line := range rest[i].lines(ui.game) {
+				kind := character.CardRowBody
+				if j == 0 {
+					kind = character.CardRowSection
+				}
+				rows.Add(kind, line)
+			}
+		}
+		ui.queueCardTooltip(rows, nil, nil, nil, "", mx+12, my+8)
+	}
+}
+
+// drawSealShadow lifts a seal off the card: a soft round shadow, no plate.
+func drawSealShadow(dst *ebiten.Image, box layoutRect) {
+	inset := box.w / 4
+	drawSoftGlowAround(dst, box.x+inset, box.y+inset, box.w-2*inset, box.h-2*inset, box.w*5/12, color.RGBA{0, 0, 0, 255}, 190, 1)
+}
+
+// sealNumeralRows are the rows of the classic font's digit ink within a text
+// line, outline included: the count is cut to them so it hugs its seal.
+var sealNumeralRows = sync.OnceValues(func() (int, int) {
+	font := uiGlyphs()
+	top, bottom := uiTextCharHeight, 0
+	for _, r := range "0123456789+" {
+		top, bottom = min(top, font.inkTop(r)), max(bottom, font.inkBottom(r))
+	}
+	return top, bottom + 2 // the label's body sits one row down, the outline one more
+})
+
+type sealNumeralKey struct {
+	n    int
+	plus bool
+}
+
+var sealNumerals = map[sealNumeralKey]*ebiten.Image{}
+
+// sealNumeral is n ("+n" with plus) in the item count's metal, drawn in the
+// classic font whichever font the interface uses. It stands where no picture
+// is under it: the overflow seal and the count beside a monster's mark.
+func sealNumeral(n int, plus bool) *ebiten.Image {
+	key := sealNumeralKey{n, plus}
+	if img, ok := sealNumerals[key]; ok {
+		return img
+	}
+	text := fmt.Sprint(n)
+	if plus {
+		text = "+" + text
+	}
+	label := outlinedLabelImageIn(uiGlyphs(), text, itemCountMetal)
+	top, bottom := sealNumeralRows()
+	b := label.Bounds()
+	img := label.SubImage(image.Rect(b.Min.X, b.Min.Y+top, b.Max.X, b.Min.Y+bottom)).(*ebiten.Image)
+	sealNumerals[key] = img
+	return img
+}
+
+// stackTagDigits are the 3x5 pixel digits of a count set on a picture. A
+// text font's digits stand half as tall as an 18-unit seal and hide it; these
+// keep a two-digit count to the corner. They are the glyphs of a pixel font,
+// not a tunable, so they live here.
+var stackTagDigits = [10][stackTagGlyphH]string{
+	{"###", "#.#", "#.#", "#.#", "###"},
+	{".#.", "##.", ".#.", ".#.", "###"},
+	{"###", "..#", "###", "#..", "###"},
+	{"###", "..#", ".##", "..#", "###"},
+	{"#.#", "#.#", "###", "..#", "..#"},
+	{"###", "#..", "###", "..#", "###"},
+	{"###", "#..", "###", "#.#", "###"},
+	{"###", "..#", "..#", ".#.", ".#."},
+	{"###", "#.#", "###", "#.#", "###"},
+	{"###", "#.#", "###", "..#", "###"},
+}
+
+const (
+	stackTagGlyphW = 3
+	stackTagGlyphH = 5
+)
+
+var stackTags = map[int]*ebiten.Image{}
+
+// stackTag is n in stackTagDigits, outlined in the item count's metal like
+// every interface label.
+func stackTag(n int) *ebiten.Image {
+	if img, ok := stackTags[n]; ok {
+		return img
+	}
+	text := fmt.Sprint(n)
+	w := len(text)*(stackTagGlyphW+1) - 1
+	mask := image.NewRGBA(image.Rect(0, 0, w, stackTagGlyphH))
+	for i, r := range text {
+		for y, row := range stackTagDigits[r-'0'] {
+			for x, px := range row {
+				if px == '#' {
+					mask.SetRGBA(i*(stackTagGlyphW+1)+x, y, color.RGBA{255, 255, 255, 255})
+				}
+			}
+		}
+	}
+	ensureUITextScratch(w, stackTagGlyphH)
+	uiTextScratch.Fill(color.RGBA{})
+	uiTextScratch.SubImage(mask.Rect).(*ebiten.Image).WritePixels(mask.Pix)
+	img := outlineScratchGlyphs(w, stackTagGlyphH, itemCountMetal)
+	stackTags[n] = img
+	return img
+}
+
+// drawStackTag sets n's tag in a bottom corner of box, inside it; left keeps
+// it clear of what borders box on the right.
+func drawStackTag(dst *ebiten.Image, box layoutRect, n int, left bool) {
+	tag := stackTag(n)
+	w, h := tag.Bounds().Dx(), tag.Bounds().Dy()
+	x := box.right() - w
+	if left {
+		x = box.x
+	}
+	drawImageScaled(dst, tag, x, box.bottom()-h, w, h)
+}

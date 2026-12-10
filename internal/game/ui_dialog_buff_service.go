@@ -130,7 +130,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 
 		iconX := x + buffServiceIconGap
 		iconY := y + (h-buffServiceIconSize)/2
-		ui.drawSpellIcon(screen, iconX, iconY, buffServiceIconSize, ui.game.buffIconName(choice.Buff), "", 0, 0)
+		ui.drawSpellIcon(screen, iconX, iconY, buffServiceIconSize, ui.game.buffIconName(choice.Buff), "", 0, 0, 0)
 
 		textX := iconX + buffServiceIconSize + buffServiceIconGap
 		textW := x + w - textX - 12

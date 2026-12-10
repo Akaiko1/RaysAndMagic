@@ -17,12 +17,7 @@ func (g *MMGame) RevivablePartyIndices() []int {
 	}
 	var idxs []int
 	for i, m := range g.party.Members {
-		if m == nil || m.HasCondition(character.ConditionEradicated) {
-			continue
-		}
-		if m.HasCondition(character.ConditionDead) ||
-			m.HasCondition(character.ConditionUnconscious) ||
-			m.HitPoints <= 0 {
+		if m.IsFallen() {
 			idxs = append(idxs, i)
 		}
 	}
@@ -313,7 +308,7 @@ func (g *MMGame) UseConsumableFromInventory(itemIndex int, selectedChar int, own
 			return false
 		}
 		ch := g.party.Members[selectedChar]
-		if ch.HasCondition(character.ConditionUnconscious) || ch.HasCondition(character.ConditionDead) || ch.HasCondition(character.ConditionEradicated) {
+		if ch.IsDown() {
 			g.AddCombatMessage(uitext.Text("combat.can_t_drink_right_now", ch.Name))
 			return false
 		}
@@ -345,6 +340,25 @@ func (g *MMGame) UseConsumableFromInventory(itemIndex int, selectedChar int, own
 		}
 		g.AddCombatMessage(uitext.Text("combat.is_misconfigured_summon_distance", item.Name))
 		return false
+	}
+
+	// Card album: one random monster card into the bag the album came from.
+	if def, _, ok := config.ItemDefOf(item); ok && def.GrantRandomCard {
+		ch := g.party.Members[selectedChar]
+		if ch.IsDown() {
+			g.AddCombatMessage(uitext.Text("combat.can_t_open_right_now", ch.Name, item.Name))
+			return false
+		}
+		card, drawn := drawRandomCard(def.RandomCardBossPct)
+		if !drawn {
+			g.AddCombatMessage(uitext.Text("combat.is_misconfigured_random_card", item.Name))
+			return false
+		}
+		bag.Consume(itemIndex, 1)
+		bag.Add(card)
+		g.logCombatLine(logToneGood, uitext.Text("combat.opens_and_finds", logSlot, logSlot, logSlot), logHeroName(ch), logItemName(item), logItemName(card))
+		g.announceLegendaryDrops([]items.Item{card})
+		return true
 	}
 
 	// Unknown consumable behavior

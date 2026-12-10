@@ -43,7 +43,7 @@ func (cs *CombatSystem) bossCriticalDamage(m *monster.Monster3D, parts damagecal
 		return parts, false // a champion crits through its own weapon or spell roll
 	}
 	if chance := cs.game.bossMechanicValue(m, "critical_chance", 0); chance > 0 && rand.Intn(100) < chance {
-		parts.Normal *= CritDamageMultiplier
+		parts.Normal *= config.Balance().Combat.CritDamageMultiplier
 		return parts, true
 	}
 	return parts, false

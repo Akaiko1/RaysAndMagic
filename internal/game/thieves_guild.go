@@ -147,7 +147,7 @@ func (g *MMGame) refreshGuildLedger() {
 				if d.StockRefreshWeeks > 0 {
 					week := max(1, g.calendarWeek)
 					nextWeek := nextMerchantRestockWeek(week, d.StockRefreshWeeks)
-					day := (nextWeek-1)*g.config.DayNight.DaysPerWeekOrDefault() + 1
+					day := (nextWeek-1)*g.config.DayNight.DaysPerWeek + 1
 					entry.status = guildTimeRemaining(float64(day), now)
 					entry.details = []string{uitext.Text("guild.weekly", d.StockRefreshWeeks)}
 				}

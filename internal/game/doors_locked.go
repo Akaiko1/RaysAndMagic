@@ -201,7 +201,7 @@ func (g *MMGame) availableDoorUnlocks(npc *character.NPC) []doorUnlockOption {
 		if m == nil || m.HitPoints <= 0 || !m.HasSkill(character.SkillLockpicking) {
 			continue
 		}
-		chance := character.LockpickingChancePct(m.SkillTier(character.SkillLockpicking))
+		chance := config.Skills().Lockpicking.ChancePct.At(m.SkillTier(character.SkillLockpicking))
 		if chance > bestChance {
 			bestLockpicker, bestChance = m, chance
 		}

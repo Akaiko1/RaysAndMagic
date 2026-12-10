@@ -17,6 +17,7 @@ func TestPilgrimageGatekeeperWalkingPlayback(t *testing.T) {
 	monster.MustLoadMonsterConfig("assets/monsters.yaml")
 	sprites := graphics.NewSpriteManager()
 	g := &MMGame{config: &config.Config{Engine: config.EngineConfig{TPS: 120}, World: config.WorldConfig{TileSize: 64}}, sprites: sprites, camera: &FirstPersonCamera{}, world: &world.World3D{}}
+	g.config.Graphics.Monster.WalkFrameSeconds = 0.15
 	g.gameLoop = &GameLoop{game: g}
 	r := &Renderer{game: g}
 	anim := sprites.GetAnimation("bronze_gatekeeper", "walking_r")

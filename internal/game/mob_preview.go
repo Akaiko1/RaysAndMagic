@@ -39,6 +39,10 @@ const mobBandSize = 4
 
 const mobPreviewAttackSeconds = 4.0
 
+// mobStageClearingTiles is the width of the patrol clearing; the specimen's
+// home is its middle and its tether reaches the walls.
+const mobStageClearingTiles = 3.0
+
 // NewMobPreview builds the sandbox: a flat arena registered under the global
 // world manager and a real MMGame whose camera watches the stage.
 func NewMobPreview(cfg *config.Config) (*MobPreview, error) {
@@ -98,7 +102,7 @@ func (p *MobPreview) Select(key string) {
 	stageX := g.camera.X + previewStageDistanceTiles(def)*ts
 	patrolX := p.boundPatrolStage(stageX)
 	if def.Disposition == monster.DispositionCaravan {
-		x := int(patrolX / ts)
+		x := TileIndex(patrolX, ts)
 		g.editorPreview.caravanRoute = &config.CaravanRoute{ID: mobStageMapKey, Points: []config.RoutePoint{
 			{Map: mobStageMapKey, X: x, Y: 7},
 			{Map: mobStageMapKey, X: x + 1, Y: 7},
@@ -121,7 +125,7 @@ func (p *MobPreview) Select(key string) {
 		}
 		m.PassiveUntilAttacked = true
 		m.SpawnX = patrolX
-		m.TetherRadius = 1.5 * ts
+		m.TetherRadius = mobStageClearingTiles / 2 * ts
 		if m.Speed > 0 {
 			m.State = monster.StatePatrolling
 		}
@@ -151,7 +155,7 @@ func (p *MobPreview) boundPatrolStage(stageX float64) float64 {
 	ts := float64(p.g.config.GetTileSize())
 	w, h := float64(p.arena.Width)*ts, float64(p.arena.Height)*ts
 	left := math.Floor(stageX/ts-.5) * ts
-	right := left + 3*ts
+	right := left + mobStageClearingTiles*ts
 	top, bottom := 7*ts, 10*ts
 	for _, rail := range []struct {
 		id         string
@@ -171,7 +175,7 @@ func (p *MobPreview) boundPatrolStage(stageX float64) float64 {
 	}
 	// Patrol selection excludes home; the surrounding clearing offers multiple
 	// reachable destinations in both axes instead of a pair of lane endpoints.
-	return left + 1.5*ts
+	return left + mobStageClearingTiles/2*ts
 }
 
 // Step advances real patrol movement and animation timers. Only the periodic

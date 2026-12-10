@@ -53,7 +53,7 @@ func TestSkillTooltipAuditAllMechanics(t *testing.T) {
 		character.SkillBallistics:          {"15/25/35/50%", "0/0/1/2 tiles", "2/4/6/8%"},
 		character.SkillFieldMedicine:       {"15/25/40/60%", "10/20/30/40%", "Does not improve revival potions"},
 		character.SkillDesignateTarget:     {"6/9/12/15s", "5/8/12/15 percentage points", "One mark per user", "while the marker can act"},
-		character.SkillOverwatch:           {"20/30/40/50%", "half that chance", "free bow/blaster shot", "1.0s in RT", "until the next party round"},
+		character.SkillOverwatch:           {"20/30/40/50%", "50% of that chance", "free bow/blaster shot", "1.0s in RT", "until the next party round"},
 		character.SkillAlchemy:             {"Restoratives and throwing flasks: 2/3/4/6", "Protective draughts: 1/2/3/4", "Empowering draughts: 1/2/3/4", "Revival potions: 1/2/3/4"},
 		character.SkillPharmacology:        {"20/35/50/75%", "10/15/20/25%", "Intellect/3", "Stacks with Field Medicine", "Does not improve revival potions"},
 		character.SkillFlowingStaff:        {"fills the staff to 1/2/3/4 charges", "25/50/75/100%", "a guaranteed critical", "remain until spent"},
@@ -79,7 +79,7 @@ func TestSkillTooltipAuditAllMechanics(t *testing.T) {
 			continue
 		} // Its Alchemy scaling belongs to the item card.
 		geometries[[2]int{f.RangeTiles, f.RadiusTiles}] = true
-		facts := []string{fmt.Sprintf("%s: %s + INT/%d %s damage", d.Name, ladder(f.Damage), character.BombThrowingIntellectDivisor, f.Element)}
+		facts := []string{fmt.Sprintf("%s: %s + INT/%d %s damage", d.Name, ladder(f.Damage), config.Skills().BombThrowing.IntellectDivisor, f.Element)}
 		if f.PoisonSeconds != [4]int{} {
 			facts = append(facts, "poison "+ladder(f.PoisonSeconds)+"s")
 		}

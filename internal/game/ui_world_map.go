@@ -375,7 +375,7 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 			if g.npcPropSpent(npc) != spent || !g.npcMapMarkerVisible(npc) {
 				continue
 			}
-			x, y, ok := p.point(int(npc.X/ts), int(npc.Y/ts))
+			x, y, ok := p.point(TileIndex(npc.X, ts), TileIndex(npc.Y, ts))
 			if ok {
 				ui.drawAtlasNamedIcon(screen, ui.atlasNPCIcon(npc), npc.Name, x, y, iconSize, spent)
 			}
@@ -393,7 +393,7 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 		if !boss.IsBoss() || !boss.IsAlive() {
 			continue
 		}
-		x, y, ok := p.point(int(boss.X/ts), int(boss.Y/ts))
+		x, y, ok := p.point(TileIndex(boss.X, ts), TileIndex(boss.Y, ts))
 		if ok {
 			ui.drawAtlasNamedIcon(screen, g.atlasStyle.BossIcon, boss.Name, x, y, math.Max(22, iconSize), false)
 		}
@@ -433,7 +433,7 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 		}
 	}
 	if g.camera != nil {
-		x, y, ok := p.point(int(g.camera.X/ts), int(g.camera.Y/ts))
+		x, y, ok := p.point(TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts))
 		if ok {
 			atlasMarker(screen, x, y, 5, atlasParty, false)
 			uiStrokeCircle(screen, x, y, 8, 1, atlasInk, true)

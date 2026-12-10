@@ -91,8 +91,10 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	// A fight resumed from a save is not a fresh fight: no new opener. The
 	// flag reads the restored monsters.
 	g.partyWasInFight = g.partyInCombat()
-	// Nor is its aggro news: the saved mode stands.
-	_, g.fightAggroAnswered = g.fightPressure(g.combatPreferences.AutoTurnBased)
+	// Nor is its aggro news: the saved mode stands, and so does a fight the
+	// player already left turn-based mode in.
+	_, pressed := g.fightPressure(g.combatPreferences.AutoTurnBased)
+	g.fightAggroAnswered = save.FightAggroAnswered || pressed
 
 	// Restore played time by adjusting session start
 	if save.PlayedTimeNs > 0 {

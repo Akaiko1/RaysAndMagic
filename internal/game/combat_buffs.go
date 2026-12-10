@@ -98,7 +98,10 @@ func timedCombatBuffFromSpell(spellID spells.SpellID, def spells.SpellDefinition
 }
 
 // addCombatBuff activates a buff (same-spell recast refreshes).
+// A buff that adds turn-based actions keeps its first party turn whole: the
+// turn it is cast in does not spend a round of it (real time clears the mark).
 func (g *MMGame) addCombatBuff(b TimedCombatBuff) {
+	b.DeferFirstTurnTick = b.ExtraActions > 0
 	g.combatBuffs = upsertBuff(g.combatBuffs, b)
 	g.setBuffStatus(b.ID, b.statusDuration())
 	g.applyPartyRegenBuffs()
@@ -169,17 +172,14 @@ func (g *MMGame) combatBuffInReduce() int {
 	return total
 }
 
-// combatBuffResistPct sums the percentage incoming-damage reduction, capped at
-// 90% so the party is never fully immune.
+// combatBuffResistPct sums the percentage incoming-damage reduction, capped
+// (tactics.buff_resist_cap_pct) so the party is never fully immune.
 func (g *MMGame) combatBuffResistPct() int {
 	total := 0
 	for i := range g.combatBuffs {
 		total += g.combatBuffs[i].ResistPct
 	}
-	if total > 90 {
-		total = 90
-	}
-	return total
+	return min(total, config.Balance().Tactics.BuffResistCapPct)
 }
 
 // combatBuffSchoolResistPct sums per-school resistance from active buffs
@@ -197,6 +197,14 @@ func (g *MMGame) combatBuffSchoolResistPct(school string) int {
 		}
 	}
 	return total
+}
+
+// buffStatusCount is the stack a party buff's status icon counts: the
+// charges it has left, 0 for a buff without charges. A barrier's remaining
+// absorb is a pool, not a stack: its hover card states it.
+func (g *MMGame) buffStatusCount(id string) int {
+	b, _ := g.combatBuffByID(id)
+	return b.Charges
 }
 
 // combatBuffByID returns the active buff for a spell, if any (used by tests/UI).
@@ -349,19 +357,6 @@ func (g *MMGame) combatBuffArmorBonus() int {
 	return total
 }
 
-// tickCombatBuffs spends a real-time frame of every active buff; a turn-based
-// round is spent at the party turn. Called once per frame from
-// updateSpecialEffects.
-func (g *MMGame) tickCombatBuffs() {
-	if g.turnBasedMode {
-		return
-	}
-	for i := range g.combatBuffs {
-		g.combatBuffs[i].DeferFirstTurnTick = false
-	}
-	g.advanceCombatBuffs(false)
-}
-
 func (g *MMGame) combatBuffDodgePct() int {
 	total := 0
 	for _, b := range g.combatBuffs {
@@ -375,12 +370,12 @@ func (g *MMGame) combatBuffDodgePct() int {
 func (g *MMGame) advanceCombatBuffs(turn bool) {
 	var expired bool
 	g.combatBuffs, expired = tickBuffList(g, g.combatBuffs, turn, func(b *TimedCombatBuff, turn bool) int {
+		deferred := turn && b.DeferFirstTurnTick
+		b.DeferFirstTurnTick = false
 		if !b.Clock.Active() {
 			return b.statusDuration()
 		}
-		if turn && b.DeferFirstTurnTick {
-			b.DeferFirstTurnTick = false
-		} else {
+		if !deferred {
 			g.tickBuffClock(b.SourceID, &b.Clock, turn)
 		}
 		if !b.Clock.Active() {

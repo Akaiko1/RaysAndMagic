@@ -106,7 +106,7 @@ func TestBless_SwellsAndShrinksMaxima(t *testing.T) {
 		t.Fatalf("bless not registered: %+v ok=%v", b, ok)
 	}
 	for i := 0; i < 600; i++ {
-		g.tickStatBuffs()
+		g.tickPartyBuffsFrame()
 	}
 	if char.MaxHitPoints != maxHPBefore || char.MaxSpellPoints != maxSPBefore {
 		t.Errorf("after expiry max = %d/%d, want %d/%d", char.MaxHitPoints, char.MaxSpellPoints, maxHPBefore, maxSPBefore)

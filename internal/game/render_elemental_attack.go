@@ -4,9 +4,10 @@ import (
 	"image/color"
 	"math"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
 	"ugataima/internal/monster"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // All geometry is procedural: a first proc never loads a sprite or pauses play.
@@ -142,7 +143,7 @@ func (r *Renderer) drawElementalAttackFX(screen *ebiten.Image) {
 		if !ok || depth <= 0 {
 			continue
 		}
-		if r.game.collisionSystem != nil && !r.game.collisionSystem.CheckLineOfSight(r.game.camera.X, r.game.camera.Y, fx.X, fx.Y) {
+		if !r.game.sightLineClear(r.game.camera.X, r.game.camera.Y, fx.X, fx.Y) {
 			continue
 		}
 		radius := r.elementalAttackScreenRadius(fx, depth, screen.Bounds().Dy())

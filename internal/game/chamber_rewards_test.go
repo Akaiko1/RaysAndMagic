@@ -38,24 +38,38 @@ func TestChamberRewardsLootAndCollection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.boss, func(t *testing.T) {
 			g, _, _, tile := sniperFixture(t, false)
-			var trophies []config.LootEntry
-			for _, e := range loots.Loots[tc.boss] {
+			trophies := 0
+			for _, e := range config.GetLootTable(tc.boss, true) {
 				if e.Key != tc.card && e.Key != tc.relic {
 					continue
 				}
-				// The card's rate is ValidateCardDrops' contract, checked above.
 				if e.Chance <= 0 || !e.KillOnly || e.RollCount() != 1 {
 					t.Fatalf("bad boss roll: %+v", e)
 				}
-				e.Chance = 1 // Certain rolls expose independence without statistical flakiness.
-				trophies = append(trophies, e)
+				trophies++
 			}
-			if len(trophies) != 2 {
+			if trophies != 2 {
 				t.Fatal("boss must have both independent trophies")
 			}
-			original := loots.Loots[tc.boss]
-			loots.Loots[tc.boss] = trophies
-			defer func() { loots.Loots[tc.boss] = original }()
+			// Certain rolls expose independence without statistical flakiness:
+			// the relic by its entry, the card by its rate.
+			original, rate := loots.Loots[tc.boss], loots.CardDropChance.BossOverrides[tc.boss]
+			var certain []config.LootEntry
+			for _, e := range original {
+				switch e.Key {
+				case tc.relic:
+					e.Chance = 1
+					certain = append(certain, e)
+				case tc.card:
+					certain = append(certain, e)
+				}
+			}
+			loots.Loots[tc.boss] = certain
+			loots.CardDropChance.BossOverrides[tc.boss] = 1
+			defer func() {
+				loots.Loots[tc.boss] = original
+				loots.CardDropChance.BossOverrides[tc.boss] = rate
+			}()
 			m := monster.NewMonster3DFromConfig(g.camera.X+3*tile, g.camera.Y, tc.boss, g.config)
 			g.world.Monsters = []*monster.Monster3D{m}
 			for _, it := range g.combat.pocketLoot(m) {
@@ -844,7 +858,7 @@ func TestChamberRewardStateSaveRestores(t *testing.T) {
 	m := monster.NewMonster3DFromConfig(192, 192, "solstice_talura", cfg)
 	baseArmor := m.ArmorClass
 	actor := relicActorID(g.party.Members[0])
-	m.Relics = monster.RelicState{CrumbleCapPct: 50, CrumbleArmor: 30, Catalysis: map[uint64]monster.CatalysisMark{actor: {Percent: 50, Clock: framesClock(500)}}}
+	m.Relics = monster.RelicState{CrumbleCapPct: 50, CrumbleArmor: 30, TinderStacks: 3, TinderStackPct: 5, Catalysis: map[uint64]monster.CatalysisMark{actor: {Percent: 50, Clock: framesClock(500)}}}
 	w.Monsters = []*monster.Monster3D{m}
 	staff := items.CreateWeaponFromYAML("solstice_sun_crucible")
 	staff.Signature = items.WeaponSignatureState{Charges: 1, MoveDistance: 1.25}
@@ -898,13 +912,13 @@ func TestChamberRewardStateSaveRestores(t *testing.T) {
 		t.Fatal("saved charge normalization failed")
 	}
 	capPercent := config.CrumblingArmorCapPercent()
-	state := monster.RelicState{CrumbleCapPct: 100, CrumbleArmor: baseArmor}.Normalized(capPercent)
+	state := monster.RelicState{CrumbleCapPct: 100, CrumbleArmor: baseArmor}.Normalized(capPercent, 0)
 	if capPercent != 50 || state.CrumbleCapPct != 50 || state.Erosion(baseArmor) != baseArmor/2 {
 		t.Fatalf("cap %d%%, state %+v: saved erosion bypassed the authored cap", capPercent, state)
 	}
 	// Valid erosion survives a reload as is.
 	eroded := monster.RelicState{CrumbleCapPct: 50, CrumbleArmor: 50}
-	if got := eroded.Normalized(capPercent); got.CrumbleCapPct != 50 || got.CrumbleArmor != 50 {
+	if got := eroded.Normalized(capPercent, 0); got.CrumbleCapPct != 50 || got.CrumbleArmor != 50 {
 		t.Fatalf("reload changed erosion to %+v", got)
 	}
 }

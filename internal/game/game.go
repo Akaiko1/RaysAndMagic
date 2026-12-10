@@ -1264,7 +1264,7 @@ func (g *MMGame) combatantsMatching(rule func(*monster.Monster3D) bool) iter.Seq
 		if g.world == nil || g.camera == nil {
 			return
 		}
-		px, py := g.partyFightPos()
+		px, py := g.partyPos()
 		for _, m := range g.world.Monsters {
 			if g.fightCandidate(m) && (rule == nil || rule(m)) && g.monsterInPartyFight(m, px, py) && !yield(m) {
 				return
@@ -1315,7 +1315,7 @@ func (g *MMGame) interactionBlockedByCombat() bool {
 // of it.
 func (g *MMGame) partyTargetedWithin(tiles float64) bool {
 	radius := tiles * float64(g.config.GetTileSize())
-	px, py := g.partyFightPos()
+	px, py := g.partyPos()
 	return g.combatantMatches(func(m *monster.Monster3D) bool {
 		return m.TargetsParty() && Distance(px, py, m.X, m.Y) <= radius
 	})
@@ -1372,8 +1372,7 @@ func (g *MMGame) updateFocusedNPC() {
 		if dist > bestDist {
 			continue
 		}
-		if g.npcIsWalkUpProp(npc) && g.collisionSystem != nil &&
-			!g.collisionSystem.CheckLineOfSight(g.camera.X, g.camera.Y, ex, ey) {
+		if g.npcIsWalkUpProp(npc) && !g.sightLineClear(g.camera.X, g.camera.Y, ex, ey) {
 			continue
 		}
 		restore := g.beginPresentedCameraSwap()
@@ -1633,7 +1632,7 @@ func (g *MMGame) settleAshore(message string) {
 		x, y := TileCenterFromTile(tx, ty, float64(g.config.GetTileSize()))
 		return g.canMovePartyTo(x, y)
 	})
-	g.shiftPartyPosition(sx, sy)
+	g.displaceParty(sx, sy, "")
 	g.AddCombatMessage(message)
 }
 
@@ -1773,7 +1772,7 @@ func (g *MMGame) updateSkyAndGroundColorsFaded() {
 		g.updateSkyPanorama(name)
 		if prev != nil && g.skyPanorama != nil {
 			g.skyPanoramaPrev = prev
-			total := g.framesForSeconds(g.config.DayNight.PanoramaFadeSecondsOrDefault())
+			total := g.framesForSeconds(g.config.DayNight.PanoramaFadeSeconds)
 			g.skyFadeFrames, g.skyFadeTotal = total, total
 		} else {
 			g.cancelSkyFade()
@@ -2236,14 +2235,9 @@ func (g *MMGame) checkVictory() {
 
 func (g *MMGame) enterPostVictoryFreeMode() {
 	g.turnBasedMode = false
-	g.currentTurn = 0
-	g.partyActionsUsed = 0
-	g.partyPenaltyFreeActionsUsed = 0
+	g.resetTurnBasedRound()
 	g.turnBasedMoveCooldown = 0
 	g.turnBasedRotCooldown = 0
-	g.monsterTurnResolved = false
-	g.turnBasedExtraMonsterAction = false
-	g.monsterTurnState.resetPasses()
 	g.clearTransientCombatState()
 }
 
@@ -2608,7 +2602,7 @@ func (g *MMGame) refreshMonsterAIState() {
 		m.BossDormant = evasive && m.EvadeRadiusTiles == 0
 		// Bind live scope for actors imported directly by world loading too.
 		g.stampMonsterHome(g.world, m)
-		m.BossAggro = m.IsBoss() && m.AggroWholeMap && !m.BossDormant && !m.BossEvasive && !m.BossWarded
+		m.RefreshBossAggro()
 	}
 
 	for _, m := range g.world.Monsters {
@@ -2621,7 +2615,6 @@ func (g *MMGame) refreshMonsterAIState() {
 			// bypass the movement freeze and strike a nearby bound ally.
 			m.AIFoe = nil
 			m.AITargetX, m.AITargetY = m.X, m.Y
-			m.BossAggro = false
 			g.combat.refreshPhaseShiftPlan(m) // an inert actor keeps no blink plan
 			continue
 		}
@@ -2794,12 +2787,7 @@ func (g *MMGame) handlePartyPortraitClick(idx int, focusModifier bool) bool {
 // exhausted, stunned, and KO members all contribute no action. The name stays
 // for callers that predate stun-aware actor eligibility.
 func (g *MMGame) partyAllExhausted() bool {
-	for i := range g.party.Members {
-		if g.canSelectChar(i) {
-			return false
-		}
-	}
-	return true
+	return g.firstEligiblePartyIndex() < 0
 }
 
 // firstEligiblePartyIndex returns the lowest party index of a character who
@@ -3040,7 +3028,7 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	}
 	if len(initial) == 0 || !initial[0] {
 		g.tickPartyClocks(true)
-		g.tickPartyBuffsTurn()
+		g.tickPartyBuffs(true)
 		g.advanceControlledMonsters(true)
 		g.advanceTrapLifetimes(true)
 		if w := g.GetCurrentWorld(); w != nil {
@@ -3053,8 +3041,9 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	tps := g.config.GetTPS()
 	// Poison/ignite consume the seconds this round represents and deal that many
 	// ticks, so a mode switch never changes a DoT's total. They advance ONE
-	// SECOND AT A TIME with the lethal sweep between ticks, exactly how RT
-	// resolves them (there the sweep runs every frame): a lump three-second hit
+	// SECOND AT A TIME, each kind followed by its own lethal sweep, as RT
+	// resolves them (burn ticks half a second off poison, and the sweep runs
+	// every frame): a lump three-second hit
 	// would let poison zero a member before burn ticked at all and hand the Lich
 	// Card a single cheat-death roll instead of one per lethal tick. DoTs tick
 	// regardless of stun, same as in RT.
@@ -3065,11 +3054,11 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	if len(initial) == 0 || !initial[0] {
 		for range config.CombatRoundSeconds {
 			for _, m := range g.party.Members {
-				m.TickPoisonTurn(tps, tps, g.absorbCelestialDamage)
+				m.TickPoison(tps, tps, g.absorbCelestialDamage)
 			}
 			g.sweepLethalDoTVictims()
 			for _, m := range g.party.Members {
-				m.TickBurnTurn(tps, tps, g.absorbCelestialDamage)
+				m.TickBurn(tps, tps, g.absorbCelestialDamage)
 			}
 			g.sweepLethalDoTVictims()
 		}
@@ -3104,14 +3093,9 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 			grantTurnBasedOpener(m)
 		}
 	}
-	if g.partyHinder.Slow.Active() {
-		keep := config.HinderKeepPercent()
-		for _, m := range g.party.Members {
-			if m.ActionsRemaining > 1 {
-				m.ActionsRemaining = max(1, m.ActionsRemaining*keep/100)
-				m.TBRoundActionFloor = min(m.TBRoundActionFloor, m.ActionsRemaining)
-			}
-		}
+	for _, m := range g.party.Members {
+		m.ActionsRemaining = g.slowedActions(m, m.ActionsRemaining)
+		m.TBRoundActionFloor = min(m.TBRoundActionFloor, m.ActionsRemaining)
 	}
 	if idx := g.firstEligiblePartyIndex(); idx >= 0 {
 		g.selectedChar = idx
@@ -3139,18 +3123,27 @@ func (g *MMGame) updatePartyClocks() {
 	g.party.UpdateWithMode(clock, g.absorbCelestialDamage)
 }
 
-func (g *MMGame) assignTurnBasedSpeedBonusActions() {
-	bonusActions := 0
+// tbBonusActionPool is the party's turn-based bonus-action pool before a tempo
+// buff: the best Speed tier among the heroes that act in the round plus the
+// monster cards' bonus (e.g. the Puma Card). actors counts those heroes; each
+// takes at most one bonus action.
+func (g *MMGame) tbBonusActionPool(acts func(*character.MMCharacter) bool) (pool, actors int) {
 	for _, m := range g.party.Members {
-		if m != nil && m.TBRoundActionFloor > 0 && m.CanUseCombatAction() {
-			if tier := m.SpeedBonusActionTier(); tier > bonusActions {
-				bonusActions = tier
-			}
+		if m != nil && acts(m) {
+			actors++
+			pool = max(pool, m.SpeedBonusActionTier())
 		}
 	}
-	// Monster cards (e.g. the Puma Card) add to the party's bonus-action pool,
-	// distributed to the fastest members alongside Speed bonuses.
-	bonusActions += g.cardBonusActions()
+	return pool + g.cardBonusActions(), actors
+}
+
+// creditedThisRound: the hero got its action floor at this turn's start.
+func creditedThisRound(m *character.MMCharacter) bool {
+	return m.TBRoundActionFloor > 0 && m.CanUseCombatAction()
+}
+
+func (g *MMGame) assignTurnBasedSpeedBonusActions() {
+	bonusActions, _ := g.tbBonusActionPool(creditedThisRound)
 	if b, ok := g.partyTempoBuff(); ok {
 		bonusActions += b.ExtraActions
 	}
@@ -3364,26 +3357,14 @@ func (g *MMGame) ensureSelectedCharCanAct() {
 }
 
 // commitWeaponAction is commitHeroAction specialized for
-// a weapon swing: flips NextTBAttackOffHand on the acting character BEFORE
+// a weapon swing: books the swing on the acting character's hands BEFORE
 // spending the slot (which may advance g.selectedChar to someone else), so a
 // Dual Wielding character's next swing - this turn (a Speed bonus action) or
-// next - hits with the OTHER weapon. A no-op flip for anyone without a weapon
-// in the off-hand, since attackSlotFor never reads the flag for them.
+// next - hits with the OTHER weapon.
 func (g *MMGame) commitWeaponAction() {
 	if idx := g.selectedChar; idx >= 0 && idx < len(g.party.Members) {
-		if m := g.party.Members[idx]; m != nil {
-			// TB does not gate swings on frame timers, but a swing must still
-			// carry its hand's real-time cooldown across a later Tab switch.
-			if g.turnBasedMode && g.combat != nil {
-				if g.combat.attackSlotFor(m) == items.SlotOffHand {
-					if cooldown := g.combat.OffHandWeaponCooldownFrames(m); cooldown > m.OffHandRTCooldown {
-						m.OffHandRTCooldown = cooldown
-					}
-				} else if cooldown := g.combat.WeaponCooldownFrames(m); cooldown > m.RTCooldown {
-					m.RTCooldown = cooldown
-				}
-			}
-			m.NextTBAttackOffHand = !m.NextTBAttackOffHand
+		if m := g.party.Members[idx]; m != nil && g.combat != nil {
+			g.combat.bookWeaponSwing(m)
 		}
 	}
 	g.commitHeroAction(g.selectedChar, 0)
@@ -3462,6 +3443,9 @@ func (g *MMGame) ToggleTurnBasedMode() {
 
 	// Snap all monsters to tile centers
 	g.snapMonstersToTileCenters()
+	for _, m := range g.world.Monsters {
+		m.DropFrameHolds()
+	}
 
 	// Input repeat timing is presentation-only, so a mode switch may reset
 	// it without changing either mode's combat economy.
@@ -3471,12 +3455,7 @@ func (g *MMGame) ToggleTurnBasedMode() {
 	if !g.turnBasedTurnSuspended {
 		// A first entry into TB starts a normal party turn. A return from RT
 		// deliberately does not: its slots/current turn were left intact.
-		g.currentTurn = 0
-		g.partyActionsUsed = 0
-		g.partyPenaltyFreeActionsUsed = 0
-		g.monsterTurnResolved = false
-		g.turnBasedExtraMonsterAction = false
-		g.monsterTurnState.resetPasses()
+		g.resetTurnBasedRound()
 		g.startPartyTurn(true)
 	}
 	g.turnBasedTurnSuspended = false
@@ -3613,13 +3592,7 @@ func monsterInAttackTransit(m *monster.Monster3D) bool {
 }
 
 func clearMonsterAttackPost(m *monster.Monster3D) {
-	if m == nil {
-		return
-	}
-	m.AttackPost = false
-	m.AttackPostTargetID = ""
-	m.AttackPostSince = 0
-	m.AttackTransit = false
+	monsterAttackPostState{}.apply(m)
 }
 
 // syncMonsterAttackPost derives an existing holder's logical claim from its
@@ -3640,12 +3613,7 @@ func (g *MMGame) tryClaimMonsterAttackPost(m *monster.Monster3D) bool {
 	if !open {
 		return false
 	}
-	if !m.AttackPost || m.AttackPostTargetID != targetID {
-		m.AttackPost = true
-		m.AttackPostTargetID = targetID
-		m.AttackPostSince = g.frameCount
-	}
-	m.AttackTransit = false
+	monsterAttackPostOf(m).claimed(targetID, g.frameCount).apply(m)
 	g.applyMonsterCollisionType(m.ID, desiredMonsterCollisionType(m))
 	return true
 }

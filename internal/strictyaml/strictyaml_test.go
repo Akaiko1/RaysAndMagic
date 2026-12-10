@@ -77,3 +77,46 @@ func TestDecodeNodeResolvesAliasValues(t *testing.T) {
 		t.Fatalf("anchor entry = %+v", got)
 	}
 }
+
+type completeView struct {
+	Turn  float64          `yaml:"turn"`
+	Tint  float64          `yaml:"tint,omitempty"`
+	Table map[string]entry `yaml:"table"`
+}
+
+type completeSettings struct {
+	On      bool         `yaml:"on"`
+	View    completeView `yaml:"view"`
+	Copy    completeView `yaml:"copy,omitempty"`
+	Catalog keyedCatalog `yaml:"catalog"`
+	Hidden  int          `yaml:"-"`
+}
+
+// A settings file sets every declared key; zero and false are values, an
+// absent key is an error naming its path.
+func TestDecodeCompleteRules(t *testing.T) {
+	for _, tc := range []struct{ name, doc, wantErr string }{
+		{"every key, zero values", "on: false\nview: {turn: 0, table: {}}\ncatalog: {entries: {}}\n", ""},
+		{"omitempty key may be absent", "on: true\nview: {turn: 1, table: {a: {name: a}}}\ncatalog: {entries: {}}\n", ""},
+		{"missing top-level bool", "view: {turn: 0, table: {}}\ncatalog: {entries: {}}\n", "on is missing"},
+		{"key without a value", "on:\nview: {turn: 0, table: {}}\ncatalog: {entries: {}}\n", "on has no value"},
+		{"tilde is no value", "on: true\nview: {turn: ~, table: {}}\ncatalog: {entries: {}}\n", "view.turn has no value"},
+		{"omitempty key may be null", "on: true\nview: {turn: 1, tint: ~, table: {}}\ncatalog: {entries: {}}\n", ""},
+		{"missing nested key", "on: true\nview: {table: {}}\ncatalog: {entries: {}}\n", "view.turn is missing"},
+		{"missing block", "on: true\ncatalog: {entries: {}}\n", "view is missing"},
+		{"merged keys count", "on: true\nview: &v {turn: 1, table: {}}\ncopy: {<<: *v}\ncatalog: {entries: {}}\n", ""},
+		{"present optional block is complete", "on: true\nview: {turn: 1, table: {}}\ncopy: {table: {}}\ncatalog: {entries: {}}\n", "copy.turn is missing"},
+		{"unknown key still fails", "on: true\nview: {turn: 0, table: {}, tunr: 1}\ncatalog: {entries: {}}\n", "tunr"},
+		{"empty document", "", "on is missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := DecodeComplete([]byte(tc.doc), &completeSettings{})
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("error %v, want one naming %q", err, tc.wantErr)
+			}
+		})
+	}
+}

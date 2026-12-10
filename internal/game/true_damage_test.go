@@ -73,6 +73,64 @@ func TestPartyMitigation_ResistanceAppliesToBothFlatOnlyToNormal(t *testing.T) {
 	}
 }
 
+// A hazard of two schools is one hit: each share meets its own resistance,
+// and the flat defenses answer the whole hit once.
+func TestPartyMitigation_TwoSchoolHitTakesFlatOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, second string
+		flat, want   int
+	}{
+		{"one school", "", 10, 90},
+		{"two schools", "air", 10, 90},
+		{"flat beyond one share", "air", 60, 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := newTestCombatSystemWithConfig(t)
+			g := cs.game
+			ch := g.party.Members[0]
+			isolateTrueDamageMember(ch, 0)
+			ch.HitPoints, ch.MaxHitPoints = 1000, 1000
+			g.party.Members = []*character.MMCharacter{ch}
+			g.cardSlots = [MaxCardSlots]cardSlot{}
+			g.combatBuffs = []TimedCombatBuff{{InReduce: tc.flat}}
+			if ac := cs.CalculateTotalArmorClass(ch); ac != 0 {
+				t.Fatalf("fixture: hero keeps %d AC", ac)
+			}
+			for _, school := range []string{"fire", "air"} {
+				if r := g.schoolResistPct(ch, school); r != 0 {
+					t.Fatalf("fixture: hero resists %s by %d%%", school, r)
+				}
+			}
+			g.damageEnvironment(config.EnvironmentEffect{Name: "Plate row", Damage: 100, School: "fire", SecondarySchool: tc.second}, 1)
+			if lost := 1000 - ch.HitPoints; lost != tc.want {
+				t.Fatalf("hero lost %d HP, want %d", lost, tc.want)
+			}
+		})
+	}
+}
+
+// An area event strikes each hero once: a protector that a Sacrifice share
+// felled earlier in the same event is not struck again at its turn.
+func TestAreaHitSkipsHeroFelledEarlierInIt(t *testing.T) {
+	cs := newTestCombatSystemWithConfig(t)
+	g := cs.game
+	victim := g.party.Members[0]
+	isolateTrueDamageMember(victim, 0)
+	victim.HitPoints, victim.MaxHitPoints = 1000, 1000
+	protector := character.CreateCharacter("Protector", character.ClassPaladin, g.config)
+	protector.Skills[character.SkillSacrifice].Mastery = character.MasteryGrandMaster
+	protector.HitPoints, protector.MaxHitPoints = 1, 1000
+	g.party.Members = []*character.MMCharacter{victim, protector}
+	g.cardSlots = [MaxCardSlots]cardSlot{}
+	g.damageEnvironment(config.EnvironmentEffect{Name: "Hot ground", Damage: 100, School: "fire"}, 1)
+	if victim.HitPoints == 1000 {
+		t.Fatal("fixture: the hazard missed the first hero")
+	}
+	if n := countCombatLog(g, "Protector falls unconscious"); n != 1 || protector.HitPoints != 0 {
+		t.Fatalf("protector fell %d times (HP %d), want once", n, protector.HitPoints)
+	}
+}
+
 func TestMonsterTrueDamage_LandsThroughPartyDodgeButUsesResistance(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	member := cs.game.party.Members[0]
@@ -202,7 +260,7 @@ func TestPartyWeaponMasteryTrueDamage_InheritsWeaponElement(t *testing.T) {
 	if weapon == nil {
 		t.Fatal("Holy Mace definition missing")
 	}
-	wantTrue := int(character.MasteryGrandMaster) * MasteryWeaponTrueDamagePerTier
+	wantTrue := int(character.MasteryGrandMaster) * int(config.Skills().WeaponMastery.TrueDamagePerTier)
 	if trueDamage, _ := cs.weaponMasteryStrike(attacker, weapon); trueDamage != wantTrue {
 		t.Fatalf("GM mace mastery true damage = %d, want %d", trueDamage, wantTrue)
 	}
@@ -326,7 +384,7 @@ func TestChampionSpellUsesOnlySpellMasteryTrueDamage(t *testing.T) {
 	if !ok {
 		t.Fatalf("impossible tier: bad mastery %q", tier.Mastery)
 	}
-	wantTrue := int(mastery) * MasterySpellEffectPerLevel
+	wantTrue := int(mastery) * int(config.Skills().MagicMastery.EffectPerTier)
 	if projectile.TrueDamage != wantTrue || projectile.GrazesDodge {
 		t.Fatalf("champion spell riders: true=%d grazesDodge=%v, want spell true=%d and no dodge ignore",
 			projectile.TrueDamage, projectile.GrazesDodge, wantTrue)
@@ -334,13 +392,14 @@ func TestChampionSpellUsesOnlySpellMasteryTrueDamage(t *testing.T) {
 }
 
 // A Perfect Dodge takes the normal hit; true damage still lands, and a
-// Grandmaster's hit grazes through for WeaponGMDodgeGrazePct of its normal
-// damage, which meets the usual defenses. Riders never ride a dodged hit.
+// Grandmaster's hit grazes through for
+// weapon_mastery.grandmaster_dodge_graze_pct of its normal damage, which
+// meets the usual defenses. Riders never ride a dodged hit.
 // Both directions: a GM hero against a dodging monster, and a champion's GM hit
 // against a dodging hero.
 func TestGrandmasterHitGrazesThroughPerfectDodge(t *testing.T) {
 	const normal, trueDmg = 100, 20
-	graze := normal * character.WeaponGMDodgeGrazePct / 100
+	graze := normal * config.Skills().WeaponMastery.GrandmasterDodgeGrazePct / 100
 	t.Run("hero hits a dodging monster", func(t *testing.T) {
 		for _, tc := range []struct {
 			name   string
@@ -364,7 +423,7 @@ func TestGrandmasterHitGrazesThroughPerfectDodge(t *testing.T) {
 				target := mkTestMonster("Dodger", 1000)
 				target.PerfectDodge = 100
 				cs.ApplyDamageToMonster(target, normal, testWeapon(sword.Name), false)
-				want := tc.tiers * MasteryWeaponTrueDamagePerTier
+				want := tc.tiers * int(config.Skills().WeaponMastery.TrueDamagePerTier)
 				if tc.grazes {
 					want += graze
 				}

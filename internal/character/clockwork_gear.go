@@ -20,6 +20,30 @@ type ClockworkGearState struct {
 	// Debts: damage put off to come due later (Debtor's Ledger, the Old
 	// Tally Card), each share on its own clock.
 	Debts []HeroDebt `json:"debts,omitempty"`
+	// WakeUp: the Alarm Sentry Card's call in this fight; between fights it
+	// watches for the next one.
+	WakeUp WakeUpState `json:"wake_up,omitempty"`
+}
+
+// WakeUpState is how far a hero's once-a-fight Wake-Up Call has gone.
+type WakeUpState int
+
+const (
+	WakeUpIdle    WakeUpState = iota // not seen at or above the threshold (this fight, or now between fights)
+	WakeUpArmed                      // seen there: dropping below calls
+	WakeUpPending                    // called: waits until the hero can act on it (see updateWakeUpCalls)
+	WakeUpSpent                      // answered this fight
+)
+
+// Watching: no call is made yet, so HP readings still move the state.
+func (s WakeUpState) Watching() bool { return s == WakeUpIdle || s == WakeUpArmed }
+
+// Renew starts a new fight's watch: a made or answered call is forgotten, an
+// armed one stands (it was watched before this fight's first blow).
+func (s *WakeUpState) Renew() {
+	if *s != WakeUpArmed {
+		*s = WakeUpIdle
+	}
 }
 
 // HeroDebt is one share of a hero's damage that comes due when its clock
@@ -96,8 +120,8 @@ func DebtTotal(debts []HeroDebt) int {
 
 // LeaveParty closes the fight clocks of a hero leaving the active party and
 // returns what the hero owes, all due at once: nothing armed in one fight
-// (a debt, the pendulum, the opener, the rewind's round snapshot) fires in
-// another. Only the rewind cooldown keeps its time.
+// (a debt, the pendulum, the opener, the wake-up call, the rewind's round
+// snapshot) fires in another. Only the rewind cooldown keeps its time.
 func (s *ClockworkGearState) LeaveParty() []HeroDebt {
 	owed := s.Debts
 	*s = ClockworkGearState{RewindCD: s.RewindCD}
@@ -107,7 +131,7 @@ func (s *ClockworkGearState) LeaveParty() []HeroDebt {
 // HasFightState reports whether LeaveParty has anything to close: a field
 // other than the rewind cooldown is set.
 func (s *ClockworkGearState) HasFightState() bool {
-	return len(s.Debts) > 0 || s.QuickDraw || s.RewindHP != 0 ||
+	return len(s.Debts) > 0 || s.QuickDraw || s.RewindHP != 0 || s.WakeUp != WakeUpIdle ||
 		s.Pendulum != (status.DualClock{}) || s.RewindRound != (status.DualClock{})
 }
 

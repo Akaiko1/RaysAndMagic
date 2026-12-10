@@ -95,8 +95,30 @@ var (
 			return []string{uitext.Text("item.card_lowest_hp_guard", d.CardLowestHPGuardPct)}
 		},
 	}
+	CardTinder = CardRule{
+		Fields:   "card_tinder_pct, card_tinder_cap_pct",
+		Strength: func(d *ItemDefinitionConfig) int { return d.CardTinderPct },
+		Copy: func(dst, src *ItemDefinitionConfig) {
+			dst.CardTinderPct, dst.CardTinderCapPct = src.CardTinderPct, src.CardTinderCapPct
+		},
+		Validate: func(d *ItemDefinitionConfig) bool {
+			return validPercent(d.CardTinderPct) && validPercent(d.CardTinderCapPct) && d.CardTinderCapPct%d.CardTinderPct == 0
+		},
+		Lines: func(d *ItemDefinitionConfig) []string {
+			return []string{uitext.Text("item.card_tinder", d.CardTinderPct, d.CardTinderCapPct)}
+		},
+	}
+	CardWakeUp = CardRule{
+		Fields:   "card_wake_up_hp_pct",
+		Strength: func(d *ItemDefinitionConfig) int { return d.CardWakeUpHPPct },
+		Copy:     func(dst, src *ItemDefinitionConfig) { dst.CardWakeUpHPPct = src.CardWakeUpHPPct },
+		Validate: func(d *ItemDefinitionConfig) bool { return d.CardWakeUpHPPct >= 1 && d.CardWakeUpHPPct <= 99 },
+		Lines: func(d *ItemDefinitionConfig) []string {
+			return []string{uitext.Text("item.card_wake_up", d.CardWakeUpHPPct)}
+		},
+	}
 	// CardRules lists every non-stacking card rule in text order.
-	CardRules = []CardRule{CardWildfire, CardOverflow, CardCrumbling, CardStormReversal, CardKnockoutDebt, CardLowestHPGuard}
+	CardRules = []CardRule{CardWildfire, CardOverflow, CardCrumbling, CardTinder, CardStormReversal, CardKnockoutDebt, CardLowestHPGuard, CardWakeUp}
 )
 
 // authors reports whether d sets any field of the rule.
@@ -133,13 +155,23 @@ func (d *ItemDefinitionConfig) validateCardRules() error {
 // CrumblingArmorCapPercent is the highest erosion cap any card authors, 0
 // when none does: the bound saved erosion is repaired against.
 func CrumblingArmorCapPercent() int {
-	capPercent := 0
+	return highestCardValue(func(d *ItemDefinitionConfig) int { return d.CardCrumbleCapPct })
+}
+
+// TinderCapPercent is the highest tinder cap any card authors, 0 when none
+// does: the bound saved tinder is repaired against.
+func TinderCapPercent() int {
+	return highestCardValue(func(d *ItemDefinitionConfig) int { return d.CardTinderCapPct })
+}
+
+func highestCardValue(get func(*ItemDefinitionConfig) int) int {
+	highest := 0
 	if GlobalItems != nil {
 		for _, d := range GlobalItems.Items {
-			capPercent = max(capPercent, d.CardCrumbleCapPct)
+			highest = max(highest, get(d))
 		}
 	}
-	return capPercent
+	return highest
 }
 
 func validPercent(value int) bool { return value >= 1 && value <= 100 }

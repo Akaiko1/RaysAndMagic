@@ -22,6 +22,8 @@ func TestCardRulesValidation(t *testing.T) {
 		{"rule field without its strength", func(d *ItemDefinitionConfig) { d.CardOverflowCapPct = 50 }, false},
 		{"knockout debt with no uses a fight", func(d *ItemDefinitionConfig) { d.CardKnockoutDebtRounds = 2 }, false},
 		{"rule on a non-card", func(d *ItemDefinitionConfig) { d.Type = "trinket" }, false},
+		{"tinder cap of whole stacks", func(d *ItemDefinitionConfig) { d.CardTinderPct, d.CardTinderCapPct = 5, 25 }, true},
+		{"tinder cap no stack reaches", func(d *ItemDefinitionConfig) { d.CardTinderPct, d.CardTinderCapPct = 6, 25 }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := *GlobalItems.Items["solstice_aureth_card"]

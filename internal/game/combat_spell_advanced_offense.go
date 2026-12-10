@@ -18,7 +18,7 @@ import (
 // victim in the forward cone; an ineligible monster in front never shadows a
 // valid target. Range and walls are checked even for explicit targeting.
 func (cs *CombatSystem) advancedSpellTarget(radius, coneDegrees float64, eligible func(*monster.Monster3D) bool) *monster.Monster3D {
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	var result *monster.Monster3D
 	best := radius
 	for _, m := range cs.game.world.Monsters {
@@ -51,6 +51,8 @@ func (cs *CombatSystem) inPartyCone(x, y, tx, ty, coneDegrees float64) bool {
 	return math.Cos(math.Atan2(ty-y, tx-x)-cs.partyAttackAngle()) >= math.Cos(coneDegrees*math.Pi/360)
 }
 
+// advancedSpellVictim: a spell that seeks enemies - a control wave, a targeted
+// fan, an aimed curse - never takes the party's own, a fish or the caravan.
 func advancedSpellVictim(m *monster.Monster3D) bool {
 	return m != nil && m.IsAlive() && !m.IsDamageInvulnerable() && !m.IsPartyControlled() && !m.IsFish() && !m.IsCaravan()
 }
@@ -62,7 +64,7 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 	}
 	tier := casterSpellMasteryTier(caster, def)
 	frames, turns := config.EffectClock(def.DurationSeconds(tier), cs.game.config.GetTPS())
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	radius := a.RadiusTiles * cs.game.config.GetTileSize()
 	area := areaReach{x: x, y: y, radius: radius}
 	changed := false
@@ -81,7 +83,7 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 		if a.Kind == config.MechanicBerserk {
 			m.Berserk.ArmFrames(frames, cs.game.config.GetTPS())
 			m.WasAttacked = true
-			m.BeginPlayerEngagement()
+			m.JoinPlayerFight()
 			cs.refreshMonsterAITarget(m)
 			cs.game.startMonsterSpellVisual(def, m)
 		} else {
@@ -96,8 +98,7 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logMonsterName(m), logSchoolWord(a.DamageSchool, def.Name))
 				cs.advancedSpellDamage(id, def, caster, m, instakillSear)
 			default:
-				m.HitPoints = 0
-				cs.markMonsterHit(m)
+				cs.slayOutright(m)
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.destroys", logSlot, logSlot), logSchoolWord(a.DamageSchool, def.Name), logMonsterName(m))
 				cs.finishMonsterKillImmediately(m)
 			}
@@ -178,7 +179,7 @@ func (cs *CombatSystem) spawnAreaTargetFlight(def spells.SpellDefinition, target
 		return
 	}
 	rays := authored.Graphics.TargetFlights
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	tx, ty := cs.monsterVisualPos(target)
 	distance := math.Hypot(target.X-x, target.Y-y)
 	if distance <= 0 {
@@ -221,16 +222,16 @@ func (cs *CombatSystem) spawnAreaTargetFlight(def spells.SpellDefinition, target
 // value is HP lost; the log shows the resolved packet, which can exceed HP
 // lost on an overkill.
 func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, m *monster.Monster3D, outcome instakillOutcome) int {
+	if !m.IsAlive() {
+		return 0 // an earlier ray's kill, or its Wildfire, got there first
+	}
 	_, _, total := cs.CalculateSpellDamage(id, caster)
 	attack := cs.partySpellAttack(caster, string(id), cs.spellDamageParts(id, caster, total), false)
 	if outcome == instakillSear {
 		attack = withInstakillSear(attack, m)
 	}
-	before := m.HitPoints
-	if _, landed := cs.landPartyHit(m, partyBlow{attack: attack, name: def.Name, school: def.DamageType()}); !landed {
-		return 0
-	}
-	return max(0, before-max(0, m.HitPoints))
+	hit, _ := cs.landPartyHit(m, partyBlow{attack: attack, name: def.Name, school: def.DamageType()})
+	return hit.HPLost
 }
 
 // applyAdvancedSpellImpact runs only after a successful player projectile hit.
@@ -266,7 +267,7 @@ func (cs *CombatSystem) castShrapmetal(id spells.SpellID, def spells.SpellDefini
 		return castRejected
 	}
 	a := def.Mechanic
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	count := a.Projectiles(casterSpellMasteryTier(caster, def))
 	budget := &spellVolleyHitBudget{limit: a.MaxHitsPerTarget, hits: make(map[*monster.Monster3D]int)}
 	distance := physics.RangeTiles * cs.game.config.GetTileSize()

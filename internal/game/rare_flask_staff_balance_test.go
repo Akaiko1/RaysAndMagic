@@ -40,7 +40,7 @@ func TestRareBalanceFlaskMasteryDamageAndBurn(t *testing.T) {
 						t.Fatal("flask did not launch")
 					}
 					p := &g.flasks[0]
-					wantDamage := d.Flask.Damage[tier] + c.GetEffectiveIntellect()/character.BombThrowingIntellectDivisor
+					wantDamage := d.Flask.Damage[tier] + c.GetEffectiveIntellect()/config.Skills().BombThrowing.IntellectDivisor
 					burnSeconds := d.Flask.BurnSeconds[tier]
 					if p.Damage != wantDamage || p.BurnFrames != burnSeconds*g.config.GetTPS() {
 						t.Fatalf("launch damage/burn=%d/%d, expected %d/%d", p.Damage, p.BurnFrames, wantDamage, burnSeconds*g.config.GetTPS())

@@ -55,8 +55,8 @@ func TestSpellResistPierceBranchesOnTheCastersSchool(t *testing.T) {
 	body := &character.MMCharacter{MagicSchools: map[character.MagicSchoolID]*character.MagicSkill{
 		character.MagicSchoolBody: {Mastery: character.MasteryGrandMaster},
 	}}
-	if got := cs.spellResistPierce(body, string(def.ID)); got != SelfMagicGMResistPiercePct {
-		t.Fatalf("a Body GM got %d%% pierce, want %d%%", got, SelfMagicGMResistPiercePct)
+	if got := cs.spellResistPierce(body, string(def.ID)); got != config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce {
+		t.Fatalf("a Body GM got %d%% pierce, want %d%%", got, config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce)
 	}
 }
 
@@ -83,7 +83,7 @@ func TestSchoolsOnlySpellStillScoresMastery(t *testing.T) {
 	}}
 
 	// Mastery bonus: +5 per tier, from the school the caster actually holds.
-	wantBonus := int(character.MasteryGrandMaster) * MasterySpellEffectPerLevel
+	wantBonus := int(character.MasteryGrandMaster) * int(config.Skills().MagicMastery.EffectPerTier)
 	if got := cs.spellMasteryBonus(air, def.ID); got != wantBonus {
 		t.Errorf("mastery bonus = %d, want %d", got, wantBonus)
 	}

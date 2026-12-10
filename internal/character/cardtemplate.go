@@ -400,13 +400,13 @@ func ArmorInteractionLines(sec *CardSection, damageType string, shares []DamageS
 	for _, name := range schools {
 		school, err := damagecalc.ParseType(name)
 		if name == "" || (err == nil && school == damagecalc.Physical) {
-			sec.AddDetail("%s", uitext.Text("armor.physical_reduction", config.ArmorPhysicalMitigationCap))
+			sec.AddDetail("%s", uitext.Text("armor.physical_reduction", config.Balance().Combat.Armor.PhysicalCapPct))
 			if isRanged {
 				sec.AddDetail("%s", ArmorPierceShotsLine())
 			}
 			continue
 		}
-		sec.AddDetail("%s", uitext.Text("armor.elemental_reduction", config.ArmorElementalMitigationCap, config.TitleWords(name)))
+		sec.AddDetail("%s", uitext.Text("armor.elemental_reduction", config.Balance().Combat.Armor.ElementalCapPct, config.TitleWords(name)))
 	}
 	if hasTrueDmg {
 		school := config.TitleWords(dt)
@@ -435,7 +435,7 @@ func FilteredItemEffectLines(def *config.ItemDefinitionConfig) []string {
 // WeaponStrikeFormulaLine describes the split after all Normal formula terms
 // have been summed. True damage, crits and outgoing buffs are separate stages.
 func WeaponStrikeFormulaLine(def *config.WeaponDefinitionConfig) string {
-	if strikes := WeaponStrikeCount(def); strikes > 1 {
+	if strikes := def.StrikeCount(); strikes > 1 {
 		return uitext.Text("weapon.split_damage", strikes)
 	}
 	return ""
@@ -480,12 +480,12 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 	}
 	switch {
 	case def.PartyAoeRadiusTiles > 0 || def.MapWide:
-		add(SpellRuleDamage, uitext.Text("spell.area_mitigation", config.ArmorElementalMitigationCap, school))
+		add(SpellRuleDamage, uitext.Text("spell.area_mitigation", config.Balance().Combat.Armor.ElementalCapPct, school))
 		if !def.SparesParty {
 			add(SpellRuleDamage, uitext.Text("spell.self_mitigation", school))
 		}
 		if MagicSchoolID(def.School).IsElemental() {
-			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", ElementalMasteryPiercePct(0), ElementalMasteryPiercePct(3), school))
+			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", config.Skills().ElementalMastery.PiercePct.At(0), config.Skills().ElementalMastery.PiercePct.At(3), school))
 		}
 		add(SpellRuleCritical, uitext.Text("spell.no_critical"))
 	case def.DealsNoDamage:
@@ -495,25 +495,25 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 			add(SpellRuleGeneral, uitext.Text("spell.no_damage"))
 		}
 	case def.IsProjectile || def.ZoneRadiusTiles > 0:
-		cap := config.ArmorElementalMitigationCap
-		physical := def.DamageType() == "physical"
+		cap := config.Balance().Combat.Armor.ElementalCapPct
+		physical := def.DamageType() == damagecalc.Physical.String()
 		if physical {
-			cap = config.ArmorPhysicalMitigationCap
+			cap = config.Balance().Combat.Armor.PhysicalCapPct
 		}
 		add(SpellRuleDamage, uitext.Text("armor.elemental_reduction", cap, school))
 		if physical && def.IsProjectile {
 			add(SpellRuleDamage, ArmorPierceShotsLine()) // every physical projectile pierces alike
 		}
 		if MagicSchoolID(def.School).IsElemental() {
-			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", ElementalMasteryPiercePct(0), ElementalMasteryPiercePct(3), school))
+			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", config.Skills().ElementalMastery.PiercePct.At(0), config.Skills().ElementalMastery.PiercePct.At(3), school))
 			// A spell whose damage is an authored per-tier ladder gets no mastery
 			// add-ons at all - the ladder IS the payload (same exclusion Inferno
 			// earns through mastery_damage_per_tier), so no GM true-damage split.
 			if len(def.DamageByMastery) != 4 {
-				add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_grandmaster_damage", magicSchool, int(MasteryGrandMaster)*MasterySpellEffectPerLevel, school))
+				add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_grandmaster_damage", magicSchool, config.Skills().MagicMastery.EffectPerTier.At(int(MasteryGrandMaster)), school))
 			}
 		} else {
-			add(SpellRuleMasteryPolicy, uitext.Text("spell.self_grandmaster_pierce", magicSchool, SelfMagicGMResistPiercePct, school))
+			add(SpellRuleMasteryPolicy, uitext.Text("spell.self_grandmaster_pierce", magicSchool, config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce, school))
 		}
 	}
 	if def.AoeRadiusTiles > 0 {

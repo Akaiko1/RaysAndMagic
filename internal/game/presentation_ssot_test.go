@@ -51,8 +51,8 @@ func TestStatDescriptions_QuoteRealConstants(t *testing.T) {
 	if !strings.Contains(intDesc, fmt.Sprintf("Intellect/%d", spells.SpellIntellectDivisor)) {
 		t.Errorf("intellect description must quote spell divisor %d: %s", spells.SpellIntellectDivisor, intDesc)
 	}
-	if !strings.Contains(intDesc, fmt.Sprintf("/%d", character.TrapStatScalingDivisor)) {
-		t.Errorf("intellect description must quote trap divisor %d: %s", character.TrapStatScalingDivisor, intDesc)
+	if !strings.Contains(intDesc, fmt.Sprintf("/%d", config.Skills().Trapper.StatScalingDivisor)) {
+		t.Errorf("intellect description must quote trap divisor %d: %s", config.Skills().Trapper.StatScalingDivisor, intDesc)
 	}
 	persDesc := character.StatDescription("personality")
 	if !strings.Contains(persDesc, fmt.Sprintf("Personality/%d", spells.HealingPersonalityDivisor)) {

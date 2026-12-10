@@ -26,9 +26,7 @@ func (g *MMGame) elementalDamageBuff(parts damagecalc.Parts, school string) dama
 			pct = b.OutPercent
 		}
 	}
-	parts.Normal += parts.Normal * pct / 100
-	parts.True += parts.True * pct / 100
-	return parts
+	return parts.Amplified(pct)
 }
 
 // elementalBuffGain is elementalBuffPacket on a copy of packet, with what the

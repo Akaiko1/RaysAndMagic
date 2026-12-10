@@ -25,7 +25,7 @@ func TestDervishPackLevelAndVacancies(t *testing.T) {
 							g, _, w := packSlotTestGame(t, active)
 							g.turnBasedMode = tb
 							g.party = &character.Party{Members: []*character.MMCharacter{{Level: level}}}
-							g.config.DayNight.Packs[0] = config.DayNightPackConfig{Map: "pack_test", DayMonsters: []config.PackMemberConfig{{Monster: "desert_dervish", Count: 5, MinPartyLevel: 20, QuestProgress: true}}, NightMonster: "mummy", Count: 5, MinPlayerDistTiles: .5}
+							g.config.DayNight.Packs[0] = config.DayNightPackConfig{Map: "pack_test", DayMonsters: []config.PackMemberConfig{{Monster: "desert_dervish", Count: 5, MinPartyLevel: 20, QuestProgress: true}}, NightMonster: "mummy", Count: 5, MinPlayerDistTiles: new(.5)}
 							for i := 0; i < vacancies; i++ {
 								w.Monsters[i].HitPoints = 0
 							}
@@ -181,7 +181,7 @@ func TestMirageSaltCombinedBuff(t *testing.T) {
 				g.startPartyTurn()
 			} else {
 				for i := 0; i < 10; i++ {
-					g.tickCombatBuffs()
+					g.tickPartyBuffsFrame()
 				}
 			}
 			if g.combatBuffDodgePct() != 0 || g.combatBuffSchoolResistPct(school) != 0 {

@@ -144,8 +144,8 @@ func validateAlchemyConfig(c *AlchemyConfig) error {
 		if d == nil || !d.CraftedOnly || d.Value != 1 || d.Type != "consumable" {
 			return fmt.Errorf("recipe %q: output must be a value-1 crafted consumable", r.Key)
 		}
-		if r.Family != "common" && r.Family != "protective" && r.Family != "empowering" && r.Family != "revival" {
-			return fmt.Errorf("recipe %q: unknown family", r.Key)
+		if !HasAlchemyFamily(r.Family) {
+			return fmt.Errorf("recipe %q: family %q has no yield in %s alchemy.yield", r.Key, r.Family, SkillsPath)
 		}
 		if len(r.Ingredients) == 0 {
 			return fmt.Errorf("recipe %q: no ingredients", r.Key)

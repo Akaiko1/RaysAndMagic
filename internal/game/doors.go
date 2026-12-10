@@ -51,8 +51,7 @@ func (g *MMGame) doorPose(npcX, npcY float64) (x, y, yaw float64, ok bool) {
 		return 0, 0, 0, false
 	}
 	ts := float64(g.config.GetTileSize())
-	cx := (math.Floor(npcX/ts) + 0.5) * ts
-	cy := (math.Floor(npcY/ts) + 0.5) * ts
+	cx, cy := TileCenter(npcX, ts), TileCenter(npcY, ts)
 	solid := func(dx, dy float64) bool {
 		return world.GlobalTileManager.IsSolid(w.GetTileAt(cx+dx*ts, cy+dy*ts))
 	}

@@ -65,8 +65,8 @@ func TestApplyLevelUpOption_BodybuildingRefreshesMaxHP(t *testing.T) {
 		choice:    config.LevelUpChoice{Type: "weapon_mastery"},
 		skillType: character.SkillBodybuilding,
 	})
-	if got := member.MaxHitPoints - before; got != character.BodybuildingHPPerTier {
-		t.Errorf("Max HP delta after Bodybuilding upgrade = %d, want %d", got, character.BodybuildingHPPerTier)
+	if got := member.MaxHitPoints - before; got != int(config.Skills().Bodybuilding.HPPerTier) {
+		t.Errorf("Max HP delta after Bodybuilding upgrade = %d, want %d", got, int(config.Skills().Bodybuilding.HPPerTier))
 	}
 }
 

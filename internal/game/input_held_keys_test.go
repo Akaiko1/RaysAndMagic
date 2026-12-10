@@ -134,7 +134,7 @@ func TestInputHandlerHeldKeysThroughSeam(t *testing.T) {
 			}
 			g, _ := rareClassGame(t, character.ClassKnight, false)
 			walk, run := step(ebiten.KeyW), step(ebiten.KeyShiftLeft, ebiten.KeyW)
-			if walk == 0 || math.Abs(run/walk-g.config.GetRunMultiplier()) > 1e-6 {
+			if walk == 0 || math.Abs(run/walk-g.config.Movement.RunMultiplier) > 1e-6 {
 				t.Fatalf("walk=%.4f run=%.4f", walk, run)
 			}
 		})

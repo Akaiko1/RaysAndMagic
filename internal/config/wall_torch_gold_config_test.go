@@ -2,21 +2,13 @@ package config
 
 import (
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// The torch and gold settings name the key that is wrong, and the defaults
-// and the shipped config.yaml load.
+// The torch and gold settings name the key that is wrong.
 func TestWallTorchAndGoldSettings(t *testing.T) {
-	if err := DefaultWallTorchRenderConfig().Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if err := DefaultGoldReflectionRenderConfig().Validate(); err != nil {
-		t.Fatal(err)
-	}
+	shipped := shippedConfig(t).Graphics
 	torch := []struct {
 		key    string
 		change func(*WallTorchRenderConfig)
@@ -38,7 +30,7 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 		{"spark", func(c *WallTorchRenderConfig) { c.Spark[1] = -3 }},
 	}
 	for _, tt := range torch {
-		c := DefaultWallTorchRenderConfig()
+		c := shipped.WallTorches
 		tt.change(&c)
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "graphics.wall_torches."+tt.key) {
 			t.Fatalf("%+v: error %v, want one naming %s", c, err, tt.key)
@@ -63,15 +55,7 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 		}
 	}
 
-	if _, err := LoadConfig("../../config.yaml"); err != nil {
-		t.Fatal(err)
-	}
-
 	// A wrong value in the file is reported with the file and the key.
-	shipped, err := os.ReadFile("../../config.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tt := range []struct{ good, bad, key string }{
 		{"body_tiles: 12", "body_tiles: 0", "graphics.wall_torches.body_tiles"},
 		{"tiles_per_pass: 1.5", "tiles_per_pass: 0", "graphics.gold_reflection.tiles_per_pass"},
@@ -85,48 +69,17 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 		{"paint_black: 0.10", "paint_black: 0.95", "graphics.gold_reflection.paint_black"},
 		{"glint: 0.10", "glint: 2", "graphics.gold_reflection.glint"},
 		{"[0.40, 0.52]", "[0.52, 0.40]", "graphics.gold_reflection.metal_green_red"},
+		{"run_multiplier: 2.0", "run_multiplier: 1.0", "movement.run_multiplier"},
+		{"  tps: 120", "  tps: 0", "engine.tps"},
+		{"days_per_week: 7", "days_per_week: 0", "day_night.days_per_week"},
+		{"pack_min_player_dist_tiles: 8", "pack_min_player_dist_tiles: 0", "day_night.pack_min_player_dist_tiles"},
+		{"dissolve_pixel_size: 4", "dissolve_pixel_size: 0", "camping.dissolve_pixel_size"},
+		{"hold_seconds: 2.5", "hold_seconds: 0", "camping.hold_seconds"},
 	} {
-		if !strings.Contains(string(shipped), tt.good) {
-			t.Fatalf("config.yaml no longer has %q", tt.good)
-		}
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte(strings.Replace(string(shipped), tt.good, tt.bad, 1)), 0600); err != nil {
-			t.Fatal(err)
-		}
+		path := configVariant(t, tt.good, tt.bad)
 		if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tt.key) {
 			t.Fatalf("%s: error %v, want the file and %s", tt.bad, err, tt.key)
 		}
-	}
-}
-
-// Without the cross flip keys, config.yaml keeps the default turn.
-func TestStandeeCrossFlipDefaults(t *testing.T) {
-	shipped, err := os.ReadFile("../../config.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var kept []string
-	dropped := 0
-	for _, line := range strings.Split(string(shipped), "\n") {
-		if strings.Contains(line, " cross_flip_blend_deg:") || strings.Contains(line, " cross_flip_seconds:") {
-			dropped++
-			continue
-		}
-		kept = append(kept, line)
-	}
-	if dropped != 2 {
-		t.Fatalf("config.yaml sets %d of the two cross flip keys", dropped)
-	}
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := LoadConfig(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := cfg.Graphics.Standee; got.CrossFlipBlendDeg != DefaultStandeeCrossFlipBlendDeg || got.CrossFlipSeconds != DefaultStandeeCrossFlipSeconds {
-		t.Fatalf("without the keys the turn is %v deg, %v s; want %v, %v", got.CrossFlipBlendDeg, got.CrossFlipSeconds, DefaultStandeeCrossFlipBlendDeg, DefaultStandeeCrossFlipSeconds)
 	}
 }
 

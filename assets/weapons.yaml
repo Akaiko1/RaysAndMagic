@@ -1379,7 +1379,7 @@ weapons:
     bonus_stat_secondary: "Speed"
     crit_chance: 20
     cooldown_multiplier: 0.55
-    double_strike: true   # a pair: each swing strikes twice at half damage
+    double_strike: true   # a pair: each swing splits into strikes
     rarity: "unique"
     value: 1500
     flavor: "Two fists, four knuckle-plates, one rhythm."

@@ -244,7 +244,7 @@ func buildWeaponComparisonLines(item, equipped items.Item, char *character.MMCha
 	oldDef, _, _ := config.WeaponDefOf(equipped)
 	nextDef, _, _ := config.WeaponDefOf(item)
 	if oldDef != nil && nextDef != nil {
-		oldCount, nextCount := character.WeaponStrikeCount(oldDef), character.WeaponStrikeCount(nextDef)
+		oldCount, nextCount := oldDef.StrikeCount(), nextDef.StrikeCount()
 		if oldCount != nextCount {
 			lines = append(lines, fmt.Sprintf("Strikes / attack: %d -> %d", oldCount, nextCount))
 		}

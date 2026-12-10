@@ -256,7 +256,7 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 			g.AddCombatMessage(uitext.Text("technique.refusal_no_benefit"))
 			return castRejected
 		}
-		b := TimedCombatBuff{ID: string(id), MasteryTier: tier, Charges: m.Charges(tier), DeferFirstTurnTick: g.turnBasedMode && m.Kind == config.MechanicHaste}
+		b := TimedCombatBuff{ID: string(id), MasteryTier: tier, Charges: m.Charges(tier)}
 		b.Clock.ArmFrames(frames, g.config.GetTPS())
 		if m.Kind == config.MechanicCelestialArmor {
 			b.Absorb = m.Power(tier)
@@ -443,7 +443,7 @@ func (cs *CombatSystem) magicWardBlockedEvent() bool {
 // Hostile spell and monster-owned elemental eligibility are classified here,
 // so direct hits, AoE packets and their control riders cannot diverge.
 func (cs *CombatSystem) magicWardBlocks(school string, hostileSpell, monsterOwned bool) bool {
-	if !hostileSpell && !(monsterOwned && normalizeDamageTypeStr(school) != "physical") {
+	if !hostileSpell && !(monsterOwned && normalizeDamageTypeStr(school) != monsterPkg.DamagePhysical.String()) {
 		return false
 	}
 	if cs.inPartyDamageEvent() && cs.magicWardDecision != 0 {

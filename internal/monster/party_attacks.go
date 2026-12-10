@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 
 	"gopkg.in/yaml.v3"
@@ -124,7 +125,7 @@ func (a PartyAttack) problems(boss bool) []string {
 	if a.FiredByAbility() {
 		add(a.Chance == 0, "a %s attack lands when its ability fires it; it takes no chance", a.Trigger)
 	} else {
-		add(a.Chance > 0 && a.Chance <= 1, "needs a chance in (0,1]")
+		add(a.Chance > 0 && config.IsProbability(a.Chance), "needs a chance in (0,1]")
 	}
 	add(a.DamagePercent > 0 && a.DamagePercent <= MaxAttackPercent, "needs damage_percent in 1..%d", MaxAttackPercent)
 	add(a.Riders.Authored(), "needs riders: true or false (whether the monster's on-hit riders ride it)")

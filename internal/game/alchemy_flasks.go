@@ -91,7 +91,7 @@ func (g *MMGame) equipFlask(idx int, key string) bool {
 	return true
 }
 func flaskDamage(c *character.MMCharacter, d *config.FlaskDefinition) int {
-	return config.TierValue(d.Damage, c.SkillTier(character.FlaskMasterySkill(d))) + c.GetEffectiveIntellect()/character.BombThrowingIntellectDivisor
+	return config.TierValue(d.Damage, c.SkillTier(character.FlaskMasterySkill(d))) + c.GetEffectiveIntellect()/config.Skills().BombThrowing.IntellectDivisor
 }
 
 func (g *MMGame) throwFlask(idx int, key string, announce bool) bool {

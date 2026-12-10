@@ -35,11 +35,11 @@ func turnBasedRegenSetup(t *testing.T) *MMGame {
 }
 
 // TB SP regen through endPartyTurn: one payout every
-// config.RegenerationRounds rounds, skipped for unconscious and HP-0
+// tempo.regeneration.rounds rounds, skipped for unconscious and HP-0
 // members, capped at max, sized by effective Personality. Every member starts
 // at Personality 10 (regen 2) with SP 20/100.
 func TestTurnBasedRegenTable(t *testing.T) {
-	n := config.RegenerationRounds
+	n := config.Balance().Tempo.Regeneration.Rounds
 	all := func(sp int) func(int) int { return func(int) int { return sp } }
 	except := func(idx, sp, others int) func(int) int {
 		return func(i int) int {
@@ -94,8 +94,8 @@ func TestTurnBasedRegenTable(t *testing.T) {
 // other, so a switch can neither pay early nor pay twice.
 func TestModeSwitchRegenPeriodCarriesOver(t *testing.T) {
 	tps := config.GetTargetTPS()
-	period := config.RegenerationSeconds * tps
-	perRound := period / config.RegenerationRounds
+	period := config.Balance().Tempo.Regeneration.Seconds * tps
+	perRound := period / config.Balance().Tempo.Regeneration.Rounds
 	setup := func(t *testing.T) (*MMGame, *character.MMCharacter) {
 		g := turnBasedRegenSetup(t)
 		member := g.party.Members[0]
@@ -134,19 +134,19 @@ func TestModeSwitchRegenPeriodCarriesOver(t *testing.T) {
 	})
 	t.Run("TB then RT", func(t *testing.T) {
 		g, member := setup(t)
-		tb(g, config.RegenerationRounds-1)
+		tb(g, config.Balance().Tempo.Regeneration.Rounds-1)
 		paid(t, member, 0)
 		rt(g, perRound-1)
 		paid(t, member, 0)
 		rt(g, 1)
 		paid(t, member, 1)
-		tb(g, config.RegenerationRounds-1)
+		tb(g, config.Balance().Tempo.Regeneration.Rounds-1)
 		paid(t, member, 1)
 	})
 }
 
-// A fight slows SP regen only: RT every CombatSPRegenSeconds instead of the
-// regen interval, TB every CombatSPRegenRounds instead of the regen rounds.
+// A fight slows SP regen only: the tempo.combat_sp_regeneration pair in place
+// of the regeneration pair, in both clocks.
 // HP regen (Troll card) keeps its cadence, and the party out of a fight keeps
 // both. Every member regenerates 2 SP and 5% of 1000 HP per tick.
 func TestSPRegenSlowsWhileFighting(t *testing.T) {
@@ -156,12 +156,12 @@ func TestSPRegenSlowsWhileFighting(t *testing.T) {
 		tb, fighting          bool
 		steps, wantSP, wantHP int
 	}{
-		{"TB calm pays at the regen rounds", true, false, config.RegenerationRounds, 22, 550},
-		{"TB fight holds SP at the regen rounds", true, true, config.RegenerationRounds, 20, 550},
-		{"TB fight pays SP at the fight rounds", true, true, config.CombatSPRegenRounds, 22, 550},
-		{"RT calm pays at the regen interval", false, false, (config.RegenerationSeconds * config.GetTargetTPS()), 22, 550},
-		{"RT fight holds SP at the regen interval", false, true, (config.RegenerationSeconds * config.GetTargetTPS()), 20, 550},
-		{"RT fight pays SP at the fight interval", false, true, config.CombatSPRegenSeconds * tps, 22, 550},
+		{"TB calm pays at the regen rounds", true, false, config.Balance().Tempo.Regeneration.Rounds, 22, 550},
+		{"TB fight holds SP at the regen rounds", true, true, config.Balance().Tempo.Regeneration.Rounds, 20, 550},
+		{"TB fight pays SP at the fight rounds", true, true, config.Balance().Tempo.CombatSPRegeneration.Rounds, 22, 550},
+		{"RT calm pays at the regen interval", false, false, (config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS()), 22, 550},
+		{"RT fight holds SP at the regen interval", false, true, (config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS()), 20, 550},
+		{"RT fight pays SP at the fight interval", false, true, config.Balance().Tempo.CombatSPRegeneration.Seconds * tps, 22, 550},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := turnBasedRegenSetup(t)
@@ -195,7 +195,7 @@ func TestSPRegenSlowsWhileFighting(t *testing.T) {
 // period's length and keeps the time already spent, counted in each mode.
 func TestSPRegenPeriodFollowsTheFight(t *testing.T) {
 	tps := config.GetTargetTPS()
-	calm, fight := config.RegenerationSeconds*tps, config.CombatSPRegenSeconds*tps
+	calm, fight := config.Balance().Tempo.Regeneration.Seconds*tps, config.Balance().Tempo.CombatSPRegeneration.Seconds*tps
 	for _, tc := range []struct {
 		name            string
 		tb, startsFight bool
@@ -203,8 +203,8 @@ func TestSPRegenPeriodFollowsTheFight(t *testing.T) {
 	}{
 		{"RT fight starts mid-period", false, true, 100, fight - 100},
 		{"RT fight ends past the calm period", false, false, calm + 100, 1},
-		{"TB fight starts mid-period", true, true, 1, config.CombatSPRegenRounds - 1},
-		{"TB fight ends past the calm rounds", true, false, config.RegenerationRounds, 1},
+		{"TB fight starts mid-period", true, true, 1, config.Balance().Tempo.CombatSPRegeneration.Rounds - 1},
+		{"TB fight ends past the calm rounds", true, false, config.Balance().Tempo.Regeneration.Rounds, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := turnBasedRegenSetup(t)

@@ -1,6 +1,7 @@
 package game
 
 import (
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -54,7 +55,7 @@ type wildfireBurst struct {
 
 func (cs *CombatSystem) triggerWildfire(victim *monsterPkg.Monster3D) {
 	d := cs.game.cardRule(config.CardWildfire)
-	if d == nil || victim == nil || monsterIsPartyAlly(victim) || victim.IsCaravan() ||
+	if d == nil || victim == nil || isPurePartySummon(victim) || victim.IsCaravan() ||
 		(victim.BurnFramesRemaining <= 0 && !victim.Relics.BurnKilled) {
 		return
 	}
@@ -77,22 +78,83 @@ func (cs *CombatSystem) triggerWildfire(victim *monsterPkg.Monster3D) {
 			cs.reportIndirectHit(m, hit.DealtDamage, card.Name, school)
 			if m.IsAlive() {
 				cs.afflictMonster(m, nil, monsterBurn, card.CardWildfireBurnSeconds*cs.game.config.GetTPS(), logToneGood, false)
-			} else {
-				cs.finishMonsterKillImmediately(m)
 			}
+			cs.finishIndirectKill(m)
 		})
 	}
 }
 
-func (cs *CombatSystem) applyCrumbling(victim *monsterPkg.Monster3D) {
-	d := cs.game.cardRule(config.CardCrumbling)
-	if d == nil || victim == nil || !victim.IsAlive() || monsterIsPartyAlly(victim) || victim.IsDamageInvulnerable() {
+// markWeaponHit lays what the card rules leave on the victim of a direct
+// weapon hit: Crumbling's erosion and Tinder's dust, both until it dies.
+func (cs *CombatSystem) markWeaponHit(victim *monsterPkg.Monster3D) {
+	if victim == nil || !victim.IsAlive() || isPurePartySummon(victim) || victim.IsDamageInvulnerable() {
 		return
 	}
-	// The cap follows the victim's current armor (RelicState.Erosion).
 	state := &victim.Relics
-	state.CrumbleCapPct = d.CardCrumbleCapPct
-	state.CrumbleArmor = min(state.CrumbleArmor+d.CardCrumbleArmor, max(0, victim.ArmorClass)*d.CardCrumbleCapPct/100)
+	if d := cs.game.cardRule(config.CardCrumbling); d != nil {
+		state.AddCrumble(d.CardCrumbleArmor, d.CardCrumbleCapPct, victim.ArmorClass)
+	}
+	if d := cs.game.cardRule(config.CardTinder); d != nil {
+		state.AddTinder(d.CardTinderPct, d.CardTinderCapPct)
+	}
+}
+
+// updateWakeUpCalls is the Alarm Sentry Card: once a fight, a hero seen at or
+// above its HP share who drops below it acts at once. Runs each frame after
+// updateFightOpeners and reads the HP the frame ends with, so a loss from any
+// source counts, damage over time included; one healed back within the same
+// frame leaves the hero above the line and the call armed. A
+// call made while the hero cannot act (stunned, knocked out), has no recovery
+// to end in real time, or is outside the party's turn-based turn waits until
+// it can be answered. Between fights it keeps watching, so the blow that opens a fight
+// already counts; within a round of the last fight a spent or waiting call is
+// still that fight's.
+func (g *MMGame) updateWakeUpCalls() {
+	if g.party == nil {
+		return
+	}
+	d := g.cardRule(config.CardWakeUp)
+	inFight, rested := g.partyWasInFight, g.restedSinceFight()
+	if inFight && d == nil {
+		return
+	}
+	for _, ch := range g.party.Members {
+		if ch == nil {
+			continue
+		}
+		state := &ch.Clockwork.WakeUp
+		if state.Watching() || (!inFight && rested) {
+			switch {
+			case d != nil && ch.HitPoints*100 >= ch.MaxHitPoints*d.CardWakeUpHPPct:
+				*state = character.WakeUpArmed
+			case !inFight:
+				*state = character.WakeUpIdle
+			case *state == character.WakeUpArmed:
+				*state = character.WakeUpPending
+			}
+		}
+		if inFight && *state == character.WakeUpPending {
+			g.answerWakeUp(ch, d)
+		}
+	}
+}
+
+// answerWakeUp spends a pending wake-up call when the hero can act on it:
+// real time ends a running recovery of both hands, turn-based grants one
+// action in the party's turn.
+func (g *MMGame) answerWakeUp(ch *character.MMCharacter, card *config.ItemDefinitionConfig) {
+	var line string
+	switch {
+	case !g.turnBasedMode && ch.CanUseCombatAction() && ch.Recovering():
+		ch.RTCooldown, ch.OffHandRTCooldown = 0, 0
+		line = uitext.Text("combat.wake_up_ready", logSlot, logSlot)
+	case g.turnBasedMode && g.grantActionsNow(ch, 1):
+		line = uitext.Text("combat.wake_up_action", logSlot, logSlot)
+	default:
+		return
+	}
+	ch.Clockwork.WakeUp = character.WakeUpSpent
+	g.logCombatLine(logToneGood, line, logAbility(card.Name), logHeroName(ch))
 }
 
 // stormReversal returns the damage a Perfect Dodge avoided; pierce is the
@@ -112,9 +174,7 @@ func (cs *CombatSystem) stormReversal(source *monsterPkg.Monster3D, target *char
 		return
 	}
 	cs.elementalWeaponBonus(source, nil, amount, d.CardStormReversalSchool, d.Name)
-	if !source.IsAlive() {
-		cs.finishMonsterKillImmediately(source)
-	}
+	cs.finishIndirectKill(source)
 }
 
 type overflowGrant struct {

@@ -28,7 +28,7 @@ func TestCharPoisonLifecycle(t *testing.T) {
 	}
 
 	for i := 0; i < 2*tps; i++ {
-		c.updatePoison(tps)
+		c.TickPoison(1, tps)
 	}
 	if c.HitPoints != 50-2*poisonPerTick() {
 		t.Fatalf("2s poison at %d/s dealt wrong damage: HP=%d", poisonPerTick(), c.HitPoints)
@@ -52,7 +52,7 @@ func TestCharPoisonTurnBased(t *testing.T) {
 	const round = 3 * tps // one TB round = three seconds of DoT time
 
 	c.ApplyPoison(10 * tps)
-	c.TickPoisonTurn(round, tps)
+	c.TickPoison(round, tps)
 	if c.HitPoints != 50-3*poisonPerTick() {
 		t.Fatalf("a 3s TB round must deal 3 poison ticks: HP=%d", c.HitPoints)
 	}
@@ -60,7 +60,7 @@ func TestCharPoisonTurnBased(t *testing.T) {
 		t.Fatalf("round consumed %d frames, want %d", 10*tps-c.PoisonFramesRemaining, round)
 	}
 	for c.PoisonFramesRemaining > 0 {
-		c.TickPoisonTurn(round, tps)
+		c.TickPoison(round, tps)
 	}
 	if c.HitPoints != 50-10*poisonPerTick() || c.HasCondition(ConditionPoisoned) {
 		t.Fatalf("a 10s poison must deal 10 ticks in TB too and clear: HP=%d poisoned=%v",
@@ -84,8 +84,8 @@ func TestCharBurnLifecycle(t *testing.T) {
 	}
 	c.ApplyPoison(2 * tps) // both DoTs run at once, independently
 	for i := 0; i < 2*tps; i++ {
-		c.updateBurn(tps)
-		c.updatePoison(tps)
+		c.TickBurn(1, tps)
+		c.TickPoison(1, tps)
 	}
 	wantHP := 50 - 2*burnPerTick() - 2*poisonPerTick()
 	if c.HitPoints != wantHP {
@@ -103,7 +103,7 @@ func TestCharBurnRefreshPreservesTickPhase(t *testing.T) {
 	c.ApplyBurn(10 * tps)
 	advance := tps/2 - 10
 	for range advance {
-		c.updateBurn(tps)
+		c.TickBurn(1, tps)
 	}
 	if c.burnTickTimer != tps-10 {
 		t.Fatalf("setup burn phase = %d, want %d", c.burnTickTimer, tps-10)
@@ -114,7 +114,7 @@ func TestCharBurnRefreshPreservesTickPhase(t *testing.T) {
 		t.Fatalf("burn refresh reset tick phase to %d, want %d", c.burnTickTimer, tps-10)
 	}
 	for range 10 {
-		c.updateBurn(tps)
+		c.TickBurn(1, tps)
 	}
 	if c.HitPoints != 50-burnPerTick() {
 		t.Fatalf("refreshed burn delayed its due tick: HP=%d", c.HitPoints)
@@ -127,7 +127,7 @@ func TestCharBurnTurnBased(t *testing.T) {
 	// GetTargetTPS frames, so the test must tick on that same clock.
 	tps := config.GetTargetTPS()
 	c.ApplyBurn(3 * tps)
-	c.TickBurnTurn(3*tps, tps)
+	c.TickBurn(3*tps, tps)
 	if c.HitPoints != 50-3*burnPerTick() || c.HasCondition(ConditionBurning) {
 		t.Fatalf("a 3s TB round must deal 3 burn ticks (%d each) and clear on expiry: HP=%d",
 			burnPerTick(), c.HitPoints)
@@ -234,12 +234,12 @@ func TestCharDoTScalesWithMaxHP(t *testing.T) {
 					want += 3 * dotPerTick("burn", maxHP)
 				}
 				if tb {
-					c.TickPoisonTurn(3*tps, tps)
-					c.TickBurnTurn(3*tps, tps)
+					c.TickPoison(3*tps, tps)
+					c.TickBurn(3*tps, tps)
 				} else {
 					for range 3 * tps {
-						c.updatePoison(tps)
-						c.updateBurn(tps)
+						c.TickPoison(1, tps)
+						c.TickBurn(1, tps)
 					}
 				}
 				if lost := maxHP - c.HitPoints; lost != want {

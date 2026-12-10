@@ -3,6 +3,7 @@ package game
 import (
 	"testing"
 
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 )
 
@@ -52,7 +53,7 @@ func TestTurnBasedHitEngagesPack(t *testing.T) {
 			t.Fatalf("setup: %s must be outside its own alert radius", m.ID)
 		}
 	}
-	pack := tileSize * TurnBasedPackAggroRadiusTiles
+	pack := tileSize * config.Balance().AI.TurnBasedPackAggroRadiusTiles
 	if Distance(hit.X, hit.Y, nearSame.X, nearSame.Y) > pack || Distance(hit.X, hit.Y, farSame.X, farSame.Y) <= pack {
 		t.Fatal("setup: near goblin must be inside and far goblin outside the TB pack radius")
 	}

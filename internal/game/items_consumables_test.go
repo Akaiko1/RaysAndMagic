@@ -10,6 +10,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/monster"
 )
 
 // Regression: a heal potion must not be usable on an Eradicated member -
@@ -178,4 +179,141 @@ func TestLegacyDraughtSaveMigratesToItemKey(t *testing.T) {
 		restored[0].ResistSchoolPct != def.ResistBuffSchoolPct {
 		t.Fatalf("legacy draught migration = %+v", restored[0])
 	}
+}
+
+// The album is spent exactly once and hands over one card into the bag it came
+// from. random_card_boss_pct picks the class (0 and 100 pin it); a boss card is
+// one a boss: true monster drops. A draw from an empty class keeps the album,
+// and the boot refuses that data.
+func TestLostCollectorsAlbumDrawsOneCard(t *testing.T) {
+	g := crateTestGame(t)
+	monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
+	shippedLoots := config.GlobalLoots
+	t.Cleanup(func() { config.GlobalLoots = shippedLoots })
+	def, ok := config.GetItemDefinition("lost_collectors_album")
+	if !ok || !def.GrantRandomCard {
+		t.Fatal("lost_collectors_album is not a random-card item")
+	}
+	shippedPct := def.RandomCardBossPct
+	t.Cleanup(func() { def.RandomCardBossPct = shippedPct })
+
+	ordinary, boss := cardPools()
+	cards := 0
+	for _, d := range config.GlobalItems.Items {
+		if d != nil && d.Type == "card" {
+			cards++
+		}
+	}
+	if len(ordinary)+len(boss) != cards {
+		t.Fatalf("pools hold %d+%d cards, catalog has %d", len(ordinary), len(boss), cards)
+	}
+	for _, key := range []string{"old_tally_card", "samurai_card", "golden_thief_bug_card"} {
+		if !slices.Contains(boss, key) || slices.Contains(ordinary, key) {
+			t.Errorf("%s (a boss drop) is not a boss card", key)
+		}
+	}
+	for _, key := range []string{"goblin_card", "dust_slime_card"} {
+		if !slices.Contains(ordinary, key) || slices.Contains(boss, key) {
+			t.Errorf("%s (a mob drop) is not an ordinary card", key)
+		}
+	}
+
+	units := func(bag []items.Item, key string) int {
+		n := 0
+		for _, it := range bag {
+			if it.Key == key {
+				n += it.Count()
+			}
+		}
+		return n
+	}
+	newCards := func(bag []items.Item) []string {
+		var keys []string
+		for _, it := range bag {
+			if it.Type == items.ItemCard {
+				keys = append(keys, it.Key)
+			}
+		}
+		return keys
+	}
+	for _, tc := range []struct {
+		name     string
+		bossPct  int
+		owner    int // -1: shared bag
+		albums   int
+		wantPool []string
+	}{
+		{"ordinary card, shared bag", 0, -1, 1, ordinary},
+		{"boss card, personal bag, stack of two", 100, 1, 2, boss},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			def.RandomCardBossPct = tc.bossPct
+			g.party.Inventory = nil
+			g.pendingLegendaryDrops = nil
+			for _, m := range g.party.Members {
+				m.Inventory = nil
+			}
+			var owner []*character.MMCharacter
+			if tc.owner >= 0 {
+				owner = append(owner, g.party.Members[tc.owner])
+			}
+			bag := g.party.Bag(owner...)
+			for range tc.albums {
+				bag.Add(items.CreateItemFromYAML("lost_collectors_album"))
+			}
+			other := g.party.Bag()
+			if tc.owner < 0 {
+				other = g.party.Bag(g.party.Members[0])
+			}
+			if !g.UseConsumableFromInventory(0, max(tc.owner, 0), owner...) {
+				t.Fatal("album was not used")
+			}
+			if got := units(bag.Items(), "lost_collectors_album"); got != tc.albums-1 {
+				t.Fatalf("albums left = %d, want %d", got, tc.albums-1)
+			}
+			got := newCards(bag.Items())
+			if len(got) != 1 || !slices.Contains(tc.wantPool, got[0]) {
+				t.Fatalf("cards in the album's bag = %v, want one from %v", got, tc.wantPool)
+			}
+			if len(other.Items()) != 0 {
+				t.Fatalf("the other bag changed: %v", other.Items())
+			}
+			if len(g.pendingLegendaryDrops) != 1 {
+				t.Fatalf("legendary banner queue = %v, want the drawn card", g.pendingLegendaryDrops)
+			}
+		})
+	}
+
+	t.Run("a knocked-out hero keeps the album", func(t *testing.T) {
+		def.RandomCardBossPct = shippedPct
+		g.party.Inventory = []items.Item{items.CreateItemFromYAML("lost_collectors_album")}
+		hero := g.party.Members[0]
+		hero.AddCondition(character.ConditionUnconscious)
+		t.Cleanup(func() { hero.RemoveCondition(character.ConditionUnconscious) })
+		if g.UseConsumableFromInventory(0, 0) || len(g.party.Inventory) != 1 {
+			t.Fatalf("a knocked-out hero opened the album: inventory %v", g.party.Inventory)
+		}
+	})
+	t.Run("empty class keeps the album", func(t *testing.T) {
+		edited := *shippedLoots
+		edited.Loots = map[string][]config.LootEntry{}
+		for key, entries := range shippedLoots.Loots {
+			if !monsterKeyIsBoss(key) {
+				edited.Loots[key] = entries
+			}
+		}
+		config.GlobalLoots = &edited
+		def.RandomCardBossPct = shippedPct
+		if err := ValidateCardDrops(); err == nil {
+			t.Fatal("boot accepted an album whose boss share has no boss card")
+		}
+		def.RandomCardBossPct = 100
+		g.party.Inventory = []items.Item{items.CreateItemFromYAML("lost_collectors_album")}
+		if g.UseConsumableFromInventory(0, 0) {
+			t.Fatal("album used with no boss card to draw")
+		}
+		if len(g.party.Inventory) != 1 || g.party.Inventory[0].Key != "lost_collectors_album" {
+			t.Fatalf("inventory after a failed draw = %v", g.party.Inventory)
+		}
+	})
 }

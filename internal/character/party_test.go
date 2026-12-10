@@ -203,7 +203,7 @@ func TestPartyUpdateWithMode(t *testing.T) {
 				member.SpellPoints -= 5
 				start[i] = member.SpellPoints
 			}
-			for i := 0; i < 2*(config.RegenerationSeconds*config.GetTargetTPS()); i++ {
+			for i := 0; i < 2*(config.Balance().Tempo.Regeneration.Seconds*config.GetTargetTPS()); i++ {
 				party.UpdateWithMode(PartyClock{TurnBased: tt.turnBased})
 			}
 			for i, member := range party.Members {

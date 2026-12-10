@@ -37,7 +37,7 @@ func expectedResistMitigation(g *MMGame, member *character.MMCharacter, base, re
 	if d < 1 {
 		d = 1
 	}
-	d -= member.DisarmTrapTier() * DisarmTrapDamageReductionPerTier
+	d -= member.DisarmTrapTier() * int(config.Skills().DisarmTrap.DamageReductionPerTier)
 	d -= g.combatBuffInReduce()
 	if d < 0 {
 		d = 0

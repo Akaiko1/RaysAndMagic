@@ -21,7 +21,7 @@ func (g *MMGame) separateStackedMonstersTB() {
 		return
 	}
 	tile := float64(g.config.GetTileSize())
-	separationRadius := tile * TurnBasedCalmStackSeparationRadiusTiles
+	separationRadius := tile * config.Balance().AI.TurnBasedCalmStackSeparationRadiusTiles
 	px, py := g.camera.X, g.camera.Y
 	playerTile := [2]int{TileIndex(px, tile), TileIndex(py, tile)}
 	byTile := map[[2]int][]*monster.Monster3D{}
@@ -86,11 +86,11 @@ func (g *MMGame) separateStackedMonstersTB() {
 	}
 }
 
-// scatterMonsterToFreeTile snaps m onto the first walkable tile CENTRE from the
-// bandScatterRing search order around (ctx,cty) not already in used, marks it
-// used, and replans the mob's path. Returns false if every ring tile is
-// blocked/taken (the mob stays put). It reuses the ring ORDER constant only -
-// band scatter's own logic is untouched.
+// scatterMonsterToFreeTile snaps m onto the first tile CENTRE it may stand on
+// (CanStandAt) in the bandScatterRing search order around (ctx,cty) not
+// already in used, marks it used, and replans the mob's path. Returns false if
+// every ring tile is blocked/taken (the mob stays put). Band scatter and the turn-based unstack
+// both place through it.
 func (g *MMGame) scatterMonsterToFreeTile(m *monster.Monster3D, ctx, cty int, tile float64, used map[[2]int]bool) bool {
 	for _, d := range bandScatterRing {
 		key := [2]int{ctx + d[0], cty + d[1]}
@@ -98,7 +98,7 @@ func (g *MMGame) scatterMonsterToFreeTile(m *monster.Monster3D, ctx, cty int, ti
 			continue
 		}
 		nx, ny := TileCenterFromTile(key[0], key[1], tile)
-		if g.collisionSystem.CanMoveToWithTileOverrides(m.ID, nx, ny, m.WalkableTileOverrides, m.Flying) {
+		if m.CanStandAt(g.collisionSystem, nx, ny) {
 			used[key] = true
 			g.placeMonster(m, nx, ny)
 			return true
@@ -173,7 +173,7 @@ func (gl *GameLoop) updateMonstersTurnBased() {
 // step. A stunned monster or one whose cached foe already died waits.
 func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, tickTurnStatuses bool) {
 	// Earlier actors and telegraphs can move the party during this pass.
-	playerX, playerY := gl.game.combat.logicalCameraXY()
+	playerX, playerY := gl.game.partyPos()
 	if !m.IsAlive() {
 		return
 	}
@@ -328,7 +328,7 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 	}
 
 	// Resolve aim after any earlier actor or special has displaced the party.
-	playerX, playerY := gl.game.combat.logicalCameraXY()
+	playerX, playerY := gl.game.partyPos()
 
 	// Pounce: from 2+ tiles away (within pounce range) leap onto an adjacent
 	// tile and strike. Brief turn cooldown.
@@ -337,7 +337,7 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 			if gl.game.combat.executePounce(m, playerX, playerY) {
 				gl.game.AddCombatMessage(uitext.Text("combat.pounces_at_the_party", m.Name))
 				gl.monsterAttackTurnBased(m)
-				m.ArmPounceCooldown(TurnBasedPounceCooldownTurns)
+				m.ArmPounceCooldown(config.Balance().Boss.TurnBasedPounceCooldownTurns)
 				return
 			}
 			// Couldn't land adjacent - fall through to a normal step this turn.
@@ -380,10 +380,18 @@ func (cs *CombatSystem) monsterAttackPointInReachTB(m *monster.Monster3D, x, y f
 		Distance(m.X, m.Y, x, y) <= m.GetAttackRangePixels() && cs.attackLineClear(m.X, m.Y, x, y)
 }
 
-// monsterPouncePointInReachTB includes the landing rule, not just leap radius.
-// Preview callers may supply the cooldown after the next turn's status tick.
+// monsterPouncePointInReachTB is the turn-based pounce check. Preview callers
+// may supply the cooldown after the next turn's status tick.
 func (cs *CombatSystem) monsterPouncePointInReachTB(m *monster.Monster3D, x, y float64, cooldown int) bool {
-	if !m.CanPounce() || !m.TargetsParty() || cooldown > 0 {
+	return cooldown <= 0 && cs.monsterPounceInReach(m, x, y)
+}
+
+// monsterPounceInReach is the one pounce rule for both modes and the threat
+// preview, cooldown aside. A pounce is a party attack: it needs the party as
+// the monster's target, the point within the leap's grid reach and a clear
+// attack line (it never creates aggro or crosses a wall), and a tile to land on.
+func (cs *CombatSystem) monsterPounceInReach(m *monster.Monster3D, x, y float64) bool {
+	if cs == nil || cs.game == nil || m == nil || !m.CanPounce() || !m.TargetsParty() {
 		return false
 	}
 	if !cs.pounceGridReach(m, x, y) || !cs.attackLineClear(m.X, m.Y, x, y) {
@@ -423,7 +431,8 @@ func (gl *GameLoop) tryMonsterAttackFoeTurnBased(attacker, foe *monster.Monster3
 }
 
 // alivePartyIndices returns indices of party members who can still take a hit
-// (HP > 0 and not unconscious). Order is preserved.
+// (CanAct: HP > 0 and conscious), in order. Every monster target pick - a
+// swing, a shot, a whole-party attack, a field - draws from it.
 func alivePartyIndices(members []*character.MMCharacter) []int {
 	indices := make([]int, 0, len(members))
 	for i, m := range members {
@@ -536,7 +545,7 @@ func (gl *GameLoop) monsterCanStrikeTB(m *monster.Monster3D) bool {
 		if m.Bound || !m.TargetsParty() {
 			return false
 		}
-		x, y := cs.logicalCameraXY()
+		x, y := cs.game.partyPos()
 		if !cs.monsterAttackPointInReachTB(m, x, y) {
 			return false
 		}
@@ -569,12 +578,8 @@ func (gl *GameLoop) monsterApproachStepTB(monster *monster.Monster3D, tileSize f
 
 	// Escorting ally (Bound, no enemy): holds the follow distance instead of its
 	// attack reach, melee allies included - no adjacent post to claim.
-	if monster.Bound && monster.AIFoe == nil {
-		// Distance alone would let an ally "keep formation" from the far side of a
-		// wall, so it must also SEE the party - the same pair the RT pursuit uses.
-		inFormation := Distance(monster.X, monster.Y, targetX, targetY) <= monster.PursuitReachPixels() &&
-			gl.game.attackLineClear(monster.X, monster.Y, targetX, targetY)
-		if inFormation {
+	if monster.EscortsParty() {
+		if monster.HoldsEscortFormation(gl.game.collisionSystem, targetX, targetY) {
 			return
 		}
 		if nx, ny, ok := monster.NextPathStepTile(gl.game.collisionSystem, targetX, targetY); ok {
@@ -664,7 +669,7 @@ func (g *MMGame) turnBasedMeleeGoalTiles(m *monster.Monster3D, targetX, targetY 
 		if g.monsterHasAttackTarget(m) && g.collisionSystem.IsMonsterAttackPostReserved(m.ID, wx, wy) {
 			return
 		}
-		if !g.collisionSystem.CanMoveToWithTileOverrides(m.ID, wx, wy, m.WalkableTileOverrides, m.Flying) {
+		if !m.CanStandAt(g.collisionSystem, wx, wy) {
 			return
 		}
 		if requireLOS && !g.combat.attackLineClear(wx, wy, targetX, targetY) {
@@ -756,7 +761,7 @@ func (g *MMGame) turnBasedRangedGoalTiles(m *monster.Monster3D) []monster.TileCo
 	if rangeTiles < 1 {
 		rangeTiles = 1
 	}
-	playerX, playerY := g.partyFightPos() // logical: the TB overlay reads this during Draw's shake
+	playerX, playerY := g.partyPos() // logical: the TB overlay reads this during Draw's shake
 	ptx, pty := TileIndex(playerX, tileSize), TileIndex(playerY, tileSize)
 
 	goals := make([]monster.TileCoord, 0, rangeTiles*4)
@@ -765,7 +770,7 @@ func (g *MMGame) turnBasedRangedGoalTiles(m *monster.Monster3D) []monster.TileCo
 		if g.collisionSystem.IsMonsterAttackPostReserved(m.ID, wx, wy) {
 			return
 		}
-		if !g.collisionSystem.CanMoveToWithTileOverrides(m.ID, wx, wy, m.WalkableTileOverrides, m.Flying) {
+		if !m.CanStandAt(g.collisionSystem, wx, wy) {
 			return
 		}
 		if !g.combat.attackLineClear(wx, wy, playerX, playerY) {
@@ -786,10 +791,7 @@ func (g *MMGame) turnBasedRangedGoalTiles(m *monster.Monster3D) []monster.TileCo
 // endMonsterTurn ends the monster turn and starts a fresh party turn. The
 // slot refill + selectedChar reset live inside startPartyTurn.
 func (gl *GameLoop) endMonsterTurn() {
-	gl.game.currentTurn = 0 // Party turn
-	gl.game.partyActionsUsed = 0
-	gl.game.partyPenaltyFreeActionsUsed = 0
-	gl.game.monsterTurnState.resetPasses()
+	gl.game.resetTurnBasedRound()
 	gl.game.startPartyTurn()
 	gl.game.monsterTurnResolved = true
 	// Don't spam combat log with turn messages
@@ -810,8 +812,8 @@ func (g *MMGame) attackTargetTile(m *monster.Monster3D) *monster.TileCoord {
 func (g *MMGame) tickMonsterTurnStatuses(m *monster.Monster3D, tickTurnStatuses bool) bool {
 	if tickTurnStatuses {
 		m.TickAbilityClocks(true)
-		m.TickPoisonTurn(turnBasedPeriodicEffectFrames(g.config.GetTPS())) // Venom-proc cards; ticks regardless of stun
-		m.TickBurnTurn(turnBasedPeriodicEffectFrames(g.config.GetTPS()))   // Drakefang ignite; stacks with poison
+		m.TickPoisonTurn(config.RoundFrames(1, g.config.GetTPS())) // Venom-proc cards; ticks regardless of stun
+		m.TickBurnTurn(config.RoundFrames(1, g.config.GetTPS()))   // Drakefang ignite; stacks with poison
 		// The ticks weigh before the turn's blows and the party turn's wear.
 		g.combat.weighMonsterDoT(m)
 		m.TickDebuffs(true)

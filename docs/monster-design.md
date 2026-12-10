@@ -92,7 +92,7 @@ curve, so it deals twice the curve each turn. Swings per action are
 1.43), never below one; scale damage by that average, not by a rounded count.
 
 Movement follows the same rule: turn-based steps per action are
-`speed / monster_ai.turn_step_speed` (2.0), fractional and accumulating, one
+`speed / ai.turn_step_speed` (2.0, `assets/balance.yaml`), fractional and accumulating, one
 to four tiles. Speed 2.0 and below walks one tile a round, so only faster
 monsters close distance faster in turn-based combat; pick a value that shows
 its extra step within five rounds (2.4 or more).

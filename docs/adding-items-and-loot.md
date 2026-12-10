@@ -4,6 +4,17 @@ Read [shared authoring rules](content-authoring.md) first. Items live in
 `assets/items.yaml`, weapons in their own catalog, and drop sources in
 `assets/loots.yaml`. Keep these identities separate from display names.
 
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| HP | Hit points. |
+| NPC | Non-player character. |
+| RT | Real-time mode. |
+| SP | Spell points. |
+| TB | Turn-based mode. |
+| YAML | YAML Ain't Markup Language, the format of the content files. |
+
 ## Define an item
 
 This example contains an accessory, a consumable, and a trade good:
@@ -58,8 +69,17 @@ that share of the wearer's max HP; the rest is split over the other living
 heroes: the Feather of the Weigher). Cards use `type: card` and supported
 `card_*` attributes; their bonuses apply through the collection system. A
 monster's card drops at `card_drop_chance` from `assets/loots.yaml` (bosses at
-`boss`, every other monster at `monster`, one roll); the boot rejects a card
-entry that disagrees.
+`boss` or their `boss_overrides` rate, every other monster at `monster`, one
+roll). A card entry in a monster's table is `{type: item, key: <card>}` with
+no `chance`, `rolls`, `min` or `max`, listed once per table; the load
+rejects a card entry that carries a non-zero one, or the same card twice. A card proc comes with the number it acts with, and the load
+rejects one without the other: `card_lethal_save_pct` with
+`card_lethal_save_restore_pct` (share of max HP and SP restored),
+`card_bonus_bolt_pct` with `card_bonus_bolt_accuracy_divisor` (bolt damage is
+Accuracy divided by it) and `card_bonus_bolt_label` (the bolt's name in the
+combat log), `card_stun_on_hit_pct` with `card_stun_on_hit_seconds`. Copies
+of a bolt card add their chances; the bolt that flies is the first collected
+bolt card's.
 
 Add `assets/sprites/interface/items/icon_item_<key>.png` for a normal catalog
 item. Special inventory types (weapons, spells, traps) have their own icon lookup;

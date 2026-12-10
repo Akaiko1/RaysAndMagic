@@ -2189,7 +2189,7 @@ func TestNPCArrivalTilesValidatedAtBoot(t *testing.T) {
 	oldTiles, oldNPC := world.GlobalTileManager, character.NPCConfigInstance
 	t.Cleanup(func() { world.GlobalTileManager, character.NPCConfigInstance = oldTiles, oldNPC })
 	for _, merged := range []bool{false, true} {
-		cfg.World.OpenWorld = &merged
+		cfg.World.OpenWorld = merged
 		world.GlobalTileManager = world.NewTileManager(cfg.Graphics.SizeClasses)
 		if err := world.GlobalTileManager.LoadTileConfig("assets/tiles.yaml"); err != nil {
 			t.Fatal(err)

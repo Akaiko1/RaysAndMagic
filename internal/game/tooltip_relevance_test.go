@@ -212,8 +212,8 @@ func TestOverwatchReadyTooltipUsesCurrentTier(t *testing.T) {
 				ui := &UISystem{game: g}
 				ui.queueOverwatchTooltip(ch, 0, 0)
 				card := strings.Join(ui.tooltipLines, "\n")
-				chance := character.OverwatchChancePct(tier)
-				if len(ui.tooltipLines) != 2 || !strings.Contains(card, fmt.Sprintf("%d%% per tile", chance)) || !strings.Contains(card, fmt.Sprintf("attack: %.0f%%", float64(chance)*character.OverwatchAttackChanceScale)) || strings.Contains(card, character.SkillOverwatch.Description()) {
+				chance := config.Skills().Overwatch.ChancePct.At(tier)
+				if len(ui.tooltipLines) != 2 || !strings.Contains(card, fmt.Sprintf("%d%% per tile", chance)) || !strings.Contains(card, fmt.Sprintf("attack: %.0f%%", float64(chance)*config.Skills().Overwatch.AttackChanceScale)) || strings.Contains(card, character.SkillOverwatch.Description()) {
 					t.Fatalf("ready marker is not scoped to current skill:\n%s", card)
 				}
 			})

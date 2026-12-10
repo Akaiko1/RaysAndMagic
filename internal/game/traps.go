@@ -65,7 +65,7 @@ func trapDamage(def *config.TrapDefinitionConfig, owner *character.MMCharacter) 
 	if def.DamageBase <= 0 || owner == nil {
 		return trapDamageAtTier(def, 0)
 	}
-	stat := (owner.GetEffectiveIntellect() + owner.GetEffectiveAccuracy()) / character.TrapStatScalingDivisor
+	stat := (owner.GetEffectiveIntellect() + owner.GetEffectiveAccuracy()) / config.Skills().Trapper.StatScalingDivisor
 	return trapDamageAtTier(def, owner.SkillTier(character.SkillTrapper)) + stat
 }
 
@@ -74,7 +74,7 @@ func trapDamageAtTier(def *config.TrapDefinitionConfig, tier int) int {
 	if def.DamageBase <= 0 {
 		return 0
 	}
-	return def.DamageBase + tier*character.TrapperDamagePerTier
+	return def.DamageBase + config.Skills().Trapper.DamagePerTier.At(tier)
 }
 
 // trapControlRounds is a control trap's stun or root length in whole rounds at
@@ -84,7 +84,7 @@ func trapControlRounds(baseSeconds, tier int) int {
 	if baseSeconds <= 0 {
 		return 0
 	}
-	return config.CombatRounds(baseSeconds) + character.TrapperRoundBonus(tier)
+	return config.CombatRounds(baseSeconds) + config.Skills().Trapper.ControlRoundBonus.At(tier)
 }
 
 // equipTrap puts a trap into the character's quick slot. Refuses unknown keys
@@ -384,7 +384,7 @@ func (cs *CombatSystem) fireTrap(t *PlacedTrap, victim *monsterPkg.Monster3D) {
 // damage bookkeeping (hit flash, charm break, pack aggro, kill credit); the
 // damage is its owner's (nil when the owner is gone).
 func (cs *CombatSystem) applyTrapDamage(m *monsterPkg.Monster3D, owner *character.MMCharacter, dmg int, element string, sourceName string) {
-	if isPurePartySummon(m) || m.IsDamageInvulnerable() {
+	if !partyAreaHurts(m) {
 		return // transparent summon or invulnerable boss: no damage, FX, or aggro
 	}
 	// Weapon/attack-only target modifiers do not apply; this preserves the
@@ -418,8 +418,9 @@ func (cs *CombatSystem) reportIndirectHit(m *monsterPkg.Monster3D, dealt monster
 	})
 }
 
-// finishIndirectKill handles a monster death from an autonomous source (trap,
-// steam zone): collision cleanup, death sweep registration, XP and gold.
+// finishIndirectKill finishes a monster an indirect source killed (a trap, a
+// zone, a card burst, a reversal): collision cleanup, death sweep
+// registration, XP and gold. A survivor is left alone.
 func (cs *CombatSystem) finishIndirectKill(m *monsterPkg.Monster3D) {
 	if m.IsAlive() {
 		return

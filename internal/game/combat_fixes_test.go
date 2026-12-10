@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 )
@@ -28,7 +29,7 @@ func TestProjectileKeepsItsAuthor(t *testing.T) {
 		t.Fatalf("arrow stamped with %v, want the archer", arrow.Attacker)
 	}
 
-	wantTrue := 3 * MasteryWeaponTrueDamagePerTier
+	wantTrue := 3 * int(config.Skills().WeaponMastery.TrueDamagePerTier)
 	if arrow.TrueDamage != wantTrue || !arrow.GrazesDodge {
 		t.Fatalf("spawned arrow mastery = (%d,%v), want GM archer's (%d,true)",
 			arrow.TrueDamage, arrow.GrazesDodge, wantTrue)

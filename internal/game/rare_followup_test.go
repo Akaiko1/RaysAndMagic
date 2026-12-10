@@ -364,7 +364,7 @@ func TestRarePathfindingPartyAndRunning(t *testing.T) {
 					ih.heldKeys = func(k ebiten.Key) bool { return running && k == ebiten.KeyShiftLeft }
 					base := g.config.GetMoveSpeed() * ih.movementScale()
 					if running {
-						base *= g.config.GetRunMultiplier()
+						base *= g.config.Movement.RunMultiplier
 					}
 					if math.Abs(ih.moveSpeed()-base*(1+float64(want)/100)) > .00001 {
 						t.Fatal("party movement bonus is missing, duplicated or applies from an inactive guide")

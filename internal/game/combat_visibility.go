@@ -13,6 +13,12 @@ func (g *MMGame) attackLineClear(fromX, fromY, toX, toY float64) bool {
 	return g.collisionSystem == nil || collision.AttackLineClear(g.collisionSystem, fromX, fromY, toX, toY)
 }
 
+// sightLineClear is perception: one ray from the viewer, for noticing and for
+// drawing. Whether a hit may land is attackLineClear's question.
+func (g *MMGame) sightLineClear(fromX, fromY, toX, toY float64) bool {
+	return g.collisionSystem == nil || g.collisionSystem.CheckLineOfSight(fromX, fromY, toX, toY)
+}
+
 func (cs *CombatSystem) attackOriginBlocked(x, y float64) bool {
 	if cs.game.collisionSystem != nil {
 		return !cs.game.collisionSystem.CanAttackFrom(x, y)

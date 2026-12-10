@@ -42,6 +42,7 @@ type GameLoop struct {
 	bandParentBuf       []int
 	bandHandled         map[*monster.Monster3D]bool
 	bandUsedSingles     map[*monster.Monster3D]bool
+	bandStackBuf        []*monster.Monster3D
 	attackPostBuf       []*monster.Monster3D
 	tileFanBuf          []*monster.Monster3D
 	lootGuards          lootGuardScratch
@@ -217,6 +218,7 @@ func (gl *GameLoop) updateExploration() {
 	gl.game.updateMonsterDeaths()
 	gl.game.updateTacticalClocks()
 	gl.game.updateFightOpeners()
+	gl.game.updateWakeUpCalls()
 	gl.game.updateFightTurnMode()
 	gl.game.updateAutomaticConsumables()
 	if !gl.game.turnBasedMode {
@@ -729,9 +731,6 @@ func (gl *GameLoop) updatePerformanceMetrics() {
 
 // updateSpecialEffects updates all special effects and input cooldowns
 func (gl *GameLoop) updateSpecialEffects() {
-	if !gl.game.turnBasedMode {
-		gl.game.tickDeviceCooldowns(false)
-	}
 	gl.updateWorldPresentation()
 
 	// Gameplay input stagger advances with the simulation. The character hub
@@ -760,11 +759,7 @@ func (gl *GameLoop) updateSpecialEffects() {
 		}
 	}
 
-	gl.game.updateTimedBuffs()
-	// Stacking combat buffs (Day of the Gods, Hour of Power, Stone Skin, Heroism)
-	// tick from their own list - see combat_buffs.go.
-	gl.game.tickCombatBuffs()
-	gl.game.tickStatBuffs()
+	gl.game.tickPartyBuffsFrame()
 	// Persistent damage zones (Hot Steam): lifetime + real-time damage cadence.
 	gl.updatePersistentDamageZonesRT()
 	// Stone Blossom mortars in flight (detonate on landing; flies in RT and TB).
@@ -772,13 +767,7 @@ func (gl *GameLoop) updateSpecialEffects() {
 	// Armed traps: ambient swirl VFX (both modes) + RT trigger sweep.
 	gl.updateTraps()
 
-	// Walk-on-water / water-breathing / fly drive world flags every frame.
-	if gl.game.world != nil {
-		// The Jellyfish Card grants permanent walk-on-water on top of the spell.
-		gl.game.world.SetWalkOnWaterActive(gl.game.walkOnWaterEffective())
-		gl.game.world.SetWaterBreathingActive(gl.game.waterBreathingActive)
-		gl.game.world.SetTerrainPassageActive(gl.game.partyHasTerrainPassage())
-	}
+	gl.game.syncWorldPassage()
 
 	// Bind_undead charm timers are per-monster, not a party buff.
 	gl.updateControlledMonsters()
@@ -980,17 +969,13 @@ func (g *MMGame) advanceControlledMonsters(turn bool) {
 		m.AdvanceSpellControls(turn)
 		if m.Bound && m.BoundClock.Active() {
 			if m.BoundClock.Tick(turn) {
-				m.Bound = false
-				m.WasAttacked = true // Freed undead remember provocation; live scope gates engagement.
-				m.BeginPlayerEngagement()
+				m.BreakFree()
 				g.AddCombatMessage(uitext.Text("combat.breaks_free_of_your_binding", m.Name))
 			}
 		}
 		if m.Pacified && m.PacifiedClock.Active() {
 			if m.PacifiedClock.Tick(turn) {
-				m.Pacified = false
-				m.WasAttacked = true // Charm expiry restores provocation; live scope gates engagement.
-				m.BeginPlayerEngagement()
+				m.BreakFree()
 				g.AddCombatMessage(uitext.Text("combat.the_charm_on_wears_off", m.Name))
 			}
 		}

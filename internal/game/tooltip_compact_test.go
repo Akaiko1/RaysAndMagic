@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
 
@@ -208,7 +209,7 @@ func TestWeaponTooltipFullBreakdownListsOnlyActiveFactors(t *testing.T) {
 		{
 			name: "cooldown safety floor is named only when active", weaponKey: "suppressor_gun",
 			setup: func(_ *CombatSystem, char *character.MMCharacter) {
-				char.Speed = int(AttackCooldownCapSpeed)
+				char.Speed = int(config.Balance().Tempo.AttackCooldown.CapSpeed)
 				char.Skills[character.SkillDualWielding] = &character.Skill{Mastery: character.MasteryGrandMaster}
 			},
 			baseCooldown: true, cooldownLimit: true,
@@ -270,7 +271,7 @@ func TestWeaponTooltipFullBreakdownListsOnlyActiveFactors(t *testing.T) {
 				want = append(slices.Clone(want), "Base weapon cooldown: "+cooldownSeconds(cs, cs.WeaponCooldownFramesFor(probe, testWeapon(weapon.Name))))
 			}
 			if tt.cooldownLimit {
-				want = append(slices.Clone(want), "Cooldown limit: "+cooldownSeconds(cs, cs.game.framesForSeconds(RTCooldownMinSeconds)))
+				want = append(slices.Clone(want), "Cooldown limit: "+cooldownSeconds(cs, cs.game.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)))
 			}
 			for _, want := range want {
 				if !strings.Contains(full, want) {

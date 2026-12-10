@@ -39,8 +39,8 @@ func TestUpdateMonsterBandsCapsStackSizeAtThree(t *testing.T) {
 		t.Fatalf("solo mobs = %d, want 1", counts[0])
 	}
 	for _, m := range game.world.Monsters {
-		if m.BandStackCount > maxBandStackCount {
-			t.Fatalf("%s stack count = %d, want <= %d", m.ID, m.BandStackCount, maxBandStackCount)
+		if m.BandStackCount > config.Balance().AI.BandMaxMembers {
+			t.Fatalf("%s stack count = %d, want <= %d", m.ID, m.BandStackCount, config.Balance().AI.BandMaxMembers)
 		}
 	}
 }

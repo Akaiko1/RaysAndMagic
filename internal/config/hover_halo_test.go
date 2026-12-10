@@ -8,14 +8,15 @@ import (
 
 func TestHoverHaloSettings(t *testing.T) {
 	const path = "graphics.monster.hover_halo"
-	valid := DefaultHoverHaloConfig()
+	shipped := shippedConfig(t).Graphics
+	valid := shipped.Monster.HoverHalo
 	if err := valid.Validate(path); err != nil {
 		t.Fatal(err)
 	}
 	// The NPC and container rims share the rules; errors name their own key.
 	for key, c := range map[string]HoverHaloConfig{
-		"graphics.npc.hover_halo":       DefaultNPCHoverHaloConfig(),
-		"graphics.container_hover_halo": DefaultContainerHoverHaloConfig(),
+		"graphics.npc.hover_halo":       shipped.NPC.HoverHalo,
+		"graphics.container_hover_halo": shipped.ContainerHoverHalo,
 	} {
 		if err := c.Validate(key); err != nil {
 			t.Fatal(err)

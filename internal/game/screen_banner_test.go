@@ -1167,8 +1167,8 @@ func TestTimedDurationsAreTpsIndependent(t *testing.T) {
 		{"badge aura period", badgeAuraPeriodSeconds, func(g *MMGame) int {
 			return g.framesForSeconds(badgeAuraPeriodSeconds)
 		}},
-		{"hero Speed curve at Speed 0", AttackCooldownInterceptSeconds, func(g *MMGame) int { return g.speedCurveFrames(0) }},
-		{"real-time recovery floor", RTCooldownMinSeconds, func(g *MMGame) int { return g.clampRTCooldown(0) }},
+		{"hero Speed curve at Speed 0", config.Balance().Tempo.AttackCooldown.InterceptSeconds, func(g *MMGame) int { return g.speedCurveFrames(0) }},
+		{"real-time recovery floor", config.Balance().Tempo.RTCooldown.MinSeconds, func(g *MMGame) int { return g.clampRTCooldown(0) }},
 		{"input stagger", cfg.UI.InputStaggerSeconds, func(g *MMGame) int { return g.inputStaggerFrames() }},
 		{"attack-key hold repeat", rtHoldRepeatSeconds, func(g *MMGame) int {
 			held := 0
@@ -1177,7 +1177,7 @@ func TestTimedDurationsAreTpsIndependent(t *testing.T) {
 			}
 			return held
 		}},
-		{"monster attack cooldown", cfg.MonsterAI.AttackCooldownSeconds, func(g *MMGame) int {
+		{"monster attack cooldown", config.Balance().AI.AttackCooldownSeconds, func(g *MMGame) int {
 			m := monster.NewMonster3DFromConfig(0, 0, "goblin", g.config)
 			m.AttackCooldownMultiplier = 1
 			return m.AttackCooldownFrames()

@@ -25,10 +25,10 @@ func (f *FishSpawnConfig) Validate() error {
 	if f.RadiusTiles < 2 || f.RadiusTiles > 16 || f.HeightTiles > 3 {
 		return fmt.Errorf("invalid fish roll cadence, height or radius bounds")
 	}
-	if math.IsNaN(f.SpawnChancePerTile) || f.SpawnChancePerTile < 0 || f.SpawnChancePerTile > 1 {
+	if !IsProbability(f.SpawnChancePerTile) {
 		return fmt.Errorf("fish spawn_chance_per_tile must be in [0,1]")
 	}
-	if math.IsNaN(f.BeachChance) || f.BeachChance < 0 || f.BeachChance > 1 {
+	if !IsProbability(f.BeachChance) {
 		return fmt.Errorf("fish beach_chance must be in [0,1]")
 	}
 	if len(f.Species) == 0 {

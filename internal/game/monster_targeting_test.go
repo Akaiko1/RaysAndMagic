@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 )
 
@@ -87,8 +88,8 @@ func TestRangedProjectile_UsesSharedTankBiasedTargeting(t *testing.T) {
 				}
 			}
 			fraction := float64(offTank) / trials
-			if math.Abs(fraction-RangedOffTankChance) > 0.04 {
-				t.Fatalf("off-tank fraction = %.3f, want %.2f", fraction, RangedOffTankChance)
+			if math.Abs(fraction-config.Balance().Combat.RangedOffTankChance) > 0.04 {
+				t.Fatalf("off-tank fraction = %.3f, want %.2f", fraction, config.Balance().Combat.RangedOffTankChance)
 			}
 		})
 	}

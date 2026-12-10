@@ -2,6 +2,7 @@
 package main
 
 //include weapon_noise.kageinc
+//include scenery_materials.kageinc
 
 // Materials by name: the world* constants in render_world_mesh.go;
 // TestShaderConstantsMatchGo keeps the values equal.
@@ -24,6 +25,12 @@ const (
 	worldSunPyre = 15
 	worldTorchFlame = 16
 	worldPaper = 17
+	worldPlanks = 18
+	worldCrateStrap = 19
+	worldTimber = 20
+	worldAshlar = 21
+	worldSlate = 22
+	worldCrateBrace = 23
 )
 
 var Time float
@@ -140,6 +147,22 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         return campFlame(entry,color.rgb/scale,custom.y,clock+fract(custom.w)*13.0,
             scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
     }
+	// Opaque scenery bypasses the generic scratched-metal grain.
+	if mat >= worldPlanks && mat <= worldCrateBrace {
+		if mat == worldPlanks || mat == worldTimber {
+			return vec4(sceneryWood(p, color.rgb, custom.x, mat == worldPlanks)*color.a, color.a)
+		}
+		if mat == worldCrateStrap {
+			return vec4(crateStrap(p, color.rgb, custom.x, custom.y)*color.a, color.a)
+		}
+		if mat == worldCrateBrace {
+			return vec4(crateBrace(p, color.rgb, custom.x)*color.a, color.a)
+		}
+		if mat == worldAshlar {
+			return vec4(guildStone(p, color.rgb, custom.x)*color.a, color.a)
+		}
+		return vec4(guildSlate(p, color.rgb, custom.x)*color.a, color.a)
+	}
 	grain := fxNoise(p*230.0) * .08
 	shade, spec := custom.x, custom.y
 	rgb := color.rgb * (shade + grain)
@@ -180,13 +203,12 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
     } else if mat == worldStone {
         grain = fxNoise(p*85.0)
         rgb = color.rgb*shade*(.73+grain*.44)
-    } else if mat == worldPlaster {
-        // Dry plaster: broad restrained mottling, no metallic scratches or
-        // high-contrast stone grain on the guild's timber infill panels.
-        rgb = color.rgb*shade*(.94+fxNoise(p*17.0)*.09)
     } else if mat == worldWindow {
-        // Warm interior light behind the opaque window leadwork.
-        rgb = color.rgb*(.77+fxNoise(p*28.0)*.18)
+        rgb = guildGlass(p, color.rgb)
+    } else if mat == worldPlaster {
+        wash := fxNoise(p*vec2(12,6))
+        eaves := smoothstep(.0,.13,min(p.y-.84,1.44-p.y))
+        rgb = color.rgb*(.43+.66*shade)*(.78+.21*eaves+.16*wash)
     } else if mat == worldGlacier {
         // Dense blue ice, pale facet edges and trapped vertical fractures.
         // Texture coordinates belong to the face and never swim with the camera.

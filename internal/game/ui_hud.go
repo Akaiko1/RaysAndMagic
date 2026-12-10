@@ -42,8 +42,8 @@ const (
 	partyLevelUpChipH       = uiTextCharHeight // one card text row
 	partyLevelUpChipGap     = 6
 	partyLevelUpLabelGap    = 3
-	// Preserve the original Normal content origin. Personal badges use only
-	// the existing narrow portrait gutter and never move names or meters.
+	// Preserve the original Normal content origin. The seal column uses only
+	// the existing narrow portrait gutter and never moves names or meters.
 	partyPanelContentLeft   = 83
 	partyEquipmentMinW      = 48 // the equipment column never shrinks below this
 	partyPanelContentRight  = 18
@@ -846,7 +846,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 
 		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, px, py, ui.game.IsCharacterBlinking(i))
 
-		isDown := partyCardDown(member)
+		isDown := member.IsDown() // darkens the card instead of animating it
 		isPoisoned := member.HasCondition(character.ConditionPoisoned)
 		isBurning := member.HasCondition(character.ConditionBurning)
 		if isDown {
@@ -1007,7 +1007,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 				ui.queueOverwatchTooltip(member, mouseX+12, mouseY+8)
 			}
 		}
-		ui.drawPersonalSpellEffects(screen, member, px, py, pw, mouseX, mouseY, judges)
+		ui.drawHeroSeals(screen, member, panelX, panelY, mouseX, mouseY, judges)
 		if ui.game.partyMemberFocused(i) {
 			// Focus belongs to the portrait, not to the whole party slot. Its tip
 			// deliberately overlaps the authored top rim so the marker reads as
@@ -1263,13 +1263,6 @@ const (
 	badgeAuraFloor    = 0.55 // pulse trough - never dims out of sight
 )
 
-// partyCardDown reports the states that darken a party card instead of
-// animating it: unconscious, dead and eradicated.
-func partyCardDown(c *character.MMCharacter) bool {
-	return c.HasCondition(character.ConditionUnconscious) || c.HasCondition(character.ConditionDead) ||
-		c.HasCondition(character.ConditionEradicated)
-}
-
 // partyStatusClock phases each card's status motifs apart from its neighbours.
 func (ui *UISystem) partyStatusClock(card int) float64 {
 	return ui.game.uiSeconds() + float64(card*17)*fxSaltSeconds
@@ -1396,7 +1389,7 @@ func (ui *UISystem) drawSpellStatusBar(screen *ebiten.Image) {
 
 	for i, status := range rail.statuses {
 		icon := rail.icons[i]
-		x, y, w, h := ui.drawSpellIcon(screen, icon.x, icon.y, icon.w, status.Icon, status.Fallback, status.Duration, status.MaxDuration)
+		x, y, w, h := ui.drawSpellIcon(screen, icon.x, icon.y, icon.w, status.Icon, status.Fallback, status.Duration, status.MaxDuration, ui.game.buffStatusCount(status.ID))
 		ui.handleBuffIconClick(x, y, w, h, status.ID)
 		mouseX, mouseY := uiCursorPosition()
 		if isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
@@ -1406,8 +1399,9 @@ func (ui *UISystem) drawSpellStatusBar(screen *ebiten.Image) {
 	}
 }
 
-// drawSpellIcon draws a single spell status icon with duration bar and returns clickable bounds
-func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fallback string, currentDuration, maxDuration int) (int, int, int, int) {
+// drawSpellIcon draws a single spell status icon with duration bar and, when
+// count > 0, the charges it has left; it returns clickable bounds.
+func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fallback string, currentDuration, maxDuration, count int) (int, int, int, int) {
 	uiFillRect(screen, float32(x), float32(y), float32(size), float32(size), color.RGBA{4, 7, 12, 245}, false)
 	uiFillRect(screen, float32(x+2), float32(y+2), float32(size-4), float32(size-4), color.RGBA{22, 29, 42, 210}, false)
 
@@ -1446,6 +1440,14 @@ func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fa
 				uiFillRect(screen, float32(x), float32(y+size-barHeight), float32(fillWidth), float32(barHeight), barColor, false)
 			}
 		}
+	}
+	if count > 0 {
+		// The count stands on the duration bar, never over it.
+		face := layoutRect{x, y, size, size}
+		if maxDuration > 0 {
+			face.h -= 3
+		}
+		drawStackTag(screen, face, count, false)
 	}
 
 	// Return clickable bounds (x, y, width, height)

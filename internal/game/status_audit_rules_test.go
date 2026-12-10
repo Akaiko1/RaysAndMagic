@@ -112,9 +112,8 @@ func TestSlowRealtimeCadence(t *testing.T) {
 
 		grazer := monster.NewMonster3DFromConfig(0, 0, "goblin", g.config)
 		grazer.Disposition = "grazer"
-		prev := g.config.MonsterAI.TurnStepSpeed
-		t.Cleanup(func() { g.config.MonsterAI.TurnStepSpeed = prev })
-		g.config.MonsterAI.TurnStepSpeed = 2 * grazer.Speed // half a step per turn
+		// half a step per turn
+		t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.TurnStepSpeed = 2 * grazer.Speed }))
 		hit(g, grazer)
 		for range 4 {
 			if grazer.TakeTurnBasedSteps() > 0 {
@@ -139,8 +138,8 @@ func TestSlowRealtimeCadence(t *testing.T) {
 	if want := int(math.Round(float64(base.pounceCD) * factor)); slowed.pounceCD != want {
 		t.Errorf("RT pounce cooldown %d, want %d (unslowed %d)", slowed.pounceCD, want, base.pounceCD)
 	}
-	if base.pounceTurns != TurnBasedPounceCooldownTurns || slowed.pounceTurns != base.pounceTurns {
-		t.Errorf("TB pounce cooldown turns %d/%d, want %d both", base.pounceTurns, slowed.pounceTurns, TurnBasedPounceCooldownTurns)
+	if base.pounceTurns != config.Balance().Boss.TurnBasedPounceCooldownTurns || slowed.pounceTurns != base.pounceTurns {
+		t.Errorf("TB pounce cooldown turns %d/%d, want %d both", base.pounceTurns, slowed.pounceTurns, config.Balance().Boss.TurnBasedPounceCooldownTurns)
 	}
 	if slowed.ambientMoves != base.ambientMoves {
 		t.Errorf("TB ambient credit %q under slow, want the unslowed %q", slowed.ambientMoves, base.ambientMoves)

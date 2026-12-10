@@ -101,7 +101,7 @@ func TestRealtimeRegenTimerCadence(t *testing.T) {
 	c.SpellPoints = 0
 
 	// One frame short of the interval - no regen yet.
-	for i := 0; i < (config.RegenerationSeconds*config.GetTargetTPS())-1; i++ {
+	for i := 0; i < (config.Balance().Tempo.Regeneration.Seconds*config.GetTargetTPS())-1; i++ {
 		c.UpdateWithMode(PartyClock{})
 	}
 	if c.SpellPoints != 0 {
@@ -111,11 +111,11 @@ func TestRealtimeRegenTimerCadence(t *testing.T) {
 	// One more frame crosses the threshold.
 	c.UpdateWithMode(PartyClock{})
 	if c.SpellPoints != 2 {
-		t.Errorf("after %d frames: SP=%d, want 2", (config.RegenerationSeconds * config.GetTargetTPS()), c.SpellPoints)
+		t.Errorf("after %d frames: SP=%d, want 2", (config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS()), c.SpellPoints)
 	}
 
 	// Another full interval -> another +2.
-	for i := 0; i < (config.RegenerationSeconds * config.GetTargetTPS()); i++ {
+	for i := 0; i < (config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS()); i++ {
 		c.UpdateWithMode(PartyClock{})
 	}
 	if c.SpellPoints != 4 {
@@ -128,7 +128,7 @@ func TestRealtimeRegenTimerCadence(t *testing.T) {
 func TestTurnBasedFramesDoNotRegen(t *testing.T) {
 	c := newRegenTestCharacter(10)
 	c.SpellPoints = 30
-	for i := 0; i < (config.RegenerationSeconds*config.GetTargetTPS())*3; i++ {
+	for i := 0; i < (config.Balance().Tempo.Regeneration.Seconds*config.GetTargetTPS())*3; i++ {
 		c.UpdateWithMode(PartyClock{TurnBased: true})
 	}
 	if c.SpellPoints != 30 {
@@ -147,7 +147,7 @@ func TestRealtimeRegenSkipsUnconscious(t *testing.T) {
 	c.SpellPoints = 30
 	c.AddCondition(ConditionUnconscious)
 
-	for i := 0; i < (config.RegenerationSeconds*config.GetTargetTPS())*3; i++ {
+	for i := 0; i < (config.Balance().Tempo.Regeneration.Seconds*config.GetTargetTPS())*3; i++ {
 		c.UpdateWithMode(PartyClock{})
 	}
 	if c.SpellPoints != 30 {

@@ -313,7 +313,7 @@ func (cs *CombatSystem) zoneCoveredMonsters(cells []*PersistentDamageZone) map[*
 		}
 		for _, m := range cs.game.world.Monsters {
 			// An invulnerable boss (sealed or idol-warded) is unscathed by the zone.
-			if m == nil || !m.IsAlive() || isPurePartySummon(m) || m.IsDamageInvulnerable() {
+			if m == nil || !m.IsAlive() || !partyAreaHurts(m) {
 				continue
 			}
 			if cs.zoneDamageBand(z, m.X, m.Y, tile) == 0 {
@@ -477,8 +477,7 @@ func (cs *CombatSystem) damageZoneMonstersIn(spellID string, coverage, view []*P
 		raw := damagecalc.Parts{Normal: z.TickDamage, True: z.TrueTickDamage}
 		def, _ := config.GetSpellDefinition(spellID)
 		if band == 1 {
-			raw.Normal = raw.Normal * def.ZoneEdgeDamagePercent / 100
-			raw.True = raw.True * def.ZoneEdgeDamagePercent / 100
+			raw = raw.Scaled(def.ZoneEdgeDamagePercent)
 		}
 		attack := cs.spellAttack(z.Caster, spellID, raw, z.ResistPierce)
 		cs.reportIndirectHit(m, cs.applyPartyMonsterAttack(m, attack).DealtDamage, zoneSourceName(spellID), damageTypeStr)
@@ -547,7 +546,6 @@ func (gl *GameLoop) advancePersistentDamageZones(elapsedFrames int) {
 	// the HUD has ONE status per id - aggregate to the LONGEST-lived survivor,
 	// and clear an id only when its last zone expired (per-zone updates let a
 	// short zone wipe the icon of a longer one, order-dependent).
-	maxLeft := map[string]int{}
 	expired := map[string]bool{}
 	// Cells that fire this pass, captured BY VALUE: an expiring cell still owes its
 	// last tick, and only the cells that actually reached their interval may bill.
@@ -562,7 +560,7 @@ func (gl *GameLoop) advancePersistentDamageZones(elapsedFrames int) {
 
 		interval := z.IntervalFrames
 		if interval <= 0 {
-			interval = turnBasedPeriodicEffectFrames(gl.game.config.GetTPS())
+			interval = config.RoundFrames(1, gl.game.config.GetTPS())
 		}
 		ticks, _ := status.TickDoT(&z.FramesLeft, &z.tickCounter, elapsedFrames, interval)
 		if ticks > 0 {
@@ -574,9 +572,6 @@ func (gl *GameLoop) advancePersistentDamageZones(elapsedFrames int) {
 			expired[z.SpellID] = true
 			continue
 		}
-		if z.FramesLeft > maxLeft[z.SpellID] {
-			maxLeft[z.SpellID] = z.FramesLeft
-		}
 		// Ambient steam is now a per-tile procedural bubble field drawn each
 		// frame through the sorted sprite pass - no sparse particle spawns here.
 		zones[w] = *z
@@ -584,9 +579,7 @@ func (gl *GameLoop) advancePersistentDamageZones(elapsedFrames int) {
 	}
 	gl.game.persistentDamageZones = zones[:w]
 	gl.game.combat.billZoneTicks(firing)
-	for id, left := range maxLeft {
-		gl.game.updateBuffStatus(id, left, true)
-	}
+	maxLeft := gl.game.syncPersistentDamageZoneStatuses()
 	for id := range expired {
 		if maxLeft[id] == 0 {
 			gl.game.updateBuffStatus(id, 0, false)
@@ -601,13 +594,14 @@ func (gl *GameLoop) advancePersistentDamageZones(elapsedFrames int) {
 // represents for poison/burn. With its authored three-second interval this is
 // exactly one damage tick, and no time passes while the player deliberates.
 func (gl *GameLoop) tickPersistentDamageZonesTB() {
-	gl.advancePersistentDamageZones(turnBasedPeriodicEffectFrames(gl.game.config.GetTPS()))
+	gl.advancePersistentDamageZones(config.RoundFrames(1, gl.game.config.GetTPS()))
 }
 
 // syncPersistentDamageZoneStatuses rebuilds the one-HUD-icon-per-spell view without
 // advancing zone time. Load uses it because a restored TB game may deliberate
-// indefinitely before the next monster round updates the zone.
-func (g *MMGame) syncPersistentDamageZoneStatuses() {
+// indefinitely before the next monster round updates the zone. Returns each
+// spell's longest remaining zone, in frames.
+func (g *MMGame) syncPersistentDamageZoneStatuses() map[string]int {
 	maxLeft := map[string]int{}
 	for i := range g.persistentDamageZones {
 		z := &g.persistentDamageZones[i]
@@ -618,6 +612,7 @@ func (g *MMGame) syncPersistentDamageZoneStatuses() {
 	for id, left := range maxLeft {
 		g.updateBuffStatus(id, left, left > 0)
 	}
+	return maxLeft
 }
 
 // spawnSteamPuff emits a small cluster of rising, fading whitish-gray particles
@@ -746,7 +741,7 @@ func (g *MMGame) zoneEdgeReaches(z *PersistentDamageZone, x, y float64) bool {
 	if g.world == nil {
 		return false
 	}
-	if g.collisionSystem != nil && !g.collisionSystem.CheckLineOfSight(z.X, z.Y, x, y) {
+	if !g.sightLineClear(z.X, z.Y, x, y) {
 		return false
 	}
 	return collision.CheckMovementLine(rewardReachTerrain{World3D: g.world}, g.config.GetTileSize(), z.X, z.Y, x, y)

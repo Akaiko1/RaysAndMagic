@@ -1212,6 +1212,13 @@ func renderOutlinedLabel(font *uiGlyphAtlas, text string, col color.Color) *ebit
 	uiTextScratch.Fill(color.RGBA{0, 0, 0, 0})
 
 	font.raster(uiTextScratch, text, font.pad, 0, ebiten.ColorScale{})
+	return outlineScratchGlyphs(w, h, col)
+}
+
+// outlineScratchGlyphs composes the white glyph mask in the scratch's top-left
+// w x h into a (w+2)x(h+2) label: the 8-direction dark outline, then the body
+// in col's metal at (1,1).
+func outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
 	glyphs := uiTextScratch.RecyclableSubImage(image.Rect(0, 0, w, h))
 	defer glyphs.Recycle()
 

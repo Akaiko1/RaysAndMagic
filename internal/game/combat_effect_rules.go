@@ -22,8 +22,8 @@ func (g *MMGame) weaponDisintegrateChance(def *config.WeaponDefinitionConfig) fl
 	return g.partyDisintegrateChance(base)
 }
 
-// instakillOutcome is what an instakill that landed does to its target:
-// disintegrate, Destroy Undead, the Maw.
+// instakillOutcome is what a disintegrate or Destroy Undead that landed does
+// to its target. The Maw asks nothing: it devours bosses too.
 type instakillOutcome uint8
 
 const (
@@ -47,6 +47,14 @@ func rollMonsterDisintegrate(target *monsterPkg.Monster3D, chance float64) insta
 		return instakillNone
 	}
 	return instakillOn(target)
+}
+
+// slayOutright is the kill step every party instakill shares (disintegrate,
+// Destroy Undead, the Maw): 0 HP with a hit's side effects. The caller logs
+// its own line and finishes the kill.
+func (cs *CombatSystem) slayOutright(m *monsterPkg.Monster3D) {
+	m.HitPoints = 0
+	cs.markMonsterHit(m)
 }
 
 // instakillSearDamage is the true damage a boss takes in place of an

@@ -15,14 +15,6 @@ import (
 	"ugataima/internal/status"
 )
 
-// LootGuardAggroRadiusTiles is the complete sight and disengage radius for a
-// crate/lectern guard. It is an objective-specific exception: the usual alert
-// radius, spawn tether expansion, and disengage multiplier do not apply while
-// guarding or pursuing a sight-started guard encounter. A relieved guard
-// (LootGuardRelieved) keeps the sight and gives up the pursuit by the usual
-// disengage multiplier of it.
-const LootGuardAggroRadiusTiles = 7.0
-
 // AIBehaviorMode is the mode-independent priority order for a monster.
 // Real-time and turn-based code deliberately keep different movement cadence and
 // attack delivery, but they must agree on which high-level behavior owns a turn.
@@ -113,6 +105,13 @@ func (m *Monster3D) relentlessHunter() bool {
 	return m.partyInHome() && (m.BossAggro || m.Relentless)
 }
 
+// RefreshBossAggro derives the transient map-hunter flag from the boss's
+// current states - the one formula for every world the party enters or stands
+// on. An inert, dormant, evasive or warded boss hunts nothing.
+func (m *Monster3D) RefreshBossAggro() {
+	m.BossAggro = m.IsBoss() && m.AggroWholeMap && !m.BossDormant && !m.BossEvasive && !m.BossWarded && !m.IsInertSetPiece()
+}
+
 // HatesActiveTrait reports whether any of this monster's hated party traits is
 // currently active - i.e. whether a passive monster should turn hostile on sight.
 func (m *Monster3D) HatesActiveTrait() bool {
@@ -183,6 +182,25 @@ func (m *Monster3D) CurrentAIBehavior() AIBehaviorMode {
 // and target-selection paths.
 func (m *Monster3D) IsPartyControlled() bool {
 	return m != nil && (m.Bound || m.Pacified)
+}
+
+// BindToParty puts the monster under the party's will for good, its record of
+// provocation wiped; a timed bind arms BoundClock afterwards. Bind and Charm
+// are mutually exclusive, so a charm ends here.
+func (m *Monster3D) BindToParty() {
+	m.Bound, m.BoundClock = true, status.DualClock{}
+	m.Pacified, m.PacifiedClock = false, status.DualClock{}
+	m.WasAttacked = false
+}
+
+// BreakFree ends a bind or a charm (expiry, a hit on a charmed monster): the
+// monster remembers the provocation and turns on the party where its scope
+// allows.
+func (m *Monster3D) BreakFree() {
+	m.Bound, m.BoundClock = false, status.DualClock{}
+	m.Pacified, m.PacifiedClock = false, status.DualClock{}
+	m.WasAttacked = true
+	m.BeginPlayerEngagement()
 }
 
 // TargetsParty reports whether this monster currently owns a combat target on
@@ -352,9 +370,9 @@ type Monster3D struct {
 	MoveTargetState MonsterState
 	HasMoveTarget   bool
 
-	// Tethering system - monsters stay within 3 tiles of spawn unless engaging player
+	// Tethering system - monsters stay within TetherRadius of spawn unless engaging player
 	SpawnX, SpawnY   float64           // Original spawn position
-	TetherRadius     float64           // Maximum distance from spawn point (default 4 tiles = 256 pixels)
+	TetherRadius     float64           // Maximum distance from spawn point, pixels (balance.yaml ai.tether_radius_tiles)
 	IsEngagingPlayer bool              // True when actively pursuing/fighting player
 	WasAttacked      bool              // Persistent provocation memory, not an active fight.
 	AggroContext     PartyAggroContext // Live world/region ownership, bound at registration.
@@ -381,7 +399,8 @@ type Monster3D struct {
 	Root             status.DualClock // can't move, CAN attack
 
 	movementHeldThisFrame bool // RT: retain the final stun/root frame through social reconciliation
-	rootHeldThisTurn      bool // TB: rooted at the start of the current turn (runtime-only)
+	stunHeldThisFrame     bool // RT: stunned at the start of the current frame
+	rootHeldThisTurn      bool // rooted at the start of the current TB turn or RT frame (runtime-only)
 
 	// Armor shred (Pit Labrys): while active, EffectiveArmorClass drops by
 	// ArmorShredPct percent. Refreshes on hit, never stacks.
@@ -684,7 +703,7 @@ func NewMonster3DFromConfig(x, y float64, monsterKey string, cfg *config.Config)
 		// Initialize tethering system
 		SpawnX:           x,
 		SpawnY:           y,
-		TetherRadius:     4 * ts, // 4 tiles
+		TetherRadius:     config.Balance().AI.TetherRadiusTiles * ts,
 		IsEngagingPlayer: false,
 	}
 
@@ -720,11 +739,13 @@ type DamageComponent struct {
 	ResistPiercePct int
 }
 
-// DealtDamage is what one packet took off a monster: the combined parts and,
-// in packet order, each school's share of them.
+// DealtDamage is what one packet took off a monster: the combined parts, in
+// packet order each school's share of them, and the HP it actually removed
+// (overkill excluded).
 type DealtDamage struct {
 	damagecalc.Parts
 	Shares []DamageShare
+	HPLost int
 }
 
 // DamageShare is one school's part of a dealt packet.
@@ -758,7 +779,10 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 		if m.Resistances != nil {
 			resistance = m.Resistances[component.DamageType]
 		}
-		resisted := component.Parts.ApplyResistance(resistance, component.ResistPiercePct)
+		resisted := component.Parts.Resisted(component.Parts.Normal > 0, resistance, component.ResistPiercePct)
+		if component.DamageType == DamageFire {
+			resisted = resisted.Amplified(m.Relics.TinderPct()) // after resistance: an immune target stays immune
+		}
 		dealt.Shares = append(dealt.Shares, DamageShare{component.DamageType, resisted})
 	}
 
@@ -780,10 +804,9 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 
 	// Apply damage
 	total := dealt.Total()
-	m.HitPoints -= total
-	if m.HitPoints < 0 {
-		m.HitPoints = 0
-	}
+	before := m.HitPoints
+	m.HitPoints = max(0, m.HitPoints-total)
+	dealt.HPLost = before - m.HitPoints
 	if total > 0 {
 		m.markBossHurt()
 	}
@@ -797,13 +820,8 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 		return dealt
 	}
 
-	// If already engaging player, just return damage (don't change AI state)
-	if m.IsEngagingPlayer {
-		return dealt
-	}
-
-	// Being attacked always triggers engagement - chase the attacker
-	m.BeginPlayerEngagement()
+	// Being attacked always triggers engagement - chase the attacker.
+	m.JoinPlayerFight()
 
 	return dealt
 }
@@ -898,15 +916,14 @@ func (m *Monster3D) IsAlive() bool {
 	return m.HitPoints > 0
 }
 
+// GetAttackDamage rolls one plain attack inside the current attack band, so
+// an enraged swing and an enraged ability share one band.
 func (m *Monster3D) GetAttackDamage() int {
-	dmg := m.DamageMin
-	if m.DamageMax > m.DamageMin {
-		dmg += rand.Intn(m.DamageMax - m.DamageMin + 1)
+	lo, hi := m.AttackBand()
+	if hi > lo {
+		return lo + rand.Intn(hi-lo+1)
 	}
-	if m.IsEnraged() && m.Abilities.Enrage.DamageMult > 0 {
-		dmg = int(float64(dmg) * m.Abilities.Enrage.DamageMult)
-	}
-	return dmg
+	return lo
 }
 
 // AttackBand is the monster's current attack band, an enrage included: the
@@ -946,6 +963,12 @@ func (m *Monster3D) TickRootTurn() {
 func (m *Monster3D) EndTurnDebuffs() {
 	m.rootHeldThisTurn = false
 	m.slowPctThisTurn, m.weakenPctThisTurn = 0, 0
+}
+
+// DropFrameHolds forgets the last RT frame's stun and root holds when the
+// clock changes to turns: each TB turn latches its own hold at its tick.
+func (m *Monster3D) DropFrameHolds() {
+	m.stunHeldThisFrame, m.rootHeldThisTurn = false, false
 }
 
 // RootHeld reports whether this turn's movement is pinned by a root.
@@ -1159,9 +1182,7 @@ func (m *Monster3D) OutgoingDamage(parts damagecalc.Parts) damagecalc.Parts {
 	if pct <= 0 {
 		return parts
 	}
-	parts.Normal = parts.Normal * (100 - pct) / 100
-	parts.True = parts.True * (100 - pct) / 100
-	return parts
+	return parts.Amplified(-pct)
 }
 
 // ActiveWeakenPct includes the latched final TB turn for damage and visuals.
@@ -1210,8 +1231,8 @@ func (m *Monster3D) ApplySoak(damage, frames, turns int) {
 // CanPounce reports whether the monster has the leap ability configured.
 func (m *Monster3D) CanPounce() bool {
 	// A rooted monster is pinned to its tile - the leap is a movement.
-	// rootHeldThisTurn covers the LAST rooted TB turn: TickRootTurn has
-	// already decremented the counter to 0 but the pin lasts the whole turn.
+	// rootHeldThisTurn covers the LAST rooted TB turn or RT frame: the tick
+	// has already brought the counter to 0 but the pin lasts the whole step.
 	return m.PounceRangePixels() > 0 && m.Root.Frames <= 0 &&
 		m.Root.Turns <= 0 && !m.rootHeldThisTurn
 }
@@ -1314,11 +1335,6 @@ func (m *Monster3D) GetAttackRangePixels() float64 {
 	return attackRange
 }
 
-// AllyFollowDistanceTiles is the escort distance every party ally holds when it
-// has no enemy to hunt. Attack range must not double as follow distance: an ally
-// with 11-tile reach would never take a step.
-const AllyFollowDistanceTiles = 3.0
-
 // PursuitReachPixels is the distance that satisfies pursuit of the current AI
 // target: attack range against a real target, escort distance while following the
 // party. Read by RT pursuit and both A* goal pickers - the one follow-distance
@@ -1327,10 +1343,15 @@ func (m *Monster3D) PursuitReachPixels() float64 {
 	if m == nil {
 		return 0
 	}
-	if m.Bound && m.AIFoe == nil {
-		return AllyFollowDistanceTiles * m.tileSize()
+	if m.EscortsParty() {
+		return config.Balance().AI.AllyFollowDistanceTiles * m.tileSize()
 	}
 	return m.GetAttackRangePixels()
+}
+
+// EscortsParty: a bound ally with no enemy follows the party instead of fighting.
+func (m *Monster3D) EscortsParty() bool {
+	return m != nil && m.Bound && m.AIFoe == nil
 }
 
 func (m *Monster3D) GetSpriteType() string {
@@ -1392,7 +1413,7 @@ func (m *Monster3D) GetDistanceFromSpawn() float64 {
 
 // IsWithinTetherRadius checks if the monster is within its tether radius from spawn
 func (m *Monster3D) IsWithinTetherRadius() bool {
-	return m.GetDistanceFromSpawn() <= m.TetherRadius
+	return m.CanMoveWithinTether(m.X, m.Y)
 }
 
 // GetDirectionToSpawn returns the direction (in radians) from current position back to spawn
@@ -1405,6 +1426,16 @@ func (m *Monster3D) GetDirectionToSpawn() float64 {
 // CanMoveWithinTether checks if moving in a direction would keep monster within tether
 func (m *Monster3D) CanMoveWithinTether(newX, newY float64) bool {
 	return distance(newX, newY, m.SpawnX, m.SpawnY) <= m.TetherRadius
+}
+
+// StunHeld: a stun denies this monster its action now. RT keeps the frame the
+// stun ran out on - the AI skipped that frame too, so nothing else may act on
+// it. The TB scheduler adds its own start-of-turn latch (monsterStunHeld).
+func (m *Monster3D) StunHeld(turnBased bool) bool {
+	if turnBased {
+		return m.Stun.Turns > 0
+	}
+	return m.stunHeldThisFrame || m.Stun.Frames > 0
 }
 
 // MovementHeld is the shared non-random movement gate. Slow percentages below

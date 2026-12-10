@@ -1,0 +1,121 @@
+// Sawn oak. The figure bends around an elliptical knot. Its broad growth
+// bands survive at a distance after the fine latewood lines drop out.
+func sceneryWood(p vec2, base vec3, light float, panel bool) vec3 {
+	variant := float(0)
+	board := float(0)
+	across := p.x
+	if panel {
+		variant = floor((p.y+.25)*.5)
+		p.y -= 2*variant
+		across *= 4.0
+		board = floor(min(across, 3.999))
+	}
+	seed := fract(board*.618+variant*.414+.31)
+	u := across-board
+	// Saw lines follow a shallow bow along each board. Only wide planks
+	// resolve the tighter bend and dark eye of a knot.
+	bow := p.y-.5
+	bend := bow*(.12*bow+.035*seed)
+	eye := float(0)
+	if panel {
+		knot := vec2((u-.21-.58*seed)*2,(p.y-.23-.49*seed)*5)
+		r2 := dot(knot,knot)
+		bend += .16/(1+4*r2)
+		eye = (1-smoothstep(.012,.085,r2))*smoothstep(.32,.82,seed)
+	}
+	turn := (u+bend)*3.12+seed*3.71
+	fine := 1-smoothstep(.16,.48,fwidth(across)*3)
+	line := abs(fract(turn)-.5)*2
+	latewood := 1-smoothstep(.10,.53,line)
+	broad := abs(fract(turn*.48)-.5)*2
+	tone := 1.03+.16*seed+fine*(.13*(broad-.5)-.16*latewood-.27*eye)
+	if panel {
+		edge := min(u,1-u)
+		seam := 1-smoothstep(.018,.072,edge)
+		lip := 1-smoothstep(.02,.095,abs(u-.11))
+		tone += fine*(.16*lip-.46*seam)
+	} else {
+		tone += .16*(1-smoothstep(.0,.14,u))-.18*(1-smoothstep(.0,.12,1-u))
+	}
+	return base*vec3(1.10,1.02,.91)*(.38+.75*light)*tone
+}
+
+// One iron nail at each end fastens the diagonal. Keep the two grain lines
+// lengthwise across both planes and light the nail within its recessed seat.
+func crateBrace(p vec2, base vec3, light float) vec3 {
+	q := vec2((p.x-.5)*2,(min(p.y,1-p.y)-.10)*17)
+	r2 := dot(q,q)
+	fibre := abs(fract(p.x*2.6+.5*p.y*(1-p.y))-.5)
+	oak := base*vec3(1.18,1.05,.91)*(.50+.78*light)*(.93+.13*smoothstep(.06,.28,fibre))
+	seat := 1-smoothstep(.16,.38,r2)
+	head := 1-smoothstep(.09,.19,r2)
+	return mix(oak*(1-.63*seat),base*vec3(.89,1.12,1.54)*(.6+.55*clamp(.5-q.x+q.y,0,1)),head)
+}
+
+// The broad face of a forged strap has a rolled lip and two domed studs.
+// Its narrow side walls keep the ordinary iron finish.
+func crateStrap(p vec2, base vec3, light, spec float) vec3 {
+	edge := min(p.x,1-p.x)
+	q := vec2((p.x-.5)*2,(min(p.y,1-p.y)-.105)*17)
+	d := dot(q,q)
+	rivet := 1-smoothstep(.29,.49,d)
+	socket := 1-smoothstep(.48,.86,d)
+	dome := clamp(.61-.56*q.x+.74*q.y,0,1)
+	steel := base*(.48+.58*light)*(.72+.20*p.x+.23*smoothstep(.04,.14,edge))
+	steel += base*(.31*(1-smoothstep(.015,.11,p.x))+.34*spec)
+	return mix(steel*(1-.52*socket),base*vec3(1.26,1.16,1.04)*(.47+dome*.93),rivet)
+}
+
+// Courses overlap. Slates have clipped lower corners, a chipped pale drip
+// edge, a shadow under the preceding course and a few broad cleavage planes.
+func guildSlate(p vec2, base vec3, light float) vec3 {
+	row := floor(p.y)
+	x := p.x+.5*mod(row,2)
+	seed := fxHash(vec2(floor(x),row))
+	tile := vec2(fract(x),fract(p.y))
+	side := min(tile.x,1-tile.x)
+	foot := 1-tile.y - max(.0,.14-side)*.72
+	footprint := max(fwidth(p.x),fwidth(p.y))
+	aa := clamp(footprint*.65,.018,.19)
+	mask := smoothstep(.008-aa,.025+aa,min(side,foot))
+	lip := 1-smoothstep(.025,.12+aa,abs(foot-.09))
+	chip := smoothstep(.31,.67,fract(tile.x*.67+seed))
+	plane := smoothstep(.03,.20,tile.y-.46*tile.x-seed*.42)
+	tone := (.91+.26*seed+.12*plane)*(.68+.32*smoothstep(.03,.47,tile.y))
+	tone += lip*(.24+.24*chip)
+	slate := mix(mix(.43,tone,mask),1.0,smoothstep(.30,.90,footprint))
+	return base*vec3(1.12,1.20,1.30)*(.53+.81*light)*slate
+}
+
+func guildStone(p vec2, base vec3, light float) vec3 {
+	// The shell is already in final architectural units. Bond every other
+	// course by half a block; a soft bevel catches light above the joint.
+	grid := vec2(p.x*4.7,(p.y-.095)*8.7)
+	row := floor(grid.y)
+	grid.x += mod(row,2)*.5
+	seed := fxHash(floor(grid))
+	tile := fract(grid)
+	side := min(tile.x,1-tile.x)
+	chamfer := max(0,.079-side)*.82
+	edge := min(side*1.52,min(tile.y,1-tile.y)-chamfer)
+	width := clamp(max(fwidth(p.x)*7.1,fwidth(p.y)*8.7)*.58,.012,.17)
+	stone := smoothstep(.027-width,.053+width,edge)
+	bevel := 1-smoothstep(.055,.16,edge)
+	grit := fxNoise(p*vec2(33,56))
+	top := smoothstep(.32,.68,tile.y)
+	face := .88+.22*seed+.15*grit+bevel*(top*.41-.19)
+	mortar := vec3(.41,.42,.43)
+	cut := vec3(1.09,1.02,.92)*face
+	return base*(.40+.74*light)*mix(mortar,cut,stone)
+}
+
+// Coordinates cover the whole window, including panes split for sorting.
+// Amber at the sill falls off into the recess, behind the actual muntins.
+func guildGlass(p vec2, base vec3) vec3 {
+	rim := min(min(p.x,1-p.x),min(p.y,1-p.y))
+	d := (p-vec2(.43,.38))*vec2(1.15,1.0)
+	fire := max(0,1-2.4*dot(d,d))
+	amber := mix(vec3(.64,.36,.22),vec3(1.20,1.18,.92),fire)
+	glint := 1-smoothstep(.025,.10,abs(p.x-.66*p.y-.19))
+	return base*(amber*(.72+.28*smoothstep(.0,.17,rim))+.12*glint)
+}

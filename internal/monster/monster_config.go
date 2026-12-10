@@ -352,6 +352,16 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			}
 		}
 	}
+	// A balance row that names a creature type must name one the catalog uses.
+	for _, t := range config.Balance().Combat.DisintegrateImmuneTypes {
+		used := false
+		for _, def := range monsters.Monsters {
+			used = used || def.Type == t
+		}
+		if !used {
+			return fmt.Errorf("%s: combat.disintegrate_immune_types: no monster has type %q", config.BalancePath, t)
+		}
+	}
 	// Catalog entries that spawn a monster by key: a typo would otherwise panic
 	// in NewMonster3DFromConfig on the first summon, mid-fight.
 	if config.GlobalSpells != nil {

@@ -32,8 +32,7 @@ type pendingToll struct {
 func scaleMonsterPacket(p monsterDamagePacket, pct int) monsterDamagePacket {
 	p.Components = slices.Clone(p.Components)
 	for i := range p.Components {
-		p.Components[i].Parts.Normal = p.Components[i].Parts.Normal * pct / 100
-		p.Components[i].Parts.True = p.Components[i].Parts.True * pct / 100
+		p.Components[i].Parts = p.Components[i].Parts.Scaled(pct)
 	}
 	return p
 }
@@ -133,7 +132,8 @@ func windUpWeapons(ch *character.MMCharacter, turn bool, tps int) {
 // tickClockworkGear spends one tick of the Clock Tower clocks - a frame in
 // real time, a turn at a turn-based party turn: tolls, the opener cooldown,
 // the hold-your-ground clock, wind-up springs, the Chrono Cape rewind and the
-// Chainwork pendulum. The fight flag is the one updateFightOpeners keeps.
+// Chainwork pendulum. It reads the live fight flag: a party turn can start in
+// the frame the last monster died, before updateFightOpeners sees it.
 func (g *MMGame) tickClockworkGear(turn bool) {
 	if g.party == nil || g.combat == nil {
 		return
@@ -143,7 +143,7 @@ func (g *MMGame) tickClockworkGear(turn bool) {
 	if !turn {
 		g.tickHeroDebts(false) // real time; turn-based debts tick in endPartyTurn
 	}
-	inFight := g.partyWasInFight
+	inFight := g.partyInCombat()
 	if !inFight {
 		g.openerCooldown.Tick(turn)
 	}
@@ -235,14 +235,19 @@ func (g *MMGame) heldGroundReduction(source *monsterPkg.Monster3D, target *chara
 	return amount * (100 - pct) / 100
 }
 
+// restedSinceFight: a round has passed out of a fight since the last one, so
+// the next is a new fight (openers, knockout debts and wake-up calls re-arm).
+func (g *MMGame) restedSinceFight() bool { return !g.openerCooldown.Active() }
+
 // updateFightOpeners watches the party enter and leave a fight. Entering one
 // arms the Cogleather opener for each wearer: mid party turn in turn-based it
 // grants its actions at once; otherwise it waits for the next party turn (TB)
 // or the wearer's first weapon attack (RT, no recovery). Leaving the fight
 // drops an unspent opener and starts a round's cooldown, spent only out of a
 // fight: stepping out of reach and straight back is not a new fight. A new
-// fight also re-arms the Old Tally Card's knockout debts. Runs each frame and
-// again at the card's check, so a fight's first hit sees that fight.
+// fight also re-arms the Old Tally Card's knockout debts and clears every
+// hero's spent or waiting wake-up call. Runs each frame and again at the
+// card's check, so a fight's first hit sees that fight.
 func (g *MMGame) updateFightOpeners() {
 	if g.party == nil {
 		return
@@ -252,7 +257,7 @@ func (g *MMGame) updateFightOpeners() {
 		return
 	}
 	g.partyWasInFight = in
-	rested := !g.openerCooldown.Active()
+	rested := g.restedSinceFight()
 	if !in {
 		g.openerCooldown.Arm(config.CombatRoundSeconds, g.config.GetTPS())
 	} else if rested {
@@ -263,16 +268,42 @@ func (g *MMGame) updateFightOpeners() {
 			continue
 		}
 		ch.Clockwork.QuickDraw = false
-		n := ch.SetFightOpenerActions()
-		if !in || n <= 0 || !rested {
-			continue
+		if in && rested {
+			ch.Clockwork.WakeUp.Renew()
 		}
-		if g.turnBasedMode && g.currentTurn == 0 && ch.CanUseCombatAction() {
-			ch.ActionsRemaining += n
+		n := ch.SetFightOpenerActions()
+		if !in || n <= 0 || !rested || g.grantActionsNow(ch, n) {
 			continue
 		}
 		ch.Clockwork.QuickDraw = true
 	}
+}
+
+// grantActionsNow adds n actions to ch in the party's turn-based turn when ch
+// can act; false when they have to wait for a party turn.
+func (g *MMGame) grantActionsNow(ch *character.MMCharacter, n int) bool {
+	if !g.turnBasedMode || g.currentTurn != 0 || !ch.CanUseCombatAction() {
+		return false
+	}
+	ch.ActionsRemaining += g.slowedActions(ch, n)
+	return true
+}
+
+// slowedActions is the turn-based party Slow rule for every action grant, a
+// turn's start or a grant inside it: a slowed hero keeps HinderKeepPercent of
+// the grant as a rate that accumulates between grants, at least one action per
+// grant (the monsters' cadence rule, see monster/turn_based_cadence.go).
+// The banked fraction belongs to one Slow: the first grant without it clears it.
+func (g *MMGame) slowedActions(ch *character.MMCharacter, granted int) int {
+	if !g.partyHinder.Slow.Active() {
+		ch.TBSlowActionCarry = 0
+		return granted
+	}
+	if granted <= 0 {
+		return granted
+	}
+	rate := max(1, float64(granted*config.HinderKeepPercent())/100)
+	return min(granted, status.AccrueNearest(&ch.TBSlowActionCarry, rate))
 }
 
 // grantTurnBasedOpener spends a waiting Cogleather opener at a party turn.

@@ -44,3 +44,9 @@ func ScaleCount(n int, k float64) int {
 	}
 	return max(1, int(float64(n)*k+0.5))
 }
+
+// CeilDiv divides n by d rounding up, for non-negative n and positive d: the
+// one round-up for durations, counts and recoveries.
+func CeilDiv(n, d int) int {
+	return (n + d - 1) / d
+}

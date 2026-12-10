@@ -4276,7 +4276,7 @@ func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit
 		// The logical camera keeps the target free of Draw-time shake jitter.
 		fightingParty := m.TargetsParty()
 		if fightingParty && r.game.combat != nil {
-			camX, camY := r.game.combat.logicalCameraXY()
+			camX, camY := r.game.partyPos()
 			target = math.Atan2(renderY-camY, renderX-camX) + math.Pi/2
 		}
 		// Readability clamp: a monster crossing the view would turn its slab

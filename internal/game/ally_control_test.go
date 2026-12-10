@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -32,7 +33,7 @@ type allySourceCase struct {
 	// spawn returns the controlled monster, already in the world.
 	spawn func(t *testing.T, g *MMGame) *monsterPkg.Monster3D
 	pure  bool // pure party summon: no rewards, transparent to party damage
-	// escorts: follows the party at AllyFollowDistanceTiles when it has no foe.
+	// escorts: follows the party at ai.ally_follow_distance_tiles when it has no foe.
 	// A charmed monster never escorts - it stands down where it was charmed.
 	escorts             bool
 	crumblesOnMapSwitch bool
@@ -254,9 +255,9 @@ func TestAllyMatrix_EscortDistance(t *testing.T) {
 					}
 					return
 				}
-				if limit := (monsterPkg.AllyFollowDistanceTiles + 0.5) * ts; d > limit {
+				if limit := (config.Balance().AI.AllyFollowDistanceTiles + 0.5) * ts; d > limit {
 					t.Errorf("ally settled %.1f tiles away, want within %.1f",
-						d/ts, monsterPkg.AllyFollowDistanceTiles)
+						d/ts, config.Balance().AI.AllyFollowDistanceTiles)
 				}
 			})
 		}
@@ -484,4 +485,35 @@ func TestEveryAllySummonPathUsesTheSharedSpawner(t *testing.T) {
 				def.SummonMax, before, len(cs.game.world.Monsters))
 		}
 	})
+}
+
+// What a weapon hit carries follows its damage: an enemy and a bound former
+// enemy (both take the blow) take the riders and the weapon's elemental
+// charge, a pure summon (never hit) takes neither.
+func TestWeaponHitEffectsFollowTheBlow(t *testing.T) {
+	ignite := &config.WeaponDefinitionConfig{Name: "Ignite Test", IgniteChance: 1, IgniteSeconds: 6}
+	for _, tc := range []struct {
+		name string
+		mark func(m *monsterPkg.Monster3D)
+		hit  bool
+	}{
+		{"enemy", func(*monsterPkg.Monster3D) {}, true},
+		{"bound former enemy", func(m *monsterPkg.Monster3D) { m.BindToParty() }, true},
+		{"pure summon", markCardAlly, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := newTestCombatSystemWithConfig(t)
+			hero := cs.game.party.Members[0]
+			m := mkTestMonster("Rider target", 1000)
+			tc.mark(m)
+			cs.tryApplyWeaponHitRiders(m, ignite, hero)
+			if got := m.BurnFramesRemaining > 0; got != tc.hit {
+				t.Errorf("rider landed = %v, want %v", got, tc.hit)
+			}
+			cs.applyElementalWeaponAbility(m, lookupWeaponConfigByKey("solstice_anchor_hammer"), hero, nil)
+			if got := len(m.ElementalMarks) > 0; got != tc.hit {
+				t.Errorf("elemental charge landed = %v, want %v", got, tc.hit)
+			}
+		})
+	}
 }

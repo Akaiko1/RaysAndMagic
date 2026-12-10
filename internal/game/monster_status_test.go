@@ -319,7 +319,10 @@ func TestMonsterDragonBreathHitsWholePartyThroughNormalHitPath(t *testing.T) {
 	}
 }
 
-func TestMonsterProjectileAoEUsesDamageablePartyMembersNotCanAct(t *testing.T) {
+// A whole-party blast draws its victims from the one list every monster attack
+// uses (alivePartyIndices): the standing heroes take it, a hero already down
+// does not.
+func TestMonsterProjectileAoEHitsStandingHeroesOnly(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 
 	for _, member := range cs.game.party.Members {
@@ -328,7 +331,8 @@ func TestMonsterProjectileAoEUsesDamageablePartyMembersNotCanAct(t *testing.T) {
 		member.Luck = 0
 		member.Equipment = nil
 	}
-	cs.game.party.Members[1].AddCondition(character.ConditionUnconscious)
+	const down = 1
+	cs.game.party.Members[down].AddCondition(character.ConditionUnconscious)
 
 	cs.applyMonsterProjectileDamageAoE(nil, "Archmage", monsterCharacterHit{
 		Parts:      damagecalc.Parts{Normal: 10},
@@ -336,8 +340,8 @@ func TestMonsterProjectileAoEUsesDamageablePartyMembersNotCanAct(t *testing.T) {
 	})
 
 	for i, member := range cs.game.party.Members {
-		if member.HitPoints >= 50 {
-			t.Fatalf("member %d expected to take AoE damage, got HP %d", i, member.HitPoints)
+		if hurt := member.HitPoints < 50; hurt == (i == down) {
+			t.Fatalf("member %d (down=%v) HP %d: the blast must hit exactly the standing heroes", i, i == down, member.HitPoints)
 		}
 	}
 }
@@ -429,7 +433,7 @@ func TestLethalDoTTick_RoutesThroughKnockOut(t *testing.T) {
 		t.Fatalf("setup: expected the poison tick to zero HP, got %d", member.HitPoints)
 	}
 	if member.HasCondition(character.ConditionUnconscious) {
-		t.Fatal("setup: updatePoison must not set Unconscious directly anymore")
+		t.Fatal("setup: TickPoison must not set Unconscious directly anymore")
 	}
 
 	msgsBefore := len(g.combatLogHistory)

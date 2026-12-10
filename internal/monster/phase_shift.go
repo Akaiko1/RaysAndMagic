@@ -124,7 +124,7 @@ func (m *Monster3D) followPathToLaunch(collisionChecker CollisionChecker, launch
 	blocked := m.blockedAttackTargetTile(targetX, targetY)
 	targetChanged := m.PathTargetTileX != launch.X || m.PathTargetTileY != launch.Y
 	shouldRepath := targetChanged || len(m.PathTiles) == 0 || m.PathIndex >= len(m.PathTiles)
-	if shouldRepath && !targetChanged && len(m.PathTiles) == 0 && m.LastPathCalcTick > 0 && !m.canRepath(m.pathCheckFrequency()) {
+	if m.failedSearchThrottled(targetChanged) {
 		return false
 	}
 	return m.followPathStep(collisionChecker, launch.X, launch.Y, shouldRepath,

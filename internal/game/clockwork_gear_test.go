@@ -71,7 +71,7 @@ func passRounds(g *MMGame, rounds int) {
 
 // combatRoundFrames is one round of RT frames.
 func (g *MMGame) combatRoundFrames() int {
-	return turnBasedPeriodicEffectFrames(g.config.GetTPS())
+	return config.RoundFrames(1, g.config.GetTPS())
 }
 
 // passFrames runs the party clocks for frames of real time, one frame a tick.

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 )
 
@@ -226,7 +227,7 @@ func (gl *GameLoop) scatterLootGuardBand(members []*monster.Monster3D, forceHit 
 		// already-computed guard-specific sight result for a stacked pair.
 		for _, m := range live {
 			if sawParty[m] {
-				m.BeginPlayerEngagement()
+				m.JoinPlayerFight()
 			}
 		}
 	}
@@ -529,8 +530,8 @@ func (gl *GameLoop) syncLootGuardBand(target lootGuardTarget, members []*monster
 	}
 	stacked := lootGuardBandIsStacked(members)
 	patrolling := len(members) == 1 || stacked
-	atPost := int(leader.X/float64(gl.game.config.GetTileSize())) == moveX &&
-		int(leader.Y/float64(gl.game.config.GetTileSize())) == moveY
+	ts := float64(gl.game.config.GetTileSize())
+	atPost := TileIndex(leader.X, ts) == moveX && TileIndex(leader.Y, ts) == moveY
 	if patrolling && atPost && !gl.game.turnBasedMode {
 		if leader.LootGuardPatrolUntil == 0 {
 			leader.LootGuardPatrolUntil = gl.game.frameCount + gl.lootGuardPatrolPauseFrames()
@@ -642,7 +643,7 @@ func (gl *GameLoop) prepareLootPropGuards() {
 	tile := float64(gl.game.config.GetTileSize())
 	// Assignment and first-sight alert share one exact seven-tile guard range.
 	// This is a prop-objective exception, not a TB visibility cap.
-	maxDist := monster.LootGuardAggroRadiusTiles * tile
+	maxDist := config.Balance().AI.LootGuardAggroRadiusTiles * tile
 	for _, m := range candidates {
 		var chosen *lootGuardTarget
 		bestDist := maxDist

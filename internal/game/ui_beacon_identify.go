@@ -5,10 +5,11 @@ import (
 	"image/color"
 	"sort"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 var beaconInk = struct{ panel, card, border, glow, muted color.RGBA }{
@@ -180,7 +181,8 @@ type identifyLine struct {
 func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 	body := func(text string) identifyLine { return identifyLine{text: text} }
 	section := func(title string) []identifyLine { return []identifyLine{{}, {text: title, header: true}} }
-	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints)), body(uitext.Text("identify.armor", m.EffectiveArmorClass(), m.PerfectDodge)), body(uitext.Text("identify.attack", m.DamageMin, m.DamageMax, m.TrueDamage))}
+	attackMin, attackMax := m.AttackBand()
+	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints)), body(uitext.Text("identify.armor", m.EffectiveArmorClass(), g.monsterPerfectDodgeChance(m))), body(uitext.Text("identify.attack", attackMin, attackMax, m.TrueDamage))}
 	lines = append(lines, section(uitext.Text("identify.defenses"))...)
 	keys := make([]string, 0, len(m.Resistances))
 	for school := range m.Resistances {

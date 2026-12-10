@@ -73,7 +73,7 @@ func sortedSpellDefs(t *testing.T) []spells.SpellDefinition {
 func TestSpellCooldownFrames_MatchesAuthoredSeconds(t *testing.T) {
 	cs := newSpellCooldownTestSystem(t)
 	tps := cs.game.config.GetTPS()
-	caster := charWithSpeed(ActionCooldownSpeedRefSpeed)
+	caster := charWithSpeed(config.Balance().Tempo.ActionCooldownSpeed.RefSpeed)
 
 	checked := 0
 	for _, def := range sortedSpellDefs(t) {
@@ -211,7 +211,7 @@ func TestRTSpellBookCommitArmsPersonalCooldown(t *testing.T) {
 func TestSpellCooldownFrames_SpeedScales(t *testing.T) {
 	cs := newSpellCooldownTestSystem(t)
 	slow := cs.SpellCooldownFrames(charWithSpeed(5), "fireball")
-	ref := cs.SpellCooldownFrames(charWithSpeed(ActionCooldownSpeedRefSpeed), "fireball")
+	ref := cs.SpellCooldownFrames(charWithSpeed(config.Balance().Tempo.ActionCooldownSpeed.RefSpeed), "fireball")
 	fast := cs.SpellCooldownFrames(charWithSpeed(50), "fireball")
 	if !(slow > ref && ref > fast) {
 		t.Errorf("expected slow(%d) > ref(%d) > fast(%d)", slow, ref, fast)

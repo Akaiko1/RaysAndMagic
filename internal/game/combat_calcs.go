@@ -34,7 +34,7 @@ func strongMagicPct(caster *character.MMCharacter, def spells.SpellDefinition) i
 	if caster == nil || !def.IsOffensive() || def.DamageFormula().Kind == spells.DamageNone || !caster.HasSkill(character.SkillStrongMagic) {
 		return 0
 	}
-	return character.StrongMagicPct(caster.SkillTier(character.SkillStrongMagic))
+	return config.Skills().StrongMagic.Pct.At(caster.SkillTier(character.SkillStrongMagic))
 }
 
 // applyStrongMagicBurn is Strong Magic's HP price, paid at the SAME site the
@@ -68,8 +68,7 @@ func (cs *CombatSystem) spellDamageParts(spellID spells.SpellID, caster *charact
 	parts := cs.spellMasteryDamageParts(spellID, caster, total)
 	if def, err := spells.GetSpellDefinitionByID(spellID); err == nil {
 		if pct := strongMagicPct(caster, def); pct > 0 {
-			parts.Normal += parts.Normal * pct / 100
-			parts.True += parts.True * pct / 100
+			parts = parts.Amplified(pct)
 		}
 	}
 	return parts
@@ -84,11 +83,9 @@ func (cs *CombatSystem) spellPartsWithOutgoingBuff(parts damagecalc.Parts, damag
 	if cs == nil || cs.game == nil {
 		return parts, 0, 0
 	}
-	bonus := 0
-	if parts.Normal > 0 {
-		bonus = cs.game.combatBuffOutBonusForDamageType(damageType)
-		parts.Normal += bonus
-	}
+	buffed := withFlatBuff(parts.Normal, cs.game.combatBuffOutBonusForDamageType(damageType))
+	bonus := buffed - parts.Normal
+	parts.Normal = buffed
 	flat := parts.Total()
 	parts = cs.game.elementalDamageBuff(parts, damageType)
 	return parts, bonus, parts.Total() - flat
@@ -127,7 +124,7 @@ func (cs *CombatSystem) spellMasteryDamageParts(spellID spells.SpellID, caster *
 }
 
 // rollSpellCritParts rolls the universal player crit chance for a spell and
-// doubles both components together. No-damage spells never crit.
+// multiplies both components together (crit_damage_multiplier). No-damage spells never crit.
 func (cs *CombatSystem) rollSpellCritParts(spellID spells.SpellID, caster *character.MMCharacter, parts damagecalc.Parts) (damagecalc.Parts, bool) {
 	if def, err := spells.GetSpellDefinitionByID(spellID); err == nil && def.DealsNoDamage {
 		return parts, false
@@ -139,8 +136,8 @@ func (cs *CombatSystem) rollSpellCritParts(spellID spells.SpellID, caster *chara
 }
 
 func spellCriticalParts(parts damagecalc.Parts) damagecalc.Parts {
-	parts.Normal *= CritDamageMultiplier
-	parts.True *= CritDamageMultiplier
+	parts.Normal *= config.Balance().Combat.CritDamageMultiplier
+	parts.True *= config.Balance().Combat.CritDamageMultiplier
 	return parts
 }
 
@@ -197,17 +194,17 @@ func (cs *CombatSystem) WeaponCritBreakdown(weapon items.Item, char *character.M
 	if def, _, ok := config.WeaponDefOf(weapon); ok && def != nil {
 		baseCrit = def.CritChance
 		if character.BallisticsWeapon(def) && char != nil && char.HasSkill(character.SkillBallistics) {
-			ballistics = character.BallisticsCritPct(char.SkillTier(character.SkillBallistics))
+			ballistics = config.Skills().Ballistics.CritPct.At(char.SkillTier(character.SkillBallistics))
 		}
 		// Grandmaster in this weapon's category: extra crit with it.
 		if st, ok := character.WeaponSkillForCategory(strings.ToLower(def.Category)); ok &&
 			char != nil && char.SkillTier(st) >= int(character.MasteryGrandMaster) {
-			gmWeapon = WeaponGMCritBonus
+			gmWeapon = config.Skills().WeaponMastery.GrandmasterCritPct
 		}
 	}
 	// Grandmaster Arms Master: extra crit with ANY weapon.
 	if char != nil && char.SkillTier(character.SkillArmsMaster) >= int(character.MasteryGrandMaster) {
-		gmArms = ArmsMasterGMCritBonus
+		gmArms = config.Skills().ArmsMaster.GrandmasterCritPct
 	}
 	luck, cardCrit, setCrit = cs.CriticalChanceBreakdown(char)
 	return baseCrit, luck, cardCrit, setCrit, gmWeapon, gmArms, ballistics
@@ -300,19 +297,11 @@ func (cs *CombatSystem) CalculateTotalArmorClass(char *character.MMCharacter) in
 	if char.HasSkill(character.SkillIronBody) {
 		// Iron Body: flat AC per tier, Novice included - a Monk's only AC
 		// source besides Endurance, since they wear no armor at all.
-		total += (char.SkillTier(character.SkillIronBody) + 1) * character.IronBodyACPerTier
+		total += config.Skills().IronBody.ArmorClass.At(char.SkillTier(character.SkillIronBody))
 	}
 	// Drakehide Gauntlets: scales grown by taking hits this combat.
-	if char.ScaleStacks > 0 {
-		if per, capMax := char.ScaleStackParams(); per > 0 {
-			stacks := char.ScaleStacks
-			if stacks > capMax {
-				stacks = capMax
-			}
-			total += stacks * per
-		}
-	}
-	return total
+	_, scales := char.ScaleStackArmor()
+	return total + scales
 }
 
 func (g *MMGame) isPartyMember(char *character.MMCharacter) bool {
@@ -379,8 +368,8 @@ func (cs *CombatSystem) CalculateActionCooldownFrames(char *character.MMCharacte
 // seconds, the grain it is balanced in, so it lasts the same at any tick rate.
 func speedCurveSteps(speed int) int {
 	step := func(seconds float64) int { return config.SecondsToFrames(seconds, config.DefaultTPS) }
-	cd := step(AttackCooldownInterceptSeconds - AttackCooldownSpeedSlope*float64(speed))
-	return max(step(AttackCooldownMinSeconds), min(step(AttackCooldownMaxSeconds), cd))
+	cd := step(config.Balance().Tempo.AttackCooldown.InterceptSeconds - config.Balance().Tempo.AttackCooldownSpeedSlope()*float64(speed))
+	return max(step(config.Balance().Tempo.AttackCooldown.MinSeconds), min(step(config.Balance().Tempo.AttackCooldown.MaxSeconds), cd))
 }
 
 // speedCurveFrames is the Speed curve times mults in live frames, rounded once
@@ -397,7 +386,7 @@ func (g *MMGame) speedCurveFrames(speed int, mults ...float64) int {
 
 // clampRTCooldown clamps a real-time per-character cooldown to the sane range.
 func (g *MMGame) clampRTCooldown(frames int) int {
-	return max(g.framesForSeconds(RTCooldownMinSeconds), min(g.framesForSeconds(RTCooldownMaxSeconds), frames))
+	return max(g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds), min(g.framesForSeconds(config.Balance().Tempo.RTCooldown.MaxSeconds), frames))
 }
 
 // WeaponCooldownFrames is the real-time cooldown after a weapon attack: the
@@ -442,7 +431,7 @@ type weaponCooldownBreakdown struct {
 
 func (cs *CombatSystem) weaponCooldownBreakdown(char *character.MMCharacter, def *config.WeaponDefinitionConfig) weaponCooldownBreakdown {
 	g := cs.gameOrNil()
-	result := weaponCooldownBreakdown{WeaponMultiplier: 1, TotalFrames: g.framesForSeconds(RTCooldownMinSeconds)}
+	result := weaponCooldownBreakdown{WeaponMultiplier: 1, TotalFrames: g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)}
 	if g == nil || char == nil {
 		return result
 	}
@@ -453,10 +442,10 @@ func (cs *CombatSystem) weaponCooldownBreakdown(char *character.MMCharacter, def
 	// Dual Wielding: -10%/tier ABOVE Novice on cooldown, either hand (Novice
 	// itself only unlocks the off-hand weapon slot, no reduction yet).
 	if tier := char.SkillTier(character.SkillDualWielding); char.HasSkill(character.SkillDualWielding) && tier > 0 {
-		result.DualWieldingReductionPct = tier * character.DualWieldingCDReductionPerTier
+		result.DualWieldingReductionPct = config.Skills().DualWielding.CooldownReductionPctPerTier.At(tier)
 	}
 	dualWieldingMultiplier := 1.0 - float64(result.DualWieldingReductionPct)/100.0
-	result.RawFrames = g.speedCurveFrames(result.Speed, RTBaseCooldownMult, result.WeaponMultiplier, dualWieldingMultiplier)
+	result.RawFrames = g.speedCurveFrames(result.Speed, config.Balance().Tempo.RTBaseCooldownMultiplier, result.WeaponMultiplier, dualWieldingMultiplier)
 	result.ClampedFrames = g.clampRTCooldown(result.RawFrames)
 	result.QuickenPct = g.quickenRecoveryPct(char)
 	result.TotalFrames = g.quickenRecovery(char, result.ClampedFrames)
@@ -468,14 +457,14 @@ func (cs *CombatSystem) weaponCooldownBreakdown(char *character.MMCharacter, def
 // faster heroes recover faster. 1.0 at the reference Speed, clamped to
 // [Min, Max].
 func actionCooldownSpeedFactor(speed int) float64 {
-	ref := float64(speedCurveSteps(ActionCooldownSpeedRefSpeed))
+	ref := float64(speedCurveSteps(config.Balance().Tempo.ActionCooldownSpeed.RefSpeed))
 	cur := float64(speedCurveSteps(speed))
 	factor := cur / ref
-	if factor < ActionCooldownSpeedFactorMin {
-		return ActionCooldownSpeedFactorMin
+	if factor < config.Balance().Tempo.ActionCooldownSpeed.FactorMin {
+		return config.Balance().Tempo.ActionCooldownSpeed.FactorMin
 	}
-	if factor > ActionCooldownSpeedFactorMax {
-		return ActionCooldownSpeedFactorMax
+	if factor > config.Balance().Tempo.ActionCooldownSpeed.FactorMax {
+		return config.Balance().Tempo.ActionCooldownSpeed.FactorMax
 	}
 	return factor
 }
@@ -554,7 +543,7 @@ func (cs *CombatSystem) FlaskCooldownFrames(char *character.MMCharacter, flaskKe
 // action) gets the minimum recovery.
 func (cs *CombatSystem) cooldownBreakdown(char *character.MMCharacter, seconds float64, weaponName string, weaponMult float64) cooldownBreakdown {
 	g := cs.gameOrNil()
-	result := cooldownBreakdown{WeaponMultiplier: 1, TotalFrames: g.framesForSeconds(RTCooldownMinSeconds)}
+	result := cooldownBreakdown{WeaponMultiplier: 1, TotalFrames: g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)}
 	if g == nil || char == nil {
 		return result
 	}

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	uitext "ugataima/assets/text"
+	damagecalc "ugataima/internal/damage"
 )
 
 // SpellMechanicConfig is the shared authored contract for advanced spell effects.
@@ -196,7 +197,7 @@ func (m *SpellMechanicConfig) SummaryText(tier int, durations []int) string {
 		text += uitext.Text("advanced.summary_slow", SlowSkipEveryTurns())
 	}
 	if m.Kind == MechanicRegeneration {
-		text += uitext.Text("advanced.summary_regeneration", RegenerationIntervalSeconds(), RegenerationRounds)
+		text += uitext.Text("advanced.summary_regeneration", RegenerationIntervalSeconds(), Balance().Tempo.Regeneration.Rounds)
 	}
 	if m.ReapplyImmunitySeconds > 0 {
 		text += uitext.Text("advanced.summary_immunity", m.ReapplyImmunitySeconds, CombatRounds(m.ReapplyImmunitySeconds))
@@ -302,7 +303,7 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 	if m.ConeDegrees > 360 {
 		return fmt.Errorf("mechanic cone angle must be no greater than 360")
 	}
-	if math.IsNaN(m.InstantKillChance) || math.IsInf(m.InstantKillChance, 0) || m.InstantKillChance < 0 || m.InstantKillChance > 1 {
+	if !IsProbability(m.InstantKillChance) {
 		return fmt.Errorf("mechanic.instant_kill_chance must be finite and within 0..1")
 	}
 	if m.InstantKillChance != 0 && m.Kind != MechanicDestroyUndead {
@@ -315,7 +316,7 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 		return fmt.Errorf("mechanic.summary is required")
 	}
 	if m.DamageSchool != "" {
-		if _, err := canonicalDamageSchool(m.DamageSchool); err != nil && m.DamageSchool != "physical" {
+		if _, err := canonicalDamageSchool(m.DamageSchool); err != nil && m.DamageSchool != damagecalc.Physical.String() {
 			return fmt.Errorf("mechanic.damage_school is invalid")
 		}
 	}

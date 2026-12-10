@@ -490,10 +490,10 @@ func (g *MMGame) autoPickupLootBags() {
 		return
 	}
 	ts := float64(g.config.GetTileSize())
-	px, py := math.Floor(g.camera.X/ts), math.Floor(g.camera.Y/ts)
+	px, py := TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)
 	near := func(c *GroundContainer, _ float64) bool {
 		return c.Kind == ContainerKindLootBag &&
-			math.Abs(math.Floor(c.X/ts)-px) <= 1 && math.Abs(math.Floor(c.Y/ts)-py) <= 1
+			absInt(TileIndex(c.X, ts)-px) <= 1 && absInt(TileIndex(c.Y, ts)-py) <= 1
 	}
 	// A neighbouring tile's far corner is under 3 tiles away.
 	for range len(g.groundContainers) {

@@ -118,7 +118,7 @@ func (gl *GameLoop) updateTileFans() {
 	if g == nil || g.world == nil || g.config == nil {
 		return
 	}
-	camX, camY := g.partyFightPos()
+	camX, camY := g.partyPos()
 	gl.tileFanBuf = monster.UpdateTileFans(g.world.Monsters, monster.TileFanFrame{
 		Tile: float64(g.config.GetTileSize()), TPS: g.config.GetTPS(), CamX: camX, CamY: camY,
 		Fighting: func(m *monster.Monster3D) bool { return combatStackParticipant(g, m) },

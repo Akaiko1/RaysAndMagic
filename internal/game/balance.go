@@ -1,71 +1,13 @@
 package game
 
-import (
-	"ugataima/internal/character"
-	"ugataima/internal/config"
-)
-
 // Balance constants are the single source of truth shared by combat formulas
 // and tooltip text. Touching a number here updates BOTH the gameplay
 // calculation and the description shown to the player - that's the whole
 // point. Do not introduce duplicate literals in combat code or UI strings;
 // reference these constants instead.
 
-// Skill-effect constants now live in the character package (so the map editor
-// shares them too - see character/catalog.go); these are thin re-exports so the
-// existing combat references keep compiling unchanged. The VALUE is defined once.
-const (
-	MasteryWeaponTrueDamagePerTier   = character.MasteryWeaponTrueDamagePerTier
-	WeaponGMCritBonus                = character.WeaponGMCritBonus
-	MasteryArmorACPerLevel           = character.MasteryArmorACPerLevel
-	ArmorGMDodgeBonus                = character.ArmorGMDodgeBonus
-	LearningXPPctPerTier             = character.LearningXPPctPerTier
-	LearningGMPartyXPPct             = character.LearningGMPartyXPPct
-	ArmsMasterDamagePerTier          = character.ArmsMasterDamagePerTier
-	ArmsMasterGMCritBonus            = character.ArmsMasterGMCritBonus
-	DisarmTrapDamageReductionPerTier = character.DisarmTrapDamageReductionPerTier
-	MerchantPricePctPerTier          = character.MerchantPricePctPerTier
-	MeditationGMSPCostReductionPct   = character.MeditationGMSPCostReductionPct
-)
-
-// turnBasedPeriodicEffectFrames converts the shared seconds-per-round policy to
-// the frame unit used by poison, burn, and persistent damage zones.
-func turnBasedPeriodicEffectFrames(tps int) int {
-	if tps <= 0 {
-		tps = config.GetTargetTPS()
-	}
-	return tps * config.CombatRoundSeconds
-}
-
-// Game-only mastery constants (not needed by the editor) stay here.
-const (
-	// Canonical values live in character/catalog.go (shared with tooltips and
-	// the map editor); these are package-local aliases.
-	SelfMagicGMResistPiercePct = character.SelfMagicGMResistPiercePct
-	MasterySpellEffectPerLevel = character.MasterySpellEffectPerLevel
-)
-
-// Stat-to-damage scaling. A weapon's `bonus_stat` field selects which stat
-// scales its damage; the value is divided by these divisors.
-const (
-	// WeaponPrimaryStatDivisor: primary stat bonus = stat / divisor.
-	WeaponPrimaryStatDivisor = character.WeaponPrimaryStatDivisor
-
-	// WeaponSecondaryStatDivisor: weaker secondary scaling for weapons that
-	// list a `bonus_stat_secondary`.
-	WeaponSecondaryStatDivisor = character.WeaponSecondaryStatDivisor
-)
-
 // Defense and progression.
 const (
-	// Armor mitigation (percentage, diminishing returns) - shared by party AND
-	// monster armor via armorMitigationPctFromAC. Canonical values in
-	// config/config.go. Physical caps at 75%; elemental is the same curve
-	// scaled to reach its 33% cap at the same AC.
-	ArmorMitigationK            = config.ArmorMitigationK
-	ArmorPhysicalMitigationCap  = config.ArmorPhysicalMitigationCap
-	ArmorElementalMitigationCap = config.ArmorElementalMitigationCap
-
 	// MaxStatValue is the cap a character's base stat can reach (the stat +button
 	// and AUTO distribution both stop here). A mechanics constant, kept out of the
 	// UI files that happen to render it.
@@ -103,18 +45,9 @@ const (
 	// padded with random upgrades of skills the character already owns.
 	MinLevelUpOptions = 4
 
-	// LuckToCritDivisor lives in character/catalog.go (cards quote it too).
-	LuckToCritDivisor = character.LuckToCritDivisor
-
 	// LuckToDodgeDivisor: Luck/divisor sets the perfect-dodge chance in
 	// percent points.
 	LuckToDodgeDivisor = 5
-
-	// CritDamageMultiplier lives in character/catalog.go (cards quote it too).
-	CritDamageMultiplier = character.CritDamageMultiplier
-
-	// ArmorPierceRangedChancePct lives in character/catalog.go (tooltip SSoT).
-	ArmorPierceRangedChancePct = character.ArmorPierceRangedChancePct
 )
 
 // Combat reach distances in tiles. Multiplied by tile size at call time.
@@ -123,37 +56,14 @@ const (
 	// turn-based mode (frames are derived from TPS at the call site).
 	TurnBasedInputCooldownSeconds = 0.15
 
-	// TurnBasedCalmStackSeparationRadiusTiles bounds the small amount of ambient
-	// cleanup TB performs for calm, non-banded monster stacks. It is a workload
-	// limit, not an alert or combat radius.
-	TurnBasedCalmStackSeparationRadiusTiles = 6.0
-
 	// PartyInteractionCombatRadiusTiles blocks world interaction while a hostile
 	// combatant is nearby. It intentionally does not control monster
 	// sight, movement, or turn participation.
 	PartyInteractionCombatRadiusTiles = 6.0
 
-	// TurnBasedPackAggroRadiusTiles is the explicit TB-only exception: after a
-	// party-caused hit, same-key neighbours inside this radius may join only if
-	// each has direct line of sight to the party.
-	TurnBasedPackAggroRadiusTiles = 8.0
-
 	// TurnBasedExtraMonsterActionDelaySeconds: visual pause between the normal
 	// monster action pass and the anti-kite extra pass.
 	TurnBasedExtraMonsterActionDelaySeconds = 0.18
-
-	// BossNovaRangedRollSeconds is how often a boss may roll its nova from
-	// OUTSIDE melee reach (inside reach the nova replaces a normal hit and rides
-	// the attack cadence). Cooldown policy, not per-boss content - the reach itself
-	// is authored per nova as its party_attacks range_tiles. Timer exception: not
-	// whole rounds; DualClock.Arm rounds its TB count up.
-	BossNovaRangedRollSeconds = 2
-
-	// TurnBasedPounceCooldownTurns is the TB counterpart of a monster's authored
-	// real-time pounce cooldown. Both clocks are armed together across Tab.
-	// Timer exception: one TB count for every monster, not derived from its
-	// authored seconds.
-	TurnBasedPounceCooldownTurns = 2
 
 	// Camping (the Camp icon beside the HUD quick slots): costs CampFoodCost food
 	// and is refused while any living monster is within CampEnemyRadiusTiles.
@@ -161,44 +71,8 @@ const (
 	CampEnemyRadiusTiles = 9.0
 )
 
-// Speed-stat -> action cooldown curve. The cooldown is a linear function of
-// the character's effective Speed stat, `seconds = Intercept - Slope * Speed`,
-// rounded to whole frames and clamped to [Min, Max]; it reaches the minimum at
-// AttackCooldownCapSpeed. Adjusting these knobs changes how much Speed matters
-// for action cadence in realtime combat.
-const (
-	AttackCooldownInterceptSeconds = 0.5277777 // at Speed=0 (before clamp)
-	AttackCooldownCapSpeed         = 150.0     // Speed where the curve first reaches the minimum
-	AttackCooldownMinSeconds       = 0.125     // floor
-	AttackCooldownMaxSeconds       = 0.75      // ceiling
-	AttackCooldownSpeedSlope       = (AttackCooldownInterceptSeconds - AttackCooldownMinSeconds) /
-		AttackCooldownCapSpeed // seconds lost per +1 Speed
-)
-
-// Real-time per-character cooldown model. In RT every character has their OWN
-// cooldown timer (frames); after acting they go gray and selection auto-advances
-// to the next ready member, so holding an attack key fires the party in turn
-// instead of one member machine-gunning. TB is unaffected (it uses action slots).
-const (
-	// RTBaseCooldownMult doubles the Speed-curve cooldown for weapon attacks in
-	// real time (the "x2 base" balance pass). Speed still scales the curve, so
-	// faster characters keep their cadence advantage proportionally.
-	RTBaseCooldownMult = 2.0
-	// RTCooldownMinSeconds / RTCooldownMaxSeconds are a safety clamp on the
-	// final per-character cooldown (weapon OR spell) so a stray multiplier
-	// can't produce a silly value. It is NOT the design range: weapons land
-	// ~0.15-1.8s and spells are authored 0.8-5s (x1.35 for slow casters => up to
-	// ~6.75s), so the cap is deliberately generous.
-	RTCooldownMinSeconds = 0.1
-	RTCooldownMaxSeconds = 7.5
-
-	// Spells (non-buffs), techniques, flasks and traps author
-	// `cooldown_seconds`: the cooldown at the reference Speed below. Speed
-	// scales it via actionCooldownSpeedFactor.
-	ActionCooldownSpeedRefSpeed  = 25   // Speed at which authored seconds apply as-is
-	ActionCooldownSpeedFactorMin = 0.5  // fastest characters: x0.5 (never below half)
-	ActionCooldownSpeedFactorMax = 1.35 // slowest characters: x1.35
-)
+// The Speed -> recovery curve, the real-time recovery clamp and the action
+// cooldown Speed factors are data: assets/balance.yaml, tempo.
 
 // Per-weapon-TYPE attack-cooldown multipliers are DATA, not code: they live in
 // weapons.yaml under `weapon_cooldown_multipliers`, keyed by the canonical
@@ -206,22 +80,6 @@ const (
 // to its skill via character.WeaponSkillForCategory (so "throwing" -> dagger),
 // and a weapon may override its type with `cooldown_multiplier` (legendaries).
 // Read through config.WeaponCooldownMultiplierForSkill.
-
-// Monster target-selection rules (who in the party gets hit). The party is a
-// single blob, so this is damage distribution, not positioning. MELEE = random
-// living member. RANGED single-target = tank-biased final draw in both clocks.
-// AoE always hits everyone. The "tank" is the fixed FRONT SLOT (index 0), not
-// the highest-Endurance member. Race weights modify the final single-target draw.
-const (
-	// RangedOffTankChance is the combined all-human off-tank share for a
-	// single-target ranged/projectile hit in either combat clock.
-	RangedOffTankChance = 0.30
-)
-
-// BoundAllySeekTiles is how far a bound undead (bind_undead) hunts for an enemy
-// to walk toward - deliberately wider than a typical alert radius so it actively
-// seeks across the room rather than only engaging foes already on its doorstep.
-const BoundAllySeekTiles = 10.0
 
 // MonsterHitFlashSeconds is how long a monster flashes red when hit. The
 // party card's `damage_blink_seconds` is far too brief to see on a monster;

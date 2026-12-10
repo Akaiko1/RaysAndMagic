@@ -77,6 +77,7 @@ type GameSave struct {
 
 	// Turn-based state
 	TurnBasedTurnSuspended      bool `json:"turn_based_turn_suspended,omitempty"`
+	FightAggroAnswered          bool `json:"fight_aggro_answered,omitempty"`
 	CurrentTurn                 int  `json:"current_turn,omitempty"`
 	PartyActionsUsed            int  `json:"party_actions_used,omitempty"`
 	PartyPenaltyFreeActionsUsed int  `json:"party_technique_actions_used,omitempty"`
@@ -223,7 +224,8 @@ type CharacterSave struct {
 	// TBRoundActionFloor is the equipment-derived floor credited when this
 	// round began. It prevents save/load plus a gear swap from transferring
 	// Autofire actions to another weapon.
-	TBRoundActionFloor int `json:"tb_round_action_floor,omitempty"`
+	TBRoundActionFloor int     `json:"tb_round_action_floor,omitempty"`
+	TBSlowActionCarry  float64 `json:"tb_slow_action_carry,omitempty"`
 	// RTCooldown preserves the real-time action cooldown - reload must not
 	// reset the party's swing timers mid-fight.
 	RTCooldown int `json:"rt_cooldown,omitempty" ticks:"frames"`

@@ -1,16 +1,14 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
-	"math"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
-	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func spellAutocastRect(x, y, w, iconSize int) layoutRect {
@@ -70,110 +68,6 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 			trigger = uitext.Text("advanced.auto_celestial_armor")
 		}
 		ui.queueTooltip([]string{d.Name, state, trigger, ui.game.automaticCastCostText()}, mx+12, my+8)
-	}
-}
-
-const (
-	personalSpellBadgeIconSize = 12
-	personalSpellBadgeCountW   = 6
-	personalSpellBadgeWidth    = 18
-	personalSpellBadgeHeight   = personalSpellBadgeIconSize
-	personalSpellBadgeTop      = -8 // the first row starts above the portrait
-	personalSpellBadgePitch    = personalSpellBadgeHeight + 1
-	// personalSpellBadgeRows is how many rows end inside the portrait.
-	personalSpellBadgeRows = (panelPortraitH-personalSpellBadgeTop-personalSpellBadgeHeight)/personalSpellBadgePitch + 1
-)
-
-// Personal effects and Flowing Staff share the original portrait gutter.
-// Counts fit an eight-pixel seal with any selected font.
-func personalSpellBadgeRect(px, py, pw, row int) layoutRect {
-	return layoutRect{px + pw, py + personalSpellBadgeTop + row*personalSpellBadgePitch, personalSpellBadgeWidth, personalSpellBadgeHeight}
-}
-
-// judges is the frame's judgmentBosses, looked up once for every portrait.
-func (ui *UISystem) drawPersonalSpellEffects(screen *ebiten.Image, c *character.MMCharacter, px, py, pw, mx, my int, judges []*monsterPkg.Monster3D) {
-	row := 0
-	// glyph draws a native-size mark; without one the icon sprite is scaled.
-	// Rows past the portrait's height are not drawn.
-	draw := func(icon string, glyph func(*ebiten.Image, layoutRect), label, detail string, charges int, accent color.Color) {
-		if row >= personalSpellBadgeRows {
-			return
-		}
-		box := personalSpellBadgeRect(px, py, pw, row)
-		if charges <= 0 {
-			box.w = personalSpellBadgeIconSize
-		}
-		row++
-		// No plate: a soft round shadow lifts the icon off the portrait frame
-		// and fades out; the stripe names the school.
-		iconBox := layoutRect{box.x, box.y, personalSpellBadgeIconSize, personalSpellBadgeIconSize}
-		drawSoftGlowAround(screen, iconBox.x+3, iconBox.y+3, iconBox.w-6, iconBox.h-6, 5, color.RGBA{0, 0, 0, 255}, 190, 1)
-		drawFilledRect(screen, box.x, box.y+2, 1, box.h-4, accent)
-		if glyph != nil {
-			glyph(screen, iconBox)
-		} else if ui.game.sprites.HasSprite(icon) {
-			drawImageScaled(screen, ui.game.sprites.GetSprite(icon), iconBox.x, iconBox.y, iconBox.w, iconBox.h)
-		}
-		if charges > 0 {
-			text := fmt.Sprint(charges)
-			scale := math.Min(float64(personalSpellBadgeCountW)/float64(max(1, uiTextWidth(text))), 8.0/float64(uiTextCharHeight))
-			drawScaledCenteredText(screen, text, box.right()-personalSpellBadgeCountW/2, box.bottom()-4, scale, raritySilver)
-		}
-		if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, box.x, box.y, box.right(), box.bottom()) {
-			lines := []string{label, detail}
-			if charges > 0 {
-				lines = append(lines, pluralizeCount(charges, uitext.Text("advanced.charge"), uitext.Text("advanced.charges")))
-			}
-			ui.queueTooltip(lines, mx+12, my+8)
-		}
-	}
-	// Only in a judgment fight, first: the threat outranks the hero's own
-	// charges, and with five more badges the last one gives way.
-	if judge, pct := judgmentWeightOn(judges, c); judge != nil {
-		glyph := func(s *ebiten.Image, box layoutRect) { drawJudgmentWeight(s, box, pct) }
-		draw("", glyph, judge.Name, uitext.Text("advanced.judgment_weight", judge.Name, pct), 0, combatMessageGold)
-	}
-	if n := c.FlowingStaffCharges(); n > 0 {
-		draw("", drawFlowingStaffCharge, character.SkillFlowingStaff.String(), uitext.Text("advanced.flowing_staff_effect", character.FlowingStaffPct(c.SkillTier(character.SkillFlowingStaff))), n, color.RGBA{86, 238, 209, 255})
-	}
-	// One weapon-charge badge counts both hands: with Flowing Staff and the
-	// three personal enchantments that is five rows, the portrait's height.
-	var charged *config.WeaponDefinitionConfig
-	stored := 0
-	for i, def := range equippedWeaponDefinitions(c) {
-		n := c.Equipment[equippedWeaponSlots[i]].Signature.Charges
-		if n <= 0 || !def.StoresCharges() || charged != nil && def.Signature.Kind != charged.Signature.Kind {
-			continue
-		}
-		stored += n
-		if charged == nil {
-			charged = def
-		}
-	}
-	switch {
-	case charged.HasSignature(config.SignatureSolarFlare):
-		draw("", drawSolarFlareCharge, charged.Name, charged.Signature.FlareLine(), stored, SchoolColor(charged.Signature.School))
-	case charged.HasSignature(config.SignatureSkirmish):
-		draw("", drawSkirmishCharge, charged.Name, uitext.Text("weapon.skirmish_ready"), stored, combatMessageGold)
-	case charged.HasSignature(config.SignatureWindUp):
-		draw("", drawWindUpCharge, charged.Name, uitext.Text("weapon.wind_up_ready"), stored, compassRGB(clockBrass, 255))
-	}
-	for _, e := range c.SpellState.Effects {
-		d, ok := config.GetSpellDefinition(e.SpellID)
-		if !ok || d.Mechanic == nil {
-			continue
-		}
-		detail := d.Mechanic.SummaryText(e.Tier, d.DurationByMastery)
-		if e.Clock.Active() {
-			detail += " | " + uitext.Text("buff.remaining", ui.game.buffRemainingText(e.Clock.Frames))
-		}
-		// The authored targeting glyph is deliberately readable without a book
-		// frame at this scale; reuse it instead of shrinking a detailed square.
-		icon := spellTooltipIconName(spells.SpellID(e.SpellID))
-		if d.Graphics != nil && d.Graphics.TargetCursor != "" {
-			icon = d.Graphics.TargetCursor
-		}
-		draw(icon, nil, d.Name, detail, e.Charges, SchoolColor(d.School))
 	}
 }
 

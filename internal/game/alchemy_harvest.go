@@ -161,7 +161,7 @@ func (g *MMGame) advanceHarvestSearch(job *harvestSearch) bool {
 			}
 			ax, ay := (float64(p[0])+.5)*ts, (float64(p[1])+.5)*ts
 			bx, by := (float64(q[0])+.5)*ts, (float64(q[1])+.5)*ts
-			if g.collisionSystem != nil && !g.collisionSystem.CheckLineOfSight(ax, ay, bx, by) {
+			if !g.sightLineClear(ax, ay, bx, by) {
 				continue
 			}
 			job.seen[q] = true

@@ -164,16 +164,13 @@ func (g *MMGame) damageEnvironment(e config.EnvironmentEffect, ticks int) {
 			first = e.Damage / 2
 			second = e.Damage - first
 		}
-		shares := []damageShare{{School: e.School, Amount: g.combat.damagePartyMemberElement(i, c, first*ticks, e.School, false)}}
-		if second > 0 && c.HitPoints > 0 {
-			shares = append(shares, damageShare{School: e.SecondarySchool, Amount: g.combat.damagePartyMemberElement(i, c, second*ticks, e.SecondarySchool, false)})
+		// One hit of two schools: each meets its own resistance, the flat
+		// defenses and the scale answer the hit once.
+		packets := []schoolParts{{e.School, damagecalc.Parts{Normal: first * ticks}}}
+		if second > 0 {
+			packets = append(packets, schoolParts{e.SecondarySchool, damagecalc.Parts{Normal: second * ticks}})
 		}
-		shares = slices.DeleteFunc(shares, func(s damageShare) bool { return s.Amount <= 0 })
-		if len(shares) > 0 {
-			dealt := 0
-			for _, s := range shares {
-				dealt += s.Amount
-			}
+		if dealt, shares := g.combat.damagePartyMemberSchools(i, c, packets, false, nil); dealt > 0 {
 			g.reportDamage(logToneBad, damageLog{
 				Source: logSchoolWord(e.School, e.Name),
 				Target: heroLogTarget(c),
@@ -183,6 +180,13 @@ func (g *MMGame) damageEnvironment(e config.EnvironmentEffect, ticks int) {
 			})
 		}
 	})
+}
+
+// fieldTickSeconds is the game time a sustained field burns this tick: the
+// tick, cut to what the field has left, so it spans the same seconds in both
+// modes.
+func fieldTickSeconds(turn bool, tps int, remaining status.DualClock) float64 {
+	return min(tickSeconds(turn, tps), float64(remaining.Frames)/float64(tps))
 }
 
 // tickSeconds is the game time one tick of the running mode stands for.
@@ -252,11 +256,10 @@ func (g *MMGame) tickEnvironment(turn bool) {
 				}
 				continue
 			}
-			// Whole rounds: the field spans the same seconds in both modes.
 			if s.Remaining.Active() && inside && e.SustainDamage > 0 {
 				field := e
 				field.Damage = e.SustainDamage
-				continuous = append(continuous, environmentExposure{effect: field, seconds: min(dt, float64(s.Remaining.Frames)/float64(tps))})
+				continuous = append(continuous, environmentExposure{effect: field, seconds: fieldTickSeconds(turn, tps, s.Remaining)})
 			}
 			s.Remaining.Tick(turn)
 			continue
@@ -451,7 +454,7 @@ func (g *MMGame) disarmEnvironment(id string) {
 	if g.turnBasedMode {
 		g.endPartyTurnAfterMovement()
 	} else if g.combat != nil {
-		hand.RTCooldown = max(hand.RTCooldown, g.combat.CalculateActionCooldownFrames(hand))
+		hand.ArmRecovery(g.combat.CalculateActionCooldownFrames(hand))
 	}
 }
 func (g *MMGame) useAdventureControl(id string) {
@@ -510,7 +513,7 @@ func (g *MMGame) chamberBoss(m *monster.Monster3D) *config.AdventureConfig {
 }
 
 // updateChamberBossReach sets a chamber boss's ranged reach for its HP before
-// it acts: low_health_range at or below 25% HP.
+// it acts: low_health_range at or below boss.low_health_range_hp_pct.
 func (cs *CombatSystem) updateChamberBossReach(m *monster.Monster3D) {
 	a := cs.game.chamberBoss(m)
 	if a == nil || a.Boss.LowHealthRange <= 0 || cs.bossDisabled(m) {
@@ -518,7 +521,7 @@ func (cs *CombatSystem) updateChamberBossReach(m *monster.Monster3D) {
 	}
 	if def, err := monster.MonsterConfig.GetMonsterByKey(m.Key); err == nil {
 		reach := def.RangedAttackRange
-		if m.HitPoints*100 <= m.MaxHitPoints*25 {
+		if m.HitPoints*100 <= m.MaxHitPoints*config.Balance().Boss.LowHealthRangeHPPct {
 			reach = a.Boss.LowHealthRange
 		}
 		m.RangedAttackRange = reach * float64(cs.game.config.GetTileSize())
@@ -683,10 +686,7 @@ func (g *MMGame) damageEnvironmentExposures(v *AdventureVisit, exposures []envir
 					strongest = f
 				}
 			}
-			remaining := end - start
-			for remaining > 1e-9 {
-				step := min(remaining, 1-state.Carry)
-				pulse := status.Accrue(&state.Carry, step, 1) > 0
+			fieldPulses(&state.Carry, end-start, func(step float64) {
 				contribution := step * float64(strongest.effect.Damage)
 				if strongest.source == nil {
 					state.DamageCarry += contribution
@@ -696,15 +696,28 @@ func (g *MMGame) damageEnvironmentExposures(v *AdventureVisit, exposures []envir
 					}
 					state.SourceDamageCarry[strongest.source.ID] += contribution
 				}
-				remaining -= step
-				if pulse {
-					hit := strongest.effect
-					hit.Damage = status.Accrue(&state.DamageCarry, 0, 1)
-					g.damageEnvironment(hit, 1)
-					g.damageMonsterFieldContributions(state, hit.School)
-				}
-			}
+			}, func() {
+				hit := strongest.effect
+				hit.Damage = status.Accrue(&state.DamageCarry, 0, 1)
+				g.damageEnvironment(hit, 1)
+				g.damageMonsterFieldContributions(state, hit.School)
+			})
 			start = end
+		}
+	}
+}
+
+// fieldPulses walks seconds of field exposure in whole-second pulses, the one
+// cadence a field hurts at in both modes: each step accrues its share of
+// damage, and every completed second (clock carries the fraction) lands what
+// has accrued, so a pulse meets resistance whole.
+func fieldPulses(clock *float64, seconds float64, accrue func(step float64), pulse func()) {
+	for seconds > 1e-9 {
+		step := min(seconds, 1-*clock)
+		accrue(step)
+		seconds -= step
+		if status.Accrue(clock, step, 1) > 0 {
+			pulse()
 		}
 	}
 }

@@ -186,8 +186,8 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 		dmg.AddDetail("%s", uitext.Text("weapon.fire_aura_detail", preview.AuraPct, preview.AuraSchool))
 	}
 	dmg.AddText(character.HitDamageTypeAoE(school, preview.OwnShares, def.AoeRadiusTiles))
-	if character.WeaponStrikeCount(def) > 1 {
-		dmg.Add("Strikes per attack: %d", character.WeaponStrikeCount(def))
+	if strikes := def.StrikeCount(); strikes > 1 {
+		dmg.Add("Strikes per attack: %d", strikes)
 		dmg.Add("Damage shown per strike")
 	}
 	dmg.AddDetail("Base: %d", breakdown.Base)
@@ -248,7 +248,7 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 	character.ArmorInteractionLines(&dmg, def.DamageType, allShares, def.Physics != nil, preview.True > 0)
 	if skill, ok := character.WeaponSkillForCategory(strings.ToLower(def.Category)); ok {
 		if tier, _ := masteryTier(char, skill); tier >= int(character.MasteryGrandMaster) {
-			dmg.AddDetail("%s", uitext.Text("weapon.grandmaster_dodge", character.WeaponGMDodgeGrazePct))
+			dmg.AddDetail("%s", uitext.Text("weapon.grandmaster_dodge", config.Skills().WeaponMastery.GrandmasterDodgeGrazePct))
 		}
 	}
 	totalCrit := def.CritChance
@@ -297,7 +297,7 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 			}
 		}
 		if preview.True > 0 || preview.OutgoingBuff > 0 {
-			crit.AddDetail("%s", uitext.Text("weapon.critical_damage_rule"))
+			crit.AddDetail("%s", uitext.Text("weapon.critical_damage_rule", config.Balance().Combat.CritDamageMultiplier))
 		}
 	}
 	if def.AoeRadiusTiles > 0 {
@@ -350,7 +350,7 @@ func buildArmorTooltipUnifiedRows(item items.Item, char *character.MMCharacter, 
 		}
 		if cat, catOK := armorMasterySkill(item); catOK && char != nil {
 			if tier, tierName := masteryTier(char, cat); tier > 0 {
-				defense.AddDetail("%s", uitext.Text("mastery.line", cat.String(), tierName, uitext.Text("mastery.bonus", tier*character.MasteryArmorACPerLevel)))
+				defense.AddDetail("%s", uitext.Text("mastery.line", cat.String(), tierName, uitext.Text("mastery.bonus", config.Skills().ArmorMastery.ArmorClassPerTier.At(tier))))
 			}
 		}
 		defense.Add("Item Armor Class: %d", totalAC)
@@ -491,7 +491,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 			dmg.AddDetail("Current Resistance Pierce: %d%%%s", pierce, reach)
 		}
 		addStrongMagicDetail(dmg)
-		// Active party buffs add a flat bonus after crit doubling; Heroism is
+		// Active party buffs add a flat bonus after the crit multiplier; Heroism is
 		// physical-only, so spell schools get only all-damage buffs like Hour of Power.
 		total, outBonus, schoolGain := cs.spellPartsWithOutgoingBuff(parts, def.DamageType())
 		if outBonus > 0 {
@@ -710,12 +710,12 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 			intAcc := char.GetEffectiveIntellect() + char.GetEffectiveAccuracy()
 			dmg.AddDetail("Intellect + Accuracy ((%d + %d) / %d): +%d",
 				char.GetEffectiveIntellect(), char.GetEffectiveAccuracy(),
-				character.TrapStatScalingDivisor, intAcc/character.TrapStatScalingDivisor)
+				config.Skills().Trapper.StatScalingDivisor, intAcc/config.Skills().Trapper.StatScalingDivisor)
 		} else {
-			dmg.AddDetail("%s", uitext.Text("stat.scaling", "(Intellect + Accuracy)", character.TrapStatScalingDivisor))
+			dmg.AddDetail("%s", uitext.Text("stat.scaling", "(Intellect + Accuracy)", config.Skills().Trapper.StatScalingDivisor))
 		}
 		if tier > 0 {
-			dmg.AddDetail("Trapper - %s: +%d", tierName, tier*character.TrapperDamagePerTier)
+			dmg.AddDetail("Trapper - %s: +%d", tierName, config.Skills().Trapper.DamagePerTier.At(tier))
 		}
 		if char != nil {
 			// Named by the trap hit's own packet, as the weapon card is.
@@ -731,7 +731,7 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 			addShareDetails(&dmg, addDamageTotal(&dmg, "Total Damage", trapShares, def.Element, 0), gains)
 		} else {
 			// Catalog card: what the Trapper tier alone adds.
-			dmg.AddDetail("Trapper: +%s", tierLadder(tierValues(func(t int) int { return t * character.TrapperDamagePerTier })))
+			dmg.AddDetail("Trapper: +%s", tierLadder(tierValues(config.Skills().Trapper.DamagePerTier.At)))
 			dmg.Add("Total Damage: %s", tierLadder(tierValues(func(t int) int { return trapDamageAtTier(def, t) })))
 		}
 		dmg.AddText(character.HitDamageTypeAoE(def.Element, trapShares, def.AoeRadiusTiles))
@@ -753,7 +753,7 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 			continue
 		}
 		rounds := trapControlRounds(c.seconds, tier)
-		if bonus := character.TrapperRoundBonus(tier); bonus > 0 {
+		if bonus := config.Skills().Trapper.ControlRoundBonus.At(tier); bonus > 0 {
 			effect.AddDetail("Trapper - %s: +%s", tierName, config.DurationText(bonus*config.CombatRoundSeconds))
 		}
 		effect.Add("Total %s: %s", c.name, config.DurationText(rounds*config.CombatRoundSeconds))
@@ -886,7 +886,7 @@ func addFlaskSections(dmg, effect, use *ttSection, key string, f *config.FlaskDe
 	if bearer != nil {
 		dmg.AddDetail("Base (%s - %s): %d", skill.String(), tierName, config.TierValue(f.Damage, tier))
 		intellect := bearer.GetEffectiveIntellect()
-		statContribDetail(dmg, "Intellect", intellect, character.BombThrowingIntellectDivisor)
+		statContribDetail(dmg, "Intellect", intellect, config.Skills().BombThrowing.IntellectDivisor)
 		total, gains := flaskDamage(bearer, f), []character.DamageShare(nil)
 		if cs != nil && cs.game != nil && cs.game.isPartyMember(bearer) {
 			// Named by the burst's own packet, as the trap card is.
@@ -897,7 +897,7 @@ func addFlaskSections(dmg, effect, use *ttSection, key string, f *config.FlaskDe
 		dmg.Add("Total Damage: %d to each victim", total)
 		addShareDetails(dmg, nil, gains)
 	} else {
-		dmg.Add("Damage: %s + Intellect / %d to each victim", tierLadder(f.Damage), character.BombThrowingIntellectDivisor)
+		dmg.Add("Damage: %s + Intellect / %d to each victim", tierLadder(f.Damage), config.Skills().BombThrowing.IntellectDivisor)
 	}
 	dmg.AddText(character.DamageTypeAoE(f.Element, float64(f.RadiusTiles)))
 	effect.Add("Range: %d tiles", f.RangeTiles)

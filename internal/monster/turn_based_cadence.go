@@ -13,7 +13,7 @@ import (
 //
 //	swings = 1 / attack_cooldown_multiplier      (0 or unset = 1)
 //	       x 1 / abilities.enrage.cooldown_mult  (while enraged)
-//	steps  = speed / monster_ai.turn_step_speed  (speed 0 = never moves)
+//	steps  = speed / ai.turn_step_speed  (speed 0 = never moves)
 //
 // The rate is fractional and accumulates: each action takes round(carry +
 // rate) and keeps the remainder for the next one, so a 1.43 rate gives
@@ -82,7 +82,7 @@ func (m *Monster3D) LoseTurnBasedAttackTime(seconds int) {
 }
 
 // TurnBasedStepRate is the average steps per turn-based movement action for a
-// speed. stepSpeed is config monster_ai.turn_step_speed. Ambient monsters have
+// speed. stepSpeed is balance ai.turn_step_speed. Ambient monsters have
 // no one-step floor (see the package comment above).
 func TurnBasedStepRate(speed, stepSpeed float64, ambient bool) float64 {
 	if speed <= 0 || stepSpeed <= 0 {
@@ -101,14 +101,10 @@ func (m *Monster3D) TurnBasedStepRate() float64 {
 	return TurnBasedStepRate(m.Speed, m.turnStepSpeed(), m.IsAmbient())
 }
 
-// turnStepSpeed is config monster_ai.turn_step_speed: the speed worth one tile
-// per action, and so the real time one turn-based turn stands for.
+// turnStepSpeed is ai.turn_step_speed: the speed worth one tile per action,
+// and so the real time one turn-based turn stands for.
 func (m *Monster3D) turnStepSpeed() float64 {
-	cfg := m.config
-	if cfg == nil {
-		cfg = config.GlobalConfig
-	}
-	return cfg.GetTurnStepSpeed()
+	return m.ai().TurnStepSpeed
 }
 
 // PeekTurnBasedSteps previews the steps of the next actions without spending

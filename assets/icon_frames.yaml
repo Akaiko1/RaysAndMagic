@@ -67,6 +67,9 @@ icons:
   icon_item_dusk_moth_card: basic
   icon_item_sunscarab_card: basic
   icon_item_rain_serpent_card: basic
+  icon_item_dust_slime_card: basic
+  icon_item_alarm_clock_card: basic
+  icon_item_grandfather_clock_card: basic
   icon_item_translocator: basic
   icon_item_wolf_pelt: basic
   icon_item_spider_silk: basic
@@ -310,6 +313,7 @@ icons:
   icon_item_lich_king_card: basic
   icon_item_lich_king_crown: basic
   icon_item_lich_phylactery: basic
+  icon_item_lost_collectors_album: basic
   icon_item_lucky_paw: basic
   icon_item_magic_ring: basic
   icon_item_mainspring_coil: basic

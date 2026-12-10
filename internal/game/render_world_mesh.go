@@ -6,9 +6,10 @@ import (
 	"math"
 	"slices"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // World geometry lives in tile units: X/Y follow the map and Z rises from the
@@ -91,6 +92,12 @@ const (
 	worldSunPyre    // Destroy Undead's solar lightning
 	worldTorchFlame // the camp flame volume with a torch's teardrop profile
 	worldPaper      // lantern paper lit from inside
+	worldPlanks
+	worldCrateStrap
+	worldTimber
+	worldAshlar
+	worldSlate
+	worldCrateBrace
 )
 
 // worldTwoSided reports the materials drawn from both sides; every other
@@ -98,6 +105,16 @@ const (
 func worldTwoSided(material int) bool {
 	switch material {
 	case worldGlass, worldSand, worldGlow, worldEmber, worldPlume:
+		return true
+	}
+	return false
+}
+
+// worldFaceUV reports the materials whose shader reads the face coordinates
+// the model authors (surfaceQuad); every other material gets planar ones.
+func worldFaceUV(material int) bool {
+	switch material {
+	case worldPlanks, worldCrateStrap, worldTimber, worldSlate, worldWindow, worldCrateBrace:
 		return true
 	}
 	return false

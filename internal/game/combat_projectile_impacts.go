@@ -333,13 +333,15 @@ func (cs *CombatSystem) applyMonsterProjectileDamageAoE(src *monsterPkg.Monster3
 	})
 }
 
+// forEachDamageablePartyMember hands fn every member who can still take a
+// hit, asked again before each one: an earlier member's hit can fell a later
+// one (a Sacrifice share), and a fallen member takes no more of this event.
 func (cs *CombatSystem) forEachDamageablePartyMember(fn func(idx int, member *character.MMCharacter)) {
 	defer cs.partyDamageEvent()()
-	for idx, member := range cs.game.party.Members {
-		if member == nil || member.HitPoints <= 0 {
-			continue
+	for _, idx := range alivePartyIndices(cs.game.party.Members) {
+		if member := cs.game.party.Members[idx]; member.CanAct() {
+			fn(idx, member)
 		}
-		fn(idx, member)
 	}
 }
 
@@ -652,15 +654,15 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		return
 	}
 
-	if arrow, ok := projectile.(*Arrow); !ok || !arrow.Continuation {
-		attack = cs.consumeDodgeCharge(attack)
-	}
 	if budget != nil {
 		budget.hits[monster]++
 	}
-	// The landed hit carries the riders; a boss's sear joins its damage only;
-	// the splash keeps the source attack.
+	// The landed hit carries the riders and the dodge charge; a boss's sear
+	// joins its damage only; the splash keeps the source attack.
 	landed := attack
+	if arrow, ok := projectile.(*Arrow); !ok || !arrow.Continuation {
+		landed = cs.consumeDodgeCharge(attack)
+	}
 	landed.PrimaryHit = true
 	primary := landed
 	if outcome == instakillSear {
@@ -758,32 +760,9 @@ func (cs *CombatSystem) applyAoeSplash(center *monsterPkg.Monster3D, attack part
 // applyPartySplashFrom is applyAoeSplash from any point; exclude (may be nil)
 // is the direct victim the splash must not bill twice.
 func (cs *CombatSystem) applyPartySplashFrom(x, y float64, attack partyMonsterAttack, radiusTiles float64, exclude *monsterPkg.Monster3D) {
-	cs.applyAoeSplashAt(x, y, attack, radiusTiles, exclude, func(m *monsterPkg.Monster3D, hit partyMonsterHit) {
-		cs.markMonsterHit(m)
-		primarySchool := attack.Packet.primarySchool()
-		cs.spawnMonsterHitBurst(m, primarySchool)
-		cs.game.reportDamage(logToneGood, damageLog{
-			Source: logSchoolWord(primarySchool, attack.WeaponName),
-			Target: monsterLogTarget(m),
-			Amount: hit.Total(),
-			School: primarySchool,
-			Shares: dealtShares(hit.DealtDamage),
-			Kind:   damageLogSplash,
-		})
-		if !m.IsAlive() {
-			cs.finishWeaponKill(m, attack.WeaponDef, attack.Attacker)
-		}
-	})
-}
-
-// applyAoeSplashAt owns ground and target-centered party splash alike: a weapon
-// or spell hit, which a Dark Elf may turn into a binding. Source-specific
-// status, presentation and kill riders run after the shared hit.
-func (cs *CombatSystem) applyAoeSplashAt(x, y float64, attack partyMonsterAttack, radiusTiles float64, exclude *monsterPkg.Monster3D, onHit func(*monsterPkg.Monster3D, partyMonsterHit)) {
+	blow := partyBlow{attack: attack, name: attack.WeaponName, school: attack.Packet.primarySchool(), kind: damageLogSplash, weaponKill: true}
 	cs.forEachSplashVictim(x, y, radiusTiles, exclude, func(m *monsterPkg.Monster3D) {
-		if !cs.tryDarkElfBindInstead(attack.Attacker, m) {
-			onHit(m, cs.applyPartyMonsterAttack(m, attack))
-		}
+		cs.landPartyHit(m, blow)
 	})
 }
 
@@ -865,6 +844,6 @@ func (cs *CombatSystem) nearestRicochetTarget(victim *monsterPkg.Monster3D, weap
 	}
 	maxDist := weaponDef.RicochetRangeTiles * float64(cs.game.config.GetTileSize())
 	return cs.nearestSeenMonster(victim.X, victim.Y, nil, cs.game.world.Monsters, maxDist, func(m *monsterPkg.Monster3D) bool {
-		return m != victim && !isExcludedFromPartyAutoTarget(m)
+		return m != victim && partyAutoHits(m)
 	})
 }

@@ -1,6 +1,9 @@
 package spells
 
-import "ugataima/internal/stats"
+import (
+	"ugataima/internal/config"
+	"ugataima/internal/stats"
+)
 
 type DamageKind int
 
@@ -46,7 +49,7 @@ func (d SpellDefinition) DamageFormula() DamageFormula {
 		f.Kind = DamageZone
 		f.Base = d.ZoneTickDamage
 		f.Terms = []stats.ScalingTerm{{Stat: "Intellect", Divisor: SpellIntellectDivisor}}
-		f.MasteryPerTier = MasterySpellEffectPerLevel
+		f.MasteryPerTier = int(config.Skills().MagicMastery.EffectPerTier)
 	case d.IsProjectile || d.DamageBase > 0:
 		f.Kind = DamageProjectile
 		if !d.IsProjectile {
@@ -65,7 +68,7 @@ func (d SpellDefinition) DamageFormula() DamageFormula {
 		if d.ScalesWithPersonality && primary != "Personality" {
 			f.Terms = append(f.Terms, stats.ScalingTerm{Stat: "Personality", Divisor: SpellIntellectDivisor})
 		}
-		f.MasteryPerTier = MasterySpellEffectPerLevel
+		f.MasteryPerTier = int(config.Skills().MagicMastery.EffectPerTier)
 	case d.Mechanic != nil && len(d.DamageByMastery) == 4:
 		// Direct mechanic hits have an explicit damage ladder, never cost-derived damage.
 		f.Kind = DamageDirect
@@ -86,6 +89,6 @@ func (d SpellDefinition) HealingFormula() stats.Formula {
 	return stats.Formula{
 		Base:           d.HealAmount,
 		Terms:          []stats.ScalingTerm{{Stat: "Personality", Divisor: HealingPersonalityDivisor}},
-		MasteryPerTier: MasterySpellEffectPerLevel,
+		MasteryPerTier: int(config.Skills().MagicMastery.EffectPerTier),
 	}
 }

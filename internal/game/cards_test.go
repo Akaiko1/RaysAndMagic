@@ -167,7 +167,7 @@ func TestCardEffects_AggregateApplyAndText(t *testing.T) {
 	}
 }
 
-// Batch-B procs: aggregation, pure helpers (split / reviveHalf), effect text.
+// Batch-B procs: aggregation, pure helpers (split / reviveToShare), effect text.
 func TestCardEffects_BatchB(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	g := cs.game
@@ -182,11 +182,12 @@ func TestCardEffects_BatchB(t *testing.T) {
 	g.cardSlots[2].key = "lich_card"
 	g.cardSlots[3].key = "gorilla_titan_card"
 
+	lethalPct, lethalRestore := g.cardLethalSave()
 	if g.cardPhysToFirePct() != archmage.CardPhysToFirePct || g.cardHealOnAttackPct() != ningyo.CardHealOnAtkPct || g.cardHealAmount() != ningyo.CardHealAmount ||
-		g.cardLethalSavePct() != lich.CardLethalSavePct || g.cardMoveAoePct() != gorilla.CardMoveAoePct || g.cardMoveAoeDmg() != gorilla.CardMoveAoeDmg {
-		t.Fatalf("aggregates wrong: fire=%d heal%%=%d healAmt=%d lethal=%d aoe%%=%d aoeDmg=%d",
+		lethalPct != lich.CardLethalSavePct || lethalRestore != lich.CardLethalSaveRestorePct || g.cardMoveAoePct() != gorilla.CardMoveAoePct || g.cardMoveAoeDmg() != gorilla.CardMoveAoeDmg {
+		t.Fatalf("aggregates wrong: fire=%d heal%%=%d healAmt=%d lethal=%d/%d aoe%%=%d aoeDmg=%d",
 			g.cardPhysToFirePct(), g.cardHealOnAttackPct(), g.cardHealAmount(),
-			g.cardLethalSavePct(), g.cardMoveAoePct(), g.cardMoveAoeDmg())
+			lethalPct, lethalRestore, g.cardMoveAoePct(), g.cardMoveAoeDmg())
 	}
 
 	// Archmage split: 25% of physical becomes fire.
@@ -197,18 +198,25 @@ func TestCardEffects_BatchB(t *testing.T) {
 		t.Errorf("splitPhysToFire(50,0) = %d/%d, want 50/0", p, f)
 	}
 
-	// Lich save restores half HP+SP.
+	// The save restores its share of max HP and SP, and never lowers either.
 	m := g.party.Members[0]
-	m.HitPoints, m.SpellPoints = 0, 0
-	reviveHalf(m)
-	if m.HitPoints != m.MaxHitPoints/2 || m.SpellPoints != m.MaxSpellPoints/2 {
-		t.Errorf("reviveHalf: hp=%d/%d sp=%d/%d", m.HitPoints, m.MaxHitPoints, m.SpellPoints, m.MaxSpellPoints)
+	m.HitPoints, m.SpellPoints = 0, m.MaxSpellPoints
+	reviveToShare(m, 25)
+	if m.HitPoints != m.MaxHitPoints/4 || m.SpellPoints != m.MaxSpellPoints {
+		t.Errorf("reviveToShare(25): hp=%d/%d sp=%d/%d", m.HitPoints, m.MaxHitPoints, m.SpellPoints, m.MaxSpellPoints)
+	}
+	// A share that rounds to nothing still leaves the hero standing.
+	m.HitPoints, m.MaxHitPoints = 0, 3
+	if reviveToShare(m, 25); m.HitPoints != 1 {
+		t.Errorf("reviveToShare(25) at 3 max HP left %d HP, want 1", m.HitPoints)
 	}
 
 	for key, want := range map[string]string{
 		"archmage_card":      fmt.Sprintf("%d%% of physical damage dealt as fire", archmage.CardPhysToFirePct),
 		"ningyo_card":        fmt.Sprintf("%d%% to self-heal %d on weapon attack", ningyo.CardHealOnAtkPct, ningyo.CardHealAmount),
-		"lich_card":          fmt.Sprintf("%d%% to cheat death (half HP+SP)", lich.CardLethalSavePct),
+		"lich_card":          fmt.Sprintf("%d%% to cheat death (%d%% HP+SP)", lich.CardLethalSavePct, lich.CardLethalSaveRestorePct),
+		"minotaur_card":      fmt.Sprintf("%d%% on direct hit: stun the target (%s)", cardDef("minotaur_card").CardStunOnHitPct, config.DurationText(cardDef("minotaur_card").CardStunOnHitSeconds)),
+		"bandit_card":        fmt.Sprintf("%d%% on weapon attack: fire a bonus bolt (Accuracy/%d damage)", cardDef("bandit_card").CardBonusBoltPct, cardDef("bandit_card").CardBonusBoltAccuracyDivisor),
 		"gorilla_titan_card": fmt.Sprintf("%d%% on move: %d physical true damage within %g tiles", gorilla.CardMoveAoePct, gorilla.CardMoveAoeDmg, gorilla.CardMoveAoeRadiusTiles),
 	} {
 		if got := strings.Join(cardDef(key).CardCollectionLines(), ", "); got != want {
@@ -227,8 +235,10 @@ func TestLichCard_SavesOnAoEFireburst(t *testing.T) {
 	g := cs.game
 	g.cardSlots = [MaxCardSlots]cardSlot{}
 	g.cardSlots[0].key = "lich_card"
-	if pct := cardDef("lich_card").CardLethalSavePct; g.cardLethalSavePct() != pct || pct <= 0 || pct >= 100 {
-		t.Fatalf("lich save pct = %d, want the authored partial chance %d", g.cardLethalSavePct(), pct)
+	if pct, got := cardDef("lich_card").CardLethalSavePct, 0; pct <= 0 || pct >= 100 {
+		t.Fatalf("lich save pct = %d, want a partial chance", pct)
+	} else if got, _ = g.cardLethalSave(); got != pct {
+		t.Fatalf("lich save pct = %d, want the authored %d", got, pct)
 	}
 	mon := &monster.Monster3D{Name: "Dragon"}
 	member := g.party.Members[0]
@@ -240,7 +250,7 @@ func TestLichCard_SavesOnAoEFireburst(t *testing.T) {
 		member.SpellPoints = 0
 		member.Conditions = nil
 		castTestPartyAttack(cs, mon, catalogPartyAttack("fireburst"), 9999)
-		if member.HitPoints > 0 { // reviveHalf left HP up -> cheated death (direct KO would be 0)
+		if member.HitPoints > 0 { // the save left HP up -> cheated death (direct KO would be 0)
 			saves++
 		}
 	}
@@ -1101,7 +1111,7 @@ func TestCardOnHitProcsTriggerSometimes(t *testing.T) {
 		{
 			// Stun-on-hit reuses the weapon stun-DR path.
 			card: "minotaur_card", trials: 400,
-			pct:   (*MMGame).cardStunOnHitPct,
+			pct:   func(g *MMGame) int { pct, _ := g.cardStunOnHit(); return pct },
 			field: func(d *config.ItemDefinitionConfig) int { return d.CardStunOnHitPct },
 			hit: func(cs *CombatSystem) bool {
 				m := mkTestMonster("Target", 100000)
@@ -1264,7 +1274,7 @@ func TestTrollCards_RegenPct(t *testing.T) {
 
 	member.MaxHitPoints = 1000
 	member.HitPoints = 500
-	for i := 0; i < (config.RegenerationSeconds * config.GetTargetTPS()); i++ {
+	for i := 0; i < (config.Balance().Tempo.Regeneration.Seconds * config.GetTargetTPS()); i++ {
 		member.UpdateWithMode(character.PartyClock{})
 	}
 	if want := 500 + 1000*regen/100; member.HitPoints != want {
@@ -1284,11 +1294,11 @@ func TestTrollCard_RegensInTurnBasedMode(t *testing.T) {
 	member.MaxHitPoints, member.HitPoints = 1000, 500
 	member.BonusRegenPct = 5 // as if a Troll Card were active
 
-	for i := 0; i < config.RegenerationRounds; i++ {
+	for i := 0; i < config.Balance().Tempo.Regeneration.Rounds; i++ {
 		g.endPartyTurn()
 	}
 	if member.HitPoints != 550 {
-		t.Errorf("HP after %d TB rounds = %d, want 550 (500 + 5%% of 1000)", config.RegenerationRounds, member.HitPoints)
+		t.Errorf("HP after %d TB rounds = %d, want 550 (500 + 5%% of 1000)", config.Balance().Tempo.Regeneration.Rounds, member.HitPoints)
 	}
 }
 
@@ -1461,9 +1471,9 @@ func TestConversionCardShareOnTheCard(t *testing.T) {
 					line    string
 					present bool
 				}{
-					{uitext.Text("armor.physical_reduction", config.ArmorPhysicalMitigationCap), tc.physicalLeft},
+					{uitext.Text("armor.physical_reduction", config.Balance().Combat.Armor.PhysicalCapPct), tc.physicalLeft},
 					{character.ArmorPierceShotsLine(), tc.physicalLeft && source == "ranged"},
-					{uitext.Text("armor.elemental_reduction", config.ArmorElementalMitigationCap, tc.word), true},
+					{uitext.Text("armor.elemental_reduction", config.Balance().Combat.Armor.ElementalCapPct, tc.word), true},
 				} {
 					if got := slices.ContainsFunc(full, func(row character.CardRow) bool { return row.Text == rule.line }); got != rule.present {
 						t.Errorf("rule %q on the card = %v, want %v:\n%s", rule.line, got, rule.present, full)
@@ -1512,18 +1522,18 @@ func TestElfArcherSkeletonCards_BonusVs(t *testing.T) {
 	g.cardSlots = [MaxCardSlots]cardSlot{}
 	g.cardSlots[0].key = "elf_archer_card"
 	dragon := &monster.Monster3D{Name: "Dragon", Key: "dragon_red"}
-	if got := g.cardBonusVsMultiplier(dragon); got != vsDragon {
+	if got := g.cardVictimMultiplier(dragon); got != vsDragon {
 		t.Errorf("elf archer vs dragon mult = %.2f, want %.2f", got, vsDragon)
 	}
 	notDragon := &monster.Monster3D{Name: "Goblin", Key: "goblin"}
-	if got := g.cardBonusVsMultiplier(notDragon); got != 1.0 {
+	if got := g.cardVictimMultiplier(notDragon); got != 1.0 {
 		t.Errorf("elf archer vs goblin mult = %.2f, want 1.0", got)
 	}
 
 	g.cardSlots = [MaxCardSlots]cardSlot{}
 	g.cardSlots[0].key = "skeleton_card"
 	boss := &monster.Monster3D{Name: "Golden Thief Bug", MonsterType: "formless"}
-	if got := g.cardBonusVsMultiplier(boss); got != vsFormless {
+	if got := g.cardVictimMultiplier(boss); got != vsFormless {
 		t.Errorf("skeleton vs formless mult = %.2f, want %.2f", got, vsFormless)
 	}
 }
@@ -1545,7 +1555,7 @@ func TestCardBonusVs_SameIdentityAcrossFieldsAppliesOnce(t *testing.T) {
 	}
 
 	dragon := &monster.Monster3D{Name: "Dragon", Key: "dragon", MonsterType: "dragon"}
-	if got := g.cardBonusVsMultiplier(dragon); got != want {
+	if got := g.cardVictimMultiplier(dragon); got != want {
 		t.Errorf("elf archer vs a Dragon whose Name/Key/MonsterType all read \"dragon\" = %.4f, want %.4f (single application)", got, want)
 	}
 }

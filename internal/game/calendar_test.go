@@ -7,7 +7,7 @@ import (
 )
 
 func TestCalendarAdvancesDaysWeeksAndMonthsAtDawn(t *testing.T) {
-	g := &MMGame{config: &config.Config{}}
+	g := &MMGame{config: &config.Config{DayNight: config.DayNightConfig{DaysPerWeek: 7, DaysPerMonth: 28}}}
 	g.calendarDay, g.calendarWeek, g.calendarMonth = 1, 1, 1
 
 	for range 6 { // Day 1 -> Day 7 stays inside week 1.
@@ -34,7 +34,7 @@ func TestCalendarAdvancesDaysWeeksAndMonthsAtDawn(t *testing.T) {
 }
 
 func TestCalendarMigratesOldPhaseCounterSaves(t *testing.T) {
-	day, week, month := calendarFromSave(0, 0, 0, 14, config.DayNightConfig{})
+	day, week, month := calendarFromSave(0, 0, 0, 14, config.DayNightConfig{DaysPerWeek: 7, DaysPerMonth: 28})
 	if day != 8 || week != 2 || month != 1 {
 		t.Fatalf("old save migration = day/week/month %d/%d/%d, want 8/2/1", day, week, month)
 	}

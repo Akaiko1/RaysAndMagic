@@ -106,12 +106,21 @@ func (g *MMGame) tickBuffClock(source string, clock *status.DualClock, turn bool
 	clock.Tick(turn)
 }
 
-// tickPartyBuffsTurn spends a turn of the party's buffs and device recharges.
-func (g *MMGame) tickPartyBuffsTurn() {
-	g.tickDeviceCooldowns(true)
-	g.advanceCombatBuffs(true)
-	g.advanceStatBuffs(true)
-	g.advanceUtilityBuffs(true)
+// tickPartyBuffs spends one tick of the party's buffs and device recharges, in
+// one order for both modes: a frame in real time, a round at a party turn.
+func (g *MMGame) tickPartyBuffs(turn bool) {
+	g.tickDeviceCooldowns(turn)
+	g.advanceCombatBuffs(turn)
+	g.advanceStatBuffs(turn)
+	g.advanceUtilityBuffs(turn)
+}
+
+// tickPartyBuffsFrame is the real-time frame of tickPartyBuffs; turn-based
+// combat spends a round at the party turn instead.
+func (g *MMGame) tickPartyBuffsFrame() {
+	if !g.turnBasedMode {
+		g.tickPartyBuffs(false)
+	}
 }
 
 // resetTimedEffects drops every timed party effect family at once: stat buffs

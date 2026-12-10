@@ -4,6 +4,13 @@ import (
 	"ugataima/internal/monster"
 )
 
+// monsterStunHeld is the one "stunned, takes no action" gate for strikes,
+// telegraphs and previews, in the clock the caller runs on: the monster's own
+// stun (the frame it ran out on included) or the TB start-of-turn latch.
+func (g *MMGame) monsterStunHeld(m *monster.Monster3D, turnBased bool) bool {
+	return m.StunHeld(turnBased) || (turnBased && g.turnBasedMonsterStunned[m])
+}
+
 func (g *MMGame) monsterMovementHeld(m *monster.Monster3D) bool {
 	return m.MovementHeld(g.turnBasedMode) || (g.turnBasedMode && g.turnBasedMonsterStunned[m])
 }

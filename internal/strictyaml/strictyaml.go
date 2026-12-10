@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -30,6 +33,114 @@ func Decode(data []byte, out any) error {
 		return fmt.Errorf("expected one YAML document")
 	}
 	return nil
+}
+
+// DecodeComplete is Decode for a settings file that sets every key its struct
+// declares: a missing key, or one left without a value ("key:" or "~"), fails
+// the load by its dotted path, so no zero value can stand in for it. Keys
+// tagged omitempty are optional. Only nested structs
+// are walked; map and list entries are data with their own checks, and a type
+// with its own UnmarshalYAML owns its shape.
+func DecodeComplete(data []byte, out any) error {
+	if err := Decode(data, out); err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	var root *yaml.Node
+	if len(doc.Content) > 0 {
+		root = doc.Content[0]
+	}
+	return requireKeys("", reflect.TypeOf(out), root)
+}
+
+var unmarshalerType = reflect.TypeFor[yaml.Unmarshaler]()
+
+func requireKeys(path string, t reflect.Type, node *yaml.Node) error {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct || reflect.PointerTo(t).Implements(unmarshalerType) {
+		return nil
+	}
+	keys := map[string]*yaml.Node{}
+	mappingKeys(node, keys)
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name, rest, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if !f.IsExported() || name == "-" {
+			continue
+		}
+		opts := strings.Split(rest, ",")
+		if slices.Contains(opts, "inline") {
+			if err := requireKeys(path, f.Type, node); err != nil {
+				return err
+			}
+			continue
+		}
+		if name == "" {
+			name = strings.ToLower(f.Name)
+		}
+		key := name
+		if path != "" {
+			key = path + "." + name
+		}
+		value, ok := keys[name]
+		if !ok || isNull(value) {
+			if slices.Contains(opts, "omitempty") {
+				continue
+			}
+			if ok {
+				return fmt.Errorf("%s has no value", key)
+			}
+			return fmt.Errorf("%s is missing", key)
+		}
+		if err := requireKeys(key, f.Type, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func isNull(n *yaml.Node) bool {
+	for n != nil && n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	return n == nil || n.Kind == yaml.ScalarNode && n.Tag == "!!null"
+}
+
+// mappingKeys adds the keys a mapping sets, merged ones ("<<") included: a
+// key written in the mapping wins over a merged one, an earlier merge source
+// over a later one.
+func mappingKeys(node *yaml.Node, keys map[string]*yaml.Node) {
+	for node != nil && node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node == nil || node.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i].Value, node.Content[i+1]
+		if key != "<<" {
+			keys[key] = value
+			continue
+		}
+		sources := []*yaml.Node{value}
+		if value.Kind == yaml.SequenceNode {
+			sources = value.Content
+		}
+		for _, source := range sources {
+			merged := map[string]*yaml.Node{}
+			mappingKeys(source, merged)
+			for k, v := range merged {
+				if _, set := keys[k]; !set {
+					keys[k] = v
+				}
+			}
+		}
+	}
 }
 
 // DecodeNode is Decode for a node a custom UnmarshalYAML holds: yaml.v3 drops

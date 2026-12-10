@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
@@ -547,7 +548,7 @@ func TestLootGuardUsesSevenTileSightInRealTime(t *testing.T) {
 	game.refreshMonsterAIState()
 
 	// Guard sight is exactly seven tiles: in at the edge, out just past it.
-	edge := monster.LootGuardAggroRadiusTiles * tile
+	edge := config.Balance().AI.LootGuardAggroRadiusTiles * tile
 	if !guard.SeesPlayerWithinAlertRadius(game.collisionSystem, guard.X-edge, guard.Y) ||
 		guard.SeesPlayerWithinAlertRadius(game.collisionSystem, guard.X-edge-1, guard.Y) {
 		t.Fatalf("outside-tether guard sight is not exactly %.1f px", edge)
@@ -579,8 +580,8 @@ func TestLootGuardSightEngagementKeepsLeashUntilPartyLeaves(t *testing.T) {
 			t.Fatalf("frame %d: guard flapped between patrol and combat: guarding=%v engaging=%v",
 				frame, guard.LootGuarding, guard.IsEngagingPlayer)
 		}
-		if leash := guard.PursuitLeashPixels(); leash != monster.LootGuardAggroRadiusTiles*tile {
-			t.Fatalf("frame %d: sighted guard leash = %.1f, want %.1f", frame, leash, monster.LootGuardAggroRadiusTiles*tile)
+		if leash := guard.PursuitLeashPixels(); leash != config.Balance().AI.LootGuardAggroRadiusTiles*tile {
+			t.Fatalf("frame %d: sighted guard leash = %.1f, want %.1f", frame, leash, config.Balance().AI.LootGuardAggroRadiusTiles*tile)
 		}
 	}
 
@@ -615,8 +616,8 @@ func TestLootGuardSightEncounterSurvivesRealTimeToTurnBasedSwitch(t *testing.T) 
 		t.Fatalf("RT-to-TB switch lost active guard encounter: mode=%v alerted=%v engaging=%v",
 			game.turnBasedMode, guard.LootGuardAlerted, guard.IsEngagingPlayer)
 	}
-	if leash := guard.PursuitLeashPixels(); leash != monster.LootGuardAggroRadiusTiles*tile {
-		t.Fatalf("switched guard leash = %.1f, want %.1f", leash, monster.LootGuardAggroRadiusTiles*tile)
+	if leash := guard.PursuitLeashPixels(); leash != config.Balance().AI.LootGuardAggroRadiusTiles*tile {
+		t.Fatalf("switched guard leash = %.1f, want %.1f", leash, config.Balance().AI.LootGuardAggroRadiusTiles*tile)
 	}
 	loop.prepareLootPropGuards()
 	if guard.LootGuarding {
@@ -876,8 +877,8 @@ func TestSaveLoadPreservesActiveLootGuardEncounter(t *testing.T) {
 				t.Fatalf("active guard encounter restored incorrectly: guarding=%v alerted=%v engaging=%v hit=%v relieved=%v",
 					loaded.LootGuarding, loaded.LootGuardAlerted, loaded.IsEngagingPlayer, loaded.WasAttacked, loaded.LootGuardRelieved)
 			}
-			if leash := loaded.PursuitLeashPixels(); !tc.relieved && leash != monster.LootGuardAggroRadiusTiles*tile {
-				t.Fatalf("restored guard leash = %.1f, want %.1f", leash, monster.LootGuardAggroRadiusTiles*tile)
+			if leash := loaded.PursuitLeashPixels(); !tc.relieved && leash != config.Balance().AI.LootGuardAggroRadiusTiles*tile {
+				t.Fatalf("restored guard leash = %.1f, want %.1f", leash, config.Balance().AI.LootGuardAggroRadiusTiles*tile)
 			}
 		})
 	}

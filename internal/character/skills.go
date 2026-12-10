@@ -1,6 +1,9 @@
 package character
 
-import "strings"
+import (
+	"strings"
+	"ugataima/internal/config"
+)
 
 type SkillType int
 
@@ -41,19 +44,19 @@ const (
 	SkillLearning
 	SkillArmsMaster
 	// SkillTrapper: thief trap mastery - +damage per tier for damage traps,
-	// +1 turn / +5 sec per tier for duration traps (constants in catalog.go).
+	// extra rounds for control traps (numbers in assets/skills.yaml).
 	SkillTrapper
-	// SkillSleightOfHand: on melee hits, 10%/tier chance to pick the victim's
+	// SkillSleightOfHand: on melee hits, a per-tier chance to pick the victim's
 	// pocket - rolls its loot table, consolation gold on a miss.
 	SkillSleightOfHand
 	// SkillDualWielding: Novice unlocks a second weapon in the off-hand;
-	// Expert+ shaves weapon cooldown (tier*10%, zero at Novice - see catalog.go).
+	// Expert+ shaves weapon cooldown (zero at Novice; assets/skills.yaml).
 	SkillDualWielding
-	// SkillIronBody: flat Armor Class per tier INCLUDING Novice, plus GM dodge -
-	// see catalog.go.
+	// SkillIronBody: flat Armor Class per tier INCLUDING Novice, plus GM dodge
+	// (assets/skills.yaml).
 	SkillIronBody
 	// SkillSpiritualTraining: chance on a melee hit to also fire the
-	// slotted quick-spell for free - see catalog.go.
+	// slotted quick-spell for free (assets/skills.yaml).
 	SkillSpiritualTraining
 	// SkillMartialArts: unarmed combat - gates the Monk's fists. Appended last:
 	// SkillType persists as a raw int, so new skills go at the end, never mid-block.
@@ -72,11 +75,11 @@ const (
 	SkillDarkElfBinding
 	// SkillSpellAbsorption: Battle Mage passive - a hostile SPELL hit has a
 	// per-tier chance to be absorbed outright (no damage, HP+SP restored by the
-	// spell's own damage). See catalog.go for the numbers.
+	// spell's own damage). Numbers in assets/skills.yaml.
 	SkillSpellAbsorption
 	// SkillStrongMagic: Battle Mage passive - every offensive cast burns extra
 	// HP (a per-tier percent of the spell's SP cost) and boosts the spell's
-	// damage by the same percent. See catalog.go for the numbers.
+	// damage by the same percent. Numbers in assets/skills.yaml.
 	SkillStrongMagic
 	SkillBallistics
 	SkillFieldMedicine
@@ -436,11 +439,11 @@ func ArmorSkillForCategory(category string) (SkillType, bool) {
 }
 
 // MeditatedSPCost is the SP a spell, trap or technique costs this caster: a
-// Grandmaster meditator pays MeditationGMSPCostReductionPct less, rounded to
-// the nearest SP so a cheap action never becomes free.
+// Grandmaster meditator pays grandmaster_sp_cost_reduction_pct less, rounded
+// to the nearest SP; an action that costs SP never becomes free.
 func (c *MMCharacter) MeditatedSPCost(base int) int {
-	if c != nil && c.SkillTier(SkillMeditation) >= int(MasteryGrandMaster) {
-		return (base*(100-MeditationGMSPCostReductionPct) + 50) / 100
+	if base > 0 && c != nil && c.SkillTier(SkillMeditation) >= int(MasteryGrandMaster) {
+		return max(1, (base*(100-config.Skills().Meditation.GrandmasterSPCostReductionPct)+50)/100)
 	}
 	return base
 }

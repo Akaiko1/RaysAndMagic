@@ -156,7 +156,7 @@ func (p *projectileLaunch) reachAimPoint(cs *CombatSystem, shotID string, x, y, 
 // forward cone and authored range, in either combat clock.
 func (cs *CombatSystem) partyProjectileLaunch(angle, maxRange float64, explicit bool) projectileLaunch {
 	g := cs.game
-	x, y := cs.logicalCameraXY()
+	x, y := cs.game.partyPos()
 	cone := min(g.camera.FOV/2, projectileAssistMaxAngleRad)
 	launch := projectileLaunch{valid: true, x: x, y: y, angle: angle, distance: maxRange, cone: cone}
 	best := cs.partyAimTarget

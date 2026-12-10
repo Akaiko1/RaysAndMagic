@@ -587,7 +587,7 @@ func createTestMonster(x, y float64) *Monster3D {
 		SpawnY:           y,
 		TetherRadius:     192.0, // 3 tiles
 		Resistances:      make(map[DamageType]int),
-		config:           &config.Config{MonsterAI: config.MonsterAIConfig{Pursuit: config.MonsterPursuitConfig{MaxRadiusTiles: 16}}},
+		config:           &config.Config{},
 	}
 }
 
@@ -970,13 +970,14 @@ func TestFleeExpiresAtAuthoredBoundaryInBothModes(t *testing.T) {
 		tps             = 120
 		durationSeconds = 7
 	)
+	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.FleeSeconds = durationSeconds }))
 	newFleer := func() *Monster3D {
 		return &Monster3D{
 			ID: "flee_boundary", X: 320, Y: 320,
 			AlertRadius: 3 * 64, SpawnX: 320, SpawnY: 320, TetherRadius: 4 * 64,
 			HitPoints: 10, MaxHitPoints: 10,
 			State:  StateFleeing,
-			config: &config.Config{MonsterAI: config.MonsterAIConfig{FleeSeconds: durationSeconds}},
+			config: &config.Config{},
 		}
 	}
 
@@ -1119,7 +1120,8 @@ func TestCombatStateTransitionsInvalidatePreviousRoute(t *testing.T) {
 // it only inside reach x attack_enter_range_fraction; the band up to the full
 // reach is where an attacking monster stays without a new one starting.
 func TestAttackEntryUsesTheEnterFractionEverywhere(t *testing.T) {
-	cfg := &config.Config{MonsterAI: config.MonsterAIConfig{AttackEnterRangeFraction: 0.9}}
+	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.AttackEnterRangeFraction = 0.9 }))
+	cfg := &config.Config{}
 	for _, entry := range []string{"alert", "pursuing", "relentless"} {
 		for _, share := range []float64{0.85, 0.95} {
 			m := &Monster3D{ID: "archer", X: 4.5 * defaultTileSize, Y: 4.5 * defaultTileSize, RangedAttackRange: 5 * defaultTileSize,
@@ -1145,7 +1147,8 @@ func TestAttackEntryUsesTheEnterFractionEverywhere(t *testing.T) {
 // tile lies inside reach x attack_enter_range_fraction, so a ranged mob that
 // arrives never parks in the band where it may not begin to shoot.
 func TestPursuitGoalsLieWhereAnAttackMayStart(t *testing.T) {
-	cfg := &config.Config{MonsterAI: config.MonsterAIConfig{AttackEnterRangeFraction: 0.9}}
+	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.AttackEnterRangeFraction = 0.9 }))
+	cfg := &config.Config{}
 	m := &Monster3D{ID: "archer", X: 2.5 * defaultTileSize, Y: 10.5 * defaultTileSize, RangedAttackRange: 6 * defaultTileSize,
 		ProjectileSpell: "darkbolt", IsEngagingPlayer: true, config: cfg}
 	checker := NewMockCollisionChecker(defaultTileSize)

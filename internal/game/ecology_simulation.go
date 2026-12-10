@@ -1,7 +1,6 @@
 package game
 
 import (
-	"ugataima/internal/collision"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -54,8 +53,10 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 		v.refreshMonsterAIState()
 		v.gameLoop.reconcileMonsterAttackPosts()
 		if !turn {
-			v.tickMonsterTelegraphs(false)
+			// As on the party's world: actors move and finish their statuses
+			// before a pending telegraph can release.
 			v.moveRemoteEcologyRealtime()
+			v.tickRemoteTelegraphs(false)
 		}
 		if turn && tickStatuses {
 			// As on the party's world: statuses and telegraphs resolve before
@@ -71,7 +72,7 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 					v.combat.finishMonsterKill(m)
 				}
 			}
-			v.tickMonsterTelegraphs(true)
+			v.tickRemoteTelegraphs(true)
 		}
 		tileSize := float64(g.config.GetTileSize())
 		for _, m := range w.Monsters {
@@ -104,8 +105,7 @@ func (g *MMGame) syncEcologyCollisionRoster() {
 			continue
 		}
 		if g.collisionSystem.GetEntityByID(m.ID) == nil {
-			w, h := m.GetSize()
-			g.collisionSystem.RegisterEntity(collision.NewEntity(m.ID, m.X, m.Y, w, h, desiredMonsterCollisionType(m), false))
+			g.collisionSystem.RegisterEntity(g.world.NewMonsterCollisionEntity(m, desiredMonsterCollisionType(m)))
 		} else {
 			g.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
 		}

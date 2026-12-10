@@ -53,6 +53,9 @@ func (cs *CollisionSnapshot) CanAttackFrom(x, y float64) bool {
 // AttackLineClear observes both endpoints and rays under one lock, so a moving
 // door cannot change the blocker map halfway through a live attack query.
 func (cs *CollisionSystem) AttackLineClear(x1, y1, x2, y2 float64) bool {
+	if cs == nil {
+		return true // no collision world: the game's rule reads a clear line
+	}
 	cs.sightMu.RLock()
 	defer cs.sightMu.RUnlock()
 	return attackLineClearTiles(cs.tileChecker, cs.tileSize, cs.sightBlockerTiles, x1, y1, x2, y2)

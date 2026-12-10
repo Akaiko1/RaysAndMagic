@@ -1,6 +1,9 @@
 # Pilgrim techniques (Wayfarer class). key is the content id; kind picks the
 # engine behavior: fold_step | return_step (spatial steps, one of each) |
 # dodge | haste | purify. Automatic techniques try purify, then dodge, then haste.
+# An automatic dodge authors its trigger numbers in `autocast` (enemies pressing
+# the party within enemy_tiles, or a living ally under ally_hp_pct); its trigger
+# text names them as {enemies}, {enemy_tiles}, {ally_hp_pct}.
 techniques:
   - key: fold_step
     kind: fold_step
@@ -17,7 +20,8 @@ techniques:
     kind: dodge
     name: Phase Veil
     description: "A shimmer of displaced air helps the party slip past incoming blows."
-    trigger: "Engaged, and either two enemies within 2 tiles or a living ally below 35% HP."
+    autocast: {enemies: 2, enemy_tiles: 2, ally_hp_pct: 35}
+    trigger: "Engaged, and either {enemies} enemies within {enemy_tiles} tiles or a living ally below {ally_hp_pct}% HP."
     icon: icon_technique_phase_veil
     level: 1
     sp_cost: [8, 8, 8, 8]

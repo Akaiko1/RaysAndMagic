@@ -57,7 +57,7 @@ func TestArmorMitigationPct_FormulaAndCaps(t *testing.T) {
 	}{
 		{name: "below_cap"},
 		// END/10 leather scaling: this AC lands far past the cap knee.
-		{name: "past_cap", endurance: 100 * ArmorMitigationK, capped: true},
+		{name: "past_cap", endurance: 100 * config.Balance().Combat.Armor.MitigationK, capped: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cs := newTestCombatSystemWithConfig(t)
@@ -70,18 +70,18 @@ func TestArmorMitigationPct_FormulaAndCaps(t *testing.T) {
 			if ac <= 0 {
 				t.Fatalf("expected positive AC after leather armor, got %d", ac)
 			}
-			raw := 100 * ac / (ac + ArmorMitigationK)
-			if (raw > ArmorPhysicalMitigationCap) != tc.capped {
+			raw := 100 * ac / (ac + config.Balance().Combat.Armor.MitigationK)
+			if (raw > config.Balance().Combat.Armor.PhysicalCapPct) != tc.capped {
 				t.Fatalf("fixture AC %d gives raw %d%%, want capped=%v", ac, raw, tc.capped)
 			}
-			wantPhys := min(raw, ArmorPhysicalMitigationCap)
+			wantPhys := min(raw, config.Balance().Combat.Armor.PhysicalCapPct)
 			// Elemental is the physical curve scaled to reach its cap with physical.
-			wantElem := wantPhys * ArmorElementalMitigationCap / ArmorPhysicalMitigationCap
+			wantElem := wantPhys * config.Balance().Combat.Armor.ElementalCapPct / config.Balance().Combat.Armor.PhysicalCapPct
 			if got := cs.armorMitigationPct(char, true); got != wantPhys {
-				t.Errorf("physical mit: got %d%%, want %d%% (AC %d, K %d)", got, wantPhys, ac, ArmorMitigationK)
+				t.Errorf("physical mit: got %d%%, want %d%% (AC %d, K %d)", got, wantPhys, ac, config.Balance().Combat.Armor.MitigationK)
 			}
 			if got := cs.armorMitigationPct(char, false); got != wantElem {
-				t.Errorf("elemental mit: got %d%%, want %d%% (scaled to cap %d)", got, wantElem, ArmorElementalMitigationCap)
+				t.Errorf("elemental mit: got %d%%, want %d%% (scaled to cap %d)", got, wantElem, config.Balance().Combat.Armor.ElementalCapPct)
 			}
 		})
 	}
@@ -320,9 +320,9 @@ func TestRealMonsterAttack_ArmorBlessAndStoneSkin(t *testing.T) {
 		got := results[name]
 		for raw := got.rawMin; raw <= got.rawMax; raw++ {
 			// Mirror mitigateCharacterDamage: armor % (capped 75) -> floor -> flat buff.
-			mit := 100 * got.armorClass / (got.armorClass + ArmorMitigationK)
-			if mit > ArmorPhysicalMitigationCap {
-				mit = ArmorPhysicalMitigationCap
+			mit := 100 * got.armorClass / (got.armorClass + config.Balance().Combat.Armor.MitigationK)
+			if mit > config.Balance().Combat.Armor.PhysicalCapPct {
+				mit = config.Balance().Combat.Armor.PhysicalCapPct
 			}
 			want := raw * (100 - mit) / 100
 			if want < 1 {

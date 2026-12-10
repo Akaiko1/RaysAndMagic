@@ -50,23 +50,10 @@ func (r *RareClassState) MigrateLegacyClocks(tps int) {
 	status.MigrateFrames(&r.Anchor.Clock, &r.Anchor.LegacyFrames, tps)
 }
 
+// AlchemyYield is the items one batch of a family's recipe brews.
 func AlchemyYield(tier int, family string) int {
-	switch family {
-	case "protective", "empowering":
-		return masteryTableValue([4]int{1, 2, 3, 4}, tier)
-	case "revival":
-		return masteryTableValue([4]int{1, 2, 3, 4}, tier)
-	default:
-		return masteryTableValue([4]int{2, 3, 4, 6}, tier)
-	}
+	return config.Skills().Alchemy.Yield[family].At(tier)
 }
-func PharmacologyHP(tier int) int       { return masteryTableValue([4]int{20, 35, 50, 75}, tier) }
-func PharmacologySP(tier int) int       { return masteryTableValue([4]int{10, 15, 20, 25}, tier) }
-func FlowingStaffPct(tier int) int      { return masteryTableValue([4]int{25, 50, 75, 100}, tier) }
-func FlowingStaffCapacity(tier int) int { return masteryTableValue([4]int{1, 2, 3, 4}, tier) }
-func PathfindingSpeedPct(tier int) int  { return masteryTableValue([4]int{5, 10, 15, 20}, tier) }
-
-const BombThrowingIntellectDivisor = 3
 
 // The best capable active guide leads the shared party; guides do not stack.
 func (p *Party) PathfindingTier() int {
@@ -85,7 +72,7 @@ func (c *MMCharacter) FlowingStaffCharges() int {
 	if c == nil || !c.HasSkill(SkillFlowingStaff) {
 		return 0
 	}
-	return min(FlowingStaffCapacity(c.SkillTier(SkillFlowingStaff)), max(0, c.RareClass.FlowCharges))
+	return min(config.Skills().FlowingStaff.Charges.At(c.SkillTier(SkillFlowingStaff)), max(0, c.RareClass.FlowCharges))
 }
 
 func (c *MMCharacter) ConsumeFlowingStaffCharge() {
@@ -100,24 +87,43 @@ func (c *MMCharacter) HasChargedStaffAttack(def *config.WeaponDefinitionConfig) 
 	return def != nil && def.Category == "staff" && c.FlowingStaffCharges() > 0
 }
 
+// alchemyFamilies is the line order of the skill.alchemy text, one line per
+// recipe family; ValidateAlchemyFamilies holds it to skills.yaml's yields.
+var alchemyFamilies = []string{"common", "protective", "empowering", "revival"}
+
+// ValidateAlchemyFamilies refuses a skills.yaml whose alchemy yields name
+// other families than the skill text has lines for.
+func ValidateAlchemyFamilies() error {
+	yields := config.Skills().Alchemy.Yield
+	for _, family := range alchemyFamilies {
+		if !config.HasAlchemyFamily(family) {
+			return fmt.Errorf("%s: alchemy.yield has no %q, which the skill.alchemy text lists", config.SkillsPath, family)
+		}
+	}
+	if len(yields) != len(alchemyFamilies) {
+		return fmt.Errorf("%s: alchemy.yield names families beyond %v, which the skill.alchemy text lists", config.SkillsPath, alchemyFamilies)
+	}
+	return nil
+}
+
 func rareSkillDescription(skill SkillType) string {
 	switch skill {
 	case SkillAlchemy:
 		var yields []string
-		for _, family := range []string{"common", "protective", "empowering", "revival"} {
+		for _, family := range alchemyFamilies {
 			yields = append(yields, masteryProgression(func(tier int) int { return AlchemyYield(tier, family) }))
 		}
 		return uitext.Text("skill.alchemy", yields[0], yields[1], yields[2], yields[3])
 	case SkillPharmacology:
-		return uitext.Text("skill.pharmacology", masteryProgression(PharmacologyHP), masteryProgression(PharmacologySP))
+		return uitext.Text("skill.pharmacology", masteryProgression(config.Skills().Pharmacology.HP.At), config.Skills().Pharmacology.HPIntellectDivisor, masteryProgression(config.Skills().Pharmacology.SP.At))
 	case SkillBombThrowing:
 		return bombThrowingDescription()
 	case SkillTranslocation:
 		return translocationDescription()
 	case SkillFlowingStaff:
-		return uitext.Text("skill.flowing_staff", masteryProgression(FlowingStaffCapacity), masteryProgression(FlowingStaffPct))
+		return uitext.Text("skill.flowing_staff", masteryProgression(config.Skills().FlowingStaff.Charges.At), masteryProgression(config.Skills().FlowingStaff.DamagePct.At))
 	case SkillPathfinding:
-		return uitext.Text("skill.pathfinding", masteryProgression(PathfindingSpeedPct))
+		return uitext.Text("skill.pathfinding", masteryProgression(config.Skills().Pathfinding.SpeedPct.At))
 	}
 	return ""
 }
@@ -128,7 +134,7 @@ func bombThrowingDescription() string {
 	var lines []string
 	keys := config.FlaskKeys()
 	if len(keys) == 0 {
-		return uitext.Text("skill.bomb_throwing_unloaded", BombThrowingIntellectDivisor)
+		return uitext.Text("skill.bomb_throwing_unloaded", config.Skills().BombThrowing.IntellectDivisor)
 	}
 	var geometryOrder [][2]int
 	geometryNames := map[[2]int][]string{}
@@ -143,7 +149,7 @@ func bombThrowingDescription() string {
 			geometryOrder = append(geometryOrder, geometry)
 		}
 		geometryNames[geometry] = append(geometryNames[geometry], d.Name)
-		line := uitext.Text("skill.flask_damage", d.Name, masteryValues(f.Damage), BombThrowingIntellectDivisor, f.Element)
+		line := uitext.Text("skill.flask_damage", d.Name, masteryValues(f.Damage), config.Skills().BombThrowing.IntellectDivisor, f.Element)
 		if f.PoisonSeconds != [4]int{} {
 			line += uitext.Text("skill.flask_poison", masteryValues(f.PoisonSeconds))
 		}
@@ -222,7 +228,7 @@ func (p *Party) GrantClassItems(cfg *config.Config) {
 // Purifiable reports removable afflictions without treating a life state as a
 // cleanse target. Timers count even when an older save lost its condition icon.
 func (c *MMCharacter) Purifiable() bool {
-	if c == nil || c.HasCondition(ConditionDead) || c.HasCondition(ConditionEradicated) {
+	if c == nil || c.IsGone() {
 		return false
 	}
 	if c.PoisonFramesRemaining > 0 || c.BurnFramesRemaining > 0 || c.IsStunned() || c.ArmorMelted() {

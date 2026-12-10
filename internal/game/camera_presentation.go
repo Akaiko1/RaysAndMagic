@@ -26,6 +26,16 @@ func (g *MMGame) cameraPose() cameraPose {
 	return cameraPose{g.camera.X, g.camera.Y, g.camera.Angle}
 }
 
+// partyPos is where the party stands in the rules: the camera without the
+// draw pass's interpolation, turn-based step slide and screen shake. Outside a
+// draw pass it is g.camera itself; code that may run inside one (the TB
+// front-diagonal pull, the battlefield overlay) reads it here, so a pulled
+// monster near a wall does not blink when a hit shakes the view.
+func (g *MMGame) partyPos() (float64, float64) {
+	pose := g.logicalCameraPose()
+	return pose.x, pose.y
+}
+
 // logicalCameraPose excludes interpolation and shake from render decisions.
 // Projection still uses the displayed camera, so the scene moves as a whole.
 func (g *MMGame) logicalCameraPose() cameraPose {

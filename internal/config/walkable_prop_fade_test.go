@@ -7,7 +7,7 @@ import (
 )
 
 func TestWalkablePropFadeSettings(t *testing.T) {
-	valid := DefaultWalkablePropFadeConfig()
+	valid := shippedConfig(t).Graphics.WalkablePropFade
 	if err := valid.Validate(); err != nil {
 		t.Fatal(err)
 	}

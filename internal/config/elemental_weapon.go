@@ -35,6 +35,25 @@ const (
 	AbilityCrosswind ElementalAbilityKind = "crosswind"
 )
 
+// ElementalAbilityKinds is the closed set in its display order.
+var ElementalAbilityKinds = [...]ElementalAbilityKind{AbilityPressure, AbilityBackwash, AbilityAnchor, AbilityCrosswind}
+
+// School is the damage school a kind belongs to; its weapons deal it. "" for
+// a kind outside the set.
+func (k ElementalAbilityKind) School() string {
+	switch k {
+	case AbilityPressure:
+		return "fire"
+	case AbilityBackwash:
+		return "water"
+	case AbilityAnchor:
+		return "earth"
+	case AbilityCrosswind:
+		return "air"
+	}
+	return ""
+}
+
 // ElementalWeaponAbility authors a direct-hit signature. Marks are shared by
 // the party; secondary damage never triggers another weapon rider.
 type ElementalWeaponAbility struct {
@@ -51,7 +70,7 @@ func (a *ElementalWeaponAbility) validate(w *WeaponDefinitionConfig) error {
 	if a == nil {
 		return nil
 	}
-	school := map[ElementalAbilityKind]string{AbilityPressure: "fire", AbilityBackwash: "water", AbilityAnchor: "earth", AbilityCrosswind: "air"}[a.Kind]
+	school := a.Kind.School()
 	if school == "" || w.DamageType != school {
 		return fmt.Errorf("elemental ability %q requires its matching damage school", a.Kind)
 	}

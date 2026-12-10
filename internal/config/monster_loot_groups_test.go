@@ -49,11 +49,35 @@ func TestMonsterLootGroupsValidateBeforePublication(t *testing.T) {
 			t.Fatalf("trophies = %+v", a)
 		}
 	}
+	// A card names no chance: every reader gets its card_drop_chance rate.
+	cardRule := "card_drop_chance: {monster: 0.25, boss: 0.5, boss_overrides: {b: 0.75}}\n"
+	card := func(t *testing.T, got *LootTablesConfig) {
+		if a := got.Loots["a"]; len(a) != 2 || a[0].Chance != 0 {
+			t.Fatalf("authored card entry = %+v", a)
+		}
+		for _, tc := range []struct {
+			key  string
+			boss bool
+			want float64
+		}{{"a", false, 0.25}, {"a", true, 0.5}, {"b", true, 0.75}, {"b", false, 0.25}} {
+			table := GetLootTable(tc.key, tc.boss)
+			if table[0].Chance != tc.want {
+				t.Errorf("%s boss=%v card chance = %g, want %g", tc.key, tc.boss, table[0].Chance, tc.want)
+			}
+			if tc.key == "a" && table[1].Chance != 1 {
+				t.Errorf("the card rule changed a neighbour's chance to %g", table[1].Chance)
+			}
+		}
+	}
 	for _, tc := range []struct {
 		name, body string
 		valid      bool
 		check      func(*testing.T, *LootTablesConfig)
 	}{
+		{"card", cardRule + "loots:\n  a: [{type: item, key: goblin_card}, {type: item, key: wolf_pelt, chance: 1}]\n  b: [{type: item, key: goblin_card}]\n", true, card},
+		{"card with a chance", cardRule + "loots:\n  a: [{type: item, key: goblin_card, chance: 0.25}]\n", false, nil},
+		{"card with rolls", cardRule + "loots:\n  a: [{type: item, key: goblin_card, rolls: 2}]\n", false, nil},
+		{"card with a quantity", cardRule + "loots:\n  a: [{type: item, key: goblin_card, min: 1, max: 2}]\n", false, nil},
 		{"kill_only table reference", "loots:\n  a: [{type: table, key: g, kill_only: true}]\nloot_groups:\n  g: [{type: item, key: wolf_pelt, chance: 1}, {type: set, key: padded, chance: 0.1}]\n", true, killOnly},
 		{"kill_only gold", "loots:\n  a: [{type: gold, min: 1, max: 2, kill_only: true}]\n", false, nil},
 		{"nested", "loots:\n  wolf: [{type: item, key: wolf_pelt, chance: 1}]\n  strong: [{type: table, key: wolf, rolls: 5}, {type: table, key: herbs}]\nloot_groups:\n  herbs: [{type: harvest, key: mooncap, chance: 0.06}]\n", true, nested},
