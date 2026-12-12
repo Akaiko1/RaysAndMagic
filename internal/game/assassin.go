@@ -151,7 +151,7 @@ func (g *MMGame) performStrike(idx int, d *config.TechniqueDefinition) bool {
 	}
 	cost := g.techniqueSPCost(c, d)
 	c.SpellPoints -= cost
-	g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, "", cost))
+	g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, cost))
 	if s.refundNow {
 		g.AddCombatMessage(uitext.Text("combat.strike_refund", d.Name, c.Name))
 	} else {

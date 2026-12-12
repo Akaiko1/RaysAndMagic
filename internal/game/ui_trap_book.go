@@ -84,12 +84,7 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 func (ui *UISystem) drawTrapCard(screen *ebiten.Image, x, y, w, h, iconSize int, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected bool) {
 	iconX := x + (w-iconSize)/2
 	iconY := y + 6
-	if ui.game.sprites.HasSprite(def.Icon) {
-		drawImageScaled(screen, ui.game.sprites.GetSprite(def.Icon), iconX, iconY, iconSize, iconSize)
-	} else {
-		drawFilledRect(screen, iconX, iconY, iconSize, iconSize, color.RGBA{42, 32, 45, 255})
-		drawCenteredUIText(screen, spellInitials(def.Name), iconX, iconY, iconSize, iconSize)
-	}
+	ui.drawIconOrInitials(screen, def.Icon, def.Name, iconX, iconY, iconSize, color.RGBA{42, 32, 45, 255}, color.RGBA{})
 
 	cost := char.MeditatedSPCost(def.SPCost)
 	// The selection glow extends below the icon; labels draw over it.

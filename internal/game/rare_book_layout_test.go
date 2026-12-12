@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -195,7 +196,7 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 						if d.Automatic {
 							trigger = d.Trigger
 						}
-						for _, message := range []string{"Select a technique. Hover its icon for details.", "Autocast is independent of your quick action.", "Learned automatically at level 6."} {
+						for _, message := range []string{uitext.Text("technique.select_hint"), uitext.Text("technique.autocast_independent"), uitext.Text("technique.learned_at", 6)} {
 							p := makePilgrimDetailLayout(detail, techniqueMagnitude(hero, d, 60), d.Description, trigger, message)
 							if authored && !p.roomy {
 								t.Fatalf("%s %s: details left the authored scheme", where, d.Key)

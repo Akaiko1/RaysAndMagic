@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -255,8 +254,8 @@ func (ui *UISystem) rareBookIcon(screen *ebiten.Image, name string, r layoutRect
 	ui.drawInterfaceIcon(screen, name, r.x+p, r.y+p, r.w-2*p, r.h-2*p)
 }
 
-func (ui *UISystem) rareBookRow(screen *ebiten.Image, r layoutRect, it items.Item, subtitle string, selected bool, action func()) {
-	ui.rareBookRowFrame(screen, r, strings.TrimPrefix(it.Name, "Brewed "), subtitle, selected, action)
+func (ui *UISystem) rareBookRow(screen *ebiten.Image, r layoutRect, it items.Item, name, subtitle string, selected bool, action func()) {
+	ui.rareBookRowFrame(screen, r, name, subtitle, selected, action)
 	ui.rareBookItem(screen, it, rareBookRowParts(r).icon, ui.game.party.Members[ui.game.selectedChar])
 }
 
@@ -288,7 +287,7 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect) 
 		return false
 	}
 	alchemist := c.Class == character.ClassAlchemist
-	title, art, hint := "Alchemist's Workbench", "alchemy_workbench", "Click materials to select | Scroll list | Enter: brew"
+	title, art, hint := uitext.Text("alchemy.workbench_title"), "alchemy_workbench", uitext.Text("alchemy.workbench_hint")
 	var book techniqueBookView
 	if !alchemist {
 		b := c.TechniqueBook()
@@ -321,7 +320,7 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 	pos := g.selectVisibleAlchemyRecipe(visible, 0)
 	page := max(0, pos) / l.rows
 	pages := pageCount(len(visible), l.rows)
-	drawUIText(screen, fmt.Sprintf("RECIPES (%d)", len(visible)), l.list.x+12, l.list.y+6)
+	drawUIText(screen, uitext.Text("alchemy.recipes", len(visible)), l.list.x+12, l.list.y+6)
 	category := g.alchemyRecipeFilter
 	if category == "" {
 		category = "All"
@@ -331,7 +330,7 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 		element = "All"
 	}
 	row := layoutRect{l.list.x + 8, l.list.y + 24, l.list.w - 16, 20}
-	ui.rareBookButton(screen, row, "Type: "+category, true, func() {
+	ui.rareBookButton(screen, row, uitext.Text("alchemy.filter_type", category), true, func() {
 		g.alchemyRecipeFilter = nextAlchemyFilter(g.alchemyRecipeFilter, alchemyRecipeFilters)
 		g.rareBookMessage = ""
 	})
@@ -342,25 +341,29 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 		g.rareBookMessage = ""
 	})
 	row.x += row.w + 4
-	ready := "Stock: All"
+	ready := uitext.Text("alchemy.stock_all")
 	if g.alchemyBrewableOnly {
-		ready = "Brewable"
+		ready = uitext.Text("alchemy.stock_brewable")
 	}
 	ui.rareBookButton(screen, row, ready, true, func() { g.alchemyBrewableOnly = !g.alchemyBrewableOnly; g.rareBookMessage = "" })
 	for i := page * l.rows; i < min(len(visible), (page+1)*l.rows); i++ {
 		idx := visible[i]
 		it, _ := items.TryCreateItemFromYAML(rs[idx].Output)
-		ui.rareBookRow(screen, l.row(i-page*l.rows), it, uitext.Text("alchemy.per_batch", c.BatchYield(&rs[idx])), idx == g.selectedRare, func() { g.selectedRare = idx; g.rareBookMessage = "" })
+		name := strings.TrimPrefix(it.Name, uitext.Text("alchemy.brewed_prefix"))
+		ui.rareBookRow(screen, l.row(i-page*l.rows), it, name, uitext.Text("alchemy.per_batch", c.BatchYield(&rs[idx])), idx == g.selectedRare, func() { g.selectedRare = idx; g.rareBookMessage = "" })
 	}
-	ui.rareBookButton(screen, layoutRect{l.pager.x, l.pager.y, 32, l.pager.h}, "<", page > 0, func() { g.selectedRare = visible[(page-1)*l.rows]; g.rareBookMessage = "" })
-	drawCenteredUIText(screen, fmt.Sprintf("%d / %d", page+1, pages), l.pager.x+36, l.pager.y, l.pager.w-72, l.pager.h)
-	ui.rareBookButton(screen, layoutRect{l.pager.right() - 32, l.pager.y, 32, l.pager.h}, ">", page+1 < pages, func() { g.selectedRare = visible[(page+1)*l.rows]; g.rareBookMessage = "" })
+	// A flip selects the first recipe of the new page; the page follows the selection.
+	flip := page
+	ui.drawPager(screen, l.pager.x, l.pager.y+(l.pager.h-pagerBtnH)/2, l.pager.w, &flip, pages, !ui.modalLayerOwnsInput(), func() {
+		g.selectedRare = visible[flip*l.rows]
+		g.rareBookMessage = ""
+	})
 	if g.brewAnimation != nil {
 		ui.drawAlchemyBrewAnimation(screen, l.detail)
 		return
 	}
 	if len(visible) == 0 {
-		ui.rareBookText(screen, "No matching recipes. Change the filters or gather the selected ingredients.", l.detail)
+		ui.rareBookText(screen, uitext.Text("alchemy.no_recipes"), l.detail)
 		return
 	}
 	ui.drawAlchemyMaterials(screen, c, l, &rs[g.selectedRare])
@@ -431,7 +434,7 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		return
 	}
 	if l.listTitle {
-		drawUIText(screen, "TECHNIQUES", l.list.x+12, l.list.y+6)
+		drawUIText(screen, uitext.Text("technique.list_title"), l.list.x+12, l.list.y+6)
 	}
 	for i, row := range v.rows {
 		idx := i
@@ -445,9 +448,9 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		icon, second := parts.icon, parts.second
 		owned := c.OwnsTechnique(row)
 		action := character.TechniqueTBCost(row)
-		subtitle := fittingUIForm(parts.subtitle.w, "Manual | "+action, action)
+		subtitle := fittingUIForm(parts.subtitle.w, uitext.Text("technique.manual", action), action)
 		if c.Level < row.Level {
-			subtitle = fittingUIForm(parts.subtitle.w, fmt.Sprintf("Unlocks at level %d", row.Level), fmt.Sprintf("Level %d", row.Level))
+			subtitle = fittingUIForm(parts.subtitle.w, uitext.Text("technique.unlocks_at", row.Level), uitext.Text("technique.level_short", row.Level))
 		}
 		if row.Automatic {
 			subtitle = ""
@@ -457,7 +460,7 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		if row.Automatic {
 			selectRect.h = second.y - r.y
 		}
-		ui.rareBookRow(screen, r, it, subtitle, i == g.selectedRare, nil)
+		ui.rareBookRow(screen, r, it, it.Name, subtitle, i == g.selectedRare, nil)
 		ui.rareBookClick(selectRect, true, func() { g.selectedRare = idx })
 		if owned {
 			ui.quickRareActionDragSource(it, selectRect)
@@ -465,12 +468,12 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 			ui.quickRareActionDragSource(it, icon)
 		}
 		if row.Automatic {
-			mark := "[ ] Autocast"
+			mark := uitext.Text("technique.autocast_off")
 			if c.RareClass.Automatic[row.Key] {
-				mark = "[x] Autocast"
+				mark = uitext.Text("technique.autocast_on")
 			}
 			if c.Level < row.Level {
-				mark = fittingUIForm(second.w-6, fmt.Sprintf("Autocast at level %d", row.Level), fmt.Sprintf("At level %d", row.Level))
+				mark = fittingUIForm(second.w-6, uitext.Text("technique.autocast_at", row.Level), uitext.Text("technique.at_level", row.Level))
 			}
 			mx, my := uiCursorPosition()
 			if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, second.x, second.y, second.right(), second.bottom()) {
@@ -499,9 +502,9 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 	g := ui.game
 	it, _ := config.TechniqueItem(d.Key)
 	blank := d.IsPage() && !c.KnowsPage(d)
-	name, cost, unlock := d.Name, fmt.Sprintf("%d SP | %s", g.techniqueSPCost(c, d), character.TechniqueTBCost(d)), fmt.Sprintf("Unlock: level %d", d.Level)
+	name, cost, unlock := d.Name, uitext.Text("technique.cost", g.techniqueSPCost(c, d), character.TechniqueTBCost(d)), uitext.Text("technique.unlock", d.Level)
 	magnitude, description := techniqueMagnitude(c, d, g.config.GetTPS()), d.Description
-	message := "Select a technique. Hover its icon for details."
+	message := uitext.Text("technique.select_hint")
 	switch {
 	case blank:
 		name, cost, unlock, magnitude, message = uitext.Text("technique.blank_page"), uitext.Text("technique.page_unrecorded"), "", "", ""
@@ -509,10 +512,10 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 	case d.IsPage():
 		unlock = loreSourceText(d)
 	case d.Automatic:
-		message = "Autocast is independent of your quick action."
+		message = uitext.Text("technique.autocast_independent")
 	}
 	if c.Level < d.Level {
-		message = fmt.Sprintf("Learned automatically at level %d.", d.Level)
+		message = uitext.Text("technique.learned_at", d.Level)
 	}
 	trigger := ""
 	if d.Automatic {
@@ -531,13 +534,13 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 	ui.rareBookText(screen, description, p.desc)
 	if d.Automatic {
 		drawFilledRect(screen, p.auto.x, p.auto.y, p.auto.w, p.auto.h, color.RGBA{30, 45, 45, 255})
-		drawUIText(screen, "AUTOCAST CONDITION", p.auto.x+8, p.autoHeadY)
+		drawUIText(screen, uitext.Text("technique.autocast_condition"), p.auto.x+8, p.autoHeadY)
 		ui.rareBookText(screen, d.Trigger, p.trigger)
 	}
 	owned := c.OwnsTechnique(d)
 	half := (p.actions.w - 8) / 2
-	ui.rareBookButton(screen, layoutRect{p.actions.x, p.actions.y, half, p.actions.h}, fittingUIForm(half-6, "Equip quick action", "Equip"), owned, func() { g.bindQuickAction(charIdx, it) })
-	ui.rareBookButton(screen, layoutRect{p.actions.x + half + 8, p.actions.y, p.actions.w - half - 8, p.actions.h}, fittingUIForm(p.actions.w-half-14, "Use technique", "Use"), owned, func() { g.useTechniqueFromBook(d.Key) })
+	ui.rareBookButton(screen, layoutRect{p.actions.x, p.actions.y, half, p.actions.h}, fittingUIForm(half-6, uitext.Text("technique.equip"), uitext.Text("technique.equip_short")), owned, func() { g.bindQuickAction(charIdx, it) })
+	ui.rareBookButton(screen, layoutRect{p.actions.x + half + 8, p.actions.y, p.actions.w - half - 8, p.actions.h}, fittingUIForm(p.actions.w-half-14, uitext.Text("technique.use"), uitext.Text("technique.use_short")), owned, func() { g.useTechniqueFromBook(d.Key) })
 	if p.message.h > 0 {
 		ui.rareBookText(screen, message, p.message)
 	}
@@ -642,18 +645,19 @@ func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition,
 	}
 	switch d.Kind {
 	case config.TechniqueFoldStep:
-		return fmt.Sprintf("Range %d-%s tiles | Anchor %ss", d.MinRange, v(d.Range), v(d.Duration))
+		return joinEffect(uitext.Text("technique.step_range", d.MinRange, v(d.Range)), uitext.Text("technique.anchor", uitext.Text("technique.seconds", v(d.Duration))))
 	case config.TechniqueDodge:
-		return fmt.Sprintf("%s | %ss", uitext.Text("buff.dodge", v(d.Power)), v(d.Duration))
+		return joinEffect(uitext.Text("buff.dodge", v(d.Power)), uitext.Text("technique.seconds", v(d.Duration)))
 	case config.TechniqueHaste:
-		return fmt.Sprintf("%s | %s | %ss", uitext.Text("buff.rt_recovery", v(d.Power)), uitext.Text("buff.tb_pool", v(d.TBPower)), v(d.Duration))
+		return joinEffect(uitext.Text("buff.rt_recovery", v(d.Power)), uitext.Text("buff.tb_pool", v(d.TBPower)), uitext.Text("technique.seconds", v(d.Duration)))
 	case config.TechniquePurify:
-		return "Every affliction, root and slow | No healing or revival"
+		return uitext.Text("technique.purify_effect")
 	case config.TechniqueReturnStep:
 		if c == nil {
-			return "Any distance, same map"
+			return uitext.Text("technique.return_reach")
 		}
-		return fmt.Sprintf("Any distance, same map | Anchor %ds", c.RareClass.Anchor.Clock.Frames/max(1, tps))
+		anchor := strconv.Itoa(c.RareClass.Anchor.Clock.Frames / max(1, tps))
+		return joinEffect(uitext.Text("technique.return_reach"), uitext.Text("technique.anchor", uitext.Text("technique.seconds", anchor)))
 	case config.TechniqueStrike:
 		return strikeMagnitude(d.Strike, v(d.Power), v)
 	case config.TechniqueStudy:

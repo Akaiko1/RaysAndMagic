@@ -35,7 +35,8 @@ func benchTierBudget(level int) int { return level/3 + max(0, level-10)/5 }
 //   - loot tables: a crate's map (its lowest monster level), a prop's map
 //     and quest (sword racks), an encounter chest's strongest monster;
 //   - quest rewards: the highest min_party_level along the quest chain and
-//     its giver.
+//     its giver;
+//   - Monster Lore pages ("page:<key>"): the lowest source monster's level.
 //
 // Random catalog pools in chests are ignored, so the gates are conservative.
 func benchSourceGates(t *testing.T, g *MMGame, wm *world.WorldManager) map[string]int {
@@ -102,6 +103,15 @@ func benchSourceGates(t *testing.T, g *MMGame, wm *world.WorldManager) map[strin
 	}
 	for _, e := range config.GlobalLoots.BossLoot {
 		offer(e.Key, bossLevel)
+	}
+	for _, d := range config.GlobalTechniques.Techniques {
+		if d.IsPage() {
+			for _, src := range d.Page.Sources {
+				if lvl, ok := levelOf[src]; ok {
+					offer("page:"+d.Key, lvl)
+				}
+			}
+		}
 	}
 	mapLevel, mapTop := map[string]int{}, map[string]int{}
 	placedOn := map[string][]string{}
@@ -449,6 +459,18 @@ func checkBenchParty(t *testing.T, g *MMGame, p BenchParty, level int, gates map
 			if q := m.QuickSlots[j]; q == nil || q.Name != want.Name {
 				t.Errorf("%s quick slot %d holds %v, authored %s", m.Name, j, q, key)
 			}
+		}
+		var pages []string
+		for key, known := range m.RareClass.Pages {
+			if known {
+				pages = append(pages, key)
+			}
+		}
+		for _, key := range build.Pages {
+			available("page", "page:"+key)
+		}
+		if slices.Sort(pages); !slices.Equal(pages, slices.Sorted(slices.Values(build.Pages))) {
+			t.Errorf("%s recorded pages %v, authored %v", m.Name, pages, build.Pages)
 		}
 		if readied := quickSlotKey(m.Equipment[items.SlotQuickAction]); build.Spell != "" && readied != build.Spell {
 			t.Errorf("%s readies %q, authored %s", m.Name, readied, build.Spell)

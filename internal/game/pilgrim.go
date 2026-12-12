@@ -182,11 +182,11 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 	if automatic {
 		g.finishAutocast(c, fxStart)
 	}
-	mode := ""
 	if automatic {
-		mode = " automatically"
+		g.AddCombatMessage(uitext.Text("combat.uses_sp_auto", c.Name, d.Name, cost))
+	} else {
+		g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, cost))
 	}
-	g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, mode, cost))
 	if !automatic && !d.IsStep() {
 		// Manual support spends the caster's action but never adds a movement
 		// penalty; an attack does.

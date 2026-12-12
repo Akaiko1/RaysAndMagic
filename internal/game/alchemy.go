@@ -1,9 +1,9 @@
 package game
 
 import (
-	"fmt"
 	"maps"
 	"slices"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 )
@@ -111,7 +111,7 @@ func (g *MMGame) brewSelectedRecipe() bool {
 		return false
 	}
 	d, _ := config.GetItemDefinition(r.Output)
-	g.rareBookMessage = fmt.Sprintf("Prepared %d x %s.", n, d.Name)
+	g.rareBookMessage = uitext.Text("alchemy.prepared", n, d.Name)
 	g.AddCombatMessage(g.rareBookMessage)
 	g.startAlchemyBrewAnimation(r, n, ingredients)
 	return true

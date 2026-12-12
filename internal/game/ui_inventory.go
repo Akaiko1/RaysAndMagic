@@ -286,14 +286,7 @@ func (ui *UISystem) drawItemIcon(screen *ebiten.Image, item items.Item, x, y, w,
 	}
 	iconX += (iconW - iconSize) / 2
 	iconY += (iconH - iconSize) / 2
-	iconName := itemTooltipIconName(item)
-	if iconName != "" && ui.game.sprites.HasSprite(iconName) {
-		drawImageScaled(screen, ui.game.sprites.GetSprite(iconName), iconX, iconY, iconSize, iconSize)
-	} else {
-		drawFilledRect(screen, iconX, iconY, iconSize, iconSize, color.RGBA{22, 18, 24, 210})
-		drawRectBorder(screen, iconX, iconY, iconSize, iconSize, 1, color.RGBA{150, 110, 52, 220})
-		drawCenteredUIText(screen, spellInitials(item.Name), iconX, iconY, iconSize, iconSize)
-	}
+	ui.drawIconOrInitials(screen, itemTooltipIconName(item), item.Name, iconX, iconY, iconSize, color.RGBA{22, 18, 24, 210}, color.RGBA{150, 110, 52, 220})
 	if item.Type == items.ItemBattleSpell || item.Type == items.ItemUtilitySpell {
 		ui.drawSpellReuse(screen, actor, spells.SpellID(item.SpellEffect), iconX, iconY, iconSize)
 	}
@@ -792,14 +785,7 @@ func (ui *UISystem) drawSpellbookSchoolTabs(screen *ebiten.Image, schools []char
 func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, h, iconSize int, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected bool) {
 	iconX := x + (w-iconSize)/2
 	iconY := y + 6
-	iconName := spellTooltipIconName(spellID)
-	if ui.game.sprites.HasSprite(iconName) {
-		drawImageScaled(screen, ui.game.sprites.GetSprite(iconName), iconX, iconY, iconSize, iconSize)
-	} else {
-		drawFilledRect(screen, iconX, iconY, iconSize, iconSize, color.RGBA{42, 32, 45, 255})
-		drawRectBorder(screen, iconX, iconY, iconSize, iconSize, 1, color.RGBA{218, 170, 72, 255})
-		drawCenteredUIText(screen, spellInitials(def.Name), iconX, iconY, iconSize, iconSize)
-	}
+	ui.drawIconOrInitials(screen, spellTooltipIconName(spellID), def.Name, iconX, iconY, iconSize, color.RGBA{42, 32, 45, 255}, color.RGBA{218, 170, 72, 255})
 
 	ui.drawSpellReuse(screen, currentChar, spellID, iconX, iconY, iconSize)
 	name := def.Name
@@ -820,6 +806,21 @@ func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, h, ico
 		costW = box.x - costX - 4
 	}
 	drawCenteredUIText(screen, fmt.Sprintf("SP %d", cost), costX, statsY, costW, uiTextCharHeight)
+}
+
+// drawIconOrInitials draws atlas sprite icon in the square at (x, y), or when
+// the atlas lacks it a fill tile with the initials of name; a zero border
+// leaves the tile unframed.
+func (ui *UISystem) drawIconOrInitials(dst *ebiten.Image, icon, name string, x, y, size int, fill, border color.RGBA) {
+	if icon != "" && ui.game.sprites.HasSprite(icon) {
+		drawImageScaled(dst, ui.game.sprites.GetSprite(icon), x, y, size, size)
+		return
+	}
+	drawFilledRect(dst, x, y, size, size, fill)
+	if border != (color.RGBA{}) {
+		drawRectBorder(dst, x, y, size, size, 1, border)
+	}
+	drawCenteredUIText(dst, spellInitials(name), x, y, size, size)
 }
 
 func spellInitials(name string) string {

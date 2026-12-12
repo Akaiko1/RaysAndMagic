@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	uitext "ugataima/assets/text"
@@ -160,7 +159,7 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 	tx, tw := a.title.x+icon+16, a.title.w-icon-16
 	ui.rareBookText(screen, output.Name, layoutRect{tx, a.title.y, tw, rareBookLineH})
 	yield := c.BatchYield(r)
-	ui.rareBookText(screen, uitext.Text("alchemy.per_batch", yield)+fmt.Sprintf(" | Carried: %d", g.party.CountItemsByName(output.Name)), layoutRect{tx, a.title.bottom() - 15, tw, rareBookLineH})
+	ui.rareBookText(screen, joinEffect(uitext.Text("alchemy.per_batch", yield), uitext.Text("alchemy.carried", g.party.CountItemsByName(output.Name))), layoutRect{tx, a.title.bottom() - 15, tw, rareBookLineH})
 	carried := g.party.CarriedItems()
 	used := map[string]int{}
 	for index, n := range preview.plan {
@@ -181,15 +180,15 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 			if have < need {
 				col = color.RGBA{221, 122, 105, 255}
 			}
-			stock := fmt.Sprintf("Use %d | Bag %d", need, have)
+			stock := uitext.Text("alchemy.base_stock", need, have)
 			stockX := min(a.base.right()-112, a.base.right()-4-uiTextWidth(stock))
 			nameX, textY := a.base.x+a.base.h+4, a.base.y+(a.base.h-rareBookLineH)/2+2
-			drawUITextColored(screen, profileText("Base: "+it.Name, stockX-4-nameX), nameX, textY, color.RGBA{207, 185, 128, 255})
+			drawUITextColored(screen, profileText(uitext.Text("alchemy.base", it.Name), stockX-4-nameX), nameX, textY, color.RGBA{207, 185, 128, 255})
 			drawUITextColored(screen, stock, stockX, textY, col)
 		}
 	}
 	if !fixedBase {
-		ui.rareBookText(screen, "Choose a base and stock below.", a.base)
+		ui.rareBookText(screen, uitext.Text("alchemy.choose_base"), a.base)
 	}
 	checked := 0
 	for _, cell := range a.cells {
@@ -197,8 +196,8 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 			checked++
 		}
 	}
-	drawUITextColored(screen, profileText(fmt.Sprintf("MATERIALS (%d selected)", checked), a.toolbar.w-116), a.toolbar.x, a.toolbar.y+6, color.RGBA{209, 186, 131, 255})
-	for i, label := range []string{"All", "None"} {
+	drawUITextColored(screen, profileText(uitext.Text("alchemy.materials", checked), a.toolbar.w-116), a.toolbar.x, a.toolbar.y+6, color.RGBA{209, 186, 131, 255})
+	for i, label := range [2]string{uitext.Text("alchemy.select_all"), uitext.Text("alchemy.select_none")} {
 		on := i == 0
 		ui.rareBookButton(screen, layoutRect{a.toolbar.right() - 112 + i*58, a.toolbar.y, 54, 22}, label, true, func() {
 			for gi, group := range r.Ingredients {
@@ -271,10 +270,10 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 				drawFilledRect(dst, icon.x, icon.y, icon.w, icon.h, color.RGBA{0, 0, 0, 130})
 			}
 			tx := cell.rect.x + 42
-			bag := fmt.Sprintf("Bag %d", have)
-			take := "Use -"
+			bag := uitext.Text("alchemy.bag", have)
+			take := uitext.Text("alchemy.use_unknown")
 			if preview.err == nil {
-				take = fmt.Sprintf("Use %d", used[it.Name])
+				take = uitext.Text("alchemy.use", used[it.Name])
 			}
 			if cell.rect.w >= 166 {
 				drawUITextColored(dst, bag, tx, cell.rect.y+22, color.RGBA{196, 198, 186, 255})
@@ -288,7 +287,7 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 			mx, my := pointerPosition()
 			if image.Pt(mx, my).In(hit) {
 				lines := GetItemTooltipRows(it, c, g.combat, tooltipDetailHeld())
-				lines.Add(character.CardRowHint, fmt.Sprintf("Bag: %d | Per batch: %d", have, cell.count))
+				lines.Add(character.CardRowHint, uitext.Text("alchemy.material_hint", have, cell.count))
 				ui.queueItemTooltip(lines, it, c, mx+16, my+8)
 			}
 			key, gi := cell.key, cell.group
@@ -301,13 +300,13 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 	})
 	ui.rareBookButton(screen, layoutRect{a.controls.x, a.controls.y, 26, 26}, "-", g.alchemyBatches > 1, func() { g.alchemyBatches-- })
 	ui.rareBookButton(screen, layoutRect{a.controls.x + 30, a.controls.y, 26, 26}, "+", g.alchemyBatches < preview.max, func() { g.alchemyBatches++ })
-	drawCenteredUIText(screen, fittingUIForm(a.controls.w-218, fmt.Sprintf("Batches %d/%d", g.alchemyBatches, preview.max), fmt.Sprintf("%d/%d", g.alchemyBatches, preview.max)), a.controls.x+60, a.controls.y, a.controls.w-218, 26)
-	ui.rareBookButton(screen, a.maximum, "Max", preview.max > 0, func() { g.alchemyBatches = preview.max })
+	drawCenteredUIText(screen, fittingUIForm(a.controls.w-218, uitext.Text("alchemy.batches", g.alchemyBatches, preview.max), uitext.Text("alchemy.batches_short", g.alchemyBatches, preview.max)), a.controls.x+60, a.controls.y, a.controls.w-218, 26)
+	ui.rareBookButton(screen, a.maximum, uitext.Text("ui.quantity_max"), preview.max > 0, func() { g.alchemyBatches = preview.max })
 	reason, safe := g.safeToPrepare(brewActivity())
-	ui.rareBookButton(screen, a.brew, fmt.Sprintf("Brew %d items", yield*g.alchemyBatches), safe && preview.err == nil, func() { g.brewSelectedRecipe() })
+	ui.rareBookButton(screen, a.brew, uitext.Text("alchemy.brew", yield*g.alchemyBatches), safe && preview.err == nil, func() { g.brewSelectedRecipe() })
 	message := g.rareBookMessage
 	if message == "" {
-		message = "Checked materials only. Cheapest mixture first."
+		message = uitext.Text("alchemy.default_message")
 	}
 	if preview.err != nil {
 		message = preview.err.Error()

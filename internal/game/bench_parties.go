@@ -51,6 +51,7 @@ type BenchBuild struct {
 	Equipment []string          `yaml:"equipment"`
 	Spell     string            `yaml:"spell"`
 	Quick     []string          `yaml:"quick"`
+	Pages     []string          `yaml:"pages"` // Monster Lore pages recorded beyond the starters
 }
 
 // uniqueMemberNames checks that an authored party's n members, named by name,
@@ -213,8 +214,8 @@ func (g *MMGame) buildBenchMembers(p BenchParty, level int) ([]*character.MMChar
 // buildBenchMember builds one hero by the normal progression - class kit,
 // race, level-ups to level, the class auto stats - in a bench build: its
 // skill and school tiers, every open school's spells less without, exactly
-// its equipment, its readied action and quick bar. withheld collects the
-// spells without took away.
+// its equipment, its recorded pages, its readied action and quick bar.
+// withheld collects the spells without took away.
 func (g *MMGame) buildBenchMember(data BenchMember, build BenchBuild, level int, without []string, withheld map[string]bool) (*character.MMCharacter, error) {
 	class, _ := character.ClassFromKey(data.Class)
 	m := character.CreateCharacter(data.Name, class, g.config)
@@ -274,6 +275,11 @@ func (g *MMGame) buildBenchMember(data BenchMember, build BenchBuild, level int,
 		}
 		if _, _, ok := m.EquipItem(it); !ok {
 			return nil, fmt.Errorf("bench: %s cannot equip %s", data.Name, key)
+		}
+	}
+	for _, key := range build.Pages {
+		if d := config.Technique(key); d == nil || !d.IsPage() || !m.TechniqueInBook(d) || !m.RecordPage(d) {
+			return nil, fmt.Errorf("bench: %s cannot record page %s (not in the book, or a starter)", data.Name, key)
 		}
 	}
 	if build.Spell == "" {

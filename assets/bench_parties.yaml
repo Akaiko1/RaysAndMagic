@@ -12,6 +12,8 @@
 #     scales late). Every open school knows all of its spells.
 #   - spell / quick: the readied action (spell, flask, trap or technique) and
 #     the quick-slot bar.
+#   - pages: Monster Lore pages recorded beyond the starters, each from a
+#     source monster at or below the level.
 #   - items: everything the party carries, by key and count. Parties without
 #     a healer carry 50 health and 50 mana potions.
 # A member written as {name: X, from: <party>} copies that party's X.
@@ -507,23 +509,27 @@ parties:
           15:
             skills: {fieldcraft: master, staff: expert, meditation: expert, leather: expert, learning: master}
             equipment: [archmage_staff, wizard_robe, leather_helmet, leather_pants, batwing_cloak, scarab_amulet, magic_ring, magic_ring]
-            spell: burning_strip
-            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+            spell: lightning_bolt
+            quick: [field_study, lightning_bolt, fireburst, burning_strip, prediction, marginalia, pounce]
+            pages: [fireburst, lightning_bolt]
           20:
             skills: {fieldcraft: grandmaster, staff: expert, meditation: expert, leather: expert, learning: master, bodybuilding: expert}
             equipment: [archmage_staff, archmage_robe, tengu_mask, silk_hakama, haori_cloak, jade_netsuke, onmyoji_talisman, magic_ring]
-            spell: burning_strip
-            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+            spell: lightning_bolt
+            quick: [field_study, lightning_bolt, fireburst, burning_strip, prediction, marginalia, pounce]
+            pages: [fireburst, lightning_bolt]
           25:
             skills: {fieldcraft: grandmaster, staff: master, meditation: master, leather: expert, learning: grandmaster, bodybuilding: expert}
             equipment: [archmage_staff, archmage_robe, feathered_headdress, cogleather_boots, fivefold_ceremonial_ribbon, kitsune_shrine_bell, onmyoji_talisman, magic_ring]
-            spell: burning_strip
-            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+            spell: lightning_bolt
+            quick: [field_study, lightning_bolt, fireburst, burning_strip, slowing_wave, prediction, marginalia, circulation_shield, pounce]
+            pages: [fireburst, lightning_bolt, slowing_wave, circulation_shield]
           30:
             skills: {fieldcraft: grandmaster, staff: grandmaster, meditation: grandmaster, leather: master, learning: grandmaster, bodybuilding: expert}
             equipment: [verdant_eye_scepter, archmage_robe, feathered_headdress, cogleather_boots, fivefold_ceremonial_ribbon, cogleather_gloves, kitsune_shrine_bell, onmyoji_talisman, foxfire_ofuda]
-            spell: burning_strip
-            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+            spell: lightning_bolt
+            quick: [field_study, lightning_bolt, fireburst, burning_strip, slowing_wave, prediction, marginalia, circulation_shield, pounce]
+            pages: [fireburst, lightning_bolt, slowing_wave, circulation_shield]
       - {name: Gareth, from: seabright}
       - {name: Celestine, from: classic}
     cards:

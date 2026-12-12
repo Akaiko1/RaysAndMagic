@@ -467,24 +467,21 @@ func TestRarePathfindingAutocastAndProgression(t *testing.T) {
 		}
 	}
 	g, c := rareClassGame(t, character.ClassWayfarer, false)
-	cfg, err := config.LoadLevelUpConfig("../../assets/level_up.yaml")
-	if err != nil {
+	if _, err := config.LoadLevelUpConfig("../../assets/level_up.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	// The first authored wayfarer levels that offer Pathfinding, enough to reach Grandmaster.
-	need := int(character.MasteryGrandMaster) - c.SkillTier(character.SkillPathfinding)
-	var levels []int
-	for _, lvl := range cfg.LevelUps["wayfarer"].Levels {
-		for _, choice := range lvl.Choices {
-			if choice.Skill == "pathfinding" && len(levels) < need {
-				levels = append(levels, lvl.Level)
-			}
+	// Every other owned mastery at Grandmaster: the random level-up offer
+	// has Pathfinding left to give.
+	for skill, s := range c.Skills {
+		if skill != character.SkillPathfinding && skill.UsesMastery() {
+			s.Mastery = character.MasteryGrandMaster
 		}
 	}
-	if need <= 0 || len(levels) != need {
-		t.Fatalf("wayfarer level-ups offer Pathfinding at %v; need %d to reach Grandmaster", levels, need)
-	}
-	for _, level := range levels {
+	maxLevel := LevelUpChoiceInterval * int(character.MasteryGrandMaster)
+	for level := LevelUpChoiceInterval; c.SkillTier(character.SkillPathfinding) < int(character.MasteryGrandMaster); level += LevelUpChoiceInterval {
+		if level > maxLevel {
+			t.Fatal("level-ups never brought Pathfinding to Grandmaster")
+		}
 		g.levelUpChoiceQueue = nil
 		g.queueLevelUpChoices(c, level, config.GetLevelUpChoices("wayfarer", level))
 		if len(g.levelUpChoiceQueue) != 1 {
@@ -500,7 +497,7 @@ func TestRarePathfindingAutocastAndProgression(t *testing.T) {
 			}
 		}
 		if !found || !g.trainSkill(c, character.SkillPathfinding) {
-			t.Fatal("Pathfinding cannot be trained")
+			t.Fatalf("level %d: Pathfinding not offered or cannot be trained", level)
 		}
 		c = restoreCharacterSave(buildCharacterSave(c))
 		g.party.Members[0] = c

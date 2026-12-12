@@ -1022,13 +1022,7 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 		}
 
 		// Icon.
-		iconName := spellTooltipIconName(spells.SpellID(spellKey))
-		if ui.game.sprites.HasSprite(iconName) {
-			drawImageScaled(screen, ui.game.sprites.GetSprite(iconName), x, y, w, h)
-		} else {
-			drawFilledRect(screen, x, y, w, h, color.RGBA{42, 32, 45, 255})
-			drawCenteredUIText(screen, spellInitials(npcSpell.Name), x, y, w, h)
-		}
+		ui.drawIconOrInitials(screen, spellTooltipIconName(spells.SpellID(spellKey)), npcSpell.Name, x, y, w, color.RGBA{42, 32, 45, 255}, color.RGBA{})
 
 		// Cost under the icon, in its own line of the cell.
 		costX, costY, costW, costH := spellTraderPriceRect(x, y)

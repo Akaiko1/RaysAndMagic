@@ -1,9 +1,9 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	"math"
+	uitext "ugataima/assets/text"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -34,15 +34,15 @@ func (ui *UISystem) drawAlchemyBrewAnimation(screen *ebiten.Image, area layoutRe
 		rgb = [3]int{90, 195, 165}
 	}
 	ui.rareBookText(screen, fx.Output.Name, layoutRect{area.x + 12, area.y + 12, area.w - 24, 32})
-	stage := "Infusing ingredients"
+	stage := uitext.Text("alchemy.stage_infuse")
 	if p >= .32 {
-		stage = "Bringing to a simmer"
+		stage = uitext.Text("alchemy.stage_simmer")
 	}
 	if p >= .64 {
-		stage = "Bottling"
+		stage = uitext.Text("alchemy.stage_bottle")
 	}
 	if p >= .82 {
-		stage = "Batch complete"
+		stage = uitext.Text("alchemy.stage_done")
 	}
 	canvas := layoutRect{area.x + 12, area.y + 48, area.w - 24, area.h - 112}
 	scale := min(float64(canvas.w)/320, float64(canvas.h)/210)
@@ -169,7 +169,7 @@ func (ui *UISystem) drawAlchemyBrewAnimation(screen *ebiten.Image, area layoutRe
 		ui.drawInventoryItemIcon(screen, fx.Output, int(x(160))-size/2, int(y(106))-size/2, size, size, 2, true)
 	}
 	drawCenteredUIText(screen, stage, area.x+12, area.bottom()-60, area.w-24, 18)
-	drawCenteredUIText(screen, fmt.Sprintf("%d items prepared", fx.Count), area.x+12, area.bottom()-38, area.w-24, 16)
+	drawCenteredUIText(screen, uitext.Text("alchemy.items_prepared", fx.Count), area.x+12, area.bottom()-38, area.w-24, 16)
 	bar := layoutRect{area.x + 20, area.bottom() - 14, area.w - 40, 4}
 	drawFilledRect(screen, bar.x, bar.y, bar.w, bar.h, color.NRGBA{40, 45, 37, 255})
 	drawFilledRect(screen, bar.x, bar.y, int(float64(bar.w)*p), bar.h, brewTint(rgb, 1, 1))

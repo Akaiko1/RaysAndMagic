@@ -106,8 +106,8 @@ Together they field every class and every race:
 Start one with `bin/test_scenario.command bench_rogues_25`. Each member is
 built by the normal progression: class kit, race, XP level-ups and the class
 auto stat chain. The build then sets the authored masteries, learns every
-spell of its open schools, and equips the listed gear, readied spell and quick
-slots. The party gets its cards and gold and carries exactly its listed items
+spell of its open schools, records the listed Monster Lore `pages` (beyond the
+starters), and equips the listed gear, readied spell and quick slots. The party gets its cards and gold and carries exactly its listed items
 (`items`: key and count per level). Of the new game's starting kit, only key
 items such as the world map stay.
 
@@ -125,7 +125,8 @@ a single spell or action.
 - **Availability.** Every piece of gear, card and item is obtainable by that
   level. The earliest level comes from the data: drops from monsters of that
   level, shops, quest chains and their givers, arena points from L20, clock
-  hands from L22, and dragon scales late.
+  hands from L22, and dragon scales late. A Monster Lore page needs a source
+  monster of that level.
 - **Spells.** Every open school knows all of its spells, except the ones the
   party withholds.
 - **Inventory.** The party carries the listed items in the listed counts and
