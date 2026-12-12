@@ -68,6 +68,9 @@ func TestFieldStudyMarksTheFoeAndRecordsItsPage(t *testing.T) {
 			if tc.page == "lightning_bolt" {
 				c.RecordPage(config.Technique(tc.page))
 			}
+			// A recorded page recomputes max SP (Bestiary): start from the
+			// real maximum, not the fixture's.
+			c.RecalculateMaxStatsKeepingCurrent(nil)
 			sp, actions := c.SpellPoints, c.ActionsRemaining
 			if !pickFor(t, g, 0, "field_study", techniqueTarget{foe: m}) {
 				t.Fatalf("the study was refused: %q", lastMessage(g))

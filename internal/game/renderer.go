@@ -3136,6 +3136,7 @@ const (
 	SpriteTypeZoneEffect
 	SpriteTypeTileCurtain
 	SpriteTypeProjectile
+	SpriteTypeTechniqueHit
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3854,6 +3855,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 
 	sprites = r.collectProjectiles(sprites, camX, camY, camDirX, camDirY, viewDistSq)
 	sprites = r.collectPersistentDamageZoneEffects(sprites)
+	sprites = r.collectTechniqueHits(sprites, camX, camY, camDirX, camDirY, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
 
 	// Models first: their faces are scenery-prop fronts too. Curtains then
@@ -3927,6 +3929,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.drawUnifiedGroundContainerSprite(screen, s)
 		case SpriteTypeMonsterCorpse:
 			r.drawMonsterCorpse(screen, s)
+		case SpriteTypeTechniqueHit:
+			r.drawTechniqueHit(screen, s)
 		case SpriteTypeZoneEffect:
 			r.drawZoneVisual(screen, r.zoneVisuals[s.tileX])
 		case SpriteTypeProjectile:

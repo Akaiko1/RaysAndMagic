@@ -51,6 +51,8 @@ func fxKindTag(k game.FxKind) string {
 	switch k {
 	case game.FxSpell:
 		return "[spell]"
+	case game.FxTechnique:
+		return "[technique]"
 	case game.FxWeapon:
 		return "[weapon]"
 	case game.FxTrap:

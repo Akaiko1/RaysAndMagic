@@ -34,11 +34,14 @@ lore:
 # return_step (spatial steps, one of each) | dodge | haste | purify | strike |
 # study | predict | notes | single_hit | nova | lane | cone | ward.
 # Automatic techniques try purify, then dodge, then haste.
+# visual selects a flourish for each strike and lore page. Area effects
+# use the cast's reach, width and arc; a strike plays on primary contact.
 # strike rides one weapon action of the hero: power is its share of the
 # weapon's normal damage on the primary foe (percent), and its strike block
 # names the weapon category, the opening rule (any | spend | reopen), and
-# optional missing_hp_pct, weaken_pct + weaken_seconds and
-# kill_refund_lock_seconds.
+# optional grandmaster_opening (the rule at Grandmaster of the book's skill;
+# a strike whose opening is not any still needs a foe in the fight),
+# missing_hp_pct, weaken_pct + weaken_seconds and kill_refund_lock_seconds.
 # study marks a foe within reach_tiles for duration_seconds: power is the
 # percent the caster's blows and pages add to its normal damage.
 # predict marks a foe within reach_tiles for duration_seconds: its next attack
@@ -124,6 +127,7 @@ techniques:
     name: Ambush
     description: "Strike an open foe with your dagger. Spends its opening."
     icon: icon_technique_ambush
+    visual: veil_cut
     level: 1
     sp_cost: [3, 3, 3, 3]
     power: [160, 180, 200, 220]
@@ -132,18 +136,20 @@ techniques:
     kind: strike
     book: assassin
     name: Cutthroat
-    description: "Strike an open foe with your dagger and weaken it. Spends its opening."
+    description: "Strike an open foe with your dagger and weaken it. Spends its opening; at Grandmaster it needs none."
     icon: icon_technique_cutthroat
+    visual: silk_sever
     level: 1
     sp_cost: [4, 4, 4, 4]
     power: [110, 120, 130, 140]
-    strike: {weapon: dagger, opening: spend, weaken_pct: 25, weaken_seconds: 6}
+    strike: {weapon: dagger, opening: spend, grandmaster_opening: any, weaken_pct: 25, weaken_seconds: 6}
   - key: feint
     kind: strike
     book: assassin
     name: Feint
     description: "Strike a foe whose opening is spent. On a hit it is open again."
     icon: icon_technique_feint
+    visual: phantom_blades
     level: 3
     sp_cost: [2, 2, 2, 2]
     power: [80, 90, 100, 110]
@@ -154,6 +160,7 @@ techniques:
     name: Deathblow
     description: "Strike any foe, harder the more health it is missing. A direct kill readies another attack."
     icon: icon_technique_deathblow
+    visual: heart_breaker
     level: 6
     sp_cost: [5, 5, 5, 5]
     power: [100, 100, 100, 100]
@@ -176,6 +183,7 @@ techniques:
     name: Burning Strip
     description: "Fire runs along the ground ahead and sets every foe on it burning."
     icon: icon_technique_burning_strip
+    visual: magma_lane
     level: 1
     sp_cost: [6, 6, 6, 6]
     power: [12, 18, 24, 30]
@@ -189,6 +197,7 @@ techniques:
     name: Pounce
     description: "A spectral cat leaps on one foe within reach."
     icon: icon_technique_pounce
+    visual: golden_claws
     level: 1
     sp_cost: [3, 3, 3, 3]
     power: [10, 15, 20, 25]
@@ -202,52 +211,56 @@ techniques:
     name: Fireburst
     description: "Fire bursts around the party and strikes every foe in sight within reach."
     icon: icon_technique_fireburst
+    visual: fire_tide
     level: 1
     sp_cost: [8, 8, 8, 8]
     power: [14, 21, 28, 35]
     reach_tiles: 3
     cooldown_seconds: 1.5
     damage: {school: fire}
-    page: {sources: [pixie]}
+    page: {sources: [pixie, archmage, kitsune_onmyoji]}
   - key: lightning_bolt
     kind: single_hit
     book: sage
     name: Lightning Bolt
     description: "Lightning strikes one foe within reach."
     icon: icon_technique_lightning_bolt
+    visual: storm_fork
     level: 1
     sp_cost: [7, 7, 7, 7]
     power: [20, 30, 40, 50]
     reach_tiles: 7
     cooldown_seconds: 1.2
     damage: {school: air}
-    page: {sources: [jellyfish, isis]}
+    page: {sources: [jellyfish, isis, solstice_gale_elemental]}
   - key: slowing_wave
     kind: cone
     book: sage
     name: Slowing Wave
     description: "A wave of water rolls out ahead, striking and slowing every foe in it."
     icon: icon_technique_slowing_wave
+    visual: tidal_crest
     level: 1
     sp_cost: [9, 9, 9, 9]
     power: [12, 18, 24, 30]
     reach_tiles: 5
     cooldown_seconds: 1.5
     damage: {school: water, slow_pct: [20, 25, 30, 35], slow_seconds: 9, cone_degrees: 60}
-    page: {sources: [solstice_tide_elemental]}
+    page: {sources: [solstice_tide_elemental, solstice_rain_serpent, kappa]}
   - key: circulation_shield
     kind: ward
     book: sage
     name: Circulation Shield
     description: "Wrap a hero in circling water that absorbs the damage of blows."
     icon: icon_technique_circulation_shield
+    visual: tidal_ward
     level: 1
     sp_cost: [8, 8, 8, 8]
     power: [20, 30, 40, 50]
     duration_seconds: [6, 6, 6, 6]
     cooldown_seconds: 1
     target_cursor: cursor_circulation_shield
-    page: {sources: [solstice_flow_automaton]}
+    page: {sources: [solstice_flow_automaton, solstice_cistern_eel, octopus]}
   - key: prediction
     kind: predict
     book: sage

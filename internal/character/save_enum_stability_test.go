@@ -73,6 +73,12 @@ func TestSkillTypeValuesAreStableForSaveCompatibility(t *testing.T) {
 		SkillPathfinding:         47,
 		SkillKnifeWork:           48,
 		SkillFieldcraft:          49,
+		SkillJewelersEye:         50,
+		SkillCrosscut:            51,
+		SkillSecondWind:          52,
+		SkillBestiary:            53,
+		SkillReadTheSigns:        54,
+		SkillFieldInk:            55,
 	}
 	if len(want) != len(AllSkills) {
 		t.Fatalf("AllSkills has %d entries but only %d are pinned here - a skill was added without "+

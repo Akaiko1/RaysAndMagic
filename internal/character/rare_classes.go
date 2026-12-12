@@ -178,11 +178,15 @@ func (r *RareClassState) SettleOpening(id string, serial int64, spent bool) {
 }
 
 // Reopen opens foe id to this hero again: its own attack on the party, or a
-// Feint.
+// Feint. A strike in flight at it then spends nothing (SettleOpening).
 func (r *RareClassState) Reopen(id string) {
-	delete(r.SpentOpenings, id)
+	r.ReopenSpent(id)
 	delete(r.reserved, id)
 }
+
+// ReopenSpent opens foe id again if this hero spent it; a strike in flight at
+// it keeps its hold.
+func (r *RareClassState) ReopenSpent(id string) { delete(r.SpentOpenings, id) }
 
 // HoldsOpeningMarks: this hero spent or holds some foe's opening.
 func (r *RareClassState) HoldsOpeningMarks() bool {
@@ -246,7 +250,8 @@ func (c *MMCharacter) KnowsPage(d *config.TechniqueDefinition) bool {
 	return d.Page != nil && (d.Page.Starter || c.RareClass.Pages[d.Key])
 }
 
-// RecordPage records page d for c; false when c already knew it.
+// RecordPage records page d for c; false when c already knew it. A new page
+// can raise Bestiary's Intellect: max SP follows, current SP is not refilled.
 func (c *MMCharacter) RecordPage(d *config.TechniqueDefinition) bool {
 	if c.KnowsPage(d) {
 		return false
@@ -255,7 +260,99 @@ func (c *MMCharacter) RecordPage(d *config.TechniqueDefinition) bool {
 		c.RareClass.Pages = map[string]bool{}
 	}
 	c.RareClass.Pages[d.Key] = true
+	c.RecalculateMaxStatsKeepingCurrent(nil)
 	return true
+}
+
+// KnownPages counts the pages of c's book that c knows, starters included.
+func (c *MMCharacter) KnownPages() int {
+	n := 0
+	for _, d := range config.BookTechniques(c.Class.Key()) {
+		if d.IsPage() && c.KnowsPage(d) {
+			n++
+		}
+	}
+	return n
+}
+
+// bestiaryIntellect is the Intellect Bestiary gives for c's known pages.
+func (c *MMCharacter) bestiaryIntellect() int {
+	if !c.HasSkill(SkillBestiary) {
+		return 0
+	}
+	return c.KnownPages() * config.Skills().Bestiary.IntellectPerTwoPages.At(c.SkillTier(SkillBestiary)) / 2
+}
+
+// BookTechniqueOfKind is the first technique of that kind in c's book,
+// whatever c's level; nil for none.
+func (c *MMCharacter) BookTechniqueOfKind(kind string) *config.TechniqueDefinition {
+	for _, d := range config.BookTechniques(c.Class.Key()) {
+		if d.Kind == kind {
+			return d
+		}
+	}
+	return nil
+}
+
+// StrikeOpeningAt is strike d's opening rule at mastery tier of its book's
+// skill: the Grandmaster rule from that rank.
+func StrikeOpeningAt(d *config.TechniqueDefinition, tier int) string {
+	return d.Strike.OpeningAt(tier >= int(MasteryGrandMaster))
+}
+
+// StrikeOpening is strike d's opening rule at c's mastery of its book.
+func (c *MMCharacter) StrikeOpening(d *config.TechniqueDefinition) string {
+	return StrikeOpeningAt(d, c.TechniqueTier())
+}
+
+// StrikeOpeningText says what a strike under opening rule does with the
+// foe's opening.
+func StrikeOpeningText(opening string) string {
+	switch opening {
+	case config.StrikeOpeningSpend:
+		return uitext.Text("technique.strike_spend")
+	case config.StrikeOpeningReopen:
+		return uitext.Text("technique.strike_reopen")
+	}
+	return uitext.Text("technique.strike_any")
+}
+
+// skillWeapon is the weapon category skill s works with ("" for none).
+func skillWeapon(s SkillType) string {
+	k := config.Skills()
+	switch s {
+	case SkillJewelersEye:
+		return k.JewelersEye.Weapon
+	case SkillCrosscut:
+		return k.Crosscut.Weapon
+	case SkillSecondWind:
+		return k.SecondWind.Weapon
+	case SkillFieldInk:
+		return k.FieldInk.Weapon
+	}
+	return ""
+}
+
+// WeaponSkillTier is c's tier in skill s when def is the weapon s works with;
+// ok is false without the skill or with another weapon.
+func (c *MMCharacter) WeaponSkillTier(s SkillType, def *config.WeaponDefinitionConfig) (tier int, ok bool) {
+	if c == nil || def == nil || !c.HasSkill(s) || def.Category != skillWeapon(s) {
+		return 0, false
+	}
+	return c.SkillTier(s), true
+}
+
+// ValidateSkillWeapons refuses a skills.yaml whose skill weapon is not a
+// weapon category.
+func ValidateSkillWeapons() error {
+	for _, s := range AllSkills {
+		if w := skillWeapon(s); w != "" {
+			if _, ok := WeaponSkillForCategory(w); !ok {
+				return fmt.Errorf("%s: %s.weapon %q is not a weapon category", config.SkillsPath, s.Key(), w)
+			}
+		}
+	}
+	return nil
 }
 
 // ValidateTechniqueBooks checks every technique book against the classes: its
@@ -346,6 +443,7 @@ func ValidateAlchemyFamilies() error {
 }
 
 func rareSkillDescription(skill SkillType) string {
+	k := config.Skills()
 	switch skill {
 	case SkillAlchemy:
 		var yields []string
@@ -363,8 +461,97 @@ func rareSkillDescription(skill SkillType) string {
 		return uitext.Text("skill.flowing_staff", masteryProgression(config.Skills().FlowingStaff.Charges.At), masteryProgression(config.Skills().FlowingStaff.DamagePct.At))
 	case SkillPathfinding:
 		return uitext.Text("skill.pathfinding", masteryProgression(config.Skills().Pathfinding.SpeedPct.At))
+	case SkillJewelersEye:
+		return uitext.Text("skill.jewelers_eye", k.JewelersEye.Weapon, masteryProgression(k.JewelersEye.ArmorPiercePct.At))
+	case SkillCrosscut:
+		return uitext.Text("skill.crosscut", k.Crosscut.Weapon, masteryProgression(k.Crosscut.DamagePct.At), config.NumberText(k.Crosscut.ReachTiles))
+	case SkillSecondWind:
+		return uitext.Text("skill.second_wind", k.SecondWind.Weapon, masteryProgression(k.SecondWind.SP.At))
+	case SkillBestiary:
+		return uitext.Text("skill.bestiary", MasteryHalves(MasteryTiers(k.Bestiary.IntellectPerTwoPages.At)))
+	case SkillReadTheSigns:
+		return uitext.Text("skill.read_the_signs", masteryProgression(k.ReadTheSigns.DamageCutPct.At))
+	case SkillFieldInk:
+		return uitext.Text("skill.field_ink", masteryProgression(k.FieldInk.IntellectPct.At), k.FieldInk.Weapon)
 	}
 	return ""
+}
+
+// rareSkillGrandmaster is the Grandmaster section of a rare class's skill;
+// "" when the rank adds nothing.
+func rareSkillGrandmaster(skill SkillType) string {
+	k := config.Skills()
+	switch skill {
+	case SkillTranslocation, SkillKnifeWork:
+		return bookSkillGrandmaster(skill)
+	case SkillFieldcraft:
+		lecture := uitext.Text("skill.fieldcraft_grandmaster", techniqueNameOfKind(config.TechniqueStudy), techniqueNameOfKind(config.TechniqueNotes), k.Fieldcraft.GrandmasterLectureCharges)
+		if line := bookSkillGrandmaster(skill); line != "" {
+			return line + "\n" + lecture
+		}
+		return lecture
+	case SkillJewelersEye:
+		return uitext.Text("skill.jewelers_eye_grandmaster", strikeNames(func(r *config.StrikeRule) bool { return r.Opening == config.StrikeOpeningSpend }),
+			k.JewelersEye.GrandmasterShredPct, k.JewelersEye.GrandmasterShredSeconds)
+	case SkillCrosscut:
+		return uitext.Text("skill.crosscut_grandmaster", strikeNames(func(r *config.StrikeRule) bool { return r.WeakenPct > 0 }),
+			strikeNames(func(r *config.StrikeRule) bool { return r.Opening == config.StrikeOpeningReopen }))
+	case SkillSecondWind:
+		return uitext.Text("skill.second_wind_grandmaster", k.SecondWind.GrandmasterRefundLockSeconds,
+			strikeNames(func(r *config.StrikeRule) bool { return r.KillRefundLockSeconds > 0 }))
+	case SkillBestiary:
+		return uitext.Text("skill.bestiary_grandmaster")
+	case SkillReadTheSigns:
+		return uitext.Text("skill.read_the_signs_grandmaster", k.ReadTheSigns.GrandmasterRiderChancePct)
+	case SkillFieldInk:
+		return uitext.Text("skill.field_ink_grandmaster", k.FieldInk.Weapon, techniqueNameOfKind(config.TechniqueStudy))
+	}
+	return ""
+}
+
+// strikeNames names every strike whose rule matches (JoinOr).
+func strikeNames(match func(*config.StrikeRule) bool) string {
+	var names []string
+	if config.GlobalTechniques != nil {
+		for i := range config.GlobalTechniques.Techniques {
+			if d := &config.GlobalTechniques.Techniques[i]; d.IsStrike() && match(d.Strike) {
+				names = append(names, d.Name)
+			}
+		}
+	}
+	return JoinOr(names)
+}
+
+// bookSkillGrandmaster lists what Grandmaster of skill changes in the book it
+// grades: each strike whose opening rule changes at that rank.
+func bookSkillGrandmaster(skill SkillType) string {
+	var lines []string
+	if config.GlobalTechniques != nil {
+		for class, b := range config.GlobalTechniques.Books {
+			if b.Skill != skill.Key() {
+				continue
+			}
+			for _, d := range config.BookTechniques(class) {
+				if d.IsStrike() && d.Strike.GrandmasterOpening != "" && d.Strike.GrandmasterOpening != d.Strike.Opening {
+					lines = append(lines, uitext.Text("skill.strike_grandmaster_opening", d.Name, StrikeOpeningText(d.Strike.GrandmasterOpening)))
+				}
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// techniqueNameOfKind names the first technique of that kind in any book;
+// the kind itself when none is loaded.
+func techniqueNameOfKind(kind string) string {
+	if config.GlobalTechniques != nil {
+		for i := range config.GlobalTechniques.Techniques {
+			if d := &config.GlobalTechniques.Techniques[i]; d.Kind == kind {
+				return d.Name
+			}
+		}
+	}
+	return kind
 }
 
 // Read the same definitions used by thrown projectiles. A reference without

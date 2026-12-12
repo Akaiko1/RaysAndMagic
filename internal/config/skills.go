@@ -159,6 +159,38 @@ type SkillsConfig struct {
 	Pathfinding struct {
 		SpeedPct Tiers `yaml:"speed_pct"`
 	} `yaml:"pathfinding"`
+	// The Assassin's and the Sage's class masteries beside their books. Weapon
+	// is the weapon category a skill works with.
+	JewelersEye struct {
+		Weapon                  string `yaml:"weapon"`
+		ArmorPiercePct          Tiers  `yaml:"armor_pierce_pct"`
+		GrandmasterShredPct     int    `yaml:"grandmaster_shred_pct"`
+		GrandmasterShredSeconds int    `yaml:"grandmaster_shred_seconds"`
+	} `yaml:"jewelers_eye"`
+	Crosscut struct {
+		Weapon     string  `yaml:"weapon"`
+		DamagePct  Tiers   `yaml:"damage_pct"`
+		ReachTiles float64 `yaml:"reach_tiles"`
+	} `yaml:"crosscut"`
+	SecondWind struct {
+		Weapon                       string `yaml:"weapon"`
+		SP                           Tiers  `yaml:"sp"`
+		GrandmasterRefundLockSeconds int    `yaml:"grandmaster_refund_lock_seconds"`
+	} `yaml:"second_wind"`
+	Fieldcraft struct {
+		GrandmasterLectureCharges int `yaml:"grandmaster_lecture_charges"`
+	} `yaml:"fieldcraft"`
+	Bestiary struct {
+		IntellectPerTwoPages Tiers `yaml:"intellect_per_two_pages"`
+	} `yaml:"bestiary"`
+	ReadTheSigns struct {
+		DamageCutPct              Tiers `yaml:"damage_cut_pct"`
+		GrandmasterRiderChancePct int   `yaml:"grandmaster_rider_chance_pct"`
+	} `yaml:"read_the_signs"`
+	FieldInk struct {
+		Weapon       string `yaml:"weapon"`
+		IntellectPct Tiers  `yaml:"intellect_pct"`
+	} `yaml:"field_ink"`
 }
 
 var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) error {
@@ -180,9 +212,25 @@ var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) er
 		{"elemental_mastery.pierce_pct", s.ElementalMastery.PiercePct.At(3)},
 		{"sacrifice.redirect_pct", s.Sacrifice.RedirectPct.At(3)},
 		{"field_medicine.poison_reduction_pct", s.FieldMedicine.PoisonReductionPct.At(3)},
+		{"jewelers_eye.armor_pierce_pct", s.JewelersEye.ArmorPiercePct.At(3)},
+		{"jewelers_eye.grandmaster_shred_pct", s.JewelersEye.GrandmasterShredPct},
+		{"crosscut.damage_pct", s.Crosscut.DamagePct.At(3)},
+		{"read_the_signs.damage_cut_pct", s.ReadTheSigns.DamageCutPct.At(3)},
+		{"read_the_signs.grandmaster_rider_chance_pct", s.ReadTheSigns.GrandmasterRiderChancePct},
 	} {
 		if share.pct > 100 {
 			return fmt.Errorf("%s must be at most 100 at Grandmaster", share.key)
+		}
+	}
+	for _, d := range []struct {
+		key     string
+		seconds int
+	}{
+		{"jewelers_eye.grandmaster_shred_seconds", s.JewelersEye.GrandmasterShredSeconds},
+		{"second_wind.grandmaster_refund_lock_seconds", s.SecondWind.GrandmasterRefundLockSeconds},
+	} {
+		if err := ValidateEffectSeconds(d.key, d.seconds); err != nil {
+			return err
 		}
 	}
 	for family, yield := range s.Alchemy.Yield {

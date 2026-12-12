@@ -388,6 +388,7 @@ func (cs *CombatSystem) arrowAttack(ar *Arrow, school string, weaponDef *config.
 	attack := cs.newPartyWeaponAttack(ar.Damage, ar.TrueDamage, school, weaponDef, weaponName, true, ar.Crit, ar.CritChance)
 	attack.Attacker, attack.HeroBlow, attack.Strike = ar.Attacker, ar.HeroBlow, ar.Strike
 	attack.GrazesDodge, attack.Undodgeable = ar.GrazesDodge, ar.Undodgeable
+	attack.Continuation = ar.Continuation
 	attack.addPersonalSpellPayload(ar.FireAuraPercent, ar.FireAuraSchool, ar.VampiricPct)
 	return attack
 }

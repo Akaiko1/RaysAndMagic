@@ -846,6 +846,9 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		portraitColWidth := partyPanelContentLeft
 
 		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, px, py, ui.game.IsCharacterBlinking(i))
+		if !member.IsDown() && ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
+			ui.game.gameLoop.renderer.drawTechniqueWard(screen, member, px, py, pw, ph)
+		}
 
 		isDown := member.IsDown() // darkens the card instead of animating it
 		isPoisoned := member.HasCondition(character.ConditionPoisoned)

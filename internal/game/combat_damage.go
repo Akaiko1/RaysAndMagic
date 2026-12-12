@@ -224,12 +224,41 @@ type partyMonsterAttack struct {
 	// Strike is the strike technique the weapon action carries; its share
 	// lands on the action's first clean hit on its foe (strikeRider.on).
 	Strike *strikeRider
+	// Continuation is a shot's secondary leg (ricochet, pierce, return).
+	Continuation bool
+	// Regular is a weapon hit's normal damage before its critical multiplier.
+	Regular int
 }
 
 // byHero is an attack the hero c makes: its attacker, and a blow a boss
 // answers.
 func (a *partyMonsterAttack) byHero(c *character.MMCharacter) {
 	a.Attacker, a.HeroBlow = c, true
+}
+
+// heroContact: the attack is a hero's direct weapon contact - the clean
+// primary hit of her own swing or shot, not a later leg of the shot.
+func (a partyMonsterAttack) heroContact() bool {
+	return a.PrimaryHit && a.HeroBlow && !a.Continuation && !a.IsSpell && a.Attacker != nil && a.WeaponDef != nil
+}
+
+// weaponSkillTier is the attacker's tier in skill s on a direct contact with
+// the weapon s works with.
+func (a partyMonsterAttack) weaponSkillTier(s character.SkillType) (int, bool) {
+	if !a.heroContact() {
+		return 0, false
+	}
+	return a.Attacker.WeaponSkillTier(s, a.WeaponDef)
+}
+
+// armorPiercePct is the share of armor the attack ignores (damage step 13):
+// the weapon's own, then Jeweler's Eye on what is left.
+func (a partyMonsterAttack) armorPiercePct() int {
+	pct := weaponArmorPiercePct(a.WeaponDef)
+	if tier, ok := a.weaponSkillTier(character.SkillJewelersEye); ok {
+		pct = 100 - (100-pct)*(100-config.Skills().JewelersEye.ArmorPiercePct.At(tier))/100
+	}
+	return pct
 }
 
 // Weapon crits precede flat buffs and physical conversion. Prepare both source
@@ -243,6 +272,10 @@ func (cs *CombatSystem) newPartyWeaponAttack(
 	attack := cs.partyAttackOfPacket(packet, def, name, isRanged, false, !isRanged)
 	attack.Critical = critical
 	attack.BaseCritChance = baseCritChance
+	attack.Regular = normal
+	if critical {
+		attack.Regular = normal / config.Balance().Combat.CritDamageMultiplier
+	}
 	if def != nil && !critical {
 		attack.DesignationBonuses = cs.game.designationBonuses()
 		if len(attack.DesignationBonuses) > 0 {
@@ -345,7 +378,7 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 	return monsterDamageOptions{
 		Projectile:     attack.Projectile,
 		IgnoreArmor:    ignoreArmor,
-		ArmorPiercePct: weaponArmorPiercePct(attack.WeaponDef),
+		ArmorPiercePct: attack.armorPiercePct(),
 		Author:         attack.Attacker,
 		PostArmorNormal: func(damage int) int {
 			if !attack.IsSpell {

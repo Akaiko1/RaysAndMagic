@@ -851,6 +851,13 @@ func (c *MMCharacter) DoTTickTimers() (poison, burn int) {
 
 // RestoreDoTTickTimers restores cadence only for active effects. Validation is
 // shared with monsters through the status package.
+// GainSP adds n SP, never above max SP, and returns the SP gained.
+func (c *MMCharacter) GainSP(n int) int {
+	before := c.SpellPoints
+	c.SpellPoints = min(c.SpellPoints+n, c.MaxSpellPoints)
+	return c.SpellPoints - before
+}
+
 func (c *MMCharacter) RestoreDoTTickTimers(poison, burn int) {
 	if c == nil {
 		return
@@ -969,10 +976,7 @@ func (c *MMCharacter) RegenerateSpellPoints() {
 	if c.SpellPoints >= c.MaxSpellPoints {
 		return
 	}
-	c.SpellPoints += c.CalculateManaRegenAmount() + c.MaxSpellPoints*c.BuffManaRegenPct/100
-	if c.SpellPoints > c.MaxSpellPoints {
-		c.SpellPoints = c.MaxSpellPoints
-	}
+	c.GainSP(c.CalculateManaRegenAmount() + c.MaxSpellPoints*c.BuffManaRegenPct/100)
 }
 
 // ApplyCardRegenTick heals card and timed-draught percentages of max HP, capped at
@@ -1560,9 +1564,11 @@ func (c *MMCharacter) BaseStatField(name string) *int {
 }
 
 // EffectiveStatBlock is the one effective-stat sum: base, buffs, permanent
-// gains and equipment.
+// gains, equipment and Bestiary's Intellect.
 func (c *MMCharacter) EffectiveStatBlock() StatBonuses {
-	return c.BaseStats().Add(c.BuffBonuses).Add(c.PermanentBonuses).Add(c.calculateEquipmentBonuses())
+	b := c.BaseStats().Add(c.BuffBonuses).Add(c.PermanentBonuses).Add(c.calculateEquipmentBonuses())
+	b.Intellect += c.bestiaryIntellect()
+	return b
 }
 
 // GetEffectiveStats returns character stats with any active bonuses applied (spells + equipment)

@@ -318,13 +318,9 @@ func (g *MMGame) UseConsumableFromInventory(itemIndex int, selectedChar int, own
 			return false
 		}
 		restore := character.ConsumableRestore(ch, base, div, true, g.party.PotionSupport(ch, base, div, true))
-		before := ch.SpellPoints
-		ch.SpellPoints += restore
-		if ch.SpellPoints > ch.MaxSpellPoints {
-			ch.SpellPoints = ch.MaxSpellPoints
-		}
+		gained := ch.GainSP(restore)
 		bag.Consume(itemIndex, 1)
-		g.logCombatLine(logToneGood, uitext.Text("combat.drinks_and_recovers_sp", logSlot, logSlot, logSlot), logHeroName(ch), logItemName(item), logRecoveredSP(ch.SpellPoints-before))
+		g.logCombatLine(logToneGood, uitext.Text("combat.drinks_and_recovers_sp", logSlot, logSlot, logSlot), logHeroName(ch), logItemName(item), logRecoveredSP(gained))
 		return true
 	}
 

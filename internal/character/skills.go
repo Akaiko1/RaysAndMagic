@@ -93,6 +93,14 @@ const (
 	SkillPathfinding
 	SkillKnifeWork
 	SkillFieldcraft
+	// The Assassin's and the Sage's class masteries beside their books;
+	// numbers in assets/skills.yaml.
+	SkillJewelersEye
+	SkillCrosscut
+	SkillSecondWind
+	SkillBestiary
+	SkillReadTheSigns
+	SkillFieldInk
 )
 
 // skillIdentity is every skill's config key (config.yaml class kits, weapon
@@ -149,6 +157,12 @@ var skillIdentity = [...]struct{ key, name string }{
 	SkillPathfinding:         {"pathfinding", "Pathfinding"},
 	SkillKnifeWork:           {"knife_work", "Knife Work"},
 	SkillFieldcraft:          {"fieldcraft", "Fieldcraft"},
+	SkillJewelersEye:         {"jewelers_eye", "Jeweler's Eye"},
+	SkillCrosscut:            {"crosscut", "Crosscut"},
+	SkillSecondWind:          {"second_wind", "Second Wind"},
+	SkillBestiary:            {"bestiary", "Bestiary"},
+	SkillReadTheSigns:        {"read_the_signs", "Read the Signs"},
+	SkillFieldInk:            {"field_ink", "Field Ink"},
 }
 
 // String returns the display name of the skill (Stringer interface).

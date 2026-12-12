@@ -30,9 +30,9 @@ type monsterActionObservation struct {
 // special, a telegraph release, a trap volley. Its hits record what they
 // attacked, and the action is answered once when it ends: an attack on the
 // party opens the attacker to every hero and Overwatch reacts to it, the
-// caravan alarm answers an attack on a caravan, and a prediction on the
-// attacker cuts the action's damage. Hits of an action already open for this
-// actor join it.
+// caravan alarm answers an attack on a caravan, and a prediction or Read the
+// Signs on the attacker cuts the action's damage (the stronger one). Hits of
+// an action already open for this actor join it.
 func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func() bool) bool {
 	if a := cs.monsterAction; a != nil && a.actor == m {
 		return run()
@@ -41,12 +41,13 @@ func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func()
 	action := monsterActionObservation{actor: m, foe: foe}
 	cs.monsterAction = &action
 	defer func() { cs.monsterAction = previous }()
-	// A prediction holds over the whole action, launched shots included,
-	// and is spent only by an attack on the party.
-	cut := 0
+	// The cut holds over the whole action, launched shots included; a
+	// prediction is spent only by an attack on the party.
+	predicted := 0
 	if foe == nil {
-		cut = cs.game.predictionOn(m)
-		m.SetActionCut(cut)
+		predicted = cs.game.predictionOn(m)
+		signs, _ := cs.game.signsRead(m)
+		m.SetActionCut(max(predicted, signs))
 		defer m.SetActionCut(0)
 	}
 	spent := run()
@@ -54,7 +55,7 @@ func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func()
 		cs.game.notifyCaravanAttack(foe)
 	}
 	if spent && foe == nil && action.partyAttack {
-		if cut > 0 {
+		if predicted > 0 {
 			cs.game.spendPredictions(m)
 		}
 		cs.game.reopenOpenings(m)

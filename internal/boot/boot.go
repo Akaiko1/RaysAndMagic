@@ -104,6 +104,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := character.ValidateAlchemyFamilies(); err != nil {
 		log.Fatalf("Alchemy families: %v", err)
 	}
+	if err := character.ValidateSkillWeapons(); err != nil {
+		log.Fatalf("Skill weapons: %v", err)
+	}
 	if err := character.ValidateRaceSkills(cfg); err != nil {
 		log.Fatalf("Race skills: %v", err)
 	}

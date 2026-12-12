@@ -442,7 +442,8 @@ type Monster3D struct {
 	WeakenPct         int
 	Weaken            status.DualClock
 	weakenPctThisTurn int
-	// actionCutPct is a prediction's cut on the action under way (runtime).
+	// actionCutPct is the cut of a prediction or Read the Signs on the action
+	// under way (runtime).
 	actionCutPct int
 	// Bind Undead and Charm are SEPARATE, mutually exclusive control states:
 	Bound           bool             // Bind Undead: under party control - hunts other monsters, ignores party
@@ -1189,8 +1190,8 @@ func (m *Monster3D) OutgoingDamage(parts damagecalc.Parts) damagecalc.Parts {
 	return parts
 }
 
-// SetActionCut sets the percent of normal damage a prediction takes from
-// the action this monster takes now; 0 when it ends.
+// SetActionCut sets the percent of normal damage a prediction or Read the
+// Signs takes from the action this monster takes now; 0 when it ends.
 func (m *Monster3D) SetActionCut(pct int) { m.actionCutPct = pct }
 
 // ActiveWeakenPct includes the latched final TB turn for damage and visuals.

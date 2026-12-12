@@ -203,3 +203,67 @@ flowing_staff:
 pathfinding:
   # Party real-time movement speed.
   speed_pct: [5, 10, 15, 20]
+
+# The Assassin's class masteries beside Knife Work. weapon is the weapon
+# category each one works with. A direct hit is a hero's own primary weapon
+# hit: not a graze, splash, card bolt or a shot's later leg.
+jewelers_eye:
+  weapon: dagger
+  # A direct hit ignores this share of the armor left after the weapon's own
+  # armor_pierce_pct.
+  armor_pierce_pct: [10, 15, 20, 25]
+  # Grandmaster (Fault Line): a hit of a strike whose opening rule is spend
+  # (even where Grandmaster Knife Work lifts it) strips this share of a
+  # surviving foe's armor for everyone (armor_shred; the strongest shred
+  # holds) ...
+  grandmaster_shred_pct: 20
+  # ... for this long (whole 3 s rounds).
+  grandmaster_shred_seconds: 6
+
+crosscut:
+  weapon: dagger
+  # A direct hit also hits the nearest other foe within reach_tiles of the
+  # first, in the weapon's reach and the party's clear sight, for this share
+  # of the blow's regular normal damage (no critical, true damage, strike
+  # bonus or weapon riders). Grandmaster (Pass the Cut): that hit carries the
+  # strike's Weaken or reopen to a survivor.
+  damage_pct: [25, 40, 55, 70]
+  reach_tiles: 1.5
+
+second_wind:
+  weapon: dagger
+  # SP an ordinary direct hit returns (a strike pays nothing), up to max SP.
+  sp: [1, 1, 2, 2]
+  # Grandmaster (Paid in Blood): a strike's direct kill returns the SP paid
+  # for it, at most once per this many seconds (whole 3 s rounds), on the
+  # refund lock Deathblow's kill refund also arms.
+  grandmaster_refund_lock_seconds: 3
+
+# The Sage's class masteries beside Fieldcraft.
+fieldcraft:
+  # Grandmaster (Open Lecture): Field Study gives every other living hero this
+  # many Marginalia charges on the studied foe.
+  grandmaster_lecture_charges: 1
+
+bestiary:
+  # Effective Intellect for every two Monster Lore pages known (starting
+  # sketches count), total rounded down. Grandmaster (Comparative Anatomy):
+  # on the studied foe, an elemental page strikes in the least resisted
+  # element of the damaging pages known; ties and immunity keep its own.
+  intellect_per_two_pages: [2, 3, 4, 5]
+
+read_the_signs:
+  # The studied foe's actions on the party deal this share less normal
+  # damage while its student can act; under a Prediction the stronger cut
+  # applies.
+  damage_cut_pct: [5, 8, 11, 14]
+  # Grandmaster (Forewarning): its direct hits land poison, ignite, stun,
+  # dispel and armor melt on heroes at this share of their chance.
+  grandmaster_rider_chance_pct: 50
+
+field_ink:
+  weapon: staff
+  # Normal damage a staff attack adds: this share of effective Intellect,
+  # rounded down. Grandmaster (Quick Sketch): with no study, a direct staff
+  # hit on a surviving foe in Field Study's reach studies it for free.
+  intellect_pct: [15, 25, 35, 45]

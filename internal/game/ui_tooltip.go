@@ -431,7 +431,7 @@ func spellSchoolForChar(char *character.MMCharacter, def spells.SpellDefinition)
 // hero's own tier, or the catalog ladder ("300/360/420/480s / 100/120/140/160
 // TB turns").
 func tierDurationText(hero bool, tier int, seconds [4]int) string {
-	rounds := tierValues(func(t int) int { return config.CombatRounds(seconds[t]) })
+	rounds := character.MasteryTiers(func(t int) int { return config.CombatRounds(seconds[t]) })
 	turns := tierValueText(hero, tier, rounds)
 	return config.DurationTextOf(tierValueText(hero, tier, seconds), turns, turns == "1")
 }

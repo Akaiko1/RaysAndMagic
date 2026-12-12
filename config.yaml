@@ -509,6 +509,9 @@ characters:
       description:
         - {text: "Knife fighter who turns a foe's attack into an opening. Starts with a Throwing Knife."}
         - {skill: knife_work, text: "{damage:Knife Work}: {damage:Ambush} and {control:Cutthroat} spend a foe's opening, {utility:Feint} makes a new one, and from level 6 {damage:Deathblow} finishes the wounded."}
+        - {skill: jewelers_eye, text: "{damage:Jeweler's Eye}: dagger hits ignore part of the foe's armor."}
+        - {skill: crosscut, text: "{damage:Crosscut}: a dagger hit also cuts the next foe over."}
+        - {skill: second_wind, text: "{utility:Second Wind}: ordinary dagger hits return SP."}
       auto_stats: {speed: 22, endurance: 18, primary: accuracy, secondary: speed, gear: [solstice_returning_gale, accuracy_talisman, belt_of_speed]}
       card_rarity: rare
       might: 10
@@ -518,7 +521,7 @@ characters:
       accuracy: 17
       speed: 16
       luck: 10
-      skills: [dagger, knife_work, leather, bodybuilding, meditation, disarm_trap, merchant]
+      skills: [dagger, knife_work, jewelers_eye, crosscut, second_wind, leather, bodybuilding, meditation, disarm_trap, merchant]
       skill_start_mastery: {dagger: expert}
       main_hand: throwing_knife
       equipment: [leather_armor, leather_helmet]
@@ -529,6 +532,9 @@ characters:
       description:
         - {text: "Field scholar with a staff. While the Sage is in the party, right-click a monster to read its report for free."}
         - {skill: fieldcraft, text: "{utility:Fieldcraft}: {buff:Field Study} records a foe's move as a {damage:Monster Lore} page, {defense:Prediction} blunts its next attack, {buff:Marginalia} shares the notes with a hero."}
+        - {skill: bestiary, text: "{buff:Bestiary}: every known page adds Intellect."}
+        - {skill: read_the_signs, text: "{defense:Read the Signs}: the studied foe hits the party softer."}
+        - {skill: field_ink, text: "{damage:Field Ink}: staff attacks add part of her Intellect as damage."}
       auto_stats: {speed: 16, endurance: 18, primary: intellect, secondary: speed, gear: [solstice_flowstaff, lich_king_crown, belt_of_speed]}
       card_rarity: rare
       might: 8
@@ -538,7 +544,7 @@ characters:
       accuracy: 10
       speed: 13
       luck: 12
-      skills: [learning, fieldcraft, staff, dagger, leather, meditation, bodybuilding]
+      skills: [learning, fieldcraft, bestiary, read_the_signs, field_ink, staff, dagger, leather, meditation, bodybuilding]
       skill_start_mastery: {learning: expert}
       inspect_range_tiles: 12
       main_hand: oak_staff

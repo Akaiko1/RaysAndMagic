@@ -26,7 +26,7 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 	for _, it := range items {
 		kinds[it.Kind]++
 	}
-	for _, k := range []FxKind{FxSpell, FxWeapon, FxTrap, FxCard, FxStatus, FxFlask} {
+	for _, k := range []FxKind{FxSpell, FxWeapon, FxTechnique, FxTrap, FxCard, FxStatus, FxFlask} {
 		if kinds[k] == 0 {
 			t.Errorf("FX catalog has no entries of kind %d", k)
 		}

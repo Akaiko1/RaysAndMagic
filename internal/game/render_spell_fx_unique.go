@@ -40,6 +40,13 @@ var spellFxStyleKinds = map[string]int{
 // validateProjectileFxStyles fails fast on a projectile_fx naming a style with
 // no renderer - a YAML typo would silently fall back to the school default.
 func validateProjectileFxStyles() {
+	if c := config.GlobalTechniques; c != nil {
+		for _, d := range c.Techniques {
+			if d.Visual != "" && spellWorldStyles[d.Visual].technique != d.Kind {
+				panic(fmt.Sprintf("technique %q: visual %q is incompatible with kind %q", d.Key, d.Visual, d.Kind))
+			}
+		}
+	}
 	if config.GlobalSpells == nil {
 		return
 	}
@@ -52,7 +59,7 @@ func validateProjectileFxStyles() {
 			if def.Mechanic != nil {
 				kind = def.Mechanic.Kind
 			}
-			if entry, ok := spellWorldStyles[style]; !ok || entry.mechanic != string(kind) {
+			if entry, ok := spellWorldStyles[style]; !ok || entry.technique != "" || entry.mechanic != string(kind) {
 				panic(fmt.Sprintf("spell %q: world_fx %q is incompatible with mechanic %q", key, style, kind))
 			}
 		}

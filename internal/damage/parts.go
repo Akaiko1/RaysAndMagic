@@ -49,10 +49,15 @@ func EffectiveResistance(resistance, piercePct int) int {
 // reductions (soak, Stone Skin) come after and may finish it off.
 func (p Parts) Resisted(hadNormal bool, resistance, piercePct int) Parts {
 	out := p.ApplyResistance(resistance, piercePct)
-	if hadNormal && out.Normal < 1 && EffectiveResistance(resistance, piercePct) < 100 {
+	if hadNormal && out.Normal < 1 && !Immune(resistance, piercePct) {
 		out.Normal = 1
 	}
 	return out
+}
+
+// Immune: a school resistance that, after the hit's pierce, stops all of it.
+func Immune(resistance, piercePct int) bool {
+	return EffectiveResistance(resistance, piercePct) >= 100
 }
 
 // Scaled keeps percent of both components, rounding down like resistance: the

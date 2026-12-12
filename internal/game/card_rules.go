@@ -212,13 +212,13 @@ func (c *overflowCast) commit() {
 		return
 	}
 	for _, grant := range c.grants {
-		grant.recipient.SpellPoints = min(grant.recipient.MaxSpellPoints, grant.recipient.SpellPoints+grant.amount)
+		grant.recipient.GainSP(grant.amount)
 	}
 }
 
 func (g *MMGame) potionOverflow(ch *character.MMCharacter, excess int) {
 	if d := g.cardRule(config.CardOverflow); d != nil && ch != nil && excess > 0 {
-		ch.SpellPoints = min(ch.MaxSpellPoints, ch.SpellPoints+excess*d.CardOverflowPct/100)
+		ch.GainSP(excess * d.CardOverflowPct / 100)
 	}
 }
 

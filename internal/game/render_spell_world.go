@@ -23,6 +23,8 @@ type spellWorldVisual struct {
 	born             int64
 	originX, originY float64
 	anchor           monsterVisualAnchor
+	hero             *character.MMCharacter
+	front            []loreRay
 	// A lane flourish runs from the origin along (dx, dy) for length tiles.
 	dx, dy, length, scale float64
 }
@@ -42,25 +44,44 @@ const (
 	actorSpellBloodFrenzy
 	actorSpellHolyDread
 	actorSpellDreadShroud
+	actorSpellVeilCut
+	actorSpellSever
+	actorSpellPhantom
+	actorSpellHeart
+	actorSpellClaws
+	actorSpellStorm
+	actorSpellWard
 )
 
 // The registry owns both validation and actor-relative placement.
 var spellWorldStyles = map[string]struct {
 	mechanic       string
+	technique      string
+	surface        int // world material for a ground front
 	material       int
 	y, rx, ry      float64
 	headroom       float64 // the shape rises this share of ry above its frame's top
 	outlivesTarget bool    // stays at the cast contact after a lethal hit
 	seconds        float64 // lifetime; 0 is spellWorldVisualSeconds
 }{
-	"glacier":       {mechanic: string(config.MechanicFrozenGround), material: actorSpellNone},
-	"sun_pyre":      {mechanic: string(config.MechanicDestroyUndead), material: actorSpellNone, outlivesTarget: true},
-	worldSolarFlare: {mechanic: string(config.SignatureSolarFlare), material: actorSpellNone, outlivesTarget: true, seconds: .85},
-	"mind_web":      {mechanic: string(config.MechanicFeeblemind), material: actorSpellMindWeb, y: .13, rx: .28, ry: .23},
-	"earth_drag":    {mechanic: string(config.MechanicSlow), material: actorSpellEarthDrag, y: .85, rx: .55, ry: .24},
-	"blood_frenzy":  {mechanic: string(config.MechanicBerserk), material: actorSpellBloodFrenzy, y: .15, rx: .34, ry: .34},
-	"holy_dread":    {mechanic: string(config.MechanicTurnUndead), material: actorSpellHolyDread, y: .43, rx: .58, ry: .65},
-	"dread_shroud":  {mechanic: string(config.MechanicMassFear), material: actorSpellDreadShroud, y: .40, rx: .55, ry: .63, headroom: .3},
+	"glacier":        {mechanic: string(config.MechanicFrozenGround), material: actorSpellNone},
+	"sun_pyre":       {mechanic: string(config.MechanicDestroyUndead), material: actorSpellNone, outlivesTarget: true},
+	worldSolarFlare:  {mechanic: string(config.SignatureSolarFlare), material: actorSpellNone, outlivesTarget: true, seconds: .85},
+	"mind_web":       {mechanic: string(config.MechanicFeeblemind), material: actorSpellMindWeb, y: .13, rx: .28, ry: .23},
+	"earth_drag":     {mechanic: string(config.MechanicSlow), material: actorSpellEarthDrag, y: .85, rx: .55, ry: .24},
+	"blood_frenzy":   {mechanic: string(config.MechanicBerserk), material: actorSpellBloodFrenzy, y: .15, rx: .34, ry: .34},
+	"holy_dread":     {mechanic: string(config.MechanicTurnUndead), material: actorSpellHolyDread, y: .43, rx: .58, ry: .65},
+	"dread_shroud":   {mechanic: string(config.MechanicMassFear), material: actorSpellDreadShroud, y: .40, rx: .55, ry: .63, headroom: .3},
+	"veil_cut":       {technique: config.TechniqueStrike, material: actorSpellVeilCut, rx: .59, ry: .55, seconds: .56, outlivesTarget: true},
+	"silk_sever":     {technique: config.TechniqueStrike, material: actorSpellSever, y: -.18, rx: .64, ry: .33, seconds: .61, outlivesTarget: true},
+	"phantom_blades": {technique: config.TechniqueStrike, material: actorSpellPhantom, rx: .56, ry: .56, seconds: .68, outlivesTarget: true},
+	"heart_breaker":  {technique: config.TechniqueStrike, material: actorSpellHeart, rx: .50, ry: .55, seconds: .73, outlivesTarget: true},
+	"golden_claws":   {technique: config.TechniqueSingleHit, material: actorSpellClaws, rx: .53, ry: .55, seconds: .70, outlivesTarget: true},
+	"storm_fork":     {technique: config.TechniqueSingleHit, material: actorSpellStorm, rx: .51, ry: .50, headroom: 2.4, seconds: .68, outlivesTarget: true},
+	"tidal_ward":     {technique: config.TechniqueWard, material: actorSpellWard, seconds: 1.17},
+	"magma_lane":     {technique: config.TechniqueLane, material: actorSpellNone, surface: worldLoreStrip, seconds: 1.05},
+	"fire_tide":      {technique: config.TechniqueNova, material: actorSpellNone, surface: worldLoreBurst, seconds: .83},
+	"tidal_crest":    {technique: config.TechniqueCone, material: actorSpellNone, surface: worldLoreWave, seconds: 1.12},
 }
 
 // spellWorldSeconds is how long a flourish of this kind lasts.
@@ -215,45 +236,47 @@ type actorSpellRenderer struct {
 func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRenderData, screenY int) {
 	for _, v := range r.game.spellWorldVisuals {
 		style, ok := spellWorldStyles[v.kind]
-		if !ok || style.material == actorSpellNone || v.world != r.game.world || v.target != s.monster {
+		if !ok || style.technique != "" || style.material == actorSpellNone || v.world != r.game.world || v.target != s.monster {
 			continue
 		}
-		age := float64(r.game.frameCount-v.born) / float64(r.game.config.GetTPS())
-		if age < 0 || age >= spellWorldVisualSeconds {
-			continue
+		r.drawActorMaterial(dst, v, float64(s.screenX), float64(screenY)+float64(s.spriteSize)*style.y, float64(s.spriteSize)*style.rx, float64(s.spriteSize)*style.ry, s.depthPerp)
+	}
+}
+
+func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, cy, rx, ry, depth float64) {
+	style := spellWorldStyles[v.kind]
+	t := float64(r.game.frameCount-v.born) / float64(r.game.config.GetTPS()) / spellWorldSeconds(v.kind)
+	m := &r.actorSpell
+	if t < 0 || t >= 1 || rx <= 0 || ry <= 0 || compileShader(&m.shader, "actor_spell.kage") != nil {
+		return
+	}
+	seed := float32(0)
+	if v.target != nil {
+		seed = float32(monsterFXSalt(v.target.ID)) * .013
+	}
+	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
+	appendRun := func(left, right float64) {
+		base := uint16(len(m.vertices))
+		top := -1 - style.headroom
+		for _, p := range [4][2]float64{{left, top}, {right, top}, {left, 1}, {right, 1}} {
+			vertex := weaponMaterialVertex(p[0], cy+p[1]*ry, (p[0]-cx)/rx, p[1], [3]int{202, 139, 255}, 1)
+			vertex.Custom0, vertex.Custom1 = float32(t), seed
+			vertex.Custom2, vertex.Custom3 = float32(style.material), float32(style.headroom)
+			m.vertices = append(m.vertices, vertex)
 		}
-		m := &r.actorSpell
-		if compileShader(&m.shader, "actor_spell.kage") != nil {
-			return // a broken shader skips these flourishes, like every other material
-		}
-		// Follow the same resolved head used by all actor status indicators,
-		// including the pulled-forward TB pose and flying creature height.
-		cx, cy := float64(s.screenX), float64(screenY)+float64(s.spriteSize)*style.y
-		rx, ry := float64(s.spriteSize)*style.rx, float64(s.spriteSize)*style.ry
-		if rx <= 0 {
-			continue
-		}
-		m.vertices, m.indices = m.vertices[:0], m.indices[:0]
+		m.indices = append(m.indices, base, base+1, base+2, base+1, base+3, base+2)
+	}
+	if v.hero != nil {
+		appendRun(cx-rx, cx+rx)
+	} else {
 		lo, hi := max(0, int(math.Floor(cx-rx))), min(r.game.worldWidth(), int(math.Ceil(cx+rx)))
 		visibleColumnRuns(lo, hi, func(x int) bool {
-			return x >= len(r.game.depthBuffer) || s.depthPerp < r.game.depthBuffer[x]
-		}, func(left, right int) {
-			base := uint16(len(m.vertices))
-			top := -1 - style.headroom
-			for _, p := range [4][2]float64{{float64(left), top}, {float64(right), top}, {float64(left), 1}, {float64(right), 1}} {
-				vertex := weaponMaterialVertex(p[0], cy+p[1]*ry, (p[0]-cx)/rx, p[1], [3]int{202, 139, 255}, 1)
-				vertex.Custom0 = float32(age / spellWorldVisualSeconds)
-				vertex.Custom1 = float32(monsterFXSalt(s.monster.ID)) * .013
-				vertex.Custom2 = float32(style.material)
-				vertex.Custom3 = float32(style.headroom)
-				m.vertices = append(m.vertices, vertex)
-			}
-			m.indices = append(m.indices, base, base+1, base+2, base+1, base+3, base+2)
-		})
-		if len(m.indices) > 0 {
-			m.options.Images[0] = r.ensureFireNoise()
-			worldDrawTrianglesShader(dst, m.vertices, m.indices, m.shader, &m.options)
-		}
+			return x >= len(r.game.depthBuffer) || depth < r.game.depthBuffer[x]
+		}, func(left, right int) { appendRun(float64(left), float64(right)) })
+	}
+	if len(m.indices) > 0 {
+		m.options.Images[0] = r.ensureFireNoise()
+		worldDrawTrianglesShader(dst, m.vertices, m.indices, m.shader, &m.options)
 	}
 }
 

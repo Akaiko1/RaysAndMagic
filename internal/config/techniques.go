@@ -24,6 +24,7 @@ type TechniqueDefinition struct {
 	Description     string  `yaml:"description"`
 	Trigger         string  `yaml:"trigger"`
 	Icon            string  `yaml:"icon"`
+	Visual          string  `yaml:"visual"`
 	Level           int     `yaml:"level"`
 	SPCost          [4]int  `yaml:"sp_cost"`
 	Duration        [4]int  `yaml:"duration_seconds"`
@@ -96,6 +97,10 @@ type StrikeRule struct {
 	Weapon string `yaml:"weapon"`
 	// Opening is the strike's rule for the foe's opening (StrikeOpening*).
 	Opening string `yaml:"opening"`
+	// GrandmasterOpening replaces Opening at Grandmaster of the book's skill;
+	// "" keeps it. A strike whose Opening is not any still needs a foe in the
+	// fight.
+	GrandmasterOpening string `yaml:"grandmaster_opening"`
 	// MissingHPPct adds this percent of weapon damage at a foe with no HP
 	// left, in proportion to the share of HP it is missing.
 	MissingHPPct [4]int `yaml:"missing_hp_pct"`
@@ -106,6 +111,14 @@ type StrikeRule struct {
 	// KillRefundLockSeconds: a direct kill gives the action back, at most
 	// once per this many seconds (whole rounds); 0 gives nothing back.
 	KillRefundLockSeconds int `yaml:"kill_refund_lock_seconds"`
+}
+
+// OpeningAt is the strike's opening rule below or at Grandmaster.
+func (s *StrikeRule) OpeningAt(grandmaster bool) string {
+	if s.GrandmasterOpening != "" && grandmaster {
+		return s.GrandmasterOpening
+	}
+	return s.Opening
 }
 
 // Strike opening rules: the closed set of what a strike does with the foe's
@@ -349,6 +362,9 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 	if err := validateTechniqueStrike(d, rule.strike); err != nil {
 		return err
 	}
+	if (rule.strike || d.IsPage()) != (d.Visual != "") {
+		return fmt.Errorf("technique %q: visual is required only for strikes and lore pages", d.Key)
+	}
 	if rule.reach != (d.ReachTiles > 0) || math.IsInf(d.ReachTiles, 0) {
 		return fmt.Errorf("technique %q: reach_tiles > 0 is required on kind %s and unsupported elsewhere", d.Key, d.Kind)
 	}
@@ -407,10 +423,17 @@ func validateTechniqueStrike(d *TechniqueDefinition, strike bool) error {
 	if s.Weapon == "" {
 		return fmt.Errorf("technique %q: strike.weapon names the weapon category it needs", d.Key)
 	}
-	switch s.Opening {
-	case StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen:
-	default:
-		return fmt.Errorf("technique %q: strike.opening %q is not one of %s, %s, %s", d.Key, s.Opening, StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen)
+	for _, f := range []struct{ key, rule string }{{"opening", s.Opening}, {"grandmaster_opening", s.GrandmasterOpening}} {
+		switch f.rule {
+		case StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen:
+		case "":
+			if f.key == "grandmaster_opening" {
+				break
+			}
+			fallthrough
+		default:
+			return fmt.Errorf("technique %q: strike.%s %q is not one of %s, %s, %s", d.Key, f.key, f.rule, StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen)
+		}
 	}
 	for i, v := range s.MissingHPPct {
 		if v < 0 || i > 0 && v < s.MissingHPPct[i-1] {

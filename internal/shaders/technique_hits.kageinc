@@ -1,0 +1,203 @@
+// Four hooked talons bite in sequence; the bright leading hook outruns
+// the hot gouge, then the curves cool and separate into flecks.
+func pounceClaws(p vec2, t, aa float) vec4 {
+	q := vec2(.84*p.x+.54*p.y,-.54*p.x+.84*p.y)
+	n := veilNoise(q*.49+vec2(t*.08,-t*.28))
+	body, rim, light := float(0),float(0),float(0)
+	for i:=0;i<4;i++ {
+		k:=float(i)-1.5
+		h:=.85-.11*k*k
+		y:=q.y/h
+		x:=q.x-k*(.205-.03*y)-.15*y*y+.09*y
+		f:=t-.028*float(i)
+		head:=-1.14+2.28*smoothstep(0,.37,f)
+		span:=smoothstep(-1,-.63,y)*(1-smoothstep(.53,1,y))
+		span*=1-smoothstep(head-.15,head,y)
+		width:=(.059+.016*sin(4*y))*(1-smoothstep(.34,1.03,f))
+		d:=abs(x)-width*span
+		coverage:=span*(1-smoothstep(-aa,aa,d))
+		tip:=length(vec2(x*1.25,(y-head+.084)*.61))
+		body+=coverage*(1-smoothstep(.42,1,f+n.g*.22))
+		rim+=span*exp(-abs(d)*31)
+		light+=exp(-tip*13)*2*smoothstep(.02,.10,f)*(1-smoothstep(.75,1.12,head)) + span*exp(-abs(x)*10)*.45
+	}
+	fade:=smoothstep(0,.09,t)*(1-smoothstep(.52,1,t))*(1-smoothstep(.83,1,length(p)))
+	a:=clamp(body+rim*.74+light,0,1)*fade
+	rgb:=mix(vec3(.76,.12,.012),vec3(1,.61,.035),clamp(rim+light,0,1))
+	rgb=mix(rgb,vec3(1,1,.78),smoothstep(.41,1.5,rim*.63+light+body*.55))
+	return vec4(rgb*a,a)
+}
+
+//include weapon_noise.kageinc
+
+// Branch points belong to the lightning stroke, not the time-varying haze.
+func stormChannel(h, seed float) float {
+	p:=vec2(h,seed)
+	return (fxNoise(p*vec2(5,1))-.5)*.39+(fxNoise(p*vec2(15,1))-.5)*.15+(fxNoise(p*vec2(40,1))-.5)*.062
+}
+
+func loreStorm(p vec2,t,aa,seed float) vec4 {
+	h:=-p.y
+	beat:=floor(t*5)
+	key:=seed+beat*11
+	x:=stormChannel(h,key)*smoothstep(0,.4,h)
+	d:=abs(p.x-x)
+	forks:=float(0)
+	for i:=0;i<4;i++ {
+		base:=.63+.65*float(i)
+		k:=base-h
+		dir:=1.0-2.0*mod(float(i),2)
+		path:=stormChannel(base,key)+dir*k*.63+stormChannel(k,key+4.1)*smoothstep(.0,.18,k)
+		forks+=exp(-abs(p.x-path)*37)*smoothstep(0,.04,k)*(1-smoothstep(.18,.76,k))
+	}
+	pulse:=1-.6*smoothstep(.2,1,fract(t*5))
+	m:=smoothstep(-.06,.06,h)*(1-smoothstep(2.74,3.4,h))*smoothstep(3.40-t*32,3.74-t*32,h)
+	line:=1-smoothstep(.014,.04+aa*1.3,d)
+	surge:=exp(-abs(h-2.9+fract(t*5)*4)*3)
+	light:=(line+forks*.76+exp(-d*16)*.9+exp(-d*5)*.29)*pulse*m
+	r:=length(p)
+	w:=veilNoise(p*.36+vec2(0,t*.53))
+	angle:=atan2(p.y,p.x)
+	rays:=pow(max(0,cos(7*angle+3*w.x)),6)
+	impact:=smoothstep(.06,.14,t)*exp(-r*(11+7*w.g-9*rays))*2.1
+	light+=impact
+	a:=min(1,light*1.7)*(1-smoothstep(.44,1,t))*(1-smoothstep(.8,1,abs(p.x)))
+	rgb:=mix(vec3(.09,.23,1),vec3(.23,.88,1),smoothstep(.06,.62,light))
+	rgb=mix(rgb,vec3(1),smoothstep(.53,1.17,light+.3*surge))
+	return vec4(rgb*a,a)
+}
+
+// A convex, pointed shield rises inside two breaking water currents.
+func loreWard(p vec2,t,aa float) vec4 {
+	p.y+=.25*(1-smoothstep(.0,.29,t))
+	x:=abs(p.x)
+	y:=p.y
+	s:=max(-.79+.31*x-y,max(y-.84+.61*x+.52*x*x,x-.70+.13*y))
+	w:=veilNoise(p*.4+vec2(-.36*t,.6*t))-.5
+	caustic:=pow(max(0,1-abs(w.x+.2*w.y)*6),3)
+	facet:=.15+.27*step(0,p.x)+.20*step(x,y*.75+.25)
+	k:=x-.07+.18*y
+	shine:=exp(-abs(k)*20)+exp(-abs(y+.8-t*2)*17)
+	a:=(1-smoothstep(-aa,aa,s))*(.23+facet*.44+.17*caustic)
+	rim:=exp(-abs(s)*24)
+	rgb:=vec3(.025,.20,.63)+vec3(.06,.31,.37)*(facet+caustic)+vec3(.43,.67,.75)*shine
+	rgb=mix(rgb,vec3(.4,.97,1),rim)
+	a+=.70*rim
+	b:=atan2(y,p.x)+t*9+1.2*w.y
+	d:=abs(length(vec2(p.x,y*.98))-.79-.05*sin(b*2)-.09*w.x)
+	jet:=(1-smoothstep(.012,.10,d))*smoothstep(-.38,.6,sin(2*b))
+	rgb=mix(rgb,vec3(.19,.91,1)+vec3(.72)*smoothstep(.4,.91,jet),jet)
+	a=clamp(a+jet,0,1)*smoothstep(.0,.18,t)*(1-smoothstep(.6,1,t))*(1-smoothstep(.88,1,max(x,abs(y))))
+	return vec4(min(rgb,vec3(1))*a,a)
+}
+
+func overInk(a,b vec4) vec4 {
+	return a+(1-a.a)*b
+}
+
+func moonCut(q vec2,t,curve float, hue vec3,aa float) vec4 {
+	// The lap of silk curls away from the leading edge.
+	u:=q.x*.5+.5
+	start:=smoothstep(.26,1,t)
+	end:=smoothstep(0,.34,t)
+	arc:=(1-q.x*q.x)
+	y:=q.y+curve*arc
+	width:=.118*max(0,arc)*smoothstep(.0,.14,u-start)*(1-smoothstep(end-.13,end,u))
+	d:=abs(y-width*.56)-width*.66
+	wisps:=veilNoise(vec2(q.x*.52-t*.3,y*.76-t*.33))-.5
+	inside:=smoothstep(start-.01,start+.06,u)*(1-smoothstep(end-.05,end+.018,u))
+	edge:=(1-smoothstep(-aa,aa,d))*inside
+	halo:=exp(-abs(y)*12)*inside
+	fold:=abs(y-.16*arc+wisps.x*.27-.1*sin(u*9-t*5))
+	silk:=smoothstep(.0,.19,arc)*(1-smoothstep(.018,.135,fold))*inside
+	head:=exp(-length(vec2((q.x-2*end+1)*.76,y*1.84))*11)*1.65*smoothstep(.0,.18,end)*(1-smoothstep(.88,1,end))
+	a:=clamp(edge+halo*.72+silk*.71+head,0,1)
+	c:=hue*(.61+silk*.53+halo*.47)+vec3(.86,.80,.69)*(edge*smoothstep(-.074,.014,-y)+head)
+	return vec4(min(c,vec3(1))*a,a)*smoothstep(.0,.06,t)*(1-smoothstep(.83,1,t))
+}
+
+// Cutthroat: a gold-bound, twisted red cord recoils in two loose ends.
+func severCord(p vec2,t,aa float) vec4 {
+	breakAt:=smoothstep(.21,.7,t)
+	x:=abs(p.x)
+	end:=x-breakAt*.86
+	y:=p.y+.31*sin(p.x*3.45+breakAt*4)*(.70+breakAt)-.04
+	y+=sign(p.x)*breakAt*(1-x)*.82
+	w:=.124*(1-.15*x)+.09*breakAt*exp(-abs(end)*14)
+	d:=abs(y)-w
+	thread:=end*49+y*14+2.5*breakAt
+	a:=(1-smoothstep(-aa,aa,d))*smoothstep(-aa,aa,end+.022+.044*sin(y*38))
+	strap:=.39+.36*sin(thread)-y*2.35
+	rgb:=mix(vec3(.26,.009,.038),vec3(1,.061,.033),clamp(strap,0,1))
+	rgb+=vec3(.77,.45,.095)*smoothstep(.52,.94,strap)*exp(-abs(y+.054)*26)
+	band:=abs(abs(end-.54)-.038)
+	rgb=mix(rgb,vec3(1,.70,.16)*(1-smoothstep(.0,.14,abs(y))*.68),1-smoothstep(.009,.019,band))
+	cord:=vec4(rgb*a,a)
+	cut:=moonCut(vec2(p.x,p.y*.53-.26*p.x),t,.095,vec3(.98,.27,.051),aa)
+	return overInk(cut,cord)
+}
+
+// A faceted ruby takes the blow at its crown. Its individual wedges
+// fly apart on their own bearings, cooling from the broken edges inward.
+func breakRuby(p vec2,t,aa float) vec4 {
+	q:=p+vec2(0,.13)
+	a:=atan2(q.y,q.x)
+	s:=a*1.591549+.3+.14*sin(a*3+length(q)*11)+.11*sin(a*6)
+	sector:=mod(floor(s),10)
+	rand:=fxHash(vec2(sector,3.45))
+	burst:=smoothstep(.21,.97,t)
+	r:=length(q)-burst*(.25+rand*.79)
+	seam:=abs(fract(s)-.5)*2
+	brick:=r*(1+.23*(1-seam)+.12*sin(a*3)+.10*sin(a*5))
+	edge:=min(r-(.17+.16*rand)*burst,.35-brick-.10*burst)
+	crack:=(1-seam)*r-.093*burst
+	facets:=smoothstep(-aa,aa,min(edge,crack))
+	heat:=smoothstep(.13,.30,t)*(1-smoothstep(.32,.94,t))
+	flare:=exp(-abs(crack)*31)*heat+exp(-abs(edge)*57)
+	red:=.20+.37*step(.20,brick)+.34*rand-.19*step(.5,fract(s))
+	rgb:=mix(vec3(.20,.007,.07),vec3(1,.036,.04),red)+vec3(1,.48,.082)*flare
+	core:=exp(-length(q)*7)*heat*3
+	impact:=vec4(min(rgb,vec3(1))*facets,facets)
+	glow:=vec4(1,.89,.36,1)*min(1,core)
+	return overInk(glow,impact)
+}
+
+// A folded mantle splits apart along the rising incision.
+func ambushVeil(p vec2,t,aa float) vec4 {
+	q:=vec2(.78*p.x-.63*p.y,.63*p.x+.78*p.y)
+	w:=veilNoise(q*.46+vec2(-t*.42,t*.24))-.5
+	f:=q.y+.18*(1-q.x*q.x)
+	edge:=abs(f+.15*w.x)-smoothstep(.16,.84,t)*.89+.063*w.y
+	fold:=cos(19*edge+5*w.x+1.1*sin(7*q.x+5*t))
+	mask:=smoothstep(-.018,.025,edge)*(1-smoothstep(.38,.79,length(q)+w.x*.36))
+	lit:=.46+.27*fold+.32*w.y
+	color:=mix(vec3(.058,.002,.113),vec3(.47,.077,.64),lit*lit)
+	color+=vec3(.82,.24,.79)*exp(-abs(edge)*14)
+	veil:=vec4(min(color,vec3(1))*mask,mask)
+	blade:=moonCut(q,t,.18,vec3(.72,.51,1),aa)
+	return overInk(blade,veil)
+}
+
+func knifeImpact(p vec2,t,style,aa float) vec4 {
+	if style==actorSpellVeilCut { return ambushVeil(p,t,aa) }
+	if style==actorSpellSever { return severCord(p,t,aa) }
+	if style==actorSpellPhantom {
+		q:=vec2(.67*p.x-.74*p.y,.74*p.x+.67*p.y)
+		ghost:=moonCut(q,t*1.13,-.21,vec3(.46,.09,.92),aa)
+		answer:=moonCut(vec2(-q.y,q.x),(t-.19)*1.24,.17,vec3(.48,.81,1),aa)
+		return overInk(answer,ghost)
+	}
+	fall:=moonCut(vec2(p.y,p.x),t*1.48,.045,vec3(1,.42,.074),aa)
+	return overInk(fall,breakRuby(p,t,aa))
+}
+
+func techniqueHit(p vec2,t,style,seed float) vec4 {
+	aa:=max(.002,fwidth(p.x))
+	fade:=1-smoothstep(.82,1,max(abs(p.x),abs(p.y)))
+	if style==actorSpellClaws {
+		return pounceClaws(p,t,aa)
+	}
+	if style==actorSpellStorm { return loreStorm(p,t,aa,seed) }
+	if style==actorSpellWard { return loreWard(p,t,aa) }
+	return knifeImpact(p,t,style,aa)*fade*smoothstep(.0,.11,t)*(1-smoothstep(.61,1,t))
+}

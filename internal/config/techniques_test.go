@@ -56,8 +56,9 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"cone without an angle", ", cone_degrees: 60}", "}", "cone_degrees"},
 		{"lane without a width", "burn_seconds: 6, width_tiles: 1}", "burn_seconds: 6}", "width_tiles"},
 		{"hero pick without a cursor", "    target_cursor: cursor_marginalia\n", "", "target_cursor is required"},
-		{"page without a source", "page: {sources: [pixie]}", "page: {sources: []}", "at least one source"},
-		{"one source, two pages", "page: {sources: [pixie]}", "page: {sources: [puma]}", "already records page"},
+		{"unknown grandmaster opening", "grandmaster_opening: any", "grandmaster_opening: sometimes", "strike.grandmaster_opening"},
+		{"page without a source", "page: {sources: [pixie, archmage, kitsune_onmyoji]}", "page: {sources: []}", "at least one source"},
+		{"one source, two pages", "page: {sources: [pixie, archmage, kitsune_onmyoji]}", "page: {sources: [puma, archmage, kitsune_onmyoji]}", "already records page"},
 		{"page without the lore block", "lore:\n  title: \"Monster Lore\"\n  icon: icon_technique_monster_lore\n  blank_icon: icon_grimoire_unrecorded\n  intellect_divisor: 3\n", "", "a page needs the lore block"},
 		{"lore without its divisor", "intellect_divisor: 3", "intellect_divisor: 0", "lore needs"},
 	} {

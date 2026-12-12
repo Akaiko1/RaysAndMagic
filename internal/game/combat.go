@@ -1632,7 +1632,8 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 
 // settlePartyHit is what every landed party hit does after its damage (and its
 // log line): the strike it carries, the weapon's riders plus the caller's own (a spell's stun), the
-// toll the hit sets ringing, the Maw's execute, and the kill finalization.
+// toll the hit sets ringing, the Maw's execute, the kill finalization, and
+// the passives of a hero's direct hit (Second Wind, Quick Sketch, Crosscut).
 // landed is the hit's own attack as it resolved (resolvedAs: a designation
 // critical included), without a boss's disintegrate sear.
 // executed means the Maw finished the target.
@@ -1641,7 +1642,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 // isPurePartySummon, never on Bound.
 func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig,
 	attacker *character.MMCharacter, attackerName string, landed partyMonsterAttack, shot *Arrow, riders func()) (executed bool) {
-	cs.landStrike(monster, landed)
+	struck := cs.landStrike(monster, landed)
 	if weaponDef != nil && attacker != nil && weaponDef.HitShellAbsorption > 0 {
 		attacker.ReactiveCombat.Shell = weaponDef.HitShellAbsorption
 	}
@@ -1663,6 +1664,10 @@ func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef 
 	if !monster.IsAlive() && !executed {
 		cs.finishWeaponKill(monster, weaponDef, attacker)
 	}
+	// The hero's passives that answer her own direct hit.
+	cs.game.secondWind(landed)
+	cs.game.quickSketch(monster, landed)
+	cs.crosscut(monster, landed, struck)
 	return executed
 }
 
@@ -2500,18 +2505,26 @@ type hitStatusTarget interface {
 // applyMonsterHitRiders rolls a landed monster hit's on-hit statuses once, in
 // one order - poison, ignite, stun (a bolt's own spell rider when it has one),
 // dispel, armor melt - and lands each on the struck target through its own
-// rules. A champion's striking weapon is stamped onto these fields before it
-// swings. weaponHit is a melee or projectile hit, the only ones that can melt
-// armor.
+// rules; Forewarning lowers the chances on a hero. A champion's striking
+// weapon is stamped onto these fields before it swings. weaponHit is a melee
+// or projectile hit, the only ones that can melt armor.
 func (cs *CombatSystem) applyMonsterHitRiders(attacker *monsterPkg.Monster3D, spellID string, target hitStatusTarget, weaponHit bool) {
 	if attacker == nil || target == nil {
 		return
 	}
 	tps := cs.game.config.GetTPS()
-	if attacker.Abilities.Poison.Chance > 0 && rand.Float64() < attacker.Abilities.Poison.Chance {
+	// Forewarning: riders on a hero roll at a share of their chance.
+	scale := 1.0
+	if _, hero := target.(heroHitTarget); hero {
+		if _, forewarned := cs.game.signsRead(attacker); forewarned {
+			scale = float64(config.Skills().ReadTheSigns.GrandmasterRiderChancePct) / 100
+		}
+	}
+	roll := func(chance float64) bool { return chance > 0 && rand.Float64() < chance*scale }
+	if roll(attacker.Abilities.Poison.Chance) {
 		target.poison(tps * attacker.Abilities.Poison.DurationSeconds) // guaranteed by load-time validation
 	}
-	if attacker.Abilities.Ignite.Chance > 0 && rand.Float64() < attacker.Abilities.Ignite.Chance {
+	if roll(attacker.Abilities.Ignite.Chance) {
 		target.ignite(tps * attacker.Abilities.Ignite.DurationSeconds)
 	}
 	stun := attacker.Abilities.Stun
@@ -2519,13 +2532,13 @@ func (cs *CombatSystem) applyMonsterHitRiders(attacker *monsterPkg.Monster3D, sp
 		rider := attacker.ProjectileStun(spellID)
 		stun.Chance, stun.Seconds = rider.Chance, rider.Seconds
 	}
-	if stun.Chance > 0 && rand.Float64() < stun.Chance {
+	if roll(stun.Chance) {
 		target.stun(config.CombatRounds(stun.Seconds))
 	}
-	if attacker.Abilities.Dispel.Chance > 0 && rand.Float64() < attacker.Abilities.Dispel.Chance {
+	if roll(attacker.Abilities.Dispel.Chance) {
 		target.dispel(attacker)
 	}
-	if weaponHit && attacker.Abilities.MeltArmor.Chance > 0 && rand.Float64() < attacker.Abilities.MeltArmor.Chance {
+	if weaponHit && roll(attacker.Abilities.MeltArmor.Chance) {
 		target.meltArmor(config.CombatRounds(config.ArmorMeltSeconds()))
 	}
 }
@@ -2731,11 +2744,10 @@ func (cs *CombatSystem) tryAbsorbSpellHit(member *character.MMCharacter, parts d
 		return false
 	}
 	restored := parts.Total()
-	hpBefore, spBefore := member.HitPoints, member.SpellPoints
+	hpBefore := member.HitPoints
 	member.HitPoints = min(member.HitPoints+restored, member.MaxHitPoints)
-	member.SpellPoints = min(member.SpellPoints+restored, member.MaxSpellPoints)
 	hpRestored := member.HitPoints - hpBefore
-	spRestored := member.SpellPoints - spBefore
+	spRestored := member.GainSP(restored)
 	if sourceName == "" {
 		sourceName = "the hostile"
 	} else {
@@ -3192,10 +3204,7 @@ func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, w
 		return
 	}
 	tps := cs.game.config.GetTPS()
-	if weaponDef.ArmorShredPct > 0 && weaponDef.ArmorShredSeconds > 0 {
-		frames, rounds := config.EffectClock(weaponDef.ArmorShredSeconds, tps)
-		monster.ApplyArmorShred(weaponDef.ArmorShredPct, frames, rounds)
-	}
+	shredMonster(monster, weaponDef.ArmorShredPct, weaponDef.ArmorShredSeconds, tps)
 	if weaponDef.RootChance > 0 && weaponDef.RootSeconds > 0 && rand.Float64() < weaponDef.RootChance {
 		cs.applyMonsterRoot(monster, config.CombatRounds(weaponDef.RootSeconds))
 	}
@@ -3275,6 +3284,15 @@ func weakenMonster(m *monsterPkg.Monster3D, pct, seconds, tps int) {
 	if pct > 0 && seconds > 0 {
 		frames, rounds := config.EffectClock(seconds, tps)
 		m.ApplyWeaken(pct, frames, rounds)
+	}
+}
+
+// shredMonster strips pct of m's armor for seconds (whole rounds in TB); the
+// strongest shred holds. A zero pct or duration does nothing.
+func shredMonster(m *monsterPkg.Monster3D, pct, seconds, tps int) {
+	if pct > 0 && seconds > 0 {
+		frames, rounds := config.EffectClock(seconds, tps)
+		m.ApplyArmorShred(pct, frames, rounds)
 	}
 }
 
@@ -3626,7 +3644,7 @@ func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce 
 // CalculateWeaponDamage calculates total weapon damage using weapon-specific bonus stat(s)
 func (cs *CombatSystem) CalculateWeaponDamage(weapon items.Item, char *character.MMCharacter) (int, int, int) {
 	result := cs.weaponBreakdown(lookupWeaponConfig(weapon), char)
-	return result.Base + result.ArmsMaster + result.OrcishFury + result.FlowingStaff, result.StatBonus, result.Total
+	return result.Base + result.ArmsMaster + result.OrcishFury + result.FieldInk + result.FlowingStaff, result.StatBonus, result.Total
 }
 
 // weaponBreakdown is the one weapon-damage evaluation for attacks, previews

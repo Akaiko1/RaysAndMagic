@@ -46,6 +46,7 @@ const (
 	FxCard
 	FxStatus
 	FxFlask
+	FxTechnique
 )
 
 // FxItem is one selectable effect in the editor's FX tab.
@@ -238,6 +239,13 @@ func (p *FxPreview) Items() []FxItem {
 		out = append(out, FxItem{Kind: FxSpell, Key: k, Label: config.GlobalSpells.Spells[k].Name})
 	}
 
+	if c := config.GlobalTechniques; c != nil {
+		for _, d := range c.Techniques {
+			if d.Visual != "" {
+				out = append(out, FxItem{Kind: FxTechnique, Key: d.Key, Label: d.Name, onHero: d.TargetsHero()})
+			}
+		}
+	}
 	weaponKeys := make([]string, 0, len(config.GlobalWeapons.Weapons))
 	for k := range config.GlobalWeapons.Weapons {
 		weaponKeys = append(weaponKeys, k)
@@ -307,7 +315,7 @@ func fxStatusDummy() string {
 
 // usesCardStage reports whether the selection paints on the party-card box.
 func (it FxItem) usesCardStage() bool {
-	return it.Kind == FxCard || (it.Kind == FxStatus && it.onHero)
+	return it.Kind == FxCard || it.onHero
 }
 
 // Select switches the previewed effect and fires it immediately.
@@ -387,6 +395,19 @@ func (p *FxPreview) spawn() {
 		return
 	}
 	switch p.sel.Kind {
+	case FxTechnique:
+		d := config.Technique(p.sel.Key)
+		p.clearStage()
+		if d.TargetsHero() {
+			g.startTechniqueWard(d, m)
+			return
+		}
+		p.stageTargets(fxStatusDummy(), [][2]float64{{2.4, 0}})
+		if d.IsStrike() && len(g.world.Monsters) > 0 {
+			g.startTechniqueHit(d, g.world.Monsters[0])
+		} else {
+			g.startLoreVisual(d, g.techniqueVictims(fxHeroIdx, d))
+		}
 	case FxSpell:
 		id := spells.SpellID(p.sel.Key)
 		def, err := spells.GetSpellDefinitionByID(id)
@@ -464,8 +485,6 @@ func (p *FxPreview) spawn() {
 // sandbox holds their AI still and refreshes them on each preview loop.
 func (p *FxPreview) stageSpellTargets(def *config.SpellDefinitionConfig) {
 	p.clearStage()
-	g := p.g
-	ts := g.config.GetTileSize()
 	key := fxStatusDummy()
 	if def.Mechanic != nil && (def.Mechanic.Kind == config.MechanicTurnUndead || def.Mechanic.Kind == config.MechanicDestroyUndead) {
 		// Pick a real eligible recipient; a living dummy would make these
@@ -493,6 +512,12 @@ func (p *FxPreview) stageSpellTargets(def *config.SpellDefinitionConfig) {
 			offsets[i] = [2]float64{math.Cos(a) * d, math.Sin(a) * d}
 		}
 	}
+	p.stageTargets(key, offsets)
+}
+
+func (p *FxPreview) stageTargets(key string, offsets [][2]float64) {
+	g := p.g
+	ts := g.config.GetTileSize()
 	for _, offset := range offsets {
 		m := monster.NewMonster3DFromConfig(p.homeX+offset[0]*ts, p.homeY+offset[1]*ts, key, g.config)
 		if m == nil {
@@ -656,7 +681,7 @@ func (p *FxPreview) Step() {
 		interval = armedTicks + g.framesForSeconds(trapBurstSeconds+.125)
 	}
 	if p.tick >= interval {
-		if (p.sel.Kind == FxSpell || p.sel.Kind == FxWeapon || p.sel.Kind == FxFlask) && p.attackVisualsActive() {
+		if (p.sel.Kind == FxSpell || p.sel.Kind == FxWeapon || p.sel.Kind == FxFlask || p.sel.Kind == FxTechnique) && p.attackVisualsActive() {
 			return
 		}
 		p.tick = 0
@@ -731,6 +756,10 @@ func (p *FxPreview) drawCardStage(screen *ebiten.Image) {
 	drawFilledRect(screen, x, y, w, h, color.RGBA{30, 30, 50, 235})
 	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{150, 150, 190, 255})
 	ui := p.g.gameLoop.ui
+	if p.sel.Kind == FxTechnique {
+		p.g.gameLoop.renderer.drawTechniqueWard(screen, p.g.party.Members[fxHeroIdx], x, y, w, h)
+		return
+	}
 	if p.sel.Kind == FxStatus {
 		// Same painter and state derivation as the HUD's party card.
 		hero := p.g.party.Members[fxHeroIdx]

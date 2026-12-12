@@ -34,12 +34,14 @@ const (
 	zoneVisualFlame zoneVisualKind = iota
 	zoneVisualSteam
 	zoneVisualTrapFlame
+	zoneVisualLore
 )
 
 type zoneVisual struct {
 	kind               zoneVisualKind
 	x, y, maxDepth     float64
 	tileX, tileY, slot int
+	height, alpha      float64 // transient lore flames
 }
 
 // collectPersistentDamageZoneEffects puts every column in the same painter
@@ -165,6 +167,8 @@ func (r *Renderer) drawZoneVisual(screen *ebiten.Image, v zoneVisual) {
 	switch v.kind {
 	case zoneVisualFlame:
 		r.emitFlameColumn(screen, v.x, v.y, v.maxDepth)
+	case zoneVisualLore:
+		r.drawFirePlume(screen, v.x, v.y, .55, v.height, v.maxDepth, v.alpha, flameCoreColor, v.slot, 7, firePlumeBlaze)
 	case zoneVisualTrapFlame:
 		r.drawZonePlume(screen, v.x, v.y, .075, auraRiseFraction*trapFlameRiseMult, v.maxDepth, trapFlameBaseAlpha, flameCoreColor)
 	case zoneVisualSteam:

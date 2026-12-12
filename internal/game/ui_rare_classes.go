@@ -549,14 +549,8 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 // drawLoreRow is the Monster Lore row: the lore icon, its title and how many
 // of the book's pages c knows.
 func (ui *UISystem) drawLoreRow(screen *ebiten.Image, c *character.MMCharacter, r layoutRect, pages []*config.TechniqueDefinition, selected bool, action func()) {
-	known := 0
-	for _, d := range pages {
-		if c.KnowsPage(d) {
-			known++
-		}
-	}
 	lore := config.Lore()
-	ui.rareBookRowFrame(screen, r, lore.Title, uitext.Text("technique.lore_pages", known, len(pages)), selected, action)
+	ui.rareBookRowFrame(screen, r, lore.Title, uitext.Text("technique.lore_pages", c.KnownPages(), len(pages)), selected, action)
 	ui.rareBookIcon(screen, lore.Icon, rareBookRowParts(r).icon)
 }
 
@@ -610,13 +604,13 @@ func (ui *UISystem) drawLorePages(screen *ebiten.Image, c *character.MMCharacter
 	return loreDetail(detail, len(pages))
 }
 
-// loreSourceNames are the display names of page d's source monsters.
+// loreSourceNames lists page d's source monsters by name (JoinOr).
 func loreSourceNames(d *config.TechniqueDefinition) string {
 	names := make([]string, len(d.Page.Sources))
 	for i, key := range d.Page.Sources {
 		names[i] = monsterPkg.MonsterNameOf(key)
 	}
-	return strings.Join(names, uitext.Text("technique.page_source_separator"))
+	return character.JoinOr(names)
 }
 
 // loreSourceText is a known page's provenance: a starting sketch, or the
@@ -659,7 +653,11 @@ func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition,
 		anchor := strconv.Itoa(c.RareClass.Anchor.Clock.Frames / max(1, tps))
 		return joinEffect(uitext.Text("technique.return_reach"), uitext.Text("technique.anchor", uitext.Text("technique.seconds", anchor)))
 	case config.TechniqueStrike:
-		return strikeMagnitude(d.Strike, v(d.Power), v)
+		opening := d.Strike.Opening
+		if c != nil {
+			opening = c.StrikeOpening(d)
+		}
+		return strikeMagnitude(d.Strike, opening, v(d.Power), v)
 	case config.TechniqueStudy:
 		return joinEffect(uitext.Text("technique.study_power", v(d.Power)), uitext.Text("technique.seconds", v(d.Duration)), uitext.Text("technique.reach", config.NumberText(d.ReachTiles)))
 	case config.TechniquePredict:
@@ -710,17 +708,15 @@ func loreDamageMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition
 }
 
 // strikeMagnitude is a strike's effect line: its share of the weapon's normal
-// damage and what it does with the foe's opening, Weaken and a kill.
-func strikeMagnitude(rule *config.StrikeRule, power string, v func([4]int) string) string {
+// damage and what it does with the foe's opening (rule opening), Weaken and
+// a kill.
+func strikeMagnitude(rule *config.StrikeRule, opening, power string, v func([4]int) string) string {
 	parts := []string{uitext.Text("technique.strike_power", power)}
 	if rule.MissingHPPct != [4]int{} {
 		parts[0] += ", " + uitext.Text("technique.strike_missing_hp", v(rule.MissingHPPct))
 	}
-	switch rule.Opening {
-	case config.StrikeOpeningSpend:
-		parts = append(parts, uitext.Text("technique.strike_spend"))
-	case config.StrikeOpeningReopen:
-		parts = append(parts, uitext.Text("technique.strike_reopen"))
+	if opening != config.StrikeOpeningAny {
+		parts = append(parts, character.StrikeOpeningText(opening))
 	}
 	if rule.WeakenPct > 0 {
 		parts = append(parts, uitext.Text("technique.strike_weaken", rule.WeakenPct, rule.WeakenSeconds))
@@ -737,16 +733,6 @@ func tierLadder(values [4]int) string {
 		return strconv.Itoa(values[0])
 	}
 	return character.MasteryValues(values)
-}
-
-// tierValues evaluates one mastery-scaled value at every tier through the
-// same function the effect itself uses.
-func tierValues(at func(tier int) int) [4]int {
-	var out [4]int
-	for t := range out {
-		out[t] = at(t)
-	}
-	return out
 }
 
 // tierValueText is the hero's own tier, or with no hero (catalog cards,

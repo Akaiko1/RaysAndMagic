@@ -145,6 +145,9 @@ const (
 	worldAshlar
 	worldSlate
 	worldCrateBrace
+	worldLoreStrip
+	worldLoreBurst
+	worldLoreWave
 )
 
 // worldVolume reports the materials drawn as a volume seen through their
@@ -157,7 +160,7 @@ func worldVolume(material int) bool {
 // material culls its back faces.
 func worldTwoSided(material int) bool {
 	switch material {
-	case worldGlass, worldSand, worldGlow, worldEmber, worldPlume:
+	case worldGlass, worldSand, worldGlow, worldEmber, worldPlume, worldLoreWave:
 		return true
 	}
 	return false
@@ -344,6 +347,7 @@ func (r *Renderer) collectWorldModels() {
 	r.collectPropModels()
 	r.collectWallTorchModels()
 	r.collectGlacierModels()
+	r.collectLoreFronts()
 	r.collectSunPyres()
 	r.collectSolarFlares()
 	if len(m.faces) > 0 {
@@ -986,7 +990,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			// large enough to retain precision before the shader subtracts it.
 			vertex := weaponMaterialVertex(sx, sy, p.u*q*1024, p.v*q*1024, face.rgb, face.alpha*b.alpha)
 			vertex.Custom0, vertex.Custom1, vertex.Custom2, vertex.Custom3 = float32(shade), float32(spec), float32(q), float32(face.material)+.25
-			if face.material == worldSunPyre {
+			if face.material == worldSunPyre || face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldLoreWave {
 				vertex.Custom0 = float32(b.progress)
 			}
 			if face.material == worldPaper {
@@ -1010,6 +1014,11 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		}
 		if math.Max(float64(v[0].DstY), math.Max(float64(v[1].DstY), float64(v[2].DstY))) < 0 || math.Min(float64(v[0].DstY), math.Min(float64(v[1].DstY), float64(v[2].DstY))) > float64(b.r.game.worldHeight()) {
 			continue
+		}
+		// Paint the floor wash before any upright geometry, including
+		// its own flames. Wall clipping uses true per-pixel depth.
+		if face.material == worldLoreStrip || face.material == worldLoreBurst {
+			f.depth = math.Inf(1)
 		}
 		b.r.worldMesh.faces = append(b.r.worldMesh.faces, f)
 	}

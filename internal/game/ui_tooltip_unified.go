@@ -235,6 +235,10 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 		_, tierName := masteryTier(char, character.SkillOrcishFury)
 		dmg.AddDetail("Orcish Fury - %s: +%d", tierName, furyBonus)
 	}
+	if breakdown.FieldInk > 0 {
+		_, tierName := masteryTier(char, character.SkillFieldInk)
+		dmg.AddDetail("Field Ink - %s: +%d", tierName, breakdown.FieldInk)
+	}
 	if line := character.WeaponStrikeFormulaLine(def); line != "" {
 		dmg.AddDetail("%s", line)
 	}
@@ -467,7 +471,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	hero := char != nil
 	catalog := character.SpellFormulaTiers(formula.Formula)
 	catalogLadder := func(tiers [4]stats.Breakdown, pick func(stats.Breakdown) int) [4]int {
-		return tierValues(func(t int) int { return pick(tiers[t]) })
+		return character.MasteryTiers(func(t int) int { return pick(tiers[t]) })
 	}
 	baseOf := func(b stats.Breakdown) int { return b.Base }
 	totalOf := func(b stats.Breakdown) int { return b.Total }
@@ -644,7 +648,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	// Advanced summaries already include their authored effect duration.
 	if def.Mechanic == nil && len(def.DurationByMastery) > 0 {
 		// A resolved TB round spends config.CombatRoundSeconds of every timer.
-		seconds := tierValues(func(t int) int { return shown.DurationSeconds(t) })
+		seconds := character.MasteryTiers(func(t int) int { return shown.DurationSeconds(t) })
 		durationSection.Add("%s: %s", tierLabel(hero, "Duration", seconds), tierDurationText(hero, tier, seconds))
 	}
 
@@ -725,8 +729,8 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 			addShareDetails(&dmg, addDamageTotal(&dmg, "Total Damage", trapShares, def.Element, 0), gains)
 		} else {
 			// Catalog card: what the Trapper tier alone adds.
-			dmg.AddDetail("Trapper: +%s", tierLadder(tierValues(config.Skills().Trapper.DamagePerTier.At)))
-			dmg.Add("Total Damage: %s", tierLadder(tierValues(func(t int) int { return trapDamageAtTier(def, t) })))
+			dmg.AddDetail("Trapper: +%s", tierLadder(character.MasteryTiers(config.Skills().Trapper.DamagePerTier.At)))
+			dmg.Add("Total Damage: %s", tierLadder(character.MasteryTiers(func(t int) int { return trapDamageAtTier(def, t) })))
 		}
 		dmg.AddText(character.HitDamageTypeAoE(def.Element, trapShares, def.AoeRadiusTiles))
 	}
@@ -741,8 +745,8 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 		}
 		effect.AddDetail("Base %s: %s", c.name, config.DurationText(c.seconds))
 		if char == nil {
-			rounds := tierValues(func(t int) int { return trapControlRounds(c.seconds, t) })
-			secs := tierValues(func(t int) int { return rounds[t] * config.CombatRoundSeconds })
+			rounds := character.MasteryTiers(func(t int) int { return trapControlRounds(c.seconds, t) })
+			secs := character.MasteryTiers(func(t int) int { return rounds[t] * config.CombatRoundSeconds })
 			effect.Add("Total %s: %s", c.name, tierDurationText(false, 0, secs))
 			continue
 		}

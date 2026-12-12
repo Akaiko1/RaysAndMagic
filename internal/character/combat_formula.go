@@ -62,6 +62,7 @@ type WeaponBreakdown struct {
 	FlowingStaff int
 	ArmsMaster   int
 	OrcishFury   int
+	FieldInk     int
 }
 
 // WeaponDamageInDark evaluates a weapon hit; dark (night under an open sky,
@@ -82,7 +83,10 @@ func WeaponDamageInDark(def *config.WeaponDefinitionConfig, c *MMCharacter, dark
 		if c.HasSkill(SkillOrcishFury) {
 			out.OrcishFury = config.Skills().OrcishFury.Damage.At(c.SkillTier(SkillOrcishFury))
 		}
-		out.Total += out.ArmsMaster + out.OrcishFury
+		if tier, ok := c.WeaponSkillTier(SkillFieldInk, def); ok {
+			out.FieldInk = max(0, c.GetEffectiveIntellect()) * config.Skills().FieldInk.IntellectPct.At(tier) / 100
+		}
+		out.Total += out.ArmsMaster + out.OrcishFury + out.FieldInk
 		if c.HasChargedStaffAttack(def) {
 			out.FlowingStaff = out.Total * config.Skills().FlowingStaff.DamagePct.At(c.SkillTier(SkillFlowingStaff)) / 100
 			out.Total += out.FlowingStaff

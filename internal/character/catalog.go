@@ -206,6 +206,7 @@ var AllSkills = []SkillType{
 	SkillBallistics, SkillFieldMedicine, SkillDesignateTarget, SkillOverwatch,
 	SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding,
 	SkillKnifeWork, SkillFieldcraft,
+	SkillJewelersEye, SkillCrosscut, SkillSecondWind, SkillBestiary, SkillReadTheSigns, SkillFieldInk,
 }
 
 // Category groups a skill for display: "Weapon", "Armor", or "Misc".
@@ -227,11 +228,39 @@ func MasteryFlat(values [4]int) bool {
 
 // MasteryValues prints a value at every mastery tier: "a/b/c/d".
 func MasteryValues(values [4]int) string {
-	return fmt.Sprintf("%d/%d/%d/%d", values[0], values[1], values[2], values[3])
+	return masteryLadder(values, func(v int) string { return fmt.Sprint(v) })
+}
+
+// MasteryHalves prints half a value at every mastery tier: "1/1.5/2/2.5".
+func MasteryHalves(values [4]int) string {
+	return masteryLadder(values, func(v int) string { return config.NumberText(float64(v) / 2) })
+}
+
+// masteryLadder joins the text of each tier's value with "/".
+func masteryLadder(values [4]int, text func(int) string) string {
+	parts := make([]string, len(values))
+	for i, v := range values {
+		parts[i] = text(v)
+	}
+	return strings.Join(parts, "/")
+}
+
+// JoinOr lists names as "A", "A or B", "A, B or C".
+func JoinOr(names []string) string {
+	if n := len(names); n > 2 {
+		names = append([]string{strings.Join(names[:n-1], uitext.Text("reference.list_separator"))}, names[n-1])
+	}
+	return strings.Join(names, uitext.Text("reference.or_separator"))
+}
+
+// MasteryTiers evaluates one mastery-scaled value at every tier through the
+// same function the effect itself uses.
+func MasteryTiers(value func(tier int) int) [4]int {
+	return [4]int{value(0), value(1), value(2), value(3)}
 }
 
 func masteryProgression(value func(int) int) string {
-	return MasteryValues([4]int{value(0), value(1), value(2), value(3)})
+	return MasteryValues(MasteryTiers(value))
 }
 
 // MasteryReference keeps section identity independent of editable wording.
@@ -274,6 +303,8 @@ func (s SkillType) grandmasterDescription() string {
 		return uitext.Text("skill.iron_body_grandmaster", config.Skills().IronBody.GrandmasterDodgePct)
 	case SkillPathfinding:
 		return uitext.Text("skill.pathfinding_grandmaster")
+	case SkillTranslocation, SkillKnifeWork, SkillFieldcraft, SkillJewelersEye, SkillCrosscut, SkillSecondWind, SkillBestiary, SkillReadTheSigns, SkillFieldInk:
+		return rareSkillGrandmaster(s)
 	default:
 		return ""
 	}
@@ -281,7 +312,8 @@ func (s SkillType) grandmasterDescription() string {
 
 func (s SkillType) effectDescription() string {
 	switch s {
-	case SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding, SkillKnifeWork, SkillFieldcraft:
+	case SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding, SkillKnifeWork, SkillFieldcraft,
+		SkillJewelersEye, SkillCrosscut, SkillSecondWind, SkillBestiary, SkillReadTheSigns, SkillFieldInk:
 		return rareSkillDescription(s)
 	case SkillOverwatch:
 		return uitext.Text("skill.overwatch", masteryProgression(config.Skills().Overwatch.ChancePct.At), int(math.Round(100*config.Skills().Overwatch.AttackChanceScale)), config.Skills().Overwatch.ReadySeconds)

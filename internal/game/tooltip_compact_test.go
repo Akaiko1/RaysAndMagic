@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -141,6 +142,17 @@ func TestWeaponTooltipFullBreakdownListsOnlyActiveFactors(t *testing.T) {
 			char.Skills[character.SkillDualWielding] = &character.Skill{Mastery: mastery}
 		}
 	}
+	// Field Ink adds a share of effective Intellect to a staff's damage.
+	inkIntellect := 40
+	fieldInk := func(mastery character.SkillMastery) setupFunc {
+		return func(_ *CombatSystem, char *character.MMCharacter) {
+			char.Intellect = inkIntellect
+			char.Skills[character.SkillFieldInk] = &character.Skill{Mastery: mastery}
+		}
+	}
+	inkLine := func(tier string, mastery character.SkillMastery) string {
+		return fmt.Sprintf("Field Ink - %s: +%d", tier, inkIntellect*config.Skills().FieldInk.IntellectPct.At(int(mastery))/100)
+	}
 	tests := []struct {
 		name      string
 		weaponKey string
@@ -190,6 +202,9 @@ func TestWeaponTooltipFullBreakdownListsOnlyActiveFactors(t *testing.T) {
 		{name: "Fury Expert", weaponKey: "iron_sword", setup: fury(character.MasteryExpert), want: []string{"Orcish Fury - Expert: +5"}},
 		{name: "Fury Master", weaponKey: "iron_sword", setup: fury(character.MasteryMaster), want: []string{"Orcish Fury - Master: +7"}},
 		{name: "Fury Grandmaster", weaponKey: "iron_sword", setup: fury(character.MasteryGrandMaster), want: []string{"Orcish Fury - Grandmaster: +10"}},
+		{name: "Field Ink Expert", weaponKey: "oak_staff", setup: fieldInk(character.MasteryExpert), want: []string{inkLine("Expert", character.MasteryExpert)}},
+		{name: "Field Ink Grandmaster", weaponKey: "oak_staff", setup: fieldInk(character.MasteryGrandMaster), want: []string{inkLine("Grandmaster", character.MasteryGrandMaster)}},
+		{name: "Field Ink stays off other weapons", weaponKey: "iron_sword", setup: fieldInk(character.MasteryGrandMaster), absent: []string{"Field Ink -"}},
 		{
 			name: "Dual Wielding Novice has no cooldown bonus", weaponKey: "iron_sword",
 			setup: dualWielding(character.MasteryNovice), absent: []string{"Dual Wielding -"},

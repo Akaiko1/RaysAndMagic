@@ -203,7 +203,7 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 			label  string
 			ladder []int
 		}{{"Summon HP", def.SummonHPByMastery}, {"Summon Damage", def.SummonDamageByMastery}} {
-			if values := tierValues(func(t int) int { return masteryLadderValue(stat.ladder, t) }); values != ([4]int{}) {
+			if values := character.MasteryTiers(func(t int) int { return masteryLadderValue(stat.ladder, t) }); values != ([4]int{}) {
 				effects.Add("%s: %s", stat.label, tierValueText(hero, tier, values))
 			}
 		}
@@ -218,7 +218,7 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 	// Each magnitude interpolates its authored *_grandmaster cap by tier: the
 	// hero's own value, or every tier on a catalog card.
 	scaled := func(label, format string, base, gm int) {
-		values := tierValues(func(t int) int { return scaledMasteryValueAt(base, gm, t) })
+		values := character.MasteryTiers(func(t int) int { return scaledMasteryValueAt(base, gm, t) })
 		effects.Add("%s: "+format, tierLabel(hero, label, values), tierValueText(hero, tier, values))
 	}
 	if def.StatBonus > 0 {
@@ -235,7 +235,7 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 		scaled(target+" bonus", "+%s", def.OutgoingDamageBonus, def.OutgoingDamageBonusGrandmaster)
 	}
 	if def.IncomingDamageReduction > 0 {
-		values := tierValues(func(t int) int {
+		values := character.MasteryTiers(func(t int) int {
 			return scaledMasteryValueAt(def.IncomingDamageReduction, def.IncomingDamageReductionGrandmaster, t)
 		})
 		effects.Add("%s", uitext.Text("damage.flat_reduction_value", tierValueText(hero, tier, values)))

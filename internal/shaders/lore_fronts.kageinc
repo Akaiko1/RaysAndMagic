@@ -1,0 +1,56 @@
+// Across the cast (u) and distance from its origin (v), both normalized.
+// The nova closes at the seam: sample in a Cartesian frame, not raw angle.
+func loreFront(p vec2, t, mat float) vec4 {
+	u, v := p.x, p.y
+	x := u*2-1
+	d := vec2(x,v*5)
+	if mat==worldLoreBurst {
+		d = p*6
+		v = length(p)
+	} else if mat==worldLoreWave {
+		d = vec2(x*v*3,v*5)
+	}
+	warp := campNoiseSlice(d*1.65-vec2(t*1.6,t*3.5))-.5
+	n := campNoiseSlice(d*5.1+vec2(warp*1.74,-t*8.4))-.5
+	spray := campNoiseSlice(d*12.1+vec2(n*.9,-t*9))-.5
+	edge := (1-smoothstep(.963,1,v))*smoothstep(0,.13,v)
+	if mat!=worldLoreBurst { edge*=1-smoothstep(.87,1,abs(x)) }
+	if mat==worldLoreWave {
+		// An overturning crest pushes a lacy torn band of foam over
+		// darker green water; shallows stream back toward the caster.
+		q := min(1,t*1.48)-v
+		w := q+.043*warp+.015*n
+		lip := 1-smoothstep(.015,.056,abs(w))
+		flow := sin(d.y*7.5-t*33+warp*5+n*2+x*4)
+		curl := smoothstep(.23,1,flow)*smoothstep(.01,.17,q)
+		foam := smoothstep(.4,.94,lip+curl*.53+n*.56+warp*.37+spray*.53)
+		body := smoothstep(-.09,.018,w)*(1-smoothstep(.12,.60,w-.15*warp))
+		a := edge*(1-smoothstep(.67,1,t))*clamp(.86*body+.8*lip+foam*.38,0,1)
+		rgb := mix(vec3(.012,.10,.27),vec3(.02,.77,.78),clamp(.55+warp*.62+.18*flow+.36*lip,0,1))
+		rgb = mix(rgb,vec3(.82,1,.98),foam)
+		return vec4(rgb*a,a)
+	}
+	heat := float(0)
+	if mat==worldLoreStrip {
+		// A splitting seam, hot basalt plates and flame shearing outward.
+		path := abs(x-.29*warp-.14*n-.022*spray)
+		split := abs(path-.62*abs(sin(v*19+warp*1.84)))
+		vein := min(path,split+.044)
+		f := t-.26*v
+		wash := (1-smoothstep(.10,.69,f+.19*n))*smoothstep(-.05,.01,f)
+		heat = wash*(.36+.78*warp+.46*n+.43*(1-path)+.78*exp(-vein*14)+.20*spray)
+		edge*=wash
+	} else {
+		// Unequal sunburst lobes; break the advancing front into embers.
+		a := atan2(p.y,p.x)
+		petal := sin(9*a+v*4+2*warp)*.5+.31*sin(15*a+v*3)
+		q := t*1.85-v+.12*petal+.18*warp+.06*n
+		edge*=smoothstep(-.13,.025,q)*(1-smoothstep(.14,.79,q))
+		heat = .29+.69*exp(-abs(q-.06)*4)+warp*.78+n*.61+petal*.12+.3*spray
+	}
+	rgb := mix(vec3(.24,.018,.015),vec3(1,.20,.008),smoothstep(.05,.58,heat))
+	rgb = mix(rgb,vec3(1,.83,.10),smoothstep(.52,1,heat))
+	rgb = mix(rgb,vec3(1,1,.85),smoothstep(1,1.32,heat))
+	a := edge*clamp(.34+.96*heat,0,1)
+	return vec4(rgb*a,a)
+}

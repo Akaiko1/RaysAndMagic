@@ -7,6 +7,7 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	monsterPkg "ugataima/internal/monster"
 )
 
@@ -86,16 +87,21 @@ func (g *MMGame) useSageTechnique(idx int, c *character.MMCharacter, d *config.T
 		t.hero.RareClass.Notes = character.LoreNotes{Key: d.Key, From: relicActorID(c), Target: foe.ID, Charges: config.TierValue(d.Power, tier)}
 		g.AddCombatMessage(uitext.Text("combat.notes", c.Name, t.hero.Name, foe.Name))
 	case config.TechniqueWard:
+		g.startTechniqueWard(d, t.hero)
 		t.hero.RareClass.Ward = character.WardPool{Key: d.Key, Absorb: loreAmount(c, d, tier)}
 		t.hero.RareClass.Ward.Clock.Arm(config.TierValue(d.Duration, tier), tps)
 		g.AddCombatMessage(uitext.Text("combat.ward", t.hero.Name, d.Name, t.hero.RareClass.Ward.Absorb))
 	default:
-		g.combat.landLoreHits(c, d, tier, g.techniqueVictims(idx, d))
+		victims := g.techniqueVictims(idx, d)
+		g.startLoreVisual(d, victims)
+		g.combat.landLoreHits(c, d, tier, victims)
 	}
 }
 
 // studyFoe: c studies foe m. The mark replaces c's last study and closes
-// the notes shared from it; m's page is recorded when c's book holds it.
+// the notes shared from it; at Grandmaster Fieldcraft every other living hero
+// gets notes of the new study (Open Lecture). m's page is recorded when c's
+// book holds it.
 func (g *MMGame) studyFoe(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, m *monsterPkg.Monster3D) {
 	c.RareClass.Study.Set(m.ID, config.TierValue(d.Power, tier), config.TierValue(d.Duration, tier), g.config.GetTPS())
 	id := relicActorID(c)
@@ -103,6 +109,14 @@ func (g *MMGame) studyFoe(c *character.MMCharacter, d *config.TechniqueDefinitio
 		if h != nil && h.RareClass.Notes.From == id {
 			h.RareClass.Notes = character.LoreNotes{}
 		}
+	}
+	if notes := c.BookTechniqueOfKind(config.TechniqueNotes); notes != nil && c.SkillTier(character.SkillFieldcraft) >= int(character.MasteryGrandMaster) {
+		for _, h := range g.party.Members {
+			if h != nil && h != c && h.IsLiving() {
+				h.RareClass.Notes = character.LoreNotes{Key: notes.Key, From: id, Target: m.ID, Charges: config.Skills().Fieldcraft.GrandmasterLectureCharges}
+			}
+		}
+		g.AddCombatMessage(uitext.Text("combat.open_lecture", c.Name, m.Name))
 	}
 	page := config.LorePageFrom(m.Key)
 	switch {
@@ -113,6 +127,22 @@ func (g *MMGame) studyFoe(c *character.MMCharacter, d *config.TechniqueDefinitio
 	default:
 		g.AddCombatMessage(uitext.Text("combat.study_known_page", c.Name, m.Name, page.Name))
 	}
+}
+
+// quickSketch: at Grandmaster Field Ink, a hero who can act and studies no
+// foe studies the survivor of her direct hit, free (her book's study at her
+// rank). The hit that sketches gains nothing from it.
+func (g *MMGame) quickSketch(m *monsterPkg.Monster3D, landed partyMonsterAttack) {
+	tier, ok := landed.weaponSkillTier(character.SkillFieldInk)
+	c := landed.Attacker
+	if !ok || tier < int(character.MasteryGrandMaster) || !m.IsAlive() || !c.CanUseCombatAction() || !g.isPartyMember(c) || g.studiedFoe(c) != nil {
+		return
+	}
+	d := ownedTechnique(c, func(d *config.TechniqueDefinition) bool { return d.Kind == config.TechniqueStudy })
+	if d == nil || g.techniqueTargetRefusal(c, d, techniqueTarget{foe: m}) != "" {
+		return
+	}
+	g.studyFoe(c, d, c.TechniqueTier(), m)
 }
 
 // studiedFoe is the living foe of c's study in this world; nil for none.
@@ -159,14 +189,23 @@ func (g *MMGame) techniqueVictims(idx int, d *config.TechniqueDefinition) []*mon
 }
 
 // landLoreHits lands damaging technique d of hero c on its victims, one
-// packet for all, and its riders on each foe it hurt.
+// packet for all (in another school on her studied foe: loreSchool), and its
+// riders on each foe it hurt.
 func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, victims []*monsterPkg.Monster3D) {
-	attack := cs.newPartyMonsterAttack(loreAmount(c, d, tier), 0, d.Damage.School, 0, nil, d.Name, false, false, false)
-	attack.byHero(c)
-	blow := partyBlow{attack: attack, name: d.Name, school: attack.Packet.primarySchool(), kind: damageLogHit}
+	amount := loreAmount(c, d, tier)
+	blowIn := func(school string) partyBlow {
+		attack := cs.newPartyMonsterAttack(amount, 0, school, 0, nil, d.Name, false, false, false)
+		attack.byHero(c)
+		return partyBlow{attack: attack, name: d.Name, school: attack.Packet.primarySchool(), kind: damageLogHit}
+	}
+	blow := blowIn(d.Damage.School)
 	tps := cs.game.config.GetTPS()
 	for _, m := range victims {
-		hit, ok := cs.landPartyHit(m, blow)
+		b := blow
+		if school := loreSchool(c, d, m); school != d.Damage.School {
+			b = blowIn(school)
+		}
+		hit, ok := cs.landPartyHit(m, b)
 		if !ok || hit.Total() <= 0 || !m.IsAlive() {
 			continue
 		}
@@ -175,6 +214,35 @@ func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.Techniq
 		}
 		slowMonster(m, config.TierValue(d.Damage.SlowPct, tier), d.Damage.SlowSeconds, tps)
 	}
+}
+
+// loreSchool is the school page d of hero c strikes foe m in. At Grandmaster
+// Bestiary an elemental page on her own studied foe takes the least-resisted
+// element among the elemental damaging pages she knows; a tie, or a foe
+// immune to the page's own element, keeps that element.
+func loreSchool(c *character.MMCharacter, d *config.TechniqueDefinition, m *monsterPkg.Monster3D) string {
+	school := d.Damage.School
+	if !loreElemental(d) || c.SkillTier(character.SkillBestiary) < int(character.MasteryGrandMaster) || !c.RareClass.Study.On(m.ID) {
+		return school
+	}
+	resist := func(s string) int { return m.Resistances[convertToMonsterDamageType(s)] }
+	best := resist(school)
+	if damagecalc.Immune(best, 0) {
+		return school
+	}
+	for _, p := range config.BookTechniques(c.Class.Key()) {
+		if loreElemental(p) && c.KnowsPage(p) {
+			if r := resist(p.Damage.School); r < best {
+				best, school = r, p.Damage.School
+			}
+		}
+	}
+	return school
+}
+
+// loreElemental: d is a damaging page of a school other than physical.
+func loreElemental(d *config.TechniqueDefinition) bool {
+	return d.IsPage() && d.Damage != nil && normalizeDamageTypeStr(d.Damage.School) != monsterPkg.DamagePhysical.String()
 }
 
 // studyMultiplier is what a study adds to attack's normal damage on target:
@@ -231,6 +299,21 @@ func (g *MMGame) dropLostFoeMarks() {
 			r.Notes = character.LoreNotes{}
 		}
 	}
+}
+
+// signsRead is Read the Signs on monster m: the strongest cut of a hero who
+// can act and studies m, and whether one of them reads it at Grandmaster
+// (Forewarning).
+func (g *MMGame) signsRead(m *monsterPkg.Monster3D) (cut int, forewarned bool) {
+	for _, c := range g.party.Members {
+		if c == nil || !c.HasSkill(character.SkillReadTheSigns) || !c.CanUseCombatAction() || !c.RareClass.Study.On(m.ID) {
+			continue
+		}
+		tier := c.SkillTier(character.SkillReadTheSigns)
+		cut = max(cut, config.Skills().ReadTheSigns.DamageCutPct.At(tier))
+		forewarned = forewarned || tier >= int(character.MasteryGrandMaster)
+	}
+	return cut, forewarned
 }
 
 // predictionOn is the strongest live prediction on m, 0 for none.

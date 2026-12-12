@@ -2551,6 +2551,7 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 	_ = r.ensureWeaponMaterialShaders()
 	_, _ = statusGlyphProgram()
 	_ = r.ensureWorldMaterial()
+	_ = compileShader(&r.actorSpell.shader, "actor_spell.kage")
 	_, _ = r.game.ensureSkyShader()
 	p.stats.uploadImages = len(p.uploads)
 	if !r.auraCurtainWarmed || !r.weaponMaterialWarmed || !r.statusGlyphsWarmed || !r.worldMesh.warmed || p.shaderStickerMips != nil && p.shaderCoreMips != nil {

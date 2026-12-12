@@ -181,6 +181,18 @@ func TestAlchemyFamiliesMatchSkillText(t *testing.T) {
 	}
 }
 
+// A skill's weapon is a weapon category, or the boot names the file and the
+// key.
+func TestSkillWeaponsAreWeaponCategories(t *testing.T) {
+	if err := ValidateSkillWeapons(); err != nil {
+		t.Fatalf("shipped skills.yaml: %v", err)
+	}
+	loadSkillsVariant(t, "field_ink:\n  weapon: staff\n", "field_ink:\n  weapon: quill\n")
+	if err := ValidateSkillWeapons(); err == nil || !strings.Contains(err.Error(), "field_ink.weapon") || !strings.Contains(err.Error(), config.SkillsPath) {
+		t.Fatalf("err = %v, want one naming %s and field_ink.weapon", err, config.SkillsPath)
+	}
+}
+
 // Even a full Grandmaster discount leaves a paid action at 1 SP; a free one
 // stays free, and below Grandmaster the price is untouched.
 func TestMeditatedSPCostNeverFreesAPaidAction(t *testing.T) {
