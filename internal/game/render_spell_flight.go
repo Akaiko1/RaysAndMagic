@@ -1,9 +1,11 @@
 package game
 
 import (
-	"github.com/hajimehoshi/ebiten/v2"
 	"math"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Resolve presentation once, before selecting a renderer. Visual-only flights
@@ -50,7 +52,7 @@ func (r *Renderer) drawPrismaticTargetRay(dst *ebiten.Image, shot MagicProjectil
 		return
 	}
 	t := 1 - float64(shot.LifeTime)/float64(shot.VisualFrames)
-	alpha := smoothStep(t/.07) * (1 - smoothStep((t-.62)/.38))
+	alpha := mathutil.SmoothStep(t/.07) * (1 - mathutil.SmoothStep((t-.62)/.38))
 	nx, ny := -dy/length, dx/length
 	// Broad radiance, with a perspective taper. The authored body size owns
 	// width; shader coefficients shape the luminous cross-section, not balance.

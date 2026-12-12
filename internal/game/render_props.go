@@ -2,9 +2,12 @@ package game
 
 import (
 	"math"
+	"sync"
+	"sync/atomic"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 )
 
 type propPose struct {
@@ -84,112 +87,285 @@ func (g *MMGame) propUseProgress(npc *character.NPC) float64 {
 			p = math.Max(0, math.Min(1, float64(g.frameCount-(npc.PropUseStarted-1))/float64(g.config.GetTPS())/npc.PropModel.UseSeconds))
 		}
 	}
-	return p * p * (3 - 2*p)
+	return mathutil.SmoothStep(p)
 }
 
-// One posed triangle stream serves both drawing and ray picking. Cached
-// topology stays immutable; only rigid lid transforms and uniform scale vary.
+// One posed triangle stream serves both drawing and ray picking. A still
+// pose takes its faces from a cached tree; a moving one is posed afresh.
 func (pose propPose) eachFace(visit func(worldModelTriangle)) {
-	// Animation remains transient. Static endpoints reuse immutable transformed
-	// geometry across both rendering and picking, independent of camera motion.
-	if pose.progress != 0 && pose.progress != 1 {
-		pose.eachPosedFace(visit)
+	if faces, ok := pose.restFaces(); ok {
+		pose.faceTree(faces).eachFace(visit)
 		return
 	}
-	state := int(pose.progress)
-	key := [3]float64{pose.scale, pose.co, pose.si}
-	cached, ok := pose.model.staticPoses[state].Load(key)
-	if !ok {
-		var faces []worldModelTriangle
-		pose.eachPosedFace(func(f worldModelTriangle) { faces = append(faces, f) })
-		cached, _ = pose.model.staticPoses[state].LoadOrStore(key, faces)
+	pose.eachPosedFace(visit)
+}
+
+// eachFaceBackToFront visits the pose's faces and its flame's (eachFlameFace)
+// far to near as seen from eye (modelEye), the order the painter draws them
+// in; a still pose with a flame draws from the tree that holds both. While
+// parts move, their faces, far to near among themselves, pass through each
+// moving part's tree in turn, then the flame's, then the still faces' tree.
+func (pose propPose) eachFaceBackToFront(eye worldModelPoint, visit func(worldModelTriangle)) {
+	if faces, ok := pose.restFaces(); ok {
+		if faces == propTreeUnopened && pose.lit() {
+			faces = propTreeLit
+		}
+		pose.faceTree(faces).eachBackToFront(eye, visit)
+		return
 	}
-	for _, f := range cached.([]worldModelTriangle) {
-		visit(f)
+	var moving []worldModelTriangle
+	for i := range pose.model.parts {
+		move, ok := pose.partTransform(&pose.model.parts[i])
+		if !ok {
+			continue
+		}
+		// The part's tree holds it scaled, unturned, unmoved.
+		move.scale = 1
+		for k, f := range moving {
+			moving[k] = move.localFace(f)
+		}
+		var merged []worldModelTriangle
+		pose.faceTree(propTreePart+i).eachBackToFrontAmong(move.toLocal(eye), moving, func(f worldModelTriangle) {
+			merged = append(merged, move.face(f))
+		})
+		moving = merged
+	}
+	if pose.lit() {
+		var merged []worldModelTriangle
+		pose.faceTree(propTreeFlame).eachBackToFrontAmong(eye, moving, func(f worldModelTriangle) {
+			merged = append(merged, f)
+		})
+		moving = merged
+	}
+	pose.faceTree(propTreeBase).eachBackToFrontAmong(eye, moving, visit)
+}
+
+// A model's face trees, by whose faces they hold: every face in the
+// unopened or the spent pose, the faces that never move, the unopened pose's
+// with its flame (drawn while it burns), the flame's alone, or one part's.
+const (
+	propTreeUnopened = iota
+	propTreeSpent
+	propTreeBase
+	propTreeLit
+	propTreeFlame
+	propTreePart // plus the part's index
+)
+
+// propTreeKey names a face tree of a model. Pose trees hold their faces posed
+// (scaled and turned); a part's tree holds the part scaled in model axes, so
+// co and si stay zero.
+type propTreeKey struct {
+	faces         int
+	scale, co, si float64
+}
+
+// propTreeSlot builds its tree once; the tree is published atomically, so a
+// build can be watched from another goroutine without waiting on it.
+type propTreeSlot struct {
+	once sync.Once
+	tree atomic.Pointer[worldFaceTree]
+}
+
+// restFaces is the tree a still pose draws from: every pose of a model
+// without moving parts, and the unopened and spent poses of one with them.
+func (pose propPose) restFaces() (int, bool) {
+	switch {
+	case len(pose.model.parts) == 0 || pose.progress == 0:
+		return propTreeUnopened, true
+	case pose.progress == 1:
+		return propTreeSpent, true
+	}
+	return 0, false
+}
+
+// faceTrees lists every tree the pose can draw from.
+func (pose propPose) faceTrees() []int {
+	trees := []int{propTreeUnopened}
+	if len(pose.model.flame) > 0 {
+		trees = append(trees, propTreeLit)
+	}
+	if len(pose.model.parts) > 0 {
+		trees = append(trees, propTreeSpent, propTreeBase)
+		if len(pose.model.flame) > 0 {
+			trees = append(trees, propTreeFlame)
+		}
+		for i := range pose.model.parts {
+			trees = append(trees, propTreePart+i)
+		}
+	}
+	return trees
+}
+
+// faceTree is one of the pose's face trees, built on first use; a build
+// already running (prepareMapRenderPropTrees) is waited for.
+func (pose propPose) faceTree(faces int) *worldFaceTree {
+	key := propTreeKey{faces: faces, scale: pose.scale, co: pose.co, si: pose.si}
+	if faces >= propTreePart {
+		key.co, key.si = 0, 0
+	}
+	slot, ok := pose.model.trees.Load(key)
+	if !ok {
+		slot, _ = pose.model.trees.LoadOrStore(key, &propTreeSlot{})
+	}
+	s := slot.(*propTreeSlot)
+	s.once.Do(func() {
+		var list []worldModelTriangle
+		collect := func(f worldModelTriangle) { list = append(list, f) }
+		switch faces {
+		case propTreeUnopened, propTreeSpent:
+			still := pose
+			still.progress = float64(faces - propTreeUnopened)
+			still.eachPosedFace(collect)
+		case propTreeBase:
+			pose.eachPosedBaseFace(collect)
+		case propTreeLit, propTreeFlame:
+			still := pose
+			still.progress = 0
+			if faces == propTreeLit {
+				still.eachPosedFace(collect)
+			}
+			still.eachFlameFace(collect)
+		default:
+			size := propTransform{turn: propTurn(1, 0), scale: pose.scale}
+			for _, f := range pose.model.parts[faces-propTreePart].faces {
+				collect(size.face(f))
+			}
+		}
+		s.tree.Store(buildWorldFaceTree(list))
+	})
+	return s.tree.Load()
+}
+
+// modelEye is the camera in the units of a world model standing at x, y:
+// tiles about that point, with the eye's height.
+func (g *MMGame) modelEye(x, y float64) worldModelPoint {
+	ts := g.config.GetTileSize()
+	return worldModelPoint{(g.camera.X - x) / ts, (g.camera.Y - y) / ts, eyeHeightTiles}
+}
+
+// propTransform poses a model point: turned, scaled, then shifted.
+type propTransform struct {
+	turn  [3]worldModelPoint // rows of a rotation
+	scale float64
+	shift worldModelPoint
+}
+
+// propTurn is the turn about the vertical axis by the angle of cos co, sin si.
+func propTurn(co, si float64) [3]worldModelPoint {
+	return [3]worldModelPoint{{co, -si, 0}, {si, co, 0}, {0, 0, 1}}
+}
+
+func (t propTransform) vector(v worldModelPoint) worldModelPoint {
+	r := t.turn
+	return worldModelPoint{r[0].dot(v), r[1].dot(v), r[2].dot(v)}
+}
+
+func (t propTransform) point(p worldModelPoint) worldModelPoint {
+	q := t.vector(p)
+	return worldModelPoint{q.x*t.scale + t.shift.x, q.y*t.scale + t.shift.y, q.z*t.scale + t.shift.z}
+}
+
+// unturn is vector's inverse: the turn's transpose.
+func (t propTransform) unturn(v worldModelPoint) worldModelPoint {
+	r := t.turn
+	return propTransform{turn: [3]worldModelPoint{{r[0].x, r[1].x, r[2].x}, {r[0].y, r[1].y, r[2].y}, {r[0].z, r[1].z, r[2].z}}}.vector(v)
+}
+
+// toLocal takes a posed point back to model units.
+func (t propTransform) toLocal(p worldModelPoint) worldModelPoint {
+	return t.unturn(worldModelPoint{(p.x - t.shift.x) / t.scale, (p.y - t.shift.y) / t.scale, (p.z - t.shift.z) / t.scale})
+}
+
+// localFace takes a posed face back to model units.
+func (t propTransform) localFace(f worldModelTriangle) worldModelTriangle {
+	for i, p := range f.points {
+		f.points[i] = t.toLocal(p)
+	}
+	f.center = t.toLocal(f.center)
+	f.normal = t.unturn(f.normal)
+	return f
+}
+
+func (t propTransform) face(f worldModelTriangle) worldModelTriangle {
+	for i, p := range f.points {
+		f.points[i] = t.point(p)
+	}
+	f.center = t.point(f.center)
+	f.normal = t.vector(f.normal)
+	return f
+}
+
+func (pose propPose) eachPosedBaseFace(visit func(worldModelTriangle)) {
+	still := propTransform{turn: propTurn(pose.co, pose.si), scale: pose.scale}
+	for _, f := range pose.model.base {
+		visit(still.face(f))
 	}
 }
 
 func (pose propPose) eachPosedFace(visit func(worldModelTriangle)) {
-	emit := func(f worldModelTriangle) {
-		point := func(p worldModelPoint, normal bool) worldModelPoint {
-			p.x, p.y = p.x*pose.co-p.y*pose.si, p.x*pose.si+p.y*pose.co
-			if !normal {
-				p.x *= pose.scale
-				p.y *= pose.scale
-				p.z *= pose.scale
+	pose.eachPosedBaseFace(visit)
+	for i := range pose.model.parts {
+		part := &pose.model.parts[i]
+		if move, ok := pose.partTransform(part); ok {
+			for _, f := range part.faces {
+				visit(move.face(f))
 			}
-			return p
 		}
-		for i, p := range f.points {
-			f.points[i] = point(p, false)
+	}
+}
+
+// partTransform poses a moving part at the pose's progress; false once the
+// part has left the scene.
+func (pose propPose) partTransform(part *propPart) (propTransform, bool) {
+	angle, dx, dy, dz := 0.0, 0.0, 0.0, 0.0
+	if part.falling {
+		if pose.progress >= .9 {
+			return propTransform{}, false
 		}
-		f.center = point(f.center, false)
-		f.normal = point(f.normal, true)
-		visit(f)
+		t := math.Min(1, pose.progress/.82)
+		fall := mathutil.SmoothStep((t - .25) / .75)
+		angle = fall * .78
+		dy = -propCrateFall * mathutil.SmoothStep(t/.65)
+		// Slide across the short local Y axis, then tumble around X.
+		// Both lower lids move during the same opening interval.
+		floorCenter := part.size*(.5*math.Abs(math.Cos(angle))+.43*math.Abs(math.Sin(angle))) + .018
+		dz = -math.Min(part.pivot.z-floorCenter, .95*fall*fall)
+	} else {
+		t := pose.progress
+		slide := mathutil.SmoothStep(t / .35)
+		lean := mathutil.SmoothStep((t - .35) / .65)
+		angle = part.side * lean * math.Pi / 3
+		dx = part.side * (part.size*.5*slide + part.size*.5*math.Cos(angle)*lean)
+		finalZ := part.size*.5*math.Abs(math.Sin(angle)) + .027
+		dz = (finalZ - part.pivot.z) * lean
 	}
-	for _, f := range pose.model.base {
-		emit(f)
-	}
-	smooth := func(t float64) float64 { t = math.Max(0, math.Min(1, t)); return t * t * (3 - 2*t) }
-	for _, part := range pose.model.parts {
-		angle, dx, dy, dz := 0.0, 0.0, 0.0, 0.0
+	co, si := math.Cos(part.yaw), math.Sin(part.yaw)
+	ca, sa := math.Cos(angle), math.Sin(angle)
+	// Into the part's own axes, tumble, slide, and back; then the pose's turn.
+	turn := func(p worldModelPoint) worldModelPoint {
+		p.x, p.y = p.x*co+p.y*si, -p.x*si+p.y*co
 		if part.falling {
-			if pose.progress >= .9 {
-				continue
-			}
-			t := math.Min(1, pose.progress/.82)
-			fall := smooth((t - .25) / .75)
-			angle = fall * .78
-			dy = -propCrateFall * smooth(t/.65)
-			// Slide across the short local Y axis, then tumble around X.
-			// Both lower lids move during the same opening interval.
-			floorCenter := part.size*(.5*math.Abs(math.Cos(angle))+.43*math.Abs(math.Sin(angle))) + .018
-			dz = -math.Min(part.pivot.z-floorCenter, .95*fall*fall)
+			p.y, p.z = p.y*ca-p.z*sa, p.y*sa+p.z*ca
 		} else {
-			t := pose.progress
-			slide := smooth(t / .35)
-			lean := smooth((t - .35) / .65)
-			angle = part.side * lean * math.Pi / 3
-			dx = part.side * (part.size*.5*slide + part.size*.5*math.Cos(angle)*lean)
-			finalZ := part.size*.5*math.Abs(math.Sin(angle)) + .027
-			dz = (finalZ - part.pivot.z) * lean
+			p.x, p.z = p.x*ca+p.z*sa, -p.x*sa+p.z*ca
 		}
-		co, si := math.Cos(part.yaw), math.Sin(part.yaw)
-		ca, sa := math.Cos(angle), math.Sin(angle)
-		point := func(p worldModelPoint, normal bool) worldModelPoint {
-			if !normal {
-				p.x -= part.pivot.x
-				p.y -= part.pivot.y
-				p.z -= part.pivot.z
-			}
-			p.x, p.y = p.x*co+p.y*si, -p.x*si+p.y*co
-			if part.falling {
-				p.y, p.z = p.y*ca-p.z*sa, p.y*sa+p.z*ca
-			} else {
-				p.x, p.z = p.x*ca+p.z*sa, -p.x*sa+p.z*ca
-			}
-			if !normal {
-				p.x += dx
-				p.y += dy
-				p.z += dz
-			}
-			p.x, p.y = p.x*co-p.y*si, p.x*si+p.y*co
-			if !normal {
-				p.x += part.pivot.x
-				p.y += part.pivot.y
-				p.z += part.pivot.z
-			}
-			return p
-		}
-		for _, f := range part.faces {
-			for i, p := range f.points {
-				f.points[i] = point(p, false)
-			}
-			f.center = point(f.center, false)
-			f.normal = point(f.normal, true)
-			emit(f)
-		}
+		p.x, p.y = p.x*co-p.y*si, p.x*si+p.y*co
+		return propTransform{turn: propTurn(pose.co, pose.si), scale: 1}.vector(p)
 	}
+	columns := [3]worldModelPoint{turn(worldModelPoint{1, 0, 0}), turn(worldModelPoint{0, 1, 0}), turn(worldModelPoint{0, 0, 1})}
+	move := propTransform{scale: pose.scale}
+	move.turn = [3]worldModelPoint{
+		{columns[0].x, columns[1].x, columns[2].x},
+		{columns[0].y, columns[1].y, columns[2].y},
+		{columns[0].z, columns[1].z, columns[2].z},
+	}
+	// The pivot stays where it was, carried by the slide.
+	slide := worldModelPoint{dx*co - dy*si, dx*si + dy*co, dz}
+	rest := move.vector(part.pivot)
+	carried := propTransform{turn: propTurn(pose.co, pose.si), scale: 1}.vector(worldModelPoint{part.pivot.x + slide.x, part.pivot.y + slide.y, part.pivot.z + slide.z})
+	move.shift = worldModelPoint{(carried.x - rest.x) * pose.scale, (carried.y - rest.y) * pose.scale, (carried.z - rest.z) * pose.scale}
+	return move, true
 }
 
 // propOutsideView reports a prop none of whose points can project onto the
@@ -208,6 +384,7 @@ func (r *Renderer) collectPropModels() {
 		return
 	}
 	ts := g.config.GetTileSize()
+	overlapView := worldOverlapView{float32(g.worldWidth()), float32(g.worldHeight()), g.widePaniniProjection()}
 	for _, npc := range g.world.NPCs {
 		if !g.usesPropModel(npc) || g.npcAbsent(npc) {
 			continue
@@ -237,7 +414,17 @@ func (r *Renderer) collectPropModels() {
 		b := &r.worldMesh.builder
 		*b = worldModelBuilder{r: r, x: npc.X, y: npc.Y, ts: ts, alpha: 1,
 			origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0]}
-		pose.eachFace(func(f worldModelTriangle) {
+		if pose.lit() {
+			b.fireScale = pose.scale
+			b.fireSeed = auraHash(int(npc.X), int(npc.Y), 17, 31)
+		}
+		pose.eachFaceBackToFront(g.modelEye(npc.X, npc.Y), func(f worldModelTriangle) {
+			if worldVolume(f.material) {
+				// A tree holds its flame lit; it fades as the fire burns down.
+				f.alpha = pose.flameAlpha()
+				b.projectTriangle(&f)
+				return
+			}
 			if pose.model.charredWood && f.material == worldWood {
 				for i := range f.rgb {
 					f.rgb[i] = int(float64(f.rgb[i])*(1-pose.progress) + 32*pose.progress)
@@ -261,12 +448,6 @@ func (r *Renderer) collectPropModels() {
 			}
 			b.projectTriangle(&f)
 		})
-		if len(pose.model.flame) > 0 && pose.progress < 1 {
-			b.fireScale = pose.scale
-			b.fireSeed = auraHash(int(npc.X), int(npc.Y), 17, 31)
-
-			pose.eachFlameFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
-		}
 		// The hover rim outlines what the pointer picks: the body and its flame.
 		if last := len(r.worldMesh.faces); last > firstFace {
 			r.worldMesh.props = append(r.worldMesh.props, propFaceRange{npc: npc, first: firstFace, last: last})
@@ -278,13 +459,24 @@ func (r *Renderer) collectPropModels() {
 			}
 			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: front})
 		}
+		r.worldMesh.keepOverlapOrder(firstFace, len(r.worldMesh.faces), overlapView)
 	}
+}
+
+// lit reports a pose whose model has a flame still burning.
+func (pose propPose) lit() bool {
+	return len(pose.model.flame) > 0 && pose.progress < 1
+}
+
+// flameAlpha is how opaque the flame is: it fades as the fire burns down.
+func (pose propPose) flameAlpha() float64 {
+	return 1 - pose.progress
 }
 
 // Picking uses the same conservative volume as the flame shader. Clicking
 // a visible tongue remains an interaction with its campfire, not empty space.
 func (pose propPose) eachFlameFace(visit func(worldModelTriangle)) {
-	if pose.progress >= 1 {
+	if !pose.lit() {
 		return
 	}
 
@@ -295,7 +487,7 @@ func (pose propPose) eachFlameFace(visit func(worldModelTriangle)) {
 			f.uv[i] = [2]float64{p.x, p.y}
 		}
 		f.center = worldModelPoint{f.center.x * pose.scale, f.center.y * pose.scale, f.center.z * pose.scale}
-		f.alpha = 1 - pose.progress
+		f.alpha = pose.flameAlpha()
 		visit(f)
 	}
 }
@@ -311,7 +503,7 @@ func (g *MMGame) propModelHitTest(npc *character.NPC, x, y int) bool {
 	co, si := math.Cos(angle), math.Sin(angle)
 	lateral := (2*(float64(x)+.5)/float64(g.worldWidth()) - 1) * math.Tan(g.viewFOV()/2)
 	ray := worldModelPoint{co - si*lateral, si + co*lateral, (g.viewHorizon() - float64(y) - .5) / g.viewFocal()}
-	origin := worldModelPoint{(g.camera.X - npc.X) / ts, (g.camera.Y - npc.Y) / ts, .5}
+	origin := g.modelEye(npc.X, npc.Y)
 	nearest := math.Inf(1)
 	testFace := func(f worldModelTriangle) {
 		if t, ok := worldTriangleRay(origin, ray, f.points); ok && t < nearest {
@@ -331,28 +523,23 @@ func (g *MMGame) propModelHitTest(npc *character.NPC, x, y int) bool {
 }
 
 func worldTriangleRay(origin, ray worldModelPoint, p [3]worldModelPoint) (float64, bool) {
-	sub := func(a, b worldModelPoint) worldModelPoint { return worldModelPoint{a.x - b.x, a.y - b.y, a.z - b.z} }
-	cross := func(a, b worldModelPoint) worldModelPoint {
-		return worldModelPoint{a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x}
-	}
-	dot := func(a, b worldModelPoint) float64 { return a.x*b.x + a.y*b.y + a.z*b.z }
-	e1, e2 := sub(p[1], p[0]), sub(p[2], p[0])
-	h := cross(ray, e2)
-	det := dot(e1, h)
+	e1, e2 := p[1].minus(p[0]), p[2].minus(p[0])
+	h := ray.cross(e2)
+	det := e1.dot(h)
 	if math.Abs(det) < 1e-9 {
 		return 0, false
 	}
-	s := sub(origin, p[0])
-	u := dot(s, h) / det
+	s := origin.minus(p[0])
+	u := s.dot(h) / det
 	if u < 0 || u > 1 {
 		return 0, false
 	}
-	q := cross(s, e1)
-	v := dot(ray, q) / det
+	q := s.cross(e1)
+	v := ray.dot(q) / det
 	if v < 0 || u+v > 1 {
 		return 0, false
 	}
-	t := dot(e2, q) / det
+	t := e2.dot(q) / det
 	return t, t > 0
 }
 

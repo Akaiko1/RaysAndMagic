@@ -3,6 +3,7 @@ package game
 import (
 	"image"
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -23,7 +24,7 @@ func rangedTube(m *weaponMeshBuilder, s []rangedSection, col [3]int, material in
 		if l < 1e-8 {
 			dx, dy, l = 1, 0, 1
 		}
-		t := float64(k) * 2 * math.Pi / sides
+		t := mathutil.RingAngle(k, sides)
 		return [3]float64{s[i].p[0] - dy/l*s[i].width*math.Cos(t), s[i].p[1] + dx/l*s[i].width*math.Cos(t), s[i].p[2] + s[i].depth*math.Sin(t)}
 	}
 	for i := 1; i < len(s); i++ {
@@ -133,7 +134,7 @@ func buildOakHeldModel() []modelFace {
 	for i := 1; i < len(rings); i++ {
 		for j := 0; j < 7; j++ {
 			point := func(k, l int) [3]float64 {
-				a := float64(l) * 2 * math.Pi / 7
+				a := mathutil.RingAngle(l, 7)
 				return [3]float64{c[0] + rings[k].x, c[1] + rings[k].r*math.Cos(a), c[2] + rings[k].r*math.Sin(a)}
 			}
 			a, b, d, e := point(i-1, j), point(i-1, j+1), point(i, j), point(i, j+1)

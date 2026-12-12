@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"ugataima/internal/character"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -81,7 +82,7 @@ func (r *Renderer) drawElementalAttackGlyph(dst *ebiten.Image, fx elementalAttac
 	defer func() { r.weaponMaterialState = previous }()
 	if p < .25 {
 		for k := 0; k < 3; k++ {
-			a := float64(k)*2*math.Pi/3 - .4
+			a := mathutil.RingAngle(k, 3) - .4
 			rad := radius * (1 - .5*p/.25)
 			r.drawWeaponShard(dst, cx+math.Cos(a)*rad, cy+math.Sin(a)*rad, math.Max(2, radius*.09), rgb, .5+.5*p/.25, p, k*37, false)
 		}
@@ -112,7 +113,7 @@ func (r *Renderer) drawElementalAttackGlyph(dst *ebiten.Image, fx elementalAttac
 	r.drawSpellMaterialFade(dst, cx, cy, radius*(.55+.3*u), 0, 0, rgb, 1, 17, kind, fade*.82)
 
 	for k := 0; k < fx.Particles; k++ {
-		a := float64(k)*2*math.Pi/float64(fx.Particles) + .35
+		a := mathutil.RingAngle(k, fx.Particles) + .35
 		rad := radius * (.3 + 1.4*u)
 		r.drawWeaponShard(dst, cx+math.Cos(a)*rad, cy+math.Sin(a)*rad, math.Max(1.5, radius*.075), rgb, fade, u, k*37, false)
 	}

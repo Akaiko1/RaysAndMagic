@@ -69,12 +69,14 @@ func TestSchoolsOnlySpellStillScoresMastery(t *testing.T) {
 	def := spells.SpellDefinition{
 		ID: "schools_only_test", Name: "Schools Only", Schools: []string{"air", "earth"},
 		DurationByMastery: []int{100, 131, 157, 199}, ResistBuffSchool: "",
+		DamageBase: 10, // a formula with the regular mastery step
 	}
 	if def.School != "" {
 		t.Fatal("fixture: this test is about a spell with NO primary school")
 	}
 	config.GlobalSpells.Spells[string(def.ID)] = &config.SpellDefinitionConfig{
 		Name: def.Name, Schools: def.Schools, DurationByMastery: def.DurationByMastery,
+		DamageBase: def.DamageBase,
 	}
 	t.Cleanup(func() { delete(config.GlobalSpells.Spells, string(def.ID)) })
 
@@ -84,7 +86,7 @@ func TestSchoolsOnlySpellStillScoresMastery(t *testing.T) {
 
 	// Mastery bonus: +5 per tier, from the school the caster actually holds.
 	wantBonus := int(character.MasteryGrandMaster) * int(config.Skills().MagicMastery.EffectPerTier)
-	if got := cs.spellMasteryBonus(air, def.ID); got != wantBonus {
+	if got := character.SpellDamageBreakdown(def, air).Mastery; got != wantBonus {
 		t.Errorf("mastery bonus = %d, want %d", got, wantBonus)
 	}
 	// The held school selects the explicit, non-linear duration ladder.
@@ -93,15 +95,15 @@ func TestSchoolsOnlySpellStillScoresMastery(t *testing.T) {
 		t.Errorf("duration = %ds, want %ds", got, wantSeconds)
 	}
 	// GM true-damage split: an elemental holder converts the mastery part.
-	if parts := cs.spellDamageParts(def.ID, air, 100); parts.True <= 0 {
+	if parts := cs.spellHitParts(def, air); parts.True != wantBonus {
 		t.Errorf("GM Air caster got no true-damage split: %+v", parts)
 	}
 	// And a caster holding neither school still gets nothing.
 	none := &character.MMCharacter{MagicSchools: map[character.MagicSchoolID]*character.MagicSkill{}}
-	if got := cs.spellMasteryBonus(none, def.ID); got != 0 {
+	if got := character.SpellDamageBreakdown(def, none).Mastery; got != 0 {
 		t.Errorf("a caster holding neither school got bonus %d", got)
 	}
-	if parts := cs.spellDamageParts(def.ID, none, 100); parts.True != 0 {
+	if parts := cs.spellHitParts(def, none); parts.True != 0 {
 		t.Errorf("a caster holding neither school got a true split: %+v", parts)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"ugataima/internal/character"
+	"ugataima/internal/mathutil"
 )
 
 type propPart struct {
@@ -14,8 +15,8 @@ type propPart struct {
 	falling         bool
 }
 type propModel struct {
-	charredWood bool        // wood transitions to charcoal when this model is spent
-	staticPoses [2]sync.Map // unopened and spent poses, keyed by scale/yaw
+	charredWood bool     // wood transitions to charcoal when this model is spent
+	trees       sync.Map // face trees (*propTreeSlot) by propTreeKey
 	base        []worldModelTriangle
 	flame       []worldModelTriangle
 	parts       []propPart
@@ -80,7 +81,7 @@ func (b *worldModelBuilder) lathe(x, y float64, profile [][2]float64, col [3]int
 	}
 	first, last := profile[0], profile[len(profile)-1]
 	for i := 0; i < sides; i++ {
-		t, u := float64(i)*2*math.Pi/float64(sides), float64(i+1)*2*math.Pi/float64(sides)
+		t, u := mathutil.RingAngle(i, sides), mathutil.RingAngle(i+1, sides)
 		for k := 0; k+1 < len(profile); k++ {
 			b.quad(point(profile[k], t), point(profile[k], u), point(profile[k+1], u), point(profile[k+1], t), col, mat, 1)
 		}
@@ -104,13 +105,13 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 	}
 	n := math.Sqrt(ux*ux + uy*uy + uz*uz)
 	ux, uy, uz = ux/n, uy/n, uz/n
-	vx, vy, vz := dy*uz-dz*uy, dz*ux-dx*uz, dx*uy-dy*ux
+	v := worldModelPoint{dx, dy, dz}.cross(worldModelPoint{ux, uy, uz})
 	point := func(p worldModelPoint, angle float64) worldModelPoint {
 		co, si := radius*math.Cos(angle), radius*math.Sin(angle)
-		return worldModelPoint{p.x + ux*co + vx*si, p.y + uy*co + vy*si, p.z + uz*co + vz*si}
+		return worldModelPoint{p.x + ux*co + v.x*si, p.y + uy*co + v.y*si, p.z + uz*co + v.z*si}
 	}
 	for i := 0; i < sides; i++ {
-		t, u := float64(i)*2*math.Pi/float64(sides), float64(i+1)*2*math.Pi/float64(sides)
+		t, u := mathutil.RingAngle(i, sides), mathutil.RingAngle(i+1, sides)
 		p, q, r, s := point(a, t), point(a, u), point(c, u), point(c, t)
 		if worldFaceUV(mat) {
 			b.surfaceQuad([4]worldModelPoint{p, q, r, s}, unitFaceUV, col, mat)
@@ -165,13 +166,13 @@ func buildPropModel(spec character.NPCPropModel) *propModel {
 		m.height = 1
 		b.disc(0, 0, .43, .003, .018, [3]int{39, 34, 29}, worldStone)
 		for i := 0; i < 13; i++ {
-			a := float64(i) * math.Pi * 2 / 13
+			a := mathutil.RingAngle(i, 13)
 			r := .41 + .018*math.Sin(float64(i)*2.7)
 			b.propRock(r*math.Cos(a), r*math.Sin(a), .085+.015*math.Sin(float64(i)), .11+.02*math.Cos(a*3), float64(i), spec.Trim)
 		}
 		b.disc(0, 0, .27, .024, .016, [3]int{210, 53, 12}, worldEmber)
 		for i := 0; i < 5; i++ {
-			a := float64(i)*math.Pi/2.5 + .24
+			a := .24 + mathutil.RingAngle(i, 5)
 			co, si := math.Cos(a), math.Sin(a)
 			z := .09 + float64(i%2)*.08
 			b.cylinder(worldModelPoint{-.29 * co, -.29 * si, z}, worldModelPoint{.29 * co, .29 * si, z + .035}, .070, spec.Body, worldWood, 10)
@@ -209,7 +210,8 @@ func (b *worldModelBuilder) crateBrace(start, end worldModelPoint, nx, ny, size 
 	dx, dy, dz := end.x-start.x, end.y-start.y, end.z-start.z
 	scale := .052 * size / math.Sqrt(dx*dx+dy*dy+dz*dz)
 	// Across the brace, perpendicular to both its length and the wall normal.
-	wx, wy, wz := -ny*dz*scale, nx*dz*scale, (ny*dx-nx*dy)*scale
+	w := worldModelPoint{dx, dy, dz}.cross(worldModelPoint{nx, ny, 0})
+	wx, wy, wz := w.x*scale, w.y*scale, w.z*scale
 	section := func(p worldModelPoint) [3]worldModelPoint {
 		return [3]worldModelPoint{
 			{p.x - wx, p.y - wy, p.z - wz},
@@ -309,7 +311,7 @@ func (b *worldModelBuilder) propBox(x, y, z, rx, ry, h, angle float64, col [3]in
 
 func (b *worldModelBuilder) propRock(x, y, r, h, seed float64, col [3]int) {
 	point := func(i, level int) worldModelPoint {
-		a := float64(i)*math.Pi/4 + seed*.3
+		a := seed*.3 + mathutil.RingAngle(i, 8)
 		radius := r * (.86 + .14*math.Sin(float64(i)*3+seed))
 		z := .012
 		if level == 1 {
@@ -321,25 +323,24 @@ func (b *worldModelBuilder) propRock(x, y, r, h, seed float64, col [3]int) {
 		return worldModelPoint{x + radius*math.Cos(a), y + radius*math.Sin(a)*.82, z}
 	}
 	for i := 0; i < 8; i++ {
+		next := (i + 1) % 8
 		for level := 0; level < 2; level++ {
-			b.quad(point(i, level), point(i+1, level), point(i+1, level+1), point(i, level+1), col, worldStone, 1)
+			b.quad(point(i, level), point(next, level), point(next, level+1), point(i, level+1), col, worldStone, 1)
 		}
-		b.triangle(worldModelPoint{x, y, h + .02}, point(i, 2), point(i+1, 2), col, worldStone, 1)
+		b.triangle(worldModelPoint{x, y, h + .02}, point(i, 2), point(next, 2), col, worldStone, 1)
 	}
 }
 
+// rotatePropGeometry turns faces by yaw about the vertical line through x, y.
 func rotatePropGeometry(faces []worldModelTriangle, x, y, yaw float64) {
-	co, si := math.Cos(yaw), math.Sin(yaw)
-	point := func(p worldModelPoint) worldModelPoint {
-		p.x, p.y = x+(p.x-x)*co-(p.y-y)*si, y+(p.x-x)*si+(p.y-y)*co
-		return p
-	}
+	pivot := worldModelPoint{x, y, 0}
+	about := propTransform{turn: propTurn(math.Cos(yaw), math.Sin(yaw)), scale: 1, shift: pivot}
 	for i := range faces {
 		f := &faces[i]
 		for j, p := range f.points {
-			f.points[j] = point(p)
+			f.points[j] = p.minus(pivot)
 		}
-		f.center = point(f.center)
-		f.normal.x, f.normal.y = f.normal.x*co-f.normal.y*si, f.normal.x*si+f.normal.y*co
+		f.center = f.center.minus(pivot)
+		*f = about.face(*f)
 	}
 }

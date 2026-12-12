@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 )
 
@@ -46,21 +47,16 @@ func (g *MMGame) monsterHUDLift(depth, bottom, size, screenX float64) float64 {
 		if p.distance == 0 {
 			return 0
 		}
-		s := p.columnMagnification(screenX)
-		viewport, full = p.horizon+(viewport-p.horizon)/s, p.horizon+(full-p.horizon)/s
+		viewport, full = p.sourceRow(screenX, viewport), p.sourceRow(screenX, full)
 	}
 	covered := full - viewport
 	if covered <= 0 {
 		return 0
 	}
 	v := g.config.Graphics.View
-	smooth := func(t float64) float64 {
-		t = max(0, min(1, t))
-		return t * t * (3 - 2*t)
-	}
-	distanceFade := smooth((depth/g.config.GetTileSize() - v.LiftFadeTiles) / (v.LiftFullTiles - v.LiftFadeTiles))
+	distanceFade := mathutil.SmoothStep((depth/g.config.GetTileSize() - v.LiftFadeTiles) / (v.LiftFullTiles - v.LiftFadeTiles))
 	// Small actors fit fully; oversized actors smoothly retain their framing.
-	sizeFade := smooth((viewport - size) / covered)
+	sizeFade := mathutil.SmoothStep((viewport - size) / covered)
 	return min(covered, max(0, bottom-viewport)) * distanceFade * sizeFade
 }
 

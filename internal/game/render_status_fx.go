@@ -7,6 +7,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
 
@@ -385,8 +386,7 @@ func (c statusCanvas) drawHourglass(f float64) {
 	ph := math.Mod(f, period) / period
 	flow, turn := min(1, ph/.8), 0.0
 	if ph > .8 {
-		t := (ph - .8) / .2
-		turn = t * t * (3 - 2*t) * math.Pi
+		turn = mathutil.SmoothStep((ph-.8)/.2) * math.Pi
 	}
 	u := min(c.w, c.h)
 	c.paint(.86, .70, max(4.5, .079*u), max(6.5, .111*u), turn, flow, statusShapeHourglass, color.RGBA{255, 255, 255, 250})
@@ -488,7 +488,7 @@ func (c statusCanvas) build(v statusVisuals) {
 		// Stone chips circle the hero like a slowly closing shell.
 		stone := color.RGBA{181, 195, 203, 235}
 		for i := 0; i < 5; i++ {
-			a := f*1.44 + float64(i)*2*math.Pi/5
+			a := f*1.44 + mathutil.RingAngle(i, 5)
 			x, y := .5+math.Cos(a)*.44, .62+math.Sin(a)*.08
 			c.paint(x, y, .065*c.w, .085*c.h, 0, 0, statusShapeDiamond, stone)
 			c.stroke(x-.02, y-.025, x+.025, y-.045, .015, color.RGBA{239, 241, 226, 210})

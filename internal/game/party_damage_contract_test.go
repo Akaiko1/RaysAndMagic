@@ -196,7 +196,7 @@ func TestAuthoredSpellVictimBonusContract(t *testing.T) {
 		if def.DealsNoDamage || def.BindUndead || def.Pacify {
 			continue
 		}
-		if !def.IsProjectile && def.MortarRangeTiles <= 0 && def.ZoneRadiusTiles <= 0 && def.PartyAoeRadiusTiles <= 0 && !def.MapWide {
+		if !def.IsProjectile && def.MortarRangeTiles <= 0 && def.ZoneRadiusTiles <= 0 && !def.Nova() {
 			continue
 		}
 		for _, tb := range []bool{false, true} {
@@ -218,8 +218,8 @@ func TestAuthoredSpellVictimBonusContract(t *testing.T) {
 				case def.ZoneRadiusTiles > 0:
 					z := &PersistentDamageZone{SpellID: key, FieldID: 1, X: primary.X, Y: primary.Y, Radius: 2 * tile, FramesLeft: 60, TickDamage: normal, TrueTickDamage: trueDamage}
 					g.combat.damageZoneMonsters(key, []*PersistentDamageZone{z}, []*PersistentDamageZone{z})
-				case def.PartyAoeRadiusTiles > 0 || def.MapWide:
-					parts := g.combat.spellDamageParts(def.ID, ch, g.combat.CalculatePartyNovaDamage(def, ch))
+				case def.Nova():
+					parts := g.combat.spellHitParts(def, ch)
 					normal, trueDamage = parts.Normal, parts.True
 					if !g.combat.tryCastPartyNova(def, ch) {
 						t.Fatal("nova not handled")

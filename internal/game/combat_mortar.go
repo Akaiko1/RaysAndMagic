@@ -39,9 +39,7 @@ func (cs *CombatSystem) castMortarSpell(spellID spells.SpellID, spellDef spells.
 	landX := cs.game.camera.X + dirX*dist
 	landY := cs.game.camera.Y + dirY*dist
 
-	_, _, totalDamage := cs.CalculateSpellDamage(spellID, caster)
-	parts := cs.spellDamageParts(spellID, caster, totalDamage)
-	parts, isCrit := cs.rollSpellCritParts(spellID, caster, parts)
+	parts, isCrit := cs.spellHit(spellDef, caster)
 
 	// Flight time from the spell's authored projectile speed (validateSpellAuthoring
 	// guarantees a mortar spell has physics.speed_tiles > 0). The visual bolt

@@ -16,6 +16,33 @@ import (
 // floor. Individual faces join the scene painter, so actors and foliage retain
 // their silhouettes. The material clips each fragment against the wall depth.
 type worldModelPoint struct{ x, y, z float64 }
+
+// Model points share the volume meshes' vector arithmetic (cross3,
+// triangleNormal, triangleCenter) through vec and worldPointOf.
+func (p worldModelPoint) vec() [3]float64 { return [3]float64{p.x, p.y, p.z} }
+
+func worldPointOf(v [3]float64) worldModelPoint { return worldModelPoint{v[0], v[1], v[2]} }
+
+func (p worldModelPoint) minus(q worldModelPoint) worldModelPoint {
+	return worldModelPoint{p.x - q.x, p.y - q.y, p.z - q.z}
+}
+
+func (p worldModelPoint) dot(q worldModelPoint) float64 { return p.x*q.x + p.y*q.y + p.z*q.z }
+
+func (p worldModelPoint) cross(q worldModelPoint) worldModelPoint {
+	return worldPointOf(cross3(p.vec(), q.vec()))
+}
+
+// worldTriangleNormal is triangleNormal of model points.
+func worldTriangleNormal(a, b, c worldModelPoint) worldModelPoint {
+	return worldPointOf(triangleNormal(a.vec(), b.vec(), c.vec()))
+}
+
+// worldTriangleCenter is triangleCenter of model points.
+func worldTriangleCenter(a, b, c worldModelPoint) worldModelPoint {
+	return worldPointOf(triangleCenter(a.vec(), b.vec(), c.vec()))
+}
+
 type worldMeshFace struct {
 	vertices [3]ebiten.Vertex
 	depth    float64
@@ -41,10 +68,29 @@ type worldMeshRenderer struct {
 	// it its depth paints: painted is the painter depth of the last of the
 	// prop's faces drawn, rimmed how far the rim has followed them.
 	props []propFaceRange
-	hover struct {
+	// overlap is keepOverlapOrder's scratch.
+	overlap worldOverlapScratch
+	hover   struct {
 		first, last     int
 		painted, rimmed float64
 		pending         bool
+		// Under a view projection the hovered prop's faces are projected
+		// once a frame, for the scene and the rim's mask alike. projected
+		// holds them in painter order: face first+i is the rank[i]-th of
+		// them and stops at ends[rank[i]] in vertices and indices. queued
+		// is the run of them waiting to be drawn: ranks [from, to) and
+		// their indices, counted from the run's first vertex.
+		projected struct {
+			vertices []ebiten.Vertex
+			indices  []uint32
+		}
+		rank   []int
+		ends   [][2]int
+		ready  *paniniRasterizer // the projection they went through this frame
+		queued struct {
+			from, to int
+			indices  []uint32
+		}
 	}
 }
 
@@ -57,6 +103,7 @@ type propFaceRange struct {
 // hoverProp arms the rim of npc's prop model, if it drew one this frame.
 func (m *worldMeshRenderer) hoverProp(npc *character.NPC) {
 	m.hover.first, m.hover.last, m.hover.rimmed, m.hover.pending = 0, 0, math.Inf(1), false
+	m.hover.ready = nil
 	for _, p := range m.props {
 		if npc != nil && p.npc == npc {
 			m.hover.first, m.hover.last = p.first, p.last
@@ -99,6 +146,12 @@ const (
 	worldSlate
 	worldCrateBrace
 )
+
+// worldVolume reports the materials drawn as a volume seen through their
+// faces (flames): they hide nothing inside them.
+func worldVolume(material int) bool {
+	return material == worldFlame || material == worldTorchFlame
+}
 
 // worldTwoSided reports the materials drawn from both sides; every other
 // material culls its back faces.
@@ -285,7 +338,7 @@ func (r *Renderer) collectTrapModels() {
 func (r *Renderer) collectWorldModels() {
 	m := &r.worldMesh
 	m.faces = m.faces[:0]
-	m.order, m.nextFace = m.order[:0], 0
+	m.nextFace = 0
 	m.props, m.hover.first, m.hover.last, m.hover.pending = m.props[:0], 0, 0, false
 	r.collectTrapModels()
 	r.collectPropModels()
@@ -296,11 +349,17 @@ func (r *Renderer) collectWorldModels() {
 	if len(m.faces) > 0 {
 		r.prepareWorldMaterial()
 	}
+	m.sortFaces()
+}
+
+// sortFaces puts the faces' indices in paint order, far to near. Sort small
+// indices instead of thousands of full scene sprite records; equal-depth
+// faces retain their authored order deterministically.
+func (m *worldMeshRenderer) sortFaces() {
+	m.order = m.order[:0]
 	for i := range m.faces {
 		m.order = append(m.order, i)
 	}
-	// Sort small indices instead of thousands of full scene sprite records.
-	// Equal-depth faces retain their authored order deterministically.
 	slices.SortFunc(m.order, func(a, b int) int {
 		if c := comparePaintDepth(m.faces[a].depth, m.faces[b].depth); c != 0 {
 			return c
@@ -327,7 +386,7 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, depth float64) {
 		if !own {
 			r.drawPropModelHoverHalo(dst)
 		}
-		r.appendWorldFace(i)
+		r.appendWorldFace(dst, i)
 		m.nextFace++
 		if own {
 			m.hover.painted, m.hover.pending = m.faces[i].depth, true
@@ -360,22 +419,449 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 		}
 	}
 	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
+		if p := worldRaster(mask); p != nil {
+			m.projectHoveredFaces(p)
+			r.drawProjectedWorldFaces(mask, p, m.hover.projected.vertices, m.hover.projected.indices)
+			return
+		}
 		for i := m.hover.first; i < m.hover.last; i++ {
-			r.appendWorldFace(i)
+			r.appendWorldFace(mask, i)
 		}
 		r.flushWorldFaces(mask)
 	})
 }
 
-// Adjacent faces share one material submission without changing painter order.
-func (r *Renderer) appendWorldFace(index int) {
+// worldOverlapScratch is keepOverlapOrder's reusable storage: the faces'
+// screen triangles, and a grid of screen cells listing the faces placed in
+// each so far, nearest last.
+type worldOverlapScratch struct {
+	faces   []worldScreenTriangle
+	visible worldScreenPolygon // the part of the face being placed inside the view
+	cells   [][]worldOverlapEntry
+	near    []float64 // per cell, the nearest painter depth in it
+	seen    []uint32  // per face, the stamp of the last face tested against it
+	stamp   uint32
+}
+
+type worldScreenTriangle struct {
+	box    [4]float32 // left, top, right, bottom
+	corner [3][2]float32
+	normal [3][2]float32 // unit edge normals, pointing inside
+	flat   bool          // thinner than worldOverlapSlack: overlaps nothing
+}
+
+// worldScreenPolygon is a convex screen polygon: a triangle clipped by the
+// view's four edges.
+type worldScreenPolygon struct {
+	n      int
+	box    [4]float32 // left, top, right, bottom
+	corner [7][2]float32
+	normal [7][2]float32 // unit edge normals, pointing inside
+}
+
+type worldOverlapEntry struct {
+	depth float64
+	face  int32
+}
+
+// worldOverlapGridDivisor sets the grid at sqrt(faces)/divisor cells a side:
+// finer cells cost more cells per face, coarser ones more faces per cell.
+// Measured on the shipped prop models; an algorithm trade-off, not content.
+const worldOverlapGridDivisor = 2
+
+// worldOverlapSlack is how far, in pixels, one triangle may reach into
+// another and still only touch it: faces sharing an edge do not overlap.
+const worldOverlapSlack = 1e-3
+
+// worldOverlapView is the part of the perspective view where overlaps
+// count: columns [0, w], and over any run of columns the rows some column of
+// it shows on screen. Without Panini that is every row of [0, h]; Panini
+// moves rows near the centre column off the top and bottom of the screen.
+type worldOverlapView struct {
+	w, h       float32
+	projection paniniProjection
+}
+
+// rows is the band of perspective rows shown in some column of [left, right],
+// widened by paniniKnotError: the rasterizer's strip map places geometry up
+// to that far from the exact projection the band comes from (on views up to
+// 172 degrees; RENDERING.md says what wider ones keep).
+func (v *worldOverlapView) rows(left, right float32) (top, bottom float32) {
+	t, b := v.projection.sourceRows(float64(left), float64(right), float64(v.h))
+	if v.projection.distance == 0 {
+		return float32(t), float32(b)
+	}
+	return max(0, float32(t-paniniKnotError)), min(v.h, float32(b+paniniKnotError))
+}
+
+// shows reports whether the part of p inside t reaches a row its column
+// shows. Under Panini the rows shown dip toward the horizon at the centre
+// column, so two faces each shown at an end can overlap only off screen.
+// How far a point lies below the top row shown, and above the bottom one, is
+// convex in the point, so over a convex region each is largest at a corner:
+// the region reaches the shown rows iff a corner lies below the top row and
+// a corner above the bottom row (between those two it crosses the band).
+func (v *worldOverlapView) shows(t *worldScreenTriangle, p *worldScreenPolygon) bool {
+	if v.projection.distance == 0 {
+		return true
+	}
+	var a, b [10][2]float32
+	in, out := &a, &b
+	n := copy(in[:], p.corner[:p.n])
+	for k := range 3 {
+		inside := func(c [2]float32) float32 {
+			return t.normal[k][0]*(c[0]-t.corner[k][0]) + t.normal[k][1]*(c[1]-t.corner[k][1])
+		}
+		m := 0
+		for i := range n {
+			c, d := in[i], in[(i+1)%n]
+			dc, dd := inside(c), inside(d)
+			if dc >= 0 {
+				out[m], m = c, m+1
+			}
+			if (dc < 0 && dd > 0) || (dc > 0 && dd < 0) {
+				f := dc / (dc - dd)
+				out[m], m = [2]float32{c[0] + (d[0]-c[0])*f, c[1] + (d[1]-c[1])*f}, m+1
+			}
+		}
+		if m < 3 {
+			return true // overlaps found area float32 cannot cut out: keep the order
+		}
+		in, out, n = out, in, m
+	}
+	above, below := false, false
+	for _, c := range in[:n] {
+		top, bottom := v.rows(c[0], c[0])
+		above, below = above || c[1] >= top, below || c[1] <= bottom
+	}
+	return above && below
+}
+
+// keepOverlapOrder makes faces[first:last], listed in paint order, keep that
+// order wherever two of them overlap on screen: a face's painter depth drops
+// to the nearest depth among the earlier faces it overlaps inside the view.
+// The others keep their own depths, so sprites still sort among them by
+// position. The painter sorts every face by depth and keeps equal ones in
+// index order.
+func (m *worldMeshRenderer) keepOverlapOrder(first, last int, view worldOverlapView) {
+	n := last - first
+	if n < 2 {
+		return
+	}
+	s := &m.overlap
+	s.faces = s.faces[:0]
+	lo := [2]float32{float32(math.Inf(1)), float32(math.Inf(1))}
+	hi := [2]float32{float32(math.Inf(-1)), float32(math.Inf(-1))}
+	for i := first; i < last; i++ {
+		t := newWorldScreenTriangle(&m.faces[i].vertices)
+		s.faces = append(s.faces, t)
+		lo = [2]float32{min(lo[0], t.box[0]), min(lo[1], t.box[1])}
+		hi = [2]float32{max(hi[0], t.box[2]), max(hi[1], t.box[3])}
+	}
+	// A face cut at the camera plane reaches far off screen (projectTriangle);
+	// the cells cover only the view, and each face goes in by its part inside it.
+	lo = [2]float32{max(lo[0], 0), max(lo[1], 0)}
+	hi = [2]float32{min(hi[0], view.w), min(hi[1], view.h)}
+	g := max(1, min(64, int(math.Sqrt(float64(n)))/worldOverlapGridDivisor))
+	cw, ch := max(1e-3, (hi[0]-lo[0])/float32(g)), max(1e-3, (hi[1]-lo[1])/float32(g))
+	cell := func(v, origin, size float32) int { return min(g-1, max(0, int((v-origin)/size))) }
+	if cap(s.cells) < g*g {
+		s.cells, s.near = make([][]worldOverlapEntry, g*g), make([]float64, g*g)
+	}
+	s.cells, s.near = s.cells[:g*g], s.near[:g*g]
+	for c := range s.cells {
+		s.cells[c], s.near[c] = s.cells[c][:0], math.Inf(1)
+	}
+	if cap(s.seen) < n {
+		s.seen, s.stamp = make([]uint32, n), 0
+	}
+	s.seen = s.seen[:n]
+	for j := range n {
+		t := &s.faces[j]
+		if t.flat || !s.visible.clip(t, &view) {
+			continue
+		}
+		if s.stamp++; s.stamp == 0 {
+			clear(s.seen[:cap(s.seen)])
+			s.stamp = 1
+		}
+		v := &s.visible.box
+		x0, x1 := cell(v[0], lo[0], cw), cell(v[2], lo[0], cw)
+		y0, y1 := cell(v[1], lo[1], ch), cell(v[3], lo[1], ch)
+		face := &m.faces[first+j]
+		depth := face.depth
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				if s.near[y*g+x] >= depth {
+					continue
+				}
+				// Nearest first: the first overlap is the nearest in this cell.
+				list := s.cells[y*g+x]
+				for k := len(list) - 1; k >= 0 && list[k].depth < depth; k-- {
+					i := list[k].face
+					if s.seen[i] == s.stamp {
+						continue
+					}
+					s.seen[i] = s.stamp
+					if o := &s.faces[i]; o.meets(&s.visible.box) && o.overlaps(&s.visible) && view.shows(o, &s.visible) {
+						depth = list[k].depth
+						break
+					}
+				}
+			}
+		}
+		face.depth = depth
+		entry := worldOverlapEntry{depth, int32(j)}
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				c := y*g + x
+				list := append(s.cells[c], entry)
+				k := len(list) - 1
+				for ; k > 0 && list[k-1].depth < depth; k-- {
+					list[k] = list[k-1]
+				}
+				list[k] = entry
+				s.cells[c], s.near[c] = list, list[len(list)-1].depth
+			}
+		}
+	}
+}
+
+func newWorldScreenTriangle(v *[3]ebiten.Vertex) worldScreenTriangle {
+	t := worldScreenTriangle{
+		box:    [4]float32{min(v[0].DstX, v[1].DstX, v[2].DstX), min(v[0].DstY, v[1].DstY, v[2].DstY), max(v[0].DstX, v[1].DstX, v[2].DstX), max(v[0].DstY, v[1].DstY, v[2].DstY)},
+		corner: [3][2]float32{{v[0].DstX, v[0].DstY}, {v[1].DstX, v[1].DstY}, {v[2].DstX, v[2].DstY}},
+	}
+	c := &t.corner
+	area := (c[1][0]-c[0][0])*(c[2][1]-c[0][1]) - (c[2][0]-c[0][0])*(c[1][1]-c[0][1])
+	if worldScreenSliver(area, c[:]) {
+		t.flat = true
+		return t
+	}
+	sign := float32(1)
+	if area < 0 {
+		sign = -1
+	}
+	for k := range 3 {
+		ex, ey := c[(k+1)%3][0]-c[k][0], c[(k+1)%3][1]-c[k][1]
+		scale := sign / float32(math.Sqrt(float64(ex*ex+ey*ey)))
+		t.normal[k] = [2]float32{-ey * scale, ex * scale}
+	}
+	return t
+}
+
+// clip sets p to the part of t inside view and reports whether it has any
+// area. The rows come from the columns the face keeps once cut to the view's
+// sides.
+func (p *worldScreenPolygon) clip(t *worldScreenTriangle, view *worldOverlapView) bool {
+	w := view.w
+	if top, bottom := view.rows(max(0, t.box[0]), min(w, t.box[2])); t.box[0] >= 0 && t.box[2] <= w && t.box[1] >= top && t.box[3] <= bottom {
+		p.n, p.box = 3, t.box
+		copy(p.corner[:], t.corner[:])
+		copy(p.normal[:], t.normal[:])
+		return true
+	}
+	// In float64 a cut lands within a hair of its true place, so only corners
+	// that are one in fact merge, and a thin face keeps its true width until
+	// worldScreenSliver judges it.
+	var a, b [7][2]float64
+	in, out := &a, &b
+	n := 3
+	for i, c := range t.corner {
+		in[i] = [2]float64{float64(c[0]), float64(c[1])}
+	}
+	var top, bottom float64
+	for edge := range 4 {
+		if edge == 2 {
+			left, right := in[0][0], in[0][0]
+			for _, c := range in[1:n] {
+				left, right = min(left, c[0]), max(right, c[0])
+			}
+			t32, b32 := view.rows(float32(left), float32(right))
+			top, bottom = float64(t32), float64(b32)
+		}
+		// Signed distance inside the edge: left, right, top, bottom.
+		inside := func(c [2]float64) float64 {
+			return [4]float64{c[0], float64(w) - c[0], c[1] - top, bottom - c[1]}[edge]
+		}
+		line := [4]float64{0, float64(w), top, bottom}[edge]
+		m := 0
+		for i := range n {
+			a, b := in[i], in[(i+1)%n]
+			da, db := inside(a), inside(b)
+			if da >= 0 {
+				out[m], m = a, m+1
+			}
+			// Only a side crossing the edge is cut, and the cut lies on the
+			// edge exactly: a corner already on it stays the one corner there.
+			if (da < 0 && db > 0) || (da > 0 && db < 0) {
+				f := da / (da - db)
+				c := [2]float64{a[0] + (b[0]-a[0])*f, a[1] + (b[1]-a[1])*f}
+				c[edge/2] = line
+				out[m], m = c, m+1
+			}
+		}
+		n = 0
+		for _, c := range out[:m] {
+			if n == 0 || !worldScreenSame(c, in[n-1]) {
+				in[n], n = c, n+1
+			}
+		}
+		if n > 1 && worldScreenSame(in[n-1], in[0]) {
+			n--
+		}
+		if n < 3 {
+			return false
+		}
+	}
+	// Twice the area about the first corner.
+	area := 0.
+	o := in[0]
+	for i := range n {
+		a, b := in[i], in[(i+1)%n]
+		area += (a[0]-o[0])*(b[1]-o[1]) - (b[0]-o[0])*(a[1]-o[1])
+	}
+	if worldScreenSliver(area, in[:n]) {
+		return false
+	}
+	sign := 1.
+	if area < 0 {
+		sign = -1
+	}
+	p.n = n
+	p.box = [4]float32{float32(o[0]), float32(o[1]), float32(o[0]), float32(o[1])}
+	for k := range n {
+		c, d := in[k], in[(k+1)%n]
+		ex, ey := d[0]-c[0], d[1]-c[1]
+		scale := sign / math.Sqrt(ex*ex+ey*ey)
+		p.normal[k] = [2]float32{float32(-ey * scale), float32(ex * scale)}
+		p.corner[k] = [2]float32{float32(c[0]), float32(c[1])}
+		p.box = [4]float32{min(p.box[0], p.corner[k][0]), min(p.box[1], p.corner[k][1]), max(p.box[2], p.corner[k][0]), max(p.box[3], p.corner[k][1])}
+	}
+	return true
+}
+
+// worldClipMerge is how close, in pixels, two corners of a clipped face lie
+// to count as one: far above the error of a float64 cut at 4K, far below the
+// width worldScreenSliver lets a face keep (worldOverlapSlack).
+const worldClipMerge = 1e-6
+
+func worldScreenSame(a, b [2]float64) bool {
+	dx, dy := a[0]-b[0], a[1]-b[1]
+	return dx*dx+dy*dy <= worldClipMerge*worldClipMerge
+}
+
+// worldScreenSliver reports whether a convex polygon with these corners and
+// twice its signed area is no thicker than worldOverlapSlack across its
+// longest edge: whatever it crosses, it only touches.
+func worldScreenSliver[F float32 | float64](area F, corners [][2]F) bool {
+	longest := F(0)
+	for i, a := range corners {
+		b := corners[(i+1)%len(corners)]
+		longest = max(longest, (b[0]-a[0])*(b[0]-a[0])+(b[1]-a[1])*(b[1]-a[1]))
+	}
+	return area*area <= worldOverlapSlack*worldOverlapSlack*longest
+}
+
+// meets reports the triangle's screen bounds overlapping box.
+func (t *worldScreenTriangle) meets(box *[4]float32) bool {
+	return t.box[0] < box[2] && box[0] < t.box[2] && t.box[1] < box[3] && box[1] < t.box[3]
+}
+
+// overlaps reports the triangle and p sharing area: no edge of either
+// leaves the other wholly outside it.
+func (t *worldScreenTriangle) overlaps(p *worldScreenPolygon) bool {
+	for k := range 3 {
+		nx, ny := t.normal[k][0], t.normal[k][1]
+		ox, oy := t.corner[k][0], t.corner[k][1]
+		outside := true
+		for i := 0; outside && i < p.n; i++ {
+			outside = nx*(p.corner[i][0]-ox)+ny*(p.corner[i][1]-oy) <= worldOverlapSlack
+		}
+		if outside {
+			return false
+		}
+	}
+	c := &t.corner
+	for k := range p.n {
+		nx, ny := p.normal[k][0], p.normal[k][1]
+		ox, oy := p.corner[k][0], p.corner[k][1]
+		if nx*(c[0][0]-ox)+ny*(c[0][1]-oy) <= worldOverlapSlack &&
+			nx*(c[1][0]-ox)+ny*(c[1][1]-oy) <= worldOverlapSlack &&
+			nx*(c[2][0]-ox)+ny*(c[2][1]-oy) <= worldOverlapSlack {
+			return false
+		}
+	}
+	return true
+}
+
+// projectHoveredFaces projects the hovered prop's faces through p, once a frame.
+func (m *worldMeshRenderer) projectHoveredFaces(p *paniniRasterizer) {
+	h := &m.hover
+	if h.ready == p {
+		return
+	}
+	h.ready = p
+	vertices, indices := h.projected.vertices[:0], h.projected.indices[:0]
+	h.ends, h.rank = h.ends[:0], slices.Grow(h.rank[:0], h.last-h.first)[:h.last-h.first]
+	for _, i := range m.order {
+		if i < h.first || i >= h.last {
+			continue
+		}
+		h.rank[i-h.first] = len(h.ends)
+		vertices, indices = projectWorldTrianglesInto(p, m.faces[i].vertices[:], weaponTriangleIndices, vertices, indices)
+		h.ends = append(h.ends, [2]int{len(vertices), len(indices)})
+	}
+	h.projected.vertices, h.projected.indices = vertices, indices
+}
+
+// hoveredFaceStart is where the rank-th projected face starts in vertices and indices.
+func (m *worldMeshRenderer) hoveredFaceStart(rank int) [2]int {
+	if rank == 0 {
+		return [2]int{}
+	}
+	return m.hover.ends[rank-1]
+}
+
+// Adjacent faces share one material submission without changing painter
+// order. The hovered prop's faces queue as they were projected for its rim;
+// a run of them and a run of other faces are submitted apart.
+func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 	m := &r.worldMesh
+	h := &m.hover
+	if p := worldRaster(dst); p != nil && index >= h.first && index < h.last {
+		if len(m.indices) != 0 {
+			r.flushWorldFaces(dst)
+		}
+		m.projectHoveredFaces(p)
+		rank := h.rank[index-h.first]
+		if len(h.queued.indices) != 0 && rank != h.queued.to {
+			r.flushWorldFaces(dst)
+		}
+		if len(h.queued.indices) == 0 {
+			h.queued.from = rank
+		}
+		h.queued.to = rank + 1
+		base := uint32(m.hoveredFaceStart(h.queued.from)[0])
+		for _, v := range h.projected.indices[m.hoveredFaceStart(rank)[1]:h.ends[rank][1]] {
+			h.queued.indices = append(h.queued.indices, v-base)
+		}
+		return
+	}
+	if len(h.queued.indices) != 0 {
+		r.flushWorldFaces(dst)
+	}
 	base := uint16(len(m.vertices))
 	m.vertices = append(m.vertices, m.faces[index].vertices[:]...)
 	m.indices = append(m.indices, base, base+1, base+2)
 }
 func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	m := &r.worldMesh
+	if queued := &m.hover.queued; len(queued.indices) != 0 {
+		vertices := m.hover.projected.vertices[m.hoveredFaceStart(queued.from)[0]:m.hover.ends[queued.to-1][0]]
+		r.drawProjectedWorldFaces(dst, worldRaster(dst), vertices, queued.indices)
+		queued.indices = queued.indices[:0]
+	}
 	if len(m.indices) == 0 {
 		return
 	}
@@ -383,6 +869,15 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 		worldDrawTrianglesShader(dst, m.vertices, m.indices, m.shader, &m.opts)
 	}
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
+}
+
+// drawProjectedWorldFaces submits faces p has already projected.
+func (r *Renderer) drawProjectedWorldFaces(dst *ebiten.Image, p *paniniRasterizer, vertices []ebiten.Vertex, indices []uint32) {
+	if len(indices) == 0 || r.ensureWorldMaterial() != nil {
+		return
+	}
+	opts := worldShaderOptions(p, &r.worldMesh.opts)
+	dst.DrawTrianglesShader32(vertices, indices, r.worldMesh.shader, &opts)
 }
 
 // Static armed models cache tile-space topology, normals and material UVs.
@@ -399,6 +894,7 @@ type trapCachedModel struct {
 	accent    [3]int
 	triangles []worldModelTriangle
 }
+
 type worldModelBuilder struct {
 	triangles                     []worldModelTriangle
 	origin, axisX, axisY          [2]float64
@@ -411,14 +907,12 @@ type worldModelBuilder struct {
 type worldClipPoint struct{ x, z, height, u, v float64 }
 
 func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, material int, alpha float64) {
-	ux, uy, uz := c.x-a.x, c.y-a.y, c.z-a.z
-	vx, vy, vz := d.x-a.x, d.y-a.y, d.z-a.z
-	nx, ny, nz := uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
-	length := math.Sqrt(nx*nx + ny*ny + nz*nz)
+	n := worldTriangleNormal(a, c, d)
+	length := math.Sqrt(n.dot(n))
 	if length < 1e-10 {
 		return
 	}
-	nx, ny, nz = nx/length, ny/length, nz/length
+	nx, ny, nz := n.x/length, n.y/length, n.z/length
 	flameWidth, flameBottom, flameHeight := 0.0, 0.0, 0.0
 	if material == worldPlume {
 		flameBottom = math.Min(a.z, math.Min(c.z, d.z))
@@ -427,7 +921,7 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 			flameWidth = math.Max(flameWidth, math.Abs(-ny*p.x+nx*p.y))
 		}
 	}
-	face := worldModelTriangle{points: [3]worldModelPoint{a, c, d}, normal: worldModelPoint{nx, ny, nz}, center: worldModelPoint{(a.x + c.x + d.x) / 3, (a.y + c.y + d.y) / 3, (a.z + c.z + d.z) / 3}, rgb: rgb, material: material, alpha: alpha}
+	face := worldModelTriangle{points: [3]worldModelPoint{a, c, d}, normal: worldModelPoint{nx, ny, nz}, center: worldTriangleCenter(a, c, d), rgb: rgb, material: material, alpha: alpha}
 	for i, p := range face.points {
 		u, v := p.x, p.y
 		if math.Abs(nz) < .6 {
@@ -448,8 +942,8 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	nx, ny, nz := face.normal.x, face.normal.y, face.normal.z
 	mx, my, mz := face.center.x, face.center.y, face.center.z
-	cam := b.r.game.camera
-	ex, ey, ez := (cam.X-b.x)/b.ts-mx, (cam.Y-b.y)/b.ts-my, .5-mz
+	eye := b.r.game.modelEye(b.x, b.y)
+	ex, ey, ez := eye.x-mx, eye.y-my, eye.z-mz
 	facing := nx*ex + ny*ey + nz*ez
 	if facing < 0 && !worldTwoSided(face.material) {
 		return
@@ -487,7 +981,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		f := worldMeshFace{}
 		for j, p := range [3]worldClipPoint{clipped[0], clipped[k], clipped[k+1]} {
 			q := 1 / p.z
-			sx, sy := w*.5*(1+p.x*q), b.r.game.viewHorizon()+h*(.5*b.ts-p.height)*q
+			sx, sy := w*.5*(1+p.x*q), b.r.game.viewHorizon()+h*(eyeHeightTiles*b.ts-p.height)*q
 			// Pixel-unit shaders add the source atlas origin. Keep coordinates
 			// large enough to retain precision before the shader subtracts it.
 			vertex := weaponMaterialVertex(sx, sy, p.u*q*1024, p.v*q*1024, face.rgb, face.alpha*b.alpha)
@@ -498,13 +992,13 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			if face.material == worldPaper {
 				vertex.Custom0 = float32(math.Max(0, facing/eyeLength)) // how squarely the paper faces the eye
 			}
-			if face.material == worldFlame || face.material == worldTorchFlame {
+			if worldVolume(face.material) {
 				vertex.Custom0 = float32((p.height/b.ts - b.fireBase) * q)
 				vertex.Custom1 = float32(face.alpha)
 				vertex.Custom3 = float32(face.material) + .125 + float32(b.fireSeed)*.75
-				vertex.ColorR = float32((cam.X - b.x) / b.ts)
-				vertex.ColorG = float32((cam.Y - b.y) / b.ts)
-				vertex.ColorB = float32(.5 - b.fireBase)
+				vertex.ColorR = float32(eye.x)
+				vertex.ColorG = float32(eye.y)
+				vertex.ColorB = float32(eye.z - b.fireBase)
 				vertex.ColorA = float32(b.fireScale)
 			}
 			f.vertices[j] = vertex

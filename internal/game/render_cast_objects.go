@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -55,13 +56,13 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 	o.phase[0] = float32(t)
 	yaw, roll := -.28+math.Sin(t*math.Pi)*.36, 0.0
 	if model == castHourglass {
-		roll = math.Pi * (1 - smoothStep(t/.35))
+		roll = math.Pi * (1 - mathutil.SmoothStep(t/.35))
 		yaw = .23
 	}
 	ox, oy, w, h := r.castOverlayViewport(a)
 	if model == castWing {
 		// Shoulder and wrist close in sequence. Feather lengths stay fixed.
-		closed := smoothStep((t - .06) / .48)
+		closed := mathutil.SmoothStep((t - .06) / .48)
 		angle := -.78 * (1 - closed)
 		cr, sr := math.Cos(angle), math.Sin(angle)
 		cy, sy := math.Cos(.50*(1-closed)), math.Sin(.50*(1-closed))
@@ -82,7 +83,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 			// Each shoulder sits so the closed arcs share the almond's centre.
 			sx, sy0 := ox+w*.5-side*.02*scale, oy+h*.55+(drop-.80)*scale
 			r.drawCameraVolume(dst, sx, sy0, scale, alpha, pose, o.shader, &o.options, castObjectMeshes.get(arm, buildCastObject), [3]int{255, 255, 255}, 0, true)
-			wrist := -.55 * (1 - smoothStep((t-.16)/.44))
+			wrist := -.55 * (1 - mathutil.SmoothStep((t-.16)/.44))
 			cw, sw := math.Cos(wrist), math.Sin(wrist)
 			fold := pose
 			for axis := 0; axis < 3; axis++ {
@@ -165,7 +166,7 @@ func castFeather(m *weaponMeshBuilder, root, tip [2]float64, width, z, tipRound 
 	l := math.Hypot(dx, dy)
 	nx, ny := -dy/l, dx/l
 	vertex := func(u, side float64) ([3]float64, [3]float64) {
-		vane := smoothStep(u/.14) * (1 - .18*u)
+		vane := mathutil.SmoothStep(u/.14) * (1 - .18*u)
 		if u > .68 {
 			k := (u - .68) / .32
 			vane *= tipRound*math.Sqrt(math.Max(0, 1-k*k)) + (1-tipRound)*(1-k)
@@ -208,7 +209,7 @@ type castProfileRing struct{ y, width, depth float64 }
 func castProfile(m *weaponMeshBuilder, rings []castProfileRing, cx, cy float64, tint [3]int, material int) {
 	const sides = 32
 	point := func(r castProfileRing, i int) [3]float64 {
-		a := float64(i) * 2 * math.Pi / sides
+		a := mathutil.RingAngle(i, sides)
 		return [3]float64{cx + math.Cos(a)*r.width, cy + r.y, math.Sin(a) * r.depth}
 	}
 	for row := 1; row < len(rings); row++ {
@@ -253,7 +254,7 @@ var (
 func castCabochon(m *weaponMeshBuilder, x, y, z, rx, ry float64, tint [3]int) {
 	outline := make([][2]float64, 14)
 	for i := range outline {
-		a := float64(i) * 2 * math.Pi / float64(len(outline))
+		a := mathutil.RingAngle(i, len(outline))
 		outline[i] = [2]float64{x + math.Cos(a)*rx, y + math.Sin(a)*ry}
 	}
 	castPlate(m, outline, [3]float64{x, y, z}, math.Min(rx, ry)*.9, tint, castMatJewel)
@@ -294,9 +295,7 @@ func castShellPlate(m *weaponMeshBuilder, outline [][2]float64, surface func(x, 
 		return q
 	}
 	normal := func(a, b, c [3]float64) [3]float64 {
-		u := [3]float64{b[0] - a[0], b[1] - a[1], b[2] - a[2]}
-		v := [3]float64{c[0] - a[0], c[1] - a[1], c[2] - a[2]}
-		n := [3]float64{u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]}
+		n := triangleNormal(a, b, c)
 		if n[2] > 0 { // plates face the viewer (-z)
 			n = [3]float64{-n[0], -n[1], -n[2]}
 		}

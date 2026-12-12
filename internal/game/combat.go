@@ -3686,9 +3686,10 @@ func (cs *CombatSystem) CalculateCriticalChance(char *character.MMCharacter) int
 	return luck + cards + setBonus
 }
 
-// totalCriticalChance is the one clamped total used for a real critical roll
-// and a spell tooltip. Keeping the clamp here prevents the display and roll
-// from diverging when several universal crit bonuses exceed 100%.
+// totalCriticalChance is the one clamped crit total: baseCrit (a weapon's own
+// share, or 0 for a spell) plus the universal Luck, card and set bonuses,
+// clamped to [0, 100]. Rolls and tooltips read it, so they cannot diverge
+// when the bonuses pass 100%.
 func (cs *CombatSystem) totalCriticalChance(baseCrit int, char *character.MMCharacter) int {
 	total := baseCrit + cs.CalculateCriticalChance(char)
 	if total < 0 {
@@ -3700,19 +3701,20 @@ func (cs *CombatSystem) totalCriticalChance(baseCrit int, char *character.MMChar
 	return total
 }
 
-// RollCriticalChance returns whether an attack critically hits and the total crit chance used.
-// totalCrit = baseCrit + Luck-derived bonus, clamped to [0,100].
-func (cs *CombatSystem) RollCriticalChance(baseCrit int, chr *character.MMCharacter) (bool, int) {
-	total := cs.totalCriticalChance(baseCrit, chr)
-	roll := rand.Intn(100)
-	return roll < total, total
+// rollCriticalHit is the crit roll of a hit as it starts: it crits when a d100
+// roll falls under its chance in percent. Each caller resolves the chance
+// (the hero's total, a weapon's, or a boss's authored critical_chance) and
+// rolls here once. A designated victim's mark can still upgrade a plain
+// weapon hit at impact (applyPartyMonsterAttack), rolling its bonus against
+// what the launch roll left.
+func rollCriticalHit(chance int) bool {
+	return rand.Intn(100) < chance
 }
 
 // RollWeaponCriticalChance rolls a weapon crit using the same total chance shown in tooltips.
 func (cs *CombatSystem) RollWeaponCriticalChance(weapon items.Item, chr *character.MMCharacter) (bool, int) {
 	total := cs.CalculateWeaponCritChance(weapon, chr)
-	roll := rand.Intn(100)
-	return roll < total, total
+	return rollCriticalHit(total), total
 }
 
 // monsterImmuneToDisintegrate reports whether a monster ignores every
@@ -4270,16 +4272,11 @@ func (g *MMGame) schoolResistPct(char *character.MMCharacter, school string) int
 	return total
 }
 
-// mitigateCharacterDamageParts is the single party-member mitigation pipeline.
-// Both components carry one school and meet its resistance. Armor and flat
-// reductions apply only to Normal; True also lands through Perfect Dodge, which
-// is handled by monsterHitCharacter before this sink.
-func (cs *CombatSystem) mitigateCharacterDamageParts(parts damagecalc.Parts, damageTypeStr string, char *character.MMCharacter, ignoreArmor bool) damagecalc.Parts {
-	return cs.mitigateCharacterDamagePartsWithArmorPierce(parts, damageTypeStr, char, ignoreArmor, 0, false)
-}
-
-// mitigateCharacterDamagePartsWithArmorPierce adds a weapon's armor pierce and,
-// for a projectile, the physical projectile pierce (physicalProjectilePierces).
+// mitigateCharacterDamagePartsWithArmorPierce is the party-member mitigation
+// of a hit (mitigateCharacterParts) with a weapon's armor pierce and, for a
+// projectile, the physical projectile pierce (physicalProjectilePierces).
+// True damage also lands through Perfect Dodge, which monsterHitCharacter
+// handles before this sink.
 func (cs *CombatSystem) mitigateCharacterDamagePartsWithArmorPierce(
 	parts damagecalc.Parts,
 	damageTypeStr string,

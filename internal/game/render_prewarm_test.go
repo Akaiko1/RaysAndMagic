@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -77,6 +78,140 @@ func TestMapRenderPrewarmPipelinesReadyConsumer(t *testing.T) {
 				t.Fatal("completed pipeline failed to retain the ready source")
 			}
 		})
+	}
+}
+
+// A region's prop models get their face trees on the prewarm workers, one
+// set per model, scale and yaw, whether or not props draw in 3D (turning
+// them on then draws at once), and the region is published only once every
+// tree is built: the first frame beside the guild no longer builds one
+// (about 220 ms). That a cancelled region starts no further tree is
+// PrepareOrdered's contract (TestPrepareOrderedStartsNothingAfterCancel).
+func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
+	gl := loadingFixture(t)
+	r, g := gl.renderer, gl.game
+	if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	previous := g.config.PlayerProps3D
+	g.config.PlayerProps3D = &off
+	t.Cleanup(func() { g.config.PlayerProps3D = previous })
+	// A yaw no other test uses, dropped from the process-wide model cache
+	// before and after, so every run starts with no tree built.
+	ts := g.config.GetTileSize()
+	var spec character.NPCPropModel
+	var npc *character.NPC
+	for _, x := range []float64{1.5, 2.5} {
+		npc = spawnCrate(t, g, "pile_of_old_boxes", x*ts, 1.5*ts)
+		spec = *npc.PropModel
+		spec.YawDegrees = 41.234
+		npc.PropModel = &spec
+	}
+	propModelCache.Delete(spec)
+	t.Cleanup(func() { propModelCache.Delete(spec) })
+	keys := func(model *propModel) map[propTreeKey]bool {
+		built := map[propTreeKey]bool{}
+		model.trees.Range(func(key, slot any) bool {
+			built[key.(propTreeKey)] = slot.(*propTreeSlot).tree.Load() != nil
+			return true
+		})
+		return built
+	}
+	// hold starts the tree under key and keeps it building until release,
+	// which returns once the build has finished.
+	hold := func(model *propModel, key propTreeKey) (release func()) {
+		slot := &propTreeSlot{}
+		model.trees.Store(key, slot)
+		entered, done, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(finished)
+			slot.once.Do(func() {
+				close(entered)
+				<-done
+				slot.tree.Store(&worldFaceTree{})
+			})
+		}()
+		<-entered
+		return func() {
+			close(done)
+			<-finished
+		}
+	}
+
+	pose := g.propPose(npc)
+	pose.progress = 0
+	// The pile's trees: unopened, spent, the faces that never move, and one
+	// per crate.
+	want := map[propTreeKey]bool{}
+	for _, faces := range []int{propTreeUnopened, propTreeSpent, propTreeBase} {
+		want[propTreeKey{faces: faces, scale: pose.scale, co: pose.co, si: pose.si}] = true
+	}
+	for i := range 3 {
+		want[propTreeKey{faces: propTreePart + i, scale: pose.scale}] = true
+	}
+	if len(keys(pose.model)) != 0 {
+		t.Fatal("the fresh model already has trees")
+	}
+	// The last tree queued: the others build before it, whatever the workers.
+	release := hold(pose.model, propTreeKey{faces: propTreePart + 2, scale: pose.scale})
+
+	mapKey := currentMapKey()
+	delete(r.mapRenderResourcesByMap, mapKey)
+	r.mapRenderResourcePrewarmMapKeys = []string{mapKey}
+	t.Cleanup(r.resetMapRenderResourceResidency)
+	r.prewarmPendingMapRenderResources()
+	task := r.mapRenderResourcePrewarmActive
+	if task == nil {
+		t.Fatal("the region's prewarm did not start")
+	}
+	if len(task.plan.propPoses) != 1 || task.plan.propPoses[0].model != pose.model {
+		t.Fatalf("the plan lists %d prop poses, want the two piles' one", len(task.plan.propPoses))
+	}
+	pump := func(until func() bool) {
+		for deadline := time.Now().Add(30 * time.Second); !until() && time.Now().Before(deadline); {
+			r.prewarmPendingMapRenderResources()
+			runtime.Gosched()
+		}
+	}
+	others := func() bool {
+		n := 0
+		for _, built := range keys(pose.model) {
+			if built {
+				n++
+			}
+		}
+		return n == len(want)-1
+	}
+	pump(others)
+	if !others() {
+		t.Fatal("the other trees were not built while one was held")
+	}
+	// Pump until every other publication prerequisite holds, so the held
+	// tree is the region's last blocker.
+	onlyTrees := func() bool {
+		return task.steps != nil && !task.sourcesChanged && task.nextStep == len(task.steps) &&
+			len(task.waitingSteps) == 0 && len(task.standeeJobs) == 0 &&
+			task.spritesDone && task.skiesDone && task.spriteCommit == nil && task.skyCommit == nil &&
+			task.preparedStandees == nil && task.standeeCommit == nil
+	}
+	pump(onlyTrees)
+	if !onlyTrees() || task.preparedPropTrees == nil {
+		t.Fatal("setup: the held tree is not the region's last blocker")
+	}
+	for range 3 {
+		r.prewarmPendingMapRenderResources()
+	}
+	if r.mapRenderResourcePrewarmActive != task || task.state == mapRenderTaskPublished || r.mapRenderResourcesByMap[mapKey] != nil {
+		t.Fatal("the region was published before all its trees were built")
+	}
+	release()
+	pump(func() bool { return r.mapRenderResourcePrewarmActive == nil })
+	if task.state != mapRenderTaskPublished || r.mapRenderResourcesByMap[mapKey] == nil {
+		t.Fatal("the region was not published")
+	}
+	if got := keys(pose.model); !maps.Equal(got, want) {
+		t.Fatalf("trees %v, want %v all built", got, want)
 	}
 }
 

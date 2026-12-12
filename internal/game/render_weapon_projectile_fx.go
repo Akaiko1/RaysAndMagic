@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -136,7 +137,7 @@ func (r *Renderer) drawWeaponProjectileFxArenaRecurveHeadOn(screen *ebiten.Image
 	// Rear view of the enchanted arrow: loose feathers orbit its fletching.
 	gold, feather := [3]int{220, 166, 82}, [3]int{255, 238, 182}
 	for k := 0; k < 8; k++ {
-		angle := sec*9.6 + 2*math.Pi*float64(k)/8
+		angle := sec*9.6 + mathutil.RingAngle(k, 8)
 		radius := size * (0.75 + 0.38*float64(k%2))
 		r.weaponFxPlate(screen, cx+math.Cos(angle)*radius, cy+math.Sin(angle)*radius,
 			size*0.38, math.Max(2, size*0.1), angle, mixColor(gold, feather, float64(k%2)*0.5),
@@ -160,7 +161,7 @@ func (r *Renderer) drawWeaponProjectileFxClockPistolHeadOn(screen *ebiten.Image,
 	// The cog is seen face-on around the muzzle flash.
 	const teeth = 8
 	for i := 0; i < teeth; i++ {
-		angle := sec*33.6 + 2*math.Pi*float64(i)/teeth
+		angle := sec*33.6 + mathutil.RingAngle(i, teeth)
 		radius := size * 1.15
 		if i%2 == 0 {
 			radius *= 1.25
@@ -177,7 +178,7 @@ func (r *Renderer) drawWeaponProjectileFxDragonWingHeadOn(screen *ebiten.Image, 
 	beat := 0.62 + 0.28*math.Sin(sec*40.8)
 	wing, vein := [3]int{188, 226, 176}, [3]int{232, 250, 224}
 	for k := 0; k < 4; k++ {
-		angle := sec*3 + 2*math.Pi*float64(k)/4
+		angle := sec*3 + mathutil.RingAngle(k, 4)
 		rootX, rootY := cx+math.Cos(angle)*size*0.35, cy+math.Sin(angle)*size*0.35
 		tipX, tipY := cx+math.Cos(angle)*size*1.6*beat, cy+math.Sin(angle)*size*1.6*beat
 		r.weaponFxSegment(screen, rootX, rootY, tipX, tipY, math.Max(2.5, size*0.17), wing, 0.58*alpha, additiveGlowBlend)
@@ -190,7 +191,7 @@ func (r *Renderer) drawWeaponProjectileFxDragonNestHeadOn(screen *ebiten.Image, 
 	// The seeker head becomes a ring of inward-facing clutch hooks.
 	hunt, bone := [3]int{178, 208, 122}, dragonBone
 	for k := 0; k < 6; k++ {
-		angle := sec*4.8 + 2*math.Pi*float64(k)/6
+		angle := sec*4.8 + mathutil.RingAngle(k, 6)
 		outerX, outerY := cx+math.Cos(angle)*size*1.35, cy+math.Sin(angle)*size*1.35
 		innerX, innerY := cx+math.Cos(angle+0.45)*size*0.62, cy+math.Sin(angle+0.45)*size*0.62
 		r.weaponFxSegment(screen, outerX, outerY, innerX, innerY, math.Max(2.5, size*0.18), hunt, 0.65*alpha, additiveGlowBlend)
@@ -206,7 +207,7 @@ func (r *Renderer) drawWeaponProjectileFxTechSuppressorHeadOn(screen *ebiten.Ima
 		r.weaponFxHalo(screen, cx, cy, radius, radius, math.Max(1, size*.07), 0, techCyan, (.45-.1*float64(ring))*alpha)
 		spin := sec * 60 * (1 - 2*float64(ring))
 		for i := 0; i < 10; i++ {
-			angle := spin + 2*math.Pi*float64(i)/10
+			angle := spin + mathutil.RingAngle(i, 10)
 			r.weaponFxAccent(screen, cx+math.Cos(angle)*radius, cy+math.Sin(angle)*radius,
 				math.Max(2, size*(0.16-0.03*float64(ring))),
 				mixColor(techWhite, techCyan, 0.35+0.3*float64(ring)),
@@ -223,7 +224,7 @@ func (r *Renderer) drawWeaponProjectileFxTechLonglanceHeadOn(screen *ebiten.Imag
 	for ring := 0; ring < 2; ring++ {
 		radius := size * (0.8 + 0.55*float64(ring))
 		for i := 0; i < 12; i++ {
-			angle := 2 * math.Pi * float64(i) / 12
+			angle := mathutil.RingAngle(i, 12)
 			r.weaponFxAccent(screen, cx+math.Cos(angle)*radius, cy+math.Sin(angle)*radius,
 				math.Max(2, size*0.1), techCyan,
 				(0.5-0.16*float64(ring))*pulse*alpha, additiveGlowBlend)
@@ -245,7 +246,7 @@ func (r *Renderer) drawWeaponProjectileFxTechCompoundHeadOn(screen *ebiten.Image
 		radius := size * (0.82 + 0.5*float64(ring))
 		spin := sec * 26.4 * (1 - 2*float64(ring))
 		for k := 0; k < 10; k++ {
-			angle := spin + 2*math.Pi*float64(k)/10
+			angle := spin + mathutil.RingAngle(k, 10)
 			r.weaponFxPlate(screen, cx+math.Cos(angle)*radius, cy+math.Sin(angle)*radius,
 				size*0.3, math.Max(2, size*0.1), angle+math.Pi/2,
 				mixColor(alloy, techWhite, 0.4*float64(ring)),
@@ -259,7 +260,7 @@ func (r *Renderer) drawWeaponProjectileFxArenaRecurveIncoming(screen *ebiten.Ima
 	// A compact pressure crown surrounds the approaching arrowhead.
 	gold, white := [3]int{220, 166, 82}, [3]int{255, 238, 182}
 	for k := 0; k < 8; k++ {
-		angle := sec*9.6 + 2*math.Pi*float64(k)/8
+		angle := sec*9.6 + mathutil.RingAngle(k, 8)
 		inner := size * 0.68
 		outer := size * (1.05 + 0.12*float64(k%2))
 		r.weaponFxSegment(screen,
@@ -277,7 +278,7 @@ func (r *Renderer) drawWeaponProjectileFxDragonWingIncoming(screen *ebiten.Image
 	wing, vein := [3]int{188, 226, 176}, [3]int{232, 250, 224}
 	pulse := 0.82 + 0.14*math.Sin(sec*40.8)
 	for k := 0; k < 4; k++ {
-		angle := sec*3 + math.Pi/4 + 2*math.Pi*float64(k)/4
+		angle := sec*3 + math.Pi/4 + mathutil.RingAngle(k, 4)
 		inner := size * 0.72
 		outer := size * 1.25 * pulse
 		r.weaponFxSegment(screen,
@@ -296,7 +297,7 @@ func (r *Renderer) drawWeaponProjectileFxTechCompoundIncoming(screen *ebiten.Ima
 	alloy := [3]int{168, 196, 214}
 	spin := sec * 26.4
 	for k := 0; k < 12; k++ {
-		angle := spin + 2*math.Pi*float64(k)/12
+		angle := spin + mathutil.RingAngle(k, 12)
 		radius := size * 1.02
 		r.weaponFxPlate(screen, cx+math.Cos(angle)*radius, cy+math.Sin(angle)*radius,
 			size*0.24, math.Max(2, size*0.09), angle+math.Pi/2,
@@ -356,7 +357,7 @@ func (r *Renderer) drawWeaponProjectileFxArenaArbalest(screen *ebiten.Image, cx,
 		radius := size * (0.65 + 0.38*float64(ring))
 		r.weaponFxHalo(screen, cx, cy, radius, radius*.72, math.Max(1, size*.065), 0, steel, .55*alpha)
 		for i := 0; i < 6; i++ {
-			a := sec*19.2*(1+float64(ring)*0.25) + 2*math.Pi*float64(i)/6
+			a := sec*19.2*(1+float64(ring)*0.25) + mathutil.RingAngle(i, 6)
 			r.weaponFxAccent(screen, cx+math.Cos(a)*radius, cy+math.Sin(a)*radius*0.72,
 				math.Max(2, size*0.105), mixColor(steel, spark, float64(ring)*0.35), 0.48*alpha, additiveGlowBlend)
 		}
@@ -375,7 +376,7 @@ func (r *Renderer) drawWeaponProjectileFxArenaLanista(screen *ebiten.Image, cx, 
 	sec := r.game.worldSeconds()
 	r.weaponFxHalo(screen, cx, cy, size*1.05, size*.76, math.Max(1.5, size*.13), 0, gold, .7*alpha)
 	for i := 0; i < 10; i++ {
-		a := sec*10.8 + 2*math.Pi*float64(i)/10
+		a := sec*10.8 + mathutil.RingAngle(i, 10)
 		radius := size * (1.05 + 0.08*math.Sin(sec*15.6+float64(i)))
 		r.drawGlowSprite(screen, cx+math.Cos(a)*radius, cy+math.Sin(a)*radius*0.72,
 			size*0.20, mixColor(gold, white, float64(i%2)*0.4), 0.54*alpha, additiveGlowBlend)

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 
@@ -769,8 +770,8 @@ func (r *Renderer) drawStandeeIntoLayer(layer, screen *ebiten.Image, slab stande
 	bounds := screen.Bounds()
 	x0, x1 := float64(minX), float64(maxX+1)
 	if p := worldRaster(screen); p != nil {
-		x0, _ = p.presentedPoint(x0, p.projection.horizon)
-		x1, _ = p.presentedPoint(x1, p.projection.horizon)
+		x0, _ = p.columnPoint(x0, p.projection.horizon)
+		x1, _ = p.columnPoint(x1, p.projection.horizon)
 		r.standeeLayerRaster.configure(layer, p.projection)
 		previous := activeWorldRaster
 		activeWorldRaster = &r.standeeLayerRaster
@@ -1462,8 +1463,7 @@ func (s *standeeSlab) thin(amount float32) {
 // standeeSideFade removes subpixel thickness continuously, independently of
 // the projected pixel grid. Full thickness is retained above two pixels.
 func standeeSideFade(parallax float64) float32 {
-	t := max(0.0, min(1.0, (parallax-0.5)/1.5))
-	return float32(1 - t*t*(3-2*t))
+	return float32(1 - mathutil.SmoothStep((parallax-0.5)/1.5))
 }
 
 // standeeProjectedFootprint keeps the isotropic mip no coarser than the less
@@ -1810,7 +1810,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	if stickerMips == nil || coreMips == nil {
 		return
 	}
-	gx, gy := worldPixelScale(screen, float64(minX+maxX)*.5, slab.bottomY-slab.centerSize*.5)
+	gx, gy := worldPixelScale(screen, float64(minX+maxX)*.5, slab.bottomY-slab.centerSize*.5, true)
 	projectedWidth *= gx
 	projectedHeight *= gy
 	filtered := standeeUsesMinificationSampling(projectedWidth, projectedHeight, texW, texH)

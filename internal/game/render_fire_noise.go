@@ -1,9 +1,11 @@
 package game
 
 import (
-	"github.com/hajimehoshi/ebiten/v2"
 	"image"
 	"math"
+	"ugataima/internal/mathutil"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // One 256 KiB seamless field replaces repeated fragment-stage fractal noise.
@@ -17,7 +19,7 @@ func (r *Renderer) ensureFireNoise() *ebiten.Image {
 	noise := func(x, y float64, period int) float64 {
 		ix, iy := int(math.Floor(x)), int(math.Floor(y))
 		fx, fy := x-float64(ix), y-float64(iy)
-		fx, fy = fx*fx*(3-2*fx), fy*fy*(3-2*fy)
+		fx, fy = mathutil.SmoothStep(fx), mathutil.SmoothStep(fy)
 		hash := func(x, y int) float64 {
 			v := uint32((x%period+period)%period)*374761393 + uint32((y%period+period)%period)*668265263 + 7919
 			v = (v ^ (v >> 13)) * 1274126177

@@ -2,9 +2,11 @@ package game
 
 import (
 	"fmt"
-	"github.com/hajimehoshi/ebiten/v2"
 	"math"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 var flaskProjectileFxStyles = map[string]func(*Renderer, *ebiten.Image, flaskRenderPose){
@@ -39,7 +41,7 @@ func (r *Renderer) prepareRelicMaterial() bool {
 func (r *Renderer) drawSunCrucibleCorona(dst *ebiten.Image, x, y, size, dx, dy, alpha float64, seed int) {
 	phase := r.game.worldSeconds() * 2.1
 	for i := 0; i < 3; i++ {
-		start := float64(i)*2*math.Pi/3 + phase*.35
+		start := mathutil.RingAngle(i, 3) + phase*.35
 		r.drawDissolveStroke(dst, dissolveStroke{
 			path: func(t float64) (float64, float64) {
 				a := start + t*1.35
@@ -85,7 +87,7 @@ func (r *Renderer) drawReturningGaleProjectile(dst *ebiten.Image, x, y, size flo
 	for i := range side {
 		side[i] /= across
 	}
-	up := [3]float64{axis[1]*side[2] - axis[2]*side[1], axis[2]*side[0] - axis[0]*side[2], axis[0]*side[1] - axis[1]*side[0]}
+	up := cross3(axis, side)
 	bank := .22 + .60*view.faceWeight()
 	cr, sr := math.Cos(bank), math.Sin(bank)
 	transform := volumeTransform{uvY: 1}

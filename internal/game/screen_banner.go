@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 )
 
 // SCREEN BANNERS: the one top-of-screen heading. This file owns the channel -
@@ -391,25 +392,14 @@ func (g *MMGame) screenBannerAnim(frame, hold int) (alpha, offsetY float64) {
 	bannerInFrames, bannerOutFrames := g.bannerInFrames(), g.bannerOutFrames()
 	switch {
 	case frame < bannerInFrames:
-		p := smoothStep(float64(frame) / float64(bannerInFrames))
+		p := mathutil.SmoothStep(float64(frame) / float64(bannerInFrames))
 		return p, (1 - p) * bannerTravelPx
 	case frame < bannerInFrames+hold:
 		return 1, 0
 	default:
-		p := smoothStep(float64(frame-bannerInFrames-hold) / float64(bannerOutFrames))
+		p := mathutil.SmoothStep(float64(frame-bannerInFrames-hold) / float64(bannerOutFrames))
 		return 1 - p, p * bannerTravelPx
 	}
-}
-
-// smoothStep eases both ends of a 0..1 ramp so the slide has no hard start.
-func smoothStep(t float64) float64 {
-	if t < 0 {
-		t = 0
-	}
-	if t > 1 {
-		t = 1
-	}
-	return t * t * (3 - 2*t)
 }
 
 // screenBannerGeometry is the banner's placement for one frame - the single

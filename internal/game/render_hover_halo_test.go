@@ -3,6 +3,7 @@ package game
 import (
 	"image"
 	"math"
+	"os"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -156,6 +157,136 @@ func TestHoverRimDepthIsTheNearestDrawnSurface(t *testing.T) {
 		for x := first - 5; x <= last+5; x++ {
 			if drawn[x] != 1 {
 				t.Fatalf("column %d rimmed %d times, want once", x, drawn[x])
+			}
+		}
+	})
+}
+
+// Under Panini the hovered prop's faces are projected once a frame and drawn
+// from that buffer in runs (appendWorldFace); the runs must paint what the
+// faces' own path paints. The hovered pile's faces interleave with a second
+// pile's in paint order and overlap them on screen, so a run out of order
+// changes pixels; one hovered face lies wholly off screen. A second frame
+// from another eye takes the projection afresh (hoverProp).
+func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires the live Ebitengine test loop")
+	}
+	g := crateTestGame(t)
+	setTestWorldManager(t, nil)
+	g.combatPreferences.WideView, g.combatPreferences.PaniniDisabled = true, false
+	g.renderHelper = NewRenderingHelper(g)
+	g.camera.ViewDist = 1024
+	w, h := g.worldWidth(), g.worldHeight()
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = 1024
+	}
+	ts := g.config.GetTileSize()
+	g.camera.Angle = 0
+	g.world.NPCs = nil
+	// One behind the other and offset sideways: their depths overlap, and so
+	// do their pictures.
+	spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+1.75*ts, g.camera.Y+.22*ts)
+	hovered := spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+2.15*ts, g.camera.Y-.22*ts)
+	r := &Renderer{game: g}
+	m := &r.worldMesh
+	// collect lays out a frame's prop faces, the first hovered face moved
+	// off screen.
+	collect := func() (first, last int) {
+		m.faces, m.props = m.faces[:0], m.props[:0]
+		r.collectPropModels()
+		m.sortFaces()
+		m.hoverProp(hovered)
+		first, last = m.hover.first, m.hover.last
+		if last <= first {
+			t.Fatal("the hovered pile drew no faces")
+		}
+		for i := range m.faces[first].vertices {
+			m.faces[first].vertices[i].DstX -= float32(4 * w)
+		}
+		return first, last
+	}
+	first, last := collect()
+	switches := 0
+	for k := 1; k < len(m.order); k++ {
+		if a, b := m.order[k-1], m.order[k]; (a >= first && a < last) != (b >= first && b < last) {
+			switches++
+		}
+	}
+	if switches < 3 {
+		t.Fatalf("the piles' faces switch only %d times in paint order", switches)
+	}
+
+	runOnDrawFrame(func(*ebiten.Image) {
+		if err := r.ensureWorldMaterial(); err != nil {
+			t.Error(err)
+			return
+		}
+		r.prepareWorldMaterial()
+		dst := ebiten.NewImage(w, h)
+		defer dst.Deallocate()
+		var raster paniniRasterizer
+		previous := activeWorldRaster
+		activeWorldRaster = &raster
+		defer func() { activeWorldRaster = previous }()
+		draw := func(hover bool, order []int) []byte {
+			if hover {
+				m.hoverProp(hovered)
+			} else {
+				m.hoverProp(nil)
+			}
+			raster.configure(dst, g.widePaniniProjection())
+			dst.Clear()
+			for _, i := range order {
+				r.appendWorldFace(dst, i)
+			}
+			r.flushWorldFaces(dst)
+			pixels := make([]byte, 4*w*h)
+			dst.ReadPixels(pixels)
+			return pixels
+		}
+		compare := func(a, b []byte) (painted, differ int) {
+			for i := 0; i < len(a); i += 4 {
+				if a[i+3] != 0 {
+					painted++
+				}
+				if [4]byte(a[i:i+4]) != [4]byte(b[i:i+4]) {
+					differ++
+				}
+			}
+			return painted, differ
+		}
+		for frame := range 2 {
+			if frame == 1 {
+				g.camera.X, g.camera.Y, g.camera.Angle = g.camera.X+.3*ts, g.camera.Y+.2*ts, -.1
+				first, last = collect()
+			}
+			own, queued := draw(false, m.order), draw(true, m.order)
+			empty := false
+			for k := range m.hover.ends {
+				empty = empty || m.hoveredFaceStart(k) == m.hover.ends[k]
+			}
+			if !empty {
+				t.Errorf("frame %d: the off-screen face still projected to something", frame)
+			}
+			// Positive control: the hovered pile drawn after the other.
+			var apart []int
+			for _, hoveredFirst := range []bool{false, true} {
+				for _, i := range m.order {
+					if (i >= first && i < last) == hoveredFirst {
+						apart = append(apart, i)
+					}
+				}
+			}
+			_, reordered := compare(own, draw(false, apart))
+			painted, differ := compare(own, queued)
+			t.Logf("frame %d: %d hovered faces of %d, %d pixels painted, %d differ; %d differ with the piles drawn apart", frame, last-first, len(m.faces), painted, differ, reordered)
+			if painted == 0 || reordered == 0 {
+				t.Errorf("frame %d: the fixture cannot show a run out of order (%d pixels painted, %d change)", frame, painted, reordered)
+			}
+			if differ != 0 {
+				t.Errorf("frame %d: the hovered queue painted %d of %d pixels unlike the faces' own path", frame, differ, painted)
 			}
 		}
 	})

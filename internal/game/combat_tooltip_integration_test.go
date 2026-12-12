@@ -174,7 +174,7 @@ func TestSharedSpellFormulaThroughCastAndTooltip(t *testing.T) {
 							}
 							shot := &g.magicProjectiles[0]
 							if def.DealsNoDamage {
-								if shot.Damage+shot.TrueDamage != 0 || strings.Contains(full, "Total Damage:") {
+								if shot.Damage+shot.TrueDamage != 0 || shot.Crit || strings.Contains(full, "Total Damage:") {
 									t.Fatalf("control spell gained direct damage: %+v\n%s", shot, full)
 								}
 								return
@@ -191,7 +191,7 @@ func TestSharedSpellFormulaThroughCastAndTooltip(t *testing.T) {
 							target.X, target.Y = zone.X, zone.Y
 							cs.damageZoneMonsters(string(id), []*PersistentDamageZone{zone}, []*PersistentDamageZone{zone})
 							label = "Total per tick: "
-						case def.PartyAoeRadiusTiles > 0 || def.MapWide:
+						case def.Nova():
 							label = "Damage: "
 						case def.HealAmount > 0:
 							label = "Total Healing: "

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -60,7 +61,7 @@ func (f nightMote) pose(tick int64, tileSize float64) (nightMotePose, bool) {
 		return nightMotePose{}, false
 	}
 	progress := float64(tick-f.bornTick) / float64(span)
-	travel := smoothStep(progress)
+	travel := mathutil.SmoothStep(progress)
 	dx, dy := f.targetX-f.startX, f.targetY-f.startY
 	distance := math.Hypot(dx, dy)
 	perpX, perpY := 0.0, 0.0

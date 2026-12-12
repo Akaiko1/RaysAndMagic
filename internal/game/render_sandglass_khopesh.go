@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"sync"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -223,9 +224,9 @@ func (r *Renderer) drawKhopeshLightning(dst *ebiten.Image, shader *ebiten.Shader
 		x, y := path(t)
 		angle := tangentAt(path, t)
 		sn, cs := math.Sincos(angle)
-		offset := h * bend * (.75 + .5*auraHash(seed, i, 64, 0)) * smoothStep((head-t)/.045) * smoothStep((t-tail)/.05)
+		offset := h * bend * (.75 + .5*auraHash(seed, i, 64, 0)) * mathutil.SmoothStep((head-t)/.045) * mathutil.SmoothStep((t-tail)/.05)
 		x, y = x-sn*offset, y+cs*offset
-		strength := smoothStep((t - tail) / .075)
+		strength := mathutil.SmoothStep((t - tail) / .075)
 		width := h * .0035 * (.63 + .36*power + .25*auraHash(seed, i, 83, 0))
 		last := channel[len(channel)-1]
 		if math.Hypot(x-last.x, y-last.y) < .08 {
@@ -241,7 +242,7 @@ func (r *Renderer) drawKhopeshLightning(dst *ebiten.Image, shader *ebiten.Shader
 			}
 			a := angle + sign*(1.80+.62*auraHash(seed, i, 66, 0))
 			reach := h * (.10 + .074*auraHash(seed, i, 67, 0))
-			advance := smoothStep((head - t) / .08)
+			advance := mathutil.SmoothStep((head - t) / .08)
 			light := power * strength * advance
 			step := func(x, y, angle, distance float64) (float64, float64) {
 				s, c := math.Sincos(angle)

@@ -87,7 +87,8 @@ func (cs *CombatSystem) castPersistentDamageZone(spellID spells.SpellID, def spe
 	// Duration scales with mastery (CalculateSpellDurationFrames), matching the
 	// in-game tooltip - same source of truth as every other timed spell.
 	frames := cs.CalculateSpellDurationFrames(spellID, caster)
-	tickParts := cs.spellDamageParts(spellID, caster, cs.CalculatePersistentDamageZoneTickDamage(def, caster))
+	// Every tick repeats the cast's hit; its damage class decides the crit.
+	tickParts, _ := cs.spellHit(def, caster)
 	newZone := PersistentDamageZone{
 		SpellID:        string(spellID),
 		FieldID:        cs.game.allocatePersistentDamageZoneFieldID(),

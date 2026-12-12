@@ -10,6 +10,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -725,7 +726,7 @@ func containerFanOffset(idx, count int, tile float64) (float64, float64) {
 	if count > 3 {
 		r *= 1.0 + 0.12*float64(count-3)
 	}
-	ang := (2 * math.Pi * float64(idx)) / float64(count)
+	ang := mathutil.RingAngle(idx, count)
 	return math.Cos(ang) * r, math.Sin(ang) * r
 }
 

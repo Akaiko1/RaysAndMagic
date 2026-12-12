@@ -14,6 +14,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 	"ugataima/internal/threading/rendering"
 	"ugataima/internal/world"
@@ -4523,7 +4524,7 @@ func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRen
 func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, armBase, armTwinkle float64) {
 	const n = 5
 	for k := 0; k < n; k++ {
-		ang := t*7.2 + 2*math.Pi*float64(k)/float64(n)
+		ang := t*7.2 + mathutil.RingAngle(k, n)
 		sx := cx + math.Cos(ang)*rx
 		sy := cy + math.Sin(ang)*ry
 		tw := 0.5 + 0.5*math.Sin(t*30+float64(k)*1.7) // twinkle
@@ -5253,7 +5254,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 		// Rotate the complete centered knife through a half-turn. Travel owns
 		// the phase, so pausing or changing Draw frequency cannot advance it.
 		speed := math.Hypot(visualVX, visualVY)
-		progress := smoothStep((physical.DistanceTraveled - physical.Signature.TurnAtDistance) / math.Max(1, speed*float64(r.game.config.GetTPS())*.22))
+		progress := mathutil.SmoothStep((physical.DistanceTraveled - physical.Signature.TurnAtDistance) / math.Max(1, speed*float64(r.game.config.GetTPS())*.22))
 		from := physical.Signature.TurnFromAngle
 		// Keep one turn direction across the +/-pi seam as the party moves.
 		delta := math.Mod(math.Atan2(visualVY, visualVX)-from+2*math.Pi, 2*math.Pi)
@@ -5423,7 +5424,7 @@ func bowHandConvergence(distance, tileSize float64) float64 {
 	if tileSize <= 0 || distance >= 3*tileSize {
 		return 0
 	}
-	return 1 - smoothStep(distance/(3*tileSize))
+	return 1 - mathutil.SmoothStep(distance/(3*tileSize))
 }
 
 func arrowFallbackScreenAngle(dirX float64) float64 {
@@ -5507,8 +5508,8 @@ func (r *Renderer) drawArrowHeadOnIncoming(screen *ebiten.Image, cx, cy, size fl
 	}
 	const facets = 8
 	for k := 0; k < facets; k++ {
-		angle0 := -math.Pi/2 + 2*math.Pi*float64(k)/facets
-		angle1 := -math.Pi/2 + 2*math.Pi*float64(k+1)/facets
+		angle0 := -math.Pi/2 + mathutil.RingAngle(k, facets)
+		angle1 := -math.Pi/2 + mathutil.RingAngle(k+1, facets)
 		rim := steel
 		if k%2 == 0 {
 			rim = shadow

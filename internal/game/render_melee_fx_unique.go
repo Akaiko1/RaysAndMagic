@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -162,7 +163,7 @@ func (r *Renderer) drawDissolveStroke(screen *ebiten.Image, st dissolveStroke, l
 				// An axe cut widens into a wedge and ends in a sharp cutting edge.
 				w *= (.35 + .65*t/lead) * tail * tip
 			} else {
-				w *= tail * tail * (3 - 2*tail) * tip * tip * (3 - 2*tip)
+				w *= mathutil.SmoothStep(tail) * mathutil.SmoothStep(tip)
 			}
 			a *= math.Sqrt(tail * tip)
 		}

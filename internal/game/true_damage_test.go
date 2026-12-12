@@ -359,7 +359,7 @@ func TestChampionSpellUsesOnlySpellMasteryTrueDamage(t *testing.T) {
 
 	champion.TrueDamage = 99
 	champion.GrazesDodge = true
-	// A crit doubles BOTH damage parts (rollSpellCritParts), so a random crit
+	// A crit doubles BOTH damage parts (spellHitAt), so a random crit
 	// turns the expected true rider into 2x and flakes this assertion. The test
 	// is about WHICH riders apply, so take the roll out. Cast with an OWN COPY of
 	// the template: championTemplateFor hands back the shared champion template,

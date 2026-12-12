@@ -527,7 +527,7 @@ func TestDirectPaniniMaterialCoordinatesMatchPicking(t *testing.T) {
 	runOnDrawFrame(func(_ *ebiten.Image) {
 		dst := ebiten.NewImage(1280, 720)
 		defer dst.Deallocate()
-		projection := paniniProjection{640, 390, 640 / math.Tan(54*math.Pi/180), 1, 1 + 1/math.Cos(54*math.Pi/180)}
+		projection := newPaniniProjection(640, 390, 640/math.Tan(54*math.Pi/180), 1)
 		var raster paniniRasterizer
 		raster.configure(dst, projection)
 		shader, err := ebiten.NewShader(source)

@@ -324,9 +324,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 		if kind == spells.DamageNone || (kind == spells.DamageZone) != perTick {
 			return 0
 		}
-		_, _, total := combatSystem.CalculateSpellDamage(def.ID, char)
-		parts := combatSystem.spellDamageParts(def.ID, char, total)
-		parts, _, _ = combatSystem.spellPartsWithOutgoingBuff(parts, def.DamageType())
+		parts, _, _ := combatSystem.spellPartsWithOutgoingBuff(combatSystem.spellHitParts(def, char), def.DamageType())
 		return parts.Total()
 	}
 	for _, perTick := range []bool{false, true} {

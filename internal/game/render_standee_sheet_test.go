@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -292,7 +293,7 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 	defer dst.Deallocate()
 	const center, focal, distance = 320.0, 200.0, 1.0
 	var p paniniRasterizer
-	p.configure(dst, paniniProjection{center: center, horizon: 250, focal: focal, distance: distance, scale: 1 + distance*math.Hypot(1, center/focal)})
+	p.configure(dst, newPaniniProjection(center, 250, focal, distance))
 
 	side := func(x, y, depth float32) ebiten.Vertex {
 		return ebiten.Vertex{DstX: x, DstY: y, SrcX: 3.25, SrcY: 7.5, ColorR: 1, ColorA: 1, Custom0: depth, Custom1: depth * 0.5, Custom3: -2}
@@ -321,6 +322,8 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 		for j, edge := range [2][2]float64{{60, 90}, {400, 380}} {
 			wantX, wantY := p.projection.presentedPoint(x, edge[0]+(edge[1]-edge[0])*ratio)
 			got := vertices[2*i+j]
+			// Every cut, the quad's end between two knots included, carries
+			// the projection's own point: its shader reads rows back by it.
 			if math.Abs(float64(got.DstX)-wantX) > 1e-3 || math.Abs(float64(got.DstY)-wantY) > 1e-3 {
 				t.Fatalf("cut %d edge %d at (%.3f, %.3f), want the projected edge point (%.3f, %.3f)", i, j, got.DstX, got.DstY, wantX, wantY)
 			}
@@ -352,5 +355,253 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 	p.vertices, p.indices = p.vertices[:0], p.indices[:0]
 	if p.appendColumnQuad(&varying[0], &varying[1], &varying[2], &varying[3]) || len(p.vertices) != 0 {
 		t.Fatal("a quad with attributes varying along its side took the column cut")
+	}
+
+	// The clipper's column triangles land on the projection too, between the
+	// knots as well. SrcX, SrcY carry each vertex's perspective point.
+	at := func(x, y float32) ebiten.Vertex {
+		return ebiten.Vertex{DstX: x, DstY: y, SrcX: x, SrcY: y, ColorR: 1, ColorA: 1}
+	}
+	vertices, _ = projectWorldTriangles(&p, []ebiten.Vertex{at(100.3, 80), at(230.7, 120), at(150.2, 400)}, []uint32{0, 1, 2}, true)
+	strip := 0.0
+	for _, v := range vertices {
+		wantX, wantY := p.projection.presentedPoint(float64(v.SrcX), float64(v.SrcY))
+		if math.Abs(float64(v.DstX)-wantX) > 1e-3 || math.Abs(float64(v.DstY)-wantY) > 1e-3 {
+			t.Fatalf("a column triangle's vertex from (%.3f, %.3f) at (%.3f, %.3f), the projection has (%.3f, %.3f)", v.SrcX, v.SrcY, v.DstX, v.DstY, wantX, wantY)
+		}
+		stripX, stripY := p.presentedPoint(float64(v.SrcX), float64(v.SrcY))
+		strip = max(strip, math.Abs(stripX-wantX), math.Abs(stripY-wantY))
+	}
+	// The fixture must tell the two maps apart.
+	if strip < 1e-2 {
+		t.Fatalf("the strip map places the column triangle's vertices only %.2g px off the projection", strip)
+	}
+}
+
+// Between two knots the rasterizer maps straight edges to straight edges, so
+// a corner on another face's edge stays on it and no gap opens between the
+// faces. At the knots it places points where the projection does, and between
+// them within paniniKnotError of it: on the fixture, on the shipped Wide view
+// of common frames with the party HUD shown and hidden, and on wide fields of
+// view up to 172 degrees (the config accepts wider ones; RENDERING.md says
+// what they keep). The projection itself bends such
+// an edge: placing every vertex by it left single-pixel holes.
+func TestPaniniStripKeepsEdgesStraight(t *testing.T) {
+	cfg := loadTestConfig(t)
+	view := cfg.Graphics.View
+	type frame struct {
+		name       string
+		w, h       int
+		projection paniniProjection
+	}
+	direct := func(name string, w, h int, focal, horizon, distance float64) frame {
+		return frame{name, w, h, newPaniniProjection(float64(w)/2, horizon, focal, distance)}
+	}
+	frames := []frame{direct("fixture", 640, 480, 200, 250, view.WidePaniniDistance)}
+	for _, size := range [][2]int{{1920, 1080}, {1920, 1200}, {3840, 2160}} {
+		for _, hud := range []bool{true, false} {
+			c := *cfg
+			c.Display.ScreenWidth, c.Display.ScreenHeight = size[0], size[1]
+			g := &MMGame{config: &c, showPartyStats: hud}
+			g.combatPreferences.WideView = true
+			frames = append(frames, frame{fmt.Sprintf("shipped wide %dx%d, HUD %v", size[0], size[1], hud), size[0], size[1], g.widePaniniProjection()})
+		}
+	}
+	frames = append(frames,
+		direct("130 degrees", 640, 480, 320/math.Tan(65*math.Pi/180), 240, view.WidePaniniDistance),
+		// A focal ratio of 1/24 and full Panini.
+		direct("172 degrees", 640, 480, 20, 240, 1))
+	// How far c lies off the line through a and b.
+	off := func(ax, ay, bx, by, cx, cy float64) float64 {
+		return math.Abs((bx-ax)*(cy-ay)-(by-ay)*(cx-ax)) / math.Hypot(bx-ax, by-ay)
+	}
+	for _, f := range frames {
+		if f.projection.distance == 0 {
+			t.Fatalf("%s: no Panini projection", f.name)
+		}
+		dst := ebiten.NewImage(f.w, f.h)
+		var p paniniRasterizer
+		p.configure(dst, f.projection)
+		dst.Deallocate()
+		if len(p.knots) < 8 {
+			t.Fatalf("%s: only %d knots", f.name, len(p.knots))
+		}
+		bottom := float64(f.h)
+		bent, worst := 0.0, 0.0
+		for k := 0; k+1 < len(p.knots); k++ {
+			left, right := p.knots[k], p.knots[k+1]
+			for _, y := range []float64{0, bottom} {
+				gotX, gotY := p.presentedPoint(left, y)
+				wantX, wantY := p.projection.presentedPoint(left, y)
+				if math.Abs(gotX-wantX) > 1e-9 || math.Abs(gotY-wantY) > 1e-9 {
+					t.Fatalf("%s: knot %.3f row %.0f at (%.6f, %.6f), the projection has (%.6f, %.6f)", f.name, left, y, gotX, gotY, wantX, wantY)
+				}
+				// Densely between the knots, on the rows farthest from the horizon.
+				for i := 1; i < 32; i++ {
+					x := left + (right-left)*float64(i)/32
+					gotX, gotY := p.presentedPoint(x, y)
+					wantX, wantY := p.projection.presentedPoint(x, y)
+					worst = max(worst, math.Abs(gotX-wantX), math.Abs(gotY-wantY))
+				}
+			}
+			// An edge across the strip from the top row to the bottom one, and
+			// corners along it.
+			ax, ay := left+(right-left)*.03, 0.0
+			bx, by := right-(right-left)*.05, bottom
+			for _, along := range []float64{.2, .5, .83} {
+				x, y := ax+(bx-ax)*along, ay+(by-ay)*along
+				pax, pay := p.presentedPoint(ax, ay)
+				pbx, pby := p.presentedPoint(bx, by)
+				px, py := p.presentedPoint(x, y)
+				if d := off(pax, pay, pbx, pby, px, py); d > 1e-9*max(1, math.Hypot(pbx-pax, pby-pay)) {
+					t.Fatalf("%s: strip %.3f-%.3f: a corner %.2f along an edge lies %.2g px off it", f.name, left, right, along, d)
+				}
+				ex, ey := p.projection.presentedPoint(x, y)
+				eax, eay := p.projection.presentedPoint(ax, ay)
+				ebx, eby := p.projection.presentedPoint(bx, by)
+				bent = max(bent, off(eax, eay, ebx, eby, ex, ey))
+			}
+		}
+		t.Logf("%s: %d knots, worst %.4f px between them", f.name, len(p.knots), worst)
+		if worst > paniniKnotError {
+			t.Errorf("%s: a point between knots lies %.4f px from the projection's, the knots allow %.2f", f.name, worst, paniniKnotError)
+		}
+		// The frame must be able to tell: the projection bends these edges.
+		if bent < 1e-3 {
+			t.Errorf("%s: the projection bends the edges by only %.2g px", f.name, bent)
+		}
+	}
+}
+
+// Neighbouring strips meet exactly on their knot: a long triangle reaching far
+// off screen, cut strip by strip, leaves no pixel centre uncovered between
+// two covered ones on its rows. Cut from the pieces already clipped at the
+// previous knot, the two sides of knot 1890 landed 0.003 px apart on this
+// view and pixel (1725.5, 1080.5) showed the scene behind.
+func TestPaniniStripsMeetAtTheirKnots(t *testing.T) {
+	dst := ebiten.NewImage(3840, 2160)
+	defer dst.Deallocate()
+	var p paniniRasterizer
+	p.configure(dst, newPaniniProjection(1920, 1080, 159.48008, 1))
+	at := func(x, y float32) ebiten.Vertex {
+		return ebiten.Vertex{DstX: x, DstY: y, SrcX: 1, SrcY: 1, ColorR: 1, ColorA: 1, Custom2: 1}
+	}
+	vs, is := projectWorldTriangles(&p, []ebiten.Vertex{at(-13406.25, 1080), at(3000, 1080), at(-13406.25, 1350)}, []uint16{0, 1, 2}, false)
+	covered := func(x, y float32) bool {
+		for i := 0; i+2 < len(is); i += 3 {
+			a, b, c := vs[is[i]], vs[is[i+1]], vs[is[i+2]]
+			side := func(p, q ebiten.Vertex) float32 { return (q.DstX-p.DstX)*(y-p.DstY) - (q.DstY-p.DstY)*(x-p.DstX) }
+			d0, d1, d2 := side(a, b), side(b, c), side(c, a)
+			if d0 >= 0 && d1 >= 0 && d2 >= 0 || d0 <= 0 && d1 <= 0 && d2 <= 0 {
+				return true
+			}
+		}
+		return false
+	}
+	if !covered(1724.5, 1080.5) || !covered(1726.5, 1080.5) {
+		t.Fatal("fixture: the triangle no longer covers the row around the seam")
+	}
+	// Rows this near the horizon cross the bent triangle in one run.
+	for _, y := range []float32{1080.5, 1081.5, 1085.5} {
+		first, last := -1, -1
+		var holes []int
+		for x := range 3840 {
+			if !covered(float32(x)+.5, y) {
+				if first >= 0 {
+					holes = append(holes, x)
+				}
+				continue
+			}
+			if first < 0 {
+				first = x
+			}
+			last = x
+		}
+		for _, x := range holes {
+			if x < last {
+				t.Fatalf("row %.1f: pixel %d uncovered between covered %d and %d", y, x, first, last)
+			}
+		}
+	}
+}
+
+// A column-material triangle whose vertical edge keeps its attributes is an
+// analytic column: its shader reads its rows back, so it never splits. The
+// same triangle with attributes changing along that edge splits wherever the
+// map drifts. Only that edge's attributes differ between the two, and the
+// drift a split answers reads positions alone.
+func TestPaniniAnalyticColumnNeverSplits(t *testing.T) {
+	dst := ebiten.NewImage(640, 480)
+	defer dst.Deallocate()
+	var p paniniRasterizer
+	p.configure(dst, newPaniniProjection(320, 250, 200, 1))
+	corner := func(x, y, srcY float32) ebiten.Vertex {
+		return ebiten.Vertex{DstX: x, DstY: y, SrcX: 4, SrcY: srcY, ColorR: 1, ColorA: 1, Custom2: 1. / 40}
+	}
+	triangles := func(edgeSrcY float32) int {
+		vs := []ebiten.Vertex{corner(8, 10, 2), corner(8, 440, edgeSrcY), corner(120, 300, 9)}
+		_, is := projectWorldTriangles(&p, vs, []uint16{0, 1, 2}, true)
+		return len(is) / 3
+	}
+	analytic, varying := triangles(2), triangles(30)
+	if analytic >= varying {
+		t.Fatalf("the analytic column drew %d triangles, the same one with a varying edge %d: want fewer, it never splits", analytic, varying)
+	}
+}
+
+// A strip's polygon is drawn as a fan about its first vertex. The fan shares
+// the vertices of the triangles that need no split, and submits the triangles
+// appendSurfaceTriangle appends one by one, in the same order.
+func TestPaniniFanSubmitsItsTrianglesOneByOne(t *testing.T) {
+	dst := ebiten.NewImage(640, 480)
+	defer dst.Deallocate()
+	const center, focal, distance = 320.0, 200.0, 1.0
+	var p paniniRasterizer
+	p.configure(dst, newPaniniProjection(center, 250, focal, distance))
+	at := func(x, y float32) ebiten.Vertex {
+		return ebiten.Vertex{DstX: x, DstY: y, SrcX: x * 0.5, SrcY: y * 0.25, ColorR: 1, ColorA: 1, Custom2: 1 / (40 + x)}
+	}
+	for _, tc := range []struct {
+		name   string
+		poly   []ebiten.Vertex
+		shared bool // some triangle needs no split
+		split  bool // some triangle needs one
+	}{
+		{"small beside the centre", []ebiten.Vertex{at(318, 240), at(322, 241), at(322, 262), at(320, 270), at(318, 260)}, true, false},
+		{"wide at the view's edge", []ebiten.Vertex{at(8, 10), at(120, 30), at(124, 300), at(60, 470), at(8, 440)}, false, true},
+		{"small beside wide", []ebiten.Vertex{at(318, 240), at(322, 240), at(322, 246), at(320, 250), at(30, 470)}, true, true},
+		{"repeated vertex", []ebiten.Vertex{at(318, 240), at(322, 241), at(322, 241), at(320, 270), at(318, 260)}, true, false},
+		{"column material", []ebiten.Vertex{at(8, 10), at(120, 30), at(124, 300), at(8, 440)}, true, false},
+	} {
+		// A column material flagged analytic, as appendProjectedTriangles flags
+		// one whose vertical edge keeps its attributes (that classification is
+		// TestPaniniAnalyticColumnNeverSplits): it never splits.
+		column := tc.name == "column material"
+		p.columns = column
+		p.vertices, p.indices = p.vertices[:0], p.indices[:0]
+		for j := 1; j+1 < len(tc.poly); j++ {
+			p.appendSurfaceTriangle(&tc.poly[0], &tc.poly[j], &tc.poly[j+1], 0, column)
+		}
+		var want []ebiten.Vertex
+		for _, i := range p.indices {
+			want = append(want, p.vertices[i])
+		}
+		if split := len(want) > 3*(len(tc.poly)-2); split != tc.split {
+			t.Fatalf("%s: fixture splits %v, want %v", tc.name, split, tc.split)
+		}
+		p.vertices, p.indices = p.vertices[:0], p.indices[:0]
+		p.appendSurfaceFan(tc.poly, column)
+		if len(p.indices) != len(want) {
+			t.Fatalf("%s: fan submits %d corners, one by one %d", tc.name, len(p.indices), len(want))
+		}
+		for k, i := range p.indices {
+			if p.vertices[i] != want[k] {
+				t.Fatalf("%s: corner %d is %+v, one by one %+v", tc.name, k, p.vertices[i], want[k])
+			}
+		}
+		if shared := len(p.vertices) < len(want); shared != tc.shared {
+			t.Fatalf("%s: fan holds %d vertices for %d corners, shared %v, want %v", tc.name, len(p.vertices), len(want), shared, tc.shared)
+		}
+		p.columns = false
 	}
 }

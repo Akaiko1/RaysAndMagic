@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -41,7 +42,7 @@ func (r *Renderer) clockCogRing(screen *ebiten.Image, x, y, rad, dotSize float64
 	r.drawGlowSprite(screen, x, y, dotSize*1.8, hot, alpha, additiveGlowBlend)
 	const teeth = 16
 	for i := 0; i < teeth; i++ {
-		ang := spin + 2*math.Pi*float64(i)/teeth
+		ang := spin + mathutil.RingAngle(i, teeth)
 		rr, sz, c := rad, dotSize*0.8, col
 		if i%2 == 0 {
 			rr, sz, c = rad*1.35, dotSize, mixColor(col, hot, 0.5) // tooth
@@ -120,7 +121,7 @@ func (r *Renderer) drawMeleeFxClockCogfang(screen *ebiten.Image, s SlashEffect, 
 			rad := reach * 0.9 * u
 			const spokes = 14
 			for i := 0; i < spokes; i++ {
-				ang := 2*math.Pi*float64(i)/spokes + u*1.2 // the stamp itself turns
+				ang := mathutil.RingAngle(i, spokes) + u*1.2 // the stamp itself turns
 				rr := rad
 				if i%2 == 0 {
 					rr *= 1.25
@@ -191,7 +192,7 @@ func (r *Renderer) drawMeleeFxClockChime(screen *ebiten.Image, s SlashEffect, cx
 		// dial IS the finish, it must outshine the fading swing.
 		lit := int(u * 30)
 		for i := 0; i < 12 && i < lit; i++ {
-			ang := -math.Pi/2 + 2*math.Pi*float64(i)/12
+			ang := -math.Pi/2 + mathutil.RingAngle(i, 12)
 			rad := reach * 0.8
 			r.weaponFxAccent(screen, impactX+math.Cos(ang)*rad, impactY+math.Sin(ang)*rad*0.6,
 				math.Max(4, h*0.02), mixColor(clockBrass, clockWhite, 0.5), fade*(1-u*0.45)*1.3, additiveGlowBlend)
@@ -301,7 +302,7 @@ func (r *Renderer) drawWeaponProjectileFxClockPistol(screen *ebiten.Image, cx, c
 	// Spinning cog ring around the slug.
 	const teeth = 8
 	for i := 0; i < teeth; i++ {
-		ang := sec*33.6 + 2*math.Pi*float64(i)/teeth
+		ang := sec*33.6 + mathutil.RingAngle(i, teeth)
 		rr := size * 0.95
 		if i%2 == 0 {
 			rr *= 1.3

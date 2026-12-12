@@ -19,11 +19,20 @@ var zeroWorldPanini [4]float32
 var zeroWorldPaniniUniform any = zeroWorldPanini[:]
 
 type paniniRasterizer struct {
-	target        *ebiten.Image
-	projection    paniniProjection
-	bounds        image.Rectangle
-	knots         []float64
-	columnScale   []float64
+	target     *ebiten.Image
+	projection paniniProjection
+	bounds     image.Rectangle
+	knots      []float64
+	// Per strip between two knots: the reciprocal of the Panini scale at its
+	// left knot and that reciprocal's slope across the strip. Per pixel
+	// column: the strip its left edge lies in. See columnMagnification.
+	knotInverse, knotSlope []float64
+	columnStrip            []int32
+	// The projection's own scale at every half column (projectionScale).
+	projectionScales []float64
+	// columns is set while a column material is projected: its geometry takes
+	// the projection's own scale (columnMagnification).
+	columns       bool
 	vertices      []ebiten.Vertex
 	indices       []uint32
 	uniform       [4]float32
@@ -47,6 +56,12 @@ func (gl *GameLoop) renderProjectedWorld(dst *ebiten.Image) {
 	gl.renderer.RenderFirstPersonView(dst)
 }
 
+// paniniKnotError is the most, in pixels, the rasterizer's map between two
+// shared X knots (columnMagnification) may miss the projection on the view's
+// top and bottom rows. configure holds it on views up to 172 degrees; on
+// wider ones the narrowest strips miss more (RENDERING.md).
+const paniniKnotError = .08
+
 func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProjection) {
 	p.target = dst
 	if p.projection == projection && p.bounds == dst.Bounds() {
@@ -55,32 +70,26 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 	p.projection, p.bounds = projection, dst.Bounds()
 	p.centerUniform[0] = float32(projection.center)
 	p.uniform = [4]float32{float32(projection.distance), float32(projection.scale), float32(projection.focal), float32(projection.horizon)}
-	count := 2*p.bounds.Dx() + 1
-	if cap(p.columnScale) < count {
-		p.columnScale = make([]float64, count)
-	} else {
-		p.columnScale = p.columnScale[:count]
-	}
-	for i := range p.columnScale {
-		x := float64(p.bounds.Min.X) + float64(i)*.5
-		p.columnScale[i] = projection.columnMagnification(x)
-	}
 	p.knots = p.knots[:0]
 	p.knots = append(p.knots, float64(p.bounds.Min.X))
-	// Neighbouring faces share X cuts. Bound curvature against
-	// both vertical viewport extremes, including quarter points of symmetric arcs.
+	// Neighbouring faces share X cuts. A strip is halved until its map, the
+	// reciprocal scale run straight between its knots, stays within
+	// paniniKnotError of the projection on the top and bottom rows. The miss
+	// is a smooth bump, zero at the knots: checked every sixteenth of the
+	// strip it can rise under 1% over the highest check, so the checks hold
+	// it to 99% of the bound. A strip no wider than 1/64 px is not halved.
+	reach := max(math.Abs(float64(p.bounds.Min.Y)-projection.horizon), math.Abs(float64(p.bounds.Max.Y)-projection.horizon))
 	var divide func(float64, float64)
 	divide = func(a, b float64) {
+		ia, ib := 1/projection.columnMagnification(a), 1/projection.columnMagnification(b)
 		error := 0.0
-		for _, y := range []float64{float64(p.bounds.Min.Y), float64(p.bounds.Max.Y)} {
-			ax, ay := projection.presentedPoint(a, y)
-			bx, by := projection.presentedPoint(b, y)
-			for _, t := range []float64{.25, .5, .75} {
-				x, v := projection.presentedPoint(a+(b-a)*t, y)
-				error = max(error, math.Abs(x-(ax+(bx-ax)*t)), math.Abs(v-(ay+(by-ay)*t)))
-			}
+		for i := 1; i < 16; i++ {
+			t := float64(i) / 16
+			x := a + (b-a)*t
+			gap := math.Abs(1/(ia+(ib-ia)*t) - projection.columnMagnification(x))
+			error = max(error, gap*max(math.Abs(x-projection.center), reach))
 		}
-		if error > .08 && b-a > 1 {
+		if error > paniniKnotError*.99 && b-a > 1./64 {
 			m := (a + b) * .5
 			divide(a, m)
 			divide(m, b)
@@ -89,6 +98,26 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 		p.knots = append(p.knots, b)
 	}
 	divide(float64(p.bounds.Min.X), float64(p.bounds.Max.X))
+	p.knotInverse, p.knotSlope = p.knotInverse[:0], p.knotSlope[:0]
+	for k := 0; k+1 < len(p.knots); k++ {
+		a, b := 1/projection.columnMagnification(p.knots[k]), 1/projection.columnMagnification(p.knots[k+1])
+		slope := 0.0
+		if width := p.knots[k+1] - p.knots[k]; width > 0 {
+			slope = (b - a) / width
+		}
+		p.knotInverse, p.knotSlope = append(p.knotInverse, a), append(p.knotSlope, slope)
+	}
+	p.columnStrip = p.columnStrip[:0]
+	for i, k := 0, 0; i <= p.bounds.Dx(); i++ {
+		for k+1 < len(p.knotInverse) && p.knots[k+1] <= float64(p.bounds.Min.X+i) {
+			k++
+		}
+		p.columnStrip = append(p.columnStrip, int32(k))
+	}
+	p.projectionScales = p.projectionScales[:0]
+	for i := 0; i <= 2*p.bounds.Dx(); i++ {
+		p.projectionScales = append(p.projectionScales, projection.columnMagnification(float64(p.bounds.Min.X)+float64(i)*.5))
+	}
 }
 
 // Material helpers inherit their caller's pass. Camera-local effects can reuse
@@ -119,8 +148,57 @@ func vertexBetween(a, b ebiten.Vertex, t float32) ebiten.Vertex {
 	}
 }
 
+// vertexCut is the point where side a-b meets the line dst[axis] == edge:
+// every attribute interpolated, the cut coordinate exactly edge. It reads the
+// side's corners in one fixed order, so the pieces on both sides of the line
+// get the same vertex there and meet without a gap.
+func vertexCut(a, b ebiten.Vertex, axis int, edge float32) ebiten.Vertex {
+	if a.DstX > b.DstX || a.DstX == b.DstX && a.DstY > b.DstY {
+		a, b = b, a
+	}
+	av, bv := a.DstX, b.DstX
+	if axis != 0 {
+		av, bv = a.DstY, b.DstY
+	}
+	v := vertexBetween(a, b, (edge-av)/(bv-av))
+	if axis == 0 {
+		v.DstX = edge
+	} else {
+		v.DstY = edge
+	}
+	return v
+}
+
+// clipVertexSlab keeps the part of convex polygon in between the lines
+// x == lo and x == hi, cutting each side of in itself (vertexCut) where it
+// crosses one. Two slabs that share a line cut the same sides there, so
+// their pieces share the vertices on it.
+func clipVertexSlab(out, in []ebiten.Vertex, lo, hi float32) []ebiten.Vertex {
+	out = out[:0]
+	if len(in) == 0 {
+		return out
+	}
+	a := in[len(in)-1]
+	for _, b := range in {
+		lines := [2]float32{lo, hi} // in the side's own direction
+		if a.DstX > b.DstX {
+			lines = [2]float32{hi, lo}
+		}
+		for _, line := range lines {
+			if a.DstX < line && b.DstX > line || a.DstX > line && b.DstX < line {
+				out = append(out, vertexCut(a, b, 0, line))
+			}
+		}
+		if b.DstX >= lo && b.DstX <= hi {
+			out = append(out, b)
+		}
+		a = b
+	}
+	return out
+}
+
 // clipVertexPolygon keeps the part of convex polygon in on one side of the
-// line dst[axis] == edge, interpolating every vertex attribute at the cut.
+// line dst[axis] == edge, cutting with vertexCut.
 func clipVertexPolygon(out, in []ebiten.Vertex, axis int, edge float32, greater bool) []ebiten.Vertex {
 	out = out[:0]
 	if len(in) == 0 {
@@ -142,7 +220,7 @@ func clipVertexPolygon(out, in []ebiten.Vertex, axis int, edge float32, greater 
 			ai, bi = av <= edge, bv <= edge
 		}
 		if ai != bi {
-			out = append(out, vertexBetween(a, b, (edge-av)/(bv-av)))
+			out = append(out, vertexCut(a, b, axis, edge))
 		}
 		if bi {
 			out = append(out, b)
@@ -157,7 +235,26 @@ func clipVertexPolygon(out, in []ebiten.Vertex, axis int, edge float32, greater 
 // rendered scene. Subdivision bounds nonlinear attribute interpolation error.
 func projectWorldTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, columnMaterial bool) ([]ebiten.Vertex, []uint32) {
 	p.vertices, p.indices = p.vertices[:0], p.indices[:0]
+	appendProjectedTriangles(p, vs, is, columnMaterial)
+	return p.vertices, p.indices
+}
+
+// projectWorldTrianglesInto projects like projectWorldTriangles, appending to
+// the caller's buffers: geometry projected once and submitted more than once.
+func projectWorldTrianglesInto[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, vertices []ebiten.Vertex, indices []uint32) ([]ebiten.Vertex, []uint32) {
+	ownVertices, ownIndices := p.vertices, p.indices
+	p.vertices, p.indices = vertices, indices
+	appendProjectedTriangles(p, vs, is, false)
+	vertices, indices = p.vertices, p.indices
+	p.vertices, p.indices = ownVertices, ownIndices
+	return vertices, indices
+}
+
+func appendProjectedTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, columnMaterial bool) {
 	var a, b [12]ebiten.Vertex // clip scratch, zeroed once per submission
+	p.columns = columnMaterial
+	minBoundX, maxBoundX := float32(p.bounds.Min.X), float32(p.bounds.Max.X)
+	minBoundY, maxBoundY := float32(p.bounds.Min.Y), float32(p.bounds.Max.Y)
 	for i := 0; i+2 < len(is); i += 3 {
 		if columnMaterial && i+5 < len(is) {
 			q := is[i]
@@ -179,8 +276,9 @@ func projectWorldTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten
 				}
 			}
 		}
-		lo := max(float64(p.bounds.Min.X), float64(min(tri[0].DstX, tri[1].DstX, tri[2].DstX)))
-		hi := min(float64(p.bounds.Max.X), float64(max(tri[0].DstX, tri[1].DstX, tri[2].DstX)))
+		minX, maxX := min(tri[0].DstX, tri[1].DstX, tri[2].DstX), max(tri[0].DstX, tri[1].DstX, tri[2].DstX)
+		lo := max(float64(p.bounds.Min.X), float64(minX))
+		hi := min(float64(p.bounds.Max.X), float64(maxX))
 		if hi <= lo {
 			continue
 		}
@@ -188,24 +286,26 @@ func projectWorldTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten
 		if start > 0 && p.knots[start] > lo {
 			start--
 		}
-		if hi <= p.knots[start+1] && min(tri[0].DstX, tri[1].DstX, tri[2].DstX) >= float32(p.bounds.Min.X) && max(tri[0].DstX, tri[1].DstX, tri[2].DstX) <= float32(p.bounds.Max.X) && min(tri[0].DstY, tri[1].DstY, tri[2].DstY) >= float32(p.bounds.Min.Y) && max(tri[0].DstY, tri[1].DstY, tri[2].DstY) <= float32(p.bounds.Max.Y) {
-			p.appendSurfaceTriangle(tri[0], tri[1], tri[2], 0, analyticColumn)
+		insideY := min(tri[0].DstY, tri[1].DstY, tri[2].DstY) >= minBoundY && max(tri[0].DstY, tri[1].DstY, tri[2].DstY) <= maxBoundY
+		if hi <= p.knots[start+1] && minX >= minBoundX && maxX <= maxBoundX && insideY {
+			p.appendSurfaceTriangle(&tri[0], &tri[1], &tri[2], 0, analyticColumn)
 			continue
 		}
 		for k := start; k+1 < len(p.knots) && p.knots[k] < hi; k++ {
-			poly := clipVertexPolygon(a[:0], tri[:], 0, float32(p.knots[k]), true)
-			poly = clipVertexPolygon(b[:0], poly, 0, float32(p.knots[k+1]), false)
-			poly = clipVertexPolygon(a[:0], poly, 1, float32(p.bounds.Min.Y), true)
-			poly = clipVertexPolygon(b[:0], poly, 1, float32(p.bounds.Max.Y), false)
+			// Every strip cuts the triangle itself, so neighbours share the
+			// vertices on their knot.
+			poly := clipVertexSlab(a[:0], tri[:], float32(p.knots[k]), float32(p.knots[k+1]))
+			if !insideY {
+				poly = clipVertexPolygon(b[:0], poly, 1, minBoundY, true)
+				poly = clipVertexPolygon(a[:0], poly, 1, maxBoundY, false)
+			}
 			if len(poly) < 3 {
 				continue
 			}
-			for j := 1; j+1 < len(poly); j++ {
-				p.appendSurfaceTriangle(poly[0], poly[j], poly[j+1], 0, analyticColumn)
-			}
+			p.appendSurfaceFan(poly, analyticColumn)
 		}
 	}
-	return p.vertices, p.indices
+	p.columns = false
 }
 
 // worldDrawImage takes no ColorM or CompositeMode (both deprecated): the raster
@@ -288,16 +388,22 @@ func worldDrawTrianglesShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32
 }
 
 // Mip selection measures the final pixel footprint, not the temporary
-// perspective coordinates used by visibility and primitive construction.
-func worldPixelScale(dst *ebiten.Image, x, y float64) (float64, float64) {
+// perspective coordinates used by visibility and primitive construction,
+// through the projection the geometry is drawn with: the exact one for a
+// column material (columnPoint), the strip map for the rest.
+func worldPixelScale(dst *ebiten.Image, x, y float64, column bool) (float64, float64) {
 	p := worldRaster(dst)
 	if p == nil {
 		return 1, 1
 	}
-	ax, ay := p.presentedPoint(x-.5, y)
-	bx, by := p.presentedPoint(x+.5, y)
-	_, cy := p.presentedPoint(x, y+.5)
-	_, dy := p.presentedPoint(x, y-.5)
+	point := p.presentedPoint
+	if column {
+		point = p.columnPoint
+	}
+	ax, ay := point(x-.5, y)
+	bx, by := point(x+.5, y)
+	_, cy := point(x, y+.5)
+	_, dy := point(x, y-.5)
 	return max(.001, math.Hypot(bx-ax, by-ay)), max(.001, cy-dy)
 }
 
@@ -308,42 +414,114 @@ func worldDrawFloorShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, shad
 	dst.DrawTrianglesShader(v, i, shader, &o)
 }
 
-// Horizontal strips alone do not bound UV error on a tall oblique triangle:
-// Panini's vertical scale also changes across X. Split its curved diagonals
-// until interpolated material coordinates agree to a fraction of one pixel.
-func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c ebiten.Vertex, level int, columnMaterial bool) {
-	// Clipping can repeat a boundary vertex. Such fans cover no pixels.
-	if (float64(b.DstX)-float64(a.DstX))*(float64(c.DstY)-float64(a.DstY)) == (float64(b.DstY)-float64(a.DstY))*(float64(c.DstX)-float64(a.DstX)) {
+// surfaceSplitError is the most, in pixels, a projected edge's midpoint may
+// miss the projection of the edge's midpoint before the edge is split.
+const surfaceSplitError = .1
+
+// surfaceFlat reports a triangle covering no pixels: clipping can repeat a
+// boundary vertex.
+func surfaceFlat(a, b, c *ebiten.Vertex) bool {
+	return (float64(b.DstX)-float64(a.DstX))*(float64(c.DstY)-float64(a.DstY)) == (float64(b.DstY)-float64(a.DstY))*(float64(c.DstX)-float64(a.DstX))
+}
+
+// surfaceEdgeError is how far, in pixels, the projection of source edge a-b's
+// midpoint lies from the midpoint of its projected corners (ax, ay) and
+// (bx, by). Inside one strip the map keeps the edge straight, but the GPU
+// spreads the edge's attributes evenly along it while the map does not: the
+// miss is how far they drift. One column has one magnification: a vertical
+// edge never drifts.
+func (p *paniniRasterizer) surfaceEdgeError(a, b *ebiten.Vertex, ax, ay, bx, by float32) float64 {
+	if a.DstX == b.DstX {
+		return 0
+	}
+	x, y := p.presentedPoint((float64(a.DstX)+float64(b.DstX))*.5, (float64(a.DstY)+float64(b.DstY))*.5)
+	return max(math.Abs(x-(float64(ax)+float64(bx))*.5), math.Abs(y-(float64(ay)+float64(by))*.5))
+}
+
+// Split an edge while the projection of its midpoint misses the midpoint of
+// its projected corners by more than surfaceSplitError (surfaceEdgeError),
+// sixteen bisections deep at most. An analytic column (a column material's
+// triangle with a vertical edge whose attributes stay constant) never
+// splits: its shader reads rows back itself. The vertices are read, never
+// kept.
+func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c *ebiten.Vertex, level int, analyticColumn bool) {
+	if surfaceFlat(a, b, c) {
 		return
 	}
-	raw := [3]ebiten.Vertex{a, b, c}
-	var projected [3]ebiten.Vertex
+	raw := [3]*ebiten.Vertex{a, b, c}
+	var px, py [3]float32
 	for i, v := range raw {
 		x, y := p.presentedPoint(float64(v.DstX), float64(v.DstY))
-		v.DstX, v.DstY = float32(x), float32(y)
-		projected[i] = v
-	}
-	error, worst := 0.0, 0
-	for i := 0; !columnMaterial && i < 3; i++ {
-		j := (i + 1) % 3
-		x, y := p.presentedPoint((float64(raw[i].DstX)+float64(raw[j].DstX))*.5, (float64(raw[i].DstY)+float64(raw[j].DstY))*.5)
-		e := max(math.Abs(x-(float64(projected[i].DstX)+float64(projected[j].DstX))*.5), math.Abs(y-(float64(projected[i].DstY)+float64(projected[j].DstY))*.5))
-		if e > error {
-			error, worst = e, i
-		}
+		px[i], py[i] = float32(x), float32(y)
 	}
 	// Inputs are clipped to the viewport. Sixteen bisections bound work even
 	// for degenerate imported geometry without depending on texture resolution.
-	if error > .1 && level < 16 {
-		i, j, k := worst, (worst+1)%3, (worst+2)%3
-		mid := vertexBetween(raw[i], raw[j], .5)
-		p.appendSurfaceTriangle(raw[i], mid, raw[k], level+1, false)
-		p.appendSurfaceTriangle(mid, raw[j], raw[k], level+1, false)
+	if worst, split := p.surfaceSplitEdge(&raw, &px, &py, analyticColumn); split && level < 16 {
+		p.splitSurfaceTriangle(raw, worst, level)
 		return
 	}
 	base := uint32(len(p.vertices))
-	p.vertices = append(p.vertices, projected[:]...)
+	for i, v := range raw {
+		p.vertices = append(p.vertices, *v)
+		p.vertices[len(p.vertices)-1].DstX, p.vertices[len(p.vertices)-1].DstY = px[i], py[i]
+	}
 	p.indices = append(p.indices, base, base+1, base+2)
+}
+
+// surfaceSplitEdge is the triangle's edge (from corner worst to the next)
+// whose midpoint attributes drift most from where the map puts that point
+// (surfaceEdgeError), and whether the drift passes surfaceSplitError. px, py
+// are the corners projected; an analytic column never splits.
+func (p *paniniRasterizer) surfaceSplitEdge(raw *[3]*ebiten.Vertex, px, py *[3]float32, analyticColumn bool) (worst int, split bool) {
+	error := 0.0
+	for i := 0; !analyticColumn && i < 3; i++ {
+		j := (i + 1) % 3
+		if e := p.surfaceEdgeError(raw[i], raw[j], px[i], py[i], px[j], py[j]); e > error {
+			error, worst = e, i
+		}
+	}
+	return worst, error > surfaceSplitError
+}
+
+// splitSurfaceTriangle halves the triangle's edge from corner worst and
+// appends the two halves, level bisections deep.
+func (p *paniniRasterizer) splitSurfaceTriangle(raw [3]*ebiten.Vertex, worst, level int) {
+	i, j, k := worst, (worst+1)%3, (worst+2)%3
+	mid := vertexBetween(*raw[i], *raw[j], .5)
+	p.appendSurfaceTriangle(raw[i], &mid, raw[k], level+1, false)
+	p.appendSurfaceTriangle(&mid, raw[j], raw[k], level+1, false)
+}
+
+// appendSurfaceFan appends the fan of convex polygon poly about its first
+// vertex: the triangles appendSurfaceTriangle would append one by one, with
+// the polygon's vertices projected once and shared by the triangles that need
+// no split.
+func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, analyticColumn bool) {
+	var px, py [12]float32
+	for i := range poly {
+		x, y := p.presentedPoint(float64(poly[i].DstX), float64(poly[i].DstY))
+		px[i], py[i] = float32(x), float32(y)
+	}
+	shared := -1
+	for j := 1; j+1 < len(poly); j++ {
+		raw := [3]*ebiten.Vertex{&poly[0], &poly[j], &poly[j+1]}
+		if surfaceFlat(raw[0], raw[1], raw[2]) {
+			continue
+		}
+		cx, cy := [3]float32{px[0], px[j], px[j+1]}, [3]float32{py[0], py[j], py[j+1]}
+		if worst, split := p.surfaceSplitEdge(&raw, &cx, &cy, analyticColumn); split {
+			p.splitSurfaceTriangle(raw, worst, 0)
+			continue
+		}
+		if shared < 0 {
+			shared = len(p.vertices)
+			p.vertices = append(p.vertices, poly...)
+			for i := range poly {
+				p.vertices[shared+i].DstX, p.vertices[shared+i].DstY = px[i], py[i]
+			}
+		}
+		p.indices = append(p.indices, uint32(shared), uint32(shared+j), uint32(shared+j+1))
+	}
 }
 
 // appendColumnQuad cuts one column-material quad (top-left, top-right,
@@ -375,11 +553,12 @@ func (p *paniniRasterizer) appendColumnQuad(tl, tr, bl, br *ebiten.Vertex) bool 
 		t := (x - x0) * inverseWidth
 		top := vertexBetween(*tl, *tr, t)
 		bottomY := bl.DstY + (br.DstY-bl.DstY)*t
-		scale := p.columnMagnification(float64(x))
-		top.DstX = float32(p.projection.center + (float64(x)-p.projection.center)*scale)
+		scale := p.projectionScale(float64(x))
+		px, topY := p.presentAt(float64(x), float64(top.DstY), scale)
+		_, bottomPresented := p.presentAt(float64(x), float64(bottomY), scale)
+		top.DstX, top.DstY = float32(px), float32(topY)
 		bottom := top
-		top.DstY = float32(p.projection.horizon + (float64(top.DstY)-p.projection.horizon)*scale)
-		bottom.DstY = float32(p.projection.horizon + (float64(bottomY)-p.projection.horizon)*scale)
+		bottom.DstY = float32(bottomPresented)
 		p.vertices = append(p.vertices, top, bottom)
 	}
 	base := uint32(len(p.vertices))
@@ -409,18 +588,54 @@ func worldDrawColumnShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32, s
 	dst.DrawTrianglesShader32(v, i, shader, &o)
 }
 
-// Columns and their half-pixel midpoints recur across every wall and slab.
-// Cache their scale when the viewport changes, keeping arbitrary clipped
-// vertices exact instead of quantizing them onto the column grid.
+// presentedPoint is where the rasterizer puts perspective point (x, y).
 func (p *paniniRasterizer) presentedPoint(x, y float64) (float64, float64) {
-	scale := p.columnMagnification(x)
-	return p.projection.center + (x-p.projection.center)*scale, p.projection.horizon + (y-p.projection.horizon)*scale
+	return p.presentAt(x, y, p.columnMagnification(x))
 }
 
+// columnPoint is where the rasterizer puts point (x, y) of a column
+// material's geometry, wherever it is called from.
+func (p *paniniRasterizer) columnPoint(x, y float64) (float64, float64) {
+	return p.presentAt(x, y, p.projectionScale(x))
+}
+
+func (p *paniniRasterizer) presentAt(x, y, scale float64) (float64, float64) {
+	return p.projection.at(x, y, scale)
+}
+
+// columnMagnification is the scale the rasterizer gives column x: the
+// projection's own at the shared X knots, and between two knots the one whose
+// reciprocal runs straight from knot to knot. That makes each strip a
+// projective map, so a straight edge stays straight in it and a corner lying
+// on another face's edge lands on that edge. With the projection's own scale
+// at every vertex an edge bent away from such a corner, and single pixels of
+// the scene behind showed through. Between knots a point lies within
+// paniniKnotError of the projection's on views up to 172 degrees (configure
+// spaces the knots for it; RENDERING.md says what wider ones keep).
+//
+// A column material takes the projection's own scale instead: its shader
+// reads its rows back through that projection's inverse (paniniSourcePoint),
+// so they land where its geometry puts them.
 func (p *paniniRasterizer) columnMagnification(x float64) float64 {
+	if p.columns {
+		return p.projectionScale(x)
+	}
+	if n := len(p.knots); n < 2 || !(x >= p.knots[0] && x <= p.knots[n-1]) {
+		return p.projection.columnMagnification(x)
+	}
+	k := int(p.columnStrip[int(x)-p.bounds.Min.X])
+	for k+1 < len(p.knotInverse) && x >= p.knots[k+1] {
+		k++
+	}
+	return 1 / (p.knotInverse[k] + (x-p.knots[k])*p.knotSlope[k])
+}
+
+// projectionScale is the projection's own scale at column x; whole and half
+// columns, where column geometry puts its vertices, come from a table.
+func (p *paniniRasterizer) projectionScale(x float64) float64 {
 	fx := 2 * (x - float64(p.bounds.Min.X))
-	if i := int(fx); i >= 0 && i < len(p.columnScale) && fx == float64(i) {
-		return p.columnScale[i]
+	if i := int(fx); i >= 0 && i < len(p.projectionScales) && fx == float64(i) {
+		return p.projectionScales[i]
 	}
 	return p.projection.columnMagnification(x)
 }

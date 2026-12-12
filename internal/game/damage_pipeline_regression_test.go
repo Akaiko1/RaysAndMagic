@@ -276,7 +276,8 @@ func TestDamageTooltipsUseLiveSourceFormula(t *testing.T) {
 		t.Fatalf("hot_steam: %v", err)
 	}
 	steamTooltip := buildSpellTooltipUnifiedRows(steam, char, cs, true).String()
-	wantTick := cs.CalculatePersistentDamageZoneTickDamage(steam, char) + 5
+	_, _, tick := cs.CalculateSpellDamage(steam.ID, char)
+	wantTick := tick + 5
 	if want := fmt.Sprintf("Total per tick: %d", wantTick); !strings.Contains(steamTooltip, want) {
 		t.Fatalf("Hot Steam tooltip missing live tick %q:\n%s", want, steamTooltip)
 	}

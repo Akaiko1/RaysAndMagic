@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // rangedCurve is a smooth tube through authored points; depth is the section's
 // thickness as a share of its radius.
@@ -78,7 +81,7 @@ func buildSunHeldModel() []modelFace {
 	// The long open prongs turn around the lava core, with bright inner
 	// bevels and a dark outer rib. The basket is open above and between ribs.
 	for i := 0; i < 3; i++ {
-		a := float64(i)*2*math.Pi/3 + .43
+		a := mathutil.RingAngle(i, 3) + .43
 		cy, cz := math.Cos(a), math.Sin(a)
 		var p [][3]float64
 		for _, v := range [][2]float64{{.40, .025}, {.57, .15}, {.80, .30}, {1.09, .36}, {1.32, .28}, {1.54, .18}, {1.67, .24}} {

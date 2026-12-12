@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // Barrels and optics share axial machining, not a common weapon silhouette.
 // Local +Y points downrange, +X crosses the weapon and +Z is its top.
@@ -31,7 +34,7 @@ func buildBlowgunHeldModel() []modelFace {
 	}
 
 	for j := 0; j < 5; j++ {
-		a := float64(j) * 2 * math.Pi / 5
+		a := mathutil.RingAngle(j, 5)
 		m.rod([3]float64{.057 * math.Cos(a), -1.36, .057 * math.Sin(a)}, [3]float64{.057 * math.Cos(a), 1.38, .057 * math.Sin(a)}, .002, .002, [3]int{179, 169, 65}, meshGrip)
 	}
 	for _, y := range []float64{-1.02, .24} {

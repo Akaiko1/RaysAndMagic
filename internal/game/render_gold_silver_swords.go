@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"sync"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -137,7 +138,7 @@ func (r *Renderer) drawGoldOrSilverSwordSwing(dst *ebiten.Image, s SlashEffect, 
 		}, 1, swing.time*.60)
 	}
 	x, y := path(head)
-	angle := -.38 - 1.42*smoothStep(head)
+	angle := -.38 - 1.42*mathutil.SmoothStep(head)
 	pitch := -.16 - 1.04*math.Sin(math.Pi*head)
 	roll := -.98 + 1.83*head
 	if body == bodyGoldSword {
@@ -177,7 +178,7 @@ func (r *Renderer) drawSwordSparks(dst *ebiten.Image, swing swordSwing, path fun
 			x:      x + math.Cos(a)*speed*age,
 			y:      y + math.Sin(a)*speed*age + height*.064*age*age,
 			color:  mixColor(metal, core, .26+.57*auraHash(seed, i, 50, 0)),
-			alpha:  smoothStep(age/.10) * (1 - smoothStep((age-.38)/.62)),
+			alpha:  mathutil.SmoothStep(age/.10) * (1 - mathutil.SmoothStep((age-.38)/.62)),
 			radius: height * (.0065 + .004*auraHash(seed, i, 51, 0)),
 		})
 	}

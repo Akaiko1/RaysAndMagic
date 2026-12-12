@@ -3,12 +3,14 @@ package game
 import (
 	"math"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Cast flourishes do not own timers or hitboxes. The affected tiles/actors are
@@ -116,7 +118,7 @@ func (r *Renderer) collectSunPyres() {
 			continue
 		}
 		t := float64(r.game.frameCount-v.born) / float64(r.game.config.GetTPS()) / spellWorldVisualSeconds
-		b := r.spellWorldBuilder(v.originX, v.originY, smoothStep(t/.05)*(1-smoothStep((t-.55)/.45)))
+		b := r.spellWorldBuilder(v.originX, v.originY, mathutil.SmoothStep(t/.05)*(1-mathutil.SmoothStep((t-.55)/.45)))
 		if b == nil {
 			continue
 		}
@@ -155,8 +157,8 @@ func (r *Renderer) collectGlacierModels() {
 		if age <= 0 || age >= 2.25 {
 			continue
 		}
-		growth := smoothStep(age / .50)
-		fade := 1 - smoothStep((age-1.5)/.75)
+		growth := mathutil.SmoothStep(age / .50)
+		fade := 1 - mathutil.SmoothStep((age-1.5)/.75)
 		b := r.spellWorldBuilder(x, y, fade)
 		if b == nil {
 			continue
@@ -172,7 +174,7 @@ func (r *Renderer) collectGlacierModels() {
 				rad = 0
 			}
 			cx, cy := math.Cos(a)*rad, math.Sin(a)*rad
-			height := (.08 + .14*seed) * smoothStep((age-float64(i)*.045)/.43)
+			height := (.08 + .14*seed) * mathutil.SmoothStep((age-float64(i)*.045)/.43)
 			b.iceOutcrop(cx, cy, .19+.035*seed, height, a, seed)
 		}
 		for i := range b.triangles {
@@ -189,7 +191,7 @@ func (b *worldModelBuilder) iceOutcrop(x, y, radius, height, angle, seed float64
 	}
 	var bottom, shoulder [6]worldModelPoint
 	for i := range bottom {
-		a := angle + float64(i)*math.Pi/3
+		a := angle + mathutil.RingAngle(i, len(bottom))
 		r := radius * (.88 + .12*math.Sin(float64(i)*2.1+seed*5))
 		bottom[i] = worldModelPoint{x + math.Cos(a)*r, y + math.Sin(a)*r, .013}
 		shoulder[i] = worldModelPoint{x + math.Cos(a)*r*.66 + height*.15, y + math.Sin(a)*r*.66 - height*.09, height * .67}
@@ -282,7 +284,7 @@ func (r *Renderer) collectSolarFlares() {
 			if b == nil {
 				continue
 			}
-			heat := smoothStep(local/.06) * (1 - smoothStep((local-.5)/.5))
+			heat := mathutil.SmoothStep(local/.06) * (1 - mathutil.SmoothStep((local-.5)/.5))
 			b.fireScale = v.scale
 			b.fireBase = -.17 * v.scale
 			b.fireSeed = auraHash(int(v.originX), int(v.originY), i, 31)

@@ -5,6 +5,7 @@ import (
 	"math/rand"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 )
@@ -240,7 +241,7 @@ func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, partic
 	for i := 0; i < particleCount; i++ {
 		// Burst in ALL screen directions (a real 2D star, not a ground line):
 		// VelX/VelY use impact-plane units, projected at the anchor depth.
-		angle := (float64(i)/float64(particleCount))*2*math.Pi + (rand.Float64()-0.5)*0.6
+		angle := mathutil.RingAngle(i, particleCount) + (rand.Float64()-0.5)*0.6
 		speed := SpellParticleSpeed * (0.6 + rand.Float64()*0.8) * spread
 		vx := math.Cos(angle) * speed
 		vy := math.Sin(angle) * speed

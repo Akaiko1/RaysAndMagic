@@ -1,5 +1,7 @@
 package game
 
+import "ugataima/internal/mathutil"
+
 // Control points are in units of the swing height around the camera anchor.
 type swordCurve [4][2]float64
 
@@ -29,7 +31,7 @@ func (s swordSwing) travel(time float64) float64 {
 	if time < s.contact {
 		t := max(0, time/s.contact)
 		slope := 2 * (1 - impact) * s.contact / carry
-		return impact*smoothStep(t) + slope*t*t*(t-1)
+		return impact*mathutil.SmoothStep(t) + slope*t*t*(t-1)
 	}
 	remaining := max(0, 1-(time-s.contact)/carry)
 	return 1 - (1-impact)*remaining*remaining
@@ -37,5 +39,5 @@ func (s swordSwing) travel(time float64) float64 {
 
 func (s swordSwing) opacity() float64 {
 	recovery := (s.time - s.contact) / (1 - s.contact)
-	return 1 - smoothStep((recovery-.36)/.45)
+	return 1 - mathutil.SmoothStep((recovery-.36)/.45)
 }

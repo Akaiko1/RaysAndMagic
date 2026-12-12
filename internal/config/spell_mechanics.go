@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,8 +66,9 @@ type spellMechanicRule struct {
 	offensive, personal, party                                                                 bool
 	power, charges, duration, radius, cone, damage, percent, targets, projectile, extraActions bool
 
-	autocast    bool // the kind has an automatic-cast trigger
-	penaltyFree bool // a manual TB cast spends its action without the movement penalty
+	autocast      bool // the kind has an automatic-cast trigger
+	penaltyFree   bool // a manual TB cast spends its action without the movement penalty
+	specialDamage bool // its hits follow the kind's own rules and never crit (spells.DamageClassSpecial)
 }
 
 // AutocastMechanicKinds lists the mechanic kinds a spell may set to cast
@@ -103,7 +103,7 @@ var spellMechanicRules = map[MechanicKind]spellMechanicRule{
 	MechanicMassFear:            {offensive: true, duration: true, radius: true},
 	MechanicFeeblemind:          {offensive: true, duration: true, radius: true},
 	MechanicBerserk:             {offensive: true, duration: true, radius: true, cone: true},
-	MechanicDestroyUndead:       {offensive: true, radius: true, damage: true, cone: true},
+	MechanicDestroyUndead:       {offensive: true, radius: true, damage: true, cone: true, specialDamage: true},
 	MechanicPrismaticLight:      {offensive: true, radius: true, damage: true, targets: true},
 	MechanicShrapmetal:          {offensive: true, cone: true, damage: true, projectile: true},
 	MechanicSouldrinker:         {offensive: true, power: true, radius: true, damage: true, percent: true},
@@ -116,6 +116,12 @@ func (m *SpellMechanicConfig) IsOffensive() bool {
 	return m != nil && spellMechanicRules[m.Kind].offensive
 }
 func (m *SpellMechanicConfig) IsPartyBuff() bool { return m != nil && spellMechanicRules[m.Kind].party }
+
+// SpecialDamage reports a kind whose hits follow its own rules (Destroy
+// Undead's execution) rather than an ordinary spell hit.
+func (m *SpellMechanicConfig) SpecialDamage() bool {
+	return m != nil && spellMechanicRules[m.Kind].specialDamage
+}
 
 // PenaltyFree reports a support cast that spends its TB action without
 // granting monsters the movement pass.
@@ -255,14 +261,48 @@ func validateSpellDuration(def *SpellDefinitionConfig) error {
 	return nil
 }
 
-// GrantsStatBuff and GrantsCombatBuff are the authored party-buff payloads
-// (spells.SpellDefinition reads the same two at runtime).
+// SpellStatBuff and SpellCombatBuff report the party-buff payloads: raised
+// stats (Bless), and a resistance, outgoing or incoming damage buff (Day of
+// the Gods, Hour of Power, Stone Skin). The authored and the runtime spell
+// definitions both answer through them (GrantsStatBuff, GrantsCombatBuff).
+func SpellStatBuff(statBonus int, statBonuses map[string]int) bool {
+	return statBonus > 0 || len(statBonuses) > 0
+}
+
+func SpellCombatBuff(resistPct, resistSchoolPct, outgoingBonus, incomingReduction int) bool {
+	return resistPct > 0 || resistSchoolPct > 0 || outgoingBonus > 0 || incomingReduction > 0
+}
+
 func (def *SpellDefinitionConfig) GrantsStatBuff() bool {
-	return def.StatBonus > 0 || len(def.StatBonuses) > 0
+	return SpellStatBuff(def.StatBonus, def.StatBonuses)
 }
 
 func (def *SpellDefinitionConfig) GrantsCombatBuff() bool {
-	return def.ResistBuffPct > 0 || def.ResistBuffSchoolPct > 0 || def.OutgoingDamageBonus > 0 || def.IncomingDamageReduction > 0
+	return SpellCombatBuff(def.ResistBuffPct, def.ResistBuffSchoolPct, def.OutgoingDamageBonus, def.IncomingDamageReduction)
+}
+
+// SpellHeal reports a heal of living allies (one or the whole party); revives
+// are not heals. The authored and the runtime spell definitions both answer
+// through it (IsHeal).
+func SpellHeal(healAmount int, healParty bool) bool {
+	return healAmount > 0 || healParty
+}
+
+// IsHeal reports a spell that heals living allies (SpellHeal).
+func (def *SpellDefinitionConfig) IsHeal() bool {
+	return SpellHeal(def.HealAmount, def.HealParty)
+}
+
+// SpellNova reports a nova delivery: a blast around the party
+// (party_aoe_radius_tiles) or over the whole map (map_wide). The authored and
+// the runtime spell definitions both answer through it (Nova).
+func SpellNova(partyAoeRadiusTiles float64, mapWide bool) bool {
+	return partyAoeRadiusTiles > 0 || mapWide
+}
+
+// Nova reports a spell delivered as a nova (SpellNova).
+func (def *SpellDefinitionConfig) Nova() bool {
+	return SpellNova(def.PartyAoeRadiusTiles, def.MapWide)
 }
 
 // HasTimedUtilityEffect reports a non-mechanic utility field that runs on the
@@ -296,7 +336,7 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 		}
 	}
 	for name, value := range map[string]float64{"radius_tiles": m.RadiusTiles, "cone_degrees": m.ConeDegrees} {
-		if value < 0 || math.IsNaN(value) || math.IsInf(value, 0) {
+		if !nonNegative(value) {
 			return fmt.Errorf("mechanic.%s must be finite and nonnegative", name)
 		}
 	}
@@ -324,8 +364,14 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 		return fmt.Errorf("mechanic %s has no autocast trigger", m.Kind)
 	}
 	power, charges, duration, radius, cone, damage, percent, targets := rule.power, rule.charges, rule.duration, rule.radius, rule.cone, rule.damage, rule.percent, rule.targets
-	if rule.projectile && !def.IsProjectile {
-		return fmt.Errorf("%s requires projectile physics", m.Kind)
+	// Both ways: the mechanic's handler takes the cast before a projectile or
+	// a damage formula would, so either one on the wrong kind is dead data that
+	// still reads as live (a Regular crit row, a Strong Magic HP price).
+	if rule.projectile != def.IsProjectile {
+		return fmt.Errorf("%s: is_projectile is set exactly for a projectile mechanic", m.Kind)
+	}
+	if !damage && (def.DamageBase > 0 || def.DamageSource != "" || len(def.DamageByMastery) > 0) {
+		return fmt.Errorf("%s deals no damage: it takes no damage_base, damage_source or damage_by_mastery", m.Kind)
 	}
 	if m.Kind == MechanicDestroyUndead && m.InstantKillChance <= 0 {
 		return fmt.Errorf("destroy_undead requires instant_kill_chance")

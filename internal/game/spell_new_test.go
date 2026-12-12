@@ -108,7 +108,7 @@ func TestInferno_UsesFireResistanceButNeverGMPierce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("inferno def: %v", err)
 	}
-	payload := game.combat.CalculatePartyNovaDamage(def, caster)
+	_, _, payload := game.combat.CalculateSpellDamage(def.ID, caster)
 
 	if !game.combat.CastEquippedSpell() {
 		t.Fatal("inferno cast failed")

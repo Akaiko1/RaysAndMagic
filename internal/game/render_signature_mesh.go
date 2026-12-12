@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // relicBody names a relic drawn outside a hand.
 type relicBody int
@@ -118,14 +121,14 @@ func (m *weaponMeshBuilder) everflowRetort() {
 func (m *weaponMeshBuilder) retortLathe(profile [][2]float64, col [3]int, material int) {
 	const sectors = 24
 	point := func(i, j int) [3]float64 {
-		a := float64(j) * 2 * math.Pi / sectors
+		a := mathutil.RingAngle(j, sectors)
 		return [3]float64{profile[i][1] * math.Cos(a), profile[i][0], profile[i][1] * math.Sin(a)}
 	}
 	normal := func(i, j int) [3]float64 {
 		lo, hi := max(0, i-1), min(len(profile)-1, i+1)
 		dy, dr := profile[hi][0]-profile[lo][0], profile[hi][1]-profile[lo][1]
 		n := math.Hypot(dy, dr)
-		a := float64(j) * 2 * math.Pi / sectors
+		a := mathutil.RingAngle(j, sectors)
 		return [3]float64{dy / n * math.Cos(a), -dr / n, dy / n * math.Sin(a)}
 	}
 	for i := 0; i < len(profile)-1; i++ {

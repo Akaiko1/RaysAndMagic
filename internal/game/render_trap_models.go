@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 var trapIron = [3]int{95, 105, 118}
 var trapSteel = [3]int{195, 211, 225}
@@ -19,7 +22,7 @@ func (b *worldModelBuilder) ring(radius, width, z, height, start, span float64, 
 		return p
 	}
 	for i := 0; i < n; i++ {
-		a, c := start+span*float64(i)/float64(n), start+span*float64(i+1)/float64(n)
+		a, c := mathutil.ArcAngle(start, span, i, n), mathutil.ArcAngle(start, span, i+1, n)
 		o0, o1, i0, i1 := point(radius, a, z+height), point(radius, c, z+height), point(radius-width, a, z+height), point(radius-width, c, z+height)
 		b.quad(o0, o1, i1, i0, col, mat, 1)
 		lo0, lo1, li0, li1 := point(radius, a, z), point(radius, c, z), point(radius-width, a, z), point(radius-width, c, z)
@@ -27,7 +30,7 @@ func (b *worldModelBuilder) ring(radius, width, z, height, start, span float64, 
 		b.quad(lo0, lo1, o1, o0, col, mat, 1)
 		b.quad(li1, li0, i0, i1, col, mat, 1)
 	}
-	if span < 2*math.Pi-.001 {
+	if !mathutil.ArcCloses(span) {
 		for i, a := range []float64{start, start + span} {
 			o, in := point(radius, a, z), point(radius-width, a, z)
 			ot, it := point(radius, a, z+height), point(radius-width, a, z+height)
@@ -54,7 +57,7 @@ func (b *worldModelBuilder) disc(x, y, r, z, h float64, col [3]int, mat int) {
 	}
 	center := worldModelPoint{x, y, z + h}
 	for i := 0; i < n; i++ {
-		a, c := float64(i)*2*math.Pi/float64(n), float64(i+1)*2*math.Pi/float64(n)
+		a, c := mathutil.RingAngle(i, n), mathutil.RingAngle(i+1, n)
 		aa, cc := point(a, z+h), point(c, z+h)
 		b.triangle(center, aa, cc, col, mat, 1)
 		b.quad(point(a, z), point(c, z), cc, aa, col, mat, 1)
@@ -74,7 +77,7 @@ func (b *worldModelBuilder) box(x, y, z, rx, ry, h, angle float64, col [3]int, m
 }
 func (b *worldModelBuilder) cone(x, y, r0, r1, z0, z1 float64, col [3]int, mat int) {
 	for i := 0; i < 20; i++ {
-		a, c := float64(i)*math.Pi/10, float64(i+1)*math.Pi/10
+		a, c := mathutil.RingAngle(i, 20), mathutil.RingAngle(i+1, 20)
 		p := func(r, t, z float64) worldModelPoint { return worldModelPoint{x + r*math.Cos(t), y + r*math.Sin(t), z} }
 		b.quad(p(r0, a, z0), p(r0, c, z0), p(r1, c, z1), p(r1, a, z1), col, mat, 1)
 	}
@@ -133,11 +136,11 @@ func (b *worldModelBuilder) cleave() {
 		rotation = 7 * (1 - math.Pow(1-b.progress, 3))
 	}
 	for i := 0; i < 12; i++ {
-		a := float64(i) * math.Pi / 6
+		a := mathutil.RingAngle(i, 12)
 		b.box(.175*math.Cos(a), .175*math.Sin(a), .025, .027, .016, .027, a, trapBrass, worldBrass)
 	}
 	for i := 0; i < 3; i++ {
-		root := rotation + float64(i)*math.Pi*2/3
+		root := rotation + mathutil.RingAngle(i, 3)
 		for j := 0; j < 9; j++ {
 			point := func(k int, edge float64, z float64) worldModelPoint {
 				t := float64(k) / 9
@@ -166,7 +169,7 @@ func (b *worldModelBuilder) stasis() {
 	b.ring(.238, .016, .036, .005, 0, 2*math.Pi, 32, trapBrass, worldBrass, nil)
 	b.ring(.20, .004, .038, .003, 0, 2*math.Pi, 32, b.accent, worldGlow, nil)
 	for i := 0; i < 12; i++ {
-		a := float64(i) * math.Pi / 6
+		a := mathutil.RingAngle(i, 12)
 		b.box(.22*math.Cos(a), .22*math.Sin(a), .039, .009, .003, .003, a, b.accent, worldGlow)
 	}
 	// Sand drains through an actual waist inside the two glass chambers.
@@ -181,7 +184,7 @@ func (b *worldModelBuilder) stasis() {
 		b.ring(.126, .012, z+.015, .005, 0, 2*math.Pi, 24, trapSteel, worldSteel, nil)
 	}
 	for i := 0; i < 4; i++ {
-		a := math.Pi/4 + float64(i)*math.Pi/2
+		a := math.Pi/4 + mathutil.RingAngle(i, 4)
 		x, y := .11*math.Cos(a), .11*math.Sin(a)
 		b.box(x, y, .062, .009, .009, .245, a, trapBrass, worldBrass)
 		b.disc(x, y, .019, .323, .013, trapSteel, worldSteel)
@@ -205,7 +208,7 @@ func (b *worldModelBuilder) blast() {
 	}
 	// Radial vents leave the hot chamber visible between solid lid sectors.
 	for i := 0; i < 10; i++ {
-		a := float64(i) * math.Pi / 5
+		a := mathutil.RingAngle(i, 10)
 		shift := func(p worldModelPoint) worldModelPoint {
 			p.x += open * math.Cos(a+.2)
 			p.y += open * math.Sin(a+.2)
@@ -223,7 +226,7 @@ func (b *worldModelBuilder) blast() {
 		// Crossed, world-fixed plume planes inherit the same ground projection.
 		height := .22 + .85*math.Sin(math.Pi*b.progress)
 		for i := 0; i < 3; i++ {
-			a := float64(i) * math.Pi / 3
+			a := mathutil.ArcAngle(0, math.Pi, i, 3)
 			x, y := .33*math.Cos(a), .33*math.Sin(a)
 			b.quad(worldModelPoint{-x, -y, .10}, worldModelPoint{x, y, .10}, worldModelPoint{x * .45, y * .45, height}, worldModelPoint{-x * .45, -y * .45, height}, b.accent, worldPlume, .86)
 		}

@@ -8,6 +8,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/world"
 )
 
@@ -171,7 +172,7 @@ func (s *campRestPresentation) figureLight(figure, ease int) float64 {
 		}
 		return look.Listener
 	}
-	current, blend := s.voice, smoothStep(float64(s.voiceClock)/float64(max(1, ease)))
+	current, blend := s.voice, mathutil.SmoothStep(float64(s.voiceClock)/float64(max(1, ease)))
 	if current >= len(s.voices) {
 		current, blend = s.standing(), 1 // the talk is over: the last to speak keeps the light
 	}
@@ -223,7 +224,7 @@ func (ui *UISystem) drawCampVoice(screen *ebiten.Image, view image.Rectangle) {
 	if k < s.wordsAt(v, t) {
 		return
 	}
-	a := smoothStep(float64(k-s.wordsAt(v, t)) / float64(t.textFade))
+	a := mathutil.SmoothStep(float64(k-s.wordsAt(v, t)) / float64(t.textFade))
 	x, y := strip.x+storyPad+indent, strip.y+storyPad
 	if !captain {
 		drawStoryText(screen, v.hero.Name, x, y, gameplayInk.heading, a)

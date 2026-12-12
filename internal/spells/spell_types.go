@@ -91,10 +91,10 @@ type SpellDefinition struct {
 	ReviveHpPct           int     // Raise Dead: revive a fallen ally (not eradicated) to this % of max HP
 	HealParty             bool    // Mass Heal: heal every party member
 	StunChance            float64 // Psychic Shock: chance to stun the struck monster on hit
-	// Party-centered instant nova (Inferno): damages all monsters AND the party in radius.
+	// Nova delivery (config.SpellNova): PartyAoeRadiusTiles around the party,
+	// or MapWide over its region; see the config fields.
 	PartyAoeRadiusTiles float64
-	// MapWide (Inferno rework): the nova burns EVERY monster on the map AND the party.
-	MapWide bool
+	MapWide             bool
 	// Persistent damage zone (Hot Steam).
 	StarburstFx     bool
 	ZoneRadiusTiles float64
@@ -247,15 +247,14 @@ func (d SpellDefinition) IsBuff() bool {
 	return d.Category == config.SpellCategoryBuff || d.Category == config.SpellCategoryCombatBuff
 }
 
-// GrantsStatBuff: the spell raises the party's stats (Bless).
+// GrantsStatBuff: the spell raises the party's stats (config.SpellStatBuff).
 func (d SpellDefinition) GrantsStatBuff() bool {
-	return d.StatBonus > 0 || len(d.StatBonuses) > 0
+	return config.SpellStatBuff(d.StatBonus, d.StatBonuses)
 }
 
-// GrantsCombatBuff: the spell grants a party combat buff - resistance,
-// outgoing or incoming damage (Day of the Gods, Hour of Power, Stone Skin).
+// GrantsCombatBuff: the spell grants a party combat buff (config.SpellCombatBuff).
 func (d SpellDefinition) GrantsCombatBuff() bool {
-	return d.ResistBuffPct > 0 || d.ResistBuffSchoolPct > 0 || d.OutgoingDamageBonus > 0 || d.IncomingDamageReduction > 0
+	return config.SpellCombatBuff(d.ResistBuffPct, d.ResistBuffSchoolPct, d.OutgoingDamageBonus, d.IncomingDamageReduction)
 }
 
 // HasAutocast reports a mechanic the caster may set to cast itself.
@@ -267,6 +266,11 @@ func (d SpellDefinition) HasAutocast() bool {
 // authored recovery. Every cast still costs mana and a TB action.
 func (d SpellDefinition) HasRTCooldown() bool {
 	return d.Category != config.SpellCategoryBuff
+}
+
+// Nova reports a spell delivered as a nova (config.SpellNova).
+func (d SpellDefinition) Nova() bool {
+	return config.SpellNova(d.PartyAoeRadiusTiles, d.MapWide)
 }
 
 // IsOffensive reports whether this spell harms or disables enemies - i.e. it
@@ -282,8 +286,7 @@ func (d SpellDefinition) IsOffensive() bool {
 		d.AoeRadiusTiles > 0 ||
 		d.StunRadiusTiles > 0 ||
 		d.ZoneRadiusTiles > 0 ||
-		d.PartyAoeRadiusTiles > 0 ||
-		d.MapWide ||
+		d.Nova() ||
 		d.BindUndead ||
 		d.Pacify ||
 		d.DisintegrateChance > 0 ||
@@ -533,7 +536,7 @@ func SchoolScalesWithPersonality(school string) bool {
 // or whole party). Revives (which target the fallen) are intentionally excluded
 // so the heal hotkey never wastes a resurrect on a conscious member.
 func (d SpellDefinition) IsHeal() bool {
-	return d.HealAmount > 0 || d.HealParty
+	return config.SpellHeal(d.HealAmount, d.HealParty)
 }
 
 // CreateSpellItem creates an item from a spell definition

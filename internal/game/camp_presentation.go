@@ -5,10 +5,12 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 type campRestPresentation struct {
@@ -159,8 +161,7 @@ func (s *campRestPresentation) alpha() float32 {
 	} else if s.elapsed > s.fadeIn+s.hold {
 		t = float64(s.fadeIn+s.hold+s.fadeOut-s.elapsed) / float64(max(1, s.fadeOut))
 	}
-	t = max(0, min(1, t))
-	return float32(t * t * (3 - 2*t))
+	return float32(mathutil.SmoothStep(t))
 }
 
 func (ui *UISystem) drawCampRest(screen *ebiten.Image) {

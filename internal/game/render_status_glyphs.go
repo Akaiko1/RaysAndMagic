@@ -130,9 +130,8 @@ func (b *statusGlyphBatch) quad(x, y, rx, ry, co, si float64, kind int, col colo
 func (b *statusGlyphBatch) strip(x0, x1, yMax, x, y, rx, ry, co, si float64, kind int, col color.RGBA) {
 	c := statusQuadCorners(x, y, rx, ry, co, si, kind, col)
 	ring := [4]ebiten.Vertex{c[0], c[1], c[3], c[2]}
-	var left, band, piece [8]ebiten.Vertex
-	poly := clipVertexPolygon(left[:0], ring[:], 0, float32(x0), true)
-	poly = clipVertexPolygon(band[:0], poly, 0, float32(x1), false)
+	var band, piece [8]ebiten.Vertex
+	poly := clipVertexSlab(band[:0], ring[:], float32(x0), float32(x1))
 	if !math.IsInf(yMax, 1) {
 		poly = clipVertexPolygon(piece[:0], poly, 1, float32(yMax), false)
 	}

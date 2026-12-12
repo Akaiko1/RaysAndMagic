@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	damagecalc "ugataima/internal/damage"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
+	"ugataima/internal/stats"
 	"ugataima/internal/world"
 )
 
@@ -206,9 +208,10 @@ func TestStrongMagicExchangeTable(t *testing.T) {
 		t.Fatalf("heal definition: %v", err)
 	}
 
-	baseline := cs.spellDamageParts("rock_blast", caster, 40).Total()
+	forty := stats.Breakdown{Base: 40, Total: 40}
+	baseline := cs.spellDamageParts(rockBlast, caster, forty).Total()
 	caster.Skills[character.SkillStrongMagic] = &character.Skill{Mastery: character.MasteryGrandMaster}
-	boosted := cs.spellDamageParts("rock_blast", caster, 40).Total()
+	boosted := cs.spellDamageParts(rockBlast, caster, forty).Total()
 	if boosted != baseline*2 {
 		t.Fatalf("GM Strong Magic damage = %d, want double the baseline %d", boosted, baseline)
 	}
@@ -229,7 +232,7 @@ func TestStrongMagicExchangeTable(t *testing.T) {
 		if err != nil || !def.IsOffensive() {
 			continue
 		}
-		pureStun := def.StunRadiusTiles > 0 && !def.IsProjectile && def.AoeRadiusTiles == 0 && def.ZoneRadiusTiles == 0 && !def.MapWide && def.PartyAoeRadiusTiles == 0
+		pureStun := def.StunRadiusTiles > 0 && !def.IsProjectile && def.AoeRadiusTiles == 0 && def.ZoneRadiusTiles == 0 && !def.Nova()
 		if pureStun && !def.DealsNoDamage {
 			t.Errorf("%s only stuns but is not marked deals_no_damage", key)
 		}
@@ -433,6 +436,9 @@ func TestStrongMagicOutgoingBuffOrderTable(t *testing.T) {
 	type formResult struct {
 		got, want int
 	}
+	packet := func(t *testing.T, cs *CombatSystem, caster *character.MMCharacter, id spells.SpellID) damagecalc.Parts {
+		return cs.spellDamageParts(spellDef(t, id), caster, stats.Breakdown{Base: baseDamage, Total: baseDamage})
+	}
 	tests := []struct {
 		name  string
 		apply func(*testing.T, *CombatSystem, *character.MMCharacter, *monsterPkg.Monster3D) formResult
@@ -440,7 +446,7 @@ func TestStrongMagicOutgoingBuffOrderTable(t *testing.T) {
 		{
 			name: "projectile",
 			apply: func(t *testing.T, cs *CombatSystem, caster *character.MMCharacter, mob *monsterPkg.Monster3D) formResult {
-				parts := cs.spellDamageParts("rock_blast", caster, baseDamage)
+				parts := packet(t, cs, caster, "rock_blast")
 				projectile := &MagicProjectile{
 					ID: "strong-magic-projectile", Active: true, LifeTime: 60,
 					Damage: parts.Normal, TrueDamage: parts.True, SpellType: "rock_blast", Attacker: caster,
@@ -453,7 +459,7 @@ func TestStrongMagicOutgoingBuffOrderTable(t *testing.T) {
 		{
 			name: "persistent zone",
 			apply: func(t *testing.T, cs *CombatSystem, caster *character.MMCharacter, mob *monsterPkg.Monster3D) formResult {
-				parts := cs.spellDamageParts("firewall", caster, baseDamage)
+				parts := packet(t, cs, caster, "firewall")
 				zone := &PersistentDamageZone{
 					SpellID: "firewall", FieldID: 1, X: mob.X, Y: mob.Y,
 					Radius: float64(cs.game.config.GetTileSize()), FramesLeft: 60,
@@ -467,7 +473,7 @@ func TestStrongMagicOutgoingBuffOrderTable(t *testing.T) {
 		{
 			name: "mortar",
 			apply: func(t *testing.T, cs *CombatSystem, caster *character.MMCharacter, mob *monsterPkg.Monster3D) formResult {
-				parts := cs.spellDamageParts("stone_blossom", caster, baseDamage)
+				parts := packet(t, cs, caster, "stone_blossom")
 				before := mob.HitPoints
 				cs.detonateMortar(pendingMortar{
 					X: mob.X, Y: mob.Y, SpellID: "stone_blossom",
@@ -484,7 +490,7 @@ func TestStrongMagicOutgoingBuffOrderTable(t *testing.T) {
 				if err != nil {
 					t.Fatalf("inferno definition: %v", err)
 				}
-				parts := cs.spellDamageParts(def.ID, caster, cs.CalculatePartyNovaDamage(def, caster))
+				parts := cs.spellHitParts(def, caster)
 				before := mob.HitPoints
 				if !cs.tryCastPartyNova(def, caster) {
 					t.Fatal("inferno was not handled")
@@ -632,6 +638,9 @@ func TestStrongMagicContractTable(t *testing.T) {
 	})
 
 	t.Run("tooltips quote the boosted packet", func(t *testing.T) {
+		// GM Strong Magic doubles the spell's own packet and the flat +7 joins
+		// after it, so the boosted card reads 2*(plain-7)+7, where plain is the
+		// same card without the skill.
 		cs := newTestCombatSystemWithConfig(t)
 		caster := gmCaster(cs)
 		cs.game.combatBuffs = []TimedCombatBuff{{
@@ -639,37 +648,31 @@ func TestStrongMagicContractTable(t *testing.T) {
 			OutBonus: 7, OutDamageType: "all",
 		}}
 		for _, tc := range []struct {
-			spellID  spells.SpellID
-			needle   string
-			expected func(def spells.SpellDefinition) string
+			spellID spells.SpellID
+			needle  string
 		}{
-			{spellID: "rock_blast", needle: "Total Damage: ", expected: func(def spells.SpellDefinition) string {
-				_, _, total := cs.CalculateSpellDamage(def.ID, caster)
-				parts, _, _ := cs.spellPartsWithOutgoingBuff(cs.spellDamageParts(def.ID, caster, total), def.School)
-				return fmt.Sprintf("Total Damage: %d", parts.Total())
-			}},
-			{spellID: "firewall", needle: "Total per tick: ", expected: func(def spells.SpellDefinition) string {
-				tick := cs.CalculatePersistentDamageZoneTickDamage(def, caster)
-				parts, _, _ := cs.spellPartsWithOutgoingBuff(cs.spellDamageParts(def.ID, caster, tick), def.School)
-				return fmt.Sprintf("Total per tick: %d", parts.Total())
-			}},
-			{spellID: "inferno", needle: "Damage: ", expected: func(def spells.SpellDefinition) string {
-				parts, _, _ := cs.spellPartsWithOutgoingBuff(
-					cs.spellDamageParts(def.ID, caster, cs.CalculatePartyNovaDamage(def, caster)), def.School,
-				)
-				return fmt.Sprintf("Damage: %d", parts.Total())
-			}},
+			{"rock_blast", "Total Damage: "},
+			{"firewall", "Total per tick: "},
+			{"inferno", "Damage: "},
 		} {
 			def, err := spells.GetSpellDefinitionByID(tc.spellID)
 			if err != nil {
 				t.Fatalf("%s definition: %v", tc.spellID, err)
 			}
 			card := buildSpellTooltipUnifiedRows(def, caster, cs, true).String()
-			if want := tc.expected(def); !strings.Contains(card, want) {
-				t.Errorf("%s card does not quote the boosted packet %q:\n%s", tc.spellID, want, card)
-			}
 			if !strings.Contains(card, "Strong Magic - Grandmaster: +100% damage") {
-				t.Errorf("%s card is missing the active Strong Magic line:\n%s", tc.spellID, card)
+				t.Fatalf("%s card is missing the active Strong Magic line:\n%s", tc.spellID, card)
+			}
+			skill := caster.Skills[character.SkillStrongMagic]
+			delete(caster.Skills, character.SkillStrongMagic)
+			plainCard := buildSpellTooltipUnifiedRows(def, caster, cs, true).String()
+			caster.Skills[character.SkillStrongMagic] = skill
+			plain := tooltipNumber(t, plainCard, tc.needle)
+			if plain <= 7 {
+				t.Fatalf("%s plain card shows %d, nothing beyond the +7 buff:\n%s", tc.spellID, plain, plainCard)
+			}
+			if got, want := tooltipNumber(t, card, tc.needle), 2*(plain-7)+7; got != want {
+				t.Errorf("%s card quotes %s%d, want %d (plain %d):\n%s", tc.spellID, tc.needle, got, want, plain, card)
 			}
 		}
 	})
@@ -681,21 +684,17 @@ func TestStrongMagicContractTable(t *testing.T) {
 			ID: "test-outgoing-buff", Clock: framesClock(600),
 			OutBonus: 7, OutDamageType: "all",
 		}}
-		lines := buildSpellComparisonRowsByID("rock_blast", "firebolt", caster, cs).Lines()
-		_, _, rockTotal := cs.CalculateSpellDamage("rock_blast", caster)
-		_, _, boltTotal := cs.CalculateSpellDamage("firebolt", caster)
-		rockParts, _, _ := cs.spellPartsWithOutgoingBuff(cs.spellDamageParts("rock_blast", caster, rockTotal), "earth")
-		boltParts, _, _ := cs.spellPartsWithOutgoingBuff(cs.spellDamageParts("firebolt", caster, boltTotal), "fire")
-		rock := rockParts.Total()
-		bolt := boltParts.Total()
-		want := fmt.Sprintf("Total Damage: %d -> %d (%+d)", bolt, rock, rock-bolt)
-		found := false
-		for _, ln := range lines {
-			if ln == want {
-				found = true
+		cardTotal := func(id spells.SpellID) int {
+			def, err := spells.GetSpellDefinitionByID(id)
+			if err != nil {
+				t.Fatalf("%s definition: %v", id, err)
 			}
+			return tooltipNumber(t, buildSpellTooltipUnifiedRows(def, caster, cs, true).String(), "Total Damage: ")
 		}
-		if !found {
+		rock, bolt := cardTotal("rock_blast"), cardTotal("firebolt")
+		lines := buildSpellComparisonRowsByID("rock_blast", "firebolt", caster, cs).Lines()
+		want := fmt.Sprintf("Total Damage: %d -> %d (%+d)", bolt, rock, rock-bolt)
+		if !slices.Contains(lines, want) {
 			t.Fatalf("comparison lines %q do not contain %q", lines, want)
 		}
 	})

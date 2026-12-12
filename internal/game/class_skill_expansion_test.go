@@ -176,7 +176,7 @@ func TestElementalGMConvertsOnlySchoolMasteryBonusToTrueDamage(t *testing.T) {
 		t.Run(tc.school.String(), func(t *testing.T) {
 			caster.MagicSchools[tc.school] = &character.MagicSkill{Mastery: character.MasteryGrandMaster}
 			_, _, total := cs.CalculateSpellDamage(tc.spell, caster)
-			parts := cs.spellDamageParts(tc.spell, caster, total)
+			parts := cs.spellHitParts(spellDef(t, tc.spell), caster)
 			if parts.True != wantTrue || parts.Normal != total-wantTrue {
 				t.Fatalf("GM %s parts = %+v, total %d, want true %d", tc.school, parts, total, wantTrue)
 			}
@@ -185,14 +185,14 @@ func TestElementalGMConvertsOnlySchoolMasteryBonusToTrueDamage(t *testing.T) {
 
 	caster.MagicSchools[character.MagicSchoolFire].Mastery = character.MasteryMaster
 	_, _, total := cs.CalculateSpellDamage("fireball", caster)
-	parts := cs.spellDamageParts("fireball", caster, total)
+	parts := cs.spellHitParts(spellDef(t, "fireball"), caster)
 	if parts != (damagecalc.Parts{Normal: total}) {
 		t.Fatalf("non-GM elemental spell split into true damage: %+v", parts)
 	}
 
 	caster.MagicSchools[character.MagicSchoolBody] = &character.MagicSkill{Mastery: character.MasteryGrandMaster}
 	_, _, total = cs.CalculateSpellDamage("harm", caster)
-	if parts = cs.spellDamageParts("harm", caster, total); parts != (damagecalc.Parts{Normal: total}) {
+	if parts = cs.spellHitParts(spellDef(t, "harm"), caster); parts != (damagecalc.Parts{Normal: total}) {
 		t.Fatalf("self-magic GM spell split into true damage: %+v", parts)
 	}
 	if got := cs.spellResistPierce(caster, "harm"); got != config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce {
@@ -241,13 +241,24 @@ func TestInfernoScalesByMasteryAndStaysNormalDamage(t *testing.T) {
 	for tier := character.MasteryNovice; tier <= character.MasteryGrandMaster; tier++ {
 		caster.MagicSchools[character.MagicSchoolFire].Mastery = tier
 		want := def.SpellPointsCost*spells.SpellDamagePerSP + int(tier)*def.MasteryDamagePerTier
-		got := cs.CalculatePartyNovaDamage(def, caster)
+		_, _, got := cs.CalculateSpellDamage(def.ID, caster)
 		if got != want {
 			t.Errorf("Inferno tier %d = %d, want %d", tier, got, want)
 		}
-		if parts := cs.spellDamageParts(def.ID, caster, got); parts != (damagecalc.Parts{Normal: got}) {
+		if parts := cs.spellHitParts(def, caster); parts != (damagecalc.Parts{Normal: got}) {
 			t.Errorf("Inferno tier %d produced true damage: %+v", tier, parts)
 		}
+	}
+	// A nova with no mastery step is still a nova: a GM caster's whole packet
+	// stays Normal, with no school step to split off.
+	flat := *config.GlobalSpells.Spells["inferno"]
+	flat.MasteryDamagePerTier = 0
+	config.GlobalSpells.Spells["inferno_no_step_test"] = &flat
+	t.Cleanup(func() { delete(config.GlobalSpells.Spells, "inferno_no_step_test") })
+	noStep := spellDef(t, "inferno_no_step_test")
+	want := noStep.SpellPointsCost * spells.SpellDamagePerSP
+	if parts := cs.spellHitParts(noStep, caster); parts != (damagecalc.Parts{Normal: want}) {
+		t.Errorf("GM nova with no mastery step = %+v, want %d Normal", parts, want)
 	}
 }
 

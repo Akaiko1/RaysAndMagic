@@ -495,7 +495,7 @@ func (r *Renderer) drawMipmappedSpriteWallSlice(screen *ebiten.Image, sprite *eb
 	if !ok {
 		return false
 	}
-	gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, wallTop+wallHeight*.5)
+	gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, wallTop+wallHeight*.5, false)
 	sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, wallHeight)
 	brightness := r.wallSliceBrightness(screenX, distance, wallSide)
 	r.drawWallMipQuad(screen, rm.levels[sel.ly][sel.lx], sel.lx, sel.ly, tileWidth, textureHeight,
@@ -530,7 +530,7 @@ func (r *Renderer) queueMipmappedSpriteWallSlice(screen *ebiten.Image, sprite *e
 	if !ok {
 		return false
 	}
-	gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, wallTop+wallHeight*.5)
+	gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, wallTop+wallHeight*.5, false)
 	sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, wallHeight)
 	brightness := r.wallSliceBrightness(screenX, distance, wallSide)
 

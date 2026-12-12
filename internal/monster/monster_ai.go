@@ -1949,7 +1949,7 @@ func (m *Monster3D) unstuckFromObstaclesWithin(collisionChecker CollisionChecker
 	for _, tiles := range config.Balance().AI.UnstuckRadiiTiles {
 		r := tiles * m.tileSize()
 		for i := 0; i < samples; i++ {
-			angle := (2 * math.Pi * float64(i)) / samples
+			angle := mathutil.RingAngle(i, samples)
 			nx := m.X + math.Cos(angle)*r
 			ny := m.Y + math.Sin(angle)*r
 			if canLand(nx, ny) {

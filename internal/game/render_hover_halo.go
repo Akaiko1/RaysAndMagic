@@ -207,25 +207,27 @@ func (r *Renderer) hoverTokenShape(p *hoverHaloPass, flat *hoverHaloFlat, bounds
 // meshFaceColumnDepths lowers depth[x-first] to the nearest point of the
 // faces in column x, and sets paint[x-first] to that face's painter depth.
 // Inverse depth (vertex Custom2) is affine on screen, so along a column it
-// peaks where the column crosses an edge.
+// peaks where the column crosses an edge: each edge lowers the columns it
+// spans.
 func meshFaceColumnDepths(depth, paint []float64, first int, faces []worldMeshFace) {
 	last := first + len(depth) - 1
-	for _, f := range faces {
-		v := &f.vertices
-		lo := math.Min(float64(v[0].DstX), math.Min(float64(v[1].DstX), float64(v[2].DstX)))
-		hi := math.Max(float64(v[0].DstX), math.Max(float64(v[1].DstX), float64(v[2].DstX)))
-		for x := max(first, int(math.Ceil(lo-0.5))); x <= min(last, int(math.Floor(hi-0.5))); x++ {
-			xc, q := float64(x)+0.5, 0.0
-			for e := range 3 {
-				a, b := v[e], v[(e+1)%3]
-				ax, bx := float64(a.DstX), float64(b.DstX)
-				if ax == bx || xc < math.Min(ax, bx) || xc > math.Max(ax, bx) {
-					continue
-				}
-				q = math.Max(q, float64(a.Custom2)+(float64(b.Custom2)-float64(a.Custom2))*(xc-ax)/(bx-ax))
+	for f := range faces {
+		v := &faces[f].vertices
+		for e := range 3 {
+			a, b := &v[e], &v[(e+1)%3]
+			ax, bx := float64(a.DstX), float64(b.DstX)
+			if ax == bx {
+				continue
 			}
-			if i := x - first; q > 0 && 1/q < depth[i] {
-				depth[i], paint[i] = 1/q, f.depth
+			aq := float64(a.Custom2)
+			slope := (float64(b.Custom2) - aq) / (bx - ax)
+			lo, hi := max(first, int(math.Ceil(min(ax, bx)-0.5))), min(last, int(math.Floor(max(ax, bx)-0.5)))
+			for x := lo; x <= hi; x++ {
+				q := aq + slope*(float64(x)+0.5-ax)
+				// depth*q > 1 is 1/q < depth, without a division per column.
+				if i := x - first; q > 0 && depth[i]*q > 1 {
+					depth[i], paint[i] = 1/q, faces[f].depth
+				}
 			}
 		}
 	}
@@ -384,7 +386,7 @@ func (r *Renderer) hoverRimQuads(halo *hoverHaloPass, raster *paniniRasterizer, 
 		for _, corner := range [4][2]float64{{float64(x), rimTop}, {float64(x + 1), rimTop}, {float64(x), columnBottom}, {float64(x + 1), columnBottom}} {
 			px, py := corner[0], corner[1]
 			if raster != nil {
-				px, py = raster.presentedPoint(px, py)
+				px, py = raster.columnPoint(px, py)
 			}
 			verts = append(verts, ebiten.Vertex{DstX: float32(px), DstY: float32(py), SrcX: float32(px), SrcY: float32(py), ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1})
 			area = area.Union(image.Rect(int(math.Floor(px)), int(math.Floor(py)), int(math.Ceil(px))+1, int(math.Ceil(py))+1))

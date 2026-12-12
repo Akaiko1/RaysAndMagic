@@ -228,7 +228,7 @@ func (cs *CombatSystem) championSwingDamage(m *monster.Monster3D, ch *character.
 	cs.applyChampionHandRiders(m, ch, wd)
 	_, _, total := cs.CalculateWeaponDamage(weapon, ch)
 	chance := cs.game.bossMechanicValue(m, "critical_chance", cs.CalculateWeaponCritChance(weapon, ch))
-	crit := rand.Intn(100) < chance
+	crit := rollCriticalHit(chance)
 	total = weaponCriticalDamage(total, crit)
 	if total < 1 {
 		total = 1
@@ -945,16 +945,7 @@ func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MM
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.the_shockwave_hero_es", logSlot, stunned), logKeyword("control", "stuns"))
 
 	default:
-		_, _, total := cs.CalculateSpellDamage(spellID, ch)
-		parts := cs.spellDamageParts(spellID, ch, total)
-		crit := false
-		if chance := cs.game.bossMechanicValue(m, "critical_chance", -1); chance >= 0 {
-			if crit = rand.Intn(100) < chance; crit {
-				parts = spellCriticalParts(parts)
-			}
-		} else {
-			parts, crit = cs.rollSpellCritParts(spellID, ch, parts)
-		}
+		parts, crit := cs.spellHitAt(def, ch, cs.game.bossMechanicValue(m, "critical_chance", -1))
 		// Champion spells use the spell's own damage packet. Weapon mastery true
 		// damage and the dodge graze belong only to weapon strikes.
 		x, y, owner := cs.monsterAttackAim(m, target)

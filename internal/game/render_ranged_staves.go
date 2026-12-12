@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // The lower bulb, narrow central ferrule and stepped upper socket are distinct
 // pieces. Their axial profiles follow the three metal regions of the icon.
@@ -24,7 +27,7 @@ func buildBattleHeldModel() []modelFace {
 		m.rod([3]float64{-.28, .111 * math.Cos(a), .111 * math.Sin(a)}, [3]float64{-.15, .111 * math.Cos(a+.25), .111 * math.Sin(a+.25)}, .006, .006, edge, meshMetal)
 	}
 	for j := 0; j < 7; j++ {
-		a := float64(j) * 2 * math.Pi / 7
+		a := mathutil.RingAngle(j, 7)
 		var p [][3]float64
 		for k := 0; k < 7; k++ {
 			x := -1.64 + float64(k)*.397
@@ -136,7 +139,7 @@ func buildEyeHeldModel() []modelFace {
 	cx := .88
 	const sections = 32
 	for i := 0; i < sections; i++ {
-		a, b := float64(i)*2*math.Pi/sections, float64(i+1)*2*math.Pi/sections
+		a, b := mathutil.RingAngle(i, sections), mathutil.RingAngle(i+1, sections)
 		outer := func(t float64) [2]float64 {
 			r := 1 + .035*math.Cos(t*8)
 			return [2]float64{cx + .54*r*math.Cos(t), .445 * r * math.Sin(t)}
@@ -170,7 +173,7 @@ func buildEyeHeldModel() []modelFace {
 		for strand := 0; strand < 2; strand++ {
 			var rib []rangedSection
 			for i := 0; i <= 64; i++ {
-				a := float64(i) * 2 * math.Pi / 64
+				a := mathutil.RingAngle(i, 64)
 				wave := 8*a + float64(strand)*math.Pi
 				r := .48 + .032*math.Sin(wave)
 				rib = append(rib, rangedSection{[3]float64{cx + r*math.Cos(a), r * .81 * math.Sin(a), face * (.071 + .011*math.Cos(wave))}, .010, .007})
@@ -300,7 +303,7 @@ func buildEscapementHeldModel() []modelFace {
 	}
 	var fine []rangedSection
 	for i := 0; i <= 48; i++ {
-		a := float64(i) * 2 * math.Pi / 48
+		a := mathutil.RingAngle(i, 48)
 		fine = append(fine, rangedSection{at(a, .45, 0), .021, .032})
 	}
 	rangedTube(&m, fine, light, meshMetal)

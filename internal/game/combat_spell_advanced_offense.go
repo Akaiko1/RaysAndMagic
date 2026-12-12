@@ -225,8 +225,8 @@ func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellD
 	if !m.IsAlive() {
 		return 0 // an earlier ray's kill, or its Wildfire, got there first
 	}
-	_, _, total := cs.CalculateSpellDamage(id, caster)
-	attack := cs.partySpellAttack(caster, string(id), cs.spellDamageParts(id, caster, total), false)
+	parts, crit := cs.spellHit(def, caster)
+	attack := cs.partySpellAttack(caster, string(id), parts, crit)
 	if outcome == instakillSear {
 		attack = withInstakillSear(attack, m)
 	}
@@ -272,15 +272,13 @@ func (cs *CombatSystem) castShrapmetal(id spells.SpellID, def spells.SpellDefini
 	budget := &spellVolleyHitBudget{limit: a.MaxHitsPerTarget, hits: make(map[*monster.Monster3D]int)}
 	distance := physics.RangeTiles * cs.game.config.GetTileSize()
 	spread := a.ConeDegrees * math.Pi / 180
-	_, _, total := cs.CalculateSpellDamage(id, caster)
-	parts := cs.spellDamageParts(id, caster, total)
 	for i := 0; i < count; i++ {
 		angle := cs.partyAttackAngle() + (rand.Float64()-.5)*spread
 		shot, err := cs.newSpellProjectile(id, "", x, y, angle)
 		if err != nil {
 			return castRejected
 		}
-		shotParts, crit := cs.rollSpellCritParts(id, caster, parts)
+		shotParts, crit := cs.spellHit(def, caster)
 		// No target assistance: physical boxes decide contact along each ray.
 		// The release-plane guard only excludes objects behind the fragment.
 		shot.Launch = projectileLaunch{valid: true, x: x, y: y, angle: angle, dx: math.Cos(angle), dy: math.Sin(angle), distance: distance, cone: math.Pi / 2}

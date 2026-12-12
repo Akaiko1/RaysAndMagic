@@ -371,7 +371,8 @@ func TestAdvancedDamageScalesThroughProductionCast(t *testing.T) {
 						t.Fatalf("actual HP loss=%d, want %d", got, want)
 					}
 					if id == "prismatic_light" && tier == 3 {
-						parts := g.combat.spellMasteryDamageParts(id, c, want)
+						def := spellDef(t, id)
+						parts := g.combat.spellMasteryDamageParts(def, c, character.SpellDamageBreakdown(def, c))
 						if parts.True != 7 {
 							t.Fatalf("half-scaled mastery leaked %d true damage", parts.True)
 						}

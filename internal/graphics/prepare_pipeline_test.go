@@ -136,3 +136,29 @@ func TestPreparationBudgetSetLimitAdmitsWaiter(t *testing.T) {
 		t.Fatalf("released budget still reserves %d bytes", used)
 	}
 }
+
+// A pipeline cancelled while a job runs starts no later job: the running job
+// holds the gate's one slot, and once the context ends the gate admits nothing.
+func TestPrepareOrderedStartsNothingAfterCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var started atomic.Int32
+	results := PrepareOrdered(ctx, []int{0, 1, 2, 3}, NewWorkerGate(1, 1),
+		func(context.Context, int) (*PreparationLease, bool) { return nil, true },
+		func(job int, _ *PreparationLease) int {
+			if started.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
+			return job
+		})
+	<-entered
+	cancel()
+	close(release)
+	for range results {
+	}
+	if got := started.Load(); got != 1 {
+		t.Fatalf("%d jobs started; a cancelled pipeline starts none after the running one", got)
+	}
+}

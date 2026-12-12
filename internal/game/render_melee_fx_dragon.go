@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -185,7 +186,7 @@ func (r *Renderer) drawMeleeFxDragonEmberEgg(screen *ebiten.Image, s SlashEffect
 	r.arenaImpactCloud(screen, cx, hitY, u, reach*1.5, 0.5, dragonEmber, fade)
 	const shards = 9
 	for k := 0; k < shards; k++ {
-		ang := 2*math.Pi*float64(k)/shards + auraHash(seed, k, 552, 0)*0.5
+		ang := mathutil.RingAngle(k, shards) + auraHash(seed, k, 552, 0)*0.5
 		spd := 0.6 + auraHash(seed, k, 553, 0)*0.6
 		for g := 0; g < 3; g++ {
 			gu := u - float64(g)*0.05

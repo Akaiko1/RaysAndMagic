@@ -9,20 +9,39 @@ import (
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
+	"ugataima/internal/stats"
 )
 
-// CalculateSpellDamage returns base/stat/total damage for a spell using the same formulas as combat.
-// Base and total include mastery bonus to match tooltip display and actual projectile damage.
-func (cs *CombatSystem) CalculateSpellDamage(spellID spells.SpellID, char *character.MMCharacter) (int, int, int) {
-	if cs == nil || cs.game == nil || char == nil {
-		return 0, 0, 0
+// spellHitParts is the packet one hit of a party or champion cast carries
+// before its crit roll: the cast's formula through spellDamageParts. Casts,
+// zones and both tooltips read it.
+func (cs *CombatSystem) spellHitParts(def spells.SpellDefinition, caster *character.MMCharacter) damagecalc.Parts {
+	return cs.spellDamageParts(def, caster, character.SpellDamageBreakdown(def, caster))
+}
+
+// spellHit is THE damage of one hit of a party cast: spellHitParts, then the
+// crit roll its damage class allows. Each hit calls it once, so every bolt,
+// fragment or beam rolls on its own.
+func (cs *CombatSystem) spellHit(def spells.SpellDefinition, caster *character.MMCharacter) (damagecalc.Parts, bool) {
+	return cs.spellHitAt(def, caster, -1)
+}
+
+// spellHitAt is spellHit with the crit chance replaced when critChance >= 0
+// (a boss champion's authored critical_chance); -1 keeps the caster's own.
+func (cs *CombatSystem) spellHitAt(def spells.SpellDefinition, caster *character.MMCharacter, critChance int) (damagecalc.Parts, bool) {
+	parts := cs.spellHitParts(def, caster)
+	crit := false
+	// Regular hits roll; novas, zone ticks and kinds with their own rules do not.
+	if def.DamageClass().Crits() {
+		if critChance < 0 {
+			critChance = cs.totalCriticalChance(0, caster)
+		}
+		crit = rollCriticalHit(critChance)
 	}
-	def, err := spells.GetSpellDefinitionByID(spellID)
-	if err != nil {
-		return 0, 0, 0
+	if crit {
+		parts = spellCriticalParts(parts)
 	}
-	result := character.SpellDamageBreakdown(def, char)
-	return result.Base + result.Mastery, result.StatBonus, result.Total
+	return parts, crit
 }
 
 // strongMagicPct is the caster's Strong Magic exchange percent for the given
@@ -61,15 +80,12 @@ func (cs *CombatSystem) applyStrongMagicBurn(caster *character.MMCharacter, def 
 	})
 }
 
-// spellDamageParts is the ONE damage builder for every party/champion cast
-// (projectiles, zones, mortars, and both tooltips read it): the mastery
-// true-damage split below, then the Strong Magic boost on the final packet.
-func (cs *CombatSystem) spellDamageParts(spellID spells.SpellID, caster *character.MMCharacter, total int) damagecalc.Parts {
-	parts := cs.spellMasteryDamageParts(spellID, caster, total)
-	if def, err := spells.GetSpellDefinitionByID(spellID); err == nil {
-		if pct := strongMagicPct(caster, def); pct > 0 {
-			parts = parts.Amplified(pct)
-		}
+// spellDamageParts turns a spell's evaluated formula into its packet: the
+// mastery true-damage split below, then the Strong Magic boost.
+func (cs *CombatSystem) spellDamageParts(def spells.SpellDefinition, caster *character.MMCharacter, b stats.Breakdown) damagecalc.Parts {
+	parts := cs.spellMasteryDamageParts(def, caster, b)
+	if pct := strongMagicPct(caster, def); pct > 0 {
+		parts = parts.Amplified(pct)
 	}
 	return parts
 }
@@ -91,13 +107,14 @@ func (cs *CombatSystem) spellPartsWithOutgoingBuff(parts damagecalc.Parts, damag
 	return parts, bonus, parts.Total() - flat
 }
 
-// spellMasteryDamageParts converts only an elemental school's regular +5/tier mastery
-// bonus to typed true damage at Grandmaster. A spell with its own explicit
-// mastery step (currently Inferno's 45-90 scaling) remains entirely Normal.
-func (cs *CombatSystem) spellMasteryDamageParts(spellID spells.SpellID, caster *character.MMCharacter, total int) damagecalc.Parts {
-	parts := damagecalc.Parts{Normal: total}
-	def, err := spells.GetSpellDefinitionByID(spellID)
-	if err != nil || def.MasteryDamagePerTier > 0 || len(def.DamageByMastery) == 4 || caster == nil {
+// spellMasteryDamageParts converts the mastery step of an elemental school's
+// damage formula (the formula's own Mastery share, after its divisor) to typed
+// true damage at Grandmaster. A nova's own step (Inferno's 45-90 scaling)
+// stays Normal; a mastery ladder or a formula with no step has no share.
+func (cs *CombatSystem) spellMasteryDamageParts(def spells.SpellDefinition, caster *character.MMCharacter, b stats.Breakdown) damagecalc.Parts {
+	parts := damagecalc.Parts{Normal: b.Total}
+	f := def.DamageFormula()
+	if caster == nil || f.Kind == spells.DamageNova {
 		return parts
 	}
 	// The school this caster holds the spell under decides BOTH the branch and
@@ -111,30 +128,18 @@ func (cs *CombatSystem) spellMasteryDamageParts(spellID spells.SpellID, caster *
 	if school == nil || school.Mastery < character.MasteryGrandMaster {
 		return parts
 	}
-	bonus := cs.spellMasteryBonus(caster, spellID)
-	if def.DamageSource != "" && def.DamageDivisor > 1 {
-		bonus /= def.DamageDivisor
+	share := b.Mastery
+	if f.Formula.Divisor > 1 {
+		share /= f.Formula.Divisor
 	}
-	if bonus > parts.Normal {
-		bonus = parts.Normal
-	}
-	parts.Normal -= bonus
-	parts.True = bonus
+	share = min(share, parts.Normal)
+	parts.Normal -= share
+	parts.True = share
 	return parts
 }
 
-// rollSpellCritParts rolls the universal player crit chance for a spell and
-// multiplies both components together (crit_damage_multiplier). No-damage spells never crit.
-func (cs *CombatSystem) rollSpellCritParts(spellID spells.SpellID, caster *character.MMCharacter, parts damagecalc.Parts) (damagecalc.Parts, bool) {
-	if def, err := spells.GetSpellDefinitionByID(spellID); err == nil && def.DealsNoDamage {
-		return parts, false
-	}
-	if crit, _ := cs.RollCriticalChance(0, caster); crit {
-		return spellCriticalParts(parts), true
-	}
-	return parts, false
-}
-
+// spellCriticalParts multiplies both components of a critical spell hit
+// (crit_damage_multiplier).
 func spellCriticalParts(parts damagecalc.Parts) damagecalc.Parts {
 	parts.Normal *= config.Balance().Combat.CritDamageMultiplier
 	parts.True *= config.Balance().Combat.CritDamageMultiplier
@@ -186,43 +191,49 @@ func (cs *CombatSystem) CalculateSpellStatBonus(spellID spells.SpellID, char *ch
 	return scaledSpellMasteryValue(def, char, def.StatBonus, def.StatBonusGrandmaster)
 }
 
-// CalculateWeaponCritChance returns total weapon crit chance, clamped to [0,100].
-// WeaponCritBreakdown decomposes the weapon crit chance into its components -
-// the SAME pieces CalculateWeaponCritChance sums, so the tooltip's breakdown
-// can't drift from the rolled total.
-func (cs *CombatSystem) WeaponCritBreakdown(weapon items.Item, char *character.MMCharacter) (baseCrit, luck, cardCrit, setCrit, gmWeapon, gmArms, ballistics int) {
+// weaponCritParts is a weapon's crit chance in pieces: its own share (the
+// weapon, Grandmaster in its skill, Grandmaster Arms Master, Ballistics, Fate)
+// and the universal Luck, card and set bonuses (CriticalChanceBreakdown).
+type weaponCritParts struct {
+	base, gmWeapon, gmArms, ballistics, fate int
+	luck, card, set                          int
+}
+
+// own is the weapon's own share, the one totalCriticalChance adds the
+// universal bonuses to.
+func (w weaponCritParts) own() int { return w.base + w.gmWeapon + w.gmArms + w.ballistics + w.fate }
+
+// WeaponCritBreakdown is the weapon crit chance in the pieces
+// CalculateWeaponCritChance rolls on, so the tooltip cannot drift from it.
+func (cs *CombatSystem) WeaponCritBreakdown(weapon items.Item, char *character.MMCharacter) weaponCritParts {
+	var w weaponCritParts
 	if def, _, ok := config.WeaponDefOf(weapon); ok && def != nil {
-		baseCrit = def.CritChance
+		w.base = def.CritChance
 		if character.BallisticsWeapon(def) && char != nil && char.HasSkill(character.SkillBallistics) {
-			ballistics = config.Skills().Ballistics.CritPct.At(char.SkillTier(character.SkillBallistics))
+			w.ballistics = config.Skills().Ballistics.CritPct.At(char.SkillTier(character.SkillBallistics))
 		}
 		// Grandmaster in this weapon's category: extra crit with it.
 		if st, ok := character.WeaponSkillForCategory(strings.ToLower(def.Category)); ok &&
 			char != nil && char.SkillTier(st) >= int(character.MasteryGrandMaster) {
-			gmWeapon = config.Skills().WeaponMastery.GrandmasterCritPct
+			w.gmWeapon = config.Skills().WeaponMastery.GrandmasterCritPct
 		}
 	}
 	// Grandmaster Arms Master: extra crit with ANY weapon.
 	if char != nil && char.SkillTier(character.SkillArmsMaster) >= int(character.MasteryGrandMaster) {
-		gmArms = config.Skills().ArmsMaster.GrandmasterCritPct
+		w.gmArms = config.Skills().ArmsMaster.GrandmasterCritPct
 	}
-	luck, cardCrit, setCrit = cs.CriticalChanceBreakdown(char)
-	return baseCrit, luck, cardCrit, setCrit, gmWeapon, gmArms, ballistics
+	w.fate = personalSpellPower(char, config.MechanicFate)
+	w.luck, w.card, w.set = cs.CriticalChanceBreakdown(char)
+	return w
 }
 
+// CalculateWeaponCritChance returns the weapon's crit chance, clamped to
+// [0,100]; a charged Flowing Staff always crits.
 func (cs *CombatSystem) CalculateWeaponCritChance(weapon items.Item, char *character.MMCharacter) int {
 	if char.HasChargedStaffAttack(lookupWeaponConfig(weapon)) {
 		return 100
 	}
-	baseCrit, luck, cardCrit, setCrit, gmWeapon, gmArms, ballistics := cs.WeaponCritBreakdown(weapon, char)
-	total := baseCrit + luck + cardCrit + setCrit + gmWeapon + gmArms + ballistics + personalSpellPower(char, config.MechanicFate)
-	if total < 0 {
-		return 0
-	}
-	if total > 100 {
-		return 100
-	}
-	return total
+	return cs.totalCriticalChance(cs.WeaponCritBreakdown(weapon, char).own(), char)
 }
 
 // CalculateArmorClassContribution returns this item's AC contribution based on endurance scaling and mastery.

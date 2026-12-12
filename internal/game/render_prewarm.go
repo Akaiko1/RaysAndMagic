@@ -38,6 +38,9 @@ type mapRenderPrewarmPlan struct {
 	monsterSprites     []mapMonsterPrewarmResource
 	containerDecode    []string
 	containerSprites   []string
+	// propPoses are the prop models whose face trees the region builds off
+	// the frame, one per model, scale and yaw.
+	propPoses []propPose
 }
 
 type mapNPCPrewarmResource struct {
@@ -105,6 +108,9 @@ type mapRenderPrewarmTask struct {
 	wallRipmapBuilders []*mapRenderWallRipmapBuilder
 	preparedStandees   <-chan mapRenderPreparedStandee
 	standeeCommit      *mapRenderStandeeCommit
+	// preparedPropTrees delivers one result per prop face tree built; nil
+	// once it has closed.
+	preparedPropTrees <-chan struct{}
 }
 
 type mapRenderPrewarmStep func(deadline time.Time) bool
@@ -599,6 +605,7 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 	environmentSprites := make(map[processedSpriteKey]struct{})
 	npcDecodeSprites := make(map[string]struct{})
 	npcSprites := make(map[mapNPCPrewarmResource]struct{})
+	propPoses := make(map[propPose]struct{})
 	monsterDecode := make(map[mapMonsterPrewarmResource]struct{})
 	monsterSprites := make(map[mapMonsterPrewarmResource]struct{})
 	// Monster keys carry the best stream score of the sites that referenced
@@ -769,6 +776,16 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 				}
 			}
 			addRewardSprites(encounter.Rewards, inScope, npcScore)
+		}
+		if inScope && npc.PropModel != nil {
+			// Whatever the 3D props setting, so turning it on draws at once.
+			// The trees do not depend on how far the prop has been used.
+			pose := r.game.propPose(npc)
+			pose.progress = 0
+			if _, seen := propPoses[pose]; !seen {
+				propPoses[pose] = struct{}{}
+				plan.propPoses = append(plan.propPoses, pose)
+			}
 		}
 	}
 
@@ -1219,6 +1236,28 @@ func (p *mapRenderPrewarmer) recordStandeeUploads(key standeeCoreKey) {
 	}
 }
 
+// prepareMapRenderPropTrees builds the face trees of the region's prop
+// models on the standee workers, one result per tree. A tree already being
+// built for a draw is waited for (propPose.faceTree).
+func prepareMapRenderPropTrees(ctx context.Context, poses []propPose, gate *graphics.WorkerGate) <-chan struct{} {
+	type job struct {
+		pose  propPose
+		faces int
+	}
+	var jobs []job
+	for _, pose := range poses {
+		for _, faces := range pose.faceTrees() {
+			jobs = append(jobs, job{pose, faces})
+		}
+	}
+	return graphics.PrepareOrdered(ctx, jobs, gate,
+		func(context.Context, job) (*graphics.PreparationLease, bool) { return nil, true },
+		func(j job, _ *graphics.PreparationLease) struct{} {
+			j.pose.faceTree(j.faces)
+			return struct{}{}
+		})
+}
+
 // Computing these pixels is cheaper than compressing or reading their disk
 // cache. Keep only the shared GPU result and the bounded in-flight CPU work.
 // Sheets arrive in job order, built by as many workers as the gate admits.
@@ -1309,6 +1348,7 @@ func (r *Renderer) cancelMapRenderPrewarmTask(task *mapRenderPrewarmTask) {
 	task.preparedSprites = nil
 	task.preparedSkies = nil
 	task.preparedStandees = nil
+	task.preparedPropTrees = nil
 	task.standeeJobs = nil
 	task.steps, task.waitingSteps = nil, nil
 }
@@ -2004,6 +2044,7 @@ func (r *Renderer) startNextMapRenderPrewarm() {
 			}
 		}
 		task.preparedSkies = prepareMapRenderSkies(ctx, missingSkies, task.queueBudget)
+		task.preparedPropTrees = prepareMapRenderPropTrees(ctx, task.plan.propPoses, r.standeeGate)
 		r.mapRenderResourcePrewarmActive = task
 		break
 	}
@@ -2098,6 +2139,15 @@ func (r *Renderer) drainPreparedMapRenderResource(task *mapRenderPrewarmTask) bo
 		default:
 		}
 	}
+	if task.preparedPropTrees != nil {
+		select {
+		case _, ok := <-task.preparedPropTrees:
+			if r.acceptPreparedPropTree(task, ok) {
+				return true
+			}
+		default:
+		}
+	}
 	return false
 }
 
@@ -2138,6 +2188,15 @@ func (r *Renderer) acceptPreparedSky(task *mapRenderPrewarmTask, prepared mapRen
 	return true
 }
 
+func (r *Renderer) acceptPreparedPropTree(task *mapRenderPrewarmTask, ok bool) bool {
+	if !ok {
+		task.preparedPropTrees = nil
+		return false
+	}
+	task.prewarmer.lastResource = "prop-tree"
+	return true
+}
+
 func (r *Renderer) acceptPreparedStandee(task *mapRenderPrewarmTask, prepared mapRenderPreparedStandee, ok bool) bool {
 	if !ok {
 		task.preparedStandees = nil
@@ -2169,7 +2228,8 @@ func (r *Renderer) awaitMapRenderWorker(deadline time.Time) bool {
 		skies = task.preparedSkies
 	}
 	standees := task.preparedStandees
-	if sprites == nil && skies == nil && standees == nil {
+	trees := task.preparedPropTrees
+	if sprites == nil && skies == nil && standees == nil && trees == nil {
 		return false
 	}
 	timer := time.NewTimer(time.Until(deadline))
@@ -2181,6 +2241,8 @@ func (r *Renderer) awaitMapRenderWorker(deadline time.Time) bool {
 		r.acceptPreparedSky(task, prepared, ok)
 	case prepared, ok := <-standees:
 		r.acceptPreparedStandee(task, prepared, ok)
+	case _, ok := <-trees:
+		r.acceptPreparedPropTree(task, ok)
 	case <-timer.C:
 		return false
 	}
@@ -2578,7 +2640,7 @@ func (r *Renderer) advanceMapRenderPrewarm(deadline time.Time) bool {
 		p.cpuRequests = nil
 		return true
 	}
-	if task.standeeCommit != nil || task.preparedStandees != nil {
+	if task.standeeCommit != nil || task.preparedStandees != nil || task.preparedPropTrees != nil {
 		return false
 	}
 	task.cpuImages = nil

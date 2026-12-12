@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // Small construction primitives shared by the ranged assets. Silhouettes and
 // fittings remain authored per item; these only build their continuous surfaces.
@@ -48,7 +51,7 @@ func rangedHelix(m *weaponMeshBuilder, from, to, radius, wire, turns float64, co
 // solid; a faceted one shows its planes.
 func rangedSpheroid(m *weaponMeshBuilder, c, radii [3]float64, rings, sides int, relief func(lat, lon float64) float64, smooth bool, col [3]int, material int) {
 	point := func(i, j int) [3]float64 {
-		lat, lon := math.Pi*float64(i)/float64(rings), 2*math.Pi*float64(j)/float64(sides)
+		lat, lon := mathutil.ArcAngle(0, math.Pi, i, rings), mathutil.RingAngle(j, sides)
 		r := 1.0
 		if relief != nil {
 			r = relief(lat, lon)
@@ -111,7 +114,7 @@ func rangedCloth(m *weaponMeshBuilder, points [][3]float64, widths []float64, co
 	for i := start; i < end; i++ {
 		f := m.faces[i]
 		// The same fabric is visible from either side, with one culled face each.
-		center := [3]float64{(f.a[0] + f.b[0] + f.c[0]) / 3, (f.a[1] + f.b[1] + f.c[1]) / 3, (f.a[2] + f.b[2] + f.c[2]) / 3}
+		center := triangleCenter(f.a, f.b, f.c)
 		for axis := range f.origin {
 			f.origin[axis] = 2*center[axis] - f.origin[axis]
 		}

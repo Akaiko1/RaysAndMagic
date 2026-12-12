@@ -136,12 +136,8 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 		speed := math.Hypot(mp.VelX, mp.VelY)
 		mp.Launch = cs.partyProjectileLaunch(cs.partyAttackAngle(), speed*float64(mp.LifeTime), false)
 		mp.VelX, mp.VelY = mp.Launch.dx*speed, mp.Launch.dy*speed
-		// The bolt carries physics only; damage is authored HERE (effective
-		// stats + mastery), once. A luck-based spell crit multiplies the normal
-		// and typed-true components together (combat.crit_damage_multiplier);
-		// Elemental GM converts only the regular mastery bonus.
-		_, _, totalDamage := cs.CalculateSpellDamage(spellID, caster)
-		parts, isCrit := cs.rollSpellCritParts(spellID, caster, cs.spellDamageParts(spellID, caster, totalDamage))
+		// The bolt carries physics only; its damage and crit are rolled HERE, once.
+		parts, isCrit := cs.spellHit(spellDef, caster)
 		mp.Attacker, mp.Owner = caster, ProjectileOwnerPlayer
 		mp.Damage, mp.TrueDamage, mp.Crit = parts.Normal, parts.True, isCrit
 		mp.DisintegrateChance = cs.game.partyDisintegrateChance(mp.DisintegrateChance)

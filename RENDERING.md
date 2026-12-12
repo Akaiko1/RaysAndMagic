@@ -4,6 +4,39 @@ Floor texture blending and authoring rules are documented in
 [Floor texture transitions](docs/floor-transitions.md), including profile
 compatibility, shorelines, and Dragon Cliffs orientation.
 
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| A/B | Two variants measured the same way, one against the other. |
+| API | Application programming interface. |
+| BSP | Binary space partitioning: a tree of planes that orders faces far to near from any eye. |
+| CPU | Central processing unit (processor). |
+| DXBC | DirectX bytecode: compiled Windows shaders. |
+| FIFO | First in, first out. |
+| FPS | Frames per second. |
+| FXC | The DirectX shader compiler, `fxc.exe`. |
+| GC | Go's garbage collector. |
+| GLSL | OpenGL Shading Language. |
+| GPU | Graphics processing unit (graphics processor). |
+| HUD | Heads-up display: the party cards drawn over the bottom of the view. |
+| ID | Identifier. |
+| I/O | Input and output: file reads and writes. |
+| IR | Intermediate representation: a shader between Kage source and backend code. |
+| KiB, MiB, GiB | Kibibyte, mebibyte, gibibyte: 1024, 1024^2, 1024^3 bytes. |
+| LOD | Level of detail. |
+| MSL | Metal Shading Language. |
+| NPC | Non-player character: a person or prop placed on a map. |
+| NRGBA, RGBA | Pixel formats with red, green, blue and alpha channels; NRGBA stores colour not premultiplied by alpha. |
+| PNG | Portable Network Graphics, the image file format of the art. |
+| RAM | Random-access memory. |
+| RT, TB | Real-time and turn-based combat modes. |
+| SDK | Software development kit. |
+| TPS | Ticks per second: simulation updates. |
+| UI | User interface. |
+| VM | Virtual machine: Ebitengine's `ebitenginevmguest` test guest. |
+| VSync | Vertical synchronization: presenting frames with the display refresh. |
+
 ## Engine and build
 
 The game and map editor use Ebitengine 2.10.6 and Go 1.27 or newer. Desktop
@@ -267,7 +300,134 @@ Measured on the forest start, 1920x1080, Wide: 824 commands per frame before,
 Panini projects geometry on the CPU. A column-material quad (vertical sides,
 attributes constant along each) is cut once per X knot it crosses, two shared
 vertices per cut; other geometry goes through the triangle clipper, which
-subdivides until attribute error is below a tenth of a pixel.
+halves an edge while the projection of its midpoint lies more than a tenth of
+a pixel (`surfaceSplitError`) from the midpoint of its projected corners, at
+most sixteen times. Inside a strip the edge stays straight, but the GPU
+spreads attributes evenly along it and the map does not: the split bounds
+that drift. An analytic column (a column-material triangle whose vertical
+edge keeps its attributes) never splits, since its shader reads its rows
+back itself. Each strip cuts the triangle's own sides at its two knots
+(`clipVertexSlab`, `vertexCut` reading a side's corners in one order), so
+neighbouring strips share the vertex on their knot and meet without a
+pinhole. A strip's
+polygon is a fan whose unsplit triangles share its vertices. Shared vertices
+round a few interior pixels one level in 255 apart from unshared ones on the
+GPU, the same in every frame.
+
+Between two X knots the reciprocal of the Panini magnification runs linearly
+in x (`columnMagnification`), which makes the map projective inside a strip:
+a straight edge stays straight, and a corner that lies on a neighbour's edge
+(the end of a face-tree cut) lands on that edge. Placing every vertex by the
+exact projection bent such an edge away from the corner and left single
+see-through pixels along the cuts of a prop model. The map equals the exact
+projection at the knots; `configure` halves a strip until the map stays
+within `paniniKnotError` (0.08 px) of it on the view's top and bottom rows;
+a strip no wider than 1/64 px is not halved. It checks every sixteenth of a strip against 99%
+of the bound, since the miss rises under 1% between two checks. Views up to
+172 degrees (focal ratio 1/24, the widest the tests cover) hold the bound;
+the config accepts wider ones, where the narrowest strips can miss more, and
+so can the prop face order, which takes the bound as its slack on the rows
+Panini shows. On the forest start it moves 1.4-3.1% of the pixels, nearly all
+by one or two levels in 255.
+
+Column materials (standee slabs, the aura curtain) keep the exact projection
+(`projectionScale`, `columnPoint`), and so do the hover rim and layer band
+that follow a standee's columns. Their shaders read rows back through the
+exact inverse (`paniniSourcePoint`); on the strip map a standee's rows landed
+up to a few hundredths of a pixel off its geometry, and its packed-sheet and
+level-image paths drew 3 levels in 255 apart. Their quads are cut at every
+knot, where the two maps agree.
+
+The hovered prop model is projected once a frame: its faces queue for the
+scene in painter order and the hover rim's mask draws the same buffer. The
+queue paints exactly what the faces' own path paints.
+
+## Prop model face order
+
+Ebitengine draws without a depth buffer. World-model faces are sorted by
+painter depth (`comparePaintDepth`) and drawn far to near, and a depth taken
+from a face's centre lets a long face paint over a short one in front of it:
+a crate's diagonal brace, the guild's door jamb. A prop model therefore draws
+its faces in the order of a BSP tree (`render_face_tree.go`):
+
+- Faces are grouped into convex pieces. The faces of a convex solid that face
+  the eye never overlap, so only the order between pieces matters. Parts of a
+  solid lying inside another solid are clipped away (`worldClipHidden`); a
+  flame is a volume and hides nothing standing inside it.
+- A node splits on the cheapest face plane of a sample of its pieces (every
+  (pieces / 24)-th one); only if none of those splits does it take the
+  cheapest plane of the first other piece that does. The cost counts
+  polygons cut, length of level cuts (a level cut draws a wall's width twice,
+  and Panini tessellates by width) and balance. Pieces that no face plane splits are laid
+  out on their own face planes, uncut.
+- Cut faces, walls joined from panels and faces covering more ground than a
+  strip go out in strips (`appendWorldStrips`): no triangle reaches over
+  `worldFaceStripWidth` (0.25 tile) of ground along its face's level
+  direction, nor, on a floor or a slope, across it. Strips run between the
+  face's own corners; a stretch without corners is cut evenly. A face drawn
+  nearer hands its depth to the faces over it, and the guild's plinth, one
+  face 1.7 tiles long, painted a line across tree roots standing before its
+  far end.
+- `collectPropModels` walks the tree from `modelEye`; `keepOverlapOrder`
+  keeps the walk's order only between faces that overlap inside the view: a
+  face's painter depth drops to the nearest depth among the earlier faces it
+  overlaps there, and the rest keep their own. A face thinner on screen than
+  `worldOverlapSlack` only touches what it crosses; a face cut at the view's
+  edge is cut in float64 and judged thin only after the cut. The view is the screen's
+  columns and, under Panini, the perspective rows some column of the face
+  shows (`worldOverlapView`, `paniniProjection.sourceRows`): Panini moves rows
+  near the centre column off screen, and an overlap there is never seen.
+  `worldOverlapView.shows` tests the overlap itself, so two faces each shown
+  at one end that meet only in the hidden rows keep their own depths.
+- A burning campfire draws from a tree that holds its flame too
+  (`propTreeLit`), so the flame paints after the logs behind it and before
+  those in front. Built once, it costs about 0.05 ms a frame over the
+  burnt-out fire; cutting the flame through the tree every frame cost 2.8 ms.
+  A burning prop's moving parts go through the flame's own tree
+  (`propTreeFlame`) before the base tree, so they keep their order with the
+  flame too.
+
+Sprites sort among the faces by painter depth, so no face is drawn farther
+than it lies. Pooling the whole walk into one non-increasing sequence (adjacent
+violators) moved guild faces up to 1.4 tiles, 0.56 at the 90th percentile, and
+tree roots painted over the guild's plinth. The overlap fit leaves 85% of the
+guild's faces at their own depth and moves its 99th percentile 0.11 tiles
+nearer, the worst face 0.43. A grid of screen cells, each listing its faces
+nearest last, finds the overlaps. The grid lies over the view: a face cut at
+the camera plane reaches far off screen (`projectTriangle`), and the edge
+cells take what lies beyond. On an M3 the fit takes a median of 0.1 ms a
+frame for the guild at 0.7 tiles, 0.2 at 1.1-1.6 and 0.5 at 4 tiles, where
+the most faces are in view (0.8 ms at worst), and about 0.15 ms for the crate
+pile or the campfire.
+
+Trees are cached per model, scale and yaw (`propModel.trees`): the unopened
+and the spent pose, the unopened pose with its flame, and for a model with
+moving parts its still faces and each part. The map-render prewarm plans one
+set per model, scale and yaw in its region (`mapRenderPrewarmPlan.propPoses`),
+whether or not props draw in 3D, so turning them on draws at once, and builds
+them on the standee workers (`prepareMapRenderPropTrees`). The region is
+published, and the loading screen released, only once they are built. A
+region dropped from the retained set (left past the residency hysteresis, or
+a world reset) cancels the trees not yet started. A draw that needs a tree
+still being built waits on the same `sync.Once`. The guild takes about
+220 ms, the crates 37 ms. While a crate opens, its moving faces pass through
+each moving part's tree in that part's axes, then through the still faces'
+tree (`eachBackToFrontAmong`), cut where they cross a node plane.
+
+At 2.25 tiles from the guild, Panini projects about 40k vertices for the tree
+against 28k for the unordered model. The ordered guild costs 1.0-1.5 ms of
+Draw a frame more than the unordered one in Wide and Panini at 1.1 tiles, and
+0.3 ms in Classic (M3, 3840x2160, one thread). Traps, the glacier, wall
+torches, sun pyres and solar flares keep the centre sort.
+
+A billboard sprite is one plane at its own depth; a crossed tree is four
+arms, each at its own depth (`splitCrossedTreesForPainterOrder`). Each is
+compared with every prop face's painter key, the key `keepOverlapOrder`
+fitted. Where a plane or an arm passes through a model (a tree beside the
+guild, seen along the wall), the faces keyed nearer paint over it and the
+rest under it; the painter has no other answer there. A model is authored closed wherever the eye can reach:
+the guild's bay windows carry reveals back to the wall, and its overhanging
+storey an underside.
 
 ## Windows GPU choice
 
@@ -330,7 +490,15 @@ standee meshes are derived render state and are never serialized.
 | Standee spans | Clear/distant/low/high/sloped walls, mirrored cutouts, 2-16 shells, screen edge | Perspective and openings preserved; irrelevant walls do not split spans |
 | Standee fallback | Side fade, transient opacity, grazing/subpixel face | Existing material path and silhouettes preserved |
 | Standee sheet | Levels 1-6, blend, tint, mirrored, single face, walls, column layout, Panini; eviction, world switch | Same pixels as the level images within 1/255; the sheet leaves with its token |
-| Panini column quad | Several knots, viewport edge, varying side attributes | Two triangles per strip on the projected edges; other quads stay with the clipper |
+| Panini column quad | Several knots, viewport edge, varying side attributes, a column triangle through the clipper | Two triangles per strip on the projected edges; other quads stay with the clipper; every column vertex, between knots too, on the exact projection |
+| Panini fan | Small / wide / mixed triangles, repeated vertex, column material; a column triangle whose vertical edge keeps or changes its attributes | The triangles the one-by-one path submits, in its order; unsplit ones share vertices; an analytic column never splits |
+| Panini strip seam | A long triangle across many knots at 3840x2160, 159 degrees | No pixel between two covered ones on a row is left uncovered at a knot |
+| Hovered prop queue (GPU) | Two piles overlapping on screen and interleaved in paint order, a hovered face off screen, a second frame from another eye | The same pixels as the faces' own path; drawing the piles apart changes pixels |
+| Prop tree prewarm | Two props of one model, scale and yaw, 3D props off; the last tree held | The exact set of trees; the region unpublished until the held tree is built |
+| Ordered preparation cancel | One worker, the first job running when the context ends | No later job starts |
+| Panini strip map | Fixture, the shipped Wide view at 1920x1080, 1920x1200 and 3840x2160 with the party HUD shown and hidden, 130- and 172-degree views; knots, edges inside one strip, 31 points between each two knots | The exact projection at the knots; a corner on an edge stays on it; within `paniniKnotError` of the exact projection elsewhere |
+| Overlap view | A face cut at a view edge with a corner on it, four edges, both windings; a thin wedge whose cut corners lie a hundredth of a pixel apart; an overlap in rows Panini hides, in rows it shows, in a plain view | The cut face keeps its overlaps and its visible part; an overlap only Panini hides leaves both depths, the others keep paint order |
+| Prop face order | Every shipped prop model with its flame, eyes around it near and far, unopened / spent / three opening phases | Every pixel's last face is as near as the nearest of the model's own faces, projected apart from its trees, within 0.1% of 1/z either way (one pixel in 10,000 per model may miss at edges); no face drawn farther than it lies, or nearer without an earlier face sharing area with it inside the view; no tree triangle over a strip of ground |
 
 Resource preparation is transient; save format and gameplay persistence do not
 change. The disk-cache restart tests cover its separate persistence contract.

@@ -21,6 +21,33 @@ type DamageFormula struct {
 	CostMultiplier int
 }
 
+// DamageClass is how an offensive spell's hit resolves. It is the one answer
+// to "does this hit crit": every cast path, tooltip and rule text reads it.
+type DamageClass int
+
+const (
+	DamageClassNone    DamageClass = iota
+	DamageClassRegular             // a bolt, shell, fragment, beam or drain: each hit rolls the caster's crit
+	DamageClassNova                // a blast around the party: never crits
+	DamageClassSpecial             // zone ticks and kinds with their own rules: never crit
+)
+
+// Crits reports whether a hit of this class rolls a critical hit.
+func (c DamageClass) Crits() bool { return c == DamageClassRegular }
+
+// DamageClass derives the class from the damage formula and the mechanic kind.
+func (d SpellDefinition) DamageClass() DamageClass {
+	switch kind := d.DamageFormula().Kind; {
+	case kind == DamageNone:
+		return DamageClassNone
+	case kind == DamageNova:
+		return DamageClassNova
+	case kind == DamageZone || d.Mechanic.SpecialDamage():
+		return DamageClassSpecial
+	}
+	return DamageClassRegular
+}
+
 // DamageFormula selects the complete source formula, independently of delivery
 // code or UI. Control and utility spells cannot acquire damage from their cost.
 func (d SpellDefinition) DamageFormula() DamageFormula {
@@ -41,7 +68,7 @@ func (d SpellDefinition) DamageFormula() DamageFormula {
 	}
 	f := DamageFormula{}
 	switch {
-	case d.PartyAoeRadiusTiles > 0 || d.MapWide:
+	case d.Nova():
 		f.Kind = DamageNova
 		f.Base = d.SpellPointsCost * SpellDamagePerSP
 		f.MasteryPerTier = d.MasteryDamagePerTier

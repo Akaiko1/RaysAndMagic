@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 )
 
@@ -11,7 +12,7 @@ func (g *MMGame) createElementalAbilityImpact(x, y float64, school string, targe
 	fx := SpellHitEffect{Active: true, Anchor: visualAnchorFor(target)}
 	life := g.framesForSeconds(.8)
 	for i := 0; i < 18; i++ {
-		a := float64(i) * math.Pi * 2 / 18
+		a := mathutil.RingAngle(i, 18)
 		p := SpellHitParticle{X: x, Y: y, LifeTime: life, MaxLife: life, Size: 4, DepthTest: true, Active: true}
 		switch school {
 		case "fire":

@@ -14,10 +14,14 @@ func (g *MMGame) widePaniniProjection() paniniProjection {
 	if !g.combatPreferences.WideView || g.combatPreferences.PaniniDisabled || g.config.Graphics.View.WidePaniniDistance == 0 {
 		return paniniProjection{}
 	}
-	focal := g.viewFocal()
-	center := float64(g.worldWidth()) / 2
-	d := g.config.Graphics.View.WidePaniniDistance
-	return paniniProjection{center, g.viewHorizon(), focal, d, 1 + d*math.Hypot(1, center/focal)}
+	return newPaniniProjection(float64(g.worldWidth())/2, g.viewHorizon(), g.viewFocal(), g.config.Graphics.View.WidePaniniDistance)
+}
+
+// newPaniniProjection is the projection of a view whose centre column is
+// center, with its horizon row, focal length in pixels and Panini distance;
+// its scale keeps the view's side rays where perspective puts them.
+func newPaniniProjection(center, horizon, focal, distance float64) paniniProjection {
+	return paniniProjection{center, horizon, focal, distance, 1 + distance*math.Hypot(1, center/focal)}
 }
 
 // sourcePoint maps a displayed pixel into the perspective coordinates used by
@@ -30,7 +34,7 @@ func (p paniniProjection) sourcePoint(x, y float64) (float64, float64) {
 	v := (x - p.center) / (p.focal * p.scale)
 	d2 := p.distance * p.distance
 	s := (1 + p.distance*math.Sqrt(1+(1-d2)*v*v)) / (p.scale * (1 - d2*v*v))
-	return p.center + (x-p.center)*s, p.horizon + (y-p.horizon)*s
+	return p.at(x, y, s)
 }
 
 // presentedY is used by held-target visibility: a perspective column can still
@@ -39,8 +43,7 @@ func (p paniniProjection) presentedY(x, y float64) float64 {
 	if p.distance == 0 {
 		return y
 	}
-	s := p.columnMagnification(x)
-	return p.horizon + (y-p.horizon)*s
+	return p.row(y, p.columnMagnification(x))
 }
 
 func (g *MMGame) uiToScenePoint(x, y int) (int, int) {
@@ -63,8 +66,19 @@ func (p paniniProjection) presentedPoint(x, y float64) (float64, float64) {
 	if p.distance == 0 {
 		return x, y
 	}
-	s := p.columnMagnification(x)
-	return p.center + (x-p.center)*s, p.horizon + (y-p.horizon)*s
+	return p.at(x, y, p.columnMagnification(x))
+}
+
+// at scales point (x, y) by scale about the centre column and the horizon:
+// the one Panini map, forward with a column's magnification and back with
+// its reciprocal.
+func (p paniniProjection) at(x, y, scale float64) (float64, float64) {
+	return p.center + (x-p.center)*scale, p.row(y, scale)
+}
+
+// row is at's row alone.
+func (p paniniProjection) row(y, scale float64) float64 {
+	return p.horizon + (y-p.horizon)*scale
 }
 
 // sourceEdgeY is the perspective Y that every source column in [left, right]
@@ -75,7 +89,26 @@ func (p paniniProjection) sourceEdgeY(left, right, displayY float64) float64 {
 	if p.distance == 0 {
 		return displayY
 	}
-	return p.horizon + (displayY-p.horizon)/p.columnMagnification(min(max(p.center, left), right))
+	return p.sourceRow(min(max(p.center, left), right), displayY)
+}
+
+// sourceRows is the perspective rows some column in [left, right] presents
+// inside display rows [0, height]: those of the column farthest from the
+// centre, which Panini magnifies least.
+func (p paniniProjection) sourceRows(left, right, height float64) (top, bottom float64) {
+	if p.distance == 0 {
+		return 0, height
+	}
+	far := left
+	if math.Abs(right-p.center) > math.Abs(left-p.center) {
+		far = right
+	}
+	return p.sourceRow(far, 0), p.sourceRow(far, height)
+}
+
+// sourceRow is the perspective row that column x presents at displayY.
+func (p paniniProjection) sourceRow(x, displayY float64) float64 {
+	return p.row(displayY, 1/p.columnMagnification(x))
 }
 
 // columnMagnification owns the forward Panini scale used by geometry, cached

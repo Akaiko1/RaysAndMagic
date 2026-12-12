@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"ugataima/internal/character"
+	"ugataima/internal/mathutil"
 )
 
 // The same static model is used for scene triangles and picking. Dimensions
@@ -18,8 +19,12 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 	b.propBox(0, 0, 0, .48, .36, .09, 0, stone, worldStone)
 	// The shell sits at the outer faces of the cut stones. One continuous
 	// material owns both the stones and the recessed mortar between them.
-	b.guildWallShell(.446, .316, .09, .84, stone, worldAshlar)
-	b.guildWallShell(.45, .32, .84, 1.44, [3]int{183, 166, 132}, worldPlaster)
+	// The upper floor stands a little proud of the lower one.
+	const storeyJoint = .84
+	lower, upper := [2]float64{.446, .316}, [2]float64{.45, .32}
+	b.guildWallShell(lower[0], lower[1], .09, storeyJoint, stone, worldAshlar)
+	b.guildWallShell(upper[0], upper[1], storeyJoint, 1.44, [3]int{183, 166, 132}, worldPlaster)
+	b.guildLedge(lower, upper, storeyJoint, wood)
 	for _, z := range []float64{.80, .87, 1.41} {
 		for _, y := range []float64{-.33, .33} {
 			b.guildRail(y, z, .47, .01, .055, 12, wood, worldTimber)
@@ -64,7 +69,11 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 		if window.lattice {
 			trim = stone
 		}
-		b.guildWindow(window.x, -.35, window.z, window.half, window.height, wood, trim, window.lattice)
+		wall := lower[1]
+		if window.z >= storeyJoint {
+			wall = upper[1]
+		}
+		b.guildWindow(window, -.35, -wall, wood, trim)
 	}
 	// Main pitched roof, front gable, and a stone chimney.
 	a := worldModelPoint{-.50, -.37, 1.44}
@@ -150,6 +159,16 @@ type guildWindowSpec struct {
 	lattice            bool
 }
 
+// guildPaneSetback is how far, in model units, a window's panes stand before
+// its frame's line (guildWindow's y).
+const guildPaneSetback = .025
+
+// opening is the window's hole in the wall, and the rectangle its panes and
+// reveals fill.
+func (w guildWindowSpec) opening() (left, right, bottom, top float64) {
+	return w.x - w.half, w.x + w.half, w.z + .018, w.z + w.height
+}
+
 // One geometry source for the openings and their matching window frames.
 func guildWindows() [4]guildWindowSpec {
 	return [4]guildWindowSpec{
@@ -167,9 +186,10 @@ func guildWallRects(face int, x0, x1, z0, z1 float64) [][4]float64 {
 	}
 	for _, w := range guildWindows() {
 		var next [][4]float64
+		x0, x1, z0, z1 := w.opening()
 		for _, r := range rects {
-			left, right := math.Max(r[0], w.x-w.half), math.Min(r[1], w.x+w.half)
-			bottom, top := math.Max(r[2], w.z+.018), math.Min(r[3], w.z+w.height)
+			left, right := math.Max(r[0], x0), math.Min(r[1], x1)
+			bottom, top := math.Max(r[2], z0), math.Min(r[3], z1)
 			if left >= right || bottom >= top {
 				next = append(next, r)
 				continue
@@ -196,7 +216,7 @@ func (b *worldModelBuilder) guildWallShell(rx, ry, z0, z1 float64, col [3]int, m
 		if face%2 == 1 {
 			half, depth = ry, rx
 		}
-		a := float64(face) * math.Pi / 2
+		a := mathutil.RingAngle(face, 4)
 		point := func(x, z float64) worldModelPoint {
 			return worldModelPoint{x*math.Cos(a) + depth*math.Sin(a), x*math.Sin(a) - depth*math.Cos(a), z}
 		}
@@ -220,20 +240,39 @@ func (b *worldModelBuilder) guildWallShell(rx, ry, z0, z1 float64, col [3]int, m
 
 func (b *worldModelBuilder) guildRing(x, y, z, r, thickness float64, col [3]int) {
 	for i := 0; i < 12; i++ {
-		a, c := float64(i)*math.Pi/6, float64(i+1)*math.Pi/6
+		a, c := mathutil.RingAngle(i, 12), mathutil.RingAngle(i+1, 12)
 		b.cylinder(worldModelPoint{x + r*math.Cos(a), y, z + r*math.Sin(a)}, worldModelPoint{x + r*math.Cos(c), y, z + r*math.Sin(c)}, thickness, col, worldIron, 4)
 	}
 }
 
-func (b *worldModelBuilder) guildWindow(x, y, z, half, height float64, wood, trim [3]int, lattice bool) {
+// guildLedge closes the underside of the step where the upper floor's walls
+// (half sizes upper) stand out past the lower floor's: seen from below, the
+// open step showed the scene through the hollow building.
+func (b *worldModelBuilder) guildLedge(lower, upper [2]float64, z float64, col [3]int) {
+	corner := func(half [2]float64, i int) worldModelPoint {
+		sx, sy := [4]float64{-1, 1, 1, -1}[i], [4]float64{-1, -1, 1, 1}[i]
+		return worldModelPoint{sx * half[0], sy * half[1], z}
+	}
+	for i := range 4 {
+		k := (i + 1) % 4
+		b.quad(corner(upper, i), corner(lower, i), corner(lower, k), corner(upper, k), col, worldTimber, 1)
+	}
+}
+
+// guildWindow builds window w as a bay whose frame stands at y, in front of
+// the wall plane at y = wall.
+func (b *worldModelBuilder) guildWindow(w guildWindowSpec, y, wall float64, wood, trim [3]int) {
+	x, z, half, height := w.x, w.z, w.half, w.height
+	left, right, bottom, top := w.opening()
+	front := y - guildPaneSetback
 	// Real facade openings and separate panes avoid coplanar backing faces
 	// painting over the glass at oblique angles. These are opaque emissive panes,
 	// not transparent surfaces requiring a second sorting pass.
 	for row := 0; row < 6; row++ {
 		for col := 0; col < 4; col++ {
-			x0, x1 := x-half+float64(col)*half/2, x-half+float64(col+1)*half/2
-			z0, z1 := z+.018+float64(row)*(height-.018)/6, z+.018+float64(row+1)*(height-.018)/6
-			points := [4]worldModelPoint{{x0, y - .025, z0}, {x1, y - .025, z0}, {x1, y - .025, z1}, {x0, y - .025, z1}}
+			x0, x1 := left+float64(col)*(right-left)/4, left+float64(col+1)*(right-left)/4
+			z0, z1 := bottom+float64(row)*(top-bottom)/6, bottom+float64(row+1)*(top-bottom)/6
+			points := [4]worldModelPoint{{x0, front, z0}, {x1, front, z0}, {x1, front, z1}, {x0, front, z1}}
 			uv := unitFaceUV
 			for i, p := range uv {
 				uv[i] = [2]float64{(float64(col) + p[0]) / 4, (float64(row) + p[1]) / 6}
@@ -241,13 +280,23 @@ func (b *worldModelBuilder) guildWindow(x, y, z, half, height float64, wood, tri
 			b.surfaceQuad(points, uv, [3]int{226, 143, 38}, worldWindow)
 		}
 	}
+	// Cheeks, sill and head carry the bay back to the wall's opening: without
+	// them the scene showed between the frame and the wall.
+	ring := func(depth float64) [4]worldModelPoint {
+		return [4]worldModelPoint{{left, depth, bottom}, {right, depth, bottom}, {right, depth, top}, {left, depth, top}}
+	}
+	out, in := ring(front), ring(wall)
+	for i := range out {
+		k := (i + 1) % 4
+		b.quad(out[i], in[i], in[k], out[k], trim, worldTimber, 1)
+	}
 	for _, side := range []float64{-1, 1} {
 		b.propBox(x+side*(half+.012), y-.030, z, .012, .012, height+.025, 0, trim, worldTimber)
 	}
 	for _, zz := range []float64{z, z + height} {
 		b.propBox(x, y-.036, zz, half+.026, .024, .024, 0, trim, worldTimber)
 	}
-	if lattice {
+	if w.lattice {
 		for i := 0; i < 3; i++ {
 			zz := z + .025 + float64(i)*(height-.034)/3
 			for _, s := range []float64{-1, 1} {

@@ -36,12 +36,29 @@ build one packet that every victim of the attack shares, splash included.
 | 9 | Fire Aura payload | `addPersonalSpellPayload` | spell YAML |
 | 10 | Critical packet kept for designated victims | `newPartyWeaponAttack` | Designate Target skill |
 
-A spell builds its packet in `spellDamageParts` (mastery true split, Strong
-Magic boost), rolls its critical hit in `rollSpellCritParts`, then takes the
-flat outgoing buff and the per-school percent buff of its school in
-`spellPartsWithOutgoingBuff`. It enters at step 11 through
-`newPartyMonsterAttack` with `isSpell` set; steps 2, 4, 6, 7, 9 and 10 are
-weapon steps and do not apply to it.
+Every formula hit of a party spell takes its damage from `spellHit`
+(`internal/game/combat_calcs.go`), and a champion's from `spellHitAt`, where a
+boss's `critical_chance` replaces the caster's own: the formula total, then
+`spellDamageParts` (mastery true split, Strong Magic boost), then the critical
+hit its damage class allows (`spells.SpellDefinition.DamageClass`). Destroy
+Undead's execution replaces its hit outright (`slayOutright`); on a boss the
+sear joins that hit's packet (`withInstakillSear`).
+
+| Class | Spells | Critical hit |
+| --- | --- | --- |
+| regular | bolts, mortar shells, Shrapmetal fragments, Prismatic Light beams, Souldrinker targets | rolled once per bolt, shell, fragment, beam or drain target; a bolt's or shell's splash shares its roll |
+| nova | blasts around the party (`party_aoe_radius_tiles`, `map_wide`): Inferno, Earthquake | never |
+| special | zone ticks (`zone_radius_tiles`): Firewall, Hot Steam; mechanic kinds with their own rules (`specialDamage` in `spellMechanicRules`): Destroy Undead | never |
+
+The tooltip's crit section and the crit rule texts read the same class. A
+party cast's packet then takes, in `spellPartsWithOutgoingBuff`, the buffs of
+its resolved damage type (`DamageType()`, which a mechanic can override): the
+flat ones for all damage or for that type (Heroism reaches physical
+Shrapmetal), then the percent buff of that type, which physical damage never
+takes. It enters at step
+11 through `newPartyMonsterAttack` with `isSpell` set; steps 2, 4, 6, 7, 9 and
+10 are weapon steps and do not apply to it. A champion's cast leaves
+`spellHitAt` for the monster bolt path (`spawnMonsterSpellProjectileDamage`).
 
 ## Victim side: once per victim
 

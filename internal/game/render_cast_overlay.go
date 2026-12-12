@@ -1,8 +1,10 @@
 package game
 
 import (
-	"github.com/hajimehoshi/ebiten/v2"
 	"math"
+	"ugataima/internal/mathutil"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Cast overlay styles: cast_overlay.kage and its advanced_*.kageinc branch on
@@ -76,7 +78,7 @@ type castOverlayRenderer struct {
 
 func (a buffFxAnim) objectPhase() (phase, alpha float64) {
 	phase = float64(a.age) / float64(a.lifetime)
-	alpha = smoothStep(phase/.12) * (1 - smoothStep((phase-.72)/.28))
+	alpha = mathutil.SmoothStep(phase/.12) * (1 - mathutil.SmoothStep((phase-.72)/.28))
 	return phase, alpha
 }
 

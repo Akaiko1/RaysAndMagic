@@ -479,7 +479,7 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 		add(SpellRuleGeneral, config.GlobalConfig.StatusEffects.ControlSaves.Details)
 	}
 	switch {
-	case def.PartyAoeRadiusTiles > 0 || def.MapWide:
+	case def.Nova():
 		add(SpellRuleDamage, uitext.Text("spell.area_mitigation", config.Balance().Combat.Armor.ElementalCapPct, school))
 		if !def.SparesParty {
 			add(SpellRuleDamage, uitext.Text("spell.self_mitigation", school))
@@ -487,7 +487,6 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 		if MagicSchoolID(def.School).IsElemental() {
 			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", config.Skills().ElementalMastery.PiercePct.At(0), config.Skills().ElementalMastery.PiercePct.At(3), school))
 		}
-		add(SpellRuleCritical, uitext.Text("spell.no_critical"))
 	case def.DealsNoDamage:
 		// Control projectiles need to distinguish their effect from a damage hit.
 		// Movement and summons need no separate damage disclaimer.
@@ -516,11 +515,20 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 			add(SpellRuleMasteryPolicy, uitext.Text("spell.self_grandmaster_pierce", magicSchool, config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce, school))
 		}
 	}
+	// Novas, zone ticks and special kinds never crit (spells.DamageClass).
+	class := def.DamageClass()
+	if class != spells.DamageClassNone && !class.Crits() {
+		add(SpellRuleCritical, uitext.Text("spell.no_critical"))
+	}
 	if def.AoeRadiusTiles > 0 {
 		if def.MortarRangeTiles > 0 {
-			add(SpellRuleCritical, uitext.Text("spell.bloom_critical"))
+			if class.Crits() {
+				add(SpellRuleCritical, uitext.Text("spell.bloom_critical"))
+			}
 		} else {
-			add(SpellRuleCritical, SplashCritRule())
+			if class.Crits() {
+				add(SpellRuleCritical, SplashCritRule())
+			}
 			add(SpellRuleDamage, uitext.Text("spell.splash_obstacles"))
 			add(SpellRuleDamage, uitext.Text("spell.splash_dodge"))
 		}

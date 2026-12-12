@@ -48,6 +48,26 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 			t.Errorf("%s has no player spells", school)
 		}
 	}
+	// The rule a case must trip where its fixture could trip another first.
+	rejectedFor := map[string]string{
+		"zone that is also a nova":     "are exclusive",
+		"zone with a damage base":      "takes no damage_base",
+		"nova with an area stun":       "takes no stun_radius_tiles",
+		"nova with a splash":           "takes no aoe_radius_tiles",
+		"zone with a jump":             "takes no jump_tiles",
+		"zone that deals no damage":    "takes no deals_no_damage",
+		"map-wide bolt":                "takes no is_projectile",
+		"map-wide control":             "takes no mechanic",
+		"zone that summons":            "takes no summon_monster",
+		"nova that heals":              "takes no heal_amount",
+		"zone that blesses":            "takes no timed utility buff",
+		"nova that raises the dead":    "takes no revive_hp_pct",
+		"damage on a control mechanic": "deals no damage",
+		"projectile control mechanic":  "is_projectile is set exactly",
+		"damage nothing delivers":      "need a delivery",
+		"NaN stun radius":              "stun_radius_tiles must be a finite number",
+		"infinite jump":                "jump_tiles must be a finite number",
+	}
 	for _, tc := range []struct {
 		name, spell string
 		edit        func(*SpellDefinitionConfig)
@@ -115,6 +135,26 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 		{"self formula source", "prismatic_light", func(d *SpellDefinitionConfig) { d.DamageSource = "prismatic_light" }},
 		{"zero formula divisor", "prismatic_light", func(d *SpellDefinitionConfig) { d.DamageDivisor = 0 }},
 		{"conflicting base", "prismatic_light", func(d *SpellDefinitionConfig) { d.DamageBase = 30 }},
+		{"formula source on a zone", "hot_steam", func(d *SpellDefinitionConfig) { d.DamageSource, d.DamageDivisor = "ray_of_light", 2 }},
+		{"formula source on a nova", "inferno", func(d *SpellDefinitionConfig) { d.DamageSource, d.DamageDivisor = "ray_of_light", 2 }},
+		{"map-wide fragments", "shrapmetal", func(d *SpellDefinitionConfig) { d.MapWide = true }},
+		{"zone that is also a nova", "hot_steam", func(d *SpellDefinitionConfig) { d.MapWide = true }},
+		{"zone with a damage base", "hot_steam", func(d *SpellDefinitionConfig) { d.DamageBase = 30 }},
+		{"nova with an area stun", "inferno", func(d *SpellDefinitionConfig) { d.StunRadiusTiles, d.StunDurationSeconds = 2, 3 }},
+		{"nova with a splash", "earthquake", func(d *SpellDefinitionConfig) { d.AoeRadiusTiles = 1 }},
+		{"zone with a jump", "hot_steam", func(d *SpellDefinitionConfig) { d.JumpTiles = 2 }},
+		{"zone that deals no damage", "firewall", func(d *SpellDefinitionConfig) { d.DealsNoDamage = true }},
+		{"map-wide bolt", "firebolt", func(d *SpellDefinitionConfig) { d.MapWide = true }},
+		{"map-wide control", "slow", func(d *SpellDefinitionConfig) { d.MapWide = true }},
+		{"zone that summons", "hot_steam", func(d *SpellDefinitionConfig) { d.SummonMonster, d.SummonMax = "frost_elemental", 1 }},
+		{"nova that heals", "inferno", func(d *SpellDefinitionConfig) { d.HealAmount = 10 }},
+		{"zone that blesses", "hot_steam", func(d *SpellDefinitionConfig) { d.StatBonus = 5 }},
+		{"nova that raises the dead", "earthquake", func(d *SpellDefinitionConfig) { d.ReviveHpPct = 50 }},
+		{"damage on a control mechanic", "slow", func(d *SpellDefinitionConfig) { d.DamageBase = 20 }},
+		{"projectile control mechanic", "slow", func(d *SpellDefinitionConfig) { d.IsProjectile = true }},
+		{"damage nothing delivers", "bless", func(d *SpellDefinitionConfig) { d.DamageBase = 20 }},
+		{"NaN stun radius", "inferno", func(d *SpellDefinitionConfig) { d.StunRadiusTiles = math.NaN() }},
+		{"infinite jump", "jump", func(d *SpellDefinitionConfig) { d.JumpTiles = math.Inf(1) }},
 		{"bad damage school", "fire_aura", func(d *SpellDefinitionConfig) { d.Mechanic.DamageSchool = "flame" }},
 		{"unknown text variable", "fate", func(d *SpellDefinitionConfig) { d.Mechanic.Summary = "Grants {charge} hits." }},
 		{"empty flight palette", "prismatic_light", func(d *SpellDefinitionConfig) { d.Graphics.TargetFlights.Palette = nil }},
@@ -143,6 +183,10 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 					source := graphics.TargetFlights.Projectile
 					defs[source] = catalog.Spells[source]
 				}
+				// A borrowed formula's source ships beside it, so only the edit can fail.
+				if source := catalog.Spells[definition.DamageSource]; source != nil && definition.DamageSource != tc.spell {
+					defs[definition.DamageSource] = source
+				}
 				data, err = yaml.Marshal(SpellSystemConfig{Spells: defs})
 				if err != nil {
 					t.Fatal(err)
@@ -158,8 +202,12 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 			if err := load(func(*SpellDefinitionConfig) {}); err != nil {
 				t.Fatalf("shipped %s rejected: %v", tc.spell, err)
 			}
-			if load(tc.edit) == nil {
+			err := load(tc.edit)
+			if err == nil {
 				t.Fatal("invalid gameplay authoring was accepted")
+			}
+			if want := rejectedFor[tc.name]; !strings.Contains(err.Error(), want) {
+				t.Fatalf("rejected for %q, want the %q rule", err, want)
 			}
 		})
 	}

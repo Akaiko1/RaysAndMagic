@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // Geometry and palette are part of the procedural asset, like pixels in an icon.
 // Combat values and effect selection remain in weapons.yaml.
@@ -60,14 +63,14 @@ func (m *weaponMeshBuilder) rod(a, b [3]float64, ra, rb float64, col [3]int, mat
 	for i := range u {
 		u[i] /= l
 	}
-	v := [3]float64{axis[1]*u[2] - axis[2]*u[1], axis[2]*u[0] - axis[0]*u[2], axis[0]*u[1] - axis[1]*u[0]}
+	v := cross3(axis, u)
 	point := func(c [3]float64, r, t float64) [3]float64 {
 		return [3]float64{c[0] + r*(u[0]*math.Cos(t)+v[0]*math.Sin(t)), c[1] + r*(u[1]*math.Cos(t)+v[1]*math.Sin(t)), c[2] + r*(u[2]*math.Cos(t)+v[2]*math.Sin(t))}
 	}
 	o := [3]float64{(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2}
 	const sides = 8
 	for i := 0; i < sides; i++ {
-		t, q := float64(i)*2*math.Pi/sides, float64(i+1)*2*math.Pi/sides
+		t, q := mathutil.RingAngle(i, sides), mathutil.RingAngle(i+1, sides)
 		p0, p1, p2, p3 := point(a, ra, t), point(a, ra, q), point(b, rb, t), point(b, rb, q)
 		m.triangle(p0, p1, p2, o, col, material)
 		m.triangle(p2, p1, p3, o, col, material)
@@ -94,7 +97,7 @@ func (m *weaponMeshBuilder) curve(a, b, c [3]float64, r float64, col [3]int, mat
 func (m *weaponMeshBuilder) ring(c [3]float64, radius, wire float64, col [3]int) {
 	const segments, sides = 16, 8
 	point := func(i, j int) [3]float64 {
-		a, b := float64(i)*2*math.Pi/segments, float64(j)*2*math.Pi/sides
+		a, b := mathutil.RingAngle(i, segments), mathutil.RingAngle(j, sides)
 		r := radius + wire*math.Cos(b)
 		return [3]float64{c[0] + r*math.Cos(a), c[1] + r*math.Sin(a), c[2] + wire*math.Sin(b)}
 	}

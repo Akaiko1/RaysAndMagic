@@ -8,6 +8,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/mathutil"
 )
 
 // The story screen shows one story event (story_events.go) as a two-page
@@ -85,7 +86,7 @@ func (s *storyPresentation) textStart(t storyTiming) int {
 
 func (s *storyPresentation) textAlpha(t storyTiming) float64 {
 	start := max(s.textStart(t), s.pageStart)
-	return smoothStep(float64(s.elapsed-start) / float64(t.textFade))
+	return mathutil.SmoothStep(float64(s.elapsed-start) / float64(t.textFade))
 }
 
 // textShown: the page's text is fully up - the next press turns the page.
@@ -183,7 +184,7 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 	t := g.storyTiming()
 	view := layoutRect{0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g)}
 	l := computeStoryLayout(view)
-	plateIn := smoothStep(float64(s.elapsed) / float64(t.fadeIn))
+	plateIn := mathutil.SmoothStep(float64(s.elapsed) / float64(t.fadeIn))
 	drawFilledRect(screen, view.x, view.y, view.w, view.h, color.RGBA{0, 0, 0, uint8(215 * max(0.35, plateIn))})
 
 	ui.drawThemeFrame(screen, frameBronze, l.plate.x, l.plate.y, l.plate.w, l.plate.h)

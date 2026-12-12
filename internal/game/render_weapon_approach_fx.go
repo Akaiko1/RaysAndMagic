@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -41,7 +42,7 @@ func (r *Renderer) drawMeleeFxShellknocker(dst *ebiten.Image, s SlashEffect, cx,
 		}, u, p)
 	}
 	x, y := path(lead)
-	r.drawWeaponSilhouette(dst, "chop", s.Style, x, y, tangentAt(path, lead)-math.Pi/2, h*.085, 1-smoothStep(math.Max(0, (p-.35)/.30)))
+	r.drawWeaponSilhouette(dst, "chop", s.Style, x, y, tangentAt(path, lead)-math.Pi/2, h*.085, 1-mathutil.SmoothStep(math.Max(0, (p-.35)/.30)))
 }
 
 // One curved thrust with a split liquid wake. Steam remains exclusive to the
@@ -64,7 +65,7 @@ func (r *Renderer) drawMeleeFxRainfang(dst *ebiten.Image, s SlashEffect, cx, cy,
 		}, lead, p)
 	}
 	x, y := path(lead)
-	r.drawWeaponSilhouette(dst, "stab", s.Style, x, y, tangentAt(path, lead), h*.085, 1-smoothStep(math.Max(0, (p-.35)/.30)))
+	r.drawWeaponSilhouette(dst, "stab", s.Style, x, y, tangentAt(path, lead), h*.085, 1-mathutil.SmoothStep(math.Max(0, (p-.35)/.30)))
 	if p > .35 {
 		u := (p - .35) / .65
 		for i := 0; i < 4; i++ {

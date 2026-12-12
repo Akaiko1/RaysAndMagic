@@ -270,7 +270,7 @@ func TestTooltipTrueDamageAlwaysVisible(t *testing.T) {
 							t.Fatal(err)
 						}
 						breakdown := character.SpellDamageBreakdown(def, ch)
-						parts := cs.spellDamageParts(id, ch, breakdown.Total)
+						parts := cs.spellDamageParts(def, ch, breakdown)
 						parts, _, _ = cs.spellPartsWithOutgoingBuff(parts, def.School)
 						label := "Total Damage"
 						if def.DamageFormula().Kind == spells.DamageZone {

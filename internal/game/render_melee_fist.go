@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -32,7 +33,7 @@ func buildGauntlet(body meleeBody) []modelFace {
 		for i := 0; i < len(sections)-1; i++ {
 			p, q := sections[i], sections[i+1]
 			for j := 0; j < sides; j++ {
-				a, b := 2*math.Pi*float64(j)/sides, 2*math.Pi*float64(j+1)/sides
+				a, b := mathutil.RingAngle(j, sides), mathutil.RingAngle(j+1, sides)
 				v0 := [3]float64{p.x, cy + p.w*math.Cos(a), cz + p.h*math.Sin(a)}
 				v1 := [3]float64{p.x, cy + p.w*math.Cos(b), cz + p.h*math.Sin(b)}
 				v2 := [3]float64{q.x, cy + q.w*math.Cos(a), cz + q.h*math.Sin(a)}

@@ -26,6 +26,29 @@ import (
 // Shops and editor catalogs use these same builders with no character.
 type ttSection = character.CardSection
 
+// critSectionTitle heads the CRITICAL section of weapon and spell cards.
+const critSectionTitle = "CRITICAL"
+
+// addCritTotals adds a card's crit chance and the damage one crit deals.
+func addCritTotals(crit *ttSection, chance, damage int) {
+	crit.Add("Chance: %d%%", chance)
+	crit.Add("Critical Damage: %d", damage)
+}
+
+// appendCritChanceParts appends the crit chance every hero's hit carries,
+// Luck, Cards and Set, each when it adds any.
+func appendCritChanceParts(parts []string, luck, cards, set int) []string {
+	for _, part := range [...]struct {
+		label string
+		pct   int
+	}{{"Luck", luck}, {"Cards", cards}, {"Set", set}} {
+		if part.pct > 0 {
+			parts = append(parts, fmt.Sprintf("%s: +%d%%", part.label, part.pct))
+		}
+	}
+	return parts
+}
+
 // renderTooltipRows assembles the card without discarding semantic roles.
 func renderTooltipRows(name, subtitle string, sections []ttSection, full bool) character.CardRows {
 	var out character.CardRows
@@ -255,44 +278,33 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 	if char != nil {
 		totalCrit = cs.CalculateWeaponCritChance(item, char)
 	}
-	crit := ttSection{Title: "CRITICAL"}
+	crit := ttSection{Title: critSectionTitle}
 	if totalCrit > 0 {
-		crit.Add("Chance: %d%%", totalCrit)
-		crit.Add("Critical Damage: %d", preview.CriticalTotal)
+		addCritTotals(&crit, totalCrit, preview.CriticalTotal)
 		if char.HasChargedStaffAttack(def) {
 			crit.AddDetail("Flowing Staff: guaranteed critical hit")
 		} else if char != nil {
-			baseCrit, luck, cardCrit, setCrit, gmWeapon, gmArms, ballistics := cs.WeaponCritBreakdown(item, char)
-			fate := personalSpellPower(char, config.MechanicFate)
-			rawCrit := baseCrit + luck + cardCrit + setCrit + gmWeapon + gmArms + ballistics + fate
-			parts := []string{fmt.Sprintf("Base: %d%%", baseCrit)}
-			if fate > 0 {
-				parts = append(parts, uitext.Text("weapon.fate_detail", fate))
+			w := cs.WeaponCritBreakdown(item, char)
+			parts := []string{fmt.Sprintf("Base: %d%%", w.base)}
+			if w.fate > 0 {
+				parts = append(parts, uitext.Text("weapon.fate_detail", w.fate))
 			}
-			if luck > 0 {
-				parts = append(parts, fmt.Sprintf("Luck: +%d%%", luck))
+			parts = appendCritChanceParts(parts, w.luck, w.card, w.set)
+			if w.ballistics > 0 {
+				parts = append(parts, fmt.Sprintf("Ballistics: +%d%%", w.ballistics))
 			}
-			if cardCrit > 0 {
-				parts = append(parts, fmt.Sprintf("Cards: +%d%%", cardCrit))
-			}
-			if setCrit > 0 {
-				parts = append(parts, fmt.Sprintf("Set: +%d%%", setCrit))
-			}
-			if ballistics > 0 {
-				parts = append(parts, fmt.Sprintf("Ballistics: +%d%%", ballistics))
-			}
-			if gmWeapon > 0 {
+			if w.gmWeapon > 0 {
 				skill := config.TitleWords(def.Category)
 				if st, ok := character.WeaponSkillForCategory(def.Category); ok {
 					skill = st.String()
 				}
-				parts = append(parts, uitext.Text("mastery.line", skill, character.MasteryGrandMaster.String(), fmt.Sprintf("+%d%%", gmWeapon)))
+				parts = append(parts, uitext.Text("mastery.line", skill, character.MasteryGrandMaster.String(), fmt.Sprintf("+%d%%", w.gmWeapon)))
 			}
-			if gmArms > 0 {
-				parts = append(parts, fmt.Sprintf("Arms Master - Grandmaster: +%d%%", gmArms))
+			if w.gmArms > 0 {
+				parts = append(parts, fmt.Sprintf("Arms Master - Grandmaster: +%d%%", w.gmArms))
 			}
 			crit.AddDetail("%s", strings.Join(parts, " - "))
-			if rawCrit != totalCrit {
+			if w.own()+cs.CalculateCriticalChance(char) != totalCrit {
 				crit.AddDetail("Capped at %d%%", totalCrit)
 			}
 		}
@@ -436,7 +448,8 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	mastery := 0
 	formula := def.DamageFormula()
 	breakdown := character.SpellDamageBreakdown(def, char)
-	spellParts := damagecalc.Parts{}
+	// The packet each hit carries before its crit roll, as the cast builds it.
+	hitParts := cs.spellHitParts(def, char)
 
 	// addStrongMagicDetail is the one ACTIVE Strong Magic line for every damage
 	// section (projectile, zone tick, nova). It quotes the same predicate the
@@ -491,8 +504,9 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 			dmg.AddDetail("Current Resistance Pierce: %d%%%s", pierce, reach)
 		}
 		addStrongMagicDetail(dmg)
-		// Active party buffs add a flat bonus after the crit multiplier; Heroism is
-		// physical-only, so spell schools get only all-damage buffs like Hour of Power.
+		// Active party buffs add after the crit multiplier, chosen by the spell's
+		// damage type: flat ones for all damage or that type (Heroism reaches
+		// physical Shrapmetal), then that type's percent buff (never physical).
 		total, outBonus, schoolGain := cs.spellPartsWithOutgoingBuff(parts, def.DamageType())
 		if outBonus > 0 {
 			dmg.AddDetail("Active party buff: +%d%s", outBonus, reach)
@@ -519,9 +533,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	if formula.Divisor > 1 {
 		dmg.AddDetail("%s", uitext.Text("spell.damage_scaling", 100/float64(formula.Divisor)))
 	}
-	totalCrit, criticalDamage := 0, 0
 	if formula.Kind == spells.DamageProjectile {
-		spellParts = cs.spellDamageParts(def.ID, char, breakdown.Total)
 		mult, base := formula.CostMultiplier, breakdown.Base
 		if mult > 1 {
 			dmg.AddDetail("Base (%d SP x %d x %d): %d", def.SpellPointsCost, spells.SpellDamagePerSP, mult, base)
@@ -537,18 +549,9 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		if def.Mechanic != nil && def.Mechanic.ProjectilesByMastery != nil {
 			label = uitext.Text("spell.damage_per_fragment")
 		}
-		addDamageTail(&dmg, spellDamageTail{label: label, splitTrue: true, masteryRow: true}, spellParts, mastery)
-		totalCrit = cs.totalCriticalChance(0, char)
-		if totalCrit > 0 {
-			critParts := spellCriticalParts(spellParts)
-			critParts, _, _ = cs.spellPartsWithOutgoingBuff(critParts, def.DamageType())
-			criticalDamage = critParts.Total()
-		}
+		addDamageTail(&dmg, spellDamageTail{label: label, splitTrue: true, masteryRow: true}, hitParts, mastery)
 	}
-	// Non-projectile hits use the same packet as their runtime delivery.
 	if formula.Kind == spells.DamageNova || formula.Kind == spells.DamageDirect {
-		// Both nova and direct mechanic dispatch route through spellDamageParts.
-		novaParts := cs.spellDamageParts(def.ID, char, breakdown.Total)
 		if len(def.DamageByMastery) == 4 && char != nil {
 			dmg.AddDetail("Base (%s): %d", tierName, breakdown.Base)
 		} else {
@@ -557,7 +560,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		statBreakdownDetails(&dmg, breakdown, char)
 		addCatalogMastery(&dmg, catalog, "")
 		// Nova may strike the party too; pierce and buffs apply to enemies only.
-		addDamageTail(&dmg, spellDamageTail{label: "Damage", enemiesOnly: true, masteryRow: true, bareMastery: true}, novaParts, breakdown.Mastery)
+		addDamageTail(&dmg, spellDamageTail{label: "Damage", enemiesOnly: true, masteryRow: true, bareMastery: true}, hitParts, breakdown.Mastery)
 		for _, line := range spellAreaLines(def) {
 			dmg.Add("%s", line)
 		}
@@ -584,23 +587,17 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		}
 	}
 
-	crit := ttSection{Title: "CRITICAL"}
+	// The same damage class spellHit rolls by decides whether a crit exists.
+	crit, totalCrit := ttSection{Title: critSectionTitle}, 0
+	if def.DamageClass().Crits() {
+		totalCrit = cs.totalCriticalChance(0, char)
+	}
 	if totalCrit > 0 {
-		crit.Add("Chance: %d%%", totalCrit)
-		crit.Add("Critical Damage: %d", criticalDamage)
+		critParts, _, _ := cs.spellPartsWithOutgoingBuff(spellCriticalParts(hitParts), def.DamageType())
+		addCritTotals(&crit, totalCrit, critParts.Total())
 		if char != nil {
 			luck, cardCrit, setCrit := cs.CriticalChanceBreakdown(char)
-			var parts []string
-			if luck > 0 {
-				parts = append(parts, fmt.Sprintf("Luck: +%d%%", luck))
-			}
-			if cardCrit > 0 {
-				parts = append(parts, fmt.Sprintf("Cards: +%d%%", cardCrit))
-			}
-			if setCrit > 0 {
-				parts = append(parts, fmt.Sprintf("Set: +%d%%", setCrit))
-			}
-			crit.AddDetail("%s", strings.Join(parts, " - "))
+			crit.AddDetail("%s", strings.Join(appendCritChanceParts(nil, luck, cardCrit, setCrit), " - "))
 		}
 	}
 
@@ -624,10 +621,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 			addCatalogMastery(&dmg, catalog, " Damage")
 		}
 		mastery = breakdown.Mastery
-		// Same packet the zone ticks with (combat_zones builds TickDamage from
-		// spellDamageParts) - the card can never understate a boosted tick.
-		tickParts := cs.spellDamageParts(def.ID, char, breakdown.Total)
-		addDamageTail(&dmg, spellDamageTail{label: "Total per tick", splitTrue: true, masteryRow: !ladder}, tickParts, mastery)
+		addDamageTail(&dmg, spellDamageTail{label: "Total per tick", splitTrue: true, masteryRow: !ladder}, hitParts, mastery)
 		dmg.Title = "DAMAGE PER TICK"
 	}
 
@@ -666,7 +660,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 			if formula.Kind == spells.DamageNone {
 				section = &effects
 			}
-			if spellParts.True > 0 {
+			if hitParts.True > 0 {
 				section.AddDetail("%s", uitext.Text("spell.true_dodge"))
 			} else {
 				section.AddDetail("%s", uitext.Text("spell.normal_dodge"))

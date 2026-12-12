@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	uitext "ugataima/assets/text"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/status"
 
 	"ugataima/internal/character"
@@ -1076,7 +1077,7 @@ func (ui *UISystem) drawCardSparks(screen *ebiten.Image, x, startY, w, h, idx in
 	maxR := float64(h) * 0.8
 	const n = 16
 	for k := 0; k < n; k++ {
-		ang := 2*math.Pi*float64(k)/float64(n) + 0.4
+		ang := mathutil.RingAngle(k, n) + 0.4
 		dist := prog * maxR
 		px := cx + math.Cos(ang)*dist
 		py := cy + math.Sin(ang)*dist*0.8

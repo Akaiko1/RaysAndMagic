@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // A crossed plane's art reads unmirrored from either side, so it turns over
 // when the camera crosses the plane's line. Turning at once swaps which end
@@ -65,10 +68,7 @@ func crossTurnShare(since, off, dist, seconds, degrees float64) float32 {
 	if seconds <= 0 || degrees <= 0 || since < 0 || since >= seconds || dist <= 0 {
 		return 0
 	}
-	fade := func(t float64) float64 {
-		t = max(0, min(1, t))
-		return 1 - t*t*(3-2*t)
-	}
+	fade := func(t float64) float64 { return 1 - mathutil.SmoothStep(t) }
 	angle := math.Abs(math.Asin(max(-1, min(1, off/dist)))) * 180 / math.Pi
 	return float32(min(fade(since/seconds), fade(angle/degrees)))
 }

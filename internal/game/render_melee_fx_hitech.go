@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -213,7 +214,7 @@ func (r *Renderer) drawWeaponProjectileFxTechCompound(screen *ebiten.Image, cx, 
 		const seg = 8
 		var px, py float64
 		for i := 0; i <= seg; i++ {
-			a := spin + 2*math.Pi*float64(i)/seg
+			a := spin + mathutil.RingAngle(i, seg)
 			ox, oy := math.Cos(a)*rad, math.Sin(a)*rad*0.55
 			x := cx + nx*ox + dirX*oy
 			y := cy + ny*ox + dirY*oy

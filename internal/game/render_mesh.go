@@ -65,11 +65,19 @@ func (c *volumeMeshCache[K]) get(key K, build func(K) []modelFace) *volumeMesh {
 	return m
 }
 
+// cross3 is the right-hand cross product of u and v.
+func cross3(u, v [3]float64) [3]float64 {
+	return [3]float64{u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]}
+}
+
 // triangleNormal is the unnormalized right-hand normal of a, b, c.
 func triangleNormal(a, b, c [3]float64) [3]float64 {
-	ux, uy, uz := b[0]-a[0], b[1]-a[1], b[2]-a[2]
-	vx, vy, vz := c[0]-a[0], c[1]-a[1], c[2]-a[2]
-	return [3]float64{uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx}
+	return cross3([3]float64{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, [3]float64{c[0] - a[0], c[1] - a[1], c[2] - a[2]})
+}
+
+// triangleCenter is the centroid of a, b, c.
+func triangleCenter(a, b, c [3]float64) [3]float64 {
+	return [3]float64{(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3}
 }
 
 // outwardNormal is a face's unit normal pointing away from its origin; false
@@ -80,9 +88,9 @@ func outwardNormal(f modelFace) ([3]float64, bool) {
 	if length < 1e-8 {
 		return n, false
 	}
-	outward := 0.0
+	outward, center := 0.0, triangleCenter(f.a, f.b, f.c)
 	for k := range n {
-		outward += n[k] * ((f.a[k]+f.b[k]+f.c[k])/3 - f.origin[k])
+		outward += n[k] * (center[k] - f.origin[k])
 	}
 	if outward < 0 {
 		length = -length
@@ -114,6 +122,9 @@ func compileVolumeMesh(raw []modelFace) *volumeMesh {
 }
 
 type litVolumePoint struct{ x, y, z, u, v float64 }
+
+func (p litVolumePoint) vec() [3]float64 { return [3]float64{p.x, p.y, p.z} }
+
 type projectedVolumePoint struct {
 	litVolumePoint
 	screenX, screenY float64
@@ -172,8 +183,8 @@ func (r *Renderer) prepareCameraVolume(view image.Rectangle, x, y, size, alpha f
 		nx := rotation[0][0]*n[0] + rotation[0][1]*n[1] + rotation[0][2]*n[2]
 		ny := rotation[1][0]*n[0] + rotation[1][1]*n[1] + rotation[1][2]*n[2]
 		nz := rotation[2][0]*n[0] + rotation[2][1]*n[1] + rotation[2][2]*n[2]
-		mx, my, mz := (a.x+b.x+c.x)/3, (a.y+b.y+c.y)/3, (a.z+b.z+c.z)/3
-		if nx*(anchorX+mx*size/focal)+ny*(anchorY+my*size/focal)+nz*(1+mz*size/focal) >= 0 {
+		m := triangleCenter(a.vec(), b.vec(), c.vec())
+		if nx*(anchorX+m[0]*size/focal)+ny*(anchorY+m[1]*size/focal)+nz*(1+m[2]*size/focal) >= 0 {
 			continue
 		}
 		if 1+math.Min(a.z, math.Min(b.z, c.z))*size/focal <= .02 {
@@ -182,7 +193,7 @@ func (r *Renderer) prepareCameraVolume(view image.Rectangle, x, y, size, alpha f
 		for _, vertex := range f.vertices {
 			points[vertex].visible = true
 		}
-		order = append(order, volumeFaceOrder{depth: mz, index: len(faces)})
+		order = append(order, volumeFaceOrder{depth: m[2], index: len(faces)})
 		faces = append(faces, litVolumeFace{f.vertices, [3]float64{nx, ny, nz}, [3]int{f.rgb[0] * tint[0] / 255, f.rgb[1] * tint[1] / 255, f.rgb[2] * tint[2] / 255}, materialBase + f.material, f.surface})
 	}
 

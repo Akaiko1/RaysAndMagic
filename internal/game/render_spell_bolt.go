@@ -42,7 +42,8 @@ func (r *Renderer) drawBoltVolume(dst *ebiten.Image, x, y, size float64, axis [3
 		bl = 1
 	}
 	bx, by, bz = bx/bl, by/bl, bz/bl
-	cx, cy, cz := ay*bz-az*by, az*bx-ax*bz, ax*by-ay*bx
+	c := cross3([3]float64{ax, ay, az}, [3]float64{bx, by, bz})
+	cx, cy, cz := c[0], c[1], c[2]
 	transform := volumeTransform{rotation: [3][3]float64{
 		{ax, bx * handedness, cx},
 		{ay, by * handedness, cy},

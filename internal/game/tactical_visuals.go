@@ -7,6 +7,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 )
 
 var tacticalBadgeBackground = color.RGBA{12, 18, 22, 230}
@@ -63,7 +64,7 @@ func drawSummonerBadge(screen, portrait *ebiten.Image, cx, cy, radius float32) {
 		vs = append(vs, white(cx, cy, fx, fy))
 		is := make([]uint16, 0, segments*3)
 		for i := 0; i < segments; i++ {
-			a := 2 * math.Pi * float64(i) / segments
+			a := mathutil.RingAngle(i, segments)
 			dx, dy := float32(math.Cos(a)), float32(math.Sin(a))
 			vs = append(vs, white(cx+dx*inner, cy+dy*inner, fx+dx*src, fy+dy*src))
 			is = append(is, 0, uint16(1+i), uint16(1+(i+1)%segments))

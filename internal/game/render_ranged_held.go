@@ -9,6 +9,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 )
 
 type rangedHeldKind uint8
@@ -170,8 +171,8 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 	for _, fx := range r.game.rangedHeld {
 		a := rangedHeldAssets[fx.model]
 		p := float64(fx.age) / float64(fx.duration)
-		retreat := smoothStep((p - .38) / .62)
-		fade := 1 - smoothStep((p-.75)/.25)
+		retreat := mathutil.SmoothStep((p - .38) / .62)
+		fade := 1 - mathutil.SmoothStep((p-.75)/.25)
 		aim := fx.aim()
 		side := 1.0
 		if fx.hand == 1 {
@@ -207,8 +208,8 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 			// The two covers hinge around their common spine while the book rises.
 			// The shot already exists at release. Expose the pages from frame one
 			// and finish opening as it rises; never fire through a closed cover.
-			pose = (.66 + .34*smoothStep(p/.18)) * (1 - .22*retreat)
-			lift := smoothStep(p / .16)
+			pose = (.66 + .34*mathutil.SmoothStep(p/.18)) * (1 - .22*retreat)
+			lift := mathutil.SmoothStep(p / .16)
 			tr = equipmentTransform(-.10, .14, .60, 1)
 			// Reflect through the plane perpendicular to the shot axis. The
 			// open pages face downrange; the cover is on the caster's side.
@@ -220,7 +221,7 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 			}
 			x, y = w*(.5+side*.055), h*(.75-.09*lift+.5*retreat)
 		case heldStaff:
-			tr = equipmentTransform(-1.92+.28*smoothStep(p/.28)-.14*retreat, .30-.20*retreat, -.12+.20*retreat, 1)
+			tr = equipmentTransform(-1.92+.28*mathutil.SmoothStep(p/.28)-.14*retreat, .30-.20*retreat, -.12+.20*retreat, 1)
 			// Place the model so its crown projects onto the grip point.
 			cx, cy, focal := r.cameraVolumeProjection(dst.Bounds(), true)
 			lx, ly, lz := a.crown*tr.rotation[0][0], a.crown*tr.rotation[1][0], a.crown*tr.rotation[2][0]
@@ -234,7 +235,7 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 		}
 		r.drawRangedHeldMesh(dst, dst.Bounds().Size(), x, y, size, fade, tr, r.heldMesh(fx.model, a, pose, size))
 		if a.kind == heldStaff && float64(fx.age)/float64(r.game.config.GetTPS()) < .08 {
-			glow := 1 - smoothStep(float64(fx.age)/float64(r.game.config.GetTPS())/.08)
+			glow := 1 - mathutil.SmoothStep(float64(fx.age)/float64(r.game.config.GetTPS())/.08)
 			r.drawWeaponCharge(dst, gx, gy, h*.014, 0, 0, fx.glow, 1, .65*glow, 9)
 		}
 	}

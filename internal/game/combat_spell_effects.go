@@ -38,30 +38,6 @@ func (cs *CombatSystem) spellResistPierce(caster *character.MMCharacter, spellTy
 	return 0
 }
 
-// CalculatePersistentDamageZoneTickDamage is the per-tick damage of any
-// persistent damage zone, including Hot Steam and Firewall. The YAML
-// zone_tick_damage is the flat base, plus Intellect/divisor and the caster's
-// school mastery. Single source of truth for the cast (tryCastPersistentDamageZone) and the
-// tooltip, so the displayed number always matches the damage dealt.
-func (cs *CombatSystem) CalculatePersistentDamageZoneTickDamage(def spells.SpellDefinition, char *character.MMCharacter) int {
-	return character.SpellDamageBreakdown(def, char).Total
-}
-
-// CalculatePartyNovaDamage returns a party nova's whole payload (Inferno,
-// Earthquake): its YAML mastery scaling, never converted to true damage.
-func (cs *CombatSystem) CalculatePartyNovaDamage(def spells.SpellDefinition, char *character.MMCharacter) int {
-	return character.SpellDamageBreakdown(def, char).Total
-}
-
-// spellMasteryBonus returns +5 per mastery level for the spell's school.
-func (cs *CombatSystem) spellMasteryBonus(char *character.MMCharacter, spellID spells.SpellID) int {
-	def, err := spells.GetSpellDefinitionByID(spellID)
-	if err != nil {
-		return 0
-	}
-	return config.Skills().MagicMastery.EffectPerTier.At(casterSpellMasteryTier(char, def))
-}
-
 // tryCastSpecialEffect distinguishes an unrecognized effect from a handled
 // no-op. Payment and successful-cast procs belong to executeSpellCast.
 func (cs *CombatSystem) tryCastSpecialEffect(spellID spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter) spellCastOutcome {
@@ -95,23 +71,20 @@ func (cs *CombatSystem) tryCastSpecialEffect(spellID spells.SpellID, def spells.
 // tryCastPartyNova handles the novas centered on the party (Inferno,
 // Earthquake): every monster in reach takes the spell's full damage, and the
 // party does too unless the spell spares it (Earthquake). MapWide reaches the
-// whole current region - no radius. Gated on either trigger field.
+// whole current region - no radius.
 func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *character.MMCharacter) bool {
-	if def.PartyAoeRadiusTiles <= 0 && !def.MapWide {
+	if !def.Nova() {
 		return false
 	}
-	dmg := cs.CalculatePartyNovaDamage(def, caster)
+	// One packet for the monsters and the party's own scorch.
+	parts, crit := cs.spellHit(def, caster)
 	radius := math.Inf(1) // MapWide: every monster on the map
 	if !def.MapWide {
 		radius = def.PartyAoeRadiusTiles * float64(cs.game.config.GetTileSize())
 	}
 	cx, cy := cs.game.camera.X, cs.game.camera.Y
 	damageTypeStr := def.DamageType()
-	// The nova's packet goes through the SAME builders as projectiles and
-	// mortars (spellDamageParts, partySpellAttack), so Strong Magic and any
-	// future packet-level modifier reach it - a direct CalculatePartyNovaDamage
-	// total would silently bypass them while the cast still pays their price.
-	attack := cs.partySpellAttack(caster, string(def.ID), cs.spellDamageParts(def.ID, caster, dmg), false)
+	attack := cs.partySpellAttack(caster, string(def.ID), parts, crit)
 
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.erupts_around_the_party", logSlot), logSchoolWord(def.School, def.Name))
 
@@ -153,7 +126,7 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	}
 	// The self-splash rides the same boosted packet rule as the monster side
 	// (minus the party's own outgoing buff, which never targets the party).
-	partySplash := cs.spellDamageParts(def.ID, caster, dmg).Total()
+	partySplash := parts.Total()
 	cs.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
 		// This is the party's own self-splash, not a hostile spell hit, so Spell
 		// Absorption cannot turn Inferno's drawback into healing.

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"sort"
@@ -700,8 +701,15 @@ type ProjectilePhysicsConfig struct {
 	RemovedCollisionSizeTiles *float64 `yaml:"collision_size_tiles,omitempty"`
 }
 
-// validate checks the authored hitbox class of a physics block.
+// validate checks a physics block: its hitbox class, and a speed and a range
+// that are finite and at least zero (GetLifetimeFrames answers a zero speed).
 func (p *ProjectilePhysicsConfig) validate() error {
+	if !nonNegative(p.SpeedTiles) {
+		return fmt.Errorf("physics.speed_tiles must be a finite number, at least 0")
+	}
+	if !nonNegative(p.RangeTiles) {
+		return fmt.Errorf("physics.range_tiles must be a finite number, at least 0")
+	}
 	if p.RemovedCollisionSizeTiles != nil {
 		return fmt.Errorf("physics.collision_size_tiles is removed - use hitbox: %s", strings.Join(projectileHitboxNames, "|"))
 	}
@@ -1048,7 +1056,7 @@ type SpellDefinitionConfig struct {
 	ResistBuffPctGrandmaster           int    `yaml:"resist_buff_pct_grandmaster,omitempty"`           // optional GM-scaled % reduction cap
 	OutgoingDamageBonus                int    `yaml:"outgoing_damage_bonus,omitempty"`                 // base flat add to party outgoing damage
 	OutgoingDamageBonusGrandmaster     int    `yaml:"outgoing_damage_bonus_grandmaster,omitempty"`     // optional GM-scaled outgoing damage cap
-	OutgoingDamageType                 string `yaml:"outgoing_damage_type,omitempty"`                  // empty/"all" applies to all damage; "physical" only to weapon/arrow damage
+	OutgoingDamageType                 string `yaml:"outgoing_damage_type,omitempty"`                  // empty/"all" applies to all damage; a type name only to hits of that type ("physical": weapons, arrows, physical spells such as Shrapmetal)
 	IncomingDamageReduction            int    `yaml:"incoming_damage_reduction,omitempty"`             // base flat reduction of normal hit damage (floors at 0)
 	IncomingDamageReductionGrandmaster int    `yaml:"incoming_damage_reduction_grandmaster,omitempty"` // optional GM-scaled flat reduction cap
 
@@ -1080,13 +1088,15 @@ type SpellDefinitionConfig struct {
 	Pacify                bool `yaml:"pacify,omitempty"`
 	PacifyDurationSeconds int  `yaml:"pacify_duration_seconds,omitempty"`
 
-	// PartyAoeRadiusTiles > 0 makes the spell an instant nova centered on the party
-	// that damages every monster AND every party member within the radius (Inferno).
-	// Damage = SpellPointsCost x SpellDamagePerSP.
+	// PartyAoeRadiusTiles > 0 makes the spell a nova (SpellNova): an instant
+	// blast centred on the party that hits every monster within the radius,
+	// and the party too unless spares_party is set (Earthquake). Damage is the
+	// nova formula (spells.DamageFormula): damage_by_mastery when authored,
+	// else SpellPointsCost x SpellDamagePerSP plus mastery_damage_per_tier.
 	PartyAoeRadiusTiles float64 `yaml:"party_aoe_radius_tiles,omitempty"`
 
-	// MapWide (Inferno rework): no radius at all - the nova burns EVERY monster
-	// on the current map AND the whole party. Fire resistance is the answer.
+	// MapWide makes the spell a nova with no radius: it hits every monster in
+	// the party's region (Inferno), and the party as PartyAoeRadiusTiles says.
 	MapWide bool `yaml:"map_wide,omitempty"`
 
 	// Per-school party resist buff (Fire Shield: fire +50 for the duration).
@@ -1464,9 +1474,7 @@ func (c WalkablePropFadeConfig) Validate() error {
 // Opacity at a distance in tiles: 1 from FromTiles out, 0 at ToTiles and
 // closer, a smoothstep between.
 func (c WalkablePropFadeConfig) Opacity(distanceTiles float64) float64 {
-	t := (distanceTiles - c.ToTiles) / (c.FromTiles - c.ToTiles)
-	t = math.Max(0, math.Min(1, t))
-	return t * t * (3 - 2*t)
+	return mathutil.SmoothStep((distanceTiles - c.ToTiles) / (c.FromTiles - c.ToTiles))
 }
 
 // RangedHeldConfig frames cosmetic equipment and limits recovery without delaying attacks.
@@ -2680,28 +2688,25 @@ func validateSpellGraphics(def *SpellDefinitionConfig, all map[string]*SpellDefi
 	if g.TargetCursor != "" && !def.Mechanic.TargetsAlly() {
 		return fmt.Errorf("target_cursor requires an ally-targeted mechanic")
 	}
-	if scale := g.CastOverlayScale; scale < 0 || math.IsNaN(scale) || math.IsInf(scale, 0) || scale > 0 && g.CastOverlay == "" {
+	if scale := g.CastOverlayScale; !nonNegative(scale) || scale > 0 && g.CastOverlay == "" {
 		return fmt.Errorf("cast_overlay_scale needs a cast overlay and a finite positive value")
 	}
 	rays := g.TargetFlights
 	if rays == nil {
 		return nil
 	}
-	if rays.DurationSeconds < 0 || math.IsNaN(rays.DurationSeconds) || math.IsInf(rays.DurationSeconds, 0) {
+	if !nonNegative(rays.DurationSeconds) {
 		return fmt.Errorf("target_flights.duration_seconds must be finite and nonnegative")
 	}
-	if rays.SizeScale <= 0 || math.IsNaN(rays.SizeScale) || math.IsInf(rays.SizeScale, 0) {
+	if !positive(rays.SizeScale) {
 		return fmt.Errorf("target_flights.size_scale must be finite and positive")
 	}
 	if def.Mechanic == nil || (def.Mechanic.Kind != MechanicPrismaticLight && def.Mechanic.Kind != MechanicSouldrinker) {
 		return fmt.Errorf("target_flights requires an instant area damage mechanic")
 	}
 	source := all[rays.Projectile]
-	if source == nil || !source.IsProjectile || source.Physics == nil || source.Physics.SpeedTiles <= 0 || source.Graphics == nil {
+	if source == nil || !source.IsProjectile || source.Physics == nil || !positive(source.Physics.SpeedTiles) || source.Graphics == nil {
 		return fmt.Errorf("target_flights.projectile must name a rendered moving projectile")
-	}
-	if math.IsNaN(source.Physics.SpeedTiles) || math.IsInf(source.Physics.SpeedTiles, 0) {
-		return fmt.Errorf("target_flights source speed must be finite")
 	}
 	if len(rays.Palette) == 0 {
 		return fmt.Errorf("target_flights.palette must not be empty")
@@ -2716,14 +2721,69 @@ func validateSpellGraphics(def *SpellDefinitionConfig, all map[string]*SpellDefi
 	return nil
 }
 
-// validateSpellDamageRule checks that at most one damage rule is authored and
-// that a borrowed formula names an independent damaging projectile.
+// spellFloatsFinite fails on the first float field of def itself that is not
+// a finite number of at least zero. Its blocks check their own floats:
+// validateSpellMechanic, ProjectilePhysicsConfig.validate, validateSpellGraphics.
+func spellFloatsFinite(def *SpellDefinitionConfig) error {
+	v := reflect.ValueOf(def).Elem()
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Float64 && !nonNegative(f.Float()) {
+			key, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("yaml"), ",")
+			return fmt.Errorf("%s must be a finite number, at least 0", key)
+		}
+	}
+	return nil
+}
+
+// validateSpellDamageRule checks that at most one damage rule is authored,
+// that it has a delivery, that a nova or a zone is the spell's only delivery,
+// and that a borrowed formula names an independent damaging projectile.
 func validateSpellDamageRule(def *SpellDefinitionConfig, all map[string]*SpellDefinitionConfig) error {
 	if def.DamageBase < 0 || def.DamageDivisor < 0 || (def.DamageDivisor > 0) != (def.DamageSource != "") {
 		return fmt.Errorf("invalid damage base or source/divisor pair")
 	}
+	// A formula nothing delivers would still give the card a damage row, a
+	// crit row and a Strong Magic price.
+	if (def.DamageBase > 0 || def.DamageSource != "" || len(def.DamageByMastery) > 0) &&
+		!def.IsProjectile && def.Mechanic == nil && !def.Nova() && def.ZoneRadiusTiles <= 0 {
+		return fmt.Errorf("damage_base/damage_source/damage_by_mastery need a delivery: a projectile, a damaging mechanic, a nova or a zone")
+	}
 	if def.DamageBase > 0 && (len(def.DamageByMastery) > 0 || def.DamageSource != "" || def.DealsNoDamage) {
 		return fmt.Errorf("damage_base conflicts with another damage rule")
+	}
+	// A nova and a zone each own their delivery, formula and crit rule
+	// (spells.DamageClass). A handler the cast reaches first (a mechanic, an
+	// area stun, a jump, a summon) would take the cast and drop the damage;
+	// another damage rule or a splash would put a second answer on the card;
+	// a heal, buff or revive after it is never reached, yet the heal key and
+	// the card would still offer it.
+	if nova, zone := def.Nova(), def.ZoneRadiusTiles > 0; nova || zone {
+		if nova && zone {
+			return fmt.Errorf("party_aoe_radius_tiles/map_wide (a nova) and zone_radius_tiles (a zone) are exclusive")
+		}
+		for _, other := range []struct {
+			key string
+			set bool
+		}{
+			{"is_projectile", def.IsProjectile},
+			{"mechanic", def.Mechanic != nil},
+			{"stun_radius_tiles", def.StunRadiusTiles > 0},
+			{"jump_tiles", def.JumpTiles > 0},
+			{"summon_monster", def.SummonMonster != ""},
+			{"aoe_radius_tiles", def.AoeRadiusTiles > 0},
+			{"damage_source", def.DamageSource != ""},
+			{"damage_base", def.DamageBase > 0},
+			{"deals_no_damage", def.DealsNoDamage},
+			{"heal_amount/heal_party", def.IsHeal()},
+			{"timed utility buff", def.HasTimedUtilityEffect()},
+			{"revive_hp_pct", def.ReviveHpPct > 0},
+			{"revive", def.Revive},
+			{"awaken", def.Awaken},
+		} {
+			if other.set {
+				return fmt.Errorf("a nova or a zone takes no %s", other.key)
+			}
+		}
 	}
 	if def.DamageSource != "" {
 		source := all[def.DamageSource]
@@ -2824,6 +2884,12 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 		if !IsProbability(def.StandeeDestroyChance) {
 			return fmt.Errorf("spell '%s': standee_destroy_chance must be in [0,1]", id)
 		}
+		// Every float of the spell itself is a distance, a time or a chance.
+		// NaN fails both "> 0" (unset) and "<= 0" (set), so the loader and
+		// the cast would read the same field two ways.
+		if err := spellFloatsFinite(def); err != nil {
+			return fmt.Errorf("spell '%s': %v", id, err)
+		}
 		hasStunEffect := def.StunChance > 0 || def.StunRadiusTiles > 0
 		if hasStunEffect && def.StunDurationSeconds <= 0 {
 			return fmt.Errorf("spell '%s': stun effect requires positive stun_duration_seconds", id)
@@ -2866,7 +2932,7 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 		if def.MasteryDamagePerTier < 0 {
 			return fmt.Errorf("spell '%s': mastery_damage_per_tier cannot be negative", id)
 		}
-		if def.MasteryDamagePerTier > 0 && !def.MapWide && def.PartyAoeRadiusTiles <= 0 {
+		if def.MasteryDamagePerTier > 0 && !def.Nova() {
 			return fmt.Errorf("spell '%s': mastery_damage_per_tier requires map_wide or party_aoe_radius_tiles", id)
 		}
 		if len(def.StatBonuses) > 0 {

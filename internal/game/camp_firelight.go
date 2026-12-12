@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -160,7 +161,7 @@ func (l campLighting) flicker(t float64) campFlicker {
 	}
 	// A gust blows while a slow stream stays in its top gust_chance; none at 0.
 	open := 1 - 2*l.GustChance
-	gate := smoothStep((campNoise(t*l.GustRateHz, 20) - open) / .2)
+	gate := mathutil.SmoothStep((campNoise(t*l.GustRateHz, 20) - open) / .2)
 	f := campFlicker{
 		level: 1 + l.Drift*campNoise(t*l.DriftHz, 10) + l.Flicker*octaves(t*l.FlickerHz, 11) +
 			l.Gust*gate*campNoise(t*l.GustHz, 30),

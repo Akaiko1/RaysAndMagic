@@ -91,7 +91,7 @@ func TestDragonHoardSetLootAndCriticalChance(t *testing.T) {
 	if got := cs.CalculateCriticalChance(ch); got != bonus {
 		t.Fatalf("%s spell crit bonus = %d, want %d", set.Name, got, bonus)
 	}
-	if _, total := cs.RollCriticalChance(0, ch); total != bonus {
+	if total := cs.totalCriticalChance(0, ch); total != bonus {
 		t.Fatalf("%s spell crit total = %d, want %d", set.Name, total, bonus)
 	}
 	setRow := fmt.Sprintf("Set: +%d%%", bonus)

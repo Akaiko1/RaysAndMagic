@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/mathutil"
+)
 
 // Face orientation follows the local surface, including concave shells. A
 // single object center cannot orient an inner barrel wall or a recessed lip.
@@ -47,7 +50,7 @@ func rangedLathe(m *weaponMeshBuilder, profile [][2]float64, col [3]int, materia
 		direction = -1
 	}
 	point := func(v [2]float64, j int) [3]float64 {
-		a := float64(j) * 2 * math.Pi / sides
+		a := mathutil.RingAngle(j, sides)
 		return [3]float64{v[0], v[1] * math.Cos(a), v[1] * math.Sin(a)}
 	}
 	for i := 1; i < len(profile); i++ {
