@@ -141,17 +141,25 @@ func (cs *CombatSystem) chargeShots(hero *character.MMCharacter, shots []Arrow) 
 }
 
 // settleShotCharges closes the accounts of shots leaving play (all of them,
-// or only the spent ones).
+// or only the spent ones): their attack charges, and a strike none of the
+// action's shots landed.
 func (g *MMGame) settleShotCharges(all bool) {
 	for i := range g.arrows {
 		ar := &g.arrows[i]
-		if ar.Charges == nil || !all && ar.flying() {
+		if !all && ar.flying() {
 			continue
 		}
-		account := ar.Charges
-		ar.Charges = nil
-		if account.shots--; account.shots == 0 && !account.landed {
-			refundAttackCharges(&account.hero.SpellState, account.spent)
+		if account := ar.Charges; account != nil {
+			ar.Charges = nil
+			if account.shots--; account.shots == 0 && !account.landed {
+				refundAttackCharges(&account.hero.SpellState, account.spent)
+			}
+		}
+		if s := ar.Strike; s != nil {
+			ar.Strike = nil
+			if !g.strikeInFlight(s) {
+				g.combat.settleStrike(s)
+			}
 		}
 	}
 }
@@ -285,10 +293,7 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 		if !g.canIdentifyMonster(target, d) {
 			return castRejected
 		}
-		g.identifiedMonster = target
-		g.townPortalPickerOpen, g.beaconPicker = true, false
-		g.identifySelecting = false
-		g.identifyScroll = 0
+		g.openMonsterReport(target)
 	default:
 		return castNotHandled
 	}

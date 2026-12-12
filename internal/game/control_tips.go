@@ -29,11 +29,12 @@ var controlTipGroups = []controlTipGroup{
 	}},
 	{"Combat", []controlTip{
 		{"R", "Weapon attack"},
-		{"Space", "Smart action: heal an ally below 60% HP if the hero knows a heal, else the slotted attack spell, a slotted trap, then the weapon"},
+		{"Space", "Smart action: heal an ally below 60% HP if the hero knows a heal, else the slotted attack spell, attack technique or trap, then the weapon"},
 		{"F", "Use the slotted spell, trap, technique or flask"},
 		{"C (or H)", "Cast the hero's best heal"},
 		{"Hold R / Space / F / C", "The party acts in turn: each ready hero who can do it"},
 		{"Click a monster", "Smart action on it; hold to keep attacking"},
+		{"Right-click a monster", "Sage: read its report (Field Guide) - free"},
 		{"1 - 4", "Select a hero"},
 		{"Shift + right-click card", "Focus that hero: only focused heroes act (real-time)"},
 	}},

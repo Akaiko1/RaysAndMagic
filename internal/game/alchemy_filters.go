@@ -70,11 +70,11 @@ func (g *MMGame) selectVisibleAlchemyRecipe(visible []int, delta int) int {
 	if pos < 0 {
 		pos = 0
 	}
-	pos = (pos + delta%len(visible) + len(visible)) % len(visible)
+	pos = wrapIndex(pos, delta, len(visible))
 	g.selectedRare = visible[pos]
 	return pos
 }
 
 func nextAlchemyFilter(value string, choices []string) string {
-	return choices[(max(0, slices.Index(choices, value))+1)%len(choices)]
+	return choices[wrapIndex(max(0, slices.Index(choices, value)), 1, len(choices))]
 }

@@ -23,3 +23,8 @@ func (cs *CombatSystem) partyAttackAngle() float64 {
 	}
 	return cs.game.camera.Angle
 }
+
+// aimAllows: with no explicit aim every foe qualifies, else only the aimed one.
+func (cs *CombatSystem) aimAllows(m *monster.Monster3D) bool {
+	return cs.partyAimTarget == nil || m == cs.partyAimTarget
+}

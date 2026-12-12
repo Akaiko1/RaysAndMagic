@@ -177,6 +177,7 @@ func (g *MMGame) cancelTownPortalPicker() {
 	g.identifiedMonster, g.identifyScroll = nil, 0
 	g.identifySelecting, g.identifyConfirming = false, nil
 	g.allySpellSelecting = false
+	g.pickTechnique = ""
 }
 
 // UseConsumableFromInventory consumes a consumable item at inventory index for the selected character.

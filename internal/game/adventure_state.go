@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	uitext "ugataima/assets/text"
-	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -173,7 +172,7 @@ func (g *MMGame) canPrepareAdventureTechnique(key string) bool {
 		return false
 	}
 	for _, c := range g.party.Members {
-		if c != nil && c.Class == character.ClassWayfarer && c.CanUseCombatAction() && c.HasSkill(character.SkillTranslocation) && c.Level >= d.Level && c.SpellPoints >= g.techniqueSPCost(c, d) {
+		if c.OwnsTechnique(d) && c.CanUseCombatAction() && c.SpellPoints >= g.techniqueSPCost(c, d) {
 			return true
 		}
 	}

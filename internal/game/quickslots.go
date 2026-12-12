@@ -994,8 +994,7 @@ func canBindQuickItem(ch *character.MMCharacter, item *items.Item) bool {
 		return true
 	}
 	if item.Type == items.ItemTechnique {
-		d := config.Technique(item.Technique)
-		return ch != nil && ch.Class == character.ClassWayfarer && d != nil && ch.Level >= d.Level
+		return ch.OwnsTechnique(config.Technique(item.Technique))
 	}
 	if item.Type == items.ItemThrowable {
 		return ch != nil && ch.CanThrowFlask(item.Flask)

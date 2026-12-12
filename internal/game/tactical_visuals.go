@@ -8,6 +8,7 @@ import (
 
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
+	monsterPkg "ugataima/internal/monster"
 )
 
 var tacticalBadgeBackground = color.RGBA{12, 18, 22, 230}
@@ -106,8 +107,9 @@ var statusBadgeRenderers = map[statusVisuals]func(dst *ebiten.Image, cx, cy, rad
 
 // drawMonsterHeadBadges rides the small state markers in one row above the
 // head: the Sniper's designation reticle, the summoner's face, then each badge
-// motif in catalog order, the Catalysis reaction, the Tinder dust, and the
-// buildup of each weapon mark the party has left on it.
+// motif in catalog order, the Catalysis reaction, the Tinder dust, the
+// Assassin's opening, and the buildup of each weapon mark the party has left
+// on it.
 func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRenderData, screenY int, badges statusVisuals) {
 	designated := r.game.designationBonus(s.monster) > 0
 	badges &= statusBadgeVisuals
@@ -140,8 +142,8 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	if catalysis {
 		row = append(row, headBadge{radius, worldBadgeKey{kind: "catalysis"}, drawCatalysisBadge, 0})
 	}
-	// Tinder and the marks take their picture and rim from
-	// assets/stack_badges.yaml.
+	// Tinder, the opening, study and prediction and the marks take their
+	// picture and rim from assets/stack_badges.yaml.
 	stackSeal := func(key string) func(dst *ebiten.Image, x, y, radius float32) {
 		return func(dst *ebiten.Image, x, y, radius float32) {
 			sealPenAt(dst, x, y, radius).stackSeal(r.game.sprites, key)
@@ -149,6 +151,14 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	}
 	if tinder := s.monster.Relics.TinderStacks; tinder > 0 {
 		row = append(row, headBadge{radius, worldBadgeKey{kind: config.StackBadgeTinder}, stackSeal(config.StackBadgeTinder), tinder})
+	}
+	for _, mark := range []struct {
+		key   string
+		shown func(*monsterPkg.Monster3D) bool
+	}{{config.StackBadgeOpening, r.game.openingShown}, {config.StackBadgeStudy, r.game.studiedShown}, {config.StackBadgePrediction, r.game.predictedShown}} {
+		if mark.shown(s.monster) {
+			row = append(row, headBadge{radius, worldBadgeKey{kind: mark.key}, stackSeal(mark.key), 0})
+		}
 	}
 	for _, kind := range config.ElementalAbilityKinds {
 		if mark := s.monster.ElementalMarks[string(kind)]; mark.Count > 0 && mark.Live() {

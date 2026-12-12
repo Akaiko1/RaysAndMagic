@@ -212,7 +212,7 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 	if !ok || !def.CraftedOnly {
 		return 0, nil, errors.New(uitext.Text("alchemy.invalid_output"))
 	}
-	count := AlchemyYield(caster.SkillTier(SkillAlchemy), recipe.Family) * batches
+	count := caster.BatchYield(recipe) * batches
 	output.Quantity = count
 	inventory := p.CarriedItems()
 	var ingredients []items.Item

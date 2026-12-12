@@ -475,6 +475,69 @@ parties:
       30: {health_potion: 3, mana_potion: 2, mirage_salt: 1}
     gold: {15: 8000, 20: 15000, 25: 30000, 30: 60000}
 
+  newcomers:
+    note: "The newest classes, Assassin and Sage, with the starting Knight and Cleric."
+    members:
+      - name: Anahit
+        class: assassin
+        levels:
+          15:
+            skills: {knife_work: master, dagger: master, leather: expert, bodybuilding: expert, disarm_trap: expert}
+            equipment: [agility_katar, leather_armor, leather_helmet, leather_pants, batwing_cloak, serpentscale_gauntlets, belt_of_speed, accuracy_talisman, magic_ring]
+            spell: deathblow
+            quick: [ambush, cutthroat, feint, deathblow]
+          20:
+            skills: {knife_work: grandmaster, dagger: grandmaster, leather: expert, bodybuilding: expert, disarm_trap: expert}
+            equipment: [gale_war_fan, kappa_shell_guard, tengu_mask, silk_hakama, haori_cloak, serpentscale_gauntlets, belt_of_speed, accuracy_talisman, magic_ring]
+            spell: deathblow
+            quick: [ambush, cutthroat, feint, deathblow]
+          25:
+            skills: {knife_work: grandmaster, dagger: grandmaster, leather: master, bodybuilding: expert, disarm_trap: master, meditation: expert}
+            equipment: [kage_kunai, jaguar_pelt_jerkin, feathered_headdress, cogleather_boots, vinewoven_cloak, cogleather_gloves, belt_of_speed, accuracy_talisman, thief_king_signet]
+            spell: deathblow
+            quick: [ambush, cutthroat, feint, deathblow]
+          30:
+            skills: {knife_work: grandmaster, dagger: grandmaster, leather: grandmaster, bodybuilding: master, disarm_trap: master, meditation: expert, merchant: expert}
+            equipment: [hatchling_fang, cogleather_pauldrons, cogleather_jacket, cogleather_helm, cogleather_boots, chrono_cape, cogleather_gloves, belt_of_speed, accuracy_talisman, thief_king_signet, thief_king_signet]
+            spell: deathblow
+            quick: [ambush, cutthroat, feint, deathblow]
+      - name: Yael
+        class: sage
+        levels:
+          15:
+            skills: {fieldcraft: master, staff: expert, meditation: expert, leather: expert, learning: master}
+            equipment: [archmage_staff, wizard_robe, leather_helmet, leather_pants, batwing_cloak, scarab_amulet, magic_ring, magic_ring]
+            spell: burning_strip
+            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+          20:
+            skills: {fieldcraft: grandmaster, staff: expert, meditation: expert, leather: expert, learning: master, bodybuilding: expert}
+            equipment: [archmage_staff, archmage_robe, tengu_mask, silk_hakama, haori_cloak, jade_netsuke, onmyoji_talisman, magic_ring]
+            spell: burning_strip
+            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+          25:
+            skills: {fieldcraft: grandmaster, staff: master, meditation: master, leather: expert, learning: grandmaster, bodybuilding: expert}
+            equipment: [archmage_staff, archmage_robe, feathered_headdress, cogleather_boots, fivefold_ceremonial_ribbon, kitsune_shrine_bell, onmyoji_talisman, magic_ring]
+            spell: burning_strip
+            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+          30:
+            skills: {fieldcraft: grandmaster, staff: grandmaster, meditation: grandmaster, leather: master, learning: grandmaster, bodybuilding: expert}
+            equipment: [verdant_eye_scepter, archmage_robe, feathered_headdress, cogleather_boots, fivefold_ceremonial_ribbon, cogleather_gloves, kitsune_shrine_bell, onmyoji_talisman, foxfire_ofuda]
+            spell: burning_strip
+            quick: [field_study, burning_strip, pounce, prediction, marginalia]
+      - {name: Gareth, from: seabright}
+      - {name: Celestine, from: classic}
+    cards:
+      15: [troll_card, wolf_card]
+      20: [troll_card, wolf_card, lich_card, forest_spider_card]
+      25: [troll_card, wolf_card, lich_card, forest_spider_card, gorilla_titan_card]
+      30: [troll_card, wolf_card, lich_card, forest_spider_card, gorilla_titan_card, orc_warlord_card, samurai_card, mountain_troll_card]
+    items:
+      15: {health_potion: 3, mana_potion: 2}
+      20: {health_potion: 3, mana_potion: 2}
+      25: {health_potion: 3, mana_potion: 2, mirage_salt: 1}
+      30: {health_potion: 3, mana_potion: 2, mirage_salt: 1}
+    gold: {15: 8000, 20: 15000, 25: 30000, 30: 60000}
+
   classic_no_quake:
     note: "Classic without Earthquake: how much of their lead is that one spell."
     base: classic

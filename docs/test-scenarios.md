@@ -101,6 +101,7 @@ Together they field every class and every race:
 | `rogues` | dark-elf Thief, half-orc Knight, Arms Master, Monk |
 | `rares` | Battle Mage, Sniper, celestial Cleric, halfling Archer |
 | `rares_no_quake` | `rares` without Earthquake; the Battle Mage readies Starburst |
+| `newcomers` | Assassin, Sage, and the Knight and Cleric of `starting` |
 
 Start one with `bin/test_scenario.command bench_rogues_25`. Each member is
 built by the normal progression: class kit, race, XP level-ups and the class

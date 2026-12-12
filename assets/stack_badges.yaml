@@ -8,8 +8,12 @@
 #   - a hero stack: flowing_staff (Flowing Staff charges), judgment (the
 #     Weigher's judgment weight on a hero), dodge_charge (card dodge charges),
 #     repeated_hit (card ward against the same foe), scales (gear scale
-#     stacks), hit_shell (a weapon's hit shell);
-#   - a monster stack: tinder (Tinder Dust a card lays on a monster).
+#     stacks), hit_shell (a weapon's hit shell), notes (study notes a Sage
+#     shared, by charges left), ward (a Sage's water ward, its pool on hover);
+#   - a monster stack: tinder (Tinder Dust a card lays on a monster);
+#   - a monster mark, shown without a count: opening (a foe in the fight
+#     still open to the party's Assassin), study (a Sage's Field Study),
+#     prediction (a Sage's Prediction).
 # Every such stack needs a row; a row for anything else fails the boot.
 #
 # sprite: PNG basename under assets/sprites, 128x128 with alpha, no frame.
@@ -27,9 +31,14 @@ stack_badges:
   repeated_hit: {sprite: badge_repeated_hit, rim: [200, 160, 70]}
   scales: {sprite: badge_scales, rim: [116, 150, 84]}
   hit_shell: {sprite: badge_hit_shell, rim: [176, 160, 136]}
+  notes: {sprite: cursor_marginalia, rim: [156, 128, 84]}
+  ward: {sprite: cursor_circulation_shield, rim_school: water}
 
   pressure: {sprite: badge_mark_pressure, rim_school: fire}
   anchor: {sprite: badge_mark_anchor, rim_school: earth}
   crosswind: {sprite: badge_mark_crosswind, rim_school: air}
 
   tinder: {sprite: badge_tinder, rim_school: fire}
+  opening: {sprite: badge_opening, rim: [138, 92, 196]}
+  study: {sprite: cursor_field_study, rim: [92, 150, 120]}
+  prediction: {sprite: badge_prediction, rim: [196, 160, 84]}

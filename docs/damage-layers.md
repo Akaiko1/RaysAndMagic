@@ -6,7 +6,10 @@ joins the step that already holds its kind. A card effect that a weapon field
 already expresses mirrors that field: the same name with a `card_` prefix, the
 same unit and one shared helper. The defense chain of a hero hit by a monster
 is out of scope; it lives in `mitigateCharacterParts` (`scaleCharacterParts`
-for armor and resistance, then `flatDefense`; `internal/game`).
+for armor and resistance, then `flatDefense`; `internal/game`). Two Sage
+techniques act on that side: Prediction cuts the monster's normal damage at
+its source (`Monster3D.OutgoingDamage`, after Weaken), and Circulation Shield
+absorbs after the Celestial absorb (`heroHitDefenses`).
 
 ## Terms and abbreviations
 
@@ -60,6 +63,13 @@ takes. It enters at step
 10 are weapon steps and do not apply to it. A champion's cast leaves
 `spellHitAt` for the monster bolt path (`spawnMonsterSpellProjectileDamage`).
 
+A damaging Monster Lore page (techniques.yaml kinds `single_hit`, `nova`,
+`lane`, `cone`) enters at step 11 through `newPartyMonsterAttack` without
+`isSpell` and without a weapon (`landLoreHits`, `internal/game/sage.go`): its
+`power` plus effective Intellect / `lore.intellect_divisor`, in the school of
+its `damage` block, with no critical hit. Steps 14a, 14b and 14d find no
+weapon and pass it unchanged.
+
 ## Victim side: once per victim
 
 `applyPartyMonsterAttack` -> `landPartyPacket` -> `applyMonsterDamagePacket`
@@ -72,8 +82,8 @@ takes. It enters at step
 | 12 | Designation roll may swap in the critical packet | `applyPartyMonsterAttack` | |
 | 13 | Armor percent, after weapon pierce, the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce` | `armor_pierce_pct`, `card_armor_pierce_pct` |
 | 14a | Weapon slayer bonus (not spells) | `weaponBonusMultiplier` | `bonus_vs` |
-| 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike | `weaponVictimMultiplier`, `stunnedBonusMultiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*` |
-| 14c | Card victim bonus (spells too) | `cardVictimMultiplier`, `stunnedBonusMultiplier` | `card_bonus_vs`, `card_bonus_vs_stunned` |
+| 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on the clean primary hit of its foe, in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
+| 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, spells and flasks (one charge per action), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
 | 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
 | 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |
 | 16 | HP loss, then vampiric drain and the hit's riders (Crumbling, Tinder stacks, procs) | `settleVampiricHit`, `settlePartyHit`, `markWeaponHit` | rider fields |

@@ -29,6 +29,7 @@ type CombatSystem struct {
 	spellTarget          *character.MMCharacter
 	castHovered          *character.MMCharacter // the hero under the cursor when a hand cast began (book and quick-bar heals); nil for none or an automatic cast
 	strikeLanded         bool                   // the weapon action under way reached a target past its dodge
+	strike               *strikeRider           // the strike technique the synchronous weapon action carries
 	partyEventDepth      int
 	magicWardDecision    int
 	deviceClock          deviceCooldownSweep
@@ -661,13 +662,33 @@ func (cs *CombatSystem) attackSlotFor(attacker *character.MMCharacter) items.Equ
 // to the other hand.
 func (cs *CombatSystem) bookWeaponSwing(m *character.MMCharacter) items.EquipSlot {
 	slot := cs.attackSlotFor(m)
+	cs.bookHandSwing(m, slot)
+	return slot
+}
+
+// bookHandSwing is bookWeaponSwing for a swing of a known hand (an aimed
+// action swings the main hand).
+func (cs *CombatSystem) bookHandSwing(m *character.MMCharacter, slot items.EquipSlot) {
 	if slot == items.SlotOffHand {
 		m.ArmOffHandRecovery(cs.OffHandWeaponCooldownFrames(m))
 	} else {
 		m.ArmRecovery(cs.WeaponCooldownFrames(m))
 	}
 	m.NextTBAttackOffHand = slot == items.SlotMainHand
-	return slot
+}
+
+// spendQuickDraw: Cogleather's first real-time attack of a fight has no
+// recovery on the hand that swung.
+func spendQuickDraw(m *character.MMCharacter, slot items.EquipSlot) {
+	if !m.Clockwork.QuickDraw {
+		return
+	}
+	m.Clockwork.QuickDraw = false
+	if slot == items.SlotOffHand {
+		m.OffHandRTCooldown = 0
+	} else {
+		m.RTCooldown = 0
+	}
 }
 
 // partyInsideSolidTerrain detects walls and blocking objects at attack height.
@@ -751,9 +772,11 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 		acted = cs.createArrowAttackAimed(totalDamage, slot, "", angle, explicitAim)
 		if acted {
 			cs.chargeShots(attacker, cs.game.arrows[firstShot:])
+			cs.carryStrike(cs.game.arrows[firstShot:])
 		}
-	} else if pct := cs.game.cardSpellProcPct(); pct > 0 && rand.Intn(100) < pct && cs.tryCardFireBoltInstead(attacker) {
-		// Pixie Card: the swing becomes a free Fire Bolt cast instead of a melee hit.
+	} else if pct := cs.game.cardSpellProcPct(); cs.strike == nil && pct > 0 && rand.Intn(100) < pct && cs.tryCardFireBoltInstead(attacker) {
+		// Pixie Card: the swing becomes a free Fire Bolt cast instead of a melee
+		// hit; a strike technique always swings.
 		// castResolvedSpell already rolled the summon-card checks for this
 		// action (a real cast counts as one) - don't roll it a second time below.
 		acted = true
@@ -1165,38 +1188,8 @@ func applyMeleeArc(cands []meleeArcCandidate, arcType int) {
 //	3 - front + both diagonals (3 foes; range 2 sweeps 3+5=8)
 //	4 - front + diagonals + both sides (5 foes)
 func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, meleeConfig *config.MeleeAttackConfig, isCrit bool) int {
-	playerX := cs.game.camera.X
-	playerY := cs.game.camera.Y
-	playerAngle := cs.partyAttackAngle()
-	tileSize := float64(cs.game.config.GetTileSize())
-
 	weaponDef := lookupWeaponConfig(weapon)
-	rangeTiles := 1
-	if weaponDef != nil && weaponDef.Range > 0 {
-		rangeTiles = weaponDef.Range
-	}
-
-	// Candidates: alive monsters within tile reach, with their signed angle off
-	// the player's facing. Stunned monsters are still valid targets (stun only
-	// suppresses their own turn).
-	var cands []meleeHitCandidate
-	for _, monster := range cs.game.world.Monsters {
-		if !monster.IsAlive() || isPurePartySummon(monster) {
-			continue
-		}
-		// A combatant merely transiting through another monster's claimed post
-		// has no attack position of its own. Arcs read combat posts, not
-		// incidental overlap; AoE intentionally does not use this filter and
-		// still damages the same mob below/elsewhere.
-		if monsterInAttackTransit(monster) {
-			continue
-		}
-		ang, ok := meleeReachAngle(playerX, playerY, playerAngle, rangeTiles, tileSize, monster.X, monster.Y)
-		if !ok || !cs.attackLineClear(playerX, playerY, monster.X, monster.Y) {
-			continue
-		}
-		cands = append(cands, meleeHitCandidate{monster, ang})
-	}
+	cands, playerX, playerY := cs.meleeCandidates(weaponDef)
 
 	// The swing's victims first, then its hits: Rune Discharge picks its
 	// primary among the monsters this swing actually strikes.
@@ -1213,7 +1206,8 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 	}
 	previousRuneSwing := cs.runeSwing
 	if weaponDef.HasSignature(config.SignatureRuneDischarge) {
-		cs.runeSwing = &runeSwing{primary: cs.runePrimary(victims, cands, playerX, playerY)}
+		struck := func(c meleeHitCandidate) bool { return slices.Contains(victims, c.m) }
+		cs.runeSwing = &runeSwing{primary: cs.meleePrimary(cands, struck, playerX, playerY)}
 	}
 	defer func() { cs.runeSwing = previousRuneSwing }()
 	hits := 0
@@ -1226,13 +1220,55 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 	return hits
 }
 
-// runePrimary is the swing victim Rune Discharge strikes: the aimed monster
-// when the swing hits it, else the most frontal victim, then the nearest.
-func (cs *CombatSystem) runePrimary(victims []*monsterPkg.Monster3D, cands []meleeHitCandidate, x, y float64) *monsterPkg.Monster3D {
+// meleeCandidates are the monsters a swing of the weapon reaches from the
+// party (x, y), with their signed angle off the swing facing. Stunned monsters
+// stay valid targets (stun only suppresses their own turn).
+func (cs *CombatSystem) meleeCandidates(weaponDef *config.WeaponDefinitionConfig) (cands []meleeHitCandidate, x, y float64) {
+	x, y = cs.game.camera.X, cs.game.camera.Y
+	facing := cs.partyAttackAngle()
+	tileSize := float64(cs.game.config.GetTileSize())
+	rangeTiles := 1
+	if weaponDef != nil && weaponDef.Range > 0 {
+		rangeTiles = weaponDef.Range
+	}
+	for _, monster := range cs.game.world.Monsters {
+		if !monster.IsAlive() || isPurePartySummon(monster) {
+			continue
+		}
+		// A combatant merely transiting through another monster's claimed post
+		// has no attack position of its own. Arcs read combat posts, not
+		// incidental overlap; AoE intentionally does not use this filter and
+		// still damages the same mob below/elsewhere.
+		if monsterInAttackTransit(monster) {
+			continue
+		}
+		ang, ok := meleeReachAngle(x, y, facing, rangeTiles, tileSize, monster.X, monster.Y)
+		if !ok || !cs.attackLineClear(x, y, monster.X, monster.Y) {
+			continue
+		}
+		cands = append(cands, meleeHitCandidate{monster, ang})
+	}
+	return cands, x, y
+}
+
+// meleeArcReach is the widest angle off the facing a swing of arcType can
+// hit: the front sliver's diagonal assist and the two- and three-way arcs
+// reach the diagonals, the five-way arc the sides.
+func meleeArcReach(arcType int) float64 {
+	if arcType == 4 {
+		return meleeArcFlank
+	}
+	return meleeArcWing
+}
+
+// meleePrimary is a swing's primary foe among the candidates keep accepts
+// (Rune Discharge: the ones it struck; a strike: the ones it can reach): the
+// aimed monster, else the most frontal, then the nearest.
+func (cs *CombatSystem) meleePrimary(cands []meleeHitCandidate, keep func(meleeHitCandidate) bool, x, y float64) *monsterPkg.Monster3D {
 	var best *monsterPkg.Monster3D
 	bestAngle, bestDistance := math.MaxFloat64, math.MaxFloat64
 	for _, c := range cands {
-		if !slices.Contains(victims, c.m) {
+		if !keep(c) {
 			continue
 		}
 		if c.m == cs.partyAimTarget {
@@ -1536,6 +1572,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 		critChance,
 	)
 	attack.byHero(attacker)
+	attack.Strike = cs.strike
 	auraDamage, auraSchool := personalSpellDamage(attacker, config.MechanicFireAura)
 	attack.addPersonalSpellPayload(auraDamage, auraSchool, personalSpellPower(attacker, config.MechanicVampiricWeapon))
 	attack.GrazesDodge = grazesDodge
@@ -1594,7 +1631,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 }
 
 // settlePartyHit is what every landed party hit does after its damage (and its
-// log line): the weapon's riders plus the caller's own (a spell's stun), the
+// log line): the strike it carries, the weapon's riders plus the caller's own (a spell's stun), the
 // toll the hit sets ringing, the Maw's execute, and the kill finalization.
 // landed is the hit's own attack as it resolved (resolvedAs: a designation
 // critical included), without a boss's disintegrate sear.
@@ -1604,6 +1641,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 // isPurePartySummon, never on Bound.
 func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig,
 	attacker *character.MMCharacter, attackerName string, landed partyMonsterAttack, shot *Arrow, riders func()) (executed bool) {
+	cs.landStrike(monster, landed)
 	if weaponDef != nil && attacker != nil && weaponDef.HitShellAbsorption > 0 {
 		attacker.ReactiveCombat.Shell = weaponDef.HitShellAbsorption
 	}
@@ -2953,7 +2991,7 @@ func (cs *CombatSystem) pickMonsterAllyHealTarget(healer *monsterPkg.Monster3D) 
 		if candidate != healer && Distance(healer.X, healer.Y, candidate.X, candidate.Y) > radius {
 			continue
 		}
-		frac := float64(candidate.HitPoints) / float64(candidate.MaxHitPoints)
+		frac := monsterHPShare(candidate)
 		if frac < bestFrac {
 			bestFrac = frac
 			best = candidate
@@ -3168,14 +3206,8 @@ func (cs *CombatSystem) tryApplyWeaponHitRiders(monster *monsterPkg.Monster3D, w
 	if weaponDef.PoisonChance > 0 && weaponDef.PoisonSeconds > 0 && rand.Float64() < weaponDef.PoisonChance {
 		cs.afflictMonster(monster, attacker, monsterPoison, weaponDef.PoisonSeconds*tps, logToneGood, false)
 	}
-	if weaponDef.SlowPct > 0 && weaponDef.SlowSeconds > 0 {
-		frames, rounds := config.EffectClock(weaponDef.SlowSeconds, tps)
-		monster.ApplySlow(weaponDef.SlowPct, frames, rounds)
-	}
-	if weaponDef.WeakenPct > 0 && weaponDef.WeakenSeconds > 0 {
-		frames, rounds := config.EffectClock(weaponDef.WeakenSeconds, tps)
-		monster.ApplyWeaken(weaponDef.WeakenPct, frames, rounds)
-	}
+	slowMonster(monster, weaponDef.SlowPct, weaponDef.SlowSeconds, tps)
+	weakenMonster(monster, weaponDef.WeakenPct, weaponDef.WeakenSeconds, tps)
 	// Clock Tower riders: the hour mark (its multiplier read the count
 	// before this hit) and the jam.
 	if weaponDef.HourStrikeMarks > 0 {
@@ -3224,13 +3256,35 @@ func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Mo
 		mult *= def.FreshTargetMultiplier
 	}
 	if def.TargetHPDamagePct > 0 && m.MaxHitPoints > 0 {
-		share := min(1, max(0, float64(m.HitPoints)/float64(m.MaxHitPoints)))
-		mult *= 1 + float64(def.TargetHPDamagePct)/100*share
+		mult *= 1 + float64(def.TargetHPDamagePct)/100*monsterHPShare(m)
 	}
 	if primaryHit && hourStrikes(def, m) {
 		mult *= def.HourStrikeMultiplier
 	}
 	return mult
+}
+
+// monsterHPShare is m's health as a share of its maximum, 0..1.
+func monsterHPShare(m *monsterPkg.Monster3D) float64 {
+	return min(1, max(0, float64(m.HitPoints)/float64(m.MaxHitPoints)))
+}
+
+// weakenMonster puts a Weaken authored in seconds on m; none when pct or
+// seconds is zero.
+func weakenMonster(m *monsterPkg.Monster3D, pct, seconds, tps int) {
+	if pct > 0 && seconds > 0 {
+		frames, rounds := config.EffectClock(seconds, tps)
+		m.ApplyWeaken(pct, frames, rounds)
+	}
+}
+
+// slowMonster slows m by pct for seconds (whole rounds in TB); a zero pct or
+// duration does nothing.
+func slowMonster(m *monsterPkg.Monster3D, pct, seconds, tps int) {
+	if pct > 0 && seconds > 0 {
+		frames, rounds := config.EffectClock(seconds, tps)
+		m.ApplySlow(pct, frames, rounds)
+	}
 }
 
 // hourStrikes: this hit lands the last of the weapon's hour marks on m (the

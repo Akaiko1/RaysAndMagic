@@ -11,10 +11,12 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	monsterPkg "ugataima/internal/monster"
 )
 
+// hasRareBook: the Alchemist's workbench, or a class technique book.
 func hasRareBook(c *character.MMCharacter) bool {
-	return c != nil && (c.Class == character.ClassAlchemist || c.Class == character.ClassWayfarer)
+	return c != nil && (c.Class == character.ClassAlchemist || c.TechniqueBook() != nil)
 }
 
 // Both source panels are 1536x1024. The common clear field is x=192..1344,
@@ -42,8 +44,10 @@ const (
 
 // computeRareBookLayout lays the book out for quickRows quick-slot bars (the
 // selected hero's QuickRows). The page is the same for either; a second row
-// sits beside the first.
-func computeRareBookLayout(content layoutRect, alchemist bool, quickRows int) rareBookLayout {
+// sits beside the first. techniqueRows > 0 is a technique book with that many
+// techniques on one page; 0 is the Alchemist's paged recipe list.
+func computeRareBookLayout(content layoutRect, techniqueRows, quickRows int) rareBookLayout {
+	alchemist := techniqueRows == 0
 	frameH := min(720, content.h, content.w*2/3)
 	frameH -= frameH % 2
 	frameW := frameH * 3 / 2
@@ -74,10 +78,7 @@ func computeRareBookLayout(content layoutRect, alchemist bool, quickRows int) ra
 	if !alchemist {
 		// Every technique is on one page. A page too short for the authored
 		// rows tightens the gaps, then drops the list heading.
-		l.rows = 1
-		if config.GlobalTechniques != nil {
-			l.rows = max(1, len(config.GlobalTechniques.Techniques))
-		}
+		l.rows = techniqueRows
 		l.rowHeight = min(64, (l.list.bottom()-l.rowsTop)/l.rows)
 		if l.rowHeight-l.rowGap < rareBookRowRoomyH {
 			l.rowGap = 4
@@ -237,25 +238,42 @@ func (ui *UISystem) rareBookText(screen *ebiten.Image, text string, r layoutRect
 	ui.drawWrappedTextWithOverflow(screen, text, r, max(1, r.h/16), 16)
 }
 func (ui *UISystem) rareBookItem(screen *ebiten.Image, it items.Item, r layoutRect, c *character.MMCharacter) {
-	ui.drawInventoryItemIcon(screen, it, r.x, r.y, r.w, r.h, 2, true)
+	ui.drawInventoryItemIcon(screen, it, r.x, r.y, r.w, r.h, rareBookIconPad, true)
 	mx, my := uiCursorPosition()
 	if isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
 		ui.queueItemTooltip(GetItemTooltipRows(it, c, ui.game.combat, tooltipDetailHeld()), it, c, mx+16, my+8)
 	}
 }
+
+// rareBookIconPad insets every icon of the book in its cell.
+const rareBookIconPad = 2
+
+// rareBookIcon draws icon art that is not an item (the Monster Lore row, a
+// blank page) inset like an item's icon.
+func (ui *UISystem) rareBookIcon(screen *ebiten.Image, name string, r layoutRect) {
+	p := rareBookIconPad
+	ui.drawInterfaceIcon(screen, name, r.x+p, r.y+p, r.w-2*p, r.h-2*p)
+}
+
 func (ui *UISystem) rareBookRow(screen *ebiten.Image, r layoutRect, it items.Item, subtitle string, selected bool, action func()) {
+	ui.rareBookRowFrame(screen, r, strings.TrimPrefix(it.Name, "Brewed "), subtitle, selected, action)
+	ui.rareBookItem(screen, it, rareBookRowParts(r).icon, ui.game.party.Members[ui.game.selectedChar])
+}
+
+// rareBookGold rims the selected row and the selected page cell.
+var rareBookGold = color.RGBA{205, 173, 95, 255}
+
+// rareBookRowFrame draws a list row without its icon: the fill (gold-rimmed
+// when selected), the name and subtitle lines, and the row's click.
+func (ui *UISystem) rareBookRowFrame(screen *ebiten.Image, r layoutRect, name, subtitle string, selected bool, action func()) {
 	if selected {
 		drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{83, 75, 45, 210})
+		drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, rareBookGold)
 	} else {
 		drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{28, 35, 34, 200})
 	}
-	if selected {
-		drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, color.RGBA{205, 173, 95, 255})
-	}
-	c := ui.game.party.Members[ui.game.selectedChar]
 	parts := rareBookRowParts(r)
-	ui.rareBookItem(screen, it, parts.icon, c)
-	ui.rareBookText(screen, strings.TrimPrefix(it.Name, "Brewed "), parts.name)
+	ui.rareBookText(screen, name, parts.name)
 	if subtitle != "" {
 		ui.rareBookText(screen, subtitle, parts.subtitle)
 	}
@@ -270,11 +288,14 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect) 
 		return false
 	}
 	alchemist := c.Class == character.ClassAlchemist
-	title, art := "Alchemist's Workbench", "alchemy_workbench"
+	title, art, hint := "Alchemist's Workbench", "alchemy_workbench", "Click materials to select | Scroll list | Enter: brew"
+	var book techniqueBookView
 	if !alchemist {
-		title, art = "Pilgrim Techniques", "pilgrim_technique_panel"
+		b := c.TechniqueBook()
+		title, art, hint = b.Title, b.Panel, b.Hint
+		book = g.bookView(c.Class.Key())
 	}
-	l := computeRareBookLayout(content, alchemist, c.QuickRows())
+	l := computeRareBookLayout(content, len(book.rows), c.QuickRows())
 	if g.sprites.HasSprite(art) {
 		drawImageScaled(screen, g.sprites.GetSprite(art), l.frame.x, l.frame.y, l.frame.w, l.frame.h)
 	}
@@ -284,13 +305,9 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect) 
 	if alchemist {
 		ui.drawAlchemyWorkbench(screen, c, l)
 	} else {
-		ui.drawPilgrimTechniques(screen, c, l)
+		ui.drawTechniqueBook(screen, c, l, book)
 	}
 	ui.drawTabQuickSlots(screen, true, l.quick, l.quick2)
-	hint := "Click materials to select | Scroll list | Enter: brew"
-	if !alchemist {
-		hint = "Drag icons to quick slots | Enter: use | V: Fold | Shift+V: Return"
-	}
 	drawCenteredUIText(screen, hint, l.hint.x, l.hint.y, l.hint.w, l.hint.h)
 	return true
 }
@@ -333,7 +350,7 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 	for i := page * l.rows; i < min(len(visible), (page+1)*l.rows); i++ {
 		idx := visible[i]
 		it, _ := items.TryCreateItemFromYAML(rs[idx].Output)
-		ui.rareBookRow(screen, l.row(i-page*l.rows), it, fmt.Sprintf("%d per batch", character.AlchemyYield(c.SkillTier(character.SkillAlchemy), rs[idx].Family)), idx == g.selectedRare, func() { g.selectedRare = idx; g.rareBookMessage = "" })
+		ui.rareBookRow(screen, l.row(i-page*l.rows), it, uitext.Text("alchemy.per_batch", c.BatchYield(&rs[idx])), idx == g.selectedRare, func() { g.selectedRare = idx; g.rareBookMessage = "" })
 	}
 	ui.rareBookButton(screen, layoutRect{l.pager.x, l.pager.y, 32, l.pager.h}, "<", page > 0, func() { g.selectedRare = visible[(page-1)*l.rows]; g.rareBookMessage = "" })
 	drawCenteredUIText(screen, fmt.Sprintf("%d / %d", page+1, pages), l.pager.x+36, l.pager.y, l.pager.w-72, l.pager.h)
@@ -348,57 +365,119 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 	}
 	ui.drawAlchemyMaterials(screen, c, l, &rs[g.selectedRare])
 }
-func (ui *UISystem) drawPilgrimTechniques(screen *ebiten.Image, c *character.MMCharacter, l rareBookLayout) {
+
+// techniqueBookView is a class book as its list shows it: every page folds
+// into one Monster Lore row (lore; its rows entry is nil, -1 without pages),
+// which stands where the book's first page stands.
+type techniqueBookView struct {
+	rows, pages []*config.TechniqueDefinition
+	lore        int
+}
+
+func newTechniqueBookView(class string) techniqueBookView {
+	v := techniqueBookView{lore: -1}
+	for _, d := range config.BookTechniques(class) {
+		if !d.IsPage() {
+			v.rows = append(v.rows, d)
+			continue
+		}
+		if v.lore < 0 {
+			v.lore = len(v.rows)
+			v.rows = append(v.rows, nil)
+		}
+		v.pages = append(v.pages, d)
+	}
+	return v
+}
+
+// bookViewMemo is the last book view built and the catalog list it folds.
+type bookViewMemo struct {
+	class string
+	src   []*config.TechniqueDefinition
+	view  techniqueBookView
+}
+
+// bookView is class's book view, rebuilt only when the catalog's list for
+// the class changes: Draw and Update read it every frame.
+func (g *MMGame) bookView(class string) techniqueBookView {
+	src, m := config.BookTechniques(class), &g.bookViewMemo
+	if m.class != class || len(m.src) != len(src) || (len(src) > 0 && &m.src[0] != &src[0]) {
+		*m = bookViewMemo{class, src, newTechniqueBookView(class)}
+	}
+	return m.view
+}
+
+// bookSelection clamps the book's selection and returns the selected
+// technique: the row's, or on the Monster Lore row the selected page's.
+func (g *MMGame) bookSelection(v techniqueBookView) *config.TechniqueDefinition {
+	if len(v.rows) == 0 {
+		return nil
+	}
+	g.selectedRare = max(0, min(len(v.rows)-1, g.selectedRare))
+	if g.selectedRare != v.lore {
+		return v.rows[g.selectedRare]
+	}
+	g.selectedLorePage = max(0, min(len(v.pages)-1, g.selectedLorePage))
+	return v.pages[g.selectedLorePage]
+}
+
+// drawTechniqueBook draws a class technique book: the list of its techniques
+// and the selected one's page.
+func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMCharacter, l rareBookLayout, v techniqueBookView) {
 	g := ui.game
 	charIdx := g.selectedChar // the hero this book shows; the click runs in Update
-	if config.GlobalTechniques == nil || len(config.GlobalTechniques.Techniques) == 0 {
+	d := g.bookSelection(v)
+	if d == nil {
 		return
 	}
-	ds := config.GlobalTechniques.Techniques
-	g.selectedRare = max(0, min(len(ds)-1, g.selectedRare))
 	if l.listTitle {
 		drawUIText(screen, "TECHNIQUES", l.list.x+12, l.list.y+6)
 	}
-	for i := range ds {
-		d := &ds[i]
+	for i, row := range v.rows {
 		idx := i
-		it, _ := config.TechniqueItem(d.Key)
 		r := l.row(i)
+		if row == nil {
+			ui.drawLoreRow(screen, c, r, v.pages, i == g.selectedRare, func() { g.selectedRare = idx })
+			continue
+		}
+		it, _ := config.TechniqueItem(row.Key)
 		parts := rareBookRowParts(r)
 		icon, second := parts.icon, parts.second
-		subtitle := fittingUIForm(parts.subtitle.w, "Manual | No action cost", "No action cost")
-		if c.Level < d.Level {
-			subtitle = fittingUIForm(parts.subtitle.w, fmt.Sprintf("Unlocks at level %d", d.Level), fmt.Sprintf("Level %d", d.Level))
+		owned := c.OwnsTechnique(row)
+		action := character.TechniqueTBCost(row)
+		subtitle := fittingUIForm(parts.subtitle.w, "Manual | "+action, action)
+		if c.Level < row.Level {
+			subtitle = fittingUIForm(parts.subtitle.w, fmt.Sprintf("Unlocks at level %d", row.Level), fmt.Sprintf("Level %d", row.Level))
 		}
-		if d.Automatic {
+		if row.Automatic {
 			subtitle = ""
 		}
 		// Only the name and icon select/drag. Autocast owns the lower text row.
 		selectRect := r
-		if d.Automatic {
+		if row.Automatic {
 			selectRect.h = second.y - r.y
 		}
 		ui.rareBookRow(screen, r, it, subtitle, i == g.selectedRare, nil)
 		ui.rareBookClick(selectRect, true, func() { g.selectedRare = idx })
-		if c.Level >= d.Level {
+		if owned {
 			ui.quickRareActionDragSource(it, selectRect)
 			ui.rareBookClick(icon, true, func() { g.selectedRare = idx })
 			ui.quickRareActionDragSource(it, icon)
 		}
-		if d.Automatic {
+		if row.Automatic {
 			mark := "[ ] Autocast"
-			if c.RareClass.Automatic[d.Key] {
+			if c.RareClass.Automatic[row.Key] {
 				mark = "[x] Autocast"
 			}
-			if c.Level < d.Level {
-				mark = fittingUIForm(second.w-6, fmt.Sprintf("Autocast at level %d", d.Level), fmt.Sprintf("At level %d", d.Level))
+			if c.Level < row.Level {
+				mark = fittingUIForm(second.w-6, fmt.Sprintf("Autocast at level %d", row.Level), fmt.Sprintf("At level %d", row.Level))
 			}
 			mx, my := uiCursorPosition()
 			if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, second.x, second.y, second.right(), second.bottom()) {
-				ui.queueTooltip([]string{d.Name, d.Trigger, g.automaticCastCostText()}, mx+12, my+8)
+				ui.queueTooltip([]string{row.Name, row.Trigger, g.automaticCastCostText()}, mx+12, my+8)
 			}
-			key := d.Key
-			ui.rareBookButton(screen, second, mark, c.Level >= d.Level, func() {
+			key := row.Key
+			ui.rareBookButton(screen, second, mark, owned, func() {
 				if c.RareClass.Automatic == nil {
 					c.RareClass.Automatic = map[string]bool{}
 				}
@@ -406,10 +485,30 @@ func (ui *UISystem) drawPilgrimTechniques(screen *ebiten.Image, c *character.MMC
 			})
 		}
 	}
-	d := &ds[g.selectedRare]
+	detail := l.detail
+	if g.selectedRare == v.lore {
+		detail = ui.drawLorePages(screen, c, l.detail, v.pages)
+	}
+	ui.drawTechniqueDetail(screen, c, charIdx, detail, d)
+}
+
+// drawTechniqueDetail is the selected technique's page: its head, effect,
+// description, autocast condition and the Equip and Use buttons. A page the
+// hero has not recorded shows the blank leaf and whom to study for it.
+func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCharacter, charIdx int, detail layoutRect, d *config.TechniqueDefinition) {
+	g := ui.game
 	it, _ := config.TechniqueItem(d.Key)
+	blank := d.IsPage() && !c.KnowsPage(d)
+	name, cost, unlock := d.Name, fmt.Sprintf("%d SP | %s", g.techniqueSPCost(c, d), character.TechniqueTBCost(d)), fmt.Sprintf("Unlock: level %d", d.Level)
+	magnitude, description := techniqueMagnitude(c, d, g.config.GetTPS()), d.Description
 	message := "Select a technique. Hover its icon for details."
-	if d.Automatic {
+	switch {
+	case blank:
+		name, cost, unlock, magnitude, message = uitext.Text("technique.blank_page"), uitext.Text("technique.page_unrecorded"), "", "", ""
+		description = loreStudyText(d)
+	case d.IsPage():
+		unlock = loreSourceText(d)
+	case d.Automatic:
 		message = "Autocast is independent of your quick action."
 	}
 	if c.Level < d.Level {
@@ -419,28 +518,116 @@ func (ui *UISystem) drawPilgrimTechniques(screen *ebiten.Image, c *character.MMC
 	if d.Automatic {
 		trigger = d.Trigger
 	}
-	p := makePilgrimDetailLayout(l.detail, techniqueMagnitude(c, d, g.config.GetTPS()), d.Description, trigger, message)
-	ui.rareBookItem(screen, it, p.icon, c)
-	ui.rareBookText(screen, d.Name, p.name)
-	action := "1 action"
-	if d.IsStep() {
-		action = "No action cost"
+	p := makePilgrimDetailLayout(detail, magnitude, description, trigger, message)
+	if blank {
+		ui.rareBookIcon(screen, config.Lore().BlankIcon, p.icon)
+	} else {
+		ui.rareBookItem(screen, it, p.icon, c)
 	}
-	ui.rareBookText(screen, fmt.Sprintf("%d SP | %s", g.techniqueSPCost(c, d), action), p.cost)
-	ui.rareBookText(screen, fmt.Sprintf("Unlock: level %d", d.Level), p.unlock)
-	ui.rareBookText(screen, techniqueMagnitude(c, d, g.config.GetTPS()), p.magnitude)
-	ui.rareBookText(screen, d.Description, p.desc)
+	ui.rareBookText(screen, name, p.name)
+	ui.rareBookText(screen, cost, p.cost)
+	ui.rareBookText(screen, unlock, p.unlock)
+	ui.rareBookText(screen, magnitude, p.magnitude)
+	ui.rareBookText(screen, description, p.desc)
 	if d.Automatic {
 		drawFilledRect(screen, p.auto.x, p.auto.y, p.auto.w, p.auto.h, color.RGBA{30, 45, 45, 255})
 		drawUIText(screen, "AUTOCAST CONDITION", p.auto.x+8, p.autoHeadY)
 		ui.rareBookText(screen, d.Trigger, p.trigger)
 	}
+	owned := c.OwnsTechnique(d)
 	half := (p.actions.w - 8) / 2
-	ui.rareBookButton(screen, layoutRect{p.actions.x, p.actions.y, half, p.actions.h}, fittingUIForm(half-6, "Equip quick action", "Equip"), c.Level >= d.Level, func() { g.bindQuickAction(charIdx, it) })
-	ui.rareBookButton(screen, layoutRect{p.actions.x + half + 8, p.actions.y, p.actions.w - half - 8, p.actions.h}, fittingUIForm(p.actions.w-half-14, "Use technique", "Use"), c.Level >= d.Level, func() { g.useTechniqueFromBook(d.Key) })
+	ui.rareBookButton(screen, layoutRect{p.actions.x, p.actions.y, half, p.actions.h}, fittingUIForm(half-6, "Equip quick action", "Equip"), owned, func() { g.bindQuickAction(charIdx, it) })
+	ui.rareBookButton(screen, layoutRect{p.actions.x + half + 8, p.actions.y, p.actions.w - half - 8, p.actions.h}, fittingUIForm(p.actions.w-half-14, "Use technique", "Use"), owned, func() { g.useTechniqueFromBook(d.Key) })
 	if p.message.h > 0 {
 		ui.rareBookText(screen, message, p.message)
 	}
+}
+
+// drawLoreRow is the Monster Lore row: the lore icon, its title and how many
+// of the book's pages c knows.
+func (ui *UISystem) drawLoreRow(screen *ebiten.Image, c *character.MMCharacter, r layoutRect, pages []*config.TechniqueDefinition, selected bool, action func()) {
+	known := 0
+	for _, d := range pages {
+		if c.KnowsPage(d) {
+			known++
+		}
+	}
+	lore := config.Lore()
+	ui.rareBookRowFrame(screen, r, lore.Title, uitext.Text("technique.lore_pages", known, len(pages)), selected, action)
+	ui.rareBookIcon(screen, lore.Icon, rareBookRowParts(r).icon)
+}
+
+// Page cells: square, up to loreCellMax px, loreCellGap apart, centred in one
+// row loreCellPad inside the top of the detail panel.
+const (
+	loreCellMax = 52
+	loreCellGap = 6
+	loreCellPad = 12
+)
+
+// loreCell is cell i of n page cells.
+func loreCell(detail layoutRect, n, i int) layoutRect {
+	size := min(loreCellMax, (detail.w-2*loreCellPad-(n-1)*loreCellGap)/n)
+	x := detail.x + (detail.w-n*size-(n-1)*loreCellGap)/2
+	return layoutRect{x + i*(size+loreCellGap), detail.y + loreCellPad, size, size}
+}
+
+// loreDetail is the detail panel left below n page cells.
+func loreDetail(detail layoutRect, n int) layoutRect {
+	top := loreCell(detail, n, 0).bottom() + 4
+	return layoutRect{detail.x, top, detail.w, detail.bottom() - top}
+}
+
+// drawLorePages draws the page cells: a known page is its icon (drag to a
+// quick slot, hover for its card), an unrecorded one the blank leaf naming
+// whom to study; the selected cell wears the row's gold rim. It returns the
+// panel left below the cells.
+func (ui *UISystem) drawLorePages(screen *ebiten.Image, c *character.MMCharacter, detail layoutRect, pages []*config.TechniqueDefinition) layoutRect {
+	g := ui.game
+	mx, my := uiCursorPosition()
+	for i, d := range pages {
+		idx, r := i, loreCell(detail, len(pages), i)
+		if c.KnowsPage(d) {
+			it, _ := config.TechniqueItem(d.Key)
+			ui.rareBookItem(screen, it, r, c)
+			if c.OwnsTechnique(d) {
+				ui.quickRareActionDragSource(it, r)
+			}
+		} else {
+			ui.rareBookIcon(screen, config.Lore().BlankIcon, r)
+			if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
+				ui.queueTooltip([]string{uitext.Text("technique.blank_page"), loreStudyText(d)}, mx+12, my+8)
+			}
+		}
+		if i == g.selectedLorePage {
+			drawRectBorder(screen, r.x-2, r.y-2, r.w+4, r.h+4, 1, rareBookGold)
+		}
+		ui.rareBookClick(r, true, func() { g.selectedLorePage = idx })
+	}
+	return loreDetail(detail, len(pages))
+}
+
+// loreSourceNames are the display names of page d's source monsters.
+func loreSourceNames(d *config.TechniqueDefinition) string {
+	names := make([]string, len(d.Page.Sources))
+	for i, key := range d.Page.Sources {
+		names[i] = monsterPkg.MonsterNameOf(key)
+	}
+	return strings.Join(names, uitext.Text("technique.page_source_separator"))
+}
+
+// loreSourceText is a known page's provenance: a starting sketch, or the
+// monsters it is recorded from.
+func loreSourceText(d *config.TechniqueDefinition) string {
+	if d.Page.Starter {
+		return uitext.Text("technique.page_starter")
+	}
+	return uitext.Text("technique.page_source", loreSourceNames(d))
+}
+
+// loreStudyText says whom to study to record page d.
+func loreStudyText(d *config.TechniqueDefinition) string {
+	return uitext.Text("technique.page_study", loreSourceNames(d))
 }
 
 // techniqueMagnitude states what a technique does: the hero's own tier, or
@@ -449,7 +636,7 @@ func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition,
 	v := func(values [4]int) string {
 		tier := 0
 		if c != nil {
-			tier = c.SkillTier(character.SkillTranslocation)
+			tier = c.TechniqueTier()
 		}
 		return tierValueText(c != nil, tier, values)
 	}
@@ -467,20 +654,85 @@ func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition,
 			return "Any distance, same map"
 		}
 		return fmt.Sprintf("Any distance, same map | Anchor %ds", c.RareClass.Anchor.Clock.Frames/max(1, tps))
+	case config.TechniqueStrike:
+		return strikeMagnitude(d.Strike, v(d.Power), v)
+	case config.TechniqueStudy:
+		return joinEffect(uitext.Text("technique.study_power", v(d.Power)), uitext.Text("technique.seconds", v(d.Duration)), uitext.Text("technique.reach", config.NumberText(d.ReachTiles)))
+	case config.TechniquePredict:
+		return joinEffect(uitext.Text("technique.predict_power", v(d.Power)), uitext.Text("technique.seconds", v(d.Duration)), uitext.Text("technique.reach", config.NumberText(d.ReachTiles)))
+	case config.TechniqueNotes:
+		return uitext.Text("technique.notes_power", v(d.Power))
+	case config.TechniqueWard:
+		return joinEffect(uitext.Text("technique.ward_power", lorePowerText(c, d)), uitext.Text("technique.seconds", v(d.Duration)))
+	case config.TechniqueSingleHit, config.TechniqueNova, config.TechniqueLane, config.TechniqueCone:
+		return loreDamageMagnitude(c, d, v)
 	}
 	return ""
 }
 
-// tierLadder prints a per-mastery value set, or one value when all agree.
-func tierLadder(values [4]int) string {
-	if tierFlat(values) {
-		return strconv.Itoa(values[0])
+func joinEffect(parts ...string) string { return strings.Join(parts, " | ") }
+
+// lorePowerText is page d's damage or absorb: c's own amount, or with no hero
+// the power ladder plus the lore's Intellect share.
+func lorePowerText(c *character.MMCharacter, d *config.TechniqueDefinition) string {
+	if c != nil {
+		return strconv.Itoa(loreAmount(c, d, c.TechniqueTier()))
 	}
-	return fmt.Sprintf("%d/%d/%d/%d", values[0], values[1], values[2], values[3])
+	return character.LoreLadder(d, tierLadder)
 }
 
-func tierFlat(values [4]int) bool {
-	return values[0] == values[1] && values[1] == values[2] && values[2] == values[3]
+// loreDamageMagnitude is a damaging page's effect line: damage and school,
+// the area it reaches, then its burn or slow rider.
+func loreDamageMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition, v func([4]int) string) string {
+	reach := config.NumberText(d.ReachTiles)
+	parts := []string{uitext.Text("technique.lore_power", lorePowerText(c, d), d.Damage.School)}
+	switch d.Kind {
+	case config.TechniqueSingleHit:
+		parts = append(parts, uitext.Text("technique.shape_single", reach))
+	case config.TechniqueNova:
+		parts = append(parts, uitext.Text("technique.shape_nova", reach))
+	case config.TechniqueLane:
+		parts = append(parts, uitext.Text("technique.shape_lane", reach, config.NumberText(d.Damage.WidthTiles)))
+	case config.TechniqueCone:
+		parts = append(parts, uitext.Text("technique.shape_cone", config.NumberText(d.Damage.ConeDegrees), reach))
+	}
+	if d.Damage.BurnSeconds > 0 {
+		parts = append(parts, uitext.Text("technique.lore_burn", d.Damage.BurnSeconds))
+	}
+	if d.Damage.SlowSeconds > 0 {
+		parts = append(parts, uitext.Text("technique.lore_slow", v(d.Damage.SlowPct), d.Damage.SlowSeconds))
+	}
+	return joinEffect(parts...)
+}
+
+// strikeMagnitude is a strike's effect line: its share of the weapon's normal
+// damage and what it does with the foe's opening, Weaken and a kill.
+func strikeMagnitude(rule *config.StrikeRule, power string, v func([4]int) string) string {
+	parts := []string{uitext.Text("technique.strike_power", power)}
+	if rule.MissingHPPct != [4]int{} {
+		parts[0] += ", " + uitext.Text("technique.strike_missing_hp", v(rule.MissingHPPct))
+	}
+	switch rule.Opening {
+	case config.StrikeOpeningSpend:
+		parts = append(parts, uitext.Text("technique.strike_spend"))
+	case config.StrikeOpeningReopen:
+		parts = append(parts, uitext.Text("technique.strike_reopen"))
+	}
+	if rule.WeakenPct > 0 {
+		parts = append(parts, uitext.Text("technique.strike_weaken", rule.WeakenPct, rule.WeakenSeconds))
+	}
+	if rule.KillRefundLockSeconds > 0 {
+		parts = append(parts, uitext.Text("technique.strike_refund", rule.KillRefundLockSeconds))
+	}
+	return joinEffect(parts...)
+}
+
+// tierLadder prints a per-mastery value set, or one value when all agree.
+func tierLadder(values [4]int) string {
+	if character.MasteryFlat(values) {
+		return strconv.Itoa(values[0])
+	}
+	return character.MasteryValues(values)
 }
 
 // tierValues evaluates one mastery-scaled value at every tier through the
@@ -508,7 +760,7 @@ func tierLabel(hero bool, label string, values [4]int) string {
 	switch {
 	case hero:
 		return "Current " + label
-	case tierFlat(values):
+	case character.MasteryFlat(values):
 		return "Base " + label
 	}
 	return strings.ToUpper(label[:1]) + label[1:]
@@ -520,7 +772,6 @@ func (ih *InputHandler) handleRareBookInput() bool {
 	if !hasRareBook(c) {
 		return false
 	}
-	n := 0
 	if c.Class == character.ClassAlchemist && config.GlobalAlchemy != nil {
 		visible := g.visibleAlchemyRecipes()
 		g.selectVisibleAlchemyRecipe(visible, 0)
@@ -534,25 +785,28 @@ func (ih *InputHandler) handleRareBookInput() bool {
 			g.brewSelectedRecipe()
 		}
 		return true
-	} else if config.GlobalTechniques != nil {
-		n = len(config.GlobalTechniques.Techniques)
 	}
-	if n == 0 {
+	book := g.bookView(c.Class.Key())
+	if g.bookSelection(book) == nil {
 		return true
 	}
-	g.selectedRare = max(0, min(n-1, g.selectedRare))
+	n := len(book.rows)
 	if ih.keys.Consume(ebiten.KeyUp) {
-		g.selectedRare = (g.selectedRare + n - 1) % n
+		g.selectedRare = wrapIndex(g.selectedRare, -1, n)
 	}
 	if ih.keys.Consume(ebiten.KeyDown) {
-		g.selectedRare = (g.selectedRare + 1) % n
+		g.selectedRare = wrapIndex(g.selectedRare, 1, n)
+	}
+	if p := len(book.pages); g.selectedRare == book.lore {
+		if ih.keys.Consume(ebiten.KeyLeft) {
+			g.selectedLorePage = wrapIndex(g.selectedLorePage, -1, p)
+		}
+		if ih.keys.Consume(ebiten.KeyRight) {
+			g.selectedLorePage = wrapIndex(g.selectedLorePage, 1, p)
+		}
 	}
 	if ih.keys.Consume(ebiten.KeyEnter) {
-		if c.Class == character.ClassAlchemist {
-			g.brewSelectedRecipe()
-		} else {
-			g.useTechniqueFromBook(config.GlobalTechniques.Techniques[g.selectedRare].Key)
-		}
+		g.useTechniqueFromBook(g.bookSelection(book).Key)
 	}
 	return true
 }

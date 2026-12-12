@@ -92,17 +92,20 @@ func (g *MMGame) reactiveHitReduction(source *monsterPkg.Monster3D, s *character
 }
 
 // heroHitDefenses is the order a landed hit meets a hero's defenses: held
-// ground, Celestial Armor (absorb), the lowest-HP guard, the reactive chain
-// and shell (reactive).
-func (cs *CombatSystem) heroHitDefenses(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, absorb func(int) int, reactive *character.ReactiveCombatState) int {
+// ground, Celestial Armor (absorb), the hero's ward (blows only), the
+// lowest-HP guard, the reactive chain and shell (reactive).
+func (cs *CombatSystem) heroHitDefenses(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, absorb func(int) int, ward *character.WardPool, reactive *character.ReactiveCombatState) int {
 	amount = absorb(cs.game.heldGroundReduction(source, target, amount))
+	if source != nil {
+		amount = ward.Take(amount)
+	}
 	amount = cs.game.lowestHPGuardReduction(source, target, amount)
 	return cs.game.reactiveHitReduction(source, reactive, amount)
 }
 
 // Resolve one landed hit before HP loss, regardless of its attack dispatcher.
 func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
-	amount = cs.heroHitDefenses(source, target, amount, cs.game.absorbCelestialDamage, &target.ReactiveCombat)
+	amount = cs.heroHitDefenses(source, target, amount, cs.game.absorbCelestialDamage, &target.RareClass.Ward, &target.ReactiveCombat)
 	amount = cs.shareCappedHit(source, target, cs.redirectDamageThroughSacrifice(target, amount))
 	return cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
 }
@@ -111,8 +114,8 @@ func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, targe
 // absorb is only read and the reactive state is a copy. Sacrifice, the hit
 // cap and the debts move or delay a landed hit, so a preview leaves them out.
 func (cs *CombatSystem) previewHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
-	preview := target.ReactiveCombat
-	return cs.heroHitDefenses(source, target, amount, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &preview)
+	preview, ward := target.ReactiveCombat, target.RareClass.Ward
+	return cs.heroHitDefenses(source, target, amount, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &ward, &preview)
 }
 
 func (cs *CombatSystem) tryAttackZoneProc(def *config.WeaponDefinitionConfig, owner *character.MMCharacter) {

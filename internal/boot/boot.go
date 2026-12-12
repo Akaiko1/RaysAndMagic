@@ -73,7 +73,7 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 
 	config.MustLoadTrapConfig("assets/traps.yaml")
-	if err := config.LoadTechniques("assets/techniques.yaml"); err != nil {
+	if err := config.LoadTechniques(config.TechniquesPath); err != nil {
 		log.Fatalf("Techniques: %v", err)
 	}
 	if err := config.LoadIconFrames("assets/icon_frames.yaml"); err != nil {
@@ -112,6 +112,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 	if err := character.ValidateRoster(cfg); err != nil {
 		log.Fatalf("Roster: %v", err)
+	}
+	if err := character.ValidateTechniqueBooks(cfg); err != nil {
+		log.Fatalf("Technique books: %v", err)
 	}
 	config.MustLoadChampionConfig("assets/champions.yaml")
 	var mechanicsErr error

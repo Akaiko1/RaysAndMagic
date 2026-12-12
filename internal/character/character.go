@@ -232,6 +232,8 @@ type MMCharacter struct {
 	// stays "ready" (rtCharReady) as long as EITHER hand is off cooldown. Unused
 	// by anyone without a weapon in SlotOffHand.
 	OffHandRTCooldown int
+	// actions counts recoveries armed (ActionCount); runtime only.
+	actions int
 
 	// NextTBAttackOffHand is the Dual Wielding hand cursor: false = the next
 	// attack prefers the main hand, true = the off hand. TB flips after every
@@ -302,12 +304,20 @@ func (c *MMCharacter) Recovering() bool {
 // ArmRecovery starts the hero's real-time recovery after an action; a longer
 // one already running stands. Turn-based actions arm it too, so a Tab switch
 // carries the recovery over.
-func (c *MMCharacter) ArmRecovery(frames int) { c.RTCooldown = max(c.RTCooldown, frames) }
+func (c *MMCharacter) ArmRecovery(frames int) {
+	c.RTCooldown = max(c.RTCooldown, frames)
+	c.actions++
+}
 
 // ArmOffHandRecovery is ArmRecovery for the off-hand weapon's own swing.
 func (c *MMCharacter) ArmOffHandRecovery(frames int) {
 	c.OffHandRTCooldown = max(c.OffHandRTCooldown, frames)
+	c.actions++
 }
+
+// ActionCount counts the actions c committed this session: every action arms
+// a recovery. A later action changes it.
+func (c *MMCharacter) ActionCount() int { return c.actions }
 
 // MainHandArmed reports whether the main hand carries a weapon. Only weapons
 // ever occupy that slot, so its occupancy IS the test - and it can be empty:
@@ -384,6 +394,8 @@ const (
 	ClassSniper
 	ClassAlchemist
 	ClassWayfarer
+	ClassAssassin
+	ClassSage
 )
 
 // Promotion is a mutually-exclusive elite status a spellcaster can earn:
@@ -1093,78 +1105,9 @@ func (c *MMCharacter) IsStunned() bool {
 	return c != nil && (c.Stun.Active())
 }
 
-// String returns the display name of the class (Stringer interface).
-func (c CharacterClass) String() string {
-	switch c {
-	case ClassKnight:
-		return "Knight"
-	case ClassPaladin:
-		return "Paladin"
-	case ClassArcher:
-		return "Archer"
-	case ClassCleric:
-		return "Cleric"
-	case ClassSorcerer:
-		return "Sorcerer"
-	case ClassDruid:
-		return "Druid"
-	case ClassThief:
-		return "Thief"
-	case ClassArmsMaster:
-		return "Arms Master"
-	case ClassMonk:
-		return "Monk"
-	case ClassBattleMage:
-		return "Battle Mage"
-	case ClassSniper:
-		return "Sniper"
-	case ClassAlchemist:
-		return "Alchemist"
-	case ClassWayfarer:
-		return "Pilgrim"
-	default:
-		return "Unknown"
-	}
-}
-
 // GetClassKey returns the lowercase class key used in config.
 func (c *MMCharacter) GetClassKey() string {
 	return c.Class.Key()
-}
-
-// ClassFromKey resolves a lowercase class key (knight/paladin/...) to its
-// CharacterClass. Returns false for an unknown key.
-func ClassFromKey(key string) (CharacterClass, bool) {
-	switch key {
-	case "knight":
-		return ClassKnight, true
-	case "paladin":
-		return ClassPaladin, true
-	case "archer":
-		return ClassArcher, true
-	case "cleric":
-		return ClassCleric, true
-	case "sorcerer":
-		return ClassSorcerer, true
-	case "druid":
-		return ClassDruid, true
-	case "thief":
-		return ClassThief, true
-	case "arms_master":
-		return ClassArmsMaster, true
-	case "monk":
-		return ClassMonk, true
-	case "battle_mage":
-		return ClassBattleMage, true
-	case "sniper":
-		return ClassSniper, true
-	case "alchemist":
-		return ClassAlchemist, true
-	case "wayfarer":
-		return ClassWayfarer, true
-	default:
-		return 0, false
-	}
 }
 
 // HasCondition checks if the character has a specific condition
@@ -1488,8 +1431,7 @@ func (c *MMCharacter) itemFitsSlot(item items.Item, slot items.EquipSlot, statGa
 		// A second weapon only fits the off-hand with Dual Wielding.
 		return slot == items.SlotOffHand && c.CanDualWield()
 	case items.ItemTechnique:
-		d := config.Technique(item.Technique)
-		return slot == items.SlotQuickAction && c.Class == ClassWayfarer && d != nil && c.Level >= d.Level
+		return slot == items.SlotQuickAction && c.OwnsTechnique(config.Technique(item.Technique))
 	case items.ItemThrowable:
 		return slot == items.SlotQuickAction && c.CanThrowFlask(item.Flask)
 	case items.ItemBattleSpell, items.ItemUtilitySpell:

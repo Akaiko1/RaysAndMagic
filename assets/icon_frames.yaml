@@ -430,6 +430,21 @@ icons:
   icon_technique_purify: basic
   icon_technique_quickening: basic
   icon_technique_return_step: basic
+  icon_technique_ambush: basic
+  icon_technique_cutthroat: basic
+  icon_technique_deathblow: basic
+  icon_technique_feint: basic
+  icon_technique_field_study: basic
+  icon_technique_prediction: basic
+  icon_technique_marginalia: basic
+  icon_technique_monster_lore: basic
+  icon_technique_burning_strip: basic
+  icon_technique_pounce: basic
+  icon_technique_fireburst: basic
+  icon_technique_lightning_bolt: basic
+  icon_technique_slowing_wave: basic
+  icon_technique_circulation_shield: basic
+  icon_grimoire_unrecorded: basic
   icon_item_solstice_fire_ward: basic
   icon_item_solstice_water_ward: basic
   icon_item_solstice_earth_ward: basic

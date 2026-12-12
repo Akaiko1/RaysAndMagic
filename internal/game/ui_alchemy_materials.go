@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	uitext "ugataima/assets/text"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
@@ -158,8 +159,8 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 	ui.rareBookItem(screen, output, layoutRect{a.title.x, a.title.y, icon, icon}, c)
 	tx, tw := a.title.x+icon+16, a.title.w-icon-16
 	ui.rareBookText(screen, output.Name, layoutRect{tx, a.title.y, tw, rareBookLineH})
-	yield := character.AlchemyYield(c.SkillTier(character.SkillAlchemy), r.Family)
-	ui.rareBookText(screen, fmt.Sprintf("%d per batch | Carried: %d", yield, g.party.CountItemsByName(output.Name)), layoutRect{tx, a.title.bottom() - 15, tw, rareBookLineH})
+	yield := c.BatchYield(r)
+	ui.rareBookText(screen, uitext.Text("alchemy.per_batch", yield)+fmt.Sprintf(" | Carried: %d", g.party.CountItemsByName(output.Name)), layoutRect{tx, a.title.bottom() - 15, tw, rareBookLineH})
 	carried := g.party.CarriedItems()
 	used := map[string]int{}
 	for index, n := range preview.plan {
@@ -278,7 +279,7 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 			if cell.rect.w >= 166 {
 				drawUITextColored(dst, bag, tx, cell.rect.y+22, color.RGBA{196, 198, 186, 255})
 				drawUITextColored(dst, take, cell.rect.right()-max(38, uiTextWidth(take))-5, cell.rect.y+22, color.RGBA{150, 201, 145, 255})
-				drawUITextColored(dst, fmt.Sprintf("%d per batch", cell.count), tx, cell.rect.y+38, color.RGBA{156, 159, 145, 255})
+				drawUITextColored(dst, uitext.Text("alchemy.per_batch", cell.count), tx, cell.rect.y+38, color.RGBA{156, 159, 145, 255})
 			} else {
 				// The full per-batch cost remains in the material tooltip.
 				drawUITextColored(dst, profileText(bag, cell.rect.w-47), tx, cell.rect.y+22, color.RGBA{196, 198, 186, 255})

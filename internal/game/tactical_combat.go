@@ -146,23 +146,22 @@ func (g *MMGame) tryOverwatchReaction(m *monster.Monster3D, chanceScale float64)
 	}
 }
 
-func (g *MMGame) fireOverwatch(index int, target *monster.Monster3D) bool {
+func (g *MMGame) fireOverwatch(index int, target *monster.Monster3D) (fired bool) {
 	// The normal attack pipeline still owns all damage, volley and card effects.
-	// Selection is restored before any UI or other actor runs.
-	previous := g.selectedChar
-	g.selectedChar = index
-	defer func() { g.selectedChar = previous }()
-	first := len(g.arrows)
-	restoreAim := g.combat.beginPartyTargetAim(target)
-	defer restoreAim()
-	if !g.combat.equipmentAttackAtAngle(g.combat.partyAttackAngle(), true) {
-		return false
-	}
-	for i := first; i < len(g.arrows); i++ {
-		g.arrows[i].Overwatch = true
-	}
-	g.AddCombatMessage(uitext.Text("combat.overwatch_fires", g.party.Members[index].Name, target.Name))
-	return true
+	g.withActor(index, func() {
+		first := len(g.arrows)
+		restoreAim := g.combat.beginPartyTargetAim(target)
+		defer restoreAim()
+		if !g.combat.equipmentAttackAtAngle(g.combat.partyAttackAngle(), true) {
+			return
+		}
+		for i := first; i < len(g.arrows); i++ {
+			g.arrows[i].Overwatch = true
+		}
+		g.AddCombatMessage(uitext.Text("combat.overwatch_fires", g.party.Members[index].Name, target.Name))
+		fired = true
+	})
+	return fired
 }
 
 func (g *MMGame) designateTarget(ch *character.MMCharacter, target *monster.Monster3D) {

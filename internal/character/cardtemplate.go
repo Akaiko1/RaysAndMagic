@@ -374,6 +374,15 @@ func SpellTBCost(def spells.SpellDefinition) string {
 	return uitext.Text("casting.one_action")
 }
 
+// TechniqueTBCost is what one use of technique d costs the hero's turn: a
+// step spends no action, every other technique one.
+func TechniqueTBCost(d *config.TechniqueDefinition) string {
+	if d.IsStep() {
+		return uitext.Text("casting.no_action")
+	}
+	return uitext.Text("casting.one_action")
+}
+
 // CardSeconds rounds a duration to the hundredths every card line shows, half
 // up, so a breakdown's stages add up to its total.
 func CardSeconds(seconds float64) float64 {

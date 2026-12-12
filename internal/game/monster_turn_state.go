@@ -63,6 +63,7 @@ func (s *monsterTurnState) finishPass(delay int) bool {
 // turn and the end of the game's last fight.
 func (g *MMGame) resetTurnBasedRound() {
 	g.currentTurn = 0
+	g.partyTurnSerial++
 	g.partyActionsUsed = 0
 	g.partyPenaltyFreeActionsUsed = 0
 	g.monsterTurnResolved = false

@@ -2,7 +2,9 @@ package game
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"ugataima/internal/character"
@@ -20,7 +22,7 @@ func TestRareBookDisplayedPagesAndSources(t *testing.T) {
 			g.menuOpen = true
 			g.currentTab = TabSpellbook
 			g.selectedChar = 0
-			l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, true, 1)
+			l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, 0, 1)
 			for page := 0; page < pageCount(len(config.GlobalAlchemy.Recipes), l.rows); page++ {
 				for local := 0; local < l.rows; local++ {
 					idx := page*l.rows + local
@@ -90,7 +92,7 @@ func TestRareBookDisplayedPagesAndSources(t *testing.T) {
 // authored (roomy) scheme of both books.
 func TestRareBookLayoutSeparation(t *testing.T) {
 	h := newDisplayedModalHarness(t, 1920, 1080)
-	whole := computeRareBookLayout(computeTabbedMenuLayout(1280, gameplayViewportBottomWithPartyHUD(720)).content, false, 1).detail
+	whole := computeRareBookLayout(computeTabbedMenuLayout(1280, gameplayViewportBottomWithPartyHUD(720)).content, len(config.BookTechniques("wayfarer")), 1).detail
 	kael := character.CreateCharacter("Kael", character.ClassWayfarer, h.g.config)
 	inside := func(r, outer layoutRect) bool {
 		return r.x >= outer.x && r.y >= outer.y && r.right() <= outer.right() && r.bottom() <= outer.bottom()
@@ -103,100 +105,122 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 			content := computeTabbedMenuLayout(size[0], gameplayViewportBottomWithPartyHUD(size[1])).content
 			for _, cell := range [][2]int{{0, 1}, {1, 1}, {0, 2}, {1, 2}} {
 				alchemy, quickRows := cell[0] == 1, cell[1]
-				l := computeRareBookLayout(content, alchemy, quickRows)
-				where := fmt.Sprintf("%v alchemy=%v rows=%d", size, alchemy, quickRows)
-				if quickRows == 2 {
-					// The page stays the one-row page; the pair sits side by
-					// side inside the source field, no higher than the one bar.
-					one := computeRareBookLayout(content, alchemy, 1)
-					page := l
-					page.quick, page.quick2 = one.quick, layoutRect{}
-					if !reflect.DeepEqual(page, one) {
-						t.Fatalf("%s: the second row changed the page", where)
-					}
-					if l.quick2.y != l.quick.y || l.quick2.w != l.quick.w || l.quick2.x < l.quick.right() ||
-						l.quick.x < l.inner.x || l.quick2.right() > l.inner.right() || l.quick.y < one.quick.y || l.quick.bottom() > l.hint.y {
-						t.Fatalf("%s: rows %+v and %+v are not a pair inside the footer of %+v", where, l.quick, l.quick2, one.quick)
-					}
-					continue
-				}
-				authored := size == [2]int{1920, 1080}
-				if l.frame.w*2 != l.frame.h*3 {
-					t.Fatalf("%s: artwork aspect ratio changed", where)
-				}
-				if l.header.y < l.inner.y || l.hint.bottom() > l.inner.bottom() || l.quick.x < l.inner.x || l.quick.right() > l.inner.right() {
-					t.Fatalf("%s: title or footer overlaps the source decoration", where)
-				}
-				if l.header.bottom() > l.list.y || l.list.right() >= l.detail.x || l.detail.bottom() > l.quick.y-quickSlotTabLabelSpace || l.quick.bottom() > l.hint.y || l.hint.bottom() > content.bottom() {
-					t.Fatalf("%s: book sections overlap", where)
-				}
-				rows := l.list
+				books := slices.Sorted(maps.Keys(config.GlobalTechniques.Books))
 				if alchemy {
-					rows.h = l.pager.y - rows.y
+					books = []string{""}
 				}
-				if l.listTitle && l.rowsTop < l.list.y+rareBookListTitle {
-					t.Fatalf("%s: rows cover the list heading", where)
-				}
-				for i := 0; i < l.rows; i++ {
-					r := l.row(i)
-					p := rareBookRowParts(r)
-					if !inside(r, rows) || r.h < rareBookRowMinH || (i > 0 && r.y < l.row(i-1).bottom()) {
-						t.Fatalf("%s: row %d %+v outside list %+v or too short", where, i, r, rows)
-					}
-					if !inside(p.icon, r) || !inside(p.name, r) || !inside(p.second, r) || !inside(p.subtitle, r) ||
-						overlaps(p.name, p.second) || overlaps(p.name, p.subtitle) || overlaps(p.icon, p.name) || overlaps(p.icon, p.second) {
-						t.Fatalf("%s: row %d parts %+v leave row %+v", where, i, p, r)
-					}
-					if authored && (r.h < rareBookRowRoomyH || l.rowGap != 6 || !l.listTitle) {
-						t.Fatalf("%s: row %d left the authored scheme (%+v, gap %d)", where, i, r, l.rowGap)
-					}
-				}
-				if alchemy {
-					for _, recipe := range config.GlobalAlchemy.Recipes {
-						a := makeAlchemyMaterialLayout(l, &recipe)
-						// The viewport shows at least a category heading over one whole row of cells.
-						if a.title.bottom() > a.base.y || a.base.bottom() > a.toolbar.y || a.toolbar.bottom() > a.viewport.y || a.viewport.h < alchemyHeadingPitch+alchemyCellH || a.viewport.bottom() > a.controls.y || a.controls.bottom() > a.message.y || a.message.bottom() > l.detail.bottom() {
-							t.Fatalf("%s: materials lack readable space or overlap fixed controls (viewport %d)", where, a.viewport.h)
+				for _, key := range books {
+					book, view := config.BookTechniques(key), newTechniqueBookView(key)
+					l := computeRareBookLayout(content, len(view.rows), quickRows)
+					where := fmt.Sprintf("%v alchemy=%v book=%d rows=%d", size, alchemy, len(book), quickRows)
+					if quickRows == 2 {
+						// The page stays the one-row page; the pair sits side by
+						// side inside the source field, no higher than the one bar.
+						one := computeRareBookLayout(content, len(view.rows), 1)
+						page := l
+						page.quick, page.quick2 = one.quick, layoutRect{}
+						if !reflect.DeepEqual(page, one) {
+							t.Fatalf("%s: the second row changed the page", where)
 						}
-						if authored && a.title.h != alchemyRoomySpacing.titleH {
-							t.Fatalf("%s: materials left the authored scheme", where)
+						if l.quick2.y != l.quick.y || l.quick2.w != l.quick.w || l.quick2.x < l.quick.right() ||
+							l.quick.x < l.inner.x || l.quick2.right() > l.inner.right() || l.quick.y < one.quick.y || l.quick.bottom() > l.hint.y {
+							t.Fatalf("%s: rows %+v and %+v are not a pair inside the footer of %+v", where, l.quick, l.quick2, one.quick)
+						}
+						continue
+					}
+					authored := size == [2]int{1920, 1080}
+					if l.frame.w*2 != l.frame.h*3 {
+						t.Fatalf("%s: artwork aspect ratio changed", where)
+					}
+					if l.header.y < l.inner.y || l.hint.bottom() > l.inner.bottom() || l.quick.x < l.inner.x || l.quick.right() > l.inner.right() {
+						t.Fatalf("%s: title or footer overlaps the source decoration", where)
+					}
+					if l.header.bottom() > l.list.y || l.list.right() >= l.detail.x || l.detail.bottom() > l.quick.y-quickSlotTabLabelSpace || l.quick.bottom() > l.hint.y || l.hint.bottom() > content.bottom() {
+						t.Fatalf("%s: book sections overlap", where)
+					}
+					rows := l.list
+					if alchemy {
+						rows.h = l.pager.y - rows.y
+					}
+					if l.listTitle && l.rowsTop < l.list.y+rareBookListTitle {
+						t.Fatalf("%s: rows cover the list heading", where)
+					}
+					for i := 0; i < l.rows; i++ {
+						r := l.row(i)
+						p := rareBookRowParts(r)
+						if !inside(r, rows) || r.h < rareBookRowMinH || (i > 0 && r.y < l.row(i-1).bottom()) {
+							t.Fatalf("%s: row %d %+v outside list %+v or too short", where, i, r, rows)
+						}
+						if !inside(p.icon, r) || !inside(p.name, r) || !inside(p.second, r) || !inside(p.subtitle, r) ||
+							overlaps(p.name, p.second) || overlaps(p.name, p.subtitle) || overlaps(p.icon, p.name) || overlaps(p.icon, p.second) {
+							t.Fatalf("%s: row %d parts %+v leave row %+v", where, i, p, r)
+						}
+						if authored && (r.h < rareBookRowRoomyH || l.rowGap != 6 || !l.listTitle) {
+							t.Fatalf("%s: row %d left the authored scheme (%+v, gap %d)", where, i, r, l.rowGap)
 						}
 					}
-					continue
-				}
-				if l.rows != len(config.GlobalTechniques.Techniques) {
-					t.Fatalf("%s: %d rows for %d techniques", where, l.rows, len(config.GlobalTechniques.Techniques))
-				}
-				for _, d := range config.GlobalTechniques.Techniques {
-					trigger := ""
-					if d.Automatic {
-						trigger = d.Trigger
-					}
-					for _, message := range []string{"Select a technique. Hover its icon for details.", "Autocast is independent of your quick action.", "Learned automatically at level 6."} {
-						p := makePilgrimDetailLayout(l.detail, techniqueMagnitude(kael, &d, 60), d.Description, trigger, message)
-						if authored && !p.roomy {
-							t.Fatalf("%s %s: details left the authored scheme", where, d.Key)
-						}
-						head := layoutRect{p.icon.x, p.icon.y, p.name.right() - p.icon.x, max(p.icon.bottom(), p.unlock.bottom()) - p.icon.y}
-						parts := map[string]layoutRect{"head": head, "magnitude": p.magnitude, "description": p.desc, "autocast": p.auto, "buttons": p.actions, "note": p.message}
-						for a, ra := range parts {
-							if ra.h > 0 && !inside(ra, l.detail) {
-								t.Fatalf("%s %s: %s %+v leaves the details %+v", where, d.Key, a, ra, l.detail)
+					if alchemy {
+						for _, recipe := range config.GlobalAlchemy.Recipes {
+							a := makeAlchemyMaterialLayout(l, &recipe)
+							// The viewport shows at least a category heading over one whole row of cells.
+							if a.title.bottom() > a.base.y || a.base.bottom() > a.toolbar.y || a.toolbar.bottom() > a.viewport.y || a.viewport.h < alchemyHeadingPitch+alchemyCellH || a.viewport.bottom() > a.controls.y || a.controls.bottom() > a.message.y || a.message.bottom() > l.detail.bottom() {
+								t.Fatalf("%s: materials lack readable space or overlap fixed controls (viewport %d)", where, a.viewport.h)
 							}
-							for b, rb := range parts {
-								if a < b && overlaps(ra, rb) {
-									t.Fatalf("%s %s: %s %+v overlaps %s %+v", where, d.Key, a, ra, b, rb)
+							if authored && a.title.h != alchemyRoomySpacing.titleH {
+								t.Fatalf("%s: materials left the authored scheme", where)
+							}
+						}
+						continue
+					}
+					if l.rows != len(view.rows) {
+						t.Fatalf("%s: %d rows for %d list rows", where, l.rows, len(view.rows))
+					}
+					if len(view.pages) > 0 {
+						for i := range view.pages {
+							if cell := loreCell(l.detail, len(view.pages), i); !inside(cell, l.detail) {
+								t.Fatalf("%s: page cell %+v leaves the details %+v", where, cell, l.detail)
+							}
+						}
+					}
+					hero := kael
+					if class, ok := character.ClassFromKey(book[0].Book); ok {
+						hero = character.CreateCharacter("Kael", class, h.g.config)
+					}
+					for _, d := range book {
+						detail := l.detail
+						if d.IsPage() {
+							detail = loreDetail(l.detail, len(view.pages))
+						}
+						trigger := ""
+						if d.Automatic {
+							trigger = d.Trigger
+						}
+						for _, message := range []string{"Select a technique. Hover its icon for details.", "Autocast is independent of your quick action.", "Learned automatically at level 6."} {
+							p := makePilgrimDetailLayout(detail, techniqueMagnitude(hero, d, 60), d.Description, trigger, message)
+							if authored && !p.roomy {
+								t.Fatalf("%s %s: details left the authored scheme", where, d.Key)
+							}
+							head := layoutRect{p.icon.x, p.icon.y, p.name.right() - p.icon.x, max(p.icon.bottom(), p.unlock.bottom()) - p.icon.y}
+							parts := map[string]layoutRect{"head": head, "magnitude": p.magnitude, "description": p.desc, "autocast": p.auto, "buttons": p.actions, "note": p.message}
+							for a, ra := range parts {
+								if ra.h > 0 && !inside(ra, detail) {
+									t.Fatalf("%s %s: %s %+v leaves the details %+v", where, d.Key, a, ra, detail)
+								}
+								for b, rb := range parts {
+									if a < b && overlaps(ra, rb) {
+										t.Fatalf("%s %s: %s %+v overlaps %s %+v", where, d.Key, a, ra, b, rb)
+									}
 								}
 							}
-						}
-						if d.Automatic && (!inside(p.trigger, p.auto) || p.trigger.h < len(wrapUIText(d.Trigger, p.trigger.w))*rareBookLineH) {
-							t.Fatalf("%s %s: autocast condition cut: %+v in %+v", where, d.Key, p.trigger, p.auto)
-						}
-						if p.desc.h < rareBookLineH {
-							t.Fatalf("%s %s: no line left for the description (%+v)", where, d.Key, p.desc)
-						}
-						if l.detail.w >= whole.w && l.detail.h >= whole.h && p.desc.h < p.descLines*rareBookLineH {
-							t.Fatalf("%s %s: description shows %d of %d lines", where, d.Key, p.desc.h/rareBookLineH, p.descLines)
+							if d.Automatic && (!inside(p.trigger, p.auto) || p.trigger.h < len(wrapUIText(d.Trigger, p.trigger.w))*rareBookLineH) {
+								t.Fatalf("%s %s: autocast condition cut: %+v in %+v", where, d.Key, p.trigger, p.auto)
+							}
+							if p.desc.h < rareBookLineH {
+								t.Fatalf("%s %s: no line left for the description (%+v)", where, d.Key, p.desc)
+							}
+							if l.detail.w >= whole.w && l.detail.h >= whole.h && p.desc.h < p.descLines*rareBookLineH {
+								t.Fatalf("%s %s: description shows %d of %d lines", where, d.Key, p.desc.h/rareBookLineH, p.descLines)
+							}
 						}
 					}
 				}
@@ -263,9 +287,9 @@ func TestRareBookTechniqueGestures(t *testing.T) {
 				g.menuOpen = true
 				g.currentTab = TabSpellbook
 				g.showPartyStats = true
-				l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, false, 1)
+				l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, len(config.BookTechniques("wayfarer")), 1)
 				fp := installFakePointer(t)
-				for i, d := range config.GlobalTechniques.Techniques {
+				for i, d := range config.BookTechniques("wayfarer") {
 					parts := rareBookRowParts(l.row(i))
 					icon, name := parts.icon, parts.name
 					h.clicks(false, name.x+10, name.y+name.h/2, 1)

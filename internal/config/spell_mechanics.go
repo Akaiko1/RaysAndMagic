@@ -177,13 +177,13 @@ func (m *SpellMechanicConfig) SummaryText(tier int, durations []int) string {
 		"{water_freeze_seconds}", strconv.Itoa(m.WaterFreezeSeconds),
 		"{power}", format(m.PowerByMastery), "{charges}", format(m.ChargesByMastery),
 		"{duration}", format(durations),
-		"{radius}", strconv.FormatFloat(m.RadiusTiles, 'f', -1, 64),
-		"{cone}", strconv.FormatFloat(m.ConeDegrees, 'f', -1, 64),
+		"{radius}", NumberText(m.RadiusTiles),
+		"{cone}", NumberText(m.ConeDegrees),
 		"{max_targets}", strconv.Itoa(m.MaxTargets),
 		"{projectiles}", format(m.ProjectilesByMastery),
 		"{extra_actions}", format(m.ExtraActionsByMastery),
 		"{max_hits_per_target}", strconv.Itoa(m.MaxHitsPerTarget),
-		"{instant_kill_chance}", strconv.FormatFloat(m.InstantKillChance*100, 'f', -1, 64),
+		"{instant_kill_chance}", NumberText(m.InstantKillChance*100),
 		"{instakill_sear_pct}", strconv.Itoa(InstakillSearMaxHPPct),
 	).Replace(m.Summary)
 	if GlobalConfig != nil && GlobalConfig.StatusEffects.ControlSaves.Applies(m.Kind) {

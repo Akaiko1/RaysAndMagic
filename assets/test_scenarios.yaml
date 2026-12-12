@@ -163,3 +163,7 @@ scenarios:
   bench_starting_20: {bench_party: starting, level: 20}
   bench_starting_25: {bench_party: starting, level: 25}
   bench_starting_30: {bench_party: starting, level: 30}
+  bench_newcomers_15: {bench_party: newcomers, level: 15}
+  bench_newcomers_20: {bench_party: newcomers, level: 20}
+  bench_newcomers_25: {bench_party: newcomers, level: 25}
+  bench_newcomers_30: {bench_party: newcomers, level: 30}

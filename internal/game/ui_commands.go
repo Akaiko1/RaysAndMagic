@@ -120,6 +120,7 @@ func (ui *UISystem) displayIdentity() uiDisplayIdentity {
 	hash := uint64(14695981039346656037)
 	mix := func(v uint64) { hash ^= v; hash *= 1099511628211 }
 	mix(uint64(g.selectedRare))
+	mix(uint64(g.selectedLorePage))
 	mix(uint64(g.alchemyBatches))
 	mix(ui.alchemyRevision)
 	mix(uint64(uiFontGeneration)) // a new font moves every measured label

@@ -46,6 +46,20 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"step with cooldown", "kind: return_step\n", "kind: return_step\n    cooldown_seconds: 2\n", "cooldown_seconds unsupported"},
 		{"ladder the kind ignores", "kind: purify\n", "kind: purify\n    power: [5, 5, 5, 5]\n", "does not use power"},
 		{"removed free_step knob", "kind: return_step\n", "kind: return_step\n    free_step: true\n", "free_step"},
+		{"strike without its block", "    strike: {weapon: dagger, opening: reopen}\n", "", "strike is required"},
+		{"unknown opening rule", "opening: reopen}", "opening: sometimes}", "is not one of"},
+		{"weaken without its time", "weaken_pct: 25, weaken_seconds: 6}", "weaken_pct: 25}", "go together"},
+		{"study without reach", "    reach_tiles: 7\n    cooldown_seconds: 0.6\n", "    cooldown_seconds: 0.6\n", "reach_tiles > 0 is required"},
+		{"damage on a study", "kind: study\n", "kind: study\n    damage: {school: fire}\n", "damage is required on kind study"},
+		{"unknown damage school", "damage: {school: physical}", "damage: {school: plasma}", "is not a damage school"},
+		{"slow without its time", "slow_seconds: 9, ", "", "go together"},
+		{"cone without an angle", ", cone_degrees: 60}", "}", "cone_degrees"},
+		{"lane without a width", "burn_seconds: 6, width_tiles: 1}", "burn_seconds: 6}", "width_tiles"},
+		{"hero pick without a cursor", "    target_cursor: cursor_marginalia\n", "", "target_cursor is required"},
+		{"page without a source", "page: {sources: [pixie]}", "page: {sources: []}", "at least one source"},
+		{"one source, two pages", "page: {sources: [pixie]}", "page: {sources: [puma]}", "already records page"},
+		{"page without the lore block", "lore:\n  title: \"Monster Lore\"\n  icon: icon_technique_monster_lore\n  blank_icon: icon_grimoire_unrecorded\n  intellect_divisor: 3\n", "", "a page needs the lore block"},
+		{"lore without its divisor", "intellect_divisor: 3", "intellect_divisor: 0", "lore needs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := string(raw)
@@ -60,5 +74,20 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// A page source must name a monster: the catalog check names the stray key.
+func TestLoreSourcesNameMonsters(t *testing.T) {
+	saved := GlobalTechniques
+	t.Cleanup(func() { GlobalTechniques = saved })
+	if err := LoadTechniques("../../assets/techniques.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateLoreSources(func(string) bool { return true }); err != nil {
+		t.Fatalf("known sources refused: %v", err)
+	}
+	if err := ValidateLoreSources(func(key string) bool { return key != "pixie" }); err == nil || !strings.Contains(err.Error(), `"pixie"`) {
+		t.Fatalf("err = %v, want the stray source named", err)
 	}
 }

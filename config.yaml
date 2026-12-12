@@ -503,6 +503,49 @@ characters:
       main_hand: oak_staff
       equipment: [leather_armor]
 
+    # Knife fighter: her techniques ride one dagger action each and read a
+    # foe's opening (techniques.yaml, book assassin).
+    assassin:
+      description:
+        - {text: "Knife fighter who turns a foe's attack into an opening. Starts with a Throwing Knife."}
+        - {skill: knife_work, text: "{damage:Knife Work}: {damage:Ambush} and {control:Cutthroat} spend a foe's opening, {utility:Feint} makes a new one, and from level 6 {damage:Deathblow} finishes the wounded."}
+      auto_stats: {speed: 22, endurance: 18, primary: accuracy, secondary: speed, gear: [solstice_returning_gale, accuracy_talisman, belt_of_speed]}
+      card_rarity: rare
+      might: 10
+      intellect: 10
+      personality: 9
+      endurance: 10
+      accuracy: 17
+      speed: 16
+      luck: 10
+      skills: [dagger, knife_work, leather, bodybuilding, meditation, disarm_trap, merchant]
+      skill_start_mastery: {dagger: expert}
+      main_hand: throwing_knife
+      equipment: [leather_armor, leather_helmet]
+
+    # Field scholar: studies foes and casts the moves she recorded from them
+    # (techniques.yaml, book sage).
+    sage:
+      description:
+        - {text: "Field scholar with a staff. While the Sage is in the party, right-click a monster to read its report for free."}
+        - {skill: fieldcraft, text: "{utility:Fieldcraft}: {buff:Field Study} records a foe's move as a {damage:Monster Lore} page, {defense:Prediction} blunts its next attack, {buff:Marginalia} shares the notes with a hero."}
+      auto_stats: {speed: 16, endurance: 18, primary: intellect, secondary: speed, gear: [solstice_flowstaff, lich_king_crown, belt_of_speed]}
+      card_rarity: rare
+      might: 8
+      intellect: 17
+      personality: 12
+      endurance: 10
+      accuracy: 10
+      speed: 13
+      luck: 12
+      skills: [learning, fieldcraft, staff, dagger, leather, meditation, bodybuilding]
+      skill_start_mastery: {learning: expert}
+      inspect_range_tiles: 12
+      main_hand: oak_staff
+      equipment: [leather_armor]
+      items:
+        - {key: mana_potion, count: 2}
+
   # Celestial Providence draws one of these party buffs at every dawn and dusk.
   providence_pool: [day_of_the_gods, hour_of_power, bless, stone_skin, heroism]
 
@@ -594,6 +637,8 @@ characters:
     - { name: Mara,    class: sniper, available_in_existing_saves: true, pronouns: she }
     - { name: Elara,   class: alchemist, available_in_existing_saves: true, pronouns: she }
     - { name: Kael,    class: wayfarer, available_in_existing_saves: true, pronouns: he }
+    - { name: Anahit,  class: assassin, available_in_existing_saves: true, pronouns: she }
+    - { name: Yael,    class: sage, available_in_existing_saves: true, pronouns: she }
 
 # Graphics and rendering
 graphics:

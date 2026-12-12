@@ -216,20 +216,36 @@ func (g *MMGame) useSlottedRareAction(idx int, kind rtActionKind, announce bool)
 		return false, false
 	}
 	it := g.party.Members[idx].Equipment[items.SlotQuickAction]
+	// Space heals a wounded ally before it throws or strikes: the slotted
+	// action yields to SmartAttack, whose first branch is that heal.
+	smartHeals := func() bool {
+		if kind != rtActSmart {
+			return false
+		}
+		_, _, _, heal := g.combat.smartHealPlan(g.party.Members[idx])
+		return heal
+	}
 	switch it.Type {
 	case items.ItemTechnique:
 		d := config.Technique(it.Technique)
-		if kind != rtActSlotted || d == nil || d.IsStep() {
+		if d == nil || d.IsStep() {
+			return false, false
+		}
+		if kind == rtActSmart && d.Attacks() {
+			// Space uses an attacking technique (a strike or a damaging page)
+			// when it can and otherwise attacks as usual.
+			if smartHeals() || g.techniqueRefusal(idx, d.Key) != "" {
+				return false, false
+			}
+			return true, g.useTechnique(idx, d.Key, false, false)
+		}
+		if kind != rtActSlotted {
 			return false, false
 		}
 		return true, g.useTechnique(idx, it.Technique, false, announce)
 	case items.ItemThrowable:
-		// Space heals a wounded ally before it throws: the slotted flask yields
-		// to SmartAttack, whose first branch is that heal.
-		if kind == rtActSmart {
-			if _, _, _, heal := g.combat.smartHealPlan(g.party.Members[idx]); heal {
-				return false, false
-			}
+		if smartHeals() {
+			return false, false
 		}
 		return true, g.throwFlask(idx, it.Flask, announce)
 	}

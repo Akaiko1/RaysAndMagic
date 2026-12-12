@@ -71,6 +71,8 @@ func TestSkillTypeValuesAreStableForSaveCompatibility(t *testing.T) {
 		SkillTranslocation:       45,
 		SkillFlowingStaff:        46,
 		SkillPathfinding:         47,
+		SkillKnifeWork:           48,
+		SkillFieldcraft:          49,
 	}
 	if len(want) != len(AllSkills) {
 		t.Fatalf("AllSkills has %d entries but only %d are pinned here - a skill was added without "+
@@ -99,6 +101,8 @@ func TestCharacterClassValuesAreStableForSaveCompatibility(t *testing.T) {
 		ClassSniper:     10,
 		ClassAlchemist:  11,
 		ClassWayfarer:   12,
+		ClassAssassin:   13,
+		ClassSage:       14,
 	}
 	if len(want) != len(PlayableClasses) {
 		t.Fatalf("PlayableClasses has %d entries but only %d are pinned here - a class was added "+

@@ -22,6 +22,10 @@ func DistanceSquared(x1, y1, x2, y2 float64) float64 {
 	return dx*dx + dy*dy
 }
 
+// wrapIndex steps index i by delta through n entries, wrapping at both ends
+// (a list selection, a tab cycle). n must be positive.
+func wrapIndex(i, delta, n int) int { return ((i+delta)%n + n) % n }
+
 // TileCenter returns the center coordinate of a tile given a position and tile size.
 func TileCenter(pos, tileSize float64) float64 {
 	return math.Floor(pos/tileSize)*tileSize + tileSize/2

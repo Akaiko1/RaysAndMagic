@@ -352,6 +352,9 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			}
 		}
 	}
+	if err := config.ValidateLoreSources(func(key string) bool { _, ok := monsters.Monsters[key]; return ok }); err != nil {
+		return err
+	}
 	// A balance row that names a creature type must name one the catalog uses.
 	for _, t := range config.Balance().Combat.DisintegrateImmuneTypes {
 		used := false

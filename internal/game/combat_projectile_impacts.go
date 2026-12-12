@@ -386,7 +386,7 @@ func (cs *CombatSystem) spawnProjectileHitFX(projectile interface{}, fxX, fxY fl
 // and crit stamped at release, the hero's personal enchantments, the graze.
 func (cs *CombatSystem) arrowAttack(ar *Arrow, school string, weaponDef *config.WeaponDefinitionConfig, weaponName string) partyMonsterAttack {
 	attack := cs.newPartyWeaponAttack(ar.Damage, ar.TrueDamage, school, weaponDef, weaponName, true, ar.Crit, ar.CritChance)
-	attack.Attacker, attack.HeroBlow = ar.Attacker, ar.HeroBlow
+	attack.Attacker, attack.HeroBlow, attack.Strike = ar.Attacker, ar.HeroBlow, ar.Strike
 	attack.GrazesDodge, attack.Undodgeable = ar.GrazesDodge, ar.Undodgeable
 	attack.addPersonalSpellPayload(ar.FireAuraPercent, ar.FireAuraSchool, ar.VampiricPct)
 	return attack

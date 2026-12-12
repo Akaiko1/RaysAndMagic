@@ -37,6 +37,8 @@ voices:
   mara:      {traits: [wary, practical, wry]}
   elara:     {traits: [curious, reckless, practical]}
   kael:      {traits: [wry, warm, wary]}
+  anahit:    {traits: [wary, practical, wry]}
+  yael:      {traits: [curious, bookish, warm]}
 
 scenes:
   # --- Solo ---

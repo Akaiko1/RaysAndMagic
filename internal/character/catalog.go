@@ -52,44 +52,62 @@ func elementalMagicSchoolNames() string {
 	}
 }
 
-// PlayableClasses is every playable class in canonical (enum) order.
-var PlayableClasses = []CharacterClass{
-	ClassKnight, ClassPaladin, ClassArcher, ClassCleric, ClassSorcerer, ClassDruid, ClassThief,
-	ClassArmsMaster, ClassMonk, ClassBattleMage, ClassSniper, ClassAlchemist, ClassWayfarer,
+// classIdentity is every class's config key (config.yaml characters.classes)
+// and display name, indexed by CharacterClass: the one table Key, String,
+// ClassFromKey and PlayableClasses read. A class is appended to the enum and
+// gets its row here.
+var classIdentity = [...]struct{ key, name string }{
+	ClassKnight:     {"knight", "Knight"},
+	ClassPaladin:    {"paladin", "Paladin"},
+	ClassArcher:     {"archer", "Archer"},
+	ClassCleric:     {"cleric", "Cleric"},
+	ClassSorcerer:   {"sorcerer", "Sorcerer"},
+	ClassDruid:      {"druid", "Druid"},
+	ClassThief:      {"thief", "Thief"},
+	ClassArmsMaster: {"arms_master", "Arms Master"},
+	ClassMonk:       {"monk", "Monk"},
+	ClassBattleMage: {"battle_mage", "Battle Mage"},
+	ClassSniper:     {"sniper", "Sniper"},
+	ClassAlchemist:  {"alchemist", "Alchemist"},
+	ClassWayfarer:   {"wayfarer", "Pilgrim"},
+	ClassAssassin:   {"assassin", "Assassin"},
+	ClassSage:       {"sage", "Sage"},
 }
+
+// PlayableClasses is every playable class in canonical (enum) order.
+var PlayableClasses = func() []CharacterClass {
+	out := make([]CharacterClass, len(classIdentity))
+	for i := range out {
+		out[i] = CharacterClass(i)
+	}
+	return out
+}()
 
 // Key returns the lowercase class key (knight/paladin/...).
 func (c CharacterClass) Key() string {
-	switch c {
-	case ClassKnight:
-		return "knight"
-	case ClassPaladin:
-		return "paladin"
-	case ClassArcher:
-		return "archer"
-	case ClassCleric:
-		return "cleric"
-	case ClassSorcerer:
-		return "sorcerer"
-	case ClassDruid:
-		return "druid"
-	case ClassThief:
-		return "thief"
-	case ClassArmsMaster:
-		return "arms_master"
-	case ClassMonk:
-		return "monk"
-	case ClassBattleMage:
-		return "battle_mage"
-	case ClassSniper:
-		return "sniper"
-	case ClassAlchemist:
-		return "alchemist"
-	case ClassWayfarer:
-		return "wayfarer"
-	default:
+	if c < 0 || int(c) >= len(classIdentity) {
 		return "unknown"
 	}
+	return classIdentity[c].key
+}
+
+// String returns the display name of the class (Stringer interface).
+func (c CharacterClass) String() string {
+	if c < 0 || int(c) >= len(classIdentity) {
+		return "Unknown"
+	}
+	return classIdentity[c].name
+}
+
+// ClassFromKey resolves a lowercase class key (knight/paladin/...) to its
+// CharacterClass. Returns false for an unknown key.
+func ClassFromKey(key string) (CharacterClass, bool) {
+	for i, id := range classIdentity {
+		if id.key == key {
+			return CharacterClass(i), true
+		}
+	}
+	return 0, false
 }
 
 // StatDescription is the canonical player-facing explanation of a primary
@@ -187,6 +205,7 @@ var AllSkills = []SkillType{
 	SkillSpellAbsorption, SkillStrongMagic,
 	SkillBallistics, SkillFieldMedicine, SkillDesignateTarget, SkillOverwatch,
 	SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding,
+	SkillKnifeWork, SkillFieldcraft,
 }
 
 // Category groups a skill for display: "Weapon", "Armor", or "Misc".
@@ -201,12 +220,18 @@ func (s SkillType) Category() string {
 	}
 }
 
-func masteryValues(values [4]int) string {
+// MasteryFlat: every mastery tier has the same value.
+func MasteryFlat(values [4]int) bool {
+	return values[0] == values[1] && values[1] == values[2] && values[2] == values[3]
+}
+
+// MasteryValues prints a value at every mastery tier: "a/b/c/d".
+func MasteryValues(values [4]int) string {
 	return fmt.Sprintf("%d/%d/%d/%d", values[0], values[1], values[2], values[3])
 }
 
 func masteryProgression(value func(int) int) string {
-	return masteryValues([4]int{value(0), value(1), value(2), value(3)})
+	return MasteryValues([4]int{value(0), value(1), value(2), value(3)})
 }
 
 // MasteryReference keeps section identity independent of editable wording.
@@ -256,7 +281,7 @@ func (s SkillType) grandmasterDescription() string {
 
 func (s SkillType) effectDescription() string {
 	switch s {
-	case SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding:
+	case SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding, SkillKnifeWork, SkillFieldcraft:
 		return rareSkillDescription(s)
 	case SkillOverwatch:
 		return uitext.Text("skill.overwatch", masteryProgression(config.Skills().Overwatch.ChancePct.At), int(math.Round(100*config.Skills().Overwatch.AttackChanceScale)), config.Skills().Overwatch.ReadySeconds)

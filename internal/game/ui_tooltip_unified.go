@@ -774,25 +774,36 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 
 // ------------------------------------------------------------- techniques ---
 
-// buildTechniqueTooltipUnifiedRows is a Pilgrim technique card. With a hero it
+// buildTechniqueTooltipUnifiedRows is a class technique card. With a hero it
 // shows that hero's cost, real recovery and magnitude; without one (catalog,
 // editor) the base values and every tier.
 func buildTechniqueTooltipUnifiedRows(d *config.TechniqueDefinition, char *character.MMCharacter, cs *CombatSystem, full bool) character.CardRows {
 	if char == nil {
 		cs = nil
 	}
-	tier, _ := masteryTier(char, character.SkillTranslocation)
+	tier := 0
+	if char != nil {
+		tier = char.TechniqueTier()
+	}
 	casting := ttSection{Title: "CASTING"}
 	addCastingCost(&casting, config.TierValue(d.SPCost, tier), char, cs)
 	switch {
 	case d.IsStep():
-		casting.Add("No action cost")
+		casting.Add("%s", character.TechniqueTBCost(d))
+	case d.IsStrike():
+		line := uitext.Text("technique.strike_recovery")
+		if cs != nil {
+			if weapon := cooldownLine(cs, cs.WeaponCooldownFrames(char)); weapon != "" {
+				line = weapon
+			}
+		}
+		casting.Add("%s", line)
 	case cs != nil && cs.game.techniqueCooldown(char, d) > 0:
 		casting.Add("%s", cooldownLine(cs, cs.game.techniqueCooldown(char, d)))
 	case d.CooldownSeconds > 0:
 		casting.Add("%s", character.CooldownLine(d.CooldownSeconds))
 	default:
-		casting.Add("No RT cooldown - TB: 1 action")
+		casting.Add("%s", uitext.Text("casting.no_cooldown", character.TechniqueTBCost(d)))
 	}
 	if d.ReuseSeconds > 0 {
 		casting.Add("Reuse: %ds, shared by %s (TB: once per turn)", d.ReuseSeconds, strings.Join(techniqueStepNames(), " and "))
@@ -810,7 +821,14 @@ func buildTechniqueTooltipUnifiedRows(d *config.TechniqueDefinition, char *chara
 	if char != nil && char.Level < d.Level {
 		requirements.Add("LOCKED: requires level %d", d.Level)
 	}
-	card := renderTooltipRows(d.Name, fmt.Sprintf("Technique - Level %d", d.Level), []ttSection{casting, effect, trigger, requirements}, full)
+	subtitle := fmt.Sprintf("Technique - Level %d", d.Level)
+	if d.IsPage() {
+		subtitle = uitext.Text("technique.page_kind", config.Lore().Title) + " - " + loreSourceText(d)
+		if char != nil && !char.KnowsPage(d) {
+			requirements.Add("%s", loreStudyText(d))
+		}
+	}
+	card := renderTooltipRows(d.Name, subtitle, []ttSection{casting, effect, trigger, requirements}, full)
 	if d.Description != "" {
 		card.Add(character.CardRowSpacer, "")
 		card.Add(character.CardRowDescription, d.Description)

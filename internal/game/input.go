@@ -1111,15 +1111,7 @@ func (ih *InputHandler) commitRTAction(kind rtActionKind, cooldownFrames int) {
 // cooldown starts - the other keeps counting down independently. Everyone
 // else always swings (and cools down) the main hand, same as before.
 func (ih *InputHandler) commitRTWeaponAttack(kind rtActionKind, sel *character.MMCharacter) {
-	slot := ih.game.combat.bookWeaponSwing(sel)
-	if sel.Clockwork.QuickDraw { // Cogleather: a fight's first attack has no recovery
-		sel.Clockwork.QuickDraw = false
-		if slot == items.SlotOffHand {
-			sel.OffHandRTCooldown = 0
-		} else {
-			sel.RTCooldown = 0
-		}
-	}
+	spendQuickDraw(sel, ih.game.combat.bookWeaponSwing(sel))
 	ih.game.actionInputStagger = ih.game.rtActionStaggerFrames()
 	ih.game.advanceRTActor(kind)
 }
@@ -1559,6 +1551,9 @@ func (ih *InputHandler) handleWorldMouseInput() {
 			// later. Loot and NPC interactions own their press until release.
 			ih.game.consumeLeftClick()
 		}
+		if !shiftModifierHeld() {
+			ih.game.inspectWithFieldGuide()
+		}
 	}
 
 	ih.repeatMouseAttack()
@@ -1736,10 +1731,10 @@ func (ih *InputHandler) handleSpellbookNavigation() {
 			g.selectedTrap = 0
 		}
 		if ih.keys.Consume(ebiten.KeyUp) || ih.keys.Consume(ebiten.KeyW) {
-			g.selectedTrap = (g.selectedTrap - 1 + len(keys)) % len(keys)
+			g.selectedTrap = wrapIndex(g.selectedTrap, -1, len(keys))
 		}
 		if ih.keys.Consume(ebiten.KeyDown) || ih.keys.Consume(ebiten.KeyS) {
-			g.selectedTrap = (g.selectedTrap + 1) % len(keys)
+			g.selectedTrap = wrapIndex(g.selectedTrap, 1, len(keys))
 		}
 	} else {
 		schools := spellbookSchoolsWithSpells(currentChar)
@@ -2586,7 +2581,7 @@ func (ih *InputHandler) rotateTurnBased(direction int) {
 // tab only reads (Shift detail at draw time).
 func (ih *InputHandler) handleArenaGladiatorInput() {
 	if ih.keys.Consume(ebiten.KeyTab) {
-		ih.game.switchDialogTab((ih.game.dialogTab + 1) % len(ih.game.merchantServiceTabs()))
+		ih.game.switchDialogTab(wrapIndex(ih.game.dialogTab, 1, len(ih.game.merchantServiceTabs())))
 	}
 	switch {
 	case ih.game.dialogTab == 0:

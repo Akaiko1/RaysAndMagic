@@ -12,7 +12,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Case table: all 48 skills, all four tiers, fixed/no-effect skills, all nine
+// Case table: every skill, all four tiers, fixed/no-effect skills, all nine
 // schools, and loaded/unloaded data. The canonical reference feeds character,
 // level-up, trainer and editor views. Existing reference-layout tests verify
 // every line survives wrapping; these assertions pin the audited gameplay facts.
@@ -88,14 +88,48 @@ func TestSkillTooltipAuditAllMechanics(t *testing.T) {
 		}
 		cases[character.SkillBombThrowing] = append(cases[character.SkillBombThrowing], facts...)
 	}
+	// Each technique is listed under the skill that grades its book.
 	for _, d := range config.GlobalTechniques.Techniques {
+		skill, _ := character.SkillTypeFromKey(config.GlobalTechniques.Books[d.Book].Skill)
 		if d.SPCost != [4]int{d.SPCost[0], d.SPCost[0], d.SPCost[0], d.SPCost[0]} {
-			cases[character.SkillTranslocation] = append(cases[character.SkillTranslocation],
-				fmt.Sprintf("%s (level %d): ", d.Name, d.Level), ladder(d.SPCost)+" SP")
+			cases[skill] = append(cases[skill], fmt.Sprintf("%s (level %d): ", d.Name, d.Level), ladder(d.SPCost)+" SP")
+		}
+		if d.Strike != nil {
+			cases[skill] = append(cases[skill], fmt.Sprintf("%s (level %d): ", d.Name, d.Level))
+			if d.Power != [4]int{d.Power[0], d.Power[0], d.Power[0], d.Power[0]} {
+				cases[skill] = append(cases[skill], ladder(d.Power)+"% normal weapon damage")
+			}
+			if m := d.Strike.MissingHPPct; m != [4]int{m[0], m[0], m[0], m[0]} {
+				cases[skill] = append(cases[skill], "up to +"+ladder(m)+"% more by the foe's missing HP")
+			}
+		}
+		lore := ""
+		if d.Page != nil {
+			lore = fmt.Sprintf("%s + INT/%d", ladder(d.Power), config.GlobalTechniques.Lore.IntellectDivisor)
+		}
+		var facts []string
+		switch d.Kind {
+		case config.TechniqueStudy:
+			facts = []string{"+" + ladder(d.Power) + "% normal damage to the studied foe", ladder(d.Duration) + "s"}
+		case config.TechniquePredict:
+			facts = []string{"-" + ladder(d.Power) + "% normal damage on its next attack"}
+		case config.TechniqueNotes:
+			facts = []string{"Study bonus for " + ladder(d.Power) + " attacks"}
+		case config.TechniqueWard:
+			facts = []string{"Absorbs " + lore + " damage of enemy blows"}
+		}
+		if h := d.Damage; h != nil {
+			facts = append(facts, lore+" "+h.School+" damage")
+			if h.SlowPct != [4]int{} {
+				facts = append(facts, fmt.Sprintf("Slow %s%% for %ds", ladder(h.SlowPct), h.SlowSeconds))
+			}
+		}
+		if len(facts) > 0 {
+			cases[skill] = append(append(cases[skill], fmt.Sprintf("%s (level %d): ", d.Name, d.Level)), facts...)
 		}
 	}
-	if len(cases[character.SkillBombThrowing]) == 0 || len(cases[character.SkillTranslocation]) == 0 {
-		t.Fatal("fixture: no flask or varying-cost technique in the catalogs")
+	if len(cases[character.SkillBombThrowing]) == 0 || len(cases[character.SkillTranslocation]) == 0 || len(cases[character.SkillKnifeWork]) == 0 || len(cases[character.SkillFieldcraft]) == 0 {
+		t.Fatal("fixture: no flask, varying-cost technique, strike or lore page in the catalogs")
 	}
 	if len(cases) != len(character.AllSkills) {
 		t.Fatalf("audited %d skills, catalog has %d", len(cases), len(character.AllSkills))

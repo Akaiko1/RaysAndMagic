@@ -1,12 +1,66 @@
-# Pilgrim techniques (Wayfarer class). key is the content id; kind picks the
-# engine behavior: fold_step | return_step (spatial steps, one of each) |
-# dodge | haste | purify. Automatic techniques try purify, then dodge, then haste.
+# Class techniques. books holds each class's technique book, keyed by class
+# key: its title, panel art, the skill that grades every technique in it
+# (costs, ladders) and the key hint under the page. A technique's book names
+# the class that owns it.
+books:
+  wayfarer:
+    title: "Pilgrim Techniques"
+    panel: pilgrim_technique_panel
+    skill: translocation
+    hint: "Drag icons to quick slots | Enter: use | V: Fold | Shift+V: Return"
+  assassin:
+    title: "Assassin's Techniques"
+    panel: assassin_technique_panel
+    skill: knife_work
+    hint: "Drag icons to quick slots | Enter: use"
+  sage:
+    title: "Field Grimoire"
+    panel: sage_grimoire_panel
+    skill: fieldcraft
+    hint: "Drag icons to quick slots | Enter: use"
+
+# Monster Lore is the book row that holds the pages (techniques with a page
+# block); it stands where the book's first page stands. A page is known from the start (starter) or recorded by studying
+# one of its source monsters (monsters.yaml keys, one page per source); a
+# blank cell shows blank_icon. Every page adds effective Intellect /
+# intellect_divisor to its damage or absorb.
+lore:
+  title: "Monster Lore"
+  icon: icon_technique_monster_lore
+  blank_icon: icon_grimoire_unrecorded
+  intellect_divisor: 3
+
+# key is the content id; kind picks the engine behavior: fold_step |
+# return_step (spatial steps, one of each) | dodge | haste | purify | strike |
+# study | predict | notes | single_hit | nova | lane | cone | ward.
+# Automatic techniques try purify, then dodge, then haste.
+# strike rides one weapon action of the hero: power is its share of the
+# weapon's normal damage on the primary foe (percent), and its strike block
+# names the weapon category, the opening rule (any | spend | reopen), and
+# optional missing_hp_pct, weaken_pct + weaken_seconds and
+# kill_refund_lock_seconds.
+# study marks a foe within reach_tiles for duration_seconds: power is the
+# percent the caster's blows and pages add to its normal damage.
+# predict marks a foe within reach_tiles for duration_seconds: its next attack
+# on the party deals power percent less normal damage.
+# notes gives another hero power charges of the caster's study bonus; one
+# charge per action that damages the studied foe.
+# single_hit (one foe within reach_tiles), nova (every foe in sight within
+# reach_tiles of the party), lane and cone (foes ahead, reach_tiles long)
+# deal power damage of their damage block's school, with its optional
+# burn_seconds or slow_pct + slow_seconds riders; a cone sets cone_degrees,
+# a lane width_tiles.
+# ward gives one hero a pool that absorbs power damage from blows for
+# duration_seconds; a new ward replaces it.
+# notes and ward pick a hero with target_cursor, which is also the seal their
+# effect wears on the hero's card.
 # An automatic dodge authors its trigger numbers in `autocast` (enemies pressing
 # the party within enemy_tiles, or a living ally under ally_hp_pct); its trigger
 # text names them as {enemies}, {enemy_tiles}, {ally_hp_pct}.
 techniques:
   - key: fold_step
     kind: fold_step
+    book: wayfarer
     name: Fold Step
     description: "Cross open gaps and land on solid ground. Walls, doors and exits block the step. Repeated steps keep the original return point and refresh its lifetime."
     icon: icon_technique_fold_step
@@ -18,6 +72,7 @@ techniques:
     reuse_seconds: 3
   - key: phase_veil
     kind: dodge
+    book: wayfarer
     name: Phase Veil
     description: "A shimmer of displaced air helps the party slip past incoming blows."
     autocast: {enemies: 2, enemy_tiles: 2, ally_hp_pct: 35}
@@ -31,6 +86,7 @@ techniques:
     automatic: true
   - key: purify
     kind: purify
+    book: wayfarer
     name: Purify
     description: "Remove every affliction from living allies and free the party from root and slow. Never rouses the unconscious, heals or revives."
     trigger: "A living ally has an affliction, or the party is rooted or slowed."
@@ -41,6 +97,7 @@ techniques:
     automatic: true
   - key: quickening
     kind: haste
+    book: wayfarer
     name: Quickening
     description: "RT: faster recovery for new actions. TB: extra actions from next round, at most one per hero able to act."
     trigger: "In combat, not already quickened, and able to benefit."
@@ -54,9 +111,163 @@ techniques:
     automatic: true
   - key: return_step
     kind: return_step
+    book: wayfarer
     name: Return Step
     description: "Return to the first Fold Step departure point from any distance in the same area, even across walls. The return point must still be active and clear."
     icon: icon_technique_return_step
     level: 6
     sp_cost: [6, 5, 4, 3]
     reuse_seconds: 3
+  - key: ambush
+    kind: strike
+    book: assassin
+    name: Ambush
+    description: "Strike an open foe with your dagger. Spends its opening."
+    icon: icon_technique_ambush
+    level: 1
+    sp_cost: [3, 3, 3, 3]
+    power: [160, 180, 200, 220]
+    strike: {weapon: dagger, opening: spend}
+  - key: cutthroat
+    kind: strike
+    book: assassin
+    name: Cutthroat
+    description: "Strike an open foe with your dagger and weaken it. Spends its opening."
+    icon: icon_technique_cutthroat
+    level: 1
+    sp_cost: [4, 4, 4, 4]
+    power: [110, 120, 130, 140]
+    strike: {weapon: dagger, opening: spend, weaken_pct: 25, weaken_seconds: 6}
+  - key: feint
+    kind: strike
+    book: assassin
+    name: Feint
+    description: "Strike a foe whose opening is spent. On a hit it is open again."
+    icon: icon_technique_feint
+    level: 3
+    sp_cost: [2, 2, 2, 2]
+    power: [80, 90, 100, 110]
+    strike: {weapon: dagger, opening: reopen}
+  - key: deathblow
+    kind: strike
+    book: assassin
+    name: Deathblow
+    description: "Strike any foe, harder the more health it is missing. A direct kill readies another attack."
+    icon: icon_technique_deathblow
+    level: 6
+    sp_cost: [5, 5, 5, 5]
+    power: [100, 100, 100, 100]
+    strike: {weapon: dagger, opening: any, missing_hp_pct: [100, 140, 180, 220], kill_refund_lock_seconds: 3}
+  - key: field_study
+    kind: study
+    book: sage
+    name: Field Study
+    description: "Study a foe: your blows and pages hurt it more. Records its move as a lore page."
+    icon: icon_technique_field_study
+    level: 1
+    sp_cost: [2, 2, 2, 2]
+    power: [15, 20, 25, 30]
+    duration_seconds: [12, 15, 18, 21]
+    reach_tiles: 7
+    cooldown_seconds: 0.6
+  - key: burning_strip
+    kind: lane
+    book: sage
+    name: Burning Strip
+    description: "Fire runs along the ground ahead and sets every foe on it burning."
+    icon: icon_technique_burning_strip
+    level: 1
+    sp_cost: [6, 6, 6, 6]
+    power: [12, 18, 24, 30]
+    reach_tiles: 5
+    cooldown_seconds: 1.5
+    damage: {school: fire, burn_seconds: 6, width_tiles: 1}
+    page: {sources: [solstice_ember_elemental], starter: true}
+  - key: pounce
+    kind: single_hit
+    book: sage
+    name: Pounce
+    description: "A spectral cat leaps on one foe within reach."
+    icon: icon_technique_pounce
+    level: 1
+    sp_cost: [3, 3, 3, 3]
+    power: [10, 15, 20, 25]
+    reach_tiles: 4
+    cooldown_seconds: 0.9
+    damage: {school: physical}
+    page: {sources: [puma, ocelot], starter: true}
+  - key: fireburst
+    kind: nova
+    book: sage
+    name: Fireburst
+    description: "Fire bursts around the party and strikes every foe in sight within reach."
+    icon: icon_technique_fireburst
+    level: 1
+    sp_cost: [8, 8, 8, 8]
+    power: [14, 21, 28, 35]
+    reach_tiles: 3
+    cooldown_seconds: 1.5
+    damage: {school: fire}
+    page: {sources: [pixie]}
+  - key: lightning_bolt
+    kind: single_hit
+    book: sage
+    name: Lightning Bolt
+    description: "Lightning strikes one foe within reach."
+    icon: icon_technique_lightning_bolt
+    level: 1
+    sp_cost: [7, 7, 7, 7]
+    power: [20, 30, 40, 50]
+    reach_tiles: 7
+    cooldown_seconds: 1.2
+    damage: {school: air}
+    page: {sources: [jellyfish, isis]}
+  - key: slowing_wave
+    kind: cone
+    book: sage
+    name: Slowing Wave
+    description: "A wave of water rolls out ahead, striking and slowing every foe in it."
+    icon: icon_technique_slowing_wave
+    level: 1
+    sp_cost: [9, 9, 9, 9]
+    power: [12, 18, 24, 30]
+    reach_tiles: 5
+    cooldown_seconds: 1.5
+    damage: {school: water, slow_pct: [20, 25, 30, 35], slow_seconds: 9, cone_degrees: 60}
+    page: {sources: [solstice_tide_elemental]}
+  - key: circulation_shield
+    kind: ward
+    book: sage
+    name: Circulation Shield
+    description: "Wrap a hero in circling water that absorbs the damage of blows."
+    icon: icon_technique_circulation_shield
+    level: 1
+    sp_cost: [8, 8, 8, 8]
+    power: [20, 30, 40, 50]
+    duration_seconds: [6, 6, 6, 6]
+    cooldown_seconds: 1
+    target_cursor: cursor_circulation_shield
+    page: {sources: [solstice_flow_automaton]}
+  - key: prediction
+    kind: predict
+    book: sage
+    name: Prediction
+    description: "Read a foe's next move: its next attack on the party deals less damage."
+    icon: icon_technique_prediction
+    level: 2
+    sp_cost: [5, 5, 5, 5]
+    power: [35, 45, 55, 65]
+    duration_seconds: [9, 9, 9, 9]
+    reach_tiles: 7
+    cooldown_seconds: 0
+  - key: marginalia
+    kind: notes
+    book: sage
+    name: Marginalia
+    description: "Share your study notes: another hero's attacks on the studied foe gain your study bonus."
+    icon: icon_technique_marginalia
+    level: 4
+    sp_cost: [4, 4, 4, 4]
+    power: [2, 3, 4, 5]
+    cooldown_seconds: 0
+    target_cursor: cursor_marginalia

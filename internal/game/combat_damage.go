@@ -221,6 +221,9 @@ type partyMonsterAttack struct {
 	// (the Toll echo, a death burst), card-proc bolts, fields and procs carry
 	// none. It is not the damage's author: that is Attacker.
 	HeroBlow bool
+	// Strike is the strike technique the weapon action carries; its share
+	// lands on the action's first clean hit on its foe (strikeRider.on).
+	Strike *strikeRider
 }
 
 // byHero is an attack the hero c makes: its attacker, and a blow a boss
@@ -336,6 +339,9 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 		ignoreArmor = true
 	}
 
+	// The study's share is read once, on the first damage that lands: a
+	// dodged hit spends no notes.
+	study := 0.0
 	return monsterDamageOptions{
 		Projectile:     attack.Projectile,
 		IgnoreArmor:    ignoreArmor,
@@ -344,9 +350,13 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 		PostArmorNormal: func(damage int) int {
 			if !attack.IsSpell {
 				damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(attack.WeaponDef, target), true)
-				damage = applyRoundedMultiplier(damage, weaponVictimMultiplier(attack.WeaponDef, target, attack.PrimaryHit), false)
+				victim := weaponVictimMultiplier(attack.WeaponDef, target, attack.PrimaryHit) * attack.Strike.multiplier(target, attack.PrimaryHit)
+				damage = applyRoundedMultiplier(damage, victim, false)
 			}
-			damage = applyRoundedMultiplier(damage, cs.game.cardVictimMultiplier(target), true)
+			if study == 0 {
+				study = cs.game.studyMultiplier(attack, target)
+			}
+			damage = applyRoundedMultiplier(damage, cs.game.cardVictimMultiplier(target)*study, true)
 			if attack.IsMelee {
 				damage = cs.weaponMeleeDamageAfterArmor(damage, true)
 			}

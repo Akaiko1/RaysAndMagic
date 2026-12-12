@@ -941,6 +941,10 @@ type ClassStats struct {
 	Equipment  []string          `yaml:"equipment,omitempty"`   // items.yaml keys worn at start, each routed by its own equip_slot
 	QuickSpell string            `yaml:"quick_spell,omitempty"` // spells.yaml id slotted into the quick slot
 	QuickTrap  string            `yaml:"quick_trap,omitempty"`  // traps.yaml key pre-selected in the trap book
+	// InspectRangeTiles: while a hero of this class is in the party, a plain
+	// right-click on a monster within this many tiles and in sight opens its
+	// report for free (0: the class has no such passive).
+	InspectRangeTiles float64 `yaml:"inspect_range_tiles,omitempty"`
 	// SkillStartMastery overrides a kit skill's starting mastery above the
 	// default Novice (e.g. Arms Master's class-defining "arms_master: expert").
 	// Values: novice/expert/master/grandmaster. Keys not listed here start Novice.
@@ -2440,6 +2444,9 @@ func LoadConfig(filename string) (*Config, error) {
 		}
 		if !validCardRarity(class.CardRarity) {
 			return nil, fmt.Errorf("characters.classes.%s.card_rarity: unknown rarity %q", key, class.CardRarity)
+		}
+		if r := class.InspectRangeTiles; r < 0 || math.IsNaN(r) || math.IsInf(r, 0) {
+			return nil, fmt.Errorf("characters.classes.%s.inspect_range_tiles must be a finite value >= 0", key)
 		}
 		if err := validateDescription("characters.classes."+key, class.Description, true); err != nil {
 			return nil, err

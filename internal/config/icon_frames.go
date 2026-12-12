@@ -92,6 +92,8 @@ func validateContentIconImage(path string) error {
 func IconFrameColor(icon string) (color.RGBA, bool) {
 	rarity := ""
 	switch {
+	case techniqueIcon(icon):
+		return SchoolRGBA("air"), true
 	case strings.HasPrefix(icon, "icon_weapon_"):
 		d, ok := GetWeaponDefinition(strings.TrimPrefix(icon, "icon_weapon_"))
 		if !ok {
@@ -104,11 +106,6 @@ func IconFrameColor(icon string) (color.RGBA, bool) {
 			return color.RGBA{}, false
 		}
 		rarity = d.Rarity
-	case strings.HasPrefix(icon, "icon_technique_"):
-		if d := Technique(strings.TrimPrefix(icon, "icon_technique_")); d != nil {
-			return SchoolRGBA("air"), true
-		}
-		return color.RGBA{}, false
 	case strings.HasPrefix(icon, "icon_spell_"):
 		d, ok := GetSpellDefinition(strings.TrimPrefix(icon, "icon_spell_"))
 		if !ok {
@@ -129,4 +126,14 @@ func IconFrameColor(icon string) (color.RGBA, bool) {
 		return RarityRGBA(rarity), true
 	}
 	return RaritySilver, true
+}
+
+// techniqueIcon: icon is drawn for technique content - a technique's own
+// icon, or the Monster Lore row and its blank page.
+func techniqueIcon(icon string) bool {
+	if strings.HasPrefix(icon, "icon_technique_") && Technique(strings.TrimPrefix(icon, "icon_technique_")) != nil {
+		return true
+	}
+	l := Lore()
+	return l != nil && (icon == l.Icon || icon == l.BlankIcon)
 }

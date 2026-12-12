@@ -135,6 +135,7 @@ type Arrow struct {
 	Undodgeable            bool             // Fate at the release: no Perfect Dodge avoids the shot.
 	Continuation           bool             // Runtime-only; secondary legs cannot spend fresh attack charges.
 	Charges                *shotCharges     // Runtime-only; the attack charges this shot's action spent.
+	Strike                 *strikeRider     // Runtime-only; the strike technique the shot's action carries.
 	Launch                 projectileLaunch // Runtime-only; save/load discards projectiles.
 	ElementalAbilityDamage int              // Effective-stat scaling snapshotted at launch.
 	Backwash               *backwashCharge  // Secondary charge; never triggers ordinary hit riders.
@@ -227,6 +228,8 @@ type MMGame struct {
 	alchemy                  AlchemyState
 	harvestRuntime           harvestRuntime
 	selectedRare             int
+	selectedLorePage         int // the Monster Lore page selected in a technique book
+	bookViewMemo             bookViewMemo
 	alchemyBatches           int
 	alchemyRecipeFilter      string
 	alchemyElementFilter     string
@@ -488,6 +491,10 @@ type MMGame struct {
 	identifiedMonster  *monster.Monster3D
 	identifySelecting  bool
 	allySpellSelecting bool
+	// pickTechnique is the technique the open foe or hero picker uses in
+	// place of townPortalSpell; techniquePick is its choice while it is used.
+	pickTechnique      string
+	techniquePick      techniqueTarget
 	identifyConfirming *monster.Monster3D
 	// celestialBuffSpellID identifies the race-granted buff so the next real
 	// dawn/dusk boundary removes exactly the previous Providence result.
@@ -796,11 +803,13 @@ type MMGame struct {
 	// same fight resumes the same party/monster turn instead of granting a
 	// fresh party round; out of a fight it lapses (updateFightTurnMode).
 	turnBasedTurnSuspended      bool
-	currentTurn                 int // 0 = party turn, 1 = monster turn
-	partyActionsUsed            int // Actions used this turn
-	partyPenaltyFreeActionsUsed int // Subset exempt from the movement penalty
-	turnBasedMoveCooldown       int // Movement cooldown in frames (18 FPS = 0.3 second)
-	turnBasedRotCooldown        int // Rotation cooldown in frames (18 FPS = 0.3 second)
+	currentTurn                 int   // 0 = party turn, 1 = monster turn
+	partyTurnSerial             int   // counts party turns: each resetTurnBasedRound starts one
+	strikeSerial                int64 // last strike's opening hold token
+	partyActionsUsed            int   // Actions used this turn
+	partyPenaltyFreeActionsUsed int   // Subset exempt from the movement penalty
+	turnBasedMoveCooldown       int   // Movement cooldown in frames (18 FPS = 0.3 second)
+	turnBasedRotCooldown        int   // Rotation cooldown in frames (18 FPS = 0.3 second)
 	monsterTurnState
 
 	// cardSummonCooldowns independently silence each physical summon card after
@@ -2692,6 +2701,15 @@ func (g *MMGame) ejectPartyTargetingMonsters() {
 // IsCharacterBlinking returns true if a character should be rendered with red tint
 func (g *MMGame) IsCharacterBlinking(characterIndex int) bool {
 	return g.cardFxActive(fxBlink, characterIndex) > 0
+}
+
+// withActor runs fn with hero idx selected: the weapon pipeline acts for the
+// selected hero. Selection is restored before anything else runs.
+func (g *MMGame) withActor(idx int, fn func()) {
+	previous := g.selectedChar
+	g.selectedChar = idx
+	defer func() { g.selectedChar = previous }()
+	fn()
 }
 
 // canSelectChar reports whether the party member can spend a turn-based action

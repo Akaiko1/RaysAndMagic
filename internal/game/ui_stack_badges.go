@@ -11,6 +11,7 @@ import (
 	"ugataima/internal/config"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
+	"ugataima/internal/status"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -58,6 +59,8 @@ const (
 	badgeHitShell
 	badgeScales
 	badgeRepeatedHit
+	badgeNotes
+	badgeWard
 )
 
 // stackBadge is one charge, stack or threat a hero carries. It keeps the
@@ -71,6 +74,7 @@ type stackBadge struct {
 	weapon *config.WeaponDefinitionConfig
 	spell  *config.SpellDefinitionConfig
 	effect character.PersonalSpellEffect
+	clock  status.DualClock // a timed pool's time left
 }
 
 // heroStackBadges appends the hero's badges to dst[:0], most pressing first:
@@ -131,6 +135,15 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 	if n, ac := c.ScaleStackArmor(); n > 0 {
 		out = append(out, stackBadge{kind: badgeScales, key: config.StackBadgeScales, name: c.ScaleStackSource().Name, count: n, value: ac})
 	}
+	if n := c.RareClass.Notes; n.Charges > 0 {
+		if pct := g.notesBonus(n); pct > 0 {
+			out = append(out, stackBadge{kind: badgeNotes, key: config.StackBadgeNotes, name: buffSourceName(config.TechniqueID(n.Key)), count: n.Charges, value: pct})
+		}
+	}
+	if w := c.RareClass.Ward; w.Absorb > 0 {
+		// A ward is a pool, not a stack: its amount is on the hover card.
+		out = append(out, stackBadge{kind: badgeWard, key: config.StackBadgeWard, name: buffSourceName(config.TechniqueID(w.Key)), value: w.Absorb, clock: w.Clock})
+	}
 	if n := c.ReactiveCombat.RepeatedHits; n > 0 && step > 0 {
 		// The hover states the cut of the foe's next hit, the (n+1)-th in a row.
 		out = append(out, stackBadge{kind: badgeRepeatedHit, key: config.StackBadgeRepeatedHit, name: g.reactiveCardName(func(d *config.ItemDefinitionConfig) bool { return d.CardRepeatedHitReductionPct > 0 }),
@@ -187,6 +200,11 @@ func (b *stackBadge) lines(g *MMGame) []string {
 	case badgeRepeatedHit:
 		detail = uitext.Text("badge.repeated_hit", b.value)
 		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+	case badgeNotes:
+		detail = uitext.Text("badge.notes", b.value)
+		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+	case badgeWard:
+		detail = uitext.Text("badge.ward", b.value) + " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.clock.Frames))
 	}
 	lines := []string{b.name, detail}
 	if count != "" {

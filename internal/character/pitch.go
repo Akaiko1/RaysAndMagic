@@ -116,7 +116,7 @@ func ValidateHeroPitches(cfg *config.Config) error {
 					continue
 				}
 				if !gated || st != gate {
-					return fmt.Errorf("%s.description[%d]: keyword %q names a skill, so the point needs skill: %s", path, i, s.Text, skillKey(st))
+					return fmt.Errorf("%s.description[%d]: keyword %q names a skill, so the point needs skill: %s", path, i, s.Text, st.Key())
 				}
 			}
 		}
@@ -133,13 +133,4 @@ func ValidateHeroPitches(cfg *config.Config) error {
 		}
 	}
 	return nil
-}
-
-func skillKey(st SkillType) string {
-	for key, t := range skillTypeByKey {
-		if t == st {
-			return key
-		}
-	}
-	return st.String()
 }

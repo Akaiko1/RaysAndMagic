@@ -36,6 +36,7 @@ seats:
 figures:
   alchemist: camp_hero_alchemist
   arms_master: camp_hero_arms_master
+  assassin: camp_hero_assassin
   auralis: camp_hero_auralis
   battle_mage: camp_hero_battle_mage
   brinna: camp_hero_brinna
@@ -53,6 +54,7 @@ figures:
   mara: camp_hero_mara
   nyra: camp_hero_nyra
   paladin: camp_hero_paladin
+  sage: camp_hero_sage
   silvelyn: camp_hero_silvelyn
   sora: camp_hero_sora
   vaelith: camp_hero_vaelith
@@ -64,6 +66,7 @@ figures:
 face_centers:
   camp_hero_alchemist: [0.49, 0.21]
   camp_hero_arms_master: [0.55, 0.225]
+  camp_hero_assassin: [0.555, 0.205]
   camp_hero_auralis: [0.515, 0.175]
   camp_hero_battle_mage: [0.47, 0.21]
   camp_hero_brinna: [0.53, 0.24]
@@ -81,6 +84,7 @@ face_centers:
   camp_hero_silvelyn: [0.555, 0.23]
   camp_hero_nyra: [0.54, 0.2]
   camp_hero_paladin: [0.525, 0.19]
+  camp_hero_sage: [0.535, 0.215]
   camp_hero_sora: [0.53, 0.25]
   camp_hero_vaelith: [0.518, 0.174]
   camp_hero_vaelith_archmage: [0.518, 0.174]
@@ -105,6 +109,8 @@ class_portraits:
   sniper: mara
   alchemist: alchemist
   wayfarer: wayfarer
+  assassin: assassin
+  sage: sage
 
 # Native gaze points left in these sources. All other poses face right.
 facing_left:

@@ -38,7 +38,7 @@ func (ih *InputHandler) handleGuildInput() {
 		return
 	}
 	if ih.keys.Consume(ebiten.KeyTab) {
-		g.switchDialogTab((g.dialogTab + 1) % len(g.guildLedger))
+		g.switchDialogTab(wrapIndex(g.dialogTab, 1, len(g.guildLedger)))
 	}
 	delta := 0
 	if ih.keys.Consume(ebiten.KeyArrowUp) {

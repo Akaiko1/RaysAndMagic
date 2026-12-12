@@ -261,11 +261,11 @@ Each pair has a target of at least 10 scenes.
 
 | Content | Scenes |
 | --- | --- |
-| 17 heroes x 10 solo | 170 |
-| 17 heroes x 10 Oruun reactions | 170 |
-| 136 pairs x 10 | 1360 |
+| 19 heroes x 10 solo | 190 |
+| 19 heroes x 10 Oruun reactions | 190 |
+| 171 pairs x 10 | 1710 |
 | Group scenes cast by trait | 30 or more |
-| Total | about 1730 scenes, 4000 lines |
+| Total | about 2120 scenes; the catalog holds 2307 scenes, 6163 lines |
 
 Event scenes count toward their cast's quota: a solo scene about a boss kill
 is one of the hero's 10 solo scenes; a pair's reaction to Oruun is one of the
@@ -315,6 +315,12 @@ Small facts the lines established. New lines must not contradict them.
   marker.
 - Elara: four years an apprentice in Seabright.
 - Kael: forty years on the roads, twenty of them guiding Dunehold caravans.
+- Anahit: eleven years the knife of a Seabright jeweler, a gold piece for
+  every knife she caught; the first knife bore his stamp and his apprentice's
+  crooked sun; she put the girl on the Highland coach with his purse.
+- Yael: drew the plates of a cheap Highland road guide; her Seabright printer
+  cropped the feet for his brother's stable advertisement; her first journal
+  went into a stream; the printer's boy sails her flyleaf as a paper boat.
 
 ## Rules for hero talk
 
@@ -578,6 +584,34 @@ never wake. Oruun's `kill_god_of_death` line closes it.
 > "The stone ticks three times before a step. Then I am somewhere else. I stopped asking which comes first."
 > "The hermit said the watchman in the sand must never wake. We woke it and killed it. He did not say that part."
 
+### Anahit (she, assassin)
+
+Home: Seabright, eleven years a jeweler's hired knife; he paid a gold piece
+for every knife she caught and still owes her for the first [new]. Traits:
+wary, practical, wry. Counts exits and watches hands; short, plain sentences.
+Trust shows in what she lets somebody else carry. Tell: the first swing shows
+her where a fighter is soft. Thread: (1) the first knife, with the jeweler's
+stamp and his apprentice's crooked sun; (2) the fare: he paid her to put the
+girl out of his way, and the purse put the girl on the Highland coach; (3) the
+girl's punches in red wool; (4) in the Highlands, the crooked sun cut into a
+milestone; the bundle goes to the Tower with the party.
+
+> "Every fighter shows you the soft place once, on the first swing. Most show it again when they are angry."
+> "There. Her crooked little sun, cut into a Highland milestone. She got this far."
+
+### Yael (she, sage)
+
+Home: the Highland road; she drew the plates of a cheap guide sold along it,
+printed in Seabright [new]. Traits: curious, bookish, warm. Polite and
+precise; draws the part the last author left out, and learns to ask before
+she draws a person. Tell: the two journals: the first went into a stream, the
+second survives a cookfire and lacks the leaf that says how. Thread: (1) the
+printer cropped the feet off every beast; (2) the stream; (3) the missing
+flyleaf; (4) in Seabright, the printer's boy still sails it as a paper boat.
+
+> "I drew every foot in that guide. The printer cut them off to fit a little advertisement for his brother's stable."
+> "I drew the teeth from memory. The creature was quite firm about keeping the originals."
+
 ## Bonds
 
 Notable pairs, seeded first. Every other pair still gets its 10 scenes; these
@@ -604,6 +638,11 @@ carry a thread.
 | Kael - Lysander | The old walker and the young scholar. |
 | Kael - Mara | The road and the map. |
 | Mara - Vaelith | Mara mapped the ruins where Vaelith's name is cut. |
+| Anahit - Yael | A missing heel in a sketch, then two names on one cover. |
+| Auberon - Anahit | She tells him to copy the lost charter and have a magister sign for it. |
+| Auralis - Yael | Yael tries to measure dawn on Auralis's wrist; the method fails. |
+| Grikka - Yael | Yael leaves room under the drawing of the name stone. |
+| Mara - Anahit | Back at Solstice Approach, after Mara measures the shortened line. |
 
 ## References
 

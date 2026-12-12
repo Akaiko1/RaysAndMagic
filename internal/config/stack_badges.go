@@ -35,6 +35,11 @@ const (
 	StackBadgeScales       = "scales"
 	StackBadgeHitShell     = "hit_shell"
 	StackBadgeTinder       = "tinder"
+	StackBadgeOpening      = "opening"
+	StackBadgeStudy        = "study"
+	StackBadgePrediction   = "prediction"
+	StackBadgeNotes        = "notes"
+	StackBadgeWard         = "ward"
 )
 
 // namedStackBadges says what each named stack is, for the boot error of a
@@ -47,6 +52,11 @@ var namedStackBadges = map[string]string{
 	StackBadgeScales:       "hero stack",
 	StackBadgeHitShell:     "hero stack",
 	StackBadgeTinder:       "monster stack",
+	StackBadgeOpening:      "monster mark",
+	StackBadgeStudy:        "monster mark",
+	StackBadgePrediction:   "monster mark",
+	StackBadgeNotes:        "hero stack",
+	StackBadgeWard:         "hero stack",
 }
 
 var globalStackBadges map[string]*StackBadge

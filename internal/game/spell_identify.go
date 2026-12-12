@@ -2,6 +2,7 @@ package game
 
 import (
 	"image/color"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
@@ -13,16 +14,7 @@ import (
 // Identification uses the displayed alpha-aware monster picker. It owns a
 // paused modal, but registers no full-world input rectangle over those pixels.
 func (g *MMGame) canIdentifyMonster(target *monster.Monster3D, def spells.SpellDefinition) bool {
-	if target == nil || !target.IsAlive() || def.Mechanic == nil || g.world == nil {
-		return false
-	}
-	x, y := g.partyPos()
-	for _, m := range g.world.Monsters {
-		if m == target {
-			return Distance(x, y, m.X, m.Y) <= def.Mechanic.RadiusTiles*g.config.GetTileSize() && g.combat.attackLineClear(x, y, m.X, m.Y)
-		}
-	}
-	return false
+	return def.Mechanic != nil && g.monsterInSight(target, def.Mechanic.RadiusTiles)
 }
 
 func (ih *InputHandler) handleIdentifyInput() {
@@ -41,6 +33,10 @@ func (ih *InputHandler) handleIdentifyInput() {
 
 func (g *MMGame) confirmIdentify(target *monster.Monster3D) {
 	if !g.identifySelecting {
+		return
+	}
+	if g.pickedTechnique() != nil {
+		g.confirmTechniquePick(techniqueTarget{foe: target})
 		return
 	}
 	caster, id := g.townPortalCaster, g.townPortalSpell
@@ -87,6 +83,9 @@ func (ui *UISystem) drawIdentifyTargeting(screen *ebiten.Image) {
 	ui.registerDisplayedModalMouse((*InputHandler).handleIdentifyInput, modalLayerTownPortal)
 	w := ui.game.config.GetScreenWidth()
 	label := uitext.Text("identify.choose")
+	if d := ui.game.pickedTechnique(); d != nil {
+		label = uitext.Text("technique.choose_foe", d.Name, config.NumberText(d.ReachTiles))
+	}
 	box := layoutRect{(w - min(600, w-32)) / 2, 18, min(600, w-32), 38}
 	drawFilledRect(screen, box.x, box.y, box.w, box.h, beaconInk.panel)
 	drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, beaconInk.border)
@@ -97,10 +96,15 @@ func (ui *UISystem) drawIdentifyCursor(screen *ebiten.Image) {
 	g := ui.game
 	if g.allySpellCursorActive() {
 		x, y := uiCursorPosition()
-		def, ok := config.GetSpellDefinition(string(g.townPortalSpell))
-		if ok && def.Graphics != nil {
+		cursor := ""
+		if d := g.pickedTechnique(); d != nil {
+			cursor = d.TargetCursor
+		} else if def, ok := config.GetSpellDefinition(string(g.townPortalSpell)); ok && def.Graphics != nil {
+			cursor = def.Graphics.TargetCursor
+		}
+		if cursor != "" {
 			const size = 28
-			drawImageScaled(screen, g.sprites.GetSprite(def.Graphics.TargetCursor), x-size/2, y-size/2, size, size)
+			drawImageScaled(screen, g.sprites.GetSprite(cursor), x-size/2, y-size/2, size, size)
 		}
 		return
 	}
@@ -110,8 +114,11 @@ func (ui *UISystem) drawIdentifyCursor(screen *ebiten.Image) {
 	x, y := uiCursorPosition()
 	cx, cy := float32(x), float32(y)
 	ink := color.RGBA{145, 170, 190, 255}
-	def, err := spells.GetSpellDefinitionByID(g.townPortalSpell)
-	if err == nil && g.canIdentifyMonster(g.monsterAtScreen(x, y), def) {
+	if d := g.pickedTechnique(); d != nil {
+		if g.techniqueTargetRefusal(g.townPortalCaster, d, techniqueTarget{foe: g.monsterAtScreen(x, y)}) == "" {
+			ink = beaconInk.glow
+		}
+	} else if def, err := spells.GetSpellDefinitionByID(g.townPortalSpell); err == nil && g.canIdentifyMonster(g.monsterAtScreen(x, y), def) {
 		ink = beaconInk.glow
 	}
 	// Lens centre is the actual click point; the handle never offsets picking.
@@ -156,6 +163,10 @@ func (g *MMGame) confirmAllySpell(index int) {
 	if !g.allySpellSelecting || !g.validAllySpellTarget(index) {
 		return
 	}
+	if g.pickedTechnique() != nil {
+		g.confirmTechniquePick(techniqueTarget{hero: g.party.Members[index]})
+		return
+	}
 	caster, id := g.townPortalCaster, g.townPortalSpell
 	casterIndex := g.combat.findCharacterIndex(caster)
 	if caster == nil || !g.canSpendCombatAction(casterIndex) {
@@ -178,9 +189,32 @@ func (ui *UISystem) drawAllySpellTargeting(screen *ebiten.Image) {
 	ui.registerDisplayedModalMouse((*InputHandler).handleAllySpellInput, modalLayerTownPortal)
 	g := ui.game
 	d, _ := spells.GetSpellDefinitionByID(g.townPortalSpell)
+	name, ink := d.Name, SchoolTextColor(d.School)
+	if t := g.pickedTechnique(); t != nil {
+		name, ink = t.Name, beaconInk.glow
+	}
 	w := g.config.GetScreenWidth()
 	box := layoutRect{16, gameplayViewportBottom(g) - 44, w - 32, 32}
 	drawFilledRect(screen, box.x, box.y, box.w, box.h, beaconInk.panel)
 	drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, beaconInk.border)
-	drawCenteredTextWithShadow(screen, uitext.Text("advanced.ally_target", d.Name), box.x+8, box.y, box.w-16, box.h, SchoolTextColor(d.School))
+	drawCenteredTextWithShadow(screen, uitext.Text("advanced.ally_target", name), box.x+8, box.y, box.w-16, box.h, ink)
+}
+
+// monsterInSight: target is a living monster of this world within rangeTiles
+// of the party with a clear line to it - what Identify Monster, the Field
+// Guide and a foe-targeted technique may pick.
+func (g *MMGame) monsterInSight(target *monster.Monster3D, rangeTiles float64) bool {
+	if target == nil || !target.IsAlive() || g.world == nil || !slices.Contains(g.world.Monsters, target) {
+		return false
+	}
+	x, y := g.partyPos()
+	return Distance(x, y, target.X, target.Y) <= rangeTiles*float64(g.config.GetTileSize()) && g.combat.attackLineClear(x, y, target.X, target.Y)
+}
+
+// openMonsterReport opens the paused report on target.
+func (g *MMGame) openMonsterReport(target *monster.Monster3D) {
+	g.identifiedMonster = target
+	g.townPortalPickerOpen, g.beaconPicker = true, false
+	g.identifySelecting = false
+	g.identifyScroll = 0
 }

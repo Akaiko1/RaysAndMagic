@@ -126,6 +126,9 @@ func pointerAttackable(m *monster.Monster3D) bool {
 	return m != nil && m.IsAlive() && !isPurePartySummon(m) && !m.Pacified
 }
 
+// partyFoe: m is a monster the party may attack and not one of its allies.
+func partyFoe(m *monster.Monster3D) bool { return pointerAttackable(m) && !monsterIsPartyAlly(m) }
+
 // heldHoverAcquirable is automatic selection and follows the party
 // auto-target policy. A fresh press on the caravan stays an explicit choice.
 func heldHoverAcquirable(m *monster.Monster3D) bool {

@@ -230,7 +230,7 @@ func (c *MapConfigs) ValidateAdventures() error {
 			if s.AlternativeTechnique != "" {
 				// A programming error, not content: the catalog must load first.
 				if GlobalTechniques == nil {
-					return fmt.Errorf("map configs name techniques: load assets/techniques.yaml before validating them")
+					return fmt.Errorf("map configs name techniques: load %s before validating them", TechniquesPath)
 				}
 				if d := Technique(s.AlternativeTechnique); d == nil || d.Kind != TechniqueFoldStep {
 					return fail("schedule alternative_technique must name a fold_step technique")

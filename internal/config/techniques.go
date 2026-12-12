@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"ugataima/internal/items"
 	"ugataima/internal/strictyaml"
 )
@@ -15,8 +16,10 @@ import (
 // Techniques are class actions, independent of magic schools and spell learning.
 // Key is the content identity; Kind picks the engine behavior.
 type TechniqueDefinition struct {
-	Key             string  `yaml:"key"`
-	Kind            string  `yaml:"kind"`
+	Key  string `yaml:"key"`
+	Kind string `yaml:"kind"`
+	// Book is the class key whose technique book holds this technique.
+	Book            string  `yaml:"book"`
 	Name            string  `yaml:"name"`
 	Description     string  `yaml:"description"`
 	Trigger         string  `yaml:"trigger"`
@@ -36,7 +39,82 @@ type TechniqueDefinition struct {
 	// Autocast is the numbers of an automatic dodge's trigger; the trigger
 	// text names them as {enemies}, {enemy_tiles} and {ally_hp_pct}.
 	Autocast *TechniqueAutocast `yaml:"autocast"`
+	// Strike is a strike technique's weapon action; Power is its share of the
+	// weapon's normal damage on the primary foe, in percent.
+	Strike *StrikeRule `yaml:"strike"`
+	// ReachTiles is how far a targeted or area kind reaches: the foe's
+	// distance, a nova's radius, a lane's or a cone's length.
+	ReachTiles float64 `yaml:"reach_tiles"`
+	// Damage is a damaging kind's school and riders; Power is its base
+	// damage, to which the lore's Intellect share is added.
+	Damage *TechniqueDamage `yaml:"damage"`
+	// TargetCursor is the cursor art of a hero-targeted kind's picker, and
+	// the seal its effect wears on the hero.
+	TargetCursor string `yaml:"target_cursor"`
+	// Page makes the technique a Monster Lore page: known from the start
+	// (starter) or recorded by studying one of its source monsters.
+	Page *LorePage `yaml:"page"`
 }
+
+// TechniqueDamage: a damaging technique's school and the riders each foe it
+// hits takes.
+type TechniqueDamage struct {
+	School string `yaml:"school"`
+	// BurnSeconds sets every foe hit burning (statuses.yaml burn).
+	BurnSeconds int `yaml:"burn_seconds"`
+	// SlowPct and SlowSeconds slow every foe hit (weapons.yaml slow_pct and
+	// slow_seconds, same units).
+	SlowPct     [4]int `yaml:"slow_pct"`
+	SlowSeconds int    `yaml:"slow_seconds"`
+	// ConeDegrees is a cone's full opening angle; WidthTiles a lane's width.
+	ConeDegrees float64 `yaml:"cone_degrees"`
+	WidthTiles  float64 `yaml:"width_tiles"`
+}
+
+// LorePage: how a Monster Lore page is learned.
+type LorePage struct {
+	// Sources are the monster keys whose study records the page.
+	Sources []string `yaml:"sources"`
+	// Starter pages are known from the start; their sources record nothing.
+	Starter bool `yaml:"starter"`
+}
+
+// LoreConfig is the Monster Lore row of a book that holds pages.
+type LoreConfig struct {
+	Title     string `yaml:"title"`
+	Icon      string `yaml:"icon"`
+	BlankIcon string `yaml:"blank_icon"`
+	// IntellectDivisor: every page adds effective Intellect / this to its
+	// damage or absorb.
+	IntellectDivisor int `yaml:"intellect_divisor"`
+}
+
+// StrikeRule: the weapon a strike rides and what it does to its primary foe
+// on a clean hit.
+type StrikeRule struct {
+	// Weapon is the weapon category the main hand must hold.
+	Weapon string `yaml:"weapon"`
+	// Opening is the strike's rule for the foe's opening (StrikeOpening*).
+	Opening string `yaml:"opening"`
+	// MissingHPPct adds this percent of weapon damage at a foe with no HP
+	// left, in proportion to the share of HP it is missing.
+	MissingHPPct [4]int `yaml:"missing_hp_pct"`
+	// WeakenPct and WeakenSeconds: the Weaken the hit leaves (weapons.yaml
+	// weaken_pct and weaken_seconds, same units).
+	WeakenPct     int `yaml:"weaken_pct"`
+	WeakenSeconds int `yaml:"weaken_seconds"`
+	// KillRefundLockSeconds: a direct kill gives the action back, at most
+	// once per this many seconds (whole rounds); 0 gives nothing back.
+	KillRefundLockSeconds int `yaml:"kill_refund_lock_seconds"`
+}
+
+// Strike opening rules: the closed set of what a strike does with the foe's
+// opening.
+const (
+	StrikeOpeningAny    = "any"    // ignores it
+	StrikeOpeningSpend  = "spend"  // needs it open; a clean hit spends it
+	StrikeOpeningReopen = "reopen" // needs it spent; a clean hit opens it again
+)
 
 // TechniqueAutocast: the party is hard pressed when this many enemies press
 // it within the distance, or a living ally is under the HP share.
@@ -46,7 +124,19 @@ type TechniqueAutocast struct {
 	AllyHPPct  int     `yaml:"ally_hp_pct"`
 }
 type TechniqueConfig struct {
-	Techniques []TechniqueDefinition `yaml:"techniques"`
+	// Books are the class technique books, keyed by class key.
+	Books      map[string]*TechniqueBook `yaml:"books"`
+	Lore       *LoreConfig               `yaml:"lore"`
+	Techniques []TechniqueDefinition     `yaml:"techniques"`
+}
+
+// TechniqueBook is one class's book: its page title and panel art, the skill
+// that grades every technique in it, and the key hint under the page.
+type TechniqueBook struct {
+	Title string `yaml:"title"`
+	Panel string `yaml:"panel"`
+	Skill string `yaml:"skill"`
+	Hint  string `yaml:"hint"`
 }
 
 // Technique kinds: the closed set of behaviors the engine implements.
@@ -56,6 +146,15 @@ const (
 	TechniqueDodge      = "dodge"       // timed party dodge buff
 	TechniqueHaste      = "haste"       // timed recovery cut and TB bonus actions
 	TechniquePurify     = "purify"      // cleanses afflictions, root and slow
+	TechniqueStrike     = "strike"      // one weapon action with a bonus on its primary foe
+	TechniqueStudy      = "study"       // marks a foe: a timed damage bonus; records its page
+	TechniquePredict    = "predict"     // marks a foe: its next attack on the party deals less
+	TechniqueNotes      = "notes"       // gives a hero charges of the caster's study bonus
+	TechniqueSingleHit  = "single_hit"  // damages one foe within reach
+	TechniqueNova       = "nova"        // damages every foe in sight within reach of the party
+	TechniqueLane       = "lane"        // damages the foes along a lane ahead
+	TechniqueCone       = "cone"        // damages the foes in a cone ahead
+	TechniqueWard       = "ward"        // an absorb pool on one hero
 )
 
 type techniqueKindRule struct {
@@ -67,6 +166,12 @@ type techniqueKindRule struct {
 	// pressTrigger: the kind autocasts when the party is hard pressed, by the
 	// technique's autocast numbers.
 	pressTrigger bool
+	// strike: the kind rides the hero's weapon action (its strike block).
+	strike bool
+	// reach: the kind reads reach_tiles; damage: its damage block.
+	reach, damage bool
+	// foeTarget and heroTarget: the hero picks a foe or a hero first.
+	foeTarget, heroTarget bool
 }
 
 // AutocastTechniqueKinds lists the technique kinds that may cast themselves;
@@ -88,10 +193,39 @@ var techniqueKindRules = map[string]techniqueKindRule{
 	TechniquePurify:     {autocastRank: 1},
 	TechniqueDodge:      {duration: true, power: true, autocastRank: 2, pressTrigger: true},
 	TechniqueHaste:      {duration: true, power: true, tbPower: true, autocastRank: 3},
+	TechniqueStrike:     {power: true, strike: true},
+	TechniqueStudy:      {duration: true, power: true, reach: true, foeTarget: true},
+	TechniquePredict:    {duration: true, power: true, reach: true, foeTarget: true},
+	TechniqueNotes:      {power: true, heroTarget: true},
+	TechniqueSingleHit:  {power: true, reach: true, damage: true},
+	TechniqueNova:       {power: true, reach: true, damage: true},
+	TechniqueLane:       {power: true, reach: true, damage: true},
+	TechniqueCone:       {power: true, reach: true, damage: true},
+	TechniqueWard:       {duration: true, power: true, heroTarget: true},
 }
+
+// IsStrike reports a technique riding the hero's weapon action.
+func (d *TechniqueDefinition) IsStrike() bool { return techniqueKindRules[d.Kind].strike }
 
 // IsStep reports a spatial step (Fold Step, Return Step).
 func (d *TechniqueDefinition) IsStep() bool { return techniqueKindRules[d.Kind].step }
+
+// TargetsFoe and TargetsHero report a kind the hero aims at a picked foe or
+// hero before it is paid for.
+func (d *TechniqueDefinition) TargetsFoe() bool  { return techniqueKindRules[d.Kind].foeTarget }
+func (d *TechniqueDefinition) TargetsHero() bool { return techniqueKindRules[d.Kind].heroTarget }
+
+// Attacks reports a kind that damages foes: a strike or a damaging page.
+func (d *TechniqueDefinition) Attacks() bool {
+	r := techniqueKindRules[d.Kind]
+	return r.strike || r.damage
+}
+
+// IsPage reports a Monster Lore page.
+func (d *TechniqueDefinition) IsPage() bool { return d.Page != nil }
+
+// TechniquesPath is the technique catalog file.
+const TechniquesPath = "assets/techniques.yaml"
 
 var GlobalTechniques *TechniqueConfig
 
@@ -105,13 +239,73 @@ func LoadTechniques(filename string) error {
 		return err
 	}
 	seen := map[string]bool{}
+	filled := map[string]bool{}
+	sources := map[string]string{}
 	for i := range c.Techniques {
-		if err := validateTechnique(&c.Techniques[i], seen); err != nil {
+		d := &c.Techniques[i]
+		if err := validateTechnique(d, seen); err != nil {
 			return err
+		}
+		if c.Books[d.Book] == nil {
+			return fmt.Errorf("technique %q: book %q is not one of books", d.Key, d.Book)
+		}
+		if err := validateLorePage(d, c.Lore, sources); err != nil {
+			return err
+		}
+		filled[d.Book] = true
+	}
+	if l := c.Lore; l != nil && (l.Title == "" || l.Icon == "" || l.BlankIcon == "" || l.IntellectDivisor < 1) {
+		return fmt.Errorf("lore needs title, icon, blank_icon and intellect_divisor >= 1")
+	}
+	for class, b := range c.Books {
+		if b == nil || b.Title == "" || b.Panel == "" || b.Skill == "" || b.Hint == "" {
+			return fmt.Errorf("books.%s needs title, panel, skill and hint", class)
+		}
+		if !filled[class] {
+			return fmt.Errorf("books.%s holds no technique", class)
 		}
 	}
 	GlobalTechniques = &c
 	return nil
+}
+
+// TechniqueBookOf is the technique book of a class key; nil for a class
+// without one.
+func TechniqueBookOf(class string) *TechniqueBook {
+	if GlobalTechniques == nil {
+		return nil
+	}
+	return GlobalTechniques.Books[class]
+}
+
+// bookIndex is every book's technique list, built once per catalog: the
+// catalog and its technique slice identify it.
+type bookIndex struct {
+	src    *TechniqueConfig
+	first  *TechniqueDefinition
+	n      int
+	byBook map[string][]*TechniqueDefinition
+}
+
+var books atomic.Pointer[bookIndex]
+
+// BookTechniques is a class book's techniques in catalog order, shared:
+// callers must not modify the slice.
+func BookTechniques(class string) []*TechniqueDefinition {
+	c := GlobalTechniques
+	if c == nil || len(c.Techniques) == 0 {
+		return nil
+	}
+	idx := books.Load()
+	if idx == nil || idx.src != c || idx.first != &c.Techniques[0] || idx.n != len(c.Techniques) {
+		idx = &bookIndex{src: c, first: &c.Techniques[0], n: len(c.Techniques), byBook: map[string][]*TechniqueDefinition{}}
+		for i := range c.Techniques {
+			d := &c.Techniques[i]
+			idx.byBook[d.Book] = append(idx.byBook[d.Book], d)
+		}
+		books.Store(idx)
+	}
+	return idx.byBook[class]
 }
 
 // validateTechnique checks one entry against its kind; seen tracks keys and
@@ -145,12 +339,24 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 		}
 		d.Trigger = strings.NewReplacer(
 			"{enemies}", strconv.Itoa(a.Enemies),
-			"{enemy_tiles}", strconv.FormatFloat(a.EnemyTiles, 'f', -1, 64),
+			"{enemy_tiles}", NumberText(a.EnemyTiles),
 			"{ally_hp_pct}", strconv.Itoa(a.AllyHPPct),
 		).Replace(d.Trigger)
 	}
 	if strings.ContainsAny(d.Trigger, "{}") {
 		return fmt.Errorf("technique %q: trigger text has an unknown placeholder", d.Key)
+	}
+	if err := validateTechniqueStrike(d, rule.strike); err != nil {
+		return err
+	}
+	if rule.reach != (d.ReachTiles > 0) || math.IsInf(d.ReachTiles, 0) {
+		return fmt.Errorf("technique %q: reach_tiles > 0 is required on kind %s and unsupported elsewhere", d.Key, d.Kind)
+	}
+	if err := validateTechniqueDamage(d, rule.damage); err != nil {
+		return err
+	}
+	if rule.heroTarget != (d.TargetCursor != "") {
+		return fmt.Errorf("technique %q: target_cursor is required on a hero-targeted kind and unsupported elsewhere", d.Key)
 	}
 	// Only steps have a shared spatial reuse lock, and they have no cooldown.
 	if d.ReuseSeconds < 0 || rule.step != (d.ReuseSeconds > 0) || rule.step && d.CooldownSeconds > 0 {
@@ -182,6 +388,157 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+// validateTechniqueStrike: a strike kind needs its strike block (a weapon
+// category, a known opening rule, paired Weaken numbers, whole-round
+// durations) and rides the weapon's own recovery; no other kind has one.
+func validateTechniqueStrike(d *TechniqueDefinition, strike bool) error {
+	s := d.Strike
+	if strike != (s != nil) {
+		return fmt.Errorf("technique %q: strike is required on a %s technique and unsupported elsewhere", d.Key, TechniqueStrike)
+	}
+	if s == nil {
+		return nil
+	}
+	if d.CooldownSeconds != 0 {
+		return fmt.Errorf("technique %q: a strike takes its weapon's recovery; cooldown_seconds unsupported", d.Key)
+	}
+	if s.Weapon == "" {
+		return fmt.Errorf("technique %q: strike.weapon names the weapon category it needs", d.Key)
+	}
+	switch s.Opening {
+	case StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen:
+	default:
+		return fmt.Errorf("technique %q: strike.opening %q is not one of %s, %s, %s", d.Key, s.Opening, StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen)
+	}
+	for i, v := range s.MissingHPPct {
+		if v < 0 || i > 0 && v < s.MissingHPPct[i-1] {
+			return fmt.Errorf("technique %q: strike.missing_hp_pct must be non-negative and non-decreasing", d.Key)
+		}
+	}
+	if (s.WeakenPct > 0) != (s.WeakenSeconds > 0) || s.WeakenPct < 0 || s.WeakenPct > 100 {
+		return fmt.Errorf("technique %q: strike.weaken_pct (1..100) and strike.weaken_seconds go together", d.Key)
+	}
+	if s.WeakenSeconds > 0 {
+		if err := ValidateEffectSeconds(fmt.Sprintf("technique %q strike.weaken_seconds", d.Key), s.WeakenSeconds); err != nil {
+			return err
+		}
+	}
+	if s.KillRefundLockSeconds < 0 {
+		return fmt.Errorf("technique %q: strike.kill_refund_lock_seconds is negative", d.Key)
+	}
+	if s.KillRefundLockSeconds > 0 {
+		if err := ValidateEffectSeconds(fmt.Sprintf("technique %q strike.kill_refund_lock_seconds", d.Key), s.KillRefundLockSeconds); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateTechniqueDamage: a damaging kind names its school; a burn and a
+// slow last whole rounds (a slow also whole skip steps), a cone has an angle.
+func validateTechniqueDamage(d *TechniqueDefinition, damage bool) error {
+	h := d.Damage
+	if damage != (h != nil) {
+		return fmt.Errorf("technique %q: damage is required on kind %s and unsupported elsewhere", d.Key, d.Kind)
+	}
+	if h == nil {
+		return nil
+	}
+	if !validDamageSchool(h.School) {
+		return fmt.Errorf("technique %q: damage.school %q is not a damage school", d.Key, h.School)
+	}
+	if h.BurnSeconds < 0 {
+		return fmt.Errorf("technique %q: damage.burn_seconds is negative", d.Key)
+	}
+	if h.BurnSeconds > 0 {
+		if err := ValidateEffectSeconds(fmt.Sprintf("technique %q damage.burn_seconds", d.Key), h.BurnSeconds); err != nil {
+			return err
+		}
+	}
+	slowed := h.SlowPct != [4]int{}
+	if slowed != (h.SlowSeconds > 0) || h.SlowSeconds < 0 {
+		return fmt.Errorf("technique %q: damage.slow_pct and damage.slow_seconds go together", d.Key)
+	}
+	if slowed {
+		for _, v := range h.SlowPct {
+			if !validPercent(v) {
+				return fmt.Errorf("technique %q: damage.slow_pct values are 1..100", d.Key)
+			}
+		}
+		if err := ValidateSlowSeconds(fmt.Sprintf("technique %q damage.slow_seconds", d.Key), h.SlowSeconds); err != nil {
+			return err
+		}
+	}
+	if (d.Kind == TechniqueCone) != (h.ConeDegrees > 0) || h.ConeDegrees > 360 {
+		return fmt.Errorf("technique %q: damage.cone_degrees (up to 360) is required on a %s and unsupported elsewhere", d.Key, TechniqueCone)
+	}
+	if (d.Kind == TechniqueLane) != (h.WidthTiles > 0) || math.IsInf(h.WidthTiles, 0) {
+		return fmt.Errorf("technique %q: damage.width_tiles is required on a %s and unsupported elsewhere", d.Key, TechniqueLane)
+	}
+	return nil
+}
+
+// validateLorePage: a page needs the lore row and at least one source
+// monster, and each source records one page only.
+func validateLorePage(d *TechniqueDefinition, lore *LoreConfig, sources map[string]string) error {
+	p := d.Page
+	if p == nil {
+		return nil
+	}
+	if lore == nil {
+		return fmt.Errorf("technique %q: a page needs the lore block", d.Key)
+	}
+	if d.IsStep() || d.IsStrike() || d.Automatic || len(p.Sources) == 0 {
+		return fmt.Errorf("technique %q: a page is a manual action with at least one source monster", d.Key)
+	}
+	for _, key := range p.Sources {
+		if other, ok := sources[key]; ok {
+			return fmt.Errorf("technique %q: source %q already records page %q", d.Key, key, other)
+		}
+		sources[key] = d.Key
+	}
+	return nil
+}
+
+// ValidateLoreSources holds every page source to a monster key.
+func ValidateLoreSources(known func(key string) bool) error {
+	if GlobalTechniques == nil {
+		return nil
+	}
+	for _, d := range GlobalTechniques.Techniques {
+		if d.Page == nil {
+			continue
+		}
+		for _, key := range d.Page.Sources {
+			if !known(key) {
+				return fmt.Errorf("%s: page %q source %q is not a monster key", TechniquesPath, d.Key, key)
+			}
+		}
+	}
+	return nil
+}
+
+// LorePageFrom is the page that studying monster key records; nil for none.
+func LorePageFrom(key string) *TechniqueDefinition {
+	if GlobalTechniques == nil {
+		return nil
+	}
+	for i := range GlobalTechniques.Techniques {
+		if d := &GlobalTechniques.Techniques[i]; d.Page != nil && slices.Contains(d.Page.Sources, key) {
+			return d
+		}
+	}
+	return nil
+}
+
+// Lore is the Monster Lore row; nil when no book holds pages.
+func Lore() *LoreConfig {
+	if GlobalTechniques == nil {
+		return nil
+	}
+	return GlobalTechniques.Lore
 }
 
 func Technique(key string) *TechniqueDefinition {
@@ -256,4 +613,5 @@ func TechniqueItem(key string) (items.Item, bool) {
 	}
 	return items.Item{Name: d.Name, Type: items.ItemTechnique, Technique: key, Description: d.Description}, true
 }
+
 func TierValue(values [4]int, tier int) int { return values[max(0, min(3, tier))] }

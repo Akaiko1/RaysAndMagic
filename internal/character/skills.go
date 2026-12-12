@@ -91,110 +91,80 @@ const (
 	SkillTranslocation
 	SkillFlowingStaff
 	SkillPathfinding
+	SkillKnifeWork
+	SkillFieldcraft
 )
+
+// skillIdentity is every skill's config key (config.yaml class kits, weapon
+// and armor categories) and display name, indexed by SkillType: the one table
+// String, Key and SkillTypeFromKey read.
+var skillIdentity = [...]struct{ key, name string }{
+	SkillSword:               {"sword", "Sword"},
+	SkillDagger:              {"dagger", "Dagger"},
+	SkillAxe:                 {"axe", "Axe"},
+	SkillSpear:               {"spear", "Spear"},
+	SkillBow:                 {"bow", "Bow"},
+	SkillMace:                {"mace", "Mace"},
+	SkillStaff:               {"staff", "Staff"},
+	SkillLeather:             {"leather", "Leather"},
+	SkillChain:               {"chain", "Chain"},
+	SkillPlate:               {"plate", "Plate"},
+	SkillShield:              {"shield", "Shield"},
+	SkillBodybuilding:        {"bodybuilding", "Bodybuilding"},
+	SkillMeditation:          {"meditation", "Meditation"},
+	SkillMerchant:            {"merchant", "Merchant"},
+	SkillRepair:              {"repair", "Repair"},
+	SkillIdentifyItem:        {"identify_item", "Identify Item"},
+	SkillDisarmTrap:          {"disarm_trap", "Disarm Trap"},
+	SkillLearning:            {"learning", "Learning"},
+	SkillArmsMaster:          {"arms_master", "Arms Master"},
+	SkillTrapper:             {"trapper", "Trapper"},
+	SkillSleightOfHand:       {"sleight_of_hand", "Sleight of Hand"},
+	SkillDualWielding:        {"dual_wielding", "Dual Wielding"},
+	SkillIronBody:            {"iron_body", "Iron Body"},
+	SkillSpiritualTraining:   {"spiritual_training", "Spiritual Training"},
+	SkillMartialArts:         {"martial_arts", "Martial Arts"},
+	SkillBlaster:             {"blaster", "Blaster"},
+	SkillElementalMastery:    {"elemental_mastery", "Elemental Mastery"},
+	SkillAnimalBonding:       {"animal_bonding", "Animal Bonding"},
+	SkillSacrifice:           {"sacrifice", "Sacrifice"},
+	SkillImpenetrableDefense: {"impenetrable_defense", "Impenetrable Defense"},
+	SkillLockpicking:         {"lockpicking", "Lockpicking"},
+	SkillNaturalHealer:       {"natural_healer", "Natural Healer"},
+	SkillCelestialProvidence: {"celestial_providence", "Celestial Providence"},
+	SkillOrcishFury:          {"orcish_fury", "Orcish Fury"},
+	SkillHalflingGuile:       {"halfling_guile", "Halfling Guile"},
+	SkillDarkElfBinding:      {"dark_elf_binding", "Dark Elf Binding"},
+	SkillSpellAbsorption:     {"spell_absorption", "Spell Absorption"},
+	SkillStrongMagic:         {"strong_magic", "Strong Magic"},
+	SkillBallistics:          {"ballistics", "Ballistics"},
+	SkillFieldMedicine:       {"field_medicine", "Field Medicine"},
+	SkillDesignateTarget:     {"designate_target", "Designate Target"},
+	SkillOverwatch:           {"overwatch", "Overwatch"},
+	SkillAlchemy:             {"alchemy", "Alchemy"},
+	SkillPharmacology:        {"pharmacology", "Pharmacology"},
+	SkillBombThrowing:        {"bomb_throwing", "Bomb Throwing"},
+	SkillTranslocation:       {"translocation", "Translocation"},
+	SkillFlowingStaff:        {"flowing_staff", "Flowing Staff"},
+	SkillPathfinding:         {"pathfinding", "Pathfinding"},
+	SkillKnifeWork:           {"knife_work", "Knife Work"},
+	SkillFieldcraft:          {"fieldcraft", "Fieldcraft"},
+}
 
 // String returns the display name of the skill (Stringer interface).
 func (s SkillType) String() string {
-	switch s {
-	case SkillSword:
-		return "Sword"
-	case SkillDagger:
-		return "Dagger"
-	case SkillAxe:
-		return "Axe"
-	case SkillSpear:
-		return "Spear"
-	case SkillBow:
-		return "Bow"
-	case SkillMace:
-		return "Mace"
-	case SkillStaff:
-		return "Staff"
-	case SkillMartialArts:
-		return "Martial Arts"
-	case SkillLeather:
-		return "Leather"
-	case SkillChain:
-		return "Chain"
-	case SkillPlate:
-		return "Plate"
-	case SkillShield:
-		return "Shield"
-	case SkillBodybuilding:
-		return "Bodybuilding"
-	case SkillMeditation:
-		return "Meditation"
-	case SkillMerchant:
-		return "Merchant"
-	case SkillRepair:
-		return "Repair"
-	case SkillIdentifyItem:
-		return "Identify Item"
-	case SkillDisarmTrap:
-		return "Disarm Trap"
-	case SkillLearning:
-		return "Learning"
-	case SkillArmsMaster:
-		return "Arms Master"
-	case SkillTrapper:
-		return "Trapper"
-	case SkillSleightOfHand:
-		return "Sleight of Hand"
-	case SkillDualWielding:
-		return "Dual Wielding"
-	case SkillIronBody:
-		return "Iron Body"
-	case SkillSpiritualTraining:
-		return "Spiritual Training"
-	case SkillBlaster:
-		return "Blaster"
-	case SkillElementalMastery:
-		return "Elemental Mastery"
-	case SkillAnimalBonding:
-		return "Animal Bonding"
-	case SkillSacrifice:
-		return "Sacrifice"
-	case SkillImpenetrableDefense:
-		return "Impenetrable Defense"
-	case SkillLockpicking:
-		return "Lockpicking"
-	case SkillNaturalHealer:
-		return "Natural Healer"
-	case SkillCelestialProvidence:
-		return "Celestial Providence"
-	case SkillOrcishFury:
-		return "Orcish Fury"
-	case SkillHalflingGuile:
-		return "Halfling Guile"
-	case SkillDarkElfBinding:
-		return "Dark Elf Binding"
-	case SkillSpellAbsorption:
-		return "Spell Absorption"
-	case SkillStrongMagic:
-		return "Strong Magic"
-	case SkillBallistics:
-		return "Ballistics"
-	case SkillFieldMedicine:
-		return "Field Medicine"
-	case SkillDesignateTarget:
-		return "Designate Target"
-	case SkillOverwatch:
-		return "Overwatch"
-	case SkillAlchemy:
-		return "Alchemy"
-	case SkillPharmacology:
-		return "Pharmacology"
-	case SkillBombThrowing:
-		return "Bomb Throwing"
-	case SkillTranslocation:
-		return "Translocation"
-	case SkillFlowingStaff:
-		return "Flowing Staff"
-	case SkillPathfinding:
-		return "Pathfinding"
-	default:
+	if s < 0 || int(s) >= len(skillIdentity) {
 		return "Unknown"
 	}
+	return skillIdentity[s].name
+}
+
+// Key is the skill's snake_case config key.
+func (s SkillType) Key() string {
+	if s < 0 || int(s) >= len(skillIdentity) {
+		return ""
+	}
+	return skillIdentity[s].key
 }
 
 type SkillMastery int
@@ -280,60 +250,6 @@ func (s *Skill) IncreaseMastery() bool {
 	return true
 }
 
-// skillTypeByKey maps snake_case skill keys (config.yaml class kits) to skill
-// types. Weapon/armor category strings coincide with these keys; the category
-// lookups below gate on the SkillType const-block ranges.
-var skillTypeByKey = map[string]SkillType{
-	"sword":                SkillSword,
-	"dagger":               SkillDagger,
-	"axe":                  SkillAxe,
-	"spear":                SkillSpear,
-	"bow":                  SkillBow,
-	"mace":                 SkillMace,
-	"staff":                SkillStaff,
-	"martial_arts":         SkillMartialArts,
-	"leather":              SkillLeather,
-	"chain":                SkillChain,
-	"plate":                SkillPlate,
-	"shield":               SkillShield,
-	"bodybuilding":         SkillBodybuilding,
-	"meditation":           SkillMeditation,
-	"merchant":             SkillMerchant,
-	"repair":               SkillRepair,
-	"identify_item":        SkillIdentifyItem,
-	"disarm_trap":          SkillDisarmTrap,
-	"learning":             SkillLearning,
-	"arms_master":          SkillArmsMaster,
-	"trapper":              SkillTrapper,
-	"sleight_of_hand":      SkillSleightOfHand,
-	"dual_wielding":        SkillDualWielding,
-	"iron_body":            SkillIronBody,
-	"spiritual_training":   SkillSpiritualTraining,
-	"blaster":              SkillBlaster,
-	"elemental_mastery":    SkillElementalMastery,
-	"animal_bonding":       SkillAnimalBonding,
-	"sacrifice":            SkillSacrifice,
-	"impenetrable_defense": SkillImpenetrableDefense,
-	"lockpicking":          SkillLockpicking,
-	"natural_healer":       SkillNaturalHealer,
-	"celestial_providence": SkillCelestialProvidence,
-	"orcish_fury":          SkillOrcishFury,
-	"halfling_guile":       SkillHalflingGuile,
-	"dark_elf_binding":     SkillDarkElfBinding,
-	"spell_absorption":     SkillSpellAbsorption,
-	"strong_magic":         SkillStrongMagic,
-	"ballistics":           SkillBallistics,
-	"field_medicine":       SkillFieldMedicine,
-	"designate_target":     SkillDesignateTarget,
-	"overwatch":            SkillOverwatch,
-	"alchemy":              SkillAlchemy,
-	"pharmacology":         SkillPharmacology,
-	"bomb_throwing":        SkillBombThrowing,
-	"translocation":        SkillTranslocation,
-	"flowing_staff":        SkillFlowingStaff,
-	"pathfinding":          SkillPathfinding,
-}
-
 // RaceOwned reports whether a race grants the skill (EnsureRacialTraits): no
 // class kit or level-up hands it out, though a trainer may raise one a hero
 // already has. Test-only: character and game tests check kits against it.
@@ -369,8 +285,12 @@ func (s SkillType) MasteryLabel(m SkillMastery) string {
 // SkillTypeFromKey resolves a snake_case config key (config.yaml class kits)
 // to its SkillType. Returns false for an unknown key.
 func SkillTypeFromKey(key string) (SkillType, bool) {
-	t, ok := skillTypeByKey[key]
-	return t, ok
+	for i, id := range skillIdentity {
+		if id.key == key {
+			return SkillType(i), true
+		}
+	}
+	return 0, false
 }
 
 // weaponSkills / armorSkills are the ONE canonical membership sets for "which
@@ -405,7 +325,7 @@ func WeaponSkillForCategory(category string) (SkillType, bool) {
 	if category == "throwing" {
 		return SkillDagger, true // throwing weapons use the dagger skill
 	}
-	t, ok := skillTypeByKey[category]
+	t, ok := SkillTypeFromKey(category)
 	if !ok || !t.IsWeaponSkill() {
 		return 0, false
 	}
@@ -431,7 +351,7 @@ func WeaponCategorySkillOptional(category string) bool {
 // SkillType that gates wearing it. The "cloth" category returns (0, false)
 // because it's universally wearable.
 func ArmorSkillForCategory(category string) (SkillType, bool) {
-	t, ok := skillTypeByKey[category]
+	t, ok := SkillTypeFromKey(category)
 	if !ok || !t.IsArmorSkill() {
 		return 0, false
 	}

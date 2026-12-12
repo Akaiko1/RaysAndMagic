@@ -741,12 +741,9 @@ func (g *MMGame) damageMonsterFieldContributions(state *EnvironmentState, school
 		if damage <= 0 {
 			continue
 		}
-		for _, m := range g.world.Monsters {
-			if m.ID == id {
-				if a := monsterTelegraph(m); a != nil {
-					g.burnTelegraphFieldParty(m, a.Name, school, damagecalc.Parts{Normal: damage})
-				}
-				break
+		if m := g.monsterByID(id); m != nil {
+			if a := monsterTelegraph(m); a != nil {
+				g.burnTelegraphFieldParty(m, a.Name, school, damagecalc.Parts{Normal: damage})
 			}
 		}
 	}

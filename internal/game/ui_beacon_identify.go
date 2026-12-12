@@ -90,10 +90,10 @@ func (ih *InputHandler) handleBeaconInput() {
 		return
 	}
 	if ih.keys.Consume(ebiten.KeyArrowDown) {
-		g.beaconSelection = (g.beaconSelection + 1) % n
+		g.beaconSelection = wrapIndex(g.beaconSelection, 1, n)
 	}
 	if ih.keys.Consume(ebiten.KeyArrowUp) {
-		g.beaconSelection = (g.beaconSelection + n - 1) % n
+		g.beaconSelection = wrapIndex(g.beaconSelection, -1, n)
 	}
 	if ih.keys.Consume(ebiten.KeyB) {
 		g.confirmBeacon(g.beaconSelection, true)

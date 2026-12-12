@@ -852,7 +852,7 @@ func TestRareDisplayedAutocastCheckboxes(t *testing.T) {
 			g.currentTab = TabSpellbook
 			g.showPartyStats = true
 			content := computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content
-			l := computeRareBookLayout(content, false, 1)
+			l := computeRareBookLayout(content, len(config.BookTechniques("wayfarer")), 1)
 			for i, d := range config.GlobalTechniques.Techniques {
 				if d.Automatic {
 					for _, want := range []bool{true, false, true} {
@@ -1058,7 +1058,19 @@ func TestTechniqueCardsMatchTheirUse(t *testing.T) {
 			t.Errorf("%s description restates its reuse lock in prose", d.Key)
 		}
 		catalog := GetItemTooltipRows(item, nil, nil, true).String()
-		for _, want := range []string{fmt.Sprintf("Technique - Level %d", d.Level), fmt.Sprintf("Cost: %d SP", d.SPCost[0]), techniqueMagnitude(nil, &d, tps)} {
+		// A page names the lore and where it comes from in place of its level.
+		kind := []string{fmt.Sprintf("Technique - Level %d", d.Level)}
+		if d.IsPage() {
+			kind = []string{config.Lore().Title + " page"}
+			if d.Page.Starter {
+				kind = append(kind, "Starting sketch")
+			} else {
+				for _, key := range d.Page.Sources {
+					kind = append(kind, monster.MonsterNameOf(key))
+				}
+			}
+		}
+		for _, want := range append(kind, fmt.Sprintf("Cost: %d SP", d.SPCost[0]), techniqueMagnitude(nil, &d, tps)) {
 			if !strings.Contains(catalog, want) {
 				t.Errorf("%s catalog card lacks %q:\n%s", d.Key, want, catalog)
 			}

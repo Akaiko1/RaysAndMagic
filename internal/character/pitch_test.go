@@ -130,7 +130,7 @@ func TestHeroPitchRacialCases(t *testing.T) {
 			pointsFor := func(st SkillType) []string {
 				var out []string
 				for _, p := range points {
-					if p.Skill == skillKey(st) {
+					if p.Skill == st.Key() {
 						out = append(out, p.Text)
 					}
 				}

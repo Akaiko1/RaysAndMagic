@@ -108,7 +108,7 @@ func addSpellCooldown(sec *ttSection, id spells.SpellID, ch *character.MMCharact
 	tb := character.SpellTBCost(def)
 	if !def.HasRTCooldown() {
 		// Buffs have no personal RT cooldown; a TB cast still spends the action.
-		sec.Add("No RT cooldown - TB: %s", tb)
+		sec.Add("%s", uitext.Text("casting.no_cooldown", tb))
 		return
 	}
 	var cd *cooldownBreakdown
@@ -127,7 +127,7 @@ func addActionCooldown(sec *ttSection, seconds float64, ch *character.MMCharacte
 		b := cs.actionCooldownBreakdown(ch, seconds)
 		cd = &b
 	}
-	addCooldownStages(sec, seconds, "1 action", cd, cs)
+	addCooldownStages(sec, seconds, uitext.Text("casting.one_action"), cd, cs)
 }
 
 // addCooldownStages shows the base cooldown without a hero, the full Speed,

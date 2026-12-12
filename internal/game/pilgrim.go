@@ -10,6 +10,7 @@ import (
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
 	"ugataima/internal/world"
@@ -27,17 +28,21 @@ func (g *MMGame) techniqueCastRefusal(idx int, key string, automatic bool) strin
 		return uitext.Text("technique.refusal_unknown")
 	}
 	c := g.party.Members[idx]
-	if c == nil || c.Class != character.ClassWayfarer || !c.HasSkill(character.SkillTranslocation) || !c.CanUseCombatAction() {
-		return uitext.Text("technique.refusal_no_pilgrim")
+	class, _ := character.ClassFromKey(d.Book)
+	if !c.TechniqueInBook(d) || !c.CanUseCombatAction() {
+		return uitext.Text("technique.refusal_not_owner", class)
 	}
 	if automatic && (!d.Automatic || !g.canAutocast(idx)) {
-		return uitext.Text("technique.refusal_not_ready")
+		return uitext.Text("technique.refusal_not_ready", class)
 	}
 	if !g.turnBasedMode && !g.combatActorAllowed(idx) {
-		return uitext.Text("technique.refusal_unfocused")
+		return uitext.Text("technique.refusal_unfocused", class)
 	}
 	if c.Level < d.Level {
 		return uitext.Text("technique.refusal_level", d.Name, d.Level)
+	}
+	if d.IsPage() && !c.KnowsPage(d) {
+		return loreStudyText(d)
 	}
 	if g.combat != nil && g.combat.partyInsideSolidTerrain() {
 		return uitext.Text("technique.refusal_no_room")
@@ -54,10 +59,17 @@ func (g *MMGame) techniqueCastRefusal(idx int, key string, automatic bool) strin
 			return uitext.Text("technique.refusal_space")
 		}
 	} else if !automatic && !g.canSpendCombatAction(idx) {
-		return uitext.Text("technique.refusal_not_ready")
+		return uitext.Text("technique.refusal_not_ready", class)
 	}
 	if c.SpellPoints < g.techniqueSPCost(c, d) {
 		return uitext.Text("technique.refusal_sp")
+	}
+	if d.IsStrike() {
+		_, reason := g.strikeRefusal(idx, d)
+		return reason
+	}
+	if reason, handled := g.sageRefusal(idx, d); handled {
+		return reason
 	}
 	if !d.IsStep() && !g.techniqueUseful(d) {
 		return uitext.Text("technique.refusal_no_benefit")
@@ -112,7 +124,7 @@ func (g *MMGame) partyNeedsHaste() bool {
 	return actors > pool
 }
 func (g *MMGame) techniqueSPCost(c *character.MMCharacter, d *config.TechniqueDefinition) int {
-	return c.MeditatedSPCost(config.TierValue(d.SPCost, c.SkillTier(character.SkillTranslocation)))
+	return c.MeditatedSPCost(config.TierValue(d.SPCost, c.TechniqueTier()))
 }
 func (g *MMGame) techniqueCooldown(c *character.MMCharacter, d *config.TechniqueDefinition) int {
 	if d.IsStep() || d.CooldownSeconds == 0 {
@@ -131,8 +143,17 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 		return false
 	}
 	d := config.Technique(key)
+	if d.IsStrike() {
+		return g.performStrike(idx, d)
+	}
 	c := g.party.Members[idx]
-	tier := c.SkillTier(character.SkillTranslocation)
+	if (d.TargetsFoe() || d.TargetsHero()) && !g.techniquePick.chosen() {
+		if !automatic {
+			g.openTechniquePicker(c, d)
+		}
+		return false
+	}
+	tier := c.TechniqueTier()
 	tps := g.config.GetTPS()
 	cooldown := g.techniqueCooldown(c, d)
 	fxStart := len(g.buffFxAnims)
@@ -152,6 +173,8 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 			b.Clock.Arm(config.TierValue(d.Duration, tier), tps)
 			applyTechniqueBuff(&b, d, tier)
 			g.addCombatBuff(b)
+		default:
+			g.useSageTechnique(idx, c, d, tier)
 		}
 	}
 	cost := g.techniqueSPCost(c, d)
@@ -165,8 +188,9 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 	}
 	g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, mode, cost))
 	if !automatic && !d.IsStep() {
-		// Manual techniques spend the caster's action but never add a movement penalty.
-		if g.turnBasedMode && g.currentTurn == 0 && c.ActionsRemaining > 0 {
+		// Manual support spends the caster's action but never adds a movement
+		// penalty; an attack does.
+		if g.turnBasedMode && g.currentTurn == 0 && c.ActionsRemaining > 0 && !d.Attacks() {
 			g.partyPenaltyFreeActionsUsed++
 		}
 		g.commitHeroAction(idx, cooldown)
@@ -237,8 +261,12 @@ func (g *MMGame) quickenRecoveryPct(c *character.MMCharacter) int {
 // tickPartyClocks spends one tick of the party's clocks (status.DualClock) -
 // a frame per RT frame, a turn at each TB party turn: personal spell reuse and
 // effects, the autocast and auto-drink budgets, target marks, the Fold Step
-// anchor and reuse, monster catalysis marks and the Clock Tower gear.
+// anchor and reuse, monster catalysis marks and the Clock Tower gear; the
+// openings of foes that left the fight, and the studies, predictions and
+// notes on foes that are gone.
 func (g *MMGame) tickPartyClocks(turn bool) {
+	g.dropOpeningsOutOfFight()
+	g.dropLostFoeMarks()
 	g.tickRelicMarks(turn)
 	g.tickClockworkGear(turn)
 	g.spatialReuse.Tick(turn)
@@ -624,4 +652,73 @@ func (ih *InputHandler) tryExplicitSlottedStep() bool {
 		g.useTechnique(g.selectedChar, key, false, true)
 	}
 	return true
+}
+
+// techniqueTarget is the foe or hero a picker chose for a technique.
+type techniqueTarget struct {
+	foe  *monsterPkg.Monster3D
+	hero *character.MMCharacter
+}
+
+func (t techniqueTarget) chosen() bool { return t.foe != nil || t.hero != nil }
+
+// openTechniquePicker asks hero c for technique d's foe or hero; the choice
+// uses the technique (confirmTechniquePick), and nothing is paid before.
+func (g *MMGame) openTechniquePicker(c *character.MMCharacter, d *config.TechniqueDefinition) {
+	g.cancelTownPortalPicker()
+	g.townPortalPickerOpen, g.townPortalCaster, g.pickTechnique, g.townPortalScroll = true, c, d.Key, 0
+	g.menuOpen = false
+	if d.TargetsFoe() {
+		g.identifySelecting = true
+	} else {
+		g.allySpellSelecting = true
+	}
+}
+
+// pickedTechnique is the technique the open picker uses; nil for a spell's.
+func (g *MMGame) pickedTechnique() *config.TechniqueDefinition {
+	if g.pickTechnique == "" {
+		return nil
+	}
+	return config.Technique(g.pickTechnique)
+}
+
+// techniqueTargetRefusal is why technique d cannot take target ("" when it
+// can): a foe in sight within its reach, or a living hero - for notes, one
+// other than the hero who shares them.
+func (g *MMGame) techniqueTargetRefusal(c *character.MMCharacter, d *config.TechniqueDefinition, t techniqueTarget) string {
+	if d.TargetsFoe() {
+		if !partyFoe(t.foe) || !g.monsterInSight(t.foe, d.ReachTiles) {
+			return uitext.Text("technique.invalid_foe", config.NumberText(d.ReachTiles))
+		}
+		return ""
+	}
+	if t.hero == nil || !t.hero.IsLiving() || !g.isPartyMember(t.hero) {
+		return uitext.Text("technique.invalid_hero")
+	}
+	if d.Kind == config.TechniqueNotes && t.hero == c {
+		return uitext.Text("technique.notes_self")
+	}
+	return ""
+}
+
+// confirmTechniquePick uses the picker's technique on target for the
+// picker's hero; a refused choice keeps the picker open.
+func (g *MMGame) confirmTechniquePick(t techniqueTarget) {
+	d, c := g.pickedTechnique(), g.townPortalCaster
+	idx := g.combat.findCharacterIndex(c)
+	if d == nil || idx < 0 {
+		return
+	}
+	if reason := g.techniqueTargetRefusal(c, d, t); reason != "" {
+		g.AddCombatMessage(reason)
+		return
+	}
+	g.techniquePick = t
+	used := g.useTechnique(idx, d.Key, false, true)
+	g.techniquePick = techniqueTarget{}
+	if used {
+		g.cancelTownPortalPicker()
+		g.bumpModalContentRev()
+	}
 }

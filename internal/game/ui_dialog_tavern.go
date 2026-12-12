@@ -261,7 +261,7 @@ func (ih *InputHandler) handleTavernInput() {
 		return
 	}
 	if ih.keys.Consume(ebiten.KeyTab) {
-		g.switchDialogTab((g.dialogTab + 1) % len(tabs))
+		g.switchDialogTab(wrapIndex(g.dialogTab, 1, len(tabs)))
 		return
 	}
 	for i := 0; i < len(tabs) && i < 9; i++ {
@@ -283,11 +283,11 @@ func (ih *InputHandler) handleTavernInput() {
 		g.selectedChoice = 0
 	}
 	if ih.keys.Consume(ebiten.KeyUp) {
-		g.selectedChoice = (g.selectedChoice - 1 + len(choices)) % len(choices)
+		g.selectedChoice = wrapIndex(g.selectedChoice, -1, len(choices))
 		return
 	}
 	if ih.keys.Consume(ebiten.KeyDown) {
-		g.selectedChoice = (g.selectedChoice + 1) % len(choices)
+		g.selectedChoice = wrapIndex(g.selectedChoice, 1, len(choices))
 		return
 	}
 	if ih.keys.Consume(ebiten.KeyEnter) {
