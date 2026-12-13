@@ -38,6 +38,30 @@ func displaySliderRect(px, py, panelW, row int) pagerRect {
 	return r
 }
 
+// displayRowLines are each box's label and note.
+var displayRowLines = [displayBoxes][2]string{
+	displayRowSize:     {"Interface size", "Text and panels"},
+	displayRowFont:     {"Font", "Letters everywhere"},
+	displayRowProps:    {"3D props", "Off restores original sprites"},
+	displayRowFitTrees: {"Fit to tile", "Large objects scale down"},
+}
+
+// displaySettingsRowText is a box's lines, ending before its first control:
+// the size buttons and the font field start on the track, the toggles at the
+// row's right end.
+func displaySettingsRowText(px, py, panelW, inset, box int) settingsRowText {
+	band := displaySliderRect(px, py, panelW, box)
+	controlX := band.x1
+	switch box {
+	case displayRowProps:
+		controlX = displayPropsToggleRect(px, py, panelW).x
+	case displayRowFitTrees:
+		controlX = displayFitToggleRect(px, py, panelW, false).x
+	}
+	lines := displayRowLines[box]
+	return makeSettingsRowText(displaySelectionRect(px, py, panelW, inset, box), band, controlX, lines[0], lines[1])
+}
+
 func displaySelectionRect(px, py, panelW, inset, row int) pagerRect {
 	r := displaySliderRect(px, py, panelW, row)
 	return pagerRect{px + inset, r.y1 - 24, px + panelW - inset, r.y2 + 24}
@@ -101,7 +125,7 @@ func (ui *UISystem) drawSettingsCheckbox(screen *ebiten.Image, toggle layoutRect
 		uiStrokeLine(screen, float32(cx+4), float32(cy+9), float32(cx+8), float32(cy+13), 2, ink, true)
 		uiStrokeLine(screen, float32(cx+8), float32(cy+13), float32(cx+15), float32(cy+5), 2, ink, true)
 	}
-	drawUITextColored(screen, label, toggle.x+46, toggle.y+(toggle.h-uiTextCharHeight)/2, ink)
+	buttonText.draw(screen, label, toggle.x+46, toggle.y+(toggle.h-uiTextCharHeight)/2, ink)
 }
 
 func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, contentInset int) {
@@ -117,7 +141,6 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 		drawRectBorder(screen, box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, 1, border)
 	}
 	box := displaySelectionRect(px, py, panelW, contentInset, displayRowSize)
-	r := displaySliderRect(px, py, panelW, displayRowSize)
 
 	sizes := g.config.Display.InterfaceSizes
 	active := g.interfaceSizeKey()
@@ -136,8 +159,7 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 		}
 		drawFilledRect(screen, box.x1+12+i*11, box.y1+46-side, side-2, side, ink)
 	}
-	drawUITextColored(screen, "Interface size", box.x1+50, r.y1-6, color.RGBA{230, 213, 172, 255})
-	drawUITextColored(screen, "Text and panels", box.x1+50, r.y1+14, color.RGBA{156, 158, 158, 255})
+	displaySettingsRowText(px, py, panelW, contentInset, displayRowSize).draw(screen)
 	for i, size := range sizes {
 		b := displaySizeButtonRect(px, py, panelW, i, len(sizes))
 		chosen := size.Key == active
@@ -158,14 +180,13 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 	fontBox := displaySelectionRect(px, py, panelW, contentInset, displayRowFont)
 	fr := displaySliderRect(px, py, panelW, displayRowFont)
 	drawUITextColored(screen, "Aa", fontBox.x1+16, fr.y1+4, color.RGBA{209, 174, 93, 255})
-	drawUITextColored(screen, "Font", fontBox.x1+50, fr.y1-6, color.RGBA{230, 213, 172, 255})
-	drawUITextColored(screen, "Letters everywhere", fontBox.x1+50, fr.y1+14, color.RGBA{156, 158, 158, 255})
+	displaySettingsRowText(px, py, panelW, contentInset, displayRowFont).draw(screen)
 	field := displayFontFieldRect(px, py, panelW)
 	fonts := g.config.Display.Fonts
 	chosen := fonts[g.uiFontIndex()]
 	ui.drawButtonFrame(screen, field.x, field.y, field.w, field.h, g.fontListOpen)
-	drawUITextColored(screen, chosen.Label, field.x+12, field.y+(field.h-uiTextCharHeight)/2, color.RGBA{235, 221, 180, 255})
-	drawUITextColored(screen, "v", field.right()-12-uiTextWidth("v"), field.y+(field.h-uiTextCharHeight)/2, color.RGBA{177, 149, 89, 255})
+	buttonText.draw(screen, chosen.Label, field.x+12, field.y+(field.h-uiTextCharHeight)/2, color.RGBA{235, 221, 180, 255})
+	buttonText.draw(screen, "v", field.right()-12-uiTextWidth("v"), field.y+(field.h-uiTextCharHeight)/2, color.RGBA{177, 149, 89, 255})
 	ui.settingsClick(field, func() {
 		g.audioSettingsSelection = displayRowFont
 		g.fontListOpen = !g.fontListOpen
@@ -174,8 +195,7 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 	propBox := displaySelectionRect(px, py, panelW, contentInset, displayRowProps)
 	pr := displaySliderRect(px, py, panelW, displayRowProps)
 	drawUITextColored(screen, "3D", propBox.x1+12, pr.y1+4, gameplayInk.focus)
-	drawUITextColored(screen, "3D props", propBox.x1+50, pr.y1-6, gameplayInk.heading)
-	drawUITextColored(screen, "Off restores original sprites", propBox.x1+50, pr.y1+14, gameplayInk.muted)
+	displaySettingsRowText(px, py, panelW, contentInset, displayRowProps).draw(screen)
 	toggle := displayPropsToggleRect(px, py, panelW)
 	label := "OFF"
 	if g.props3DEnabled() {
@@ -193,8 +213,7 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 	fr2 := displaySliderRect(px, py, panelW, displayRowFitTrees)
 	drawRectBorder(screen, fitBox.x1+12, fr2.y1-1, 22, 22, 1, gameplayInk.focus)
 	drawFilledRect(screen, fitBox.x1+18, fr2.y1+7, 10, 13, gameplayInk.focus)
-	drawUITextColored(screen, "Fit to tile", fitBox.x1+50, fr2.y1-6, gameplayInk.heading)
-	drawUITextColored(screen, "Large objects scale down", fitBox.x1+50, fr2.y1+14, gameplayInk.muted)
+	displaySettingsRowText(px, py, panelW, contentInset, displayRowFitTrees).draw(screen)
 	for i, row := range []int{displayRowFitTrees, displayRowFitMonuments} {
 		monuments := row == displayRowFitMonuments
 		r := displayFitToggleRect(px, py, panelW, monuments)
@@ -233,7 +252,7 @@ func (ui *UISystem) drawFontList(screen *ebiten.Image, px, py, panelW int) {
 	first, last := displayFontItemRect(px, py, panelW, 0), displayFontItemRect(px, py, panelW, len(fonts)-1)
 	frame := layoutRect{first.x - 2, first.y - 2, first.w + 4, last.bottom() - first.y + 4}
 	drawFilledRect(screen, frame.x, frame.y, frame.w, frame.h, color.RGBA{16, 18, 21, 250})
-	drawRectBorder(screen, frame.x, frame.y, frame.w, frame.h, 1, color.RGBA{177, 149, 89, 255})
+	drawThinRail(screen, frame, ui.metal)
 	mx, my := pointerPosition()
 	for i, f := range fonts {
 		item := displayFontItemRect(px, py, panelW, i)

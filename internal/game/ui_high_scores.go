@@ -70,14 +70,15 @@ var highScorePartTones = [...]color.RGBA{
 
 // drawHighScoresOverlay is the High Scores screen, in game and on the title.
 func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	ui.discardLowerHoverText()
 	w, h := g.config.GetScreenWidth(), g.config.GetScreenHeight()
 	inGame := g.appScreen == AppScreenInGame
 	l := makeHighScoresLayout(w, h, !inGame)
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 170})
-	ui.drawThemeFrame(screen, frameGold, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
-	ui.drawCornerDecor(screen, frameGold, l.panel.x-8, l.panel.y-8, l.panel.w+16, l.panel.h+16, decorTopCorners)
+	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	ui.drawCornerDecor(screen, l.panel, decorTopCorners)
 	drawScaledMetalCenteredText(screen, "High Scores", l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
 	if inGame {
 		drawUITextColored(screen, clipUIText(highScoresHint+highScoresEscTip, l.title.w), l.title.x, l.footerY, gameplayInk.muted)
@@ -117,11 +118,12 @@ func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 // drawHighScoreRow is one run: its rank (a medal for the first three), the
 // party's name, the score, then level, play time and date.
 func (ui *UISystem) drawHighScoreRow(screen *ebiten.Image, r layoutRect, rank int, e highscore.Entry, chosen, hover bool) {
+	style := rowTextStyle(chosen || hover)
 	if chosen || hover {
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, true)
 	}
 	if chosen {
-		drawFilledRect(screen, r.x+3, r.y+3, r.w-6, r.h-6, gameplayInk.selected)
+		drawButtonSelection(screen, r)
 	}
 	badge := layoutRect{r.x + 8, r.y + (r.h-22)/2, 22, 22}
 	label := strconv.Itoa(rank + 1)
@@ -130,19 +132,19 @@ func (ui *UISystem) drawHighScoreRow(screen *ebiten.Image, r layoutRect, rank in
 		drawRectBorder(screen, badge.x, badge.y, badge.w, badge.h, 1, color.RGBA{30, 24, 16, 255})
 		drawCenteredTextWithShadow(screen, label, badge.x, badge.y, badge.w, badge.h, color.RGBA{30, 24, 16, 255})
 	} else {
-		drawCenteredTextWithShadow(screen, label, badge.x, badge.y, badge.w, badge.h, gameplayInk.muted)
+		style.centered(screen, label, badge.x, badge.y, badge.w, badge.h, gameplayInk.muted)
 	}
 	x, right := badge.right()+10, r.right()-10
 	y1 := r.y + (r.h-2*uiTextCharHeight-2)/2
 	score := groupedInt(int64(e.Score))
-	drawRightUIText(screen, score, right, y1, rarityGold)
+	style.right(screen, score, right, y1, rarityGold)
 	nameInk := gameplayInk.text
 	if chosen {
 		nameInk = gameplayInk.heading
 	}
-	drawUITextColored(screen, clipUIText(e.PlayerName, right-uiTextWidth(score)-12-x), x, y1, nameInk)
+	style.draw(screen, clipUIText(e.PlayerName, right-uiTextWidth(score)-12-x), x, y1, nameInk)
 	meta := fmt.Sprintf("Lv %d | %s | %s", e.AvgLevel, e.PlayTime, e.Date.Local().Format("2 Jan 2006"))
-	drawUITextColored(screen, clipUIText(meta, right-x), x, y1+uiTextCharHeight+2, gameplayInk.muted)
+	style.draw(screen, clipUIText(meta, right-x), x, y1+uiTextCharHeight+2, gameplayInk.muted)
 }
 
 // drawHighScoreDetail is the chosen run: who, the score and what earned it,
@@ -217,7 +219,7 @@ func (ui *UISystem) drawHighScoreDetail(screen *ebiten.Image, d layoutRect, rank
 			op.GeoM.Translate(float64(portrait.x), float64(portrait.y))
 			uiDrawImage(screen, img, op)
 		}
-		drawRectBorder(screen, portrait.x, portrait.y, portrait.w, portrait.h, 1, gameplayInk.edge)
+		ui.drawIconSlotTrim(screen, portrait.x, portrait.y, portrait.w, portrait.h)
 		textX := portrait.right() + 10
 		gearX := d.right() - highScoreGearCols*(highScoresGearSz+2) + 2
 		class := hero.Class

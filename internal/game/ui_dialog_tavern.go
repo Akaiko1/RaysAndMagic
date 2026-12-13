@@ -133,7 +133,7 @@ func (ui *UISystem) drawTavernDialog(screen *ebiten.Image, dialogX, dialogY, dia
 	ui.drawWrappedTextWithOverflow(screen, greeting, layout.greeting, 2, dialogueLineHeight)
 
 	area := tavernContentRect(dialogX, dialogY, dialogWidth, dialogHeight)
-	drawPortraitFrame(screen, area.x, area.y, area.w, area.h)
+	ui.drawPortraitFrame(screen, area.x, area.y, area.w, area.h)
 
 	tab := tabs[g.dialogTab]
 	switch tab.action {
@@ -195,16 +195,16 @@ func (ui *UISystem) drawTavernServices(screen *ebiten.Image, npc *character.NPC,
 			detail = uitext.Text("dialog.add_food_to_the_party_supplies", choice.Amount)
 			effect = uitext.Text("dialog.current_food", g.party.Food)
 		}
-		drawUITextColored(screen, title, card.x+14, card.y+16, color.RGBA{230, 205, 135, 255})
-		ui.drawWrappedTextWithOverflow(screen, detail, layoutRect{card.x + 14, card.y + 50, card.w - 28, 40}, 2, dialogueLineHeight)
-		drawUIText(screen, effect, card.x+14, card.y+104)
-		drawUIText(screen, uitext.Text("dialog.cost_gold", choice.Cost), card.x+14, card.y+132)
+		buttonText.draw(screen, title, card.x+14, card.y+16, color.RGBA{230, 205, 135, 255})
+		buttonText.wrapped(ui, screen, detail, layoutRect{card.x + 14, card.y + 50, card.w - 28, 40}, 2, dialogueLineHeight)
+		buttonText.draw(screen, effect, card.x+14, card.y+104, color.White)
+		buttonText.draw(screen, uitext.Text("dialog.cost_gold", choice.Cost), card.x+14, card.y+132, color.White)
 		if !affordable {
-			drawUITextColored(screen, uitext.Text("dialog.not_enough_gold"), card.x+14, card.y+152, color.RGBA{225, 105, 105, 255})
+			buttonText.draw(screen, uitext.Text("dialog.not_enough_gold"), card.x+14, card.y+152, color.RGBA{225, 105, 105, 255})
 		} else if g.selectedChoice == i {
-			drawUITextColored(screen, "Selected", card.x+14, card.y+152, color.RGBA{235, 195, 95, 255})
+			buttonText.draw(screen, "Selected", card.x+14, card.y+152, color.RGBA{235, 195, 95, 255})
 		} else {
-			drawUITextColored(screen, uitext.Text("dialog.click_to_select"), card.x+14, card.y+152, color.RGBA{125, 205, 135, 255})
+			buttonText.draw(screen, uitext.Text("dialog.click_to_select"), card.x+14, card.y+152, color.RGBA{125, 205, 135, 255})
 		}
 		ui.onClick(card, true, func() {
 			g.selectedChoice = i
@@ -223,7 +223,7 @@ func (ui *UISystem) drawTavernServices(screen *ebiten.Image, npc *character.NPC,
 	if selected.Action == "buy_food" {
 		label = uitext.Text("dialog.confirm_rations_gold", selected.Cost)
 	}
-	drawCenteredUIText(screen, label, confirm.x+10, confirm.y, confirm.w-20, confirm.h)
+	buttonText.centered(screen, label, confirm.x+10, confirm.y, confirm.w-20, confirm.h, color.White)
 	ui.onClick(confirm, affordable, func() {
 		g.pendingTavernAction = selected
 	})

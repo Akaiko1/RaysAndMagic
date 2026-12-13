@@ -224,12 +224,11 @@ func (ui *UISystem) drawCollectionScreen(screen *ebiten.Image) {
 	interactive := ui.topModalLayer() == modalLayerCollection
 
 	drawFilledRect(screen, 0, 0, uiBounds(screen).Dx(), viewportBottom, color.RGBA{5, 7, 12, 205})
-	ui.drawPatternFrame(screen, "menu_panel_frame", L.panel.x, L.panel.y, L.panel.w, L.panel.h, menuPanelFrameSlice)
-	ui.drawCornerDecor(screen, frameGold, L.panel.x-8, L.panel.y-8, L.panel.w+16, L.panel.h+16, decorBottomCorners)
+	ui.drawThemeFrame(screen, L.panel.x, L.panel.y, L.panel.w, L.panel.h)
+	ui.drawCornerDecor(screen, L.panel, decorBottomCorners)
 	for i, label := range [2]string{uitext.Text("collection.tab_showcase"), uitext.Text("collection.tab_binder")} {
 		tab := L.tabs[i]
-		ui.drawButtonFrame(screen, tab.x, tab.y, tab.w, tab.h, g.collectionTab == i)
-		drawCenteredUIText(screen, label, tab.x, tab.y, tab.w, tab.h)
+		ui.drawMenuButton(screen, label, tab.x, tab.y, tab.w, tab.h, g.collectionTab == i)
 		ui.onClick(tab, interactive, func() {
 			if g.collectionTab != i {
 				g.setCollectionTab(i)
@@ -263,7 +262,7 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 
 	// The cabinet, and the velvet case under its glass with a brass trim.
 	ui.drawCollectionSurface(screen, L.page, collectionSurface{mode: collectionModeCabinet, page: L.page})
-	drawRectBorder(screen, L.page.x, L.page.y, L.page.w, L.page.h, 1, color.RGBA{120, 92, 50, 255})
+	drawThinRail(screen, L.page, ui.metal)
 	ui.drawCollectionHeader(screen, L.page, uitext.Text("collection.tab_showcase"),
 		uitext.Text("collection.progress_showcase", len(g.stash.Collection), len(keys)), uitext.Text("collection.about_showcase", stash.ShowcaseCopies))
 
@@ -272,7 +271,7 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 	clip := uiClip(screen, clipRect)
 	scroll := float32(g.collectionScroll)
 	ui.drawCollectionSurface(clip, glass, collectionSurface{mode: collectionModeBed, page: glass, scroll: scroll})
-	drawRectBorder(screen, glass.x-1, glass.y-1, glass.w+2, glass.h+2, 1, color.RGBA{150, 116, 62, 255})
+	drawThinRail(screen, layoutRect{glass.x - 1, glass.y - 1, glass.w + 2, glass.h + 2}, ui.metal)
 	mx, my := uiCursorPosition()
 	onPage := isMouseHoveringBox(mx, my, clipRect.Min.X, clipRect.Min.Y, clipRect.Max.X, clipRect.Max.Y)
 	accent := rarityRGBA("legendary")
@@ -341,7 +340,7 @@ func (ui *UISystem) drawBinderPage(screen *ebiten.Image, L collectionLayout, int
 		copies += len(page)
 	}
 	drawFilledRect(screen, L.page.x, L.page.y, L.page.w, L.page.h, color.RGBA{16, 16, 19, 240})
-	drawRectBorder(screen, L.page.x, L.page.y, L.page.w, L.page.h, 1, gameplayInk.edge)
+	drawThinRail(screen, L.page, ui.metal)
 	ui.drawCollectionHeader(screen, L.page, uitext.Text("collection.tab_binder"),
 		uitext.Text("collection.progress_binder", len(g.stash.Album), len(keys), copies), uitext.Text("collection.about_binder", stash.AlbumCopies))
 	// The open binder: its cover, the sleeve pages with their welds and ring
@@ -439,7 +438,7 @@ func (ui *UISystem) queueCollectionTooltip(key string, held items.Item, filled b
 func (ui *UISystem) drawCollectionBag(screen *ebiten.Image, L collectionLayout, binder, interactive bool) {
 	g := ui.game
 	drawFilledRect(screen, L.side.x, L.side.y, L.side.w, L.side.h, color.RGBA{14, 13, 13, 225})
-	drawRectBorder(screen, L.side.x, L.side.y, L.side.w, L.side.h, 1, gameplayInk.edge)
+	drawThinRail(screen, L.side, ui.metal)
 	drawCenteredUIText(screen, uitext.Text("collection.bag"), L.side.x, L.side.y+10, L.side.w, 16)
 	ui.collectionBag = ui.collectionBag[:0]
 	for i, it := range g.party.Inventory {
@@ -470,7 +469,7 @@ func (ui *UISystem) drawCollectionBag(screen *ebiten.Image, L collectionLayout, 
 		y := L.bagGrid.y + slot/collectionBagCols*(collectionBagCell+collectionBagGap)
 		cell := layoutRect{x, y, collectionBagCell, collectionBagCell}
 		full := g.collectionPlaceFull(key, binder)
-		ui.drawThemeFrame(screen, frameGold, x, y, collectionBagCell, collectionBagCell)
+		ui.drawPortraitFrame(screen, x, y, collectionBagCell, collectionBagCell)
 		ui.drawInventoryItemIcon(screen, it, x+2, y+2, collectionBagCell-4, collectionBagCell-4, 0, !full)
 		if isMouseHoveringBox(mx, my, x, y, cell.right(), cell.bottom()) {
 			drawRectBorder(screen, x-2, y-2, collectionBagCell+4, collectionBagCell+4, 2, color.RGBA{120, 200, 120, 220})
@@ -561,7 +560,7 @@ func (ui *UISystem) drawCollectionPlace(dst *ebiten.Image, r layoutRect, art ite
 	}
 	icon := ui.game.sprites.GetSprite(name)
 	if icon == nil {
-		drawRectBorder(dst, r.x, r.y, r.w, r.h, 1, gameplayInk.edge)
+		ui.drawSlotTrim(dst, r)
 		return
 	}
 	b := icon.Bounds()

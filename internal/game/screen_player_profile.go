@@ -17,22 +17,17 @@ var profileGold = color.RGBA{226, 197, 131, 255}
 var profileMuted = color.RGBA{164, 164, 175, 255}
 var profileGreen = color.RGBA{131, 194, 137, 255}
 
-// The existing nine-sliced menu frame supplies the measured outer inset. All
-// children share this rectangle; responsive layouts do not stretch frame art.
+// Children keep the original content inset, independent of the metal.
 func profilePanelRect(w, h int) layoutRect {
 	pw, ph := min(w-32, 1320), min(h-32, 840)
 	return centeredRect(w, h, pw, ph)
 }
 
-// Profile card rectangles include their frame, unlike drawRectBorder's
-// content rectangles. Inset the content once so every card edge stays inside
-// the viewport when its own rectangle touches the clip boundary.
 func (ui *UISystem) drawProfileCard(dst *ebiten.Image, r layoutRect, highlighted bool) {
-	style := frameSilver
+	ui.drawInsetPanel(dst, cardFrame, r)
 	if highlighted {
-		style = frameGold
+		drawButtonSelection(dst, r)
 	}
-	ui.drawThemeFrame(dst, style, r.x, r.y, r.w, r.h)
 }
 
 func (ui *UISystem) profileButton(screen *ebiten.Image, label string, r layoutRect, enabled bool, action func()) {
@@ -129,13 +124,14 @@ func (g *MMGame) updateAchievementsKeys(pressed func(ebiten.Key) bool) {
 }
 
 func (ui *UISystem) drawAchievementsScreen(screen *ebiten.Image, w, h int) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	defs := config.GetAchievements()
 	l := makeProfileAchievementsLayout(w, h, len(defs))
 	r := l.panel
-	ui.drawThemeFrame(screen, frameGold, r.x, r.y, r.w, r.h)
-	ui.drawPanelInlay(screen, frameGold, r.x+r.w/2, r.y)
-	ui.drawCornerDecor(screen, frameGold, r.x-8, r.y-8, r.w+16, r.h+16, decorAllCorners)
+	ui.drawThemeFrame(screen, r.x, r.y, r.w, r.h)
+	ui.drawTopInlay(screen, r, lozengeInlay)
+	ui.drawCornerDecor(screen, r, decorAllCorners)
 	x, y := l.body.x, r.y+menuFrameInset
 	unlockedCount := 0
 	for _, def := range defs {
@@ -352,14 +348,15 @@ func (g *MMGame) updatePlayerStatisticsKeys(pressed func(ebiten.Key) bool) {
 }
 
 func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	g.statisticsTab = max(0, min(g.statisticsTab, len(profilePages)-1))
 	spec := profilePages[g.statisticsTab]
 	l := makeProfileStatsLayout(w, h, spec)
 	r := l.panel
-	ui.drawThemeFrame(screen, frameGold, r.x, r.y, r.w, r.h)
-	ui.drawCornerDecor(screen, frameGold, r.x-8, r.y-8, r.w+16, r.h+16, decorAllCorners)
-	ui.drawPanelInlay(screen, frameGold, r.x+r.w/2, r.y)
+	ui.drawThemeFrame(screen, r.x, r.y, r.w, r.h)
+	ui.drawCornerDecor(screen, r, decorAllCorners)
+	ui.drawTopInlay(screen, r, roundInlay)
 	x, y, iw := r.x+menuFrameInset, r.y+menuFrameInset, r.w-2*menuFrameInset
 	drawScaledMetalCenteredTextAlpha(screen, "PLAYER STATISTICS", r.x+r.w/2, y+10, 2, profileGold, 1)
 	for i, page := range profilePages {

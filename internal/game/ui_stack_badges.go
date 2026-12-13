@@ -329,7 +329,7 @@ func sealNumeral(n int, plus bool) *ebiten.Image {
 	if plus {
 		text = "+" + text
 	}
-	label := outlinedLabelImageIn(uiGlyphs(), text, itemCountMetal)
+	label := normalText.imageIn(uiGlyphs(), text, itemCountMetal)
 	top, bottom := sealNumeralRows()
 	b := label.Bounds()
 	img := label.SubImage(image.Rect(b.Min.X, b.Min.Y+top, b.Max.X, b.Min.Y+bottom)).(*ebiten.Image)
@@ -382,7 +382,7 @@ func stackTag(n int) *ebiten.Image {
 	ensureUITextScratch(w, stackTagGlyphH)
 	uiTextScratch.Fill(color.RGBA{})
 	uiTextScratch.SubImage(mask.Rect).(*ebiten.Image).WritePixels(mask.Pix)
-	img := outlineScratchGlyphs(w, stackTagGlyphH, itemCountMetal)
+	img := normalText.outlineScratchGlyphs(w, stackTagGlyphH, itemCountMetal)
 	stackTags[n] = img
 	return img
 }

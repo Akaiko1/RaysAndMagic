@@ -193,7 +193,10 @@ func tooltipLayoutRows(rows character.CardRows, hasIcon bool, width, spacing int
 
 func drawTooltipLayout(screen *ebiten.Image, rows character.CardRows, colors []color.Color, plate, title color.Color, icon string, x, y int, layout tooltipGeometry, sprites *graphics.SpriteManager) {
 	accent := tooltipAccent(plate)
-	drawFilledRect(screen, x, y, layout.w, layout.h, color.RGBA{30, 30, 60, 255})
+	drawFilledRect(screen, x, y, layout.w, layout.h, interfacePanelFill)
+	if layout.w > 2 && layout.h > 2 {
+		drawThinRail(screen, layoutRect{x, y, layout.w, layout.h}, frameSilver)
+	}
 	if icon != "" && sprites != nil {
 		drawImageScaled(screen, sprites.GetSprite(icon), x+layout.w-tooltipIconSize-6, y+6, tooltipIconSize, tooltipIconSize)
 	}
@@ -211,7 +214,7 @@ func drawTooltipLayout(screen *ebiten.Image, rows character.CardRows, colors []c
 				textColor = title
 			}
 		} else if kind == character.CardRowSection {
-			drawFilledRect(screen, x+row.x-2, y+row.y-1, row.w+2, layout.lineHeight, color.RGBA{48, 49, 76, 255})
+			drawFilledRect(screen, x+row.x-2, y+row.y-1, row.w+2, layout.lineHeight, color.RGBA{27, 38, 57, 255})
 		}
 		if layout.tinted == nil || layout.tinted[i] == nil {
 			drawUITextColored(screen, row.text, x+row.x, y+row.y, textColor)

@@ -87,3 +87,7 @@ These are original project soundtrack files supplied by the project owner.
 The shipped versions have boundary silence removed, are level-matched around
 -14 LUFS, and are encoded as 48 kHz stereo Ogg Vorbis. The source WAV files are
 kept outside the game asset tree and remain unchanged.
+
+The main menu theme, [The Road at Daybreak](https://suno.com/song/7d9ef36e-0d7b-4715-8c26-ddbcb73354b2),
+was generated with Suno for Rays and Magic. The stereo WAV was mastered for
+the game and encoded as `music/main_menu.ogg`.

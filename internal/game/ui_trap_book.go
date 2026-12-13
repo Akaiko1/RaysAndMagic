@@ -21,7 +21,7 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 	bl := computeBookLayout(content, currentChar.QuickRows())
 
 	drawCenteredUIText(screen, fmt.Sprintf("%s - Trap Book", currentChar.Name), bl.header.x, bl.header.y, bl.header.w, bl.header.h)
-	drawImageScaled(screen, ui.game.sprites.GetSprite("trap_recipe_book_open"), bl.bookX, bl.bookY, bl.bookW, bl.bookH)
+	ui.drawOpenBook(screen, bl, "trap_recipe_book_open")
 
 	keys := availableTraps(currentChar)
 	if len(keys) == 0 {
@@ -60,9 +60,10 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 			ui.game.selectedTrap = i
 		}, func() { equipTrap(currentChar, key) })
 		ui.quickTrapCardDragSource(key, cardX, cardY, bl.cardW, bl.cardH)
-		ui.drawTrapCard(screen, cardX, cardY, bl.cardW, bl.cardH, bl.iconSize, key, def, currentChar, i == ui.game.selectedTrap)
+		hovered := mouseX >= cardX && mouseX < cardX+bl.cardW && mouseY >= cardY && mouseY < cardY+bl.cardH
+		ui.drawTrapCard(screen, cardX, cardY, bl.cardW, bl.iconSize, key, def, currentChar, i == ui.game.selectedTrap, hovered)
 
-		if mouseX >= cardX && mouseX < cardX+bl.cardW && mouseY >= cardY && mouseY < cardY+bl.cardH {
+		if hovered {
 			tooltip = trapTooltipRows(key, def, currentChar, ui.game.combat)
 			tooltipIcon = def.Icon
 			tooltipX, tooltipY = mouseX+16, mouseY+8
@@ -81,17 +82,14 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 
 // drawTrapCard renders one trap entry: icon, name, SP/level row. The browse
 // selection and quick-slot marker use the same icon treatment as spells.
-func (ui *UISystem) drawTrapCard(screen *ebiten.Image, x, y, w, h, iconSize int, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected bool) {
-	iconX := x + (w-iconSize)/2
-	iconY := y + 6
-	ui.drawIconOrInitials(screen, def.Icon, def.Name, iconX, iconY, iconSize, color.RGBA{42, 32, 45, 255}, color.RGBA{})
-
+func (ui *UISystem) drawTrapCard(screen *ebiten.Image, x, y, w, iconSize int, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected, hovered bool) {
 	cost := char.MeditatedSPCost(def.SPCost)
-	// The selection glow extends below the icon; labels draw over it.
 	armed, equipped := equippedTrapKey(char)
-	drawBookEntryState(screen, layoutRect{iconX, iconY, iconSize, iconSize},
-		selected, equipped && armed == key, char.Level < def.Level, char.SpellPoints >= cost, SchoolColor(def.Element))
-
+	ui.drawBookIcon(screen, def.Icon, def.Name, x, y, w, iconSize, color.RGBA{}, bookIconState{
+		selected: selected, hovered: hovered, tint: SchoolColor(def.Element),
+		equipped: equipped && armed == key, locked: char.Level < def.Level,
+		affordable: char.SpellPoints >= cost,
+	})
 	nameY := y + iconSize + 8
 	drawCenteredUIText(screen, def.Name, x+4, nameY, w-8, uiTextCharHeight)
 	drawCenteredUIText(screen, fmt.Sprintf("SP %d  Lv %d", cost, def.Level), x+4, nameY+uiTextCharHeight+2, w-8, uiTextCharHeight)

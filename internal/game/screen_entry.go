@@ -44,16 +44,17 @@ const (
 	entryCompactTopGap  = 12
 	entryCompactBtnGap  = 8
 
-	entryLogoW        = 460
-	entryLogoH        = 140
-	entryButtonW      = 280
-	entryButtonH      = 52
-	entryButtonGap    = 16
-	entryButtonTopGap = 40
-	entryButtonMinH   = 32
+	entryWorldBackdrop = "theme_background_world"
+	entryLogoW         = 460
+	entryLogoH         = 140
+	entryButtonW       = 280
+	entryButtonH       = 52
+	entryButtonGap     = 16
+	entryButtonTopGap  = 40
+	entryButtonMinH    = 32
 	// The gold frame and its corner decor reach this far past the button stack.
 	entryButtonFramePad = 20
-	entryButtonDecorPad = 28
+	entryButtonDecorPad = 28 // reserved space around the stack, including trim
 )
 
 // MinimumWindowSize keeps the full root menu usable and grows automatically
@@ -235,7 +236,10 @@ func (ui *UISystem) drawEntryMenuScreen(screen *ebiten.Image) {
 	w := g.config.GetScreenWidth()
 	h := g.config.GetScreenHeight()
 
-	ui.drawScreenBackdrop(screen, w, h, "screen_title_bg")
+	plate := ui.drawScreenBackdrop(screen, w, h, entryWorldBackdrop)
+	if plate.w > 0 {
+		ui.drawEntryScenery(screen, plate)
+	}
 
 	switch g.entryMenuMode {
 	case EntryMenuRoot:
@@ -261,15 +265,25 @@ func (ui *UISystem) drawEntryMenuRoot(screen *ebiten.Image, w, h int) {
 
 	// Logo / title.
 	if g.sprites.HasSprite("title_logo") {
-		drawImageScaled(screen, g.sprites.GetSprite("title_logo"), layout.logoX, layout.logoY, layout.logoW, layout.logoH)
+		// Fit the painting inside the existing logo slot. The art's aspect
+		// ratio must never move the buttons or change the compact breakpoint.
+		logo := g.sprites.GetSprite("title_logo")
+		if logo != nil {
+			b := logo.Bounds()
+			scale := math.Min(float64(layout.logoW)/float64(b.Dx()), float64(layout.logoH)/float64(b.Dy()))
+			lw, lh := int(math.Round(float64(b.Dx())*scale)), int(math.Round(float64(b.Dy())*scale))
+			drawImageScaled(screen, logo, (w-lw)/2, layout.logoY+(layout.logoH-lh)/2, lw, lh)
+		}
 	} else {
 		ui.drawBigCenteredText(screen, "RAYS AND MAGIC", w/2, layout.logoY+layout.logoH/2-14, color.RGBA{230, 220, 180, 255})
 	}
 
 	stackH := len(entryButtons())*layout.buttonH + (len(entryButtons())-1)*layout.buttonGap
-	fp, dp := entryButtonFramePad, entryButtonDecorPad
-	ui.drawThemeFrame(screen, frameGold, layout.buttonX-fp, layout.buttonStartY-fp, layout.buttonW+2*fp, stackH+2*fp)
-	ui.drawCornerDecor(screen, frameGold, layout.buttonX-dp, layout.buttonStartY-dp, layout.buttonW+2*dp, stackH+2*dp, decorAllCorners)
+	fp := entryButtonFramePad
+	frame := layoutRect{layout.buttonX - fp, layout.buttonStartY - fp, layout.buttonW + 2*fp, stackH + 2*fp}
+	ui.drawFrameArt(screen, ui.metal, panelFrame, frame, ebiten.ColorScale{})
+	ui.drawCornerDecor(screen, frame, decorAllCorners)
+	ui.drawBottomInlay(screen, frame)
 
 	// Vertical stack of buttons, centered.
 	mouseX, mouseY := uiCursorPosition()
@@ -288,9 +302,12 @@ func entryLoadPanelRect(screenW, screenH int) layoutRect {
 // drawEntryLoadList is the title screen's Load page: the shared save list in
 // the title's own frame, a click loads a row, and Back returns to the root.
 func (ui *UISystem) drawEntryLoadList(screen *ebiten.Image, w, h int) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	l := entrySaveListLayout(w, h)
-	ui.drawPanel(screen, "menu_panel_wide", l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	ui.drawCornerDecor(screen, l.panel, decorTopCorners)
+	ui.drawTopInlay(screen, l.panel, lozengeInlay)
 	mouseX, mouseY := uiCursorPosition()
 	// Only a row a click would load takes the hover frame.
 	hovered := l.rowAt(mouseX, mouseY)
@@ -314,22 +331,20 @@ func (ui *UISystem) drawEntryLoadList(screen *ebiten.Image, w, h int) {
 // Shared menu-screen drawing helpers (also used by the party-creation screen).
 // ---------------------------------------------------------------------------
 
-// drawScreenBackdrop fills the screen with a named background sprite when one
-// exists, otherwise a dark vertical-ish gradient placeholder.
-func (ui *UISystem) drawScreenBackdrop(screen *ebiten.Image, w, h int, spriteKey string) {
-	switch spriteKey {
-	case "screen_title_bg":
-		spriteKey = "theme_background_world"
-	case "screen_party_create_bg":
-		spriteKey = "theme_background_hall"
-	}
-	if spriteKey != "" && ui.game.sprites.HasSprite(spriteKey) {
-		src := ui.game.sprites.GetSprite(spriteKey)
-		b := src.Bounds()
-		scale := math.Max(float64(w)/float64(b.Dx()), float64(h)/float64(b.Dy()))
-		dw, dh := int(math.Ceil(float64(b.Dx())*scale)), int(math.Ceil(float64(b.Dy())*scale))
-		drawImageScaled(screen, src, (w-dw)/2, (h-dh)/2, dw, dh)
-		return
+func drawBackdropImage(screen, src *ebiten.Image, w, h int) layoutRect {
+	b := src.Bounds()
+	scale := math.Max(float64(w)/float64(b.Dx()), float64(h)/float64(b.Dy()))
+	dw, dh := int(math.Ceil(float64(b.Dx())*scale)), int(math.Ceil(float64(b.Dy())*scale))
+	plate := layoutRect{(w - dw) / 2, (h - dh) / 2, dw, dh}
+	drawImageScaled(screen, src, plate.x, plate.y, plate.w, plate.h)
+	return plate
+}
+
+func (ui *UISystem) drawScreenBackdrop(screen *ebiten.Image, w, h int, spriteKey string) layoutRect {
+	if ui.game.sprites.HasSprite(spriteKey) {
+		if src := ui.game.sprites.GetSprite(spriteKey); src != nil {
+			return drawBackdropImage(screen, src, w, h)
+		}
 	}
 	// Placeholder gradient: a few horizontal bands from deep blue to near-black.
 	bands := 8
@@ -343,39 +358,20 @@ func (ui *UISystem) drawScreenBackdrop(screen *ebiten.Image, w, h int, spriteKey
 		}
 		drawFilledRect(screen, 0, i*h/bands, w, h/bands+1, c)
 	}
+	return layoutRect{}
 }
 
-// drawPanel draws an ornate framed panel using a 9-sliced sprite when present
-// (corners kept crisp; periodic pattern art tiles, painted art stretches), else
-// a procedural dark rect + border. frameKey "" forces the procedural look.
-func (ui *UISystem) drawPanel(screen *ebiten.Image, frameKey string, x, y, w, h int) {
-	if _, themed := interfaceFrameStyle(frameKey); themed {
-		ui.drawPatternFrame(screen, frameKey, x, y, w, h, menuFrameSlice)
-		return
-	}
-	if frameKey != "" && ui.game.sprites.HasSprite(frameKey) {
-		ui.drawPatternFrame(screen, frameKey, x, y, w, h, menuFrameSlice)
-		return
-	}
-	drawFilledRect(screen, x, y, w, h, color.RGBA{20, 20, 40, 235})
-	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{100, 100, 160, 255})
-}
-
-// menuFrameSlice is the corner size (source px) for 9-slicing the ornate menu
-// frames so their gold corners don't stretch. menuFrameInset is how far panel
-// CONTENT must sit inside the frame so it clears the decorative gold border.
+// Content keeps the original clearance from the menu edges.
 const (
-	menuFrameSlice  = 34
-	menuFrameInset  = 44 // must exceed menuFrameSlice so content clears the gold corner band
+	menuFrameInset  = 44
 	menuBackButtonW = 110
 	menuBackButtonH = 30
 )
 
-// drawButtonHoverGlow draws a soft warm halo just OUTSIDE the button edge - a
 // drawMenuButton uses one resizable face; labels and hitboxes stay in code.
 func (ui *UISystem) drawMenuButton(screen *ebiten.Image, label string, x, y, w, h int, hover bool) {
 	ui.drawButtonFrame(screen, x, y, w, h, hover)
-	drawCenteredUIText(screen, label, x, y, w, h)
+	buttonText.centered(screen, label, x, y, w, h, color.White)
 }
 
 // drawBigCenteredText draws a label horizontally centered at cx.

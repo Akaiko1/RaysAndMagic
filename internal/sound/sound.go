@@ -57,10 +57,11 @@ type MusicDefinition struct {
 	DuckAttackMS    int                             `yaml:"duck_attack_ms"`
 	DuckReleaseMS   int                             `yaml:"duck_release_ms"`
 	BossTrack       string                          `yaml:"boss_track"`
+	MenuTrack       string                          `yaml:"menu_track"`
 	Tracks          map[string]MusicTrackDefinition `yaml:"tracks"`
 }
 
-// MusicTrackDefinition maps one streamed music file to one or more biomes.
+// MusicTrackDefinition describes a streamed track for a scene or a set of biomes.
 // The optional loop window skips an authored intro on repeats (loop_start_ms)
 // and an authored outro (loop_end_ms, where the loop crossfade ends).
 type MusicTrackDefinition struct {
@@ -315,6 +316,19 @@ func validateCatalog(catalog *Catalog) error {
 	if err := validateCatalogSchoolKeys(catalog); err != nil {
 		return err
 	}
+	music := &catalog.Music
+	music.BossTrack = strings.TrimSpace(music.BossTrack)
+	music.MenuTrack = strings.TrimSpace(music.MenuTrack)
+	for _, ref := range []struct{ field, key string }{
+		{"boss_track", music.BossTrack}, {"menu_track", music.MenuTrack},
+	} {
+		if _, ok := music.Tracks[ref.key]; ref.key != "" && !ok {
+			return fmt.Errorf("music %s references unknown track %q", ref.field, ref.key)
+		}
+	}
+	if music.MenuTrack != "" && music.MenuTrack == music.BossTrack {
+		return fmt.Errorf("music menu_track and boss_track must be distinct")
+	}
 	if len(catalog.Music.Tracks) > 0 {
 		if _, ok := catalog.Buses["music"]; !ok {
 			return fmt.Errorf("sound catalog with music tracks must define the music bus")
@@ -325,12 +339,7 @@ func validateCatalog(catalog *Catalog) error {
 		if catalog.Music.LoopCrossfadeMS <= 0 {
 			return fmt.Errorf("music loop_crossfade_ms must be > 0")
 		}
-		bossTrack := strings.TrimSpace(catalog.Music.BossTrack)
-		catalog.Music.BossTrack = bossTrack
-		if bossTrack != "" {
-			if _, ok := catalog.Music.Tracks[bossTrack]; !ok {
-				return fmt.Errorf("music boss_track references unknown track %q", bossTrack)
-			}
+		if music.BossTrack != "" {
 			if catalog.Music.BossCrossfadeMS <= 0 {
 				return fmt.Errorf("music boss_crossfade_ms must be > 0 when boss_track is set")
 			}
@@ -355,10 +364,11 @@ func validateCatalog(catalog *Catalog) error {
 			if def.LoopStartMS < 0 || def.LoopEndMS < 0 {
 				return fmt.Errorf("music %q loop_start_ms and loop_end_ms must be >= 0", key)
 			}
-			if key == bossTrack && len(def.Biomes) > 0 {
-				return fmt.Errorf("boss music %q must not define biomes", key)
+			sceneTrack := key == music.BossTrack || key == music.MenuTrack
+			if sceneTrack && len(def.Biomes) > 0 {
+				return fmt.Errorf("scene music %q must not define biomes", key)
 			}
-			if key != bossTrack && len(def.Biomes) == 0 {
+			if !sceneTrack && len(def.Biomes) == 0 {
 				return fmt.Errorf("music %q must define at least one biome", key)
 			}
 			for i, rawBiome := range def.Biomes {
@@ -1180,12 +1190,19 @@ func (m *Manager) pickVariantLocked(key string, count int) int {
 	return pick
 }
 
-// SetMusicState atomically selects the location or boss-combat track; an
-// unassigned biome fades music to silence. Boss
-// music starts fresh for a new encounter; a voice that is still fading out is
-// reused so a momentary aggro transition does not restart it. Location tracks
-// resume from their saved positions after the boss fight ends.
-func (m *Manager) SetMusicState(biome string, bossCombat bool) {
+// MusicScene selects which part of the soundtrack owns playback.
+type MusicScene uint8
+
+const (
+	MusicLocation MusicScene = iota
+	MusicBoss
+	MusicMainMenu
+)
+
+// SetMusicState resumes location music or starts a new menu or boss theme.
+// A voice still fading out is reused on a quick return. An unassigned
+// location or menu fades to silence.
+func (m *Manager) SetMusicState(biome string, scene MusicScene) {
 	if m == nil {
 		return
 	}
@@ -1197,7 +1214,11 @@ func (m *Manager) SetMusicState(biome string, bossCombat bool) {
 	trackKey := m.musicBiome[strings.ToLower(strings.TrimSpace(biome))]
 	fadeDuration := time.Duration(m.catalog.Music.CrossfadeMS) * time.Millisecond
 	startMode := musicStartResume
-	if bossCombat && m.catalog.Music.BossTrack != "" {
+	switch {
+	case scene == MusicMainMenu:
+		trackKey = m.catalog.Music.MenuTrack
+		startMode = musicStartFresh
+	case scene == MusicBoss && m.catalog.Music.BossTrack != "":
 		trackKey = m.catalog.Music.BossTrack
 		fadeDuration = time.Duration(m.catalog.Music.BossCrossfadeMS) * time.Millisecond
 		startMode = musicStartFresh

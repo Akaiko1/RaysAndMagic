@@ -9,16 +9,18 @@ import (
 )
 
 func TestSmallUIResourcesAvoidLoadingBarrier(t *testing.T) {
+	const smallUI = "hud_mode_rt"
 	for _, tc := range []struct {
 		name, source                           string
 		rendering, world, exhausted, wantPause bool
 	}{
-		{"small_ui", "party_member_panel", true, false, false, false},
+		{"small_ui", smallUI, true, false, false, false},
 		{"missing_ui", "missing_ui_policy_fixture", true, false, false, false},
+		{"large_party_panel", "party_member_panel", true, false, false, true},
 		{"large_ui", "inventory_grid_panel", true, false, false, true},
-		{"frame_budget", "party_member_panel", true, false, true, true},
-		{"world_draw", "party_member_panel", true, true, false, true},
-		{"update", "party_member_panel", false, false, false, true},
+		{"frame_budget", smallUI, true, false, true, true},
+		{"world_draw", smallUI, true, true, false, true},
+		{"update", smallUI, false, false, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gl := loadingFixture(t)

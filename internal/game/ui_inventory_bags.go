@@ -14,7 +14,7 @@ import (
 func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.MMCharacter, grid, pager layoutRect, page *int) {
 	g := ui.game
 	hero := g.party.Members[g.selectedChar]
-	drawImageScaled(screen, g.sprites.GetSprite("inventory_grid_panel"), grid.x, grid.y, grid.w, grid.h)
+	ui.drawSurface(screen, "inventory_grid_panel", panelFrame, grid, ebiten.ColorScale{})
 	selected, _ := ui.inventoryFilterState(owner)
 	view := g.inventoryViewIndices(*selected, owner)
 	totalPages := pageCount(len(view), len(inventoryGridSlots))
@@ -23,13 +23,15 @@ func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.
 	mx, my := pointerPosition()
 	for slot := range inventoryGridSlots {
 		idx := inventoryCellIndex(view, *page, len(inventoryGridSlots), slot)
+		icon := inventoryGridRecess(grid, slot)
+		ui.drawIconSlotTrim(screen, icon.x, icon.y, icon.w, icon.h)
 		cell := inventoryGridCell(grid, slot)
 		x, y, w, h := cell.x, cell.y, cell.w, cell.h
 		hover := isMouseHoveringBox(mx, my, x, y, x+w, y+h)
 		if idx < 0 || idx >= len(bag.Items()) {
 			if !ui.inventoryContextOpen {
 				if g.drag.active && hover {
-					drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{210, 170, 80, 230})
+					drawInventorySlotHighlight(screen, icon, true)
 				}
 				ui.inventoryEmptyDropZone(x, y, w, h, owner)
 			}
@@ -38,18 +40,14 @@ func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.
 		item := bag.Items()[idx]
 		canEquip := ui.canSelectedCharacterEquipInventoryItem(item)
 		if !canEquip {
-			drawFilledRect(screen, x, y, w, h, color.RGBA{120, 28, 28, 95})
+			drawFilledRect(screen, icon.x, icon.y, icon.w, icon.h, color.RGBA{120, 28, 28, 95})
 		}
 		if hover {
-			border := color.RGBA{210, 170, 80, 230}
-			if !canEquip {
-				border = color.RGBA{190, 70, 60, 230}
-			}
-			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, border)
+			drawInventorySlotHighlight(screen, icon, canEquip)
 		}
 		dragging := g.drag.active && g.dragSrc == dragFromInventory && g.dragInvOwner == owner && g.dragInvIndex == idx && g.dragSplitQuantity == 0
 		if !dragging {
-			ui.drawInventoryItemIcon(screen, item, x, y, w, h, max(1, w/16), canEquip)
+			ui.drawInventoryItemIcon(screen, item, icon.x, icon.y, icon.w, icon.h, 0, canEquip)
 		}
 		if !ui.inventoryContextOpen {
 			ui.handleInventoryItemClick(idx, x-3, y-3, x+w+3, y+h+3, owner)

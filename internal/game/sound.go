@@ -4,6 +4,7 @@ import (
 	"ugataima/internal/config"
 	"ugataima/internal/damage"
 	monsterPkg "ugataima/internal/monster"
+	"ugataima/internal/sound"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
 )
@@ -171,16 +172,18 @@ func (g *MMGame) updateLocationMusic() {
 		return
 	}
 	biome := ""
-	bossCombat := false
-	if g.appScreen == AppScreenInGame && world.GlobalWorldManager != nil {
+	scene := sound.MusicLocation
+	if g.appScreen == AppScreenMainMenu {
+		scene = sound.MusicMainMenu
+	} else if g.appScreen == AppScreenInGame && world.GlobalWorldManager != nil {
 		if mapConfig := world.GlobalWorldManager.GetCurrentMapConfig(); mapConfig != nil {
 			biome = mapConfig.Biome
 		}
-		if g.world != nil {
-			bossCombat = bossMusicCombatActive(g.world.Monsters)
+		if g.world != nil && bossMusicCombatActive(g.world.Monsters) {
+			scene = sound.MusicBoss
 		}
 	}
-	g.soundManager.SetMusicState(biome, bossCombat)
+	g.soundManager.SetMusicState(biome, scene)
 }
 
 func bossMusicCombatActive(monsters []*monsterPkg.Monster3D) bool {

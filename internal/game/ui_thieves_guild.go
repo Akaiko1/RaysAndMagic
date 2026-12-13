@@ -93,8 +93,7 @@ func (ui *UISystem) drawGuildMiniature(dst *ebiten.Image, name string, r layoutR
 func (ui *UISystem) drawGuildButton(dst *ebiten.Image, r layoutRect, label string, enabled bool, action func()) {
 	live := ui.topModalLayer() == modalLayerDialog
 	mx, my := uiCursorPosition()
-	ui.drawButtonFrame(dst, r.x, r.y, r.w, r.h, live && enabled && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()))
-	drawCenteredUIText(dst, label, r.x, r.y, r.w, r.h)
+	ui.drawMenuButton(dst, label, r.x, r.y, r.w, r.h, live && enabled && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()))
 	if !enabled {
 		drawFilledRect(dst, r.x+1, r.y+1, r.w-2, r.h-2, color.RGBA{0, 0, 0, 100})
 	}

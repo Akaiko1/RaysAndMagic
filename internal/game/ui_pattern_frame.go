@@ -11,15 +11,14 @@ import (
 )
 
 // Pattern-frame nine-slice measures the fixed caps and periodic core of every
-// strip, then draws the caps once and tiles only the core. High-resolution
-// generated frames use four source pixels per destination pixel so their
-// 512x512 sources keep the same on-screen border weight as the original UI.
+// strip, then draws the caps once and tiles only the core.
 
 // stripPattern: capA/capB draw 1:1 at the run's ends, the middle tiles with
 // period px of the source run.
 type stripPattern struct{ capA, capB, period int }
 
 type patternFrame struct {
+	origin      image.Point // top left of the source rectangle within an atlas
 	w, h, slice int
 	stretch     bool // Plain rails stretch; fixed corner ornaments retain their scale.
 	top, bottom stripPattern
@@ -51,18 +50,8 @@ const (
 )
 
 func generatedPatternFrame(name string) bool {
-	switch name {
-	case "menu_panel_frame",
-		"menu_panel_slot",
-		"menu_panel_tall",
-		"menu_panel_wide",
-		"menu_panel_slatted",
-		"menu_panel_parchment",
-		"character_scroll_panel":
-		return true
-	default:
-		return false
-	}
+	_, ok := interfaceFrameStyle(name)
+	return ok
 }
 
 func patternFrameGeometry(name string, src *ebiten.Image, fallbackSlice int) (slice, sourceScale int) {
@@ -235,11 +224,12 @@ func planCappedRun(ops []frameOp, sp stripPattern, srcX, srcY, srcLen, thick int
 // centre as a nested frame. sourceScale is source pixels per destination pixel.
 func planPatternFrame(pf *patternFrame, w, h, sourceScale int) ([]frameOp, bool) {
 	s := pf.slice
-	ds := scaledFrameLength(s, sourceScale)
 	if pf.stretch {
-		ops := planNineSlice(pf.w, pf.h, w, h, s, ds)
+		// Atlas frames specify their final line weight in pixels directly.
+		ops := planNineSlice(pf.w, pf.h, w, h, s, sourceScale)
 		return ops, len(ops) > 0
 	}
+	ds := scaledFrameLength(s, sourceScale)
 	if w <= ds*2 || h <= ds*2 {
 		return nil, false
 	}
@@ -319,7 +309,7 @@ func planPatternFrame(pf *patternFrame, w, h, sourceScale int) ([]frameOp, bool)
 // smearing or repeating its ornaments; non-periodic art stretches as before.
 func (ui *UISystem) drawPatternFrame(screen *ebiten.Image, name string, x, y, w, h, slice int) {
 	if style, ok := interfaceFrameStyle(name); ok {
-		ui.drawThemeFrame(screen, style, x, y, w, h)
+		ui.drawThemeFrameAlpha(screen, style, x, y, w, h, 1)
 		return
 	}
 	src := ui.game.sprites.GetSprite(name)

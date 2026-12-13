@@ -21,17 +21,48 @@ const (
 	audioSettingsHint     = "Drag sliders | Arrow keys adjust | Changes saved automatically"
 	audioMenuContentInset = 28
 	audioPercentGap       = 12
+	// audioSliderMinTrackW is the shortest a volume track gets when a wide
+	// font pushes it right; longer text is cut instead.
+	audioSliderMinTrackW = 240
 )
 
 type audioSettingDefinition struct {
-	label   string
-	channel sound.VolumeChannel
+	label, note string
+	channel     sound.VolumeChannel
 }
 
 var audioSettingDefinitions = []audioSettingDefinition{
-	{label: "Master", channel: sound.VolumeMaster},
-	{label: "Effects", channel: sound.VolumeSFX},
-	{label: "Music", channel: sound.VolumeMusic},
+	{label: "Master", note: "Overall sound level", channel: sound.VolumeMaster},
+	{label: "Effects", note: "Combat and world sounds", channel: sound.VolumeSFX},
+	{label: "Music", note: "Exploration and battle", channel: sound.VolumeMusic},
+}
+
+// A Sound or Display row reads: glyph, a label over a muted note, the control.
+// The lines start settingsRowTextIndent into the row's box and end
+// settingsRowTextGap before the control.
+const (
+	settingsRowTextIndent = 50
+	settingsRowTextGap    = 8
+)
+
+// settingsRowText is a row's two lines and the right edge they may reach.
+type settingsRowText struct {
+	label, note      string
+	x, labelY, noteY int
+	limit            int
+}
+
+// makeSettingsRowText places a row's lines in its box, level with its control
+// band, ending before controlX.
+func makeSettingsRowText(box, band pagerRect, controlX int, label, note string) settingsRowText {
+	return settingsRowText{label, note, box.x1 + settingsRowTextIndent, band.y1 - 6, band.y1 + 14, controlX - settingsRowTextGap}
+}
+
+// draw cuts a line that would reach the control; hovering it shows it whole.
+func (t settingsRowText) draw(screen *ebiten.Image) {
+	w := t.limit - t.x
+	drawUITextColored(screen, fitUILabel(t.label, t.x, t.labelY, w, uiTextCharHeight), t.x, t.labelY, gameplayInk.heading)
+	drawUITextColored(screen, fitUILabel(t.note, t.x, t.noteY, w, uiTextCharHeight), t.x, t.noteY, gameplayInk.muted)
 }
 
 type audioSettingsPanelLayout struct {
@@ -119,6 +150,27 @@ func audioSliderRect(px, py, panelW, row int) pagerRect {
 		x2: px + audioSliderTrackX + trackW,
 		y2: y + audioSliderThumbH/2,
 	}
+}
+
+// audioVolumeTrack is a Sound row's slider: the authored track, its left end
+// moved right when the active font's widest label or note would reach the
+// thumb at 0%, never below audioSliderMinTrackW.
+func audioVolumeTrack(px, py, panelW, contentInset, row int) pagerRect {
+	r := audioSliderRect(px, py, panelW, row)
+	widest := 0
+	for _, def := range audioSettingDefinitions {
+		widest = max(widest, uiTextWidth(def.label), uiTextWidth(def.note))
+	}
+	textX := audioSelectionRect(px, py, panelW, contentInset, row).x1 + settingsRowTextIndent
+	r.x1 = max(r.x1, min(textX+widest+settingsRowTextGap+audioSliderThumbW/2, r.x2-audioSliderMinTrackW))
+	return r
+}
+
+// audioSettingsRowText is a Sound row's lines, ending before the thumb at 0%.
+func audioSettingsRowText(px, py, panelW, contentInset, row int) settingsRowText {
+	track := audioVolumeTrack(px, py, panelW, contentInset, row)
+	def := audioSettingDefinitions[row]
+	return makeSettingsRowText(audioSelectionRect(px, py, panelW, contentInset, row), track, track.x1-audioSliderThumbW/2, def.label, def.note)
 }
 
 func audioSelectionRect(px, py, panelW, contentInset, row int) pagerRect {
@@ -230,7 +282,7 @@ func (g *MMGame) setSelectedAudioVolume(delta float64) {
 	}
 }
 
-func (g *MMGame) updateAudioSettingsPointer(px, py, panelW int) {
+func (g *MMGame) updateAudioSettingsPointer(px, py, panelW, contentInset int) {
 	if g.soundManager == nil {
 		return
 	}
@@ -238,7 +290,7 @@ func (g *MMGame) updateAudioSettingsPointer(px, py, panelW int) {
 	if pointerLeftJustPressed() {
 		g.audioSliderDrag = -1
 		for row := range audioSettingDefinitions {
-			r := audioSliderRect(px, py, panelW, row)
+			r := audioVolumeTrack(px, py, panelW, contentInset, row)
 			if isMouseHoveringBox(mx, my, r.x1-8, r.y1, r.x2+8, r.y2) {
 				g.beginAudioSliderDrag(row)
 				break
@@ -246,7 +298,7 @@ func (g *MMGame) updateAudioSettingsPointer(px, py, panelW int) {
 		}
 	}
 	if g.audioSliderDrag >= 0 && pointerLeftPressed() {
-		r := audioSliderRect(px, py, panelW, g.audioSliderDrag)
+		r := audioVolumeTrack(px, py, panelW, contentInset, g.audioSliderDrag)
 		volume := float64(mx-r.x1) / float64(r.x2-r.x1)
 		channel := audioSettingDefinitions[g.audioSliderDrag].channel
 		if g.soundManager.SetVolume(channel, volume) {
@@ -311,7 +363,7 @@ func (ui *UISystem) drawSettingsContent(screen *ebiten.Image, px, py, panelW, pa
 		ui.onDisplayedInput(uiCommandPointer, layoutRect{}, func() {
 			switch g.settingsTab {
 			case settingsTabSound:
-				g.updateAudioSettingsPointer(px, py, panelW)
+				g.updateAudioSettingsPointer(px, py, panelW, contentInset)
 			case settingsTabPotions:
 				g.updatePotionSettingsPointer(px, py, panelW)
 			}
@@ -327,9 +379,8 @@ func (ui *UISystem) drawSettingsContent(screen *ebiten.Image, px, py, panelW, pa
 		drawCenteredUIText(screen, "Audio is unavailable", px+32, py+150, panelW-64, 24)
 	} else {
 		drawCenteredUIText(screen, "Adjust the balance of your adventure", px+32, py+100, panelW-64, 18)
-		descriptions := []string{"Overall sound level", "Combat and world sounds", "Exploration and battle"}
 		for row, def := range audioSettingDefinitions {
-			r := audioSliderRect(px, py, panelW, row)
+			r := audioVolumeTrack(px, py, panelW, contentInset, row)
 			volume := g.soundManager.Volume(def.channel)
 			box := audioSelectionRect(px, py, panelW, contentInset, row)
 			selected := row == g.audioSettingsSelection
@@ -347,8 +398,7 @@ func (ui *UISystem) drawSettingsContent(screen *ebiten.Image, px, py, panelW, pa
 				}
 				drawFilledRect(screen, box.x1+14+bar*6, box.y1+46-height, 4, height, ink)
 			}
-			drawUITextColored(screen, def.label, box.x1+50, r.y1-6, color.RGBA{230, 213, 172, 255})
-			drawUITextColored(screen, descriptions[row], box.x1+50, r.y1+14, color.RGBA{156, 158, 158, 255})
+			audioSettingsRowText(px, py, panelW, contentInset, row).draw(screen)
 			drawSettingsSlider(screen, r, volume, color.RGBA{184, 144, 66, 255}, selected)
 			label := fmt.Sprintf("%d%%", int(math.Round(volume*100)))
 			drawUITextColored(screen, label, audioPercentX(px, panelW, contentInset, label), r.y1+4, color.RGBA{235, 221, 180, 255})
@@ -359,12 +409,14 @@ func (ui *UISystem) drawSettingsContent(screen *ebiten.Image, px, py, panelW, pa
 }
 
 func (ui *UISystem) drawEntryAudioSettings(screen *ebiten.Image, w, h int) {
+	defer ui.useMetal(frameSilver)()
 	ui.tooltipLines = nil
 	ui.tooltipRows = nil
 	ui.tooltipCompareLines = nil
 	ui.tooltipCompareRows = nil
 	layout := makeAudioSettingsPanelLayout(w, h, true)
-	ui.drawPanel(screen, "menu_panel_wide", layout.px, layout.py, layout.panelW, layout.panelH)
+	ui.drawThemeFrame(screen, layout.px, layout.py, layout.panelW, layout.panelH)
+	ui.drawCornerDecor(screen, layoutRect{layout.px, layout.py, layout.panelW, layout.panelH}, decorAllCorners)
 	ui.drawSettingsContent(screen, layout.px, layout.py, layout.panelW, layout.panelH, layout.contentInset)
 	back := audioBackRect(layout.px, layout.py, layout.panelH, layout.contentInset)
 	ui.drawBackButton(screen, back.x1, back.y1, func() {

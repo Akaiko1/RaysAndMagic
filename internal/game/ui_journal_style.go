@@ -26,31 +26,23 @@ func drawReadingText(dst *ebiten.Image, text string, x, y int, col color.Color) 
 }
 
 func (ui *UISystem) drawDialogTab(dst *ebiten.Image, r layoutRect, active bool) {
-	fill, rim := color.RGBA{20, 19, 17, 255}, color.RGBA{117, 95, 62, 255}
+	fill := interfacePanelFill
+	var tint ebiten.ColorScale
 	if active {
-		fill, rim = color.RGBA{31, 27, 20, 255}, color.RGBA{205, 175, 107, 255}
-	}
-	// The fill follows the chamfer too; a rectangular fill leaves dark triangles.
-	drawFilledRect(dst, r.x, r.y+4, r.w, r.h-4, fill)
-	for row := 0; row < 4; row++ {
-		inset := 4 - row
-		drawFilledRect(dst, r.x+inset, r.y+row, r.w-2*inset, 1, fill)
-	}
-	// Three rails form a folder tab. The active bottom opens into the panel.
-	drawFilledRect(dst, r.x, r.y+4, 1, r.h-4, rim)
-	drawFilledRect(dst, r.x+r.w-1, r.y+4, 1, r.h-4, rim)
-	drawFilledRect(dst, r.x+4, r.y, r.w-8, 1, rim)
-	uiStrokeLine(dst, float32(r.x), float32(r.y+4), float32(r.x+4), float32(r.y), 1, rim, false)
-	uiStrokeLine(dst, float32(r.right()-4), float32(r.y), float32(r.right()-1), float32(r.y+4), 1, rim, false)
-	if active {
-		drawFilledRect(dst, r.x+1, r.bottom()-2, r.w-2, 4, fill)
+		fill = color.RGBA{20, 42, 71, 255}
 	} else {
-		drawFilledRect(dst, r.x, r.bottom()-1, r.w, 1, rim)
+		tint.Scale(0.7, 0.7, 0.7, 1)
+	}
+	drawFilledRect(dst, r.x, r.y, r.w, r.h, fill)
+	ui.drawControlTrim(dst, buttonFrame, r, tint, decorTopCorners)
+	if active {
+		// The active folder still opens into its panel.
+		drawFilledRect(dst, r.x+1, r.bottom()-2, r.w-2, 4, fill)
 	}
 }
 
 func (ui *UISystem) drawCardEffectsList(dst *ebiten.Image, r layoutRect) {
-	ui.drawThemeFrame(dst, frameBronze, r.x, r.y, r.w, r.h)
+	ui.drawInsetPanel(dst, panelFrame, r)
 	drawReadingText(dst, uitext.Text("ui.party_effects"), r.x+12, r.y+10, rarityGold)
 	var lines []string
 	for _, effect := range ui.game.cardCollectionEffectLines() {
@@ -84,8 +76,8 @@ type questEntryStyle struct {
 	title, body, rim, fill, wash color.RGBA
 }
 
-func journalEntryStyle(q *quests.Quest) questEntryStyle {
-	switch questJournalRank(q) {
+func journalEntryStyle(rank int) questEntryStyle {
+	switch rank {
 	case questRankTurnIn:
 		return questEntryStyle{uitext.Text("ui.quest_reward_ready"), rarityGold, color.RGBA{238, 224, 189, 255}, color.RGBA{228, 184, 84, 255}, color.RGBA{41, 32, 17, 255}, color.RGBA{38, 26, 5, 140}}
 	case questRankActive:
@@ -95,25 +87,61 @@ func journalEntryStyle(q *quests.Quest) questEntryStyle {
 	}
 }
 
+const questCardTextInset = 16
+
+// The top and bottom tips have different centers in the three 192px cells.
+// Align them to the actual snapped rail, including at fractional UI scales.
+func (ui *UISystem) drawQuestStatus(dst *ebiten.Image, r layoutRect, rank int) {
+	const name = "theme_quest_status"
+	if !ui.game.sprites.HasSprite(name) {
+		return
+	}
+	sheet := ui.game.sprites.GetSprite(name)
+	if sheet == nil {
+		return
+	}
+	b := sheet.Bounds()
+	cell := b.Dy()
+	corner := controlCornerSize(r)
+	clear := r.h - 2*(corner-cornerOffset(cardFrame, corner).Y)
+	centers := [...]float64{questRankTurnIn: 93.5, questRankActive: 95, questRankDone: 96.5}
+	if clear <= 0 || cell <= 0 || b.Dx() != len(centers)*cell {
+		return
+	}
+	src := image.Rect(rank*cell, 0, (rank+1)*cell, cell).Add(b.Min)
+	seal := sheet.RecyclableSubImage(src)
+	defer seal.Recycle()
+	scale := uiScaleOf(dst)
+	frame, weight := framePixels(r, scale, cardFrame, false)
+	cx := (float64(frame.Min.X) + float64(weight)/2) / scale
+	cy := float64(frame.Min.Y+frame.Max.Y) / (2 * scale)
+	// Leave two units clear before the text, even on the widest seal.
+	const sourceSide, halfWidth, centerY = 192, 88.0, 93.5
+	room := float64(r.x+questCardTextInset-2) - cx
+	factor := min(float64(clear)/sourceSide, room/halfWidth)
+	size := sourceSide * factor
+	uiDrawImageScaled(dst, seal, cx-factor*centers[rank], cy-factor*centerY, size, size, nil)
+}
+
 func (ui *UISystem) drawJournalEntry(dst *ebiten.Image, quest *quests.Quest, r layoutRect, copy questCardCopy) {
-	style := journalEntryStyle(quest)
+	rank := questJournalRank(quest)
+	style := journalEntryStyle(rank)
 	drawFilledRect(dst, r.x, r.y, r.w, r.h, style.fill)
 	if ui.game.sprites.HasSprite("theme_quest_paper") {
 		drawJournalMaterial(dst, ui.game.sprites.GetSprite("theme_quest_paper"), r)
 		drawFilledRect(dst, r.x, r.y, r.w, r.h, style.wash)
 	}
-	drawMetalPlate(dst, r.x, r.y, r.w, 1, style.rim)
-	drawMetalPlate(dst, r.x, r.bottom()-1, r.w, 1, style.rim)
-	drawFilledRect(dst, r.x, r.y+1, 3, r.h-2, style.rim)
-	drawFilledRect(dst, r.right()-1, r.y+1, 1, r.h-2, style.rim)
+	ui.drawControlTrim(dst, cardFrame, r, ebiten.ColorScale{}, decorAllCorners)
+	ui.drawQuestStatus(dst, r, rank)
+	textX := r.x + questCardTextInset
 	status := style.status
 	titleW := r.w - 200
-	drawUITextColored(dst, clipUIText(quest.Definition.Name, titleW), r.x+16, r.y+8, style.title)
-	drawUITextColored(dst, status, r.right()-uiTextWidth(status)-16, r.y+8, style.rim)
+	drawUITextColored(dst, clipUIText(quest.Definition.Name, titleW), textX, r.y+8, style.title)
+	drawUITextColored(dst, status, r.right()-uiTextWidth(status)-questCardTextInset, r.y+8, style.rim)
 	for i, line := range copy.descLines {
-		drawUITextColored(dst, line, r.x+16, r.y+questCardDescTop+i*questCardLineHeight, style.body)
+		drawUITextColored(dst, line, textX, r.y+questCardDescTop+i*questCardLineHeight, style.body)
 	}
-	ui.offerClippedTextTooltip(copy.fullLines, copy.descClipped(), r.x+16, r.y+questCardDescTop, r.w-32, len(copy.descLines)*questCardLineHeight)
+	ui.offerClippedTextTooltip(copy.fullLines, copy.descClipped(), textX, r.y+questCardDescTop, r.w-2*questCardTextInset, len(copy.descLines)*questCardLineHeight)
 	bottom := r.y + questCardDescTop + len(copy.descLines)*questCardLineHeight
 	progressText := quest.GetProgressString()
 	if quest.Definition.Type == "encounter" {
@@ -123,7 +151,7 @@ func (ui *UISystem) drawJournalEntry(dst *ebiten.Image, quest *quests.Quest, r l
 		}
 	}
 	half := r.w/2 - 28
-	drawUITextColored(dst, clipUIText(progressText, half), r.x+16, bottom, style.body)
+	drawUITextColored(dst, clipUIText(progressText, half), textX, bottom, style.body)
 	rewardsX := r.x + r.w/2 + 10
 	reward := journalRewardText(quest.Definition.Rewards)
 	ui.offerClippedTextTooltip([]string{reward}, uiTextWidth(reward) > half, rewardsX, bottom, half, questCardLineHeight)
@@ -131,12 +159,12 @@ func (ui *UISystem) drawJournalEntry(dst *ebiten.Image, quest *quests.Quest, r l
 	y := bottom + questCardProgressGap
 	if quest.Definition.Type == "kill" || quest.Definition.Type == "interact" {
 		width := min(260, half)
-		drawFilledRect(dst, r.x+16, y+8, width, 4, color.RGBA{65, 53, 35, 255})
+		drawFilledRect(dst, textX, y+8, width, 4, color.RGBA{65, 53, 35, 255})
 		progress := 0.0
 		if target := quest.Target(); target > 0 {
 			progress = min(1, max(0, float64(quest.CurrentCount)/float64(target)))
 		}
-		drawMetalPlate(dst, r.x+16, y+8, int(float64(width)*progress), 4, style.rim)
+		drawMetalPlate(dst, textX, y+8, int(float64(width)*progress), 4, style.rim)
 	}
 	if quest.Completed && !quest.RewardsClaimed {
 		button := layoutRect{r.right() - 148, y, 132, questCardBarH}
@@ -146,9 +174,8 @@ func (ui *UISystem) drawJournalEntry(dst *ebiten.Image, quest *quests.Quest, r l
 		if hover {
 			tint = rarityGold
 		}
-		drawFilledRect(dst, button.x, button.y, button.w, button.h, color.RGBA{54, 41, 21, 255})
-		drawMetalPlate(dst, button.x, button.bottom()-1, button.w, 1, tint)
-		drawUITextColored(dst, uitext.Text("ui.claim_reward"), button.x+10, button.y+4, tint)
+		ui.drawButtonFrame(dst, button.x, button.y, button.w, button.h, hover)
+		buttonText.draw(dst, uitext.Text("ui.claim_reward"), button.x+10, button.y+4, tint)
 		ui.onGatedClick(button, func() bool { return !ui.modalLayerOwnsInput() }, func() { ui.game.claimQuestReward(quest.ID, nil) })
 	}
 	i := -1

@@ -81,7 +81,7 @@ func (ui *UISystem) drawSettingsChoice(screen *ebiten.Image, label string, r lay
 	hover := ui.audioSettingsOwnsInput() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 	ui.drawMenuButton(screen, label, r.x, r.y, r.w, r.h, chosen || hover)
 	if chosen {
-		drawFilledRect(screen, r.x+4, r.bottom()-4, r.w-8, 2, color.RGBA{202, 174, 104, 255})
+		drawButtonSelection(screen, r)
 	}
 }
 
@@ -170,7 +170,7 @@ func (ui *UISystem) drawPotionSettings(screen *ebiten.Image, px, py, panelW int)
 			title, resource, icon = "Mana", "SP", "mana_potion"
 		}
 		drawFilledRect(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h, color.RGBA{22, 27, 29, 255})
-		drawRectBorder(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h, 1, color.RGBA{89, 81, 61, 255})
+		drawThinRail(screen, l.panel, ui.metal)
 		drawFilledRect(screen, l.panel.x, l.panel.y, 3, l.panel.h, tint)
 		it, _ := items.TryCreateItemFromYAML(icon)
 		ui.drawInventoryItemIcon(screen, it, l.panel.x+14, l.panel.y+12, 36, 36, 1, true)

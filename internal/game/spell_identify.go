@@ -88,7 +88,7 @@ func (ui *UISystem) drawIdentifyTargeting(screen *ebiten.Image) {
 	}
 	box := layoutRect{(w - min(600, w-32)) / 2, 18, min(600, w-32), 38}
 	drawFilledRect(screen, box.x, box.y, box.w, box.h, beaconInk.panel)
-	drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, beaconInk.border)
+	drawThinRail(screen, box, frameSilver)
 	drawCenteredTextWithShadow(screen, label, box.x+12, box.y, box.w-24, box.h, beaconInk.glow)
 }
 
@@ -196,7 +196,7 @@ func (ui *UISystem) drawAllySpellTargeting(screen *ebiten.Image) {
 	w := g.config.GetScreenWidth()
 	box := layoutRect{16, gameplayViewportBottom(g) - 44, w - 32, 32}
 	drawFilledRect(screen, box.x, box.y, box.w, box.h, beaconInk.panel)
-	drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, beaconInk.border)
+	drawThinRail(screen, box, frameSilver)
 	drawCenteredTextWithShadow(screen, uitext.Text("advanced.ally_target", name), box.x+8, box.y, box.w-16, box.h, ink)
 }
 

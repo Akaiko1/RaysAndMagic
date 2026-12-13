@@ -47,7 +47,8 @@ func (c *patternPlanCache) get(name string, src *ebiten.Image, pf *patternFrame,
 	c.clock++
 	for i := 0; i < len(c.entries); {
 		p := c.entries[i]
-		if p.name == name && (p.source != src || p.pattern != pf) {
+		// Different cells of one atlas must coexist. A reload retires all of them.
+		if p.name == name && (p.source != src || (p.pattern.origin == pf.origin && p.pattern != pf)) {
 			c.remove(i)
 			continue
 		}
@@ -64,7 +65,7 @@ func (c *patternPlanCache) get(name string, src *ebiten.Image, pf *patternFrame,
 		// Thousands of repeated tiles share only a handful of source rectangles.
 		views := make(map[image.Rectangle]*ebiten.Image)
 		for i, op := range ops {
-			rect := image.Rect(op.sx, op.sy, op.sx+op.sw, op.sy+op.sh).Add(src.Bounds().Min)
+			rect := image.Rect(op.sx, op.sy, op.sx+op.sw, op.sy+op.sh).Add(src.Bounds().Min).Add(pf.origin)
 			part := views[rect]
 			if part == nil {
 				part = src.SubImage(rect).(*ebiten.Image)

@@ -194,3 +194,33 @@ func TestIconValidationUsesRuntimeSpriteResolution(t *testing.T) {
 		})
 	}
 }
+
+func TestIconFrameSpellCorners(t *testing.T) {
+	sheet := filepath.Join(t.TempDir(), "corners.png")
+	schools := nonPhysicalDamageSchools()
+	writeIconTestPNG(t, sheet, len(schools)*16, 16)
+	for _, tc := range []struct {
+		name   string
+		change func(map[string][3]int)
+	}{
+		{"valid", nil},
+		{"missing", func(m map[string][3]int) { delete(m, "fire") }},
+		{"non-school", func(m map[string][3]int) { m["physical"] = m["fire"]; delete(m, "fire") }},
+		{"empty", func(m map[string][3]int) { m["fire"] = [3]int{0, 0, 0} }},
+		{"outside", func(m map[string][3]int) { m["fire"] = [3]int{0, 2, 16} }},
+		{"overlap", func(m map[string][3]int) { m["fire"] = m["air"] }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			corners := SpellCornersConfig{Sheet: sheet, Schools: make(map[string][3]int)}
+			for i, school := range schools {
+				corners.Schools[school.String()] = [3]int{i * 16, 0, 16}
+			}
+			if tc.change != nil {
+				tc.change(corners.Schools)
+			}
+			if err := corners.validate(); (err != nil) != (tc.change != nil) {
+				t.Fatalf("corner validation: %v", err)
+			}
+		})
+	}
+}

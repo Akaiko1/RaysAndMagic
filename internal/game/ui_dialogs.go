@@ -63,7 +63,7 @@ func (ui *UISystem) drawStatDistributionPopup(screen *ebiten.Image) {
 	screenW, screenH := g.config.GetScreenWidth(), g.config.GetScreenHeight()
 	popup := statPopupRect(screenW, screenH)
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 120})
-	ui.drawThemeFrame(screen, frameGold, popup.x, popup.y, popup.w, popup.h)
+	ui.drawThemeFrame(screen, popup.x, popup.y, popup.w, popup.h)
 
 	// Header: the HUD chip's badge, then who is growing.
 	textX := popup.x + 50
@@ -100,7 +100,7 @@ func (ui *UISystem) drawStatDistributionPopup(screen *ebiten.Image) {
 	if autoLive {
 		autoInk = statBadgeStyle.tint
 	}
-	drawCenteredTextWithShadow(screen, "Auto", auto.x, auto.y, auto.w, auto.h, autoInk)
+	buttonText.centered(screen, "Auto", auto.x, auto.y, auto.w, auto.h, autoInk)
 	if autoHover {
 		ui.queueTooltip([]string{"Spend every point by this build", "Builds: Settings > Gameplay"}, mouseX+12, mouseY+8)
 	}
@@ -254,6 +254,7 @@ func rosterScreenRect(screenW, screenH int) layoutRect {
 // hoverable row per target index. rowLabel formats a row; onPick fires on a
 // row click. onCancel==nil means not cancellable (no close X, ESC ignored).
 func (ui *UISystem) drawMemberPickerPopup(screen *ebiten.Image, title, prompt string, popupW int, targets []int, rowLabel func(idx int) string, onPick func(idx int), onCancel func(), interactive bool) {
+	defer ui.useMetal(frameSilver)()
 	screenW := ui.game.config.GetScreenWidth()
 	screenH := ui.game.config.GetScreenHeight()
 	rowH := 28
@@ -264,7 +265,7 @@ func (ui *UISystem) drawMemberPickerPopup(screen *ebiten.Image, title, prompt st
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 140})
 
 	// Panel
-	drawPortraitFrame(screen, popupX, popupY, popupW, popupH)
+	ui.drawPortraitFrame(screen, popupX, popupY, popupW, popupH)
 
 	drawUIText(screen, title, popupX+16, popupY+16)
 	drawUIText(screen, prompt, popupX+16, popupY+36)
@@ -362,7 +363,7 @@ func (ui *UISystem) drawRosterScreen(screen *ebiten.Image) {
 	popupX, popupY, popupW, popupH := popup.x, popup.y, popup.w, popup.h
 
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 150})
-	drawPortraitFrame(screen, popupX, popupY, popupW, popupH)
+	ui.drawPortraitFrame(screen, popupX, popupY, popupW, popupH)
 	drawUIText(screen, "Tavern - Manage Roster", popupX+16, popupY+14)
 	interactive := ui.topModalLayer() == modalLayerRoster
 	ui.drawRosterManager(screen, layoutRect{popupX + 16, popupY + 34, popupW - 32, popupH - 54}, interactive)
@@ -527,7 +528,7 @@ func (ui *UISystem) drawLevelUpChoicePopup(screen *ebiten.Image) {
 	mouseX, mouseY := uiCursorPosition()
 
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 140})
-	ui.drawThemeFrame(screen, frameGold, p.panel.x, p.panel.y, p.panel.w, p.panel.h)
+	ui.drawThemeFrame(screen, p.panel.x, p.panel.y, p.panel.w, p.panel.h)
 
 	title, subtitle := fmt.Sprintf("%s reached level %d", member.Name, req.level), "Choose one"
 	if req.isMultiSelect() {
@@ -576,7 +577,7 @@ func (ui *UISystem) drawLevelUpChoicePopup(screen *ebiten.Image) {
 		if ready {
 			ink = skillBadgeStyle.tint
 		}
-		drawCenteredTextWithShadow(screen, "Confirm", c.x, c.y, c.w, c.h, ink)
+		buttonText.centered(screen, "Confirm", c.x, c.y, c.w, c.h, ink)
 		count := fmt.Sprintf("%d of %d chosen", req.selectedCount(), req.maxSelections)
 		drawUITextColored(screen, count, p.panel.x+16, c.y+(c.h-uiTextCharHeight)/2, gameplayInk.text)
 		drawUITextColored(screen, "Up/Down, Space toggles, Enter confirms", p.panel.x+16, p.footerY, gameplayInk.muted)
@@ -591,6 +592,7 @@ func (ui *UISystem) drawLevelUpChoicePopup(screen *ebiten.Image) {
 // drawLevelUpOption fills one offer row: what it teaches on the left, what it
 // changes on the right, and a check box in pickers.
 func (ui *UISystem) drawLevelUpOption(screen *ebiten.Image, r layoutRect, option levelUpChoiceOption, focused, chosen, multi, tagSchool bool) {
+	style := rowTextStyle(focused)
 	icon := layoutRect{r.x + 6, r.y + (r.h-24)/2, 24, 24}
 	textY := r.y + (r.h-uiTextCharHeight)/2
 	right := r.right() - 10
@@ -624,11 +626,11 @@ func (ui *UISystem) drawLevelUpOption(screen *ebiten.Image, r layoutRect, option
 		}
 	}
 	if detailW := coloredTextWidth(detail); detailW > 0 {
-		drawColoredTextSegments(screen, right-detailW, textY, detail)
+		style.segments(screen, right-detailW, textY, detail)
 		right -= detailW + 12
 	}
 	nameX := icon.right() + 10
-	drawUITextColored(screen, clipUIText(name, right-nameX), nameX, textY, nameInk)
+	style.draw(screen, clipUIText(name, right-nameX), nameX, textY, nameInk)
 }
 
 // drawMasteryLadder is the four mastery ranks as pips: held ranks lit in ink,
@@ -673,6 +675,8 @@ func (ui *UISystem) drawNPCDialog(screen *ebiten.Image) {
 	if ui.game.dialogNPC == nil {
 		return
 	}
+	kind := ui.game.npcDialogKindFor(ui.game.dialogNPC)
+	defer ui.useMetal(dialogMetal(kind))()
 	ui.registerDisplayedModalMouse((*InputHandler).handleDialogMouseInput, modalLayerDialog, modalLayerSkillTrainer)
 
 	screenWidth := ui.game.config.GetScreenWidth()
@@ -696,16 +700,18 @@ func (ui *UISystem) drawNPCDialog(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, screenWidth, screenHeight, color.RGBA{0, 0, 0, 128})
 
 	// Draw dialog background
-	if ui.game.npcDialogKindFor(ui.game.dialogNPC).drawsShop() || ui.game.npcDialogKindFor(ui.game.dialogNPC) == dialogKindThievesGuild {
-		ui.drawMerchantFrame(screen, layoutRect{dialogX, dialogY, dialogWidth, dialogHeight})
+	ui.drawThemeFrame(screen, dialogX, dialogY, dialogWidth, dialogHeight)
+	if kind.drawsShop() || kind == dialogKindThievesGuild {
+		ui.drawCornerDecor(screen, dlg, decorAllCorners)
+		// The shop display and folder tabs occupy the top rail.
+		ui.drawBottomInlay(screen, dlg)
 	} else {
-		ui.drawThemeFrame(screen, frameGold, dialogX, dialogY, dialogWidth, dialogHeight)
-		ui.drawCornerDecor(screen, frameGold, dialogX-8, dialogY-8, dialogWidth+16, dialogHeight+16, decorBottomCorners)
-		ui.drawPanelInlay(screen, frameGold, dialogX+dialogWidth-78, dialogY)
+		ui.drawCornerDecor(screen, dlg, decorBottomCorners)
+		ui.drawPanelInlay(screen, lozengeInlay, dialogX+dialogWidth-78, dialogY+1)
 	}
 
 	// Handle different NPC capabilities (data-driven)
-	switch ui.game.npcDialogKindFor(ui.game.dialogNPC) {
+	switch kind {
 	case dialogKindThievesGuild:
 		ui.drawThievesGuildDialog(screen, layoutRect{dialogX, dialogY, dialogWidth, dialogHeight})
 	case dialogKindSpellTrader:
@@ -916,7 +922,7 @@ func (ui *UISystem) drawFolderTabs(screen *ebiten.Image, labels []string, enable
 		r := tabRect(i)
 		tabX, tabY, tabW, tabH := r.x, r.y, r.w, r.h
 		ui.drawDialogTab(screen, layoutRect{tabX, tabY, tabW, tabH}, ui.game.dialogTab == i)
-		drawCenteredUIText(screen, label, tabX, tabY, tabW, tabH)
+		buttonText.centered(screen, label, tabX, tabY, tabW, tabH, color.White)
 		ui.onClick(layoutRect{tabX, tabY, tabW, tabH}, interactive, func() { ui.game.switchDialogTab(i) })
 	}
 }
@@ -1170,7 +1176,7 @@ func (ui *UISystem) drawSkillTrainerPopup(screen *ebiten.Image, dialogX, dialogY
 	}
 	defer func() { ui.displayedInput.suspended = suspended }()
 	px, py, pw, ph := skillTrainerPopupRect(dialogX, dialogY, dialogWidth, dialogHeight)
-	drawPortraitFrame(screen, px, py, pw, ph)
+	ui.drawPortraitFrame(screen, px, py, pw, ph)
 	chrome := makeSkillTrainerPopupLayout(px, py, pw, ph)
 
 	member := ui.game.party.Members[ui.game.selectedCharIdx]
@@ -1412,6 +1418,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			}
 			entry := stock[idx]
 			x, y, w, h := merchantCellRect(leftX, gridTop, slot)
+			ui.drawSlotTrim(screen, layoutRect{x, y, w, h})
 			if merchantInteractive {
 				ui.merchantStockDragSource(idx, image.Rect(x, y, x+w, y+h))
 			}
@@ -1463,6 +1470,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			}
 			item := inv[idx]
 			x, y, w, h := merchantCellRect(rightX, gridTop, slot)
+			ui.drawSlotTrim(screen, layoutRect{x, y, w, h})
 			if merchantInteractive && buysGoods && idx < len(ui.game.party.Inventory) {
 				ui.stashInvSource(idx, image.Rect(x, y, x+w, y+h))
 			}
@@ -1602,7 +1610,7 @@ func makeCardCollectorLayout(dialogX, dialogY int) cardCollectorLayout {
 // Shared by the collector dialog and the Cards menu tab so the cell looks and
 // hit-tests identically in both.
 func (ui *UISystem) drawCardCell(screen *ebiten.Image, key string, x, y, size int, emptyLabel string) bool {
-	drawPortraitFrame(screen, x, y, size, size)
+	ui.drawPortraitFrame(screen, x, y, size, size)
 	if key == "" {
 		if emptyLabel != "" {
 			drawCenteredUIText(screen, emptyLabel, x, y, size, size)
@@ -1776,6 +1784,7 @@ func drawVictoryMetric(screen *ebiten.Image, label, value string, x, y, w int) {
 // drawVictoryOverlay draws the victory screen with the completed endgame story,
 // a stable score card, and the high-score name prompt.
 func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	w := g.config.GetScreenWidth()
 	h := g.config.GetScreenHeight()
@@ -1804,7 +1813,7 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 	const panelW, panelH = 460, 250
 	panelX := centerX - panelW/2
 	panelY := titleY + 116
-	ui.drawThemeFrame(screen, frameSilver, panelX, panelY, panelW, panelH)
+	ui.drawThemeFrame(screen, panelX, panelY, panelW, panelH)
 	drawMetalPlate(screen, panelX+14, panelY+14, panelW-28, 24, metalPlateBase(rarityGold))
 	drawCenteredTextWithShadow(screen, "RUN RECORD", panelX+14, panelY+14, panelW-28, 24, rarityGold)
 	drawCenteredTextWithShadow(screen, "FINAL SCORE", panelX, panelY+51, panelW, 18, color.RGBA{205, 198, 175, 255})
@@ -1824,7 +1833,7 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 		const fieldW, fieldH = 420, 42
 		fieldX := centerX - fieldW/2
 		fieldY := controlsY + 27
-		ui.drawThemeFrame(screen, frameSilver, fieldX, fieldY, fieldW, fieldH)
+		ui.drawThemeFrame(screen, fieldX, fieldY, fieldW, fieldH)
 		drawUITextColored(screen, fmt.Sprintf("> %s_", g.victoryNameInput), fieldX+14, fieldY+15, color.RGBA{244, 236, 210, 255})
 		drawCenteredTextWithShadow(screen, "ENTER - save score", centerX-180, fieldY+53, 360, 18, color.RGBA{205, 198, 175, 255})
 		drawCenteredTextWithShadow(screen, "ESC - continue in free mode", centerX-200, fieldY+74, 400, 18, color.RGBA{205, 198, 175, 255})

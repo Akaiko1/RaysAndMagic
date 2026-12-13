@@ -385,6 +385,9 @@ func (gl *GameLoop) drawResourceLoadingFrame(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{12, 15, 18, 255})
 	if l.front != nil {
 		drawImageScaled(screen, l.front, 0, 0, frame.Dx(), frame.Dy())
+	} else if images := gl.game.sprites.ResourceImages(graphics.SpriteResourceRequest{Name: entryWorldBackdrop}); len(images) > 0 {
+		// Before the first world frame, reuse the menu art without starting a load.
+		drawBackdropImage(screen, images[0], frame.Dx(), frame.Dy())
 	}
 	// Small demand images share the prewarmer's byte/count policy instead
 	// of making every icon wait for its own presentation frame.

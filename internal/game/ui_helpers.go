@@ -29,12 +29,35 @@ type coloredTextSegment struct {
 
 var missingTooltipIcons = make(map[string]bool)
 
+// The glyphs, metallic body and one-unit outline are shared by all labels.
+// Only the outline colour changes on a blue button face.
+type uiLabelStyle struct {
+	outline color.RGBA
+}
+
+var (
+	normalText = uiLabelStyle{outline: color.RGBA{0, 0, 0, 235}}
+	buttonText = uiLabelStyle{outline: color.RGBA{3, 22, 68, 255}}
+)
+
+// List rows use the button face only while highlighted.
+func rowTextStyle(framed bool) uiLabelStyle {
+	if framed {
+		return buttonText
+	}
+	return normalText
+}
+
 // drawColoredTextSegments draws a line piece by piece, each in its color.
 func drawColoredTextSegments(screen *ebiten.Image, x, y int, segments []coloredTextSegment) {
+	normalText.segments(screen, x, y, segments)
+}
+
+func (style uiLabelStyle) segments(screen *ebiten.Image, x, y int, segments []coloredTextSegment) {
 	curX := x
 	for _, seg := range segments {
 		if strings.TrimSpace(seg.text) != "" {
-			drawUITextColored(screen, seg.text, curX, y, seg.color)
+			style.draw(screen, seg.text, curX, y, seg.color)
 		}
 		curX += uiTextWidth(seg.text)
 	}
@@ -70,8 +93,7 @@ func sameColor(a, b color.Color) bool {
 }
 
 // partyPortraitLayout returns the responsive four-card HUD strip. Card slots
-// span the viewport, while the authored card and portrait pixels keep their
-// native vertical size. Horizontal card art is composed from unscaled pieces.
+// span the viewport, while the card and portrait keep their logical height.
 func partyPortraitLayout(g *MMGame) (portraitWidth, portraitHeight, baseLeft, startY int) {
 	screenWidth := g.config.GetScreenWidth()
 	screenHeight := g.config.GetScreenHeight()
@@ -831,10 +853,14 @@ func (ui *UISystem) queueCardTooltip(rows character.CardRows, colors []color.Col
 // drawWrappedUIText, so a long greeting is never silently swallowed by a
 // fixed-height box.
 func (ui *UISystem) drawWrappedTextWithOverflow(screen *ebiten.Image, text string, area layoutRect, maxLines, lineHeight int) {
+	normalText.wrapped(ui, screen, text, area, maxLines, lineHeight)
+}
+
+func (style uiLabelStyle) wrapped(ui *UISystem, screen *ebiten.Image, text string, area layoutRect, maxLines, lineHeight int) {
 	full := wrapUIText(text, area.w)
 	shown := truncateWrappedLines(full, maxLines, area.w)
 	for i, line := range shown {
-		drawUIText(screen, line, area.x, area.y+i*lineHeight)
+		style.draw(screen, line, area.x, area.y+i*lineHeight, color.White)
 	}
 	rows := len(shown)
 	if rows < 1 {
@@ -1042,20 +1068,22 @@ func drawCenteredUIText(screen *ebiten.Image, text string, x, y, w, h int) {
 	drawCenteredTextWithShadow(screen, text, x, y, w, h, color.White)
 }
 
-// drawCenteredTextWithShadow centers text in the box. The dark outline is built
-// into drawUITextColored game-wide, so this just centers. A label wider than
-// its box is cut with ".." and its full text offered on hover.
+// A label wider than its box is cut with ".." and offered in full on hover.
 func drawCenteredTextWithShadow(screen *ebiten.Image, text string, x, y, w, h int, fg color.Color) {
+	normalText.centered(screen, text, x, y, w, h, fg)
+}
+
+func (style uiLabelStyle) centered(screen *ebiten.Image, text string, x, y, w, h int, fg color.Color) {
 	if text == "" {
 		return
 	}
-	text = fitCenteredLabel(text, x, y, w, h)
+	text = fitUILabel(text, x, y, w, h)
 	drawX, drawY := centeredTextPos(text, x, y, w, h)
-	drawUITextColored(screen, text, drawX, drawY, fg)
+	style.draw(screen, text, drawX, drawY, fg)
 }
 
-// A centred label cut to its box, kept for the frame so hovering it shows the
-// whole text.
+// A label cut to its box, kept for the frame so hovering it shows the whole
+// text.
 type uiClippedLabel struct {
 	box  layoutRect
 	full string
@@ -1068,8 +1096,8 @@ var (
 	uiLabelClipHook func(text string, boxW int)
 )
 
-// fitCenteredLabel returns text, or text cut with ".." to the box's width.
-func fitCenteredLabel(text string, x, y, w, h int) string {
+// fitUILabel returns text, or text cut with ".." to the box's width.
+func fitUILabel(text string, x, y, w, h int) string {
 	room := w
 	if uiTextWidth(text) <= room {
 		return text
@@ -1150,8 +1178,8 @@ func drawUIText(screen *ebiten.Image, text string, x, y int) {
 	drawUITextColored(screen, text, x, y, color.White)
 }
 
-// Outlined labels are composed once per (text, color) into small cached images
-// so each on-screen label costs ONE DrawImage per frame instead of 9-10 blits
+// Each font, text, colour and outline combination is composed once, so
+// each on-screen label costs one DrawImage per frame instead of 9-10 blits
 // (the party HUD alone emits ~40 labels/frame). Two-generation eviction: when
 // the live map fills it becomes the fallback generation and hits promote back,
 // so per-frame-unique strings (FPS counter, ticking HP) age out without ever
@@ -1162,6 +1190,7 @@ type outlinedLabelKey struct {
 	font       *uiGlyphAtlas
 	text       string
 	r, g, b, a uint32
+	outline    color.RGBA
 }
 
 var (
@@ -1172,7 +1201,7 @@ var (
 // outlinedLabelImage is text in the active font; its pen starts at
 // uiLabelOrigin.
 func outlinedLabelImage(text string, col color.Color) *ebiten.Image {
-	return outlinedLabelImageIn(activeUIFont(), text, col)
+	return normalText.imageIn(activeUIFont(), text, col)
 }
 
 // uiLabelOrigin is where a label image's pen starts: past the outline and
@@ -1181,15 +1210,15 @@ func uiLabelOrigin(font *uiGlyphAtlas) (int, int) {
 	return 1 + font.pad, 1
 }
 
-func outlinedLabelImageIn(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
+func (style uiLabelStyle) imageIn(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
 	r, g, b, a := col.RGBA()
-	key := outlinedLabelKey{font, text, r, g, b, a}
+	key := outlinedLabelKey{font, text, r, g, b, a, style.outline}
 	if img, ok := outlinedLabelCache[key]; ok {
 		return img
 	}
 	img, ok := outlinedLabelCachePrev[key]
 	if !ok {
-		img = renderOutlinedLabel(font, text, col)
+		img = style.renderOutlinedLabel(font, text, col)
 	}
 	// Dropped images are reclaimed by GC (ebiten deallocates on collect); no
 	// explicit Deallocate - an evicted image may already be enqueued this frame.
@@ -1205,20 +1234,20 @@ func outlinedLabelImageIn(font *uiGlyphAtlas, text string, col color.Color) *ebi
 // 8-direction dark outline + colored body into a (w+2)x(h+2) image; the body
 // sits at (1,1) so the outline fits inside the bounds, and the pen starts
 // font.pad further right.
-func renderOutlinedLabel(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
+func (style uiLabelStyle) renderOutlinedLabel(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
 	w := font.width(text) + 2 + font.pad
 	h := uiTextCharHeight
 	ensureUITextScratch(w, h)
 	uiTextScratch.Fill(color.RGBA{0, 0, 0, 0})
 
 	font.raster(uiTextScratch, text, font.pad, 0, ebiten.ColorScale{})
-	return outlineScratchGlyphs(w, h, col)
+	return style.outlineScratchGlyphs(w, h, col)
 }
 
 // outlineScratchGlyphs composes the white glyph mask in the scratch's top-left
 // w x h into a (w+2)x(h+2) label: the 8-direction dark outline, then the body
 // in col's metal at (1,1).
-func outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
+func (style uiLabelStyle) outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
 	glyphs := uiTextScratch.RecyclableSubImage(image.Rect(0, 0, w, h))
 	defer glyphs.Recycle()
 
@@ -1230,9 +1259,8 @@ func outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
 		opts.GeoM.Translate(float64(1+dx), float64(1+dy))
 		uiDrawImage(img, glyphs, opts)
 	}
-	outline := color.RGBA{0, 0, 0, 235}
 	for _, d := range textOutlineOffsets {
-		blit(d[0], d[1], outline)
+		blit(d[0], d[1], style.outline)
 	}
 	// Every text tint uses the same metallic ramp. Keep the authored base and
 	// alpha; colour values never opt a label into or out of its visual style.
@@ -1243,7 +1271,15 @@ func outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
 // drawUITextColored draws left-aligned text wrapped in a dark 8-direction
 // outline (the character-sheet look, now game-wide) via the label cache.
 func drawUITextColored(screen *ebiten.Image, text string, x, y int, col color.Color) {
-	drawUITextColoredIn(screen, activeUIFont(), text, x, y, col)
+	normalText.draw(screen, text, x, y, col)
+}
+
+func (style uiLabelStyle) draw(screen *ebiten.Image, text string, x, y int, col color.Color) {
+	style.drawIn(screen, activeUIFont(), text, x, y, col, 1)
+}
+
+func (style uiLabelStyle) right(screen *ebiten.Image, text string, right, y int, ink color.Color) {
+	style.draw(screen, text, right-uiTextWidth(text), y, ink)
 }
 
 // drawUITextColoredIn is drawUITextColored in a given font (the font list
@@ -1255,6 +1291,10 @@ func drawUITextColoredIn(screen *ebiten.Image, font *uiGlyphAtlas, text string, 
 // drawUITextColoredAlphaIn draws a cached outlined label faded by alpha; the
 // label cache stays keyed by colour, so a fade costs no new label.
 func drawUITextColoredAlphaIn(screen *ebiten.Image, font *uiGlyphAtlas, text string, x, y int, col color.Color, alpha float64) {
+	normalText.drawIn(screen, font, text, x, y, col, alpha)
+}
+
+func (style uiLabelStyle) drawIn(screen *ebiten.Image, font *uiGlyphAtlas, text string, x, y int, col color.Color, alpha float64) {
 	if text == "" {
 		return
 	}
@@ -1264,7 +1304,7 @@ func drawUITextColoredAlphaIn(screen *ebiten.Image, font *uiGlyphAtlas, text str
 	if alpha < 1 {
 		opts.ColorScale.ScaleAlpha(float32(alpha))
 	}
-	uiDrawImage(screen, outlinedLabelImageIn(font, text, col), opts)
+	uiDrawImage(screen, style.imageIn(font, text, col), opts)
 }
 
 func lerpByte(a, b uint8, t float64) uint8 {

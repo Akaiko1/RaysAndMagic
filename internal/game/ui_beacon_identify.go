@@ -12,8 +12,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-var beaconInk = struct{ panel, card, border, glow, muted color.RGBA }{
-	color.RGBA{16, 22, 30, 255}, color.RGBA{23, 33, 44, 255}, color.RGBA{78, 105, 130, 255}, color.RGBA{143, 216, 242, 255}, color.RGBA{157, 171, 190, 255},
+var beaconInk = struct{ panel, card, glow, muted color.RGBA }{
+	color.RGBA{16, 22, 30, 255}, color.RGBA{23, 33, 44, 255}, color.RGBA{143, 216, 242, 255}, color.RGBA{157, 171, 190, 255},
 }
 
 func (ui *UISystem) advancedMagicPanel(screen *ebiten.Image, width, height int, title string) layoutRect {
@@ -22,8 +22,8 @@ func (ui *UISystem) advancedMagicPanel(screen *ebiten.Image, width, height int, 
 	p.x, p.y = (w-p.w)/2, (h-p.h)/2
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 170})
 	drawFilledRect(screen, p.x, p.y, p.w, p.h, beaconInk.panel)
-	drawRectBorder(screen, p.x, p.y, p.w, p.h, 1, beaconInk.border)
-	ui.drawCornerDecor(screen, frameSilver, p.x, p.y, p.w, p.h, 15)
+	ui.drawFrameArt(screen, ui.metal, panelFrame, p, ebiten.ColorScale{})
+	ui.drawCornerDecor(screen, p, decorAllCorners)
 	drawCenteredTextWithShadow(screen, title, p.x+40, p.y+16, p.w-80, 28, beaconInk.glow)
 	ui.drawPopupCloseButton(screen, p.right()-36, p.y+12, 24, ui.topModalLayer() == modalLayerTownPortal, ui.game.cancelTownPortalPicker)
 	return p
@@ -37,11 +37,12 @@ func (ui *UISystem) advancedMagicButton(screen *ebiten.Image, r layoutRect, labe
 	if !enabled {
 		ink = beaconInk.muted
 	}
-	drawCenteredTextWithShadow(screen, label, r.x, r.y, r.w, r.h, ink)
+	buttonText.centered(screen, label, r.x, r.y, r.w, r.h, ink)
 	ui.onClick(r, live && enabled, action)
 }
 
 func (ui *UISystem) drawBeaconPicker(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	n := g.beaconSlots()
 	if n <= 0 {
@@ -105,6 +106,7 @@ func (ih *InputHandler) handleBeaconInput() {
 }
 
 func (ui *UISystem) drawIdentifyMonster(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g, m := ui.game, ui.game.identifiedMonster
 	if m == nil {
 		return

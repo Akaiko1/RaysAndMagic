@@ -481,9 +481,9 @@ func TestDisplaySettingsFontList(t *testing.T) {
 	}
 }
 
-// The fit-to-tile row holds its text and both toggles in every frame and font:
-// the caption clears the toggles, the toggles stay on the row's track and the
-// row stays above the Back button.
+// The fit-to-tile row holds both toggles in every frame and font: they stay
+// on the row's track and the row stays above the Back button. Its caption is
+// checked with every row's in TestSettingsRowTextClearsItsControl.
 func TestDisplayFitRowLayout(t *testing.T) {
 	for _, frame := range withInterfaceFrames(t, [][2]int{{1024, 768}}) {
 		forEachUIFont(t, func(t *testing.T) {
@@ -494,10 +494,6 @@ func TestDisplayFitRowLayout(t *testing.T) {
 				track := displaySliderRect(px, py, panelW, displayRowFitTrees)
 				trees := displayFitToggleRect(px, py, panelW, false)
 				monuments := displayFitToggleRect(px, py, panelW, true)
-				captionRight := box.x1 + 50 + max(uiTextWidth("Fit to tile"), uiTextWidth("Large objects scale down"))
-				if captionRight+8 > trees.x {
-					t.Fatalf("%dx%d: caption ends at %d, toggles begin at %d", frame[0], frame[1], captionRight, trees.x)
-				}
 				if trees.right()+displayFitGap != monuments.x || monuments.right() != track.x2 || trees.w != monuments.w {
 					t.Fatalf("%dx%d: toggles %v %v do not sit together at the track end %d", frame[0], frame[1], trees, monuments, track.x2)
 				}

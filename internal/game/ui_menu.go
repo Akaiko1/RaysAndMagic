@@ -10,8 +10,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-const menuPanelFrameSlice = 16
-
 // drawOverlayInterfaces draws overlay interfaces like menus and dialogs.
 //
 // CLICKS RESOLVE TOP-DOWN, DRAWING RUNS BOTTOM-UP. The map overlay opens from a
@@ -51,16 +49,11 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 	// Panel per mode, shared with the input hit-testing via mainMenuPanelRect.
 	panel := mainMenuPanelRect(w, h, ui.game.mainMenuMode)
 	px, py, panelW, panelH := panel.x, panel.y, panel.w, panel.h
-	style := frameGold
+	defer ui.useMetal(mainMenuMetal(ui.game.mainMenuMode))()
+	ui.drawThemeFrame(screen, px, py, panelW, panelH)
+	ui.drawCornerDecor(screen, panel, decorTopCorners)
 	if ui.game.mainMenuMode == MenuControlTips {
-		style = frameBronze
-	}
-	ui.drawThemeFrame(screen, style, px, py, panelW, panelH)
-	if ui.game.mainMenuMode == MenuMain || ui.game.mainMenuMode == MenuControlTips {
-		ui.drawCornerDecor(screen, style, px-8, py-8, panelW+16, panelH+16, decorTopCorners)
-	}
-	if ui.game.mainMenuMode == MenuControlTips {
-		ui.drawPanelInlay(screen, frameBronze, px+panelW/2, py)
+		ui.drawTopInlay(screen, panel, lozengeInlay)
 	}
 
 	switch ui.game.mainMenuMode {
@@ -125,11 +118,12 @@ func saveRenameDialogRect(screenW, screenH int) layoutRect {
 }
 
 func (ui *UISystem) drawSaveRenameDialog(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	w := ui.game.config.GetScreenWidth()
 	h := ui.game.config.GetScreenHeight()
 	dialog := saveRenameDialogRect(w, h)
 	x, y, dialogW, dialogH := dialog.x, dialog.y, dialog.w, dialog.h
-	ui.drawThemeFrame(screen, frameSilver, x, y, dialogW, dialogH)
+	ui.drawThemeFrame(screen, x, y, dialogW, dialogH)
 
 	title := fmt.Sprintf("Rename %s", saveRowLabel(ui.game.saveRenameSlot))
 	drawCenteredUIText(screen, title, x, y+10, dialogW, 20)
@@ -138,7 +132,7 @@ func (ui *UISystem) drawSaveRenameDialog(screen *ebiten.Image) {
 	inputBoxY := y + 48
 	inputBoxW := dialogW - 48
 	inputBoxH := 28
-	ui.drawThemeFrame(screen, frameSilver, inputBoxX, inputBoxY, inputBoxW, inputBoxH)
+	ui.drawThemeFrame(screen, inputBoxX, inputBoxY, inputBoxW, inputBoxH)
 
 	input := ui.game.saveRenameInput
 	if input == "" {
@@ -151,23 +145,22 @@ func (ui *UISystem) drawSaveRenameDialog(screen *ebiten.Image) {
 
 // drawTabbedMenu draws the tabbed menu interface with mouse click support
 func (ui *UISystem) drawTabbedMenu(screen *ebiten.Image) {
+	defer ui.useMetal(ui.game.hubMetal())()
 	viewportBottom := gameplayViewportBottom(ui.game)
 	layout := computeTabbedMenuLayout(ui.game.config.GetScreenWidth(), viewportBottom)
 
 	// The hub owns only the gameplay viewport. The persistent party HUD below
 	// stays fully visible and remains the one mouse selector for characters.
 	drawFilledRect(screen, 0, 0, uiBounds(screen).Dx(), viewportBottom, color.RGBA{5, 7, 12, 205})
-	ui.drawPatternFrame(screen, "menu_panel_frame", layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h, menuPanelFrameSlice)
-	ui.drawCornerDecor(screen, frameGold, layout.panel.x-8, layout.panel.y-8, layout.panel.w+16, layout.panel.h+16, decorBottomCorners)
+	ui.drawThemeFrame(screen, layout.panel.x, layout.panel.y, layout.panel.w, layout.panel.h)
+	ui.drawCornerDecor(screen, layout.panel, decorBottomCorners)
+	ui.drawTopInlay(screen, layout.panel, lozengeInlay)
 
 	for i, tabInfo := range tabbedMenuTabs {
 		tabRect := layout.tabs[i]
 
 		isActive := ui.game.currentTab == tabInfo.tab
-		ui.drawButtonFrame(screen, tabRect.x, tabRect.y, tabRect.w, tabRect.h, isActive)
-
-		// One line leaves the decorative top/bottom rails clear at every scale.
-		drawCenteredUIText(screen, tabInfo.label+" "+tabInfo.key, tabRect.x, tabRect.y, tabRect.w, tabRect.h)
+		ui.drawMenuButton(screen, tabInfo.label+" "+tabInfo.key, tabRect.x, tabRect.y, tabRect.w, tabRect.h, isActive)
 
 		// A modal above the hub owns the click queue; tabs must not consume one of
 		// its buttons through the overlay (topModalLayer).

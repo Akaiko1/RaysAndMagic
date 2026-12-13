@@ -26,7 +26,7 @@ import (
 
 const (
 	quickSlotBarSprite     = "quick_slots_bar"
-	quickSlotBarAspect     = 2027.0 / 458.0 // source frame w/h
+	quickSlotBarAspect     = 2027.0 / 458.0 // logical span of the five cells and their gutters
 	quickSlotTabLabelH     = 14
 	quickSlotTabLabelGap   = 1
 	quickSlotTabLabelSpace = quickSlotTabLabelH + quickSlotTabLabelGap
@@ -34,11 +34,7 @@ const (
 	quickSlotRowGap = 4
 )
 
-// quickSlotCellFrac is each cell as a CENTER + square side (fractions of the
-// frame sprite). The side is sized to cover the gold window frame so an opaque
-// item icon drawn here REPLACES that window's frame (no double border); empty
-// slots simply show the frame sprite's ornate window. Measured from
-// quick_slots_bar.png (cx evenly spaced, cy centred, side ~ gold-window width).
+// The empty frame, item and input target share one square per slot.
 var quickSlotCellFrac = [character.QuickSlotsPerRow]struct{ cx, cy, side float64 }{
 	{0.1357, 0.501, 0.164},
 	{0.3173, 0.501, 0.164},
@@ -119,9 +115,8 @@ func quickSlotStrip(quick, quick2 layoutRect) layoutRect {
 // barW and wires each cell as a drag source / drop target. strip is every row
 // drawn together, which the hover card keeps clear of.
 func (ui *UISystem) drawQuickSlotBar(screen *ebiten.Image, charIdx, row, barX, barY, barW int, strip layoutRect, interactive bool) [character.QuickSlotsPerRow]image.Rectangle {
-	_, slots := quickSlotRects(barX, barY, barW)
-	barH := int(float64(barW) / quickSlotBarAspect)
-	drawImageScaled(screen, ui.game.sprites.GetSprite(quickSlotBarSprite), barX, barY, barW, barH)
+	barH, slots := quickSlotRects(barX, barY, barW)
+	ui.drawSurface(screen, quickSlotBarSprite, buttonFrame, layoutRect{barX, barY, barW, barH}, ebiten.ColorScale{})
 
 	ch := ui.game.party.Members[charIdx]
 	mouseX, mouseY := uiCursorPosition()
@@ -144,10 +139,11 @@ func (ui *UISystem) drawQuickSlotBar(screen *ebiten.Image, charIdx, row, barX, b
 		// Hide the icon of the cell the cursor is currently carrying out of.
 		dragging := ui.game.drag.active && ui.game.dragSrc == dragFromQuickSlot &&
 			ui.game.dragQuickChar == charIdx && ui.game.dragQuickSlot == i
+		ui.drawIconSlotTrim(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 		if item != nil && !dragging {
-			// pad 0: the opaque icon fills the cell and covers the window's gold
-			// frame, so a filled slot shows the item's own frame, not two.
 			ui.drawItemIcon(screen, *item, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), 0, true, true, ch)
+		} else {
+			drawFilledRect(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), color.Black)
 		}
 		if ptInRect(mouseX, mouseY, r) {
 			drawRectBorder(screen, r.Min.X-2, r.Min.Y-2, r.Dx()+4, r.Dy()+4, 2, color.RGBA{210, 170, 80, 230})

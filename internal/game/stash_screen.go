@@ -490,7 +490,7 @@ func (ui *UISystem) drawStashScreen(screen *ebiten.Image) {
 	popup, L := computeStashLayout(screenW, screenH)
 
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 150})
-	ui.drawThemeFrame(screen, frameGold, popup.x, popup.y, popup.w, popup.h)
+	ui.drawThemeFrame(screen, popup.x, popup.y, popup.w, popup.h)
 	drawUIText(screen, uitext.Text("stash.title"), popup.x+16, popup.y+14)
 	drawUIText(screen, clipUIText(uitext.Text("stash.hint"), popup.w-72), popup.x+16, popup.y+34)
 
@@ -684,14 +684,10 @@ func (ui *UISystem) drawStashCarriedIcon(screen *ebiten.Image) {
 }
 
 // drawStashCell draws one slot: the item icon in a gold frame when filled, a
-// quieter bronze frame when empty. hidden suppresses the icon for the cell
+// thin rail in the current window metal. hidden suppresses the icon for the cell
 // currently being carried out.
 func (ui *UISystem) drawStashCell(screen *ebiten.Image, it items.Item, r image.Rectangle, hidden bool) {
-	frame := frameBronze
-	if !stash.IsEmpty(it) {
-		frame = frameGold
-	}
-	ui.drawThemeFrame(screen, frame, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+	ui.drawPortraitFrame(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 	if !stash.IsEmpty(it) && !hidden {
 		ui.drawInventoryItemIcon(screen, it, r.Min.X+2, r.Min.Y+2, r.Dx()-4, r.Dy()-4, 0, true)
 	}

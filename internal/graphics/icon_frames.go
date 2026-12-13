@@ -7,6 +7,8 @@ import (
 	"image/draw"
 	"strings"
 
+	xdraw "golang.org/x/image/draw"
+
 	"ugataima/internal/config"
 )
 
@@ -53,11 +55,11 @@ func (sm *SpriteManager) prepareSpritePixels(name string, src image.Image) image
 
 type iconFrameEntry struct {
 	mask *image.RGBA
-	tint color.RGBA
+	tint color.RGBA // Zero for a pre-coloured school relief.
 }
 
-// Snapshot immutable content metadata before background decoding begins. Three
-// CPU masks are shared by all entries; no additional GPU images are retained.
+// Snapshot immutable content metadata before background decoding begins.
+// All spells of a school share a single CPU frame.
 func loadIconFrameEntries() map[string]iconFrameEntry {
 	cfg := config.GlobalIconFrames
 	if cfg == nil || len(cfg.Icons) == 0 {
@@ -74,13 +76,33 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 		}
 		masks[style] = rgbaFromImage(img)
 	}
+	spells := loadSpellFrames(cfg.SpellCorners)
+	trapMasks := make(map[string]*image.RGBA)
 	entries := make(map[string]iconFrameEntry, len(cfg.Icons))
 	for name, style := range cfg.Icons {
+		if style == config.SpellFrameStyle {
+			school, _ := config.SpellIconSchool(name)
+			entries[name] = iconFrameEntry{mask: spells[school]}
+			continue
+		}
 		tint, ok := config.IconFrameColor(name)
 		if !ok {
 			panic(fmt.Sprintf("unknown icon content %q", name))
 		}
-		entries[name] = iconFrameEntry{mask: masks[style], tint: tint}
+		mask := masks[style]
+		if strings.HasPrefix(name, "icon_trap_") {
+			// Fit the full mask around the tile. The basic rails start three
+			// source pixels in from the tips of the corner ornaments.
+			if trapMasks[style] == nil {
+				const pad = 3
+				const side = contentIconSize + 2*pad
+				padded := image.NewRGBA(image.Rect(0, 0, side, side))
+				xdraw.CatmullRom.Scale(padded, padded.Bounds(), mask, mask.Bounds(), draw.Src, nil)
+				trapMasks[style] = padded
+			}
+			mask = trapMasks[style]
+		}
+		entries[name] = iconFrameEntry{mask: mask, tint: tint}
 	}
 	return entries
 }
@@ -97,12 +119,16 @@ func (sm *SpriteManager) composeContentIcon(name string, art image.Image) image.
 	if b.Dx() != contentIconSize || b.Dy() != contentIconSize {
 		panic(fmt.Sprintf("unframed icon %s must be %dx%d", name, contentIconSize, contentIconSize))
 	}
-	out := image.NewRGBA(image.Rect(0, 0, contentIconSize, contentIconSize))
-	draw.Draw(out, out.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
-	draw.Draw(out, out.Bounds(), art, b.Min, draw.Over)
-	// White RGB with authored alpha is the tintable frame mask. Multiplying
-	// alpha preserves the generated metal's shading without changing the art.
-	draw.DrawMask(out, out.Bounds(), image.NewUniform(entry.tint), image.Point{}, entry.mask, entry.mask.Bounds().Min, draw.Over)
+	frame := entry.mask
+	out := image.NewRGBA(frame.Bounds())
+	tile := out.Bounds().Inset((out.Bounds().Dx() - contentIconSize) / 2)
+	draw.Draw(out, tile, image.NewUniform(color.Black), image.Point{}, draw.Src)
+	draw.Draw(out, tile, art, b.Min, draw.Over)
+	if entry.tint.A == 0 {
+		draw.Draw(out, out.Bounds(), frame, frame.Bounds().Min, draw.Over)
+	} else {
+		draw.DrawMask(out, out.Bounds(), image.NewUniform(entry.tint), image.Point{}, frame, frame.Bounds().Min, draw.Over)
+	}
 	return out
 }
 

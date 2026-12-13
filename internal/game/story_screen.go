@@ -177,6 +177,7 @@ func storyBodyLines(page string, body layoutRect) ([]string, bool) {
 }
 
 func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
+	defer ui.useMetal(frameBronze)()
 	g, s := ui.game, ui.game.storyScreen
 	if s == nil {
 		return
@@ -187,8 +188,8 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 	plateIn := mathutil.SmoothStep(float64(s.elapsed) / float64(t.fadeIn))
 	drawFilledRect(screen, view.x, view.y, view.w, view.h, color.RGBA{0, 0, 0, uint8(215 * max(0.35, plateIn))})
 
-	ui.drawThemeFrame(screen, frameBronze, l.plate.x, l.plate.y, l.plate.w, l.plate.h)
-	ui.drawThemeFrame(screen, frameBronze, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	ui.drawThemeFrame(screen, l.plate.x, l.plate.y, l.plate.w, l.plate.h)
+	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	if img := g.sprites.GetSprite(s.event.Art); img != nil {
 		s.presented = true // display acknowledgement: the clock starts once the art is up
 		inner := layoutRect{l.plate.x + storyFrameInset, l.plate.y + storyFrameInset, l.plate.w - 2*storyFrameInset, l.plate.h - 2*storyFrameInset}

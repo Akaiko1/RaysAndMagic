@@ -181,7 +181,7 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 	}
 	g := ui.game
 	// A thin section edge follows keyboard focus without competing with the
-	// selected option's bronze frame and filled radio mark.
+	// selected option's gold underline and filled radio mark.
 	for row, box := range []layoutRect{gameplayViewBox(px, py, panelW), gameplayAuroraBox(px, py, panelW)} {
 		edge := gameplayInk.edge
 		if g.audioSettingsSelection == []int{gameplayRowView, gameplayRowAurora}[row] ||
@@ -200,10 +200,10 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 		hover := ui.audioSettingsOwnsInput() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, chosen || hover)
 		if chosen {
-			drawFilledRect(screen, r.x+4, r.y+4, r.w-8, r.h-8, gameplayInk.selected)
+			drawButtonSelection(screen, r)
 		}
 		for _, text := range viewChoiceTextLayout(r, wide) {
-			drawUITextColored(screen, text.label, text.box.x, text.box.y, text.tint)
+			buttonText.draw(screen, text.label, text.box.x, text.box.y, text.tint)
 		}
 		cx, cy := float32(r.right()-24), float32(r.y+24)
 		ink := gameplayInk.edge
@@ -326,7 +326,7 @@ func (ui *UISystem) drawPaniniChoice(screen *ebiten.Image, card layoutRect) {
 		uiStrokeLine(screen, float32(x+4), float32(y+9), float32(x+8), float32(y+13), 2, ink, true)
 		uiStrokeLine(screen, float32(x+8), float32(y+13), float32(x+15), float32(y+5), 2, ink, true)
 	}
-	drawUITextColored(screen, "Panini", x+30, r.y+(r.h-uiTextCharHeight)/2, ink)
+	buttonText.draw(screen, "Panini", x+30, r.y+(r.h-uiTextCharHeight)/2, ink)
 	ui.settingsClick(r, func() {
 		g.audioSettingsSelection = gameplayRowPanini
 		g.setPanini(!enabled)
@@ -563,7 +563,7 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 		hover := owns && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, chosen || hover)
 		if chosen {
-			drawFilledRect(screen, r.x+3, r.y+3, r.w-6, r.h-6, gameplayInk.selected)
+			drawButtonSelection(screen, r)
 		}
 		nameInk, edge, tag := gameplayInk.text, gameplayInk.edge, autoBuildTag(p.build.AutoStatsConfig)
 		if chosen {
@@ -572,8 +572,8 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 		if j == 0 {
 			tag = "Class default"
 		}
-		drawUITextColored(screen, clipUIText(p.build.Name, r.w-40), r.x+12, r.y+5, nameInk)
-		drawUITextColored(screen, clipUIText(tag, r.w-24), r.x+12, r.y+21, gameplayInk.muted)
+		buttonText.draw(screen, clipUIText(p.build.Name, r.w-40), r.x+12, r.y+5, nameInk)
+		buttonText.draw(screen, clipUIText(tag, r.w-24), r.x+12, r.y+21, gameplayInk.muted)
 		drawBuildCheck(screen, layoutRect{r.right() - 22, r.y + 8, 11, 11}, chosen, edge)
 		key := p.build.Key
 		ui.settingsClick(r, func() {
@@ -608,7 +608,7 @@ func drawBuildGrowth(screen *ebiten.Image, x, y, w int, values [len(autoBuildPre
 }
 
 func drawRightUIText(screen *ebiten.Image, text string, right, y int, ink color.Color) {
-	drawUITextColored(screen, text, right-uiTextWidth(text), y, ink)
+	normalText.right(screen, text, right, y, ink)
 }
 
 // drawBuildDetail shows the chosen build: how AUTO spends its points, every
@@ -676,7 +676,7 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 	for k, it := range p.gear {
 		cx, cy := x+k*buildsGearPitch, gy+18
 		drawFilledRect(screen, cx, cy, buildsGearCell, buildsGearCell, color.RGBA{24, 27, 30, 255})
-		drawRectBorder(screen, cx, cy, buildsGearCell, buildsGearCell, 1, gameplayInk.edge)
+		ui.drawSlotTrim(screen, layoutRect{cx, cy, buildsGearCell, buildsGearCell})
 		ui.drawInventoryItemIcon(screen, it, cx+2, cy+2, buildsGearCell-4, buildsGearCell-4, 1, true)
 		if owns && isMouseHoveringBox(mx, my, cx, cy, cx+buildsGearCell, cy+buildsGearCell) {
 			ui.queueItemTooltip(GetItemTooltipRows(it, nil, g.combat, tooltipDetailHeld()), it, nil, mx+16, my+8)

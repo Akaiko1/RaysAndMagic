@@ -1,0 +1,41 @@
+//kage:unit pixels
+package main
+
+var Time float
+
+//include veil_noise.kageinc
+
+// Local painting units with the origin just inside the front lip, y up.
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	p := ((src-imageSrc0Origin())/imageSrc0Size()-.5)*vec2(200,-200)
+	t := Time
+	flicker := .88+.08*sin(11*t)+.04*sin(18.2*t+1.7)
+	offset := p-vec2(0,12)
+	light := max(0,1-dot(offset,offset)/7600)
+	glow := vec3(1,.43,.08)*.32*flicker*light*light*light
+	ember := p/vec2(36,4)
+	glow += vec3(1,.52,.1)*.68*flicker*max(0,1-dot(ember,ember))
+	if abs(p.x)>31 || p.y < -2 || p.y > 80 {
+		return vec4(glow,0)
+	}
+	h := max(0,p.y/53)
+	flow := veilNoise(vec2(p.x*.004,h*.30-t*.47))-.5
+	x := p.x + h*(17*flow.r + 4*sin(5*h-t*5))
+	lick := veilNoise(vec2(.017*x+.27,h*.58-t*.89)).g-.5
+	width := (13+4*smoothstep(0,.26,h))*(1-h)
+	d := width-abs(x)+(lick*21+flow.g*12)*(.46+h)
+	root := smoothstep(-1,0,p.y-.003*p.x*p.x)
+	a := smoothstep(-1.6,1.2,d)*root*(1-smoothstep(.76,1.15,h))
+	heat := d*.060+.34*(1-h)
+	flame := mix(vec3(1,.21,.012),vec3(1,.63,.045),smoothstep(.02,.52,heat))
+	flame = mix(flame,vec3(1,.99,.75),smoothstep(.49,.94,heat))
+	for i:=0; i<5; i++ {
+		k := float(i)
+		age := fract(t*(.83+.09*k)+k*.39)
+		dx := (13-2*k)*sin(k*4.7+age*2.8)+4*sin(k*3+age*6)
+		q := (p-vec2(dx,8+age*(46+4*k)))/vec2(1.1,2.1)
+		spark := (1-smoothstep(.28,1.3,dot(q,q)))*sin(3.14159*age)
+		glow += vec3(1,.56,.12)*spark*.87
+	}
+	return vec4(mix(glow,flame,a),a)
+}

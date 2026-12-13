@@ -148,7 +148,7 @@ func (ui *UISystem) drawItemCategoryTabs(screen *ebiten.Image, x, y, w, selected
 		hover := clickable && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 		ui.drawDialogTab(screen, r, active)
 		if i == inventoryTabAll {
-			drawCenteredUIText(screen, "All", r.x, r.y, r.w, r.h)
+			buttonText.centered(screen, "All", r.x, r.y, r.w, r.h, color.White)
 		} else {
 			icon := inventoryFilterIcons[i]
 			pad := max(4, r.w/8)

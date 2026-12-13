@@ -389,6 +389,7 @@ func (ui *UISystem) drawStackSplitButton(screen *ebiten.Image, r image.Rectangle
 }
 
 func (ui *UISystem) drawStackSplitPicker(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	item, ok := ui.stackSplitPickerItem()
 	if !ok {
 		ui.closeStackSplitPicker()
@@ -398,7 +399,7 @@ func (ui *UISystem) drawStackSplitPicker(screen *ebiten.Image) {
 	screenW, screenH := uiBounds(screen).Dx(), uiBounds(screen).Dy()
 	r := stackSplitPickerRect(screenW, screenH)
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 125})
-	ui.drawThemeFrame(screen, frameSilver, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+	ui.drawThemeFrame(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 	title := "Split "
 	switch ui.stackSplitPicker.source {
 	case stackSplitPickerMerchantSell:

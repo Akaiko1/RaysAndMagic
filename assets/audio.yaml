@@ -39,11 +39,17 @@ music:
   duck_attack_ms: 150
   duck_release_ms: 600
   boss_track: boss_fight
+  menu_track: main_menu
   # Track volume is the track's role: fights 1.0, dungeons 0.89 (-1 dB), open
-  # world 0.84 (-1.5 dB), towns and temples 0.71 (-3 dB). Every file is
+  # world 0.84 (-1.5 dB), towns, temples and menu 0.71 (-3 dB). Every file is
   # mastered to -14 LUFS. loop_start_ms/loop_end_ms skip an authored intro on
   # repeats and an authored fade-out, so the loop seam does not dip.
   tracks:
+    main_menu:
+      file: audio/music/main_menu.ogg
+      volume: 0.71
+      loop_start_ms: 6449
+      loop_end_ms: 123205
     forest:
       file: audio/music/forest.ogg
       biomes: [forest]

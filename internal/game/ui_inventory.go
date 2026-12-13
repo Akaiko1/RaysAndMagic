@@ -62,7 +62,7 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 		drawLabel(label, layout.resources[i], color.RGBA{255, 255, 255, 255})
 	}
 
-	drawImageScaled(screen, ui.game.sprites.GetSprite("inventory_paperdoll_panel"), paperX, paperY, paperW, paperH)
+	ui.drawSurface(screen, "inventory_paperdoll_panel", panelFrame, layout.paper, ebiten.ColorScale{})
 
 	var tooltip character.CardRows
 	var tooltipItem items.Item
@@ -72,6 +72,7 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 	for _, slotInfo := range inventoryPaperdollSlots {
 		x, y, size := scaleInventorySourceSquare(paperX, paperY, paperW, paperH, inventoryPaperdollSourceW, inventoryPaperdollSourceH, slotInfo.rect)
 		w, h := size, size
+		ui.drawIconSlotTrim(screen, x, y, w, h)
 		item, equipped := currentChar.Equipment[slotInfo.slot]
 		isHovering := isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h)
 		// While dragging an equippable item, glow every slot it can go into - from
@@ -83,7 +84,7 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 			drawRectBorder(screen, x-3, y-3, w+6, h+6, 3, color.RGBA{90, 220, 100, 240})
 		}
 		if isHovering {
-			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{210, 170, 80, 230})
+			drawInventorySlotHighlight(screen, layoutRect{x, y, w, h}, true)
 		}
 		ui.equipSlotDropZone(slotInfo.slot, x, y, w, h) // drop inventory item here to equip
 		if equipped {
@@ -143,7 +144,7 @@ func (ui *UISystem) drawPager(screen *ebiten.Image, x, y, w int, page *int, tota
 		if !enabled {
 			drawFilledRect(screen, r.x+2, r.y+2, r.w-4, r.h-4, color.RGBA{0, 0, 0, 100})
 		}
-		drawCenteredUIText(screen, label, r.x, r.y+2, r.w, r.h-2)
+		buttonText.centered(screen, label, r.x, r.y+2, r.w, r.h-2, color.White)
 		ui.onClick(r, enabled && clickable, func() {
 			*page = max(0, min(totalPages-1, *page+step))
 			for _, change := range onChange {
@@ -207,8 +208,7 @@ var inventoryPaperdollSlots = []inventoryPaperdollSlot{
 	{items.SlotBoots, inventorySourceRect{282, 830, 118, 118}},
 }
 
-// Bag cells are identical squares centred on the panel's dark recesses, on the
-// inventoryGridSlotCanvas. The icon keeps its inset at draw time.
+// The original bag input squares on inventoryGridSlotCanvas.
 var inventoryGridSlots = []inventorySourceRect{
 	{145, 144, 152, 152}, {338, 144, 152, 152}, {531, 144, 152, 152}, {725, 144, 152, 152},
 	{145, 339, 152, 152}, {338, 339, 152, 152}, {531, 339, 152, 152}, {725, 339, 152, 152},
@@ -216,10 +216,27 @@ var inventoryGridSlots = []inventorySourceRect{
 	{145, 727, 152, 152}, {338, 727, 152, 152}, {531, 727, 152, 152}, {725, 727, 152, 152},
 }
 
-// inventoryGridCell is bag cell slot of a grid panel drawn at grid: the square
-// its icon, hover frame, clicks and drops share.
+// Keep input on the original cell. The visible icon fills the entire recess.
 func inventoryGridCell(grid layoutRect, slot int) layoutRect {
-	x, y, size := scaleInventorySourceSquare(grid.x, grid.y, grid.w, grid.h, inventoryGridSlotCanvas, inventoryGridSlotCanvas, inventoryGridSlots[slot])
+	return inventoryGridSquare(grid, inventoryGridSlots[slot])
+}
+
+func inventoryGridRecess(grid layoutRect, slot int) layoutRect {
+	const pad = 8
+	r := inventoryGridSlots[slot]
+	return inventoryGridSquare(grid, inventorySourceRect{r.x - pad, r.y - pad, r.w + 2*pad, r.h + 2*pad})
+}
+
+func drawInventorySlotHighlight(screen *ebiten.Image, icon layoutRect, enabled bool) {
+	border := color.RGBA{210, 170, 80, 230}
+	if !enabled {
+		border = color.RGBA{190, 70, 60, 230}
+	}
+	drawRectBorder(screen, icon.x-2, icon.y-2, icon.w+4, icon.h+4, 2, border)
+}
+
+func inventoryGridSquare(grid layoutRect, src inventorySourceRect) layoutRect {
+	x, y, size := scaleInventorySourceSquare(grid.x, grid.y, grid.w, grid.h, inventoryGridSlotCanvas, inventoryGridSlotCanvas, src)
 	return layoutRect{x, y, size, size}
 }
 
@@ -328,6 +345,7 @@ func itemDiscardable(item items.Item) bool {
 }
 
 func (ui *UISystem) drawInventoryContextMenu(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	if !ui.inventoryContextOpen {
 		return
 	}
@@ -349,7 +367,7 @@ func (ui *UISystem) drawInventoryContextMenu(screen *ebiten.Image) {
 	menuW, menuH := 166, 24*len(labels)
 	x := min(ui.inventoryContextX, uiBounds(screen).Dx()-menuW-4)
 	y := min(ui.inventoryContextY, uiBounds(screen).Dy()-menuH-4)
-	ui.drawThemeFrame(screen, frameSilver, x, y, menuW, menuH)
+	ui.drawThemeFrame(screen, x, y, menuW, menuH)
 	for i, label := range labels {
 		drawCenteredUIText(screen, label, x, y+i*24, menuW, 24)
 	}
@@ -408,7 +426,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	)
 
 	drawSection := func(r layoutRect, title string) {
-		ui.drawPatternFrame(screen, "menu_panel_slot", r.x, r.y, r.w, r.h, menuPanelFrameSlice)
+		ui.drawInsetPanel(screen, panelFrame, r)
 		drawUITextColored(screen, title, r.x+sectionTextInset, r.y+sectionTitleY, headingColor)
 	}
 	drawSection(layout.profile, "PROFILE")
@@ -419,7 +437,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	drawSection(layout.combat, "COMBAT AND RESISTANCES")
 
 	portraitName := ui.game.fullPortraitSpriteName(member)
-	drawPortraitFrame(screen, layout.portraitFrame.x, layout.portraitFrame.y, layout.portraitFrame.w, layout.portraitFrame.h)
+	ui.drawInsetPanel(screen, cardFrame, layout.portraitFrame)
 	drawImageScaled(screen, ui.game.sprites.GetSprite(portraitName), layout.portrait.x, layout.portrait.y, layout.portrait.w, layout.portrait.h)
 	profileX := layout.profile.x + sectionTextInset
 	profileW := layout.profile.w - 2*sectionTextInset
@@ -635,12 +653,12 @@ const pagerBtnW, pagerBtnH = 30, 18
 // contains spell cards only; identity, navigation, controls and quick slots
 // live in the surrounding fullscreen hub.
 func (ui *UISystem) drawSpellbookContent(screen *ebiten.Image, content layoutRect) {
-	if ui.drawRareClassBook(screen, content) {
-		return
-	}
 	currentChar := ui.game.party.Members[ui.game.selectedChar]
-	// Trappers (thief) carry a trap book instead of a magic spellbook.
-	if hasTrapBook(currentChar) {
+	switch surface := characterBookSurface(currentChar); surface {
+	case alchemySurface, techniqueSurface:
+		ui.drawRareClassBook(screen, content, currentChar, surface == alchemySurface)
+		return
+	case trapSurface:
 		ui.drawTrapBookContent(screen, content)
 		return
 	}
@@ -664,7 +682,7 @@ func (ui *UISystem) drawSpellbookContent(screen *ebiten.Image, content layoutRec
 		ui.drawSpellbookSchoolTabs(screen, schools, ui.game.selectedSchool, bl)
 	}
 
-	drawImageScaled(screen, ui.game.sprites.GetSprite("spellbook_open"), bl.bookX, bl.bookY, bl.bookW, bl.bookH)
+	ui.drawOpenBook(screen, bl, "spellbook_open")
 
 	if len(schools) == 0 {
 		drawCenteredUIText(screen, "No magic schools available", bl.bookX+24, bl.bookY+bl.bookH/2-8, bl.bookW-48, 20)
@@ -729,7 +747,7 @@ func (ui *UISystem) drawSpellbookContent(screen *ebiten.Image, content layoutRec
 				b := spellAutocastRect(cardX, cardY, bl.cardW, bl.iconSize)
 				isHovering = isHovering && !isMouseHoveringBox(mouseX, mouseY, b.x, b.y, b.right(), b.bottom())
 			}
-			ui.drawSpellbookSpellCard(screen, cardX, cardY, bl.cardW, bl.cardH, bl.iconSize, spellID, def, currentChar, selectedSchool, isSelected)
+			ui.drawSpellbookSpellCard(screen, cardX, cardY, bl.cardW, bl.iconSize, spellID, def, currentChar, selectedSchool, isSelected, isHovering)
 
 			if isHovering {
 				spellTooltip = GetSpellTooltipRows(spellID, currentChar, ui.game.combat, tooltipDetailHeld())
@@ -784,22 +802,19 @@ func (ui *UISystem) drawSpellbookSchoolTabs(screen *ebiten.Image, schools []char
 	}
 }
 
-func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, h, iconSize int, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected bool) {
-	iconX := x + (w-iconSize)/2
-	iconY := y + 6
-	ui.drawIconOrInitials(screen, spellTooltipIconName(spellID), def.Name, iconX, iconY, iconSize, color.RGBA{42, 32, 45, 255}, color.RGBA{218, 170, 72, 255})
-
-	ui.drawPersonalReuse(screen, currentChar, string(spellID), iconX, iconY, iconSize)
+func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, iconSize int, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected, hovered bool) {
+	// Use the same discounted cost as casting for the red availability rim.
+	cost := currentChar.MeditatedSPCost(def.SpellPointsCost)
+	quick, equipped := currentChar.Equipment[items.SlotQuickAction]
+	icon := ui.drawBookIcon(screen, spellTooltipIconName(spellID), def.Name, x, y, w, iconSize, color.RGBA{218, 170, 72, 255}, bookIconState{
+		selected: selected, hovered: hovered, tint: SchoolColor(school.String()),
+		equipped:   equipped && string(quick.SpellEffect) == string(spellID),
+		affordable: currentChar.SpellPoints >= cost,
+	})
+	ui.drawPersonalReuse(screen, currentChar, string(spellID), icon.x, icon.y, iconSize)
 	name := def.Name
 	nameY := y + iconSize + 8
 	statsY := nameY + uiTextCharHeight + 2
-	// Show the cost actually paid (Meditation GM discount applied) so the card
-	// and its red "can't afford" outline match what casting will charge.
-	cost := currentChar.MeditatedSPCost(def.SpellPointsCost)
-	// The selection glow extends below the icon; labels draw over it.
-	quick, equipped := currentChar.Equipment[items.SlotQuickAction]
-	drawBookEntryState(screen, layoutRect{iconX, iconY, iconSize, iconSize},
-		selected, equipped && string(quick.SpellEffect) == string(spellID), false, currentChar.SpellPoints >= cost, SchoolColor(school.String()))
 	drawCenteredUIText(screen, name, x+4, nameY, w-8, uiTextCharHeight)
 	costX, costW := x+4, w-8
 	if def.HasAutocast() {

@@ -20,12 +20,15 @@ import (
 
 // The shipped catalog decodes every sound and track, routes every magic school
 // and every non-magic ranged weapon category, and gives each map biome exactly
-// one soundtrack (the boss track stays biome-free, see validateCatalog).
+// one soundtrack (the menu and boss tracks stay biome-free).
 func TestProjectCatalogLoads(t *testing.T) {
 	assets := filepath.Join("..", "..", "assets")
 	catalog, err := LoadCatalog(filepath.Join(assets, "audio.yaml"))
 	if err != nil {
 		t.Fatalf("LoadCatalog: %v", err)
+	}
+	if catalog.Music.MenuTrack == "" {
+		t.Fatal("the shipped catalog must select a main menu theme")
 	}
 	for key, variants := range catalog.samples {
 		if len(variants) == 0 {
@@ -113,10 +116,11 @@ func TestValidateMusicBiomesRejectsUnknownCatalogBiome(t *testing.T) {
 	}
 }
 
-func TestValidateCatalogRejectsInvalidBossMusicContract(t *testing.T) {
+func TestValidateCatalogRejectsInvalidSceneMusic(t *testing.T) {
 	tests := []struct {
 		name        string
 		bossTrack   string
+		menuTrack   string
 		bossFadeMS  int
 		bossBiomes  []string
 		wantMessage string
@@ -124,6 +128,9 @@ func TestValidateCatalogRejectsInvalidBossMusicContract(t *testing.T) {
 		{name: "unknown track", bossTrack: "missing", bossFadeMS: 900, wantMessage: "unknown track"},
 		{name: "missing crossfade", bossTrack: "boss", wantMessage: "boss_crossfade_ms"},
 		{name: "boss assigned to biome", bossTrack: "boss", bossFadeMS: 900, bossBiomes: []string{"forest"}, wantMessage: "must not define biomes"},
+		{name: "unknown menu track", menuTrack: "missing", wantMessage: "menu_track references unknown track"},
+		{name: "menu assigned to biome", menuTrack: "forest", bossTrack: "boss", bossFadeMS: 900, wantMessage: "must not define biomes"},
+		{name: "shared menu and boss track", menuTrack: " boss ", bossTrack: "boss", bossFadeMS: 900, wantMessage: "must be distinct"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -138,6 +145,7 @@ func TestValidateCatalogRejectsInvalidBossMusicContract(t *testing.T) {
 					BossCrossfadeMS: test.bossFadeMS,
 					LoopCrossfadeMS: 3000,
 					BossTrack:       test.bossTrack,
+					MenuTrack:       test.menuTrack,
 					Tracks: map[string]MusicTrackDefinition{
 						"forest": {File: "forest.ogg", Biomes: []string{"forest"}, Volume: 1},
 						"boss":   {File: "boss.ogg", Biomes: test.bossBiomes, Volume: 1},
@@ -385,12 +393,51 @@ func TestMusicReturnsToPausedBiomePositionAfterFadeCompletes(t *testing.T) {
 		t.Fatal("completed biome fade did not retain its resume player")
 	}
 
-	manager.SetMusicState("forest", false)
+	manager.SetMusicState("forest", MusicLocation)
 	if !player.playing {
 		t.Fatal("returning to biome did not resume music")
 	}
 	if player.seeks != 0 || player.position != pausedAt {
 		t.Fatalf("biome return started at %v after %d seeks, want resume at %v", player.position, player.seeks, pausedAt)
+	}
+}
+
+func TestMainMenuMusicFollowsScreenChanges(t *testing.T) {
+	player := &fakeMusicPlayer{position: time.Minute}
+	manager := &Manager{
+		catalog: &Catalog{
+			Buses: map[string]float64{"master": 1, "music": 1},
+			Music: MusicDefinition{CrossfadeMS: 2500, LoopCrossfadeMS: 3000, MenuTrack: "title"},
+		},
+		musicTracks: map[string]*musicTrack{"title": {
+			definition: MusicTrackDefinition{Volume: 1},
+			loop:       musicLoop{start: 5 * time.Second, end: 2 * time.Minute},
+			players:    []musicPlayer{player},
+		}},
+		volumes: VolumeSettings{Master: 1, Music: 1},
+	}
+	manager.SetMusicState("", MusicMainMenu)
+	if !player.playing || player.position != 0 || player.seeks != 1 {
+		t.Fatal("the main menu did not start at the intro")
+	}
+	player.position = 10 * time.Second
+	manager.SetMusicState("", MusicMainMenu)
+	if player.seeks != 1 || len(manager.musicVoices) != 1 {
+		t.Fatal("remaining in the menu restarted the theme")
+	}
+	manager.SetMusicState("", MusicLocation)
+	voice := manager.musicVoices[0]
+	if !voice.stopAfter || voice.fade.duration != 2500*time.Millisecond {
+		t.Fatal("leaving the menu for an unassigned screen must fade out")
+	}
+	voice.fade.started = time.Now().Add(-3 * time.Second)
+	manager.Update()
+	if player.playing {
+		t.Fatal("menu music continued after leaving the menu")
+	}
+	manager.SetMusicState("", MusicMainMenu)
+	if !player.playing || player.position != 0 || player.seeks != 2 {
+		t.Fatal("returning to the menu after a full fade skipped the intro")
 	}
 }
 
@@ -423,7 +470,7 @@ func TestBossMusicStartsFreshThenBiomeResumes(t *testing.T) {
 		volumes:      VolumeSettings{Master: 1, Music: 1},
 	}
 
-	manager.SetMusicState("forest", true)
+	manager.SetMusicState("forest", MusicBoss)
 	if manager.desiredMusic != "boss" || !bossPlayer.playing || bossPlayer.position != 0 || bossPlayer.seeks != 1 {
 		t.Fatalf("boss start = desired %q, position %v, seeks %d, playing %t", manager.desiredMusic, bossPlayer.position, bossPlayer.seeks, bossPlayer.playing)
 	}
@@ -438,7 +485,7 @@ func TestBossMusicStartsFreshThenBiomeResumes(t *testing.T) {
 		t.Fatal("boss entry did not preserve the location track position")
 	}
 
-	manager.SetMusicState("forest", false)
+	manager.SetMusicState("forest", MusicLocation)
 	if manager.desiredMusic != "forest" || !forestPlayer.playing || forestPlayer.position != pausedAt || forestPlayer.seeks != 0 {
 		t.Fatalf("biome resume = desired %q, position %v, seeks %d, playing %t", manager.desiredMusic, forestPlayer.position, forestPlayer.seeks, forestPlayer.playing)
 	}
@@ -536,7 +583,7 @@ func TestMusicResumeNearTheLoopEndRestartsTheLoop(t *testing.T) {
 				musicBiome: map[string]string{"forest": "forest"},
 				volumes:    VolumeSettings{Master: 1, Music: 1},
 			}
-			manager.SetMusicState("forest", false)
+			manager.SetMusicState("forest", MusicLocation)
 			if !player.playing || player.position != tc.wantStart || player.seeks != tc.wantSeeks {
 				t.Fatalf("resume = position %v, seeks %d, playing %t; want %v with %d seeks", player.position, player.seeks, player.playing, tc.wantStart, tc.wantSeeks)
 			}

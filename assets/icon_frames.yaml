@@ -5,6 +5,20 @@ frames:
   basic: assets/sprites/interface/icon_frames/icon_frame_basic.png
   asian: assets/sprites/interface/icon_frames/icon_frame_asian.png
   boss: assets/sprites/interface/icon_frames/icon_frame_boss.png
+spell_corners:
+  sheet: assets/sprites/interface/icon_frames/spell_corners.png
+  # Complete upper-left ornaments in source pixels [x, y, side].
+  # The spell definition supplies both the school and the palette key.
+  schools:
+    fire:   [69, 55, 153]
+    water:  [311, 59, 150]
+    air:    [549, 58, 156]
+    earth:  [70, 298, 151]
+    body:   [312, 303, 148]
+    mind:   [548, 297, 157]
+    spirit: [67, 529, 154]
+    light:  [308, 528, 155]
+    dark:   [553, 534, 151]
 icons:
   icon_weapon_solstice_sun_crucible: boss
   icon_weapon_solstice_stone_script: boss
@@ -19,33 +33,33 @@ icons:
   icon_item_debtors_ledger: boss
   icon_item_feather_of_the_weigher: boss
   icon_weapon_sandglass_khopesh: boss
-  icon_spell_fire_aura: basic
-  icon_spell_haste: basic
-  icon_spell_shield: basic
-  icon_spell_acid_burst: basic
-  icon_spell_frozen_ground: basic
-  icon_spell_vvoid_beacon: basic
-  icon_spell_slow: basic
-  icon_spell_fate: basic
-  icon_spell_shared_life: basic
-  icon_spell_preservation: basic
-  icon_spell_turn_undead: basic
-  icon_spell_feeblemind: basic
-  icon_spell_berserk: basic
-  icon_spell_mass_fear: basic
-  icon_spell_identify_monster: basic
-  icon_spell_regeneration: basic
-  icon_spell_body_purify: basic
-  icon_spell_protection_from_magic: basic
-  icon_spell_flying_fist: basic
-  icon_spell_dispel_magic: basic
-  icon_spell_destroy_undead: basic
-  icon_spell_prismatic_light: basic
-  icon_spell_celestial_armor: basic
-  icon_spell_shrapmetal: basic
-  icon_spell_vampiric_weapon: basic
-  icon_spell_pain_reflection: basic
-  icon_spell_souldrinker: basic
+  icon_spell_fire_aura: spell
+  icon_spell_haste: spell
+  icon_spell_shield: spell
+  icon_spell_acid_burst: spell
+  icon_spell_frozen_ground: spell
+  icon_spell_vvoid_beacon: spell
+  icon_spell_slow: spell
+  icon_spell_fate: spell
+  icon_spell_shared_life: spell
+  icon_spell_preservation: spell
+  icon_spell_turn_undead: spell
+  icon_spell_feeblemind: spell
+  icon_spell_berserk: spell
+  icon_spell_mass_fear: spell
+  icon_spell_identify_monster: spell
+  icon_spell_regeneration: spell
+  icon_spell_body_purify: spell
+  icon_spell_protection_from_magic: spell
+  icon_spell_flying_fist: spell
+  icon_spell_dispel_magic: spell
+  icon_spell_destroy_undead: spell
+  icon_spell_prismatic_light: spell
+  icon_spell_celestial_armor: spell
+  icon_spell_shrapmetal: spell
+  icon_spell_vampiric_weapon: spell
+  icon_spell_pain_reflection: spell
+  icon_spell_souldrinker: spell
   icon_item_raw_amber: basic
   icon_item_amber_talisman: basic
   icon_item_ancient_calendar: basic
@@ -126,7 +140,7 @@ icons:
   icon_weapon_iron_sword: basic
   icon_weapon_katana: asian
   icon_weapon_widow_hairpin: boss
-  icon_spell_fireball: basic
+  icon_spell_fireball: spell
   icon_weapon_magic_dagger: basic
   icon_weapon_throwing_knife: basic
   icon_weapon_oak_staff: basic
@@ -197,54 +211,54 @@ icons:
   icon_weapon_wyrmcleaver: basic
   icon_weapon_wyrmspine_bow: basic
   icon_weapon_yari: asian
-  icon_spell_alien_dark_bolt: basic
-  icon_spell_awaken: basic
-  icon_spell_bind_undead: basic
-  icon_spell_charm: basic
-  icon_spell_darkbolt: basic
-  icon_spell_darkness: basic
-  icon_spell_day_of_the_gods: basic
-  icon_spell_deadly_swarm: basic
-  icon_spell_disintegrate: basic
-  icon_spell_earthquake: basic
-  icon_spell_fire_shield: basic
-  icon_spell_firebolt: basic
-  icon_spell_firewall: basic
-  icon_spell_fly: basic
-  icon_spell_harm: basic
-  icon_spell_heal_other: basic
-  icon_spell_heroism: basic
-  icon_spell_hot_steam: basic
-  icon_spell_hour_of_power: basic
-  icon_spell_ice_bolt: basic
-  icon_spell_inferno: basic
-  icon_spell_jump: basic
-  icon_spell_bless: basic
-  icon_spell_mind_blast: basic
-  icon_spell_stun: basic
-  icon_spell_lightning: basic
-  icon_spell_mass_heal: basic
-  icon_spell_psychic_shock: basic
-  icon_spell_raise_dead: basic
-  icon_spell_ray_of_light: basic
-  icon_spell_resurrect: basic
-  icon_spell_rock_blast: basic
-  icon_spell_sparks: basic
-  icon_spell_spirit_lash: basic
-  icon_spell_starburst: basic
-  icon_spell_stone_blossom: basic
-  icon_spell_stone_skin: basic
-  icon_spell_summon_ice_elemental: basic
-  icon_spell_torch_light: basic
-  icon_spell_town_portal: basic
-  icon_spell_walk_on_water: basic
-  icon_spell_water_breathing: basic
-  icon_spell_wizard_eye: basic
+  icon_spell_alien_dark_bolt: spell
+  icon_spell_awaken: spell
+  icon_spell_bind_undead: spell
+  icon_spell_charm: spell
+  icon_spell_darkbolt: spell
+  icon_spell_darkness: spell
+  icon_spell_day_of_the_gods: spell
+  icon_spell_deadly_swarm: spell
+  icon_spell_disintegrate: spell
+  icon_spell_earthquake: spell
+  icon_spell_fire_shield: spell
+  icon_spell_firebolt: spell
+  icon_spell_firewall: spell
+  icon_spell_fly: spell
+  icon_spell_harm: spell
+  icon_spell_heal_other: spell
+  icon_spell_heroism: spell
+  icon_spell_hot_steam: spell
+  icon_spell_hour_of_power: spell
+  icon_spell_ice_bolt: spell
+  icon_spell_inferno: spell
+  icon_spell_jump: spell
+  icon_spell_bless: spell
+  icon_spell_mind_blast: spell
+  icon_spell_stun: spell
+  icon_spell_lightning: spell
+  icon_spell_mass_heal: spell
+  icon_spell_psychic_shock: spell
+  icon_spell_raise_dead: spell
+  icon_spell_ray_of_light: spell
+  icon_spell_resurrect: spell
+  icon_spell_rock_blast: spell
+  icon_spell_sparks: spell
+  icon_spell_spirit_lash: spell
+  icon_spell_starburst: spell
+  icon_spell_stone_blossom: spell
+  icon_spell_stone_skin: spell
+  icon_spell_summon_ice_elemental: spell
+  icon_spell_torch_light: spell
+  icon_spell_town_portal: spell
+  icon_spell_walk_on_water: spell
+  icon_spell_water_breathing: spell
+  icon_spell_wizard_eye: spell
   icon_trap_bear_trap: basic
   icon_trap_blast_trap: basic
   icon_trap_cleave_trap: basic
   icon_trap_stasis_trap: basic
-  icon_spell_heal: basic
+  icon_spell_heal: spell
   icon_weapon_long_bow: basic
   icon_item_bound_cucumbers: asian
   icon_item_brass_gear: basic

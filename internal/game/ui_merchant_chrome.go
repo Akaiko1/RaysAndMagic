@@ -22,10 +22,9 @@ func computeMerchantDialogSectionLayout(panel layoutRect) npcDialogSectionLayout
 
 func merchantDisplayRect(panel layoutRect) layoutRect {
 	// The transparent display straddles the top rail, leaving the greeting
-	// full-width below it. It ends at the top-right corner ornament's inner
-	// edge, which also clears the close button.
+	// full-width below it. Preserve the original space for the close button.
 	x := panel.right() - 220
-	return layoutRect{x, panel.y - 56, panel.right() + merchantCornerOutset - merchantCornerSize - x, 112}
+	return layoutRect{x, panel.y - 56, panel.right() - merchantDisplayClearance - x, 112}
 }
 
 func merchantFolderTabRect(dialogX, dialogY, index, count int) layoutRect {
@@ -37,40 +36,7 @@ func merchantFolderTabRect(dialogX, dialogY, index, count int) layoutRect {
 	return layoutRect{x + index*(w+dialogFolderTabGap), y, w, h}
 }
 
-const (
-	merchantCornerSprite = "merchant_corner"
-	// The ornament is drawn at a fixed size, outset past the frame corner.
-	merchantCornerSize   = 64
-	merchantCornerOutset = 8
-)
-
-func (ui *UISystem) drawMerchantFrame(screen *ebiten.Image, panel layoutRect) {
-	ui.drawThemeFrame(screen, frameBronze, panel.x, panel.y, panel.w, panel.h)
-	if ui.game.sprites == nil {
-		return
-	}
-	sprite := ui.game.sprites.GetSprite(merchantCornerSprite)
-	if sprite == nil {
-		return
-	}
-	// The source's slim rails lie about 12% into its canvas. At 64px,
-	// an 8px outset aligns them with the modal rim. Mirror one transparent
-	// ornament, never stretch its geometry with the panel.
-	const size, outset = merchantCornerSize, merchantCornerOutset
-	for i := 0; i < 4; i++ {
-		x, y, w, h := panel.x-outset, panel.y-outset, size, size
-		if i%2 != 0 {
-			x, w = panel.right()+outset, -size
-		}
-		if i/2 != 0 {
-			y, h = panel.bottom()+outset, -size
-		}
-		op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
-		op.GeoM.Scale(float64(w)/float64(sprite.Bounds().Dx()), float64(h)/float64(sprite.Bounds().Dy()))
-		op.GeoM.Translate(float64(x), float64(y))
-		uiDrawImage(screen, sprite, op)
-	}
-}
+const merchantDisplayClearance = 56
 
 func (ui *UISystem) drawMerchantDisplay(screen *ebiten.Image, panel layoutRect) {
 	// Read presentation from the authored definition, not the saved NPC or its
@@ -92,6 +58,6 @@ func (ui *UISystem) drawMerchantDisplay(screen *ebiten.Image, panel layoutRect) 
 		// decoration, with ten pixels of air on either side of the item grid.
 		y, bottom := top-84, pager+pagerBtnH+8
 		drawFilledRect(screen, x-10, y, merchantGridW+20, bottom-y, color.RGBA{27, 24, 20, 255})
-		drawRectBorder(screen, x-10, y, merchantGridW+20, bottom-y, 1, color.RGBA{74, 61, 44, 255})
+		drawThinRail(screen, layoutRect{x - 10, y, merchantGridW + 20, bottom - y}, ui.metal)
 	}
 }

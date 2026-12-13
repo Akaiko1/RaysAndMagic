@@ -113,6 +113,7 @@ func (ui *UISystem) saveListInput(l saveListLayout, pick, rename func(i int)) {
 // place) and when; then where, the party's levels, play time and the mode.
 // A save from this playthrough carries a gold edge; the cursor row its frame.
 func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int, sum SaveSummary, focused, saving bool) {
+	style := rowTextStyle(focused)
 	if focused {
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, true)
 	}
@@ -132,14 +133,14 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int,
 		if saveRowIsLoadOnly(row) {
 			empty = "Not written yet"
 		}
-		drawUITextColored(screen, saveRowLabel(row), x, y, gameplayInk.muted)
-		drawUITextColored(screen, empty, nameX, y, gameplayInk.muted)
+		style.draw(screen, saveRowLabel(row), x, y, gameplayInk.muted)
+		style.draw(screen, empty, nameX, y, gameplayInk.muted)
 		if loadOnly {
-			drawRightUIText(screen, "Load only", right, y, gameplayInk.muted)
+			style.right(screen, "Load only", right, y, gameplayInk.muted)
 		}
 		return
 	}
-	drawUITextColored(screen, saveRowLabel(row), x, line1, gameplayInk.muted)
+	style.draw(screen, saveRowLabel(row), x, line1, gameplayInk.muted)
 	when := saveTimeLabel(sum.SavedAt)
 	nameInk := gameplayInk.text
 	if focused {
@@ -153,8 +154,8 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int,
 	if title == "" || saveRowIsLoadOnly(row) {
 		title = place
 	}
-	drawRightUIText(screen, when, right, line1, gameplayInk.text)
-	drawUITextColored(screen, clipUIText(title, right-uiTextWidth(when)-12-nameX), nameX, line1, nameInk)
+	style.right(screen, when, right, line1, gameplayInk.text)
+	style.draw(screen, clipUIText(title, right-uiTextWidth(when)-12-nameX), nameX, line1, nameInk)
 
 	var details []string
 	if title != place {
@@ -170,8 +171,8 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int,
 	if sum.TurnBased {
 		mode = "Turn-based"
 	}
-	drawRightUIText(screen, mode, right, line2, gameplayInk.muted)
-	drawUITextColored(screen, clipUIText(strings.Join(details, " | "), right-uiTextWidth(mode)-12-nameX), nameX, line2, gameplayInk.muted)
+	style.right(screen, mode, right, line2, gameplayInk.muted)
+	style.draw(screen, clipUIText(strings.Join(details, " | "), right-uiTextWidth(mode)-12-nameX), nameX, line2, gameplayInk.muted)
 }
 
 // saveTimeLabel turns a save's RFC 3339 stamp into "17 Oct 11:49" (the year

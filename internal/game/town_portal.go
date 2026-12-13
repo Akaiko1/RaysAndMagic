@@ -250,6 +250,7 @@ func (l townPortalLayout) row(i, offset int) layoutRect {
 // drawTownPortalPickerPopup is the Town Portal destination chooser: the
 // spell, who pays for it, and one row per known destination.
 func (ui *UISystem) drawTownPortalPickerPopup(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	if g.allySpellSelecting {
 		ui.drawAllySpellTargeting(screen)
@@ -277,7 +278,7 @@ func (ui *UISystem) drawTownPortalPickerPopup(screen *ebiten.Image) {
 	l := makeTownPortalLayout(len(dests), sw, sh)
 	p := l.panel
 	drawFilledRect(screen, 0, 0, sw, sh, color.RGBA{0, 0, 0, 140})
-	ui.drawThemeFrame(screen, frameGold, p.x, p.y, p.w, p.h)
+	ui.drawThemeFrame(screen, p.x, p.y, p.w, p.h)
 
 	ui.drawInterfaceIcon(screen, spellTooltipIconName(g.townPortalSpell), l.icon.x, l.icon.y, l.icon.w, l.icon.h)
 	textX := l.icon.right() + 10
@@ -330,13 +331,14 @@ func (ui *UISystem) drawTownPortalPickerPopup(screen *ebiten.Image) {
 // drawTownPortalRow is one destination: the place over its anchor, and where
 // the party stands now.
 func (ui *UISystem) drawTownPortalRow(dst *ebiten.Image, r layoutRect, d townPortalRow, here, hover bool) {
+	style := rowTextStyle(hover)
 	if hover {
 		ui.drawButtonFrame(dst, r.x, r.y, r.w, r.h, true)
 	}
 	right := r.right() - 10
 	if here {
 		const tag = "You are here"
-		drawRightUIText(dst, tag, right, r.y+(r.h-uiTextCharHeight)/2, gameplayInk.muted)
+		style.right(dst, tag, right, r.y+(r.h-uiTextCharHeight)/2, gameplayInk.muted)
 		right -= uiTextWidth(tag) + 12
 	}
 	ink := gameplayInk.text
@@ -345,12 +347,12 @@ func (ui *UISystem) drawTownPortalRow(dst *ebiten.Image, r layoutRect, d townPor
 	}
 	x := r.x + 10
 	if d.anchor == "" {
-		drawUITextColored(dst, clipUIText(d.place, right-x), x, r.y+(r.h-uiTextCharHeight)/2, ink)
+		style.draw(dst, clipUIText(d.place, right-x), x, r.y+(r.h-uiTextCharHeight)/2, ink)
 		return
 	}
 	y := r.y + (r.h-2*uiTextCharHeight-2)/2
-	drawUITextColored(dst, clipUIText(d.place, right-x), x, y, ink)
-	drawUITextColored(dst, clipUIText(d.anchor, right-x), x, y+uiTextCharHeight+2, gameplayInk.muted)
+	style.draw(dst, clipUIText(d.place, right-x), x, y, ink)
+	style.draw(dst, clipUIText(d.anchor, right-x), x, y+uiTextCharHeight+2, gameplayInk.muted)
 }
 
 // townPortalPlace names a destination map and the ANCHOR that speaks for it

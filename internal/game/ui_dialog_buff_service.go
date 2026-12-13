@@ -134,7 +134,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 
 		textX := iconX + buffServiceIconSize + buffServiceIconGap
 		textW := x + w - textX - 12
-		drawUIText(screen, clipUIText(choice.Text, textW), textX, y+10)
+		buttonText.draw(screen, clipUIText(choice.Text, textW), textX, y+10, color.White)
 		detail := uitext.Text("dialog.for_gold",
 			buffServiceLabel(choice.Buff), buffServiceDurationLabel(choice.DurationSeconds), choice.Cost)
 		if alreadyActive {
@@ -142,7 +142,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 		} else if !affordable {
 			detail += uitext.Text("dialog.too_costly")
 		}
-		drawUIText(screen, clipUIText(detail, textW), textX, y+10+uiTextCharHeight+4)
+		buttonText.draw(screen, clipUIText(detail, textW), textX, y+10+uiTextCharHeight+4, color.White)
 
 		if hovered {
 			lines := []string{

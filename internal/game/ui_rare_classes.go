@@ -18,8 +18,32 @@ func hasRareBook(c *character.MMCharacter) bool {
 	return c != nil && (c.Class == character.ClassAlchemist || c.TechniqueBook() != nil)
 }
 
-// Both source panels are 1536x1024. The common clear field is x=192..1344,
-// y=96..944: it excludes the crest, hanging props, cloth and bottom border.
+// A class book takes precedence when its owner also has Trapper.
+// The tab's frame and its contents use the same choice.
+type bookSurface uint8
+
+const (
+	spellSurface bookSurface = iota
+	alchemySurface
+	techniqueSurface
+	trapSurface
+)
+
+func characterBookSurface(c *character.MMCharacter) bookSurface {
+	if hasRareBook(c) {
+		if c.Class == character.ClassAlchemist {
+			return alchemySurface
+		}
+		return techniqueSurface
+	}
+	if hasTrapBook(c) {
+		return trapSurface
+	}
+	return spellSurface
+}
+
+// The 1536x1024 panels share a clear field at x=192..1344, y=96..944.
+// Keep it clear of the hanging herbs, bottles and ribbon.
 // Keep one source scale; the title and the entire quick-slot unit stay inside it.
 type rareBookLayout struct {
 	frame, inner, header, list, detail, quick, hint layoutRect
@@ -218,7 +242,7 @@ func (ui *UISystem) rareBookButton(screen *ebiten.Image, r layoutRect, label str
 	mx, my := uiCursorPosition()
 	hover := isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 	ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, enabled && hover)
-	drawCenteredUIText(screen, label, r.x+3, r.y, r.w-6, r.h)
+	buttonText.centered(screen, label, r.x+3, r.y, r.w-6, r.h, color.White)
 	if !enabled {
 		drawFilledRect(screen, r.x+2, r.y+2, r.w-4, r.h-4, color.RGBA{0, 0, 0, 105})
 	}
@@ -229,9 +253,9 @@ func (ui *UISystem) rareBookClick(r layoutRect, enabled bool, action func()) {
 		ui.onClick(r, true, action)
 	}
 }
-func rareBookPanel(screen *ebiten.Image, r layoutRect) {
+func (ui *UISystem) rareBookPanel(screen *ebiten.Image, r layoutRect) {
 	drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{13, 18, 20, 220})
-	drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, color.RGBA{125, 112, 78, 200})
+	drawThinRail(screen, r, ui.metal)
 }
 func (ui *UISystem) rareBookText(screen *ebiten.Image, text string, r layoutRect) {
 	ui.drawWrappedTextWithOverflow(screen, text, r, max(1, r.h/16), 16)
@@ -280,13 +304,8 @@ func (ui *UISystem) rareBookRowFrame(screen *ebiten.Image, r layoutRect, name, s
 		ui.rareBookClick(r, true, action)
 	}
 }
-func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect) bool {
+func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect, c *character.MMCharacter, alchemist bool) {
 	g := ui.game
-	c := g.party.Members[g.selectedChar]
-	if !hasRareBook(c) {
-		return false
-	}
-	alchemist := c.Class == character.ClassAlchemist
 	title, art, hint := uitext.Text("alchemy.workbench_title"), "alchemy_workbench", uitext.Text("alchemy.workbench_hint")
 	var book techniqueBookView
 	if !alchemist {
@@ -296,11 +315,11 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect) 
 	}
 	l := computeRareBookLayout(content, len(book.rows), c.QuickRows())
 	if g.sprites.HasSprite(art) {
-		drawImageScaled(screen, g.sprites.GetSprite(art), l.frame.x, l.frame.y, l.frame.w, l.frame.h)
+		ui.drawBookCover(screen, art, l.frame)
 	}
 	drawCenteredUIText(screen, c.Name+" - "+title, l.header.x, l.header.y, l.header.w, l.header.h)
-	rareBookPanel(screen, l.list)
-	rareBookPanel(screen, l.detail)
+	ui.rareBookPanel(screen, l.list)
+	ui.rareBookPanel(screen, l.detail)
 	if alchemist {
 		ui.drawAlchemyWorkbench(screen, c, l)
 	} else {
@@ -308,7 +327,6 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect) 
 	}
 	ui.drawTabQuickSlots(screen, true, l.quick, l.quick2)
 	drawCenteredUIText(screen, hint, l.hint.x, l.hint.y, l.hint.w, l.hint.h)
-	return true
 }
 func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCharacter, l rareBookLayout) {
 	g := ui.game

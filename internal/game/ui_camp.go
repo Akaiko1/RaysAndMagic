@@ -182,12 +182,13 @@ func layoutCampConfirmation(screenW, screenH int) campConfirmationLayout {
 }
 
 func (ui *UISystem) drawCampConfirmation(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	w, h := uiBounds(screen).Dx(), uiBounds(screen).Dy()
 	l := layoutCampConfirmation(w, h)
 	interactive := ui.topModalLayer() == modalLayerCamp
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 140})
-	ui.drawThemeFrame(screen, frameGold, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.camp"), l.title.x, l.title.y, l.title.w, l.title.h, rarityGold)
 	drawImageScaled(screen, g.sprites.GetSprite(campHUDSprite), l.icon.x, l.icon.y, l.icon.w, l.icon.h)
 	drawCenteredUIText(screen, uitext.Text("ui.camp_confirm", CampFoodCost), l.prompt.x, l.prompt.y, l.prompt.w, l.prompt.h)

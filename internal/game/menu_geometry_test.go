@@ -77,6 +77,60 @@ func TestAudioSettingsGeometryFollowsPanelWidth(t *testing.T) {
 	}
 }
 
+// A Sound or Display row's label and note end before the row's control in
+// every font: the volume slider's thumb at 0%, the size buttons, the font
+// field, the toggles and their focus ring. The volume tracks move right only
+// when the tab's widest line would reach the authored ones, and the classic
+// font keeps them.
+func TestSettingsRowTextClearsItsControl(t *testing.T) {
+	forEachUIFont(t, func(t *testing.T) {
+		for _, entry := range []bool{false, true} {
+			layout := makeAudioSettingsPanelLayout(1024, 768, entry)
+			px, py, panelW, inset := layout.px, layout.py, layout.panelW, layout.contentInset
+			clears := func(name string, text settingsRowText, controlX int) {
+				t.Helper()
+				for _, line := range []string{text.label, text.note} {
+					if right := text.x + uiTextWidth(line); right+settingsRowTextGap > controlX {
+						t.Errorf("entry=%v %s: %q ends at %d, the control begins at %d", entry, name, line, right, controlX)
+					}
+				}
+			}
+			// The three tracks stay aligned, so the widest line of the tab
+			// decides whether they move.
+			widest := 0
+			for row := range audioSettingDefinitions {
+				text := audioSettingsRowText(px, py, panelW, inset, row)
+				widest = max(widest, text.x+uiTextWidth(text.label), text.x+uiTextWidth(text.note))
+			}
+			for row, def := range audioSettingDefinitions {
+				authored := audioSliderRect(px, py, panelW, row)
+				track := audioVolumeTrack(px, py, panelW, inset, row)
+				text := audioSettingsRowText(px, py, panelW, inset, row)
+				thumbAtZero := track.x1 - audioSliderThumbW/2
+				clears(def.label, text, thumbAtZero)
+				if track.x2-track.x1 < audioSliderMinTrackW || track.x2 != authored.x2 {
+					t.Errorf("entry=%v %s: track %d..%d, authored %d..%d", entry, def.label, track.x1, track.x2, authored.x1, authored.x2)
+				}
+				if track.x1 != authored.x1 && widest+settingsRowTextGap <= authored.x1-audioSliderThumbW/2 {
+					t.Errorf("entry=%v %s: the track moved to %d though the text clears the authored %d", entry, def.label, track.x1, authored.x1)
+				}
+				if activeUIFont() == uiFontAtlases["classic"] && track != authored {
+					t.Errorf("entry=%v %s: the classic font moved the track to %v from %v", entry, def.label, track, authored)
+				}
+			}
+			fit := displayFitToggleRect(px, py, panelW, false)
+			for box, controlX := range [displayBoxes]int{
+				displayRowSize:     displaySizeButtonRect(px, py, panelW, 0, 3).x,
+				displayRowFont:     displayFontFieldRect(px, py, panelW).x,
+				displayRowProps:    displayPropsToggleRect(px, py, panelW).x,
+				displayRowFitTrees: fit.x - 3, // the keyboard focus ring
+			} {
+				clears(displayRowLines[box][0], displaySettingsRowText(px, py, panelW, inset, box), controlX)
+			}
+		}
+	})
+}
+
 func TestAudioSettingsOrnateContentClearsFrame(t *testing.T) {
 	const px, py = 100, 50
 	selection := audioSelectionRect(px, py, settingsMenuPanelW, audioSettingsInset, 0)

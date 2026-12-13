@@ -27,9 +27,8 @@ import (
 // so inpututil press/release fire reliably; drawPartyCreateScreen only renders.
 // Both share the same layout via partyCreateLayout.
 //
-// Graphics-ready: portraits use the in-game HUD sprite keys (preferring the
-// large "_full" art); the background uses the "screen_party_create_bg" hook with
-// a procedural fallback. Panels/cards are drawn procedurally and can be reskinned.
+// Portraits use the in-game HUD sprite keys (preferring the large "_full" art).
+// Panels and cards are drawn over the hall backdrop.
 // ---------------------------------------------------------------------------
 
 // pcHero pairs a built hero with its roster entry so the screen can show
@@ -503,7 +502,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 	lay := partyCreateLayout(pc, w, h)
 	mouseX, mouseY := uiCursorPosition()
 
-	ui.drawScreenBackdrop(screen, w, h, "screen_party_create_bg")
+	ui.drawScreenBackdrop(screen, w, h, "theme_background_hall")
 	drawUIText(screen, "To pick a hero, drag it into a party slot below", 24, 8)
 
 	ui.drawHeroDetailPanel(screen, pc.detail, lay.detail, lay.portrait)
@@ -515,7 +514,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 		if hero != nil && hero != pc.drag {
 			ui.drawHeroCard(screen, hero, r, hero == pc.detail) // card draws its own frame
 		} else {
-			drawPortraitFrame(screen, r.x, r.y, r.w, r.h)
+			ui.drawPortraitFrame(screen, r.x, r.y, r.w, r.h)
 			drawCenteredUIText(screen, fmt.Sprintf("Slot %d", i+1), r.x, r.y+r.h/2-8, r.w, 16)
 		}
 		if pc.drag != nil && r.contains(mouseX, mouseY) {
@@ -548,7 +547,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 	} else {
 		ui.drawButtonFrame(screen, lay.begin.x, lay.begin.y, lay.begin.w, lay.begin.h, false)
 		drawFilledRect(screen, lay.begin.x+3, lay.begin.y+3, lay.begin.w-6, lay.begin.h-6, color.RGBA{0, 0, 0, 100})
-		drawCenteredUIText(screen, "Pick 4 heroes", lay.begin.x, lay.begin.y, lay.begin.w, lay.begin.h)
+		buttonText.centered(screen, "Pick 4 heroes", lay.begin.x, lay.begin.y, lay.begin.w, lay.begin.h, color.White)
 	}
 	ui.drawMenuButton(screen, "Back (Esc)", lay.back.x, lay.back.y, lay.back.w, lay.back.h, lay.back.contains(mouseX, mouseY))
 
@@ -599,30 +598,20 @@ func (ui *UISystem) drawHeroCard(screen *ebiten.Image, hero *pcHero, r rect, sel
 	if rarity == "common" {
 		tint = color.RGBA{190, 130, 72, 255}
 	}
-	// Source: 320x496. Keep the picture inside the clipped corners;
-	// the lower quarter is the name/class area. Tint only the card stock.
+	// The embossed divider belongs to the stock and shares its rarity tint.
 	if ui.game.sprites.HasSprite("theme_hero_card") {
 		op := &ebiten.DrawImageOptions{}
 		op.ColorScale.Scale(float32(tint.R)/255, float32(tint.G)/255, float32(tint.B)/255, 1)
 		uiDrawImageScaled(screen, ui.game.sprites.GetSprite("theme_hero_card"), float64(r.x), float64(r.y), float64(r.w), float64(r.h), op)
 	} else {
-		drawPortraitFrame(screen, r.x, r.y, r.w, r.h)
+		drawFilledRect(screen, r.x, r.y, r.w, r.h, interfacePanelFill)
+		drawFilledRect(screen, r.x+3, r.y+r.h*371/496-1, r.w-6, 2, tint)
 	}
-	// Repaint the existing outer rail with the item rarity color. Multiplying
-	// the shaded silver source alone turns gold olive and legendary red brown.
-	cut := max(3, r.w*17/320)
-	points := [][2]int{{r.x + cut, r.y + 1}, {r.x + r.w - cut, r.y + 1},
-		{r.x + r.w - 2, r.y + cut}, {r.x + r.w - 2, r.y + r.h - cut},
-		{r.x + r.w - cut, r.y + r.h - 2}, {r.x + cut, r.y + r.h - 2},
-		{r.x + 1, r.y + r.h - cut}, {r.x + 1, r.y + cut}}
-	for i, p := range points {
-		next := points[(i+1)%len(points)]
-		uiStrokeLine(screen, float32(p[0]), float32(p[1]), float32(next[0]), float32(next[1]), 2, tint, false)
-	}
+	ui.drawControlTrim(screen, cardFrame, layoutRect(r), ebiten.ColorScale{}, decorAllCorners)
 	picture := heroCardPortraitRect(r)
 	ui.drawPortraitCover(screen, ui.game.bigPortraitName(hero.char), picture.x, picture.y, picture.w, picture.h)
 	// Name and class sit on whole text lines, centred on the card stock's name
-	// plate: below its divider (source row 371) and above its bottom rim (491).
+	// plate: below its divider (source row 371) and above the bottom inset (491).
 	// A line cut to the card shows in full on hover.
 	textY := r.y + (r.h*371/496+r.h*491/496-2*uiTextCharHeight)/2
 	drawCenteredTextWithShadow(screen, hero.char.Name, r.x+4, textY, r.w-8, uiTextCharHeight, color.RGBA{242, 232, 210, 255})
@@ -655,9 +644,9 @@ func drawHeroCardSelectionGlow(screen *ebiten.Image, r rect) {
 // drawHeroDetailPanel renders the full stat/skill/equipment sheet for one
 // hero under its portrait.
 func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, panel, portrait rect) {
-	ui.drawThemeFrame(screen, frameSilver, panel.x, panel.y, panel.w, panel.h)
-	ui.drawCornerDecor(screen, frameSilver, panel.x-8, panel.y-8, panel.w+16, panel.h+16, decorAllCorners)
-	ui.drawPanelInlay(screen, frameSilver, panel.x+panel.w/2, panel.y)
+	ui.drawThemeFrame(screen, panel.x, panel.y, panel.w, panel.h)
+	ui.drawCornerDecor(screen, layoutRect(panel), decorAllCorners)
+	ui.drawTopInlay(screen, layoutRect(panel), lozengeInlay)
 	if hero == nil {
 		drawCenteredUIText(screen, "Select a hero", panel.x, panel.y+panel.h/2-8, panel.w, 16)
 		return

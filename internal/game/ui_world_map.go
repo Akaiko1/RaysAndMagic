@@ -288,6 +288,7 @@ func (ui *UISystem) handleMapOverlayInput() {
 }
 
 func (ui *UISystem) drawMapOverlay(screen *ebiten.Image) {
+	defer ui.useMetal(frameSilver)()
 	g := ui.game
 	if g.world == nil {
 		g.mapOverlayOpen = false
@@ -298,7 +299,7 @@ func (ui *UISystem) drawMapOverlay(screen *ebiten.Image) {
 	// beneath it before its own named markers queue one.
 	ui.discardLowerHoverText()
 	drawFilledRect(screen, 0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g), interfacePanelFill)
-	ui.drawThemeFrame(screen, frameGold, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	title := uitext.Text("atlas.title")
 	titleScale := math.Min(2, float64(l.title.w)/float64(max(1, uiTextWidth(title))))
 	drawScaledMetalCenteredText(screen, title, l.title.x+int(float64(uiTextWidth(title))*titleScale/2), l.title.y+l.title.h/2, titleScale, atlasGold)
@@ -326,11 +327,9 @@ func (ui *UISystem) drawMapOverlay(screen *ebiten.Image) {
 		return
 	}
 
-	// Measured 1254px source: corner ornament ends before 112px; the plain
-	// inner field begins after 32px. Nine-slice keeps brass corners square.
 	drawFilledRect(screen, l.body.x, l.body.y, l.body.w, l.body.h, atlasPaper)
 	if g.sprites != nil && g.sprites.HasSprite("theme_world_atlas") {
-		drawNineSliceScaled(screen, g.sprites.GetSprite("theme_world_atlas"), l.body.x, l.body.y, l.body.w, l.body.h, 112, 36)
+		ui.drawBookCover(screen, "theme_world_atlas", l.body)
 	}
 	bounds := ui.atlasBounds()
 	terrain := ui.atlasTerrain(bounds)
@@ -690,25 +689,13 @@ func (ui *UISystem) drawAtlasButtonFace(screen *ebiten.Image, r layoutRect, hove
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, hover || selected)
 		return
 	}
-	src := ui.game.sprites.GetSprite("theme_atlas_button")
-	b := src.Bounds()
-	// 2172x724 source; ornament ends at 320px. Full-height end caps retain
-	// their aspect ratio. Only the plain leather and straight rails stretch.
-	capPixels := b.Dy() / 2
-	capWidth := min(r.w/2, r.h/2)
-	sourceX := [4]int{b.Min.X, b.Min.X + capPixels, b.Max.X - capPixels, b.Max.X}
-	destX := [4]int{r.x, r.x + capWidth, r.right() - capWidth, r.right()}
-	op := &ebiten.DrawImageOptions{}
+	var tint ebiten.ColorScale
 	if hover {
-		op.ColorScale.Scale(1.25, 1.25, 1.25, 1)
+		tint.Scale(1.25, 1.25, 1.25, 1)
 	} else if selected {
-		op.ColorScale.Scale(1.15, 1.15, 1.05, 1)
+		tint.Scale(1.15, 1.15, 1.05, 1)
 	}
-	for i := range 3 {
-		part := src.RecyclableSubImage(image.Rect(sourceX[i], b.Min.Y, sourceX[i+1], b.Max.Y))
-		uiDrawImageScaled(screen, part, float64(destX[i]), float64(r.y), float64(destX[i+1]-destX[i]), float64(r.h), op)
-		part.Recycle()
-	}
+	ui.drawSurface(screen, "theme_atlas_button", buttonFrame, r, tint)
 	if selected {
 		uiFillCircle(screen, float32(r.x+9), float32(r.y+r.h/2), 2.5, atlasGold, true)
 	}

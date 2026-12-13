@@ -6,25 +6,86 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Both books keep selection on the icon, quick-slot ownership as a small gold
-// marker, and availability as a red icon edge. None frames the whole entry.
-func drawBookEntryState(screen *ebiten.Image, icon layoutRect, selected, equipped, locked, affordable bool, tint color.Color) {
-	if locked {
-		drawFilledRect(screen, icon.x, icon.y, icon.w, icon.h, color.RGBA{0, 0, 0, 110})
+type bookIconState struct {
+	selected, hovered, equipped bool
+	locked, affordable          bool
+	tint                        color.Color
+}
+
+func (ui *UISystem) drawBookIcon(screen *ebiten.Image, key, name string, x, y, w, size int, fallbackBorder color.RGBA, state bookIconState) layoutRect {
+	box := layoutRect{x + (w-size)/2, y + 6, size, size}
+	state.hovered = state.hovered && !ui.modalLayerOwnsInput()
+	unavailable := state.locked || !state.affordable
+	var src *ebiten.Image
+	hasSprite := ui.game.sprites.HasSprite(key)
+	if hasSprite {
+		src = ui.game.sprites.GetSprite(key)
 	}
-	if selected {
-		glow := color.RGBAModel.Convert(tint).(color.RGBA)
-		outer, middle := glow, glow
-		outer.A, middle.A = 80, 150
-		drawRectBorder(screen, icon.x-4, icon.y-4, icon.w+8, icon.h+8, 1, outer)
-		drawRectBorder(screen, icon.x-2, icon.y-2, icon.w+4, icon.h+4, 1, middle)
-		drawRectBorder(screen, icon.x-1, icon.y-1, icon.w+2, icon.h+2, 1, glow)
+	if state.selected || state.hovered || unavailable {
+		ui.drawBookIconRims(screen, key, src, box, state, unavailable)
 	}
-	if equipped {
-		// This permanent cue remains visible when browsing another entry.
-		drawFilledRect(screen, icon.right()+3, icon.y+icon.h/2-5, 2, 10, rarityGold)
+	const shade = 110
+	if src == nil {
+		if !hasSprite {
+			ui.drawIconOrInitials(screen, "", name, box.x, box.y, size, color.RGBA{42, 32, 45, 255}, fallbackBorder)
+		}
+		if state.locked {
+			drawFilledRect(screen, box.x, box.y, size, size, color.RGBA{0, 0, 0, shade})
+		}
+	} else {
+		var op ebiten.DrawImageOptions
+		if state.locked {
+			const light = (255 - shade) / 255.0
+			op.ColorScale.Scale(light, light, light, 1)
+		}
+		uiDrawImageScaled(screen, src, float64(box.x), float64(box.y), float64(size), float64(size), &op)
 	}
-	if locked || !affordable {
-		drawRectBorder(screen, icon.x, icon.y, icon.w, icon.h, 1, color.RGBA{120, 38, 28, 255})
+	if state.equipped {
+		drawFilledRect(screen, box.right()+3, box.y+size/2-5, 2, 10, rarityGold)
 	}
+	return box
+}
+
+// Draw behind the full silhouette, including the tips outside the rails.
+// The red availability rim stays visible inside both selection and hover.
+func (ui *UISystem) drawBookIconRims(screen *ebiten.Image, key string, src *ebiten.Image, box layoutRect, state bookIconState, unavailable bool) {
+	scale := uiScaleOf(screen)
+	r, weight := framePixels(box, scale, slotFrame, false)
+	var silhouette *ebiten.Image
+	if ui.hudIconSilhouettes.cm != nil {
+		silhouette = ui.hudIconSilhouettes.of(key, src)
+	}
+	rim := func(offset int, c color.Color, alpha float32) {
+		if silhouette == nil {
+			// An initials tile has no painted silhouette.
+			drawRailPixels(screen, r.Inset(-weight*offset), weight, c)
+			return
+		}
+		op := &ebiten.DrawImageOptions{ColorScale: colorScaleRGBA(c.RGBA())}
+		op.ColorScale.ScaleAlpha(alpha)
+		uiDrawImageScaledEdgeGlow(screen, silhouette, float64(box.x), float64(box.y), float64(box.w), float64(box.h), float64(offset*weight)/scale, op)
+	}
+	extra := 0
+	if unavailable {
+		extra = 1
+	}
+	if state.selected {
+		rim(extra+3, state.tint, 0.12)
+		rim(extra+2, state.tint, 0.65)
+	} else if state.hovered {
+		rim(extra+2, state.tint, 0.09)
+		rim(extra+1, state.tint, 0.38)
+	}
+	if unavailable {
+		rim(1, color.RGBA{120, 38, 28, 255}, 1)
+	}
+}
+
+// Book covers and workbenches already carry their own bindings and hardware.
+func (ui *UISystem) drawBookCover(screen *ebiten.Image, name string, box layoutRect) {
+	drawImageScaled(screen, ui.game.sprites.GetSprite(name), box.x, box.y, box.w, box.h)
+}
+
+func (ui *UISystem) drawOpenBook(screen *ebiten.Image, l bookLayout, name string) {
+	ui.drawBookCover(screen, name, layoutRect{l.bookX, l.bookY, l.bookW, l.bookH})
 }

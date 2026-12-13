@@ -23,18 +23,13 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Source-space measurements from party_member_panel.png. Every piece is drawn
-// 1:1: the horizontal repeat extends a card without scaling its frame art, and
-// the portrait sits on whole pixels inside the authored recess.
+// The panel texture is 2x. All content positions below are in
+// logical units, including the 47x56 portrait opening at source (34, 40).
 const (
-	partyPanelSourceW       = partyCardPanelNativeWidth
-	partyPanelSourceH       = partyCardPanelNativeHeight
-	partyPanelLeftCapW      = 78
-	partyPanelRightCapW     = 16
-	partyPanelRepeatX       = 88
-	partyPanelRepeatW       = 32
-	partyPanelOrnamentX     = 120
-	partyPanelOrnamentW     = 16
+	partyPanelSprite        = "party_member_panel"
+	partyPanelSourceScale   = 2
+	partyPanelSourceW       = partyCardPanelNativeWidth * partyPanelSourceScale
+	partyPanelSourceH       = partyCardPanelNativeHeight * partyPanelSourceScale
 	panelPortraitX          = 17
 	panelPortraitY          = 20
 	panelPortraitW          = 47
@@ -62,7 +57,7 @@ type partyCardTemplate struct {
 
 // partyCardTemplateForWidth preserves the measured source safe area while
 // giving compact, standard, and wide cards different column proportions. The
-// portrait cap stays fixed; only the repeatable information field grows.
+// portrait cap stays fixed; only the information field grows.
 func partyCardTemplateForWidth(panelW int) partyCardTemplate {
 	switch {
 	case panelW < 300:
@@ -225,10 +220,7 @@ func partyStatusLineLayout(content partyCardContentLayout, y int, full, short st
 	return line
 }
 
-// validatePartyCardPanelAsset fails the boot when party_member_panel.png is
-// missing or no longer the authored 256x100 sheet. Every cap/repeat/ornament
-// offset and the portrait aperture are measured from THAT sheet, so a resized
-// or absent one would otherwise leave all four cards silently unpainted.
+// Validate the HUD material against its authored 2x canvas.
 func (g *MMGame) validatePartyCardPanelAsset() {
 	if g.sprites == nil {
 		return
@@ -236,7 +228,7 @@ func (g *MMGame) validatePartyCardPanelAsset() {
 	if _, err := os.Stat(filepath.Join("assets", "sprites")); err != nil {
 		return // not running from the asset root (unit tests)
 	}
-	const name = "party_member_panel"
+	const name = partyPanelSprite
 	panel := g.sprites.GetSprite(name)
 	if panel == nil || !g.sprites.HasSprite(name) {
 		panic(fmt.Sprintf("party HUD: %q not found under assets/sprites", name))
@@ -247,45 +239,30 @@ func (g *MMGame) validatePartyCardPanelAsset() {
 	}
 }
 
-// drawPartyPanel draws the authored 256x100 panel without scaling any source
-// pixels. Fixed portrait and corner caps stay untouched; a neutral centre strip
-// tiles horizontally and the single centre ornament is restored once. The size
-// contract itself is enforced at boot by validatePartyCardPanelAsset.
-func drawPartyPanel(screen, panel *ebiten.Image, x, y, w int) {
-	if screen == nil || panel == nil || w <= partyPanelLeftCapW+partyPanelRightCapW {
+// On the 2x stock the information recess has diagonal ends up to x=157
+// and from x=467. Stretch only the straight run between them. Both ends
+// and the portrait well stay fixed even on the widest HUD.
+func (ui *UISystem) drawPartyPanel(screen *ebiten.Image, x, y, w int) {
+	const left, right = 80, 24
+	box := layoutRect{x, y, w, partyCardPanelNativeHeight}
+	var panel *ebiten.Image
+	if ui.game.sprites != nil && ui.game.sprites.HasSprite(partyPanelSprite) {
+		panel = ui.game.sprites.GetSprite(partyPanelSprite)
+	}
+	if panel == nil || w <= left+right {
+		ui.drawInsetPanel(screen, cardFrame, box)
 		return
 	}
-	b := panel.Bounds()
-	if b.Dx() != partyPanelSourceW || b.Dy() != partyPanelSourceH {
-		return
+	drawBand := func(start, end, dx, width int) {
+		cut := image.Rect(start*partyPanelSourceScale, 0, end*partyPanelSourceScale, partyPanelSourceH)
+		part := panel.RecyclableSubImage(cut.Add(panel.Bounds().Min))
+		drawImageScaled(screen, part, x+dx, y, width, box.h)
+		part.Recycle()
 	}
-	if w == partyPanelSourceW {
-		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Translate(float64(x), float64(y))
-		uiDrawImage(screen, panel, op)
-		return
-	}
-	drawPart := func(srcX, srcW, dstX int) {
-		part := panel.SubImage(image.Rect(b.Min.X+srcX, b.Min.Y, b.Min.X+srcX+srcW, b.Min.Y+partyPanelSourceH)).(*ebiten.Image)
-		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Translate(float64(dstX), float64(y))
-		uiDrawImage(screen, part, op)
-	}
-
-	middleX := x + partyPanelLeftCapW
-	middleEnd := x + w - partyPanelRightCapW
-	for dstX := middleX; dstX < middleEnd; {
-		pieceW := min(partyPanelRepeatW, middleEnd-dstX)
-		drawPart(partyPanelRepeatX, pieceW, dstX)
-		dstX += pieceW
-	}
-	drawPart(0, partyPanelLeftCapW, x)
-	drawPart(partyPanelSourceW-partyPanelRightCapW, partyPanelRightCapW, x+w-partyPanelRightCapW)
-
-	ornamentX := x + (w-partyPanelOrnamentW)/2
-	if ornamentX >= middleX && ornamentX+partyPanelOrnamentW <= middleEnd {
-		drawPart(partyPanelOrnamentX, partyPanelOrnamentW, ornamentX)
-	}
+	drawBand(0, left, 0, left)
+	drawBand(left, partyCardPanelNativeWidth-right, left, w-left-right)
+	drawBand(partyCardPanelNativeWidth-right, partyCardPanelNativeWidth, w-right, right)
+	ui.drawControlTrim(screen, cardFrame, box, ebiten.ColorScale{}, decorAllCorners)
 }
 
 // hudWhiteImg is a 1x1 opaque source for triangle fills (corner bevel cuts).
@@ -545,7 +522,7 @@ func drawPartyFocusMarker(screen *ebiten.Image, centerX, topY int) {
 }
 
 // partyPortraitApertureSpan returns the exact opaque interval for one row of
-// the authored portrait recess in party_member_panel.png. The interval is
+// the original portrait aperture. The interval is
 // inclusive-exclusive in the mask's local coordinates.
 func partyPortraitApertureSpan(row int) (start, end int) {
 	switch {
@@ -832,10 +809,9 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		selected := i == ui.game.selectedChar
 		panelX, panelY, panelW, panelH := partyCardPanelRect(x, startY, portraitWidth, portraitHeight)
 
-		panel := ui.game.sprites.GetSprite("party_member_panel")
-		drawPartyPanel(screen, panel, panelX, panelY, panelW)
+		ui.drawPartyPanel(screen, panelX, panelY, panelW)
 
-		// The promotion-aware portrait follows the measured painted recess exactly.
+		// The promotion-aware portrait follows the original aperture exactly.
 		// It is neither stretched nor resized with the viewport.
 		basePortrait := ui.game.portraitSpriteName(member)
 		portraitName := ui.game.hudPortraitName(i, enemyClose, basePortrait)
@@ -1389,7 +1365,7 @@ func (ui *UISystem) drawSpellStatusBar(screen *ebiten.Image) {
 	bar := rail.bar
 	uiFillRect(screen, float32(bar.x), float32(bar.y), float32(bar.w), float32(bar.h), color.RGBA{5, 9, 16, 222}, false)
 	uiFillRect(screen, float32(bar.x+2), float32(bar.y+2), float32(bar.w-4), 2, color.RGBA{88, 118, 158, 190}, false)
-	uiStrokeRect(screen, float32(bar.x), float32(bar.y), float32(bar.w), float32(bar.h), 1, color.RGBA{180, 147, 76, 235}, false)
+	drawThinRail(screen, bar, ui.metal)
 
 	for i, status := range rail.statuses {
 		icon := rail.icons[i]
@@ -1406,6 +1382,7 @@ func (ui *UISystem) drawSpellStatusBar(screen *ebiten.Image) {
 // drawSpellIcon draws a single spell status icon with duration bar and, when
 // count > 0, the charges it has left; it returns clickable bounds.
 func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fallback string, currentDuration, maxDuration, count int) (int, int, int, int) {
+	ui.drawIconSlotTrim(screen, x, y, size, size)
 	uiFillRect(screen, float32(x), float32(y), float32(size), float32(size), color.RGBA{4, 7, 12, 245}, false)
 	uiFillRect(screen, float32(x+2), float32(y+2), float32(size-4), float32(size-4), color.RGBA{22, 29, 42, 210}, false)
 
@@ -1415,8 +1392,6 @@ func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fa
 	} else if fallback != "" {
 		drawUIText(screen, fallback, x+size/2-4, y+size/2-4)
 	}
-	uiStrokeRect(screen, float32(x), float32(y), float32(size), float32(size), 1, color.RGBA{195, 162, 82, 245}, false)
-	uiStrokeRect(screen, float32(x+2), float32(y+2), float32(size-4), float32(size-4), 1, color.RGBA{82, 119, 164, 220}, false)
 
 	// Draw duration bar at bottom of icon
 	if maxDuration > 0 {
@@ -1895,17 +1870,18 @@ func makeCombatLogLayout(g *MMGame) combatLogLayout {
 }
 
 func (ui *UISystem) drawCombatLogOverlay(screen *ebiten.Image) {
+	defer ui.useMetal(frameBronze)()
 	ui.registerDisplayedModalMouse((*InputHandler).handleCombatLogMouseInput, modalLayerCombatLog)
 	x, y, w, h := combatLogPanelLayout(ui.game)
 	drawFilledRect(screen, 0, 0, ui.game.config.GetScreenWidth(), ui.game.config.GetScreenHeight(), color.RGBA{0, 0, 0, 150})
-	ui.drawPatternFrame(screen, "menu_panel_frame", x, y, w, h, menuPanelFrameSlice)
+	ui.drawThemeFrame(screen, x, y, w, h)
 	drawCenteredUIText(screen, "GAME LOG", x, y+18, w, 20)
 
 	l := makeCombatLogLayout(ui.game)
 	ui.drawCloseButtonVisual(screen, l.close.x, l.close.y, l.close.w, l.close.h)
 
 	contentX, contentY, contentW, contentH := l.content.x, l.content.y, l.content.w, l.content.h
-	ui.drawThemeFrame(screen, frameGold, contentX, contentY, contentW, contentH)
+	ui.drawThemeFrame(screen, contentX, contentY, contentW, contentH)
 
 	rowY := contentY + contentH - 22
 	entryIndex := len(ui.game.combatLogHistory) - 1 - ui.game.combatLogScroll
@@ -1929,7 +1905,7 @@ func (ui *UISystem) drawCombatLogOverlay(screen *ebiten.Image) {
 		{l.down, "v"},
 	} {
 		ui.drawButtonFrame(screen, btn.r.x, btn.r.y, btn.r.w, btn.r.h, false)
-		drawCenteredUIText(screen, btn.label, btn.r.x, btn.r.y+2, btn.r.w, 18)
+		buttonText.centered(screen, btn.label, btn.r.x, btn.r.y+2, btn.r.w, 18, color.White)
 	}
 	drawUITextColored(screen, "Mouse wheel / arrows to scroll", contentX, y+h-24, color.RGBA{180, 180, 190, 255})
 }

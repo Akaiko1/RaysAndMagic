@@ -145,10 +145,27 @@ func TestAuthoredIconsFitAssignedFrames(t *testing.T) {
 		}
 		return im
 	}
+	oldSpells, oldTraps, oldFrames := config.GlobalSpells, config.GlobalTrapConfig, config.GlobalIconFrames
+	t.Cleanup(func() {
+		config.GlobalSpells, config.GlobalTrapConfig, config.GlobalIconFrames = oldSpells, oldTraps, oldFrames
+	})
+	config.MustLoadStatuses("assets/statuses.yaml")
+	config.MustLoadSpellConfig("assets/spells.yaml")
+	config.MustLoadTrapConfig("assets/traps.yaml")
+	book := cfg
+	book.Icons = make(map[string]string)
 	masks := map[string]image.Image{}
 	for style, path := range cfg.Frames {
 		masks[style] = read(path)
 	}
+	for name, style := range cfg.Icons {
+		if strings.HasPrefix(name, "icon_spell_") || strings.HasPrefix(name, "icon_trap_") {
+			book.Icons[name] = style
+		}
+	}
+	config.GlobalIconFrames = &book
+	sm := NewSpriteManager()
+	seen := map[string]*image.RGBA{}
 	paths := map[string]string{}
 	if err := filepath.WalkDir("assets/sprites/interface", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -164,6 +181,30 @@ func TestAuthoredIconsFitAssignedFrames(t *testing.T) {
 	for name, style := range cfg.Icons {
 		t.Run(name, func(t *testing.T) {
 			art, mask := read(paths[name]), masks[style]
+			if entry, ok := sm.iconFrames[name]; ok {
+				mask = entry.mask
+				if school, spell := config.SpellIconSchool(name); spell {
+					frame := entry.mask
+					if style != config.SpellFrameStyle || frame == nil {
+						t.Fatal("missing school frame")
+					}
+					if prev := seen[school]; prev != nil && prev != frame {
+						t.Fatal("school frame was not shared")
+					}
+					seen[school] = frame
+					got := sm.composeContentIcon(name, art).(*image.RGBA)
+					if got.RGBAAt(got.Bounds().Dx()/2, spellFramePad-1) != config.SchoolRGBA(school) {
+						t.Fatal("school colour drift")
+					}
+					if got.RGBAAt(0, got.Bounds().Dy()/2).A != 0 {
+						t.Fatal("black backing outside the rail")
+					}
+					if sm.composeContentIcon(sm.HUDIconName(name), art) != art {
+						t.Fatal("framed HUD alias")
+					}
+				}
+			}
+			pad := (mask.Bounds().Dx() - contentIconSize) / 2
 			if art.Bounds() != image.Rect(0, 0, 128, 128) {
 				t.Fatal("icon must retain its square logical canvas")
 			}
@@ -178,7 +219,7 @@ func TestAuthoredIconsFitAssignedFrames(t *testing.T) {
 					}
 					for my := max(0, y-1); my <= min(127, y+1); my++ {
 						for mx := max(0, x-1); mx <= min(127, x+1); mx++ {
-							_, _, _, alpha := mask.At(mx, my).RGBA()
+							_, _, _, alpha := mask.At(mx+pad, my+pad).RGBA()
 							if alpha > 32*257 {
 								t.Fatalf("%s frame overlaps art at %d,%d", style, x, y)
 							}
@@ -187,6 +228,36 @@ func TestAuthoredIconsFitAssignedFrames(t *testing.T) {
 				}
 			}
 		})
+	}
+	if len(seen) != len(cfg.SpellCorners.Schools) {
+		t.Fatal("unused school ornament")
+	}
+	// Check silhouettes independently of the palette. A single recoloured
+	// frame, or a missing reflected corner, must not pass the colour check.
+	shapes := map[string]string{}
+	for school, frame := range seen {
+		shape := make([]byte, 0, spellCornerSize*spellCornerSize)
+		last := frame.Bounds().Dx() - 1
+		outside := false
+		for y := range spellCornerSize {
+			for x := range spellCornerSize {
+				a := frame.RGBAAt(x, y).A
+				if a != frame.RGBAAt(last-x, y).A || a != frame.RGBAAt(x, last-y).A || a != frame.RGBAAt(last-x, last-y).A {
+					t.Fatalf("%s: incomplete corner", school)
+				}
+				if (x < spellFramePad-2 || y < spellFramePad-2) && a > 128 {
+					outside = true
+				}
+				shape = append(shape, a)
+			}
+		}
+		if !outside {
+			t.Fatalf("%s: missing ornament", school)
+		}
+		if prev, ok := shapes[string(shape)]; ok {
+			t.Fatalf("%s and %s share an ornament", school, prev)
+		}
+		shapes[string(shape)] = school
 	}
 }
 

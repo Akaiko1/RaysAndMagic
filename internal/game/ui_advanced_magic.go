@@ -32,7 +32,7 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 	if on || hover {
 		ink = color.RGBA{255, 232, 175, 255}
 	}
-	drawCenteredTextWithShadow(screen, uitext.Text("advanced.auto_label"), box.x+3, box.y, box.w-21, box.h, ink)
+	buttonText.centered(screen, uitext.Text("advanced.auto_label"), box.x+3, box.y, box.w-21, box.h, ink)
 	// A tiny sliding brass seal is part of one labelled hit target, not a
 	// second checkbox. The lit school-colour stone makes enabled state clear.
 	cx, cy := float32(box.right()-11), float32(box.y)+float32(box.h)/2

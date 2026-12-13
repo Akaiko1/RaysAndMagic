@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"ugataima/internal/game/keytracker"
@@ -22,7 +23,26 @@ func audioGestureHarness(t *testing.T, entry bool, row int) (*displayedModalHarn
 		g.mainMenuOpen, g.mainMenuMode = true, MenuSettings
 	}
 	layout := makeAudioSettingsPanelLayout(1024, 768, entry)
-	return h, audioSliderRect(layout.px, layout.py, layout.panelW, row)
+	return h, audioVolumeTrack(layout.px, layout.py, layout.panelW, layout.contentInset, row)
+}
+
+// A press sets the volume under the pointer on the track as drawn, also where
+// a wide font moved the track right.
+func TestAudioSliderAnswersWhereItIsDrawn(t *testing.T) {
+	forEachUIFont(t, func(t *testing.T) {
+		h, r := audioGestureHarness(t, false, 0)
+		g, fp := h.g, installFakePointer(t)
+		presentInputScreen(h)
+		fp.moveTo(r.x1+(r.x2-r.x1)/4, (r.y1+r.y2)/2)
+		fp.press()
+		updateInputScreen(h)
+		fp.release()
+		updateInputScreen(h)
+		want := float64((r.x2-r.x1)/4) / float64(r.x2-r.x1)
+		if got := g.soundManager.Volume(audioSettingDefinitions[0].channel); math.Abs(got-want) > 1e-9 {
+			t.Fatalf("press at a quarter of the track %d..%d set %.4f, want %.4f", r.x1, r.x2, got, want)
+		}
+	})
 }
 
 func TestAudioDragKeepsPressedChannel(t *testing.T) {

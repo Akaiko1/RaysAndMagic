@@ -67,6 +67,7 @@ const (
 
 // UISystem handles all user interface rendering and logic
 type UISystem struct {
+	entryScene           entryScenery
 	statusGlyphs         statusGlyphBatch // Reused by condition effects on party cards.
 	sealBadges           []stackBadge     // Reused by each party card's seal column.
 	modeDomainIcons      map[string]modeDomainIconCache
@@ -83,6 +84,7 @@ type UISystem struct {
 	journalRewardItems      map[string]items.Item
 	journalItemsCatalog     *config.ItemSystemConfig
 	journalWeaponsCatalog   *config.WeaponSystemConfig
+	metal                   interfaceFrame
 	patternPlans            patternPlanCache
 	profileViewport         *ebiten.Image
 	profileArt              *profileArt
