@@ -67,35 +67,11 @@ func (m *FoeMark) tick(turn bool) {
 
 // LoreNotes are charges of the study of the hero From (ActorID): they ride
 // the carrier's hits on whatever foe From studies at the moment, and an
-// action that damages that foe spends one.
+// action spends one when its normal damage takes HP from that foe.
 type LoreNotes struct {
 	Key     string `json:"key,omitempty"` // the technique that shared them
 	From    uint64 `json:"from,omitempty"`
 	Charges int    `json:"charges,omitempty"`
-	// spent: a charge went to the action spentAt (the carrier's ActionCount);
-	// that action's later hits ride it. Runtime only.
-	spent   bool
-	spentAt int
-}
-
-// Done: no charge is left, and no action under way (action is the carrier's
-// ActionCount) still rides a spent one.
-func (n LoreNotes) Done(action int) bool {
-	return n.Charges <= 0 && !(n.spent && n.spentAt == action)
-}
-
-// SpendFor spends one charge for the carrier's action, once per action;
-// false when none is left for it.
-func (n *LoreNotes) SpendFor(action int) bool {
-	if n.spent && n.spentAt == action {
-		return true
-	}
-	if n.Charges <= 0 {
-		return false
-	}
-	n.Charges--
-	n.spent, n.spentAt = true, action
-	return true
 }
 
 // WardPool is the damage a ward still absorbs before it runs out.

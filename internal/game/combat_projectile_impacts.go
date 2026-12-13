@@ -387,6 +387,7 @@ func (cs *CombatSystem) spawnProjectileHitFX(projectile interface{}, fxX, fxY fl
 func (cs *CombatSystem) arrowAttack(ar *Arrow, school string, weaponDef *config.WeaponDefinitionConfig, weaponName string) partyMonsterAttack {
 	attack := cs.newPartyWeaponAttack(ar.Damage, ar.TrueDamage, school, weaponDef, weaponName, true, ar.Crit, ar.CritChance)
 	attack.Attacker, attack.HeroBlow, attack.Strike = ar.Attacker, ar.HeroBlow, ar.Strike
+	attack.claim = ar.claim
 	attack.GrazesDodge, attack.Undodgeable = ar.GrazesDodge, ar.Undodgeable
 	attack.Continuation = ar.Continuation
 	attack.addPersonalSpellPayload(ar.FireAuraPercent, ar.FireAuraSchool, ar.VampiricPct)
@@ -716,17 +717,18 @@ func (cs *CombatSystem) spellAttack(author *character.MMCharacter, spellID strin
 // partySpellAttack is the packet a party spell's cast lands: its rolled
 // launch damage and crit, at the caster's live resist pierce, a blow a boss
 // answers.
-func (cs *CombatSystem) partySpellAttack(caster *character.MMCharacter, spellID string, launch damagecalc.Parts, crit bool) partyMonsterAttack {
+func (cs *CombatSystem) partySpellAttack(caster *character.MMCharacter, spellID string, launch damagecalc.Parts, crit bool, claim *noteClaim) partyMonsterAttack {
 	attack := cs.spellAttack(caster, spellID, launch, cs.spellResistPierce(caster, spellID))
 	attack.Critical = crit
 	attack.byHero(caster)
+	attack.claim = claim
 	return attack
 }
 
 // spellProjectileAttack is the packet a party spell projectile delivers; the
 // direct hit and every blast of the shot share it.
 func (cs *CombatSystem) spellProjectileAttack(mp *MagicProjectile) partyMonsterAttack {
-	attack := cs.partySpellAttack(mp.Attacker, mp.SpellType, damagecalc.Parts{Normal: mp.Damage, True: mp.TrueDamage}, mp.Crit)
+	attack := cs.partySpellAttack(mp.Attacker, mp.SpellType, damagecalc.Parts{Normal: mp.Damage, True: mp.TrueDamage}, mp.Crit, mp.claim)
 	attack.Projectile = true
 	attack.GrazesDodge = mp.GrazesDodge
 	return attack

@@ -13,8 +13,8 @@ import (
 	"ugataima/internal/strictyaml"
 )
 
-// StackBadge is one row of assets/stack_badges.yaml: the picture a stack
-// shows on its seal and the seal's rim colour.
+// StackBadge defines the rim and, unless a hero-targeted technique supplies
+// its own cursor, the picture on a stack's seal.
 type StackBadge struct {
 	Sprite    string `yaml:"sprite"`
 	RimSchool string `yaml:"rim_school,omitempty"`
@@ -38,8 +38,6 @@ const (
 	StackBadgeOpening      = "opening"
 	StackBadgeStudy        = "study"
 	StackBadgePrediction   = "prediction"
-	StackBadgeNotes        = "notes"
-	StackBadgeWard         = "ward"
 )
 
 // namedStackBadges says what each named stack is, for the boot error of a
@@ -55,8 +53,6 @@ var namedStackBadges = map[string]string{
 	StackBadgeOpening:      "monster mark",
 	StackBadgeStudy:        "monster mark",
 	StackBadgePrediction:   "monster mark",
-	StackBadgeNotes:        "hero stack",
-	StackBadgeWard:         "hero stack",
 }
 
 var globalStackBadges map[string]*StackBadge
@@ -98,7 +94,14 @@ func LoadStackBadges(path string) error {
 		return fmt.Errorf("%s: stack_badges is empty", path)
 	}
 	for key, b := range file.StackBadges {
-		if b == nil || b.Sprite == "" {
+		if b == nil {
+			return fmt.Errorf("%s: stack_badges.%s is empty", path, key)
+		}
+		if techniqueKindRules[key].heroTarget {
+			if b.Sprite != "" {
+				return fmt.Errorf("%s: stack_badges.%s uses the technique's target_cursor, not sprite", path, key)
+			}
+		} else if b.Sprite == "" {
 			return fmt.Errorf("%s: stack_badges.%s.sprite is required", path, key)
 		}
 		switch {
@@ -134,6 +137,11 @@ func ValidateStackBadges(weapons *WeaponSystemConfig) error {
 		return fmt.Errorf("stack badges: assets/stack_badges.yaml is not loaded")
 	}
 	want := maps.Clone(namedStackBadges)
+	for kind, rule := range techniqueKindRules {
+		if rule.heroTarget {
+			want[kind] = "hero technique"
+		}
+	}
 	for key, w := range weapons.Weapons {
 		if w.StoresCharges() {
 			want[string(w.Signature.Kind)] = "charges of weapon " + key
@@ -158,6 +166,19 @@ func ValidateStackBadges(weapons *WeaponSystemConfig) error {
 		}
 	}
 	sprites, _ := spritecatalog.BuildIndex()
+	checkSprite := func(field, sprite string) error {
+		path := sprites[sprite]
+		if path == "" {
+			return fmt.Errorf("%s %q has no PNG", field, sprite)
+		}
+		if err := validateContentIconImage(path); err != nil {
+			return fmt.Errorf("%s: %w", field, err)
+		}
+		if err := badgeCornersClear(path); err != nil {
+			return fmt.Errorf("%s: %w", field, err)
+		}
+		return nil
+	}
 	for key, b := range globalStackBadges {
 		if want[key] == "" {
 			return fmt.Errorf("assets/stack_badges.yaml: row %q is not a stack the game counts", key)
@@ -165,15 +186,21 @@ func ValidateStackBadges(weapons *WeaponSystemConfig) error {
 		if kind, ok := marks[key]; ok && b.RimSchool != kind.School() {
 			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.rim_school must be %q, the mark's school", key, kind.School())
 		}
-		path := sprites[b.Sprite]
-		if path == "" {
-			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.sprite %q has no PNG", key, b.Sprite)
+		if techniqueKindRules[key].heroTarget {
+			continue // Each active technique supplies its own glyph.
 		}
-		if err := validateContentIconImage(path); err != nil {
-			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.sprite: %w", key, err)
+		if err := checkSprite("assets/stack_badges.yaml: stack_badges."+key+".sprite", b.Sprite); err != nil {
+			return err
 		}
-		if err := badgeCornersClear(path); err != nil {
-			return fmt.Errorf("assets/stack_badges.yaml: stack_badges.%s.sprite: %w", key, err)
+	}
+	if GlobalTechniques == nil {
+		return fmt.Errorf("stack badges: load %s first", TechniquesPath)
+	}
+	for _, d := range GlobalTechniques.Techniques {
+		if d.TargetsHero() {
+			if err := checkSprite(TechniquesPath+": "+d.Key+".target_cursor", d.TargetCursor); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

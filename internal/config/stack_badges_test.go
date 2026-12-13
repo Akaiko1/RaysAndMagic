@@ -18,14 +18,18 @@ func TestStackBadgesValidate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := globalStackBadges
-	t.Cleanup(func() { globalStackBadges = previous })
+	previous, techniques := globalStackBadges, GlobalTechniques
+	t.Cleanup(func() { globalStackBadges, GlobalTechniques = previous, techniques })
 	t.Chdir("../..")
+	if err := LoadTechniques(TechniquesPath); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, tc := range []struct {
 		name, old, new, want string
 	}{
 		{name: "shipped"},
+		{"duplicate cursor", "notes: {rim:", "notes: {sprite: cursor_marginalia, rim:", "uses the technique's target_cursor"},
 		{"missing mark row", "  crosswind: {sprite: badge_mark_crosswind, rim_school: air}\n", "", `no row "crosswind" (elemental mark)`},
 		{"missing hero row", "  scales: {sprite: badge_scales, rim: [116, 150, 84]}\n", "", `no row "scales" (hero stack)`},
 		{"row for nothing counted", "stack_badges:\n", "stack_badges:\n  bleed: {sprite: badge_tinder, rim_school: fire}\n", `row "bleed" is not a stack the game counts`},
@@ -65,5 +69,12 @@ func TestStackBadgesValidate(t *testing.T) {
 				t.Fatalf("error %v, want %q", err, tc.want)
 			}
 		})
+	}
+	if err := LoadStackBadges("assets/stack_badges.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	Technique("marginalia").TargetCursor = "nonexistent_cursor"
+	if err := ValidateStackBadges(weapons); err == nil || !strings.Contains(err.Error(), "marginalia.target_cursor") {
+		t.Fatalf("missing technique seal: %v", err)
 	}
 }

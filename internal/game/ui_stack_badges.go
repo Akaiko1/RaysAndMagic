@@ -66,15 +66,16 @@ const (
 // stackBadge is one charge, stack or threat a hero carries. It keeps the
 // values its seal and hover card read; the card's text is built on hover.
 type stackBadge struct {
-	kind   stackBadgeKind
-	key    string // its row in assets/stack_badges.yaml; "" for a personal spell
-	name   string
-	count  int // the stacks or charges on the seal; 0 shows none
-	value  int // the effect's size: percent, armor class, damage absorbed
-	weapon *config.WeaponDefinitionConfig
-	spell  *config.SpellDefinitionConfig
-	effect character.PersonalSpellEffect
-	clock  status.DualClock // a timed pool's time left
+	kind      stackBadgeKind
+	key       string // its row in assets/stack_badges.yaml; "" for a personal spell
+	name      string
+	count     int // the stacks or charges on the seal; 0 shows none
+	value     int // the effect's size: percent, armor class, damage absorbed
+	weapon    *config.WeaponDefinitionConfig
+	technique *config.TechniqueDefinition
+	spell     *config.SpellDefinitionConfig
+	effect    character.PersonalSpellEffect
+	clock     status.DualClock // a timed pool's time left
 }
 
 // heroStackBadges appends the hero's badges to dst[:0], most pressing first:
@@ -136,11 +137,15 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 		out = append(out, stackBadge{kind: badgeScales, key: config.StackBadgeScales, name: c.ScaleStackSource().Name, count: n, value: ac})
 	}
 	if n := c.RareClass.Notes; n.Charges > 0 {
-		out = append(out, stackBadge{kind: badgeNotes, key: config.StackBadgeNotes, name: buffSourceName(config.TechniqueID(n.Key)), count: n.Charges, value: g.notesStudy(n).Value})
+		if d := config.Technique(n.Key); d != nil && d.Kind == config.TechniqueNotes {
+			out = append(out, stackBadge{kind: badgeNotes, technique: d, key: d.Kind, name: d.Name, count: n.Charges, value: g.notesStudy(n.From).Value})
+		}
 	}
 	if w := c.RareClass.Ward; w.Absorb > 0 {
 		// A ward is a pool, not a stack: its amount is on the hover card.
-		out = append(out, stackBadge{kind: badgeWard, key: config.StackBadgeWard, name: buffSourceName(config.TechniqueID(w.Key)), value: w.Absorb, clock: w.Clock})
+		if d := config.Technique(w.Key); d != nil && d.Kind == config.TechniqueWard {
+			out = append(out, stackBadge{kind: badgeWard, technique: d, key: d.Kind, name: d.Name, value: w.Absorb, clock: w.Clock})
+		}
 	}
 	if n := c.ReactiveCombat.RepeatedHits; n > 0 && step > 0 {
 		// The hover states the cut of the foe's next hit, the (n+1)-th in a row.
@@ -215,11 +220,14 @@ func (b *stackBadge) lines(g *MMGame) []string {
 }
 
 // drawSeal draws the badge's picture on a seal over a soft round shadow: the
-// stack's picture and rim from assets/stack_badges.yaml, or for a personal
-// enchantment the spell's targeting glyph rimmed in its school.
+// technique and spell seals use the same glyph as the targeting cursor.
 func (ui *UISystem) drawSeal(dst *ebiten.Image, b *stackBadge, box layoutRect) {
 	drawSealShadow(dst, box)
 	p := newSealPen(dst, box)
+	if d := b.technique; d != nil {
+		p.glyphSeal(ui.game.sprites.GetSprite(d.TargetCursor), config.StackBadgeFor(b.key).RimColor())
+		return
+	}
 	if b.kind == badgePersonalSpell {
 		icon := spellTooltipIconName(spells.SpellID(b.effect.SpellID))
 		if b.spell.Graphics != nil && b.spell.Graphics.TargetCursor != "" {

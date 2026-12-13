@@ -47,16 +47,19 @@ func (g *MMGame) techniqueCastRefusal(idx int, key string, automatic bool) strin
 	if g.combat != nil && g.combat.partyInsideSolidTerrain() {
 		return uitext.Text("technique.refusal_no_room")
 	}
-	if d.IsStep() {
-		// A step moves the party, and a rooted party cannot move (as with Jump).
-		if g.partyRooted() {
-			return uitext.Text("technique.refusal_rooted")
-		}
+	if d.FreeAction() {
 		if g.turnBasedMode && g.currentTurn != 0 {
 			return uitext.Text("technique.refusal_party_phase")
 		}
-		if g.spatialReuse.Active() {
-			return uitext.Text("technique.refusal_space")
+		if d.IsStep() {
+			if g.partyRooted() {
+				return uitext.Text("technique.refusal_rooted")
+			}
+			if g.spatialReuse.Active() {
+				return uitext.Text("technique.refusal_space")
+			}
+		} else if !c.SpellState.Reusable(config.TechniqueID(d.Key)) {
+			return uitext.Text("spell.reuse_not_ready", d.Name)
 		}
 	} else if !automatic && !g.canSpendCombatAction(idx) {
 		return uitext.Text("technique.refusal_not_ready", class)
@@ -136,7 +139,7 @@ func (g *MMGame) payTechniqueSP(c *character.MMCharacter, d *config.TechniqueDef
 }
 
 func (g *MMGame) techniqueCooldown(c *character.MMCharacter, d *config.TechniqueDefinition) int {
-	if d.IsStep() || d.CooldownSeconds == 0 {
+	if d.CooldownSeconds == 0 {
 		return 0
 	}
 	return g.combat.actionCooldownBreakdown(c, d.CooldownSeconds).TotalFrames
@@ -191,13 +194,15 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 		g.finishAutocast(c, fxStart)
 		return true
 	}
-	if !d.IsStep() {
+	if !d.FreeAction() {
 		// Manual support spends the caster's action but never adds a movement
 		// penalty; an attack does.
 		if g.turnBasedMode && g.currentTurn == 0 && c.ActionsRemaining > 0 && !d.Attacks() {
 			g.partyPenaltyFreeActionsUsed++
 		}
 		g.commitHeroAction(idx, cooldown)
+	} else if !d.IsStep() {
+		c.SpellState.ArmReuse(config.TechniqueID(d.Key), d.ReuseSeconds, tps)
 	}
 	g.actionInputStagger = g.rtActionStaggerFrames()
 	return true
@@ -639,16 +644,16 @@ func (g *MMGame) slottedTechnique(idx int) (string, bool) {
 
 func (t spatialTerrain) GetWorldBounds() (int, int) { return t.g.world.GetWorldBounds() }
 
-// Only a fresh F press invokes a slotted spatial step. SmartAttack and repeat
-// dispatch exclude it, so targeting an enemy never moves the party.
-func (ih *InputHandler) tryExplicitSlottedStep() bool {
+// Only a fresh F press invokes a free technique. Smart attacks and repeats
+// must neither move the party nor open a targeting picker.
+func (ih *InputHandler) tryExplicitFreeTechnique() bool {
 	g := ih.game
 	key, ok := g.slottedTechnique(g.selectedChar)
 	d := config.Technique(key)
-	if !ok || d == nil || !d.IsStep() {
+	if !ok || d == nil || !d.FreeAction() {
 		return false
 	}
-	// Handled is independent of success: an explicit step may never fall through
+	// Handled is independent of success: a free command may never fall through
 	// to another hero's spell, including during the global input stagger.
 	if g.actionInputStagger == 0 {
 		g.useTechnique(g.selectedChar, key, false, true)

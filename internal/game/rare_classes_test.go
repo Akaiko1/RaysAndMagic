@@ -1078,8 +1078,10 @@ func TestTechniqueCardsMatchTheirUse(t *testing.T) {
 		for tier := 0; tier <= 3; tier++ {
 			for _, tb := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/tier%d/tb=%v", d.Key, tier, tb), func(t *testing.T) {
-					g, c := rareClassGame(t, character.ClassWayfarer, tb)
-					c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: character.SkillMastery(tier)}
+					class, _ := character.ClassFromKey(d.Book)
+					g, c := rareClassGame(t, class, tb)
+					skill, _ := character.SkillTypeFromKey(c.TechniqueBook().Skill)
+					setSkill(c, skill, tier)
 					card := GetItemTooltipRows(item, c, g.combat, true).String()
 					if want := fmt.Sprintf("Cost: %d SP", g.techniqueSPCost(c, &d)); !strings.Contains(card, want) {
 						t.Fatalf("card lacks %q:\n%s", want, card)
@@ -1095,6 +1097,15 @@ func TestTechniqueCardsMatchTheirUse(t *testing.T) {
 					}
 					if !strings.Contains(card, fmt.Sprintf("Reuse: %ds", d.ReuseSeconds)) {
 						t.Fatalf("card lacks the %ds reuse lock:\n%s", d.ReuseSeconds, card)
+					}
+					if !strings.Contains(card, "No action cost") || strings.Contains(card, "shared by") != d.IsStep() {
+						t.Fatalf("wrong action cost or reuse scope:\n%s", card)
+					}
+					if !d.IsStep() {
+						if !pickFor(t, g, 0, d.Key, techniqueTarget{foe: fightFoe(t, g, 10)}) || c.SpellState.Reuse[config.TechniqueID(d.Key)].Frames != d.ReuseSeconds*tps {
+							t.Fatal("use did not start the personal lock shown on the card")
+						}
+						return
 					}
 					if d.Key == "return_step" {
 						// Return needs the anchor a Fold leaves; then let space settle.

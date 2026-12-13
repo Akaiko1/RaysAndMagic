@@ -5,8 +5,8 @@ import (
 	"math"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
-	"ugataima/internal/spells"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -14,7 +14,7 @@ import (
 
 // The cooldown dial has two entry points, one per clock that an icon shows:
 // drawDeviceCooldown (a device's recharge, use_cooldown_seconds on the item)
-// and drawSpellReuse (a spell's personal lockout, reuse_seconds). Both draw
+// and drawPersonalReuse (a spell or technique's reuse_seconds). Both draw
 // through drawIconCooldown. A hero's action cooldown is no dial: it is the
 // band around the party card.
 
@@ -56,19 +56,18 @@ func drawIconCooldown(screen *ebiten.Image, progress float64, x, y, size int) {
 	uiFillPath(screen, &path, nil, &vector.DrawPathOptions{ColorScale: colorScaleRGBA(shade.RGBA()), AntiAlias: true})
 }
 
-// drawSpellReuse is the lockout dial on a spell's icon: the spellbook and
-// spell items in bags and slots read the same saved personal clock.
-func (ui *UISystem) drawSpellReuse(screen *ebiten.Image, c *character.MMCharacter, id spells.SpellID, x, y, size int) {
+// Books and quick slots read the same saved clock for the icon's owner.
+func (ui *UISystem) drawPersonalReuse(screen *ebiten.Image, c *character.MMCharacter, id string, x, y, size int) {
 	if c == nil {
 		return
 	}
-	remaining := c.SpellState.Reuse[string(id)].Frames
+	remaining := c.SpellState.Reuse[id].Frames
 	if remaining <= 0 {
 		return
 	}
-	d, err := spells.GetSpellDefinitionByID(id)
-	if err != nil || d.ReuseSeconds <= 0 {
+	seconds := config.PersonalReuseSeconds(id)
+	if seconds <= 0 {
 		return
 	}
-	drawIconCooldown(screen, 1-float64(remaining)/float64(d.ReuseSeconds*ui.game.config.GetTPS()), x, y, size)
+	drawIconCooldown(screen, 1-float64(remaining)/float64(seconds*ui.game.config.GetTPS()), x, y, size)
 }

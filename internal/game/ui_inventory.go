@@ -287,10 +287,12 @@ func (ui *UISystem) drawItemIcon(screen *ebiten.Image, item items.Item, x, y, w,
 	iconX += (iconW - iconSize) / 2
 	iconY += (iconH - iconSize) / 2
 	ui.drawIconOrInitials(screen, itemTooltipIconName(item), item.Name, iconX, iconY, iconSize, color.RGBA{22, 18, 24, 210}, color.RGBA{150, 110, 52, 220})
-	if item.Type == items.ItemBattleSpell || item.Type == items.ItemUtilitySpell {
-		ui.drawSpellReuse(screen, actor, spells.SpellID(item.SpellEffect), iconX, iconY, iconSize)
-	}
-	if item.Type == items.ItemDevice {
+	switch item.Type {
+	case items.ItemBattleSpell, items.ItemUtilitySpell:
+		ui.drawPersonalReuse(screen, actor, string(item.SpellEffect), iconX, iconY, iconSize)
+	case items.ItemTechnique:
+		ui.drawPersonalReuse(screen, actor, config.TechniqueID(item.Technique), iconX, iconY, iconSize)
+	case items.ItemDevice:
 		drawDeviceCooldown(screen, item, iconX, iconY, iconSize)
 	}
 	if !enabled {
@@ -787,7 +789,7 @@ func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, h, ico
 	iconY := y + 6
 	ui.drawIconOrInitials(screen, spellTooltipIconName(spellID), def.Name, iconX, iconY, iconSize, color.RGBA{42, 32, 45, 255}, color.RGBA{218, 170, 72, 255})
 
-	ui.drawSpellReuse(screen, currentChar, spellID, iconX, iconY, iconSize)
+	ui.drawPersonalReuse(screen, currentChar, string(spellID), iconX, iconY, iconSize)
 	name := def.Name
 	nameY := y + iconSize + 8
 	statsY := nameY + uiTextCharHeight + 2

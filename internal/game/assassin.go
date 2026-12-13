@@ -2,7 +2,6 @@ package game
 
 import (
 	"math"
-	"slices"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -64,7 +63,7 @@ func (cs *CombatSystem) strikeTarget(c *character.MMCharacter, def *config.Weapo
 	}
 	if def.IsRanged() {
 		reach, _ := character.EffectiveWeaponFlight(def, c)
-		return cs.foeAhead(reach)
+		return cs.foeAhead(reach, partyFoe)
 	}
 	aimed := cs.partyAimTarget
 	foe := func(m *monsterPkg.Monster3D) bool { return partyFoe(m) && cs.aimAllows(m) }
@@ -81,12 +80,14 @@ func (cs *CombatSystem) strikeTarget(c *character.MMCharacter, def *config.Weapo
 
 // foeAhead is the foe a shot of the selected hero would pick, within
 // reachTiles and in sight: the aimed foe only, when there is one. nil for none.
-func (cs *CombatSystem) foeAhead(reachTiles float64) *monsterPkg.Monster3D {
-	t := cs.partyProjectileLaunch(cs.partyAttackAngle(), reachTiles*float64(cs.game.config.GetTileSize()), false).target
-	if !partyFoe(t) || !cs.aimAllows(t) || !cs.game.monsterInSight(t, reachTiles) {
+func (cs *CombatSystem) foeAhead(reachTiles float64, eligible func(*monsterPkg.Monster3D) bool) *monsterPkg.Monster3D {
+	if t := cs.partyAimTarget; t != nil {
+		if eligible(t) && cs.game.monsterInSight(t, reachTiles) {
+			return t
+		}
 		return nil
 	}
-	return t
+	return cs.assistedTarget(cs.partyAttackAngle(), reachTiles*cs.game.config.GetTileSize(), eligible)
 }
 
 // strikeRefusal is why hero idx cannot make strike d now ("" when it can),
@@ -357,8 +358,9 @@ func (g *MMGame) secondWind(landed partyMonsterAttack) {
 }
 
 // crosscut carries a hero's direct hit on m to the nearest other foe within
-// Crosscut's reach of m: a share of the hit's regular damage, with none of
-// the weapon's riders, true damage or the strike's share. At Grandmaster a
+// Crosscut's radius of m, regardless of weapon reach or cover: a share of
+// the hit's regular damage, without the weapon's riders, true damage or
+// the strike's share. At Grandmaster a
 // damaging cut on a survivor passes on the Weaken or the reopening of the
 // strike that landed (struck); it never spends an opening.
 func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAttack, struck *strikeRider) {
@@ -368,9 +370,10 @@ func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAtt
 	}
 	k := config.Skills().Crosscut
 	c, def := landed.Attacker, landed.WeaponDef
-	reaches := cs.weaponReaches(c, def)
-	second := cs.nearestSeenMonster(m.X, m.Y, nil, cs.game.world.Monsters, float64(k.ReachTiles)*cs.game.config.GetTileSize(), func(o *monsterPkg.Monster3D) bool {
-		return o != m && partyFoe(o) && partyAutoHits(o) && reaches(o)
+	area := cs.pointBlast(m.X, m.Y, float64(k.ReachTiles))
+	area.throughWalls = true
+	second := nearestMonster(m.X, m.Y, cs.game.world.Monsters, math.Inf(1), func(o *monsterPkg.Monster3D) bool {
+		return o != m && partyFoe(o) && partyAutoHits(o) && cs.reaches(area, o.X, o.Y)
 	})
 	if second == nil {
 		return
@@ -379,6 +382,7 @@ func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAtt
 	attack := cs.partyAttackOfPacket(cs.partyWeaponPacket(landed.Regular, 0, school, nil), nil, name, false, false, false)
 	attack.Packet = scaleMonsterPacket(attack.Packet, k.DamagePct.At(tier))
 	attack.byHero(c)
+	attack.claim = landed.claim
 	hit, ok := cs.landPartyHit(second, partyBlow{attack: attack, name: name, school: school, kind: damageLogHit})
 	if !ok || hit.Total() <= 0 || !second.IsAlive() || struck == nil || tier < int(character.MasteryGrandMaster) {
 		return
@@ -387,20 +391,6 @@ func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAtt
 	weakenMonster(second, rule.WeakenPct, rule.WeakenSeconds, cs.game.config.GetTPS())
 	if struck.reopens() {
 		c.RareClass.ReopenSpent(second.ID)
-	}
-}
-
-// weaponReaches reports whether hero c's weapon def reaches a monster from
-// the party now: a shot's flight in clear sight, a swing's tiles with a
-// clear line, whatever the facing.
-func (cs *CombatSystem) weaponReaches(c *character.MMCharacter, def *config.WeaponDefinitionConfig) func(*monsterPkg.Monster3D) bool {
-	if def.IsRanged() {
-		reach, _ := character.EffectiveWeaponFlight(def, c)
-		return func(m *monsterPkg.Monster3D) bool { return cs.game.monsterInSight(m, reach) }
-	}
-	cands, _, _ := cs.meleeCandidates(def)
-	return func(m *monsterPkg.Monster3D) bool {
-		return slices.ContainsFunc(cands, func(h meleeHitCandidate) bool { return h.m == m })
 	}
 }
 

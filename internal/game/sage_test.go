@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"slices"
 	"testing"
@@ -48,7 +49,7 @@ func loreHit(c *character.MMCharacter, key string) int {
 func studied(base, pct int) int { return int(math.Round(float64(base) * (1 + float64(pct)/100))) }
 
 // Field Study marks the foe for its duration, records the page its monster
-// teaches (once), and costs SP and the hero's action exactly once.
+// teaches (once), and spends SP without touching the hero's action budget.
 func TestFieldStudyMarksTheFoeAndRecordsItsPage(t *testing.T) {
 	cases := []struct {
 		name, foe, page string // page: the page this foe teaches, "" for none
@@ -83,8 +84,8 @@ func TestFieldStudyMarksTheFoeAndRecordsItsPage(t *testing.T) {
 			if spent := sp - c.SpellPoints; spent != g.techniqueSPCost(c, d) {
 				t.Fatalf("paid %d SP, want %d", spent, g.techniqueSPCost(c, d))
 			}
-			if tc.tb && c.ActionsRemaining != actions-1 || !tc.tb && c.RTCooldown <= 0 {
-				t.Fatalf("the action was not spent once: actions %d -> %d, recovery %d", actions, c.ActionsRemaining, c.RTCooldown)
+			if c.ActionsRemaining != actions || c.RTCooldown != 0 || g.partyActionsUsed != 0 || g.partyPenaltyFreeActionsUsed != 0 {
+				t.Fatalf("study spent an action: actions %d -> %d, recovery %d", actions, c.ActionsRemaining, c.RTCooldown)
 			}
 			want := uitext.Text("combat.study", c.Name, m.Name)
 			if tc.page != "" {
@@ -104,6 +105,75 @@ func TestFieldStudyMarksTheFoeAndRecordsItsPage(t *testing.T) {
 	}
 }
 
+func TestFieldStudyPersonalReuse(t *testing.T) {
+	for _, tb := range []bool{false, true} {
+		for _, route := range []string{"book", "quick", "F"} {
+			t.Run(fmt.Sprintf("TB=%v/%s", tb, route), func(t *testing.T) {
+				g, c, m := sageFight(t, tb, 10)
+				d := config.Technique("field_study")
+				id := config.TechniqueID(d.Key)
+				it, _ := config.TechniqueItem(d.Key)
+				c.Equipment[items.SlotQuickAction], c.QuickSlots[0] = it, &it
+				c.ActionsRemaining, c.RTCooldown = 0, 17
+				sp := c.SpellPoints
+				switch route {
+				case "book":
+					g.menuOpen, g.currentTab = true, TabSpellbook
+					g.useTechniqueFromBook(d.Key)
+				case "quick":
+					g.useQuickSlot(0, 0)
+				case "F":
+					rareInputCast(g, NewInputHandler(g), tb)
+				}
+				if !g.identifySelecting || g.menuOpen || !c.SpellState.Reusable(id) || c.SpellPoints != sp {
+					t.Fatal("choosing a target must be free, even with no AP and existing recovery")
+				}
+				g.confirmIdentify(m)
+				clock := c.SpellState.Reuse[id]
+				if g.townPortalPickerOpen || !c.RareClass.Study.On(m.ID) || c.SpellPoints != sp-g.techniqueSPCost(c, d) ||
+					c.RTCooldown != 17 || c.ActionsRemaining != 0 || g.selectedChar != 0 || g.currentTurn != 0 ||
+					clock.Frames != g.combatRoundFrames() || clock.Turns != 1 || g.spatialReuse.Active() {
+					t.Fatalf("study: clock=%+v AP=%d recovery=%d SP=%d", clock, c.ActionsRemaining, c.RTCooldown, c.SpellPoints)
+				}
+				sp = c.SpellPoints
+				g.actionInputStagger = 0
+				rareInputCast(g, NewInputHandler(g), tb)
+				if g.selectedChar != 0 || g.townPortalPickerOpen || c.SpellPoints != sp || lastMessage(g) != uitext.Text("spell.reuse_not_ready", d.Name) {
+					t.Fatal("a repeat escaped the lock or handed the command to another hero")
+				}
+				other := character.CreateCharacter("Other", character.ClassSage, g.config)
+				g.party.Members[1] = other
+				if reason := g.techniqueRefusal(1, d.Key); reason != "" {
+					t.Fatalf("other Sage was locked: %s", reason)
+				}
+				if tb {
+					g.ToggleTurnBasedMode()
+				}
+				passFrames(g, 1)
+				c = restoreCharacterSave(buildCharacterSave(c))
+				g.party.Members[0] = c
+				g.ToggleTurnBasedMode()
+				if got := c.SpellState.Reuse[id]; got.Frames != clock.Frames-1 || got.Turns != 1 || g.techniqueRefusal(0, d.Key) == "" {
+					t.Fatalf("load or mode switch changed the lock: %+v", got)
+				}
+				if tb {
+					g.startPartyTurn()
+				} else {
+					g.ToggleTurnBasedMode()
+					passFrames(g, clock.Frames-2)
+					if g.techniqueRefusal(0, d.Key) == "" {
+						t.Fatal("study ready a frame early")
+					}
+					passFrames(g, 1)
+				}
+				if !pickFor(t, g, 0, d.Key, techniqueTarget{foe: m}) {
+					t.Fatal("study unavailable after expiry")
+				}
+			})
+		}
+	}
+}
+
 // A refused technique spends nothing and says why: before its picker (an
 // unrecorded page, no foe in a page's reach) or on a wrong pick, which keeps
 // the picker open.
@@ -116,6 +186,12 @@ func TestSageRefusalsSpendNothing(t *testing.T) {
 	}{
 		{"an unrecorded page", "fireburst", nil, nil,
 			func(*monsterPkg.Monster3D) string { return loreStudyText(config.Technique("fireburst")) }},
+		{"study during enemy turn", "field_study", func(g *MMGame, _ *character.MMCharacter, _ *monsterPkg.Monster3D) {
+			g.turnBasedMode, g.currentTurn = true, 1
+		}, nil, func(*monsterPkg.Monster3D) string { return uitext.Text("technique.refusal_party_phase") }},
+		{"study without SP", "field_study", func(_ *MMGame, c *character.MMCharacter, _ *monsterPkg.Monster3D) {
+			c.SpellPoints = 0
+		}, nil, func(*monsterPkg.Monster3D) string { return uitext.Text("technique.refusal_sp") }},
 		{"no foe in the page's reach", "pounce", func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
 			m.X, m.Y = TileCenterFromTile(14, 10, float64(g.config.GetTileSize()))
 		}, nil, func(*monsterPkg.Monster3D) string { return uitext.Text("technique.refusal_no_foe") }},
@@ -154,7 +230,7 @@ func TestSageRefusalsSpendNothing(t *testing.T) {
 			if got := lastMessage(g); got != tc.want(m) {
 				t.Fatalf("said %q, want %q", got, tc.want(m))
 			}
-			if c.SpellPoints != sp || c.RTCooldown != 0 || c.RareClass.Study != before.Study || c.RareClass.Ward != before.Ward {
+			if c.SpellPoints != sp || c.RTCooldown != 0 || !c.SpellState.Reusable(config.TechniqueID(tc.key)) || c.RareClass.Study != before.Study || c.RareClass.Ward != before.Ward {
 				t.Fatal("a refusal spent SP, recovery or a mark")
 			}
 			for _, h := range g.party.Members {
@@ -207,14 +283,17 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 	if carrier.RareClass.Notes != notes || countMessages(g, uitext.Text("combat.notes", c.Name, carrier.Name)) != 1 {
 		t.Fatalf("notes %+v, want %+v and one line", carrier.RareClass.Notes, notes)
 	}
-	hit := func(target *monsterPkg.Monster3D) int {
-		hp := target.HitPoints
+	attack := func() partyMonsterAttack {
 		a := g.combat.newPartyMonsterAttack(40, 0, "physical", 0, nil, "Test blow", false, false, false)
 		a.byHero(carrier)
+		return a
+	}
+	hit := func(a partyMonsterAttack, target *monsterPkg.Monster3D) int {
+		hp := target.HitPoints
 		g.combat.landPartyHit(target, partyBlow{attack: a, name: "Test blow", school: "physical", kind: damageLogHit})
 		return hp - target.HitPoints
 	}
-	base := hit(m)
+	base := hit(attack(), m)
 	g.tickPartyClocks(false)
 	if carrier.RareClass.Notes != notes {
 		t.Fatalf("notes with no study to ride: %+v, want %+v kept whole", carrier.RareClass.Notes, notes)
@@ -224,22 +303,19 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 		t.Fatalf("study refused: %q", lastMessage(g))
 	}
 	boosted := studied(base, c.RareClass.Study.Value)
-	if got := hit(other); got != base || carrier.RareClass.Notes.Charges != charges {
+	if got := hit(attack(), other); got != base || carrier.RareClass.Notes.Charges != charges {
 		t.Fatalf("a hit on another foe dealt %d (want %d) and left %d charges", got, base, carrier.RareClass.Notes.Charges)
 	}
 	for action := 1; action <= charges; action++ {
-		for blow := 0; blow < 2; blow++ { // two hits of one action, as a splash
-			if got := hit(m); got != boosted {
-				t.Fatalf("action %d hit %d dealt %d, want %d", action, blow, got, boosted)
-			}
-			g.tickPartyClocks(false) // a frame between the hits of one action
+		if got := hit(attack(), m); got != boosted {
+			t.Fatalf("action %d dealt %d, want %d", action, got, boosted)
 		}
+		g.tickPartyClocks(false)
 		if left := carrier.RareClass.Notes.Charges; left != charges-action {
 			t.Fatalf("after action %d: %d charges, want %d", action, left, charges-action)
 		}
-		carrier.ArmRecovery(1)
 	}
-	if got := hit(m); got != base {
+	if got := hit(attack(), m); got != base {
 		t.Fatalf("spent notes still added damage: %d, want %d", got, base)
 	}
 	g.tickPartyClocks(false)
@@ -270,7 +346,6 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 			carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: 2}
 			c.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
 			tc.change()
-			carrier.ArmRecovery(1)
 			g.tickPartyClocks(false)
 			if kept := carrier.RareClass.Notes.Charges == 2; kept != tc.wantNotes {
 				t.Fatalf("notes kept = %v, want %v (%+v)", kept, tc.wantNotes, carrier.RareClass.Notes)
@@ -278,9 +353,9 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 			for _, foe := range []*monsterPkg.Monster3D{m, other} {
 				want := base
 				if foe == tc.on {
-					want = studied(base, g.notesStudy(carrier.RareClass.Notes).Value)
+					want = studied(base, g.notesStudy(carrier.RareClass.Notes.From).Value)
 				}
-				if got := hit(foe); got != want {
+				if got := hit(attack(), foe); got != want {
 					t.Fatalf("hit on %s dealt %d, want %d", foe.ID, got, want)
 				}
 			}
@@ -288,6 +363,85 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 				t.Fatal("notes with no study to ride spent a charge")
 			}
 		})
+	}
+}
+
+// Two committed actions land under the same recovery counter. Neither a
+// mode change nor the order in which their projectiles land merges them.
+func TestMarginaliaInFlight(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		switchMode, immune, soak bool
+		wantSpent                int
+	}{
+		{"two throws", false, false, false, 2},
+		{"switch before impact", true, false, false, 2},
+		{"immune", false, true, false, 0},
+		{"fully absorbed", false, false, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, sage, m := sageFight(t, true, 11)
+			h := g.party.Members[1]
+			isolateTrueDamageMember(h, 0)
+			h.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("throwing_knife")
+			g.selectedChar = 1
+			sage.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
+			grantNotes(sage, h, "marginalia", 3)
+			if tc.immune {
+				m.Resistances = map[monsterPkg.DamageType]int{monsterPkg.DamagePhysical: 100}
+			}
+			if tc.soak {
+				m.SoakDamage = m.MaxHitPoints
+				m.Soak.Arm(15, g.config.GetTPS())
+			}
+			for range 2 {
+				if !g.combat.EquipmentMeleeAttack() {
+					t.Fatal("throw refused")
+				}
+				g.commitWeaponAction()
+			}
+			if h.ActionsRemaining != 0 || h.RareClass.Notes.Charges != 3 || len(g.arrows) != 2 {
+				t.Fatal("two actions must leave both shots in flight with no charge spent yet")
+			}
+			if tc.switchMode {
+				g.ToggleTurnBasedMode()
+			}
+			flyShots(t, g, &GameLoop{game: g})
+			if !m.WasAttacked || (m.HitPoints < m.MaxHitPoints) != (tc.wantSpent > 0) || h.RareClass.Notes.Charges != 3-tc.wantSpent {
+				t.Fatalf("attacked=%v HP=%d notes=%d, want %d spent", m.WasAttacked, m.HitPoints, h.RareClass.Notes.Charges, tc.wantSpent)
+			}
+		})
+	}
+}
+
+// The blade retains its paid note even after the last charge has left the
+// card, the combat clock changes and the projectile turns around.
+func TestMarginaliaReturningBlade(t *testing.T) {
+	g, sage, m := sageFight(t, true, 11)
+	h := g.party.Members[1]
+	isolateTrueDamageMember(h, 0)
+	h.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("solstice_returning_gale")
+	g.selectedChar = 1
+	sage.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
+	grantNotes(sage, h, "marginalia", 1)
+	if !g.combat.EquipmentMeleeAttack() || len(g.arrows) != 1 {
+		t.Fatal("returning blade did not launch")
+	}
+	g.commitWeaponAction()
+	out := g.arrows[0].Damage
+	back := out * g.arrows[0].Signature.Rule.ReturnDamagePercent / 100
+	gl := &GameLoop{game: g}
+	for frame := 0; frame < g.config.GetTPS() && m.HitPoints == m.MaxHitPoints; frame++ {
+		flyShotsFrame(t, g, gl)
+	}
+	if m.MaxHitPoints-m.HitPoints != studied(out, 20) || h.RareClass.Notes.Charges != 0 {
+		t.Fatalf("outward damage %d, notes %+v", m.MaxHitPoints-m.HitPoints, h.RareClass.Notes)
+	}
+	g.tickPartyClocks(false)
+	g.ToggleTurnBasedMode()
+	flyShots(t, g, gl)
+	if got, want := m.MaxHitPoints-m.HitPoints, studied(out, 20)+studied(back, 20); got != want {
+		t.Fatalf("blade dealt %d, want %d across both legs", got, want)
 	}
 }
 
@@ -466,6 +620,65 @@ func TestLorePagesReachTheirArea(t *testing.T) {
 	}
 }
 
+func TestSlottedPageSmartInput(t *testing.T) {
+	for _, tb := range []bool{false, true} {
+		for _, input := range []string{"space", "mouse"} {
+			t.Run(fmt.Sprintf("TB=%v/%s", tb, input), func(t *testing.T) {
+				g, ih, fp, m, tick := mouseCombatHarness(t, tb)
+				h := character.CreateCharacter("Sage", character.ClassSage, g.config)
+				h.SpellPoints, h.ActionsRemaining = 100, 2
+				delete(h.Equipment, items.SlotMainHand)
+				h.Equipment[items.SlotQuickAction], _ = config.TechniqueItem("pounce")
+				g.party.Members[0], g.selectedChar = h, 0
+				if input == "mouse" {
+					g.camera.Angle = math.Pi / 2 // Only explicit aim reaches this target.
+					fp.press()
+				} else {
+					g.camera.Angle = 0
+					fp.moveTo(5, 5)
+					ih.keys = keysPressed(ebiten.KeySpace)
+					ih.heldKeys = heldOnly(ebiten.KeySpace)
+				}
+				tick()
+				if h.SpellPoints == 100 || m.HitPoints == m.MaxHitPoints {
+					t.Fatalf("unarmed Sage skipped: SP=%d, target HP=%d", h.SpellPoints, m.HitPoints)
+				}
+			})
+		}
+	}
+}
+
+func TestLorePageFiltersBeforeAiming(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		bound, aimed, other bool
+	}{
+		{"bound ally in front", true, false, true},
+		{"warded boss in front", false, false, true},
+		{"warded boss alone", false, false, false},
+		{"explicit aim cannot redirect", true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, c, near := sageFight(t, false, 10)
+			near.Bound, near.BossWarded = tc.bound, !tc.bound
+			var far *monsterPkg.Monster3D
+			if tc.other {
+				far = fightFoeAt(t, g, 11, 11)
+			}
+			if tc.aimed {
+				defer g.combat.beginPartyTargetAim(near)()
+			}
+			sp := c.SpellPoints
+			want := tc.other && !tc.aimed
+			used := g.useTechnique(0, "pounce", false, true)
+			if used != want || (c.SpellPoints < sp) != want || near.HitPoints != near.MaxHitPoints ||
+				(far != nil && far.HitPoints < far.MaxHitPoints) != want {
+				t.Fatalf("Pounce used=%v SP=%d, want hit=%v", used, c.SpellPoints, want)
+			}
+		})
+	}
+}
+
 // Space uses a slotted damaging page when it reaches a foe and otherwise
 // leaves the press to the ordinary attack, silently; a page that needs a
 // picked target never rides Space.
@@ -571,8 +784,17 @@ func TestSageMarksSurviveASave(t *testing.T) {
 		t.Fatalf("restored notes %+v, ward %+v", held.RareClass.Notes, held.RareClass.Ward)
 	}
 	g.party.Members[0], g.party.Members[1] = sage, held
-	if g.notesStudy(held.RareClass.Notes).Value != 20 {
+	if g.notesStudy(held.RareClass.Notes.From).Value != 20 {
 		t.Fatal("the restored notes lost their sage")
+	}
+	badges := g.heroStackBadges(nil, held, nil)
+	for _, key := range []string{held.RareClass.Notes.Key, held.RareClass.Ward.Key} {
+		d := config.Technique(key)
+		if !slices.ContainsFunc(badges, func(b stackBadge) bool {
+			return b.technique == d && b.key == d.Kind && b.name == d.Name
+		}) {
+			t.Fatalf("restored badge does not use the source technique %q", key)
+		}
 	}
 }
 

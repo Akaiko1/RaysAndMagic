@@ -10,7 +10,8 @@ for armor and resistance, then `flatDefense`; `internal/game`). The Sage acts
 on that side: Prediction and Read the Signs cut the monster's normal damage
 at its source (`Monster3D.OutgoingDamage`, after Weaken; only the stronger of
 the two, `monsterActionScope`), Forewarning lowers the chance of the
-monster's hit riders on a hero (`applyMonsterHitRiders`), and Circulation
+monster's on-hit effects on a direct swing or shot at one hero
+(`directHeroHit`, `applyMonsterHitRiders`), and Circulation
 Shield absorbs after the Celestial absorb (`heroHitDefenses`).
 
 ## Terms and abbreviations
@@ -76,7 +77,9 @@ hit. Steps 14a, 14b and 14d find no weapon and pass it unchanged.
 A Crosscut hit (`crosscut`, `internal/game/assassin.go`) enters at step 11 the
 same way, without a weapon: the primary hit's regular normal damage (before
 its critical multiplier) through steps 5, 7 and 8, scaled by skills.yaml
-`crosscut.damage_pct`, with no true part. It takes 14c only.
+`crosscut.damage_pct`, with no true part. It takes 14c only. Pick the nearest
+other foe within `crosscut.reach_tiles` of the first, including the boundary,
+without testing weapon range or cover.
 
 ## Victim side: once per victim
 
@@ -91,7 +94,7 @@ its critical multiplier) through steps 5, 7 and 8, scaled by skills.yaml
 | 13 | Armor percent, after weapon pierce, then Jeweler's Eye on the rest for a hero's direct hit (each share rounds down in turn), the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce`, `partyMonsterAttack.armorPiercePcts` | `armor_pierce_pct`, `card_armor_pierce_pct`; skills.yaml `jewelers_eye.armor_pierce_pct` |
 | 14a | Weapon slayer bonus (not spells) | `weaponBonusMultiplier` | `bonus_vs` |
 | 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on the clean primary hit of its foe, in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
-| 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, spells and flasks (one charge per action), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
+| 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that takes HP), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
 | 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
 | 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |
 | 16 | HP loss, then vampiric drain and the hit's riders (Crumbling, Tinder stacks, procs, armor shred including Fault Line, Crosscut) | `settleVampiricHit`, `settlePartyHit`, `markWeaponHit`, `landStrike` | rider fields; skills.yaml `jewelers_eye.grandmaster_shred_pct` |

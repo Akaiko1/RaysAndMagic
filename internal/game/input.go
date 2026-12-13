@@ -1018,9 +1018,8 @@ func (ih *InputHandler) handleCombatInput() {
 // whether dispatch passed the cooldown/capability gate, preserving Space's
 // same-press loot suppression semantics even when SmartAttack finds no action.
 func (ih *InputHandler) performRTCombatAction(kind rtActionKind, freshCast bool) bool {
-	// A spatial step is an explicit selected-hero command, never part of the
-	// held action chain. It alone may bypass personal cooldown and TB AP.
-	if kind == rtActSlotted && freshCast && ih.tryExplicitSlottedStep() {
+	// A free technique belongs to the selected hero, outside the action chain.
+	if kind == rtActSlotted && freshCast && ih.tryExplicitFreeTechnique() {
 		return true
 	}
 	// Off a corpse first, then onto a member who can actually do THIS action:
@@ -2412,7 +2411,7 @@ func (ih *InputHandler) handleTurnBasedInput() {
 	if kind == rtActNone {
 		return
 	}
-	if kind == rtActSlotted && ih.tryExplicitSlottedStep() {
+	if kind == rtActSlotted && ih.tryExplicitFreeTechnique() {
 		return
 	}
 	// Like the real-time chain, a member who cannot take this action hands it

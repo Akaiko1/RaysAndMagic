@@ -81,6 +81,7 @@ const InteractionDistance = 128.0
 type MagicProjectile struct {
 	Launch    projectileLaunch      // Runtime-only; save/load discards projectiles.
 	HitBudget *spellVolleyHitBudget // Shared by the physical fragments of one cast; also runtime-only.
+	claim     *noteClaim
 
 	ID                 string  // Unique identifier
 	X, Y               float64 // Current position
@@ -132,9 +133,10 @@ type Arrow struct {
 	FireAuraPercent        int
 	FireAuraSchool         monster.DamageType // Snapshotted with damage; later effect expiry cannot change a flying shot.
 	VampiricPct            int
-	Undodgeable            bool             // Fate at the release: no Perfect Dodge avoids the shot.
-	Continuation           bool             // Runtime-only; secondary legs cannot spend fresh attack charges.
-	Charges                *shotCharges     // Runtime-only; the attack charges this shot's action spent.
+	Undodgeable            bool         // Fate at the release: no Perfect Dodge avoids the shot.
+	Continuation           bool         // Runtime-only; secondary legs cannot spend fresh attack charges.
+	Charges                *shotCharges // Runtime-only; the attack charges this shot's action spent.
+	claim                  *noteClaim
 	Strike                 *strikeRider     // Runtime-only; the strike technique the shot's action carries.
 	Launch                 projectileLaunch // Runtime-only; save/load discards projectiles.
 	ElementalAbilityDamage int              // Effective-stat scaling snapshotted at launch.
@@ -2907,7 +2909,7 @@ func (g *MMGame) actionCapable(idx int, kind rtActionKind) bool {
 	case rtActSlotted:
 		if key, ok := g.slottedTechnique(idx); ok {
 			d := config.Technique(key)
-			return d != nil && !d.IsStep() && g.techniqueRefusal(idx, key) == ""
+			return d != nil && !d.FreeAction() && g.techniqueRefusal(idx, key) == ""
 		}
 		spell, ok := m.Equipment[items.SlotQuickAction]
 		if !ok {

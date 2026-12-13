@@ -16,6 +16,7 @@ import (
 // when the flight timer runs out. Transient (not saved) - a mid-flight save
 // drops the bloom, like other in-flight projectiles.
 type pendingMortar struct {
+	claim       *noteClaim
 	X, Y        float64 // landing point (pixels)
 	FramesLeft  int
 	SpellID     string
@@ -52,7 +53,8 @@ func (cs *CombatSystem) castMortarSpell(spellID spells.SpellID, spellDef spells.
 
 	cs.spawnMortarVisual(spellID, frames, dist)
 	cs.game.pendingMortars = append(cs.game.pendingMortars, pendingMortar{
-		X: landX, Y: landY,
+		claim: cs.claim,
+		X:     landX, Y: landY,
 		FramesLeft:  frames,
 		SpellID:     string(spellID),
 		Damage:      parts.Normal,
@@ -131,7 +133,7 @@ func (cs *CombatSystem) detonateMortar(m pendingMortar) {
 		name = def.Name
 	}
 	damageTypeStr := normalizeDamageTypeStr(m.School)
-	attack := cs.partySpellAttack(m.Caster, m.SpellID, damagecalc.Parts{Normal: m.Damage, True: m.TrueDamage}, m.Crit)
+	attack := cs.partySpellAttack(m.Caster, m.SpellID, damagecalc.Parts{Normal: m.Damage, True: m.TrueDamage}, m.Crit, m.claim)
 
 	cs.game.spawnStarburstFx(m.X, m.Y, m.RadiusTiles)
 	cs.game.AddCombatMessage(uitext.Text("combat.blooms", name))

@@ -33,8 +33,8 @@ type TechniqueDefinition struct {
 	Range           [4]int  `yaml:"range_tiles"`
 	MinRange        int     `yaml:"min_range_tiles"`
 	CooldownSeconds float64 `yaml:"cooldown_seconds"`
-	// ReuseSeconds is the party's shared spatial lock after a step
-	// (TB: also once per turn).
+	// ReuseSeconds limits free actions: party-wide for spatial steps,
+	// otherwise personal to the hero and technique.
 	ReuseSeconds int  `yaml:"reuse_seconds"`
 	Automatic    bool `yaml:"automatic"`
 	// Autocast is the numbers of an automatic dodge's trigger; the trigger
@@ -191,7 +191,10 @@ const (
 
 type techniqueKindRule struct {
 	// step moves the party: no action cost, no cooldown, a shared reuse lock.
-	step                                 bool
+	step bool
+	// personalReuse replaces the hero's recovery and action cost with a
+	// lock on this technique alone.
+	personalReuse                        bool
 	rangeTiles, duration, power, tbPower bool // tier ladders the kind reads
 	// autocastRank orders automatic techniques (lower first); 0 never autocasts.
 	autocastRank int
@@ -226,7 +229,7 @@ var techniqueKindRules = map[string]techniqueKindRule{
 	TechniqueDodge:      {duration: true, power: true, autocastRank: 2, pressTrigger: true},
 	TechniqueHaste:      {duration: true, power: true, tbPower: true, autocastRank: 3},
 	TechniqueStrike:     {power: true, strike: true},
-	TechniqueStudy:      {duration: true, power: true, reach: true, foeTarget: true},
+	TechniqueStudy:      {duration: true, power: true, reach: true, foeTarget: true, personalReuse: true},
 	TechniquePredict:    {duration: true, power: true, reach: true, foeTarget: true},
 	TechniqueNotes:      {power: true, heroTarget: true},
 	TechniqueSingleHit:  {power: true, reach: true, damage: true},
@@ -241,6 +244,13 @@ func (d *TechniqueDefinition) IsStrike() bool { return techniqueKindRules[d.Kind
 
 // IsStep reports a spatial step (Fold Step, Return Step).
 func (d *TechniqueDefinition) IsStep() bool { return techniqueKindRules[d.Kind].step }
+
+// FreeAction techniques use a reuse clock instead of the hero's RT recovery
+// or TB action budget. They are explicit commands, never part of a repeat.
+func (d *TechniqueDefinition) FreeAction() bool {
+	rule := techniqueKindRules[d.Kind]
+	return rule.step || rule.personalReuse
+}
 
 // TargetsFoe and TargetsHero report a kind the hero aims at a picked foe or
 // hero before it is paid for.
@@ -271,7 +281,8 @@ func LoadTechniques(filename string) error {
 		return err
 	}
 	seen := map[string]bool{}
-	filled := map[string]bool{}
+	type bookContent struct{ filled, study, needsStudy bool }
+	content := map[string]bookContent{}
 	sources := map[string]string{}
 	for i := range c.Techniques {
 		d := &c.Techniques[i]
@@ -284,7 +295,11 @@ func LoadTechniques(filename string) error {
 		if err := validateLorePage(d, c.Lore, sources); err != nil {
 			return err
 		}
-		filled[d.Book] = true
+		book := content[d.Book]
+		book.filled = true
+		book.study = book.study || d.Kind == TechniqueStudy
+		book.needsStudy = book.needsStudy || d.IsPage() && !d.Page.Starter
+		content[d.Book] = book
 	}
 	if l := c.Lore; l != nil && (l.Title == "" || l.Icon == "" || l.BlankIcon == "" || l.IntellectDivisor < 1) {
 		return fmt.Errorf("lore needs title, icon, blank_icon and intellect_divisor >= 1")
@@ -293,8 +308,11 @@ func LoadTechniques(filename string) error {
 		if b == nil || b.Title == "" || b.Panel == "" || b.Skill == "" || b.Hint == "" {
 			return fmt.Errorf("books.%s needs title, panel, skill and hint", class)
 		}
-		if !filled[class] {
+		if !content[class].filled {
 			return fmt.Errorf("books.%s holds no technique", class)
+		}
+		if book := content[class]; book.needsStudy && !book.study {
+			return fmt.Errorf("books.%s needs a study technique to record nonstarter pages", class)
 		}
 	}
 	GlobalTechniques = &c
@@ -381,6 +399,9 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 	if err := validateTechniqueStrike(d, rule.strike); err != nil {
 		return err
 	}
+	if d.IsPage() != (rule.damage || d.Kind == TechniqueWard) {
+		return fmt.Errorf("technique %q: page is required for damaging lore techniques and wards only", d.Key)
+	}
 	if (rule.strike || d.IsPage()) != (d.Visual != "") {
 		return fmt.Errorf("technique %q: visual is required only for strikes and lore pages", d.Key)
 	}
@@ -393,9 +414,15 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 	if rule.heroTarget != (d.TargetCursor != "") {
 		return fmt.Errorf("technique %q: target_cursor is required on a hero-targeted kind and unsupported elsewhere", d.Key)
 	}
-	// Only steps have a shared spatial reuse lock, and they have no cooldown.
-	if d.ReuseSeconds < 0 || rule.step != (d.ReuseSeconds > 0) || rule.step && d.CooldownSeconds > 0 {
-		return fmt.Errorf("technique %q: reuse_seconds is required on steps, cooldown_seconds unsupported on them", d.Key)
+	if d.FreeAction() {
+		if d.CooldownSeconds != 0 {
+			return fmt.Errorf("technique %q: cooldown_seconds unsupported on free actions", d.Key)
+		}
+		if err := ValidateEffectSeconds(fmt.Sprintf("technique %q reuse_seconds", d.Key), d.ReuseSeconds); err != nil {
+			return err
+		}
+	} else if d.ReuseSeconds != 0 {
+		return fmt.Errorf("technique %q: reuse_seconds requires a free action", d.Key)
 	}
 	if rule.rangeTiles != (d.MinRange >= 1) || d.MinRange < 0 {
 		return fmt.Errorf("technique %q has invalid minimum range", d.Key)
@@ -410,6 +437,9 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 		}
 	}
 	for i := range d.SPCost {
+		if d.Kind == TechniquePredict && !validPercent(d.Power[i]) {
+			return fmt.Errorf("technique %q: prediction power[%d] must be 1..100", d.Key, i)
+		}
 		if d.SPCost[i] < 1 || rule.duration != (d.Duration[i] > 0) || rule.power != (d.Power[i] > 0) || rule.tbPower != (d.TBPower[i] > 0) || d.Range[i] < 0 {
 			return fmt.Errorf("technique %q has invalid tier values", d.Key)
 		}
@@ -532,8 +562,8 @@ func validateLorePage(d *TechniqueDefinition, lore *LoreConfig, sources map[stri
 	if lore == nil {
 		return fmt.Errorf("technique %q: a page needs the lore block", d.Key)
 	}
-	if d.IsStep() || d.IsStrike() || d.Automatic || len(p.Sources) == 0 {
-		return fmt.Errorf("technique %q: a page is a manual action with at least one source monster", d.Key)
+	if len(p.Sources) == 0 {
+		return fmt.Errorf("technique %q: a page needs at least one source monster", d.Key)
 	}
 	for _, key := range p.Sources {
 		if other, ok := sources[key]; ok {
@@ -635,8 +665,7 @@ func AutomaticTechniques() iter.Seq[*TechniqueDefinition] {
 
 const techniquePrefix = "technique:"
 
-// TechniqueID is a technique's scoped identity in the timed-buff registry,
-// which spells, draughts and crates share.
+// TechniqueID scopes a technique in the shared buff and personal reuse registries.
 func TechniqueID(key string) string { return techniquePrefix + key }
 
 // TechniqueFromID resolves a TechniqueID; nil for any other source.
@@ -646,6 +675,18 @@ func TechniqueFromID(id string) *TechniqueDefinition {
 		return nil
 	}
 	return Technique(key)
+}
+
+// PersonalReuseSeconds resolves the icon and save limit for one hero's
+// reuse clock. The party's shared spatial clock never belongs here.
+func PersonalReuseSeconds(id string) int {
+	if d := TechniqueFromID(id); d != nil && techniqueKindRules[d.Kind].personalReuse {
+		return d.ReuseSeconds
+	}
+	if d, ok := GetSpellDefinition(id); ok {
+		return d.ReuseSeconds
+	}
+	return 0
 }
 
 func TechniqueItem(key string) (items.Item, bool) {

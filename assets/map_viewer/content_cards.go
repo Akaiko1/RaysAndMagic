@@ -265,7 +265,7 @@ func buildSpellCards() []contentCard {
 	return cards
 }
 
-// buildTechniqueCards lists the Pilgrim's techniques by level with the game's
+// buildTechniqueCards groups techniques by book, then level, with the game's
 // own catalog card (base cost, every tier, the reuse locks).
 func buildTechniqueCards() []contentCard {
 	if config.GlobalTechniques == nil {
@@ -273,21 +273,24 @@ func buildTechniqueCards() []contentCard {
 	}
 	techniques := append([]config.TechniqueDefinition(nil), config.GlobalTechniques.Techniques...)
 	sort.SliceStable(techniques, func(i, j int) bool {
+		if techniques[i].Book != techniques[j].Book {
+			return techniques[i].Book < techniques[j].Book
+		}
 		if techniques[i].Level != techniques[j].Level {
 			return techniques[i].Level < techniques[j].Level
 		}
 		return techniques[i].Name < techniques[j].Name
 	})
-	section := fmt.Sprintf("Techniques (%s)", character.ClassWayfarer)
 	var cards []contentCard
 	for _, d := range techniques {
+		class, _ := character.ClassFromKey(d.Book)
 		it, ok := config.TechniqueItem(d.Key)
 		if !ok {
 			panic("unknown catalog technique: " + d.Key)
 		}
 		cards = append(cards, contentCard{
 			kind:        cardAction,
-			section:     section,
+			section:     fmt.Sprintf("Techniques (%s)", class),
 			key:         d.Key,
 			name:        d.Name,
 			subtitle:    fmt.Sprintf("Lv %d  SP %d", d.Level, d.SPCost[0]),

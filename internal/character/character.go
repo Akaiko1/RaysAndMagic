@@ -315,8 +315,8 @@ func (c *MMCharacter) ArmOffHandRecovery(frames int) {
 	c.actions++
 }
 
-// ActionCount counts the actions c committed this session: every action arms
-// a recovery. A later action changes it.
+// ActionCount is a recovery revision, not an action ID. One action can arm
+// more than one recovery.
 func (c *MMCharacter) ActionCount() int { return c.actions }
 
 // MainHandArmed reports whether the main hand carries a weapon. Only weapons

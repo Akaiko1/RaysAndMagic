@@ -22,8 +22,9 @@ books:
 # Monster Lore is the book row that holds the pages (techniques with a page
 # block); it stands where the book's first page stands. A page is known from the start (starter) or recorded by studying
 # one of its source monsters (monsters.yaml keys, one page per source); a
-# blank cell shows blank_icon. Every page adds effective Intellect /
-# intellect_divisor to its damage or absorb.
+# blank cell shows blank_icon. Only single_hit, nova, lane, cone and ward
+# are pages. Each adds effective Intellect / intellect_divisor to its damage
+# or absorb. Nonstarter pages require a study technique in the same book.
 lore:
   title: "Monster Lore"
   icon: icon_technique_monster_lore
@@ -43,7 +44,8 @@ lore:
 # a strike whose opening is not any still needs a foe in the fight),
 # missing_hp_pct, weaken_pct + weaken_seconds and kill_refund_lock_seconds.
 # study marks a foe within reach_tiles for duration_seconds: power is the
-# percent the caster's blows and pages add to its normal damage.
+# percent the caster's blows and pages add to its normal damage. A manual
+# study spends SP but no action. Its reuse_seconds are personal, unlike steps.
 # predict marks a foe within reach_tiles for duration_seconds: its next attack
 # on the party deals power percent less normal damage.
 # notes gives another hero power charges of the caster's study bonus; one
@@ -176,7 +178,7 @@ techniques:
     power: [15, 20, 25, 30]
     duration_seconds: [12, 15, 18, 21]
     reach_tiles: 7
-    cooldown_seconds: 0.6
+    reuse_seconds: 3
   - key: burning_strip
     kind: lane
     book: sage

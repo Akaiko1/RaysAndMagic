@@ -196,6 +196,11 @@ func TestShrapmetalSharedHitLimitThroughCollision(t *testing.T) {
 					m, other := mkTestMonster("first", 10000), mkTestMonster("second", 10000)
 					m.ID, m.X = "first", 64
 					other.ID, other.X = "second", 192
+					// Only the first foe is studied. Each cast, not each shard,
+					// spends a note when normal damage gets through.
+					sage := g.party.Members[1]
+					sage.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
+					grantNotes(sage, c, "marginalia", 3)
 					g.world.Monsters = []*monster.Monster3D{m, other}
 					for _, target := range g.world.Monsters {
 						g.collisionSystem.RegisterEntity(collision.NewEntity(target.ID, target.X, target.Y, 16, 16, collision.CollisionTypeMonster, false))
@@ -228,14 +233,21 @@ func TestShrapmetalSharedHitLimitThroughCollision(t *testing.T) {
 							t.Fatal("impact fragment kept flying")
 						}
 					}
-					perHit := 32
+					perHit, wantNotes := 32, 1
 					if dodge == "true damage" {
-						perHit = 15
+						perHit, wantNotes = 15, 3
 					}
 					for _, target := range g.world.Monsters {
-						if got, want := 10000-target.HitPoints, 2*cap*perHit; got != want {
+						damage := perHit
+						if target == m && dodge != "true damage" {
+							damage = studied(perHit, 20)
+						}
+						if got, want := 10000-target.HitPoints, 2*cap*damage; got != want {
 							t.Fatalf("%s lost %d HP, want %d", target.ID, got, want)
 						}
+					}
+					if got := c.RareClass.Notes.Charges; got != wantNotes {
+						t.Fatalf("two overlapping volleys left %d notes, want %d", got, wantNotes)
 					}
 					if c.SpellPoints != 1000-2*c.MeditatedSPCost(d.SpellPointsCost) {
 						t.Fatal("hits charged extra mana")

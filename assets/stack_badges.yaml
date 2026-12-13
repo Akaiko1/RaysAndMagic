@@ -19,6 +19,7 @@
 # sprite: PNG basename under assets/sprites, 128x128 with alpha, no frame.
 # rim_school: a damage school; the rim takes its colour (marks must name the
 #   school of their kind). rim: [r, g, b] instead, for a stack without one.
+# Notes and ward use their technique's target_cursor, so author only the rim.
 # Personal spell seals take the spell's own target cursor and school.
 
 stack_badges:
@@ -31,8 +32,8 @@ stack_badges:
   repeated_hit: {sprite: badge_repeated_hit, rim: [200, 160, 70]}
   scales: {sprite: badge_scales, rim: [116, 150, 84]}
   hit_shell: {sprite: badge_hit_shell, rim: [176, 160, 136]}
-  notes: {sprite: cursor_marginalia, rim: [156, 128, 84]}
-  ward: {sprite: cursor_circulation_shield, rim_school: water}
+  notes: {rim: [156, 128, 84]}
+  ward: {rim_school: water}
 
   pressure: {sprite: badge_mark_pressure, rim_school: fire}
   anchor: {sprite: badge_mark_anchor, rim_school: earth}

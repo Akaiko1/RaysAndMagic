@@ -23,6 +23,7 @@ import (
 // CombatSystem handles all combat-related functionality
 type CombatSystem struct {
 	runeSwing            *runeSwing
+	claim                *noteClaim
 	wildfireQueue        []wildfireBurst
 	resolvingWildfire    bool
 	overflow             *overflowCast
@@ -530,9 +531,8 @@ type smartAction struct {
 func (a smartAction) Swing() bool { return a.Acted && a.Spell == "" && a.Trap == "" }
 
 // smartActionAvailable reports whether Space has any branch for this member,
-// without acting. Dispatch order: a heal for a wounded ally, a ready slotted
-// throw, then SmartAttack's spell, trap and weapon. Target, range and trap
-// room are left to the action.
+// without acting. A heal takes priority over a slotted attack or throw,
+// followed by SmartAttack's spell, trap and weapon.
 func (cs *CombatSystem) smartActionAvailable(caster *character.MMCharacter) bool {
 	if caster == nil || !caster.CanUseCombatAction() {
 		return false
@@ -540,8 +540,16 @@ func (cs *CombatSystem) smartActionAvailable(caster *character.MMCharacter) bool
 	if caster.HasWeaponInEitherHand() {
 		return true
 	}
-	if action := caster.Equipment[items.SlotQuickAction]; action.Type == items.ItemThrowable && cs.game.flaskReady(caster, action.Flask) {
-		return true
+	action := caster.Equipment[items.SlotQuickAction]
+	switch action.Type {
+	case items.ItemTechnique:
+		if cs.game.smartTechniqueReady(cs.findCharacterIndex(caster), config.Technique(action.Technique)) {
+			return true
+		}
+	case items.ItemThrowable:
+		if cs.game.flaskReady(caster, action.Flask) {
+			return true
+		}
 	}
 	if _, _, _, ok := cs.smartHealPlan(caster); ok {
 		return true
@@ -761,6 +769,7 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	// Ranged dispatch by `range` (config.RangedWeaponMinRangeTiles); validation
 	// rejects a bow/throwing/blaster category authored with melee reach.
 	// For ranged: roll crit and apply doubling inside createArrowAttack only.
+	defer cs.beginNoteClaim()()
 	acted := false
 	summonRolled := false
 	if weaponDef.IsRanged() {
@@ -955,6 +964,7 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 			ID:                     cs.game.GenerateProjectileID("arrow"),
 			Attacker:               cs.activeAttacker(),
 			HeroBlow:               !bonusBolt,
+			claim:                  cs.claim,
 			X:                      cs.game.camera.X - dirX*back,
 			Y:                      cs.game.camera.Y - dirY*back,
 			VelX:                   dirX * arrowSpeed,
@@ -1572,6 +1582,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 		critChance,
 	)
 	attack.byHero(attacker)
+	attack.claim = cs.claim
 	attack.Strike = cs.strike
 	auraDamage, auraSchool := personalSpellDamage(attacker, config.MechanicFireAura)
 	attack.addPersonalSpellPayload(auraDamage, auraSchool, personalSpellPower(attacker, config.MechanicVampiricWeapon))
@@ -4008,12 +4019,17 @@ func (cs *CombatSystem) boundAllyCanDamageMonster(candidate *monsterPkg.Monster3
 // (fighter nil for none). The one rule behind every "nearest enemy" pick -
 // bound allies, mobs turning on them, berserkers, ricochets.
 func (cs *CombatSystem) nearestSeenMonster(x, y float64, fighter *monsterPkg.Monster3D, candidates []*monsterPkg.Monster3D, best float64, accept func(*monsterPkg.Monster3D) bool) *monsterPkg.Monster3D {
+	return nearestMonster(x, y, candidates, best, func(other *monsterPkg.Monster3D) bool {
+		return other != fighter && accept(other) &&
+			(fighter != nil && fighter.AIFoe == other || cs.attackLineClear(x, y, other.X, other.Y))
+	})
+}
+
+// nearestMonster ranks eligible living targets, keeping spawn order on ties.
+func nearestMonster(x, y float64, candidates []*monsterPkg.Monster3D, best float64, accept func(*monsterPkg.Monster3D) bool) *monsterPkg.Monster3D {
 	var nearest *monsterPkg.Monster3D
 	for _, other := range candidates {
-		if other == nil || other == fighter || !other.IsAlive() || !accept(other) {
-			continue
-		}
-		if (fighter == nil || fighter.AIFoe != other) && !cs.attackLineClear(x, y, other.X, other.Y) {
+		if other == nil || !other.IsAlive() || !accept(other) {
 			continue
 		}
 		if d := Distance(x, y, other.X, other.Y); d < best {

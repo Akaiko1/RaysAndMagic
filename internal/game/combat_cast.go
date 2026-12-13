@@ -160,6 +160,7 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 }
 
 func (cs *CombatSystem) castSpell(req spellCastRequest) spellCastOutcome {
+	defer cs.beginNoteClaim()()
 	outcome := cs.executeSpellCast(req, func() spellCastOutcome {
 		return cs.applySpellEffect(req.ID, req.Definition, req.Caster, req.Announce)
 	})

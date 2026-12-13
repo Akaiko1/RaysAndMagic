@@ -866,12 +866,8 @@ func (ui *UISystem) drawInGameQuickSlots(screen *ebiten.Image) {
 	}
 }
 
-// useQuickSlot applies a quick slot for a character: equip/swap a weapon or
-// armour, drink one potion, or cast a spell. Reuses the existing equip/consume/
-// cast paths so behaviour matches the inventory and spellbook exactly. A
-// successful use spends the character's action (one cooldown per use), so quick
-// slots respect the same combat cadence as the keyboard - and are inert while
-// the character is on cooldown / out of actions.
+// useQuickSlot delegates to the same equip, consume and cast paths as the
+// inventory and books. Each owns its action cost and reuse checks.
 func (g *MMGame) useQuickSlot(charIdx, slotIdx int) {
 	if charIdx < 0 || charIdx >= len(g.party.Members) {
 		return

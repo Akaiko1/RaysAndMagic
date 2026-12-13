@@ -792,8 +792,14 @@ func buildTechniqueTooltipUnifiedRows(d *config.TechniqueDefinition, char *chara
 	casting := ttSection{Title: "CASTING"}
 	addCastingCost(&casting, config.TierValue(d.SPCost, tier), char, cs)
 	switch {
-	case d.IsStep():
+	case d.FreeAction():
 		casting.Add("%s", character.TechniqueTBCost(d))
+		delay := config.DurationText(d.ReuseSeconds)
+		if d.IsStep() {
+			casting.Add("%s", uitext.Text("technique.shared_reuse", delay, strings.Join(techniqueStepNames(), " and ")))
+		} else {
+			casting.Add("%s", uitext.Text("technique.reuse", delay))
+		}
 	case d.IsStrike():
 		line := uitext.Text("technique.strike_recovery")
 		if cs != nil {
@@ -808,9 +814,6 @@ func buildTechniqueTooltipUnifiedRows(d *config.TechniqueDefinition, char *chara
 		casting.Add("%s", character.CooldownLine(d.CooldownSeconds))
 	default:
 		casting.Add("%s", uitext.Text("casting.no_cooldown", character.TechniqueTBCost(d)))
-	}
-	if d.ReuseSeconds > 0 {
-		casting.Add("Reuse: %ds, shared by %s (TB: once per turn)", d.ReuseSeconds, strings.Join(techniqueStepNames(), " and "))
 	}
 	effect := ttSection{Title: "EFFECTS"}
 	g := cs.gameOrNil()

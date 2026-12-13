@@ -196,13 +196,13 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	m.AutocastCD = restoreClock(cs.AutocastCD, max(cs.AutocastFrames, m.SpellState.LegacyAutoFrames, m.RareClass.AutoFrames))
 	m.SpellState.LegacyAutoFrames, m.RareClass.AutoFrames = 0, 0
 	for id, c := range m.SpellState.Reuse {
-		d, ok := config.GetSpellDefinition(id)
-		if !ok || d.ReuseSeconds <= 0 || !c.Active() {
+		seconds := config.PersonalReuseSeconds(id)
+		if seconds <= 0 || !c.Active() {
 			delete(m.SpellState.Reuse, id)
 			continue
 		}
-		if c.Frames > d.ReuseSeconds*tps { // a lockout never outlasts the authored reuse
-			m.SpellState.ArmReuse(id, d.ReuseSeconds, tps)
+		if c.Frames > seconds*tps { // a lockout never outlasts the authored reuse
+			m.SpellState.ArmReuse(id, seconds, tps)
 		}
 	}
 	// Old saves represented one charged attack by a timer. Preserve that one

@@ -14,6 +14,7 @@ import (
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/status"
+	"ugataima/internal/world"
 )
 
 const gmTier = int(character.MasteryGrandMaster)
@@ -341,7 +342,7 @@ func TestPaidInBloodRefundsKillSP(t *testing.T) {
 
 // Crosscut: a direct dagger hit deals a share of its regular damage (no
 // critical, true damage or strike share) to the nearest other foe within
-// reach of its target that the weapon reaches; ties go to spawn order.
+// the skill radius of its target; ties go to spawn order.
 func TestCrosscutCutsTheNextFoe(t *testing.T) {
 	k := config.Skills().Crosscut
 	mult := config.Balance().Combat.CritDamageMultiplier
@@ -352,19 +353,20 @@ func TestCrosscutCutsTheNextFoe(t *testing.T) {
 		ally         bool     // the first other is the party's ally
 		critical     bool
 		trueDmg      int
-		edit         func(*partyMonsterAttack)
+		wall         bool
 		want         []int // HP each other foe loses
 	}{
-		{"novice", "magic_dagger", 0, 9, [][2]int{{9, 10}}, false, false, 0, nil, []int{100 * k.DamagePct.At(0) / 100}},
-		{"grandmaster", "magic_dagger", gmTier, 9, [][2]int{{9, 10}}, false, false, 0, nil, []int{100 * k.DamagePct.At(gmTier) / 100}},
-		{"a critical hit carries its regular damage", "magic_dagger", 0, 9, [][2]int{{9, 10}}, false, true, 0, nil, []int{100 * k.DamagePct.At(0) / 100}},
-		{"true damage stays with the first foe", "magic_dagger", 0, 9, [][2]int{{9, 10}}, false, false, 50, nil, []int{100 * k.DamagePct.At(0) / 100}},
-		{"nearest, ties by spawn order", "throwing_knife", 0, 10, [][2]int{{11, 11}, {10, 11}, {11, 10}}, false, false, 0, nil, []int{0, 100 * k.DamagePct.At(0) / 100, 0}},
-		{"beyond its reach of the target", "throwing_knife", gmTier, 10, [][2]int{{10, 12}}, false, false, 0, nil, []int{0}},
-		{"beyond the weapon's reach", "magic_dagger", gmTier, 9, [][2]int{{10, 10}}, false, false, 0, nil, []int{0}},
-		{"the party's ally", "magic_dagger", gmTier, 9, [][2]int{{9, 10}}, true, false, 0, nil, []int{0}},
-		{"no skill", "magic_dagger", -1, 9, [][2]int{{9, 10}}, false, false, 0, nil, []int{0}},
-		{"a sword", "iron_sword", gmTier, 9, [][2]int{{9, 10}}, false, false, 0, nil, []int{0}},
+		{"novice", "magic_dagger", 0, 9, [][2]int{{9, 10}}, false, false, 0, false, []int{100 * k.DamagePct.At(0) / 100}},
+		{"grandmaster", "magic_dagger", gmTier, 9, [][2]int{{9, 10}}, false, false, 0, false, []int{100 * k.DamagePct.At(gmTier) / 100}},
+		{"a critical hit carries its regular damage", "magic_dagger", 0, 9, [][2]int{{9, 10}}, false, true, 0, false, []int{100 * k.DamagePct.At(0) / 100}},
+		{"true damage stays with the first foe", "magic_dagger", 0, 9, [][2]int{{9, 10}}, false, false, 50, false, []int{100 * k.DamagePct.At(0) / 100}},
+		{"nearest, ties by spawn order", "throwing_knife", 0, 10, [][2]int{{11, 11}, {10, 11}, {11, 10}}, false, false, 0, false, []int{0, 100 * k.DamagePct.At(0) / 100, 0}},
+		{"at skill radius behind cover", "throwing_knife", gmTier, 10, [][2]int{{10, 10 + k.ReachTiles}}, false, false, 0, true, []int{100 * k.DamagePct.At(gmTier) / 100}},
+		{"outside skill radius", "throwing_knife", gmTier, 10, [][2]int{{11, 10 + k.ReachTiles}}, false, false, 0, false, []int{0}},
+		{"beyond the weapon's reach", "magic_dagger", gmTier, 9, [][2]int{{10, 10}}, false, false, 0, false, []int{100 * k.DamagePct.At(gmTier) / 100}},
+		{"the party's ally", "magic_dagger", gmTier, 9, [][2]int{{9, 10}}, true, false, 0, false, []int{0}},
+		{"no skill", "magic_dagger", -1, 9, [][2]int{{9, 10}}, false, false, 0, false, []int{0}},
+		{"a sword", "iron_sword", gmTier, 9, [][2]int{{9, 10}}, false, false, 0, false, []int{0}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -382,8 +384,12 @@ func TestCrosscutCutsTheNextFoe(t *testing.T) {
 				normal *= mult
 			}
 			a := heroBlow(g, c, lookupWeaponConfigByKey(tc.weapon), normal, tc.trueDmg, tc.critical)
-			if tc.edit != nil {
-				tc.edit(&a)
+			if tc.wall {
+				g.world.Tiles[11][tc.tx] = world.TileWall
+				g.collisionSystem.UpdateTileChecker(g.world)
+				if g.attackLineClear(m.X, m.Y, others[0].X, others[0].Y) {
+					t.Fatal("fixture: second foe must be behind cover")
+				}
 			}
 			g.combat.settlePartyHit(m, a.WeaponDef, c, c.Name, a, nil, nil)
 			for i, o := range others {
@@ -878,6 +884,9 @@ func TestQuickSketchStudiesOnAStaffHit(t *testing.T) {
 			}
 			if !tc.want {
 				return
+			}
+			if !c.SpellState.Reusable(config.TechniqueID("field_study")) {
+				t.Fatal("Quick Sketch locked manual Field Study")
 			}
 			if power := config.Technique("field_study").Power[c.TechniqueTier()]; c.RareClass.Study.Value != power || c.SpellPoints != sp {
 				t.Fatalf("study %d%%, SP %d->%d; want %d%% for free", c.RareClass.Study.Value, sp, c.SpellPoints, power)

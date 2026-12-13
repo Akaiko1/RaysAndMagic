@@ -9,8 +9,8 @@ import (
 
 // areaReach is the ground an area effect covers: a radius around its origin,
 // or a lane from it.
-// Like every point blast it stops at walls, unless it fills the ground around
-// the party (a nova) or falls from above (lobbed artillery). Every area hit
+// It stops at walls unless the effect ignores cover (a party nova,
+// lobbed artillery or Crosscut). Every area hit
 // picks its victims through it, so radius, walls and exclusions mean the same
 // everywhere; who it may hurt stays with the caller.
 type areaReach struct {

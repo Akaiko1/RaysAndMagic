@@ -142,6 +142,8 @@ func (ih *InputHandler) performMouseSmartAttack(target *monster.Monster3D) bool 
 	if !pointerAttackable(target) || !g.worldClickAllowed() || g.combat == nil {
 		return false
 	}
+	// Actor selection and dispatch must evaluate the same aimed target.
+	defer g.combat.beginPartyTargetAim(target)()
 	if g.turnBasedMode {
 		if g.currentTurn != 0 || g.viewTurnFramesLeft > 0 || g.partyAllExhausted() || g.actionInputStagger != 0 {
 			return false
@@ -156,9 +158,6 @@ func (ih *InputHandler) performMouseSmartAttack(target *monster.Monster3D) bool 
 	} else if ih.isRunning() && !g.partyFireWhileRunning() {
 		return false
 	}
-	// Aim the action at the selected actor without turning the player's view.
-	// Every weapon/spell still resolves its own range, arc, obstruction and cost.
-	defer g.combat.beginPartyTargetAim(target)()
 	if g.turnBasedMode {
 		ih.performTurnBasedSmartAttack()
 		return true

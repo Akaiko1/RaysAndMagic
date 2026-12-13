@@ -155,27 +155,12 @@ func (p *projectileLaunch) reachAimPoint(cs *CombatSystem, shotID string, x, y, 
 // keeps its target; keyboard aim chooses the nearest visible foe in the same
 // forward cone and authored range, in either combat clock.
 func (cs *CombatSystem) partyProjectileLaunch(angle, maxRange float64, explicit bool) projectileLaunch {
-	g := cs.game
 	x, y := cs.game.partyPos()
-	cone := min(g.camera.FOV/2, projectileAssistMaxAngleRad)
+	cone := cs.assistHalfAngle()
 	launch := projectileLaunch{valid: true, x: x, y: y, angle: angle, distance: maxRange, cone: cone}
 	best := cs.partyAimTarget
 	if best == nil && !explicit {
-		bestDistance := maxRange
-		for _, target := range g.world.Monsters {
-			if target == nil || !target.IsAlive() || isExcludedFromPartyAutoTarget(target) {
-				continue
-			}
-			d := math.Hypot(target.X-x, target.Y-y)
-			vx, vy := cs.monsterRestPos(target)
-			if d <= 0 || d > bestDistance || !cs.attackLineClear(x, y, target.X, target.Y) ||
-				!headingTowardWithin(x, y, math.Cos(angle), math.Sin(angle), vx, vy, cone) {
-				continue
-			}
-			if best == nil || d < bestDistance || (d == bestDistance && target.ID < best.ID) {
-				best, bestDistance = target, d
-			}
-		}
+		best = cs.assistedTarget(angle, maxRange, nil)
 	}
 	if best != nil {
 		d := math.Hypot(best.X-x, best.Y-y)
@@ -184,11 +169,40 @@ func (cs *CombatSystem) partyProjectileLaunch(angle, maxRange float64, explicit 
 			launch.distance = min(maxRange, d)
 			launch.target, launch.aimAnchor = best, visualAnchorFor(best)
 			launch.aimX, launch.aimY, launch.aimDistance = best.X, best.Y, d
-			launch.floorDistance = launch.lineMeetsFloor(g.config.GetTileSize())
+			launch.floorDistance = launch.lineMeetsFloor(cs.game.config.GetTileSize())
 		}
 	}
 	launch.dx, launch.dy = math.Cos(launch.angle), math.Sin(launch.angle)
 	return launch
+}
+
+func (cs *CombatSystem) assistHalfAngle() float64 {
+	return min(cs.game.camera.FOV/2, projectileAssistMaxAngleRad)
+}
+
+// assistedTarget ranks only legal automatic targets. An additional filter
+// lets a technique exclude foes an ordinary weapon may still hit.
+func (cs *CombatSystem) assistedTarget(angle, maxRange float64, eligible func(*monster.Monster3D) bool) *monster.Monster3D {
+	x, y := cs.game.partyPos()
+	cone := cs.assistHalfAngle()
+	dx, dy := math.Cos(angle), math.Sin(angle)
+	var best *monster.Monster3D
+	bestDistance := maxRange
+	for _, target := range cs.game.world.Monsters {
+		if target == nil || !target.IsAlive() || isExcludedFromPartyAutoTarget(target) || eligible != nil && !eligible(target) {
+			continue
+		}
+		d := math.Hypot(target.X-x, target.Y-y)
+		vx, vy := cs.monsterRestPos(target)
+		if d <= 0 || d > bestDistance || !cs.attackLineClear(x, y, target.X, target.Y) ||
+			!headingTowardWithin(x, y, dx, dy, vx, vy, cone) {
+			continue
+		}
+		if best == nil || d < bestDistance || (d == bestDistance && target.ID < best.ID) {
+			best, bestDistance = target, d
+		}
+	}
+	return best
 }
 
 // Authored width is lateral tolerance, not extra forward travel. A shot must

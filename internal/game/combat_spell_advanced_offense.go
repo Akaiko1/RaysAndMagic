@@ -226,7 +226,7 @@ func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellD
 		return 0 // an earlier ray's kill, or its Wildfire, got there first
 	}
 	parts, crit := cs.spellHit(def, caster)
-	attack := cs.partySpellAttack(caster, string(id), parts, crit)
+	attack := cs.partySpellAttack(caster, string(id), parts, crit, cs.claim)
 	if outcome == instakillSear {
 		attack = withInstakillSear(attack, m)
 	}

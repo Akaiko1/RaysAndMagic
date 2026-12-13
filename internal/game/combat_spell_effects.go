@@ -84,7 +84,7 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	}
 	cx, cy := cs.game.camera.X, cs.game.camera.Y
 	damageTypeStr := def.DamageType()
-	attack := cs.partySpellAttack(caster, string(def.ID), parts, crit)
+	attack := cs.partySpellAttack(caster, string(def.ID), parts, crit, cs.claim)
 
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.erupts_around_the_party", logSlot), logSchoolWord(def.School, def.Name))
 

@@ -225,6 +225,7 @@ type partyMonsterAttack struct {
 	// (the Toll echo, a death burst), card-proc bolts, fields and procs carry
 	// none. It is not the damage's author: that is Attacker.
 	HeroBlow bool
+	claim    *noteClaim // shared by all hits of a multi-hit hero action
 	// Strike is the strike technique the weapon action carries; its share
 	// lands on the action's first clean hit on its foe (strikeRider.on).
 	Strike *strikeRider
@@ -366,16 +367,13 @@ func applyRoundedMultiplier(damage int, multiplier float64, floorOne bool) int {
 	return damage
 }
 
-func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, target *monsterPkg.Monster3D) monsterDamageOptions {
+func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, target *monsterPkg.Monster3D, study float64) monsterDamageOptions {
 	ignoreArmor := attack.IgnoreArmor
 	if !ignoreArmor && attack.ArmorIgnoreChancePct > 0 &&
 		rand.Intn(100) < attack.ArmorIgnoreChancePct {
 		ignoreArmor = true
 	}
 
-	// The study's share is read once, on the first damage that lands: a
-	// dodged hit spends no notes.
-	study := 0.0
 	return monsterDamageOptions{
 		Projectile:      attack.Projectile,
 		IgnoreArmor:     ignoreArmor,
@@ -386,9 +384,6 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 				damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(attack.WeaponDef, target), true)
 				victim := weaponVictimMultiplier(attack.WeaponDef, target, attack.PrimaryHit) * attack.Strike.multiplier(target, attack.PrimaryHit)
 				damage = applyRoundedMultiplier(damage, victim, false)
-			}
-			if study == 0 {
-				study = cs.game.studyMultiplier(attack, target)
 			}
 			damage = applyRoundedMultiplier(damage, cs.game.cardVictimMultiplier(target)*study, true)
 			if attack.IsMelee {
@@ -504,7 +499,16 @@ func (cs *CombatSystem) applyPartyMonsterAttack(target *monsterPkg.Monster3D, at
 // attacker's drain, and the boss's note of a hero's blow that took HP off it
 // (noteBossBlow).
 func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack partyMonsterAttack, packet monsterDamagePacket) monsterPkg.DealtDamage {
-	dealt := cs.applyMonsterDamagePacket(target, packet, cs.partyMonsterDamageOptions(attack, target))
+	study, notes := cs.game.studyMultiplier(attack, target)
+	dealt := cs.applyMonsterDamagePacket(target, packet, cs.partyMonsterDamageOptions(attack, target, study))
+	// Study boosts only normal damage. True damage through a dodge does
+	// not spend a charge when the boosted part missed or was fully soaked.
+	if notes != nil && dealt.HPLost > 0 && dealt.Normal > 0 {
+		notes.Charges--
+		if attack.claim != nil {
+			attack.claim.paidFrom = notes.From
+		}
+	}
 	settleVampiricHit(attack.Attacker, attack.VampiricPct, dealt.HPLost)
 	if attack.HeroBlow && dealt.HPLost > 0 {
 		cs.noteBossBlow(target)

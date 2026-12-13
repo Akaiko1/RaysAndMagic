@@ -64,14 +64,15 @@ func TestEditorCardsWired(t *testing.T) {
 			})
 		}
 	}
-	// Every technique has a catalog card.
-	listed := map[string]bool{}
+	// Every technique has a catalog card under its owning class.
+	listed := map[string]string{}
 	for _, c := range buildSpellCards() {
-		listed[c.key] = true
+		listed[c.key] = c.section
 	}
 	for _, d := range config.GlobalTechniques.Techniques {
-		if !listed[d.Key] {
-			t.Errorf("technique %s is missing from the catalog", d.Key)
+		class, _ := character.ClassFromKey(d.Book)
+		if !strings.Contains(listed[d.Key], class.String()) {
+			t.Errorf("technique %s listed under %q, want %s", d.Key, listed[d.Key], class)
 		}
 	}
 	// Starting equipment hovers resolve through these same catalogs.

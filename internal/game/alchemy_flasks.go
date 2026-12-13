@@ -211,6 +211,13 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 	})
 	cs.game.createFlaskImpact(p, x, y, d.BrewColor)
 }
+
+// smartTechniqueReady is shared by actor selection and dispatch. A picker
+// or a step never starts as a side effect of a smart attack.
+func (g *MMGame) smartTechniqueReady(idx int, d *config.TechniqueDefinition) bool {
+	return d != nil && d.Attacks() && g.techniqueRefusal(idx, d.Key) == ""
+}
+
 func (g *MMGame) useSlottedRareAction(idx int, kind rtActionKind, announce bool) (bool, bool) {
 	if idx < 0 || idx >= len(g.party.Members) {
 		return false, false
@@ -228,13 +235,11 @@ func (g *MMGame) useSlottedRareAction(idx int, kind rtActionKind, announce bool)
 	switch it.Type {
 	case items.ItemTechnique:
 		d := config.Technique(it.Technique)
-		if d == nil || d.IsStep() {
+		if d == nil || d.FreeAction() {
 			return false, false
 		}
-		if kind == rtActSmart && d.Attacks() {
-			// Space uses an attacking technique (a strike or a damaging page)
-			// when it can and otherwise attacks as usual.
-			if smartHeals() || g.techniqueRefusal(idx, d.Key) != "" {
+		if kind == rtActSmart {
+			if !g.smartTechniqueReady(idx, d) || smartHeals() {
 				return false, false
 			}
 			return true, g.useTechnique(idx, d.Key, false, false)

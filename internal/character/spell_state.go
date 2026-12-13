@@ -27,9 +27,10 @@ type SpellBeacon struct {
 
 // SpellState belongs to the hero, including while benched or transferred.
 type SpellState struct {
-	Effects   []PersonalSpellEffect       `json:"effects,omitempty"`
-	Automatic map[string]bool             `json:"automatic,omitempty"`
-	Reuse     map[string]status.DualClock `json:"reuse,omitempty"`
+	Effects   []PersonalSpellEffect `json:"effects,omitempty"`
+	Automatic map[string]bool       `json:"automatic,omitempty"`
+	// Personal lockouts use spell IDs or scoped technique IDs.
+	Reuse map[string]status.DualClock `json:"reuse,omitempty"`
 	// LegacyReuseFrames is an older save's reuse lockouts, moved into Reuse.
 	LegacyReuseFrames map[string]int `json:"reuse_frames,omitempty" ticks:"frames"`
 	// LegacyAutoFrames is the old home of the autocast budget, migrated to
@@ -47,12 +48,12 @@ func (s SpellState) Clone() SpellState {
 	return s
 }
 
-// Reusable reports whether the spell's personal reuse lockout has run out.
+// Reusable reports whether the personal reuse lockout has run out.
 func (s SpellState) Reusable(id string) bool {
 	return !s.Reuse[id].Active()
 }
 
-// ArmReuse starts a spell's personal reuse lockout.
+// ArmReuse starts a personal lockout independent of hero recovery.
 func (s *SpellState) ArmReuse(id string, seconds, tps int) {
 	if s.Reuse == nil {
 		s.Reuse = make(map[string]status.DualClock)

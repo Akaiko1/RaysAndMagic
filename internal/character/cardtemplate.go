@@ -374,10 +374,9 @@ func SpellTBCost(def spells.SpellDefinition) string {
 	return uitext.Text("casting.one_action")
 }
 
-// TechniqueTBCost is what one use of technique d costs the hero's turn: a
-// step spends no action, every other technique one.
+// TechniqueTBCost is what one manual use costs the hero's turn.
 func TechniqueTBCost(d *config.TechniqueDefinition) string {
-	if d.IsStep() {
+	if d.FreeAction() {
 		return uitext.Text("casting.no_action")
 	}
 	return uitext.Text("casting.one_action")
