@@ -53,14 +53,8 @@ func loreAmount(c *character.MMCharacter, d *config.TechniqueDefinition, tier in
 // sageRefusal is why hero idx cannot use a study, prediction, notes, ward or
 // damaging technique now ("" when it can). handled reports one of those kinds.
 func (g *MMGame) sageRefusal(idx int, d *config.TechniqueDefinition) (reason string, handled bool) {
-	c := g.party.Members[idx]
 	switch d.Kind {
-	case config.TechniqueStudy, config.TechniquePredict, config.TechniqueWard:
-		return "", true
-	case config.TechniqueNotes:
-		if g.studiedFoe(c) == nil {
-			return uitext.Text("technique.refusal_no_study"), true
-		}
+	case config.TechniqueStudy, config.TechniquePredict, config.TechniqueWard, config.TechniqueNotes:
 		return "", true
 	case config.TechniqueSingleHit, config.TechniqueNova, config.TechniqueLane, config.TechniqueCone:
 		if len(g.techniqueVictims(idx, d)) == 0 {
@@ -83,9 +77,8 @@ func (g *MMGame) useSageTechnique(idx int, c *character.MMCharacter, d *config.T
 		c.RareClass.Prediction.Set(t.foe.ID, config.TierValue(d.Power, tier), config.TierValue(d.Duration, tier), tps)
 		g.AddCombatMessage(uitext.Text("combat.predict", c.Name, t.foe.Name))
 	case config.TechniqueNotes:
-		foe := g.studiedFoe(c)
-		t.hero.RareClass.Notes = character.LoreNotes{Key: d.Key, From: relicActorID(c), Target: foe.ID, Charges: config.TierValue(d.Power, tier)}
-		g.AddCombatMessage(uitext.Text("combat.notes", c.Name, t.hero.Name, foe.Name))
+		grantNotes(c, t.hero, d.Key, config.TierValue(d.Power, tier))
+		g.AddCombatMessage(uitext.Text("combat.notes", c.Name, t.hero.Name))
 	case config.TechniqueWard:
 		g.startTechniqueWard(d, t.hero)
 		t.hero.RareClass.Ward = character.WardPool{Key: d.Key, Absorb: loreAmount(c, d, tier)}
@@ -98,22 +91,17 @@ func (g *MMGame) useSageTechnique(idx int, c *character.MMCharacter, d *config.T
 	}
 }
 
-// studyFoe: c studies foe m. The mark replaces c's last study and closes
-// the notes shared from it; at Grandmaster Fieldcraft every other living hero
-// gets notes of the new study (Open Lecture). m's page is recorded when c's
-// book holds it.
+// studyFoe: c studies foe m. The mark replaces c's last study, and the
+// notes c shared move with it; at Grandmaster Fieldcraft every other living
+// hero's notes are topped up to the lecture's charges (Open Lecture). m's
+// page is recorded when c's book holds it.
 func (g *MMGame) studyFoe(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, m *monsterPkg.Monster3D) {
 	c.RareClass.Study.Set(m.ID, config.TierValue(d.Power, tier), config.TierValue(d.Duration, tier), g.config.GetTPS())
-	id := relicActorID(c)
-	for _, h := range g.party.Members {
-		if h != nil && h.RareClass.Notes.From == id {
-			h.RareClass.Notes = character.LoreNotes{}
-		}
-	}
 	if notes := c.BookTechniqueOfKind(config.TechniqueNotes); notes != nil && c.SkillTier(character.SkillFieldcraft) >= int(character.MasteryGrandMaster) {
+		charges := config.Skills().Fieldcraft.GrandmasterLectureCharges
 		for _, h := range g.party.Members {
-			if h != nil && h != c && h.IsLiving() {
-				h.RareClass.Notes = character.LoreNotes{Key: notes.Key, From: id, Target: m.ID, Charges: config.Skills().Fieldcraft.GrandmasterLectureCharges}
+			if g.notesRecipient(c, h) && h.RareClass.Notes.Charges < charges {
+				grantNotes(c, h, notes.Key, charges)
 			}
 		}
 		g.AddCombatMessage(uitext.Text("combat.open_lecture", c.Name, m.Name))
@@ -242,12 +230,13 @@ func loreSchool(c *character.MMCharacter, d *config.TechniqueDefinition, m *mons
 
 // loreElemental: d is a damaging page of a school other than physical.
 func loreElemental(d *config.TechniqueDefinition) bool {
-	return d.IsPage() && d.Damage != nil && normalizeDamageTypeStr(d.Damage.School) != monsterPkg.DamagePhysical.String()
+	return d.IsPage() && d.Damage != nil && !isPhysicalDamageType(d.Damage.School)
 }
 
 // studyMultiplier is what a study adds to attack's normal damage on target:
 // on the studying hero's own blows and pages, or on the blows of a hero
-// carrying notes of that study, which spend a charge once per action.
+// carrying her notes while target is her study, which spend a charge once
+// per action.
 func (g *MMGame) studyMultiplier(attack partyMonsterAttack, target *monsterPkg.Monster3D) float64 {
 	c := attack.Attacker
 	if c == nil || target == nil || target.ID == "" {
@@ -257,28 +246,49 @@ func (g *MMGame) studyMultiplier(attack partyMonsterAttack, target *monsterPkg.M
 		return 1 + float64(s.Value)/100
 	}
 	n := &c.RareClass.Notes
-	if !attack.HeroBlow || n.Target != target.ID {
+	s := g.notesStudy(*n)
+	if !attack.HeroBlow || !s.On(target.ID) || s.Value <= 0 || !n.SpendFor(c.ActionCount()) {
 		return 1
 	}
-	pct := g.notesBonus(*n)
-	if pct == 0 || !n.SpendFor(c.ActionCount()) {
-		return 1
-	}
-	return 1 + float64(pct)/100
+	return 1 + float64(s.Value)/100
 }
 
-// notesBonus is the bonus notes n carry while their study lasts: its hero is
-// in the party and still studies the foe. 0 when the notes are void.
-func (g *MMGame) notesBonus(n character.LoreNotes) int {
-	sage := g.party.SavedHero(n.From, "")
-	if n.Target == "" || !g.isPartyMember(sage) || !sage.RareClass.Study.On(n.Target) {
-		return 0
+// notesSage is the hero whose study notes n share, while she is in the
+// party; nil otherwise.
+func (g *MMGame) notesSage(n character.LoreNotes) *character.MMCharacter {
+	if n.From == 0 {
+		return nil
 	}
-	return sage.RareClass.Study.Value
+	if sage := g.party.SavedHero(n.From, ""); g.isPartyMember(sage) {
+		return sage
+	}
+	return nil
+}
+
+// notesStudy is the study notes n ride now: their hero's running study; a
+// zero mark when she studies nothing or left the party.
+func (g *MMGame) notesStudy(n character.LoreNotes) character.FoeMark {
+	if sage := g.notesSage(n); sage != nil {
+		return sage.RareClass.Study
+	}
+	return character.FoeMark{}
+}
+
+// notesRecipient: hero h can carry sage c's notes - a living hero of the
+// party other than c.
+func (g *MMGame) notesRecipient(c, h *character.MMCharacter) bool {
+	return h != c && g.livingPartyHero(h)
+}
+
+// grantNotes gives hero h charges of sage c's study notes (technique key),
+// replacing the notes h held.
+func grantNotes(c, h *character.MMCharacter, key string, charges int) {
+	h.RareClass.Notes = character.LoreNotes{Key: key, From: relicActorID(c), Charges: charges}
 }
 
 // dropLostFoeMarks ends the heroes' studies and predictions on foes no
-// longer alive in this world, and notes whose study ended or ran dry.
+// longer alive in this world, and notes that ran dry (once the action that
+// spent the last charge is over) or whose hero left the party.
 func (g *MMGame) dropLostFoeMarks() {
 	alive := func(id string) bool {
 		m := g.monsterByID(id)
@@ -295,7 +305,7 @@ func (g *MMGame) dropLostFoeMarks() {
 		if r.Prediction.Target != "" && !alive(r.Prediction.Target) {
 			r.Prediction = character.FoeMark{}
 		}
-		if n := r.Notes; n.Target != "" && (n.Charges <= 0 || g.notesBonus(n) == 0) {
+		if n := r.Notes; n.From != 0 && (n.Done(c.ActionCount()) || g.notesSage(n) == nil) {
 			r.Notes = character.LoreNotes{}
 		}
 	}

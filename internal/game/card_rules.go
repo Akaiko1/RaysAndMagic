@@ -162,8 +162,7 @@ func (g *MMGame) answerWakeUp(ch *character.MMCharacter, card *config.ItemDefini
 func (cs *CombatSystem) stormReversal(source *monsterPkg.Monster3D, target *character.MMCharacter, hit monsterCharacterHit, grazed int, pierce func() bool) {
 	d := cs.game.cardRule(config.CardStormReversal)
 	// One direct hit on one hero: never a field, nor a blast or arc over the party.
-	if d == nil || source == nil || !source.IsAlive() || source.IsDamageInvulnerable() || hit.Hazard || cs.inPartyDamageEvent() ||
-		(!hit.Melee && !hit.Projectile) || monsterIsPartyAlly(source) {
+	if d == nil || source == nil || !source.IsAlive() || source.IsDamageInvulnerable() || !cs.directHeroHit(hit) || monsterIsPartyAlly(source) {
 		return
 	}
 	full := cs.mitigateCharacterParts(hit.Parts, hit.DamageType, target, hit.IgnoresArmor, hit.ArmorPiercePct, pierce).Total()

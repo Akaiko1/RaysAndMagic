@@ -37,6 +37,12 @@ type strikeRider struct {
 // opening is the strike's opening rule at the tier it was made at.
 func (s *strikeRider) opening() string { return character.StrikeOpeningAt(s.def, s.tier) }
 
+// spends: the strike spends its foe's opening at the tier it was made at.
+func (s *strikeRider) spends() bool { return s.opening() == config.StrikeOpeningSpend }
+
+// reopens: the strike opens its foe again at the tier it was made at.
+func (s *strikeRider) reopens() bool { return s.opening() == config.StrikeOpeningReopen }
+
 // strikeWeapon is the main-hand weapon a strike rides, when it is of the
 // strike's category.
 func strikeWeapon(c *character.MMCharacter, d *config.TechniqueDefinition) (*config.WeaponDefinitionConfig, bool) {
@@ -148,7 +154,7 @@ func (g *MMGame) performStrike(idx int, d *config.TechniqueDefinition) bool {
 	c := g.party.Members[idx]
 	g.strikeSerial++
 	s := &strikeRider{hero: c, def: d, target: target, tier: c.TechniqueTier(), serial: g.strikeSerial}
-	if s.opening() == config.StrikeOpeningSpend {
+	if s.spends() {
 		c.RareClass.ReserveOpening(target.ID, s.serial)
 	}
 	acted := false
@@ -163,10 +169,7 @@ func (g *MMGame) performStrike(idx int, d *config.TechniqueDefinition) bool {
 		g.combat.settleStrike(s)
 		return false
 	}
-	cost := g.techniqueSPCost(c, d)
-	c.SpellPoints -= cost
-	s.spent = cost
-	g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, cost))
+	s.spent = g.payTechniqueSP(c, d)
 	if s.refundSP {
 		g.returnStrikeSP(s)
 	}
@@ -246,11 +249,11 @@ func (cs *CombatSystem) landStrike(m *monsterPkg.Monster3D, landed partyMonsterA
 	s.claimed = true
 	cs.game.startTechniqueHit(s.def, m)
 	rule := s.def.Strike
-	switch s.opening() {
-	case config.StrikeOpeningSpend:
+	switch {
+	case s.spends():
 		s.hero.RareClass.SettleOpening(m.ID, s.serial, true)
 		cs.game.logCombatLine(logToneGood, uitext.Text("combat.strike_off_guard", logSlot, logSlot), logHeroText(s.hero.Name), logMonsterName(m))
-	case config.StrikeOpeningReopen:
+	case s.reopens():
 		s.hero.RareClass.Reopen(m.ID)
 	}
 	if !m.IsAlive() {
@@ -261,7 +264,7 @@ func (cs *CombatSystem) landStrike(m *monsterPkg.Monster3D, landed partyMonsterA
 	weakenMonster(m, rule.WeakenPct, rule.WeakenSeconds, tps)
 	// Fault Line: a strike that reads a foe's opening (its own rule, whatever
 	// the rank) opens a seam in the survivor's armor for the party.
-	if tier, ok := landed.weaponSkillTier(character.SkillJewelersEye); ok && tier >= int(character.MasteryGrandMaster) && rule.Opening == config.StrikeOpeningSpend {
+	if tier, ok := landed.weaponSkillTier(character.SkillJewelersEye); ok && tier >= int(character.MasteryGrandMaster) && rule.Spends(false) {
 		k := config.Skills().JewelersEye
 		shredMonster(m, k.GrandmasterShredPct, k.GrandmasterShredSeconds, tps)
 	}
@@ -276,28 +279,35 @@ func (cs *CombatSystem) settleStrike(s *strikeRider) {
 		return
 	}
 	s.claimed = true
-	if s.opening() == config.StrikeOpeningSpend {
+	if s.spends() {
 		s.hero.RareClass.SettleOpening(s.target.ID, s.serial, false)
 	}
 }
 
 // refundKill pays a strike's direct kill back, once per the hero's shared
 // refund lock: the action of a strike with a kill refund, and at Grandmaster
-// Second Wind the SP the strike cost. Whatever it paid arms the lock.
+// Second Wind the SP the strike cost. Whatever it paid arms the lock; a kill
+// before the commitment is paid at the commitment, which returns the whole
+// cost.
 func (g *MMGame) refundKill(s *strikeRider, landed partyMonsterAttack) {
 	if s.hero.RareClass.RefundLock.Active() {
 		return
 	}
 	lock := 0
-	if secs := s.def.Strike.KillRefundLockSeconds; secs > 0 && g.refundStrikeAction(s) {
-		lock = secs
+	if rule := s.def.Strike; rule.RefundsKill() && g.refundStrikeAction(s) {
+		lock = rule.KillRefundLockSeconds
 	}
 	if tier, ok := landed.weaponSkillTier(character.SkillSecondWind); ok && tier >= int(character.MasteryGrandMaster) {
 		s.refundSP = true
+		paid := false
 		if s.committed {
-			g.returnStrikeSP(s)
+			paid = g.returnStrikeSP(s) > 0
+		} else {
+			paid = g.techniqueSPCost(s.hero, s.def) > 0
 		}
-		lock = max(lock, config.Skills().SecondWind.GrandmasterRefundLockSeconds)
+		if paid {
+			lock = max(lock, config.Skills().SecondWind.GrandmasterRefundLockSeconds)
+		}
 	}
 	if lock > 0 {
 		s.hero.RareClass.RefundLock.Arm(lock, g.config.GetTPS())
@@ -320,17 +330,19 @@ func (g *MMGame) refundStrikeAction(s *strikeRider) bool {
 }
 
 // returnStrikeSP gives a killing strike's paid SP back to its hero (Paid in
-// Blood).
-func (g *MMGame) returnStrikeSP(s *strikeRider) {
-	if n := g.giveHeroSP(s.hero, s.spent); n > 0 {
+// Blood) and reports the SP returned.
+func (g *MMGame) returnStrikeSP(s *strikeRider) int {
+	n := g.giveHeroSP(s.hero, s.spent)
+	if n > 0 {
 		g.AddCombatMessage(uitext.Text("combat.strike_sp_refund", s.hero.Name, n, s.def.Name))
 	}
+	return n
 }
 
 // giveHeroSP returns n SP to hero c while c is a living hero of the party,
 // never above max SP; it reports the SP gained.
 func (g *MMGame) giveHeroSP(c *character.MMCharacter, n int) int {
-	if n <= 0 || !c.IsLiving() || !g.isPartyMember(c) {
+	if n <= 0 || !g.livingPartyHero(c) {
 		return 0
 	}
 	return c.GainSP(n)
@@ -357,7 +369,7 @@ func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAtt
 	k := config.Skills().Crosscut
 	c, def := landed.Attacker, landed.WeaponDef
 	reaches := cs.weaponReaches(c, def)
-	second := cs.nearestSeenMonster(m.X, m.Y, nil, cs.game.world.Monsters, k.ReachTiles*float64(cs.game.config.GetTileSize()), func(o *monsterPkg.Monster3D) bool {
+	second := cs.nearestSeenMonster(m.X, m.Y, nil, cs.game.world.Monsters, float64(k.ReachTiles)*cs.game.config.GetTileSize(), func(o *monsterPkg.Monster3D) bool {
 		return o != m && partyFoe(o) && partyAutoHits(o) && reaches(o)
 	})
 	if second == nil {
@@ -373,7 +385,7 @@ func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAtt
 	}
 	rule := struck.def.Strike
 	weakenMonster(second, rule.WeakenPct, rule.WeakenSeconds, cs.game.config.GetTPS())
-	if struck.opening() == config.StrikeOpeningReopen {
+	if struck.reopens() {
 		c.RareClass.ReopenSpent(second.ID)
 	}
 }

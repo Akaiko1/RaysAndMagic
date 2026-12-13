@@ -661,10 +661,8 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	// The landed hit carries the riders and the dodge charge; a boss's sear
 	// joins its damage only; the splash keeps the source attack.
 	landed := attack
-	if arrow, ok := projectile.(*Arrow); !ok || !arrow.Continuation {
-		landed = cs.consumeDodgeCharge(attack)
-	}
 	landed.PrimaryHit = true
+	landed = cs.consumeDodgeCharge(landed)
 	primary := landed
 	if outcome == instakillSear {
 		primary = cs.searDisintegrated(monster, landed)

@@ -315,6 +315,11 @@ func (cs *CombatSystem) CalculateTotalArmorClass(char *character.MMCharacter) in
 	return total + scales
 }
 
+// livingPartyHero: char is a living hero of the party.
+func (g *MMGame) livingPartyHero(char *character.MMCharacter) bool {
+	return char.IsLiving() && g.isPartyMember(char)
+}
+
 func (g *MMGame) isPartyMember(char *character.MMCharacter) bool {
 	if g == nil || g.party == nil || char == nil {
 		return false

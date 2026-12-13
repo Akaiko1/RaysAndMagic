@@ -16,7 +16,9 @@ func TestOrcishFuryDamageAtEveryMastery(t *testing.T) {
 	attacker := cs.game.party.Members[0]
 	weapon := attacker.Equipment[items.SlotMainHand]
 	delete(attacker.Skills, character.SkillOrcishFury)
-	base, _, _ := cs.CalculateWeaponDamage(weapon, attacker)
+	if got := cs.weaponBreakdown(lookupWeaponConfig(weapon), attacker).OrcishFury; got != 0 {
+		t.Fatalf("Orcish Fury bonus without the skill = %d, want 0", got)
+	}
 
 	tests := []struct {
 		mastery character.SkillMastery
@@ -29,9 +31,8 @@ func TestOrcishFuryDamageAtEveryMastery(t *testing.T) {
 	}
 	for _, tt := range tests {
 		attacker.Skills[character.SkillOrcishFury] = &character.Skill{Mastery: tt.mastery}
-		got, _, _ := cs.CalculateWeaponDamage(weapon, attacker)
-		if got-base != tt.want {
-			t.Errorf("%s Orcish Fury bonus = %d, want %d", tt.mastery, got-base, tt.want)
+		if got := cs.weaponBreakdown(lookupWeaponConfig(weapon), attacker).OrcishFury; got != tt.want {
+			t.Errorf("%s Orcish Fury bonus = %d, want %d", tt.mastery, got, tt.want)
 		}
 	}
 }
@@ -693,7 +694,7 @@ func TestCelestialProvidenceCannotBeDispelledAsAnOrdinaryCast(t *testing.T) {
 		ID: "heroism", SourceID: celestialProvidenceSourceID, Clock: framesClock(60), OutBonus: 7,
 	})
 	dispeller := &monster.Monster3D{Name: "Dispeller", Abilities: monster.Abilities{Dispel: monster.ChanceAbility{Chance: 1}}}
-	cs.applyMonsterHitRiders(dispeller, "", heroHitTarget{cs, g.party.Members[0]}, true)
+	cs.applyMonsterHitRiders(dispeller, "", heroHitTarget{cs: cs, hero: g.party.Members[0]}, true)
 	if len(g.statBuffs) != 1 || len(g.combatBuffs) != 1 {
 		t.Fatalf("phase-bound buffs entered the monster dispel pool: stat=%d combat=%d", len(g.statBuffs), len(g.combatBuffs))
 	}

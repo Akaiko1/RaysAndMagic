@@ -102,7 +102,7 @@ func TestRareBalanceFlowingStaffGuaranteedCritical(t *testing.T) {
 						t.Fatal("tooltip does not explain the active guarantee")
 					}
 					before := c.FlowingStaffCharges()
-					_, _, damage := g.combat.CalculateWeaponDamage(weapon, c)
+					damage := g.combat.CalculateWeaponDamage(weapon, c)
 					if route == "rejected" {
 						def.MaxProjectiles = 1
 						g.arrows = []Arrow{{Active: true, BowKey: "oak_staff", LifeTime: 100, Owner: ProjectileOwnerPlayer, Attacker: c}}

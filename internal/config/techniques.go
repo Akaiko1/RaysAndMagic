@@ -121,6 +121,25 @@ func (s *StrikeRule) OpeningAt(grandmaster bool) string {
 	return s.Opening
 }
 
+// Spends: below or at Grandmaster the strike spends the foe's opening.
+func (s *StrikeRule) Spends(grandmaster bool) bool {
+	return s.OpeningAt(grandmaster) == StrikeOpeningSpend
+}
+
+// Reopens: below or at Grandmaster the strike opens the foe again.
+func (s *StrikeRule) Reopens(grandmaster bool) bool {
+	return s.OpeningAt(grandmaster) == StrikeOpeningReopen
+}
+
+// ReopensAtSomeRank: the strike opens the foe again at one rank or both.
+func (s *StrikeRule) ReopensAtSomeRank() bool { return s.Reopens(false) || s.Reopens(true) }
+
+// Weakens: the strike's hit leaves a Weaken.
+func (s *StrikeRule) Weakens() bool { return s.WeakenPct > 0 && s.WeakenSeconds > 0 }
+
+// RefundsKill: the strike's direct kill gives the action back.
+func (s *StrikeRule) RefundsKill() bool { return s.KillRefundLockSeconds > 0 }
+
 // Strike opening rules: the closed set of what a strike does with the foe's
 // opening.
 const (

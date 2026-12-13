@@ -226,7 +226,7 @@ func (cs *CombatSystem) championSwingDamage(m *monster.Monster3D, ch *character.
 		wd = lookupWeaponConfig(weapon)
 	}
 	cs.applyChampionHandRiders(m, ch, wd)
-	_, _, total := cs.CalculateWeaponDamage(weapon, ch)
+	total := cs.CalculateWeaponDamage(weapon, ch)
 	chance := cs.game.bossMechanicValue(m, "critical_chance", cs.CalculateWeaponCritChance(weapon, ch))
 	crit := rollCriticalHit(chance)
 	total = weaponCriticalDamage(total, crit)

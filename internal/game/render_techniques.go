@@ -13,11 +13,7 @@ import (
 
 // Hits own a place in the painter even when the victim dies on contact.
 func (g *MMGame) startTechniqueHit(d *config.TechniqueDefinition, m *monster.Monster3D) {
-	x, y := g.combat.monsterVisualPos(m)
-	g.spellWorldVisuals = append(g.spellWorldVisuals, spellWorldVisual{
-		kind: d.Visual, world: g.world, born: g.frameCount, originX: x, originY: y,
-		anchor: visualAnchorFor(m), target: m,
-	})
+	g.spellWorldVisuals = append(g.spellWorldVisuals, g.actorVisual(d.Visual, m))
 }
 
 func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy, dx, dy, limit float64) []UnifiedSpriteRenderData {
@@ -84,25 +80,27 @@ type loreRay struct{ ox, oy, x, y, end float64 }
 // Fire rises from the strip's seam or from the nova's travelling edge.
 // Give each tuft its own painter depth, without creating a damage zone.
 func (r *Renderer) collectLoreFlames(out []UnifiedSpriteRenderData, v spellWorldVisual) []UnifiedSpriteRenderData {
-	mat := spellWorldStyles[v.kind].surface
+	style := spellWorldStyles[v.kind]
+	mat := style.surface
 	if mat != worldLoreStrip && mat != worldLoreBurst {
 		return out
 	}
 	g := r.game
 	ts := g.config.GetTileSize()
-	t := float64(g.frameCount-v.born) / float64(g.config.GetTPS()) / spellWorldSeconds(v.kind)
+	t := g.visualProgress(v)
 	n := len(v.front) - 1
 	if mat == worldLoreStrip {
 		n = min(48, int(math.Ceil(v.length*3)))
 	}
 	for j := 0; j < n; j++ {
 		ray := v.front[j%len(v.front)]
-		f := min(.97, 1.85*t)
+		f := min(.97, style.front*t)
 		life := t
 		if mat == worldLoreStrip {
+			// The seam reaches f after its delay; each tuft lives the rest.
 			ray = v.front[len(v.front)/2+(j%3)-1]
 			f = (float64(j) + .5) / float64(n)
-			life = (t - .26*f) / .74
+			life = (t - style.front*f) / (1 - style.front)
 		}
 		if life <= 0 || life >= 1 || f > ray.end {
 			continue
@@ -136,6 +134,8 @@ func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, victims []*monst
 	if d.Kind == config.TechniqueNova {
 		arc = 2 * math.Pi
 	}
+	// The arc centres on the aim; a nova's last ray is its first exactly.
+	start := angle - arc/2
 	// Sample every quarter tile, with extra resolution for a curved foam lip.
 	n := min(128, max(8, int(math.Ceil(4*max(d.Damage.WidthTiles, arc*d.ReachTiles)))))
 	if d.Kind == config.TechniqueCone {
@@ -145,7 +145,7 @@ func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, victims []*monst
 	ts := g.config.GetTileSize()
 	for i := range v.front {
 		u := float64(i)/float64(n) - .5
-		a := angle + u*arc
+		a := mathutil.ArcAngle(start, arc, i, n)
 		ray := loreRay{x: math.Cos(a) * v.length, y: math.Sin(a) * v.length, end: 1}
 		if d.Kind == config.TechniqueLane {
 			ray.ox, ray.oy = -dy*d.Damage.WidthTiles*u, dx*d.Damage.WidthTiles*u
@@ -174,19 +174,20 @@ func (r *Renderer) collectLoreFronts() {
 		if len(v.front) == 0 || v.world != g.world {
 			continue
 		}
-		t := float64(g.frameCount-v.born) / float64(g.config.GetTPS()) / spellWorldSeconds(v.kind)
-		if t < 0 || t >= 1 {
+		t := g.visualProgress(v)
+		if !visualPlays(t) {
 			continue
 		}
 		b := r.spellWorldBuilder(v.originX, v.originY, 1)
 		if b == nil {
 			continue
 		}
-		b.progress = t
-		mat := spellWorldStyles[v.kind].surface
+		style := spellWorldStyles[v.kind]
+		b.progress, b.front = t, style.front
+		mat := style.surface
 		// Shallow water rolls up into a lip. The last section falls back
 		// to the floor; no upright sheets beyond the wave's actual reach.
-		front := min(1., t*1.48)
+		front := min(1., t*style.front)
 		sections := 1
 		if mat == worldLoreWave {
 			sections = min(80, max(12, int(math.Ceil(v.length*6))))
@@ -197,14 +198,16 @@ func (r *Renderer) collectLoreFronts() {
 			if limit <= 0 {
 				continue
 			}
-			u0, u1 := float64(i-1)/float64(len(v.front)-1), float64(i)/float64(len(v.front)-1)
-			uv := func(f, u float64) [2]float64 {
+			n := len(v.front) - 1
+			u0, u1 := float64(i-1)/float64(n), float64(i)/float64(n)
+			uv := func(f float64, k int) [2]float64 {
 				// Interpolate planar coordinates, not azimuth: the centre
 				// shared by all the nova's wedges has no single angle.
 				if mat == worldLoreBurst {
-					return [2]float64{math.Cos(2*math.Pi*u) * f, math.Sin(2*math.Pi*u) * f}
+					a := mathutil.RingAngle(k, n)
+					return [2]float64{math.Cos(a) * f, math.Sin(a) * f}
 				}
-				return [2]float64{u, f}
+				return [2]float64{float64(k) / float64(n), f}
 			}
 			at := func(ray loreRay, f, u float64) worldModelPoint {
 				z := .012
@@ -223,7 +226,7 @@ func (r *Renderer) collectLoreFronts() {
 					break
 				}
 				b.surfaceQuad([4]worldModelPoint{at(a, f0, u0), at(a, f1, u0), at(c, f1, u1), at(c, f0, u1)},
-					[4][2]float64{uv(f0, u0), uv(f1, u0), uv(f1, u1), uv(f0, u1)}, [3]int{255, 255, 255}, mat)
+					[4][2]float64{uv(f0, i-1), uv(f1, i-1), uv(f1, i), uv(f0, i)}, [3]int{255, 255, 255}, mat)
 			}
 		}
 		for i := range b.triangles {

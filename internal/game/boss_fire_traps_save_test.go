@@ -26,6 +26,8 @@ func TestBossFireTrapSaveCoordinatesRoundTripWorldModes(t *testing.T) {
 		TX:     worldTX,
 		TY:     worldTY,
 	}}
+	// The field keeps its owner and the cut of its sowing (Read the Signs).
+	unifiedGame.bossFireTrapsOwner, unifiedGame.bossFireTrapsCut = "brood_mother_1", 14
 
 	assertTrap := func(label string, traps []bossFireTrap, wantTX, wantTY int) {
 		t.Helper()
@@ -45,6 +47,9 @@ func TestBossFireTrapSaveCoordinatesRoundTripWorldModes(t *testing.T) {
 		t.Fatalf("unified reload: %v", err)
 	}
 	assertTrap("unified reload", unifiedGame.bossFireTraps, worldTX, worldTY)
+	if unifiedGame.bossFireTrapsOwner != "brood_mother_1" || unifiedGame.bossFireTrapsCut != 14 {
+		t.Fatalf("reload: owner %q, cut %d; want brood_mother_1, 14", unifiedGame.bossFireTrapsOwner, unifiedGame.bossFireTrapsCut)
+	}
 
 	// The immediately preceding save format had no map_key and stored runtime
 	// coordinates. A unified-world load must not project those coordinates a

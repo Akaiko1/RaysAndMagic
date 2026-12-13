@@ -351,7 +351,7 @@ func TestAnimalBondingBearCopiesDruidStatsAndIsPureSummon(t *testing.T) {
 
 	wantArmor := game.combat.CalculateTotalArmorClass(druid) * config.Skills().AnimalBonding.StatPct.At(2) / 100
 	weapon := druid.Equipment[items.SlotMainHand]
-	_, _, attack := game.combat.CalculateWeaponDamage(weapon, druid)
+	attack := game.combat.CalculateWeaponDamage(weapon, druid)
 	if def := lookupWeaponConfig(weapon); def != nil {
 		trueDamage, _ := game.combat.weaponMasteryStrike(druid, def)
 		attack += trueDamage

@@ -136,9 +136,7 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 		out = append(out, stackBadge{kind: badgeScales, key: config.StackBadgeScales, name: c.ScaleStackSource().Name, count: n, value: ac})
 	}
 	if n := c.RareClass.Notes; n.Charges > 0 {
-		if pct := g.notesBonus(n); pct > 0 {
-			out = append(out, stackBadge{kind: badgeNotes, key: config.StackBadgeNotes, name: buffSourceName(config.TechniqueID(n.Key)), count: n.Charges, value: pct})
-		}
+		out = append(out, stackBadge{kind: badgeNotes, key: config.StackBadgeNotes, name: buffSourceName(config.TechniqueID(n.Key)), count: n.Charges, value: g.notesStudy(n).Value})
 	}
 	if w := c.RareClass.Ward; w.Absorb > 0 {
 		// A ward is a pool, not a stack: its amount is on the hover card.
@@ -202,6 +200,9 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
 	case badgeNotes:
 		detail = uitext.Text("badge.notes", b.value)
+		if b.value <= 0 {
+			detail = uitext.Text("badge.notes_waiting")
+		}
 		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgeWard:
 		detail = uitext.Text("badge.ward", b.value) + " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.clock.Frames))

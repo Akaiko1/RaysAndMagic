@@ -1,6 +1,9 @@
 package game
 
 import (
+	"cmp"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -34,19 +37,16 @@ func heroBlow(g *MMGame, c *character.MMCharacter, def *config.WeaponDefinitionC
 	return a
 }
 
-func weaponDef(key string) *config.WeaponDefinitionConfig {
-	return lookupWeaponConfig(items.CreateWeaponFromYAML(key))
-}
-
 // Jeweler's Eye: a direct dagger hit treats the foe's armor as if the skill's
-// share of what the weapon's own pierce left were gone. Oracle: the same blow
-// without the skill on a foe with that much less armor.
+// share of what the weapon's own pierce left were gone, each share rounding
+// down in turn. Oracle: the same blow without the skill on a foe with that
+// much less armor.
 func TestJewelersEyeIgnoresArmor(t *testing.T) {
 	g, c, m := assassinFight(t, false, "magic_dagger", 9)
-	dagger := weaponDef("magic_dagger")
+	dagger := lookupWeaponConfigByKey("magic_dagger")
 	pierced := *dagger
 	pierced.ArmorPiercePct = 20
-	sword := weaponDef("iron_sword")
+	sword := lookupWeaponConfigByKey("iron_sword")
 	lost := func(def *config.WeaponDefinitionConfig, ac int, edit func(*partyMonsterAttack)) int {
 		m.ArmorClass, m.MaxHitPoints, m.HitPoints = ac, 100000, 100000
 		a := heroBlow(g, c, def, 1000, 0, false)
@@ -57,23 +57,25 @@ func TestJewelersEyeIgnoresArmor(t *testing.T) {
 		return 100000 - m.HitPoints
 	}
 	setSkill(c, character.SkillJewelersEye, -1)
-	if lost(dagger, 40, nil) == lost(dagger, 36, nil) || lost(dagger, 40, nil) == lost(dagger, 30, nil) {
-		t.Fatal("fixture: armor 30/36/40 deal the same damage")
+	if lost(dagger, 40, nil) == lost(dagger, 36, nil) || lost(dagger, 40, nil) == lost(dagger, 30, nil) || lost(dagger, 4, nil) == lost(dagger, 3, nil) {
+		t.Fatal("fixture: armor 30/36/40 or 3/4 deal the same damage")
 	}
 	cases := []struct {
 		name   string
 		tier   int
 		def    *config.WeaponDefinitionConfig
 		edit   func(*partyMonsterAttack)
+		armor  int // the foe's armor; 0 for 40
 		sameAs int // armor the blow meets without the skill, plain dagger or sword
 	}{
-		{"novice", 0, dagger, nil, 36},
-		{"grandmaster", gmTier, dagger, nil, 30},
-		{"after the weapon's own pierce", gmTier, &pierced, nil, 24},
-		{"splash or graze", gmTier, dagger, func(a *partyMonsterAttack) { a.PrimaryHit = false }, 40},
-		{"a later leg of a shot", gmTier, dagger, func(a *partyMonsterAttack) { a.Continuation = true }, 40},
-		{"not a dagger", gmTier, sword, nil, 40},
-		{"no skill", -1, dagger, nil, 40},
+		{"novice", 0, dagger, nil, 0, 36},
+		{"grandmaster", gmTier, dagger, nil, 0, 30},
+		{"after the weapon's own pierce", gmTier, &pierced, nil, 0, 24},
+		{"each share rounds down in turn", gmTier, &pierced, nil, 7, 3}, // 7 -> 5 -> 3; one combined share would leave 4
+		{"splash or graze", gmTier, dagger, func(a *partyMonsterAttack) { a.PrimaryHit = false }, 0, 40},
+		{"a later leg of a shot", gmTier, dagger, func(a *partyMonsterAttack) { a.Continuation = true }, 0, 40},
+		{"not a dagger", gmTier, sword, nil, 0, 40},
+		{"no skill", -1, dagger, nil, 0, 40},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,8 +86,9 @@ func TestJewelersEyeIgnoresArmor(t *testing.T) {
 			setSkill(c, character.SkillJewelersEye, -1)
 			want := lost(plainDef, tc.sameAs, nil)
 			setSkill(c, character.SkillJewelersEye, tc.tier)
-			if got := lost(tc.def, 40, tc.edit); got != want {
-				t.Fatalf("lost %d HP on armor 40, want %d (armor %d unskilled)", got, want, tc.sameAs)
+			armor := cmp.Or(tc.armor, 40)
+			if got := lost(tc.def, armor, tc.edit); got != want {
+				t.Fatalf("lost %d HP on armor %d, want %d (armor %d unskilled)", got, armor, want, tc.sameAs)
 			}
 		})
 	}
@@ -256,6 +259,7 @@ func TestSecondWindReturnsSP(t *testing.T) {
 	}
 	g, c, _ := assassinFight(t, false, "magic_dagger", 9)
 	setSkill(c, character.SkillSecondWind, gmTier)
+	c.SpellPoints = 50 // room for a return to show
 	before, cost := c.SpellPoints, g.techniqueSPCost(c, config.Technique("ambush"))
 	if !g.useTechnique(0, "ambush", false, true) || c.SpellPoints != before-cost {
 		t.Fatalf("a strike's hit paid Second Wind: SP %d->%d, cost %d", before, c.SpellPoints, cost)
@@ -264,7 +268,8 @@ func TestSecondWindReturnsSP(t *testing.T) {
 
 // Paid in Blood: at Grandmaster Second Wind a strike's direct kill returns
 // the SP it cost, once per the refund lock it shares with Deathblow. A late
-// thrown Deathblow returns the SP even when it cannot return the action.
+// thrown Deathblow returns the SP even when it cannot return the action; a
+// kill that returns nothing (the thrower full or dead) arms no lock.
 func TestPaidInBloodRefundsKillSP(t *testing.T) {
 	cases := []struct {
 		name, key, weapon string
@@ -273,14 +278,20 @@ func TestPaidInBloodRefundsKillSP(t *testing.T) {
 		inFlight          func(g *MMGame, c *character.MMCharacter)
 		refundSP          bool
 		refundAction      bool
+		atMax             bool // the thrower is at max SP when the blade lands
 	}{
-		{"ambush kill", "ambush", "magic_dagger", 9, gmTier, true, false, nil, true, false},
-		{"a kill under the lock", "ambush", "magic_dagger", 9, gmTier, true, true, nil, false, false},
-		{"deathblow kill", "deathblow", "magic_dagger", 9, gmTier, true, false, nil, true, true},
-		{"late thrown deathblow", "deathblow", "throwing_knife", 11, gmTier, true, false, func(g *MMGame, c *character.MMCharacter) { c.ArmRecovery(5) }, true, false},
-		{"thrown ambush kill", "ambush", "throwing_knife", 11, gmTier, true, false, nil, true, false},
-		{"below grandmaster", "ambush", "magic_dagger", 9, gmTier - 1, true, false, nil, false, false},
-		{"a survivor", "ambush", "magic_dagger", 9, gmTier, false, false, nil, false, false},
+		{"ambush kill", "ambush", "magic_dagger", 9, gmTier, true, false, nil, true, false, false},
+		{"a kill under the lock", "ambush", "magic_dagger", 9, gmTier, true, true, nil, false, false, false},
+		{"deathblow kill", "deathblow", "magic_dagger", 9, gmTier, true, false, nil, true, true, false},
+		{"late thrown deathblow", "deathblow", "throwing_knife", 11, gmTier, true, false, func(g *MMGame, c *character.MMCharacter) { c.ArmRecovery(5) }, true, false, false},
+		{"thrown ambush kill", "ambush", "throwing_knife", 11, gmTier, true, false, nil, true, false, false},
+		{"below grandmaster", "ambush", "magic_dagger", 9, gmTier - 1, true, false, nil, false, false, false},
+		{"a survivor", "ambush", "magic_dagger", 9, gmTier, false, false, nil, false, false, false},
+		{"thrown kill, the thrower full", "ambush", "throwing_knife", 11, gmTier, true, false, func(g *MMGame, c *character.MMCharacter) { c.SpellPoints = c.MaxSpellPoints }, false, false, true},
+		{"thrown kill, the thrower dead", "ambush", "throwing_knife", 11, gmTier, true, false, func(g *MMGame, c *character.MMCharacter) {
+			c.HitPoints = 0
+			c.Conditions = append(c.Conditions, character.ConditionDead)
+		}, false, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,6 +318,9 @@ func TestPaidInBloodRefundsKillSP(t *testing.T) {
 			want := sp - cost
 			if tc.refundSP {
 				want = sp
+			}
+			if tc.atMax {
+				want = c.MaxSpellPoints
 			}
 			if c.SpellPoints != want {
 				t.Fatalf("SP %d, want %d (cost %d)", c.SpellPoints, want, cost)
@@ -349,8 +363,6 @@ func TestCrosscutCutsTheNextFoe(t *testing.T) {
 		{"beyond its reach of the target", "throwing_knife", gmTier, 10, [][2]int{{10, 12}}, false, false, 0, nil, []int{0}},
 		{"beyond the weapon's reach", "magic_dagger", gmTier, 9, [][2]int{{10, 10}}, false, false, 0, nil, []int{0}},
 		{"the party's ally", "magic_dagger", gmTier, 9, [][2]int{{9, 10}}, true, false, 0, nil, []int{0}},
-		{"splash or graze", "magic_dagger", gmTier, 9, [][2]int{{9, 10}}, false, false, 0, func(a *partyMonsterAttack) { a.PrimaryHit = false }, []int{0}},
-		{"a later leg of a shot", "throwing_knife", gmTier, 10, [][2]int{{10, 11}}, false, false, 0, func(a *partyMonsterAttack) { a.Continuation = true }, []int{0}},
 		{"no skill", "magic_dagger", -1, 9, [][2]int{{9, 10}}, false, false, 0, nil, []int{0}},
 		{"a sword", "iron_sword", gmTier, 9, [][2]int{{9, 10}}, false, false, 0, nil, []int{0}},
 	}
@@ -369,7 +381,7 @@ func TestCrosscutCutsTheNextFoe(t *testing.T) {
 			if tc.critical {
 				normal *= mult
 			}
-			a := heroBlow(g, c, weaponDef(tc.weapon), normal, tc.trueDmg, tc.critical)
+			a := heroBlow(g, c, lookupWeaponConfigByKey(tc.weapon), normal, tc.trueDmg, tc.critical)
 			if tc.edit != nil {
 				tc.edit(&a)
 			}
@@ -378,6 +390,89 @@ func TestCrosscutCutsTheNextFoe(t *testing.T) {
 				if got := o.MaxHitPoints - o.HitPoints; got != tc.want[i] {
 					t.Fatalf("foe %d at %v lost %d HP, want %d", i, tc.others[i], got, tc.want[i])
 				}
+			}
+		})
+	}
+}
+
+// The contact passives (Second Wind, Crosscut) answer the hero's own direct
+// hit through the real swing and shot: a disintegrating hit counts; a graze
+// through a dodge, a returning blade's way back and a hit on the party's own
+// ally do not.
+func TestContactPassivesAnswerTheDirectHit(t *testing.T) {
+	sp := config.Skills().SecondWind.SP.At(gmTier)
+	cases := []struct {
+		name, weapon string
+		tx           int
+		path         string // "swing", "settle" (a hit on the target, no swing), "out", "back"
+		setup        func(t *testing.T, c *character.MMCharacter, m *monsterPkg.Monster3D)
+		answered     bool
+	}{
+		{"a swing", "magic_dagger", 9, "swing", nil, true},
+		{"a disintegrating swing", "serpent_fang", 9, "swing", func(t *testing.T, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			def := lookupWeaponConfigByKey("serpent_fang")
+			old := def.DisintegrateChance
+			t.Cleanup(func() { def.DisintegrateChance = old })
+			def.DisintegrateChance = 1
+		}, true},
+		{"a graze through a dodge", "magic_dagger", 9, "swing", func(t *testing.T, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			setSkill(c, character.SkillDagger, gmTier)
+			m.PerfectDodge = 100
+		}, false},
+		{"a hit on the party's ally", "magic_dagger", 9, "settle", func(t *testing.T, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			m.Bound = true
+		}, false},
+		{"a returning blade on its way out", "solstice_returning_gale", 11, "out", nil, true},
+		{"a returning blade on its way back", "solstice_returning_gale", 11, "back", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g, c, m := assassinFight(t, false, tc.weapon, tc.tx)
+			setSkill(c, character.SkillSecondWind, gmTier)
+			setSkill(c, character.SkillCrosscut, gmTier)
+			second := fightFoeAt(t, g, 8, 11)
+			if tc.path == "out" || tc.path == "back" {
+				second = fightFoeAt(t, g, tc.tx, 11)
+			}
+			if tc.setup != nil {
+				tc.setup(t, c, m)
+			}
+			c.SpellPoints = 50
+			switch tc.path {
+			case "swing":
+				if !g.combat.equipmentAttackAtAngle(g.camera.Angle, false) {
+					t.Fatal("no swing")
+				}
+				flyShots(t, g, &GameLoop{game: g})
+			case "settle":
+				def := lookupWeaponConfigByKey(tc.weapon)
+				g.combat.settlePartyHit(m, def, c, c.Name, heroBlow(g, c, def, 100, 0, false), nil, nil)
+			default:
+				if !g.combat.equipmentAttackAtAngle(g.camera.Angle, false) || len(g.arrows) != 1 {
+					t.Fatal("no throw")
+				}
+				shot := g.arrows[0]
+				g.arrows = nil
+				g.combat.applyProjectileDamage(&shot, m, shot.ID)
+				if tc.path == "back" { // the blade flies on as a continuation, then turns
+					if len(g.arrows) != 1 {
+						t.Fatalf("%d continuations, want 1", len(g.arrows))
+					}
+					back := g.arrows[0]
+					g.arrows = nil
+					c.SpellPoints, second.HitPoints = 50, second.MaxHitPoints
+					if !g.combat.beginReturningBlade(&back) {
+						t.Fatal("the blade did not turn back")
+					}
+					g.combat.applyProjectileDamage(&back, m, back.ID)
+				}
+			}
+			if tc.path != "settle" && m.HitPoints >= m.MaxHitPoints {
+				t.Fatal("the blow did not land")
+			}
+			gained, cut := c.SpellPoints-50, second.MaxHitPoints-second.HitPoints
+			if answered := gained == sp && cut > 0; answered != tc.answered || (!tc.answered && (gained != 0 || cut != 0)) {
+				t.Fatalf("SP %+d (Second Wind %d), the next foe lost %d; want answered %v", gained, sp, cut, tc.answered)
 			}
 		})
 	}
@@ -413,7 +508,7 @@ func TestPassTheCut(t *testing.T) {
 			if tc.held {
 				c.RareClass.ReserveOpening(second.ID, 42)
 			}
-			a := heroBlow(g, c, weaponDef("magic_dagger"), 100, 0, false)
+			a := heroBlow(g, c, lookupWeaponConfigByKey("magic_dagger"), 100, 0, false)
 			a.Strike = &strikeRider{hero: c, def: config.Technique(tc.key), target: m, tier: c.TechniqueTier()}
 			g.combat.settlePartyHit(m, a.WeaponDef, c, c.Name, a, nil, nil)
 			if lost, want := second.MaxHitPoints-second.HitPoints, 100*k.DamagePct.At(tc.tier)/100; lost != want {
@@ -489,58 +584,174 @@ func TestReadTheSignsCutsTheStudiedFoe(t *testing.T) {
 	}
 }
 
-// Forewarning: at Grandmaster Read the Signs the studied foe's hit riders
-// land on a hero at the configured share of their chance; on a monster and
-// below Grandmaster they keep it.
+// Read the Signs cuts the studied foe's damage wherever the party takes it
+// from an action: a telegraph released on the party, in both modes, and a
+// brood-fire trap, which keeps the cut of its sowing however the study
+// stands when it erupts. The same telegraph on a monster keeps its damage.
+func TestReadTheSignsCutsTelegraphsAndTraps(t *testing.T) {
+	cut := config.Skills().ReadTheSigns.DamageCutPct.At(0)
+	for _, tb := range []bool{false, true} {
+		telegraphs := []struct {
+			name         string
+			onMonster    bool
+			study        bool
+			wantCutParty bool
+		}{
+			{"on the party, studied", false, true, true},
+			{"on the party, unstudied", false, false, false},
+			{"on a monster, studied", true, true, false},
+		}
+		for _, tc := range telegraphs {
+			t.Run(fmt.Sprintf("TB%v/telegraph %s", tb, tc.name), func(t *testing.T) {
+				g, gl, m := telegraphContractGame(t, tb)
+				contractTelegraphDefinition(t, m)
+				m.TrueDamage = 20
+				monsterTelegraph(m).SustainPercent = 0
+				hero := g.party.Members[0]
+				setSkill(hero, character.SkillReadTheSigns, 0)
+				var foe *monsterPkg.Monster3D
+				if tc.onMonster {
+					placePlayerAtTile(g, 2, 2, 64)
+					foe = spawnSpecialsMonster(g, "goblin", 6, 6)
+					foe.Bound, foe.BoundClock = true, framesClock(100000)
+					foe.HitPoints, foe.MaxHitPoints = 10000, 10000
+					foe.Speed, foe.AttackCDFrames = 0, 100000
+					foe.Resistances, foe.ArmorClass = nil, 0
+				}
+				contractMonsterFrame(g, gl)
+				if !m.Telegraph.Warning.Active() {
+					t.Fatal("fixture: no telegraph")
+				}
+				if tc.study {
+					hero.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
+				}
+				m.Telegraph.Warning = lastTickClock()
+				m.AttackCDFrames = 100000
+				contractMonsterFrame(g, gl)
+				lost := 10000 - hero.HitPoints
+				if tc.onMonster {
+					lost = 10000 - foe.HitPoints
+				}
+				want := 100 + m.TrueDamage
+				if tc.wantCutParty {
+					want = 100*(100-cut)/100 + m.TrueDamage
+				}
+				if lost != want {
+					t.Fatalf("lost %d, want %d", lost, want)
+				}
+			})
+		}
+		traps := []struct {
+			name         string
+			sown, erupts bool // studied at the sowing, at the eruption
+			wantCut      bool
+		}{
+			{"sown studied, erupts unstudied", true, false, true},
+			{"sown unstudied, erupts studied", false, true, false},
+		}
+		for _, tc := range traps {
+			t.Run(fmt.Sprintf("TB%v/trap %s", tb, tc.name), func(t *testing.T) {
+				g, _, m := telegraphContractGame(t, tb)
+				m.Abilities.TrapVolley = monsterPkg.TrapVolleyAbility{Count: 4, RadiusTiles: 2, DamagePercent: 100}
+				m.IsEngagingPlayer = true
+				hero := g.party.Members[0]
+				setSkill(hero, character.SkillReadTheSigns, 0)
+				study := func(on bool) {
+					hero.RareClass.Study = character.FoeMark{}
+					if on {
+						hero.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
+					}
+				}
+				study(tc.sown)
+				g.combat.tryBossTrapVolley(m)
+				if len(g.bossFireTraps) == 0 {
+					t.Fatal("fixture: no trap sown")
+				}
+				study(tc.erupts)
+				trap := g.bossFireTraps[0]
+				placePlayerAtTile(g, trap.TX, trap.TY, 64)
+				g.checkBossFireTraps()
+				want := 100
+				if tc.wantCut {
+					want = 100 * (100 - cut) / 100
+				}
+				if lost := 10000 - hero.HitPoints; lost != want {
+					t.Fatalf("the trap took %d, want %d", lost, want)
+				}
+			})
+		}
+	}
+}
+
+// Forewarning: at Grandmaster Read the Signs the studied foe's riders land on
+// a hero at the configured share of their chance, on a direct hit only - a
+// swing or a shot at her, never a hazard or a hit of a party-wide blow. On a
+// monster and below Grandmaster they keep their chance.
 func TestForewarningLowersRiderChances(t *testing.T) {
-	const trials = 400
-	share := config.Skills().ReadTheSigns.GrandmasterRiderChancePct
+	const trials, chance = 2000, 0.6 // a fractional chance: a share, not a cap
+	share := float64(config.Skills().ReadTheSigns.GrandmasterRiderChancePct) / 100
 	cases := []struct {
-		name     string
-		tier     int
-		onHero   bool
-		min, max int
+		name      string
+		tier      int
+		hit       monsterCharacterHit
+		partyWide bool
+		onMonster bool
+		p         float64 // the chance each hit poisons
 	}{
-		{"grandmaster, on a hero", gmTier, true, trials*share/100 - 60, trials*share/100 + 60},
-		{"below grandmaster", gmTier - 1, true, trials, trials},
-		{"grandmaster, on a monster", gmTier, false, trials, trials},
+		{"a swing, grandmaster", gmTier, monsterCharacterHit{Melee: true}, false, false, chance * share},
+		{"a shot, grandmaster", gmTier, monsterCharacterHit{Projectile: true}, false, false, chance * share},
+		{"a hazard, grandmaster", gmTier, monsterCharacterHit{Hazard: true}, false, false, chance},
+		{"a party-wide blow, grandmaster", gmTier, monsterCharacterHit{Melee: true}, true, false, chance},
+		{"a swing, below grandmaster", gmTier - 1, monsterCharacterHit{Melee: true}, false, false, chance},
+		{"on a monster, grandmaster", gmTier, monsterCharacterHit{}, false, true, chance},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g, c, m := sageFight(t, false, 10)
+			noPartyDodge(t, g.combat)
 			setSkill(c, character.SkillReadTheSigns, tc.tier)
 			c.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
-			m.Abilities.Poison.Chance, m.Abilities.Poison.DurationSeconds = 1, 3
+			m.Abilities.Poison.Chance, m.Abilities.Poison.DurationSeconds = chance, 3
 			hero, victim := g.party.Members[1], fightFoeAt(t, g, 10, 12)
+			hit := tc.hit
+			hit.Parts, hit.DamageType = damagecalc.Parts{Normal: 5}, "physical"
 			poisoned := 0
 			for i := 0; i < trials; i++ {
-				if tc.onHero {
-					hero.PoisonFramesRemaining = 0
-					hero.RemoveCondition(character.ConditionPoisoned)
-					g.combat.applyMonsterHitRiders(m, "", heroHitTarget{cs: g.combat, hero: hero}, true)
-					if hero.PoisonFramesRemaining > 0 {
+				if tc.onMonster {
+					victim.PoisonedFramesRemaining = 0
+					g.combat.applyMonsterHitRiders(m, "", monsterHitTarget{cs: g.combat, attacker: m, target: victim}, true)
+					if victim.PoisonedFramesRemaining > 0 {
 						poisoned++
 					}
 					continue
 				}
-				victim.PoisonedFramesRemaining = 0
-				g.combat.applyMonsterHitRiders(m, "", monsterHitTarget{cs: g.combat, attacker: m, target: victim}, true)
-				if victim.PoisonedFramesRemaining > 0 {
+				hero.HitPoints, hero.MaxHitPoints = 100000, 100000
+				hero.PoisonFramesRemaining = 0
+				hero.RemoveCondition(character.ConditionPoisoned)
+				func() {
+					if tc.partyWide {
+						defer g.combat.partyDamageEvent()()
+					}
+					g.combat.monsterHitCharacter(m, hero, m.Name, hit)
+				}()
+				if hero.PoisonFramesRemaining > 0 {
 					poisoned++
 				}
 			}
-			if poisoned < tc.min || poisoned > tc.max {
-				t.Fatalf("poisoned %d of %d, want %d..%d", poisoned, trials, tc.min, tc.max)
+			mean := float64(trials) * tc.p
+			spread := 5 * math.Sqrt(mean*(1-tc.p))
+			if got := float64(poisoned); got < mean-spread || got > mean+spread {
+				t.Fatalf("poisoned %d of %d, want %.0f +- %.0f", poisoned, trials, mean, spread)
 			}
 		})
 	}
 }
 
 // Bestiary: effective Intellect rises by the tier's value per two known
-// pages (starters count), rounded down; a recorded page raises max SP
-// without refilling it.
+// pages (starters count), the total rounded down once; a recorded page raises
+// max SP without refilling it. Oracle: the shipped rates 2/3/4/5 per two
+// pages on the two starters plus 0, 1 or 3 recorded pages.
 func TestBestiaryIntellectFromPages(t *testing.T) {
-	per := config.Skills().Bestiary.IntellectPerTwoPages
 	known := func(c *character.MMCharacter) int {
 		n := 0
 		for _, d := range config.BookTechniques(c.Class.Key()) {
@@ -550,21 +761,29 @@ func TestBestiaryIntellectFromPages(t *testing.T) {
 		}
 		return n
 	}
+	recorded := [][]string{nil, {"fireburst"}, {"fireburst", "lightning_bolt", "slowing_wave"}}
+	pageCounts := [3]int{2, 3, 5}
+	want := map[int][3]int{ // tier -> Intellect at 2, 3 and 5 pages
+		-1: {0, 0, 0},
+		0:  {2, 3, 5},
+		1:  {3, 4, 7}, // 4.5 and 7.5 round down; per page it would be 3 and 5
+		2:  {4, 6, 10},
+		3:  {5, 7, 12},
+	}
 	for tier := -1; tier <= gmTier; tier++ {
-		for _, extra := range [][]string{nil, {"fireburst"}, {"fireburst", "lightning_bolt", "slowing_wave"}} {
+		for i, extra := range recorded {
 			_, c := rareClassGame(t, character.ClassSage, false)
 			for _, key := range extra {
 				c.RecordPage(config.Technique(key))
 			}
+			if known(c) != pageCounts[i] {
+				t.Fatalf("fixture: %d pages known, want %d", known(c), pageCounts[i])
+			}
 			setSkill(c, character.SkillBestiary, -1)
 			base := c.GetEffectiveIntellect()
 			setSkill(c, character.SkillBestiary, tier)
-			want := 0
-			if tier >= 0 {
-				want = known(c) * per.At(tier) / 2
-			}
-			if got := c.GetEffectiveIntellect() - base; got != want {
-				t.Fatalf("tier %d, %d pages: Intellect %+d, want %+d", tier, known(c), got, want)
+			if got := c.GetEffectiveIntellect() - base; got != want[tier][i] {
+				t.Fatalf("tier %d, %d pages: Intellect %+d, want %+d", tier, pageCounts[i], got, want[tier][i])
 			}
 		}
 	}
@@ -581,24 +800,31 @@ func TestBestiaryIntellectFromPages(t *testing.T) {
 	}
 }
 
-// Field Ink: a staff attack adds the tier's share of effective Intellect as
-// normal weapon damage; other weapons and heroes without it add nothing.
+// Field Ink: a staff attack adds the tier's share of effective Intellect
+// (a buff included) as normal weapon damage, rounded down; other weapons and
+// heroes without it add nothing. Oracle: the shipped 15/25/35/45% of
+// Intellect 40 (30 base + a 10 buff).
 func TestFieldInkAddsIntellectToStaffDamage(t *testing.T) {
 	g, c := rareClassGame(t, character.ClassSage, false)
-	pct := config.Skills().FieldInk.IntellectPct
-	for _, key := range []string{"oak_staff", "magic_dagger"} {
-		def := weaponDef(key)
+	c.Equipment = map[items.EquipSlot]items.Item{}
+	setSkill(c, character.SkillBestiary, -1)
+	c.Intellect, c.BuffBonuses.Intellect = 30, 10
+	if got := c.GetEffectiveIntellect(); got != 40 {
+		t.Fatalf("fixture: effective Intellect %d, want 40", got)
+	}
+	want := map[string][5]int{ // tier -1..3
+		"oak_staff":    {0, 6, 10, 14, 18},
+		"magic_dagger": {0, 0, 0, 0, 0},
+	}
+	for key, ladder := range want {
+		def := lookupWeaponConfigByKey(key)
 		for tier := -1; tier <= gmTier; tier++ {
 			setSkill(c, character.SkillFieldInk, -1)
 			plain := g.combat.weaponBreakdown(def, c).Total
 			setSkill(c, character.SkillFieldInk, tier)
-			want := 0
-			if tier >= 0 && def.Category == "staff" {
-				want = c.GetEffectiveIntellect() * pct.At(tier) / 100
-			}
 			b := g.combat.weaponBreakdown(def, c)
-			if b.FieldInk != want || b.Total-plain != want {
-				t.Fatalf("%s tier %d: Field Ink %d, total %+d; want %d", key, tier, b.FieldInk, b.Total-plain, want)
+			if w := ladder[tier+1]; b.FieldInk != w || b.Total-plain != w {
+				t.Fatalf("%s tier %d: Field Ink %d, total %+d; want %d", key, tier, b.FieldInk, b.Total-plain, w)
 			}
 		}
 	}
@@ -656,17 +882,18 @@ func TestQuickSketchStudiesOnAStaffHit(t *testing.T) {
 			if power := config.Technique("field_study").Power[c.TechniqueTier()]; c.RareClass.Study.Value != power || c.SpellPoints != sp {
 				t.Fatalf("study %d%%, SP %d->%d; want %d%% for free", c.RareClass.Study.Value, sp, c.SpellPoints, power)
 			}
-			if lectured := g.party.Members[1].RareClass.Notes.Target == m.ID; lectured != tc.lecture {
+			if lectured := g.party.Members[1].RareClass.Notes.Charges > 0; lectured != tc.lecture {
 				t.Fatalf("lectured = %v, want %v", lectured, tc.lecture)
 			}
 		})
 	}
 }
 
-// Open Lecture: at Grandmaster Fieldcraft Field Study gives every other living
-// hero the book's notes on the foe; a new study lectures on the new foe, and
-// Marginalia replaces the lecture's charges with its own.
+// Open Lecture: at Grandmaster Fieldcraft every Field Study tops each other
+// living hero's notes up to the lecture's charges: a hero holding more keeps
+// them, one holding fewer or none gets the lecture's.
 func TestOpenLectureSharesTheNotes(t *testing.T) {
+	lectureCharges := config.Skills().Fieldcraft.GrandmasterLectureCharges
 	for _, tier := range []int{gmTier - 1, gmTier} {
 		g, c, m := sageFight(t, false, 10)
 		setSkill(c, character.SkillFieldcraft, tier)
@@ -676,15 +903,12 @@ func TestOpenLectureSharesTheNotes(t *testing.T) {
 		if !pickFor(t, g, 0, "field_study", techniqueTarget{foe: m}) {
 			t.Fatalf("study refused: %q", lastMessage(g))
 		}
-		lecture := func(target string) character.LoreNotes {
-			if tier < gmTier {
-				return character.LoreNotes{}
-			}
-			return character.LoreNotes{Key: "marginalia", From: relicActorID(c), Target: target, Charges: config.Skills().Fieldcraft.GrandmasterLectureCharges}
+		notes := func(charges int) character.LoreNotes {
+			return character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: charges}
 		}
 		for i, h := range g.party.Members {
-			want := lecture(m.ID)
-			if h == c || h == dead {
+			want := notes(lectureCharges)
+			if h == c || h == dead || tier < gmTier {
 				want = character.LoreNotes{}
 			}
 			if h.RareClass.Notes != want {
@@ -697,18 +921,19 @@ func TestOpenLectureSharesTheNotes(t *testing.T) {
 		if tier < gmTier {
 			continue
 		}
-		carrier := g.party.Members[1]
+		rich, spent := g.party.Members[1], g.party.Members[2]
 		c.RTCooldown = 0
-		if !pickFor(t, g, 0, "marginalia", techniqueTarget{hero: carrier}) {
+		if !pickFor(t, g, 0, "marginalia", techniqueTarget{hero: rich}) {
 			t.Fatalf("notes refused: %q", lastMessage(g))
 		}
-		if got, want := carrier.RareClass.Notes.Charges, config.Technique("marginalia").Power[c.TechniqueTier()]; got != want {
-			t.Fatalf("Marginalia left %d charges, want %d", got, want)
+		more := config.Technique("marginalia").Power[c.TechniqueTier()]
+		if more <= lectureCharges {
+			t.Fatalf("fixture: Marginalia gives %d charges, no more than the lecture's %d", more, lectureCharges)
 		}
-		other := fightFoeAt(t, g, 10, 12)
-		g.studyFoe(c, config.Technique("field_study"), c.TechniqueTier(), other)
-		if got := carrier.RareClass.Notes; got != lecture(other.ID) {
-			t.Fatalf("after a new study: notes %+v, want %+v", got, lecture(other.ID))
+		spent.RareClass.Notes = character.LoreNotes{}
+		g.studyFoe(c, config.Technique("field_study"), c.TechniqueTier(), fightFoeAt(t, g, 10, 12))
+		if rich.RareClass.Notes != notes(more) || spent.RareClass.Notes != notes(lectureCharges) {
+			t.Fatalf("after a new lecture: notes %+v and %+v, want %d and %d charges", rich.RareClass.Notes, spent.RareClass.Notes, more, lectureCharges)
 		}
 	}
 }
@@ -751,21 +976,34 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 			}
 		})
 	}
-	// Through the page itself: a fire page on a fire-proof studied foe lands
-	// in full as air.
-	for _, tier := range []int{gmTier - 1, gmTier} {
-		g, c, m := sageFight(t, false, 10)
-		setSkill(c, character.SkillBestiary, tier)
-		c.RecordPage(config.Technique("fireburst"))
-		c.RecordPage(config.Technique("lightning_bolt"))
-		m.Resistances = resist{monsterPkg.DamageFire: 90}
-		c.RareClass.Study.Set(m.ID, 20, 30, g.config.GetTPS())
-		if !g.useTechnique(0, "fireburst", false, true) {
-			t.Fatalf("refused: %q", lastMessage(g))
-		}
-		full := studied(loreHit(c, "fireburst"), 20)
-		if lost := m.MaxHitPoints - m.HitPoints; (lost == full) != (tier == gmTier) {
-			t.Fatalf("tier %d: lost %d, full hit %d", tier, lost, full)
-		}
+	// Through the page itself, with a resistance per element so the damage
+	// names the school: a fire page on a fire-proof studied foe lands as air
+	// at Grandmaster; a foe immune to fire keeps it fire.
+	pages := []struct {
+		name   string
+		tier   int
+		fire   int
+		resist int // the resistance the hit meets
+	}{
+		{"grandmaster takes the weak element", gmTier, 90, 30},
+		{"below grandmaster keeps fire", gmTier - 1, 90, 90},
+		{"an immunity keeps fire", gmTier, 100, 100},
+	}
+	for _, tc := range pages {
+		t.Run("page/"+tc.name, func(t *testing.T) {
+			g, c, m := sageFight(t, false, 10)
+			setSkill(c, character.SkillBestiary, tc.tier)
+			c.RecordPage(config.Technique("fireburst"))
+			c.RecordPage(config.Technique("lightning_bolt"))
+			m.Resistances = resist{monsterPkg.DamageFire: tc.fire, monsterPkg.DamageAir: 30}
+			c.RareClass.Study.Set(m.ID, 20, 30, g.config.GetTPS())
+			if !g.useTechnique(0, "fireburst", false, true) {
+				t.Fatalf("refused: %q", lastMessage(g))
+			}
+			want := studied(loreHit(c, "fireburst"), 20) * (100 - tc.resist) / 100
+			if lost := m.MaxHitPoints - m.HitPoints; lost != want {
+				t.Fatalf("lost %d, want %d (resistance %d%%)", lost, want, tc.resist)
+			}
+		})
 	}
 }

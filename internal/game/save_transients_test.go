@@ -27,7 +27,7 @@ func TestClearTransientCombatState_DropsEverything(t *testing.T) {
 	g.impactLights = append(g.impactLights, ImpactLight{X: 64, Y: 64, Radius: 2})
 	g.deadMonsterIDs = append(g.deadMonsterIDs, "monster_1")
 	g.bossFireTraps = []bossFireTrap{{TX: 1, TY: 2}}
-	g.bossFireTrapsOwner = "monster_1"
+	g.bossFireTrapsOwner, g.bossFireTrapsCut = "monster_1", 14
 	g.trapBursts = []trapBurst{{key: "bear_trap", tx: 1, ty: 2}}
 	g.party.Members[0].ScaleStacks = 5
 	g.turnBasedTurnSuspended = true
@@ -45,8 +45,8 @@ func TestClearTransientCombatState_DropsEverything(t *testing.T) {
 	if len(g.deadMonsterIDs) != 0 {
 		t.Fatalf("deadMonsterIDs not cleared: %d", len(g.deadMonsterIDs))
 	}
-	if len(g.bossFireTraps) != 0 || g.bossFireTrapsOwner != "" {
-		t.Fatalf("boss fire field not cleared: %v owner=%q", g.bossFireTraps, g.bossFireTrapsOwner)
+	if len(g.bossFireTraps) != 0 || g.bossFireTrapsOwner != "" || g.bossFireTrapsCut != 0 {
+		t.Fatalf("boss fire field not cleared: %v owner=%q cut=%d", g.bossFireTraps, g.bossFireTrapsOwner, g.bossFireTrapsCut)
 	}
 	if len(g.trapBursts) != 0 {
 		t.Fatal("trap activation from the previous world survived the transition")

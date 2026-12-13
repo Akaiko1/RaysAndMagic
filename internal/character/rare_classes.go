@@ -65,17 +65,23 @@ func (m *FoeMark) tick(turn bool) {
 	}
 }
 
-// LoreNotes are charges of the study by the hero From (ActorID) on foe
-// Target: an action of the carrier that damages the foe spends one.
+// LoreNotes are charges of the study of the hero From (ActorID): they ride
+// the carrier's hits on whatever foe From studies at the moment, and an
+// action that damages that foe spends one.
 type LoreNotes struct {
 	Key     string `json:"key,omitempty"` // the technique that shared them
 	From    uint64 `json:"from,omitempty"`
-	Target  string `json:"target,omitempty"`
 	Charges int    `json:"charges,omitempty"`
 	// spent: a charge went to the action spentAt (the carrier's ActionCount);
 	// that action's later hits ride it. Runtime only.
 	spent   bool
 	spentAt int
+}
+
+// Done: no charge is left, and no action under way (action is the carrier's
+// ActionCount) still rides a spent one.
+func (n LoreNotes) Done(action int) bool {
+	return n.Charges <= 0 && !(n.spent && n.spentAt == action)
 }
 
 // SpendFor spends one charge for the carrier's action, once per action;
@@ -280,7 +286,7 @@ func (c *MMCharacter) bestiaryIntellect() int {
 	if !c.HasSkill(SkillBestiary) {
 		return 0
 	}
-	return c.KnownPages() * config.Skills().Bestiary.IntellectPerTwoPages.At(c.SkillTier(SkillBestiary)) / 2
+	return config.Skills().Bestiary.Intellect(c.KnownPages(), c.SkillTier(SkillBestiary))
 }
 
 // BookTechniqueOfKind is the first technique of that kind in c's book,
@@ -442,6 +448,8 @@ func ValidateAlchemyFamilies() error {
 	return nil
 }
 
+// rareSkillDescription is the effect text of a class skill without a common
+// rule (books, flasks, rare-class masteries); "" for any other skill.
 func rareSkillDescription(skill SkillType) string {
 	k := config.Skills()
 	switch skill {
@@ -462,59 +470,60 @@ func rareSkillDescription(skill SkillType) string {
 	case SkillPathfinding:
 		return uitext.Text("skill.pathfinding", masteryProgression(config.Skills().Pathfinding.SpeedPct.At))
 	case SkillJewelersEye:
-		return uitext.Text("skill.jewelers_eye", k.JewelersEye.Weapon, masteryProgression(k.JewelersEye.ArmorPiercePct.At))
+		return uitext.Text("skill.jewelers_eye", skillWeapon(skill), masteryProgression(k.JewelersEye.ArmorPiercePct.At))
 	case SkillCrosscut:
-		return uitext.Text("skill.crosscut", k.Crosscut.Weapon, masteryProgression(k.Crosscut.DamagePct.At), config.NumberText(k.Crosscut.ReachTiles))
+		return uitext.Text("skill.crosscut", skillWeapon(skill), masteryProgression(k.Crosscut.DamagePct.At), k.Crosscut.ReachTiles)
 	case SkillSecondWind:
-		return uitext.Text("skill.second_wind", k.SecondWind.Weapon, masteryProgression(k.SecondWind.SP.At))
+		return uitext.Text("skill.second_wind", skillWeapon(skill), masteryProgression(k.SecondWind.SP.At))
 	case SkillBestiary:
-		return uitext.Text("skill.bestiary", MasteryHalves(MasteryTiers(k.Bestiary.IntellectPerTwoPages.At)))
+		return uitext.Text("skill.bestiary", masteryLadder(func(tier int) string { return config.NumberText(k.Bestiary.PerPage(tier)) }))
 	case SkillReadTheSigns:
 		return uitext.Text("skill.read_the_signs", masteryProgression(k.ReadTheSigns.DamageCutPct.At))
 	case SkillFieldInk:
-		return uitext.Text("skill.field_ink", masteryProgression(k.FieldInk.IntellectPct.At), k.FieldInk.Weapon)
+		return uitext.Text("skill.field_ink", masteryProgression(k.FieldInk.IntellectPct.At), skillWeapon(skill))
 	}
 	return ""
 }
 
 // rareSkillGrandmaster is the Grandmaster section of a rare class's skill;
-// "" when the rank adds nothing.
+// "" when the rank adds nothing or the skill is not one of them.
 func rareSkillGrandmaster(skill SkillType) string {
 	k := config.Skills()
 	switch skill {
 	case SkillTranslocation, SkillKnifeWork:
 		return bookSkillGrandmaster(skill)
 	case SkillFieldcraft:
-		lecture := uitext.Text("skill.fieldcraft_grandmaster", techniqueNameOfKind(config.TechniqueStudy), techniqueNameOfKind(config.TechniqueNotes), k.Fieldcraft.GrandmasterLectureCharges)
+		lecture := uitext.Text("skill.fieldcraft_grandmaster", techniqueName(config.TechniqueStudy), techniqueName(config.TechniqueNotes), k.Fieldcraft.GrandmasterLectureCharges)
 		if line := bookSkillGrandmaster(skill); line != "" {
 			return line + "\n" + lecture
 		}
 		return lecture
 	case SkillJewelersEye:
-		return uitext.Text("skill.jewelers_eye_grandmaster", strikeNames(func(r *config.StrikeRule) bool { return r.Opening == config.StrikeOpeningSpend }),
+		return uitext.Text("skill.jewelers_eye_grandmaster", strikeNames(skill, func(r *config.StrikeRule) bool { return r.Spends(false) }),
 			k.JewelersEye.GrandmasterShredPct, k.JewelersEye.GrandmasterShredSeconds)
 	case SkillCrosscut:
-		return uitext.Text("skill.crosscut_grandmaster", strikeNames(func(r *config.StrikeRule) bool { return r.WeakenPct > 0 }),
-			strikeNames(func(r *config.StrikeRule) bool { return r.Opening == config.StrikeOpeningReopen }))
+		return uitext.Text("skill.crosscut_grandmaster", strikeNames(skill, (*config.StrikeRule).Weakens),
+			strikeNames(skill, (*config.StrikeRule).ReopensAtSomeRank))
 	case SkillSecondWind:
 		return uitext.Text("skill.second_wind_grandmaster", k.SecondWind.GrandmasterRefundLockSeconds,
-			strikeNames(func(r *config.StrikeRule) bool { return r.KillRefundLockSeconds > 0 }))
+			strikeNames(skill, (*config.StrikeRule).RefundsKill))
 	case SkillBestiary:
 		return uitext.Text("skill.bestiary_grandmaster")
 	case SkillReadTheSigns:
 		return uitext.Text("skill.read_the_signs_grandmaster", k.ReadTheSigns.GrandmasterRiderChancePct)
 	case SkillFieldInk:
-		return uitext.Text("skill.field_ink_grandmaster", k.FieldInk.Weapon, techniqueNameOfKind(config.TechniqueStudy))
+		return uitext.Text("skill.field_ink_grandmaster", skillWeapon(skill), techniqueName(config.TechniqueStudy))
 	}
 	return ""
 }
 
-// strikeNames names every strike whose rule matches (JoinOr).
-func strikeNames(match func(*config.StrikeRule) bool) string {
+// strikeNames names every strike riding the weapon skill works with whose
+// rule matches (JoinOr).
+func strikeNames(skill SkillType, match func(*config.StrikeRule) bool) string {
 	var names []string
 	if config.GlobalTechniques != nil {
 		for i := range config.GlobalTechniques.Techniques {
-			if d := &config.GlobalTechniques.Techniques[i]; d.IsStrike() && match(d.Strike) {
+			if d := &config.GlobalTechniques.Techniques[i]; d.IsStrike() && d.Strike.Weapon == skillWeapon(skill) && match(d.Strike) {
 				names = append(names, d.Name)
 			}
 		}
@@ -522,34 +531,39 @@ func strikeNames(match func(*config.StrikeRule) bool) string {
 	return JoinOr(names)
 }
 
+// booksGradedBy is the class keys of the books skill grades, sorted.
+func booksGradedBy(skill SkillType) []string {
+	var classes []string
+	if config.GlobalTechniques != nil {
+		for class, b := range config.GlobalTechniques.Books {
+			if b.Skill == skill.Key() {
+				classes = append(classes, class)
+			}
+		}
+	}
+	slices.Sort(classes)
+	return classes
+}
+
 // bookSkillGrandmaster lists what Grandmaster of skill changes in the book it
 // grades: each strike whose opening rule changes at that rank.
 func bookSkillGrandmaster(skill SkillType) string {
 	var lines []string
-	if config.GlobalTechniques != nil {
-		for class, b := range config.GlobalTechniques.Books {
-			if b.Skill != skill.Key() {
-				continue
-			}
-			for _, d := range config.BookTechniques(class) {
-				if d.IsStrike() && d.Strike.GrandmasterOpening != "" && d.Strike.GrandmasterOpening != d.Strike.Opening {
-					lines = append(lines, uitext.Text("skill.strike_grandmaster_opening", d.Name, StrikeOpeningText(d.Strike.GrandmasterOpening)))
-				}
+	for _, class := range booksGradedBy(skill) {
+		for _, d := range config.BookTechniques(class) {
+			if d.IsStrike() && d.Strike.OpeningAt(true) != d.Strike.Opening {
+				lines = append(lines, uitext.Text("skill.strike_grandmaster_opening", d.Name, StrikeOpeningText(d.Strike.OpeningAt(true))))
 			}
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-// techniqueNameOfKind names the first technique of that kind in any book;
-// the kind itself when none is loaded.
-func techniqueNameOfKind(kind string) string {
-	if config.GlobalTechniques != nil {
-		for i := range config.GlobalTechniques.Techniques {
-			if d := &config.GlobalTechniques.Techniques[i]; d.Kind == kind {
-				return d.Name
-			}
-		}
+// techniqueName names the catalog's technique of that kind; the kind itself
+// when none is loaded.
+func techniqueName(kind string) string {
+	if d := config.TechniqueOfKind(kind); d != nil {
+		return d.Name
 	}
 	return kind
 }
@@ -599,51 +613,46 @@ func bombThrowingDescription() string {
 func bookSkillDescription(skill SkillType) string {
 	var lines []string
 	title := ""
-	if config.GlobalTechniques != nil {
-		for class, b := range config.GlobalTechniques.Books {
-			if b.Skill != skill.Key() {
-				continue
+	for _, class := range booksGradedBy(skill) {
+		title = config.GlobalTechniques.Books[class].Title
+		for _, d := range config.BookTechniques(class) {
+			var effects []string
+			switch d.Kind {
+			case config.TechniqueFoldStep:
+				effects = append(effects, uitext.Text("skill.fold_step", MasteryValues(d.Range), MasteryValues(d.Duration)))
+			case config.TechniqueDodge:
+				effects = append(effects, uitext.Text("skill.phase_veil", MasteryValues(d.Power), MasteryValues(d.Duration)))
+			case config.TechniqueHaste:
+				effects = append(effects, uitext.Text("skill.quickening", MasteryValues(d.Power), MasteryValues(d.TBPower), MasteryValues(d.Duration)))
+			case config.TechniqueStrike:
+				if !MasteryFlat(d.Power) {
+					effects = append(effects, uitext.Text("technique.strike_power", MasteryValues(d.Power)))
+				}
+				if !MasteryFlat(d.Strike.MissingHPPct) {
+					effects = append(effects, uitext.Text("technique.strike_missing_hp", MasteryValues(d.Strike.MissingHPPct)))
+				}
+			case config.TechniqueStudy:
+				effects = append(effects, uitext.Text("technique.study_power", MasteryValues(d.Power)))
+				if !MasteryFlat(d.Duration) {
+					effects = append(effects, uitext.Text("technique.seconds", MasteryValues(d.Duration)))
+				}
+			case config.TechniquePredict:
+				effects = append(effects, uitext.Text("technique.predict_power", MasteryValues(d.Power)))
+			case config.TechniqueNotes:
+				effects = append(effects, uitext.Text("technique.notes_power", MasteryValues(d.Power)))
+			case config.TechniqueWard:
+				effects = append(effects, uitext.Text("technique.ward_power", LoreLadder(d, MasteryValues)))
+			case config.TechniqueSingleHit, config.TechniqueNova, config.TechniqueLane, config.TechniqueCone:
+				effects = append(effects, uitext.Text("technique.lore_power", LoreLadder(d, MasteryValues), d.Damage.School))
+				if !MasteryFlat(d.Damage.SlowPct) {
+					effects = append(effects, uitext.Text("technique.lore_slow", MasteryValues(d.Damage.SlowPct), d.Damage.SlowSeconds))
+				}
 			}
-			title = b.Title
-			for _, d := range config.BookTechniques(class) {
-				var effects []string
-				switch d.Kind {
-				case config.TechniqueFoldStep:
-					effects = append(effects, uitext.Text("skill.fold_step", MasteryValues(d.Range), MasteryValues(d.Duration)))
-				case config.TechniqueDodge:
-					effects = append(effects, uitext.Text("skill.phase_veil", MasteryValues(d.Power), MasteryValues(d.Duration)))
-				case config.TechniqueHaste:
-					effects = append(effects, uitext.Text("skill.quickening", MasteryValues(d.Power), MasteryValues(d.TBPower), MasteryValues(d.Duration)))
-				case config.TechniqueStrike:
-					if !MasteryFlat(d.Power) {
-						effects = append(effects, uitext.Text("technique.strike_power", MasteryValues(d.Power)))
-					}
-					if !MasteryFlat(d.Strike.MissingHPPct) {
-						effects = append(effects, uitext.Text("technique.strike_missing_hp", MasteryValues(d.Strike.MissingHPPct)))
-					}
-				case config.TechniqueStudy:
-					effects = append(effects, uitext.Text("technique.study_power", MasteryValues(d.Power)))
-					if !MasteryFlat(d.Duration) {
-						effects = append(effects, uitext.Text("technique.seconds", MasteryValues(d.Duration)))
-					}
-				case config.TechniquePredict:
-					effects = append(effects, uitext.Text("technique.predict_power", MasteryValues(d.Power)))
-				case config.TechniqueNotes:
-					effects = append(effects, uitext.Text("technique.notes_power", MasteryValues(d.Power)))
-				case config.TechniqueWard:
-					effects = append(effects, uitext.Text("technique.ward_power", LoreLadder(d, MasteryValues)))
-				case config.TechniqueSingleHit, config.TechniqueNova, config.TechniqueLane, config.TechniqueCone:
-					effects = append(effects, uitext.Text("technique.lore_power", LoreLadder(d, MasteryValues), d.Damage.School))
-					if !MasteryFlat(d.Damage.SlowPct) {
-						effects = append(effects, uitext.Text("technique.lore_slow", MasteryValues(d.Damage.SlowPct), d.Damage.SlowSeconds))
-					}
-				}
-				if !MasteryFlat(d.SPCost) {
-					effects = append(effects, uitext.Text("reference.sp_cost", MasteryValues(d.SPCost)))
-				}
-				if len(effects) > 0 {
-					lines = append(lines, uitext.Text("skill.technique", d.Name, d.Level, strings.Join(effects, "; ")))
-				}
+			if !MasteryFlat(d.SPCost) {
+				effects = append(effects, uitext.Text("reference.sp_cost", MasteryValues(d.SPCost)))
+			}
+			if len(effects) > 0 {
+				lines = append(lines, uitext.Text("skill.technique", d.Name, d.Level, strings.Join(effects, "; ")))
 			}
 		}
 	}

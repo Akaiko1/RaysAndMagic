@@ -31,7 +31,8 @@ func TestWeaponDamage_SpeedScaling(t *testing.T) {
 	// agility_katar: primary Speed, secondary Accuracy.
 	katar := items.CreateWeaponFromYAML("agility_katar")
 	want := authored("agility_katar")
-	base, statBonus, total := cs.CalculateWeaponDamage(katar, char)
+	b := cs.weaponBreakdown(lookupWeaponConfig(katar), char)
+	base, statBonus, total := b.Base, b.StatBonus, b.Total
 	wantBonus := char.Speed/character.WeaponPrimaryStatDivisor + char.Accuracy/character.WeaponSecondaryStatDivisor
 	if base != want || statBonus != wantBonus || total != want+wantBonus {
 		t.Errorf("katar: base=%d bonus=%d total=%d, want %d/%d/%d (Speed must drive the primary)",
@@ -41,7 +42,8 @@ func TestWeaponDamage_SpeedScaling(t *testing.T) {
 	// chitin_spear: primary Might, secondary Speed.
 	spear := items.CreateWeaponFromYAML("chitin_spear")
 	want = authored("chitin_spear")
-	base, statBonus, total = cs.CalculateWeaponDamage(spear, char)
+	b = cs.weaponBreakdown(lookupWeaponConfig(spear), char)
+	base, statBonus, total = b.Base, b.StatBonus, b.Total
 	wantBonus = char.Might/character.WeaponPrimaryStatDivisor + char.Speed/character.WeaponSecondaryStatDivisor
 	if base != want || statBonus != wantBonus || total != want+wantBonus {
 		t.Errorf("spear: base=%d bonus=%d total=%d, want %d/%d/%d (secondary Speed must count)",

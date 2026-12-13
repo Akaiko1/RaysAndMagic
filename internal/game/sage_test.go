@@ -104,9 +104,9 @@ func TestFieldStudyMarksTheFoeAndRecordsItsPage(t *testing.T) {
 	}
 }
 
-// A refused technique spends nothing and says why: before its picker (no
-// study to share, an unrecorded page, no foe in a page's reach) or on a
-// wrong pick, which keeps the picker open.
+// A refused technique spends nothing and says why: before its picker (an
+// unrecorded page, no foe in a page's reach) or on a wrong pick, which keeps
+// the picker open.
 func TestSageRefusalsSpendNothing(t *testing.T) {
 	cases := []struct {
 		name, key string
@@ -114,8 +114,6 @@ func TestSageRefusalsSpendNothing(t *testing.T) {
 		pick      func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) *techniqueTarget // nil: refused before the picker
 		want      func(m *monsterPkg.Monster3D) string
 	}{
-		{"notes without a study", "marginalia", nil, nil,
-			func(*monsterPkg.Monster3D) string { return uitext.Text("technique.refusal_no_study") }},
 		{"an unrecorded page", "fireburst", nil, nil,
 			func(*monsterPkg.Monster3D) string { return loreStudyText(config.Technique("fireburst")) }},
 		{"no foe in the page's reach", "pounce", func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
@@ -192,23 +190,22 @@ func TestStudyRaisesTheSagesDamageOnItsFoe(t *testing.T) {
 }
 
 // Marginalia lends the sage's study to another hero: that hero's hits on the
-// studied foe gain it, one charge per action; hits on another foe neither
-// gain nor spend. The notes end with their charges, with the study, and when
-// the sage studies anew.
+// foe the sage studies gain it, one charge per action, and every hit of the
+// action that spent the last charge rides it. The notes need no study to be
+// given and follow the sage's next study; hits on another foe, or while she
+// studies nothing, neither gain nor spend. They end with their charges or
+// when the sage leaves the party.
 func TestMarginaliaLendsTheStudy(t *testing.T) {
 	g, c, m := sageFight(t, false, 10)
 	other := fightFoeAt(t, g, 10, 12)
 	carrier := g.party.Members[1]
-	if !pickFor(t, g, 0, "field_study", techniqueTarget{foe: m}) {
-		t.Fatalf("study refused: %q", lastMessage(g))
-	}
-	c.RTCooldown = 0
-	if !pickFor(t, g, 0, "marginalia", techniqueTarget{hero: carrier}) {
-		t.Fatalf("notes refused: %q", lastMessage(g))
-	}
 	charges := config.Technique("marginalia").Power[c.TechniqueTier()]
-	if n := carrier.RareClass.Notes; n.Target != m.ID || n.Charges != charges || n.From != relicActorID(c) {
-		t.Fatalf("notes %+v, want %d charges on %s from the sage", n, charges, m.ID)
+	if !pickFor(t, g, 0, "marginalia", techniqueTarget{hero: carrier}) {
+		t.Fatalf("notes without a study refused: %q", lastMessage(g))
+	}
+	notes := character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: charges}
+	if carrier.RareClass.Notes != notes || countMessages(g, uitext.Text("combat.notes", c.Name, carrier.Name)) != 1 {
+		t.Fatalf("notes %+v, want %+v and one line", carrier.RareClass.Notes, notes)
 	}
 	hit := func(target *monsterPkg.Monster3D) int {
 		hp := target.HitPoints
@@ -217,16 +214,25 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 		g.combat.landPartyHit(target, partyBlow{attack: a, name: "Test blow", school: "physical", kind: damageLogHit})
 		return hp - target.HitPoints
 	}
-	base := hit(other)
+	base := hit(m)
+	g.tickPartyClocks(false)
+	if carrier.RareClass.Notes != notes {
+		t.Fatalf("notes with no study to ride: %+v, want %+v kept whole", carrier.RareClass.Notes, notes)
+	}
+	c.RTCooldown = 0
+	if !pickFor(t, g, 0, "field_study", techniqueTarget{foe: m}) {
+		t.Fatalf("study refused: %q", lastMessage(g))
+	}
 	boosted := studied(base, c.RareClass.Study.Value)
-	if carrier.RareClass.Notes.Charges != charges {
-		t.Fatal("a hit on another foe spent a charge")
+	if got := hit(other); got != base || carrier.RareClass.Notes.Charges != charges {
+		t.Fatalf("a hit on another foe dealt %d (want %d) and left %d charges", got, base, carrier.RareClass.Notes.Charges)
 	}
 	for action := 1; action <= charges; action++ {
 		for blow := 0; blow < 2; blow++ { // two hits of one action, as a splash
 			if got := hit(m); got != boosted {
 				t.Fatalf("action %d hit %d dealt %d, want %d", action, blow, got, boosted)
 			}
+			g.tickPartyClocks(false) // a frame between the hits of one action
 		}
 		if left := carrier.RareClass.Notes.Charges; left != charges-action {
 			t.Fatalf("after action %d: %d charges, want %d", action, left, charges-action)
@@ -241,21 +247,47 @@ func TestMarginaliaLendsTheStudy(t *testing.T) {
 		t.Fatal("spent notes stayed on the card")
 	}
 
-	for name, end := range map[string]func(){
-		"the study ended": func() { c.RareClass.Study = character.FoeMark{} },
-		"a new study":     func() { g.studyFoe(c, config.Technique("field_study"), 0, other) },
-	} {
-		carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Target: m.ID, Charges: 2}
-		c.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
-		end()
-		carrier.ArmRecovery(1)
-		if got := hit(m); got != base {
-			t.Fatalf("%s: the notes still added damage (%d, want %d)", name, got, base)
-		}
-		g.tickPartyClocks(false)
-		if carrier.RareClass.Notes != (character.LoreNotes{}) {
-			t.Fatalf("%s: the notes stayed", name)
-		}
+	cases := []struct {
+		name      string
+		change    func()
+		on        *monsterPkg.Monster3D // the foe the notes ride after the change; nil for none
+		wantNotes bool
+	}{
+		{"the study ended", func() { c.RareClass.Study = character.FoeMark{} }, nil, true},
+		{"a new study", func() { g.studyFoe(c, config.Technique("field_study"), c.TechniqueTier(), other) }, other, true},
+		{"the sage left the party", func() {
+			g.party.Reserve = append(g.party.Reserve, character.CreateCharacter("Bench", character.ClassKnight, g.config))
+			if !g.party.SwapActiveReserve(0, len(g.party.Reserve)-1) {
+				t.Fatal("fixture: the sage was not benched")
+			}
+		}, nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if g.party.Members[0] != c {
+				t.Fatal("fixture: the sage is not in the party")
+			}
+			carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: 2}
+			c.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
+			tc.change()
+			carrier.ArmRecovery(1)
+			g.tickPartyClocks(false)
+			if kept := carrier.RareClass.Notes.Charges == 2; kept != tc.wantNotes {
+				t.Fatalf("notes kept = %v, want %v (%+v)", kept, tc.wantNotes, carrier.RareClass.Notes)
+			}
+			for _, foe := range []*monsterPkg.Monster3D{m, other} {
+				want := base
+				if foe == tc.on {
+					want = studied(base, g.notesStudy(carrier.RareClass.Notes).Value)
+				}
+				if got := hit(foe); got != want {
+					t.Fatalf("hit on %s dealt %d, want %d", foe.ID, got, want)
+				}
+			}
+			if tc.on == nil && tc.wantNotes && carrier.RareClass.Notes.Charges != 2 {
+				t.Fatal("notes with no study to ride spent a charge")
+			}
+		})
 	}
 }
 
@@ -306,7 +338,7 @@ func TestPredictionCutsTheNextAttackOnTheParty(t *testing.T) {
 }
 
 // Study and prediction last their duration, and end with their foe; notes
-// end with the study they share.
+// outlive both and wait for the sage's next study.
 func TestSageMarksEndWithTheirFoeOrTime(t *testing.T) {
 	g, c, m := sageFight(t, false, 10)
 	carrier := g.party.Members[1]
@@ -314,29 +346,33 @@ func TestSageMarksEndWithTheirFoeOrTime(t *testing.T) {
 	mark := func() {
 		c.RareClass.Study.Set(m.ID, 20, 2, tps)
 		c.RareClass.Prediction.Set(m.ID, 45, 3, tps)
-		carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Target: m.ID, Charges: 2}
+		carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: 2}
 	}
 	mark()
+	notes := carrier.RareClass.Notes
 	for range 2*tps - 1 {
 		g.tickPartyClocks(false)
 	}
-	if !c.RareClass.Study.On(m.ID) || carrier.RareClass.Notes.Target == "" {
-		t.Fatal("the study or its notes ended early")
+	if !c.RareClass.Study.On(m.ID) {
+		t.Fatal("the study ended early")
 	}
 	g.tickPartyClocks(false)
 	if c.RareClass.Study.On(m.ID) || !c.RareClass.Prediction.On(m.ID) {
 		t.Fatal("the 2 s study did not end on time, or the 3 s prediction ended with it")
 	}
 	g.tickPartyClocks(false)
-	if carrier.RareClass.Notes != (character.LoreNotes{}) {
-		t.Fatal("the notes outlived the study")
+	if carrier.RareClass.Notes != notes {
+		t.Fatal("the notes ended with the study")
 	}
 
 	mark()
 	m.HitPoints = 0
 	g.tickPartyClocks(false)
-	if c.RareClass.Study != (character.FoeMark{}) || c.RareClass.Prediction != (character.FoeMark{}) || carrier.RareClass.Notes != (character.LoreNotes{}) {
+	if c.RareClass.Study != (character.FoeMark{}) || c.RareClass.Prediction != (character.FoeMark{}) {
 		t.Fatal("marks on a dead foe stayed")
+	}
+	if carrier.RareClass.Notes != notes {
+		t.Fatal("the notes ended with the studied foe")
 	}
 }
 
@@ -512,7 +548,7 @@ func TestSageMarksSurviveASave(t *testing.T) {
 	c.RecordPage(config.Technique("fireburst"))
 	c.RareClass.Study.Set("foe", 20, 15, tps)
 	c.RareClass.Prediction.Set("foe", 45, 9, tps)
-	carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Target: "foe", Charges: 3}
+	carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: 3}
 	carrier.RareClass.Ward = character.WardPool{Key: "circulation_shield", Absorb: 33}
 	carrier.RareClass.Ward.Clock.Arm(6, tps)
 	roundTrip := func(h *character.MMCharacter) *character.MMCharacter {
@@ -535,7 +571,7 @@ func TestSageMarksSurviveASave(t *testing.T) {
 		t.Fatalf("restored notes %+v, ward %+v", held.RareClass.Notes, held.RareClass.Ward)
 	}
 	g.party.Members[0], g.party.Members[1] = sage, held
-	if g.notesBonus(held.RareClass.Notes) != 20 {
+	if g.notesStudy(held.RareClass.Notes).Value != 20 {
 		t.Fatal("the restored notes lost their sage")
 	}
 }

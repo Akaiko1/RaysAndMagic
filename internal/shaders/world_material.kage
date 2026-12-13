@@ -119,7 +119,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	}
 	mat := floor(custom.w)
 	if mat == worldLoreStrip || mat == worldLoreBurst || mat == worldLoreWave {
-		return loreFront(p, custom.x, mat)
+		return loreFront(p, custom.x, custom.y, mat)
 	}
     if mat == worldSunPyre {
         // Destroy Undead: descending solar lightning, then heated gold ash

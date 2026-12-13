@@ -228,19 +228,14 @@ func MasteryFlat(values [4]int) bool {
 
 // MasteryValues prints a value at every mastery tier: "a/b/c/d".
 func MasteryValues(values [4]int) string {
-	return masteryLadder(values, func(v int) string { return fmt.Sprint(v) })
+	return masteryLadder(func(tier int) string { return fmt.Sprint(values[tier]) })
 }
 
-// MasteryHalves prints half a value at every mastery tier: "1/1.5/2/2.5".
-func MasteryHalves(values [4]int) string {
-	return masteryLadder(values, func(v int) string { return config.NumberText(float64(v) / 2) })
-}
-
-// masteryLadder joins the text of each tier's value with "/".
-func masteryLadder(values [4]int, text func(int) string) string {
-	parts := make([]string, len(values))
-	for i, v := range values {
-		parts[i] = text(v)
+// masteryLadder joins the text of every mastery tier with "/".
+func masteryLadder(text func(tier int) string) string {
+	parts := make([]string, 4)
+	for tier := range parts {
+		parts[tier] = text(tier)
 	}
 	return strings.Join(parts, "/")
 }
@@ -303,18 +298,13 @@ func (s SkillType) grandmasterDescription() string {
 		return uitext.Text("skill.iron_body_grandmaster", config.Skills().IronBody.GrandmasterDodgePct)
 	case SkillPathfinding:
 		return uitext.Text("skill.pathfinding_grandmaster")
-	case SkillTranslocation, SkillKnifeWork, SkillFieldcraft, SkillJewelersEye, SkillCrosscut, SkillSecondWind, SkillBestiary, SkillReadTheSigns, SkillFieldInk:
-		return rareSkillGrandmaster(s)
 	default:
-		return ""
+		return rareSkillGrandmaster(s)
 	}
 }
 
 func (s SkillType) effectDescription() string {
 	switch s {
-	case SkillAlchemy, SkillPharmacology, SkillBombThrowing, SkillTranslocation, SkillFlowingStaff, SkillPathfinding, SkillKnifeWork, SkillFieldcraft,
-		SkillJewelersEye, SkillCrosscut, SkillSecondWind, SkillBestiary, SkillReadTheSigns, SkillFieldInk:
-		return rareSkillDescription(s)
 	case SkillOverwatch:
 		return uitext.Text("skill.overwatch", masteryProgression(config.Skills().Overwatch.ChancePct.At), int(math.Round(100*config.Skills().Overwatch.AttackChanceScale)), config.Skills().Overwatch.ReadySeconds)
 	case SkillBallistics:
@@ -389,7 +379,7 @@ func (s SkillType) effectDescription() string {
 	case SkillStrongMagic:
 		return uitext.Text("skill.strong_magic", masteryProgression(config.Skills().StrongMagic.Pct.At), masteryProgression(config.Skills().StrongMagic.Pct.At))
 	default:
-		return ""
+		return rareSkillDescription(s)
 	}
 }
 

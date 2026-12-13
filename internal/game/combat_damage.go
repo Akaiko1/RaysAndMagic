@@ -115,9 +115,11 @@ func (p monsterDamagePacket) loggedSchool() string {
 }
 
 type monsterDamageOptions struct {
-	Projectile     bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
-	IgnoreArmor    bool
-	ArmorPiercePct int
+	Projectile  bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
+	IgnoreArmor bool
+	// ArmorPiercePcts: each ignores its share of the armor the one before
+	// left - the weapon's own, then Jeweler's Eye (damage step 13).
+	ArmorPiercePcts [2]int
 	// PostArmorNormal preserves the established combat order: armor first,
 	// source/target multipliers second, resistance and one shared soak last.
 	PostArmorNormal func(int) int
@@ -135,7 +137,9 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 		return monsterPkg.DealtDamage{}
 	}
 	armorClass := target.EffectiveArmorClass()
-	armorClass = armorAfterPierce(armorClass, options.ArmorPiercePct)
+	for _, pct := range options.ArmorPiercePcts {
+		armorClass = armorAfterPierce(armorClass, pct)
+	}
 
 	components := make([]monsterPkg.DamageComponent, 0, len(packet.Components))
 	for _, component := range packet.Components {
@@ -251,14 +255,14 @@ func (a partyMonsterAttack) weaponSkillTier(s character.SkillType) (int, bool) {
 	return a.Attacker.WeaponSkillTier(s, a.WeaponDef)
 }
 
-// armorPiercePct is the share of armor the attack ignores (damage step 13):
-// the weapon's own, then Jeweler's Eye on what is left.
-func (a partyMonsterAttack) armorPiercePct() int {
-	pct := weaponArmorPiercePct(a.WeaponDef)
+// armorPiercePcts are the shares of armor the attack ignores (damage step
+// 13): the weapon's own, then Jeweler's Eye on what is left.
+func (a partyMonsterAttack) armorPiercePcts() [2]int {
+	pcts := [2]int{weaponArmorPiercePct(a.WeaponDef)}
 	if tier, ok := a.weaponSkillTier(character.SkillJewelersEye); ok {
-		pct = 100 - (100-pct)*(100-config.Skills().JewelersEye.ArmorPiercePct.At(tier))/100
+		pcts[1] = config.Skills().JewelersEye.ArmorPiercePct.At(tier)
 	}
-	return pct
+	return pcts
 }
 
 // Weapon crits precede flat buffs and physical conversion. Prepare both source
@@ -272,10 +276,7 @@ func (cs *CombatSystem) newPartyWeaponAttack(
 	attack := cs.partyAttackOfPacket(packet, def, name, isRanged, false, !isRanged)
 	attack.Critical = critical
 	attack.BaseCritChance = baseCritChance
-	attack.Regular = normal
-	if critical {
-		attack.Regular = normal / config.Balance().Combat.CritDamageMultiplier
-	}
+	attack.Regular = weaponRegularDamage(normal, critical)
 	if def != nil && !critical {
 		attack.DesignationBonuses = cs.game.designationBonuses()
 		if len(attack.DesignationBonuses) > 0 {
@@ -376,10 +377,10 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 	// dodged hit spends no notes.
 	study := 0.0
 	return monsterDamageOptions{
-		Projectile:     attack.Projectile,
-		IgnoreArmor:    ignoreArmor,
-		ArmorPiercePct: attack.armorPiercePct(),
-		Author:         attack.Attacker,
+		Projectile:      attack.Projectile,
+		IgnoreArmor:     ignoreArmor,
+		ArmorPiercePcts: attack.armorPiercePcts(),
+		Author:          attack.Attacker,
 		PostArmorNormal: func(damage int) int {
 			if !attack.IsSpell {
 				damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(attack.WeaponDef, target), true)
@@ -411,8 +412,8 @@ func (cs *CombatSystem) monsterWeaponDamageOptions(
 	projectile bool,
 ) monsterDamageOptions {
 	return monsterDamageOptions{
-		Projectile:     projectile,
-		ArmorPiercePct: weaponArmorPiercePct(def),
+		Projectile:      projectile,
+		ArmorPiercePcts: [2]int{weaponArmorPiercePct(def)},
 		PostArmorNormal: func(damage int) int {
 			damage = applyRoundedMultiplier(damage, cs.weaponBonusMultiplier(def, target), true)
 			return applyRoundedMultiplier(damage, weaponVictimMultiplier(def, target, false), false)
@@ -548,7 +549,7 @@ func (cs *CombatSystem) calculateWeaponDamagePreview(item items.Item, char *char
 	school := weaponDamageTypeStr(def)
 	normal := cs.weaponBreakdown(def, nil).Base
 	if char != nil && cs != nil && cs.game != nil {
-		_, _, normal = cs.CalculateWeaponDamage(item, char)
+		normal = cs.CalculateWeaponDamage(item, char)
 	}
 
 	preview := weaponDamagePreview{FormulaNormal: normal}
@@ -655,9 +656,18 @@ func weaponTrueShare(def *config.WeaponDefinitionConfig, parts damagecalc.Parts)
 	return parts
 }
 
+// weaponCriticalDamage is a weapon hit's normal damage with its critical
+// multiplier; weaponRegularDamage takes it off again.
 func weaponCriticalDamage(normal int, critical bool) int {
 	if critical {
 		return normal * config.Balance().Combat.CritDamageMultiplier
+	}
+	return normal
+}
+
+func weaponRegularDamage(normal int, critical bool) int {
+	if critical {
+		return normal / config.Balance().Combat.CritDamageMultiplier
 	}
 	return normal
 }

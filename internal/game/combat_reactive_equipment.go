@@ -47,10 +47,11 @@ func (g *MMGame) gainDodgeCharge(ch *character.MMCharacter) {
 	ch.ReactiveCombat.DodgeCharges = min(max(0, ch.ReactiveCombat.DodgeCharges)+1, limit)
 }
 
-// consumeDodgeCharge touches only a landed primary weapon hit. Cloning leaves
-// the immutable splash payload unchanged; spells and secondary riders skip it.
+// consumeDodgeCharge touches only the hero's direct contact (heroContact):
+// not a spell, a card's bolt or a shot's later leg. Cloning leaves the
+// immutable splash payload unchanged.
 func (cs *CombatSystem) consumeDodgeCharge(attack partyMonsterAttack) partyMonsterAttack {
-	if attack.IsSpell || attack.WeaponDef == nil || attack.Attacker == nil {
+	if !attack.heroContact() {
 		return attack
 	}
 	pct, limit, _, _ := cs.game.reactiveCardRules()

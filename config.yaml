@@ -513,7 +513,7 @@ characters:
         - {skill: crosscut, text: "{damage:Crosscut}: a dagger hit also cuts the next foe over."}
         - {skill: second_wind, text: "{utility:Second Wind}: ordinary dagger hits return SP."}
       auto_stats: {speed: 22, endurance: 18, primary: accuracy, secondary: speed, gear: [solstice_returning_gale, accuracy_talisman, belt_of_speed]}
-      card_rarity: rare
+      card_rarity: legendary
       might: 10
       intellect: 10
       personality: 9

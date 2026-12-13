@@ -123,9 +123,18 @@ func (g *MMGame) partyNeedsHaste() bool {
 	pool, actors := g.tbBonusActionPool((*character.MMCharacter).CanUseCombatAction)
 	return actors > pool
 }
+
 func (g *MMGame) techniqueSPCost(c *character.MMCharacter, d *config.TechniqueDefinition) int {
 	return c.MeditatedSPCost(config.TierValue(d.SPCost, c.TechniqueTier()))
 }
+
+// payTechniqueSP charges silently. Strikes keep the amount paid for refunds.
+func (g *MMGame) payTechniqueSP(c *character.MMCharacter, d *config.TechniqueDefinition) int {
+	cost := g.techniqueSPCost(c, d)
+	c.SpellPoints -= cost
+	return cost
+}
+
 func (g *MMGame) techniqueCooldown(c *character.MMCharacter, d *config.TechniqueDefinition) int {
 	if d.IsStep() || d.CooldownSeconds == 0 {
 		return 0
@@ -177,17 +186,12 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 			g.useSageTechnique(idx, c, d, tier)
 		}
 	}
-	cost := g.techniqueSPCost(c, d)
-	c.SpellPoints -= cost
+	g.payTechniqueSP(c, d)
 	if automatic {
 		g.finishAutocast(c, fxStart)
+		return true
 	}
-	if automatic {
-		g.AddCombatMessage(uitext.Text("combat.uses_sp_auto", c.Name, d.Name, cost))
-	} else {
-		g.AddCombatMessage(uitext.Text("combat.uses_sp", c.Name, d.Name, cost))
-	}
-	if !automatic && !d.IsStep() {
+	if !d.IsStep() {
 		// Manual support spends the caster's action but never adds a movement
 		// penalty; an attack does.
 		if g.turnBasedMode && g.currentTurn == 0 && c.ActionsRemaining > 0 && !d.Attacks() {
@@ -195,9 +199,7 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 		}
 		g.commitHeroAction(idx, cooldown)
 	}
-	if !automatic {
-		g.actionInputStagger = g.rtActionStaggerFrames()
-	}
+	g.actionInputStagger = g.rtActionStaggerFrames()
 	return true
 }
 
@@ -693,10 +695,10 @@ func (g *MMGame) techniqueTargetRefusal(c *character.MMCharacter, d *config.Tech
 		}
 		return ""
 	}
-	if t.hero == nil || !t.hero.IsLiving() || !g.isPartyMember(t.hero) {
+	if !g.livingPartyHero(t.hero) {
 		return uitext.Text("technique.invalid_hero")
 	}
-	if d.Kind == config.TechniqueNotes && t.hero == c {
+	if d.Kind == config.TechniqueNotes && !g.notesRecipient(c, t.hero) {
 		return uitext.Text("technique.notes_self")
 	}
 	return ""

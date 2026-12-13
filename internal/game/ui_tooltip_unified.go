@@ -197,7 +197,6 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 	dmg := ttSection{Title: "DAMAGE"}
 	formula := character.WeaponDamageFormula(def)
 	breakdown := cs.weaponBreakdown(def, char)
-	armsBonus, furyBonus := breakdown.ArmsMaster, breakdown.OrcishFury
 	if breakdown.FlowingStaff > 0 {
 		dmg.AddDetail("Flowing Staff: +%d (%d charges)", breakdown.FlowingStaff, char.FlowingStaffCharges())
 	}
@@ -227,17 +226,18 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 			dmg.AddDetail("%s", line)
 		}
 	}
-	if armsBonus > 0 {
-		_, tierName := masteryTier(char, character.SkillArmsMaster)
-		dmg.AddDetail("Arms Master - %s: +%d", tierName, armsBonus)
-	}
-	if furyBonus > 0 {
-		_, tierName := masteryTier(char, character.SkillOrcishFury)
-		dmg.AddDetail("Orcish Fury - %s: +%d", tierName, furyBonus)
-	}
-	if breakdown.FieldInk > 0 {
-		_, tierName := masteryTier(char, character.SkillFieldInk)
-		dmg.AddDetail("Field Ink - %s: +%d", tierName, breakdown.FieldInk)
+	for _, row := range []struct {
+		skill character.SkillType
+		bonus int
+	}{
+		{character.SkillArmsMaster, breakdown.ArmsMaster},
+		{character.SkillOrcishFury, breakdown.OrcishFury},
+		{character.SkillFieldInk, breakdown.FieldInk},
+	} {
+		if row.bonus > 0 {
+			_, tierName := masteryTier(char, row.skill)
+			dmg.AddDetail("%s", uitext.Text("mastery.skill_line", row.skill.String(), tierName, uitext.Text("mastery.bonus", row.bonus)))
+		}
 	}
 	if line := character.WeaponStrikeFormulaLine(def); line != "" {
 		dmg.AddDetail("%s", line)

@@ -906,6 +906,7 @@ type worldModelBuilder struct {
 	x, y, ts, progress, alpha     float64
 	accent                        [3]int
 	fireScale, fireSeed, fireBase float64
+	front                         float64 // a lore front's pace (spellWorldStyles front)
 }
 
 type worldClipPoint struct{ x, z, height, u, v float64 }
@@ -992,6 +993,9 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			vertex.Custom0, vertex.Custom1, vertex.Custom2, vertex.Custom3 = float32(shade), float32(spec), float32(q), float32(face.material)+.25
 			if face.material == worldSunPyre || face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldLoreWave {
 				vertex.Custom0 = float32(b.progress)
+			}
+			if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldLoreWave {
+				vertex.Custom1 = float32(b.front)
 			}
 			if face.material == worldPaper {
 				vertex.Custom0 = float32(math.Max(0, facing/eyeLength)) // how squarely the paper faces the eye

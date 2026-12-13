@@ -125,7 +125,7 @@ techniques:
     kind: strike
     book: assassin
     name: Ambush
-    description: "Strike an open foe with your dagger. Spends its opening."
+    description: "A heavy dagger strike."
     icon: icon_technique_ambush
     visual: veil_cut
     level: 1
@@ -136,7 +136,7 @@ techniques:
     kind: strike
     book: assassin
     name: Cutthroat
-    description: "Strike an open foe with your dagger and weaken it. Spends its opening; at Grandmaster it needs none."
+    description: "A dagger strike that weakens the foe."
     icon: icon_technique_cutthroat
     visual: silk_sever
     level: 1
@@ -147,7 +147,7 @@ techniques:
     kind: strike
     book: assassin
     name: Feint
-    description: "Strike a foe whose opening is spent. On a hit it is open again."
+    description: "A light dagger strike."
     icon: icon_technique_feint
     visual: phantom_blades
     level: 3
@@ -158,7 +158,7 @@ techniques:
     kind: strike
     book: assassin
     name: Deathblow
-    description: "Strike any foe, harder the more health it is missing. A direct kill readies another attack."
+    description: "A dagger strike, harder the more health the foe is missing. A direct kill readies another attack."
     icon: icon_technique_deathblow
     visual: heart_breaker
     level: 6
@@ -185,7 +185,7 @@ techniques:
     icon: icon_technique_burning_strip
     visual: magma_lane
     level: 1
-    sp_cost: [6, 6, 6, 6]
+    sp_cost: [12, 12, 12, 12]
     power: [12, 18, 24, 30]
     reach_tiles: 5
     cooldown_seconds: 1.5
@@ -199,7 +199,7 @@ techniques:
     icon: icon_technique_pounce
     visual: golden_claws
     level: 1
-    sp_cost: [3, 3, 3, 3]
+    sp_cost: [4, 4, 4, 4]
     power: [10, 15, 20, 25]
     reach_tiles: 4
     cooldown_seconds: 0.9
@@ -213,7 +213,7 @@ techniques:
     icon: icon_technique_fireburst
     visual: fire_tide
     level: 1
-    sp_cost: [8, 8, 8, 8]
+    sp_cost: [9, 9, 9, 9]
     power: [14, 21, 28, 35]
     reach_tiles: 3
     cooldown_seconds: 1.5
@@ -227,7 +227,7 @@ techniques:
     icon: icon_technique_lightning_bolt
     visual: storm_fork
     level: 1
-    sp_cost: [7, 7, 7, 7]
+    sp_cost: [10, 10, 10, 10]
     power: [20, 30, 40, 50]
     reach_tiles: 7
     cooldown_seconds: 1.2
@@ -241,7 +241,7 @@ techniques:
     icon: icon_technique_slowing_wave
     visual: tidal_crest
     level: 1
-    sp_cost: [9, 9, 9, 9]
+    sp_cost: [12, 12, 12, 12]
     power: [12, 18, 24, 30]
     reach_tiles: 5
     cooldown_seconds: 1.5
@@ -277,10 +277,10 @@ techniques:
     kind: notes
     book: sage
     name: Marginalia
-    description: "Share your study notes: another hero's attacks on the studied foe gain your study bonus."
+    description: "Share your study notes: another hero's attacks on the foe you study gain your study bonus, now or once you study one."
     icon: icon_technique_marginalia
     level: 4
     sp_cost: [4, 4, 4, 4]
-    power: [2, 3, 4, 5]
+    power: [5, 7, 12, 15]
     cooldown_seconds: 0
     target_cursor: cursor_marginalia

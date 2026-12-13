@@ -52,6 +52,7 @@ type GameSave struct {
 	QuestPropLayouts   map[string]string        `json:"quest_prop_layouts,omitempty"`
 	BossFireTraps      []bossFireTrap           `json:"boss_fire_traps,omitempty"`
 	BossFireTrapsOwner string                   `json:"boss_fire_traps_owner,omitempty"`
+	BossFireTrapsCut   int                      `json:"boss_fire_traps_cut,omitempty"`
 	GroundContainers   []GroundContainerSave    `json:"ground_containers,omitempty"`
 	// PendingLevelUpChoices preserves unconsumed skill/spell choices from
 	// level-ups and promotions, including their exact options and selections.

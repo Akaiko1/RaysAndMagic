@@ -168,9 +168,10 @@ type SkillsConfig struct {
 		GrandmasterShredSeconds int    `yaml:"grandmaster_shred_seconds"`
 	} `yaml:"jewelers_eye"`
 	Crosscut struct {
-		Weapon     string  `yaml:"weapon"`
-		DamagePct  Tiers   `yaml:"damage_pct"`
-		ReachTiles float64 `yaml:"reach_tiles"`
+		Weapon    string `yaml:"weapon"`
+		DamagePct Tiers  `yaml:"damage_pct"`
+		// ReachTiles is whole tiles: a fraction fails the load.
+		ReachTiles int `yaml:"reach_tiles"`
 	} `yaml:"crosscut"`
 	SecondWind struct {
 		Weapon                       string `yaml:"weapon"`
@@ -180,9 +181,7 @@ type SkillsConfig struct {
 	Fieldcraft struct {
 		GrandmasterLectureCharges int `yaml:"grandmaster_lecture_charges"`
 	} `yaml:"fieldcraft"`
-	Bestiary struct {
-		IntellectPerTwoPages Tiers `yaml:"intellect_per_two_pages"`
-	} `yaml:"bestiary"`
+	Bestiary     BestiaryConfig `yaml:"bestiary"`
 	ReadTheSigns struct {
 		DamageCutPct              Tiers `yaml:"damage_cut_pct"`
 		GrandmasterRiderChancePct int   `yaml:"grandmaster_rider_chance_pct"`
@@ -233,6 +232,9 @@ var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) er
 			return err
 		}
 	}
+	if s.Crosscut.ReachTiles < 1 {
+		return fmt.Errorf("crosscut.reach_tiles must be at least 1")
+	}
 	for family, yield := range s.Alchemy.Yield {
 		if yield[0] < 1 {
 			return fmt.Errorf("alchemy.yield.%s: a Novice batch brews at least 1", family)
@@ -240,6 +242,24 @@ var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) er
 	}
 	return nil
 })
+
+// BestiaryConfig is Bestiary's Intellect from known Monster Lore pages.
+type BestiaryConfig struct {
+	IntellectPerTwoPages Tiers `yaml:"intellect_per_two_pages"`
+}
+
+// bestiaryPagesPerRate: intellect_per_two_pages counts pages in pairs.
+const bestiaryPagesPerRate = 2
+
+// Intellect is what pages known give at tier, rounded down once.
+func (b BestiaryConfig) Intellect(pages, tier int) int {
+	return pages * b.IntellectPerTwoPages.At(tier) / bestiaryPagesPerRate
+}
+
+// PerPage is the Intellect one page adds at tier, a half included.
+func (b BestiaryConfig) PerPage(tier int) float64 {
+	return float64(b.IntellectPerTwoPages.At(tier)) / bestiaryPagesPerRate
+}
 
 // Skills is the loaded skill file; before LoadSkills, the copy built into the
 // binary. Never nil. Read only.

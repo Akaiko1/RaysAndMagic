@@ -376,7 +376,7 @@ func TestChampionAttackDamage(t *testing.T) {
 	m := monsterPkg.NewMonster3DFromConfig(0, 0, "weapon_master", cs.game.config)
 	cs.game.mirrorChampionStats(m)
 	ch := cs.game.championTemplate("weapon_master", "impossible")
-	_, _, base := cs.CalculateWeaponDamage(ch.Equipment[items.SlotMainHand], ch)
+	base := cs.CalculateWeaponDamage(ch.Equipment[items.SlotMainHand], ch)
 
 	crits := 0
 	for i := 0; i < 200; i++ {

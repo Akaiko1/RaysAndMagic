@@ -500,6 +500,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		Alchemy:          g.alchemy.Clone(), SpatialReuse: g.spatialReuse.Saved(), OpenerCooldown: g.openerCooldown.Saved(), PartyMoveClock: g.partyMoveClock.Saved(), KnockoutDebtsUsed: g.knockoutDebtsUsed,
 		BossFireTraps:               bossFireTrapSaves,
 		BossFireTrapsOwner:          g.bossFireTrapsOwner,
+		BossFireTrapsCut:            g.bossFireTrapsCut,
 		GroundContainers:            groundContainerSaves,
 		PendingLevelUpChoices:       pendingChoices,
 		PlayedTimeNs:                playedTime.Nanoseconds(),

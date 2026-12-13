@@ -36,7 +36,9 @@ func stormChannel(h, seed float) float {
 	return (fxNoise(p*vec2(5,1))-.5)*.39+(fxNoise(p*vec2(15,1))-.5)*.15+(fxNoise(p*vec2(40,1))-.5)*.062
 }
 
-func loreStorm(p vec2,t,aa,seed float) vec4 {
+// The stroke falls from the top of its frame, 1+headroom above the centre.
+func loreStorm(p vec2,t,aa,seed,headroom float) vec4 {
+	top:=1+headroom
 	h:=-p.y
 	beat:=floor(t*5)
 	key:=seed+beat*11
@@ -51,9 +53,9 @@ func loreStorm(p vec2,t,aa,seed float) vec4 {
 		forks+=exp(-abs(p.x-path)*37)*smoothstep(0,.04,k)*(1-smoothstep(.18,.76,k))
 	}
 	pulse:=1-.6*smoothstep(.2,1,fract(t*5))
-	m:=smoothstep(-.06,.06,h)*(1-smoothstep(2.74,3.4,h))*smoothstep(3.40-t*32,3.74-t*32,h)
+	m:=smoothstep(-.06,.06,h)*(1-smoothstep(top-.66,top,h))*smoothstep(top-t*32,top+.34-t*32,h)
 	line:=1-smoothstep(.014,.04+aa*1.3,d)
-	surge:=exp(-abs(h-2.9+fract(t*5)*4)*3)
+	surge:=exp(-abs(h-top+.5+fract(t*5)*4)*3)
 	light:=(line+forks*.76+exp(-d*16)*.9+exp(-d*5)*.29)*pulse*m
 	r:=length(p)
 	w:=veilNoise(p*.36+vec2(0,t*.53))
@@ -191,13 +193,13 @@ func knifeImpact(p vec2,t,style,aa float) vec4 {
 	return overInk(fall,breakRuby(p,t,aa))
 }
 
-func techniqueHit(p vec2,t,style,seed float) vec4 {
+func techniqueHit(p vec2,t,style,seed,headroom float) vec4 {
 	aa:=max(.002,fwidth(p.x))
 	fade:=1-smoothstep(.82,1,max(abs(p.x),abs(p.y)))
 	if style==actorSpellClaws {
 		return pounceClaws(p,t,aa)
 	}
-	if style==actorSpellStorm { return loreStorm(p,t,aa,seed) }
+	if style==actorSpellStorm { return loreStorm(p,t,aa,seed,headroom) }
 	if style==actorSpellWard { return loreWard(p,t,aa) }
 	return knifeImpact(p,t,style,aa)*fade*smoothstep(.0,.11,t)*(1-smoothstep(.61,1,t))
 }

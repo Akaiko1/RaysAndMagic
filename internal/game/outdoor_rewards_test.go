@@ -362,7 +362,7 @@ func TestCardWeaponBaseDamageLifecycle(t *testing.T) {
 					if breakdown.Base != want {
 						t.Fatalf("%s/%s/night=%v base=%d, want %d", c.Name, key, night, breakdown.Base, want)
 					}
-					_, _, actual := g.combat.CalculateWeaponDamage(weapon, c)
+					actual := g.combat.CalculateWeaponDamage(weapon, c)
 					if actual != breakdown.Total || g.combat.calculateWeaponDamagePreview(weapon, c).FormulaNormal != actual {
 						t.Fatalf("%s combat and live preview diverged", key)
 					}

@@ -763,12 +763,8 @@ func (c *MMCharacter) RecalculateMaxStatsGrantingGain(cfg *config.Config) {
 	if c.HitPoints > c.MaxHitPoints {
 		c.HitPoints = c.MaxHitPoints
 	}
-	if c.MaxSpellPoints > oldMaxSP {
-		c.SpellPoints += c.MaxSpellPoints - oldMaxSP
-	}
-	if c.SpellPoints > c.MaxSpellPoints {
-		c.SpellPoints = c.MaxSpellPoints
-	}
+	// A grown maximum adds its growth; GainSP also caps a fallen one.
+	c.GainSP(max(0, c.MaxSpellPoints-oldMaxSP))
 }
 
 // PartyClock is what one party frame runs on. Turn-based rounds tick their
@@ -849,8 +845,6 @@ func (c *MMCharacter) DoTTickTimers() (poison, burn int) {
 	return c.poisonTickTimer, c.burnTickTimer
 }
 
-// RestoreDoTTickTimers restores cadence only for active effects. Validation is
-// shared with monsters through the status package.
 // GainSP adds n SP, never above max SP, and returns the SP gained.
 func (c *MMCharacter) GainSP(n int) int {
 	before := c.SpellPoints
@@ -858,6 +852,8 @@ func (c *MMCharacter) GainSP(n int) int {
 	return c.SpellPoints - before
 }
 
+// RestoreDoTTickTimers restores cadence only for active effects. Validation is
+// shared with monsters through the status package.
 func (c *MMCharacter) RestoreDoTTickTimers(poison, burn int) {
 	if c == nil {
 		return

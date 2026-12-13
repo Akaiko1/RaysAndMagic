@@ -620,7 +620,7 @@ func TestHeroStunDiminishingReturns(t *testing.T) {
 					}
 				}
 				stun := func() int {
-					g.combat.applyMonsterHitRiders(mob, "", heroHitTarget{g.combat, c}, true)
+					g.combat.applyMonsterHitRiders(mob, "", heroHitTarget{cs: g.combat, hero: c}, true)
 					got := c.Stun.Frames
 					if tb {
 						got = c.Stun.Turns

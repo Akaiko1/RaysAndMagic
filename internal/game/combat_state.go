@@ -41,7 +41,7 @@ func (g *MMGame) clearTransientCombatState() {
 	// field after this cleaner; an ordinary map switch must leave no old tiles
 	// to render, detonate, or leak into the destination autosave.
 	g.bossFireTraps = nil
-	g.bossFireTrapsOwner = ""
+	g.bossFireTrapsOwner, g.bossFireTrapsCut = "", 0
 	// A suspended TB turn and an answered aggro belong to the old world.
 	// applySave restores both after this cleaner returns.
 	g.turnBasedTurnSuspended = false

@@ -245,10 +245,9 @@ func (cs *CombatSystem) applyAdvancedSpellImpact(p *MagicProjectile, m *monster.
 	}
 	a := def.Mechanic
 	tier := casterSpellMasteryTier(p.Attacker, def)
-	frames, rounds := config.EffectClock(def.DurationSeconds(tier), cs.game.config.GetTPS())
 	switch a.Kind {
 	case config.MechanicAcidBurst:
-		m.ApplyArmorShred(a.Power(tier), frames, rounds)
+		shredMonster(m, a.Power(tier), def.DurationSeconds(tier), cs.game.config.GetTPS())
 	case config.MechanicFlyingFist:
 		cs.pushElementalTarget(m, float64(a.Power(tier)))
 	}

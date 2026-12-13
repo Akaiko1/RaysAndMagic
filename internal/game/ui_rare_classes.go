@@ -708,20 +708,21 @@ func loreDamageMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition
 }
 
 // strikeMagnitude is a strike's effect line: its share of the weapon's normal
-// damage and what it does with the foe's opening (rule opening), Weaken and
-// a kill.
+// damage, what it does with the foe's opening (rule opening) and at
+// Grandmaster when that differs, its Weaken and a kill.
 func strikeMagnitude(rule *config.StrikeRule, opening, power string, v func([4]int) string) string {
 	parts := []string{uitext.Text("technique.strike_power", power)}
 	if rule.MissingHPPct != [4]int{} {
 		parts[0] += ", " + uitext.Text("technique.strike_missing_hp", v(rule.MissingHPPct))
 	}
-	if opening != config.StrikeOpeningAny {
-		parts = append(parts, character.StrikeOpeningText(opening))
+	parts = append(parts, character.StrikeOpeningText(opening))
+	if gm := rule.OpeningAt(true); gm != opening {
+		parts = append(parts, uitext.Text("technique.strike_grandmaster", character.StrikeOpeningText(gm)))
 	}
-	if rule.WeakenPct > 0 {
+	if rule.Weakens() {
 		parts = append(parts, uitext.Text("technique.strike_weaken", rule.WeakenPct, rule.WeakenSeconds))
 	}
-	if rule.KillRefundLockSeconds > 0 {
+	if rule.RefundsKill() {
 		parts = append(parts, uitext.Text("technique.strike_refund", rule.KillRefundLockSeconds))
 	}
 	return joinEffect(parts...)

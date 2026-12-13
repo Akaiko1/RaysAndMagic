@@ -298,7 +298,7 @@ func (cs *CombatSystem) summonAnimalBondingBear(druid *character.MMCharacter) bo
 	bear.ArmorClass = cs.CalculateTotalArmorClass(druid) * statPct / 100
 	attack := druid.GetEffectiveMight() / character.WeaponPrimaryStatDivisor
 	if weapon, ok := druid.Equipment[items.SlotMainHand]; ok {
-		_, _, attack = cs.CalculateWeaponDamage(weapon, druid)
+		attack = cs.CalculateWeaponDamage(weapon, druid)
 		if def := lookupWeaponConfig(weapon); def != nil {
 			trueDamage, _ := cs.weaponMasteryStrike(druid, def)
 			attack += trueDamage
@@ -751,7 +751,7 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	}
 
 	// Calculate damage using centralized function
-	_, _, totalDamage := cs.CalculateWeaponDamage(weapon, attacker)
+	totalDamage := cs.CalculateWeaponDamage(weapon, attacker)
 
 	weaponDef := lookupWeaponConfig(weapon)
 	if weaponDef == nil {
@@ -1602,8 +1602,9 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 		return
 	}
 	// The landed hit carries the riders; a boss's sear joins its damage only.
-	landed := cs.consumeDodgeCharge(attack)
+	landed := attack
 	landed.PrimaryHit = true
+	landed = cs.consumeDodgeCharge(landed)
 	primary := landed
 	if outcome == instakillSear {
 		primary = cs.searDisintegrated(monster, landed)
@@ -1639,7 +1640,8 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 // executed means the Maw finished the target.
 // Everything here follows the blow: a bound former enemy takes the hit and all
 // it carries; a pure summon is never hit, so each step gates on
-// isPurePartySummon, never on Bound.
+// isPurePartySummon, never on Bound. The hero's passives are rewards, not
+// riders: they answer a hit on a foe only (answerHeroContact).
 func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig,
 	attacker *character.MMCharacter, attackerName string, landed partyMonsterAttack, shot *Arrow, riders func()) (executed bool) {
 	struck := cs.landStrike(monster, landed)
@@ -1664,11 +1666,20 @@ func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef 
 	if !monster.IsAlive() && !executed {
 		cs.finishWeaponKill(monster, weaponDef, attacker)
 	}
-	// The hero's passives that answer her own direct hit.
+	cs.answerHeroContact(monster, landed, struck)
+	return executed
+}
+
+// answerHeroContact runs the hero's passives that answer her own direct hit
+// on monster, a foe of the party (never her own bound ally): Second Wind,
+// Quick Sketch, Crosscut. struck is the strike that landed with it.
+func (cs *CombatSystem) answerHeroContact(monster *monsterPkg.Monster3D, landed partyMonsterAttack, struck *strikeRider) {
+	if monsterIsPartyAlly(monster) {
+		return
+	}
 	cs.game.secondWind(landed)
 	cs.game.quickSketch(monster, landed)
 	cs.crosscut(monster, landed, struck)
-	return executed
 }
 
 // searDisintegrated announces a disintegrate proc that a boss withstands and
@@ -1679,12 +1690,19 @@ func (cs *CombatSystem) searDisintegrated(monster *monsterPkg.Monster3D, attack 
 }
 
 // disintegratePartyTarget is the instakill rider of melee and projectile hits:
-// the target dies through the shared kill path and the blast still goes off.
+// the contact lands (a strike it carries, then the target dies through the
+// shared kill path, the hero's passives) and the blast still goes off. The
+// strike lands on a living foe: a rider's kill is not its kill, so it
+// refunds nothing.
 func (cs *CombatSystem) disintegratePartyTarget(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig,
 	attacker *character.MMCharacter, attack partyMonsterAttack, aoeRadiusTiles float64, who logPart) {
+	landed := attack
+	landed.PrimaryHit = true
+	struck := cs.landStrike(monster, landed)
 	cs.slayOutright(monster)
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.disintegrates", logSlot, logSlot), who, logMonsterName(monster))
 	cs.finishWeaponKill(monster, weaponDef, attacker)
+	cs.answerHeroContact(monster, landed, struck)
 	if aoeRadiusTiles > 0 {
 		cs.applyAoeSplash(monster, attack, aoeRadiusTiles)
 	}
@@ -2136,6 +2154,12 @@ type monsterCharacterHit struct {
 // rangedWeaponShot is a weapon dart: the hit Shield's ranged ward softens.
 func (h monsterCharacterHit) rangedWeaponShot() bool { return h.Projectile && !h.Spell }
 
+// directHeroHit: hit is one monster hit on one hero - a swing or a shot -
+// never a field, nor a blast or arc over the party.
+func (cs *CombatSystem) directHeroHit(hit monsterCharacterHit) bool {
+	return !hit.Hazard && !cs.inPartyDamageEvent() && (hit.Melee || hit.Projectile)
+}
+
 func hitFromMonster(monster *monsterPkg.Monster3D, normalDamage int, damageType string, ignoresArmor bool, disintegrateChance float64, melee, spell bool) monsterCharacterHit {
 	hit := monsterCharacterHit{
 		Parts:              damagecalc.Parts{Normal: normalDamage},
@@ -2269,7 +2293,7 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		}
 	}
 	if struck && monster != nil && !hit.NoRiders {
-		cs.applyMonsterHitRiders(monster, hit.SpellID, heroHitTarget{cs, target}, hit.Melee || hit.Projectile)
+		cs.applyMonsterHitRiders(monster, hit.SpellID, heroHitTarget{cs: cs, hero: target, direct: cs.directHeroHit(hit)}, hit.Melee || hit.Projectile)
 	}
 	cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
 }
@@ -2505,17 +2529,18 @@ type hitStatusTarget interface {
 // applyMonsterHitRiders rolls a landed monster hit's on-hit statuses once, in
 // one order - poison, ignite, stun (a bolt's own spell rider when it has one),
 // dispel, armor melt - and lands each on the struck target through its own
-// rules; Forewarning lowers the chances on a hero. A champion's striking
-// weapon is stamped onto these fields before it swings. weaponHit is a melee
-// or projectile hit, the only ones that can melt armor.
+// rules; Forewarning lowers the chances of a direct hit on a hero. A
+// champion's striking weapon is stamped onto these fields before it swings.
+// weaponHit is a melee or projectile hit, the only ones that can melt armor.
 func (cs *CombatSystem) applyMonsterHitRiders(attacker *monsterPkg.Monster3D, spellID string, target hitStatusTarget, weaponHit bool) {
 	if attacker == nil || target == nil {
 		return
 	}
 	tps := cs.game.config.GetTPS()
-	// Forewarning: riders on a hero roll at a share of their chance.
+	// Forewarning: riders of a direct hit on a hero roll at a share of their
+	// chance.
 	scale := 1.0
-	if _, hero := target.(heroHitTarget); hero {
+	if hero, ok := target.(heroHitTarget); ok && hero.direct {
 		if _, forewarned := cs.game.signsRead(attacker); forewarned {
 			scale = float64(config.Skills().ReadTheSigns.GrandmasterRiderChancePct) / 100
 		}
@@ -2544,10 +2569,12 @@ func (cs *CombatSystem) applyMonsterHitRiders(attacker *monsterPkg.Monster3D, sp
 }
 
 // heroHitTarget lands monster riders on a party member: cards and gear shorten
-// or resist them, stuns walk the hero's diminishing-returns chain.
+// or resist them, stuns walk the hero's diminishing-returns chain. direct
+// marks a direct hit (directHeroHit).
 type heroHitTarget struct {
-	cs   *CombatSystem
-	hero *character.MMCharacter
+	cs     *CombatSystem
+	hero   *character.MMCharacter
+	direct bool
 }
 
 func (t heroHitTarget) poison(frames int) {
@@ -3642,9 +3669,8 @@ func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce 
 }
 
 // CalculateWeaponDamage calculates total weapon damage using weapon-specific bonus stat(s)
-func (cs *CombatSystem) CalculateWeaponDamage(weapon items.Item, char *character.MMCharacter) (int, int, int) {
-	result := cs.weaponBreakdown(lookupWeaponConfig(weapon), char)
-	return result.Base + result.ArmsMaster + result.OrcishFury + result.FieldInk + result.FlowingStaff, result.StatBonus, result.Total
+func (cs *CombatSystem) CalculateWeaponDamage(weapon items.Item, char *character.MMCharacter) int {
+	return cs.weaponBreakdown(lookupWeaponConfig(weapon), char).Total
 }
 
 // weaponBreakdown is the one weapon-damage evaluation for attacks, previews

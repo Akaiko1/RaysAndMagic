@@ -61,7 +61,7 @@ func Fragment(dst vec4,src vec2,color vec4,custom vec4) vec4 {
 	p:=src-imageSrc0Origin()
 	t,seed,headroom:=custom.x,custom.y,custom.w
 	style:=floor(custom.z+.5) // an exact id, safe from interpolation error
-	if style>=actorSpellVeilCut {return techniqueHit(p,t,style,seed)}
+	if style>=actorSpellVeilCut {return techniqueHit(p,t,style,seed,headroom)}
 	if style==actorSpellMindWeb {return mindWeb(p,t,seed)}
 	// The frame is the unit square; a style with headroom rises above its top.
 	if abs(p.x)>1 || p.y>1 || p.y < -1-headroom {return vec4(0)}

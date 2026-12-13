@@ -1,6 +1,8 @@
 // Across the cast (u) and distance from its origin (v), both normalized.
 // The nova closes at the seam: sample in a Cartesian frame, not raw angle.
-func loreFront(p vec2, t, mat float) vec4 {
+// pace is the front's pace from Go (spellWorldStyles front): the wave's and
+// the nova's travel per lifetime, the strip's seam delay along its length.
+func loreFront(p vec2, t, pace, mat float) vec4 {
 	u, v := p.x, p.y
 	x := u*2-1
 	d := vec2(x,v*5)
@@ -18,7 +20,7 @@ func loreFront(p vec2, t, mat float) vec4 {
 	if mat==worldLoreWave {
 		// An overturning crest pushes a lacy torn band of foam over
 		// darker green water; shallows stream back toward the caster.
-		q := min(1,t*1.48)-v
+		q := min(1,t*pace)-v
 		w := q+.043*warp+.015*n
 		lip := 1-smoothstep(.015,.056,abs(w))
 		flow := sin(d.y*7.5-t*33+warp*5+n*2+x*4)
@@ -36,7 +38,7 @@ func loreFront(p vec2, t, mat float) vec4 {
 		path := abs(x-.29*warp-.14*n-.022*spray)
 		split := abs(path-.62*abs(sin(v*19+warp*1.84)))
 		vein := min(path,split+.044)
-		f := t-.26*v
+		f := t-pace*v
 		wash := (1-smoothstep(.10,.69,f+.19*n))*smoothstep(-.05,.01,f)
 		heat = wash*(.36+.78*warp+.46*n+.43*(1-path)+.78*exp(-vein*14)+.20*spray)
 		edge*=wash
@@ -44,7 +46,7 @@ func loreFront(p vec2, t, mat float) vec4 {
 		// Unequal sunburst lobes; break the advancing front into embers.
 		a := atan2(p.y,p.x)
 		petal := sin(9*a+v*4+2*warp)*.5+.31*sin(15*a+v*3)
-		q := t*1.85-v+.12*petal+.18*warp+.06*n
+		q := t*pace-v+.12*petal+.18*warp+.06*n
 		edge*=smoothstep(-.13,.025,q)*(1-smoothstep(.14,.79,q))
 		heat = .29+.69*exp(-abs(q-.06)*4)+warp*.78+n*.61+petal*.12+.3*spray
 	}

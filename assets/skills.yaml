@@ -222,13 +222,13 @@ jewelers_eye:
 
 crosscut:
   weapon: dagger
-  # A direct hit also hits the nearest other foe within reach_tiles of the
-  # first, in the weapon's reach and the party's clear sight, for this share
-  # of the blow's regular normal damage (no critical, true damage, strike
-  # bonus or weapon riders). Grandmaster (Pass the Cut): that hit carries the
-  # strike's Weaken or reopen to a survivor.
+  # A direct hit also hits the nearest other foe within reach_tiles (whole
+  # tiles) of the first, in the weapon's reach and the party's clear sight,
+  # for this share of the blow's regular normal damage (no critical, true
+  # damage, strike bonus or weapon riders). Grandmaster (Pass the Cut): that
+  # hit carries the strike's Weaken or reopen to a survivor.
   damage_pct: [25, 40, 55, 70]
-  reach_tiles: 1.5
+  reach_tiles: 2
 
 second_wind:
   weapon: dagger

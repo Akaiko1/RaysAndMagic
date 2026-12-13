@@ -63,6 +63,10 @@ var spellWorldStyles = map[string]struct {
 	headroom       float64 // the shape rises this share of ry above its frame's top
 	outlivesTarget bool    // stays at the cast contact after a lethal hit
 	seconds        float64 // lifetime; 0 is spellWorldVisualSeconds
+	// front paces a ground front (lore_fronts.kageinc reads it too): the
+	// nova's and the wave's travel per lifetime, the strip's seam delay
+	// across its length.
+	front float64
 }{
 	"glacier":        {mechanic: string(config.MechanicFrozenGround), material: actorSpellNone},
 	"sun_pyre":       {mechanic: string(config.MechanicDestroyUndead), material: actorSpellNone, outlivesTarget: true},
@@ -79,9 +83,9 @@ var spellWorldStyles = map[string]struct {
 	"golden_claws":   {technique: config.TechniqueSingleHit, material: actorSpellClaws, rx: .53, ry: .55, seconds: .70, outlivesTarget: true},
 	"storm_fork":     {technique: config.TechniqueSingleHit, material: actorSpellStorm, rx: .51, ry: .50, headroom: 2.4, seconds: .68, outlivesTarget: true},
 	"tidal_ward":     {technique: config.TechniqueWard, material: actorSpellWard, seconds: 1.17},
-	"magma_lane":     {technique: config.TechniqueLane, material: actorSpellNone, surface: worldLoreStrip, seconds: 1.05},
-	"fire_tide":      {technique: config.TechniqueNova, material: actorSpellNone, surface: worldLoreBurst, seconds: .83},
-	"tidal_crest":    {technique: config.TechniqueCone, material: actorSpellNone, surface: worldLoreWave, seconds: 1.12},
+	"magma_lane":     {technique: config.TechniqueLane, material: actorSpellNone, surface: worldLoreStrip, seconds: 1.05, front: .26},
+	"fire_tide":      {technique: config.TechniqueNova, material: actorSpellNone, surface: worldLoreBurst, seconds: .83, front: 1.85},
+	"tidal_crest":    {technique: config.TechniqueCone, material: actorSpellNone, surface: worldLoreWave, seconds: 1.12, front: 1.48},
 }
 
 // spellWorldSeconds is how long a flourish of this kind lasts.
@@ -92,10 +96,25 @@ func spellWorldSeconds(kind string) float64 {
 	return spellWorldVisualSeconds
 }
 
+// visualProgress is how far flourish v is through its lifetime: [0, 1) while
+// it plays.
+func (g *MMGame) visualProgress(v spellWorldVisual) float64 {
+	return float64(g.frameCount-v.born) / float64(g.config.GetTPS()) / spellWorldSeconds(v.kind)
+}
+
+// visualPlays: t is a progress inside the flourish's lifetime.
+func visualPlays(t float64) bool { return t >= 0 && t < 1 }
+
+// actorVisual is a flourish of kind on monster m, from where m stands now.
+func (g *MMGame) actorVisual(kind string, m *monster.Monster3D) spellWorldVisual {
+	x, y := g.combat.monsterVisualPos(m)
+	return spellWorldVisual{kind: kind, world: g.world, target: m, born: g.frameCount, originX: x, originY: y, anchor: visualAnchorFor(m)}
+}
+
 func (g *MMGame) expireSpellWorldVisuals() {
 	dst := g.spellWorldVisuals[:0]
 	for _, v := range g.spellWorldVisuals {
-		if v.world == g.world && g.frameCount >= v.born && float64(g.frameCount-v.born)/float64(g.config.GetTPS()) < spellWorldSeconds(v.kind) && (v.target == nil || v.target.IsAlive() || spellWorldStyles[v.kind].outlivesTarget) {
+		if v.world == g.world && visualPlays(g.visualProgress(v)) && (v.target == nil || v.target.IsAlive() || spellWorldStyles[v.kind].outlivesTarget) {
 			dst = append(dst, v)
 		}
 	}
@@ -116,8 +135,7 @@ func (g *MMGame) startMonsterSpellVisual(def spells.SpellDefinition, m *monster.
 			return
 		}
 	}
-	x, y := g.combat.monsterVisualPos(m)
-	g.spellWorldVisuals = append(g.spellWorldVisuals, spellWorldVisual{kind: a.Graphics.WorldFx, world: g.world, target: m, born: g.frameCount, originX: x, originY: y, anchor: visualAnchorFor(m)})
+	g.spellWorldVisuals = append(g.spellWorldVisuals, g.actorVisual(a.Graphics.WorldFx, m))
 }
 
 func (r *Renderer) spellWorldBuilder(x, y, alpha float64) *worldModelBuilder {
@@ -245,9 +263,9 @@ func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRen
 
 func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, cy, rx, ry, depth float64) {
 	style := spellWorldStyles[v.kind]
-	t := float64(r.game.frameCount-v.born) / float64(r.game.config.GetTPS()) / spellWorldSeconds(v.kind)
+	t := r.game.visualProgress(v)
 	m := &r.actorSpell
-	if t < 0 || t >= 1 || rx <= 0 || ry <= 0 || compileShader(&m.shader, "actor_spell.kage") != nil {
+	if !visualPlays(t) || rx <= 0 || ry <= 0 || compileShader(&m.shader, "actor_spell.kage") != nil {
 		return
 	}
 	seed := float32(0)
@@ -288,8 +306,8 @@ func (r *Renderer) collectSolarFlares() {
 		if v.kind != worldSolarFlare || v.world != r.game.world {
 			continue
 		}
-		t := float64(r.game.frameCount-v.born) / float64(r.game.config.GetTPS()) / spellWorldSeconds(v.kind)
-		if t < 0 || t >= 1 {
+		t := r.game.visualProgress(v)
+		if !visualPlays(t) {
 			continue
 		}
 		// The exact campfire volume/material, at the weapon's authored scale.

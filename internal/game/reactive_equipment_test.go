@@ -118,7 +118,7 @@ func TestReactiveCardsAndShellThroughCombat(t *testing.T) {
 				ch.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML(key)
 				hit := func() {
 					if ranged {
-						shot := &Arrow{ID: "reactive", Active: true, LifeTime: 60, Owner: ProjectileOwnerPlayer, Attacker: ch, BowKey: key, Damage: 100, DamageType: "physical"}
+						shot := &Arrow{ID: "reactive", Active: true, LifeTime: 60, Owner: ProjectileOwnerPlayer, Attacker: ch, HeroBlow: true, BowKey: key, Damage: 100, DamageType: "physical"}
 						g.combat.applyProjectileDamage(shot, m, shot.ID)
 					} else {
 						g.combat.ApplyDamageToMonster(m, 100, testWeapon(def.Name), false)
@@ -386,8 +386,8 @@ func TestDuskneedleCountsTheDark(t *testing.T) {
 	ch := character.CreateCharacter("Mara", character.ClassSniper, cs.game.config)
 	ch.Accuracy = 60 // a stat term the multiplier must leave alone
 	cs.game.dayNightOutdoor, cs.game.dayNightIsNight = true, false
-	_, _, lightDusk := cs.CalculateWeaponDamage(dusk, ch)
-	_, _, lightPlain := cs.CalculateWeaponDamage(plain, ch)
+	lightDusk := cs.CalculateWeaponDamage(dusk, ch)
+	lightPlain := cs.CalculateWeaponDamage(plain, ch)
 	for _, tc := range []struct {
 		name                 string
 		openSky, night, dark bool
@@ -402,11 +402,11 @@ func TestDuskneedleCountsTheDark(t *testing.T) {
 			if tc.dark {
 				mult = def.NightBaseDamageMultiplier
 			}
-			_, _, attack := cs.CalculateWeaponDamage(dusk, ch)
+			attack := cs.CalculateWeaponDamage(dusk, ch)
 			if attack-lightDusk != def.Damage*(mult-1) {
 				t.Fatalf("attack %d against %d in daylight, want +%d", attack, lightDusk, def.Damage*(mult-1))
 			}
-			if _, _, p := cs.CalculateWeaponDamage(plain, ch); p != lightPlain {
+			if p := cs.CalculateWeaponDamage(plain, ch); p != lightPlain {
 				t.Fatalf("plain bow moved: %d -> %d", lightPlain, p)
 			}
 			base := fmt.Sprintf("Base: %d", def.Damage*mult)
@@ -425,28 +425,42 @@ func TestDuskneedleCountsTheDark(t *testing.T) {
 	}
 }
 
+// Dodge charges ride only a hero's own direct shot: its primary hit spends
+// them, a later leg of the shot and a card's bonus bolt neither spend nor use
+// them.
 func TestArrowContinuationDoesNotSpendFreshDodgeCharges(t *testing.T) {
-	for _, ricochet := range []bool{false, true} {
-		t.Run(fmt.Sprint(ricochet), func(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ricochet  bool
+		bonusBolt bool
+	}{{"pierce", false, false}, {"ricochet", true, false}, {"a card's bonus bolt", false, true}} {
+		t.Run(tc.name, func(t *testing.T) {
 			g, _, ch, tile := sniperFixture(t, false)
 			isolateTrueDamageMember(ch, 0)
 			g.cardSlots[0].key = "dusk_moth_card"
 			m, next := partyDamageTargets(g, tile)
 			key := "arbalest"
-			if ricochet {
+			if tc.ricochet {
 				key = "nest_arbalest"
 			}
 			def, _ := config.GetWeaponDefinition(key)
 			if def == nil {
 				t.Fatal("missing arbalest fixture")
 			}
-			shot := &Arrow{ID: "primary", Active: true, LifeTime: 60, Owner: ProjectileOwnerPlayer, Attacker: ch, BowKey: key, Damage: 100, DamageType: "physical", VelX: 10, PierceLeft: 1}
-			if ricochet {
+			shot := &Arrow{ID: "primary", Active: true, LifeTime: 60, Owner: ProjectileOwnerPlayer, Attacker: ch, HeroBlow: !tc.bonusBolt, BowKey: key, Damage: 100, DamageType: "physical", VelX: 10, PierceLeft: 1}
+			if tc.ricochet {
 				shot.PierceLeft = 0
 				shot.RicochetLeft = 1
 			}
 			ch.ReactiveCombat.DodgeCharges = 2
+			before := m.HitPoints
 			g.combat.applyProjectileDamage(shot, m, shot.ID)
+			if tc.bonusBolt {
+				if ch.ReactiveCombat.DodgeCharges != 2 || before-m.HitPoints != 100 {
+					t.Fatalf("a bonus bolt spent or used the charges: charges=%d damage=%d", ch.ReactiveCombat.DodgeCharges, before-m.HitPoints)
+				}
+				return
+			}
 			if ch.ReactiveCombat.DodgeCharges != 0 {
 				t.Fatal("primary failed to consume charges")
 			}
@@ -455,7 +469,7 @@ func TestArrowContinuationDoesNotSpendFreshDodgeCharges(t *testing.T) {
 			}
 			cont := g.arrows[0]
 			ch.ReactiveCombat.DodgeCharges = 2
-			before := next.HitPoints
+			before = next.HitPoints
 			g.combat.applyProjectileDamage(&cont, next, cont.ID)
 			if ch.ReactiveCombat.DodgeCharges != 2 || before-next.HitPoints != 100 {
 				t.Fatalf("continuation spent or used fresh charges: charges=%d damage=%d", ch.ReactiveCombat.DodgeCharges, before-next.HitPoints)

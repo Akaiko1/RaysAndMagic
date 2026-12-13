@@ -1181,11 +1181,18 @@ func (m *Monster3D) OutgoingDamage(parts damagecalc.Parts) damagecalc.Parts {
 	if m == nil {
 		return parts
 	}
+	return m.OutgoingDamageCut(parts, m.actionCutPct)
+}
+
+// OutgoingDamageCut is OutgoingDamage under the cut of an action taken
+// earlier (a trap that erupts after its sowing): the live Weaken, then cutPct
+// of the normal damage.
+func (m *Monster3D) OutgoingDamageCut(parts damagecalc.Parts, cutPct int) damagecalc.Parts {
 	if pct := m.ActiveWeakenPct(); pct > 0 {
 		parts = parts.Amplified(-pct)
 	}
-	if m.actionCutPct > 0 {
-		parts.Normal = parts.Normal * (100 - m.actionCutPct) / 100
+	if cutPct > 0 {
+		parts.Normal = parts.Normal * (100 - cutPct) / 100
 	}
 	return parts
 }
@@ -1193,6 +1200,9 @@ func (m *Monster3D) OutgoingDamage(parts damagecalc.Parts) damagecalc.Parts {
 // SetActionCut sets the percent of normal damage a prediction or Read the
 // Signs takes from the action this monster takes now; 0 when it ends.
 func (m *Monster3D) SetActionCut(pct int) { m.actionCutPct = pct }
+
+// ActionCut is the cut on the action this monster takes now.
+func (m *Monster3D) ActionCut() int { return m.actionCutPct }
 
 // ActiveWeakenPct includes the latched final TB turn for damage and visuals.
 func (m *Monster3D) ActiveWeakenPct() int {

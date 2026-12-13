@@ -129,8 +129,9 @@ func (g *MMGame) sowBossTrapField(m *monsterPkg.Monster3D) {
 		seen[key] = true
 		field = append(field, bossFireTrap{MapKey: g.mapKeyAtTile(tx, ty), TX: tx, TY: ty})
 	}
+	// An eruption is the sowing action's damage: it keeps that action's cut.
 	g.bossFireTraps = field
-	g.bossFireTrapsOwner = m.ID
+	g.bossFireTrapsOwner, g.bossFireTrapsCut = m.ID, m.ActionCut()
 	g.logCombatLine(logToneBad, uitext.Text("combat.seeds_the_ground_with", logSlot, logSlot), logMonsterName(m), logSchoolWord(monsterPkg.DamageFire.String(), "smouldering eggs"))
 }
 
@@ -143,7 +144,7 @@ func (g *MMGame) checkBossFireTraps() {
 	owner := g.monsterByID(g.bossFireTrapsOwner)
 	if owner == nil || !owner.IsAlive() {
 		g.bossFireTraps = nil
-		g.bossFireTrapsOwner = ""
+		g.bossFireTrapsOwner, g.bossFireTrapsCut = "", 0
 		return
 	}
 	ts := float64(g.config.GetTileSize())
@@ -168,9 +169,10 @@ func (g *MMGame) detonateBossFireTrap(owner *monsterPkg.Monster3D) {
 	g.logCombatLine(logToneBad, uitext.Text("combat.the_ground_erupts_in", logSlot), logSchoolWord(monsterPkg.DamageFire.String(), "brood-fire"))
 	g.CreateSpellHitEffect(g.camera.X, g.camera.Y, "fire", 26, 9, nil)
 	g.addScreenShake(3, 5)
-	// A trap carries its share of the owner's attack, not the owner's true_damage.
+	// A trap carries its share of the owner's attack, not the owner's
+	// true_damage, under the cut of the sowing.
 	hit := monsterCharacterHit{
-		Parts:      owner.OutgoingDamage(damagecalc.Parts{Normal: attackShare(owner, owner.Abilities.TrapVolley.DamagePercent)}),
+		Parts:      owner.OutgoingDamageCut(damagecalc.Parts{Normal: attackShare(owner, owner.Abilities.TrapVolley.DamagePercent)}, g.bossFireTrapsCut),
 		DamageType: monsterPkg.DamageFire.String(),
 		Hazard:     true,
 		NoRiders:   !owner.Abilities.TrapVolley.Riders.Carried(),

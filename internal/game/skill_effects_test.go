@@ -59,8 +59,8 @@ func TestArmsMaster_AddsWeaponDamage(t *testing.T) {
 	plain := character.CreateCharacter("A", character.ClassKnight, cs.game.config)
 	armed := character.CreateCharacter("B", character.ClassKnight, cs.game.config)
 	armed.Skills[character.SkillArmsMaster] = expertSkill()
-	_, _, base := cs.CalculateWeaponDamage(wpn, plain)
-	_, _, boosted := cs.CalculateWeaponDamage(wpn, armed)
+	base := cs.CalculateWeaponDamage(wpn, plain)
+	boosted := cs.CalculateWeaponDamage(wpn, armed)
 	if boosted-base != int(config.Skills().ArmsMaster.DamagePerTier) {
 		t.Errorf("ArmsMaster damage delta = %d, want %d", boosted-base, int(config.Skills().ArmsMaster.DamagePerTier))
 	}

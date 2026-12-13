@@ -300,7 +300,7 @@ func (p *MobPreview) ChampionTierSheets(monsterKey string) []ChampionTierSheet {
 			if off {
 				cooldown = cs.OffHandWeaponCooldownFrames(build)
 			}
-			_, _, damage := cs.CalculateWeaponDamage(weapon, build)
+			damage := cs.CalculateWeaponDamage(weapon, build)
 			crit := g.bossMechanicValue(m, "critical_chance", cs.CalculateWeaponCritChance(weapon, build))
 			sheet.Hands = append(sheet.Hands, ChampionHandSheet{Weapon: weapon, Damage: max(1, damage), CritChance: crit, CooldownFrames: cooldown})
 		}

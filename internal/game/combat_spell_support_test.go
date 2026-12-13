@@ -47,7 +47,7 @@ func TestPersonalSpellDamageSchoolReachesWeaponHits(t *testing.T) {
 						if critical {
 							wd.CritChance = 100
 						}
-						_, _, sourceDamage := g.combat.CalculateWeaponDamage(c.Equipment[items.SlotMainHand], c)
+						sourceDamage := g.combat.CalculateWeaponDamage(c.Equipment[items.SlotMainHand], c)
 						if critical {
 							sourceDamage *= 2
 						} else {
@@ -390,7 +390,7 @@ func TestAdvancedPersonalSpellsStackAndFollowWeaponAction(t *testing.T) {
 				t.Fatalf("Fate crit=%d, want base %d plus %d", got, baseCrit, fate.Mechanic.Power(0))
 			}
 			c.Luck = 10000 // Deterministic critical, including the aura's percentage.
-			_, _, sourceDamage := g.combat.CalculateWeaponDamage(weapon, c)
+			sourceDamage := g.combat.CalculateWeaponDamage(weapon, c)
 			wantAura := 2 * sourceDamage * aura.Mechanic.Power(0) / 100
 			m := mkTestMonster("Fire-only target", 10000)
 			m.ID, m.X, m.Y = "personal-spell-target", float64(g.config.GetTileSize()), 0

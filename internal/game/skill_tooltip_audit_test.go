@@ -59,14 +59,14 @@ func TestSkillTooltipAuditAllMechanics(t *testing.T) {
 		character.SkillFlowingStaff:        {"fills the staff to 1/2/3/4 charges", "25/50/75/100%", "a guaranteed critical", "remain until spent"},
 		character.SkillPathfinding:         {"5/10/15/20%", "Party RT movement speed", "Best capable active guide", "attack and cast while running"},
 		character.SkillJewelersEye:         {"Direct dagger hits ignore 10/15/20/25% of the foe's remaining Armor Class", "A hit of Ambush or Cutthroat also strips 20% of the survivor's armor for 6s"},
-		character.SkillCrosscut:            {"A dagger hit also deals 25/40/55/70% of a regular hit's damage", "nearest other foe within 1.5 tiles", "the Weaken of Cutthroat and the reopening of Feint"},
+		character.SkillCrosscut:            {"A dagger hit also deals 25/40/55/70% of a regular hit's damage", "nearest other foe within 2 tiles", "the Weaken of Cutthroat and the reopening of Feint"},
 		character.SkillSecondWind:          {"An ordinary dagger hit returns 1/1/2/2 SP", "returns the SP it cost, at most once per 3s", "Deathblow's refund"},
-		character.SkillBestiary:            {"Intellect +1/1.5/2/2.5 per known book page, starters included", "rounds down", "least-resisted element", "immunity keeps its own"},
+		character.SkillBestiary:            {"Intellect +1/1.5/2/2.5 per known book page, starters included", "rounds down", "least-resisted element", "a tie with its own element, or an immunity to it, keeps its own"},
 		character.SkillReadTheSigns:        {"5/8/11/14% less normal damage to the party", "only the stronger cut applies", "melt armor at 50% of their chance"},
 		character.SkillFieldInk:            {"Adds 15/25/35/45% of effective Intellect to staff attacks", "a staff hit on a surviving foe studies it with a free Field Study"},
 	}
 	cases[character.SkillKnifeWork] = []string{"Cutthroat: Needs no opening."}
-	cases[character.SkillFieldcraft] = []string{"Field Study also gives every other living hero Marginalia on the foe (charges: 1)."}
+	cases[character.SkillFieldcraft] = []string{"Field Study also gives every other living hero Marginalia, topping their charges up to 1."}
 	for _, s := range []character.SkillType{character.SkillSword, character.SkillDagger, character.SkillAxe, character.SkillSpear, character.SkillBow, character.SkillMace, character.SkillStaff, character.SkillMartialArts, character.SkillBlaster} {
 		cases[s] = []string{"0/3/6/9 true damage", "resistance applies", "+7% crit", "25% of normal damage still lands through Perfect Dodge"}
 	}

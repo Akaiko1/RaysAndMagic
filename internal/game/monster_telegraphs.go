@@ -279,12 +279,12 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 	if a.Kind == monster.TelegraphCharge {
 		g.moveTelegraphMonster(m, s.Direction, a.Range)
 	}
-	damage := attackShare(m, a.DamagePercent)
-	parts := m.OutgoingDamage(damagecalc.Parts{Normal: damage, True: m.TrueDamage})
+	// The party's share is cut inside its action (strikeTelegraphParty).
+	raw := damagecalc.Parts{Normal: attackShare(m, a.DamagePercent), True: m.TrueDamage}
 	if s.TargetID == "" && m.TargetsParty() {
 		px, py := g.GetPlayerTilePosition()
 		if slices.Contains(s.Tiles, [2]int{px, py}) && g.telegraphLOS(m, g.camera.X, g.camera.Y) {
-			if g.strikeTelegraphParty(m, a.Name, a.School.String(), parts, a.Riders.Carried()) {
+			if g.strikeTelegraphParty(m, a.Name, a.School.String(), raw, a.Riders.Carried()) {
 				switch {
 				case a.Kind.Hinders():
 					g.applyTelegraphHinder(a)
@@ -299,18 +299,17 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 				continue
 			}
 			g.combat.landMonsterOnMonster(m, foe, monsterOnMonsterHit{
-				packet:   singleMonsterDamagePacket(parts, a.School.String(), 0),
+				packet:   singleMonsterDamagePacket(m.OutgoingDamage(raw), a.School.String(), 0),
 				canDodge: true, kind: damageLogHit, evades: a.Name, riders: a.Riders.Carried(),
 			})
 			// The lane's control lands like on a hero: a dodge evades only
 			// the damage.
 			if foe.IsAlive() {
-				frames, rounds := config.EffectClock(a.DurationSeconds, g.config.GetTPS())
 				if a.Kind == monster.TelegraphSlow {
-					foe.ApplySlow(config.HinderPercent(), frames, rounds)
+					slowMonster(foe, config.HinderPercent(), a.DurationSeconds, g.config.GetTPS())
 				}
 				if a.Kind == monster.TelegraphRoot {
-					foe.Root.Refresh(frames, rounds)
+					foe.Root.Refresh(config.EffectClock(a.DurationSeconds, g.config.GetTPS()))
 				}
 			}
 		}
@@ -331,12 +330,13 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 // riders when the telegraph authors riders: true. A special is not a spell
 // (no absorption) nor a weapon shot (no ranged ward). False means the ward
 // blocked the whole impact, including its control rider; zero damage from
-// ordinary resistance or a dodge still permits control.
-func (g *MMGame) strikeTelegraphParty(source *monster.Monster3D, name, school string, parts damagecalc.Parts, riders bool) (unblocked bool) {
+// ordinary resistance or a dodge still permits control. raw is the
+// telegraph's damage before the source's Weaken and the action's cut.
+func (g *MMGame) strikeTelegraphParty(source *monster.Monster3D, name, school string, raw damagecalc.Parts, riders bool) (unblocked bool) {
 	cs := g.combat
-	hit := monsterCharacterHit{Parts: parts, DamageType: school, NoRiders: !riders}
 	unblocked = true
 	cs.monsterActionScope(source, nil, func() bool {
+		hit := monsterCharacterHit{Parts: source.OutgoingDamage(raw), DamageType: school, NoRiders: !riders}
 		cs.forEachDamageablePartyMember(func(_ int, c *character.MMCharacter) {
 			cs.monsterHitCharacter(source, c, name, hit)
 			unblocked = unblocked && !cs.magicWardBlockedEvent()

@@ -698,10 +698,12 @@ type MMGame struct {
 	// campTalk is the heroes' talk at rest (camp_talk.go), persisted whole.
 	campTalk     CampTalkState
 	campTalkSeen campTalkSeenIndex // campTalkSeenAt's index of campTalk.Seen
-	// bossFireTraps: the Brood Mother's armed fire-trap field (persisted) and
-	// the collision ID of the boss that sowed it. See boss_fire_traps.go.
+	// bossFireTraps: the Brood Mother's armed fire-trap field (persisted),
+	// the collision ID of the boss that sowed it and the cut its sowing took
+	// (Prediction, Read the Signs). See boss_fire_traps.go.
 	bossFireTraps      []bossFireTrap
 	bossFireTrapsOwner string
+	bossFireTrapsCut   int
 	// pendingQuestSpawns: quest spawns deferred to the frame boundary (never
 	// mid-attack), each pinned to its TARGET world - a map switch between the
 	// queue and the flush must not teleport the boss to the destination map.

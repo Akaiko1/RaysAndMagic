@@ -183,5 +183,5 @@ func (g *MMGame) restoreSavedEffectPresentation(wm *world.WorldManager, save *Ga
 	// The Brood Mother's armed field is combat state, independent of quests.
 	// Positions live here; her cadence cooldowns live in MonsterSave.
 	g.bossFireTraps = restoreBossFireTraps(save.BossFireTraps, save.MapKey, wm)
-	g.bossFireTrapsOwner = save.BossFireTrapsOwner
+	g.bossFireTrapsOwner, g.bossFireTrapsCut = save.BossFireTrapsOwner, save.BossFireTrapsCut
 }

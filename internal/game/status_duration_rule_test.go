@@ -57,7 +57,7 @@ func TestStatusSourcesLastTheSameSpanInBothModes(t *testing.T) {
 			attacker.Abilities.Stun = monsterPkg.TimedStatusAbility{Chance: sure(a.Stun.Chance), Seconds: a.Stun.Seconds}
 			attacker.Abilities.MeltArmor.Chance = sure(a.MeltArmor.Chance)
 			hero := probeHero(cs)
-			cs.applyMonsterHitRiders(attacker, "", heroHitTarget{cs, hero}, true)
+			cs.applyMonsterHitRiders(attacker, "", heroHitTarget{cs: cs, hero: hero}, true)
 			target := mkTestMonster("Target", 100000)
 			cs.applyMonsterHitRiders(attacker, "", monsterHitTarget{cs, attacker, target}, true)
 			if a.Stun.Chance > 0 {
@@ -84,7 +84,7 @@ func TestStatusSourcesLastTheSameSpanInBothModes(t *testing.T) {
 			config.GlobalSpells.Spells[def.ProjectileSpell] = &forced
 			t.Cleanup(func() { config.GlobalSpells.Spells[def.ProjectileSpell] = spell })
 			hero := probeHero(cs)
-			cs.applyMonsterHitRiders(&monsterPkg.Monster3D{ID: key, Name: def.Name}, def.ProjectileSpell, heroHitTarget{cs, hero}, false)
+			cs.applyMonsterHitRiders(&monsterPkg.Monster3D{ID: key, Name: def.Name}, def.ProjectileSpell, heroHitTarget{cs: cs, hero: hero}, false)
 			config.GlobalSpells.Spells[def.ProjectileSpell] = spell
 			expect(t, cs, key+" "+def.ProjectileSpell+" stun", landed{hero.Stun.Frames, hero.Stun.Turns}, spell.StunDurationSeconds)
 		}
