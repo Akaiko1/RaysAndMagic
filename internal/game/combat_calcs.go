@@ -2,7 +2,6 @@ package game
 
 import (
 	"math"
-	"slices"
 	"strings"
 
 	"ugataima/internal/character"
@@ -323,10 +322,10 @@ func (g *MMGame) livingPartyHero(char *character.MMCharacter) bool {
 
 // partyIndex is char's slot in the party, or -1 when it is not a member.
 func (g *MMGame) partyIndex(char *character.MMCharacter) int {
-	if g == nil || g.party == nil || char == nil {
+	if g == nil {
 		return -1
 	}
-	return slices.Index(g.party.Members, char)
+	return g.party.Index(char)
 }
 
 func (g *MMGame) isPartyMember(char *character.MMCharacter) bool { return g.partyIndex(char) >= 0 }

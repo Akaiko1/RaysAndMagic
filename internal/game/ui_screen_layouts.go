@@ -38,6 +38,8 @@ type menuTabSpec struct {
 	key   ebiten.Key
 }
 
+// tabbedMenuTabs lists the hub tabs in MenuTab order, so tabbedMenuTabs[tab]
+// is tab's spec.
 var tabbedMenuTabs = []menuTabSpec{
 	{TabInventory, func() string { return uitext.Text("ui.tab_inventory") }, ebiten.KeyI},
 	{TabCharacters, func() string { return uitext.Text("ui.tab_characters") }, ebiten.KeyP},
@@ -45,6 +47,10 @@ var tabbedMenuTabs = []menuTabSpec{
 	{TabQuests, func() string { return uitext.Text("ui.tab_quests") }, ebiten.KeyJ},
 	{TabCards, func() string { return uitext.Text("ui.tab_cards") }, ebiten.KeyK},
 }
+
+// tabHotkeyOrder is the order the hub hotkeys dispatch in. Keys pressed in one
+// frame toggle in turn, so the last of them decides the tab.
+var tabHotkeyOrder = [...]MenuTab{TabSpellbook, TabInventory, TabCharacters, TabQuests, TabCards}
 
 // worldMapKey opens the world map and closes it again.
 const worldMapKey = ebiten.KeyN

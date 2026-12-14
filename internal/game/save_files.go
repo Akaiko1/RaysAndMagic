@@ -34,7 +34,7 @@ func saveRowFileName(row int) string {
 	case quicksaveRow:
 		return quicksaveFile
 	}
-	return fmt.Sprintf("save%d.json", row-firstManualRow+1)
+	return fmt.Sprintf("save%d.json", manualSlotNumber(row))
 }
 
 // saveRowPath maps a global save-row index to its file.

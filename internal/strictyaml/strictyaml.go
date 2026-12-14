@@ -18,21 +18,36 @@ import (
 )
 
 // Decode reads one YAML document into out. An empty input decodes to the zero
-// value.
+// value. A fractional number written for an integer field fails the load:
+// yaml.v3 alone would truncate 2.5 to 2.
 func Decode(data []byte, out any) error {
+	_, err := decode(data, out)
+	return err
+}
+
+// decode is Decode returning the document's root node for further checks.
+func decode(data []byte, out any) (*yaml.Node, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(out); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return fmt.Errorf("expected one YAML document")
+		return nil, fmt.Errorf("expected one YAML document")
 	}
-	return nil
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	var root *yaml.Node
+	if len(doc.Content) > 0 {
+		root = doc.Content[0]
+	}
+	return root, wholeNumbers("", reflect.TypeOf(out), root)
 }
 
 // DecodeComplete is Decode for a settings file that sets every key its struct
@@ -42,21 +57,19 @@ func Decode(data []byte, out any) error {
 // are walked; map and list entries are data with their own checks, and a type
 // with its own UnmarshalYAML owns its shape.
 func DecodeComplete(data []byte, out any) error {
-	if err := Decode(data, out); err != nil {
+	root, err := decode(data, out)
+	if err != nil {
 		return err
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return err
-	}
-	var root *yaml.Node
-	if len(doc.Content) > 0 {
-		root = doc.Content[0]
 	}
 	return requireKeys("", reflect.TypeOf(out), root)
 }
 
-var unmarshalerType = reflect.TypeFor[yaml.Unmarshaler]()
+var (
+	unmarshalerType = reflect.TypeFor[yaml.Unmarshaler]()
+	nodeType        = reflect.TypeFor[yaml.Node]()
+	anyType         = reflect.TypeFor[any]()
+	stringType      = reflect.TypeFor[string]()
+)
 
 func requireKeys(path string, t reflect.Type, node *yaml.Node) error {
 	for t.Kind() == reflect.Pointer {
@@ -65,28 +78,20 @@ func requireKeys(path string, t reflect.Type, node *yaml.Node) error {
 	if t.Kind() != reflect.Struct || reflect.PointerTo(t).Implements(unmarshalerType) {
 		return nil
 	}
-	keys := map[string]*yaml.Node{}
-	mappingKeys(node, keys)
+	keys := mappingKeys(node)
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		name, rest, _ := strings.Cut(f.Tag.Get("yaml"), ",")
-		if !f.IsExported() || name == "-" {
+		name, opts, read := fieldKey(f)
+		if !read {
 			continue
 		}
-		opts := strings.Split(rest, ",")
 		if slices.Contains(opts, "inline") {
 			if err := requireKeys(path, f.Type, node); err != nil {
 				return err
 			}
 			continue
 		}
-		if name == "" {
-			name = strings.ToLower(f.Name)
-		}
-		key := name
-		if path != "" {
-			key = path + "." + name
-		}
+		key := joinPath(path, name)
 		value, ok := keys[name]
 		if !ok || isNull(value) {
 			if slices.Contains(opts, "omitempty") {
@@ -104,43 +109,212 @@ func requireKeys(path string, t reflect.Type, node *yaml.Node) error {
 	return nil
 }
 
-func isNull(n *yaml.Node) bool {
-	for n != nil && n.Kind == yaml.AliasNode {
-		n = n.Alias
+// fieldKey is the mapping key yaml.v3 reads a struct field from, with its
+// tag options; read is false for a field yaml never fills.
+func fieldKey(f reflect.StructField) (name string, opts []string, read bool) {
+	name, rest, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+	if !f.IsExported() || name == "-" {
+		return "", nil, false
 	}
-	return n == nil || n.Kind == yaml.ScalarNode && n.Tag == "!!null"
+	if name == "" {
+		name = strings.ToLower(f.Name)
+	}
+	return name, strings.Split(rest, ","), true
 }
 
-// mappingKeys adds the keys a mapping sets, merged ones ("<<") included: a
-// key written in the mapping wins over a merged one, an earlier merge source
-// over a later one.
-func mappingKeys(node *yaml.Node, keys map[string]*yaml.Node) {
-	for node != nil && node.Kind == yaml.AliasNode {
-		node = node.Alias
+func joinPath(path, key string) string {
+	if path == "" {
+		return key
 	}
-	if node == nil || node.Kind != yaml.MappingNode {
-		return
+	return path + "." + key
+}
+
+// wholeNumbers fails a fractional number written for an integer field, by
+// line and path. A type with its own UnmarshalYAML, or a raw yaml.Node, is
+// checked when it is decoded through DecodeNode.
+func wholeNumbers(path string, t reflect.Type, node *yaml.Node) error {
+	node = resolveAlias(node)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
 	}
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		key, value := node.Content[i].Value, node.Content[i+1]
-		if key != "<<" {
-			keys[key] = value
-			continue
+	if node == nil || t == nil || t == nodeType || reflect.PointerTo(t).Implements(unmarshalerType) {
+		return nil
+	}
+	switch t.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!float" && !isWhole(node.Value) {
+			if path == "" {
+				path = "document"
+			}
+			return &yaml.TypeError{Errors: []string{
+				fmt.Sprintf("line %d: %s: %s is not a whole number", node.Line, path, node.Value)}}
 		}
-		sources := []*yaml.Node{value}
-		if value.Kind == yaml.SequenceNode {
-			sources = value.Content
+	case reflect.Struct:
+		keys := mappingKeys(node)
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			name, opts, read := fieldKey(f)
+			if !read {
+				continue
+			}
+			var err error
+			if slices.Contains(opts, "inline") {
+				err = wholeNumbers(path, f.Type, node)
+			} else if value, ok := keys[name]; ok {
+				err = wholeNumbers(joinPath(path, name), f.Type, value)
+			}
+			if err != nil {
+				return err
+			}
 		}
-		for _, source := range sources {
-			merged := map[string]*yaml.Node{}
-			mappingKeys(source, merged)
-			for k, v := range merged {
-				if _, set := keys[k]; !set {
-					keys[k] = v
-				}
+	case reflect.Map:
+		for _, pair := range mappingPairs(node, t.Key()) {
+			key, value := pair[0], pair[1]
+			if err := wholeNumbers(path, t.Key(), key); err != nil {
+				return err
+			}
+			if err := wholeNumbers(joinPath(path, key.Value), t.Elem(), value); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		if node.Kind != yaml.SequenceNode {
+			return nil
+		}
+		for i, item := range node.Content {
+			if err := wholeNumbers(fmt.Sprintf("%s[%d]", path, i), t.Elem(), item); err != nil {
+				return err
 			}
 		}
 	}
+	return nil
+}
+
+// isWhole reports whether a YAML decimal names an integer exactly, read from
+// its digits: 2.0 and 1.5e1 are whole; 2.5, 15e-1 and 2.0000000000000001 are
+// not (a float64 would round the last one to 2). .inf and .nan are not.
+func isWhole(value string) bool {
+	mantissa, exp := strings.TrimLeft(strings.ReplaceAll(value, "_", ""), "+-"), 0
+	if i := strings.IndexAny(mantissa, "eE"); i >= 0 {
+		e, err := strconv.Atoi(mantissa[i+1:])
+		if err != nil {
+			return false
+		}
+		mantissa, exp = mantissa[:i], e
+	}
+	whole, frac, _ := strings.Cut(mantissa, ".")
+	all := whole + frac
+	if all == "" || strings.Trim(all, "0123456789") != "" {
+		return false
+	}
+	digits := strings.TrimRight(all, "0")
+	return digits == "" || exp >= len(digits)-len(whole)
+}
+
+func isNull(n *yaml.Node) bool {
+	n = resolveAlias(n)
+	return n == nil || n.Kind == yaml.ScalarNode && n.Tag == "!!null"
+}
+
+// mappingPairs is the key and value nodes a mapping sets as yaml.v3 decodes
+// it into a map with key type kt (string for a struct), aliases resolved: the
+// mapping's own keys, then each merge ("<<") source's keys no earlier key
+// set, a source's nested merges after its own keys. Like yaml.v3, it tells an
+// own key by its inferred value and a merged key by its value as kt, so a
+// local 1.0 does not hide a merged 1 in a map[int].
+func mappingPairs(node *yaml.Node, kt reflect.Type) [][2]*yaml.Node {
+	pairs, merges := splitMapping(node)
+	if len(merges) == 0 {
+		return pairs
+	}
+	seen := map[string]bool{}
+	for _, p := range pairs {
+		seen[keyID(p[0], anyType)] = true
+	}
+	var add func(source *yaml.Node)
+	add = func(source *yaml.Node) {
+		own, nested := splitMapping(source)
+		for _, p := range own {
+			if id := keyID(p[0], kt); !seen[id] {
+				seen[id] = true
+				pairs = append(pairs, p)
+			}
+		}
+		for _, m := range nested {
+			mergeSources(m, add)
+		}
+	}
+	for _, m := range merges {
+		mergeSources(m, add)
+	}
+	return pairs
+}
+
+// splitMapping is a mapping's own key and value nodes and its merge values.
+func splitMapping(node *yaml.Node) (own [][2]*yaml.Node, merges []*yaml.Node) {
+	node = resolveAlias(node)
+	if node == nil || node.Kind != yaml.MappingNode {
+		return nil, nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if isMergeKey(key) {
+			merges = append(merges, value)
+		} else if key = resolveAlias(key); key != nil {
+			own = append(own, [2]*yaml.Node{key, value})
+		}
+	}
+	return own, merges
+}
+
+// isMergeKey is yaml.v3's merge-key test (decode.go isMerge): a "<<" scalar,
+// untagged or tagged !!merge. An alias, a quoted "<<" (tagged !!str) or
+// "!!merge hp" is an ordinary key.
+func isMergeKey(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Value == "<<" && (n.Tag == "" || n.Tag == "!" || n.ShortTag() == "!!merge")
+}
+
+// mergeSources calls add for each mapping a merge value names, in order.
+func mergeSources(value *yaml.Node, add func(*yaml.Node)) {
+	value = resolveAlias(value)
+	if value != nil && value.Kind == yaml.SequenceNode {
+		for _, source := range value.Content {
+			add(resolveAlias(source))
+		}
+		return
+	}
+	add(value)
+}
+
+// keyID is a key node decoded as t, told apart by type and value.
+func keyID(n *yaml.Node, t reflect.Type) string {
+	v := reflect.New(t)
+	if n.Decode(v.Interface()) != nil {
+		return "\x00" + n.Value
+	}
+	return fmt.Sprintf("%T %#v", v.Elem().Interface(), v.Elem().Interface())
+}
+
+// mappingKeys is mappingPairs by field name, the key decoded as a string as
+// yaml.v3 reads struct fields (a tagged key such as !!binary included).
+func mappingKeys(node *yaml.Node) map[string]*yaml.Node {
+	keys := map[string]*yaml.Node{}
+	for _, pair := range mappingPairs(node, stringType) {
+		name := pair[0].Value
+		if pair[0].ShortTag() != "!!str" && pair[0].Decode(&name) != nil {
+			name = pair[0].Value
+		}
+		keys[name] = pair[1]
+	}
+	return keys
+}
+
+func resolveAlias(n *yaml.Node) *yaml.Node {
+	for n != nil && n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	return n
 }
 
 // DecodeNode is Decode for a node a custom UnmarshalYAML holds: yaml.v3 drops

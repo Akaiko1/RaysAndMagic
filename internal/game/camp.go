@@ -31,8 +31,9 @@ func (g *MMGame) restParty() {
 }
 
 // TryCamp spends the camp's food (balance.yaml camp) to rest in the field
-// (full HP/SP), refused while a living monster prowls within its radius or
-// when the larder is short. Returns the message to show and whether it worked.
+// (full HP/SP), refused by safeToPrepare (a monster pressing the party, or a
+// hostile body within the camp radius) or when the larder is short. Returns
+// the message to show and whether it worked.
 func (g *MMGame) TryCamp() (string, bool) {
 	if reason := g.campBlocked(); reason != "" {
 		return reason, false
@@ -89,7 +90,7 @@ func brewActivity() fieldActivity {
 // field suitable for either.
 func (g *MMGame) safeToPrepare(activity fieldActivity) (string, bool) {
 	if g.world == nil || g.camera == nil || g.config == nil {
-		return "The field is not ready.", false
+		return uitext.Text("ui.field_not_ready"), false
 	}
 	// No resting mid-combat: a combatant pressing the party itself - a pursuer
 	// kited beyond the radius or a ranged monster shooting from outside it -

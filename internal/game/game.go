@@ -1361,18 +1361,23 @@ func (g *MMGame) npcIsWall(npc *character.NPC) bool {
 	return g.config.Graphics.Standee.Enabled && npcRenderCatOf(npc) == catWall
 }
 
+// npcFocusReachTiles is how near a centred NPC takes Space focus: the
+// party's own and adjacent tiles, diagonals included.
+const npcFocusReachTiles = 1.6
+
 // updateFocusedNPC recomputes the Space-to-interact target once per tick:
-// the nearest NPC the party stands next to (within ~1 adjacent tile, diagonals
-// included) that is roughly centred on screen. Cached so input and the HUD
-// hint agree, and so the hint never reads a screen-shake-displaced camera.
-// Nothing takes focus mid-combat - Space stays an attack while enemies engage.
+// the nearest NPC the party stands next to (npcFocusReachTiles, never past
+// the interaction reach) that is roughly centred on screen. Cached so input
+// and the HUD hint agree, and so the hint never reads a screen-shake-displaced
+// camera. Nothing takes focus mid-combat - Space stays an attack while
+// enemies engage.
 func (g *MMGame) updateFocusedNPC() {
 	g.focusedNPC = nil
 	currentWorld := g.GetCurrentWorld()
 	if currentWorld == nil || g.renderHelper == nil || g.interactionBlockedByCombat() {
 		return
 	}
-	maxDist := float64(g.config.GetTileSize()) * 1.6 // own + adjacent tile, diagonal-safe
+	maxDist := min(g.config.GetTileSize()*npcFocusReachTiles, g.config.InteractionDistance())
 	halfW := float64(g.worldWidth()) / 2
 	band := halfW * 0.4 // "roughly centred": middle 40% of the screen
 	bestDist := maxDist
@@ -2932,11 +2937,14 @@ func (g *MMGame) actionCapable(idx int, kind rtActionKind) bool {
 		if spell.Type == items.ItemThrowable {
 			return g.flaskReady(m, spell.Flask)
 		}
+		// A held key repeats only a cast that goes through (a fresh press
+		// still says why it does not).
 		if g.heldActionRepeat && g.combat != nil {
-			if def, err := spells.GetSpellDefinitionByID(spells.SpellID(spell.SpellEffect)); err == nil {
-				if open, _ := g.combat.castPicker(def); open != nil {
-					return false
-				}
+			if refused, isSpell := g.combat.slottedCastRefused(m, spell); isSpell {
+				return !refused
+			}
+			if spell.Type == items.ItemTrap {
+				return g.combat.quickTrapAvailable(m, true)
 			}
 		}
 		return m.SpellPoints >= m.MeditatedSPCost(slottedSPCost(spell))

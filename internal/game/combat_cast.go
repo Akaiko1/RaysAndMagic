@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"math/rand"
 	uitext "ugataima/assets/text"
 
@@ -52,9 +51,9 @@ func (cs *CombatSystem) spellWorldRefusal(def spells.SpellDefinition) (refused b
 	case cs.partyEntombed():
 		return true, ""
 	case def.OutdoorOnly && !cs.game.currentMapHasOpenSky():
-		return true, fmt.Sprintf("%s needs the open sky.", def.Name)
+		return true, uitext.Text("spell.needs_open_sky", def.Name)
 	case def.TownPortal && len(cs.game.townPortalRows()) == 0:
-		return true, "The portal finds no destination it knows - visit a tavern, town, or major landmark first."
+		return true, uitext.Text("town_portal.no_destination")
 	}
 	return false, ""
 }
@@ -68,8 +67,7 @@ func (cs *CombatSystem) spellEffectRefusal(req spellCastRequest) (refused bool, 
 	if m := req.Definition.Mechanic; m != nil {
 		switch {
 		case m.Kind == config.MechanicHaste && !g.partyNeedsHaste(),
-			(m.Kind == config.MechanicPurify || m.Kind == config.MechanicDispelMagic) &&
-				!g.partyNeedsPurify() && (m.Kind != config.MechanicDispelMagic || !g.hostileMagicNearby(m.RadiusTiles)):
+			(m.Kind == config.MechanicPurify || m.Kind == config.MechanicDispelMagic) && !g.cleanseHelps(m):
 			return true, uitext.Text("technique.refusal_no_benefit")
 		case m.TargetsAlly() && (cs.spellTarget == nil || !cs.spellTarget.IsLiving()),
 			m.Kind == config.MechanicIdentifyMonster && !g.canIdentifyMonster(g.identifyConfirming, req.Definition):
@@ -107,44 +105,46 @@ func (cs *CombatSystem) castPicker(def spells.SpellDefinition) (open func(), pen
 	return nil, false
 }
 
+// castRefusal is why executeSpellCast turns req down before paying (message
+// "" when it says nothing). picker, when set, is the target picker the cast
+// waits for: the destination is chosen first, nothing is paid until then.
+// Pure: the caller shows the message and opens the picker.
+func (cs *CombatSystem) castRefusal(req spellCastRequest) (refused bool, message string, picker func()) {
+	caster, def := req.Caster, req.Definition
+	switch {
+	case caster == nil || req.Cost < 0,
+		(req.PlayerInitiated || req.ActionProcs) && !caster.CanUseCombatAction():
+		return true, "", nil
+	case req.PlayerInitiated && !characterKnowsSpellByID(caster, req.ID):
+		return true, uitext.Text("combat.has_not_learned", caster.Name, def.Name), nil
+	case !caster.SpellState.Reuse.Ready(string(req.ID)):
+		if req.Automatic {
+			return true, "", nil
+		}
+		return true, uitext.Text("spell.reuse_not_ready", def.Name), nil
+	case caster.SpellPoints < req.Cost:
+		return true, uitext.Text("combat.s_spell_fizzles_not_enough_sp", caster.Name, caster.SpellPoints, req.Cost), nil
+	}
+	if refused, message := cs.spellWorldRefusal(def); refused {
+		return true, message, nil
+	}
+	if open, pending := cs.castPicker(def); open != nil && pending && req.PlayerInitiated {
+		return true, "", open
+	}
+	refused, message = cs.spellEffectRefusal(req)
+	return refused, message, nil
+}
+
 // executeSpellCast owns eligibility and payment for both generic and targeted
 // healing casts. Effects never infer payment from a definition or an SP delta.
 func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spellCastOutcome) spellCastOutcome {
 	caster, def := req.Caster, req.Definition
-	if caster == nil || req.Cost < 0 {
-		return castRejected
-	}
-	if (req.PlayerInitiated || req.ActionProcs) && !caster.CanUseCombatAction() {
-		return castRejected
-	}
-	if req.PlayerInitiated && !characterKnowsSpellByID(caster, req.ID) {
-		cs.game.AddCombatMessage(uitext.Text("combat.has_not_learned", caster.Name, def.Name))
-		return castRejected
-	}
-	if !caster.SpellState.Reuse.Ready(string(req.ID)) {
-		if !req.Automatic {
-			cs.game.AddCombatMessage(uitext.Text("spell.reuse_not_ready", def.Name))
-		}
-		return castRejected
-	}
-	if caster.SpellPoints < req.Cost {
-		cs.game.AddCombatMessage(uitext.Text("combat.s_spell_fizzles_not_enough_sp", caster.Name, caster.SpellPoints, req.Cost))
-		return castRejected
-	}
-	if refused, message := cs.spellWorldRefusal(def); refused {
-		if message != "" {
-			cs.game.AddCombatMessage(message)
-		}
-		return castRejected
-	}
-	// The destination is chosen first; nothing is paid until one is confirmed.
 	g := cs.game
-	if open, pending := cs.castPicker(def); open != nil && pending && req.PlayerInitiated {
-		g.openCastPicker(caster, req.ID)
-		open()
-		return castRejected
-	}
-	if refused, message := cs.spellEffectRefusal(req); refused {
+	if refused, message, picker := cs.castRefusal(req); refused {
+		if picker != nil {
+			g.openCastPicker(caster, req.ID)
+			picker()
+		}
 		if message != "" {
 			g.AddCombatMessage(message)
 		}

@@ -13,21 +13,23 @@ import (
 
 // Save archive: a sibling folder of the save slots holding saves parked by the
 // editor's Saves page. Archived files keep the GameSave format but live outside
-// the save%d.json / autosave.json naming, so the game's slot menus never see
-// them; restoring is a rename back into a free slot file.
+// the save%d.json / autosave.json / quicksave.json naming, so the game's slot
+// menus never see them; restoring is a rename back into a free slot file.
 
 const archiveDirName = "archive"
 
 // ArchiveDirPath is the on-disk folder holding archived saves.
 func ArchiveDirPath() string { return storage.AppSavePath(archiveDirName) }
 
-// SaveRowsTotal is the number of save-menu rows (autosave row 0 + manual slots).
+// SaveRowsTotal is the number of save-menu rows (Autosave, Quicksave and the
+// manual slots).
 func SaveRowsTotal() int { return saveRowCount }
 
 // SaveRowFilePath is the save file backing a global save-row index.
 func SaveRowFilePath(row int) string { return saveRowPath(row) }
 
-// SaveRowDisplayName is the slot's display name ("Autosave" or "Slot N").
+// SaveRowDisplayName is the slot's display name ("Autosave", "Quicksave" or
+// "Slot N").
 func SaveRowDisplayName(row int) string { return saveRowLabel(row) }
 
 // IsLoadOnlyRow reports whether a row is written by the game (Autosave,

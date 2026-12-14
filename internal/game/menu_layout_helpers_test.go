@@ -52,7 +52,7 @@ func namedLayoutBox(name string, r layoutRect) uiBox {
 func mainMenuLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	panel := mainMenuPanelRect(screenW, screenH, MenuMain)
 	title := mainMenuTitleRect(panel)
-	boxes := []uiBox{centeredTextBox("title", mainMenuTitle, title.x, title.y, title.w, title.h)}
+	boxes := []uiBox{centeredTextBox("title", mainMenuTitle(), title.x, title.y, title.w, title.h)}
 	for i, option := range mainMenuOptions {
 		row, _, _ := menuRowRect(panel.x, panel.y, panel.w, mainMenuListTopY, mainMenuRowPitch, i)
 		boxes = append(boxes, uiBox{fmt.Sprintf("option-%d-%s", i, option.key), row.x1, row.y1, row.x2 - row.x1, row.y2 - row.y1})

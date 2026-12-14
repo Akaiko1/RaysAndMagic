@@ -285,7 +285,7 @@ func TestPointingAtACardMeansItsWholeCard(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rawCursorPosition = func() (int, int) { return tc.x, tc.y }
-			if got := g.combat.handHealTarget(healOther, g.heroUnderCursor()); got != tc.target {
+			if got := g.combat.handHealTarget(g.party.Members[g.selectedChar], healOther, g.heroUnderCursor()); got != tc.target {
 				t.Errorf("a hand heal (F, C, quick bar, book) points at %d, want %d", got, tc.target)
 			}
 			if got := g.partyMemberAt(tc.x, tc.y); got != tc.target {

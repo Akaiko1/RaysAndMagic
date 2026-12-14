@@ -154,7 +154,8 @@ type CombatBalance struct {
 	SmartHealWoundedPct int `yaml:"smart_heal_wounded_pct"`
 }
 
-// CampBalance is the field rest: its food and the enemy-free radius.
+// CampBalance is the field rest: its food and the enemy-free radius camping
+// and brewing share (safeToPrepare).
 type CampBalance struct {
 	FoodCost         int `yaml:"food_cost"`
 	EnemyRadiusTiles int `yaml:"enemy_radius_tiles"`

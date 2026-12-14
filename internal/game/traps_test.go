@@ -2,9 +2,11 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
@@ -12,6 +14,8 @@ import (
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // newThiefTestGame builds an open 8x8 world with a thief at tile (1,1) facing
@@ -539,5 +543,74 @@ func TestSlottedActionReadinessUsesLiveSPCost(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A held F repeats a slotted trap only where it would arm: a tile that
+// already holds a trap, a full owner limit or a wall dead ahead is skipped in
+// silence for the next ready hero, while a fresh press says why.
+func TestHeldF_SkipsATrapThatWouldNotArm(t *testing.T) {
+	place := func(t *testing.T, g *MMGame, thief *character.MMCharacter, y float64) {
+		g.camera.Y = y
+		if _, placed := g.combat.tryPlaceQuickTrap(thief, true); !placed {
+			t.Fatalf("fixture: no trap at y %v", y)
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		setup     func(t *testing.T, g *MMGame, thief *character.MMCharacter)
+		arms      bool
+		freshSays func(thief *character.MMCharacter) string
+	}{
+		{"free tile", nil, true, nil},
+		{"trap on the tile", func(t *testing.T, g *MMGame, thief *character.MMCharacter) { place(t, g, thief, 96) }, false,
+			func(*character.MMCharacter) string { return uitext.Text("combat.there_is_already_a_trap_on") }},
+		{"owner limit", func(t *testing.T, g *MMGame, thief *character.MMCharacter) {
+			for i := range MaxTrapsPerOwner {
+				place(t, g, thief, float64(96+i*64))
+			}
+			g.camera.Y = 96 + MaxTrapsPerOwner*64
+		}, false, func(thief *character.MMCharacter) string {
+			return uitext.Text("combat.s_already_has_traps_armed", thief.Name, MaxTrapsPerOwner)
+		}},
+		{"wall dead ahead", func(t *testing.T, g *MMGame, _ *character.MMCharacter) {
+			g.world.Tiles[1][2] = world.TileWall // the tile east of the party
+		}, false, func(*character.MMCharacter) string { return uitext.Text("combat.no_room_to_place_a_trap") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, thief := newThiefTestGame(t)
+			for _, other := range g.party.Members[1:] {
+				delete(other.Equipment, items.SlotQuickAction)
+			}
+			if tc.setup != nil {
+				tc.setup(t, g, thief)
+			}
+			thief.SpellPoints, thief.RTCooldown = 100, 0
+			traps, sp, said := len(g.traps), thief.SpellPoints, len(g.GetCombatMessages())
+			ih := NewInputHandler(g)
+			ih.heldKeys = func(ebiten.Key) bool { return false }
+			ih.pendingRepeat = rtActSlotted
+			ih.performPendingRepeat()
+			if armed := len(g.traps) > traps; armed != tc.arms {
+				t.Fatalf("held F armed=%v, want %v", armed, tc.arms)
+			}
+			if tc.arms {
+				return
+			}
+			if thief.SpellPoints != sp || len(g.GetCombatMessages()) != said {
+				t.Fatalf("held F: SP %d of %d, messages %v", thief.SpellPoints, sp, g.GetCombatMessages()[said:])
+			}
+			heldFMovesOn(t, g, ih, thief, sp)
+			if len(g.traps) != traps {
+				t.Fatalf("held F for the next hero armed a trap: %d of %d", len(g.traps), traps)
+			}
+			said = len(g.GetCombatMessages())
+			g.selectedChar, g.actionInputStagger = 0, 0
+			rareInputCast(g, ih, false)
+			want, got := tc.freshSays(thief), g.GetCombatMessages()[said:]
+			if n := len(slices.DeleteFunc(slices.Clone(got), func(m string) bool { return m != want })); n != 1 || len(g.traps) != traps {
+				t.Fatalf("fresh F: want %q once, got %v; traps %d of %d", want, got, len(g.traps), traps)
+			}
+		})
 	}
 }

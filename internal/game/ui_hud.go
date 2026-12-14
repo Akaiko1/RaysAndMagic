@@ -7,7 +7,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	uitext "ugataima/assets/text"
@@ -297,7 +296,7 @@ type partyCooldownVisualState struct {
 // otherwise pin the old character for good.
 func (ui *UISystem) prunePartyCooldownState() {
 	for member := range ui.partyCooldownState {
-		if !slices.Contains(ui.game.party.Members, member) {
+		if !ui.game.isPartyMember(member) {
 			delete(ui.partyCooldownState, member)
 		}
 	}

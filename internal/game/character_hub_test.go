@@ -5,9 +5,12 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"slices"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
+	"ugataima/internal/game/keytracker"
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
@@ -498,5 +501,37 @@ func TestQuickSlotUseBarIsHiddenWhileCharacterHubIsOpen(t *testing.T) {
 	g.menuOpen = false
 	if _, visible := inGameQuickSlotBarLayout(g); !visible {
 		t.Fatal("in-game quick-slot use bar did not return after closing the hub")
+	}
+}
+
+// Each hub hotkey opens its own tab; keys pressed in one frame toggle in the
+// fixed order M, I, P, J, K, so the last of them decides the tab.
+func TestHubHotkeysOpenTheirTabsInOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		keys []ebiten.Key
+		want MenuTab
+	}{
+		{"I", []ebiten.Key{ebiten.KeyI}, TabInventory},
+		{"P", []ebiten.Key{ebiten.KeyP}, TabCharacters},
+		{"M", []ebiten.Key{ebiten.KeyM}, TabSpellbook},
+		{"J", []ebiten.Key{ebiten.KeyJ}, TabQuests},
+		{"K", []ebiten.Key{ebiten.KeyK}, TabCards},
+		{"M with I", []ebiten.Key{ebiten.KeyM, ebiten.KeyI}, TabInventory},
+		{"I with P", []ebiten.Key{ebiten.KeyI, ebiten.KeyP}, TabCharacters},
+		{"P with J", []ebiten.Key{ebiten.KeyP, ebiten.KeyJ}, TabQuests},
+		{"K with J", []ebiten.Key{ebiten.KeyK, ebiten.KeyJ}, TabCards},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, _ := newThiefTestGame(t)
+			g.actionInputStagger = 0
+			ih := NewInputHandler(g)
+			ih.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return slices.Contains(tc.keys, k) })
+			ih.keys.BeginFrame()
+			ih.handleUIInput()
+			if !g.menuOpen || g.currentTab != tc.want {
+				t.Fatalf("hub open=%v on tab %d, want tab %d", g.menuOpen, g.currentTab, tc.want)
+			}
+		})
 	}
 }

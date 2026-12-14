@@ -86,9 +86,14 @@ func (cs *CombatSystem) castResolvedSpell(spellID spells.SpellID, def spells.Spe
 }
 
 func (cs *CombatSystem) castPlayerSpell(spellID spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, announce bool) bool {
-	return cs.castSpell(spellCastRequest{ID: spellID, Definition: def, Caster: caster,
+	return cs.castSpell(playerSpellRequest(spellID, def, caster, announce)).handled()
+}
+
+// playerSpellRequest is the request a hero's own cast of def sends.
+func playerSpellRequest(spellID spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, announce bool) spellCastRequest {
+	return spellCastRequest{ID: spellID, Definition: def, Caster: caster,
 		Cost: caster.MeditatedSPCost(def.SpellPointsCost), Announce: announce,
-		PlayerInitiated: true, ActionProcs: true}).handled()
+		PlayerInitiated: true, ActionProcs: true}
 }
 
 // weaponSpellEchoPct is the caster's spell_echo_pct (Verdant Eye scepter).
@@ -189,9 +194,9 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 				// The quick bar and the book: handHealTarget, skipping a hero
 				// at 0 HP for the most wounded, else the caster; a self-only
 				// heal stays on the caster.
-				target := cs.handHealTarget(spellDef, cs.castHovered)
+				target := cs.handHealTarget(caster, spellDef, cs.castHovered)
 				if target >= 0 && !cs.game.party.Members[target].IsLiving() {
-					target = cs.mostWoundedHealTarget(spellDef, 1)
+					target = cs.mostWoundedHealTarget(caster, spellDef, 1)
 				}
 				if spellDef.TargetSelf || target < 0 {
 					target = cs.game.partyIndex(caster)

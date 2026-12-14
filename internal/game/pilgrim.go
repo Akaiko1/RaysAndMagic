@@ -107,6 +107,12 @@ func (g *MMGame) techniqueUseful(d *config.TechniqueDefinition) bool {
 	return false
 }
 
+// cleanseHelps: a Purify or Dispel Magic cast would remove something - what
+// partyNeedsPurify finds, or (Dispel only) hostile magic within its radius.
+func (g *MMGame) cleanseHelps(m *config.SpellMechanicConfig) bool {
+	return g.partyNeedsPurify() || m.Kind == config.MechanicDispelMagic && g.hostileMagicNearby(m.RadiusTiles)
+}
+
 // partyNeedsPurify: a living ally has an affliction, or the party is rooted or
 // slowed. Shared by the Purify technique and the Purify/Dispel Magic spells.
 func (g *MMGame) partyNeedsPurify() bool {
@@ -546,13 +552,11 @@ func (g *MMGame) tryAutomaticSpell(index int) bool {
 // trigger per kind; validateAutocastTriggers keeps them in step with the kinds
 // config lets autocast.
 var spellAutocastTriggers = map[config.MechanicKind]func(*MMGame, spells.SpellDefinition) bool{
-	config.MechanicDispelMagic: func(g *MMGame, d spells.SpellDefinition) bool {
-		return g.partyNeedsPurify() || g.hostileMagicNearby(d.Mechanic.RadiusTiles)
-	},
+	config.MechanicDispelMagic: func(g *MMGame, d spells.SpellDefinition) bool { return g.cleanseHelps(d.Mechanic) },
 	config.MechanicCelestialArmor: func(g *MMGame, d spells.SpellDefinition) bool {
 		return g.advancedBuff(d.Mechanic.Kind) == nil && g.partyEngaged()
 	},
-	config.MechanicPurify: func(g *MMGame, _ spells.SpellDefinition) bool { return g.partyNeedsPurify() },
+	config.MechanicPurify: func(g *MMGame, d spells.SpellDefinition) bool { return g.cleanseHelps(d.Mechanic) },
 	config.MechanicHaste:  func(g *MMGame, _ spells.SpellDefinition) bool { return g.hasteAutocastDue() },
 }
 

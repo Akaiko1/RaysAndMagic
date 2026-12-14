@@ -392,25 +392,37 @@ func TestZoneTicksMeetArmorLikeProjectiles(t *testing.T) {
 func TestCooldownShowsTempoStagesOnlyWhileActive(t *testing.T) {
 	slowed := fmt.Sprintf("Slowed: +%d%% recovery", (100*config.HinderPercent()+config.HinderKeepPercent()/2)/config.HinderKeepPercent())
 	for _, tc := range []struct {
-		name      string
-		buff      string
-		slow      bool
-		want, not []string
+		name        string
+		buff        string
+		slow, floor bool
+		want, not   []string
 	}{
 		{name: "none", not: []string{"% recovery"}},
 		{name: "quickening", buff: config.TechniqueID("quickening"), want: []string{"Quickening: -20% recovery"}, not: []string{slowed}},
 		{name: "haste", buff: "haste", want: []string{"Haste: -20% recovery"}, not: []string{"Quickening", slowed}},
 		{name: "slow", slow: true, want: []string{slowed}, not: []string{"-20% recovery"}},
 		{name: "slow+haste", buff: "haste", slow: true, want: []string{slowed, "Haste: -20% recovery"}},
+		// At the recovery floor a running haste cuts nothing, so it shows no
+		// stage; the limit does.
+		{name: "haste at the floor", buff: "haste", floor: true, want: []string{"Cooldown limit"}, not: []string{"% recovery"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cs := newTestCombatSystemWithConfig(t)
 			char := cs.game.party.Members[0]
+			if tc.floor {
+				t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) {
+					b.Tempo.RTCooldown.MinSeconds = b.Tempo.RTCooldown.MaxSeconds
+				}))
+			}
+			plain := cs.SpellCooldownFrames(char, "fireball")
 			if tc.buff != "" {
 				cs.game.addCombatBuff(TimedCombatBuff{ID: tc.buff, Clock: framesClock(600), RecoveryPct: 20})
 			}
 			if tc.slow {
 				cs.game.partyHinder.Slow.Arm(30, cs.game.config.GetTPS())
+			}
+			if got := cs.SpellCooldownFrames(char, "fireball"); tc.floor && got != plain {
+				t.Fatalf("haste moved a floored recovery from %d to %d frames", plain, got)
 			}
 			card := GetSpellTooltipRows("fireball", char, cs, true).String()
 			for _, w := range tc.want {
@@ -423,7 +435,7 @@ func TestCooldownShowsTempoStagesOnlyWhileActive(t *testing.T) {
 					t.Errorf("card shows %q:\n%s", n, card)
 				}
 			}
-			if strings.Contains(card, "Cooldown limit") {
+			if !tc.floor && strings.Contains(card, "Cooldown limit") {
 				t.Fatalf("an unclamped cooldown shows the limit stage:\n%s", card)
 			}
 		})

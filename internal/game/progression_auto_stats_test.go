@@ -1,8 +1,10 @@
 package game
 
 import (
+	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/stats"
@@ -253,5 +255,30 @@ func TestAutoAllocationIgnoresBatchSize(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The build order names only the goals AUTO still climbs to: a soft cap a
+// flat target already passed is left out, one above it is named, and the
+// lowest-stat phase is named too.
+func TestAutoBuildOrderNamesOnlyGoalsAhead(t *testing.T) {
+	softCap := uitext.Text("build.order_to", stats.Title("speed"), autoSecondarySoftCap)
+	for _, tc := range []struct {
+		name  string
+		speed int
+		named bool
+	}{
+		{"speed target above the soft cap", autoSecondarySoftCap + 10, false},
+		{"speed target below the soft cap", 16, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			order := autoBuildOrder(config.AutoStatsConfig{Speed: tc.speed, Endurance: 30, Primary: "might", Secondary: "speed"})
+			if strings.Contains(order, softCap) != tc.named {
+				t.Fatalf("order %q names %q: %v, want %v", order, softCap, !tc.named, tc.named)
+			}
+			if rest := uitext.Text("build.order_rest"); !strings.Contains(order, rest) {
+				t.Fatalf("order %q lacks %q", order, rest)
+			}
+		})
 	}
 }

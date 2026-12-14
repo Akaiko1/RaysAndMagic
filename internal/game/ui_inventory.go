@@ -422,7 +422,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		drawUITextColored(screen, title, r.x+sectionTextInset, r.y+sectionTitleY, headingColor)
 	}
 	drawSection(layout.profile, uitext.Text("ui.sheet_profile"))
-	attributesTitle := uitext.Text("ui.sheet_attributes")
+	attributesTitle := uitext.Text("tooltip.section_attributes")
 	drawSection(layout.attributes, attributesTitle)
 	drawSection(layout.magic, uitext.Text("ui.sheet_magic"))
 	drawSection(layout.skills, uitext.Text("ui.sheet_skills"))
@@ -580,7 +580,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		{text: uitext.Text("ui.sheet_universal_crit", ui.game.combat.totalCriticalChance(0, member))},
 		{text: weaponLine(uitext.Text("ui.sheet_main_hand"), items.SlotMainHand, ui.game.combat.WeaponCooldownFrames(member))},
 		{text: weaponLine(uitext.Text("ui.sheet_off_hand"), items.SlotOffHand, ui.game.combat.OffHandWeaponCooldownFrames(member))},
-		{text: uitext.Text("ui.sheet_defense"), heading: true},
+		{text: uitext.Text("tooltip.section_defense"), heading: true},
 		{text: uitext.Text("ui.sheet_armor_class", m.ArmorClass)},
 		{text: uitext.Text("ui.sheet_armor", m.ArmorPct, ui.game.combat.armorMitigationPct(member, false))},
 		{text: uitext.Text("ui.sheet_perfect_dodge", ui.game.combat.PerfectDodgeChance(member))},
@@ -622,7 +622,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	}
 
 	resistY := layout.combat.y + sectionBodyY
-	drawUITextColored(screen, uitext.Text("ui.sheet_resistances"), rightX, resistY, headingColor)
+	drawUITextColored(screen, uitext.Text("tooltip.section_resistances"), rightX, resistY, headingColor)
 	resistY += sectionRowH
 	resistTypes := damagecalc.Types()
 	for i, school := range resistTypes {

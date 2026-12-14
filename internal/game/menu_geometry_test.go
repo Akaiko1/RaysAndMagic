@@ -23,14 +23,15 @@ func TestMainMenuOptionsOwnTheirActions(t *testing.T) {
 	seenLabels := make(map[string]bool, len(mainMenuOptions))
 	settingsIndex := -1
 	for i, option := range mainMenuOptions {
-		if option.key == "" || option.label == "" || option.action == nil {
+		label := option.label()
+		if option.key == "" || label == "" || option.action == nil {
 			t.Fatalf("option %d is incomplete: %+v", i, option)
 		}
-		if seenKeys[option.key] || seenLabels[option.label] {
-			t.Fatalf("option %d duplicates key %q or label %q", i, option.key, option.label)
+		if seenKeys[option.key] || seenLabels[label] {
+			t.Fatalf("option %d duplicates key %q or label %q", i, option.key, label)
 		}
 		seenKeys[option.key] = true
-		seenLabels[option.label] = true
+		seenLabels[label] = true
 		if option.key == "settings" {
 			settingsIndex = i
 		}

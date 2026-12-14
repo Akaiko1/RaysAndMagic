@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"slices"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -432,43 +431,60 @@ func autoBuildTooltipRows(b config.AutoBuild) character.CardRows {
 	return referenceTooltipRows(uitext.Text("build.card_title", b.Name), uitext.Text("build.main_stats"), main, "")
 }
 
-// autoBuildOrder says how AUTO spends points in a build, phase by phase, in
-// nextAutoStat's order and with its targets.
+// autoBuildOrder says how AUTO spends points in a build, phase by phase from
+// autoPhases: the flat targets first as one step, then each climb, then the
+// lowest stat. A goal with no stat or cap, a partner on the lead's stat, a
+// goal an earlier phase already reached, and a gated phase without its lead
+// are left out.
 func autoBuildOrder(a config.AutoStatsConfig) string {
-	to := func(stat string, n int) string { return uitext.Text("build.order_to", stats.Title(stat), n) }
-	var targets []string
-	if a.Speed > 0 {
-		targets = append(targets, to("speed", a.Speed))
-	}
-	if a.Endurance > 0 {
-		t := to("endurance", a.Endurance)
-		if a.Primary != "endurance" {
-			t = uitext.Text("build.order_with", t, stats.Title(a.Primary))
-		}
-		targets = append(targets, t)
-	}
-	var steps []string
-	if len(targets) > 0 {
-		steps = append(steps, strings.Join(targets, uitext.Text("reference.list_separator")))
-	}
-	climb := to(a.Primary, MaxStatValue)
-	if a.Secondary != "" && a.Secondary != a.Primary {
-		climb = uitext.Text("build.order_with", climb, to(a.Secondary, autoSecondarySoftCap))
-	}
-	steps = append(steps, climb)
-	var rest []string
-	for _, k := range []string{a.Secondary, "endurance"} {
-		if k != "" && k != a.Primary && !slices.Contains(rest, k) {
-			rest = append(rest, k)
+	to := func(g autoGoal) string { return uitext.Text("build.order_to", stats.Title(g.stat), g.cap) }
+	reached := map[string]int{} // the value each stat is sure to have by now
+	var targets, steps []string
+	flush := func() { // the flat targets as one step
+		if len(targets) > 0 {
+			steps = append(steps, strings.Join(targets, uitext.Text("reference.list_separator")))
+			targets = nil
 		}
 	}
-	switch len(rest) {
-	case 1:
-		steps = append(steps, to(rest[0], MaxStatValue))
-	case 2:
-		steps = append(steps, uitext.Text("build.order_and", stats.Title(rest[0]), to(rest[1], MaxStatValue)))
+	for _, p := range autoPhases(a) {
+		if p.lowest {
+			flush()
+			steps = append(steps, uitext.Text("build.order_rest"))
+			continue
+		}
+		var goals []autoGoal
+		for _, g := range []autoGoal{p.lead, p.partner} {
+			if g.stat != "" && g.cap > reached[g.stat] && (len(goals) == 0 || goals[0].stat != g.stat) {
+				goals = append(goals, g)
+			}
+		}
+		if len(goals) == 0 || p.gated && goals[0] != p.lead {
+			continue
+		}
+		for i, g := range goals {
+			if i == 0 || !p.gated { // a gated partner stops with its lead
+				reached[g.stat] = g.cap
+			}
+		}
+		var step string
+		switch {
+		case len(goals) == 1:
+			step = to(goals[0])
+		case p.gated:
+			step = uitext.Text("build.order_with", to(goals[0]), stats.Title(goals[1].stat))
+		case goals[0].cap == goals[1].cap:
+			step = uitext.Text("build.order_and", stats.Title(goals[0].stat), to(goals[1]))
+		default:
+			step = uitext.Text("build.order_with", to(goals[0]), to(goals[1]))
+		}
+		if goals[0].cap < MaxStatValue && len(steps) == 0 {
+			targets = append(targets, step)
+			continue
+		}
+		flush()
+		steps = append(steps, step)
 	}
-	order := steps[0]
+	order := steps[0] // the last, lowest-stat phase flushed the targets
 	for _, s := range steps[1:] {
 		order = uitext.Text("build.order_then", order, s)
 	}

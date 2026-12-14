@@ -2,17 +2,19 @@ package game
 
 import (
 	"errors"
+	"strconv"
 	uitext "ugataima/assets/text"
 )
 
 // ErrExit is returned from the game loop to request a clean exit
 var ErrExit = errors.New("exit game")
 
-// Save-slot menu layout. The menus show saveRowsPerPage rows across savePageCount
-// pages. Global row 0 is the shared Autosave (written on map change and stash
-// use) and row 1 the Quicksave (F5); the game writes both and the menus only
-// load them. Rows 2.. are the manual slots: row r is "Slot r-1" in
-// save{r-1}.json, so existing saves keep their slot numbers.
+// Save-slot menu layout. The menus show saveRowsPerPage rows across
+// savePageCount pages. Global row 0 is the shared Autosave (written on travel
+// to another map and on each stash transfer) and row 1 the Quicksave (F5);
+// the game writes both and the menus only load them. Rows 2.. are the manual
+// slots: row r is "Slot r-1" in save{r-1}.json, so existing saves keep their
+// slot numbers.
 const (
 	saveRowsPerPage = 7
 	savePageCount   = 4
@@ -87,11 +89,12 @@ func saveRowIsLoadOnly(row int) bool { return row == autosaveRow || row == quick
 // saveRowIsSlot reports whether row is a row of the save menus.
 func saveRowIsSlot(row int) bool { return row >= 0 && row < saveRowCount }
 
-// selectedSaveRow is the global save-row index the save/load menu cursor points
-// at: the row-within-page (slotSelection) offset by the current page.
-func (g *MMGame) selectedSaveRow() int {
-	return g.savePage*saveRowsPerPage + g.slotSelection
-}
+// pageSaveRow is the global save-row index of row i of the current page.
+func (g *MMGame) pageSaveRow(i int) int { return g.savePage*saveRowsPerPage + i }
+
+// selectedSaveRow is the global save-row index the save/load menu cursor
+// (slotSelection, a row of the page) points at.
+func (g *MMGame) selectedSaveRow() int { return g.pageSaveRow(g.slotSelection) }
 
 // flipSavePage turns the save list one page either way, wrapping at both ends.
 func (g *MMGame) flipSavePage(step int) {
@@ -106,29 +109,46 @@ func saveRowLabel(row int) string {
 	case quicksaveRow:
 		return uitext.Text("ui.save_quicksave")
 	}
-	return uitext.Text("ui.save_slot", row-firstManualRow+1)
+	return uitext.Text("ui.save_slot", manualSlotNumber(row))
 }
 
-type mainMenuOption struct {
+// manualSlotNumber is the number a manual save row shows and its file carries.
+func manualSlotNumber(row int) int { return row - firstManualRow + 1 }
+
+// saveRowLabelIn is the slot label cut to w; a manual slot too narrow for
+// its label keeps its number.
+func saveRowLabelIn(row, w int) string {
+	if saveRowIsLoadOnly(row) {
+		return clipUIText(saveRowLabel(row), w)
+	}
+	return fittingUIForm(w, saveRowLabel(row), strconv.Itoa(manualSlotNumber(row)))
+}
+
+// menuChoice is one button of the ESC menu or the title menu: text reads its
+// label from the catalog when drawn; action runs when the button is picked
+// (the ESC menu by click or Enter, the title menu on release).
+type menuChoice struct {
 	key    string
-	label  string
+	text   func() string
 	action func(*MMGame)
 }
 
+func (o menuChoice) label() string { return o.text() }
+
 // mainMenuOptions owns each ESC-menu label and its action. "Main Menu" returns
 // to the title screen rather than quitting the application.
-var mainMenuOptions = []mainMenuOption{
-	{key: "continue", label: "Continue", action: func(g *MMGame) { g.closeMainMenu() }},
-	{key: "save", label: "Save", action: func(g *MMGame) { g.openSaveLoad(MenuSaveSelect) }},
-	{key: "load", label: "Load", action: func(g *MMGame) { g.openSaveLoad(MenuLoadSelect) }},
-	{key: "scores", label: "High Scores", action: func(g *MMGame) { g.showHighScores = true }},
-	{key: "settings", label: "Settings", action: func(g *MMGame) {
+var mainMenuOptions = []menuChoice{
+	{key: "continue", text: func() string { return uitext.Text("ui.menu_continue") }, action: func(g *MMGame) { g.closeMainMenu() }},
+	{key: "save", text: func() string { return uitext.Text("ui.menu_save") }, action: func(g *MMGame) { g.openSaveLoad(MenuSaveSelect) }},
+	{key: "load", text: func() string { return uitext.Text("ui.menu_load") }, action: func(g *MMGame) { g.openSaveLoad(MenuLoadSelect) }},
+	{key: "scores", text: func() string { return uitext.Text("ui.menu_high_scores") }, action: func(g *MMGame) { g.showHighScores = true }},
+	{key: "settings", text: func() string { return uitext.Text("ui.settings") }, action: func(g *MMGame) {
 		g.mainMenuMode = MenuSettings
 		g.beginAudioSettings()
 	}},
-	{key: "control_tips", label: uitext.Text("ui.control_tips"), action: func(g *MMGame) {
+	{key: "control_tips", text: func() string { return uitext.Text("ui.control_tips") }, action: func(g *MMGame) {
 		g.mainMenuMode = MenuControlTips
 		g.controlTipsScroll = 0
 	}},
-	{key: "main_menu", label: "Main Menu", action: func(g *MMGame) { g.returnToMainMenu() }},
+	{key: "main_menu", text: func() string { return uitext.Text("ui.menu_main_menu") }, action: func(g *MMGame) { g.returnToMainMenu() }},
 }

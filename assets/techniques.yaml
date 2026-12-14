@@ -78,9 +78,11 @@ strikes:
 # strike or study rides the hero's own actions instead: an automatic strike
 # takes her weapon attack on the foe it would hit when it can (book order,
 # before the slotted strike), on the foe side its strike.auto_foe names
-# (healthy | wounded, split by strikes.auto_wounded_hp_pct, {foe_hp_pct} in
-# the trigger); an automatic study runs
-# before her action on the nearest foe in reach she does not study.
+# (healthy | wounded, split by strikes.auto_wounded_hp_pct, worded by {foe_hp}
+# in the trigger) and with the opening its rule needs ({opening} in the trigger,
+# absent for opening any; no grandmaster_opening on an automatic strike); an
+# automatic study runs before her action on the nearest foe in reach she does
+# not study.
 # auto_cooldown_seconds (on-action AUTO only) is a hidden lock between two
 # AUTO uses; manual use ignores it. The trigger names it as {auto_cooldown}.
 techniques:
@@ -156,7 +158,7 @@ techniques:
     power: [160, 180, 200, 220]
     strike: {weapon: dagger, opening: spend, auto_foe: healthy}
     automatic: true
-    trigger: "Her weapon attack on a foe with an opening and at least {foe_hp_pct}% HP."
+    trigger: "Her weapon attack on a foe {opening} and {foe_hp}."
   - key: cutthroat
     kind: strike
     book: assassin
@@ -180,7 +182,7 @@ techniques:
     power: [80, 90, 100, 110]
     strike: {weapon: dagger, opening: reopen}
     automatic: true
-    trigger: "Her weapon attack on a foe whose opening she spent or holds."
+    trigger: "Her weapon attack on a foe {opening}."
   - key: deathblow
     kind: strike
     book: assassin
@@ -193,7 +195,7 @@ techniques:
     power: [100, 100, 100, 100]
     strike: {weapon: dagger, opening: spend, missing_hp_pct: [100, 140, 180, 220], kill_refund: true, auto_foe: wounded}
     automatic: true
-    trigger: "Her weapon attack on a foe with an opening and under {foe_hp_pct}% HP."
+    trigger: "Her weapon attack on a foe {opening} and {foe_hp}."
   - key: field_study
     kind: study
     book: sage

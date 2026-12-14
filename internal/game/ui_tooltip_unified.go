@@ -186,8 +186,8 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 	if def.MaxProjectiles > 0 {
 		attack.AddDetail("%s", uitext.Text("tooltip.max_projectiles", def.MaxProjectiles))
 	}
-	if def.Volley > 1 {
-		attack.AddDetail("%s", uitext.Text("tooltip.volley", def.Volley))
+	if n := def.VolleyCount(); n > 1 {
+		attack.AddDetail("%s", uitext.Text("tooltip.volley", n))
 	}
 
 	dmg := ttSection{Title: uitext.Text("tooltip.section_damage")}
@@ -724,7 +724,7 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 			addShareDetails(&dmg, addDamageTotal(&dmg, uitext.Text("tooltip.total_damage"), trapShares, def.Element, 0), gains)
 		} else {
 			// Catalog card: what the Trapper tier alone adds.
-			dmg.AddDetail("%s: +%s", character.SkillTrapper.String(), tierLadder(character.MasteryTiers(config.Skills().Trapper.DamagePerTier.At)))
+			dmg.AddDetail("%s: +%s", character.SkillTrapper.String(), tierLadder(character.MasteryTiers(func(t int) int { return trapDamagePartsAt(def, t, 0).Mastery })))
 			dmg.Add("%s: %s", uitext.Text("tooltip.total_damage"), tierLadder(character.MasteryTiers(func(t int) int { return trapDamagePartsAt(def, t, 0).Total() })))
 		}
 		dmg.AddText(character.HitDamageTypeAoE(def.Element, trapShares, def.AoeRadiusTiles))

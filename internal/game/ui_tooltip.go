@@ -238,7 +238,7 @@ func addWeaponComparison(attack *ttSection, item, equipped items.Item, char *cha
 	nextDef, _, _ := config.WeaponDefOf(item)
 	if oldDef != nil && nextDef != nil {
 		addCompareChange(attack, uitext.Text("tooltip.compare_strikes"), strconv.Itoa(oldDef.StrikeCount()), strconv.Itoa(nextDef.StrikeCount()))
-		addCompareChange(attack, uitext.Text("tooltip.compare_projectiles"), strconv.Itoa(max(1, oldDef.Volley)), strconv.Itoa(max(1, nextDef.Volley)))
+		addCompareChange(attack, uitext.Text("tooltip.compare_projectiles"), strconv.Itoa(oldDef.VolleyCount()), strconv.Itoa(nextDef.VolleyCount()))
 	}
 
 	itemRange, itemSpeed := character.EffectiveWeaponFlight(nextDef, after)

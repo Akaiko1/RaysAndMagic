@@ -438,6 +438,25 @@ func TestEquipmentComparisonDeltaColors(t *testing.T) {
 			t.Fatalf("refused row colors %v", got)
 		}
 	})
+	// The tone alone decides: the same text reads gain or loss, a signed
+	// delta without a tone keeps the base ink.
+	t.Run("tone, not text", func(t *testing.T) {
+		gold := color.RGBA{200, 170, 60, 255}
+		rows := character.CardRows{
+			{Text: "Armor: 5 -> 8 (+3)", Tone: character.CardToneGain},
+			{Text: "Armor: 5 -> 8 (+3)", Tone: character.CardToneLoss},
+			{Text: "Recovery: 2.0s -> 1.5s (-0.5s)", Tone: character.CardToneGain},
+			{Text: "Damage: 4 -> 9 (+5)"},
+			{Text: "Damage: 4 -> 9 (+5)"},
+		}
+		got := equipmentComparisonColors(rows, []color.Color{nil, nil, nil, gold})
+		want := []color.Color{equipmentBenefitColor, equipmentLossColor, equipmentBenefitColor, gold, color.White}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("row %d %q colored %v, want %v", i, rows[i].Text, got[i], want[i])
+			}
+		}
+	})
 	t.Run("recovery stays plain", func(t *testing.T) {
 		ch.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("iron_sword")
 		rows := buildEquipmentComparisonRows(items.CreateWeaponFromYAML("katana"), ch, cs, items.SlotMainHand)

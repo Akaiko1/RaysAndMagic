@@ -59,8 +59,7 @@ func (cs *CombatSystem) CastEquippedHeal() bool {
 	if !hasSpell {
 		return false
 	}
-	// Allow both heal-type spells for targeting
-	if spell.SpellEffect != items.SpellEffectHealSelf && spell.SpellEffect != items.SpellEffectHealOther {
+	if !slottedHandHeal(spell) {
 		return false
 	}
 
@@ -72,26 +71,55 @@ func (cs *CombatSystem) CastEquippedHeal() bool {
 	return cs.castHandHeal(spellID, def)
 }
 
+// slottedHandHeal reports whether F casts the slotted spell as a hand heal
+// (CastEquippedHeal) rather than as is.
+func slottedHandHeal(slot items.Item) bool {
+	return slot.SpellEffect == items.SpellEffectHealSelf || slot.SpellEffect == items.SpellEffectHealOther
+}
+
+// slottedCastRefused reports whether F's cast of hero's slotted spell would be
+// turned down now: a picker it waits for, any castRefusal (SP included), or a
+// hand heal with no target (handHealTarget -1). spell is false for a slot
+// without a spell.
+func (cs *CombatSystem) slottedCastRefused(hero *character.MMCharacter, slot items.Item) (refused, spell bool) {
+	id := spells.SpellID(slot.SpellEffect)
+	def, err := spells.GetSpellDefinitionByID(id)
+	if err != nil {
+		return false, false
+	}
+	req := playerSpellRequest(id, def, hero, false)
+	if slottedHandHeal(slot) {
+		target := cs.handHealTarget(hero, def, cs.game.heroUnderCursor())
+		if target < 0 {
+			return true, true
+		}
+		req, _ = cs.knownHealRequest(hero, id, def, target)
+	}
+	refused, _, _ = cs.castRefusal(req)
+	return refused, true
+}
+
 // castHandHeal casts a known heal by hand (F, C) on handHealTarget's hero.
-// With nobody to heal it refuses before paying anything, like Space. The SP
+// With no target it refuses before paying anything, like Space. The SP
 // gate, 0-HP refusal, cost and messages live in castKnownHealOn.
 func (cs *CombatSystem) castHandHeal(spellID spells.SpellID, def spells.SpellDefinition) bool {
-	target := cs.handHealTarget(def, cs.game.heroUnderCursor())
+	target := cs.handHealTarget(cs.game.party.Members[cs.game.selectedChar], def, cs.game.heroUnderCursor())
 	return target >= 0 && cs.castKnownHealOn(spellID, def, target)
 }
 
 // handHealTarget is the hero a heal cast by hand (F, C, the quick bar, the
-// book) mends: the caster for a self-only heal, else hovered (the hero under
-// the cursor), else the most wounded living hero; -1 when the heal has nobody
-// hurt to mend. Space and a smart click ignore the cursor (smartHealPlan).
-func (cs *CombatSystem) handHealTarget(def spells.SpellDefinition, hovered *character.MMCharacter) int {
+// book) mends: the caster for a self-only heal when hurt; else hovered (the
+// hero under the cursor, even at full HP), else the most wounded living hero;
+// -1 when there is none. Space and a smart click ignore the cursor
+// (smartHealPlan).
+func (cs *CombatSystem) handHealTarget(caster *character.MMCharacter, def spells.SpellDefinition, hovered *character.MMCharacter) int {
 	if def.TargetSelf {
-		return cs.mostWoundedHealTarget(def, 1)
+		return cs.mostWoundedHealTarget(caster, def, 1)
 	}
 	if i := cs.game.partyIndex(hovered); i >= 0 {
 		return i
 	}
-	return cs.mostWoundedHealTarget(def, 1)
+	return cs.mostWoundedHealTarget(caster, def, 1)
 }
 
 // healReach is a heal's place in the triage chain: a heal that mends every
@@ -202,18 +230,15 @@ func (cs *CombatSystem) CastBestHeal() (bool, spells.SpellID) {
 	return false, ""
 }
 
-// castKnownHealOn pays for and casts a known (book) heal on a resolved party
-// target. Party heals restore everyone; self-only heals always land on the
-// caster; an out-of-range target refuses. Callers resolve def once and pass
-// it in.
-func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.SpellDefinition, targetIndex int) bool {
-	caster := cs.game.party.Members[cs.game.selectedChar]
-	// Self-only heals (TargetSelf) always land on the caster.
+// knownHealRequest is the request a known heal cast by hand sends for the hero
+// at targetIndex, and the index it lands on: a self-only heal (TargetSelf)
+// always mends its caster, a single-target heal refuses a missing or 0-HP hero.
+func (cs *CombatSystem) knownHealRequest(caster *character.MMCharacter, spellID spells.SpellID, def spells.SpellDefinition, targetIndex int) (spellCastRequest, int) {
 	if def.TargetSelf {
-		targetIndex = cs.game.selectedChar
+		targetIndex = cs.game.partyIndex(caster)
 	}
 	single := def.Mechanic == nil && !def.HealParty
-	req := spellCastRequest{ID: spellID, Definition: def, Caster: caster,
+	return spellCastRequest{ID: spellID, Definition: def, Caster: caster,
 		Cost: caster.MeditatedSPCost(def.SpellPointsCost), PlayerInitiated: true,
 		Refusal: func() (bool, string) {
 			switch {
@@ -225,7 +250,16 @@ func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.Spell
 				return true, uitext.Text("combat.cannot_be_healed_from_0_hp", cs.game.party.Members[targetIndex].Name)
 			}
 			return false, ""
-		}}
+		}}, targetIndex
+}
+
+// castKnownHealOn pays for and casts a known (book) heal on a resolved party
+// target. Party heals restore everyone; self-only heals always land on the
+// caster; an out-of-range target refuses. Callers resolve def once and pass
+// it in.
+func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.SpellDefinition, targetIndex int) bool {
+	caster := cs.game.party.Members[cs.game.selectedChar]
+	req, targetIndex := cs.knownHealRequest(caster, spellID, def, targetIndex)
 	outcome := cs.executeSpellCast(req, func() spellCastOutcome {
 		if def.Mechanic != nil {
 			return cs.applySpellEffect(spellID, def, caster, true)

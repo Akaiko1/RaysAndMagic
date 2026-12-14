@@ -549,7 +549,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 		drawFilledRect(screen, lay.begin.x+3, lay.begin.y+3, lay.begin.w-6, lay.begin.h-6, color.RGBA{0, 0, 0, 100})
 		buttonText.centered(screen, "Pick 4 heroes", lay.begin.x, lay.begin.y, lay.begin.w, lay.begin.h, color.White)
 	}
-	ui.drawMenuButton(screen, "Back (Esc)", lay.back.x, lay.back.y, lay.back.w, lay.back.h, lay.back.contains(mouseX, mouseY))
+	ui.drawMenuButton(screen, uitext.Text("ui.back_esc"), lay.back.x, lay.back.y, lay.back.w, lay.back.h, lay.back.contains(mouseX, mouseY))
 
 	// Dragged card on top, following the cursor.
 	if pc.drag != nil {

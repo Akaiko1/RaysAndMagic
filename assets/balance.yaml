@@ -153,5 +153,7 @@ combat:
 camp:
   # Food one field rest (the Camp icon) costs.
   food_cost: 1
-  # No camping while a living monster is within this many whole tiles.
+  # Camping and brewing are refused while a monster presses the party (at any
+  # range) or a living hostile's body reaches within this many whole tiles.
+  # Party allies and ambient creatures do not count; charmed monsters do.
   enemy_radius_tiles: 9

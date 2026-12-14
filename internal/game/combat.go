@@ -562,7 +562,7 @@ func (cs *CombatSystem) smartActionAvailable(caster *character.MMCharacter) bool
 	if _, ok := cs.smartOffensiveSpell(caster); ok {
 		return true
 	}
-	return cs.quickTrapAvailable(caster)
+	return cs.quickTrapAvailable(caster, false)
 }
 
 // smartOffensiveSpell returns the slotted offensive spell Space may cast.
@@ -601,7 +601,7 @@ func (cs *CombatSystem) smartHealPlan(caster *character.MMCharacter) (spells.Spe
 		if !cs.spellCastableNow(caster, def, caster.MeditatedSPCost(def.SpellPointsCost)) {
 			continue
 		}
-		if target := cs.mostWoundedHealTarget(def, float64(config.Balance().Combat.SmartHealWoundedPct)/100); target >= 0 {
+		if target := cs.mostWoundedHealTarget(caster, def, float64(config.Balance().Combat.SmartHealWoundedPct)/100); target >= 0 {
 			return def.ID, def, target, true
 		}
 	}
@@ -611,15 +611,15 @@ func (cs *CombatSystem) smartHealPlan(caster *character.MMCharacter) (spells.Spe
 // mostWoundedHealTarget returns the party index of the most-wounded ally a
 // heal should target (lowest HP fraction, below the `below` fraction), or -1
 // if no one is hurt enough. A self-only heal (First Aid) only ever considers
-// the caster; an other-target heal considers the whole party. Dead/KO members
+// its caster; an other-target heal considers the whole party. Dead/KO members
 // are skipped (heals don't revive).
-func (cs *CombatSystem) mostWoundedHealTarget(def spells.SpellDefinition, below float64) int {
+func (cs *CombatSystem) mostWoundedHealTarget(caster *character.MMCharacter, def spells.SpellDefinition, below float64) int {
 	best, bestFrac := -1, below
 	for i, m := range cs.game.party.Members {
 		if !m.IsLiving() || m.MaxHitPoints <= 0 { // whom a single heal can mend (castKnownHealOn)
 			continue
 		}
-		if def.TargetSelf && i != cs.game.selectedChar {
+		if def.TargetSelf && m != caster {
 			continue
 		}
 		frac := float64(m.HitPoints) / float64(m.MaxHitPoints)
@@ -951,8 +951,8 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 	// quick stream (one behind the other) and all strike what's in front. Each
 	// projectile rolls its own crit.
 	volley := 1
-	if !bonusBolt && equippedDef != nil && equippedDef.Volley > 1 {
-		volley = equippedDef.Volley
+	if !bonusBolt {
+		volley = equippedDef.VolleyCount()
 	}
 	// Ashigaru Firelock Card: chance to loose one extra arrow in the volley.
 	if !bonusBolt {
@@ -3203,10 +3203,7 @@ func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster
 	// Volley: same rule as the party's bows - the weapon looses several darts
 	// per shot, trailed back along the aim line so they read as a quick stream.
 	// Each dart rolls its own damage (champions crit per dart).
-	volley := 1
-	if weaponDef.Volley > 1 {
-		volley = weaponDef.Volley
-	}
+	volley := weaponDef.VolleyCount()
 	spacing := volleySpacingFrac * float64(tileSize)
 	for i := 0; i < volley; i++ {
 		back := spacing * float64(i)

@@ -30,10 +30,8 @@ func equipmentComparisonContext(cs *CombatSystem, original *character.MMCharacte
 		dayNightIsNight: source.dayNightIsNight, dayNightOutdoor: source.dayNightOutdoor, partyHinder: source.partyHinder}
 	if source.party != nil {
 		preview.party = &character.Party{Members: slices.Clone(source.party.Members)}
-		for i, member := range preview.party.Members {
-			if member == original {
-				preview.party.Members[i] = &copy
-			}
+		if i := source.partyIndex(original); i >= 0 {
+			preview.party.Members[i] = &copy
 		}
 	}
 	copy.RecalculateMaxStatsKeepingCurrent(source.config)

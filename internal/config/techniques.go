@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"os"
 	"slices"
@@ -119,7 +120,7 @@ type StrikeRule struct {
 	KillRefund bool `yaml:"kill_refund"`
 	// AutoFoe is the foe an automatic strike takes the hero's weapon action
 	// on (StrikeAuto*): "" any, else healthy or wounded by
-	// StrikesConfig.AutoWoundedHPPct, named in the trigger as {foe_hp_pct}.
+	// StrikesConfig.AutoWoundedHPPct, worded in the trigger as {foe_hp}.
 	AutoFoe string `yaml:"auto_foe"`
 }
 
@@ -128,6 +129,13 @@ const (
 	StrikeAutoHealthy = "healthy" // at or above the wounded line
 	StrikeAutoWounded = "wounded" // below it
 )
+
+// strikeAutoFoeTexts is the closed set of foe sides and the wording of each
+// in a trigger's {foe_hp}, given the wounded line.
+var strikeAutoFoeTexts = map[string]func(pct int) string{
+	StrikeAutoHealthy: func(pct int) string { return uitext.Text("technique.auto_foe_healthy", pct) },
+	StrikeAutoWounded: func(pct int) string { return uitext.Text("technique.auto_foe_wounded", pct) },
+}
 
 // StrikesConfig is what every strike shares.
 type StrikesConfig struct {
@@ -160,16 +168,43 @@ func (s *StrikeRule) OpeningAt(grandmaster bool) string {
 	return s.Opening
 }
 
+// strikeOpeningTexts is the closed set of opening rules and their wording:
+// line on the technique card, one and many in a pitch for one strike or
+// several, foe in an automatic strike's trigger (nil when no opening is
+// needed).
+var strikeOpeningTexts = map[string]struct{ line, one, many, foe func() string }{
+	StrikeOpeningAny: {
+		line: func() string { return uitext.Text("technique.strike_any") },
+		one:  func() string { return uitext.Text("technique.opening_needs_none") },
+		many: func() string { return uitext.Text("technique.opening_need_none") },
+	},
+	StrikeOpeningSpend: {
+		line: func() string { return uitext.Text("technique.strike_spend") },
+		one:  func() string { return uitext.Text("technique.opening_spends") },
+		many: func() string { return uitext.Text("technique.opening_spend") },
+		foe:  func() string { return uitext.Text("technique.opening_foe_open") },
+	},
+	StrikeOpeningReopen: {
+		line: func() string { return uitext.Text("technique.strike_reopen") },
+		one:  func() string { return uitext.Text("technique.opening_reopens") },
+		many: func() string { return uitext.Text("technique.opening_reopen") },
+		foe:  func() string { return uitext.Text("technique.opening_foe_spent") },
+	},
+}
+
 // StrikeOpeningText says what a strike under opening rule does with the
 // foe's opening.
 func StrikeOpeningText(opening string) string {
-	switch opening {
-	case StrikeOpeningSpend:
-		return uitext.Text("technique.strike_spend")
-	case StrikeOpeningReopen:
-		return uitext.Text("technique.strike_reopen")
+	return strikeOpeningTexts[opening].line()
+}
+
+// StrikeOpeningClause is a pitch's verb phrase for n strikes under opening
+// rule: "spends an opening", "spend an opening".
+func StrikeOpeningClause(opening string, n int) string {
+	if n > 1 {
+		return strikeOpeningTexts[opening].many()
 	}
-	return uitext.Text("technique.strike_any")
+	return strikeOpeningTexts[opening].one()
 }
 
 // Spends: below or at Grandmaster the strike spends the foe's opening.
@@ -196,7 +231,7 @@ func (s *StrikeRule) RefundsKill() bool { return s.KillRefund }
 const (
 	StrikeOpeningAny    = "any"    // ignores it
 	StrikeOpeningSpend  = "spend"  // needs it open; a clean hit spends it
-	StrikeOpeningReopen = "reopen" // needs it spent; a clean hit opens it again
+	StrikeOpeningReopen = "reopen" // needs it spent or held; a clean hit opens it again
 )
 
 // TechniqueAutocast: the party is hard pressed when this many enemies press
@@ -472,14 +507,33 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool, strikes Str
 			"{ally_hp_pct}", strconv.Itoa(a.AllyHPPct),
 		).Replace(d.Trigger)
 	}
+	if err := validateTechniqueStrike(d, rule.strike); err != nil {
+		return err
+	}
 	if s := d.Strike; s != nil {
 		if s.AutoFoe != "" && !d.Automatic {
 			return fmt.Errorf("technique %q: strike.auto_foe is for automatic strikes only", d.Key)
 		}
-		if (s.AutoFoe != "") != strings.Contains(d.Trigger, "{foe_hp_pct}") {
-			return fmt.Errorf("technique %q: the trigger names {foe_hp_pct} exactly when strike sets auto_foe", d.Key)
+		if (s.AutoFoe != "") != strings.Contains(d.Trigger, "{foe_hp}") {
+			return fmt.Errorf("technique %q: the trigger names {foe_hp} exactly when strike sets auto_foe", d.Key)
 		}
-		d.Trigger = strings.ReplaceAll(d.Trigger, "{foe_hp_pct}", strconv.Itoa(strikes.AutoWoundedHPPct))
+		if s.AutoFoe != "" {
+			d.Trigger = strings.ReplaceAll(d.Trigger, "{foe_hp}", strikeAutoFoeTexts[s.AutoFoe](strikes.AutoWoundedHPPct))
+		}
+		// An automatic strike's trigger states the foe's opening as its one
+		// rule words it.
+		if d.Automatic {
+			if s.GrandmasterOpening != "" {
+				return fmt.Errorf("technique %q: an automatic strike's trigger states one opening rule; grandmaster_opening is unsupported", d.Key)
+			}
+			foe := strikeOpeningTexts[s.Opening].foe
+			if (foe != nil) != strings.Contains(d.Trigger, "{opening}") {
+				return fmt.Errorf("technique %q: the trigger names {opening} exactly when the strike needs an opening", d.Key)
+			}
+			if foe != nil {
+				d.Trigger = strings.ReplaceAll(d.Trigger, "{opening}", foe())
+			}
+		}
 	}
 	if d.AutoCooldownSeconds != 0 {
 		if !d.AutoOnAction() {
@@ -495,9 +549,6 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool, strikes Str
 	d.Trigger = strings.ReplaceAll(d.Trigger, "{auto_cooldown}", DurationText(d.AutoCooldownSeconds))
 	if strings.ContainsAny(d.Trigger, "{}") {
 		return fmt.Errorf("technique %q: trigger text has an unknown placeholder", d.Key)
-	}
-	if err := validateTechniqueStrike(d, rule.strike); err != nil {
-		return err
 	}
 	if d.IsPage() != (rule.damage || d.Kind == TechniqueWard) {
 		return fmt.Errorf("technique %q: page is required for damaging lore techniques and wards only", d.Key)
@@ -573,15 +624,8 @@ func validateTechniqueStrike(d *TechniqueDefinition, strike bool) error {
 		return fmt.Errorf("technique %q: strike.weapon names the weapon category it needs", d.Key)
 	}
 	for _, f := range []struct{ key, rule string }{{"opening", s.Opening}, {"grandmaster_opening", s.GrandmasterOpening}} {
-		switch f.rule {
-		case StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen:
-		case "":
-			if f.key == "grandmaster_opening" {
-				break
-			}
-			fallthrough
-		default:
-			return fmt.Errorf("technique %q: strike.%s %q is not one of %s, %s, %s", d.Key, f.key, f.rule, StrikeOpeningAny, StrikeOpeningSpend, StrikeOpeningReopen)
+		if _, ok := strikeOpeningTexts[f.rule]; !ok && (f.rule != "" || f.key == "opening") {
+			return fmt.Errorf("technique %q: strike.%s %q is not one of %v", d.Key, f.key, f.rule, slices.Sorted(maps.Keys(strikeOpeningTexts)))
 		}
 	}
 	for i, v := range s.MissingHPPct {
@@ -597,10 +641,8 @@ func validateTechniqueStrike(d *TechniqueDefinition, strike bool) error {
 			return err
 		}
 	}
-	switch s.AutoFoe {
-	case "", StrikeAutoHealthy, StrikeAutoWounded:
-	default:
-		return fmt.Errorf("technique %q: strike.auto_foe %q is not one of %s, %s", d.Key, s.AutoFoe, StrikeAutoHealthy, StrikeAutoWounded)
+	if _, ok := strikeAutoFoeTexts[s.AutoFoe]; !ok && s.AutoFoe != "" {
+		return fmt.Errorf("technique %q: strike.auto_foe %q is not one of %v", d.Key, s.AutoFoe, slices.Sorted(maps.Keys(strikeAutoFoeTexts)))
 	}
 	return nil
 }

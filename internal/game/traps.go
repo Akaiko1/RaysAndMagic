@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"math"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/status"
@@ -152,61 +151,78 @@ func (cs *CombatSystem) tryPlaceQuickTrap(caster *character.MMCharacter, announc
 	return cs.placeTrapByKey(caster, trapKey, announce)
 }
 
-// quickTrapAvailable reports whether the slotted trap passes every gate except
-// the tile, which depends on where the party faces.
-func (cs *CombatSystem) quickTrapAvailable(caster *character.MMCharacter) bool {
+// quickTrapAvailable reports whether the slotted trap passes every gate;
+// withTile adds the tile, which depends on where the party faces.
+func (cs *CombatSystem) quickTrapAvailable(caster *character.MMCharacter, withTile bool) bool {
 	trapKey, armed := equippedTrapKey(caster)
-	if !armed || !caster.CanUseCombatAction() || !hasTrapBook(caster) {
+	if !armed {
 		return false
 	}
-	def, ok := config.GetTrapDefinition(trapKey)
-	return ok && cs.trapRefusal(caster, def) == ""
+	def, ok := trapDefFor(caster, trapKey)
+	if !ok {
+		return false
+	}
+	if withTile {
+		_, _, refusal := cs.trapPlacement(caster, def)
+		return refusal == ""
+	}
+	return cs.trapRefusal(caster, def) == ""
+}
+
+// trapDefFor is trapKey's definition when caster can arm a trap at all: able
+// to act and holding the trap book. trapPlacement then checks this trap.
+func trapDefFor(caster *character.MMCharacter, trapKey string) (*config.TrapDefinitionConfig, bool) {
+	if !caster.CanUseCombatAction() || !hasTrapBook(caster) {
+		return nil, false
+	}
+	return config.GetTrapDefinition(trapKey)
 }
 
 // trapRefusal is the caster-side placement gate; "" means the trap may be armed.
 func (cs *CombatSystem) trapRefusal(caster *character.MMCharacter, def *config.TrapDefinitionConfig) string {
 	if caster.Level < def.Level {
-		return fmt.Sprintf("%s needs level %d for %s.", caster.Name, def.Level, def.Name)
+		return uitext.Text("combat.s_needs_level_for", caster.Name, def.Level, def.Name)
 	}
 	if spCost := caster.MeditatedSPCost(def.SPCost); caster.SpellPoints < spCost {
-		return fmt.Sprintf("%s's %s fizzles! (Not enough SP: %d/%d)", caster.Name, def.Name, caster.SpellPoints, spCost)
+		return uitext.Text("combat.s_fizzles_not_enough_sp", caster.Name, def.Name, caster.SpellPoints, spCost)
 	}
 	if cs.game.ownerTrapCount(caster) >= MaxTrapsPerOwner {
-		return fmt.Sprintf("%s already has %d traps armed.", caster.Name, MaxTrapsPerOwner)
+		return uitext.Text("combat.s_already_has_traps_armed", caster.Name, MaxTrapsPerOwner)
 	}
 	return ""
+}
+
+// trapPlacement is the tile caster would arm def on now, or why not
+// (refusal "" when it may be armed): trapRefusal, then the tile.
+func (cs *CombatSystem) trapPlacement(caster *character.MMCharacter, def *config.TrapDefinitionConfig) (tileX, tileY int, refusal string) {
+	if msg := cs.trapRefusal(caster, def); msg != "" {
+		return 0, 0, msg
+	}
+	tileX, tileY, ok := cs.pickTrapTile()
+	if !ok {
+		return 0, 0, uitext.Text("combat.no_room_to_place_a_trap")
+	}
+	if cs.game.trapAt(tileX, tileY) >= 0 {
+		return 0, 0, uitext.Text("combat.there_is_already_a_trap_on")
+	}
+	return tileX, tileY, ""
 }
 
 // placeTrapByKey arms a specific trap (Enter/F in the book uses the selected
 // entry, slotted or not). Gates and placement are shared with the quick slot.
 func (cs *CombatSystem) placeTrapByKey(caster *character.MMCharacter, trapKey string, announce bool) (string, bool) {
-	if !caster.CanUseCombatAction() || !hasTrapBook(caster) {
-		return "", false
-	}
-	def, ok := config.GetTrapDefinition(trapKey)
+	def, ok := trapDefFor(caster, trapKey)
 	if !ok {
 		return "", false
 	}
-	refuse := func(msg string) (string, bool) {
+	tileX, tileY, refusal := cs.trapPlacement(caster, def)
+	if refusal != "" {
 		if announce {
-			cs.game.AddCombatMessage(msg)
+			cs.game.AddCombatMessage(refusal)
 		}
 		return "", false
 	}
-	if msg := cs.trapRefusal(caster, def); msg != "" {
-		return refuse(msg)
-	}
-	spCost := caster.MeditatedSPCost(def.SPCost)
-
-	tileX, tileY, ok := cs.pickTrapTile()
-	if !ok {
-		return refuse("No room to place a trap there.")
-	}
-	if cs.game.trapAt(tileX, tileY) >= 0 {
-		return refuse("There is already a trap on that tile.")
-	}
-
-	caster.SpellPoints -= spCost
+	caster.SpellPoints -= caster.MeditatedSPCost(def.SPCost)
 	ts := float64(cs.game.config.GetTileSize())
 	cx, cy := TileCenterFromTile(tileX, tileY, ts)
 	trap := PlacedTrap{

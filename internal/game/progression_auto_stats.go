@@ -8,9 +8,9 @@ import (
 	"ugataima/internal/stats"
 )
 
-// autoSecondarySoftCap: AUTO lifts a class's secondary stat only this far while
-// the primary is still climbing; the secondary is taken the rest of the way to
-// 99 only AFTER the primary is maxed.
+// autoSecondarySoftCap is the secondary's cap in the phase that climbs the
+// primary (a secondary already past it gains nothing there); the secondary
+// goes the rest of the way to the top only after the primary is maxed.
 const autoSecondarySoftCap = 50
 
 // autoClassStats is a class's default AUTO build (auto_stats), the one
@@ -66,16 +66,63 @@ func spendAutoStatPoints(member *character.MMCharacter, build config.AutoStatsCo
 	return start - member.FreeStatPoints
 }
 
-// nextAutoStat is the stat AUTO raises next. A pair alternates by the parity
-// of the hero's stat total, which every point flips, so the pair still splits
-// 1-for-1 however the points are batched; an even total serves the first.
+// autoGoal is a stat AUTO raises and the value it stops at; stat "" is none.
+type autoGoal struct {
+	stat string
+	cap  int
+}
+
+// autoPhase is one step of the AUTO build: lead and partner share the points
+// 1-for-1 until each reaches its cap. A gated phase ends when the lead does,
+// whatever the partner has reached. A lowest phase gives each point to the
+// lowest stat below MaxStatValue.
+type autoPhase struct {
+	lead, partner autoGoal
+	gated, lowest bool
+}
+
+// autoPhases is the AUTO build in order: nextAutoStat spends by it and
+// autoBuildOrder describes it.
+func autoPhases(b config.AutoStatsConfig) []autoPhase {
+	return []autoPhase{
+		// Speed to its flat target.
+		{lead: autoGoal{"speed", b.Speed}},
+		// Endurance to its target, paired with the primary.
+		{lead: autoGoal{"endurance", b.Endurance}, partner: autoGoal{b.Primary, MaxStatValue}, gated: true},
+		// The primary to the top, the secondary up to its soft cap beside it.
+		{lead: autoGoal{b.Primary, MaxStatValue}, partner: autoGoal{b.Secondary, autoSecondarySoftCap}},
+		// Only after the primary is maxed: the secondary and Endurance.
+		{lead: autoGoal{b.Secondary, MaxStatValue}, partner: autoGoal{"endurance", MaxStatValue}},
+		// Then the lowest stat, so AUTO never strands a point.
+		{lowest: true},
+	}
+}
+
+// nextAutoStat is the stat AUTO raises next, by autoPhases. A pair alternates
+// by the parity of the hero's stat total, which every point flips, so the pair
+// still splits 1-for-1 however the points are batched; an even total serves
+// the lead.
 func nextAutoStat(m *character.MMCharacter, build config.AutoStatsConfig) *int {
 	total := 0
 	for _, name := range stats.Names {
 		total += *m.BaseStatField(name)
 	}
 	below := func(stat *int, cap int) bool { return stat != nil && *stat < cap }
-	pair := func(a *int, aCap int, b *int, bCap int) *int {
+	for _, p := range autoPhases(build) {
+		if p.lowest {
+			var low *int
+			for _, name := range stats.Names {
+				if stat := m.BaseStatField(name); below(stat, MaxStatValue) && (low == nil || *stat < *low) {
+					low = stat
+				}
+			}
+			return low
+		}
+		a, aCap := m.BaseStatField(p.lead.stat), p.lead.cap
+		b, bCap := m.BaseStatField(p.partner.stat), p.partner.cap
+		if p.gated && !below(a, aCap) {
+			continue
+		}
 		if total%2 == 1 {
 			a, aCap, b, bCap = b, bCap, a, aCap
 		}
@@ -85,36 +132,8 @@ func nextAutoStat(m *character.MMCharacter, build config.AutoStatsConfig) *int {
 		case below(b, bCap):
 			return b
 		}
-		return nil
 	}
-	primary := m.BaseStatField(build.Primary)
-	secondary := m.BaseStatField(build.Secondary)
-
-	// 1) Speed to its flat target.
-	if below(&m.Speed, build.Speed) {
-		return &m.Speed
-	}
-	// 2) Endurance to its target, paired with the primary.
-	if below(&m.Endurance, build.Endurance) {
-		return pair(&m.Endurance, build.Endurance, primary, MaxStatValue)
-	}
-	// 3) Primary to 99, paired with the secondary up to its soft cap; past
-	//    that the primary climbs alone.
-	if stat := pair(primary, MaxStatValue, secondary, autoSecondarySoftCap); stat != nil {
-		return stat
-	}
-	// 4) Only after the primary is maxed: the secondary and Endurance to 99.
-	if stat := pair(secondary, MaxStatValue, &m.Endurance, MaxStatValue); stat != nil {
-		return stat
-	}
-	// 5) Safety net so AUTO never strands points: the lowest stat below 99.
-	var low *int
-	for _, name := range stats.Names {
-		if stat := m.BaseStatField(name); below(stat, MaxStatValue) && (low == nil || *stat < *low) {
-			low = stat
-		}
-	}
-	return low
+	return nil
 }
 
 // autoDistributeMemberStatPoints spends one hero's points by the build chosen

@@ -123,6 +123,7 @@ spell.teleports_the_party_tiles_straight_ahead_refused: "Teleports the party %.0
 spell.the_party_crosses_terrain_and_walls_but: "The party crosses terrain and walls, but not doors or the map's edge"
 spell.no_fighting_inside_solid_terrain: "Inside a wall or tree nobody can attack or cast"
 spell.ends_without_open_sky: "Ends at once on a map without open sky"
+spell.needs_open_sky: "%s needs the open sky."
 spell.the_party_is_spared: " - the party is spared"
 spell.to_all_stats_whole_party: "+%d to all stats (whole party)"
 spell.to_to_all_stats_by_mastery_whole: "+%d to +%d to all stats by mastery (whole party)"

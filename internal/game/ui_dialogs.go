@@ -1752,18 +1752,18 @@ func (ui *UISystem) drawGameOverOverlay(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{45, 0, 0, 215})
 
 	// Big GAME OVER heading + subtitle.
-	drawScaledCenteredText(screen, "GAME OVER", w/2, h/2-150, 4.0, color.RGBA{220, 60, 50, 255})
-	drawCenteredTextWithShadow(screen, "Your party has fallen.", w/2-140, h/2-104, 280, 16, color.RGBA{205, 185, 185, 255})
+	drawScaledCenteredText(screen, uitext.Text("ui.game_over_title"), w/2, h/2-150, 4.0, color.RGBA{220, 60, 50, 255})
+	drawCenteredTextWithShadow(screen, uitext.Text("ui.game_over_subtitle"), w/2-140, h/2-104, 280, 16, color.RGBA{205, 185, 185, 255})
 
 	// Button menu (same look as the title screen).
 	btns := []struct {
 		label  string
 		action func()
 	}{
-		{"New Game", func() { g.startNewGameWithParty(character.NewParty(g.config)) }},
-		{"Load Game", func() { g.returnToMainMenu(); g.entryMenuMode = EntryMenuLoad; g.slotSelection = 0; g.savePage = 0 }},
-		{"Main Menu", func() { g.returnToMainMenu() }},
-		{"Quit", func() { g.exitRequested = true }},
+		{uitext.Text("ui.menu_new_game"), func() { g.startNewGameWithParty(character.NewParty(g.config)) }},
+		{uitext.Text("ui.save_heading_load"), func() { g.returnToMainMenu(); g.openEntryLoad() }},
+		{uitext.Text("ui.menu_main_menu"), func() { g.returnToMainMenu() }},
+		{uitext.Text("ui.menu_quit"), func() { g.exitRequested = true }},
 	}
 	const btnW, btnH, gap = 280, 50, 14
 	bx := (w - btnW) / 2

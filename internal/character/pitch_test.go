@@ -22,45 +22,84 @@ func pitchTestConfig(t *testing.T) *config.Config {
 	return cfg
 }
 
-// A pitch states a technique's unlock level as techniques.yaml authors it,
-// and boot refuses a fact naming no technique.
+// A pitch states a technique's unlock level, minimum range and opening rules
+// as techniques.yaml authors them, and boot refuses a fact naming no
+// technique, one the technique lacks, or a group whose techniques disagree.
 func TestPitchFactsReadTheTechniques(t *testing.T) {
 	cfg := pitchTestConfig(t)
 	if err := ValidateHeroPitches(cfg); err != nil {
 		t.Fatal(err)
 	}
-	// Distinct values no shipped technique holds, so each fact is traced to
-	// its own technique.
-	returnStep, deathblow := config.Technique("return_step"), config.Technique("deathblow")
-	foldStep, cutthroat := config.Technique("fold_step"), config.Technique("cutthroat")
-	levels := [2]int{returnStep.Level, deathblow.Level}
-	minRange, gmOpening := foldStep.MinRange, cutthroat.Strike.GrandmasterOpening
-	t.Cleanup(func() {
-		returnStep.Level, deathblow.Level = levels[0], levels[1]
-		foldStep.MinRange, cutthroat.Strike.GrandmasterOpening = minRange, gmOpening
-	})
-	returnStep.Level, deathblow.Level, foldStep.MinRange = 37, 41, 5
-	cutthroat.Strike.GrandmasterOpening = config.StrikeOpeningReopen
-
-	for class, want := range map[string][]string{
-		"wayfarer": {"jumps 5 or more tiles", "from level 37 {"},
-		"assassin": {"(Cutthroat at Grandmaster: " + uitext.Text("technique.strike_reopen") + ")", "from level 41 {"},
-	} {
+	pitch := func(class string) string {
 		hero := CreateRosterCharacter(config.RosterEntry{Name: "Pitch", Class: class, Race: "human"}, cfg)
-		text := strings.Join(HeroPitch(hero, cfg), "\n")
-		for _, w := range want {
-			if !strings.Contains(text, w) {
-				t.Errorf("%s pitch lacks %q: %q", class, w, text)
-			}
+		return config.PlainKeywordText(strings.Join(HeroPitch(hero, cfg), "\n"))
+	}
+	// Distinct values no shipped technique holds, so each fact is traced to
+	// its own technique. Each row changes one fact's strikes; a group's
+	// strikes change together (changing one alone is refused below).
+	returnStep, deathblow, foldStep := config.Technique("return_step"), config.Technique("deathblow"), config.Technique("fold_step")
+	levels := [2]int{returnStep.Level, deathblow.Level}
+	minRange := foldStep.MinRange
+	t.Cleanup(func() { returnStep.Level, deathblow.Level, foldStep.MinRange = levels[0], levels[1], minRange })
+	returnStep.Level, deathblow.Level, foldStep.MinRange = 37, 41, 5
+	for _, w := range []string{"jumps 5 or more tiles", "from level 37 Return Step"} {
+		if text := pitch("wayfarer"); !strings.Contains(text, w) {
+			t.Errorf("wayfarer pitch lacks %q: %q", w, text)
 		}
-		for _, fact := range []string{"{unlock:", "{min_range:", "{gm_opening:"} {
-			if strings.Contains(text, fact) {
-				t.Errorf("%s pitch keeps a %s token: %q", class, fact, text)
+	}
+	clause := func(key string) string { return uitext.Text(key) }
+	for _, tc := range []struct {
+		name   string
+		mutate func(set func(key, opening, gm string))
+		want   string
+	}{
+		{"shipped", func(func(string, string, string)) {},
+			"Ambush and Cutthroat " + clause("technique.opening_spend") + ". Feint " + clause("technique.opening_reopens") +
+				". From level 41, Deathblow " + clause("technique.opening_spends") + " to finish a wounded foe. At Grandmaster, Cutthroat " + clause("technique.opening_needs_none") + "."},
+		{"ambush and cutthroat reopen", func(set func(string, string, string)) {
+			set("ambush", config.StrikeOpeningReopen, "")
+			set("cutthroat", config.StrikeOpeningReopen, config.StrikeOpeningAny)
+		}, "Ambush and Cutthroat " + clause("technique.opening_reopen") + "."},
+		{"feint needs none", func(set func(string, string, string)) { set("feint", config.StrikeOpeningAny, "") },
+			"Feint " + clause("technique.opening_needs_none") + "."},
+		{"deathblow reopens", func(set func(string, string, string)) { set("deathblow", config.StrikeOpeningReopen, "") },
+			"Deathblow " + clause("technique.opening_reopens") + " to finish"},
+		{"cutthroat spends at grandmaster", func(set func(string, string, string)) { set("cutthroat", config.StrikeOpeningSpend, "") },
+			"At Grandmaster, Cutthroat " + clause("technique.opening_spends") + "."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.mutate(func(key, opening, gm string) {
+				s := config.Technique(key).Strike
+				was := *s
+				t.Cleanup(func() { *s = was })
+				s.Opening, s.GrandmasterOpening = opening, gm
+			})
+			if err := ValidateHeroPitches(cfg); err != nil {
+				t.Fatal(err)
 			}
+			if text := pitch("assassin"); !strings.Contains(text, tc.want) {
+				t.Errorf("assassin pitch lacks %q: %q", tc.want, text)
+			}
+		})
+	}
+	for _, class := range []string{"wayfarer", "assassin"} {
+		if text := pitch(class); strings.ContainsAny(text, "{}") {
+			t.Errorf("%s pitch keeps a token: %q", class, text)
 		}
 	}
 
-	for _, bad := range []string{"{unlock:no_such_page}", "{min_range:deathblow}", "{gm_opening:fold_step}"} {
+	// One strike of the shipped group changed alone: the group no longer holds.
+	for _, key := range []string{"ambush", "cutthroat"} {
+		s := config.Technique(key).Strike
+		was := *s
+		s.Opening = config.StrikeOpeningAny
+		err := ValidateHeroPitches(cfg)
+		*s = was
+		if err == nil || !strings.Contains(err.Error(), "{opening:ambush+cutthroat}") {
+			t.Errorf("boot accepted the group with %s alone changed: %v", key, err)
+		}
+	}
+	for _, bad := range []string{"{unlock:no_such_page}", "{min_range:deathblow}", "{opening:fold_step}", "{gm_opening:fold_step}", "{opening:ambush+feint}", "{unlock:ambush+no_such_page}"} {
 		if _, err := config.ExpandDescriptionFacts("x " + bad); err == nil {
 			t.Errorf("%s passed", bad)
 		}

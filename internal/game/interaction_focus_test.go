@@ -87,4 +87,20 @@ func TestUpdateFocusedNPC_CenterAndRangeRules(t *testing.T) {
 	if g.focusedNPC != nil {
 		t.Fatalf("both crates used: focused = %s, want nil", name())
 	}
+
+	// A configured reach below the focus radius clamps it: a centred NPC 1.4
+	// tiles ahead takes focus at the shipped reach and loses it at reach 1.
+	near := &character.NPC{RenderCategory: "npc", Name: "Near", X: g.camera.X + 1.4*tile, Y: g.camera.Y}
+	w.NPCs = []*character.NPC{near}
+	g.updateFocusedNPC()
+	if g.focusedNPC != near {
+		t.Fatalf("1.4 tiles at reach %d: focused = %s, want Near", cfg.World.InteractionReachTiles, name())
+	}
+	reduced := *cfg
+	reduced.World.InteractionReachTiles = 1
+	g.config = &reduced
+	g.updateFocusedNPC()
+	if g.focusedNPC != nil {
+		t.Fatalf("1.4 tiles at reach 1: focused = %s, want nil", name())
+	}
 }

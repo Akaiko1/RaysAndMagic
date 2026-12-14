@@ -3,6 +3,7 @@ package character
 import (
 	"fmt"
 	"iter"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -300,6 +301,14 @@ func (p *Party) HasLich() bool {
 		}
 	}
 	return false
+}
+
+// Index is the hero's place in Members, or -1 for anyone outside the party.
+func (p *Party) Index(c *MMCharacter) int {
+	if p == nil || c == nil {
+		return -1
+	}
+	return slices.Index(p.Members, c)
 }
 
 func (p *Party) AddMember(character *MMCharacter) {

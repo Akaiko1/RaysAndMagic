@@ -1350,26 +1350,50 @@ func TestSageMarksSurviveASave(t *testing.T) {
 	if held.RareClass.Notes != carrier.RareClass.Notes || held.RareClass.Ward != carrier.RareClass.Ward {
 		t.Fatalf("restored notes %+v, ward %+v", held.RareClass.Notes, held.RareClass.Ward)
 	}
-	// An older save kept one study under "study"; the load makes it a study.
-	raw, err := json.Marshal(buildCharacterSave(c))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	rc := doc["rare_class"].(map[string]any)
-	rc["study"], rc["studies"] = rc["studies"].([]any)[0], nil
-	if raw, err = json.Marshal(doc); err != nil {
-		t.Fatal(err)
-	}
-	var legacy CharacterSave
-	if err := json.Unmarshal(raw, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	if lr := restoreCharacterSave(legacy).RareClass; !slices.Equal(lr.Studies, c.RareClass.Studies) || lr.LegacyStudy != (character.FoeMark{}) {
-		t.Fatalf("legacy study restored as %+v (left %+v), want %+v", lr.Studies, lr.LegacyStudy, c.RareClass.Studies)
+	// An older save kept one study under "study" and had no "studies" (its
+	// rare_class frozen here as written then): a live one joins the studies
+	// unless that foe is studied already, a spent one is dropped, and the old
+	// field is cleared either way.
+	const legacyStudy = `{"target":"old_foe","value":30,"clock":{"frames":600,"turns":4,"rate":180}}`
+	live := character.FoeMark{Target: "old_foe", Value: 30, Clock: status.DualClock{Frames: 600, Turns: 4, Rate: 180}}
+	for _, tc := range []struct {
+		name, study string
+		studies     string // "" leaves the key out, as the old saves did
+		want        character.FoeMarks
+	}{
+		{"alone", legacyStudy, "", character.FoeMarks{live}},
+		{"beside another foe's study", legacyStudy, `[{"target":"foe","value":20,"clock":{"frames":900,"turns":5,"rate":180}}]`,
+			character.FoeMarks{{Target: "foe", Value: 20, Clock: status.DualClock{Frames: 900, Turns: 5, Rate: 180}}, live}},
+		{"that foe already studied", legacyStudy, `[{"target":"old_foe","value":10,"clock":{"frames":300,"turns":2,"rate":180}}]`,
+			character.FoeMarks{{Target: "old_foe", Value: 10, Clock: status.DualClock{Frames: 300, Turns: 2, Rate: 180}}}},
+		{"spent", `{"target":"old_foe","value":30}`, "", nil},
+	} {
+		t.Run("legacy study "+tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(buildCharacterSave(c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			rareClass := `{"study":` + tc.study
+			if tc.studies != "" {
+				rareClass += `,"studies":` + tc.studies
+			}
+			doc["rare_class"] = json.RawMessage(rareClass + `}`)
+			if raw, err = json.Marshal(doc); err != nil {
+				t.Fatal(err)
+			}
+			var legacy CharacterSave
+			if err := json.Unmarshal(raw, &legacy); err != nil {
+				t.Fatal(err)
+			}
+			lr := restoreCharacterSave(legacy).RareClass
+			if !slices.Equal(lr.Studies, tc.want) || lr.LegacyStudy != (character.FoeMark{}) {
+				t.Fatalf("restored studies %+v (left %+v), want %+v", lr.Studies, lr.LegacyStudy, tc.want)
+			}
+		})
 	}
 	g.party.Members[0], g.party.Members[1] = sage, held
 	if _, most := g.notesStudies(held.RareClass.Notes.From).Range(); most != 20 {

@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -74,9 +73,10 @@ func (ui *UISystem) drawSaveList(screen *ebiten.Image, l saveListLayout, heading
 	g := ui.game
 	live := !g.saveRenameOpen
 	drawScaledMetalCenteredText(screen, heading, l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
+	labelW := min(saveRowLabelWidth(), l.rows[0].w/3) // rows share one width
 	for i, r := range l.rows {
-		row := g.savePage*saveRowsPerPage + i
-		ui.drawSaveListRow(screen, r, row, GetSaveRowSummary(row), i == focused, saving)
+		row := g.pageSaveRow(i)
+		ui.drawSaveListRow(screen, r, row, labelW, GetSaveRowSummary(row), i == focused, saving)
 	}
 	mx, my := uiCursorPosition()
 	for _, b := range []struct {
@@ -111,8 +111,9 @@ func (ui *UISystem) saveListInput(l saveListLayout, pick, rename func(i int)) {
 
 // drawSaveListRow is one slot as a two-line entry: slot, save name (or its
 // place) and when; then where, the party's levels, play time and the mode.
-// A save from this playthrough carries a gold edge; the cursor row its frame.
-func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int, sum SaveSummary, focused, saving bool) {
+// labelW is the slot label column the whole list shares. A save from this
+// playthrough carries a gold edge; the cursor row its frame.
+func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, labelW int, sum SaveSummary, focused, saving bool) {
 	style := rowTextStyle(focused)
 	if focused {
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, true)
@@ -120,7 +121,8 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int,
 	if sum.Exists && sum.RunID != "" && sum.RunID == ui.game.playthroughID {
 		drawFilledRect(screen, r.x, r.y+3, 3, r.h-6, buildsBarTones.accent)
 	}
-	slotW := uiTextWidth(saveRowLabel(quicksaveRow)) + 14
+	slotW := labelW + 14
+	label := saveRowLabelIn(row, labelW)
 	x, right := r.x+10, r.right()-10
 	line1, line2 := r.y+(r.h-2*uiTextCharHeight-2)/2, r.y+(r.h-2*uiTextCharHeight-2)/2+uiTextCharHeight+2
 	loadOnly := saving && saveRowIsLoadOnly(row)
@@ -129,25 +131,25 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int,
 	if !sum.Exists {
 		// One line, centred: an empty slot has nothing for the second.
 		y := r.y + (r.h-uiTextCharHeight)/2
-		empty := "Empty"
+		empty := uitext.Text("ui.save_empty")
 		if saveRowIsLoadOnly(row) {
-			empty = "Not written yet"
+			empty = uitext.Text("ui.save_not_written")
 		}
-		style.draw(screen, saveRowLabel(row), x, y, gameplayInk.muted)
+		style.draw(screen, label, x, y, gameplayInk.muted)
 		style.draw(screen, empty, nameX, y, gameplayInk.muted)
 		if loadOnly {
-			style.right(screen, "Load only", right, y, gameplayInk.muted)
+			style.right(screen, uitext.Text("ui.save_load_only"), right, y, gameplayInk.muted)
 		}
 		return
 	}
-	style.draw(screen, saveRowLabel(row), x, line1, gameplayInk.muted)
+	style.draw(screen, label, x, line1, gameplayInk.muted)
 	when := saveTimeLabel(sum.SavedAt)
 	nameInk := gameplayInk.text
 	if focused {
 		nameInk = gameplayInk.heading
 	}
 	if loadOnly {
-		nameInk, when = gameplayInk.muted, "Load only"
+		nameInk, when = gameplayInk.muted, uitext.Text("ui.save_load_only")
 	}
 	place := mapDisplayName(sum.MapKey)
 	title := sum.Name
@@ -167,12 +169,22 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row int,
 	if sum.PlayTime != "" {
 		details = append(details, sum.PlayTime)
 	}
-	mode := "Real-time"
+	mode := uitext.Text("ui.mode_real_time")
 	if sum.TurnBased {
-		mode = "Turn-based"
+		mode = uitext.Text("ui.mode_turn_based")
 	}
 	style.right(screen, mode, right, line2, gameplayInk.muted)
 	style.draw(screen, clipUIText(strings.Join(details, " | "), right-uiTextWidth(mode)-12-nameX), nameX, line2, gameplayInk.muted)
+}
+
+// saveRowLabelWidth is the widest row label on any page (autosave, quicksave,
+// every slot), so names start in one column.
+func saveRowLabelWidth() int {
+	w := 0
+	for row := range saveRowCount {
+		w = max(w, uiTextWidth(saveRowLabel(row)))
+	}
+	return w
 }
 
 // saveTimeLabel turns a save's RFC 3339 stamp into "17 Oct 11:49" (the year
@@ -199,9 +211,9 @@ func saveLevelLabel(party []SavePartyBrief) string {
 		lo, hi = min(lo, m.Level), max(hi, m.Level)
 	}
 	if lo == hi {
-		return fmt.Sprintf("Lv %d", lo)
+		return uitext.Text("ui.save_level", lo)
 	}
-	return fmt.Sprintf("Lv %d-%d", lo, hi)
+	return uitext.Text("ui.save_level_span", lo, hi)
 }
 
 // drawSaveRowHoverTooltip names the saved party under the cursor, and whether
@@ -212,16 +224,16 @@ func (ui *UISystem) drawSaveRowHoverTooltip(screen *ebiten.Image, l saveListLayo
 	if i < 0 {
 		return
 	}
-	sum := GetSaveRowSummary(ui.game.savePage*saveRowsPerPage + i)
+	sum := GetSaveRowSummary(ui.game.pageSaveRow(i))
 	if !sum.Exists {
 		return
 	}
 	var lines []string
 	for _, m := range sum.Party {
-		lines = append(lines, fmt.Sprintf("%s  Lv.%d %s", m.Name, m.Level, character.CharacterClass(m.Class).String()))
+		lines = append(lines, uitext.Text("ui.save_hover_member", m.Name, m.Level, character.CharacterClass(m.Class).String()))
 	}
 	if sum.RunID != "" && sum.RunID == ui.game.playthroughID {
-		lines = append(lines, "From this playthrough")
+		lines = append(lines, uitext.Text("ui.save_this_playthrough"))
 	}
 	if len(lines) > 0 {
 		ui.drawTooltipLines(screen, mx+16, my+16, lines)

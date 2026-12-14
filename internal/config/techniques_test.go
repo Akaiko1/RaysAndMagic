@@ -32,6 +32,16 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		d.Trigger != "Engaged, and either 2 enemies within 2 tiles or a living ally below 35% HP." {
 		t.Fatalf("phase_veil trigger not filled from autocast: %+v", d)
 	}
+	// A strike's trigger words the opening its rule needs and its foe side.
+	for key, want := range map[string]string{
+		"ambush":    "Her weapon attack on a foe with an opening and at least 60% HP.",
+		"feint":     "Her weapon attack on a foe whose opening she spent or holds.",
+		"deathblow": "Her weapon attack on a foe with an opening and under 60% HP.",
+	} {
+		if d := Technique(key); d == nil || d.Trigger != want {
+			t.Fatalf("%s trigger = %+v, want %q", key, d, want)
+		}
+	}
 	const autocast = "    autocast: {enemies: 2, enemy_tiles: 2, ally_hp_pct: 35}\n"
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"automatic dodge without autocast", autocast, "", "autocast (enemies, enemy_tiles, ally_hp_pct) is required"},
@@ -78,7 +88,11 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"second study in one book", "  - key: burning_strip\n", "  - key: second_study\n    kind: study\n    book: sage\n    name: Second Study\n    description: \"x\"\n    icon: icon_technique_field_study\n    level: 1\n    sp_cost: [2, 2, 2, 2]\n    power: [15, 20, 25, 30]\n    duration_seconds: [12, 15, 18, 21]\n    reach_tiles: 7\n    reuse_seconds: 3\n  - key: burning_strip\n", "holds one study technique only"},
 		{"unknown auto foe", "auto_foe: healthy}", "auto_foe: sometimes}", "is not one of"},
 		{"auto foe on a manual strike", "weaken_pct: 25, weaken_seconds: 6}", "weaken_pct: 25, weaken_seconds: 6, auto_foe: healthy}", "automatic strikes only"},
-		{"auto foe the trigger does not name", "at least {foe_hp_pct}% HP.", "at least 60% HP.", "exactly when strike sets auto_foe"},
+		{"auto foe the trigger does not name", "a foe {opening} and {foe_hp}.\"\n  - key: cutthroat", "a foe {opening} and at least 60% HP.\"\n  - key: cutthroat", "exactly when strike sets auto_foe"},
+		{"opening the trigger does not name", "a foe {opening} and {foe_hp}.\"\n  - key: cutthroat", "a foe with an opening and {foe_hp}.\"\n  - key: cutthroat", "names {opening} exactly when"},
+		{"opening named where none is needed", "opening: reopen}", "opening: any}", "names {opening} exactly when"},
+		{"grandmaster opening on an automatic strike", "opening: spend, missing_hp_pct", "opening: spend, grandmaster_opening: any, missing_hp_pct", "grandmaster_opening is unsupported"},
+		{"repeated opening at grandmaster on an automatic strike", "opening: spend, missing_hp_pct", "opening: spend, grandmaster_opening: spend, missing_hp_pct", "grandmaster_opening is unsupported"},
 		{"strikes block missing", "strikes:\n  refund_lock_seconds: 3\n  auto_wounded_hp_pct: 60\n", "", "strikes.auto_wounded_hp_pct"},
 		{"refund lock off the round", "refund_lock_seconds: 3\n", "refund_lock_seconds: 4\n", "strikes.refund_lock_seconds"},
 	} {

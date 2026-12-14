@@ -191,13 +191,7 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 	if caster == nil || caster.Class != ClassAlchemist || !caster.CanUseCombatAction() || !caster.HasSkill(SkillAlchemy) {
 		return 0, nil, errors.New(uitext.Text("alchemy.needs_alchemist"))
 	}
-	active := false
-	for _, m := range p.Members {
-		if m == caster {
-			active = true
-		}
-	}
-	if !active {
+	if p.Index(caster) < 0 {
 		return 0, nil, errors.New(uitext.Text("alchemy.alchemist_inactive"))
 	}
 	plan, err := p.PlanAlchemySelected(recipe, selected, batches)

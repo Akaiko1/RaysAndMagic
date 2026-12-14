@@ -301,7 +301,16 @@ func TestStrikePairThroughTheDispatcher(t *testing.T) {
 				m.HitPoints = blow + 1
 				m.MaxHitPoints = 2 * m.HitPoints
 			case tc.key == "deathblow":
-				m.HitPoints = m.MaxHitPoints / 2
+				// A small pool, so a share read again after the first blow
+				// (more HP missing) would change the second.
+				m.MaxHitPoints, m.HitPoints = 100, 50
+				if 2*blow >= m.HitPoints {
+					t.Fatalf("fixture: the pair (%d) would kill at %d HP", 2*blow, m.HitPoints)
+				}
+				missingAfter := float64(m.MaxHitPoints-m.HitPoints+blow) / float64(m.MaxHitPoints)
+				if reread := int(math.Round(float64(normal)*(1+missingAfter))) + trueDmg; reread == blow {
+					t.Fatalf("fixture: a share read again after the first blow gives the same %d", blow)
+				}
 			default:
 				m.HitPoints = m.MaxHitPoints
 			}

@@ -3,6 +3,8 @@ package game
 import (
 	"testing"
 	"time"
+
+	uitext "ugataima/assets/text"
 )
 
 // Root buttons act on the RELEASE position, only after a press this app saw,
@@ -108,10 +110,10 @@ func TestMinimumWindowSizeGrowsWithRootButtons(t *testing.T) {
 	original := entryButtonDefs
 	defer func() { entryButtonDefs = original }()
 	_, originalH := MinimumWindowSize()
-	entryButtonDefs = append([]entryButton(nil), original...)
+	entryButtonDefs = append([]menuChoice(nil), original...)
 	grew := false
 	for i := 0; i < 32; i++ {
-		entryButtonDefs = append(entryButtonDefs, entryButton{key: "extra", label: "Extra"})
+		entryButtonDefs = append(entryButtonDefs, menuChoice{key: "extra", text: func() string { return uitext.Text("ui.settings") }})
 		_, expandedH := MinimumWindowSize()
 		if expandedH > originalH {
 			grew = true

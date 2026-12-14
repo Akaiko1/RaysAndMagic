@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -66,38 +67,68 @@ func PlainKeywordText(s string) string {
 
 // A pitch states what techniques.yaml owns as {fact:<technique key>}, so it
 // never restates it: unlock is the level, min_range the min_range_tiles,
-// gm_opening a strike's opening rule at Grandmaster. ok is false where the
-// fact does not apply.
-var descriptionFacts = map[string]func(d *TechniqueDefinition) (text string, ok bool){
-	"unlock":    func(d *TechniqueDefinition) (string, bool) { return strconv.Itoa(d.Level), true },
-	"min_range": func(d *TechniqueDefinition) (string, bool) { return strconv.Itoa(d.MinRange), d.MinRange > 0 },
-	"gm_opening": func(d *TechniqueDefinition) (string, bool) {
+// opening and gm_opening a strike's opening rule below and at Grandmaster.
+// Keys joined by + claim one value for them all ({opening:ambush+cutthroat}).
+// value is a technique's fact, ok false where it does not apply; text words a
+// value held by n techniques.
+var descriptionFacts = map[string]struct {
+	value func(d *TechniqueDefinition) (value string, ok bool)
+	text  func(value string, n int) string
+}{
+	"unlock":     {func(d *TechniqueDefinition) (string, bool) { return strconv.Itoa(d.Level), true }, factAsWritten},
+	"min_range":  {func(d *TechniqueDefinition) (string, bool) { return strconv.Itoa(d.MinRange), d.MinRange > 0 }, factAsWritten},
+	"opening":    {strikeOpeningFact(false), StrikeOpeningClause},
+	"gm_opening": {strikeOpeningFact(true), StrikeOpeningClause},
+}
+
+func factAsWritten(value string, _ int) string { return value }
+
+func strikeOpeningFact(grandmaster bool) func(d *TechniqueDefinition) (string, bool) {
+	return func(d *TechniqueDefinition) (string, bool) {
 		if d.Strike == nil {
 			return "", false
 		}
-		return StrikeOpeningText(d.Strike.OpeningAt(true)), true
-	},
+		return d.Strike.OpeningAt(grandmaster), true
+	}
 }
 
-var descriptionFact = regexp.MustCompile(`\{(unlock|min_range|gm_opening):([a-z0-9_]+)\}`)
+// descriptionFact matches a {fact:<key>[+<key>...]} token for every fact
+// descriptionFacts names.
+var descriptionFact = func() *regexp.Regexp {
+	names := slices.Sorted(maps.Keys(descriptionFacts))
+	for i, n := range names {
+		names[i] = regexp.QuoteMeta(n)
+	}
+	return regexp.MustCompile(`\{(` + strings.Join(names, "|") + `):([a-z0-9_]+(?:\+[a-z0-9_]+)*)\}`)
+}()
 
 // ExpandDescriptionFacts fills text's fact tokens from techniques.yaml; an
-// unknown technique or a fact it lacks is an error.
+// unknown technique, a fact it lacks, or a group whose techniques disagree is
+// an error.
 func ExpandDescriptionFacts(text string) (string, error) {
 	var err error
 	out := descriptionFact.ReplaceAllStringFunc(text, func(token string) string {
 		m := descriptionFact.FindStringSubmatch(token)
-		d := Technique(m[2])
-		if d == nil {
-			err = fmt.Errorf("%s names no technique", token)
-			return token
+		fact, keys := descriptionFacts[m[1]], strings.Split(m[2], "+")
+		var value string
+		for i, key := range keys {
+			d := Technique(key)
+			if d == nil {
+				err = fmt.Errorf("%s: %q names no technique", token, key)
+				return token
+			}
+			v, ok := fact.value(d)
+			if !ok {
+				err = fmt.Errorf("%s: technique %q has no %s", token, key, m[1])
+				return token
+			}
+			if i > 0 && v != value {
+				err = fmt.Errorf("%s: %s has %s %q but %s has %q; name them apart", token, keys[0], m[1], value, key, v)
+				return token
+			}
+			value = v
 		}
-		fact, ok := descriptionFacts[m[1]](d)
-		if !ok {
-			err = fmt.Errorf("%s: technique %q has no %s", token, m[2], m[1])
-			return token
-		}
-		return fact
+		return fact.text(value, len(keys))
 	})
 	return out, err
 }

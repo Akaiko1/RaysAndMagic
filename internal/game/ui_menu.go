@@ -59,11 +59,11 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 	case MenuMain:
 		// Title
 		title := mainMenuTitleRect(panel)
-		drawCenteredUIText(screen, mainMenuTitle, title.x, title.y, title.w, title.h)
+		drawCenteredUIText(screen, mainMenuTitle(), title.x, title.y, title.w, title.h)
 		// Options
 		for i, option := range mainMenuOptions {
 			box, _, _ := menuRowRect(px, py, panelW, mainMenuListTopY, mainMenuRowPitch, i)
-			ui.drawMenuButton(screen, option.label, box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, i == ui.game.mainMenuSelection)
+			ui.drawMenuButton(screen, option.label(), box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, i == ui.game.mainMenuSelection)
 		}
 	case MenuControlTips:
 		drawScaledMetalCenteredText(screen, uitext.Text("ui.control_tips"), w/2, py+28, 2, rarityGold)
@@ -82,7 +82,7 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 		g := ui.game
 		if saving {
 			ui.saveListInput(l, func(i int) { g.slotSelection = i; g.saveToSelectedRow() },
-				func(i int) { g.slotSelection = i; g.openSaveRename(g.savePage*saveRowsPerPage + i) })
+				func(i int) { g.slotSelection = i; g.openSaveRename(g.pageSaveRow(i)) })
 		} else {
 			ui.saveListInput(l, func(i int) { g.slotSelection = i; g.loadSelectedRow() }, nil)
 		}
@@ -102,7 +102,7 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 	}
 }
 
-const mainMenuTitle = "Main Menu"
+func mainMenuTitle() string { return uitext.Text("ui.pause_menu_title") }
 
 // mainMenuTitleRect is the box the pause menu's title is centred in.
 func mainMenuTitleRect(panel layoutRect) layoutRect {
@@ -135,11 +135,11 @@ func (ui *UISystem) drawSaveRenameDialog(screen *ebiten.Image) {
 
 	input := ui.game.saveRenameInput
 	if input == "" {
-		input = "(empty)"
+		input = uitext.Text("ui.save_rename_empty")
 	}
 	drawCenteredUIText(screen, input, inputBoxX, inputBoxY, inputBoxW, inputBoxH)
 
-	drawUIText(screen, "Enter: Confirm  Esc: Cancel", x+60, y+90)
+	drawUIText(screen, uitext.Text("ui.save_rename_hint"), x+60, y+90)
 }
 
 // drawTabbedMenu draws the tabbed menu interface with mouse click support

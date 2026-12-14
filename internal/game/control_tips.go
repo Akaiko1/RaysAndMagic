@@ -71,7 +71,7 @@ func controlTipGroups() []controlTipGroup {
 			{uitext.Text("controls.spellbook_heal_keys"), uitext.Text("controls.spellbook_heal", healOther)},
 			{uitext.Text("controls.space_keys"), uitext.Text("controls.space_heal")},
 		}},
-		{uitext.Text("controls.turn_based"), []controlTip{
+		{uitext.Text("ui.mode_turn_based"), []controlTip{
 			{uitext.Text("controls.step_keys"), uitext.Text("controls.step")},
 			{uitext.Text("controls.turn_free_keys"), uitext.Text("controls.turn_free")},
 			{uitext.Text("controls.next_hero_keys"), uitext.Text("controls.next_hero")},

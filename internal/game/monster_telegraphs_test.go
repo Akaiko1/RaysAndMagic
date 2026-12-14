@@ -169,12 +169,13 @@ func TestSolsticeTelegraphCrossfire(t *testing.T) {
 // prediction is spent with the release. Bare heroes (no gear, skills or
 // dodge) lose the authored shares of the attack band exactly: the release's
 // damage_percent once, the field's sustain_percent each second of its
-// duration, each under the cut.
+// duration, each under the cut; a switch to TB mid-field keeps the count.
 func TestPredictionCutsATelegraphAndItsField(t *testing.T) {
 	const pct = 40
-	for _, tb := range []bool{false, true} {
+	for _, mode := range []string{"RT", "TB", "RT then TB"} {
 		for _, predicted := range []bool{false, true} {
-			t.Run(fmt.Sprintf("TB%v/predicted=%v", tb, predicted), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/predicted=%v", mode, predicted), func(t *testing.T) {
+				tb := mode == "TB"
 				g, gl := newSpecialsTestGame(t)
 				g.gameLoop, g.turnBasedMode = gl, tb
 				placePlayerAtTile(g, 2, 2, 64)
@@ -236,17 +237,54 @@ func TestPredictionCutsATelegraphAndItsField(t *testing.T) {
 					t.Fatal("the prediction outlived the release")
 				}
 
-				before = hp()
-				for range 10000 {
-					if !m.Telegraph.Remaining.Active() {
-						break
+				// The field hurts share/s for its duration: each RT second or
+				// TB round adds its seconds' worth (the last round only what
+				// is left), and nothing lands once it is gone.
+				interval := func() {
+					if tb {
+						g.tickEnvironment(true)
+						return
 					}
-					g.tickEnvironment(tb)
+					for range g.config.GetTPS() {
+						g.tickEnvironment(false)
+					}
 				}
-				field := share(a.SustainPercent) * a.DurationSeconds
+				step := 1
+				if tb {
+					step = int(config.CombatRoundSeconds)
+				}
+				rate := share(a.SustainPercent)
+				before = hp()
+				elapsed := 0
+				for m.Telegraph.Remaining.Active() {
+					if elapsed >= a.DurationSeconds {
+						t.Fatalf("the field outlasted its %d s", a.DurationSeconds)
+					}
+					interval()
+					elapsed = min(elapsed+step, a.DurationSeconds)
+					if mode == "RT then TB" && !tb {
+						// One RT second, then rounds: the last gets what is left.
+						g.ToggleTurnBasedMode()
+						tb, step = true, int(config.CombatRoundSeconds)
+						if a.DurationSeconds%step == elapsed%step {
+							t.Fatal("fixture: the rounds after the switch fill the field exactly")
+						}
+					}
+					want := rate * elapsed
+					for i, got := range lost(before) {
+						if got != want {
+							t.Fatalf("after %d s hero %d lost %d to the field, want %d (%d/s)", elapsed, i, got, want, rate)
+						}
+					}
+				}
+				if elapsed != a.DurationSeconds {
+					t.Fatalf("the field ended after %d s, authored %d", elapsed, a.DurationSeconds)
+				}
+				spent := lost(before)
+				interval()
 				for i, got := range lost(before) {
-					if got < field-1 || got > field {
-						t.Fatalf("hero %d lost %d to the field, want %d (%d/s for %d s)", i, got, field, share(a.SustainPercent), a.DurationSeconds)
+					if got != spent[i] {
+						t.Fatalf("hero %d lost %d more after the field ended", i, got-spent[i])
 					}
 				}
 			})

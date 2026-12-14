@@ -1130,7 +1130,7 @@ func (ih *InputHandler) announceCastShortfall(idx int) {
 
 // useSlottedActionResolved performs the slotted spell or trap the F key
 // triggers in both modes: a heal lands on handHealTarget's hero (the pointed
-// card, else the most wounded; nobody hurt casts nothing), a trap arms with
+// card, else the most wounded; with neither, nothing is cast), a trap arms with
 // its refusals announced, anything else casts directly. Reports
 // whether it fired and its RT recovery, measured after it landed. The caller
 // commits the result per mode (RT cooldown vs TB action slot).
@@ -1146,7 +1146,7 @@ func (ih *InputHandler) useSlottedActionResolved(sel *character.MMCharacter) (bo
 	}
 	spellID := spells.SpellID(slot.SpellEffect)
 	fired := false
-	if slot.SpellEffect == items.SpellEffectHealSelf || slot.SpellEffect == items.SpellEffectHealOther {
+	if slottedHandHeal(slot) {
 		fired = cs.CastEquippedHeal()
 	} else {
 		fired = cs.CastEquippedSpell()
@@ -1214,9 +1214,9 @@ func (ih *InputHandler) handleUIInput() {
 	if ih.game.menuOpen {
 		menuCooldown = ih.game.panelInputCooldown
 	}
-	for _, t := range tabbedMenuTabs {
-		if ih.keys.Consume(t.key) && menuCooldown == 0 {
-			ih.toggleTabbedMenu(t.tab)
+	for _, tab := range tabHotkeyOrder {
+		if ih.keys.Consume(tabbedMenuTabs[tab].key) && menuCooldown == 0 {
+			ih.toggleTabbedMenu(tab)
 		}
 	}
 	if ih.keys.Consume(worldMapKey) {

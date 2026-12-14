@@ -7,8 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"ugataima/internal/status"
 
+	"github.com/hajimehoshi/ebiten/v2"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
@@ -16,6 +17,7 @@ import (
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
+	"ugataima/internal/status"
 )
 
 func TestPersonalSpellDamageSchoolReachesWeaponHits(t *testing.T) {
@@ -863,6 +865,131 @@ func TestHealTriageChain(t *testing.T) {
 			}
 			if cast != (tc.want != "") || string(id) != tc.want {
 				t.Fatalf("triage cast=%v %q, want %q", cast, id, tc.want)
+			}
+		})
+	}
+}
+
+// A held F repeats only a cast that goes through: a cast the effect, the
+// reuse lockout or the world refuses, or a hand heal with no target, is
+// skipped in silence and the repeat moves on to a hero whose cast goes
+// through, while a fresh press still gives the refusal's reason where it has
+// one (the no-target heal refuses without one).
+func TestHeldSlottedSpellSkipsARefusedCast(t *testing.T) {
+	for _, tc := range []struct {
+		name, spell string
+		setup       func(g *MMGame, c *character.MMCharacter)
+		casts       bool
+		freshSays   string // the fresh press's refusal, "" when it says nothing
+	}{
+		{"haste that helps", "haste", nil, true, ""},
+		{"haste over a running tempo buff", "haste", func(g *MMGame, _ *character.MMCharacter) {
+			b := TimedCombatBuff{ID: "test_tempo", CombatClock: true, ExtraActions: 1}
+			b.Clock.Arm(30, g.config.GetTPS())
+			g.addCombatBuff(b)
+		}, false, uitext.Text("technique.refusal_no_benefit")},
+		{"ward off its lockout", "protection_from_magic", nil, true, ""},
+		{"ward under its lockout", "protection_from_magic", func(g *MMGame, c *character.MMCharacter) {
+			c.SpellState.Reuse.Arm("protection_from_magic", 15, g.config.GetTPS())
+		}, false, uitext.Text("spell.reuse_not_ready", "Protection from Magic")},
+		{"earthquake without open sky", "earthquake", nil, false, uitext.Text("spell.needs_open_sky", "Earthquake")},
+		{"heal with a hurt ally", "heal_other", func(g *MMGame, _ *character.MMCharacter) {
+			g.party.Members[2].HitPoints = 100
+		}, true, ""},
+		{"heal with nobody hurt and no card pointed at", "heal_other", nil, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := advancedSupportGame(t, false)
+			if g.currentMapHasOpenSky() {
+				t.Fatal("fixture: the test map has an open sky")
+			}
+			c := g.party.Members[0]
+			c.LearnSpell(spells.SpellID(tc.spell))
+			it, err := spells.CreateSpellItem(spells.SpellID(tc.spell))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Equipment[items.SlotQuickAction] = it
+			for _, other := range g.party.Members[1:] {
+				delete(other.Equipment, items.SlotQuickAction)
+			}
+			if tc.setup != nil {
+				tc.setup(g, c)
+			}
+			ih := NewInputHandler(g)
+			ih.heldKeys = func(ebiten.Key) bool { return false }
+			sp, logged := c.SpellPoints, len(g.combatLogHistory)
+			ih.pendingRepeat = rtActSlotted
+			ih.performPendingRepeat()
+			if cast := c.SpellPoints < sp; cast != tc.casts {
+				t.Fatalf("held F cast=%v, want %v", cast, tc.casts)
+			}
+			if tc.casts {
+				return
+			}
+			if len(g.combatLogHistory) != logged {
+				t.Fatalf("held F logged %q", g.combatLogHistory[len(g.combatLogHistory)-1].Text)
+			}
+			heldFMovesOn(t, g, ih, c, sp)
+			if tc.freshSays == "" {
+				return
+			}
+			g.selectedChar, g.actionInputStagger = 0, 0
+			rareInputCast(g, ih, false)
+			if c.SpellPoints != sp || countCombatLog(g, tc.freshSays) != 1 {
+				t.Fatalf("fresh F: SP %d of %d, %q logged %d times", c.SpellPoints, sp, tc.freshSays, countCombatLog(g, tc.freshSays))
+			}
+		})
+	}
+}
+
+// heldFMovesOn checks that a held F passes over a refused hero to the next
+// ready one: hero 1 gets a slotted ward and casts it, while refused keeps sp SP.
+func heldFMovesOn(t *testing.T, g *MMGame, ih *InputHandler, refused *character.MMCharacter, sp int) {
+	t.Helper()
+	next := g.party.Members[1]
+	next.LearnSpell("protection_from_magic")
+	ward, err := spells.CreateSpellItem("protection_from_magic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.Equipment[items.SlotQuickAction] = ward
+	next.SpellPoints, next.RTCooldown = max(next.SpellPoints, 100), 0
+	nextSP := next.SpellPoints
+	ih.pendingRepeat = rtActSlotted
+	ih.performPendingRepeat()
+	if refused.SpellPoints != sp || next.SpellPoints >= nextSP {
+		t.Fatalf("held F after a refusal: refused hero SP %d of %d, next hero SP %d of %d", refused.SpellPoints, sp, next.SpellPoints, nextSP)
+	}
+	delete(next.Equipment, items.SlotQuickAction)
+}
+
+// A First Aid plan reads its own caster's wounds, not the selected hero's:
+// the actor search asks it for every hero before the selection moves.
+func TestFirstAidPlanReadsItsCaster(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		casterWounded bool
+		selectedHurt  bool
+		want          bool
+	}{
+		{"wounded caster, healthy selection", true, false, true},
+		{"healthy caster, wounded selection", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := advancedSupportGame(t, false)
+			g.selectedChar = 0
+			caster := g.party.Members[1]
+			caster.LearnSpell("heal")
+			if tc.casterWounded {
+				caster.HitPoints = caster.MaxHitPoints / 2
+			}
+			if tc.selectedHurt {
+				g.party.Members[0].HitPoints = g.party.Members[0].MaxHitPoints / 2
+			}
+			id, _, target, ok := g.combat.smartHealPlan(caster)
+			if ok != tc.want || ok && (id != "heal" || target != 1) {
+				t.Fatalf("plan %q on %d ok=%v, want ok=%v on the caster", id, target, ok, tc.want)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/highscore"
 )
@@ -79,7 +80,7 @@ func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 170})
 	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	ui.drawCornerDecor(screen, l.panel, decorTopCorners)
-	drawScaledMetalCenteredText(screen, "High Scores", l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
+	drawScaledMetalCenteredText(screen, uitext.Text("ui.menu_high_scores"), l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
 	if inGame {
 		drawUITextColored(screen, clipUIText(highScoresHint+highScoresEscTip, l.title.w), l.title.x, l.footerY, gameplayInk.muted)
 	} else {

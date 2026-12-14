@@ -2130,7 +2130,7 @@ type WeaponDefinitionConfig struct {
 	BonusStatSecondary string  `yaml:"bonus_stat_secondary"`
 	DamageType         string  `yaml:"damage_type"`
 	MaxProjectiles     int     `yaml:"max_projectiles"`  // cap on this weapon's projectiles in flight at once
-	Volley             int     `yaml:"volley,omitempty"` // projectiles loosed per shot in a small fan (default 1)
+	Volley             int     `yaml:"volley,omitempty"` // projectiles loosed per shot, one behind another along the aim (default 1); read through VolleyCount
 	CritChance         int     `yaml:"crit_chance"`
 	StunChance         float64 `yaml:"stun_chance"`
 	StunSeconds        int     `yaml:"stun_seconds"`
@@ -3329,6 +3329,15 @@ func MeleeArcOf(arcType int) (arc MeleeArc, ok bool) {
 // IsRanged reports whether the weapon attacks with projectiles.
 func (d *WeaponDefinitionConfig) IsRanged() bool {
 	return d != nil && d.Range >= RangedWeaponMinRangeTiles
+}
+
+// VolleyCount is the projectiles one shot looses: the authored volley, at
+// least one.
+func (d *WeaponDefinitionConfig) VolleyCount() int {
+	if d == nil {
+		return 1
+	}
+	return max(1, d.Volley)
 }
 
 // StrikeCount is how many strikes one melee swing lands; a ranged shot's

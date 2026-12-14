@@ -3,6 +3,7 @@ package game
 import (
 	"image/color"
 	"math"
+	"strings"
 	uitext "ugataima/assets/text"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -11,31 +12,29 @@ import (
 // Entry menu composition shares its frame masters with in-game menus. Labels
 // and hitboxes stay independent of art, and backdrops preserve their aspect.
 
-// entryButton is one root-menu choice. Action runs on click/Enter.
-type entryButton struct {
-	key    string
-	label  string
-	action func(g *MMGame)
-}
-
 // entryButtonDefs is built once at startup - the action closures take *MMGame as
 // a parameter (capture-free), so the slice is safe to share across frames.
-var entryButtonDefs = []entryButton{
-	{"start", "Start Game", func(g *MMGame) { g.enterPartyCreate() }},
-	{"load", "Load Game", func(g *MMGame) { g.entryMenuMode = EntryMenuLoad; g.slotSelection = 0; g.savePage = 0 }},
-	{"scores", "Top Scores", func(g *MMGame) { g.entryMenuMode = EntryMenuScores }},
-	{"achievements", "Achievements", func(g *MMGame) { g.entryMenuMode = EntryMenuAchievements }},
-	{"statistics", "Player Statistics", func(g *MMGame) {
+var entryButtonDefs = []menuChoice{
+	{"start", func() string { return uitext.Text("ui.menu_start_game") }, func(g *MMGame) { g.enterPartyCreate() }},
+	{"load", func() string { return uitext.Text("ui.save_heading_load") }, func(g *MMGame) { g.openEntryLoad() }},
+	{"scores", func() string { return uitext.Text("ui.menu_top_scores") }, func(g *MMGame) { g.entryMenuMode = EntryMenuScores }},
+	{"achievements", func() string { return uitext.Text("ui.menu_achievements") }, func(g *MMGame) { g.entryMenuMode = EntryMenuAchievements }},
+	{"statistics", func() string { return uitext.Text("ui.menu_statistics") }, func(g *MMGame) {
 		g.entryMenuMode = EntryMenuStatistics
 	}},
-	{"settings", "Settings", func(g *MMGame) {
+	{"settings", func() string { return uitext.Text("ui.settings") }, func(g *MMGame) {
 		g.entryMenuMode = EntryMenuSettings
 		g.beginAudioSettings()
 	}},
-	{"quit", "Quit", func(g *MMGame) { g.exitRequested = true }},
+	{"quit", func() string { return uitext.Text("ui.menu_quit") }, func(g *MMGame) { g.exitRequested = true }},
 }
 
-func entryButtons() []entryButton { return entryButtonDefs }
+// openEntryLoad opens the title screen's save list on its first row.
+func (g *MMGame) openEntryLoad() {
+	g.entryMenuMode, g.slotSelection, g.savePage = EntryMenuLoad, 0, 0
+}
+
+func entryButtons() []menuChoice { return entryButtonDefs }
 
 const (
 	minimumWindowHeight = 360
@@ -276,7 +275,7 @@ func (ui *UISystem) drawEntryMenuRoot(screen *ebiten.Image, w, h int) {
 			drawImageScaled(screen, logo, (w-lw)/2, layout.logoY+(layout.logoH-lh)/2, lw, lh)
 		}
 	} else {
-		ui.drawBigCenteredText(screen, "RAYS AND MAGIC", w/2, layout.logoY+layout.logoH/2-14, color.RGBA{230, 220, 180, 255})
+		ui.drawBigCenteredText(screen, strings.ToUpper(g.config.Display.WindowTitle), w/2, layout.logoY+layout.logoH/2-14, color.RGBA{230, 220, 180, 255})
 	}
 
 	stackH := len(entryButtons())*layout.buttonH + (len(entryButtons())-1)*layout.buttonGap
@@ -291,7 +290,7 @@ func (ui *UISystem) drawEntryMenuRoot(screen *ebiten.Image, w, h int) {
 	for i, b := range entryButtons() {
 		r := layout.button(i)
 		hover := isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom())
-		ui.drawMenuButton(screen, b.label, r.x, r.y, r.w, r.h, hover)
+		ui.drawMenuButton(screen, b.label(), r.x, r.y, r.w, r.h, hover)
 	}
 }
 
@@ -312,13 +311,13 @@ func (ui *UISystem) drawEntryLoadList(screen *ebiten.Image, w, h int) {
 	mouseX, mouseY := uiCursorPosition()
 	// Only a row a click would load takes the hover frame.
 	hovered := l.rowAt(mouseX, mouseY)
-	if hovered >= 0 && !GetSaveRowSummary(g.savePage*saveRowsPerPage+hovered).Exists {
+	if hovered >= 0 && !GetSaveRowSummary(g.pageSaveRow(hovered)).Exists {
 		hovered = -1
 	}
 	ui.drawSaveList(screen, l, uitext.Text("ui.save_heading_load"), hovered, false)
 	// An empty row on the title stays inert: no log is shown to explain it.
 	ui.saveListInput(l, func(i int) {
-		if row := g.savePage*saveRowsPerPage + i; GetSaveRowSummary(row).Exists && g.loadSaveRow(row) {
+		if row := g.pageSaveRow(i); GetSaveRowSummary(row).Exists && g.loadSaveRow(row) {
 			g.entryMenuMode = EntryMenuRoot
 			g.appScreen = AppScreenInGame
 		}
@@ -425,6 +424,6 @@ func (ui *UISystem) drawBigCenteredText(screen *ebiten.Image, text string, cx, y
 func (ui *UISystem) drawBackButton(screen *ebiten.Image, x, y int, onClick func()) {
 	mouseX, mouseY := uiCursorPosition()
 	hover := isMouseHoveringBox(mouseX, mouseY, x, y, x+menuBackButtonW, y+menuBackButtonH)
-	ui.drawMenuButton(screen, "Back (Esc)", x, y, menuBackButtonW, menuBackButtonH, hover)
+	ui.drawMenuButton(screen, uitext.Text("ui.back_esc"), x, y, menuBackButtonW, menuBackButtonH, hover)
 	ui.onClick(layoutRect{x, y, menuBackButtonW, menuBackButtonH}, true, onClick)
 }
