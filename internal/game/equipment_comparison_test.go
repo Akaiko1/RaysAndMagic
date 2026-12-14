@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	uitext "ugataima/assets/text"
 	damagecalc "ugataima/internal/damage"
 
 	"ugataima/internal/character"
@@ -397,20 +399,56 @@ func TestItemCardUsesEquippedScaling(t *testing.T) {
 	}
 }
 
+// Comparison rows carry their verdict from the builder: a stat that rises is
+// green, one that falls is red, a refused piece is red, and recovery or
+// effect rows stay plain whatever their text says.
 func TestEquipmentComparisonDeltaColors(t *testing.T) {
+	cs := newTestCombatSystemWithConfig(t)
+	ch := cs.game.party.Members[0]
+	comparisonTestHero(ch)
+	colorOf := func(rows character.CardRows, label string) []color.Color {
+		colors := equipmentComparisonColors(rows, nil)
+		var out []color.Color
+		for i, row := range rows {
+			if strings.HasPrefix(row.Text, label) {
+				out = append(out, colors[i])
+			}
+		}
+		return out
+	}
+	ac := uitext.Text("tooltip.compare_armor_class") + ":"
 	for _, tc := range []struct {
-		line string
-		want color.Color
+		name, worn, next string
+		want             color.Color
 	}{
-		{"Armor Class: 10 -> 15 (+5)", color.RGBA{120, 225, 135, 255}},
-		{"Speed: 60 -> 50 (-10)", color.RGBA{245, 135, 120, 255}},
-		{"RT recovery: 1.0s -> 0.7s", color.White},
-		{"Gain: Hostile statuses on the wearer last 50% as long (rounds 1/2/3/4 -> 1/1/2/2)", color.White},
+		{"armor up", "leather_armor", "iron_armor", equipmentBenefitColor},
+		{"armor down", "iron_armor", "leather_armor", equipmentLossColor},
 	} {
-		t.Run(tc.line, func(t *testing.T) {
-			if got := equipmentComparisonColors([]string{tc.line}, nil)[0]; got != tc.want {
-				t.Fatalf("color=%v want %v", got, tc.want)
+		t.Run(tc.name, func(t *testing.T) {
+			ch.Equipment[items.SlotArmor] = items.CreateItemFromYAML(tc.worn)
+			got := colorOf(GetItemComparisonTooltipRows(items.CreateItemFromYAML(tc.next), ch, cs), ac)
+			if len(got) != 1 || got[0] != tc.want {
+				t.Fatalf("%s row colors %v, want [%v]", ac, got, tc.want)
 			}
 		})
 	}
+	t.Run("refused", func(t *testing.T) {
+		rows := buildEquipmentComparisonRows(items.CreateItemFromYAML("magic_ring"), ch, cs, items.SlotArmor)
+		if got := colorOf(rows, uitext.Text("tooltip.compare_cannot_equip")); len(got) != 1 || got[0] != equipmentLossColor {
+			t.Fatalf("refused row colors %v", got)
+		}
+	})
+	t.Run("recovery stays plain", func(t *testing.T) {
+		ch.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("iron_sword")
+		rows := buildEquipmentComparisonRows(items.CreateWeaponFromYAML("katana"), ch, cs, items.SlotMainHand)
+		got := colorOf(rows, uitext.Text("tooltip.compare_rt_recovery"))
+		if len(got) == 0 {
+			t.Fatalf("fixture: no recovery row in\n%s", strings.Join(rows.Lines(), "\n"))
+		}
+		for _, c := range got {
+			if c != color.White {
+				t.Fatalf("recovery row colored %v", c)
+			}
+		}
+	})
 }

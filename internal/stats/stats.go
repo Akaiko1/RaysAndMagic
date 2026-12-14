@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unsafe"
+
+	uitext "ugataima/assets/text"
 )
 
 // StatBonuses is a per-stat additive bonus block - the unit of every temporary
@@ -47,12 +49,7 @@ var fieldIndexByName = func() map[string]int {
 }()
 
 // Title is a canonical stat name as players read it ("might" -> "Might").
-func Title(name string) string {
-	if name == "" {
-		return ""
-	}
-	return strings.ToUpper(name[:1]) + name[1:]
-}
+func Title(name string) string { return uitext.Capitalize(name) }
 
 // IsName reports whether s is a canonical lowercase stat name.
 func IsName(s string) bool {

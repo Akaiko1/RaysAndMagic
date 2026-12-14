@@ -55,11 +55,11 @@ func (g *MMGame) buffStatusCardRows(s *BuffStatus) (rows character.CardRows, pla
 	}
 	duration := ttSection{Title: uitext.Text("tooltip.section_duration")}
 	if providence {
-		boundary := "dusk"
+		until := uitext.Text("buff.until_dusk")
 		if g.dayNightIsNight {
-			boundary = "dawn"
+			until = uitext.Text("buff.until_dawn")
 		}
-		duration.Add("%s", uitext.Text("buff.until_phase", boundary))
+		duration.Add("%s", until)
 	} else if s.Duration < 0 {
 		duration.Add("%s", uitext.Text("advanced.until_spent"))
 	} else {
@@ -149,8 +149,8 @@ func (g *MMGame) campStatusCardRows() (character.CardRows, []color.Color) {
 	effects.Add("%s", uitext.Text("ui.camp_cures"))
 	effects.Add("%s", uitext.Text("ui.camp_dead_stay"))
 	usage := ttSection{Title: uitext.Text("tooltip.section_usage")}
-	usage.Add("%s", uitext.Text("ui.camp_cost", CampFoodCost, max(0, g.party.Food)))
-	usage.Add("%s", uitext.Text("ui.camp_rule", CampEnemyRadiusTiles))
+	usage.Add("%s", uitext.Text("ui.camp_cost", config.Balance().Camp.FoodCost, max(0, g.party.Food)))
+	usage.Add("%s", uitext.Text("ui.camp_rule", config.Balance().Camp.EnemyRadiusTiles))
 	lines := renderTooltipRows(uitext.Text("ui.camp"), "", []ttSection{effects, usage}, true)
 	status, ink := uitext.Text("ui.camp_click"), hudCardReadyColor
 	if reason := g.campBlocked(); reason != "" {

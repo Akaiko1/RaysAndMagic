@@ -11,7 +11,10 @@ import (
 
 const equipmentSetSectionTitle = character.CardSectionSet
 
-var equipmentBenefitColor = color.RGBA{120, 225, 135, 255}
+var (
+	equipmentBenefitColor = color.RGBA{120, 225, 135, 255}
+	equipmentLossColor    = color.RGBA{245, 135, 120, 255}
+)
 
 func equipmentSetTooltipLines(key string, bearer *character.MMCharacter) []string {
 	lines := config.EquipmentSetLines(key)

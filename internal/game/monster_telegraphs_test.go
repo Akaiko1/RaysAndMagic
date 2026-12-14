@@ -166,47 +166,91 @@ func TestSolsticeTelegraphCrossfire(t *testing.T) {
 
 // A telegraph released at the party under a prediction takes its cut, and
 // so does every pulse of the field it leaves on the party's tile, though the
-// prediction is spent with the release.
+// prediction is spent with the release. Bare heroes (no gear, skills or
+// dodge) lose the authored shares of the attack band exactly: the release's
+// damage_percent once, the field's sustain_percent each second of its
+// duration, each under the cut.
 func TestPredictionCutsATelegraphAndItsField(t *testing.T) {
+	const pct = 40
 	for _, tb := range []bool{false, true} {
-		t.Run(fmt.Sprintf("TB%v", tb), func(t *testing.T) {
-			g, gl := newSpecialsTestGame(t)
-			g.gameLoop, g.turnBasedMode = gl, tb
-			placePlayerAtTile(g, 2, 2, 64)
-			m := spawnSpecialsMonster(g, "solstice_ember_elemental", 5, 2)
-			m.State, m.StateTimer = monster.StateAttacking, 1
-			g.refreshMonsterAIState()
-			if tb {
-				runTBMonsterTurns(g, gl, 1)
-			} else {
-				g.combat.HandleMonsterInteractions()
-			}
-			if m.Telegraph.TargetID != "" || !m.Telegraph.Warning.Active() {
-				t.Fatal("fixture: no warning at the party")
-			}
-			sage := character.CreateCharacter("Yael", character.ClassSage, g.config)
-			g.party.Members[0] = sage
-			const pct = 40
-			sage.RareClass.Prediction = character.FoeMark{Target: m.ID, Value: pct}
-			sage.RareClass.Prediction.Clock.Arm(60, g.config.GetTPS())
-			expireTelegraphWarning(g, m, tb)
-			if m.Telegraph.Cut != pct || sage.RareClass.Prediction.On(m.ID) {
-				t.Fatalf("release cut %d (want %d), prediction standing %v", m.Telegraph.Cut, pct, sage.RareClass.Prediction.On(m.ID))
-			}
-			a := monsterTelegraph(m)
-			want := attackShare(m, a.SustainPercent) * (100 - pct) / 100
-			for pulse := range 2 {
-				var got []int
-				for _, e := range g.monsterFieldExposures(tb) {
-					if e.source == m {
-						got = append(got, e.effect.Damage)
+		for _, predicted := range []bool{false, true} {
+			t.Run(fmt.Sprintf("TB%v/predicted=%v", tb, predicted), func(t *testing.T) {
+				g, gl := newSpecialsTestGame(t)
+				g.gameLoop, g.turnBasedMode = gl, tb
+				placePlayerAtTile(g, 2, 2, 64)
+				m := spawnSpecialsMonster(g, "solstice_ember_elemental", 5, 2)
+				m.State, m.StateTimer = monster.StateAttacking, 1
+				g.refreshMonsterAIState()
+				if tb {
+					runTBMonsterTurns(g, gl, 1)
+				} else {
+					g.combat.HandleMonsterInteractions()
+				}
+				if m.Telegraph.TargetID != "" || !m.Telegraph.Warning.Active() {
+					t.Fatal("fixture: no warning at the party")
+				}
+				sage := character.CreateCharacter("Yael", character.ClassSage, g.config)
+				g.party.Members[0] = sage
+				for _, c := range g.party.Members {
+					isolateTrueDamageMember(c, 0)
+					c.MaxHitPoints, c.HitPoints = 10000, 10000
+				}
+				noPartyDodge(t, g.combat)
+				cut := 0
+				if predicted {
+					cut = pct
+					sage.RareClass.Prediction = character.FoeMark{Target: m.ID, Value: pct}
+					sage.RareClass.Prediction.Clock.Arm(60, g.config.GetTPS())
+				}
+				a := monsterTelegraph(m)
+				share := func(percent int) int {
+					return (m.DamageMin + m.DamageMax) * percent / 200 * (100 - cut) / 100
+				}
+				if share(a.DamagePercent) <= 0 || share(a.SustainPercent) <= 0 || a.DurationSeconds <= 0 {
+					t.Fatal("fixture: the telegraph deals nothing to cut")
+				}
+				lost := func(before []int) []int {
+					out := make([]int, len(before))
+					for i, c := range g.party.Members {
+						out[i] = before[i] - c.HitPoints
+					}
+					return out
+				}
+				hp := func() []int {
+					out := make([]int, len(g.party.Members))
+					for i, c := range g.party.Members {
+						out[i] = c.HitPoints
+					}
+					return out
+				}
+
+				before := hp()
+				expireTelegraphWarning(g, m, tb)
+				release := share(a.DamagePercent) + m.TrueDamage
+				for i, got := range lost(before) {
+					if got != release {
+						t.Fatalf("hero %d lost %d to the release, want %d", i, got, release)
 					}
 				}
-				if len(got) != 1 || got[0] != want {
-					t.Fatalf("pulse %d: field damage %v, want [%d]", pulse, got, want)
+				if sage.RareClass.Prediction.On(m.ID) {
+					t.Fatal("the prediction outlived the release")
 				}
-			}
-		})
+
+				before = hp()
+				for range 10000 {
+					if !m.Telegraph.Remaining.Active() {
+						break
+					}
+					g.tickEnvironment(tb)
+				}
+				field := share(a.SustainPercent) * a.DurationSeconds
+				for i, got := range lost(before) {
+					if got < field-1 || got > field {
+						t.Fatalf("hero %d lost %d to the field, want %d (%d/s for %d s)", i, got, field, share(a.SustainPercent), a.DurationSeconds)
+					}
+				}
+			})
+		}
 	}
 }
 

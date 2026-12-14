@@ -88,7 +88,7 @@ func (cs *CombatSystem) handHealTarget(def spells.SpellDefinition, hovered *char
 	if def.TargetSelf {
 		return cs.mostWoundedHealTarget(def, 1)
 	}
-	if i := cs.findCharacterIndex(hovered); hovered != nil && i >= 0 {
+	if i := cs.game.partyIndex(hovered); i >= 0 {
 		return i
 	}
 	return cs.mostWoundedHealTarget(def, 1)
@@ -208,8 +208,24 @@ func (cs *CombatSystem) CastBestHeal() (bool, spells.SpellID) {
 // it in.
 func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.SpellDefinition, targetIndex int) bool {
 	caster := cs.game.party.Members[cs.game.selectedChar]
+	// Self-only heals (TargetSelf) always land on the caster.
+	if def.TargetSelf {
+		targetIndex = cs.game.selectedChar
+	}
+	single := def.Mechanic == nil && !def.HealParty
 	req := spellCastRequest{ID: spellID, Definition: def, Caster: caster,
-		Cost: caster.MeditatedSPCost(def.SpellPointsCost), PlayerInitiated: true}
+		Cost: caster.MeditatedSPCost(def.SpellPointsCost), PlayerInitiated: true,
+		Refusal: func() (bool, string) {
+			switch {
+			case !single:
+				return false, ""
+			case targetIndex < 0 || targetIndex >= len(cs.game.party.Members):
+				return true, ""
+			case !cs.game.party.Members[targetIndex].IsLiving():
+				return true, uitext.Text("combat.cannot_be_healed_from_0_hp", cs.game.party.Members[targetIndex].Name)
+			}
+			return false, ""
+		}}
 	outcome := cs.executeSpellCast(req, func() spellCastOutcome {
 		if def.Mechanic != nil {
 			return cs.applySpellEffect(spellID, def, caster, true)
@@ -223,19 +239,8 @@ func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.Spell
 			return castCommitted
 		}
 
-		// Single-target heal. Self-only heals (TargetSelf) always land on the caster.
-		if def.TargetSelf {
-			targetIndex = cs.game.selectedChar
-		}
-		if targetIndex < 0 || targetIndex >= len(cs.game.party.Members) {
-			return castRejected
-		}
+		// Single-target heal on the target the request's Refusal checked.
 		target := cs.game.party.Members[targetIndex]
-		if !target.IsLiving() {
-			cs.game.AddCombatMessage(uitext.Text("combat.cannot_be_healed_from_0_hp", target.Name))
-			return castRejected
-		}
-
 		cs.healMember(targetIndex, healAmount)
 		if targetIndex == cs.game.selectedChar {
 			cs.game.logCombatLine(logToneGood, uitext.Text("combat.heals_themselves_for_hp_with", logSlot, logSlot, logSlot), logHeroName(caster), logHealed(healAmount), logKeyword("heal", def.Name))

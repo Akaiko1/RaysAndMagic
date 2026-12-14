@@ -158,7 +158,7 @@ func TestTranslocatorClockAndSave(t *testing.T) {
 				}
 				if mode == "round boundary" {
 					rows := GetItemTooltipRows(*g.party.Members[0].QuickSlots[0], g.party.Members[0], g.combat, true)
-					if !strings.Contains(rows.String(), "3 rounds") {
+					if !strings.Contains(rows.String(), "9.0s / 3 TB turns") {
 						t.Fatalf("nine seconds should show three rounds: %v", rows)
 					}
 				}

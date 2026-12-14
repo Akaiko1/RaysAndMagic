@@ -30,7 +30,17 @@ type CardRow struct {
 	Kind    CardRowKind
 	Section string
 	Runs    []CardRun
+	Tone    CardTone
 }
+
+// CardTone is a comparison row's verdict: a gain, a loss, or neither.
+type CardTone uint8
+
+const (
+	CardToneNone CardTone = iota
+	CardToneGain
+	CardToneLoss
+)
 
 // CardRun is a piece of a row in a damage school's tint; School "" keeps the
 // row's own color. A Whole run never breaks across lines: a wrapped row breaks

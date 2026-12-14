@@ -54,7 +54,7 @@ func TestWorldClickCannotAcquireTargetAfterTurn(t *testing.T) {
 					restore()
 					g.camera.Angle = 0
 					g.cameraPresentation.presented = cameraPose{320, 320, 0}
-					if target, _ := g.findNPCAtScreen(x, y); target != nil || g.findGroundContainerIndexAtScreen(x, y, InteractionDistance) >= 0 {
+					if target, _ := g.findNPCAtScreen(x, y); target != nil || g.findGroundContainerIndexAtScreen(x, y, g.config.InteractionDistance()) >= 0 {
 						t.Fatal("initial click must hit empty scenery")
 					}
 					fp := installFakePointer(t)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/game/keytracker"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
@@ -137,7 +138,7 @@ func TestCampHUDDisplayedClick(t *testing.T) {
 				}
 				want := foodBefore
 				if state == "ready" {
-					want -= CampFoodCost
+					want -= config.Balance().Camp.FoodCost
 					if ch.HitPoints != ch.MaxHitPoints || ch.SpellPoints != ch.MaxSpellPoints {
 						t.Fatal("camp click did not reach restParty")
 					}

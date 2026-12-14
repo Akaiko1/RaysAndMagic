@@ -278,9 +278,8 @@ func (d *StatusDefinition) derived() map[string]string {
 		out["repeat_reset_rounds"] = strconv.Itoa(CombatRounds(d.RepeatResetSeconds))
 	}
 	if p := d.HinderPercent; p > 0 {
-		keep := hinderKeep(p)
-		out["recovery_percent"] = strconv.Itoa((100*p + keep/2) / keep)
-		out["action_percent"] = strconv.Itoa(keep)
+		out["recovery_percent"] = strconv.Itoa(hinderRecoveryPercent(p))
+		out["action_percent"] = strconv.Itoa(hinderKeep(p))
 	}
 	if d.Seconds > 0 {
 		out["duration"] = DurationText(d.Seconds)
@@ -340,6 +339,15 @@ func HinderPercent() int { return Status("slow").HinderPercent }
 func HinderKeepPercent() int { return hinderKeep(HinderPercent()) }
 
 func hinderKeep(hinderPercent int) int { return 100 - hinderPercent }
+
+// HinderRecoveryPercent is how much longer a slowed party recovers, rounded:
+// recovery is divided by HinderKeepPercent.
+func HinderRecoveryPercent() int { return hinderRecoveryPercent(HinderPercent()) }
+
+func hinderRecoveryPercent(hinderPercent int) int {
+	keep := hinderKeep(hinderPercent)
+	return (100*hinderPercent + keep/2) / keep
+}
 
 // DoTPercent is a damage-over-time status's loss per second in percent of the
 // victim's max HP; a boss loses its row's boss_percent_per_second when set.

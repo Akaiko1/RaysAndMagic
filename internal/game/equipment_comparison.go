@@ -63,9 +63,9 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 	if slot == items.SlotRing2 {
 		slotLabel = uitext.Text("tooltip.slot_ring", 2)
 	}
-	lines := character.CardRows{{Text: fmt.Sprintf("%s: %s", slotLabel, name), Kind: character.CardRowTitle}, {Text: uitext.Text("tooltip.compare_subtitle"), Kind: character.CardRowCategory}}
+	lines := character.CardRows{{Text: uitext.Text("tooltip.compare_slot", slotLabel, name), Kind: character.CardRowTitle}, {Text: uitext.Text("tooltip.compare_subtitle"), Kind: character.CardRowCategory}}
 	if !original.ItemFitsSlot(item, slot) {
-		lines.Add(character.CardRowBody, uitext.Text("tooltip.compare_cannot_equip"))
+		lines = append(lines, character.CardRow{Text: uitext.Text("tooltip.compare_cannot_equip"), Kind: character.CardRowBody, Tone: character.CardToneLoss})
 	}
 	attack := ttSection{Title: uitext.Text("tooltip.section_attack")}
 	defense := ttSection{Title: uitext.Text("tooltip.section_defense")}
@@ -75,14 +75,10 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 	set := ttSection{Title: equipmentSetSectionTitle}
 	if item.Type == items.ItemWeapon && occupied && equipped.Type == items.ItemWeapon {
 		// Weapon-specific traits use the resulting set and stats, too.
-		for _, line := range buildWeaponComparisonLines(item, equipped, before, beforeCS, after, afterCS) {
-			attack.Add("%s", line)
-		}
+		addWeaponComparison(&attack, item, equipped, before, beforeCS, after, afterCS)
 	}
 	appendDelta := func(section *ttSection, label string, old, next int, unit string) {
-		if old != next {
-			section.Add("%s: %d%s -> %d%s (%+d%s)", label, old, unit, next, unit, next-old, unit)
-		}
+		addCompareDelta(section, label, old, next, 0, unit)
 	}
 	appendDelta(&defense, uitext.Text("tooltip.compare_armor_class"), beforeCS.CalculateTotalArmorClass(before), afterCS.CalculateTotalArmorClass(after), "")
 	appendDelta(&attributes, uitext.Text("tooltip.compare_max_hp"), before.MaxHitPoints, after.MaxHitPoints, "")
@@ -115,9 +111,7 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 		if oldOK && oldWeapon.Type == items.ItemWeapon {
 			oldRecovery := cooldownSeconds(beforeCS, beforeCS.WeaponCooldownFramesFor(before, oldWeapon))
 			newRecovery := cooldownSeconds(afterCS, afterCS.WeaponCooldownFramesFor(after, newWeapon))
-			if oldRecovery != newRecovery {
-				attack.Add("%s %s: %s -> %s", hand.DisplayName(), uitext.Text("tooltip.compare_rt_recovery"), oldRecovery, newRecovery)
-			}
+			addCompareChange(&attack, uitext.Text("tooltip.compare_hand_recovery", hand.DisplayName(), uitext.Text("tooltip.compare_rt_recovery")), oldRecovery, newRecovery)
 		}
 	}
 	// Group equal resistance changes instead of printing nine identical rows.
@@ -200,17 +194,52 @@ func comparisonEffectLines(item items.Item) []string {
 	return def.SpecialEffectLines()
 }
 
-// Numerical gains and losses use readable colors independently of item rarity.
-// Recovery stays neutral: a lower duration is better, unlike these stat rows.
-func equipmentComparisonColors(lines []string, base []color.Color) []color.Color {
-	out := tooltipColorOverrides(len(lines), base, color.White)
-	for i, line := range lines {
-		if strings.Contains(line, " -> ") && strings.Contains(line, " (+") {
+// Numerical gains and losses use readable colors independently of item rarity,
+// by each row's tone. Recovery and effect rows carry none: a lower duration is
+// better, unlike the stat rows.
+func equipmentComparisonColors(rows character.CardRows, base []color.Color) []color.Color {
+	out := tooltipColorOverrides(len(rows), base, color.White)
+	for i, row := range rows {
+		switch row.Tone {
+		case character.CardToneGain:
 			out[i] = equipmentBenefitColor
-		}
-		if (strings.Contains(line, " -> ") && strings.Contains(line, " (-")) || line == uitext.Text("tooltip.compare_cannot_equip") {
-			out[i] = color.RGBA{245, 135, 120, 255}
+		case character.CardToneLoss:
+			out[i] = equipmentLossColor
 		}
 	}
 	return out
+}
+
+// addCompareDelta adds "label: old -> next (delta)" to sec when the value
+// changes, toned by its direction. unit follows each number ("%", "s");
+// decimals is the precision; a trailing word goes in unitWord.
+func addCompareDelta[T int | float64](sec *ttSection, label string, old, next T, decimals int, unit string, unitWord ...string) {
+	if old == next {
+		return
+	}
+	num := func(v float64, signed bool) string {
+		format := "%.*f"
+		if signed {
+			format = "%+.*f"
+		}
+		return fmt.Sprintf(format, decimals, v) + unit
+	}
+	o, n := float64(old), float64(next)
+	text := uitext.Text("tooltip.compare_delta", label, num(o, false), num(n, false), num(n-o, true))
+	if len(unitWord) > 0 {
+		text = uitext.Text("tooltip.compare_delta_unit", label, num(o, false), num(n, false), num(n-o, true), unitWord[0])
+	}
+	tone := character.CardToneGain
+	if next < old {
+		tone = character.CardToneLoss
+	}
+	sec.AddToned(tone, text)
+}
+
+// addCompareChange adds "label: old -> next" when the value changes, with no
+// verdict.
+func addCompareChange(sec *ttSection, label, old, next string) {
+	if old != next {
+		sec.Add("%s", uitext.Text("tooltip.compare_change", label, old, next))
+	}
 }

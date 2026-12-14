@@ -1,11 +1,12 @@
+//include premul_over.kageinc
+
 // Fire Aura enchants the actual golden sword. Back flame arcs render before
 // the model and front arcs after it, so the vortex wraps its solid silhouette.
 func castFlame(p vec2, t, fade float) vec4 {
 	if abs(p.x)>.26 || p.y < -.40 || p.y>.40 {return vec4(0)}
 	height:=.35-p.y
 	axis:=.024-.10*(p.y+.29)
-	light:=vec3(0)
-	alpha:=float(0)
+	acc:=vec4(0)
 	for i:=0;i<3;i++ {
 		seed:=float(i)*2.0944
 		angle:=height*18-t*13+seed
@@ -32,10 +33,9 @@ func castFlame(p vec2, t, fade float) vec4 {
 		col=mix(col,vec3(1,.95,.60),hot)
 		a:=(flame*.84+glow)*tip*fade*weight
 		col*=.72+.28*front
-		light+=col*a*(1-alpha)
-		alpha+=a*(1-alpha)
+		acc=overPremul(acc,vec4(col*a,a))
 	}
-	return vec4(min(light,vec3(alpha)),alpha)
+	return vec4(min(acc.rgb,vec3(acc.a)),acc.a)
 }
 
 func advancedCast(p vec2, t, fade, style float) vec4 {

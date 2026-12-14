@@ -39,6 +39,8 @@ type RareClassState struct {
 	// mark on one foe.
 	Studies    FoeMarks `json:"studies,omitempty"`
 	Prediction FoeMark  `json:"prediction,omitzero"`
+	// LegacyStudy is an older save's single study, moved into Studies on load.
+	LegacyStudy FoeMark `json:"study,omitzero"`
 	// Notes are another hero's study notes this hero carries.
 	Notes LoreNotes `json:"notes,omitzero"`
 	// Ward absorbs the damage of blows on this hero.
@@ -248,6 +250,10 @@ func (r *RareClassState) KeepOpeningMarks(keep func(id string) bool) {
 // MigrateLegacyClocks moves an older save's frame counts onto the clocks.
 func (r *RareClassState) MigrateLegacyClocks(tps int) {
 	status.MigrateFrames(&r.Anchor.Clock, &r.Anchor.LegacyFrames, tps)
+	if s := r.LegacyStudy; s.Clock.Active() && s.Target != "" && !r.Studies.On(s.Target) {
+		r.Studies = append(r.Studies, s)
+	}
+	r.LegacyStudy = FoeMark{}
 }
 
 // TechniqueBook is the technique book c's class owns; nil without one.
@@ -382,18 +388,6 @@ func StrikeOpeningAt(d *config.TechniqueDefinition, tier int) string {
 // StrikeOpening is strike d's opening rule at c's mastery of its book.
 func (c *MMCharacter) StrikeOpening(d *config.TechniqueDefinition) string {
 	return StrikeOpeningAt(d, c.TechniqueTier())
-}
-
-// StrikeOpeningText says what a strike under opening rule does with the
-// foe's opening.
-func StrikeOpeningText(opening string) string {
-	switch opening {
-	case config.StrikeOpeningSpend:
-		return uitext.Text("technique.strike_spend")
-	case config.StrikeOpeningReopen:
-		return uitext.Text("technique.strike_reopen")
-	}
-	return uitext.Text("technique.strike_any")
 }
 
 // skillWeapon is the weapon category skill s works with ("" for none).
@@ -625,7 +619,7 @@ func bookSkillGrandmaster(skill SkillType) string {
 	for _, class := range booksGradedBy(skill) {
 		for _, d := range config.BookTechniques(class) {
 			if d.IsStrike() && d.Strike.OpeningAt(true) != d.Strike.Opening {
-				lines = append(lines, uitext.Text("skill.strike_grandmaster_opening", d.Name, StrikeOpeningText(d.Strike.OpeningAt(true))))
+				lines = append(lines, uitext.Text("skill.strike_grandmaster_opening", d.Name, config.StrikeOpeningText(d.Strike.OpeningAt(true))))
 			}
 		}
 	}

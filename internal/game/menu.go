@@ -2,7 +2,6 @@ package game
 
 import (
 	"errors"
-	"fmt"
 	uitext "ugataima/assets/text"
 )
 
@@ -103,11 +102,11 @@ func (g *MMGame) flipSavePage(step int) {
 func saveRowLabel(row int) string {
 	switch row {
 	case autosaveRow:
-		return "Autosave"
+		return uitext.Text("ui.save_autosave")
 	case quicksaveRow:
-		return "Quicksave"
+		return uitext.Text("ui.save_quicksave")
 	}
-	return fmt.Sprintf("Slot %d", row-firstManualRow+1)
+	return uitext.Text("ui.save_slot", row-firstManualRow+1)
 }
 
 type mainMenuOption struct {

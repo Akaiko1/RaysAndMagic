@@ -371,6 +371,56 @@ func TestAutoStudySkipsARefusedShot(t *testing.T) {
 	}
 }
 
+// A cast its effect turns down (Haste over a running Haste, a heal on a fallen
+// hero) is no action: the AUTO study does not ride it and nothing is paid.
+// The same Haste when it helps carries the study.
+func TestAutoStudySkipsARefusedSpell(t *testing.T) {
+	study := config.Technique("field_study")
+	for _, tc := range []struct {
+		name    string
+		spell   spells.SpellID
+		setup   func(g *MMGame)
+		refused bool
+	}{
+		{"haste over a running haste", "haste", func(g *MMGame) {
+			b := TimedCombatBuff{ID: "test_tempo", CombatClock: true, ExtraActions: 1}
+			b.Clock.Arm(30, g.config.GetTPS())
+			g.addCombatBuff(b)
+		}, true},
+		{"heal on a fallen hero", "heal_other", func(g *MMGame) {
+			fallen := g.party.Members[1]
+			fallen.HitPoints = 0
+			fallen.Conditions = append(fallen.Conditions, character.ConditionDead)
+		}, true},
+		{"haste that helps", "haste", func(*MMGame) {}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, c, m := sageFight(t, false, 9)
+			d, err := spells.GetSpellDefinitionByID(tc.spell)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.LearnSpell(d.ID)
+			c.RareClass.Automatic = map[string]bool{study.Key: true}
+			c.SpellPoints, c.MaxSpellPoints = 100, 100
+			tc.setup(g)
+			var cast bool
+			if d.IsHeal() {
+				cast = g.combat.castKnownHealOn(d.ID, d, 1)
+			} else {
+				cast = g.combat.castSpell(spellCastRequest{ID: d.ID, Definition: d, Caster: c, Cost: d.SpellPointsCost, PlayerInitiated: true}) == castCommitted
+			}
+			want := 0
+			if !tc.refused {
+				want = d.SpellPointsCost + g.techniqueSPCost(c, study)
+			}
+			if cast == tc.refused || c.RareClass.Studies.On(m.ID) == tc.refused || 100-c.SpellPoints != want {
+				t.Fatalf("cast %v, studied %v, spent %d SP; want refused=%v and %d SP", cast, c.RareClass.Studies.On(m.ID), 100-c.SpellPoints, tc.refused, want)
+			}
+		})
+	}
+}
+
 // The AUTO study runs before her weapon attack computes its damage: a page it
 // records (Bestiary Intellect, Field Ink on a staff) counts in that very shot.
 func TestAutoStudyPageCountsInItsAttack(t *testing.T) {
@@ -1299,6 +1349,27 @@ func TestSageMarksSurviveASave(t *testing.T) {
 	}
 	if held.RareClass.Notes != carrier.RareClass.Notes || held.RareClass.Ward != carrier.RareClass.Ward {
 		t.Fatalf("restored notes %+v, ward %+v", held.RareClass.Notes, held.RareClass.Ward)
+	}
+	// An older save kept one study under "study"; the load makes it a study.
+	raw, err := json.Marshal(buildCharacterSave(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	rc := doc["rare_class"].(map[string]any)
+	rc["study"], rc["studies"] = rc["studies"].([]any)[0], nil
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	var legacy CharacterSave
+	if err := json.Unmarshal(raw, &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if lr := restoreCharacterSave(legacy).RareClass; !slices.Equal(lr.Studies, c.RareClass.Studies) || lr.LegacyStudy != (character.FoeMark{}) {
+		t.Fatalf("legacy study restored as %+v (left %+v), want %+v", lr.Studies, lr.LegacyStudy, c.RareClass.Studies)
 	}
 	g.party.Members[0], g.party.Members[1] = sage, held
 	if _, most := g.notesStudies(held.RareClass.Notes.From).Range(); most != 20 {

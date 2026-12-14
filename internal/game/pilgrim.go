@@ -259,30 +259,37 @@ func (g *MMGame) useTechniqueFromBook(key string) bool {
 	return g.dispatchCharacterHubWorldAction(func() bool { return g.useTechnique(g.selectedChar, key, techniqueByHand, true) })
 }
 
-// quickenRecovery applies the party's tempo statuses to an already clamped
-// recovery: Slow stretches it - past the safety cap, that is its effect - and
-// Quickening cuts whatever results by its percent, never below the floor.
-func (g *MMGame) quickenRecovery(c *character.MMCharacter, frames int) int {
-	if g.isPartyMember(c) {
-		frames = g.hinderRecovery(frames)
-	}
-	if pct := g.quickenRecoveryPct(c); frames > 0 && pct != 0 {
-		frames = max(g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds), frames*(100-pct)/100)
-	}
-	return frames
+// recoveryStages is an already clamped recovery under the party's tempo
+// statuses: Slow stretches it (SlowedFrames) - past the safety cap, that is
+// its effect - then the party's tempo buff TempoID cuts the result by
+// TempoPct, never below the floor (TotalFrames).
+type recoveryStages struct {
+	SlowedFrames int
+	TempoPct     int
+	TempoID      string
+	TotalFrames  int
 }
 
-// quickenRecoveryPct is the recovery cut Quickening gives c right now (0 when
-// absent). Champion templates reuse these formulas but do not own party buffs.
-func (g *MMGame) quickenRecoveryPct(c *character.MMCharacter) int {
+// recoveryStagesOf applies the party's tempo statuses to hero c's clamped
+// recovery. Champion templates reuse these formulas but do not own party
+// statuses.
+func (g *MMGame) recoveryStagesOf(c *character.MMCharacter, frames int) recoveryStages {
+	s := recoveryStages{SlowedFrames: frames, TotalFrames: frames}
 	if !g.isPartyMember(c) {
-		return 0
+		return s
 	}
-	b, ok := g.partyTempoBuff()
-	if !ok {
-		return 0
+	s.SlowedFrames = g.hinderRecovery(frames)
+	s.TotalFrames = s.SlowedFrames
+	if b, ok := g.partyTempoBuff(); ok && b.RecoveryPct != 0 && s.SlowedFrames > 0 {
+		s.TempoPct, s.TempoID = b.RecoveryPct, b.ID
+		s.TotalFrames = max(g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds), s.SlowedFrames*(100-b.RecoveryPct)/100)
 	}
-	return b.RecoveryPct
+	return s
+}
+
+// quickenRecovery is hero c's clamped recovery after the tempo statuses.
+func (g *MMGame) quickenRecovery(c *character.MMCharacter, frames int) int {
+	return g.recoveryStagesOf(c, frames).TotalFrames
 }
 
 // tickPartyClocks spends one tick of the party's clocks (status.DualClock) -
@@ -733,7 +740,7 @@ func (g *MMGame) techniqueTargetRefusal(c *character.MMCharacter, d *config.Tech
 // picker's hero; a refused choice keeps the picker open.
 func (g *MMGame) confirmTechniquePick(t techniqueTarget) {
 	d, c := g.pickedTechnique(), g.townPortalCaster
-	idx := g.combat.findCharacterIndex(c)
+	idx := g.partyIndex(c)
 	if d == nil || idx < 0 {
 		return
 	}

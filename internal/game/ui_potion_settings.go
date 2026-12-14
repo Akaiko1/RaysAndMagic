@@ -6,10 +6,11 @@ import (
 	"image/color"
 	"math"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // settingsTabKind names the Settings tabs; settingsTabLabels fixes their order.
@@ -22,11 +23,11 @@ const (
 	settingsTabCombat
 )
 
-var settingsTabLabels = [...]string{
-	settingsTabSound:   "Sound",
-	settingsTabPotions: "Auto-potions",
-	settingsTabDisplay: "Display",
-	settingsTabCombat:  "Gameplay",
+var settingsTabLabels = [...]func() string{
+	settingsTabSound:   func() string { return uitext.Text("ui.settings_sound") },
+	settingsTabPotions: func() string { return uitext.Text("ui.settings_potions") },
+	settingsTabDisplay: func() string { return uitext.Text("ui.settings_display") },
+	settingsTabCombat:  func() string { return uitext.Text("ui.settings_gameplay") },
 }
 
 // settingsTabRows is how many keyboard-selectable rows a tab has.
@@ -66,11 +67,11 @@ func (ui *UISystem) settingsClick(r layoutRect, action func()) {
 	ui.onClick(r, true, action)
 }
 func (ui *UISystem) drawSettingsHeader(screen *ebiten.Image, px, py, panelW int) {
-	drawScaledMetalCenteredText(screen, "Settings", px+panelW/2, py+22, 2, rarityGold)
+	drawScaledMetalCenteredText(screen, uitext.Text("ui.settings"), px+panelW/2, py+22, 2, rarityGold)
 	for i, label := range settingsTabLabels {
 		tab := settingsTabKind(i)
 		r := settingsTabRect(px, py, panelW, tab)
-		ui.drawSettingsChoice(screen, label, r, ui.game.settingsTab == tab)
+		ui.drawSettingsChoice(screen, label(), r, ui.game.settingsTab == tab)
 		ui.settingsClick(r, func() { ui.game.switchSettingsTab(tab) })
 	}
 }
@@ -159,16 +160,16 @@ func (g *MMGame) updatePotionSettingsPointer(px, py, panelW int) {
 func (ui *UISystem) drawPotionSettings(screen *ebiten.Image, px, py, panelW int) {
 	g := ui.game
 	prefs := g.config.EnsurePotionPreferences()
-	drawCenteredUIText(screen, "Potion types include brewed versions. Manual use remains available.", px+28, py+96, panelW-56, 18)
+	drawCenteredUIText(screen, uitext.Text("ui.potion_note"), px+28, py+96, panelW-56, 18)
 	for row := 0; row < 2; row++ {
 		mana := row == 1
 		p := prefs.Resource(mana)
 		l := makePotionSettingsLayout(px, py, panelW, row)
 		tint := color.RGBA{164, 65, 63, 255}
-		title, resource, icon := "Health", "HP", "health_potion"
+		title, resource, icon := uitext.Text("ui.potion_health"), uitext.Text("ui.hp"), "health_potion"
 		if mana {
 			tint = color.RGBA{65, 119, 191, 255}
-			title, resource, icon = "Mana", "SP", "mana_potion"
+			title, resource, icon = uitext.Text("ui.potion_mana"), uitext.Text("ui.sp"), "mana_potion"
 		}
 		drawFilledRect(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h, color.RGBA{22, 27, 29, 255})
 		drawThinRail(screen, l.panel, ui.metal)
@@ -176,14 +177,14 @@ func (ui *UISystem) drawPotionSettings(screen *ebiten.Image, px, py, panelW int)
 		it, _ := items.TryCreateItemFromYAML(icon)
 		ui.drawInventoryItemIcon(screen, it, l.panel.x+14, l.panel.y+12, 36, 36, 1, true)
 		drawUITextColored(screen, title, l.panel.x+60, l.panel.y+12, color.RGBA{226, 214, 181, 255})
-		label := fmt.Sprintf("Below %d%% %s", p.ThresholdPct, resource)
+		label := uitext.Text("ui.potion_below", p.ThresholdPct, resource)
 		if p.ThresholdPct == 0 {
-			label = "Automatic use off"
+			label = uitext.Text("ui.potion_off")
 		}
 		drawUITextColored(screen, label, l.panel.x+60, l.panel.y+32, color.RGBA{180, 183, 179, 255})
 		drawSettingsSlider(screen, l.slider, float64(p.ThresholdPct)/100, tint, g.audioSettingsSelection == row)
 		drawUITextColored(screen, uitext.Text("ui.off"), l.slider.x1-6, l.slider.y2+8, color.RGBA{134, 139, 140, 255})
-		drawUITextColored(screen, "100%", l.slider.x2-22, l.slider.y2+8, color.RGBA{134, 139, 140, 255})
+		drawUITextColored(screen, uitext.Text("ui.percent", 100), l.slider.x2-22, l.slider.y2+8, color.RGBA{134, 139, 140, 255})
 		choices := config.AutomaticPotionChoices(mana)
 		total := l.typesHeight(len(choices))
 		limit := max(0, total-l.types.h)
@@ -227,10 +228,10 @@ func (ui *UISystem) drawPotionSettings(screen *ebiten.Image, px, py, panelW int)
 				uiStrokeLine(dst, float32(mark.x+2), float32(mark.y+5), float32(mark.x+4), float32(mark.y+8), 1.5, ink, true)
 				uiStrokeLine(dst, float32(mark.x+4), float32(mark.y+8), float32(mark.x+9), float32(mark.y+2), 1.5, ink, true)
 			}
-			caption := "Excluded"
+			caption := uitext.Text("ui.potion_excluded")
 			ink := color.RGBA{138, 141, 140, 255}
 			if on {
-				caption = "Allowed"
+				caption = uitext.Text("ui.potion_allowed")
 				ink = color.RGBA{162, 192, 134, 255}
 			}
 			drawUITextColored(dst, caption, r.x+44, r.y+38, ink)

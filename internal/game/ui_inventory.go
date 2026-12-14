@@ -137,7 +137,7 @@ func (ui *UISystem) drawPager(screen *ebiten.Image, x, y, w int, page *int, tota
 		return
 	}
 	drawBtn := func(r layoutRect, label string, enabled bool, step int) {
-		ui.drawLabelButton(screen, r, label, enabled, clickable, func() {
+		ui.drawLabelButton(screen, r, pagerButtonLook, label, enabled, clickable, func() {
 			*page = max(0, min(totalPages-1, *page+step))
 			for _, change := range onChange {
 				change()
@@ -391,9 +391,9 @@ func (ui *UISystem) drawInventoryContextMenu(screen *ebiten.Image) {
 // fullscreen dashboard. No fixed row budget is allowed to hide authored skills.
 func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRect) {
 	layout := computeCharacterContentLayout(content)
-	drawCenteredUIText(screen, "CHARACTER OVERVIEW", layout.title.x, layout.title.y, layout.title.w, layout.title.h)
+	drawCenteredUIText(screen, uitext.Text("ui.sheet_title"), layout.title.x, layout.title.y, layout.title.w, layout.title.h)
 	if len(ui.game.party.Members) == 0 {
-		drawUIText(screen, "No party members.", layout.title.x, layout.title.y+24)
+		drawUIText(screen, uitext.Text("ui.sheet_no_party"), layout.title.x, layout.title.y+24)
 		return
 	}
 
@@ -421,12 +421,12 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		ui.drawInsetPanel(screen, panelFrame, r)
 		drawUITextColored(screen, title, r.x+sectionTextInset, r.y+sectionTitleY, headingColor)
 	}
-	drawSection(layout.profile, "PROFILE")
-	const attributesTitle = "ATTRIBUTES"
+	drawSection(layout.profile, uitext.Text("ui.sheet_profile"))
+	attributesTitle := uitext.Text("ui.sheet_attributes")
 	drawSection(layout.attributes, attributesTitle)
-	drawSection(layout.magic, "MAGIC SCHOOLS")
-	drawSection(layout.skills, "SKILLS")
-	drawSection(layout.combat, "COMBAT AND RESISTANCES")
+	drawSection(layout.magic, uitext.Text("ui.sheet_magic"))
+	drawSection(layout.skills, uitext.Text("ui.sheet_skills"))
+	drawSection(layout.combat, uitext.Text("ui.sheet_combat"))
 
 	portraitName := ui.game.fullPortraitSpriteName(member)
 	ui.drawInsetPanel(screen, cardFrame, layout.portraitFrame)
@@ -437,11 +437,11 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	profileLines := []string{
 		member.Name,
 		member.ClassDisplayName(),
-		fmt.Sprintf("Level: %d", member.Level),
-		fmt.Sprintf("Health: %d/%d", member.HitPoints, member.MaxHitPoints),
-		fmt.Sprintf("Spell Points: %d/%d", member.SpellPoints, member.MaxSpellPoints),
+		uitext.Text("ui.sheet_level", member.Level),
+		uitext.Text("ui.sheet_health", member.HitPoints, member.MaxHitPoints),
+		uitext.Text("ui.sheet_spell_points", member.SpellPoints, member.MaxSpellPoints),
 		// Experience is the remainder toward the next level; show its target.
-		fmt.Sprintf("XP: %d / %d", member.Experience, xpStepCost(member.Level)),
+		uitext.Text("ui.sheet_xp", member.Experience, xpStepCost(member.Level)),
 	}
 	for i, line := range profileLines {
 		lineColor := textColor
@@ -450,9 +450,9 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		}
 		drawUITextColored(screen, clipUIText(line, profileW), profileX, profileY+i*16, lineColor)
 	}
-	statusText := "Status: Normal"
+	statusText := uitext.Text("ui.sheet_status", uitext.Text("ui.sheet_status_normal"))
 	if full, _ := ui.game.partyConditionLabels(member); full != "OK" {
-		statusText = "Status: " + full // the same list the party card shows
+		statusText = uitext.Text("ui.sheet_status", full) // the same list the party card shows
 	}
 	for i, line := range wrapUIText(statusText, profileW) {
 		drawUITextColored(screen, line, profileX, profileY+(len(profileLines)+i)*16, textColor)
@@ -463,14 +463,14 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	for i, name := range stats.Names {
 		x := layout.attributes.x + sectionTextInset
 		y := layout.attributes.y + sectionBodyY + i*attributeRowH
-		line := fmt.Sprintf("%s: %d", stats.Title(name), *eff.At(i))
+		line := uitext.Text("ui.sheet_stat", stats.Title(name), *eff.At(i))
 		drawUITextColored(screen, clipUIText(line, layout.attributes.w-2*sectionTextInset), x, y, textColor)
 		if delta := *eff.At(i) - *base.At(i); delta != 0 {
 			clr := color.RGBA{130, 210, 130, 255}
 			if delta < 0 {
 				clr = color.RGBA{215, 120, 110, 255}
 			}
-			drawUITextColored(screen, fmt.Sprintf(" (%+d)", delta), x+uiTextWidth(line), y, clr)
+			drawUITextColored(screen, uitext.Text("ui.sheet_stat_delta", delta), x+uiTextWidth(line), y, clr)
 		}
 		if len(tooltip) == 0 && isMouseHoveringBox(mouseX, mouseY, x, y, layout.attributes.right()-sectionTextInset, y+sectionRowH) {
 			tooltip = statTooltipRows(name)
@@ -496,11 +496,11 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	var schools []schoolLine
 	for _, school := range character.AllMagicSchools {
 		if ms := member.MagicSchools[school]; ms != nil {
-			schools = append(schools, schoolLine{school, fmt.Sprintf("%s %d (%s)", school.DisplayName(), ms.Level(), ms.Mastery)})
+			schools = append(schools, schoolLine{school, uitext.Text("ui.sheet_skill_line", school.DisplayName(), ms.Level(), ms.Mastery.String())})
 		}
 	}
 	if len(schools) == 0 {
-		drawUITextColored(screen, "None", layout.magic.x+sectionTextInset, layout.magic.y+sectionBodyY, textColor)
+		drawUITextColored(screen, uitext.Text("tooltip.none"), layout.magic.x+sectionTextInset, layout.magic.y+sectionBodyY, textColor)
 	} else {
 		rows := max(1, (layout.magic.h-sectionBodyY-12)/sectionRowH)
 		cols := max(1, (len(schools)+rows-1)/rows)
@@ -525,13 +525,13 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		if skill := member.Skills[skillID]; skill != nil {
 			text := skillID.String()
 			if skillID.UsesMastery() {
-				text = fmt.Sprintf("%s %d (%s)", skillID.String(), skill.Level(), skill.Mastery.String())
+				text = uitext.Text("ui.sheet_skill_line", skillID.String(), skill.Level(), skill.Mastery.String())
 			}
 			skillsList = append(skillsList, skillLine{skillID, text})
 		}
 	}
 	if len(skillsList) == 0 {
-		drawUITextColored(screen, "None", layout.skills.x+sectionTextInset, layout.skills.y+sectionBodyY, textColor)
+		drawUITextColored(screen, uitext.Text("tooltip.none"), layout.skills.x+sectionTextInset, layout.skills.y+sectionBodyY, textColor)
 	} else {
 		rows := max(1, (layout.skills.h-sectionBodyY-12)/sectionRowH)
 		cols := max(1, (len(skillsList)+rows-1)/rows)
@@ -558,15 +558,15 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	weaponLine := func(label string, slot items.EquipSlot, cooldownFrames int) string {
 		weapon, ok := member.Equipment[slot]
 		if !ok {
-			return label + ": None"
+			return uitext.Text("ui.sheet_slot", label, uitext.Text("tooltip.none"))
 		}
 		if weapon.Type != items.ItemWeapon {
-			return label + ": " + weapon.Name // a shield or another non-weapon
+			return uitext.Text("ui.sheet_slot", label, weapon.Name) // a shield or another non-weapon
 		}
 		preview := ui.game.combat.calculateWeaponDamagePreview(weapon, member)
 		crit := ui.game.combat.CalculateWeaponCritChance(weapon, member)
 		tps := ui.game.config.GetTPS()
-		return fmt.Sprintf("%s: %d dmg, %d%% crit, %.1fs CD", label, preview.Total, crit, float64(cooldownFrames)/float64(tps))
+		return uitext.Text("ui.sheet_weapon", label, preview.Total, crit, float64(cooldownFrames)/float64(tps))
 	}
 
 	leftLines := []struct {
@@ -575,24 +575,24 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		details []string
 		lines   []string
 	}{
-		{text: "OFFENSE", heading: true},
-		{text: fmt.Sprintf("Physical attack bonus: +%d", ui.game.combatBuffOutBonusForDamageType(damagecalc.Physical.String()))},
-		{text: fmt.Sprintf("Universal crit: %d%%", ui.game.combat.totalCriticalChance(0, member))},
-		{text: weaponLine("Main hand", items.SlotMainHand, ui.game.combat.WeaponCooldownFrames(member))},
-		{text: weaponLine("Off hand", items.SlotOffHand, ui.game.combat.OffHandWeaponCooldownFrames(member))},
-		{text: "DEFENSE", heading: true},
-		{text: fmt.Sprintf("Armor Class: %d", m.ArmorClass)},
-		{text: fmt.Sprintf("Armor: -%d%% physical / -%d%% other", m.ArmorPct, ui.game.combat.armorMitigationPct(member, false))},
-		{text: fmt.Sprintf("Perfect Dodge: %d%%", ui.game.combat.PerfectDodgeChance(member))},
-		{text: fmt.Sprintf("Physical resistance: -%d%%", m.ResistPct)},
+		{text: uitext.Text("ui.sheet_offense"), heading: true},
+		{text: uitext.Text("ui.sheet_physical_bonus", ui.game.combatBuffOutBonusForDamageType(damagecalc.Physical.String()))},
+		{text: uitext.Text("ui.sheet_universal_crit", ui.game.combat.totalCriticalChance(0, member))},
+		{text: weaponLine(uitext.Text("ui.sheet_main_hand"), items.SlotMainHand, ui.game.combat.WeaponCooldownFrames(member))},
+		{text: weaponLine(uitext.Text("ui.sheet_off_hand"), items.SlotOffHand, ui.game.combat.OffHandWeaponCooldownFrames(member))},
+		{text: uitext.Text("ui.sheet_defense"), heading: true},
+		{text: uitext.Text("ui.sheet_armor_class", m.ArmorClass)},
+		{text: uitext.Text("ui.sheet_armor", m.ArmorPct, ui.game.combat.armorMitigationPct(member, false))},
+		{text: uitext.Text("ui.sheet_perfect_dodge", ui.game.combat.PerfectDodgeChance(member))},
+		{text: uitext.Text("ui.sheet_physical_resist", m.ResistPct)},
 		{text: uitext.Text("damage.flat_reduction_summary", m.SkillFlat+m.FlatBuff), details: []string{
 			uitext.Text("damage.flat_reduction_sources", m.SkillFlat, m.FlatBuff),
 			uitext.Text("damage.flat_reduction_rules"),
 		}},
 		// The strongest reflector guards every hero, so the sheet shows the party value.
-		{text: fmt.Sprintf("Projectile reflection (party): %d%%", ui.game.partyProjectileReflectPct())},
-		{text: fmt.Sprintf("Melee thorns: %d%% phys / %d%% fire", ui.game.cardThornsPct()+weaponThornsPct(member), member.SetFieryRipostePct())},
-		{text: fmt.Sprintf("Status duration: %d%% / stun %d%%", clampHostileStatusDurationPct(member.ItemStatusDurationPct()), clampHostileStatusDurationPct(member.ItemStatusDurationPct()+member.SetStunDurationPct()))},
+		{text: uitext.Text("ui.sheet_reflection", ui.game.partyProjectileReflectPct())},
+		{text: uitext.Text("ui.sheet_thorns", ui.game.cardThornsPct()+weaponThornsPct(member), member.SetFieryRipostePct())},
+		{text: uitext.Text("ui.sheet_status_duration", clampHostileStatusDurationPct(member.ItemStatusDurationPct()), clampHostileStatusDurationPct(member.ItemStatusDurationPct()+member.SetStunDurationPct()))},
 	}
 	combatRows := 0
 	for i := range leftLines {
@@ -622,18 +622,18 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	}
 
 	resistY := layout.combat.y + sectionBodyY
-	drawUITextColored(screen, "RESISTANCES", rightX, resistY, headingColor)
+	drawUITextColored(screen, uitext.Text("ui.sheet_resistances"), rightX, resistY, headingColor)
 	resistY += sectionRowH
 	resistTypes := damagecalc.Types()
 	for i, school := range resistTypes {
 		y := resistY + i*sectionRowH
-		line := fmt.Sprintf("%s: %d%%", config.TitleWords(school.String()), ui.game.schoolResistPct(member, school.String()))
+		line := uitext.Text("ui.sheet_resist", config.TitleWords(school.String()), ui.game.schoolResistPct(member, school.String()))
 		drawUITextColored(screen, clipUIText(line, rightW), rightX, y, textColor)
 	}
 	partyBuffY := resistY + len(resistTypes)*sectionRowH + 5
-	drawUITextColored(screen, clipUIText(fmt.Sprintf("Party resist buff: +%d%%", ui.game.combatBuffResistPct()), rightW), rightX, partyBuffY, headingColor)
+	drawUITextColored(screen, clipUIText(uitext.Text("ui.sheet_party_resist", ui.game.combatBuffResistPct()), rightW), rightX, partyBuffY, headingColor)
 
-	drawCenteredUIText(screen, "Use the party strip or keys 1-4 to switch character", layout.instructions.x, layout.instructions.y, layout.instructions.w, layout.instructions.h)
+	drawCenteredUIText(screen, uitext.Text("ui.sheet_switch_hint"), layout.instructions.x, layout.instructions.y, layout.instructions.w, layout.instructions.h)
 	if len(tooltip) > 0 {
 		ui.queueCardTooltip(tooltip, nil, nil, nil, "", tooltipX, tooltipY)
 	}

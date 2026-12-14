@@ -148,7 +148,7 @@ func (g *MMGame) springCrateTrap(npc *character.NPC, crate *config.CrateConfig) 
 	if len(crate.TrapDamageTypes) > 0 {
 		damageType = crate.TrapDamageTypes[rand.Intn(len(crate.TrapDamageTypes))]
 	}
-	damageLabel := strings.ToUpper(damageType[:1]) + damageType[1:]
+	damageLabel := uitext.Capitalize(damageType)
 	g.AddColoredCombatMessage(uitext.Text("combat.the_detonates_a_hidden_charge", npc.Name, damageLabel), combatMessageOrange)
 	g.combat.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
 		dealt := g.combat.damagePartyMemberElement(idx, member, crate.TrapDamage, damageType, false) // a crate trap is no spell

@@ -228,7 +228,7 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 		}
 	}
 	if n := len(s.event.Pages); n > 1 {
-		drawUITextColored(screen, uitext.Text("ui.story_page", s.page+1, n), l.foot.x, l.foot.y, gameplayInk.muted)
+		drawUITextColored(screen, uitext.Text("ui.page", s.page+1, n), l.foot.x, l.foot.y, gameplayInk.muted)
 	}
 	keys := uitext.Text("ui.story_continue")
 	if s.page+1 >= len(s.event.Pages) {

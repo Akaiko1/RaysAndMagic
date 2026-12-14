@@ -302,7 +302,7 @@ func TestMobAbilityInspectorIncludesTelegraphAndEncounter(t *testing.T) {
 		text.WriteString(r.text)
 		text.WriteByte(' ')
 	}
-	for _, want := range []string{"Ground slam", "Warning:", "2s / 1 rounds", "6s / 3 rounds", "150%", "sustained damage: 7% of attack", "60% HP", "ENCOUNTER: test_arena", "north"} {
+	for _, want := range []string{"Ground slam", "Warning:", "2s / 1 TB turn;", "6s / 3 TB turns", "150%", "sustained damage: 7% of attack", "60% HP", "ENCOUNTER: test_arena", "north"} {
 		if !strings.Contains(text.String(), want) {
 			t.Fatalf("missing ability/encounter information %q in %s", want, text.String())
 		}

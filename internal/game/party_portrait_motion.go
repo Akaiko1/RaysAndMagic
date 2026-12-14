@@ -156,14 +156,8 @@ func (g *MMGame) portraitDeadline(c portraitClip) int64 {
 }
 
 func (g *MMGame) portraitAttack(hero *character.MMCharacter) {
-	if g.party == nil || hero == nil {
-		return
-	}
-	for i, m := range g.party.Members {
-		if m == hero {
-			g.portraitSlot(i).attackUntil = g.portraitDeadline(portraitMotion.Attack)
-			return
-		}
+	if i := g.partyIndex(hero); i >= 0 {
+		g.portraitSlot(i).attackUntil = g.portraitDeadline(portraitMotion.Attack)
 	}
 }
 

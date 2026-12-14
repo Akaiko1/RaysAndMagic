@@ -4,6 +4,8 @@ import (
 	"image"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/quests"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 type layoutRect struct{ x, y, w, h int }
@@ -28,18 +30,28 @@ const (
 	tabbedMenuInset  = 10
 )
 
+// menuTabSpec is one tab of the character hub: its label and the key that
+// toggles it (handleGameplayInput).
 type menuTabSpec struct {
 	tab   MenuTab
-	label string
-	key   string
+	label func() string
+	key   ebiten.Key
 }
 
 var tabbedMenuTabs = []menuTabSpec{
-	{TabInventory, "Inventory", "(I)"},
-	{TabCharacters, "Characters", "(P)"},
-	{TabSpellbook, "Spellbook", "(M)"},
-	{TabQuests, "Quests", "(J)"},
-	{TabCards, "Cards", "(K)"},
+	{TabInventory, func() string { return uitext.Text("ui.tab_inventory") }, ebiten.KeyI},
+	{TabCharacters, func() string { return uitext.Text("ui.tab_characters") }, ebiten.KeyP},
+	{TabSpellbook, func() string { return uitext.Text("ui.tab_spellbook") }, ebiten.KeyM},
+	{TabQuests, func() string { return uitext.Text("ui.tab_quests") }, ebiten.KeyJ},
+	{TabCards, func() string { return uitext.Text("ui.tab_cards") }, ebiten.KeyK},
+}
+
+// worldMapKey opens the world map and closes it again.
+const worldMapKey = ebiten.KeyN
+
+// caption is the tab button's text: its label and its key.
+func (t menuTabSpec) caption() string {
+	return uitext.Text("ui.tab_caption", t.label(), t.key.String())
 }
 
 type tabbedMenuLayout struct {

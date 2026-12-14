@@ -352,7 +352,7 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 	for i, page := range profilePages {
 		label := page.title
 		tab := profileTabRect(x, y, iw, i)
-		ui.drawLabelButton(screen, tab, profileText(label, tab.w-20), true, true, func() { g.setStatisticsTab(i) })
+		ui.drawLabelButton(screen, tab, plainButtonLook, profileText(label, tab.w-20), true, true, func() { g.setStatisticsTab(i) })
 		if i == g.statisticsTab {
 			drawFilledRect(screen, tab.x+10, tab.bottom()-4, tab.w-20, 2, profileGold)
 		}

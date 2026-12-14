@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"testing"
 
 	uitext "ugataima/assets/text"
@@ -246,6 +247,76 @@ func TestStrikeShareOfNormalDamage(t *testing.T) {
 			}
 			if got := c.RareClass.RefundLock.Active(); got != tc.refund {
 				t.Fatalf("refund %v, want %v", got, tc.refund)
+			}
+		})
+	}
+}
+
+// A strike with a paired weapon, through the real action (useTechnique ->
+// performStrike -> the weapon swing): both blows take the strike's share,
+// Deathblow's measured once before the first, and a kill by the second blow
+// earns Deathblow's refund. Compared with a plain swing of the same weapon on
+// the same foe, crits off.
+func TestStrikePairThroughTheDispatcher(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		key   string
+		share float64 // of a plain blow, on both blows
+		kill  bool    // the foe at half health dies to the second blow
+	}{
+		{"ambush", "ambush", float64(config.TierValue(config.Technique("ambush").Power, 0)) / 100, false},
+		{"deathblow at half health", "deathblow", 1.5, false}, // power 100%, +100% x half missing
+		{"deathblow kills with the second blow", "deathblow", 1.5, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, c, m := assassinFight(t, false, "bronze_cesti", 9)
+			weapon := c.Equipment[items.SlotMainHand]
+			def := lookupWeaponConfig(weapon)
+			if def.StrikeCount() != 2 {
+				t.Fatal("fixture: the weapon is not a pair")
+			}
+			authored := def.CritChance
+			t.Cleanup(func() { def.CritChance = authored })
+			def.CritChance = -100
+			if chance := g.combat.CalculateWeaponCritChance(weapon, c); chance != 0 {
+				t.Fatalf("fixture: crit chance %d%%", chance)
+			}
+			g.withActor(0, func() {
+				defer g.combat.beginPartyTargetAim(m)()
+				g.combat.equipmentAttackAtAngle(g.combat.partyAttackAngle(), true)
+			})
+			plain := m.MaxHitPoints - m.HitPoints
+			if plain <= 0 || plain%2 != 0 || !c.RareClass.OpenTo(m.ID) {
+				t.Fatalf("fixture: plain swing took %d HP, open %v", plain, c.RareClass.OpenTo(m.ID))
+			}
+			c.RTCooldown, c.ActionsRemaining = 0, 2
+			// A blow is its normal damage plus the mastery's true damage; the
+			// share scales only the normal part.
+			skill, _ := character.WeaponSkillForCategory("dagger")
+			trueDmg := config.Skills().WeaponMastery.TrueDamagePerTier.At(c.SkillTier(skill))
+			normal := plain/2 - trueDmg
+			blow := int(math.Round(float64(normal)*tc.share)) + trueDmg
+			switch {
+			case tc.kill: // the first blow leaves 1 HP, the second kills
+				m.HitPoints = blow + 1
+				m.MaxHitPoints = 2 * m.HitPoints
+			case tc.key == "deathblow":
+				m.HitPoints = m.MaxHitPoints / 2
+			default:
+				m.HitPoints = m.MaxHitPoints
+			}
+			hp := m.HitPoints
+			if !g.useTechnique(0, tc.key, techniqueByHand, true) {
+				t.Fatalf("%s refused: %q", tc.key, lastMessage(g))
+			}
+			if tc.kill {
+				if m.IsAlive() || !c.RareClass.RefundLock.Active() || c.RTCooldown != 0 {
+					t.Fatalf("the second blow's kill: alive %v lock %v recovery %d", m.IsAlive(), c.RareClass.RefundLock.Active(), c.RTCooldown)
+				}
+				return
+			}
+			if got := hp - m.HitPoints; got != 2*blow {
+				t.Fatalf("pair took %d HP, want 2 x %d (normal %d x %.2f + true %d)", got, blow, normal, tc.share, trueDmg)
 			}
 		})
 	}

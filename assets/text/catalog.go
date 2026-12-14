@@ -54,6 +54,15 @@ func LoadDirectory(path string) error {
 const Slot = "\x00"
 
 // Text formats a known template. Wording is never used as a content key.
+// Capitalize is s with its first letter upper-case ("fire" -> "Fire"): the
+// one display form of a lower-case key or word. Content keys are ASCII.
+func Capitalize(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
 func Text(key string, args ...any) string {
 	spec, known := contract[key]
 	if !known || len(args) != len(spec) {

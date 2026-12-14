@@ -225,7 +225,7 @@ func TestHeroDamageLogsTheHitAndAnswersTheLoss(t *testing.T) {
 		{name: "hit, preserved", hp: 1, preserved: true, logged: "for 100 damage", flash: true, land: hit},
 		{name: "hit, overkill", hp: 50, lost: 50, logged: "for 100 damage", flash: true, land: hit},
 		{name: "undodgeable packet, preserved", hp: 1, preserved: true, reports: 100, flash: true, land: func(g *MMGame, hero *character.MMCharacter, m *monsterPkg.Monster3D) int {
-			dealt, _ := g.combat.damagePartyMemberPartsFromSource(g.combat.findCharacterIndex(hero), hero, damagecalc.Parts{True: 100}, "physical", false, m) // true damage: past the gauntlets' armor
+			dealt, _ := g.combat.damagePartyMemberPartsFromSource(g.partyIndex(hero), hero, damagecalc.Parts{True: 100}, "physical", false, m) // true damage: past the gauntlets' armor
 			return dealt
 		}},
 		{name: "debt come due, preserved", hp: 1, preserved: true, logged: "takes 30 true damage from a debt", land: func(g *MMGame, hero *character.MMCharacter, m *monsterPkg.Monster3D) int {
@@ -246,7 +246,7 @@ func TestHeroDamageLogsTheHitAndAnswersTheLoss(t *testing.T) {
 			hero.HitPoints = tc.hp
 			m := mkTestMonster("Goblin", 1000)
 			m.Key = "goblin"
-			idx := g.combat.findCharacterIndex(hero)
+			idx := g.partyIndex(hero)
 			got := tc.land(g, hero, m)
 			if hero.HitPoints != tc.hp-tc.lost || got != tc.reports {
 				t.Fatalf("HP %d -> %d (want %d lost), path reports %d (want %d)", tc.hp, hero.HitPoints, tc.lost, got, tc.reports)
@@ -869,7 +869,7 @@ func TestHealTriageChain(t *testing.T) {
 }
 
 // Mass Heal's own cast starts its personal reuse lockout (9s, three TB rounds);
-// the very next triage heals with Heal Other instead of refusing.
+// the very next triage heals with Heal (heal_other) instead of refusing.
 func TestMassHealReuseHandsTriageOver(t *testing.T) {
 	g := advancedSupportGame(t, false)
 	caster := g.party.Members[0]
@@ -1147,7 +1147,7 @@ func TestPersonalSpellReuseAcrossModesAndSave(t *testing.T) {
 				t.Fatal("load did not normalize reuse against current catalog")
 			}
 			rounds := (total + g.combatRoundFrames() - 1) / g.combatRoundFrames()
-			if !strings.Contains(GetSpellTooltipRows(d.ID, c, g.combat, true).String(), fmt.Sprintf("%ds / %d round", d.ReuseSeconds, rounds)) {
+			if !strings.Contains(GetSpellTooltipRows(d.ID, c, g.combat, true).String(), fmt.Sprintf("%ds / %d TB turn", d.ReuseSeconds, rounds)) {
 				t.Fatal("tooltip omitted authored personal reuse")
 			}
 		})

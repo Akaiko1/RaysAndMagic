@@ -151,7 +151,7 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	lines = append(lines, w.Signature.Lines()...)
 	lines = append(lines, w.reactiveEffectLines()...)
 	if damageType, err := damagecalc.ParseType(w.DamageType); includeStructured && err == nil && damageType != damagecalc.Physical {
-		lines = append(lines, uitext.Text("weapon.damage_type", titleCaseLower(damageType.String())))
+		lines = append(lines, uitext.Text("weapon.damage_type", uitext.Capitalize(damageType.String())))
 	}
 	if w.StunChance > 0 {
 		lines = append(lines, uitext.Text("weapon.stun_chance", w.StunChance*100, DurationText(w.StunSeconds)))
@@ -177,7 +177,7 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			lines = append(lines, uitext.Text("weapon.bonus_vs_x", titleCaseLower(k), w.BonusVs[k]))
+			lines = append(lines, uitext.Text("weapon.bonus_vs_x", uitext.Capitalize(k), w.BonusVs[k]))
 		}
 	}
 	// Arena unique-tier signature riders.
@@ -289,14 +289,6 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	return lines
 }
 
-// titleCaseLower capitalizes the FIRST letter only (damage-type labels).
-func titleCaseLower(s string) string {
-	if s == "" {
-		return ""
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}
-
 // TitleWords capitalizes every space-separated word - the display form for
 // YAML keys (schools, rarities, categories). It replaces strings.Title
 // (deprecated since Go 1.18) and is the ONE implementation shared by the game,
@@ -305,7 +297,7 @@ func titleCaseLower(s string) string {
 func TitleWords(s string) string {
 	words := strings.Fields(s)
 	for i, w := range words {
-		words[i] = titleCaseLower(w)
+		words[i] = uitext.Capitalize(w)
 	}
 	return strings.Join(words, " ")
 }
@@ -652,6 +644,9 @@ type WorldConfig struct {
 	// OpenWorld merges the outdoor maps into one unified world at load time
 	// (rules in assets/open_world.yaml); false keeps the classic split maps.
 	OpenWorld bool `yaml:"open_world"`
+	// InteractionReachTiles is how far the party reaches, in whole tiles, to
+	// talk, use an interactable, or open or pick up a loot bag or chest.
+	InteractionReachTiles int `yaml:"interaction_reach_tiles"`
 	// MonsterBodies is the square collision body edge in tiles per actor size
 	// class. The same box moves the monster and takes projectile hits.
 	MonsterBodies map[string]float64 `yaml:"monster_bodies"`
@@ -958,6 +953,18 @@ type ClassStats struct {
 // SpellSystemConfig contains the complete unified spell system configuration
 type SpellSystemConfig struct {
 	Spells map[string]*SpellDefinitionConfig `yaml:"spells"`
+}
+
+// MaxSpellPointsCost is the highest authored spell cost (0 before the spells
+// load); card layouts reserve room for its digits.
+func MaxSpellPointsCost() int {
+	most := 0
+	if GlobalSpells != nil {
+		for _, d := range GlobalSpells.Spells {
+			most = max(most, d.SpellPointsCost)
+		}
+	}
+	return most
 }
 
 // Spell categories mark timed or charged beneficial effects in YAML. Both
@@ -2462,6 +2469,9 @@ func LoadConfig(filename string) (*Config, error) {
 	if config.World.TileSize <= 0 {
 		return nil, fmt.Errorf("world.tile_size must be > 0")
 	}
+	if config.World.InteractionReachTiles <= 0 {
+		return nil, fmt.Errorf("world.interaction_reach_tiles must be a whole number of tiles > 0")
+	}
 	if config.Graphics.RemovedSprite != nil {
 		return nil, fmt.Errorf("graphics.sprite is removed - flat billboard scale comes from the tile size_class and the source texture aspect")
 	}
@@ -3242,8 +3252,8 @@ func validateClassMinimums(cfg *WeaponSystemConfig) error {
 		if !used[category] {
 			return fmt.Errorf("weapon_class_minimums names category %q, which no weapon uses", category)
 		}
-		if floor.Range < 0 || floor.ArcType < 0 || floor.ArcType > 4 {
-			return fmt.Errorf("weapon_class_minimums %q: range must be >= 0 and arc_type 0-4", category)
+		if _, ok := MeleeArcOf(floor.ArcType); floor.Range < 0 || floor.ArcType != 0 && !ok {
+			return fmt.Errorf("weapon_class_minimums %q: range must be >= 0 and arc_type 0 (no minimum) or a melee arc", category)
 		}
 	}
 	return nil
@@ -4833,6 +4843,12 @@ func (c *Config) GetScreenHeight() int {
 
 func (c *Config) GetTileSize() float64 {
 	return float64(c.World.TileSize)
+}
+
+// InteractionDistance is the party's reach in world units
+// (world.interaction_reach_tiles).
+func (c *Config) InteractionDistance() float64 {
+	return float64(c.World.InteractionReachTiles) * c.GetTileSize()
 }
 
 func (c *Config) GetMoveSpeed() float64 {

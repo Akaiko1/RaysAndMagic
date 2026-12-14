@@ -251,19 +251,11 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 	switch {
 	case m.TargetsAlly():
 		// The hero picked in the paused target picker (castSpell opens it
-		// before anything is paid).
-		target := cs.spellTarget
-		if target == nil || !target.IsLiving() {
-			return castRejected
-		}
+		// before anything is paid); spellEffectRefusal checked it.
 		effect := character.PersonalSpellEffect{SpellID: string(id), Tier: tier, Charges: m.Charges(tier)}
 		effect.Clock.ArmFrames(frames, g.config.GetTPS())
-		target.SpellState.Set(effect)
+		cs.spellTarget.SpellState.Set(effect)
 	case m.IsPartyBuff():
-		if m.Kind == config.MechanicHaste && !g.partyNeedsHaste() {
-			g.AddCombatMessage(uitext.Text("technique.refusal_no_benefit"))
-			return castRejected
-		}
 		b := TimedCombatBuff{ID: string(id), MasteryTier: tier, Charges: m.Charges(tier)}
 		b.Clock.ArmFrames(frames, g.config.GetTPS())
 		if m.Kind == config.MechanicCelestialArmor {
@@ -272,10 +264,6 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 		restoreAdvancedBuff(&b, d)
 		g.addCombatBuff(b)
 	case m.Kind == config.MechanicPurify || m.Kind == config.MechanicDispelMagic:
-		if !g.partyNeedsPurify() && (m.Kind != config.MechanicDispelMagic || !g.hostileMagicNearby(m.RadiusTiles)) {
-			g.AddCombatMessage(uitext.Text("technique.refusal_no_benefit"))
-			return castRejected
-		}
 		g.purifyParty()
 		if m.Kind == config.MechanicDispelMagic {
 			g.dispelHostileProjectiles(m.RadiusTiles)
@@ -289,11 +277,7 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 			return castRejected
 		}
 	case m.Kind == config.MechanicIdentifyMonster:
-		target := g.identifyConfirming
-		if !g.canIdentifyMonster(target, d) {
-			return castRejected
-		}
-		g.openMonsterReport(target)
+		g.openMonsterReport(g.identifyConfirming)
 	default:
 		return castNotHandled
 	}

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
 
@@ -150,7 +151,7 @@ func (ui *UISystem) drawCampHUD(screen *ebiten.Image) {
 	w := uiTextWidth(text) + 6
 	badge := layoutRect{r.right() - w - 3, r.bottom() - uiTextCharHeight - 4, w, uiTextCharHeight + 1}
 	ink := color.RGBA{245, 220, 157, 255}
-	if g.party.Food < CampFoodCost {
+	if g.party.Food < config.Balance().Camp.FoodCost {
 		ink = color.RGBA{236, 111, 95, 255}
 	}
 	drawCenteredTextWithShadow(screen, text, badge.x, badge.y, badge.w, badge.h, ink)
@@ -191,7 +192,7 @@ func (ui *UISystem) drawCampConfirmation(screen *ebiten.Image) {
 	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.camp"), l.title.x, l.title.y, l.title.w, l.title.h, rarityGold)
 	drawImageScaled(screen, g.sprites.GetSprite(campHUDSprite), l.icon.x, l.icon.y, l.icon.w, l.icon.h)
-	drawCenteredUIText(screen, uitext.Text("ui.camp_confirm", CampFoodCost), l.prompt.x, l.prompt.y, l.prompt.w, l.prompt.h)
+	drawCenteredUIText(screen, uitext.Text("ui.camp_confirm", config.Balance().Camp.FoodCost), l.prompt.x, l.prompt.y, l.prompt.w, l.prompt.h)
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.camp_food", g.party.Food), l.food.x, l.food.y, l.food.w, l.food.h, color.RGBA{193, 178, 148, 255})
 	mouseX, mouseY := pointerPosition()
 	for _, button := range []struct {

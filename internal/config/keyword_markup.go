@@ -64,22 +64,40 @@ func PlainKeywordText(s string) string {
 	return b.String()
 }
 
-// A pitch names a technique's unlock level as {unlock:<technique key>}, read
-// from techniques.yaml, so it never restates a number that file owns.
-var unlockFact = regexp.MustCompile(`\{unlock:([a-z0-9_]+)\}`)
+// A pitch states what techniques.yaml owns as {fact:<technique key>}, so it
+// never restates it: unlock is the level, min_range the min_range_tiles,
+// gm_opening a strike's opening rule at Grandmaster. ok is false where the
+// fact does not apply.
+var descriptionFacts = map[string]func(d *TechniqueDefinition) (text string, ok bool){
+	"unlock":    func(d *TechniqueDefinition) (string, bool) { return strconv.Itoa(d.Level), true },
+	"min_range": func(d *TechniqueDefinition) (string, bool) { return strconv.Itoa(d.MinRange), d.MinRange > 0 },
+	"gm_opening": func(d *TechniqueDefinition) (string, bool) {
+		if d.Strike == nil {
+			return "", false
+		}
+		return StrikeOpeningText(d.Strike.OpeningAt(true)), true
+	},
+}
 
-// ExpandDescriptionFacts fills text's {unlock:key} tokens with each
-// technique's level; an unknown technique is an error.
+var descriptionFact = regexp.MustCompile(`\{(unlock|min_range|gm_opening):([a-z0-9_]+)\}`)
+
+// ExpandDescriptionFacts fills text's fact tokens from techniques.yaml; an
+// unknown technique or a fact it lacks is an error.
 func ExpandDescriptionFacts(text string) (string, error) {
 	var err error
-	out := unlockFact.ReplaceAllStringFunc(text, func(token string) string {
-		key := unlockFact.FindStringSubmatch(token)[1]
-		d := Technique(key)
+	out := descriptionFact.ReplaceAllStringFunc(text, func(token string) string {
+		m := descriptionFact.FindStringSubmatch(token)
+		d := Technique(m[2])
 		if d == nil {
 			err = fmt.Errorf("%s names no technique", token)
 			return token
 		}
-		return strconv.Itoa(d.Level)
+		fact, ok := descriptionFacts[m[1]](d)
+		if !ok {
+			err = fmt.Errorf("%s: technique %q has no %s", token, m[2], m[1])
+			return token
+		}
+		return fact
 	})
 	return out, err
 }
@@ -102,7 +120,7 @@ func validateDescription(path string, points []DescriptionPoint, required bool) 
 			return fmt.Errorf("%s.description[%d]: text is required", path, i)
 		}
 		// Facts resolve once the techniques load (ValidateHeroPitches).
-		if _, err := ParseKeywordMarkup(unlockFact.ReplaceAllString(p.Text, "0")); err != nil {
+		if _, err := ParseKeywordMarkup(descriptionFact.ReplaceAllString(p.Text, "0")); err != nil {
 			return fmt.Errorf("%s.description[%d]: %v", path, i, err)
 		}
 	}

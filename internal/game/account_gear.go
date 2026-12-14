@@ -181,7 +181,7 @@ func (cs *CombatSystem) landPassedDamage(hero *character.MMCharacter, amount int
 	}
 	line.Target, line.Amount = heroLogTarget(hero), amount
 	lost := cs.heroLosesHP(hero, amount, "", &line)
-	if idx := cs.findCharacterIndex(hero); idx >= 0 && lost > 0 {
+	if idx := cs.game.partyIndex(hero); idx >= 0 && lost > 0 {
 		if sound {
 			cs.game.TriggerDamageHit(idx, lost)
 		} else {

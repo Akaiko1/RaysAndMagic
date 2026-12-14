@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/stats"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // gameplayPage is the page Settings > Gameplay shows.
@@ -430,22 +432,47 @@ func autoBuildTooltipRows(b config.AutoBuild) character.CardRows {
 	return referenceTooltipRows(uitext.Text("build.card_title", b.Name), uitext.Text("build.main_stats"), main, "")
 }
 
-// autoBuildOrder says how AUTO spends points in a build, phase by phase.
+// autoBuildOrder says how AUTO spends points in a build, phase by phase, in
+// nextAutoStat's order and with its targets.
 func autoBuildOrder(a config.AutoStatsConfig) string {
-	s := stats.Title(a.Primary) + " to 99"
-	if a.Secondary != "" {
-		s += " with " + stats.Title(a.Secondary) + " to 50"
+	to := func(stat string, n int) string { return uitext.Text("build.order_to", stats.Title(stat), n) }
+	var targets []string
+	if a.Speed > 0 {
+		targets = append(targets, to("speed", a.Speed))
 	}
+	if a.Endurance > 0 {
+		t := to("endurance", a.Endurance)
+		if a.Primary != "endurance" {
+			t = uitext.Text("build.order_with", t, stats.Title(a.Primary))
+		}
+		targets = append(targets, t)
+	}
+	var steps []string
+	if len(targets) > 0 {
+		steps = append(steps, strings.Join(targets, uitext.Text("reference.list_separator")))
+	}
+	climb := to(a.Primary, MaxStatValue)
+	if a.Secondary != "" && a.Secondary != a.Primary {
+		climb = uitext.Text("build.order_with", climb, to(a.Secondary, autoSecondarySoftCap))
+	}
+	steps = append(steps, climb)
 	var rest []string
 	for _, k := range []string{a.Secondary, "endurance"} {
-		if k != "" && k != a.Primary && (len(rest) == 0 || rest[0] != stats.Title(k)) {
-			rest = append(rest, stats.Title(k))
+		if k != "" && k != a.Primary && !slices.Contains(rest, k) {
+			rest = append(rest, k)
 		}
 	}
-	if len(rest) > 0 {
-		s += ", then " + strings.Join(rest, " and ") + " to 99"
+	switch len(rest) {
+	case 1:
+		steps = append(steps, to(rest[0], MaxStatValue))
+	case 2:
+		steps = append(steps, uitext.Text("build.order_and", stats.Title(rest[0]), to(rest[1], MaxStatValue)))
 	}
-	return s + "."
+	order := steps[0]
+	for _, s := range steps[1:] {
+		order = uitext.Text("build.order_then", order, s)
+	}
+	return uitext.Text("build.order", order)
 }
 
 func buildsRosterArea(px, py int) layoutRect {

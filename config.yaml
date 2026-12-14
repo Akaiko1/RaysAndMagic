@@ -108,6 +108,9 @@ world:
   # Unified open world: outdoor maps are stitched into one world with carved
   # passages (rules in assets/open_world.yaml). false = classic split maps.
   open_world: true
+  # How far the party reaches, in whole tiles, to talk to an NPC, use an
+  # interactable, or open / pick up a loot bag or chest (click or Space).
+  interaction_reach_tiles: 2
   # Monster collision bodies in tiles, keyed by size_class. One square box
   # moves the monster and takes projectile hits. Capped at 0.75 tile (48 px):
   # a larger body wedges in 1-wide corridors and at corners.
@@ -183,7 +186,9 @@ characters:
   # Builds (unique key, name, same fields). Gear is checked at boot against a
   # level-45 hero of the build: usable by the class, raising one of its stats.
   # description is the party-creation pitch: {kind:text} marks a keyword, and
-  # {unlock:<technique key>} prints that technique's level from techniques.yaml.
+  # {unlock:<technique key>} prints that technique's level from techniques.yaml,
+  # {min_range:<key>} its min_range_tiles and {gm_opening:<key>} a strike's
+  # opening rule at Grandmaster.
   classes:
     knight:
       description:
@@ -486,7 +491,7 @@ characters:
 
     wayfarer:
       description:
-        - {text: "Staff adept who {utility:folds space}: {utility:Fold Step} jumps 3 or more tiles ahead, and from level {unlock:return_step} {utility:Return Step} snaps back to the start. Techniques set to {auto:autocast} in the technique book guard the party: {auto:Phase Veil} raises dodge, {auto:Purify} clears afflictions, {auto:Quickening} speeds recovery."}
+        - {text: "Staff adept who {utility:folds space}: {utility:Fold Step} jumps {min_range:fold_step} or more tiles ahead, and from level {unlock:return_step} {utility:Return Step} snaps back to the start. Techniques set to {auto:autocast} in the technique book guard the party: {auto:Phase Veil} raises dodge, {auto:Purify} clears afflictions, {auto:Quickening} speeds recovery."}
         - {skill: flowing_staff, text: "{damage:Flowing Staff}: every tile walked charges a critical staff blow."}
         - {skill: pathfinding, text: "{utility:Pathfinding} speeds the whole party."}
       auto_stats: {speed: 26, endurance: 22, primary: intellect, secondary: speed, gear: [solstice_sun_crucible, solstice_flowstaff, verdant_eye_scepter, spider_lily_obi, lich_king_crown, fivefold_ceremonial_ribbon]}
@@ -510,7 +515,7 @@ characters:
     assassin:
       description:
         - {text: "Knife fighter who turns a foe's attack into an opening. Starts with a Throwing Knife."}
-        - {skill: knife_work, text: "{damage:Knife Work}: {damage:Ambush} and {control:Cutthroat} spend a foe's opening, from level {unlock:deathblow} {damage:Deathblow} spends it to finish the wounded, and {utility:Feint} makes a new one."}
+        - {skill: knife_work, text: "{damage:Knife Work}: {damage:Ambush} and {control:Cutthroat} spend a foe's opening (Cutthroat at Grandmaster: {gm_opening:cutthroat}), from level {unlock:deathblow} {damage:Deathblow} spends it to finish the wounded, and {utility:Feint} makes a new one."}
         - {skill: jewelers_eye, text: "{damage:Jeweler's Eye}: dagger hits ignore part of the foe's armor."}
         - {skill: crosscut, text: "{damage:Crosscut}: a dagger hit also cuts the next foe over."}
         - {skill: second_wind, text: "{utility:Second Wind}: ordinary dagger hits return SP."}

@@ -5,9 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // saveListLayout is the save/load slot list: one geometry for the ESC Save and
@@ -62,11 +63,9 @@ func (l saveListLayout) rowAt(x, y int) int {
 }
 
 // The save lists' key hints.
-const (
-	saveMenuHint  = "Enter: Save | R or right-click: Rename | Left/Right: Page"
-	loadMenuHint  = "Enter: Load | Left/Right: Page"
-	entryLoadHint = "Click a save to load | Left/Right: Page"
-)
+func saveMenuHint() string  { return uitext.Text("ui.save_hint_save") }
+func loadMenuHint() string  { return uitext.Text("ui.save_hint_load") }
+func entryLoadHint() string { return uitext.Text("ui.save_hint_entry") }
 
 // drawSaveList draws the heading, the current page's rows (focused marks the
 // cursor row, -1 for none) and the pager, lit under the pointer only while
@@ -83,10 +82,10 @@ func (ui *UISystem) drawSaveList(screen *ebiten.Image, l saveListLayout, heading
 	for _, b := range []struct {
 		r     layoutRect
 		label string
-	}{{l.prev, "< Prev"}, {l.next, "Next >"}} {
+	}{{l.prev, uitext.Text("ui.save_prev")}, {l.next, uitext.Text("ui.save_next")}} {
 		ui.drawMenuButton(screen, b.label, b.r.x, b.r.y, b.r.w, b.r.h, live && isMouseHoveringBox(mx, my, b.r.x, b.r.y, b.r.right(), b.r.bottom()))
 	}
-	drawCenteredTextWithShadow(screen, uitext.Text("ui.save_page", g.savePage+1, savePageCount), l.page.x, l.page.y, l.page.w, l.page.h, gameplayInk.muted)
+	drawCenteredTextWithShadow(screen, uitext.Text("ui.page", g.savePage+1, savePageCount), l.page.x, l.page.y, l.page.w, l.page.h, gameplayInk.muted)
 }
 
 // saveListInput registers the list's clicks for both the ESC and title lists:

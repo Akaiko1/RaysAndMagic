@@ -401,7 +401,7 @@ func TestCampTalkVoicesOverTheRest(t *testing.T) {
 		return n
 	}
 	rest := func() *campRestPresentation {
-		g.party.Food = CampFoodCost
+		g.party.Food = config.Balance().Camp.FoodCost
 		g.calendarDay += 3
 		g.campConfirmOpen = true
 		g.resolveCampConfirmation(true)

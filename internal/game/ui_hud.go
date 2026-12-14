@@ -891,9 +891,9 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		hpY := panelY + 35
 		spY := panelY + 51
 		drawPartyMeter(screen, contentX, hpY, statsW, meterH,
-			member.HitPoints, member.MaxHitPoints, "HP", color.RGBA{156, 42, 48, 245})
+			member.HitPoints, member.MaxHitPoints, uitext.Text("ui.hp"), color.RGBA{156, 42, 48, 245})
 		drawPartyMeter(screen, contentX, spY, statsW, meterH,
-			member.SpellPoints, member.MaxSpellPoints, "SP", color.RGBA{38, 88, 160, 245})
+			member.SpellPoints, member.MaxSpellPoints, uitext.Text("ui.sp"), color.RGBA{38, 88, 160, 245})
 
 		// Add character condition status
 		statusText, statusShort := ui.game.partyConditionLabels(member)

@@ -1,6 +1,8 @@
 //kage:unit pixels
 package main
 
+//include premul_over.kageinc
+
 // The Storage Clerk's collections, one quad per surface (Mode, the
 // collectionMode* names below):
 // Niche over an item icon: a rounded well pressed into the case's velvet, the
@@ -399,8 +401,9 @@ func rings(dst vec2) vec4 {
 		x := clamp(l.x, Grid.x, Grid.y)
 		along := (x - Grid.x) / max(Grid.y-Grid.x, 1)
 		sh := .5 * (1 - smoothstep(.6, 1.7, length(vec2(l.x-x, l.y-hy-Grid.z*.9))/Grid.z))
-		c *= 1 - sh
-		a += sh * (1 - a)
+		under := overPremul(vec4(0, 0, 0, sh), vec4(c, a))
+		c = under.rgb
+		a = under.a
 		r := length(vec2(l.x-x, l.y-hy)) / Grid.z
 		if r < 1 {
 			w := (l.y - hy) / Grid.z
@@ -409,8 +412,9 @@ func rings(dst vec2) vec4 {
 			// The ends dip into the holes.
 			metal *= .5 + .5*smoothstep(0, .1, min(along, 1-along))
 			cov := smoothstep(1, .82, r)
-			c = metal*cov + c*(1-cov)
-			a = cov + a*(1-cov)
+			ring := overPremul(vec4(metal*cov, cov), vec4(c, a))
+			c = ring.rgb
+			a = ring.a
 		}
 	}
 	return vec4(c, a)

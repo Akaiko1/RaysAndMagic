@@ -72,7 +72,7 @@ func (r *Renderer) selectWorldHover() {
 	if !g.monsterPointerFrameAllowed(x, y) {
 		return
 	}
-	if i := g.findGroundContainerIndexAtScreen(x, y, InteractionDistance); i >= 0 {
+	if i := g.findGroundContainerIndexAtScreen(x, y, g.config.InteractionDistance()); i >= 0 {
 		r.hover.container = &g.groundContainers[i]
 		return
 	}
@@ -84,7 +84,7 @@ func (r *Renderer) selectWorldHover() {
 		}
 		return
 	}
-	r.hover.npc, _ = g.nearestNPCAtScreen(x, y, InteractionDistance)
+	r.hover.npc, _ = g.nearestNPCAtScreen(x, y, g.config.InteractionDistance())
 }
 
 func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {

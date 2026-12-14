@@ -68,7 +68,8 @@ func settingsLayoutBoxes(screenW, screenH int, ornate bool, tab settingsTabKind)
 	layout := makeAudioSettingsPanelLayout(screenW, screenH, ornate)
 	px, py, panelW, panelH := layout.px, layout.py, layout.panelW, layout.panelH
 	region := uiBox{"audio-settings", px, py, panelW, panelH}
-	boxes := []uiBox{{"title", px + (panelW-uiTextWidth("Settings")*2)/2, py + 22, uiTextWidth("Settings") * 2, uiTextCharHeight * 2}}
+	title := uitext.Text("ui.settings")
+	boxes := []uiBox{{"title", px + (panelW-uiTextWidth(title)*2)/2, py + 22, uiTextWidth(title) * 2, uiTextCharHeight * 2}}
 	for tab := range settingsTabLabels {
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("tab-%d", tab), settingsTabRect(px, py, panelW, settingsTabKind(tab))))
 	}
@@ -326,7 +327,7 @@ func saveListBoxes(l saveListLayout, heading, hint string, hintX int, page int) 
 	for i, r := range l.rows {
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("row-%d", page*saveRowsPerPage+i), r))
 	}
-	pageLabel := fmt.Sprintf("Page %d of %d", savePageCount, savePageCount)
+	pageLabel := uitext.Text("ui.page", savePageCount, savePageCount)
 	return append(boxes,
 		namedLayoutBox("pager-prev", l.prev),
 		namedLayoutBox("pager-next", l.next),
@@ -339,9 +340,9 @@ func saveListBoxes(l saveListLayout, heading, hint string, hintX int, page int) 
 // for the given page.
 func saveMenuLayoutBoxes(screenW, screenH, page int, modeLoad bool) (uiBox, []uiBox) {
 	l := escSaveListLayout(screenW, screenH)
-	heading, hint := "Save Game", saveMenuHint
+	heading, hint := uitext.Text("ui.save_heading_save"), saveMenuHint()
 	if modeLoad {
-		heading, hint = "Load Game", loadMenuHint
+		heading, hint = uitext.Text("ui.save_heading_load"), loadMenuHint()
 	}
 	return namedLayoutBox("save-menu", l.panel), saveListBoxes(l, heading, hint, l.title.x, page)
 }
@@ -350,7 +351,7 @@ func saveMenuLayoutBoxes(screenW, screenH, page int, modeLoad bool) (uiBox, []ui
 // (heading, rows, pager, hint, Back) for the given page.
 func entryLoadLayoutBoxes(screenW, screenH, page int) (uiBox, []uiBox) {
 	l := entrySaveListLayout(screenW, screenH)
-	boxes := saveListBoxes(l, "Load Game", entryLoadHint, l.title.right()-uiTextWidth(entryLoadHint), page)
+	boxes := saveListBoxes(l, uitext.Text("ui.save_heading_load"), entryLoadHint(), l.title.right()-uiTextWidth(entryLoadHint()), page)
 	return namedLayoutBox("entry-load-panel", l.panel), append(boxes, namedLayoutBox("back", l.back))
 }
 

@@ -1,10 +1,10 @@
 package character
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/stats"
 )
@@ -29,15 +29,47 @@ func TestPitchFactsReadTheTechniques(t *testing.T) {
 	if err := ValidateHeroPitches(cfg); err != nil {
 		t.Fatal(err)
 	}
-	for class, key := range map[string]string{"wayfarer": "return_step", "assassin": "deathblow"} {
+	// Distinct values no shipped technique holds, so each fact is traced to
+	// its own technique.
+	returnStep, deathblow := config.Technique("return_step"), config.Technique("deathblow")
+	foldStep, cutthroat := config.Technique("fold_step"), config.Technique("cutthroat")
+	levels := [2]int{returnStep.Level, deathblow.Level}
+	minRange, gmOpening := foldStep.MinRange, cutthroat.Strike.GrandmasterOpening
+	t.Cleanup(func() {
+		returnStep.Level, deathblow.Level = levels[0], levels[1]
+		foldStep.MinRange, cutthroat.Strike.GrandmasterOpening = minRange, gmOpening
+	})
+	returnStep.Level, deathblow.Level, foldStep.MinRange = 37, 41, 5
+	cutthroat.Strike.GrandmasterOpening = config.StrikeOpeningReopen
+
+	for class, want := range map[string][]string{
+		"wayfarer": {"jumps 5 or more tiles", "from level 37 {"},
+		"assassin": {"(Cutthroat at Grandmaster: " + uitext.Text("technique.strike_reopen") + ")", "from level 41 {"},
+	} {
 		hero := CreateRosterCharacter(config.RosterEntry{Name: "Pitch", Class: class, Race: "human"}, cfg)
-		d := config.Technique(key)
-		if text := strings.Join(HeroPitch(hero, cfg), "\n"); !strings.Contains(text, fmt.Sprintf("from level %d {", d.Level)) || strings.Contains(text, "{unlock:") {
-			t.Errorf("%s pitch does not state %s's level %d: %q", class, d.Name, d.Level, text)
+		text := strings.Join(HeroPitch(hero, cfg), "\n")
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s pitch lacks %q: %q", class, w, text)
+			}
+		}
+		for _, fact := range []string{"{unlock:", "{min_range:", "{gm_opening:"} {
+			if strings.Contains(text, fact) {
+				t.Errorf("%s pitch keeps a %s token: %q", class, fact, text)
+			}
 		}
 	}
-	if _, err := config.ExpandDescriptionFacts("from level {unlock:no_such_page}"); err == nil {
-		t.Fatal("a fact naming no technique passed")
+
+	for _, bad := range []string{"{unlock:no_such_page}", "{min_range:deathblow}", "{gm_opening:fold_step}"} {
+		if _, err := config.ExpandDescriptionFacts("x " + bad); err == nil {
+			t.Errorf("%s passed", bad)
+		}
+		c := *cfg
+		c.Characters.Classes = map[string]config.ClassStats{"knight": {Description: []config.DescriptionPoint{{Text: "Plain " + bad + "."}}}}
+		c.Characters.Races = nil
+		if err := ValidateHeroPitches(&c); err == nil || !strings.Contains(err.Error(), "characters.classes.knight.description[0]") {
+			t.Errorf("boot accepted a pitch with %s: %v", bad, err)
+		}
 	}
 }
 

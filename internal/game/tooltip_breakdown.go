@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"math"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -70,23 +69,26 @@ func addWeaponCooldown(sec *ttSection, ch *character.MMCharacter, cs *CombatSyst
 	sec.AddDetail("%s", uitext.Text("tooltip.base_weapon_cooldown", character.CardSeconds(reference/tps)))
 	atSpeed := float64(g.speedCurveFrames(cd.Speed, config.Balance().Tempo.RTBaseCooldownMultiplier, cd.WeaponMultiplier))
 	// Subtract displayed stages so their two-decimal values add up on the card.
-	delta := math.Round(atSpeed*100/tps)/100 - math.Round(reference*100/tps)/100
+	delta := character.CardSeconds(atSpeed/tps) - character.CardSeconds(reference/tps)
 	sec.AddDetail("%s", uitext.Text("tooltip.speed_cooldown", cd.Speed, delta))
 	if cd.DualWieldingReductionPct > 0 {
 		_, tier := masteryTier(ch, character.SkillDualWielding)
 		sec.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillDualWielding.String(), tier, uitext.Text("tooltip.cooldown_pct_cut", cd.DualWieldingReductionPct)))
 	}
-	addCooldownAdjustments(sec, cs, cd.RawFrames, cd.ClampedFrames, cd.TotalFrames, cd.QuickenPct)
+	addCooldownAdjustments(sec, cs, cd.RawFrames, cd.ClampedFrames, cd.recoveryStages)
 }
 
 // addCooldownAdjustments names the stages after the formula: the RT cooldown
-// limits, then Quickening's recovery cut.
-func addCooldownAdjustments(sec *ttSection, cs *CombatSystem, raw, clamped, total, quickenPct int) {
+// limits, Slow's stretch, then the tempo buff's recovery cut.
+func addCooldownAdjustments(sec *ttSection, cs *CombatSystem, raw, clamped int, s recoveryStages) {
 	if clamped != raw {
 		sec.AddDetail("%s", uitext.Text("tooltip.cooldown_limit", cooldownSeconds(cs, clamped)))
 	}
-	if total != clamped {
-		sec.AddDetail("%s", uitext.Text("tooltip.quickening", quickenPct))
+	if s.SlowedFrames != clamped {
+		sec.AddDetail("%s", uitext.Text("tooltip.slow_recovery", config.Status("slow").Name, config.HinderRecoveryPercent()))
+	}
+	if s.TotalFrames != s.SlowedFrames {
+		sec.AddDetail("%s", uitext.Text("tooltip.tempo_recovery", buffSourceName(s.TempoID), s.TempoPct))
 	}
 }
 
@@ -147,12 +149,12 @@ func addCooldownStages(sec *ttSection, base float64, tb string, cd *cooldownBrea
 	sec.AddDetail("%s", uitext.Text("tooltip.base_cooldown", character.CardSeconds(cd.BaseSeconds)))
 	tps := float64(cs.game.config.GetTPS())
 	atSpeed := float64(cs.game.framesForSeconds(cd.BaseSeconds*cd.SpeedFactor)) / tps
-	delta := math.Round(atSpeed*100)/100 - math.Round(cd.BaseSeconds*100)/100
+	delta := character.CardSeconds(atSpeed) - character.CardSeconds(cd.BaseSeconds)
 	sec.AddDetail("%s", uitext.Text("tooltip.speed_cooldown", cd.Speed, delta))
 	if cd.WeaponMultiplier != 1 {
 		sec.AddDetail("%s", uitext.Text("tooltip.weapon_cooldown_multiplier", cd.WeaponName, cd.WeaponMultiplier))
 	}
-	addCooldownAdjustments(sec, cs, cd.RawFrames, cd.ClampedFrames, cd.TotalFrames, cd.QuickenPct)
+	addCooldownAdjustments(sec, cs, cd.RawFrames, cd.ClampedFrames, cd.recoveryStages)
 	sec.Add("%s", character.CooldownLineTB(float64(cd.TotalFrames)/tps, tb))
 }
 
@@ -198,7 +200,7 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 	hero := char != nil
 	if def.SummonMonster != "" {
 		if tierName != "" {
-			effects.AddDetail("%s", uitext.Text("mastery.tier", formatSchoolName(spellSchoolForChar(char, def)), tierName))
+			effects.AddDetail("%s", uitext.Text("mastery.tier", uitext.Capitalize(spellSchoolForChar(char, def)), tierName))
 		}
 		for _, stat := range []struct {
 			label  string
@@ -218,22 +220,22 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 	}
 	// Each magnitude interpolates its authored *_grandmaster cap by tier: the
 	// hero's own value, or every tier on a catalog card.
-	scaled := func(label, title, format string, base, gm int) {
+	scaled := func(label, format string, base, gm int) {
 		values := character.MasteryTiers(func(t int) int { return scaledMasteryValueAt(base, gm, t) })
-		effects.Add("%s: "+format, tierLabel(hero, label, title, values), tierValueText(hero, tier, values))
+		effects.Add("%s: "+format, tierLabel(hero, label, uitext.Capitalize(label), values), tierValueText(hero, tier, values))
 	}
 	if def.StatBonus > 0 {
-		scaled(uitext.Text("tooltip.effect_all_stats"), uitext.Text("tooltip.effect_all_stats_title"), "+%s", def.StatBonus, def.StatBonusGrandmaster)
+		scaled(uitext.Text("tooltip.effect_all_stats"), "+%s", def.StatBonus, def.StatBonusGrandmaster)
 	}
 	if def.ResistBuffPct > 0 {
-		scaled(uitext.Text("tooltip.effect_incoming"), uitext.Text("tooltip.effect_incoming_title"), "-%s%%", def.ResistBuffPct, def.ResistBuffPctGrandmaster)
+		scaled(uitext.Text("tooltip.effect_incoming"), "-%s%%", def.ResistBuffPct, def.ResistBuffPctGrandmaster)
 	}
 	if def.OutgoingDamageBonus > 0 {
-		label, title := uitext.Text("tooltip.effect_damage_bonus"), uitext.Text("tooltip.effect_damage_bonus_title")
+		label := uitext.Text("tooltip.effect_damage_bonus")
 		if damageType, err := damagecalc.ParseType(def.OutgoingDamageType); err == nil && damageType == damagecalc.Physical {
-			label, title = uitext.Text("tooltip.effect_physical_bonus"), uitext.Text("tooltip.effect_physical_bonus_title")
+			label = uitext.Text("tooltip.effect_physical_bonus")
 		}
-		scaled(label, title, "+%s", def.OutgoingDamageBonus, def.OutgoingDamageBonusGrandmaster)
+		scaled(label, "+%s", def.OutgoingDamageBonus, def.OutgoingDamageBonusGrandmaster)
 	}
 	if def.IncomingDamageReduction > 0 {
 		values := character.MasteryTiers(func(t int) int {

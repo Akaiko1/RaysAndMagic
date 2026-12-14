@@ -151,7 +151,7 @@ func TestTooltipWordingDoesNotControlEffectSelection(t *testing.T) {
 		if strings.Contains(got, "%!") {
 			t.Errorf("%s: broken formatting: %s", key, got)
 		}
-		if strings.ReplaceAll(got, "Edited ", "") != want {
+		if sameRows(got) != sameRows(want) {
 			t.Errorf("%s: wording changed row selection\nBefore:\n%s\nAfter:\n%s", key, want, got)
 		}
 	}
@@ -173,4 +173,14 @@ func TestTooltipWordingDoesNotControlEffectSelection(t *testing.T) {
 	if h.g.dialogActive {
 		t.Fatal("edited Leave label changed navigation")
 	}
+}
+
+// sameRows is a card's rows without the edit marker; a row's first letter is
+// the card's to capitalize (a title derived from a mid-sentence label).
+func sameRows(card string) string {
+	rows := strings.Split(strings.ReplaceAll(card, "Edited ", ""), "\n")
+	for i, r := range rows {
+		rows[i] = uitext.Capitalize(r)
+	}
+	return strings.Join(rows, "\n")
 }

@@ -14,10 +14,11 @@ import (
 // spellAutoSealW is the AUTO toggle without its word: the brass seal alone.
 const spellAutoSealW = 22
 
-// spellAutocastRect is the AUTO toggle beside the SP cost. A card too narrow
-// for the word and the cost keeps the seal alone, so the cost stays whole.
+// spellAutocastRect is the AUTO toggle beside the SP cost, with room for the
+// costliest spell's. A card too narrow for the word and the cost keeps the
+// seal alone, so the cost stays whole.
 func spellAutocastRect(x, y, w, iconSize int) layoutRect {
-	cost := uiTextWidth(spellCostText(99)) + 4
+	cost := uiTextWidth(spellCostText(config.MaxSpellPointsCost())) + 4
 	width := uiTextWidth(uitext.Text("advanced.auto_label")) + 24
 	if width+cost > w-8 {
 		width = spellAutoSealW

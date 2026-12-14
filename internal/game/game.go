@@ -70,11 +70,6 @@ const (
 	ProjectileOwnerReflected
 )
 
-// InteractionDistance is the max range (in world units, ~2 tiles) for the
-// player to talk to NPCs and trigger interactables, and to open or pick up a
-// loot bag or chest by click or Space.
-const InteractionDistance = 128.0
-
 // MagicProjectile is a spell or magical shot in flight: party and monster spell
 // projectiles, Shrapmetal fragments and a spell's visual-only flights. Only
 // spells and magical projectiles belong here; anything else thrown or shot
@@ -1434,15 +1429,15 @@ func (g *MMGame) npcAbsent(npc *character.NPC) bool {
 
 // findNPCAtScreen returns the visible NPC whose rendered sprite is under the
 // given point in UI units (nearest wins). inRange reports whether it is close
-// enough to interact (InteractionDistance) - a hit beyond that only prompts.
+// enough to interact (Config.InteractionDistance) - a hit beyond that only prompts.
 func (g *MMGame) findNPCAtScreen(clickX, clickY int) (npc *character.NPC, inRange bool) {
 	npc, dist := g.nearestNPCAtScreen(clickX, clickY, math.Inf(1))
-	return npc, npc != nil && dist <= InteractionDistance
+	return npc, npc != nil && dist <= g.config.InteractionDistance()
 }
 
 // nearestNPCAtScreen returns the nearest NPC no farther than maxDist whose
 // rendered sprite is under the point (UI units), and its distance from the
-// party (the logical pose, also during Draw). Within InteractionDistance it
+// party (the logical pose, also during Draw). Within the interaction reach it
 // answers what findNPCAtScreen answers in range: the nearest hit overall is in
 // reach exactly when some hit is.
 func (g *MMGame) nearestNPCAtScreen(clickX, clickY int, maxDist float64) (npc *character.NPC, bestDist float64) {

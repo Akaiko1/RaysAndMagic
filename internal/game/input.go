@@ -241,7 +241,7 @@ func (ih *InputHandler) handleTopModalInput() bool {
 		}
 		ih.handleDialogInput()
 	case modalLayerMap:
-		if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(ebiten.KeyN) {
+		if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(worldMapKey) {
 			g.mapOverlayOpen = false
 		}
 	case modalLayerCombatLog:
@@ -947,7 +947,7 @@ func (ih *InputHandler) handleCombatInput() {
 	// SAME tap that killed a mob can't immediately grab the bag it dropped
 	// (release + press again to pick up).
 	if ih.game.spacePickupWanted(spaceJust, ih.spaceHoldFrames) && !ih.spacePressActed && ih.game.actionInputStagger == 0 {
-		if ih.game.tryPickupNearestGroundContainer(InteractionDistance) {
+		if ih.game.tryPickupNearestGroundContainer(ih.game.config.InteractionDistance()) {
 			ih.game.actionInputStagger = ih.game.inputStaggerFrames()
 			return
 		}
@@ -1096,7 +1096,7 @@ func (ih *InputHandler) commitRTAction(kind rtActionKind, cooldownFrames int) {
 // cooldown starts - the other keeps counting down independently. Everyone
 // else always swings (and cools down) the main hand, same as before.
 func (ih *InputHandler) commitRTWeaponAttack(kind rtActionKind, sel *character.MMCharacter) {
-	ih.game.bookWeaponAction(ih.game.combat.findCharacterIndex(sel), ih.game.combat.attackSlotFor(sel), false)
+	ih.game.bookWeaponAction(ih.game.partyIndex(sel), ih.game.combat.attackSlotFor(sel), false)
 	ih.game.actionInputStagger = ih.game.rtActionStaggerFrames()
 	ih.game.advanceRTActor(kind)
 }
@@ -1214,22 +1214,12 @@ func (ih *InputHandler) handleUIInput() {
 	if ih.game.menuOpen {
 		menuCooldown = ih.game.panelInputCooldown
 	}
-	if ih.keys.Consume(ebiten.KeyM) && menuCooldown == 0 {
-		ih.toggleTabbedMenu(TabSpellbook)
+	for _, t := range tabbedMenuTabs {
+		if ih.keys.Consume(t.key) && menuCooldown == 0 {
+			ih.toggleTabbedMenu(t.tab)
+		}
 	}
-	if ih.keys.Consume(ebiten.KeyI) && menuCooldown == 0 {
-		ih.toggleTabbedMenu(TabInventory)
-	}
-	if ih.keys.Consume(ebiten.KeyP) && menuCooldown == 0 {
-		ih.toggleTabbedMenu(TabCharacters)
-	}
-	if ih.keys.Consume(ebiten.KeyJ) && menuCooldown == 0 {
-		ih.toggleTabbedMenu(TabQuests)
-	}
-	if ih.keys.Consume(ebiten.KeyK) && menuCooldown == 0 {
-		ih.toggleTabbedMenu(TabCards)
-	}
-	if ih.keys.Consume(ebiten.KeyN) {
+	if ih.keys.Consume(worldMapKey) {
 		ih.game.openWorldMap()
 	}
 
@@ -1516,7 +1506,7 @@ func (ih *InputHandler) handleWorldMouseInput() {
 	// first claim - they're small and usually in front of whoever dropped them.
 	if ih.game.worldClickAllowed() {
 		if clickX, clickY, ok := ih.game.leftClickPosition(); ok {
-			if idx := ih.game.findGroundContainerIndexAtScreen(clickX, clickY, InteractionDistance); idx >= 0 {
+			if idx := ih.game.findGroundContainerIndexAtScreen(clickX, clickY, ih.game.config.InteractionDistance()); idx >= 0 {
 				ih.game.consumeLeftClick()
 				ih.blockMouseAttackUntilRelease()
 				ih.game.pickupGroundContainerAt(idx)
@@ -2381,7 +2371,7 @@ func (ih *InputHandler) handleTurnBasedInput() {
 	case ih.keys.Consume(ebiten.KeyR): // melee/ranged weapon attack
 		kind = rtActWeapon
 	case ih.keys.Consume(ebiten.KeySpace): // smart attack
-		if ih.game.tryPickupNearestGroundContainer(InteractionDistance) {
+		if ih.game.tryPickupNearestGroundContainer(ih.game.config.InteractionDistance()) {
 			return
 		}
 		if ih.tryFocusedNPCInteraction() {

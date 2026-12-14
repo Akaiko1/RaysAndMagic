@@ -19,6 +19,7 @@ type cardLine struct {
 	text   string
 	detail bool
 	runs   CardText
+	tone   CardTone
 }
 
 // CardSection is one mechanic's results and their explanation. Add() records
@@ -32,22 +33,27 @@ type CardSection struct {
 
 // Add appends an always-visible line (compact + full).
 func (s *CardSection) Add(format string, args ...interface{}) {
-	s.lines = append(s.lines, cardLine{fmt.Sprintf(format, args...), false, nil})
+	s.lines = append(s.lines, cardLine{text: fmt.Sprintf(format, args...)})
+}
+
+// AddToned appends an always-visible comparison line with its verdict.
+func (s *CardSection) AddToned(tone CardTone, text string) {
+	s.lines = append(s.lines, cardLine{text: text, tone: tone})
 }
 
 // AddDetail appends a full-view-only line (hidden in compact).
 func (s *CardSection) AddDetail(format string, args ...interface{}) {
-	s.lines = append(s.lines, cardLine{fmt.Sprintf(format, args...), true, nil})
+	s.lines = append(s.lines, cardLine{text: fmt.Sprintf(format, args...), detail: true})
 }
 
 // AddText appends an always-visible line with tinted runs.
 func (s *CardSection) AddText(t CardText) {
-	s.lines = append(s.lines, cardLine{t.String(), false, t})
+	s.lines = append(s.lines, cardLine{text: t.String(), runs: t})
 }
 
 // AddDetailText appends a full-view-only line with tinted runs.
 func (s *CardSection) AddDetailText(t CardText) {
-	s.lines = append(s.lines, cardLine{t.String(), true, t})
+	s.lines = append(s.lines, cardLine{text: t.String(), detail: true, runs: t})
 }
 
 func (s *CardSection) hasDetail() bool {
@@ -91,7 +97,7 @@ func RenderCardRows(sections []CardSection, full bool) CardRows {
 				start := len(rows)
 				rows.Add(kind, line.text)
 				for i := start; i < len(rows); i++ {
-					rows[i].Section = sec.Title
+					rows[i].Section, rows[i].Tone = sec.Title, line.tone
 				}
 				if line.runs != nil && len(rows) == start+1 {
 					rows[start].Runs = line.runs

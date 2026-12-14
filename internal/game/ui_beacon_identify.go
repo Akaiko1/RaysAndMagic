@@ -192,7 +192,7 @@ func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 	}
 	sort.Strings(keys)
 	for _, school := range keys {
-		lines = append(lines, body(uitext.Text("identify.resistance", formatSchoolName(school), m.Resistances[monster.DamageType(school)])))
+		lines = append(lines, body(uitext.Text("identify.resistance", uitext.Capitalize(school), m.Resistances[monster.DamageType(school)])))
 	}
 	if len(keys) == 0 {
 		lines = append(lines, body(uitext.Text("identify.no_resists")))
@@ -206,7 +206,7 @@ func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 				title string
 				lines []monster.EffectLine
 			}{
-				{uitext.Text("identify.section_attack"), def.AttackLines(g.monsterEffectContext(m))},
+				{uitext.Text("tooltip.section_attack"), def.AttackLines(g.monsterEffectContext(m))},
 				{uitext.Text("identify.section_abilities"), def.AbilityLines()},
 				{uitext.Text("identify.section_behavior"), def.BehaviorLines()},
 			} {

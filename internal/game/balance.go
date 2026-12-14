@@ -64,11 +64,6 @@ const (
 	// TurnBasedExtraMonsterActionDelaySeconds: visual pause between the normal
 	// monster action pass and the anti-kite extra pass.
 	TurnBasedExtraMonsterActionDelaySeconds = 0.18
-
-	// Camping (the Camp icon beside the HUD quick slots): costs CampFoodCost food
-	// and is refused while any living monster is within CampEnemyRadiusTiles.
-	CampFoodCost         = 1
-	CampEnemyRadiusTiles = 9.0
 )
 
 // The Speed -> recovery curve, the real-time recovery clamp and the action
@@ -120,11 +115,6 @@ const MonsterHitShakeAmplitudeFrac = 0.0333
 // standee mode that whips it across wall/tree occluders (and past the camera
 // plane), reading as furious blinking. Beyond this size the shudder stops growing.
 const MonsterHitShakeMaxRefPx = 300.0
-
-// SmartHealWoundedPct is the HP fraction below which the Space "smart attack"
-// treats an ally as wounded and auto-heals them (with a slotted heal) instead
-// of attacking. 0.6 = heal anyone at or below 60% HP; healthier party -> attack.
-const SmartHealWoundedPct = 0.6
 
 // Sprite animation timing.
 const (

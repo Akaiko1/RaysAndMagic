@@ -65,13 +65,7 @@ func (g *MMGame) queueLevelUpChoices(char *character.MMCharacter, level int, cho
 	if char == nil || g.party == nil {
 		return
 	}
-	charIndex := -1
-	for i, member := range g.party.Members {
-		if member == char {
-			charIndex = i
-			break
-		}
-	}
+	charIndex := g.partyIndex(char)
 	if charIndex == -1 {
 		// Benched (non-active) hero: bank the owed choice on the character; it
 		// surfaces when they're swapped into the active party.

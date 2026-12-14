@@ -194,7 +194,7 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 					target = cs.mostWoundedHealTarget(spellDef, 1)
 				}
 				if spellDef.TargetSelf || target < 0 {
-					target = cs.findCharacterIndex(caster)
+					target = cs.game.partyIndex(caster)
 				}
 				cs.healMember(target, totalHeal)
 			}

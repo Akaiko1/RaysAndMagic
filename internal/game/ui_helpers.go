@@ -1051,13 +1051,7 @@ func uiTextPrefix(text string, maxW int) string {
 // humanizeKey turns a snake/kebab content key into a display label:
 // "dark_elf" -> "Dark Elf". Shared UI helper for races, schools, etc.
 func humanizeKey(s string) string {
-	s = strings.ReplaceAll(s, "_", " ")
-	s = strings.ReplaceAll(s, "-", " ")
-	parts := strings.Fields(s)
-	for i, p := range parts {
-		parts[i] = strings.ToUpper(p[:1]) + p[1:]
-	}
-	return strings.Join(parts, " ")
+	return config.TitleWords(strings.NewReplacer("_", " ", "-", " ").Replace(s))
 }
 
 // centeredTextPos is the top-left pixel at which `text` renders centered in the

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	uitext "ugataima/assets/text"
 	"ugataima/internal/items"
 	"ugataima/internal/mathutil"
 	"ugataima/internal/strictyaml"
@@ -156,6 +158,18 @@ func (s *StrikeRule) OpeningAt(grandmaster bool) string {
 		return s.GrandmasterOpening
 	}
 	return s.Opening
+}
+
+// StrikeOpeningText says what a strike under opening rule does with the
+// foe's opening.
+func StrikeOpeningText(opening string) string {
+	switch opening {
+	case StrikeOpeningSpend:
+		return uitext.Text("technique.strike_spend")
+	case StrikeOpeningReopen:
+		return uitext.Text("technique.strike_reopen")
+	}
+	return uitext.Text("technique.strike_any")
 }
 
 // Spends: below or at Grandmaster the strike spends the foe's opening.
@@ -626,7 +640,7 @@ func validateTechniqueDamage(d *TechniqueDefinition, damage bool) error {
 			return err
 		}
 	}
-	if (d.Kind == TechniqueCone) != (h.ConeDegrees > 0) || h.ConeDegrees < 0 || h.ConeDegrees > 360 {
+	if math.IsNaN(h.ConeDegrees) || (d.Kind == TechniqueCone) != (h.ConeDegrees > 0) || h.ConeDegrees < 0 || h.ConeDegrees > 360 {
 		return fmt.Errorf("technique %q: damage.cone_degrees (up to 360) is required on a %s and unsupported elsewhere", d.Key, TechniqueCone)
 	}
 	if (d.Kind == TechniqueLane) != (h.WidthTiles > 0) || h.WidthTiles < 0 || math.IsInf(h.WidthTiles, 0) || math.IsNaN(h.WidthTiles) {

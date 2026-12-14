@@ -1,8 +1,7 @@
 package character
 
 import (
-	"strings"
-
+	uitext "ugataima/assets/text"
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/spells"
 )
@@ -66,7 +65,7 @@ func (ms MagicSchoolID) DisplayName() string {
 	if ms == "" {
 		return "Unknown"
 	}
-	return strings.ToUpper(string(ms[:1])) + string(ms[1:])
+	return uitext.Capitalize(string(ms))
 }
 
 // AvailableSpellIDs returns all spells that belong to this school.

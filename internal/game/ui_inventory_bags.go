@@ -70,7 +70,7 @@ func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.
 				lines := compare
 				var body []color.Color
 				if item.Type == items.ItemWeapon || item.Type == items.ItemArmor || item.Type == items.ItemAccessory {
-					body = equipmentComparisonColors(lines.Lines(), body)
+					body = equipmentComparisonColors(lines, body)
 				}
 				plate, title := ui.itemTitleColors(item)
 				ui.queueCardComparison(lines, body, plate, title)

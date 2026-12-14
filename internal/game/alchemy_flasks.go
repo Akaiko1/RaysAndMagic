@@ -31,7 +31,7 @@ type flaskSupply struct {
 func (g *MMGame) availableFlasks(actor *character.MMCharacter, key string) flaskSupply {
 	supply := flaskSupply{index: -1}
 	d, ok := config.GetItemDefinition(key)
-	if !ok || d.Flask == nil || g.party == nil || actor == nil || !slices.Contains(g.party.Members, actor) {
+	if !ok || d.Flask == nil || !g.isPartyMember(actor) {
 		return supply
 	}
 	consider := func(it *items.Item, bag character.InventoryBag, index int) {

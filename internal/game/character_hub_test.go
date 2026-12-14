@@ -449,7 +449,7 @@ func TestTabbedMenuLabelsFitOneLineInsideTabs(t *testing.T) {
 		for _, size := range sizes {
 			menu := computeTabbedMenuLayout(size[0], gameplayViewportBottomWithPartyHUD(size[1]))
 			for i, tab := range menu.tabs {
-				label := tabbedMenuTabs[i].label + " " + tabbedMenuTabs[i].key
+				label := tabbedMenuTabs[i].caption()
 				if uiTextWidth(label) > tab.w-16 {
 					t.Fatalf("%v tab %q is %dpx inside %dpx", size, label, uiTextWidth(label), tab.w)
 				}

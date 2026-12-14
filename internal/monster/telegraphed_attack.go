@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
@@ -176,7 +177,9 @@ func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 	var out []EffectLine
 	add := func(text string) { out = append(out, EffectLine{Text: text, School: school}) }
 	add(uitext.Text("monster.telegraph", a.Name, a.Kind, a.Shape, a.Range))
-	add(uitext.Text("monster.telegraph_timing", config.NumberText(a.WarningSeconds), a.WarningRounds, config.NumberText(a.CooldownSeconds), a.CooldownRounds))
+	add(uitext.Text("monster.telegraph_timing",
+		config.DurationTextOf(config.NumberText(a.WarningSeconds), strconv.Itoa(a.WarningRounds), a.WarningRounds == 1),
+		config.DurationTextOf(config.NumberText(a.CooldownSeconds), strconv.Itoa(a.CooldownRounds), a.CooldownRounds == 1)))
 	if a.Kind == TelegraphShield {
 		add(uitext.Text("monster.telegraph_shield", TelegraphShieldAbsorption(d.DamageMin, d.DamageMax)))
 	} else if a.DamagePercent > 0 {

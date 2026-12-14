@@ -419,7 +419,7 @@ func (d SpellDefinition) effectLinesAtMastery(view effectView, tier int) []strin
 	}
 	if view != effectViewBuff && d.ResistBuffSchoolPct > 0 && d.ResistBuffSchool != "" {
 		out = append(out, uitext.Text("spell.party_resists_for_the_duration",
-			strings.ToUpper(d.ResistBuffSchool[:1])+d.ResistBuffSchool[1:], d.ResistBuffSchoolPct))
+			uitext.Capitalize(d.ResistBuffSchool), d.ResistBuffSchoolPct))
 	}
 	if d.ZoneRadiusTiles > 0 {
 		// Radius and tick cadence are rendered STRUCTURED in the unified card's ZONE
@@ -512,7 +512,7 @@ func PerStatBonusLines(bonuses map[string]int) []string {
 	var out []string
 	for _, key := range stats.Names {
 		if v := bonuses[key]; v != 0 {
-			out = append(out, uitext.Text("spell.whole_party", v, strings.ToUpper(key[:1])+key[1:]))
+			out = append(out, uitext.Text("spell.whole_party", v, stats.Title(key)))
 		}
 	}
 	return out

@@ -382,7 +382,7 @@ func buildArmorTooltipUnifiedRows(item items.Item, char *character.MMCharacter, 
 			requirements.Add("%s", line)
 		}
 		if tier, _ := masteryTier(char, cat); tier >= int(character.MasteryGrandMaster) {
-			defense.AddDetail("%s", uitext.Text("tooltip.armor_grandmaster", character.ArmorGMDodgeRule()))
+			defense.AddDetail("%s", uitext.Text("tooltip.grandmaster_rule", character.ArmorGMDodgeRule()))
 		}
 	}
 
@@ -421,7 +421,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	}
 	addSpellCooldown(&casting, def.ID, char, cs)
 	if def.ReuseSeconds > 0 {
-		casting.Add("%s", uitext.Text("spell.reuse_delay", def.ReuseSeconds, config.CombatRounds(def.ReuseSeconds)))
+		casting.Add("%s", uitext.Text("spell.reuse_delay", config.DurationText(def.ReuseSeconds)))
 	}
 	if def.IsProjectile {
 		if rng, okRng := cs.CalculateSpellRangeTiles(def.ID); okRng {
@@ -473,7 +473,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	totalOf := func(b stats.Breakdown) int { return b.Total }
 	addCatalogMastery := func(sec *ttSection, tiers [4]stats.Breakdown, unit string) {
 		if values := catalogLadder(tiers, func(b stats.Breakdown) int { return b.Mastery }); !hero && values != ([4]int{}) {
-			sec.AddDetail("%s", uitext.Text("tooltip.catalog_mastery", formatSchoolName(masterySchool), tierLadder(values), unit))
+			sec.AddDetail("%s", uitext.Text("tooltip.catalog_mastery", uitext.Capitalize(masterySchool), tierLadder(values), unit))
 		}
 	}
 
@@ -485,15 +485,15 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		if k.masteryRow && masteryBonus > 0 {
 			switch {
 			case k.bareMastery:
-				dmg.AddDetail("%s", uitext.Text("mastery.line", formatSchoolName(masterySchool), tierName, uitext.Text("mastery.bonus", masteryBonus)))
+				dmg.AddDetail("%s", uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, uitext.Text("mastery.bonus", masteryBonus)))
 			case parts.True > 0:
 				// Mastery is the CASTER's school; the true damage it converts to is
 				// typed by the SPELL's own element (spellDamageParts), so the two
 				// words differ for a dual-school page.
-				dmg.AddDetailText(character.StyledText(uitext.Text("mastery.line", formatSchoolName(masterySchool), tierName, uitext.Slot),
+				dmg.AddDetailText(character.StyledText(uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, uitext.Slot),
 					character.TrueBonusNamed(def.DamageType(), masteryBonus)))
 			default:
-				dmg.AddDetail("%s", uitext.Text("mastery.line", formatSchoolName(masterySchool), tierName, uitext.Text("mastery.damage_bonus", masteryBonus)))
+				dmg.AddDetail("%s", uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, uitext.Text("mastery.damage_bonus", masteryBonus)))
 			}
 		}
 		reach := ""
@@ -575,7 +575,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		statBreakdownDetails(&heal, healing.Breakdown, char)
 		addCatalogMastery(&heal, healingTiers, "")
 		if mastery > 0 {
-			heal.AddDetail("%s", uitext.Text("mastery.line", formatSchoolName(masterySchool), tierName, uitext.Text("mastery.bonus", mastery)))
+			heal.AddDetail("%s", uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, uitext.Text("mastery.bonus", mastery)))
 		}
 		if char != nil && char.HasSkill(character.SkillNaturalHealer) {
 			heal.AddDetail("%s: +%d%%", character.SkillNaturalHealer.String(), healing.HealerPercent)
@@ -692,29 +692,27 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 	addActionCooldown(&placement, def.CooldownSeconds, char, cs)
 	placement.Add("%s", uitext.Text("tooltip.range_tiles", float64(TrapPlaceRangeTiles)))
 	// A trap ages one round's worth of seconds per turn-based round.
-	rounds := config.CombatRounds(def.LifetimeSeconds)
-	placement.AddDetail("%s", uitext.Text("trap.armed_lifetime", def.LifetimeSeconds, pluralizeCount(rounds, uitext.Text("trap.unit_round"), uitext.Text("trap.unit_rounds"))))
+	placement.AddDetail("%s", uitext.Text("trap.armed_lifetime", config.DurationText(def.LifetimeSeconds)))
 
 	tier, tierName := masteryTier(char, character.SkillTrapper)
 
 	dmg := ttSection{Title: uitext.Text("tooltip.section_damage")}
 	var trapShares []character.DamageShare // the hero's hit by school; nil on the catalog card
-	if def.DamageBase > 0 {
-		dmg.AddDetail("%s", uitext.Text("tooltip.base", strconv.Itoa(def.DamageBase)))
+	if parts := trapDamageOf(def, char); def.DamageBase > 0 {
+		dmg.AddDetail("%s", uitext.Text("tooltip.base", strconv.Itoa(parts.Base)))
 		if char != nil {
-			intAcc := char.GetEffectiveIntellect() + char.GetEffectiveAccuracy()
 			dmg.AddDetail("%s", uitext.Text("trap.stat_scaling_detail",
 				char.GetEffectiveIntellect(), char.GetEffectiveAccuracy(),
-				config.Skills().Trapper.StatScalingDivisor, intAcc/config.Skills().Trapper.StatScalingDivisor))
+				config.Skills().Trapper.StatScalingDivisor, parts.Stat))
 		} else {
 			dmg.AddDetail("%s", uitext.Text("stat.scaling", uitext.Text("trap.stat_scaling_name"), config.Skills().Trapper.StatScalingDivisor))
 		}
 		if tier > 0 {
-			dmg.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillTrapper.String(), tierName, uitext.Text("mastery.bonus", config.Skills().Trapper.DamagePerTier.At(tier))))
+			dmg.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillTrapper.String(), tierName, uitext.Text("mastery.bonus", parts.Mastery)))
 		}
 		if char != nil {
 			// Named by the trap hit's own packet, as the weapon card is.
-			total := trapDamage(def, char)
+			total := parts.Total()
 			shares := []character.DamageShare{{School: def.Element, Amount: total}}
 			var gains []character.DamageShare
 			if cs != nil && cs.game != nil && cs.game.isPartyMember(char) {
@@ -727,7 +725,7 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 		} else {
 			// Catalog card: what the Trapper tier alone adds.
 			dmg.AddDetail("%s: +%s", character.SkillTrapper.String(), tierLadder(character.MasteryTiers(config.Skills().Trapper.DamagePerTier.At)))
-			dmg.Add("%s: %s", uitext.Text("tooltip.total_damage"), tierLadder(character.MasteryTiers(func(t int) int { return trapDamageAtTier(def, t) })))
+			dmg.Add("%s: %s", uitext.Text("tooltip.total_damage"), tierLadder(character.MasteryTiers(func(t int) int { return trapDamagePartsAt(def, t, 0).Total() })))
 		}
 		dmg.AddText(character.HitDamageTypeAoE(def.Element, trapShares, def.AoeRadiusTiles))
 	}
@@ -888,7 +886,9 @@ func buildSimpleItemTooltipWithPartyRows(item items.Item, full bool, bearer *cha
 		}
 	}
 	if item.Type == items.ItemDevice && item.DeviceCooldown.Frames > 0 {
-		recovery.Add("%s", uitext.Text("item.device_cooldown", float64(item.DeviceCooldown.Frames)/float64(config.GetTargetTPS()), deviceCooldownTurns(item)))
+		turns := deviceCooldownTurns(item)
+		seconds := strconv.FormatFloat(float64(item.DeviceCooldown.Frames)/float64(config.GetTargetTPS()), 'f', 1, 64)
+		recovery.Add("%s", uitext.Text("item.device_cooldown", config.DurationTextOf(seconds, strconv.Itoa(turns), turns == 1)))
 	}
 	for _, ln := range usage.Hints {
 		use.Add("%s", ln)

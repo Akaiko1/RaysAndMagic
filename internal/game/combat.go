@@ -548,7 +548,7 @@ func (cs *CombatSystem) smartActionAvailable(caster *character.MMCharacter) bool
 	action := caster.Equipment[items.SlotQuickAction]
 	switch action.Type {
 	case items.ItemTechnique:
-		if cs.game.smartTechniqueReady(cs.findCharacterIndex(caster), config.Technique(action.Technique)) {
+		if cs.game.smartTechniqueReady(cs.game.partyIndex(caster), config.Technique(action.Technique)) {
 			return true
 		}
 	case items.ItemThrowable:
@@ -601,7 +601,7 @@ func (cs *CombatSystem) smartHealPlan(caster *character.MMCharacter) (spells.Spe
 		if !cs.spellCastableNow(caster, def, caster.MeditatedSPCost(def.SpellPointsCost)) {
 			continue
 		}
-		if target := cs.mostWoundedHealTarget(def, SmartHealWoundedPct); target >= 0 {
+		if target := cs.mostWoundedHealTarget(def, float64(config.Balance().Combat.SmartHealWoundedPct)/100); target >= 0 {
 			return def.ID, def, target, true
 		}
 	}
@@ -2285,7 +2285,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	}
 
 	if hit.DisintegrateChance > 0 && rand.Float64() < hit.DisintegrateChance {
-		targetIndex := cs.findCharacterIndex(target)
+		targetIndex := cs.game.partyIndex(target)
 		damage := target.HitPoints
 		if protected := cs.game.preserveFromLethal(target, damage); protected < damage {
 			// Preservation held the hero at 1 HP: what it lost is a hit like
@@ -2333,7 +2333,7 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		Kind:     kind,
 		Critical: hit.Critical && struck,
 	})
-	targetIndex := cs.findCharacterIndex(target)
+	targetIndex := cs.game.partyIndex(target)
 	cs.game.TriggerDamageHit(targetIndex, lost)
 	if struck && resolved > 0 {
 		if hit.ElementalAttack {
@@ -2450,13 +2450,17 @@ func (cs *CombatSystem) tryReflectMonsterProjectile(
 	return true
 }
 
+// partyFireMastery is the party's Pathfinding tier that permits sprint combat.
+const partyFireMastery = character.MasteryGrandMaster
+
 // One gate covers fresh commands, held repeats and aimed mouse attacks. Either
-// Grandmaster Pathfinding or an active Wyrmspine Wing permits party sprint combat.
+// partyFireMastery Pathfinding or an acting hero's party_fire_while_running
+// weapon permits party sprint combat.
 func (g *MMGame) partyFireWhileRunning() bool {
 	if g.party == nil {
 		return false
 	}
-	if g.party.PathfindingTier() >= int(character.MasteryGrandMaster) {
+	if g.party.PathfindingTier() >= int(partyFireMastery) {
 		return true
 	}
 	for _, member := range g.party.Members {
@@ -2470,6 +2474,20 @@ func (g *MMGame) partyFireWhileRunning() bool {
 		}
 	}
 	return false
+}
+
+// partyFireWeaponNames names every party_fire_while_running weapon, sorted.
+func partyFireWeaponNames() []string {
+	var names []string
+	if config.GlobalWeapons != nil {
+		for _, def := range config.GlobalWeapons.Weapons {
+			if def != nil && def.PartyFireWhileRunning {
+				names = append(names, def.Name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // weaponThornsPct sums thorns_pct across the character's equipped weapons
@@ -4831,15 +4849,4 @@ func (cs *CombatSystem) rangedTarget() *character.MMCharacter {
 		return offTankTickets
 	})
 	return cs.game.party.Members[idx]
-}
-
-// findCharacterIndex finds the index of a character in the party
-func (cs *CombatSystem) findCharacterIndex(targetChar *character.MMCharacter) int {
-	for i, member := range cs.game.party.Members {
-		if member == targetChar {
-			return i
-		}
-	}
-	// Fallback to selected character if not found
-	return cs.game.selectedChar
 }

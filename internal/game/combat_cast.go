@@ -39,6 +39,8 @@ type spellCastRequest struct {
 	PlayerInitiated bool
 	ActionProcs     bool
 	Automatic       bool
+	// Refusal, when set, is the request's own target check (spellEffectRefusal).
+	Refusal func() (refused bool, message string)
 }
 
 // spellWorldRefusal is why the world turns def down now (message "" when it
@@ -53,6 +55,29 @@ func (cs *CombatSystem) spellWorldRefusal(def spells.SpellDefinition) (refused b
 		return true, fmt.Sprintf("%s needs the open sky.", def.Name)
 	case def.TownPortal && len(cs.game.townPortalRows()) == 0:
 		return true, "The portal finds no destination it knows - visit a tavern, town, or major landmark first."
+	}
+	return false, ""
+}
+
+// spellEffectRefusal is why the effect would turn this cast down (message ""
+// when it says nothing): a party buff or cleanse that would change nothing, a
+// picked ally or monster no longer valid, the request's own target check.
+// executeSpellCast refuses with it before the hero's action begins.
+func (cs *CombatSystem) spellEffectRefusal(req spellCastRequest) (refused bool, message string) {
+	g := cs.game
+	if m := req.Definition.Mechanic; m != nil {
+		switch {
+		case m.Kind == config.MechanicHaste && !g.partyNeedsHaste(),
+			(m.Kind == config.MechanicPurify || m.Kind == config.MechanicDispelMagic) &&
+				!g.partyNeedsPurify() && (m.Kind != config.MechanicDispelMagic || !g.hostileMagicNearby(m.RadiusTiles)):
+			return true, uitext.Text("technique.refusal_no_benefit")
+		case m.TargetsAlly() && (cs.spellTarget == nil || !cs.spellTarget.IsLiving()),
+			m.Kind == config.MechanicIdentifyMonster && !g.canIdentifyMonster(g.identifyConfirming, req.Definition):
+			return true, ""
+		}
+	}
+	if req.Refusal != nil {
+		return req.Refusal()
 	}
 	return false, ""
 }
@@ -119,8 +144,14 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 		open()
 		return castRejected
 	}
+	if refused, message := cs.spellEffectRefusal(req); refused {
+		if message != "" {
+			g.AddCombatMessage(message)
+		}
+		return castRejected
+	}
 	if req.PlayerInitiated && !req.Automatic {
-		g.beforeHeroAction(cs.findCharacterIndex(caster), req.Cost)
+		g.beforeHeroAction(cs.game.partyIndex(caster), req.Cost)
 	}
 	caster.SpellPoints -= req.Cost
 	previousHover := cs.castHovered
@@ -198,8 +229,8 @@ func (cs *CombatSystem) castSpell(req spellCastRequest) spellCastOutcome {
 // pickedCasterIndex is caster's party index; ok while that hero can still
 // spend the action a deferred picker's cast costs.
 func (g *MMGame) pickedCasterIndex(caster *character.MMCharacter) (index int, ok bool) {
-	index = g.combat.findCharacterIndex(caster)
-	return index, caster != nil && g.canSpendCombatAction(index)
+	index = g.partyIndex(caster)
+	return index, g.canSpendCombatAction(index)
 }
 
 // pickedSpell is the cast a deferred picker waits on: its caster, who can

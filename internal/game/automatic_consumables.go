@@ -28,7 +28,7 @@ func (g *MMGame) updateAutomaticConsumables() {
 		if mathutil.PercentCmp(ch.HitPoints, ch.MaxHitPoints, g.config.AutoPotionThreshold(false)) < 0 {
 			resources = append(resources, "heal_base")
 		}
-		if ch.MaxSpellPoints > 0 && ch.SpellPoints*100 < ch.MaxSpellPoints*g.config.AutoPotionThreshold(true) {
+		if ch.MaxSpellPoints > 0 && mathutil.PercentCmp(ch.SpellPoints, ch.MaxSpellPoints, g.config.AutoPotionThreshold(true)) < 0 {
 			resources = append(resources, "mana_base")
 		}
 		used := false

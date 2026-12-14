@@ -58,23 +58,33 @@ func (g *MMGame) ownerTrapCount(owner *character.MMCharacter) int {
 	return n
 }
 
-// trapDamage computes a damage trap's payload for an owner at TRIGGER time:
-// flat base + (Intellect+Accuracy)/divisor + Trapper mastery. The SAME
-// function feeds the trap-book tooltip, so combat and UI can't drift.
-func trapDamage(def *config.TrapDefinitionConfig, owner *character.MMCharacter) int {
-	if def.DamageBase <= 0 || owner == nil {
-		return trapDamageAtTier(def, 0)
+// trapDamageParts is a damage trap's payload for an owner at TRIGGER time, by
+// stage: flat base, (Intellect+Accuracy)/divisor and Trapper mastery. The
+// trap-book tooltip shows these very parts, so combat and UI can't drift.
+type trapDamageParts struct{ Base, Stat, Mastery int }
+
+func (p trapDamageParts) Total() int { return p.Base + p.Stat + p.Mastery }
+
+func trapDamageOf(def *config.TrapDefinitionConfig, owner *character.MMCharacter) trapDamageParts {
+	if owner == nil {
+		return trapDamagePartsAt(def, 0, 0)
 	}
 	stat := (owner.GetEffectiveIntellect() + owner.GetEffectiveAccuracy()) / config.Skills().Trapper.StatScalingDivisor
-	return trapDamageAtTier(def, owner.SkillTier(character.SkillTrapper)) + stat
+	return trapDamagePartsAt(def, owner.SkillTier(character.SkillTrapper), stat)
 }
 
-// trapDamageAtTier is a trap's damage for a statless owner at a Trapper tier.
-func trapDamageAtTier(def *config.TrapDefinitionConfig, tier int) int {
+// trapDamagePartsAt is the payload at a Trapper tier with a given stat part;
+// a trap without damage has none.
+func trapDamagePartsAt(def *config.TrapDefinitionConfig, tier, stat int) trapDamageParts {
 	if def.DamageBase <= 0 {
-		return 0
+		return trapDamageParts{}
 	}
-	return def.DamageBase + config.Skills().Trapper.DamagePerTier.At(tier)
+	return trapDamageParts{Base: def.DamageBase, Stat: stat, Mastery: config.Skills().Trapper.DamagePerTier.At(tier)}
+}
+
+// trapDamage is the trap's whole payload (trapDamageOf).
+func trapDamage(def *config.TrapDefinitionConfig, owner *character.MMCharacter) int {
+	return trapDamageOf(def, owner).Total()
 }
 
 // trapControlRounds is a control trap's stun or root length in whole rounds at

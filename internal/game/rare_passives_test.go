@@ -196,7 +196,7 @@ func TestInsideGuardFreesCutthroat(t *testing.T) {
 			}
 		})
 	}
-	spendText := character.StrikeOpeningText(config.StrikeOpeningSpend)
+	spendText := config.StrikeOpeningText(config.StrikeOpeningSpend)
 	for _, tc := range []struct {
 		key  string
 		tier int

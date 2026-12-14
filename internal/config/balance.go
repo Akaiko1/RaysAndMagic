@@ -19,6 +19,7 @@ type BalanceConfig struct {
 	Tempo   TempoBalance   `yaml:"tempo"`
 	Tactics TacticsBalance `yaml:"tactics"`
 	Combat  CombatBalance  `yaml:"combat"`
+	Camp    CampBalance    `yaml:"camp"`
 }
 
 type AIBalance struct {
@@ -149,6 +150,14 @@ type CombatBalance struct {
 	} `yaml:"armor"`
 	RangedOffTankChance     float64  `yaml:"ranged_off_tank_chance"`
 	DisintegrateImmuneTypes []string `yaml:"disintegrate_immune_types"`
+	// SmartHealWoundedPct: Space heals an ally below this HP percent.
+	SmartHealWoundedPct int `yaml:"smart_heal_wounded_pct"`
+}
+
+// CampBalance is the field rest: its food and the enemy-free radius.
+type CampBalance struct {
+	FoodCost         int `yaml:"food_cost"`
+	EnemyRadiusTiles int `yaml:"enemy_radius_tiles"`
 }
 
 // DisintegrateImmuneText names the monster types a disintegrate never erases,
@@ -195,6 +204,7 @@ func checkBalance(b *BalanceConfig) error {
 		{"tactics.buff_resist_cap_pct must be at most 100", b.Tactics.BuffResistCapPct <= 100},
 		{"combat.armor needs elemental_cap_pct <= physical_cap_pct <= 100", b.Combat.Armor.ElementalCapPct <= b.Combat.Armor.PhysicalCapPct && b.Combat.Armor.PhysicalCapPct <= 100},
 		{"combat.ranged_off_tank_chance must lie in 0.01..0.99", b.Combat.RangedOffTankChance >= 0.01 && b.Combat.RangedOffTankChance <= 0.99},
+		{"combat.smart_heal_wounded_pct must be at most 100", b.Combat.SmartHealWoundedPct <= 100},
 	} {
 		if !rule.ok {
 			return fmt.Errorf("%s", rule.key)

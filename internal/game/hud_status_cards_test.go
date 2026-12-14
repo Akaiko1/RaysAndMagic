@@ -106,7 +106,7 @@ func TestCampStatusCardMatchesTryCamp(t *testing.T) {
 				h := newDisplayedModalHarness(t, 1024, 768)
 				g := h.g
 				g.menuOpen, g.turnBasedMode = false, tb
-				g.party.Food = CampFoodCost + 2
+				g.party.Food = config.Balance().Camp.FoodCost + 2
 				g.world.Monsters = nil
 				g.party.Members[g.selectedChar].QuickSlots = [character.QuickSlotCount]*items.Item{}
 				tile := g.config.GetTileSize()
@@ -134,7 +134,7 @@ func TestCampStatusCardMatchesTryCamp(t *testing.T) {
 				if h.ui.tooltipTitleColor != color.Color(woodPlateColor) {
 					t.Fatal("camp card lost its wood plate")
 				}
-				if !slices.Contains(card, uitext.Text("ui.camp_cost", CampFoodCost, food)) {
+				if !slices.Contains(card, uitext.Text("ui.camp_cost", config.Balance().Camp.FoodCost, food)) {
 					t.Fatalf("camp card lacks the cost with %d food left:\n%s", food, strings.Join(card, "\n"))
 				}
 				if g.party.Food != food {

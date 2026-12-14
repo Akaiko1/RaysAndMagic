@@ -154,9 +154,14 @@ func (g *MMGame) autoStudy(idx, reserveSP int) {
 	}
 }
 
+// autoOn: technique d has an on-action AUTO and c turned it on.
+func autoOn(c *character.MMCharacter, d *config.TechniqueDefinition) bool {
+	return d.AutoOnAction() && c.RareClass.Automatic[d.Key]
+}
+
 // autoReady: technique d's on-action AUTO is on for c and out of its lock.
 func autoReady(c *character.MMCharacter, d *config.TechniqueDefinition) bool {
-	return d.AutoOnAction() && c.RareClass.Automatic[d.Key] && c.RareClass.AutoLocks.Ready(d.Key)
+	return autoOn(c, d) && c.RareClass.AutoLocks.Ready(d.Key)
 }
 
 // autoFired starts the lock of d's on-action AUTO, which just fired for c.

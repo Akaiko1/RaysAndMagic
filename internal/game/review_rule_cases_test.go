@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"testing"
 
@@ -122,27 +123,48 @@ func TestRoundEligibilityPrecedesStunExpiry(t *testing.T) {
 }
 
 // Party bonus actions go to the fastest heroes first, each up to its class
-// cap - one for most classes, two for the Assassin - and what no hero has
-// room for is lost.
+// cap (the class's bonus_actions_per_round, else balance
+// bonus_actions_per_hero), and what no hero has room for is lost. Haste is
+// wanted only while the heroes have more room than the pool fills.
 func TestTBBonusActionsRespectTheClassCap(t *testing.T) {
 	thr := config.Balance().Tempo.SpeedBonusActionThresholds
 	cases := []struct {
 		name         string
+		perHero      int    // balance bonus_actions_per_hero
+		caps         [2]int // class bonus_actions_per_round of the Assassin and the Knight; 0 = perHero
 		speedTier    int    // both heroes' speed tier: the party pool before tempo
 		tempo        int    // extra actions from a party tempo buff
 		assassinLead bool   // the Assassin is the faster hero
 		want         [2]int // bonus actions of the Assassin and the Knight
 	}{
-		{"one bonus to the faster Assassin", 1, 0, true, [2]int{1, 0}},
-		{"two bonuses, one each", 2, 0, false, [2]int{1, 1}},
-		{"five bonuses fill both caps", 2, 3, false, [2]int{2, 1}},
-		{"three bonuses: the Assassin takes her second", 2, 1, true, [2]int{2, 1}},
+		{"one bonus to the faster Assassin", 1, [2]int{2, 0}, 1, 0, true, [2]int{1, 0}},
+		{"two bonuses, one each", 1, [2]int{2, 0}, 2, 0, false, [2]int{1, 1}},
+		{"two bonuses to the faster Assassin", 1, [2]int{2, 0}, 2, 0, true, [2]int{2, 0}},
+		{"three bonuses: the Assassin takes her second", 1, [2]int{2, 0}, 2, 1, true, [2]int{2, 1}},
+		{"five bonuses fill both caps", 1, [2]int{2, 0}, 2, 3, false, [2]int{2, 1}},
+		{"a wider default cap", 2, [2]int{3, 0}, 2, 3, false, [2]int{3, 2}},
+		{"the faster Knight fills a wider default first", 2, [2]int{3, 0}, 2, 1, false, [2]int{1, 2}},
+		{"a class narrower than the default", 2, [2]int{1, 0}, 2, 3, true, [2]int{1, 2}},
+		{"no room for Haste", 1, [2]int{1, 0}, 2, 0, true, [2]int{1, 1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.Tempo.BonusActionsPerHero = tc.perHero }))
 			cs := newTestCombatSystemWithConfig(t)
 			g := cs.game
 			g.turnBasedMode = true
+			local := *g.config
+			local.Characters.Classes = maps.Clone(g.config.Characters.Classes)
+			caps := tc.caps
+			for i, key := range []string{character.ClassAssassin.Key(), character.ClassKnight.Key()} {
+				class := local.Characters.Classes[key]
+				class.BonusActionsPerRound = tc.caps[i]
+				local.Characters.Classes[key] = class
+				if caps[i] == 0 {
+					caps[i] = tc.perHero
+				}
+			}
+			g.config = &local
 			assassin := character.CreateCharacter("Anahit", character.ClassAssassin, g.config)
 			knight := character.CreateCharacter("Knight", character.ClassKnight, g.config)
 			g.party.Members = []*character.MMCharacter{assassin, knight}
@@ -151,10 +173,16 @@ func TestTBBonusActionsRespectTheClassCap(t *testing.T) {
 			if tc.assassinLead {
 				assassin.Speed, knight.Speed = speed+1, speed
 			}
+			if want := caps[0]+caps[1] > tc.speedTier; g.partyNeedsHaste() != want {
+				t.Fatalf("Haste wanted %v, want %v: room %d, pool %d", !want, want, caps[0]+caps[1], tc.speedTier)
+			}
 			if tc.tempo > 0 {
 				b := TimedCombatBuff{ID: "test_tempo", CombatClock: true, ExtraActions: tc.tempo}
 				b.Clock.Arm(30, g.config.GetTPS())
 				g.addCombatBuff(b)
+				if g.partyNeedsHaste() {
+					t.Fatal("Haste wanted under a running tempo buff")
+				}
 			}
 			g.startPartyTurn()
 			for i, m := range g.party.Members {

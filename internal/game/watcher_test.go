@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/world"
@@ -294,7 +295,7 @@ func TestWatcherCampVisits(t *testing.T) {
 	bench := character.NewParty(g.config).Members[0]
 	bench.HitPoints = 1
 	g.party.Reserve = []*character.MMCharacter{bench}
-	g.party.Food = CampFoodCost
+	g.party.Food = config.Balance().Camp.FoodCost
 	g.campConfirmOpen = true
 	g.resolveCampConfirmation(true)
 	if l := campCaptainLine(g); l == nil || l.PartyHurt {
@@ -303,7 +304,7 @@ func TestWatcherCampVisits(t *testing.T) {
 	g.cancelCampPresentation() // cut short before his words: the line stays unspent
 	m := g.party.Members[0]
 	m.HitPoints = 1
-	g.party.Food = CampFoodCost
+	g.party.Food = config.Balance().Camp.FoodCost
 	if reason := g.campBlocked(); reason != "" {
 		t.Fatalf("the fixture cannot camp: %s", reason)
 	}

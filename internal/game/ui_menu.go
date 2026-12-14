@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	uitext "ugataima/assets/text"
 
@@ -75,9 +74,9 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 	case MenuSaveSelect, MenuLoadSelect:
 		saving := ui.game.mainMenuMode == MenuSaveSelect
 		l := escSaveListLayout(w, h)
-		heading, hint := "Load Game", loadMenuHint
+		heading, hint := uitext.Text("ui.save_heading_load"), loadMenuHint()
 		if saving {
-			heading, hint = "Save Game", saveMenuHint
+			heading, hint = uitext.Text("ui.save_heading_save"), saveMenuHint()
 		}
 		ui.drawSaveList(screen, l, heading, ui.game.slotSelection, saving)
 		g := ui.game
@@ -125,7 +124,7 @@ func (ui *UISystem) drawSaveRenameDialog(screen *ebiten.Image) {
 	x, y, dialogW, dialogH := dialog.x, dialog.y, dialog.w, dialog.h
 	ui.drawThemeFrame(screen, x, y, dialogW, dialogH)
 
-	title := fmt.Sprintf("Rename %s", saveRowLabel(ui.game.saveRenameSlot))
+	title := uitext.Text("ui.save_rename", saveRowLabel(ui.game.saveRenameSlot))
 	drawCenteredUIText(screen, title, x, y+10, dialogW, 20)
 
 	inputBoxX := x + 24
@@ -160,7 +159,7 @@ func (ui *UISystem) drawTabbedMenu(screen *ebiten.Image) {
 		tabRect := layout.tabs[i]
 
 		isActive := ui.game.currentTab == tabInfo.tab
-		ui.drawMenuButton(screen, tabInfo.label+" "+tabInfo.key, tabRect.x, tabRect.y, tabRect.w, tabRect.h, isActive)
+		ui.drawMenuButton(screen, tabInfo.caption(), tabRect.x, tabRect.y, tabRect.w, tabRect.h, isActive)
 
 		// A modal above the hub owns the click queue; tabs must not consume one of
 		// its buttons through the overlay (topModalLayer).

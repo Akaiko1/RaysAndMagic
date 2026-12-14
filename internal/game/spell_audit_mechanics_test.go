@@ -387,17 +387,41 @@ func TestZoneTicksMeetArmorLikeProjectiles(t *testing.T) {
 
 // The Quickening stage appears in a cooldown breakdown only while the buff is
 // up and actually shortens the cooldown.
-func TestCooldownShowsQuickeningOnlyWhileActive(t *testing.T) {
-	for _, active := range []bool{false, true} {
-		t.Run(fmt.Sprintf("active=%v", active), func(t *testing.T) {
+// The card names each tempo stage the recovery passed: Slow's stretch by the
+// status, the cut by the buff that gave it - and nothing while neither runs.
+func TestCooldownShowsTempoStagesOnlyWhileActive(t *testing.T) {
+	slowed := fmt.Sprintf("Slowed: +%d%% recovery", (100*config.HinderPercent()+config.HinderKeepPercent()/2)/config.HinderKeepPercent())
+	for _, tc := range []struct {
+		name      string
+		buff      string
+		slow      bool
+		want, not []string
+	}{
+		{name: "none", not: []string{"% recovery"}},
+		{name: "quickening", buff: config.TechniqueID("quickening"), want: []string{"Quickening: -20% recovery"}, not: []string{slowed}},
+		{name: "haste", buff: "haste", want: []string{"Haste: -20% recovery"}, not: []string{"Quickening", slowed}},
+		{name: "slow", slow: true, want: []string{slowed}, not: []string{"-20% recovery"}},
+		{name: "slow+haste", buff: "haste", slow: true, want: []string{slowed, "Haste: -20% recovery"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			cs := newTestCombatSystemWithConfig(t)
 			char := cs.game.party.Members[0]
-			if active {
-				cs.game.addCombatBuff(TimedCombatBuff{ID: config.TechniqueID("quickening"), Clock: framesClock(600), RecoveryPct: 20})
+			if tc.buff != "" {
+				cs.game.addCombatBuff(TimedCombatBuff{ID: tc.buff, Clock: framesClock(600), RecoveryPct: 20})
+			}
+			if tc.slow {
+				cs.game.partyHinder.Slow.Arm(30, cs.game.config.GetTPS())
 			}
 			card := GetSpellTooltipRows("fireball", char, cs, true).String()
-			if got := strings.Contains(card, "Quickening: -20% recovery"); got != active {
-				t.Fatalf("Quickening line shown=%v with the buff active=%v:\n%s", got, active, card)
+			for _, w := range tc.want {
+				if !strings.Contains(card, w) {
+					t.Errorf("card lacks %q:\n%s", w, card)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(card, n) {
+					t.Errorf("card shows %q:\n%s", n, card)
+				}
 			}
 			if strings.Contains(card, "Cooldown limit") {
 				t.Fatalf("an unclamped cooldown shows the limit stage:\n%s", card)

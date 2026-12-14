@@ -181,7 +181,7 @@ func (d *ItemDefinitionConfig) ResistLines() []string {
 	var parts []string
 	for _, s := range schools {
 		if v := d.Resistances[s]; v > 0 {
-			parts = append(parts, uitext.Text("item.resist", v, strings.ToUpper(s[:1])+s[1:]))
+			parts = append(parts, uitext.Text("item.resist", v, uitext.Capitalize(s)))
 		}
 	}
 	return parts
@@ -469,7 +469,7 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			p = append(p, uitext.Text("item.resistance", d.CardResistBonus[k], titleCaseLower(k)))
+			p = append(p, uitext.Text("item.resistance", d.CardResistBonus[k], uitext.Capitalize(k)))
 		}
 	}
 	if d.CardGoldFindPct != 0 {
@@ -503,7 +503,7 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			p = append(p, uitext.Text("item.damage_vs", (d.CardBonusVs[k]-1)*100, titleCaseLower(k)))
+			p = append(p, uitext.Text("item.damage_vs", (d.CardBonusVs[k]-1)*100, uitext.Capitalize(k)))
 		}
 	}
 	return p

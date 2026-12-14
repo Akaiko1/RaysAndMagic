@@ -3,6 +3,7 @@ package game
 import (
 	"image/color"
 	"math"
+	uitext "ugataima/assets/text"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -314,7 +315,7 @@ func (ui *UISystem) drawEntryLoadList(screen *ebiten.Image, w, h int) {
 	if hovered >= 0 && !GetSaveRowSummary(g.savePage*saveRowsPerPage+hovered).Exists {
 		hovered = -1
 	}
-	ui.drawSaveList(screen, l, "Load Game", hovered, false)
+	ui.drawSaveList(screen, l, uitext.Text("ui.save_heading_load"), hovered, false)
 	// An empty row on the title stays inert: no log is shown to explain it.
 	ui.saveListInput(l, func(i int) {
 		if row := g.savePage*saveRowsPerPage + i; GetSaveRowSummary(row).Exists && g.loadSaveRow(row) {
@@ -322,7 +323,7 @@ func (ui *UISystem) drawEntryLoadList(screen *ebiten.Image, w, h int) {
 			g.appScreen = AppScreenInGame
 		}
 	}, nil)
-	drawRightUIText(screen, clipUIText(entryLoadHint, l.title.right()-l.back.right()-16), l.title.right(), l.hintY, gameplayInk.muted)
+	drawRightUIText(screen, clipUIText(entryLoadHint(), l.title.right()-l.back.right()-16), l.title.right(), l.hintY, gameplayInk.muted)
 	ui.drawBackButton(screen, l.back.x, l.back.y, func() { g.entryMenuMode = EntryMenuRoot })
 	ui.drawSaveRowHoverTooltip(screen, l)
 }
@@ -374,16 +375,40 @@ func (ui *UISystem) drawMenuButton(screen *ebiten.Image, label string, x, y, w, 
 	buttonText.centered(screen, label, x, y, w, h, color.White)
 }
 
+// labelButtonLook is where a label button's label sits inside its frame and
+// how a disabled one is veiled; each screen keeps its own.
+type labelButtonLook struct {
+	labelSide, labelTop int // label inset from each side and from the top
+	veilInset           int
+	veilAlpha           uint8
+	veilUnderLabel      bool // the veil dims the frame and leaves the label bright
+}
+
+var (
+	plainButtonLook    = labelButtonLook{veilInset: 1, veilAlpha: 100}
+	pagerButtonLook    = labelButtonLook{labelTop: 2, veilInset: 2, veilAlpha: 100, veilUnderLabel: true}
+	rareBookButtonLook = labelButtonLook{labelSide: 3, veilInset: 2, veilAlpha: 105}
+)
+
 // drawLabelButton is the labelled button with a disabled state: it lights on
 // hover and clicks only while live (its layer owns the input) and enabled;
-// a disabled one is veiled, label included.
-func (ui *UISystem) drawLabelButton(screen *ebiten.Image, r layoutRect, label string, enabled, live bool, action func()) {
+// a disabled one wears the look's veil.
+func (ui *UISystem) drawLabelButton(screen *ebiten.Image, r layoutRect, look labelButtonLook, label string, enabled, live bool, action func()) {
 	mx, my := pointerPosition()
 	active := live && enabled
 	ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, active && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()))
-	buttonText.centered(screen, label, r.x+3, r.y, r.w-6, r.h, color.White)
-	if !enabled {
-		drawFilledRect(screen, r.x+2, r.y+2, r.w-4, r.h-4, color.RGBA{0, 0, 0, 100})
+	veil := func() {
+		if !enabled {
+			in := look.veilInset
+			drawFilledRect(screen, r.x+in, r.y+in, r.w-2*in, r.h-2*in, color.RGBA{0, 0, 0, look.veilAlpha})
+		}
+	}
+	if look.veilUnderLabel {
+		veil()
+	}
+	buttonText.centered(screen, label, r.x+look.labelSide, r.y+look.labelTop, r.w-2*look.labelSide, r.h-look.labelTop, color.White)
+	if !look.veilUnderLabel {
+		veil()
 	}
 	ui.onClick(r, active, action)
 }

@@ -253,7 +253,7 @@ func TestFocusModeClearsWhenLeavingGameplay(t *testing.T) {
 }
 
 // Pointing at a hero's card means that hero everywhere a card is a target -
-// C/F heals, Heal Other, the ally-spell target - even over its level-up
+// C/F heals, Heal (heal_other), the ally-spell target - even over its level-up
 // chip; only a selection click yields the chip to its own control. Off the
 // cards a hand heal takes the most wounded, none here as nobody is hurt. An
 // ally spell's paused picker takes the same whole card.

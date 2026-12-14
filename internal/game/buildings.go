@@ -143,7 +143,7 @@ func (g *MMGame) registerBuildingFootprints() {
 		}
 		// A landmark NPC (tower, church, gate, monument) is a building the party
 		// must walk around, exactly like a landmark TILE - interaction stays a
-		// Space press from the adjacent tile (InteractionDistance is two tiles).
+		// Space press from within world.interaction_reach_tiles.
 		// Plain map lookup, not resolveNPCRenderCat: content is validated at
 		// load, and a hand-built test NPC without a category is just not a
 		// landmark rather than a panic.

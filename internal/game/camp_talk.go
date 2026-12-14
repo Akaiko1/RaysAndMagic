@@ -477,7 +477,7 @@ func campTalkField(f string) bool {
 	}
 	lower := strings.ToLower(f)
 	_, ok := config.PronounForms{}.Form(lower)
-	return ok && (f == lower || f == strings.ToUpper(lower[:1])+lower[1:])
+	return ok && (f == lower || f == uitext.Capitalize(lower))
 }
 
 func (cat *campTalkCatalog) fitsRole(hero string, role campTalkRole) bool {
@@ -947,7 +947,7 @@ func (c *campTalkCast) text(l campTalkLine) string {
 		}
 		word, _ := globalCampTalk.pronounSets[globalCampTalk.pronouns[campHeroKey(hero)]].Form(strings.ToLower(m[2]))
 		if m[2] != strings.ToLower(m[2]) {
-			word = strings.ToUpper(word[:1]) + word[1:]
+			word = uitext.Capitalize(word)
 		}
 		return word
 	})

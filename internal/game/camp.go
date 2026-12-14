@@ -5,6 +5,7 @@ import (
 	uitext "ugataima/assets/text"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
 )
@@ -29,14 +30,14 @@ func (g *MMGame) restParty() {
 	}
 }
 
-// TryCamp spends CampFoodCost food to rest in the field (full HP/SP), refused
-// while any living monster prowls within CampEnemyRadiusTiles of the party or
-// when the larder is empty. Returns the message to show and whether it worked.
+// TryCamp spends the camp's food (balance.yaml camp) to rest in the field
+// (full HP/SP), refused while a living monster prowls within its radius or
+// when the larder is short. Returns the message to show and whether it worked.
 func (g *MMGame) TryCamp() (string, bool) {
 	if reason := g.campBlocked(); reason != "" {
 		return reason, false
 	}
-	g.party.Food -= CampFoodCost
+	g.party.Food -= config.Balance().Camp.FoodCost
 	g.restParty()
 	return uitext.Text("ui.camp_rested"), true
 }
@@ -44,7 +45,7 @@ func (g *MMGame) TryCamp() (string, bool) {
 // campBlocked is TryCamp's refusal without spending anything; "" means the
 // party can camp now.
 func (g *MMGame) campBlocked() string {
-	if g.party.Food < CampFoodCost {
+	if g.party.Food < config.Balance().Camp.FoodCost {
 		return uitext.Text("ui.camp_no_food")
 	}
 	if reason, safe := g.safeToPrepare(campActivity()); !safe {
@@ -96,7 +97,7 @@ func (g *MMGame) safeToPrepare(activity fieldActivity) (string, bool) {
 	if g.partyUnderAttack() {
 		return activity.inCombat, false
 	}
-	radius := CampEnemyRadiusTiles * float64(g.config.World.TileSize)
+	radius := float64(config.Balance().Camp.EnemyRadiusTiles) * g.config.GetTileSize()
 	for _, m := range g.world.Monsters {
 		if m == nil || !m.IsAlive() {
 			continue

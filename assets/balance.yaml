@@ -146,3 +146,12 @@ combat:
   ranged_off_tank_chance: 0.30
   # Monster types a disintegrate never erases.
   disintegrate_immune_types: [undead, dragon]
+  # Space heals an ally whose HP is below this percent of the maximum (at most
+  # 100) when the hero knows a heal; a healthier party attacks.
+  smart_heal_wounded_pct: 60
+
+camp:
+  # Food one field rest (the Camp icon) costs.
+  food_cost: 1
+  # No camping while a living monster is within this many whole tiles.
+  enemy_radius_tiles: 9

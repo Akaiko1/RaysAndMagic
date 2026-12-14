@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"ugataima/internal/character"
@@ -320,17 +321,15 @@ func (g *MMGame) livingPartyHero(char *character.MMCharacter) bool {
 	return char.IsLiving() && g.isPartyMember(char)
 }
 
-func (g *MMGame) isPartyMember(char *character.MMCharacter) bool {
+// partyIndex is char's slot in the party, or -1 when it is not a member.
+func (g *MMGame) partyIndex(char *character.MMCharacter) int {
 	if g == nil || g.party == nil || char == nil {
-		return false
+		return -1
 	}
-	for _, member := range g.party.Members {
-		if member == char {
-			return true
-		}
-	}
-	return false
+	return slices.Index(g.party.Members, char)
 }
+
+func (g *MMGame) isPartyMember(char *character.MMCharacter) bool { return g.partyIndex(char) >= 0 }
 
 // partyArmorAuraBonusFor sums party_armor_bonus from every OTHER member's
 // equipped items (the Parma's shield wall: the bearer shelters the line, not
@@ -441,13 +440,13 @@ type weaponCooldownBreakdown struct {
 	DualWieldingReductionPct int
 	RawFrames                int
 	ClampedFrames            int // RawFrames inside the RT cooldown limits
-	QuickenPct               int
-	TotalFrames              int
+	recoveryStages               // ClampedFrames under Slow and the tempo buff
 }
 
 func (cs *CombatSystem) weaponCooldownBreakdown(char *character.MMCharacter, def *config.WeaponDefinitionConfig) weaponCooldownBreakdown {
 	g := cs.gameOrNil()
-	result := weaponCooldownBreakdown{WeaponMultiplier: 1, TotalFrames: g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)}
+	result := weaponCooldownBreakdown{WeaponMultiplier: 1}
+	result.TotalFrames = g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)
 	if g == nil || char == nil {
 		return result
 	}
@@ -463,8 +462,7 @@ func (cs *CombatSystem) weaponCooldownBreakdown(char *character.MMCharacter, def
 	dualWieldingMultiplier := 1.0 - float64(result.DualWieldingReductionPct)/100.0
 	result.RawFrames = g.speedCurveFrames(result.Speed, config.Balance().Tempo.RTBaseCooldownMultiplier, result.WeaponMultiplier, dualWieldingMultiplier)
 	result.ClampedFrames = g.clampRTCooldown(result.RawFrames)
-	result.QuickenPct = g.quickenRecoveryPct(char)
-	result.TotalFrames = g.quickenRecovery(char, result.ClampedFrames)
+	result.recoveryStages = g.recoveryStagesOf(char, result.ClampedFrames)
 	return result
 }
 
@@ -487,14 +485,14 @@ func actionCooldownSpeedFactor(speed int) float64 {
 
 // cooldownBreakdown is one timed action's RT recovery, stage by stage.
 type cooldownBreakdown struct {
-	BaseSeconds            float64
-	Speed                  int
-	SpeedFactor            float64
-	WeaponName             string
-	WeaponMultiplier       float64
-	RawFrames, TotalFrames int
-	ClampedFrames          int // RawFrames inside the RT cooldown limits
-	QuickenPct             int
+	BaseSeconds      float64
+	Speed            int
+	SpeedFactor      float64
+	WeaponName       string
+	WeaponMultiplier float64
+	RawFrames        int
+	ClampedFrames    int // RawFrames inside the RT cooldown limits
+	recoveryStages       // ClampedFrames under Slow and the tempo buff
 }
 
 // SpellCooldownFrames is a spell's recovery: Speed, the wielded staff's
@@ -559,7 +557,8 @@ func (cs *CombatSystem) FlaskCooldownFrames(char *character.MMCharacter, flaskKe
 // action) gets the minimum recovery.
 func (cs *CombatSystem) cooldownBreakdown(char *character.MMCharacter, seconds float64, weaponName string, weaponMult float64) cooldownBreakdown {
 	g := cs.gameOrNil()
-	result := cooldownBreakdown{WeaponMultiplier: 1, TotalFrames: g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)}
+	result := cooldownBreakdown{WeaponMultiplier: 1}
+	result.TotalFrames = g.framesForSeconds(config.Balance().Tempo.RTCooldown.MinSeconds)
 	if g == nil || char == nil {
 		return result
 	}
@@ -573,7 +572,6 @@ func (cs *CombatSystem) cooldownBreakdown(char *character.MMCharacter, seconds f
 	result.WeaponName, result.WeaponMultiplier = weaponName, weaponMult
 	result.RawFrames = g.framesForSeconds(seconds * result.SpeedFactor * weaponMult)
 	result.ClampedFrames = g.clampRTCooldown(result.RawFrames)
-	result.QuickenPct = g.quickenRecoveryPct(char)
-	result.TotalFrames = g.quickenRecovery(char, result.ClampedFrames)
+	result.recoveryStages = g.recoveryStagesOf(char, result.ClampedFrames)
 	return result
 }

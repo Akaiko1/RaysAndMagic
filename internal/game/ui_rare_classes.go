@@ -247,7 +247,7 @@ func layoutPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, magnitude, d
 }
 
 func (ui *UISystem) rareBookButton(screen *ebiten.Image, r layoutRect, label string, enabled bool, action func()) {
-	ui.drawLabelButton(screen, r, label, enabled, !ui.modalLayerOwnsInput(), action)
+	ui.drawLabelButton(screen, r, rareBookButtonLook, label, enabled, !ui.modalLayerOwnsInput(), action)
 }
 func (ui *UISystem) rareBookClick(r layoutRect, enabled bool, action func()) {
 	if enabled && !ui.modalLayerOwnsInput() {
@@ -564,15 +564,9 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 // autoStrikeOver: another strike of c's book has AUTO on, so it takes chosen
 // strike d's place when its trigger fits (autoStrike).
 func autoStrikeOver(c *character.MMCharacter, d *config.TechniqueDefinition) bool {
-	if !d.IsStrike() {
-		return false
-	}
-	for _, r := range config.BookTechniques(c.Class.Key()) {
-		if r != d && r.IsStrike() && r.AutoOnAction() && c.RareClass.Automatic[r.Key] && c.OwnsTechnique(r) {
-			return true
-		}
-	}
-	return false
+	return d.IsStrike() && ownedTechnique(c, func(r *config.TechniqueDefinition) bool {
+		return r != d && r.IsStrike() && autoOn(c, r)
+	}) != nil
 }
 
 // drawLoreRow is the Monster Lore row: the lore icon, its title and how many
@@ -745,9 +739,9 @@ func strikeMagnitude(rule *config.StrikeRule, opening, power string, v func([4]i
 	if rule.MissingHPPct != [4]int{} {
 		parts[0] += ", " + uitext.Text("technique.strike_missing_hp", v(rule.MissingHPPct))
 	}
-	parts = append(parts, character.StrikeOpeningText(opening))
+	parts = append(parts, config.StrikeOpeningText(opening))
 	if gm := rule.OpeningAt(true); gm != opening {
-		parts = append(parts, uitext.Text("technique.strike_grandmaster", character.StrikeOpeningText(gm)))
+		parts = append(parts, uitext.Text("tooltip.grandmaster_rule", config.StrikeOpeningText(gm)))
 	}
 	if rule.Weakens() {
 		parts = append(parts, uitext.Text("technique.strike_weaken", rule.WeakenPct, rule.WeakenSeconds))

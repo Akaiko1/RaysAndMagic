@@ -3,11 +3,13 @@ package game
 import (
 	"image"
 	"image/color"
-	"math"
+	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/items"
+	"ugataima/internal/spells"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -28,26 +30,34 @@ type controlTipGroup struct {
 // controlTipGroups is the page's table: every binding, grouped. Numbers and
 // names come from their owners; built per call so a reloaded catalog shows.
 func controlTipGroups() []controlTipGroup {
-	tile := config.GlobalConfig.GetTileSize()
-	healPct := int(math.Round(SmartHealWoundedPct * 100))
-	reach := int(math.Round(InteractionDistance / tile))
+	reach := config.GlobalConfig.World.InteractionReachTiles
 	sage := character.ClassSage.String()
+	sageReach := int(config.GlobalConfig.Characters.Classes[character.ClassSage.Key()].InspectRangeTiles)
+	runFire := character.JoinOr(append([]string{uitext.Text("controls.run_mastery", partyFireMastery.String(), character.SkillPathfinding.String())}, partyFireWeaponNames()...))
+	tabs := make([]string, len(tabbedMenuTabs))
+	panelKeys := make([]string, 0, len(tabbedMenuTabs)+1)
+	for i, t := range tabbedMenuTabs {
+		tabs[i] = t.label()
+		panelKeys = append(panelKeys, t.key.String())
+	}
+	panelKeys = append(panelKeys, worldMapKey.String())
+	healOther, healSelf := spellName(spells.SpellID(items.SpellEffectHealOther)), spellName(spells.SpellID(items.SpellEffectHealSelf))
 	return []controlTipGroup{
 		{uitext.Text("controls.movement"), []controlTip{
 			{uitext.Text("controls.walk_keys"), uitext.Text("controls.walk")},
 			{uitext.Text("controls.turn_keys"), uitext.Text("controls.turn")},
 			{uitext.Text("controls.strafe_keys"), uitext.Text("controls.strafe")},
-			{uitext.Text("controls.run_keys"), uitext.Text("controls.run")},
-			{uitext.Text("controls.mode_keys"), uitext.Text("controls.mode")},
+			{uitext.Text("controls.run_keys"), uitext.Text("controls.run", runFire)},
+			{uitext.Text("controls.mode_keys"), uitext.Text("controls.mode", uitext.Text("ui.auto_turn_based"))},
 		}},
 		{uitext.Text("controls.combat"), []controlTip{
 			{uitext.Text("controls.attack_keys"), uitext.Text("controls.attack")},
-			{uitext.Text("controls.space_keys"), uitext.Text("controls.smart", healPct)},
+			{uitext.Text("controls.space_keys"), uitext.Text("controls.smart", config.Balance().Combat.SmartHealWoundedPct)},
 			{uitext.Text("controls.slotted_keys"), uitext.Text("controls.slotted")},
 			{uitext.Text("controls.heal_keys"), uitext.Text("controls.heal")},
 			{uitext.Text("controls.held_keys"), uitext.Text("controls.held")},
 			{uitext.Text("controls.click_monster_keys"), uitext.Text("controls.click_monster")},
-			{uitext.Text("controls.read_monster_keys"), uitext.Text("controls.read_monster", sage)},
+			{uitext.Text("controls.read_monster_keys"), uitext.Text("controls.read_monster", sage, sageReach)},
 			{uitext.Text("controls.auto_strike_keys"), uitext.Text("controls.auto_strike", character.ClassAssassin.String())},
 			{uitext.Text("controls.auto_study_keys"), uitext.Text("controls.auto_study", sage, character.TechniqueName(config.TechniqueStudy))},
 			{uitext.Text("controls.select_keys"), uitext.Text("controls.select")},
@@ -55,10 +65,10 @@ func controlTipGroups() []controlTipGroup {
 			{uitext.Text("controls.cancel_keys"), uitext.Text("controls.cancel")},
 		}},
 		{uitext.Text("controls.healing"), []controlTip{
-			{uitext.Text("controls.card_slotted_keys"), uitext.Text("controls.card_slotted")},
+			{uitext.Text("controls.card_slotted_keys"), uitext.Text("controls.card_slotted", healOther, healSelf)},
 			{uitext.Text("controls.card_heal_keys"), uitext.Text("controls.card_heal")},
 			{uitext.Text("controls.no_card_keys"), uitext.Text("controls.no_card")},
-			{uitext.Text("controls.spellbook_heal_keys"), uitext.Text("controls.spellbook_heal")},
+			{uitext.Text("controls.spellbook_heal_keys"), uitext.Text("controls.spellbook_heal", healOther)},
 			{uitext.Text("controls.space_keys"), uitext.Text("controls.space_heal")},
 		}},
 		{uitext.Text("controls.turn_based"), []controlTip{
@@ -71,10 +81,10 @@ func controlTipGroups() []controlTipGroup {
 			{uitext.Text("controls.space_keys"), uitext.Text("controls.pick_up")},
 			{uitext.Text("controls.click_keys"), uitext.Text("controls.click", reach)},
 			{uitext.Text("controls.fold_keys"), uitext.Text("controls.fold", character.ClassWayfarer.String(), character.TechniqueName(config.TechniqueFoldStep), character.TechniqueName(config.TechniqueReturnStep))},
-			{uitext.Text("controls.camp_keys"), uitext.Text("controls.camp", CampFoodCost)},
+			{uitext.Text("controls.camp_keys"), uitext.Text("controls.camp", config.Balance().Camp.FoodCost)},
 		}},
 		{uitext.Text("controls.panels"), []controlTip{
-			{uitext.Text("controls.panel_keys"), uitext.Text("controls.panel")},
+			{strings.Join(panelKeys, uitext.Text("controls.key_separator")), uitext.Text("controls.panel", strings.Join(tabs, uitext.Text("reference.list_separator")))},
 			{uitext.Text("controls.esc_keys"), uitext.Text("controls.esc")},
 			{uitext.Text("controls.item_double_keys"), uitext.Text("controls.item_double")},
 			{uitext.Text("controls.item_right_keys"), uitext.Text("controls.item_right")},
@@ -87,7 +97,7 @@ func controlTipGroups() []controlTipGroup {
 		{uitext.Text("controls.saving"), []controlTip{
 			{uitext.Text("controls.quicksave_keys"), uitext.Text("controls.quicksave")},
 			{uitext.Text("controls.quickload_keys"), uitext.Text("controls.quickload")},
-			{uitext.Text("controls.save_menu_keys"), uitext.Text("controls.save_menu")},
+			{uitext.Text("controls.save_menu_keys"), uitext.Text("controls.save_menu", saveRowLabel(autosaveRow))},
 		}},
 	}
 }
