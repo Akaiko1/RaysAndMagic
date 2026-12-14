@@ -199,7 +199,7 @@ func TestShrapmetalSharedHitLimitThroughCollision(t *testing.T) {
 					// Only the first foe is studied. Each cast, not each shard,
 					// spends a note when normal damage gets through.
 					sage := g.party.Members[1]
-					sage.RareClass.Study.Set(m.ID, 20, 15, g.config.GetTPS())
+					sage.RareClass.Studies.Set(m.ID, 20, 15, g.config.GetTPS())
 					grantNotes(sage, c, "marginalia", 3)
 					g.world.Monsters = []*monster.Monster3D{m, other}
 					for _, target := range g.world.Monsters {

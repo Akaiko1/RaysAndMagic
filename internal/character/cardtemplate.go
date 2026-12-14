@@ -298,20 +298,8 @@ func TrueBonusNamed(school string, n int) CardText {
 // strikes EVERY enemy inside the cone, so the arc width is as decision-relevant
 // as the reach. Returns "" for projectile weapons (Physics set) or no melee.
 func MeleeSwingArcLine(def *config.WeaponDefinitionConfig) string {
-	if def == nil || def.Physics != nil || def.Melee == nil || def.Melee.ArcType <= 0 {
-		return ""
-	}
-	var shape string
-	switch def.Melee.ArcType {
-	case 1:
-		shape = uitext.Text("weapon.arc_front")
-	case 2:
-		shape = uitext.Text("weapon.arc_flank")
-	case 3:
-		shape = uitext.Text("weapon.arc_diagonals")
-	case 4:
-		shape = uitext.Text("weapon.arc_sides")
-	default:
+	arc, ok := weaponMeleeArc(def)
+	if !ok {
 		return ""
 	}
 	// Reach depth only: which directions get hit is the shape sentence's job,
@@ -321,27 +309,23 @@ func MeleeSwingArcLine(def *config.WeaponDefinitionConfig) string {
 	if def.Range >= 2 {
 		reach = uitext.Text("weapon.reach_cone", def.Range)
 	}
-	return fmt.Sprintf("%s; %s", shape, reach)
+	return fmt.Sprintf("%s; %s", arc.Line, reach)
 }
 
 // MeleeArcShortLabel is the compact arc descriptor used in comparison tooltips
 // (e.g. "front+diagonals"). Returns "" for projectile weapons or no melee.
 func MeleeArcShortLabel(def *config.WeaponDefinitionConfig) string {
-	if def == nil || def.Physics != nil || def.Melee == nil || def.Melee.ArcType <= 0 {
-		return ""
+	arc, _ := weaponMeleeArc(def)
+	return arc.Short
+}
+
+// weaponMeleeArc is a melee weapon's arc; ok is false for projectile weapons
+// (Physics set) and weapons with no melee block.
+func weaponMeleeArc(def *config.WeaponDefinitionConfig) (config.MeleeArc, bool) {
+	if def == nil || def.Physics != nil || def.Melee == nil {
+		return config.MeleeArc{}, false
 	}
-	switch def.Melee.ArcType {
-	case 1:
-		return uitext.Text("weapon.arc_short_front")
-	case 2:
-		return uitext.Text("weapon.arc_short_flank")
-	case 3:
-		return uitext.Text("weapon.arc_short_diagonals")
-	case 4:
-		return uitext.Text("weapon.arc_short_sides")
-	default:
-		return ""
-	}
+	return config.MeleeArcOf(def.Melee.ArcType)
 }
 
 // SplashCritRule describes the shared source roll. Target-specific bonuses
@@ -583,24 +567,24 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 // be a fiction. Disintegrate / AoE / stun riders still fire, so the effect lines
 // stay.
 func MonsterSpellCardSections(def *config.SpellDefinitionConfig, sd spells.SpellDefinition) []CardSection {
-	casting := CardSection{Title: "CASTING"}
+	casting := CardSection{Title: uitext.Text("tooltip.section_casting")}
 	casting.Add("%s", uitext.Text("spell.monster_only"))
 	if sd.IsProjectile && def.Physics != nil {
 		if def.Physics.RangeTiles > 0 {
-			casting.Add("Range: %.0f tiles", def.Physics.RangeTiles)
+			casting.Add("%s", uitext.Text("tooltip.range_tiles", def.Physics.RangeTiles))
 		}
 		if def.Physics.SpeedTiles > 0 {
-			casting.Add("Projectile Speed: %.0f tiles/s", def.Physics.SpeedTiles)
+			casting.Add("%s", uitext.Text("tooltip.spell_projectile_speed", def.Physics.SpeedTiles))
 		}
 	}
 
-	dmg := CardSection{Title: "DAMAGE"}
+	dmg := CardSection{Title: uitext.Text("tooltip.section_damage")}
 	if sd.IsProjectile && !sd.DealsNoDamage {
 		dmg.Add("%s", uitext.Text("spell.monster_damage"))
 		dmg.Add("%s", uitext.Text("spell.no_critical"))
 	}
 
-	effects := CardSection{Title: "EFFECTS"}
+	effects := CardSection{Title: uitext.Text("tooltip.section_effects")}
 	dmg.AddText(DamageTypeAoE(sd.DamageType(), sd.AoeRadiusTiles))
 	// Against the party a disintegrate roll eradicates the hero it hits; the
 	// monster-target immunities do not apply.

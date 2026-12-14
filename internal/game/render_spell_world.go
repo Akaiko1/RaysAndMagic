@@ -156,7 +156,7 @@ func (r *Renderer) collectSunPyres() {
 		if v.kind != "sun_pyre" || v.world != r.game.world {
 			continue
 		}
-		t := float64(r.game.frameCount-v.born) / float64(r.game.config.GetTPS()) / spellWorldVisualSeconds
+		t := r.game.visualProgress(v)
 		b := r.spellWorldBuilder(v.originX, v.originY, mathutil.SmoothStep(t/.05)*(1-mathutil.SmoothStep((t-.55)/.45)))
 		if b == nil {
 			continue
@@ -261,11 +261,17 @@ func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRen
 	}
 }
 
+// ensureActorSpellShader compiles the actor spell material once; the map
+// prewarm and the first flourish share it.
+func (r *Renderer) ensureActorSpellShader() error {
+	return compileShader(&r.actorSpell.shader, "actor_spell.kage")
+}
+
 func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, cy, rx, ry, depth float64) {
 	style := spellWorldStyles[v.kind]
 	t := r.game.visualProgress(v)
 	m := &r.actorSpell
-	if !visualPlays(t) || rx <= 0 || ry <= 0 || compileShader(&m.shader, "actor_spell.kage") != nil {
+	if !visualPlays(t) || rx <= 0 || ry <= 0 || r.ensureActorSpellShader() != nil {
 		return
 	}
 	seed := float32(0)

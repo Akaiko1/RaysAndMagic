@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 )
 
@@ -85,7 +86,7 @@ func (ui *UISystem) drawSaveList(screen *ebiten.Image, l saveListLayout, heading
 	}{{l.prev, "< Prev"}, {l.next, "Next >"}} {
 		ui.drawMenuButton(screen, b.label, b.r.x, b.r.y, b.r.w, b.r.h, live && isMouseHoveringBox(mx, my, b.r.x, b.r.y, b.r.right(), b.r.bottom()))
 	}
-	drawCenteredTextWithShadow(screen, fmt.Sprintf("Page %d of %d", g.savePage+1, savePageCount), l.page.x, l.page.y, l.page.w, l.page.h, gameplayInk.muted)
+	drawCenteredTextWithShadow(screen, uitext.Text("ui.save_page", g.savePage+1, savePageCount), l.page.x, l.page.y, l.page.w, l.page.h, gameplayInk.muted)
 }
 
 // saveListInput registers the list's clicks for both the ESC and title lists:

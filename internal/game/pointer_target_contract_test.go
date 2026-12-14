@@ -665,10 +665,8 @@ func TestWorldHoverIsTheClickTarget(t *testing.T) {
 					t.Fatal("fixture: camera presentation is off")
 				}
 				if tc.glide != 0 {
-					d, reach := 0.0, InteractionDistance/ts
-					if tc.bag > 0 {
-						d, reach = tc.bag, g.groundContainerPickupRange()/ts
-					} else {
+					d, reach := tc.bag, InteractionDistance/ts
+					if tc.bag == 0 {
 						d = tc.npcs[0]
 					}
 					if (d <= reach) == (d-tc.glide <= reach) {

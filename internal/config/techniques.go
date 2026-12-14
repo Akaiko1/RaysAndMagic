@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/strictyaml"
 )
 
@@ -37,6 +38,9 @@ type TechniqueDefinition struct {
 	// otherwise personal to the hero and technique.
 	ReuseSeconds int  `yaml:"reuse_seconds"`
 	Automatic    bool `yaml:"automatic"`
+	// AutoCooldownSeconds holds back an on-action AUTO after it fired; the
+	// trigger text names it as {auto_cooldown}. A manual use ignores it.
+	AutoCooldownSeconds int `yaml:"auto_cooldown_seconds"`
 	// Autocast is the numbers of an automatic dodge's trigger; the trigger
 	// text names them as {enemies}, {enemy_tiles} and {ally_hp_pct}.
 	Autocast *TechniqueAutocast `yaml:"autocast"`
@@ -108,9 +112,42 @@ type StrikeRule struct {
 	// weaken_pct and weaken_seconds, same units).
 	WeakenPct     int `yaml:"weaken_pct"`
 	WeakenSeconds int `yaml:"weaken_seconds"`
-	// KillRefundLockSeconds: a direct kill gives the action back, at most
-	// once per this many seconds (whole rounds); 0 gives nothing back.
-	KillRefundLockSeconds int `yaml:"kill_refund_lock_seconds"`
+	// KillRefund: a direct kill gives the action back, on the shared refund
+	// lock (StrikesConfig.RefundLockSeconds).
+	KillRefund bool `yaml:"kill_refund"`
+	// AutoFoe is the foe an automatic strike takes the hero's weapon action
+	// on (StrikeAuto*): "" any, else healthy or wounded by
+	// StrikesConfig.AutoWoundedHPPct, named in the trigger as {foe_hp_pct}.
+	AutoFoe string `yaml:"auto_foe"`
+}
+
+// Automatic strike foe sides: the closed set of StrikeRule.AutoFoe.
+const (
+	StrikeAutoHealthy = "healthy" // at or above the wounded line
+	StrikeAutoWounded = "wounded" // below it
+)
+
+// StrikesConfig is what every strike shares.
+type StrikesConfig struct {
+	// RefundLockSeconds: a strike's direct-kill refunds (its action, Second
+	// Wind's Grandmaster SP) arm one lock this long; none pays while it runs.
+	RefundLockSeconds int `yaml:"refund_lock_seconds"`
+	// AutoWoundedHPPct is the foe's HP share that splits healthy from
+	// wounded for automatic strikes.
+	AutoWoundedHPPct int `yaml:"auto_wounded_hp_pct"`
+}
+
+// AutoFitsFoeHP: an automatic strike's foe side admits a foe at hp of
+// maxHP; a foe exactly on the line is healthy.
+func (s *StrikeRule) AutoFitsFoeHP(hp, maxHP int) bool {
+	healthy := mathutil.PercentCmp(hp, maxHP, Strikes().AutoWoundedHPPct) >= 0
+	switch s.AutoFoe {
+	case StrikeAutoHealthy:
+		return healthy
+	case StrikeAutoWounded:
+		return !healthy
+	}
+	return true
 }
 
 // OpeningAt is the strike's opening rule below or at Grandmaster.
@@ -138,7 +175,7 @@ func (s *StrikeRule) ReopensAtSomeRank() bool { return s.Reopens(false) || s.Reo
 func (s *StrikeRule) Weakens() bool { return s.WeakenPct > 0 && s.WeakenSeconds > 0 }
 
 // RefundsKill: the strike's direct kill gives the action back.
-func (s *StrikeRule) RefundsKill() bool { return s.KillRefundLockSeconds > 0 }
+func (s *StrikeRule) RefundsKill() bool { return s.KillRefund }
 
 // Strike opening rules: the closed set of what a strike does with the foe's
 // opening.
@@ -159,6 +196,7 @@ type TechniqueConfig struct {
 	// Books are the class technique books, keyed by class key.
 	Books      map[string]*TechniqueBook `yaml:"books"`
 	Lore       *LoreConfig               `yaml:"lore"`
+	Strikes    StrikesConfig             `yaml:"strikes"`
 	Techniques []TechniqueDefinition     `yaml:"techniques"`
 }
 
@@ -198,6 +236,13 @@ type techniqueKindRule struct {
 	rangeTiles, duration, power, tbPower bool // tier ladders the kind reads
 	// autocastRank orders automatic techniques (lower first); 0 never autocasts.
 	autocastRank int
+	// onePerBook: a book holds one technique of the kind, which the game
+	// finds by kind (BookTechniqueOfKind).
+	onePerBook bool
+	// onAction: the kind's AUTO rides the hero's own actions, off the
+	// autocast budget: a strike takes her weapon action, a study runs
+	// before each action.
+	onAction bool
 	// pressTrigger: the kind autocasts when the party is hard pressed, by the
 	// technique's autocast numbers.
 	pressTrigger bool
@@ -228,15 +273,21 @@ var techniqueKindRules = map[string]techniqueKindRule{
 	TechniquePurify:     {autocastRank: 1},
 	TechniqueDodge:      {duration: true, power: true, autocastRank: 2, pressTrigger: true},
 	TechniqueHaste:      {duration: true, power: true, tbPower: true, autocastRank: 3},
-	TechniqueStrike:     {power: true, strike: true},
-	TechniqueStudy:      {duration: true, power: true, reach: true, foeTarget: true, personalReuse: true},
+	TechniqueStrike:     {power: true, strike: true, onAction: true},
+	TechniqueStudy:      {duration: true, power: true, reach: true, foeTarget: true, personalReuse: true, onAction: true, onePerBook: true},
 	TechniquePredict:    {duration: true, power: true, reach: true, foeTarget: true},
-	TechniqueNotes:      {power: true, heroTarget: true},
+	TechniqueNotes:      {power: true, heroTarget: true, onePerBook: true},
 	TechniqueSingleHit:  {power: true, reach: true, damage: true},
 	TechniqueNova:       {power: true, reach: true, damage: true},
 	TechniqueLane:       {power: true, reach: true, damage: true},
 	TechniqueCone:       {power: true, reach: true, damage: true},
 	TechniqueWard:       {duration: true, power: true, heroTarget: true},
+}
+
+// AutoOnAction: d's AUTO toggle rides the hero's own actions instead of
+// casting on the autocast budget (AutomaticTechniques).
+func (d *TechniqueDefinition) AutoOnAction() bool {
+	return d.Automatic && techniqueKindRules[d.Kind].onAction
 }
 
 // IsStrike reports a technique riding the hero's weapon action.
@@ -257,11 +308,14 @@ func (d *TechniqueDefinition) FreeAction() bool {
 func (d *TechniqueDefinition) TargetsFoe() bool  { return techniqueKindRules[d.Kind].foeTarget }
 func (d *TechniqueDefinition) TargetsHero() bool { return techniqueKindRules[d.Kind].heroTarget }
 
+// PicksTarget reports a kind whose manual use opens a target picker.
+func (d *TechniqueDefinition) PicksTarget() bool { return d.TargetsFoe() || d.TargetsHero() }
+
+// Damaging reports a damaging Monster Lore kind: a hit, nova, lane or cone.
+func (d *TechniqueDefinition) Damaging() bool { return techniqueKindRules[d.Kind].damage }
+
 // Attacks reports a kind that damages foes: a strike or a damaging page.
-func (d *TechniqueDefinition) Attacks() bool {
-	r := techniqueKindRules[d.Kind]
-	return r.strike || r.damage
-}
+func (d *TechniqueDefinition) Attacks() bool { return d.IsStrike() || d.Damaging() }
 
 // IsPage reports a Monster Lore page.
 func (d *TechniqueDefinition) IsPage() bool { return d.Page != nil }
@@ -280,17 +334,28 @@ func LoadTechniques(filename string) error {
 	if err = strictyaml.Decode(b, &c); err != nil {
 		return err
 	}
+	if k := c.Strikes; k.AutoWoundedHPPct < 1 || k.AutoWoundedHPPct > 99 {
+		return fmt.Errorf("strikes.auto_wounded_hp_pct must be 1..99")
+	} else if err := ValidateEffectSeconds("strikes.refund_lock_seconds", k.RefundLockSeconds); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	type bookContent struct{ filled, study, needsStudy bool }
 	content := map[string]bookContent{}
 	sources := map[string]string{}
 	for i := range c.Techniques {
 		d := &c.Techniques[i]
-		if err := validateTechnique(d, seen); err != nil {
+		if err := validateTechnique(d, seen, c.Strikes); err != nil {
 			return err
 		}
 		if c.Books[d.Book] == nil {
 			return fmt.Errorf("technique %q: book %q is not one of books", d.Key, d.Book)
+		}
+		if k := "book:" + d.Book + ":" + d.Kind; techniqueKindRules[d.Kind].onePerBook {
+			if seen[k] {
+				return fmt.Errorf("technique %q: book %s holds one %s technique only", d.Key, d.Book, d.Kind)
+			}
+			seen[k] = true
 		}
 		if err := validateLorePage(d, c.Lore, sources); err != nil {
 			return err
@@ -360,7 +425,7 @@ func BookTechniques(class string) []*TechniqueDefinition {
 
 // validateTechnique checks one entry against its kind; seen tracks keys and
 // step kinds, which input addresses by kind and must stay unique.
-func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
+func validateTechnique(d *TechniqueDefinition, seen map[string]bool, strikes StrikesConfig) error {
 	rule, ok := techniqueKindRules[d.Kind]
 	if d.Key == "" || seen[d.Key] || d.Name == "" || d.Icon == "" || d.Level < 1 || d.CooldownSeconds < 0 {
 		return fmt.Errorf("invalid technique %q", d.Key)
@@ -375,7 +440,7 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 		}
 		seen["kind:"+d.Kind] = true
 	}
-	if d.Automatic && rule.autocastRank == 0 {
+	if d.Automatic && rule.autocastRank == 0 && !rule.onAction {
 		return fmt.Errorf("technique %q: kind %s cannot autocast", d.Key, d.Kind)
 	}
 	if d.Automatic != (strings.TrimSpace(d.Trigger) != "") {
@@ -384,8 +449,8 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 	if a := d.Autocast; (a != nil) != (rule.pressTrigger && d.Automatic) {
 		return fmt.Errorf("technique %q: autocast (enemies, enemy_tiles, ally_hp_pct) is required on an automatic %s technique and unsupported elsewhere", d.Key, TechniqueDodge)
 	} else if a != nil {
-		if a.Enemies < 1 || !(a.EnemyTiles > 0) || math.IsInf(a.EnemyTiles, 0) || a.AllyHPPct < 1 || a.AllyHPPct > 100 {
-			return fmt.Errorf("technique %q: autocast needs enemies >= 1, enemy_tiles > 0 and ally_hp_pct in 1..100", d.Key)
+		if a.Enemies < 1 || !(a.EnemyTiles > 0) || !WholeTiles(a.EnemyTiles) || a.AllyHPPct < 1 || a.AllyHPPct > 100 {
+			return fmt.Errorf("technique %q: autocast needs enemies >= 1, enemy_tiles > 0 (whole tiles) and ally_hp_pct in 1..100", d.Key)
 		}
 		d.Trigger = strings.NewReplacer(
 			"{enemies}", strconv.Itoa(a.Enemies),
@@ -393,6 +458,27 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 			"{ally_hp_pct}", strconv.Itoa(a.AllyHPPct),
 		).Replace(d.Trigger)
 	}
+	if s := d.Strike; s != nil {
+		if s.AutoFoe != "" && !d.Automatic {
+			return fmt.Errorf("technique %q: strike.auto_foe is for automatic strikes only", d.Key)
+		}
+		if (s.AutoFoe != "") != strings.Contains(d.Trigger, "{foe_hp_pct}") {
+			return fmt.Errorf("technique %q: the trigger names {foe_hp_pct} exactly when strike sets auto_foe", d.Key)
+		}
+		d.Trigger = strings.ReplaceAll(d.Trigger, "{foe_hp_pct}", strconv.Itoa(strikes.AutoWoundedHPPct))
+	}
+	if d.AutoCooldownSeconds != 0 {
+		if !d.AutoOnAction() {
+			return fmt.Errorf("technique %q: auto_cooldown_seconds is supported on automatic %s and %s techniques only", d.Key, TechniqueStrike, TechniqueStudy)
+		}
+		if err := ValidateEffectSeconds(fmt.Sprintf("technique %q auto_cooldown_seconds", d.Key), d.AutoCooldownSeconds); err != nil {
+			return err
+		}
+	}
+	if (d.AutoCooldownSeconds > 0) != strings.Contains(d.Trigger, "{auto_cooldown}") {
+		return fmt.Errorf("technique %q: the trigger names {auto_cooldown} exactly when auto_cooldown_seconds is set", d.Key)
+	}
+	d.Trigger = strings.ReplaceAll(d.Trigger, "{auto_cooldown}", DurationText(d.AutoCooldownSeconds))
 	if strings.ContainsAny(d.Trigger, "{}") {
 		return fmt.Errorf("technique %q: trigger text has an unknown placeholder", d.Key)
 	}
@@ -405,8 +491,8 @@ func validateTechnique(d *TechniqueDefinition, seen map[string]bool) error {
 	if (rule.strike || d.IsPage()) != (d.Visual != "") {
 		return fmt.Errorf("technique %q: visual is required only for strikes and lore pages", d.Key)
 	}
-	if rule.reach != (d.ReachTiles > 0) || math.IsInf(d.ReachTiles, 0) {
-		return fmt.Errorf("technique %q: reach_tiles > 0 is required on kind %s and unsupported elsewhere", d.Key, d.Kind)
+	if rule.reach != (d.ReachTiles != 0) || !WholeTiles(d.ReachTiles) {
+		return fmt.Errorf("technique %q: reach_tiles > 0 (whole tiles) is required on kind %s and unsupported elsewhere", d.Key, d.Kind)
 	}
 	if err := validateTechniqueDamage(d, rule.damage); err != nil {
 		return err
@@ -489,7 +575,7 @@ func validateTechniqueStrike(d *TechniqueDefinition, strike bool) error {
 			return fmt.Errorf("technique %q: strike.missing_hp_pct must be non-negative and non-decreasing", d.Key)
 		}
 	}
-	if (s.WeakenPct > 0) != (s.WeakenSeconds > 0) || s.WeakenPct < 0 || s.WeakenPct > 100 {
+	if (s.WeakenPct > 0) != (s.WeakenSeconds > 0) || s.WeakenPct < 0 || s.WeakenPct > 100 || s.WeakenSeconds < 0 {
 		return fmt.Errorf("technique %q: strike.weaken_pct (1..100) and strike.weaken_seconds go together", d.Key)
 	}
 	if s.WeakenSeconds > 0 {
@@ -497,13 +583,10 @@ func validateTechniqueStrike(d *TechniqueDefinition, strike bool) error {
 			return err
 		}
 	}
-	if s.KillRefundLockSeconds < 0 {
-		return fmt.Errorf("technique %q: strike.kill_refund_lock_seconds is negative", d.Key)
-	}
-	if s.KillRefundLockSeconds > 0 {
-		if err := ValidateEffectSeconds(fmt.Sprintf("technique %q strike.kill_refund_lock_seconds", d.Key), s.KillRefundLockSeconds); err != nil {
-			return err
-		}
+	switch s.AutoFoe {
+	case "", StrikeAutoHealthy, StrikeAutoWounded:
+	default:
+		return fmt.Errorf("technique %q: strike.auto_foe %q is not one of %s, %s", d.Key, s.AutoFoe, StrikeAutoHealthy, StrikeAutoWounded)
 	}
 	return nil
 }
@@ -543,10 +626,10 @@ func validateTechniqueDamage(d *TechniqueDefinition, damage bool) error {
 			return err
 		}
 	}
-	if (d.Kind == TechniqueCone) != (h.ConeDegrees > 0) || h.ConeDegrees > 360 {
+	if (d.Kind == TechniqueCone) != (h.ConeDegrees > 0) || h.ConeDegrees < 0 || h.ConeDegrees > 360 {
 		return fmt.Errorf("technique %q: damage.cone_degrees (up to 360) is required on a %s and unsupported elsewhere", d.Key, TechniqueCone)
 	}
-	if (d.Kind == TechniqueLane) != (h.WidthTiles > 0) || math.IsInf(h.WidthTiles, 0) {
+	if (d.Kind == TechniqueLane) != (h.WidthTiles > 0) || h.WidthTiles < 0 || math.IsInf(h.WidthTiles, 0) || math.IsNaN(h.WidthTiles) {
 		return fmt.Errorf("technique %q: damage.width_tiles is required on a %s and unsupported elsewhere", d.Key, TechniqueLane)
 	}
 	return nil
@@ -612,6 +695,18 @@ func Lore() *LoreConfig {
 	}
 	return GlobalTechniques.Lore
 }
+
+// Strikes is what every strike shares.
+func Strikes() StrikesConfig {
+	if GlobalTechniques == nil {
+		return StrikesConfig{}
+	}
+	return GlobalTechniques.Strikes
+}
+
+// WholeTiles: v is a finite, non-negative whole number of tiles (user rule:
+// tile radii and reaches never take fractions).
+func WholeTiles(v float64) bool { return v >= 0 && !math.IsInf(v, 0) && v == math.Trunc(v) }
 
 func Technique(key string) *TechniqueDefinition {
 	if GlobalTechniques != nil {
@@ -685,6 +780,15 @@ func PersonalReuseSeconds(id string) int {
 	}
 	if d, ok := GetSpellDefinition(id); ok {
 		return d.ReuseSeconds
+	}
+	return 0
+}
+
+// AutoCooldownSeconds is the lock technique key's on-action AUTO holds after
+// it fired; 0 for none.
+func AutoCooldownSeconds(key string) int {
+	if d := Technique(key); d != nil {
+		return d.AutoCooldownSeconds
 	}
 	return 0
 }

@@ -2545,13 +2545,13 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 		r.reserveStandeeBuffers()
 	}
 	_, _ = r.ensureFloorShader()
-	_ = compileShader(&r.hoverHalo.shader, "hover_halo.kage")
-	_ = compileShader(&r.goldSpriteShader, "gold_sprite.kage")
+	_ = r.ensureHoverHaloShader()
+	_ = r.ensureGoldSpriteShader()
 	_, _ = r.ensureAuraCurtainShader()
 	_ = r.ensureWeaponMaterialShaders()
 	_, _ = statusGlyphProgram()
 	_ = r.ensureWorldMaterial()
-	_ = compileShader(&r.actorSpell.shader, "actor_spell.kage")
+	_ = r.ensureActorSpellShader()
 	_, _ = r.game.ensureSkyShader()
 	p.stats.uploadImages = len(p.uploads)
 	if !r.auraCurtainWarmed || !r.weaponMaterialWarmed || !r.statusGlyphsWarmed || !r.worldMesh.warmed || p.shaderStickerMips != nil && p.shaderCoreMips != nil {

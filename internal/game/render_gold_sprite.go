@@ -121,13 +121,17 @@ type goldSprite struct {
 	mirrored bool
 }
 
+func (r *Renderer) ensureGoldSpriteShader() error {
+	return compileShader(&r.goldSpriteShader, "gold_sprite.kage")
+}
+
 // goldSpriteFrame returns src as gold for the paths that draw a plain image
 // (flat billboards, UI portraits): each source frame is shaded once per
 // strength and side, with the gleam at phase zero, and evicted with its
 // source. A frame the caller draws mirrored is shaded lit from its right, so
 // the light stays on the left.
 func (r *Renderer) goldSpriteFrame(src *ebiten.Image, strength float32, mirrored bool) *ebiten.Image {
-	if src == nil || strength <= 0 || compileShader(&r.goldSpriteShader, "gold_sprite.kage") != nil {
+	if src == nil || strength <= 0 || r.ensureGoldSpriteShader() != nil {
 		return src
 	}
 	for _, cached := range r.goldSprites[src] {

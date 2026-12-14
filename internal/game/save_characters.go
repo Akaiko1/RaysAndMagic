@@ -195,16 +195,10 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	// Older saves kept the autocast budget as frames, in the spell or rare-class state.
 	m.AutocastCD = restoreClock(cs.AutocastCD, max(cs.AutocastFrames, m.SpellState.LegacyAutoFrames, m.RareClass.AutoFrames))
 	m.SpellState.LegacyAutoFrames, m.RareClass.AutoFrames = 0, 0
-	for id, c := range m.SpellState.Reuse {
-		seconds := config.PersonalReuseSeconds(id)
-		if seconds <= 0 || !c.Active() {
-			delete(m.SpellState.Reuse, id)
-			continue
-		}
-		if c.Frames > seconds*tps { // a lockout never outlasts the authored reuse
-			m.SpellState.ArmReuse(id, seconds, tps)
-		}
-	}
+	// A lockout never outlasts its authored length, tuned since the save.
+	m.SpellState.Reuse.Fit(config.PersonalReuseSeconds, tps)
+	m.RareClass.AutoLocks.Fit(config.AutoCooldownSeconds, tps)
+	m.RareClass.RefundLock.Fit(config.Strikes().RefundLockSeconds, tps)
 	// Old saves represented one charged attack by a timer. Preserve that one
 	// attack as a permanent charge; newer counts never inherit an expiry.
 	if m.RareClass.FlowCharges == 0 && m.RareClass.FlowFrames > 0 {

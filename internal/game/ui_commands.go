@@ -267,6 +267,15 @@ func (ui *UISystem) beginDisplayedInput() {
 		d.actors = append(d.actors, ui.game.party.Members...)
 		d.actors = append(d.actors, ui.game.party.Reserve...)
 	}
+	// First command: a right click anywhere dismisses a target picker.
+	layer := ui.topModalLayer()
+	if cancel := ui.game.pickerCancel(layer); cancel != nil {
+		ui.registerDisplayedModalMouse(func(ih *InputHandler) {
+			if ih.game.consumeRightClickMatching(func(queuedClick) bool { return true }) {
+				cancel()
+			}
+		}, layer)
+	}
 }
 
 func (ui *UISystem) endDisplayedInput() {

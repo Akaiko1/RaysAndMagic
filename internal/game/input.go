@@ -180,11 +180,7 @@ func (ih *InputHandler) topModalLayer() modalLayerID {
 	if ih == nil || ih.game == nil {
 		return modalLayerNone
 	}
-	stackSplitOpen := false
-	if gl := ih.game.gameLoop; gl != nil && gl.ui != nil {
-		stackSplitOpen = gl.ui.stackSplitPicker.open
-	}
-	return topModalLayerFor(ih.game, stackSplitOpen)
+	return ih.game.topModalLayer()
 }
 
 // handleTopModalInput dispatches only to the layer that Draw places on top.
@@ -192,7 +188,20 @@ func (ih *InputHandler) topModalLayer() modalLayerID {
 // keyboard actions. Mouse actions already ran through displayed commands.
 func (ih *InputHandler) handleTopModalInput() bool {
 	g := ih.game
-	switch ih.topModalLayer() {
+	layer := ih.topModalLayer()
+	// A target picker: clicks (a right click cancels) resolve in the
+	// displayed dispatcher; ESC is consumed HERE. A draw-side IsKeyPressed
+	// poll would miss a press-and-release that falls entirely between two
+	// Draws when Ebiten runs Updates back to back.
+	if cancel := g.pickerCancel(layer); cancel != nil {
+		if ih.keys.Consume(ebiten.KeyEscape) {
+			cancel()
+		} else if layer == modalLayerTownPortal && g.beaconPicker {
+			ih.handleBeaconInput()
+		}
+		return true
+	}
+	switch layer {
 	case modalLayerNone:
 		return false
 	case modalLayerGameOver:
@@ -247,23 +256,6 @@ func (ih *InputHandler) handleTopModalInput() bool {
 	case modalLayerStat:
 		if ih.keys.Consume(ebiten.KeyEscape) {
 			g.statPopupOpen = false
-		}
-	case modalLayerRevival:
-		// Picker clicks resolve in the displayed dispatcher; ESC is consumed HERE.
-		// A draw-side IsKeyPressed poll would miss a press-and-release that falls
-		// entirely between two Draws when Ebiten runs Updates back to back.
-		if ih.keys.Consume(ebiten.KeyEscape) {
-			g.cancelRevivalPicker()
-		}
-	case modalLayerHeal:
-		if ih.keys.Consume(ebiten.KeyEscape) {
-			g.cancelHealPicker()
-		}
-	case modalLayerTownPortal:
-		if ih.keys.Consume(ebiten.KeyEscape) {
-			g.cancelTownPortalPicker()
-		} else if g.beaconPicker {
-			ih.handleBeaconInput()
 		}
 	case modalLayerPromotion:
 		// Not cancellable: the quest/phylactery already committed the promotion
@@ -404,7 +396,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.selectedSchool = 0
 	g.selectedSpell = 0
 	g.actionInputStagger = 0
-	g.tabbedMenuInputCooldown = 0
+	g.panelInputCooldown = 0
 	g.collapsedSpellSchools = make(map[character.MagicSchoolID]bool)
 	g.buffStatuses = make(map[string]*BuffStatus)
 	g.bookClicks.reset()
@@ -955,7 +947,7 @@ func (ih *InputHandler) handleCombatInput() {
 	// SAME tap that killed a mob can't immediately grab the bag it dropped
 	// (release + press again to pick up).
 	if ih.game.spacePickupWanted(spaceJust, ih.spaceHoldFrames) && !ih.spacePressActed && ih.game.actionInputStagger == 0 {
-		if ih.game.tryPickupNearestGroundContainer(ih.game.groundContainerPickupRange()) {
+		if ih.game.tryPickupNearestGroundContainer(InteractionDistance) {
 			ih.game.actionInputStagger = ih.game.inputStaggerFrames()
 			return
 		}
@@ -1055,43 +1047,37 @@ func (ih *InputHandler) performRTCombatAction(kind rtActionKind, freshCast bool)
 
 	switch kind {
 	case rtActWeapon:
-		if ih.game.combat.EquipmentMeleeAttack() {
-			ih.commitRTWeaponAttack(rtActWeapon, sel)
-		} else {
-			// No weapon after all (capability raced an unequip): pass the turn
-			// on without a cooldown so a held key doesn't stick here.
-			ih.game.advanceRTActor(rtActWeapon)
-		}
+		ih.commitRTActionResult(rtActWeapon, sel, ih.game.combat.heroWeaponAttack())
 	case rtActSmart:
 		if _, used := ih.game.useSlottedRareAction(ih.game.selectedChar, rtActSmart, false); used {
 			ih.game.advanceRTActor(rtActSmart)
 			return true
 		}
 		if sel.RTCooldown > 0 && sel.AnyWeaponHandReady() {
-			if ih.game.combat.EquipmentMeleeAttack() {
-				ih.commitRTWeaponAttack(rtActSmart, sel)
-			} else {
-				ih.game.advanceRTActor(rtActSmart)
-			}
+			ih.commitRTActionResult(rtActSmart, sel, ih.game.combat.heroWeaponAttack())
 			break
 		}
-		action := ih.game.combat.SmartAttack()
-		switch {
-		case action.Swing():
-			ih.commitRTWeaponAttack(rtActSmart, sel)
-		case action.Acted:
-			ih.commitRTAction(rtActSmart, action.Recovery)
-		default:
-			// Nothing this hero could do (no weapon, no castable spell, no one
-			// to heal): hand the selection on instead of looping on them.
-			ih.game.advanceRTActor(rtActSmart)
-		}
+		ih.commitRTActionResult(rtActSmart, sel, ih.game.combat.SmartAttack())
 	case rtActSlotted:
 		ih.useSlottedAction(sel)
 	case rtActHeal:
 		ih.castBestHeal(sel)
 	}
 	return true
+}
+
+// commitRTActionResult books what an action key did in RT. Nothing done (no
+// weapon after all, no castable spell, no one to heal) or a strike that
+// booked itself hands the selection on, so a held key doesn't stick here.
+func (ih *InputHandler) commitRTActionResult(kind rtActionKind, sel *character.MMCharacter, action smartAction) {
+	switch {
+	case action.Swing():
+		ih.commitRTWeaponAttack(kind, sel)
+	case action.Cast():
+		ih.commitRTAction(kind, action.Recovery)
+	default:
+		ih.game.advanceRTActor(kind)
+	}
 }
 
 // commitRTAction puts the just-acted character on cooldown, applies the short
@@ -1110,20 +1096,26 @@ func (ih *InputHandler) commitRTAction(kind rtActionKind, cooldownFrames int) {
 // cooldown starts - the other keeps counting down independently. Everyone
 // else always swings (and cools down) the main hand, same as before.
 func (ih *InputHandler) commitRTWeaponAttack(kind rtActionKind, sel *character.MMCharacter) {
-	spendQuickDraw(sel, ih.game.combat.bookWeaponSwing(sel))
+	ih.game.bookWeaponAction(ih.game.combat.findCharacterIndex(sel), ih.game.combat.attackSlotFor(sel), false)
 	ih.game.actionInputStagger = ih.game.rtActionStaggerFrames()
 	ih.game.advanceRTActor(kind)
 }
 
 // announceCastShortfall explains a refused explicit cast (F) for the member
-// the player had selected: not enough SP for the slotted spell/trap, at the
-// live cost the cast pays (slottedSPCost).
+// the player had selected: the slotted technique's refusal, or not enough SP
+// for the slotted spell/trap, at the live cost the cast pays (slottedSPCost).
 func (ih *InputHandler) announceCastShortfall(idx int) {
 	if idx < 0 || idx >= len(ih.game.party.Members) {
 		return
 	}
 	m := ih.game.party.Members[idx]
 	if m == nil || !m.CanAct() {
+		return
+	}
+	if key, ok := ih.game.slottedTechnique(idx); ok {
+		if reason := ih.game.techniqueRefusal(idx, key); reason != "" {
+			ih.game.AddCombatMessage(reason)
+		}
 		return
 	}
 	slot, ok := m.Equipment[items.SlotQuickAction]
@@ -1220,7 +1212,7 @@ func (ih *InputHandler) handleUIInput() {
 	// N opens the world map, which closes from its own modal layer.
 	menuCooldown := ih.game.actionInputStagger
 	if ih.game.menuOpen {
-		menuCooldown = ih.game.tabbedMenuInputCooldown
+		menuCooldown = ih.game.panelInputCooldown
 	}
 	if ih.keys.Consume(ebiten.KeyM) && menuCooldown == 0 {
 		ih.toggleTabbedMenu(TabSpellbook)
@@ -1524,8 +1516,7 @@ func (ih *InputHandler) handleWorldMouseInput() {
 	// first claim - they're small and usually in front of whoever dropped them.
 	if ih.game.worldClickAllowed() {
 		if clickX, clickY, ok := ih.game.leftClickPosition(); ok {
-			pickupRange := ih.game.groundContainerPickupRange()
-			if idx := ih.game.findGroundContainerIndexAtScreen(clickX, clickY, pickupRange); idx >= 0 {
+			if idx := ih.game.findGroundContainerIndexAtScreen(clickX, clickY, InteractionDistance); idx >= 0 {
 				ih.game.consumeLeftClick()
 				ih.blockMouseAttackUntilRelease()
 				ih.game.pickupGroundContainerAt(idx)
@@ -1594,11 +1585,7 @@ func (g *MMGame) worldClickAllowed() bool {
 	if g.loadingStall() {
 		return false
 	}
-	stackSplitOpen := false
-	if g.gameLoop != nil && g.gameLoop.ui != nil {
-		stackSplitOpen = g.gameLoop.ui.stackSplitPicker.open
-	}
-	return !g.menuOpen && topModalLayerFor(g, stackSplitOpen) == modalLayerNone
+	return !g.gameplayPausedByOverlay()
 }
 
 // partyMemberAt is the party member whose card is at (mouseX, mouseY), -1 off
@@ -1684,12 +1671,12 @@ func (g *MMGame) showMenuTab(tab MenuTab) {
 // openTabbedMenu opens the tabbed menu with the specified tab
 func (ih *InputHandler) openTabbedMenu(tab MenuTab) {
 	ih.game.showMenuTab(tab)
-	ih.game.tabbedMenuInputCooldown = ih.game.inputStaggerFrames()
+	ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 }
 
 // handleTabbedMenuInput processes input when the tabbed menu is open
 func (ih *InputHandler) handleTabbedMenuInput() {
-	if ih.game.tabbedMenuInputCooldown > 0 {
+	if ih.game.panelInputCooldown > 0 {
 		return
 	}
 
@@ -1704,7 +1691,7 @@ func (ih *InputHandler) handleTabbedMenuInput() {
 	// click, including for a dead or eradicated member whose inventory is open.
 	for idx, key := range [...]ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4} {
 		if ih.keyHeld(key) && ih.game.selectPartyMemberManually(idx) {
-			ih.game.tabbedMenuInputCooldown = ih.game.inputStaggerFrames()
+			ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 		}
 	}
 
@@ -1754,7 +1741,7 @@ func (ih *InputHandler) handleSpellbookNavigation() {
 		if ih.useSelectedBookEntryFromHub() {
 			g.actionInputStagger = g.inputStaggerFrames()
 		} else {
-			g.tabbedMenuInputCooldown = g.inputStaggerFrames()
+			g.panelInputCooldown = g.inputStaggerFrames()
 		}
 	}
 }
@@ -1875,17 +1862,17 @@ func (ih *InputHandler) handleDialogInput() {
 	// skillTrainerPopup flag and peels off the popup before the dialog).
 
 	// Navigate characters with Left/Right arrows
-	if ih.keyHeld(ebiten.KeyLeft) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyLeft) && ih.game.panelInputCooldown == 0 {
 		if ih.game.selectedCharIdx > 0 {
 			ih.game.selectedCharIdx--
 		}
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
-	if ih.keyHeld(ebiten.KeyRight) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyRight) && ih.game.panelInputCooldown == 0 {
 		if ih.game.selectedCharIdx < len(ih.game.party.Members)-1 {
 			ih.game.selectedCharIdx++
 		}
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
 
 	// Handle different NPC capabilities
@@ -2394,7 +2381,7 @@ func (ih *InputHandler) handleTurnBasedInput() {
 	case ih.keys.Consume(ebiten.KeyR): // melee/ranged weapon attack
 		kind = rtActWeapon
 	case ih.keys.Consume(ebiten.KeySpace): // smart attack
-		if ih.game.tryPickupNearestGroundContainer(ih.game.groundContainerPickupRange()) {
+		if ih.game.tryPickupNearestGroundContainer(InteractionDistance) {
 			return
 		}
 		if ih.tryFocusedNPCInteraction() {
@@ -2434,9 +2421,7 @@ func (ih *InputHandler) handleTurnBasedInput() {
 	}
 	switch kind {
 	case rtActWeapon:
-		if ih.game.combat.EquipmentMeleeAttack() {
-			ih.game.commitWeaponAction()
-		}
+		ih.game.commitTBActionResult(ih.game.combat.heroWeaponAttack())
 		ih.game.actionInputStagger = ih.actionCooldown()
 	case rtActSmart:
 		ih.performTurnBasedSmartAttack()
@@ -2617,21 +2602,21 @@ func (ih *InputHandler) handleSpellTraderInput() {
 
 	spellKeys := npcSpellKeys(ih.game.dialogNPC)
 
-	if ih.keyHeld(ebiten.KeyUp) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyUp) && ih.game.panelInputCooldown == 0 {
 		ih.navigateSpellSelectionUp(spellKeys)
 		ih.syncSpellTraderPageToSelection(spellKeys)
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
-	if ih.keyHeld(ebiten.KeyDown) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyDown) && ih.game.panelInputCooldown == 0 {
 		ih.navigateSpellSelectionDown(spellKeys)
 		ih.syncSpellTraderPageToSelection(spellKeys)
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
 
 	// Purchase spell with Enter
-	if ih.keyHeld(ebiten.KeyEnter) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyEnter) && ih.game.panelInputCooldown == 0 {
 		ih.purchaseSelectedSpell()
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
 }
 
@@ -2648,27 +2633,27 @@ func (ih *InputHandler) handleSkillTrainerInput() {
 		ih.game.dialogSelectedSpell = len(options) - 1
 	}
 
-	if ih.keys.Consume(ebiten.KeyUp) && ih.game.actionInputStagger == 0 {
+	if ih.keys.Consume(ebiten.KeyUp) && ih.game.panelInputCooldown == 0 {
 		if ih.game.dialogSelectedSpell > 0 {
 			ih.game.dialogSelectedSpell--
 		} else {
 			ih.game.dialogSelectedSpell = len(options) - 1
 		}
 		ih.syncSkillTrainerPageToSelection()
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
-	if ih.keys.Consume(ebiten.KeyDown) && ih.game.actionInputStagger == 0 {
+	if ih.keys.Consume(ebiten.KeyDown) && ih.game.panelInputCooldown == 0 {
 		if ih.game.dialogSelectedSpell < len(options)-1 {
 			ih.game.dialogSelectedSpell++
 		} else {
 			ih.game.dialogSelectedSpell = 0
 		}
 		ih.syncSkillTrainerPageToSelection()
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
-	if ih.keys.Consume(ebiten.KeyEnter) && ih.game.actionInputStagger == 0 {
+	if ih.keys.Consume(ebiten.KeyEnter) && ih.game.panelInputCooldown == 0 {
 		ih.purchaseSelectedTraining()
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
 }
 
@@ -2727,17 +2712,17 @@ func (ih *InputHandler) handleEncounterInput() {
 	}
 
 	// Navigate choices with Up/Down arrows
-	if ih.keyHeld(ebiten.KeyUp) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyUp) && ih.game.panelInputCooldown == 0 {
 		if ih.game.selectedChoice > 0 {
 			ih.game.selectedChoice--
 		}
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
-	if ih.keyHeld(ebiten.KeyDown) && ih.game.actionInputStagger == 0 {
+	if ih.keyHeld(ebiten.KeyDown) && ih.game.panelInputCooldown == 0 {
 		if ih.game.selectedChoice < len(choices)-1 {
 			ih.game.selectedChoice++
 		}
-		ih.game.actionInputStagger = ih.game.inputStaggerFrames()
+		ih.game.panelInputCooldown = ih.game.inputStaggerFrames()
 	}
 
 	// Select with Enter or a number key (1-9). Edge-triggered: executing a
@@ -3276,6 +3261,8 @@ func (ih *InputHandler) performPendingRepeat() {
 	if kind == rtActNone || ih.game.turnBasedMode || ih.game.gameplayPausedByOverlay() || (ih.isRunning() && !ih.game.partyFireWhileRunning()) {
 		return
 	}
+	ih.game.heldActionRepeat = true
+	defer func() { ih.game.heldActionRepeat = false }()
 	if ih.performRTCombatAction(kind, false) && kind == rtActSmart {
 		ih.spacePressActed = true
 	}

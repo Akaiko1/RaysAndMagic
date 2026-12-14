@@ -5,6 +5,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 	monsterPkg "ugataima/internal/monster"
 )
 
@@ -125,7 +126,7 @@ func (g *MMGame) updateWakeUpCalls() {
 		state := &ch.Clockwork.WakeUp
 		if state.Watching() || (!inFight && rested) {
 			switch {
-			case d != nil && ch.HitPoints*100 >= ch.MaxHitPoints*d.CardWakeUpHPPct:
+			case d != nil && mathutil.PercentCmp(ch.HitPoints, ch.MaxHitPoints, d.CardWakeUpHPPct) >= 0:
 				*state = character.WakeUpArmed
 			case !inFight:
 				*state = character.WakeUpIdle
@@ -167,7 +168,7 @@ func (cs *CombatSystem) stormReversal(source *monsterPkg.Monster3D, target *char
 	}
 	full := cs.mitigateCharacterParts(hit.Parts, hit.DamageType, target, hit.IgnoresArmor, hit.ArmorPiercePct, pierce).Total()
 	// A dodge never spends the shell, the chain or Celestial Armor.
-	amount := max(0, cs.previewHeroHitDamage(source, target, full)-cs.previewHeroHitDamage(source, target, grazed))
+	amount := max(0, cs.previewHeroHitDamage(source, target, full, true)-cs.previewHeroHitDamage(source, target, grazed, true))
 	amount = amount * d.CardStormReversalPct / 100
 	if amount <= 0 {
 		return

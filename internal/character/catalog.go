@@ -99,6 +99,22 @@ func (c CharacterClass) String() string {
 	return classIdentity[c].name
 }
 
+// BonusActionCapText says how many party bonus actions one hero takes in a
+// turn-based round: the tempo default and every class with its own cap.
+func BonusActionCapText() string {
+	text := uitext.Text("tempo.bonus_cap", config.Balance().Tempo.BonusActionsPerHero)
+	var classes []string
+	for _, id := range classIdentity {
+		if stats, ok := config.GlobalConfig.Characters.Classes[id.key]; ok && stats.BonusActionsPerRound > 0 {
+			classes = append(classes, uitext.Text("tempo.bonus_cap_class", id.name, stats.BonusActionCap()))
+		}
+	}
+	if len(classes) == 0 {
+		return text
+	}
+	return uitext.Text("tempo.bonus_cap_except", text, strings.Join(classes, ", "))
+}
+
 // ClassFromKey resolves a lowercase class key (knight/paladin/...) to its
 // CharacterClass. Returns false for an unknown key.
 func ClassFromKey(key string) (CharacterClass, bool) {
@@ -129,7 +145,7 @@ func StatDescription(stat string) string {
 		return uitext.Text("stat.accuracy", config.Skills().Trapper.StatScalingDivisor)
 	case "speed":
 		return uitext.Text("stat.speed",
-			config.Balance().Tempo.SpeedBonusActionThresholds[0], config.Balance().Tempo.SpeedBonusActionThresholds[1])
+			config.Balance().Tempo.SpeedBonusActionThresholds[0], config.Balance().Tempo.SpeedBonusActionThresholds[1], BonusActionCapText())
 	case "luck":
 		return uitext.Text("stat.luck")
 	default:

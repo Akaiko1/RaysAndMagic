@@ -260,6 +260,10 @@ func fillHoverDepthGaps(p *hoverHaloPass) bool {
 	return true
 }
 
+func (r *Renderer) ensureHoverHaloShader() error {
+	return compileShader(&r.hoverHalo.shader, "hover_halo.kage")
+}
+
 // drawHoverHalo rims a token already on screen with cfg's glow. owner names
 // the token: the parts of one token drawn apart (a facade's segments) share the
 // mask and blur the first of them prepares this frame. drawMask repeats the
@@ -270,7 +274,7 @@ func (r *Renderer) drawHoverHalo(screen *ebiten.Image, cfg config.HoverHaloConfi
 		return
 	}
 	halo := &r.hoverHalo
-	if compileShader(&halo.shader, "hover_halo.kage") != nil {
+	if r.ensureHoverHaloShader() != nil {
 		return
 	}
 	bounds := screen.Bounds()

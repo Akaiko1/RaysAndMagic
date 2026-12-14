@@ -157,7 +157,21 @@ func (g *MMGame) resolvePickerQuickSource(itemIdx int, consumed bool) {
 	g.pickerQuickChar, g.pickerQuickSlot = -1, -1
 }
 
-// Picker cancellation helpers: the ONE body shared by the ESC edge (HandleInput)
+// pickerCancel dismisses the target picker of layer, on Escape or a right
+// click; nil for a layer that is no picker.
+func (g *MMGame) pickerCancel(layer modalLayerID) func() {
+	switch layer {
+	case modalLayerRevival:
+		return g.cancelRevivalPicker
+	case modalLayerHeal:
+		return g.cancelHealPicker
+	case modalLayerTownPortal:
+		return g.cancelTownPortalPicker
+	}
+	return nil
+}
+
+// Picker cancellation helpers: the ONE body shared by Escape, a right click
 // and the popup's close button, so the potion-source bookkeeping cannot drift.
 // The promotion picker has no cancel path by design (the promotion is already
 // committed when it opens).

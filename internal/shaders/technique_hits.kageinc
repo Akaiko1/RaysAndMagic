@@ -1,3 +1,5 @@
+//include premul_over.kageinc
+
 // Four hooked talons bite in sequence; the bright leading hook outruns
 // the hot gouge, then the curves cool and separate into flecks.
 func pounceClaws(p vec2, t, aa float) vec4 {
@@ -93,10 +95,6 @@ func loreWard(p vec2,t,aa float) vec4 {
 	return vec4(min(rgb,vec3(1))*a,a)
 }
 
-func overInk(a,b vec4) vec4 {
-	return a+(1-a.a)*b
-}
-
 func moonCut(q vec2,t,curve float, hue vec3,aa float) vec4 {
 	// The lap of silk curls away from the leading edge.
 	u:=q.x*.5+.5
@@ -136,7 +134,7 @@ func severCord(p vec2,t,aa float) vec4 {
 	rgb=mix(rgb,vec3(1,.70,.16)*(1-smoothstep(.0,.14,abs(y))*.68),1-smoothstep(.009,.019,band))
 	cord:=vec4(rgb*a,a)
 	cut:=moonCut(vec2(p.x,p.y*.53-.26*p.x),t,.095,vec3(.98,.27,.051),aa)
-	return overInk(cut,cord)
+	return overPremul(cut,cord)
 }
 
 // A faceted ruby takes the blow at its crown. Its individual wedges
@@ -161,7 +159,7 @@ func breakRuby(p vec2,t,aa float) vec4 {
 	core:=exp(-length(q)*7)*heat*3
 	impact:=vec4(min(rgb,vec3(1))*facets,facets)
 	glow:=vec4(1,.89,.36,1)*min(1,core)
-	return overInk(glow,impact)
+	return overPremul(glow,impact)
 }
 
 // A folded mantle splits apart along the rising incision.
@@ -177,7 +175,7 @@ func ambushVeil(p vec2,t,aa float) vec4 {
 	color+=vec3(.82,.24,.79)*exp(-abs(edge)*14)
 	veil:=vec4(min(color,vec3(1))*mask,mask)
 	blade:=moonCut(q,t,.18,vec3(.72,.51,1),aa)
-	return overInk(blade,veil)
+	return overPremul(blade,veil)
 }
 
 func knifeImpact(p vec2,t,style,aa float) vec4 {
@@ -187,10 +185,10 @@ func knifeImpact(p vec2,t,style,aa float) vec4 {
 		q:=vec2(.67*p.x-.74*p.y,.74*p.x+.67*p.y)
 		ghost:=moonCut(q,t*1.13,-.21,vec3(.46,.09,.92),aa)
 		answer:=moonCut(vec2(-q.y,q.x),(t-.19)*1.24,.17,vec3(.48,.81,1),aa)
-		return overInk(answer,ghost)
+		return overPremul(answer,ghost)
 	}
 	fall:=moonCut(vec2(p.y,p.x),t*1.48,.045,vec3(1,.42,.074),aa)
-	return overInk(fall,breakRuby(p,t,aa))
+	return overPremul(fall,breakRuby(p,t,aa))
 }
 
 func techniqueHit(p vec2,t,style,seed,headroom float) vec4 {

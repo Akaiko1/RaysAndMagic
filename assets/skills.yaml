@@ -235,27 +235,25 @@ second_wind:
   # SP an ordinary direct hit returns (a strike pays nothing), up to max SP.
   sp: [1, 1, 2, 2]
   # Grandmaster (Paid in Blood): a strike's direct kill returns the SP paid
-  # for it, at most once per this many seconds (whole 3 s rounds), on the
-  # refund lock Deathblow's kill refund also arms.
-  grandmaster_refund_lock_seconds: 3
+  # for it, on the refund lock Deathblow's kill refund shares
+  # (techniques.yaml strikes.refund_lock_seconds).
 
 # The Sage's class masteries beside Fieldcraft.
 fieldcraft:
   # Grandmaster (Open Lecture): Field Study gives every other living hero this
-  # many Marginalia charges on the studied foe.
+  # many Marginalia charges on the foes she studies.
   grandmaster_lecture_charges: 1
 
 bestiary:
   # Effective Intellect for every two Monster Lore pages known (starting
   # sketches count), total rounded down. Grandmaster (Comparative Anatomy):
-  # on the studied foe, an elemental page strikes in the least resisted
+  # on a foe she studies, an elemental page strikes in the least resisted
   # element of the damaging pages known; ties and immunity keep its own.
   intellect_per_two_pages: [2, 3, 4, 5]
 
 read_the_signs:
-  # The studied foe's actions on the party deal this share less normal
-  # damage while its student can act; under a Prediction the stronger cut
-  # applies.
+  # Every foe she studies deals this share less normal damage to the party
+  # while she can act; under a Prediction the stronger cut applies.
   damage_cut_pct: [5, 8, 11, 14]
   # Grandmaster (Forewarning): its direct hits land poison, ignite, stun,
   # dispel and armor melt on heroes at this share of their chance.
@@ -264,6 +262,7 @@ read_the_signs:
 field_ink:
   weapon: staff
   # Normal damage a staff attack adds: this share of effective Intellect,
-  # rounded down. Grandmaster (Quick Sketch): with no study, a direct staff
-  # hit on a surviving foe in Field Study's reach studies it for free.
+  # rounded down. Grandmaster (Quick Sketch): a direct staff hit on a
+  # surviving foe in Field Study's reach she does not study yet studies it
+  # for free.
   intellect_pct: [15, 25, 35, 45]

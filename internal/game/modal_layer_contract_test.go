@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/game/keytracker"
 	"ugataima/internal/graphics"
 	"ugataima/internal/items"
+	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/stash"
 	"ugataima/internal/storage"
 
@@ -20,49 +22,50 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 		name string
 		want modalLayerID
 		set  func(*MMGame, *UISystem)
-		// pauses is the world-clock answer for this layer. Same table as the
-		// identity on purpose: the completeness check below then forces every new
-		// layer to declare BOTH, which is what the victory screen was missing -
-		// it was drawn, routed input, and left monsters walking behind it.
-		pauses bool
+		// covers is whether the layer hides the scene; every layer stops the
+		// world clock. Same table as the identity on purpose: the completeness
+		// check below then forces every new layer to declare BOTH, which is what
+		// the victory screen was missing - it was drawn, routed input, and left
+		// monsters walking behind it.
+		covers bool
 	}{
-		{name: "none", want: modalLayerNone, set: func(*MMGame, *UISystem) {}, pauses: false},
-		{name: "game over", want: modalLayerGameOver, set: func(g *MMGame, _ *UISystem) { g.gameOver = true }, pauses: true},
-		{name: "main menu", want: modalLayerMainMenu, set: func(g *MMGame, _ *UISystem) { g.mainMenuOpen = true }, pauses: true},
+		{name: "none", want: modalLayerNone, set: func(*MMGame, *UISystem) {}, covers: false},
+		{name: "game over", want: modalLayerGameOver, set: func(g *MMGame, _ *UISystem) { g.gameOver = true }, covers: true},
+		{name: "main menu", want: modalLayerMainMenu, set: func(g *MMGame, _ *UISystem) { g.mainMenuOpen = true }, covers: true},
 		{name: "save rename", want: modalLayerSaveRename, set: func(g *MMGame, _ *UISystem) {
 			g.mainMenuOpen = true
 			g.saveRenameOpen = true
-		}, pauses: true},
-		{name: "dialog", want: modalLayerDialog, set: func(g *MMGame, _ *UISystem) { g.dialogActive = true }, pauses: false},
+		}, covers: true},
+		{name: "dialog", want: modalLayerDialog, set: func(g *MMGame, _ *UISystem) { g.dialogActive = true }, covers: false},
 		{name: "skill trainer", want: modalLayerSkillTrainer, set: func(g *MMGame, _ *UISystem) {
 			g.dialogActive = true
 			g.skillTrainerPopup = true
-		}, pauses: false},
-		{name: "map", want: modalLayerMap, set: func(g *MMGame, _ *UISystem) { g.mapOverlayOpen = true }, pauses: true},
-		{name: "combat log", want: modalLayerCombatLog, set: func(g *MMGame, _ *UISystem) { g.combatLogOpen = true }, pauses: true},
-		{name: "victory", want: modalLayerVictory, set: func(g *MMGame, _ *UISystem) { g.gameVictory = true }, pauses: true},
-		{name: "high scores", want: modalLayerHighScores, set: func(g *MMGame, _ *UISystem) { g.showHighScores = true }, pauses: true},
-		{name: "stat", want: modalLayerStat, set: func(g *MMGame, _ *UISystem) { g.statPopupOpen = true }, pauses: true},
-		{name: "revival", want: modalLayerRevival, set: func(g *MMGame, _ *UISystem) { g.revivalPickerOpen = true }, pauses: true},
-		{name: "heal", want: modalLayerHeal, set: func(g *MMGame, _ *UISystem) { g.healPickerOpen = true }, pauses: true},
-		{name: "town portal", want: modalLayerTownPortal, set: func(g *MMGame, _ *UISystem) { g.townPortalPickerOpen = true }, pauses: true},
-		{name: "promotion", want: modalLayerPromotion, set: func(g *MMGame, _ *UISystem) { g.promotionPickerOpen = true }, pauses: true},
-		{name: "roster", want: modalLayerRoster, set: func(g *MMGame, _ *UISystem) { g.rosterScreenOpen = true }, pauses: true},
-		{name: "stash", want: modalLayerStash, set: func(g *MMGame, _ *UISystem) { g.stashScreenOpen = true }, pauses: true},
-		{name: "collection", want: modalLayerCollection, set: func(g *MMGame, _ *UISystem) { g.collectionScreenOpen = true }, pauses: true},
+		}, covers: false},
+		{name: "map", want: modalLayerMap, set: func(g *MMGame, _ *UISystem) { g.mapOverlayOpen = true }, covers: true},
+		{name: "combat log", want: modalLayerCombatLog, set: func(g *MMGame, _ *UISystem) { g.combatLogOpen = true }, covers: true},
+		{name: "victory", want: modalLayerVictory, set: func(g *MMGame, _ *UISystem) { g.gameVictory = true }, covers: true},
+		{name: "high scores", want: modalLayerHighScores, set: func(g *MMGame, _ *UISystem) { g.showHighScores = true }, covers: true},
+		{name: "stat", want: modalLayerStat, set: func(g *MMGame, _ *UISystem) { g.statPopupOpen = true }, covers: true},
+		{name: "revival", want: modalLayerRevival, set: func(g *MMGame, _ *UISystem) { g.revivalPickerOpen = true }, covers: true},
+		{name: "heal", want: modalLayerHeal, set: func(g *MMGame, _ *UISystem) { g.healPickerOpen = true }, covers: true},
+		{name: "town portal", want: modalLayerTownPortal, set: func(g *MMGame, _ *UISystem) { g.townPortalPickerOpen = true }, covers: true},
+		{name: "promotion", want: modalLayerPromotion, set: func(g *MMGame, _ *UISystem) { g.promotionPickerOpen = true }, covers: true},
+		{name: "roster", want: modalLayerRoster, set: func(g *MMGame, _ *UISystem) { g.rosterScreenOpen = true }, covers: true},
+		{name: "stash", want: modalLayerStash, set: func(g *MMGame, _ *UISystem) { g.stashScreenOpen = true }, covers: true},
+		{name: "collection", want: modalLayerCollection, set: func(g *MMGame, _ *UISystem) { g.collectionScreenOpen = true }, covers: true},
 		{name: "stack split", want: modalLayerStackSplit, set: func(g *MMGame, ui *UISystem) {
 			g.stashScreenOpen = true
 			ui.stackSplitPicker.open = true
-		}, pauses: true},
+		}, covers: true},
 		{name: "level choice", want: modalLayerLevelChoice, set: func(g *MMGame, _ *UISystem) {
 			g.levelUpChoiceQueue = []levelUpChoiceRequest{{}}
 			g.levelUpChoiceOpen = true
-		}, pauses: true},
-		{name: "camp", want: modalLayerCamp, set: func(g *MMGame, _ *UISystem) { g.campConfirmOpen = true }, pauses: true},
-		{name: "camp rest", want: modalLayerCampRest, set: func(g *MMGame, _ *UISystem) { g.beginCampRest(false) }, pauses: true},
+		}, covers: true},
+		{name: "camp", want: modalLayerCamp, set: func(g *MMGame, _ *UISystem) { g.campConfirmOpen = true }, covers: true},
+		{name: "camp rest", want: modalLayerCampRest, set: func(g *MMGame, _ *UISystem) { g.beginCampRest(false) }, covers: true},
 		{name: "story", want: modalLayerStory, set: func(g *MMGame, _ *UISystem) {
 			g.storyScreen = &storyPresentation{event: &StoryEventDef{ID: "x", Pages: []string{"p"}}}
-		}, pauses: true},
+		}, covers: true},
 	}
 
 	seen := make(map[modalLayerID]bool, len(tests))
@@ -74,14 +77,21 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 			if got := ui.topModalLayer(); got != tt.want {
 				t.Fatalf("top modal = %d, want %d", got, tt.want)
 			}
-			if got := tt.want.pausesWorld(); got != tt.pauses {
-				t.Fatalf("layer %d pausesWorld = %v, want %v", tt.want, got, tt.pauses)
+			pauses := tt.want != modalLayerNone
+			if got := tt.want.pausesWorld(); got != pauses {
+				t.Fatalf("layer %d pausesWorld = %v, want %v", tt.want, got, pauses)
+			}
+			if got := tt.want.coversScene(); got != tt.covers {
+				t.Fatalf("layer %d coversScene = %v, want %v", tt.want, got, tt.covers)
 			}
 			// And the pause CONTRACT the loop reads must agree - the layer table is
 			// only the rule if the one predicate derives from it.
 			g.gameLoop = &GameLoop{game: g, ui: ui}
-			if got := g.gameplayPausedByOverlay(); got != tt.pauses {
-				t.Fatalf("%s: gameplayPausedByOverlay = %v, want %v", tt.name, got, tt.pauses)
+			if got := g.gameplayPausedByOverlay(); got != pauses {
+				t.Fatalf("%s: gameplayPausedByOverlay = %v, want %v", tt.name, got, pauses)
+			}
+			if got := g.sceneCoveredByOverlay(); got != tt.covers {
+				t.Fatalf("%s: sceneCoveredByOverlay = %v, want %v", tt.name, got, tt.covers)
 			}
 			if got := g.worldClickAllowed(); got != (tt.want == modalLayerNone) {
 				t.Fatalf("world click ownership disagrees with layer %s", tt.name)
@@ -495,6 +505,62 @@ func TestPickerEscapeIsConsumedInUpdate(t *testing.T) {
 	})
 }
 
+// A right click anywhere closes every target picker, as Escape does: the
+// revival and heal pickers and a technique's foe or hero picker. A frame
+// without the click leaves each open, and the click picks no target.
+func TestPickerRightClickCancels(t *testing.T) {
+	cases := []struct {
+		name string
+		open func(g *MMGame, sage *character.MMCharacter)
+	}{
+		{"revival", func(g *MMGame, _ *character.MMCharacter) {
+			for _, m := range g.party.Members[1:3] {
+				m.HitPoints = 0
+				m.AddCondition(character.ConditionDead)
+			}
+			g.revivalPickerOpen, g.revivalPickerItemIdx = true, -1
+		}},
+		{"heal", func(g *MMGame, _ *character.MMCharacter) {
+			for _, m := range g.party.Members[1:3] {
+				m.HitPoints = 1
+			}
+			g.healPickerOpen, g.healPickerItemIdx = true, -1
+		}},
+		{"a technique's foe", func(g *MMGame, sage *character.MMCharacter) {
+			g.openTechniquePicker(sage, config.Technique("field_study"))
+		}},
+		{"a technique's hero", func(g *MMGame, sage *character.MMCharacter) {
+			g.openTechniquePicker(sage, config.Technique("marginalia"))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1280, 720)
+			g := h.g
+			g.pickerQuickChar, g.pickerQuickSlot = -1, -1
+			sage := character.CreateCharacter("Yael", character.ClassSage, g.config)
+			sage.Level, sage.SpellPoints = 10, 100
+			g.party.Members[0] = sage
+			tc.open(g, sage)
+			layer := h.ui.topModalLayer()
+			if g.pickerCancel(layer) == nil {
+				t.Fatalf("layer %v is no picker", layer)
+			}
+			h.clicks(false, 0, 0, 0) // a frame without the click
+			if h.ui.topModalLayer() != layer {
+				t.Fatal("the picker closed without the click")
+			}
+			h.clicks(true, 640, 300, 1)
+			if got := h.ui.topModalLayer(); got == layer {
+				t.Fatal("a right click left the picker open")
+			}
+			if sage.SpellPoints != 100 || g.pickedTechnique() != nil || g.identifySelecting || g.allySpellSelecting {
+				t.Fatalf("the cancel left a pick behind: SP %d", sage.SpellPoints)
+			}
+		})
+	}
+}
+
 // The identity contract's other half: for EVERY layer a few real Draw frames
 // must converge renderedModalSnapshot to the top snapshot. A layer that draws
 // without marking (or marks a state it did not draw) keeps the barrier up and
@@ -732,5 +798,57 @@ func TestAWipeClosesTheConversationAndPauses(t *testing.T) {
 	}
 	if !g.gameplayPausedByOverlay() {
 		t.Fatal("the world still runs behind Game Over")
+	}
+}
+
+// A conversation holds the world still on the real frame: a goblin beside the
+// party neither moves nor strikes and no world clock runs, while quest news over
+// the talk still plays. Without the talk the same goblin strikes.
+func TestConversationHoldsTheWorld(t *testing.T) {
+	monsterPkg.MustLoadMonsterConfig("../../assets/monsters.yaml")
+	for _, talking := range []bool{false, true} {
+		t.Run(fmt.Sprintf("talking=%v", talking), func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			g := h.g
+			ts := float64(g.config.GetTileSize())
+			goblin := spawnMonsterAtTile(g, "goblin", TileIndex(g.camera.X, ts)+1, TileIndex(g.camera.Y, ts), ts)
+			g.queueBanner(bannerQuestDone, "Quest complete - Test")
+			g.dialogActive = talking
+			x, y, frame, hp, clock := goblin.X, goblin.Y, g.frameCount, partyHPSum(g), g.dayNightFrames
+			struck := false
+			n := g.framesForSeconds(2)
+			for range n {
+				h.pointerStep()
+				struck = struck || goblin.AttackCDFrames > 0
+			}
+			if g.dialogActive != talking {
+				t.Fatal("fixture: the conversation changed by itself")
+			}
+			if !talking {
+				if !struck || g.frameCount == frame {
+					t.Fatalf("fixture: struck %v, world frames %d; want the goblin to strike a running world", struck, g.frameCount-frame)
+				}
+				return
+			}
+			if struck || goblin.X != x || goblin.Y != y || g.frameCount != frame || partyHPSum(g) != hp || g.dayNightFrames != clock {
+				t.Fatalf("the world ran under the talk: struck %v, goblin moved %v, world frames %d, party HP %d -> %d, day clock %d -> %d",
+					struck, goblin.X != x || goblin.Y != y, g.frameCount-frame, hp, partyHPSum(g), clock, g.dayNightFrames)
+			}
+			if b := g.visibleScreenBanner(); b == nil || b.kind != bannerQuestDone || b.frame != n {
+				t.Fatalf("the news over the talk is %+v; want it shown and %d frames on", b, n)
+			}
+			// A held arrow walks the party under the talk: the talk's own
+			// debounce runs while the combat stagger a Space press left waits.
+			stagger := g.inputStaggerFrames()
+			g.selectedCharIdx, g.actionInputStagger = 0, stagger
+			h.loop.inputHandler.heldKeys = heldOnly(ebiten.KeyRight)
+			for range n {
+				h.pointerStep()
+			}
+			if last := len(g.party.Members) - 1; last < 2 || g.selectedCharIdx != last || g.actionInputStagger != stagger {
+				t.Fatalf("held Right under the talk: hero %d of %d, combat stagger %d; want the last hero and a waiting %d",
+					g.selectedCharIdx, last, g.actionInputStagger, stagger)
+			}
+		})
 	}
 }

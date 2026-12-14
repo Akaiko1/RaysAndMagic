@@ -242,7 +242,7 @@ func (g *MMGame) dispatchCharacterHubWorldAction(action func() bool) bool {
 	if action() {
 		return true
 	}
-	if topModalLayerFor(g, false) == modalLayerNone {
+	if g.topModalLayer() == modalLayerNone {
 		g.menuOpen = wasOpen
 	}
 	return false

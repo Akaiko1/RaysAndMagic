@@ -4,6 +4,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 )
 
 // Automatic drinking uses the manual consumption path; it only selects a source.
@@ -24,7 +25,7 @@ func (g *MMGame) updateAutomaticConsumables() {
 			continue
 		}
 		resources := []string{}
-		if ch.HitPoints*100 < ch.MaxHitPoints*g.config.AutoPotionThreshold(false) {
+		if mathutil.PercentCmp(ch.HitPoints, ch.MaxHitPoints, g.config.AutoPotionThreshold(false)) < 0 {
 			resources = append(resources, "heal_base")
 		}
 		if ch.MaxSpellPoints > 0 && ch.SpellPoints*100 < ch.MaxSpellPoints*g.config.AutoPotionThreshold(true) {

@@ -286,11 +286,12 @@ func (ui *UISystem) drawMemberPickerPopup(screen *ebiten.Image, title, prompt st
 	if onCancel == nil {
 		return
 	}
-	// ESC is handled in HandleInput (edge-tracked, cannot miss a press between
-	// Draws); here only the close button.
+	// ESC and a right click are handled in HandleInput (edge-tracked, cannot
+	// miss a press between Draws); here the close button and their hint.
 	ui.drawPopupCloseButton(screen, popupX+popupW-36, popupY+12, 24, interactive, func() {
 		onCancel()
 	})
+	drawUITextColored(screen, uitext.Text("picker.cancel"), popupX+16, popupY+popupH-28, gameplayInk.muted)
 }
 
 // drawRevivalPickerPopup draws the "Choose who to revive" overlay opened
@@ -308,14 +309,14 @@ func (ui *UISystem) drawRevivalPickerPopup(screen *ebiten.Image) {
 		return
 	}
 
-	ui.drawMemberPickerPopup(screen, "Revive Whom?", "Click a fallen party member.", 360, targets,
+	ui.drawMemberPickerPopup(screen, uitext.Text("picker.revive_title"), uitext.Text("picker.revive_prompt"), 360, targets,
 		func(idx int) string {
 			member := g.party.Members[idx]
-			status := "Unconscious"
+			status := character.ConditionUnconscious
 			if member.HasCondition(character.ConditionDead) {
-				status = "Dead"
+				status = character.ConditionDead
 			}
-			return fmt.Sprintf("%d) %s - %s  (HP:%d/%d)", idx+1, member.Name, status, member.HitPoints, member.MaxHitPoints)
+			return uitext.Text("picker.revive_row", idx+1, member.Name, status.String(), member.HitPoints, member.MaxHitPoints)
 		},
 		func(idx int) {
 			ok := g.applyReviveTo(g.revivalPickerItemIdx, idx)
@@ -338,10 +339,10 @@ func (ui *UISystem) drawHealPickerPopup(screen *ebiten.Image) {
 		return
 	}
 
-	ui.drawMemberPickerPopup(screen, "Heal Whom?", "Click a wounded party member.", 360, targets,
+	ui.drawMemberPickerPopup(screen, uitext.Text("picker.heal_title"), uitext.Text("picker.heal_prompt"), 360, targets,
 		func(idx int) string {
 			member := g.party.Members[idx]
-			return fmt.Sprintf("%d) %s  (HP:%d/%d)", idx+1, member.Name, member.HitPoints, member.MaxHitPoints)
+			return uitext.Text("picker.heal_row", idx+1, member.Name, member.HitPoints, member.MaxHitPoints)
 		},
 		func(idx int) {
 			ok := g.applyHealTo(g.healPickerItemIdx, idx)
@@ -491,16 +492,16 @@ func (ui *UISystem) drawPromotionPickerPopup(screen *ebiten.Image) {
 	g := ui.game
 	kind := g.promotionPickerKind
 	targets := g.eligiblePromotionIndices(kind)
-	title := "Who Becomes the " + kind.Title() + "?"
+	title := uitext.Text("picker.promotion_title", kind.Title())
 	if len(targets) == 0 {
 		g.promotionPickerOpen = false
 		return
 	}
 
-	ui.drawMemberPickerPopup(screen, title, "Click a party member.", 380, targets,
+	ui.drawMemberPickerPopup(screen, title, uitext.Text("picker.promotion_prompt"), 380, targets,
 		func(idx int) string {
 			member := g.party.Members[idx]
-			return fmt.Sprintf("%d) %s the %s (Lv.%d)", idx+1, member.Name, member.Class.String(), member.Level)
+			return uitext.Text("picker.promotion_row", idx+1, member.Name, member.Class.String(), member.Level)
 		},
 		func(idx int) {
 			itemIdx := g.promotionPickerItemIdx

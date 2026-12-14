@@ -173,7 +173,7 @@ func (g *MMGame) updatePlayerProfile(now time.Time) {
 		if !loading {
 			g.recordProfileExploration(g.camera.X, g.camera.Y)
 		}
-		if !g.gameOver && !g.gameplayPausedByOverlay() && !loading && elapsed > 0 && elapsed < 250*time.Millisecond {
+		if !g.gameOver && !g.sceneCoveredByOverlay() && !loading && elapsed > 0 && elapsed < 250*time.Millisecond {
 			activeNS := elapsed.Nanoseconds()
 			d.Add("play_ns", activeNS)
 			mode := "rt_ns"
@@ -205,7 +205,7 @@ func (g *MMGame) updatePlayerProfile(now time.Time) {
 		g.queueBanner(bannerAchievement, "Achievement unlocked - "+def.Name)
 		g.screenBannerQueue[len(g.screenBannerQueue)-1].icon = def.Icon
 	}
-	if g.gameplayPausedByOverlay() && len(g.screenBannerQueue) > 0 && g.screenBannerQueue[0].kind != bannerAchievement {
+	if g.sceneCoveredByOverlay() && len(g.screenBannerQueue) > 0 && g.screenBannerQueue[0].kind != bannerAchievement {
 		for i, b := range g.screenBannerQueue {
 			if b.kind == bannerAchievement {
 				copy(g.screenBannerQueue[1:i+1], g.screenBannerQueue[:i])

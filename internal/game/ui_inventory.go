@@ -136,16 +136,8 @@ func (ui *UISystem) drawPager(screen *ebiten.Image, x, y, w int, page *int, tota
 	if totalPages <= 1 {
 		return
 	}
-	mouseX, mouseY := uiCursorPosition()
-
 	drawBtn := func(r layoutRect, label string, enabled bool, step int) {
-		// Hover lights only on the live layer, as the click does.
-		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, enabled && clickable && isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom()))
-		if !enabled {
-			drawFilledRect(screen, r.x+2, r.y+2, r.w-4, r.h-4, color.RGBA{0, 0, 0, 100})
-		}
-		buttonText.centered(screen, label, r.x, r.y+2, r.w, r.h-2, color.White)
-		ui.onClick(r, enabled && clickable, func() {
+		ui.drawLabelButton(screen, r, label, enabled, clickable, func() {
 			*page = max(0, min(totalPages-1, *page+step))
 			for _, change := range onChange {
 				change()
@@ -157,7 +149,7 @@ func (ui *UISystem) drawPager(screen *ebiten.Image, x, y, w int, page *int, tota
 	drawBtn(prev, "<", *page > 0, -1)
 	drawBtn(next, ">", *page < totalPages-1, 1)
 
-	drawCenteredUIText(screen, fmt.Sprintf("Page %d/%d", *page+1, totalPages), x, y+2, w, pagerBtnH-2)
+	drawCenteredUIText(screen, uitext.Text("ui.page", *page+1, totalPages), x, y+2, w, pagerBtnH-2)
 }
 
 // pagerButtonRects are drawPager's Prev and Next buttons for a strip at (x,y)
@@ -812,17 +804,9 @@ func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, iconSi
 		affordable: currentChar.SpellPoints >= cost,
 	})
 	ui.drawPersonalReuse(screen, currentChar, string(spellID), icon.x, icon.y, iconSize)
-	name := def.Name
-	nameY := y + iconSize + 8
-	statsY := nameY + uiTextCharHeight + 2
-	drawCenteredUIText(screen, name, x+4, nameY, w-8, uiTextCharHeight)
-	costX, costW := x+4, w-8
-	if def.HasAutocast() {
-		box := spellAutocastRect(x, y, w, iconSize)
-		costX = x + (x + w - box.right())
-		costW = box.x - costX - 4
-	}
-	drawCenteredUIText(screen, fmt.Sprintf("SP %d", cost), costX, statsY, costW, uiTextCharHeight)
+	drawCenteredUIText(screen, def.Name, x+4, y+iconSize+8, w-8, uiTextCharHeight)
+	c := spellCostRect(x, y, w, iconSize, def.HasAutocast())
+	drawCenteredUIText(screen, spellCostText(cost), c.x, c.y, c.w, c.h)
 }
 
 // drawIconOrInitials draws atlas sprite icon in the square at (x, y), or when

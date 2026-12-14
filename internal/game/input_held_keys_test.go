@@ -42,7 +42,7 @@ func TestSpatialStepInputReadsHeldKeysThroughSeam(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g, c := rareClassGame(t, character.ClassWayfarer, false)
 			startX, startY := g.camera.X, g.camera.Y
-			if !g.useTechnique(0, "fold_step", false, false) {
+			if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 				t.Fatal("setup Fold rejected")
 			}
 			foldX, foldY := g.camera.X, g.camera.Y

@@ -93,20 +93,22 @@ func (g *MMGame) reactiveHitReduction(source *monsterPkg.Monster3D, s *character
 }
 
 // heroHitDefenses is the order a landed hit meets a hero's defenses: held
-// ground, Celestial Armor (absorb), the hero's ward (blows only), the
-// lowest-HP guard, the reactive chain and shell (reactive).
-func (cs *CombatSystem) heroHitDefenses(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, absorb func(int) int, ward *character.WardPool, reactive *character.ReactiveCombatState) int {
+// ground, Celestial Armor (absorb), the hero's ward (a blow only: a foe's
+// attack, never a field or hazard), the lowest-HP guard, the reactive chain
+// and shell (reactive).
+func (cs *CombatSystem) heroHitDefenses(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, blow bool, absorb func(int) int, ward *character.WardPool, reactive *character.ReactiveCombatState) int {
 	amount = absorb(cs.game.heldGroundReduction(source, target, amount))
-	if source != nil {
+	if blow && source != nil {
 		amount = ward.Take(amount)
 	}
 	amount = cs.game.lowestHPGuardReduction(source, target, amount)
 	return cs.game.reactiveHitReduction(source, reactive, amount)
 }
 
-// Resolve one landed hit before HP loss, regardless of its attack dispatcher.
-func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
-	amount = cs.heroHitDefenses(source, target, amount, cs.game.absorbCelestialDamage, &target.RareClass.Ward, &target.ReactiveCombat)
+// Resolve one landed hit before HP loss, regardless of its attack dispatcher;
+// blow: the hit is a foe's attack, not a field or hazard.
+func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, blow bool) int {
+	amount = cs.heroHitDefenses(source, target, amount, blow, cs.game.absorbCelestialDamage, &target.RareClass.Ward, &target.ReactiveCombat)
 	amount = cs.shareCappedHit(source, target, cs.redirectDamageThroughSacrifice(target, amount))
 	return cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
 }
@@ -114,9 +116,9 @@ func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, targe
 // previewHeroHitDamage is heroHitDefenses without spending anything: the
 // absorb is only read and the reactive state is a copy. Sacrifice, the hit
 // cap and the debts move or delay a landed hit, so a preview leaves them out.
-func (cs *CombatSystem) previewHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
+func (cs *CombatSystem) previewHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, blow bool) int {
 	preview, ward := target.ReactiveCombat, target.RareClass.Ward
-	return cs.heroHitDefenses(source, target, amount, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &ward, &preview)
+	return cs.heroHitDefenses(source, target, amount, blow, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &ward, &preview)
 }
 
 func (cs *CombatSystem) tryAttackZoneProc(def *config.WeaponDefinitionConfig, owner *character.MMCharacter) {
@@ -131,10 +133,20 @@ func (cs *CombatSystem) tryAttackZoneProc(def *config.WeaponDefinitionConfig, ow
 	if err != nil {
 		panic(err)
 	}
-	// A fixed-stat proxy borrows identity, never equipment, buffs or mastery;
-	// the owner's ActorID makes the zone's damage the owner's.
-	caster := &character.MMCharacter{Name: owner.Name, ActorID: relicActorID(owner), Intellect: p.Intellect}
+	caster := zoneProxyCaster(owner.Name, relicActorID(owner), p.Intellect)
 	cs.castPersistentDamageZone(spell.ID, spell, caster, true)
+	for i := range cs.game.persistentDamageZones {
+		if z := &cs.game.persistentDamageZones[i]; z.Caster == caster {
+			z.Proxy = true
+		}
+	}
+}
+
+// zoneProxyCaster is a weapon field proc's caster: a fixed-stat stand-in
+// that borrows its hero's identity, never equipment, buffs, mastery or
+// studies; the ActorID makes the field's damage the hero's.
+func zoneProxyCaster(name string, actorID uint64, intellect int) *character.MMCharacter {
+	return &character.MMCharacter{Name: name, ActorID: actorID, Intellect: intellect}
 }
 
 func (g *MMGame) healingCardCanCleanse(ch *character.MMCharacter) bool {

@@ -76,6 +76,7 @@ func (g *MMGame) beginConversation(npc *character.NPC) {
 	g.closeConversation()
 	g.dialogNPC = npc
 	g.dialogActive = npc != nil
+	g.panelInputCooldown = g.inputStaggerFrames()
 	g.switchDialogTab(0)
 	if npc != nil && npc.Guild != nil {
 		g.refreshGuildLedger()

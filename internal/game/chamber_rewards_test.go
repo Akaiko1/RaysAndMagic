@@ -412,7 +412,7 @@ func TestChamberSunChargesAndLandedSnapshot(t *testing.T) {
 					ch.SpellPoints = 0
 					want = 0
 				}
-				g.useTechnique(0, "fold_step", false, false)
+				g.useTechnique(0, "fold_step", techniqueByHand, false)
 			default:
 				spell, _ := spells.GetSpellDefinitionByID("firebolt")
 				cost, outcome := 4, castCommitted

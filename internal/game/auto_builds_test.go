@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game/keytracker"
@@ -284,21 +285,21 @@ func TestBuildSettingsLayout(t *testing.T) {
 				y0 := py + buildsTop
 				x, w := px+buildsDetailX, buildsDetailW
 				var boxes []uiBox
-				for page := range gameplayPageLabels {
+				for page := range gameplayPageCount {
 					boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", page), gameplayPageRect(px, py, gameplayPage(page))))
 				}
 				boxes = append(boxes,
-					textLineBox("classes heading", "Party classes", px+buildsRosterX, y0),
+					textLineBox("classes heading", uitext.Text("ui.party_classes"), px+buildsRosterX, y0),
 					namedLayoutBox("class list", buildsRosterArea(px, py)),
-					textLineBox("builds heading", "Builds", px+buildsListX, y0),
-					uiBox{"default name", x, y0, uiTextWidth("Auto") + 8 + uiTextWidth("(class default)"), uiTextCharHeight},
+					textLineBox("builds heading", uitext.Text("ui.gameplay_builds"), px+buildsListX, y0),
+					uiBox{"default name", x, y0, uiTextWidth("Auto") + 8 + uiTextWidth(uitext.Text("ui.class_default_note")), uiTextCharHeight},
 					namedLayoutBox("order", layoutRect{x, y0 + 18, w, 32}),
-					textLineBox("default marker", "Auto at L45", x+buildsLabelW+6, y0+56),
+					textLineBox("default marker", uitext.Text("ui.auto_at_level", autoBuildPreviewLevels[len(autoBuildPreviewLevels)-1]), x+buildsLabelW+6, y0+56),
 					namedLayoutBox("ladder", layoutRect{x, y0 + 76, w, len(stats.Names)*buildsLadderRowH + 2*buildsLadderRowH}),
 				)
 				cols := [3]int{x + w - 64, x + w - 32, x + w}
 				for k, level := range autoBuildPreviewLevels {
-					label := fmt.Sprintf("L%d", level)
+					label := uitext.Text("ui.level_short", level)
 					boxes = append(boxes, uiBox{label, cols[k] - uiTextWidth(label), y0 + 56, uiTextWidth(label), uiTextCharHeight})
 				}
 				for j := 0; j < most; j++ {

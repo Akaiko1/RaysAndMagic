@@ -67,12 +67,13 @@ takes. It enters at step
 `spellHitAt` for the monster bolt path (`spawnMonsterSpellProjectileDamage`).
 
 A damaging Monster Lore page (techniques.yaml kinds `single_hit`, `nova`,
-`lane`, `cone`) enters at step 11 through `newPartyMonsterAttack` without
-`isSpell` and without a weapon (`landLoreHits`, `internal/game/sage.go`): its
-`power` plus effective Intellect / `lore.intellect_divisor`, in the school of
-its `damage` block (on the caster's studied foe at Grandmaster Bestiary, the
-least-resisted element of her known pages: `loreSchool`), with no critical
-hit. Steps 14a, 14b and 14d find no weapon and pass it unchanged.
+`lane`, `cone`) is built by `newPartyMonsterAttack` without `isSpell` and
+without a weapon (`landLoreHits`, `internal/game/sage.go`): its `power` plus
+effective Intellect / `lore.intellect_divisor`, in the school of its `damage`
+block (on a foe the caster studies at Grandmaster Bestiary, the least-resisted
+element of her known pages: `loreSchool`), with no critical hit. A physical
+page (Pounce) takes step 7, every page step 8; it enters at step 11. Steps
+14a, 14b and 14d find no weapon and pass it unchanged.
 
 A Crosscut hit (`crosscut`, `internal/game/assassin.go`) enters at step 11 the
 same way, without a weapon: the primary hit's regular normal damage (before
@@ -93,7 +94,7 @@ without testing weapon range or cover.
 | 12 | Designation roll may swap in the critical packet | `applyPartyMonsterAttack` | |
 | 13 | Armor percent, after weapon pierce, then Jeweler's Eye on the rest for a hero's direct hit (each share rounds down in turn), the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce`, `partyMonsterAttack.armorPiercePcts` | `armor_pierce_pct`, `card_armor_pierce_pct`; skills.yaml `jewelers_eye.armor_pierce_pct` |
 | 14a | Weapon slayer bonus (not spells) | `weaponBonusMultiplier` | `bonus_vs` |
-| 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on the clean primary hit of its foe, in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
+| 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on each clean primary blow on its foe (every blow of a pair, the missing HP measured before the first), in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
 | 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that takes HP), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
 | 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
 | 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |

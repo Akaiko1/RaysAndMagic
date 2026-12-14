@@ -149,6 +149,19 @@ func (c *DualClock) Arm(seconds, tps int) {
 	c.armRounds(seconds*normalTPS(tps), config.CombatRounds(seconds), tps)
 }
 
+// Fit holds a restored clock to its authored length of seconds: none
+// authored ends it, a longer remainder starts over at that length, a shorter
+// one runs on.
+func (c *DualClock) Fit(seconds, tps int) {
+	var full DualClock
+	full.Arm(seconds, tps)
+	if !full.Active() {
+		*c = DualClock{}
+	} else if c.Frames > full.Frames {
+		*c = full
+	}
+}
+
 // ArmSeconds arms a timer authored in seconds that need not be whole rounds
 // (a fresh one is a "Timer exception:"; FromSeconds also restores what an old
 // save kept in seconds): THE seconds-to-frames rule (config.SecondsToFrames),

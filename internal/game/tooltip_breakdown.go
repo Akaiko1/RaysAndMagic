@@ -11,6 +11,7 @@ import (
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
+	"ugataima/internal/stats"
 )
 
 // spellAreaLines keeps the delivery geometry identical in cards and comparisons.
@@ -19,37 +20,37 @@ func spellAreaLines(def spells.SpellDefinition) []string {
 	switch def.DamageFormula().Kind {
 	case spells.DamageNova:
 		if def.MapWide {
-			lines = append(lines, "Radius: Current map")
+			lines = append(lines, uitext.Text("tooltip.radius_map"))
 		} else {
-			lines = append(lines, fmt.Sprintf("Radius: %.0f tiles", def.PartyAoeRadiusTiles))
+			lines = append(lines, uitext.Text("tooltip.radius_tiles", def.PartyAoeRadiusTiles))
 		}
 		if def.SparesParty {
-			lines = append(lines, "Targets: Monsters only")
+			lines = append(lines, uitext.Text("tooltip.targets_monsters"))
 		} else {
-			lines = append(lines, "Targets: Monsters and Party")
+			lines = append(lines, uitext.Text("tooltip.targets_monsters_party"))
 		}
 		if def.StandeeDestroyChance > 0 {
-			lines = append(lines, fmt.Sprintf("Topples trees, dunes and rocks: %.0f%% each", def.StandeeDestroyChance*100))
+			lines = append(lines, uitext.Text("tooltip.topples_standees", def.StandeeDestroyChance*100))
 		}
 	case spells.DamageZone:
 		if def.ZoneWidthTiles > 1 {
-			lines = append(lines, fmt.Sprintf("Wall: %d tiles across, %.0f tiles ahead", def.ZoneWidthTiles, def.ZoneAheadTiles))
+			lines = append(lines, uitext.Text("tooltip.zone_wall", def.ZoneWidthTiles, def.ZoneAheadTiles))
 		} else {
-			lines = append(lines, fmt.Sprintf("Radius: %.0f tiles", def.ZoneRadiusTiles))
+			lines = append(lines, uitext.Text("tooltip.radius_tiles", def.ZoneRadiusTiles))
 		}
 		if def.ZoneEdgeTiles > 0 {
-			lines = append(lines, fmt.Sprintf("Around the wall (%s): %d%% damage", pluralizeCount(def.ZoneEdgeTiles, "tile", "tiles"), def.ZoneEdgeDamagePercent))
+			lines = append(lines, uitext.Text("tooltip.zone_edge", pluralizeCount(def.ZoneEdgeTiles, uitext.Text("tooltip.unit_tile"), uitext.Text("tooltip.unit_tiles")), def.ZoneEdgeDamagePercent))
 		}
 		if def.ZoneBurnSeconds > 0 {
-			lines = append(lines, fmt.Sprintf("Sets monsters it touches burning for %.0fs: %d%% of max HP per second (%d%% on bosses), ignoring fire resistance",
+			lines = append(lines, uitext.Text("tooltip.zone_burn",
 				def.ZoneBurnSeconds, config.DoTPercent("burn", false), config.DoTPercent("burn", true)))
 		}
-		lines = append(lines, "A monster that walks in is hit at once")
-		lines = append(lines, fmt.Sprintf("RT: one tick every %.0fs", def.ZoneTickSeconds))
+		lines = append(lines, uitext.Text("tooltip.zone_entry_hit"))
+		lines = append(lines, uitext.Text("tooltip.zone_tick_rt", def.ZoneTickSeconds))
 		if ticks := int(float64(config.CombatRoundSeconds) / def.ZoneTickSeconds); def.ZoneTickSeconds > 0 && ticks > 1 {
-			lines = append(lines, fmt.Sprintf("TB: %d ticks per monster turn", ticks))
+			lines = append(lines, uitext.Text("tooltip.zone_ticks_tb", ticks))
 		} else {
-			lines = append(lines, "TB: one tick per monster turn")
+			lines = append(lines, uitext.Text("tooltip.zone_tick_tb"))
 		}
 	}
 	return lines
@@ -60,20 +61,20 @@ func addWeaponCooldown(sec *ttSection, ch *character.MMCharacter, cs *CombatSyst
 	tps := float64(g.tickRate())
 	reference := float64(g.speedCurveFrames(0, config.Balance().Tempo.RTBaseCooldownMultiplier, character.WeaponCooldownMultiplier(def)))
 	if ch == nil {
-		sec.Add("Base weapon cooldown: %.2fs", character.CardSeconds(reference/tps))
-		sec.AddDetail("Scales with wielder Speed - TB: 1 action")
+		sec.Add("%s", uitext.Text("tooltip.base_weapon_cooldown", character.CardSeconds(reference/tps)))
+		sec.AddDetail("%s", uitext.Text("tooltip.wielder_speed_scaling", uitext.Text("casting.one_action")))
 		return
 	}
 	cd := cs.weaponCooldownBreakdown(ch, def)
 	sec.Add("%s", cooldownLine(cs, cd.TotalFrames))
-	sec.AddDetail("Base weapon cooldown: %.2fs", character.CardSeconds(reference/tps))
+	sec.AddDetail("%s", uitext.Text("tooltip.base_weapon_cooldown", character.CardSeconds(reference/tps)))
 	atSpeed := float64(g.speedCurveFrames(cd.Speed, config.Balance().Tempo.RTBaseCooldownMultiplier, cd.WeaponMultiplier))
 	// Subtract displayed stages so their two-decimal values add up on the card.
 	delta := math.Round(atSpeed*100/tps)/100 - math.Round(reference*100/tps)/100
-	sec.AddDetail("Speed (%d): %+.2fs", cd.Speed, delta)
+	sec.AddDetail("%s", uitext.Text("tooltip.speed_cooldown", cd.Speed, delta))
 	if cd.DualWieldingReductionPct > 0 {
 		_, tier := masteryTier(ch, character.SkillDualWielding)
-		sec.AddDetail("Dual Wielding - %s: -%d%% cooldown", tier, cd.DualWieldingReductionPct)
+		sec.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillDualWielding.String(), tier, uitext.Text("tooltip.cooldown_pct_cut", cd.DualWieldingReductionPct)))
 	}
 	addCooldownAdjustments(sec, cs, cd.RawFrames, cd.ClampedFrames, cd.TotalFrames, cd.QuickenPct)
 }
@@ -82,10 +83,10 @@ func addWeaponCooldown(sec *ttSection, ch *character.MMCharacter, cs *CombatSyst
 // limits, then Quickening's recovery cut.
 func addCooldownAdjustments(sec *ttSection, cs *CombatSystem, raw, clamped, total, quickenPct int) {
 	if clamped != raw {
-		sec.AddDetail("Cooldown limit: %s", cooldownSeconds(cs, clamped))
+		sec.AddDetail("%s", uitext.Text("tooltip.cooldown_limit", cooldownSeconds(cs, clamped)))
 	}
 	if total != clamped {
-		sec.AddDetail("Quickening: -%d%% recovery", quickenPct)
+		sec.AddDetail("%s", uitext.Text("tooltip.quickening", quickenPct))
 	}
 }
 
@@ -93,10 +94,10 @@ func addCooldownAdjustments(sec *ttSection, cs *CombatSystem, raw, clamped, tota
 func addCastingCost(sec *ttSection, base int, ch *character.MMCharacter, cs *CombatSystem) int {
 	cost := ch.MeditatedSPCost(base)
 	if cost != base {
-		sec.AddDetail("Base Cost: %d SP", base)
-		sec.AddDetail("Meditation - Grandmaster: -%d%%", config.Skills().Meditation.GrandmasterSPCostReductionPct)
+		sec.AddDetail("%s", uitext.Text("tooltip.base_cost", base))
+		sec.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillMeditation.String(), character.MasteryGrandMaster.String(), fmt.Sprintf("-%d%%", config.Skills().Meditation.GrandmasterSPCostReductionPct)))
 	}
-	sec.Add("Cost: %d SP", cost)
+	sec.Add("%s", uitext.Text("tooltip.cost", cost))
 	return cost
 }
 
@@ -135,21 +136,21 @@ func addActionCooldown(sec *ttSection, seconds float64, ch *character.MMCharacte
 func addCooldownStages(sec *ttSection, base float64, tb string, cd *cooldownBreakdown, cs *CombatSystem) {
 	if cd == nil {
 		if base > 0 {
-			sec.Add("Base cooldown: %.2fs", base)
-			sec.AddDetail("Scales with caster Speed - TB: %s", tb)
+			sec.Add("%s", uitext.Text("tooltip.base_cooldown", base))
+			sec.AddDetail("%s", uitext.Text("tooltip.caster_speed_scaling", tb))
 		}
 		return
 	}
 	if cd.TotalFrames <= 0 {
 		return
 	}
-	sec.AddDetail("Base cooldown: %.2fs", character.CardSeconds(cd.BaseSeconds))
+	sec.AddDetail("%s", uitext.Text("tooltip.base_cooldown", character.CardSeconds(cd.BaseSeconds)))
 	tps := float64(cs.game.config.GetTPS())
 	atSpeed := float64(cs.game.framesForSeconds(cd.BaseSeconds*cd.SpeedFactor)) / tps
 	delta := math.Round(atSpeed*100)/100 - math.Round(cd.BaseSeconds*100)/100
-	sec.AddDetail("Speed (%d): %+.2fs", cd.Speed, delta)
+	sec.AddDetail("%s", uitext.Text("tooltip.speed_cooldown", cd.Speed, delta))
 	if cd.WeaponMultiplier != 1 {
-		sec.AddDetail("%s: x%.2f cooldown", cd.WeaponName, cd.WeaponMultiplier)
+		sec.AddDetail("%s", uitext.Text("tooltip.weapon_cooldown_multiplier", cd.WeaponName, cd.WeaponMultiplier))
 	}
 	addCooldownAdjustments(sec, cs, cd.RawFrames, cd.ClampedFrames, cd.TotalFrames, cd.QuickenPct)
 	sec.Add("%s", character.CooldownLineTB(float64(cd.TotalFrames)/tps, tb))
@@ -170,20 +171,20 @@ func addItemEffects(sec *ttSection, def *config.ItemDefinitionConfig, item items
 		stat              string
 		value, div, bonus int
 	}{
-		{"Intellect", ch.Intellect, def.IntellectScalingDivisor, intellect},
-		{"Personality", ch.Personality, def.PersonalityScalingDivisor, personality},
+		{stats.Title("intellect"), ch.Intellect, def.IntellectScalingDivisor, intellect},
+		{stats.Title("personality"), ch.Personality, def.PersonalityScalingDivisor, personality},
 	} {
 		if row.div <= 0 {
 			continue
 		}
-		sec.AddDetail("Base %s (%d / %d): +%d", row.stat, row.value, row.div, row.bonus)
+		sec.AddDetail("%s", uitext.Text("tooltip.item_stat_base", row.stat, row.value, row.div, row.bonus))
 		sec.Add("%s: +%d", row.stat, row.bonus)
 	}
 }
 
 func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter, includeDamageType bool) ttSection {
 	tier, tierName := spellMasteryTier(char, def)
-	effects := ttSection{Title: "EFFECTS"}
+	effects := ttSection{Title: uitext.Text("tooltip.section_effects")}
 	if includeDamageType && def.IsProjectile && !def.DealsNoDamage {
 		effects.AddText(character.DamageTypeAoE(def.DamageType(), def.AoeRadiusTiles))
 	}
@@ -202,7 +203,7 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 		for _, stat := range []struct {
 			label  string
 			ladder []int
-		}{{"Summon HP", def.SummonHPByMastery}, {"Summon Damage", def.SummonDamageByMastery}} {
+		}{{uitext.Text("tooltip.summon_hp"), def.SummonHPByMastery}, {uitext.Text("tooltip.summon_damage"), def.SummonDamageByMastery}} {
 			if values := character.MasteryTiers(func(t int) int { return masteryLadderValue(stat.ladder, t) }); values != ([4]int{}) {
 				effects.Add("%s: %s", stat.label, tierValueText(hero, tier, values))
 			}
@@ -210,29 +211,29 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 		if monsterPkg.MonsterConfig != nil {
 			if m, err := monsterPkg.MonsterConfig.GetMonsterByKey(def.SummonMonster); err == nil && m.ProjectileSpell != "" {
 				if shot, err := spells.GetSpellDefinitionByID(spells.SpellID(m.ProjectileSpell)); err == nil {
-					effects.AddDetail("Attacks with %s (%s, range %.0f tiles)", shot.Name, config.TitleWords(shot.School), m.RangedAttackRange)
+					effects.AddDetail("%s", uitext.Text("tooltip.summon_attacks", shot.Name, config.TitleWords(shot.School), m.RangedAttackRange))
 				}
 			}
 		}
 	}
 	// Each magnitude interpolates its authored *_grandmaster cap by tier: the
 	// hero's own value, or every tier on a catalog card.
-	scaled := func(label, format string, base, gm int) {
+	scaled := func(label, title, format string, base, gm int) {
 		values := character.MasteryTiers(func(t int) int { return scaledMasteryValueAt(base, gm, t) })
-		effects.Add("%s: "+format, tierLabel(hero, label, values), tierValueText(hero, tier, values))
+		effects.Add("%s: "+format, tierLabel(hero, label, title, values), tierValueText(hero, tier, values))
 	}
 	if def.StatBonus > 0 {
-		scaled("bonus to all stats", "+%s", def.StatBonus, def.StatBonusGrandmaster)
+		scaled(uitext.Text("tooltip.effect_all_stats"), uitext.Text("tooltip.effect_all_stats_title"), "+%s", def.StatBonus, def.StatBonusGrandmaster)
 	}
 	if def.ResistBuffPct > 0 {
-		scaled("incoming damage", "-%s%%", def.ResistBuffPct, def.ResistBuffPctGrandmaster)
+		scaled(uitext.Text("tooltip.effect_incoming"), uitext.Text("tooltip.effect_incoming_title"), "-%s%%", def.ResistBuffPct, def.ResistBuffPctGrandmaster)
 	}
 	if def.OutgoingDamageBonus > 0 {
-		target := "damage"
+		label, title := uitext.Text("tooltip.effect_damage_bonus"), uitext.Text("tooltip.effect_damage_bonus_title")
 		if damageType, err := damagecalc.ParseType(def.OutgoingDamageType); err == nil && damageType == damagecalc.Physical {
-			target = "physical damage"
+			label, title = uitext.Text("tooltip.effect_physical_bonus"), uitext.Text("tooltip.effect_physical_bonus_title")
 		}
-		scaled(target+" bonus", "+%s", def.OutgoingDamageBonus, def.OutgoingDamageBonusGrandmaster)
+		scaled(label, title, "+%s", def.OutgoingDamageBonus, def.OutgoingDamageBonusGrandmaster)
 	}
 	if def.IncomingDamageReduction > 0 {
 		values := character.MasteryTiers(func(t int) int {

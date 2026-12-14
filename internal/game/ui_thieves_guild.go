@@ -90,16 +90,6 @@ func (ui *UISystem) drawGuildMiniature(dst *ebiten.Image, name string, r layoutR
 	}
 }
 
-func (ui *UISystem) drawGuildButton(dst *ebiten.Image, r layoutRect, label string, enabled bool, action func()) {
-	live := ui.topModalLayer() == modalLayerDialog
-	mx, my := uiCursorPosition()
-	ui.drawMenuButton(dst, label, r.x, r.y, r.w, r.h, live && enabled && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()))
-	if !enabled {
-		drawFilledRect(dst, r.x+1, r.y+1, r.w-2, r.h-2, color.RGBA{0, 0, 0, 100})
-	}
-	ui.onClick(r, live && enabled, action)
-}
-
 func (ui *UISystem) drawThievesGuildDialog(dst *ebiten.Image, panel layoutRect) {
 	g := ui.game
 	n := g.dialogNPC
@@ -125,7 +115,7 @@ func (ui *UISystem) drawThievesGuildDialog(dst *ebiten.Image, panel layoutRect) 
 			ty += dialogueLineHeight
 		}
 		drawUITextColored(dst, uitext.Text("guild.balance", g.party.Gold), tx, ty+12, gameplayInk.text)
-		ui.drawGuildButton(dst, layoutRect{tx, panel.bottom() - 72, width, 36}, uitext.Text("guild.join", n.Guild.MembershipGold), g.guildJoinRefusal(n) == "", g.joinThievesGuild)
+		ui.drawLabelButton(dst, layoutRect{tx, panel.bottom() - 72, width, 36}, uitext.Text("guild.join", n.Guild.MembershipGold), g.guildJoinRefusal(n) == "", live, g.joinThievesGuild)
 		return
 	}
 	labels := []string{uitext.Text("guild.shops"), uitext.Text("guild.dungeons"), uitext.Text("guild.creatures")}
@@ -200,5 +190,5 @@ func (ui *UISystem) drawThievesGuildDialog(dst *ebiten.Image, panel layoutRect) 
 	}
 	ui.drawScrollbar(dst, "guild-ledger", l.track, offset, contentH, live, g.setGuildScroll)
 	drawUITextColored(dst, clipUIText(uitext.Text("guild.footer", len(rows)), l.footer.w-104), l.footer.x, l.footer.y+4, gameplayInk.muted)
-	ui.drawGuildButton(dst, layoutRect{l.footer.right() - 96, l.footer.y, 96, 24}, uitext.Text("guild.refresh"), true, g.refreshGuildLedger)
+	ui.drawLabelButton(dst, layoutRect{l.footer.right() - 96, l.footer.y, 96, 24}, uitext.Text("guild.refresh"), true, live, g.refreshGuildLedger)
 }

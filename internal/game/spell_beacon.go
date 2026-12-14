@@ -92,9 +92,8 @@ func (g *MMGame) confirmBeacon(slot int, bind bool) {
 	if !g.beaconPicker || slot < 0 || slot >= g.beaconSlots() {
 		return
 	}
-	caster, id := g.townPortalCaster, g.townPortalSpell
-	idx := g.combat.findCharacterIndex(caster)
-	if caster == nil || !g.canSpendCombatAction(idx) {
+	caster, id, def, ok := g.pickedSpell()
+	if !ok {
 		return
 	}
 	var mark character.SpellBeacon
@@ -116,10 +115,6 @@ func (g *MMGame) confirmBeacon(slot int, bind bool) {
 			g.AddCombatMessage(err.Error())
 			return
 		}
-	}
-	def, err := spells.GetSpellDefinitionByID(id)
-	if err != nil {
-		return
 	}
 	g.beaconConfirming = true
 	cast := g.commitPickedSpell(caster, id, def)

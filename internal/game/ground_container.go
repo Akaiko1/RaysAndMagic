@@ -110,15 +110,6 @@ func (g *MMGame) containerRenderSizeTiles(c *GroundContainer) float64 {
 	return g.containerDefaultSizeTiles(c.Kind)
 }
 
-// groundContainerPickupRange is shared across all ground containers - both
-// "press Space to pick up" and "click to open" use the same reach.
-func (g *MMGame) groundContainerPickupRange() float64 {
-	if g == nil {
-		return 0
-	}
-	return float64(g.config.GetTileSize()) * 2.0
-}
-
 // addGroundContainer is the single spawn entry point. Callers pass a partially
 // filled container; this function fills in defaults (sprite, size, current
 // map) and skips the spawn if the container would be empty.

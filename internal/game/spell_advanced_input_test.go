@@ -395,3 +395,45 @@ func TestAdvancedModalNavigationWithoutMouseClick(t *testing.T) {
 		t.Fatal("Escape did not release identification ownership")
 	}
 }
+
+// Every autocast spell's card shows its whole SP cost beside the AUTO toggle,
+// both inside the card, on every font and frame down to the 800x680 minimum;
+// a card too narrow for the toggle's word keeps the seal alone.
+func TestSpellCardCostFitsBesideAutocast(t *testing.T) {
+	var costs []int
+	for id := range config.GlobalSpells.Spells {
+		if d, err := spells.GetSpellDefinitionByID(spells.SpellID(id)); err == nil && d.HasAutocast() {
+			costs = append(costs, d.SpellPointsCost)
+		}
+	}
+	if len(costs) == 0 {
+		t.Fatal("no autocast spell in the content")
+	}
+	sealed := false
+	for _, size := range [][2]int{{800, 680}, {1024, 768}, {1280, 720}, {1920, 1080}} {
+		h := newDisplayedModalHarness(t, size[0], size[1])
+		forEachUIFont(t, func(t *testing.T) {
+			for quickRows := 1; quickRows <= 2; quickRows++ {
+				menu := computeTabbedMenuLayout(h.g.config.GetScreenWidth(), gameplayViewportBottom(h.g))
+				bl := computeBookLayout(menu.content, quickRows)
+				x, y := bl.cardPos(0)
+				card := layoutRect{x, y, bl.cardW, bl.cardH}
+				box := spellAutocastRect(x, y, bl.cardW, bl.iconSize)
+				cost := spellCostRect(x, y, bl.cardW, bl.iconSize, true)
+				where := fmt.Sprintf("%dx%d rows %d: card %v, toggle %v, cost %v", size[0], size[1], quickRows, card, box, cost)
+				if box.x < card.x || box.right() > card.right() || cost.x < card.x || cost.right()+4 > box.x {
+					t.Fatalf("%s: toggle and cost overlap or leave the card", where)
+				}
+				for _, c := range costs {
+					if w := uiTextWidth(spellCostText(c)); w > cost.w {
+						t.Fatalf("%s: %q needs %d px", where, spellCostText(c), w)
+					}
+				}
+				sealed = sealed || box.w == spellAutoSealW
+			}
+		})
+	}
+	if !sealed {
+		t.Fatal("no frame and font narrowed the toggle to its seal: the compact case is untested")
+	}
+}

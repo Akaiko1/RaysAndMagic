@@ -80,7 +80,7 @@ func TestRareFoldNearestLegalLanding(t *testing.T) {
 				}
 				sp := c.SpellPoints
 				cost := g.techniqueSPCost(c, fold)
-				if got := g.useTechnique(0, "fold_step", false, false); got != (tc.want > 0) {
+				if got := g.useTechnique(0, "fold_step", techniqueByHand, false); got != (tc.want > 0) {
 					t.Fatalf("cast=%v want distance=%d", got, tc.want)
 				}
 				if math.Abs(g.camera.X-x-float64(tc.want)*ts) > .01 || g.camera.Y != y || c.ActionsRemaining != 0 || c.RTCooldown != 123 {
@@ -109,7 +109,7 @@ func TestRareSpatialReuseAndAnchorByTier(t *testing.T) {
 				g.party.Members[1] = character.CreateCharacter("Other pilgrim", character.ClassWayfarer, g.config)
 				g.party.Members[1].ActionsRemaining = 2
 				x, y := g.camera.X, g.camera.Y
-				if !g.useTechnique(0, "fold_step", false, false) {
+				if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 					t.Fatal("Fold rejected")
 				}
 				tps := g.config.GetTPS()
@@ -136,20 +136,20 @@ func TestRareSpatialReuseAndAnchorByTier(t *testing.T) {
 				if g.spatialReuse.Frames != reuse || c.RareClass.Anchor.Clock.Frames != seconds*tps {
 					t.Fatal("mode switch refreshed or consumed spatial clocks")
 				}
-				if g.useTechnique(1, "fold_step", false, false) || g.useTechnique(0, "return_step", false, false) {
+				if g.useTechnique(1, "fold_step", techniqueByHand, false) || g.useTechnique(0, "return_step", techniqueByHand, false) {
 					t.Fatal("shared lock bypassed after restore")
 				}
 				elapsed := reuse
 				if tb {
 					// The shared lock is whole rounds: no second step in the same TB turn.
-					if g.useTechnique(0, "return_step", false, false) {
+					if g.useTechnique(0, "return_step", techniqueByHand, false) {
 						t.Fatal("same-turn step bypassed")
 					}
 					g.startPartyTurn()
 					elapsed = g.combatRoundFrames()
 				} else {
 					passFrames(g, reuse-1)
-					if g.useTechnique(0, "return_step", false, false) {
+					if g.useTechnique(0, "return_step", techniqueByHand, false) {
 						t.Fatal("reuse ended early")
 					}
 					passFrames(g, 1)
@@ -157,7 +157,7 @@ func TestRareSpatialReuseAndAnchorByTier(t *testing.T) {
 				if c.RareClass.Anchor.Clock.Frames != seconds*tps-elapsed {
 					t.Fatal("anchor clock diverged")
 				}
-				if !g.useTechnique(0, "return_step", false, false) || math.Hypot(g.camera.X-x, g.camera.Y-y) > .01 || c.RareClass.Anchor.Clock.Frames != 0 {
+				if !g.useTechnique(0, "return_step", techniqueByHand, false) || math.Hypot(g.camera.X-x, g.camera.Y-y) > .01 || c.RareClass.Anchor.Clock.Frames != 0 {
 					t.Fatal("Return unavailable when lock ends")
 				}
 				if g.spatialReuse.Frames != back.ReuseSeconds*tps {
@@ -181,12 +181,12 @@ func TestRareSpatialMonsterPasses(t *testing.T) {
 					paid := func() {
 						if paidKind == "weapon" {
 							g.commitWeaponAction()
-						} else if !g.useTechnique(0, "phase_veil", false, false) {
+						} else if !g.useTechnique(0, "phase_veil", techniqueByHand, false) {
 							t.Fatal("paid action rejected")
 						}
 					}
 					step := func() {
-						if !g.useTechnique(0, key, false, false) {
+						if !g.useTechnique(0, key, techniqueByHand, false) {
 							t.Fatal("step rejected")
 						}
 					}
@@ -256,7 +256,7 @@ func TestRareSpatialPreservesExistingMonsterPass(t *testing.T) {
 				c.RareClass.Anchor = character.SpatialAnchor{MapKey: region, X: x, Y: y, Clock: framesClock(1000)}
 			}
 			g.turnBasedExtraMonsterAction = true
-			if !g.useTechnique(0, key, false, false) || !g.turnBasedExtraMonsterAction {
+			if !g.useTechnique(0, key, techniqueByHand, false) || !g.turnBasedExtraMonsterAction {
 				t.Fatal("step erased an already scheduled monster pass")
 			}
 		})

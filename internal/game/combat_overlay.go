@@ -21,12 +21,27 @@ func (g *MMGame) fightCandidate(m *monster.Monster3D) bool {
 	return m != nil && m.IsAlive() && !m.IsPartyControlled() && g.camera != nil
 }
 
+// fightPlace is where a fight scan reads a body: livePlace where it stands,
+// alignedPlace at the tile centre a turn-based entry snaps it to.
+type fightPlace func(x, y float64) (float64, float64)
+
+func livePlace(x, y float64) (float64, float64) { return x, y }
+
+func (g *MMGame) alignedPlace(x, y float64) (float64, float64) {
+	ts := float64(g.config.GetTileSize())
+	return TileCenter(x, ts), TileCenter(y, ts)
+}
+
 // fightsPartyAlly: a monster on the battlefield fighting one of the party's
-// allies there.
-func (g *MMGame) fightsPartyAlly(m *monster.Monster3D, px, py float64) bool {
+// allies there; px, py is the party and place reads the bodies.
+func (g *MMGame) fightsPartyAlly(m *monster.Monster3D, px, py float64, place fightPlace) bool {
 	reach := g.battlefieldReach()
-	return Distance(px, py, m.X, m.Y) <= reach && !m.PartyOutsideHome() && m.IsInCombat() &&
-		m.AIFoe != nil && m.AIFoe.IsAlive() && m.AIFoe.Bound && Distance(px, py, m.AIFoe.X, m.AIFoe.Y) <= reach
+	mx, my := place(m.X, m.Y)
+	if Distance(px, py, mx, my) > reach || m.PartyOutsideHome() || !m.IsInCombat() || m.AIFoe == nil || !m.AIFoe.IsAlive() || !m.AIFoe.Bound {
+		return false
+	}
+	ax, ay := place(m.AIFoe.X, m.AIFoe.Y)
+	return Distance(px, py, ax, ay) <= reach
 }
 
 // battlefieldCombatant outlines the TB battlefield: inside its radius, a
@@ -36,15 +51,19 @@ func (g *MMGame) battlefieldCombatant(m *monster.Monster3D) bool {
 		return false
 	}
 	px, py := g.partyPos()
-	return Distance(px, py, m.X, m.Y) <= g.battlefieldReach() && (m.PressesParty(px, py) || g.fightsPartyAlly(m, px, py))
+	return Distance(px, py, m.X, m.Y) <= g.battlefieldReach() && (m.PressesParty(px, py) || g.fightsPartyAlly(m, px, py, livePlace))
 }
 
 // monsterInPartyFight is one combatant of the party's fight, behind the
 // partyInCombat flag: a battlefield combatant, or a monster still fighting the
 // party out to its own reach (a long-shot retaliation until it lapses). px, py
-// is partyPos, read once per scan.
-func (g *MMGame) monsterInPartyFight(m *monster.Monster3D, px, py float64) bool {
-	return g.fightCandidate(m) && (m.FightsParty(px, py) || g.fightsPartyAlly(m, px, py))
+// is the party, read once per scan, and place reads the bodies.
+func (g *MMGame) monsterInPartyFight(m *monster.Monster3D, px, py float64, place fightPlace) bool {
+	if !g.fightCandidate(m) {
+		return false
+	}
+	mx, my := place(m.X, m.Y)
+	return m.FightsPartyAt(Distance(mx, my, px, py)) || g.fightsPartyAlly(m, px, py, place)
 }
 
 // combatAuraMoveSteps is the movement reach the overlay outlines: the monster's

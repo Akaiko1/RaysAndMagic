@@ -39,13 +39,11 @@ func (g *MMGame) confirmIdentify(target *monster.Monster3D) {
 		g.confirmTechniquePick(techniqueTarget{foe: target})
 		return
 	}
-	caster, id := g.townPortalCaster, g.townPortalSpell
-	idx := g.combat.findCharacterIndex(caster)
-	if caster == nil || !g.canSpendCombatAction(idx) {
+	caster, id, def, ok := g.pickedSpell()
+	if !ok {
 		return
 	}
-	def, err := spells.GetSpellDefinitionByID(id)
-	if err != nil || !g.canIdentifyMonster(target, def) {
+	if !g.canIdentifyMonster(target, def) {
 		g.AddCombatMessage(uitext.Text("identify.invalid"))
 		return
 	}
@@ -58,7 +56,7 @@ func (g *MMGame) confirmIdentify(target *monster.Monster3D) {
 }
 
 func (g *MMGame) identifyCursorActive() bool {
-	return g.identifySelecting && topModalLayerFor(g, false) == modalLayerTownPortal && g.appScreen == AppScreenInGame
+	return g.identifySelecting && g.topModalLayer() == modalLayerTownPortal && g.appScreen == AppScreenInGame
 }
 
 // cursorHidden mirrors the window's cursor mode. This function is its only
@@ -82,14 +80,19 @@ func (g *MMGame) syncIdentifyCursor() {
 func (ui *UISystem) drawIdentifyTargeting(screen *ebiten.Image) {
 	ui.registerDisplayedModalMouse((*InputHandler).handleIdentifyInput, modalLayerTownPortal)
 	w := ui.game.config.GetScreenWidth()
-	label := uitext.Text("identify.choose")
+	label := uitext.Text("identify.choose", uitext.Text("picker.cancel"))
 	if d := ui.game.pickedTechnique(); d != nil {
-		label = uitext.Text("technique.choose_foe", d.Name, config.NumberText(d.ReachTiles))
+		label = uitext.Text("technique.choose_foe", d.Name, config.NumberText(d.ReachTiles), uitext.Text("picker.cancel"))
 	}
-	box := layoutRect{(w - min(600, w-32)) / 2, 18, min(600, w-32), 38}
+	drawPickerPrompt(screen, layoutRect{(w - min(600, w-32)) / 2, 18, min(600, w-32), 38}, 12, label, beaconInk.glow)
+}
+
+// drawPickerPrompt is a target picker's banner: label centred in ink inside
+// box, inset from both sides, on the beacon panel with a thin silver rail.
+func drawPickerPrompt(screen *ebiten.Image, box layoutRect, inset int, label string, ink color.Color) {
 	drawFilledRect(screen, box.x, box.y, box.w, box.h, beaconInk.panel)
 	drawThinRail(screen, box, frameSilver)
-	drawCenteredTextWithShadow(screen, label, box.x+12, box.y, box.w-24, box.h, beaconInk.glow)
+	drawCenteredTextWithShadow(screen, label, box.x+inset, box.y, box.w-2*inset, box.h, ink)
 }
 
 func (ui *UISystem) drawIdentifyCursor(screen *ebiten.Image) {
@@ -132,7 +135,7 @@ func (ui *UISystem) drawIdentifyCursor(screen *ebiten.Image) {
 }
 
 func (g *MMGame) allySpellCursorActive() bool {
-	return g.allySpellSelecting && topModalLayerFor(g, false) == modalLayerTownPortal && g.appScreen == AppScreenInGame
+	return g.allySpellSelecting && g.topModalLayer() == modalLayerTownPortal && g.appScreen == AppScreenInGame
 }
 
 func (g *MMGame) validAllySpellTarget(index int) bool {
@@ -146,10 +149,6 @@ func (g *MMGame) validAllySpellTarget(index int) bool {
 func (ih *InputHandler) handleAllySpellInput() {
 	g := ih.game
 	if !g.allySpellCursorActive() {
-		return
-	}
-	if g.consumeRightClickMatching(func(queuedClick) bool { return true }) {
-		g.cancelTownPortalPicker()
 		return
 	}
 	x, y, clicked := g.leftClickPosition()
@@ -167,13 +166,8 @@ func (g *MMGame) confirmAllySpell(index int) {
 		g.confirmTechniquePick(techniqueTarget{hero: g.party.Members[index]})
 		return
 	}
-	caster, id := g.townPortalCaster, g.townPortalSpell
-	casterIndex := g.combat.findCharacterIndex(caster)
-	if caster == nil || !g.canSpendCombatAction(casterIndex) {
-		return
-	}
-	def, err := spells.GetSpellDefinitionByID(id)
-	if err != nil || !def.TargetsAlly() {
+	caster, id, def, ok := g.pickedSpell()
+	if !ok || !def.TargetsAlly() {
 		return
 	}
 	g.combat.spellTarget = g.party.Members[index]
@@ -194,10 +188,7 @@ func (ui *UISystem) drawAllySpellTargeting(screen *ebiten.Image) {
 		name, ink = t.Name, beaconInk.glow
 	}
 	w := g.config.GetScreenWidth()
-	box := layoutRect{16, gameplayViewportBottom(g) - 44, w - 32, 32}
-	drawFilledRect(screen, box.x, box.y, box.w, box.h, beaconInk.panel)
-	drawThinRail(screen, box, frameSilver)
-	drawCenteredTextWithShadow(screen, uitext.Text("advanced.ally_target", name), box.x+8, box.y, box.w-16, box.h, ink)
+	drawPickerPrompt(screen, layoutRect{16, gameplayViewportBottom(g) - 44, w - 32, 32}, 8, uitext.Text("advanced.ally_target", name, uitext.Text("picker.cancel")), ink)
 }
 
 // monsterInSight: target is a living monster of this world within rangeTiles

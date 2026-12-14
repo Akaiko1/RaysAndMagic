@@ -175,11 +175,11 @@ func (gl *GameLoop) updateExploration() {
 	// any pause return or combat simulation. Loading and redraw paths use this
 	// same step, so clocks and overlay lifetimes cannot drift apart.
 	gl.game.updateInterfacePresentation()
-	// Hub navigation remains responsive while its overlay pauses the world.
+	// Hub and conversation navigation stays responsive while the world waits.
 	// Keep this separate from actionInputStagger: that field also spaces combat
 	// actions and therefore belongs to the paused simulation below.
-	if gl.game.menuOpen && gl.game.tabbedMenuInputCooldown > 0 {
-		gl.game.tabbedMenuInputCooldown--
+	if gl.game.gameplayPausedByOverlay() && gl.game.panelInputCooldown > 0 {
+		gl.game.panelInputCooldown--
 	}
 
 	// HandleInput can close a modal that was rendered last frame. The early
@@ -192,7 +192,7 @@ func (gl *GameLoop) updateExploration() {
 	}
 
 	// Pause gameplay updates while menus/panels are open.
-	if gl.game.gameplayPausedByOverlay() {
+	if gl.game.sceneCoveredByOverlay() {
 		// A full-screen overlay ends the current approach. The nudge is the only
 		// thing that says Space does anything here, and it fires once per approach:
 		// without this, opening the inventory in front of a merchant and closing it
@@ -207,6 +207,13 @@ func (gl *GameLoop) updateExploration() {
 	// projectiles and clocks consume that new view.
 	if gl.loadingBarrier() {
 		gl.discardLoadingInput()
+		return
+	}
+
+	// A conversation holds the world still, but its news still lands over the
+	// talk (a quest turn-in).
+	if gl.game.gameplayPausedByOverlay() {
+		gl.game.tickScreenBanners()
 		return
 	}
 
@@ -284,17 +291,22 @@ func (gl *GameLoop) runWorldFrame() {
 // The character hub is named separately: it draws under its own screen and is
 // deliberately not part of the modal ladder.
 func (g *MMGame) gameplayPausedByOverlay() bool {
-	if g == nil {
-		return false
-	}
-	if g.menuOpen {
-		return true
-	}
+	return g != nil && (g.menuOpen || g.topModalLayer().pausesWorld())
+}
+
+// sceneCoveredByOverlay is gameplayPausedByOverlay minus a conversation, which
+// keeps the scene's news, play time and camera live (modalLayerID.coversScene).
+func (g *MMGame) sceneCoveredByOverlay() bool {
+	return g != nil && (g.menuOpen || g.topModalLayer().coversScene())
+}
+
+// topModalLayer is the top modal layer of the game's own UI.
+func (g *MMGame) topModalLayer() modalLayerID {
 	stackSplitOpen := false
 	if g.gameLoop != nil && g.gameLoop.ui != nil {
 		stackSplitOpen = g.gameLoop.ui.stackSplitPicker.open
 	}
-	return topModalLayerFor(g, stackSplitOpen).pausesWorld()
+	return topModalLayerFor(g, stackSplitOpen)
 }
 
 // faceMonstersAlongFrameMotion is the single source of truth for movement-facing:

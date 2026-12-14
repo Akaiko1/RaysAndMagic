@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"strconv"
 	"sync"
 
 	uitext "ugataima/assets/text"
@@ -71,6 +72,7 @@ type stackBadge struct {
 	name      string
 	count     int // the stacks or charges on the seal; 0 shows none
 	value     int // the effect's size: percent, armor class, damage absorbed
+	least     int // the smallest of a spread of sizes (studied foes); value is the largest
 	weapon    *config.WeaponDefinitionConfig
 	technique *config.TechniqueDefinition
 	spell     *config.SpellDefinitionConfig
@@ -138,7 +140,8 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 	}
 	if n := c.RareClass.Notes; n.Charges > 0 {
 		if d := config.Technique(n.Key); d != nil && d.Kind == config.TechniqueNotes {
-			out = append(out, stackBadge{kind: badgeNotes, technique: d, key: d.Kind, name: d.Name, count: n.Charges, value: g.notesStudy(n.From).Value})
+			least, most := g.notesStudies(n.From).Range()
+			out = append(out, stackBadge{kind: badgeNotes, technique: d, key: d.Kind, name: d.Name, count: n.Charges, value: most, least: least})
 		}
 	}
 	if w := c.RareClass.Ward; w.Absorb > 0 {
@@ -204,13 +207,17 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		detail = uitext.Text("badge.repeated_hit", b.value)
 		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
 	case badgeNotes:
-		detail = uitext.Text("badge.notes", b.value)
-		if b.value <= 0 {
+		switch {
+		case b.value <= 0:
 			detail = uitext.Text("badge.notes_waiting")
+		case b.least < b.value:
+			detail = uitext.Text("badge.notes_range", b.least, b.value)
+		default:
+			detail = uitext.Text("badge.notes", b.value)
 		}
 		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgeWard:
-		detail = uitext.Text("badge.ward", b.value) + " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.clock.Frames))
+		detail = uitext.Text("technique.ward_power", strconv.Itoa(b.value)) + " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.clock.Frames))
 	}
 	lines := []string{b.name, detail}
 	if count != "" {

@@ -24,15 +24,18 @@ type monsterActionObservation struct {
 	foe         *monster.Monster3D // the action's monster target; nil = the party
 	partyAttack bool
 	actorAttack bool
+	partyCut    int // the cut on the action's damage to the party (partyActionCut)
 }
 
 // monsterActionScope runs one monster action - a committed attack, a boss
 // special, a telegraph release, a trap volley. Its hits record what they
 // attacked, and the action is answered once when it ends: an attack on the
-// party opens the attacker to every hero and Overwatch reacts to it, the
-// caravan alarm answers an attack on a caravan, and a prediction or Read the
-// Signs on the attacker cuts the action's damage (the stronger one). Hits of
-// an action already open for this actor join it.
+// party opens the attacker to every hero, spends the predictions on it,
+// Overwatch reacts to it and in real time it calls Auto turn-based
+// (updateFightTurnMode), the caravan alarm answers an attack on a caravan,
+// and a prediction or Read the Signs on the attacker cuts the action's damage
+// to the party (the stronger one). Hits of an action already open for this
+// actor join it.
 func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func() bool) bool {
 	if a := cs.monsterAction; a != nil && a.actor == m {
 		return run()
@@ -41,25 +44,25 @@ func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func()
 	action := monsterActionObservation{actor: m, foe: foe}
 	cs.monsterAction = &action
 	defer func() { cs.monsterAction = previous }()
-	// The cut holds over the whole action, launched shots included; a
-	// prediction is spent only by an attack on the party.
-	predicted := 0
+	// An action on the party is cut whole, launched shots included; an action
+	// on a foe only where it hits the party (monsterHitCharacter).
+	cut, predicted := cs.game.partyActionCut(m)
+	action.partyCut = cut
 	if foe == nil {
-		predicted = cs.game.predictionOn(m)
-		signs, _ := cs.game.signsRead(m)
-		m.SetActionCut(max(predicted, signs))
+		m.SetActionCut(cut)
 		defer m.SetActionCut(0)
 	}
 	spent := run()
 	if spent && foe != nil && action.actorAttack {
 		cs.game.notifyCaravanAttack(foe)
 	}
-	if spent && foe == nil && action.partyAttack {
+	if spent && action.partyAttack {
 		if predicted > 0 {
 			cs.game.spendPredictions(m)
 		}
 		cs.game.reopenOpenings(m)
 		cs.game.observeOverwatchAttack(m)
+		cs.game.partyAttacked = cs.game.partyAttacked || !cs.game.turnBasedMode
 	}
 	return spent
 }

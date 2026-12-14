@@ -93,7 +93,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.partyWasInFight = g.partyInCombat()
 	// Nor is its aggro news: the saved mode stands, and so does a fight the
 	// player already left turn-based mode in.
-	_, pressed := g.fightPressure(g.combatPreferences.AutoTurnBased)
+	_, _, pressed := g.fightPressure(g.combatPreferences.AutoTurnBased)
 	g.fightAggroAnswered = save.FightAggroAnswered || pressed
 
 	// Restore played time by adjusting session start

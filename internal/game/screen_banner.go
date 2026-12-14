@@ -243,11 +243,11 @@ func (g *MMGame) currentScreenBanner() *screenBanner {
 	return &g.screenBannerQueue[0]
 }
 
-// visibleScreenBanner hides ordinary news while an overlay pauses the world.
+// visibleScreenBanner hides ordinary news while an overlay covers the scene.
 // Achievement announcements remain visible and use the interface clock.
 func (g *MMGame) visibleScreenBanner() *screenBanner {
 	banner := g.currentScreenBanner()
-	if g.gameplayPausedByOverlay() && (banner == nil || banner.kind != bannerAchievement) {
+	if g.sceneCoveredByOverlay() && (banner == nil || banner.kind != bannerAchievement) {
 		return nil
 	}
 	// Quest news and drops DO belong over an open dialog (a turn-in banners while

@@ -172,7 +172,9 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 		// A CHAMPION's AoE bolt that reaches the party strikes it too (the extra
 		// action - the summon-splash's party twin). Plain mob crossfire never hits
 		// the party, so this is gated to champions. Walls shield the party like
-		// any other blast victim.
+		// any other blast victim. The bolt lands after its action closed: the
+		// splash on the party is that action's crossfire, cut and answered as
+		// one (monsterActionScope).
 		if srcMonster != nil && srcMonster.IsChampion() && cs.reachesParty(cs.pointBlast(target.X, target.Y, aoeRadiusTiles)) {
 			hit := monsterCharacterHit{
 				SpellID:        spellFx,
@@ -183,8 +185,11 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 				Spell:          weaponDef == nil, // a champion splash without a weapon behind it is a spell's
 				Projectile:     true,
 			}
-			cs.forEachDamageablePartyMember(func(_ int, member *character.MMCharacter) {
-				cs.monsterHitCharacter(srcMonster, member, srcMonster.Name, hit)
+			cs.monsterActionScope(srcMonster, target, func() bool {
+				cs.forEachDamageablePartyMember(func(_ int, member *character.MMCharacter) {
+					cs.monsterHitCharacter(srcMonster, member, srcMonster.Name, hit)
+				})
+				return true
 			})
 		}
 	}

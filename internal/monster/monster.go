@@ -1191,6 +1191,12 @@ func (m *Monster3D) OutgoingDamageCut(parts damagecalc.Parts, cutPct int) damage
 	if pct := m.ActiveWeakenPct(); pct > 0 {
 		parts = parts.Amplified(-pct)
 	}
+	return ActionCutParts(parts, cutPct)
+}
+
+// ActionCutParts takes a prediction's or Read the Signs' cut, cutPct of the
+// normal damage, from parts.
+func ActionCutParts(parts damagecalc.Parts, cutPct int) damagecalc.Parts {
 	if cutPct > 0 {
 		parts.Normal = parts.Normal * (100 - cutPct) / 100
 	}

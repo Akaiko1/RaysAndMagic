@@ -81,7 +81,7 @@ func (ui *UISystem) drawBeaconPicker(screen *ebiten.Image) {
 		ui.advancedMagicButton(screen, layoutRect{r.right() - 192, r.y + (r.h-32)/2, 88, 32}, uitext.Text("advanced.beacon_bind"), canBind, func() { g.confirmBeacon(i, true) })
 		ui.advancedMagicButton(screen, layoutRect{r.right() - 96, r.y + (r.h-32)/2, 88, 32}, uitext.Text("advanced.beacon_return"), canReturn, func() { g.confirmBeacon(i, false) })
 	}
-	drawCenteredTextWithShadow(screen, uitext.Text("beacon.controls"), p.x+20, p.bottom()-36, p.w-40, 24, beaconInk.muted)
+	drawCenteredTextWithShadow(screen, uitext.Text("beacon.controls", uitext.Text("picker.cancel")), p.x+20, p.bottom()-36, p.w-40, 24, beaconInk.muted)
 }
 
 func (ih *InputHandler) handleBeaconInput() {

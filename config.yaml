@@ -182,6 +182,8 @@ characters:
   # made for. auto_builds are the other builds offered in Settings > Gameplay >
   # Builds (unique key, name, same fields). Gear is checked at boot against a
   # level-45 hero of the build: usable by the class, raising one of its stats.
+  # description is the party-creation pitch: {kind:text} marks a keyword, and
+  # {unlock:<technique key>} prints that technique's level from techniques.yaml.
   classes:
     knight:
       description:
@@ -484,7 +486,7 @@ characters:
 
     wayfarer:
       description:
-        - {text: "Staff adept who {utility:folds space}: {utility:Fold Step} jumps 3 or more tiles ahead, and from level 6 {utility:Return Step} snaps back to the start. Techniques set to {auto:autocast} in the technique book guard the party: {auto:Phase Veil} raises dodge, {auto:Purify} clears afflictions, {auto:Quickening} speeds recovery."}
+        - {text: "Staff adept who {utility:folds space}: {utility:Fold Step} jumps 3 or more tiles ahead, and from level {unlock:return_step} {utility:Return Step} snaps back to the start. Techniques set to {auto:autocast} in the technique book guard the party: {auto:Phase Veil} raises dodge, {auto:Purify} clears afflictions, {auto:Quickening} speeds recovery."}
         - {skill: flowing_staff, text: "{damage:Flowing Staff}: every tile walked charges a critical staff blow."}
         - {skill: pathfinding, text: "{utility:Pathfinding} speeds the whole party."}
       auto_stats: {speed: 26, endurance: 22, primary: intellect, secondary: speed, gear: [solstice_sun_crucible, solstice_flowstaff, verdant_eye_scepter, spider_lily_obi, lich_king_crown, fivefold_ceremonial_ribbon]}
@@ -508,7 +510,7 @@ characters:
     assassin:
       description:
         - {text: "Knife fighter who turns a foe's attack into an opening. Starts with a Throwing Knife."}
-        - {skill: knife_work, text: "{damage:Knife Work}: {damage:Ambush} and {control:Cutthroat} spend a foe's opening, {utility:Feint} makes a new one, and from level 6 {damage:Deathblow} finishes the wounded."}
+        - {skill: knife_work, text: "{damage:Knife Work}: {damage:Ambush} and {control:Cutthroat} spend a foe's opening, from level {unlock:deathblow} {damage:Deathblow} spends it to finish the wounded, and {utility:Feint} makes a new one."}
         - {skill: jewelers_eye, text: "{damage:Jeweler's Eye}: dagger hits ignore part of the foe's armor."}
         - {skill: crosscut, text: "{damage:Crosscut}: a dagger hit also cuts the next foe over."}
         - {skill: second_wind, text: "{utility:Second Wind}: ordinary dagger hits return SP."}
@@ -523,6 +525,7 @@ characters:
       luck: 10
       skills: [dagger, knife_work, jewelers_eye, crosscut, second_wind, leather, bodybuilding, meditation, disarm_trap, merchant]
       skill_start_mastery: {dagger: expert}
+      bonus_actions_per_round: 2
       main_hand: throwing_knife
       equipment: [leather_armor, leather_helmet]
 
@@ -530,10 +533,10 @@ characters:
     # (techniques.yaml, book sage).
     sage:
       description:
-        - {text: "Field scholar with a staff. While the Sage is in the party, right-click a monster to read its report for free."}
-        - {skill: fieldcraft, text: "{utility:Fieldcraft}: {buff:Field Study} records a foe's move as a {damage:Monster Lore} page, {defense:Prediction} blunts its next attack, {buff:Marginalia} shares the notes with a hero."}
+        - {text: "Field scholar with a staff. While the Sage can act, right-click a monster in sight and in her reach to read its report for free."}
+        - {skill: fieldcraft, text: "{utility:Fieldcraft}: {buff:Field Study} learns a {damage:Monster Lore} page from its source monster, {defense:Prediction} blunts a foe's next attack, {buff:Marginalia} shares the notes with a hero."}
         - {skill: bestiary, text: "{buff:Bestiary}: every known page adds Intellect."}
-        - {skill: read_the_signs, text: "{defense:Read the Signs}: the studied foe hits the party softer."}
+        - {skill: read_the_signs, text: "{defense:Read the Signs}: foes she studies hit the party softer."}
         - {skill: field_ink, text: "{damage:Field Ink}: staff attacks add part of her Intellect as damage."}
       auto_stats: {speed: 16, endurance: 18, primary: intellect, secondary: speed, gear: [solstice_flowstaff, lich_king_crown, belt_of_speed]}
       card_rarity: rare

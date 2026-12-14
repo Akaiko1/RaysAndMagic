@@ -46,7 +46,9 @@ func (c *MMCharacter) pitchPoints(points []config.DescriptionPoint) string {
 				continue
 			}
 		}
-		kept = append(kept, p.Text)
+		// Boot checks every fact (ValidateHeroPitches).
+		text, _ := config.ExpandDescriptionFacts(p.Text)
+		kept = append(kept, text)
 	}
 	return strings.Join(kept, " ")
 }
@@ -88,8 +90,8 @@ func ValidateRaceSkills(cfg *config.Config) error {
 }
 
 // ValidateHeroPitches checks every class and race pitch point: its skill key
-// is known, and a keyword naming a skill names the point's own skill, so a
-// pitch can never promise a skill the hero's kit lacks.
+// is known, its facts name techniques, and a keyword naming a skill names the
+// point's own skill, so a pitch can never promise a skill the hero's kit lacks.
 func ValidateHeroPitches(cfg *config.Config) error {
 	byName := map[string]SkillType{}
 	for _, st := range AllSkills {
@@ -106,7 +108,11 @@ func ValidateHeroPitches(cfg *config.Config) error {
 				}
 				gate, gated = st, true
 			}
-			spans, err := config.ParseKeywordMarkup(p.Text)
+			text, err := config.ExpandDescriptionFacts(p.Text)
+			if err != nil {
+				return fmt.Errorf("%s.description[%d]: %v", path, i, err)
+			}
+			spans, err := config.ParseKeywordMarkup(text)
 			if err != nil {
 				return fmt.Errorf("%s.description[%d]: %v", path, i, err)
 			}

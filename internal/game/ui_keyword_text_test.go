@@ -40,7 +40,12 @@ func TestClassDescriptionsWrapInEveryFont(t *testing.T) {
 		}
 		for _, pitch := range pitches {
 			key := pitch.key
-			spans, err := config.ParseKeywordMarkup(pitch.text)
+			// The pitch as drawn: facts filled from the techniques (HeroPitch).
+			drawn, err := config.ExpandDescriptionFacts(pitch.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spans, err := config.ParseKeywordMarkup(drawn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -55,7 +60,7 @@ func TestClassDescriptionsWrapInEveryFont(t *testing.T) {
 				}
 				joined = append(joined, text)
 			}
-			if got, want := strings.Join(joined, " "), strings.Join(strings.Fields(config.PlainKeywordText(pitch.text)), " "); got != want {
+			if got, want := strings.Join(joined, " "), strings.Join(strings.Fields(config.PlainKeywordText(drawn)), " "); got != want {
 				t.Errorf("%s: wrapped text\n%q\nwant\n%q", key, got, want)
 			}
 			// Highlights survive the wrap, word for word.

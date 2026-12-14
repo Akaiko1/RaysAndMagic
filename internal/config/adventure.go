@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	damagecalc "ugataima/internal/damage"
+	"ugataima/internal/mathutil"
 )
 
 // AdventureConfig describes closed, calendar-owned visits and authored terrain.
@@ -124,7 +125,7 @@ func (b *AdventureBoss) phase(hp, maxHP int) ([][]string, int) {
 		patterns[i] = []string{lane}
 	}
 	for _, p := range b.Phases {
-		if hp*100 <= maxHP*p.BelowPercent {
+		if mathutil.PercentCmp(hp, maxHP, p.BelowPercent) <= 0 {
 			patterns = p.Patterns
 			if p.CooldownSeconds > 0 {
 				cooldown = p.CooldownSeconds

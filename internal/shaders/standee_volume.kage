@@ -1,5 +1,6 @@
 //include standee_sampling.kageinc
 //include gold_reflection.kageinc
+//include premul_over.kageinc
 
 var Horizon float
 // Fade fades the resolved solid once (a fading token); 0, the default, is opaque.
@@ -50,10 +51,6 @@ func tinted(c vec4, brightness float, shade float) vec4 {
 	return vec4(c.rgb*brightness*shade, c.a)
 }
 
-func addFront(acc vec4, c vec4) vec4 {
-	return acc + c*(1.0-acc.a)
-}
-
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	dstPos := vec4(paniniSourcePoint(rawDstPos.xy-imageDstOrigin())+imageDstOrigin(),rawDstPos.zw)
 	farDepth := 1.0/custom.x
@@ -85,7 +82,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	if nearDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, nearDepth, nearU, half, projection.x, projection.y); ok {
-			acc = addFront(acc, tinted(goldReflection(nearStickerAt(p, filtered, mipBlend, footprint, scale), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 1.0))
+			acc = overPremul(acc, tinted(goldReflection(nearStickerAt(p, filtered, mipBlend, footprint, scale), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 1.0))
 		}
 	}
 	if acc.a >= 0.999 {
@@ -100,7 +97,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 			if depth < wallDepth || dstY < wallTop {
 				if p, ok := sourcePosition(dstY, depth, u, half, projection.x, projection.y); ok {
 					shade := 0.75 + (0.92-0.75)*f
-					acc = addFront(acc, tinted(sampleLinear3(p), color.r, shade))
+					acc = overPremul(acc, tinted(sampleLinear3(p), color.r, shade))
 				}
 			}
 		}
@@ -111,7 +108,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	if farDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, farDepth, farU, half, projection.x, projection.y); ok {
-			acc = addFront(acc, tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 0.75))
+			acc = overPremul(acc, tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 0.75))
 		}
 	}
 	return acc * (1.0 - Fade)

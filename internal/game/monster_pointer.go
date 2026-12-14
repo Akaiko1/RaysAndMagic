@@ -72,7 +72,7 @@ func (r *Renderer) selectWorldHover() {
 	if !g.monsterPointerFrameAllowed(x, y) {
 		return
 	}
-	if i := g.findGroundContainerIndexAtScreen(x, y, g.groundContainerPickupRange()); i >= 0 {
+	if i := g.findGroundContainerIndexAtScreen(x, y, InteractionDistance); i >= 0 {
 		r.hover.container = &g.groundContainers[i]
 		return
 	}

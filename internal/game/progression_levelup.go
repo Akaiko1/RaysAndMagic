@@ -186,7 +186,8 @@ func bankOwedLevelChoice(char *character.MMCharacter, level int) {
 // reconciles the level-up choice queue: the outgoing member's un-consumed
 // queued choices are banked back onto them, and the incoming member's banked
 // choices are queued for their new slot. The outgoing member's fight clocks
-// close (character.ClockworkGearState.LeaveParty).
+// close (character.ClockworkGearState.LeaveParty), and the notes of its
+// study end on every hero (endNotesOf).
 func (g *MMGame) swapRosterMember(activeIdx, reserveIdx int) bool {
 	if g.party == nil || activeIdx < 0 || activeIdx >= len(g.party.Members) ||
 		reserveIdx < 0 || reserveIdx >= len(g.party.Reserve) {
@@ -200,6 +201,7 @@ func (g *MMGame) swapRosterMember(activeIdx, reserveIdx int) bool {
 	if !g.party.SwapActiveReserve(activeIdx, reserveIdx) {
 		return false
 	}
+	g.endNotesOf(outgoing)
 	g.clearFocusMode()
 	// Buffs (Bless) belong to the ACTIVE party: the incoming hero picks up the
 	// current bonuses, the benched one sheds them - otherwise a swap freezes a

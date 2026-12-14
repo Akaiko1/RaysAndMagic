@@ -10,6 +10,7 @@ import (
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/mathutil"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
@@ -18,30 +19,42 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// techniqueCall is who asks for a technique: the player, its autocast, or
+// an AUTO that rides an action of hers her own gates already let through
+// (that action answered the focus gate).
+type techniqueCall int
+
+const (
+	techniqueByHand techniqueCall = iota
+	techniqueAutocast
+	techniqueRider
+)
+
 func (g *MMGame) techniqueRefusal(idx int, key string) string {
-	return g.techniqueCastRefusal(idx, key, false)
+	return g.techniqueCastRefusal(idx, key, techniqueByHand)
 }
 
-func (g *MMGame) techniqueCastRefusal(idx int, key string, automatic bool) string {
+func (g *MMGame) techniqueCastRefusal(idx int, key string, call techniqueCall) string {
 	d := config.Technique(key)
 	if d == nil || g.party == nil || idx < 0 || idx >= len(g.party.Members) {
 		return uitext.Text("technique.refusal_unknown")
 	}
 	c := g.party.Members[idx]
 	class, _ := character.ClassFromKey(d.Book)
-	if !c.TechniqueInBook(d) || !c.CanUseCombatAction() {
+	gap := c.TechniqueGap(d)
+	if gap == character.TechniqueNotInBook || !c.CanUseCombatAction() {
 		return uitext.Text("technique.refusal_not_owner", class)
 	}
-	if automatic && (!d.Automatic || !g.canAutocast(idx)) {
+	if call == techniqueAutocast && (!d.Automatic || !g.canAutocast(idx)) {
 		return uitext.Text("technique.refusal_not_ready", class)
 	}
-	if !g.turnBasedMode && !g.combatActorAllowed(idx) {
+	if call != techniqueRider && !g.turnBasedMode && !g.combatActorAllowed(idx) {
 		return uitext.Text("technique.refusal_unfocused", class)
 	}
-	if c.Level < d.Level {
+	switch gap {
+	case character.TechniqueBelowLevel:
 		return uitext.Text("technique.refusal_level", d.Name, d.Level)
-	}
-	if d.IsPage() && !c.KnowsPage(d) {
+	case character.TechniquePageUnknown:
 		return loreStudyText(d)
 	}
 	if g.combat != nil && g.combat.partyInsideSolidTerrain() {
@@ -58,10 +71,10 @@ func (g *MMGame) techniqueCastRefusal(idx int, key string, automatic bool) strin
 			if g.spatialReuse.Active() {
 				return uitext.Text("technique.refusal_space")
 			}
-		} else if !c.SpellState.Reusable(config.TechniqueID(d.Key)) {
+		} else if !c.SpellState.Reuse.Ready(config.TechniqueID(d.Key)) {
 			return uitext.Text("spell.reuse_not_ready", d.Name)
 		}
-	} else if !automatic && !g.canSpendCombatAction(idx) {
+	} else if call != techniqueAutocast && !g.canSpendCombatAction(idx) {
 		return uitext.Text("technique.refusal_not_ready", class)
 	}
 	if c.SpellPoints < g.techniqueSPCost(c, d) {
@@ -123,8 +136,8 @@ func (g *MMGame) partyNeedsHaste() bool {
 		return false
 	}
 	// Asked for the coming round: whoever can act now is credited then.
-	pool, actors := g.tbBonusActionPool((*character.MMCharacter).CanUseCombatAction)
-	return actors > pool
+	pool, room := g.tbBonusActionPool((*character.MMCharacter).CanUseCombatAction)
+	return room > pool
 }
 
 func (g *MMGame) techniqueSPCost(c *character.MMCharacter, d *config.TechniqueDefinition) int {
@@ -147,8 +160,12 @@ func (g *MMGame) techniqueCooldown(c *character.MMCharacter, d *config.Technique
 
 // useTechnique is the single manual/book/quick/autocast transaction. Rejection
 // spends nothing; an indexed commit never borrows the selected hero's action.
-func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) bool {
-	if reason := g.techniqueCastRefusal(idx, key, automatic); reason != "" {
+func (g *MMGame) useTechnique(idx int, key string, call techniqueCall, announce bool) bool {
+	// A strike her AUTO takes replaces the chosen strike.
+	if call == techniqueByHand && g.tryAutoStrike(idx, g.autoStrikeFor(idx, config.Technique(key))) {
+		return true
+	}
+	if reason := g.techniqueCastRefusal(idx, key, call); reason != "" {
 		if announce {
 			g.AddCombatMessage(reason)
 		}
@@ -159,11 +176,14 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 		return g.performStrike(idx, d)
 	}
 	c := g.party.Members[idx]
-	if (d.TargetsFoe() || d.TargetsHero()) && !g.techniquePick.chosen() {
-		if !automatic {
+	if d.PicksTarget() && !g.techniquePick.chosen() {
+		if call == techniqueByHand {
 			g.openTechniquePicker(c, d)
 		}
 		return false
+	}
+	if call == techniqueByHand && !d.FreeAction() {
+		g.beforeHeroAction(idx, g.techniqueSPCost(c, d))
 	}
 	tier := c.TechniqueTier()
 	tps := g.config.GetTPS()
@@ -190,7 +210,7 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 		}
 	}
 	g.payTechniqueSP(c, d)
-	if automatic {
+	if call == techniqueAutocast {
 		g.finishAutocast(c, fxStart)
 		return true
 	}
@@ -202,7 +222,7 @@ func (g *MMGame) useTechnique(idx int, key string, automatic, announce bool) boo
 		}
 		g.commitHeroAction(idx, cooldown)
 	} else if !d.IsStep() {
-		c.SpellState.ArmReuse(config.TechniqueID(d.Key), d.ReuseSeconds, tps)
+		c.SpellState.Reuse.Arm(config.TechniqueID(d.Key), d.ReuseSeconds, tps)
 	}
 	g.actionInputStagger = g.rtActionStaggerFrames()
 	return true
@@ -236,7 +256,7 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 	}
 }
 func (g *MMGame) useTechniqueFromBook(key string) bool {
-	return g.dispatchCharacterHubWorldAction(func() bool { return g.useTechnique(g.selectedChar, key, false, true) })
+	return g.dispatchCharacterHubWorldAction(func() bool { return g.useTechnique(g.selectedChar, key, techniqueByHand, true) })
 }
 
 // quickenRecovery applies the party's tempo statuses to an already clamped
@@ -586,7 +606,7 @@ func (g *MMGame) partyHardPressed(a *config.TechniqueAutocast) bool {
 		return true
 	}
 	for _, m := range g.party.Members {
-		if m != nil && m.CanAct() && m.HitPoints*100 < m.MaxHitPoints*a.AllyHPPct {
+		if m != nil && m.CanAct() && mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, a.AllyHPPct) < 0 {
 			return true
 		}
 	}
@@ -605,7 +625,7 @@ func (gl *GameLoop) updateAutomaticTechniques() {
 			continue
 		}
 		for d := range config.AutomaticTechniques() {
-			if c.RareClass.Automatic[d.Key] && g.techniqueAutocastFires(d) && g.useTechnique(i, d.Key, true, false) {
+			if c.RareClass.Automatic[d.Key] && g.techniqueAutocastFires(d) && g.useTechnique(i, d.Key, techniqueAutocast, false) {
 				return
 			}
 		}
@@ -631,7 +651,7 @@ func (ih *InputHandler) handleSpatialStepInput() bool {
 			return true
 		}
 	}
-	ih.game.useTechnique(ih.game.selectedChar, key, false, true)
+	ih.game.useTechnique(ih.game.selectedChar, key, techniqueByHand, true)
 	return true
 }
 func (g *MMGame) slottedTechnique(idx int) (string, bool) {
@@ -656,7 +676,7 @@ func (ih *InputHandler) tryExplicitFreeTechnique() bool {
 	// Handled is independent of success: a free command may never fall through
 	// to another hero's spell, including during the global input stagger.
 	if g.actionInputStagger == 0 {
-		g.useTechnique(g.selectedChar, key, false, true)
+		g.useTechnique(g.selectedChar, key, techniqueByHand, true)
 	}
 	return true
 }
@@ -722,7 +742,7 @@ func (g *MMGame) confirmTechniquePick(t techniqueTarget) {
 		return
 	}
 	g.techniquePick = t
-	used := g.useTechnique(idx, d.Key, false, true)
+	used := g.useTechnique(idx, d.Key, techniqueByHand, true)
 	g.techniquePick = techniqueTarget{}
 	if used {
 		g.cancelTownPortalPicker()

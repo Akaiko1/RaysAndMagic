@@ -22,29 +22,44 @@ type strikeRider struct {
 	serial int64 // the opening hold's token (RareClassState.ReserveOpening)
 	// claimed: the benefit landed or was given up; the action has no second.
 	claimed bool
+	// pair: the strike's own swing is under way; every blow of the weapon's
+	// pair carries the strike's share (multiplier), the first one landed
+	// settles the rest.
+	pair bool
+	mult float64 // the share, fixed at the first blow; 0 before
 	// committed: the action was paid; a later kill refunds by the rules of
 	// a thrown blade (refundLateStrike), an earlier one skips the payment.
 	committed bool
 	refundNow bool // a kill before the commitment: the action is not taken
 	actions   int  // the hero's ActionCount right after the commitment
-	turn      int  // MMGame.partyTurnSerial at the commitment
-	tb        bool // committed in turn-based mode
-	spent     int  // the SP the commitment paid
-	refundSP  bool // a kill returns the SP: at once, or on payment before it
+	// before is the hero's main-hand recovery and hand cursor before the
+	// commitment, restored by a late refund.
+	before struct {
+		recovery int
+		offHand  bool
+	}
+	turn     int  // MMGame.partyTurnSerial at the commitment
+	tb       bool // committed in turn-based mode
+	spent    int  // the SP the commitment paid
+	refundSP bool // a kill returns the SP: at once, or on payment before it
 }
 
-// opening is the strike's opening rule at the tier it was made at.
-func (s *strikeRider) opening() string { return character.StrikeOpeningAt(s.def, s.tier) }
-
 // spends: the strike spends its foe's opening at the tier it was made at.
-func (s *strikeRider) spends() bool { return s.opening() == config.StrikeOpeningSpend }
+func (s *strikeRider) spends() bool {
+	return character.StrikeOpeningAt(s.def, s.tier) == config.StrikeOpeningSpend
+}
 
 // reopens: the strike opens its foe again at the tier it was made at.
-func (s *strikeRider) reopens() bool { return s.opening() == config.StrikeOpeningReopen }
+func (s *strikeRider) reopens() bool {
+	return character.StrikeOpeningAt(s.def, s.tier) == config.StrikeOpeningReopen
+}
 
 // strikeWeapon is the main-hand weapon a strike rides, when it is of the
-// strike's category.
+// strike's category; none for no hero.
 func strikeWeapon(c *character.MMCharacter, d *config.TechniqueDefinition) (*config.WeaponDefinitionConfig, bool) {
+	if c == nil || !d.IsStrike() {
+		return nil, false
+	}
 	w, ok := c.Equipment[items.SlotMainHand]
 	if !ok {
 		return nil, false
@@ -67,13 +82,10 @@ func (cs *CombatSystem) strikeTarget(c *character.MMCharacter, def *config.Weapo
 	}
 	aimed := cs.partyAimTarget
 	foe := func(m *monsterPkg.Monster3D) bool { return partyFoe(m) && cs.aimAllows(m) }
-	arc := 1
-	if def.Melee != nil {
-		arc = def.Melee.ArcType
-	}
 	cands, x, y := cs.meleeCandidates(def)
+	_, reach := meleeArcShape(def.MeleeArcType())
 	reachable := func(m meleeHitCandidate) bool {
-		return foe(m.m) && (aimed != nil || !isExcludedFromPartyAutoTarget(m.m)) && math.Abs(m.ang) <= meleeArcReach(arc)
+		return foe(m.m) && (aimed != nil || !isExcludedFromPartyAutoTarget(m.m)) && math.Abs(m.ang) <= reach
 	}
 	return cs.meleePrimary(cands, reachable, x, y)
 }
@@ -114,6 +126,9 @@ func (g *MMGame) strikeRefusal(idx int, d *config.TechniqueDefinition) (*monster
 		if open {
 			break
 		}
+		if c.RareClass.OpeningHeld(target.ID) {
+			return nil, uitext.Text("technique.refusal_opening_held")
+		}
 		if reopen := ownedStrike(c, config.StrikeOpeningReopen); reopen != nil {
 			return nil, uitext.Text("technique.refusal_opening_spent_reopen", reopen.Name)
 		}
@@ -124,6 +139,55 @@ func (g *MMGame) strikeRefusal(idx int, d *config.TechniqueDefinition) (*monster
 		}
 	}
 	return target, ""
+}
+
+// autoStrike is the strike hero idx's AUTO takes for her weapon attack now:
+// the first strike of her book whose AUTO is on and ready, that she can make
+// on the foe ahead, and whose foe-HP bound that foe fits; nil for none.
+func (g *MMGame) autoStrike(idx int) *config.TechniqueDefinition {
+	if g.party == nil || idx < 0 || idx >= len(g.party.Members) {
+		return nil
+	}
+	c := g.party.Members[idx]
+	for _, d := range config.BookTechniques(c.Class.Key()) {
+		if !d.IsStrike() || !autoReady(c, d) {
+			continue
+		}
+		target, reason := g.strikeRefusal(idx, d)
+		if reason == "" && d.Strike.AutoFitsFoeHP(target.HitPoints, target.MaxHitPoints) && g.techniqueRefusal(idx, d.Key) == "" {
+			return d
+		}
+	}
+	return nil
+}
+
+// autoStrikeFor is the strike hero idx's AUTO takes now in place of chosen
+// technique d - a strike she owns; nil for none. Readiness and use both
+// ask it, so the replacement keeps one priority.
+func (g *MMGame) autoStrikeFor(idx int, d *config.TechniqueDefinition) *config.TechniqueDefinition {
+	if d == nil || !d.IsStrike() || g.party == nil || idx < 0 || idx >= len(g.party.Members) || !g.party.Members[idx].OwnsTechnique(d) {
+		return nil
+	}
+	return g.autoStrike(idx)
+}
+
+// tryAutoStrike makes AUTO strike d of hero idx; false for none or a refused
+// one. The strike books its own action.
+func (g *MMGame) tryAutoStrike(idx int, d *config.TechniqueDefinition) bool {
+	if d == nil || !g.performStrike(idx, d) {
+		return false
+	}
+	g.autoFired(g.party.Members[idx], d)
+	return true
+}
+
+// heroWeaponAttack is the selected hero's weapon attack: the strike her AUTO
+// takes when one applies, else the plain attack.
+func (cs *CombatSystem) heroWeaponAttack() smartAction {
+	if cs.game.tryAutoStrike(cs.game.selectedChar, cs.game.autoStrike(cs.game.selectedChar)) {
+		return smartAction{Acted: true, Strike: true}
+	}
+	return smartAction{Acted: cs.EquipmentMeleeAttack()}
 }
 
 // ownedStrike is the first strike of c's book with that opening rule at c's
@@ -174,16 +238,13 @@ func (g *MMGame) performStrike(idx int, d *config.TechniqueDefinition) bool {
 	if s.refundSP {
 		g.returnStrikeSP(s)
 	}
+	s.before.recovery, s.before.offHand = c.RTCooldown, c.NextTBAttackOffHand
 	if s.refundNow {
 		g.AddCombatMessage(uitext.Text("combat.strike_refund", d.Name, c.Name))
-	} else {
-		// The aimed action swung the main hand.
-		g.combat.bookHandSwing(c, items.SlotMainHand)
-		if !g.turnBasedMode {
-			spendQuickDraw(c, items.SlotMainHand)
-		}
-		g.commitHeroAction(idx, 0)
 	}
+	// The aimed action swung the main hand; the attack happened, refunded or
+	// not.
+	g.bookWeaponAction(idx, items.SlotMainHand, s.refundNow)
 	s.committed, s.actions, s.turn, s.tb = true, c.ActionCount(), g.partyTurnSerial, g.turnBasedMode
 	if !g.strikeInFlight(s) {
 		g.combat.settleStrike(s)
@@ -224,25 +285,31 @@ func (s *strikeRider) on(m *monsterPkg.Monster3D) *strikeRider {
 	return s
 }
 
-// multiplier is the strike's share of the weapon's normal damage on the
-// landed primary hit (damage step 14b): its power, plus the missing-health
-// bonus measured before the hit.
+// multiplier is the strike's share of the weapon's normal damage on a landed
+// primary hit (damage step 14b), on each blow of a pair: its power, plus the
+// missing-health bonus measured before the first blow.
 func (s *strikeRider) multiplier(m *monsterPkg.Monster3D, primaryHit bool) float64 {
-	if s.on(m) == nil || !primaryHit {
+	if s == nil || m == nil || m != s.target || !primaryHit || s.claimed && !s.pair {
 		return 1
 	}
-	mult := float64(config.TierValue(s.def.Power, s.tier)) / 100
-	if bonus := config.TierValue(s.def.Strike.MissingHPPct, s.tier); bonus > 0 && m.MaxHitPoints > 0 {
-		mult *= 1 + float64(bonus)/100*(1-monsterHPShare(m))
+	if s.mult == 0 {
+		s.mult = float64(config.TierValue(s.def.Power, s.tier)) / 100
+		if bonus := config.TierValue(s.def.Strike.MissingHPPct, s.tier); bonus > 0 && m.MaxHitPoints > 0 {
+			s.mult *= 1 + float64(bonus)/100*(1-monsterHPShare(m))
+		}
 	}
-	return mult
+	return s.mult
 }
 
 // landStrike settles the strike on its clean primary hit, before the hit's
 // riders: the opening, the Weaken and Fault Line's shred on a survivor, and
-// the refunds when the strike's own damage killed. It returns the strike that
-// landed, nil for none.
+// the refunds when the strike's own damage killed - a later blow of its pair
+// too. It returns the strike that landed, nil for none.
 func (cs *CombatSystem) landStrike(m *monsterPkg.Monster3D, landed partyMonsterAttack) *strikeRider {
+	if s := landed.Strike; s != nil && s.claimed && s.pair && m == s.target && landed.PrimaryHit && !m.IsAlive() {
+		cs.game.refundKill(s, landed)
+		return nil
+	}
 	s := landed.Strike.on(m)
 	if s == nil || !landed.PrimaryHit {
 		return nil
@@ -294,24 +361,17 @@ func (g *MMGame) refundKill(s *strikeRider, landed partyMonsterAttack) {
 	if s.hero.RareClass.RefundLock.Active() {
 		return
 	}
-	lock := 0
-	if rule := s.def.Strike; rule.RefundsKill() && g.refundStrikeAction(s) {
-		lock = rule.KillRefundLockSeconds
-	}
+	paid := s.def.Strike.RefundsKill() && g.refundStrikeAction(s)
 	if tier, ok := landed.weaponSkillTier(character.SkillSecondWind); ok && tier >= int(character.MasteryGrandMaster) {
 		s.refundSP = true
-		paid := false
 		if s.committed {
-			paid = g.returnStrikeSP(s) > 0
+			paid = g.returnStrikeSP(s) > 0 || paid
 		} else {
-			paid = g.techniqueSPCost(s.hero, s.def) > 0
-		}
-		if paid {
-			lock = max(lock, config.Skills().SecondWind.GrandmasterRefundLockSeconds)
+			paid = g.techniqueSPCost(s.hero, s.def) > 0 || paid
 		}
 	}
-	if lock > 0 {
-		s.hero.RareClass.RefundLock.Arm(lock, g.config.GetTPS())
+	if paid {
+		s.hero.RareClass.RefundLock.Arm(config.Strikes().RefundLockSeconds, g.config.GetTPS())
 	}
 }
 
@@ -395,26 +455,24 @@ func (cs *CombatSystem) crosscut(m *monsterPkg.Monster3D, landed partyMonsterAtt
 }
 
 // refundLateStrike is a thrown kill landing after the action was paid: with no
-// later action of the hero and in the mode it was paid in, RT clears the
-// recovery still owed, and TB gives the action back while the party turn it
-// was spent in is still open. A late kill gets nothing.
+// later action of the hero and in the mode it was paid in - in RT while the
+// recovery is still owed, in TB while the party turn it was spent in is still
+// open - the recovery and hand cursor go back to their state before the
+// action, and TB gives the action back. A late kill gets nothing.
 func (g *MMGame) refundLateStrike(s *strikeRider) bool {
 	c := s.hero
 	if c.ActionCount() != s.actions || g.turnBasedMode != s.tb || !g.isPartyMember(c) {
 		return false
 	}
-	if !g.turnBasedMode {
-		if c.RTCooldown <= 0 {
-			return false
-		}
-		c.RTCooldown = 0
-		return true
-	}
-	if g.currentTurn != 0 || g.partyTurnSerial != s.turn {
+	if !g.turnBasedMode && c.RTCooldown <= 0 ||
+		g.turnBasedMode && (g.currentTurn != 0 || g.partyTurnSerial != s.turn) {
 		return false
 	}
-	c.ActionsRemaining++
-	g.partyActionsUsed = max(0, g.partyActionsUsed-1)
+	c.RTCooldown, c.NextTBAttackOffHand = s.before.recovery, s.before.offHand
+	if g.turnBasedMode {
+		c.ActionsRemaining++
+		g.partyActionsUsed = max(0, g.partyActionsUsed-1)
+	}
 	return true
 }
 
@@ -426,7 +484,7 @@ func (g *MMGame) refundLateStrike(s *strikeRider) bool {
 // inPartyFight: m is a combatant of the party's fight (monsterInPartyFight).
 func (g *MMGame) inPartyFight(m *monsterPkg.Monster3D) bool {
 	px, py := g.partyPos()
-	return g.monsterInPartyFight(m, px, py)
+	return g.monsterInPartyFight(m, px, py, livePlace)
 }
 
 // reopenOpenings opens m again to every hero: it attacked the party.

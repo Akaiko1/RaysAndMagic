@@ -12,13 +12,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"ugataima/internal/status"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
+	"ugataima/internal/status"
 	"ugataima/internal/world"
 )
 
@@ -60,7 +61,7 @@ func TestRarePurifyLifeStates(t *testing.T) {
 			victim.Stun.Turns = 2
 			valid := life != character.ConditionDead && life != character.ConditionEradicated
 			cost := g.techniqueSPCost(c, config.Technique("purify"))
-			if got := g.useTechnique(0, "purify", false, false); got != valid {
+			if got := g.useTechnique(0, "purify", techniqueByHand, false); got != valid {
 				t.Fatalf("cast=%v want %v", got, valid)
 			}
 			if victim.HitPoints != 0 || victim.SpellPoints != 3 {
@@ -76,7 +77,7 @@ func TestRarePurifyLifeStates(t *testing.T) {
 				if c.SpellPoints != 100-cost || c.ActionsRemaining != 1 {
 					t.Fatalf("wrong cost: SP=%d AP=%d", c.SpellPoints, c.ActionsRemaining)
 				}
-				if g.useTechnique(0, "purify", false, false) {
+				if g.useTechnique(0, "purify", techniqueByHand, false) {
 					t.Fatal("empty cleanse committed")
 				}
 			} else if !reflect.DeepEqual(victim.Conditions, conditions) || c.SpellPoints != 100 || c.ActionsRemaining != 2 {
@@ -266,7 +267,7 @@ func TestRareSpatialStepsFreeButTransactional(t *testing.T) {
 			}
 			sp := c.SpellPoints
 			cost := g.techniqueSPCost(c, fold)
-			got := g.useTechnique(0, "fold_step", false, false)
+			got := g.useTechnique(0, "fold_step", techniqueByHand, false)
 			if got != (blocked == "none") {
 				t.Fatalf("cast=%v reason=%s", got, g.techniqueRefusal(0, "fold_step"))
 			}
@@ -283,11 +284,11 @@ func TestRareSpatialStepsFreeButTransactional(t *testing.T) {
 			if c.FlowingStaffCharges() == 0 || c.RareClass.Anchor.X != x || g.spatialReuse.Frames != fold.ReuseSeconds*g.config.GetTPS() {
 				t.Fatal("step state missing")
 			}
-			if g.useTechnique(0, "return_step", false, false) {
+			if g.useTechnique(0, "return_step", techniqueByHand, false) {
 				t.Fatal("shared lock bypassed")
 			}
 			g.startPartyTurn()
-			if !g.useTechnique(0, "return_step", false, false) || math.Abs(g.camera.X-x) > .01 || c.RareClass.Anchor.Clock.Frames != 0 {
+			if !g.useTechnique(0, "return_step", techniqueByHand, false) || math.Abs(g.camera.X-x) > .01 || c.RareClass.Anchor.Clock.Frames != 0 {
 				t.Fatal("return failed")
 			}
 		})
@@ -299,25 +300,25 @@ func TestRareSpatialStepsFreeButTransactional(t *testing.T) {
 func TestRareReturnStepRespectsRoot(t *testing.T) {
 	g, c := rareClassGame(t, character.ClassWayfarer, true)
 	x, y := g.camera.X, g.camera.Y
-	if !g.useTechnique(0, "fold_step", false, false) {
+	if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 		t.Fatal("setup Fold rejected")
 	}
 	g.startPartyTurn()
 	g.spatialReuse = status.DualClock{}
 	g.partyRoot = status.DualClock{Frames: 600, Turns: 2}
 	foldX, foldY, sp := g.camera.X, g.camera.Y, c.SpellPoints
-	if g.useTechnique(0, "return_step", false, false) || g.camera.X != foldX || g.camera.Y != foldY || c.SpellPoints != sp {
+	if g.useTechnique(0, "return_step", techniqueByHand, false) || g.camera.X != foldX || g.camera.Y != foldY || c.SpellPoints != sp {
 		t.Fatal("a rooted party returned to its anchor")
 	}
 	g.partyRoot = status.DualClock{}
-	if !g.useTechnique(0, "return_step", false, false) || math.Abs(g.camera.X-x) > .01 || math.Abs(g.camera.Y-y) > .01 {
+	if !g.useTechnique(0, "return_step", techniqueByHand, false) || math.Abs(g.camera.X-x) > .01 || math.Abs(g.camera.Y-y) > .01 {
 		t.Fatal("Return Step failed once the root ended")
 	}
 }
 
 func TestRareCombatClocksAndPersistence(t *testing.T) {
 	g, c := rareClassGame(t, character.ClassWayfarer, true)
-	if !g.useTechnique(0, "quickening", false, false) {
+	if !g.useTechnique(0, "quickening", techniqueByHand, false) {
 		t.Fatal("cast failed")
 	}
 	b, _ := g.combatBuffByID(config.TechniqueID("quickening"))
@@ -713,12 +714,12 @@ func TestRareSpatialNoExtraTurnBothOrdersAndMeditation(t *testing.T) {
 			want -= (base*(100-config.Skills().Meditation.GrandmasterSPCostReductionPct) + 50) / 100
 		}
 		step := func() {
-			if !g.useTechnique(0, "fold_step", false, false) {
+			if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 				t.Fatal("step failed")
 			}
 		}
 		paid := func() {
-			if !g.useTechnique(0, "phase_veil", false, false) {
+			if !g.useTechnique(0, "phase_veil", techniqueByHand, false) {
 				t.Fatal("paid technique failed")
 			}
 		}
@@ -839,27 +840,36 @@ func TestRareCraftedSourceProductionGuards(t *testing.T) {
 	}
 }
 
+// Every book's AUTO checkbox, clicked where it is drawn, toggles its own
+// technique and equips nothing.
 func TestRareDisplayedAutocastCheckboxes(t *testing.T) {
 	for _, size := range withInterfaceFrames(t, [][2]int{{1024, 768}, {1920, 1080}}) {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			h := newDisplayedModalHarness(t, size[0], size[1])
 			g := h.g
-			c := character.CreateCharacter("Kael", character.ClassWayfarer, g.config)
-			c.Level = 10
-			g.party.Members[0] = c
-			g.selectedChar = 0
-			g.menuOpen = true
-			g.currentTab = TabSpellbook
-			g.showPartyStats = true
-			content := computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content
-			l := computeRareBookLayout(content, len(config.BookTechniques("wayfarer")), 1)
-			for i, d := range config.GlobalTechniques.Techniques {
-				if d.Automatic {
+			for _, key := range slices.Sorted(maps.Keys(config.GlobalTechniques.Books)) {
+				class, ok := character.ClassFromKey(key)
+				if !ok {
+					t.Fatalf("book %q has no class", key)
+				}
+				c := character.CreateCharacter("Kael", class, g.config)
+				c.Level = 10
+				g.party.Members[0] = c
+				g.selectedChar = 0
+				g.menuOpen = true
+				g.currentTab = TabSpellbook
+				g.showPartyStats = true
+				view := newTechniqueBookView(key)
+				l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, len(view.rows), 1)
+				for i, d := range view.rows {
+					if d == nil || !d.Automatic {
+						continue
+					}
 					for _, want := range []bool{true, false, true} {
 						r := l.auto(i)
 						h.clicks(false, r.x+10, r.y+10, 1)
 						if c.RareClass.Automatic[d.Key] != want {
-							t.Fatalf("displayed %s checkbox=%v want %v", d.Key, c.RareClass.Automatic[d.Key], want)
+							t.Fatalf("%s: displayed %s checkbox=%v want %v", key, d.Key, c.RareClass.Automatic[d.Key], want)
 						}
 						if c.Equipment[items.SlotQuickAction].Type == items.ItemTechnique {
 							t.Fatal("checkbox unexpectedly equipped a technique")
@@ -1089,6 +1099,19 @@ func TestTechniqueCardsMatchTheirUse(t *testing.T) {
 					if frames := g.techniqueCooldown(c, &d); frames > 0 && !strings.Contains(card, cooldownLine(g.combat, frames)) {
 						t.Fatalf("card lacks the real recovery %q:\n%s", cooldownLine(g.combat, frames), card)
 					}
+					// A strike quotes the recovery of the hand that makes it,
+					// and names its weapon when the hand cannot.
+					if d.IsStrike() {
+						recovery := cooldownLine(g.combat, g.combat.WeaponCooldownFrames(c))
+						if _, rides := strikeWeapon(c, &d); !rides || !strings.Contains(card, recovery) {
+							t.Fatalf("with her %s in hand the card lacks its recovery %q:\n%s", d.Strike.Weapon, recovery, card)
+						}
+						delete(c.Equipment, items.SlotMainHand)
+						bare := GetItemTooltipRows(item, c, g.combat, true).String()
+						if need := uitext.Text("technique.refusal_weapon", d.Strike.Weapon); !strings.Contains(bare, need) || strings.Contains(bare, recovery) {
+							t.Fatalf("empty-handed the card lacks %q or still quotes %q:\n%s", need, recovery, bare)
+						}
+					}
 					if d.ReuseSeconds == 0 {
 						if strings.Contains(card, "Reuse:") {
 							t.Fatalf("a technique without a lock shows one:\n%s", card)
@@ -1109,12 +1132,12 @@ func TestTechniqueCardsMatchTheirUse(t *testing.T) {
 					}
 					if d.Key == "return_step" {
 						// Return needs the anchor a Fold leaves; then let space settle.
-						if !g.useTechnique(0, "fold_step", false, false) {
+						if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 							t.Fatal("fold failed")
 						}
 						g.spatialReuse = status.DualClock{}
 					}
-					if !g.useTechnique(0, d.Key, false, false) {
+					if !g.useTechnique(0, d.Key, techniqueByHand, false) {
 						t.Fatal("use failed")
 					}
 					lock := g.spatialReuse.Frames

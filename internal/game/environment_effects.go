@@ -145,7 +145,7 @@ func (g *MMGame) effectEnabled(a *config.AdventureConfig, v *AdventureVisit, e c
 	}
 	if e.BossBelowPercent > 0 {
 		m := g.adventureBoss(a)
-		if m == nil || !m.IsAlive() || m.HitPoints*100 > m.MaxHitPoints*e.BossBelowPercent {
+		if m == nil || !m.IsAlive() || mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, e.BossBelowPercent) > 0 {
 			return false
 		}
 	}
@@ -275,7 +275,7 @@ func (g *MMGame) tickEnvironment(turn bool) {
 
 	if b := a.Boss; b != nil && b.HealPercent > 0 {
 		m := g.adventureBoss(a)
-		if m == nil || !m.IsAlive() || !m.IsEngagingPlayer || m.HitPoints*100 >= m.MaxHitPoints*b.HealCeilingPercent {
+		if m == nil || !m.IsAlive() || !m.IsEngagingPlayer || mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, b.HealCeilingPercent) >= 0 {
 			return
 		}
 		allClosed := true
@@ -521,7 +521,7 @@ func (cs *CombatSystem) updateChamberBossReach(m *monster.Monster3D) {
 	}
 	if def, err := monster.MonsterConfig.GetMonsterByKey(m.Key); err == nil {
 		reach := def.RangedAttackRange
-		if m.HitPoints*100 <= m.MaxHitPoints*config.Balance().Boss.LowHealthRangeHPPct {
+		if mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, config.Balance().Boss.LowHealthRangeHPPct) <= 0 {
 			reach = a.Boss.LowHealthRange
 		}
 		m.RangedAttackRange = reach * float64(cs.game.config.GetTileSize())

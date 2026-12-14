@@ -253,7 +253,7 @@ func TestRareRulesTechniqueMovementAndPersistence(t *testing.T) {
 					if automatic {
 						c.RareClass.Automatic = map[string]bool{key: true}
 						(&GameLoop{game: g}).updateAutomaticTechniques()
-					} else if !g.useTechnique(0, key, false, false) {
+					} else if !g.useTechnique(0, key, techniqueByHand, false) {
 						t.Fatal("manual technique failed")
 					}
 					wantActions, wantTechniques := 1, 1
@@ -312,7 +312,7 @@ func TestRareRulesQuietEntombedTechniques(t *testing.T) {
 			if len(g.combatLogHistory) != before || c.SpellPoints != 100 || c.ActionsRemaining != 2 {
 				t.Fatal("passive refusal wrote chat or spent resources")
 			}
-			if g.useTechnique(0, "purify", false, true) || len(g.combatLogHistory) != before+1 {
+			if g.useTechnique(0, "purify", techniqueByHand, true) || len(g.combatLogHistory) != before+1 {
 				t.Fatal("explicit refusal did not report exactly once")
 			}
 		})
@@ -356,12 +356,12 @@ func TestRareRulesBuildingFoldAndHarvest(t *testing.T) {
 					if entry == "fold" {
 						c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: character.MasteryGrandMaster}
 						x, y := g.camera.X, g.camera.Y
-						if !g.useTechnique(0, "fold_step", false, false) || math.Abs(g.camera.X-x-4*ts) > .01 {
+						if !g.useTechnique(0, "fold_step", techniqueByHand, false) || math.Abs(g.camera.X-x-4*ts) > .01 {
 							t.Fatal("Fold crossed a solid building instead of stopping before it")
 						}
 						g.setPartyPosition(x+9*ts, y)
 						g.spatialReuse = status.DualClock{}
-						if !g.useTechnique(0, "return_step", false, false) || g.camera.X != x {
+						if !g.useTechnique(0, "return_step", techniqueByHand, false) || g.camera.X != x {
 							t.Fatal("Return incorrectly inherited Fold's path restriction")
 						}
 						return

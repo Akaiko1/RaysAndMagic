@@ -1,9 +1,9 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 
@@ -20,12 +20,12 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 
 	bl := computeBookLayout(content, currentChar.QuickRows())
 
-	drawCenteredUIText(screen, fmt.Sprintf("%s - Trap Book", currentChar.Name), bl.header.x, bl.header.y, bl.header.w, bl.header.h)
+	drawCenteredUIText(screen, uitext.Text("trap.book_title", currentChar.Name), bl.header.x, bl.header.y, bl.header.w, bl.header.h)
 	ui.drawOpenBook(screen, bl, "trap_recipe_book_open")
 
 	keys := availableTraps(currentChar)
 	if len(keys) == 0 {
-		drawCenteredUIText(screen, "No traps known", bl.bookX+24, bl.bookY+bl.bookH/2-8, bl.bookW-48, 20)
+		drawCenteredUIText(screen, uitext.Text("trap.none_known"), bl.bookX+24, bl.bookY+bl.bookH/2-8, bl.bookW-48, 20)
 		return
 	}
 
@@ -92,7 +92,7 @@ func (ui *UISystem) drawTrapCard(screen *ebiten.Image, x, y, w, iconSize int, ke
 	})
 	nameY := y + iconSize + 8
 	drawCenteredUIText(screen, def.Name, x+4, nameY, w-8, uiTextCharHeight)
-	drawCenteredUIText(screen, fmt.Sprintf("SP %d  Lv %d", cost, def.Level), x+4, nameY+uiTextCharHeight+2, w-8, uiTextCharHeight)
+	drawCenteredUIText(screen, uitext.Text("trap.book_cost_level", cost, def.Level), x+4, nameY+uiTextCharHeight+2, w-8, uiTextCharHeight)
 }
 
 // trapTooltipRows renders the unified template card for a trap (the same

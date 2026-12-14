@@ -3,12 +3,18 @@ package game
 import (
 	"image"
 	"image/color"
+	"math"
+
+	uitext "ugataima/assets/text"
+	"ugataima/internal/character"
+	"ugataima/internal/config"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // The Control Tips page of the ESC menu: every binding, grouped, with the
-// pointer combos. Keep it in step with input.go when a binding changes.
+// pointer combos. Keep it in step with input.go when a binding changes; the
+// text lives under controls. in assets/text/interface_ui.yaml.
 
 type controlTip struct {
 	keys, effect string
@@ -19,60 +25,71 @@ type controlTipGroup struct {
 	tips  []controlTip
 }
 
-var controlTipGroups = []controlTipGroup{
-	{"Movement", []controlTip{
-		{"W / S, Up / Down", "Walk forward / back"},
-		{"A / D, Left / Right", "Turn"},
-		{"Q / E", "Strafe left / right"},
-		{"Shift (hold)", "Run. No attacks or casts while running, unless a hero has Grandmaster Pathfinding or Wyrmspine Wing"},
-		{"Tab", "Switch real-time / turn-based"},
-	}},
-	{"Combat", []controlTip{
-		{"R", "Weapon attack"},
-		{"Space", "Smart action: heal an ally below 60% HP if the hero knows a heal, else the slotted attack spell, attack technique or trap, then the weapon"},
-		{"F", "Use the slotted spell, trap, technique or flask"},
-		{"C (or H)", "Cast the hero's best heal"},
-		{"Hold R / Space / F / C", "The party acts in turn: each ready hero who can do it"},
-		{"Click a monster", "Smart action on it; hold to keep attacking"},
-		{"Right-click a monster", "Sage: read its report (Field Guide) - free"},
-		{"1 - 4", "Select a hero"},
-		{"Shift + right-click card", "Focus that hero: only focused heroes act (real-time)"},
-	}},
-	{"Healing a chosen hero", []controlTip{
-		{"Point at card + F", "The slotted Heal lands on that hero (First Aid always heals the caster)"},
-		{"Point at card + C", "The hero's best heal lands on that hero"},
-		{"No card pointed at", "F and C heal the most hurt ally"},
-		{"From the spellbook", "Heal Other lands on the most hurt ally"},
-		{"Space", "Heals the most hurt ally by itself"},
-	}},
-	{"Turn-based", []controlTip{
-		{"W / S / Q / E", "Step one tile - ends the party's turn"},
-		{"A / D", "Turn 90 degrees - free"},
-		{"R / Space / F / C", "Spend an action of the next hero who has one"},
-	}},
-	{"Exploring", []controlTip{
-		{"Walk", "Loot bags on and next to your tile are picked up"},
-		{"Space", "Pick up loot or talk to the NPC in front; hold to gather every bag nearby"},
-		{"Click", "Open loot, doors and chests, talk to NPCs, use objects within 2 tiles"},
-		{"V / Shift + V", "Pilgrim: Fold Step / Return Step"},
-		{"Camp icon", "Rest for 1 food; not with enemies near"},
-	}},
-	{"Panels", []controlTip{
-		{"I / P / M / J / K / N", "Inventory, Characters, Spellbook, Quests, Cards, World Map (when carried); the same key closes"},
-		{"Esc", "Close the panel, or open this menu"},
-		{"Double-click item", "Equip or use it on the selected hero; on the paperdoll, unequip"},
-		{"Right-click item", "Discard, split a stack, move between bags"},
-		{"Drag", "Equip, reorder, trade bags, fill a quick slot; Shift-drag takes one from a stack"},
-		{"Quick slot", "Double-click to use; right-click makes it the F / Space action"},
-		{"Shift over a tooltip", "Full breakdown; over a card, its art"},
-		{"Double-click log", "Open the combat log"},
-		{"Double-click buff", "Dispel it"},
-	}},
-	{"Saving", []controlTip{
-		{"F5", "Quicksave"},
-		{"Shift + F4", "Load the quicksave"},
-		{"Esc > Save / Load", "Save slots; the Autosave is written on every map change"},
-	}},
+// controlTipGroups is the page's table: every binding, grouped. Numbers and
+// names come from their owners; built per call so a reloaded catalog shows.
+func controlTipGroups() []controlTipGroup {
+	tile := config.GlobalConfig.GetTileSize()
+	healPct := int(math.Round(SmartHealWoundedPct * 100))
+	reach := int(math.Round(InteractionDistance / tile))
+	sage := character.ClassSage.String()
+	return []controlTipGroup{
+		{uitext.Text("controls.movement"), []controlTip{
+			{uitext.Text("controls.walk_keys"), uitext.Text("controls.walk")},
+			{uitext.Text("controls.turn_keys"), uitext.Text("controls.turn")},
+			{uitext.Text("controls.strafe_keys"), uitext.Text("controls.strafe")},
+			{uitext.Text("controls.run_keys"), uitext.Text("controls.run")},
+			{uitext.Text("controls.mode_keys"), uitext.Text("controls.mode")},
+		}},
+		{uitext.Text("controls.combat"), []controlTip{
+			{uitext.Text("controls.attack_keys"), uitext.Text("controls.attack")},
+			{uitext.Text("controls.space_keys"), uitext.Text("controls.smart", healPct)},
+			{uitext.Text("controls.slotted_keys"), uitext.Text("controls.slotted")},
+			{uitext.Text("controls.heal_keys"), uitext.Text("controls.heal")},
+			{uitext.Text("controls.held_keys"), uitext.Text("controls.held")},
+			{uitext.Text("controls.click_monster_keys"), uitext.Text("controls.click_monster")},
+			{uitext.Text("controls.read_monster_keys"), uitext.Text("controls.read_monster", sage)},
+			{uitext.Text("controls.auto_strike_keys"), uitext.Text("controls.auto_strike", character.ClassAssassin.String())},
+			{uitext.Text("controls.auto_study_keys"), uitext.Text("controls.auto_study", sage, character.TechniqueName(config.TechniqueStudy))},
+			{uitext.Text("controls.select_keys"), uitext.Text("controls.select")},
+			{uitext.Text("controls.focus_keys"), uitext.Text("controls.focus")},
+			{uitext.Text("controls.cancel_keys"), uitext.Text("controls.cancel")},
+		}},
+		{uitext.Text("controls.healing"), []controlTip{
+			{uitext.Text("controls.card_slotted_keys"), uitext.Text("controls.card_slotted")},
+			{uitext.Text("controls.card_heal_keys"), uitext.Text("controls.card_heal")},
+			{uitext.Text("controls.no_card_keys"), uitext.Text("controls.no_card")},
+			{uitext.Text("controls.spellbook_heal_keys"), uitext.Text("controls.spellbook_heal")},
+			{uitext.Text("controls.space_keys"), uitext.Text("controls.space_heal")},
+		}},
+		{uitext.Text("controls.turn_based"), []controlTip{
+			{uitext.Text("controls.step_keys"), uitext.Text("controls.step")},
+			{uitext.Text("controls.turn_free_keys"), uitext.Text("controls.turn_free")},
+			{uitext.Text("controls.next_hero_keys"), uitext.Text("controls.next_hero")},
+		}},
+		{uitext.Text("controls.exploring"), []controlTip{
+			{uitext.Text("controls.walk_loot_keys"), uitext.Text("controls.walk_loot")},
+			{uitext.Text("controls.space_keys"), uitext.Text("controls.pick_up")},
+			{uitext.Text("controls.click_keys"), uitext.Text("controls.click", reach)},
+			{uitext.Text("controls.fold_keys"), uitext.Text("controls.fold", character.ClassWayfarer.String(), character.TechniqueName(config.TechniqueFoldStep), character.TechniqueName(config.TechniqueReturnStep))},
+			{uitext.Text("controls.camp_keys"), uitext.Text("controls.camp", CampFoodCost)},
+		}},
+		{uitext.Text("controls.panels"), []controlTip{
+			{uitext.Text("controls.panel_keys"), uitext.Text("controls.panel")},
+			{uitext.Text("controls.esc_keys"), uitext.Text("controls.esc")},
+			{uitext.Text("controls.item_double_keys"), uitext.Text("controls.item_double")},
+			{uitext.Text("controls.item_right_keys"), uitext.Text("controls.item_right")},
+			{uitext.Text("controls.drag_keys"), uitext.Text("controls.drag")},
+			{uitext.Text("controls.quick_slot_keys"), uitext.Text("controls.quick_slot")},
+			{uitext.Text("controls.shift_tooltip_keys"), uitext.Text("controls.shift_tooltip")},
+			{uitext.Text("controls.log_keys"), uitext.Text("controls.log")},
+			{uitext.Text("controls.buff_keys"), uitext.Text("controls.buff")},
+		}},
+		{uitext.Text("controls.saving"), []controlTip{
+			{uitext.Text("controls.quicksave_keys"), uitext.Text("controls.quicksave")},
+			{uitext.Text("controls.quickload_keys"), uitext.Text("controls.quickload")},
+			{uitext.Text("controls.save_menu_keys"), uitext.Text("controls.save_menu")},
+		}},
+	}
 }
 
 const (
@@ -130,7 +147,8 @@ func computeControlTipsLayout(panel layoutRect) controlTipsLayout {
 	l := controlTipsLayout{body: body, track: layoutRect{body.right() + scrollbarGrabLeft + 1, body.y, 3, body.h}}
 	cols := max(1, (body.w+controlTipsColumnGap)/(controlTipsMinColumn+controlTipsColumnGap))
 	colW := (body.w - (cols-1)*controlTipsColumnGap) / cols
-	for _, g := range controlTipGroups {
+	groups := controlTipGroups()
+	for _, g := range groups {
 		for _, tip := range g.tips {
 			l.keyW = max(l.keyW, uiTextWidth(tip.keys))
 		}
@@ -138,9 +156,9 @@ func computeControlTipsLayout(panel layoutRect) controlTipsLayout {
 	l.keyW = min(l.keyW, colW*2/5)
 	effectW := colW - l.keyW - controlTipsKeyGap
 
-	heights := make([]int, len(controlTipGroups))
+	heights := make([]int, len(groups))
 	total := 0
-	for i, g := range controlTipGroups {
+	for i, g := range groups {
 		heights[i] = controlTipsLineH + 4
 		for _, tip := range g.tips {
 			heights[i] += len(wrapUIText(tip.effect, effectW)) * controlTipsLineH
@@ -152,7 +170,7 @@ func computeControlTipsLayout(panel layoutRect) controlTipsLayout {
 	// the viewport, so a short page stays in the first column.
 	target := max((total+cols-1)/cols, body.h)
 	col, y := 0, 0
-	for i, g := range controlTipGroups {
+	for i, g := range groups {
 		if y > 0 && y+heights[i] > target && col < cols-1 {
 			col, y = col+1, 0
 		}

@@ -192,7 +192,7 @@ func TestBuffStatusCardNamesNonSpellSources(t *testing.T) {
 		})
 		t.Run(fmt.Sprintf("technique/tb=%v", tb), func(t *testing.T) {
 			g, c := rareClassGame(t, character.ClassWayfarer, tb)
-			if !g.useTechnique(0, "quickening", false, false) {
+			if !g.useTechnique(0, "quickening", techniqueByHand, false) {
 				t.Fatalf("quickening refused: %s", g.techniqueRefusal(0, "quickening"))
 			}
 			d := config.Technique("quickening")

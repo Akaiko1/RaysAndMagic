@@ -73,7 +73,7 @@ func settingsLayoutBoxes(screenW, screenH int, ornate bool, tab settingsTabKind)
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("tab-%d", tab), settingsTabRect(px, py, panelW, settingsTabKind(tab))))
 	}
 	if tab == settingsTabCombat {
-		for page := range gameplayPageLabels {
+		for page := range gameplayPageCount {
 			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", page), gameplayPageRect(px, py, gameplayPage(page))))
 		}
 		for _, wide := range []bool{false, true} {

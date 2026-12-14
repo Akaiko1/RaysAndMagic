@@ -2,11 +2,21 @@ package game
 
 import (
 	"slices"
+
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
+	"ugataima/internal/damage"
 )
 
-var alchemyRecipeFilters = []string{"All", "Recovery", "Damage", "Defense", "Revival"}
-var alchemyElementFilters = []string{"All", "Fire", "Water", "Earth", "Air", "Body", "Mind", "Light", "Dark"}
+// Alchemy filter ids; "" shows every recipe.
+const (
+	alchemyRecovery = "recovery"
+	alchemyDamage   = "damage"
+	alchemyDefense  = "defense"
+	alchemyRevival  = "revival"
+)
+
+var alchemyRecipeFilters = []string{"", alchemyRecovery, alchemyDamage, alchemyDefense, alchemyRevival}
 
 func alchemyRecipeCategory(d *config.ItemDefinitionConfig) string {
 	if d == nil {
@@ -14,24 +24,68 @@ func alchemyRecipeCategory(d *config.ItemDefinitionConfig) string {
 	}
 	switch {
 	case d.Revive:
-		return "Revival"
+		return alchemyRevival
 	case d.Flask != nil || d.DamageBuffPct > 0:
-		return "Damage"
+		return alchemyDamage
 	case d.ResistBuffSchoolPct > 0 || d.BuffArmorClass > 0 || d.BuffDodgePct > 0:
-		return "Defense"
+		return alchemyDefense
 	default:
-		return "Recovery"
+		return alchemyRecovery
 	}
 }
 
+// alchemyCategoryLabel is a recipe filter's button text.
+func alchemyCategoryLabel(id string) string {
+	switch id {
+	case alchemyRecovery:
+		return uitext.Text("alchemy.category_recovery")
+	case alchemyDamage:
+		return uitext.Text("alchemy.category_damage")
+	case alchemyDefense:
+		return uitext.Text("alchemy.category_defense")
+	case alchemyRevival:
+		return uitext.Text("alchemy.category_revival")
+	}
+	return uitext.Text("alchemy.filter_all")
+}
+
+// alchemyRecipeElement is the school a recipe's output works in ("" for none).
 func alchemyRecipeElement(d *config.ItemDefinitionConfig) string {
 	if d.Flask != nil {
-		return config.TitleWords(d.Flask.Element)
+		return d.Flask.Element
 	}
 	if d.DamageBuffSchool != "" {
-		return config.TitleWords(d.DamageBuffSchool)
+		return d.DamageBuffSchool
 	}
-	return config.TitleWords(d.ResistBuffSchool)
+	return d.ResistBuffSchool
+}
+
+// alchemyElementFilters is "" and every school some recipe works in, in the
+// damage schools' order.
+func alchemyElementFilters() []string {
+	present := map[string]bool{}
+	if config.GlobalAlchemy != nil {
+		for _, r := range config.GlobalAlchemy.Recipes {
+			if d, ok := config.GetItemDefinition(r.Output); ok && d != nil {
+				present[alchemyRecipeElement(d)] = true
+			}
+		}
+	}
+	out := []string{""}
+	for _, school := range damage.Types() {
+		if present[school.String()] {
+			out = append(out, school.String())
+		}
+	}
+	return out
+}
+
+// alchemyElementLabel is an element filter's button text.
+func alchemyElementLabel(id string) string {
+	if id == "" {
+		return uitext.Text("alchemy.filter_all")
+	}
+	return config.TitleWords(id)
 }
 
 func (g *MMGame) visibleAlchemyRecipes() []int {
@@ -45,10 +99,10 @@ func (g *MMGame) visibleAlchemyRecipes() []int {
 		if !ok || d == nil {
 			continue
 		}
-		if f := g.alchemyRecipeFilter; f != "" && f != "All" && f != alchemyRecipeCategory(d) {
+		if f := g.alchemyRecipeFilter; f != "" && f != alchemyRecipeCategory(d) {
 			continue
 		}
-		if f := g.alchemyElementFilter; f != "" && f != "All" && f != alchemyRecipeElement(d) {
+		if f := g.alchemyElementFilter; f != "" && f != alchemyRecipeElement(d) {
 			continue
 		}
 		if g.alchemyBrewableOnly && (g.party == nil || g.party.MaxAlchemySelected(r, g.alchemySelection(r)) < 1) {

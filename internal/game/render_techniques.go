@@ -29,8 +29,10 @@ func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy, d
 		if v.target == nil || spellWorldStyles[v.kind].technique == "" {
 			continue
 		}
+		// It follows the foe, then stays where the body fell; the contact
+		// point holds when no body was drawn.
 		x, y := v.originX, v.originY
-		if v.target.IsAlive() {
+		if v.target.IsAlive() || v.target.DeathDrawn {
 			x, y = r.monsterVisualPosition(v.target)
 		}
 		dist, z, ok := cullAndProject(x, y, cx, cy, dx, dy, 0, limit)

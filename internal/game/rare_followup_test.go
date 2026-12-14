@@ -264,7 +264,7 @@ func TestRareReturnAcrossFoldChain(t *testing.T) {
 					}
 					want := state == "clear" || state == "intervening_wall" || state == "save_load"
 					beforeX, sp, anchor := g.camera.X, c.SpellPoints, c.RareClass.Anchor
-					got := g.useTechnique(0, "return_step", false, false)
+					got := g.useTechnique(0, "return_step", techniqueByHand, false)
 					if got != want {
 						t.Fatalf("Return=%v want=%v", got, want)
 					}
@@ -289,7 +289,7 @@ func TestRareFlowingStaffPersistentCharges(t *testing.T) {
 				c.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("oak_staff")
 				d := lookupWeaponConfig(testWeapon("Oak Staff"))
 				base := character.WeaponDamageInDark(d, c, false).Total
-				if !g.useTechnique(0, "fold_step", false, false) {
+				if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 					t.Fatal("Fold failed")
 				}
 				if c.FlowingStaffCharges() != tier+1 {

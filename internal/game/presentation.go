@@ -19,7 +19,7 @@ func (g *MMGame) updateInterfacePresentation() {
 	g.tickStoryEvents()
 	g.tickStoryScreen()
 	g.tickWatcher()
-	if g.gameplayPausedByOverlay() {
+	if g.sceneCoveredByOverlay() {
 		g.tickPausedAchievementBanner()
 	}
 	for fx := range g.cardFxTimers {

@@ -265,7 +265,7 @@ Each pair has a target of at least 10 scenes.
 | 19 heroes x 10 Oruun reactions | 190 |
 | 171 pairs x 10 | 1710 |
 | Group scenes cast by trait | 30 or more |
-| Total | about 2120 scenes; the catalog holds 2307 scenes, 6163 lines |
+| Total | about 2120 scenes; the catalog holds 2307 scenes, 6184 lines |
 
 Event scenes count toward their cast's quota: a solo scene about a boss kill
 is one of the hero's 10 solo scenes; a pair's reaction to Oruun is one of the

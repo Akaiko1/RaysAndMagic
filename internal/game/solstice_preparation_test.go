@@ -243,14 +243,14 @@ func TestSolsticeDraughtRegenerationLifecycle(t *testing.T) {
 
 func TestAlchemyFiltersKeepRecipeIdentity(t *testing.T) {
 	g, _ := rareClassGame(t, character.ClassAlchemist, false)
-	g.alchemyRecipeFilter, g.alchemyElementFilter = "Damage", "Fire"
+	g.alchemyRecipeFilter, g.alchemyElementFilter = alchemyDamage, "fire"
 	visible := g.visibleAlchemyRecipes()
 	if len(visible) < 3 {
 		t.Fatalf("missing recipes: %v", visible)
 	}
 	for _, i := range visible {
 		d, _ := config.GetItemDefinition(config.GlobalAlchemy.Recipes[i].Output)
-		if alchemyRecipeCategory(d) != "Damage" || alchemyRecipeElement(d) != "Fire" {
+		if alchemyRecipeCategory(d) != alchemyDamage || alchemyRecipeElement(d) != "fire" {
 			t.Fatal(d.Name)
 		}
 	}
@@ -259,7 +259,7 @@ func TestAlchemyFiltersKeepRecipeIdentity(t *testing.T) {
 	if g.selectedRare != visible[0] {
 		t.Fatal("navigation lost catalog identity")
 	}
-	g.alchemyRecipeFilter = "Revival"
+	g.alchemyRecipeFilter = alchemyRevival
 	if got := g.visibleAlchemyRecipes(); len(got) != 0 {
 		t.Fatal(got)
 	}
@@ -267,7 +267,7 @@ func TestAlchemyFiltersKeepRecipeIdentity(t *testing.T) {
 	if g.selectedRare != -1 || g.brewSelectedRecipe() {
 		t.Fatal("empty results can brew hidden recipe")
 	}
-	g.alchemyRecipeFilter, g.alchemyElementFilter = "All", "All"
+	g.alchemyRecipeFilter, g.alchemyElementFilter = "", ""
 	if len(g.visibleAlchemyRecipes()) != len(config.GlobalAlchemy.Recipes) {
 		t.Fatal("reset lost recipes")
 	}

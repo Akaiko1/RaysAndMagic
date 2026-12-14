@@ -151,7 +151,7 @@ func rareBookRowParts(r layoutRect) rareBookRowPart {
 type pilgrimDetailLayout struct {
 	icon, name, cost, unlock, magnitude, desc, auto, trigger, actions, message layoutRect
 	autoHeadY, descLines                                                       int
-	roomy                                                                      bool
+	roomy, magnitudeCut                                                        bool
 }
 
 // pilgrimDetailSpacing is one scheme of the technique details: offsets and
@@ -181,12 +181,13 @@ func pilgrimCompactSpacing(detail layoutRect) pilgrimDetailSpacing {
 		autoHeadY: 4, autoTextY: 22, autoPad: 4, actionsH: 26, messageGap: 6, bottom: 8}
 }
 
-// makePilgrimDetailLayout keeps the roomy scheme while the whole description
-// fits it. On a shorter page the compact scheme takes over, and only the
-// description gives way there (it clips and hover shows the rest).
+// makePilgrimDetailLayout keeps the roomy scheme while the whole magnitude
+// and description fit it. On a shorter page the compact scheme takes over,
+// and the description gives way there first, then the magnitude (each clips
+// and hover shows the rest).
 func makePilgrimDetailLayout(detail layoutRect, magnitude, description, trigger, message string) pilgrimDetailLayout {
 	p := layoutPilgrimDetail(detail, pilgrimRoomySpacing, magnitude, description, trigger, message)
-	if p.desc.h >= p.descLines*rareBookLineH {
+	if p.desc.h >= p.descLines*rareBookLineH && !p.magnitudeCut {
 		p.roomy = true
 		return p
 	}
@@ -209,7 +210,8 @@ func layoutPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, magnitude, d
 	}
 	bottom := detail.bottom() - s.bottom
 	if s.messageH > 0 && message != "" {
-		p.message = layoutRect{x, bottom - s.messageH, w, s.messageH}
+		h := s.messageH + lines(message, w) - rareBookLineH // a wrapped note grows its box
+		p.message = layoutRect{x, bottom - h, w, h}
 		bottom = p.message.y - s.messageGap
 	}
 	p.actions = layoutRect{x, bottom - s.actionsH, w, s.actionsH}
@@ -234,19 +236,18 @@ func layoutPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, magnitude, d
 		}
 		above -= shift
 	}
+	// Past the description the magnitude gives way too: whole lines that
+	// leave the description one, the rest on hover.
+	if room := above - s.textGap - rareBookLineH - p.magnitude.y; p.magnitude.h > room {
+		p.magnitude.h, p.magnitudeCut = max(rareBookLineH, room/rareBookLineH*rareBookLineH), true
+		y = p.magnitude.bottom() + s.textGap
+	}
 	p.desc = layoutRect{x, y, w, max(0, above-y)}
 	return p
 }
 
 func (ui *UISystem) rareBookButton(screen *ebiten.Image, r layoutRect, label string, enabled bool, action func()) {
-	mx, my := uiCursorPosition()
-	hover := isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
-	ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, enabled && hover)
-	buttonText.centered(screen, label, r.x+3, r.y, r.w-6, r.h, color.White)
-	if !enabled {
-		drawFilledRect(screen, r.x+2, r.y+2, r.w-4, r.h-4, color.RGBA{0, 0, 0, 105})
-	}
-	ui.rareBookClick(r, enabled, action)
+	ui.drawLabelButton(screen, r, label, enabled, !ui.modalLayerOwnsInput(), action)
 }
 func (ui *UISystem) rareBookClick(r layoutRect, enabled bool, action func()) {
 	if enabled && !ui.modalLayerOwnsInput() {
@@ -258,7 +259,7 @@ func (ui *UISystem) rareBookPanel(screen *ebiten.Image, r layoutRect) {
 	drawThinRail(screen, r, ui.metal)
 }
 func (ui *UISystem) rareBookText(screen *ebiten.Image, text string, r layoutRect) {
-	ui.drawWrappedTextWithOverflow(screen, text, r, max(1, r.h/16), 16)
+	ui.drawWrappedTextWithOverflow(screen, text, r, max(1, r.h/rareBookLineH), rareBookLineH)
 }
 func (ui *UISystem) rareBookItem(screen *ebiten.Image, it items.Item, r layoutRect, c *character.MMCharacter) {
 	ui.drawInventoryItemIcon(screen, it, r.x, r.y, r.w, r.h, rareBookIconPad, true)
@@ -339,23 +340,15 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 	page := max(0, pos) / l.rows
 	pages := pageCount(len(visible), l.rows)
 	drawUIText(screen, uitext.Text("alchemy.recipes", len(visible)), l.list.x+12, l.list.y+6)
-	category := g.alchemyRecipeFilter
-	if category == "" {
-		category = "All"
-	}
-	element := g.alchemyElementFilter
-	if element == "" {
-		element = "All"
-	}
 	row := layoutRect{l.list.x + 8, l.list.y + 24, l.list.w - 16, 20}
-	ui.rareBookButton(screen, row, uitext.Text("alchemy.filter_type", category), true, func() {
+	ui.rareBookButton(screen, row, uitext.Text("alchemy.filter_type", alchemyCategoryLabel(g.alchemyRecipeFilter)), true, func() {
 		g.alchemyRecipeFilter = nextAlchemyFilter(g.alchemyRecipeFilter, alchemyRecipeFilters)
 		g.rareBookMessage = ""
 	})
 	row.y += 24
 	row.w = (row.w - 4) / 2
-	ui.rareBookButton(screen, row, element, true, func() {
-		g.alchemyElementFilter = nextAlchemyFilter(g.alchemyElementFilter, alchemyElementFilters)
+	ui.rareBookButton(screen, row, alchemyElementLabel(g.alchemyElementFilter), true, func() {
+		g.alchemyElementFilter = nextAlchemyFilter(g.alchemyElementFilter, alchemyElementFilters())
 		g.rareBookMessage = ""
 	})
 	row.x += row.w + 4
@@ -467,7 +460,7 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		owned := c.OwnsTechnique(row)
 		action := character.TechniqueTBCost(row)
 		subtitle := fittingUIForm(parts.subtitle.w, uitext.Text("technique.manual", action), action)
-		if c.Level < row.Level {
+		if c.BelowTechniqueLevel(row) {
 			subtitle = fittingUIForm(parts.subtitle.w, uitext.Text("technique.unlocks_at", row.Level), uitext.Text("technique.level_short", row.Level))
 		}
 		if row.Automatic {
@@ -480,9 +473,9 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		}
 		ui.rareBookRow(screen, r, it, it.Name, subtitle, i == g.selectedRare, nil)
 		ui.rareBookClick(selectRect, true, func() { g.selectedRare = idx })
+		ui.rareBookClick(icon, true, func() { g.selectedRare = idx })
 		if owned {
 			ui.quickRareActionDragSource(it, selectRect)
-			ui.rareBookClick(icon, true, func() { g.selectedRare = idx })
 			ui.quickRareActionDragSource(it, icon)
 		}
 		if row.Automatic {
@@ -490,12 +483,13 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 			if c.RareClass.Automatic[row.Key] {
 				mark = uitext.Text("technique.autocast_on")
 			}
-			if c.Level < row.Level {
+			if c.BelowTechniqueLevel(row) {
 				mark = fittingUIForm(second.w-6, uitext.Text("technique.autocast_at", row.Level), uitext.Text("technique.at_level", row.Level))
 			}
 			mx, my := uiCursorPosition()
 			if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, second.x, second.y, second.right(), second.bottom()) {
-				ui.queueTooltip([]string{row.Name, row.Trigger, g.automaticCastCostText()}, mx+12, my+8)
+				// The note too: the compact detail has no room for it.
+				ui.queueTooltip([]string{row.Name, row.Trigger, g.techniqueAutoCostText(row), techniqueAutocastNote(row)}, mx+12, my+8)
 			}
 			key := row.Key
 			ui.rareBookButton(screen, second, mark, owned, func() {
@@ -519,7 +513,7 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCharacter, charIdx int, detail layoutRect, d *config.TechniqueDefinition) {
 	g := ui.game
 	it, _ := config.TechniqueItem(d.Key)
-	blank := d.IsPage() && !c.KnowsPage(d)
+	blank := c.PageUnrecorded(d)
 	name, cost, unlock := d.Name, uitext.Text("technique.cost", g.techniqueSPCost(c, d), character.TechniqueTBCost(d)), uitext.Text("technique.unlock", d.Level)
 	magnitude, description := techniqueMagnitude(c, d, g.config.GetTPS()), d.Description
 	message := uitext.Text("technique.select_hint")
@@ -530,9 +524,12 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 	case d.IsPage():
 		unlock = loreSourceText(d)
 	case d.Automatic:
-		message = uitext.Text("technique.autocast_independent")
+		message = techniqueAutocastNote(d)
 	}
-	if c.Level < d.Level {
+	if autoStrikeOver(c, d) {
+		message = uitext.Text("technique.auto_strike_over")
+	}
+	if c.BelowTechniqueLevel(d) {
 		message = uitext.Text("technique.learned_at", d.Level)
 	}
 	trigger := ""
@@ -562,6 +559,20 @@ func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCha
 	if p.message.h > 0 {
 		ui.rareBookText(screen, message, p.message)
 	}
+}
+
+// autoStrikeOver: another strike of c's book has AUTO on, so it takes chosen
+// strike d's place when its trigger fits (autoStrike).
+func autoStrikeOver(c *character.MMCharacter, d *config.TechniqueDefinition) bool {
+	if !d.IsStrike() {
+		return false
+	}
+	for _, r := range config.BookTechniques(c.Class.Key()) {
+		if r != d && r.IsStrike() && r.AutoOnAction() && c.RareClass.Automatic[r.Key] && c.OwnsTechnique(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // drawLoreRow is the Monster Lore row: the lore icon, its title and how many
@@ -684,7 +695,8 @@ func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition,
 		return uitext.Text("technique.notes_power", v(d.Power))
 	case config.TechniqueWard:
 		return joinEffect(uitext.Text("technique.ward_power", lorePowerText(c, d)), uitext.Text("technique.seconds", v(d.Duration)))
-	case config.TechniqueSingleHit, config.TechniqueNova, config.TechniqueLane, config.TechniqueCone:
+	}
+	if d.Damaging() {
 		return loreDamageMagnitude(c, d, v)
 	}
 	return ""
@@ -741,7 +753,7 @@ func strikeMagnitude(rule *config.StrikeRule, opening, power string, v func([4]i
 		parts = append(parts, uitext.Text("technique.strike_weaken", rule.WeakenPct, rule.WeakenSeconds))
 	}
 	if rule.RefundsKill() {
-		parts = append(parts, uitext.Text("technique.strike_refund", rule.KillRefundLockSeconds))
+		parts = append(parts, uitext.Text("technique.strike_refund", config.Strikes().RefundLockSeconds))
 	}
 	return joinEffect(parts...)
 }
@@ -764,15 +776,16 @@ func tierValueText(hero bool, tier int, values [4]int) string {
 }
 
 // tierLabel names a value line: the hero's "Current" value, a catalog
-// "Base" value when every tier agrees, else the bare label over the ladder.
-func tierLabel(hero bool, label string, values [4]int) string {
+// "Base" value when every tier agrees, else the title alone over the ladder.
+// label is the mid-sentence form, title the form that opens a line.
+func tierLabel(hero bool, label, title string, values [4]int) string {
 	switch {
 	case hero:
-		return "Current " + label
+		return uitext.Text("technique.tier_current", label)
 	case character.MasteryFlat(values):
-		return "Base " + label
+		return uitext.Text("technique.tier_base", label)
 	}
-	return strings.ToUpper(label[:1]) + label[1:]
+	return title
 }
 
 func (ih *InputHandler) handleRareBookInput() bool {

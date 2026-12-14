@@ -30,16 +30,6 @@ func (ui *UISystem) drawProfileCard(dst *ebiten.Image, r layoutRect, highlighted
 	}
 }
 
-func (ui *UISystem) profileButton(screen *ebiten.Image, label string, r layoutRect, enabled bool, action func()) {
-	mx, my := pointerPosition()
-	ui.drawMenuButton(screen, label, r.x, r.y, r.w, r.h, enabled && isMouseHoveringBox(mx, my, r.x, r.y, r.x+r.w, r.y+r.h))
-	if !enabled {
-		drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{0, 0, 0, 100})
-		return
-	}
-	ui.onClick(r, true, action)
-}
-
 func (ui *UISystem) profileIcon(screen *ebiten.Image, key, label string, x, y, size int) {
 	if y+size <= uiBounds(screen).Min.Y || y >= uiBounds(screen).Max.Y {
 		return
@@ -362,7 +352,7 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 	for i, page := range profilePages {
 		label := page.title
 		tab := profileTabRect(x, y, iw, i)
-		ui.profileButton(screen, profileText(label, tab.w-20), tab, true, func() { g.setStatisticsTab(i) })
+		ui.drawLabelButton(screen, tab, profileText(label, tab.w-20), true, true, func() { g.setStatisticsTab(i) })
 		if i == g.statisticsTab {
 			drawFilledRect(screen, tab.x+10, tab.bottom()-4, tab.w-20, 2, profileGold)
 		}

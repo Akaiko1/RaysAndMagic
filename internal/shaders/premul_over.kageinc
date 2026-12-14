@@ -1,0 +1,6 @@
+// overPremul lays premultiplied colour front over back: the one compositing
+// step of every front-to-back accumulation.
+func overPremul(front, back vec4) vec4 {
+	return front + (1-front.a)*back
+}
+

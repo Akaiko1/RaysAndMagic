@@ -131,7 +131,7 @@ func (g *MMGame) cancelCampPresentation() {
 
 func (g *MMGame) tickCampRest() {
 	s := g.campRest
-	if s == nil || !s.presented || topModalLayerFor(g, false) != modalLayerCampRest {
+	if s == nil || !s.presented || g.topModalLayer() != modalLayerCampRest {
 		return
 	}
 	// A newly requested picture must finish streaming before its display clock

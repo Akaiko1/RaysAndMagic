@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/items"
 	"ugataima/internal/stats"
 )
@@ -159,10 +160,15 @@ func TestSaveListAndTownPortalFitEveryFont(t *testing.T) {
 		if short.scrolls() || short.row(4, 0).bottom() > short.list.bottom() {
 			t.Error("five destinations scroll on Large")
 		}
-		for _, hint := range []string{townPortalHint, townPortalScrollHint} {
-			if uiTextWidth(hint) > short.panel.w-32 {
+		for _, scrolls := range []bool{false, true} {
+			if hint := townPortalHint(scrolls); uiTextWidth(hint) > short.panel.w-32 {
 				t.Errorf("the portal hint %q leaves the panel", hint)
 			}
+		}
+		// The revive and heal pickers (360 px) print the cancel hint under
+		// their rows, inside the popup's bottom margin.
+		if hint := uitext.Text("picker.cancel"); uiTextWidth(hint) > 360-32 || uiTextCharHeight > 28 {
+			t.Errorf("the member picker's cancel hint %q leaves the popup", hint)
 		}
 		for _, n := range []int{12, 40} {
 			long := makeTownPortalLayout(n, 800, 600)

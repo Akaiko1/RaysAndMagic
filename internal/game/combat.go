@@ -514,21 +514,26 @@ func (cs *CombatSystem) SmartAttack() smartAction {
 		}
 	}
 
-	return smartAction{Acted: cs.EquipmentMeleeAttack()}
+	return cs.heroWeaponAttack()
 }
 
-// smartAction is what Space did: a spell, a trap, or else a weapon swing.
-// Recovery is the cast or trap's RT cooldown, measured after it landed; a
-// swing keeps its own weapon timing.
+// smartAction is what an action key did: a spell, a trap, a strike, or else
+// a weapon swing. Recovery is the cast or trap's RT cooldown, measured after
+// it landed; a swing keeps its own weapon timing; a strike booked its own
+// action.
 type smartAction struct {
 	Acted    bool
 	Spell    spells.SpellID
 	Trap     string
+	Strike   bool
 	Recovery int
 }
 
-// Swing reports a weapon attack.
-func (a smartAction) Swing() bool { return a.Acted && a.Spell == "" && a.Trap == "" }
+// Swing reports a plain weapon attack, still to be booked.
+func (a smartAction) Swing() bool { return a.Acted && !a.Strike && a.Spell == "" && a.Trap == "" }
+
+// Cast reports a spell or trap, still to be booked with Recovery.
+func (a smartAction) Cast() bool { return a.Acted && (a.Spell != "" || a.Trap != "") }
 
 // smartActionAvailable reports whether Space has any branch for this member,
 // without acting. A heal takes priority over a slotted attack or throw,
@@ -664,18 +669,27 @@ func (cs *CombatSystem) attackSlotFor(attacker *character.MMCharacter) items.Equ
 	}
 }
 
-// bookWeaponSwing records a weapon swing on the hero's hands in both modes and
-// returns the hand that swung: that hand starts its real-time recovery (a
-// turn-based swing carries it across a later Tab switch) and the cursor moves
-// to the other hand.
-func (cs *CombatSystem) bookWeaponSwing(m *character.MMCharacter) items.EquipSlot {
-	slot := cs.attackSlotFor(m)
-	cs.bookHandSwing(m, slot)
-	return slot
+// bookWeaponAction books hero idx's weapon action in both modes on the hand
+// that swung: that hand starts its real-time recovery (a turn-based swing
+// carries it across a later Tab switch), the cursor moves to the other hand
+// and the action is spent - none of it for a refunded strike - and in real
+// time Quick Draw takes that hand's recovery off.
+func (g *MMGame) bookWeaponAction(idx int, slot items.EquipSlot, refunded bool) {
+	if g.party == nil || idx < 0 || idx >= len(g.party.Members) || g.party.Members[idx] == nil {
+		return
+	}
+	c := g.party.Members[idx]
+	if !refunded {
+		// The hands first: spending the slot may move the selection on.
+		g.combat.bookHandSwing(c, slot)
+		g.commitHeroAction(idx, 0)
+	}
+	if !g.turnBasedMode {
+		spendQuickDraw(c, slot)
+	}
 }
 
-// bookHandSwing is bookWeaponSwing for a swing of a known hand (an aimed
-// action swings the main hand).
+// bookHandSwing records a swing of hand slot on the hero's hands.
 func (cs *CombatSystem) bookHandSwing(m *character.MMCharacter, slot items.EquipSlot) {
 	if slot == items.SlotOffHand {
 		m.ArmOffHandRecovery(cs.OffHandWeaponCooldownFrames(m))
@@ -758,13 +772,24 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 		return false // No weapon equipped
 	}
 
-	// Calculate damage using centralized function
-	totalDamage := cs.CalculateWeaponDamage(weapon, attacker)
-
 	weaponDef := lookupWeaponConfig(weapon)
 	if weaponDef == nil {
 		return false // Weapon not found, skip attack
 	}
+	// A shot the cap refuses is no action: nothing rides it.
+	if _, key, ok := config.WeaponDefOf(weapon); ok && weaponDef.IsRanged() && cs.shotsCapped(key, weaponDef) {
+		return false
+	}
+	reserveSP := 0
+	if cs.strike != nil {
+		reserveSP = cs.game.techniqueSPCost(attacker, cs.strike.def)
+	}
+	// The study first: a page it records raises the Intellect this attack
+	// uses.
+	cs.game.beforeHeroAction(cs.game.selectedChar, reserveSP)
+
+	// Calculate damage using centralized function
+	totalDamage := cs.CalculateWeaponDamage(weapon, attacker)
 
 	// Ranged dispatch by `range` (config.RangedWeaponMinRangeTiles); validation
 	// rejects a bow/throwing/blaster category authored with melee reach.
@@ -797,11 +822,17 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 		strikeDamage := character.WeaponStrikeDamage(weaponDef, totalDamage)
 		baseDamage := strikeDamage
 		var isCrit bool
+		if cs.strike != nil {
+			cs.strike.pair = true
+		}
 		for s := 0; s < strikes; s++ {
 			dmg := strikeDamage
 			isCrit, _ = cs.RollWeaponCriticalChance(weapon, attacker)
 			dmg = weaponCriticalDamage(dmg, isCrit)
 			cs.createMeleeAttack(weapon, dmg, isCrit) // instant swing; a whiff (arc/reach) still spends the cooldown/action, silently
+		}
+		if cs.strike != nil {
+			cs.strike.pair = false
 		}
 		acted = true
 		// Octopus Card: chance to strike again immediately with a fresh swing.
@@ -847,6 +878,21 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	return acted
 }
 
+// shotsCapped: weapon def (key) already has its max_projectiles in flight,
+// so it fires no more until one lands.
+func (cs *CombatSystem) shotsCapped(key string, def *config.WeaponDefinitionConfig) bool {
+	if def == nil || def.MaxProjectiles <= 0 {
+		return false
+	}
+	flying := 0
+	for _, arrow := range cs.game.arrows {
+		if arrow.Active && arrow.BowKey == key {
+			flying++
+		}
+	}
+	return flying >= def.MaxProjectiles
+}
+
 // createArrowAttackAimed creates a projectile arrow attack; reports whether an
 // arrow actually left the bow (max-projectiles cap / missing physics -> false,
 // so the attempt doesn't cost an action). It fires from the weapon in `slot` -
@@ -871,20 +917,8 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 		}
 	}
 
-	// Check max projectiles limit for this weapon
-	if !bonusBolt && equippedDef != nil && equippedDef.MaxProjectiles > 0 {
-		// Count active arrows from this specific bow
-		activeArrowsFromBow := 0
-		for _, arrow := range cs.game.arrows {
-			if arrow.Active && arrow.BowKey == bowKey {
-				activeArrowsFromBow++
-			}
-		}
-
-		// If we've reached the limit, don't create a new arrow
-		if activeArrowsFromBow >= equippedDef.MaxProjectiles {
-			return false
-		}
+	if !bonusBolt && cs.shotsCapped(bowKey, equippedDef) {
+		return false
 	}
 
 	weaponDef, exists := config.GetWeaponDefinition(bowKey)
@@ -1123,11 +1157,26 @@ type meleeArcCandidate struct {
 	hit func()
 }
 
+// meleeArcShape is THE arc table of a swing of arcType: every target within
+// hit of the facing is struck, and reach is the widest angle it can touch
+// (arcs 1 and 2 add one diagonal there: the front sliver's assist, the
+// two-way arc's flank).
+func meleeArcShape(arcType int) (hit, reach float64) {
+	switch arcType {
+	case 3:
+		return meleeArcWing, meleeArcWing
+	case 4:
+		return meleeArcFlank, meleeArcFlank
+	}
+	return meleeArcFront, meleeArcWing
+}
+
 // applyMeleeArc fires the hit closures the weapon's arc catches from a candidate
 // set already filtered to reach. THE single arc-shape rule (front sliver / one
 // flank / both diagonals / both sides), shared by the party's PvE swing and a
 // champion's swing at summons.
 func applyMeleeArc(cands []meleeArcCandidate, arcType int) {
+	front, reach := meleeArcShape(arcType)
 	switch arcType {
 	case 2:
 		// Front always; then ONE diagonal flank - the side that has a target,
@@ -1136,9 +1185,9 @@ func applyMeleeArc(cands []meleeArcCandidate, arcType int) {
 		for _, c := range cands {
 			a := math.Abs(c.ang)
 			switch {
-			case a <= meleeArcFront:
+			case a <= front:
 				c.hit()
-			case a > meleeArcWing:
+			case a > reach:
 				// out of the swing
 			case c.ang < 0:
 				left = append(left, c.hit)
@@ -1159,21 +1208,16 @@ func applyMeleeArc(cands []meleeArcCandidate, arcType int) {
 			h()
 		}
 	default:
-		halfArc := meleeArcFront // arc 1
-		switch arcType {
-		case 3:
-			halfArc = meleeArcWing
-		case 4:
-			halfArc = meleeArcFlank
-		}
+		// Everything inside the arc; the front sliver alone assists one
+		// diagonal foe when nothing stands ahead.
 		var frontDiagonalAssist []func()
 		hitAny := false
 		for _, c := range cands {
 			a := math.Abs(c.ang)
-			if a <= halfArc {
+			if a <= front {
 				c.hit()
 				hitAny = true
-			} else if arcType == 1 && a <= meleeArcWing {
+			} else if arcType == 1 && a <= reach {
 				frontDiagonalAssist = append(frontDiagonalAssist, c.hit)
 			}
 		}
@@ -1259,16 +1303,6 @@ func (cs *CombatSystem) meleeCandidates(weaponDef *config.WeaponDefinitionConfig
 		cands = append(cands, meleeHitCandidate{monster, ang})
 	}
 	return cands, x, y
-}
-
-// meleeArcReach is the widest angle off the facing a swing of arcType can
-// hit: the front sliver's diagonal assist and the two- and three-way arcs
-// reach the diagonals, the five-way arc the sides.
-func meleeArcReach(arcType int) float64 {
-	if arcType == 4 {
-		return meleeArcFlank
-	}
-	return meleeArcWing
 }
 
 // meleePrimary is a swing's primary foe among the candidates keep accepts
@@ -2195,6 +2229,12 @@ func hitFromMonster(monster *monsterPkg.Monster3D, normalDamage int, damageType 
 // projectile cannot inherit a later hand or spell's mutable state.
 func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) {
 	cs.recordMonsterPartyAttack(monster)
+	// An action on a foe that catches the party (a crossfire sweep): its
+	// party hits take the action's cut; an action on the party cut its
+	// packets already.
+	if a := cs.monsterAction; a != nil && a.actor == monster && a.foe != nil {
+		hit.Parts = monsterPkg.ActionCutParts(hit.Parts, a.partyCut)
+	}
 	defer cs.game.beginProfileMonsterHit(monster, sourceName)()
 	// A hero already down takes no hit: one that fell earlier in the same
 	// attack (a shared Feather excess) is still on that attack's target list.
@@ -2283,7 +2323,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 // adds its FX and the attacker's riders; every landing answers with
 // reflection, by the HP it took.
 func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit, mitigated damagecalc.Parts, school string, kind damageLogKind, struck bool) {
-	resolved := cs.resolveHeroHitDamage(monster, target, mitigated.Total())
+	resolved := cs.resolveHeroHitDamage(monster, target, mitigated.Total(), !hit.Hazard)
 	lost := cs.heroLosesHP(target, resolved, hostileName(monster, sourceName), &damageLog{
 		Source:   logMonsterAs(monster, sourceName),
 		Target:   heroLogTarget(target),
@@ -2851,7 +2891,7 @@ func (cs *CombatSystem) damagePartyMemberSchools(idx int, member *character.MMCh
 	if total <= 0 {
 		return 0, nil
 	}
-	resolved := cs.resolveHeroHitDamage(source, member, total)
+	resolved := cs.resolveHeroHitDamage(source, member, total, false)
 	lost := cs.heroLosesHP(member, resolved, hostileName(source, ""), nil)
 	cs.game.TriggerDamageHit(idx, lost)
 	cs.reflectMonsterDamage(source, member, lost, false, true)
@@ -3299,7 +3339,7 @@ func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Mo
 	if def == nil || m == nil {
 		return mult
 	}
-	if def.FreshTargetMinHPPct > 0 && m.MaxHitPoints > 0 && m.HitPoints*100 >= m.MaxHitPoints*def.FreshTargetMinHPPct {
+	if def.FreshTargetMinHPPct > 0 && m.MaxHitPoints > 0 && mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, def.FreshTargetMinHPPct) >= 0 {
 		mult *= def.FreshTargetMultiplier
 	}
 	if def.TargetHPDamagePct > 0 && m.MaxHitPoints > 0 {
@@ -3730,7 +3770,7 @@ func (cs *CombatSystem) tryWeaponExecute(monster *monsterPkg.Monster3D, weaponDe
 	if !monster.IsAlive() || monster.IsDamageInvulnerable() || monster.MaxHitPoints <= 0 {
 		return false
 	}
-	if monster.HitPoints*100 > monster.MaxHitPoints*weaponDef.ExecuteBelowPct {
+	if mathutil.PercentCmp(monster.HitPoints, monster.MaxHitPoints, weaponDef.ExecuteBelowPct) > 0 {
 		return false
 	}
 	cs.slayOutright(monster)

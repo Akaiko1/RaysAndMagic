@@ -79,10 +79,10 @@ func (g *MMGame) cameraPresentationAllowed() bool {
 	return g.cameraSceneLive() && !g.loadingStall()
 }
 
-// cameraSceneLive reports the in-game scene on screen and not paused by an
+// cameraSceneLive reports the in-game scene on screen and not covered by an
 // overlay; leaving it is a discontinuity (see resetCameraPresentation).
 func (g *MMGame) cameraSceneLive() bool {
-	return g.camera != nil && g.config != nil && g.appScreen == AppScreenInGame && !g.gameplayPausedByOverlay()
+	return g.camera != nil && g.config != nil && g.appScreen == AppScreenInGame && !g.sceneCoveredByOverlay()
 }
 
 // loadingStall is a frame held for resource loading: the same scene resumes

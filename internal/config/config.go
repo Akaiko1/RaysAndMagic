@@ -941,10 +941,14 @@ type ClassStats struct {
 	Equipment  []string          `yaml:"equipment,omitempty"`   // items.yaml keys worn at start, each routed by its own equip_slot
 	QuickSpell string            `yaml:"quick_spell,omitempty"` // spells.yaml id slotted into the quick slot
 	QuickTrap  string            `yaml:"quick_trap,omitempty"`  // traps.yaml key pre-selected in the trap book
-	// InspectRangeTiles: while a hero of this class is in the party, a plain
-	// right-click on a monster within this many tiles and in sight opens its
-	// report for free (0: the class has no such passive).
+	// InspectRangeTiles: while a hero of this class in the party can act, a
+	// plain right-click on a monster within this many whole tiles and in sight
+	// opens its report for free (0: the class has no such passive).
 	InspectRangeTiles float64 `yaml:"inspect_range_tiles,omitempty"`
+	// BonusActionsPerRound: the most party bonus actions a hero of this
+	// class takes in one turn-based round; 0 keeps
+	// balance.yaml tempo.bonus_actions_per_hero.
+	BonusActionsPerRound int `yaml:"bonus_actions_per_round,omitempty"`
 	// SkillStartMastery overrides a kit skill's starting mastery above the
 	// default Novice (e.g. Arms Master's class-defining "arms_master: expert").
 	// Values: novice/expert/master/grandmaster. Keys not listed here start Novice.
@@ -2445,8 +2449,11 @@ func LoadConfig(filename string) (*Config, error) {
 		if !validCardRarity(class.CardRarity) {
 			return nil, fmt.Errorf("characters.classes.%s.card_rarity: unknown rarity %q", key, class.CardRarity)
 		}
-		if r := class.InspectRangeTiles; r < 0 || math.IsNaN(r) || math.IsInf(r, 0) {
-			return nil, fmt.Errorf("characters.classes.%s.inspect_range_tiles must be a finite value >= 0", key)
+		if !WholeTiles(class.InspectRangeTiles) {
+			return nil, fmt.Errorf("characters.classes.%s.inspect_range_tiles must be whole tiles >= 0", key)
+		}
+		if class.BonusActionsPerRound < 0 {
+			return nil, fmt.Errorf("characters.classes.%s.bonus_actions_per_round must be >= 0", key)
 		}
 		if err := validateDescription("characters.classes."+key, class.Description, true); err != nil {
 			return nil, err
@@ -3190,7 +3197,7 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 			if def.Melee == nil {
 				return fmt.Errorf("melee weapon '%s' missing melee configuration", key)
 			}
-			if def.Melee.ArcType < 1 || def.Melee.ArcType > 4 {
+			if _, ok := MeleeArcOf(def.Melee.ArcType); !ok {
 				return fmt.Errorf("melee weapon '%s' has invalid arc_type %d (must be 1-4)", key, def.Melee.ArcType)
 			}
 			if def.Graphics == nil || def.Graphics.SlashWidth <= 0 || def.Graphics.SlashLength <= 0 {
@@ -3276,6 +3283,38 @@ func validatePercentDuration(weaponKey, effect string, pct, seconds int) error {
 // projectiles; anything shorter swings in melee. The one "is it ranged" rule
 // for combat, tooltips and validation.
 const RangedWeaponMinRangeTiles = 4
+
+// MeleeArcType is the weapon's swing arc (MeleeAttackConfig.ArcType); a
+// weapon with no melee block, or none, swings straight ahead (1).
+func (d *WeaponDefinitionConfig) MeleeArcType() int {
+	if d == nil || d.Melee == nil {
+		return 1
+	}
+	return d.Melee.ArcType
+}
+
+// MeleeArc is what an arc_type means outside the swing geometry: the card's
+// sentence and short label, and how many party members a champion's swing
+// of it catches (0: the whole formation).
+type MeleeArc struct {
+	Line, Short   string
+	FormationHits int
+}
+
+// MeleeArcOf is arc_type's MeleeArc; ok is false for an unknown arc.
+func MeleeArcOf(arcType int) (arc MeleeArc, ok bool) {
+	switch arcType {
+	case 1:
+		return MeleeArc{uitext.Text("weapon.arc_front"), uitext.Text("weapon.arc_short_front"), 1}, true
+	case 2:
+		return MeleeArc{uitext.Text("weapon.arc_flank"), uitext.Text("weapon.arc_short_flank"), 2}, true
+	case 3:
+		return MeleeArc{uitext.Text("weapon.arc_diagonals"), uitext.Text("weapon.arc_short_diagonals"), 3}, true
+	case 4:
+		return MeleeArc{uitext.Text("weapon.arc_sides"), uitext.Text("weapon.arc_short_sides"), 0}, true
+	}
+	return MeleeArc{}, false
+}
 
 // IsRanged reports whether the weapon attacks with projectiles.
 func (d *WeaponDefinitionConfig) IsRanged() bool {

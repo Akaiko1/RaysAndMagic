@@ -2,7 +2,9 @@ package config
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -62,6 +64,26 @@ func PlainKeywordText(s string) string {
 	return b.String()
 }
 
+// A pitch names a technique's unlock level as {unlock:<technique key>}, read
+// from techniques.yaml, so it never restates a number that file owns.
+var unlockFact = regexp.MustCompile(`\{unlock:([a-z0-9_]+)\}`)
+
+// ExpandDescriptionFacts fills text's {unlock:key} tokens with each
+// technique's level; an unknown technique is an error.
+func ExpandDescriptionFacts(text string) (string, error) {
+	var err error
+	out := unlockFact.ReplaceAllStringFunc(text, func(token string) string {
+		key := unlockFact.FindStringSubmatch(token)[1]
+		d := Technique(key)
+		if d == nil {
+			err = fmt.Errorf("%s names no technique", token)
+			return token
+		}
+		return strconv.Itoa(d.Level)
+	})
+	return out, err
+}
+
 // DescriptionPoint is one sentence of a class or race pitch. Skill (a skill
 // key) shows it only to a hero whose kit has that skill.
 type DescriptionPoint struct {
@@ -79,7 +101,8 @@ func validateDescription(path string, points []DescriptionPoint, required bool) 
 		if strings.TrimSpace(p.Text) == "" {
 			return fmt.Errorf("%s.description[%d]: text is required", path, i)
 		}
-		if _, err := ParseKeywordMarkup(p.Text); err != nil {
+		// Facts resolve once the techniques load (ValidateHeroPitches).
+		if _, err := ParseKeywordMarkup(unlockFact.ReplaceAllString(p.Text, "0")); err != nil {
 			return fmt.Errorf("%s.description[%d]: %v", path, i, err)
 		}
 	}

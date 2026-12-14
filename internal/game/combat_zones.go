@@ -30,7 +30,10 @@ type PersistentDamageZone struct {
 	ResistPierce   int // snapshotted from the caster's school mastery
 	// Caster is the hero who laid the field, nil when that hero is gone: its
 	// damage is that hero's (a judgment boss weighs it). Saved by its ActorID.
+	// Proxy: Caster is a weapon proc's stand-in (zoneProxyCaster), saved with
+	// its Intellect.
 	Caster         *character.MMCharacter
+	Proxy          bool
 	IntervalFrames int // RT damage cadence
 	tickCounter    int // frames since last RT tick
 	// AxisX/AxisY is the unit vector a WALL zone runs along (Firewall). Zero for
@@ -663,6 +666,8 @@ type PersistentDamageZoneSave struct {
 	ResistPierce   int     `json:"resist_pierce,omitempty"`
 	CasterID       uint64  `json:"caster_id,omitempty"` // the casting hero's ActorID
 	Caster         string  `json:"caster,omitempty"`    // its name, read from saves without caster_id
+	Proxy          bool    `json:"proxy,omitempty"`     // a weapon proc's stand-in with ProxyIntellect
+	ProxyIntellect int     `json:"proxy_intellect,omitempty"`
 	IntervalFrames int     `json:"interval_frames" ticks:"frames"`
 	TickCounter    int     `json:"tick_counter,omitempty" ticks:"frames"`
 	AxisX          float64 `json:"axis_x,omitempty"`
@@ -683,6 +688,9 @@ func buildPersistentDamageZoneSaves(zones []PersistentDamageZone) []PersistentDa
 		}
 		if z.Caster != nil {
 			out[i].CasterID, out[i].Caster = relicActorID(z.Caster), z.Caster.Name
+			if z.Proxy {
+				out[i].Proxy, out[i].ProxyIntellect = true, z.Caster.Intellect
+			}
 		}
 	}
 	return out
@@ -700,10 +708,20 @@ func restorePersistentDamageZones(saves []PersistentDamageZoneSave, saveMapKey s
 		if mapKey == "" {
 			mapKey = saveMapKey
 		}
+		caster := party.SavedHero(s.CasterID, s.Caster)
+		if s.Proxy {
+			// The stand-in keeps its hero's identity; a save without the ID
+			// finds the hero by name.
+			id := s.CasterID
+			if caster != nil {
+				id = relicActorID(caster)
+			}
+			caster = zoneProxyCaster(s.Caster, id, s.ProxyIntellect)
+		}
 		out[i] = PersistentDamageZone{
 			SpellID: s.SpellID, FieldID: s.FieldID, MapKey: mapKey, X: s.X, Y: s.Y, Radius: s.Radius,
 			FramesLeft: s.FramesLeft, TickDamage: s.TickDamage, TrueTickDamage: s.TrueTickDamage, ResistPierce: s.ResistPierce,
-			Caster: party.SavedHero(s.CasterID, s.Caster), IntervalFrames: s.IntervalFrames, tickCounter: s.TickCounter,
+			Caster: caster, Proxy: s.Proxy, IntervalFrames: s.IntervalFrames, tickCounter: s.TickCounter,
 			AxisX: s.AxisX, AxisY: s.AxisY,
 		}
 	}

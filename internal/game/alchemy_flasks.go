@@ -151,6 +151,7 @@ func (g *MMGame) throwFlask(idx int, key string, announce bool) bool {
 	if !f.Reusable && !supply.bag.Consume(supply.index, 1) {
 		return false
 	}
+	g.beforeHeroAction(idx, 0)
 	g.flasks = append(g.flasks, p)
 	g.portraitAttack(c)
 	g.collisionSystem.RegisterEntity(collision.NewEntity(p.ID, p.X, p.Y, 10, 10, collision.CollisionTypeProjectile, false))
@@ -188,6 +189,9 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 	attack.Projectile = true // a thrown flask is a projectile: its splash meets the physical pierce rule
 	attack.Packet, _ = cs.flaskDamagePacket(p.Damage, d.Flask.Element)
 	attack.byHero(p.Attacker)
+	// One burst is one action: its victims share one note charge.
+	defer cs.beginNoteClaim()()
+	attack.claim = cs.claim
 	// A flask is a consumable, not a weapon, spell or trap hit: the Dark Elf
 	// binding never replaces it (skill.dark_elf_binding), and each victim's
 	// packet takes its own catalysis.
@@ -215,7 +219,13 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 // smartTechniqueReady is shared by actor selection and dispatch. A picker
 // or a step never starts as a side effect of a smart attack.
 func (g *MMGame) smartTechniqueReady(idx int, d *config.TechniqueDefinition) bool {
-	return d != nil && d.Attacks() && g.techniqueRefusal(idx, d.Key) == ""
+	return d != nil && d.Attacks() && g.techniqueUsable(idx, d)
+}
+
+// techniqueUsable: hero idx can use technique d now - d itself, or for a
+// strike the strike her AUTO takes in its place (useTechnique).
+func (g *MMGame) techniqueUsable(idx int, d *config.TechniqueDefinition) bool {
+	return g.techniqueRefusal(idx, d.Key) == "" || g.autoStrikeFor(idx, d) != nil
 }
 
 func (g *MMGame) useSlottedRareAction(idx int, kind rtActionKind, announce bool) (bool, bool) {
@@ -242,12 +252,12 @@ func (g *MMGame) useSlottedRareAction(idx int, kind rtActionKind, announce bool)
 			if !g.smartTechniqueReady(idx, d) || smartHeals() {
 				return false, false
 			}
-			return true, g.useTechnique(idx, d.Key, false, false)
+			return true, g.useTechnique(idx, d.Key, techniqueByHand, false)
 		}
 		if kind != rtActSlotted {
 			return false, false
 		}
-		return true, g.useTechnique(idx, it.Technique, false, announce)
+		return true, g.useTechnique(idx, it.Technique, techniqueByHand, announce)
 	case items.ItemThrowable:
 		if smartHeals() {
 			return false, false

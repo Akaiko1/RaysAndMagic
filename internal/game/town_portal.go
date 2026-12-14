@@ -135,18 +135,13 @@ func (g *MMGame) townPortalArrivalPoint(mapKey string) (float64, float64, bool) 
 // confirmTownPortal casts the portal the picker was opened for: the caster
 // pays its SP, action and cooldown as for any cast, then the party goes.
 func (g *MMGame) confirmTownPortal(dest string) {
-	caster, id := g.townPortalCaster, g.townPortalSpell
+	caster, id, def, ok := g.pickedSpell()
 	g.cancelTownPortalPicker()
-	idx := g.combat.findCharacterIndex(caster)
-	if caster == nil || !g.canSpendCombatAction(idx) {
+	if !ok {
 		return
 	}
 	if _, err := g.townPortalRequest(dest); err != nil {
 		g.AddCombatMessage(err.Error())
-		return
-	}
-	def, err := spells.GetSpellDefinitionByID(id)
-	if err != nil {
 		return
 	}
 	g.townPortalConfirming = caster
@@ -214,10 +209,15 @@ const (
 	townPortalFooter = 40
 	townPortalBarGap = 6 // between the rows and the scrollbar track
 	townPortalTrackW = 3
-
-	townPortalHint       = "Click a destination | Esc: cancel"
-	townPortalScrollHint = "Click a destination | Wheel: scroll | Esc: cancel"
 )
+
+// townPortalHint is the footer under the destinations.
+func townPortalHint(scrolls bool) string {
+	if scrolls {
+		return uitext.Text("town_portal.scroll_hint")
+	}
+	return uitext.Text("town_portal.hint")
+}
 
 func makeTownPortalLayout(rows, screenW, screenH int) townPortalLayout {
 	l := townPortalLayout{contentH: rows*townPortalPitch - (townPortalPitch - townPortalRowH)}
@@ -320,11 +320,7 @@ func (ui *UISystem) drawTownPortalPickerPopup(screen *ebiten.Image) {
 			ui.onClick(layoutRectOf(hit), live, func() { g.confirmTownPortal(id) })
 		}
 	}
-	hint := townPortalHint
-	if l.scrolls() {
-		hint = townPortalScrollHint
-	}
-	drawUITextColored(screen, clipUIText(hint, p.w-32), p.x+16, p.bottom()-townPortalFooter+14, gameplayInk.muted)
+	drawUITextColored(screen, clipUIText(townPortalHint(l.scrolls()), p.w-32), p.x+16, p.bottom()-townPortalFooter+14, gameplayInk.muted)
 	ui.drawPopupCloseButton(screen, close.x, close.y, close.w, live, g.cancelTownPortalPicker)
 }
 

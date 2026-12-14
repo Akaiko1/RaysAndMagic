@@ -890,15 +890,15 @@ func TestDebtorsLedgerPutsOffAShare(t *testing.T) {
 			}
 			hero.MaxHitPoints, hero.HitPoints = 1000, 1000
 			source := mkTestMonster("Hammer", 100)
-			if got := cs.resolveHeroHitDamage(source, hero, 100); got != 100 || hero.Clockwork.Debts != nil {
+			if got := cs.resolveHeroHitDamage(source, hero, 100, true); got != 100 || hero.Clockwork.Debts != nil {
 				t.Fatalf("without the ledger: %d lands, debts %+v", got, hero.Clockwork.Debts)
 			}
 			wear(hero, "debtors_ledger")
-			if got := cs.resolveHeroHitDamage(nil, hero, 100); got != 100 || hero.Clockwork.Debts != nil {
+			if got := cs.resolveHeroHitDamage(nil, hero, 100, false); got != 100 || hero.Clockwork.Debts != nil {
 				t.Fatalf("damage with no attacker: %d lands, debts %+v", got, hero.Clockwork.Debts)
 			}
 			for range 2 {
-				if got := cs.resolveHeroHitDamage(source, hero, 100); got != 70 {
+				if got := cs.resolveHeroHitDamage(source, hero, 100, true); got != 70 {
 					t.Fatalf("with the ledger %d lands now, want 70", got)
 				}
 			}
@@ -943,7 +943,7 @@ func TestDebtorsLedgerPutsOffAShare(t *testing.T) {
 				t.Fatalf("at the round's end: HP %d, debts %+v; want 940 and none", hero.HitPoints, hero.Clockwork.Debts)
 			}
 
-			cs.resolveHeroHitDamage(source, hero, 100)
+			cs.resolveHeroHitDamage(source, hero, 100, true)
 			hero.HitPoints = 0
 			passRounds(g, 1)
 			if tb {
@@ -1291,7 +1291,7 @@ func TestFeatherSharesTheExcess(t *testing.T) {
 			if tc.source {
 				source = mkTestMonster("Hammer", 100)
 			}
-			if got := cs.resolveHeroHitDamage(source, wearer, tc.hit); got != tc.keeps {
+			if got := cs.resolveHeroHitDamage(source, wearer, tc.hit, true); got != tc.keeps {
 				t.Fatalf("the wearer keeps %d, want %d", got, tc.keeps)
 			}
 			for i, want := range tc.others {
@@ -1370,7 +1370,7 @@ func TestSekhatCardGuardsTheWeakest(t *testing.T) {
 			if tc.source {
 				source = mkTestMonster("Hammer", 100)
 			}
-			if got := cs.resolveHeroHitDamage(source, g.party.Members[tc.target], 100); got != tc.want {
+			if got := cs.resolveHeroHitDamage(source, g.party.Members[tc.target], 100, true); got != tc.want {
 				t.Fatalf("got %d, want %d", got, tc.want)
 			}
 		})
@@ -1408,21 +1408,21 @@ func TestOldTallyCardPutsOffAKnockout(t *testing.T) {
 				hero.MaxHitPoints, hero.HitPoints = 1000, 50
 				source := mkTestMonster("Hammer", 100)
 				startFight(t, g)
-				if got := cs.resolveHeroHitDamage(source, hero, 40); got != 40 || g.knockoutDebtsUsed != 0 {
+				if got := cs.resolveHeroHitDamage(source, hero, 40, true); got != 40 || g.knockoutDebtsUsed != 0 {
 					t.Fatalf("a blow that does not knock out: %d lands, %d uses spent", got, g.knockoutDebtsUsed)
 				}
-				if got := cs.resolveHeroHitDamage(nil, hero, 80); got != 80 || g.knockoutDebtsUsed != 0 {
+				if got := cs.resolveHeroHitDamage(nil, hero, 80, false); got != 80 || g.knockoutDebtsUsed != 0 {
 					t.Fatalf("damage with no attacker: %d lands, %d uses spent", got, g.knockoutDebtsUsed)
 				}
 				for i := range uses {
-					if got := cs.resolveHeroHitDamage(source, hero, 80); got != 0 {
+					if got := cs.resolveHeroHitDamage(source, hero, 80, true); got != 0 {
 						t.Fatalf("knockout blow %d of %d: %d lands now", i+1, uses, got)
 					}
 				}
 				if d := hero.Clockwork.Debts; len(d) != 1 || d[0].Amount != 80*uses || countCombatLog(g, "fatal blow on the tally") != uses {
 					t.Fatalf("the blows were not booked whole: %+v", d)
 				}
-				if got := cs.resolveHeroHitDamage(source, hero, 80); got != 80 {
+				if got := cs.resolveHeroHitDamage(source, hero, 80, true); got != 80 {
 					t.Fatalf("knockout %d in the fight was put off too (%d lands)", uses+1, got)
 				}
 				hero.HitPoints = 1000 // healed while the card holds the blows
@@ -1455,7 +1455,7 @@ func TestOldTallyCardPutsOffAKnockout(t *testing.T) {
 				passRounds(g, 1)
 				spawnFoe(t, g) // the fight opens after this frame's check
 				hero.HitPoints = 50
-				if got := cs.resolveHeroHitDamage(source, hero, 80); got != 0 || g.knockoutDebtsUsed != 1 {
+				if got := cs.resolveHeroHitDamage(source, hero, 80, true); got != 0 || g.knockoutDebtsUsed != 1 {
 					t.Fatalf("the opening knockout of a new fight: %d lands, %d uses spent; want 0 and 1", got, g.knockoutDebtsUsed)
 				}
 				g.updateFightOpeners() // the next frame

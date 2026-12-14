@@ -30,7 +30,7 @@ type SpellState struct {
 	Effects   []PersonalSpellEffect `json:"effects,omitempty"`
 	Automatic map[string]bool       `json:"automatic,omitempty"`
 	// Personal lockouts use spell IDs or scoped technique IDs.
-	Reuse map[string]status.DualClock `json:"reuse,omitempty"`
+	Reuse Lockouts `json:"reuse,omitempty"`
 	// LegacyReuseFrames is an older save's reuse lockouts, moved into Reuse.
 	LegacyReuseFrames map[string]int `json:"reuse_frames,omitempty" ticks:"frames"`
 	// LegacyAutoFrames is the old home of the autocast budget, migrated to
@@ -48,24 +48,39 @@ func (s SpellState) Clone() SpellState {
 	return s
 }
 
-// Reusable reports whether the personal reuse lockout has run out.
-func (s SpellState) Reusable(id string) bool {
-	return !s.Reuse[id].Active()
-}
+// Lockouts are a hero's personal lockouts by ID, independent of recovery.
+type Lockouts map[string]status.DualClock
 
-// ArmReuse starts a personal lockout independent of hero recovery.
-func (s *SpellState) ArmReuse(id string, seconds, tps int) {
-	if s.Reuse == nil {
-		s.Reuse = make(map[string]status.DualClock)
+// Ready reports whether id's lockout has run out.
+func (l Lockouts) Ready(id string) bool { return !l[id].Active() }
+
+// Arm starts id's lockout for seconds.
+func (l *Lockouts) Arm(id string, seconds, tps int) {
+	if *l == nil {
+		*l = Lockouts{}
 	}
 	var c status.DualClock
 	c.Arm(seconds, tps)
-	s.Reuse[id] = c
+	(*l)[id] = c
 }
+
+// Fit holds every restored lockout to its authored length (seconds of its
+// id); one with none authored, or run out, ends.
+func (l Lockouts) Fit(seconds func(id string) int, tps int) {
+	for id, c := range l {
+		if c.Fit(seconds(id), tps); c.Active() {
+			l[id] = c
+		} else {
+			delete(l, id)
+		}
+	}
+}
+
+func (l Lockouts) tick(turn bool) { status.TickMap(l, turn, status.Self) }
 
 // Tick spends one tick of every reuse lockout and timed effect.
 func (s *SpellState) Tick(turn bool) {
-	status.TickMap(s.Reuse, turn, status.Self)
+	s.Reuse.tick(turn)
 	n := 0
 	for _, effect := range s.Effects {
 		if effect.Clock.Active() && effect.Clock.Tick(turn) {
@@ -82,7 +97,7 @@ func (s *SpellState) MigrateLegacyClocks(tps int) {
 	for id, frames := range s.LegacyReuseFrames {
 		if frames > 0 {
 			if s.Reuse == nil {
-				s.Reuse = make(map[string]status.DualClock)
+				s.Reuse = Lockouts{}
 			}
 			s.Reuse[id] = status.FromFrames(frames, tps)
 		}

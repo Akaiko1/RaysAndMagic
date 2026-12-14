@@ -50,3 +50,9 @@ func ScaleCount(n int, k float64) int {
 func CeilDiv(n, d int) int {
 	return (n + d - 1) / d
 }
+
+// PercentCmp compares part/whole with pct percent exactly, in integers:
+// -1 below, 0 on the line, 1 above (search: hp-percent).
+func PercentCmp(part, whole, pct int) int {
+	return IntSign(part*100 - whole*pct)
+}

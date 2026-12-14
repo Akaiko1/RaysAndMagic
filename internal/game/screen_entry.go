@@ -374,6 +374,20 @@ func (ui *UISystem) drawMenuButton(screen *ebiten.Image, label string, x, y, w, 
 	buttonText.centered(screen, label, x, y, w, h, color.White)
 }
 
+// drawLabelButton is the labelled button with a disabled state: it lights on
+// hover and clicks only while live (its layer owns the input) and enabled;
+// a disabled one is veiled, label included.
+func (ui *UISystem) drawLabelButton(screen *ebiten.Image, r layoutRect, label string, enabled, live bool, action func()) {
+	mx, my := pointerPosition()
+	active := live && enabled
+	ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, active && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()))
+	buttonText.centered(screen, label, r.x+3, r.y, r.w-6, r.h, color.White)
+	if !enabled {
+		drawFilledRect(screen, r.x+2, r.y+2, r.w-4, r.h-4, color.RGBA{0, 0, 0, 100})
+	}
+	ui.onClick(r, active, action)
+}
+
 // drawBigCenteredText draws a label horizontally centered at cx.
 func (ui *UISystem) drawBigCenteredText(screen *ebiten.Image, text string, cx, y int, col color.Color) {
 	// Emphasis comes from centering at the UI font's one size. (Art replaces

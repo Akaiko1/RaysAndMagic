@@ -3,6 +3,7 @@ package main
 
 //include weapon_noise.kageinc
 //include scenery_materials.kageinc
+//include premul_over.kageinc
 
 // Materials by name: the world* constants in render_world_mesh.go;
 // TestShaderConstantsMatchGo keeps the values equal.
@@ -93,7 +94,7 @@ func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, s
         temperature := clamp(field*5.0+(1.0-h)*.48,0.0,1.0)
         rgb := mix(vec3(1.0,.075,.003),vec3(1.0,.47,.015),smoothstep(.02,.40,temperature))
         rgb = mix(rgb,vec3(1.0,.94,.57),smoothstep(.32,.85,temperature))
-        accum += vec4(rgb*a,a)*(1.0-accum.a)
+        accum = overPremul(accum,vec4(rgb*a,a))
         if accum.a>.985 { break }
     }
     return accum

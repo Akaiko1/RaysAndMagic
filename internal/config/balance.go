@@ -107,7 +107,10 @@ type TempoBalance struct {
 	Regeneration               PeriodBalance `yaml:"regeneration"`
 	CombatSPRegeneration       PeriodBalance `yaml:"combat_sp_regeneration"`
 	SpeedBonusActionThresholds []int         `yaml:"speed_bonus_action_thresholds"`
-	AttackCooldown             struct {
+	// BonusActionsPerHero: the most party bonus actions one hero takes in a
+	// round, unless the class sets its own (ClassStats.BonusActionsPerRound).
+	BonusActionsPerHero int `yaml:"bonus_actions_per_hero"`
+	AttackCooldown      struct {
 		InterceptSeconds float64 `yaml:"intercept_seconds"`
 		CapSpeed         float64 `yaml:"cap_speed"`
 		MinSeconds       float64 `yaml:"min_seconds"`

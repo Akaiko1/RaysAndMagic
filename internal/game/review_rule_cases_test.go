@@ -121,6 +121,51 @@ func TestRoundEligibilityPrecedesStunExpiry(t *testing.T) {
 	}
 }
 
+// Party bonus actions go to the fastest heroes first, each up to its class
+// cap - one for most classes, two for the Assassin - and what no hero has
+// room for is lost.
+func TestTBBonusActionsRespectTheClassCap(t *testing.T) {
+	thr := config.Balance().Tempo.SpeedBonusActionThresholds
+	cases := []struct {
+		name         string
+		speedTier    int    // both heroes' speed tier: the party pool before tempo
+		tempo        int    // extra actions from a party tempo buff
+		assassinLead bool   // the Assassin is the faster hero
+		want         [2]int // bonus actions of the Assassin and the Knight
+	}{
+		{"one bonus to the faster Assassin", 1, 0, true, [2]int{1, 0}},
+		{"two bonuses, one each", 2, 0, false, [2]int{1, 1}},
+		{"five bonuses fill both caps", 2, 3, false, [2]int{2, 1}},
+		{"three bonuses: the Assassin takes her second", 2, 1, true, [2]int{2, 1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := newTestCombatSystemWithConfig(t)
+			g := cs.game
+			g.turnBasedMode = true
+			assassin := character.CreateCharacter("Anahit", character.ClassAssassin, g.config)
+			knight := character.CreateCharacter("Knight", character.ClassKnight, g.config)
+			g.party.Members = []*character.MMCharacter{assassin, knight}
+			speed := thr[tc.speedTier-1] + 10
+			assassin.Speed, knight.Speed = speed, speed+1
+			if tc.assassinLead {
+				assassin.Speed, knight.Speed = speed+1, speed
+			}
+			if tc.tempo > 0 {
+				b := TimedCombatBuff{ID: "test_tempo", CombatClock: true, ExtraActions: tc.tempo}
+				b.Clock.Arm(30, g.config.GetTPS())
+				g.addCombatBuff(b)
+			}
+			g.startPartyTurn()
+			for i, m := range g.party.Members {
+				if got := m.ActionsRemaining - m.TBRoundActionFloor; got != tc.want[i] {
+					t.Fatalf("%s: %d bonus actions, want %d", m.Name, got, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
 func TestSkippedRoundWithCardBonusSurvivesSave(t *testing.T) {
 	for _, state := range []string{"last_stun", "ongoing_stun", "unconscious"} {
 		t.Run(state, func(t *testing.T) {

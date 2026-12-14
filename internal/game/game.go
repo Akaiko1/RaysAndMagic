@@ -71,7 +71,8 @@ const (
 )
 
 // InteractionDistance is the max range (in world units, ~2 tiles) for the
-// player to talk to NPCs and trigger interactables.
+// player to talk to NPCs and trigger interactables, and to open or pick up a
+// loot bag or chest by click or Space.
 const InteractionDistance = 128.0
 
 // MagicProjectile is a spell or magical shot in flight: party and monster spell
@@ -460,6 +461,9 @@ type MMGame struct {
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
 	fightAggroAnswered bool
+	// partyAttacked: a monster attacked the party in real time since the last
+	// updateFightTurnMode, which answers it.
+	partyAttacked bool
 	// loadNotices are load-time messages printed once the loaded game's log
 	// starts (equipment that no longer fits its slot).
 	loadNotices []string
@@ -581,10 +585,11 @@ type MMGame struct {
 	cardBurstTileX, cardBurstTileY int
 
 	// Spellbook UI
-	selectedSchool          int
-	selectedSpell           int
-	actionInputStagger      int // gameplay input stagger; pauses with the world
-	tabbedMenuInputCooldown int // hub-only navigation debounce; advances while the hub is open
+	selectedSchool     int
+	selectedSpell      int
+	actionInputStagger int  // gameplay input stagger; pauses with the world
+	heldActionRepeat   bool // the action under way is a held key's repeat
+	panelInputCooldown int  // navigation debounce of the hub and a conversation; advances while the world waits
 
 	// Screen banners: the queue of headings waiting their turn at the top of the
 	// screen (screen_banner.go is the only place that draws one), plus the
@@ -1279,7 +1284,7 @@ func (g *MMGame) combatantsMatching(rule func(*monster.Monster3D) bool) iter.Seq
 		}
 		px, py := g.partyPos()
 		for _, m := range g.world.Monsters {
-			if g.fightCandidate(m) && (rule == nil || rule(m)) && g.monsterInPartyFight(m, px, py) && !yield(m) {
+			if g.fightCandidate(m) && (rule == nil || rule(m)) && g.monsterInPartyFight(m, px, py, livePlace) && !yield(m) {
 				return
 			}
 		}
@@ -2288,10 +2293,21 @@ func summonableMonsterKeys() []string {
 	return keys
 }
 
-// SummonRandomMonsterNearPlayer spawns a random monster roughly distanceTiles away if possible
+// SummonRandomMonsterNearPlayer spawns a random monster roughly distanceTiles
+// away if possible.
 func (g *MMGame) SummonRandomMonsterNearPlayer(distanceTiles float64) bool {
+	m := g.prepareRandomSummon(distanceTiles)
+	if m != nil {
+		g.placeSummon(m)
+	}
+	return m != nil
+}
+
+// prepareRandomSummon picks a random summonable monster and its spot roughly
+// distanceTiles away, without placing it; nil when there is none.
+func (g *MMGame) prepareRandomSummon(distanceTiles float64) *monster.Monster3D {
 	if world.GlobalWorldManager == nil || monster.MonsterConfig == nil {
-		return false
+		return nil
 	}
 	px, py := g.camera.X, g.camera.Y
 	tileSize := float64(g.config.GetTileSize())
@@ -2301,21 +2317,23 @@ func (g *MMGame) SummonRandomMonsterNearPlayer(distanceTiles float64) bool {
 	targetY := py + math.Sin(angle)*distanceTiles*tileSize
 	sx, sy := g.FindNearestWalkableTile(targetX, targetY)
 	if sx == -1 && sy == -1 {
-		return false
+		return nil
 	}
 
 	keys := summonableMonsterKeys()
 	if len(keys) == 0 {
-		return false
+		return nil
 	}
 	key := keys[rand.Intn(len(keys))]
-
-	// Create and register the monster
 	m := monster.NewMonster3DFromConfig(sx, sy, key, g.config)
 	m.QuestProgressIgnored = true // Dead Branch / ad-hoc summons are not map quest targets.
+	return m
+}
+
+// placeSummon registers a prepared summon in the world and announces it.
+func (g *MMGame) placeSummon(m *monster.Monster3D) {
 	g.registerSpawnedMonster(m)
 	g.AddCombatMessage(uitext.Text("combat.a_appears", m.Name))
-	return true
 }
 
 // hudLog returns the tail of the combat log shown on the HUD (last maxMessages
@@ -2909,7 +2927,8 @@ func (g *MMGame) actionCapable(idx int, kind rtActionKind) bool {
 	case rtActSlotted:
 		if key, ok := g.slottedTechnique(idx); ok {
 			d := config.Technique(key)
-			return d != nil && !d.FreeAction() && g.techniqueRefusal(idx, key) == ""
+			// A held key never opens a target picker (spells: castPicker).
+			return d != nil && !d.FreeAction() && !(g.heldActionRepeat && d.PicksTarget()) && g.techniqueUsable(idx, d)
 		}
 		spell, ok := m.Equipment[items.SlotQuickAction]
 		if !ok {
@@ -2917,6 +2936,13 @@ func (g *MMGame) actionCapable(idx int, kind rtActionKind) bool {
 		}
 		if spell.Type == items.ItemThrowable {
 			return g.flaskReady(m, spell.Flask)
+		}
+		if g.heldActionRepeat && g.combat != nil {
+			if def, err := spells.GetSpellDefinitionByID(spells.SpellID(spell.SpellEffect)); err == nil {
+				if open, _ := g.combat.castPicker(def); open != nil {
+					return false
+				}
+			}
 		}
 		return m.SpellPoints >= m.MeditatedSPCost(slottedSPCost(spell))
 	case rtActHeal:
@@ -3147,16 +3173,21 @@ func (g *MMGame) updatePartyClocks() {
 
 // tbBonusActionPool is the party's turn-based bonus-action pool before a tempo
 // buff: the best Speed tier among the heroes that act in the round plus the
-// monster cards' bonus (e.g. the Puma Card). actors counts those heroes; each
-// takes at most one bonus action.
-func (g *MMGame) tbBonusActionPool(acts func(*character.MMCharacter) bool) (pool, actors int) {
+// monster cards' bonus (e.g. the Puma Card). room is how many of them those
+// heroes can take, each up to its class cap (tbBonusActionCap).
+func (g *MMGame) tbBonusActionPool(acts func(*character.MMCharacter) bool) (pool, room int) {
 	for _, m := range g.party.Members {
 		if m != nil && acts(m) {
-			actors++
+			room += g.tbBonusActionCap(m)
 			pool = max(pool, m.SpeedBonusActionTier())
 		}
 	}
-	return pool + g.cardBonusActions(), actors
+	return pool + g.cardBonusActions(), room
+}
+
+// tbBonusActionCap is the most party bonus actions hero m takes in a round.
+func (g *MMGame) tbBonusActionCap(m *character.MMCharacter) int {
+	return g.config.Characters.Classes[m.Class.Key()].BonusActionCap()
 }
 
 // creditedThisRound: the hero got its action floor at this turn's start.
@@ -3173,10 +3204,10 @@ func (g *MMGame) assignTurnBasedSpeedBonusActions() {
 		bestIdx := -1
 		bestSpeed := -1
 		for i, m := range g.party.Members {
-			// Eligible until they exceed their PERSONAL floor: a dual-wielder
-			// or Suppressor gunner keeps their floor AND can earn Speed
-			// bonuses on top (each member gets at most one per round).
-			if m == nil || m.TBRoundActionFloor <= 0 || !m.CanUseCombatAction() || m.ActionsRemaining > m.TBRoundActionFloor {
+			// Eligible until they reach their PERSONAL floor plus their class
+			// cap: a dual-wielder or Suppressor gunner keeps their floor AND
+			// can earn bonuses on top.
+			if m == nil || !creditedThisRound(m) || m.ActionsRemaining >= m.TBRoundActionFloor+g.tbBonusActionCap(m) {
 				continue
 			}
 			speed := m.GetEffectiveSpeed()
@@ -3378,64 +3409,73 @@ func (g *MMGame) ensureSelectedCharCanAct() {
 	}
 }
 
-// commitWeaponAction is commitHeroAction specialized for
-// a weapon swing: books the swing on the acting character's hands BEFORE
-// spending the slot (which may advance g.selectedChar to someone else), so a
-// Dual Wielding character's next swing - this turn (a Speed bonus action) or
-// next - hits with the OTHER weapon.
+// commitWeaponAction books the selected hero's turn-based weapon swing on the
+// hand attackSlotFor picked, so a Dual Wielding hero's next swing - this turn
+// (a Speed bonus action) or next - hits with the OTHER weapon.
 func (g *MMGame) commitWeaponAction() {
-	if idx := g.selectedChar; idx >= 0 && idx < len(g.party.Members) {
-		if m := g.party.Members[idx]; m != nil && g.combat != nil {
-			g.combat.bookWeaponSwing(m)
-		}
+	if idx := g.selectedChar; idx >= 0 && idx < len(g.party.Members) && g.party.Members[idx] != nil {
+		g.bookWeaponAction(idx, g.combat.attackSlotFor(g.party.Members[idx]), false)
 	}
-	g.commitHeroAction(g.selectedChar, 0)
 }
 
 // updateFightTurnMode keeps the turn mode in step with the fight, once per
 // world frame. Out of a fight a round suspended by Tab lapses, so the next
-// entry starts a fresh one. In a fight, the first time a monster presses the
-// party Settings > Gameplay > Auto turn-based enters turn-based mode, once per
-// fight: leaving the mode by hand holds until the fight is over. Like Tab, it
-// waits while a conversation owns the view.
+// entry starts a fresh one. In a fight, Settings > Gameplay > Auto turn-based
+// enters turn-based mode the first time a monster presses the party (once per
+// fight: leaving the mode by hand holds against pressing until the fight is
+// over) and whenever a monster attacks the party in real time, a blow meant
+// for a summon that lands on the party included. Each entry waits for the
+// aligned tiles (fightPressure): the press until a monster still presses the
+// party there, an attack until the fight still holds there. Never in the
+// editor's preview.
 func (g *MMGame) updateFightTurnMode() {
 	auto := g.combatPreferences.AutoTurnBased
-	inFight, pressed := g.fightPressure(auto)
+	attacked := g.partyAttacked
+	g.partyAttacked = false
+	inFight, holds, pressed := g.fightPressure(auto)
 	if !inFight {
 		g.turnBasedTurnSuspended = false
 		g.fightAggroAnswered = false
 		return
 	}
-	if g.fightAggroAnswered || !g.worldClickAllowed() || !pressed {
+	if !g.worldClickAllowed() {
 		return
 	}
-	g.fightAggroAnswered = true
+	if pressed && !g.fightAggroAnswered {
+		g.fightAggroAnswered = true
+	} else if !attacked || !holds {
+		return
+	}
 	if auto && !g.turnBasedMode {
 		g.ToggleTurnBasedMode()
 	}
 }
 
-// fightPressure scans the fight once: whether the party has one, and whether a
-// combatant presses the party and still does from the tile centres a
-// turn-based entry snaps both sides to - an entry must not align its own fight
-// off the battlefield. relieve takes the loot guards that press the party off
-// duty, so the automatic entry keeps the guards it throws into the fight.
-func (g *MMGame) fightPressure(relieve bool) (inFight, pressedOnTiles bool) {
+// fightPressure scans the fight once: whether the party has one, and, read
+// from the tile centres a turn-based entry snaps everyone to, whether that
+// fight still holds there and whether a combatant still presses the party
+// there - an entry must not align its own fight off the battlefield. relieve
+// takes the loot guards that press the party off duty, so the automatic entry
+// keeps the guards it throws into the fight.
+func (g *MMGame) fightPressure(relieve bool) (inFight, holdsOnTiles, pressedOnTiles bool) {
+	px, py := g.alignedPlace(g.camera.X, g.camera.Y)
 	for m := range g.combatantsMatching(nil) {
 		inFight = true
-		if !g.monsterPressesParty(m) {
-			continue
-		}
-		if relieve {
+		presses := g.monsterPressesParty(m)
+		if presses && relieve {
 			m.RelieveLootGuard()
 		}
-		ts := float64(g.config.GetTileSize())
-		dist := Distance(TileCenter(m.X, ts), TileCenter(m.Y, ts), TileCenter(g.camera.X, ts), TileCenter(g.camera.Y, ts))
-		if pressedOnTiles = pressedOnTiles || m.PressesPartyAt(dist); pressedOnTiles && !relieve {
+		holdsOnTiles = holdsOnTiles || g.monsterInPartyFight(m, px, py, g.alignedPlace)
+		if presses {
+			mx, my := g.alignedPlace(m.X, m.Y)
+			pressedOnTiles = pressedOnTiles || m.PressesPartyAt(Distance(mx, my, px, py))
+		}
+		// Pressing on the tiles is fighting there too.
+		if pressedOnTiles && !relieve {
 			break
 		}
 	}
-	return inFight, pressedOnTiles
+	return inFight, holdsOnTiles, pressedOnTiles
 }
 
 func (g *MMGame) ToggleTurnBasedMode() {
@@ -3449,7 +3489,8 @@ func (g *MMGame) ToggleTurnBasedMode() {
 		g.turnBasedMode = false
 		g.viewStep = stepGlide{}
 		g.turnBasedTurnSuspended = true
-		// Only the player leaves: that answers the automatic switch for this fight.
+		// Only the player leaves: that answers the press for this fight; an
+		// attack on the party still calls the mode back (updateFightTurnMode).
 		g.fightAggroAnswered = g.partyInCombat()
 		g.logCombatLine(logToneNone, uitext.Text("combat.real_time_mode_activated"))
 		return

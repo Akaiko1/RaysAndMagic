@@ -95,7 +95,7 @@ func TestChamberTraversalCapabilities(t *testing.T) {
 												if g.combat.tryCastJump(jump, c) != castCommitted {
 													continue
 												}
-											} else if !g.useTechnique(0, "fold_step", false, false) {
+											} else if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 												continue
 											}
 										} else {

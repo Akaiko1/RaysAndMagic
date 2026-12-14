@@ -21,7 +21,14 @@ const (
 	gameplayPageBuilds
 )
 
-var gameplayPageLabels = [...]string{gameplayPageView: "View", gameplayPageBuilds: "Builds"}
+const gameplayPageCount = gameplayPageBuilds + 1
+
+func gameplayPageLabel(page gameplayPage) string {
+	if page == gameplayPageBuilds {
+		return uitext.Text("ui.gameplay_builds")
+	}
+	return uitext.Text("ui.gameplay_view")
+}
 
 // Keyboard rows: the page switch first, then the View page's rows. The Builds
 // page has one row per class after the switch.
@@ -71,9 +78,9 @@ const (
 func gameplayPageRect(px, py int, page gameplayPage) layoutRect {
 	x := px + 28
 	for i := gameplayPage(0); i < page; i++ {
-		x += uiTextWidth(gameplayPageLabels[i]) + 2*gameplayPagesPad + 4
+		x += uiTextWidth(gameplayPageLabel(i)) + 2*gameplayPagesPad + 4
 	}
-	return layoutRect{x, py + gameplayPagesY, uiTextWidth(gameplayPageLabels[page]) + 2*gameplayPagesPad, gameplayPagesH}
+	return layoutRect{x, py + gameplayPagesY, uiTextWidth(gameplayPageLabel(page)) + 2*gameplayPagesPad, gameplayPagesH}
 }
 
 // The View page's two sections sit below the page switch.
@@ -97,7 +104,7 @@ func gameplayAuroraBox(px, py, panelW int) layoutRect {
 // of the sentence in muted ink while it clears the Off/On pair.
 func autoTurnBasedTexts(px, py, panelW int) []combatSettingsText {
 	aurora := gameplayAuroraBox(px, py, panelW)
-	const name, tail = "Auto turn-based", "when a monster targets the party"
+	name, tail := uitext.Text("ui.auto_turn_based"), uitext.Text("ui.auto_turn_based_tail")
 	x, y := aurora.x+16, aurora.y+gameplayAutoTurnY+(32-uiTextCharHeight)/2
 	texts := []combatSettingsText{{name, layoutRect{x, y, 0, 0}, gameplayInk.heading}}
 	tailX := x + uiTextWidth(name+" ")
@@ -110,11 +117,11 @@ func autoTurnBasedTexts(px, py, panelW int) []combatSettingsText {
 func combatSettingsTextLayout(px, py, panelW int) []combatSettingsText {
 	view, aurora := gameplayViewBox(px, py, panelW), gameplayAuroraBox(px, py, panelW)
 	texts := []combatSettingsText{
-		{"Field of view", layoutRect{view.x + 16, view.y + 12, 0, 0}, gameplayInk.heading},
-		{"Battlefield aurora", layoutRect{aurora.x + 16, aurora.y + 12, 0, 0}, gameplayInk.heading},
-		{"Show enemy reach in turn-based combat.", layoutRect{aurora.x + 16, aurora.y + 38, 0, 0}, gameplayInk.muted},
+		{uitext.Text("ui.field_of_view"), layoutRect{view.x + 16, view.y + 12, 0, 0}, gameplayInk.heading},
+		{uitext.Text("ui.battlefield_aurora"), layoutRect{aurora.x + 16, aurora.y + 12, 0, 0}, gameplayInk.heading},
+		{uitext.Text("ui.battlefield_aurora_hint"), layoutRect{aurora.x + 16, aurora.y + 38, 0, 0}, gameplayInk.muted},
 	}
-	labels := [...]string{"Battlefield", "Attack reach", "Movement reach"}
+	labels := [...]string{uitext.Text("ui.aurora_battlefield"), uitext.Text("ui.aurora_attack"), uitext.Text("ui.aurora_movement")}
 	for i, label := range labels {
 		texts = append(texts, combatSettingsText{label, layoutRect{px + 80 + i*((panelW-88)/3), aurora.y + gameplayAuroraLegendY + 4, 0, 0}, gameplayInk.text})
 	}
@@ -132,9 +139,9 @@ func viewChoiceRect(px, py, panelW int, wide bool) layoutRect {
 }
 
 func viewChoiceTextLayout(r layoutRect, wide bool) []combatSettingsText {
-	labels := [4]string{"Classic", "Original perspective", "Small creatures stay above", "the party panel."}
+	labels := [4]string{uitext.Text("ui.view_classic"), uitext.Text("ui.view_classic_line"), uitext.Text("ui.view_classic_note"), uitext.Text("ui.view_classic_note_end")}
 	if wide {
-		labels = [4]string{"Wide", "Broader perspective", "", ""}
+		labels = [4]string{uitext.Text("ui.view_wide"), uitext.Text("ui.view_wide_line"), "", ""}
 	}
 	texts := []combatSettingsText{
 		{labels[0], layoutRect{r.x + 16, r.y + 16, 0, 0}, gameplayInk.heading},
@@ -240,9 +247,9 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 		{gameplayRowAutoTurnBased, g.combatPreferences.AutoTurnBased, autoTurnBasedChoiceRect, g.setAutoTurnBased},
 	} {
 		for _, enabled := range []bool{false, true} {
-			label := "Off"
+			label := uitext.Text("ui.off")
 			if enabled {
-				label = "On"
+				label = uitext.Text("ui.on")
 			}
 			r := option.rect(px, py, panelW, enabled)
 			ui.drawSettingsChoice(screen, label, r, option.chosen == enabled)
@@ -283,8 +290,8 @@ func (ui *UISystem) drawGameplayPageSwitch(screen *ebiten.Image, px, py, panelW 
 	drawFilledRect(screen, px+28, py+gameplayPagesY+gameplayPagesH-1, panelW-56, 1, rule)
 	owns := ui.audioSettingsOwnsInput()
 	mx, my := uiCursorPosition()
-	for i, label := range gameplayPageLabels {
-		page := gameplayPage(i)
+	for page := range gameplayPageCount {
+		label := gameplayPageLabel(page)
 		r := gameplayPageRect(px, py, page)
 		active := g.gameplaySettingsPage == page
 		ink := gameplayInk.muted
@@ -326,7 +333,7 @@ func (ui *UISystem) drawPaniniChoice(screen *ebiten.Image, card layoutRect) {
 		uiStrokeLine(screen, float32(x+4), float32(y+9), float32(x+8), float32(y+13), 2, ink, true)
 		uiStrokeLine(screen, float32(x+8), float32(y+13), float32(x+15), float32(y+5), 2, ink, true)
 	}
-	buttonText.draw(screen, "Panini", x+30, r.y+(r.h-uiTextCharHeight)/2, ink)
+	buttonText.draw(screen, uitext.Text("ui.panini"), x+30, r.y+(r.h-uiTextCharHeight)/2, ink)
 	ui.settingsClick(r, func() {
 		g.audioSettingsSelection = gameplayRowPanini
 		g.setPanini(!enabled)
@@ -372,14 +379,32 @@ var buildsBarTones = struct {
 	color.RGBA{202, 174, 104, 255},
 }
 
-// autoBuildStatTags are the short stat names a build's tag uses.
-var autoBuildStatTags = map[string]string{"might": "Mig", "intellect": "Int", "personality": "Per", "endurance": "End", "accuracy": "Acc", "speed": "Spd", "luck": "Lck"}
+// autoBuildStatTag is the short stat name a build's tag uses.
+func autoBuildStatTag(stat string) string {
+	switch stat {
+	case "might":
+		return uitext.Text("stat.short_might")
+	case "intellect":
+		return uitext.Text("stat.short_intellect")
+	case "personality":
+		return uitext.Text("stat.short_personality")
+	case "endurance":
+		return uitext.Text("stat.short_endurance")
+	case "accuracy":
+		return uitext.Text("stat.short_accuracy")
+	case "speed":
+		return uitext.Text("stat.short_speed")
+	case "luck":
+		return uitext.Text("stat.short_luck")
+	}
+	return ""
+}
 
 func autoBuildTag(a config.AutoStatsConfig) string {
 	if a.Secondary == "" {
-		return autoBuildStatTags[a.Primary]
+		return autoBuildStatTag(a.Primary)
 	}
-	return autoBuildStatTags[a.Primary] + " > " + autoBuildStatTags[a.Secondary]
+	return autoBuildStatTag(a.Primary) + " > " + autoBuildStatTag(a.Secondary)
 }
 
 // autoBuildLabel is the "Build: <name>" line the hero screens show for the
@@ -475,9 +500,9 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 	mx, my := uiCursorPosition()
 	y0 := py + buildsTop
 
-	heading := "Party classes"
+	heading := uitext.Text("ui.party_classes")
 	if g.appScreen != AppScreenInGame {
-		heading = "Classes"
+		heading = uitext.Text("ui.classes")
 	}
 	drawUITextColored(screen, heading, px+buildsRosterX, y0, gameplayInk.heading)
 	area := buildsRosterArea(px, py)
@@ -556,7 +581,7 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 			picked = j
 		}
 	}
-	drawUITextColored(screen, "Builds", px+buildsListX, y0, gameplayInk.heading)
+	drawUITextColored(screen, uitext.Text("ui.gameplay_builds"), px+buildsListX, y0, gameplayInk.heading)
 	for j, p := range previews {
 		r := buildsListRow(px, py, j)
 		chosen := j == picked
@@ -570,7 +595,7 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 			nameInk, edge = gameplayInk.heading, gameplayInk.focus
 		}
 		if j == 0 {
-			tag = "Class default"
+			tag = uitext.Text("ui.class_default")
 		}
 		buttonText.draw(screen, clipUIText(p.build.Name, r.w-40), r.x+12, r.y+5, nameInk)
 		buttonText.draw(screen, clipUIText(tag, r.w-24), r.x+12, r.y+21, gameplayInk.muted)
@@ -621,23 +646,23 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 	mx, my := uiCursorPosition()
 	drawUITextColored(screen, p.build.Name, x, y, gameplayInk.heading)
 	if picked == 0 {
-		drawUITextColored(screen, "(class default)", x+uiTextWidth(p.build.Name)+8, y, gameplayInk.muted)
+		drawUITextColored(screen, uitext.Text("ui.class_default_note"), x+uiTextWidth(p.build.Name)+8, y, gameplayInk.muted)
 	}
 	ui.drawWrappedTextWithOverflow(screen, autoBuildOrder(p.build.AutoStatsConfig), layoutRect{x, y + 18, w, 32}, 2, 16)
 
 	hy := y + 56
 	cols := [len(autoBuildPreviewLevels)]int{x + w - 64, x + w - 32, x + w}
 	for k, level := range autoBuildPreviewLevels {
-		drawRightUIText(screen, fmt.Sprintf("L%d", level), cols[k], hy, gameplayInk.muted)
+		drawRightUIText(screen, uitext.Text("ui.level_short", level), cols[k], hy, gameplayInk.muted)
 	}
 	barX := x + buildsLabelW
 	barW := cols[0] - 30 - barX - 6
 	if picked != 0 {
 		drawFilledRect(screen, barX, hy+1, 1, 13, buildsBarTones.ghost)
-		drawUITextColored(screen, fmt.Sprintf("Auto at L%d", autoBuildPreviewLevels[len(autoBuildPreviewLevels)-1]), barX+6, hy, gameplayInk.muted)
+		drawUITextColored(screen, uitext.Text("ui.auto_at_level", autoBuildPreviewLevels[len(autoBuildPreviewLevels)-1]), barX+6, hy, gameplayInk.muted)
 	}
 	if owns && isMouseHoveringBox(mx, my, x, hy, x+w, hy+uiTextCharHeight) {
-		ui.queueTooltip([]string{"A hero leveled in this build from level 1.", "Points already spent stay where they are."}, mx+12, my+8)
+		ui.queueTooltip([]string{uitext.Text("ui.build_preview_tip"), uitext.Text("ui.build_preview_tip_spent")}, mx+12, my+8)
 	}
 	for i, name := range stats.Names {
 		ry := hy + 20 + i*buildsLadderRowH
@@ -664,7 +689,7 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 	for j, row := range []struct {
 		label  string
 		values [len(autoBuildPreviewLevels)]int
-	}{{"HP", p.hp}, {"SP", p.sp}} {
+	}{{uitext.Text("ui.hp"), p.hp}, {uitext.Text("ui.sp"), p.sp}} {
 		ry := vy + j*buildsLadderRowH
 		drawUITextColored(screen, row.label, x, ry, gameplayInk.muted)
 		for k := range autoBuildPreviewLevels {
@@ -672,7 +697,7 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 		}
 	}
 	gy := vy + 2*buildsLadderRowH + 8
-	drawUITextColored(screen, "Built for", x, gy, gameplayInk.heading)
+	drawUITextColored(screen, uitext.Text("ui.built_for"), x, gy, gameplayInk.heading)
 	for k, it := range p.gear {
 		cx, cy := x+k*buildsGearPitch, gy+18
 		drawFilledRect(screen, cx, cy, buildsGearCell, buildsGearCell, color.RGBA{24, 27, 30, 255})

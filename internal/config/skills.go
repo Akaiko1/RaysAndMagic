@@ -174,9 +174,8 @@ type SkillsConfig struct {
 		ReachTiles int `yaml:"reach_tiles"`
 	} `yaml:"crosscut"`
 	SecondWind struct {
-		Weapon                       string `yaml:"weapon"`
-		SP                           Tiers  `yaml:"sp"`
-		GrandmasterRefundLockSeconds int    `yaml:"grandmaster_refund_lock_seconds"`
+		Weapon string `yaml:"weapon"`
+		SP     Tiers  `yaml:"sp"`
 	} `yaml:"second_wind"`
 	Fieldcraft struct {
 		GrandmasterLectureCharges int `yaml:"grandmaster_lecture_charges"`
@@ -226,7 +225,6 @@ var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) er
 		seconds int
 	}{
 		{"jewelers_eye.grandmaster_shred_seconds", s.JewelersEye.GrandmasterShredSeconds},
-		{"second_wind.grandmaster_refund_lock_seconds", s.SecondWind.GrandmasterRefundLockSeconds},
 	} {
 		if err := ValidateEffectSeconds(d.key, d.seconds); err != nil {
 			return err

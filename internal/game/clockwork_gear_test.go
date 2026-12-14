@@ -530,20 +530,20 @@ func TestClockplateHoldsGround(t *testing.T) {
 			g := cs.game
 			wear(hero, "clockplate_helm", "clockplate_cuirass", "clockplate_pauldrons", "clockplate_gauntlets", "clockplate_greaves")
 			source := mkTestMonster("Hammer", 100)
-			if got := cs.resolveHeroHitDamage(source, hero, 100); got != 80 {
+			if got := cs.resolveHeroHitDamage(source, hero, 100, true); got != 80 {
 				t.Fatalf("held ground: %d, want 80", got)
 			}
-			if got := cs.resolveHeroHitDamage(nil, hero, 100); got != 100 {
+			if got := cs.resolveHeroHitDamage(nil, hero, 100, false); got != 100 {
 				t.Fatalf("damage without an attacker was reduced to %d", got)
 			}
 			ts := g.config.GetTileSize()
 			g.camera.X += ts
 			g.partyMoved(g.camera.X-ts, g.camera.Y)
-			if got := cs.resolveHeroHitDamage(source, hero, 100); got != 100 {
+			if got := cs.resolveHeroHitDamage(source, hero, 100, true); got != 100 {
 				t.Fatalf("after a move: %d, want 100", got)
 			}
 			passRounds(g, 1)
-			if got := cs.resolveHeroHitDamage(source, hero, 100); got != 80 {
+			if got := cs.resolveHeroHitDamage(source, hero, 100, true); got != 80 {
 				t.Fatalf("a round later: %d, want 80", got)
 			}
 		})

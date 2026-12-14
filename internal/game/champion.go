@@ -261,8 +261,7 @@ func championNextHandOff(m *monster.Monster3D, ch *character.MMCharacter) bool {
 
 // championMeleeStrike is a champion's melee swing against the party with the
 // given hand: one damage roll, then the weapon's arc decides how many members
-// the sweep catches (arc_type 1=single, 2=two, 3=three, 4=everyone - the
-// party-side swing widths translated to a formation). An AoE-rider weapon
+// the sweep catches (config.MeleeArc.FormationHits). An AoE-rider weapon
 // instead sweeps the WHOLE party exactly once per swing: unlike the party's
 // splash-per-arc-hit, a champion's arc and AoE never multiply.
 func (cs *CombatSystem) championMeleeStrike(m *monster.Monster3D, offHand bool) bool {
@@ -311,14 +310,10 @@ func (cs *CombatSystem) applyChampionMeleeSwingToParty(m *monster.Monster3D, wd 
 		return true
 	}
 	n := 1
-	if wd != nil && wd.Melee != nil {
-		switch wd.Melee.ArcType {
-		case 2:
-			n = 2
-		case 3:
-			n = 3
-		case 4:
-			n = len(cs.game.party.Members) // widest arc catches the whole formation
+	if arc, ok := config.MeleeArcOf(wd.MeleeArcType()); ok {
+		n = arc.FormationHits
+		if n == 0 {
+			n = len(cs.game.party.Members)
 		}
 	}
 	targets := cs.randomLivingMembers(n)
@@ -370,15 +365,10 @@ func (cs *CombatSystem) championCrossfireStrike(m *monster.Monster3D, foe *monst
 		// Arc: the weapon's cone catches its legal foes AND, if it reaches the party
 		// point, the party too - resolved by the shared applyMeleeArc.
 		rangeTiles := 1
-		arc := 1
-		if wd != nil {
-			if wd.Range > 0 {
-				rangeTiles = wd.Range
-			}
-			if wd.Melee != nil {
-				arc = wd.Melee.ArcType
-			}
+		if wd != nil && wd.Range > 0 {
+			rangeTiles = wd.Range
 		}
+		arc := wd.MeleeArcType()
 		var cands []meleeArcCandidate
 		for _, o := range cs.game.world.Monsters {
 			if !m.CanAttackActor(o) || monsterInAttackTransit(o) {
@@ -932,6 +922,8 @@ func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MM
 			cs.game.logCombatLine(logToneNone, uitext.Text("combat.the_shockwave_dissipates_short_of_the"))
 			return
 		}
+		// A shockwave at a summon that reaches the party attacks it too.
+		cs.recordMonsterPartyAttack(m)
 		stunned := 0
 		cs.forEachDamageablePartyMember(func(_ int, member *character.MMCharacter) {
 			if cs.applyScaledCharStun(member, config.CombatRounds(def.StunDurationSeconds)) {

@@ -42,8 +42,9 @@ func (g *MMGame) clearTransientCombatState() {
 	// to render, detonate, or leak into the destination autosave.
 	g.bossFireTraps = nil
 	g.bossFireTrapsOwner, g.bossFireTrapsCut = "", 0
-	// A suspended TB turn and an answered aggro belong to the old world.
-	// applySave restores both after this cleaner returns.
+	// A suspended TB turn, an answered aggro and an unanswered attack belong to
+	// the old world. applySave restores the first two after this cleaner returns.
 	g.turnBasedTurnSuspended = false
 	g.fightAggroAnswered = false
+	g.partyAttacked = false
 }

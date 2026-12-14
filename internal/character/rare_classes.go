@@ -27,14 +27,18 @@ type RareClassState struct {
 	SpentOpenings map[string]bool `json:"spent_openings,omitempty"`
 	// RefundLock holds back a strike's kill refund until it runs out.
 	RefundLock status.DualClock `json:"refund_lock,omitzero"`
+	// AutoLocks hold back a technique's on-action AUTO (technique key) after
+	// it fired; a manual use ignores them.
+	AutoLocks Lockouts `json:"auto_locks,omitempty"`
 	// reserved are openings held by strikes in flight: foe ID -> strike
 	// serial. Never saved: a save drops projectiles, so they never flew.
 	reserved map[string]int64
 	// Pages are the lore pages this hero recorded; a starter page needs none.
 	Pages map[string]bool `json:"pages,omitempty"`
-	// Study and Prediction are this hero's marks on a foe.
-	Study      FoeMark `json:"study,omitzero"`
-	Prediction FoeMark `json:"prediction,omitzero"`
+	// Studies are this hero's studies, one mark per foe; Prediction is her
+	// mark on one foe.
+	Studies    FoeMarks `json:"studies,omitempty"`
+	Prediction FoeMark  `json:"prediction,omitzero"`
 	// Notes are another hero's study notes this hero carries.
 	Notes LoreNotes `json:"notes,omitzero"`
 	// Ward absorbs the damage of blows on this hero.
@@ -63,6 +67,60 @@ func (m *FoeMark) tick(turn bool) {
 	if !m.Clock.Active() {
 		*m = FoeMark{}
 	}
+}
+
+// FoeMarks are a hero's live marks of one kind, at most one per foe.
+type FoeMarks []FoeMark
+
+// Of is the live mark on foe id.
+func (ms FoeMarks) Of(id string) (FoeMark, bool) {
+	for _, m := range ms {
+		if m.On(id) {
+			return m, true
+		}
+	}
+	return FoeMark{}, false
+}
+
+// On reports a live mark on foe id.
+func (ms FoeMarks) On(id string) bool {
+	_, ok := ms.Of(id)
+	return ok
+}
+
+// Set marks foe id for seconds, replacing an earlier mark on it.
+func (ms *FoeMarks) Set(id string, value, seconds, tps int) {
+	ms.Keep(func(m FoeMark) bool { return m.Target != id })
+	var m FoeMark
+	m.Set(id, value, seconds, tps)
+	*ms = append(*ms, m)
+}
+
+// Range is the smallest and largest value of the live marks, 0 and 0 for none.
+func (ms FoeMarks) Range() (low, high int) {
+	found := false
+	for _, m := range ms {
+		if !m.Clock.Active() {
+			continue
+		}
+		if !found {
+			low, high, found = m.Value, m.Value, true
+		}
+		low, high = min(low, m.Value), max(high, m.Value)
+	}
+	return low, high
+}
+
+// Keep drops the marks keep rejects.
+func (ms *FoeMarks) Keep(keep func(FoeMark) bool) {
+	*ms = slices.DeleteFunc(*ms, func(m FoeMark) bool { return !keep(m) })
+}
+
+func (ms *FoeMarks) tick(turn bool) {
+	for i := range *ms {
+		(*ms)[i].tick(turn)
+	}
+	ms.Keep(func(m FoeMark) bool { return m.Target != "" })
 }
 
 // LoreNotes are charges of the study of the hero From (ActorID): they ride
@@ -109,19 +167,22 @@ func (r RareClassState) Clone() RareClassState {
 	r.Automatic = maps.Clone(r.Automatic)
 	r.SpentOpenings = maps.Clone(r.SpentOpenings)
 	r.Pages = maps.Clone(r.Pages)
+	r.Studies = slices.Clone(r.Studies)
+	r.AutoLocks = maps.Clone(r.AutoLocks)
 	r.reserved = nil
 	return r
 }
 
-// Tick spends one tick of the anchor's lifetime (a spent anchor is gone) and
-// of the refund lock.
+// Tick spends one tick of every clock of the state; a spent anchor, mark or
+// ward is gone.
 func (r *RareClassState) Tick(turn bool) {
 	r.Anchor.Clock.Tick(turn)
 	if !r.Anchor.Clock.Active() {
 		r.Anchor = SpatialAnchor{}
 	}
 	r.RefundLock.Tick(turn)
-	r.Study.tick(turn)
+	r.AutoLocks.tick(turn)
+	r.Studies.tick(turn)
 	r.Prediction.tick(turn)
 	r.Ward.Clock.Tick(turn)
 	if !r.Ward.Clock.Active() {
@@ -134,6 +195,9 @@ func (r *RareClassState) Tick(turn bool) {
 func (r *RareClassState) OpenTo(id string) bool {
 	return !r.SpentOpenings[id] && r.reserved[id] == 0
 }
+
+// OpeningHeld: a strike of this hero in flight holds foe id's opening.
+func (r *RareClassState) OpeningHeld(id string) bool { return r.reserved[id] != 0 }
 
 // ReserveOpening holds foe id's opening for the strike serial until it lands.
 func (r *RareClassState) ReserveOpening(id string, serial int64) {
@@ -220,11 +284,44 @@ func (c *MMCharacter) TechniqueInBook(d *config.TechniqueDefinition) bool {
 	return ok && d != nil && d.Book == c.Class.Key() && c.HasSkill(st)
 }
 
-// OwnsTechnique: d is in c's book (TechniqueInBook), c has reached its
-// level and, for a lore page, knows it. Slots, the book and every use gate
-// on it.
+// TechniqueGap is what keeps a hero from owning a technique.
+type TechniqueGap int
+
+const (
+	TechniqueOwned       TechniqueGap = iota
+	TechniqueNotInBook                // not in the hero's book (TechniqueInBook)
+	TechniqueBelowLevel               // the hero has not reached its level
+	TechniquePageUnknown              // a lore page the hero does not know
+)
+
+// TechniqueGap is why c does not own d, TechniqueOwned when c does: the
+// first of the gaps below.
+func (c *MMCharacter) TechniqueGap(d *config.TechniqueDefinition) TechniqueGap {
+	switch {
+	case !c.TechniqueInBook(d):
+		return TechniqueNotInBook
+	case c.BelowTechniqueLevel(d):
+		return TechniqueBelowLevel
+	case c.PageUnrecorded(d):
+		return TechniquePageUnknown
+	}
+	return TechniqueOwned
+}
+
+// BelowTechniqueLevel: c has not reached technique d's level.
+func (c *MMCharacter) BelowTechniqueLevel(d *config.TechniqueDefinition) bool {
+	return c.Level < d.Level
+}
+
+// PageUnrecorded: d is a lore page c has not recorded.
+func (c *MMCharacter) PageUnrecorded(d *config.TechniqueDefinition) bool {
+	return d.IsPage() && !c.KnowsPage(d)
+}
+
+// OwnsTechnique: nothing keeps c from d (TechniqueGap). Slots, the book and
+// every use gate on it.
 func (c *MMCharacter) OwnsTechnique(d *config.TechniqueDefinition) bool {
-	return c.TechniqueInBook(d) && c.Level >= d.Level && (!d.IsPage() || c.KnowsPage(d))
+	return c.TechniqueGap(d) == TechniqueOwned
 }
 
 // KnowsPage: d is a starter page or one c recorded.
@@ -469,7 +566,7 @@ func rareSkillGrandmaster(skill SkillType) string {
 	case SkillTranslocation, SkillKnifeWork:
 		return bookSkillGrandmaster(skill)
 	case SkillFieldcraft:
-		lecture := uitext.Text("skill.fieldcraft_grandmaster", techniqueName(config.TechniqueStudy), techniqueName(config.TechniqueNotes), k.Fieldcraft.GrandmasterLectureCharges)
+		lecture := uitext.Text("skill.fieldcraft_grandmaster", TechniqueName(config.TechniqueStudy), TechniqueName(config.TechniqueNotes), k.Fieldcraft.GrandmasterLectureCharges)
 		if line := bookSkillGrandmaster(skill); line != "" {
 			return line + "\n" + lecture
 		}
@@ -481,14 +578,14 @@ func rareSkillGrandmaster(skill SkillType) string {
 		return uitext.Text("skill.crosscut_grandmaster", strikeNames(skill, (*config.StrikeRule).Weakens),
 			strikeNames(skill, (*config.StrikeRule).ReopensAtSomeRank))
 	case SkillSecondWind:
-		return uitext.Text("skill.second_wind_grandmaster", k.SecondWind.GrandmasterRefundLockSeconds,
+		return uitext.Text("skill.second_wind_grandmaster", config.Strikes().RefundLockSeconds,
 			strikeNames(skill, (*config.StrikeRule).RefundsKill))
 	case SkillBestiary:
 		return uitext.Text("skill.bestiary_grandmaster")
 	case SkillReadTheSigns:
 		return uitext.Text("skill.read_the_signs_grandmaster", k.ReadTheSigns.GrandmasterRiderChancePct)
 	case SkillFieldInk:
-		return uitext.Text("skill.field_ink_grandmaster", skillWeapon(skill), techniqueName(config.TechniqueStudy))
+		return uitext.Text("skill.field_ink_grandmaster", skillWeapon(skill), TechniqueName(config.TechniqueStudy))
 	}
 	return ""
 }
@@ -535,9 +632,9 @@ func bookSkillGrandmaster(skill SkillType) string {
 	return strings.Join(lines, "\n")
 }
 
-// techniqueName names the catalog's technique of that kind; the kind itself
+// TechniqueName names the catalog's technique of that kind; the kind itself
 // when none is loaded.
-func techniqueName(kind string) string {
+func TechniqueName(kind string) string {
 	if d := config.TechniqueOfKind(kind); d != nil {
 		return d.Name
 	}
@@ -599,7 +696,7 @@ func bookSkillDescription(skill SkillType) string {
 			case config.TechniqueDodge:
 				effects = append(effects, uitext.Text("skill.phase_veil", MasteryValues(d.Power), MasteryValues(d.Duration)))
 			case config.TechniqueHaste:
-				effects = append(effects, uitext.Text("skill.quickening", MasteryValues(d.Power), MasteryValues(d.TBPower), MasteryValues(d.Duration)))
+				effects = append(effects, uitext.Text("skill.quickening", MasteryValues(d.Power), MasteryValues(d.TBPower), BonusActionCapText(), MasteryValues(d.Duration)))
 			case config.TechniqueStrike:
 				if !MasteryFlat(d.Power) {
 					effects = append(effects, uitext.Text("technique.strike_power", MasteryValues(d.Power)))
@@ -618,10 +715,12 @@ func bookSkillDescription(skill SkillType) string {
 				effects = append(effects, uitext.Text("technique.notes_power", MasteryValues(d.Power)))
 			case config.TechniqueWard:
 				effects = append(effects, uitext.Text("technique.ward_power", LoreLadder(d, MasteryValues)))
-			case config.TechniqueSingleHit, config.TechniqueNova, config.TechniqueLane, config.TechniqueCone:
-				effects = append(effects, uitext.Text("technique.lore_power", LoreLadder(d, MasteryValues), d.Damage.School))
-				if !MasteryFlat(d.Damage.SlowPct) {
-					effects = append(effects, uitext.Text("technique.lore_slow", MasteryValues(d.Damage.SlowPct), d.Damage.SlowSeconds))
+			default:
+				if d.Damaging() {
+					effects = append(effects, uitext.Text("technique.lore_power", LoreLadder(d, MasteryValues), d.Damage.School))
+					if !MasteryFlat(d.Damage.SlowPct) {
+						effects = append(effects, uitext.Text("technique.lore_slow", MasteryValues(d.Damage.SlowPct), d.Damage.SlowSeconds))
+					}
 				}
 			}
 			if !MasteryFlat(d.SPCost) {

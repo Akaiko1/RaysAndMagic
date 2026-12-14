@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"strings"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -97,7 +98,7 @@ func itemTooltipWithUsageRows(item items.Item, char *character.MMCharacter, comb
 	}
 	var tail character.CardRows
 	if val, ok := item.Attributes["value"]; ok && val > 0 {
-		tail.Add(character.CardRowResult, fmt.Sprintf("Value: %d gold", val))
+		tail.Add(character.CardRowResult, uitext.Text("tooltip.value_gold", val))
 	}
 	tail = append(tail, itemProseRows(item)...)
 	if len(tail) > 0 {
@@ -181,12 +182,12 @@ func buildSpellItemTooltipFromDefinitionRows(item items.Item, char *character.MM
 	var rows character.CardRows
 	if _, err := spells.GetSpellDefinitionByID(spellID); err != nil {
 		rows.Add(character.CardRowTitle, item.Name)
-		rows.Add(character.CardRowCategory, "Unknown Spell")
+		rows.Add(character.CardRowCategory, uitext.Text("tooltip.unknown_spell"))
 		if item.SpellSchool != "" {
-			rows.Add(character.CardRowBody, fmt.Sprintf("%s Magic", formatSchoolName(item.SpellSchool)))
+			rows.Add(character.CardRowBody, uitext.Text("tooltip.school_magic", formatSchoolName(item.SpellSchool)))
 		}
 		if item.SpellCost > 0 {
-			rows.Add(character.CardRowResult, fmt.Sprintf("Spell Points: %d", item.SpellCost))
+			rows.Add(character.CardRowResult, fmt.Sprintf("%s: %d", uitext.Text("tooltip.spell_points"), item.SpellCost))
 		}
 		if item.Description != "" {
 			rows.Add(character.CardRowSpacer, "")
@@ -197,7 +198,7 @@ func buildSpellItemTooltipFromDefinitionRows(item items.Item, char *character.MM
 	rows = GetSpellTooltipRows(spellID, char, combatSystem, full)
 	if val, ok := item.Attributes["value"]; ok && val > 0 {
 		rows.Add(character.CardRowSpacer, "")
-		rows.Add(character.CardRowResult, fmt.Sprintf("Value: %d gold", val))
+		rows.Add(character.CardRowResult, uitext.Text("tooltip.value_gold", val))
 	}
 	return hintRowsLast(rows)
 }
@@ -205,7 +206,7 @@ func buildSpellItemTooltipFromDefinitionRows(item items.Item, char *character.MM
 func getArmorRequirementLine(item items.Item, char *character.MMCharacter) string {
 	category := strings.ToLower(item.ArmorCategory)
 	if category == "cloth" {
-		return "Requires: None"
+		return uitext.Text("tooltip.requires_none")
 	}
 	// Category -> required skill via the character package's authoritative map.
 	skill, ok := character.ArmorSkillForCategory(category)
@@ -214,12 +215,12 @@ func getArmorRequirementLine(item items.Item, char *character.MMCharacter) strin
 	}
 	display := strings.ToUpper(category[:1]) + category[1:]
 	if char == nil {
-		return fmt.Sprintf("Requires: %s Skill", display)
+		return uitext.Text("tooltip.requires_skill", display)
 	}
 	if _, hasSkill := char.Skills[skill]; hasSkill {
-		return fmt.Sprintf("Requires: %s Skill", display)
+		return uitext.Text("tooltip.requires_skill", display)
 	}
-	return fmt.Sprintf("Requires: %s Skill (Missing)", display)
+	return uitext.Text("tooltip.requires_skill_missing", display)
 }
 
 func buildWeaponComparisonLines(item, equipped items.Item, char *character.MMCharacter, combatSystem *CombatSystem, after *character.MMCharacter, afterCombat *CombatSystem) []string {
@@ -228,39 +229,39 @@ func buildWeaponComparisonLines(item, equipped items.Item, char *character.MMCha
 	nextDamage := afterCombat.calculateWeaponDamagePreview(item, after)
 	oldDamage := combatSystem.calculateWeaponDamagePreview(equipped, char)
 	if oldDamage.Total != nextDamage.Total {
-		lines = append(lines, fmt.Sprintf("Damage / hit: %d -> %d (%+d)", oldDamage.Total, nextDamage.Total, nextDamage.Total-oldDamage.Total))
+		lines = append(lines, fmt.Sprintf("%s: %d -> %d (%+d)", uitext.Text("tooltip.compare_damage_per_hit"), oldDamage.Total, nextDamage.Total, nextDamage.Total-oldDamage.Total))
 	}
 	if oldDamage.CriticalTotal != nextDamage.CriticalTotal {
-		lines = append(lines, fmt.Sprintf("Critical damage: %d -> %d (%+d)", oldDamage.CriticalTotal, nextDamage.CriticalTotal, nextDamage.CriticalTotal-oldDamage.CriticalTotal))
+		lines = append(lines, fmt.Sprintf("%s: %d -> %d (%+d)", uitext.Text("tooltip.compare_critical_damage"), oldDamage.CriticalTotal, nextDamage.CriticalTotal, nextDamage.CriticalTotal-oldDamage.CriticalTotal))
 	}
 	if nextDamage.True != oldDamage.True {
-		lines = append(lines, fmt.Sprintf("True damage / hit: %d -> %d (%+d)", oldDamage.True, nextDamage.True, nextDamage.True-oldDamage.True))
+		lines = append(lines, fmt.Sprintf("%s: %d -> %d (%+d)", uitext.Text("tooltip.compare_true_damage"), oldDamage.True, nextDamage.True, nextDamage.True-oldDamage.True))
 	}
 	oldFrames, nextFrames := combatSystem.WeaponCooldownFramesFor(char, equipped), afterCombat.WeaponCooldownFramesFor(after, item)
 	oldRecovery, nextRecovery := cooldownSeconds(combatSystem, oldFrames), cooldownSeconds(afterCombat, nextFrames)
 	if oldRecovery != nextRecovery {
-		lines = append(lines, fmt.Sprintf("RT recovery: %s -> %s", oldRecovery, nextRecovery))
+		lines = append(lines, fmt.Sprintf("%s: %s -> %s", uitext.Text("tooltip.compare_rt_recovery"), oldRecovery, nextRecovery))
 	}
 	oldDef, _, _ := config.WeaponDefOf(equipped)
 	nextDef, _, _ := config.WeaponDefOf(item)
 	if oldDef != nil && nextDef != nil {
 		oldCount, nextCount := oldDef.StrikeCount(), nextDef.StrikeCount()
 		if oldCount != nextCount {
-			lines = append(lines, fmt.Sprintf("Strikes / attack: %d -> %d", oldCount, nextCount))
+			lines = append(lines, fmt.Sprintf("%s: %d -> %d", uitext.Text("tooltip.compare_strikes"), oldCount, nextCount))
 		}
 		if max(1, oldDef.Volley) != max(1, nextDef.Volley) {
-			lines = append(lines, fmt.Sprintf("Projectiles / shot: %d -> %d", max(1, oldDef.Volley), max(1, nextDef.Volley)))
+			lines = append(lines, fmt.Sprintf("%s: %d -> %d", uitext.Text("tooltip.compare_projectiles"), max(1, oldDef.Volley), max(1, nextDef.Volley)))
 		}
 	}
 
 	itemRange, itemSpeed := character.EffectiveWeaponFlight(nextDef, after)
 	eqRange, eqSpeed := character.EffectiveWeaponFlight(oldDef, char)
 	if itemRange != eqRange {
-		lines = append(lines, fmt.Sprintf("Range: %.0f -> %.0f (%+.0f) tiles", eqRange, itemRange, itemRange-eqRange))
+		lines = append(lines, fmt.Sprintf("%s: %.0f -> %.0f (%+.0f) %s", uitext.Text("tooltip.compare_range"), eqRange, itemRange, itemRange-eqRange, uitext.Text("tooltip.unit_tiles")))
 	}
 
 	if itemSpeed != eqSpeed {
-		lines = append(lines, fmt.Sprintf("Projectile Speed: %.1f -> %.1f (%+.1f) tiles/s", eqSpeed, itemSpeed, itemSpeed-eqSpeed))
+		lines = append(lines, fmt.Sprintf("%s: %.1f -> %.1f (%+.1f) %s", uitext.Text("tooltip.compare_projectile_speed"), eqSpeed, itemSpeed, itemSpeed-eqSpeed, uitext.Text("tooltip.unit_tiles_per_second")))
 	}
 
 	itemArc, eqArc := "", ""
@@ -271,13 +272,13 @@ func buildWeaponComparisonLines(item, equipped items.Item, char *character.MMCha
 		eqArc = character.MeleeArcShortLabel(def)
 	}
 	if itemArc != eqArc {
-		lines = append(lines, fmt.Sprintf("Swing: %s -> %s", effectOrNone(eqArc), effectOrNone(itemArc)))
+		lines = append(lines, fmt.Sprintf("%s: %s -> %s", uitext.Text("tooltip.compare_swing"), effectOrNone(eqArc), effectOrNone(itemArc)))
 	}
 
 	itemCrit := afterCombat.CalculateWeaponCritChance(item, after)
 	eqCrit := combatSystem.CalculateWeaponCritChance(equipped, char)
 	if itemCrit != eqCrit {
-		lines = append(lines, fmt.Sprintf("Critical Chance: %d%% -> %d%% (%+d%%)", eqCrit, itemCrit, itemCrit-eqCrit))
+		lines = append(lines, fmt.Sprintf("%s: %d%% -> %d%% (%+d%%)", uitext.Text("tooltip.compare_crit_chance"), eqCrit, itemCrit, itemCrit-eqCrit))
 	}
 
 	return lines
@@ -295,25 +296,25 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 
 	// Costs as actually paid (Meditation GM discount), matching the main tooltip.
 	itemCost, eqCost := char.MeditatedSPCost(itemDef.SpellPointsCost), char.MeditatedSPCost(equippedDef.SpellPointsCost)
-	lines := character.CardRows{{Text: fmt.Sprintf("Equipped: %s", equippedDef.Name), Kind: character.CardRowTitle}, {Text: "After equipping (current -> new)", Kind: character.CardRowCategory}}
-	casting := ttSection{Title: "CASTING"}
-	damageSection := ttSection{Title: "DAMAGE"}
-	healing := ttSection{Title: "HEALING"}
-	effects := ttSection{Title: "EFFECTS"}
+	lines := character.CardRows{{Text: uitext.Text("tooltip.compare_equipped", equippedDef.Name), Kind: character.CardRowTitle}, {Text: uitext.Text("tooltip.compare_subtitle"), Kind: character.CardRowCategory}}
+	casting := ttSection{Title: uitext.Text("tooltip.section_casting")}
+	damageSection := ttSection{Title: uitext.Text("tooltip.section_damage")}
+	healing := ttSection{Title: uitext.Text("tooltip.section_healing")}
+	effects := ttSection{Title: uitext.Text("tooltip.section_effects")}
 	if itemCost != eqCost {
-		casting.Add("Spell Points: %d -> %d (%+d)", eqCost, itemCost, itemCost-eqCost)
+		casting.Add("%s: %d -> %d (%+d)", uitext.Text("tooltip.spell_points"), eqCost, itemCost, itemCost-eqCost)
 	}
 
 	oldCooldown := cooldownSeconds(combatSystem, combatSystem.SpellCooldownFrames(char, equippedID))
 	newCooldown := cooldownSeconds(combatSystem, combatSystem.SpellCooldownFrames(char, itemID))
 	if oldCooldown != newCooldown {
-		casting.Add("RT recovery: %s -> %s", effectOrNone(oldCooldown), effectOrNone(newCooldown))
+		casting.Add("%s: %s -> %s", uitext.Text("tooltip.compare_rt_recovery"), effectOrNone(oldCooldown), effectOrNone(newCooldown))
 	}
 
 	if itemDef.IsProjectile || equippedDef.IsProjectile {
 		if rng, ok := combatSystem.CalculateSpellRangeTiles(itemDef.ID); ok {
 			if eqRng, eqOK := combatSystem.CalculateSpellRangeTiles(equippedDef.ID); eqOK && fmt.Sprintf("%.1f", rng) != fmt.Sprintf("%.1f", eqRng) {
-				casting.Add("Range: %.1f -> %.1f (%+.1f) tiles", eqRng, rng, rng-eqRng)
+				casting.Add("%s: %.1f -> %.1f (%+.1f) %s", uitext.Text("tooltip.compare_range"), eqRng, rng, rng-eqRng, uitext.Text("tooltip.unit_tiles"))
 			}
 		}
 	}
@@ -330,9 +331,9 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 	for _, perTick := range []bool{false, true} {
 		old, next := damage(equippedDef, perTick), damage(itemDef, perTick)
 		if old != next {
-			label := "Total Damage"
+			label := uitext.Text("tooltip.total_damage")
 			if perTick {
-				label = "Damage per tick"
+				label = uitext.Text("tooltip.damage_per_tick")
 			}
 			damageSection.Add("%s: %d -> %d (%+d)", label, old, next, next-old)
 		}
@@ -342,7 +343,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 		_, _, itemHeal := combatSystem.CalculateSpellHealing(itemDef.ID, char)
 		_, _, eqHeal := combatSystem.CalculateSpellHealing(equippedDef.ID, char)
 		if itemHeal != eqHeal {
-			healing.Add("Total Healing: %d -> %d (%+d)", eqHeal, itemHeal, itemHeal-eqHeal)
+			healing.Add("%s: %d -> %d (%+d)", uitext.Text("tooltip.total_healing"), eqHeal, itemHeal, itemHeal-eqHeal)
 		}
 	}
 
@@ -351,7 +352,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 			itemDur := combatSystem.CalculateSpellDurationSeconds(itemDef.ID, char)
 			eqDur := combatSystem.CalculateSpellDurationSeconds(equippedDef.ID, char)
 			if itemDur != eqDur {
-				effects.Add("Duration: %ds -> %ds (%+ds)", eqDur, itemDur, itemDur-eqDur)
+				effects.Add("%s: %ds -> %ds (%+ds)", uitext.Text("tooltip.duration"), eqDur, itemDur, itemDur-eqDur)
 			}
 		}
 	}
@@ -359,7 +360,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 	itemEffects := spellEffectsSummary(itemDef, char)
 	eqEffects := spellEffectsSummary(equippedDef, char)
 	if itemEffects != eqEffects {
-		effects.Add("Effects: %s -> %s", effectOrNone(eqEffects), effectOrNone(itemEffects))
+		effects.Add("%s: %s -> %s", uitext.Text("tooltip.compare_effects"), effectOrNone(eqEffects), effectOrNone(itemEffects))
 	}
 	body := character.RenderCardRows([]ttSection{damageSection, healing, effects, casting}, true)
 	if len(body) > 0 {
@@ -367,7 +368,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 		lines = append(lines, body...)
 	}
 	if len(lines) == 2 {
-		lines.Add(character.CardRowBody, "No change to current stats or abilities")
+		lines.Add(character.CardRowBody, uitext.Text("tooltip.compare_no_change"))
 	}
 
 	return lines
@@ -375,7 +376,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 
 func effectOrNone(s string) string {
 	if s == "" {
-		return "None"
+		return uitext.Text("tooltip.none")
 	}
 	return s
 }
@@ -401,11 +402,11 @@ func spellEffectsSummary(def spells.SpellDefinition, char *character.MMCharacter
 func GetSpellTooltipRows(spellID spells.SpellID, char *character.MMCharacter, combatSystem *CombatSystem, full bool) character.CardRows {
 	def, err := spells.GetSpellDefinitionByID(spellID)
 	if err != nil {
-		return character.CardRows{{Text: fmt.Sprintf("Unknown Spell (%s)", spellID), Kind: character.CardRowTitle}}
+		return character.CardRows{{Text: fmt.Sprintf("%s (%s)", uitext.Text("tooltip.unknown_spell"), spellID), Kind: character.CardRowTitle}}
 	}
 	var out character.CardRows
 	if authored, ok := config.GetSpellDefinition(string(spellID)); ok && authored.MonsterOnly {
-		out = renderTooltipRows(def.Name, "Monster spell - "+spellSchoolsLabel(def), character.MonsterSpellCardSections(authored, def), full)
+		out = renderTooltipRows(def.Name, uitext.Text("tooltip.monster_spell_kind", spellSchoolsLabel(def)), character.MonsterSpellCardSections(authored, def), full)
 	} else {
 		out = buildSpellTooltipUnifiedRows(def, char, combatSystem, full)
 	}

@@ -11,11 +11,34 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// spellAutoSealW is the AUTO toggle without its word: the brass seal alone.
+const spellAutoSealW = 22
+
+// spellAutocastRect is the AUTO toggle beside the SP cost. A card too narrow
+// for the word and the cost keeps the seal alone, so the cost stays whole.
 func spellAutocastRect(x, y, w, iconSize int) layoutRect {
-	width := min(w-8, uiTextWidth(uitext.Text("advanced.auto_label"))+24)
-	margin := max(4, (w-width-uiTextWidth("SP 99")-4)/2)
+	cost := uiTextWidth(spellCostText(99)) + 4
+	width := uiTextWidth(uitext.Text("advanced.auto_label")) + 24
+	if width+cost > w-8 {
+		width = spellAutoSealW
+	}
+	margin := max(4, (w-width-cost)/2)
 	return layoutRect{x + w - margin - width, y + iconSize + 8 + uiTextCharHeight + 2, width, uiTextCharHeight}
 }
+
+// spellCostRect is where a spell card prints its SP cost: the stats row, left
+// of the AUTO toggle when the spell has one.
+func spellCostRect(x, y, w, iconSize int, autocast bool) layoutRect {
+	r := layoutRect{x + 4, y + iconSize + 8 + uiTextCharHeight + 2, w - 8, uiTextCharHeight}
+	if autocast {
+		box := spellAutocastRect(x, y, w, iconSize)
+		r.x = x + (x + w - box.right())
+		r.w = box.x - r.x - 4
+	}
+	return r
+}
+
+func spellCostText(cost int) string { return uitext.Text("spell.card_cost", cost) }
 
 // Keep the toggle beside the SP cost, outside the spell art and name.
 // Displayed-input registration precedes the whole-card click/drag handlers.
@@ -32,7 +55,9 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 	if on || hover {
 		ink = color.RGBA{255, 232, 175, 255}
 	}
-	buttonText.centered(screen, uitext.Text("advanced.auto_label"), box.x+3, box.y, box.w-21, box.h, ink)
+	if box.w > spellAutoSealW {
+		buttonText.centered(screen, uitext.Text("advanced.auto_label"), box.x+3, box.y, box.w-21, box.h, ink)
+	}
 	// A tiny sliding brass seal is part of one labelled hit target, not a
 	// second checkbox. The lit school-colour stone makes enabled state clear.
 	cx, cy := float32(box.right()-11), float32(box.y)+float32(box.h)/2
@@ -73,4 +98,24 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 
 func (g *MMGame) automaticCastCostText() string {
 	return uitext.Text("advanced.auto_cost", g.config.AutocastIntervalRounds, g.config.AutocastIntervalRounds*config.CombatRoundSeconds)
+}
+
+// techniqueAutoCostText is what technique d's AUTO costs: the shared autocast
+// budget, or for an on-action AUTO the action it rides.
+func (g *MMGame) techniqueAutoCostText(d *config.TechniqueDefinition) string {
+	switch {
+	case !d.AutoOnAction():
+		return g.automaticCastCostText()
+	case d.IsStrike():
+		return uitext.Text("technique.auto_cost_strike")
+	}
+	return uitext.Text("technique.auto_cost_free")
+}
+
+// techniqueAutocastNote is the book's note under automatic technique d.
+func techniqueAutocastNote(d *config.TechniqueDefinition) string {
+	if d.AutoOnAction() && d.IsStrike() {
+		return uitext.Text("technique.autocast_on_attack")
+	}
+	return uitext.Text("technique.autocast_independent")
 }

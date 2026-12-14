@@ -57,13 +57,13 @@ func TestSolsticeConnectionPlayable(t *testing.T) {
 						}
 					} else if method == "return" {
 						c.RareClass.Anchor = character.SpatialAnchor{MapKey: "solstice_vestibule", X: 10.5 * ts, Y: 7.5 * ts, Clock: framesClock(1000)}
-						if !g.useTechnique(0, "return_step", false, false) {
+						if !g.useTechnique(0, "return_step", techniqueByHand, false) {
 							t.Fatal("Return cannot cross gap")
 						}
 					} else {
 						tier := int(method[len(method)-1] - '0')
 						c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: character.SkillMastery(tier)}
-						if !g.useTechnique(0, "fold_step", false, false) {
+						if !g.useTechnique(0, "fold_step", techniqueByHand, false) {
 							t.Fatal("Fold cannot cross gap")
 						}
 					}
@@ -179,7 +179,7 @@ func TestSolsticeCrossingRejectsInvalidMoves(t *testing.T) {
 				def, _ := spells.GetSpellDefinitionByID("jump")
 				g.combat.tryCastJump(def, c)
 			default:
-				committed := g.useTechnique(0, "fold_step", false, false)
+				committed := g.useTechnique(0, "fold_step", techniqueByHand, false)
 				if committed != (state == "not accepted") {
 					t.Fatalf("unexpected movement: %v", committed)
 				}

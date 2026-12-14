@@ -45,7 +45,7 @@ func TestControlTipsLayoutFitsEveryFrame(t *testing.T) {
 // The page lists the combos and keys players asked about, each once.
 func TestControlTipsCoverTheBindings(t *testing.T) {
 	seen := map[string]bool{}
-	for _, g := range controlTipGroups {
+	for _, g := range controlTipGroups() {
 		for _, tip := range g.tips {
 			key := g.title + "/" + tip.keys
 			if seen[key] {

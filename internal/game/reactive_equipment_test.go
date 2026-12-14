@@ -84,6 +84,42 @@ func TestApproachWeaponActions(t *testing.T) {
 	}
 }
 
+// A weapon's field proc deals its own fixed damage: a study its hero holds
+// on the foe adds nothing, before a save or after it, though the same field
+// cast by the hero would gain it.
+func TestAttackZoneProcIgnoresTheHerosStudy(t *testing.T) {
+	g, _, ch, tile := sniperFixture(t, true)
+	isolateTrueDamageMember(ch, 0)
+	partyDamageTargets(g, tile)
+	g.world.Monsters = g.world.Monsters[:1]
+	m := g.world.Monsters[0]
+	def, _ := config.GetWeaponDefinition("rainfang")
+	before := *def.AttackZoneProc
+	t.Cleanup(func() { *def.AttackZoneProc = before })
+	def.AttackZoneProc.ChancePct = 100
+	ch.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("rainfang")
+	if !g.combat.EquipmentMeleeAttack() || len(g.persistentDamageZones) != 1 {
+		t.Fatal("the proc cast no field")
+	}
+	ch.RareClass.Studies.Set(m.ID, 50, 600, g.config.GetTPS())
+	gl := &GameLoop{game: g}
+	tick := func() int {
+		m.MaxHitPoints, m.HitPoints = 100000, 100000
+		g.persistentDamageZones[0].FramesLeft = 100 * g.config.GetTPS()
+		gl.tickPersistentDamageZonesTB()
+		return 100000 - m.HitPoints
+	}
+	live := tick()
+	z := g.persistentDamageZones[0]
+	g.persistentDamageZones = restorePersistentDamageZones(buildPersistentDamageZoneSaves(g.persistentDamageZones), z.MapKey, g.party)
+	loaded := tick()
+	g.persistentDamageZones[0].Caster = ch
+	cast := tick()
+	if live <= 0 || loaded != live || cast <= live {
+		t.Fatalf("field damage %d live, %d after a load, %d cast by the hero", live, loaded, cast)
+	}
+}
+
 func TestReactiveCardsAndShellThroughCombat(t *testing.T) {
 	for _, tb := range []bool{false, true} {
 		for _, ranged := range []bool{false, true} {

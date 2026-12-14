@@ -170,10 +170,17 @@ func (ih *InputHandler) performTurnBasedSmartAttack() {
 		return
 	}
 	g := ih.game
-	if action := g.combat.SmartAttack(); action.Swing() {
+	g.commitTBActionResult(g.combat.SmartAttack())
+	g.actionInputStagger = ih.actionCooldown()
+}
+
+// commitTBActionResult books what an action key did in TB; a strike booked
+// itself.
+func (g *MMGame) commitTBActionResult(action smartAction) {
+	switch {
+	case action.Swing():
 		g.commitWeaponAction()
-	} else if action.Acted {
+	case action.Cast():
 		g.commitHeroAction(g.selectedChar, action.Recovery)
 	}
-	g.actionInputStagger = ih.actionCooldown()
 }

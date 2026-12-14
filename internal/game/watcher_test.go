@@ -99,8 +99,7 @@ func TestWatcherKillLinePlaysOnceAfterHisIntroduction(t *testing.T) {
 		t.Fatalf("card %+v once loaded, want its clock running", g.watcherCard)
 	}
 	g.gameLoop = prev
-	// A dialog keeps the world running but covers the card: its clock waits
-	// for the dialog to close.
+	// A dialog covers the card: its clock waits for the dialog to close.
 	ih := &InputHandler{game: g}
 	ih.openNPCInteraction(storyNPC(t, g, "mage_tower"))
 	if !g.dialogActive {

@@ -228,7 +228,7 @@ func TestWorldClicksHitWhatIsDrawnAtEveryInterfaceSize(t *testing.T) {
 						}
 						wx, wy = info.ScreenX, info.ScreenY+info.SpriteSize/2
 						hit = func(x, y int) bool {
-							return g.groundContainerHitTestFromInfo(info, n.Sprite, x, y, g.groundContainerPickupRange())
+							return g.groundContainerHitTestFromInfo(info, n.Sprite, x, y, InteractionDistance)
 						}
 					}
 					ux, uy := presentedPickPoint(g, wx, wy)

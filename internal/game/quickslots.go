@@ -874,9 +874,10 @@ func (g *MMGame) useQuickSlot(charIdx, slotIdx int) {
 		return
 	}
 
-	// Devices, quest items (map, lich phylactery), potions and gear swaps are
-	// not combat actions: they work regardless of cooldown / turn budget and
-	// never spend one, exactly as they do from the bag.
+	// Quest items (map, lich phylactery), potions and gear swaps are not
+	// combat actions: they work regardless of cooldown / turn budget and never
+	// spend one. Devices keep their own rules (useDevice). Each works exactly
+	// as it does from the bag.
 	switch itemUseOf(item) {
 	case itemUseDevice:
 		g.useDevice(item, charIdx)
@@ -926,7 +927,7 @@ func (g *MMGame) useQuickSlot(charIdx, slotIdx int) {
 		return // a quest item without a use does nothing
 	}
 	if item.Type == items.ItemTechnique {
-		g.useTechnique(charIdx, item.Technique, false, true)
+		g.useTechnique(charIdx, item.Technique, techniqueByHand, true)
 		return
 	}
 	if item.Type == items.ItemThrowable {

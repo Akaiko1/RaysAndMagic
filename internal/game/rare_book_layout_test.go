@@ -87,9 +87,9 @@ func TestRareBookDisplayedPagesAndSources(t *testing.T) {
 
 // Every part of both rare books stays inside its section and clear of its
 // neighbours at every interface frame and font. A Pilgrim row keeps both of
-// its lines, the autocast condition is always whole, and the description is
-// whole on any book at least the size of the 1280x720 frame's; a smaller one
-// clips it and hover shows the rest. Normal on a 1920x1080 screen keeps the
+// its lines, the autocast condition and the note are always whole, and the
+// magnitude and description are whole on any book at least the size of the
+// 1280x720 frame's; a smaller one clips them and hover shows the rest. Normal on a 1920x1080 screen keeps the
 // authored (roomy) scheme of both books.
 func TestRareBookLayoutSeparation(t *testing.T) {
 	h := newDisplayedModalHarness(t, 1920, 1080)
@@ -196,7 +196,7 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 						if d.Automatic {
 							trigger = d.Trigger
 						}
-						for _, message := range []string{uitext.Text("technique.select_hint"), uitext.Text("technique.autocast_independent"), uitext.Text("technique.learned_at", 6)} {
+						for _, message := range []string{uitext.Text("technique.select_hint"), uitext.Text("technique.autocast_independent"), uitext.Text("technique.autocast_on_attack"), uitext.Text("technique.auto_strike_over"), uitext.Text("technique.learned_at", 6)} {
 							p := makePilgrimDetailLayout(detail, techniqueMagnitude(hero, d, 60), d.Description, trigger, message)
 							if authored && !p.roomy {
 								t.Fatalf("%s %s: details left the authored scheme", where, d.Key)
@@ -216,8 +216,14 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 							if d.Automatic && (!inside(p.trigger, p.auto) || p.trigger.h < len(wrapUIText(d.Trigger, p.trigger.w))*rareBookLineH) {
 								t.Fatalf("%s %s: autocast condition cut: %+v in %+v", where, d.Key, p.trigger, p.auto)
 							}
+							if p.message.h > 0 && len(wrapUIText(message, p.message.w)) > max(1, p.message.h/rareBookLineH) {
+								t.Fatalf("%s %s: note %q cut in %+v", where, d.Key, message, p.message)
+							}
 							if p.desc.h < rareBookLineH {
 								t.Fatalf("%s %s: no line left for the description (%+v)", where, d.Key, p.desc)
+							}
+							if l.detail.w >= whole.w && l.detail.h >= whole.h && p.magnitudeCut {
+								t.Fatalf("%s %s: magnitude cut to %d lines", where, d.Key, p.magnitude.h/rareBookLineH)
 							}
 							if l.detail.w >= whole.w && l.detail.h >= whole.h && p.desc.h < p.descLines*rareBookLineH {
 								t.Fatalf("%s %s: description shows %d of %d lines", where, d.Key, p.desc.h/rareBookLineH, p.descLines)
@@ -306,6 +312,13 @@ func TestRareBookTechniqueGestures(t *testing.T) {
 						if g.selectedRare != i {
 							t.Fatal("checkbox changed selected technique")
 						}
+					}
+					// The bottom of the icon, below the checkbox's top edge, selects
+					// a locked technique too.
+					g.selectedRare = (i + 1) % len(config.BookTechniques("wayfarer"))
+					h.clicks(false, icon.x+icon.w/2, icon.bottom()-3, 1)
+					if g.selectedRare != i {
+						t.Fatalf("%s icon bottom did not select", d.Key)
 					}
 					if level < d.Level {
 						continue

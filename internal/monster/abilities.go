@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	uitext "ugataima/assets/text"
+	"ugataima/internal/mathutil"
 
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
@@ -223,7 +224,7 @@ type JudgmentAbility struct {
 
 // LowHP reports a boss under the judgment's low-HP mark.
 func (j JudgmentAbility) LowHP(hp, maxHP int) bool {
-	return hp*100 < maxHP*j.LowHPPercent
+	return mathutil.PercentCmp(hp, maxHP, j.LowHPPercent) < 0
 }
 
 // Feather is the weight a hero must reach to be judged, at least 1.

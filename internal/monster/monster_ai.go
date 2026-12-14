@@ -639,7 +639,12 @@ func (m *Monster3D) PressesPartyAt(dist float64) bool {
 // retaliation lapses; a map-wide hunter beyond the cap does not until it
 // closes in.
 func (m *Monster3D) FightsParty(partyX, partyY float64) bool {
-	return m != nil && m.pursuesPartyAt(distance(m.X, m.Y, partyX, partyY), m.fightReachTiles())
+	return m != nil && m.FightsPartyAt(distance(m.X, m.Y, partyX, partyY))
+}
+
+// FightsPartyAt is FightsParty at a distance in pixels the caller measured.
+func (m *Monster3D) FightsPartyAt(dist float64) bool {
+	return m.pursuesPartyAt(dist, m.fightReachTiles())
 }
 
 func (m *Monster3D) pursuesPartyAt(dist, reachTiles float64) bool {

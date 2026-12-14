@@ -169,7 +169,7 @@ func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) b
 	if !ready || s.Cooldown.Active() || s.Remaining.Active() {
 		return false
 	}
-	if a.BelowHPPercent > 0 && m.HitPoints*100 > m.MaxHitPoints*a.BelowHPPercent {
+	if a.BelowHPPercent > 0 && mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, a.BelowHPPercent) > 0 {
 		return false
 	}
 	tx, ty := g.camera.X, g.camera.Y
@@ -279,11 +279,17 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 	if a.Kind == monster.TelegraphCharge {
 		g.moveTelegraphMonster(m, s.Direction, a.Range)
 	}
-	// The party's share is cut inside its action (strikeTelegraphParty).
+	// The party's share is cut inside its action (strikeTelegraphParty). The
+	// field on the party keeps Read the Signs, and a prediction's cut only
+	// when the release struck the party and so spent the prediction.
 	raw := damagecalc.Parts{Normal: attackShare(m, a.DamagePercent), True: m.TrueDamage}
+	s.Cut = 0
 	if s.TargetID == "" && m.TargetsParty() {
+		cut, _ := g.partyActionCut(m)
+		s.Cut, _ = g.signsRead(m)
 		px, py := g.GetPlayerTilePosition()
 		if slices.Contains(s.Tiles, [2]int{px, py}) && g.telegraphLOS(m, g.camera.X, g.camera.Y) {
+			s.Cut = cut
 			if g.strikeTelegraphParty(m, a.Name, a.School.String(), raw, a.Riders.Carried()) {
 				switch {
 				case a.Kind.Hinders():
@@ -401,10 +407,11 @@ func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
 			continue
 		}
 		// A field is normal damage per second (a share of the attack), not a
-		// new weapon hit.
-		rate := m.OutgoingDamage(damagecalc.Parts{Normal: attackShare(m, a.SustainPercent)}).Normal
+		// new weapon hit; on the party under the release's cut.
+		share := damagecalc.Parts{Normal: attackShare(m, a.SustainPercent)}
+		rate := m.OutgoingDamage(share).Normal
 		if s.TargetID == "" && m.TargetsParty() && slices.Contains(s.Tiles, [2]int{x, y}) {
-			out = append(out, environmentExposure{effect: config.EnvironmentEffect{Name: a.Name, School: a.School.String(), Damage: rate}, seconds: elapsed, source: m})
+			out = append(out, environmentExposure{effect: config.EnvironmentEffect{Name: a.Name, School: a.School.String(), Damage: m.OutgoingDamageCut(share, s.Cut).Normal}, seconds: elapsed, source: m})
 		} else if s.TargetID != "" {
 			for _, foe := range g.world.Monsters {
 				ts := g.config.GetTileSize()

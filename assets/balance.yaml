@@ -112,6 +112,9 @@ tempo:
   # Turn-based party bonus actions: an effective Speed above the first value
   # gives +1, above the second +2.
   speed_bonus_action_thresholds: [25, 50]
+  # The most of those bonus actions one hero takes in a round; a class may
+  # set its own (config.yaml characters.classes.<key>.bonus_actions_per_round).
+  bonus_actions_per_hero: 1
   # Weapon recovery by Speed: seconds = intercept_seconds - slope x Speed,
   # kept within min_seconds..max_seconds; the slope reaches min_seconds at
   # cap_speed.

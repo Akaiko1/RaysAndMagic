@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
@@ -51,26 +52,26 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 	before, beforeCS := equipmentComparisonContext(cs, original)
 	after, afterCS := previewEquippedItem(cs, original, item, slot)
 	equipped, occupied := before.Equipment[slot]
-	name := "Empty"
+	name := uitext.Text("tooltip.slot_empty")
 	if occupied {
 		name = equipped.Name
 	}
 	slotLabel := slot.DisplayName()
 	if slot == items.SlotRing1 {
-		slotLabel = "Ring 1"
+		slotLabel = uitext.Text("tooltip.slot_ring", 1)
 	}
 	if slot == items.SlotRing2 {
-		slotLabel = "Ring 2"
+		slotLabel = uitext.Text("tooltip.slot_ring", 2)
 	}
-	lines := character.CardRows{{Text: fmt.Sprintf("%s: %s", slotLabel, name), Kind: character.CardRowTitle}, {Text: "After equipping (current -> new)", Kind: character.CardRowCategory}}
+	lines := character.CardRows{{Text: fmt.Sprintf("%s: %s", slotLabel, name), Kind: character.CardRowTitle}, {Text: uitext.Text("tooltip.compare_subtitle"), Kind: character.CardRowCategory}}
 	if !original.ItemFitsSlot(item, slot) {
-		lines.Add(character.CardRowBody, "Cannot equip: requirements not met")
+		lines.Add(character.CardRowBody, uitext.Text("tooltip.compare_cannot_equip"))
 	}
-	attack := ttSection{Title: "ATTACK"}
-	defense := ttSection{Title: "DEFENSE"}
-	attributes := ttSection{Title: "ATTRIBUTES"}
-	resistances := ttSection{Title: "RESISTANCES"}
-	effects := ttSection{Title: "EFFECTS"}
+	attack := ttSection{Title: uitext.Text("tooltip.section_attack")}
+	defense := ttSection{Title: uitext.Text("tooltip.section_defense")}
+	attributes := ttSection{Title: uitext.Text("tooltip.section_attributes")}
+	resistances := ttSection{Title: uitext.Text("tooltip.section_resistances")}
+	effects := ttSection{Title: uitext.Text("tooltip.section_effects")}
 	set := ttSection{Title: equipmentSetSectionTitle}
 	if item.Type == items.ItemWeapon && occupied && equipped.Type == items.ItemWeapon {
 		// Weapon-specific traits use the resulting set and stats, too.
@@ -83,21 +84,21 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 			section.Add("%s: %d%s -> %d%s (%+d%s)", label, old, unit, next, unit, next-old, unit)
 		}
 	}
-	appendDelta(&defense, "Armor Class", beforeCS.CalculateTotalArmorClass(before), afterCS.CalculateTotalArmorClass(after), "")
-	appendDelta(&attributes, "Max HP", before.MaxHitPoints, after.MaxHitPoints, "")
-	appendDelta(&attributes, "Max SP", before.MaxSpellPoints, after.MaxSpellPoints, "")
+	appendDelta(&defense, uitext.Text("tooltip.compare_armor_class"), beforeCS.CalculateTotalArmorClass(before), afterCS.CalculateTotalArmorClass(after), "")
+	appendDelta(&attributes, uitext.Text("tooltip.compare_max_hp"), before.MaxHitPoints, after.MaxHitPoints, "")
+	appendDelta(&attributes, uitext.Text("tooltip.compare_max_sp"), before.MaxSpellPoints, after.MaxSpellPoints, "")
 	oldStats, newStats := character.EffectiveCombatStats(before), character.EffectiveCombatStats(after)
 	for _, name := range stats.Names {
 		appendDelta(&attributes, config.TitleWords(name), oldStats.ValueByName(name), newStats.ValueByName(name), "")
 	}
-	appendDelta(&defense, "Dodge", beforeCS.PerfectDodgeChance(before), afterCS.PerfectDodgeChance(after), "%")
-	appendDelta(&attack, "Spell critical chance", beforeCS.totalCriticalChance(0, before), afterCS.totalCriticalChance(0, after), "%")
+	appendDelta(&defense, uitext.Text("tooltip.compare_dodge"), beforeCS.PerfectDodgeChance(before), afterCS.PerfectDodgeChance(after), "%")
+	appendDelta(&attack, uitext.Text("tooltip.compare_spell_crit"), beforeCS.totalCriticalChance(0, before), afterCS.totalCriticalChance(0, after), "%")
 	for _, hand := range []items.EquipSlot{items.SlotMainHand, items.SlotOffHand} {
 		oldWeapon, oldOK := before.Equipment[hand]
 		newWeapon, newOK := after.Equipment[hand]
 		if !newOK || newWeapon.Type != items.ItemWeapon {
 			if oldOK && oldWeapon.Type == items.ItemWeapon {
-				attack.Add("Lose: %s weapon attack", hand.DisplayName())
+				attack.Add("%s", uitext.Text("tooltip.compare_lose")+uitext.Text("tooltip.compare_weapon_attack", hand.DisplayName()))
 			}
 			continue
 		}
@@ -109,13 +110,13 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 			oldDamage = beforeCS.calculateWeaponDamagePreview(oldWeapon, before).Total
 			oldCrit = beforeCS.CalculateWeaponCritChance(oldWeapon, before)
 		}
-		appendDelta(&attack, hand.DisplayName()+" damage", oldDamage, afterCS.calculateWeaponDamagePreview(newWeapon, after).Total, "")
-		appendDelta(&attack, hand.DisplayName()+" critical chance", oldCrit, afterCS.CalculateWeaponCritChance(newWeapon, after), "%")
+		appendDelta(&attack, uitext.Text("tooltip.compare_hand_damage", hand.DisplayName()), oldDamage, afterCS.calculateWeaponDamagePreview(newWeapon, after).Total, "")
+		appendDelta(&attack, uitext.Text("tooltip.compare_hand_crit", hand.DisplayName()), oldCrit, afterCS.CalculateWeaponCritChance(newWeapon, after), "%")
 		if oldOK && oldWeapon.Type == items.ItemWeapon {
 			oldRecovery := cooldownSeconds(beforeCS, beforeCS.WeaponCooldownFramesFor(before, oldWeapon))
 			newRecovery := cooldownSeconds(afterCS, afterCS.WeaponCooldownFramesFor(after, newWeapon))
 			if oldRecovery != newRecovery {
-				attack.Add("%s RT recovery: %s -> %s", hand.DisplayName(), oldRecovery, newRecovery)
+				attack.Add("%s %s: %s -> %s", hand.DisplayName(), uitext.Text("tooltip.compare_rt_recovery"), oldRecovery, newRecovery)
 			}
 		}
 	}
@@ -140,9 +141,9 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 	for _, r := range resists {
 		label := strings.Join(r.schools, "/")
 		if len(r.schools) == len(damagecalc.Types()) {
-			label = "All"
+			label = uitext.Text("tooltip.all_schools")
 		}
-		appendDelta(&resistances, label+" resist", r.old, r.next, "%")
+		appendDelta(&resistances, uitext.Text("tooltip.compare_resist", label), r.old, r.next, "%")
 	}
 	// Read all authored effects from the existing formatter. Numerical stat and
 	// resistance rows already appear above; conditional mechanics remain explicit.
@@ -150,7 +151,7 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 	for _, pair := range []struct {
 		prefix      string
 		from, other []string
-	}{{"Gain: ", newEffects, oldEffects}, {"Lose: ", oldEffects, newEffects}} {
+	}{{uitext.Text("tooltip.compare_gain"), newEffects, oldEffects}, {uitext.Text("tooltip.compare_lose"), oldEffects, newEffects}} {
 		for _, line := range pair.from {
 			if !slices.Contains(pair.other, line) {
 				effects.Add("%s", pair.prefix+line)
@@ -164,9 +165,9 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 		}
 		old, next := before.HasCompletedEquipmentSet(key), after.HasCompletedEquipmentSet(key)
 		if old != next {
-			label := "Set activated: "
+			label := uitext.Text("tooltip.compare_set_activated")
 			if !next {
-				label = "Set lost: "
+				label = uitext.Text("tooltip.compare_set_lost")
 			}
 			set.Add("%s", label+config.GetItemSet(key).Name)
 			for _, line := range config.EquipmentSetLines(key)[1:] {
@@ -180,7 +181,7 @@ func buildEquipmentComparisonRows(item items.Item, original *character.MMCharact
 		lines = append(lines, body...)
 	}
 	if len(lines) == 2 {
-		lines.Add(character.CardRowBody, "No change to current stats or abilities")
+		lines.Add(character.CardRowBody, uitext.Text("tooltip.compare_no_change"))
 	}
 	return lines
 }
@@ -207,7 +208,7 @@ func equipmentComparisonColors(lines []string, base []color.Color) []color.Color
 		if strings.Contains(line, " -> ") && strings.Contains(line, " (+") {
 			out[i] = equipmentBenefitColor
 		}
-		if (strings.Contains(line, " -> ") && strings.Contains(line, " (-")) || strings.HasPrefix(line, "Cannot equip") {
+		if (strings.Contains(line, " -> ") && strings.Contains(line, " (-")) || line == uitext.Text("tooltip.compare_cannot_equip") {
 			out[i] = color.RGBA{245, 135, 120, 255}
 		}
 	}

@@ -132,6 +132,9 @@ type TelegraphState struct {
 	Direction  [2]int           `json:"direction,omitempty"`
 	TargetID   string           `json:"target_id,omitempty"`
 	Released   bool             `json:"released,omitempty"`
+	// Cut is the release's cut on the party kept by its lingering field:
+	// Read the Signs, or the prediction the release spent.
+	Cut int `json:"cut,omitempty"`
 	// Legacy saves: the part of each span left.
 	LegacyCooldown  float64 `json:"cooldown,omitempty"`
 	LegacyWarning   float64 `json:"warning,omitempty"`

@@ -10,7 +10,7 @@ type combatPreferences struct {
 	TurnBasedOverlay bool `json:"turn_based_overlay"`
 	WideView         bool `json:"wide_view"`
 	// AutoTurnBased enters turn-based mode the first time a monster presses
-	// the party in a fight (updateFightTurnMode).
+	// the party in a fight and whenever one attacks it (updateFightTurnMode).
 	AutoTurnBased bool `json:"auto_turn_based,omitempty"`
 	// Opt-out keeps Panini enabled in existing and missing preference files.
 	PaniniDisabled bool `json:"panini_disabled,omitempty"`

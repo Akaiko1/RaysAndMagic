@@ -156,6 +156,12 @@ func worldVolume(material int) bool {
 	return material == worldFlame || material == worldTorchFlame
 }
 
+// worldLoreFront reports the Monster Lore materials whose shader draws a
+// travelling front (loreFront in world_material.kage).
+func worldLoreFront(material int) bool {
+	return material == worldLoreStrip || material == worldLoreBurst || material == worldLoreWave
+}
+
 // worldTwoSided reports the materials drawn from both sides; every other
 // material culls its back faces.
 func worldTwoSided(material int) bool {
@@ -991,10 +997,10 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			// large enough to retain precision before the shader subtracts it.
 			vertex := weaponMaterialVertex(sx, sy, p.u*q*1024, p.v*q*1024, face.rgb, face.alpha*b.alpha)
 			vertex.Custom0, vertex.Custom1, vertex.Custom2, vertex.Custom3 = float32(shade), float32(spec), float32(q), float32(face.material)+.25
-			if face.material == worldSunPyre || face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldLoreWave {
+			if face.material == worldSunPyre || worldLoreFront(face.material) {
 				vertex.Custom0 = float32(b.progress)
 			}
-			if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldLoreWave {
+			if worldLoreFront(face.material) {
 				vertex.Custom1 = float32(b.front)
 			}
 			if face.material == worldPaper {

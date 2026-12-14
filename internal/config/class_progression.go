@@ -31,6 +31,15 @@ const DefaultAutoBuildKey = "auto"
 // MaxAutoBuildGear is how many example pieces a build shows.
 const MaxAutoBuildGear = 6
 
+// BonusActionCap is the most party bonus actions a hero of this class takes
+// in one turn-based round.
+func (c ClassStats) BonusActionCap() int {
+	if c.BonusActionsPerRound > 0 {
+		return c.BonusActionsPerRound
+	}
+	return Balance().Tempo.BonusActionsPerHero
+}
+
 // AutoBuildOptions lists the class default first, then its authored builds.
 func (c ClassStats) AutoBuildOptions() []AutoBuild {
 	return append([]AutoBuild{c.DefaultAutoBuild()}, c.AutoBuilds...)

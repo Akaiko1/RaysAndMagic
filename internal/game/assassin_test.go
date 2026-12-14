@@ -2,7 +2,7 @@ package game
 
 import (
 	"encoding/json"
-	"strings"
+	"fmt"
 	"testing"
 
 	uitext "ugataima/assets/text"
@@ -10,6 +10,9 @@ import (
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
+	"ugataima/internal/status"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // assassinFight is an Assassin (level 10: every strike owned) at tile (8,10)
@@ -51,19 +54,10 @@ func lastMessage(g *MMGame) string {
 	return msgs[len(msgs)-1]
 }
 
-func countMessages(g *MMGame, text string) int {
-	n := 0
-	for _, m := range g.GetCombatMessages() {
-		if strings.Contains(m, text) {
-			n++
-		}
-	}
-	return n
-}
-
 // A refused strike spends nothing and says why: wrong weapon, no foe in reach,
-// a foe outside the fight, a spent opening (naming Feint once she owns it), and
-// Feint on a foe that is already open.
+// a foe outside the fight, a spent opening (naming Feint once she owns it), an
+// opening her strike in flight holds, Feint on a foe that is already open,
+// and a strike she has not learned.
 func TestStrikeRefusalsSpendNothing(t *testing.T) {
 	cases := []struct {
 		name, key string
@@ -88,7 +82,17 @@ func TestStrikeRefusalsSpendNothing(t *testing.T) {
 			c.Level = config.Technique("feint").Level - 1
 			c.RareClass.SpentOpenings = map[string]bool{m.ID: true}
 		}, uitext.Text("technique.refusal_opening_spent")},
+		{"deathblow on a spent opening", "deathblow", func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			c.RareClass.SpentOpenings = map[string]bool{m.ID: true}
+		}, uitext.Text("technique.refusal_opening_spent_reopen", config.Technique("feint").Name)},
+		{"opening held by a strike in flight", "cutthroat", func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			c.RareClass.ReserveOpening(m.ID, 7)
+		}, uitext.Text("technique.refusal_opening_held")},
 		{"feint on an open foe", "feint", func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {}, uitext.Text("technique.refusal_already_open")},
+		{"a strike she has not learned, Ambush AUTO on", "deathblow", func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			c.Level = config.Technique("deathblow").Level - 1
+			c.RareClass.Automatic = map[string]bool{"ambush": true} // AUTO never stands in for it
+		}, uitext.Text("technique.refusal_level", config.Technique("deathblow").Name, config.Technique("deathblow").Level)},
 	}
 	for _, tc := range cases {
 		for _, tb := range []bool{false, true} {
@@ -96,7 +100,7 @@ func TestStrikeRefusalsSpendNothing(t *testing.T) {
 				g, c, m := assassinFight(t, tb, "magic_dagger", 9)
 				tc.setup(g, c, m)
 				sp, hp, spent := c.SpellPoints, m.HitPoints, c.RareClass.SpentOpenings[m.ID]
-				if g.useTechnique(0, tc.key, false, true) {
+				if g.useTechnique(0, tc.key, techniqueByHand, true) {
 					t.Fatal("the strike went through")
 				}
 				if got := lastMessage(g); got != tc.want {
@@ -123,8 +127,7 @@ func TestStrikeLandsAsAWeaponAction(t *testing.T) {
 		{"ambush", false, false, false},
 		{"cutthroat", false, false, false},
 		{"feint", true, false, true},
-		{"deathblow", false, false, true},
-		{"deathblow", true, false, false},
+		{"deathblow", false, false, false},
 		{"ambush", false, true, true},
 		{"feint", true, true, false},
 	}
@@ -140,7 +143,7 @@ func TestStrikeLandsAsAWeaponAction(t *testing.T) {
 				}
 				d := config.Technique(tc.key)
 				sp, cost, hp := c.SpellPoints, g.techniqueSPCost(c, d), m.HitPoints
-				if !g.useTechnique(0, tc.key, false, true) {
+				if !g.useTechnique(0, tc.key, techniqueByHand, true) {
 					t.Fatalf("refused: %s", lastMessage(g))
 				}
 				if c.SpellPoints != sp-cost {
@@ -155,7 +158,7 @@ func TestStrikeLandsAsAWeaponAction(t *testing.T) {
 				if !tc.dodge && m.HitPoints >= hp {
 					t.Fatal("the strike did no damage")
 				}
-				caught := countMessages(g, "off guard") > 0
+				caught := countCombatLog(g, "off guard") > 0
 				if wantCaught := !tc.dodge && d.Strike.Opening == config.StrikeOpeningSpend; caught != wantCaught {
 					t.Fatalf("off-guard line %v, want %v", caught, wantCaught)
 				}
@@ -213,6 +216,39 @@ func TestStrikeShareOfNormalDamage(t *testing.T) {
 			}
 		})
 	}
+	// Each blow of a pair takes the share, Deathblow's missing-health bonus
+	// measured once before the first blow; a kill by the later blow is the
+	// strike's own and earns its refund.
+	for _, tc := range []struct {
+		key    string
+		hp     int
+		want   [2]int
+		refund bool
+	}{
+		{"ambush", 100, [2]int{32, 32}, false},
+		{"deathblow", 70, [2]int{26, 26}, false},
+		{"deathblow", 50, [2]int{30, 20}, true},
+	} {
+		t.Run(fmt.Sprintf("pair/%s at %d%%", tc.key, tc.hp), func(t *testing.T) {
+			m.MaxHitPoints, m.HitPoints = 100, tc.hp
+			c.RareClass.RefundLock = status.DualClock{}
+			s := rider(tc.key, 0, m)
+			s.pair = true
+			for i, want := range tc.want {
+				hp := m.HitPoints
+				attack := g.combat.newPartyWeaponAttack(20, 0, "physical", def, def.Name, false, false, 0)
+				attack.PrimaryHit, attack.Strike = true, s
+				g.combat.applyPartyMonsterAttack(m, attack)
+				g.combat.settlePartyHit(m, def, c, c.Name, attack, nil, nil) // the blow lands, as a swing's does
+				if got := hp - m.HitPoints; got != want {
+					t.Fatalf("blow %d lost %d HP, want %d", i+1, got, want)
+				}
+			}
+			if got := c.RareClass.RefundLock.Active(); got != tc.refund {
+				t.Fatalf("refund %v, want %v", got, tc.refund)
+			}
+		})
+	}
 }
 
 // The opening is a foe's state while it is in the party's fight: open when it
@@ -224,7 +260,7 @@ func TestOpeningFollowsTheFight(t *testing.T) {
 	if !c.RareClass.OpenTo(m.ID) || !g.openingShown(m) {
 		t.Fatal("a foe that joined the fight is not open")
 	}
-	if !g.useTechnique(0, "ambush", false, false) || g.openingShown(m) {
+	if !g.useTechnique(0, "ambush", techniqueByHand, false) || g.openingShown(m) {
 		t.Fatal("Ambush did not spend the opening")
 	}
 	act := func(attacksParty bool) {
@@ -283,19 +319,23 @@ func TestDeathblowKillRefund(t *testing.T) {
 		t.Run(map[bool]string{false: "rt", true: "tb"}[tb], func(t *testing.T) {
 			g, c, m := assassinFight(t, tb, "magic_dagger", 9)
 			m.HitPoints = 1
-			if !g.useTechnique(0, "deathblow", false, true) || m.IsAlive() {
+			c.Clockwork.QuickDraw = true
+			if !g.useTechnique(0, "deathblow", techniqueByHand, true) || m.IsAlive() {
 				t.Fatal("Deathblow did not kill")
 			}
+			if c.Clockwork.QuickDraw != tb {
+				t.Fatal("Quick Draw must go with the real-time attack, refunded or not")
+			}
 			ready := uitext.Text("combat.strike_refund", config.Technique("deathblow").Name, c.Name)
-			if c.RTCooldown != 0 || c.ActionsRemaining != 2 || g.partyActionsUsed != 0 || !c.RareClass.RefundLock.Active() || countMessages(g, ready) != 1 {
+			if c.RTCooldown != 0 || c.ActionsRemaining != 2 || g.partyActionsUsed != 0 || !c.RareClass.RefundLock.Active() || countCombatLog(g, ready) != 1 {
 				t.Fatalf("no refund: recovery %d actions %d used %d lock %v", c.RTCooldown, c.ActionsRemaining, g.partyActionsUsed, c.RareClass.RefundLock.Active())
 			}
 			m2 := fightFoe(t, g, 9)
 			m2.HitPoints = 1
-			if !g.useTechnique(0, "deathblow", false, true) || m2.IsAlive() {
+			if !g.useTechnique(0, "deathblow", techniqueByHand, true) || m2.IsAlive() {
 				t.Fatal("the second Deathblow did not kill")
 			}
-			if tb && c.ActionsRemaining != 1 || !tb && c.RTCooldown == 0 || countMessages(g, ready) != 1 {
+			if tb && c.ActionsRemaining != 1 || !tb && c.RTCooldown == 0 || countCombatLog(g, ready) != 1 {
 				t.Fatalf("a kill under the lock was refunded: recovery %d actions %d", c.RTCooldown, c.ActionsRemaining)
 			}
 		})
@@ -322,10 +362,10 @@ func TestThrownStrikeHoldsItsOpening(t *testing.T) {
 			if tc.dodge {
 				m.PerfectDodge = 100
 			}
-			if !g.useTechnique(0, "ambush", false, true) || len(g.arrows) == 0 {
+			if !g.useTechnique(0, "ambush", techniqueByHand, true) || len(g.arrows) == 0 {
 				t.Fatalf("no throw: %s", lastMessage(g))
 			}
-			if c.RareClass.OpenTo(m.ID) || g.useTechnique(0, "ambush", false, true) {
+			if c.RareClass.OpenTo(m.ID) || g.useTechnique(0, "ambush", techniqueByHand, true) {
 				t.Fatal("a second strike could spend the held opening")
 			}
 			if tc.attacks {
@@ -340,8 +380,9 @@ func TestThrownStrikeHoldsItsOpening(t *testing.T) {
 }
 
 // A thrown kill comes late: it refunds only on time - RT clears the recovery
-// still owed if the hero did nothing since, TB returns the action while the
-// party turn it was spent in is open and the mode is the same.
+// still owed if the hero did nothing since (none owed: nothing to refund, no
+// lock), TB returns the action while the party turn it was spent in is open
+// and the mode is the same.
 func TestThrownDeathblowRefundsOnlyOnTime(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -351,21 +392,25 @@ func TestThrownDeathblowRefundsOnlyOnTime(t *testing.T) {
 	}{
 		{"rt on time", false, nil, true},
 		{"rt after another action", false, func(g *MMGame, c *character.MMCharacter) { c.ArmRecovery(5) }, false},
+		{"rt after the recovery ran out", false, func(g *MMGame, c *character.MMCharacter) { c.RTCooldown = 0 }, false},
 		{"tb in the same party turn", true, nil, true},
 		{"tb after the party turn ended", true, func(g *MMGame, c *character.MMCharacter) { g.endPartyTurn() }, false},
+		{"tb in a later party turn", true, func(g *MMGame, c *character.MMCharacter) { g.endPartyTurn(); g.startPartyTurn() }, false},
 		{"tb, landing in real time", true, func(g *MMGame, c *character.MMCharacter) { g.turnBasedMode = false }, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g, c, m := assassinFight(t, tc.tb, "throwing_knife", 11)
 			m.HitPoints = 1
-			if !g.useTechnique(0, "deathblow", false, true) || len(g.arrows) == 0 {
+			cursor := c.NextTBAttackOffHand
+			if !g.useTechnique(0, "deathblow", techniqueByHand, true) || len(g.arrows) == 0 {
 				t.Fatalf("no throw: %s", lastMessage(g))
 			}
+			thrown := c.NextTBAttackOffHand // the throw books the other hand
 			if tc.between != nil {
 				tc.between(g, c)
 			}
-			recovery, actions := c.RTCooldown, c.ActionsRemaining
+			recovery, actions, booked := c.RTCooldown, c.ActionsRemaining, c.NextTBAttackOffHand
 			flyShots(t, g, &GameLoop{game: g})
 			if m.IsAlive() {
 				t.Fatal("the blade did not kill")
@@ -381,6 +426,9 @@ func TestThrownDeathblowRefundsOnlyOnTime(t *testing.T) {
 				t.Fatalf("RT recovery %d left after an on-time kill", c.RTCooldown)
 			case tc.refund && tc.tb && (c.ActionsRemaining != 2 || g.partyActionsUsed != 0):
 				t.Fatalf("TB action not returned: actions %d used %d", c.ActionsRemaining, g.partyActionsUsed)
+			}
+			if want := map[bool]bool{true: cursor, false: booked}[tc.refund]; c.NextTBAttackOffHand != want || thrown == cursor {
+				t.Fatalf("hand cursor %v (before %v, thrown %v, booked %v), want %v", c.NextTBAttackOffHand, cursor, thrown, booked, want)
 			}
 		})
 	}
@@ -410,21 +458,91 @@ func TestOpeningMarksSurviveASave(t *testing.T) {
 	}
 }
 
-// Space strikes with the slotted strike when it can and otherwise leaves the
-// press to the ordinary attack, silently; F says why.
-func TestSlottedStrikeOnSpaceAndF(t *testing.T) {
-	g, c, m := assassinFight(t, false, "magic_dagger", 9)
-	it, _ := config.TechniqueItem("ambush")
-	c.Equipment[items.SlotQuickAction] = it
-	if handled, used := g.useSlottedRareAction(0, rtActSmart, false); !handled || !used || c.RareClass.OpenTo(m.ID) {
-		t.Fatal("Space did not strike")
+// Every weapon attack of hers - Space, R, F and a click, in both modes -
+// takes the strike her AUTO picks for its foe, ahead of the slotted strike:
+// Ambush on an open foe at 60% HP or more, Deathblow on an open foe under
+// it, Feint on a spent opening. It is one weapon action. With no AUTO,
+// Space strikes with the slotted strike when it can and otherwise attacks
+// plainly and silently; F says why.
+func TestWeaponAttackTakesTheAutoStrike(t *testing.T) {
+	all := []string{"ambush", "feint", "deathblow"}
+	cases := []struct {
+		name, key, slot string // key: space, r, f, click
+		auto            []string
+		hpPct           int
+		spent           bool
+		want            string // the strike that fires; "" a plain attack, "refused" nothing
+		wantOpen        bool
+	}{
+		{"no AUTO, Space: the slotted strike", "space", "ambush", nil, 100, false, "ambush", false},
+		{"no AUTO, Space past a refused strike: a plain attack", "space", "ambush", nil, 100, true, "", false},
+		{"no AUTO, F past a refused strike: the reason", "f", "ambush", nil, 100, true, "refused", false},
+		{"Space, open foe at full HP: Ambush", "space", "", all, 100, false, "ambush", false},
+		{"R, open foe at 60%: Ambush", "r", "", all, 60, false, "ambush", false},
+		{"click, open foe at 59%: Deathblow", "click", "", all, 59, false, "deathblow", false},
+		{"F with Cutthroat slotted: Ambush goes ahead", "f", "cutthroat", all, 100, false, "ambush", false},
+		{"R, spent opening: Feint", "r", "", all, 100, true, "feint", true},
+		{"Deathblow AUTO alone, foe at full HP: a plain attack", "space", "", []string{"deathblow"}, 100, false, "", true},
 	}
-	c.RTCooldown = 0
-	sp, msgs := c.SpellPoints, len(g.GetCombatMessages())
-	if handled, used := g.useSlottedRareAction(0, rtActSmart, false); handled || used || c.SpellPoints != sp || len(g.GetCombatMessages()) != msgs {
-		t.Fatal("Space did not fall back silently to the ordinary attack")
-	}
-	if handled, used := g.useSlottedRareAction(0, rtActSlotted, true); !handled || used || lastMessage(g) != uitext.Text("technique.refusal_opening_spent_reopen", config.Technique("feint").Name) {
-		t.Fatalf("F did not explain the refusal: %q", lastMessage(g))
+	keys := map[string]ebiten.Key{"space": ebiten.KeySpace, "r": ebiten.KeyR, "f": ebiten.KeyF}
+	for _, tc := range cases {
+		for _, tb := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/tb=%v", tc.name, tb), func(t *testing.T) {
+				g, c, m := assassinFight(t, tb, "magic_dagger", 9)
+				for _, o := range g.party.Members[1:] {
+					o.ActionsRemaining, o.RTCooldown = 0, 1000 // she alone can act
+				}
+				c.RareClass.Automatic = map[string]bool{}
+				for _, k := range tc.auto {
+					c.RareClass.Automatic[k] = true
+				}
+				if tc.slot != "" {
+					it, _ := config.TechniqueItem(tc.slot)
+					c.Equipment[items.SlotQuickAction] = it
+				}
+				if tc.spent {
+					c.RareClass.SpentOpenings = map[string]bool{m.ID: true}
+				}
+				// The slotted strike's page warns when an AUTO strike may go ahead of it.
+				if d := config.Technique(tc.slot); d != nil && autoStrikeOver(c, d) != (len(tc.auto) > 0) {
+					t.Fatalf("%s page warns of an AUTO strike = %v with AUTO %v", tc.slot, len(tc.auto) == 0, tc.auto)
+				}
+				m.HitPoints = m.MaxHitPoints * tc.hpPct / 100
+				sp, hp := c.SpellPoints, m.HitPoints
+				ih := NewInputHandler(g)
+				if tc.key == "click" {
+					if !ih.performMouseSmartAttack(m) {
+						t.Fatal("the click did not attack")
+					}
+				} else {
+					rareInputPress(ih, tb, keys[tc.key])
+				}
+				cost := 0
+				if d := config.Technique(tc.want); d != nil {
+					cost = g.techniqueSPCost(c, d)
+				}
+				if c.SpellPoints != sp-cost {
+					t.Fatalf("SP %d -> %d, want the cost of %q (%d)", sp, c.SpellPoints, tc.want, cost)
+				}
+				if tc.want == "refused" {
+					if got, want := lastMessage(g), uitext.Text("technique.refusal_opening_spent_reopen", config.Technique("feint").Name); got != want {
+						t.Fatalf("F said %q, want %q", got, want)
+					}
+					if m.HitPoints != hp || c.RTCooldown != 0 || c.ActionsRemaining != 2 {
+						t.Fatalf("a refusal acted: HP %d->%d recovery %d actions %d", hp, m.HitPoints, c.RTCooldown, c.ActionsRemaining)
+					}
+					return
+				}
+				if m.HitPoints >= hp {
+					t.Fatal("the attack did no damage")
+				}
+				if tb && c.ActionsRemaining != 1 || !tb && c.RTCooldown != g.combat.WeaponCooldownFrames(c) {
+					t.Fatalf("not one weapon action: actions %d recovery %d (weapon %d)", c.ActionsRemaining, c.RTCooldown, g.combat.WeaponCooldownFrames(c))
+				}
+				if got := c.RareClass.OpenTo(m.ID); got != tc.wantOpen {
+					t.Fatalf("open after the attack = %v, want %v", got, tc.wantOpen)
+				}
+			})
+		}
 	}
 }

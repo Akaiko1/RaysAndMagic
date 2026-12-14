@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
@@ -181,7 +182,7 @@ func (ui *UISystem) drawPotionSettings(screen *ebiten.Image, px, py, panelW int)
 		}
 		drawUITextColored(screen, label, l.panel.x+60, l.panel.y+32, color.RGBA{180, 183, 179, 255})
 		drawSettingsSlider(screen, l.slider, float64(p.ThresholdPct)/100, tint, g.audioSettingsSelection == row)
-		drawUITextColored(screen, "Off", l.slider.x1-6, l.slider.y2+8, color.RGBA{134, 139, 140, 255})
+		drawUITextColored(screen, uitext.Text("ui.off"), l.slider.x1-6, l.slider.y2+8, color.RGBA{134, 139, 140, 255})
 		drawUITextColored(screen, "100%", l.slider.x2-22, l.slider.y2+8, color.RGBA{134, 139, 140, 255})
 		choices := config.AutomaticPotionChoices(mana)
 		total := l.typesHeight(len(choices))

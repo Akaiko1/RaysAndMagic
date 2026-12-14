@@ -72,10 +72,14 @@ func (g *MMGame) useDevice(item *items.Item, charIndex int) bool {
 		return false
 	}
 	if item.UseAction == "summon" && item.Attributes["summon_distance_tiles"] > 0 && item.Attributes["use_cooldown_seconds"] > 0 {
-		if !g.SummonRandomMonsterNearPlayer(float64(item.Attributes["summon_distance_tiles"])) {
+		// The study that rides her action sees the field before the summon.
+		summon := g.prepareRandomSummon(float64(item.Attributes["summon_distance_tiles"]))
+		if summon == nil {
 			g.AddCombatMessage(uitext.Text("item.device_summon_failed"))
 			return false
 		}
+		g.beforeHeroAction(charIndex, 0)
+		g.placeSummon(summon)
 		g.armDeviceRecharge(item)
 		g.AddCombatMessage(uitext.Text("item.device_summon_success"))
 		g.commitHeroAction(charIndex, g.combat.CalculateActionCooldownFrames(g.party.Members[charIndex]))
@@ -89,6 +93,7 @@ func (g *MMGame) useDevice(item *items.Item, charIndex int) bool {
 	hero := g.party.Members[charIndex]
 	cooldown := g.combat.SpellCooldownFrames(hero, jump.ID)
 	return g.combat.tryPartyJump(item.Name, jump.JumpTiles+float64(item.Attributes["use_jump_extra_tiles"]), func() {
+		g.beforeHeroAction(charIndex, 0)
 		g.armDeviceRecharge(item)
 		// Jump itself ends the entire TB movement turn. Do not spend a preliminary
 		// attack slot: that would incorrectly grant the monsters an extra action.

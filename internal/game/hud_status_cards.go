@@ -49,11 +49,11 @@ func (g *MMGame) buffStatusCardRows(s *BuffStatus) (rows character.CardRows, pla
 		subtitle = uitext.Text("buff.source_providence")
 	}
 
-	effects := ttSection{Title: "EFFECTS"}
+	effects := ttSection{Title: uitext.Text("tooltip.section_effects")}
 	for _, line := range append(g.activeBuffEffectLines(id), mechanics...) {
 		effects.Add("%s", line)
 	}
-	duration := ttSection{Title: "DURATION"}
+	duration := ttSection{Title: uitext.Text("tooltip.section_duration")}
 	if providence {
 		boundary := "dusk"
 		if g.dayNightIsNight {
@@ -70,7 +70,7 @@ func (g *MMGame) buffStatusCardRows(s *BuffStatus) (rows character.CardRows, pla
 		sections = append(sections, duration)
 	}
 	if !providence {
-		usage := ttSection{Title: "USAGE"}
+		usage := ttSection{Title: uitext.Text("tooltip.section_usage")}
 		usage.Add("%s", uitext.Text("buff.double_click_dispel"))
 		sections = append(sections, usage)
 	}
@@ -144,11 +144,11 @@ func (g *MMGame) buffRemainingText(frames int) string {
 // campStatusCardRows is the camp button's hover card. Its last line says whether
 // the party can camp now, from the same rule TryCamp enforces.
 func (g *MMGame) campStatusCardRows() (character.CardRows, []color.Color) {
-	effects := ttSection{Title: "EFFECTS"}
+	effects := ttSection{Title: uitext.Text("tooltip.section_effects")}
 	effects.Add("%s", uitext.Text("ui.camp_restores"))
 	effects.Add("%s", uitext.Text("ui.camp_cures"))
 	effects.Add("%s", uitext.Text("ui.camp_dead_stay"))
-	usage := ttSection{Title: "USAGE"}
+	usage := ttSection{Title: uitext.Text("tooltip.section_usage")}
 	usage.Add("%s", uitext.Text("ui.camp_cost", CampFoodCost, max(0, g.party.Food)))
 	usage.Add("%s", uitext.Text("ui.camp_rule", CampEnemyRadiusTiles))
 	lines := renderTooltipRows(uitext.Text("ui.camp"), "", []ttSection{effects, usage}, true)

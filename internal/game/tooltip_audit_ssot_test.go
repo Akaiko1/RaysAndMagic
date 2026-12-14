@@ -230,7 +230,11 @@ func TestAllTooltipCatalogsAreClean(t *testing.T) {
 
 	for _, class := range character.PlayableClasses {
 		for i, p := range cs.game.config.Characters.Classes[class.Key()].Description {
-			assertCleanTooltipText(t, fmt.Sprintf("class/%s/%d", class.Key(), i), config.PlainKeywordText(p.Text))
+			drawn, err := config.ExpandDescriptionFacts(p.Text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertCleanTooltipText(t, fmt.Sprintf("class/%s/%d", class.Key(), i), config.PlainKeywordText(drawn))
 		}
 	}
 	for _, stat := range []string{"might", "intellect", "personality", "endurance", "accuracy", "speed", "luck"} {

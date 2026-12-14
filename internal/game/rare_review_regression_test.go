@@ -18,13 +18,20 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-func rareInputCast(g *MMGame, ih *InputHandler, tb bool) {
+func rareInputCast(g *MMGame, ih *InputHandler, tb bool) { rareInputPress(ih, tb, ebiten.KeyF) }
+
+// rareInputPress taps key once through the mode's real combat input, with
+// no key held.
+func rareInputPress(ih *InputHandler, tb bool, key ebiten.Key) {
+	if ih.heldKeys == nil {
+		ih.heldKeys = func(ebiten.Key) bool { return false }
+	}
+	ih.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == key })
+	ih.keys.BeginFrame()
 	if tb {
-		ih.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == ebiten.KeyF })
-		ih.keys.BeginFrame()
 		ih.handleTurnBasedInput()
 	} else {
-		ih.performRTCombatAction(rtActSlotted, true)
+		ih.handleCombatInput()
 	}
 }
 
@@ -250,7 +257,7 @@ func TestRareBuffRecoveryAndUnconsciousAnchor(t *testing.T) {
 			g, c := rareClassGame(t, character.ClassWayfarer, false)
 			g.party.Members[1].AddCondition(character.ConditionPoisoned)
 			want := g.techniqueCooldown(c, config.Technique(key))
-			if !g.useTechnique(0, key, false, false) {
+			if !g.useTechnique(0, key, techniqueByHand, false) {
 				t.Fatal("cast refused")
 			}
 			if c.RTCooldown != want {

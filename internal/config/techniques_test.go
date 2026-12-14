@@ -49,7 +49,7 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"strike without its block", "    strike: {weapon: dagger, opening: reopen}\n", "", "strike is required"},
 		{"unknown opening rule", "opening: reopen}", "opening: sometimes}", "is not one of"},
 		{"weaken without its time", "weaken_pct: 25, weaken_seconds: 6}", "weaken_pct: 25}", "go together"},
-		{"study without reach", "    reach_tiles: 7\n    reuse_seconds: 3\n", "    reuse_seconds: 3\n", "reach_tiles > 0 is required"},
+		{"study without reach", "    reach_tiles: 7\n    reuse_seconds: 3\n", "    reuse_seconds: 3\n", "reach_tiles > 0 (whole tiles) is required"},
 		{"study without reuse", "    reach_tiles: 7\n    reuse_seconds: 3\n", "    reach_tiles: 7\n", "reuse_seconds"},
 		{"study partial round", "    reach_tiles: 7\n    reuse_seconds: 3\n", "    reach_tiles: 7\n    reuse_seconds: 2\n", "whole number"},
 		{"study with recovery", "kind: study\n", "kind: study\n    cooldown_seconds: 1\n", "cooldown_seconds unsupported"},
@@ -59,6 +59,9 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"slow without its time", "slow_seconds: 9, ", "", "go together"},
 		{"cone without an angle", ", cone_degrees: 60}", "}", "cone_degrees"},
 		{"lane without a width", "burn_seconds: 6, width_tiles: 1}", "burn_seconds: 6}", "width_tiles"},
+		{"negative cone off a cone", "burn_seconds: 6, width_tiles: 1}", "burn_seconds: 6, width_tiles: 1, cone_degrees: -60}", "cone_degrees"},
+		{"negative width off a lane", ", cone_degrees: 60}", ", cone_degrees: 60, width_tiles: -1}", "width_tiles"},
+		{"negative weaken time without weaken", "weaken_pct: 25, weaken_seconds: 6}", "weaken_seconds: -6}", "go together"},
 		{"hero pick without a cursor", "    target_cursor: cursor_marginalia\n", "", "target_cursor is required"},
 		{"damage without page", "    page: {sources: [pixie, archmage, kitsune_onmyoji]}\n", "", "page is required"},
 		{"ward without page", "    page: {sources: [solstice_flow_automaton, solstice_cistern_eel, octopus]}\n", "", "page is required"},
@@ -70,6 +73,14 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"one source, two pages", "page: {sources: [pixie, archmage, kitsune_onmyoji]}", "page: {sources: [puma, archmage, kitsune_onmyoji]}", "already records page"},
 		{"page without the lore block", "lore:\n  title: \"Monster Lore\"\n  icon: icon_technique_monster_lore\n  blank_icon: icon_grimoire_unrecorded\n  intellect_divisor: 3\n", "", "a page needs the lore block"},
 		{"lore without its divisor", "intellect_divisor: 3", "intellect_divisor: 0", "lore needs"},
+		{"fractional reach", "    reach_tiles: 7\n    reuse_seconds: 3\n", "    reach_tiles: 7.5\n    reuse_seconds: 3\n", "whole tiles"},
+		{"fractional autocast reach", "enemy_tiles: 2, ally", "enemy_tiles: 2.5, ally", "whole tiles"},
+		{"second study in one book", "  - key: burning_strip\n", "  - key: second_study\n    kind: study\n    book: sage\n    name: Second Study\n    description: \"x\"\n    icon: icon_technique_field_study\n    level: 1\n    sp_cost: [2, 2, 2, 2]\n    power: [15, 20, 25, 30]\n    duration_seconds: [12, 15, 18, 21]\n    reach_tiles: 7\n    reuse_seconds: 3\n  - key: burning_strip\n", "holds one study technique only"},
+		{"unknown auto foe", "auto_foe: healthy}", "auto_foe: sometimes}", "is not one of"},
+		{"auto foe on a manual strike", "weaken_pct: 25, weaken_seconds: 6}", "weaken_pct: 25, weaken_seconds: 6, auto_foe: healthy}", "automatic strikes only"},
+		{"auto foe the trigger does not name", "at least {foe_hp_pct}% HP.", "at least 60% HP.", "exactly when strike sets auto_foe"},
+		{"strikes block missing", "strikes:\n  refund_lock_seconds: 3\n  auto_wounded_hp_pct: 60\n", "", "strikes.auto_wounded_hp_pct"},
+		{"refund lock off the round", "refund_lock_seconds: 3\n", "refund_lock_seconds: 4\n", "strikes.refund_lock_seconds"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := string(raw)

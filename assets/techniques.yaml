@@ -31,6 +31,15 @@ lore:
   blank_icon: icon_grimoire_unrecorded
   intellect_divisor: 3
 
+# What every strike shares. refund_lock_seconds: a strike's direct-kill
+# refunds (the action of a kill_refund strike, Second Wind's Grandmaster SP)
+# arm one lock this long (whole 3 s rounds), and none pays while it runs.
+# auto_wounded_hp_pct: an automatic strike with auto_foe healthy takes a foe
+# at or above this share of its HP, one with auto_foe wounded a foe below it.
+strikes:
+  refund_lock_seconds: 3
+  auto_wounded_hp_pct: 60
+
 # key is the content id; kind picks the engine behavior: fold_step |
 # return_step (spatial steps, one of each) | dodge | haste | purify | strike |
 # study | predict | notes | single_hit | nova | lane | cone | ward.
@@ -42,14 +51,16 @@ lore:
 # names the weapon category, the opening rule (any | spend | reopen), and
 # optional grandmaster_opening (the rule at Grandmaster of the book's skill;
 # a strike whose opening is not any still needs a foe in the fight),
-# missing_hp_pct, weaken_pct + weaken_seconds and kill_refund_lock_seconds.
+# missing_hp_pct, weaken_pct + weaken_seconds and kill_refund (a direct kill
+# gives the action back, on the shared refund lock of strikes below).
 # study marks a foe within reach_tiles for duration_seconds: power is the
-# percent the caster's blows and pages add to its normal damage. A manual
-# study spends SP but no action. Its reuse_seconds are personal, unlike steps.
+# percent the caster's blows and pages add to its normal damage; studies of
+# different foes run side by side. A study spends SP but no action. Its
+# reuse_seconds are personal, unlike steps.
 # predict marks a foe within reach_tiles for duration_seconds: its next attack
 # on the party deals power percent less normal damage.
 # notes gives another hero power charges of the caster's study bonus; one
-# charge per action that damages the studied foe.
+# charge per action that damages a foe the caster studies.
 # single_hit (one foe within reach_tiles), nova (every foe in sight within
 # reach_tiles of the party), lane and cone (foes ahead, reach_tiles long)
 # deal power damage of their damage block's school, with its optional
@@ -62,6 +73,16 @@ lore:
 # An automatic dodge authors its trigger numbers in `autocast` (enemies pressing
 # the party within enemy_tiles, or a living ally under ally_hp_pct); its trigger
 # text names them as {enemies}, {enemy_tiles}, {ally_hp_pct}.
+# automatic adds the AUTO toggle to the book row; trigger says when it fires.
+# Dodge, purify and haste cast themselves on the shared autocast budget. A
+# strike or study rides the hero's own actions instead: an automatic strike
+# takes her weapon attack on the foe it would hit when it can (book order,
+# before the slotted strike), on the foe side its strike.auto_foe names
+# (healthy | wounded, split by strikes.auto_wounded_hp_pct, {foe_hp_pct} in
+# the trigger); an automatic study runs
+# before her action on the nearest foe in reach she does not study.
+# auto_cooldown_seconds (on-action AUTO only) is a hidden lock between two
+# AUTO uses; manual use ignores it. The trigger names it as {auto_cooldown}.
 techniques:
   - key: fold_step
     kind: fold_step
@@ -104,8 +125,8 @@ techniques:
     kind: haste
     book: wayfarer
     name: Quickening
-    description: "RT: faster recovery for new actions. TB: extra actions from next round, at most one per hero able to act."
-    trigger: "In combat, not already quickened, and able to benefit."
+    description: "RT: faster recovery for new actions. TB: extra actions from next round for the heroes able to act."
+    trigger: "In combat, not already hasted or quickened, and able to benefit."
     icon: icon_technique_quickening
     level: 4
     sp_cost: [12, 12, 12, 12]
@@ -133,7 +154,9 @@ techniques:
     level: 1
     sp_cost: [3, 3, 3, 3]
     power: [160, 180, 200, 220]
-    strike: {weapon: dagger, opening: spend}
+    strike: {weapon: dagger, opening: spend, auto_foe: healthy}
+    automatic: true
+    trigger: "Her weapon attack on a foe with an opening and at least {foe_hp_pct}% HP."
   - key: cutthroat
     kind: strike
     book: assassin
@@ -156,22 +179,26 @@ techniques:
     sp_cost: [2, 2, 2, 2]
     power: [80, 90, 100, 110]
     strike: {weapon: dagger, opening: reopen}
+    automatic: true
+    trigger: "Her weapon attack on a foe whose opening she spent or holds."
   - key: deathblow
     kind: strike
     book: assassin
     name: Deathblow
-    description: "A dagger strike, harder the more health the foe is missing. A direct kill readies another attack."
+    description: "A dagger strike, harder on a wounded foe."
     icon: icon_technique_deathblow
     visual: heart_breaker
     level: 6
     sp_cost: [5, 5, 5, 5]
     power: [100, 100, 100, 100]
-    strike: {weapon: dagger, opening: any, missing_hp_pct: [100, 140, 180, 220], kill_refund_lock_seconds: 3}
+    strike: {weapon: dagger, opening: spend, missing_hp_pct: [100, 140, 180, 220], kill_refund: true, auto_foe: wounded}
+    automatic: true
+    trigger: "Her weapon attack on a foe with an opening and under {foe_hp_pct}% HP."
   - key: field_study
     kind: study
     book: sage
     name: Field Study
-    description: "Study a foe: your blows and pages hurt it more. Records its move as a lore page."
+    description: "Study a foe: your blows and pages hurt it more. Studying a page's source monster records the page."
     icon: icon_technique_field_study
     level: 1
     sp_cost: [2, 2, 2, 2]
@@ -179,6 +206,9 @@ techniques:
     duration_seconds: [12, 15, 18, 21]
     reach_tiles: 7
     reuse_seconds: 3
+    automatic: true
+    auto_cooldown_seconds: 6
+    trigger: "Before her action, at most once per {auto_cooldown}, on the nearest foe in reach she does not study yet."
   - key: burning_strip
     kind: lane
     book: sage
@@ -279,7 +309,7 @@ techniques:
     kind: notes
     book: sage
     name: Marginalia
-    description: "Share your study notes: another hero's attacks on the foe you study gain your study bonus, now or once you study one."
+    description: "Share your study notes: another hero's attacks on any foe you study gain your study bonus, now or once you study one."
     icon: icon_technique_marginalia
     level: 4
     sp_cost: [4, 4, 4, 4]

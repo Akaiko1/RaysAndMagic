@@ -1,6 +1,7 @@
 package character
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -14,7 +15,30 @@ func pitchTestConfig(t *testing.T) *config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Pitches read unlock levels from the techniques.
+	if err := config.LoadTechniques("../../assets/techniques.yaml"); err != nil {
+		t.Fatal(err)
+	}
 	return cfg
+}
+
+// A pitch states a technique's unlock level as techniques.yaml authors it,
+// and boot refuses a fact naming no technique.
+func TestPitchFactsReadTheTechniques(t *testing.T) {
+	cfg := pitchTestConfig(t)
+	if err := ValidateHeroPitches(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for class, key := range map[string]string{"wayfarer": "return_step", "assassin": "deathblow"} {
+		hero := CreateRosterCharacter(config.RosterEntry{Name: "Pitch", Class: class, Race: "human"}, cfg)
+		d := config.Technique(key)
+		if text := strings.Join(HeroPitch(hero, cfg), "\n"); !strings.Contains(text, fmt.Sprintf("from level %d {", d.Level)) || strings.Contains(text, "{unlock:") {
+			t.Errorf("%s pitch does not state %s's level %d: %q", class, d.Name, d.Level, text)
+		}
+	}
+	if _, err := config.ExpandDescriptionFacts("from level {unlock:no_such_page}"); err == nil {
+		t.Fatal("a fact naming no technique passed")
+	}
 }
 
 // highlighted is every keyword a pitch highlights.
@@ -131,7 +155,11 @@ func TestHeroPitchRacialCases(t *testing.T) {
 				var out []string
 				for _, p := range points {
 					if p.Skill == st.Key() {
-						out = append(out, p.Text)
+						drawn, err := config.ExpandDescriptionFacts(p.Text)
+						if err != nil {
+							t.Fatal(err)
+						}
+						out = append(out, drawn)
 					}
 				}
 				return out

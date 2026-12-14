@@ -61,7 +61,25 @@ func (cs *CombatSystem) spellWorldRefusal(def spells.SpellDefinition) (refused b
 // caster can pay cost.
 func (cs *CombatSystem) spellCastableNow(caster *character.MMCharacter, def spells.SpellDefinition, cost int) bool {
 	refused, _ := cs.spellWorldRefusal(def)
-	return !refused && caster.SpellState.Reusable(string(def.ID)) && caster.SpellPoints >= cost
+	return !refused && caster.SpellState.Reuse.Ready(string(def.ID)) && caster.SpellPoints >= cost
+}
+
+// castPicker is the target picker a player's cast of def opens before it
+// pays: open shows it, pending is true while no target is chosen. open is nil
+// for a spell without one.
+func (cs *CombatSystem) castPicker(def spells.SpellDefinition) (open func(), pending bool) {
+	g := cs.game
+	switch {
+	case def.TargetsAlly():
+		return func() { g.allySpellSelecting, g.menuOpen = true, false }, cs.spellTarget == nil
+	case def.Mechanic != nil && def.Mechanic.Kind == config.MechanicIdentifyMonster:
+		return func() { g.identifySelecting, g.menuOpen = true, false }, g.identifyConfirming == nil
+	case def.Mechanic != nil && def.Mechanic.Kind == config.MechanicVvoidBeacon:
+		return func() { g.beaconPicker, g.beaconSelection = true, 0 }, !g.beaconConfirming
+	case def.TownPortal:
+		return func() {}, g.townPortalConfirming == nil
+	}
+	return nil, false
 }
 
 // executeSpellCast owns eligibility and payment for both generic and targeted
@@ -78,7 +96,7 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 		cs.game.AddCombatMessage(uitext.Text("combat.has_not_learned", caster.Name, def.Name))
 		return castRejected
 	}
-	if !caster.SpellState.Reusable(string(req.ID)) {
+	if !caster.SpellState.Reuse.Ready(string(req.ID)) {
 		if !req.Automatic {
 			cs.game.AddCombatMessage(uitext.Text("spell.reuse_not_ready", def.Name))
 		}
@@ -96,24 +114,13 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 	}
 	// The destination is chosen first; nothing is paid until one is confirmed.
 	g := cs.game
-	if def.TargetsAlly() && req.PlayerInitiated && cs.spellTarget == nil {
+	if open, pending := cs.castPicker(def); open != nil && pending && req.PlayerInitiated {
 		g.openCastPicker(caster, req.ID)
-		g.allySpellSelecting, g.menuOpen = true, false
+		open()
 		return castRejected
 	}
-	if def.Mechanic != nil && def.Mechanic.Kind == config.MechanicIdentifyMonster && req.PlayerInitiated && g.identifyConfirming == nil {
-		g.openCastPicker(caster, req.ID)
-		g.identifySelecting, g.menuOpen = true, false
-		return castRejected
-	}
-	if def.Mechanic != nil && def.Mechanic.Kind == config.MechanicVvoidBeacon && req.PlayerInitiated && !g.beaconConfirming {
-		g.openCastPicker(caster, req.ID)
-		g.beaconPicker, g.beaconSelection = true, 0
-		return castRejected
-	}
-	if def.TownPortal && req.PlayerInitiated && g.townPortalConfirming == nil {
-		g.openCastPicker(caster, req.ID)
-		return castRejected
+	if req.PlayerInitiated && !req.Automatic {
+		g.beforeHeroAction(cs.findCharacterIndex(caster), req.Cost)
 	}
 	caster.SpellPoints -= req.Cost
 	previousHover := cs.castHovered
@@ -143,7 +150,7 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 	if outcome != castCommitted {
 		caster.SpellPoints += req.Cost
 	} else if def.ReuseSeconds > 0 {
-		caster.SpellState.ArmReuse(string(req.ID), def.ReuseSeconds, g.config.GetTPS())
+		caster.SpellState.Reuse.Arm(string(req.ID), def.ReuseSeconds, g.config.GetTPS())
 	}
 	// Penalty-free support kinds spend an action without adding the
 	// weapon/cast movement penalty. Automatic casts spend neither.
@@ -188,11 +195,29 @@ func (cs *CombatSystem) castSpell(req spellCastRequest) spellCastOutcome {
 	return outcome
 }
 
+// pickedCasterIndex is caster's party index; ok while that hero can still
+// spend the action a deferred picker's cast costs.
+func (g *MMGame) pickedCasterIndex(caster *character.MMCharacter) (index int, ok bool) {
+	index = g.combat.findCharacterIndex(caster)
+	return index, caster != nil && g.canSpendCombatAction(index)
+}
+
+// pickedSpell is the cast a deferred picker waits on: its caster, who can
+// still act, and the spell; ok is false otherwise.
+func (g *MMGame) pickedSpell() (caster *character.MMCharacter, id spells.SpellID, def spells.SpellDefinition, ok bool) {
+	caster, id = g.townPortalCaster, g.townPortalSpell
+	if _, ready := g.pickedCasterIndex(caster); !ready {
+		return nil, "", spells.SpellDefinition{}, false
+	}
+	def, err := spells.GetSpellDefinitionByID(id)
+	return caster, id, def, err == nil
+}
+
 // commitPickedSpell is the payment boundary for every deferred picker. Each
 // picker validates its own destination and sets its effect target first.
 func (g *MMGame) commitPickedSpell(caster *character.MMCharacter, id spells.SpellID, def spells.SpellDefinition) bool {
-	index := g.combat.findCharacterIndex(caster)
-	if caster == nil || !g.canSpendCombatAction(index) || !g.combat.castPlayerSpell(id, def, caster, true) {
+	index, ok := g.pickedCasterIndex(caster)
+	if !ok || !g.combat.castPlayerSpell(id, def, caster, true) {
 		return false
 	}
 	g.commitHeroAction(index, g.combat.SpellCooldownFrames(caster, id))

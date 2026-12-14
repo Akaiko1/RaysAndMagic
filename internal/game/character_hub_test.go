@@ -34,7 +34,7 @@ func TestCharacterHubPauseKeepsPartyCardVisualTimersMoving(t *testing.T) {
 	g.cardFxTimers[fxBlink][0] = 2
 	g.cardSummonCooldowns = map[string]status.DualClock{"test-card": framesClock(2)}
 	g.actionInputStagger = 2
-	g.tabbedMenuInputCooldown = 2
+	g.panelInputCooldown = 2
 	gl := &GameLoop{game: g, inputHandler: NewInputHandler(g)}
 
 	gl.updateExploration()
@@ -48,14 +48,14 @@ func TestCharacterHubPauseKeepsPartyCardVisualTimersMoving(t *testing.T) {
 	if got := g.actionInputStagger; got != 2 {
 		t.Fatalf("gameplay input cooldown = %+v, want 2 frames while hub is open", got)
 	}
-	if got := g.tabbedMenuInputCooldown; got != 1 {
+	if got := g.panelInputCooldown; got != 1 {
 		t.Fatalf("character-hub input cooldown = %d, want 1 while hub is open", got)
 	}
 	gl.updateExploration()
 	if got := g.actionInputStagger; got != 2 {
 		t.Fatalf("gameplay input cooldown = %+v, want 2 frames after two paused ticks", got)
 	}
-	if got := g.tabbedMenuInputCooldown; got != 0 {
+	if got := g.panelInputCooldown; got != 0 {
 		t.Fatalf("character-hub input cooldown = %d, want 0 after two paused ticks", got)
 	}
 }

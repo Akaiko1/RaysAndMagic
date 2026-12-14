@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,7 +129,7 @@ func TestFaultLineStripsArmor(t *testing.T) {
 				if tc.shred > 0 {
 					m.ApplyArmorShred(tc.shred, 1000, 100)
 				}
-				if !g.useTechnique(0, tc.key, false, true) || !m.IsAlive() {
+				if !g.useTechnique(0, tc.key, techniqueByHand, true) || !m.IsAlive() {
 					t.Fatalf("%s did not land on a survivor: %q", tc.key, lastMessage(g))
 				}
 				if m.ArmorShredPct != tc.want {
@@ -177,7 +178,7 @@ func TestInsideGuardFreesCutthroat(t *testing.T) {
 				tc.setup(g, c, m)
 			}
 			sp, cost := c.SpellPoints, g.techniqueSPCost(c, config.Technique(tc.key))
-			landed := g.useTechnique(0, tc.key, false, true)
+			landed := g.useTechnique(0, tc.key, techniqueByHand, true)
 			if tc.refusal != "" {
 				if landed || lastMessage(g) != tc.refusal || c.SpellPoints != sp {
 					t.Fatalf("landed %v, refusal %q, SP %d->%d; want refusal %q", landed, lastMessage(g), sp, c.SpellPoints, tc.refusal)
@@ -190,7 +191,7 @@ func TestInsideGuardFreesCutthroat(t *testing.T) {
 			if got := c.RareClass.OpenTo(m.ID); got != tc.wantOpen {
 				t.Fatalf("open after Cutthroat = %v, want %v", got, tc.wantOpen)
 			}
-			if countMessages(g, "off guard") != 0 {
+			if countCombatLog(g, "off guard") != 0 {
 				t.Fatal("Cutthroat with no opening rule caught the foe off guard")
 			}
 		})
@@ -262,7 +263,7 @@ func TestSecondWindReturnsSP(t *testing.T) {
 	setSkill(c, character.SkillSecondWind, gmTier)
 	c.SpellPoints = 50 // room for a return to show
 	before, cost := c.SpellPoints, g.techniqueSPCost(c, config.Technique("ambush"))
-	if !g.useTechnique(0, "ambush", false, true) || c.SpellPoints != before-cost {
+	if !g.useTechnique(0, "ambush", techniqueByHand, true) || c.SpellPoints != before-cost {
 		t.Fatalf("a strike's hit paid Second Wind: SP %d->%d, cost %d", before, c.SpellPoints, cost)
 	}
 }
@@ -306,7 +307,7 @@ func TestPaidInBloodRefundsKillSP(t *testing.T) {
 			}
 			d := config.Technique(tc.key)
 			sp, cost := c.SpellPoints, g.techniqueSPCost(c, d)
-			if !g.useTechnique(0, tc.key, false, true) {
+			if !g.useTechnique(0, tc.key, techniqueByHand, true) {
 				t.Fatalf("refused: %q", lastMessage(g))
 			}
 			if tc.inFlight != nil {
@@ -327,7 +328,7 @@ func TestPaidInBloodRefundsKillSP(t *testing.T) {
 				t.Fatalf("SP %d, want %d (cost %d)", c.SpellPoints, want, cost)
 			}
 			refundLine := uitext.Text("combat.strike_sp_refund", c.Name, cost, d.Name)
-			if n := countMessages(g, refundLine); n != map[bool]int{false: 0, true: 1}[tc.refundSP] {
+			if n := countCombatLog(g, refundLine); n != map[bool]int{false: 0, true: 1}[tc.refundSP] {
 				t.Fatalf("%d SP refund lines, want refund %v", n, tc.refundSP)
 			}
 			if want := tc.refundSP || tc.refundAction || tc.locked; c.RareClass.RefundLock.Active() != want {
@@ -467,10 +468,15 @@ func TestContactPassivesAnswerTheDirectHit(t *testing.T) {
 					back := g.arrows[0]
 					g.arrows = nil
 					c.SpellPoints, second.HitPoints = 50, second.MaxHitPoints
+					back.X, back.Y = m.X, m.Y // it turns where it flew on from
 					if !g.combat.beginReturningBlade(&back) {
 						t.Fatal("the blade did not turn back")
 					}
+					before := m.HitPoints
 					g.combat.applyProjectileDamage(&back, m, back.ID)
+					if m.HitPoints >= before {
+						t.Fatal("the way back did not land")
+					}
 				}
 			}
 			if tc.path != "settle" && m.HitPoints >= m.MaxHitPoints {
@@ -549,7 +555,7 @@ func TestReadTheSignsCutsTheStudiedFoe(t *testing.T) {
 		{"a weaker prediction", gmTier, signs.At(gmTier) - 4, false, nil, signs.At(gmTier)},
 		{"another foe", gmTier, 0, true, nil, 0},
 		{"the hero cannot act", gmTier, 0, false, func(c *character.MMCharacter) { c.ApplyCharStun(120, 2) }, 0},
-		{"no study", gmTier, 0, false, func(c *character.MMCharacter) { c.RareClass.Study = character.FoeMark{} }, 0},
+		{"no study", gmTier, 0, false, func(c *character.MMCharacter) { c.RareClass.Studies = nil }, 0},
 		{"no skill", -1, 0, false, nil, 0},
 	}
 	full := damagecalc.Parts{Normal: 200, True: 10}
@@ -559,7 +565,7 @@ func TestReadTheSignsCutsTheStudiedFoe(t *testing.T) {
 			other := fightFoeAt(t, g, 10, 12)
 			tps := g.config.GetTPS()
 			setSkill(c, character.SkillReadTheSigns, tc.tier)
-			c.RareClass.Study.Set(m.ID, 10, 30, tps)
+			c.RareClass.Studies.Set(m.ID, 10, 30, tps)
 			if tc.prediction > 0 {
 				c.RareClass.Prediction.Set(m.ID, tc.prediction, 30, tps)
 			}
@@ -582,7 +588,7 @@ func TestReadTheSignsCutsTheStudiedFoe(t *testing.T) {
 			if tc.prediction > 0 && c.RareClass.Prediction.On(m.ID) {
 				t.Fatal("the prediction was not spent")
 			}
-			warned := countMessages(g, uitext.Text("combat.predict_warning", c.Name))
+			warned := countCombatLog(g, uitext.Text("combat.predict_warning", c.Name))
 			if warned != map[bool]int{false: 0, true: 1}[tc.prediction > 0] {
 				t.Fatalf("%d warnings, prediction %d", warned, tc.prediction)
 			}
@@ -594,18 +600,24 @@ func TestReadTheSignsCutsTheStudiedFoe(t *testing.T) {
 // from an action: a telegraph released on the party, in both modes, and a
 // brood-fire trap, which keeps the cut of its sowing however the study
 // stands when it erupts. The same telegraph on a monster keeps its damage.
+// Under a Prediction the release takes the stronger cut and spends it; a
+// release that misses the party keeps the prediction, and its field on the
+// party's tiles keeps only Read the Signs.
 func TestReadTheSignsCutsTelegraphsAndTraps(t *testing.T) {
 	cut := config.Skills().ReadTheSigns.DamageCutPct.At(0)
+	const predicted = 40
 	for _, tb := range []bool{false, true} {
 		telegraphs := []struct {
-			name         string
-			onMonster    bool
-			study        bool
-			wantCutParty bool
+			name               string
+			onMonster, study   bool
+			predict, stepOut   bool
+			wantCut, wantField int // the party's cut on the release (-1: no hit), the field's
 		}{
-			{"on the party, studied", false, true, true},
-			{"on the party, unstudied", false, false, false},
-			{"on a monster, studied", true, true, false},
+			{"on the party, studied", false, true, false, false, cut, cut},
+			{"on the party, unstudied", false, false, false, false, 0, 0},
+			{"on a monster, studied", true, true, false, false, 0, 0},
+			{"on the party, studied and predicted", false, true, true, false, predicted, predicted},
+			{"predicted, the party stepped out", false, true, true, true, -1, cut},
 		}
 		for _, tc := range telegraphs {
 			t.Run(fmt.Sprintf("TB%v/telegraph %s", tb, tc.name), func(t *testing.T) {
@@ -629,7 +641,17 @@ func TestReadTheSignsCutsTelegraphsAndTraps(t *testing.T) {
 					t.Fatal("fixture: no telegraph")
 				}
 				if tc.study {
-					hero.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
+					hero.RareClass.Studies.Set(m.ID, 10, 30, g.config.GetTPS())
+				}
+				if tc.predict {
+					hero.RareClass.Prediction = character.FoeMark{Target: m.ID, Value: predicted}
+					hero.RareClass.Prediction.Clock.Arm(60, g.config.GetTPS())
+				}
+				if tc.stepOut {
+					placePlayerAtTile(g, 6, 12, 64)
+					if px, py := g.GetPlayerTilePosition(); slices.Contains(m.Telegraph.Tiles, [2]int{px, py}) {
+						t.Fatal("fixture: the party is still under the telegraph")
+					}
 				}
 				m.Telegraph.Warning = lastTickClock()
 				m.AttackCDFrames = 100000
@@ -638,12 +660,18 @@ func TestReadTheSignsCutsTelegraphsAndTraps(t *testing.T) {
 				if tc.onMonster {
 					lost = 10000 - foe.HitPoints
 				}
-				want := 100 + m.TrueDamage
-				if tc.wantCutParty {
-					want = 100*(100-cut)/100 + m.TrueDamage
+				want := 100*(100-max(tc.wantCut, 0))/100 + m.TrueDamage
+				if tc.wantCut < 0 {
+					want = 0
 				}
 				if lost != want {
 					t.Fatalf("lost %d, want %d", lost, want)
+				}
+				if m.Telegraph.Cut != tc.wantField {
+					t.Fatalf("field cut %d, want %d", m.Telegraph.Cut, tc.wantField)
+				}
+				if kept := hero.RareClass.Prediction.On(m.ID); tc.predict && kept != tc.stepOut {
+					t.Fatalf("prediction kept = %v, want %v", kept, tc.stepOut)
 				}
 			})
 		}
@@ -663,9 +691,9 @@ func TestReadTheSignsCutsTelegraphsAndTraps(t *testing.T) {
 				hero := g.party.Members[0]
 				setSkill(hero, character.SkillReadTheSigns, 0)
 				study := func(on bool) {
-					hero.RareClass.Study = character.FoeMark{}
+					hero.RareClass.Studies = nil
 					if on {
-						hero.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
+						hero.RareClass.Studies.Set(m.ID, 10, 30, g.config.GetTPS())
 					}
 				}
 				study(tc.sown)
@@ -716,7 +744,7 @@ func TestForewarningLowersRiderChances(t *testing.T) {
 			g, c, m := sageFight(t, false, 10)
 			noPartyDodge(t, g.combat)
 			setSkill(c, character.SkillReadTheSigns, tc.tier)
-			c.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
+			c.RareClass.Studies.Set(m.ID, 10, 30, g.config.GetTPS())
 			m.Abilities.Poison.Chance, m.Abilities.Poison.DurationSeconds = chance, 3
 			hero, victim := g.party.Members[1], fightFoeAt(t, g, 10, 12)
 			hit := tc.hit
@@ -836,26 +864,31 @@ func TestFieldInkAddsIntellectToStaffDamage(t *testing.T) {
 	}
 }
 
-// Quick Sketch: at Grandmaster Field Ink a staff hit on a surviving foe
-// studies it for free when the hero studies nothing and can act - and the
-// study can lecture (Open Lecture).
+// Quick Sketch: at Grandmaster Field Ink a staff hit on a surviving foe she
+// does not study yet studies it for free when she can act, beside the
+// studies she already holds; a study already on that foe stays as it is.
+// The study can lecture (Open Lecture).
 func TestQuickSketchStudiesOnAStaffHit(t *testing.T) {
+	power := config.Technique("field_study").Power
 	cases := []struct {
 		name     string
 		tier     int
 		lecture  bool
 		setup    func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D)
 		inFlight func(c *character.MMCharacter)
-		want     bool
+		want     int // the study on the foe after the hit; -1 the sketch's power
 	}{
-		{"grandmaster", gmTier, false, nil, nil, true},
-		{"with Open Lecture", gmTier, true, nil, nil, true},
-		{"below grandmaster", gmTier - 1, false, nil, nil, false},
-		{"a study already running", gmTier, false, func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
-			c.RareClass.Study.Set(fightFoeAt(t, g, 6, 10).ID, 10, 30, g.config.GetTPS())
-		}, nil, false},
-		{"the hit killed", gmTier, false, func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) { m.HitPoints = 1 }, nil, false},
-		{"the hero cannot act", gmTier, false, nil, func(c *character.MMCharacter) { c.ApplyCharStun(120, 2) }, false},
+		{"grandmaster", gmTier, false, nil, nil, -1},
+		{"with Open Lecture", gmTier, true, nil, nil, -1},
+		{"below grandmaster", gmTier - 1, false, nil, nil, 0},
+		{"another foe already studied", gmTier, false, func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			c.RareClass.Studies.Set(fightFoeAt(t, g, 6, 10).ID, 10, 30, g.config.GetTPS())
+		}, nil, -1},
+		{"this foe already studied", gmTier, false, func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) {
+			c.RareClass.Studies.Set(m.ID, 10, 30, g.config.GetTPS())
+		}, nil, 10},
+		{"the hit killed", gmTier, false, func(g *MMGame, c *character.MMCharacter, m *monsterPkg.Monster3D) { m.HitPoints = 1 }, nil, 0},
+		{"the hero cannot act", gmTier, false, nil, func(c *character.MMCharacter) { c.ApplyCharStun(120, 2) }, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -879,17 +912,18 @@ func TestQuickSketchStudiesOnAStaffHit(t *testing.T) {
 			if m.HitPoints >= hp {
 				t.Fatal("the staff missed")
 			}
-			if got := c.RareClass.Study.On(m.ID); got != tc.want {
-				t.Fatalf("studied = %v, want %v", got, tc.want)
+			want := tc.want
+			if want < 0 {
+				want = power[c.TechniqueTier()]
 			}
-			if !tc.want {
+			if mark, _ := c.RareClass.Studies.Of(m.ID); mark.Value != want {
+				t.Fatalf("study on the foe %d%%, want %d%%", mark.Value, want)
+			}
+			if tc.want >= 0 {
 				return
 			}
-			if !c.SpellState.Reusable(config.TechniqueID("field_study")) {
-				t.Fatal("Quick Sketch locked manual Field Study")
-			}
-			if power := config.Technique("field_study").Power[c.TechniqueTier()]; c.RareClass.Study.Value != power || c.SpellPoints != sp {
-				t.Fatalf("study %d%%, SP %d->%d; want %d%% for free", c.RareClass.Study.Value, sp, c.SpellPoints, power)
+			if !c.SpellState.Reuse.Ready(config.TechniqueID("field_study")) || c.SpellPoints != sp {
+				t.Fatalf("Quick Sketch was not free: SP %d->%d, Field Study ready %v", sp, c.SpellPoints, c.SpellState.Reuse.Ready(config.TechniqueID("field_study")))
 			}
 			if lectured := g.party.Members[1].RareClass.Notes.Charges > 0; lectured != tc.lecture {
 				t.Fatalf("lectured = %v, want %v", lectured, tc.lecture)
@@ -924,7 +958,7 @@ func TestOpenLectureSharesTheNotes(t *testing.T) {
 				t.Fatalf("tier %d hero %d notes %+v, want %+v", tier, i, h.RareClass.Notes, want)
 			}
 		}
-		if n := countMessages(g, uitext.Text("combat.open_lecture", c.Name, m.Name)); n != map[bool]int{false: 0, true: 1}[tier >= gmTier] {
+		if n := countCombatLog(g, uitext.Text("combat.open_lecture", c.Name, m.Name)); n != map[bool]int{false: 0, true: 1}[tier >= gmTier] {
 			t.Fatalf("tier %d: %d lecture lines", tier, n)
 		}
 		if tier < gmTier {
@@ -978,7 +1012,7 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 			}
 			m.Resistances = tc.resist
 			if tc.study {
-				c.RareClass.Study.Set(m.ID, 10, 30, g.config.GetTPS())
+				c.RareClass.Studies.Set(m.ID, 10, 30, g.config.GetTPS())
 			}
 			if got := loreSchool(c, config.Technique(tc.page), m); got != tc.want {
 				t.Fatalf("school %q, want %q", got, tc.want)
@@ -1005,8 +1039,8 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 			c.RecordPage(config.Technique("fireburst"))
 			c.RecordPage(config.Technique("lightning_bolt"))
 			m.Resistances = resist{monsterPkg.DamageFire: tc.fire, monsterPkg.DamageAir: 30}
-			c.RareClass.Study.Set(m.ID, 20, 30, g.config.GetTPS())
-			if !g.useTechnique(0, "fireburst", false, true) {
+			c.RareClass.Studies.Set(m.ID, 20, 30, g.config.GetTPS())
+			if !g.useTechnique(0, "fireburst", techniqueByHand, true) {
 				t.Fatalf("refused: %q", lastMessage(g))
 			}
 			want := studied(loreHit(c, "fireburst"), 20) * (100 - tc.resist) / 100

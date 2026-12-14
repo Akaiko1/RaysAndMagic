@@ -128,7 +128,7 @@ func (d *ItemDefinitionConfig) TimedBuffEffectLines() []string {
 		if d.BuffManaRegenPct > 0 {
 			recovery = append(recovery, uitext.Text("item.regeneration_mana", d.BuffManaRegenPct))
 		}
-		lines = append(lines, uitext.Text("item.party_regeneration_draught", strings.Join(recovery, uitext.Text("item.regeneration_join")), RegenerationIntervalSeconds(), Balance().Tempo.Regeneration.Rounds))
+		lines = append(lines, uitext.Text("item.party_regeneration_draught", strings.Join(recovery, uitext.Text("tooltip.join_and")), RegenerationIntervalSeconds(), Balance().Tempo.Regeneration.Rounds))
 		if d.BuffManaRegenPct > 0 {
 			lines = append(lines, uitext.Text("item.mana_regen_while_fighting", Balance().Tempo.CombatSPRegeneration.Seconds, Balance().Tempo.CombatSPRegeneration.Rounds))
 		}

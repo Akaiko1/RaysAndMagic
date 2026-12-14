@@ -661,7 +661,7 @@ func TestAutocastBudgetAcrossRoundsModesAndSave(t *testing.T) {
 			m := zoneVictim(t, g)
 			m.X = g.camera.X + 32
 			m.BeginPlayerEngagement()
-			if !g.useTechnique(0, "quickening", false, false) {
+			if !g.useTechnique(0, "quickening", techniqueByHand, false) {
 				t.Fatal("autocast budget blocked manual technique")
 			}
 			if g.turnBasedMode && c.ActionsRemaining != 1 {
@@ -1050,7 +1050,7 @@ func TestAutocastManualReuseAndLegacySave(t *testing.T) {
 					g.selectedChar, g.actionInputStagger, c.RTCooldown = 0, 0, 0
 					ap, sp := c.ActionsRemaining, c.SpellPoints
 					if technique != nil {
-						if !g.useTechnique(0, key, false, false) {
+						if !g.useTechnique(0, key, techniqueByHand, false) {
 							t.Fatal("manual technique rejected during automatic suppression")
 						}
 					} else {

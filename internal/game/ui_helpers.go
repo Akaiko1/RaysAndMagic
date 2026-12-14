@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
@@ -272,13 +273,14 @@ const (
 // is on top. Derived from the ONE ladder rather than kept as a second list of
 // flags: that second list is how the victory screen ended up running the world
 // (monsters, day/night, cooldowns) behind a full-screen summary for as long as
-// the player looked at it.
-//
-// The default is PAUSE, so a new full-screen layer is safe the day it is added
-// and only a deliberate exception is written here. The exceptions are the
-// conversation layers: this engine keeps the world running while the party
-// talks, so a monster can interrupt a shop.
-func (id modalLayerID) pausesWorld() bool {
+// the player looked at it. Every layer stops it, a conversation too: no
+// monster reaches a party that talks.
+func (id modalLayerID) pausesWorld() bool { return id != modalLayerNone }
+
+// coversScene answers whether the layer hides the scene, so its news, play time
+// and camera stop with the world. The default is COVER; the exceptions are the
+// conversation layers, under which a quest turn-in still banners.
+func (id modalLayerID) coversScene() bool {
 	switch id {
 	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer:
 		return false
@@ -1417,11 +1419,11 @@ func isMouseHoveringBox(mouseX, mouseY, x1, y1, x2, y2 int) bool {
 }
 
 func statTooltipRows(stat string) character.CardRows {
-	return referenceTooltipRows(config.TitleWords(stat), "EFFECTS", character.StatDescription(stat), "")
+	return referenceTooltipRows(config.TitleWords(stat), uitext.Text("tooltip.section_effects"), character.StatDescription(stat), "")
 }
 func masteryTooltipRowsForSkill(skill character.SkillType) character.CardRows {
 	ref := skill.Reference()
-	return referenceTooltipRows(skill.String(), "EFFECTS", ref.Effects, ref.Grandmaster)
+	return referenceTooltipRows(skill.String(), uitext.Text("tooltip.section_effects"), ref.Effects, ref.Grandmaster)
 }
 func magicMasteryTooltipRows(school character.MagicSchoolID) character.CardRows {
 	ref := character.MagicMasteryReference(school)
