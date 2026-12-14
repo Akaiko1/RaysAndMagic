@@ -92,15 +92,18 @@ music:
       file: audio/music/culverts.ogg
       biomes: [culverts]
       volume: 0.89
-    # The eastern island shares one theme for now: the garden sits behind the
-    # castle on the same island, so the castle track carries both until the
-    # garden gets its own.
     japanese_castle:
       file: audio/music/japanese_castle.ogg
-      biomes: [japanese_castle, sakura_garden]
+      biomes: [japanese_castle]
       volume: 0.84
       loop_start_ms: 10500
       loop_end_ms: 144000
+    sakura_garden:
+      file: audio/music/sakura_garden.ogg
+      biomes: [sakura_garden]
+      volume: 0.84
+      loop_start_ms: 16464
+      loop_end_ms: 129700
     city:
       file: audio/music/city.ogg
       biomes: [city]
@@ -125,14 +128,42 @@ music:
       volume: 0.84
       loop_start_ms: 5000
       loop_end_ms: 147000
-    # The Solstice temple stands in the jungle and borrows its theme until the
-    # vestibule and the four chambers get their own; the approach is jungle.
     jungle:
       file: audio/music/jungle.ogg
-      biomes: [jungle, solstice_vestibule, solstice_fire, solstice_water, solstice_earth, solstice_air]
+      biomes: [jungle]
       volume: 0.84
       loop_start_ms: 12500
       loop_end_ms: 146500
+    solstice_vestibule:
+      file: audio/music/solstice_vestibule.ogg
+      biomes: [solstice_vestibule]
+      volume: 0.71
+      loop_start_ms: 17581
+      loop_end_ms: 137361
+    solstice_fire:
+      file: audio/music/solstice_fire.ogg
+      biomes: [solstice_fire]
+      volume: 0.89
+      loop_start_ms: 11610
+      loop_end_ms: 134595
+    solstice_water:
+      file: audio/music/solstice_water.ogg
+      biomes: [solstice_water]
+      volume: 0.89
+      loop_start_ms: 10646
+      loop_end_ms: 121152
+    solstice_earth:
+      file: audio/music/solstice_earth.ogg
+      biomes: [solstice_earth]
+      volume: 0.89
+      loop_start_ms: 2271
+      loop_end_ms: 134525
+    solstice_air:
+      file: audio/music/solstice_air.ogg
+      biomes: [solstice_air]
+      volume: 0.89
+      loop_start_ms: 7613
+      loop_end_ms: 137765
     boss_fight:
       file: audio/music/boss_fight.ogg
       volume: 1.0
