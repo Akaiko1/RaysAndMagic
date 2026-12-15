@@ -330,7 +330,7 @@ var techniqueKindRules = map[string]techniqueKindRule{
 	TechniqueNova:       {power: true, reach: true, damage: true},
 	TechniqueLane:       {power: true, reach: true, damage: true},
 	TechniqueCone:       {power: true, reach: true, damage: true},
-	TechniqueWard:       {duration: true, power: true, heroTarget: true},
+	TechniqueWard:       {power: true, heroTarget: true},
 }
 
 // AutoOnAction: d's AUTO toggle rides the hero's own actions instead of
@@ -771,6 +771,14 @@ func Technique(key string) *TechniqueDefinition {
 				return &GlobalTechniques.Techniques[i]
 			}
 		}
+	}
+	return nil
+}
+
+// TechniqueAs is technique key when it is of kind; nil otherwise.
+func TechniqueAs(key, kind string) *TechniqueDefinition {
+	if d := Technique(key); d != nil && d.Kind == kind {
+		return d
 	}
 	return nil
 }

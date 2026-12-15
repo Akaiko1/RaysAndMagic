@@ -75,6 +75,7 @@ func TestLoadTechniquesKindContract(t *testing.T) {
 		{"hero pick without a cursor", "    target_cursor: cursor_marginalia\n", "", "target_cursor is required"},
 		{"damage without page", "    page: {sources: [pixie, archmage, kitsune_onmyoji]}\n", "", "page is required"},
 		{"ward without page", "    page: {sources: [solstice_flow_automaton, solstice_cistern_eel, octopus]}\n", "", "page is required"},
+		{"ward with expiry", "kind: ward\n", "kind: ward\n    duration_seconds: [6, 6, 6, 6]\n", "kind ward does not use duration_seconds"},
 		{"study cannot depend on itself", "kind: study\n", "kind: study\n    page: {sources: [pixie]}\n", "page is required"},
 		{"page in a book without study", "kind: nova\n    book: sage", "kind: nova\n    book: wayfarer", "books.wayfarer needs a study"},
 		{"excessive prediction cut", "power: [35, 45, 55, 65]", "power: [35, 45, 55, 125]", "prediction power[3]"},

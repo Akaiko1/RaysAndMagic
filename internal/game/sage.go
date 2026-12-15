@@ -79,7 +79,6 @@ func (g *MMGame) useSageTechnique(idx int, c *character.MMCharacter, d *config.T
 	case config.TechniqueWard:
 		g.startTechniqueWard(d, t.hero)
 		t.hero.RareClass.Ward = character.WardPool{Key: d.Key, Absorb: loreAmount(c, d, tier)}
-		t.hero.RareClass.Ward.Clock.Arm(config.TierValue(d.Duration, tier), tps)
 		g.AddCombatMessage(uitext.Text("combat.ward", d.Name, t.hero.Name, t.hero.RareClass.Ward.Absorb))
 	default:
 		victims := g.techniqueVictims(idx, d)

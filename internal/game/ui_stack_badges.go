@@ -12,7 +12,6 @@ import (
 	"ugataima/internal/config"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
-	"ugataima/internal/status"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -77,7 +76,6 @@ type stackBadge struct {
 	technique *config.TechniqueDefinition
 	spell     *config.SpellDefinitionConfig
 	effect    character.PersonalSpellEffect
-	clock     status.DualClock // a timed pool's time left
 }
 
 // heroStackBadges appends the hero's badges to dst[:0], most pressing first:
@@ -139,15 +137,15 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 		out = append(out, stackBadge{kind: badgeScales, key: config.StackBadgeScales, name: c.ScaleStackSource().Name, count: n, value: ac})
 	}
 	if n := c.RareClass.Notes; n.Charges > 0 {
-		if d := config.Technique(n.Key); d != nil && d.Kind == config.TechniqueNotes {
+		if d := n.Technique(); d != nil {
 			least, most := g.notesStudies(n.From).Range()
 			out = append(out, stackBadge{kind: badgeNotes, technique: d, key: d.Kind, name: d.Name, count: n.Charges, value: most, least: least})
 		}
 	}
 	if w := c.RareClass.Ward; w.Absorb > 0 {
 		// A ward is a pool, not a stack: its amount is on the hover card.
-		if d := config.Technique(w.Key); d != nil && d.Kind == config.TechniqueWard {
-			out = append(out, stackBadge{kind: badgeWard, technique: d, key: d.Kind, name: d.Name, value: w.Absorb, clock: w.Clock})
+		if d := w.Technique(); d != nil {
+			out = append(out, stackBadge{kind: badgeWard, technique: d, key: d.Kind, name: d.Name, value: w.Absorb})
 		}
 	}
 	if n := c.ReactiveCombat.RepeatedHits; n > 0 && step > 0 {
@@ -217,7 +215,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		}
 		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgeWard:
-		detail = uitext.Text("technique.ward_power", strconv.Itoa(b.value)) + " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.clock.Frames))
+		detail = uitext.Text("technique.ward_power", strconv.Itoa(b.value))
 	}
 	lines := []string{b.name, detail}
 	if count != "" {

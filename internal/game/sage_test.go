@@ -1011,10 +1011,8 @@ func TestSageMarksEndWithTheirFoeOrTime(t *testing.T) {
 	}
 }
 
-// Circulation Shield gives a hero a pool that absorbs the damage of blows
-// until it runs dry or out of time; a preview, a sourceless hit and a sourced
-// hit that is no blow (a field pulse, a hazard) leave it whole, and a recast
-// on a drawn, aged ward lays a whole new one.
+// Only blows spend the pool. Time, previews, fields and hazards leave it
+// intact. A recast replaces the remaining protection.
 func TestCirculationShieldAbsorbsBlows(t *testing.T) {
 	g, c, m := sageFight(t, false, 10)
 	c.RecordPage(config.Technique("circulation_shield"))
@@ -1027,9 +1025,13 @@ func TestCirculationShieldAbsorbsBlows(t *testing.T) {
 		}
 	}
 	cast()
-	pool, fresh := loreHit(c, "circulation_shield"), h.RareClass.Ward.Clock
-	if h.RareClass.Ward.Absorb != pool || !fresh.Active() {
-		t.Fatalf("pool %d (clock %+v), want %d running", h.RareClass.Ward.Absorb, fresh, pool)
+	pool := loreHit(c, "circulation_shield")
+	if h.RareClass.Ward.Absorb != pool {
+		t.Fatalf("pool %d, want %d", h.RareClass.Ward.Absorb, pool)
+	}
+	d := config.Technique("circulation_shield")
+	if got, want := techniqueMagnitude(c, d, g.config.GetTPS()), uitext.Text("technique.ward_power", fmt.Sprint(pool)); got != want {
+		t.Fatalf("shield description %q, want %q", got, want)
 	}
 	if got := g.combat.previewHeroHitDamage(m, h, pool+5, true); got != 5 || h.RareClass.Ward.Absorb != pool {
 		t.Fatalf("preview: %d through, pool %d; want 5 and an untouched %d", got, h.RareClass.Ward.Absorb, pool)
@@ -1056,29 +1058,123 @@ func TestCirculationShieldAbsorbsBlows(t *testing.T) {
 		t.Fatalf("a blow through the sink: ward %d, HP %d; want %d and %d", h.RareClass.Ward.Absorb, h.HitPoints, pool-4, hp)
 	}
 	cast()
+	if h.RareClass.Ward.Absorb != pool {
+		t.Fatalf("recast left %d, want a fresh pool of %d", h.RareClass.Ward.Absorb, pool)
+	}
 	if got := g.combat.resolveHeroHitDamage(m, h, pool-3, true); got != 0 || h.RareClass.Ward.Absorb != 3 {
 		t.Fatalf("first blow: %d through, %d left; want 0 and 3", got, h.RareClass.Ward.Absorb)
 	}
-	for range g.config.GetTPS() {
+	// Ten seconds and five party turns leave the pool as it was.
+	for range 10 * g.config.GetTPS() {
 		g.tickPartyClocks(false)
 	}
-	if h.RareClass.Ward.Clock == fresh {
-		t.Fatal("the ward's clock did not run")
+	g.ToggleTurnBasedMode()
+	for range 5 {
+		g.startPartyTurn()
+	}
+	badges := g.heroStackBadges(nil, h, nil)
+	ward := func(b stackBadge) bool { return b.kind == badgeWard }
+	if i := slices.IndexFunc(badges, ward); i < 0 || badges[i].lines(g)[1] != uitext.Text("technique.ward_power", "3") {
+		t.Fatalf("expected a shield badge with 3 damage left, got %+v", badges)
+	}
+	g.ToggleTurnBasedMode()
+	if got := g.combat.resolveHeroHitDamage(m, h, 3, true); got != 0 || h.RareClass.Ward != (character.WardPool{}) {
+		t.Fatalf("exact depletion: %d through, ward %+v", got, h.RareClass.Ward)
+	}
+	if slices.ContainsFunc(g.heroStackBadges(nil, h, nil), ward) {
+		t.Fatal("shield badge remained after depletion")
 	}
 	cast()
-	if h.RareClass.Ward.Absorb != pool || h.RareClass.Ward.Clock != fresh {
-		t.Fatalf("recast left %d (clock %+v), want the whole pool %d and a fresh clock %+v", h.RareClass.Ward.Absorb, h.RareClass.Ward.Clock, pool, fresh)
-	}
 	if got := g.combat.resolveHeroHitDamage(m, h, pool+7, true); got != 7 || h.RareClass.Ward != (character.WardPool{}) {
 		t.Fatalf("a blow past the pool: %d through, ward %+v; want 7 and none", got, h.RareClass.Ward)
 	}
+	// A weaker recast replaces a stronger pool instead of keeping the larger.
 	cast()
-	for range config.Technique("circulation_shield").Duration[c.TechniqueTier()] * g.config.GetTPS() {
-		g.tickPartyClocks(false)
+	c.Intellect = 0
+	weak := loreHit(c, "circulation_shield")
+	if weak >= pool {
+		t.Fatalf("setup: a recast without Intellect gives %d, not below %d", weak, pool)
 	}
-	if h.RareClass.Ward != (character.WardPool{}) {
-		t.Fatal("the ward outlived its time")
+	cast()
+	if h.RareClass.Ward.Absorb != weak {
+		t.Fatalf("weaker recast left %d, want %d", h.RareClass.Ward.Absorb, weak)
 	}
+}
+
+// A hero who falls loses the shield with the reactive charges: knocked out
+// by a hit or a bench debt, or eradicated. One left standing keeps the shield.
+func TestCirculationShieldEndsWhenTheHeroFalls(t *testing.T) {
+	shield := character.WardPool{Key: "circulation_shield", Absorb: 30}
+	charges := character.ReactiveCombatState{DodgeCharges: 1, Shell: 5}
+	// A hazard passes the ward, so it lands on HP.
+	hazard := func(g *MMGame, m *monsterPkg.Monster3D, h *character.MMCharacter, amount int) {
+		g.combat.monsterHitCharacter(m, h, m.Name, monsterCharacterHit{Parts: damagecalc.Parts{Normal: amount}, DamageType: "physical", Hazard: true})
+	}
+	// standing is what a hero left standing keeps of the charges: a hit
+	// spends the shell.
+	for _, tc := range []struct {
+		name     string
+		fall     func(g *MMGame, m *monsterPkg.Monster3D, h *character.MMCharacter)
+		lethal   bool
+		standing character.ReactiveCombatState
+	}{
+		{"a hit short of lethal", func(g *MMGame, m *monsterPkg.Monster3D, h *character.MMCharacter) { hazard(g, m, h, h.HitPoints-1) }, false, character.ReactiveCombatState{DodgeCharges: 1}},
+		{"a lethal hit", func(g *MMGame, m *monsterPkg.Monster3D, h *character.MMCharacter) { hazard(g, m, h, 9999) }, true, character.ReactiveCombatState{}},
+		{"a bench debt short of lethal", func(_ *MMGame, _ *monsterPkg.Monster3D, h *character.MMCharacter) {
+			settleBenchedDebts(h, []character.HeroDebt{{Amount: h.HitPoints - 1}})
+		}, false, charges},
+		{"a lethal bench debt", func(_ *MMGame, _ *monsterPkg.Monster3D, h *character.MMCharacter) {
+			settleBenchedDebts(h, []character.HeroDebt{{Amount: h.HitPoints}})
+		}, true, character.ReactiveCombatState{}},
+		{"eradication", func(_ *MMGame, _ *monsterPkg.Monster3D, h *character.MMCharacter) { h.Eradicate() }, true, character.ReactiveCombatState{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, _, m := sageFight(t, false, 10)
+			h := g.party.Members[1]
+			isolateTrueDamageMember(h, 0)
+			noPartyDodge(t, g.combat)
+			h.RareClass.Ward, h.ReactiveCombat = shield, charges
+			tc.fall(g, m, h)
+			if h.IsDown() != tc.lethal {
+				t.Fatalf("setup: down %v, want %v (HP %d, %v)", h.IsDown(), tc.lethal, h.HitPoints, h.Conditions)
+			}
+			if !tc.lethal {
+				if h.RareClass.Ward != shield || h.ReactiveCombat != tc.standing {
+					t.Fatalf("a standing hero kept shield %+v, charges %+v; want %+v, %+v", h.RareClass.Ward, h.ReactiveCombat, shield, tc.standing)
+				}
+				return
+			}
+			if h.RareClass.Ward != (character.WardPool{}) || h.ReactiveCombat != (character.ReactiveCombatState{}) || slices.ContainsFunc(g.heroStackBadges(nil, h, nil), func(b stackBadge) bool { return b.kind == badgeWard }) {
+				t.Fatalf("a fallen hero kept the shield %+v, charges %+v", h.RareClass.Ward, h.ReactiveCombat)
+			}
+		})
+	}
+	// The Lich card's save is a roll: lethal hits until one is saved. A saved
+	// hero keeps the shield, a fallen one loses it.
+	t.Run("a Lich card save", func(t *testing.T) {
+		g, _, m := sageFight(t, false, 10)
+		g.cardSlots = [MaxCardSlots]cardSlot{}
+		g.cardSlots[0].key = "lich_card"
+		h := g.party.Members[1]
+		isolateTrueDamageMember(h, 0)
+		noPartyDodge(t, g.combat)
+		saved := false
+		for i := 0; i < 400 && !saved; i++ {
+			h.HitPoints, h.Conditions, h.RareClass.Ward = 1, nil, shield
+			hazard(g, m, h, 9999)
+			saved = h.HitPoints > 0
+			want := character.WardPool{}
+			if saved {
+				want = shield
+			}
+			if h.RareClass.Ward != want {
+				t.Fatalf("hit %d: HP %d, shield %+v, want %+v", i, h.HitPoints, h.RareClass.Ward, want)
+			}
+		}
+		if !saved {
+			t.Fatal("the Lich card saved none of 400 lethal hits")
+		}
+	})
 }
 
 // A page's damage climbs one point per whole Monster Lore divisor of
@@ -1330,7 +1426,6 @@ func TestSageMarksSurviveASave(t *testing.T) {
 	c.RareClass.AutoLocks.Arm("field_study", 6, tps)
 	carrier.RareClass.Notes = character.LoreNotes{Key: "marginalia", From: relicActorID(c), Charges: 3}
 	carrier.RareClass.Ward = character.WardPool{Key: "circulation_shield", Absorb: 33}
-	carrier.RareClass.Ward.Clock.Arm(6, tps)
 	roundTrip := func(h *character.MMCharacter) *character.MMCharacter {
 		raw, err := json.Marshal(buildCharacterSave(h))
 		if err != nil {
@@ -1350,6 +1445,78 @@ func TestSageMarksSurviveASave(t *testing.T) {
 	if held.RareClass.Notes != carrier.RareClass.Notes || held.RareClass.Ward != carrier.RareClass.Ward {
 		t.Fatalf("restored notes %+v, ward %+v", held.RareClass.Notes, held.RareClass.Ward)
 	}
+	// A timed shield from an older save keeps only its unspent protection.
+	t.Run("legacy ward", func(t *testing.T) {
+		const raw = `{"rare_class":{"ward":{"key":"circulation_shield","absorb":7,"clock":{"frames":1,"turns":1,"rate":120}}}}`
+		var saved CharacterSave
+		if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+			t.Fatal(err)
+		}
+		h := restoreCharacterSave(saved)
+		h.RareClass.Tick(false)
+		h.RareClass.Tick(true)
+		if h.RareClass.Ward.Key != "circulation_shield" || h.RareClass.Ward.Take(10) != 3 {
+			t.Fatalf("old shield did not absorb its remaining 7 damage: %+v", h.RareClass.Ward)
+		}
+	})
+	// Notes or a ward whose technique left the catalog or is of another kind
+	// load as none; a valid one beside it loads whole.
+	t.Run("orphan pools", func(t *testing.T) {
+		notes := character.LoreNotes{Key: "marginalia", From: 1, Charges: 2}
+		ward := character.WardPool{Key: "circulation_shield", Absorb: 7}
+		for _, tc := range []struct {
+			notesKey, wardKey   string
+			keepNotes, keepWard bool
+		}{
+			{"retired_notes", "retired_ward", false, false},
+			{"circulation_shield", "marginalia", false, false},
+			{"marginalia", "retired_ward", true, false},
+			{"circulation_shield", "circulation_shield", false, true},
+		} {
+			raw := fmt.Sprintf(`{"rare_class":{"notes":{"key":%q,"from":1,"charges":2},"ward":{"key":%q,"absorb":7}}}`, tc.notesKey, tc.wardKey)
+			var saved CharacterSave
+			if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+				t.Fatal(err)
+			}
+			wantNotes, wantWard := character.LoreNotes{}, character.WardPool{}
+			if tc.keepNotes {
+				wantNotes = notes
+			}
+			if tc.keepWard {
+				wantWard = ward
+			}
+			if r := restoreCharacterSave(saved).RareClass; r.Notes != wantNotes || r.Ward != wantWard {
+				t.Fatalf("notes %q, ward %q: restored notes %+v, ward %+v; want %+v, %+v", tc.notesKey, tc.wardKey, r.Notes, r.Ward, wantNotes, wantWard)
+			}
+		}
+	})
+	// An older save kept a fallen hero's HP, a shield and reactive charges, and
+	// beside Eradicated a lesser fall and a burn: the hero loads at 0 HP with
+	// no protection, an eradicated one with Eradicated alone and no burn,
+	// beside the notes that stay.
+	t.Run("fallen hero", func(t *testing.T) {
+		eradicated := []character.Condition{character.ConditionEradicated}
+		for _, tc := range []struct{ saved, want []character.Condition }{
+			{[]character.Condition{character.ConditionUnconscious}, []character.Condition{character.ConditionUnconscious}},
+			{eradicated, eradicated},
+			{[]character.Condition{character.ConditionUnconscious, character.ConditionEradicated, character.ConditionBurning}, eradicated},
+		} {
+			saved := buildCharacterSave(carrier)
+			saved.HitPoints = 5
+			saved.Conditions = nil
+			for _, c := range tc.saved {
+				saved.Conditions = append(saved.Conditions, int(c))
+			}
+			if slices.Contains(tc.saved, character.ConditionBurning) {
+				saved.BurnFramesRemaining = 100
+			}
+			saved.ReactiveCombat = character.ReactiveCombatState{DodgeCharges: 1, Shell: 5}
+			r := restoreCharacterSave(saved)
+			if r.HitPoints != 0 || !slices.Equal(r.Conditions, tc.want) || r.BurnFramesRemaining != 0 || r.RareClass.Ward != (character.WardPool{}) || r.ReactiveCombat != (character.ReactiveCombatState{}) || r.RareClass.Notes != carrier.RareClass.Notes {
+				t.Fatalf("%v: restored HP %d, conditions %v, burn %d, ward %+v, charges %+v, notes %+v", tc.saved, r.HitPoints, r.Conditions, r.BurnFramesRemaining, r.RareClass.Ward, r.ReactiveCombat, r.RareClass.Notes)
+			}
+		}
+	})
 	// An older save kept one study under "study" and had no "studies" (its
 	// rare_class frozen here as written then): a live one joins the studies
 	// unless that foe is studied already, a spent one is dropped, and the old

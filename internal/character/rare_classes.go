@@ -134,16 +134,28 @@ type LoreNotes struct {
 	Charges int    `json:"charges,omitempty"`
 }
 
-// WardPool is the damage a ward still absorbs before it runs out.
+// Technique is the notes technique that shared them; nil when the key no
+// longer names one.
+func (n LoreNotes) Technique() *config.TechniqueDefinition {
+	return config.TechniqueAs(n.Key, config.TechniqueNotes)
+}
+
+// WardPool lasts until enemy blows deplete it, a new ward replaces it or its
+// hero falls (ClearReactiveCombat).
 type WardPool struct {
-	Key    string           `json:"key,omitempty"` // the technique that laid it
-	Absorb int              `json:"absorb,omitempty"`
-	Clock  status.DualClock `json:"clock,omitzero"`
+	Key    string `json:"key,omitempty"` // the technique that laid it
+	Absorb int    `json:"absorb,omitempty"`
+}
+
+// Technique is the ward technique that laid the pool; nil when the key no
+// longer names one.
+func (w WardPool) Technique() *config.TechniqueDefinition {
+	return config.TechniqueAs(w.Key, config.TechniqueWard)
 }
 
 // Take absorbs what the pool holds of amount and returns the rest.
 func (w *WardPool) Take(amount int) int {
-	if w.Absorb <= 0 || !w.Clock.Active() || amount <= 0 {
+	if w.Absorb <= 0 || amount <= 0 {
 		return amount
 	}
 	taken := min(w.Absorb, amount)
@@ -175,8 +187,7 @@ func (r RareClassState) Clone() RareClassState {
 	return r
 }
 
-// Tick spends one tick of every clock of the state; a spent anchor, mark or
-// ward is gone.
+// Tick advances the state's clocks and drops spent anchors and marks.
 func (r *RareClassState) Tick(turn bool) {
 	r.Anchor.Clock.Tick(turn)
 	if !r.Anchor.Clock.Active() {
@@ -186,10 +197,6 @@ func (r *RareClassState) Tick(turn bool) {
 	r.AutoLocks.tick(turn)
 	r.Studies.tick(turn)
 	r.Prediction.tick(turn)
-	r.Ward.Clock.Tick(turn)
-	if !r.Ward.Clock.Active() {
-		r.Ward = WardPool{}
-	}
 }
 
 // OpenTo reports whether foe id is open to this hero: not spent, and not
@@ -254,6 +261,17 @@ func (r *RareClassState) MigrateLegacyClocks(tps int) {
 		r.Studies = append(r.Studies, s)
 	}
 	r.LegacyStudy = FoeMark{}
+}
+
+// DropOrphanPools drops notes or a ward whose technique left the catalog or
+// changed kind since the save: no badge could show it, yet it would still act.
+func (r *RareClassState) DropOrphanPools() {
+	if r.Notes.Technique() == nil {
+		r.Notes = LoreNotes{}
+	}
+	if r.Ward.Technique() == nil {
+		r.Ward = WardPool{}
+	}
 }
 
 // TechniqueBook is the technique book c's class owns; nil without one.

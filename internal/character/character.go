@@ -749,7 +749,8 @@ func (c *MMCharacter) RecalculateMaxStatsKeepingCurrent(cfg *config.Config) {
 
 // RecalculateMaxStatsGrantingGain is the IRREVERSIBLE-change variant: a max
 // increase is also added to the current value (spending an Endurance point
-// immediately gives its HP). Never use for equip/buff changes - those can be
+// immediately gives its HP). A fallen hero gains no current HP: only a
+// revival raises them. Never use for equip/buff changes - those can be
 // reverted and would pump current HP/SP through cycles.
 func (c *MMCharacter) RecalculateMaxStatsGrantingGain(cfg *config.Config) {
 	oldMaxHP := c.MaxHitPoints
@@ -757,7 +758,7 @@ func (c *MMCharacter) RecalculateMaxStatsGrantingGain(cfg *config.Config) {
 
 	c.recomputeMaxFromEffective(cfg)
 
-	if c.MaxHitPoints > oldMaxHP {
+	if c.MaxHitPoints > oldMaxHP && !c.IsDown() {
 		c.HitPoints += c.MaxHitPoints - oldMaxHP
 	}
 	if c.HitPoints > c.MaxHitPoints {

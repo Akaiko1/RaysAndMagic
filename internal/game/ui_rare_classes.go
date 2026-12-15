@@ -688,7 +688,7 @@ func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition,
 	case config.TechniqueNotes:
 		return uitext.Text("technique.notes_power", v(d.Power))
 	case config.TechniqueWard:
-		return joinEffect(uitext.Text("technique.ward_power", lorePowerText(c, d)), uitext.Text("technique.seconds", v(d.Duration)))
+		return uitext.Text("technique.ward_power", lorePowerText(c, d))
 	}
 	if d.Damaging() {
 		return loreDamageMagnitude(c, d, v)

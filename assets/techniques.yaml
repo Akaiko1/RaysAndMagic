@@ -66,8 +66,8 @@ strikes:
 # deal power damage of their damage block's school, with its optional
 # burn_seconds or slow_pct + slow_seconds riders; a cone sets cone_degrees,
 # a lane width_tiles.
-# ward gives one hero a pool that absorbs power damage from blows for
-# duration_seconds; a new ward replaces it.
+# ward absorbs damage from enemy blows until depleted. A new ward replaces
+# the remaining pool; a hero who falls loses it.
 # notes and ward pick a hero with target_cursor, which is also the seal their
 # effect wears on the hero's card.
 # An automatic dodge authors its trigger numbers in `autocast` (enemies pressing
@@ -285,13 +285,12 @@ techniques:
     kind: ward
     book: sage
     name: Circulation Shield
-    description: "Wrap a hero in circling water that absorbs the damage of blows."
+    description: "Shield a hero with circling water. The shield lasts until depleted or replaced, or until the hero falls."
     icon: icon_technique_circulation_shield
     visual: tidal_ward
     level: 1
     sp_cost: [8, 8, 8, 8]
     power: [20, 30, 40, 50]
-    duration_seconds: [6, 6, 6, 6]
     cooldown_seconds: 1
     target_cursor: cursor_circulation_shield
     page: {sources: [solstice_flow_automaton, solstice_cistern_eel, octopus]}

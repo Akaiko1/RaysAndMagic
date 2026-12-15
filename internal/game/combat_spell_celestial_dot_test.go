@@ -106,8 +106,11 @@ func TestCelestialArmorPeriodicPoolAndLethalOrdering(t *testing.T) {
 				tps := g.config.GetTPS()
 				// 100 max HP burns 3 a tick: budget 4 shields one hero and part of
 				// the next, 6 both.
+				// A burn is no blow: the shield only shows who fell.
+				shield := character.WardPool{Key: "circulation_shield", Absorb: 30}
 				for _, c := range g.party.Members[1:3] {
 					c.HitPoints, c.MaxHitPoints = 1, 100
+					c.RareClass.Ward = shield
 					c.ApplyBurn(tps)
 					c.RestoreDoTTickTimers(0, 0)
 				}
@@ -131,8 +134,12 @@ func TestCelestialArmorPeriodicPoolAndLethalOrdering(t *testing.T) {
 					if budget == 0 && i == 1 {
 						wantHP = 0 // The single Preservation charge saved the first hero.
 					}
-					if c.HitPoints != wantHP || c.HasCondition(character.ConditionUnconscious) != (wantHP == 0) {
-						t.Fatalf("hero %d: HP=%d conditions=%v, want HP=%d", i+1, c.HitPoints, c.Conditions, wantHP)
+					wantShield := character.WardPool{}
+					if wantHP == 1 {
+						wantShield = shield
+					}
+					if c.HitPoints != wantHP || c.HasCondition(character.ConditionUnconscious) != (wantHP == 0) || c.RareClass.Ward != wantShield {
+						t.Fatalf("hero %d: HP=%d conditions=%v shield %+v, want HP=%d shield %+v", i+1, c.HitPoints, c.Conditions, c.RareClass.Ward, wantHP, wantShield)
 					}
 				}
 				preservation := g.advancedBuff(config.MechanicPreservation)

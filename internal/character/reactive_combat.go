@@ -9,6 +9,9 @@ type ReactiveCombatState struct {
 	RepeatedHits   int    `json:"repeated_hits,omitempty"`
 }
 
+// ClearReactiveCombat ends the charge protection of a hero who falls: the
+// reactive charges and a Circulation Shield ward.
 func (c *MMCharacter) ClearReactiveCombat() {
 	c.ReactiveCombat = ReactiveCombatState{}
+	c.RareClass.Ward = WardPool{}
 }

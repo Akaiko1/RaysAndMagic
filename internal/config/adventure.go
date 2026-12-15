@@ -233,7 +233,7 @@ func (c *MapConfigs) ValidateAdventures() error {
 				if GlobalTechniques == nil {
 					return fmt.Errorf("map configs name techniques: load %s before validating them", TechniquesPath)
 				}
-				if d := Technique(s.AlternativeTechnique); d == nil || d.Kind != TechniqueFoldStep {
+				if TechniqueAs(s.AlternativeTechnique, TechniqueFoldStep) == nil {
 					return fail("schedule alternative_technique must name a fold_step technique")
 				}
 			}

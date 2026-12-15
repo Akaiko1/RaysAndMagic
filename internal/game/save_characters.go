@@ -191,6 +191,7 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	m.SpellState = cs.SpellState.Clone()
 	tps := config.GetTargetTPS()
 	m.RareClass.MigrateLegacyClocks(tps)
+	m.RareClass.DropOrphanPools()
 	m.SpellState.MigrateLegacyClocks(tps)
 	// Older saves kept the autocast budget as frames, in the spell or rare-class state.
 	m.AutocastCD = restoreClock(cs.AutocastCD, max(cs.AutocastFrames, m.SpellState.LegacyAutoFrames, m.RareClass.AutoFrames))
@@ -222,6 +223,15 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	m.ArmorMelt.Restore(cs.ArmorMelt)
 	m.ActionsRemaining = cs.ActionsRemaining
 	m.ActorID, m.ReactiveCombat, m.Clockwork = cs.ActorID, cs.ReactiveCombat, cs.Clockwork
+	// A fallen hero has 0 HP and no charge protection, whatever an older save
+	// kept; Eradicate owns the rest of an eradicated hero's state (a lesser
+	// fall or a burn beside it).
+	if m.HasCondition(character.ConditionEradicated) {
+		m.Eradicate()
+	} else if m.IsDown() {
+		m.HitPoints = 0
+		m.ClearReactiveCombat()
+	}
 	m.TBRoundActionFloor = cs.TBRoundActionFloor
 	if m.TBRoundActionFloor <= 0 && m.ActionsRemaining > 0 {
 		// Legacy saves predate the credited-floor field. Recover the floor

@@ -167,8 +167,8 @@ func (g *MMGame) canPrepareSpell(id string) bool {
 	return false
 }
 func (g *MMGame) canPrepareAdventureTechnique(key string) bool {
-	d := config.Technique(key)
-	if d == nil || d.Kind != config.TechniqueFoldStep || g.party == nil || g.partyRooted() {
+	d := config.TechniqueAs(key, config.TechniqueFoldStep)
+	if d == nil || g.party == nil || g.partyRooted() {
 		return false
 	}
 	for _, c := range g.party.Members {

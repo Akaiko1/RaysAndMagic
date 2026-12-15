@@ -132,18 +132,47 @@ func TestPerStatSpellBuff_AppliesOnlyAuthoredStats(t *testing.T) {
 	}
 }
 
-// Spending a stat point (irreversible) DOES grant the gained HP immediately.
+// Spending a stat point (irreversible) DOES grant the gained HP immediately,
+// to a hero still standing: a fallen one gains the maximum only and stays
+// down. SP grows the same for both.
 func TestStatPointSpend_GrantsGain(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	char := cs.game.party.Members[0]
-	char.HitPoints = char.MaxHitPoints / 2
-	hpBefore, maxBefore := char.HitPoints, char.MaxHitPoints
-	endurMult := cs.game.config.Characters.HitPoints.EnduranceMultiplier
+	for _, tc := range []struct {
+		name string
+		fall func(c *character.MMCharacter)
+	}{
+		{"standing", nil},
+		{"knocked out", func(c *character.MMCharacter) {
+			c.HitPoints = 0
+			c.AddCondition(character.ConditionUnconscious)
+		}},
+		{"eradicated", (*character.MMCharacter).Eradicate},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := newTestCombatSystemWithConfig(t)
+			char := cs.game.party.Members[0]
+			char.HitPoints = char.MaxHitPoints / 2
+			char.SpellPoints = 0
+			if tc.fall != nil {
+				tc.fall(char)
+			}
+			hpBefore, maxBefore, maxSPBefore := char.HitPoints, char.MaxHitPoints, char.MaxSpellPoints
+			endurMult := cs.game.config.Characters.HitPoints.EnduranceMultiplier
+			wantHP := hpBefore + endurMult
+			if tc.fall != nil {
+				wantHP = 0
+			}
 
-	char.Endurance++
-	char.RecalculateMaxStatsGrantingGain(cs.game.config)
-	if char.MaxHitPoints != maxBefore+endurMult || char.HitPoints != hpBefore+endurMult {
-		t.Errorf("spend +1 End: %d/%d, want %d/%d", char.HitPoints, char.MaxHitPoints, hpBefore+endurMult, maxBefore+endurMult)
+			char.Endurance++
+			char.Intellect++
+			char.RecalculateMaxStatsGrantingGain(cs.game.config)
+			if char.MaxHitPoints != maxBefore+endurMult || char.HitPoints != wantHP || char.IsDown() != (tc.fall != nil) {
+				t.Errorf("spend +1 End: %d/%d down %v, want %d/%d", char.HitPoints, char.MaxHitPoints, char.IsDown(), wantHP, maxBefore+endurMult)
+			}
+			// Intellect adds one SP to the maximum, and that one to current SP.
+			if char.MaxSpellPoints != maxSPBefore+1 || char.SpellPoints != 1 {
+				t.Errorf("spend +1 Int: SP %d/%d, want 1/%d", char.SpellPoints, char.MaxSpellPoints, maxSPBefore+1)
+			}
+		})
 	}
 }
 
