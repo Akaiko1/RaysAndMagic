@@ -936,7 +936,7 @@ graphics:
     # where a magenta rim shows on art that is not purple or pink; full despill
     # where magenta residue sits inside such art (specks in gaps and holes,
     # creases in dark fur, background trapped between tentacles). Redrawn art
-    # is re-checked against its class (last pass 2026-12-01): a family whose new
+    # is re-checked against its class (last pass 2026-12-15): a family whose new
     # art is purple leaves the lists, one that no longer changes a pixel too,
     # and so does one whose own rim colour the despill greys while the default
     # mode leaves no key residue to remove.
@@ -1066,6 +1066,7 @@ graphics:
       - grandfather_clock
       - hobbit_archer_attacking_r
       - isis
+      - jellyfish
       - kappa
       - karasu_tengu
       - kasa_obake
@@ -1075,6 +1076,7 @@ graphics:
       - minotaur
       - ningyo
       - octopus
+      - orc
       - possessed_tome
       - puma
       - rainbow_salmon_leaping_r
@@ -1083,21 +1085,16 @@ graphics:
       - revenant
       - ring_tailed_lemur
       - ronin_marksman
-      - solstice_anchor_automaton
       - solstice_aureth
       - solstice_cinder_hound
       - solstice_cistern_eel
       - solstice_dusk_moth
       - solstice_ember_elemental
-      - solstice_flow_automaton
       - solstice_gale_elemental
       - solstice_jade_elemental
       - solstice_kiln_automaton
       - solstice_neressa
       - solstice_rain_serpent
-      - solstice_rootbound_sentinel
-      - solstice_shardback_burrower
-      - solstice_storm_kite
       - solstice_sunscarab
       - solstice_talura
       - solstice_tide_elemental
@@ -1119,7 +1116,6 @@ graphics:
       - elf_swordsman
       - forest_orc
       - golden_thief_bug
-      - jellyfish
       - jungle_goblin
       - masked_huntress
       - masked_serpent_dancer
@@ -1128,7 +1124,6 @@ graphics:
       - deathbound_mummy
       - ocelot
       - old_samurai
-      - orc
       - orc_warlord
       - pixie
       - skeleton
