@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"ugataima/internal/character"
 	"ugataima/internal/items"
@@ -16,12 +17,24 @@ func TestSolsticeConnectionPlayable(t *testing.T) {
 	t.Chdir("../..")
 	storage.SetDataRootForTesting(t.TempDir())
 	t.Cleanup(func() { storage.SetDataRootForTesting("") })
+	// The crossing reads the vestibule alone, a separate map in both world
+	// modes, so every method crosses in both turn modes in the split world.
+	// Save, turn-in and the entry gate run on one cell per gate branch (spell,
+	// technique, carried device) in each world mode; the Jump caster is a
+	// Knight, so Fold cannot pass the gate for a lost spell. One boot per world
+	// mode: each cell first loads the boot's own save, as a fresh session.
 	for _, stitched := range []bool{false, true} {
+		g, wm, cfg := bootOpenWorldGame(t, stitched)
+		loadBenchContent(t)
+		restart := sessionStart(t, g, wm)
 		for _, tb := range []bool{false, true} {
 			for _, method := range []string{"jump", "device", "fold0", "fold1", "fold2", "fold3", "return"} {
+				full := (method == "jump" && !tb) || (method == "fold0" && tb) || (method == "device" && tb)
+				if stitched && !full {
+					continue
+				}
 				t.Run(fmt.Sprintf("stitched=%v/TB=%v/%s", stitched, tb, method), func(t *testing.T) {
-					g, wm, cfg := bootOpenWorldGame(t, stitched)
-					loadBenchContent(t)
+					restart(t)
 					if err := g.transitionToMap(mapTransition{mapKey: "solstice_vestibule", arrival: mapArrivalEntrance}); err != nil {
 						t.Fatal(err)
 					}
@@ -45,6 +58,7 @@ func TestSolsticeConnectionPlayable(t *testing.T) {
 						t.Errorf("indoor position localized to %s (%v,%v)", key, lx, ly)
 					}
 					if method == "jump" {
+						c.Class = character.ClassKnight
 						c.LearnSpell("jump")
 						def, _ := spells.GetSpellDefinitionByID("jump")
 						if g.combat.tryCastJump(def, c) != castCommitted {
@@ -70,6 +84,9 @@ func TestSolsticeConnectionPlayable(t *testing.T) {
 					q := g.questManager.GetQuest("solstice_connection")
 					if q.CurrentCount != 1 {
 						t.Fatalf("crossing not credited: %+v", q.Activity)
+					}
+					if !full {
+						return
 					}
 					save := g.buildSave(wm)
 					if err := g.applySave(wm, &save); err != nil {
@@ -136,13 +153,19 @@ func TestSolsticeCrossingRejectsInvalidMoves(t *testing.T) {
 	t.Chdir("../..")
 	storage.SetDataRootForTesting(t.TempDir())
 	t.Cleanup(func() { storage.SetDataRootForTesting("") })
+	// One boot: each cell first loads the boot's own save, as a fresh session.
+	// A load keeps the loaded maps, so the wall cells put their row back.
+	g, wm, cfg := bootOpenWorldGame(t, true)
+	loadBenchContent(t)
+	restart := sessionStart(t, g, wm)
 	for _, state := range []string{"not accepted", "walk", "wrong corridor", "wall", "blocked landing", "rooted", "no SP"} {
 		t.Run(state, func(t *testing.T) {
-			g, wm, cfg := bootOpenWorldGame(t, true)
-			loadBenchContent(t)
+			restart(t)
 			if err := g.transitionToMap(mapTransition{mapKey: "solstice_vestibule", arrival: mapArrivalEntrance}); err != nil {
 				t.Fatal(err)
 			}
+			vestibule, row := g.world, slices.Clone(g.world.Tiles[7])
+			t.Cleanup(func() { copy(vestibule.Tiles[7], row) })
 			c := character.CreateCharacter("Pilgrim", character.ClassWayfarer, cfg)
 			c.Level = 20
 			c.SpellPoints = 100
@@ -203,10 +226,13 @@ func TestSolsticeTraversalGateEligibility(t *testing.T) {
 	t.Chdir("../..")
 	storage.SetDataRootForTesting(t.TempDir())
 	t.Cleanup(func() { storage.SetDataRootForTesting("") })
+	// One boot: each cell first loads the boot's own save, as a fresh session.
+	g, wm, cfg := bootOpenWorldGame(t, true)
+	loadBenchContent(t)
+	restart := sessionStart(t, g, wm)
 	for _, state := range []string{"Pilgrim", "Jump only", "unclaimed", "no skill", "wrong class", "low level", "unconscious", "rooted", "no SP", "shared device", "other owner device", "reserve device", "unconfigured device", "device rooted"} {
 		t.Run(state, func(t *testing.T) {
-			g, _, cfg := bootOpenWorldGame(t, true)
-			loadBenchContent(t)
+			restart(t)
 			if err := g.transitionToMap(mapTransition{mapKey: "solstice_vestibule", arrival: mapArrivalEntrance}); err != nil {
 				t.Fatal(err)
 			}

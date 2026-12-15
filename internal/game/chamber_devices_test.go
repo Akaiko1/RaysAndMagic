@@ -13,11 +13,15 @@ func TestChamberDevicesPlayable(t *testing.T) {
 	storage.SetDataRootForTesting(t.TempDir())
 	t.Cleanup(func() { storage.SetDataRootForTesting("") })
 	for _, stitched := range []bool{false, true} {
+		// One boot per world mode: each cell first loads the boot's own save,
+		// as a fresh session.
+		g, wm, cfg := bootOpenWorldGame(t, stitched)
+		loadBenchContent(t)
+		restart := sessionStart(t, g, wm)
 		for _, tb := range []bool{false, true} {
 			for _, element := range []string{"fire", "water", "earth", "air"} {
 				t.Run(fmt.Sprintf("%s/stitched=%v/TB=%v", element, stitched, tb), func(t *testing.T) {
-					g, wm, cfg := bootOpenWorldGame(t, stitched)
-					loadBenchContent(t)
+					restart(t)
 					key := "solstice_" + element
 					if err := g.transitionToMap(mapTransition{mapKey: key, arrival: mapArrivalEntrance}); err != nil {
 						t.Fatal(err)
@@ -88,11 +92,13 @@ func TestChamberDevicesPlayable(t *testing.T) {
 						operate("return_sluice", "adventure_control")
 						// A current cannot land on occupied or blocked tiles.
 						e := a.Effect("cistern_current")
+						// A load does not revert raw tile writes: restore even on failure.
 						dx, dy := e.Destination[0], e.Destination[1]
-						old := g.world.Tiles[dy][dx]
-						g.world.Tiles[dy][dx] = g.world.Tiles[0][0]
+						w, old := g.world, g.world.Tiles[dy][dx]
+						t.Cleanup(func() { w.Tiles[dy][dx] = old })
+						w.Tiles[dy][dx] = w.Tiles[0][0]
 						transfer("cistern_current", false)
-						g.world.Tiles[dy][dx] = old
+						w.Tiles[dy][dx] = old
 						transfer("cistern_current", true)
 						if dx != 4 || dy != 5 {
 							t.Fatal("return current no longer reaches entrance")

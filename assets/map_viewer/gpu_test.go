@@ -5,13 +5,17 @@ import (
 	"testing"
 
 	"ugataima/internal/config"
+	"ugataima/internal/strictyaml"
+	"ugataima/internal/testutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Opt into the same live GPU test mode as the game package. Ordinary editor
 // tests still run without a window; pixel ownership checks require this loop.
+// Checked strict YAML decodes into fresh targets are parsed once.
 func TestMain(m *testing.M) {
+	strictyaml.DecodeCache = testutil.NewDecodeCache()
 	config.MustLoadStatuses("../../assets/statuses.yaml")
 	// Map configs validate adventure techniques against this catalog.
 	if err := config.LoadTechniques("../../assets/techniques.yaml"); err != nil {

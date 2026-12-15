@@ -5,6 +5,46 @@ import (
 	"testing"
 )
 
+func TestMonsterIdleConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ms, order []int
+		valid     bool
+	}{
+		{"natural order", []int{140, 100, 230, 120}, nil, true},
+		{"return", []int{140, 100, 230, 120, 140}, []int{1, 2, 3, 4, 1}, true},
+		{"empty", nil, nil, false},
+		{"bad time", []int{0, 100, 230, 120}, nil, false},
+		{"missing duration", []int{140, 100, 230}, []int{1, 2, 3, 4}, false},
+		{"missing cell", []int{140, 100, 230, 120}, []int{1, 2, 3, 1}, false},
+		{"out of bounds", []int{140, 100, 230, 120}, []int{1, 2, 3, 5}, false},
+	} {
+		a := &IdleAnimation{FrameMS: tc.ms, Order: tc.order}
+		cfg := &MonsterYAMLConfig{Monsters: map[string]MonsterDefinition{
+			"actor": {SizeClass: "person", TBIdle: a},
+		}}
+		err := validateMonsterConfiguration(cfg)
+		if (err == nil) != tc.valid || (err != nil && !strings.Contains(err.Error(), "tb_idle")) {
+			t.Errorf("%s: want valid=%t, got %v", tc.name, tc.valid, err)
+		}
+	}
+	// A resting gesture never plays beside another resting presentation or on
+	// an actor that is inert for its whole life.
+	for name, def := range map[string]MonsterDefinition{
+		"continuous idle": {AnimateWhenIdle: true},
+		"ambient":         {Disposition: DispositionWildlife, Biomes: []string{"forest"}},
+		"arboreal":        {Arboreal: &ArborealConfig{}},
+		"inert":           {Inert: true},
+		"ward idol":       {WarlordIdol: true},
+	} {
+		def.SizeClass, def.TBIdle = "person", &IdleAnimation{FrameMS: []int{100, 100, 100, 100}}
+		err := validateMonsterConfiguration(&MonsterYAMLConfig{Monsters: map[string]MonsterDefinition{"actor": def}})
+		if err == nil || !strings.Contains(err.Error(), "tb_idle conflicts") {
+			t.Errorf("%s: tb_idle accepted: %v", name, err)
+		}
+	}
+}
+
 func TestMonsterSizeClassResolves(t *testing.T) {
 	SetSizeClassHeights(map[string]float64{"person": 0.8, "huge": 1.3})
 	def := MonsterDefinition{SizeClass: "huge"}

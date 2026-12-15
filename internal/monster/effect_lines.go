@@ -18,7 +18,7 @@ type EffectLine struct {
 // inert encounter props. Temporary control or boss phases do not change a
 // catalog's description of the actor's available attacks.
 func (d MonsterDefinition) HasAttackStats() bool {
-	return !d.WarlordIdol && !d.Inert && d.Disposition != DispositionCaravan && d.Disposition != DispositionFish
+	return !d.IsPermanentSetPiece() && d.Disposition != DispositionCaravan && d.Disposition != DispositionFish
 }
 
 // CombatEffectLines is the single formatter for a monster's combat rows
@@ -87,7 +87,7 @@ func (d MonsterDefinition) AttackLines(contexts ...CombatEffectContext) []Effect
 	profile := d.MeleeProfile(ctx.ElementalAttack, ctx.ElementalSchool)
 	if profile.School != "" {
 		addSchool(profile.School, "Melee: Physical")
-		if profile.ElementalAttack.Chance > 0 && d.Disposition == "" {
+		if profile.ElementalAttack.Chance > 0 && !d.IsAmbient() {
 			element := profile.ElementalSchool
 			if element == "" {
 				element = "biome-dependent"

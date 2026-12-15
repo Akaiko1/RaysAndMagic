@@ -110,7 +110,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 									g.world.Monsters = []*monster.Monster3D{m}
 								case "impassable":
 									g.world.Tiles[ty][tx] = chasm
-									r.floorColorCache[[2]int{tx, ty}] = color.RGBA{100, 100, 100, 255}
+									r.floorColorCache[ty*r.floorColorWidth+tx] = color.RGBA{100, 100, 100, 255}
 								case "spawn":
 									g.world.StartX, g.world.StartY = tx, ty
 								}

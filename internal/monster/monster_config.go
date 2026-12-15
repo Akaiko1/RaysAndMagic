@@ -46,6 +46,8 @@ type MonsterDefinition struct {
 	Biomes       []string `yaml:"biomes,omitempty"`
 	// AnimateWhenIdle loops the walking sheet at rest, independently of speed.
 	AnimateWhenIdle bool `yaml:"animate_when_idle,omitempty"`
+	// TBIdle plays a separate, intermittent gesture only between TB actions.
+	TBIdle *IdleAnimation `yaml:"tb_idle,omitempty"`
 	// SizeClass (small/medium/person/large/huge) picks the sprite height from
 	// config graphics.size_classes and the collision body from world.monster_bodies.
 	SizeClass string `yaml:"size_class"`
@@ -122,6 +124,40 @@ type MonsterYAMLConfig struct {
 	Monsters map[string]MonsterDefinition `yaml:"monsters"`
 }
 
+const IdleFrameCount = 4
+
+// IdleAnimation lists milliseconds per step. Order uses one-based cell
+// numbers so an artist can revisit an in-between on the way back to rest.
+type IdleAnimation struct {
+	FrameMS []int `yaml:"frame_ms"`
+	Order   []int `yaml:"order,omitempty"`
+}
+
+func (a *IdleAnimation) validate() error {
+	if a.Order == nil {
+		for frame := 1; frame <= IdleFrameCount; frame++ {
+			a.Order = append(a.Order, frame)
+		}
+	}
+	if len(a.FrameMS) != len(a.Order) {
+		return fmt.Errorf("frame_ms needs one duration per step in order")
+	}
+	var seen [IdleFrameCount]bool
+	for i, frame := range a.Order {
+		if frame < 1 || frame > len(seen) {
+			return fmt.Errorf("order[%d] must be in 1..%d", i, len(seen))
+		}
+		seen[frame-1] = true
+		if ms := a.FrameMS[i]; ms < 1 || ms > 5000 {
+			return fmt.Errorf("frame_ms[%d] must be in 1..5000 milliseconds", i)
+		}
+	}
+	if slices.Contains(seen[:], false) {
+		return fmt.Errorf("order must visit every idle frame")
+	}
+	return nil
+}
+
 // StandeeCoreSilhouetteEdge is the one non-default standee_core value.
 const StandeeCoreSilhouetteEdge = "silhouette_edge"
 
@@ -161,6 +197,14 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		}
 		if reflection := monster.GoldReflection; !(0 <= reflection && reflection <= 1) {
 			conflicts = append(conflicts, fmt.Sprintf("monster %q: gold_reflection must be between 0 and 1", key))
+		}
+		if monster.TBIdle != nil {
+			if monster.AnimateWhenIdle || monster.IsAmbient() || monster.Arboreal != nil || monster.IsPermanentSetPiece() {
+				conflicts = append(conflicts, fmt.Sprintf("monster %q: tb_idle conflicts with continuous idle, ambient or inert presentation", key))
+			}
+			if err := monster.TBIdle.validate(); err != nil {
+				conflicts = append(conflicts, fmt.Sprintf("monster %q: tb_idle: %v", key, err))
+			}
 		}
 		if monster.Arboreal != nil {
 			if err := monster.Arboreal.validate(); err != nil {
@@ -549,6 +593,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.AttackRadius = def.AttackRadius * tileSize
 	m.Speed = def.Speed
 	m.AnimateWhenIdle = def.AnimateWhenIdle
+	m.TBIdle = def.TBIdle
 
 	// Gold comes from the monster's loot table, rolled once at spawn.
 	m.Gold = 0

@@ -69,16 +69,19 @@ type Renderer struct {
 	worldBadgeImages   map[worldBadgeKey]*ebiten.Image
 	floorPreparation   *floorPreparation
 
-	rangedPoser              rangedPoser
-	rangedSunFlame           rangedSunFlameRenderer
-	rangedMaterialOpts       ebiten.DrawTrianglesShaderOptions
-	rangedMaterialTime       [1]float32
-	rangedDepthStage         [1]float32
-	rangedDepthLayers        [2]*ebiten.Image
-	game                     *MMGame
-	floorColorCache          map[[2]int]color.RGBA // Now world-level, static after init
-	whiteImg                 *ebiten.Image         // 1x1 white image for untextured polygons
-	renderedSpritesThisFrame map[[2]int]bool       // Track which environment sprites have been rendered this frame
+	rangedPoser        rangedPoser
+	rangedSunFlame     rangedSunFlameRenderer
+	rangedMaterialOpts ebiten.DrawTrianglesShaderOptions
+	rangedMaterialTime [1]float32
+	rangedDepthStage   [1]float32
+	rangedDepthLayers  [2]*ebiten.Image
+	game               *MMGame
+	// floorColorCache is each tile's floor colour, row-major over the world it
+	// was built for (floorColorWidth wide); read it through floorColorAt.
+	floorColorCache          []color.RGBA
+	floorColorWidth          int
+	whiteImg                 *ebiten.Image   // 1x1 white image for untextured polygons
+	renderedSpritesThisFrame map[[2]int]bool // Track which environment sprites have been rendered this frame
 	// GPU floor rendering - a Kage shader replaces the per-pixel CPU loop.
 	// floorColorMap is a worldWxworldH RGBA8 image with base tile colors.
 	// floorTextureIndexMap stores base/shore atlas indices and a transition profile.
@@ -378,7 +381,6 @@ func NewRenderer(game *MMGame) *Renderer {
 		processedSpriteCache:     make(map[processedSpriteKey]*ebiten.Image),
 		nightMotes:               make([]nightMote, 0, game.config.Graphics.NightMotes.MaxActive),
 	}
-	r.floorColorCache = make(map[[2]int]color.RGBA)
 	r.precomputeFloorColorCache()
 	// Create a 1x1 white image for DrawTriangles
 	r.whiteImg = ebiten.NewImage(1, 1)
@@ -925,6 +927,16 @@ func (r *Renderer) applyTreeDepthShading(brightness, distance float64) float64 {
 	return brightness
 }
 
+// floorColorAt is a tile's precomputed floor colour; zero off the cached world
+// or before the first build.
+func (r *Renderer) floorColorAt(x, y int) color.RGBA {
+	w := r.floorColorWidth
+	if x < 0 || y < 0 || x >= w || y*w+x >= len(r.floorColorCache) {
+		return color.RGBA{}
+	}
+	return r.floorColorCache[y*w+x]
+}
+
 // precomputeFloorColorCache precalculates the floor color for every tile in the world
 func (r *Renderer) precomputeFloorColorCache() {
 	r.combatAura.valid = false
@@ -955,29 +967,19 @@ func (r *Renderer) precomputeFloorColorCache() {
 		}
 		return defaultMapFloor
 	}
-	defaultDarkGreen := color.RGBA{20, 90, 20, 255} // Keep dark green for tree effects
-	cache := make(map[[2]int]color.RGBA)
+	w := r.game.GetCurrentWorld()
+	worldWidth, worldHeight := w.Width, w.Height
+	cache := make([]color.RGBA, worldWidth*worldHeight)
 
-	// Estimate world bounds
-	worldWidth, worldHeight := r.game.GetCurrentWorld().Width, r.game.GetCurrentWorld().Height
-
-	// Precompute all tiles that affect nearby floor colors
-	tilesWithFloorEffect := make(map[[2]int]world.TileType3D)
-	for tileY := 0; tileY < worldHeight; tileY++ {
-		for tileX := 0; tileX < worldWidth; tileX++ {
-			checkX := float64(tileX)*float64(r.game.config.GetTileSize()) + float64(r.game.config.GetTileSize())/2
-			checkY := float64(tileY)*float64(r.game.config.GetTileSize()) + float64(r.game.config.GetTileSize())/2
-			t := r.game.GetCurrentWorld().GetTileAt(checkX, checkY)
-
-			// Check if this tile affects nearby floor colors
-			hasEffect := false
-			if world.GlobalTileManager != nil {
-				hasEffect = world.GlobalTileManager.HasFloorNearColor(t)
-			}
-			// Note: If tile manager not available, no tiles affect floor color
-
-			if hasEffect {
-				tilesWithFloorEffect[[2]int{tileX, tileY}] = t
+	// The colour each tile casts on the floor around it; zero alpha = none.
+	// Without a tile manager no tile casts one.
+	nearColor := make([]color.RGBA, worldWidth*worldHeight)
+	if tm := world.GlobalTileManager; tm != nil {
+		for tileY := 0; tileY < worldHeight; tileY++ {
+			for tileX := 0; tileX < worldWidth; tileX++ {
+				if rgb, ok := tm.FloorNearColor(w.GetTileAtGrid(tileX, tileY)); ok {
+					nearColor[tileY*worldWidth+tileX] = color.RGBA{uint8(rgb[0]), uint8(rgb[1]), uint8(rgb[2]), 255}
+				}
 			}
 		}
 	}
@@ -986,10 +988,7 @@ func (r *Renderer) precomputeFloorColorCache() {
 	var teleporterTiles []teleporterTileFx
 	for tileY := 0; tileY < worldHeight; tileY++ {
 		for tileX := 0; tileX < worldWidth; tileX++ {
-			// Get base floor color for this tile
-			checkX := float64(tileX)*float64(r.game.config.GetTileSize()) + float64(r.game.config.GetTileSize())/2
-			checkY := float64(tileY)*float64(r.game.config.GetTileSize()) + float64(r.game.config.GetTileSize())/2
-			currentTile := r.game.GetCurrentWorld().GetTileAt(checkX, checkY)
+			currentTile := w.GetTileAtGrid(tileX, tileY)
 
 			baseColor := defaultFloorAt(tileX, tileY)
 			var tileData *config.TileData
@@ -1017,22 +1016,12 @@ func (r *Renderer) precomputeFloorColorCache() {
 			}
 			// For TileEmpty, keep using defaultMapFloor (map-specific color).
 
-			// Check if any nearby tiles affect this floor color
-			nearSpecialTile := false
+			// The first neighbour (row by row) that casts a floor colour.
 			var nearTileColor color.RGBA
-			for dy := -1; dy <= 1 && !nearSpecialTile; dy++ {
-				for dx := -1; dx <= 1 && !nearSpecialTile; dx++ {
-					if neighborTile, ok := tilesWithFloorEffect[[2]int{tileX + dx, tileY + dy}]; ok {
-						nearSpecialTile = true
-						if world.GlobalTileManager != nil {
-							if colorConfig := world.GlobalTileManager.GetFloorNearColor(neighborTile); colorConfig != [3]int{0, 0, 0} {
-								nearTileColor = color.RGBA{uint8(colorConfig[0]), uint8(colorConfig[1]), uint8(colorConfig[2]), 255}
-							} else {
-								nearTileColor = defaultDarkGreen
-							}
-						} else {
-							nearTileColor = defaultDarkGreen
-						}
+			for ny := tileY - 1; ny <= tileY+1 && nearTileColor.A == 0; ny++ {
+				for nx := tileX - 1; nx <= tileX+1 && nearTileColor.A == 0; nx++ {
+					if nx >= 0 && nx < worldWidth && ny >= 0 && ny < worldHeight {
+						nearTileColor = nearColor[ny*worldWidth+nx]
 					}
 				}
 			}
@@ -1040,10 +1029,10 @@ func (r *Renderer) precomputeFloorColorCache() {
 			clr := baseColor
 			// Apply nearby tile effect to empty '.' tiles and explicit marker tiles.
 			// Generic objects inherit the real surrounding floor without its tint.
-			if nearSpecialTile && (currentTile == world.TileEmpty || markerInherit) {
+			if nearTileColor.A != 0 && (currentTile == world.TileEmpty || markerInherit) {
 				clr = nearTileColor
 			}
-			cache[[2]int{tileX, tileY}] = clr
+			cache[tileY*worldWidth+tileX] = clr
 		}
 	}
 
@@ -1053,7 +1042,7 @@ func (r *Renderer) precomputeFloorColorCache() {
 	// tiles found during this per-map scan so the glow pass doesn't rescan.
 	r.teleporterTiles = teleporterTiles
 
-	r.floorColorCache = cache
+	r.floorColorCache, r.floorColorWidth = cache, worldWidth
 	// The asynchronous atlas commit publishes material maps with its matching
 	// group indices. Building against the previous atlas here is wasted work.
 	if r.floorPreparation == nil {
@@ -3006,14 +2995,26 @@ func (r *Renderer) attackAnimFrameImage(anim *graphics.SpriteAnimation, mon *mon
 }
 
 // monsterAnimFrameImage plays actual movement as an RT loop or one TB step.
-// At rest, only explicitly opted-in creatures loop; movement and attack timing
-// remain independent of that presentation policy.
+// A full step takes priority over either kind of resting animation.
 func (r *Renderer) monsterAnimFrameImage(anim *graphics.SpriteAnimation, mon *monster.Monster3D) *ebiten.Image {
 	elapsed, moving := r.monsterWalkElapsed(mon)
 	period := int64(r.monsterWalkTicksPerFrame())
 	frame := elapsed / period
 	if moving && (!r.game.turnBasedMode || frame < int64(len(anim.Frames))) {
 		return anim.Frames[int(frame%int64(len(anim.Frames)))]
+	}
+	if mon.TBIdle != nil && r.game.turnBasedMode {
+		rest := r.game.monsterGlides[mon]
+		waited := r.game.frameCount - rest.restSince
+		if moving {
+			// A TB step may finish after the positional slide.
+			waited = min(waited, elapsed-period*int64(len(anim.Frames)))
+		}
+		if rest.seen == r.game.frameCount && r.game.monsterAtRest(mon) {
+			if idle := r.monsterIdleFrame(mon, anim, waited); idle != nil {
+				return idle
+			}
+		}
 	}
 	// An attack without its own sheet still holds the first walking frame.
 	// Fish and scripted set pieces retain their separate presentation rules;
@@ -4478,6 +4479,8 @@ func (r *Renderer) drawMonsterBurnFlames(screen *ebiten.Image, s UnifiedSpriteRe
 // shipped rate.
 const fxSaltSeconds = 1.0 / config.DefaultTPS
 
+const monsterFXSaltRange = 4096
+
 // monsterFXSalt derives a stable per-monster hash salt from its ID, so status
 // animations run out of step from one monster to the next.
 func monsterFXSalt(id string) int {
@@ -4488,7 +4491,7 @@ func monsterFXSalt(id string) int {
 	if salt < 0 {
 		salt = -salt
 	}
-	return salt % 4096
+	return salt % monsterFXSaltRange
 }
 
 // stunStarRingGeometry places the stun ring above the monster's head. A
@@ -4804,14 +4807,14 @@ func (r *Renderer) animationFrames(sprite *ebiten.Image) []*ebiten.Image {
 	if r.animFrameCache == nil {
 		r.animFrameCache = make(map[*ebiten.Image][]*ebiten.Image)
 	}
-	if h <= 0 || w != h*SpriteSheetFrameCount {
+	if !graphics.IsSpriteSheet(w, h) {
 		frames := []*ebiten.Image{sprite}
 		r.animFrameCache[sprite] = frames
 		r.indexAnimationViews(sprite, frames)
 		return frames
 	}
 
-	frames := make([]*ebiten.Image, SpriteSheetFrameCount)
+	frames := make([]*ebiten.Image, graphics.SpriteSheetFrameCount)
 	for i := range frames {
 		rect := image.Rect(
 			bounds.Min.X+i*h, bounds.Min.Y,
@@ -4825,10 +4828,9 @@ func (r *Renderer) animationFrames(sprite *ebiten.Image) []*ebiten.Image {
 }
 
 // selectAnimatedSpriteFrame picks an animation frame from a horizontal sprite
-// sheet. If the sprite's width equals frameHeight x SpriteSheetFrameCount, the
-// sheet is treated as animated and the frame is selected by frameCount; the
-// returned image is a cached SubImage and the returned width/height are the
-// per-frame dimensions. Otherwise the sprite is returned unchanged.
+// sheet (graphics.IsSpriteSheet) by frameCount; the returned image is a cached
+// SubImage and the returned width/height are the per-frame dimensions. Any
+// other sprite is returned unchanged.
 func (r *Renderer) selectAnimatedSpriteFrame(sprite *ebiten.Image, frameCount int64) (*ebiten.Image, int, int) {
 	return r.selectAnimatedSpriteFrameWithStride(sprite, frameCount, r.game.framesForSeconds(SpriteFrameSeconds))
 }
@@ -4844,13 +4846,13 @@ func (r *Renderer) selectNPCIdleSpriteFrame(sprite *ebiten.Image, frameCount int
 func (r *Renderer) selectAnimatedSpriteFrameWithStride(sprite *ebiten.Image, frameCount int64, stride int) (*ebiten.Image, int, int) {
 	bounds := sprite.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
-	if h <= 0 || w != h*SpriteSheetFrameCount {
+	if !graphics.IsSpriteSheet(w, h) {
 		return sprite, w, h
 	}
 	if stride < 1 {
 		stride = 1
 	}
-	frame := int((frameCount / int64(stride)) % SpriteSheetFrameCount)
+	frame := int((frameCount / int64(stride)) % graphics.SpriteSheetFrameCount)
 	return r.animationFrames(sprite)[frame], h, h
 }
 

@@ -227,7 +227,7 @@ func spriteDespillFamily(name string) string {
 		return name
 	}
 	switch stem[separator+1:] {
-	case "walking", "attacking", "dying", "climbing", "descending", "jumping", "perched", "leaping":
+	case "walking", "idle", "attacking", "dying", "climbing", "descending", "jumping", "perched", "leaping":
 		return stem[:separator]
 	}
 	return name
@@ -558,8 +558,14 @@ func (sm *SpriteManager) decodePreparedResourceAtPath(request SpriteResourceRequ
 	return sm.decodePreparedWithMask(request, spritePath, false)
 }
 
-// decodePreparedWithMask also prepares the hit mask when mask is set; world
-// actors (npc_mob) always get one. Bounds and mask share one alpha plane.
+// keepsAlphaMask reports whether a prepared sprite keeps its hit mask: when
+// requested, and always for world actors (npc_mob), which are pointer targets.
+func (sm *SpriteManager) keepsAlphaMask(indexedName string, requested bool) bool {
+	return requested || sm.spriteDirType[indexedName] == "npc_mob"
+}
+
+// decodePreparedWithMask also prepares the hit mask when keepsAlphaMask says
+// so. Bounds and mask share one alpha plane.
 func (sm *SpriteManager) decodePreparedWithMask(request SpriteResourceRequest, spritePath string, mask bool) PreparedSpriteResource {
 	prepared := PreparedSpriteResource{Request: request}
 	if spritePath == "" {
@@ -583,7 +589,7 @@ func (sm *SpriteManager) decodePreparedWithMask(request SpriteResourceRequest, s
 		prepared.visible = spriteVisibleFrameBoundsFromAlpha(alpha, w, h)
 		// World actors are pointer targets too. Prepare their mask with the
 		// source pixels so clicking a published frame never decodes on input.
-		if (mask || sm.spriteDirType[indexedName] == "npc_mob") && w > 0 && h > 0 {
+		if sm.keepsAlphaMask(indexedName, mask) && w > 0 && h > 0 {
 			prepared.alpha = &spriteAlphaMask{width: w, height: h, alpha: alpha}
 		}
 		if request.AnimationType != "" {
@@ -819,6 +825,18 @@ func rgbaFromImage(src image.Image) *image.RGBA {
 	return dst
 }
 
+// SpriteSheetFrameCount is the number of frames in a horizontal sprite sheet:
+// idle NPCs, animated scenery and the buff overlays.
+const SpriteSheetFrameCount = 4
+
+// IsSpriteSheet reports whether a width x height image is such a sheet
+// (width = height x SpriteSheetFrameCount, square frames side by side).
+func IsSpriteSheet(width, height int) bool {
+	return height > 0 && width == height*SpriteSheetFrameCount
+}
+
+// animationFrameRects splits a monster animation sheet: any count of square
+// frames side by side, or a 2x2 grid.
 func animationFrameRects(bounds image.Rectangle) []image.Rectangle {
 	frameWidth, frameHeight := bounds.Dx(), bounds.Dy()
 	if frameHeight <= 0 || frameWidth <= 0 {
@@ -1053,13 +1071,14 @@ func spriteVisibleFrameBoundsFromImage(img image.Image) spriteVisibleFrameBounds
 }
 
 // spriteVisibleFrameBoundsFromAlpha folds a width*height alpha plane into the
-// union of its frames' visible bounds (a width == 4*height sheet has 4 frames).
+// union of its frames' visible bounds (a sprite sheet, IsSpriteSheet, has
+// SpriteSheetFrameCount frames).
 func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int) spriteVisibleFrameBounds {
 	if width <= 0 || height <= 0 {
 		return spriteVisibleFrameBounds{}
 	}
 	frameWidth := width
-	if width == height*4 {
+	if IsSpriteSheet(width, height) {
 		frameWidth = height
 	}
 	const visibleAlphaThreshold = uint8(24)
@@ -1227,21 +1246,30 @@ func (sm *SpriteManager) AnimationFrameCount(name, animType string) int {
 		return count
 	}
 	sm.ensureIndex()
-	count := 0
-	if path := sm.spritePaths[name+"_"+animType]; path != "" {
-		if f, err := os.Open(path); err == nil {
-			metadata, _, err := image.DecodeConfig(f)
-			f.Close()
-			if err == nil {
-				count = len(animationFrameRects(image.Rect(0, 0, metadata.Width, metadata.Height)))
-			}
-		}
-	}
+	count := len(AnimationSheetFrames(sm.spritePaths[name+"_"+animType]))
 	if sm.animationFrameCounts == nil {
 		sm.animationFrameCounts = make(map[animationCacheKey]int)
 	}
 	sm.animationFrameCounts[key] = count
 	return count
+}
+
+// AnimationSheetFrames shares the loader's layout rule with catalog
+// validation, before a game or sprite manager exists.
+func AnimationSheetFrames(path string) []image.Rectangle {
+	if path == "" {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	metadata, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return nil
+	}
+	return animationFrameRects(image.Rect(0, 0, metadata.Width, metadata.Height))
 }
 
 func (sm *SpriteManager) GetAnimation(name, animType string) *SpriteAnimation {
@@ -1280,7 +1308,7 @@ func (sm *SpriteManager) EvictResource(name, animationType string) []*ebiten.Ima
 // loadSpriteIfExists attempts to load a sprite by basename from the index.
 func (sm *SpriteManager) loadSpriteIfExists(name string) {
 	sm.ensureIndex()
-	prepared := sm.decodePreparedResource(SpriteResourceRequest{Name: name})
+	prepared := sm.decodeStaticSprite(name)
 	images := sm.CommitPreparedResource(prepared)
 	if prepared.Found && sm.lazyResourceObserver != nil {
 		sm.lazyResourceObserver(prepared.Request, images)

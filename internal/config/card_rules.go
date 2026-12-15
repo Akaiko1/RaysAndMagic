@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"reflect"
 
 	uitext "ugataima/assets/text"
 )
@@ -12,7 +11,9 @@ import (
 type CardRule struct {
 	Fields   string // its YAML fields, for load errors
 	Strength func(*ItemDefinitionConfig) int
-	Copy     func(dst, src *ItemDefinitionConfig) // the rule's fields only
+	// Copy copies the rule's fields from src into dst (nothing when dst is
+	// nil) and reports whether src authors any of them.
+	Copy     func(dst, src *ItemDefinitionConfig) bool
 	Validate func(*ItemDefinitionConfig) bool
 	Lines    func(*ItemDefinitionConfig) []string
 }
@@ -21,9 +22,12 @@ var (
 	CardWildfire = CardRule{
 		Fields:   "card_wildfire_hp_pct, card_wildfire_radius_tiles, card_wildfire_burn_seconds, card_wildfire_school",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardWildfireHPPct },
-		Copy: func(dst, src *ItemDefinitionConfig) {
-			dst.CardWildfireHPPct, dst.CardWildfireRadiusTiles, dst.CardWildfireBurnSeconds, dst.CardWildfireSchool = src.CardWildfireHPPct, src.CardWildfireRadiusTiles, src.CardWildfireBurnSeconds, src.CardWildfireSchool
-		},
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardWildfireHPPct }),
+			ruleField(func(d *ItemDefinitionConfig) *float64 { return &d.CardWildfireRadiusTiles }),
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardWildfireBurnSeconds }),
+			ruleField(func(d *ItemDefinitionConfig) *string { return &d.CardWildfireSchool }),
+		),
 		Validate: func(d *ItemDefinitionConfig) bool {
 			return validPercent(d.CardWildfireHPPct) && positive(d.CardWildfireRadiusTiles) && validDamageSchool(d.CardWildfireSchool) &&
 				ValidateEffectSeconds("card_wildfire_burn_seconds", d.CardWildfireBurnSeconds) == nil
@@ -35,9 +39,10 @@ var (
 	CardOverflow = CardRule{
 		Fields:   "card_overflow_pct, card_overflow_cap_pct",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardOverflowPct },
-		Copy: func(dst, src *ItemDefinitionConfig) {
-			dst.CardOverflowPct, dst.CardOverflowCapPct = src.CardOverflowPct, src.CardOverflowCapPct
-		},
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardOverflowPct }),
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardOverflowCapPct }),
+		),
 		Validate: func(d *ItemDefinitionConfig) bool {
 			return validPercent(d.CardOverflowPct) && validPercent(d.CardOverflowCapPct)
 		},
@@ -48,9 +53,10 @@ var (
 	CardCrumbling = CardRule{
 		Fields:   "card_crumble_armor, card_crumble_cap_pct",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardCrumbleArmor },
-		Copy: func(dst, src *ItemDefinitionConfig) {
-			dst.CardCrumbleArmor, dst.CardCrumbleCapPct = src.CardCrumbleArmor, src.CardCrumbleCapPct
-		},
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardCrumbleArmor }),
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardCrumbleCapPct }),
+		),
 		Validate: func(d *ItemDefinitionConfig) bool { return d.CardCrumbleArmor > 0 && validPercent(d.CardCrumbleCapPct) },
 		Lines: func(d *ItemDefinitionConfig) []string {
 			return []string{uitext.Text("item.card_crumbling", d.CardCrumbleArmor, d.CardCrumbleCapPct)}
@@ -59,9 +65,10 @@ var (
 	CardStormReversal = CardRule{
 		Fields:   "card_storm_reversal_pct, card_storm_reversal_school",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardStormReversalPct },
-		Copy: func(dst, src *ItemDefinitionConfig) {
-			dst.CardStormReversalPct, dst.CardStormReversalSchool = src.CardStormReversalPct, src.CardStormReversalSchool
-		},
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardStormReversalPct }),
+			ruleField(func(d *ItemDefinitionConfig) *string { return &d.CardStormReversalSchool }),
+		),
 		Validate: func(d *ItemDefinitionConfig) bool {
 			return validPercent(d.CardStormReversalPct) && validDamageSchool(d.CardStormReversalSchool)
 		},
@@ -72,9 +79,10 @@ var (
 	CardKnockoutDebt = CardRule{
 		Fields:   "card_knockout_debt_rounds, card_knockout_debt_uses",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardKnockoutDebtRounds },
-		Copy: func(dst, src *ItemDefinitionConfig) {
-			dst.CardKnockoutDebtRounds, dst.CardKnockoutDebtUses = src.CardKnockoutDebtRounds, src.CardKnockoutDebtUses
-		},
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardKnockoutDebtRounds }),
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardKnockoutDebtUses }),
+		),
 		Validate: func(d *ItemDefinitionConfig) bool {
 			return d.CardKnockoutDebtRounds >= 1 && d.CardKnockoutDebtRounds <= MaxDebtRounds && d.CardKnockoutDebtUses >= 1
 		},
@@ -89,7 +97,7 @@ var (
 	CardLowestHPGuard = CardRule{
 		Fields:   "card_lowest_hp_guard_pct",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardLowestHPGuardPct },
-		Copy:     func(dst, src *ItemDefinitionConfig) { dst.CardLowestHPGuardPct = src.CardLowestHPGuardPct },
+		Copy:     cardFields(ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardLowestHPGuardPct })),
 		Validate: func(d *ItemDefinitionConfig) bool { return d.CardLowestHPGuardPct >= 1 && d.CardLowestHPGuardPct <= 50 },
 		Lines: func(d *ItemDefinitionConfig) []string {
 			return []string{uitext.Text("item.card_lowest_hp_guard", d.CardLowestHPGuardPct)}
@@ -98,9 +106,10 @@ var (
 	CardTinder = CardRule{
 		Fields:   "card_tinder_pct, card_tinder_cap_pct",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardTinderPct },
-		Copy: func(dst, src *ItemDefinitionConfig) {
-			dst.CardTinderPct, dst.CardTinderCapPct = src.CardTinderPct, src.CardTinderCapPct
-		},
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardTinderPct }),
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardTinderCapPct }),
+		),
 		Validate: func(d *ItemDefinitionConfig) bool {
 			return validPercent(d.CardTinderPct) && validPercent(d.CardTinderCapPct) && d.CardTinderCapPct%d.CardTinderPct == 0
 		},
@@ -111,7 +120,7 @@ var (
 	CardWakeUp = CardRule{
 		Fields:   "card_wake_up_hp_pct",
 		Strength: func(d *ItemDefinitionConfig) int { return d.CardWakeUpHPPct },
-		Copy:     func(dst, src *ItemDefinitionConfig) { dst.CardWakeUpHPPct = src.CardWakeUpHPPct },
+		Copy:     cardFields(ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardWakeUpHPPct })),
 		Validate: func(d *ItemDefinitionConfig) bool { return d.CardWakeUpHPPct >= 1 && d.CardWakeUpHPPct <= 99 },
 		Lines: func(d *ItemDefinitionConfig) []string {
 			return []string{uitext.Text("item.card_wake_up", d.CardWakeUpHPPct)}
@@ -122,10 +131,31 @@ var (
 )
 
 // authors reports whether d sets any field of the rule.
-func (r CardRule) authors(d *ItemDefinitionConfig) bool {
-	var probe ItemDefinitionConfig
-	r.Copy(&probe, d)
-	return !reflect.ValueOf(probe).IsZero()
+func (r CardRule) authors(d *ItemDefinitionConfig) bool { return r.Copy(nil, d) }
+
+// ruleField is one field of a card rule: it copies the field into dst when
+// dst is set and reports whether src sets it.
+func ruleField[T comparable](at func(*ItemDefinitionConfig) *T) func(dst, src *ItemDefinitionConfig) bool {
+	return func(dst, src *ItemDefinitionConfig) bool {
+		v := *at(src)
+		if dst != nil {
+			*at(dst) = v
+		}
+		var zero T
+		return v != zero
+	}
+}
+
+// cardFields is a rule's Copy over its fields. Every field is copied, also
+// after one is found set.
+func cardFields(fields ...func(dst, src *ItemDefinitionConfig) bool) func(dst, src *ItemDefinitionConfig) bool {
+	return func(dst, src *ItemDefinitionConfig) bool {
+		set := false
+		for _, field := range fields {
+			set = field(dst, src) || set
+		}
+		return set
+	}
 }
 
 // CardRuleLines are the non-stacking rules d authors, each with its

@@ -1261,6 +1261,9 @@ type GraphicsConfig struct {
 	// WalkablePropFade fades scenery the party walks through as it closes in.
 	WalkablePropFade WalkablePropFadeConfig `yaml:"walkable_prop_fade"`
 
+	// BuffFx times and places the buff-cast overlay.
+	BuffFx BuffFxRenderConfig `yaml:"buff_fx"`
+
 	// WallTorches styles the corner torches of maps with wall_torches.
 	WallTorches WallTorchRenderConfig `yaml:"wall_torches"`
 
@@ -1486,6 +1489,71 @@ func (c WalkablePropFadeConfig) Validate() error {
 	return nil
 }
 
+// BuffFxRenderConfig times and places the buff-cast overlay (buff_fx_sprite):
+// a sheet played once in the middle of the view. The fades are parts of the
+// first and the last frame, so the last frame always shows at full strength
+// before it fades.
+type BuffFxRenderConfig struct {
+	Seconds          float64 `yaml:"seconds"`
+	FirstFrameFadeIn float64 `yaml:"first_frame_fade_in"`
+	LastFrameFadeOut float64 `yaml:"last_frame_fade_out"`
+	HeightFraction   float64 `yaml:"height_fraction"`
+	CenterYFraction  float64 `yaml:"center_y_fraction"`
+}
+
+// BuffFxMaxSeconds caps the overlay, which covers the middle of the view.
+const BuffFxMaxSeconds = 5
+
+func (c BuffFxRenderConfig) Validate() error {
+	const key = "graphics.buff_fx."
+	switch {
+	case !(c.Seconds > 0 && c.Seconds <= BuffFxMaxSeconds):
+		return fmt.Errorf(key+"seconds: %v is outside (0, %d]", c.Seconds, BuffFxMaxSeconds)
+	case !(c.FirstFrameFadeIn >= 0 && c.FirstFrameFadeIn <= 1):
+		return fmt.Errorf(key+"first_frame_fade_in: %v is outside [0, 1]", c.FirstFrameFadeIn)
+	case !(c.LastFrameFadeOut >= 0 && c.LastFrameFadeOut < 1):
+		return fmt.Errorf(key+"last_frame_fade_out: %v is outside [0, 1): the last frame must show at full strength", c.LastFrameFadeOut)
+	case !(c.HeightFraction > 0 && c.HeightFraction <= 1):
+		return fmt.Errorf(key+"height_fraction: %v is outside (0, 1]", c.HeightFraction)
+	case !(c.CenterYFraction > 0 && c.CenterYFraction < 1):
+		return fmt.Errorf(key+"center_y_fraction: %v is outside (0, 1)", c.CenterYFraction)
+	}
+	return nil
+}
+
+// ValidateRun checks the run in ticks against the sheet: every frame needs a
+// tick, and the first frame one more, as its first tick can be fully faded.
+func (c BuffFxRenderConfig) ValidateRun(lifetime, frames int) error {
+	if lifetime <= frames {
+		return fmt.Errorf("graphics.buff_fx.seconds: %v gives %d ticks, want more than the %d frames of a buff sheet", c.Seconds, lifetime, frames)
+	}
+	return nil
+}
+
+// FrameAt is the frame shown at tick age of a run of lifetime ticks.
+func (c BuffFxRenderConfig) FrameAt(age, lifetime, frames int) int {
+	return min(age*frames/lifetime, frames-1)
+}
+
+// buffFxFrameStart is the first tick that FrameAt gives frame i.
+func buffFxFrameStart(i, lifetime, frames int) int {
+	return (i*lifetime + frames - 1) / frames
+}
+
+// Opacity at tick age of a run of lifetime ticks. The fades span parts of the
+// ticks the first and the last frame actually get, so the last frame's first
+// tick is at full strength whatever the rounding.
+func (c BuffFxRenderConfig) Opacity(age, lifetime, frames int) float64 {
+	alpha := 1.0
+	if fadeIn := c.FirstFrameFadeIn * float64(buffFxFrameStart(1, lifetime, frames)); fadeIn > 0 {
+		alpha = min(alpha, float64(age)/fadeIn)
+	}
+	if fadeOut := c.LastFrameFadeOut * float64(lifetime-buffFxFrameStart(frames-1, lifetime, frames)); fadeOut > 0 {
+		alpha = min(alpha, float64(lifetime-age)/fadeOut)
+	}
+	return max(alpha, 0)
+}
+
 // Opacity at a distance in tiles: 1 from FromTiles out, 0 at ToTiles and
 // closer, a smoothstep between.
 func (c WalkablePropFadeConfig) Opacity(distanceTiles float64) float64 {
@@ -1666,10 +1734,11 @@ func (c MonsterDeathRenderConfig) Validate() error {
 }
 
 type MonsterRenderConfig struct {
-	WalkFrameSeconds float64                  `yaml:"walk_frame_seconds"`
-	Death            MonsterDeathRenderConfig `yaml:"death"`
-	MinSpriteSize    int                      `yaml:"min_sprite_size"`
-	HoverHalo        HoverHaloConfig          `yaml:"hover_halo"`
+	WalkFrameSeconds   float64                  `yaml:"walk_frame_seconds"`
+	TBIdlePauseSeconds [2]float64               `yaml:"tb_idle_pause_seconds"`
+	Death              MonsterDeathRenderConfig `yaml:"death"`
+	MinSpriteSize      int                      `yaml:"min_sprite_size"`
+	HoverHalo          HoverHaloConfig          `yaml:"hover_halo"`
 }
 
 // HoverHaloConfig is the glowing rim around the monster, NPC or ground
@@ -2575,6 +2644,9 @@ func LoadConfig(filename string) (*Config, error) {
 	if seconds := config.Graphics.Monster.WalkFrameSeconds; !(seconds > 0 && seconds <= 5) {
 		return nil, fmt.Errorf("graphics.monster.walk_frame_seconds must be in (0, 5]")
 	}
+	if pause := config.Graphics.Monster.TBIdlePauseSeconds; !(0 < pause[0] && pause[0] <= pause[1] && pause[1] <= 60) {
+		return nil, fmt.Errorf("graphics.monster.tb_idle_pause_seconds must be [min, max] with 0 < min <= max <= 60")
+	}
 	if err := config.Graphics.Monster.Death.Validate(); err != nil {
 		return nil, err
 	}
@@ -2588,6 +2660,9 @@ func LoadConfig(filename string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := config.Graphics.WalkablePropFade.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.BuffFx.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := config.Graphics.WallTorches.Validate(); err != nil {

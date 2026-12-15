@@ -134,7 +134,7 @@ func (r *Renderer) prepareFloorMaps(w, h int) (colors, indices, shore *image.RGB
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			cell := y*w + x
-			c := r.floorColorCache[[2]int{x, y}]
+			c := r.floorColorAt(x, y)
 			colors.Pix[cell*4], colors.Pix[cell*4+1], colors.Pix[cell*4+2], colors.Pix[cell*4+3] = c.R, c.G, c.B, 255
 			tile := world.TileEmpty
 			if r.game.world != nil && x < r.game.world.Width && y < r.game.world.Height {

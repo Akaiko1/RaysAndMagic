@@ -57,7 +57,7 @@ func TestFloorPropagationRendering(t *testing.T) {
 			if tc.resolved {
 				rgb := tm.GetFloorColor(tc.source)
 				want := color.RGBA{uint8(rgb[0]), uint8(rgb[1]), uint8(rgb[2]), 255}
-				if got := r.floorColorCache[[2]int{9, 5}]; got != want {
+				if got := r.floorColorAt(9, 5); got != want {
 					t.Fatalf("3D floor color = %v, want %v", got, want)
 				}
 				want.A = 235

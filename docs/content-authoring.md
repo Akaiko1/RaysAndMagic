@@ -72,8 +72,14 @@ New detailed weapon/spell icons are 128x128; preserve existing 64x64 legacy
 icons. Generate item, weapon, spell, and trap artwork without a baked-in frame,
 on a uniform opaque black background, with the complete silhouette inside safe
 margins. The engine supplies the frame and its rarity or school tint. Register
-only unframed sources in [icon_frames.yaml](../assets/icon_frames.yaml), with
-basic, Asian, or boss provenance; do not add a runtime frame over a legacy rim.
+only unframed sources in [icon_frames.yaml](../assets/icon_frames.yaml).
+Use the `spell` style for spells and `trap` for traps. Each entry in
+`spell_corners.schools` or `trap_corners.traps` maps a school or trap key to
+`[x, y, side]` in source pixels. Give each key its own square containing a
+complete silver upper-left ornament on transparency. The engine reflects
+the ornament into the other corners and uses the spell school or trap
+element for its colour. Other icons use `basic`, `asian`, or `boss` by origin.
+Keep legacy icons with baked-in rims out of the frame catalog.
 Optimize PNG losslessly and verify decoded pixels are unchanged.
 
 Monster walking and attacking sheets each contain four square frames. Preserve

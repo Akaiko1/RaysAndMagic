@@ -687,6 +687,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.5
     sprite: "goblin"
+    tb_idle: {frame_ms: [180, 300, 200, 120]}
     letter: "g"
     size_class: medium
     resistances: {}
@@ -772,6 +773,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.2
     sprite: "skeleton"
+    tb_idle: {frame_ms: [160, 160, 170, 160]}
     letter: "k"
     size_class: person
     resistances:
@@ -794,6 +796,7 @@ monsters:
     attack_radius: 1
     speed: 1.0
     sprite: "mummy"
+    tb_idle: {frame_ms: [220, 270, 250, 200]}
     letter: "m"
     size_class: person
     biomes: ["pyramid"]
@@ -860,6 +863,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.3
     sprite: "troll"
+    tb_idle: {frame_ms: [240, 460, 270, 260]}
     letter: "l"
     size_class: huge
     resistances:
@@ -1021,6 +1025,7 @@ monsters:
     ranged_attack_range: 4
     speed: 3.75
     sprite: "elder_dragon"
+    tb_idle: {frame_ms: [240, 320, 220, 210]}
     flying: true
     size_class: huge
     resistances:
@@ -1050,6 +1055,7 @@ monsters:
     ranged_attack_range: 4
     speed: 3.75
     sprite: "elder_dragon_red"
+    tb_idle: {frame_ms: [240, 320, 220, 210]}
     flying: true
     size_class: huge
     resistances:
@@ -1077,6 +1083,7 @@ monsters:
     attack_radius: 2
     speed: 3.75
     sprite: "elder_dragon_green"
+    tb_idle: {frame_ms: [240, 320, 220, 210]}
     flying: true
     size_class: huge
     resistances:
@@ -1106,6 +1113,7 @@ monsters:
     ranged_attack_range: 5
     speed: 4.5
     sprite: "elder_dragon_gold"
+    tb_idle: {frame_ms: [240, 320, 220, 210]}
     flying: true
     size_class: huge
     resistances:
@@ -1128,6 +1136,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.4
     sprite: "forest_orc"
+    tb_idle: {frame_ms: [230, 170, 100, 130]}
     letter: "f"
     size_class: person
     resistances:
@@ -1216,6 +1225,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range, but large creature)
     speed: 0.8
     sprite: "treant"
+    tb_idle: {frame_ms: [270, 330, 240, 260]}
     letter: "t"
     size_class: huge
     resistances:
@@ -1242,6 +1252,7 @@ monsters:
     ranged_attack_range: 3
     speed: 3.0         # Very fast
     sprite: "pixie"
+    tb_idle: {frame_ms: [110, 100, 110, 120]}
     flying: true
     letter: "p"
     size_class: small
@@ -1268,6 +1279,7 @@ monsters:
     ranged_attack_range: 2
     speed: 2.6
     sprite: "desert_dervish"
+    tb_idle: {frame_ms: [230, 250, 120, 160]}
     letter: "q"
     biomes: ["desert"]
     size_class: person
@@ -1290,6 +1302,7 @@ monsters:
     ranged_attack_range: 2
     speed: 1.6
     sprite: "bandit"
+    tb_idle: {frame_ms: [160, 130, 250, 130, 160], order: [1, 2, 3, 4, 1]}
     letter: "n"       # Bandit
     size_class: person
     resistances: {}
@@ -1390,6 +1403,7 @@ monsters:
     attack_radius: 5
     speed: 1.6
     sprite: "elf_archer"
+    tb_idle: {frame_ms: [180, 280, 110, 150]}
     letter: "h"
     size_class: person
     biomes: ["highlands"]
@@ -1410,6 +1424,7 @@ monsters:
     speed: 1.5
     passive_until_attacked: true   # elf warriors won't aggro unless struck (or a Lich is in the party)
     sprite: "elf_swordsman"
+    tb_idle: {frame_ms: [180, 220, 110, 180]}
     letter: "j"
     size_class: person
     biomes: ["highlands"]
@@ -1429,6 +1444,7 @@ monsters:
     attack_radius: 1
     speed: 1.1
     sprite: "mountain_troll"
+    tb_idle: {frame_ms: [230, 330, 260, 250]}
     letter: "v"
     size_class: huge
     biomes: ["highlands", "dragon_cliffs"]
@@ -1452,6 +1468,7 @@ monsters:
     passive_until_attacked: true   # archmages stay neutral unless attacked (or a Lich is in the party)
     speed: 1.5
     sprite: "archmage"
+    tb_idle: {frame_ms: [230, 250, 140, 180]}
     letter: "z"
     size_class: person
     biomes: ["highlands", "dragon_cliffs"]
@@ -1476,6 +1493,7 @@ monsters:
     attack_radius: 5
     speed: 1.4
     sprite: "lich"
+    tb_idle: {frame_ms: [210, 260, 250, 220]}
     letter: "q"
     size_class: person
     biomes: ["highlands", "lich_nexus"]
@@ -2530,6 +2548,7 @@ monsters:
       party_attacks:
         - {key: weigher_judgment, name: "Judgment", trigger: judgment, delivery: spell, school: light, chance: 0, damage_percent: 170, ignore_armor: true, riders: false}
     sprite: "sekhat_weigher"
+    tb_idle: {frame_ms: [240, 340, 240, 220]}
     size_class: huge
     resistances: { light: 100, mind: 100, earth: 50, physical: 30, dark: -40 }
 
@@ -2700,6 +2719,7 @@ monsters:
     attack_radius: 1
     speed: 0.8
     sprite: bronze_gatekeeper
+    tb_idle: {frame_ms: [180, 240, 180, 170]}
     size_class: person
     biomes:
       - highlands
@@ -2722,6 +2742,7 @@ monsters:
     attack_radius: 4
     speed: 1.6
     sprite: gale_novice
+    tb_idle: {frame_ms: [180, 230, 120, 160]}
     size_class: person
     biomes:
       - highlands

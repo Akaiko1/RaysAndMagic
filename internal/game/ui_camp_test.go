@@ -190,10 +190,13 @@ func TestAuthoredRationPrice(t *testing.T) {
 // confirmation without spending food or starting another rest.
 func TestCampPresentationRetiresWithTimeline(t *testing.T) {
 	t.Chdir("../..")
+	// One boot: each cell first loads the boot's own save, as a fresh session.
+	g, wm, cfg := bootOpenWorldGame(t, false)
+	restart := sessionStart(t, g, wm)
 	for _, state := range []string{"confirmation", "animation"} {
 		for _, action := range []string{"load", "new game", "title"} {
 			t.Run(state+"/"+action, func(t *testing.T) {
-				g, wm, cfg := bootOpenWorldGame(t, false)
+				restart(t)
 				save := g.buildSave(wm)
 				if state == "confirmation" {
 					g.campConfirmOpen = true

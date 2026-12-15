@@ -12,24 +12,37 @@ import (
 // small UI images into the synchronous API without decoding an oversized PNG.
 // Zero means absent, invalid, or outside the caller's decoded-pixel budget.
 func (sm *SpriteManager) ResourcePixelBytesWithin(request SpriteResourceRequest, limit int) int {
-	if sm == nil || limit < 4 {
+	if limit < 4 {
 		return 0
 	}
-	sm.ensureIndex()
 	name := request.Name
 	if request.AnimationType != "" {
 		name += "_" + request.AnimationType
 	}
+	size, ok := sm.SourceSize(name)
+	if !ok || size.X > limit/4 || size.Y > limit/(4*size.X) {
+		return 0
+	}
+	return size.X * size.Y * 4
+}
+
+// SourceSize reads only the named sprite's PNG header: its size before any
+// decode or upload. False when the sprite is absent or unreadable.
+func (sm *SpriteManager) SourceSize(name string) (image.Point, bool) {
+	if sm == nil {
+		return image.Point{}, false
+	}
+	sm.ensureIndex()
 	f, err := os.Open(sm.spritePaths[name])
 	if err != nil {
-		return 0
+		return image.Point{}, false
 	}
 	defer f.Close()
 	cfg, _, err := image.DecodeConfig(f)
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > limit/4 || cfg.Height > limit/(4*cfg.Width) {
-		return 0
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return image.Point{}, false
 	}
-	return cfg.Width * cfg.Height * 4
+	return image.Pt(cfg.Width, cfg.Height), true
 }
 
 // SetDeferredResourceHandler confines runtime cache misses to a request queue.

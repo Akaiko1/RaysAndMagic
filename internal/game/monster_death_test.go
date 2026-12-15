@@ -334,7 +334,18 @@ func TestMonsterAnimationAssets(t *testing.T) {
 			if fish {
 				kinds = nil // Only the special leaping animation is authored.
 			}
-			kinds = append(kinds, monsterSpecialAnimations(key)...)
+			// Special kinds come from the definition, independently of the
+			// prewarm helper under test.
+			def := monster.MonsterConfig.Monsters[key]
+			if def.TBIdle != nil {
+				kinds = append(kinds, "idle")
+			}
+			if fish {
+				kinds = append(kinds, "leaping")
+			}
+			if def.Arboreal != nil {
+				kinds = append(kinds, "climbing", "jumping", "descending", "perched")
+			}
 			requests := mapRenderSourceRequests(mapRenderPrewarmPlan{monsterSprites: []mapMonsterPrewarmResource{{key: key, spriteName: name}}})
 			for _, kind := range kinds {
 				resolved := kind + "_r"
@@ -346,9 +357,6 @@ func TestMonsterAnimationAssets(t *testing.T) {
 				if count != 4 {
 					t.Fatalf("%s/%s: missing four-frame animation", key, kind)
 				}
-				// Full pixel decoding, frame bounds and the per-sheet attack
-				// window live in the non-race sweep. The combat animation
-				// lifecycle tests still exercise that path under -race.
 				// Both facings stream, whichever one the sheet authors.
 				for _, side := range []string{kind + "_r", kind + "_l"} {
 					found := false

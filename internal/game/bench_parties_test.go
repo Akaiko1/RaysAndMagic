@@ -285,8 +285,10 @@ func TestBenchPartiesBuildAsAuthored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// One boot: each scenario first loads the boot's own save, as a fresh session.
 	g, wm, _ := bootOpenWorldGame(t, false)
 	loadBenchContent(t)
+	restart := sessionStart(t, g, wm)
 	gates := benchSourceGates(t, g, wm)
 	// Positive control: the gates separate early gear from the endgame.
 	top, gatedAbove := slices.Max(bench.Levels), 0
@@ -317,7 +319,7 @@ func TestBenchPartiesBuildAsAuthored(t *testing.T) {
 				if s := catalog[scenarioKey]; s.BenchParty != partyKey || s.Level != level {
 					t.Fatalf("launcher scenario %s missing or not bench_party %s at %d", scenarioKey, partyKey, level)
 				}
-				g, wm, _ := bootOpenWorldGame(t, false)
+				restart(t)
 				if err := g.ApplyTestScenario(scenarios, scenarioKey); err != nil {
 					t.Fatal(err)
 				}

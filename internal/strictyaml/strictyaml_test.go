@@ -1,6 +1,8 @@
 package strictyaml
 
 import (
+	"crypto/sha256"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -152,5 +154,104 @@ func TestDecodeCompleteRules(t *testing.T) {
 				t.Fatalf("error %v, want one naming %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// recordingCache is a DecodeCache that copies through YAML and counts calls.
+type recordingCache struct {
+	docs       map[CacheKey][]byte
+	hits, puts int
+}
+
+func (c *recordingCache) Get(key CacheKey, out any) bool {
+	data, ok := c.docs[key]
+	if ok {
+		c.hits++
+		if err := yaml.Unmarshal(data, out); err != nil {
+			panic(err)
+		}
+	}
+	return ok
+}
+
+func (c *recordingCache) Put(key CacheKey, out any) {
+	data, err := yaml.Marshal(out)
+	if err != nil {
+		panic(err)
+	}
+	c.puts++
+	c.docs[key] = data
+}
+
+// The cache serves a document only for the same bytes, check set and target
+// type, into a zero target, and only after every check passed.
+func TestDecodeCacheServesOnlyCheckedDocuments(t *testing.T) {
+	cache := &recordingCache{docs: map[CacheKey][]byte{}}
+	DecodeCache = cache
+	t.Cleanup(func() { DecodeCache = nil })
+
+	partial := []byte("on: true\ncatalog: {entries: {}}\n")
+	fractional := []byte("name: a\nhp: 2.5\n")
+	type floatEntry struct {
+		Name string  `yaml:"name"`
+		Hp   float64 `yaml:"hp"`
+	}
+	for range 2 {
+		if err := DecodeComplete(partial, &completeSettings{}); err == nil || !strings.Contains(err.Error(), "view is missing") {
+			t.Fatalf("incomplete settings: %v", err)
+		}
+		if err := Decode(fractional, &entry{}); err == nil || !strings.Contains(err.Error(), "not a whole number") {
+			t.Fatalf("fractional hp: %v", err)
+		}
+	}
+	// Nested custom unmarshalers decode their own sub-documents; only the two
+	// failed roots must be missing.
+	for _, failed := range []CacheKey{
+		{reflect.TypeFor[*completeSettings](), true, sha256.Sum256(partial)},
+		{reflect.TypeFor[*entry](), false, sha256.Sum256(fractional)},
+	} {
+		if _, ok := cache.docs[failed]; ok {
+			t.Fatalf("a failed document was remembered: %v", failed.Type)
+		}
+	}
+	// The same bytes pass for another check set or type; the failures above
+	// still fail after that.
+	if err := Decode(partial, &completeSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Decode(fractional, &floatEntry{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := DecodeComplete(partial, &completeSettings{}); err == nil {
+		t.Fatal("incomplete settings passed after a lenient decode")
+	}
+	if err := Decode(fractional, &entry{}); err == nil {
+		t.Fatal("fractional hp passed after a float decode")
+	}
+
+	// Counts below are deltas: the nested decodes above already used the cache.
+	doc := []byte("name: a\nhp: 3\n")
+	var first, second entry
+	hits := cache.hits
+	if err := Decode(doc, &first); err != nil || cache.hits != hits {
+		t.Fatalf("first decode: %v, hits %d", err, cache.hits-hits)
+	}
+	if err := Decode(doc, &second); err != nil || cache.hits != hits+1 || second != first {
+		t.Fatalf("warm decode: %v, hits %d, %+v want %+v", err, cache.hits-hits, second, first)
+	}
+	var changed entry
+	if err := Decode([]byte("name: a\nhp: 4\n"), &changed); err != nil || cache.hits != hits+1 || changed.Hp != 4 {
+		t.Fatalf("changed bytes: %v, hits %d, hp %d", err, cache.hits-hits, changed.Hp)
+	}
+	// A filled target decodes over its contents: never served or remembered.
+	hits, puts := cache.hits, cache.puts
+	for range 2 {
+		filled := entry{Name: "kept"}
+		if err := Decode([]byte("hp: 5\n"), &filled); err != nil || filled != (entry{Name: "kept", Hp: 5}) {
+			t.Fatalf("filled target: %v, %+v", err, filled)
+		}
+	}
+	if cache.hits != hits || cache.puts != puts {
+		t.Fatalf("filled target used the cache: hits %d, puts %d", cache.hits-hits, cache.puts-puts)
 	}
 }

@@ -721,6 +721,15 @@ graphics:
     from_tiles: 2.0  # fully drawn from this far out (above 0, at most 6)
     to_tiles: 1.0    # gone at this distance and closer (at least 0.71, as the party's own tile draws no scenery; below from_tiles)
 
+  # Buff-cast overlay (buff_fx_sprite in assets/spells.yaml): a 4-frame sheet
+  # played once in the middle of the view when a party buff resolves.
+  buff_fx:
+    seconds: 0.47             # the whole animation (at most 5, and more ticks than the 4 frames)
+    first_frame_fade_in: 0.4  # part of the first frame that fades in from nothing (0-1)
+    last_frame_fade_out: 0.5  # part of the last frame that fades out; the rest shows at full strength (0 to below 1)
+    height_fraction: 0.6      # frame height as a part of the view height, never above the art's own size (above 0, at most 1)
+    center_y_fraction: 0.42   # frame centre from the top of the view, as a part of its height (above 0, below 1)
+
   # Corner lights of maps with wall_torches: true (map_configs.yaml); the map's
   # wall_torch_style picks a torch or a paper lantern.
   wall_torches:
@@ -831,6 +840,7 @@ graphics:
   # Monster rendering is uncapped so sprites do not sink at close range.
   monster:
     walk_frame_seconds: 0.15  # Seconds per walking frame (about 6.7 FPS)
+    tb_idle_pause_seconds: [1.56, 2.39]  # Min/max rest between gestures, staggered by monster ID
     min_sprite_size: 8
     death:
       fps: 6
@@ -1023,10 +1033,6 @@ graphics:
       - wall_portrait
       - wall_sigil
       # interface
-      - buff_fx_bless
-      - buff_fx_day_of_the_gods
-      - buff_fx_heroism
-      - buff_fx_stone_skin
       - spellbook_tab_air
       - spellbook_tab_body
       - spellbook_tab_dark

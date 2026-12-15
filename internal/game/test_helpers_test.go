@@ -4,7 +4,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -28,12 +27,23 @@ func testTileSizeClasses() map[string]float64 {
 	return maps.Clone(shippedTileSizeClasses())
 }
 
+// testRepoRoot is the repository root, resolved before any test changes directory.
+var testRepoRoot = func() string {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		panic(err)
+	}
+	return root
+}()
+
+// testRepoPath resolves a repository-relative path without a working-directory lookup.
+func testRepoPath(rel string) string { return filepath.Join(testRepoRoot, rel) }
+
 var shippedTileSizeClasses = sync.OnceValue(func() map[string]float64 {
-	_, file, _, _ := runtime.Caller(0)
 	// The loader publishes what it loads as the global config: put the
 	// caller's back.
 	previous := config.GlobalConfig
-	cfg, err := config.LoadConfig(filepath.Join(filepath.Dir(file), "..", "..", "config.yaml"))
+	cfg, err := config.LoadConfig(testRepoPath("config.yaml"))
 	config.GlobalConfig = previous
 	if err != nil {
 		panic(err)
@@ -46,25 +56,25 @@ var shippedTileSizeClasses = sync.OnceValue(func() map[string]float64 {
 func loadTestConfig(t testing.TB) *config.Config {
 	t.Helper()
 
-	cfg := testConfigCatalog(t, "../../config.yaml")
+	cfg := testConfigCatalog(t, testRepoPath("config.yaml"))
 	config.GlobalConfig = cfg
 	if key := os.Getenv("RAM_TEST_UI_FONT"); key != "" {
 		cfg.Display.DefaultFont = key // games built from this config keep the suite's font
 	}
-	config.GlobalSpells = testSpellCatalog(t, "../../assets/spells.yaml")
+	config.GlobalSpells = testSpellCatalog(t, testRepoPath("assets/spells.yaml"))
 	if _, err := config.LoadWeaponConfig("../../assets/weapons.yaml"); err != nil {
 		t.Fatalf("load weapons: %v", err)
 	}
 	if _, err := config.LoadItemConfig("../../assets/items.yaml"); err != nil {
 		t.Fatalf("load items: %v", err)
 	}
-	config.GlobalTechniques = testTechniqueCatalog(t, "../../assets/techniques.yaml")
-	config.GlobalAlchemy = testAlchemyCatalog(t, "../../assets/alchemy_recipes.yaml")
+	config.GlobalTechniques = testTechniqueCatalog(t, testRepoPath("assets/techniques.yaml"))
+	config.GlobalAlchemy = testAlchemyCatalog(t, testRepoPath("assets/alchemy_recipes.yaml"))
 	bridge.SetupWeaponBridge()
 	bridge.SetupItemBridge()
-	config.GlobalTrapConfig = testTrapCatalog(t, "../../assets/traps.yaml")
+	config.GlobalTrapConfig = testTrapCatalog(t, testRepoPath("assets/traps.yaml"))
 	monster.SetSizeClassHeights(cfg.Graphics.SizeClasses)
-	monster.MonsterConfig = testMonsterCatalog(t, "../../assets/monsters.yaml")
+	monster.MonsterConfig = testMonsterCatalog(t, testRepoPath("assets/monsters.yaml"))
 	return cfg
 }
 

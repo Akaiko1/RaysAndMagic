@@ -99,7 +99,7 @@ func (r *Renderer) collectImpassableTileAura() {
 			// the rock/cliff), falling back to the tile's floor colour.
 			base, ok := r.auraTileColor(tile)
 			if !ok {
-				clr := r.floorColorCache[[2]int{tx, ty}]
+				clr := r.floorColorAt(tx, ty)
 				base = [3]int{int(clr.R), int(clr.G), int(clr.B)}
 			}
 			rgb := [3]int{

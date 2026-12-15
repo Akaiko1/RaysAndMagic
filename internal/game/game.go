@@ -2285,7 +2285,7 @@ func (g *MMGame) appendCombatLog(entry combatLogEntry) {
 func summonableMonsterKeys() []string {
 	var keys []string
 	for key, def := range monster.MonsterConfig.Monsters {
-		if def.Disposition == "" && def.Champion == "" {
+		if !def.IsAmbient() && def.Champion == "" {
 			keys = append(keys, key)
 		}
 	}

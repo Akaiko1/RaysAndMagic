@@ -45,16 +45,16 @@ func newTestCombatSystemWithConfig(t *testing.T) *CombatSystem {
 func newTestCombatFactory(t *testing.T) func(*testing.T) *CombatSystem {
 	t.Helper()
 
-	cfg := testConfigCatalog(t, "../../config.yaml")
+	cfg := testConfigCatalog(t, testRepoPath("config.yaml"))
 	config.GlobalConfig = cfg
-	config.GlobalSpells = testSpellCatalog(t, "../../assets/spells.yaml")
+	config.GlobalSpells = testSpellCatalog(t, testRepoPath("assets/spells.yaml"))
 	if _, err := config.LoadWeaponConfig("../../assets/weapons.yaml"); err != nil {
 		t.Fatalf("load weapons: %v", err)
 	}
 	if _, err := config.LoadItemConfig("../../assets/items.yaml"); err != nil {
 		t.Fatalf("load items: %v", err)
 	}
-	config.GlobalTrapConfig = testTrapCatalog(t, "../../assets/traps.yaml")
+	config.GlobalTrapConfig = testTrapCatalog(t, testRepoPath("assets/traps.yaml"))
 	if _, err := config.LoadLevelUpConfig("../../assets/level_up.yaml"); err != nil {
 		t.Fatalf("load level-up choices: %v", err)
 	}

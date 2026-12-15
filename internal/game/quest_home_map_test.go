@@ -15,6 +15,10 @@ import (
 // subject alone decides the kill credit and the census.
 func TestTargetMapQuestsCountMonstersByHome(t *testing.T) {
 	t.Chdir("../..")
+	// One unified boot: each row first loads the boot's own save, as a fresh
+	// session.
+	unified, unifiedWM, _ := bootOpenWorldGame(t, true)
+	restart := sessionStart(t, unified, unifiedWM)
 	for _, tc := range []struct {
 		name              string
 		born, dies        string
@@ -29,12 +33,15 @@ func TestTargetMapQuestsCountMonstersByHome(t *testing.T) {
 		{name: "desert-born lured into the forest", born: "desert", dies: "forest", counts: false},
 		{name: "desert-born at home", born: "desert", dies: "desert", counts: false},
 		{name: "lured, saved and reloaded", born: "forest", dies: "desert", reload: "unified", counts: true, wantHomeAfterLoad: "forest"},
-		{name: "lured, saved and loaded on split maps", born: "forest", dies: "desert", reload: "split", counts: true, wantHomeAfterLoad: "forest"},
 		{name: "legacy save, away from home", born: "forest", dies: "desert", reload: "legacy", counts: false, wantHomeAfterLoad: "desert"},
 		{name: "legacy save, at home", born: "forest", dies: "forest", reload: "legacy", counts: true, wantHomeAfterLoad: "forest"},
+		// Last: it boots its own split destination, a second boot the unified
+		// rows must not run after.
+		{name: "lured, saved and loaded on split maps", born: "forest", dies: "desert", reload: "split", counts: true, wantHomeAfterLoad: "forest"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			g, wm, _ := bootOpenWorldGame(t, true)
+			g, wm := unified, unifiedWM
+			restart(t)
 			if !g.openWorldActive() {
 				t.Fatal("fixture is not on the unified world")
 			}

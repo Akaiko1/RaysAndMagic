@@ -19,8 +19,11 @@ type TileManager struct {
 	// replaces the two map hops (type -> key -> data). Derived from typeToKey
 	// in createTypeMapping; YAML stays the source of truth.
 	denseTileData []*config.TileData
-	letterToType  map[string]TileType3D // Map from letter to tile type
-	typeToLetter  map[TileType3D]string // Map from tile type to letter
+	// biomeLetterToType / anyBiomeLetterToType answer GetTileTypeFromLetterForBiome
+	// per map cell without a scan of every tile; validation keeps both unique.
+	biomeLetterToType    map[biomeLetter]TileType3D
+	anyBiomeLetterToType map[string]TileType3D
+	typeToLetter         map[TileType3D]string // Map from tile type to letter
 	// shortLabelToType / typeToShortLabel place letterless GENERAL tiles via a
 	// >[tile:short_label] map def (see TileData.ShortLabel).
 	shortLabelToType map[string]TileType3D
@@ -43,7 +46,6 @@ func NewTileManager(sizeClasses map[string]float64) *TileManager {
 		sizeClasses:     sizeClasses,
 		typeToKey:       make(map[TileType3D]string),
 		keyToType:       make(map[string]TileType3D),
-		letterToType:    make(map[string]TileType3D),
 		typeToLetter:    make(map[TileType3D]string),
 		nextDynamicType: 1000, // Start dynamic types at 1000 to avoid conflicts
 	}
@@ -348,9 +350,12 @@ func (tm *TileManager) createTypeMapping() {
 	}
 }
 
+type biomeLetter struct{ letter, biome string }
+
 // createLetterMappings creates bidirectional mappings between letters and tile types
 func (tm *TileManager) createLetterMappings() {
-	tm.letterToType = make(map[string]TileType3D)
+	tm.biomeLetterToType = make(map[biomeLetter]TileType3D)
+	tm.anyBiomeLetterToType = make(map[string]TileType3D)
 	tm.typeToLetter = make(map[TileType3D]string)
 	tm.shortLabelToType = make(map[string]TileType3D)
 	tm.typeToShortLabel = make(map[TileType3D]string)
@@ -362,8 +367,13 @@ func (tm *TileManager) createLetterMappings() {
 			continue
 		}
 		if data.Letter != "" {
-			tm.letterToType[data.Letter] = tileType
 			tm.typeToLetter[tileType] = data.Letter
+			if len(data.Biomes) == 0 {
+				tm.anyBiomeLetterToType[data.Letter] = tileType
+			}
+			for _, biome := range data.Biomes {
+				tm.biomeLetterToType[biomeLetter{data.Letter, biome}] = tileType
+			}
 		}
 		if data.ShortLabel != "" {
 			tm.shortLabelToType[data.ShortLabel] = tileType
@@ -579,13 +589,13 @@ var floorVoteNeighbours = []struct{ dx, dy, w int }{
 	{-1, -1, 1}, {1, -1, 1}, {-1, 1, 1}, {1, 1, 1},
 }
 
-// GetFloorNearColor returns the floor color to use near this tile type
-func (tm *TileManager) GetFloorNearColor(tileType TileType3D) [3]int {
-	data := tm.GetTileData(tileType)
-	if data == nil {
-		return [3]int{0, 0, 0} // No special color
+// FloorNearColor is the colour this tile type casts on the floor around it;
+// ok is false when it casts none (no data or a zero colour).
+func (tm *TileManager) FloorNearColor(tileType TileType3D) (rgb [3]int, ok bool) {
+	if data := tm.GetTileData(tileType); data != nil {
+		rgb = data.FloorNearColor
 	}
-	return data.FloorNearColor
+	return rgb, rgb != [3]int{}
 }
 
 // GetWallColor returns the wall color for this tile type
@@ -600,12 +610,6 @@ func (tm *TileManager) GetWallColor(tileType TileType3D) [3]int {
 		return data.WallColor
 	}
 	return [3]int{101, 67, 33} // Default brown
-}
-
-// HasFloorNearColor returns whether this tile type affects nearby floor colors
-func (tm *TileManager) HasFloorNearColor(tileType TileType3D) bool {
-	color := tm.GetFloorNearColor(tileType)
-	return color[0] != 0 || color[1] != 0 || color[2] != 0
 }
 
 // GetTileKey returns the configuration key for a tile type
@@ -638,41 +642,16 @@ func (tm *TileManager) ListSpecialTiles() map[string]*config.TileData {
 	return result
 }
 
-// GetTileTypeFromLetterForBiome returns the tile type for a given letter in a specific biome
+// GetTileTypeFromLetterForBiome returns the tile type for a given letter in a
+// specific biome: a tile listing that biome first, else a tile for every biome.
 func (tm *TileManager) GetTileTypeFromLetterForBiome(letter string, biome string) (TileType3D, bool) {
-	// First try to find a biome-specific tile
-	for tileType, key := range tm.typeToKey {
-		if data, ok := tm.tileData[key]; ok && data.Letter == letter {
-			// Check if this tile supports the requested biome
-			if len(data.Biomes) > 0 && tm.tileSupportsbiome(data, biome) {
-				return tileType, true
-			}
-		}
+	if tileType, ok := tm.biomeLetterToType[biomeLetter{letter, biome}]; ok {
+		return tileType, true
 	}
-
-	// Fallback to any tile with this letter (biome-agnostic tiles)
-	for tileType, key := range tm.typeToKey {
-		if data, ok := tm.tileData[key]; ok && data.Letter == letter {
-			// If no biomes specified, tile works in any biome
-			if len(data.Biomes) == 0 {
-				return tileType, true
-			}
-		}
+	if tileType, ok := tm.anyBiomeLetterToType[letter]; ok {
+		return tileType, true
 	}
-
 	return TileEmpty, false
-}
-
-// tileSupportsbiome checks if a tile's biome list includes the requested biome.
-// Callers must verify len(tileData.Biomes) > 0 before calling; universal tiles
-// (empty Biomes) are handled by the fallback loop in GetTileTypeFromLetterForBiome.
-func (tm *TileManager) tileSupportsbiome(tileData *config.TileData, biome string) bool {
-	for _, supportedBiome := range tileData.Biomes {
-		if supportedBiome == biome {
-			return true
-		}
-	}
-	return false
 }
 
 // GetLetterFromTileType returns the letter for a given tile type

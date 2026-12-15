@@ -796,12 +796,13 @@ func TestCreditClearedKillQuests_RegionScoped(t *testing.T) {
 		t.Fatalf("load quests: %v", err)
 	}
 
-	// NPC linked to the cliff troll cull (target_map: dragon_cliffs).
-	npc := &character.NPC{RenderCategory: "npc", DialogueData: &character.NPCDialogue{
-		Choices: []*character.NPCDialogueChoice{
-			{Action: "turn_in_quest", QuestID: "dragon_cliffs_troll_cull"},
-		},
-	}}
+	// NPC linked to the cliff troll cull (target_map: dragon_cliffs), with the
+	// turn-in as a top-level choice or nested under another one.
+	turnIn := []*character.NPCDialogueChoice{{Action: "turn_in_quest", QuestID: "dragon_cliffs_troll_cull"}}
+	npcs := map[string]*character.NPC{
+		"direct": {RenderCategory: "npc", DialogueData: &character.NPCDialogue{Choices: turnIn}},
+		"nested": {RenderCategory: "npc", DialogueData: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{{Action: "info", Choices: turnIn}}}},
+	}
 
 	setup := func(trollMap string) *MMGame {
 		cliffs := newTestWorld(cfg)
@@ -829,18 +830,20 @@ func TestCreditClearedKillQuests_RegionScoped(t *testing.T) {
 	old := world.GlobalWorldManager
 	defer func() { world.GlobalWorldManager = old }()
 
-	// Trolls only in the highlands: the cliff region is clear -> quest completes.
-	g := setup("highlands")
-	g.creditClearedKillQuests(npc)
-	if q := g.questManager.GetQuest("dragon_cliffs_troll_cull"); q == nil || !q.Completed {
-		t.Errorf("quest should complete when its target_map is clear despite trolls elsewhere; got %+v", q)
-	}
+	for route, npc := range npcs {
+		// Trolls only in the highlands: the cliff region is clear -> quest completes.
+		g := setup("highlands")
+		g.creditClearedKillQuests(npc)
+		if q := g.questManager.GetQuest("dragon_cliffs_troll_cull"); q == nil || !q.Completed {
+			t.Errorf("%s: quest should complete when its target_map is clear despite trolls elsewhere; got %+v", route, q)
+		}
 
-	// A living troll in the cliffs themselves must still block completion.
-	g = setup("dragon_cliffs")
-	g.creditClearedKillQuests(npc)
-	if q := g.questManager.GetQuest("dragon_cliffs_troll_cull"); q == nil || q.Completed {
-		t.Errorf("quest must NOT complete while a troll lives in its target_map; got %+v", q)
+		// A living troll in the cliffs themselves must still block completion.
+		g = setup("dragon_cliffs")
+		g.creditClearedKillQuests(npc)
+		if q := g.questManager.GetQuest("dragon_cliffs_troll_cull"); q == nil || q.Completed {
+			t.Errorf("%s: quest must NOT complete while a troll lives in its target_map; got %+v", route, q)
+		}
 	}
 }
 

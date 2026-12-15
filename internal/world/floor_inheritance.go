@@ -1,6 +1,10 @@
 package world
 
-import "ugataima/internal/config"
+import (
+	"slices"
+
+	"ugataima/internal/config"
+)
 
 // FloorChoice distinguishes a resolved TileEmpty floor from unresolved ground.
 type FloorChoice struct {
@@ -45,11 +49,17 @@ func (tm *TileManager) ResolveFloors(tiles [][]TileType3D, entities map[[2]int]F
 	floors := make(FloorResolution, len(tiles))
 	pending := make([][]bool, len(tiles))
 	queued := make([][]bool, len(tiles))
+	cells := 0
+	for _, row := range tiles {
+		cells += len(row)
+	}
+	// One backing array per table; rows are capped so they never grow into a neighbour.
+	choiceCells, flagCells := make([]FloorChoice, cells), make([]bool, 2*cells)
 	frontier := make([][2]int, 0)
 	for y, row := range tiles {
-		floors[y] = make([]FloorChoice, len(row))
-		pending[y] = make([]bool, len(row))
-		queued[y] = make([]bool, len(row))
+		n := len(row)
+		floors[y], choiceCells = choiceCells[:n:n], choiceCells[n:]
+		pending[y], queued[y], flagCells = flagCells[:n:n], flagCells[n:2*n:2*n], flagCells[2*n:]
 		for x, tile := range row {
 			if entities[[2]int{x, y}] != FloorScenery || tm.InheritsFloor(tile) {
 				pending[y][x] = true
@@ -59,8 +69,10 @@ func (tm *TileManager) ResolveFloors(tiles [][]TileType3D, entities map[[2]int]F
 			}
 		}
 	}
+	var candidates [][2]int
+	var choices []FloorChoice
 	for len(frontier) > 0 {
-		candidates := make([][2]int, 0)
+		candidates = candidates[:0]
 		for _, cell := range frontier {
 			for _, n := range floorVoteNeighbours {
 				x, y := cell[0]+n.dx, cell[1]+n.dy
@@ -72,7 +84,7 @@ func (tm *TileManager) ResolveFloors(tiles [][]TileType3D, entities map[[2]int]F
 				candidates = append(candidates, [2]int{x, y})
 			}
 		}
-		choices := make([]FloorChoice, len(candidates))
+		choices = slices.Grow(choices[:0], len(candidates))[:len(candidates)]
 		for i, cell := range candidates {
 			x, y := cell[0], cell[1]
 			owner := tiles[y][x]

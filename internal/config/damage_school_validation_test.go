@@ -78,7 +78,7 @@ func TestDamageSchoolValidationUsesSharedCatalog(t *testing.T) {
 	t.Run("trap", func(t *testing.T) {
 		cfg := &TrapSystemConfig{Traps: map[string]*TrapDefinitionConfig{
 			"bad": {
-				Name: "Bad", Icon: "bad", Element: "arcane",
+				Name: "Bad", Icon: "icon_trap_bad", Element: "arcane",
 				Level: 1, SPCost: 1, CooldownSeconds: 1, LifetimeSeconds: 1,
 				DamageBase: 1,
 			},

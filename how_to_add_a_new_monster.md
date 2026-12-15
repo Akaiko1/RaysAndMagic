@@ -69,19 +69,27 @@ Place the static PNG and directional animation sheets under
 Check the silhouette, baseline, directions, and size in the editor's Mobs tab
 and at gameplay distance.
 
-Set `animate_when_idle: true` to loop a living monster's walking sheet while it
-rests. The flag defaults to `false` and is independent of `speed`: `speed: 0`
-alone does not enable animation. Currently only `dragon_brood_mother` combines
-`speed: 0` with `animate_when_idle: true`.
+By default a waiting monster holds the first walking frame. Choose at most
+one optional resting animation in the monster definition.
 
-This works in real-time, turn-based play, and the editor's Mobs preview. Movement
-keeps its existing cycle timing, and dedicated attack or special-motion sheets
-retain priority. A missing attack sheet holds the first walking frame. Dead
-monsters, inert encounter props, and fish do not play the resting loop.
-Without the flag, waiting, rooting, or slowing a movable monster does not animate
-it. The loop uses `graphics.monster.walk_frame_seconds`; no separate idle sheet
-is required. The flag is reloaded from YAML on save restoration; the visual phase
-is transient and is not saved.
+- For a periodic gesture in turn-based play, add a four-cell
+  `<sprite>_idle_r.png` or `<sprite>_idle_l.png` for each walking direction
+  the monster has. Keep the walking sheet's cell size (boot checks it),
+  facing and footing.
+  Set `tb_idle: {frame_ms: [180, 300, 200, 120]}` for cells 1 through 4.
+  To revisit a cell, set `order` explicitly, for example
+  `tb_idle: {frame_ms: [160, 130, 250, 130, 160], order: [1, 2, 3, 4, 1]}`.
+  Each step needs a duration of 1 to 5000 milliseconds. Visit all four cells.
+  The neutral pause varies by monster ID within the minimum and maximum in
+  `graphics.monster.tb_idle_pause_seconds`. Ambient creatures, inert props
+  and ward idols do not use this option.
+- For a continuous loop of the walking sheet in both play modes and the
+  editor's Mobs preview, set `animate_when_idle: true`. This uses
+  `graphics.monster.walk_frame_seconds` and works independently of `speed`.
+
+Movement, strikes and special motions keep priority. A missing attack sheet
+holds the first walking frame. Resting settings reload from YAML on save
+restoration. The animation phase is transient.
 
 ## Step 3: Optional ranged attacks
 

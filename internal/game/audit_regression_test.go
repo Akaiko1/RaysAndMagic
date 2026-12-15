@@ -19,6 +19,7 @@ import (
 	"ugataima/internal/quests"
 	"ugataima/internal/stash"
 	"ugataima/internal/storage"
+	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -637,48 +638,66 @@ func TestAuditTrapBinding(t *testing.T) {
 }
 
 func TestAuditTerrainTimeline(t *testing.T) {
+	t.Chdir("../..")
+	storage.SetDataRootForTesting(t.TempDir())
+	t.Cleanup(func() { storage.SetDataRootForTesting("") })
+	// One Earthquake save per source world mode, replayed into one destination
+	// boot per mode; each replay first loads that boot's own save.
+	type quake struct {
+		save          GameSave
+		lx, ly        int
+		before, after world.TileType3D
+	}
+	quakes := map[bool]quake{}
 	for _, from := range []bool{false, true} {
-		for _, to := range []bool{false, true} {
+		g, wm, cfg := bootOpenWorldGame(t, from)
+		// Locate an authored natural prop in Forest, through its real projection.
+		x, y := -1, -1
+		w := wm.WorldByKey("forest")
+		for ty, row := range w.Tiles {
+			for tx, tile := range row {
+				if tileIsNaturalCross(tile) && g.mapKeyAtTile(tx, ty) == "forest" {
+					x, y = tx, ty
+					break
+				}
+			}
+			if x >= 0 {
+				break
+			}
+		}
+		if x < 0 {
+			t.Fatal("no natural Forest prop")
+		}
+		q := quake{before: w.Tiles[y][x]}
+		q.lx, q.ly = wm.LocalizeTile("forest", x, y)
+		g.combat = NewCombatSystem(g)
+		g.combat.topplePropsInRadius((float64(x)+.5)*cfg.GetTileSize(), (float64(y)+.5)*cfg.GetTileSize(), 1, 1)
+		q.after = w.Tiles[y][x]
+		if q.before == q.after || len(g.terrainChanges) != 1 {
+			t.Fatalf("stitched=%v: Earthquake did not record its changed tile", from)
+		}
+		g.setPartyPosition((float64(x)+.5)*cfg.GetTileSize(), (float64(y)+.5)*cfg.GetTileSize())
+		q.save = auditSaveJSON(t, g.buildSave(wm))
+		quakes[from] = q
+	}
+	for _, to := range []bool{false, true} {
+		g2, wm2, cfg := bootOpenWorldGame(t, to)
+		g2.gameLoop = nil
+		restart := sessionStart(t, g2, wm2)
+		for _, from := range []bool{false, true} {
 			t.Run(fmt.Sprintf("stitched%v_to_%v", from, to), func(t *testing.T) {
-				t.Chdir("../..")
-				storage.SetDataRootForTesting(t.TempDir())
-				t.Cleanup(func() { storage.SetDataRootForTesting("") })
-				g, wm, cfg := bootOpenWorldGame(t, from)
-				// Locate an authored natural prop in Forest, through its real projection.
-				x, y := -1, -1
-				w := wm.WorldByKey("forest")
-				for ty, row := range w.Tiles {
-					for tx, tile := range row {
-						if tileIsNaturalCross(tile) && g.mapKeyAtTile(tx, ty) == "forest" {
-							x, y = tx, ty
-							break
-						}
-					}
-					if x >= 0 {
-						break
-					}
+				restart(t)
+				q := quakes[from]
+				px, py := wm2.ProjectTile("forest", q.lx, q.ly)
+				w2 := wm2.WorldByKey("forest")
+				if w2.Tiles[py][px] != q.before {
+					t.Fatal("destination does not start on pristine terrain")
 				}
-				if x < 0 {
-					t.Fatal("no natural Forest prop")
-				}
-				lx, ly := wm.LocalizeTile("forest", x, y)
-				before := w.Tiles[y][x]
-				g.combat = NewCombatSystem(g)
-				g.combat.topplePropsInRadius((float64(x)+.5)*cfg.GetTileSize(), (float64(y)+.5)*cfg.GetTileSize(), 1, 1)
-				after := w.Tiles[y][x]
-				if before == after || len(g.terrainChanges) != 1 {
-					t.Fatal("Earthquake did not record its changed tile")
-				}
-				g.setPartyPosition((float64(x)+.5)*cfg.GetTileSize(), (float64(y)+.5)*cfg.GetTileSize())
-				saved := auditSaveJSON(t, g.buildSave(wm))
-				g2, wm2, _ := bootOpenWorldGame(t, to)
-				g2.gameLoop = nil
+				saved := auditSaveJSON(t, q.save)
 				if err := g2.applySave(wm2, &saved); err != nil {
 					t.Fatal(err)
 				}
-				px, py := wm2.ProjectTile("forest", lx, ly)
-				w2 := wm2.WorldByKey("forest")
-				if w2.Tiles[py][px] != after {
+				if w2.Tiles[py][px] != q.after {
 					t.Fatal("saved Earthquake terrain was not restored")
 				}
 				if TileIndex(g2.camera.X, cfg.GetTileSize()) != px || TileIndex(g2.camera.Y, cfg.GetTileSize()) != py {
@@ -689,14 +708,14 @@ func TestAuditTerrainTimeline(t *testing.T) {
 				if err := g2.applySave(wm2, &clean); err != nil {
 					t.Fatal(err)
 				}
-				if w2.Tiles[py][px] != before {
+				if w2.Tiles[py][px] != q.before {
 					t.Fatal("older save retained later terrain destruction")
 				}
 				if err := g2.applySave(wm2, &saved); err != nil {
 					t.Fatal(err)
 				}
 				g2.startNewGameWithParty(character.NewParty(g2.config))
-				if len(g2.terrainChanges) != 0 || wm2.WorldByKey("forest").Tiles[py][px] != before {
+				if len(g2.terrainChanges) != 0 || wm2.WorldByKey("forest").Tiles[py][px] != q.before {
 					t.Fatal("new game inherited terrain destruction")
 				}
 			})

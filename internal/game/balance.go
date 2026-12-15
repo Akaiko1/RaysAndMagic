@@ -116,13 +116,6 @@ const MonsterHitShakeAmplitudeFrac = 0.0333
 // plane), reading as furious blinking. Beyond this size the shudder stops growing.
 const MonsterHitShakeMaxRefPx = 300.0
 
-// Sprite animation timing.
-const (
-	// SpriteFrameSeconds is how long each animation frame is held for in
-	// horizontal sprite sheets.
-	SpriteFrameSeconds = 0.15
-
-	// SpriteSheetFrameCount is the expected number of frames in a horizontal
-	// sprite sheet (sheet width = frame height x SpriteSheetFrameCount).
-	SpriteSheetFrameCount = 4
-)
+// SpriteFrameSeconds is how long each animation frame is held for in
+// horizontal sprite sheets (graphics.SpriteSheetFrameCount frames).
+const SpriteFrameSeconds = 0.15

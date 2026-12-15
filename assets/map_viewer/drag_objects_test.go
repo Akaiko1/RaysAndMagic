@@ -24,10 +24,6 @@ func dragTestViewer(t *testing.T) (*viewer, *mapInfo) {
 	t.Cleanup(func() { _ = os.Chdir(wd) })
 
 	cfg, _ := boot.LoadGameData()
-	maps, err := loadMaps(cfg)
-	if err != nil || len(maps) == 0 {
-		t.Fatalf("load maps: %v", err)
-	}
 	v := &viewer{cfg: cfg, tileManager: world.GlobalTileManager}
 
 	floor, ok := world.GlobalTileManager.GetTileTypeFromLetterForBiome(".", "")

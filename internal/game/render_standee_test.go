@@ -857,7 +857,7 @@ func TestRetainedSpriteCPUAvoidsReadbackForStandeeBuilds(t *testing.T) {
 			r := &Renderer{game: &MMGame{config: &config.Config{}}}
 			sheet := ebiten.NewImage(16, 4)
 			frames := r.animationFrames(sheet)
-			if len(frames) != SpriteSheetFrameCount {
+			if len(frames) != graphics.SpriteSheetFrameCount {
 				t.Fatalf("sheet split into %d frames", len(frames))
 			}
 			cpuSheet := image.NewRGBA(image.Rect(0, 0, 16, 4))

@@ -167,10 +167,8 @@ func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, ta
 
 	g.UpdateSkyAndGroundColors()
 	g.collisionSystem.UpdateTileChecker(g.world)
-	if g.gameLoop != nil && g.gameLoop.renderer != nil {
-		g.gameLoop.renderer.precomputeFloorColorCache()
-		g.gameLoop.renderer.buildTransparentSpriteCache()
-	}
+	// restoreTerrainChanges at the end of applySave performs the final tile
+	// render cache rebuild, after quests and terrain have settled the tiles.
 
 	// Restore player. Saves hold map-local coordinates and heading (local
 	// canon): a merged region key projects into the unified grid via the

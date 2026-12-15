@@ -18,10 +18,9 @@ import (
 // npcs.yaml consumer validates via ValidateNPCRenderCategories and fails fast
 // on a missing or unknown value, so runtime code can trust it blindly.
 //
-// Frame ANIMATION is never a category: any sprite whose sheet is
-// w == frameHeight*SpriteSheetFrameCount animates, whatever category it is in
-// (selectAnimatedSpriteFrame). A category only decides pose, sizing floor and
-// interaction semantics.
+// Frame ANIMATION is never a category: any sprite sheet (graphics.IsSpriteSheet)
+// animates, whatever category it is in (selectAnimatedSpriteFrame). A category
+// only decides pose, sizing floor and interaction semantics.
 type npcRenderCat int
 
 const (

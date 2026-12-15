@@ -342,6 +342,7 @@ type Monster3D struct {
 
 	// Presentation policy from YAML, restored from the definition rather than saved.
 	AnimateWhenIdle bool
+	TBIdle          *IdleAnimation
 
 	// Pathfinding state - prevents oscillation when stuck between obstacles
 	LastChosenDir float64 // Last direction chosen by pathfinding
@@ -721,8 +722,21 @@ func NewMonster3DFromConfig(x, y float64, monsterKey string, cfg *config.Config)
 // the current frame. Dormant bosses, idol-warded bosses, their ward idols and
 // authored inert props must neither move nor acquire/strike crossfire targets.
 func (m *Monster3D) IsInertSetPiece() bool {
-	return m != nil && (m.BossDormant || m.BossWarded || m.WarlordIdol || m.Inert)
+	return m != nil && (m.BossDormant || m.BossWarded || m.IsPermanentSetPiece())
 }
+
+// IsPermanentSetPiece reports a ward idol or an authored inert prop: inert for
+// its whole life, unlike a dormant or warded boss.
+func (m *Monster3D) IsPermanentSetPiece() bool {
+	return m != nil && isPermanentSetPiece(m.WarlordIdol, m.Inert)
+}
+
+// IsPermanentSetPiece reports a definition whose monsters are never active.
+func (d MonsterDefinition) IsPermanentSetPiece() bool {
+	return isPermanentSetPiece(d.WarlordIdol, d.Inert)
+}
+
+func isPermanentSetPiece(idol, inert bool) bool { return idol || inert }
 
 // IsDamageInvulnerable reports the two encounter states that absorb every
 // damage source. Warlord idols are inert but deliberately remain destructible.

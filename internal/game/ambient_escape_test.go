@@ -148,11 +148,15 @@ func TestWildlifeThreatMemoryAndMovementHolds(t *testing.T) {
 }
 
 func TestWildlifeThreatSaveRoundTrip(t *testing.T) {
+	t.Chdir("../..")
 	for _, unified := range []bool{false, true} {
+		// One boot per world mode: each cell first loads the boot's own save,
+		// as a fresh session.
+		g, wm, cfg := bootOpenWorldGame(t, unified)
+		restart := sessionStart(t, g, wm)
 		for _, legacy := range []bool{false, true} {
 			t.Run(fmt.Sprintf("open=%v/legacy=%v", unified, legacy), func(t *testing.T) {
-				t.Chdir("../..")
-				g, wm, cfg := bootOpenWorldGame(t, unified)
+				restart(t)
 				if err := g.switchToMap("desert"); err != nil {
 					t.Fatal(err)
 				}

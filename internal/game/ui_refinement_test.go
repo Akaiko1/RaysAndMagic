@@ -39,8 +39,10 @@ func TestHeroCardRarityAndLayout(t *testing.T) {
 	check := func(t *testing.T, pc *partyCreateState, w, h int) pcLayout {
 		t.Helper()
 		l := partyCreateLayout(pc, w, h)
-		if c := layoutPartyCreate(pc, w, h, true); !l.compact && l.poolShown() < c.poolShown() {
-			t.Fatalf("%dx%d: the authored scheme shows %d heroes, the compact one %d", w, h, l.poolShown(), c.poolShown())
+		if !l.compact {
+			if c := layoutPartyCreate(pc, w, h, true); l.poolShown() < c.poolShown() {
+				t.Fatalf("%dx%d: the authored scheme shows %d heroes, the compact one %d", w, h, l.poolShown(), c.poolShown())
+			}
 		}
 		// A short frame keeps the square portrait whole instead of a cut-down band.
 		if p := l.portrait; p.h*8 < p.w*7 || l.compact && p.h != p.w {

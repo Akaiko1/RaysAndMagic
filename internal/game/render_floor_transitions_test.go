@@ -22,7 +22,7 @@ func terrainTestRenderer(t *testing.T, biome string) (*Renderer, *world.WorldMan
 	wm.CurrentMapKey = "terrain_test"
 	wm.MapConfigs[wm.CurrentMapKey] = &config.MapConfig{Biome: biome}
 	wm.LoadedMaps[wm.CurrentMapKey] = g.world
-	r := &Renderer{game: g, floorTexGroups: map[string]floorTextureGroup{}, floorColorCache: map[[2]int]color.RGBA{}}
+	r := &Renderer{game: g, floorTexGroups: map[string]floorTextureGroup{}, floorColorCache: make([]color.RGBA, g.world.Width*g.world.Height), floorColorWidth: g.world.Width}
 	groups := []string{}
 	for name := range wm.Biomes[biome].FloorTextureGroups {
 		groups = append(groups, name)
@@ -31,10 +31,8 @@ func terrainTestRenderer(t *testing.T, biome string) (*Renderer, *world.WorldMan
 	for i, name := range groups {
 		r.floorTexGroups[name] = floorTextureGroup{start: i, count: 1}
 	}
-	for y := 0; y < g.world.Height; y++ {
-		for x := 0; x < g.world.Width; x++ {
-			r.floorColorCache[[2]int{x, y}] = color.RGBA{100, 110, 120, 255}
-		}
+	for i := range r.floorColorCache {
+		r.floorColorCache[i] = color.RGBA{100, 110, 120, 255}
 	}
 	return r, wm
 }

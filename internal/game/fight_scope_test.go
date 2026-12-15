@@ -108,14 +108,18 @@ func TestFightScopeIsReachNotTheWholeMap(t *testing.T) {
 }
 
 func TestStrandedHunterSurvivesSaveWithoutHoldingTheParty(t *testing.T) {
+	t.Chdir("../..")
 	for _, unified := range []bool{false, true} {
+		// One boot per world mode: each cell first loads the boot's own save,
+		// as a fresh session.
+		g, wm, cfg := bootOpenWorldGame(t, unified)
+		restart := sessionStart(t, g, wm)
 		for _, place := range []string{"same_region_inside_leash", "other_region"} {
 			if place == "other_region" && !unified {
 				continue // a split map holds only its own roster
 			}
 			t.Run(fmt.Sprintf("open=%v/%s", unified, place), func(t *testing.T) {
-				t.Chdir("../..")
-				g, wm, cfg := bootOpenWorldGame(t, unified)
+				restart(t)
 				if err := g.switchToMap("dragon_cliffs"); err != nil {
 					t.Fatal(err)
 				}

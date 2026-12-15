@@ -734,7 +734,7 @@ spells:
     resist_buff_pct: 10
     resist_buff_pct_grandmaster: 30
     status_icon: "day_of_the_gods"   # HUD: status_day_of_the_gods if present, else the spell icon
-    buff_fx_sprite: "buff_fx_day_of_the_gods"
+    buff_fx_sprite: "buff_fx_crystal_ward"
 
   hour_of_power:
     duration_by_mastery: [600, 720, 840, 960]
@@ -848,7 +848,7 @@ spells:
     is_projectile: false
     is_utility: true
     status_icon: "bless"
-    buff_fx_sprite: "buff_fx_bless"
+    buff_fx_sprite: "buff_fx_sunrise"
     message: "The party feels blessed!"
 
     # No physics or graphics needed - utility spell
@@ -1070,7 +1070,7 @@ spells:
     incoming_damage_reduction: 4
     incoming_damage_reduction_grandmaster: 10
     status_icon: "stone_skin"
-    buff_fx_sprite: "buff_fx_stone_skin"
+    buff_fx_sprite: "buff_fx_stone_archer"
     message: "The party's skin hardens to stone!"
 
   heroism:
@@ -1086,7 +1086,7 @@ spells:
     outgoing_damage_bonus_grandmaster: 10
     outgoing_damage_type: "physical"
     status_icon: "heroism"
-    buff_fx_sprite: "buff_fx_heroism"
+    buff_fx_sprite: "buff_fx_winged_oath"
     message: "The party is emboldened with heroism!"
 
   raise_dead:

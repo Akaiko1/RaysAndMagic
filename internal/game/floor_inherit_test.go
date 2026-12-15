@@ -72,10 +72,10 @@ func TestJapaneseCastleInheritedFloors(t *testing.T) {
 					t.Fatal("inherited floor baked no texture index")
 				}
 				want := rgba(base)
-				if marker && tm.HasFloorNearColor(floor) {
+				if marker && floorData.FloorNearColor != [3]int{} {
 					want = rgba(floorData.FloorNearColor)
 				}
-				if got := r.floorColorCache[[2]int{x, y}]; got != want {
+				if got := r.floorColorAt(x, y); got != want {
 					t.Fatalf("floor color = %#v, want %#v (marker=%v)", got, want, marker)
 				}
 			})

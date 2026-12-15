@@ -230,12 +230,19 @@ func TestTeleporterTravelLocality(t *testing.T) {
 }
 
 func TestStitchedRegionArrivalAutosavesLocalCoordinates(t *testing.T) {
+	t.Chdir("../..")
+	root := t.TempDir()
+	storage.SetDataRootForTesting(root)
+	t.Cleanup(func() { storage.SetDataRootForTesting("") })
+	// One boot: each row first loads the boot's own save, as a fresh session,
+	// and writes to a storage root of its own, so no earlier autosave answers.
+	g, wm, _ := bootOpenWorldGame(t, true)
+	restart := sessionStart(t, g, wm)
 	for _, entry := range []string{"entrance", "town_portal"} {
 		t.Run(entry, func(t *testing.T) {
-			t.Chdir("../..")
 			storage.SetDataRootForTesting(t.TempDir())
-			t.Cleanup(func() { storage.SetDataRootForTesting("") })
-			g, wm, _ := bootOpenWorldGame(t, true)
+			t.Cleanup(func() { storage.SetDataRootForTesting(root) })
+			restart(t)
 			g.turnBasedMode = false
 			g.camera.Angle = 0.37
 			target := "highlands"

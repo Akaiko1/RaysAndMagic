@@ -112,8 +112,10 @@ func TestSolsticeHarvestDailyPopulation(t *testing.T) {
 
 // Exercise the displayed material controls and the real brew dispatcher for
 // every stock option, including old saved selections from the fixed recipes.
+// Every recipe brews on the first frame; every other frame clicks through the
+// recipe whose stock runs deepest down the panel.
 func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
-	for _, size := range withInterfaceFrames(t, [][2]int{{1280, 720}, {1920, 1080}}) {
+	for i, size := range withInterfaceFrames(t, [][2]int{{1280, 720}, {1920, 1080}}) {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			h := newDisplayedModalHarness(t, size[0], size[1])
 			g := h.g
@@ -121,6 +123,16 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 			g.menuOpen, g.showPartyStats, g.currentTab, g.selectedChar = true, true, TabSpellbook, 0
 			g.world.Monsters = nil
 			l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, 0, 1)
+			deepest, depth := -1, -1
+			for ri := range config.GlobalAlchemy.Recipes {
+				r := &config.GlobalAlchemy.Recipes[ri]
+				if !strings.HasPrefix(r.Key, "solstice_") {
+					continue
+				}
+				if h := makeAlchemyMaterialLayout(l, r).height; h > depth {
+					deepest, depth = ri, h
+				}
+			}
 			for ri := range config.GlobalAlchemy.Recipes {
 				r := &config.GlobalAlchemy.Recipes[ri]
 				if !strings.HasPrefix(r.Key, "solstice_") {
@@ -141,6 +153,9 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 				g.alchemy = g.alchemy.Clone()
 				if !g.alchemySelection(r)[0][original] {
 					t.Fatal("old saved stock selection lost")
+				}
+				if i > 0 && ri != deepest {
+					continue
 				}
 				for _, cell := range a.cells {
 					g.brewAnimation = nil

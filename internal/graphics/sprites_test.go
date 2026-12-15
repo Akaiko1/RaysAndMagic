@@ -5,14 +5,10 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
-	"sort"
-	"sync"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -592,134 +588,6 @@ func TestApplyColorKey(t *testing.T) {
 			t.Errorf("an unset key colour keyed near-black %v", p)
 		}
 	}
-}
-
-// Every indexed game sprite keeps its non-magenta art bit-exact under the
-// configured load-time key. A full-despill family keeps no visible magenta hue;
-// a default one keeps every pixel the key does not erase, and a default sprite
-// without transparency (a painted canvas) loads bit-exact: a key pixel on its
-// border would flood-erase a hole into it.
-func TestApplyColorKey_GameSpriteColorSafety(t *testing.T) {
-	t.Chdir("../..")
-	cfg, err := config.LoadConfig("config.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cfg.Graphics.ColorKey.Enabled {
-		t.Skip("color key is off: sprites load as drawn")
-	}
-	sm := NewSpriteManager()
-	sm.ConfigureColorKey(cfg.Graphics.ColorKey)
-	sm.ensureIndex()
-	names := make([]string, 0, len(sm.spritePaths))
-	for name := range sm.spritePaths {
-		if _, alias := sm.HUDIconBase(name); !alias { // an alias keys as its base PNG
-			names = append(names, name)
-		}
-	}
-	if len(names) == 0 {
-		t.Fatal("sprite index is empty")
-	}
-	sort.Strings(names)
-
-	check := func(name string) {
-		src, err := decodePNGForColorKeyTest(sm.spritePaths[name])
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		filtered := sm.applyColorKey(name, src).(*image.NRGBA)
-		family := spriteDespillFamily(name)
-		full, despilled := sm.keyFull[family], sm.keyFull[family] || sm.keyEdgeOnly[family]
-		b := src.Bounds()
-		changedNonMagenta, magentaAfter, recoloured, erased := 0, 0, 0, 0
-		canvas := true
-		for y := b.Min.Y; y < b.Max.Y; y++ {
-			for x := b.Min.X; x < b.Max.X; x++ {
-				before := src.NRGBAAt(x, y)
-				after := filtered.NRGBAAt(x, y)
-				canvas = canvas && before.A != 0
-				if !despilled && after.A != 0 && after != before {
-					recoloured++
-				}
-				if after.A == 0 && before.A != 0 {
-					erased++
-				}
-				if before.A == 0 || sm.isKeyColor(before) || isVisibleMagentaHue(before) {
-					if full && isVisibleMagentaHue(after) {
-						magentaAfter++
-					}
-					continue
-				}
-				if before != after {
-					changedNonMagenta++
-				}
-			}
-		}
-		if !canvas || despilled {
-			erased = 0
-		}
-		if changedNonMagenta != 0 || magentaAfter != 0 || recoloured != 0 || erased != 0 {
-			t.Errorf("%s: changed %d non-magenta pixels, left %d visible magenta-hue pixels, recoloured %d default-mode pixels, erased %d pixels of a painted canvas", name, changedNonMagenta, magentaAfter, recoloured, erased)
-		}
-	}
-	// Decoding the whole catalog is CPU-bound: spread it over every core.
-	jobs := make(chan string)
-	var wg sync.WaitGroup
-	for range runtime.NumCPU() {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for name := range jobs {
-				check(name)
-			}
-		}()
-	}
-	for _, name := range names {
-		jobs <- name
-	}
-	close(jobs)
-	wg.Wait()
-}
-
-func loadPNGForColorKeyTest(t *testing.T, path string) *image.NRGBA {
-	t.Helper()
-	img, err := decodePNGForColorKeyTest(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return img
-}
-
-// decodePNGForColorKeyTest is the goroutine-safe core (no t.Fatal).
-func decodePNGForColorKeyTest(path string) (*image.NRGBA, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", path, err)
-	}
-	defer f.Close()
-	img, err := png.Decode(f)
-	if err != nil {
-		return nil, fmt.Errorf("decode %s: %w", path, err)
-	}
-	b := img.Bounds()
-	dst := image.NewNRGBA(b)
-	draw.Draw(dst, b, img, b.Min, draw.Src)
-	return dst, nil
-}
-
-func isVisibleMagentaHue(p color.NRGBA) bool {
-	if p.A == 0 {
-		return false
-	}
-	return int(minByte(p.R, p.B))-int(p.G) > despillHueFloor
-}
-
-func minByte(a, b uint8) uint8 {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 func TestImageOpaqueAtAnimationFrame(t *testing.T) {

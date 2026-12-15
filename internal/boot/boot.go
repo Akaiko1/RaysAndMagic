@@ -95,6 +95,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 	character.MustLoadNPCConfig("assets/npcs.yaml")
 	spritePaths, _ := spritecatalog.BuildIndex()
+	if err := game.ValidateMonsterIdleSheets(monsterCfg, spritePaths); err != nil {
+		log.Fatalf("Monster idle sheets: %v", err)
+	}
 	if err := game.LoadWorldAtlas("assets/world_atlas.yaml", spritePaths); err != nil {
 		log.Fatalf("World atlas: %v", err)
 	}

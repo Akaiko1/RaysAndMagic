@@ -190,8 +190,13 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 	for _, key := range shippedPropModels(t) {
 		g.world.NPCs = nil
 		npc := spawnCrate(t, g, key, g.camera.X, g.camera.Y)
-		uses := []float64{0, 1}
-		if len(cachedPropModel(*npc.PropModel).parts) > 0 {
+		// Use moves parts and burns a flame down; a model with neither draws
+		// the same at every stage, so it is seen at rest only.
+		uses, model := []float64{0}, cachedPropModel(*npc.PropModel)
+		if len(model.parts) > 0 || len(model.flame) > 0 {
+			uses = append(uses, 1)
+		}
+		if len(model.parts) > 0 {
 			uses = append(uses, .3, .6, .9)
 		}
 		painted, wrong, lowered, farther, unexplained := 0, 0, 0, 0, 0

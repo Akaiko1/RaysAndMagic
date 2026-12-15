@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"image"
 	"math"
 	"testing"
@@ -20,9 +21,9 @@ import (
 func bootOpenWorldGame(t *testing.T, unified bool) (*MMGame, *world.WorldManager, *config.Config) {
 	t.Helper()
 
-	cfg := testConfigCatalog(t, "config.yaml")
+	cfg := testConfigCatalog(t, testRepoPath("config.yaml"))
 	config.GlobalConfig = cfg
-	config.GlobalSpells = testSpellCatalog(t, "assets/spells.yaml")
+	config.GlobalSpells = testSpellCatalog(t, testRepoPath("assets/spells.yaml"))
 	if _, err := config.LoadWeaponConfig("assets/weapons.yaml"); err != nil {
 		t.Fatalf("weapons: %v", err)
 	}
@@ -46,9 +47,9 @@ func bootOpenWorldGame(t *testing.T, unified bool) (*MMGame, *world.WorldManager
 	if err := world.GlobalTileManager.LoadSpecialTileConfig("assets/special_tiles.yaml"); err != nil {
 		t.Fatalf("special tiles: %v", err)
 	}
-	config.GlobalTrapConfig = testTrapCatalog(t, "assets/traps.yaml")
+	config.GlobalTrapConfig = testTrapCatalog(t, testRepoPath("assets/traps.yaml"))
 	monster.SetSizeClassHeights(cfg.Graphics.SizeClasses)
-	monster.MonsterConfig = testMonsterCatalog(t, "assets/monsters.yaml")
+	monster.MonsterConfig = testMonsterCatalog(t, testRepoPath("assets/monsters.yaml"))
 	if err := character.LoadNPCConfig("assets/npcs.yaml"); err != nil {
 		t.Fatalf("npcs: %v", err)
 	}
@@ -89,6 +90,31 @@ func bootOpenWorldGame(t *testing.T, unified bool) (*MMGame, *world.WorldManager
 	t.Cleanup(g.Shutdown)
 	g.appScreen = AppScreenInGame
 	return g, wm, cfg
+}
+
+// sessionStart snapshots g as it stands; restart loads that snapshot as a
+// fresh session. Each restart decodes its own copy, as a load from disk does:
+// a load adopts the save's slices, so a reused value would collect edits. The
+// frame counter and the app screen, which a load leaves alone, go back to the
+// snapshot's.
+func sessionStart(t *testing.T, g *MMGame, wm *world.WorldManager) (restart func(t *testing.T)) {
+	t.Helper()
+	data, err := json.Marshal(g.buildSave(wm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, screen := g.frameCount, g.appScreen
+	return func(t *testing.T) {
+		t.Helper()
+		g.frameCount, g.appScreen = frame, screen
+		var save GameSave
+		if err := json.Unmarshal(data, &save); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.applySave(wm, &save); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // TestOpenWorldSaveRoundTrip proves the "local canon" save contract both

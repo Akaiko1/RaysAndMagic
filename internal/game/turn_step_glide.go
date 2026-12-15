@@ -87,6 +87,7 @@ type monsterGlide struct {
 	stepGlide
 	via, steps []glidePoint
 	seen       int64
+	restSince  int64 // TB rest clock origin: first sighting or last interruption
 }
 
 // at follows from -> via... -> to at one even speed.
@@ -135,7 +136,7 @@ func (g *MMGame) beginMonsterGlides() {
 	for _, m := range g.world.Monsters {
 		if m != nil && m.IsAlive() {
 			x, y := g.combat.monsterRestPos(m)
-			g.monsterGlides[m] = monsterGlide{stepGlide: stepGlide{toX: x, toY: y}, seen: g.frameCount}
+			g.monsterGlides[m] = monsterGlide{stepGlide: stepGlide{toX: x, toY: y}, seen: g.frameCount, restSince: g.frameCount}
 		}
 	}
 }
@@ -167,16 +168,22 @@ func (g *MMGame) advanceMonsterGlides() {
 		}
 		x, y := g.combat.monsterRestPos(m)
 		s, known := g.monsterGlides[m]
+		changed := x != s.toX || y != s.toY
 		switch {
 		case !known || frames <= 0:
 			s.stepGlide, s.via = stepGlide{toX: x, toY: y}, s.via[:0]
-		case x != s.toX || y != s.toY:
+		case changed:
 			fromX, fromY, _ := s.at(now, frames)
 			s.stepGlide = stepGlide{fromX: fromX, fromY: fromY, toX: x, toY: y, start: now - 1, on: true}
 			// The last walked tile is the rest position itself.
 			s.via = s.via[:0]
 			if n := len(s.steps); n > 1 {
 				s.via = append(s.via, s.steps[:n-1]...)
+			}
+		}
+		if m.TBIdle != nil {
+			if _, sliding := s.progress(now, frames); !known || changed || sliding || !g.monsterAtRest(m) {
+				s.restSince = now
 			}
 		}
 		s.steps, s.seen = s.steps[:0], now

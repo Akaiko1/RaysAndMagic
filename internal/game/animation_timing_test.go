@@ -2,13 +2,164 @@ package game
 
 import (
 	"fmt"
+	"image"
+	"image/png"
+	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
 	"ugataima/internal/monster"
+	"ugataima/internal/spritecatalog"
 	"ugataima/internal/world"
 )
+
+// A waiting combatant may gesture, but never walks in place. Both render
+// paths must leave the gesture on the first tick of a real action or any
+// interruption, keep the walk's mirror, and pick the facing the sheet authors.
+func TestMonsterTurnBasedIdlePlayback(t *testing.T) {
+	for _, tc := range []struct{ key, side string }{
+		{"bandit", "_r"},   // right-facing art
+		{"skeleton", "_l"}, // left-only art
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			g, gl, tile := tbBehaviorGame(t, 10, 10)
+			t.Chdir("../..")
+			paths, _ := spritecatalog.BuildIndex()
+			if err := ValidateMonsterIdleSheets(monster.MonsterConfig, paths); err != nil {
+				t.Fatal(err)
+			}
+			// Both sheets need four cells, and the idle cell matches the walk
+			// cell it replaces.
+			def := monster.MonsterConfig.Monsters[tc.key]
+			idleKey := def.GetSpriteFromConfig() + "_idle" + tc.side
+			walkKey := def.GetSpriteFromConfig() + "_walking" + tc.side
+			cell := graphics.AnimationSheetFrames(paths[walkKey])[0].Size()
+			sheet := func(w, h int) string {
+				path := filepath.Join(t.TempDir(), "sheet.png")
+				f, err := os.Create(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			}
+			for _, bad := range []struct{ key, path string }{
+				{idleKey, ""},                      // missing idle sheet
+				{idleKey, sheet(16, 16)},           // four cells of another size
+				{walkKey, sheet(2*cell.X, cell.Y)}, // two walk cells of the right size
+			} {
+				catalog := maps.Clone(paths)
+				catalog[bad.key] = bad.path
+				if ValidateMonsterIdleSheets(monster.MonsterConfig, catalog) == nil {
+					t.Fatalf("%s at %q accepted", bad.key, bad.path)
+				}
+			}
+			g.gameLoop, g.sprites = gl, graphics.NewSpriteManager()
+			r := &Renderer{game: g}
+			spawn := func(x, y float64) *monster.Monster3D {
+				m := monster.NewMonster3DFromConfig(x*tile, y*tile, tc.key, g.config)
+				if m.TBIdle == nil || m.TBIdle != def.TBIdle {
+					t.Fatal("monster did not inherit the catalog's tb_idle")
+				}
+				m.State, m.Direction = monster.StatePursuing, 0
+				// Distinct holds and a repeated cell exercise the authored return path.
+				m.TBIdle = &monster.IdleAnimation{FrameMS: []int{100, 200, 300, 200, 100}, Order: []int{1, 2, 3, 4, 1}}
+				return m
+			}
+			m := spawn(5.5, 5.5)
+			g.world.Monsters = []*monster.Monster3D{m}
+			name := m.GetSpriteType()
+			walk := g.sprites.GetAnimation(name, "walking"+tc.side)
+			idle := g.sprites.GetAnimation(name, "idle"+tc.side)
+			attack := g.sprites.GetAnimation(name, "attacking"+tc.side)
+			if walk == nil || idle == nil || attack == nil {
+				t.Fatal("missing animation")
+			}
+			g.config.Engine.TPS = 100
+			g.config.Graphics.Monster.TBIdlePauseSeconds = [2]float64{0.5, 0.5}
+			g.frameCount = 37
+			g.advanceMonsterGlides()
+			_, flipA := r.getMonsterSprite(m)
+			_, flipB := r.getMonsterStandeeSprite(m)
+			check := func(mon *monster.Monster3D, ticks int, sheet *graphics.SpriteAnimation, index int) {
+				t.Helper()
+				for range ticks {
+					g.frameCount++
+					stepFacing(gl, func() {})
+					g.advanceMonsterGlides()
+				}
+				a, fa := r.getMonsterSprite(mon)
+				b, fb := r.getMonsterStandeeSprite(mon)
+				if a != sheet.Frames[index] || b != a {
+					t.Fatalf("tick %d: wrong frame, wanted index %d on both paths", g.frameCount, index)
+				}
+				if fa != flipA || fb != flipB {
+					t.Fatalf("tick %d: mirror changed", g.frameCount)
+				}
+			}
+			for range 2 {
+				check(m, 49, walk, 0)
+				check(m, 1, idle, 0)
+				check(m, 10, idle, 1)
+				check(m, 20, idle, 2)
+				check(m, 30, idle, 3)
+				check(m, 20, idle, 0)
+				check(m, 10, walk, 0)
+			}
+			check(m, 50, idle, 0)
+			g.armMonsterAttackAnimation(m)
+			check(m, 1, attack, 0)
+			m.AttackAnimFrames = 0
+			check(m, 49, walk, 0)
+			check(m, 1, idle, 0)
+			g.frameCount++
+			stepFacing(gl, func() { m.X += tile })
+			g.advanceMonsterGlides()
+			check(m, 0, walk, 0)
+			for i := 1; i <= len(walk.Frames); i++ {
+				check(m, r.monsterWalkTicksPerFrame(), walk, i%len(walk.Frames))
+			}
+			check(m, 49, walk, 0)
+			check(m, 1, idle, 0)
+			g.turnBasedMode = false
+			check(m, 1, walk, 0)
+			g.turnBasedMode = true
+			check(m, 1, walk, 0)
+			check(m, 49, walk, 0)
+			check(m, 1, idle, 0)
+			// Each interruption ends a playing gesture at once and restarts the pause.
+			for _, interrupt := range []struct {
+				name       string
+				set, clear func()
+			}{
+				{"hit tint", func() { m.HitTintFrames = 1000 }, func() { m.HitTintFrames = 0 }},
+				{"warning", func() { m.Telegraph.Warning.Frames = 1000 }, func() { m.Telegraph.Warning.Frames = 0 }},
+				{"stun", func() { m.Stun.Turns = 1 }, func() { m.Stun.Turns = 0 }},
+				{"stun latch", func() { g.turnBasedMonsterStunned = map[*monster.Monster3D]bool{m: true} }, func() { clear(g.turnBasedMonsterStunned) }},
+			} {
+				interrupt.set()
+				check(m, 1, walk, 0)
+				check(m, 60, walk, 0)
+				interrupt.clear()
+				check(m, 49, walk, 0)
+				check(m, 1, idle, 0)
+			}
+			// A monster joining mid-fight (a summon, or every monster after a
+			// load) waits a full pause from its first sighting.
+			late := spawn(2.5, 2.5)
+			g.world.Monsters = append(g.world.Monsters, late)
+			check(late, 1, walk, 0)
+			check(late, 49, walk, 0)
+			check(late, 1, idle, 0)
+		})
+	}
+}
 
 // Movement detection -> renderer coverage: RT/editor and TB, patrol/pursuit/
 // flee/idle, both sprite paths, slow and configured cadence, stops and restarts.

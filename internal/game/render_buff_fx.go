@@ -6,20 +6,15 @@ import (
 	"path/filepath"
 
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Buff-cast overlay: a short 4-frame animation (w==h*4 sheet, white keyed to
+// Buff-cast overlay: a short 4-frame animation (w==h*4 sheet with its own
 // alpha) played once, centred in the party's view, when a buff spell resolves.
-// Screen-space like the melee flourish - no camera/depth involvement.
-
-const (
-	buffFxSeconds        = 0.47 // a buff sprite's whole animation
-	buffFxFadeInSeconds  = 0.05 // fade-in
-	buffFxFadeOutSeconds = 0.35 // fade to zero from here to the end
-	buffFxHeightFrac     = 0.6  // target sprite height as a fraction of screen height
-)
+// Timing and placement: config.yaml graphics.buff_fx. Screen-space like the
+// melee flourish - no camera/depth involvement.
 
 type buffFxAnim struct {
 	sprite   string
@@ -60,7 +55,7 @@ func (g *MMGame) playBuffFx(sprite string) {
 	if sprite == "" {
 		return
 	}
-	g.buffFxAnims = append(g.buffFxAnims, buffFxAnim{sprite: sprite, lifetime: g.framesForSeconds(buffFxSeconds)})
+	g.buffFxAnims = append(g.buffFxAnims, buffFxAnim{sprite: sprite, lifetime: g.framesForSeconds(g.config.Graphics.BuffFx.Seconds)})
 }
 
 // queueAutocastFx keeps each committed autocast's visual group together and
@@ -104,6 +99,7 @@ func (r *Renderer) drawBuffFx(screen *ebiten.Image) {
 	}
 	sw := float64(r.game.worldWidth())
 	sh := float64(r.game.worldHeight())
+	cfg := r.game.config.Graphics.BuffFx
 	for _, a := range r.game.buffFxAnims {
 		if a.delay > 0 {
 			continue
@@ -120,33 +116,18 @@ func (r *Renderer) drawBuffFx(screen *ebiten.Image) {
 			continue
 		}
 		frames := r.animationFrames(sheet)
-		total := a.lifetime
-		frame := a.age * len(frames) / total
-		if frame >= len(frames) {
-			frame = len(frames) - 1
-		}
-		img := frames[frame]
-
-		alpha := 1.0
-		fadeIn, fadeOut := r.game.framesForSeconds(buffFxFadeInSeconds), r.game.framesForSeconds(buffFxFadeOutSeconds)
-		if a.age < fadeIn {
-			alpha = float64(a.age) / float64(fadeIn)
-		} else if a.age > fadeOut {
-			alpha = 1.0 - float64(a.age-fadeOut)/float64(total-fadeOut)
-		}
+		img := frames[cfg.FrameAt(a.age, a.lifetime, len(frames))]
+		alpha := cfg.Opacity(a.age, a.lifetime, len(frames))
 
 		fw, fh := img.Bounds().Dx(), img.Bounds().Dy()
 		// Stay close to native size (never upscale past 1:1) and shrink with the
 		// same linear filter the portraits use - nearest at fractional scales
 		// visibly mushes the pixel art.
-		scale := sh * buffFxHeightFrac / float64(fh)
-		if scale > 1 {
-			scale = 1
-		}
+		scale := min(sh*cfg.HeightFraction/float64(fh), 1)
 		opts := &ebiten.DrawImageOptions{}
 		opts.Filter = ebiten.FilterLinear
 		opts.GeoM.Scale(scale, scale)
-		opts.GeoM.Translate(sw/2-float64(fw)*scale/2, sh*0.42-float64(fh)*scale/2)
+		opts.GeoM.Translate(sw/2-float64(fw)*scale/2, sh*cfg.CenterYFraction-float64(fh)*scale/2)
 		opts.ColorScale.ScaleAlpha(float32(alpha))
 		// This overlay is authored in the camera's frame, like the complete
 		// melee swing. Submit it directly so world Panini cannot resize it.
@@ -156,8 +137,10 @@ func (r *Renderer) drawBuffFx(screen *ebiten.Image) {
 
 // validateBuffFxSprites fails fast on a buff_fx_sprite that points at a sheet
 // missing from the sprite index - a YAML typo would otherwise show the
-// placeholder box mid-screen at the first cast. Skipped when no sprite assets
-// are present at the working dir (headless test runs).
+// placeholder box mid-screen at the first cast - or at one that is not a
+// sprite sheet (graphics.IsSpriteSheet), and on a run too short to show every
+// frame. Skipped when no sprite assets are present at the working dir
+// (headless test runs).
 func (g *MMGame) validateBuffFxSprites() {
 	if config.GlobalSpells == nil {
 		return
@@ -184,8 +167,17 @@ func (g *MMGame) validateBuffFxSprites() {
 		if def.Graphics != nil && def.Graphics.TargetCursor != "" && !g.sprites.HasSprite(def.Graphics.TargetCursor) {
 			panic(fmt.Sprintf("spell %q: target_cursor %q not found under assets/sprites", key, def.Graphics.TargetCursor))
 		}
-		if def.BuffFxSprite != "" && !g.sprites.HasSprite(def.BuffFxSprite) {
-			panic(fmt.Sprintf("spell %q: buff_fx_sprite %q not found under assets/sprites", key, def.BuffFxSprite))
+		if def.BuffFxSprite != "" {
+			if !g.sprites.HasSprite(def.BuffFxSprite) {
+				panic(fmt.Sprintf("spell %q: buff_fx_sprite %q not found under assets/sprites", key, def.BuffFxSprite))
+			}
+			// Any other shape plays as one still frame.
+			if size, ok := g.sprites.SourceSize(def.BuffFxSprite); !ok || !graphics.IsSpriteSheet(size.X, size.Y) {
+				panic(fmt.Sprintf("spell %q: buff_fx_sprite %q is %dx%d, want %d square frames side by side", key, def.BuffFxSprite, size.X, size.Y, graphics.SpriteSheetFrameCount))
+			}
+			if err := g.config.Graphics.BuffFx.ValidateRun(g.framesForSeconds(g.config.Graphics.BuffFx.Seconds), graphics.SpriteSheetFrameCount); err != nil {
+				panic("config.yaml: " + err.Error())
+			}
 		}
 	}
 }

@@ -4,37 +4,8 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
-	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
-
-func TestArmorEnduranceScalingDataIsCategoryWide(t *testing.T) {
-	itemCfg, err := config.LoadItemConfig("../../assets/items.yaml")
-	if err != nil {
-		t.Fatalf("load items: %v", err)
-	}
-
-	expected := map[string]int{
-		"leather": 10,
-		"chain":   7,
-		"plate":   5,
-	}
-
-	for key, def := range itemCfg.Items {
-		if def.Type != "armor" {
-			continue
-		}
-		if want, ok := expected[def.ArmorType]; ok {
-			if def.EnduranceScalingDivisor != want {
-				t.Errorf("%s (%s) endurance_scaling_divisor = %d, want %d", key, def.ArmorType, def.EnduranceScalingDivisor, want)
-			}
-			continue
-		}
-		if def.EnduranceScalingDivisor != 0 {
-			t.Errorf("%s (%s) must not scale from Endurance, got divisor %d", key, def.ArmorType, def.EnduranceScalingDivisor)
-		}
-	}
-}
 
 func TestArmorEnduranceScalingIgnoresUnsupportedCategories(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)

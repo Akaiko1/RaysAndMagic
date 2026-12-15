@@ -12,138 +12,145 @@ import (
 	"ugataima/internal/storage"
 )
 
-// Case table: sequence/forage x split/stitched x journal/NPC turn-in.
-// Each cell traverses offered, active, partial, ready, claimed, old-save load,
-// failed-save load and new-game reset through the production entry points.
+// Case table: sequence/forage x split/stitched. Each cell traverses offered,
+// active, partial, ready, both turn-in routes (the placed NPC live, the direct
+// claim after a reload of the ready state), claimed, a reload of every earlier
+// state and a new-game reset, through the production entry points.
 func TestQuestPropsLifecycle(t *testing.T) {
 	t.Chdir("../..")
 	storage.SetDataRootForTesting(t.TempDir())
 	t.Cleanup(func() { storage.SetDataRootForTesting("") })
 	ids := activityQuestIDs(t)
 	for _, unified := range []bool{false, true} {
+		// One boot per world mode: each cell first loads the boot's own save,
+		// as a fresh session.
+		g, wm, cfg := bootOpenWorldGame(t, unified)
+		restart := sessionStart(t, g, wm)
 		for _, id := range ids {
-			for _, npcTurnIn := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/stitched=%v/npc=%v", id, unified, npcTurnIn), func(t *testing.T) {
-					g, wm, cfg := bootOpenWorldGame(t, unified)
-					def := g.questManager.Definitions()[id]
-					forage := len(def.Activity.Forage) > 0
-					// A sequence keeps every prop until the claim; forage removes
-					// each flower as it is gathered.
-					initial := len(g.activeQuestPropPlacements(id))
-					if initial == 0 {
-						t.Fatalf("%s places no props", id)
+			t.Run(fmt.Sprintf("%s/stitched=%v", id, unified), func(t *testing.T) {
+				restart(t)
+				def := g.questManager.Definitions()[id]
+				forage := len(def.Activity.Forage) > 0
+				// A sequence keeps every prop until the claim; forage removes
+				// each flower as it is gathered.
+				initial := len(g.activeQuestPropPlacements(id))
+				if initial == 0 {
+					t.Fatalf("%s places no props", id)
+				}
+				// Shown names of every authored prop: derived props must never
+				// persist as NPC state.
+				propNames := map[string]bool{}
+				for _, layout := range def.PropLayouts() {
+					for _, p := range layout.Props {
+						propNames[character.NPCConfigInstance.NPCs[p.NPC].Name] = true
 					}
-					// Shown names of every authored prop: derived props must never
-					// persist as NPC state.
-					propNames := map[string]bool{}
-					for _, layout := range def.PropLayouts() {
-						for _, p := range layout.Props {
-							propNames[character.NPCConfigInstance.NPCs[p.NPC].Name] = true
+				}
+				terrain := map[string]map[[2]int]int{}
+				for _, p := range g.activeQuestPropPlacements(id) {
+					x, y := projectTileToCurrentWorld(p.Map, p.X, p.Y)
+					if terrain[p.Map] == nil {
+						terrain[p.Map] = map[[2]int]int{}
+					}
+					terrain[p.Map][[2]int{x, y}] = int(wm.WorldByKey(p.Map).Tiles[y][x])
+				}
+				check := func(label string, want int) {
+					t.Helper()
+					seen := map[string]bool{}
+					for _, npc := range g.allLoadedNPCs() {
+						owner, _ := activityProp(npc)
+						if owner != id {
+							continue
 						}
-					}
-					terrain := map[string]map[[2]int]int{}
-					for _, p := range g.activeQuestPropPlacements(id) {
-						x, y := projectTileToCurrentWorld(p.Map, p.X, p.Y)
-						if terrain[p.Map] == nil {
-							terrain[p.Map] = map[[2]int]int{}
+						if seen[npc.Key] || npc.QuestPropOwner != id || g.npcAbsent(npc) {
+							t.Fatalf("%s: duplicate, unowned or absent physical prop %s", label, npc.Key)
 						}
-						terrain[p.Map][[2]int{x, y}] = int(wm.WorldByKey(p.Map).Tiles[y][x])
-					}
-					check := func(label string, want int) {
-						t.Helper()
-						seen := map[string]bool{}
-						for _, npc := range g.allLoadedNPCs() {
-							owner, _ := activityProp(npc)
-							if owner != id {
+						seen[npc.Key] = true
+						for _, p := range g.activeQuestPropPlacements(id) {
+							if p.NPC != npc.Key {
 								continue
 							}
-							if seen[npc.Key] || npc.QuestPropOwner != id || g.npcAbsent(npc) {
-								t.Fatalf("%s: duplicate, unowned or absent physical prop %s", label, npc.Key)
-							}
-							seen[npc.Key] = true
-							for _, p := range g.activeQuestPropPlacements(id) {
-								if p.NPC != npc.Key {
-									continue
-								}
-								x, y := projectTileToCurrentWorld(p.Map, p.X, p.Y)
-								px, py := TileCenterFromTile(x, y, cfg.GetTileSize())
-								if npc.X != px || npc.Y != py {
-									t.Fatalf("%s: wrong projected position", label)
-								}
-							}
-						}
-						if len(seen) != want {
-							t.Fatalf("%s: props=%d want %d", label, len(seen), want)
-						}
-						for m, tiles := range terrain {
-							for p, tile := range tiles {
-								if int(wm.WorldByKey(m).Tiles[p[1]][p[0]]) != tile {
-									t.Fatalf("%s: changed underlying terrain", label)
-								}
+							x, y := projectTileToCurrentWorld(p.Map, p.X, p.Y)
+							px, py := TileCenterFromTile(x, y, cfg.GetTileSize())
+							if npc.X != px || npc.Y != py {
+								t.Fatalf("%s: wrong projected position", label)
 							}
 						}
 					}
-					capture := func() GameSave {
-						t.Helper()
-						raw, err := json.Marshal(g.buildSave(wm))
-						if err != nil {
-							t.Fatal(err)
-						}
-						var save GameSave
-						if err := json.Unmarshal(raw, &save); err != nil {
-							t.Fatal(err)
-						}
-						for _, npc := range save.NPCStates {
-							if propNames[npc.Name] {
-								t.Fatalf("derived prop %q persisted as NPC state", npc.Name)
+					if len(seen) != want {
+						t.Fatalf("%s: props=%d want %d", label, len(seen), want)
+					}
+					for m, tiles := range terrain {
+						for p, tile := range tiles {
+							if int(wm.WorldByKey(m).Tiles[p[1]][p[0]]) != tile {
+								t.Fatalf("%s: changed underlying terrain", label)
 							}
 						}
-						return save
 					}
-					load := func(save GameSave) {
-						t.Helper()
-						if err := g.applySave(wm, &save); err != nil {
-							t.Fatal(err)
+				}
+				capture := func() GameSave {
+					t.Helper()
+					raw, err := json.Marshal(g.buildSave(wm))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var save GameSave
+					if err := json.Unmarshal(raw, &save); err != nil {
+						t.Fatal(err)
+					}
+					for _, npc := range save.NPCStates {
+						if propNames[npc.Name] {
+							t.Fatalf("derived prop %q persisted as NPC state", npc.Name)
 						}
 					}
-					check("offered", 0)
-					before := capture()
-					(&InputHandler{game: g}).handleGiveQuest(id)
-					check("accepted", initial)
-					q := g.questManager.GetQuest(id)
-					tokens := append([]string(nil), def.Activity.Sequence...)
-					partial, ready := initial, initial
-					if forage {
-						tokens = append([]string(nil), q.Activity.Selected...)
-						partial, ready = initial-1, initial-len(tokens)
+					return save
+				}
+				load := func(save GameSave) {
+					t.Helper()
+					if err := g.applySave(wm, &save); err != nil {
+						t.Fatal(err)
 					}
-					interact := func(token string) {
-						t.Helper()
-						for _, npc := range g.allLoadedNPCs() {
-							owner, p := activityProp(npc)
-							if owner == id && p.Token == token {
-								g.dialogNPC = npc
-								g.dayNightIsNight = def.Activity.TokenPhase(token) == "night"
-								(&InputHandler{game: g}).handleQuestPropInteract(id, p)
-								return
-							}
+				}
+				check("offered", 0)
+				before := capture()
+				(&InputHandler{game: g}).handleGiveQuest(id)
+				check("accepted", initial)
+				q := g.questManager.GetQuest(id)
+				tokens := append([]string(nil), def.Activity.Sequence...)
+				partial, ready := initial, initial
+				if forage {
+					tokens = append([]string(nil), q.Activity.Selected...)
+					partial, ready = initial-1, initial-len(tokens)
+				}
+				interact := func(token string) {
+					t.Helper()
+					for _, npc := range g.allLoadedNPCs() {
+						owner, p := activityProp(npc)
+						if owner == id && p.Token == token {
+							g.dialogNPC = npc
+							g.dayNightIsNight = def.Activity.TokenPhase(token) == "night"
+							(&InputHandler{game: g}).handleQuestPropInteract(id, p)
+							return
 						}
-						t.Fatal("missing token", token)
 					}
-					interact(tokens[0])
-					check("partial", partial)
-					part := capture()
-					for i := 0; i < 2; i++ {
-						if err := g.switchToMap(g.activeQuestPropPlacements(id)[0].Map); err != nil {
-							t.Fatal(err)
-						}
-						check("map arrival", partial)
+					t.Fatal("missing token", token)
+				}
+				interact(tokens[0])
+				check("partial", partial)
+				part := capture()
+				for i := 0; i < 2; i++ {
+					if err := g.switchToMap(g.activeQuestPropPlacements(id)[0].Map); err != nil {
+						t.Fatal(err)
 					}
-					for _, token := range tokens[1:] {
-						interact(token)
-					}
-					check("ready", ready)
-					completed := capture()
+					check("map arrival", partial)
+				}
+				for _, token := range tokens[1:] {
+					interact(token)
+				}
+				check("ready", ready)
+				completed := capture()
+				// Both turn-in routes from the ready state: the placed NPC
+				// live, the direct claim after a reload of that state.
+				for _, npcTurnIn := range []bool{true, false} {
 					if npcTurnIn {
 						g.dialogNPC = nil
 						for _, npc := range g.allLoadedNPCs() {
@@ -162,33 +169,39 @@ func TestQuestPropsLifecycle(t *testing.T) {
 						}
 						(&InputHandler{game: g}).handleTurnInQuest(id)
 					} else {
-						g.claimQuestReward(id, nil)
+						load(completed)
+						if q := g.questManager.GetQuest(id); !q.Completed || q.RewardsClaimed {
+							t.Fatal("reloaded ready state is not completed and unclaimed")
+						}
+						if !g.claimQuestReward(id, nil) {
+							t.Fatal("direct claim refused")
+						}
 					}
 					if !g.questManager.GetQuest(id).RewardsClaimed {
-						t.Fatal("turn-in failed")
+						t.Fatalf("turn-in failed (npc=%v)", npcTurnIn)
 					}
-					check("claimed", 0)
-					claimed := capture()
-					for _, state := range []struct {
-						name string
-						save GameSave
-						want int
-					}{
-						{"reload partial", part, partial}, {"reload ready", completed, ready}, {"reload offered", before, 0}, {"reload claimed", claimed, 0},
-					} {
-						load(state.save)
-						check(state.name, state.want)
-					}
-					load(part)
-					q = g.questManager.GetQuest(id)
-					if forage && !reflect.DeepEqual(q.Activity.Selected, tokens) {
-						t.Fatal("flowers rerolled")
-					}
-					load(part)
-					g.startNewGameWithParty(character.NewParty(cfg))
-					check("new game", 0)
-				})
-			}
+					check(fmt.Sprintf("claimed (npc=%v)", npcTurnIn), 0)
+				}
+				claimed := capture()
+				for _, state := range []struct {
+					name string
+					save GameSave
+					want int
+				}{
+					{"reload partial", part, partial}, {"reload ready", completed, ready}, {"reload offered", before, 0}, {"reload claimed", claimed, 0},
+				} {
+					load(state.save)
+					check(state.name, state.want)
+				}
+				load(part)
+				q = g.questManager.GetQuest(id)
+				if forage && !reflect.DeepEqual(q.Activity.Selected, tokens) {
+					t.Fatal("flowers rerolled")
+				}
+				load(part)
+				g.startNewGameWithParty(character.NewParty(cfg))
+				check("new game", 0)
+			})
 		}
 	}
 }

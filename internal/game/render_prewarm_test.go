@@ -1629,8 +1629,8 @@ func TestNPCIdleFramesStayVisibleThroughStreamingPrewarm(t *testing.T) {
 	sheet := ebiten.NewImageFromImage(cpuSheet)
 	r := &Renderer{}
 	frames := r.animationFrames(sheet)
-	if len(frames) != SpriteSheetFrameCount {
-		t.Fatalf("idle sheet split into %d frames, want %d", len(frames), SpriteSheetFrameCount)
+	if len(frames) != graphics.SpriteSheetFrameCount {
+		t.Fatalf("idle sheet split into %d frames, want %d", len(frames), graphics.SpriteSheetFrameCount)
 	}
 
 	for frameIndex, frame := range frames {
@@ -2374,7 +2374,11 @@ func TestRenderResidencyResetsOnlyOnWorldSwitch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, tc := range []struct {
+	// One boot: the first row runs on it cold, every later row first loads
+	// the boot's own save, as a fresh session. New game stays last.
+	g, wm, _ := bootOpenWorldGame(t, true)
+	restart := sessionStart(t, g, wm)
+	for i, tc := range []struct {
 		name  string
 		prep  func(t *testing.T, g *MMGame, wm *world.WorldManager) func()
 		reset bool
@@ -2434,8 +2438,13 @@ func TestRenderResidencyResetsOnlyOnWorldSwitch(t *testing.T) {
 		}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			g, wm, _ := bootOpenWorldGame(t, true)
+			if i > 0 {
+				restart(t)
+			}
 			r := g.gameLoop.renderer
+			if r.residencyWorld != g.GetCurrentWorld() {
+				t.Fatal("row starts without residency for the current world")
+			}
 			step := tc.prep(t, g, wm)
 			before := r.mapRenderGeneration
 			step()

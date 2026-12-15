@@ -5,6 +5,7 @@ package strictyaml
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -21,33 +22,82 @@ import (
 // value. A fractional number written for an integer field fails the load:
 // yaml.v3 alone would truncate 2.5 to 2.
 func Decode(data []byte, out any) error {
-	_, err := decode(data, out)
-	return err
+	return decode(data, out, false)
 }
 
-// decode is Decode returning the document's root node for further checks.
-func decode(data []byte, out any) (*yaml.Node, error) {
+// CacheKey names a checked document: target type, check set and content.
+type CacheKey struct {
+	Type     reflect.Type
+	Complete bool
+	Sum      [sha256.Size]byte
+}
+
+// Test-only: DecodeCache lets a test binary decode a catalog it reloads per
+// test once. Production leaves it nil; a test package installs it before any
+// decode runs and never swaps it.
+var DecodeCache interface {
+	// Get fills out with an independent copy of a remembered document.
+	Get(key CacheKey, out any) bool
+	// Put remembers out after every check passed.
+	Put(key CacheKey, out any)
+}
+
+// decode is the typed strict decode, then the node checks: whole numbers, and
+// with complete every required key.
+func decode(data []byte, out any, complete bool) error {
+	cache, key := DecodeCache, CacheKey{}
+	if cache != nil && freshTarget(out) {
+		key = CacheKey{reflect.TypeOf(out), complete, sha256.Sum256(data)}
+		if cache.Get(key, out) {
+			return nil
+		}
+	} else {
+		cache = nil
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
+	empty := false
 	if err := dec.Decode(out); err != nil {
-		if errors.Is(err, io.EOF) {
-			return nil, nil
+		if !errors.Is(err, io.EOF) {
+			return err
 		}
-		return nil, err
-	}
-	var extra yaml.Node
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("expected one YAML document")
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, err
+		empty = true
+	} else {
+		var extra yaml.Node
+		if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+			return fmt.Errorf("expected one YAML document")
+		}
 	}
 	var root *yaml.Node
-	if len(doc.Content) > 0 {
-		root = doc.Content[0]
+	if !empty {
+		var doc yaml.Node
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return err
+		}
+		if len(doc.Content) > 0 {
+			root = doc.Content[0]
+		}
 	}
-	return root, wholeNumbers("", reflect.TypeOf(out), root)
+	t := reflect.TypeOf(out)
+	if err := wholeNumbers("", t, root); err != nil {
+		return err
+	}
+	if complete {
+		if err := requireKeys("", t, root); err != nil {
+			return err
+		}
+	}
+	if cache != nil {
+		cache.Put(key, out)
+	}
+	return nil
+}
+
+// freshTarget reports a non-nil pointer to a zero value: what decodes into it
+// depends on the bytes alone.
+func freshTarget(out any) bool {
+	v := reflect.ValueOf(out)
+	return v.Kind() == reflect.Pointer && !v.IsNil() && v.Elem().IsZero()
 }
 
 // DecodeComplete is Decode for a settings file that sets every key its struct
@@ -57,11 +107,7 @@ func decode(data []byte, out any) (*yaml.Node, error) {
 // are walked; map and list entries are data with their own checks, and a type
 // with its own UnmarshalYAML owns its shape.
 func DecodeComplete(data []byte, out any) error {
-	root, err := decode(data, out)
-	if err != nil {
-		return err
-	}
-	return requireKeys("", reflect.TypeOf(out), root)
+	return decode(data, out, true)
 }
 
 var (

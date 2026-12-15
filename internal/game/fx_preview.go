@@ -302,7 +302,7 @@ func fxStatusDummy() string {
 	}
 	keys := make([]string, 0, len(monster.MonsterConfig.Monsters))
 	for k, def := range monster.MonsterConfig.Monsters {
-		if def.HasAttackStats() && !def.Boss && def.Disposition == "" && def.Champion == "" {
+		if def.HasAttackStats() && !def.Boss && !def.IsAmbient() && def.Champion == "" {
 			keys = append(keys, k)
 		}
 	}
