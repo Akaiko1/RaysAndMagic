@@ -594,20 +594,26 @@ func (ui *UISystem) drawHeroCard(screen *ebiten.Image, hero *pcHero, r rect, sel
 	}
 	rarity := hero.cardRarity(ui.game.config)
 	tint := rarityRGBA(rarity)
-	// Hero cards use bronze for common; higher tiers share the item palette.
+	// Common hero cards use bronze. Higher tiers share the item palette.
 	if rarity == "common" {
 		tint = color.RGBA{190, 130, 72, 255}
 	}
-	// The embossed divider belongs to the stock and shares its rarity tint.
+	// The stock, embossed divider and trim share the same rarity tint.
+	scale := colorScaleRGBA(tint.RGBA())
 	if ui.game.sprites.HasSprite("theme_hero_card") {
-		op := &ebiten.DrawImageOptions{}
-		op.ColorScale.Scale(float32(tint.R)/255, float32(tint.G)/255, float32(tint.B)/255, 1)
+		op := &ebiten.DrawImageOptions{ColorScale: scale}
 		uiDrawImageScaled(screen, ui.game.sprites.GetSprite("theme_hero_card"), float64(r.x), float64(r.y), float64(r.w), float64(r.h), op)
 	} else {
 		drawFilledRect(screen, r.x, r.y, r.w, r.h, interfacePanelFill)
 		drawFilledRect(screen, r.x+3, r.y+r.h*371/496-1, r.w-6, 2, tint)
 	}
-	ui.drawControlTrim(screen, cardFrame, layoutRect(r), ebiten.ColorScale{}, decorAllCorners)
+	// Keep the exact rarity colour on the rail and tint the silver corner art.
+	box := layoutRect(r)
+	rail, weight := framePixels(box, uiScaleOf(screen), cardFrame, false)
+	drawRailPixels(screen, rail, weight, tint)
+	restore := ui.useMetal(frameSilver)
+	ui.drawOrnaments(screen, cardFrame, box, controlCornerSize(box), decorAllCorners, scale)
+	restore()
 	picture := heroCardPortraitRect(r)
 	ui.drawPortraitCover(screen, ui.game.bigPortraitName(hero.char), picture.x, picture.y, picture.w, picture.h)
 	// Name and class sit on whole text lines, centred on the card stock's name
