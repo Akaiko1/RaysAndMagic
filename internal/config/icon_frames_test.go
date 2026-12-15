@@ -224,3 +224,37 @@ func TestIconFrameSpellCorners(t *testing.T) {
 		})
 	}
 }
+
+func TestIconFrameTrapCorners(t *testing.T) {
+	t.Chdir(t.TempDir())
+	oldTraps, oldFrames := GlobalTrapConfig, GlobalIconFrames
+	t.Cleanup(func() { GlobalTrapConfig, GlobalIconFrames = oldTraps, oldFrames })
+	GlobalTrapConfig = &TrapSystemConfig{Traps: map[string]*TrapDefinitionConfig{
+		"test": {Icon: "icon_trap_test", Element: "earth"},
+	}}
+	writeIconTestPNG(t, "mask.png", 128, 128)
+	writeIconTestPNG(t, "assets/sprites/interface/traps/icon_trap_test.png", 128, 128)
+	for _, tc := range []struct{ name, icons, regions string }{
+		{"valid", "icon_trap_test: trap", "test: [0, 0, 128]"},
+		{"stock_mask", "icon_trap_test: basic", "test: [0, 0, 128]"},
+		{"missing_assignment", "", "test: [0, 0, 128]"},
+		{"missing_corner", "icon_trap_test: trap", ""},
+		{"wrong_key", "icon_trap_test: trap", "other: [0, 0, 128]"},
+		{"out_of_bounds", "icon_trap_test: trap", "test: [1, 0, 128]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := GlobalIconFrames
+			doc := fmt.Sprintf("frames: {basic: mask.png, asian: mask.png, boss: mask.png}\nicons: {%s}\ntrap_corners: {sheet: mask.png, traps: {%s}}\n", tc.icons, tc.regions)
+			if err := os.WriteFile("frames.yaml", []byte(doc), 0600); err != nil {
+				t.Fatal(err)
+			}
+			err := LoadIconFrames("frames.yaml")
+			if (err == nil) != (tc.name == "valid") {
+				t.Fatalf("trap validation: %v", err)
+			}
+			if err != nil && GlobalIconFrames != previous {
+				t.Fatal("failed load published trap frames")
+			}
+		})
+	}
+}

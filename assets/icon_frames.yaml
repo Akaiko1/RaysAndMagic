@@ -19,6 +19,14 @@ spell_corners:
     spirit: [67, 529, 154]
     light:  [308, 528, 155]
     dark:   [553, 534, 151]
+trap_corners:
+  sheet: assets/sprites/interface/icon_frames/trap_corners.png
+  # One upper-left silver relief per trap key, in source pixels [x, y, side].
+  traps:
+    cleave_trap: [42, 36, 564]
+    bear_trap:   [661, 41, 562]
+    stasis_trap: [53, 664, 564]
+    blast_trap:  [642, 631, 600]
 icons:
   icon_weapon_solstice_sun_crucible: boss
   icon_weapon_solstice_stone_script: boss
@@ -254,10 +262,10 @@ icons:
   icon_spell_walk_on_water: spell
   icon_spell_water_breathing: spell
   icon_spell_wizard_eye: spell
-  icon_trap_bear_trap: basic
-  icon_trap_blast_trap: basic
-  icon_trap_cleave_trap: basic
-  icon_trap_stasis_trap: basic
+  icon_trap_bear_trap: trap
+  icon_trap_blast_trap: trap
+  icon_trap_cleave_trap: trap
+  icon_trap_stasis_trap: trap
   icon_spell_heal: spell
   icon_weapon_long_bow: basic
   icon_item_bound_cucumbers: asian

@@ -2,6 +2,7 @@
 # Intellect+Accuracy and Trapper mastery; control traps (stun_seconds /
 # root_seconds, whole 3 s rounds) gain whole rounds from Trapper mastery. element is the damage school; armed_fx chooses the
 # grounded shader model, and border_color supplies its metal/energy accent.
+# icon must be icon_trap_<key>: the trap's icon frame and colour resolve by it.
 traps:
   cleave_trap:
     name: "Cleave Trap"

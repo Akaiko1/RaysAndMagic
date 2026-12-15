@@ -18,47 +18,65 @@ type IconFramesConfig struct {
 	Frames       map[string]string  `yaml:"frames"`
 	Icons        map[string]string  `yaml:"icons"`
 	SpellCorners SpellCornersConfig `yaml:"spell_corners"`
+	TrapCorners  TrapCornersConfig  `yaml:"trap_corners"`
 }
 
 type SpellCornersConfig struct {
-	Sheet   string            `yaml:"sheet"`
-	Schools map[string][3]int `yaml:"schools"`
+	Sheet   string        `yaml:"sheet"`
+	Schools CornerRegions `yaml:"schools"`
 }
 
-func (c SpellCornersConfig) Bounds(school string) image.Rectangle {
-	r := c.Schools[school]
+type TrapCornersConfig struct {
+	Sheet string        `yaml:"sheet"`
+	Traps CornerRegions `yaml:"traps"`
+}
+
+// CornerRegions locates complete top-left reliefs in the source sheet.
+type CornerRegions map[string][3]int
+
+func (c CornerRegions) Bounds(key string) image.Rectangle {
+	r := c[key]
 	return image.Rect(r[0], r[1], r[0]+r[2], r[1]+r[2])
 }
 
-func (c SpellCornersConfig) validate() error {
-	size, err := iconImageSize(c.Sheet)
+func (c CornerRegions) validate(sheet string, keys []string) error {
+	size, err := iconImageSize(sheet)
 	if err != nil {
 		return err
 	}
-	schools := nonPhysicalDamageSchools()
-	if len(c.Schools) != len(schools) {
-		return fmt.Errorf("expected one ornament for each of %d schools", len(schools))
+	if len(c) != len(keys) {
+		return fmt.Errorf("expected %d ornaments in %s", len(keys), sheet)
 	}
-	for i, school := range schools {
-		key := school.String()
+	for i, key := range keys {
 		r := c.Bounds(key)
-		if c.Schools[key][2] <= 0 || !r.In(image.Rectangle{Max: size}) {
-			return fmt.Errorf("missing or invalid %s corner in %s", key, c.Sheet)
+		if c[key][2] <= 0 || !r.In(image.Rectangle{Max: size}) {
+			return fmt.Errorf("missing or invalid %s corner in %s", key, sheet)
 		}
-		for _, other := range schools[:i] {
-			if r.Overlaps(c.Bounds(other.String())) {
-				return fmt.Errorf("overlapping %s and %s corners", school, other)
+		for _, other := range keys[:i] {
+			if r.Overlaps(c.Bounds(other)) {
+				return fmt.Errorf("overlapping %s and %s corners", key, other)
 			}
 		}
 	}
 	return nil
 }
 
+func (c SpellCornersConfig) validate() error {
+	var keys []string
+	for _, school := range nonPhysicalDamageSchools() {
+		keys = append(keys, school.String())
+	}
+	return c.Schools.validate(c.Sheet, keys)
+}
+
 // ContentIconSize is the authored size shared by migrated art and frame masks.
 const ContentIconSize = 128
 
-// SpellFrameStyle selects the school relief instead of a stock mask.
-const SpellFrameStyle = "spell"
+// Relief styles use a shared bevel and distinct school or trap ornaments.
+const (
+	SpellFrameStyle = "spell"
+	TrapFrameStyle  = "trap"
+)
 
 var GlobalIconFrames *IconFramesConfig
 
@@ -83,12 +101,17 @@ func LoadIconFrames(path string) error {
 	}
 	for icon, style := range cfg.Icons {
 		school, spell := SpellIconSchool(icon)
-		if spell != (style == SpellFrameStyle) {
+		key, trap := TrapIconKey(icon)
+		if spell != (style == SpellFrameStyle) || trap != (style == TrapFrameStyle) {
 			return fmt.Errorf("icon %q has incompatible frame %q", icon, style)
 		}
 		if spell {
 			if _, ok := cfg.SpellCorners.Schools[school]; !ok {
 				return fmt.Errorf("missing %q corner for %q", school, icon)
+			}
+		} else if trap {
+			if _, ok := cfg.TrapCorners.Traps[key]; !ok {
+				return fmt.Errorf("missing trap corner for %q", icon)
 			}
 		} else if cfg.Frames[style] == "" {
 			return fmt.Errorf("icon %q has unknown frame %q", icon, style)
@@ -100,6 +123,18 @@ func LoadIconFrames(path string) error {
 	if cfg.SpellCorners.Sheet != "" || cfg.SpellCorners.Schools != nil {
 		if err := cfg.SpellCorners.validate(); err != nil {
 			return fmt.Errorf("spell corners: %w", err)
+		}
+	}
+	if cfg.TrapCorners.Sheet != "" || cfg.TrapCorners.Traps != nil {
+		keys := TrapKeysOrdered()
+		if err := cfg.TrapCorners.Traps.validate(cfg.TrapCorners.Sheet, keys); err != nil {
+			return fmt.Errorf("trap corners: %w", err)
+		}
+		for _, key := range keys {
+			def, _ := GetTrapDefinition(key)
+			if cfg.Icons[def.Icon] != TrapFrameStyle {
+				return fmt.Errorf("trap %q: missing trap frame for %q", key, def.Icon)
+			}
 		}
 	}
 	paths, _ := spritecatalog.BuildIndex()
@@ -159,11 +194,24 @@ func SpellIconSchool(icon string) (string, bool) {
 	return d.School, true
 }
 
+// TrapIconKey identifies the trap whose ornament and element the icon uses.
+// The trap loader requires every trap icon to round-trip through it.
+func TrapIconKey(icon string) (string, bool) {
+	return strings.CutPrefix(icon, "icon_trap_")
+}
+
 // IconFrameColor resolves semantic content metadata, never an icon's pixels.
 // Common, uncommon and other non-rare tiers use the default silver frame.
 func IconFrameColor(icon string) (color.RGBA, bool) {
 	if school, ok := SpellIconSchool(icon); ok {
 		return SchoolRGBA(school), true
+	}
+	if key, trap := TrapIconKey(icon); trap {
+		d, ok := GetTrapDefinition(key)
+		if !ok {
+			return color.RGBA{}, false
+		}
+		return SchoolRGBA(d.Element), true
 	}
 	rarity := ""
 	switch {
@@ -181,12 +229,6 @@ func IconFrameColor(icon string) (color.RGBA, bool) {
 			return color.RGBA{}, false
 		}
 		rarity = d.Rarity
-	case strings.HasPrefix(icon, "icon_trap_"):
-		d, ok := GetTrapDefinition(strings.TrimPrefix(icon, "icon_trap_"))
-		if !ok || d.Icon != icon {
-			return color.RGBA{}, false
-		}
-		return SchoolRGBA(d.Element), true
 	default:
 		return color.RGBA{}, false
 	}

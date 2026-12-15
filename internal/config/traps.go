@@ -79,8 +79,8 @@ func validateTrapConfig(cfg *TrapSystemConfig) error {
 		if t == nil || t.Name == "" {
 			return fmt.Errorf("trap %q: missing name", key)
 		}
-		if t.Icon == "" {
-			return fmt.Errorf("trap %q: missing icon", key)
+		if icon, ok := TrapIconKey(t.Icon); !ok || icon != key {
+			return fmt.Errorf("trap %q: icon must be %q", key, "icon_trap_"+key)
 		}
 		if t.Element == "" {
 			return fmt.Errorf("trap %q: missing element", key)

@@ -7,8 +7,6 @@ import (
 	"image/draw"
 	"strings"
 
-	xdraw "golang.org/x/image/draw"
-
 	"ugataima/internal/config"
 )
 
@@ -55,7 +53,7 @@ func (sm *SpriteManager) prepareSpritePixels(name string, src image.Image) image
 
 type iconFrameEntry struct {
 	mask *image.RGBA
-	tint color.RGBA // Zero for a pre-coloured school relief.
+	tint color.RGBA // Zero for a pre-coloured relief.
 }
 
 // Snapshot immutable content metadata before background decoding begins.
@@ -76,35 +74,37 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 		}
 		masks[style] = rgbaFromImage(img)
 	}
-	spells := loadSpellFrames(cfg.SpellCorners)
-	trapMasks := make(map[string]*image.RGBA)
+	spells := loadReliefFrames(cfg.SpellCorners.Sheet, cfg.SpellCorners.Schools, config.SchoolRGBA)
+	traps := loadReliefFrames(cfg.TrapCorners.Sheet, cfg.TrapCorners.Traps, func(key string) color.RGBA {
+		def, ok := config.GetTrapDefinition(key)
+		if !ok {
+			panic(fmt.Sprintf("unknown trap corner %q", key))
+		}
+		return mustIconFrameColor(def.Icon)
+	})
 	entries := make(map[string]iconFrameEntry, len(cfg.Icons))
 	for name, style := range cfg.Icons {
-		if style == config.SpellFrameStyle {
+		switch style {
+		case config.SpellFrameStyle:
 			school, _ := config.SpellIconSchool(name)
 			entries[name] = iconFrameEntry{mask: spells[school]}
 			continue
+		case config.TrapFrameStyle:
+			key, _ := config.TrapIconKey(name)
+			entries[name] = iconFrameEntry{mask: traps[key]}
+			continue
 		}
-		tint, ok := config.IconFrameColor(name)
-		if !ok {
-			panic(fmt.Sprintf("unknown icon content %q", name))
-		}
-		mask := masks[style]
-		if strings.HasPrefix(name, "icon_trap_") {
-			// Fit the full mask around the tile. The basic rails start three
-			// source pixels in from the tips of the corner ornaments.
-			if trapMasks[style] == nil {
-				const pad = 3
-				const side = contentIconSize + 2*pad
-				padded := image.NewRGBA(image.Rect(0, 0, side, side))
-				xdraw.CatmullRom.Scale(padded, padded.Bounds(), mask, mask.Bounds(), draw.Src, nil)
-				trapMasks[style] = padded
-			}
-			mask = trapMasks[style]
-		}
-		entries[name] = iconFrameEntry{mask: mask, tint: tint}
+		entries[name] = iconFrameEntry{mask: masks[style], tint: mustIconFrameColor(name)}
 	}
 	return entries
+}
+
+func mustIconFrameColor(name string) color.RGBA {
+	tint, ok := config.IconFrameColor(name)
+	if !ok {
+		panic(fmt.Sprintf("unknown icon content %q", name))
+	}
+	return tint
 }
 
 // Prepare one source at its authored resolution. Every consumer, including

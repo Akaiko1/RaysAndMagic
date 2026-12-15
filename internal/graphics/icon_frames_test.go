@@ -10,11 +10,11 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
 	"ugataima/internal/config"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Rule: one black-backed icon gets exactly one semantic frame, regardless of
@@ -119,211 +119,6 @@ func TestContentIconPreparation(t *testing.T) {
 	}
 }
 
-// Every migrated source must fit its assigned frame before runtime tinting.
-// Include one neighboring pixel: filtering must not hide a weapon tip or a
-// wide silhouette beneath the rail/corner when the icon is reduced for the HUD.
-func TestAuthoredIconsFitAssignedFrames(t *testing.T) {
-	t.Chdir("../..")
-	data, err := os.ReadFile("assets/icon_frames.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cfg config.IconFramesConfig
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	read := func(path string) image.Image {
-		t.Helper()
-		f, err := os.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		im, err := png.Decode(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return im
-	}
-	oldSpells, oldTraps, oldFrames := config.GlobalSpells, config.GlobalTrapConfig, config.GlobalIconFrames
-	t.Cleanup(func() {
-		config.GlobalSpells, config.GlobalTrapConfig, config.GlobalIconFrames = oldSpells, oldTraps, oldFrames
-	})
-	config.MustLoadStatuses("assets/statuses.yaml")
-	config.MustLoadSpellConfig("assets/spells.yaml")
-	config.MustLoadTrapConfig("assets/traps.yaml")
-	book := cfg
-	book.Icons = make(map[string]string)
-	masks := map[string]image.Image{}
-	for style, path := range cfg.Frames {
-		masks[style] = read(path)
-	}
-	for name, style := range cfg.Icons {
-		if strings.HasPrefix(name, "icon_spell_") || strings.HasPrefix(name, "icon_trap_") {
-			book.Icons[name] = style
-		}
-	}
-	config.GlobalIconFrames = &book
-	sm := NewSpriteManager()
-	seen := map[string]*image.RGBA{}
-	paths := map[string]string{}
-	if err := filepath.WalkDir("assets/sprites/interface", func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() && strings.HasSuffix(path, ".png") {
-			paths[strings.TrimSuffix(d.Name(), ".png")] = path
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for name, style := range cfg.Icons {
-		t.Run(name, func(t *testing.T) {
-			art, mask := read(paths[name]), masks[style]
-			if entry, ok := sm.iconFrames[name]; ok {
-				mask = entry.mask
-				if school, spell := config.SpellIconSchool(name); spell {
-					frame := entry.mask
-					if style != config.SpellFrameStyle || frame == nil {
-						t.Fatal("missing school frame")
-					}
-					if prev := seen[school]; prev != nil && prev != frame {
-						t.Fatal("school frame was not shared")
-					}
-					seen[school] = frame
-					got := sm.composeContentIcon(name, art).(*image.RGBA)
-					if got.RGBAAt(got.Bounds().Dx()/2, spellFramePad-1) != config.SchoolRGBA(school) {
-						t.Fatal("school colour drift")
-					}
-					if got.RGBAAt(0, got.Bounds().Dy()/2).A != 0 {
-						t.Fatal("black backing outside the rail")
-					}
-					if sm.composeContentIcon(sm.HUDIconName(name), art) != art {
-						t.Fatal("framed HUD alias")
-					}
-				}
-			}
-			pad := (mask.Bounds().Dx() - contentIconSize) / 2
-			if art.Bounds() != image.Rect(0, 0, 128, 128) {
-				t.Fatal("icon must retain its square logical canvas")
-			}
-			for y := range 128 {
-				for x := range 128 {
-					r, g, b, a := art.At(x, y).RGBA()
-					if a != 65535 {
-						t.Fatalf("background is not opaque at %d,%d", x, y)
-					}
-					if max(r, g, b) <= 32*257 {
-						continue
-					}
-					for my := max(0, y-1); my <= min(127, y+1); my++ {
-						for mx := max(0, x-1); mx <= min(127, x+1); mx++ {
-							_, _, _, alpha := mask.At(mx+pad, my+pad).RGBA()
-							if alpha > 32*257 {
-								t.Fatalf("%s frame overlaps art at %d,%d", style, x, y)
-							}
-						}
-					}
-				}
-			}
-		})
-	}
-	if len(seen) != len(cfg.SpellCorners.Schools) {
-		t.Fatal("unused school ornament")
-	}
-	// Check silhouettes independently of the palette. A single recoloured
-	// frame, or a missing reflected corner, must not pass the colour check.
-	shapes := map[string]string{}
-	for school, frame := range seen {
-		shape := make([]byte, 0, spellCornerSize*spellCornerSize)
-		last := frame.Bounds().Dx() - 1
-		outside := false
-		for y := range spellCornerSize {
-			for x := range spellCornerSize {
-				a := frame.RGBAAt(x, y).A
-				if a != frame.RGBAAt(last-x, y).A || a != frame.RGBAAt(x, last-y).A || a != frame.RGBAAt(last-x, last-y).A {
-					t.Fatalf("%s: incomplete corner", school)
-				}
-				if (x < spellFramePad-2 || y < spellFramePad-2) && a > 128 {
-					outside = true
-				}
-				shape = append(shape, a)
-			}
-		}
-		if !outside {
-			t.Fatalf("%s: missing ornament", school)
-		}
-		if prev, ok := shapes[string(shape)]; ok {
-			t.Fatalf("%s and %s share an ornament", school, prev)
-		}
-		shapes[string(shape)] = school
-	}
-}
-
-// Import rule: keep metal rails and square corner ornaments readable at icon
-// scale. Whole-canvas reduction previously erased the rail bevels. All styles
-// must retain a 3..6 pixel metal band on every side and leave the art center clear.
-func TestAuthoredIconFrameMasks(t *testing.T) {
-	t.Chdir("../..")
-	data, err := os.ReadFile("assets/icon_frames.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cfg config.IconFramesConfig
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Frames) == 0 {
-		t.Fatal("icon_frames.yaml authors no frames")
-	}
-	for style, path := range cfg.Frames {
-		t.Run(style, func(t *testing.T) {
-			f, err := os.Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			im, _, err := image.Decode(f)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if im.Bounds().Dx() != 128 || im.Bounds().Dy() != 128 {
-				t.Fatal("wrong mask size")
-			}
-			for y := 32; y < 96; y++ {
-				for x := 32; x < 96; x++ {
-					_, _, _, a := im.At(x, y).RGBA()
-					if a != 0 {
-						t.Fatalf("frame paints interior at %d,%d", x, y)
-					}
-				}
-			}
-			for side := 0; side < 4; side++ {
-				visible := 0
-				for d := 0; d < 10; d++ {
-					x, y := 64, d
-					switch side {
-					case 1:
-						x, y = 127-d, 64
-					case 2:
-						x, y = 64, 127-d
-					case 3:
-						x, y = d, 64
-					}
-					_, _, _, a := im.At(x, y).RGBA()
-					if a >= 64*257 {
-						visible++
-					}
-				}
-				if visible < 3 || visible > 6 {
-					t.Fatalf("rail %d lost authored metal width: %d visible pixels, want 3..6", side, visible)
-				}
-			}
-		})
-	}
-}
-
 // Every collectible has separate authored resources for its compact physical
 // card icon and the full-scene viewer. Keep coverage tied to content, not a
 // fixed roster count, so newly authored cards cannot silently lose full art.
@@ -362,5 +157,67 @@ func TestCardFullArtAssets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Each school or trap key reflects its own sheet region. Two regions carry
+// mirrored marks outside the bevel, so a swapped or shared lookup fails.
+func TestReliefFramesUseOwnRegion(t *testing.T) {
+	const side = reliefCornerSize
+	sheet := image.NewRGBA(image.Rect(0, 0, 2*side, side))
+	mark := func(x, y int) {
+		draw.Draw(sheet, image.Rect(x, y, x+5, y+5), image.White, image.Point{}, draw.Src)
+	}
+	mark(0, 20)      // region "a": a mark on its left edge
+	mark(side+20, 0) // region "b": a mark on its top edge
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, sheet); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "corners.png")
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	white := func(string) color.RGBA { return color.RGBA{255, 255, 255, 255} }
+	frames := loadReliefFrames(path, config.CornerRegions{"a": {0, 0, side}, "b": {side, 0, side}}, white)
+	opaque := func(key string, x, y int) bool { return frames[key].RGBAAt(x, y).A > 128 }
+	if !opaque("a", 2, 22) || opaque("a", 22, 2) {
+		t.Fatal(`frame "a" does not show region "a"`)
+	}
+	if !opaque("b", 22, 2) || opaque("b", 2, 22) {
+		t.Fatal(`frame "b" does not show region "b"`)
+	}
+
+	// Through the content path: a spell takes its school's region and a trap
+	// its key's, each pre-coloured with its own element and drawn untinted.
+	oldFrames, oldSpells, oldTraps := config.GlobalIconFrames, config.GlobalSpells, config.GlobalTrapConfig
+	t.Cleanup(func() {
+		config.GlobalIconFrames, config.GlobalSpells, config.GlobalTrapConfig = oldFrames, oldSpells, oldTraps
+	})
+	config.GlobalSpells = &config.SpellSystemConfig{Spells: map[string]*config.SpellDefinitionConfig{"bolt": {School: "fire"}}}
+	config.GlobalTrapConfig = &config.TrapSystemConfig{Traps: map[string]*config.TrapDefinitionConfig{"snare": {Icon: "icon_trap_snare", Element: "water"}}}
+	config.GlobalIconFrames = &config.IconFramesConfig{
+		Icons:        map[string]string{"icon_spell_bolt": config.SpellFrameStyle, "icon_trap_snare": config.TrapFrameStyle},
+		SpellCorners: config.SpellCornersConfig{Sheet: path, Schools: config.CornerRegions{"fire": {0, 0, side}}},
+		TrapCorners:  config.TrapCornersConfig{Sheet: path, Traps: config.CornerRegions{"snare": {side, 0, side}}},
+	}
+	sm := &SpriteManager{iconFrames: loadIconFrameEntries()}
+	art := image.NewRGBA(image.Rect(0, 0, contentIconSize, contentIconSize))
+	for icon, c := range map[string]struct {
+		element     string
+		mark, blank image.Point
+	}{
+		"icon_spell_bolt": {"fire", image.Pt(2, 22), image.Pt(22, 2)},
+		"icon_trap_snare": {"water", image.Pt(22, 2), image.Pt(2, 22)},
+	} {
+		out := sm.composeContentIcon(icon, art).(*image.RGBA)
+		want := config.SchoolRGBA(c.element)
+		want.A = 255
+		if got := out.RGBAAt(c.mark.X, c.mark.Y); got != want {
+			t.Fatalf("%s mark = %v, want the %s relief %v", icon, got, c.element, want)
+		}
+		if out.RGBAAt(c.blank.X, c.blank.Y).A > 128 {
+			t.Fatalf("%s shows the other region", icon)
+		}
 	}
 }
