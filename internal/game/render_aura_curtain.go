@@ -185,7 +185,11 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 		inv := edge.inv0 + (math.Max(sx0, math.Min(sx1, float64(x)+0.5))-edge.left)*edge.invStep
 		depth := 1 / inv
 		floorRise := r.game.viewFocal() * eyeHeightTiles * edge.tileSize * inv
-		return !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x]) &&
+		// A tile edge can lie on the wall itself. Ray casting and interpolated
+		// inverse depth round differently as the camera turns. Keep these
+		// numerical ties on the wall side of the existing occlusion test.
+		const relativeDepthEpsilon = 1e-9
+		return !(x < len(r.game.depthBuffer) && depth*(1+relativeDepthEpsilon) >= r.game.depthBuffer[x]) &&
 			r.game.viewHorizon()+floorRise*(1-edge.riseFraction) < float64(height)
 	}, func(a, b int) {
 		lt, lb := vertex(math.Max(float64(a), sx0))
