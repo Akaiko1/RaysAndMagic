@@ -2072,6 +2072,10 @@ type MapConfig struct {
 	WaterBodies []MapWaterBody `yaml:"water_bodies,omitempty"`
 }
 
+// Path is where the game reads the map's grid: under assets/, as authored and
+// never cleaned, so ".." after a linked folder leaves that folder's target.
+func (c *MapConfig) Path() string { return "assets/" + c.File }
+
 // MapDuelConfig is the duel staging geometry, in tile coordinates.
 type MapDuelConfig struct {
 	PartyTile    [2]int  `yaml:"party_tile"`

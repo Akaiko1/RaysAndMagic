@@ -21,6 +21,9 @@ func (d MonsterDefinition) HasAttackStats() bool {
 	return !d.IsPermanentSetPiece() && d.Disposition != DispositionCaravan && d.Disposition != DispositionFish
 }
 
+// CanBeAdventureBoss: an adventure map's boss is a boss and never a champion.
+func (d MonsterDefinition) CanBeAdventureBoss() bool { return d.Boss && d.Champion == "" }
+
 // CombatEffectLines is the single formatter for a monster's combat rows
 // (Identify, map tooltips): AttackLines, AbilityLines, then BehaviorLines.
 // The editor shows the three under their own headings. Consumers never

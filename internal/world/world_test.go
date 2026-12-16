@@ -1,6 +1,8 @@
 package world
 
 import (
+	"maps"
+	"strings"
 	"testing"
 
 	"ugataima/internal/config"
@@ -57,6 +59,35 @@ func TestShippedMapsLoadWithWalkableStarts(t *testing.T) {
 		}
 		if x, y := w.GetStartingPosition(); !w.CanMoveTo(x, y) {
 			t.Errorf("%s: start tile (%d,%d) is not walkable", key, w.StartX, w.StartY)
+		}
+	}
+	// The same path refuses an adventure its rule refuses
+	// (MapData.ValidateAdventure): solstice_fire's pushing boss without lanes,
+	// and percent damage from a boss with no attack.
+	for _, row := range []struct {
+		name   string
+		change func(boss *config.AdventureBoss, defs map[string]monster.MonsterDefinition)
+		want   string
+	}{
+		{"a pusher without lanes", func(b *config.AdventureBoss, _ map[string]monster.MonsterDefinition) { b.Lanes, b.Phases = nil, nil }, "has push"},
+		{"percent damage, no attack", func(b *config.AdventureBoss, defs map[string]monster.MonsterDefinition) {
+			def := defs[b.Monster]
+			def.DamageMax = 0
+			defs[b.Monster] = def
+		}, "percent damage needs a boss with a level and an attack"},
+	} {
+		mc := *wm.MapConfigs["solstice_fire"]
+		a, b := *mc.Adventure, *mc.Adventure.Boss
+		a.Boss, mc.Adventure = &b, &a
+		held := monster.MonsterConfig
+		mobs := *held
+		mobs.Monsters = maps.Clone(held.Monsters)
+		monster.MonsterConfig = &mobs
+		row.change(&b, mobs.Monsters)
+		_, err := wm.loadSingleMap("solstice_fire", &mc)
+		monster.MonsterConfig = held
+		if err == nil || !strings.Contains(err.Error(), row.want) {
+			t.Errorf("%s: loaded (%v)", row.name, err)
 		}
 	}
 }

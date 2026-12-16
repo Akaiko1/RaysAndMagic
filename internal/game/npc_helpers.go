@@ -66,8 +66,12 @@ func (g *MMGame) npcDataHasGatedService(npcKey string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if g.npcDialogKindFor(npc).isGatedService() {
-		return true, nil
+	return npcOwnsGatedService(npc, g.npcDialogKindFor(npc)), nil
+}
+
+func npcOwnsGatedService(npc *character.NPC, kind npcDialogKind) bool {
+	if kind.isGatedService() {
+		return true
 	}
 	// A service is not always a tabbed dialog: a duel master offers its bout as a
 	// plain choice and resolves to dialogKindChoices. The gate withholds those by
@@ -81,7 +85,7 @@ func (g *MMGame) npcDataHasGatedService(npcKey string) (bool, error) {
 		}
 		return nil
 	})
-	return gated, nil
+	return gated
 }
 
 // npcDialogHasTalkTab reports whether a tabbed dialog carries its conversation
@@ -102,6 +106,19 @@ func (g *MMGame) npcDialogHasTalkTab(npc *character.NPC) bool {
 		len(g.npcChoiceRows(npc, npc.DialogueData.Choices, true)) > 0
 }
 
+// validateNPCDispatch checks that the game can run and draw every authored
+// row and service: paid buffs name real party buffs, a service shows in the
+// dialog its kind dispatches to, a fixed-layout dialog draws its rows, and
+// every action name is dispatched.
+func (g *MMGame) validateNPCDispatch() error {
+	for _, check := range []func() error{g.validateNPCCastBuffs, g.validateServicesAreReachable, g.validateDialogueRowsAreDrawable, g.validateDialogueActionsAreDispatched} {
+		if err := check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // validateServicesAreReachable fails the boot when an NPC carries a service
 // that no dialog will ever show. Authoring only COPIES the data; what draws a
 // service is the kind dispatch, and tavern / buff service / card collector /
@@ -120,22 +137,31 @@ func (g *MMGame) validateServicesAreReachable() error {
 		if err != nil {
 			return fmt.Errorf("NPC %q cannot be built: %w", npcKey, err)
 		}
-		kind := g.npcDialogKindFor(npc)
-		switch {
-		case len(data.Spells) > 0 && kind != dialogKindSpellTrader:
-			return fmt.Errorf("NPC %q authors %d spell rows but resolves to the %s dialog - its spell shop would never be drawn",
-				npcKey, len(data.Spells), kind)
-		case len(data.Training) > 0 && kind != dialogKindSkillTrainer:
-			return fmt.Errorf("NPC %q offers training but resolves to the %s dialog - its training would never be drawn", npcKey, kind)
-		case npcHasMerchant(npc) && !kind.drawsShop():
-			hint := ""
-			if kind == dialogKindChoices {
-				hint = "; set shop_dialogue to give the shop its own tab"
-			}
-			return fmt.Errorf("NPC %q has shop stock but resolves to the %s dialog - its shop would never be drawn%s", npcKey, kind, hint)
-		case data.ShopDisplay != "" && !kind.drawsShop():
-			return fmt.Errorf("NPC %q has shop_display but resolves to the %s dialog - its shop display would never be drawn", npcKey, kind)
+		if err := g.servicesReachableFor(npcKey, data, npc); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// servicesReachableFor is the rule above for one definition; npc is its
+// ungated build.
+func (g *MMGame) servicesReachableFor(npcKey string, data *character.NPCData, npc *character.NPC) error {
+	kind := g.npcDialogKindFor(npc)
+	switch {
+	case len(data.Spells) > 0 && kind != dialogKindSpellTrader:
+		return fmt.Errorf("NPC %q authors %d spell rows but resolves to the %s dialog - its spell shop would never be drawn",
+			npcKey, len(data.Spells), kind)
+	case len(data.Training) > 0 && kind != dialogKindSkillTrainer:
+		return fmt.Errorf("NPC %q offers training but resolves to the %s dialog - its training would never be drawn", npcKey, kind)
+	case npcHasMerchant(npc) && !kind.drawsShop():
+		hint := ""
+		if kind == dialogKindChoices {
+			hint = "; set shop_dialogue to give the shop its own tab"
+		}
+		return fmt.Errorf("NPC %q has shop stock but resolves to the %s dialog - its shop would never be drawn%s", npcKey, kind, hint)
+	case data.ShopDisplay != "" && !kind.drawsShop():
+		return fmt.Errorf("NPC %q has shop_display but resolves to the %s dialog - its shop display would never be drawn", npcKey, kind)
 	}
 	return nil
 }
@@ -176,31 +202,35 @@ func (g *MMGame) validateDialogueActionsAreDispatched() error {
 		return nil
 	}
 	for _, npcKey := range sortedMapKeys(character.NPCConfigInstance.NPCs) {
-		data := character.NPCConfigInstance.NPCs[npcKey]
-		if data == nil || data.Dialogue == nil {
-			continue
-		}
-		var offender error
-		_ = data.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
-			if offender != nil || c == nil {
-				return nil
-			}
-			if len(c.Choices) > 0 && c.Action != "info" {
-				offender = fmt.Errorf("NPC %q dialogue row %q carries nested choices under action %q; only info opens child rows",
-					npcKey, c.Text, c.Action)
-				return nil
-			}
-			if _, ok := dialogActions[c.Action]; !ok {
-				offender = fmt.Errorf("NPC %q dialogue row %q declares action %q, which nothing dispatches - the row would draw and do nothing",
-					npcKey, c.Text, c.Action)
-			}
-			return nil
-		})
-		if offender != nil {
-			return offender
+		if err := dialogueActionsDispatchedFor(npcKey, character.NPCConfigInstance.NPCs[npcKey]); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// dialogueActionsDispatchedFor is the rule above for one definition.
+func dialogueActionsDispatchedFor(npcKey string, data *character.NPCData) error {
+	if data == nil || data.Dialogue == nil {
+		return nil
+	}
+	var offender error
+	_ = data.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+		if offender != nil || c == nil {
+			return nil
+		}
+		if len(c.Choices) > 0 && c.Action != "info" {
+			offender = fmt.Errorf("NPC %q dialogue row %q carries nested choices under action %q; only info opens child rows",
+				npcKey, c.Text, c.Action)
+			return nil
+		}
+		if _, ok := dialogActions[c.Action]; !ok {
+			offender = fmt.Errorf("NPC %q dialogue row %q declares action %q, which nothing dispatches - the row would draw and do nothing",
+				npcKey, c.Text, c.Action)
+		}
+		return nil
+	})
+	return offender
 }
 
 // validateDialogueRowsAreDrawable fails the boot when an NPC authors dialogue
@@ -232,44 +262,55 @@ func (g *MMGame) validateDialogueRowsAreDrawable() error {
 		if err != nil {
 			return fmt.Errorf("NPC %q authors dialogue rows but cannot be built: %w", npcKey, err)
 		}
-		kind := g.npcDialogKindFor(npc)
-		if kind.drawsDialogueRows() {
-			continue
-		}
-		var offender error
-		var walk func([]*character.NPCDialogueChoice, bool)
-		walk = func(choices []*character.NPCDialogueChoice, atRoot bool) {
-			for _, c := range choices {
-				if offender != nil || c == nil {
-					continue
-				}
-				if dialogActions[c.Action].service {
-					// Fixed taverns consume these four ROOT rows directly. No other
-					// fixed-layout kind, and no nested row, has such a surface.
-					if !(kind == dialogKindTavern && atRoot && tavernDrawsAction(c.Action)) {
-						offender = fmt.Errorf("NPC %q resolves to the %s dialog, which never draws its %q service row %q at this dialogue depth",
-							npcKey, kind, c.Action, c.Text)
-					}
-				} else if c.Action != "leave" {
-					// Everything else needs a gate to be reachable at all: while
-					// requires_quest is unpaid the dispatch downgrades to choices.
-					if data.RequiresQuest == "" {
-						offender = fmt.Errorf("NPC %q resolves to the %s dialog, which draws no authored rows, so its %q row %q is never drawn anywhere",
-							npcKey, kind, c.Action, c.Text)
-					} else if (c.Action == "give_quest" || c.Action == "turn_in_quest") && c.QuestID != data.RequiresQuest {
-						offender = fmt.Errorf("NPC %q resolves to the %s dialog, which draws no authored rows, so its %q row for quest %q could only ever be reached while requires_quest %q is unpaid - it would be unreachable for the rest of the run",
-							npcKey, kind, c.Action, c.QuestID, data.RequiresQuest)
-					}
-				}
-				walk(c.Choices, false)
-			}
-		}
-		walk(data.Dialogue.Choices, true)
-		if offender != nil {
-			return offender
+		if err := g.dialogueRowsDrawableFor(npcKey, data, npc, nil); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// dialogueRowsDrawableFor is the rule above for one definition; npc is its
+// ungated build. A leave row passes anywhere, since a fixed dialog closes
+// itself, except mustDraw: a row being added must actually be drawn.
+func (g *MMGame) dialogueRowsDrawableFor(npcKey string, data *character.NPCData, npc *character.NPC, mustDraw *character.NPCDialogueChoice) error {
+	kind := g.npcDialogKindFor(npc)
+	if kind.drawsDialogueRows() || data.Dialogue == nil {
+		return nil
+	}
+	var offender error
+	var walk func([]*character.NPCDialogueChoice, bool)
+	walk = func(choices []*character.NPCDialogueChoice, atRoot bool) {
+		for _, c := range choices {
+			if offender != nil || c == nil {
+				continue
+			}
+			if dialogActions[c.Action].service {
+				// Fixed taverns consume these four ROOT rows directly. No other
+				// fixed-layout kind, and no nested row, has such a surface.
+				if !(kind == dialogKindTavern && atRoot && tavernDrawsAction(c.Action)) {
+					offender = fmt.Errorf("NPC %q resolves to the %s dialog, which never draws its %q service row %q at this dialogue depth",
+						npcKey, kind, c.Action, c.Text)
+				} else if first := data.Dialogue.TopLevelChoice(c.Action); first != c {
+					// The tavern reads one row per service: the first.
+					offender = fmt.Errorf("NPC %q resolves to the tavern dialog, which draws only its first %q row %q, never %q",
+						npcKey, c.Action, first.Text, c.Text)
+				}
+			} else if c.Action != "leave" || c == mustDraw {
+				// Everything else needs a gate to be reachable at all: while
+				// requires_quest is unpaid the dispatch downgrades to choices.
+				if data.RequiresQuest == "" {
+					offender = fmt.Errorf("NPC %q resolves to the %s dialog, which draws no authored rows, so its %q row %q is never drawn anywhere",
+						npcKey, kind, c.Action, c.Text)
+				} else if (c.Action == "give_quest" || c.Action == "turn_in_quest") && c.QuestID != data.RequiresQuest {
+					offender = fmt.Errorf("NPC %q resolves to the %s dialog, which draws no authored rows, so its %q row for quest %q could only ever be reached while requires_quest %q is unpaid - it would be unreachable for the rest of the run",
+						npcKey, kind, c.Action, c.QuestID, data.RequiresQuest)
+				}
+			}
+			walk(c.Choices, false)
+		}
+	}
+	walk(data.Dialogue.Choices, true)
+	return offender
 }
 
 // npcHasChoiceDialog reports whether the NPC presents a choice prompt - either

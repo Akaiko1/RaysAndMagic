@@ -27,6 +27,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.applyTerrainChanges(g.terrainChanges, true)
 	g.terrainChanges = nil
 	g.cancelDayNightSkip()
+	g.pendingWard = nil
 	g.cancelCampPresentation()
 	g.closeStoryScreen()
 	g.profileKilled = nil
@@ -122,8 +123,45 @@ func prepareSaveRestore(wm *world.WorldManager, save *GameSave) (*GameSave, *wor
 	if targetWorld == nil {
 		return nil, nil, fmt.Errorf("saved map is not loaded: %s", save.MapKey)
 	}
+	if err := guardianHomesLoaded(wm, save); err != nil {
+		return nil, nil, err
+	}
 	migrateRespawnDays(save)
 	return save, targetWorld, nil
+}
+
+// guardianHomesLoaded refuses a save that would restore an object ward's
+// guardian whose home map (the one with its object) failed to load: the ward
+// could not be resolved and the guardian would silently lose it. It reads the
+// rosters restoreSavedMonsters restores: the buckets of loaded maps, or a
+// legacy save's one roster on its own map.
+func guardianHomesLoaded(wm *world.WorldManager, save *GameSave) error {
+	rosters := save.MapMonsters
+	if len(rosters) == 0 {
+		rosters = map[string][]MonsterSave{save.MapKey: save.Monsters}
+	}
+	for bucket, list := range rosters {
+		if wm.WorldByKey(bucket) == nil {
+			continue // the roster of a map that failed to load is not restored
+		}
+		for _, ms := range list {
+			home := ms.HomeMap
+			if home == "" {
+				home = bucket
+			}
+			if ms.SummonedBy != "" || wm.WorldByKey(home) != nil {
+				continue
+			}
+			key, err := savedMonsterKey(ms)
+			if err != nil || key == "" {
+				continue // the restore drops this record
+			}
+			if mc := wm.MapConfigs[home]; mc != nil && mc.Adventure.GuardedBy(key) != nil {
+				return fmt.Errorf("saved guardian %s needs its home map, which is not loaded: %s", key, home)
+			}
+		}
+	}
+	return nil
 }
 
 func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, targetWorld *world.World3D) {

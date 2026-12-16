@@ -643,10 +643,11 @@ func (g *MMGame) dialogueChoiceLabel(choice *character.NPCDialogueChoice) string
 	return choice.Text
 }
 
-// ValidateDuelGrounds fails fast when any map places an NPC offering
-// start_arena_duel without that map authoring a map_configs `duel:` block -
-// otherwise the choice is a permanently dead button discovered only in play.
-// Runs after LoadAllMaps (boot can't see NPC placements).
+// ValidateDuelGrounds fails fast when any map, split or merged into the
+// unified world, places an NPC offering start_arena_duel without that map
+// authoring a map_configs `duel:` block - otherwise the choice is a
+// permanently dead button discovered only in play. Runs after LoadAllMaps
+// (boot can't see NPC placements).
 func ValidateDuelGrounds(wm *world.WorldManager) error {
 	if wm == nil {
 		return nil
@@ -655,7 +656,7 @@ func ValidateDuelGrounds(wm *world.WorldManager) error {
 	if config.GlobalConfig != nil {
 		tileSize = config.GlobalConfig.GetTileSize()
 	}
-	for mapKey := range wm.LoadedMaps {
+	for _, mapKey := range sortedMapKeys(wm.MapConfigs) {
 		mc := wm.MapConfigs[mapKey]
 		if npc := placedNPCWithActionOnMap(wm, mapKey, "start_arena_duel", tileSize); npc != nil && (mc == nil || mc.Duel == nil) {
 			return fmt.Errorf("map %q places duel NPC %q but authors no duel: block in map_configs.yaml", mapKey, npc.Name)

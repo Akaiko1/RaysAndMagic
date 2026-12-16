@@ -68,6 +68,21 @@ func TestTickFrameRatedCrossClears(t *testing.T) {
 	if TickFrameRated(&f, &tn, &rate) {
 		t.Fatal("ticking an inactive status must not expire again")
 	}
+	// TickFrames(n) is n frames: a rated pair, a legacy pair without a rate
+	// and an RT-only clock, part spent, spent exactly and overspent.
+	for _, start := range []DualClock{{Frames: 360, Turns: 2, Rate: 180}, {Frames: 200, Turns: 3}, {Frames: 90}} {
+		for _, n := range []int{0, 1, 61, start.Frames - 1, start.Frames, start.Frames + 7} {
+			bulk, single := start, start
+			expired := bulk.TickFrames(n)
+			singleExpired := false
+			for range n {
+				singleExpired = single.TickFrame() || singleExpired
+			}
+			if bulk != single || expired != singleExpired {
+				t.Errorf("%+v by %d frames: TickFrames %+v (expired %v), frame by frame %+v (expired %v)", start, n, bulk, expired, single, singleExpired)
+			}
+		}
+	}
 }
 
 // TestTickTurnRated pins one TB turn of a rated dual clock: expiry clears both

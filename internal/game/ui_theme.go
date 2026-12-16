@@ -162,20 +162,39 @@ func (g *MMGame) validateInterfaceArt() {
 		g.sprites.GetSprite(name)
 	}
 	if character.NPCConfigInstance != nil {
-		for key, npc := range character.NPCConfigInstance.NPCs {
+		if err := ValidateNPCArt(character.NPCConfigInstance.NPCs, g.sprites.HasSprite); err != nil {
+			panic(err.Error())
+		}
+		for _, npc := range character.NPCConfigInstance.NPCs {
 			if npc != nil && npc.Guild != nil {
 				for _, name := range npc.Guild.Art.Sprites() {
-					if !g.sprites.HasSprite(name) {
-						panic(fmt.Sprintf("NPC %q: missing guild miniature %q", key, name))
-					}
 					g.sprites.GetSprite(name)
 				}
 			}
-			if npc != nil && npc.ShopDisplay != "" && !g.sprites.HasSprite(npc.ShopDisplay) {
-				panic(fmt.Sprintf("NPC %q: missing shop_display sprite %q", key, npc.ShopDisplay))
-			}
 		}
 	}
+}
+
+// ValidateNPCArt checks the art NPC services draw: guild miniatures and shop
+// display sprites; the game and the editor run the same check.
+func ValidateNPCArt(npcs map[string]*character.NPCData, hasSprite func(string) bool) error {
+	for _, key := range sortedMapKeys(npcs) {
+		npc := npcs[key]
+		if npc == nil {
+			continue
+		}
+		if npc.Guild != nil {
+			for _, name := range npc.Guild.Art.Sprites() {
+				if !hasSprite(name) {
+					return fmt.Errorf("NPC %q: missing guild miniature %q", key, name)
+				}
+			}
+		}
+		if npc.ShopDisplay != "" && !hasSprite(npc.ShopDisplay) {
+			return fmt.Errorf("NPC %q: missing shop_display sprite %q", key, npc.ShopDisplay)
+		}
+	}
+	return nil
 }
 
 func interfaceFrameStyle(name string) (interfaceFrame, bool) {

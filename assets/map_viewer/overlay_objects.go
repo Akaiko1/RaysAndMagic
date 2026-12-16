@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"os"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -12,8 +12,6 @@ import (
 	"ugataima/internal/game"
 	"ugataima/internal/quests"
 	"ugataima/internal/world"
-
-	"gopkg.in/yaml.v3"
 )
 
 func overlayInfo(label, value, help string) overlayField {
@@ -22,28 +20,47 @@ func overlayInfo(label, value, help string) overlayField {
 func (v *viewer) overlayChoose(title, help string, choices []string, apply func(string) error) {
 	v.overlay.modal = &overlayModal{title: title, help: help, choices: choices, apply: apply}
 }
-func (v *viewer) overlayCatalog(file, root string) []string {
-	if v.overlay.catalogs == nil {
-		v.overlay.catalogs = map[string][]string{}
+
+// loadOverlayCatalogs takes the keys the Overlay offers from the catalogs
+// loaded at startup, which the editor never writes, so its pickers and its
+// checks agree; it rereads the quest definitions, which saves write. Boot, a
+// new draft and a reload call it; Draw only reads what it left.
+func (v *viewer) loadOverlayCatalogs() {
+	catalogs := map[string][]string{}
+	if c := config.GlobalSpells; c != nil {
+		catalogs["spells"] = slices.Sorted(maps.Keys(c.Spells))
 	}
-	if keys, ok := v.overlay.catalogs[file]; ok {
-		return keys
+	if c := config.GlobalItems; c != nil {
+		catalogs["items"] = slices.Sorted(maps.Keys(c.Items))
 	}
-	var doc map[string]map[string]any
-	raw, _ := os.ReadFile("assets/" + file + ".yaml")
-	_ = yaml.Unmarshal(raw, &doc)
-	var keys []string
-	for key := range doc[root] {
-		keys = append(keys, key)
+	if c := config.GlobalWeapons; c != nil {
+		catalogs["weapons"] = slices.Sorted(maps.Keys(c.Weapons))
 	}
-	sort.Strings(keys)
-	v.overlay.catalogs[file] = keys
-	return keys
+	if c := config.GlobalLoots; c != nil {
+		catalogs["loots"] = slices.Sorted(maps.Keys(c.WeightedLootTables))
+	}
+	v.overlay.catalogs = catalogs
+	defs := map[string]*quests.QuestDefinition{}
+	if cfg, err := quests.LoadQuestConfig(overlayQuestsPath); err == nil {
+		defs = cfg.Quests
+	}
+	v.setEditorQuestDefs(defs)
+}
+
+// overlayCatalog is the sorted keys of a startup catalog: spells, items,
+// weapons or loots.
+func (v *viewer) overlayCatalog(file string) []string {
+	return v.overlay.catalogs[file]
+}
+
+// overlayQuestIDs is the sorted quest keys as last loaded.
+func (v *viewer) overlayQuestIDs() []string {
+	return v.overlay.questIDs
 }
 func (v *viewer) overlayBossPicker(d *overlayDocument) {
 	var choices []string
 	for key, def := range v.monsterCfg.Monsters {
-		if def.Boss {
+		if def.CanBeAdventureBoss() {
 			choices = append(choices, key)
 		}
 	}
@@ -104,19 +121,37 @@ func (v *viewer) overlayPlaceBoss(d *overlayDocument, tile [2]int) error {
 // vacated cell loses that stamp and the destination receives it.
 func (v *viewer) overlayMovePlacement(d *overlayDocument, monster bool, i int, tile [2]int) {
 	data := d.state.Data
-	floor, _ := v.tileManager.GetTileTypeFromLetterForBiome(floorLetter, v.currentBiome())
+	floor, _ := v.tileManager.BiomeFloor(v.currentBiome())
 	if monster {
 		data.ClearMonsterGround(v.tileManager, data.MonsterSpawns[i], floor)
 		data.MonsterSpawns[i].X, data.MonsterSpawns[i].Y = tile[0], tile[1]
 	} else {
-		data.ClearNPCGround(v.tileManager, data.NPCSpawns[i], floor)
+		s := data.NPCSpawns[i]
+		if idx := d.wardAt(s.X, s.Y); idx >= 0 {
+			d.state.Adventure.Wards[idx].At = tile
+		}
+		data.ClearNPCGround(v.tileManager, data.NPCSpawns[i], floor, d.npc)
 		data.NPCSpawns[i].X, data.NPCSpawns[i].Y = tile[0], tile[1]
 	}
 	data.Tiles[tile[1]][tile[0]] = floor
-	data.RebuildFloors(v.tileManager, v.currentBiome())
+	v.overlayGround(d, data)
+}
+
+// overlayGround rebuilds a draft grid's floors from the draft's catalog, as the
+// saved file would load with it.
+func (v *viewer) overlayGround(d *overlayDocument, data *world.MapData) {
+	data.ReloadGround(v.tileManager, v.currentBiome(), d.npc)
+}
+
+// overlayRedefine runs change, after which placements answer to other
+// definitions (a definition edit, a placement switched to another key); the
+// rebuild then takes each object's ground from the draft.
+func (v *viewer) overlayRedefine(d *overlayDocument, change func()) {
+	change()
+	v.overlayGround(d, d.state.Data)
 }
 func (v *viewer) overlayObjectPicker(d *overlayDocument) {
-	v.overlayChoose("Add interactive object", "Create an editable local object or place an existing game object with its behavior.", []string{"New interactive object", "Existing NPC or object", "Special tile"}, func(kind string) error {
+	v.overlayChoose("Add interactive object", "Create an editable local object or place an existing game object with its behavior.", []string{"New interactive object", "Loot object", "Spell book", "Existing NPC or object", "Special tile"}, func(kind string) error {
 		// The next picker opens on the next Update, after this modal is dismissed.
 		v.overlay.pendingPicker = kind
 		return nil
@@ -129,14 +164,10 @@ func (v *viewer) overlayContinuePicker(d *overlayDocument) {
 	case "New interactive object":
 		v.overlay.pendingNPC = ""
 		v.overlay.tool = "object-new"
-	case "Existing NPC or object":
-		keys := []string{}
-		for key, n := range character.NPCConfigInstance.NPCs {
-			if n != nil {
-				keys = append(keys, key)
-			}
-		}
-		sort.Strings(keys)
+	case "Loot object":
+		v.chooseLootObject(d, -1)
+	case "Spell book", "Existing NPC or object":
+		keys := slices.DeleteFunc(d.npcKeys(), func(key string) bool { return kind == "Spell book" && d.npc(key).Type != character.NPCTypeSpellLectern })
 		v.overlayChoose("Object library", "Places the existing definition. Use Make local copy before changing a shared object's behavior.", keys, func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "object-new"; return nil })
 	case "Special tile":
 		keys := []string{}
@@ -146,7 +177,7 @@ func (v *viewer) overlayContinuePicker(d *overlayDocument) {
 			}
 		}
 		sort.Strings(keys)
-		v.overlayChoose("Special tile", "Existing teleporter behavior. Use + Trap for working pressure traps.", keys, func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "special-new"; return nil })
+		v.overlayChoose("Special tile", "Existing teleporter behavior. Use "+zoneToolLabel(config.EffectTrap)+" for working pressure traps.", keys, func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "special-new"; return nil })
 	}
 }
 func (d *overlayDocument) newObjectKey() string {
@@ -162,26 +193,101 @@ func (v *viewer) overlayPlaceObject(d *overlayDocument, tile [2]int) error {
 		return fmt.Errorf("Place the object on empty walkable ground")
 	}
 	key := v.overlay.pendingNPC
+	if key != "" && d.npc(key) == nil {
+		return fmt.Errorf("Object %s has no definition in this draft's npcs.yaml", key)
+	}
 	d.checkpoint()
 	if key == "" {
 		key = d.newObjectKey()
 		d.state.NPCs[key] = &character.NPCData{EditorOwnerMap: d.key, Name: "Interactive object", Type: "encounter", Sprite: "solstice_brace_control", RenderCategory: "scenery", SizeClass: "small_prop", Transparent: true, Biomes: []string{v.currentBiome()}, Dialogue: &character.NPCDialogue{Greeting: "A curious mechanism waits in silence.", Choices: []*character.NPCDialogueChoice{{Text: "Examine it.", Action: "info", Response: "Its purpose is not yet clear."}}}}
-	} else if d.originalNPCs[key] == nil {
-		d.originalNPCs[key] = overlayClone(d.npc(key))
+	} else {
+		d.adoptNPC(key)
 	}
 	ground := v.tileManager.GetTileKey(d.state.Data.Tiles[tile[1]][tile[0]])
 	if def := d.npc(key); def != nil && def.GroundTile != "" {
 		ground = "" // the definition's own ground (a portal's stream) applies
 	}
 	d.state.Data.NPCSpawns = append(d.state.Data.NPCSpawns, world.NPCSpawn{X: tile[0], Y: tile[1], NPCKey: key, GroundTile: ground})
+	v.overlayGround(d, d.state.Data)
 	v.overlaySelect("object", len(d.state.Data.NPCSpawns)-1)
 	return nil
 }
+
+// overlayNewChoice is the row "Choose an action" adds for action.
+func overlayNewChoice(d *overlayDocument, n *character.NPCData, action string) *character.NPCDialogueChoice {
+	c := &character.NPCDialogueChoice{Action: action, Text: strings.ReplaceAll(action, "_", " ") + "."}
+	switch action {
+	case "tavern_rest", "wait_until_night", "wait_until_dawn":
+		c.Cost = 100
+	case "buy_food":
+		c.Cost = 10
+		c.Amount = 1
+	case "cast_buff":
+		c.Cost = 100
+		c.DurationSeconds = 60
+	case "prop":
+		c.Prop = &character.NPCPropCopy{}
+	case "info":
+		c.Response = "There is more to discover."
+	case "enter_schedule":
+		c.Map = d.key
+	case "give_quest", "turn_in_quest":
+		c.QuestID = n.RequiresQuest // a gated service draws only its own errand
+	}
+	return c
+}
+
+// overlayDialogueRows are the rows the object behind key may gain under parent:
+// the dispatcher's actions this map supports, each as overlayNewChoice builds
+// it, kept where the game would still draw every row of the object.
+func (v *viewer) overlayDialogueRows(d *overlayDocument, key string, parent []int) []*character.NPCDialogueChoice {
+	n := d.npc(key)
+	if n == nil {
+		return nil
+	}
+	var rows []*character.NPCDialogueChoice
+	for _, action := range game.EditorDialogueActions() {
+		switch action {
+		case "combat":
+			if n.Type != character.NPCTypeEncounter {
+				continue
+			}
+		case "enter_schedule":
+			if len(parent) > 0 || d.state.Adventure.Schedule == nil {
+				continue
+			}
+		case "start_arena_duel":
+			if mc := v.overlayMapConfig(d.key); mc == nil || mc.Duel == nil {
+				continue
+			}
+		case "disarm_environment":
+			if !slices.ContainsFunc(d.state.Adventure.Effects, func(e config.EnvironmentEffect) bool { return e.Kind == config.EffectTrap }) {
+				continue
+			}
+		case "adventure_control":
+			if len(d.state.Adventure.Controls) == 0 {
+				continue
+			}
+		}
+		rows = append(rows, overlayNewChoice(d, n, action))
+	}
+	return game.EditorDialogueRows(key, n, parent, rows)
+}
+
 func (v *viewer) overlayAddChoice(d *overlayDocument, parent []int) {
 	index := v.overlay.selected
-	v.overlayChoose("Choose an action", "Actions come from the game's dialogue dispatcher. tavern_rest on the first level turns the object into a tavern dialog, which shows only its tavern rows.", game.EditorDialogueActions(), func(action string) error {
+	key := d.state.Data.NPCSpawns[index].NPCKey
+	var actions []string
+	for _, c := range v.overlayDialogueRows(d, key, parent) {
+		actions = append(actions, c.Action)
+	}
+	v.overlayChoose("Choose an action", "Actions come from the game's dialogue dispatcher; only those its dialog would draw here are listed. tavern_rest on the first level turns the object into a tavern dialog, which shows only its tavern rows.", actions, func(action string) error {
+		c := overlayNewChoice(d, d.npc(key), action)
+		if len(game.EditorDialogueRows(key, d.npc(key), parent, []*character.NPCDialogueChoice{c})) == 0 {
+			return fmt.Errorf("The game would not draw %s here", action)
+		}
 		d.checkpoint()
-		n := d.editNPC(d.state.Data.NPCSpawns[index].NPCKey)
+		n := d.editNPC(key)
 		if n.Dialogue == nil {
 			n.Dialogue = &character.NPCDialogue{}
 		}
@@ -191,23 +297,6 @@ func (v *viewer) overlayAddChoice(d *overlayDocument, parent []int) {
 				return fmt.Errorf("Dialogue branch no longer exists")
 			}
 			list = &(*list)[i].Choices
-		}
-		c := &character.NPCDialogueChoice{Action: action, Text: strings.ReplaceAll(action, "_", " ") + "."}
-		switch action {
-		case "tavern_rest", "wait_until_night", "wait_until_dawn":
-			c.Cost = 100
-		case "buy_food":
-			c.Cost = 10
-			c.Amount = 1
-		case "cast_buff":
-			c.Cost = 100
-			c.DurationSeconds = 60
-		case "prop":
-			c.Prop = &character.NPCPropCopy{}
-		case "info":
-			c.Response = "There is more to discover."
-		case "enter_schedule":
-			c.Map = d.key
 		}
 		*list = append(*list, c)
 		v.overlaySelect("choice", index)
@@ -246,8 +335,8 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		return nil
 	}
 	path := slices.Clone(p.choicePath)
-	out := []overlayField{overlayNavigate("Back to object", n.Name, "Edit the object, its conditions and other actions.", func() { v.overlaySelect("object", p.selected) }), overlayInfo("Action", c.Action, "Triggered when the player selects this dialogue option."), overlayString("Choice text", &c.Text, "Clickable text in the game's dialogue."), overlayHeading("Conditions"), overlayString("Requires completed quest", &c.RequiresQuest, "Optional: shown only after this quest is finished and its rewards claimed.", append([]string{""}, v.overlayCatalog("quests", "quests")...)...), overlayString("Show only during quest", &c.QuestStep, "Optional: shown only while this quest, offered or taken in by this object, is in progress.", overlayOwnQuests(n)...)}
-	questIDs := append([]string{""}, v.overlayCatalog("quests", "quests")...)
+	out := []overlayField{overlayNavigate("Back to object", n.Name, "Edit the object, its conditions and other actions.", func() { v.overlaySelect("object", p.selected) }), overlayInfo("Action", c.Action, "Triggered when the player selects this dialogue option."), overlayString("Choice text", &c.Text, "Clickable text in the game's dialogue."), overlayHeading("Conditions"), overlayString("Requires completed quest", &c.RequiresQuest, "Optional: shown only after this quest is finished and its rewards claimed.", append([]string{""}, v.overlayQuestIDs()...)...), overlayString("Show only during quest", &c.QuestStep, "Optional: shown only while this quest, offered or taken in by this object, is in progress.", overlayOwnQuests(n)...)}
+	questIDs := append([]string{""}, v.overlayQuestIDs()...)
 	maps := []string{}
 	for _, m := range v.maps {
 		maps = append(maps, m.Key)
@@ -255,7 +344,10 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 	out = append(out, overlayHeading("Action settings"))
 	switch c.Action {
 	case "info":
-		out = append(out, overlayString("Reply", &c.Response, "The object's response before showing child choices."), overlayHeading("Follow-up actions"), overlayAction("+ Add follow-up action", "Create a nested dialogue option.", func() { v.overlayAddChoice(d, path) }))
+		out = append(out, overlayString("Reply", &c.Response, "The object's response before showing child choices."), overlayHeading("Follow-up actions"))
+		if len(v.overlayDialogueRows(d, key, path)) > 0 {
+			out = append(out, overlayAction("+ Add follow-up action", "Create a nested dialogue option.", func() { v.overlayAddChoice(d, path) }))
+		}
 		for i, ch := range c.Choices {
 			if ch == nil {
 				continue
@@ -292,7 +384,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 	case "give_quest", "turn_in_quest":
 		out = append(out, overlayString("Quest", &c.QuestID, "Existing quest definition. Quest objectives remain owned by quests.yaml.", questIDs...))
 	case "teach_spell":
-		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells", "spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."))
+		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."))
 	case "cast_buff":
 		out = append(out, overlayString("Party buff", &c.Buff, "Choose a supported timed party buff.", game.EditorTimedBuffIDs()...), overlayInt("Gold price", &c.Cost, "Must be positive."), overlayInt("Duration (seconds)", &c.DurationSeconds, "Must be positive."))
 	case "buy_food":
@@ -347,7 +439,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 			}
 			out = append(out, overlayString("Sprite while dormant", &q.DormantSprite, "Optional art while the quest does not need this object yet.", append([]string{""}, v.overlaySprites()...)...))
 		} else if def != nil {
-			out = append(out, overlayString("Loot table", &q.LootTable, "Optional loot rolled on use. Needs the loot message too.", append([]string{""}, v.overlayCatalog("loots", "loot_tables")...)...), overlayString("Loot message", &q.LootLine, "Shown with the loot. Required with a loot table."))
+			out = append(out, overlayString("Loot table", &q.LootTable, "Optional loot rolled on use. Needs the loot message too.", append([]string{""}, v.overlayCatalog("loots")...)...), overlayString("Loot message", &q.LootLine, "Shown with the loot. Required with a loot table."))
 		}
 		out = append(out, overlayString("Before the quest needs it", &q.NotYet, "Shown while the quest does not need this object yet."), overlayString("When it counts", &q.Took, "Shown when using the object is credited."), overlayString("When the quest completes", &q.Completed, "Shown when this completes the quest."), overlayBool("Hide map marker", &q.HideMapMarker, "Do not mark this object on the world map."), overlayNote("A quest object must hide after use or have a Message after use (object settings)."))
 	case "back", "leave", "open_roster", "manage_stash", "manage_collections":
@@ -364,6 +456,14 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		*list = slices.Delete(*list, i, i+1)
 		v.overlaySelect("object", p.selected)
 	}))
+	if locked := v.sharedKeys(d, []string{key}); locked != nil {
+		for i := 1; i < len(out); i++ {
+			if out[i].interactive() && out[i].kind != "navigation" {
+				out[i].disabled = true
+				out[i].help = locked.Error()
+			}
+		}
+	}
 	for i := range out {
 		if apply := out[i].apply; apply != nil {
 			out[i].apply = func(s string) error {
@@ -385,14 +485,22 @@ func (v *viewer) overlayOverviewFields(d *overlayDocument) []overlayField {
 		boss = a.Boss.Monster
 	}
 	return []overlayField{
-		overlayNote("Select an object or area on the map to edit it. Use the tools above the map to add interactions."),
+		overlayNavigate("Test scene", "Try the map without saving", "Try switches, area triggers and attack volleys in a temporary visit.", func() { v.startOverlayPreview(d) }),
+		overlayNote("Drag a Trap for an entry hit, a Hazard for ongoing damage or a Transfer for travel. Place a Switch to control a zone. A Lane needs a boss attack."),
 		overlayHeading("Encounter"),
 		overlayNavigate("Boss encounter", boss, "Placement, movement area, mechanics and attack patterns.", func() { v.overlaySelect("boss", 0) }),
 		overlayHeading("Interactions"),
 		overlayInfo("On this map", fmt.Sprintf("%d areas  |  %d switches  |  %d objects", len(a.Effects), len(a.Controls), len(d.state.Data.NPCSpawns)), "Area triggers activate on entry, occupation or a boss action."),
+		overlayNavigate("Guardian wards", fmt.Sprintf("%d linked objects", len(a.Wards)), "Select a ward below Guardian wards in the scene tree, or add one.", func() {
+			if len(a.Wards) == 0 {
+				v.overlayPickWard(d, -1)
+			} else {
+				v.overlaySelect("ward", 0)
+			}
+		}),
 		overlayAction("+ Add object or NPC", "Place a new local interaction or reuse an object from the library.", func() { v.overlayObjectPicker(d) }),
 		overlayNavigate("Map rules", "Resets and scheduled entrances", "Configure visit ownership and scheduled entrances.", func() { v.overlaySelect("settings", 0) }),
-		overlayNote("Object actions can target zones, switches, maps and quests. Boss mechanics have their own switch links. One boss encounter per map."),
+		overlayNote("Select a zone or switch to inspect its links. Use Validate before saving. Drafts stay open when you switch maps."),
 	}
 }
 
@@ -403,22 +511,8 @@ func (v *viewer) overlayRemoveUnusedLocalNPC(d *overlayDocument, key string) {
 	if n == nil || (n.EditorOwnerMap != d.key && d.originalNPCs[key] != nil) {
 		return
 	}
-	referenced := func(data *world.MapData) bool {
-		return data != nil && slices.ContainsFunc(data.NPCSpawns, func(s world.NPCSpawn) bool { return s.NPCKey == key })
-	}
-	if referenced(d.state.Data) {
+	if here, _ := v.objectUses(d, key); here > 0 || v.sharedKeys(d, []string{key}) != nil {
 		return
-	}
-	for _, m := range v.maps {
-		if m.Key == d.key {
-			continue
-		}
-		if referenced(m.Data) {
-			return
-		}
-		if other := v.overlay.documents[m.Key]; other != nil && referenced(other.state.Data) {
-			return
-		}
 	}
 	d.state.NPCs[key] = nil
 }
@@ -463,12 +557,7 @@ func overlayActivityTokens(a *quests.ActivityDefinition) []string {
 	return out
 }
 
+// overlayQuestDefs is the quest definitions as last loaded (loadOverlayCatalogs).
 func (v *viewer) overlayQuestDefs() map[string]*quests.QuestDefinition {
-	if v.overlay.questDefs == nil {
-		v.setEditorQuestDefs(map[string]*quests.QuestDefinition{})
-		if cfg, err := quests.LoadQuestConfig("assets/quests.yaml"); err == nil {
-			v.setEditorQuestDefs(cfg.Quests)
-		}
-	}
 	return v.overlay.questDefs
 }

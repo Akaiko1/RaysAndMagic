@@ -302,6 +302,12 @@ func (ih *InputHandler) handleTopModalInput() bool {
 				}
 			}
 		}
+	case modalLayerWard:
+		if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(ebiten.KeyN) {
+			g.resolveWard(false)
+		} else if ih.keys.Consume(ebiten.KeyY) || ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter) {
+			g.resolveWard(true)
+		}
 	case modalLayerCamp:
 		if ih.keys.Consume(ebiten.KeyEscape) {
 			g.resolveCampConfirmation(false)
@@ -342,6 +348,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.ecology = EcologyState{}
 	g.caravanAttackAlertUntil = time.Time{}
 	g.ecologyViews = nil
+	g.pendingWard = nil
 	g.cancelCampPresentation()
 	// A fresh run inherits no UI gesture from the replaced timeline. This also
 	// closes the UI-owned quantity picker through its existing SSoT.
@@ -1806,12 +1813,7 @@ func (ih *InputHandler) openNPCInteraction(npc *character.NPC) {
 		return
 	}
 	// Immediate-use world objects: no dialog opens - interacting IS the effect.
-	if npc.Type == character.NPCTypeLootCrate {
-		ih.game.useLootCrate(npc)
-		return
-	}
-	if npc.Type == character.NPCTypeSpellLectern {
-		ih.game.useSpellLectern(npc)
+	if ih.game.useWalkUpProp(npc) {
 		return
 	}
 	// Credit any of this NPC's kill quests whose targets are already gone, so the

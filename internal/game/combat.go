@@ -402,7 +402,7 @@ func isPurePartySummon(m *monsterPkg.Monster3D) bool {
 // the caravan is never picked automatically. Bound former enemies (Bind Undead,
 // dark-elf binding), passive monsters and wildlife remain valid targets.
 func isExcludedFromPartyAutoTarget(m *monsterPkg.Monster3D) bool {
-	return m == nil || isPurePartySummon(m) || m.Pacified || m.IsCaravan()
+	return m == nil || isPurePartySummon(m) || m.Pacified || m.IsCaravan() || m.ActiveWard() != nil
 }
 
 // Who a party effect reaches is one of three questions, each with one owner:
@@ -3893,13 +3893,19 @@ func monsterImmuneToDisintegrate(m *monsterPkg.Monster3D) bool {
 	return slices.Contains(config.Balance().Combat.DisintegrateImmuneTypes, m.MonsterType) || m.IsDamageInvulnerable()
 }
 
-// absorbIfSealed reports whether the monster is an invulnerable boss and, if so,
-// plays the muted "blow absorbed" beat (impact spark + one message). Player damage
+// absorbIfSealed reports whether the monster is invulnerable (an object ward's
+// guardian, a dormant or warded boss) and, if so, plays the muted "blow
+// absorbed" beat (impact spark + one message). Player damage
 // hubs call this and return early; the monster packet sink remains the backstop
 // for paths that don't pre-check (AoE splash, mastery, monster-vs-monster).
 func (cs *CombatSystem) absorbIfSealed(m *monsterPkg.Monster3D) bool {
 	if m == nil {
 		return false
+	}
+	if ward := m.ActiveWard(); ward != nil {
+		cs.spawnHitSparks(m)
+		cs.game.logCombatLine(logToneNone, uitext.Text("combat.guardian_ward", logSlot, ward.Name), logMonsterName(m))
+		return true
 	}
 	switch {
 	case m.BossDormant:
@@ -4164,7 +4170,7 @@ func (cs *CombatSystem) refreshMonsterAITarget(m *monsterPkg.Monster3D) {
 // refreshMonsterAIState) - never recomputes the foe.
 func (cs *CombatSystem) monsterAITargetPoint(m *monsterPkg.Monster3D) (float64, float64) {
 	switch m.CurrentAIBehavior() {
-	case monsterPkg.AIBehaviorInert, monsterPkg.AIBehaviorPacified, monsterPkg.AIBehaviorEvasive:
+	case monsterPkg.AIBehaviorInert, monsterPkg.AIBehaviorGuardian, monsterPkg.AIBehaviorPacified, monsterPkg.AIBehaviorEvasive:
 		return m.X, m.Y // pacified: never chase the party - hold position
 	}
 	if m.AIFoe != nil {

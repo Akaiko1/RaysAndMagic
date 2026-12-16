@@ -319,6 +319,17 @@ func (a *uiGlyphAtlas) width(text string) int {
 	return w
 }
 
+// prefix is the longest start of text no wider than maxW in this font.
+func (a *uiGlyphAtlas) prefix(text string, maxW int) string {
+	w := 0
+	for i, r := range text {
+		if w += a.advanceOf(r); w > maxW {
+			return text[:i]
+		}
+	}
+	return text
+}
+
 // glyph returns the drawable cell for r, the fallback glyph for an uncovered
 // rune. The GPU image is built on first use.
 func (a *uiGlyphAtlas) glyph(r rune) *ebiten.Image {

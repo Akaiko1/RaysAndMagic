@@ -644,11 +644,11 @@ func (wm *WorldManager) buildOpenWorld() error {
 			return fmt.Errorf("open world: map %q has a duel config and cannot be merged", key)
 		}
 		loader := NewMapLoaderWithBiome(wm.config, mc.Biome)
-		data, err := loader.LoadMap("assets/" + mc.File)
+		data, err := wm.loadMap(loader, mc.Path())
 		if err != nil {
 			return fmt.Errorf("open world: loading %q: %w", key, err)
 		}
-		defTile, ok := GlobalTileManager.GetTileTypeFromLetterForBiome(".", mc.Biome)
+		defTile, ok := GlobalTileManager.BiomeFloor(mc.Biome)
 		if !ok {
 			return fmt.Errorf("open world: biome %q has no '.' floor tile", mc.Biome)
 		}
@@ -658,7 +658,7 @@ func (wm *WorldManager) buildOpenWorld() error {
 		}
 		off := owc.Placements[key]
 		p := owPlacedMap{key: key, mc: mc, data: data, off: off, defTile: defTile, water: water}
-		removed, err := applyOpenWorldRemovals(&p.data.NPCSpawns, &p.data.SpecialTileSpawns, p.data, owc.Removals[key], key, defTile)
+		removed, err := applyOpenWorldRemovals(&p.data.NPCSpawns, &p.data.SpecialTileSpawns, p.data, owc.Removals[key], key, defTile, LoadedNPC)
 		if err != nil {
 			return err
 		}
@@ -810,6 +810,9 @@ func (wm *WorldManager) buildOpenWorld() error {
 		}
 		npcCountBefore := len(merged.NPCs)
 		merged.loadNPCsFromMapData(npcSpawns)
+		if err := merged.bindWards(p.key, p.mc.Adventure, p.data, merged.NPCs[npcCountBefore:], staging.Monsters); err != nil {
+			return err
+		}
 		// Multi-tile facades (grid_span_dir) must keep hugging the same wall
 		// when the map is placed rotated/mirrored.
 		if p.off.Orient != "" && p.off.Orient != "none" {
@@ -862,10 +865,19 @@ func (wm *WorldManager) buildOpenWorld() error {
 	return nil
 }
 
+// WithoutOpenWorldRemovals is a copy of md as the unified world stitches it:
+// the objects and special tiles removal lists are gone, npc grounding the
+// cells they free. A listed key md does not place fails, as at boot.
+func (md *MapData) WithoutOpenWorldRemovals(mapKey string, removal config.OpenWorldRemoval, defTile TileType3D, npc NPCLookup) (*MapData, error) {
+	out := md.Clone()
+	_, err := applyOpenWorldRemovals(&out.NPCSpawns, &out.SpecialTileSpawns, out, removal, mapKey, defTile, npc)
+	return out, err
+}
+
 // applyOpenWorldRemovals strips the listed gate NPCs and special tiles from
 // one map's freshly-loaded data and returns the cells it changed. A listed key
 // that is not present is a config error (typo or stale entry), not a no-op.
-func applyOpenWorldRemovals(npcSpawns *[]NPCSpawn, stileSpawns *[]SpecialTileSpawn, data *MapData, removal config.OpenWorldRemoval, mapKey string, defTile TileType3D) ([][2]int, error) {
+func applyOpenWorldRemovals(npcSpawns *[]NPCSpawn, stileSpawns *[]SpecialTileSpawn, data *MapData, removal config.OpenWorldRemoval, mapKey string, defTile TileType3D, npc NPCLookup) ([][2]int, error) {
 	var removed [][2]int
 	clearedGround := false
 	for _, key := range removal.NPCs {
@@ -875,7 +887,7 @@ func applyOpenWorldRemovals(npcSpawns *[]NPCSpawn, stileSpawns *[]SpecialTileSpa
 			if spawn.NPCKey == key {
 				found = true
 				removed = append(removed, [2]int{spawn.X, spawn.Y})
-				if data.ClearNPCGround(GlobalTileManager, spawn, defTile) {
+				if data.ClearNPCGround(GlobalTileManager, spawn, defTile, npc) {
 					if data.entityFloors == nil {
 						data.entityFloors = make(map[[2]int]entityFloor)
 					}
@@ -985,19 +997,24 @@ func carveOpenWorldConnection(merged *World3D, regionGrid [][]int16, regionIdx m
 		return fmt.Errorf("corridor floor tile %q is not a defined tile", corridorFloorKey)
 	}
 
-	// Span bounds: keep at least one wall tile at each edge corner (checked
-	// in local terms; transforms preserve span-in-edge containment).
+	// Span bounds: keep at least one wall tile at each edge corner, and a tile
+	// of the map behind the pierced layers (checked in local terms; transforms
+	// preserve span-in-edge containment).
 	for _, sp := range []struct {
 		p    *owPlacedMap
 		side *config.OpenWorldPortalSide
 	}{{from, &conn.From}, {to, &conn.To}} {
-		limit := sp.p.data.Height
+		limit, inward := sp.p.data.Height, sp.p.data.Width
 		if !owEdgeIsVertical(sp.side.Edge) {
-			limit = sp.p.data.Width
+			limit, inward = sp.p.data.Width, sp.p.data.Height
 		}
 		if sp.side.At < 1 || sp.side.At+conn.Width > limit-1 {
 			return fmt.Errorf("map %q: opening span [%d,%d) exceeds edge bounds (1..%d)",
 				sp.p.key, sp.side.At, sp.side.At+conn.Width, limit-1)
+		}
+		if sp.side.Depth >= inward {
+			return fmt.Errorf("map %q: opening depth %d leaves no tile behind it (the map is %d deep)",
+				sp.p.key, sp.side.Depth, inward)
 		}
 	}
 

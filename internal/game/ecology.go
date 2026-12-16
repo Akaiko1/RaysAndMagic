@@ -237,7 +237,7 @@ func (g *MMGame) ambientStepPerception(m *monster.Monster3D) func() bool {
 }
 
 func (g *MMGame) caravanFoe(m *monster.Monster3D) *monster.Monster3D {
-	if m.IsAmbient() || m.IsPartyControlled() || m.IsInertSetPiece() || m.BossEvasive {
+	if m.IsAmbient() || m.IsPartyControlled() || m.IsCombatInert() || m.BossEvasive {
 		return nil
 	}
 	other := g.ecologyCaravan

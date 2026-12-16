@@ -262,6 +262,10 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 		}
 		r.weaponMaterialOpts.Images[0] = nil
 	}
+	if p := &r.wardParticles; p.ready() {
+		p.opts.Blend = ebiten.BlendLighter
+		worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, p.shader, &p.opts)
+	}
 	if shader, err := sandglassProgram(); err == nil {
 		r.drawCameraVolume(dst, 8, 8, 2, 0, equipmentTransform(-1, .1, 0, -1), shader, &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)
 	}

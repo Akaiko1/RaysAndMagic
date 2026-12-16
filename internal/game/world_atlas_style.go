@@ -23,16 +23,29 @@ type worldAtlasStyle struct {
 	LegendIcons      map[string]string `yaml:"legend_icons"`
 }
 
-var loadedAtlasStyle worldAtlasStyle
+var (
+	loadedAtlasStyle worldAtlasStyle
+	loadedAtlasPath  string
+)
 
 // LoadWorldAtlas validates the shared catalog once at startup, not per game.
 // The caller supplies its sprite index so validation never depends on a second CWD.
 func LoadWorldAtlas(path string, spritePaths map[string]string) error {
 	style, err := loadAtlasStyle(path, world.GlobalTileManager, character.NPCConfigInstance, spritePaths)
 	if err == nil {
-		loadedAtlasStyle = style
+		loadedAtlasStyle, loadedAtlasPath = style, path
 	}
 	return err
+}
+
+// validateNPCs fails on an NPC key the atlas marks that npcs does not define.
+func (s worldAtlasStyle) validateNPCs(path string, npcs map[string]*character.NPCData) error {
+	for _, key := range sortedMapKeys(s.NPCs) {
+		if npcs[key] == nil {
+			return fmt.Errorf("world atlas %s references unknown NPC %q", path, key)
+		}
+	}
+	return nil
 }
 
 func loadAtlasStyle(path string, tiles *world.TileManager, npcs *character.NPCConfig, paths map[string]string) (worldAtlasStyle, error) {
@@ -61,10 +74,14 @@ func loadAtlasStyle(path string, tiles *world.TileManager, npcs *character.NPCCo
 			return style, err
 		}
 	}
+	var defs map[string]*character.NPCData
+	if npcs != nil {
+		defs = npcs.NPCs
+	}
+	if err := style.validateNPCs(path, defs); err != nil {
+		return style, err
+	}
 	for key, icon := range style.NPCs {
-		if npcs == nil || npcs.NPCs[key] == nil {
-			return style, fmt.Errorf("world atlas %s references unknown NPC %q", path, key)
-		}
 		if err := checkIcon("NPC "+key, icon); err != nil {
 			return style, err
 		}

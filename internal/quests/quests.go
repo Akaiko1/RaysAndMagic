@@ -228,7 +228,11 @@ func LoadQuestConfig(filepath string) (*QuestConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read quest config: %w", err)
 	}
+	return ParseQuestConfig(data)
+}
 
+// ParseQuestConfig is LoadQuestConfig on the bytes the file held.
+func ParseQuestConfig(data []byte) (*QuestConfig, error) {
 	var cfg QuestConfig
 	if err := strictyaml.Decode(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse quest config: %w", err)

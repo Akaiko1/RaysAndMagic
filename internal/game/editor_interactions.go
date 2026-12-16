@@ -1,10 +1,14 @@
 package game
 
 import (
+	"fmt"
+	"maps"
 	"slices"
+
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/world"
 )
@@ -98,25 +102,66 @@ func EditorTimedBuffIDs() []string {
 	return ids
 }
 
-// ValidateEditorNPCs shares boot's checks for runtime dispatch and presentation.
-func ValidateEditorNPCs(defs map[string]*character.NPCData, classes map[string]float64) error {
-	if err := character.ValidateNPCDefinitions(defs); err != nil {
-		return err
-	}
-	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs} {
-		if err := check(defs); err != nil {
+// ValidateNPCCatalog runs the boot's checks on a loaded NPC catalog that need
+// no game: presentation, commerce, doors, duel tiers and item currencies kept
+// off alchemy recipes. The game adds validateNPCDispatch when it starts.
+func ValidateNPCCatalog(npcs map[string]*character.NPCData, classes map[string]float64) error {
+	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs, validateDuelChoices} {
+		if err := check(npcs); err != nil {
 			return err
 		}
 	}
-	if err := ValidateNPCVisualSizes(defs, classes); err != nil {
+	if err := ValidateNPCVisualSizes(npcs, classes); err != nil {
+		return err
+	}
+	if err := character.ValidateAlchemyTradeMaterials(config.GlobalAlchemy, &character.NPCConfig{NPCs: npcs}); err != nil {
+		return fmt.Errorf("alchemy materials: %w", err)
+	}
+	return nil
+}
+
+// validateNPCBoot runs the game start's catalog and dispatch checks on an NPC
+// catalog: ValidateNPCCatalog, then validateNPCDispatch with the catalog in
+// place. Art, the atlas and the maps are judged by ValidateEditorCampaign.
+func validateNPCBoot(npcs map[string]*character.NPCData, classes map[string]float64) error {
+	if err := ValidateNPCCatalog(npcs, classes); err != nil {
 		return err
 	}
 	previous := character.NPCConfigInstance
 	defer func() { character.NPCConfigInstance = previous }()
-	character.NPCConfigInstance = &character.NPCConfig{NPCs: defs}
-	g := &MMGame{}
-	for _, check := range []func() error{g.validateDialogueActionsAreDispatched, g.validateDialogueRowsAreDrawable, g.validateServicesAreReachable, g.validateNPCCastBuffs} {
-		if err := check(); err != nil {
+	character.NPCConfigInstance = &character.NPCConfig{NPCs: npcs}
+	return (&MMGame{}).validateNPCDispatch()
+}
+
+// ValidateEditorNPCs runs the loader's rules and validateNPCBoot on draft
+// definitions without replacing the active catalog.
+func ValidateEditorNPCs(defs map[string]*character.NPCData, classes map[string]float64) error {
+	if err := character.ValidateNPCDefinitions(defs); err != nil {
+		return err
+	}
+	return validateNPCBoot(defs, classes)
+}
+
+// validateDuelChoices: a start_arena_duel row names a known tier, and some
+// monster carries a champion build for the duel to roll.
+func validateDuelChoices(npcs map[string]*character.NPCData) error {
+	for _, key := range sortedMapKeys(npcs) {
+		n := npcs[key]
+		if n == nil {
+			continue
+		}
+		if err := n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+			if c.Action != "start_arena_duel" {
+				return nil
+			}
+			if config.GetChampionTier(c.Tier) == nil {
+				return fmt.Errorf("NPC %q: start_arena_duel choice %q has unknown tier %q", key, c.Text, c.Tier)
+			}
+			if monster.MonsterConfig == nil || !slices.ContainsFunc(slices.Collect(maps.Values(monster.MonsterConfig.Monsters)), func(def monster.MonsterDefinition) bool { return def.Champion != "" }) {
+				return fmt.Errorf("NPC %q: start_arena_duel but no monster carries a champion build", key)
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
@@ -138,27 +183,267 @@ func (g *MMGame) sceneInteractionInCurrentRegion(n *character.NPC) bool {
 	return false
 }
 
-// Quest links use the same catalog validation as game startup. The editor owns
-// source maps rather than a running world; geometry is checked separately.
-func ValidateEditorQuestLinks(defs map[string]*character.NPCData, questPath string) error {
-	catalog, err := quests.LoadQuestConfig(questPath)
-	if err != nil {
-		return err
-	}
-	qm := quests.NewQuestManager(catalog)
+// ValidateEditorCampaign boots wm, set up from the files an editor save would
+// leave, with the npcs.yaml bytes loaded and checked as a game start checks
+// them, and runs the boot's checks that read the maps against qm. Every map
+// must load: the checks judge the campaign as a whole and would stand down on
+// a partial one. The world atlas is judged as loaded at startup. hasSprite
+// answers the art checks; nil skips them, as a game without a sprite tree
+// does. story holds the beats the editor read at startup (ReadStoryEvents),
+// judged against qm and wm as a game start judges them.
+func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []byte, qm *quests.QuestManager, hasSprite func(string) bool, story []StoryEventDef) error {
 	previousNPC, previousWM := character.NPCConfigInstance, world.GlobalWorldManager
 	defer func() { character.NPCConfigInstance = previousNPC; world.GlobalWorldManager = previousWM }()
-	merged := map[string]*character.NPCData{}
-	if previousNPC != nil {
-		for key, n := range previousNPC.NPCs {
-			merged[key] = n
+	if err := character.ParseNPCConfig(npcs); err != nil {
+		return fmt.Errorf("npcs.yaml: %w", err)
+	}
+	catalog := character.NPCConfigInstance.NPCs
+	if err := validateNPCBoot(catalog, cfg.Graphics.SizeClasses); err != nil {
+		return fmt.Errorf("npcs.yaml: %w", err)
+	}
+	if err := loadedAtlasStyle.validateNPCs(loadedAtlasPath, catalog); err != nil {
+		return err
+	}
+	if hasSprite != nil {
+		if err := ValidateNPCArt(catalog, hasSprite); err != nil {
+			return fmt.Errorf("npcs.yaml: %w", err)
 		}
 	}
-	for key, n := range defs {
-		merged[key] = n
+	world.GlobalWorldManager = wm
+	if err := wm.LoadAllMaps(); err != nil {
+		return err
 	}
-	character.NPCConfigInstance = &character.NPCConfig{NPCs: merged}
-	world.GlobalWorldManager = nil
-	g := &MMGame{questManager: qm}
-	return g.validateQuestWorldReferences(qm)
+	if len(wm.FailedMaps) > 0 {
+		key := slices.Min(wm.FailedMaps)
+		return fmt.Errorf("map %s does not load: %w", key, wm.MapLoadError(key))
+	}
+	if hasSprite != nil {
+		if err := validateCampaignWards(wm.MapConfigs, cfg.Display.Fonts, hasSprite); err != nil {
+			return err
+		}
+	}
+	if err := ValidateRewardChestIDs(catalog, wm.MapConfigs); err != nil {
+		return err
+	}
+	g := &MMGame{config: cfg, questManager: qm}
+	if err := g.validateQuestWorldReferences(qm); err != nil {
+		return err
+	}
+	if err := validateStoryEvents(story, qm, wm); err != nil {
+		return fmt.Errorf("story events: %w", err)
+	}
+	return g.validateCampaignPlacements()
+}
+
+// EditorVisit evaluates a draft against the game's existing conditions. Its
+// only actor is a private HP reference, never a party member or a live boss.
+type EditorVisit struct {
+	AdventureVisit
+	scene *MMGame
+	boss  *monster.Monster3D
+}
+
+func NewEditorVisit() EditorVisit {
+	boss := &monster.Monster3D{MaxHitPoints: 100}
+	return EditorVisit{
+		AdventureVisit: AdventureVisit{Controls: map[string]bool{}, Effects: map[string]*EnvironmentState{}},
+		scene:          &MMGame{world: &world.World3D{Monsters: []*monster.Monster3D{boss}}},
+		boss:           boss,
+	}
+}
+
+// SetBoss stands the private HP reference in for the draft's boss at percent
+// HP. Without a boss, HP-gated effects stay off.
+func (v *EditorVisit) SetBoss(a *config.AdventureConfig, percent int) {
+	v.boss.Key, v.boss.HitPoints = "", percent
+	if a.Boss != nil {
+		v.boss.Key = a.Boss.Monster
+	}
+}
+
+// EffectEnabled is the game's condition for e in this visit.
+func (v *EditorVisit) EffectEnabled(a *config.AdventureConfig, e config.EnvironmentEffect) bool {
+	return v.scene.effectEnabled(a, &v.AdventureVisit, e)
+}
+
+// EffectArmed: e is enabled, past its HP threshold, and, for a transfer tied
+// to a lane, inside that lane's field window. A lane's own strike is its
+// state, not this.
+func (v *EditorVisit) EffectArmed(a *config.AdventureConfig, e config.EnvironmentEffect) bool {
+	return v.EffectEnabled(a, e) && v.Effects[e.ID].pastThreshold(e) && (e.TriggerLane == "" || v.laneFieldUp(e.TriggerLane))
+}
+
+// NextVolley is the boss's lane turn on a landed attack (laneTurn): nil
+// while its lane cooldown runs, or when there is no boss or the pattern
+// cannot fire.
+func (v *EditorVisit) NextVolley(a *config.AdventureConfig, tps int) []string {
+	if a.Boss == nil {
+		return nil
+	}
+	return v.scene.laneTurn(v.boss, a, &v.AdventureVisit, tps)
+}
+
+// VolleyDue: the lane cooldown the last volley armed is over.
+func (v *EditorVisit) VolleyDue() bool { return !v.boss.LaneCD.Active() }
+
+// VolleyFrames is the RT frames left on that cooldown.
+func (v *EditorVisit) VolleyFrames() int { return v.boss.LaneCD.Frames }
+
+// Warning: effect id's warning runs.
+func (v *EditorVisit) Warning(id string) bool {
+	s := v.Effects[id]
+	return s != nil && s.Warning.Active()
+}
+
+// ThresholdsPending: an enabled HP-gated effect has yet to run out its
+// warning, charged or due to charge.
+func (v *EditorVisit) ThresholdsPending(a *config.AdventureConfig) bool {
+	return slices.ContainsFunc(a.Effects, func(e config.EnvironmentEffect) bool {
+		return e.BossBelowPercent > 0 && v.EffectEnabled(a, e) && !v.Effects[e.ID].pastThreshold(e)
+	})
+}
+
+// EffectEvent is a change a frame made to an effect's state.
+type EffectEvent struct {
+	ID   string
+	Step EffectStep
+}
+
+// Advance runs the visit as a fight's RT frames do - the boss's lane
+// cooldown, then every enabled effect in declaration order (advance) - until
+// done reports true or no clock runs. Frames in which no clock runs out pass
+// in one step, so an authored span of any length costs a few steps. It
+// returns the frames spent and every change but a clock running on.
+func (v *EditorVisit) Advance(a *config.AdventureConfig, tps int, done func() bool) (frames int, events []EffectEvent) {
+	for !done() {
+		n := v.boss.LaneCD.Frames
+		for _, e := range a.Effects {
+			if !v.EffectEnabled(a, e) {
+				continue
+			}
+			if q := v.effectState(e.ID).quiet(e); q > 0 && (n == 0 || q < n) {
+				n = q
+			}
+		}
+		if n == 0 {
+			break
+		}
+		if n > 1 {
+			v.boss.LaneCD.TickFrames(n - 1)
+			for _, e := range a.Effects {
+				if !v.EffectEnabled(a, e) {
+					continue
+				}
+				if c := v.effectState(e.ID).running(e); c != nil {
+					c.TickFrames(n - 1)
+				}
+			}
+		}
+		v.boss.LaneCD.TickFrame()
+		for _, e := range a.Effects {
+			if !v.EffectEnabled(a, e) {
+				continue
+			}
+			if step, _ := v.effectState(e.ID).advance(e, false, tps); step != EffectSteady && step != EffectWarning {
+				events = append(events, EffectEvent{e.ID, step})
+			}
+		}
+		frames += n
+	}
+	return frames, events
+}
+
+// quiet is how many RT frames an enabled effect's state runs before advance
+// changes it: one when its threshold is due, else what its running clock has
+// left; 0 when no clock runs.
+func (s *EnvironmentState) quiet(e config.EnvironmentEffect) int {
+	if s.thresholdDue(e) {
+		return 1
+	}
+	if c := s.running(e); c != nil {
+		return c.Frames
+	}
+	return 0
+}
+
+// EditorZone resolves the inspector's single selected zone at native level.
+func EditorZone(s config.AdventureScalingConfig, a *config.AdventureConfig, e config.EnvironmentEffect) config.EnvironmentEffect {
+	lo, hi := adventureBossAttack(s, a, &AdventureVisit{})
+	return effectDamage(e, lo, hi)
+}
+
+// EditorServiceGate reports whether a draft definition owns a service that
+// requires_quest can withhold.
+func EditorServiceGate(key string, data *character.NPCData) bool {
+	if character.IsWalkUpPropType(data.Type) || data.Type == character.NPCTypeDoor {
+		return false
+	}
+	npc := character.NewNPCFromData(key, data, 0, 0)
+	return npcOwnsGatedService(npc, npcDialogKindUngated(npc))
+}
+
+// EditorDialogueRows keeps the candidate rows a draft definition may gain under
+// parent (row indices from the first level; nil adds there): those the game
+// draws, after which the definition still passes editorDialogueError. A
+// walk-up prop or a door opens no authored dialogue.
+func EditorDialogueRows(key string, data *character.NPCData, parent []int, rows []*character.NPCDialogueChoice) []*character.NPCDialogueChoice {
+	if data == nil || character.IsWalkUpPropType(data.Type) || data.Type == character.NPCTypeDoor {
+		return nil
+	}
+	g := &MMGame{}
+	npc := character.NewNPCFromData(key, data, 0, 0)
+	npc.RequiresQuest = ""
+	var out []*character.NPCDialogueChoice
+	for _, row := range rows {
+		dialogue, ok := withDialogueRow(data.Dialogue, parent, row)
+		if !ok {
+			continue
+		}
+		next := *data
+		next.Dialogue = dialogue
+		npc.DialogueData = dialogue
+		if g.editorDialogueError(key, &next, npc, row) == nil {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// editorDialogueError judges one definition's dialogue structure as the boot
+// does: every action dispatched, every row drawn, every service reachable and
+// its cast rows within the dialog. A row's own settings (the buff it casts, a
+// reply) are filled in after it is added and checked on save. mustDraw, a row
+// being added, must itself be drawn.
+func (g *MMGame) editorDialogueError(key string, data *character.NPCData, npc *character.NPC, mustDraw *character.NPCDialogueChoice) error {
+	if err := dialogueActionsDispatchedFor(key, data); err != nil {
+		return err
+	}
+	if err := g.dialogueRowsDrawableFor(key, data, npc, mustDraw); err != nil {
+		return err
+	}
+	if err := g.servicesReachableFor(key, data, npc); err != nil {
+		return err
+	}
+	return castBuffRowsFit(key, data.Dialogue)
+}
+
+// withDialogueRow is d with row appended under parent, copying only the path.
+func withDialogueRow(d *character.NPCDialogue, parent []int, row *character.NPCDialogueChoice) (*character.NPCDialogue, bool) {
+	var out character.NPCDialogue
+	if d != nil {
+		out = *d
+	}
+	list := &out.Choices
+	for _, i := range parent {
+		if i < 0 || i >= len(*list) || (*list)[i] == nil {
+			return nil, false
+		}
+		copied := slices.Clone(*list)
+		c := *copied[i]
+		copied[i] = &c
+		*list = copied
+		list = &c.Choices
+	}
+	*list = append(slices.Clone(*list), row)
+	return &out, true
 }

@@ -586,6 +586,14 @@ func TestValidateNPCCastBuffsRejectsCatalogBeyondDialogCapacity(t *testing.T) {
 	if !strings.Contains(err.Error(), want) {
 		t.Fatalf("capacity error = %q, want it to contain %q", err, want)
 	}
+
+	// The editor offers one more root cast exactly while it still fits.
+	for _, row := range []struct{ have, offered int }{{maxRows - 1, 1}, {maxRows, 0}} {
+		data := &character.NPCData{Dialogue: &character.NPCDialogue{Choices: makeChoices(row.have)}}
+		if got := len(EditorDialogueRows("seller", data, nil, makeChoices(1))); got != row.offered {
+			t.Errorf("with %d root casts the editor offers %d more, want %d", row.have, got, row.offered)
+		}
+	}
 }
 
 // Buff-service rows follow the dialog list convention: the first click only

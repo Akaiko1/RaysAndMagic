@@ -34,14 +34,14 @@ func (m *Monster3D) Hunts(target *Monster3D) bool {
 
 // CanAttackActor is the shared relationship check used at selection AND commit.
 func (m *Monster3D) CanAttackActor(target *Monster3D) bool {
-	if m == nil || target == nil || m == target || m.IsFish() || target.IsFish() || !m.IsAlive() || !target.IsAlive() || m.IsInertSetPiece() || m.Pacified || m.BossEvasive {
+	if m == nil || target == nil || m == target || m.IsFish() || target.IsFish() || !m.IsAlive() || !target.IsAlive() || m.IsCombatInert() || m.Pacified || m.BossEvasive {
 		return false
 	}
 	if m.Bound {
-		return !target.IsPartyControlled() && !target.IsCaravan() && !target.IsInertSetPiece()
+		return !target.IsPartyControlled() && !target.IsCaravan() && !target.IsCombatInert()
 	}
 	if m.Berserk.Active() {
-		return !target.IsInertSetPiece()
+		return !target.IsCombatInert()
 	}
 	if m.IsCaravan() {
 		return false

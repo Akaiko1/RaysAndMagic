@@ -6,9 +6,25 @@ import (
 )
 
 // wrapUIText wraps text to lines no wider than maxWidth pixels in the active
-// UI font and splits a token wider than a line, so every returned line fits
-// even for URLs, content keys and CJK text.
+// UI font; see (*uiGlyphAtlas).wrap.
 func wrapUIText(text string, maxWidth int) []string {
+	return activeUIFont().wrap(text, maxWidth)
+}
+
+// firstUIWordsLine is (*uiGlyphAtlas).firstWordsLine in the active UI font.
+func firstUIWordsLine(words []string, maxWidth int) (string, []string) {
+	return activeUIFont().firstWordsLine(words, maxWidth)
+}
+
+// cutUILine is (*uiGlyphAtlas).cutLine in the active UI font.
+func cutUILine(words []string, maxWidth int) (string, []string) {
+	return activeUIFont().cutLine(words, maxWidth)
+}
+
+// wrap wraps text to lines no wider than maxWidth pixels in this font and
+// splits a token wider than a line, so every returned line fits even for
+// URLs, content keys and CJK text.
+func (a *uiGlyphAtlas) wrap(text string, maxWidth int) []string {
 	if maxWidth <= 0 {
 		return nil
 	}
@@ -16,36 +32,36 @@ func wrapUIText(text string, maxWidth int) []string {
 	if strings.Contains(text, "\n") {
 		var lines []string
 		for _, paragraph := range strings.Split(text, "\n") {
-			lines = append(lines, wrapUIText(paragraph, maxWidth)...)
+			lines = append(lines, a.wrap(paragraph, maxWidth)...)
 		}
 		return lines
 	}
-	if uiTextWidth(text) <= maxWidth {
+	if a.width(text) <= maxWidth {
 		return []string{text}
 	}
-	return wrapWords(strings.Fields(text), maxWidth)
+	return a.wrapWords(strings.Fields(text), maxWidth)
 }
 
-// firstUIWordsLine cuts the first line off words, joined by single spaces, and
+// firstWordsLine cuts the first line off words, joined by single spaces, and
 // returns the words left for the next. A word may hold spaces of its own; it
 // is cut only when it is wider than a line, and its tail starts the rest.
-func firstUIWordsLine(words []string, maxWidth int) (string, []string) {
-	if joined := strings.Join(words, " "); uiTextWidth(joined) <= maxWidth {
+func (a *uiGlyphAtlas) firstWordsLine(words []string, maxWidth int) (string, []string) {
+	if joined := strings.Join(words, " "); a.width(joined) <= maxWidth {
 		return joined, nil
 	}
-	return cutUILine(words, maxWidth)
+	return a.cutLine(words, maxWidth)
 }
 
-// wrapWords is the greedy cut behind wrapUIText, once the whole text is known
-// not to fit: one cutUILine per line.
-func wrapWords(words []string, maxWidth int) []string {
+// wrapWords is the greedy cut behind wrap, once the whole text is known not
+// to fit: one cutLine per line.
+func (a *uiGlyphAtlas) wrapWords(words []string, maxWidth int) []string {
 	if len(words) == 0 {
 		return []string{""}
 	}
 	var lines []string
 	for len(words) > 0 {
 		var line string
-		line, words = cutUILine(words, maxWidth)
+		line, words = a.cutLine(words, maxWidth)
 		if line != "" {
 			lines = append(lines, line)
 		}
@@ -53,14 +69,14 @@ func wrapWords(words []string, maxWidth int) []string {
 	return lines
 }
 
-// cutUILine takes words while they fit a line, joined by single spaces; a
+// cutLine takes words while they fit a line, joined by single spaces; a
 // first word wider than the line gives up its widest head instead, and its
 // tail, without the spaces at the cut, leads the words left.
-func cutUILine(words []string, maxWidth int) (string, []string) {
-	space := uiTextWidth(" ")
+func (a *uiGlyphAtlas) cutLine(words []string, maxWidth int) (string, []string) {
+	space := a.width(" ")
 	line, lineW := "", 0
 	for i, word := range words {
-		w := uiTextWidth(word)
+		w := a.width(word)
 		if line != "" {
 			if lineW+space+w > maxWidth {
 				return line, words[i:]
@@ -72,7 +88,7 @@ func cutUILine(words []string, maxWidth int) (string, []string) {
 			line, lineW = word, w
 			continue
 		}
-		head := uiTextPrefix(word, maxWidth)
+		head := a.prefix(word, maxWidth)
 		if head == "" { // a glyph wider than the line still gets a line
 			_, size := utf8.DecodeRuneInString(word)
 			head = word[:size]

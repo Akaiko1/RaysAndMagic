@@ -384,7 +384,12 @@ func LoadNPCConfig(filename string) error {
 	if err != nil {
 		return fmt.Errorf("failed to read NPC config file: %w", err)
 	}
+	return ParseNPCConfig(data)
+}
 
+// ParseNPCConfig makes npcs.yaml bytes NPCConfigInstance and validates them,
+// as loading the file does.
+func ParseNPCConfig(data []byte) error {
 	var cfg NPCConfig
 	if err := strictyaml.Decode(data, &cfg); err != nil {
 		return fmt.Errorf("failed to parse NPC config: %w", err)

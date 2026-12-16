@@ -17,8 +17,12 @@ for Show Desktop; click the tab there):
    animation/AI preview. Champion values are mirrored from their real build.
    Wheel over the right panel to scroll long monster stat sheets.
 8. **Save Stashes** (F8) - inspect save slots, party inventories, and stashes.
-9. **Open World** (F9) - edit the unified-world map layout.
-10. **Overlay** (F10) - author interactive zones, switches and boss patterns.
+9. **Open World** (F9) - edit the unified-world map layout. S saves
+   open_world.yaml only when Validate's boot checks pass on the new layout and
+   the file is as the page loaded it, rewriting only the placements that
+   changed (comments and the rest stay; a placement reusing their YAML anchor
+   gets its own copy); L reloads it from disk, asking first over unsaved edits.
+10. **Overlay** (F10) - author interactive zones, switches, guardian wards and boss patterns.
 11. **Actionables** (F11) - the rules sheet: every status from
     `assets/statuses.yaml` with what it does to the party and to monsters, and
     the auto-level HP of regular monsters and bosses (levels 5-100).
@@ -73,25 +77,75 @@ Controls:
 - Hold the left button on a monster, NPC, special tile or prop to DRAG it to another cell
   (drop on the source cell changes nothing, Esc cancels the drag)
 - Hold Shift while releasing a drag to COPY instead of move (ghost turns green)
+- The start (+) cell takes floor only: paint + elsewhere before putting a tile
+  or anything else there, since the file keeps one marker per cell
 - E to select the eraser quickly
 - Toolbar buttons for Brush/Eraser/Save (bottom of map panel)
-- Save opens a path prompt; Enter saves, Esc cancels
+- Save opens a path prompt; Enter saves, Esc cancels. It writes into a folder
+  that exists, and never over a folder, a link to one, or a link whose target
+  does not exist. Saving over a configured
+  map, through a link included, or under another spelling of its file where the
+  file system folds case, first runs Validate's boot checks on the new file
+  (as split maps, and as the unified world when open_world.yaml exists) and
+  refuses a file that fails them. The other files it writes count as on disk,
+  the rest as at the editor's start. A name that may be a configured map's
+  file, where a folder cannot be listed or searched, is refused, and so is
+  every name while a lookup on the way to a configured map's file fails for
+  another reason than a missing name or folder
 - Esc to quit
 
 Interactive scene editing (Overlay, F10):
 - Choose a map at the upper left. Each map retains its own unsaved draft.
 - Select Trap, Hazard, Transfer or Lane and drag a rectangle over the map.
-  Select a zone to move it; use Redraw area to resize it. Overlapping zones
-  can be selected individually in the left list. Duplicate copies a zone.
+  Drag a selected zone to move it. Use Redraw area to resize it. Click again
+  to cycle through overlapping zones or select one in the left list. Duplicate
+  selects the copy so you can drag it away from the original.
 - The indented scene tree groups boss settings, areas, switches and objects.
   Click a group heading to collapse it. Scroll either side panel independently.
 - The inspector separates buttons, navigation cards, editable fields and inline
-  toggles. Tab/Shift+Tab moves through editable controls; Enter opens or activates
-  the focused control. Reference pickers are searchable; multi-select pickers
-  connect zones to switches and lanes to attack volleys.
+  toggles. Tab/Shift+Tab moves through editable controls. Enter activates the
+  focused control. In a picker, type to filter and use Up/Down to focus a row.
+  In multi-select lists, Tab toggles the focused row. Enter and Apply confirm
+  the selection. For a single choice, filtering to one result is enough.
+- + Ward links one placed spell book or loot object to its guardians. You can
+  also select the object and choose + Guardian ward. Check its coordinates
+  when a map contains several copies. Select non-boss combat monster kinds on
+  this map. Each kind can guard one object. Gold marks the object and mint
+  marks its guardians. Moving the object in Overlay keeps the link.
+- Pick a particle effect and check both live previews. Set the status name,
+  title, story illustration, optional opening quote, warning and confirmation
+  label. Preview game window opens the real dialog without invoking its actions.
+  Click or press Esc to close it. Validate before saving. For a complete example,
+  open forest and select Enchanted by Pixies
+  under Guardian wards.
+- Guardians stay neutral and invulnerable until the party learns a spell from
+  that book or uses that loot object. Refusing, failing to reach it or having
+  nobody able to learn leaves the ward intact. Normal patrols and guard posts
+  continue. Successful use restores ordinary detection without alerting the
+  guardians. The object's saved use state determines whether the ward is active.
 - Transfers have a Pick receiver tool. + Switch creates a placed mechanism with
-  an operate action. Its inspector configures disabled zones and terrain changes;
+  an operate action. Enable zones sets the same condition as Requires switch on
+  a zone. Disable zones stops selected areas for this visit. Mint arrows show
+  activation, red arrows show deactivation and gold marks terrain edits.
   Edit switch object opens appearance and dialogue, including trap-disarm actions.
+- Test scene uses a temporary visit. Click a switch or a trap disarm object to
+  toggle it. Click a book, chest or NPC to inspect its interaction. Bright zones
+  are active. Change Boss HP and use Next volley to step through attack patterns.
+  The preview runs one real-time timeline that only moves forward, with the
+  game's own effect clocks. Next volley waits out the lane cooldown the
+  previous volley armed (at the HP it had then), lands the boss's next attack
+  and waits out its warnings: fields still standing keep their lanes busy, and
+  a pattern with a busy or disabled lane is skipped. Fields and other warnings
+  run on meanwhile, and the report names what struck, ended or passed its
+  threshold in that time. As in a fight, HP changes and switches keep the
+  pattern turn, the armed cooldown and standing fields. A zone gated by HP
+  charges its warning once, the first time it is enabled at or below that HP
+  (an HP change or a switch can be that moment); the preview then waits its
+  warning out. A warning runs only while its zone is enabled, so a transfer
+  tied to a lane keeps charging only while that lane is live.
+  Damage uses the boss's native level before resistance. This checks conditions
+  and links without running combat, granting rewards or changing history.
+  End test or Esc returns to editing.
 - + Boss chooses and places a boss from any biome. Its encounter page leads to
   Movement area, Mechanics and Attack patterns. The violet outline is the boss
   movement boundary, with a labeled edit button above the map. Movement area
@@ -102,10 +156,18 @@ Interactive scene editing (Overlay, F10):
   are operated. Critical/dodge reductions subtract percentage points down to the
   minimum; armor reductions subtract armor down to the armor minimum.
 - Attack patterns contains cadence, lanes and nested health phases with volleys.
-- + Object creates a local interactive object, places an existing NPC from the
-  library, or places a working teleporter. Select its dialogue actions to edit
-  their targets and parameters; info actions can contain nested follow-ups.
-  Actions come from the game's dispatcher: travel, schedules, quests, quest props,
+  Use Draw default lane to draw and link the first attack in one step. Bosses
+  with Push need a default lane even when they have additional HP phases.
+- + Object creates an interactive object or places an existing NPC, spell book,
+  loot object or teleporter. Select a placement to see its interaction first.
+  Expand Identity for the name and prompt verb, Availability for conditions
+  and interaction tags, and Placement for a ground override on just this tile.
+  Loot object changes this placement's catalog key. The rewards, trap and any
+  buff are read from loots.yaml. A spell book teaches a fixed spell or one
+  from a pool. Choosing a fixed spell replaces the pool.
+- Select a dialogue action to edit its targets and parameters. Info actions
+  can contain nested follow-ups. Available actions include travel, schedules,
+  quests, quest props,
   encounters and rewards, exchanges, buffs, spell teaching and party services.
   Quest objectives and shop stock reuse the existing catalogs. Use Make local
   copy before changing a definition shared with another map. Appearance includes
@@ -120,15 +182,35 @@ Interactive scene editing (Overlay, F10):
   max HP every round while the boss is below its ceiling; armor switches remove a
   percent of the boss's armor, and the percents of several switches add up.
 - Stitched regions project local authored coordinates using their own rotation
-  and reflection. Boss archetypes must be unique among merged regions. Operate a
-  mechanism from inside its owning region, not across a region boundary.
+  and reflection. The same files serve the split and the unified world, so a
+  save judges a map open_world.yaml merges as the open world stitches it,
+  whichever world the game is set to play: the objects and tiles open_world.yaml removes must stay on the map, and
+  its switches must keep their objects without them. Boss archetypes must be
+  unique among merged regions, judged against the other maps as saved. The
+  layout is assets/open_world.yaml as on disk, not the Open World page's
+  unsaved edits.
+  Operate a mechanism from inside its owning region, not across a region
+  boundary.
 - Map rules includes elemental visit ownership and the day/night entrance
   schedule. Jump links use two walkable endpoints two tiles apart.
 - Wheel zooms the map or scrolls the panel under the pointer; right-drag pans.
   Escape cancels a tool. Ctrl/Cmd+S saves, Ctrl/Cmd+Z undoes, and
   Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redoes, including objects, boss mechanics and placement.
-- Validate checks runtime rules and links before saving. Invalid drafts stay
-  editable. Linked objects must be unlinked before deletion. Renaming IDs
+- Validate runs every check of a save and writes nothing. Last, it runs these
+  boot checks of the game on the files the save would leave, the other files
+  it writes as on disk, as split maps and, when open_world.yaml exists, as the unified world
+  (the file must exist while config.yaml plays the unified world): npcs.yaml
+  passes the checks of a game start, every map loads, openings stay clear,
+  wards, quest props, caravan routes, reward chest IDs, NPC arrival tiles,
+  NPC art, the world atlas's objects and the story beats' quests check as at
+  game start. Start checks on content the editor does not author (rumors,
+  camp scenes and camp talk, the watcher, story art) are not run; the game
+  reports those when it starts. Files the editor never writes (config.yaml, ecology.yaml,
+  world_atlas.yaml, story_events.yaml, the other catalogs and the sprites)
+  count as they were when the editor started: restart it after changing one.
+  Every object placed on the edited map needs its entry in npcs.yaml as on
+  disk or as the draft writes it; if npcs.yaml does not read or decode, the page says so
+  and the draft cannot be saved. Invalid drafts stay editable. Linked objects must be unlinked before deletion. Renaming IDs
   updates their local references automatically.
 - Save writes the selected map's adventure block in map_configs.yaml and only
   changed object entries in npcs.yaml; placement changes also update its .map.
@@ -138,6 +220,7 @@ Interactive scene editing (Overlay, F10):
   Unrelated YAML entries and comments are preserved. Concurrent changes to the
   same entries or map are rejected. A failed write rolls back earlier writes.
   Undo and Redo also work across Save. Reload discards this map's in-memory edits
-  in both Maps and Overlay and reads the files again.
+  in both Maps and Overlay and reads the files again; every Maps grid takes its
+  objects' ground from the reloaded npcs.yaml.
 - Switching tabs does not save or discard drafts. Closing with unsaved overlays
   asks before discarding them.

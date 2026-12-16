@@ -1,15 +1,23 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
+	"io/fs"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"syscall"
+	"time"
+	"unicode"
 
 	"ugataima/internal/boot"
 	"ugataima/internal/character"
@@ -19,6 +27,7 @@ import (
 	"ugataima/internal/monster"
 	"ugataima/internal/shadercache"
 	"ugataima/internal/storage"
+	"ugataima/internal/strictyaml"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -74,6 +83,8 @@ type mapInfo struct {
 	Err          error
 	Header       []string // leading "#" comment lines, preserved across save
 	EOL          string   // original line ending ("\r\n" or "\n"), preserved across save
+	DiskBase     []byte   // the file bytes Data stems from: read at load, advanced by saves of this file
+	ConfigBase   []byte   // the map_configs.yaml bytes Config stems from: read at load, advanced by Overlay saves of this map
 }
 
 type viewer struct {
@@ -81,9 +92,14 @@ type viewer struct {
 	viewportW       int
 	viewportH       int
 	overlay         overlayPage
+	diskGrids       map[string]diskGrid // savedGrid's cache, by map key on disk
+	diskSettings    diskSettings        // the settings diskGrids follow
+	diskOpenWorld   diskOpenWorld       // the stitching the game starts with
+	diskGridsAge    int                 // Overlay ticks since refreshSavedGrids
 	page            int
 	cfg             *config.Config
 	owc             *config.OpenWorldConfig // open-world rules (nil when absent)
+	owBase          []byte                  // open_world.yaml as owc was read from it
 	maps            []mapInfo
 	mapIndex        int
 	legendLines     []legendEntry
@@ -124,6 +140,9 @@ type viewer struct {
 	// gameSprites renders popup sprites through the game's own load pipeline
 	// (color key / despill), so they look exactly as in-game.
 	gameSprites *graphics.SpriteManager
+	// story holds the beats read at startup, judged against each save's quests
+	// and maps; the previews never play them.
+	story []game.StoryEventDef
 
 	// Content page state: per-page card lists and independent scroll offsets.
 	pageCards     map[int][]contentCard
@@ -247,21 +266,19 @@ func main() {
 	shadercache.Initialize()
 	// Shared content configs + bridges, same sequence as the game.
 	cfg, monsterCfg := boot.LoadGameData()
+	story, err := game.ReadStoryEvents("assets/story_events.yaml")
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	maps, err := loadMaps(cfg)
 	if err != nil {
 		log.Printf("Warning: %v", err)
 	}
 
-	owc, owErr := config.LoadOpenWorldConfig("assets/open_world.yaml")
-	if owErr != nil {
-		log.Printf("Warning: open world config: %v", owErr)
-	}
-
 	v := &viewer{
 		page:            pageMaps,
 		cfg:             cfg,
-		owc:             owc,
 		maps:            maps,
 		mapIndex:        0,
 		sidebarTab:      tabInfo,
@@ -280,8 +297,13 @@ func main() {
 		pageScroll:  map[int]int{},
 		iconImages:  graphics.NewAsyncImageCache(64 << 20),
 		gameSprites: graphics.NewSpriteManager(),
+		story:       story,
+	}
+	if err := v.owLoad(); err != nil {
+		log.Printf("Warning: open world config: %v", err)
 	}
 	game.ApplySpriteColorKey(v.gameSprites, cfg)
+	v.loadOverlayCatalogs()
 	defer v.closeEditorArt()
 	// Legend is biome-scoped to the current map (universal tiles/monsters
 	// plus the map biome's own); rebuilt whenever the map changes.
@@ -291,6 +313,7 @@ func main() {
 	}
 
 	ebiten.SetWindowClosingHandled(true)
+
 	ebiten.SetWindowSize(windowWidth, windowHeight)
 	ebiten.SetWindowTitle("RaysAndMagic Map Viewer")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
@@ -299,6 +322,23 @@ func main() {
 
 	if err := ebiten.RunGame(v); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// leavingPage ends the current page's pointer gestures before a page switch:
+// their release would land on another page.
+func (v *viewer) leavingPage() {
+	v.rmbDragging, v.browser.scrollDrag = false, ""
+	switch v.page {
+	case pageMaps:
+		v.cancelMapGesture()
+	case pageOverlay:
+		if d := v.overlayDraft(); d != nil {
+			v.overlayCancelGesture(d)
+		}
+	case pageOpenWorld:
+		v.owCancelDrag()
+		owPage.dirty = true // maps saved elsewhere show on return
 	}
 }
 
@@ -342,11 +382,7 @@ func (v *viewer) Update() error {
 	// Top-page switching via the F-key declared by each page tab.
 	for i, def := range pageTabDefs {
 		if inpututil.IsKeyJustPressed(ebiten.KeyF1 + ebiten.Key(i)) {
-			if v.page == pageOverlay {
-				if d := v.overlayDoc(); d != nil {
-					v.overlayCancelGesture(d)
-				}
-			}
+			v.leavingPage()
 			v.page = def.page
 		}
 	}
@@ -357,12 +393,11 @@ func (v *viewer) Update() error {
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		_, my := ebiten.CursorPosition()
 		if my < pageBarHeight {
-			if v.page == pageOverlay {
-				if d := v.overlayDoc(); d != nil {
-					v.overlayCancelGesture(d)
-				}
-			}
+			v.leavingPage()
 			v.handlePageBarClick()
+			if v.page == pageOverlay {
+				v.overlayDoc() // drafts open in Update; Draw only reads them
+			}
 			return nil
 		}
 	}
@@ -1165,6 +1200,11 @@ func (v *viewer) resetMapView() {
 	v.panX = 0
 	v.panY = 0
 	// A gesture belongs to its source map, even when the mouse stays held.
+	v.cancelMapGesture()
+}
+
+// cancelMapGesture drops the Maps page's grab, armed grab and brush stroke.
+func (v *viewer) cancelMapGesture() {
 	v.grab, v.pendingGrab, v.dragPainted = dragState{}, dragState{}, nil
 }
 
@@ -1333,6 +1373,10 @@ func (v *viewer) drawMapHeader(screen *ebiten.Image, m mapInfo, l layout) {
 		v.drawQuestPropLegend(screen, m.Key, x+12, y+24, w-24)
 	} else {
 		game.DrawPlainText(screen, "Left/Right (or A/D) to switch maps, Esc to quit", x+12, y+24)
+	}
+	if v.lastErr != "" {
+		drawFilledRect(screen, x+8, y+42, w-16, 18, color.RGBA{20, 20, 35, 255})
+		game.DrawShadedText(screen, clipText(v.lastErr, w-24), x+12, y+44, overlayDanger)
 	}
 }
 
@@ -1718,7 +1762,7 @@ func (v *viewer) openSaveDialog() {
 	m := v.maps[v.mapIndex]
 	defaultPath := ""
 	if m.Config != nil && m.Config.File != "" {
-		defaultPath = filepath.Join("assets", m.Config.File)
+		defaultPath = m.Config.Path()
 	} else if m.Key != "" {
 		defaultPath = filepath.Join("assets", m.Key+".map")
 	} else {
@@ -1753,6 +1797,400 @@ func (v *viewer) handleSaveDialogInput() {
 	v.savePath += string(game.AcceptTypedRunes(ebiten.AppendInputChars(nil)))
 }
 
+// diskSettings caches map_configs.yaml for refreshSavedGrids.
+type diskSettings struct {
+	mod  time.Time
+	size int64
+	maps map[string]config.MapConfig // nil when unreadable: the loaded ones apply
+}
+
+// diskOpenWorld caches open_world.yaml for refreshSavedGrids: the layout the
+// game starts with, whatever the Open World page holds unsaved.
+type diskOpenWorld struct {
+	mod  time.Time
+	size int64
+	cfg  *config.OpenWorldConfig // nil when absent or unreadable
+}
+
+type diskGrid struct {
+	path  string // the file the settings on disk name
+	biome string
+	boss  string // the adventure boss archetype those settings name
+	mod   time.Time
+	size  int64
+	raw   []byte
+	data  *world.MapData
+	err   error // why data is nil: the file does not stat, read or parse
+}
+
+// savedGrid is map key's grid as the game would load it at the last
+// refreshSavedGrids: the file and biome its settings on disk name, with no
+// definition's ground under its objects. nil when it does not load (its
+// diskGrid says why). It touches no file, so Draw may ask. Callers never
+// modify the grid.
+func (v *viewer) savedGrid(key string) (*world.MapData, string) {
+	c := v.diskGrids[key]
+	return c.data, c.biome
+}
+
+// refreshSavedGrids rereads the maps the settings on disk configure, new ones
+// included, from the files those settings name: judged by size and time, or by
+// content when a save is about to rely on them, and open_world.yaml with them.
+// Unreadable settings leave the loaded ones in charge. Never call it from Draw.
+func (v *viewer) refreshSavedGrids(byContent bool) {
+	if info, err := os.Stat(overlayConfigPath); err != nil {
+		v.diskSettings = diskSettings{}
+	} else if s := &v.diskSettings; byContent || !s.mod.Equal(info.ModTime()) || s.size != info.Size() {
+		*s = diskSettings{mod: info.ModTime(), size: info.Size()}
+		var disk config.MapConfigs
+		if raw, err := os.ReadFile(overlayConfigPath); err == nil && strictyaml.Decode(raw, &disk) == nil {
+			s.maps = disk.Maps
+		}
+	}
+	if info, err := os.Stat(openWorldConfigPath); err != nil {
+		v.diskOpenWorld = diskOpenWorld{}
+	} else if o := &v.diskOpenWorld; byContent || !o.mod.Equal(info.ModTime()) || o.size != info.Size() {
+		*o = diskOpenWorld{mod: info.ModTime(), size: info.Size()}
+		if raw, err := os.ReadFile(openWorldConfigPath); err == nil {
+			o.cfg, _ = config.ParseOpenWorldConfig(raw) // a broken file fails validateBoot
+		}
+	}
+	configs := v.diskSettings.maps
+	if configs == nil {
+		configs = map[string]config.MapConfig{}
+		for _, m := range v.maps {
+			if m.Config != nil {
+				configs[m.Key] = *m.Config
+			}
+		}
+	}
+	noGround := func(string) *character.NPCData { return nil }
+	next := map[string]diskGrid{}
+	for key, mc := range configs {
+		if mc.File == "" {
+			continue
+		}
+		path, boss := mc.Path(), ""
+		if a := mc.Adventure; a != nil && a.Boss != nil {
+			boss = a.Boss.Monster
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			next[key] = diskGrid{path: path, biome: mc.Biome, boss: boss, err: err}
+			continue
+		}
+		c, ok := v.diskGrids[key]
+		same := ok && c.path == path && c.biome == mc.Biome && c.raw != nil
+		if same && !byContent && c.mod.Equal(info.ModTime()) && c.size == info.Size() {
+			c.boss = boss
+			next[key] = c
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			next[key] = diskGrid{path: path, biome: mc.Biome, boss: boss, err: err}
+			continue
+		}
+		if !same || !bytes.Equal(raw, c.raw) {
+			c = diskGrid{path: path, biome: mc.Biome, raw: raw}
+			if c.data, c.err = world.NewMapLoaderWithBiome(v.cfg, mc.Biome).ParseMap(path, raw, noGround); c.err != nil {
+				c.data = nil
+			}
+		}
+		c.boss, c.mod, c.size = boss, info.ModTime(), info.Size()
+		next[key] = c
+	}
+	v.diskGrids = next
+}
+
+// mapOwners are the maps whose grid file a write to path, resolved to dst by
+// saveTarget, replaces, by the settings loaded and by those on disk now,
+// sorted: each map's configured entry or any entry that entry reads through.
+// A link to that file as the final name is not it: the write replaces the
+// link, never the file. A map whose file cannot be followed, or cannot be told
+// from dst, fails the write; the first such map is named.
+func (v *viewer) mapOwners(path, dst string, disk map[string]config.MapConfig) ([]string, error) {
+	var out []string
+	var unsure error
+	owns := func(key string, c *config.MapConfig) {
+		if c == nil || c.File == "" || slices.Contains(out, key) {
+			return
+		}
+		switch match, followed := readsThrough(c.Path(), dst); match {
+		case entrySame:
+			out = append(out, key)
+		case entryUnsure:
+			if unsure != nil {
+				break
+			}
+			if !followed {
+				unsure = fmt.Errorf("map %s: its file %s cannot be followed; fix that path before saving", key, c.Path())
+			} else {
+				unsure = fmt.Errorf("%s may be the file of map %s, and its folder cannot tell; save under another name", path, key)
+			}
+		}
+	}
+	for i := range v.maps {
+		owns(v.maps[i].Key, v.maps[i].Config)
+	}
+	for _, key := range slices.Sorted(maps.Keys(disk)) {
+		c := disk[key]
+		owns(key, &c)
+	}
+	if unsure != nil {
+		return nil, unsure
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// ownedBy refuses a write of map key's grid to path that another map reads.
+func ownedBy(path, key string, owners []string) error {
+	for _, other := range owners {
+		if other == key {
+			continue
+		}
+		if slices.Contains(owners, key) {
+			return fmt.Errorf("%s is also the file of map %s; give each map its own file first", path, other)
+		}
+		return fmt.Errorf("%s is the file of map %s; open that map to change it", path, other)
+	}
+	return nil
+}
+
+// entryMatch is what the file system tells of two directory entries, from
+// the weakest answer up.
+type entryMatch int
+
+const (
+	entryDistinct entryMatch = iota
+	entryUnsure              // nothing it shows can tell: a save refuses the entry
+	entrySame
+)
+
+// both answers for two conditions that must hold together: the weaker one.
+func (a entryMatch) both(b entryMatch) entryMatch {
+	return min(a, b)
+}
+
+// readsThrough tells whether a read of path passes through directory entry
+// dst, so a write to dst changes what path reads. followed is false when a
+// failed lookup cut the chain short: it may lead there.
+func readsThrough(path, dst string) (match entryMatch, followed bool) {
+	chain, followed := linkChain(path)
+	match = entryDistinct
+	if !followed {
+		match = entryUnsure
+	}
+	for _, entry := range chain {
+		switch sameEntry(entry, dst) {
+		case entrySame:
+			return entrySame, followed
+		case entryUnsure:
+			match = entryUnsure
+		}
+	}
+	return match, followed
+}
+
+// sameEntry tells whether two resolved directory entries are one: names
+// equal, or equal but for case where the file system folds it, in one
+// directory, judged by identity, so another path to that directory (a bind
+// mount, another spelling) counts. Hard links stay two entries.
+func sameEntry(a, b string) entryMatch {
+	if a == b {
+		return entrySame
+	}
+	x, y := filepath.Base(a), filepath.Base(b)
+	if !strings.EqualFold(x, y) {
+		return entryDistinct
+	}
+	dir := filepath.Dir(a)
+	match := sameDir(dir, filepath.Dir(b))
+	if match == entryDistinct {
+		return entryDistinct
+	}
+	return match.both(sameName(dir, x, y))
+}
+
+// sameDir tells whether two resolved folders are one, by identity.
+func sameDir(a, b string) entryMatch {
+	if a == b {
+		return entrySame
+	}
+	here, errA := os.Stat(a)
+	there, errB := os.Stat(b)
+	switch {
+	case errA != nil || errB != nil:
+		return entryUnsure
+	case os.SameFile(here, there):
+		return entrySame
+	}
+	return entryDistinct
+}
+
+// sameName tells whether names x and y, equal but for case, are one entry of
+// dir: one file under both names that the directory does not list twice, or,
+// with neither present, a directory that folds case.
+func sameName(dir, x, y string) entryMatch {
+	if x == y {
+		return entrySame
+	}
+	here, errX := os.Lstat(filepath.Join(dir, x))
+	there, errY := os.Lstat(filepath.Join(dir, y))
+	switch {
+	case errX == nil && errY == nil:
+		if !os.SameFile(here, there) {
+			return entryDistinct
+		}
+		// Two hard links where case matters, one entry where it folds.
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return entryUnsure
+		}
+		listed := func(name string) bool {
+			return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name })
+		}
+		if listed(x) && listed(y) {
+			return entryDistinct
+		}
+		return entrySame
+	case os.IsNotExist(errX) && os.IsNotExist(errY):
+		return foldsCase(dir)
+	case errX == nil && os.IsNotExist(errY), os.IsNotExist(errX) && errY == nil:
+		return entryDistinct
+	}
+	return entryUnsure
+}
+
+// foldsCase tells whether the file system holding folder dir takes names
+// differing only in case as one entry, probed on dir's entries. A folder that
+// cannot be listed, or has no entry that tells, cannot tell.
+func foldsCase(dir string) entryMatch {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return entryUnsure
+	}
+	for _, e := range entries {
+		swapped := strings.Map(func(r rune) rune {
+			if unicode.IsUpper(r) {
+				return unicode.ToLower(r)
+			}
+			return unicode.ToUpper(r)
+		}, e.Name())
+		if swapped == e.Name() {
+			continue
+		}
+		if slices.ContainsFunc(entries, func(o os.DirEntry) bool { return o.Name() == swapped }) {
+			return entryDistinct
+		}
+		here, errHere := os.Lstat(filepath.Join(dir, e.Name()))
+		there, errThere := os.Lstat(filepath.Join(dir, swapped))
+		switch {
+		case errHere != nil:
+		case errThere == nil && os.SameFile(here, there):
+			return entrySame
+		case errThere == nil || os.IsNotExist(errThere):
+			return entryDistinct
+		}
+		// This entry cannot tell; another may.
+	}
+	return entryUnsure
+}
+
+// linkChain is every directory entry a read of path passes through: the entry
+// itself, then each link's target in turn, ending at the file, at a name that
+// does not exist yet, or under a folder that does not exist. Replacing any of
+// them changes what path reads. The walk ends: only an existing link leads on,
+// and its entry, with every folder resolved, can repeat only in a loop.
+// followed is false when a lookup failed for another reason: the chain may go on.
+func linkChain(path string) (out []string, followed bool) {
+	entry, err := destinationEntry(path)
+	for err == nil && !slices.Contains(out, entry) {
+		out = append(out, entry)
+		info, lerr := os.Lstat(entry)
+		if os.IsNotExist(lerr) || lerr == nil && info.Mode()&os.ModeSymlink == 0 {
+			return out, true // a name that does not exist, or the file
+		}
+		target, rerr := os.Readlink(entry)
+		if lerr != nil || rerr != nil {
+			return out, false
+		}
+		if !filepath.IsAbs(target) {
+			// Not cleaned: ".." after a linked folder leaves that folder's target.
+			target = filepath.Dir(entry) + string(filepath.Separator) + target
+		}
+		entry, err = destinationEntry(target)
+	}
+	return out, err == nil || noFolder(err)
+}
+
+// noFolder reports a lookup that failed because a folder on the way does not
+// exist or is not a folder.
+func noFolder(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
+
+// destinationEntry is the absolute directory entry a write to path replaces:
+// its folder as the file system resolves it (filepath.EvalSymlinks: links
+// followed, ".." taken from the resolved folder) and its last name as written.
+// It fails when that folder does not resolve, judged first on the folder as
+// written, since the system's own walk searches every folder ".." leaves.
+func destinationEntry(path string) (string, error) {
+	abs := filepath.FromSlash(path)
+	if !filepath.IsAbs(abs) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		if strings.HasPrefix(abs, string(filepath.Separator)) {
+			abs = filepath.VolumeName(wd) + abs // rooted on the current drive (Windows)
+		} else {
+			abs = wd + string(filepath.Separator) + abs
+		}
+	}
+	cut := strings.LastIndex(abs, string(filepath.Separator))
+	if _, err := os.Stat(abs[:cut+1]); err != nil {
+		return "", err
+	}
+	dir, err := filepath.EvalSymlinks(abs[:cut+1])
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, abs[cut+1:]), nil
+}
+
+// saveTarget is the entry a save to path writes (destinationEntry). Its folder
+// must exist, and the entry must not be a folder, a link to one, or a link
+// whose target does not exist (a folder another path may pass through once it
+// exists): a file written there would replace it.
+func saveTarget(path string) (string, error) {
+	dst, err := destinationEntry(path)
+	switch {
+	case noFolder(err):
+		return "", fmt.Errorf("%s: its folder does not exist", path)
+	case err != nil:
+		return "", fmt.Errorf("%s: its folder cannot be resolved: %w", path, err)
+	}
+	info, err := os.Stat(dst)
+	switch {
+	case err == nil && info.IsDir():
+		return "", fmt.Errorf("%s is a folder", path)
+	case os.IsNotExist(err):
+		link, err := os.Lstat(dst)
+		switch {
+		case os.IsNotExist(err): // a new name
+		case err != nil:
+			return "", fmt.Errorf("%s cannot be resolved: %w", path, err)
+		case link.Mode()&os.ModeSymlink != 0:
+			return "", fmt.Errorf("%s is a link whose target does not exist", path)
+		}
+	case err != nil:
+		return "", fmt.Errorf("%s cannot be resolved: %w", path, err)
+	}
+	return dst, nil
+}
+
 func (v *viewer) saveCurrentMap() error {
 	if len(v.maps) == 0 {
 		return fmt.Errorf("no map loaded")
@@ -1761,30 +2199,115 @@ func (v *viewer) saveCurrentMap() error {
 		return fmt.Errorf("empty path")
 	}
 	m := v.maps[v.mapIndex]
-	rebuildMapFloors(&m, v.tileManager)
-	gridLines, err := encodeMapLines(&m, v.tileManager)
+	if m.Data == nil {
+		return fmt.Errorf("no map data")
+	}
+	path := v.savePath
+	if !strings.EqualFold(filepath.Ext(path), ".map") {
+		path += ".map"
+	}
+	dst, err := saveTarget(path)
 	if err != nil {
 		return err
 	}
-	// Preserve the original "#" comment header and line-ending style for a
-	// lossless round-trip.
-	lines := append(append([]string{}, m.Header...), gridLines...)
+	// Letters, wards and ground resolve against the map that owns the file, so a
+	// grid never replaces another map's.
+	current, err := os.ReadFile(overlayConfigPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	var disk config.MapConfigs
+	if err := strictyaml.Decode(current, &disk); err != nil {
+		return fmt.Errorf("%s: %w", overlayConfigPath, err)
+	}
+	owners, err := v.mapOwners(path, dst, disk.Maps)
+	if err != nil {
+		return err
+	}
+	if err := ownedBy(path, m.Key, owners); err != nil {
+		return err
+	}
+	owned := len(owners) > 0
+	rebuildMapFloors(&m, v.tileManager)
+	grid, err := v.mapFileBytes(&m, m.Data)
+	if err != nil {
+		return err
+	}
+	if owned {
+		// The game reads this file with the settings and npcs.yaml on disk:
+		// settings as loaded, so the map's own are judged, and objects as now.
+		if same, err := overlayEntryUnchanged(m.ConfigBase, current, []string{"maps", m.Key}); err != nil {
+			return fmt.Errorf("%s: %w", overlayConfigPath, err)
+		} else if !same {
+			return fmt.Errorf("Map settings changed on disk; reload before saving")
+		}
+		catalog, err := os.ReadFile(overlayNPCPath)
+		if err != nil {
+			return err
+		}
+		npcs, err := overlayDecodeNPCs(catalog)
+		if err != nil {
+			return fmt.Errorf("npcs.yaml: %w", err)
+		}
+		lookup := func(key string) *character.NPCData { return npcs[key] }
+		judged, err := v.gridAsLoaded(&m, grid, lookup)
+		if err != nil {
+			return err
+		}
+		if err := judged.ValidateWards(m.Config.Adventure, lookup); err != nil {
+			return fmt.Errorf("edit wards in Overlay first: %w", err)
+		}
+		v.refreshSavedGrids(true) // other maps as their files are now
+		if err := v.validateMapSettings(m.Key, m.Config, m.Config.Adventure, judged, lookup, "", ""); err != nil {
+			return err
+		}
+		if err := v.validateBoot([]overlayWrite{{dst, m.DiskBase, grid}}); err != nil {
+			return err
+		}
+	}
+	if !owned {
+		return storage.WriteFileAtomic(dst, grid, 0o644)
+	}
+	// A map's own file is written only over the bytes it was loaded from.
+	own := &v.maps[v.mapIndex]
+	if err := overlayPublish([]overlayWrite{{dst, own.DiskBase, grid}}, storage.WriteFileAtomic); err != nil {
+		return err
+	}
+	own.DiskBase = grid
+	return nil
+}
+
+// gridAsLoaded is raw, the file a save of m writes, parsed as the game loads
+// it with the catalog npc: whatever wins a cell in the file (the start, a
+// monster letter, an object) wins it in what the save judges.
+func (v *viewer) gridAsLoaded(m *mapInfo, raw []byte, npc world.NPCLookup) (*world.MapData, error) {
+	return world.NewMapLoaderWithBiome(v.cfg, m.Config.Biome).ParseMap(m.Config.Path(), raw, npc)
+}
+
+// startCellTaken refuses writing anything but floor onto the start cell: a
+// file holds one marker a cell and the start's '+' wins it, so the write would
+// be lost on save.
+func startCellTaken(m *mapInfo, tx, ty int) error {
+	if m.Data.StartX == tx && m.Data.StartY == ty {
+		return fmt.Errorf("Refused: the start (+) is on this cell; paint + elsewhere to move it first")
+	}
+	return nil
+}
+
+// mapFileBytes is the file a map's grid saves as: the grid encoded against the
+// map's settings, under its header and line endings as loaded.
+func (v *viewer) mapFileBytes(m *mapInfo, data *world.MapData) ([]byte, error) {
+	draft := *m
+	draft.Data = data
+	lines, err := encodeMapLines(&draft, v.tileManager)
+	if err != nil {
+		return nil, err
+	}
 	eol := m.EOL
 	if eol == "" {
 		eol = "\n"
 	}
-
-	path := v.savePath
-	if !strings.HasSuffix(path, ".map") {
-		path += ".map"
-	}
-	dir := filepath.Dir(path)
-	if dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	return storage.WriteFileAtomic(path, []byte(strings.Join(lines, eol)+eol), 0o644)
+	return []byte(strings.Join(append(slices.Clone(m.Header), lines...), eol) + eol), nil
 }
 
 func drawSaveDialog(screen *ebiten.Image, path, errMsg string) {
@@ -1900,6 +2423,48 @@ func clearMapCellSpawns(m *mapInfo, tx, ty int) {
 	m.Data.SpecialTileSpawns = removeSpecialAt(m.Data.SpecialTileSpawns, tx, ty)
 }
 
+// checkMapWardEdit refuses a Maps-tab edit that takes from a ward of
+// map_configs.yaml what it has now: its object, or the last spawn of a guardian
+// kind. removed are the cells the edit clears, monster the spawn it places.
+// A map that already lacks a guardian or its object can still be repaired here.
+func checkMapWardEdit(m *mapInfo, removed [][2]int, monster *world.MonsterSpawn) error {
+	if m == nil || m.Data == nil || m.Config == nil || m.Config.Adventure == nil || len(m.Config.Adventure.Wards) == 0 {
+		return nil
+	}
+	a := m.Config.Adventure
+	for _, c := range removed {
+		if i := a.WardIndexAt(c[0], c[1]); i >= 0 && m.Data.WardPlacement(&a.Wards[i]) >= 0 {
+			return fmt.Errorf("the ward %q protects the object at %d,%d", a.Wards[i].Name, c[0], c[1])
+		}
+	}
+	after := world.MapData{MonsterSpawns: slices.Clone(m.Data.MonsterSpawns)}
+	for _, c := range removed {
+		after.MonsterSpawns = removeMonsterAt(after.MonsterSpawns, c[0], c[1])
+	}
+	if monster != nil {
+		after.MonsterSpawns = append(after.MonsterSpawns, *monster)
+	}
+	for _, w := range a.Wards {
+		for _, kind := range w.Guardians {
+			if m.Data.HasMonsterSpawn(kind) && !after.HasMonsterSpawn(kind) {
+				return fmt.Errorf("the last %q guards the ward %q", kind, w.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// mapEditAllowed shows a refused Maps-tab edit on the map header; an allowed
+// edit clears the last refusal.
+func (v *viewer) mapEditAllowed(err error) bool {
+	if err != nil {
+		v.lastErr = "Refused, edit wards in Overlay: " + err.Error()
+		return false
+	}
+	v.lastErr = ""
+	return true
+}
+
 // shiftHeld is the one Shift test in the viewer (sprite popup, drag-copy).
 func shiftHeld() bool {
 	return ebiten.IsKeyPressed(ebiten.KeyShift) ||
@@ -1920,6 +2485,22 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 	if !v.brushAvailable(v.brush, biome) {
 		return
 	}
+	var monster *world.MonsterSpawn
+	var npc *world.NPCSpawn
+	if v.brush.kind == brushMonster && v.brush.monsterKey != "" {
+		monster = &world.MonsterSpawn{X: tx, Y: ty, MonsterKey: v.brush.monsterKey}
+	}
+	if v.brush.kind == brushNPC && v.brush.npcKey != "" {
+		npc = &world.NPCSpawn{X: tx, Y: ty, NPCKey: v.brush.npcKey}
+	}
+	if !v.mapEditAllowed(checkMapWardEdit(m, [][2]int{{tx, ty}}, monster)) {
+		return
+	}
+	floor := v.brush.kind == brushEraser || v.brush.kind == brushTile && (v.brush.letter == "+" || v.brush.letter == floorLetter)
+	if err := startCellTaken(m, tx, ty); err != nil && !floor {
+		v.lastErr = err.Error()
+		return
+	}
 
 	defer v.updateBrushFloors(m)
 	clearMapCellSpawns(m, tx, ty)
@@ -1931,22 +2512,14 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 		v.setTile(m, tx, ty, v.brush.letter)
 	case brushMonster:
 		v.setTile(m, tx, ty, floorLetter)
-		if v.brush.monsterKey != "" {
-			m.Data.MonsterSpawns = append(m.Data.MonsterSpawns, world.MonsterSpawn{
-				X:          tx,
-				Y:          ty,
-				MonsterKey: v.brush.monsterKey,
-			})
+		if monster != nil {
+			m.Data.MonsterSpawns = append(m.Data.MonsterSpawns, *monster)
 		}
 	case brushNPC:
 		// NPC sits on empty ground; saved as an `@` bound to the npc key.
 		v.setTile(m, tx, ty, floorLetter)
-		if v.brush.npcKey != "" {
-			m.Data.NPCSpawns = append(m.Data.NPCSpawns, world.NPCSpawn{
-				X:      tx,
-				Y:      ty,
-				NPCKey: v.brush.npcKey,
-			})
+		if npc != nil {
+			m.Data.NPCSpawns = append(m.Data.NPCSpawns, *npc)
 		}
 	case brushSpecialTile:
 		// Special tile (teleporter/trap/...) sits on empty ground; saved as an
@@ -2217,6 +2790,9 @@ func encodeMapLines(m *mapInfo, tm *world.TileManager) ([]string, error) {
 		}
 
 		line := string(row)
+		if world.IsMapCommentLine(line) {
+			return nil, fmt.Errorf("row %d starts with %q, which the map loader reads as a comment; change the tile at 0,%d", y, line[:1], y)
+		}
 		if len(defs) > 0 {
 			// Match the canonical format: two spaces, ">", then comma-joined defs
 			// (the ">" prefixes only the first def). Loader tolerates either way.
@@ -2228,12 +2804,18 @@ func encodeMapLines(m *mapInfo, tm *world.TileManager) ([]string, error) {
 	return lines, nil
 }
 
+// tileCenter is the screen pixel at the centre of map tile (tx, ty); the half
+// tile is rounded as an integer before any float conversion.
+func tileCenter(originX, originY, size, tx, ty int) (int, int) {
+	return originX + tx*size + size/2, originY + ty*size + size/2
+}
+
 func drawTileMarkerCircle(screen *ebiten.Image, originX, originY, tileSize, tx, ty int, clr color.RGBA, stroke bool) {
 	if tileSize < 2 {
 		return
 	}
-	centerX := float32(originX + tx*tileSize + tileSize/2)
-	centerY := float32(originY + ty*tileSize + tileSize/2)
+	cx, cy := tileCenter(originX, originY, tileSize, tx, ty)
+	centerX, centerY := float32(cx), float32(cy)
 	radius := float32(tileSize) * 0.35
 	vector.FillCircle(screen, centerX, centerY, radius, clr, true)
 	if stroke {
@@ -2319,7 +2901,7 @@ func rebuildMapFloors(m *mapInfo, tm *world.TileManager) {
 	if m.Config != nil {
 		biome = m.Config.Biome
 	}
-	m.Data.RebuildFloors(tm, biome)
+	m.Data.RebuildFloors(tm, biome, world.LoadedNPC)
 }
 
 // floorUnderObjectColor is the ground shown under an object sprite. The
@@ -2358,7 +2940,7 @@ func effectiveFloorColor(m mapInfo, tm *world.TileManager, tileDataByKey map[str
 	if tm == nil {
 		return def
 	}
-	if t, ok := tm.GetTileTypeFromLetterForBiome(".", m.Config.Biome); ok && t != world.TileEmpty {
+	if t, ok := tm.BiomeFloor(m.Config.Biome); ok && t != world.TileEmpty {
 		if data := tileDataByKey[tm.GetTileKey(t)]; data != nil && data.FloorColor != [3]int{} {
 			return colorFromRGB(data.FloorColor)
 		}
@@ -2394,21 +2976,17 @@ func getMapTileColor(tile world.TileType3D, floorColor color.RGBA, tm *world.Til
 	}
 }
 
-// readMapHeaderAndEOL reads a .map file's leading "#" comment block (the header)
-// and detects its line-ending style, so saving can preserve both. Defaults to
-// LF and no header if the file can't be read.
-func readMapHeaderAndEOL(path string) (header []string, eol string) {
+// mapHeaderAndEOL is a .map file's leading "#" comment block (the header) and
+// its line-ending style, so saving can preserve both. LF and no header when
+// the file holds nothing.
+func mapHeaderAndEOL(raw []byte) (header []string, eol string) {
 	eol = "\n"
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, eol
-	}
 	if strings.Contains(string(raw), "\r\n") {
 		eol = "\r\n"
 	}
 	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	for _, line := range strings.Split(text, "\n") {
-		if strings.HasPrefix(line, "#") {
+		if world.IsMapCommentLine(line) {
 			header = append(header, line)
 			continue
 		}
@@ -2419,7 +2997,11 @@ func readMapHeaderAndEOL(path string) (header []string, eol string) {
 
 func loadMaps(cfg *config.Config) ([]mapInfo, error) {
 	wm := world.NewWorldManager(cfg)
-	if err := wm.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
+	configRaw, err := os.ReadFile(overlayConfigPath)
+	if err == nil {
+		err = wm.ParseMapConfigs(overlayConfigPath, configRaw)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("failed to load map configs: %w", err)
 	}
 
@@ -2433,9 +3015,8 @@ func loadMaps(cfg *config.Config) ([]mapInfo, error) {
 	for _, key := range keys {
 		mapCfg := wm.MapConfigs[key]
 		loader := world.NewMapLoaderWithBiome(cfg, mapCfg.Biome)
-		mapPath := filepath.Join("assets", mapCfg.File)
-		data, err := loader.LoadMap(mapPath)
-		header, eol := readMapHeaderAndEOL(mapPath)
+		raw, data, err := loader.ReadMap(mapCfg.Path(), world.LoadedNPC)
+		header, eol := mapHeaderAndEOL(raw)
 		maps = append(maps, mapInfo{
 			Key:          key,
 			LightingText: game.MapLightingText(mapCfg),
@@ -2445,6 +3026,8 @@ func loadMaps(cfg *config.Config) ([]mapInfo, error) {
 			Err:          err,
 			Header:       header,
 			EOL:          eol,
+			DiskBase:     raw,
+			ConfigBase:   configRaw,
 		})
 	}
 

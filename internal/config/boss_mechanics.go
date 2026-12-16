@@ -24,15 +24,20 @@ var GlobalBossMechanics = &BossMechanicsConfig{Maps: map[string][]BossMechanic{}
 const BossMechanicsPath = "assets/boss_mechanics.yaml"
 
 func ReadBossMechanics(path string) (*BossMechanicsConfig, error) {
-	out := &BossMechanicsConfig{Maps: map[string][]BossMechanic{}}
 	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return out, nil
-	}
-	if err != nil {
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	if err = strictyaml.Decode(raw, out); err != nil {
+	return ParseBossMechanics(raw)
+}
+
+// ParseBossMechanics reads the file's bytes; none means no mechanics.
+func ParseBossMechanics(raw []byte) (*BossMechanicsConfig, error) {
+	out := &BossMechanicsConfig{Maps: map[string][]BossMechanic{}}
+	if len(raw) == 0 {
+		return out, nil
+	}
+	if err := strictyaml.Decode(raw, out); err != nil {
 		return nil, err
 	}
 	return out, out.Validate(nil)

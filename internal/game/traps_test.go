@@ -166,6 +166,54 @@ func TestTrap_PlacedUnderMonsterFiresImmediately(t *testing.T) {
 	}
 }
 
+// A trap is never spent on a foe it cannot hurt (an object ward's guardian, a
+// sealed boss): the throw passes it and lands at max range under its feet,
+// where the trap stays armed; the RT sweep and the TB step under it leave it
+// armed; a vulnerable foe on the same tile still springs it.
+func TestTrap_NeverSpentOnAnInvulnerableFoe(t *testing.T) {
+	protect := map[string]func(m *monsterPkg.Monster3D){
+		"guardian":    func(m *monsterPkg.Monster3D) { m.WardSource = &character.NPC{Ward: &config.ObjectWard{Name: "Watch"}} },
+		"sealed boss": func(m *monsterPkg.Monster3D) { m.Boss, m.BossDormant = true, true },
+	}
+	for name, seal := range protect {
+		for _, trigger := range []string{"placement", "rt sweep", "tb step"} {
+			t.Run(name+"/"+trigger, func(t *testing.T) {
+				g, thief := newThiefTestGame(t)
+				// Party on (1,1) facing +X: the last tile in throwing range.
+				tx, ty := 1+TrapPlaceRangeTiles, 1
+				m := spawnTestMonsterAt(g, tx, ty)
+				seal(m)
+				hp := m.HitPoints
+				if trigger == "placement" {
+					if _, placed := g.combat.tryPlaceQuickTrap(thief, true); !placed {
+						t.Fatal("trap should place")
+					}
+					if len(g.traps) != 1 || g.traps[0].TileX != tx || g.traps[0].TileY != ty {
+						t.Fatalf("trap must land under the protected foe at (%d,%d): %+v", tx, ty, g.traps)
+					}
+				} else {
+					cx, cy := TileCenterFromTile(tx, ty, float64(g.config.GetTileSize()))
+					g.traps = append(g.traps, PlacedTrap{Key: "cleave_trap", MapKey: currentMapKey(), TileX: tx, TileY: ty, X: cx, Y: cy, Owner: thief})
+					if trigger == "rt sweep" {
+						g.combat.sweepTrapTriggers()
+					} else {
+						g.turnBasedMode = true
+						g.combat.springTrapsUnder(m)
+					}
+				}
+				if len(g.traps) != 1 || m.HitPoints != hp {
+					t.Fatalf("trap spent on an invulnerable foe: traps=%d hp %d->%d", len(g.traps), hp, m.HitPoints)
+				}
+				foe := spawnTestMonsterAt(g, g.traps[0].TileX, g.traps[0].TileY)
+				g.combat.sweepTrapTriggers()
+				if len(g.traps) != 0 || foe.HitPoints >= foe.MaxHitPoints {
+					t.Fatal("a vulnerable foe on the same tile must still spring the trap")
+				}
+			})
+		}
+	}
+}
+
 // With no monster dead-ahead, a trap auto-targets the REAL tile of a front-
 // diagonal monster pulled to screen-center (so it actually fires), not max range.
 func TestTrap_AutoTargetsPulledFrontDiagonal(t *testing.T) {
@@ -185,7 +233,7 @@ func TestTrap_AutoTargetsPulledFrontDiagonal(t *testing.T) {
 // tie with the enemy on (2,2) exactly when the auto-target policy allows it.
 func TestTrap_FlankAutoTargetFollowsAutoTargetPolicy(t *testing.T) {
 	g, _ := newThiefTestGame(t)
-	kinds := []string{"hostile", "bound", "passive", "wildlife", "caravan", "charmed"}
+	kinds := []string{"hostile", "bound", "passive", "wildlife", "caravan", "charmed", "guardian", "sealed boss"}
 	for _, s := range partySummonKinds(g) {
 		kinds = append(kinds, s.kind)
 	}
@@ -205,6 +253,10 @@ func TestTrap_FlankAutoTargetFollowsAutoTargetPolicy(t *testing.T) {
 				flank.Disposition = monsterPkg.DispositionCaravan
 			case "charmed":
 				flank.Pacified = true
+			case "guardian":
+				flank.WardSource = &character.NPC{Ward: &config.ObjectWard{Name: "Watch"}}
+			case "sealed boss":
+				flank.Boss, flank.BossDormant = true, true
 			}
 			summon := markPartySummonKind(g, flank, kind)
 			if summon != isPurePartySummon(flank) {
@@ -213,7 +265,7 @@ func TestTrap_FlankAutoTargetFollowsAutoTargetPolicy(t *testing.T) {
 			enemy := spawnTestMonsterAt(g, 2, 2)
 			enemy.IsEngagingPlayer, enemy.WasAttacked = true, true
 			wantY := 0
-			if summon || kind == "caravan" || kind == "charmed" {
+			if summon || kind == "caravan" || kind == "charmed" || kind == "guardian" || kind == "sealed boss" {
 				wantY = 2
 			}
 			if tx, ty, ok := g.combat.pickTrapTile(); !ok || tx != 2 || ty != wantY {

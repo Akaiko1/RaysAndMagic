@@ -32,6 +32,7 @@ const (
 	AIBehaviorPassive
 	AIBehaviorSeekParty
 	AIBehaviorAmbient
+	AIBehaviorGuardian
 )
 
 // BehaviorCaps is what a behavior mode lets its monster do. The AI sites -
@@ -57,6 +58,7 @@ var behaviorCaps = [...]BehaviorCaps{
 	AIBehaviorPassive:         {},
 	AIBehaviorSeekParty:       {MayAttack: true, TakesFoe: true, AnswersBand: true},
 	AIBehaviorAmbient:         {TakesFoe: true},
+	AIBehaviorGuardian:        {},
 }
 
 // Caps returns the mode's capabilities.
@@ -109,7 +111,7 @@ func (m *Monster3D) relentlessHunter() bool {
 // current states - the one formula for every world the party enters or stands
 // on. An inert, dormant, evasive or warded boss hunts nothing.
 func (m *Monster3D) RefreshBossAggro() {
-	m.BossAggro = m.IsBoss() && m.AggroWholeMap && !m.BossDormant && !m.BossEvasive && !m.BossWarded && !m.IsInertSetPiece()
+	m.BossAggro = m.IsBoss() && m.AggroWholeMap && !m.BossEvasive && !m.IsCombatInert()
 }
 
 // HatesActiveTrait reports whether any of this monster's hated party traits is
@@ -137,6 +139,11 @@ func (m *Monster3D) IsPassiveUntilProvoked() bool {
 func (m *Monster3D) CurrentAIBehavior() AIBehaviorMode {
 	if m == nil || m.IsInertSetPiece() || m.IsFish() {
 		return AIBehaviorInert
+	}
+	// An object ward suppresses every combat target, including stale ones
+	// from a save, while its guardians patrol their normal spawn area.
+	if m.ActiveWard() != nil {
+		return AIBehaviorGuardian
 	}
 	if m.IsAfraid() {
 		return AIBehaviorFleeing
@@ -213,7 +220,7 @@ func (m *Monster3D) TargetsParty() bool {
 	}
 	switch m.CurrentAIBehavior() {
 	case AIBehaviorInert, AIBehaviorPacified, AIBehaviorEvasive, AIBehaviorBoundAlly,
-		AIBehaviorFightFoe, AIBehaviorFleeing, AIBehaviorPassive, AIBehaviorAmbient:
+		AIBehaviorFightFoe, AIBehaviorFleeing, AIBehaviorPassive, AIBehaviorAmbient, AIBehaviorGuardian:
 		return false
 	case AIBehaviorRelentlessParty:
 		return true
@@ -231,7 +238,7 @@ func (m *Monster3D) IsInCombat() bool {
 		return false
 	}
 	switch m.CurrentAIBehavior() {
-	case AIBehaviorInert, AIBehaviorPacified, AIBehaviorEvasive, AIBehaviorFleeing, AIBehaviorPassive, AIBehaviorAmbient:
+	case AIBehaviorInert, AIBehaviorPacified, AIBehaviorEvasive, AIBehaviorFleeing, AIBehaviorPassive, AIBehaviorAmbient, AIBehaviorGuardian:
 		return false
 	case AIBehaviorBoundAlly:
 		return m.AIFoe != nil
@@ -590,7 +597,9 @@ type Monster3D struct {
 	DeathDrawX, DeathDrawY float64
 	DeathDrawn             bool
 
-	Relentless      bool // persisted: relentlessly hunt the party from anywhere, like BossAggro but for non-bosses (set by a patron's DeathRalliesType). Survives reload.
+	Relentless bool // persisted: relentlessly hunt the party from anywhere, like BossAggro but for non-bosses (set by a patron's DeathRalliesType). Survives reload.
+	// A placement owns the ward. This transient link is rebuilt on load.
+	WardSource      interface{ ActiveWard() *config.ObjectWard }
 	BossWarded      bool // transient (per-frame): a WardedByIdols boss with >=1 live idol (set by refreshMonsterAIState)
 	BossHurtPending bool // a boss with an evasive phase lost HP: while evasive it owes a blink, held until a blink consumes it (survives across turns, unlike the hit flash); once aggressive it drops it
 	// BossBlowRolls: the aggressive boss's summon rolls that hero blows claimed
@@ -718,11 +727,18 @@ func NewMonster3DFromConfig(x, y float64, monsterKey string, cfg *config.Config)
 	return monster
 }
 
-// IsInertSetPiece reports whether this monster is a scripted encounter prop for
-// the current frame. Dormant bosses, idol-warded bosses, their ward idols and
-// authored inert props must neither move nor acquire/strike crossfire targets.
+// IsInertSetPiece reports whether a boss seal or a permanent set piece
+// pins this actor to its tile.
 func (m *Monster3D) IsInertSetPiece() bool {
-	return m != nil && (m.BossDormant || m.BossWarded || m.IsPermanentSetPiece())
+	return m != nil && (m.bossSealed() || m.IsPermanentSetPiece())
+}
+
+func (m *Monster3D) bossSealed() bool { return m.BossDormant || m.BossWarded }
+
+// IsCombatInert excludes both stationary set pieces and roaming guardians
+// from combat AI. Destructible idols still take damage from the party.
+func (m *Monster3D) IsCombatInert() bool {
+	return m != nil && (m.IsInertSetPiece() || m.ActiveWard() != nil)
 }
 
 // IsPermanentSetPiece reports a ward idol or an authored inert prop: inert for
@@ -738,10 +754,17 @@ func (d MonsterDefinition) IsPermanentSetPiece() bool {
 
 func isPermanentSetPiece(idol, inert bool) bool { return idol || inert }
 
-// IsDamageInvulnerable reports the two encounter states that absorb every
+func (m *Monster3D) ActiveWard() *config.ObjectWard {
+	if m == nil || m.WardSource == nil {
+		return nil
+	}
+	return m.WardSource.ActiveWard()
+}
+
+// IsDamageInvulnerable reports the encounter states that absorb every
 // damage source. Warlord idols are inert but deliberately remain destructible.
 func (m *Monster3D) IsDamageInvulnerable() bool {
-	return m != nil && (m.BossDormant || m.BossWarded)
+	return m != nil && (m.bossSealed() || m.ActiveWard() != nil)
 }
 
 // IsBoss returns the explicit YAML classification copied at spawn time.
@@ -782,10 +805,11 @@ type DamageShare struct {
 // CombatSystem.applyMonsterDamagePacket, which resolves target armor first;
 // calling in here is how monster-vs-monster damage used to skip armor entirely.
 func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
-	// An invulnerable boss absorbs all damage from every source: a sealed (dormant)
-	// boss until its quest unseals it, or an idol-warded boss until its idols fall.
-	// Both flags are set per-frame in the game's pre-pass; this is the backstop for
-	// damage paths that don't pre-check (AoE splash, mastery true-damage, mob-vs-mob).
+	// An invulnerable monster absorbs all damage from every source: a sealed
+	// (dormant) boss until its quest unseals it, an idol-warded boss until its
+	// idols fall, an object ward's guardian until its object is used. This is
+	// the backstop for damage paths that don't pre-check (AoE splash, mastery
+	// true-damage, mob-vs-mob).
 	if m.IsDamageInvulnerable() {
 		return DealtDamage{}
 	}

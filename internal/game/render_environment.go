@@ -26,7 +26,7 @@ func (r *Renderer) collectEnvironmentEffects() {
 		if e.Kind == config.EffectTransfer {
 			r.collectAuraTileEdges(e.Destination[0], e.Destination[1], ts, density, alpha*.65, float64(radius)*ts, [3]int{100, 255, 170})
 		}
-		if e.Kind == config.EffectLane && (s == nil || (!s.Warning.Active() && !s.Remaining.Active())) {
+		if e.Kind == config.EffectLane && !s.live() {
 			continue
 		}
 		if e.Kind == config.EffectTrap && s != nil && s.Triggered {

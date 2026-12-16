@@ -129,11 +129,8 @@ func (g *MMGame) effectEnabled(a *config.AdventureConfig, v *AdventureVisit, e c
 	if e.RequiresControl != "" && !v.Controls[e.RequiresControl] {
 		return false
 	}
-	if e.TriggerLane != "" {
-		lane := v.Effects[e.TriggerLane]
-		if lane == nil || (!lane.Warning.Active() && !lane.Remaining.Active()) {
-			return false
-		}
+	if e.TriggerLane != "" && !v.Effects[e.TriggerLane].live() {
+		return false
 	}
 	if state := v.Effects[e.ID]; state != nil && state.Disarmed {
 		return false
@@ -231,41 +228,26 @@ func (g *MMGame) tickEnvironment(turn bool) {
 		if !g.effectEnabled(a, v, e) {
 			continue
 		}
-		if e.BossBelowPercent > 0 && !s.Activated {
-			s.Activated = true
-			s.Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, tps, 1)
+		switch step, field := s.advance(e, turn, tps); step {
+		case EffectCharged:
 			g.AddCombatMessage(uitext.Text("combat.is_charging_leave_the_marked_tiles", e.Name))
-			continue
-		}
-		if e.Kind != config.EffectLane && s.Warning.Active() {
-			s.Warning.Tick(turn)
-			releaseTransfers = releaseTransfers || (e.Kind == config.EffectTransfer && !s.Warning.Active())
-			continue
-		}
-		if e.Kind == config.EffectLane {
-			if s.Warning.Active() {
-				if s.Warning.Tick(turn); !s.Warning.Active() {
-					releaseTransfers = true
-					s.Remaining = status.DualClock{}
-					s.Remaining.Arm(e.DurationSeconds, tps)
-					s.Carry = 0
-					if inside {
-						g.damageEnvironment(e, 1)
-					}
-					g.AddCombatMessage(uitext.Text("combat.fires", e.Name))
-				}
-				continue
+		case EffectCleared:
+			releaseTransfers = releaseTransfers || e.Kind == config.EffectTransfer
+		case EffectStruck:
+			releaseTransfers = true
+			if inside {
+				g.damageEnvironment(e, 1)
 			}
-			if s.Remaining.Active() && inside && e.SustainDamage > 0 {
-				field := e
-				field.Damage = e.SustainDamage
-				continuous = append(continuous, environmentExposure{effect: field, seconds: fieldTickSeconds(turn, tps, s.Remaining)})
+			g.AddCombatMessage(uitext.Text("combat.fires", e.Name))
+		case EffectSteady, EffectFaded:
+			if field > 0 && inside && e.SustainDamage > 0 {
+				sustained := e
+				sustained.Damage = e.SustainDamage
+				continuous = append(continuous, environmentExposure{effect: sustained, seconds: field})
 			}
-			s.Remaining.Tick(turn)
-			continue
-		}
-		if e.Kind == config.EffectOccupation && inside {
-			continuous = append(continuous, environmentExposure{effect: e, seconds: dt})
+			if e.Kind == config.EffectOccupation && inside {
+				continuous = append(continuous, environmentExposure{effect: e, seconds: dt})
+			}
 		}
 	}
 	g.damageEnvironmentExposures(v, continuous)
@@ -385,7 +367,7 @@ func (g *MMGame) resolveEnvironmentArrival(chargeTraps bool) {
 			if !g.effectEnabled(a, v, e) {
 				continue
 			}
-			if e.BossBelowPercent > 0 && (!s.Activated || s.Warning.Active()) {
+			if !s.pastThreshold(e) {
 				continue
 			}
 			if charge && e.Kind == config.EffectTrap && !wasInside && !s.Triggered && !s.Rearm.Active() {
@@ -403,11 +385,8 @@ func (g *MMGame) resolveEnvironmentArrival(chargeTraps bool) {
 			if e.Kind != config.EffectTransfer || s.Suppressed || transferred {
 				continue
 			}
-			if e.TriggerLane != "" {
-				lane := v.Effects[e.TriggerLane]
-				if lane == nil || lane.Warning.Active() || !lane.Remaining.Active() {
-					continue
-				}
+			if e.TriggerLane != "" && !v.laneFieldUp(e.TriggerLane) {
+				continue
 			}
 			x, y := e.Destination[0], e.Destination[1]
 			if !g.forcedArrivalOpen(x, y) {
@@ -549,9 +528,9 @@ func (cs *CombatSystem) runChamberBossFreeActions(m *monster.Monster3D) {
 	}
 	v := g.adventureVisit(m.HomeMap)
 	tps := g.config.GetTPS()
-	if !m.LaneCD.Active() {
-		m.LaneCD.Arm(a.Boss.LaneCooldown(m.HitPoints, m.MaxHitPoints), tps)
-		g.announceAdventureBossLanes(m, a, v)
+	for _, id := range g.laneTurn(m, a, v, tps) {
+		e := a.Effect(id)
+		g.AddCombatMessage(uitext.Text("combat.announces_tiles_to_leave_the_marked", m.Name, e.Name, e.School, e.Rect[0], e.Rect[1], e.Rect[2], e.Rect[3]))
 	}
 	if cooldown := m.Abilities.Push.CooldownSeconds; cooldown > 0 && !m.PushCD.Active() {
 		m.PushCD.Arm(cooldown, tps)
@@ -559,30 +538,132 @@ func (cs *CombatSystem) runChamberBossFreeActions(m *monster.Monster3D) {
 	}
 }
 
-// announceAdventureBossLanes marks the phase's next pattern; the turn passes
-// to the one after it even when this one cannot fire. A pattern is atomic:
-// never charge or arm just half of it.
-func (g *MMGame) announceAdventureBossLanes(m *monster.Monster3D, a *config.AdventureConfig, v *AdventureVisit) {
+// laneTurn is the boss's lane turn on a landed attack: once its lane
+// cooldown is over, it arms the cooldown at the current HP and charges the
+// next pattern (beginLaneVolley), returning its lanes.
+func (g *MMGame) laneTurn(m *monster.Monster3D, a *config.AdventureConfig, v *AdventureVisit, tps int) []string {
+	if m.LaneCD.Active() {
+		return nil
+	}
+	m.LaneCD.Arm(a.Boss.LaneCooldown(m.HitPoints, m.MaxHitPoints), tps)
+	return g.beginLaneVolley(m, a, v, tps)
+}
+
+// beginLaneVolley charges the warning of every lane of the phase's next
+// pattern and returns them; the turn passes to the pattern after it even when
+// this one cannot fire. A pattern is atomic: every lane enabled and idle, or
+// none charges.
+func (g *MMGame) beginLaneVolley(m *monster.Monster3D, a *config.AdventureConfig, v *AdventureVisit, tps int) []string {
 	pattern := a.Boss.Pattern(m.HitPoints, m.MaxHitPoints, v.LanePatterns)
 	v.LanePatterns++
-	if len(pattern) == 0 {
-		return
-	}
 	for _, id := range pattern {
 		e := a.Effect(id)
 		if e == nil || !g.effectEnabled(a, v, *e) {
-			return
+			return nil
 		}
-		s := v.effectState(id)
-		if s.Warning.Active() || s.Remaining.Active() {
-			return
+		if v.Effects[id].live() {
+			return nil
 		}
 	}
 	for _, id := range pattern {
 		e := a.Effect(id)
-		v.effectState(id).Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, g.config.GetTPS(), 1)
-		g.AddCombatMessage(uitext.Text("combat.announces_tiles_to_leave_the_marked", m.Name, e.Name, e.School, e.Rect[0], e.Rect[1], e.Rect[2], e.Rect[3]))
+		v.effectState(id).Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, tps, 1)
 	}
+	return pattern
+}
+
+// EffectStep is what one tick did to an effect's state (EnvironmentState.advance).
+type EffectStep int
+
+const (
+	EffectSteady  EffectStep = iota // nothing changed; a standing field burned on
+	EffectCharged                   // an HP-gated effect started its warning
+	EffectWarning                   // a warning ran on
+	EffectCleared                   // a warning ran out: past its HP threshold
+	EffectStruck                    // a lane's warning ran out: its field stands
+	EffectFaded                     // a lane's field ran out
+)
+
+// advance runs one tick of the running mode on an enabled effect's state: the
+// one state machine of a fight (tickEnvironment) and the editor preview
+// (EditorVisit.Advance). An HP-gated effect charges its warning the first
+// time it is enabled; a warning runs out, a lane's then strikes; a lane's
+// field burns down. field is the seconds a standing field burned this tick.
+func (s *EnvironmentState) advance(e config.EnvironmentEffect, turn bool, tps int) (step EffectStep, field float64) {
+	if s.startThreshold(e, tps) {
+		return EffectCharged, 0
+	}
+	switch s.running(e) {
+	case nil:
+		return EffectSteady, 0
+	case &s.Remaining:
+		field = fieldTickSeconds(turn, tps, s.Remaining)
+		if s.Remaining.Tick(turn); !s.Remaining.Active() {
+			return EffectFaded, field
+		}
+		return EffectSteady, field
+	}
+	if s.Warning.Tick(turn); s.Warning.Active() {
+		return EffectWarning, 0
+	}
+	if e.Kind == config.EffectLane {
+		s.landLane(e, tps)
+		return EffectStruck, 0
+	}
+	return EffectCleared, 0
+}
+
+// running is the clock advance spends: a warning, else a lane's standing
+// field; nil when none runs.
+func (s *EnvironmentState) running(e config.EnvironmentEffect) *status.DualClock {
+	switch {
+	case s.Warning.Active():
+		return &s.Warning
+	case e.Kind == config.EffectLane && s.Remaining.Active():
+		return &s.Remaining
+	}
+	return nil
+}
+
+// thresholdDue: an HP-gated effect that has not charged its warning yet.
+func (s *EnvironmentState) thresholdDue(e config.EnvironmentEffect) bool {
+	return e.BossBelowPercent > 0 && !s.Activated
+}
+
+// startThreshold charges the warning of an HP-gated effect the first time
+// it is enabled; true when it charged now.
+func (s *EnvironmentState) startThreshold(e config.EnvironmentEffect, tps int) bool {
+	if !s.thresholdDue(e) {
+		return false
+	}
+	s.Activated = true
+	s.Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, tps, 1)
+	return true
+}
+
+// pastThreshold: an HP-gated effect acts only once its warning has run out.
+// A nil state has charged nothing.
+func (s *EnvironmentState) pastThreshold(e config.EnvironmentEffect) bool {
+	return e.BossBelowPercent <= 0 || s != nil && s.Activated && !s.Warning.Active()
+}
+
+// landLane strikes a lane whose warning ran out: its field for its duration.
+func (s *EnvironmentState) landLane(e config.EnvironmentEffect, tps int) {
+	s.Remaining = status.DualClock{}
+	s.Remaining.Arm(e.DurationSeconds, tps)
+	s.Carry = 0
+}
+
+// live: a lane is warning or its field still stands. A nil state is idle.
+func (s *EnvironmentState) live() bool {
+	return s != nil && (s.Warning.Active() || s.Remaining.Active())
+}
+
+// laneFieldUp: lane id has struck and its field still stands, the window of a
+// transfer tied to it.
+func (v *AdventureVisit) laneFieldUp(id string) bool {
+	lane := v.Effects[id]
+	return lane != nil && !lane.Warning.Active() && lane.Remaining.Active()
 }
 
 // pushPartyTowardLane shoves the party one tile toward the nearest enabled

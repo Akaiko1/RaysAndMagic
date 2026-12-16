@@ -133,6 +133,40 @@ func TestAdventureBossPatternIsAtomic(t *testing.T) {
 	}
 }
 
+// A lane's HP gate reads the boss's HP at each attempt, also after its
+// threshold charged, struck and went idle: below the gate the phase fires the
+// pair, and a boss healed above it fires neither, in either mode.
+func TestAdventureLaneGateReadsCurrentHP(t *testing.T) {
+	for _, turn := range []bool{false, true} {
+		g, wm, _ := travelFixture(t)
+		g.combat = NewCombatSystem(g)
+		g.turnBasedMode = turn
+		lane := func(id string, gate int) config.EnvironmentEffect {
+			return config.EnvironmentEffect{ID: id, Kind: "lane", WarningSeconds: 1, WarningRounds: 1, DurationSeconds: 3, BossBelowPercent: gate}
+		}
+		a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{lane("a", 0), lane("b", 20)}, Boss: &config.AdventureBoss{Monster: "boss", CooldownSeconds: 6, Phases: []config.AdventureBossPhase{{BelowPercent: 50, Patterns: [][]string{{"a", "b"}}}}}}
+		wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
+		m := &monster.Monster3D{Key: "boss", HomeMap: "forest", HitPoints: 15, MaxHitPoints: 100}
+		g.world.Monsters = append(g.world.Monsters, m) // the gate reads the boss in the world
+		v := g.adventureVisit("forest")
+		idle := func() { tickEnvironmentFor(g, 12, turn) } // past a warning and a field
+		idle()
+		if b := v.effectState("b"); !b.Activated || b.live() {
+			t.Fatalf("turn %v: the gated lane's threshold did not charge, strike and end", turn)
+		}
+		for _, row := range []struct {
+			hp    int
+			armed bool
+		}{{15, true}, {30, false}} {
+			m.HitPoints, m.LaneCD = row.hp, status.DualClock{}
+			if g.combat.runChamberBossFreeActions(m); v.effectState("a").Warning.Active() != row.armed || v.effectState("b").Warning.Active() != row.armed {
+				t.Fatalf("turn %v, boss at %d%% HP under a 20%% lane gate: armed %v, want %v", turn, row.hp, v.effectState("a").Warning.Active(), row.armed)
+			}
+			idle()
+		}
+	}
+}
+
 func TestAuthoredShortcutOverridesReturnPose(t *testing.T) {
 	g, _, ts := travelFixture(t)
 	g.mapReturnPoses = map[string]MapPose{"forest": {X: 2.5 * ts, Y: 2.5 * ts}}

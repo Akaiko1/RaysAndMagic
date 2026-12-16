@@ -145,11 +145,12 @@ func (g *MMGame) stampMonsterHome(w *world.World3D, m *monster.Monster3D) {
 		owner = g.ecologyOwner
 	}
 	context := monsterAggroContext{game: owner, world: w}
-	if m.AggroContext != context {
-		m.AggroContext = context
-	}
 	if m.HomeMap == "" {
 		m.HomeMap = g.monsterHomeMap(w, m)
+	}
+	if m.AggroContext != context {
+		m.AggroContext = context
+		world.GlobalWorldManager.BindGuardian(w, m)
 	}
 }
 

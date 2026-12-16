@@ -278,6 +278,7 @@ func TestEditorArmorControlsSurviveLoadAndRespawn(t *testing.T) {
 func TestEditorSceneProjectionThroughRuntime(t *testing.T) {
 	t.Chdir("../..")
 	g, wm, _ := bootOpenWorldGame(t, true)
+	forest := wm.MapConfigs["forest"].Adventure
 	for _, key := range []string{"forest", "deep_jungle", "highlands"} {
 		t.Run(key, func(t *testing.T) {
 			r := wm.OpenWorldRegionByKey(key)
@@ -327,7 +328,7 @@ func TestEditorSceneProjectionThroughRuntime(t *testing.T) {
 	// A retained stitched manager must not project indoor coordinates.
 	g.world = wm.LoadedMaps["solstice_water"]
 	a := g.adventureConfig("forest")
-	if a != nil {
-		t.Fatal("test source should be restored")
+	if a != forest {
+		t.Fatal("indoor lookup should return the original map configuration")
 	}
 }

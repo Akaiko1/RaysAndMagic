@@ -14,25 +14,37 @@ type entityFloor struct {
 	Recipient      FloorRecipient
 }
 
-func (spawn NPCSpawn) groundTileKey() string {
+// NPCLookup resolves an NPC key against the catalog a map is built with: the
+// published one in the game and the Maps tab, the draft in the Overlay.
+type NPCLookup func(string) *character.NPCData
+
+// LoadedNPC is the NPCLookup of the published catalog.
+func LoadedNPC(key string) *character.NPCData {
+	if character.NPCConfigInstance == nil {
+		return nil
+	}
+	return character.NPCConfigInstance.NPCs[key]
+}
+
+// GroundTileKey is the ground under the placement: its own override, else its
+// definition's ground_tile.
+func (spawn NPCSpawn) GroundTileKey(npc NPCLookup) string {
 	if spawn.GroundTile != "" {
 		return spawn.GroundTile
 	}
-	if character.NPCConfigInstance != nil {
-		if data, ok := character.NPCConfigInstance.GetNPCData(spawn.NPCKey); ok {
-			return data.GroundTile
-		}
+	if data := npc(spawn.NPCKey); data != nil {
+		return data.GroundTile
 	}
 	return ""
 }
 
 // RebuildFloors is shared by the map loader and editor mutations. Overlay the
 // authored objects and explicit entity ground before resolving any automatic cell.
-func (md *MapData) RebuildFloors(tm *TileManager, biome string) {
+func (md *MapData) RebuildFloors(tm *TileManager, biome string, npc NPCLookup) {
 	if tm == nil {
 		return
 	}
-	fallback, _ := tm.GetTileTypeFromLetterForBiome(".", biome)
+	fallback, _ := tm.BiomeFloor(biome)
 	previous := md.entityFloors
 	md.entityFloors = make(map[[2]int]entityFloor)
 	add := func(x, y int, recipient FloorRecipient) {
@@ -61,7 +73,7 @@ func (md *MapData) RebuildFloors(tm *TileManager, biome string) {
 		if !md.hasCell(spawn.X, spawn.Y) {
 			continue
 		}
-		if tile, ok := tm.GetTileTypeFromKey(spawn.groundTileKey()); ok {
+		if tile, ok := tm.GetTileTypeFromKey(spawn.GroundTileKey(npc)); ok {
 			md.Tiles[spawn.Y][spawn.X] = tile
 			delete(md.entityFloors, [2]int{spawn.X, spawn.Y})
 		} else {
@@ -77,11 +89,28 @@ func (md *MapData) RebuildFloors(tm *TileManager, biome string) {
 	md.Floors = resolveEntityFloors(tm, md.Tiles, md.entityFloors)
 }
 
+// ReloadGround rebuilds the floors as loading the saved file would: the file
+// stores no tile under an NPC, so each NPC cell starts from the loader's
+// placeholder and takes its ground from the placement or from npc, never from
+// an earlier stamp.
+func (md *MapData) ReloadGround(tm *TileManager, biome string, npc NPCLookup) {
+	if tm == nil {
+		return
+	}
+	fallback, _ := tm.BiomeFloor(biome)
+	for _, n := range md.NPCSpawns {
+		if md.hasCell(n.X, n.Y) {
+			md.Tiles[n.Y][n.X] = fallback
+		}
+	}
+	md.RebuildFloors(tm, biome, npc)
+}
+
 // ClearNPCGround removes an NPC's stamped ground when its placement is removed
 // or moved. Preserve any explicit terrain edit that replaced that stamp.
 // It reports whether a ground stamp was cleared.
-func (md *MapData) ClearNPCGround(tm *TileManager, spawn NPCSpawn, fallback TileType3D) bool {
-	return md.clearGround(tm, spawn.X, spawn.Y, spawn.groundTileKey(), fallback)
+func (md *MapData) ClearNPCGround(tm *TileManager, spawn NPCSpawn, fallback TileType3D, npc NPCLookup) bool {
+	return md.clearGround(tm, spawn.X, spawn.Y, spawn.GroundTileKey(npc), fallback)
 }
 
 // ClearMonsterGround is ClearNPCGround for a keyed monster placement.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 	"ugataima/internal/world"
 
 	"gopkg.in/yaml.v3"
@@ -35,6 +37,23 @@ func TestOverlayGeneralSceneRoundTrip(t *testing.T) {
 	if err := v.overlayPlaceBoss(d, overlayEmptyCell(t, v, d)); err != nil {
 		t.Fatal(err)
 	}
+	if err := v.validateOverlay(d); err == nil || !strings.Contains(err.Error(), "push") {
+		t.Fatalf("boss with no lanes should fail before publish: %v", err)
+	}
+	for _, field := range v.overlayFields(d) {
+		if field.label == "+ Draw default lane" {
+			field.action()
+			break
+		}
+	}
+	if v.overlay.tool != "boss-lane" {
+		t.Fatal("no lane setup shortcut")
+	}
+	v.overlayMapPress(d, overlayEmptyCell(t, v, d))
+	v.overlayFinishDrag(d)
+	if len(d.state.Adventure.Boss.Lanes) != 1 {
+		t.Fatal("first pattern was not linked")
+	}
 	tile := overlayEmptyCell(t, v, d)
 	index, err := d.addControl(tile[0], tile[1], v.tileManager)
 	if err != nil {
@@ -50,21 +69,202 @@ func TestOverlayGeneralSceneRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	object := d.state.Data.NPCSpawns[v.overlay.selected].NPCKey
+	// The switch goes on an unshared placed object whose dialog draws it.
+	switchOffers := func() bool {
+		v.overlaySelect("control", index)
+		for _, f := range v.overlayFields(d) {
+			if f.label == "Switch NPC" {
+				return slices.Contains(f.choices, object)
+			}
+		}
+		t.Fatal("no Switch NPC field")
+		return false
+	}
+	if !switchOffers() {
+		t.Fatal("an unshared object with a choices dialog is not offered for the switch")
+	}
+	rows := d.state.NPCs[object].Dialogue.Choices
+	d.state.NPCs[object].Dialogue.Choices = []*character.NPCDialogueChoice{{Text: "Rest.", Action: "tavern_rest", Cost: 10}}
+	if switchOffers() {
+		t.Fatal("a tavern, which draws only its services, is offered for the switch")
+	}
+	d.state.NPCs[object].Dialogue.Choices = rows
+	other := v.maps[(v.mapIndex+1)%len(v.maps)]
+	spawns := other.Data.NPCSpawns
+	other.Data.NPCSpawns = append(slices.Clone(spawns), world.NPCSpawn{NPCKey: object})
+	if switchOffers() {
+		t.Fatal("an object shared with another map is offered for the switch")
+	}
+	other.Data.NPCSpawns = spawns
+	// A modal a field opens submits to that field even when the list changed
+	// while it was up, and refuses once another map's file, reread on
+	// submission, shares the object: a value field and an action's chooser.
+	otherPath := other.Config.Path()
+	otherRaw, err := os.ReadFile(otherPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// placing is the other map's grid with key placed too.
+	placing := func(key string) []byte {
+		t.Helper()
+		shared := other
+		shared.Data = other.Data.Clone()
+		shared.Data.NPCSpawns = append(shared.Data.NPCSpawns, world.NPCSpawn{NPCKey: key})
+		lines, err := encodeMapLines(&shared, v.tileManager)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []byte(strings.Join(append(slices.Clone(other.Header), lines...), "\n") + "\n")
+	}
+	// share places key in the other map's file too; "" restores that file.
+	share := func(key string) {
+		t.Helper()
+		raw := otherRaw
+		if key != "" {
+			raw = placing(key)
+		}
+		if err := os.WriteFile(otherPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v.overlaySelect("object", slices.IndexFunc(d.state.Data.NPCSpawns, func(s world.NPCSpawn) bool { return s.NPCKey == object }))
+	field := func(label string) int {
+		t.Helper()
+		i := slices.IndexFunc(v.overlayFields(d), func(f overlayField) bool { return f.label == label })
+		if i < 0 {
+			t.Fatalf("no field %s", label)
+		}
+		return i
+	}
+	v.overlayOpenField(d, field("Greeting"))
+	share(object)
+	if err := v.overlay.modal.apply("Hello."); err == nil || d.npc(object).Dialogue.Greeting == "Hello." {
+		t.Fatalf("a greeting edit reached a definition another map's file shares: %v", err)
+	}
+	share("")
+	if err := v.overlay.modal.apply("Hello."); err != nil || d.npc(object).Dialogue.Greeting != "Hello." {
+		t.Fatalf("greeting not applied: %v", err)
+	}
+	v.overlay.modal = nil
+	d.history(false)
+	rowsBefore := len(d.npc(object).Dialogue.Choices)
+	v.overlayOpenField(d, field("+ Add dialogue action"))
+	action := v.overlay.modal.choices[0]
+	share(object)
+	if err := v.overlay.modal.apply(action); err == nil || len(d.npc(object).Dialogue.Choices) != rowsBefore {
+		t.Fatalf("an action added to a definition another map's file shares: %v", err)
+	}
+	share("")
+	if err := v.overlay.modal.apply(action); err != nil || len(d.npc(object).Dialogue.Choices) != rowsBefore+1 {
+		t.Fatalf("%s not added: %v", action, err)
+	}
+	v.overlay.modal = nil
+	d.history(false)
+	// An immediate edit judges other maps as the settings on disk name them
+	// now: their files, a map moved to another grid, a map new on disk.
+	if err := os.WriteFile(filepath.Join("assets", "moved.map"), placing(object), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settingsRaw, err := os.ReadFile(overlayConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := overlayPatch(settingsRaw, []string{"maps", other.Key, "file"}, "moved.map")
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := overlayPatch(settingsRaw, []string{"maps", "twin"}, map[string]any{"name": "Twin", "file": "moved.map", "biome": other.Config.Biome})
+	if err != nil {
+		t.Fatal(err)
+	}
+	night := d.npc(object).NightOnly
+	v.overlaySelect("object", slices.IndexFunc(d.state.Data.NPCSpawns, func(s world.NPCSpawn) bool { return s.NPCKey == object }))
+	v.overlay.objectOpen = map[string]bool{"Availability": true}
+	for _, row := range []struct {
+		name     string
+		settings []byte
+		shared   string
+	}{{"its file", settingsRaw, object}, {"moved", moved, ""}, {"new", added, ""}, {"none", settingsRaw, ""}} {
+		share("")
+		if err := os.WriteFile(overlayConfigPath, settingsRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		v.refreshSavedGrids(true) // the inspector last saw no other map placing it
+		share(row.shared)
+		if err := os.WriteFile(overlayConfigPath, row.settings, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d.err = ""
+		v.overlayOpenField(d, field("Night only"))
+		edited := d.npc(object).NightOnly != night
+		if refused := row.name != "none"; refused == edited || refused != (d.err != "") {
+			t.Fatalf("%s: Night only edited %v, error %q", row.name, edited, d.err)
+		}
+	}
+	d.history(false)
+	// A placement only the file of another map holds still shares the key.
+	v.refreshSavedGrids(false)
+	counts, found := v.placedElsewhere(d), false
+	for _, m := range v.maps {
+		if m.Key == d.key || m.Data == nil {
+			continue
+		}
+		key := ""
+		for _, s := range m.Data.NPCSpawns {
+			if counts[s.NPCKey] == 1 && key == "" {
+				key = s.NPCKey
+			}
+		}
+		if key == "" {
+			continue
+		}
+		kept := m.Data.NPCSpawns
+		m.Data.NPCSpawns = slices.DeleteFunc(slices.Clone(kept), func(s world.NPCSpawn) bool { return s.NPCKey == key })
+		_, elsewhere := v.objectUses(d, key)
+		m.Data.NPCSpawns = kept
+		if elsewhere != 1 {
+			t.Fatalf("%s placed only in the %s file counts on %d other maps", key, m.Key, elsewhere)
+		}
+		found = true
+		break
+	}
+	if !found {
+		t.Fatal("fixture: no object placed on exactly one other map")
+	}
 	d.state.NPCs[object].Dialogue.Choices[0].Choices = []*character.NPCDialogueChoice{{Text: "Use switch", Action: "adventure_control", Control: id}}
-	if err := d.renameID("control", index, "linked_switch"); err != nil {
+	// Moving or renaming a switch row edits the object holding it, which no
+	// other map's file may place.
+	v.overlay.pendingNPC = ""
+	if err := v.overlayPlaceObject(d, overlayEmptyCell(t, v, d)); err != nil {
+		t.Fatal(err)
+	}
+	second := d.state.Data.NPCSpawns[v.overlay.selected].NPCKey
+	v.overlaySelect("control", index)
+	v.overlayOpenField(d, field("Switch NPC"))
+	holder, _ := d.controlNPC(id)
+	share(holder)
+	if err := v.overlay.modal.apply(second); err == nil || !overlayHasAction(d.npc(holder), "adventure_control", id) {
+		t.Fatalf("a switch row left an object another map's file shares: %v", err)
+	}
+	if err := d.renameID("control", index, "linked_switch", v.overlayShared(d)); err == nil || d.state.Adventure.Controls[index].ID != id {
+		t.Fatalf("a rename rewrote a row of an object another map's file shares: %v", err)
+	}
+	share("")
+	v.overlay.modal = nil
+	if err := d.renameID("control", index, "linked_switch", v.overlayShared(d)); err != nil {
 		t.Fatal(err)
 	}
 	if !overlayHasAction(d.npc(object), "adventure_control", "linked_switch") || d.state.Mechanics[0].Reductions["linked_switch"] != 30 {
 		t.Fatal("nested or mechanic link not renamed")
 	}
-	if err := d.deleteControl(index); err == nil {
+	if err := d.deleteControl(index, v.overlayShared(d)); err == nil {
 		t.Fatal("referenced boss control deleted")
 	}
 	if err := v.saveOverlay(d); err != nil {
 		t.Fatal(err)
 	}
 	configAfter, _ := os.ReadFile(overlayConfigPath)
-	if !overlayEntryUnchanged(beforeConfig, configAfter, []string{"maps", "solstice_water"}) {
+	if !unchangedEntry(t, beforeConfig, configAfter, []string{"maps", "solstice_water"}) {
 		t.Fatal("another map was rewritten")
 	}
 	npcAfter, _ := os.ReadFile(overlayNPCPath)
@@ -100,6 +300,12 @@ func TestOverlayGeneralSceneRoundTrip(t *testing.T) {
 	// Undo past creation after Save, save it, then restore the exact scene by Redo.
 	d.undo = []overlayState{original}
 	d.history(false)
+	spawns = other.Data.NPCSpawns
+	other.Data.NPCSpawns = append(slices.Clone(spawns), world.NPCSpawn{NPCKey: object})
+	if err := v.saveOverlay(d); err == nil || !strings.Contains(err.Error(), object+" is shared with 1 other maps") {
+		t.Fatalf("undo deleted a definition another map places: %v", err)
+	}
+	other.Data.NPCSpawns = spawns
 	if err := v.saveOverlay(d); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +387,7 @@ func TestOverlayMechanicsPreserveNeighborBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !overlayEntryUnchanged(raw, w.after, []string{"maps", "other"}) || !bytes.HasPrefix(w.after, []byte("# authored mechanics\n")) || !bytes.HasSuffix(w.after, []byte("# footer\n")) {
+	if !unchangedEntry(t, raw, w.after, []string{"maps", "other"}) || !bytes.HasPrefix(w.after, []byte("# authored mechanics\n")) || !bytes.HasSuffix(w.after, []byte("# footer\n")) {
 		t.Fatalf("neighbor bytes changed: %s", w.after)
 	}
 	var decoded config.BossMechanicsConfig
@@ -240,7 +446,7 @@ func TestOverlayMechanicsIndependentDrafts(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := overlayPublish([]overlayWrite{w}, os.WriteFile); err != nil {
+				if err := overlayPublish([]overlayWrite{*w}, os.WriteFile); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -305,5 +511,196 @@ func TestOverlayGuildTypeSwitchStaysValid(t *testing.T) {
 				t.Fatal("guild-only parts survived the switch away")
 			}
 		})
+	}
+}
+
+func TestOverlayWardRoundTrip(t *testing.T) {
+	v := overlayTestViewer(t)
+	for i, m := range v.maps {
+		if m.Key == "forest" {
+			v.mapIndex = i
+		}
+	}
+	overlaySandbox(t, v)
+	d := v.overlayDoc()
+	v.overlayPickWard(d, -1)
+	m := v.overlay.modal
+	if m == nil {
+		t.Fatal("missing trigger picker")
+	}
+	var label string
+	for _, name := range m.choices {
+		if strings.Contains(name, "Wooden Chest") {
+			label = name
+			break
+		}
+	}
+	if label == "" {
+		t.Fatal(m.choices)
+	}
+	if err := m.apply(label); err != nil {
+		t.Fatal(err)
+	}
+	v.overlay.modal = nil
+	if v.overlay.section != "ward" {
+		t.Fatal("new ward not selected")
+	}
+	idx := v.overlay.selected
+	edit := func(prefix, value string) {
+		t.Helper()
+		for i, f := range v.overlayFields(d) {
+			if strings.HasPrefix(f.label, prefix) {
+				if err := v.overlayApplyField(d, i, value); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		}
+		t.Fatal("missing field", prefix)
+	}
+	for _, f := range v.overlayFields(d) {
+		if strings.HasPrefix(f.label, "Guardians") {
+			for _, key := range f.choices {
+				if key == "pixie" {
+					t.Fatal("already assigned guardians offered again")
+				}
+			}
+		}
+	}
+	edit("Illustration", "story_pixie_ward")
+	edit("Guardians", "pixie")
+	if v.validateOverlay(d) == nil {
+		t.Fatal("multiple sources bound to the same guardians")
+	}
+	edit("Guardians", "goblin")
+	edit("Particle effect", config.WardEmbers)
+	edit("Warning", "Open this chest and the goblins will attack.")
+	ward := func() *config.ObjectWard { return &d.state.Adventure.Wards[idx] }
+	// A boss placed on the map is never offered, and a draft naming one is refused.
+	boss := ""
+	for _, key := range slices.Sorted(maps.Keys(monster.MonsterConfig.Monsters)) {
+		if def := monster.MonsterConfig.Monsters[key]; def.Boss && def.HasAttackStats() && !def.IsAmbient() {
+			boss = key
+			break
+		}
+	}
+	if boss == "" {
+		t.Fatal("no combat boss in monsters.yaml")
+	}
+	spawns := d.state.Data.MonsterSpawns
+	at := overlayEmptyCell(t, v, d)
+	d.state.Data.MonsterSpawns = append(slices.Clone(spawns), world.MonsterSpawn{X: at[0], Y: at[1], MonsterKey: boss})
+	for _, f := range v.overlayFields(d) {
+		if strings.HasPrefix(f.label, "Guardians") && slices.Contains(f.choices, boss) {
+			t.Fatalf("boss %q offered as a guardian", boss)
+		}
+	}
+	guardians := ward().Guardians
+	ward().Guardians = append(slices.Clone(guardians), boss)
+	if err := v.validateOverlay(d); err == nil || !strings.Contains(err.Error(), "bosses cannot guard") {
+		t.Fatalf("a boss guardian must be refused, got %v", err)
+	}
+	ward().Guardians, d.state.Data.MonsterSpawns = guardians, spawns
+	obj := d.state.Data.WardPlacement(ward())
+	prev := ward().At
+	v.overlaySelect("object", obj)
+	v.overlayDelete(d)
+	if d.err == "" || d.state.Data.WardPlacement(ward()) != obj {
+		t.Fatal("deleted protected placement")
+	}
+	dest := overlayEmptyCell(t, v, d)
+	v.overlay.tool = "object-move"
+	v.overlayMapPress(d, dest)
+	if ward().At != dest {
+		t.Fatal("ward lost on move")
+	}
+	d.history(false)
+	if ward().At != prev {
+		t.Fatal("undo lost ward")
+	}
+	d.history(true)
+	if err := v.saveOverlay(d); err != nil {
+		t.Fatal(err)
+	}
+	v.overlay.documents = nil
+	reloaded := v.overlayDoc()
+	if !overlaySame(d.state.Adventure.Wards, reloaded.state.Adventure.Wards) || reloaded.state.Data.WardPlacement(ward()) < 0 {
+		t.Fatal("saved ward lost its trigger")
+	}
+}
+
+func TestOverlayChooserSubmission(t *testing.T) {
+	m := &overlayModal{choices: []string{"blue chest", "blue barrel", "golden chest"}}
+	m.text = "blue"
+	if _, ok := m.submission(); ok {
+		t.Fatal("ambiguous search applied")
+	}
+	m.focus = 2
+	if got, ok := m.submission(); !ok || got != "blue barrel" {
+		t.Fatal("focused option lost")
+	}
+	m.focus = 0
+	m.text = "GOLDEN"
+	if got, ok := m.submission(); !ok || got != "golden chest" {
+		t.Fatal("single match not applied")
+	}
+	m.text = "missing"
+	if _, ok := m.submission(); ok {
+		t.Fatal("unmatched value applied")
+	}
+	m.multi = true
+	m.toggle("blue chest")
+	m.toggle("golden chest")
+	m.toggle("blue chest")
+	if got, ok := m.submission(); !ok || got != "golden chest" {
+		t.Fatal("selection lost while filtering")
+	}
+}
+
+func TestOverlayDragDuplicateAndCycle(t *testing.T) {
+	v := overlayTestViewer(t)
+	d := v.overlayDoc()
+	pos := overlayEmptyCell(t, v, d)
+	r := [4]int{pos[0], pos[1], pos[0], pos[1]}
+	a := d.addEffect("trap", r)
+	b := d.addEffect("trap", r)
+	v.overlaySelect("effect", a)
+	v.overlayMapPress(d, pos)
+	v.overlayFinishDrag(d)
+	if v.overlay.selected != b {
+		t.Fatal("repeated click did not cycle zones")
+	}
+	v.overlayMapPress(d, pos)
+	if v.overlay.selected != b || v.overlay.tool != "move" {
+		t.Fatal("drag targeted the original instead of the selected duplicate")
+	}
+	shifted := [4]int{r[0] + 1, r[1], r[2] + 1, r[3]}
+	v.overlayDragTo(d, [2]int{pos[0] + 1, pos[1]})
+	v.overlayFinishDrag(d)
+	effects := func() []config.EnvironmentEffect { return d.state.Adventure.Effects }
+	if v.overlay.selected != b || effects()[a].Rect != r || effects()[b].Rect != shifted {
+		t.Fatal("drag moved the wrong zone")
+	}
+	d.history(false)
+	if effects()[b].Rect != r {
+		t.Fatal("undo lost the duplicate")
+	}
+	// The Duplicate button copies the selected zone and selects the copy; a
+	// drag then moves the copy and leaves the original in place.
+	v.overlaySelect("effect", a)
+	duplicate := slices.IndexFunc(v.overlayWidgets(d), func(w overlayWidget) bool { return w.text == "Duplicate" })
+	if duplicate < 0 {
+		t.Fatal("no Duplicate button")
+	}
+	v.overlayWidgets(d)[duplicate].action()
+	c := len(effects()) - 1
+	if v.overlay.selected != c || c != b+1 || effects()[c].Rect != r || effects()[c].ID == effects()[a].ID {
+		t.Fatalf("Duplicate selected %d of %d zones", v.overlay.selected, len(effects()))
+	}
+	v.overlayMapPress(d, pos)
+	v.overlayDragTo(d, [2]int{pos[0] + 1, pos[1]})
+	v.overlayFinishDrag(d)
+	if effects()[c].Rect != shifted || effects()[a].Rect != r {
+		t.Fatal("dragging the duplicate moved the original")
 	}
 }

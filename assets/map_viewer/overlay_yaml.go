@@ -13,13 +13,16 @@ import (
 // The overlay rewrites only what an edit changed. An entry is merged node by
 // node with the newly encoded value: unchanged subtrees keep their text,
 // anchors, aliases and comments; zero values never add keys; a cleared field
-// loses its key. Text outside the touched entries is preserved byte for byte.
+// loses its key unless it carries its own comment, which then stays on an
+// explicit zero. Text outside the touched entries is preserved byte for byte.
 //
 // "Zero" follows the Go type the entry decodes into: two texts are equal when
 // the game decodes them to the same value. An optional pointer set to a zero
 // value, a map key and a slice element are present even when zero; a plain
 // field, a fixed array and an empty block are not. A nil type (untyped data)
-// treats every zero as absent.
+// treats every zero as absent. The entry a patch names is a field, removed
+// by a zero value, unless overlayPatchKey names it as a map key. Entries are
+// spliced into block mappings: a path through a flow mapping is refused.
 
 // overlayPlain decodes a node to plain data with absent-equivalent values
 // dropped, as described above.
@@ -222,8 +225,9 @@ func (m *overlayMerger) merge(old, next *yaml.Node, t reflect.Type) *yaml.Node {
 		return old
 	}
 	if old.Kind == yaml.AliasNode && old.Alias != nil {
-		// Copy-on-write: this entry stops sharing, starting from the shared text.
-		return m.merge(overlayCopy(old.Alias, true), next, t)
+		// Copy-on-write: this entry stops sharing, starting from the shared
+		// text and keeping the alias's own comments.
+		return m.merge(overlayWithComments(overlayCopy(old.Alias, true), old), next, t)
 	}
 	if old.Anchor != "" {
 		m.detached = append(m.detached, overlayDetached{original: old, copy: overlayCopy(old, false)})
@@ -330,7 +334,6 @@ func (m *overlayMerger) mergeMapping(old, next *yaml.Node, t reflect.Type) *yaml
 	}
 	explicit := map[string]bool{}
 	keyStyle := yaml.Style(0)
-	null := func() *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"} }
 	for i := 0; i+1 < len(old.Content); i += 2 {
 		k, v := old.Content[i], old.Content[i+1]
 		if k.Tag == "!!merge" {
@@ -349,7 +352,10 @@ func (m *overlayMerger) mergeMapping(old, next *yaml.Node, t reflect.Type) *yaml
 			out.Content = append(out.Content, k, v) // an explicit zero is harmless
 		case supplied[k.Value]:
 			m.detachAll(v)
-			out.Content = append(out.Content, k, null()) // cleared, but `<<` would refill it
+			out.Content = append(out.Content, k, overlayCleared(v, nil)) // `<<` would refill it
+		case !keyed && overlayCommented(k, v):
+			m.detachAll(v)
+			out.Content = append(out.Content, k, overlayCleared(v, overlayChild(t, k.Value)))
 		default:
 			m.detachAll(v) // cleared: the key goes away
 		}
@@ -377,9 +383,31 @@ func (m *overlayMerger) mergeMapping(old, next *yaml.Node, t reflect.Type) *yaml
 	}
 	sort.Strings(inherited)
 	for _, key := range inherited {
-		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key, Style: keyStyle}, null())
+		out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key, Style: keyStyle}, overlayCleared(&yaml.Node{}, nil))
 	}
 	return out
+}
+
+// overlayCommented reports a key or value that carries its own comment.
+func overlayCommented(k, v *yaml.Node) bool {
+	return k.HeadComment+k.LineComment+k.FootComment+v.HeadComment+v.LineComment+v.FootComment != ""
+}
+
+// overlayCleared is the explicit value of a cleared key that stays: the zero
+// of a plain scalar type, null otherwise (also what overrides a `<<`), with
+// the old value's comments.
+func overlayCleared(old *yaml.Node, t reflect.Type) *yaml.Node {
+	n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}
+	if t != nil && (t.Kind() >= reflect.Bool && t.Kind() <= reflect.Float64 || t.Kind() == reflect.String) {
+		_ = n.Encode(reflect.Zero(t).Interface())
+	}
+	return overlayWithComments(n, old)
+}
+
+// overlayWithComments gives n the comments of the node it replaces.
+func overlayWithComments(n, replaced *yaml.Node) *yaml.Node {
+	n.HeadComment, n.LineComment, n.FootComment = replaced.HeadComment, replaced.LineComment, replaced.FootComment
+	return n
 }
 
 // overlayLocate walks a mapping path. parent is the mapping holding the last
@@ -454,12 +482,14 @@ func overlayFirstAlias(root, target *yaml.Node, skipFirst, skipLast int) *yaml.N
 	return best
 }
 
-// overlayEncodeEntry renders `key: value` at the entry's indentation.
-func overlayEncodeEntry(key string, value *yaml.Node, indent int, eol string) ([]byte, error) {
-	value = overlayCopy(value, false)
-	// Comments after the entry belong to the following text, which is kept.
-	value.FootComment = ""
-	node := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, value}}
+// overlayEncodeEntry renders `key: value` at the entry's indentation. The
+// key node keeps its style and the comment on its line.
+func overlayEncodeEntry(key, value *yaml.Node, indent int, eol string) ([]byte, error) {
+	key, value = overlayCopy(key, false), overlayCopy(value, false)
+	// Comments above the key and after the entry belong to the kept text
+	// around the splice.
+	key.HeadComment, key.FootComment, value.FootComment = "", "", ""
+	node := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{key, value}}
 	var b bytes.Buffer
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
@@ -481,10 +511,11 @@ type overlaySplice struct {
 	text       []byte
 }
 
-// overlayMergePatch implements overlayPatch. A shared anchor whose content
-// changes moves, unchanged, to its first alias: other entries keep their
-// values and only this entry stops sharing.
-func overlayMergePatch(data []byte, path []string, value any) ([]byte, error) {
+// overlayMergePatch implements overlayPatch (keyed false) and
+// overlayPatchKey (keyed true). A shared anchor whose content changes moves,
+// unchanged, to its first alias: other entries keep their values and only
+// this entry stops sharing; the entry holding the alias is rewritten with it.
+func overlayMergePatch(data []byte, path []string, value any, keyed bool) ([]byte, error) {
 	next := &yaml.Node{}
 	if err := next.Encode(value); err != nil {
 		return nil, err
@@ -492,27 +523,30 @@ func overlayMergePatch(data []byte, path []string, value any) ([]byte, error) {
 	if next.Kind == yaml.DocumentNode && len(next.Content) > 0 {
 		next = next.Content[0]
 	}
-	return overlayMergeNode(data, path, next, reflect.TypeOf(value))
+	return overlayMergeNode(data, path, next, reflect.TypeOf(value), keyed && value != nil)
 }
 
-// overlayMergeNode patches the entry at path with next, an encoded value of Go type t.
-func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Type) ([]byte, error) {
+// overlayMergeNode patches the entry at path with next, an encoded value of Go
+// type t; keep writes it even when zero.
+func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Type, keep bool) ([]byte, error) {
 	var root yaml.Node
 	if err := yaml.Unmarshal(data, &root); err != nil {
 		return nil, err
 	}
+	key := path[len(path)-1]
+	absent := !keep && overlayPlain(next, t) == nil
+	var parentType reflect.Type // the parent as a map of this entry's type
+	if t != nil {
+		parentType = reflect.MapOf(reflect.TypeOf(""), t)
+	}
 	if len(path) > 1 && overlayEmptyParent(&root, path[:len(path)-1]) {
 		// `maps: {}` or a bare `maps:` holds no entries to splice next to:
 		// write the parent itself as a block mapping holding the new entry.
-		if overlayPlain(next, t) == nil {
+		if absent {
 			return data, nil
 		}
-		var parentType reflect.Type
-		if t != nil {
-			parentType = reflect.MapOf(reflect.TypeOf(""), t)
-		}
-		entry := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: path[len(path)-1]}, next}}
-		return overlayMergeNode(data, path[:len(path)-1], entry, parentType)
+		entry := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, next}}
+		return overlayMergeNode(data, path[:len(path)-1], entry, parentType, false)
 	}
 	parent, index, err := overlayLocate(&root, path)
 	if err != nil {
@@ -522,16 +556,21 @@ func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Typ
 	if bytes.Contains(data, []byte("\r\n")) {
 		eol = "\r\n"
 	}
-	key := path[len(path)-1]
 	start, end, indent, found, err := overlayEntry(data, path)
 	if err != nil {
 		return nil, err
 	}
+	// A key the parent inherits through `<<` is cleared by an explicit null,
+	// as inside an entry.
+	inherited := absent && overlayMergeSupplied(parent, parentType)[key]
 	if index < 0 || !found {
-		if overlayPlain(next, t) == nil {
+		if absent && !inherited {
 			return data, nil
 		}
-		text, err := overlayEncodeEntry(key, next, indent, eol)
+		if inherited {
+			next = overlayCleared(&yaml.Node{}, nil)
+		}
+		text, err := overlayEncodeEntry(&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, next, indent, eol)
 		if err != nil {
 			return nil, err
 		}
@@ -551,7 +590,11 @@ func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Typ
 		last = l
 	}
 	splices := []overlaySplice{}
-	if overlayPlain(merged, t) == nil {
+	removed := !keep && overlayPlain(merged, t) == nil
+	if removed && inherited {
+		merged, removed = overlayCleared(old, nil), false
+	}
+	if removed {
 		splices = append(splices, overlaySplice{start, end, nil})
 	} else {
 		parent.Content[index+1] = merged
@@ -565,6 +608,13 @@ func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Typ
 	var relocations []relocation
 	for _, det := range m.detached {
 		site := overlayFirstAlias(&root, det.original, first, last)
+		if !removed {
+			// An alias left inside this entry ahead of the others defines it.
+			if inner := overlayFirstAlias(merged, det.original, 0, -1); inner != nil && (site == nil || inner.Line < site.Line || inner.Line == site.Line && inner.Column < site.Column) {
+				overlayPlaceCopy(inner, det.copy)
+				continue
+			}
+		}
 		if site == nil {
 			continue // nothing else shares it; the anchor simply goes away
 		}
@@ -589,7 +639,7 @@ func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Typ
 	}
 	touched := map[int]bool{}
 	for _, r := range relocations {
-		*r.site = *r.copy
+		overlayPlaceCopy(r.site, r.copy)
 		touched[r.at] = true
 	}
 	for at := range touched {
@@ -598,20 +648,27 @@ func overlayMergeNode(data []byte, path []string, next *yaml.Node, t reflect.Typ
 		if err != nil || !ok {
 			return nil, fmt.Errorf("Cannot relocate a shared YAML anchor into %s", strings.Join(otherPath, "."))
 		}
-		text, err := overlayEncodeEntry(parent.Content[at].Value, parent.Content[at+1], ind, eol)
+		text, err := overlayEncodeEntry(parent.Content[at], parent.Content[at+1], ind, eol)
 		if err != nil {
 			return nil, err
 		}
 		splices = append(splices, overlaySplice{s, e, text})
 	}
-	if overlayPlain(merged, t) != nil {
-		text, err := overlayEncodeEntry(key, merged, indent, eol)
+	if !removed {
+		text, err := overlayEncodeEntry(parent.Content[index], merged, indent, eol)
 		if err != nil {
 			return nil, err
 		}
 		splices = append(splices, overlaySplice{start, end, text})
 	}
 	return overlayApplySplices(data, splices)
+}
+
+// overlayPlaceCopy turns an alias into its anchor's unchanged copy, keeping
+// the alias's own comments.
+func overlayPlaceCopy(alias, copy *yaml.Node) {
+	c := *copy
+	*alias = *overlayWithComments(&c, alias)
 }
 
 // overlaySiblingsSpaced reports whether the mapping's last entry, with its
@@ -659,40 +716,96 @@ func overlayZero(v any) bool {
 	return overlayPlain(n, reflect.TypeOf(v)) == nil
 }
 
-// overlayRenameBoss rewrites requires_boss/type references from one boss
-// archetype to another inside one entry and patches only that entry.
-func overlayRenameBoss(data []byte, path []string, match func(map[string]any) bool, field, old, next string) ([]byte, bool, error) {
-	var doc any
-	if err := yaml.Unmarshal(data, &doc); err != nil {
+// overlayNodeAt walks path in a parsed document as the game reads its keys:
+// as strings at every level (an unquoted 101 too), aliases and `<<` resolved.
+// ok is false when the path does not reach a value; a path through something
+// other than a mapping is an error. The node shares its children with root.
+func overlayNodeAt(root *yaml.Node, path []string) (*yaml.Node, bool, error) {
+	node := root
+	for depth, key := range path {
+		var m map[string]yaml.Node
+		if err := node.Decode(&m); err != nil {
+			return nil, false, fmt.Errorf("%s: %w", strings.Join(path[:depth], "."), err)
+		}
+		next, ok := m[key]
+		if !ok {
+			return nil, false, nil
+		}
+		node = &next
+	}
+	return node, true, nil
+}
+
+// overlayValueAt decodes the value overlayNodeAt finds.
+func overlayValueAt(data []byte, path []string) (any, bool, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
 		return nil, false, err
 	}
-	entry := doc
-	for _, key := range path {
-		m, ok := entry.(map[string]any)
-		if !ok {
-			return data, false, nil
+	node, ok, err := overlayNodeAt(&root, path)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	var v any
+	if err := node.Decode(&v); err != nil {
+		return nil, false, err
+	}
+	return v, true, nil
+}
+
+// overlayRenameBoss rewrites `field: old` to next in every mapping of the
+// entry at path that match accepts, and patches only that entry. Fields are
+// compared as the game reads identifiers, by their text (map: 101 is "101"):
+// field and match see the entry with every scalar as text.
+func overlayRenameBoss(data []byte, path []string, match func(map[string]any) bool, field, old, next string) ([]byte, bool, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, false, err
+	}
+	node, ok, err := overlayNodeAt(&root, path)
+	if err != nil || !ok {
+		return data, false, err
+	}
+	var entry, text any
+	if err := node.Decode(&entry); err != nil {
+		return nil, false, err
+	}
+	var asText func(*yaml.Node)
+	asText = func(n *yaml.Node) {
+		if n.Kind == yaml.ScalarNode && n.Tag != "!!merge" {
+			n.Tag = "!!str"
 		}
-		entry = m[key]
+		for _, c := range n.Content {
+			asText(c)
+		}
+	}
+	asText(&root)
+	if err := node.Decode(&text); err != nil {
+		return nil, false, err
 	}
 	changed := false
-	var walk func(any)
-	walk = func(x any) {
+	var walk func(x, s any)
+	walk = func(x, s any) {
 		switch t := x.(type) {
 		case map[string]any:
-			if t[field] == old && match(t) {
+			view, _ := s.(map[string]any)
+			if view[field] == old && match(view) {
 				t[field] = next
 				changed = true
 			}
-			for _, child := range t {
-				walk(child)
+			for key, child := range t {
+				walk(child, view[key])
 			}
 		case []any:
-			for _, child := range t {
-				walk(child)
+			view, _ := s.([]any)
+			for i, child := range t {
+				if i < len(view) {
+					walk(child, view[i])
+				}
 			}
 		}
 	}
-	walk(entry)
+	walk(entry, text)
 	if !changed {
 		return data, false, nil
 	}

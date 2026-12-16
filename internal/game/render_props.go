@@ -448,16 +448,14 @@ func (r *Renderer) collectPropModels() {
 			}
 			b.projectTriangle(&f)
 		})
-		// The hover rim outlines what the pointer picks: the body and its flame.
+		// The face range feeds the hover rim, which outlines what the pointer
+		// picks (the body and its flame), and a ward's motes.
 		if last := len(r.worldMesh.faces); last > firstFace {
 			r.worldMesh.props = append(r.worldMesh.props, propFaceRange{npc: npc, first: firstFace, last: last})
 		}
 		if faces := r.worldMesh.faces[firstFace:]; len(faces) > 0 && npcIsSceneryProp(npc) {
-			front := faces[0].depth
-			for i := range faces {
-				front = math.Min(front, faces[i].depth)
-			}
-			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: front})
+			front, _ := propFaceBounds(faces)
+			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: front.depth})
 		}
 		r.worldMesh.keepOverlapOrder(firstFace, len(r.worldMesh.faces), overlapView)
 	}

@@ -40,7 +40,7 @@ import (
 // monster fights, else the party) of a hostile walker that may blink, and its
 // tile. The party's own allies never blink.
 func (cs *CombatSystem) phaseShiftTarget(m *monster.Monster3D) (x, y float64, tile monster.TileCoord, ok bool) {
-	if !m.CanPhaseShift() || !m.IsAlive() || m.Bound || m.IsInertSetPiece() {
+	if !m.CanPhaseShift() || !m.IsAlive() || m.Bound || m.IsCombatInert() {
 		return 0, 0, monster.TileCoord{}, false
 	}
 	if _, x, y, ok = cs.game.monsterAttackTarget(m); !ok {

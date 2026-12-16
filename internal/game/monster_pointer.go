@@ -231,7 +231,7 @@ func (g *MMGame) pickMonsterAtScreen(x, y int) (*monsterPickHit, float64) {
 	for i := range f.hits {
 		h := &f.hits[i]
 		m := h.monster
-		if !pointerAttackable(m) {
+		if !pointerSelectable(m) {
 			continue
 		}
 		depth, top, bottom, u, ok := f.column(*h, x)

@@ -69,7 +69,7 @@ func TestEditorFloorPropagation(t *testing.T) {
 				}
 				land, _ := tm.GetTileTypeFromKey("dragon_cliffs_basalt_floor")
 				reloaded.Tiles[0][3] = land
-				reloaded.RebuildFloors(tm, "dragon_cliffs")
+				reloaded.RebuildFloors(tm, "dragon_cliffs", world.LoadedNPC)
 				if reloaded.Tiles[0][4] != land {
 					t.Fatal("reloaded monster kept stale water after a terrain edit")
 				}

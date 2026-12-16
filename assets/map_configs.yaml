@@ -642,6 +642,21 @@ maps:
   forest:
     name: "Elvish Forest"
     file: "forest.map"
+    adventure:
+      wards:
+        - at: [1, 49]
+          name: "Enchanted by Pixies"
+          guardians: [pixie]
+          effect: glimmer
+          title: "The Keepers of the Page"
+          illustration: story_pixie_ward
+          quote: >-
+            "Mind where you put your eyes," says a voice no louder than a bee.
+            "The last reader is still a toad."
+          warning: >-
+            The pixies guard this tome. Learn its spell and their ward will break.
+            Any pixie that spots you may attack.
+          confirm: "Read the tome"
     biome: "forest"
     sky_color: [135, 206, 235]        # Light blue sky
     sky_texture: "forest_panorama"

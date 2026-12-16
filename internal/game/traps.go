@@ -136,8 +136,9 @@ func hasTrapBook(char *character.MMCharacter) bool {
 
 // tryPlaceQuickTrap places the caster's selected trap. Target tile: step from
 // the party tile along the facing direction up to TrapPlaceRangeTiles - the
-// first tile holding a monster wins ("right under its feet"), a wall stops the
-// throw at the previous tile, otherwise it lands at max range. Returns the
+// first tile holding a monster the trap can hurt wins ("right under its
+// feet"), a wall stops the throw at the previous tile, otherwise it lands at
+// max range. Returns the
 // trap key on success (RT cooldown resolves from it).
 //
 // announce gates the FAILURE messages: Space (SmartAttack) probes the trap
@@ -240,8 +241,9 @@ func (cs *CombatSystem) placeTrapByKey(caster *character.MMCharacter, trapKey st
 }
 
 // pickTrapTile walks tile-by-tile from the party along the camera facing.
-// First tile with a living monster wins; a blocking tile stops the walk at the
-// previous tile (which may be the party's own - refused); otherwise max range.
+// First tile with a living monster the trap can hurt wins; a blocking tile
+// stops the walk at the previous tile (which may be the party's own -
+// refused); otherwise max range.
 func (cs *CombatSystem) pickTrapTile() (int, int, bool) {
 	ts := float64(cs.game.config.GetTileSize())
 	dirX, dirY := math.Cos(cs.partyAttackAngle()), math.Sin(cs.partyAttackAngle())
@@ -279,7 +281,7 @@ func (cs *CombatSystem) pickTrapTile() (int, int, bool) {
 // nearestPulledFlankMonster returns the closest monster currently pulled onto a
 // turn-based front DIAGONAL slot (drawn at screen-center), or nil. Uses the
 // pulledFrontSlot SSoT so trap auto-targeting matches what the player sees, and
-// the party auto-target policy so a trap never lands under an ally.
+// partyAutoHits so a trap never lands under an ally or a foe it cannot hurt.
 func (cs *CombatSystem) nearestPulledFlankMonster() *monsterPkg.Monster3D {
 	if cs.partyAimTarget != nil {
 		return nil // explicit aim must not acquire a different pulled flank
@@ -287,7 +289,7 @@ func (cs *CombatSystem) nearestPulledFlankMonster() *monsterPkg.Monster3D {
 	var best *monsterPkg.Monster3D
 	var bestD float64
 	for _, m := range cs.game.world.Monsters {
-		if isExcludedFromPartyAutoTarget(m) || !m.IsAlive() {
+		if !partyAutoHits(m) || !m.IsAlive() {
 			continue
 		}
 		side, _, _, pulled, ok := cs.pulledFrontSlot(m)
@@ -304,8 +306,7 @@ func (cs *CombatSystem) nearestPulledFlankMonster() *monsterPkg.Monster3D {
 
 // monsterOnTile returns a living monster a trap can catch on the tile, or nil.
 func (cs *CombatSystem) monsterOnTile(tileX, tileY int) *monsterPkg.Monster3D {
-	return livingMonsterOnTile(cs.game.world, tileX, tileY, float64(cs.game.config.GetTileSize()),
-		func(m *monsterPkg.Monster3D) bool { return !isPurePartySummon(m) })
+	return livingMonsterOnTile(cs.game.world, tileX, tileY, float64(cs.game.config.GetTileSize()), partyAreaHurts)
 }
 
 // livingMonsterOnTile is the first living monster of w standing on tile
@@ -345,7 +346,7 @@ func (cs *CombatSystem) springTrapsUnder(m *monsterPkg.Monster3D) {
 }
 
 // fireTraps fires every current-map trap whose victim is found and drops it
-// (traps are one-shot).
+// (traps are one-shot). A victim the trap cannot hurt leaves it armed.
 func (cs *CombatSystem) fireTraps(victimOf func(PlacedTrap) *monsterPkg.Monster3D) {
 	if len(cs.game.traps) == 0 {
 		return
@@ -354,7 +355,7 @@ func (cs *CombatSystem) fireTraps(victimOf func(PlacedTrap) *monsterPkg.Monster3
 	for i := range cs.game.traps {
 		t := cs.game.traps[i]
 		if mapKeyOnCurrentWorld(t.MapKey) {
-			if victim := victimOf(t); victim != nil {
+			if victim := victimOf(t); victim != nil && partyAreaHurts(victim) {
 				cs.fireTrap(&t, victim)
 				continue // one-shot: drop the trap
 			}

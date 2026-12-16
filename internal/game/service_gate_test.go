@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -1094,11 +1095,25 @@ func TestFixedDialogServiceRowsMatchTheirRealSurface(t *testing.T) {
 	previous := character.NPCConfigInstance
 	t.Cleanup(func() { character.NPCConfigInstance = previous })
 
-	for _, tc := range []struct {
+	type row = struct {
 		name    string
 		npc     *character.NPCData
 		wantErr bool
-	}{
+	}
+	tavern := func(actions ...string) *character.NPCData {
+		d := &character.NPCDialogue{}
+		for _, a := range actions {
+			d.Choices = append(d.Choices, &character.NPCDialogueChoice{Text: a, Action: a})
+		}
+		return &character.NPCData{Type: character.NPCTypeEncounter, Dialogue: d}
+	}
+	services := []string{"tavern_rest", "buy_food", "open_roster", "manage_stash"}
+	// The tavern reads its first row of each service; a second one is never drawn.
+	rows := []row{{name: "each tavern service once", npc: tavern(services...)}}
+	for _, a := range services {
+		rows = append(rows, row{name: "a second " + a, npc: tavern(append(slices.Clone(services), a)...), wantErr: true})
+	}
+	for _, tc := range append(rows, []row{
 		{
 			name: "root tavern rest is drawn",
 			npc: &character.NPCData{Type: character.NPCTypeEncounter, Dialogue: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{
@@ -1130,7 +1145,7 @@ func TestFixedDialogServiceRowsMatchTheirRealSurface(t *testing.T) {
 				{Text: "Ask", Action: "info", Choices: []*character.NPCDialogueChoice{{Text: "Back", Action: "back"}}},
 			}}},
 		},
-	} {
+	}...) {
 		t.Run(tc.name, func(t *testing.T) {
 			character.NPCConfigInstance = &character.NPCConfig{NPCs: map[string]*character.NPCData{"subject": tc.npc}}
 			err := g.validateDialogueRowsAreDrawable()
@@ -2181,13 +2196,25 @@ func TestArenaTagNeedsADuelArenaInTheWorld(t *testing.T) {
 }
 
 // An authored arrival the travel would refuse fails the boot instead of the
-// moment the party takes the lift; the shipped ones pass in both world modes.
-func TestNPCArrivalTilesValidatedAtBoot(t *testing.T) {
+// moment the party takes the lift, and so does a duel NPC on a map with no
+// duel ground, merged regions included; the shipped campaign passes the
+// boot's placement checks in both world modes.
+func TestCampaignPlacementsValidatedAtBoot(t *testing.T) {
 	g := newTestCombatSystemWithConfig(t).game
 	cfg := loadTestConfig(t)
 	t.Chdir("../..")
-	oldTiles, oldNPC := world.GlobalTileManager, character.NPCConfigInstance
-	t.Cleanup(func() { world.GlobalTileManager, character.NPCConfigInstance = oldTiles, oldNPC })
+	oldTiles, oldNPC, oldEcology := world.GlobalTileManager, character.NPCConfigInstance, config.GlobalEcology
+	t.Cleanup(func() {
+		world.GlobalTileManager, character.NPCConfigInstance, config.GlobalEcology = oldTiles, oldNPC, oldEcology
+	})
+	if err := config.LoadEcology("assets/ecology.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := quests.LoadQuestConfig("assets/quests.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.questManager = quests.NewQuestManager(journal)
 	for _, merged := range []bool{false, true} {
 		cfg.World.OpenWorld = merged
 		world.GlobalTileManager = world.NewTileManager(cfg.Graphics.SizeClasses)
@@ -2215,8 +2242,8 @@ func TestNPCArrivalTilesValidatedAtBoot(t *testing.T) {
 			t.Fatal(err)
 		}
 		setTestWorldManager(t, wm)
-		if err := g.validateNPCArrivalTiles(); err != nil {
-			t.Fatalf("merged=%v: shipped arrival tiles rejected: %v", merged, err)
+		if err := g.validateCampaignPlacements(); err != nil {
+			t.Fatalf("merged=%v: shipped placements rejected: %v", merged, err)
 		}
 		shipped := character.NPCConfigInstance
 		for _, tile := range [][2]int{{-1, 3}, {100000, 3}} {
@@ -2228,5 +2255,15 @@ func TestNPCArrivalTilesValidatedAtBoot(t *testing.T) {
 			}
 		}
 		character.NPCConfigInstance = shipped
+		forest := wm.WorldByKey("forest")
+		host := slices.IndexFunc(forest.NPCs, func(n *character.NPC) bool { return npcOnMapRegionWith(wm, n, "forest", cfg.GetTileSize()) })
+		if host < 0 || wm.MapConfigs["forest"].Duel != nil {
+			t.Fatal("fixture: the forest holds no NPC, or authors a duel ground")
+		}
+		at := forest.NPCs[host]
+		forest.NPCs = append(forest.NPCs, &character.NPC{Name: "Duelist", X: at.X, Y: at.Y, DialogueData: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{{Text: "Fight", Action: "start_arena_duel", Tier: "normal"}}}})
+		if err := g.validateCampaignPlacements(); err == nil || !strings.Contains(err.Error(), `map "forest" places duel NPC "Duelist"`) {
+			t.Errorf("merged=%v: a duel NPC in the forest without a duel ground: %v", merged, err)
+		}
 	}
 }

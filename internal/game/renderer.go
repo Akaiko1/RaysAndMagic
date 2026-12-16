@@ -349,6 +349,7 @@ type Renderer struct {
 	relicMaterialTime    [1]float32
 	bubbleShader         *ebiten.Shader
 	rangedFlameShader    *ebiten.Shader
+	wardParticles        WardParticles
 	fireflyShader        *ebiten.Shader
 	weaponMaterialWarmed bool
 	weaponMaterialState  weaponMaterialState
@@ -4361,7 +4362,14 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	frame := mobFrame{sprite: h.sprite, key: s.monster.Key, standee: h.standee,
 		x: h.p0x + h.dx/2, y: h.p0y + h.dy/2, yaw: s.monster.StandeeYaw, left: drawLeftF, top: screenYF,
 		mirror: h.flipped, rr: rr, gg: gg, bb: bb, gleam: r.monsterGleam(s.monster, renderX, renderY)}
+	ward := s.monster.ActiveWard()
+	if ward != nil {
+		r.drawParticles(screen, s, ward.Effect, true)
+	}
 	r.drawMob(screen, s, frame)
+	if ward != nil {
+		r.drawParticles(screen, s, ward.Effect, false)
+	}
 	// The hover cue is a rim: the monster keeps its own colours.
 	if s.monster == r.hover.monster {
 		var flat *hoverHaloFlat
@@ -4560,7 +4568,14 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 
 	distance := Distance(s.npc.X, s.npc.Y, r.game.camera.X, r.game.camera.Y)
 	br := float32(r.calculateBrightnessWithTorchLight(s.npc.X, s.npc.Y, distance))
+	ward := s.npc.ActiveWard()
+	if t.visible && ward != nil {
+		r.drawParticles(screen, s, ward.Effect, true)
+	}
 	flat, cols, drew := r.drawNPCToken(screen, &t, br, false)
+	if drew && ward != nil {
+		r.drawParticles(screen, s, ward.Effect, false)
+	}
 
 	// The hover cue: the glowing rim, on the NPC a click would open.
 	if drew && s.npc == r.hover.npc {

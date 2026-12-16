@@ -5,14 +5,13 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
-	"ugataima/internal/game"
 	"ugataima/internal/storage"
 	"ugataima/internal/strictyaml"
 	"ugataima/internal/world"
@@ -44,8 +43,16 @@ func overlayEntry(data []byte, path []string) (start, end, indent int, found boo
 	parentEnd := len(data)
 	level := 0
 	for depth, key := range path {
-		if node.Kind != yaml.MappingNode || node.Style&yaml.FlowStyle != 0 {
+		if node.Kind != yaml.MappingNode {
 			err = fmt.Errorf("%s is not a mapping", strings.Join(path[:depth], "."))
+			return
+		}
+		if node.Style&yaml.FlowStyle != 0 {
+			name := strings.Join(path[:depth], ".")
+			if depth == 0 {
+				name = "The document"
+			}
+			err = fmt.Errorf("%s is written in flow style ({...}); write it in block style to edit it here", name)
 			return
 		}
 		var k, value *yaml.Node
@@ -98,44 +105,93 @@ func overlayEntry(data []byte, path []string) (start, end, indent int, found boo
 }
 
 // overlayPatch writes value at path, rewriting only what changed (see
-// overlayMergePatch). A nil value removes the entry.
+// overlayMergePatch). A zero value removes the entry, as it does a field.
 func overlayPatch(data []byte, path []string, value any) ([]byte, error) {
-	return overlayMergePatch(data, path, value)
+	return overlayMergePatch(data, path, value, false)
 }
-func overlayEntryUnchanged(before, now []byte, path []string) bool {
-	a, b, _, ok, e := overlayEntry(before, path)
-	if e != nil {
-		return false
+
+// overlayPatchKey is overlayPatch for a path ending at a Go map key: the key
+// stays even when its value is zero; only a nil value removes it.
+func overlayPatchKey(data []byte, path []string, value any) ([]byte, error) {
+	return overlayMergePatch(data, path, value, true)
+}
+
+// overlayEntryUnchanged reports whether the entry at path reads the same in
+// now as in before: the same text, and the same value, since an alias or `<<`
+// reads text outside it. A before the patcher cannot edit (flow style) is an
+// error; a now it cannot read has changed.
+func overlayEntryUnchanged(before, now []byte, path []string) (bool, error) {
+	a, b, _, ok, err := overlayEntry(before, path)
+	if err != nil {
+		return false, err
 	}
-	x, y, _, other, f := overlayEntry(now, path)
-	return f == nil && ok == other && bytes.Equal(before[a:b], now[x:y])
+	x, y, _, other, err := overlayEntry(now, path)
+	if err != nil || ok != other || !bytes.Equal(before[a:b], now[x:y]) {
+		return false, nil
+	}
+	was, present, err := overlayValueAt(before, path)
+	if err != nil {
+		return false, err
+	}
+	is, still, err := overlayValueAt(now, path)
+	return err == nil && present == still && reflect.DeepEqual(was, is), nil
 }
-func (v *viewer) overlayDoc() *overlayDocument {
+
+// overlayDraft is the current map's draft when one is open. Draw reads
+// drafts only through it.
+func (v *viewer) overlayDraft() *overlayDocument {
 	if len(v.maps) == 0 {
 		return nil
+	}
+	return v.overlay.documents[v.maps[v.mapIndex].Key]
+}
+
+// overlayDoc is the current map's draft, opened from the files when there is
+// none. It reads catalogs and files: never call it from Draw.
+// regroundMaps grounds every Maps grid's objects from the loaded catalog, as
+// loading its file would: a stamp an earlier or draft catalog gave never stays
+// as authored ground. Call it whenever that catalog changes.
+func (v *viewer) regroundMaps() {
+	for i := range v.maps {
+		if m := &v.maps[i]; m.Data != nil && m.Config != nil {
+			m.Data.ReloadGround(v.tileManager, m.Config.Biome, world.LoadedNPC)
+		}
+	}
+}
+
+func (v *viewer) overlayDoc() *overlayDocument {
+	if d := v.overlayDraft(); d != nil || len(v.maps) == 0 {
+		return d
 	}
 	if v.overlay.documents == nil {
 		v.overlay.documents = map[string]*overlayDocument{}
 	}
 	m := v.maps[v.mapIndex]
-	if d := v.overlay.documents[m.Key]; d != nil {
-		return d
-	}
+	v.loadOverlayCatalogs()
 	d := &overlayDocument{key: m.Key, state: overlayState{Data: m.Data.Clone(), NPCs: map[string]*character.NPCData{}}}
+	// Each baseline is the bytes its part of the draft was read from: Data
+	// and Config at load, the rest now.
+	d.configBase, d.mapBase = m.ConfigBase, m.DiskBase
 	if m.Config != nil {
 		d.state.RespawnDays = m.Config.RespawnDays
 	}
-	rules, rulesErr := config.ReadBossMechanics(config.BossMechanicsPath)
-	if rulesErr != nil {
-		d.err = rulesErr.Error()
+	var rules *config.BossMechanicsConfig
+	var err error
+	if d.mechanicsBase, err = os.ReadFile(config.BossMechanicsPath); err == nil || os.IsNotExist(err) {
+		rules, err = config.ParseBossMechanics(d.mechanicsBase)
+	}
+	if err != nil {
+		d.err = err.Error()
 	} else {
 		d.state.Mechanics = overlayClone(rules.Maps[m.Key])
 	}
-	d.mechanicsBase, _ = os.ReadFile(config.BossMechanicsPath)
 	if m.Config != nil && m.Config.Adventure != nil {
 		d.state.Adventure = overlayClone(*m.Config.Adventure)
 	}
-	d.npcBase, _ = os.ReadFile(overlayNPCPath)
+	d.npcBase, d.authoredErr = os.ReadFile(overlayNPCPath)
+	if d.authored(); d.authoredErr != nil && d.err == "" {
+		d.err = fmt.Sprintf("npcs.yaml: %v; objects show the loaded definitions and cannot be saved", d.authoredErr)
+	}
 	d.questsBase, _ = os.ReadFile(overlayQuestsPath)
 	d.originalNPCs = map[string]*character.NPCData{}
 	if d.state.Data != nil {
@@ -144,14 +200,9 @@ func (v *viewer) overlayDoc() *overlayDocument {
 				d.originalNPCs[spawn.NPCKey] = overlayClone(n)
 			}
 		}
-	}
-	var err error
-	d.configBase, err = os.ReadFile(overlayConfigPath)
-	if err != nil {
-		d.err = err.Error()
-	}
-	if m.Config != nil {
-		d.mapBase, _ = os.ReadFile(filepath.Join("assets", m.Config.File))
+		// Ground under objects follows the draft's catalog from the start, so a
+		// move or delete clears exactly the stamp the draft shows.
+		v.overlayGround(d, d.state.Data)
 	}
 	d.saved = d.state.clone()
 	v.overlay.documents[m.Key] = d
@@ -163,15 +214,24 @@ type overlayWrite struct {
 	before, after []byte
 }
 
-func overlayPublish(files []overlayWrite, write func(string, []byte, os.FileMode) error) error {
+// overlayStale refuses writes whose files no longer hold the bytes they were
+// planned over (nil: no file, which an empty file is not).
+func overlayStale(files []overlayWrite) error {
 	for _, f := range files {
 		now, err := os.ReadFile(f.path)
-		if err != nil && !(os.IsNotExist(err) && f.before == nil) {
+		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if !bytes.Equal(now, f.before) {
+		if (err == nil) != (f.before != nil) || !bytes.Equal(now, f.before) {
 			return fmt.Errorf("%s changed on disk; reload before saving", f.path)
 		}
+	}
+	return nil
+}
+
+func overlayPublish(files []overlayWrite, write func(string, []byte, os.FileMode) error) error {
+	if err := overlayStale(files); err != nil {
+		return err
 	}
 	for i, f := range files {
 		if err := write(f.path, f.after, 0644); err != nil {
@@ -190,51 +250,105 @@ func overlayPublish(files []overlayWrite, write func(string, []byte, os.FileMode
 			if len(rollback) > 0 {
 				return fmt.Errorf("Save failed: %v; restoring earlier files failed: %s", err, strings.Join(rollback, "; "))
 			}
+			if i == 0 {
+				return fmt.Errorf("Save failed: %w", err)
+			}
 			return fmt.Errorf("Save failed; earlier writes restored: %w", err)
 		}
 	}
 	return nil
 }
+
+// saveOverlay writes what planOverlaySave validated and adopts it.
 func (v *viewer) saveOverlay(d *overlayDocument) error {
-	if err := v.validateOverlay(d); err != nil {
+	plan, err := v.planOverlaySave(d)
+	if err != nil {
 		return err
+	}
+	if err := overlayPublish(plan.files, storage.WriteFileAtomic); err != nil {
+		return err
+	}
+	plan.adopt()
+	return nil
+}
+
+// overlaySave is what saving a draft writes and how the viewer adopts it.
+type overlaySave struct {
+	files []overlayWrite
+	adopt func()
+}
+
+// planOverlaySave judges d as its save would, the game's boot on the files
+// the save leaves included, without writing anything.
+func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
+	if err := v.validateOverlay(d); err != nil {
+		return nil, err
 	}
 	m := &v.maps[v.mapIndex]
 	if m.Key != d.key {
-		return fmt.Errorf("Select the document's map before saving")
+		return nil, fmt.Errorf("Select the document's map before saving")
 	}
-	// The Maps tab can independently edit the same geometry. Never overwrite it.
-	if !overlaySame(m.Data, d.saved.Data) {
-		return fmt.Errorf("Map geometry changed in Maps; reload this overlay first")
+	// The Maps tab can independently edit the same geometry. Never overwrite
+	// it. Files compare, not grids: ground under objects is not stored, and the
+	// draft takes it from its own catalog.
+	inMaps, err := v.mapFileBytes(m, m.Data)
+	if err != nil {
+		return nil, err
 	}
-	mapPath := filepath.Join("assets", m.Config.File)
+	opened, err := v.mapFileBytes(m, d.saved.Data)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(inMaps, opened) {
+		return nil, fmt.Errorf("Map geometry changed in Maps; reload this overlay first")
+	}
+	mapPath := m.Config.Path()
 	mapNow, err := os.ReadFile(mapPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !bytes.Equal(mapNow, d.mapBase) {
-		return fmt.Errorf("Map changed on disk; reload before saving")
+		return nil, fmt.Errorf("Map changed on disk; reload before saving")
+	}
+	// Another draft's save may have changed a definition this one places or
+	// writes since it took it. Decoded definitions include what an entry
+	// inherits through a merge key.
+	npcDisk, err := os.ReadFile(overlayNPCPath)
+	if err != nil {
+		return nil, err
+	}
+	diskNPCs, err := overlayDecodeNPCs(npcDisk)
+	if err != nil {
+		return nil, fmt.Errorf("npcs.yaml: %w", err)
+	}
+	npcChanges := d.npcChanges()
+	checked := d.placedNPCKeys()
+	for key := range npcChanges {
+		checked[key] = struct{}{}
+	}
+	for _, key := range slices.Sorted(maps.Keys(checked)) {
+		if !overlaySame(d.npcOnDisk(key), diskNPCs[key]) {
+			return nil, fmt.Errorf("Object %s changed on disk; reload before saving", key)
+		}
 	}
 	current, err := os.ReadFile(overlayConfigPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	path := []string{"maps", d.key, "adventure"}
-	if !overlayEntryUnchanged(d.configBase, current, path) {
-		return fmt.Errorf("This overlay changed on disk; reload before saving")
+	// The map keeps the settings the draft opened with: only what the draft
+	// writes changes, so the map and the draft stay what the file holds.
+	if same, err := overlayEntryUnchanged(d.configBase, current, []string{"maps", d.key}); err != nil {
+		return nil, fmt.Errorf("%s: %w", overlayConfigPath, err)
+	} else if !same {
+		return nil, fmt.Errorf("This overlay changed on disk; reload before saving")
 	}
-	next, err := overlayPatch(current, path, d.state.Adventure)
+	next, err := overlayPatch(current, []string{"maps", d.key, "adventure"}, d.state.Adventure)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if d.state.RespawnDays != d.saved.RespawnDays {
-		rp := []string{"maps", d.key, "respawn_days"}
-		if !overlayEntryUnchanged(d.configBase, current, rp) {
-			return fmt.Errorf("Map lifetime changed on disk; reload before saving")
-		}
-		next, err = overlayPatch(next, rp, d.state.RespawnDays)
-		if err != nil {
-			return err
+		if next, err = overlayPatch(next, []string{"maps", d.key, "respawn_days"}, d.state.RespawnDays); err != nil {
+			return nil, err
 		}
 	}
 	// A changed boss archetype takes this map's clear reward and the quest
@@ -243,26 +357,31 @@ func (v *viewer) saveOverlay(d *overlayDocument) error {
 	if oldBoss, newBoss := d.bossRename(); oldBoss != "" {
 		anyMonster := func(map[string]any) bool { return true }
 		if next, _, err = overlayRenameBoss(next, []string{"maps", d.key, "clear_encounters"}, anyMonster, "type", oldBoss, newBoss); err != nil {
-			return err
+			return nil, err
 		}
 		if questsNow, err = os.ReadFile(overlayQuestsPath); err != nil {
-			return err
+			return nil, err
 		}
 		questsNext = questsNow
 		var catalog struct {
 			Quests map[string]any `yaml:"quests"`
 		}
 		if err = yaml.Unmarshal(questsNow, &catalog); err != nil {
-			return err
+			return nil, err
 		}
 		onThisMap := func(o map[string]any) bool { return o["map"] == d.key }
 		for _, id := range slices.Sorted(maps.Keys(catalog.Quests)) {
 			var changed bool
 			if questsNext, changed, err = overlayRenameBoss(questsNext, []string{"quests", id}, onThisMap, "requires_boss", oldBoss, newBoss); err != nil {
-				return err
+				return nil, err
 			}
-			if changed && !overlayEntryUnchanged(d.questsBase, questsNow, []string{"quests", id}) {
-				return fmt.Errorf("Quest %s changed on disk; reload before saving", id)
+			if !changed {
+				continue
+			}
+			if same, err := overlayEntryUnchanged(d.questsBase, questsNow, []string{"quests", id}); err != nil {
+				return nil, fmt.Errorf("%s: %w", overlayQuestsPath, err)
+			} else if !same {
+				return nil, fmt.Errorf("Quest %s changed on disk; reload before saving", id)
 			}
 		}
 		if bytes.Equal(questsNext, questsNow) {
@@ -272,49 +391,26 @@ func (v *viewer) saveOverlay(d *overlayDocument) error {
 	// Validate the actual merged document, including references from other maps.
 	var cfg config.MapConfigs
 	if err = strictyaml.Decode(next, &cfg); err != nil {
-		return err
+		return nil, err
 	}
 	if err = cfg.ValidateAdventures(); err != nil {
-		return err
+		return nil, err
 	}
 	files := []overlayWrite{{overlayConfigPath, current, next}}
 	if questsNext != nil {
 		files = append(files, overlayWrite{overlayQuestsPath, questsNow, questsNext})
 	}
 	var mechanicsNext []byte
-	if !overlaySame(d.state.Mechanics, d.saved.Mechanics) {
-		w, e := overlayMechanicsWrite(d, &cfg)
-		if e != nil {
-			return e
-		}
-		files = append(files, w)
+	if w, e := overlayMechanicsWrite(d, &cfg); e != nil {
+		return nil, e
+	} else if w != nil {
+		files = append(files, *w)
 		mechanicsNext = w.after
 	}
 	npcNow, npcNext := []byte(nil), []byte(nil)
 	var merged character.NPCConfig
-	npcChanges := map[string]*character.NPCData{}
-	for key := range d.state.NPCs {
-		npcChanges[key] = d.state.NPCs[key]
-	}
-	for key := range d.saved.NPCs {
-		if _, ok := npcChanges[key]; !ok {
-			npcChanges[key] = d.originalNPCs[key]
-		}
-	}
-	for key, next := range npcChanges {
-		previous, savedOverride := d.saved.NPCs[key]
-		if !savedOverride {
-			previous = d.originalNPCs[key]
-		}
-		if overlaySame(previous, next) {
-			delete(npcChanges, key)
-		}
-	}
 	if len(npcChanges) > 0 {
-		npcNow, err = os.ReadFile(overlayNPCPath)
-		if err != nil {
-			return err
-		}
+		npcNow = npcDisk
 		npcNext = npcNow
 		keys := make([]string, 0, len(npcChanges))
 		for key := range npcChanges {
@@ -323,98 +419,95 @@ func (v *viewer) saveOverlay(d *overlayDocument) error {
 		sort.Strings(keys)
 		for _, key := range keys {
 			p := []string{"npcs", key}
-			if !overlayEntryUnchanged(d.npcBase, npcNow, p) {
-				return fmt.Errorf("Switch %s changed on disk; reload before saving", key)
-			}
 			// A nil definition removes the entry; shared anchors move to their next user.
 			npcNext, err = overlayPatch(npcNext, p, npcChanges[key])
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
+		// validateBoot judges the merged catalog as a game start does.
 		if err = strictyaml.Decode(npcNext, &merged); err != nil {
-			return fmt.Errorf("Merged NPC catalog: %w", err)
-		}
-		if err = game.ValidateEditorNPCs(merged.NPCs, v.cfg.Graphics.SizeClasses); err != nil {
-			return fmt.Errorf("Merged NPC catalog: %w", err)
-		}
-		configs := map[string]*config.MapConfig{}
-		for k := range cfg.Maps {
-			m := cfg.Maps[k]
-			configs[k] = &m
-		}
-		if err = game.ValidateRewardChestIDs(merged.NPCs, configs); err != nil {
-			return err
+			return nil, fmt.Errorf("Merged NPC catalog: %w", err)
 		}
 		files = append(files, overlayWrite{overlayNPCPath, npcNow, npcNext})
 	}
-	var mapNext []byte
-	if !overlaySame(d.state.Data, d.saved.Data) {
-
-		draft := *m
-		draft.Data = d.state.Data.Clone()
-		// Encode NPC placeholders without letting letterless ground overwrite them.
-		// Placement-specific ground travels in the NPC definition token.
-		for _, n := range draft.Data.NPCSpawns {
-			draft.Data.Tiles[n.Y][n.X] = world.TileEmpty
-		}
-		lines, encodeErr := encodeMapLines(&draft, v.tileManager)
-		if encodeErr != nil {
-			return encodeErr
-		}
-		eol := m.EOL
-		if eol == "" {
-			eol = "\n"
-		}
-		mapNext = []byte(strings.Join(append(slicesCopy(m.Header), lines...), eol) + eol)
-		files = append(files, overlayWrite{mapPath, mapNow, mapNext})
+	// The file gets the grid the draft shows whenever they differ, including
+	// Maps edits the draft opened over: validation judged that grid.
+	mapNext, err := v.mapFileBytes(m, d.state.Data)
+	if err != nil {
+		return nil, err
 	}
-	if err = overlayPublish(files, storage.WriteFileAtomic); err != nil {
-		return err
+	if bytes.Equal(mapNext, mapNow) {
+		mapNext = nil
+	} else if dst, err := saveTarget(mapPath); err != nil {
+		return nil, err
+	} else if owners, err := v.mapOwners(mapPath, dst, cfg.Maps); err != nil {
+		return nil, err
+	} else if err = ownedBy(mapPath, d.key, owners); err != nil {
+		return nil, err
+	} else {
+		files = append(files, overlayWrite{dst, mapNow, mapNext}) // as judged
 	}
-	d.configBase = next
+	if err := v.validateBoot(files); err != nil {
+		return nil, err
+	}
+	// The runtime catalog holds definitions as the loader processes them; the
+	// draft keeps them as written.
+	var processed character.NPCConfig
 	if npcNext != nil {
-		d.npcBase = npcNext
-		d.authoredNPCs = nil
-	}
-	if mapNext != nil {
-		d.mapBase = mapNext
-	}
-	if mechanicsNext != nil {
-		d.mechanicsBase = mechanicsNext
-		var rules config.BossMechanicsConfig
-		if err := strictyaml.Decode(mechanicsNext, &rules); err == nil {
-			config.GlobalBossMechanics = &rules
+		if err = strictyaml.Decode(npcNext, &processed); err == nil {
+			err = character.ValidateNPCDefinitions(processed.NPCs)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("Merged NPC catalog: %w", err)
 		}
 	}
-	if questsNext != nil {
-		d.questsBase = questsNext
-		v.setEditorQuestDefs(nil)
-	}
-	m.Config.RespawnDays = d.state.RespawnDays
-	m.Config.Adventure = overlayClone(&d.state.Adventure)
-	if overlayZero(d.state.Adventure) {
-		m.Config.Adventure = nil
-	}
-	m.Config.ClearEncounters = cfg.Maps[d.key].ClearEncounters
-	m.Data = d.state.Data.Clone()
-	if character.NPCConfigInstance != nil {
-		// The runtime catalog holds loader-processed definitions; the merged
-		// catalog was processed by the same validation before the write.
-		for key, n := range npcChanges {
-			if n == nil {
-				delete(character.NPCConfigInstance.NPCs, key)
-			} else {
-				character.NPCConfigInstance.NPCs[key] = merged.NPCs[key]
+	return &overlaySave{files: files, adopt: func() {
+		d.configBase = next
+		if npcNext != nil {
+			d.npcBase = npcNext
+			d.authoredNPCs, d.authoredErr = nil, nil
+			if d.writtenNPCs == nil {
+				d.writtenNPCs = map[string]*character.NPCData{}
+			}
+			for key := range npcChanges {
+				d.writtenNPCs[key] = merged.NPCs[key]
 			}
 		}
-	}
-	rebuildMapFloors(m, v.tileManager)
-	d.state.Data = m.Data.Clone()
-	d.saved = d.state.clone()
-	d.status = "Saved scene, objects and boss mechanics."
-	d.err = ""
-	v.refreshLegend()
-	return nil
+		if mapNext != nil {
+			d.mapBase = mapNext
+		}
+		m.DiskBase, m.ConfigBase = d.mapBase, next
+		if mechanicsNext != nil {
+			d.mechanicsBase = mechanicsNext
+			if rules, err := config.ParseBossMechanics(mechanicsNext); err == nil {
+				config.GlobalBossMechanics = rules
+			}
+		}
+		if questsNext != nil {
+			d.questsBase = questsNext
+			v.loadOverlayCatalogs()
+		}
+		m.Config.RespawnDays = d.state.RespawnDays
+		m.Config.Adventure = overlayClone(&d.state.Adventure)
+		if overlayZero(d.state.Adventure) {
+			m.Config.Adventure = nil
+		}
+		m.Config.ClearEncounters = cfg.Maps[d.key].ClearEncounters
+		m.Data = d.state.Data.Clone()
+		if character.NPCConfigInstance != nil {
+			for key, n := range npcChanges {
+				if n == nil {
+					delete(character.NPCConfigInstance.NPCs, key)
+				} else {
+					character.NPCConfigInstance.NPCs[key] = processed.NPCs[key]
+				}
+			}
+		}
+		v.regroundMaps()
+		d.saved = d.state.clone()
+		d.status = "Saved scene, objects and boss mechanics."
+		d.err = ""
+		v.refreshLegend()
+	}}, nil
 }
-func slicesCopy[T any](s []T) []T { return append([]T(nil), s...) }

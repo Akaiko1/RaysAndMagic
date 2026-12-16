@@ -18,7 +18,8 @@
 # tight at its map's design anchor - the '+' start tile / tavern - and the
 # highlands->cliffs opening sits on the old violet teleporter wall.
 #
-# Current layout (unified grid 240x220, every corridor a straight 2 tiles):
+# Layout as shipped (unified grid 240x220, every corridor a straight 2 tiles;
+# an F9 save moves the placements below, not this note):
 #   mainland (y 0..97): dragon_cliffs (17,0, rot270 - its village west gate
 #     turns down to meet the highlands teleporter wall), highlands (0,47,
 #     rot270 - its south wall, 8 tiles from the '+', turns to face the forest;

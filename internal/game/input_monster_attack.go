@@ -26,6 +26,13 @@ func (ih *InputHandler) beginMouseAttack(target *monster.Monster3D) {
 	if ih.mouseAttackBlocked {
 		return
 	}
+	if target.ActiveWard() != nil {
+		ih.blockMouseAttackUntilRelease()
+		if ih.game.combat != nil {
+			ih.game.combat.absorbIfSealed(target)
+		}
+		return
+	}
 	ih.mouseAttackTarget = target
 	ih.mouseAttackWorld = ih.game.world
 	ih.mouseAttackTurnBased = ih.game.turnBasedMode
@@ -97,7 +104,7 @@ func (ih *InputHandler) focusedMouseAttackTarget() *monster.Monster3D {
 }
 
 func (g *MMGame) monsterPointerPresent(target *monster.Monster3D) bool {
-	if !pointerAttackable(target) || g.world == nil {
+	if !pointerSelectable(target) || g.world == nil {
 		return false
 	}
 	for _, live := range g.world.Monsters {
@@ -119,11 +126,16 @@ func (g *MMGame) monsterPointerInSight(target *monster.Monster3D) bool {
 	return g.combat.attackLineClear(pose.x, pose.y, target.X, target.Y)
 }
 
-// pointerAttackable follows the ally categories: summons are never party
+// pointerSelectable follows the ally categories: summons are never party
 // targets and Charm keeps a monster friendly, while bound former enemies (Bind
 // Undead, dark-elf binding), passive monsters and wildlife stay hittable.
-func pointerAttackable(m *monster.Monster3D) bool {
+func pointerSelectable(m *monster.Monster3D) bool {
 	return m != nil && m.IsAlive() && !isPurePartySummon(m) && !m.Pacified
+}
+
+// The Field Guide and Identify can still inspect a warded guardian.
+func pointerAttackable(m *monster.Monster3D) bool {
+	return pointerSelectable(m) && m.ActiveWard() == nil
 }
 
 // partyFoe: m is a monster the party may attack and not one of its allies.

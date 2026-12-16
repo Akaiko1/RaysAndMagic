@@ -11,6 +11,10 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"maps"
+	"os"
+	"reflect"
+	"slices"
 	"sort"
 	"ugataima/internal/graphics"
 
@@ -22,7 +26,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
-	"gopkg.in/yaml.v3"
 )
 
 const openWorldConfigPath = "assets/open_world.yaml"
@@ -30,11 +33,13 @@ const openWorldConfigPath = "assets/open_world.yaml"
 type openWorldPage struct {
 	loaded  bool
 	err     string // stitch/load error (red)
+	fileErr string // the last save or reload the page refused
 	status  string // last action feedback (green)
 	unsaved bool
 
 	preview *ebiten.Image           // 1 px per tile, from the last good stitch
 	regions []world.OpenWorldRegion // from the last good stitch
+	dims    map[string][2]int       // local map sizes, as their files last read
 	gridW   int
 	gridH   int
 
@@ -49,14 +54,31 @@ type openWorldPage struct {
 
 var owPage openWorldPage
 
-// owMapDims returns a placement's LOCAL map size from the loaded maps.
+// owMapDims returns a placement's LOCAL map size: as its file last read
+// (owRecordDims), else as the Maps page loaded it.
 func (v *viewer) owMapDims(key string) (int, int, bool) {
-	for _, m := range v.maps {
-		if m.Key == key && m.Data != nil {
-			return m.Data.Width, m.Data.Height, true
-		}
+	if d, ok := owPage.dims[key]; ok {
+		return d[0], d[1], true
+	}
+	if m := v.loadedMap(key); m != nil && m.Data != nil {
+		return m.Data.Width, m.Data.Height, true
 	}
 	return 0, 0, false
+}
+
+// owLoad adopts open_world.yaml as on disk: the layout the page edits and the
+// bytes a save may replace. A file that does not read or parse changes nothing.
+func (v *viewer) owLoad() error {
+	raw, err := os.ReadFile(openWorldConfigPath)
+	if err != nil {
+		return err
+	}
+	owc, err := config.ParseOpenWorldConfig(raw)
+	if err != nil {
+		return fmt.Errorf("%s: %w", openWorldConfigPath, err)
+	}
+	v.owc, v.owBase = owc, raw
+	return nil
 }
 
 // owPlacedRect returns a placement's footprint in unified tiles (respecting
@@ -81,8 +103,9 @@ func (v *viewer) owPlacedRect(key string) (x, y, w, h int, ok bool) {
 	return p.X, p.Y, lw, lh, true
 }
 
-// owRebuild runs the real stitcher on a throwaway world manager and refreshes
-// the preview. Errors land in owPage.err exactly as they would at game boot.
+// owRebuild boots the edited layout as a save judges its unified world
+// (bootCampaign, the other files as on disk) and refreshes the preview from
+// what stitched. Errors land in owPage.err as that save would report them.
 func (v *viewer) owRebuild() {
 	owPage.dirty = false
 	owPage.preview = nil
@@ -92,21 +115,18 @@ func (v *viewer) owRebuild() {
 		owPage.err = "no " + openWorldConfigPath
 		return
 	}
-	wm := world.NewWorldManager(v.cfg)
-	if err := wm.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
+	v.owRecordDims()
+	wm, err := v.bootCampaign(os.ReadFile, v.owc)
+	if err != nil {
 		owPage.err = err.Error()
-		return
 	}
-	wm.SetOpenWorldConfig(v.owc)
-	if err := wm.LoadAllMaps(); err != nil {
-		owPage.err = err.Error()
+	if wm == nil || wm.OpenWorld == nil {
+		if owPage.err == "" {
+			owPage.err = "stitcher produced no world"
+		}
 		return
 	}
 	ow := wm.OpenWorld
-	if ow == nil {
-		owPage.err = "stitcher produced no world"
-		return
-	}
 	owPage.gridW, owPage.gridH = ow.Width, ow.Height
 	owPage.regions = append([]world.OpenWorldRegion(nil), wm.OpenWorldRegions...)
 
@@ -125,6 +145,21 @@ func (v *viewer) owRebuild() {
 		}
 	}
 	owPage.preview = ebiten.NewImageFromImage(img)
+}
+
+// owRecordDims notes each placed map's size as its file on disk reads now (by
+// content, as the stitch reads it), so a placement stays framed and draggable
+// when the stitch fails; a file that does not load keeps its last size.
+func (v *viewer) owRecordDims() {
+	v.refreshSavedGrids(true)
+	if owPage.dims == nil {
+		owPage.dims = map[string][2]int{}
+	}
+	for key := range v.owc.Placements {
+		if g, _ := v.savedGrid(key); g != nil {
+			owPage.dims[key] = [2]int{g.Width, g.Height}
+		}
+	}
 }
 
 // owViewport is the preview's on-screen placement: fit-to-panel scale (>=2 px
@@ -167,13 +202,15 @@ func (v *viewer) updateOpenWorldPage() {
 	if !owPage.loaded {
 		owPage.loaded = true
 		if v.owc == nil {
-			if owc, err := config.LoadOpenWorldConfig(openWorldConfigPath); err == nil {
-				v.owc = owc
-			} else {
+			if err := v.owLoad(); err != nil {
 				owPage.err = err.Error()
 			}
 		}
 		owPage.dirty = true
+	}
+	if !owPage.dragging && inpututil.IsKeyJustPressed(ebiten.KeyL) {
+		v.owRequestReload()
+		return // nothing else acts while the question may be open
 	}
 	if v.owc == nil {
 		return
@@ -205,27 +242,10 @@ func (v *viewer) updateOpenWorldPage() {
 			owPage.dragMX, owPage.dragMY = mx, my
 		}
 	}
-	if owPage.dragging {
-		p := owPage.dragOrig
-		p.X += int(float64(mx-owPage.dragMX) / scale)
-		p.Y += int(float64(my-owPage.dragMY) / scale)
-		if p.X < 0 {
-			p.X = 0
-		}
-		if p.Y < 0 {
-			p.Y = 0
-		}
-		if v.owc.Placements[owPage.dragKey] != p {
-			v.owc.Placements[owPage.dragKey] = p
-			owPage.unsaved = true
-			owPage.status = ""
-		}
-		if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
-			owPage.dragging = false
-			owPage.dirty = true
-		}
+	if owPage.dragging && v.owDrag(mx, my, scale, ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)) {
 		return
 	}
+	// A drag released this frame is done, and the keys below act on it.
 
 	// Keyboard editing of the selected placement.
 	if owPage.selected != "" {
@@ -253,19 +273,70 @@ func (v *viewer) updateOpenWorldPage() {
 				v.owc.Placements[owPage.selected] = p
 				owPage.dirty = true
 				owPage.unsaved = true
-				owPage.status = ""
+				owPage.status, owPage.fileErr = "", ""
 			}
 		}
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
 		if err := v.owSave(); err != nil {
-			owPage.err = "save: " + err.Error()
+			owPage.fileErr, owPage.status = "save refused: "+err.Error(), ""
 		} else {
-			owPage.unsaved = false
+			owPage.unsaved, owPage.fileErr = false, ""
 			owPage.status = "saved " + openWorldConfigPath
 		}
 	}
+}
+
+// owRequestReload adopts open_world.yaml as on disk, asking first when the
+// page holds unsaved edits.
+func (v *viewer) owRequestReload() {
+	reload := func() {
+		if err := v.owLoad(); err != nil {
+			owPage.fileErr, owPage.status = "reload failed: "+err.Error(), ""
+			return
+		}
+		// Map sizes are the maps', not the layout's: they stay.
+		owPage = openWorldPage{loaded: true, dirty: true, status: "reloaded " + openWorldConfigPath, dims: owPage.dims}
+	}
+	if owPage.unsaved {
+		v.overlayConfirm("Reload the open-world layout?", "Unsaved layout edits on this page will be discarded.", reload)
+		return
+	}
+	reload()
+}
+
+// owDrag moves the dragged placement with the pointer at mx,my (scale px per
+// tile) and ends the drag once the button is up; the layout counts as edited
+// only when the drag ends off where it began. It reports whether the drag goes on.
+func (v *viewer) owDrag(mx, my int, scale float64, held bool) bool {
+	p := owPage.dragOrig
+	p.X = max(0, p.X+int(float64(mx-owPage.dragMX)/scale))
+	p.Y = max(0, p.Y+int(float64(my-owPage.dragMY)/scale))
+	v.owc.Placements[owPage.dragKey] = p
+	if held {
+		return true
+	}
+	owPage.dragging = false
+	owPage.dirty = true
+	if p != owPage.dragOrig {
+		owPage.unsaved = true
+		owPage.status, owPage.fileErr = "", ""
+	}
+	return false
+}
+
+// owCancelDrag puts a dragged placement back where the drag began: its
+// release lands on another page.
+func (v *viewer) owCancelDrag() {
+	if !owPage.dragging {
+		return
+	}
+	if v.owc != nil {
+		v.owc.Placements[owPage.dragKey] = owPage.dragOrig
+	}
+	owPage.dragging = false
+	owPage.dirty = true
 }
 
 // nextInCycle advances a value through cycle (values outside it restart at
@@ -282,12 +353,16 @@ func nextInCycle(cur string, cycle []string) string {
 	return cycle[1]
 }
 
-// owSave normalizes placements (shift so the layout starts at 0,0) and writes
-// the config back. Comments in the file are replaced by a generated header -
-// the editor is the authoring tool for this file.
+// owSave writes the edited layout, shifted so it starts at 0,0, into the file
+// the page loaded: only the placements that changed are rewritten
+// (overlayPatchKey; one reusing their YAML anchor gets its own copy), every
+// other byte and comment stays. It writes once the game's boot checks pass on
+// it (validateBoot) and only over that file. A refused save changes nothing.
 func (v *viewer) owSave() error {
+	next := *v.owc
+	next.Placements = maps.Clone(v.owc.Placements)
 	minX, minY := -1, -1
-	for _, p := range v.owc.Placements {
+	for _, p := range next.Placements {
 		if minX < 0 || p.X < minX {
 			minX = p.X
 		}
@@ -296,24 +371,43 @@ func (v *viewer) owSave() error {
 		}
 	}
 	if minX > 0 || minY > 0 {
-		for key, p := range v.owc.Placements {
+		for key, p := range next.Placements {
 			p.X -= minX
 			p.Y -= minY
-			v.owc.Placements[key] = p
+			next.Placements[key] = p
 		}
-		owPage.dirty = true
 	}
-	body, err := yaml.Marshal(v.owc)
+	loaded, err := config.ParseOpenWorldConfig(v.owBase)
 	if err != nil {
+		return fmt.Errorf("%s: %w", openWorldConfigPath, err)
+	}
+	raw := v.owBase
+	for _, key := range slices.Sorted(maps.Keys(next.Placements)) {
+		if p, ok := loaded.Placements[key]; ok && p == next.Placements[key] {
+			continue
+		}
+		if raw, err = overlayPatchKey(raw, []string{"placements", key}, next.Placements[key]); err != nil {
+			return fmt.Errorf("%s: placement %s: %w", openWorldConfigPath, key, err)
+		}
+	}
+	// The page edits placements only: the file must read back as the layout.
+	got, err := config.ParseOpenWorldConfig(raw)
+	if err != nil {
+		return fmt.Errorf("%s: the patched file does not parse: %w", openWorldConfigPath, err)
+	}
+	if !reflect.DeepEqual(got, &next) {
+		return fmt.Errorf("%s: the patched file does not read back as the edited layout", openWorldConfigPath)
+	}
+	write := []overlayWrite{{openWorldConfigPath, v.owBase, raw}}
+	if err := v.validateBoot(write); err != nil {
 		return err
 	}
-	header := "# Open-world stitching rules (see CLAUDE.md \"Unified Open World\").\n" +
-		"# Edited by the map editor's Open World tab (F9): drag maps, R rotates,\n" +
-		"# M mirrors, S saves. Placements are unified tile offsets with optional\n" +
-		"# orient; connections are authored in each map's own LOCAL edge/at terms\n" +
-		"# and carve straight 2-tile passes when placed edges align (auto-routed\n" +
-		"# L/Z canyons otherwise). removals strip split-world travel devices.\n"
-	return storage.WriteFileAtomic(openWorldConfigPath, append([]byte(header), body...), 0o644)
+	if err := overlayPublish(write, storage.WriteFileAtomic); err != nil {
+		return err
+	}
+	v.owc, v.owBase = &next, write[0].after
+	owPage.dirty = true // stitch what was judged, on the maps as now
+	return nil
 }
 
 func (v *viewer) drawOpenWorldPage(screen *ebiten.Image) {
@@ -322,7 +416,8 @@ func (v *viewer) drawOpenWorldPage(screen *ebiten.Image) {
 	drawRectBorder(screen, panelX, panelY, panelW, panelH, 2, color.RGBA{70, 70, 90, 255})
 
 	if v.owc == nil {
-		game.DrawPlainText(screen, "no open_world.yaml: "+owPage.err, panelX+12, panelY+12)
+		game.DrawPlainText(screen, "no open_world.yaml: "+owPage.err+" (L reloads it)", panelX+12, panelY+12)
+		game.DrawPlainText(screen, owPage.fileErr, panelX+12, panelY+30)
 		return
 	}
 
@@ -408,6 +503,7 @@ func (v *viewer) drawOpenWorldSidebar(screen *ebiten.Image, x int) {
 	line("arrows: nudge 1 tile")
 	line("R: rotate  M: mirror")
 	line("S: save open_world.yaml")
+	line("L: reload it from disk")
 	line("")
 	if owPage.selected != "" {
 		p := v.owc.Placements[owPage.selected]
@@ -422,11 +518,14 @@ func (v *viewer) drawOpenWorldSidebar(screen *ebiten.Image, x int) {
 	}
 	line("")
 	if owPage.err != "" {
-		line("STITCH ERROR: " + owPage.err)
+		line("LAYOUT ERROR: " + owPage.err)
 	} else if owPage.dirty || owPage.dragging {
 		line("editing... (stitch on release)")
 	} else {
 		line("stitch OK")
+	}
+	if owPage.fileErr != "" {
+		line(owPage.fileErr)
 	}
 	if owPage.unsaved {
 		line("UNSAVED CHANGES (S to save)")

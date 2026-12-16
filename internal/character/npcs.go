@@ -1,8 +1,20 @@
 package character
 
-import "ugataima/internal/items"
+import (
+	"ugataima/internal/config"
+	"ugataima/internal/items"
+)
+
+// ActiveWard is derived from the same one-shot flag as the reward and save.
+func (npc *NPC) ActiveWard() *config.ObjectWard {
+	if npc == nil || npc.Visited {
+		return nil
+	}
+	return npc.Ward
+}
 
 type NPC struct {
+	Ward         *config.ObjectWard
 	HarvestOwner string
 	HarvestItem  string
 	FreeGoods    bool

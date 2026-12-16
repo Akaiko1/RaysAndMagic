@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"maps"
 	"math/rand"
 	"strconv"
 	"strings"
@@ -65,6 +66,7 @@ type TeleporterLocation struct {
 }
 
 type World3D struct {
+	guardianSources    map[guardianKey]*character.NPC
 	adventure          *config.AdventureConfig
 	Width              int
 	Height             int
@@ -555,7 +557,7 @@ func (w *World3D) loadNPCsFromMapData(npcSpawns []NPCSpawn) {
 		// invisible gate NPC, water under a lake chest). The placement's own
 		// [npc:key@tile] override wins over the NPC definition's ground_tile -
 		// specific over general.
-		groundTile := spawn.groundTileKey()
+		groundTile := spawn.GroundTileKey(LoadedNPC)
 		if groundTile != "" && GlobalTileManager != nil &&
 			spawn.Y >= 0 && spawn.Y < len(w.Tiles) && spawn.X >= 0 && spawn.X < len(w.Tiles[spawn.Y]) {
 			if tileType, ok := GlobalTileManager.GetTileTypeFromKey(groundTile); ok {
@@ -580,11 +582,11 @@ func tileCenterFromTile(tileX, tileY int, tileSize float64) (float64, float64) {
 func (w *World3D) loadMonstersFromMapData(monsterSpawns []MonsterSpawn, homeMap string) {
 	w.MonsterSpawns = monsterSpawns
 	w.spawnHomeMap = homeMap
+	if w.InitialMonsterKeys == nil {
+		w.InitialMonsterKeys = make(map[string]struct{})
+	}
+	maps.Copy(w.InitialMonsterKeys, MonsterKinds(monsterSpawns))
 	for _, spawn := range monsterSpawns {
-		if w.InitialMonsterKeys == nil {
-			w.InitialMonsterKeys = make(map[string]struct{})
-		}
-		w.InitialMonsterKeys[spawn.MonsterKey] = struct{}{}
 		// Convert tile coordinates to world coordinates (spawn at tile center)
 		worldX, worldY := tileCenterFromTile(spawn.X, spawn.Y, w.config.GetTileSize())
 
@@ -612,6 +614,7 @@ func (w *World3D) RespawnAuthoredMonsters() {
 		worldX, worldY := tileCenterFromTile(spawn.X, spawn.Y, w.config.GetTileSize())
 		m := monster.NewMonster3DFromConfig(worldX, worldY, spawn.MonsterKey, w.config)
 		m.HomeMap = w.spawnHomeMap
+		w.BindGuardian(m)
 		w.Monsters = append(w.Monsters, m)
 	}
 }

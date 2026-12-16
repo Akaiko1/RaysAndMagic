@@ -99,7 +99,7 @@ func (cs *CombatSystem) topplePropsInRadius(cx, cy, radius, chance float64) {
 			if rand.Float64() >= chance {
 				continue
 			}
-			floor, ok := world.GlobalTileManager.GetTileTypeFromLetterForBiome(".", g.biomeAtTile(tx, ty))
+			floor, ok := world.GlobalTileManager.BiomeFloor(g.biomeAtTile(tx, ty))
 			if !ok {
 				continue
 			}

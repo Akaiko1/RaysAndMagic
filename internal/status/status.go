@@ -71,24 +71,29 @@ func DualRate(frames, turns int) int {
 	return mathutil.CeilDiv(frames, turns)
 }
 
-// TickFrameRated advances the RT clock one frame and clamps the TB clock to
-// the equivalent remainder. Expiry clears everything, as with TickFrame.
+// TickFrameRated advances the RT clock one frame (TickFramesRated).
 func TickFrameRated(frames, turns, rate *int) (expired bool) {
-	if *frames <= 0 {
+	return TickFramesRated(frames, turns, rate, 1)
+}
+
+// TickFramesRated advances the RT clock n frames, exactly as n single frames:
+// the rate is recovered from the pair before the first, and the TB clock
+// clamps to the equivalent remainder. Expiry clears everything, as with
+// TickFrame.
+func TickFramesRated(frames, turns, rate *int, n int) (expired bool) {
+	if n <= 0 || *frames <= 0 {
 		return false
 	}
 	if *rate <= 0 {
 		*rate = DualRate(*frames, *turns)
 	}
-	*frames--
+	*frames -= n
 	if *frames <= 0 {
 		*frames, *turns, *rate = 0, 0, 0
 		return true
 	}
 	if *rate > 0 {
-		if t := mathutil.CeilDiv(*frames, *rate); t < *turns {
-			*turns = t
-		}
+		*turns = min(*turns, mathutil.CeilDiv(*frames, *rate))
 	}
 	return false
 }
@@ -215,6 +220,11 @@ func FromSeconds(seconds float64, tps int) DualClock {
 
 // TickFrame spends one RT frame (TickFrameRated).
 func (c *DualClock) TickFrame() (expired bool) { return TickFrameRated(&c.Frames, &c.Turns, &c.Rate) }
+
+// TickFrames spends n RT frames at once (TickFramesRated).
+func (c *DualClock) TickFrames(n int) (expired bool) {
+	return TickFramesRated(&c.Frames, &c.Turns, &c.Rate, n)
+}
 
 // TickTurn spends one TB turn (TickTurnRated).
 func (c *DualClock) TickTurn() (expired bool) { return TickTurnRated(&c.Turns, &c.Frames, &c.Rate) }

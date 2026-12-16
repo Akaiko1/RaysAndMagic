@@ -69,17 +69,12 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 			}
 			w.Monsters = make([]*monster.Monster3D, 0, len(monsters))
 			for _, ms := range monsters {
-				key := monster.MonsterConfig.CanonicalKey(ms.Key)
-				if key == "" {
-					key = findMonsterKeyByName(ms.Name)
-				}
-				if key == "" {
+				key, err := savedMonsterKey(ms)
+				if err != nil {
+					fmt.Printf("[Load] dropping saved monster %q: %v\n", key, err)
 					continue
 				}
-				// A monster removed or renamed in monsters.yaml since the save was
-				// written cannot be rebuilt; drop it rather than fail the load.
-				if _, err := monster.MonsterConfig.GetMonsterByKey(key); err != nil {
-					fmt.Printf("[Load] dropping saved monster %q: %v\n", key, err)
+				if key == "" {
 					continue
 				}
 				x, y := ms.X, ms.Y
@@ -509,6 +504,25 @@ func (g *MMGame) migrateLegacyPyramidSanctumEncounter(w *world.World3D) *monster
 		return legacy
 	}
 	return nil
+}
+
+// savedMonsterKey is the monster key a saved record restores as: its key
+// (legacy keys followed), or by name when it was saved without one. "" for a
+// record with nothing to resolve. A key monsters.yaml no longer has (removed
+// since the save was written) returns with an error: the record cannot be
+// rebuilt and is dropped rather than failing the load.
+func savedMonsterKey(ms MonsterSave) (string, error) {
+	key := monster.MonsterConfig.CanonicalKey(ms.Key)
+	if key == "" {
+		key = findMonsterKeyByName(ms.Name)
+	}
+	if key == "" {
+		return "", nil
+	}
+	if _, err := monster.MonsterConfig.GetMonsterByKey(key); err != nil {
+		return key, err
+	}
+	return key, nil
 }
 
 func findMonsterKeyByName(name string) string {

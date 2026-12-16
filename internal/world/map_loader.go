@@ -2,8 +2,10 @@ package world
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"ugataima/internal/monster"
 )
@@ -92,6 +94,12 @@ type SpecialTileSpawn struct {
 	TileType TileType3D
 }
 
+// IsMapCommentLine: a .map line that starts with '#' is a comment wherever it
+// stands, so no grid row may start with a '#' tile.
+func IsMapCommentLine(line string) bool {
+	return strings.HasPrefix(line, "#")
+}
+
 // MapData contains the loaded map information
 type MapData struct {
 	Width             int
@@ -106,6 +114,20 @@ type MapData struct {
 	StartY            int
 }
 
+// MonsterKinds is the set of monster kinds spawns place.
+func MonsterKinds(spawns []MonsterSpawn) map[string]struct{} {
+	out := make(map[string]struct{}, len(spawns))
+	for _, s := range spawns {
+		out[s.MonsterKey] = struct{}{}
+	}
+	return out
+}
+
+// HasMonsterSpawn reports whether the map places at least one monster of key.
+func (d *MapData) HasMonsterSpawn(key string) bool {
+	return slices.ContainsFunc(d.MonsterSpawns, func(s MonsterSpawn) bool { return s.MonsterKey == key })
+}
+
 // NewMapLoaderWithBiome creates a new map loader for a specific biome
 func NewMapLoaderWithBiome(config interface{}, biome string) *MapLoader {
 	return &MapLoader{
@@ -116,25 +138,39 @@ func NewMapLoaderWithBiome(config interface{}, biome string) *MapLoader {
 
 // LoadMap loads a map from the specified file path
 func (ml *MapLoader) LoadMap(mapPath string) (*MapData, error) {
-	// Try to open the file
-	file, err := os.Open(mapPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open map file %s: %w", mapPath, err)
-	}
-	defer file.Close()
+	_, md, err := ml.ReadMap(mapPath, LoadedNPC)
+	return md, err
+}
 
+// ReadMap loads a map and returns the bytes it was built from.
+func (ml *MapLoader) ReadMap(mapPath string, npc NPCLookup) ([]byte, *MapData, error) {
+	return ml.readMap(os.ReadFile, mapPath, npc)
+}
+
+func (ml *MapLoader) readMap(read func(string) ([]byte, error), mapPath string, npc NPCLookup) ([]byte, *MapData, error) {
+	raw, err := read(mapPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to open map file %s: %w", mapPath, err)
+	}
+	md, err := ml.ParseMap(mapPath, raw, npc)
+	return raw, md, err
+}
+
+// ParseMap builds the map file mapPath held as raw, with the ground under each
+// object taken from npc's definitions.
+func (ml *MapLoader) ParseMap(mapPath string, raw []byte, npc NPCLookup) (*MapData, error) {
 	var lines []string
 	var keyedMonsters []MonsterSpawn
 	var npcSpawns []NPCSpawn
 	var specialTileSpawns []SpecialTileSpawn
 	var generalTileSpawns []SpecialTileSpawn // letterless general tiles ([tile:short_label])
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
 
 	// Read all non-comment lines and process as tile tokens
 	for scanner.Scan() {
 		line := scanner.Text()
 		// Skip empty lines and comment lines (lines starting with #)
-		if line == "" || strings.HasPrefix(line, "#") {
+		if line == "" || IsMapCommentLine(line) {
 			continue
 		}
 
@@ -252,7 +288,7 @@ func (ml *MapLoader) LoadMap(mapPath string) (*MapData, error) {
 		}
 	}
 
-	mapData.RebuildFloors(GlobalTileManager, ml.biome)
+	mapData.RebuildFloors(GlobalTileManager, ml.biome, npc)
 
 	return mapData, nil
 }
@@ -287,7 +323,7 @@ func (ml *MapLoader) parseMapCharacter(char rune) (TileType3D, string, bool) {
 	if char >= 'a' && char <= 'z' {
 		tileType = TileEmpty
 		if GlobalTileManager != nil {
-			if floorType, found := GlobalTileManager.GetTileTypeFromLetterForBiome(".", ml.biome); found {
+			if floorType, found := GlobalTileManager.BiomeFloor(ml.biome); found {
 				tileType = floorType
 			}
 		}

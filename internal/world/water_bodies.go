@@ -117,6 +117,13 @@ func (w *World3D) ResolveWaterBodies(mapKey string, entries []config.MapWaterBod
 	return nil
 }
 
+// ValidateWaterBodies fails as loading md would on its water against the
+// map's water_bodies entries (resolveWaterBodies).
+func (md *MapData) ValidateWaterBodies(mapKey string, entries []config.MapWaterBody) error {
+	_, err := resolveWaterBodies(mapKey, entries, md.Tiles, md.Width, md.Height)
+	return err
+}
+
 // WaterBodyKind is the authored kind of the water body a tile belongs to; ""
 // off the map, off water, and on water a terrain change placed after load.
 func (w *World3D) WaterBodyKind(x, y int) config.WaterBodyKind {

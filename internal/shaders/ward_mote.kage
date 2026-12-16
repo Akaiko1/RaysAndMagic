@@ -1,0 +1,58 @@
+//kage:unit pixels
+package main
+
+// Fold into one half of a sixty-degree sector. A single stem and fork
+// produce all six arms. Ease out the forks at subpixel widths.
+func snowflake(p vec2, tint vec4, px float) vec4 {
+ a := abs(p)
+ q := vec2(max(a.x, dot(a, vec2(.5,.8660254))), min(a.y, abs(dot(a, vec2(-.8660254,.5)))))
+ width := .036 + .18*px
+ stem := max(q.y - width, q.x - .82)
+ b := q - vec2(.38, 0.0)
+ dir := vec2(.707107)
+ fork := length(b - dir*clamp(dot(b,dir), 0.0, .32)) - width*.85
+ d := min(stem, fork + .15*smoothstep(.10,.21,px))
+ d = min(d, q.x - .16)
+ ice := 1.0 - smoothstep(-.55*px,.55*px,d)
+ edge := 1.0 - smoothstep(-.32*px,.95*px+.08,d)
+ blue := vec3(.12,.53,.88)
+ body := mix(blue, vec3(.83,.97,1.0), ice)
+ glow := tint.rgb * (.44 * exp(-4.1*dot(p,p)) + .22*ice)
+ return vec4(body*edge + glow, edge)*tint.a
+}
+
+// A tilted chip with a golden interior, scorched rim and trailing heat.
+func ember(p vec2, tint vec4, px, heat float) vec4 {
+ x := p.x + .12*p.y
+ y := p.y + .15
+ d := max(abs(x) + .30*abs(y) - .12 - .17*heat, abs(y+.45*x) - .37)
+ d = max(d, .84*y - .66*x - .31)
+ body := 1.0 - smoothstep(-.52*px,.52*px,d)
+ hot := 1.0 - smoothstep(-.18,.03,d)
+ coal := mix(vec3(.94,.105,.01), mix(tint.rgb,vec3(1.0,.96,.52),heat),hot)
+ tail := max(0.0,1.0-p.y)
+ trail := (1.0-smoothstep(.0,.18*tail+px,abs(x-.12*p.y*p.y)))*smoothstep(-.1,.16,p.y)*tail
+ glow := (exp(-5.5*dot(p,p))*.80 + trail)*heat
+ return vec4(coal*body + tint.rgb*glow, body)*tint.a
+}
+
+// Custom channels are flare strength, flake pixel width, coal pixel width
+// and heat. A zero width disables that material.
+func Fragment(dst vec4, p vec2, tint vec4, spark vec4) vec4 {
+ if spark.y > 0.0 {
+  return snowflake(p,tint,spark.y)
+ }
+ if spark.z > 0.0 {
+  return ember(p,tint,spark.z,spark.w)
+ }
+ // A pearl of light with four tapered rays.
+ d := dot(p,p)
+ falloff := 1.0-smoothstep(.42,1.0,d)
+ core := exp(-d*110.0)
+ halo := exp(-d*6.5)*.26 + exp(-d*20.0)*.32
+ a := abs(p)
+ ray := max(a.x,a.y) + 13.0*min(a.x,a.y)
+ flare := max(0.0,1.0-ray)
+ light := tint.rgb*halo + mix(tint.rgb,vec3(1.0),.75)*(core + spark.x*flare*flare)
+ return vec4(light*falloff*tint.a,0.0)
+}

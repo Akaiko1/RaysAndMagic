@@ -10,6 +10,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/game"
 )
 
 type overlayField struct {
@@ -140,15 +141,11 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 	p := &v.overlay
 	a := &d.state.Adventure
 	var fields []overlayField
-	effects, controls, lanes := []string{}, []string{""}, []string{}
+	controls, lanes := []string{""}, []string{}
 	for _, e := range a.Effects {
-		effects = append(effects, e.ID)
 		if e.Kind == config.EffectLane {
 			lanes = append(lanes, e.ID)
 		}
-	}
-	for _, c := range a.Controls {
-		controls = append(controls, c.ID)
 	}
 	box := func(r *[4]int) {
 		for i, label := range []string{"Left column", "Top row", "Right column", "Bottom row"} {
@@ -156,6 +153,10 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 		}
 	}
 	switch p.section {
+	case "preview":
+		return v.previewFields(d)
+	case "ward":
+		return v.overlayWardFields(d)
 	case "overview":
 		return v.overlayOverviewFields(d)
 	case "object":
@@ -167,14 +168,15 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			return nil
 		}
 		x := d.state.Data.SpecialTileSpawns[p.selected]
-		return []overlayField{overlayInfo("Special tile", x.TileKey, "Behavior is provided by the shared tile catalog."), overlayInfo("Trigger", "Party steps on tile", "Teleporters use the portal rules. Legacy trap tiles are visual only; use + Trap for damage."), overlayInfo("Position", fmt.Sprintf("Column %d, row %d", x.X, x.Y), "Remove and place again to change its position.")}
+		return []overlayField{overlayInfo("Special tile", x.TileKey, "Behavior is provided by the shared tile catalog."), overlayInfo("Trigger", "Party steps on tile", "Teleporters use the portal rules. Legacy trap tiles are visual only; use "+zoneToolLabel(config.EffectTrap)+" for damage."), overlayInfo("Position", fmt.Sprintf("Column %d, row %d", x.X, x.Y), "Remove and place again to change its position.")}
 
 	case "effect":
 		if p.selected < 0 || p.selected >= len(a.Effects) {
 			return nil
 		}
 		e := &a.Effects[p.selected]
-		fields = append(fields, overlayField{label: "ID", value: e.ID, help: "Renaming also updates links in this map.", apply: func(s string) error { return d.renameID("effect", p.selected, s) }}, overlayString("Name", &e.Name, "Shown in combat messages."), overlayField{label: "Behavior", value: string(e.Kind), help: "trap: hits once on entry. occupation: damages every second while standing in it. transfer: moves the party to a receiver tile. lane: a boss attack announced before it strikes.", choices: config.KindNames(config.EffectKinds), apply: func(s string) error { return d.changeKind(p.selected, config.EffectKind(s)) }})
+		fields = append(fields, v.zoneFields(d, e)...)
+		fields = append(fields, overlayHeading("Zone settings"), overlayField{label: "ID", value: e.ID, help: "Renaming also updates links in this map.", apply: func(s string) error { return d.renameID("effect", p.selected, s, v.overlayShared(d)) }}, overlayString("Name", &e.Name, "Shown in combat messages."), overlayField{label: "Behavior", value: string(e.Kind), help: "trap: hits once on entry. occupation: damages every second while standing in it. transfer: moves the party to a receiver tile. lane: a boss attack announced before it strikes.", choices: config.KindNames(config.EffectKinds), apply: func(s string) error { return d.changeKind(p.selected, config.EffectKind(s)) }})
 		fields = append(fields, overlayHeading("Area"))
 		box(&e.Rect)
 		fields = append(fields, overlayAction("Redraw area", "Drag a new rectangle on the map.", func() { p.tool = "redraw" }))
@@ -208,26 +210,53 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			}
 			return nil
 		}
+		for _, c := range a.Controls {
+			if !slices.Contains(c.Disable, e.ID) || c.ID == e.RequiresControl {
+				controls = append(controls, c.ID)
+			}
+		}
 		fields = append(fields, overlayHeading("Activation conditions"), overlayString("Requires switch", &e.RequiresControl, "Optional: inactive until this switch is used.", controls...), threshold)
 	case "control":
 		if p.selected < 0 || p.selected >= len(a.Controls) {
 			return nil
 		}
 		c := &a.Controls[p.selected]
-		fields = append(fields, overlayHeading("On use"), overlayField{label: "ID", value: c.ID, help: "Renaming also updates this map's switches and conditions.", apply: func(s string) error { return d.renameID("control", p.selected, s) }}, overlayString("Success message", &c.Message, "Feedback after the player uses this mechanism."), overlayList("Disable zones", &c.Disable, "Selected zones stop working for this visit.", effects))
+		fields = append(fields, v.controlFields(d, c)...)
+		fields = append(fields, overlayHeading("On use"), overlayField{label: "ID", value: c.ID, help: "Renaming also updates this map's switches and conditions.", apply: func(s string) error { return d.renameID("control", p.selected, s, v.overlayShared(d)) }}, overlayString("Success message", &c.Message, "Feedback after the player uses this mechanism."))
+		fields = append(fields, overlayControlLinks(a, c)...)
 		if a.Boss != nil {
-			fields = append(fields, overlayHeading("Boss links"), overlayInfo("Effects on boss", overlayControlBossSummary(d, c.ID), "Edit each effect under Boss > Mechanics."), overlayNavigate("Edit boss mechanics", "Regeneration, armor, critical chance, dodge", "One editor for every boss mechanic and its switch links.", func() { v.overlaySelect("mechanics", 0) }))
+			boss := overlayControlBossSummary(d, c.ID)
+			if boss == "" {
+				boss = "No boss changes"
+			}
+			fields = append(fields, overlayHeading("Boss links"), overlayInfo("Effects on boss", boss, "Edit each effect under Boss > Mechanics."), overlayNavigate("Edit boss mechanics", "Regeneration, armor, critical chance, dodge", "One editor for every boss mechanic and its switch links.", func() { v.overlaySelect("mechanics", 0) }))
 		} else {
 			fields = append(fields, overlayAction("Set up a target boss", "Choose and place a boss before adding boss actions.", func() { v.overlayBossPicker(d) }))
 		}
 		key, n := d.controlNPC(c.ID)
+		// A switch row goes on a placed object of this map whose dialog draws it.
 		options := []string{}
+		elsewhere, judged := v.placedElsewhere(d), map[string]bool{}
 		for _, spawn := range d.state.Data.NPCSpawns {
-			options = append(options, spawn.NPCKey)
+			if judged[spawn.NPCKey] {
+				continue
+			}
+			judged[spawn.NPCKey] = true
+			if elsewhere[spawn.NPCKey] == 0 && !v.openWorldRemoves(d.key, spawn.NPCKey) && len(game.EditorDialogueRows(spawn.NPCKey, d.npc(spawn.NPCKey), nil, []*character.NPCDialogueChoice{overlaySwitchRow(c.ID)})) > 0 {
+				options = append(options, spawn.NPCKey)
+			}
 		}
-		fields = append(fields, overlayHeading("Placed object"), overlayField{label: "Switch NPC", value: key, help: "Select a placed NPC to operate this control. Other dialogue choices are preserved.", choices: options, apply: func(chosen string) error {
+		sort.Strings(options)
+		fields = append(fields, overlayHeading("Placed object"), overlayField{label: "Switch NPC", value: key, help: "Select a placed object of this map whose dialog can show the switch and that the open world keeps. Other dialogue choices are preserved.", choices: options, apply: func(chosen string) error {
 			if chosen == key {
 				return nil
+			}
+			if !slices.Contains(options, chosen) {
+				return fmt.Errorf("Choose a placed object of this map whose dialog can show the switch")
+			}
+			// The row leaves its old object too: neither may be another map's.
+			if err := v.overlayShared(d)(key, chosen); err != nil {
+				return err
 			}
 			target := d.editNPC(chosen)
 			if target == nil {
@@ -238,9 +267,9 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 				old.Dialogue.Choices = overlayRemoveActions(old.Dialogue.Choices, "adventure_control", c.ID)
 			}
 			if target.Dialogue == nil {
-				target.Dialogue = &character.NPCDialogue{Greeting: "A service mechanism stands ready."}
+				target.Dialogue = &character.NPCDialogue{Greeting: overlaySwitchGreeting}
 			}
-			target.Dialogue.Choices = append(target.Dialogue.Choices, &character.NPCDialogueChoice{Text: "Operate the mechanism.", Action: "adventure_control", Control: c.ID})
+			target.Dialogue.Choices = append(target.Dialogue.Choices, overlaySwitchRow(c.ID))
 			return nil
 		}})
 		if n != nil {
@@ -270,10 +299,11 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			return nil
 		}
 		phase := &a.Boss.Phases[p.selected]
-		fields = append(fields, overlayHeading("Phase condition"), overlayInt("At or below HP (%)", &phase.BelowPercent, "Phases must be ordered from highest to lowest threshold."), overlayInt("Lane cooldown (seconds)", &phase.CooldownSeconds, "0 inherits the boss cooldown. 3 fires a lane every round."))
+		fields = append(fields, overlayNavigate("Attack patterns", "Back to all phases", "Edit base cadence and lane rotation.", func() { v.overlaySelect("attacks", 0) }), overlayNote("A volley's lanes begin charging together, and each strikes after its own warning. Disabling a single lane blocks that entire volley. Use Test scene to try this phase."))
+		fields = append(fields, overlayHeading("Phase condition"), overlayInt("At or below HP (%)", &phase.BelowPercent, "Phases must be ordered from highest to lowest threshold."), overlayInt("Lane cooldown (seconds)", &phase.CooldownSeconds, "0 keeps the cooldown in force above this phase: the last higher phase's, else the boss's. The least time between volleys: the next one needs a landed attack, and a pattern with a lane still standing is skipped."))
 		fields = append(fields, overlayHeading("Attack sequence"))
 		for i := range phase.Patterns {
-			fields = append(fields, overlayList(fmt.Sprintf("Volley %d", i+1), &phase.Patterns[i], "Selected lanes fire together. Volleys alternate in order.", lanes), overlayAction(fmt.Sprintf("Remove volley %d", i+1), "A phase needs at least one volley.", func() { d.checkpoint(); phase.Patterns = slices.Delete(phase.Patterns, i, i+1) }))
+			fields = append(fields, overlayList(fmt.Sprintf("Volley %d", i+1), &phase.Patterns[i], "Selected lanes begin charging together, each striking after its own warning. Volleys alternate in order.", lanes), overlayAction(fmt.Sprintf("Remove volley %d", i+1), "A phase needs at least one volley.", func() { d.checkpoint(); phase.Patterns = slices.Delete(phase.Patterns, i, i+1) }))
 		}
 		fields = append(fields, overlayAction("Add volley", "Choose one or more attack lanes after adding.", func() {
 			d.checkpoint()
@@ -293,7 +323,7 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 		}
 		fields = append(fields, overlayAction("Pick endpoints", "Click the launch tile and then the landing tile.", func() { p.tool = "link-redraw"; p.anchorSet = false }))
 	case "settings":
-		fields = append(fields, overlayHeading("Map lifetime"))
+		fields = append(fields, overlayNote("Every map supports zones, switches, objects and wards. Scheduled chambers also support jump links and boss movement boundaries."), overlayHeading("Map lifetime"))
 		if v.overlayInOpenWorld(d.key) {
 			fields = append(fields, overlayInfo("Respawn", "Not available", "Maps merged into the open world never respawn as a whole."))
 		} else {
@@ -315,6 +345,25 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			fields = append(fields, overlayInt("Experience cap per hero per visit", &a.ExperienceCap, "Monster experience each hero can earn during one visit. 0: no cap."), overlayInt("Reset after the boss falls (days)", &a.ResetDays, "The map starts a fresh visit this many days after its boss is defeated. Needs a boss. 0: no timer."))
 		}
 		fields = append(fields, overlayHeading("Entrance schedule"))
+		if a.Schedule != nil {
+			found := false
+			for i, spawn := range d.state.Data.NPCSpawns {
+				n := d.npc(spawn.NPCKey)
+				if n == nil || n.Dialogue == nil {
+					continue
+				}
+				for _, ch := range n.Dialogue.Choices {
+					if ch != nil && ch.Action == "enter_schedule" {
+						found = true
+						fields = append(fields, overlayNavigate("Entrance object", n.Name, "Edit the dialogue used to enter the scheduled chamber.", func() { v.overlaySelect("object", i) }))
+						break
+					}
+				}
+			}
+			if !found {
+				fields = append(fields, overlayNote("Place an object and add an enter_schedule action to its first dialogue level so the party can use this schedule."))
+			}
+		}
 		if a.Schedule == nil {
 			fields = append(fields, overlayAction("Add entrance schedule", "Configure the destination for every day and night.", func() { d.checkpoint(); a.Schedule = &config.AdventureSchedule{Days: make([][2]string, 7)} }))
 		} else {
@@ -323,7 +372,7 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			if fold := config.TechniqueOfKind(config.TechniqueFoldStep); fold != nil {
 				techniques = append(techniques, fold.Key)
 			}
-			fields = append(fields, overlayString("Required quest", &s.RequiresQuest, "The entrance opens once this quest is done.", v.overlayCatalog("quests", "quests")...), overlayString("Required spell", &s.RequiresSpell, "A party member must know this spell. A Jump device also works.", v.overlayCatalog("spells", "spells")...), overlayString("Alternative technique", &s.AlternativeTechnique, "Optional technique accepted instead of the spell.", techniques...))
+			fields = append(fields, overlayString("Required quest", &s.RequiresQuest, "The entrance opens once this quest is done.", v.overlayQuestIDs()...), overlayString("Required spell", &s.RequiresSpell, "A party member must know this spell. A Jump device also works.", v.overlayCatalog("spells")...), overlayString("Alternative technique", &s.AlternativeTechnique, "Optional technique accepted instead of the spell.", techniques...))
 			maps := []string{}
 			for _, m := range v.maps {
 				if m.Key != d.key && m.Config != nil && m.Config.Adventure != nil && m.Config.Adventure.OpeningOwned {

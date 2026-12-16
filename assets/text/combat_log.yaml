@@ -215,6 +215,7 @@ combat.the_portcullises_rise_the_way_is: "The portcullises rise - the way is ope
 combat.the_rallies_ally_to_your_side: "The %s rallies %d ally to your side!"
 combat.the_regulator_still_holds_this_record: "The regulator still holds this record."
 combat.the_script_swims_before_every_eye: "The script swims before every eye - no one here can grasp this spell."
+combat.guardian_ward: "%s is invulnerable (%s)."
 combat.the_seal_holds_is_impervious: "The seal holds - %s is impervious."
 combat.the_service_mechanism_locks_into_its: "The service mechanism locks into its safe position."
 combat.the_shaking_topples: "The shaking topples %s!"

@@ -101,9 +101,6 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := game.LoadWorldAtlas("assets/world_atlas.yaml", spritePaths); err != nil {
 		log.Fatalf("World atlas: %v", err)
 	}
-	if err := character.ValidateAlchemyTradeMaterials(config.GlobalAlchemy, character.NPCConfigInstance); err != nil {
-		log.Fatalf("Alchemy materials: %v", err)
-	}
 	if err := character.ValidateAlchemyFamilies(); err != nil {
 		log.Fatalf("Alchemy families: %v", err)
 	}
@@ -165,56 +162,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 		}
 	}
 
-	for key, npc := range character.NPCConfigInstance.NPCs {
-		validateDuelChoices(key, npc.Dialogue, monsterCfg)
-	}
-	if err := game.ValidateNPCRenderCategories(character.NPCConfigInstance.NPCs); err != nil {
-		log.Fatalf("%v", err)
-	}
-	if err := game.ValidateNPCVisualSizes(character.NPCConfigInstance.NPCs, cfg.Graphics.SizeClasses); err != nil {
-		log.Fatalf("%v", err)
-	}
-	if err := game.ValidateNPCCommerce(character.NPCConfigInstance.NPCs); err != nil {
-		log.Fatalf("%v", err)
-	}
-	if err := game.ValidateDoorNPCs(character.NPCConfigInstance.NPCs); err != nil {
-		log.Fatalf("%v", err)
+	if err := game.ValidateNPCCatalog(character.NPCConfigInstance.NPCs, cfg.Graphics.SizeClasses); err != nil {
+		log.Fatalf("NPC catalog: %v", err)
 	}
 
 	return cfg, monsterCfg
-}
-
-// validateDuelChoices fails fast on a start_arena_duel choice naming an
-// unknown difficulty tier, and requires at least one champion-linked monster
-// to exist (the duel rolls a random champion from the registry). Walks the
-// nested choice tree.
-func validateDuelChoices(npcKey string, dlg *character.NPCDialogue, monsterCfg *monster.MonsterYAMLConfig) {
-	if dlg == nil {
-		return
-	}
-	var walk func(choices []*character.NPCDialogueChoice)
-	walk = func(choices []*character.NPCDialogueChoice) {
-		for _, c := range choices {
-			if c == nil {
-				continue
-			}
-			if c.Action == "start_arena_duel" {
-				if config.GetChampionTier(c.Tier) == nil {
-					log.Fatalf("NPC %q: start_arena_duel choice %q has unknown tier %q", npcKey, c.Text, c.Tier)
-				}
-				found := false
-				for _, def := range monsterCfg.Monsters {
-					if def.Champion != "" {
-						found = true
-						break
-					}
-				}
-				if !found {
-					log.Fatalf("NPC %q: start_arena_duel but no monster carries a champion build", npcKey)
-				}
-			}
-			walk(c.Choices)
-		}
-	}
-	walk(dlg.Choices)
 }

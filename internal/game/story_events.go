@@ -75,19 +75,30 @@ const storyMaxPages = 3
 // LoadStoryConfig loads assets/story_events.yaml and validates every
 // reference against the loaded quests, monsters and maps.
 func LoadStoryConfig(path string, questManager *quests.QuestManager, wm *world.WorldManager) error {
+	events, err := ReadStoryEvents(path)
+	if err != nil {
+		return err
+	}
+	if err := validateStoryEvents(events, questManager, wm); err != nil {
+		return fmt.Errorf("story events: %w", err)
+	}
+	globalStoryEvents = events
+	return nil
+}
+
+// ReadStoryEvents decodes a story catalog without judging its references:
+// LoadStoryConfig judges them at game start, ValidateEditorCampaign at each
+// editor save.
+func ReadStoryEvents(path string) ([]StoryEventDef, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("story events: %w", err)
+		return nil, fmt.Errorf("story events: %w", err)
 	}
 	var cfg storyEventConfig
 	if err := strictyaml.Decode(data, &cfg); err != nil {
-		return fmt.Errorf("story events: %w", err)
+		return nil, fmt.Errorf("story events: %w", err)
 	}
-	if err := validateStoryEvents(cfg.Events, questManager, wm); err != nil {
-		return fmt.Errorf("story events: %w", err)
-	}
-	globalStoryEvents = cfg.Events
-	return nil
+	return cfg.Events, nil
 }
 
 func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManager, wm *world.WorldManager) error {
@@ -189,6 +200,11 @@ func (g *MMGame) validateStoryArt() {
 	if _, err := os.Stat("assets/sprites"); err != nil {
 		return
 	}
+	if wm := world.GlobalWorldManager; wm != nil {
+		if err := validateCampaignWards(wm.MapConfigs, g.config.Display.Fonts, g.sprites.HasSprite); err != nil {
+			panic(err.Error())
+		}
+	}
 	for _, e := range globalStoryEvents {
 		if !g.sprites.HasSprite(e.Art) {
 			panic(fmt.Sprintf("story event %q: art %q not found under assets/sprites", e.ID, e.Art))
@@ -197,6 +213,18 @@ func (g *MMGame) validateStoryArt() {
 	if globalWatcher != nil && !g.sprites.HasSprite(globalWatcher.Portrait) {
 		panic(fmt.Sprintf("watcher: portrait %q not found under assets/sprites", globalWatcher.Portrait))
 	}
+}
+
+// validateCampaignWards runs ValidateWardPresentation on every map's wards.
+func validateCampaignWards(maps map[string]*config.MapConfig, fonts []config.UIFont, hasSprite func(string) bool) error {
+	for _, key := range sortedMapKeys(maps) {
+		if mc := maps[key]; mc != nil && mc.Adventure != nil {
+			if err := ValidateWardPresentation(mc.Adventure.Wards, fonts, hasSprite); err != nil {
+				return fmt.Errorf("map %s: %w", key, err)
+			}
+		}
+	}
+	return nil
 }
 
 // validateMonsterKeys fails on a key the monster catalog does not hold.

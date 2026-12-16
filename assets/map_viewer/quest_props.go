@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"maps"
 	"slices"
 
 	"ugataima/internal/game"
@@ -22,7 +23,25 @@ var questPropColor = color.RGBA{201, 157, 255, 255}
 // Definitions and their derived spatial index always change together.
 func (v *viewer) setEditorQuestDefs(defs map[string]*quests.QuestDefinition) {
 	v.overlay.questDefs = defs
-	v.overlay.questProps = nil
+	v.overlay.questIDs = slices.Sorted(maps.Keys(defs))
+	v.overlay.questProps = map[string]map[[2]int][]editorQuestProp{}
+	for _, id := range v.overlay.questIDs {
+		def := defs[id]
+		if def == nil {
+			continue
+		}
+		for _, layout := range def.PropLayouts() {
+			for _, prop := range layout.Props {
+				cells := v.overlay.questProps[prop.Map]
+				if cells == nil {
+					cells = make(map[[2]int][]editorQuestProp)
+					v.overlay.questProps[prop.Map] = cells
+				}
+				xy := [2]int{prop.X, prop.Y}
+				cells[xy] = append(cells[xy], editorQuestProp{prop.NPC, id, def.Name, layout.ID})
+			}
+		}
+	}
 }
 
 func (v *viewer) drawQuestPropLegend(screen *ebiten.Image, key string, x, y, width int) {
@@ -32,33 +51,8 @@ func (v *viewer) drawQuestPropLegend(screen *ebiten.Image, key string, x, y, wid
 	game.DrawShadedText(screen, clipText("Purple Q: quest NPC reservations (all routes)", width), x, y, questPropColor)
 }
 
+// questPropsForMap is map key's reservations by cell; a pure read.
 func (v *viewer) questPropsForMap(key string) map[[2]int][]editorQuestProp {
-	defs := v.overlayQuestDefs()
-	if v.overlay.questProps == nil {
-		v.overlay.questProps = make(map[string]map[[2]int][]editorQuestProp)
-		ids := make([]string, 0, len(defs))
-		for id := range defs {
-			ids = append(ids, id)
-		}
-		slices.Sort(ids)
-		for _, id := range ids {
-			def := defs[id]
-			if def == nil {
-				continue
-			}
-			for _, layout := range def.PropLayouts() {
-				for _, prop := range layout.Props {
-					cells := v.overlay.questProps[prop.Map]
-					if cells == nil {
-						cells = make(map[[2]int][]editorQuestProp)
-						v.overlay.questProps[prop.Map] = cells
-					}
-					xy := [2]int{prop.X, prop.Y}
-					cells[xy] = append(cells[xy], editorQuestProp{prop.NPC, id, def.Name, layout.ID})
-				}
-			}
-		}
-	}
 	return v.overlay.questProps[key]
 }
 

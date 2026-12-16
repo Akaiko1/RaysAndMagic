@@ -1778,7 +1778,7 @@ func (ui *UISystem) radarDot(m *monster.Monster3D, distSq, tileSize float64) *eb
 	switch {
 	case m.IsPartyControlled():
 		return ui.radarDotAlly // summons, bound former enemies, charmed
-	case m.IsAmbient() && !m.TargetsParty():
+	case m.ActiveWard() != nil || m.IsAmbient() && !m.TargetsParty():
 		return ui.radarDotNeutral // caravan, wildlife and fish until they attack
 	case distSq < (tileSize*3)*(tileSize*3):
 		return ui.radarDotClose
@@ -2007,14 +2007,18 @@ func (g *MMGame) interactionPromptText(npc *character.NPC) string {
 	if npc == nil {
 		return ""
 	}
+	name := npc.Name
+	if ward := npc.ActiveWard(); ward != nil {
+		name += " (" + ward.Name + ")"
+	}
 	if verb := npc.PromptVerb; verb != "" {
 		// Authored override (npcs.yaml prompt_verb): "enter" for the tavern etc.
-		return fmt.Sprintf("Press SPACE to %s %s", verb, npc.Name)
+		return fmt.Sprintf("Press SPACE to %s %s", verb, name)
 	}
 	if g.npcIsWalkUpProp(npc) {
 		// Chests and lecterns are immediate-use props, not conversations - never
 		// fall into the "talk to" ladder (a standee-sprited lectern would).
-		return fmt.Sprintf("Press SPACE to interact with %s", npc.Name)
+		return fmt.Sprintf("Press SPACE to interact with %s", name)
 	}
 	switch g.npcDialogKindFor(npc) {
 	case dialogKindSpellTrader:

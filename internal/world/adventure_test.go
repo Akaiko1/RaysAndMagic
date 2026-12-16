@@ -31,12 +31,12 @@ func TestPushNeedsItsChamberLanes(t *testing.T) {
 		{"another monster's chamber", chamber("goblin", "lane"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := NewWorld3D(createTestWorldConfig())
-			w.loadMonstersFromMapData([]MonsterSpawn{{X: 2, Y: 2, MonsterKey: "solstice_aureth"}, {X: 4, Y: 2, MonsterKey: "goblin"}}, "test_map")
-			if w.Monsters[0].Abilities.Push.CooldownSeconds == 0 {
+			defs := monster.MonsterConfig.Monsters
+			if defs["solstice_aureth"].Abilities.Push.CooldownSeconds == 0 {
 				t.Fatal("solstice_aureth no longer authors push")
 			}
-			err := validateAdventureWorld("test_map", w, tc.adventure)
+			md := &MapData{MonsterSpawns: []MonsterSpawn{{X: 2, Y: 2, MonsterKey: "solstice_aureth"}, {X: 4, Y: 2, MonsterKey: "goblin"}}}
+			err := md.ValidateAdventure(tc.adventure, GlobalTileManager, defs)
 			if tc.ok != (err == nil) || (err != nil && !strings.Contains(err.Error(), "has push")) {
 				t.Fatalf("validation error %v, want ok=%v", err, tc.ok)
 			}

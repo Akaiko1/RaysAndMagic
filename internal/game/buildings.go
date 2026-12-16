@@ -356,13 +356,12 @@ func (g *MMGame) validateNPCCastBuffs() error {
 	if character.NPCConfigInstance == nil {
 		return nil
 	}
-	maxRows := buffServiceMaxRows(0, 0, npcDialogWidth, npcDialogHeight)
 	for key, npc := range character.NPCConfigInstance.NPCs {
 		if npc == nil || npc.Dialogue == nil {
 			continue
 		}
-		if count := len(buffServiceChoicesFromDialogue(npc.Dialogue)); count > maxRows {
-			return fmt.Errorf("npc %q: %d cast_buff service rows exceed dialog capacity %d", key, count, maxRows)
+		if err := castBuffRowsFit(key, npc.Dialogue); err != nil {
+			return err
 		}
 		if err := npc.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
 			if c.Action == "cast_buff" && !g.isTimedBuffID(c.Buff) {
@@ -372,6 +371,15 @@ func (g *MMGame) validateNPCCastBuffs() error {
 		}); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// castBuffRowsFit fails when a dialogue's root cast_buff services cannot all
+// fit in the buff service dialog.
+func castBuffRowsFit(key string, d *character.NPCDialogue) error {
+	if count, maxRows := len(buffServiceChoicesFromDialogue(d)), buffServiceMaxRows(0, 0, npcDialogWidth, npcDialogHeight); count > maxRows {
+		return fmt.Errorf("npc %q: %d cast_buff service rows exceed dialog capacity %d", key, count, maxRows)
 	}
 	return nil
 }

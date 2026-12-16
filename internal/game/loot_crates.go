@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 
@@ -46,6 +47,20 @@ func (g *MMGame) partyTrapAvoidChancePct() (int, *character.MMCharacter) {
 	return chance, best
 }
 
+// useWalkUpProp is the one entry to a walk-up object's use (loot crate,
+// spell lectern); false for any other NPC.
+func (g *MMGame) useWalkUpProp(npc *character.NPC) bool {
+	switch npc.Type {
+	case character.NPCTypeLootCrate:
+		g.useLootCrate(npc)
+	case character.NPCTypeSpellLectern:
+		g.useSpellLectern(npc)
+	default:
+		return false
+	}
+	return true
+}
+
 // useLootCrate opens a reachable chest: one-shot, trap first, then loot.
 // Tier behavior is fully data-driven from loots.yaml `crates:` (by NPC key).
 func (g *MMGame) useLootCrate(npc *character.NPC) {
@@ -65,6 +80,9 @@ func (g *MMGame) useLootCrate(npc *character.NPC) {
 	}
 	if !g.canReachWorldReward(npc.X, npc.Y) {
 		g.AddCombatMessage(uitext.Text("combat.you_can_t_reach_the_from", npc.Name))
+		return
+	}
+	if g.holdForWard(npc) {
 		return
 	}
 	npc.Visited = true // consumed even if the trap fires - the lid is open
@@ -162,25 +180,18 @@ func (g *MMGame) springCrateTrap(npc *character.NPC, crate *config.CrateConfig) 
 }
 
 // rollCratePool rolls the crate's non-authored loot: each of `rolls` slots
-// picks one roll_sources entry by weight and draws from it (see
-// config.CrateRollSource for the pools). A map source with nothing in its
-// rarity span on this map sits the chest out, so its share falls to the rest.
+// picks one roll_sources entry by CrateSourceWeights and draws from it (see
+// config.CrateRollSource for the pools).
 func (g *MMGame) rollCratePool(crate *config.CrateConfig) ([]items.Item, int, int) {
-	sources := make([]config.CrateRollSource, 0, len(crate.RollSources))
-	for _, src := range crate.RollSources {
-		if src.Pool == "map" && len(g.mapLootPool(src.RarityTiers())) == 0 {
-			continue
-		}
-		sources = append(sources, src)
-	}
+	weights := CrateSourceWeights(crate, g.mapLootKeys())
 	var out []items.Item
 	gold, arenaPoints := 0, 0
 	for i := 0; i < crate.Rolls; i++ {
-		src, ok := pickCrateRollSource(sources)
-		if !ok {
+		pick := weightedPick(len(weights), func(j int) int { return weights[j] })
+		if pick < 0 {
 			continue
 		}
-		roll := g.rollCrateSource(src)
+		roll := g.rollCrateSource(crate.RollSources[pick])
 		if !roll.ok {
 			continue
 		}
@@ -224,11 +235,17 @@ func weightedPick(n int, weight func(i int) int) int {
 	return -1
 }
 
-func pickCrateRollSource(sources []config.CrateRollSource) (config.CrateRollSource, bool) {
-	if i := weightedPick(len(sources), func(i int) int { return sources[i].PerMille() }); i >= 0 {
-		return sources[i], true
+// CrateSourceWeights are the roll weights of crate's roll_sources, by authored
+// index, on a map whose monster kinds are keys. A map source with nothing in its
+// rarity span there weighs zero, so its share falls to the rest.
+func CrateSourceWeights(crate *config.CrateConfig, keys map[string]struct{}) []int {
+	out := make([]int, len(crate.RollSources))
+	for i, src := range crate.RollSources {
+		if src.Pool != "map" || len(mapLootPoolFor(keys, src.RarityTiers())) > 0 {
+			out[i] = src.PerMille()
+		}
 	}
-	return config.CrateRollSource{}, false
+	return out
 }
 
 func (g *MMGame) rollCrateSource(src config.CrateRollSource) crateRoll {
@@ -280,34 +297,26 @@ type mapLootEntry struct {
 	weight int
 }
 
-// mapLootPool is the union of the per-monster loot tables of every fixed
-// monster KIND present when the current map was created, each entry weighted
-// by its drop chance and gated by tiers. Built from the initial kinds, a
-// chest's pool stays valid after the party clears the map; summons do not
-// alter it.
-func (g *MMGame) mapLootPool(tiers config.RarityRange) []mapLootEntry {
+// mapLootKeys are the fixed monster KINDS present when the current map was
+// created. Built from the initial kinds, a chest's pool stays valid after the
+// party clears the map; summons do not alter it, and a map with no authored
+// monsters has none.
+func (g *MMGame) mapLootKeys() map[string]struct{} {
 	if g.world == nil {
 		return nil
 	}
-	var keys map[string]struct{}
 	if g.openWorldActive() {
 		// Unified world: the chest rolls its REGION's authored kinds - a forest
 		// chest must roll from the forest's pool, not the desert's. The merged
 		// world carries no flattened pool; a broken region invariant panics here.
-		keys = world.GlobalWorldManager.OpenWorldRegionByKey(currentMapKey()).InitialMonsterKeys
-	} else {
-		keys = g.world.InitialMonsterKeys
-		if len(keys) == 0 {
-			// Small programmatic worlds in unit tests predate the initial-map snapshot.
-			// Their live mob list is the closest available definition of the map pool.
-			keys = make(map[string]struct{})
-			for _, m := range g.world.Monsters {
-				if m != nil {
-					keys[m.Key] = struct{}{}
-				}
-			}
-		}
+		return world.GlobalWorldManager.OpenWorldRegionByKey(currentMapKey()).InitialMonsterKeys
 	}
+	return g.world.InitialMonsterKeys
+}
+
+// mapLootPoolFor is the union of the loot tables of the monster kinds keys,
+// each entry weighted by its drop chance and gated by tiers.
+func mapLootPoolFor(keys map[string]struct{}, tiers config.RarityRange) []mapLootEntry {
 	keyList := make([]string, 0, len(keys))
 	for key := range keys {
 		keyList = append(keyList, key)
@@ -338,9 +347,9 @@ func (g *MMGame) mapLootPool(tiers config.RarityRange) []mapLootEntry {
 	return pool
 }
 
-// rollMapLootEntry picks one mapLootPool entry by weight and drops its units.
+// rollMapLootEntry picks one mapLootPoolFor entry by weight and drops its units.
 func (g *MMGame) rollMapLootEntry(tiers config.RarityRange) ([]items.Item, bool) {
-	pool := g.mapLootPool(tiers)
+	pool := mapLootPoolFor(g.mapLootKeys(), tiers)
 	i := weightedPick(len(pool), func(i int) int { return pool[i].weight })
 	if i < 0 {
 		return nil, false
@@ -451,26 +460,40 @@ func (g *MMGame) useSpellLectern(npc *character.NPC) {
 	if lectern.Spell != "" {
 		candidates = []string{lectern.Spell}
 	}
+	if !slices.ContainsFunc(candidates, func(id string) bool { _, _, ok := g.lecternPupil(id); return ok }) {
+		g.AddCombatMessage(uitext.Text("combat.the_script_swims_before_every_eye"))
+		return
+	}
+	if g.holdForWard(npc) {
+		return
+	}
 	// Random pool order so a pool lectern doesn't always teach its first entry.
 	shuffled := append([]string(nil), candidates...)
 	rand.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
 	for _, id := range shuffled {
-		spellID := spells.SpellID(id)
-		def, err := spells.GetSpellDefinitionByID(spellID)
-		if err != nil {
-			continue
-		}
-		for _, member := range g.party.Members {
-			if member == nil || !member.HasSchoolOpenFor(spellID) || member.KnowsSpell(spellID) {
-				continue
-			}
-			member.LearnSpell(spellID)
+		if member, def, ok := g.lecternPupil(id); ok {
+			member.LearnSpell(def.ID)
 			npc.Visited = true
 			g.AddColoredCombatMessage(uitext.Text("combat.learns_from_the_ancient_tome", member.Name, def.Name), combatMessageYellow)
 			return
 		}
 	}
-	g.AddCombatMessage(uitext.Text("combat.the_script_swims_before_every_eye"))
+}
+
+// lecternPupil is the first party member who can learn spell id from a book
+// now (school open, spell unknown); ok is false for none or an unknown spell.
+func (g *MMGame) lecternPupil(id string) (*character.MMCharacter, spells.SpellDefinition, bool) {
+	spellID := spells.SpellID(id)
+	def, err := spells.GetSpellDefinitionByID(spellID)
+	if err != nil {
+		return nil, def, false
+	}
+	for _, member := range g.party.Members {
+		if member != nil && member.HasSchoolOpenFor(spellID) && !member.KnowsSpell(spellID) {
+			return member, def, true
+		}
+	}
+	return nil, def, false
 }
 
 // nonKillLoot is a loot table without its kill_only trophies, also inside

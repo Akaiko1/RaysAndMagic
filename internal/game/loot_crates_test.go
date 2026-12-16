@@ -1,15 +1,22 @@
 package game
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
 
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
+	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
+	"ugataima/internal/quests"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
 )
@@ -177,23 +184,86 @@ func spawnCrate(t *testing.T, g *MMGame, key string, x, y float64) *character.NP
 	return npc
 }
 
-// TestWoodenChest: its authored rolls from the drop pools of the monsters on the map.
-func TestWoodenChest(t *testing.T) {
-	g := crateTestGame(t)
-	// Treants have a rich drop table (dead_branch/elven_bow/card).
-	m := monster.NewMonster3DFromConfig(g.camera.X+300, g.camera.Y, "treant", g.config)
-	g.world.Monsters = []*monster.Monster3D{m}
+// mapDrops are the names and rarities of every item and weapon the monster
+// kinds drop.
+func mapDrops(t *testing.T, kinds ...string) map[string]string {
+	t.Helper()
+	drops := map[string]string{}
+	for _, kind := range kinds {
+		for _, e := range config.GetLootTable(kind, false) {
+			if e.Type != "item" && e.Type != "weapon" {
+				continue
+			}
+			it, err := createLootItem(e.Type, e.Key)
+			if err != nil {
+				t.Fatalf("%s drop %s: %v", kind, e.Key, err)
+			}
+			drops[it.Name] = it.Rarity
+		}
+	}
+	return drops
+}
 
-	chest := spawnCrate(t, g, "chest_wooden", g.camera.X+64, g.camera.Y)
+// forceCrateSources registers a copy of crate key that rolls only the sources
+// keep accepts, restored at cleanup. The caller may adjust the copy.
+func forceCrateSources(t *testing.T, key string, keep func(config.CrateRollSource) bool) *config.CrateConfig {
+	t.Helper()
+	crate := config.GetCrateConfig(key)
+	forced := *crate
+	forced.RollSources = nil
+	for _, s := range crate.RollSources {
+		if keep(s) {
+			forced.RollSources = append(forced.RollSources, s)
+		}
+	}
+	if len(forced.RollSources) == 0 {
+		t.Fatalf("%s has no source to force", key)
+	}
+	config.GlobalLoots.Crates[key] = &forced
+	t.Cleanup(func() { config.GlobalLoots.Crates[key] = crate })
+	return &forced
+}
+
+func isMapSource(s config.CrateRollSource) bool { return s.Pool == "map" }
+
+// openMapOnlyCrate opens crate key on a cleared map whose authored monsters were
+// rat and treant, rolling only the crate's map sources. Every slot must pay one
+// rat or treant drop; the drops it paid come back with their rarities.
+func openMapOnlyCrate(t *testing.T, g *MMGame, key string) map[string]string {
+	t.Helper()
+	g.world.InitialMonsterKeys = map[string]struct{}{"rat": {}, "treant": {}}
+	g.world.Monsters = nil // the party killed every fixed monster; the pool stays
+	drops := mapDrops(t, "rat", "treant")
+	forceCrateSources(t, key, isMapSource)
+	chest := spawnCrate(t, g, key, g.camera.X+64, g.camera.Y)
 	before := snapshotCrateRewards(g)
 	g.useLootCrate(chest)
 	if !chest.Visited {
-		t.Fatal("chest not consumed")
+		t.Fatalf("%s not consumed", key)
 	}
-	if rewardSlots, _ := crateRewardSlots(t, g, "chest_wooden", before); rewardSlots != config.GetCrateConfig("chest_wooden").Rolls {
-		t.Fatalf("wooden chest produced %d reward slots, want %d", rewardSlots, config.GetCrateConfig("chest_wooden").Rolls)
+	if slots, currency := crateRewardSlots(t, g, key, before); slots != config.GetCrateConfig(key).Rolls || currency != 0 {
+		t.Fatalf("%s paid %d slots (%d currency), want %d map drops", key, slots, currency, config.GetCrateConfig(key).Rolls)
 	}
-	// Re-opening yields nothing.
+	paid := map[string]string{}
+	for name, n := range inventoryUnitsByName(g.party) {
+		if n <= before.units[name] {
+			continue
+		}
+		rarity, ok := drops[name]
+		if !ok {
+			t.Fatalf("%s paid %s, which no authored monster drops", key, name)
+		}
+		paid[name] = rarity
+	}
+	return paid
+}
+
+// TestWoodenChest: its map slots roll the drops of the map's authored monsters,
+// also after the party cleared them.
+func TestWoodenChest(t *testing.T) {
+	g := crateTestGame(t)
+	openMapOnlyCrate(t, g, "chest_wooden")
+	chest := g.world.NPCs[len(g.world.NPCs)-1]
 	invAfter := g.party.GetTotalItems()
 	g.useLootCrate(chest)
 	if g.party.GetTotalItems() != invAfter {
@@ -201,47 +271,27 @@ func TestWoodenChest(t *testing.T) {
 	}
 }
 
-// TestWoodenChestRetainsInitialMapPoolAfterClear prevents map chests from
-// turning into dust after the party has killed every fixed monster.
-func TestWoodenChestRetainsInitialMapPoolAfterClear(t *testing.T) {
-	g := crateTestGame(t)
-	g.world.InitialMonsterKeys = map[string]struct{}{"treant": {}}
-	g.world.Monsters = nil // The map has been completely cleared.
-
-	chest := spawnCrate(t, g, "chest_wooden", g.camera.X+64, g.camera.Y)
-	before := snapshotCrateRewards(g)
-	g.useLootCrate(chest)
-	if rewardSlots, _ := crateRewardSlots(t, g, "chest_wooden", before); rewardSlots != config.GetCrateConfig("chest_wooden").Rolls {
-		t.Fatalf("cleared-map wooden chest produced %d reward slots, want %d", rewardSlots, config.GetCrateConfig("chest_wooden").Rolls)
-	}
-}
-
 // TestIronChestFiltersCommons: the uncommon map gate drops every common entry
 // from the map pool; the trap ignites the party unless disarmed.
 func TestIronChestFiltersCommons(t *testing.T) {
 	g := crateTestGame(t)
-	m := monster.NewMonster3DFromConfig(g.camera.X+300, g.camera.Y, "treant", g.config)
-	g.world.Monsters = []*monster.Monster3D{m}
-
+	commons := 0
+	for _, rarity := range mapDrops(t, "rat", "treant") {
+		if rarityTier(rarity) < 1 {
+			commons++
+		}
+	}
+	if commons == 0 {
+		t.Fatal("fixture: rat and treant must drop a common for the gate to filter")
+	}
 	// The starting archer knows Disarm Trap (40% avoid) - strip it so the
 	// trap outcome is deterministic.
 	for _, member := range g.party.Members {
 		delete(member.Skills, character.SkillDisarmTrap)
 	}
-	chest := spawnCrate(t, g, "chest_iron", g.camera.X+64, g.camera.Y)
-	before := inventoryUnitsByName(g.party)
-	g.useLootCrate(chest)
-	after := inventoryUnitsByName(g.party)
-	for name, n := range after {
-		if n <= before[name] {
-			continue
-		}
-		for _, it := range g.party.Inventory {
-			if it.Name == name {
-				if tier := rarityTier(it.Rarity); tier < 1 {
-					t.Fatalf("iron chest dropped a common: %s (%s)", it.Name, it.Rarity)
-				}
-			}
+	for name, rarity := range openMapOnlyCrate(t, g, "chest_iron") {
+		if rarityTier(rarity) < 1 {
+			t.Fatalf("iron chest dropped a common: %s (%s)", name, rarity)
 		}
 	}
 	// Nobody has Disarm Trap in the bare fixture: the flame trap must have hit.
@@ -313,18 +363,36 @@ func TestCrateCatalogRollFilters(t *testing.T) {
 // its rarity span on this map sits the chest out instead of emptying slots.
 func TestCrateSlotsRollOneSourceEach(t *testing.T) {
 	g := crateTestGame(t)
+	// A live treant stands on every map; only the authored kinds feed the map pool.
 	g.world.Monsters = []*monster.Monster3D{monster.NewMonster3DFromConfig(g.camera.X+300, g.camera.Y, "treant", g.config)}
+	treant := map[string]struct{}{"treant": {}}
+	treantDrops := mapDrops(t, "treant")
 	for _, tc := range []struct {
 		name      string
+		authored  map[string]struct{}
 		sources   []config.CrateRollSource
-		gold, pts int
+		gold, pts int // -1 -1: any split; -2: map items only
 	}{
-		{"one source fills every slot", []config.CrateRollSource{{Pool: "gold", Amount: 10, Weight: 100}}, 30, 0},
-		{"each slot one currency", []config.CrateRollSource{{Pool: "gold", Amount: 10, Weight: 50}, {Pool: "arena_points", Amount: 1, Weight: 50}}, -1, -1},
-		{"empty map span sits out", []config.CrateRollSource{{Pool: "map", Rarity: "unique", Weight: 90}, {Pool: "gold", Amount: 10, Weight: 10}}, 30, 0},
+		{"one source fills every slot", treant, []config.CrateRollSource{{Pool: "gold", Amount: 10, Weight: 100}}, 30, 0},
+		{"each slot one currency", treant, []config.CrateRollSource{{Pool: "gold", Amount: 10, Weight: 50}, {Pool: "arena_points", Amount: 1, Weight: 50}}, -1, -1},
+		{"empty map span sits out", treant, []config.CrateRollSource{{Pool: "map", Rarity: "unique", Weight: 90}, {Pool: "gold", Amount: 10, Weight: 10}}, 30, 0},
+		{"authored kinds feed the map pool", treant, []config.CrateRollSource{{Pool: "map", Weight: 100}}, -2, -2},
+		{"a map without authored monsters has no map pool", nil, []config.CrateRollSource{{Pool: "map", Weight: 90}, {Pool: "gold", Amount: 10, Weight: 10}}, 30, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			g.world.InitialMonsterKeys = tc.authored
 			loot, gold, pts := g.rollCratePool(&config.CrateConfig{Rolls: 3, RollSources: tc.sources})
+			if tc.gold == -2 {
+				if len(loot) != 3 || gold != 0 || pts != 0 {
+					t.Fatalf("map-only crate paid %v, %d gold, %d points; want three treant drops", loot, gold, pts)
+				}
+				for _, it := range loot {
+					if _, ok := treantDrops[it.Name]; !ok {
+						t.Fatalf("map slot paid %s, which a treant does not drop", it.Name)
+					}
+				}
+				return
+			}
 			if len(loot) != 0 {
 				t.Fatalf("currency-only crate granted items %v", loot)
 			}
@@ -379,23 +447,8 @@ func TestRegalChestRollsClockmakerGear(t *testing.T) {
 		}
 	}
 
-	crate := config.GetCrateConfig("chest_regal")
-	var gear *config.CrateRollSource
-	for i := range crate.RollSources {
-		if isClockGear(crate.RollSources[i]) {
-			gear = &crate.RollSources[i]
-		}
-	}
-	if gear == nil {
-		t.Fatal("regal chest has no clock_tower_gear source")
-	}
-	forced := *crate
-	forced.TrapDamage = 0
-	only := *gear
-	only.Weight = 100
-	forced.RollSources = []config.CrateRollSource{only}
-	config.GlobalLoots.Crates["chest_regal"] = &forced
-	t.Cleanup(func() { config.GlobalLoots.Crates["chest_regal"] = crate })
+	crate := forceCrateSources(t, "chest_regal", isClockGear)
+	crate.TrapDamage = 0
 	chest := spawnCrate(t, g, "chest_regal", g.camera.X+64, g.camera.Y)
 	before, goldBefore := inventoryUnitsByName(g.party), g.party.Gold
 	g.useLootCrate(chest)
@@ -715,5 +768,561 @@ func TestCrateOpensAcrossWaterButNotThroughWalls(t *testing.T) {
 	g.useLootCrate(treed)
 	if treed.Visited {
 		t.Fatal("chest behind a tree opened - the through-tree guard is gone")
+	}
+}
+
+// Exercise the real map, both schedulers, both sides of the one-shot flag,
+// and loading the same save into a rotated open-world region.
+func TestForestWardLifecycle(t *testing.T) {
+	// A real forest map also needs special tiles. Other fixtures can leave
+	// a minimal manager with only ordinary tiles registered.
+	oldTiles := world.GlobalTileManager
+	world.GlobalTileManager = nil
+	t.Cleanup(func() { world.GlobalTileManager = oldTiles })
+	cfg := setupPreviewSandboxTest(t)
+	oldNPCs := character.NPCConfigInstance
+	t.Cleanup(func() { character.NPCConfigInstance = oldNPCs })
+	t.Chdir("../..")
+	if _, err := config.LoadLootTables("assets/loots.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if err := character.LoadNPCConfig("assets/npcs.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	load := func(merged bool) (*MMGame, *world.WorldManager, *character.NPC) {
+		wm := world.NewWorldManager(cfg)
+		if err := wm.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
+			t.Fatal(err)
+		}
+		wm.MapConfigs = map[string]*config.MapConfig{"forest": wm.MapConfigs["forest"]}
+		wm.CurrentMapKey = "forest"
+		if merged {
+			wm.SetOpenWorldConfig(&config.OpenWorldConfig{VoidTile: "oob_cliff", Placements: map[string]config.OpenWorldPlacement{"forest": {X: 7, Y: 11, Orient: "rot270"}}})
+		}
+		if err := wm.LoadAllMaps(); err != nil {
+			t.Fatal(err)
+		}
+		world.GlobalWorldManager = wm
+		g := newTestGame(cfg, wm.GetCurrentWorld())
+		g.combat = NewCombatSystem(g)
+		g.gameLoop = &GameLoop{game: g, inputHandler: NewInputHandler(g)}
+		var tome *character.NPC
+		for _, n := range g.world.NPCs {
+			if n.Key == "spell_lectern" {
+				tome = n
+			} else if n.ActiveWard() != nil {
+				t.Fatalf("wrong ward source %s", n.Key)
+			}
+		}
+		if tome == nil || tome.ActiveWard() == nil {
+			t.Fatal("missing warded Ancient Tome")
+		}
+		g.camera.X, g.camera.Y = wm.ProjectWorldPos("forest", 1.5*float64(cfg.GetTileSize()), 48.5*float64(cfg.GetTileSize()))
+		return g, wm, tome
+	}
+	g, wm, tome := load(false)
+	g.world.Monsters = slices.DeleteFunc(g.world.Monsters, func(m *monster.Monster3D) bool {
+		if m.Key != "pixie" && m.ActiveWard() != nil {
+			t.Fatalf("unrelated guardian %s", m.Key)
+		}
+		return m.Key != "pixie"
+	})
+	if len(g.world.Monsters) != 4 {
+		t.Fatalf("forest has %d pixies", len(g.world.Monsters))
+	}
+	g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+	ally := &monster.Monster3D{HitPoints: 1, Bound: true}
+	for _, m := range g.world.Monsters {
+		if m.ActiveWard() != tome.Ward || partyAutoHits(m) || pointerAttackable(m) {
+			t.Fatal("unprotected guardian at spawn")
+		}
+		if m.CanAttackActor(ally) || ally.CanAttackActor(m) {
+			t.Fatal("guardian can be drawn into combat with an ally")
+		}
+		m.ApplyPoison(600, 0)
+		m.TickPoisonTurn(300)
+		if takeDamageParts(m, damagecalc.Parts{True: 999}, "true", 0) != 0 || m.HitPoints != m.MaxHitPoints {
+			t.Fatal("damage pierced ward")
+		}
+		m.JoinPlayerFight()
+	}
+	// The ward changes combat eligibility only. The same guard scheduler
+	// assigns the lectern before movement on both the local and stitched map.
+	checkPatrol := func(tb bool) {
+		t.Helper()
+		if g.turnBasedMode != tb {
+			g.ToggleTurnBasedMode()
+		}
+		prepareLootGuardsForTest(g, g.gameLoop)
+		guards := 0
+		start := make(map[*monster.Monster3D][2]float64)
+		for _, m := range g.world.Monsters {
+			start[m] = [2]float64{m.X, m.Y}
+			if m.LootGuarding && m.LootGuardTargetKey == tome.Key {
+				assertLootGuardTarget(t, m, tome, float64(cfg.GetTileSize()))
+				guards++
+			}
+		}
+		if guards != maxLootGuardBandSize {
+			t.Fatalf("got %d pixies guarding the tome, want a normal guard pair", guards)
+		}
+		hp := partyHPSum(g)
+		if tb {
+			runOneMonsterTurn(g, g.gameLoop)
+		} else {
+			g.frameCount++
+			runLootGuardRealTimeStep(g, g.gameLoop)
+			g.combat.HandleMonsterInteractions()
+		}
+		if partyHPSum(g) < hp {
+			t.Fatalf("guardians damaged the party in TB=%v", tb)
+		}
+		for _, m := range g.world.Monsters {
+			if !m.IsDamageInvulnerable() || m.TargetsParty() || m.IsEngagingPlayer || m.AIFoe != nil || m.CurrentAIBehavior().Caps().MayAttack {
+				t.Fatalf("guardian lost protection or became hostile in TB=%v", tb)
+			}
+			if tb && start[m] != [2]float64{m.X, m.Y} {
+				t.Fatal("a calm pixie took a patrol step during a TB turn")
+			}
+		}
+	}
+	checkPatrol(false)
+	checkPatrol(true)
+	checkPatrol(false)
+	// A load adopts the save's slices: every load decodes its own copy.
+	snapshot := func() []byte {
+		t.Helper()
+		data, err := json.Marshal(g.buildSave(wm))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	before := snapshot()
+	// The warning is answered by clicking its drawn button, as a player does.
+	g.sprites = graphics.NewSpriteManager()
+	ui := NewUISystem(g)
+	screen := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight())
+	// ask opens the warning and draws it, so its buttons are live.
+	ask := func() {
+		t.Helper()
+		g.gameLoop.inputHandler.openNPCInteraction(tome)
+		if g.pendingWard != tome || !g.gameplayPausedByOverlay() || tome.Visited {
+			t.Fatal("missing warning or premature use")
+		}
+		ui.Draw(screen)
+	}
+	click := func(accept bool) {
+		l := layoutIllustratedChoice(cfg.GetScreenWidth(), cfg.GetScreenHeight())
+		button := l.no
+		if accept {
+			button = l.yes
+		}
+		g.mouseLeftClicks = []queuedClick{{x: button.x + button.w/2, y: button.y + button.h/2}}
+		ui.dispatchDisplayedInput()
+	}
+	// Neither the warning nor its answer spends a TB action or passes the turn.
+	turnState := func() []int {
+		s := []int{g.currentTurn, g.partyActionsUsed}
+		for _, hero := range g.party.Members {
+			s = append(s, hero.ActionsRemaining)
+		}
+		return s
+	}
+	attempt := func(accept bool) {
+		t.Helper()
+		turn := turnState()
+		ask()
+		click(accept)
+		if g.pendingWard != nil || !slices.Equal(turnState(), turn) {
+			t.Fatalf("TB=%v: the warning stayed open or its answer touched the turn", g.turnBasedMode)
+		}
+	}
+	restore := func(data []byte) {
+		t.Helper()
+		var restored GameSave
+		if err := json.Unmarshal(data, &restored); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.applySave(wm, &restored); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var after []byte
+	for _, tb := range []bool{false, true} {
+		if tb {
+			restore(before)
+		}
+		for _, hero := range g.party.Members {
+			hero.MagicSchools = map[character.MagicSchoolID]*character.MagicSkill{}
+		}
+		if g.turnBasedMode != tb {
+			g.ToggleTurnBasedMode()
+		}
+		// Nobody can learn: the tome refuses before any warning, the ward holds.
+		g.gameLoop.inputHandler.openNPCInteraction(tome)
+		if g.pendingWard != nil || tome.Visited || !g.world.Monsters[0].IsDamageInvulnerable() {
+			t.Fatalf("TB=%v: a failed lesson asked about the ward or broke it", tb)
+		}
+		checkPatrol(tb)
+		g.party.Members[1].MagicSchools[character.MagicSchoolAir] = &character.MagicSkill{}
+		attempt(false)
+		if tome.Visited || !g.world.Monsters[0].IsDamageInvulnerable() {
+			t.Fatalf("TB=%v: cancelling broke the ward", tb)
+		}
+		checkPatrol(!tb)
+		checkPatrol(tb)
+		attempt(true)
+		if !tome.Visited || tome.ActiveWard() != nil {
+			t.Fatalf("TB=%v: reading did not consume the tome", tb)
+		}
+		if !tb {
+			after = snapshot()
+		}
+		for _, m := range g.world.Monsters {
+			if m.WasAttacked || m.IsEngagingPlayer || m.TargetsParty() || !partyAutoHits(m) || m.IsDamageInvulnerable() {
+				t.Fatalf("TB=%v: reading should only lift protection, without provoking the pixies", tb)
+			}
+			if takeDamageParts(m, damagecalc.Parts{True: 1}, "true", 0) != 1 {
+				t.Fatal("released pixie still immune to damage")
+			}
+		}
+	}
+	g, wm, tome = load(true)
+	g.sprites = graphics.NewSpriteManager()
+	ui = NewUISystem(g)
+	// Unused, used, unused: both transitions. A load drops a pending decision,
+	// so its stale Read button cannot consume the restored tome.
+	for _, used := range []bool{false, true, false} {
+		data := before
+		if used {
+			data = after
+		}
+		pending := !tome.Visited
+		if pending {
+			g.party.Members[1].MagicSchools = map[character.MagicSchoolID]*character.MagicSkill{character.MagicSchoolAir: {}}
+			ask()
+		}
+		restore(data)
+		if pending {
+			click(true)
+		}
+		if g.pendingWard != nil || tome.Visited != used || len(g.world.Monsters) != 4 {
+			t.Fatal("wrong saved placement or roster, or a decision outlived the load")
+		}
+		for _, m := range g.world.Monsters {
+			if m.IsDamageInvulnerable() == tome.Visited || m.TargetsParty() || m.IsEngagingPlayer || m.WasAttacked {
+				t.Fatalf("guardian after load: visited=%v target=%v protected=%v", tome.Visited, m.TargetsParty(), m.IsDamageInvulnerable())
+			}
+		}
+		if !tome.Visited {
+			checkPatrol(false)
+			checkPatrol(true)
+		}
+	}
+}
+
+// A guardian saved outside its home region still answers to its home object
+// after a load in either world mode: protected while the tome is unused,
+// released once it is used.
+func TestGuardianOutsideHomeRegionAcrossWorldModes(t *testing.T) {
+	t.Chdir("../..")
+	g, wm, _ := bootOpenWorldGame(t, true)
+	var tome *character.NPC
+	for _, m := range wm.OpenWorld.Monsters {
+		if m.Key == "pixie" && m.HomeMap == "forest" && m.ActiveWard() != nil {
+			tome = m.WardSource.(*character.NPC)
+			m.X, m.Y, _ = wm.OpenWorldRegionStart("highlands")
+			break
+		}
+	}
+	if tome == nil {
+		t.Fatal("fixture: no warded forest pixie")
+	}
+	snapshot := func(used bool) []byte {
+		tome.Visited = used
+		data, err := json.Marshal(g.buildSave(wm))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	saves := map[bool][]byte{false: snapshot(false), true: snapshot(true)}
+	load := func(g *MMGame, wm *world.WorldManager, data []byte) error {
+		var save GameSave
+		if err := json.Unmarshal(data, &save); err != nil {
+			t.Fatal(err)
+		}
+		return g.applySave(wm, &save)
+	}
+	// The displaced pixie, and the live tome in the forest that guards it.
+	displaced := func(wm *world.WorldManager, mode string) (*monster.Monster3D, *character.NPC) {
+		t.Helper()
+		highlands := wm.WorldByKey("highlands")
+		i := slices.IndexFunc(highlands.Monsters, func(m *monster.Monster3D) bool {
+			key, _, _, ok := wm.LocalizeWorldPos(m.X, m.Y)
+			return m.Key == "pixie" && m.HomeMap == "forest" && (!ok || key == "highlands")
+		})
+		if i < 0 {
+			t.Fatalf("%s: the forest pixie was not restored in the highlands", mode)
+		}
+		forest := wm.WorldByKey("forest")
+		j := slices.IndexFunc(forest.NPCs, func(n *character.NPC) bool { return n.Ward != nil && n.Ward.Name == tome.Ward.Name })
+		if j < 0 {
+			t.Fatalf("%s: no live tome in the forest", mode)
+		}
+		return highlands.Monsters[i], forest.NPCs[j]
+	}
+	check := func(g *MMGame, wm *world.WorldManager, mode string) {
+		t.Helper()
+		for _, used := range []bool{false, true} {
+			if err := load(g, wm, saves[used]); err != nil {
+				t.Fatal(err)
+			}
+			if m, _ := displaced(wm, mode); m.IsDamageInvulnerable() == used || (m.ActiveWard() != nil) == used {
+				t.Fatalf("%s, tome used=%v: protected=%v", mode, used, m.IsDamageInvulnerable())
+			}
+		}
+		// Using the live home object releases the displaced guardian.
+		if err := load(g, wm, saves[false]); err != nil {
+			t.Fatal(err)
+		}
+		m, live := displaced(wm, mode)
+		live.Visited = true
+		if m.IsDamageInvulnerable() || m.ActiveWard() != nil {
+			t.Fatalf("%s: using the home tome left the displaced pixie protected", mode)
+		}
+		live.Visited = false
+	}
+	check(g, wm, "unified")
+	g, wm, _ = bootOpenWorldGame(t, false)
+	check(g, wm, "split")
+	// Split re-saves of both states, loaded into the stitched world.
+	for _, used := range []bool{false, true} {
+		if err := load(g, wm, saves[used]); err != nil {
+			t.Fatal(err)
+		}
+		resaved, err := json.Marshal(g.buildSave(wm))
+		if err != nil {
+			t.Fatal(err)
+		}
+		saves[used] = resaved
+	}
+	ug, uwm, _ := bootOpenWorldGame(t, true)
+	check(ug, uwm, "split re-save into unified")
+	// The home map failed to load. A guardian that would be restored elsewhere
+	// refuses the save in every roster form the restore reads; the failed
+	// map's own roster is not restored, so it alone refuses nothing.
+	g, wm, _ = bootOpenWorldGame(t, false)
+	delete(wm.LoadedMaps, "forest")
+	wm.FailedMaps = append(wm.FailedMaps, "forest")
+	displacedRecord := func(save *GameSave) int {
+		i := slices.IndexFunc(save.MapMonsters["highlands"], func(ms MonsterSave) bool { return ms.Key == "pixie" && ms.HomeMap == "forest" })
+		if i < 0 {
+			t.Fatal("fixture: the displaced pixie is not in the highlands roster")
+		}
+		return i
+	}
+	for _, row := range []struct {
+		name    string
+		refused bool
+		edit    func(*GameSave)
+	}{
+		{"displaced guardian", true, func(s *GameSave) { delete(s.MapMonsters, "forest") }},
+		{"legacy record saved by name", true, func(s *GameSave) {
+			delete(s.MapMonsters, "forest")
+			ms := &s.MapMonsters["highlands"][displacedRecord(s)]
+			ms.Key, ms.Name = "", monster.MonsterConfig.Monsters["pixie"].Name
+		}},
+		{"legacy single roster", true, func(s *GameSave) { s.Monsters, s.MapMonsters = s.MapMonsters["highlands"], nil }},
+		{"a guardian kind monsters.yaml no longer has", false, func(s *GameSave) {
+			delete(s.MapMonsters, "forest")
+			ward := wm.MapConfigs["forest"].Adventure.GuardedBy("pixie")
+			ward.Guardians = append(ward.Guardians, "retired_guardian")
+			s.MapMonsters["highlands"][displacedRecord(s)].Key = "retired_guardian"
+		}},
+		{"the failed map's own roster", false, func(s *GameSave) {
+			i := displacedRecord(s)
+			s.MapMonsters["highlands"] = slices.Delete(s.MapMonsters["highlands"], i, i+1)
+		}},
+	} {
+		var save GameSave
+		if err := json.Unmarshal(saves[false], &save); err != nil {
+			t.Fatal(err)
+		}
+		save.MapKey = "highlands"
+		row.edit(&save)
+		err := g.applySave(wm, &save)
+		if refused := err != nil && strings.Contains(err.Error(), "home map"); refused != row.refused || !row.refused && err != nil {
+			t.Fatalf("%s: refused=%v, want %v (%v)", row.name, refused, row.refused, err)
+		}
+	}
+}
+
+func TestGuardianInspectableWithoutSpendingAttack(t *testing.T) {
+	g, ih, fp, m, tick := mouseCombatHarness(t, true)
+	n := &character.NPC{Ward: &config.ObjectWard{Name: "Watch"}}
+	m.WardSource = n
+	if g.monsterAtScreen(320, 220) != m || !g.monsterInSight(m, 5) || !slices.ContainsFunc(g.identifyMonsterLines(m), func(line identifyLine) bool { return line.text == n.Ward.Name }) {
+		t.Fatal("protected guardian not identifiable")
+	}
+	hero := g.party.Members[0]
+	actions := hero.ActionsRemaining
+	fp.press()
+	tick()
+	if !ih.mouseAttackBlocked || ih.mouseAttackTarget != nil || len(g.slashEffects) != 0 || hero.ActionsRemaining != actions || m.TargetsParty() {
+		t.Fatal("warded click spent an attack")
+	}
+	fp.release()
+	tick()
+	n.Visited = true
+	fp.press()
+	tick()
+	if len(g.slashEffects) != 1 {
+		t.Fatal("released guardian remained protected")
+	}
+}
+
+func TestWardKeepsOrdinaryPatrolAndPauses(t *testing.T) {
+	g, gl, ts := newLootGuardTestGame(t, false)
+	placePlayerAtTile(g, 5, 10, ts)
+	book := addLootGuardTarget(g, "tome", character.NPCTypeSpellLectern, 10, 10, ts)
+	book.Ward = &config.ObjectWard{Name: "Watch"}
+	first := addLootGuardTestMonster(t, g, "a", "pixie", 6, 10, ts)
+	second := addLootGuardTestMonster(t, g, "b", "pixie", 6, 11, ts)
+	free := addLootGuardTestMonster(t, g, "c", "pixie", 6, 12, ts)
+	g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+	g.refreshMonsterAIState()
+	for _, m := range g.world.Monsters {
+		m.WardSource = book
+	}
+	free.State = monster.StateIdle
+	x, y := free.X, free.Y
+	prepareLootGuardsForTest(g, gl)
+	assertLootGuardTarget(t, first, book, ts)
+	assertLootGuardTarget(t, second, book, ts)
+	px, py := TileCenterFromTile(first.LootGuardMoveTileX, first.LootGuardMoveTileY, ts)
+	before := Distance(first.X, first.Y, px, py)
+	runLootGuardRealTimeStep(g, gl)
+	if Distance(first.X, first.Y, px, py) >= before || first.TargetsParty() {
+		t.Fatal("the guard should approach its post even with the party in sight")
+	}
+	if free.State != monster.StateIdle || free.X != x || free.Y != y || free.LootGuarding {
+		t.Fatal("ward forced the free pixie out of its normal idle pause")
+	}
+	for _, m := range []*monster.Monster3D{first, second} {
+		m.X, m.Y = px, py
+		g.collisionSystem.UpdateEntity(m.ID, px, py)
+	}
+	gl.reconcileLootPropGuardBands()
+	prepareLootGuardsForTest(g, gl)
+	if first.BandID == 0 || first.BandID != second.BandID || first.LootGuardPatrolUntil <= g.frameCount {
+		t.Fatal("guard pair did not pause together at the post")
+	}
+	g.frameCount = first.LootGuardPatrolUntil
+	prepareLootGuardsForTest(g, gl)
+	runLootGuardRealTimeStep(g, gl)
+	if first.X == px && first.Y == py {
+		t.Fatal("guard patrol did not resume after the pause")
+	}
+}
+
+// A warded crate asks only when it would really open: every refusal answers
+// without the warning, and acceptance runs the gates again. Each attempt
+// credits the crate's talk tag once; the decision never credits it again.
+func TestLootWardUsesTheSameConfirmation(t *testing.T) {
+	g := crateTestGame(t)
+	g.gameLoop = &GameLoop{game: g, inputHandler: NewInputHandler(g)}
+	ts := float64(g.config.GetTileSize())
+	placePlayerAtTile(g, 4, 4, ts)
+	n := spawnCrate(t, g, "chest_wooden", g.camera.X+ts, g.camera.Y)
+	n.Ward = &config.ObjectWard{Name: "Watch", Guardians: []string{"goblin"}, Effect: config.WardSnow}
+	n.TalkTag = "watch_talk"
+	g.questManager = quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{
+		"watch": {Type: quests.QuestTypeInteract, TargetMonster: n.TalkTag, TargetCount: 99}}})
+	if err := g.questManager.ActivateQuest("watch"); err != nil {
+		t.Fatal(err)
+	}
+	talks := func() int { return g.questManager.GetQuest("watch").CurrentCount }
+	m := addLootGuardTestMonster(t, g, "near", "goblin", 6, 4, ts)
+	far := addLootGuardTestMonster(t, g, "far", "goblin", 10, 10, ts)
+	g.turnBasedMode = false
+	g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+	g.refreshMonsterAIState()
+	m.WardSource, far.WardSource = n, n
+	prepareLootGuardsForTest(g, g.gameLoop)
+	fight := func() func() {
+		foe := monster.NewMonster3DFromConfig(g.camera.X, g.camera.Y+2*ts, "goblin", g.config)
+		foe.IsEngagingPlayer = true
+		g.world.Monsters = append(g.world.Monsters, foe)
+		return func() {
+			g.world.Monsters = slices.DeleteFunc(g.world.Monsters, func(x *monster.Monster3D) bool { return x == foe })
+		}
+	}
+	// unchanged: nothing paid, nothing consumed, the ward intact, no decision.
+	unchanged := func(name string, before crateRewards, credits int) {
+		t.Helper()
+		if slots, _ := crateRewardSlots(t, g, n.Key, before); slots != 0 || n.Visited || g.pendingWard != nil || !m.IsDamageInvulnerable() {
+			t.Fatalf("%s: paid %d, opened %v, pending %v", name, slots, n.Visited, g.pendingWard != nil)
+		}
+		if talks() != credits {
+			t.Fatalf("%s: %d talk credits, want %d", name, talks(), credits)
+		}
+	}
+	reach := func() func() {
+		placePlayerAtTile(g, 3, 4, ts)
+		g.world.Tiles[4][4] = world.TileWall
+		return func() { g.world.Tiles[4][4] = world.TileEmpty; placePlayerAtTile(g, 4, 4, ts) }
+	}
+	type gate struct {
+		name  string
+		setup func() (undo func())
+	}
+	for _, row := range []gate{
+		{"mid-fight", fight},
+		{"out of reach", reach},
+		{"a Lich at a Lich-shy object", func() func() {
+			n.RejectsLich, g.party.Members[0].Promotion = true, character.PromotionLich
+			return func() { n.RejectsLich, g.party.Members[0].Promotion = false, character.PromotionNone }
+		}},
+	} {
+		undo := row.setup()
+		before, credits := snapshotCrateRewards(g), talks()
+		g.gameLoop.inputHandler.openNPCInteraction(n)
+		unchanged(row.name, before, credits+1)
+		undo()
+	}
+	// A gate that closes while the warning is open refuses the acceptance.
+	for _, row := range []gate{{"a fight began", fight}, {"the crate fell out of reach", reach}} {
+		before, credits := snapshotCrateRewards(g), talks()
+		g.gameLoop.inputHandler.openNPCInteraction(n)
+		if g.pendingWard != n {
+			t.Fatal("fixture: no warning")
+		}
+		undo := row.setup()
+		g.resolveWard(true)
+		unchanged("accepted after "+row.name, before, credits+1)
+		undo()
+	}
+	for _, accept := range []bool{false, true} {
+		before, credits := snapshotCrateRewards(g), talks()
+		g.gameLoop.inputHandler.openNPCInteraction(n)
+		if g.pendingWard != n || n.Visited {
+			t.Fatal("unconfirmed chest was opened")
+		}
+		g.resolveWard(accept)
+		for _, guard := range []*monster.Monster3D{m, far} {
+			if n.Visited != accept || guard.IsEngagingPlayer || guard.WasAttacked || guard.IsDamageInvulnerable() == accept {
+				t.Fatalf("wrong state for %s after accept=%v", guard.ID, accept)
+			}
+		}
+		if slots, _ := crateRewardSlots(t, g, n.Key, before); (slots > 0) != accept || talks() != credits+1 {
+			t.Fatalf("accept=%v: paid %d, %d talk credits, want %d", accept, slots, talks(), credits+1)
+		}
+	}
+	prepareLootGuardsForTest(g, g.gameLoop)
+	runLootGuardRealTimeStep(g, g.gameLoop)
+	if !m.TargetsParty() || far.TargetsParty() || far.WasAttacked || m.LootGuarding {
+		t.Fatal("opening a crate must leave detection to each monster's normal sight")
 	}
 }

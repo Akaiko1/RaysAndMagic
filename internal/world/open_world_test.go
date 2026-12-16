@@ -1,7 +1,9 @@
 package world
 
 import (
+	"fmt"
 	"image"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -293,25 +295,45 @@ func tilesReachable(w *World3D, start, goal [2]int) bool {
 // silently broken world. (Misaligned spans are legal - they auto-route.)
 func TestOpenWorldStitchRejectsBadPlacement(t *testing.T) {
 	wm, owc := bootOpenWorldTest(t)
-	_ = wm
 
-	bad := *owc
-	bad.Placements = make(map[string]config.OpenWorldPlacement, len(owc.Placements))
-	for k, v := range owc.Placements {
-		bad.Placements[k] = v
+	// A connection side pierced as deep as its map leaves no tile behind the
+	// opening: the stitch names it instead of reading past the map.
+	side := owc.Connections[0].From
+	region := slices.IndexFunc(wm.OpenWorldRegions, func(r OpenWorldRegion) bool { return r.MapKey == side.Map })
+	if region < 0 {
+		t.Fatalf("fixture: no region %q", side.Map)
 	}
-	p := bad.Placements["desert"]
-	p.X = bad.Placements["forest"].X + 10 // desert lands on top of the forest
-	p.Y = bad.Placements["forest"].Y
-	bad.Placements["desert"] = p
-
-	wm2 := NewWorldManager(wm.config)
-	if err := wm2.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
-		t.Fatalf("map configs: %v", err)
+	deep := wm.OpenWorldRegions[region].LocalHeight
+	if side.Edge == "east" || side.Edge == "west" {
+		deep = wm.OpenWorldRegions[region].LocalWidth
 	}
-	wm2.SetOpenWorldConfig(&bad)
-	if err := wm2.LoadAllMaps(); err == nil {
-		t.Fatal("overlapping placements must fail the stitch at load time")
+	for _, row := range []struct {
+		name string
+		edit func(bad *config.OpenWorldConfig)
+		want string
+	}{
+		{"desert on top of the forest", func(bad *config.OpenWorldConfig) {
+			p := bad.Placements["desert"]
+			p.X = bad.Placements["forest"].X + 10
+			p.Y = bad.Placements["forest"].Y
+			bad.Placements["desert"] = p
+		}, "overlap"},
+		{"an opening as deep as its map", func(bad *config.OpenWorldConfig) {
+			bad.Connections[0].From.Depth = deep
+		}, fmt.Sprintf("map %q: opening depth %d leaves no tile behind it", side.Map, deep)},
+	} {
+		bad := *owc
+		bad.Placements = maps.Clone(owc.Placements)
+		bad.Connections = slices.Clone(owc.Connections)
+		row.edit(&bad)
+		wm2 := NewWorldManager(wm.config)
+		if err := wm2.LoadMapConfigs("assets/map_configs.yaml"); err != nil {
+			t.Fatalf("map configs: %v", err)
+		}
+		wm2.SetOpenWorldConfig(&bad)
+		if err := wm2.LoadAllMaps(); err == nil || !strings.Contains(err.Error(), row.want) {
+			t.Errorf("%s: the stitch at load time says %v", row.name, err)
+		}
 	}
 }
 

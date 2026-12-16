@@ -56,7 +56,7 @@ type lootGuardScratch struct {
 
 func isLootGuardTarget(npc *character.NPC) bool {
 	return npc != nil && !npc.Visited &&
-		(npc.Type == character.NPCTypeLootCrate || npc.Type == character.NPCTypeSpellLectern)
+		character.IsWalkUpPropType(npc.Type)
 }
 
 func (gl *GameLoop) activeLootGuardTargets() (map[lootGuardTargetID]lootGuardTarget, []lootGuardTarget) {

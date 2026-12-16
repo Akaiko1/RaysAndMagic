@@ -160,6 +160,7 @@ func (v *viewer) selectCatalogMap(i int) {
 		return
 	}
 	v.mapIndex = i
+	v.lastErr = "" // a refused edit belongs to the map it was made on
 	v.resetMapView()
 	v.browser.infoScroll = 0
 	v.refreshLegend()

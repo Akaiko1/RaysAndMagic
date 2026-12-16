@@ -2,6 +2,8 @@ package game
 
 import (
 	"fmt"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -47,6 +49,7 @@ func setupPreviewSandboxTest(t *testing.T) *config.Config {
 // Mobs/FX first, either tab after the other, with/without a global journal.
 // Persistence is N/A: preview worlds and journals are never saved.
 func TestPreviewSandboxCampaignIsolation(t *testing.T) {
+	missingMap := regexp.MustCompile(`map "[a-z0-9_]+" is missing|unknown (target_)?map "[a-z0-9_]+"`)
 	for _, order := range []string{"mobs_first", "fx_first"} {
 		for _, journal := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/journal=%v", order, journal), func(t *testing.T) {
@@ -102,11 +105,33 @@ func TestPreviewSandboxCampaignIsolation(t *testing.T) {
 				if config.GlobalEcology != originalEcology || quests.GlobalQuestManager != originalJournal {
 					t.Fatal("preview replaced global campaign data")
 				}
-				// Exercise the public campaign constructor, not just its validator.
+				// Exercise the public campaign constructor, not just its
+				// validators: whichever check reads a missing map first names it,
+				// and the worker pools it started stop before the panic leaves it.
+				// A worker is counted by its creator, so one not yet run counts.
+				workers := func() int {
+					buf := make([]byte, 1<<20)
+					for n := runtime.Stack(buf, true); ; n = runtime.Stack(buf, true) {
+						if n < len(buf) {
+							return strings.Count(string(buf[:n]), "created by ugataima/internal/threading/core.(*WorkerPool).Start")
+						}
+						buf = make([]byte, 2*len(buf))
+					}
+				}
+				before := workers()
+				if before == 0 {
+					t.Fatal("fixture: the previews' workers are not counted")
+				}
 				defer func() {
 					r := recover()
-					if r == nil || !strings.Contains(fmt.Sprint(r), "fish map") {
-						t.Fatalf("campaign must reject missing fish maps, got %v", r)
+					if r == nil || !missingMap.MatchString(fmt.Sprint(r)) {
+						t.Fatalf("campaign must reject missing campaign maps, got %v", r)
+					}
+					for i := 0; workers() > before; i++ {
+						if i == 1000 {
+							t.Fatalf("the rejected campaign left %d workers running", workers()-before)
+						}
+						runtime.Gosched()
 					}
 				}()
 				NewMMGame(cfg)

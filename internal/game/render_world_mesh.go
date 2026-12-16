@@ -68,6 +68,8 @@ type worldMeshRenderer struct {
 	// it its depth paints: painted is the painter depth of the last of the
 	// prop's faces drawn, rimmed how far the rim has followed them.
 	props []propFaceRange
+	// wards are the warded prop models' motes this frame (placeWards).
+	wards []propWard
 	// overlap is keepOverlapOrder's scratch.
 	overlap worldOverlapScratch
 	hover   struct {
@@ -98,6 +100,76 @@ type worldMeshRenderer struct {
 type propFaceRange struct {
 	npc         *character.NPC
 	first, last int
+}
+
+// propWard is a warded prop model's motes: the far side before its first
+// painted face, the near side after its last (positions in order), on the
+// rectangle its faces cover.
+type propWard struct {
+	effect      string
+	first, last int
+	flat        hoverHaloFlat
+	far         float64
+}
+
+// placeWards finds each warded prop model's first and last painted face.
+// A spent object has no active ward.
+func (m *worldMeshRenderer) placeWards() {
+	m.wards = m.wards[:0]
+	for _, p := range m.props {
+		ward := p.npc.ActiveWard()
+		if ward == nil {
+			continue
+		}
+		w := propWard{effect: ward.Effect, first: -1}
+		for k, i := range m.order {
+			if i >= p.first && i < p.last {
+				if w.first < 0 {
+					w.first = k
+				}
+				w.last = k
+			}
+		}
+		w.flat, w.far = propFaceBounds(m.faces[p.first:p.last])
+		m.wards = append(m.wards, w)
+	}
+}
+
+// propFaceBounds is the screen rectangle a prop model's faces cover, their
+// nearest painter depth in flat.depth and the farthest in far.
+func propFaceBounds(faces []worldMeshFace) (flat hoverHaloFlat, far float64) {
+	flat = hoverHaloFlat{left: math.Inf(1), top: math.Inf(1), right: math.Inf(-1), bottom: math.Inf(-1), depth: math.Inf(1), faces: faces}
+	far = math.Inf(-1)
+	for _, f := range faces {
+		flat.depth, far = math.Min(flat.depth, f.depth), math.Max(far, f.depth)
+		for _, v := range f.vertices {
+			x, y := float64(v.DstX), float64(v.DstY)
+			flat.left, flat.right = math.Min(flat.left, x), math.Max(flat.right, x)
+			flat.top, flat.bottom = math.Min(flat.top, y), math.Max(flat.bottom, y)
+		}
+	}
+	return flat, far
+}
+
+// drawPropWards draws the motes of the warded models whose first (back) or
+// last (front) painted face is at position k, as drawParticles does for a
+// sprite: centred on the faces' rectangle, as large as its longer side, the
+// far side tested against walls at the farthest depth, the near at the
+// nearest.
+func (r *Renderer) drawPropWards(dst *ebiten.Image, k int, back bool) {
+	for i := range r.worldMesh.wards {
+		w := &r.worldMesh.wards[i]
+		if back && w.first != k || !back && w.last != k {
+			continue
+		}
+		r.flushWorldFaces(dst)
+		s := UnifiedSpriteRenderData{screenXF: (w.flat.left + w.flat.right) / 2, bottomF: w.flat.bottom,
+			sizeF: max(w.flat.right-w.flat.left, w.flat.bottom-w.flat.top), depthPerp: w.flat.depth}
+		if back {
+			s.depthPerp = w.far
+		}
+		r.drawParticles(dst, s, w.effect, back)
+	}
 }
 
 // hoverProp arms the rim of npc's prop model, if it drew one this frame.
@@ -360,6 +432,7 @@ func (r *Renderer) collectWorldModels() {
 		r.prepareWorldMaterial()
 	}
 	m.sortFaces()
+	m.placeWards()
 }
 
 // sortFaces puts the faces' indices in paint order, far to near. Sort small
@@ -396,7 +469,9 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, depth float64) {
 		if !own {
 			r.drawPropModelHoverHalo(dst)
 		}
+		r.drawPropWards(dst, m.nextFace, true)
 		r.appendWorldFace(dst, i)
+		r.drawPropWards(dst, m.nextFace, false)
 		m.nextFace++
 		if own {
 			m.hover.painted, m.hover.pending = m.faces[i].depth, true
@@ -418,16 +493,7 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 	r.flushWorldFaces(dst)
 	cols := hoverHaloColumns{banded: true, after: m.hover.rimmed, upTo: m.hover.painted}
 	m.hover.rimmed, m.hover.pending = m.hover.painted, false
-	faces := m.faces[m.hover.first:m.hover.last]
-	flat := hoverHaloFlat{left: math.Inf(1), top: math.Inf(1), right: math.Inf(-1), bottom: math.Inf(-1), depth: math.Inf(1), faces: faces}
-	for _, f := range faces {
-		flat.depth = math.Min(flat.depth, f.depth)
-		for _, v := range f.vertices {
-			x, y := float64(v.DstX), float64(v.DstY)
-			flat.left, flat.right = math.Min(flat.left, x), math.Max(flat.right, x)
-			flat.top, flat.bottom = math.Min(flat.top, y), math.Max(flat.bottom, y)
-		}
-	}
+	flat, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
 	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
 		if p := worldRaster(mask); p != nil {
 			m.projectHoveredFaces(p)

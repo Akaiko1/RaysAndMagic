@@ -326,6 +326,10 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 	if ui.game.campConfirmOpen {
 		ui.drawCampConfirmation(screen)
 	}
+	if ui.game.pendingWard != nil {
+		ui.discardLowerHoverText()
+		ui.drawWardConfirmation(screen)
+	}
 	if ui.game.campRest != nil {
 		ui.drawCampRest(screen)
 	}
@@ -384,7 +388,7 @@ func (ui *UISystem) drawQueuedTooltips(screen *ebiten.Image) {
 	// hover and that's the only path that queues a tooltip there. Other modal
 	// states (revival picker) still suppress. The map and the stat popup clear
 	// lower layers' queued tips before offering their own.
-	if ui.tooltipLines != nil && !ui.game.campConfirmOpen && ui.game.campRest == nil && !ui.game.revivalPickerOpen && !ui.game.healPickerOpen && !ui.game.combatLogOpen && !ui.stackSplitPicker.open {
+	if ui.tooltipLines != nil && ui.game.pendingWard == nil && !ui.game.campConfirmOpen && ui.game.campRest == nil && !ui.game.revivalPickerOpen && !ui.game.healPickerOpen && !ui.game.combatLogOpen && !ui.stackSplitPicker.open {
 		screenW := uiBounds(screen).Dx()
 		screenH := uiBounds(screen).Dy()
 		if ui.tooltipCompareLines == nil {

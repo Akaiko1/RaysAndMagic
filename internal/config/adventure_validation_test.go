@@ -67,7 +67,7 @@ func TestValidateAdventuresRules(t *testing.T) {
 // lane once, else its default lanes.
 func TestAdventureBossPhaseLanes(t *testing.T) {
 	b := &AdventureBoss{Lanes: []string{"a", "b"}, CooldownSeconds: 6, Phases: []AdventureBossPhase{
-		{BelowPercent: 50, Patterns: [][]string{{"c", "d"}, {"c"}}},
+		{BelowPercent: 50, Patterns: [][]string{{"c", "d"}, {"c"}}, CooldownSeconds: 3},
 		{BelowPercent: 25, Patterns: [][]string{{"e"}}},
 	}}
 	for _, tc := range []struct {
@@ -77,5 +77,33 @@ func TestAdventureBossPhaseLanes(t *testing.T) {
 		if got := b.PhaseLanes(tc.hp, 100); !slices.Equal(got, tc.want) {
 			t.Fatalf("HP %d: lanes %v, want %v", tc.hp, got, tc.want)
 		}
+	}
+	// A phase with no cooldown of its own keeps the one in force above it.
+	for _, tc := range []struct{ hp, want int }{{100, 6}, {50, 3}, {25, 3}} {
+		if got := b.LaneCooldown(tc.hp, 100); got != tc.want {
+			t.Errorf("HP %d: lane cooldown %d s, want %d", tc.hp, got, tc.want)
+		}
+	}
+	// A lane gated at some HP strikes through a rotation only if that rotation
+	// holds somewhere at or below the gate: default above 50%, the 50% phase
+	// above 25%, the 25% phase below. A phase from full HP leaves no default.
+	full := &AdventureBoss{Lanes: []string{"a"}, Phases: []AdventureBossPhase{{BelowPercent: 100, Patterns: [][]string{{"c"}}}}}
+	for _, tc := range []struct {
+		boss        *AdventureBoss
+		phase, gate int
+		want        bool
+	}{
+		{b, -1, 0, true}, {b, -1, 60, true}, {b, -1, 50, false},
+		{b, 0, 0, true}, {b, 0, 30, true}, {b, 0, 25, false},
+		{b, 1, 10, true}, {full, -1, 0, false}, {full, 0, 0, true},
+	} {
+		if got := tc.boss.RotationReaches(tc.phase, tc.gate); got != tc.want {
+			t.Errorf("phase %d, lane gated at %d%%: reaches %v, want %v", tc.phase, tc.gate, got, tc.want)
+		}
+	}
+	// A volley fires with all its lanes enabled: its gate is the lowest.
+	a := &AdventureConfig{Effects: []EnvironmentEffect{{ID: "a"}, {ID: "c", BossBelowPercent: 40}, {ID: "d", BossBelowPercent: 25}}}
+	if got := [2]int{a.PatternGate([]string{"a"}), a.PatternGate([]string{"c", "a", "d"})}; got != [2]int{0, 25} {
+		t.Errorf("pattern gates %v, want [0 25]", got)
 	}
 }

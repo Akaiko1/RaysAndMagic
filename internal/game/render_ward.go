@@ -1,0 +1,177 @@
+package game
+
+import (
+	"math"
+
+	"ugataima/internal/config"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+const wardMotes = 42
+
+// WardParticles is shared by the scene and the Overlay inspector. Only
+// visible motes enter the batch. Draw the two halves around the live token.
+type WardParticles struct {
+	shader   *ebiten.Shader
+	vertices [4 * wardMotes]ebiten.Vertex
+	indices  [6 * wardMotes]uint16
+	opts     ebiten.DrawTrianglesShaderOptions
+}
+
+func (r *Renderer) drawParticles(dst *ebiten.Image, s UnifiedSpriteRenderData, effect string, back bool) {
+	if effect == "" {
+		return
+	}
+	seconds := r.game.worldSeconds()
+	if s.monster != nil {
+		seconds += float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
+	}
+	r.wardParticles.draw(dst, effect, s.screenXF, s.bottomF, s.sizeF, seconds, back, r, s.depthPerp)
+}
+
+// Preview uses the same timing and projection-relative dimensions at one
+// fixed distance. The caller owns the sprite and the preview clock.
+func (p *WardParticles) Preview(dst, sprite *ebiten.Image, effect string, x, bottom, size, seconds float64) {
+	if effect != "" {
+		p.draw(dst, effect, x, bottom, size, seconds, true, nil, 0)
+	}
+	if sprite != nil {
+		b := sprite.Bounds()
+		scale := size / float64(max(b.Dx(), b.Dy()))
+		var op ebiten.DrawImageOptions
+		op.GeoM.Scale(scale, scale)
+		op.GeoM.Translate(x-float64(b.Dx())*scale/2, bottom-float64(b.Dy())*scale)
+		op.Filter = ebiten.FilterLinear
+		dst.DrawImage(sprite, &op)
+	}
+	if effect != "" {
+		p.draw(dst, effect, x, bottom, size, seconds, false, nil, 0)
+	}
+}
+
+func (p *WardParticles) ready() bool {
+	return compileShader(&p.shader, "ward_mote.kage") == nil
+}
+
+type wardMote struct {
+	dx, dy, radius, angle float64
+	tint                  [3]int
+	alpha                 float64
+	flare, flakePixel     float32
+	coalPixel, heat       float32
+}
+
+// The double spiral changes layers as it orbits the sprite.
+func glimmerMote(i int, size, t float64, back bool) wardMote {
+	seed := auraHash(197, i, 23, 0)
+	jitter := auraHash(73, i, 41, 0)
+	life := math.Mod((float64(i)+seed)/wardMotes+t*.29, 1)
+	theta := life*7.6 + t*.72 + float64(i%2)*math.Pi + .36*(jitter-.5)
+	if (math.Sin(theta) < 0) != back {
+		return wardMote{}
+	}
+	tint := [3]int{255, 192, 48}
+	if i%2 == 1 {
+		tint = [3]int{55, 255, 185}
+	}
+	pulse := .5 + .5*math.Cos(t*(3+seed*2)+jitter*17)
+	radius := max(4.0, min(48., size*.075)) * (.66 + .62*jitter + .55*pulse*pulse)
+	if i%5 == 0 {
+		radius *= 1.65
+	}
+	return wardMote{
+		dx:     (.45 + .12*jitter) * math.Cos(theta),
+		dy:     1.18*life - .05 + .1*math.Sin(theta),
+		radius: radius, tint: tint,
+		alpha: math.Sin(math.Pi*life) * (.53 + .64*pulse) * min(1., size/34),
+		flare: float32(pulse * pulse * 1.6),
+	}
+}
+
+func driftingMote(i, count int, size, t float64, snow, back bool) wardMote {
+	// A flake or coal stays on the same side throughout its flight.
+	if (i%2 == 0) != back {
+		return wardMote{}
+	}
+	seed := auraHash(i, 197, 23, i*i)
+	jitter := auraHash(73, i*i, i, 41)
+	life := math.Mod((float64(i)+jitter)/float64(count)+t*.29, 1)
+	phase := 2*math.Pi*seed + float64(i)
+	// Golden-ratio spacing keeps successive births apart horizontally.
+	lane := math.Mod(.5+float64(i)/math.Phi, 1) - .5
+	m := wardMote{dx: 1.18 * lane}
+	if snow {
+		m.dx += .10 * math.Cos(1.55*t+phase)
+		m.dy = 1.15 - 1.16*life
+		m.angle = phase + t*(1.6*jitter-.8)
+		m.radius = max(8., min(25., size*.079)) * (.51 + .68*jitter)
+		m.flakePixel = float32(1 / m.radius)
+		m.tint = [3]int{102, 204, 255}
+	} else {
+		sway := 3*t + phase
+		m.dx += .065 * math.Sin(sway)
+		m.dy = 1.22 * life
+		m.angle = .53*math.Cos(sway) + .22*math.Sin(5*t+phase)
+		m.radius = max(6., min(27., size*.076)) * (.40 + .81*jitter)
+		m.coalPixel = float32(1 / m.radius)
+		m.heat = float32(.64 + .21*math.Sin(8*t+phase) + .15*jitter - .32*life)
+		m.tint = [3]int{255, 78 + int(72*jitter), 12}
+	}
+	m.alpha = min(1., 1.35*math.Sin(math.Pi*life)) * min(1., size/34)
+	if !back {
+		// Clear the center as foreground particles cross the subject.
+		m.alpha *= .15 + .85*min(1., m.dx*m.dx*18)
+	}
+	return m
+}
+
+func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, t float64, back bool, r *Renderer, depth float64) {
+	if size < 5 || !p.ready() {
+		return
+	}
+	snow := effect == config.WardSnow
+	drift := snow || effect == config.WardEmbers
+	count := wardMotes
+	p.opts.Blend = ebiten.BlendLighter
+	if drift {
+		// Solid crystal and coal edges stay visible even over white pages.
+		p.opts.Blend = ebiten.BlendSourceOver
+		count = 34
+		if snow {
+			count = 18
+		}
+	}
+	n := 0
+	for i := 0; i < count; i++ {
+		var m wardMote
+		if drift {
+			m = driftingMote(i, count, size, t, snow, back)
+		} else {
+			m = glimmerMote(i, size, t, back)
+		}
+		if m.radius == 0 {
+			continue
+		}
+		cx, cy := x+m.dx*size, bottom-m.dy*size
+		if r != nil && !r.cueSpanVisible(depth, cx, 2*m.radius, cy+m.radius, false) {
+			continue
+		}
+		sin, cos := math.Sincos(m.angle)
+		for j, uv := range [4][2]float64{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
+			u, v := uv[0]*cos+uv[1]*sin, uv[1]*cos-uv[0]*sin
+			vertex := weaponMaterialVertex(cx+uv[0]*m.radius, cy+uv[1]*m.radius, u, v, m.tint, m.alpha)
+			vertex.Custom0, vertex.Custom1 = m.flare, m.flakePixel
+			vertex.Custom2, vertex.Custom3 = m.coalPixel, m.heat
+			p.vertices[n*4+j] = vertex
+		}
+		for j, k := range weaponQuadIndices {
+			p.indices[n*6+j] = uint16(n*4) + k
+		}
+		n++
+	}
+	if n == 0 {
+		return
+	}
+	worldDrawTrianglesShader(dst, p.vertices[:4*n], p.indices[:6*n], p.shader, &p.opts)
+}

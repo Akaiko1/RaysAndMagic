@@ -31,7 +31,8 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 					p.collapsed = map[string]bool{}
 				}
 				p.collapsed[key] = !p.collapsed[key]
-				p.treeScroll = 0
+				_, limit := v.overlayTree(d)
+				p.treeScroll = min(p.treeScroll, limit)
 			}})
 		}
 		y += 36
@@ -63,9 +64,21 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 	} else {
 		add("+ Set up boss", "boss", 0, 0)
 	}
+	if len(d.state.Adventure.Wards) > 0 && group("wards", "Guardian wards", len(d.state.Adventure.Wards)) {
+		for i, w := range d.state.Adventure.Wards {
+			add(w.Name, "ward", i, 1)
+		}
+	}
 	if group("zones", "Area triggers", len(d.state.Adventure.Effects)) {
 		for i, e := range d.state.Adventure.Effects {
+			before := len(rows)
 			add(e.Name, "effect", i, 1)
+			if len(rows) > before {
+				row := &rows[before]
+				row.detail = zoneKind(e.Kind)
+				row.ink = zoneColor(e.Kind)
+				row.help = e.Name + "  |  " + e.ID + "  |  " + v.zoneSummary(d, e)
+			}
 		}
 	}
 	if group("switches", "Switches", len(d.state.Adventure.Controls)) {
@@ -79,7 +92,13 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 			if def := d.npc(n.NPCKey); def != nil {
 				name = def.Name
 			}
+			before := len(rows)
 			add(name, "object", i, 1)
+			if len(rows) > before {
+				row := &rows[before]
+				row.detail = fmt.Sprintf("%d,%d", n.X, n.Y)
+				row.help = fmt.Sprintf("%s (%s) at %s. Select to edit this placement.", name, n.NPCKey, row.detail)
+			}
 		}
 	}
 	if len(d.state.Data.SpecialTileSpawns) > 0 && group("tiles", "Special tiles", len(d.state.Data.SpecialTileSpawns)) {

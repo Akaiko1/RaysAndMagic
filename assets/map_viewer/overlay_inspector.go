@@ -77,7 +77,18 @@ func (v *viewer) overlayInspectorRows(fields []overlayField, scroll int) ([]over
 	for i, f := range fields {
 		height := 60
 		switch f.presentation() {
-		case "heading":
+		case "zone-preview":
+			height = 100
+		case "token-preview":
+			height = 122
+		case "ward-art":
+			height = 188
+			if f.value == "" {
+				height = 34
+			}
+		case "ward-preview":
+			height = 134
+		case "heading", "fold":
 			height = 36
 		case "button", "toggle":
 			height = 44
@@ -111,6 +122,32 @@ func (v *viewer) overlayInspectorTitle(d *overlayDocument) (string, string) {
 	section := v.overlay.section
 	title := titles[section]
 	switch section {
+	case "preview":
+		crumb, title = "TEST SCENE / UNSAVED SIMULATION", "Try this map"
+	case "effect":
+		if i := v.overlay.selected; i >= 0 && i < len(d.state.Adventure.Effects) {
+			e := d.state.Adventure.Effects[i]
+			crumb, title = "SCENE / "+strings.ToUpper(zoneKind(e.Kind)), e.Name
+		}
+	case "control":
+		if i := v.overlay.selected; i >= 0 && i < len(d.state.Adventure.Controls) {
+			c := d.state.Adventure.Controls[i]
+			crumb, title = "SCENE / SWITCHES", c.ID
+			if _, n := d.controlNPC(c.ID); n != nil {
+				title = n.Name
+			}
+		}
+	case "object":
+		if i := v.overlay.selected; i >= 0 && i < len(d.state.Data.NPCSpawns) {
+			if n := d.npc(d.state.Data.NPCSpawns[i].NPCKey); n != nil {
+				crumb, title = "SCENE / OBJECTS", n.Name
+			}
+		}
+	case "ward":
+		crumb, title = "SCENE / GUARDIAN WARDS", "Guardian ward"
+		if idx := v.overlay.selected; idx >= 0 && idx < len(d.state.Adventure.Wards) {
+			title = d.state.Adventure.Wards[idx].Name
+		}
 	case "mechanics", "arena", "attacks":
 		crumb = "SCENE / BOSS"
 	case "regeneration", "armor", "mechanic":
@@ -143,7 +180,7 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 			continue
 		}
 		hover := my >= view.y && my < view.y+view.h && pointInRect(mx, my, r.x, r.y, r.w, r.h-6)
-		if hover && f.help != "" {
+		if (hover || v.overlay.fieldFocus == row.index && mx < view.x) && f.help != "" {
 			help = f.help
 		}
 		fg, border := overlayText, overlayBorder
@@ -154,6 +191,22 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 			border = overlayAccent
 		}
 		switch f.presentation() {
+		case "zone-preview", "token-preview":
+			v.drawSceneSample(clip, d, f, r)
+		case "ward-art":
+			v.drawWardArt(clip, f.value, r)
+		case "ward-preview":
+			v.drawWardPreview(clip, d, r)
+		case "fold":
+			mark := "> "
+			if f.value == "open" {
+				mark = "v "
+			}
+			drawFilledRect(clip, r.x, r.y, r.w, 30, overlayInput)
+			if hover || v.overlay.fieldFocus == row.index {
+				drawRectBorder(clip, r.x, r.y, r.w, 30, 1, border)
+			}
+			game.DrawShadedText(clip, mark+strings.ToUpper(f.label), r.x+9, r.y+8, overlayAccent)
 		case "heading":
 			game.DrawShadedText(clip, strings.ToUpper(f.label), r.x, r.y+12, overlayAccent)
 		case "note":

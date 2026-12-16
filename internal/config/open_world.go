@@ -98,6 +98,11 @@ func LoadOpenWorldConfig(path string) (*OpenWorldConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read open world config: %w", err)
 	}
+	return ParseOpenWorldConfig(data)
+}
+
+// ParseOpenWorldConfig is LoadOpenWorldConfig on the bytes the file held.
+func ParseOpenWorldConfig(data []byte) (*OpenWorldConfig, error) {
 	var cfg OpenWorldConfig
 	if err := strictyaml.Decode(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse open world config: %w", err)

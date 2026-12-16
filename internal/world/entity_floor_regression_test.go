@@ -22,7 +22,7 @@ func TestAuthoredEntityGroundSurvivesRebuild(t *testing.T) {
 					md.MonsterSpawns = []MonsterSpawn{{X: 1, MonsterKey: "ground_test"}}
 				}
 				for i := 0; i < 2; i++ {
-					md.RebuildFloors(tm, "dragon_cliffs")
+					md.RebuildFloors(tm, "dragon_cliffs", LoadedNPC)
 					if md.Tiles[0][1] != ground {
 						t.Fatalf("rebuild %d replaced authored %s", i, key)
 					}
@@ -51,7 +51,7 @@ func TestShippedEntitiesKeepSafeGroundAndRemovedPortalsLeaveNoTile(t *testing.T)
 		}
 		removed := ow.Removals[key].NPCs
 		for _, spawn := range md.NPCSpawns {
-			if spawn.groundTileKey() != "" {
+			if spawn.GroundTileKey(LoadedNPC) != "" {
 				continue
 			}
 			checked++
@@ -76,11 +76,11 @@ func TestShippedEntitiesKeepSafeGroundAndRemovedPortalsLeaveNoTile(t *testing.T)
 			t.Fatal(err)
 		}
 		for _, spawn := range md.NPCSpawns {
-			if !slices.Contains(removal.NPCs, spawn.NPCKey) || spawn.groundTileKey() == "" {
+			if !slices.Contains(removal.NPCs, spawn.NPCKey) || spawn.GroundTileKey(LoadedNPC) == "" {
 				continue
 			}
 			x, y := wm.ProjectTile(key, spawn.X, spawn.Y)
-			ground, _ := tm.GetTileTypeFromKey(spawn.groundTileKey())
+			ground, _ := tm.GetTileTypeFromKey(spawn.GroundTileKey(LoadedNPC))
 			if got := wm.OpenWorld.Tiles[y][x]; got == ground || !tm.IsWalkable(got) {
 				t.Errorf("removed %s/%s left ground %q, want walkable floor without its ground tile",
 					key, spawn.NPCKey, tm.GetTileKey(got))
@@ -107,7 +107,7 @@ func TestRemovedNPCGroundOverrides(t *testing.T) {
 					for _, x := range []int{1, 2} {
 						md.NPCSpawns = append(md.NPCSpawns, NPCSpawn{X: x, Y: 1, NPCKey: "portal_gate_highlands", GroundTile: override})
 					}
-					md.RebuildFloors(tm, "forest")
+					md.RebuildFloors(tm, "forest", LoadedNPC)
 					want := TileEmpty
 					if donor == "dragon_cliffs_basalt_floor" {
 						want = tile
@@ -117,7 +117,7 @@ func TestRemovedNPCGroundOverrides(t *testing.T) {
 						md.Tiles[1][1], md.Tiles[1][2] = want, want
 					}
 					if _, err := applyOpenWorldRemovals(&md.NPCSpawns, &md.SpecialTileSpawns, md,
-						config.OpenWorldRemoval{NPCs: []string{"portal_gate_highlands"}}, "forest", TileEmpty); err != nil {
+						config.OpenWorldRemoval{NPCs: []string{"portal_gate_highlands"}}, "forest", TileEmpty, LoadedNPC); err != nil {
 						t.Fatal(err)
 					}
 					w := &World3D{Tiles: md.Tiles, entityFloors: md.entityFloors}
@@ -125,7 +125,7 @@ func TestRemovedNPCGroundOverrides(t *testing.T) {
 						if stage == "runtime rebuild" {
 							w.RebuildInheritedFloors()
 						} else if stage == "map rebuild" {
-							md.RebuildFloors(tm, "forest")
+							md.RebuildFloors(tm, "forest", LoadedNPC)
 						}
 						for _, x := range []int{1, 2} {
 							if md.Tiles[1][x] != want || len(md.NPCSpawns) != 0 {

@@ -383,7 +383,7 @@ func (m *Monster3D) UpdatePlayerEngagement(collisionChecker CollisionChecker, pa
 		// Flee is the tail of an existing RT encounter. It suppresses all fresh
 		// detection until updateFleeing finishes its own timeout/reconsideration.
 		return
-	case AIBehaviorPassive:
+	case AIBehaviorPassive, AIBehaviorGuardian:
 		m.StandDownFromCombat()
 		return
 	}
@@ -413,7 +413,7 @@ func (m *Monster3D) UpdatePlayerEngagement(collisionChecker CollisionChecker, pa
 // Sight, a direct hit, and the explicit TB pack exception all use this state
 // transition so the alert state and attack cadence cannot drift by entry path.
 func (m *Monster3D) BeginPlayerEngagement() {
-	if m == nil || !m.partyScopeAllowsPursuit() {
+	if m == nil || m.ActiveWard() != nil || !m.partyScopeAllowsPursuit() {
 		return
 	}
 	// A calm loot guard releases its post as soon as it sees the party. Keep
@@ -441,7 +441,7 @@ func (m *Monster3D) JoinPlayerFight() {
 // this too, because IsEngagingPlayer is the legacy shared combat marker used by
 // banding and rendering as well as player combat.
 func (m *Monster3D) BeginCombatEngagement() {
-	if m == nil {
+	if m == nil || m.ActiveWard() != nil {
 		return
 	}
 	if m.IsAfraid() {
@@ -654,7 +654,7 @@ func (m *Monster3D) pursuesPartyAt(dist, reachTiles float64) bool {
 // ReturnHomeTarget is shared by continuous and turn movement. Only the explicit
 // disengagement objective moves a calm TB actor; ordinary TB patrol stays paused.
 func (m *Monster3D) ReturnHomeTarget() (int, int, bool) {
-	if !m.ReturningHome || m.IsEngagingPlayer || m.IsPartyControlled() || m.IsInertSetPiece() {
+	if !m.ReturningHome || m.IsEngagingPlayer || m.IsPartyControlled() || m.IsCombatInert() {
 		return 0, 0, false
 	}
 	x, y := m.worldToTile(m.SpawnX), m.worldToTile(m.SpawnY)

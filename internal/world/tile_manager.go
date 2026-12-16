@@ -642,6 +642,12 @@ func (tm *TileManager) ListSpecialTiles() map[string]*config.TileData {
 	return result
 }
 
+// BiomeFloor is the biome's plain floor, the tile its '.' letter names: what
+// the loader puts under an object or a monster letter.
+func (tm *TileManager) BiomeFloor(biome string) (TileType3D, bool) {
+	return tm.GetTileTypeFromLetterForBiome(".", biome)
+}
+
 // GetTileTypeFromLetterForBiome returns the tile type for a given letter in a
 // specific biome: a tile listing that biome first, else a tile for every biome.
 func (tm *TileManager) GetTileTypeFromLetterForBiome(letter string, biome string) (TileType3D, bool) {

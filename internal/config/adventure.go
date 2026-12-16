@@ -17,6 +17,7 @@ type AdventureConfig struct {
 	OpeningOwned  bool                 `yaml:"opening_owned,omitempty"`
 	Element       string               `yaml:"element,omitempty"`
 	Schedule      *AdventureSchedule   `yaml:"schedule,omitempty"`
+	Wards         []ObjectWard         `yaml:"wards,omitempty"`
 	Effects       []EnvironmentEffect  `yaml:"effects,omitempty"`
 	Controls      []EnvironmentControl `yaml:"controls,omitempty"`
 	Boss          *AdventureBoss       `yaml:"boss,omitempty"`
@@ -114,7 +115,7 @@ type AdventureBoss struct {
 type AdventureBossPhase struct {
 	BelowPercent    int        `yaml:"below_percent"`
 	Patterns        [][]string `yaml:"patterns"`
-	CooldownSeconds int        `yaml:"cooldown_seconds,omitempty"` // 0 keeps the boss's
+	CooldownSeconds int        `yaml:"cooldown_seconds,omitempty"` // 0 keeps the one in force above: the last higher phase's, else the boss's
 }
 
 // phase is the lane patterns and their cooldown at an HP.
@@ -133,6 +134,21 @@ func (b *AdventureBoss) phase(hp, maxHP int) ([][]string, int) {
 		}
 	}
 	return patterns, cooldown
+}
+
+// RotationReaches: some HP at or below gatePercent (0: the whole fight) fires
+// the patterns of phase i, -1 for the default Lanes rotation: it lies at or
+// below the phase's threshold and above every later one (phase). A pattern
+// gated by HP (PatternGate) fires only there.
+func (b *AdventureBoss) RotationReaches(i, gatePercent int) bool {
+	top := 100
+	if i >= 0 {
+		top = b.Phases[i].BelowPercent
+	}
+	if gatePercent > 0 {
+		top = min(top, gatePercent)
+	}
+	return !slices.ContainsFunc(b.Phases[i+1:], func(p AdventureBossPhase) bool { return p.BelowPercent >= top })
 }
 
 // Pattern is the phase's next lane pattern after fired earlier ones, in turn.
@@ -194,6 +210,19 @@ func (a *AdventureConfig) Effect(id string) *EnvironmentEffect {
 	}
 	return nil
 }
+
+// PatternGate is the HP percent at or below which every lane of pattern has
+// passed its threshold: the lowest boss_below_percent among them, 0 when none
+// is gated. A pattern fires only with all its lanes enabled.
+func (a *AdventureConfig) PatternGate(pattern []string) int {
+	gate := 0
+	for _, id := range pattern {
+		if e := a.Effect(id); e != nil && e.BossBelowPercent > 0 && (gate == 0 || e.BossBelowPercent < gate) {
+			gate = e.BossBelowPercent
+		}
+	}
+	return gate
+}
 func (a *AdventureConfig) Control(id string) *EnvironmentControl {
 	if a != nil {
 		for i := range a.Controls {
@@ -215,6 +244,9 @@ func (c *MapConfigs) ValidateAdventures() error {
 			continue
 		}
 		fail := func(s string) error { return fmt.Errorf("map %q adventure: %s", key, s) }
+		if err := a.validateWards(); err != nil {
+			return fail(err.Error())
+		}
 		if a.ExperienceCap < 0 || a.ResetDays < 0 || ((a.ExperienceCap > 0 || a.ResetDays > 0) && !a.OpeningOwned) {
 			return fail("experience_cap and reset_days require opening ownership and nonnegative values")
 		}

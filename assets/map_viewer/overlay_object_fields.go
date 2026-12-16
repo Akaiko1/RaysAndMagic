@@ -48,8 +48,12 @@ func overlayPresentationDefaults(n *character.NPCData, category string) {
 func (v *viewer) overlaySprites() []string {
 	sprites := []string{}
 	for _, def := range character.NPCConfigInstance.NPCs {
-		if def != nil && def.Sprite != "" && !slices.Contains(sprites, def.Sprite) {
-			sprites = append(sprites, def.Sprite)
+		if def != nil {
+			for _, name := range []string{def.Sprite, def.VisitedSprite} {
+				if name != "" && !slices.Contains(sprites, name) {
+					sprites = append(sprites, name)
+				}
+			}
 		}
 	}
 	sort.Strings(sprites)
@@ -215,29 +219,135 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	var fields []overlayField
 	add := func(fs ...overlayField) { fields = append(fields, fs...) }
 	nested := func(f overlayField) overlayField { f.depth = 1; return f }
-	quests := append([]string{""}, v.overlayCatalog("quests", "quests")...)
-	items := v.overlayCatalog("items", "items")
-	opensDialog := n.Type != character.NPCTypeLootCrate && n.Type != character.NPCTypeSpellLectern
+	quests := append([]string{""}, v.overlayQuestIDs()...)
+	items := v.overlayCatalog("items")
+	opensDialog := !character.IsWalkUpPropType(n.Type)
+	canGate := game.EditorServiceGate(key, n)
+	here, elsewhere := v.objectUses(d, key)
+	locked := v.sharedKeys(d, []string{key}) // the rule the save applies
+	isCrate := n.Type == character.NPCTypeLootCrate
+	ownQuests := overlayOwnQuests(n)[1:]
 
-	add(overlayString("Name", &n.Name, "Shown in the interaction prompt and the dialog title."),
-		overlayInfo("Position", fmt.Sprintf("Column %d, row %d", spawn.X, spawn.Y), "Use Move object to place it elsewhere."),
-		overlayAction("Move object", "Click empty walkable ground.", func() { p.tool = "object-move" }))
+	add(overlayField{kind: "token-preview", value: n.Sprite, help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
+	for i, c := range d.state.Adventure.Controls {
+		if overlayHasAction(n, "adventure_control", c.ID) {
+			add(overlayNavigate("Operates switch", c.ID, "Edit the zones, terrain and boss effects.", func() { v.overlaySelect("control", i) }))
+		}
+	}
+	for i, e := range d.state.Adventure.Effects {
+		if e.Kind == config.EffectTrap && overlayHasAction(n, "disarm_environment", e.ID) {
+			add(overlayNavigate("Disarms trap", e.Name, "Edit the affected pressure plate.", func() { v.overlaySelect("effect", i) }))
+		}
+	}
+	add(overlayAction("Move object", "Click empty walkable ground.", func() { p.tool = "object-move" }))
+	if isCrate {
+		add(overlayNavigate("Loot object", n.Name, "Change the object and its reward for this tile only.", func() { v.chooseLootObject(d, p.selected) }), overlayNote(overlayLootDetails(d, key)))
+	}
 
-	// Identity.
-	typeField := overlayString("Object type", &n.Type, "What using the object does. Crates and spell books never open a dialog; doors use the Door section.", character.NPCTypeOrder...)
+	if idx := d.wardAt(spawn.X, spawn.Y); idx >= 0 {
+		add(overlayNavigate("Guardian ward", d.state.Adventure.Wards[idx].Name, "Edit the protection on this placement only.", func() { v.overlaySelect("ward", idx) }))
+	} else if !opensDialog {
+		add(overlayAction("+ Guardian ward", "Protect this placement and choose its guardians.", func() { v.overlaySetWard(d, p.selected, -1) }))
+	}
+	if elsewhere > 0 || here > 1 {
+		summary := fmt.Sprintf("Shared definition. Local placements %d. Other maps %d.", here, elsewhere)
+		if isCrate {
+			summary += " Rewards follow the catalog key in loots.yaml."
+		} else {
+			summary += " Make a local copy to edit this placement alone."
+		}
+		add(overlayNote(summary))
+	}
+	if !isCrate && (elsewhere > 0 || here > 1 || n.EditorOwnerMap != d.key) {
+		add(overlayAction("Make local copy", "Give this placement a separate definition without altering the other copies.", func() {
+			d.checkpoint()
+			newKey := d.newObjectKey()
+			d.state.NPCs[newKey] = overlayClone(n)
+			d.state.NPCs[newKey].EditorOwnerMap = d.key
+			if e := d.state.NPCs[newKey].Encounter; e != nil && e.QuestID != "" {
+				e.QuestID = newKey + "_encounter"
+			}
+			v.overlayRedefine(d, func() { d.state.Data.NPCSpawns[p.selected].NPCKey = newKey })
+			v.overlayRemoveUnusedLocalNPC(d, key)
+		}))
+	}
+	// A tile override belongs to the placement even for a shared definition.
+	tiles := []string{""}
+	for name, t := range v.tileDataByKey {
+		if t != nil && t.RenderType == config.TileRenderFloor {
+			tiles = append(tiles, name)
+		}
+	}
+	if !slices.Contains(tiles, spawn.GroundTile) {
+		tiles = append(tiles, spawn.GroundTile)
+	}
+	slices.Sort(tiles)
+	placementEnd := len(fields)
+	ground := overlayField{label: "Ground on this tile", value: spawn.GroundTile, choices: tiles, help: "Overrides the definition for this placement only. Clear to inherit its default floor.", apply: func(value string) error {
+		if !slices.Contains(tiles, value) {
+			return fmt.Errorf("Select an existing floor")
+		}
+		if value == spawn.GroundTile {
+			return nil
+		}
+		v.overlayRedefine(d, func() { d.state.Data.NPCSpawns[p.selected].GroundTile = value })
+		return nil
+	}}
+
+	types := slices.DeleteFunc(slices.Clone(character.NPCTypeOrder), func(kind string) bool {
+		return kind == character.NPCTypeLootCrate && config.GetCrateConfig(key) == nil
+	})
+	typeField := overlayString("Object type", &n.Type, "What using the object does. Crates and spell books never open a dialog; doors use the Door section.", types...)
 	applyType := typeField.apply
 	typeField.apply = func(s string) error {
 		was := n.Type
 		if err := applyType(s); err != nil {
 			return err
 		}
+		if was == s {
+			return nil
+		}
+		if !slices.Contains(types, s) {
+			return fmt.Errorf("Use + Object and choose a catalog loot object")
+		}
+		if !character.IsWalkUpPropType(s) && d.wardAt(spawn.X, spawn.Y) >= 0 {
+			return fmt.Errorf("Remove the guardian ward before changing its trigger type")
+		}
+		if s != character.NPCTypeSpellLectern {
+			n.Lectern = nil
+		}
+		if s != character.NPCTypeSpellTrader {
+			n.Spells = nil
+		}
+		if s != character.NPCTypeSkillTrainer {
+			n.Training = nil
+		}
+		if s != character.NPCTypeEncounter {
+			n.Summons = nil
+			n.SteamWhenVisited = false
+		}
+		if s != character.NPCTypeLootCrate && s != character.NPCTypeThievesGuild {
+			n.PropModel = nil
+		}
+		if s == character.NPCTypeSpellLectern {
+			n.Lectern = &character.NPCLectern{}
+		}
+		if s == character.NPCTypeDoor || character.IsWalkUpPropType(s) {
+			n.Inventory, n.SellAvailable, n.StockWeaponsRarity, n.ShopDisplay, n.ShopDialogue = nil, false, "", "", false
+			n.RequiresQuest = ""
+			n.Dialogue = nil
+		}
 		if s == character.NPCTypeDoor {
+			n.Dialogue = &character.NPCDialogue{}
+			overlayPresentationDefaults(n, "door")
+			n.NoSpin = false
 			n.RenderCategory, n.SizeClass, n.GridSpanTiles, n.GridSpanDir = "door", "full_tile", 0, ""
 			if n.DoorBehavior == "" {
 				n.DoorBehavior = character.NPCDoorBehaviorLocked
 			}
 		} else if was == character.NPCTypeDoor {
 			n.RenderCategory = "scenery"
+			n.DoorBehavior, n.LockLabel, n.DoorKeyItemKeys, n.DoorStatReqs = "", "", nil, nil
 		}
 		if s != character.NPCTypeEncounter {
 			n.Encounter = nil
@@ -254,24 +364,14 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 		return nil
 	}
+
+	if !isCrate || config.GetCrateConfig(key) == nil {
+		add(typeField)
+	}
 	add(overlayHeading("Identity"),
-		overlayInfo("Definition key", key, "Placements may share one definition. Make local copy gives this placement its own."),
-		typeField,
-		overlayAction("Make local copy", "Copies this definition for this placement only. Catalog crates must keep their key.", func() {
-			if n.Type == character.NPCTypeLootCrate {
-				d.err = "Loot crates use their catalog key. Choose another crate from the library."
-				return
-			}
-			d.checkpoint()
-			newKey := d.newObjectKey()
-			d.state.NPCs[newKey] = overlayClone(n)
-			d.state.NPCs[newKey].EditorOwnerMap = d.key
-			if e := d.state.NPCs[newKey].Encounter; e != nil && e.QuestID != "" {
-				e.QuestID = newKey + "_encounter"
-			}
-			d.state.Data.NPCSpawns[p.selected].NPCKey = newKey
-			v.overlayRemoveUnusedLocalNPC(d, key)
-		}),
+		overlayInfo("Definition key", key, "The catalog key this placement uses."),
+		overlayString("Name", &n.Name, "Shown in the interaction prompt and the dialog title."),
+		overlayString("Prompt verb", &n.PromptVerb, "The words between Press SPACE to and the name. Leave empty for the game's default."),
 		overlayString("Palette description", &n.Description, "Shown only in the Maps palette tooltip."),
 		overlayList("Palette biomes", &n.Biomes, "Biomes whose Maps palette offers this object. Empty offers it everywhere.", v.overlayBiomes()))
 
@@ -297,15 +397,19 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			overlayString("Sprite after use", &n.VisitedSprite, "Optional art once the object has been used, for example an emptied barrel.", append([]string{""}, sprites...)...))
 		sizes := []string{}
 		for size := range v.cfg.Graphics.SizeClasses {
-			if n.RenderCategory == "npc" && size == config.SizeClassPerson || n.RenderCategory != "npc" && config.IsPropSizeClass(size) {
+			if n.RenderCategory != "npc" && config.IsPropSizeClass(size) {
 				sizes = append(sizes, size)
 			}
 		}
 		sort.Strings(sizes)
-		add(overlayString("Size", &n.SizeClass, "People are always person-sized; props use a prop size. full_tile is exactly one tile high.", sizes...))
+		if len(sizes) > 0 {
+			add(overlayString("Size", &n.SizeClass, "Full tile is exactly one tile high.", sizes...))
+		}
 	}
-	tiles := append([]string{""}, slices.Sorted(maps.Keys(v.tileDataByKey))...)
-	add(overlayString("Ground under the object", &n.GroundTile, "Terrain drawn under this object wherever it is placed. Empty keeps the map's ground.", tiles...))
+	if !slices.Contains(tiles, n.GroundTile) {
+		tiles = append(tiles, n.GroundTile)
+	}
+	add(overlayString("Default ground", &n.GroundTile, "Used where a placement has no ground override.", tiles...))
 	if (n.RenderCategory == "scenery" || n.RenderCategory == "landmark") && n.PropModel == nil {
 		add(overlayBool("Keep still (no spin)", &n.NoSpin, "Scenery and landmark sprites slowly turn around their own axis. Turn this on to keep the object at its fixed angle. People always turn to face the party."))
 	}
@@ -379,7 +483,10 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	if n.PropModel == nil {
 		add(overlayBool("Hide after use", &n.HideWhenVisited, "Disappears once used. Use only when its action records a visit."))
 	}
-	add(overlayString("Requires completed quest", &n.RequiresQuest, "The object's services stay closed until this quest is done.", quests...),
+	if canGate || n.RequiresQuest != "" {
+		add(overlayString("Requires completed quest", &n.RequiresQuest, "Services stay closed until this quest is done.", quests...))
+	}
+	add(overlayString("Interaction tag", &n.TalkTag, "Optional quest objective tag credited when the player interacts, even before a refusal."),
 		overlayBool("Refuses a Lich", &n.RejectsLich, "Will not speak to a party that includes a Lich."))
 	if n.Type == character.NPCTypeThievesGuild {
 		add(overlayInfo("Town Portal", "Unlocked with membership", "Guild entrances appear separately from ordinary region destinations."))
@@ -393,14 +500,23 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			n.Dialogue = &character.NPCDialogue{}
 		}
 		g := n.Dialogue
-		add(overlayHeading("Dialogue"),
-			overlayString("Greeting", &g.Greeting, "Text shown when the dialog opens."),
-			overlayString("Question before actions", &g.ChoicePrompt, "Optional line above the action list, for example 'What do you do?'."),
-			overlayString("Message after use", &g.VisitedMessage, "Shown instead of the greeting once the object has been used."),
-			overlayString("Message while a quest is active", &g.ActiveMessage, "Shown while a quest from this object is in progress."),
-			overlayString("Message after the quest", &g.CompletedMessage, "Shown once its quest is completed."),
-			overlayString("Greeting while services are locked", &g.QuestGreeting, "Shown while Requires completed quest is not yet met."),
-			overlayAction("+ Add dialogue action", "Choose what an interaction does. Each action shows its own settings.", func() { v.overlayAddChoice(d, nil) }))
+		add(overlayHeading("Dialogue"), overlayString("Greeting", &g.Greeting, "Text shown when the dialog opens."))
+		if len(g.Choices) > 0 || g.ChoicePrompt != "" || n.DoorBehavior == character.NPCDoorBehaviorLocked || len(n.Summons) > 0 {
+			add(overlayString("Question before actions", &g.ChoicePrompt, "Optional line above the action list."))
+		}
+		if g.VisitedMessage != "" || (!n.HideWhenVisited && (len(g.Choices) > 0 || n.Encounter != nil)) {
+			add(overlayString("Message after use", &g.VisitedMessage, "Shown once the interaction records a visit."))
+		}
+		if len(ownQuests) > 0 || g.ActiveMessage != "" || g.CompletedMessage != "" {
+			add(overlayString("Message while a quest is active", &g.ActiveMessage, "Shown while a quest from this object is in progress."),
+				overlayString("Message after the quest", &g.CompletedMessage, "Shown once its quest is completed."))
+		}
+		if n.RequiresQuest != "" || g.QuestGreeting != "" {
+			add(overlayString("Greeting while services are locked", &g.QuestGreeting, "Shown while Requires completed quest is unmet."))
+		}
+		if len(v.overlayDialogueRows(d, key, nil)) > 0 {
+			add(overlayAction("+ Add dialogue action", "Choose an action for this object.", func() { v.overlayAddChoice(d, nil) }))
+		}
 		for i, c := range g.Choices {
 			if c == nil {
 				continue
@@ -408,49 +524,53 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			path := []int{i}
 			add(nested(overlayNavigate(c.Text, "Action: "+c.Action, "Edit this dialogue action and its settings.", func() { v.overlaySelect("choice", p.selected); p.choicePath = path })))
 		}
-		add(overlayHeading("Quest messages"))
-		ids := make([]string, 0, len(g.QuestMessages))
-		for id := range g.QuestMessages {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		for _, id := range ids {
-			msg := g.QuestMessages[id]
-			set := func(label string, field *string, help string) overlayField {
-				f := overlayString(id+": "+label, field, help)
-				apply := f.apply
-				f.apply = func(s string) error {
-					if err := apply(s); err != nil {
-						return err
-					}
-					g.QuestMessages[id] = msg
-					return nil
-				}
-				return nested(f)
+		if len(ownQuests) > 0 || len(g.QuestMessages) > 0 {
+			add(overlayHeading("Quest messages"))
+			ids := make([]string, 0, len(g.QuestMessages))
+			for id := range g.QuestMessages {
+				ids = append(ids, id)
 			}
-			add(set("offer", &msg.Offer, "Shown when the quest is offered."),
-				set("accepted", &msg.Accepted, "Shown when the party accepts it."),
-				set("in progress", &msg.Active, "Shown while it is in progress."),
-				set("not finished", &msg.NotCompleted, "Shown when turning in too early."),
-				set("already active", &msg.AlreadyActive, "Shown when offering it again while active."),
-				set("completed", &msg.Completed, "Shown after it is completed."),
-				set("ineligible", &msg.Ineligible, "Shown when the party cannot take it yet."),
-				set("refuses undead", &msg.RejectedUndead, "Shown when the quest refuses an undead party."),
-				nested(overlayAction("Remove messages for "+id, "Use the default quest texts.", edit(func(x *character.NPCData) { delete(x.Dialogue.QuestMessages, id) }))))
+			sort.Strings(ids)
+			for _, id := range ids {
+				msg := g.QuestMessages[id]
+				set := func(label string, field *string, help string) overlayField {
+					f := overlayString(id+": "+label, field, help)
+					apply := f.apply
+					f.apply = func(s string) error {
+						if err := apply(s); err != nil {
+							return err
+						}
+						g.QuestMessages[id] = msg
+						return nil
+					}
+					return nested(f)
+				}
+				add(set("offer", &msg.Offer, "Shown when the quest is offered."),
+					set("accepted", &msg.Accepted, "Shown when the party accepts it."),
+					set("in progress", &msg.Active, "Shown while it is in progress."),
+					set("not finished", &msg.NotCompleted, "Shown when turning in too early."),
+					set("already active", &msg.AlreadyActive, "Shown when offering it again while active."),
+					set("completed", &msg.Completed, "Shown after it is completed."),
+					set("ineligible", &msg.Ineligible, "Shown when the party cannot take it yet."),
+					set("refuses undead", &msg.RejectedUndead, "Shown when the quest refuses an undead party."),
+					nested(overlayAction("Remove messages for "+id, "Use the default quest texts.", edit(func(x *character.NPCData) { delete(x.Dialogue.QuestMessages, id) }))))
+			}
+			if len(ownQuests) > 0 {
+				add(overlayAction("+ Add quest messages", "Custom texts for one quest this object offers or takes in.", func() {
+					v.overlayChoose("Quest messages", "Choose a quest offered or accepted by this object.", ownQuests, func(id string) error {
+						d.checkpoint()
+						x := d.editNPC(key)
+						if x.Dialogue.QuestMessages == nil {
+							x.Dialogue.QuestMessages = map[string]character.NPCQuestMessages{}
+						}
+						if _, ok := x.Dialogue.QuestMessages[id]; !ok {
+							x.Dialogue.QuestMessages[id] = character.NPCQuestMessages{}
+						}
+						return nil
+					})
+				}))
+			}
 		}
-		add(overlayAction("+ Add quest messages", "Custom texts for one quest this object offers or takes in.", func() {
-			v.overlayChoose("Quest messages", "Choose the quest.", quests[1:], func(id string) error {
-				d.checkpoint()
-				x := d.editNPC(key)
-				if x.Dialogue.QuestMessages == nil {
-					x.Dialogue.QuestMessages = map[string]character.NPCQuestMessages{}
-				}
-				if _, ok := x.Dialogue.QuestMessages[id]; !ok {
-					x.Dialogue.QuestMessages[id] = character.NPCQuestMessages{}
-				}
-				return nil
-			})
-		}))
 	}
 
 	// Services.
@@ -468,7 +588,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	stocked := len(n.Inventory) > 0 || n.StockWeaponsRarity != "" || n.SellAvailable
 	// The game's own dialog dispatch decides whether a shop here is ever drawn.
 	shopDrawn, shopTabs, dialog := game.NPCShopOffer(key, n)
-	if n.Type == character.NPCTypeMerchant || stocked {
+	if opensDialog && (n.Type == character.NPCTypeMerchant || stocked) {
 		add(overlayHeading("Shop"))
 		if !shopDrawn {
 			add(overlayInfo("Shop is hidden", "Opens the "+dialog+" dialog", "That dialog has no shop. Remove the stock, or the service that takes priority."))
@@ -494,7 +614,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			overlayBool("Arena champions board", &n.ArenaBoard, "Adds the champions' leaderboard tab, as the arena gladiators have."),
 			overlayString("Also sell every weapon of rarity", &n.StockWeaponsRarity, "Adds all weapons of this rarity at the price below.", overlayWeaponRarities()...),
 			overlayInt("Price of those weapons", &n.StockWeaponsCost, "Required with a rarity."))
-		wares := append(slices.Clone(v.overlayCatalog("weapons", "weapons")), items...)
+		wares := append(slices.Clone(v.overlayCatalog("weapons")), items...)
 		for i, it := range n.Inventory {
 			if it == nil {
 				continue
@@ -522,8 +642,6 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			x.Inventory = append(x.Inventory, &character.NPCItem{Quantity: 1})
 			x.ShopDialogue = shopTabs
 		})))
-	} else if opensDialog && n.Type != character.NPCTypeDoor {
-		add(overlayInfo("Shop", "Not available", "This object opens the "+dialog+" dialog, which has no shop."))
 	}
 	if n.Type == character.NPCTypeSpellTrader {
 		add(overlayHeading("Spells for sale"))
@@ -541,7 +659,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				nested(overlayAction("Remove "+id, "Stop selling this spell.", edit(func(x *character.NPCData) { delete(x.Spells, id) }))))
 		}
 		add(overlayAction("+ Add spell", "Sell another spell.", func() {
-			v.overlayChoose("Spell for sale", "Choose a spell.", v.overlayCatalog("spells", "spells"), func(id string) error {
+			v.overlayChoose("Spell for sale", "Choose a spell.", v.overlayCatalog("spells"), func(id string) error {
 				d.checkpoint()
 				x := d.editNPC(key)
 				if x.Spells == nil {
@@ -600,9 +718,20 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		if n.Lectern == nil {
 			add(overlayHeading("Spell book"), overlayAction("Set up the spell book", "Choose which spell this book teaches.", edit(func(x *character.NPCData) { x.Lectern = &character.NPCLectern{} })))
 		} else {
-			add(overlayHeading("Spell book"), overlayString("Teaches spell", &n.Lectern.Spell, "A fixed spell. Leave empty to use the random pool.", append([]string{""}, v.overlayCatalog("spells", "spells")...)...))
+			spell := overlayString("Teaches spell", &n.Lectern.Spell, "A fixed spell replaces the pool. Clear it to choose a random spell pool.", append([]string{""}, v.overlayCatalog("spells")...)...)
+			set := spell.apply
+			spell.apply = func(value string) error {
+				if err := set(value); err != nil {
+					return err
+				}
+				if value != "" {
+					n.Lectern.Pool = nil
+				}
+				return nil
+			}
+			add(overlayHeading("Spell book"), spell)
 			if n.Lectern.Spell == "" {
-				add(overlayList("Random spell pool", &n.Lectern.Pool, "One spell from this list is taught at random.", v.overlayCatalog("spells", "spells")))
+				add(overlayList("Random spell pool", &n.Lectern.Pool, "One spell from this list is taught at random.", v.overlayCatalog("spells")))
 			}
 		}
 	}
@@ -627,19 +756,31 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			x.Summons = append(x.Summons, &character.NPCSummon{Label: "Place the statuette."})
 		})))
 	}
+	if locked != nil {
+		for i := placementEnd; i < len(fields); i++ {
+			f := &fields[i]
+			if f.interactive() && f.kind != "navigation" {
+				f.disabled = true
+				f.help = locked.Error()
+				if isCrate && elsewhere > 0 {
+					f.help = "Use Loot object to switch catalog entries for this placement."
+				}
+			}
+		}
+	}
 	// Field reads stay pure: commit the private copy only after a successful edit.
 	for i := range fields {
 		if apply := fields[i].apply; apply != nil {
-			fields[i].apply = func(s string) error {
-				if err := apply(s); err != nil {
+			fields[i].apply = func(value string) error {
+				if err := apply(value); err != nil {
 					return err
 				}
-				d.state.NPCs[key] = n
+				v.overlayRedefine(d, func() { d.state.NPCs[key] = n })
 				return nil
 			}
 		}
 	}
-	return fields
+	return v.objectSections(append(fields, overlayHeading("Placement"), ground))
 }
 
 func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData, edit func(func(*character.NPCData)) func()) []overlayField {
@@ -676,9 +817,9 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 	for i := range r.TreasureChests {
 		chests = append(chests, &r.TreasureChests[i])
 	}
-	tables := append([]string{""}, v.overlayCatalog("loots", "loot_tables")...)
-	items := v.overlayCatalog("items", "items")
-	weapons := v.overlayCatalog("weapons", "weapons")
+	tables := append([]string{""}, v.overlayCatalog("loots")...)
+	items := v.overlayCatalog("items")
+	weapons := v.overlayCatalog("weapons")
 	maps := []string{""}
 	for _, m := range v.maps {
 		maps = append(maps, m.Key)
@@ -721,15 +862,11 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 // overlayFreeChestID names a new reward chest after its object, skipping every
 // chest ID the game knows: chests share one world-wide list keyed by ID.
 func (v *viewer) overlayFreeChestID(d *overlayDocument, key string) string {
-	npcs := map[string]*character.NPCData{}
-	if character.NPCConfigInstance != nil {
-		maps.Copy(npcs, character.NPCConfigInstance.NPCs)
-	}
-	maps.Copy(npcs, d.state.NPCs)
 	configs := map[string]*config.MapConfig{}
 	for _, m := range v.maps {
 		configs[m.Key] = m.Config
 	}
+	npcs, _ := d.catalog() // unreadable npcs.yaml: the save's merged check still refuses a clash
 	used := game.RewardChestIDs(npcs, configs)
 	id := key + "_chest"
 	for i := 2; used[id]; i++ {

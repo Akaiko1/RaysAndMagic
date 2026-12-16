@@ -61,6 +61,7 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 			g.levelUpChoiceQueue = []levelUpChoiceRequest{{}}
 			g.levelUpChoiceOpen = true
 		}, covers: true},
+		{name: "guardian ward", want: modalLayerWard, set: func(g *MMGame, _ *UISystem) { g.pendingWard = &character.NPC{} }, covers: true},
 		{name: "camp", want: modalLayerCamp, set: func(g *MMGame, _ *UISystem) { g.campConfirmOpen = true }, covers: true},
 		{name: "camp rest", want: modalLayerCampRest, set: func(g *MMGame, _ *UISystem) { g.beginCampRest(false) }, covers: true},
 		{name: "story", want: modalLayerStory, set: func(g *MMGame, _ *UISystem) {
@@ -477,6 +478,7 @@ func TestPickerEscapeIsConsumedInUpdate(t *testing.T) {
 		{"revival", func(g *MMGame) { g.revivalPickerOpen = true }, func(g *MMGame) bool { return !g.revivalPickerOpen }},
 		{"heal", func(g *MMGame) { g.healPickerOpen = true }, func(g *MMGame) bool { return !g.healPickerOpen }},
 		{"town portal", func(g *MMGame) { g.townPortalPickerOpen = true }, func(g *MMGame) bool { return !g.townPortalPickerOpen }},
+		{"ward", func(g *MMGame) { g.pendingWard = &character.NPC{} }, func(g *MMGame) bool { return g.pendingWard == nil }},
 		{"camp", func(g *MMGame) { g.campConfirmOpen = true }, func(g *MMGame) bool { return !g.campConfirmOpen }},
 	}
 	for _, tt := range tests {
@@ -581,6 +583,9 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 		}},
 		{"dialog", func(g *MMGame, _ *UISystem) { g.dialogActive = true }},
 		{"skill trainer", func(g *MMGame, _ *UISystem) { g.dialogActive, g.skillTrainerPopup = true, true }},
+		{"ward", func(g *MMGame, _ *UISystem) {
+			g.pendingWard = &character.NPC{Ward: &config.ObjectWard{Illustration: "story_pixie_ward", Warning: "Test warning", Title: "Test ward", Confirm: "Proceed"}}
+		}},
 		{"map", func(g *MMGame, _ *UISystem) { g.mapOverlayOpen = true }},
 		{"combat log", func(g *MMGame, _ *UISystem) { g.combatLogOpen = true }},
 		{"victory", func(g *MMGame, _ *UISystem) { g.gameVictory = true }},

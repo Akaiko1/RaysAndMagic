@@ -185,6 +185,9 @@ func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 	section := func(title string) []identifyLine { return []identifyLine{{}, {text: title, header: true}} }
 	attackMin, attackMax := m.AttackBand()
 	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints)), body(uitext.Text("identify.armor", m.EffectiveArmorClass(), g.monsterPerfectDodgeChance(m))), body(uitext.Text("identify.attack", attackMin, attackMax, m.TrueDamage))}
+	if ward := m.ActiveWard(); ward != nil {
+		lines = append(lines, body(ward.Name))
+	}
 	lines = append(lines, section(uitext.Text("identify.defenses"))...)
 	keys := make([]string, 0, len(m.Resistances))
 	for school := range m.Resistances {

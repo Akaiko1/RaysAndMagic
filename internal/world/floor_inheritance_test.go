@@ -34,7 +34,7 @@ func TestEntityFloorEligibilityPreservesWalkability(t *testing.T) {
 							} else {
 								md.NPCSpawns = []NPCSpawn{{X: 1, NPCKey: "floor_test_npc"}}
 							}
-							md.RebuildFloors(tm, "dragon_cliffs")
+							md.RebuildFloors(tm, "dragon_cliffs", LoadedNPC)
 							chosen, ok := md.Floors.At(1, 0)
 							want := walkable && !excluded && (!water || kind == "monster")
 							if ok != want || ok && chosen != source {
@@ -56,7 +56,7 @@ func TestEntityFloorEligibilityPreservesWalkability(t *testing.T) {
 			data.InheritFloor = render == config.TileRenderFloor
 			md := &MapData{Width: 2, Height: 1, Tiles: [][]TileType3D{{source, TileEmpty}},
 				NPCSpawns: []NPCSpawn{{X: 1, NPCKey: "floor_test_npc"}}}
-			md.RebuildFloors(tm, "dragon_cliffs")
+			md.RebuildFloors(tm, "dragon_cliffs", LoadedNPC)
 			if _, ok := md.Floors.At(1, 0); ok {
 				t.Fatal("an inheriting marker or non-floor object became an authored source")
 			}
@@ -142,7 +142,7 @@ func TestMapLoaderFloorPropagation(t *testing.T) {
 				t.Fatalf("world rebuild changed chosen ground to %s", got)
 			}
 			md = md.Clone()
-			md.RebuildFloors(tm, "dragon_cliffs")
+			md.RebuildFloors(tm, "dragon_cliffs", LoadedNPC)
 			if got := tm.GetTileKey(md.Tiles[0][tc.x]); got != tc.want {
 				t.Fatalf("editor rebuild changed chosen ground to %s", got)
 			}

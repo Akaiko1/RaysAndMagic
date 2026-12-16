@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -398,6 +399,105 @@ func TestPropModelPickingRespectsWallClip(t *testing.T) {
 			if !g.npcScreenHitTest(n, n.X, n.Y, hx, hy) {
 				t.Fatalf("%s lost its visible surface above a low wall", key)
 			}
+		}
+	}
+}
+
+// A warded prop model's motes frame its own faces: the far side paints
+// before the first of them, the near side after the last, even while another
+// model's faces paint between the two, on the rectangle and depths its faces
+// cover. A spent or unwarded model has none.
+func TestWardedPropModelMotesFrameItsFaces(t *testing.T) {
+	g := crateTestGame(t)
+	setTestWorldManager(t, nil)
+	g.renderHelper = NewRenderingHelper(g)
+	g.camera.Angle, g.camera.ViewDist = 0, 1024
+	g.depthBuffer, g.wallTopBuffer = make([]float64, g.worldWidth()), make([]float64, g.worldWidth())
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = 1024
+	}
+	g.world.NPCs = nil
+	ts := float64(g.config.GetTileSize())
+	place := func(key string, x, y float64, effect string) *character.NPC {
+		n := spawnCrate(t, g, key, g.camera.X+x*ts, g.camera.Y+y*ts)
+		if effect != "" {
+			n.Ward = &config.ObjectWard{Name: "Watch", Effect: effect}
+		}
+		return n
+	}
+	// The two piles overlap in depth and on screen, so their faces interleave.
+	near := place("pile_of_old_boxes", 1.75, .22, config.WardSnow)
+	behind := place("pile_of_old_boxes", 2.15, -.22, config.WardEmbers)
+	fire := place("campfire", 3, 1, config.WardGlimmer)
+	place("pile_of_old_boxes", 4, -1, config.WardSnow).Visited = true
+	place("pile_of_old_boxes", 5, 0, "")
+	warded := map[string]*character.NPC{config.WardSnow: near, config.WardEmbers: behind, config.WardGlimmer: fire}
+
+	r := &Renderer{game: g}
+	r.collectWorldModels()
+	m := &r.worldMesh
+	if len(m.props) != 5 {
+		t.Fatalf("fixture: %d prop models drew, want all 5", len(m.props))
+	}
+	faces := func(npc *character.NPC) []worldMeshFace {
+		for _, p := range m.props {
+			if p.npc == npc {
+				return m.faces[p.first:p.last]
+			}
+		}
+		return nil
+	}
+	// owner is the model whose face paints at order position k.
+	owner := func(k int) *character.NPC {
+		for _, p := range m.props {
+			if m.order[k] >= p.first && m.order[k] < p.last {
+				return p.npc
+			}
+		}
+		return nil
+	}
+	if len(m.wards) != len(warded) {
+		t.Fatalf("%d wards placed, want %d (the spent and the unwarded pile have none)", len(m.wards), len(warded))
+	}
+	for _, w := range m.wards {
+		npc := warded[w.effect]
+		if npc == nil {
+			t.Fatalf("a ward with effect %q belongs to no actively warded model", w.effect)
+		}
+		delete(warded, w.effect)
+		if owner(w.first) != npc || owner(w.last) != npc {
+			t.Errorf("%s: motes at positions %d..%d, not on its own faces", w.effect, w.first, w.last)
+		}
+		for k := range m.order {
+			if (k < w.first || k > w.last) && owner(k) == npc {
+				t.Errorf("%s: its face at position %d paints outside its motes %d..%d", w.effect, k, w.first, w.last)
+			}
+		}
+		// The motes span exactly the faces: every bound holds them all and
+		// one of them reaches it.
+		var reached [6]bool // left, right, top, bottom, near, far
+		for _, f := range faces(npc) {
+			if f.depth < w.flat.depth || f.depth > w.far {
+				t.Errorf("%s: face depth %.2f outside the motes' depths %.2f..%.2f", w.effect, f.depth, w.flat.depth, w.far)
+			}
+			reached[4], reached[5] = reached[4] || f.depth == w.flat.depth, reached[5] || f.depth == w.far
+			for _, v := range f.vertices {
+				x, y := float64(v.DstX), float64(v.DstY)
+				if x < w.flat.left || x > w.flat.right || y < w.flat.top || y > w.flat.bottom {
+					t.Errorf("%s: vertex (%.1f, %.1f) outside the motes' rectangle %+v", w.effect, x, y, w.flat)
+				}
+				reached[0], reached[1] = reached[0] || x == w.flat.left, reached[1] || x == w.flat.right
+				reached[2], reached[3] = reached[2] || y == w.flat.top, reached[3] || y == w.flat.bottom
+			}
+		}
+		if reached != [6]bool{true, true, true, true, true, true} {
+			t.Errorf("%s: no face reaches the motes' bounds (left, right, top, bottom, near, far) %v: %+v, far %.2f", w.effect, reached, w.flat, w.far)
+		}
+	}
+	snow := m.wards[slices.IndexFunc(m.wards, func(w propWard) bool { return w.effect == config.WardSnow })]
+	for k := snow.first; owner(k) != behind; k++ {
+		if k == snow.last {
+			t.Fatal("fixture: the piles' faces must interleave in paint order")
 		}
 	}
 }

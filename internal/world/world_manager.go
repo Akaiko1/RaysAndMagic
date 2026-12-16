@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"ugataima/internal/config"
@@ -15,7 +16,11 @@ type WorldManager struct {
 	// FailedMaps are the maps LoadAllMaps could not load. It only warns and
 	// continues, so their NPCs are simply absent - any check that reads the live
 	// spawn set must say so, or it blames the content instead of the broken map.
-	FailedMaps           []string
+	FailedMaps []string
+	failures   map[string]error // why each of FailedMaps failed
+	// ReadFile reads every map file the loads parse; nil reads the disk. The
+	// editor serves the files a save would leave through it.
+	ReadFile             func(path string) ([]byte, error)
 	LoadedMaps           map[string]*World3D
 	MapConfigs           map[string]*config.MapConfig
 	Biomes               map[string]config.BiomeConfig
@@ -60,9 +65,13 @@ func (wm *WorldManager) LoadMapConfigs(filename string) error {
 	if err != nil {
 		return fmt.Errorf("failed to read map configs file: %w", err)
 	}
+	return wm.ParseMapConfigs(filename, data)
+}
 
+// ParseMapConfigs is LoadMapConfigs on the bytes filename held.
+func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 	var mapConfigs config.MapConfigs
-	err = strictyaml.Decode(data, &mapConfigs)
+	err := strictyaml.Decode(data, &mapConfigs)
 	if err != nil {
 		return fmt.Errorf("failed to parse map configs: %w", err)
 	}
@@ -191,7 +200,7 @@ func (wm *WorldManager) validateTileFloorTextureGroups() error {
 // LoadAllMaps preloads all maps for instant switching. Maps placed in the
 // unified open world are stitched into OpenWorld instead of LoadedMaps.
 func (wm *WorldManager) LoadAllMaps() error {
-	wm.FailedMaps = nil // a fresh load, a fresh list (Reset re-runs this)
+	wm.FailedMaps, wm.failures = nil, map[string]error{} // a fresh load, a fresh list (Reset re-runs this)
 	for mapKey, mapConfig := range wm.MapConfigs {
 		if wm.openWorldConfig != nil {
 			if _, merged := wm.openWorldConfig.Placements[mapKey]; merged {
@@ -207,6 +216,7 @@ func (wm *WorldManager) LoadAllMaps() error {
 		if err != nil {
 			fmt.Printf("Warning: Failed to load map %s: %v\n", mapKey, err)
 			wm.FailedMaps = append(wm.FailedMaps, mapKey)
+			wm.failures[mapKey] = err
 			continue
 		}
 
@@ -224,6 +234,20 @@ func (wm *WorldManager) LoadAllMaps() error {
 	}
 
 	return nil
+}
+
+// MapLoadError is why the last LoadAllMaps could not load mapKey, nil when it did.
+func (wm *WorldManager) MapLoadError(mapKey string) error {
+	return wm.failures[mapKey]
+}
+
+// loadMap parses the map file at path, read through wm.ReadFile.
+func (wm *WorldManager) loadMap(loader *MapLoader, path string) (*MapData, error) {
+	if wm.ReadFile == nil {
+		return loader.LoadMap(path)
+	}
+	_, md, err := loader.readMap(wm.ReadFile, path, LoadedNPC)
+	return md, err
 }
 
 // Reset reloads all maps and clears global teleporters for a fresh game state.
@@ -264,7 +288,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 	mapLoader := NewMapLoaderWithBiome(wm.config, mapConfig.Biome)
 
 	// Load the specific map file
-	mapData, err := mapLoader.LoadMap("assets/" + mapConfig.File)
+	mapData, err := wm.loadMap(mapLoader, mapConfig.Path())
 	if err != nil {
 		return nil, fmt.Errorf("failed to load map file %s: %w", mapConfig.File, err)
 	}
@@ -294,9 +318,17 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 
 	// Load fixed monsters from map data (converts MonsterSpawn entries to Monster3D objects)
 	world.loadMonstersFromMapData(mapData.MonsterSpawns, mapKey)
-	if err := validateAdventureWorld(mapKey, world, mapConfig.Adventure); err != nil {
+	if err := world.bindWards(mapKey, mapConfig.Adventure, mapData, world.NPCs, world.Monsters); err != nil {
 		return nil, err
 	}
+	var defs map[string]monster.MonsterDefinition
+	if monster.MonsterConfig != nil {
+		defs = monster.MonsterConfig.Monsters
+	}
+	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, defs); err != nil {
+		return nil, fmt.Errorf("map %q adventure: %w", mapKey, err)
+	}
+	world.adventure = mapConfig.Adventure
 	wm.attachMapClearEncounter(world, mapKey, mapConfig)
 
 	// Do NOT add random/procedural monsters on premade (.map) worlds.
@@ -306,7 +338,17 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 }
 
 func (wm *WorldManager) attachMapClearEncounter(world *World3D, mapKey string, mapConfig *config.MapConfig) {
-	if world == nil || mapConfig == nil || len(world.Monsters) == 0 {
+	if world == nil || mapConfig == nil {
+		return
+	}
+	placed := map[string]int{}
+	for _, mon := range world.Monsters {
+		placed[mon.Key]++
+	}
+	if err := ValidateClearEncounters(mapConfig, placed); err != nil {
+		fmt.Printf("[WARN] map %q: %v; binding what is there\n", mapKey, err)
+	}
+	if len(world.Monsters) == 0 {
 		return
 	}
 
@@ -349,13 +391,7 @@ func (wm *WorldManager) attachMapClearEncounter(world *World3D, mapKey string, m
 					cands = append(cands, candidate{mi, dx*dx + dy*dy})
 				}
 				sort.Slice(cands, func(a, b int) bool { return cands[a].dist < cands[b].dist })
-				n := req.Count
-				if n > len(cands) {
-					fmt.Printf("[WARN] map %q encounter chest %q wants %d %q but only %d available; binding %d\n",
-						mapKey, encounterChestID(ec), req.Count, req.Type, len(cands), len(cands))
-					n = len(cands)
-				}
-				for k := 0; k < n; k++ {
+				for k := range min(req.Count, len(cands)) {
 					mi := cands[k].idx
 					assigned[mi] = true
 					world.Monsters[mi].IsEncounterMonster = true
@@ -376,6 +412,45 @@ func (wm *WorldManager) attachMapClearEncounter(world *World3D, mapKey string, m
 		mon.IsEncounterMonster = true
 		mon.EncounterRewards = rewards
 	}
+}
+
+// ValidateClearEncounters fails when monsters, counted per kind in placed,
+// cannot fill every rewarded clear encounter of mc as attachMapClearEncounter
+// binds them: the plural list, when there is one, takes each entry's counts
+// (a roster of positive counts) in order from one shared pool; otherwise the
+// map-wide reward needs a monster.
+func ValidateClearEncounters(mc *config.MapConfig, placed map[string]int) error {
+	if len(mc.ClearEncounters) > 0 {
+		left := maps.Clone(placed)
+		for i := range mc.ClearEncounters {
+			ec := &mc.ClearEncounters[i]
+			if ec.Rewards == nil {
+				continue
+			}
+			if len(ec.Monsters) == 0 {
+				return fmt.Errorf("clear_encounters[%d] (%s) names no monsters", i, encounterChestID(ec))
+			}
+			for _, req := range ec.Monsters {
+				if req.Count <= 0 {
+					return fmt.Errorf("clear_encounters[%d] (%s): %s count must be positive", i, encounterChestID(ec), req.Type)
+				}
+				if left[req.Type] < req.Count {
+					return fmt.Errorf("clear_encounters[%d] (%s) wants %d %s, %d left for it", i, encounterChestID(ec), req.Count, req.Type, left[req.Type])
+				}
+				left[req.Type] -= req.Count
+			}
+		}
+		return nil
+	}
+	if ec := mc.ClearEncounter; ec != nil && ec.Rewards != nil {
+		for _, n := range placed {
+			if n > 0 {
+				return nil
+			}
+		}
+		return fmt.Errorf("clear_encounter (%s) needs a monster on the map", encounterChestID(ec))
+	}
+	return nil
 }
 
 // encounterChestID returns the chest ID of an encounter for log messages,

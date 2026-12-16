@@ -88,6 +88,26 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 	if tx == d.fromX && ty == d.fromY {
 		return false
 	}
+	if err := startCellTaken(m, tx, ty); err != nil {
+		v.lastErr = err.Error()
+		return false
+	}
+	// The dropped spawn, and every cell the drop clears, checked before either
+	// cell changes.
+	movedMonster, movedNPC := d.monster, d.npc
+	movedMonster.X, movedMonster.Y = tx, ty
+	movedNPC.X, movedNPC.Y = tx, ty
+	removed := [][2]int{{tx, ty}}
+	if !copy && d.kind != dragTile {
+		removed = append(removed, [2]int{d.fromX, d.fromY})
+	}
+	var monster *world.MonsterSpawn
+	if d.kind == dragMonster {
+		monster = &movedMonster
+	}
+	if !v.mapEditAllowed(checkMapWardEdit(m, removed, monster)) {
+		return false
+	}
 
 	defer rebuildMapFloors(m, v.tileManager)
 
@@ -99,13 +119,13 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 		if m.Config != nil {
 			biome = m.Config.Biome
 		}
-		floor, _ := v.tileManager.GetTileTypeFromLetterForBiome(floorLetter, biome)
+		floor, _ := v.tileManager.BiomeFloor(biome)
 		switch d.kind {
 		case dragMonster:
 			m.Data.ClearMonsterGround(v.tileManager, d.monster, floor)
 			m.Data.MonsterSpawns = removeMonsterAt(m.Data.MonsterSpawns, d.fromX, d.fromY)
 		case dragNPC:
-			m.Data.ClearNPCGround(v.tileManager, d.npc, floor)
+			m.Data.ClearNPCGround(v.tileManager, d.npc, floor, world.LoadedNPC)
 			m.Data.NPCSpawns = removeNPCAt(m.Data.NPCSpawns, d.fromX, d.fromY)
 		case dragSpecial:
 			m.Data.SpecialTileSpawns = removeSpecialAt(m.Data.SpecialTileSpawns, d.fromX, d.fromY)
@@ -119,14 +139,10 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 
 	switch d.kind {
 	case dragMonster:
-		s := d.monster
-		s.X, s.Y = tx, ty
-		m.Data.MonsterSpawns = append(m.Data.MonsterSpawns, s)
+		m.Data.MonsterSpawns = append(m.Data.MonsterSpawns, movedMonster)
 		v.setTile(m, tx, ty, floorLetter) // an entity stands on clear ground
 	case dragNPC:
-		s := d.npc
-		s.X, s.Y = tx, ty
-		m.Data.NPCSpawns = append(m.Data.NPCSpawns, s)
+		m.Data.NPCSpawns = append(m.Data.NPCSpawns, movedNPC)
 		v.setTile(m, tx, ty, floorLetter)
 	case dragSpecial:
 		s := d.special

@@ -121,7 +121,7 @@ func TestBrushScopeAcrossEntryPoints(t *testing.T) {
 			t.Run(tc.name+"/"+entry, func(t *testing.T) {
 				ground, _ := v.tileManager.GetTileTypeFromKey("ground")
 				m := mapInfo{Config: &config.MapConfig{Biome: tc.biome}, Data: &world.MapData{
-					Width: 1, Height: 1, Tiles: [][]world.TileType3D{{ground}},
+					Width: 1, Height: 1, Tiles: [][]world.TileType3D{{ground}}, StartX: -1, StartY: -1,
 					NPCSpawns:         []world.NPCSpawn{{NPCKey: "existing"}},
 					MonsterSpawns:     []world.MonsterSpawn{{MonsterKey: "existing"}},
 					SpecialTileSpawns: []world.SpecialTileSpawn{{TileKey: "existing"}},
@@ -198,6 +198,45 @@ func TestMapSwitchCancelsSourceGestures(t *testing.T) {
 		if v.grab.active() || v.pendingGrab.active() || v.dragPainted != nil {
 			t.Fatalf("map switch retained gesture kind %v", kind)
 		}
+	}
+	// Leaving a page ends its gestures: the release lands on another page.
+	v := viewer{page: pageMaps, grab: dragState{kind: dragMonster}, pendingGrab: dragState{kind: dragMonster}, dragPainted: map[[2]int]bool{{0, 0}: true}, rmbDragging: true}
+	v.browser.scrollDrag = "legend"
+	v.leavingPage()
+	if v.grab.active() || v.pendingGrab.active() || v.dragPainted != nil || v.rmbDragging || v.browser.scrollDrag != "" {
+		t.Error("leaving Maps retained a gesture")
+	}
+	// An Open World drag counts as an edit only once it ends off its start:
+	// leaving the page mid-drag puts the placement back as it was.
+	page := owPage
+	t.Cleanup(func() { owPage = page })
+	from, moved := config.OpenWorldPlacement{X: 1, Y: 2}, config.OpenWorldPlacement{X: 9, Y: 9}
+	for _, row := range []struct {
+		unsaved, leave, want bool
+	}{{false, true, false}, {true, true, true}, {false, false, true}} {
+		v := viewer{page: pageOpenWorld, owc: &config.OpenWorldConfig{Placements: map[string]config.OpenWorldPlacement{"forest": from}}}
+		owPage = openWorldPage{loaded: true, unsaved: row.unsaved, dragging: true, dragKey: "forest", dragOrig: from}
+		if !v.owDrag(8, 7, 1, true) || v.owc.Placements["forest"] != moved || owPage.unsaved != row.unsaved {
+			t.Fatalf("%+v: a held drag left %+v, page %+v", row, v.owc.Placements["forest"], owPage)
+		}
+		at := moved
+		if row.leave {
+			v.leavingPage()
+			at = from
+		} else if v.owDrag(8, 7, 1, false) {
+			t.Fatalf("%+v: a released drag goes on", row)
+		}
+		if v.owc.Placements["forest"] != at || owPage.dragging || !owPage.dirty || owPage.unsaved != row.want {
+			t.Errorf("%+v: the drag ended at %+v, page %+v", row, v.owc.Placements["forest"], owPage)
+		}
+	}
+	// Leaving without a drag keeps the edits and restitches on return: maps
+	// may be saved meanwhile.
+	v = viewer{page: pageOpenWorld, owc: &config.OpenWorldConfig{Placements: map[string]config.OpenWorldPlacement{"forest": moved}}, owBase: []byte("loaded")}
+	owPage = openWorldPage{loaded: true, unsaved: true}
+	v.leavingPage()
+	if v.owc.Placements["forest"] != moved || string(v.owBase) != "loaded" || !owPage.unsaved || !owPage.dirty {
+		t.Errorf("leaving Open World left %+v, base %q, page %+v", v.owc.Placements["forest"], v.owBase, owPage)
 	}
 }
 

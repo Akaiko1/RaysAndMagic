@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"ugataima/internal/config"
+	"ugataima/internal/world"
 )
 
 func overlayMechanicName(stat string) string {
@@ -34,10 +35,7 @@ func overlayControlBossSummary(d *overlayDocument, id string) string {
 			parts = append(parts, fmt.Sprintf("%s -%d", overlayMechanicName(r.Stat), n))
 		}
 	}
-	if len(parts) == 0 {
-		return "None linked"
-	}
-	return strings.Join(parts, "; ")
+	return strings.Join(parts, ", ")
 }
 func (v *viewer) overlayAddMechanic(d *overlayDocument) {
 	var choices []string
@@ -69,6 +67,11 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 	nav := func(label, summary, section string) overlayField {
 		return overlayNavigate(label, summary, "Open "+strings.ToLower(label)+" settings.", func() { v.overlaySelect(section, 0) })
 	}
+	laneHelp := "Drag an attack area to add it to the default rotation."
+	if !b.RotationReaches(-1, 0) {
+		laneHelp += " A phase holds from full HP, so this rotation never fires."
+	}
+	drawLane := overlayAction("+ Draw default lane", laneHelp, func() { p.tool = "boss-lane" })
 	switch p.section {
 	case "boss":
 		location := "Not placed"
@@ -83,7 +86,11 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 				name = def.Name
 			}
 		}
-		return []overlayField{overlayHeading("Placement"), overlayInfo("Boss", name, "Archetype: "+b.Monster), overlayInfo("Map position", location, "Exactly one placement belongs to this boss encounter."), overlayAction("Change boss", "Keep the placement and change its archetype.", func() { v.overlayBossPicker(d) }), overlayAction("Place or move boss", "Click empty walkable ground.", func() { p.tool = "boss-place" }), overlayHeading("Encounter settings"), nav("Movement area", overlayArenaSummary(b), "arena"), nav("Mechanics", fmt.Sprintf("Regeneration, armor + %d extra", len(d.state.Mechanics)), "mechanics"), nav("Attack patterns", fmt.Sprintf("%d health phases", len(b.Phases)), "attacks")}
+		out := []overlayField{{kind: "token-preview", value: monsterSpriteForKey(b.Monster), help: fmt.Sprintf("%s. %s. %d default lanes, %d HP phases.", name, location, len(b.Lanes), len(b.Phases))}, overlayHeading("Placement"), overlayInfo("Boss", name, "Archetype: "+b.Monster), overlayInfo("Map position", location, "Exactly one placement belongs to this boss encounter."), overlayAction("Change boss", "Keep the placement and change its archetype.", func() { v.overlayBossPicker(d) }), overlayAction("Place or move boss", "Click empty walkable ground.", func() { p.tool = "boss-place" }), overlayHeading("Encounter settings"), nav("Movement area", overlayArenaSummary(b), "arena"), nav("Mechanics", fmt.Sprintf("Regeneration, armor + %d extra", len(d.state.Mechanics)), "mechanics"), nav("Attack patterns", fmt.Sprintf("%d health phases", len(b.Phases)), "attacks")}
+		if v.monsterCfg != nil && world.ValidatePushLanes(&d.state.Adventure, b.Monster, v.monsterCfg.Monsters[b.Monster].Abilities.Push.CooldownSeconds) != nil {
+			out = slices.Insert(out, 1, overlayNote("Push needs a default lane. Draw one now or select existing lanes under Attack patterns."), drawLane)
+		}
+		return out
 	case "mechanics":
 		regen := "Disabled"
 		if b.HealPercent > 0 {
@@ -233,7 +240,7 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 				lanes = append(lanes, e.ID)
 			}
 		}
-		out := []overlayField{overlayHeading("Default pattern"), overlayInt("Lane cooldown (seconds)", &b.CooldownSeconds, "Whole 3s rounds, at least 6. A health phase can override it. Free: rides the boss's landed attack."), overlayList("Attack lanes", &b.Lanes, "Fired in turn while the boss's HP is above every health phase threshold.", lanes), overlayFloat(fmt.Sprintf("Attack range at or below %d%% HP (tiles)", config.Balance().Boss.LowHealthRangeHPPct), &b.LowHealthRange, "0 keeps the normal attack range."), overlayHeading("Health phases"), overlayAction("+ Add health phase", "Configure its threshold and attack volleys.", func() { v.overlayAddPhase(d) })}
+		out := []overlayField{overlayNote("A landed hit after the cooldown starts a volley. The boss rotates through the selected lanes. Lower HP phases replace that rotation."), overlayAction("Test phase and volley", "Change boss HP and advance the pattern in a temporary visit.", func() { v.startOverlayPreview(d) }), overlayHeading("Default pattern"), drawLane, overlayInt("Lane cooldown (seconds)", &b.CooldownSeconds, "Whole 3s rounds, at least 6. A health phase can override it. Free: rides the boss's landed attack."), overlayList("Attack lanes", &b.Lanes, "Fired in turn while the boss's HP is above every health phase threshold.", lanes), overlayFloat(fmt.Sprintf("Attack range at or below %d%% HP (tiles)", config.Balance().Boss.LowHealthRangeHPPct), &b.LowHealthRange, "0 keeps the normal attack range."), overlayHeading("Health phases"), overlayAction("+ Add health phase", "Configure its threshold and attack volleys.", func() { v.overlayAddPhase(d) })}
 		for i, phase := range b.Phases {
 			f := overlayNavigate(fmt.Sprintf("At or below %d%% HP", phase.BelowPercent), fmt.Sprintf("%d attack volleys", len(phase.Patterns)), "Edit this phase's conditions and attack sequence.", func() { v.overlaySelect("phase", i) })
 			f.depth = 1

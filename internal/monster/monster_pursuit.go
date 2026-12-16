@@ -46,7 +46,7 @@ func (m *Monster3D) PursuitLimitTiles() float64 {
 // RetaliateAgainstParty is an incoming party attack event, never a sight check
 // or an autonomous poison tick. It grants temporary reach from that hit's range.
 func (m *Monster3D) RetaliateAgainstParty(x, y float64) {
-	if m.config == nil || !m.partyPresent() || m.IsPartyControlled() || m.IsAmbient() || m.IsInertSetPiece() || m.BossEvasive {
+	if m.config == nil || !m.partyPresent() || m.IsPartyControlled() || m.IsAmbient() || m.IsCombatInert() || m.BossEvasive {
 		return
 	}
 	c := m.ai().Pursuit

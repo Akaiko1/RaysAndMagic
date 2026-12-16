@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -24,7 +26,9 @@ type overlayState struct {
 }
 type overlayDocument struct {
 	originalNPCs                 map[string]*character.NPCData
+	writtenNPCs                  map[string]*character.NPCData // as this draft's last save of each key left it; nil: removed
 	authoredNPCs                 map[string]*character.NPCData // npcs.yaml as written, before load-time backfill
+	authoredErr                  error                         // why authoredNPCs is not the whole catalog: npcs.yaml unread or undecoded
 	key                          string
 	state                        overlayState
 	saved                        overlayState
@@ -133,6 +137,95 @@ func (d *overlayDocument) addEffect(kind config.EffectKind, box [4]int) int {
 	d.state.Adventure.Effects = append(d.state.Adventure.Effects, e)
 	return len(d.state.Adventure.Effects) - 1
 }
+
+// npcChanges are the definitions this draft's save writes, by key; nil removes
+// the entry. An override undone after a save writes its original back.
+func (d *overlayDocument) npcChanges() map[string]*character.NPCData {
+	out := maps.Clone(d.state.NPCs)
+	if out == nil {
+		out = map[string]*character.NPCData{}
+	}
+	for key := range d.saved.NPCs {
+		if _, ok := out[key]; !ok {
+			out[key] = d.originalNPCs[key]
+		}
+	}
+	for key, next := range out {
+		previous, savedOverride := d.saved.NPCs[key]
+		if !savedOverride {
+			previous = d.originalNPCs[key]
+		}
+		if overlaySame(previous, next) {
+			delete(out, key)
+		}
+	}
+	return out
+}
+
+// catalog is npcs.yaml as it will be after this draft saves: the file as on
+// disk now, with this draft's definitions written.
+func (d *overlayDocument) catalog() (map[string]*character.NPCData, error) {
+	raw, err := os.ReadFile(overlayNPCPath)
+	if err != nil {
+		return map[string]*character.NPCData{}, err
+	}
+	out, err := overlayDecodeNPCs(raw)
+	for key, n := range d.npcChanges() {
+		if n == nil {
+			delete(out, key)
+		} else {
+			out[key] = n
+		}
+	}
+	return out, err
+}
+
+// authored is npcs.yaml as this draft read it, before load-time backfill;
+// authoredErr keeps a read failure, and authored adds a decode failure.
+func (d *overlayDocument) authored() map[string]*character.NPCData {
+	if d.authoredNPCs == nil {
+		var err error
+		d.authoredNPCs, err = overlayDecodeNPCs(d.npcBase)
+		if d.authoredErr == nil {
+			d.authoredErr = err
+		}
+	}
+	return d.authoredNPCs
+}
+
+// npcOnDisk is the definition this draft holds npcs.yaml to have for key: as
+// its last save of the key left it, else as pinned when the draft took it.
+// A key the draft neither took nor wrote is one it created, so the file must
+// lack it. A save stops when the file disagrees, so a change made while the
+// draft did not hold the key still counts once it does.
+func (d *overlayDocument) npcOnDisk(key string) *character.NPCData {
+	if n, ok := d.writtenNPCs[key]; ok {
+		return n
+	}
+	return d.originalNPCs[key]
+}
+
+// overlayDecodeNPCs reads an npcs.yaml catalog as written, merge keys applied.
+func overlayDecodeNPCs(raw []byte) (map[string]*character.NPCData, error) {
+	var cfg character.NPCConfig
+	if err := strictyaml.Decode(raw, &cfg); err != nil {
+		return map[string]*character.NPCData{}, err
+	}
+	if cfg.NPCs == nil {
+		cfg.NPCs = map[string]*character.NPCData{}
+	}
+	return cfg.NPCs, nil
+}
+
+// placedNPCKeys are the definitions the draft's placements use.
+func (d *overlayDocument) placedNPCKeys() map[string]struct{} {
+	out := make(map[string]struct{}, len(d.state.Data.NPCSpawns))
+	for _, s := range d.state.Data.NPCSpawns {
+		out[s.NPCKey] = struct{}{}
+	}
+	return out
+}
+
 func (d *overlayDocument) npc(key string) *character.NPCData {
 	if n, ok := d.state.NPCs[key]; ok {
 		return n
@@ -141,23 +234,51 @@ func (d *overlayDocument) npc(key string) *character.NPCData {
 		return n
 	}
 	// Edit what the author wrote: the loader backfills derived fields (trader
-	// spell names) that must never be written back into npcs.yaml.
-	if d.authoredNPCs == nil {
-		var cfg character.NPCConfig
-		if err := strictyaml.Decode(d.npcBase, &cfg); err == nil && cfg.NPCs != nil {
-			d.authoredNPCs = cfg.NPCs
-		} else {
-			d.authoredNPCs = map[string]*character.NPCData{}
-		}
-	}
-	if n, ok := d.authoredNPCs[key]; ok {
-		return n
+	// spell names) that must never be written back into npcs.yaml. A key the
+	// file lacks has no definition, whatever the loaded catalog still holds;
+	// only a file that does not read or decode leaves the loaded one in charge.
+	if authored := d.authored(); d.authoredErr == nil {
+		return authored[key]
 	}
 	if character.NPCConfigInstance != nil {
 		return character.NPCConfigInstance.NPCs[key]
 	}
 	return nil
 }
+
+// npcKeys are the keys d.npc defines, sorted: the catalog this draft places
+// from and saves into.
+func (d *overlayDocument) npcKeys() []string {
+	known := d.authored()
+	if d.authoredErr != nil && character.NPCConfigInstance != nil {
+		known = character.NPCConfigInstance.NPCs
+	}
+	keys := slices.Collect(maps.Keys(known))
+	keys = slices.AppendSeq(keys, maps.Keys(d.originalNPCs))
+	keys = slices.AppendSeq(keys, maps.Keys(d.state.NPCs))
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	return slices.DeleteFunc(keys, func(key string) bool { return d.npc(key) == nil })
+}
+
+// adoptNPC readies key for another placement; call it after the checkpoint.
+// A definition this draft did not create is pinned as it is now, so an undo
+// across a save writes it back. One the draft created has no original: an
+// undo that dropped it after a save hands it back to the draft.
+func (d *overlayDocument) adoptNPC(key string) {
+	if d.originalNPCs[key] != nil {
+		return
+	}
+	if _, own := d.state.NPCs[key]; own {
+		return
+	}
+	if n, own := d.saved.NPCs[key]; own {
+		d.state.NPCs[key] = overlayClone(n)
+		return
+	}
+	d.originalNPCs[key] = overlayClone(d.npc(key))
+}
+
 func (d *overlayDocument) editNPC(key string) *character.NPCData {
 	if n := d.state.NPCs[key]; n != nil {
 		return n
@@ -168,24 +289,29 @@ func (d *overlayDocument) editNPC(key string) *character.NPCData {
 	}
 	return n
 }
+
+// controlNPC is the first placed object operating switch id.
 func (d *overlayDocument) controlNPC(id string) (string, *character.NPCData) {
-	for _, spawn := range d.state.Data.NPCSpawns {
-		n := d.npc(spawn.NPCKey)
-		if n == nil || n.Dialogue == nil {
-			continue
-		}
-		found := false
-		_ = n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
-			if c.Action == "adventure_control" && c.Control == id {
-				found = true
-			}
-			return nil
-		})
-		if found {
-			return spawn.NPCKey, n
-		}
+	if keys := d.actionOwners("adventure_control", id); len(keys) > 0 {
+		return keys[0], d.npc(keys[0])
 	}
 	return "", nil
+}
+
+// lastOperator is a switch that placement i alone operates on this map.
+func (d *overlayDocument) lastOperator(i int) string {
+	spawns := d.state.Data.NPCSpawns
+	for _, c := range d.state.Adventure.Controls {
+		owners := d.actionOwners("adventure_control", c.ID)
+		if !slices.Contains(owners, spawns[i].NPCKey) {
+			continue
+		}
+		others := slices.ContainsFunc(slices.Delete(slices.Clone(spawns), i, i+1), func(s world.NPCSpawn) bool { return slices.Contains(owners, s.NPCKey) })
+		if !others {
+			return c.ID
+		}
+	}
+	return ""
 }
 func (d *overlayDocument) freeTile(x, y int, tm *world.TileManager) bool {
 	data := d.state.Data
@@ -209,6 +335,16 @@ func (d *overlayDocument) freeTile(x, y int, tm *world.TileManager) bool {
 	}
 	return true
 }
+
+// overlaySwitchGreeting greets on an object that holds a switch row and had
+// no dialogue before.
+const overlaySwitchGreeting = "A service mechanism stands ready."
+
+// overlaySwitchRow is the dialogue row that operates switch id.
+func overlaySwitchRow(id string) *character.NPCDialogueChoice {
+	return &character.NPCDialogueChoice{Text: "Operate the mechanism.", Action: "adventure_control", Control: id}
+}
+
 func (d *overlayDocument) addControl(x, y int, tm *world.TileManager) (int, error) {
 	if !d.freeTile(x, y, tm) {
 		return -1, fmt.Errorf("Place a switch on empty walkable ground")
@@ -220,11 +356,26 @@ func (d *overlayDocument) addControl(x, y int, tm *world.TileManager) (int, erro
 		key += "_new"
 	}
 	d.state.Adventure.Controls = append(d.state.Adventure.Controls, config.EnvironmentControl{ID: id, Message: "The mechanism is secured."})
-	d.state.NPCs[key] = &character.NPCData{EditorOwnerMap: d.key, Name: "Control switch", Type: "encounter", Sprite: "solstice_brace_control", RenderCategory: "scenery", Transparent: true, SizeClass: "small_prop", Biomes: []string{d.key}, Dialogue: &character.NPCDialogue{Greeting: "A service mechanism stands ready.", Choices: []*character.NPCDialogueChoice{{Text: "Operate the mechanism.", Action: "adventure_control", Control: id}, {Text: "Leave.", Action: "leave"}}}}
+	d.state.NPCs[key] = &character.NPCData{EditorOwnerMap: d.key, Name: "Control switch", Type: "encounter", Sprite: "solstice_brace_control", RenderCategory: "scenery", Transparent: true, SizeClass: "small_prop", Biomes: []string{d.key}, Dialogue: &character.NPCDialogue{Greeting: overlaySwitchGreeting, Choices: []*character.NPCDialogueChoice{overlaySwitchRow(id), {Text: "Leave.", Action: "leave"}}}}
 	d.state.Data.NPCSpawns = append(d.state.Data.NPCSpawns, world.NPCSpawn{X: x, Y: y, NPCKey: key, GroundTile: tm.GetTileKey(d.state.Data.Tiles[y][x])})
 	return len(d.state.Adventure.Controls) - 1, nil
 }
-func (d *overlayDocument) renameID(kind string, index int, id string) error {
+
+// actionOwners lists the placed objects whose dialog has an action row for id.
+func (d *overlayDocument) actionOwners(action, id string) []string {
+	var keys []string
+	for _, spawn := range d.state.Data.NPCSpawns {
+		if !slices.Contains(keys, spawn.NPCKey) && overlayHasAction(d.npc(spawn.NPCKey), action, id) {
+			keys = append(keys, spawn.NPCKey)
+		}
+	}
+	return keys
+}
+
+// renameID renames an effect or a control and every link to it on this map,
+// the action rows of its objects included; shared refuses objects another map
+// places before anything changes.
+func (d *overlayDocument) renameID(kind string, index int, id string, shared func(keys ...string) error) error {
 	if !overlayID(id) {
 		return fmt.Errorf("ID uses lowercase letters, digits and underscores")
 	}
@@ -240,6 +391,14 @@ func (d *overlayDocument) renameID(kind string, index int, id string) error {
 	}
 	if a.Effect(id) != nil || a.Control(id) != nil {
 		return fmt.Errorf("ID already exists")
+	}
+	action := "adventure_control"
+	if kind == "effect" {
+		action = "disarm_environment"
+	}
+	owners := d.actionOwners(action, old)
+	if err := shared(owners...); err != nil {
+		return err
 	}
 	if kind == "effect" {
 		a.Effects[index].ID = id
@@ -279,23 +438,13 @@ func (d *overlayDocument) renameID(kind string, index int, id string) error {
 			}
 		}
 	}
-	for _, spawn := range d.state.Data.NPCSpawns {
-		n := d.npc(spawn.NPCKey)
-		if n == nil || n.Dialogue == nil {
-			continue
-		}
-		action := "adventure_control"
-		if kind == "effect" {
-			action = "disarm_environment"
-		}
-		if overlayHasAction(n, action, old) {
-			_ = d.editNPC(spawn.NPCKey).Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
-				if c.Action == action && c.Control == old {
-					c.Control = id
-				}
-				return nil
-			})
-		}
+	for _, key := range owners {
+		_ = d.editNPC(key).Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+			if c.Action == action && c.Control == old {
+				c.Control = id
+			}
+			return nil
+		})
 	}
 	if kind == "control" {
 		for i := range d.state.Mechanics {
@@ -338,16 +487,14 @@ func (d *overlayDocument) deleteEffect(i int) error {
 			}
 		}
 	}
-	for _, spawn := range d.state.Data.NPCSpawns {
-		if n := d.npc(spawn.NPCKey); overlayHasAction(n, "disarm_environment", id) {
-			return fmt.Errorf("Used by %s; remove its disarm action first", n.Name)
-		}
+	if keys := d.actionOwners("disarm_environment", id); len(keys) > 0 {
+		return fmt.Errorf("Used by %s; remove its disarm action first", d.npc(keys[0]).Name)
 	}
 	d.checkpoint()
 	d.state = copy
 	return nil
 }
-func (d *overlayDocument) deleteControl(i int) error {
+func (d *overlayDocument) deleteControl(i int, shared func(keys ...string) error) error {
 	id := d.state.Adventure.Controls[i].ID
 	for _, r := range d.state.Mechanics {
 		if _, ok := r.Reductions[id]; ok {
@@ -359,17 +506,15 @@ func (d *overlayDocument) deleteControl(i int) error {
 			return fmt.Errorf("Required by %s; unlink it first", e.Name)
 		}
 	}
+	owners := d.actionOwners("adventure_control", id)
+	if err := shared(owners...); err != nil {
+		return err
+	}
 	d.checkpoint()
 	d.state.Adventure.Controls = slices.Delete(d.state.Adventure.Controls, i, i+1)
-	for _, spawn := range d.state.Data.NPCSpawns {
-		n := d.npc(spawn.NPCKey)
-		if n == nil || n.Dialogue == nil {
-			continue
-		}
-		if overlayHasAction(n, "adventure_control", id) {
-			n = d.editNPC(spawn.NPCKey)
-			n.Dialogue.Choices = overlayRemoveActions(n.Dialogue.Choices, "adventure_control", id)
-		}
+	for _, key := range owners {
+		n := d.editNPC(key)
+		n.Dialogue.Choices = overlayRemoveActions(n.Dialogue.Choices, "adventure_control", id)
 	}
 	return nil
 }
@@ -377,6 +522,7 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 	if d.state.Data == nil {
 		return fmt.Errorf("Map is unavailable")
 	}
+	v.refreshSavedGrids(true) // one snapshot: sharing and merged regions judge other maps' files as they are now
 	configs := config.MapConfigs{Maps: map[string]config.MapConfig{}}
 	for _, m := range v.maps {
 		if m.Config != nil {
@@ -394,86 +540,47 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 		return fmt.Errorf("Maps merged into the open world cannot respawn; set Respawn every (days) to 0")
 	}
 	if s := d.state.Adventure.Schedule; s != nil {
-		if !slices.Contains(v.overlayCatalog("quests", "quests"), s.RequiresQuest) {
+		if !slices.Contains(v.overlayQuestIDs(), s.RequiresQuest) {
 			return fmt.Errorf("Entrance schedule: unknown required quest %q", s.RequiresQuest)
 		}
-		if !slices.Contains(v.overlayCatalog("spells", "spells"), s.RequiresSpell) {
+		if !slices.Contains(v.overlayCatalog("spells"), s.RequiresSpell) {
 			return fmt.Errorf("Entrance schedule: unknown required spell %q", s.RequiresSpell)
 		}
 	}
-	// A clear reward binds monsters placed on this map; a missing one loses it.
-	// A changed boss carries its reward along on save.
-	oldBoss, newBoss := d.bossRename()
-	for _, enc := range mc.ClearEncounters {
-		for _, group := range enc.Monsters {
-			want := group.Type
-			if oldBoss != "" && want == oldBoss {
-				want = newBoss
-			}
-			if !slices.ContainsFunc(d.state.Data.MonsterSpawns, func(s world.MonsterSpawn) bool { return s.MonsterKey == want }) {
-				return fmt.Errorf("Clear reward in map_configs.yaml expects %s on this map, but none is placed", want)
-			}
-		}
-	}
 	a := &d.state.Adventure
-	data := d.state.Data
-	inside := func(x, y int) bool { return x >= 0 && y >= 0 && x < data.Width && y < data.Height }
-	walkable := func(x, y int) bool { return inside(x, y) && v.tileManager.IsWalkable(data.Tiles[y][x]) }
+	// Judge the file the save writes, grounded by the draft's definitions.
+	m := v.loadedMap(d.key)
+	if m == nil || m.Config == nil {
+		return fmt.Errorf("Map is unavailable")
+	}
+	raw, err := v.mapFileBytes(m, d.state.Data)
+	if err != nil {
+		return err
+	}
+	data, err := v.gridAsLoaded(m, raw, d.npc)
+	if err != nil {
+		return err
+	}
+	if err := data.ValidateWards(a, d.npc); err != nil {
+		return err
+	}
 	for _, e := range a.Effects {
-		if !inside(e.Rect[0], e.Rect[1]) || !inside(e.Rect[2], e.Rect[3]) {
-			return fmt.Errorf("%s extends outside the map", e.Name)
-		}
 		if e.SustainDamage < 0 || e.DamagePercent < 0 || e.SustainPercent < 0 || e.WarningRounds < 0 || e.DurationSeconds < 0 || e.RearmRounds < 0 {
 			return fmt.Errorf("%s: values cannot be negative", e.Name)
 		}
-		if e.Kind == config.EffectTransfer {
-			x, y := e.Destination[0], e.Destination[1]
-			if !walkable(x, y) {
-				return fmt.Errorf("%s: receiver must be walkable", e.Name)
-			}
-			for _, other := range a.Effects {
-				if other.Contains(x, y) && other.Kind != config.EffectLane {
-					return fmt.Errorf("%s: receiver overlaps %s", e.Name, other.Name)
-				}
+		if e.Kind != config.EffectTransfer {
+			continue
+		}
+		for _, other := range a.Effects {
+			if other.Contains(e.Destination[0], e.Destination[1]) && other.Kind != config.EffectLane {
+				return fmt.Errorf("%s: receiver overlaps %s", e.Name, other.Name)
 			}
 		}
 	}
-	for _, c := range a.Controls {
-		for _, t := range c.Tiles {
-			if !inside(t.X, t.Y) || !v.tileManager.HasTileKey(t.Tile) {
-				return fmt.Errorf("%s has an invalid tile change", c.ID)
-			}
-		}
-	}
-	for _, j := range a.JumpLinks {
-		for _, m := range data.MonsterSpawns {
-			if m.X == j[0] && m.Y == j[1] || m.X == j[2] && m.Y == j[3] {
-				return fmt.Errorf("Monster on Jump endpoint")
-			}
-		}
-		if !walkable(j[0], j[1]) || !walkable(j[2], j[3]) {
-			return fmt.Errorf("Jump link endpoints must be walkable")
-		}
-	}
-	if b := a.Boss; b != nil {
-		if v.monsterCfg == nil || !v.monsterCfg.Monsters[b.Monster].Boss {
-			return fmt.Errorf("Select a boss monster")
-		}
-		count := 0
-		for _, m := range data.MonsterSpawns {
-			if m.MonsterKey == b.Monster {
-				count++
-				if r := b.Arena; r != nil && (m.X < r[0] || m.X > r[2] || m.Y < r[1] || m.Y > r[3]) {
-					return fmt.Errorf("Boss spawn is outside its arena")
-				}
-			}
-		}
-		if count != 1 {
-			return fmt.Errorf("Place exactly one %s using Place or move boss", b.Monster)
-		}
-		if r := b.Arena; r != nil && (!inside(r[0], r[1]) || !inside(r[2], r[3])) {
-			return fmt.Errorf("Boss arena is outside the map")
-		}
+	// A changed boss carries its clear reward along on save.
+	oldBoss, newBoss := d.bossRename()
+	if err := v.validateMapSettings(d.key, &mc, a, data, d.npc, oldBoss, newBoss); err != nil {
+		return err
 	}
 	if err := v.validateOverlayObjects(d); err != nil {
 		return err
@@ -515,11 +622,20 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 		}
 	}
 	e.Kind = kind
+	if kind != config.EffectTrap {
+		e.RearmSeconds, e.RearmRounds = 0, 0
+	}
+	if kind != config.EffectLane && e.BossBelowPercent == 0 {
+		e.WarningSeconds, e.WarningRounds = 0, 0
+	}
+	if kind != config.EffectTransfer {
+		e.Destination = [2]int{}
+	}
 	if kind != config.EffectLane {
 		// Lingering damage and its time belong to lanes.
 		e.SustainDamage, e.SustainPercent, e.DurationSeconds = 0, 0, 0
 	}
-	if kind != "transfer" {
+	if kind != config.EffectTransfer {
 		e.TriggerLane = ""
 		if e.Damage <= 0 && e.DamagePercent <= 0 {
 			e.Damage = 25
@@ -541,13 +657,21 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 	return nil
 }
 
-// overlayInOpenWorld reports a map stitched into the unified open world.
+// overlayInOpenWorld reports a map open_world.yaml stitches into the unified
+// world, as refreshSavedGrids last read it. The files serve both world
+// settings, so this holds whichever one the game plays.
 func (v *viewer) overlayInOpenWorld(key string) bool {
-	if v.owc == nil {
-		return false
+	if owc := v.diskOpenWorld.cfg; owc != nil {
+		_, merged := owc.Placements[key]
+		return merged
 	}
-	_, merged := v.owc.Placements[key]
-	return merged
+	return false
+}
+
+// openWorldRemoves reports that the unified world drops map key's npcKey
+// objects (open_world.yaml removals).
+func (v *viewer) openWorldRemoves(key, npcKey string) bool {
+	return v.overlayInOpenWorld(key) && slices.Contains(v.diskOpenWorld.cfg.Removals[key].NPCs, npcKey)
 }
 
 // bossRename reports a boss archetype changed since the last save.

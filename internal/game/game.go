@@ -720,8 +720,10 @@ type MMGame struct {
 	// Dead monster IDs to remove - populated when monster dies, processed once per frame
 	deadMonsterIDs []string
 	// Stat distribution popup UI state
-	statPopupOpen    bool                  // Is the stat distribution popup open?
-	statPopupCharIdx int                   // Which character is being edited in the popup?
+	statPopupOpen    bool // Is the stat distribution popup open?
+	statPopupCharIdx int  // Which character is being edited in the popup?
+	pendingWard      *character.NPC
+	wardConsent      *character.NPC        // the object whose held use the player just accepted
 	campConfirmOpen  bool                  // Transient; supplies are spent only after confirmation.
 	campRest         *campRestPresentation // Transient presentation, never saved.
 	// Level-up choice queue
@@ -981,15 +983,7 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	if currentWorld == nil {
 		panic("No world available from WorldManager")
 	}
-	// Content check that needs loaded MAPS (boot sees only configs): every
-	// duel-offering NPC must stand on a map with a duel: block.
 	if !preview {
-		if err := ValidateDuelGrounds(world.GlobalWorldManager); err != nil {
-			panic(err)
-		}
-		if err := ValidateEcologyContent(cfg, quests.GlobalQuestManager); err != nil {
-			panic(err)
-		}
 		if err := ValidateCardDrops(); err != nil {
 			panic(err)
 		}
@@ -1013,8 +1007,15 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	skyImg := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight()/2)
 	groundImg := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight()/2)
 
-	// Initialize threading components
+	// Initialize threading components. Their workers run from here on: a check
+	// below that fails stops them before the panic reaches a recovering caller.
 	threadingComponents := threading.NewThreadingComponents(cfg)
+	defer func() {
+		if r := recover(); r != nil {
+			threadingComponents.Shutdown()
+			panic(r)
+		}
+	}()
 
 	var editorPreview *editorPreviewState
 	if preview {
@@ -1122,29 +1123,10 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	// itself raises no quest banners.
 	game.resyncQuestBannerBaseline()
 
-	// A paid cast_buff service must name a real party buff; the registry only
-	// exists once the game does, so this check lives here.
-	if err := game.validateNPCCastBuffs(); err != nil {
+	if err := game.validateNPCDispatch(); err != nil {
 		panic(err)
 	}
 	if err := validateProvidencePool(game.config.Characters.ProvidencePool); err != nil {
-		panic(err)
-	}
-	// A service only sells if the kind dispatch resolves to the dialog that draws it.
-	if err := game.validateServicesAreReachable(); err != nil {
-		panic(err)
-	}
-	if !preview { // a preview holds a partial world
-		if err := game.validateNPCArrivalTiles(); err != nil {
-			panic(err)
-		}
-	}
-	// The same hazard for ordinary rows: a fixed-layout dialog draws none.
-	if err := game.validateDialogueRowsAreDrawable(); err != nil {
-		panic(err)
-	}
-	// And an action name nothing dispatches draws a row that does nothing.
-	if err := game.validateDialogueActionsAreDispatched(); err != nil {
 		panic(err)
 	}
 	if err := validateAutocastTriggers(); err != nil {
@@ -1155,13 +1137,11 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 			panic(err)
 		}
 	}
-	// Every interact quest must be finishable: its tag credited by something, and
-	// enough of those props actually standing. Runs HERE, with its siblings, so
-	// every campaign boot path is covered, including headless simulations.
-	// Editor arenas deliberately contain no campaign quest props.
-	// It stands down on a world with no props (a blank fixture) and warns instead.
+	// Runs HERE, with its siblings, so every campaign boot path is covered,
+	// including headless simulations. A preview holds a partial world: editor
+	// arenas deliberately contain no campaign quest props.
 	if !preview {
-		if err := ValidateInteractTagProducers(game.questManager); err != nil {
+		if err := game.validateCampaignPlacements(); err != nil {
 			panic(err)
 		}
 	}
@@ -2180,6 +2160,7 @@ func (g *MMGame) uiPixelScale() float64 {
 // Shutdown releases threading resources. Safe to call multiple times only via
 // the threading components' own idempotency - call once on game exit.
 func (g *MMGame) Shutdown() {
+	g.pendingWard = nil
 	g.cancelCampPresentation()
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
 		r := g.gameLoop.renderer
@@ -2640,10 +2621,9 @@ func (g *MMGame) refreshMonsterAIState() {
 		if m == nil {
 			continue
 		}
-		if m.IsInertSetPiece() {
-			// Do not hand a scripted inactive actor a crossfire foe. The RT combat
-			// loop is separate from movement AI, so leaving this populated lets it
-			// bypass the movement freeze and strike a nearby bound ally.
+		if m.IsCombatInert() {
+			// No crossfire against bound allies. Mobile guardians select a
+			// patrol destination independently of the combat target.
 			m.AIFoe = nil
 			m.AITargetX, m.AITargetY = m.X, m.Y
 			g.combat.refreshPhaseShiftPlan(m) // an inert actor keeps no blink plan

@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/quests"
 
@@ -18,9 +20,13 @@ func overlayKey(k ebiten.Key) bool {
 	return n == 1 || n > 24 && n%3 == 0
 }
 func (m *overlayModal) options() []string {
+	if m.text == "" {
+		return m.choices
+	}
+	filter := strings.ToLower(m.text)
 	var out []string
 	for _, choice := range m.choices {
-		if strings.Contains(strings.ToLower(choice), strings.ToLower(m.text)) {
+		if strings.Contains(strings.ToLower(choice), filter) {
 			out = append(out, choice)
 		}
 	}
@@ -35,6 +41,12 @@ func (v *viewer) updateOverlayModal() {
 		v.overlay.modal = nil
 		return
 	}
+	if m.preview != nil {
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter) {
+			v.overlay.modal = nil
+		}
+		return
+	}
 	apply := func(value string) {
 		if err := m.apply(value); err != nil {
 			m.help = err.Error()
@@ -42,23 +54,19 @@ func (v *viewer) updateOverlayModal() {
 		}
 		v.overlay.modal = nil
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) && !m.confirm {
-		value := m.text
-		if len(m.choices) > 0 {
-			if m.multi {
-				value = strings.Join(m.selected, ", ")
-			} else {
-				opts := m.options()
-				if len(opts) != 1 {
-					m.help = "Select an option from the list."
-					return
-				}
-				value = opts[0]
-			}
+	submit := func() {
+		value, ok := m.submission()
+		if !ok {
+			m.help = "Select an option or filter to a single match."
+			return
 		}
 		apply(value)
+	}
+	if !m.confirm && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)) {
+		submit()
 		return
 	}
+	oldText := m.text
 	if !m.confirm {
 		ctrl := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
 		if ctrl && inpututil.IsKeyJustPressed(ebiten.KeyA) {
@@ -118,9 +126,28 @@ func (v *viewer) updateOverlayModal() {
 	ox, oy := v.overlayModalOffset()
 	mx, my = mx-ox, my-oy // hit tests below use the authored modal rects
 	_, wheel := ebiten.Wheel()
+	if m.text != oldText {
+		m.scroll, m.focus = 0, 0
+	}
 	opts := m.options()
-	if len(m.choices) > 0 {
-		m.scroll = clampInt(m.scroll-int(wheel*3), 0, max(0, len(opts)-12))
+	if len(opts) > 0 {
+		if wheel != 0 {
+			m.focus = 0
+		}
+		m.scroll = clampInt(m.scroll-int(wheel*3), 0, max(0, len(opts)-overlayChoiceRows))
+		if overlayKey(ebiten.KeyDown) || overlayKey(ebiten.KeyUp) {
+			if m.focus == 0 {
+				m.focus = m.scroll + 1
+			} else if ebiten.IsKeyPressed(ebiten.KeyDown) {
+				m.focus = min(len(opts), m.focus+1)
+			} else {
+				m.focus = max(1, m.focus-1)
+			}
+			m.scroll = clampInt(m.scroll, max(0, m.focus-overlayChoiceRows), m.focus-1)
+		}
+		if m.multi && m.focus > 0 && m.focus <= len(opts) && inpututil.IsKeyJustPressed(ebiten.KeyTab) {
+			m.toggle(opts[m.focus-1])
+		}
 	}
 	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		return
@@ -130,15 +157,7 @@ func (v *viewer) updateOverlayModal() {
 		return
 	}
 	if pointInRect(mx, my, 400, 655, 260, 32) {
-		value := m.text
-		if m.multi {
-			value = strings.Join(m.selected, ", ")
-		}
-		if len(m.choices) > 0 && !m.multi && !m.confirm {
-			m.help = "Select an option from the list."
-			return
-		}
-		apply(value)
+		submit()
 		return
 	}
 	if len(m.choices) > 0 && pointInRect(mx, my, 340, 272, 520, 360) {
@@ -151,18 +170,37 @@ func (v *viewer) updateOverlayModal() {
 			apply(value)
 			return
 		}
-		idx := -1
-		for j, s := range m.selected {
-			if s == value {
-				idx = j
-				break
-			}
-		}
-		if idx >= 0 {
-			m.selected = append(m.selected[:idx], m.selected[idx+1:]...)
-		} else {
-			m.selected = append(m.selected, value)
-		}
+		m.toggle(value)
+		m.focus = i + 1
+	}
+}
+
+const overlayChoiceRows = 12
+
+// One submission path for the button and keyboard. An unfiltered list
+// must not silently choose the first match on Enter.
+func (m *overlayModal) submission() (string, bool) {
+	if m.multi {
+		return strings.Join(m.selected, ", "), true
+	}
+	if m.confirm || len(m.choices) == 0 {
+		return m.text, true
+	}
+	opts := m.options()
+	if m.focus > 0 && m.focus <= len(opts) {
+		return opts[m.focus-1], true
+	}
+	if len(opts) == 1 {
+		return opts[0], true
+	}
+	return "", false
+}
+
+func (m *overlayModal) toggle(value string) {
+	if idx := slices.Index(m.selected, value); idx >= 0 {
+		m.selected = slices.Delete(m.selected, idx, idx+1)
+	} else {
+		m.selected = append(m.selected, value)
 	}
 }
 
@@ -174,6 +212,11 @@ func (v *viewer) overlayModalOffset() (int, int) {
 func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 	m := v.overlay.modal
 	if m == nil {
+		return
+	}
+	if m.preview != nil {
+		m.preview(screen)
+		game.DrawShadedText(screen, "PREVIEW    Click or press Esc to return to the draft.", 12, screen.Bounds().Dy()-30, overlayAccent)
 		return
 	}
 	ox, oy := v.overlayModalOffset()
@@ -202,7 +245,7 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 			text = "Type to filter..."
 		}
 		game.DrawPlainText(screen, clipText(text, 500), ox+350, oy+247)
-		if len(m.choices) == 0 && m.cursor <= len(m.text) {
+		if !m.all && m.cursor <= len(m.text) {
 			cx := 350 + game.ShadedTextWidth(m.text[start:m.cursor])
 			if cx < 850 {
 				drawFilledRect(screen, ox+cx, oy+244, 1, 18, overlayAccent)
@@ -210,31 +253,57 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 		}
 		opts := m.options()
 		if len(m.choices) > 0 {
-			for i := m.scroll; i < min(len(opts), m.scroll+12); i++ {
+			mx, my := ebiten.CursorPosition()
+			for i := m.scroll; i < min(len(opts), m.scroll+overlayChoiceRows); i++ {
 				y := 272 + (i-m.scroll)*30
 				label := opts[i]
 				if label == "" {
 					label = "(none)"
 				}
+				selected := slices.Contains(m.selected, opts[i])
 				if m.multi {
-					selected := false
-					for _, s := range m.selected {
-						selected = selected || s == opts[i]
-					}
 					if selected {
 						label = "[x] " + label
 					} else {
 						label = "[ ] " + label
 					}
 				}
-				drawFilledRect(screen, ox+340, oy+y, 520, 28, color.RGBA{35, 43, 57, 255})
-				game.DrawPlainText(screen, clipText(label, 504), ox+348, oy+y+7)
+				ink, bg := overlayText, overlayInput
+				if selected {
+					ink = overlayAccent
+				}
+				if pointInRect(mx-ox, my-oy, 340, y, 520, 30) {
+					bg = overlayButton
+				}
+				drawFilledRect(screen, ox+340, oy+y, 520, 28, bg)
+				if m.focus == i+1 {
+					drawRectBorder(screen, ox+340, oy+y, 520, 28, 1, overlayAccent)
+				}
+				game.DrawShadedText(screen, clipText(label, 496), ox+348, oy+y+7, ink)
 			}
+			track := rect{ox + 340, oy + 272, 520, 360}
+			if y, h, ok := catalogScrollThumb(track, m.scroll*30, len(opts)*30); ok {
+				drawFilledRect(screen, ox+857, y, 3, h, overlayAccent)
+			}
+			hint := fmt.Sprintf("%d matches   Up/Down: focus   Enter: apply", len(opts))
+			if m.multi {
+				hint = fmt.Sprintf("%d selected   Up/Down: focus   Tab: toggle   Enter: apply", len(m.selected))
+			}
+			game.DrawShadedText(screen, hint, ox+340, oy+634, overlayMuted)
 			if len(opts) == 0 {
 				game.DrawPlainText(screen, "No matching options.", ox+348, oy+285)
 			}
 		} else {
 			game.DrawPlainText(screen, "Enter: apply   Escape: cancel   Ctrl+A: select all", ox+340, oy+284)
+			if game.ShadedTextWidth(m.text) > 490 {
+				game.DrawShadedText(screen, "FULL TEXT", ox+340, oy+328, overlayAccent)
+				for i, line := range wrapTooltipLines(m.text, game.ShadedTextColumns(500)) {
+					if i >= 16 {
+						break
+					}
+					game.DrawShadedText(screen, clipText(line, 500), ox+340, oy+356+i*17, overlayText)
+				}
+			}
 		}
 	}
 	applyText := "Apply"
@@ -250,11 +319,11 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 	}
 }
 func (v *viewer) reloadOverlay(key string) {
-	oldCatalog := character.NPCConfigInstance
+	oldCatalog, oldMechanics := character.NPCConfigInstance, config.GlobalBossMechanics
 	published := false
 	defer func() {
 		if !published {
-			character.NPCConfigInstance = oldCatalog
+			character.NPCConfigInstance, config.GlobalBossMechanics = oldCatalog, oldMechanics
 		}
 	}()
 	fail := func(err error) {
@@ -266,6 +335,13 @@ func (v *viewer) reloadOverlay(key string) {
 		fail(err)
 		return
 	}
+	// The map settings are checked against the mechanics as on disk now.
+	rules, err := config.ReadBossMechanics(config.BossMechanicsPath)
+	if err != nil {
+		fail(err)
+		return
+	}
+	config.GlobalBossMechanics = rules
 	questConfig, err := quests.LoadQuestConfig(overlayQuestsPath)
 	if err != nil {
 		fail(err)
@@ -295,7 +371,9 @@ func (v *viewer) reloadOverlay(key string) {
 			return
 		}
 		v.setEditorQuestDefs(questConfig.Quests)
+		v.overlay.catalogs = staged.overlay.catalogs
 		v.maps[v.mapIndex] = m
+		v.regroundMaps()
 		v.overlay.documents[key] = next
 		v.overlaySelect("settings", 0)
 		v.refreshLegend()

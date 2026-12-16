@@ -52,16 +52,46 @@ func (g *MMGame) arrivalTileError(mapKey string, tile [2]int) error {
 	return nil
 }
 
+// validateCampaignPlacements runs the boot's content checks that need every
+// map loaded, as placed: ecology anchors, duel grounds, authored arrival
+// tiles and the interact quests' props. The editor runs them on the world a
+// save leaves.
+func (g *MMGame) validateCampaignPlacements() error {
+	if err := ValidateEcologyContent(g.config, g.questManager); err != nil {
+		return err
+	}
+	if err := ValidateDuelGrounds(world.GlobalWorldManager); err != nil {
+		return err
+	}
+	if err := g.validateNPCArrivalTiles(); err != nil {
+		return err
+	}
+	// Every interact quest must be finishable: its tag credited by something,
+	// and enough of those props standing. A map that failed to load leaves no
+	// census to count, and it warns instead.
+	return ValidateInteractTagProducers(g.questManager)
+}
+
 // validateNPCArrivalTiles fails the boot on an authored arrival_tile the
 // travel would refuse at the moment of use (arrivalTileError). It needs every
 // map loaded, as the boot does.
 func (g *MMGame) validateNPCArrivalTiles() error {
-	wm := world.GlobalWorldManager
-	if character.NPCConfigInstance == nil || wm == nil {
+	if character.NPCConfigInstance == nil || world.GlobalWorldManager == nil {
 		return nil
 	}
-	for _, key := range sortedMapKeys(character.NPCConfigInstance.NPCs) {
-		data := character.NPCConfigInstance.NPCs[key]
+	return WalkArrivalRows(character.NPCConfigInstance.NPCs, func(key string, c *character.NPCDialogueChoice) error {
+		if err := g.arrivalTileError(c.Map, *c.ArrivalTile); err != nil {
+			return fmt.Errorf("NPC %q row %q arrival_tile %v on %q: %w", key, c.Text, *c.ArrivalTile, c.Map, err)
+		}
+		return nil
+	})
+}
+
+// WalkArrivalRows calls fn, in NPC key order, for every dialogue row of npcs
+// that sends the party to an authored arrival_tile.
+func WalkArrivalRows(npcs map[string]*character.NPCData, fn func(key string, c *character.NPCDialogueChoice) error) error {
+	for _, key := range sortedMapKeys(npcs) {
+		data := npcs[key]
 		if data == nil || data.Dialogue == nil {
 			continue
 		}
@@ -69,10 +99,7 @@ func (g *MMGame) validateNPCArrivalTiles() error {
 			if c.ArrivalTile == nil {
 				return nil
 			}
-			if err := g.arrivalTileError(c.Map, *c.ArrivalTile); err != nil {
-				return fmt.Errorf("NPC %q row %q arrival_tile %v on %q: %w", key, c.Text, *c.ArrivalTile, c.Map, err)
-			}
-			return nil
+			return fn(key, c)
 		}); err != nil {
 			return err
 		}

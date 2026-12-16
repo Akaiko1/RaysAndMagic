@@ -253,9 +253,8 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 		}, gl.turnBasedStepHazards(m))
 		gl.game.refreshMonsterCollisionState(m)
 		return
-	case monster.AIBehaviorPassive:
-		// Passive monsters neither move nor attack until hit. Like every idle
-		// monster in TB, they hold their tile: TB never patrols.
+	case monster.AIBehaviorPassive, monster.AIBehaviorGuardian:
+		// Calm combatants hold their tile between real-time patrols.
 		m.StandDownFromCombat()
 		gl.game.refreshMonsterCollisionState(m)
 		return

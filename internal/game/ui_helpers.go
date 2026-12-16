@@ -262,6 +262,7 @@ const (
 	modalLayerStash
 	modalLayerCollection
 	modalLayerStackSplit
+	modalLayerWard
 	modalLayerCamp
 	modalLayerCampRest
 	modalLayerLevelChoice
@@ -303,6 +304,8 @@ func topModalLayerFor(g *MMGame, stackSplitOpen bool) modalLayerID {
 		return modalLayerLevelChoice
 	case g.campRest != nil:
 		return modalLayerCampRest
+	case g.pendingWard != nil:
+		return modalLayerWard
 	case g.campConfirmOpen:
 		return modalLayerCamp
 	case stackSplitOpen:
@@ -420,6 +423,8 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 		}
 	}
 	switch s.layer {
+	case modalLayerWard:
+		s.dialogNPC = g.pendingWard
 	case modalLayerMainMenu:
 		s.state[0] = int(g.mainMenuMode)
 		s.state[1] = g.mainMenuSelection
@@ -1036,16 +1041,10 @@ func clipUITextSuffix(text string, maxW int, suffix string) string {
 	return uiTextPrefix(text, budget) + suffix
 }
 
-// uiTextPrefix is the longest start of text no wider than maxW.
+// uiTextPrefix is the longest start of text no wider than maxW in the active
+// UI font.
 func uiTextPrefix(text string, maxW int) string {
-	font := activeUIFont()
-	w := 0
-	for i, r := range text {
-		if w += font.advanceOf(r); w > maxW {
-			return text[:i]
-		}
-	}
-	return text
+	return activeUIFont().prefix(text, maxW)
 }
 
 // humanizeKey turns a snake/kebab content key into a display label:
