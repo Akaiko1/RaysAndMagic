@@ -35,7 +35,7 @@ func (r *Renderer) spellFanOrigin() (float64, float64) {
 }
 
 func (r *Renderer) drawPrismaticTargetRay(dst *ebiten.Image, shot MagicProjectile, graphics config.ProjectileRenderConfig) {
-	if shot.VisualFrames <= 0 || shot.VisualColor == nil || r.ensureWeaponMaterialShaders() != nil {
+	if shot.VisualFrames <= 0 || shot.VisualColor == nil {
 		return
 	}
 	l := shot.Launch
@@ -63,7 +63,7 @@ func (r *Renderer) drawPrismaticTargetRay(dst *ebiten.Image, shot MagicProjectil
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, r.spellBodyShader, &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("spell_body.kage"), &r.weaponMaterialOpts)
 }
 
 // shrapmetalFlight is a fragment's flight progress and how far it has left the
@@ -78,9 +78,6 @@ func shrapmetalFlight(shot MagicProjectile) (progress, fromFan float64) {
 // One tumbling metal shard per physical projectile. Random direction belongs
 // to the cast; the renderer only rotates the solid and converges from the hand.
 func (r *Renderer) drawShrapmetalFragment(dst *ebiten.Image, shot MagicProjectile, graphics config.ProjectileRenderConfig) {
-	if r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
 	mesh := directionalVolumeMeshes.get(spellShrapmetal, buildDirectionalVolumeMesh)
 	l := shot.Launch
 	progress, depth := shrapmetalFlight(shot)
@@ -96,7 +93,7 @@ func (r *Renderer) drawShrapmetalFragment(dst *ebiten.Image, shot MagicProjectil
 	pitch := spin * .73
 	ca, sa, cp, sp := math.Cos(spin), math.Sin(spin), math.Cos(pitch), math.Sin(pitch)
 	pose := volumeTransform{rotation: [3][3]float64{{ca, -sa * cp, sa * sp}, {sa, ca * cp, -ca * sp}, {0, sp, cp}}, uvY: 1}
-	r.drawCameraVolume(dst, cx, cy, size, 1, pose, r.weaponBodyShader, &r.weaponMaterialOpts, mesh, graphics.Color, meshMetal, false)
+	r.drawCameraVolume(dst, cx, cy, size, 1, pose, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, mesh, graphics.Color, meshMetal, false)
 }
 
 // Flight presentation per material silhouette. A pointed body foreshortens

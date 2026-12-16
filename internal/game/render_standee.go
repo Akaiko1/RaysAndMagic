@@ -619,21 +619,6 @@ func (r *Renderer) standeeMipChainFor(key standeeMipKey, src *ebiten.Image) *mip
 	return r.cacheStandeeMipChain(key, src, cpuLevel)
 }
 
-func (r *Renderer) ensureStandeeTrilinearShader() (*ebiten.Shader, error) {
-	err := compileShader(&r.standeeTrilinearShader, "standee_trilinear.kage")
-	return r.standeeTrilinearShader, err
-}
-
-func (r *Renderer) ensureStandeeFlipBlendShader() (*ebiten.Shader, error) {
-	err := compileShader(&r.standeeFlipBlendShader, "standee_flip_blend.kage")
-	return r.standeeFlipBlendShader, err
-}
-
-func (r *Renderer) ensureStandeeVolumeShader() (*ebiten.Shader, error) {
-	err := compileShader(&r.standeeVolumeShader, "standee_volume.kage")
-	return r.standeeVolumeShader, err
-}
-
 // clampYawFromEdgeOn keeps a token's long axis at least minRad away from the
 // camera's sight line to the entity, so the slab never degenerates into an
 // invisible edge-on sliver (a monster crossing the view would otherwise
@@ -815,11 +800,7 @@ func (r *Renderer) drawStandeeFadeLayer(screen *ebiten.Image, slab standeeSlab, 
 func (r *Renderer) drawStandeeFlipBlend(screen *ebiten.Image, slab standeeSlab, minX, maxX int) {
 	main := slab
 	main.flipBlend = 0
-	shader, err := r.ensureStandeeFlipBlendShader()
-	if err != nil {
-		r.drawStandeeSlabColumns(screen, main, minX, maxX)
-		return
-	}
+	shader := shaderProgram("standee_flip_blend.kage")
 	// The other reading mirrors every surface; the prepared slab may be shared
 	// with the plane's other arm, so it is copied.
 	other := main
@@ -1524,10 +1505,7 @@ func (e standeeVolumeEdge) sourceU() (far, near float64) {
 }
 
 func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab, minX, maxX int, stickerMips, coreMips *mipChain, mipLevel, nextMipLevel, coreMipLevel int, mipBlend float32, filtered bool, trim standeeTrim) bool {
-	shader, err := r.ensureStandeeVolumeShader()
-	if err != nil {
-		return false
-	}
+	shader := shaderProgram("standee_volume.kage")
 	if stickerMips == nil || coreMips == nil ||
 		mipLevel < 0 || mipLevel >= len(stickerMips.levels) ||
 		nextMipLevel < 0 || nextMipLevel >= len(stickerMips.levels) ||
@@ -1874,10 +1852,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 		slab.thin(1)
 	}
 
-	shader, err := r.ensureStandeeTrilinearShader()
-	if err != nil {
-		return
-	}
+	shader := shaderProgram("standee_trilinear.kage")
 	opts := &r.standeeTrilinearOpts
 	// Reduced levels draw from the token's sheet: its shader reads no image
 	// region, so successive tokens merge into one GPU command.
@@ -1888,13 +1863,11 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			blended = nextMipLevel
 		}
 		if s := r.standeeSheets[sticker.mipKey.frame]; s.holds(stickerMips, coreMips, mipLevel, blended) {
-			if _, err := r.ensureStandeeSheetShader(); err == nil {
-				sheet = s
-			}
+			sheet = s
 		}
 	}
 	if sheet != nil {
-		shader, opts = r.standeeSheetShader, &r.standeeSheetOpts
+		shader, opts = shaderProgram("standee_sheet.kage"), &r.standeeSheetOpts
 		if opts.Uniforms == nil {
 			opts.Uniforms = map[string]any{"Horizon": make([]float32, 1)}
 		}

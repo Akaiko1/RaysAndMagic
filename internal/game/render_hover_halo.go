@@ -27,7 +27,6 @@ const (
 type hoverHaloPass struct {
 	condensation [4]float32
 	mask, blur   *ebiten.Image
-	shader       *ebiten.Shader
 	opts         ebiten.DrawTrianglesShaderOptions
 	step         [2]float32
 	tint         [4]float32
@@ -261,10 +260,6 @@ func fillHoverDepthGaps(p *hoverHaloPass) bool {
 	return true
 }
 
-func (r *Renderer) ensureHoverHaloShader() error {
-	return compileShader(&r.hoverHalo.shader, "hover_halo.kage")
-}
-
 // drawHoverHalo rims a token already on screen with cfg's glow. owner names
 // the token: the parts of one token drawn apart (a facade's segments) share the
 // mask and blur the first of them prepares this frame. drawMask repeats the
@@ -275,9 +270,6 @@ func (r *Renderer) drawHoverHalo(screen *ebiten.Image, cfg config.HoverHaloConfi
 		return
 	}
 	halo := &r.hoverHalo
-	if r.ensureHoverHaloShader() != nil {
-		return
-	}
 	if halo.opts.Uniforms == nil {
 		halo.opts.Uniforms = map[string]any{"Step": halo.step[:], "Tint": halo.tint[:], "Condensation": halo.condensation[:]}
 	}
@@ -313,7 +305,7 @@ func (r *Renderer) drawHoverHalo(screen *ebiten.Image, cfg config.HoverHaloConfi
 	halo.opts.Blend = ebiten.BlendSourceOver
 	// Condensation anchors its droplets in the unwarped view.
 	o := worldShaderOptions(raster, &halo.opts)
-	screen.DrawTrianglesShader32(verts, idx, halo.shader, &o)
+	screen.DrawTrianglesShader32(verts, idx, shaderProgram("hover_halo.kage"), &o)
 }
 
 // Capture the token through the screen's own projection. The slabs give
@@ -365,7 +357,7 @@ func (r *Renderer) blurHoverHalo(raster *paniniRasterizer, bounds image.Rectangl
 		x, y := float32(corner.X), float32(corner.Y)
 		quad[i] = ebiten.Vertex{DstX: x, DstY: y, SrcX: x, SrcY: y, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1}
 	}
-	halo.blur.DrawTrianglesShader32(quad[:], []uint32{0, 1, 2, 1, 3, 2}, halo.shader, &halo.opts)
+	halo.blur.DrawTrianglesShader32(quad[:], []uint32{0, 1, 2, 1, 3, 2}, shaderProgram("hover_halo.kage"), &halo.opts)
 	return verts, idx
 }
 

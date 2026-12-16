@@ -208,7 +208,7 @@ func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, ta
 	g.combatLogScroll = 0
 	g.combatLogOpen = false
 
-	g.UpdateSkyAndGroundColors()
+	g.UpdateSky()
 	g.collisionSystem.UpdateTileChecker(g.world)
 	// restoreTerrainChanges at the end of applySave performs the final tile
 	// render cache rebuild, after quests and terrain have settled the tiles.

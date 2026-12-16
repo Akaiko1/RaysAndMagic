@@ -313,10 +313,7 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 			opts.Images[i].Fill(c)
 			defer opts.Images[i].Deallocate()
 		}
-		shader, err := r.ensureStandeeTrilinearShader()
-		if err != nil {
-			t.Fatal(err)
-		}
+		shader := shaderProgram("standee_trilinear.kage")
 		for _, tc := range []struct {
 			layer, filtered, blend float32
 			want                   color.RGBA

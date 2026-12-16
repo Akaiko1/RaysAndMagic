@@ -31,6 +31,9 @@ func main() {
 		}
 	}
 	shadercache.Initialize()
+	if err := game.LoadShaders(); err != nil {
+		log.Fatal(err)
+	}
 
 	// Shared content configs (also loaded by the map editor).
 	cfg, _ := boot.LoadGameData()

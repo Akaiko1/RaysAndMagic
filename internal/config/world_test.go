@@ -58,7 +58,7 @@ func TestLoadConfigRejectsRetiredSpriteBlock(t *testing.T) {
 	}
 }
 
-func TestLoadConfigRejectsRetiredTreeLOD(t *testing.T) {
+func TestLoadConfigRejectsRetiredGraphicsKeys(t *testing.T) {
 	previous := GlobalConfig
 	t.Cleanup(func() { GlobalConfig = previous })
 	data, err := os.ReadFile("../../config.yaml")
@@ -68,15 +68,23 @@ func TestLoadConfigRejectsRetiredTreeLOD(t *testing.T) {
 	if _, err := LoadConfig("../../config.yaml"); err != nil {
 		t.Fatalf("current config: %v", err)
 	}
-	for _, value := range []string{"25", "0", "-1"} {
-		t.Run(value, func(t *testing.T) {
-			stale := strings.Replace(string(data), "graphics:\n", "graphics:\n  tree_standee_lod_tiles: "+value+"\n", 1)
+	for _, tc := range []struct{ name, anchor, line, want string }{
+		{"tree LOD 25", "graphics:\n", "  tree_standee_lod_tiles: 25\n", "graphics.tree_standee_lod_tiles is removed"},
+		{"tree LOD 0", "graphics:\n", "  tree_standee_lod_tiles: 0\n", "graphics.tree_standee_lod_tiles is removed"},
+		{"tree LOD -1", "graphics:\n", "  tree_standee_lod_tiles: -1\n", "graphics.tree_standee_lod_tiles is removed"},
+		{"ground colour", "  colors:\n", "    ground: [34, 139, 34]\n", "graphics.colors.ground is removed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !strings.Contains(string(data), tc.anchor) {
+				t.Fatalf("config.yaml lost the %q anchor", tc.anchor)
+			}
+			stale := strings.Replace(string(data), tc.anchor, tc.anchor+tc.line, 1)
 			path := filepath.Join(t.TempDir(), "config.yaml")
 			if err := os.WriteFile(path, []byte(stale), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "graphics.tree_standee_lod_tiles is removed") {
-				t.Fatalf("retired LOD %s: got %v, want removal error", value, err)
+			if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
 	}

@@ -43,7 +43,7 @@ func (g *MMGame) syncOpenWorldRegion() {
 	// A region cross is NOT a departure: the world never changes, so every ally
 	// (summons and bound undead alike) simply walks on with the party. Allies
 	// crumble only on a real world switch - switchToMap, e.g. into a dungeon.
-	g.updateSkyAndGroundColorsFaded()
+	g.updateSkyFaded()
 	g.registerVisitedTownPortalDestination()
 	if g.gameLoop != nil && g.gameLoop.ui != nil {
 		g.gameLoop.ui.invalidateCompassTileLayer()

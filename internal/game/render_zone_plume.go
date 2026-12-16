@@ -24,7 +24,7 @@ const (
 // so moving a burning monster does not replace its noise pattern every step.
 func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDepth, alpha float64, rgb [3]int, seedX, seedY int, look float32) {
 	sx, depth, ok := r.game.renderHelper.projectToScreenXF(wx, wy)
-	if !ok || depth < auraMinDepth || depth > maxDepth || r.ensureWeaponMaterialShaders() != nil {
+	if !ok || depth < auraMinDepth || depth > maxDepth {
 		return
 	}
 	floor := float64(r.game.renderHelper.calculateFloorScreenY(depth))
@@ -59,7 +59,7 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 			burningShape(&r.firePlumeShape, phase, seed)
 		}
 		o.Images[0] = r.ensureFireNoise()
-		worldDrawTrianglesShader(dst, verts, indices, r.zonePlumeShader, o)
+		worldDrawTrianglesShader(dst, verts, indices, shaderProgram("zone_plume.kage"), o)
 		o.Images[0] = nil
 	}
 	r.standeeVerts, r.standeeIdx = verts[:0], indices[:0]

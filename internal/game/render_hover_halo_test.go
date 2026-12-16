@@ -219,10 +219,6 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 	}
 
 	runOnDrawFrame(func(*ebiten.Image) {
-		if err := r.ensureWorldMaterial(); err != nil {
-			t.Error(err)
-			return
-		}
 		r.prepareWorldMaterial()
 		dst := ebiten.NewImage(w, h)
 		defer dst.Deallocate()

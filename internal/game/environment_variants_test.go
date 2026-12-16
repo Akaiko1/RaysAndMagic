@@ -68,7 +68,7 @@ func TestEnvironmentVariantsSurviveRenderCacheRebuilds(t *testing.T) {
 			t.Fatalf("cached tree selection allocates %g times per frame", allocs)
 		}
 		if !crossed {
-			hits := r.performMultiHitRaycast(0, nil).Hits
+			hits := r.performMultiHitRaycastWithDirection(1, 0, nil).Hits
 			if len(hits) == 0 || hits[0].TileX != 1 || hits[0].TileY != 0 {
 				t.Fatalf("flat tree ray lost its cell identity: %+v", hits)
 			}

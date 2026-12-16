@@ -87,7 +87,6 @@ type Renderer struct {
 	// floorTextureIndexMap stores base/shore atlas indices and a transition profile.
 	// floorShoreMap stores distance to water at tile vertices. floorTexAtlas is a horizontal
 	// strip of all configured floor material variants.
-	floorShader             *ebiten.Shader
 	floorColorMap           *ebiten.Image
 	floorTextureIndexMap    *ebiten.Image
 	floorTextureIndexPixels []byte // Retained for event-driven ice material updates.
@@ -134,28 +133,23 @@ type Renderer struct {
 	// Standee mip chains are immutable, normalized copies of immutable sprite
 	// frames. Adjacent levels are blended by the trilinear shader so Ebitengine's
 	// integer mip selection cannot make a whole token flash sharp/soft at range.
-	standeeMipCache        map[standeeMipKey]*mipChain
-	crystalShimmerShader   *ebiten.Shader
-	auraCurtainShader      *ebiten.Shader
-	telegraphFX            telegraphRenderer
-	groundFX               groundRenderer
-	castOverlay            castOverlayRenderer
-	auraCurtainWarmed      bool
-	auraCurtainCoverage    bool
-	auraCurtainOpts        ebiten.DrawTrianglesShaderOptions
-	auraCurtainPhase       [1]float32
-	auraCurtainVerts       []ebiten.Vertex
-	auraCurtainIndices     []uint32
-	auraCurtainEdges       []auraCurtainEdge
-	combatAura             combatAuraScratch
-	auraSceneDepths        []float64
-	standeeTrilinearShader *ebiten.Shader
-	standeeTrilinearOpts   ebiten.DrawTrianglesShaderOptions
-	standeeVolumeShader    *ebiten.Shader
-	standeeVolumeOpts      ebiten.DrawTrianglesShaderOptions
-	standeeSheetShader     *ebiten.Shader
-	standeeSheetOpts       ebiten.DrawTrianglesShaderOptions
-	standeeSheets          map[standeeCoreKey]*standeeSheet
+	standeeMipCache      map[standeeMipKey]*mipChain
+	telegraphFX          telegraphRenderer
+	groundFX             groundRenderer
+	castOverlay          castOverlayRenderer
+	auraCurtainWarmed    bool
+	auraCurtainCoverage  bool
+	auraCurtainOpts      ebiten.DrawTrianglesShaderOptions
+	auraCurtainPhase     [1]float32
+	auraCurtainVerts     []ebiten.Vertex
+	auraCurtainIndices   []uint32
+	auraCurtainEdges     []auraCurtainEdge
+	combatAura           combatAuraScratch
+	auraSceneDepths      []float64
+	standeeTrilinearOpts ebiten.DrawTrianglesShaderOptions
+	standeeVolumeOpts    ebiten.DrawTrianglesShaderOptions
+	standeeSheetOpts     ebiten.DrawTrianglesShaderOptions
+	standeeSheets        map[standeeCoreKey]*standeeSheet
 	// Released allocations waiting for their bounded per-Update disposal.
 	mapRenderReleases []*ebiten.Image
 	// Worker-side loading limits, switched by applyLoadingPace.
@@ -176,11 +170,10 @@ type Renderer struct {
 	// (drawStandeeFadeLayer) or a crossed plane's two readings before their
 	// mix (drawStandeeFlipBlend); standeeLayerRaster projects into them under
 	// Panini; standeeFlipSurfaces holds the mirrored reading's surfaces.
-	standeeLayers          [standeeLayerSlots]*ebiten.Image
-	standeeLayerRaster     paniniRasterizer
-	standeeFlipSurfaces    []standeeSurface
-	standeeFlipBlendShader *ebiten.Shader
-	standeeFlipBlendOpts   ebiten.DrawRectShaderOptions
+	standeeLayers        [standeeLayerSlots]*ebiten.Image
+	standeeLayerRaster   paniniRasterizer
+	standeeFlipSurfaces  []standeeSurface
+	standeeFlipBlendOpts ebiten.DrawRectShaderOptions
 	// crossReadings holds the reading each crossed plane shows
 	// (crossPlaneReading); crossArmPlaces the order the arms of each cross
 	// last painted in, by its centre (crossArmPaintOrder).
@@ -190,7 +183,6 @@ type Renderer struct {
 	standeeSurfacesMore [maxCrossPlanes - 1][]standeeSurface
 	crossedGeometry     crossedFrameGeometry
 	hoverHalo           hoverHaloPass
-	goldSpriteShader    *ebiten.Shader
 	goldSprites         map[*ebiten.Image][]goldSprite // shaded copies per source frame
 	goldBySprite        map[string]float32             // spriteGoldStrength's table
 	goldBySpriteOf      *monster.MonsterYAMLConfig     // the catalog goldBySprite was built from
@@ -329,45 +321,34 @@ type Renderer struct {
 	// struct each; reset-and-reuse keeps the hot path allocation-free. Safe
 	// because rendering is single-threaded and DrawImage reads it synchronously.
 	glowOpts ebiten.DrawImageOptions
-	// Unique melee ribbons reuse the standee vertex/index scratch buffers and
-	// this options value. Those effects can emit several ribbons per frame, so
-	// reusing the geometry and options avoids transient GC churn.
-	weaponRibbonShader   *ebiten.Shader
-	impactMaterialShader *ebiten.Shader
-	weaponOrbShader      *ebiten.Shader
-	spellBodyShader      *ebiten.Shader
-	zonePlumeShader      *ebiten.Shader
 	// firePlumeOpts draws every fire plume; firePlumeShape backs its
 	// BurnShape uniform (burningShape).
 	firePlumeOpts        ebiten.DrawTrianglesShaderOptions
 	firePlumeShape       [40]float32
 	fireNoise            *ebiten.Image
-	weaponBodyShader     *ebiten.Shader
-	relicMaterialShader  *ebiten.Shader
 	relicMaterialOpts    ebiten.DrawTrianglesShaderOptions
 	relicMaterialTime    [1]float32
-	bubbleShader         *ebiten.Shader
-	rangedFlameShader    *ebiten.Shader
 	wardParticles        WardParticles
-	fireflyShader        *ebiten.Shader
 	weaponMaterialWarmed bool
 	weaponMaterialState  weaponMaterialState
-	weaponMaterialOpts   ebiten.DrawTrianglesShaderOptions
-	weaponMaterialQuad   [4]ebiten.Vertex
-	spellBoltShader      *ebiten.Shader
-	spellBoltOpts        ebiten.DrawTrianglesShaderOptions
-	spellBoltTime        [1]float32
-	litVolumeFaces       []litVolumeFace
-	litVolumePoints      []projectedVolumePoint
-	litVolumeOrder       []volumeFaceOrder
-	litVolumeLayer       *ebiten.Image
-	volumeLayerView      image.Point
-	volumeLayerExtent    [2]float64
-	volumeQuad           [4]ebiten.Vertex
-	volumeClearOpts      ebiten.DrawImageOptions
-	volumeCompositeOpts  ebiten.DrawTrianglesOptions
-	worldMesh            worldMeshRenderer
-	weaponShardVertices  [3]ebiten.Vertex
+	// Unique melee ribbons reuse the standee vertex/index scratch buffers and
+	// this options value. Those effects can emit several ribbons per frame, so
+	// reusing the geometry and options avoids transient GC churn.
+	weaponMaterialOpts  ebiten.DrawTrianglesShaderOptions
+	weaponMaterialQuad  [4]ebiten.Vertex
+	spellBoltOpts       ebiten.DrawTrianglesShaderOptions
+	spellBoltTime       [1]float32
+	litVolumeFaces      []litVolumeFace
+	litVolumePoints     []projectedVolumePoint
+	litVolumeOrder      []volumeFaceOrder
+	litVolumeLayer      *ebiten.Image
+	volumeLayerView     image.Point
+	volumeLayerExtent   [2]float64
+	volumeQuad          [4]ebiten.Vertex
+	volumeClearOpts     ebiten.DrawImageOptions
+	volumeCompositeOpts ebiten.DrawTrianglesOptions
+	worldMesh           worldMeshRenderer
+	weaponShardVertices [3]ebiten.Vertex
 	// softGlowImg is a radial-gradient (opaque centre -> transparent edge) white
 	// texture for soft glows, halos and motion ribbons. Built lazily.
 	softGlowImg *ebiten.Image
@@ -385,7 +366,6 @@ func NewRenderer(game *MMGame) *Renderer {
 	// Create a 1x1 white image for DrawTriangles
 	r.whiteImg = ebiten.NewImage(1, 1)
 	r.whiteImg.Fill(color.White)
-	_ = r.statusGlyphs.ensureShader()
 
 	screenWidth := game.worldWidth()
 
@@ -404,8 +384,8 @@ func NewRenderer(game *MMGame) *Renderer {
 
 // ensureRayHitBuffers (re)allocates the per-ray hit buffer array so each ray
 // has its own backing slice. Workers write to disjoint indices, so no locks
-// are needed. Initial capacity 8 covers typical hit counts; capacity grows
-// once per ray if needed and is reused on subsequent frames.
+// are needed. Initial capacity 8 covers typical hit counts; a buffer keeps its
+// capacity across frames and grows only when a ray meets more hits than before.
 func (r *Renderer) ensureRayHitBuffers(numRays int) {
 	if len(r.rayHitResults) == numRays {
 		return
@@ -418,7 +398,7 @@ func (r *Renderer) ensureRayHitBuffers(numRays int) {
 
 // handleResize reallocates fixed-size rendering buffers when the viewport
 // size changes (e.g. fullscreen toggle, window resize). Callers must also
-// update the depth buffer + sky/ground images on MMGame - see
+// update the depth buffer + sky image on MMGame - see
 // MMGame.handleResize.
 func (r *Renderer) handleResize(screenWidth, screenHeight int) {
 	if screenWidth <= 0 || screenHeight <= 0 {
@@ -1596,85 +1576,13 @@ type MultiRaycastHit struct {
 	Hits []RaycastHit
 }
 
-// castRayWithType casts a single ray and returns distance and hit information.
-// Cold fallback path - passes nil so the raycast allocates its own slice; the
-// per-ray buffer reuse path goes through castRayWithPrecomputedDirection.
-func (r *Renderer) castRayWithType(angle float64) (float64, interface{}) {
-	hits := r.performMultiHitRaycast(angle, nil)
-	// If there are no hits, it means the ray went into the void.
-	if len(hits.Hits) == 0 {
-		return r.game.camera.ViewDist, hits
-	}
-
-	// The primary distance for depth sorting should be the first solid object hit.
-	// If no solid object is hit, we use the distance of the furthest transparent object,
-	// but this is less ideal. A better approach is to ensure a "skybox" or max distance wall is always hit.
-	// For now, we find the first solid hit from the front.
-	for _, hit := range hits.Hits {
-		if !hit.IsTransparent {
-			return hit.Distance, hits
-		}
-	}
-
-	// If no solid wall was hit, return the distance of the closest transparent object.
-	// This prevents sprites from appearing behind transparent things when there's no wall.
-	return hits.Hits[0].Distance, hits
-}
-
-// castRayWithPrecomputedDirectionInto casts a single ray using precomputed
-// sin/cos values and writes into reused result storage.
+// castRayWithPrecomputedDirectionInto casts one ray into that ray's reused hit
+// buffer (one buffer per ray index, so workers never share one).
 func (r *Renderer) castRayWithPrecomputedDirectionInto(rayIndex int, result *rendering.RaycastResult) {
-	// Safety guard: check ray index bounds
-	if rayIndex < 0 || rayIndex >= len(r.rayDirectionsX) || rayIndex >= len(r.rayDirectionsY) {
-		// Fallback to angle-based calculation
-		camAngle := r.game.camera.Angle
-		fov := r.game.viewFOV()
-		totalRays := len(r.rayDirectionsX)
-		if totalRays <= 0 {
-			totalRays = 1
-		}
-		angle := camAngle - fov/2 + (float64(rayIndex)/float64(totalRays))*fov
-		result.Distance, result.TileType = r.castRayWithType(angle)
-		return
-	}
-
-	// Use precomputed ray directions instead of recalculating sin/cos
-	rayDirectionX := r.rayDirectionsX[rayIndex]
-	rayDirectionY := r.rayDirectionsY[rayIndex]
-
-	// Reuse this ray's pre-allocated hit buffer (different rayIndex per worker
-	// -> no race). Capacity is retained across frames; only first few frames
-	// may grow the slice's backing.
 	slot := &r.rayHitResults[rayIndex]
-	buf := slot.Hits[:0]
-	hits := r.performMultiHitRaycastWithDirection(rayDirectionX, rayDirectionY, buf)
+	hits := r.performMultiHitRaycastWithDirection(r.rayDirectionsX[rayIndex], r.rayDirectionsY[rayIndex], slot.Hits[:0])
 	slot.Hits = hits.Hits
 	result.TileType = slot
-	// If there are no hits, it means the ray went into the void.
-	if len(hits.Hits) == 0 {
-		result.Distance = r.game.camera.ViewDist
-		return
-	}
-
-	// The primary distance for depth sorting should be the first solid object hit.
-	for _, hit := range hits.Hits {
-		if !hit.IsTransparent {
-			result.Distance = hit.Distance
-			return
-		}
-	}
-
-	// If no solid wall was hit, return the distance of the closest transparent object.
-	result.Distance = hits.Hits[0].Distance
-}
-
-// performMultiHitRaycast performs DDA raycasting that can return multiple hits for transparency
-func (r *Renderer) performMultiHitRaycast(angle float64, hits []RaycastHit) MultiRaycastHit {
-	// Calculate ray direction vector from the given angle
-	rayDirectionX := math.Cos(angle)
-	rayDirectionY := math.Sin(angle)
-
-	return r.performMultiHitRaycastWithDirection(rayDirectionX, rayDirectionY, hits)
 }
 
 // performMultiHitRaycastWithDirection performs DDA raycasting using precomputed
@@ -1843,9 +1751,6 @@ type treeHitData struct {
 	tileType     world.TileType3D
 }
 
-// renderRaycastResults processes and renders the results from parallel raycasting.
-// Each result contains distance and hit information for one vertical screen column.
-// Tree sprites are collected and rendered in the unified sprite pass for proper transparency.
 // writeWallColumns records an opaque wall hit across its screen columns into
 // BOTH the depth buffer and the wall-top buffer (screen-Y of the wall's top), so
 // a tall sprite (tree standee) behind this wall clips at the wall's top edge and
@@ -1869,6 +1774,9 @@ func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileTy
 	}
 }
 
+// renderRaycastResults renders the hits of every ray; a ray covers up to
+// RaysPerScreenWidth screen columns. Tree hits are collected for the unified
+// sprite pass so they sort with the other sprites.
 func (r *Renderer) renderRaycastResults(screen *ebiten.Image, results []rendering.RaycastResult) {
 	rayWidth := r.game.config.Graphics.RaysPerScreenWidth
 	screenWidth := r.game.worldWidth()
@@ -1889,35 +1797,8 @@ func (r *Renderer) renderRaycastResults(screen *ebiten.Image, results []renderin
 			}
 		}
 
-		// Handle both single hits and multi-hits for transparency
-		switch hitData := rayResult.TileType.(type) {
-		case *MultiRaycastHit:
-			if hitData != nil {
-				r.renderRaycastHitStack(screen, screenX, currentRayWidth, hitData.Hits)
-			}
-		case MultiRaycastHit:
-			r.renderRaycastHitStack(screen, screenX, currentRayWidth, hitData.Hits)
-		case RaycastHit:
-			// This case should ideally not be hit with the new system, but as a fallback:
-			hitInfo := hitData
-
-			// Record depth + wall-top for proper sprite occlusion.
-			r.writeWallColumns(screenX, currentRayWidth, rayResult.Distance, hitInfo.TileType)
-
-			// Collect tree hits for later sorted rendering
-			if world.GlobalTileManager != nil && world.GlobalTileManager.GetRenderType(hitInfo.TileType) == config.TileRenderCrossedStandee {
-				r.treeHits = append(r.treeHits, treeHitData{
-					screenX:  screenX,
-					distance: hitInfo.Distance,
-					tileType: hitInfo.TileType,
-					tileX:    hitInfo.TileX, tileY: hitInfo.TileY,
-				})
-				continue
-			}
-
-			// Render this hit
-			r.renderSingleHit(screen, screenX, hitInfo, currentRayWidth)
-		}
+		// Every ray stores its hits front to back, transparent ones included.
+		r.renderRaycastHitStack(screen, screenX, currentRayWidth, rayResult.TileType.(*MultiRaycastHit).Hits)
 	}
 	r.flushMipmappedWallBatch(screen)
 }
@@ -2014,9 +1895,8 @@ const (
 // point lights.
 func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	r.prepareGroundFields()
-	shader, err := r.ensureFloorShader()
-	if err != nil || shader == nil || r.floorColorMap == nil || r.floorTextureIndexMap == nil || r.game.world == nil {
-		r.game.renderHelper.DrawGroundFallback(screen)
+	// The floor maps are built with the world; until then there is no floor.
+	if r.floorColorMap == nil || r.floorTextureIndexMap == nil || r.game.world == nil {
 		return
 	}
 
@@ -2152,15 +2032,10 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	op.Images[1] = texAtlas
 	op.Images[2] = r.floorTextureIndexMap
 	op.Images[3] = r.floorShoreMap
-	worldDrawFloorShader(screen, vertices[:], indices[:], shader, op)
+	worldDrawFloorShader(screen, vertices[:], indices[:], shaderProgram("floor.kage"), op)
 	view := floorViewport{float64(screenWidth), float64(screenHeight), horizon, rowFactor, worldProjectionOf(screen)}
 	r.drawGroundFields(screen, view, vertices[:], indices[:])
 	r.drawTelegraphFloor(screen, view, vertices[:], indices[:])
-}
-
-func (r *Renderer) ensureFloorShader() (*ebiten.Shader, error) {
-	err := compileShader(&r.floorShader, "floor.kage")
-	return r.floorShader, err
 }
 
 const flatTreeFallbackWidthTiles = 1.0

@@ -697,7 +697,6 @@ graphics:
   # Colors (RGB values)
   colors:
     sky: [135, 206, 235]      # Light blue
-    ground: [34, 139, 34]     # Green
     forest_bg: [34, 139, 34]  # Forest background
 
   # Draw natural crosses in the sorted sprite pass instead of the flat raycast

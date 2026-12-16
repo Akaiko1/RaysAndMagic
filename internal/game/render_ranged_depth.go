@@ -43,14 +43,14 @@ func (r *Renderer) drawRangedDepthResolved(dst *ebiten.Image, view image.Point, 
 	op.Blend = rangedDepthBlend
 	r.rangedDepthStage[0] = depthStageHigh
 	op.Images[0], op.Images[1] = nil, nil
-	r.rangedDepthLayers[0].DrawTrianglesShader(verts, indices, r.weaponBodyShader, op)
+	r.rangedDepthLayers[0].DrawTrianglesShader(verts, indices, shaderProgram("weapon_body.kage"), op)
 	r.rangedDepthStage[0] = depthStageLow
 	op.Images[0] = r.rangedDepthLayers[0]
-	r.rangedDepthLayers[1].DrawTrianglesShader(verts, indices, r.weaponBodyShader, op)
+	r.rangedDepthLayers[1].DrawTrianglesShader(verts, indices, shaderProgram("weapon_body.kage"), op)
 	r.rangedDepthStage[0] = depthStageShade
 	op.Images[1] = r.rangedDepthLayers[1]
 	op.Blend = ebiten.BlendSourceOver
-	layer.DrawTrianglesShader(verts, indices, r.weaponBodyShader, op)
+	layer.DrawTrianglesShader(verts, indices, shaderProgram("weapon_body.kage"), op)
 	// Keep the material options self-contained; no depth state leaks to melee.
 	r.rangedDepthStage[0] = depthStageOff
 	op.Images[0], op.Images[1] = nil, nil

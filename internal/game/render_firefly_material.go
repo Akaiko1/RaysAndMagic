@@ -7,7 +7,7 @@ import (
 )
 
 func (r *Renderer) drawFirefly(dst *ebiten.Image, x, y, radius, alpha, phase float64, glow, core [3]int) {
-	if alpha <= 0 || radius <= 0 || r.ensureWeaponMaterialShaders() != nil {
+	if alpha <= 0 || radius <= 0 {
 		return
 	}
 	angle := .3 * math.Sin(phase*.021)
@@ -18,7 +18,7 @@ func (r *Renderer) drawFirefly(dst *ebiten.Image, x, y, radius, alpha, phase flo
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendLighter
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, r.fireflyShader, &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("firefly.kage"), &r.weaponMaterialOpts)
 }
 
 const fireflyPulseFloor = .12

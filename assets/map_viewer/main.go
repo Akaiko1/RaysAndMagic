@@ -264,6 +264,9 @@ type toolbarButton struct {
 
 func main() {
 	shadercache.Initialize()
+	if err := game.LoadShaders(); err != nil {
+		log.Fatal(err)
+	}
 	// Shared content configs + bridges, same sequence as the game.
 	cfg, monsterCfg := boot.LoadGameData()
 	story, err := game.ReadStoryEvents("assets/story_events.yaml")

@@ -333,7 +333,7 @@ func TestCardWeaponBaseDamageLifecycle(t *testing.T) {
 	// Open sky: the phase decides the night multiplier. The sky update derives
 	// it, here and again when the save loads.
 	wm.MapConfigs["forest"] = &config.MapConfig{SkyTexture: "forest_panorama"}
-	g.UpdateSkyAndGroundColors()
+	g.UpdateSky()
 	g.resetCardCollection()
 	for _, c := range g.party.Members {
 		c.Equipment = map[items.EquipSlot]items.Item{}

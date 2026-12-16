@@ -177,7 +177,7 @@ func tangentAt(path func(float64) (float64, float64), t float64) float64 {
 // depth. That preserves the exact contact/ribbon anchor through perspective.
 func (r *Renderer) drawWeaponBody(dst *ebiten.Image, x, y, angle, size, alpha float64, kind swingKind, body meleeBody) {
 	r.weaponMaterialState.bodyHandled = true
-	if size <= 0 || alpha <= 0 || body.family() == familyGauntlet || r.ensureWeaponMaterialShaders() != nil {
+	if size <= 0 || alpha <= 0 || body.family() == familyGauntlet {
 		return
 	}
 	mesh := meleeWeaponMeshes.get(body, buildMeleeWeaponMesh)
@@ -207,5 +207,5 @@ func (r *Renderer) drawWeaponBody(dst *ebiten.Image, x, y, angle, size, alpha fl
 	if (body == bodyAgilityKatar && r.weaponMaterialState.hand == 1) || (body == bodyArenaLabrys && r.weaponMaterialState.hand == 0) {
 		mirror = -1
 	}
-	r.drawCameraVolume(dst, x, y, size, alpha, equipmentTransform(angle, pitch, roll, mirror), r.weaponBodyShader, &r.weaponMaterialOpts, mesh, [3]int{255, 255, 255}, 0, true)
+	r.drawCameraVolume(dst, x, y, size, alpha, equipmentTransform(angle, pitch, roll, mirror), shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, mesh, [3]int{255, 255, 255}, 0, true)
 }

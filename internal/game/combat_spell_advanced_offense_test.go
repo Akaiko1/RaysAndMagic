@@ -785,9 +785,8 @@ func TestThawSettlesStrandedActors(t *testing.T) {
 			setTestWorldManager(t, wm)
 			g.world = lake
 			g.collisionSystem = collision.NewCollisionSystem(lake, ts)
-			g.skyImg, g.groundImg = ebiten.NewImage(1, 1), ebiten.NewImage(1, 1) // a map switch repaints both
+			g.skyImg = ebiten.NewImage(1, 1) // a map switch repaints it
 			t.Cleanup(g.skyImg.Deallocate)
-			t.Cleanup(g.groundImg.Deallocate)
 			g.frozenWater = []FrozenWaterTile{{MapKey: "lake", X: 4, Y: 4, Clock: framesClock(1)}}
 			g.syncFrozenWaterCollision()
 			wader, dry := mkTestMonster("wader", 100), mkTestMonster("dry", 100)

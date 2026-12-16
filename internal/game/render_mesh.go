@@ -425,14 +425,12 @@ func (r *Renderer) allocateVolumeLayer(size image.Point) {
 	// This target alternates between writes and reads. Keep dedicated backing
 	// instead of migrating it between Ebitengine's destination/source atlases.
 	r.litVolumeLayer = ebiten.NewImageWithOptions(image.Rectangle{Max: size}, &ebiten.NewImageOptions{Unmanaged: true})
-	if r.weaponBodyShader != nil {
-		// Warm the allocation and render-target pipeline before the first swing.
-		var quad [4]ebiten.Vertex
-		for i, p := range [4][2]float32{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
-			quad[i] = ebiten.Vertex{DstX: p[0], DstY: p[1], Custom2: -1, Custom3: .25}
-		}
-		r.litVolumeLayer.DrawTrianglesShader(quad[:], weaponQuadIndices, r.weaponBodyShader, nil)
+	// Warm the allocation and render-target pipeline before the first swing.
+	var quad [4]ebiten.Vertex
+	for i, p := range [4][2]float32{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
+		quad[i] = ebiten.Vertex{DstX: p[0], DstY: p[1], Custom2: -1, Custom3: .25}
 	}
+	r.litVolumeLayer.DrawTrianglesShader(quad[:], weaponQuadIndices, shaderProgram("weapon_body.kage"), nil)
 	if r.whiteImg == nil {
 		r.whiteImg = ebiten.NewImage(1, 1)
 		r.whiteImg.Fill(color.White)

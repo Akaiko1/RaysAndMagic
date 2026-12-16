@@ -37,7 +37,6 @@ const (
 var castObjectMeshes volumeMeshCache[int]
 
 type castObjectRenderer struct {
-	shader  *ebiten.Shader
 	options ebiten.DrawTrianglesShaderOptions
 	phase   [1]float32
 }
@@ -46,10 +45,7 @@ type castObjectRenderer struct {
 // within the object's depth: Preservation's ghost light between its wings.
 func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, inside func()) {
 	o := &r.castOverlay.object
-	if o.shader == nil {
-		if compileShader(&o.shader, "cast_object.kage") != nil {
-			return // a broken shader skips the object and its inside pass, like every other material
-		}
+	if o.options.Uniforms == nil {
 		o.options.Uniforms = map[string]any{"Phase": o.phase[:]}
 	}
 	t, alpha := a.objectPhase()
@@ -82,7 +78,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 			}
 			// Each shoulder sits so the closed arcs share the almond's centre.
 			sx, sy0 := ox+w*.5-side*.02*scale, oy+h*.55+(drop-.80)*scale
-			r.drawCameraVolume(dst, sx, sy0, scale, alpha, pose, o.shader, &o.options, castObjectMeshes.get(arm, buildCastObject), [3]int{255, 255, 255}, 0, true)
+			r.drawCameraVolume(dst, sx, sy0, scale, alpha, pose, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(arm, buildCastObject), [3]int{255, 255, 255}, 0, true)
 			wrist := -.55 * (1 - mathutil.SmoothStep((t-.16)/.44))
 			cw, sw := math.Cos(wrist), math.Sin(wrist)
 			fold := pose
@@ -94,7 +90,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 			// same shoulder pose instead of independently centering each piece.
 			ex := pose.rotation[0][0]*wx + pose.rotation[0][1]*wy
 			ey := pose.rotation[1][0]*wx + pose.rotation[1][1]*wy
-			r.drawCameraVolume(dst, sx+ex*scale, sy0+ey*scale, scale, alpha, fold, o.shader, &o.options, castObjectMeshes.get(hand, buildCastObject), [3]int{255, 255, 255}, 0, true)
+			r.drawCameraVolume(dst, sx+ex*scale, sy0+ey*scale, scale, alpha, fold, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(hand, buildCastObject), [3]int{255, 255, 255}, 0, true)
 		}
 		drawWing(-1)
 		if inside != nil {
@@ -105,7 +101,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 	}
 	cy, sy, cr, sr := math.Cos(yaw), math.Sin(yaw), math.Cos(roll), math.Sin(roll)
 	pose := volumeTransform{rotation: [3][3]float64{{cy * cr, -cy * sr, sy}, {sr, cr, 0}, {-sy * cr, sy * sr, cy}}, uvY: 1}
-	r.drawCameraVolume(dst, ox+w*.5, oy+h*.43, h*.25, alpha, pose, o.shader, &o.options, castObjectMeshes.get(model, buildCastObject), [3]int{255, 255, 255}, 0, true)
+	r.drawCameraVolume(dst, ox+w*.5, oy+h*.43, h*.25, alpha, pose, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(model, buildCastObject), [3]int{255, 255, 255}, 0, true)
 }
 
 // Per-corner attributes are baked with the geometry, not reconstructed from

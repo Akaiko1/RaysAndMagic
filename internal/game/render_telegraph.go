@@ -23,8 +23,7 @@ const (
 )
 
 type telegraphRenderer struct {
-	floor, edge *ebiten.Shader
-	warnings    []warningDraw
+	warnings []warningDraw
 
 	cast [4]float32
 	tint [3]float32
@@ -41,10 +40,6 @@ type warningDraw struct {
 	material int
 	span     groundSpan
 	mask     warningMask
-}
-
-func (r *Renderer) telegraphFloorShader() *ebiten.Shader {
-	return compiledShader(&r.telegraphFX.floor, "telegraph_floor.kage")
 }
 
 func (r *Renderer) warningMaterial(m *monster.Monster3D) int {
@@ -108,10 +103,6 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 		if w.material == 0 || !view.clip(w.span, limit, vertices) {
 			continue
 		}
-		floor := r.telegraphFloorShader()
-		if floor == nil {
-			return
-		}
 		a, s := monsterTelegraph(w.actor), &w.actor.Telegraph
 		fx.warningMask = w.mask
 		mode := castLane
@@ -131,7 +122,7 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 			un["Color"] = fx.tint[:]
 			un["Rows"] = fx.rows[:]
 		}
-		worldDrawFloorShader(dst, vertices, indices, floor, &ebiten.DrawTrianglesShaderOptions{Uniforms: un})
+		worldDrawFloorShader(dst, vertices, indices, shaderProgram("telegraph_floor.kage"), &ebiten.DrawTrianglesShaderOptions{Uniforms: un})
 	}
 }
 

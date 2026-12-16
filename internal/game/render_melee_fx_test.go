@@ -498,9 +498,6 @@ func TestRangedEquipmentDepthResolve(t *testing.T) {
 	}
 	r := &Renderer{}
 	t.Cleanup(func() { runOnDrawFrame(func(_ *ebiten.Image) { r.releaseEquipmentLayers() }) })
-	if err := r.ensureWeaponMaterialShaders(); err != nil {
-		t.Fatal(err)
-	}
 	for _, width := range []int{256, 384, 128} {
 		for _, reverse := range []bool{false, true} {
 			for _, fade := range []float64{1, .5} {

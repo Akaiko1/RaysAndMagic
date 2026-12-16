@@ -65,7 +65,6 @@ var castOverlayStyles = map[string]castOverlayStyle{
 }
 
 type castOverlayRenderer struct {
-	shader   *ebiten.Shader
 	opts     ebiten.DrawTrianglesShaderOptions
 	vertices [4]ebiten.Vertex
 	phase    [1]float32
@@ -103,9 +102,6 @@ func (r *Renderer) drawCastOverlay(dst *ebiten.Image, a buffFxAnim) {
 }
 
 func (r *Renderer) drawEnchantedSword(dst *ebiten.Image, a buffFxAnim) {
-	if r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
 	t, alpha := a.objectPhase()
 	ox, oy, w, h := r.castOverlayViewport(a)
 	angle := -math.Pi/2 + .10
@@ -113,7 +109,7 @@ func (r *Renderer) drawEnchantedSword(dst *ebiten.Image, a buffFxAnim) {
 	ca, sa, cr, sr := math.Cos(angle), math.Sin(angle), math.Cos(roll), math.Sin(roll)
 	pose := volumeTransform{rotation: [3][3]float64{{ca, -cr * sa, sr * sa}, {sa, cr * ca, -sr * ca}, {0, sr, cr}}, uvY: 1}
 	mesh := meleeWeaponMeshes.get(weaponBodyModels[a.weapon], buildMeleeWeaponMesh)
-	r.drawCameraVolume(dst, ox+w*.5+h*.024, oy+h*.17, h*.132, alpha, pose, r.weaponBodyShader, &r.weaponMaterialOpts, mesh, [3]int{255, 255, 255}, 0, true)
+	r.drawCameraVolume(dst, ox+w*.5+h*.024, oy+h*.17, h*.132, alpha, pose, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, mesh, [3]int{255, 255, 255}, 0, true)
 }
 
 // Every part of a cast object scales about the same camera-space anchor.
@@ -130,10 +126,7 @@ func (r *Renderer) drawCastOverlayPass(dst *ebiten.Image, a buffFxAnim, pass flo
 
 func (r *Renderer) drawCastOverlayRegion(dst *ebiten.Image, a buffFxAnim, pass float32, x, y, width, height float64) {
 	s := &r.castOverlay
-	if s.shader == nil {
-		if compileShader(&s.shader, "cast_overlay.kage") != nil {
-			return // a broken shader skips the overlay, like every other material
-		}
+	if s.opts.Uniforms == nil {
 		s.opts.Uniforms = map[string]any{"Phase": s.phase[:], "Style": s.style[:], "Viewport": s.viewport[:], "Origin": s.origin[:], "Pass": s.pass[:]}
 	}
 	w, h := float32(width), float32(height)
@@ -155,7 +148,7 @@ func (r *Renderer) drawCastOverlayRegion(dst *ebiten.Image, a buffFxAnim, pass f
 	}
 	// The cast flourish belongs to the party camera and stops at the world/HUD
 	// boundary. It neither reads the screen back nor creates an intermediate image.
-	dst.DrawTrianglesShader(s.vertices[:], castOverlayIndices[:], s.shader, &s.opts)
+	dst.DrawTrianglesShader(s.vertices[:], castOverlayIndices[:], shaderProgram("cast_overlay.kage"), &s.opts)
 }
 
 var castOverlayIndices = [6]uint16{0, 1, 2, 1, 3, 2}

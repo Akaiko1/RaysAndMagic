@@ -2,7 +2,6 @@ package game
 
 import (
 	"math"
-	"sync"
 	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -90,12 +89,6 @@ func (m *weaponMeshBuilder) goldOrSilverSword(body meleeBody) {
 	}
 }
 
-var goldSilverSwordProgram = sync.OnceValues(func() (*ebiten.Shader, error) {
-	var program *ebiten.Shader
-	err := compileShader(&program, "gold_silver_swords.kage")
-	return program, err
-})
-
 func (r *Renderer) drawMeleeFxSilverSword(dst *ebiten.Image, s SlashEffect, x, y, h float64) {
 	r.drawGoldOrSilverSwordSwing(dst, s, x, y, h, bodySilverSword)
 }
@@ -106,10 +99,7 @@ func (r *Renderer) drawMeleeFxGoldSword(dst *ebiten.Image, s SlashEffect, x, y, 
 
 func (r *Renderer) drawGoldOrSilverSwordSwing(dst *ebiten.Image, s SlashEffect, cx, cy, screenH float64, body meleeBody) {
 	r.weaponMaterialState.bodyHandled = true
-	program, err := goldSilverSwordProgram()
-	if err != nil || r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
+	program := shaderProgram("gold_silver_swords.kage")
 	swing := newSwordSwing(s)
 	h, _ := arenaFxScale(s, screenH)
 	// Silver carries its point forward from low left, then lifts and shows its face.

@@ -26,7 +26,7 @@ func (r *Renderer) drawLitVolume(dst *ebiten.Image, x, y, size float64, axis [3]
 // Equipment (a gauntlet) is an opaque solid; spell volumes retain their
 // authored per-face energy transparency rather than a metal body's fade.
 func (r *Renderer) drawBoltVolume(dst *ebiten.Image, x, y, size float64, axis [3]float64, alpha, handedness float64, mesh *volumeMesh, rgb [3]int, material int, equipment bool) {
-	if size <= 0 || alpha <= 0 || r.ensureWeaponMaterialShaders() != nil {
+	if size <= 0 || alpha <= 0 {
 		return
 	}
 	length := math.Sqrt(axis[0]*axis[0] + axis[1]*axis[1] + axis[2]*axis[2])
@@ -53,7 +53,7 @@ func (r *Renderer) drawBoltVolume(dst *ebiten.Image, x, y, size float64, axis [3
 		r.spellBoltOpts.Uniforms = map[string]any{"Time": r.spellBoltTime[:]}
 	}
 	r.spellBoltTime[0] = float32(r.game.worldSeconds())
-	r.drawCameraVolume(dst, x, y, size, alpha, transform, r.spellBoltShader, &r.spellBoltOpts, mesh, rgb, material, equipment)
+	r.drawCameraVolume(dst, x, y, size, alpha, transform, shaderProgram("spell_bolt.kage"), &r.spellBoltOpts, mesh, rgb, material, equipment)
 }
 
 // Existing spell solids are immutable. Only their orientation and tint change.

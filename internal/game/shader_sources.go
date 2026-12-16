@@ -1,7 +1,8 @@
 package game
 
 import (
-	"log"
+	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -9,39 +10,43 @@ import (
 	"ugataima/internal/shaders"
 )
 
-// shaderFailures remembers each program that failed to compile.
-var shaderFailures = struct {
-	sync.Mutex
-	errs map[string]error
-}{errs: map[string]error{}}
+// shaderPrograms compiles every embedded Kage program once. The sources ship
+// inside the binary, so a compile error is a build defect: LoadShaders reports
+// it at boot with every broken file named.
+var shaderPrograms = sync.OnceValues(func() (map[string]*ebiten.Shader, error) {
+	names := shaders.Names()
+	programs := make(map[string]*ebiten.Shader, len(names))
+	var errs []error
+	for _, name := range names {
+		shader, err := ebiten.NewShader([]byte(shaders.Source(name)))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("shader %s: %w", name, err))
+			continue
+		}
+		programs[name] = shader
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return programs, nil
+})
 
-// compileShader fills *dst with the named embedded Kage program on first use.
-// A program that fails to compile is logged once and never retried: its
-// callers skip their draw at no cost per frame.
-func compileShader(dst **ebiten.Shader, name string) error {
-	if *dst != nil {
-		return nil
-	}
-	shaderFailures.Lock()
-	defer shaderFailures.Unlock()
-	if err := shaderFailures.errs[name]; err != nil {
-		return err
-	}
-	shader, err := ebiten.NewShader([]byte(shaders.Source(name)))
-	if err != nil {
-		shaderFailures.errs[name] = err
-		log.Printf("shader %s does not compile; its effect is skipped: %v", name, err)
-		return err
-	}
-	*dst = shader
-	return nil
+// LoadShaders compiles every embedded shader; the game and the editor call it
+// at boot and stop when it fails.
+func LoadShaders() error {
+	_, err := shaderPrograms()
+	return err
 }
 
-// compiledShader is the shader compileShader fills, or nil when it does not
-// compile.
-func compiledShader(dst **ebiten.Shader, name string) *ebiten.Shader {
-	if compileShader(dst, name) != nil {
-		return nil
+// shaderProgram returns the named embedded program, never nil.
+func shaderProgram(name string) *ebiten.Shader {
+	programs, err := shaderPrograms()
+	if err != nil {
+		panic(err)
 	}
-	return *dst
+	shader := programs[name]
+	if shader == nil {
+		panic(fmt.Sprintf("unknown shader %q", name))
+	}
+	return shader
 }

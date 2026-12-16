@@ -7,16 +7,15 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// curtainShader is the edge shader of a curtain batch, or nil when it does
-// not compile: that batch alone is skipped, never drawn with another shader.
-func (r *Renderer) curtainShader(p fieldProgram) *ebiten.Shader {
+// curtainShader is the edge shader of a curtain batch.
+func curtainShader(p fieldProgram) *ebiten.Shader {
 	switch p {
 	case warningCurtain:
-		return compiledShader(&r.telegraphFX.edge, "telegraph_edge.kage")
+		return shaderProgram("telegraph_edge.kage")
 	case materialCurtain:
-		return compiledShader(&r.groundFX.edge, "ground_edge.kage")
+		return shaderProgram("ground_edge.kage")
 	}
-	return compiledShader(&r.auraCurtainShader, "aura_curtain.kage")
+	return shaderProgram("aura_curtain.kage")
 }
 
 // curtainOptions are shared by every curtain program.
@@ -223,19 +222,17 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 func (r *Renderer) flushAuraCurtains(screen *ebiten.Image) {
 	verts, indices := r.auraCurtainVerts, r.auraCurtainIndices
 	if len(indices) > 0 {
-		if shader := r.curtainShader(r.groundFX.batch); shader != nil {
-			op := r.curtainOptions()
-			op.Blend = additiveGlowBlend
-			if r.auraCurtainCoverage {
-				// The shader emits straight alpha. Retain true hue over bright
-				// floors for tactical boundaries, with the same animated material.
-				op.Blend = auraCoverageBlend
-			}
-			// All temporal frequencies are integral multiples of this phase.
-			r.auraCurtainPhase[0] = r.game.loopPhase(20)
-			r.fieldClock()
-			worldDrawColumnShader32(screen, verts, indices, shader, op)
+		op := r.curtainOptions()
+		op.Blend = additiveGlowBlend
+		if r.auraCurtainCoverage {
+			// The shader emits straight alpha. Retain true hue over bright
+			// floors for tactical boundaries, with the same animated material.
+			op.Blend = auraCoverageBlend
 		}
+		// All temporal frequencies are integral multiples of this phase.
+		r.auraCurtainPhase[0] = r.game.loopPhase(20)
+		r.fieldClock()
+		worldDrawColumnShader32(screen, verts, indices, curtainShader(r.groundFX.batch), op)
 	}
 	r.auraCurtainVerts, r.auraCurtainIndices = verts[:0], indices[:0]
 }
@@ -256,24 +253,19 @@ func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 	for i := range vertices {
 		vertices[i].Custom3 = 1
 	} // force distance fade to zero
-	// Each program warms on its own; one that does not compile is skipped.
 	op := r.curtainOptions()
 	for _, blend := range []ebiten.Blend{additiveGlowBlend, auraCoverageBlend} {
 		op.Blend = blend
 		for _, p := range []fieldProgram{classicCurtain, materialCurtain, warningCurtain} {
-			if shader := r.curtainShader(p); shader != nil {
-				target.DrawTrianglesShader32(vertices, indices, shader, op)
-			}
+			target.DrawTrianglesShader32(vertices, indices, curtainShader(p), op)
 		}
 	}
 	// Empty cast mask and offscreen bounds leave the warm-up pixel untouched.
 	floorOpts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
 		"ScreenSize": []float32{1, 1}, "TileSize": float32(1), "Bounds": []float32{2, 2, 3, 3},
 	}}
-	for _, shader := range []*ebiten.Shader{r.groundSurfaceShader(), r.telegraphFloorShader()} {
-		if shader != nil {
-			target.DrawTrianglesShader32(vertices, indices, shader, floorOpts)
-		}
+	for _, name := range []string{"ground_surface.kage", "telegraph_floor.kage"} {
+		target.DrawTrianglesShader32(vertices, indices, shaderProgram(name), floorOpts)
 	}
 	op.Blend = additiveGlowBlend
 	r.auraCurtainWarmed = true

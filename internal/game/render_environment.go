@@ -18,7 +18,6 @@ type groundField struct {
 }
 
 type groundRenderer struct {
-	surface, edge    *ebiten.Shader
 	fields           []groundField
 	bounds, material [4]float32
 	clock, limit     [1]float32
@@ -34,10 +33,6 @@ const (
 	warningCurtain
 	materialCurtain
 )
-
-func (r *Renderer) groundSurfaceShader() *ebiten.Shader {
-	return compiledShader(&r.groundFX.surface, "ground_surface.kage")
-}
 
 func (r *Renderer) fieldClock() float32 {
 	r.groundFX.clock[0] = r.game.loopPhase(5)
@@ -158,10 +153,6 @@ func (r *Renderer) drawGroundFields(dst *ebiten.Image, view floorViewport, verti
 		if !view.clip(f.span, f.maxDepth, vertices) {
 			continue
 		}
-		surface := r.groundSurfaceShader()
-		if surface == nil {
-			return
-		}
 		fx.bounds = [4]float32{float32(f.rect[0]), float32(f.rect[1]), float32(f.rect[2] + 1), float32(f.rect[3] + 1)}
 		fx.material = [4]float32{float32(f.rgb[0]) / 255, float32(f.rgb[1]) / 255, float32(f.rgb[2]) / 255, float32(f.style)}
 		fx.pad[0] = float32(traits.Pad)
@@ -175,7 +166,7 @@ func (r *Renderer) drawGroundFields(dst *ebiten.Image, view floorViewport, verti
 			un["Field"] = fx.material[:]
 			un["Pad"] = fx.pad[:]
 		}
-		worldDrawFloorShader(dst, vertices, indices, surface, &ebiten.DrawTrianglesShaderOptions{Uniforms: un})
+		worldDrawFloorShader(dst, vertices, indices, shaderProgram("ground_surface.kage"), &ebiten.DrawTrianglesShaderOptions{Uniforms: un})
 	}
 }
 

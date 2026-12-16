@@ -340,10 +340,8 @@ type MMGame struct {
 
 	// Cached images for performance
 	skyImg            *ebiten.Image
-	groundImg         *ebiten.Image
 	skyPanorama       *ebiten.Image
 	currentSkyTexture string
-	skyShader         *ebiten.Shader // lazily compiled, reused across frames
 	// skyPanoramaCache holds backdrops owned by the current render-resident map
 	// regions. Both phases are prepared together, so a day/night flip is a
 	// pointer swap while unrelated visited skies can be released.
@@ -413,9 +411,8 @@ type MMGame struct {
 	// for where each monster is drawn (turn_step_glide.go).
 	viewStep        stepGlide
 	monsterGlides   map[*monster.Monster3D]monsterGlide
-	sceneBuf        *ebiten.Image  // offscreen 3D scene (blur source, or scaled onto the screen)
-	blurShader      *ebiten.Shader // lazily compiled horizontal motion blur
-	turnBlurWarm    bool           // first draw prewarms shader/buffer before the first real turn
+	sceneBuf        *ebiten.Image // offscreen 3D scene (blur source, or scaled onto the screen)
+	turnBlurWarm    bool          // first draw prewarms shader/buffer before the first real turn
 	turnBlurOpts    ebiten.DrawRectShaderOptions
 	turnBlurUniform []float32
 
@@ -1003,9 +1000,8 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 		ViewDist: cfg.GetViewDistance(),
 	}
 
-	// Initialize sky and ground images (will be updated dynamically based on current map)
+	// The solid sky colour, repainted per map by UpdateSky.
 	skyImg := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight()/2)
-	groundImg := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight()/2)
 
 	// Initialize threading components. Their workers run from here on: a check
 	// below that fails stops them before the panic reaches a recovering caller.
@@ -1039,7 +1035,6 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 		pickerQuickChar:  -1,
 		pickerQuickSlot:  -1,
 		skyImg:           skyImg,
-		groundImg:        groundImg,
 		magicProjectiles: make([]MagicProjectile, 0),
 		arrows:           make([]Arrow, 0),
 		slashEffects:     make([]SlashEffect, 0),
@@ -1161,8 +1156,8 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	// Decode every sky backdrop up front, then the initial map's pick below is
 	// already a cache hit - as is every later flip and map switch.
 	game.prewarmSkyPanoramas()
-	// Update sky and ground colors for initial map
-	game.UpdateSkyAndGroundColors()
+	// Apply the initial map's sky.
+	game.UpdateSky()
 
 	game.registerVisitedTownPortalDestination() // the starting map may be a Town Portal destination
 
@@ -1713,27 +1708,24 @@ func (g *MMGame) settleAfterTerrainPassage() {
 	g.settleAshore("The party settles onto solid ground.")
 }
 
-// UpdateSkyAndGroundColors updates the cached sky and ground images based on current map
-func (g *MMGame) UpdateSkyAndGroundColors() {
+// UpdateSky applies the current map's sky: its solid colour and panorama.
+func (g *MMGame) UpdateSky() {
 	// Get current map configuration
-	var skyColor, groundColor [3]int
+	var skyColor [3]int
 	skyTexture := ""
 
 	if world.GlobalWorldManager != nil {
 		mapConfig := world.GlobalWorldManager.GetCurrentMapConfig()
 		if mapConfig != nil {
 			skyColor = mapConfig.SkyColor
-			groundColor = mapConfig.DefaultFloorColor
 			skyTexture = mapConfig.SkyTexture
 		} else {
 			// Fallback to config defaults
 			skyColor = g.config.Graphics.Colors.Sky
-			groundColor = g.config.Graphics.Colors.Ground
 		}
 	} else {
 		// Fallback to config defaults
 		skyColor = g.config.Graphics.Colors.Sky
-		groundColor = g.config.Graphics.Colors.Ground
 	}
 
 	// Update sky image
@@ -1743,25 +1735,22 @@ func (g *MMGame) UpdateSkyAndGroundColors() {
 	g.dayNightOutdoor = skyHasDayNightVariants(skyTexture)
 	g.cancelSkyFade()
 	g.updateSkyPanorama(g.skyTextureForPhase(skyTexture))
-
-	// Update ground image
-	g.groundImg.Fill(color.RGBA{uint8(groundColor[0]), uint8(groundColor[1]), uint8(groundColor[2]), 255})
 }
 
-// updateSkyAndGroundColorsFaded is UpdateSkyAndGroundColors for seamless
+// updateSkyFaded is UpdateSky for seamless
 // region crossings on the unified world: the panorama CROSSFADES like a
 // day/night flip instead of snapping (map switches through gates keep the
 // instant swap - there the screen context changes anyway).
-func (g *MMGame) updateSkyAndGroundColorsFaded() {
+func (g *MMGame) updateSkyFaded() {
 	var mapConfig *config.MapConfig
 	if world.GlobalWorldManager != nil {
 		mapConfig = world.GlobalWorldManager.GetCurrentMapConfig()
 	}
 	if mapConfig == nil {
-		g.UpdateSkyAndGroundColors()
+		g.UpdateSky()
 		return
 	}
-	skyColor, groundColor := mapConfig.SkyColor, mapConfig.DefaultFloorColor
+	skyColor := mapConfig.SkyColor
 	g.skyImg.Fill(color.RGBA{uint8(skyColor[0]), uint8(skyColor[1]), uint8(skyColor[2]), 255})
 	g.dayNightOutdoor = skyHasDayNightVariants(mapConfig.SkyTexture)
 	name := g.skyTextureForPhase(mapConfig.SkyTexture)
@@ -1776,7 +1765,6 @@ func (g *MMGame) updateSkyAndGroundColorsFaded() {
 			g.cancelSkyFade()
 		}
 	}
-	g.groundImg.Fill(color.RGBA{uint8(groundColor[0]), uint8(groundColor[1]), uint8(groundColor[2]), 255})
 }
 
 func (g *MMGame) updateSkyPanorama(textureName string) {
@@ -1873,11 +1861,6 @@ func loadPNGAsEbiten(path string) (*ebiten.Image, error) {
 	return ebiten.NewImageFromImage(img), nil
 }
 
-func (g *MMGame) ensureSkyShader() (*ebiten.Shader, error) {
-	err := compileShader(&g.skyShader, "sky.kage")
-	return g.skyShader, err
-}
-
 func (g *MMGame) Update() error {
 	if err := g.gameLoop.Update(); err != nil {
 		return err
@@ -1922,12 +1905,6 @@ func (g *MMGame) turnBlurPixels(screenWidth int) float64 {
 	return turnBlurMaxPixels
 }
 
-// ensureBlurShader lazily compiles the horizontal motion-blur shader.
-func (g *MMGame) ensureBlurShader() (*ebiten.Shader, error) {
-	err := compileShader(&g.blurShader, "turn_blur.kage")
-	return g.blurShader, err
-}
-
 func (g *MMGame) ensureSceneBuffer(size image.Point) *ebiten.Image {
 	if size.X <= 0 || size.Y <= 0 {
 		return nil
@@ -1941,8 +1918,8 @@ func (g *MMGame) ensureSceneBuffer(size image.Point) *ebiten.Image {
 	return g.sceneBuf
 }
 
-func (g *MMGame) drawTurnBlur(screen, scene *ebiten.Image, shader *ebiten.Shader, blurPx float32) {
-	if screen == nil || scene == nil || shader == nil {
+func (g *MMGame) drawTurnBlur(screen, scene *ebiten.Image, blurPx float32) {
+	if screen == nil || scene == nil {
 		return
 	}
 	if g.turnBlurUniform == nil {
@@ -1953,7 +1930,7 @@ func (g *MMGame) drawTurnBlur(screen, scene *ebiten.Image, shader *ebiten.Shader
 	g.turnBlurOpts.Images[0] = scene
 	g.turnBlurOpts.GeoM, _ = sceneToScreen(scene.Bounds(), screen.Bounds())
 	b := scene.Bounds()
-	screen.DrawRectShader(b.Dx(), b.Dy(), shader, &g.turnBlurOpts)
+	screen.DrawRectShader(b.Dx(), b.Dy(), shaderProgram("turn_blur.kage"), &g.turnBlurOpts)
 }
 
 // turnViewFrames is how many frames a 90deg TB turn eases over at the current TPS.
@@ -2083,9 +2060,8 @@ func squareProjectionFOV(screenWidth, screenHeight int) float64 {
 
 // handleResize sets the interface frame (UI units, the config screen size
 // every layout reads each frame) and the 3D view's pixel size. Pre-allocated
-// world-sized buffers (depth buffer, sky/ground images, floor cache, ray
-// caches) are reallocated to match; otherwise width-indexed pixel writes in
-// the renderer would overrun.
+// world-sized buffers (depth buffer, sky image, ray caches) are reallocated to
+// match; otherwise width-indexed pixel writes in the renderer would overrun.
 func (g *MMGame) handleResize(ui, world image.Point) {
 	if ui.X <= 0 || ui.Y <= 0 || world.X <= 0 || world.Y <= 0 {
 		return
@@ -2113,8 +2089,7 @@ func (g *MMGame) handleResize(ui, world image.Point) {
 	g.actorDepthBuffer = make([]float64, world.X)
 	g.wallTopBuffer = make([]float64, world.X)
 	g.skyImg = ebiten.NewImage(world.X, world.Y/2)
-	g.groundImg = ebiten.NewImage(world.X, world.Y/2)
-	g.UpdateSkyAndGroundColors()
+	g.UpdateSky()
 
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
 		g.gameLoop.renderer.handleResize(world.X, world.Y)

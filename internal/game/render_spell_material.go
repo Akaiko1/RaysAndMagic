@@ -49,7 +49,7 @@ func (r *Renderer) drawSpellMaterialFade(dst *ebiten.Image, x, y, size, dx, dy f
 }
 
 func (r *Renderer) drawSpellMaterialProjected(dst *ebiten.Image, x, y, size float64, rgb [3]int, crit float64, seed, kind int, alpha float64, projection spellProjection) {
-	if alpha <= 0 || size <= 0 || crit <= 0 || r.ensureWeaponMaterialShaders() != nil {
+	if alpha <= 0 || size <= 0 || crit <= 0 {
 		return
 	}
 	if isFacetedBolt(kind) || kind == spellHarm || kind == spellFlyingFist {
@@ -78,7 +78,7 @@ func (r *Renderer) drawSpellMaterialProjected(dst *ebiten.Image, x, y, size floa
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, r.spellBodyShader, &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("spell_body.kage"), &r.weaponMaterialOpts)
 }
 
 // Impact cloud encoding, named in impact_material.kage and kept equal by
@@ -93,7 +93,7 @@ const (
 // The broad impact face expands quickly, then rolls apart into smoke and grit.
 // Width and height are already projected; this helper never invents a depth.
 func (r *Renderer) drawImpactCloud(dst *ebiten.Image, x, y, rx, ry, age float64, rgb [3]int, alpha float64, seed int, dust bool) {
-	if age <= 0 || age >= 1 || rx <= 0 || ry <= 0 || alpha <= 0 || r.ensureWeaponMaterialShaders() != nil {
+	if age <= 0 || age >= 1 || rx <= 0 || ry <= 0 || alpha <= 0 {
 		return
 	}
 	for i, p := range [4][2]float64{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
@@ -105,5 +105,5 @@ func (r *Renderer) drawImpactCloud(dst *ebiten.Image, x, y, rx, ry, age float64,
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, r.impactMaterialShader, &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("impact_material.kage"), &r.weaponMaterialOpts)
 }

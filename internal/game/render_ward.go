@@ -13,7 +13,6 @@ const wardMotes = 42
 // WardParticles is shared by the scene and the Overlay inspector. Only
 // visible motes enter the batch. Draw the two halves around the live token.
 type WardParticles struct {
-	shader   *ebiten.Shader
 	vertices [4 * wardMotes]ebiten.Vertex
 	indices  [6 * wardMotes]uint16
 	opts     ebiten.DrawTrianglesShaderOptions
@@ -48,10 +47,6 @@ func (p *WardParticles) Preview(dst, sprite *ebiten.Image, effect string, x, bot
 	if effect != "" {
 		p.draw(dst, effect, x, bottom, size, seconds, false, nil, 0)
 	}
-}
-
-func (p *WardParticles) ready() bool {
-	return compileShader(&p.shader, "ward_mote.kage") == nil
 }
 
 type wardMote struct {
@@ -127,7 +122,7 @@ func driftingMote(i, count int, size, t float64, snow, back bool) wardMote {
 }
 
 func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, t float64, back bool, r *Renderer, depth float64) {
-	if size < 5 || !p.ready() {
+	if size < 5 {
 		return
 	}
 	snow := effect == config.WardSnow
@@ -173,5 +168,5 @@ func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, 
 	if n == 0 {
 		return
 	}
-	worldDrawTrianglesShader(dst, p.vertices[:4*n], p.indices[:6*n], p.shader, &p.opts)
+	worldDrawTrianglesShader(dst, p.vertices[:4*n], p.indices[:6*n], shaderProgram("ward_mote.kage"), &p.opts)
 }

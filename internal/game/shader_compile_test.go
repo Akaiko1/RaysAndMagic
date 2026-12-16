@@ -20,16 +20,14 @@ import (
 )
 
 // Kage sources compile at runtime, so a Go build can't catch shader syntax
-// errors - compile them here so a broken shader fails the suite, not the game.
+// errors - the boot check runs here so a broken shader fails the suite first.
 func TestKageShadersCompile(t *testing.T) {
 	mask := "var Rows [" + strconv.Itoa(warningDiameter) + "]float"
 	if !strings.Contains(shaders.Source("telegraph_floor.kage"), mask) {
 		t.Errorf("telegraph floor needs %q", mask)
 	}
-	for _, name := range shaders.Names() {
-		if _, err := ebiten.NewShader([]byte(shaders.Source(name))); err != nil {
-			t.Errorf("%s shader failed to compile: %v", name, err)
-		}
+	if err := LoadShaders(); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -608,7 +606,7 @@ func TestPaniniDefersBlurWarmupUntilPerspectiveDraw(t *testing.T) {
 		}
 		g.combatPreferences.PaniniDisabled = true
 		g.gameLoop.drawExplorationScene(dst)
-		if !g.turnBlurWarm || g.blurShader == nil || g.turnBlurUniform == nil {
+		if !g.turnBlurWarm || g.turnBlurUniform == nil {
 			t.Error("first idle perspective frame did not submit blur pipeline")
 		}
 	})

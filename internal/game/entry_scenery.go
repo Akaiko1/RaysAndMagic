@@ -21,7 +21,6 @@ type entryScenery struct {
 	start   time.Time
 	cloth   []ebiten.Vertex
 	indices []uint16
-	fire    *ebiten.Shader
 	flame   ebiten.DrawRectShaderOptions
 	clock   [1]float32
 }
@@ -113,9 +112,6 @@ func (s *entryScenery) drawBanner(dst, src *ebiten.Image, x, y, scale, seconds, 
 }
 
 func (s *entryScenery) drawBrazier(dst *ebiten.Image, r *Renderer, x, y, scale, seconds float64) {
-	if compileShader(&s.fire, "entry_brazier.kage") != nil {
-		return
-	}
 	op := &s.flame
 	if op.Uniforms == nil {
 		op.Uniforms = map[string]any{"Time": s.clock[:]}
@@ -126,5 +122,5 @@ func (s *entryScenery) drawBrazier(dst *ebiten.Image, r *Renderer, x, y, scale, 
 	op.GeoM.Reset()
 	op.GeoM.Scale(200*scale/float64(n), 200*scale/float64(n))
 	op.GeoM.Translate(x-100*scale, y-100*scale)
-	dst.DrawRectShader(n, n, s.fire, op)
+	dst.DrawRectShader(n, n, shaderProgram("entry_brazier.kage"), op)
 }

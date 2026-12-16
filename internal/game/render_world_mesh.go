@@ -48,7 +48,6 @@ type worldMeshFace struct {
 	depth    float64
 }
 type worldMeshRenderer struct {
-	shader   *ebiten.Shader
 	opts     ebiten.DrawTrianglesShaderOptions
 	clock    [1]float32
 	viewport [3]float32
@@ -278,17 +277,15 @@ func validateTrapFxStyles() {
 	}
 }
 
-func (r *Renderer) ensureWorldMaterial() error {
+// bindWorldMaterialUniforms binds the world material's uniforms once; the
+// warm-up, the ordinary and the projected draws share them.
+func (r *Renderer) bindWorldMaterialUniforms() {
 	m := &r.worldMesh
-	if m.shader != nil {
-		return nil
-	}
-	if err := compileShader(&m.shader, "world_material.kage"); err != nil {
-		return err
+	if m.opts.Uniforms != nil {
+		return
 	}
 	m.opts.Blend = ebiten.BlendSourceOver
 	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:]}
-	return nil
 }
 
 func (r *Renderer) prepareWorldMaterial() {
@@ -330,9 +327,10 @@ func (r *Renderer) prepareWorldMaterial() {
 
 func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
 	m := &r.worldMesh
-	if m.warmed || r.ensureWorldMaterial() != nil {
+	if m.warmed {
 		return
 	}
+	r.bindWorldMaterialUniforms()
 	// Pipeline warmup must also work before a world or camera is available.
 	if m.walls == nil {
 		m.walls = ebiten.NewImage(1, 2)
@@ -343,7 +341,7 @@ func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
 	m.opts.Images[0] = m.walls
 	m.opts.Images[1] = r.ensureFireNoise()
 	v := [3]ebiten.Vertex{{DstX: 0, DstY: 0, Custom2: 1}, {DstX: 1, DstY: 0, Custom2: 1}, {DstX: 0, DstY: 1, Custom2: 1}}
-	worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, m.shader, &m.opts)
+	worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram("world_material.kage"), &m.opts)
 	m.warmed = true
 }
 
@@ -941,19 +939,19 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	if len(m.indices) == 0 {
 		return
 	}
-	if r.ensureWorldMaterial() == nil {
-		worldDrawTrianglesShader(dst, m.vertices, m.indices, m.shader, &m.opts)
-	}
+	r.bindWorldMaterialUniforms()
+	worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram("world_material.kage"), &m.opts)
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 }
 
 // drawProjectedWorldFaces submits faces p has already projected.
 func (r *Renderer) drawProjectedWorldFaces(dst *ebiten.Image, p *paniniRasterizer, vertices []ebiten.Vertex, indices []uint32) {
-	if len(indices) == 0 || r.ensureWorldMaterial() != nil {
+	if len(indices) == 0 {
 		return
 	}
+	r.bindWorldMaterialUniforms()
 	opts := worldShaderOptions(p, &r.worldMesh.opts)
-	dst.DrawTrianglesShader32(vertices, indices, r.worldMesh.shader, &opts)
+	dst.DrawTrianglesShader32(vertices, indices, shaderProgram("world_material.kage"), &opts)
 }
 
 // Static armed models cache tile-space topology, normals and material UVs.

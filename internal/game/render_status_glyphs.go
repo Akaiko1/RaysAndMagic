@@ -3,7 +3,6 @@ package game
 import (
 	"image/color"
 	"math"
-	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -13,26 +12,10 @@ import (
 type statusGlyphBatch struct {
 	vertices []ebiten.Vertex
 	indices  []uint32
-	shader   *ebiten.Shader
 	opts     ebiten.DrawTrianglesShaderOptions
 }
 
 func (b *statusGlyphBatch) reset() { b.vertices, b.indices = b.vertices[:0], b.indices[:0] }
-
-var statusGlyphProgram = sync.OnceValues(func() (*ebiten.Shader, error) {
-	var program *ebiten.Shader
-	err := compileShader(&program, "status_glyphs.kage")
-	return program, err
-})
-
-func (b *statusGlyphBatch) ensureShader() error {
-	if b.shader != nil {
-		return nil
-	}
-	var err error
-	b.shader, err = statusGlyphProgram()
-	return err
-}
 
 // drawStatusGlyphWarm submits one invisible glyph during the map prewarm, so
 // the first status in a fight finds the program built. Party cards and the
@@ -46,14 +29,14 @@ func (r *Renderer) drawStatusGlyphWarm(target *ebiten.Image) {
 	b.circle(0, 0, 1, color.RGBA{})
 	b.flushWorld(target)
 	b.reset()
-	r.statusGlyphsWarmed = b.shader != nil
+	r.statusGlyphsWarmed = true
 }
 
 func (b *statusGlyphBatch) flushWorld(dst *ebiten.Image) {
-	if len(b.indices) == 0 || b.ensureShader() != nil {
+	if len(b.indices) == 0 {
 		return
 	}
-	worldDrawTrianglesShader32(dst, b.vertices, b.indices, b.shader, &b.opts)
+	worldDrawTrianglesShader32(dst, b.vertices, b.indices, shaderProgram("status_glyphs.kage"), &b.opts)
 }
 
 // Status glyph shapes: status_glyphs.kage branches on them by name and
@@ -84,7 +67,7 @@ const (
 // flush2D draws in destination coordinates for party cards and cached badges.
 // uiScaleOf is one for an unscaled badge texture.
 func (b *statusGlyphBatch) flush2D(dst *ebiten.Image) {
-	if len(b.indices) == 0 || b.ensureShader() != nil {
+	if len(b.indices) == 0 {
 		return
 	}
 	if scale := float32(uiScaleOf(dst)); scale != 1 {
@@ -93,7 +76,7 @@ func (b *statusGlyphBatch) flush2D(dst *ebiten.Image) {
 			b.vertices[i].DstY *= scale
 		}
 	}
-	dst.DrawTrianglesShader32(b.vertices, b.indices, b.shader, nil)
+	dst.DrawTrianglesShader32(b.vertices, b.indices, shaderProgram("status_glyphs.kage"), nil)
 }
 
 func statusGlyphVertex(x, y, u, v, a, c float64, kind int, col color.RGBA) ebiten.Vertex {

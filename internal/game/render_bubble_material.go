@@ -3,7 +3,7 @@ package game
 import "github.com/hajimehoshi/ebiten/v2"
 
 func (r *Renderer) drawShaderBubble(dst *ebiten.Image, x, y, size float64, rgb [3]int, alpha, age, seed float64) {
-	if size <= 0 || alpha <= 0 || r.ensureWeaponMaterialShaders() != nil {
+	if size <= 0 || alpha <= 0 {
 		return
 	}
 	for i, p := range [4][2]float64{{-1.1, -1.1}, {1.1, -1.1}, {-1.1, 1.1}, {1.1, 1.1}} {
@@ -12,5 +12,5 @@ func (r *Renderer) drawShaderBubble(dst *ebiten.Image, x, y, size float64, rgb [
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, r.bubbleShader, &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("bubble.kage"), &r.weaponMaterialOpts)
 }

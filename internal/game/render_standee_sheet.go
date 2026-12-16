@@ -141,8 +141,3 @@ func (s *standeeSheet) coreViews() []*ebiten.Image {
 	}
 	return s.core
 }
-
-func (r *Renderer) ensureStandeeSheetShader() (*ebiten.Shader, error) {
-	err := compileShader(&r.standeeSheetShader, "standee_sheet.kage")
-	return r.standeeSheetShader, err
-}

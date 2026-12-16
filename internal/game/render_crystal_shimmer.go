@@ -30,14 +30,12 @@ func crystalShimmerAt(s *character.CrystalShimmer, frame int64, tps int, seed ui
 	return int(h % uint64(len(s.Crystals))), float32(envelope * envelope * flicker)
 }
 
-func (r *Renderer) crystalShimmerOptions(npc *character.NPC, sprite *ebiten.Image) (*ebiten.DrawTrianglesShaderOptions, *ebiten.Shader) {
+// crystalShimmerOptions is the shimmer's draw options, or nil between flashes.
+func (r *Renderer) crystalShimmerOptions(npc *character.NPC, sprite *ebiten.Image) *ebiten.DrawTrianglesShaderOptions {
 	seed := uint64(npc.X)*73856093 ^ uint64(npc.Y)*19349663
 	index, strength := crystalShimmerAt(npc.CrystalShimmer, r.game.frameCount, r.game.config.GetTPS(), seed)
 	if strength <= 0 {
-		return nil, nil
-	}
-	if compileShader(&r.crystalShimmerShader, "crystal_shimmer.kage") != nil {
-		return nil, nil
+		return nil
 	}
 	c := npc.CrystalShimmer.Crystals[index]
 	opts := &ebiten.DrawTrianglesShaderOptions{Blend: additiveGlowBlend}
@@ -48,7 +46,7 @@ func (r *Renderer) crystalShimmerOptions(npc *character.NPC, sprite *ebiten.Imag
 		"Tint":     []float32{float32(c.Color[0]) / 255, float32(c.Color[1]) / 255, float32(c.Color[2]) / 255},
 		"Strength": strength,
 	}
-	return opts, r.crystalShimmerShader
+	return opts
 }
 
 // Draw in the same painter slot and on the same near surface as the facade.
@@ -58,8 +56,8 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 		return
 	}
 	sf := slab.surfaces[len(slab.surfaces)-1]
-	opts, shader := r.crystalShimmerOptions(npc, sf.img)
-	if shader == nil {
+	opts := r.crystalShimmerOptions(npc, sf.img)
+	if opts == nil {
 		return
 	}
 	lo, hi := max(slab.minX, clipMin), min(slab.maxX, clipMax)
@@ -99,14 +97,14 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
 	}
 	if len(indices) > 0 {
-		worldDrawTrianglesShader32(screen, verts, indices, shader, opts)
+		worldDrawTrianglesShader32(screen, verts, indices, shaderProgram("crystal_shimmer.kage"), opts)
 	}
 	r.standeeVerts, r.standeeMaterialIdx = verts[:0], indices[:0]
 }
 
 func (r *Renderer) drawBillboardCrystalShimmer(screen *ebiten.Image, npc *character.NPC, sprite *ebiten.Image, left, top, size float64) {
-	opts, shader := r.crystalShimmerOptions(npc, sprite)
-	if shader == nil {
+	opts := r.crystalShimmerOptions(npc, sprite)
+	if opts == nil {
 		return
 	}
 	b := sprite.Bounds()
@@ -115,5 +113,5 @@ func (r *Renderer) drawBillboardCrystalShimmer(screen *ebiten.Image, npc *charac
 		{DstX: float32(left + size), DstY: float32(top), SrcX: float32(b.Max.X), SrcY: float32(b.Min.Y)},
 		{DstX: float32(left), DstY: float32(top + size), SrcX: float32(b.Min.X), SrcY: float32(b.Max.Y)},
 		{DstX: float32(left + size), DstY: float32(top + size), SrcX: float32(b.Max.X), SrcY: float32(b.Max.Y)}}
-	worldDrawTrianglesShader(screen, vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, opts)
+	worldDrawTrianglesShader(screen, vertices, []uint16{0, 1, 2, 1, 3, 2}, shaderProgram("crystal_shimmer.kage"), opts)
 }

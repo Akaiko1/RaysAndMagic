@@ -125,7 +125,7 @@ type dissolveStroke struct {
 // drawDissolveStroke keeps authored geometry on the CPU and evaluates flowing
 // light, edge detail and birth-ordered erosion in the shared ribbon shader.
 func (r *Renderer) drawDissolveStroke(screen *ebiten.Image, st dissolveStroke, lead, progress float64) {
-	if lead <= 0 || progress >= 1 || r.ensureWeaponMaterialShaders() != nil {
+	if lead <= 0 || progress >= 1 {
 		return
 	}
 	lead = math.Min(1, lead)
@@ -190,7 +190,7 @@ func (r *Renderer) drawDissolveStroke(screen *ebiten.Image, st dissolveStroke, l
 	}
 	if len(idx) > 0 {
 		r.weaponMaterialOpts.Blend = weaponShaderBlend(st.blend)
-		worldDrawTrianglesShader(screen, verts, idx, r.weaponRibbonShader, &r.weaponMaterialOpts)
+		worldDrawTrianglesShader(screen, verts, idx, shaderProgram("weapon_ribbon.kage"), &r.weaponMaterialOpts)
 	}
 	r.standeeVerts, r.standeeIdx = verts[:0], idx[:0]
 }

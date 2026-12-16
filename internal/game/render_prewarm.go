@@ -2496,25 +2496,8 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 		p.addUpload(r.ensureSoftGlow())
 	}
 	if p.stats.standeeFrames > 0 {
-		_, _ = r.ensureStandeeTrilinearShader()
-		_, _ = r.ensureStandeeVolumeShader()
-		_, _ = r.ensureStandeeSheetShader()
-		_, _ = r.ensureStandeeFlipBlendShader()
 		r.reserveStandeeBuffers()
 	}
-	_, _ = r.ensureFloorShader()
-	_ = r.ensureHoverHaloShader()
-	_ = r.ensureGoldSpriteShader()
-	for _, p := range []fieldProgram{classicCurtain, materialCurtain, warningCurtain} {
-		r.curtainShader(p)
-	}
-	r.groundSurfaceShader()
-	r.telegraphFloorShader()
-	_ = r.ensureWeaponMaterialShaders()
-	_, _ = statusGlyphProgram()
-	_ = r.ensureWorldMaterial()
-	_ = r.ensureActorSpellShader()
-	_, _ = r.game.ensureSkyShader()
 	p.stats.uploadImages = len(p.uploads)
 	if !r.auraCurtainWarmed || !r.weaponMaterialWarmed || !r.statusGlyphsWarmed || !r.worldMesh.warmed || p.shaderStickerMips != nil && p.shaderCoreMips != nil {
 		r.mapRenderShaderWarmTasks = append(r.mapRenderShaderWarmTasks, task)
@@ -2803,29 +2786,23 @@ func (r *Renderer) drawMapRenderStandeeShaderWarm(target *ebiten.Image, task *ma
 		{DstX: 0, DstY: 1, SrcX: srcX, SrcY: srcY, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom2: 1},
 		{DstX: 1, DstY: 1, SrcX: srcX, SrcY: srcY, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom2: 1},
 	}
-	if r.standeeTrilinearShader != nil {
-		target.DrawTrianglesShader32(vertices, indices, r.standeeTrilinearShader, shaderOpts())
+	target.DrawTrianglesShader32(vertices, indices, shaderProgram("standee_trilinear.kage"), shaderOpts())
+	for i := range vertices {
+		vertices[i].SrcX = srcX + 1
+		vertices[i].ColorG = 1.0 / 100
+		vertices[i].ColorA = standeeVolumeMinShells + 0.0625
+		vertices[i].Custom0 = 0.5
+		vertices[i].Custom1 = 1
+		vertices[i].Custom2 = 0.25
+		vertices[i].Custom3 = 0.5
 	}
-	if r.standeeVolumeShader != nil {
-		for i := range vertices {
-			vertices[i].SrcX = srcX + 1
-			vertices[i].ColorG = 1.0 / 100
-			vertices[i].ColorA = standeeVolumeMinShells + 0.0625
-			vertices[i].Custom0 = 0.5
-			vertices[i].Custom1 = 1
-			vertices[i].Custom2 = 0.25
-			vertices[i].Custom3 = 0.5
-		}
-		opts := shaderOpts()
-		opts.Uniforms = map[string]any{"Horizon": float32(target.Bounds().Dy()) / 2}
-		target.DrawTrianglesShader32(vertices, indices, r.standeeVolumeShader, opts)
-	}
-	if r.standeeSheetShader != nil {
-		// The pipeline is what warms; any source stands in for a sheet.
-		opts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{"Horizon": float32(target.Bounds().Dy()) / 2}}
-		opts.Images[0] = stickerMips.levels[0]
-		target.DrawTrianglesShader32(vertices, indices, r.standeeSheetShader, opts)
-	}
+	opts := shaderOpts()
+	opts.Uniforms = map[string]any{"Horizon": float32(target.Bounds().Dy()) / 2}
+	target.DrawTrianglesShader32(vertices, indices, shaderProgram("standee_volume.kage"), opts)
+	// The pipeline is what warms; any source stands in for a sheet.
+	sheetOpts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{"Horizon": float32(target.Bounds().Dy()) / 2}}
+	sheetOpts.Images[0] = stickerMips.levels[0]
+	target.DrawTrianglesShader32(vertices, indices, shaderProgram("standee_sheet.kage"), sheetOpts)
 }
 
 // Submit without readback fences. A transparent draw makes the image available

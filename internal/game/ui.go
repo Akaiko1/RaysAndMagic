@@ -67,14 +67,12 @@ const (
 
 // UISystem handles all user interface rendering and logic
 type UISystem struct {
-	entryScene           entryScenery
-	statusGlyphs         statusGlyphBatch // Reused by condition effects on party cards.
-	sealBadges           []stackBadge     // Reused by each party card's seal column.
-	modeDomainIcons      map[string]modeDomainIconCache
-	modeDomainIconShader *ebiten.Shader
-	// The Storage Clerk's collections screen: the surface shader and its
-	// reused draw state, catalog items per key, and the bag's filed indices.
-	collectionShader    *ebiten.Shader
+	entryScene      entryScenery
+	statusGlyphs    statusGlyphBatch // Reused by condition effects on party cards.
+	sealBadges      []stackBadge     // Reused by each party card's seal column.
+	modeDomainIcons map[string]modeDomainIconCache
+	// The Storage Clerk's collections screen: the surface's reused draw
+	// state, catalog items per key, and the bag's filed indices.
 	collectionDraw      collectionDraw
 	collectionTemplates map[string]items.Item
 	collectionBag       []collectionBagEntry

@@ -245,7 +245,6 @@ func (b *worldModelBuilder) iceOutcrop(x, y, radius, height, angle, seed float64
 }
 
 type actorSpellRenderer struct {
-	shader   *ebiten.Shader
 	options  ebiten.DrawTrianglesShaderOptions
 	vertices []ebiten.Vertex
 	indices  []uint16
@@ -261,17 +260,11 @@ func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRen
 	}
 }
 
-// ensureActorSpellShader compiles the actor spell material once; the map
-// prewarm and the first flourish share it.
-func (r *Renderer) ensureActorSpellShader() error {
-	return compileShader(&r.actorSpell.shader, "actor_spell.kage")
-}
-
 func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, cy, rx, ry, depth float64) {
 	style := spellWorldStyles[v.kind]
 	t := r.game.visualProgress(v)
 	m := &r.actorSpell
-	if !visualPlays(t) || rx <= 0 || ry <= 0 || r.ensureActorSpellShader() != nil {
+	if !visualPlays(t) || rx <= 0 || ry <= 0 {
 		return
 	}
 	seed := float32(0)
@@ -300,7 +293,7 @@ func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, 
 	}
 	if len(m.indices) > 0 {
 		m.options.Images[0] = r.ensureFireNoise()
-		worldDrawTrianglesShader(dst, m.vertices, m.indices, m.shader, &m.options)
+		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram("actor_spell.kage"), &m.options)
 	}
 }
 

@@ -134,9 +134,6 @@ func TestLoadingRegionHandoffWaitsForNextUpdate(t *testing.T) {
 				steps: []mapRenderPrewarmStep{func(time.Time) bool { return true }},
 			}
 			task.prewarmer = newMapRenderPrewarmer(r, task)
-			// Warm the shared shaders first; their first compilation must not
-			// exhaust the deadline and accidentally hide a same-Update handoff.
-			r.finalizeMapRenderPrewarm(task)
 			r.mapRenderResourcePrewarmActive = task
 			r.scheduleMapRenderResourcePrewarm("next")
 			gl.advanceResourceLoading()

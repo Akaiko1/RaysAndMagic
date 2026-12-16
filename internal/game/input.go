@@ -498,7 +498,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 		currentWorld.RegisterMonstersWithCollisionSystem(g.collisionSystem)
 		g.registerMapStaticCollision()
 
-		g.UpdateSkyAndGroundColors()
+		g.UpdateSky()
 		if g.collisionSystem != nil {
 			g.collisionSystem.UpdateTileChecker(currentWorld)
 		}

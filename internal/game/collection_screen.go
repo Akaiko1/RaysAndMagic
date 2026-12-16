@@ -589,10 +589,7 @@ func (ui *UISystem) drawCollectionPlace(dst *ebiten.Image, r layoutRect, art ite
 // in dst's pixels.
 func (ui *UISystem) drawCollectionSurface(dst *ebiten.Image, r layoutRect, s collectionSurface) {
 	d := &ui.collectionDraw
-	if ui.collectionShader == nil {
-		if compileShader(&ui.collectionShader, "collection_slot.kage") != nil {
-			return // a broken shader skips the surface, like every other material
-		}
+	if d.uniforms == nil {
 		d.uniforms = map[string]any{}
 	}
 	if s.icon == nil {
@@ -633,7 +630,7 @@ func (ui *UISystem) drawCollectionSurface(dst *ebiten.Image, r layoutRect, s col
 	u["Accent"] = d.accent[:]
 	d.opts.Uniforms = u
 	d.opts.Images[0] = s.icon
-	dst.DrawTrianglesShader(v[:], collectionQuadIndices, ui.collectionShader, &d.opts)
+	dst.DrawTrianglesShader(v[:], collectionQuadIndices, shaderProgram("collection_slot.kage"), &d.opts)
 }
 
 var collectionQuadIndices = []uint16{0, 1, 2, 1, 3, 2}

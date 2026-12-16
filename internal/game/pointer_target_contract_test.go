@@ -335,8 +335,8 @@ func TestProjectileInputParity(t *testing.T) {
 							}
 							*g = MMGame{
 								config: g.config, world: g.world, camera: g.camera,
-								party:  character.NewParty(g.config),
-								skyImg: g.skyImg, groundImg: g.groundImg,
+								party:     character.NewParty(g.config),
+								skyImg:    g.skyImg,
 								threading: g.threading, gameLoop: g.gameLoop,
 								sessionStartTime: g.sessionStartTime,
 								appScreen:        AppScreenInGame, turnBasedMode: tb,

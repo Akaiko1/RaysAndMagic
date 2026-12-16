@@ -124,22 +124,13 @@ var sandglassMesh = sync.OnceValue(func() *volumeMesh {
 	return compileVolumeMesh(m.faces)
 })
 
-var sandglassProgram = sync.OnceValues(func() (*ebiten.Shader, error) {
-	var shader *ebiten.Shader
-	err := compileShader(&shader, "sandglass_khopesh.kage")
-	return shader, err
-})
-
 func (r *Renderer) drawSandglassSwing(dst *ebiten.Image, s SlashEffect, cx, cy, screenH float64) {
 	swing := newSwordSwing(s)
 	alpha := swing.opacity()
 	if alpha <= 0 {
 		return
 	}
-	shader, err := sandglassProgram()
-	if err != nil || r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
+	shader := shaderProgram("sandglass_khopesh.kage")
 	h, _ := arenaFxScale(s, screenH)
 	// The outside of the hook sweeps below the target. The point then climbs
 	// the far side and doubles back inward while the hook opens toward camera.

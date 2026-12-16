@@ -733,16 +733,6 @@ func (rh *RenderingHelper) RenderSkyBackground(screen *ebiten.Image) {
 	}
 }
 
-// DrawGroundFallback covers the lower half when the floor shader is unavailable.
-// The normal shader path is fully opaque, so drawing this first would only add
-// a redundant half-screen source draw and fill cost.
-func (rh *RenderingHelper) DrawGroundFallback(screen *ebiten.Image) {
-	groundOpts := &ebiten.DrawImageOptions{}
-	groundOpts.GeoM.Scale(1, (float64(rh.game.worldHeight())-rh.game.viewHorizon())/float64(rh.game.groundImg.Bounds().Dy()))
-	groundOpts.GeoM.Translate(0, rh.game.viewHorizon())
-	worldDrawImage(screen, rh.game.groundImg, groundOpts)
-}
-
 // wrapPanoramaOffset keeps source coordinates near the panorama's own width
 // before they are converted to float32 GPU vertices. Real-time rotation leaves
 // camera.Angle unbounded; after enough left turns, a large negative source X
@@ -766,7 +756,7 @@ func wrapPanoramaOffset(offset, width float64) float64 {
 // the texture repeats more times per 360deg turn on wider screens - classic
 // Doom-style behavior, but without anisotropy.
 //
-// Sampling is done by skyShader, which performs bilinear filtering + X-wrap in
+// Sampling is done by sky.kage, which performs bilinear filtering + X-wrap in
 // a single draw call. This avoids deprecated Filter/Address paths so the
 // panorama can sit in the shared texture atlas and the draw batches normally.
 func (rh *RenderingHelper) drawSkyPanorama(screen *ebiten.Image) bool {
@@ -785,11 +775,6 @@ func (rh *RenderingHelper) drawSkyPanorama(screen *ebiten.Image) bool {
 // drawSkyLayer draws one panorama at the given opacity (premultiplied vertex
 // colors, so layered draws source-over into a crossfade).
 func (rh *RenderingHelper) drawSkyLayer(screen *ebiten.Image, panorama *ebiten.Image, alpha float32) bool {
-	shader, err := rh.game.ensureSkyShader()
-	if err != nil || shader == nil {
-		return false
-	}
-
 	screenWidth := rh.game.worldWidth()
 	skyHeight := int(math.Ceil(rh.game.viewHorizon()))
 	if screenWidth <= 0 || skyHeight <= 0 {
@@ -829,6 +814,6 @@ func (rh *RenderingHelper) drawSkyLayer(screen *ebiten.Image, panorama *ebiten.I
 	}
 	indices := [6]uint16{0, 1, 2, 1, 3, 2}
 	rh.skyOpts.Images[0] = panorama
-	screen.DrawTrianglesShader(vertices[:], indices[:], shader, &rh.skyOpts)
+	screen.DrawTrianglesShader(vertices[:], indices[:], shaderProgram("sky.kage"), &rh.skyOpts)
 	return true
 }

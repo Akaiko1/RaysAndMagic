@@ -70,17 +70,14 @@ func (ui *UISystem) modeDomainIcon(name string) *ebiten.Image {
 	if cached := ui.modeDomainIcons[name]; cached.source == src {
 		return cached.image
 	}
-	if ui.modeDomainIconShader == nil {
-		if compileShader(&ui.modeDomainIconShader, "hud_icon_key.kage") != nil {
-			return nil // a broken shader leaves the icon out, like a missing sprite
-		}
+	if ui.modeDomainIcons == nil {
 		ui.modeDomainIcons = make(map[string]modeDomainIconCache)
 	}
 	w, h := src.Bounds().Dx(), src.Bounds().Dy()
 	keyed := ebiten.NewImage(w, h)
 	opts := &ebiten.DrawRectShaderOptions{}
 	opts.Images[0] = src
-	keyed.DrawRectShader(w, h, ui.modeDomainIconShader, opts)
+	keyed.DrawRectShader(w, h, shaderProgram("hud_icon_key.kage"), opts)
 	if old := ui.modeDomainIcons[name]; old.image != nil {
 		old.image.Deallocate()
 	}

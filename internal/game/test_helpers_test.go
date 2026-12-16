@@ -123,7 +123,6 @@ func newTestGame(cfg *config.Config, w *world.World3D) *MMGame {
 			FOV: squareProjectionFOV(cfg.GetScreenWidth(), cfg.GetScreenHeight()),
 		},
 		skyImg:           ebiten.NewImage(2, 2),
-		groundImg:        ebiten.NewImage(2, 2),
 		collisionSystem:  collision.NewCollisionSystem(w, float64(cfg.World.TileSize)),
 		sessionStartTime: time.Now(),
 	}

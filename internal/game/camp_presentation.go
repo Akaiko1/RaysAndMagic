@@ -37,9 +37,6 @@ type dissolveScene struct {
 	revealRadius, hideRadius   float32
 }
 
-// dissolveShader is compiled once and shared by every camp scene and plate.
-var dissolveShader *ebiten.Shader
-
 func newDissolveScene(c config.CampingConfig) dissolveScene {
 	return dissolveScene{revealPattern: newCampDissolvePattern(c), hidePattern: newCampDissolvePattern(c)}
 }
@@ -68,9 +65,6 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 		d.revealRadius = d.revealPattern.coverageRadius(w, h)
 		d.hideRadius = d.hidePattern.coverageRadius(w, h)
 	}
-	if compileShader(&dissolveShader, "camp_dissolve.kage") != nil {
-		return // a broken shader skips the picture; the rest still completes
-	}
 	// The render target clips any overflow, preserving one uniform scale.
 	d.surface.Clear()
 	x, y, dw, dh := place(w, h, img.Bounds().Dx(), img.Bounds().Dy())
@@ -92,7 +86,7 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 	}}
 	op.Images[0] = d.surface
 	op.GeoM.Translate(float64(rect.Min.X), float64(rect.Min.Y))
-	screen.DrawRectShader(w, h, dissolveShader, op)
+	screen.DrawRectShader(w, h, shaderProgram("camp_dissolve.kage"), op)
 }
 
 func (g *MMGame) campSceneSprite() string {

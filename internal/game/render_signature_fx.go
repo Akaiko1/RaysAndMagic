@@ -24,16 +24,12 @@ func validateFlaskFxStyles() {
 	}
 }
 
-func (r *Renderer) prepareRelicMaterial() bool {
-	if r.relicMaterialShader == nil {
-		if compileShader(&r.relicMaterialShader, "boss_relic.kage") != nil {
-			return false
-		}
+func (r *Renderer) prepareRelicMaterial() {
+	if r.relicMaterialOpts.Uniforms == nil {
 		r.relicMaterialOpts.Uniforms = map[string]interface{}{"Time": r.relicMaterialTime[:]}
 	}
 	r.relicMaterialTime[0] = float32(r.game.worldSeconds())
 	r.relicMaterialOpts.Blend = ebiten.BlendSourceOver
-	return true
 }
 
 // Staves retain the shared charged core. Three uneven solar prominences echo
@@ -64,9 +60,6 @@ func (r *Renderer) drawSunCrucibleCoronaHeadOn(dst *ebiten.Image, x, y, size, al
 // axis as directional spell volumes. The caller supplies the continuous return
 // turn; the complete centered model rotates instead of swapping end-face sprites.
 func (r *Renderer) drawReturningGaleProjectile(dst *ebiten.Image, x, y, size float64, view projectileView, boost, convergence float64, seed int) {
-	if r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
 	axis := view.spellProjection(convergence).axis
 	// A modest pitched attitude reveals the blade and guard during axial flight;
 	// perspective and the turning flight axis still determine its silhouette.
@@ -95,7 +88,7 @@ func (r *Renderer) drawReturningGaleProjectile(dst *ebiten.Image, x, y, size flo
 		transform.rotation[i] = [3]float64{axis[i], up[i]*cr + side[i]*sr, side[i]*cr - up[i]*sr}
 	}
 	scale := size * math.Sqrt(boost) * .92
-	r.drawCameraVolume(dst, x, y, scale, 1, transform, r.weaponBodyShader, &r.weaponMaterialOpts, relicMeshes.get(relicReturningGale, buildRelicMesh), [3]int{255, 255, 255}, 0, false)
+	r.drawCameraVolume(dst, x, y, scale, 1, transform, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, relicMeshes.get(relicReturningGale, buildRelicMesh), [3]int{255, 255, 255}, 0, false)
 }
 
 func (r *Renderer) drawRelicFlask(dst *ebiten.Image, pose flaskRenderPose, style string) bool {
@@ -108,14 +101,12 @@ func (r *Renderer) drawRelicFlask(dst *ebiten.Image, pose flaskRenderPose, style
 }
 
 func (r *Renderer) drawEverflowRetort(dst *ebiten.Image, pose flaskRenderPose) {
-	if !r.prepareRelicMaterial() {
-		return
-	}
+	r.prepareRelicMaterial()
 	ca, sa := math.Cos(pose.angle), math.Sin(pose.angle)
 	roll := pose.angle * .18
 	cp, sp := math.Cos(roll), math.Sin(roll)
 	transform := volumeTransform{rotation: [3][3]float64{{ca, -sa * cp, sa * sp}, {sa, ca * cp, -ca * sp}, {0, sp, cp}}, uvY: 1}
-	r.drawCameraVolume(dst, pose.x, pose.y, pose.size*.55, 1, transform, r.relicMaterialShader, &r.relicMaterialOpts, relicMeshes.get(relicEverflowRetort, buildRelicMesh), [3]int{255, 255, 255}, 0, false)
+	r.drawCameraVolume(dst, pose.x, pose.y, pose.size*.55, 1, transform, shaderProgram("boss_relic.kage"), &r.relicMaterialOpts, relicMeshes.get(relicEverflowRetort, buildRelicMesh), [3]int{255, 255, 255}, 0, false)
 }
 
 func (r *Renderer) drawMeleeFxStoneScript(dst *ebiten.Image, s SlashEffect, cx, cy, screenH float64) {

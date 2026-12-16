@@ -218,9 +218,6 @@ func rangedBowTransform(yaw, roll float64) volumeTransform {
 // lighting and resolve as the shipped melee equipment. view is the 3D view's
 // size, which sizes the shared equipment layers.
 func (r *Renderer) drawRangedHeldMesh(dst *ebiten.Image, view image.Point, x, y, size, alpha float64, tr volumeTransform, mesh *volumeMesh) {
-	if r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
 	if r.rangedMaterialOpts.Uniforms == nil {
 		r.rangedMaterialOpts.Uniforms = map[string]any{"Time": r.rangedMaterialTime[:], "DepthStage": r.rangedDepthStage[:]}
 	}

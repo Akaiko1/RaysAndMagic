@@ -352,9 +352,6 @@ func (a *campPartyArt) images(g *MMGame) ([]*ebiten.Image, bool) {
 	return a.loaded, true
 }
 
-var campFirelight *ebiten.Shader
-var campFlame *ebiten.Shader
-
 // A soft contact shadow pins every seated pose to the same ground plane. Its
 // offset follows the fire as the same hero moves between seats.
 func drawCampGroundShadow(dst *ebiten.Image, x, y, width, height, opacity float64) {
@@ -368,9 +365,6 @@ func drawCampGroundShadow(dst *ebiten.Image, x, y, width, height, opacity float6
 // Only the small patch above the ring needs animated sampling. The remaining
 // plate keeps its normal minification filter and the actors occlude the fire.
 func (a *campPartyArt) drawFlame(dst, plate *ebiten.Image, x, y, dw, dh float64, phases [4]float64, level float64) {
-	if compileShader(&campFlame, "camp_flame.kage") != nil {
-		return
-	}
 	b := plate.Bounds()
 	iw, ih := float64(b.Dx()), float64(b.Dy())
 	center := a.scene.FireX * iw
@@ -392,7 +386,7 @@ func (a *campPartyArt) drawFlame(dst, plate *ebiten.Image, x, y, dw, dh float64,
 	op.Images[0] = plate.SubImage(rect).(*ebiten.Image)
 	op.GeoM.Scale(dw/iw, dh/ih)
 	op.GeoM.Translate(x+float64(rect.Min.X-b.Min.X)*dw/iw, y+float64(rect.Min.Y-b.Min.Y)*dh/ih)
-	dst.DrawRectShader(rect.Dx(), rect.Dy(), campFlame, op)
+	dst.DrawRectShader(rect.Dx(), rect.Dy(), shaderProgram("camp_flame.kage"), op)
 }
 
 // campCover lays a camp picture of iw x ih out on a w x h scene. The heroes
@@ -588,15 +582,6 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 		if focus != nil {
 			lit = focus(i)
 		}
-		if compileShader(&campFirelight, "camp_firelight.kage") != nil || a.normals[i] == nil {
-			// Premultiplied colour cannot rise past its alpha: this plain draw
-			// only dims the listeners, the lift needs the firelight shader.
-			dim := float32(min(lit, 1))
-			op := &ebiten.DrawImageOptions{GeoM: transform, Filter: ebiten.FilterLinear}
-			op.ColorScale.Scale(dim, dim, dim, 1)
-			dst.DrawImage(src, op)
-			continue
-		}
 		ambient := a.scene.Ambient
 		// A seat behind the ring (negative y) has the fire before it; one in
 		// front has the fire at its back.
@@ -616,6 +601,6 @@ func (a *campPartyArt) draw(dst, plate *ebiten.Image, images []*ebiten.Image, x,
 			},
 		}
 		opts.Images[0], opts.Images[1] = src, a.normals[i]
-		dst.DrawRectShader(b.Dx(), b.Dy(), campFirelight, opts)
+		dst.DrawRectShader(b.Dx(), b.Dy(), shaderProgram("camp_firelight.kage"), opts)
 	}
 }

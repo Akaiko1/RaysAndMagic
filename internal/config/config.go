@@ -1704,8 +1704,9 @@ type ImpassableAuraConfig struct {
 
 type ColorsConfig struct {
 	Sky      [3]int `yaml:"sky"`
-	Ground   [3]int `yaml:"ground"`
 	ForestBg [3]int `yaml:"forest_bg"`
+	// RemovedGround rejects the retired flat ground colour.
+	RemovedGround *[3]int `yaml:"ground,omitempty"`
 }
 
 // SpriteConfig is the RETIRED graphics.sprite block. Both of its knobs were
@@ -2573,6 +2574,9 @@ func LoadConfig(filename string) (*Config, error) {
 	}
 	if config.Graphics.RemovedTreeStandeeLOD != nil {
 		return nil, fmt.Errorf("graphics.tree_standee_lod_tiles is removed - natural crosses retain both planes; use graphics.standee.crossed_standee_layers for interior budgets")
+	}
+	if config.Graphics.Colors.RemovedGround != nil {
+		return nil, fmt.Errorf("graphics.colors.ground is removed - the floor shader paints the ground; a map tints it with default_floor_color")
 	}
 	held := config.Graphics.RangedHeld
 	if !(held.ModelScale > 0 && held.ModelScale <= 1) {

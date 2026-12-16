@@ -438,11 +438,9 @@ func (gl *GameLoop) drawExplorationScene(screen *ebiten.Image) {
 		// Ebiten/Metal compile the shader pipeline before the first TB turn.
 		blur, blurPx = true, 0
 	}
-	var shader *ebiten.Shader
-	if blur && projection.distance == 0 {
-		shader, _ = g.ensureBlurShader() // shader failed to compile - no blur
-	}
-	if shader == nil && screen.Bounds().Size() == world {
+	// Panini projects its own frame; the blur pass is perspective only.
+	useBlur := blur && projection.distance == 0
+	if !useBlur && screen.Bounds().Size() == world {
 		gl.worldProjection = projection
 		gl.renderProjectedWorld(screen)
 		return
@@ -456,8 +454,8 @@ func (gl *GameLoop) drawExplorationScene(screen *ebiten.Image) {
 	scene.Clear()
 	gl.worldProjection = projection
 	gl.renderProjectedWorld(scene)
-	if shader != nil {
-		g.drawTurnBlur(screen, scene, shader, float32(blurPx))
+	if useBlur {
+		g.drawTurnBlur(screen, scene, float32(blurPx))
 		g.turnBlurWarm = true
 		return
 	}

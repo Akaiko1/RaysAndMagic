@@ -12,9 +12,6 @@ type rangedSunFlameRenderer struct {
 // the lava core. One tight quad shares the cached noise and remains behind the
 // depth-resolved basket. Uncharged shots draw only the core in the solid mesh.
 func (r *Renderer) drawRangedSunFlame(dst *ebiten.Image, x, y, scale, alpha float64) {
-	if r.ensureWeaponMaterialShaders() != nil {
-		return
-	}
 	f := &r.rangedSunFlame
 	if f.opts.Uniforms == nil {
 		f.opts.Uniforms = map[string]any{"Time": f.time[:]}
@@ -29,5 +26,5 @@ func (r *Renderer) drawRangedSunFlame(dst *ebiten.Image, x, y, scale, alpha floa
 			ColorR: 1, ColorG: 1, ColorB: 1, ColorA: float32(alpha),
 		}
 	}
-	dst.DrawTrianglesShader(f.vertices[:], weaponQuadIndices, r.rangedFlameShader, &f.opts)
+	dst.DrawTrianglesShader(f.vertices[:], weaponQuadIndices, shaderProgram("ranged_flame.kage"), &f.opts)
 }
