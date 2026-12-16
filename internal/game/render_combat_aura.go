@@ -3,16 +3,11 @@ package game
 import (
 	"math"
 	"slices"
+	"ugataima/internal/config"
 	"ugataima/internal/world"
 )
 
 const combatAuraRiseFraction = auraRiseFraction / 3
-
-var (
-	combatAuraBlue  = [3]int{130, 205, 255}
-	combatAuraGreen = [3]int{75, 225, 120}
-	combatAuraRed   = [3]int{255, 70, 65}
-)
 
 type combatAuraStyle uint8
 
@@ -21,6 +16,18 @@ const (
 	combatAuraMove
 	combatAuraAttack
 )
+
+// Each overlay class: its curtain material, color (also the settings legend
+// swatch) and strength.
+var combatAuraLooks = [...]struct {
+	material int
+	rgb      [3]int
+	alpha    float64
+}{
+	combatAuraGrid:   {config.GroundTeethGrid, [3]int{41, 145, 240}, .45},
+	combatAuraMove:   {config.GroundTeethMove, [3]int{0, 199, 82}, .5},
+	combatAuraAttack: {config.GroundTeethAttack, [3]int{240, 28, 24}, .5},
+}
 
 // Each grid edge has one owner even when two tiles or several ranges share it.
 // Red wins over green; other auroras reserve their edges before either.
@@ -80,19 +87,11 @@ func (r *Renderer) collectCombatAurora() {
 		return
 	}
 	r.reserveCombatAuraPriority(ts)
-	_, density, _ := r.auraEdgeParams()
 	for _, edge := range c.ordered {
 		if !r.combatAuraTileVisible(edge.x, edge.y, ts) {
 			continue
 		}
-		rgb, alpha := combatAuraBlue, .9
-		switch c.edges[edge] {
-		case combatAuraMove:
-			rgb, alpha = combatAuraGreen, 1
-		case combatAuraAttack:
-			rgb, alpha = combatAuraRed, 1
-		}
-		alpha *= 0.5
+		look := combatAuraLooks[c.edges[edge]]
 		x0, y0, x1, y1 := edge.points(ts)
 		c.cuts = append(c.cuts[:0], 0, 1)
 		for i := c.priority[edge]; i > 0; i = c.spans[i-1].next {
@@ -106,8 +105,9 @@ func (r *Renderer) collectCombatAurora() {
 				continue
 			}
 			strength := 1 - c.priorityStrength(edge, (a+b)*.5)
-			if curtain := r.collectAuraSegment(x0+(x1-x0)*a, y0+(y1-y0)*a, x0+(x1-x0)*b, y0+(y1-y0)*b, ts, combatAuraRiseFraction, density, alpha*strength, g.camera.ViewDist, rgb); curtain != nil {
+			if curtain := r.collectAuraSegment(x0+(x1-x0)*a, y0+(y1-y0)*a, x0+(x1-x0)*b, y0+(y1-y0)*b, ts, combatAuraRiseFraction, 0, look.alpha*strength, g.camera.ViewDist, look.rgb); curtain != nil {
 				curtain.coverageBlend = true
+				curtain.setGroundStyle(look.material)
 			}
 		}
 	}

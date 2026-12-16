@@ -697,11 +697,24 @@ func TestOverlayReferencesAndValidation(t *testing.T) {
 			}
 			d := isolatedZone()
 			i := d.addEffect(from, [4]int{3, 3, 3, 3}) // a floor tile beside a floor receiver
+			// Steel plates have no receiving end: a transfer drops them, the
+			// other kinds keep them, and undo brings them back.
+			steel := &config.GroundVisual{Style: "steel"}
+			if from != config.EffectTransfer {
+				d.state.Adventure.Effects[i].Visual = steel
+			}
+			d.checkpoint()
 			if err := d.changeKind(i, to); err != nil {
 				t.Fatalf("%s -> %s refused: %v", from, to, err)
 			}
 			if err := v.validateOverlay(d); err != nil {
 				t.Fatalf("%s -> %s does not save: %v", from, to, err)
+			}
+			if got, want := d.state.Adventure.Effects[i].Visual != nil, from != config.EffectTransfer && to != config.EffectTransfer; got != want {
+				t.Fatalf("%s -> %s kept visual %v, want %v", from, to, got, want)
+			}
+			if d.history(false); from != config.EffectTransfer && d.state.Adventure.Effects[i].Visual == nil {
+				t.Fatalf("%s -> %s: undo lost the visual", from, to)
 			}
 		}
 	}

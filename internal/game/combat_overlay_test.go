@@ -240,17 +240,29 @@ func TestCombatOverlayInformation(t *testing.T) {
 	}
 	g.bossFireTraps = []bossFireTrap{{TX: 5, TY: 8}}
 	g.traps = []PlacedTrap{{Key: "bear_trap", MapKey: currentMapKey(), TileX: 5, TileY: 8, Life: framesClock(100)}}
-	r.teleporterTiles = []teleporterTileFx{{tx: 5, ty: 8}}
 	sprites := r.collectPersistentDamageZoneEffects(nil)
 	sprites = r.collectBossFireTrapBorders(sprites)
+	r.collectWorldModels() // the trap model, as the frame collects it
+	if len(r.worldMesh.faces) == 0 {
+		t.Fatal("trap fixture drew no model")
+	}
 	r.collectTileCurtains(sprites)
 	for _, edge := range combatTileEdges(5, 8) {
-		if r.combatAura.edges[edge] == 0 {
+		if r.combatAura.edges[edge] == 0 || r.combatAura.priorityStrength(edge, .5) != 0 {
 			t.Fatal("non-aurora effect suppressed the combat grid")
 		}
 	}
 	g.persistentDamageZones, g.bossFireTraps, g.traps = nil, nil, nil
-	r.teleporterTiles, r.zoneVisuals = nil, nil
+	r.zoneVisuals = nil
+	// Teleporter runes are an aurora: they take the tactical edges over.
+	r.teleporterTiles = []teleporterTileFx{{tx: 5, ty: 8, color: [3]int{90, 160, 255}}}
+	collect()
+	for _, edge := range combatTileEdges(5, 8) {
+		if r.combatAura.priorityStrength(edge, .5) == 0 {
+			t.Fatal("teleporter runes left the combat grid on their edge")
+		}
+	}
+	r.teleporterTiles = nil
 	// Existing warnings must replace tactical edges, not blend with them.
 	m.Telegraph = monster.TelegraphState{Warning: roundClock(), Tiles: [][2]int{{5, 8}}}
 	collect()

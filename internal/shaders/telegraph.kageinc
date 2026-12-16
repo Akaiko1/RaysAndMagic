@@ -1,0 +1,20 @@
+// Material codes correspond to config.telegraphStyles.
+const (
+	fxFlameStrip   = 1
+	fxCinderClaws  = 2
+	fxHeatVents    = 3
+	fxFoamWave     = 4
+	fxFrostCoils   = 5
+	fxShieldPlates = 6
+	fxUndertow     = 7
+	fxJadeShoots   = 8
+	fxShardFan     = 9
+	fxStoneShock   = 10
+	fxWindRibbons  = 11
+	fxStormForks   = 12
+	fxChargedCore  = 13
+	fxSolarRays    = 14
+	fxRainRings    = 15
+	fxThornCage    = 16
+	fxMothSparks   = 17
+)

@@ -1,0 +1,180 @@
+//kage:unit pixels
+package main
+
+//include panini.kageinc
+//include field_math.kageinc
+//include telegraph.kageinc
+//include floor_projection.kageinc
+
+// One exact integer bitmask per row. The origin occupies bit warningReach
+// of row warningReach. Rows cover the full authored reach in both
+// directions, including holes.
+const warningReach = 8
+const warningDiameter = 17
+
+const (
+	castLane   = 0
+	castRadial = 1
+	castTarget = 2
+)
+
+var Rows [17]float // warningDiameter
+var Cast vec4      // origin in tiles, material, arrow mode
+var Color vec3
+
+func marked(q, origin vec2) bool {
+	b := floor(q) - floor(origin) + warningReach
+	if min(b.x, b.y) < 0. || max(b.x, b.y) >= warningDiameter {
+		return false
+	}
+	return fract(Rows[int(b.y)]/pow(2., b.x+1.)) >= .5
+}
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	px := paniniSourcePoint(raw.xy - imageDstOrigin())
+	_, rowDist, _, floorX, floorY := floorPosition(px)
+	fade := fieldFade(rowDist)
+	q := vec2(floorX, floorY) / TileSize
+	origin := Cast.xy
+	fx := Cast.z
+	shape := Cast.w
+	tint := Color
+	aa := clamp(.51*max(length(dfdx(q)), length(dfdy(q))), .001, .027)
+	if !marked(q, origin) {
+		return vec4(0.)
+	}
+	p := fract(q) - .5
+	delta := floor(q) + .5 - origin
+	depth := length(delta)
+	axis := delta / max(.001, depth)
+	t := Clock
+	beat := periodic(4.*t - depth*1.53)
+	r := length(p)
+	edge := max(abs(p.x), abs(p.y))
+	world := q - origin
+	dist := length(world)
+	x := dot(p, axis)
+	y := abs(dot(p, vec2(-axis.y, axis.x)))
+	u := x + depth
+	// Chevron tips lead away from the origin. Four short arrows close over a target.
+	k := x + .88*y - .053*sin(3.*t-1.8*depth)
+	cut := min(abs(k-.289), abs(k-.041))
+	S := max(cut-.045, y-.255)
+	if shape == castRadial {
+		S = max(abs(k-.159)-.056, y-.26)
+	}
+	if shape == castTarget {
+		wing := min(abs(p.x), abs(p.y))
+		k = edge - wing*.81
+		S = max(abs(k-.245+.034*sin(3.*t))-.043, wing-.16)
+	}
+	if depth < .1 {
+		S = abs(r-.246) - .024
+	}
+	// Elemental motion under the arrows.
+	wash := .09 + .17*beat + .28*soft((edge-.464)/.138)
+	line := .0
+	hot := .0
+	if fx == fxFlameStrip {
+		f := floorNoise(vec2(u*4.-sin(3.*t), y*11.+cos(3.*t)))
+		heat := f*.72 + .28*periodic(10.*u-6.*t+9.*f)
+		wash += smoothstep(.35, .8, heat) * .47
+		hot = soft((heat-.68)/.056) * .92
+	} else if fx == fxCinderClaws {
+		run := periodic(4.4*u - 7.*t)
+		line = strip(abs(y-.35)-.042, .012, aa) * (.24 + .74*run)
+		hot = strip(x+y*.96-.37, .035, aa) * smoothstep(.28, .33, y) * run
+	} else if fx == fxHeatVents {
+		h := knot(dist*1.38 - 4.*t/tau)
+		line = strip(h, .043, aa*1.4)
+		hot = .8 * soft(h/.09)
+		wash += .31 * soft(h/.19)
+	} else if fx == fxFoamWave {
+		w := knot(dist*.93 - 4.*t/tau + .081*sin(8.*world.y+2.*t))
+		wash += .47 * soft(w/.236)
+		line = .94 * strip(w, .032, aa)
+		hot = soft(w/.064) * floorNoise(world*17.)
+	} else if fx == fxFrostCoils {
+		z := vec2(cos(-t), sin(-t))
+		b := dot(world, z) / max(.001, dist)
+		coil := abs(cos(dist*6.4-4.*t) - b)
+		line = .71 * strip(coil, .077, aa*5.)
+		wash += .35 * soft(coil/.38)
+	} else if fx == fxShieldPlates {
+		ring := fract(t * 3. / tau)
+		line = strip(r-.451, .018, aa)
+		hot = pulse(ring) * strip(r-.476+.32*ring, .022, aa)
+		wash += .28 * soft((r-.43)/.15)
+	} else if fx == fxUndertow {
+		current := y - .344 - .051*cos(4.*u-5.*t)
+		line = strip(current, .016, aa)
+		wash += .4 * soft(current/.068)
+		hot = strip(y, .016, aa) * (.3 + .7*periodic(4.*u-6.*t))
+	} else if fx == fxJadeShoots || fx == fxThornCage {
+		h := min(abs(p.x), abs(p.y))
+		step1 := edge - h - .055 - .041*sin(17.*r-2.*t)
+		line = strip(step1, .018, aa) * smoothstep(.08, .26, r)
+		wash += .43 * soft(step1/.067)
+		if fx == fxThornCage {
+			line = max(line, strip(r-.412-.047*sin(23.*r+3.*t+sin(15.*h)), .021, aa))
+			hot = strip(h-.405, .019, aa)
+		} else {
+			hot = strip(abs(p.x)+abs(p.y)-.205, .019, aa)
+		}
+	} else if fx == fxShardFan {
+		h := abs(x+.22) + abs(y-.368)*2.43
+		line = strip(h-.194-.06*beat, .019, aa)
+		wash += .51 * strip(h, .19, aa)
+	} else if fx == fxStoneShock {
+		s := world * 3.4
+		fault := floorNoise(s) + .154*(floorNoise(4.*s)-.5) - .49
+		shock := .27 + .73*periodic(6.*dist-4.*t)
+		line = .87 * strip(fault, .021, aa*2.) * shock
+		wash += .34 * soft(fault/.09)
+	} else if fx == fxWindRibbons {
+		run := .5 + .5*sin(6.*u-9.*t)
+		w := y - .343 - .058*sin(4.2*u-3.*t)
+		line = strip(w, .012, aa) * (.37 + .62*run)
+		hot = strip(w-.062, .009, aa) * (1. - run)
+	} else if fx == fxStormForks {
+		z := y - .36 - .06*sin(14.*u+6.*sin(2.*t+4.*u)) - .033*sin(36.*u-6.*t)
+		line = strip(z, .015, aa)
+		hot = .65 * soft(z/.054) * beat
+	} else if fx == fxChargedCore {
+		z := r - .344 + .05*sin(p.x*31.+3.*t+sin(43.*p.y)) + .027*sin(47.*p.y-5.*t)
+		line = strip(z, .012, aa)
+		hot = soft(r/.09)*1.6 + .86*strip(r-.112-.021*sin(4.*t), .013, aa)
+		wash += .44 * soft(z/.079)
+	} else if fx == fxSolarRays {
+		z := dot(world, vec2(cos(t), sin(t))) / max(.001, dist)
+		z = 2.*z*z - 1.
+		z = 2.*z*z - 1.
+		z = 2.*z*z - 1.
+		wash += .43 * pow(clamp(z*z, 0., 1.), 5.)
+		line = strip(knot(dist-.32), .019, aa) * .67
+		hot = strip(1.-abs(z), .019, aa)
+	} else if fx == fxRainRings {
+		z := knot(r*3.6 - 5.*t/tau)
+		line = strip(z, .042, aa*3.6)
+		wash += .33 * soft(z/.181)
+		hot = soft(r / .075)
+	} else {
+		wing := abs(p.y) - .181 - .118*sin(p.x*7.-.4) - .038*cos(3.*t)
+		line = strip(wing, .016, aa) * strip(p.x, .363, aa)
+		hot = soft((abs(p.x) + abs(p.y)) / .089)
+		wash += .46 * soft(wing/.091)
+	}
+	shade := vec3(.076, .037, .069)
+	base := shade*.43 + tint*(.36*wash+.32*line) + mix(tint, vec3(1.), .53)*(.48*hot+.22*line)
+	base += tint * strip(edge-.479, .007, aa) * .42
+	ink := mix(vec3(1., .66, .07), vec3(1., .969, .695), .29+.71*beat)
+	if fx == fxShieldPlates {
+		ink = mix(tint, vec3(.89, 1., .97), .5+.5*beat)
+	}
+	base += .19 * soft(S/.058) * ink
+	outline := .9 * (1. - smoothstep(.016-aa, .016+aa, S))
+	base = mix(base, shade, outline)
+	body := 1. - smoothstep(-aa, aa, S)
+	// Premultiplied source-over retains the shaded floor under the ink.
+	return fade * vec4(min(vec3(1.), mix(base, ink, body)), 1.-.57*(1.-outline)*(1.-body))
+}

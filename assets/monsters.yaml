@@ -24,6 +24,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Burning Strip"
+        warning_visual: {style: flame_strip, color: [255, 88, 25]}
         kind: "strike"
         school: "fire"
         shape: "lane"
@@ -60,6 +61,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Cinder Charge"
+        warning_visual: {style: cinder_claws, color: [255, 138, 35]}
         kind: "charge"
         school: "fire"
         shape: "lane"
@@ -95,6 +97,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Heat Discharge"
+        warning_visual: {style: heat_vents, color: [255, 87, 47]}
         kind: "strike"
         school: "fire"
         shape: "burst"
@@ -158,6 +161,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Slowing Wave"
+        warning_visual: {style: foam_wave, color: [24, 188, 217]}
         kind: "slow"
         school: "water"
         shape: "cone"
@@ -193,6 +197,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Coiled Frost"
+        warning_visual: {style: frost_coils, color: [115, 219, 255]}
         kind: "slow"
         school: "water"
         shape: "burst"
@@ -229,6 +234,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Circulation Shield"
+        warning_visual: {style: shield_plates, color: [61, 236, 194]}
         kind: "shield"
         school: "water"
         shape: "target"
@@ -245,6 +251,7 @@ monsters:
     abilities:
       telegraph:
         name: "Undertow Lance"
+        warning_visual: {style: undertow, color: [45, 140, 255]}
         kind: "slow"
         school: "water"
         shape: "lane"
@@ -305,6 +312,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Anchor Roots"
+        warning_visual: {style: jade_shoots, color: [143, 219, 66]}
         kind: "root"
         school: "earth"
         shape: "target"
@@ -340,6 +348,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Shard Cone"
+        warning_visual: {style: shard_fan, color: [55, 231, 152]}
         kind: "strike"
         school: "earth"
         shape: "cone"
@@ -375,6 +384,7 @@ monsters:
       phase_shift: {range_tiles: 5, cooldown_seconds: 9}
       telegraph:
         name: "Ground Shock"
+        warning_visual: {style: stone_shock, color: [235, 151, 69]}
         kind: "strike"
         school: "earth"
         shape: "burst"
@@ -417,6 +427,7 @@ monsters:
     abilities:
       telegraph:
         name: "Pressure Front"
+        warning_visual: {style: wind_ribbons, color: [166, 237, 255]}
         kind: "push"
         school: "air"
         shape: "lane"
@@ -455,6 +466,7 @@ monsters:
     abilities:
       telegraph:
         name: "Storm Dive"
+        warning_visual: {style: storm_forks, color: [130, 154, 255]}
         kind: "charge"
         school: "air"
         shape: "lane"
@@ -489,6 +501,7 @@ monsters:
     abilities:
       telegraph:
         name: "Charged Core"
+        warning_visual: {style: charged_core, color: [180, 136, 255]}
         kind: "strike"
         school: "air"
         shape: "target"
@@ -564,6 +577,7 @@ monsters:
     abilities:
       telegraph:
         name: "Solar Burst"
+        warning_visual: {style: solar_rays, color: [255, 196, 52]}
         kind: "strike"
         school: "fire"
         shape: "burst"
@@ -595,6 +609,7 @@ monsters:
     abilities:
       telegraph:
         name: "Coldwater Spit"
+        warning_visual: {style: rain_rings, color: [54, 186, 255]}
         kind: "slow"
         school: "water"
         shape: "target"
@@ -625,6 +640,7 @@ monsters:
     abilities:
       telegraph:
         name: "Binding Roots"
+        warning_visual: {style: thorn_cage, color: [210, 181, 88]}
         kind: "root"
         school: "earth"
         shape: "target"
@@ -642,6 +658,7 @@ monsters:
     abilities:
       telegraph:
         name: "Receding Spark"
+        warning_visual: {style: moth_sparks, color: [224, 121, 255]}
         kind: "retreat"
         school: "air"
         shape: "target"

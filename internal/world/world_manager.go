@@ -77,11 +77,11 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 	}
 
 	if err := mapConfigs.ValidateElementalSchools(wm.config != nil && wm.config.MonsterCombat.ElementalAttack.Chance > 0); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", filename, err)
 	}
 
 	if err := mapConfigs.ValidateAdventures(); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", filename, err)
 	}
 
 	if err := mapConfigs.ValidateWallTorches(); err != nil {

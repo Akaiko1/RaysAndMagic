@@ -26,7 +26,6 @@ import (
 // separate from GPU preparation makes the coverage testable without a Draw
 // frame and keeps the prewarmer independent of camera position.
 type mapRenderPrewarmPlan struct {
-	tileTypes          []world.TileType3D
 	tileSprites        []string
 	wallSprites        []string
 	treeSprites        []string
@@ -892,10 +891,6 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 		addContainerSprite(name, math.Inf(1))
 	}
 
-	for tileType := range tileTypes {
-		plan.tileTypes = append(plan.tileTypes, tileType)
-	}
-	sort.Slice(plan.tileTypes, func(i, j int) bool { return plan.tileTypes[i] < plan.tileTypes[j] })
 	plan.tileSprites = sortedStringSet(tileSprites)
 	plan.wallSprites = sortedStringSet(wallSprites)
 	plan.treeSprites = sortedStringSet(treeSprites)
@@ -1038,30 +1033,6 @@ func (p *mapRenderPrewarmer) processedSprite(resource processedSpriteKey) *ebite
 		p.task.cpuImages[processed] = processedCPU
 	}
 	return processed
-}
-
-func (p *mapRenderPrewarmer) auraTileColor(tileType world.TileType3D) bool {
-	if _, cached := p.renderer.auraTileColorCache[tileType]; cached || world.GlobalTileManager == nil {
-		return true
-	}
-	sprite := p.sprite(world.GlobalTileManager.GetSprite(tileType))
-	if !p.ensureCPUImage(sprite) {
-		return false
-	}
-	cpu := p.cpuImage(sprite)
-	if cpu == nil {
-		p.renderer.auraTileColor(tileType)
-		return true
-	}
-	if p.renderer.auraTileColorCache == nil {
-		p.renderer.auraTileColorCache = make(map[world.TileType3D][3]int)
-	}
-	if rgb, ok := computeAuraTileColorFromPixels(cpu); ok {
-		p.renderer.auraTileColorCache[tileType] = rgb
-	} else {
-		p.renderer.auraTileColorCache[tileType] = [3]int{-1, -1, -1}
-	}
-	return true
 }
 
 func (p *mapRenderPrewarmer) animationFrames(name, animationType string) []*ebiten.Image {
@@ -2332,11 +2303,6 @@ func (task *mapRenderPrewarmTask) takeReadyPlan() mapRenderPrewarmPlan {
 		npcSprites:         takeReadyRenderConsumers(&remaining.npcSprites, pending, func(s mapNPCPrewarmResource) string { return s.name }),
 		monsterSprites:     takeReadyRenderConsumers(&remaining.monsterSprites, pending, func(s mapMonsterPrewarmResource) string { return s.spriteName }),
 	}
-	// Aura color sampling can depend on several variants of a tile's sprite.
-	// Keep that small shared tail behind the complete source inventory.
-	if task.spritesDone {
-		plan.tileTypes, remaining.tileTypes = remaining.tileTypes, nil
-	}
 	return plan
 }
 
@@ -2466,14 +2432,6 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 			return true
 		})
 	}
-	if tm := world.GlobalTileManager; tm != nil {
-		for _, tileType := range plan.tileTypes {
-			tileType := tileType
-			if tileShowsImpassableAura(tm.GetTileData(tileType)) {
-				appendTimedStep(func(time.Time) bool { return p.auraTileColor(tileType) })
-			}
-		}
-	}
 	for _, resource := range orderedByStreamPriority(plan.npcSprites, task.priorities,
 		func(resource mapNPCPrewarmResource) string { return resource.name }) {
 		resource := resource
@@ -2547,7 +2505,11 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 	_, _ = r.ensureFloorShader()
 	_ = r.ensureHoverHaloShader()
 	_ = r.ensureGoldSpriteShader()
-	_, _ = r.ensureAuraCurtainShader()
+	for _, p := range []fieldProgram{classicCurtain, materialCurtain, warningCurtain} {
+		r.curtainShader(p)
+	}
+	r.groundSurfaceShader()
+	r.telegraphFloorShader()
 	_ = r.ensureWeaponMaterialShaders()
 	_, _ = statusGlyphProgram()
 	_ = r.ensureWorldMaterial()

@@ -53,16 +53,17 @@ func KindNames[K ~string](kinds []K) []string {
 var EffectKinds = []EffectKind{EffectTrap, EffectOccupation, EffectTransfer, EffectLane}
 
 type EnvironmentEffect struct {
-	RequiresControl string     `yaml:"requires_control,omitempty"`
-	TriggerLane     string     `yaml:"trigger_lane,omitempty"`
-	ID              string     `yaml:"id"`
-	Kind            EffectKind `yaml:"kind"`
-	Name            string     `yaml:"name"`
-	Rect            [4]int     `yaml:"rect"` // inclusive x0,y0,x1,y1
-	School          string     `yaml:"school,omitempty"`
-	SecondarySchool string     `yaml:"secondary_school,omitempty"`
-	Damage          int        `yaml:"damage,omitempty"`
-	SustainDamage   int        `yaml:"sustain_damage,omitempty"`
+	Visual          *GroundVisual `yaml:"visual,omitempty"`
+	RequiresControl string        `yaml:"requires_control,omitempty"`
+	TriggerLane     string        `yaml:"trigger_lane,omitempty"`
+	ID              string        `yaml:"id"`
+	Kind            EffectKind    `yaml:"kind"`
+	Name            string        `yaml:"name"`
+	Rect            [4]int        `yaml:"rect"` // inclusive x0,y0,x1,y1
+	School          string        `yaml:"school,omitempty"`
+	SecondarySchool string        `yaml:"secondary_school,omitempty"`
+	Damage          int           `yaml:"damage,omitempty"`
+	SustainDamage   int           `yaml:"sustain_damage,omitempty"`
 	// DamagePercent and SustainPercent author the damage as a percent of the
 	// map boss's attack at the visit's level, so it grows with the chamber;
 	// each replaces its flat counterpart.
@@ -293,6 +294,9 @@ func (c *MapConfigs) ValidateAdventures() error {
 				return fail("invalid or duplicate effect " + e.ID)
 			}
 			ids[e.ID] = true
+			if err := e.Visual.validate(e.Kind); err != nil {
+				return fail(fmt.Sprintf("effect %q: %v", e.ID, err))
+			}
 			if !slices.Contains(EffectKinds, e.Kind) {
 				return fail("unknown effect kind " + string(e.Kind))
 			}

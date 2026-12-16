@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"ugataima/internal/config"
+)
 
 const (
 	sealedAuraRadiusTiles = 13.0
@@ -46,8 +49,11 @@ func (r *Renderer) collectSealedBossAuroras() {
 		for k := 1; k <= sealedAuraSegments; k++ {
 			angle := 2 * math.Pi * float64(k) / sealedAuraSegments
 			x1, y1 := m.X+math.Cos(angle)*ring, m.Y+math.Sin(angle)*ring
-			r.collectAuraSegmentUV(x0, y0, x1, y1, u0, angle, ts, sealedAuraRiseFrac, -rays,
+			edge := r.collectAuraSegmentUV(x0, y0, x1, y1, u0, angle, ts, sealedAuraRiseFrac, -rays,
 				sealedAuraBaseAlpha, maxDepth, auraColor)
+			if m.BossDormant {
+				edge.setGroundStyle(config.GroundSeals)
+			}
 			x0, y0, u0 = x1, y1, angle
 		}
 	}

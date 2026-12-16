@@ -863,6 +863,10 @@ graphics:
       color: [96, 168, 255]
       width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
       strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
+    # Moisture on a valve wheel nobody has turned yet (steam_when_visited NPCs).
+    valve_condensation:
+      width_px: 10     # reach from the outline in a 720-row view (1-10); scales with the view height
+      strength: 1.0    # 0-1; 0 hides it
 
   # Shared visual-size classes in tile units (1.0 == a 1-tile wall).
   # Actors use frame height. Props and landmarks use visible alpha height, so
@@ -900,14 +904,17 @@ graphics:
     width_px: 5      # glow reach from the outline in a 720-row view (1-8); scales with the view height
     strength: 1.0    # opacity at the outline, 0-1; 0 hides the halo
 
-  # Low aurora curtains along the walkable-facing edges of tiles authored with
-  # impassable_aura. Tint follows the tile's sprite or floor colour. Telegraphed
-  # attacks and other tile markers share this effect with their own colours.
+  # Loose-stone curtains along the walkable-facing edges of blocking tiles
+  # authored with impassable_aura. radius_tiles also bounds every ground field
+  # and telegraph except teleporter runes, which keep their own range.
+  # Unstyled traps, fields and telegraphs draw the classic curtain with
+  # fold_density and alpha; styled ground sets its own strength.
+  # A value of 0 or no value uses radius 7, folds 2, alpha 0.5.
   impassable_aura:
     enabled: true
     radius_tiles: 7        # only tiles within this many tiles of the player
-    fold_density: 7.75 # broad animated folds per tile edge (2..8)
-    alpha: 0.5             # base glow strength (0..1)
+    fold_density: 7.75     # classic curtain folds per tile edge (2..8); also a warded boss ring's rays per ring tile
+    alpha: 0.5             # loose stone and classic curtain strength (0..1]
 
   # Load-time color key: stray magenta left by imperfect sprite background
   # removal becomes transparent when sprites load (modes and lists below).

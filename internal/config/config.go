@@ -1689,14 +1689,17 @@ type ColorKeyConfig struct {
 	FullDespill []string `yaml:"full_despill,omitempty"`
 }
 
-// ImpassableAuraConfig tunes the aurora curtains along authored impassable
-// tile boundaries, shared by telegraphs and other ground markers. Zero/absent
-// numeric fields use in-code defaults; Enabled defaults off unless configured.
+// ImpassableAuraConfig tunes the loose-stone curtains along authored
+// impassable tile boundaries. Its radius also bounds every ground field and
+// telegraph except teleporter runes; its folds and alpha drive the classic
+// curtain of unstyled ground, and its folds the ray count of a warded boss's
+// ring. Zero/absent numeric fields use in-code defaults (radius 7, folds 2,
+// alpha 0.5); Enabled defaults off.
 type ImpassableAuraConfig struct {
 	Enabled     bool    `yaml:"enabled"`
 	RadiusTiles int     `yaml:"radius_tiles"` // scan radius around the camera, in tiles
-	FoldDensity float64 `yaml:"fold_density"` // broad animated folds per tile edge (2..8)
-	Alpha       float64 `yaml:"alpha"`        // base glow alpha (0..1)
+	FoldDensity float64 `yaml:"fold_density"` // classic curtain folds per tile edge (2..8); warded boss ring rays per ring tile
+	Alpha       float64 `yaml:"alpha"`        // loose stone and classic curtain strength (0..1]
 }
 
 type ColorsConfig struct {
@@ -1764,18 +1767,38 @@ func (c HoverHaloConfig) Validate(path string) error {
 			return fmt.Errorf("%s.color: %v is not RGB in 0-255", path, c.Color)
 		}
 	}
-	if !(c.WidthPx >= 1 && c.WidthPx <= HoverHaloMaxWidthPx) {
-		return fmt.Errorf("%s.width_px: %v is outside 1-%d", path, c.WidthPx, HoverHaloMaxWidthPx)
+	return validateGlow(path, c.WidthPx, HoverHaloMaxWidthPx, c.Strength)
+}
+
+func validateGlow(path string, widthPx float64, maxWidthPx int, strength float64) error {
+	if !(widthPx >= 1 && widthPx <= float64(maxWidthPx)) {
+		return fmt.Errorf("%s.width_px: %v is outside 1-%d", path, widthPx, maxWidthPx)
 	}
-	if !(c.Strength >= 0 && c.Strength <= 1) {
-		return fmt.Errorf("%s.strength: %v is outside 0-1", path, c.Strength)
+	if !(strength >= 0 && strength <= 1) {
+		return fmt.Errorf("%s.strength: %v is outside 0-1", path, strength)
 	}
 	return nil
 }
 
+// ValveCondensationConfig is the moisture on a valve wheel nobody has turned
+// yet. It reuses the hover halo's blur with its own palette.
+type ValveCondensationConfig struct {
+	WidthPx  float64 `yaml:"width_px"` // reach from the outline in a 720-row view
+	Strength float64 `yaml:"strength"` // 0 hides it
+}
+
+// ValveCondensationMaxWidthPx lets diffuse moisture run wider than a hover
+// rim: its blur taps may sit coarser before the droplets show it.
+const ValveCondensationMaxWidthPx = 10
+
+func (c ValveCondensationConfig) Validate(path string) error {
+	return validateGlow(path, c.WidthPx, ValveCondensationMaxWidthPx, c.Strength)
+}
+
 type NPCRenderConfig struct {
-	MinSpriteSize int             `yaml:"min_sprite_size"`
-	HoverHalo     HoverHaloConfig `yaml:"hover_halo"`
+	MinSpriteSize     int                     `yaml:"min_sprite_size"`
+	HoverHalo         HoverHaloConfig         `yaml:"hover_halo"`
+	ValveCondensation ValveCondensationConfig `yaml:"valve_condensation"`
 }
 
 type ProjectileRenderConfig struct {
@@ -1885,6 +1908,7 @@ type TileData struct {
 	RenderType       string   `yaml:"render_type"`
 	ProceduralEffect string   `yaml:"procedural_effect,omitempty"`
 	FloorColor       [3]int   `yaml:"floor_color"`
+	MarkerOpacity    *float64 `yaml:"marker_opacity,omitempty"` // Spawn compass and rim, 0..1.
 	FloorNearColor   [3]int   `yaml:"floor_near_color"`
 	// FloorTextureGroup selects which named group from the current biome's
 	// floor_texture_groups (see BiomeConfig) supplies the floor texture for
@@ -1934,10 +1958,9 @@ type TileData struct {
 	// panel standing out from the wall beside the tile, or with walls on both
 	// axes or neither, lengthwise or crosswise by the world's layout seed.
 	LinkedPanels bool `yaml:"linked_panels,omitempty"`
-	// ImpassableAura forces the rising "impassable" bubble glow on a FLOOR tile
-	// (render_type floor) that blocks movement but reads like walkable
-	// ground - e.g. a chasm pit. Wall/billboard blockers get the aura
-	// automatically; ordinary impassable floors (water) leave this false.
+	// ImpassableAura opts a blocking tile into the loose-stone curtain along
+	// its walkable-facing edges (graphics.impassable_aura), e.g. a chasm pit
+	// that reads like walkable ground. A blocker without it shows none.
 	ImpassableAura      bool                   `yaml:"impassable_aura,omitempty"`
 	Light               *TileLightConfig       `yaml:"light,omitempty"`
 	NightMotes          *TileNightMoteConfig   `yaml:"night_motes,omitempty"`
@@ -2658,6 +2681,9 @@ func LoadConfig(filename string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := config.Graphics.NPC.HoverHalo.Validate("graphics.npc.hover_halo"); err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := config.Graphics.NPC.ValveCondensation.Validate("graphics.npc.valve_condensation"); err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := config.Graphics.ContainerHoverHalo.Validate("graphics.container_hover_halo"); err != nil {

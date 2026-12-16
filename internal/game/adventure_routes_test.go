@@ -222,3 +222,76 @@ func TestAnnouncedTransferReleasesStandingParty(t *testing.T) {
 		})
 	}
 }
+
+// What the floor shows of an effect follows the game's own gates: a disabled
+// effect hides whatever its clocks hold, a warning shows before it acts.
+func TestEnvironmentEffectShown(t *testing.T) {
+	g, wm, _ := travelFixture(t)
+	tps := g.config.GetTPS()
+	gate := func(e config.EnvironmentEffect) config.EnvironmentEffect {
+		e.BossBelowPercent, e.WarningSeconds, e.WarningRounds = 50, 1.2, 1
+		return e
+	}
+	a := &config.AdventureConfig{
+		Effects: []config.EnvironmentEffect{
+			{ID: "lane", Kind: "lane", Rect: [4]int{6, 6, 8, 6}, WarningSeconds: 1.2, WarningRounds: 1, DurationSeconds: 6},
+			{ID: "jet", Kind: "transfer", Rect: [4]int{6, 7, 6, 7}, Destination: [2]int{8, 7}, TriggerLane: "lane"},
+			gate(config.EnvironmentEffect{ID: "gjet", Kind: "transfer", Rect: [4]int{6, 8, 6, 8}, Destination: [2]int{8, 8}, TriggerLane: "lane"}),
+			gate(config.EnvironmentEffect{ID: "vent", Kind: "occupation", Rect: [4]int{2, 2, 2, 2}}),
+			{ID: "plate", Kind: "trap", Rect: [4]int{3, 3, 3, 3}},
+		},
+		Controls: []config.EnvironmentControl{{ID: "valve", Disable: []string{"vent"}}},
+		Boss:     &config.AdventureBoss{Monster: "boss"},
+	}
+	wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
+	boss := &monster.Monster3D{Key: "boss", HomeMap: "forest", HitPoints: 40, MaxHitPoints: 100}
+	g.world.Monsters = append(g.world.Monsters, boss)
+	warning := func() status.DualClock { return status.PairClock(1.2, 1, tps, 1) }
+	field := func() status.DualClock { var c status.DualClock; c.Arm(6, tps); return c }
+	for _, tc := range []struct {
+		name           string
+		effect         string
+		hp             int
+		set            func(v *AdventureVisit)
+		shown, warning bool
+	}{
+		{"idle lane", "lane", 40, func(*AdventureVisit) {}, false, false},
+		{"lane warning", "lane", 40, func(v *AdventureVisit) { v.effectState("lane").Warning = warning() }, true, true},
+		{"lane field", "lane", 40, func(v *AdventureVisit) { v.effectState("lane").Remaining = field() }, true, false},
+		{"transfer behind an idle lane", "jet", 40, func(*AdventureVisit) {}, false, false},
+		{"transfer under its lane's warning", "jet", 40, func(v *AdventureVisit) { v.effectState("lane").Warning = warning() }, true, true},
+		{"transfer in its lane's field", "jet", 40, func(v *AdventureVisit) { v.effectState("lane").Remaining = field() }, true, false},
+		{"HP gate above the threshold", "vent", 80, func(*AdventureVisit) {}, false, false},
+		{"HP gate charging", "vent", 40, func(v *AdventureVisit) { s := v.effectState("vent"); s.Activated, s.Warning = true, warning() }, true, true},
+		{"HP gate armed", "vent", 40, func(v *AdventureVisit) { v.effectState("vent").Activated = true }, true, false},
+		{"HP gate not yet charged", "vent", 40, func(*AdventureVisit) {}, false, false},
+		{"switch stops a charging gate", "vent", 40, func(v *AdventureVisit) {
+			s := v.effectState("vent")
+			s.Activated, s.Warning = true, warning()
+			v.Controls["valve"] = true
+		}, false, false},
+		{"plate", "plate", 40, func(*AdventureVisit) {}, true, false},
+		{"sprung plate", "plate", 40, func(v *AdventureVisit) { v.effectState("plate").Triggered = true }, false, false},
+		{"gated transfer charging in its lane's field", "gjet", 40, func(v *AdventureVisit) {
+			s := v.effectState("gjet")
+			s.Activated, s.Warning = true, warning()
+			v.effectState("lane").Remaining = field()
+		}, true, true},
+		{"gated transfer whose warning outlasts its lane", "gjet", 40, func(v *AdventureVisit) {
+			s := v.effectState("gjet")
+			s.Activated, s.Warning = true, warning()
+		}, false, false},
+		{"lane warning before the gate charged", "gjet", 40, func(v *AdventureVisit) { v.effectState("lane").Warning = warning() }, false, false},
+	} {
+		g.adventure.Visits = nil
+		v := g.adventureVisit("forest")
+		if v.Controls == nil {
+			v.Controls = map[string]bool{}
+		}
+		boss.HitPoints = tc.hp
+		tc.set(v)
+		if shown, warn := g.effectShown(a, v, *a.Effect(tc.effect)); shown != tc.shown || warn != tc.warning {
+			t.Errorf("%s: shown %v warning %v, want %v %v", tc.name, shown, warn, tc.shown, tc.warning)
+		}
+	}
+}

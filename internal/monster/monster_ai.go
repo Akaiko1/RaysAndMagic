@@ -469,7 +469,7 @@ func (m *Monster3D) EndPlayerEngagement() {
 	m.Retaliation = RetaliationState{}
 	m.BandHitPending = false
 	m.AIFoe = nil
-	m.Telegraph = TelegraphState{Cooldown: m.Telegraph.Cooldown}
+	m.Telegraph.Cancel()
 	m.State = StateIdle
 	m.StateTimer = 0
 	m.AttackCount = 0

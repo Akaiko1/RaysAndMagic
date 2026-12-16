@@ -338,6 +338,9 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 					entry.LootGuardTargetTileX, entry.LootGuardTargetTileY =
 						wm.LocalizeTile(key, entry.LootGuardTargetTileX, entry.LootGuardTargetTileY)
 				}
+				entry.Telegraph = entry.Telegraph.MapTiles(func(x, y int) (int, int) {
+					return wm.LocalizeTile(key, x, y)
+				})
 				mapMonsters[key] = append(mapMonsters[key], entry)
 			}
 			if regionMonsters, ok := mapMonsters[wm.CurrentMapKey]; ok && g.openWorldActive() {
@@ -513,6 +516,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		CalendarMonth:               g.calendarMonth,
 		RespawnDayVersion:           respawnDaySaveVersion,
 		StackLayoutVersion:          stackLayoutSaveVersion,
+		TelegraphTileVersion:        telegraphTileSaveVersion,
 		ArenaTierFoughtDay:          g.arenaTierFoughtDay,
 		ArenaRunID:                  g.playthroughID,
 		TotalGoldEarned:             g.totalGoldEarned,

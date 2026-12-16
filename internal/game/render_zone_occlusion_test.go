@@ -9,6 +9,7 @@ import (
 	"os"
 	"testing"
 
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 
@@ -17,6 +18,7 @@ import (
 
 // Exercise the production collector, painter sort and GPU draw. A column-depth
 // approximation cannot satisfy both opaque coverage and transparent openings.
+// A styled field paints its own tiles in the floor pass, never a hole in them.
 func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires the live Ebitengine test loop")
@@ -40,9 +42,16 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 		if panini {
 			g.camera.Y += 24
 		}
-		for _, effectKind := range []string{"firewall", "trap-flames", "thief-trap", "telegraph-warning", "telegraph-active", "impassable", "spawn"} {
+		for _, effectKind := range []string{"firewall", "trap-flames", "thief-trap", "telegraph-warning", "telegraph-styled", "telegraph-active", "impassable", "spawn"} {
 			for _, key := range []string{"fern_patch", "tree"} {
 				t.Run(fmt.Sprintf("panini=%v/%s/%s", panini, effectKind, key), func(t *testing.T) {
+					// The low telegraph sits entirely behind the trunk at the
+					// centerline. Show both trunk and openings in either projection.
+					if key == "tree" && (effectKind == "telegraph-warning" || effectKind == "telegraph-styled" || effectKind == "telegraph-active") {
+						previous := g.camera.Y
+						defer func() { g.camera.Y = previous }()
+						g.camera.Y = p.homeY + 48
+					}
 					tile, ok := world.GlobalTileManager.GetTileTypeFromKey(key)
 					if !ok {
 						t.Fatal("missing scenery fixture")
@@ -72,7 +81,8 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 							activeWorldRaster = &g.gameLoop.paniniRaster
 						}
 						wallDepth := math.Inf(1)
-						render := func(scenery bool, depth int) []byte {
+						render := func(scenery bool, depth int, floor bool) []byte {
+							r.groundFX.prepared = false // each render is its own scene
 							r.transparentSpritesCache, r.treeTilesCache, r.treeHits = nil, nil, nil
 							if scenery {
 								if key == "tree" {
@@ -100,9 +110,16 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 									g.bossFireTraps = []bossFireTrap{{TX: tx, TY: ty}}
 								case "thief-trap":
 									g.traps = []PlacedTrap{{Key: "stasis_trap", MapKey: fxStageMapKey, TileX: tx, TileY: ty}}
-								case "telegraph-warning", "telegraph-active":
+								case "telegraph-warning", "telegraph-styled", "telegraph-active":
 									m := &monster.Monster3D{HitPoints: 1, Telegraph: monster.TelegraphState{Tiles: [][2]int{{tx, ty}}}}
-									if effectKind == "telegraph-warning" {
+									if floor { // a hole at (tx, ty+1), inside the footprint's floor quad
+										m.Telegraph.Tiles = append(m.Telegraph.Tiles, [2]int{tx, ty + 2})
+									}
+									if effectKind == "telegraph-styled" {
+										m.Telegraph.Origin = [2]int{tx - 1, ty}
+										m.Abilities.Telegraph = &monster.TelegraphedAttack{WarningVisual: &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}}
+									}
+									if effectKind != "telegraph-active" {
 										m.Telegraph.Warning = roundClock()
 									} else {
 										m.Telegraph.Remaining = roundClock()
@@ -120,19 +137,44 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 								g.actorDepthBuffer[x] = math.Inf(1)
 							}
 							dst.Clear()
-							r.drawAllSpritesSorted(dst)
+							if floor {
+								r.drawSimpleFloorCeiling(dst)
+							} else {
+								r.drawAllSpritesSorted(dst)
+							}
 							pixels := make([]byte, 4*g.worldWidth()*g.worldHeight())
 							dst.ReadPixels(pixels)
 							return pixels
 						}
-						base := render(true, 0)
-						fire := render(false, 5)
-						behind := render(true, 5)
-						front := render(true, 2)
+						base := render(true, 0, false)
+						fire := render(false, 5, false)
+						if effectKind == "telegraph-styled" || effectKind == "spawn" {
+							plain, ground := render(false, 0, true), render(false, 5, true)
+							changed := func(tx, ty int) bool {
+								sx, depth, ok := g.renderHelper.projectToScreenXF((float64(tx)+.5)*64, (float64(ty)+.5)*64)
+								x, y := worldProjectionOf(dst).presentedPoint(sx, g.renderHelper.calculateFloorScreenYF(depth))
+								i := (int(y)*g.worldWidth() + int(x)) * 4
+								return ok && !bytes.Equal(plain[i:i+4], ground[i:i+4])
+							}
+							if !changed(8, 8) {
+								t.Error("the marked tile lacks its floor layer")
+							}
+							if effectKind == "telegraph-styled" && (!changed(8, 10) || changed(8, 9)) {
+								t.Errorf("footprint with a hole: far cell changed=%v, hole changed=%v", changed(8, 10), changed(8, 9))
+							}
+						}
+						behind := render(true, 5, false)
+						front := render(true, 2, false)
 						wallDepth = 64
-						behindWall := render(false, 5)
+						behindWall := render(false, 5, false)
 						if !bytes.Equal(behindWall, make([]byte, len(behindWall))) {
 							t.Error("field drew through a nearer wall")
+						}
+						// Additive glow contributes color times alpha but alpha squared
+						// to the clear target. A faint visible marker can round to zero
+						// in the alpha channel alone.
+						visible := func(p []byte, i int) bool {
+							return max(p[i], p[i+1], p[i+2], p[i+3]) > 2
 						}
 						opaque, covered, leaks, frontChanges, openings := 0, 0, 0, 0, 0
 						loX, hiX, loY, hiY := g.worldWidth(), 0, g.worldHeight(), 0
@@ -144,7 +186,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 								loY = min(loY, y)
 								hiY = max(hiY, y)
 								opaque++
-								if fire[i+3] > 2 {
+								if visible(fire, i) {
 									covered++
 									// Alpha can round to 255 while retaining a sub-byte
 									// background contribution in the GPU blend.
@@ -165,7 +207,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 						for y := loY; y <= hiY; y++ {
 							for x := loX; x <= hiX; x++ {
 								i := (y*g.worldWidth() + x) * 4
-								if base[i+3] == 0 && fire[i+3] > 2 && behind[i+3] > 2 {
+								if base[i+3] == 0 && visible(fire, i) && visible(behind, i) {
 									openings++
 								}
 							}

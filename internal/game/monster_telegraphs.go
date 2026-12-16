@@ -237,8 +237,7 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 		s.Released = false
 		s.Cooldown.Tick(turn)
 		if !g.telegraphAllowed(m) {
-			s.Warning, s.Remaining = status.DualClock{}, status.DualClock{}
-			s.Tiles = nil
+			s.Cancel()
 			continue
 		}
 		if !s.Warning.Active() {
@@ -439,16 +438,23 @@ func (r *Renderer) collectMonsterTelegraphs() {
 	}
 	alpha, density, radius := r.auraEdgeParams()
 	ts := float64(g.config.GetTileSize())
-	for _, m := range g.world.Monsters {
-		if m == nil || !m.IsAlive() || (!m.Telegraph.Warning.Active() && !m.Telegraph.Remaining.Active()) {
+	for i := range r.telegraphFX.warnings {
+		w := &r.telegraphFX.warnings[i]
+		if w.material != 0 {
+			r.collectWarningEdges(w, ts, float64(radius)*ts)
 			continue
 		}
+		m := w.actor
 		rgb := [3]int{255, 235, 90}
 		if !m.Telegraph.Warning.Active() {
 			rgb = [3]int{255, 90, 30}
 		}
 		for _, tile := range m.Telegraph.Tiles {
-			r.collectAuraTileEdges(tile[0], tile[1], ts, density, alpha, float64(radius)*ts, rgb)
+			for _, d := range auraCardinalDirections {
+				if !fieldEdgeSkipped(d, w.mask.has(&m.Telegraph, tile[0]+d[0], tile[1]+d[1]), true) {
+					r.collectAuraEdge(tile[0], tile[1], d, ts, auraRiseFraction, density, alpha, float64(radius)*ts, rgb)
+				}
+			}
 		}
 	}
 }

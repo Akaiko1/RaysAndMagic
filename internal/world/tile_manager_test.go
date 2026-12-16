@@ -119,6 +119,30 @@ func TestTileManager(t *testing.T) {
 	}
 }
 
+func TestSpawnMarkerValidation(t *testing.T) {
+	for _, tc := range []struct {
+		key, extra, wantErr string
+	}{
+		{"spawn", "marker_opacity: 0", ""},
+		{"spawn", "marker_opacity: 1", ""},
+		{"spawn", "", "marker_opacity"},
+		{"spawn", "marker_opacity: -0.1", "marker_opacity"},
+		{"spawn", "marker_opacity: 1.1", "marker_opacity"},
+		{"spawn", "marker_opacity: .nan", "marker_opacity"},
+		{"other", "marker_opacity: 0.5", "marker_opacity"},
+	} {
+		input := "tiles:\n  " + tc.key + ":\n    type: marker\n    render_type: floor\n    walkable: true\n    letter: '+'\n    floor_color: [42, 170, 90]\n    " + tc.extra + "\n"
+		path := t.TempDir() + "/tiles.yaml"
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		err := NewTileManager(testTileSizeClasses()).LoadTileConfig(path)
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("%q: got %v, want %q", input, err, tc.wantErr)
+		}
+	}
+}
+
 func TestTileManagerRejectsFlyOverOnWall(t *testing.T) {
 	tm := NewTileManager(map[string]float64{"full_tile": 1, "tree": 2})
 	tm.tileData = map[string]*config.TileData{

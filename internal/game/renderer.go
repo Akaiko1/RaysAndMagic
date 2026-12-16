@@ -137,6 +137,8 @@ type Renderer struct {
 	standeeMipCache        map[standeeMipKey]*mipChain
 	crystalShimmerShader   *ebiten.Shader
 	auraCurtainShader      *ebiten.Shader
+	telegraphFX            telegraphRenderer
+	groundFX               groundRenderer
 	castOverlay            castOverlayRenderer
 	auraCurtainWarmed      bool
 	auraCurtainCoverage    bool
@@ -212,7 +214,7 @@ type Renderer struct {
 	wallTorchModels wallTorchModelSet
 	// teleporterTiles caches every teleporter tile on the current map (+ its glow
 	// colour), collected during precomputeFloorColorCache's per-map tile scan so
-	// drawTeleporterTileFx doesn't rescan the world each frame.
+	// prepareGroundFields does not rescan the world each frame.
 	teleporterTiles []teleporterTileFx
 	// Eased facing of scenery tokens (they slowly turn toward the camera),
 	// keyed by tile - environment sprites have no entity struct to carry it.
@@ -322,9 +324,6 @@ type Renderer struct {
 	// Scenery props drawn this frame, for paintMonstersOverSceneryProps.
 	sceneryPropFronts []sceneryPropFront
 	zoneVisuals       []zoneVisual
-	// Cached average texture colour per tile type, used to tint the impassable
-	// aura curtains to match the rock/cliff sprite they rise from. Computed lazily.
-	auraTileColorCache map[world.TileType3D][3]int
 	// Reused draw options for glow quads (bubbles, projectile/arrow/slash glows).
 	// Thousands of glow draws per frame would otherwise allocate one options
 	// struct each; reset-and-reuse keeps the hot path allocation-free. Safe
@@ -1498,9 +1497,6 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 		r.statSpritesMs = float64(time.Since(ts).Microseconds()) / 1000.0
 		r.drawNightMotes(screen)
 
-		// Coloured glow filling every teleporter tile (floor inherited).
-		r.drawTeleporterTileFx(screen)
-
 		// Draw slash effects
 		r.drawSlashEffects(screen)
 		r.drawRangedHeld(screen)
@@ -2017,6 +2013,7 @@ const (
 // floor texture, then apply distance shading plus up to maxFloorShaderLights
 // point lights.
 func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
+	r.prepareGroundFields()
 	shader, err := r.ensureFloorShader()
 	if err != nil || shader == nil || r.floorColorMap == nil || r.floorTextureIndexMap == nil || r.game.world == nil {
 		r.game.renderHelper.DrawGroundFallback(screen)
@@ -2122,7 +2119,8 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	setFloat("PlaneCos", float32(planeX))
 	setFloat("PlaneSin", float32(planeY))
 	setFloat("Horizon", float32(horizon))
-	setFloat("RowDistFactor", float32(eyeHeightTiles*r.game.viewFocal()*float64(tileSize)))
+	rowFactor := eyeHeightTiles * r.game.viewFocal() * float64(tileSize)
+	setFloat("RowDistFactor", float32(rowFactor))
 	setFloat("TileSize", float32(tileSize))
 	setFloat("ViewDist", float32(r.game.camera.ViewDist))
 	setFloat("MinBrightness", float32(r.game.config.Graphics.BrightnessMin))
@@ -2155,6 +2153,9 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	op.Images[2] = r.floorTextureIndexMap
 	op.Images[3] = r.floorShoreMap
 	worldDrawFloorShader(screen, vertices[:], indices[:], shader, op)
+	view := floorViewport{float64(screenWidth), float64(screenHeight), horizon, rowFactor, worldProjectionOf(screen)}
+	r.drawGroundFields(screen, view, vertices[:], indices[:])
+	r.drawTelegraphFloor(screen, view, vertices[:], indices[:])
 }
 
 func (r *Renderer) ensureFloorShader() (*ebiten.Shader, error) {
@@ -4575,6 +4576,10 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 	flat, cols, drew := r.drawNPCToken(screen, &t, br, false)
 	if drew && ward != nil {
 		r.drawParticles(screen, s, ward.Effect, false)
+	}
+
+	if drew {
+		r.drawValveCondensation(screen, s.npc, s.screenXF, s.bottomF, s.sizeF, flat, cols, func(mask *ebiten.Image) { r.drawNPCToken(mask, &t, 1, true) })
 	}
 
 	// The hover cue: the glowing rim, on the NPC a click would open.

@@ -2564,8 +2564,9 @@ tiles:
     walkable: true
     sprite: ""
     render_type: "floor"
-    floor_color: [255, 0, 0]  # Red - now used only as the spawn-tile border tint
-    inherit_floor: true       # ground takes the surrounding biome floor; red shows as a border
+    floor_color: [46, 220, 112]  # Compass and rim tint
+    marker_opacity: 0.20         # 0 hides both, 1 is full strength
+    inherit_floor: true          # Keep the surrounding biome floor
     letter: "+"
 
   # Variable height walls

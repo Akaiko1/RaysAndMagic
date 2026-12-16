@@ -34,6 +34,10 @@ func (r *Renderer) reserveCombatAuraPriority(ts float64) {
 	clear(c.priority)
 	c.spans = c.spans[:0]
 	for _, edge := range r.auraCurtainEdges {
+		// An edge whose program does not compile draws nothing and claims nothing.
+		if r.curtainShader(edge.program) == nil {
+			continue
+		}
 		x0, y0, x1, y1 := edge.world0[0]/ts, edge.world0[1]/ts, edge.world1[0]/ts, edge.world1[1]/ts
 		opacity := func(x, y float64) float64 {
 			_, depth, _ := r.game.renderHelper.cameraSpaceXY(x*ts, y*ts)

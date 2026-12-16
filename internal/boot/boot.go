@@ -71,6 +71,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := world.GlobalTileManager.LoadSpecialTileConfig("assets/special_tiles.yaml"); err != nil {
 		log.Fatalf("Failed to load special tile config: %v", err)
 	}
+	if err := world.GlobalTileManager.RequireTile(world.TileSpawn); err != nil {
+		log.Fatalf("Failed to load tile config: assets/tiles.yaml: %v", err)
+	}
 
 	config.MustLoadTrapConfig("assets/traps.yaml")
 	if err := config.LoadTechniques(config.TechniquesPath); err != nil {

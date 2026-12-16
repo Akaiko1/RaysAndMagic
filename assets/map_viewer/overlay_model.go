@@ -622,6 +622,9 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 		}
 	}
 	e.Kind = kind
+	if !e.Visual.FitsKind(kind) {
+		e.Visual = nil // no picker here can repair it: the classic curtain fits every kind
+	}
 	if kind != config.EffectTrap {
 		e.RearmSeconds, e.RearmRounds = 0, 0
 	}

@@ -1,0 +1,24 @@
+// Material codes from config/ground_visual.go.
+const (
+	GroundWhirlpool    = 1
+	GroundUpdraft      = 2
+	GroundHeatFissures = 3
+	GroundCrucible     = 4
+	GroundFlameTrench  = 5
+	GroundWhitecaps    = 6
+	GroundSlateTeeth   = 7
+	GroundShockRings   = 8
+	GroundVortex       = 9
+	GroundForkedBolt   = 10
+	GroundSteel        = 11
+	GroundCompass      = 12
+	GroundRunes        = 13
+	GroundBasalt       = 14
+	GroundSteam        = 15
+	GroundSeals        = 16
+	GroundLooseStone   = 17
+	GroundTeethGrid    = 18
+	GroundTeethMove    = 19
+	GroundTeethAttack  = 20
+	GroundWarning      = 21
+)

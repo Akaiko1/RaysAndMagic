@@ -171,6 +171,9 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				m.TrapVolleyCD = savedClock(ms.TrapVolleyCD, status.DualClock{Frames: ms.TrapVolleyCDFrames, Turns: ms.TrapVolleyTurnCD, Rate: ms.TrapVolleyCDRate})
 				m.Telegraph = ms.Telegraph.Clone()
 				m.Telegraph.MigrateLegacy(monsterTelegraph(m), config.GetTargetTPS())
+				if save.TelegraphTileVersion < telegraphTileSaveVersion {
+					m.Telegraph.Cancel()
+				}
 				m.SlowPct = ms.SlowPct
 				m.Slow = savedClock(ms.Slow, status.DualClock{Frames: ms.SlowFrames, Turns: ms.SlowTurns, Rate: ms.SlowRate})
 				if (!save.TurnBased && m.Slow.Frames <= 0) ||
@@ -550,6 +553,9 @@ func projectMonsterSave(wm *world.WorldManager, mapKey string, ms MonsterSave) M
 		x, y := wm.ProjectWorldPos(mapKey, ms.SpawnPosition[0], ms.SpawnPosition[1])
 		ms.SpawnPosition = &[2]float64{x, y}
 	}
+	ms.Telegraph = ms.Telegraph.MapTiles(func(x, y int) (int, int) {
+		return wm.ProjectTile(mapKey, x, y)
+	})
 	return ms
 }
 

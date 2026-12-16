@@ -149,6 +149,42 @@ func (g *MMGame) effectEnabled(a *config.AdventureConfig, v *AdventureVisit, e c
 	return true
 }
 
+// effectArmed: e may act now - enabled, past its HP threshold and, for a
+// transfer tied to a lane, inside that lane's field window. A lane's own
+// strike is its state, not this. resolveEnvironmentArrival applies these
+// gates inline, in the order its trap and Suppressed bookkeeping needs.
+func (g *MMGame) effectArmed(a *config.AdventureConfig, v *AdventureVisit, e config.EnvironmentEffect) bool {
+	return g.effectEnabled(a, v, e) && v.effectReady(e)
+}
+
+// effectReady: the gates of effectArmed after enabling - past the HP
+// threshold and, for a lane-tied transfer, inside the lane's field window.
+func (v *AdventureVisit) effectReady(e config.EnvironmentEffect) bool {
+	return v.Effects[e.ID].pastThreshold(e) && (e.TriggerLane == "" || v.laneFieldUp(e.TriggerLane))
+}
+
+// effectShown is what the floor shows of e: nothing, the armed field, or a
+// warning of what comes. A disabled effect hides whatever its clocks hold; a
+// lane shows while live; a sprung trap hides until the party has left it and
+// its rearm has run out.
+func (g *MMGame) effectShown(a *config.AdventureConfig, v *AdventureVisit, e config.EnvironmentEffect) (shown, warning bool) {
+	if !g.effectEnabled(a, v, e) {
+		return false, false
+	}
+	s := v.Effects[e.ID]
+	warning = s != nil && s.Warning.Active()
+	switch {
+	case e.Kind == config.EffectLane:
+		return s.live(), warning
+	case e.Kind == config.EffectTrap && s != nil && s.Triggered:
+		return false, false
+	}
+	if lane := v.Effects[e.TriggerLane]; lane != nil && lane.Warning.Active() && s.pastThreshold(e) {
+		warning = true
+	}
+	return warning || v.effectReady(e), warning
+}
+
 // damageEnvironment resolves both schools before reporting one hit per
 // member, each school its own part. Zero-damage ticks stay silent.
 func (g *MMGame) damageEnvironment(e config.EnvironmentEffect, ticks int) {

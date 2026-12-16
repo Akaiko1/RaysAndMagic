@@ -26,6 +26,23 @@ func TestHoverHaloSettings(t *testing.T) {
 			t.Fatalf("%s width 0: error %v, want one naming its width_px", key, err)
 		}
 	}
+	// The valve moisture shares the bounds with its own width cap.
+	const valve = "graphics.npc.valve_condensation"
+	for _, tc := range []struct {
+		c   ValveCondensationConfig
+		bad string
+	}{
+		{shipped.NPC.ValveCondensation, ""},
+		{ValveCondensationConfig{WidthPx: ValveCondensationMaxWidthPx, Strength: 0}, ""},
+		{ValveCondensationConfig{WidthPx: ValveCondensationMaxWidthPx + 1, Strength: 1}, "width_px"},
+		{ValveCondensationConfig{WidthPx: 0, Strength: 1}, "width_px"},
+		{ValveCondensationConfig{WidthPx: 5, Strength: 1.5}, "strength"},
+	} {
+		err := tc.c.Validate(valve)
+		if (tc.bad == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), valve+"."+tc.bad) {
+			t.Errorf("%+v: error %v, want %q", tc.c, err, tc.bad)
+		}
+	}
 	hidden := valid
 	hidden.Strength = 0
 	if err := hidden.Validate(path); err != nil {

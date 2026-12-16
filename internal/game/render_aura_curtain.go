@@ -7,15 +7,24 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-func (r *Renderer) ensureAuraCurtainShader() (*ebiten.Shader, error) {
-	if r.auraCurtainShader == nil {
-		if err := compileShader(&r.auraCurtainShader, "aura_curtain.kage"); err != nil {
-			return nil, err
-		}
-		r.auraCurtainOpts.Blend = additiveGlowBlend
-		r.auraCurtainOpts.Uniforms = map[string]any{"Phase": r.auraCurtainPhase[:]}
+// curtainShader is the edge shader of a curtain batch, or nil when it does
+// not compile: that batch alone is skipped, never drawn with another shader.
+func (r *Renderer) curtainShader(p fieldProgram) *ebiten.Shader {
+	switch p {
+	case warningCurtain:
+		return compiledShader(&r.telegraphFX.edge, "telegraph_edge.kage")
+	case materialCurtain:
+		return compiledShader(&r.groundFX.edge, "ground_edge.kage")
 	}
-	return r.auraCurtainShader, nil
+	return compiledShader(&r.auraCurtainShader, "aura_curtain.kage")
+}
+
+// curtainOptions are shared by every curtain program.
+func (r *Renderer) curtainOptions() *ebiten.DrawTrianglesShaderOptions {
+	if r.auraCurtainOpts.Uniforms == nil {
+		r.auraCurtainOpts.Uniforms = map[string]any{"Phase": r.auraCurtainPhase[:], "Clock": r.groundFX.clock[:]}
+	}
+	return &r.auraCurtainOpts
 }
 
 // auraCurtainEdge stores perspective-correct coordinates across one projected
@@ -27,19 +36,22 @@ type auraCurtainEdge struct {
 	density                                 float32
 	rgb                                     [3]int
 	coverageBlend                           bool
+	program                                 fieldProgram
+	material                                int
+	fixed                                   float32 // fixed axis relative to the cast origin
 }
 
 // collectAuraEdge projects and clips a tile edge without drawing over scenery.
-func (r *Renderer) collectAuraEdge(tx, ty int, d [2]int, ts, riseFraction, folds, baseAlpha, maxDepth float64, rgb [3]int) {
+func (r *Renderer) collectAuraEdge(tx, ty int, d [2]int, ts, riseFraction, folds, baseAlpha, maxDepth float64, rgb [3]int) *auraCurtainEdge {
 	edges := tileEdges(tx, ty)
 	for i, direction := range auraCardinalDirections {
 		if d != direction {
 			continue
 		}
 		x0, y0, x1, y1 := edges[i].points(ts)
-		r.collectAuraSegment(x0, y0, x1, y1, ts, riseFraction, folds, baseAlpha, maxDepth, rgb)
-		return
+		return r.collectAuraSegment(x0, y0, x1, y1, ts, riseFraction, folds, baseAlpha, maxDepth, rgb)
 	}
+	return nil
 }
 
 // collectAuraSegment shares the curtain material and occlusion for tile edges
@@ -102,7 +114,6 @@ func (r *Renderer) collectTileCurtains(sprites []UnifiedSpriteRenderData) []Unif
 	r.auraCurtainEdges = r.auraCurtainEdges[:0]
 	r.collectImpassableTileAura()
 	r.collectEnvironmentEffects()
-	r.collectSpawnTileBorder()
 	r.collectClosedValveAuroras()
 	r.collectSealedBossAuroras()
 	r.collectCombatAurora()
@@ -161,9 +172,11 @@ func (r *Renderer) collectTileCurtains(sprites []UnifiedSpriteRenderData) []Unif
 // the next non-curtain draw, preserving order without one GPU call per edge.
 func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRenderData) {
 	edge := r.auraCurtainEdges[s.tileX]
-	if edge.coverageBlend != r.auraCurtainCoverage {
+
+	if edge.coverageBlend != r.auraCurtainCoverage || edge.program != r.groundFX.batch {
 		r.flushAuraCurtains(screen)
 		r.auraCurtainCoverage = edge.coverageBlend
+		r.groundFX.batch = edge.program
 	}
 	sx0, sx1 := s.screenXF, s.screenXF+s.sizeF
 	w, height := r.game.worldWidth(), r.game.worldHeight()
@@ -177,6 +190,12 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 			SrcX: float32(bottom), SrcY: float32(rise),
 			ColorR: float32(edge.rgb[0]) / 255, ColorG: float32(edge.rgb[1]) / 255, ColorB: float32(edge.rgb[2]) / 255, ColorA: float32(edge.alpha),
 			Custom0: float32(inv), Custom1: float32(edge.uq0 + (x-edge.left)*edge.uqStep), Custom2: edge.density, Custom3: float32(1 / edge.maxDepth)}
+		if edge.program != classicCurtain {
+			v.Custom2 = float32(edge.material)
+		}
+		if edge.program == warningCurtain {
+			v.ColorA = edge.fixed
+		}
 		b := v
 		b.DstY = float32(bottom)
 		return v, b
@@ -204,18 +223,18 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 func (r *Renderer) flushAuraCurtains(screen *ebiten.Image) {
 	verts, indices := r.auraCurtainVerts, r.auraCurtainIndices
 	if len(indices) > 0 {
-		if shader, err := r.ensureAuraCurtainShader(); err == nil {
-			r.auraCurtainOpts.Blend = additiveGlowBlend
+		if shader := r.curtainShader(r.groundFX.batch); shader != nil {
+			op := r.curtainOptions()
+			op.Blend = additiveGlowBlend
 			if r.auraCurtainCoverage {
 				// The shader emits straight alpha. Retain true hue over bright
 				// floors for tactical boundaries, with the same animated material.
-				r.auraCurtainOpts.Blend = auraCoverageBlend
+				op.Blend = auraCoverageBlend
 			}
-			// All temporal frequencies are integral multiples of this phase,
-			// so wrapping every 20 seconds is continuous even in long sessions.
-			period := int64(r.game.config.GetTPS()) * 20
-			r.auraCurtainPhase[0] = float32(float64(r.game.frameCount%period) * (2 * math.Pi / float64(period)))
-			worldDrawColumnShader32(screen, verts, indices, shader, &r.auraCurtainOpts)
+			// All temporal frequencies are integral multiples of this phase.
+			r.auraCurtainPhase[0] = r.game.loopPhase(20)
+			r.fieldClock()
+			worldDrawColumnShader32(screen, verts, indices, shader, op)
 		}
 	}
 	r.auraCurtainVerts, r.auraCurtainIndices = verts[:0], indices[:0]
@@ -223,10 +242,6 @@ func (r *Renderer) flushAuraCurtains(screen *ebiten.Image) {
 
 func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 	if r.auraCurtainWarmed {
-		return
-	}
-	shader, err := r.ensureAuraCurtainShader()
-	if err != nil {
 		return
 	}
 	// An invisible pixel exercises the shader and blend pipeline before the
@@ -237,11 +252,30 @@ func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 		{DstX: 0, DstY: 1, SrcX: 1, SrcY: 1, Custom0: 1, Custom2: 3},
 		{DstX: 1, DstY: 1, SrcX: 1, SrcY: 1, Custom0: 1, Custom2: 3},
 	}
+	indices := []uint32{0, 1, 2, 1, 3, 2}
+	for i := range vertices {
+		vertices[i].Custom3 = 1
+	} // force distance fade to zero
+	// Each program warms on its own; one that does not compile is skipped.
+	op := r.curtainOptions()
 	for _, blend := range []ebiten.Blend{additiveGlowBlend, auraCoverageBlend} {
-		r.auraCurtainOpts.Blend = blend
-		target.DrawTrianglesShader32(vertices, []uint32{0, 1, 2, 1, 3, 2}, shader, &r.auraCurtainOpts)
+		op.Blend = blend
+		for _, p := range []fieldProgram{classicCurtain, materialCurtain, warningCurtain} {
+			if shader := r.curtainShader(p); shader != nil {
+				target.DrawTrianglesShader32(vertices, indices, shader, op)
+			}
+		}
 	}
-	r.auraCurtainOpts.Blend = additiveGlowBlend
+	// Empty cast mask and offscreen bounds leave the warm-up pixel untouched.
+	floorOpts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
+		"ScreenSize": []float32{1, 1}, "TileSize": float32(1), "Bounds": []float32{2, 2, 3, 3},
+	}}
+	for _, shader := range []*ebiten.Shader{r.groundSurfaceShader(), r.telegraphFloorShader()} {
+		if shader != nil {
+			target.DrawTrianglesShader32(vertices, indices, shader, floorOpts)
+		}
+	}
+	op.Blend = additiveGlowBlend
 	r.auraCurtainWarmed = true
 }
 

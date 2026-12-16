@@ -1,0 +1,255 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include ground.kageinc
+
+// For a transfer or a bank the sign selects the opposite side.
+// Other materials use positive IDs. Geometry and occlusion are shared.
+// color.a is the field's opacity; every material multiplies by it.
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u, v, du, dv, fade := curtainFrame(raw, src, q)
+	if v < 0. || v > 1. {
+		return vec4(0)
+	}
+	t := Clock
+	foot := strip(v, .03, dv)
+	rim := exp(-15. * v)
+	x := knot(u)
+	a := .89*foot + .39*rim
+	style := abs(q.z)
+	landing := 1. - step(0., q.z)
+	tint := color.rgb
+	c := tint
+	if style == GroundBasalt {
+		xx := u
+		back := landing
+		pitch := 1.5
+		freq := 2.
+		group := floor(xx * pitch)
+		seed := group + back*75.
+		rand := fract(sin(seed*91.72) * 3381.54)
+		var2 := fract(sin(seed*46.39) * 5763.54)
+		k := fract(t/tau*freq + rand)
+		d := (fract(xx*pitch)-.5)/pitch + (var2-.5)*.081
+		// A swelling cap with a hot lip collapses into the bank.
+		r := (.024 + .023*var2)
+		r *= 1.49
+		r *= .23 + .77*smoothstep(.015, .35, k)
+		lift := .275 * v
+		cap := length(vec2(d, lift*1.05))
+		line := cap / r
+		form := smoothstep(0., .088, k) * (1. - smoothstep(.355, .434, k))
+		hot := form * strip(line-.89, .089, du/r+.046)
+		body := form * (1. - smoothstep(.63, 1.1, line))
+		shine := form * soft(length(vec2(d/r+.41, lift/r-.58))/.21)
+		edge := .011 + .013*(.5+.5*sin(xx*18.-4.*t+sin(xx*8.+t)*1.23)) + .007*sin(xx*42.-5.*t)
+		light := .26*exp(-v*12.) + .69*strip(v-edge, .012, dv) + .26*soft(d/.112)*soft((k-.355)/.088)*exp(-v*6.)
+		c = vec3(1., .25, .018)
+		a = light + .99*body + .94*hot + 1.7*shine
+		warm := .21*body + .33*hot + .87*shine
+		for i := 0; i < 3; i++ {
+			fi := float(i)
+			phase := (k - .348 - fi*.028) / (.546 - .047*fi)
+			s := clamp(phase, 0., 1.)
+			rd := fract(sin(seed*8.29+fi*17.82) * 1537.61)
+			strength := smoothstep(.0, .035, s) * (1. - smoothstep(.72, 1., s))
+			slope := (fract(sin(seed*5.8+fi*11.23)*524.3) - .5) * .385
+			// Shorter arcs after each impact. The drop loses heat as it skips.
+			jump := s / .63
+			h := .071 + rd*.147
+			if s > .63 {
+				jump = (s - .63) / .24
+				h *= .166
+			}
+			if s > .87 {
+				jump = (s - .87) / .13
+				h *= .052
+			}
+			y := 4.*jump*(1.-jump)*h + r*.8*max(0., 1.-s*4.)
+			dx := d - slope*s
+			dy := lift - y
+			rr := (.0042 + .0045*rd) * (1. - .53*s)
+			vel := normalize(vec2(slope, 4.*h*(1.-2.*jump)/.63) + vec2(.0001, .0001))
+			pt := vec2(dx, dy)
+			nearest := length(pt - vel*clamp(dot(pt, vel), -rr*1.52, rr*.46))
+			core := strength * strip(nearest, rr, max(du, dv*.275))
+			halo := strength * soft(nearest/(rr*3.7))
+			a += 2.28*core + .73*halo
+			warm += core*(1.-.9*s) + .057*halo
+		}
+		c = mix(c, vec3(1., .91, .36), clamp(warm, 0., 1.))
+		return vec4(c, color.a*clamp(a*fade*1.22, 0., 1.))
+	}
+	if style == GroundSteam {
+		c = mix(vec3(.46, .83, 1.), color.rgb, smoothstep(.03, .4, v))
+		a = .64*foot + .4*rim + .44*soft((v-.056)/.015)
+		for i := 0; i < 3; i++ {
+			k := float(i)
+			ctr := .14 + .36*k
+			seed := floor(u)*1.54 + k*2.36
+			b := .5 + .5*sin(seed+t*2.)
+			height := .47 + .39*b - .17*strip(k-1., .1, .01)
+			f := fract(u) - ctr
+			dx := f + (.012+.064*v)*sin(9.*v-2.*t+seed) + .038*v*cos(seed+v*16.-4.*t)
+			width := .022 + .17*v + .034*v*sin(23.*v-4.*t+seed)
+			a += (.28 + .57*b) * (.7*soft(dx/width) + .32*soft((dx+.53*width)/(.39*width))) * (1. - smoothstep(.06, height, v))
+			life := fract(2.*t/tau + seed)
+			d := length(vec2(dx*.9, v-.03-life*height*.67))
+			a += sin(life*3.141593) * (.41*soft(d/.066) + .13*strip(d-.022, .0035, dv))
+		}
+	}
+	if style == GroundLooseStone {
+		c = vec3(.75, .86, .96)
+		a = .81*foot + .49*rim
+
+		seam := .046 + .014*sin(u*14.+.53*sin(7.*u)) + .006*sin(65.*u)
+		a += .59 * strip(v-seam, .008, dv)
+		for i := 0; i < 2; i++ {
+			s := floor(u*3.)*1.451 + float(i)*.617
+			k := fract(t/tau + s)
+			f := fract(4.38 * s)
+			dx := fract(u*3.) - .5 + .23*sin(19.*s) + .094*cos(t+12.*s)
+			y := v - (.12+.33*f)*(1.-k*k)
+			r := abs(dx*.94+y*.64) + abs(y)
+			a += (.55 + .69*f) * sin(k*3.14159) * (.28*soft(r/.096) + strip(r, .037+.017*f, dv+3.*du))
+		}
+	}
+	if style == GroundSeals {
+		c = color.rgb * vec3(.93, 1.09, 1.31)
+		x0 := knot(u * 12. / tau)
+		glint := pow(.5+.5*cos(3.*u-t), 5.)
+
+		d := x0*.62 + abs(v-.277)
+		cut := 1. - smoothstep(.09, .14, x0)
+		a = .91*foot + .33*rim + .27*soft((v-.23)/.17)
+		a += (1. - cut) * (.69*strip(v-.265, .009, dv) + .55*strip(v-.3, .008, dv))
+		a += (.7+.39*glint)*strip(d-.126, .012, dv+.6*du) + (.82+.49*glint)*strip(d, .059, dv)
+		a += .67 * glint * soft(d/.168)
+	}
+	if style == GroundTeethGrid || style == GroundTeethMove || style == GroundTeethAttack {
+		// Grid ticks, movement dashes, attack teeth.
+		width := max(.058, dv*1.5)
+		a = strip(v, width, dv) * (.27 + .98*strip(x, .07, du))
+		if style == GroundTeethMove {
+			dash := strip(knot(u*4.+.5), .314, du*4.)
+			a = strip(v, width*1.35, dv)*(.44+1.55*dash) + .25*soft(v/.28)
+		} else if style == GroundTeethAttack {
+			tip := .275 * max(0., 1.-abs(x-.405)*12.)
+			a = strip(v, .06+tip+width*.6, dv)*1.31 + .37*soft(v/.31)
+		}
+		return vec4(c, .65*clamp(a*fade*color.a*1.34, 0., 1.))
+	}
+	if style == GroundSteam || style == GroundLooseStone || style == GroundSeals {
+		return vec4(c, clamp(a*fade*color.a*1.34, 0., 1.))
+	}
+	if style == GroundUpdraft {
+		start := landing < .5
+		c = vec3(.48, .85, 1.)
+		if !start {
+			c = vec3(.35, 1., .65)
+		}
+		a = .73*foot + .31*rim
+
+		for i := 0; i < 3; i++ {
+			k := float(i)
+			h := fract(t/tau + k/3.)
+			y := h
+			if !start {
+				y = 1. - h
+			}
+			z := v - (.025 + y*.78 + sin(6.283185*u-2.*t+3.1*y)*(.043+.06*y) + .041*sin(12.56637*u+t))
+			a += (.38 + .65*pow(.5+.5*cos(6.283185*u-t+k*2.), 2.)) * sin(3.14159*h) * (.56*soft(z/.098) + 1.34*strip(z, .014, dv+.012) + .59*strip(z+.041, .005, dv))
+		}
+	}
+	if style == GroundWhitecaps {
+		c = vec3(.08, .73, 1.)
+		a = .68*foot + .37*rim
+
+		h := .22 + .107*sin(8.*u-t*3.) + .069*sin(19.*u-t*2.+.44*sin(7.*u-t*3.))
+		b := .1 + .071*sin(12.*u+2.*t)
+		z := v - h
+		c = mix(c, vec3(.66, 1., 1.), soft(z/.035))
+		a += .37*strip(v, h, .052) + .95*strip(z, .016, dv+.012) + .36*soft(z/.076) + .55*strip(v-b, .011, dv+du)
+		seed := floor(u*5.) * 1.367
+		k := fract(2.*t/tau + seed)
+		d := length(vec2((fract(u*5.)-.5+.21*sin(seed+t))*.75, v-.04-k*.62))
+		a += sin(3.14159*k) * (.25*soft(d/.078) + .99*strip(d-.038, .011, dv+2.*du))
+	}
+	if style == GroundUpdraft || style == GroundWhitecaps {
+		return vec4(c, clamp(a*fade*color.a*.67, 0., 1.))
+	}
+	mist := soft(v / .28)
+	id := floor(4. * u)
+	seed := fract(sin(91.46*id) * 1402.51)
+	k := fract(3.*t/tau + seed)
+	dx := fract(u*4.) - .5
+	d := length(vec2(dx+.075*cos(id+t*2.), v-.056-k*.65))
+	glint := bell(k) * soft(d/.065)
+	if style == GroundWarning {
+		arrow := .39 * max(0., 1.-abs(x-.403)*9.)
+		a += 1.04*strip(v-arrow, .021, dv+du*2.) + .32*mist
+		c = vec3(1., .82, .14)
+	} else if style == GroundWhirlpool {
+		flow := 1. - 2.*landing
+		a += .26 * mist
+
+		crest := .247 + .097*cos(u*tau*2.-3.*t) + .041*sin(u*tau*5.+4.*t)
+		lip := strip(v-crest, .027, dv)
+		a += .49*strip(v, crest, .098) + .8*lip + .42*soft((v-crest)/.09)
+		h := v - .41 - flow*.278*cos(u*tau+2.*t)
+		a += soft(h/.055) * (.6 + .39*cos(u*tau+2.*t))
+		c = mix(tint, vec3(.88, 1., 1.), .65*lip)
+	} else if style == GroundHeatFissures || style == GroundCrucible || style == GroundFlameTrench {
+		w := u + .064*v*sin(t*3.+v*7.+u*8.)
+		h := .21 + .22*periodic(14.*w-4.*t+sin(w*8.+3.*t)) + .14*periodic(w*22.+4.*t)
+		if style == GroundCrucible {
+			h *= .59 + .67*periodic(3.*t)
+		}
+		if style == GroundFlameTrench {
+			h *= 1.25
+		}
+		heat := 1. - smoothstep(.012, h, v)
+		a += .97*heat + .42*soft((v-h*.62)/.098)
+		c = mix(vec3(1., .072, .004), vec3(1., .74, .09), heat*heat)
+
+		a += glint * 1.72
+		c = mix(c, vec3(1., .95, .37), min(1., glint*2.))
+	} else if style == GroundSlateTeeth || style == GroundShockRings {
+		if style == GroundSlateTeeth {
+			h := .187 + .27*seed + .107*sin(4.*t+u)
+			z := abs(dx-.19*v) + max(0., v/h-.35)*.73
+			a += .87*strip(z, .36, du*4.) + .93*strip(z-.356, .026, du*4.)
+			c = mix(vec3(.73, .38, .093), vec3(1., .93, .45), .21+step(0., dx-.19*v)*.49+v*.42)
+		} else {
+			h := v - .078 - (.19+.34*seed)*bell(k)
+			z := max(abs(dx+.061*h)-.224, abs(h+.174*dx)*2.-.13)
+			a += bell(k)*(.94*strip(max(0., z), .018, 3.*du)+.76*strip(z, .025, dv)) + .28*mist
+			c = mix(vec3(.82, .39, .07), vec3(1., .87, .389), strip(z, .039, dv))
+		}
+	} else if style == GroundVortex {
+		swirl := length(vec2(1.28*(fract(u)-.5), v-.363))
+		d1 := v - .361 - .247*cos(u*tau*2.+swirl*8.-3.*t)
+		a += soft(swirl/.42)*(.71*soft(d1/.056)+.87*strip(d1, .024, dv+4.*du)) + .28*mist
+	} else if style == GroundForkedBolt {
+		h := v - .29 - .126*sin(u*11.+4.*t) - .081*cos(u*27.-4.*t) + .033*sin(u*64.+6.*t)
+		bolt := strip(h, .016, dv+du*1.7)
+		a += .54*soft(h/.098) + 1.26*bolt
+
+		a += .69 * strip(h-.14*sin(u*7.+4.*t), .014, dv) * periodic(u*9.-5.*t)
+
+		c = mix(vec3(.39, .31, 1.), vec3(.83, .94, 1.), bolt)
+	} else if style == GroundCompass {
+		h := .116 + .278*max(0., 1.-abs(x-.458)*6.4)
+		a += .78*strip(v-h, .015, dv) + .31*soft((v-h)/.083) + .61*glint
+	} else {
+		a = .89*strip(v, .009, dv) + .49*soft(v/.051)
+
+		a += .72*soft(x/.014)*soft(v/.75) + .27*soft(x/.065)*soft(v/.66)
+		mark := abs(dx) + 4.7*abs(v-.931+.86*k)
+		a += bell(k) * (.54*soft(mark/.337) + 1.36*strip(mark-.183, .039, du*4.+dv*4.))
+		c = mix(tint, vec3(1., .88, .95), .61*strip(mark-.183, .04, du*4.+dv*4.))
+	}
+	return vec4(c, color.a*clamp(a*fade*.87, 0., 1.))
+}

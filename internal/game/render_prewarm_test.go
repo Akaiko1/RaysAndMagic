@@ -2464,7 +2464,7 @@ func TestMapRenderPrewarmReusesSourcesForDerivedConsumers(t *testing.T) {
 	cfg := loadTestConfig(t)
 	cfg.Graphics.Standee.Enabled = true
 	cfg.Graphics.TreesAsBillboards = true
-	for _, kind := range []string{"tree", "sheet", "animation", "processed", "processed_nil", "no_tiles", "wall", "wall_budget", "aura"} {
+	for _, kind := range []string{"tree", "sheet", "animation", "processed", "processed_nil", "no_tiles", "wall", "wall_budget"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			setTestWorldManager(t, nil)
@@ -2479,7 +2479,6 @@ func TestMapRenderPrewarmReusesSourcesForDerivedConsumers(t *testing.T) {
 				t.Fatal(err)
 			}
 			tile, _ := world.GlobalTileManager.GetTileTypeFromKey("shared")
-			world.GlobalTileManager.GetTileData(tile).ImpassableAura = true
 			request := graphics.SpriteResourceRequest{Name: "shared"}
 			w := newTestWorldSized(cfg, 2, 2)
 			w.NPCs = []*character.NPC{{Sprite: "shared", RenderCategory: "npc"}}
@@ -2562,14 +2561,6 @@ func TestMapRenderPrewarmReusesSourcesForDerivedConsumers(t *testing.T) {
 					task.plan = mapRenderPrewarmPlan{environmentSprites: []processedSpriteKey{{tileType: tile, spriteName: "shared"}}}
 				case "wall", "wall_budget":
 					task.plan = mapRenderPrewarmPlan{wallSprites: []string{"shared"}}
-				case "aura":
-					task.plan = mapRenderPrewarmPlan{tileTypes: []world.TileType3D{tile}}
-				}
-				if visit == 1 && kind == "aura" {
-					r.evictMapRenderResidencyOutside(map[string]struct{}{region: {}})
-					if images := g.sprites.ResourceImages(request); len(images) == 0 || images[0] != source {
-						t.Fatal("active region did not retain the reused source")
-					}
 				}
 				decoded := false
 				deadline := time.Now().Add(5 * time.Second)
@@ -2613,10 +2604,6 @@ func TestMapRenderPrewarmReusesSourcesForDerivedConsumers(t *testing.T) {
 				case "wall":
 					if rm := r.wallRipmaps[source]; rm == nil || rm.building || len(rm.owned) == 0 {
 						t.Fatal("missing completed wall textures")
-					}
-				case "aura":
-					if r.auraTileColorCache[tile] != [3]int{40, 120, 60} {
-						t.Fatal("missing aura color")
 					}
 				default:
 					want := 1

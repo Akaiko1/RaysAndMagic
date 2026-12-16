@@ -185,7 +185,6 @@ func (r *Renderer) emitSteamColumn(screen *ebiten.Image, wx, wy float64, tx, ty,
 		maxDepth:      maxDepth,
 		riseFraction:  auraRiseFraction * steamRiseMultiplier, // climbs twice as high as the aura
 		baseAlpha:     steamBaseAlpha,
-		colBright:     1.0,
 		perColumn:     1,
 		periodSeconds: steamRisePeriodSeconds,
 		jitterMin:     auraSpeedJitterMin,
@@ -194,7 +193,6 @@ func (r *Renderer) emitSteamColumn(screen *ebiten.Image, wx, wy float64, tx, ty,
 		sizeCoef:      steamBubbleSizeCoef,
 		wobbleCoef:    0.8,
 		sizeJitter:    steamBubbleSizeJitter,
-		round:         true, // real bubbles (rim + highlight), not glow squares
 		color:         steamBubbleColor,
 	})
 }

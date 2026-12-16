@@ -2438,6 +2438,15 @@ func (g *MMGame) worldSeconds() float64 {
 	return float64(g.frameCount) / float64(g.tickRate())
 }
 
+// loopPhase is worldSeconds as an angle that wraps every `seconds`. The frame
+// count wraps as an integer first, so the phase keeps full float32 precision
+// in long sessions; a shader stays seamless when its time terms are integer
+// multiples of the phase.
+func (g *MMGame) loopPhase(seconds int) float32 {
+	period := int64(g.tickRate()) * int64(seconds)
+	return float32(float64(g.frameCount%period) * (2 * math.Pi / float64(period)))
+}
+
 // jitterFlipsPerSecond: a screen shake or hit rattle flips its side this often,
 // a 30 Hz cycle every display can show at any tick rate.
 const jitterFlipsPerSecond = 60

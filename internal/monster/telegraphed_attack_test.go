@@ -3,6 +3,8 @@ package monster
 import (
 	"math"
 	"testing"
+
+	"ugataima/internal/config"
 )
 
 func TestTelegraphedAttackValidation(t *testing.T) {
@@ -12,6 +14,9 @@ func TestTelegraphedAttackValidation(t *testing.T) {
 	}
 	// Positive controls: a root lasts any whole rounds; a strike needs no duration.
 	for _, ok := range []func(*TelegraphedAttack){
+		func(a *TelegraphedAttack) {
+			a.WarningVisual = &config.TelegraphVisual{Style: "foam_wave", Color: [3]int{0, 120, 255}}
+		},
 		func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds = "root", 6 },
 		func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds = "strike", 0 },
 	} {
@@ -25,6 +30,13 @@ func TestTelegraphedAttackValidation(t *testing.T) {
 		name   string
 		mutate func(*TelegraphedAttack)
 	}{
+		{"ground style on an attack", func(a *TelegraphedAttack) {
+			a.WarningVisual = &config.TelegraphVisual{Style: "whitecaps", Color: [3]int{0, 120, 255}}
+		}},
+		{"invisible warning", func(a *TelegraphedAttack) { a.WarningVisual = &config.TelegraphVisual{Style: "foam_wave"} }},
+		{"warning channel overflow", func(a *TelegraphedAttack) {
+			a.WarningVisual = &config.TelegraphVisual{Style: "foam_wave", Color: [3]int{256, 120, 255}}
+		}},
 		{"kind", func(a *TelegraphedAttack) { a.Kind = "unknown" }},
 		{"shape", func(a *TelegraphedAttack) { a.Shape = "unknown" }},
 		{"school", func(a *TelegraphedAttack) { a.School = "physical" }},

@@ -25,13 +25,14 @@ const (
 )
 
 type hoverHaloPass struct {
-	mask, blur *ebiten.Image
-	shader     *ebiten.Shader
-	opts       ebiten.DrawTrianglesShaderOptions
-	step       [2]float32
-	tint       [4]float32
-	verts      []ebiten.Vertex
-	idx        []uint32
+	condensation [4]float32
+	mask, blur   *ebiten.Image
+	shader       *ebiten.Shader
+	opts         ebiten.DrawTrianglesShaderOptions
+	step         [2]float32
+	tint         [4]float32
+	verts        []ebiten.Vertex
+	idx          []uint32
 	// While capturing, drawStandeeSlabColumns records every slab the mask
 	// pass draws and every surface of it, end walls included; the rim takes
 	// its extent and wall cuts from them.
@@ -44,9 +45,9 @@ type hoverHaloPass struct {
 	depth     []float64
 	occlusion []standeeWallOcclusion
 	paint     []float64
-	// The prepared token (prepareHoverHalo): owner's mask and first blur pass
-	// stand until selectWorldHover starts the next frame. shaped reports a
-	// rim to draw; the rest is its extent, columns and blur step.
+	// The silhouette lasts until selectWorldHover starts the next frame.
+	// Condensation and hover share it but use different blur widths.
+	top, bottom                            float64
 	owner                                  any
 	prepared, shaped                       bool
 	left, right, rimTop, rimBottom, stepPx float64
@@ -277,18 +278,30 @@ func (r *Renderer) drawHoverHalo(screen *ebiten.Image, cfg config.HoverHaloConfi
 	if r.ensureHoverHaloShader() != nil {
 		return
 	}
+	if halo.opts.Uniforms == nil {
+		halo.opts.Uniforms = map[string]any{"Step": halo.step[:], "Tint": halo.tint[:], "Condensation": halo.condensation[:]}
+	}
 	bounds := screen.Bounds()
 	raster := worldRaster(screen)
 	if owner == nil || !halo.prepared || halo.owner != owner {
-		r.prepareHoverHalo(screen, raster, cfg, flat, drawMask)
+		r.captureHoverHalo(screen, raster, flat, drawMask)
 		halo.owner, halo.prepared = owner, owner != nil
 	}
 	if !halo.shaped {
 		return
 	}
-	firstX := max(int(math.Floor(halo.left-halo.pad)), bounds.Min.X)
-	lastX := min(int(math.Ceil(halo.right+halo.pad)), bounds.Max.X) - 1
-	verts, idx, _ := r.hoverRimQuads(halo, raster, bounds, firstX, lastX, cols)
+	step := cfg.WidthPx * float64(bounds.Dy()) / hoverHaloReferenceRows / hoverHaloStepsInWidth
+	var verts []ebiten.Vertex
+	var idx []uint32
+	if halo.stepPx != step {
+		verts, idx = r.blurHoverHalo(raster, bounds, step)
+	}
+	// A complete rim uses the geometry just built for the blur. Segmented
+	// objects still need the painter's column cuts for each individual draw.
+	if cols.set || cols.banded || verts == nil {
+		firstX, lastX := halo.rimColumns(bounds)
+		verts, idx, _ = r.hoverRimQuads(halo, raster, bounds, firstX, lastX, cols)
+	}
 	if len(idx) == 0 {
 		return
 	}
@@ -298,17 +311,18 @@ func (r *Renderer) drawHoverHalo(screen *ebiten.Image, cfg config.HoverHaloConfi
 	halo.tint = [4]float32{float32(cfg.Color[0]) / 255, float32(cfg.Color[1]) / 255, float32(cfg.Color[2]) / 255, float32(cfg.Strength)}
 	halo.opts.Images = [4]*ebiten.Image{halo.blur, halo.mask}
 	halo.opts.Blend = ebiten.BlendSourceOver
-	screen.DrawTrianglesShader32(verts, idx, halo.shader, &halo.opts)
+	// Condensation anchors its droplets in the unwarped view.
+	o := worldShaderOptions(raster, &halo.opts)
+	screen.DrawTrianglesShader32(verts, idx, halo.shader, &o)
 }
 
-// prepareHoverHalo draws the token's silhouette into the mask, through the
-// screen's own projection (the slabs it draws give the rim its extent and wall
-// cuts), and blurs it along X over the whole token's rim.
-func (r *Renderer) prepareHoverHalo(screen *ebiten.Image, raster *paniniRasterizer, cfg config.HoverHaloConfig, flat *hoverHaloFlat, drawMask func(mask *ebiten.Image)) {
+// Capture the token through the screen's own projection. The slabs give
+// the rim its extent and wall cuts, independent of its blur radius.
+func (r *Renderer) captureHoverHalo(screen *ebiten.Image, raster *paniniRasterizer, flat *hoverHaloFlat, drawMask func(mask *ebiten.Image)) {
 	halo := &r.hoverHalo
-	halo.shaped = false
+	halo.stepPx = 0
 	bounds := screen.Bounds()
-	mask, blur := halo.targets(bounds)
+	mask, _ := halo.targets(bounds)
 	mask.Clear()
 	if raster != nil {
 		raster.target = mask
@@ -319,39 +333,40 @@ func (r *Renderer) prepareHoverHalo(screen *ebiten.Image, raster *paniniRasteriz
 	if raster != nil {
 		raster.target = screen
 	}
-	left, top, right, bottom, first, last, ok := r.hoverTokenShape(halo, flat, bounds)
-	if !ok {
-		return
-	}
-	step := cfg.WidthPx * float64(bounds.Dy()) / hoverHaloReferenceRows / hoverHaloStepsInWidth
-	pad := math.Ceil(step*hoverHaloTapReach) + 1
-	halo.left, halo.right, halo.first, halo.last = left, right, first, last
-	halo.rimTop = math.Max(top-pad, float64(bounds.Min.Y))
-	halo.rimBottom = math.Min(bottom+pad, float64(bounds.Max.Y))
-	halo.stepPx, halo.pad = step, pad
-	firstX := max(int(math.Floor(left-pad)), bounds.Min.X)
-	lastX := min(int(math.Ceil(right+pad)), bounds.Max.X) - 1
-	_, idx, area := r.hoverRimQuads(halo, raster, bounds, firstX, lastX, hoverHaloColumns{})
-	if len(idx) == 0 {
-		return
-	}
-	halo.shaped = true
+	halo.left, halo.top, halo.right, halo.bottom, halo.first, halo.last, halo.shaped = r.hoverTokenShape(halo, flat, bounds)
+}
 
-	if halo.opts.Uniforms == nil {
-		halo.opts.Uniforms = map[string]any{"Step": halo.step[:], "Tint": halo.tint[:]}
+func (p *hoverHaloPass) rimColumns(bounds image.Rectangle) (int, int) {
+	return max(int(math.Floor(p.left-p.pad)), bounds.Min.X), min(int(math.Ceil(p.right+p.pad)), bounds.Max.X) - 1
+}
+
+func (r *Renderer) blurHoverHalo(raster *paniniRasterizer, bounds image.Rectangle, step float64) ([]ebiten.Vertex, []uint32) {
+	halo := &r.hoverHalo
+	pad := math.Ceil(step*hoverHaloTapReach) + 1
+	halo.rimTop = math.Max(halo.top-pad, float64(bounds.Min.Y))
+	halo.rimBottom = math.Min(halo.bottom+pad, float64(bounds.Max.Y))
+	halo.stepPx, halo.pad = step, pad
+	firstX, lastX := halo.rimColumns(bounds)
+	verts, idx, area := r.hoverRimQuads(halo, raster, bounds, firstX, lastX, hoverHaloColumns{})
+	if len(idx) == 0 {
+		return verts, idx
 	}
 	// Pass one, along X, over every row pass two reads.
-	blurArea := area.Inset(-int(pad)).Intersect(bounds)
+	// The second pass has no horizontal offset.
+	area.Min.Y -= int(pad)
+	area.Max.Y += int(pad)
+	blurArea := area.Intersect(bounds)
 	halo.step = [2]float32{float32(step), 0}
 	halo.tint = [4]float32{}
-	halo.opts.Images = [4]*ebiten.Image{mask}
+	halo.opts.Images = [4]*ebiten.Image{halo.mask}
 	halo.opts.Blend = ebiten.BlendCopy
 	var quad [4]ebiten.Vertex
 	for i, corner := range [4]image.Point{blurArea.Min, {X: blurArea.Max.X, Y: blurArea.Min.Y}, {X: blurArea.Min.X, Y: blurArea.Max.Y}, blurArea.Max} {
 		x, y := float32(corner.X), float32(corner.Y)
 		quad[i] = ebiten.Vertex{DstX: x, DstY: y, SrcX: x, SrcY: y, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1}
 	}
-	blur.DrawTrianglesShader32(quad[:], []uint32{0, 1, 2, 1, 3, 2}, halo.shader, &halo.opts)
+	halo.blur.DrawTrianglesShader32(quad[:], []uint32{0, 1, 2, 1, 3, 2}, halo.shader, &halo.opts)
+	return verts, idx
 }
 
 // hoverRimQuads builds the rim's quads, one per view column firstX..lastX, cut
@@ -384,6 +399,15 @@ func (r *Renderer) hoverRimQuads(halo *hoverHaloPass, raster *paniniRasterizer, 
 			}
 		}
 		if columnBottom <= rimTop {
+			continue
+		}
+		// Unwarped, adjacent columns with the same wall cut form a single
+		// rectangle. Preserve individual columns for curved and banded runs.
+		if n := len(verts); raster == nil && !cols.banded && n > 0 && verts[n-1].DstX == float32(x) && verts[n-1].DstY == float32(columnBottom) {
+			end := float32(x + 1)
+			verts[n-3].DstX, verts[n-3].SrcX = end, end
+			verts[n-1].DstX, verts[n-1].SrcX = end, end
+			area.Max.X = x + 2
 			continue
 		}
 		base := uint32(len(verts))

@@ -6,8 +6,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// bubbleColumnFx tunes rising Hot Steam bubbles and drifting teleport motes.
-// Auroras, including valves and boss wards, use the shared curtain collector.
+// bubbleColumnFx tunes the rising bubbles of a Hot Steam zone. Auroras,
+// including valves and boss wards, use the shared curtain collector.
 type bubbleColumnFx struct {
 	wx, wy        float64 // world anchor of the column
 	hx, hy        int     // tile coords -> deterministic, frame-stable per-tile phase
@@ -15,8 +15,7 @@ type bubbleColumnFx struct {
 	hi            int     // per-column index; feeds the strong hash slot so columns desync
 	maxDepth      float64 // far clip and distance-fade reference (world units)
 	riseFraction  float64 // bubble travel as a fraction of the tile's floor-rise
-	baseAlpha     float64 // peak alpha before distance and per-stream dimming
-	colBright     float64 // per-stream brightness in [0,1]
+	baseAlpha     float64 // peak alpha before the distance fade
 	perColumn     int     // staggered bubbles per column
 	periodSeconds float64 // base seconds for one bottom->top trip
 	jitterMin     float64 // rise-speed jitter band lower bound
@@ -25,15 +24,12 @@ type bubbleColumnFx struct {
 	sizeCoef      float64 // size = max(sizeFloor, (floorY-horizon)*sizeCoef)
 	wobbleCoef    float64 // horizontal wobble amplitude in bubble-sizes
 	color         [3]int
-	fall          bool    // true = motes descend sky->ground (teleporter); default ground->sky (steam/aura)
 	sizeJitter    float64 // 0 = uniform; >0 = per-bubble size varies in [1-j, 1+j]xbase
-	round         bool    // true = rim-lit bubble texture; false = the legacy glow rect
-
 }
 
 // emitBubbleColumn projects one world point, culls it against the near/far clip,
-// the actor and wall depth buffers, then draws perColumn rising
-// glows that fade in at the floor and out at the top.
+// the actor and wall depth buffers, then draws perColumn rising bubbles
+// that fade in at the floor and out at the top.
 func (r *Renderer) emitBubbleColumn(screen *ebiten.Image, c bubbleColumnFx) {
 	horizon := r.game.viewHorizon()
 
@@ -68,12 +64,8 @@ func (r *Renderer) emitBubbleColumn(screen *ebiten.Image, c bubbleColumnFx) {
 		speedSeed := auraHash(c.hx, c.hy, c.salt+200, idx)
 		period := c.periodSeconds * (c.jitterMin + c.jitterSpan*speedSeed)
 		phase := math.Mod(r.game.worldSeconds()/period+seed, 1.0)
-		// phase 0->1: rising goes floor->top; falling goes top->floor.
-		by := floorY - phase*rise
-		if c.fall {
-			by = (floorY - rise) + phase*rise
-		}
-		alpha := c.baseAlpha * distFade * c.colBright * math.Sin(phase*math.Pi)
+		by := floorY - phase*rise // phase 0->1 rises floor->top
+		alpha := c.baseAlpha * distFade * math.Sin(phase*math.Pi)
 		if alpha <= 0.01 {
 			continue
 		}
@@ -86,10 +78,6 @@ func (r *Renderer) emitBubbleColumn(screen *ebiten.Image, c bubbleColumnFx) {
 			}
 		}
 		bx := float64(screenX) + math.Sin((phase+seed)*2*math.Pi)*bsize*c.wobbleCoef
-		if c.round {
-			r.drawShaderBubble(screen, bx, by, bsize, c.color, alpha, phase, seed)
-			continue
-		}
-		r.drawGlowRect(screen, bx, by, bsize, c.color, alpha, additiveGlowBlend)
+		r.drawShaderBubble(screen, bx, by, bsize, c.color, alpha, phase, seed)
 	}
 }

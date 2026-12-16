@@ -266,11 +266,9 @@ func (v *EditorVisit) EffectEnabled(a *config.AdventureConfig, e config.Environm
 	return v.scene.effectEnabled(a, &v.AdventureVisit, e)
 }
 
-// EffectArmed: e is enabled, past its HP threshold, and, for a transfer tied
-// to a lane, inside that lane's field window. A lane's own strike is its
-// state, not this.
+// EffectArmed is the game's armed condition for e in this visit (effectArmed).
 func (v *EditorVisit) EffectArmed(a *config.AdventureConfig, e config.EnvironmentEffect) bool {
-	return v.EffectEnabled(a, e) && v.Effects[e.ID].pastThreshold(e) && (e.TriggerLane == "" || v.laneFieldUp(e.TriggerLane))
+	return v.scene.effectArmed(a, &v.AdventureVisit, e)
 }
 
 // NextVolley is the boss's lane turn on a landed attack (laneTurn): nil

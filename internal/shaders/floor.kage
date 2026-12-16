@@ -73,15 +73,7 @@ const floorTaps = 3.0
 // spread. One texel is that bound, not a tuning value.
 const floorSingleTapSpan = 1.0
 
-var CamPos vec2
-var DirCos float
-var DirSin float
-var PlaneCos float
-var PlaneSin float
-var ScreenSize vec2
-var Horizon float
-var RowDistFactor float
-var TileSize float
+//include floor_projection.kageinc
 var WorldSize vec2
 var ViewDist float
 var MinBrightness float
@@ -154,20 +146,6 @@ func sampleFloorTrilinear(atlasIndex, lx, ly float, lod vec2, taps vec4) vec4 {
 		return lo
 	}
 	return mix(lo, sampleFloorMip(atlasIndex, lx, ly, k1, lod.y, taps), blend)
-}
-
-// Stable value noise in tile coordinates. It never uses time or screen pixels.
-func floorHash(p vec2) float {
-	v := fract(vec3(p.x, p.y, p.x) * 0.1031)
-	v += dot(v, v.yzx + 33.33)
-	return fract((v.x + v.y) * v.z)
-}
-
-func floorNoise(p vec2) float {
-	b := floor(p)
-	f := fract(p)
-	f = f*f*(3.0-2.0*f)
-	return mix(mix(floorHash(b), floorHash(b+vec2(1,0)), f.x), mix(floorHash(b+vec2(0,1)), floorHash(b+vec2(1,1)), f.x), f.y)
 }
 
 func floorMaterialAt(tile vec2) vec4 {
@@ -548,16 +526,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 	// nothing.)
 	samplePx := dstPos.xy - imageDstOrigin()
 
-	p := samplePx.y - Horizon
-	if p < 0.5 {
-		p = 0.5
-	}
-	rowDist := RowDistFactor / p
-
-	t := samplePx.x / ScreenSize.x
-	s := 2.0*t - 1.0
-	floorX := CamPos.x + rowDist*DirCos + rowDist*PlaneCos*s
-	floorY := CamPos.y + rowDist*DirSin + rowDist*PlaneSin*s
+	p, rowDist, s, floorX, floorY := floorPosition(samplePx)
 
 	// Three taps along the pixel's vertical footprint; each resolves its own
 	// materials, so a distant screen pixel integrates across tile boundaries.

@@ -18,11 +18,12 @@ import (
 // DurationSeconds, whole rounds, the same span in both modes. Runtime keeps
 // them on DualClocks (TelegraphState).
 type TelegraphedAttack struct {
-	Name   string          `yaml:"name"`
-	Kind   TelegraphKind   `yaml:"kind"`
-	School damagecalc.Type `yaml:"school"`
-	Shape  TelegraphShape  `yaml:"shape"`
-	Range  int             `yaml:"range"`
+	Name          string                  `yaml:"name"`
+	Kind          TelegraphKind           `yaml:"kind"`
+	School        damagecalc.Type         `yaml:"school"`
+	Shape         TelegraphShape          `yaml:"shape"`
+	Range         int                     `yaml:"range"`
+	WarningVisual *config.TelegraphVisual `yaml:"warning_visual,omitempty"`
 	// Timer exception: cooldown and warning are authored RT/TB pairs, not the
 	// 1 round = 3 s conversion; the warning is a reaction window.
 	CooldownSeconds float64 `yaml:"cooldown_seconds"`
@@ -35,6 +36,9 @@ type TelegraphedAttack struct {
 	Riders          Riders  `yaml:"riders,omitempty"`          // required on a damaging telegraph
 	BelowHPPercent  int     `yaml:"below_hp_percent,omitempty"`
 }
+
+// MaxTelegraphRange bounds both authored reach and the renderer's tile mask.
+const MaxTelegraphRange = 8
 
 // TelegraphKind is what a telegraph does on release.
 type TelegraphKind string
@@ -80,6 +84,9 @@ func (a *TelegraphedAttack) validate() error {
 	if a == nil {
 		return nil
 	}
+	if err := a.WarningVisual.Validate(); err != nil {
+		return err
+	}
 	if !slices.Contains(telegraphKinds, a.Kind) {
 		return fmt.Errorf("unknown telegraphed attack kind %q", a.Kind)
 	}
@@ -89,7 +96,7 @@ func (a *TelegraphedAttack) validate() error {
 	if !slices.Contains(telegraphSchools, a.School) {
 		return fmt.Errorf("invalid telegraphed school %q", a.School)
 	}
-	if a.Name == "" || a.Range < 1 || a.Range > 8 || a.CooldownRounds < 1 || a.WarningRounds < 1 || a.DamagePercent < 0 || a.DamagePercent > MaxAttackPercent || a.BelowHPPercent < 0 || a.BelowHPPercent > 100 || a.SustainPercent < 0 || a.SustainPercent > MaxAttackPercent {
+	if a.Name == "" || a.Range < 1 || a.Range > MaxTelegraphRange || a.CooldownRounds < 1 || a.WarningRounds < 1 || a.DamagePercent < 0 || a.DamagePercent > MaxAttackPercent || a.BelowHPPercent < 0 || a.BelowHPPercent > 100 || a.SustainPercent < 0 || a.SustainPercent > MaxAttackPercent {
 		return fmt.Errorf("invalid telegraphed attack bounds")
 	}
 	for _, v := range []float64{a.CooldownSeconds, a.WarningSeconds} {
@@ -143,6 +150,25 @@ type TelegraphState struct {
 }
 
 func (s TelegraphState) Clone() TelegraphState { s.Tiles = append([][2]int(nil), s.Tiles...); return s }
+
+// Cancel drops a wind-up or field in flight; the cooldown runs on.
+func (s *TelegraphState) Cancel() { *s = TelegraphState{Cooldown: s.Cooldown} }
+
+// MapTiles moves an announced footprint between tile spaces: origin and
+// tiles through f, the direction as the move of one step from the origin.
+func (s TelegraphState) MapTiles(f func(x, y int) (int, int)) TelegraphState {
+	s = s.Clone()
+	if len(s.Tiles) == 0 {
+		return s
+	}
+	for i, t := range s.Tiles {
+		s.Tiles[i][0], s.Tiles[i][1] = f(t[0], t[1])
+	}
+	ox, oy := f(s.Origin[0], s.Origin[1])
+	dx, dy := f(s.Origin[0]+s.Direction[0], s.Origin[1]+s.Direction[1])
+	s.Origin, s.Direction = [2]int{ox, oy}, [2]int{dx - ox, dy - oy}
+	return s
+}
 
 // CooldownClock arms the authored cooldown: RT seconds beside TB rounds.
 func (a *TelegraphedAttack) CooldownClock(tps int) status.DualClock {

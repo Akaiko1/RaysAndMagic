@@ -9,6 +9,7 @@ import (
 func TestValidateAdventuresRules(t *testing.T) {
 	lane := EnvironmentEffect{ID: "lane_1", Name: "Lane", Kind: "lane", Rect: [4]int{1, 1, 2, 2}, School: "fire", Damage: 5, WarningSeconds: 1, WarningRounds: 1, DurationSeconds: 3}
 	gated := EnvironmentEffect{ID: "vent", Name: "Vent", Kind: "occupation", Rect: [4]int{4, 4, 5, 5}, School: "fire", Damage: 5, BossBelowPercent: 50, WarningSeconds: 1.25, WarningRounds: 1}
+	current := EnvironmentEffect{ID: "current", Name: "Current", Kind: "transfer", Rect: [4]int{7, 7, 7, 7}, Destination: [2]int{9, 7}}
 	base := func() AdventureConfig {
 		return AdventureConfig{OpeningOwned: true, Element: "fire", Boss: &AdventureBoss{Monster: "boss", CooldownSeconds: 6}, Effects: []EnvironmentEffect{lane, gated}}
 	}
@@ -18,6 +19,33 @@ func TestValidateAdventuresRules(t *testing.T) {
 		ok   bool
 	}{
 		{"valid scheduled boss map", func(*AdventureConfig) {}, true},
+		{"tinted ground style", func(a *AdventureConfig) {
+			a.Effects[0].Visual = &GroundVisual{Style: "vortex", Color: &[3]int{0, 120, 255}}
+		}, true},
+		{"tinted ground style without a color", func(a *AdventureConfig) {
+			a.Effects[0].Visual = &GroundVisual{Style: "vortex"}
+		}, false},
+		{"invalid field tint", func(a *AdventureConfig) {
+			a.Effects[0].Visual = &GroundVisual{Style: "vortex", Color: &[3]int{0, -1, 255}}
+		}, false},
+		{"fixed-palette style", func(a *AdventureConfig) {
+			a.Effects[0].Visual = &GroundVisual{Style: "whitecaps"}
+		}, true},
+		{"color on a fixed palette", func(a *AdventureConfig) {
+			a.Effects[0].Visual = &GroundVisual{Style: "steel", Color: &[3]int{}}
+		}, false},
+		{"attack style on a lane", func(a *AdventureConfig) {
+			a.Effects[0].Visual = &GroundVisual{Style: "foam_wave", Color: &[3]int{0, 120, 255}}
+		}, false},
+		{"classic transfer", func(a *AdventureConfig) { a.Effects = append(a.Effects, current) }, true},
+		{"transfer with a receiving style", func(a *AdventureConfig) {
+			a.Effects = append(a.Effects, current)
+			a.Effects[2].Visual = &GroundVisual{Style: "updraft"}
+		}, true},
+		{"transfer style without a receiving end", func(a *AdventureConfig) {
+			a.Effects = append(a.Effects, current)
+			a.Effects[2].Visual = &GroundVisual{Style: "heat_fissures", Color: &[3]int{255, 90, 22}}
+		}, false},
 		{"HP-gated effect without real-time warning", func(a *AdventureConfig) { a.Effects[1].WarningSeconds = 0 }, false},
 		{"HP-gated effect without turn-based warning", func(a *AdventureConfig) { a.Effects[1].WarningRounds = 0 }, false},
 		{"HP-gated effect without a boss", func(a *AdventureConfig) { a.Boss = nil; a.Effects = a.Effects[1:] }, false},

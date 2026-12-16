@@ -1,0 +1,294 @@
+//kage:unit pixels
+package main
+
+//include panini.kageinc
+//include field_math.kageinc
+//include ground.kageinc
+//include floor_projection.kageinc
+
+var Bounds vec4
+var Field vec4 // RGB and signed material
+var Pad float   // tiles a material may draw past its bounds
+
+func boundary(q vec2) float {
+	d := min(q-Bounds.xy, Bounds.zw-q)
+	return min(d.x, d.y)
+}
+
+// Cast-bevel relief is evaluated in floor coordinates. The silhouette
+// and corner sockets are part of each cell, including its moving top.
+func cutPlate(p vec2, halfSize, corner float) float {
+	d := abs(p) - vec2(halfSize)
+	return max(max(d.x, d.y), (d.x+d.y+corner)*.7071068)
+}
+func plateSign(p vec2) float {
+	return mix(sign(-p.y), sign(p.x), smoothstep(-.047, .047, abs(p.x)-abs(p.y)))
+}
+func steelPlate(q vec2, aa float) vec4 {
+	p := fract(q) - .5
+	xy := abs(p)
+	t := Clock
+	a := max(xy.x, xy.y)
+	d := cutPlate(p, .485, .06)
+	n := floorNoise(p*7.+floor(q)*1.3)*.079 + .031*floorNoise(q*26.)
+	sheen := .19*soft((p.x+p.y*.55-.22)/.27) + .09*soft((p.x+p.y*.51+.34)/.14)
+	brass := vec3(.68, .398, .126) + vec3(.92, .72, .47)*(n+sheen)
+	gold := vec3(1., .784, .31)
+	shadow := vec3(.074, .037, .029)
+	sun := .5 + .5*cos(t+floor(q.x)*1.06)
+	cool := vec3(.221, .24, .27) + vec3(.87, .92, .98)*(sheen+n)
+	glow := vec3(1., .44, .034) + vec3(.0, .21, .07)*sun
+	front := plateSign(p)
+	if d > 0. {
+		return vec4(shadow, 1.) * (.59 * strip(a, .493, aa))
+	}
+	// Stationary mechanical frame, a dark expansion gap, then the tread.
+	c := cool * .71
+	opacity := .78
+
+	c += vec3(.28, .23, .15) * front * strip(d+.024, .018, aa)
+	c = mix(c, shadow, strip(d+.004, .006, aa))
+	c = mix(c, gold, strip(d+.041, .006, aa)*.81)
+	c = mix(c, shadow, strip(d+.073, .022, aa))
+	top := cutPlate(p, .393, .105)
+
+	if top < aa {
+		face := vec3(.14, .183, .22) + .67*cool
+		face += vec3(.24, .195, .117) * front * strip(top+.029, .026, aa)
+		face = mix(face, gold, strip(top+.01, .009, aa)*.92)
+		face = mix(face, shadow, strip(top+.057, .009, aa)*.86)
+		opacity = mix(.52, .81, smoothstep(-.088, -.055, top))
+
+		// Sunken steel disc with a brass hub and eight notches.
+		rad := length(p)
+		spokes := min(min(xy.x, xy.y), abs(xy.x-xy.y)*.707)
+		face = mix(face, shadow, strip(rad-.223, .049, aa))
+		face = mix(face, brass+vec3(.19, .14, .09)*(p.x-p.y)*3., strip(rad-.216, .032, aa))
+		face = mix(face, gold, .82*strip(rad-.248, .009, aa))
+		face = mix(face, shadow, .86*strip(spokes, .016, aa)*strip(rad-.264, .057, aa))
+		face = mix(face, cool*.66, strip(rad, .163, aa))
+		face = mix(face, glow, strip(rad-.143, .012, aa))
+		face = mix(face, brass*.93, strip(cutPlate(p, .081, .048), .016, aa))
+		face += glow * .32 * soft((rad-.145)/.052)
+		opacity += .24 * (1. - smoothstep(.223, .297, rad))
+
+		c = mix(c, face, 1.-smoothstep(-aa, aa, top))
+	}
+	// Four pressed bolt heads with sockets and a single bright shoulder.
+	bolt := xy - vec2(.395)
+	r := length(bolt)
+	if r < .076 {
+		c = mix(c, shadow, strip(r, .061, aa))
+		c = mix(c, brass*.84+vec3(.29, .25, .16)*dot(bolt, sign(p)*vec2(1., -1.))*24., strip(r, .043, aa))
+		c = mix(c, gold, strip(r-.046, .006, aa)*.64)
+		opacity = .94
+	}
+	return vec4(c, 1.) * clamp(opacity, .28, .94)
+}
+
+// Periodic value noise in the longitudinal direction. The flow loops
+// after travelling a full period even while the crust is breaking up.
+func riverNoise(p vec2, period float) float {
+	b := floor(p)
+	f := fract(p)
+	f = f * f * (3. - 2.*f)
+	a := b.x - period*floor(b.x/period)
+	c := a + 1.
+	if c >= period {
+		c = 0.
+	}
+	return mix(mix(floorHash(vec2(a, b.y)), floorHash(vec2(c, b.y)), f.x),
+		mix(floorHash(vec2(a, b.y+1.)), floorHash(vec2(c, b.y+1.)), f.x), f.y)
+}
+
+func basalt(q vec2, edge float) vec4 {
+	t := Clock
+	p := q - Bounds.xy
+	bank := floorNoise(vec2(p.x*5.3, p.y*2.75))*.042 + floorNoise(p*29.)*.018
+	edge -= bank
+	hotLight := vec3(.43, .107, .015) * (.72 + .13*sin(p.x*4.-t*3.) + .1*cos(q.x*10.+t*2.))
+	if edge < 0. {
+		return vec4(hotLight*exp(edge*10.), 0.)
+	}
+	flow := t / tau
+
+	uv := vec2(p.x*.54-flow, p.y*.66)
+	// Fold a fast tongue into the slow liquid near the bank.
+	bend := riverNoise(uv*vec2(4., 3.5)+vec2(0., .24*cos(t)), 4.) - .5
+	uv.y += .18*bend + .067*sin(5.*p.x-2.*t+3.*p.y) + .025*cos(11.*p.x-3.*t+6.*p.y)
+	uv.x += .11*cos(5.*p.y+2.*bend+.47*cos(t)) + .073*bend
+	n := riverNoise(uv*vec2(8., 7.)+vec2(0., .35*sin(t)), 8.)
+	veins := riverNoise(uv*vec2(16., 15.)+vec2(n*1.4, bend*1.9), 16.)
+	detail := riverNoise(uv*vec2(29., 24.)+vec2(veins*1.55, n*1.42), 29.)
+	stream := .56*n + .29*veins + .15*detail
+	waves := .50 + .50*sin(22.*uv.y+n*5.+veins*3.+t)
+	cool := (1. - smoothstep(.0, .21, edge)) * .13
+	core := .05 + .17*waves + .19*detail + .43*stream + .15*bend
+	crust := stream - .095 - cool + .047*waves + .018*bend
+	core = core - .031
+
+	// Hot edges on broad rafts of basalt, and bands of incandescent liquid.
+	lithic := 1. - smoothstep(.385, .454, crust)
+	rim := soft((crust - .456) / .05)
+	c := mix(vec3(.80, .038, .004), vec3(1., .285, .008), smoothstep(.24, .58, core))
+	c = mix(c, vec3(1., .88, .21), smoothstep(.53, .837, core))
+	c = mix(c, vec3(1., .75, .138), .75*rim)
+	shell := mix(vec3(.10, .028, .034), vec3(.49, .070, .018), smoothstep(.19, .413, crust))
+	shell += vec3(.14, .096, .082) * (detail*.41 + veins*.26)
+	c = mix(c, shell, lithic)
+	c += vec3(.065, .115, .054) * soft((edge-.055)/.052)
+	blend := smoothstep(.0, .034, edge)
+	c = mix(vec3(.36, .045, .013), c, blend)
+	return vec4(min(c, vec3(1.)), .74+.26*blend)
+}
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	px := paniniSourcePoint(raw.xy - imageDstOrigin())
+	_, rowDist, _, floorX, floorY := floorPosition(px)
+	fade := fieldFade(rowDist) * color.a // the field's opacity, as on its edges
+	q := vec2(floorX, floorY) / TileSize
+	style := abs(Field.w)
+	tint := Field.rgb
+	landing := 1. - step(0., Field.w)
+	aa := clamp(.49*max(length(dfdx(q)), length(dfdy(q))), .001, .027)
+	edge := boundary(q)
+	if edge < -Pad {
+		return vec4(0.)
+	}
+	if style == GroundBasalt {
+		return fade * basalt(q, edge)
+	}
+	if style == GroundSteel {
+		return fade * steelPlate(q, aa)
+	}
+	p := fract(q) - .5
+	f := abs(p)
+	wide := max(f.x, f.y)
+	slim := min(f.x, f.y)
+	t := Clock
+	r := length(p)
+	e := q - Bounds.xy
+	delta := q - (Bounds.xy+Bounds.zw)*.5
+	R := length(delta)
+	u := e.x
+	v := delta.y
+	if Bounds.z-Bounds.x < Bounds.w-Bounds.y {
+		u = e.y
+		v = delta.x
+	}
+	if style == GroundWarning {
+		rim := strip(edge-.046, .014, aa)
+		dash := strip(knot(4.*(q.x+q.y)), .258, aa*4.)
+		d := strip(wide-.395, .017, aa) * smoothstep(.204, .311, slim)
+		throb := periodic(t*5. - 2.*R)
+		hot := vec3(1., .77, .139)
+		base := vec3(.16, .051, .007) * .27
+		mark := max(d, .91*rim*dash)
+		return fade * vec4(mix(base+hot*(.086+.146*throb+.32*soft(edge/.112)), vec3(1., .91, .46), mark), .27+.73*mark)
+	}
+	bright := mix(tint, vec3(1.), .68)
+	keep := .69
+	base := tint * (.11 + .19*soft(edge/.141))
+	glow := .0
+	hi := .0
+	line := .0
+	spin := mix(1., -1., landing)
+	if style == GroundWhirlpool {
+		// Water flows into the inlet and out of the corresponding landing.
+
+		spinAngle := spin*14.*r + 2.*t
+		dir := dot(p, vec2(cos(spinAngle), sin(spinAngle))) / max(.001, r)
+		surf := abs(2.*dir*dir - 1.)
+		rip := knot(r*3.4 + spin*3.*t/tau)
+		factor := .38 + .52*smoothstep(.035, .378, r)
+		base *= factor
+		keep *= factor
+		glow = .61*pow(clamp(surf, 0., 1.), 4.)*strip(r, .46, aa) + .27*soft(rip/.18)
+		line = strip(r-.441, .017, aa) + .58*strip(rip, .034, aa*3.4)
+		hi = strip(1.-surf, .038, aa) * strip(r, .409, aa) * smoothstep(.05, .24, r)
+		if landing > .5 {
+			hi += soft(r / .166)
+		} else {
+			hi *= smoothstep(.042, .112, r)
+		}
+	} else if style == GroundHeatFissures || style == GroundCrucible || style == GroundFlameTrench {
+		flick := periodic(6.*u - 5.*t + sin(u*13.+3.*t))
+		base = vec3(.164, .024, .009) * .46
+		keep = .54
+		bright = vec3(1., .87, .26)
+		if style == GroundCrucible {
+			steel := vec3(.32, .176, .091)
+			keep *= 1. - strip(r, .466, aa)
+			base = mix(base, steel*(.65-.58*p.y), strip(r, .466, aa))
+			for i := 0; i < 2; i++ {
+				b := .398 + float(i)*.057
+				base += vec3(.56, .43, .21) * strip(r-b, .009, aa) * (.61 - .82*p.y)
+			}
+			d := abs(r - .29)
+
+			line = strip(d, .043, aa) * strip(r, .345, aa)
+			glow = .53 * soft(d/.088)
+			hi = .47 * line * flick
+			hi += strip(r, .18, aa) * (.46 + .52*flick)
+		} else {
+			n := floorNoise(q * vec2(4., 5.))
+			z := floorNoise(q*17. + vec2(.27*sin(t), .36*cos(t)))
+			dist := n + .19*(z-.5) - .47
+			if style == GroundFlameTrench {
+				dist = .54*v + .217*(n-.5) + .109*(z-.5)
+			}
+			glow = .25 + .45*soft(dist/.135)
+			hi = strip(dist, .012, aa*1.7) * (.57 + .42*flick)
+			line = strip(dist, .032, aa*2.) + .57*strip(edge-.047, .011, aa)
+		}
+	} else if style == GroundSlateTeeth || style == GroundShockRings {
+		bright = vec3(1., .9, .49)
+		base = vec3(.18, .113, .047) * .37
+		keep = .63
+		if style == GroundSlateTeeth {
+			slab := max(wide-.423, (f.x+f.y-.719)*.707)
+			keep = .64
+			base = mix(base, vec3(.11), strip(max(slab, 0.), .008, aa))
+			hi = strip(slab, .014, aa) * (.57 + .37*periodic(t*3.-u*3.))
+			line = strip(slim-.145, .018, aa) * strip(wide, .36, aa)
+			glow = .38 * soft(slab/.046)
+		} else {
+			z := knot(R*.87 - 4.*t/tau)
+			hi = strip(z, .021, aa)
+			line = strip(z-.11, .014, aa)
+			glow = .51 * soft(z/.128)
+		}
+	} else if style == GroundVortex {
+		a := r*8. + t
+		z := knot(dot(p, vec2(cos(a), sin(a))))
+
+		line = strip(z, .034, aa*2.) * (.42 + .54*periodic(u*4.-6.*t))
+		glow = .26 * soft(z/.141)
+	} else if style == GroundForkedBolt {
+		d := v + .14*sin(5.*u+.85*sin(2.*t+u)) + .069*sin(19.*u-4.*t) + .034*sin(43.*u+5.*t)
+		hi = strip(d, .014, aa)
+
+		line = strip(d-.139*sin(u*4.+3.*t), .01, aa) * .77
+
+		glow = .54 * soft(d/.096)
+	} else if style == GroundCompass {
+		d := vec2(dot(p, vec2(cos(t), sin(t))), dot(p, vec2(-sin(t), cos(t))))
+		dart := max(abs(d.x), abs(d.y)) + 3.31*min(abs(d.x), abs(d.y))
+		line = strip(r-.398, .017, aa)
+		hi = strip(dart, .386, aa)
+		glow = .41 * soft((r-.37)/.065)
+	} else {
+		base *= .66
+		keep *= .66
+
+		hi = strip(wide-.412, .012, aa) * strip(slim, .367, aa)
+		line = strip(f.x+f.y-.37, .016, aa) + strip(r-.157, .013, aa)
+		glow = .52 * soft((f.x+f.y-.365)/.097)
+	}
+	if style == GroundWhirlpool {
+		glow *= .75
+		hi *= .78
+		line *= .77
+	}
+	return fade * vec4(min(vec3(1.), base+tint*(glow+.54*line)+bright*(.79*hi+.24*line)), 1.-keep)
+}

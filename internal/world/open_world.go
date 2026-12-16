@@ -453,8 +453,6 @@ func (wm *WorldManager) LocalizeAngle(mapKey string, a float64) float64 {
 	return a
 }
 
-// LocalizeTile is the inverse of ProjectTile: a unified-world tile back to
-// the region's map-local tile (offset AND orientation).
 // SourceTile reports whether a map-local tile is the source map's own interior
 // cell in both world modes: inside the border ring and not rewritten by the
 // stitch. Runtime content saved map-local may only claim such cells. A split
@@ -474,6 +472,8 @@ func (wm *WorldManager) SourceTile(mapKey string, lx, ly int) bool {
 	return lx >= 1 && ly >= 1 && lx < w-1 && ly < h-1
 }
 
+// LocalizeTile is the inverse of ProjectTile: a unified-world tile back to
+// the region's map-local tile (offset AND orientation).
 func (wm *WorldManager) LocalizeTile(mapKey string, tx, ty int) (int, int) {
 	if r := wm.OpenWorldRegionByKey(mapKey); r != nil {
 		return owXformTileInv(r.Orient, r.LocalWidth, r.LocalHeight, tx-r.OffsetX, ty-r.OffsetY)

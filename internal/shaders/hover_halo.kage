@@ -11,23 +11,55 @@ var Step vec2
 
 // Tint is the rim colour and its opacity. Zero opacity selects the blur pass.
 var Tint vec4
+var Condensation vec4 // projected center, base, size and phase
 
-func Fragment(dstPos vec4, srcPos vec2, color vec4) vec4 {
+func blurAlpha(srcPos vec2) float {
 	const taps = 25
+	// Check the entire tap interval once. At screen edges, retain the
+	// checked sampler so out-of-bounds taps still contribute zero.
+	reach := Step * float(taps-1)/2.
+	p := srcPos - imageSrc0Origin()
+	room := min(p, imageSrc0Size()-p) - reach
+	inside := min(room.x, room.y) > 1.
 	sum := 0.0
 	total := 0.0
 	for i := 0; i < taps; i++ {
 		t := float(i) - float(taps-1)/2.0
 		w := exp(-t * t / 32.0) // sigma = 4 steps
-		sum += w * imageSrc0At(srcPos+t*Step).a
+		if inside {
+			sum += w * imageSrc0UnsafeAt(srcPos+t*Step).a
+		} else {
+			sum += w * imageSrc0At(srcPos+t*Step).a
+		}
 		total += w
 	}
-	blurred := sum / total
+	return sum / total
+}
+
+func Fragment(dstPos vec4, srcPos vec2, color vec4) vec4 {
 	if Tint.a == 0.0 {
-		return vec4(blurred)
+		return vec4(blurAlpha(srcPos))
 	}
-	// Half the blur lies outside a straight edge: scale it to full there.
-	rim := clamp(blurred*2.0, 0.0, 1.0) * (1.0 - imageSrc1At(srcPos).a)
+	// Opaque interiors have no rim. Condensation still needs its droplet
+	// term at zero rim, even where the vertical convolution can be skipped.
+	outside := 1.0 - imageSrc1At(srcPos).a
+	rim := 0.
+	if outside > 0. {
+		rim = clamp(blurAlpha(srcPos)*2.0, 0.0, 1.0) * outside
+	}
+	if Condensation.z > 0. {
+		p := (paniniSourcePoint(dstPos.xy-imageDstOrigin()) - Condensation.xy) / Condensation.z
+		t := Condensation.w
+		flow := .5 + .5*sin(p.y*30.+p.x*11.-3.*t+sin(11.*p.x-t)*1.2)
+		drop := flow * flow * flow * flow * flow
+		c := mix(vec3(.08, .6, .81), vec3(.75, 1., .95), drop)
+		// Droplets sit on the wheel and in its rim, never past the rim's reach.
+		wet := max(1.-outside, smoothstep(0., .05, rim))
+		strength := clamp(rim*.58+wet*drop*(.3*rim+.72*exp(-8.*abs(rim-.5))), 0., 1.)
+		return vec4(c, 1.) * strength * Tint.a
+	}
 	rim = rim * rim * (3.0 - 2.0*rim)
 	return vec4(Tint.rgb*rim, rim) * Tint.a
 }
+
+//include panini.kageinc

@@ -11,6 +11,11 @@ import (
 // folded once by MergeStacks on load, after the stash strip.
 const stackLayoutSaveVersion = 1
 
+// Saves from telegraphTileSaveVersion on keep monster telegraph footprints in
+// map-local tiles. Older ones kept them in whichever layout wrote them, so a
+// wind-up or field in flight there is cancelled on load; its cooldown runs on.
+const telegraphTileSaveVersion = 1
+
 // applySave keeps the restore phases in dependency order. Travel deliberately
 // uses a different lifecycle: loading replaces the timeline and never autosaves
 // an intermediate state or consumes travel-only quest spawns.

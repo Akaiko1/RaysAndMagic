@@ -263,8 +263,9 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 	// The legend uses floor-grid and perimeter glyphs, matching what each color
 	// means in play instead of suggesting that every threatened tile is filled.
 	legendY := aurora.y + gameplayAuroraLegendY
-	for i, rgb := range [][3]int{combatAuraBlue, combatAuraRed, combatAuraGreen} {
+	for i, style := range []combatAuraStyle{combatAuraGrid, combatAuraAttack, combatAuraMove} {
 		x, y := px+44+i*((panelW-88)/3), legendY
+		rgb := combatAuraLooks[style].rgb
 		ink := color.RGBA{uint8(rgb[0]), uint8(rgb[1]), uint8(rgb[2]), 255}
 		drawRectBorder(screen, x, y, 24, 24, 1, ink)
 		if i == 0 {

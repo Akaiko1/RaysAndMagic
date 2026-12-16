@@ -1,0 +1,11 @@
+//include panini.kageinc
+
+// The tile-edge curtain frame: U along the edge, V up from the foot (0..1 on
+// the curtain), their pixel steps, and the distance fade. Custom carries
+// inverse depth, U over depth, the material and inverse fade distance.
+func curtainFrame(raw vec4, src vec2, q vec4) (float, float, float, float, float) {
+	p := paniniSourcePoint(raw.xy - imageDstOrigin())
+	u := q.y / q.x
+	v := (src.x - p.y) / max(.001, src.y)
+	return u, v, max(.0002, fwidth(u)), max(.001, fwidth(v)), clamp(1.-q.w/q.x, 0., 1.)
+}

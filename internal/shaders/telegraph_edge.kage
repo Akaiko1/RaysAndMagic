@@ -1,0 +1,148 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include telegraph.kageinc
+
+// U is the sum of the two tile coordinates relative to the caster.
+// Color.a carries the fixed coordinate of this axis-aligned edge. The
+// material sign identifies near edges without another per-cast uniform.
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u, v, du, dv, fade := curtainFrame(raw, src, q)
+	if v < 0. || v > 1. {
+		return vec4(0)
+	}
+	fx := abs(q.z)
+	tint := color.rgb
+	if q.z < 0. {
+		v *= 1.54
+		dv *= 1.54
+		fade *= .51
+		if v >= 1. {
+			return vec4(0.)
+		}
+	}
+	t := Clock
+	a := .9*strip(v, .032, dv) + .57*exp(-10.*v)
+	c := tint
+	// A separate motif per skill. The same angle drives all geometry in the pass.
+	h := tau * u
+	along := length(vec2(color.a, u-color.a))
+	lv := max(0., 1.-v)
+	mist := soft(v / .28)
+	slot := floor(u * 4.)
+	seed := fract(sin(71.91*slot) * 2157.41)
+	age := fract(3.*t/tau + seed)
+	dx := fract(u*4.) - .5
+	lift := v - .08 - .74*age
+	dotSize := length(vec2(dx, lift))
+	glint := pulse(age) * soft(dotSize/.058)
+	if fx == fxFlameStrip {
+		w := u + sin(2.*t+v*6.+h)*.059*v
+		top := .156 + .23*periodic(w*14.2-5.*t+sin(w*6.1+3.*t)) + .186*periodic(w*29.+4.*t+1.7*sin(w*14.-2.*t))
+		flame := 1. - smoothstep(.024, top, v)
+		a += .84*flame + .49*soft((v-.7*top)/.131)*lv
+		c = mix(vec3(1., .095, .008), vec3(1., .84, .145), pow(flame, 2.))
+		a += 2.1 * glint
+		c = mix(c, vec3(1., .89, .26), min(1., 3.*glint))
+	} else if fx == fxCinderClaws {
+		m := knot(along - 5.*t/tau - .197*v)
+		g := strip(m, .021, du+dv*.19) * soft(v/.64)
+		j := strip(abs(m-.105), .015, du+dv*.18) * soft(v/.48)
+		a += 1.46*g + 1.24*j + .41*soft(m/.18)*mist + 1.5*glint
+		c = mix(tint, vec3(1., .93, .5), g+glint)
+	} else if fx == fxHeatVents {
+		e := periodic(along*5. - 5.*t)
+		tooth := strip(knot(u*7.), .275, du*7.)
+		height := .1 + e*(.165+.22*periodic(10.7*u+4.*t))
+		a += .74*tooth*soft(v/height) + .72*soft((v-height*.49)/.042) + .19*mist + 1.1*glint
+		c = mix(vec3(1., .157, .024), vec3(1., .74, .16), tooth*lv)
+	} else if fx == fxFoamWave {
+		crest := .215 + .135*sin(9.*along-4.*t) + .048*cos(h*3.+4.*t) + .024*sin(h*7.+5.*t)
+		foam := strip(v-crest, .028, dv)
+		a += .8*strip(v, crest, dv) + .91*foam + .42*soft((v-crest)/.104) + glint
+		c = mix(vec3(.026, .53, .92), vec3(.72, 1., 1.), clamp(foam+glint+v*.87, 0., 1.))
+	} else if fx == fxFrostCoils {
+		hgt := .32 + .46*seed + .072*sin(h-4.*t)
+		shape := abs(dx+.19*v) + .41*v/hgt
+		ice := strip(shape, .414, du*4.+dv*.41)
+		a += .85*ice + .41*mist + .84*ice*strip(dx+.19*v, .031, du*4.)
+		c = mix(vec3(.1, .55, 1.), vec3(.83, 1., 1.), clamp(v*1.42+step(0., dx+.19*v)*.32, 0., 1.))
+	} else if fx == fxShieldPlates {
+		x := knot(u * 2.)
+		height := .59 + .13*cos(h*2.) + .08*sin(2.*t)
+		edge := max(v-height, (x-.469)*1.76)
+		lip := strip(edge, .018, du*3.+dv)
+		beam := soft((v - .36 - .21*sin(2.*t+u)) / .123)
+		a += 1.08*lip + (.28+.18*beam)*(1.-smoothstep(-.005, .005, edge)) + .35*mist
+		c = mix(vec3(.06, .91, .61), vec3(.68, 1., .965), lip*.83+beam*.16)
+	} else if fx == fxUndertow {
+		wavelet := .14 + .06*sin(along*8.-5.*t)
+		path := knot(along*.8 - 6.*t/tau)
+		spear := strip(abs(v-wavelet-.06)-max(0., .12-.41*path), .018, dv)
+		a += 1.18*spear + .52*soft((v-wavelet)/.121) + glint
+		c = mix(vec3(.04, .27, 1.), vec3(.47, .97, 1.), spear*.92)
+	} else if fx == fxJadeShoots {
+		top := .58 + .2*sin(2.*t+seed*8.)
+		d := dx + .175*sin(v*7.+7.*seed+sin(2.*t))
+		stem := strip(d, .134*max(0., 1.-v/top), du*4.) * strip(v, top, dv)
+		leaf := abs(abs(d)-.147) + 1.64*abs(v-.28-.51*abs(d)-.077*sin(t*2.+seed*6.))
+		a += 1.13*stem + .99*strip(leaf, .147, du*4.+dv) + .31*mist
+		c = mix(vec3(.061, .67, .112), vec3(.81, 1., .22), v+.18)
+	} else if fx == fxShardFan {
+		z := .34 + .36*seed + .118*cos(5.*along-3.*t)
+		d := abs(dx+.32*v) + .75*max(0., v/z-.51)
+		a += .96*strip(d, .34, du*4.) + .83*strip(d-.34, .026, du*4.) + .42*mist
+		c = mix(vec3(.12, .79, .41), vec3(.93, 1., .67), step(0., dx+.32*v)*.48+v*.56)
+	} else if fx == fxStoneShock {
+		j := fract(seed + 3.*t/tau)
+		up := sin(j*3.14159) * (.16 + .41*seed)
+		d := max(abs(dx+.021*v)-.18-.092*seed, 2.*abs(v-up+.21*dx*(seed-.5))-.071-.128*seed)
+		a += .64*strip(d, .03, du*4.)*pulse(j) + 1.09*strip(max(d, 0.), .016, du*3.)*pulse(j) + .21*mist
+		c = mix(vec3(.63, .27, .073), vec3(1., .91, .48), strip(d, .051, du*4.))
+	} else if fx == fxWindRibbons {
+		for i := 0; i < 3; i++ {
+			k := float(i)
+			path := knot(along*.67 - 5.*t/tau + k*.43)
+			d := v - (.092 + .161*k + .057*sin(6.3*along-4.*t+k))
+			a += soft(path/.26) * (.57*soft(d/.083) + .84*strip(d, .015, dv))
+		}
+		c = mix(tint, vec3(1.), .28)
+	} else if fx == fxStormForks {
+		b := knot(along*.78 - 4.*t/tau)
+		d := v - .28 - .14*sin(12.*u+4.*t) - .081*sin(34.*u-5.*t) - .048*cos(73.*u+9.*t)
+		branch := d - (.48-b)*.56 + .072*sin(31.*u+4.*t)
+		a += .36*mist + (.36+soft(b/.22))*(.86*soft(d/.099)+1.87*strip(d, .013, dv)+strip(branch, .012, dv)*strip(b-.31, .18, du))
+		c = mix(vec3(.26, .32, 1.), vec3(.88, .98, 1.), soft(d/.048))
+	} else if fx == fxChargedCore {
+		loop := .164 * sin(h*2.-3.*t)
+		d := abs(v-.31-.051*sin(43.*u-7.*t)-.034*sin(71.*u+4.*t)) - abs(loop)
+		a += .24*mist + .55*soft(d/.096) + 1.09*strip(d, .018, dv) + 1.3*glint
+		c = mix(vec3(.48, .19, 1.), vec3(.98, .89, 1.), soft(d/.039))
+	} else if fx == fxSolarRays {
+		s := knot(5.*u + .28*v)
+		k := .41 + .31*cos(2.*h-3.*t)
+		a += .58*mist + .58*soft((v-.18)/.049) + soft(s/.091)*1.13*soft(v/k) + glint*1.6
+		c = mix(vec3(1., .49, .025), vec3(1., .99, .61), clamp(v+soft(s/.095), 0., 1.))
+	} else if fx == fxRainRings {
+		drop := length(vec2(dx-.12*lift, v-.82+.81*age))
+		ring := length(vec2(dx*.54, v*1.43))
+		splash := strip(ring-.21*age, .013, du*3.+dv)
+		a += pulse(age)*(1.77*soft(drop/.087)+1.1*splash) + .34*mist
+		c = mix(vec3(.04, .53, .94), vec3(.89, 1., 1.), min(1., v+soft(drop/.1)))
+	} else if fx == fxThornCage {
+		weave := .172 * cos(h*1.5+1.25*sin(t))
+		ht := .315 + .044*sin(h*2.+t*2.)
+		d := abs(v-ht) - abs(weave)
+		thorn := abs(dx-.38*v) + .94*abs(v-.44)
+		a += 1.16*strip(d, .034, dv) + .39*soft(d/.115) + strip(thorn, .181, du*4.+dv)
+		c = mix(vec3(.44, .65, .089), vec3(1., .79, .245), step(ht, v))
+	} else {
+		d := abs(dx + .093*sin(3.*t+slot))
+		wing := abs(d-.125-.052*sin(8.*t+slot)) + abs(lift-.64*d)*1.7
+		a += 1.25*glint + 1.51*pulse(age)*strip(wing, .139, du*4.+dv) + .21*mist
+		c = mix(vec3(.56, .17, 1.), vec3(1., .75, .98), clamp(.19+v+.29*sin(u*27.+2.*t), 0., 1.))
+	}
+	return vec4(c, clamp(a*fade*.85, 0., 1.))
+}

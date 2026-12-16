@@ -489,7 +489,7 @@ func LoadMonsterConfig(filename string) (*MonsterYAMLConfig, error) {
 
 	// Validate configuration for conflicts
 	if err := validateMonsterConfiguration(&config); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 
 	// Set global config for easy access

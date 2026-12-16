@@ -58,6 +58,9 @@ func NewTileManager(sizeClasses map[string]float64) *TileManager {
 // digits); free-standing decor uses the letterless [tile:short_label] form.
 func (tm *TileManager) validateTileConfiguration() error {
 	for key, data := range tm.tileData {
+		if err := data.ValidateMarker(tm.keyToType[key] == TileSpawn); err != nil {
+			return fmt.Errorf("tile %q: %w", key, err)
+		}
 		if data.ExcludeAsUnderFloor && data.RenderType != config.TileRenderFloor {
 			return fmt.Errorf("tile %q exclude_as_under_floor requires render_type floor", key)
 		}
@@ -254,7 +257,7 @@ func (tm *TileManager) LoadTileConfig(filename string) error {
 
 	// Validate configuration for conflicts
 	if err := tm.validateTileConfiguration(); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", filename, err)
 	}
 
 	return nil
@@ -290,43 +293,52 @@ func (tm *TileManager) LoadSpecialTileConfig(filename string) error {
 
 	// Validate configuration for conflicts
 	if err := tm.validateTileConfiguration(); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", filename, err)
 	}
 
 	return nil
 }
 
+// RequireTile: the loaded catalogs define core tile t. A fixture may omit
+// one; the game cannot (the spawn tile draws the start marker).
+func (tm *TileManager) RequireTile(t TileType3D) error {
+	if tm.GetTileData(t) == nil {
+		return fmt.Errorf("tile %q is required", coreTileKeys[t])
+	}
+	return nil
+}
+
+// coreTileKeys names the config key of each TileType3D constant.
+var coreTileKeys = map[TileType3D]string{
+	TileEmpty:            "empty",
+	TileWall:             "wall",
+	TileWater:            "water",
+	TileDeepWater:        "deep_water",
+	TileDoor:             "door",
+	TileTree:             "tree",
+	TileAncientTree:      "ancient_tree",
+	TileThicket:          "thicket",
+	TileMossRock:         "moss_rock",
+	TileMushroomRing:     "mushroom_ring",
+	TileForestStream:     "forest_stream",
+	TileFernPatch:        "fern_patch",
+	TileFireflySwarm:     "firefly_swarm",
+	TileClearing:         "clearing",
+	TileSpawn:            "spawn",
+	TileVioletTeleporter: "vteleporter",
+	TileRedTeleporter:    "rteleporter",
+	TileLowWall:          "low_wall",
+	TileHighWall:         "high_wall",
+}
+
 // createTypeMapping creates a mapping from TileType3D constants to config keys
 func (tm *TileManager) createTypeMapping() {
-	// Core tile mappings - these must match the TileType3D constants
-	coreMapping := map[TileType3D]string{
-		TileEmpty:            "empty",
-		TileWall:             "wall",
-		TileWater:            "water",
-		TileDeepWater:        "deep_water",
-		TileDoor:             "door",
-		TileTree:             "tree",
-		TileAncientTree:      "ancient_tree",
-		TileThicket:          "thicket",
-		TileMossRock:         "moss_rock",
-		TileMushroomRing:     "mushroom_ring",
-		TileForestStream:     "forest_stream",
-		TileFernPatch:        "fern_patch",
-		TileFireflySwarm:     "firefly_swarm",
-		TileClearing:         "clearing",
-		TileSpawn:            "spawn",
-		TileVioletTeleporter: "vteleporter",
-		TileRedTeleporter:    "rteleporter",
-		TileLowWall:          "low_wall",
-		TileHighWall:         "high_wall",
-	}
-
 	// Initialize mappings
 	tm.typeToKey = make(map[TileType3D]string)
 	tm.keyToType = make(map[string]TileType3D)
 
 	// First, map all core tiles that exist in the config
-	for tileType, key := range coreMapping {
+	for tileType, key := range coreTileKeys {
 		if _, exists := tm.tileData[key]; exists {
 			tm.typeToKey[tileType] = key
 			tm.keyToType[key] = tileType

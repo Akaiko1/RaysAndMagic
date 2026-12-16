@@ -22,6 +22,10 @@ import (
 // Kage sources compile at runtime, so a Go build can't catch shader syntax
 // errors - compile them here so a broken shader fails the suite, not the game.
 func TestKageShadersCompile(t *testing.T) {
+	mask := "var Rows [" + strconv.Itoa(warningDiameter) + "]float"
+	if !strings.Contains(shaders.Source("telegraph_floor.kage"), mask) {
+		t.Errorf("telegraph floor needs %q", mask)
+	}
 	for _, name := range shaders.Names() {
 		if _, err := ebiten.NewShader([]byte(shaders.Source(name))); err != nil {
 			t.Errorf("%s shader failed to compile: %v", name, err)
@@ -66,6 +70,10 @@ func TestShadersKeepArraysAddressable(t *testing.T) {
 func TestShaderConstantsMatchGo(t *testing.T) {
 	goValues, goBlocks := goIntConsts(t)
 	branches := map[string]map[string][]string{
+		"telegraph_edge.kage":     {"fx": {"fxFlameStrip"}},
+		"telegraph_floor.kage":    {"fx": {"fxFlameStrip"}, "shape": {"castLane"}},
+		"ground_edge.kage":        {"style": {"GroundWhirlpool"}},
+		"ground_surface.kage":     {"style": {"GroundWhirlpool"}},
 		"spell_body.kage":         {"kind": {"spellFireball"}},
 		"spell_bolt.kage":         {"kind": {"spellFireball", "boltMaterialGauntlet"}},
 		"weapon_body.kage":        {"material": {"meshMetal"}, "DepthStage": {"depthStageOff"}},
@@ -131,14 +139,17 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 }
 
 // goIntConsts evaluates the integer constants this package declares (integer
-// literals and iota blocks with + - * and implicit repetition) and maps each
-// name to every name of its const declaration.
+// literals, iota blocks with + - * and implicit repetition, and constants
+// read before them) and maps each name to every name of its const declaration.
 func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Authored ground and warning materials are shared with content
+	// validation; the telegraph reach comes from the monster package.
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {
@@ -161,7 +172,7 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 				if len(vs.Values) > 0 {
 					last = vs.Values[0]
 				}
-				if v, ok := evalIntConst(last, i); ok && len(vs.Names) == 1 {
+				if v, ok := evalIntConst(last, i, values); ok && len(vs.Names) == 1 {
 					values[vs.Names[0].Name] = v
 					names = append(names, vs.Names[0].Name)
 				}
@@ -173,7 +184,7 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 	}
 	return values, blocks
 }
-func evalIntConst(e ast.Expr, iota int) (int, bool) {
+func evalIntConst(e ast.Expr, iota int, known map[string]int) (int, bool) {
 	switch x := e.(type) {
 	case *ast.BasicLit:
 		if x.Kind != token.INT {
@@ -182,15 +193,22 @@ func evalIntConst(e ast.Expr, iota int) (int, bool) {
 		v, err := strconv.Atoi(x.Value)
 		return v, err == nil
 	case *ast.Ident:
-		return iota, x.Name == "iota"
+		if x.Name == "iota" {
+			return iota, true
+		}
+		v, ok := known[x.Name]
+		return v, ok
+	case *ast.SelectorExpr: // monster.MaxTelegraphRange
+		v, ok := known[x.Sel.Name]
+		return v, ok
 	case *ast.ParenExpr:
-		return evalIntConst(x.X, iota)
+		return evalIntConst(x.X, iota, known)
 	case *ast.UnaryExpr:
-		v, ok := evalIntConst(x.X, iota)
+		v, ok := evalIntConst(x.X, iota, known)
 		return -v, ok && x.Op == token.SUB
 	case *ast.BinaryExpr:
-		a, okA := evalIntConst(x.X, iota)
-		b, okB := evalIntConst(x.Y, iota)
+		a, okA := evalIntConst(x.X, iota, known)
+		b, okB := evalIntConst(x.Y, iota, known)
 		switch {
 		case !okA || !okB:
 		case x.Op == token.ADD:

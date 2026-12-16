@@ -36,3 +36,12 @@ func compileShader(dst **ebiten.Shader, name string) error {
 	*dst = shader
 	return nil
 }
+
+// compiledShader is the shader compileShader fills, or nil when it does not
+// compile.
+func compiledShader(dst **ebiten.Shader, name string) *ebiten.Shader {
+	if compileShader(dst, name) != nil {
+		return nil
+	}
+	return *dst
+}
