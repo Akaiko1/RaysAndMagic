@@ -25,7 +25,7 @@ func (r *Renderer) collectSealedBossAuroras() {
 	ts := float64(r.game.config.GetTileSize())
 	maxDepth := sealedAuraRadiusTiles * ts
 	ring := sealedAuraRingTiles * ts
-	_, density, _ := r.auraEdgeParams()
+	_, density := r.auraEdgeParams()
 	for _, m := range r.game.world.Monsters {
 		if m == nil || !m.IsAlive() {
 			continue

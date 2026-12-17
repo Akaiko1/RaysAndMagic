@@ -18,7 +18,7 @@ func TestLoadSpellConfigValidatesTraversalFlags(t *testing.T) {
 		{"passage", "terrain_passage: true", ""},
 		{"missing_passage", "fly: true", "fly requires terrain_passage"},
 		{"instant_passage", "terrain_passage: true\n    duration_by_mastery: []", "requires duration_by_mastery"},
-		{"non_utility", "terrain_passage: true\n    is_utility: false", "terrain_passage requires a timed utility spell"},
+		{"non_utility", "terrain_passage: true\n    is_special: false", "terrain_passage requires a timed special spell"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Avoid duplicate YAML keys so validation, rather than parsing, fails.
@@ -28,11 +28,11 @@ func TestLoadSpellConfigValidatesTraversalFlags(t *testing.T) {
 				duration = "[]"
 				flags = "terrain_passage: true"
 			}
-			if strings.Contains(flags, "is_utility: false") {
+			if strings.Contains(flags, "is_special: false") {
 				utility = false
 				flags = "terrain_passage: true"
 			}
-			source := fmt.Sprintf("spells:\n  test:\n    category: buff\n    is_utility: %v\n    duration_by_mastery: %s\n    %s\n", utility, duration, flags)
+			source := fmt.Sprintf("spells:\n  test:\n    category: buff\n    is_special: %v\n    duration_by_mastery: %s\n    %s\n", utility, duration, flags)
 			path := filepath.Join(t.TempDir(), "spells.yaml")
 			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 				t.Fatal(err)

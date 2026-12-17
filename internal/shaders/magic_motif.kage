@@ -1,0 +1,366 @@
+//kage:unit pixels
+
+package main
+
+//include magic_math.kageinc
+//include magic_kinds.kageinc
+//include magic_point.kageinc
+
+var Time float
+
+func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
+	k := int(info.x + .5)
+	uv := magicPoint(dst, src, info.x)
+	if k == fxLashStrip {
+		hot := soft(7. * uv.y)
+		veil := soft(2.34 * uv.y)
+		wave := soft(13. * (uv.y - .245*sin(8.7*uv.x-6.*Time)))
+		g := (1. - smoothstep(.73, 1., uv.x)) * smoothstep(0., .03, uv.x)
+		return vec4(tint.rgb*(1.65*veil+.52*wave)+milk()*(.93*hot+.31*wave), sat(veil+.78*hot)) * g * tint.a
+	}
+	if k == fxIceFace {
+		f := vec3(uv, 1.-uv.x-uv.y)
+		d := f / max(fwidth(f), vec3(.0001))
+		seam := 1. - smoothstep(.12, 1.09, min(d.x, min(d.y, d.z)))
+		cut := smoothstep(.12, .86, uv.x+.53*uv.y)
+		streak := soft((uv.y-.44*uv.x-.19)*12.) * .22
+		glint := soft((uv.y - .85 + .36*uv.x + .24*sin(Time*3.+info.z)) * 10.)
+		c := tint.rgb*(.79+.29*cut) + vec3(.09, .24, .26)*(streak+glint)
+		c += vec3(.35, .52, .54) * (seam*(.18+.18*info.y) + glint*.37 + streak*.78)
+		return vec4(c, 1.) * tint.a
+	}
+	if k == fxShade {
+		return vec4(tint.rgb, 1.) * tint.a * soft(1.66*length(uv))
+	}
+	if k == fxGlow {
+		c := tint.rgb
+		alpha := tint.a
+		b := info.w
+		r := length(uv)
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Soft radiance
+		o = light(c, soft(2.23*r), b*soft(2.2*r))
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxGlint {
+		c := tint.rgb
+		alpha := tint.a
+		b := info.w
+		f := abs(uv)
+		r := length(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Faceted spark
+		var rays float = max(f.x, f.y) + min(f.x, f.y)*(3.+5.*b)
+		var core float = stripe(rays, .75+w*2.)
+		var l float = soft(3.2*r) + core*1.4 + soft(9.*r)
+		o = light(c, l, .38*l)
+		o.rgb += milk() * core * .91
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxThread {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		b := info.w
+		xx := .5 + uv.x*.5
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Tapered filament
+		var v float = abs(p.y)
+		var g float = mix(1., 1.-xx, b)
+		var e float = pow(max(0., 1.-p.x*p.x), .24) * g
+		var wire float = stripe(v, .085+w*1.25)
+		o = light(c, (soft(v*2.85)+.33*soft(v*1.62))*e, .37*e*soft(v*3.))
+		o.rgb += milk() * .89 * wire * e
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxLanding {
+		c := tint.rgb
+		alpha := tint.a
+		b := info.w
+		f := abs(uv)
+		r := length(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		var edge float = max(f.x, f.y)
+		var rim float = stripe(edge-.905, .027+w)
+		var corners float = smoothstep(.52, .83, min(f.x, f.y))
+		var star float = stripe(max(f.x, f.y)+3.3*min(f.x, f.y), .51+.16*b)
+		var face float = 1. - smoothstep(.78, .965, edge)
+		var heat float = soft(r * 2.2)
+		var tint vec3 = mix(c, vec3(.35, .86, 1.), .49+heat*.43)
+		return vec4(tint*(face*.31+rim*.58+.38*heat)+milk()*(star+rim*corners+.43*b*face), sat(.38*face+.64*rim+star)) * alpha
+
+	}
+	if k == fxStar {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		f := abs(uv)
+		r := length(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Star core, cyan caustics and four broad blades
+		var h vec2 = abs(turn(.785) * p)
+		var blade float = max(f.x, f.y) + min(f.x, f.y)*4.
+		var d float = min(blade, max(h.x, h.y)*1.72+min(h.x, h.y)*7.)
+		var spike float = stripe(d, .82)
+		var gem float = stripe(d-.77, .05+w)
+		var pupil float = soft(r * 7.)
+		o = light(c, .76*soft(2.42*r)+spike*.99+.45*gem, .69*spike+.3*soft(3.*r))
+		o.rgb += vec3(1., .76, .31)*(pupil+spike*.39) + vec3(.72, .75, .8)*soft(blade*2.13)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxShock {
+		c := tint.rgb
+		alpha := tint.a
+		seed := info.z
+		b := info.w
+		a := atan2(uv.y, uv.x+.000001)
+		r := length(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Shock front
+		var z float = r - .7 + .028*b*sin(7.*a+3.*seed) + .012*b*cos(13.*a)
+		var flash float = stripe(z, .021+w)
+		var v float = .74*soft(8.*z) + flash + .22*soft(z*3.9)
+		o = light(c, v+b*.29*stripe(z+.124, .009+w), .28*v)
+		o.rgb += milk() * .56 * flash
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxComet {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		seed := info.z
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Star fall
+		var u float = .5 - .5*p.y
+		var h float = .055 + .49*pow(1.-u, 2.)
+		var z float = abs(p.x + (1.-u)*.064*sin(14.*u+seed+Time*8.))
+		var cut float = z / max(.02, h)
+		var core float = soft(z * 19.)
+		var v float = (soft(cut*1.41) + .24*soft(z*2.)) * u * u
+		o = light(c, v*1.94, .7*v)
+		o.rgb += (.78*core*milk() + stripe(z-.36*(1.-u), .023)*c*.56) * u
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxClast {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		seed := info.z
+		b := info.w
+		a := atan2(uv.y, uv.x+.000001)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Faceted earthen clast
+		var q vec2 = p * vec2(.96, 1.06)
+		var edge float = .71 + .056*cos(5.*a+seed) + .088*sin(3.*a+seed*.71) + .029*sin(8.*a-seed)
+		var t float = 1. - smoothstep(edge-w, edge+w, length(q))
+		var base float = dot(q, vec2(-.64, -.91))
+		var z float = max(q.y, -.49*q.x-.56*q.y+.04)
+		var facet float = max(max(q.x*.71+q.y*.29, -q.x*.69-q.y*.4), max(z, -q.y*.91))
+		var l float = .6 + floor(3.*base)*.16 + step(facet, .39)*.31 + .08*noise(q*3.+seed)
+		var hot float = stripe(facet-.41, .013+w)*b + stripe(q.x+.43*q.y-.084+.09*sin(9.*q.y), .011+w)*b*.62
+		o = vec4((c*(clamp(l, .14, 1.37)+.34*stripe(length(q)-edge, .05))+vec3(1., .48, .06)*hot)*t, t)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxFault {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		b := info.w
+		xx := .5 + uv.x*.5
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		if p.x > life*2.-1. {
+			return vec4(0) // not broken open this far yet
+		}
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Fault
+		var u float = xx
+		var v float = abs(p.y + (.54*noise(vec2(7.*u, seed))-.27+.07*sin(22.*u))*(1.-p.x*p.x))
+		var z float = v / (.13 + .29*sqrt(max(0., 1.-p.x*p.x)))
+		var d float = stripe(z, .78)
+		var stone vec3 = vec3(.083, .034, .022)
+		o = vec4(stone*d, .93*d+.11*soft(v*3.))
+		if b > 0. {
+			var seam float = stripe(z-.43, .20+w) + .21*soft(z*2.)
+			var hot float = (.69 + .31*cos(11.*u+seed+Time*7.)) * b
+			o.rgb += c*(seam*hot+.72*b*soft(v*2.5)) + .47*milk()*stripe(z-.84, .064+w)*b
+		}
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxSplinter {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		f := abs(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Asymmetric crystals and blades, point at -Y
+		var ridge float = p.x + .17*p.y
+		var side float = max(max(f.x*.76-p.y*.4-.352, p.y*.66+f.x*.5-.48), -.83-p.y)
+		side = max(side, .088-f.x-p.y*.38-.39)
+		var face float = 1. - smoothstep(-w, w, side)
+		var band float = max(.0, p.y-.17+.62*p.x)
+		var facet float = .36 + .32*step(0., ridge) + .24*step(.3, band) + .32*step(ridge, .47*p.y-.17)
+		var mixc vec3 = c * facet * (1. - .28*p.y)
+		mixc *= .46
+		var glint float = stripe(side, .021+w) + .62*stripe(ridge, .038+w)*face + .62*stripe(band-.32, .018+w)*face
+		o = vec4(mixc*face+milk()*glint*.88+c*.13*soft(side*7.), face+.49*glint)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxArc {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		seed := info.z
+		xx := .5 + uv.x*.5
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Branching arc, mirrored negative-space leaders
+		var q float = xx
+		var seg float = seed + floor(Time*17.)*9.
+		var d float = abs(p.y - (noise(vec2(q*8., seg))*.85+noise(vec2(q*24., seg+14.))*.36-.61+.08*sin(q*160.+seg))*sin(q*3.14159)*.94)
+		var hot float = stripe(d, .039+w*.83)
+		o = light(c, hot*.81+soft(7.*d)+.39*soft(2.6*d), .78*hot+.3*soft(d*9.))
+		o.rgb += milk() * 1.16 * hot
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxFly {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		seed := info.z
+		f := abs(uv)
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// A dark body with two translucent beating wings.
+		var q vec2 = turn(.37+.42*sin(62.*Time+seed)) * vec2(f.x, p.y+.02)
+		var wing float = 1. - smoothstep(.91, 1.0, length((q-vec2(.49, .04))*vec2(2.61, 5.8)))
+		var body float = 1. - smoothstep(.85, 1., length((p-vec2(0., .08))*vec2(3.9, 1.59)))
+		var eye float = soft(8. * length(p-vec2(-.065, -.29)))
+		var tint vec3 = vec3(.05, .038, .052) + .49*c*eye
+		o = vec4(mix(vec3(.86, .93, .97)*.71*wing, tint, body), max(.6*wing, body))
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxHeart {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Heart light
+		var d float = length(vec2(p.x, p.y+.72*sqrt(abs(p.x))-.29)) - .54
+		var edge float = stripe(d, .053+w)
+		o = vec4(c*(.74*soft(d*5.)+.42*step(d, 0.)+edge)+milk()*.64*edge, .64*step(d, 0.)+.37*edge)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxLink {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		f := abs(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Individual chain link
+		var t vec2 = vec2(max(f.x-.33, 0.), p.y)
+		var d float = length(t) - .41
+		var chain float = stripe(d, .147+w)
+		o = vec4((c*(.7-.4*p.y)+milk()*.45*stripe(d-.034, .06))*chain+c*.38*soft(4.*d), chain)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxPrism {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		f := abs(uv)
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Shattered prism
+		var d float = f.x*.89 + f.y*.79 - .64
+		var z float = p.x*.52 + p.y
+		var lo float = 1. - smoothstep(.0, w, d)
+		var edge float = stripe(d, .032+w) + .41*stripe(z, .038+w)*lo
+		var fct float = .39 + .24*step(0., p.x) + .51*step(z, .0)
+		o = vec4(c*(fct*lo+.49*soft(6.*d))+milk()*.83*edge, lo+.33*edge)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxMetal {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Metal shard with a thick bevel and dark broken side
+		var d float = max(max(.67*p.x-.42*p.y-.356, -.77*p.x-.31*p.y-.275), p.y+.3*p.x-.536)
+		var face float = 1. - smoothstep(-w, w, d)
+		var edge float = soft(d * 24.)
+		var ridge float = p.x + .09 - .28*p.y
+		var cut float = step(.23, p.y-.23*p.x)
+		var l float = .27 + .42*step(.0, ridge) + .18*cut
+		var flash float = .5 + .5*sin(seed+life*21.)
+		var glint vec3 = mix(vec3(.48, .61, .78), vec3(1., .96, .84), flash)
+		o = vec4((c*l*(.58+.64*flash)+glint*(edge*.8+.58*soft(ridge*26.)))*face+.31*glint*edge, face+.38*edge)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxSpecter {
+		q := vec2(uv.x+.082*sin(uv.y*8.+Time*7.+info.z)*max(uv.y, 0.), uv.y)
+		d := min(length((q+vec2(0., .214))*vec2(1., 1.11))-.53, length((q-vec2(.0, .23))*vec2(1.75, .97))-.53)
+		eyes := length(vec2(abs(q.x)-.214, q.y+.18+.61*(abs(q.x)-.22))*vec2(1., 1.29)) - .129
+		mouth := length((q-vec2(.0, .37))*vec2(1.83, .97)) - .226
+		edge := max(d, -min(eyes, mouth))
+		skull := 1. - smoothstep(-.06, .06, edge)
+		c := tint.rgb
+		cap := squareFade(uv)
+		return vec4((.24*c+vec3(.61, .44, .8))*skull+c*(.86*soft(edge*9.)+.42*soft(d*3.))+.4*milk()*soft(26.*edge), sat(.76*skull+.25*soft(5.*d))) * cap * tint.a
+	}
+	if k == fxWave {
+		c := tint.rgb
+		alpha := tint.a
+		a := atan2(uv.y, uv.x+.000001)
+		r := length(uv)
+		// A low, translucent lavender wash and a narrow crest.
+		var crest float = r - .78 + .014*sin(a*8.-3.*Time) + .009*sin(a*17.+4.*Time)
+		var edge float = soft(63. * crest)
+		var back float = soft(10. * (crest + .074))
+		var foam float = soft(22. * (crest + .034))
+		return vec4(c*(.69*back+.57*foam)+vec3(.87, .65, 1.)*.91*edge, .42*back+.53*edge) * alpha
+
+	}
+	return vec4(0)
+}

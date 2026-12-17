@@ -105,7 +105,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 								tx, ty := 3+depth, 8
 								switch effectKind {
 								case "firewall":
-									g.persistentDamageZones = []PersistentDamageZone{{SpellID: "firewall", X: p.homeX + float64(depth)*64, Y: p.homeY, Radius: 35, FramesLeft: 100, AxisY: 1}}
+									g.persistentDamageZones = []PersistentDamageZone{{SpellID: "firewall", X: p.homeX + float64(depth)*64, Y: p.homeY, Radius: 35, FramesLeft: 100, AxisY: 1, visualStart: g.frameCount - int64(g.framesForSeconds(1))}}
 								case "trap-flames":
 									g.bossFireTraps = []bossFireTrap{{TX: tx, TY: ty}}
 								case "thief-trap":

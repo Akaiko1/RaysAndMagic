@@ -190,6 +190,7 @@ func (cs *CombatSystem) tryCastSummon(def spells.SpellDefinition, caster *charac
 	if dmg := masteryLadderValue(def.SummonDamageByMastery, tier); dmg > 0 {
 		add.DamageMin, add.DamageMax = dmg, dmg
 	}
+	cs.game.spellTileAt(string(def.ID), add.X, add.Y)
 	// spawnPartyAlly already registered it in the world and collision system.
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.answers_the_call_hp_damage", logSlot, add.MaxHitPoints, add.DamageMax), logMonsterName(add))
 	return castCommitted

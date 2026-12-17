@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"ugataima/internal/collision"
@@ -320,16 +321,8 @@ func TestStatusReviewQuakeSpellPolicy(t *testing.T) {
 	if m.HitPoints == m.MaxHitPoints {
 		t.Fatal("card visibility filter changed nova damage policy")
 	}
-	painted := false
-	for _, fx := range g.spellHitEffects {
-		for _, p := range fx.Particles {
-			if p.Solid && p.X > 13*ts {
-				painted = true
-			}
-		}
-	}
-	if !painted {
-		t.Fatal("card visibility filter changed spell rubble policy")
+	if !slices.ContainsFunc(g.spellWorldVisuals, func(v spellWorldVisual) bool { return v.kind == "quake" && v.tx >= 13 }) {
+		t.Fatal("card visibility filter stops the broken ground at the wall")
 	}
 	if g.screenShake <= 0 {
 		t.Fatal("Earthquake lost its own screen shake")

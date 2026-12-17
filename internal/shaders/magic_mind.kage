@@ -1,0 +1,67 @@
+//kage:unit pixels
+
+package main
+
+//include magic_math.kageinc
+//include magic_kinds.kageinc
+
+var Time float
+
+func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
+	k := int(info.x + .5)
+	if k == fxShield {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		// A domed shield rising from an elliptical opening in the ground plane.
+		var q vec2 = p * 1.09
+		var arch float = length(q * vec2(1., 1.058))
+		var base float = length(q * vec2(1., 4.66))
+		var d float = mix(arch, base, smoothstep(-.007, .023, q.y)) - 1.
+		var edge float = 1. - smoothstep(-.002, .003, d)
+		var axial float = sqrt(max(0., 1.-arch*arch))
+		var rim float = soft(212.*d) + .56*soft(61.*d) + .31*soft(18.*d)
+		var reflection float = smoothstep(.7, .99, dot(vec3(q, axial), vec3(-.52, -.75, .43)))
+		var pool float = .39 * soft(55.*(base-1.)) * edge
+		var sky float = .64*pow(1.-axial, 3.) + .37*reflection + .16*reflection*reflection
+		var shade float = (.056 + .34*sky) * edge
+		var tint vec3 = mix(vec3(.41, .72, 1.), c, smoothstep(.07, .42, sky))
+		return vec4(tint*(shade+rim+pool)+milk()*(.77*rim+.36*pool), sat(shade+rim+pool)) * alpha
+
+	}
+	if k == fxMind {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		life := info.y
+		w := max(.001, min(.09, length(fwidth(uv))*.56))
+		// Profile of a fading thought. The lit temple empties from the lips upward.
+		var q vec2 = p * 1.19
+		var dome float = length((q-vec2(-.09, -.236))*vec2(1.03, 1.13)) - .694
+		var cut float = .546 - .07*exp(-pow(abs(q.y+.05)*11., 2.))
+		var nose float = .745 - .76*abs(q.y-.215) - 1.48*max(0., q.y-.215)
+		var jaw float = .49 + .031*cos(47.*q.y) - .04*smoothstep(.36, .52, q.y)
+		var cheek float = max(max(q.x-max(nose, min(jaw, cut)), -.16-q.y), max(q.y-.571, -q.x-.27))
+		var chin float = length((q-vec2(.302, .528))*vec2(.94, 1.23)) - .168
+		var stem float = max(max(q.y-.858, -q.y+.05), max(q.x-.076+.14*q.y, -q.x-.44-.17*q.y))
+		var head float = min(min(dome, cheek), min(stem, chin))
+		var eye float = length(vec2(q.x-.35, (q.y+.044+.24*(q.x-.33))*3.6)) - .126
+		var lips float = max(abs(q.y-.389+.13*(q.x-.45))-.018, abs(q.x-.464)-.14)
+		var features float = min(eye, lips)
+		var n float = cloud(p*4.5 + vec2(.2, Time*2.8))
+		var loss float = smoothstep(.19, .99, life)
+		var voidLine float = q.y - .92 + 2.*loss + .36*(n-.45)
+		var core float = 1. - smoothstep(-w, w, head)
+		var edge float = soft(27.*head) + .25*soft(7.*head)
+		var thought float = length(q - vec2(-.138, -.35))
+		var spark float = .71*soft(5.*thought) + .68*soft(14.*thought)
+		var wake float = soft(11.*voidLine) * core
+		var rem float = 1. - smoothstep(-.036, .05, voidLine)
+		var face vec3 = mix(vec3(.105, .031, .239), c, .32+.42*n)
+		var rgb vec3 = face*core + vec3(.66, .43, 1.)*edge + vec3(.91, .69, 1.)*(spark+wake)
+		rgb = mix(rgb, vec3(.074, .005, .143), 1.-smoothstep(-.015, .018, features))
+		return vec4(rgb, sat(core+.72*edge)) * alpha * rem
+
+	}
+	return vec4(0)
+}

@@ -21,7 +21,7 @@ func (r *Renderer) drawMeleeFxSolsticeThermal(screen *ebiten.Image, s SlashEffec
 	r.drawDissolveStroke(screen, dissolveStroke{path: path, width: func(t float64) float64 { return h * (.026 - .016*t) }, color: func(t float64) [3]int { return mixColor(solsticeFire, [3]int{255, 249, 201}, t) }, alpha: func(float64) float64 { return .95 }, length: h * .6, seed: seedFromID(s.ID), salt: 701, blend: additiveGlowBlend}, lead, p)
 	// One coherent flame sheath follows the bronze point, with a ragged wake.
 	tipX, tipY := path(lead)
-	r.drawSpellMaterialFade(screen, tipX, tipY, h*.065, -.4, -.9165, solsticeFire, 1, seedFromID(s.ID), spellFireDart, fade)
+	r.drawSpellMaterialFade(screen, tipX, tipY, h*.065, -.4, -.9165, solsticeFire, seedFromID(s.ID), spellFireDart, fade)
 	if p < .65 {
 		r.drawWeaponHead(screen, "lunge", tipX, tipY, tangentAt(path, lead), h*.067, fade)
 	}

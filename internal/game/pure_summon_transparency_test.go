@@ -103,7 +103,6 @@ func TestPlayerProjectilePassesThroughPureSummonIntoBoundUndead(t *testing.T) {
 		LifeTime:  30,
 		Active:    true,
 		SpellType: "firebolt",
-		Size:      16,
 		Owner:     ProjectileOwnerPlayer,
 	}
 	game.magicProjectiles = append(game.magicProjectiles, projectile)

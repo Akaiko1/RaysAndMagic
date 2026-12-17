@@ -235,6 +235,7 @@ func (cs *CombatSystem) tryCastAoeStunBy(spellID spells.SpellID, def spells.Spel
 	// A sealed or warded boss is immune to control as to damage.
 	cs.forEachAreaVictim(cs.partyNova(radius), partyAreaHurts, func(m *monsterPkg.Monster3D) {
 		if !cs.tryDarkElfBindInstead(caster, m) && cs.applyStunDR(m, rounds, false) { // per-target DR; summary printed below
+			cs.game.spellTileAt(string(spellID), m.X, m.Y)
 			stunned++
 		}
 	})

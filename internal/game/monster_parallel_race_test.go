@@ -134,6 +134,7 @@ func TestRace_ProjectileImpactScreenShake(t *testing.T) {
 
 	w := newTestWorld(cfg)
 	g := newTestGame(cfg, w)
+	g.combat = NewCombatSystem(g)
 
 	const n = 4000
 	g.magicProjectiles = make([]MagicProjectile, n)

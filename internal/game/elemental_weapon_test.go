@@ -91,10 +91,6 @@ func TestSolsticeWeaponAbilitiesThroughDirectHits(t *testing.T) {
 	}
 }
 
-type blockedBackwashTiles struct{ testTileChecker }
-
-func (*blockedBackwashTiles) IsTileOpaque(x, y int) bool { return x == 2 && y == 1 }
-
 // Fire through the production launch path, then deterministically isolate the
 // ordinary damage from random criticals. The ability snapshot remains untouched.
 func fireFlowstaff(t *testing.T, cs *CombatSystem, target *monster.Monster3D) int {
@@ -143,7 +139,7 @@ func TestBackwashChainThroughProjectileCollisions(t *testing.T) {
 				case "exact_range":
 					n.X = m.X + 128
 				case "wall":
-					g.collisionSystem = collision.NewCollisionSystem(&blockedBackwashTiles{testTileChecker{100, 100}}, 64)
+					g.collisionSystem = collision.NewCollisionSystem(&testTileChecker{width: 100, height: 100, wall: func(x, y int) bool { return x == 2 && y == 1 }}, 64)
 				case "bound":
 					n.Bound = true
 				case "summon":

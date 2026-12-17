@@ -3,6 +3,7 @@ package monster
 import (
 	"fmt"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 )
@@ -59,7 +60,10 @@ func (d MonsterDefinition) AttackLines(contexts ...CombatEffectContext) []Effect
 		if sp, ok := config.GetSpellDefinition(d.ProjectileSpell); ok && sp != nil {
 			school := normalizeEffectSchool(sp.School)
 			addSchool(school, fmt.Sprintf("Ranged spell: %s (%s)", sp.Name, school))
-			if sp.AoeRadiusTiles > 0 {
+			if sp.Starfall != nil {
+				addSchool(school, sp.Starfall.LandingText())
+				add(uitext.Text("spell.normal_dodge"))
+			} else if sp.AoeRadiusTiles > 0 {
 				addSchool(school, fmt.Sprintf("Projectile AoE: whole party on hit (spell radius %.1f)", sp.AoeRadiusTiles))
 			}
 			if rider := d.ProjectileStun(d.ProjectileSpell); rider.Chance > 0 {

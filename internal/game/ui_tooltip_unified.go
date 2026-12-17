@@ -423,7 +423,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	if def.ReuseSeconds > 0 {
 		casting.Add("%s", uitext.Text("spell.reuse_delay", config.DurationText(def.ReuseSeconds)))
 	}
-	if def.IsProjectile {
+	if def.IsProjectile() {
 		if rng, okRng := cs.CalculateSpellRangeTiles(def.ID); okRng {
 			casting.Add("%s", uitext.Text("tooltip.range_tiles", rng))
 		}
@@ -625,7 +625,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		dmg.Title = uitext.Text("tooltip.section_damage_per_tick")
 	}
 
-	if def.IsProjectile && !def.DealsNoDamage {
+	if def.IsProjectile() && !def.DealsNoDamage {
 		dmg.AddText(character.DamageTypeAoE(def.DamageType(), def.AoeRadiusTiles))
 	}
 	// A live card shows the spell as this caster casts it: durations a wielded
@@ -635,7 +635,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	if char != nil {
 		shown.DurationByMastery = castersDurations(def, char)
 	}
-	if def.IsProjectile {
+	if def.IsProjectile() {
 		shown.DisintegrateChance, cardDisintegrate = cs.shownDisintegrate(def.DisintegrateChance)
 	}
 	effects := spellCurrentEffects(shown, char, false)

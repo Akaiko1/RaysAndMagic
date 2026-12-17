@@ -61,7 +61,7 @@ func (d SpellDefinition) DamageFormula() DamageFormula {
 		}
 		f := source.DamageFormula()
 		f.Kind, f.Divisor, f.CostMultiplier = DamageDirect, d.DamageDivisor, 0
-		if d.IsProjectile {
+		if d.IsProjectile() {
 			f.Kind = DamageProjectile
 		}
 		return f
@@ -77,9 +77,9 @@ func (d SpellDefinition) DamageFormula() DamageFormula {
 		f.Base = d.ZoneTickDamage
 		f.Terms = []stats.ScalingTerm{{Stat: "Intellect", Divisor: SpellIntellectDivisor}}
 		f.MasteryPerTier = int(config.Skills().MagicMastery.EffectPerTier)
-	case d.IsProjectile || d.DamageBase > 0:
+	case d.IsProjectile() || d.DamageBase > 0:
 		f.Kind = DamageProjectile
-		if !d.IsProjectile {
+		if !d.IsProjectile() {
 			f.Kind = DamageDirect
 		}
 		f.CostMultiplier = max(1, d.DamageCostMultiplier)

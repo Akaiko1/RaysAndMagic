@@ -58,13 +58,12 @@ type SpellDefinition struct {
 	DurationByMastery     []int   // Exact gameplay seconds, Novice..Grandmaster; empty for instant/charged effects.
 	DisintegrateChance    float64
 	AoeRadiusTiles        float64 // 0 = single-target; >0 = splash radius in tiles
-	ProjectileSize        int
-	IsProjectile          bool
-	IsUtility             bool
-	StatusIcon            string
-	StatBonus             int            // Uniform stat bonus for buff spells like Bless
-	StatBonusGrandmaster  int            // optional GM-scaled uniform stat bonus cap
-	StatBonuses           map[string]int // Per-stat alternative (lowercase stat keys)
+
+	IsSpecial            bool
+	StatusIcon           string
+	StatBonus            int            // Uniform stat bonus for buff spells like Bless
+	StatBonusGrandmaster int            // optional GM-scaled uniform stat bonus cap
+	StatBonuses          map[string]int // Per-stat alternative (lowercase stat keys)
 	// Damage-formula modifiers (default behaviour when zero/false)
 	DamageCostMultiplier  int  // base = cost x SpellDamagePerSP x this (default 1)
 	ScalesWithPersonality bool // also add Personality/divisor to spell damage
@@ -96,7 +95,6 @@ type SpellDefinition struct {
 	PartyAoeRadiusTiles float64
 	MapWide             bool
 	// Persistent damage zone (Hot Steam).
-	StarburstFx     bool
 	ZoneRadiusTiles float64
 	ZoneTickDamage  int
 	ZoneTickSeconds float64
@@ -105,6 +103,8 @@ type SpellDefinition struct {
 	ResistBuffSchoolPct int
 	// Mortar (Stone Blossom): no collisions in flight, detonates at a fixed distance.
 	MortarRangeTiles float64
+	// Starfall: the bolt opens a rain whose stars strike as they land.
+	Starfall *config.StarfallConfig
 	// Effect configuration
 	Schools          []string // every school the spell belongs to (dual-school); empty = just School
 	HealAmount       int      // For healing spells
@@ -144,21 +144,20 @@ func GetSpellDefinitionByID(spellID SpellID) (SpellDefinition, error) {
 	}
 
 	return SpellDefinition{
-		Mechanic:                           configDef.Mechanic,
-		ID:                                 spellID,
-		Name:                               configDef.Name,
-		Description:                        configDef.Description,
-		School:                             configDef.School,
-		SpellPointsCost:                    configDef.SpellPointsCost,
-		Category:                           strings.ToLower(strings.TrimSpace(configDef.Category)),
-		CooldownSeconds:                    configDef.CooldownSeconds,
-		ReuseSeconds:                       configDef.ReuseSeconds,
-		DurationByMastery:                  configDef.DurationByMastery,
-		DisintegrateChance:                 configDef.DisintegrateChance,
-		AoeRadiusTiles:                     configDef.AoeRadiusTiles,
-		ProjectileSize:                     configDef.ProjectileSize,
-		IsProjectile:                       configDef.IsProjectile,
-		IsUtility:                          configDef.IsUtility,
+		Mechanic:           configDef.Mechanic,
+		ID:                 spellID,
+		Name:               configDef.Name,
+		Description:        configDef.Description,
+		School:             configDef.School,
+		SpellPointsCost:    configDef.SpellPointsCost,
+		Category:           strings.ToLower(strings.TrimSpace(configDef.Category)),
+		CooldownSeconds:    configDef.CooldownSeconds,
+		ReuseSeconds:       configDef.ReuseSeconds,
+		DurationByMastery:  configDef.DurationByMastery,
+		DisintegrateChance: configDef.DisintegrateChance,
+		AoeRadiusTiles:     configDef.AoeRadiusTiles,
+
+		IsSpecial:                          configDef.IsSpecial,
 		StatusIcon:                         configDef.StatusIcon,
 		StatBonus:                          configDef.StatBonus,
 		StatBonusGrandmaster:               configDef.StatBonusGrandmaster,
@@ -203,13 +202,13 @@ func GetSpellDefinitionByID(spellID SpellID) (SpellDefinition, error) {
 		ZoneBurnSeconds:                    configDef.ZoneBurnSeconds,
 		StandeeDestroyChance:               configDef.StandeeDestroyChance,
 		SparesParty:                        configDef.SparesParty,
-		StarburstFx:                        configDef.StarburstFx,
 		ZoneRadiusTiles:                    configDef.ZoneRadiusTiles,
 		ZoneTickDamage:                     configDef.ZoneTickDamage,
 		ZoneTickSeconds:                    configDef.ZoneTickSeconds,
 		ResistBuffSchool:                   configDef.ResistBuffSchool,
 		ResistBuffSchoolPct:                configDef.ResistBuffSchoolPct,
 		MortarRangeTiles:                   configDef.MortarRangeTiles,
+		Starfall:                           configDef.Starfall,
 		// Effect configuration from YAML
 		Schools:          configDef.Schools,
 		HealAmount:       configDef.HealAmount,
@@ -273,16 +272,13 @@ func (d SpellDefinition) Nova() bool {
 	return config.SpellNova(d.PartyAoeRadiusTiles, d.MapWide)
 }
 
-// IsOffensive reports whether this spell harms or disables enemies - i.e. it
-// is a "combat" spell for the smart-attack autocast (Space). Decided purely by
-// mechanical effect, NOT by the IsUtility flag: AoE-stun (Stun/Darkness) and
-// damage zones (Hot Steam) are flagged utility yet are clearly offensive.
-// Heals, revives, buffs and pure utility (vision/movement) all return false.
+// IsOffensive controls smart attack (Space). Both projectiles and special
+// casts can harm or disable enemies. Healing and defense are separate.
 func (d SpellDefinition) IsOffensive() bool {
 	if d.Mechanic.IsOffensive() {
 		return true
 	}
-	return d.IsProjectile ||
+	return d.IsProjectile() ||
 		d.AoeRadiusTiles > 0 ||
 		d.StunRadiusTiles > 0 ||
 		d.ZoneRadiusTiles > 0 ||
@@ -547,7 +543,7 @@ func CreateSpellItem(spellID SpellID) (items.Item, error) {
 	}
 
 	itemType := items.ItemBattleSpell
-	if def.IsUtility {
+	if def.IsSpecial {
 		itemType = items.ItemUtilitySpell
 	}
 
@@ -573,3 +569,6 @@ func GetSpellIDsBySchool(school string) ([]SpellID, error) {
 
 	return spellIDs, nil
 }
+
+// IsProjectile describes how a spell reaches its target.
+func (d SpellDefinition) IsProjectile() bool { return !d.IsSpecial }

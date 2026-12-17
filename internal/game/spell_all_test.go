@@ -149,7 +149,7 @@ func TestEverySpell_CastsAndApplies(t *testing.T) {
 
 			// Class-correct effect assertion.
 			switch {
-			case def.Mechanic != nil && !def.IsProjectile:
+			case def.Mechanic != nil && !def.IsProjectile():
 				switch mechanic {
 				case "fire_aura", "fate", "vampiric_weapon":
 					if len(caster.SpellState.Effects) != 1 || caster.SpellState.Effects[0].SpellID != key {
@@ -239,7 +239,7 @@ func TestEverySpell_CastsAndApplies(t *testing.T) {
 				if len(game.combatBuffs) == 0 && game.statBonuses.IsZero() {
 					t.Errorf("no buff applied (combatBuffs=%d statBonuses=%+v)", len(game.combatBuffs), game.statBonuses)
 				}
-			case def.IsProjectile:
+			case def.IsProjectile():
 				if len(game.magicProjectiles)+len(game.arrows) <= projBefore {
 					t.Errorf("projectile spell spawned no projectile")
 				}

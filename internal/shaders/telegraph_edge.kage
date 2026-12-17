@@ -97,7 +97,7 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		c = mix(vec3(.12, .79, .41), vec3(.93, 1., .67), step(0., dx+.32*v)*.48+v*.56)
 	} else if fx == fxStoneShock {
 		j := fract(seed + 3.*t/tau)
-		up := sin(j*3.14159) * (.16 + .41*seed)
+		up := bell(j) * (.16 + .41*seed)
 		d := max(abs(dx+.021*v)-.18-.092*seed, 2.*abs(v-up+.21*dx*(seed-.5))-.071-.128*seed)
 		a += .64*strip(d, .03, du*4.)*pulse(j) + 1.09*strip(max(d, 0.), .016, du*3.)*pulse(j) + .21*mist
 		c = mix(vec3(.63, .27, .073), vec3(1., .91, .48), strip(d, .051, du*4.))

@@ -54,6 +54,12 @@ func SchoolColor(school string) color.Color {
 	return config.SchoolRGBA(school)
 }
 
+// schoolRGB is the school color as the renderer's RGB triple.
+func schoolRGB(school string) [3]int {
+	c := config.SchoolRGBA(school)
+	return [3]int{int(c.R), int(c.G), int(c.B)}
+}
+
 // SchoolTextColor is the damage-school tint for text (cards, the combat log,
 // editor resist sheets): SchoolColor, lifted where too dark to read.
 func SchoolTextColor(school string) color.Color {

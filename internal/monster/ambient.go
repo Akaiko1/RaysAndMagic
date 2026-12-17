@@ -34,20 +34,38 @@ func (m *Monster3D) Hunts(target *Monster3D) bool {
 
 // CanAttackActor is the shared relationship check used at selection AND commit.
 func (m *Monster3D) CanAttackActor(target *Monster3D) bool {
-	if m == nil || target == nil || m == target || m.IsFish() || target.IsFish() || !m.IsAlive() || !target.IsAlive() || m.IsCombatInert() || m.Pacified || m.BossEvasive {
+	return m != nil && m.IsAlive() && !m.IsCombatInert() && !m.Pacified && !m.BossEvasive && m.StrikesActor(target)
+}
+
+// Stance is the part of a monster's side that can change in a fight.
+type Stance struct{ Bound, Berserk, Fleeing bool }
+
+func (m *Monster3D) Stance() Stance {
+	return Stance{Bound: m.Bound, Berserk: m.Berserk.Active(), Fleeing: m.AmbientFlee}
+}
+
+// StrikesActor is whose side m is on, without whether it can still attack.
+func (m *Monster3D) StrikesActor(target *Monster3D) bool {
+	return m != nil && m.StrikesInStance(m.Stance(), target)
+}
+
+// StrikesInStance is StrikesActor for m in that stance: a shot in flight keeps
+// the one it was fired in, whatever becomes of its shooter.
+func (m *Monster3D) StrikesInStance(s Stance, target *Monster3D) bool {
+	if m == nil || target == nil || m == target || m.IsFish() || target.IsFish() || !target.IsAlive() {
 		return false
 	}
-	if m.Bound {
+	if s.Bound {
 		return !target.IsPartyControlled() && !target.IsCaravan() && !target.IsCombatInert()
 	}
-	if m.Berserk.Active() {
+	if s.Berserk {
 		return !target.IsCombatInert()
 	}
 	if m.IsCaravan() {
 		return false
 	}
 	if m.IsWildlife() {
-		return !m.AmbientFlee && m.Hunts(target) && !target.IsPartyControlled()
+		return !s.Fleeing && m.Hunts(target) && !target.IsPartyControlled()
 	}
 	return target.IsPartyControlled() || target.IsCaravan()
 }

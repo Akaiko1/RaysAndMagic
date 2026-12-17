@@ -1,0 +1,181 @@
+//kage:unit pixels
+
+package main
+
+//include magic_math.kageinc
+
+var Time float
+
+//include magic_relief.kageinc
+
+func inkTone() vec3    { return vec3(.041, .007, .070) }
+func purpleTone() vec3 { return vec3(.395, .081, .623) }
+func lilacTone() vec3  { return vec3(.941, .506, 1.) }
+func violetTone() vec3 { return vec3(.54, .089, .98) }
+func hotTone() vec3    { return vec3(1., .20, .018) }
+func goldTone() vec3   { return vec3(1., .79, .20) }
+func chisel(old vec3, a vec3, rad float, strength float, aa float) vec3 {
+	var x float = a.z / rad
+	var t float = a.y
+	var edge float = soft(a.x * 65.)
+	var facet float = .22 + .46*soft((x+.39)*1.4) + .14*soft(x*7.) - .16*smoothstep(.05, .7, x)
+	facet += .15*soft((x+.68)*6.) + .054*cos(13.*t+x)
+	var c vec3 = grad3(facet, inkTone(), purpleTone(), lilacTone()) * strength
+	c += violetTone() * (.28 + .34*strength) * edge * (.28 + .72*sat(-x))
+	var shadow float = soft((a.x - .011) * 33.)
+	return mix(old*(1.-shadow*.66), c, cover(a.x, aa))
+}
+func ivory(c vec3, p vec2, origin vec2, tall float, wide float, aa float, flare float) vec3 {
+	var v vec2 = p - origin
+	var t float = v.y / tall
+	var bend float = -.18
+	if tall > 0. {
+		bend = -1.03
+	}
+	var q float = v.x/wide - bend*t*sat(t)
+	var span float = 1. - .29*sat(t) - .71*pow(sat(t), 2.)
+	var d float = max((abs(q)-span)*wide, max(-t-.05, t-1.)*abs(tall))
+	var value float = .36 + .4*smoothstep(0., .6, t) + .25*soft((q+.23)*1.48) - .17*q*q
+	var material vec3 = grad3(value, vec3(.35, .041, .021), vec3(.96, .568, .225), vec3(1., .97, .76))
+	material += .15*hotTone()*flare + goldTone()*(.55*soft(85.*d)*sat(t))
+	return mix(c*(1.-.62*soft(116.*d)), material, cover(d, aa))
+}
+func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
+
+	var p vec2 = uv
+	var q vec2 = vec2(abs(p.x), p.y)
+	var aa float = max(.001, length(dfdx(p))*.71)
+	var t float = Time
+	var clock float = 8. * Time
+	var pull float = info.y
+	var snarl float = smoothstep(.14, .47, t) * (1. - smoothstep(1.11, 1.49, t))
+	var roar float = smoothstep(.32, .69, t) * (1. - smoothstep(.84, 1.38, t))
+	var flare float = .42 + .58*roar
+	var x float = q.x
+	var y float = q.y
+	var side float = 1.
+	if p.x < 0. {
+		side = -1.
+	}
+	var brows float = .046*(1.-snarl) - .009*roar
+	var drop float = .191*roar + .029*snarl
+	var jaw float = .336 + drop
+	var zone float = sat((-.06 - y) / .842)
+	// A pair of ridged recurved horns with amber light in their grooves.
+	var hornX float = .449 + .18*sin(zone*3.52) - .10*zone
+	var hornR float = (.152 + .105*sin(zone*3.74)) * (1. - zone*zone)
+	var horn float = max(abs(x-hornX)-hornR, max(y+.125, -.902-y))
+	var hs float = (x - hornX) / max(.014, hornR)
+	var band float = zone*4.28 + .213*hs + .093*hs*hs
+	var crack float = soft((fract(band+.5)-.5)*19.) * stripe(hs+.28, .74)
+	var hornL float = .26 + .40*soft((hs+.51)*2.3) + .24*soft((hs-.78)*6.) + .28*zone
+	hornL += .095*sin(tau*band) - .16*soft(hs*3.)
+	var hornPaint vec3 = grad3(hornL, inkTone(), vec3(.45, .05, .62), lilacTone())
+	hornPaint += hotTone()*crack*(1.-zone)*1.49 + violetTone()*soft(93.*horn)
+	// A solid brow and tapered jaw. The mouth opens around a fixed upper lip.
+	var head float = max(ellipseS(q-vec2(0., -.012), vec2(.553, .531), 0.), y-.372+.43*x)
+	var lower float = pad(q-vec2(0., (jaw+.09)*.5), vec2(.31, .162+jaw*.5), 0.)
+	lower = max(lower, x-.384+.14*y)
+	var chin float = max(abs(x)-.306, jaw-.08-y)
+	chin = max(chin, y-jaw-.23+.57*x)
+	var body float = joinS(head, joinS(lower, chin, .028), .054)
+	var temple vec3 = arc(q, vec2(.39, -.106), vec2(.744, -.378), .063, vec3(.173, .106, .0))
+	var cheek vec3 = arc(q, vec2(.188, .111), vec2(.781, -.043), -.071, vec3(.023, .163, .0))
+	var spur vec3 = arc(q, vec2(.359, .145), vec2(.692, .216), -.069, vec3(.101, .082, .0))
+	var jawLine vec3 = arc(q, vec2(.298, .162), vec2(.384, jaw+.14), .078, vec3(.085, .068, .0))
+	body = joinS(body, min(min(temple.x, cheek.x), min(spur.x, jawLine.x)), .024)
+	// Flames grow from the crown and temples. Larger tongues move at their
+	// roots more slowly than the shorter tongues which break off the tips.
+	var crownT float = sat((-y - .18) / .71)
+	var flameN float = noise(vec2(p.x*8.+.46*sin(clock*.43), y*4.+Time*3.1))
+	var sway float = .105*sin(crownT*7.+clock*.87)*crownT + .052*(flameN-.5)
+	var tu float = abs(p.x + sway)
+	var crown float = max(max(tu-.193*(1.-crownT), y+.21), -y-.83)
+	var fork float = abs(tu-.258+.084*sin(4.*crownT+clock*.4)) - .115*(1.-1.31*crownT)
+	crown = min(crown, max(fork, max(y+.158, -y-.675)))
+	crown += .048*(flameN-.4) + .008*sin(clock+p.x*21.-y*9.)
+	var torchY float = sat((.085 - y) / .62)
+	var cheekFlame float = max(max(abs(x-.505-.23*torchY-.046*sin(9.*torchY+clock+side))-.126*(1.-torchY), y-.059), -y-.53)
+	cheekFlame += .049 * (flameN - .5)
+	var flame float = min(crown, cheekFlame)
+	var mask float = min(horn, min(flame, body))
+	var csh float = soft((x-.23)*8.)*.19 + soft(x*14.)*.52
+	var c vec3 = grad3(.26+.6*csh+.10*sin(10.*y-6.*x), inkTone(), purpleTone(), lilacTone())
+	c = mix(c, hornPaint, cover(horn, aa)*(1.-cover(body, aa)))
+	var energy vec3 = mix(violetTone(), lilacTone(), soft((flame+.026)*44.)) * (.75 + .52*flameN)
+	c = mix(c, energy, smoothstep(-.43, -.01, body)*cover(flame, aa)*(1.-cover(horn, aa)))
+	c = chisel(c, temple, .12, 1.06, aa)
+	c = chisel(c, spur, .088, 1.33, aa)
+	c = chisel(c, cheek, .108, 1.34, aa)
+	c = chisel(c, jawLine, .107, .71, aa)
+	var crest vec3 = arc(q, vec2(.005, -.148), vec2(.269, -.582), -.072, vec3(.015, .114, .0))
+	c = chisel(c, crest, .078, .9, aa)
+	// Orange heat spills from the throat, fading to maroon at the lip.
+	var upper float = .207 - .057*smoothstep(.0, .2, x) - .027*snarl*soft((x-.154)*13.) + .081*smoothstep(.213, .293, x)
+	var bottom float = jaw + .068*smoothstep(.0, .218, x)
+	var depth float = sat((y - upper) / (bottom - upper))
+	var corner float = .256 + .034*roar - .053*bell(depth)
+	var mouth float = -joinS(-max(upper-y, y-bottom), corner-x, .069)
+	var mouthC vec3 = mix(vec3(.045, .002, .011), vec3(.49, .029, .006), soft((depth-.82)*3.1))
+	var breath float = soft((x+.026*sin(clock+y*12.))*7.) * smoothstep(.15, .83, depth)
+	mouthC += breath * flare * (hotTone() + .68*goldTone()*flameN)
+	var deep float = smoothstep(.16, .83, depth+.32*(flameN-.44))
+	var tongue float = soft(17. * (x - .046 - .038*sin(y*18.+clock)))
+	mouthC += hotTone() * deep * (.16 + .86*tongue) * flare
+	mouthC += goldTone() * soft((depth-.81-.26*(flameN-.59))*16.) * .52 * deep
+	mouthC += hotTone() * .38 * soft(61.*mouth)
+	var upperLip vec3 = arc(q, vec2(0., .178), vec2(.265, .111), .016, vec3(.032, .047, .019))
+	c = chisel(c, upperLip, .041, .93, aa)
+	c = chisel(c, arc(q, vec2(.0, jaw+.079), vec2(.277, jaw+.154), -.032, vec3(.077, .058, .019)), .065, .91, aa)
+	c = mix(c, mouthC, cover(mouth, .021))
+	// Teeth are anchored independently to the upper and lower jaws.
+	for i := 0; i < 3; i++ {
+		var n float = float(i)
+		var tx float = .027 + .05*n
+		var uy float = .204 - .047*smoothstep(.0, .19, tx) - .024*snarl*soft((tx-.149)*13.)
+		mouthC = ivory(mouthC, q, vec2(tx, uy), .050+.009*n+.020*step(1.9, n), .027, aa, flare)
+		mouthC = ivory(mouthC, q, vec2(tx, jaw+.048*smoothstep(.0, .25, tx)), -.041-.006*n, .026, aa, flare)
+	}
+	var fang float = .134 + .057*roar
+	mouthC = ivory(mouthC, q, vec2(.192, .158-.013*snarl), fang, .048, aa, flare)
+	mouthC = ivory(mouthC, q, vec2(.215, jaw+.054), -.111-.046*roar, .037, aa, flare)
+	c = mix(c, mouthC, cover(mouth, .006))
+	// Compressed nose bridge and paired dark nostrils.
+	var snout vec3 = arc(q, vec2(.00, .105), vec2(.162, .054), -.037, vec3(.041, .071, .007))
+	c = chisel(c, snout, .067, 1.17, aa)
+	var nose float = arc(q, vec2(.048, .126), vec2(.117, .044), -.011, vec3(.005, .052, .004)).x
+	c = mix(c, inkTone()*.55, cover(nose, aa))
+	c += hotTone() * .39 * soft(nose*122.)
+	// Scowling lids pull inward as the jaw drops.
+	var f float = sat((x - .075) / .337)
+	var slit float = y + .066 + (x-.241)*(.424+.11*snarl)
+	var span float = sqrt(max(.0, 4.*f*(1.-f)))
+	var iris float = max(abs(slit)-(.041+.012*roar)*span*span, max(.071-x, x-.414))
+	var socket float = ellipseS(q-vec2(.245, -.078), vec2(.236, .114), .457)
+	c = mix(c, vec3(.052, .003, .013), cover(socket, .048))
+	var brow vec3 = arc(q, vec2(.091, -.128-brows), vec2(.532, -.533), .056, vec3(.086, .129, .004))
+	var scowl vec3 = arc(q, vec2(.045, -.087-brows), vec2(.511, -.346), .034, vec3(.052, .044, .0))
+	c = chisel(c, brow, .094, 1.38, aa)
+	c = chisel(c, scowl, .055, 1.16, aa)
+	var furrow float = soft(98.*(x+.21*y-.014)) * stripe(y+.157, .098)
+	c *= 1. - .78*furrow
+	var emberEye float = soft(26. * max(0., iris))
+	c = mix(c, vec3(.29, .018, .003), emberEye*.53)
+	c += hotTone() * .43 * soft(18.*max(.0, iris))
+	c = mix(c, mix(hotTone(), goldTone(), soft(19.*slit)*span), cover(iris, aa))
+	c += vec3(1., .92, .62) * soft(33.*slit) * soft(19.*(x-.248)) * (.87 + .53*roar + .13*sin(clock))
+	var groove float = arc(q, vec2(.163, .069), vec2(.564, -.129), -.013, vec3(.002, .024, .0)).x
+	c = mix(c, purpleTone()*.39, cover(groove, .006)*.72)
+	c += lilacTone() * .18 * soft(groove*148.)
+	var line float = soft(86.*mask) * smoothstep(-.95, -.855, y)
+	c += violetTone() * (.73*line + .18*soft(25.*mask))
+	var fire float = soft(16. * max(.0, mask))
+	var core float = cover(mask, aa)
+	var fringe float = smoothstep(.02, .32, abs(p.x)) * (1. - smoothstep(-.51, .26, p.y))
+	var tongues float = soft(22.*(mask-.034*flameN)) * smoothstep(.16, .77, flameN)
+	c += .36 * lilacTone() * fringe * tongues
+	var smoke float = smoothstep(.1, .9, flameN)
+	var ember vec3 = violetTone() * (.29*fire + .31*soft(35.*mask) + .21*fringe*tongues) * (.66 + .84*smoke)
+	var clearTip float = 1. - smoothstep(.915, .996, max(abs(p.y), x))
+	return vec4(c*core+ember*(1.-core), core*(.92-.14*pull)) * tint.a * clearTip
+}

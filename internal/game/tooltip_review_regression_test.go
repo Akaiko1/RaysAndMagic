@@ -419,7 +419,7 @@ func TestMonsterSpellPublicTooltipsDescribeMonsterCasting(t *testing.T) {
 							}
 						}
 						sd, _ := spells.GetSpellDefinitionByID(spells.SpellID(key))
-						if sd.IsProjectile && !sd.DealsNoDamage && !strings.Contains(text, "casting monster's attack damage") {
+						if sd.IsProjectile() && !sd.DealsNoDamage && !strings.Contains(text, "casting monster's attack damage") {
 							t.Fatal(text)
 						}
 					}

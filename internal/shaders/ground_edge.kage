@@ -97,7 +97,7 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 			a += (.28 + .57*b) * (.7*soft(dx/width) + .32*soft((dx+.53*width)/(.39*width))) * (1. - smoothstep(.06, height, v))
 			life := fract(2.*t/tau + seed)
 			d := length(vec2(dx*.9, v-.03-life*height*.67))
-			a += sin(life*3.141593) * (.41*soft(d/.066) + .13*strip(d-.022, .0035, dv))
+			a += bell(life) * (.41*soft(d/.066) + .13*strip(d-.022, .0035, dv))
 		}
 	}
 	if style == GroundLooseStone {
@@ -113,13 +113,13 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 			dx := fract(u*3.) - .5 + .23*sin(19.*s) + .094*cos(t+12.*s)
 			y := v - (.12+.33*f)*(1.-k*k)
 			r := abs(dx*.94+y*.64) + abs(y)
-			a += (.55 + .69*f) * sin(k*3.14159) * (.28*soft(r/.096) + strip(r, .037+.017*f, dv+3.*du))
+			a += (.55 + .69*f) * bell(k) * (.28*soft(r/.096) + strip(r, .037+.017*f, dv+3.*du))
 		}
 	}
 	if style == GroundSeals {
 		c = color.rgb * vec3(.93, 1.09, 1.31)
 		x0 := knot(u * 12. / tau)
-		glint := pow(.5+.5*cos(3.*u-t), 5.)
+		glint := pow(periodic(3.*u-t), 5.)
 
 		d := x0*.62 + abs(v-.277)
 		cut := 1. - smoothstep(.09, .14, x0)
@@ -159,8 +159,8 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 			if !start {
 				y = 1. - h
 			}
-			z := v - (.025 + y*.78 + sin(6.283185*u-2.*t+3.1*y)*(.043+.06*y) + .041*sin(12.56637*u+t))
-			a += (.38 + .65*pow(.5+.5*cos(6.283185*u-t+k*2.), 2.)) * sin(3.14159*h) * (.56*soft(z/.098) + 1.34*strip(z, .014, dv+.012) + .59*strip(z+.041, .005, dv))
+			z := v - (.025 + y*.78 + sin(tau*u-2.*t+3.1*y)*(.043+.06*y) + .041*sin(2.*tau*u+t))
+			a += (.38 + .65*pow(periodic(tau*u-t+k*2.), 2.)) * bell(h) * (.56*soft(z/.098) + 1.34*strip(z, .014, dv+.012) + .59*strip(z+.041, .005, dv))
 		}
 	}
 	if style == GroundWhitecaps {
@@ -175,7 +175,7 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		seed := floor(u*5.) * 1.367
 		k := fract(2.*t/tau + seed)
 		d := length(vec2((fract(u*5.)-.5+.21*sin(seed+t))*.75, v-.04-k*.62))
-		a += sin(3.14159*k) * (.25*soft(d/.078) + .99*strip(d-.038, .011, dv+2.*du))
+		a += bell(k) * (.25*soft(d/.078) + .99*strip(d-.038, .011, dv+2.*du))
 	}
 	if style == GroundUpdraft || style == GroundWhitecaps {
 		return vec4(c, clamp(a*fade*color.a*.67, 0., 1.))

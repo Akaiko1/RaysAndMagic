@@ -140,7 +140,7 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 				return []string{fmt.Sprintf("splash radius %.0f tiles", e.def.AoeRadiusTiles)}, nil
 			}},
 		{id: "deadly_swarm", want: []string{"Bursts where it stops"}},
-		{id: "starburst", want: []string{"Bursts where it stops"}, derive: func(e spellCardEnv) ([]string, []string) {
+		{id: "starburst", want: []string{"Bursts where it stops", "strikes everyone on its tile as it lands", "The stars cannot be evaded by Perfect Dodge"}, mustNot: []string{"escapes only its own hit", "Can be evaded by Perfect Dodge"}, derive: func(e spellCardEnv) ([]string, []string) {
 			return []string{fmt.Sprintf("splash radius %.0f tiles", e.def.AoeRadiusTiles)}, nil
 		}},
 		{id: "firebolt", want: []string{"Reduced by target Armor", "Intellect ("}, mustNot: []string{"Bursts where it stops"}},

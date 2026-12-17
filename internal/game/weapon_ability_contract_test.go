@@ -442,12 +442,16 @@ func TestProjectileDisintegrateOwnerContract(t *testing.T) {
 						m.PerfectDodge = 100
 					}
 					g.world.Monsters = []*monsterPkg.Monster3D{m}
+					source := m // a reflected shot returns to its shooter, an ally's never hits its own
+					if owner == ProjectileOwnerPartyAlly {
+						source = mkTestMonster("Ally", 100)
+					}
 					g.collisionSystem.RegisterEntity(collision.NewEntity(m.ID, m.X, m.Y, 32, 32, collision.CollisionTypeMonster, false))
 					g.collisionSystem.RegisterEntity(collision.NewEntity("owner-bolt", m.X, m.Y, 16, 16, collision.CollisionTypeProjectile, false))
 					if kind == "arrow" {
-						g.arrows = []Arrow{{ID: "owner-bolt", Active: true, LifeTime: 100, X: m.X, Y: m.Y, Damage: 1, DisintegrateChance: 1, DamageType: "physical", BowKey: "alien_blaster", Owner: owner, SourceMonster: m}}
+						g.arrows = []Arrow{{ID: "owner-bolt", Active: true, LifeTime: 100, X: m.X, Y: m.Y, Damage: 1, DisintegrateChance: 1, DamageType: "physical", BowKey: "alien_blaster", Owner: owner, SourceMonster: source}}
 					} else {
-						g.magicProjectiles = []MagicProjectile{{ID: "owner-bolt", Active: true, LifeTime: 100, X: m.X, Y: m.Y, Damage: 1, DisintegrateChance: 1, SpellType: "firebolt", Owner: owner, SourceMonster: m}}
+						g.magicProjectiles = []MagicProjectile{{ID: "owner-bolt", Active: true, LifeTime: 100, X: m.X, Y: m.Y, Damage: 1, DisintegrateChance: 1, SpellType: "firebolt", Owner: owner, SourceMonster: source}}
 					}
 					cs.CheckProjectileMonsterCollisions()
 					wantDead := state == "landed" && owner != ProjectileOwnerReflected

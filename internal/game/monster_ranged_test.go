@@ -16,6 +16,7 @@ import (
 type testTileChecker struct {
 	width  int
 	height int
+	wall   func(tileX, tileY int) bool // what shots and sight stop at, nil for open ground
 }
 
 func (t *testTileChecker) IsTileBlocking(tileX, tileY int) bool {
@@ -27,7 +28,7 @@ func (t *testTileChecker) IsTileBlockingForMonster(tileX, tileY int, walkableTil
 }
 
 func (t *testTileChecker) IsTileOpaque(tileX, tileY int) bool {
-	return false
+	return t.wall != nil && t.wall(tileX, tileY)
 }
 
 func (t *testTileChecker) GetWorldBounds() (int, int) {

@@ -132,7 +132,8 @@ type completeSettings struct {
 func TestDecodeCompleteRules(t *testing.T) {
 	for _, tc := range []struct{ name, doc, wantErr string }{
 		{"every key, zero values", "on: false\nview: {turn: 0, table: {}}\ncatalog: {entries: {}}\n", ""},
-		{"omitempty key may be absent", "on: true\nview: {turn: 1, table: {a: {name: a}}}\ncatalog: {entries: {}}\n", ""},
+		{"omitempty key may be absent", "on: true\nview: {turn: 1, table: {}}\ncatalog: {entries: {}}\n", ""},
+		{"a map holds whole structs", "on: true\nview: {turn: 1, table: {a: {name: a}}}\ncatalog: {entries: {}}\n", "view.table.a.hp is missing"},
 		{"missing top-level bool", "view: {turn: 0, table: {}}\ncatalog: {entries: {}}\n", "on is missing"},
 		{"key without a value", "on:\nview: {turn: 0, table: {}}\ncatalog: {entries: {}}\n", "on has no value"},
 		{"tilde is no value", "on: true\nview: {turn: ~, table: {}}\ncatalog: {entries: {}}\n", "view.turn has no value"},

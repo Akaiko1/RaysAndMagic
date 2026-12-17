@@ -125,14 +125,14 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 
 	// Mortar spells (Stone Blossom): the arc ignores everything in flight and
 	// detonates at a fixed distance - never the straight-line projectile path.
-	if spellDef.IsProjectile && spellDef.MortarRangeTiles > 0 {
+	if spellDef.IsProjectile() && spellDef.MortarRangeTiles > 0 {
 		if cs.castMortarSpell(spellID, spellDef, caster, announce) {
 			return castCommitted
 		}
 		return castRejected
 	}
 
-	if spellDef.IsProjectile {
+	if spellDef.IsProjectile() {
 		mp, err := cs.newSpellProjectile(spellID, "", cs.game.camera.X, cs.game.camera.Y, cs.partyAttackAngle())
 		if err != nil {
 			cs.game.AddCombatMessage(uitext.Text("combat.spell_failed", err.Error()))
@@ -157,66 +157,62 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 		return castCommitted
 	}
 
-	if spellDef.IsUtility {
-		// ApplyUtilitySpell resolves flags + message only; every NUMBER
-		// (heal total, duration, stat bonuses) is computed here, once.
-		result, err := castingSystem.ApplyUtilitySpell(spellID)
-		if err != nil {
-			cs.game.AddCombatMessage(uitext.Text("combat.spell_failed", err.Error()))
-			return castRejected
-		}
-		if !result.Success {
-			return castRejected
-		}
-
-		duration := cs.CalculateSpellDurationFrames(spellID, caster)
-		timedBuffActivated := cs.activateUtilityTimedBuff(spellID, spellDef, result, duration) == timedBuffApplied
-
-		// Stat-buff spells (Bless, ...) announce the ACTUAL granted bonus -
-		// mastery-scaled and caster-dependent - so the chat can never drift from
-		// the number really applied (e.g. Bless is +5 base, +10 only at GM).
-		isStatBuff := spellDef.GrantsStatBuff()
-		msg, summary := result.Message, logStyled{"", keywordColors["buff"]}
-		if isStatBuff {
-			if suffix := cs.grantSpellPartyBuff(spellID, spellDef, caster, duration, "").Summary(); suffix != "" {
-				msg, summary.text = strings.TrimSpace(result.Message), " ("+suffix+")"
-			}
-		}
-		cs.game.logCombat(logToneGood, "%s%s", msg, summary)
-
-		// Apply healing
-		if spellDef.HealAmount > 0 {
-			_, _, totalHeal := cs.CalculateSpellHealing(spellID, caster)
-			if spellDef.HealParty {
-				// Mass Heal: restore every party member.
-				cs.healWholeParty(totalHeal)
-			} else {
-				// The quick bar and the book: handHealTarget, skipping a hero
-				// at 0 HP for the most wounded, else the caster; a self-only
-				// heal stays on the caster.
-				target := cs.handHealTarget(caster, spellDef, cs.castHovered)
-				if target >= 0 && !cs.game.party.Members[target].IsLiving() {
-					target = cs.mostWoundedHealTarget(caster, spellDef, 1)
-				}
-				if spellDef.TargetSelf || target < 0 {
-					target = cs.game.partyIndex(caster)
-				}
-				cs.healMember(target, totalHeal)
-			}
-		}
-
-		// Stat-buff spells, by DATA (stat_bonus / stat_bonuses), not by ID -
-		// any spell authored with a bonus block applies it; different buff
-		// spells stack, recasting one refreshes it. Reuses the block already
-		// resolved for the announcement above (this cast only, not the aggregate).
-		if !isStatBuff && !timedBuffActivated {
-			cs.game.setBuffStatus(string(spellID), duration)
-		}
-		cs.playSpellBuffFx(spellID)
-		return castCommitted
+	// ApplyUtilitySpell resolves flags + message only; every NUMBER
+	// (heal total, duration, stat bonuses) is computed here, once.
+	result, err := castingSystem.ApplyUtilitySpell(spellID)
+	if err != nil {
+		cs.game.AddCombatMessage(uitext.Text("combat.spell_failed", err.Error()))
+		return castRejected
+	}
+	if !result.Success {
+		return castRejected
 	}
 
-	return castRejected
+	duration := cs.CalculateSpellDurationFrames(spellID, caster)
+	timedBuffActivated := cs.activateUtilityTimedBuff(spellID, spellDef, result, duration) == timedBuffApplied
+
+	// Stat-buff spells (Bless, ...) announce the ACTUAL granted bonus -
+	// mastery-scaled and caster-dependent - so the chat can never drift from
+	// the number really applied (e.g. Bless is +5 base, +10 only at GM).
+	isStatBuff := spellDef.GrantsStatBuff()
+	msg, summary := result.Message, logStyled{"", keywordColors["buff"]}
+	if isStatBuff {
+		if suffix := cs.grantSpellPartyBuff(spellID, spellDef, caster, duration, "").Summary(); suffix != "" {
+			msg, summary.text = strings.TrimSpace(result.Message), " ("+suffix+")"
+		}
+	}
+	cs.game.logCombat(logToneGood, "%s%s", msg, summary)
+
+	// Apply healing
+	if spellDef.HealAmount > 0 {
+		_, _, totalHeal := cs.CalculateSpellHealing(spellID, caster)
+		if spellDef.HealParty {
+			// Mass Heal: restore every party member.
+			cs.healWholeParty(totalHeal)
+		} else {
+			// The quick bar and the book: handHealTarget, skipping a hero
+			// at 0 HP for the most wounded, else the caster; a self-only
+			// heal stays on the caster.
+			target := cs.handHealTarget(caster, spellDef, cs.castHovered)
+			if target >= 0 && !cs.game.party.Members[target].IsLiving() {
+				target = cs.mostWoundedHealTarget(caster, spellDef, 1)
+			}
+			if spellDef.TargetSelf || target < 0 {
+				target = cs.game.partyIndex(caster)
+			}
+			cs.healMember(target, totalHeal)
+		}
+	}
+
+	// Stat-buff spells, by DATA (stat_bonus / stat_bonuses), not by ID -
+	// any spell authored with a bonus block applies it; different buff
+	// spells stack, recasting one refreshes it. Reuses the block already
+	// resolved for the announcement above (this cast only, not the aggregate).
+	if !isStatBuff && !timedBuffActivated {
+		cs.game.setBuffStatus(string(spellID), duration)
+	}
+	cs.playSpellBuffFx(spellID)
+	return castCommitted
 }
 
 // newSpellProjectile is the one spell-bolt constructor for every caster:
@@ -235,7 +231,7 @@ func (cs *CombatSystem) newSpellProjectile(spellID spells.SpellID, idPrefix stri
 	return MagicProjectile{
 		ID: cs.game.GenerateProjectileID(idPrefix + string(spellID)),
 		X:  p.X, Y: p.Y, VelX: p.VelX, VelY: p.VelY,
-		LifeTime: p.LifeTime, Active: p.Active, SpellType: string(spellID), Size: p.Size,
+		LifeTime: p.LifeTime, Active: p.Active, SpellType: string(spellID),
 		AoeTiles:           def.AoeRadiusTiles,
 		DisintegrateChance: def.DisintegrateChance,
 	}, nil
@@ -259,7 +255,7 @@ func (cs *CombatSystem) launchSpellProjectile(mp MagicProjectile) error {
 
 // playSpellBuffFx plays the spell's buff overlay animation if it defines one
 // (buff_fx_sprite in spells.yaml). Called from every successful cast branch -
-// special-effect AND utility - so any spell can be given the animation by data.
+// that supports overlays. The animation is selected by the spell data.
 func (cs *CombatSystem) playSpellBuffFx(spellID spells.SpellID) {
 	if cfgDef, ok := config.GetSpellDefinition(string(spellID)); ok && cfgDef != nil {
 		cs.game.playSpellCastFx(cfgDef)

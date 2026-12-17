@@ -37,15 +37,22 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 	lo, hi := max(0, int(math.Floor(sx-half))), min(r.game.worldWidth()-1, int(math.Ceil(sx+half)))
 	phase := r.game.worldSeconds() * (.82 + .36*auraHash(seedX, seedY, 913, 0))
 	seed := auraHash(seedX, seedY, 911, 0) * 47
+	top, reach := 1., 0.
+	if look == firePlumeBlaze {
+		// The column breathes as a whole. Its density falls under the haze's
+		// onset at 1.28 of its reach (blaze in zone_plume.kage).
+		reach = .42 + .5*fireNoiseDetail(seed*.7, phase*.35)
+		top = min(1, 1.28*reach)
+	}
 	alpha *= math.Min(1, (maxDepth-depth)/(maxDepth*.3))
 	verts, indices := r.standeeVerts[:0], r.standeeIdx[:0]
 	visibleColumnRuns(lo, hi+1, func(x int) bool {
 		return !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x])
 	}, func(a, b int) {
 		base := uint16(len(verts))
-		for _, p := range [4][2]float64{{float64(a), 1}, {float64(b), 1}, {float64(a), 0}, {float64(b), 0}} {
+		for _, p := range [4][2]float64{{float64(a), top}, {float64(b), top}, {float64(a), 0}, {float64(b), 0}} {
 			v := weaponMaterialVertex(p[0], floor-p[1]*rise, (p[0]-sx)/half, p[1], rgb, alpha)
-			v.Custom0, v.Custom1, v.Custom2 = float32(phase), float32(seed), look
+			v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(phase), float32(seed), look, float32(reach)
 			verts = append(verts, v)
 		}
 		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
@@ -59,7 +66,7 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 			burningShape(&r.firePlumeShape, phase, seed)
 		}
 		o.Images[0] = r.ensureFireNoise()
-		worldDrawTrianglesShader(dst, verts, indices, shaderProgram("zone_plume.kage"), o)
+		worldDrawSoftShader(dst, verts, indices, shaderProgram("zone_plume.kage"), o)
 		o.Images[0] = nil
 	}
 	r.standeeVerts, r.standeeIdx = verts[:0], indices[:0]

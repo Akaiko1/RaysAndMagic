@@ -15,7 +15,7 @@ func (g *MMGame) createFlaskImpact(p *FlaskProjectile, x, y float64, tint [3]int
 func (g *MMGame) createSplashImpact(x, y, lightX, lightY, radius float64, burning, poisoned bool, tint [3]int) {
 	tile := float64(g.config.GetTileSize())
 	ground, height := g.groundOffsetY(), g.offsetYPerTileHeight()
-	g.spawnTileScatterFx(x, y, radius/tile, func(wx, wy float64) []SpellHitParticle {
+	g.spawnTileScatterFx(x, y, radius/tile, nil, func(wx, wy float64) []SpellHitParticle {
 		parts := make([]SpellHitParticle, 0, 12)
 		for i := 0; i < 12; i++ {
 			// Each patch throws a small asymmetric spray off its own floor.

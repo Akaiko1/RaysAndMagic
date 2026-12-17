@@ -168,7 +168,7 @@ func TestSharedSpellFormulaThroughCastAndTooltip(t *testing.T) {
 							if shot.Crit {
 								label = "Critical Damage: "
 							}
-						case def.IsProjectile:
+						case def.IsProjectile():
 							if len(g.magicProjectiles) != 1 {
 								t.Fatal("projectile not created")
 							}

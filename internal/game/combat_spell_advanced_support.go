@@ -300,7 +300,7 @@ func (g *MMGame) purifyParty() {
 
 func (g *MMGame) hostileMagicNearby(radius float64) bool {
 	found := false
-	g.eachDispellableProjectile(radius, func(*bool, string) bool {
+	g.eachDispellableProjectile(radius, func(*bool, string, float64, float64) bool {
 		found = true
 		return false
 	})
@@ -309,17 +309,17 @@ func (g *MMGame) hostileMagicNearby(radius float64) bool {
 
 // eachDispellableProjectile visits hostile magic in flight within radius tiles
 // (spells and magical arrows) until visit returns false.
-func (g *MMGame) eachDispellableProjectile(radius float64, visit func(active *bool, id string) bool) {
+func (g *MMGame) eachDispellableProjectile(radius float64, visit func(active *bool, id string, x, y float64) bool) {
 	limit := radius * float64(g.config.GetTileSize())
 	for i := range g.magicProjectiles {
 		p := &g.magicProjectiles[i]
-		if g.dispellableProjectile(p.Active, p.LifeTime, p.Owner, true, p.X, p.Y, limit) && !visit(&p.Active, p.ID) {
+		if g.dispellableProjectile(p.Active, p.LifeTime, p.Owner, true, p.X, p.Y, limit) && !visit(&p.Active, p.ID, p.X, p.Y) {
 			return
 		}
 	}
 	for i := range g.arrows {
 		p := &g.arrows[i]
-		if g.dispellableProjectile(p.Active, p.LifeTime, p.Owner, !isPhysicalDamageType(p.DamageType), p.X, p.Y, limit) && !visit(&p.Active, p.ID) {
+		if g.dispellableProjectile(p.Active, p.LifeTime, p.Owner, !isPhysicalDamageType(p.DamageType), p.X, p.Y, limit) && !visit(&p.Active, p.ID, p.X, p.Y) {
 			return
 		}
 	}
@@ -335,9 +335,10 @@ func (g *MMGame) dispellableProjectile(active bool, lifetime int, owner Projecti
 }
 
 func (g *MMGame) dispelHostileProjectiles(radius float64) {
-	g.eachDispellableProjectile(radius, func(active *bool, id string) bool {
+	g.eachDispellableProjectile(radius, func(active *bool, id string, x, y float64) bool {
 		*active = false
 		g.collisionSystem.UnregisterEntity(id)
+		g.spawnContact(x, y, contactPurge, false, monsterVisualAnchor{}, [3]int{}, 0, 0)
 		return true
 	})
 }

@@ -1,0 +1,36 @@
+// arc measures p against a bowed limb from a to b: x is the distance to its
+// skin, y the share of the chord passed and z the offset across it. radii are
+// the limb's half-widths at a, in the middle and at b.
+func arc(p vec2, a vec2, b vec2, bend float, radii vec3) vec3 {
+	var axis vec2 = b - a
+	var chordLen float = max(.0001, length(axis))
+	var u vec2 = axis / chordLen
+	var v vec2 = p - a
+	var x float = dot(v, u)
+	var t float = sat(x / chordLen)
+	var h float = dot(v, vec2(-u.y, u.x)) - 4.*bend*t*(1.-t)
+	var rad float = mix(mix(radii.x, radii.y, t), mix(radii.y, radii.z, t), t)
+	return vec3(length(vec2(x-chordLen*t, h))-rad, t, h)
+}
+func ellipseS(p vec2, size vec2, angle float) float {
+	var v vec2 = turn(angle) * p / size
+	return (length(v) - 1.) * min(size.x, size.y)
+}
+func pad(p vec2, size vec2, angle float) float {
+	var v vec2 = abs(turn(angle) * p / size)
+	return (pow(dot(v*v, v), .3333333) - 1.) * min(size.x, size.y)
+}
+func joinS(a float, b float, k float) float {
+	var h float = max(k-abs(a-b), 0.) / k
+	return min(a, b) - h*h*k*.25
+}
+func cover(d float, aa float) float {
+	return 1. - smoothstep(-aa, aa, d)
+}
+func relief(p vec2, height float, depth float) vec3 {
+	var w float = max(.0001, length(dfdx(p)))
+	return normalize(vec3(-dfdx(height), dfdy(height), w*depth))
+}
+func grad3(k float, low vec3, mid vec3, high vec3) vec3 {
+	return mix(mix(low, mid, smoothstep(.07, .63, k)), high, smoothstep(.57, 1.02, k))
+}

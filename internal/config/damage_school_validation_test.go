@@ -127,6 +127,7 @@ func TestDamageSchoolValidationUsesSharedCatalog(t *testing.T) {
 
 func TestDamageSchoolValidationCanonicalizesRuntimeValues(t *testing.T) {
 	spell := &SpellDefinitionConfig{
+		IsSpecial:        true,
 		School:           " FIRE ",
 		Schools:          []string{" DARK "},
 		ResistBuffSchool: " WATER ",

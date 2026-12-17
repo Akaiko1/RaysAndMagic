@@ -367,8 +367,8 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 	// Both ways: the mechanic's handler takes the cast before a projectile or
 	// a damage formula would, so either one on the wrong kind is dead data that
 	// still reads as live (a Regular crit row, a Strong Magic HP price).
-	if rule.projectile != def.IsProjectile {
-		return fmt.Errorf("%s: is_projectile is set exactly for a projectile mechanic", m.Kind)
+	if rule.projectile != def.IsProjectile() {
+		return fmt.Errorf("%s: is_special must be false exactly for a projectile mechanic", m.Kind)
 	}
 	if !damage && (def.DamageBase > 0 || def.DamageSource != "" || len(def.DamageByMastery) > 0) {
 		return fmt.Errorf("%s deals no damage: it takes no damage_base, damage_source or damage_by_mastery", m.Kind)
@@ -408,7 +408,7 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 	if m.MaxHitsPerTarget < 0 {
 		return fmt.Errorf("mechanic.max_hits_per_target must not be negative")
 	}
-	if damage && len(def.DamageByMastery) != 4 && def.DamageBase == 0 && def.DamageSource == "" && !def.IsProjectile {
+	if damage && len(def.DamageByMastery) != 4 && def.DamageBase == 0 && def.DamageSource == "" && !def.IsProjectile() {
 		return fmt.Errorf("damaging mechanic requires a damage formula")
 	}
 	if percent {
@@ -436,6 +436,70 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 	}
 	if strings.ContainsAny(m.SummaryText(-1, def.DurationByMastery), "{}") {
 		return fmt.Errorf("mechanic.summary contains unknown placeholders")
+	}
+	return nil
+}
+
+// IsProjectile describes delivery, independently of offense, damage and riders.
+func (def *SpellDefinitionConfig) IsProjectile() bool { return !def.IsSpecial }
+
+// StarfallConfig is the window the stars of a rain land in, in seconds after
+// the burst; each tile has its own moment inside it.
+type StarfallConfig struct {
+	FirstLandSeconds float64 `yaml:"first_land_seconds"`
+	LastLandSeconds  float64 `yaml:"last_land_seconds"`
+}
+
+// LandingText says how the rain hits, for spell and monster cards.
+func (s *StarfallConfig) LandingText() string {
+	return uitext.Text("spell.starfall_landing", NumberText(s.FirstLandSeconds), NumberText(s.LastLandSeconds))
+}
+
+// starfallWarningSeconds is the least time a star shows before it strikes.
+const starfallWarningSeconds = .1
+
+// validateStarfall: only a blast bolt opens a rain, and it carries no rider,
+// since it never strikes anyone itself.
+func (def *SpellDefinitionConfig) validateStarfall() error {
+	s := def.Starfall
+	switch {
+	case s == nil:
+		return nil
+	case !finite(s.FirstLandSeconds) || s.FirstLandSeconds < starfallWarningSeconds || !finite(s.LastLandSeconds) || s.LastLandSeconds < s.FirstLandSeconds:
+		return fmt.Errorf("starfall needs %g <= first_land_seconds <= last_land_seconds", starfallWarningSeconds)
+	case def.IsSpecial || def.MortarRangeTiles > 0 || !positive(def.AoeRadiusTiles):
+		return fmt.Errorf("starfall needs a projectile with aoe_radius_tiles and no mortar_range_tiles")
+	case def.StunChance > 0 || def.DisintegrateChance > 0 || def.BindUndead || def.Pacify || def.DealsNoDamage || def.Mechanic != nil:
+		return fmt.Errorf("starfall excludes stun_chance, disintegrate_chance, bind_undead, pacify, deals_no_damage and mechanic: its bolt strikes nobody")
+	}
+	return nil
+}
+
+func (def *SpellDefinitionConfig) validateDelivery() error {
+	if err := def.validateStarfall(); err != nil {
+		return err
+	}
+	if def.BindUndead && def.Pacify {
+		return fmt.Errorf("bind_undead excludes pacify: a target is under one control")
+	}
+	if def.IsSpecial {
+		if def.BindUndead || def.Pacify {
+			return fmt.Errorf("is_special excludes bind_undead and pacify: their bolt takes the control")
+		}
+		if def.Physics != nil || def.MortarRangeTiles > 0 || def.Graphics != nil && def.Graphics.ProjectileFx != "" {
+			return fmt.Errorf("is_special excludes projectile physics, mortar range and projectile_fx")
+		}
+		return nil
+	}
+	if def.Physics == nil || !positive(def.Physics.SpeedTiles) || !positive(def.Physics.RangeTiles) {
+		return fmt.Errorf("projectile requires physics with positive speed_tiles and range_tiles")
+	}
+	g := def.Graphics
+	if g == nil || g.ProjectileFx == "" || !positive(g.BodyTiles) {
+		return fmt.Errorf("projectile requires graphics with projectile_fx and positive body_tiles")
+	}
+	if def.MortarRangeTiles > 0 && !positive(def.AoeRadiusTiles) {
+		return fmt.Errorf("mortar_range_tiles needs aoe_radius_tiles: a mortar strikes only with its blast")
 	}
 	return nil
 }

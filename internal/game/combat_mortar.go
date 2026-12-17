@@ -95,7 +95,6 @@ func (cs *CombatSystem) spawnMortarVisual(spellID spells.SpellID, frames int, di
 		LifeTime:  frames,
 		Active:    true,
 		SpellType: string(spellID),
-		Size:      projectile.Size,
 		NoCollide: true,
 		Owner:     ProjectileOwnerPlayer,
 		Launch: projectileLaunch{x: cs.game.camera.X, y: cs.game.camera.Y, dx: math.Cos(angle), dy: math.Sin(angle),
@@ -135,7 +134,7 @@ func (cs *CombatSystem) detonateMortar(m pendingMortar) {
 	damageTypeStr := normalizeDamageTypeStr(m.School)
 	attack := cs.partySpellAttack(m.Caster, m.SpellID, damagecalc.Parts{Normal: m.Damage, True: m.TrueDamage}, m.Crit, m.claim)
 
-	cs.game.spawnStarburstFx(m.X, m.Y, m.RadiusTiles)
+	cs.game.spawnBloomArt(m.SpellID, m.X, m.Y, m.RadiusTiles)
 	cs.game.AddCombatMessage(uitext.Text("combat.blooms", name))
 	// Stone Blossom is artillery lobbed in a high arc, not a point blast: the
 	// bloom falls on everything around the landing point, walls or not.

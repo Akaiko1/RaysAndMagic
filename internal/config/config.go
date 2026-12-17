@@ -876,7 +876,7 @@ type RaceStats struct {
 	// Description points follow the race's stat shifts in a hero's pitch.
 	Description []DescriptionPoint `yaml:"description,omitempty"`
 	// Shifts are the race's additive stat modifiers, authored as <stat>: N.
-	Shifts stats.StatBonuses `yaml:",inline"`
+	Shifts stats.StatBonuses `yaml:",inline,omitempty"`
 	// PassiveSkill is the race's own skill, held at Novice (halfling_guile).
 	PassiveSkill string `yaml:"passive_skill,omitempty"`
 	// Replaces swaps one class's kit skill for a racial one, keeping its
@@ -1039,10 +1039,11 @@ type SpellDefinitionConfig struct {
 	// applies its own armor reduction). Single source of truth for combat
 	// math and tooltip text.
 	AoeRadiusTiles float64 `yaml:"aoe_radius_tiles,omitempty"`
-	ProjectileSize int     `yaml:"projectile_size"`
-	IsProjectile   bool    `yaml:"is_projectile"`
-	IsUtility      bool    `yaml:"is_utility"`
-	StatusIcon     string  `yaml:"status_icon,omitempty"`
+
+	// IsSpecial selects casts without a physical projectile. Either delivery
+	// can be offensive and either can carry a mechanic.
+	IsSpecial  bool   `yaml:"is_special"`
+	StatusIcon string `yaml:"status_icon,omitempty"`
 	// MonsterOnly spells are cast by monsters (as projectile_spell) but never
 	// offered to the player - excluded from every learnable school list.
 	MonsterOnly bool `yaml:"monster_only,omitempty"`
@@ -1135,9 +1136,9 @@ type SpellDefinitionConfig struct {
 	// splashing AoeRadiusTiles + stun.
 	MortarRangeTiles float64 `yaml:"mortar_range_tiles,omitempty"`
 
-	// StarburstFx triggers the falling-star impact VFX: a star drops into each tile
-	// within the spell's AoE radius (Starburst). Purely visual; damage uses AoeRadiusTiles.
-	StarburstFx bool `yaml:"starburst_fx,omitempty"`
+	// Starfall: the bolt deals nothing itself and only opens a rain; a star
+	// strikes everyone on its tile as it lands, over AoeRadiusTiles.
+	Starfall *StarfallConfig `yaml:"starfall,omitempty"`
 
 	// BuffFxSprite plays a short 4-frame animation (a w==h*4 sheet under
 	// assets/sprites/interface/buffs) centred in the party's view when the cast
@@ -1274,20 +1275,32 @@ type GraphicsConfig struct {
 // WallTorchRenderConfig: the light a corner torch throws, how far its model
 // keeps its detail, and its colours. The model's shape stays in code.
 type WallTorchRenderConfig struct {
-	LightRadiusTiles float64 `yaml:"light_radius_tiles"` // reach of the torch's point light
-	LightIntensity   float64 `yaml:"light_intensity"`    // the light's peak brightness contribution, 0-1
-	SelfLight        float64 `yaml:"self_light"`         // how brightly the flame lights its own torch, 0-1
-	DetailTiles      float64 `yaml:"detail_tiles"`       // the full model with its bracket is drawn within this distance
-	BodyTiles        float64 `yaml:"body_tiles"`         // a simpler body within this one; past it only the flame or the paper
-	Wood             [3]int  `yaml:"wood"`               // handle, RGB 0-255
-	Iron             [3]int  `yaml:"iron"`               // plate, arms, bands and cup
-	Coals            [3]int  `yaml:"coals"`              // the glowing bed in the cup
-	LanternFrame     [3]int  `yaml:"lantern_frame"`      // paper lantern: lacquered caps, cord and bracket
-	LanternPaper     [3]int  `yaml:"lantern_paper"`      // paper lantern: the paper lit from inside
+	LightRadiusTiles   float64 `yaml:"light_radius_tiles"` // reach of the torch's point light
+	LightIntensity     float64 `yaml:"light_intensity"`    // the light's peak brightness contribution, 0-1
+	SelfLight          float64 `yaml:"self_light"`         // how brightly the flame lights its own torch, 0-1
+	DetailTiles        float64 `yaml:"detail_tiles"`       // the full model with its bracket is drawn within this distance
+	BodyTiles          float64 `yaml:"body_tiles"`         // beyond this only the emitter remains
+	WallTorchMaterials `yaml:",inline"`
+	Fixtures           map[string]WallFixtureConfig `yaml:"fixtures"`
+}
+
+// WallTorchMaterials holds the original torch and paper lantern palettes.
+type WallTorchMaterials struct {
+	Wood         [3]int `yaml:"wood"`          // handle, RGB 0-255
+	Iron         [3]int `yaml:"iron"`          // plate, arms, bands and cup
+	Coals        [3]int `yaml:"coals"`         // the glowing bed in the cup
+	LanternFrame [3]int `yaml:"lantern_frame"` // paper lantern: lacquered caps, cord and bracket
+	LanternPaper [3]int `yaml:"lantern_paper"` // paper lantern: the paper lit from inside
 	// The soft glow in the air around each light, and a torch's sparks.
 	TorchHalo   WallTorchHaloConfig `yaml:"torch_halo"`
 	LanternHalo WallTorchHaloConfig `yaml:"lantern_halo"`
 	Spark       [3]int              `yaml:"spark"`
+}
+
+type WallFixtureConfig struct {
+	Frame [3]int              `yaml:"frame"`
+	Trim  [3]int              `yaml:"trim"`
+	Halo  WallTorchHaloConfig `yaml:"halo"` // the emitter and its bloom share a hue
 }
 
 // WallTorchHaloConfig is the glow around a corner light.
@@ -1304,9 +1317,18 @@ const WallTorchMaxHaloSize = 12
 const (
 	WallTorchStyleTorch        = "torch"
 	WallTorchStylePaperLantern = "paper_lantern"
+	WallTorchStyleVigil        = "vigil"
+	WallTorchStyleGear         = "gear_lamp"
+	WallTorchStyleFurnace      = "furnace"
+	WallTorchStyleReservoir    = "reservoir"
+	WallTorchStylePress        = "crystal_press"
+	WallTorchStyleCoil         = "induction_coil"
 )
 
-var wallTorchStyles = [...]string{WallTorchStyleTorch, WallTorchStylePaperLantern}
+var wallFixtureStyles = []string{
+	WallTorchStyleVigil, WallTorchStyleGear, WallTorchStyleFurnace,
+	WallTorchStyleReservoir, WallTorchStylePress, WallTorchStyleCoil,
+}
 
 // WallTorchModel is the light the map hangs at its corners.
 func (m MapConfig) WallTorchModel() string {
@@ -1326,8 +1348,8 @@ func (c MapConfigs) ValidateWallTorches() error {
 		if !m.WallTorches {
 			return fmt.Errorf("map %q: wall_torch_style %q needs wall_torches: true", name, m.WallTorchStyle)
 		}
-		if !slices.Contains(wallTorchStyles[:], m.WallTorchStyle) {
-			return fmt.Errorf("map %q: wall_torch_style %q is not one of %v", name, m.WallTorchStyle, wallTorchStyles)
+		if m.WallTorchStyle != WallTorchStyleTorch && m.WallTorchStyle != WallTorchStylePaperLantern && !slices.Contains(wallFixtureStyles, m.WallTorchStyle) {
+			return fmt.Errorf("map %q: unknown wall_torch_style %q", name, m.WallTorchStyle)
 		}
 	}
 	return nil
@@ -1354,26 +1376,59 @@ func (c WallTorchRenderConfig) Validate() error {
 	if !(c.DetailTiles > 0 && c.DetailTiles <= c.BodyTiles) {
 		return fmt.Errorf("graphics.wall_torches.detail_tiles: %v must be above 0 and at most body_tiles (%v)", c.DetailTiles, c.BodyTiles)
 	}
-	for _, v := range []struct {
-		key  string
-		halo WallTorchHaloConfig
-	}{{"torch_halo", c.TorchHalo}, {"lantern_halo", c.LanternHalo}} {
-		if !(v.halo.Size > 0 && v.halo.Size <= WallTorchMaxHaloSize) {
-			return fmt.Errorf("graphics.wall_torches.%s.size: %v is outside (0, %d]", v.key, v.halo.Size, WallTorchMaxHaloSize)
+	for key := range c.Fixtures {
+		if !slices.Contains(wallFixtureStyles, key) {
+			return fmt.Errorf("graphics.wall_torches.fixtures: unknown style %q", key)
 		}
-		if !(v.halo.Opacity >= 0 && v.halo.Opacity <= 1) {
-			return fmt.Errorf("graphics.wall_torches.%s.opacity: %v is outside 0-1", v.key, v.halo.Opacity)
+	}
+	for _, key := range wallFixtureStyles {
+		f, ok := c.Fixtures[key]
+		path := "fixtures." + key
+		if !ok {
+			return fmt.Errorf("graphics.wall_torches.%s is required", path)
 		}
+		if err := validateTorchColor(path+".frame", f.Frame); err != nil {
+			return err
+		}
+		if err := validateTorchColor(path+".trim", f.Trim); err != nil {
+			return err
+		}
+		if err := f.Halo.validate(path + ".halo"); err != nil {
+			return err
+		}
+	}
+	if err := c.TorchHalo.validate("torch_halo"); err != nil {
+		return err
+	}
+	if err := c.LanternHalo.validate("lantern_halo"); err != nil {
+		return err
 	}
 	for _, v := range []struct {
 		key string
 		rgb [3]int
 	}{{"wood", c.Wood}, {"iron", c.Iron}, {"coals", c.Coals}, {"lantern_frame", c.LanternFrame}, {"lantern_paper", c.LanternPaper},
-		{"torch_halo.color", c.TorchHalo.Color}, {"lantern_halo.color", c.LanternHalo.Color}, {"spark", c.Spark}} {
-		for _, channel := range v.rgb {
-			if channel < 0 || channel > 255 {
-				return fmt.Errorf("graphics.wall_torches.%s: %v is not RGB in 0-255", v.key, v.rgb)
-			}
+		{"spark", c.Spark}} {
+		if err := validateTorchColor(v.key, v.rgb); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (h WallTorchHaloConfig) validate(key string) error {
+	if !(h.Size > 0 && h.Size <= WallTorchMaxHaloSize) {
+		return fmt.Errorf("graphics.wall_torches.%s.size: %v is outside (0, %d]", key, h.Size, WallTorchMaxHaloSize)
+	}
+	if !(h.Opacity >= 0 && h.Opacity <= 1) {
+		return fmt.Errorf("graphics.wall_torches.%s.opacity: %v is outside 0-1", key, h.Opacity)
+	}
+	return validateTorchColor(key+".color", h.Color)
+}
+
+func validateTorchColor(key string, rgb [3]int) error {
+	for _, channel := range rgb {
+		if channel < 0 || channel > 255 {
+			return fmt.Errorf("graphics.wall_torches.%s: %v is not RGB in 0-255", key, rgb)
 		}
 	}
 	return nil
@@ -1805,16 +1860,13 @@ type NPCRenderConfig struct {
 type ProjectileRenderConfig struct {
 	TargetCursor string `yaml:"target_cursor,omitempty"` // Unframed transparent art for ally selection.
 	WorldFx      string `yaml:"world_fx,omitempty"`      // World-anchored cast material, not a camera overlay.
-	MaxSize      int    `yaml:"max_size"`
-	MinSize      int    `yaml:"min_size"`
-	BaseSize     int    `yaml:"base_size"`
-	Color        [3]int `yaml:"color"`
-	// ProjectileFx selects a bespoke flying-body renderer (signature spells);
-	// empty = the school's default particle style.
+	// BodyTiles is the radius a projectile's body is drawn with, in tiles.
+	// Presentation only: physics.hitbox decides what it hits.
+	BodyTiles float64 `yaml:"body_tiles,omitempty"`
+	Color     [3]int  `yaml:"color"`
+	// ProjectileFx is required for a spell projectile. The material selects
+	// flight, contact and any tile effects at detonation.
 	ProjectileFx string `yaml:"projectile_fx,omitempty"`
-	// ImpactStars scatters the impact burst as twinkling 4-point stars instead
-	// of square pixels (plasma/energy impacts).
-	ImpactStars bool `yaml:"impact_stars,omitempty"`
 	// NovaFx selects the ground effect a NON-projectile area spell paints over
 	// its reach (Earthquake's rubble). Empty = only the per-monster impact
 	// bursts. Validated against the novaFxSpawn registry at boot.
@@ -2071,8 +2123,7 @@ type MapConfig struct {
 	// flickering point light) at every inner wall corner of the map - the
 	// classic dungeon/temple dressing for dark maps.
 	WallTorches bool `yaml:"wall_torches,omitempty"`
-	// WallTorchStyle picks the light hung there: torch (the default) or
-	// paper_lantern. It needs wall_torches.
+	// WallTorchStyle picks a fixture for enabled corners. Defaults to torch.
 	WallTorchStyle string `yaml:"wall_torch_style,omitempty"`
 	// RespawnDays > 0 makes the map a FARMING zone: on arrival, if at least this
 	// many calendar days have passed since the roster was last spawned,
@@ -2755,10 +2806,10 @@ func LoadSpellConfig(filename string) (*SpellSystemConfig, error) {
 	var spellConfig SpellSystemConfig
 	err = strictyaml.Decode(data, &spellConfig)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := validateSpellAuthoring(&spellConfig); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 
 	// Set global spell config for easy access
@@ -2838,7 +2889,7 @@ func validateSpellGraphics(def *SpellDefinitionConfig, all map[string]*SpellDefi
 		return fmt.Errorf("target_flights requires an instant area damage mechanic")
 	}
 	source := all[rays.Projectile]
-	if source == nil || !source.IsProjectile || source.Physics == nil || !positive(source.Physics.SpeedTiles) || source.Graphics == nil {
+	if source == nil || !source.IsProjectile() || source.Physics == nil || !positive(source.Physics.SpeedTiles) || source.Graphics == nil {
 		return fmt.Errorf("target_flights.projectile must name a rendered moving projectile")
 	}
 	if len(rays.Palette) == 0 {
@@ -2878,7 +2929,7 @@ func validateSpellDamageRule(def *SpellDefinitionConfig, all map[string]*SpellDe
 	// A formula nothing delivers would still give the card a damage row, a
 	// crit row and a Strong Magic price.
 	if (def.DamageBase > 0 || def.DamageSource != "" || len(def.DamageByMastery) > 0) &&
-		!def.IsProjectile && def.Mechanic == nil && !def.Nova() && def.ZoneRadiusTiles <= 0 {
+		!def.IsProjectile() && def.Mechanic == nil && !def.Nova() && def.ZoneRadiusTiles <= 0 {
 		return fmt.Errorf("damage_base/damage_source/damage_by_mastery need a delivery: a projectile, a damaging mechanic, a nova or a zone")
 	}
 	if def.DamageBase > 0 && (len(def.DamageByMastery) > 0 || def.DamageSource != "" || def.DealsNoDamage) {
@@ -2898,7 +2949,7 @@ func validateSpellDamageRule(def *SpellDefinitionConfig, all map[string]*SpellDe
 			key string
 			set bool
 		}{
-			{"is_projectile", def.IsProjectile},
+			{"projectile delivery", def.IsProjectile()},
 			{"mechanic", def.Mechanic != nil},
 			{"stun_radius_tiles", def.StunRadiusTiles > 0},
 			{"jump_tiles", def.JumpTiles > 0},
@@ -2920,7 +2971,7 @@ func validateSpellDamageRule(def *SpellDefinitionConfig, all map[string]*SpellDe
 	}
 	if def.DamageSource != "" {
 		source := all[def.DamageSource]
-		if source == nil || source.DamageSource != "" || source.DealsNoDamage || !source.IsProjectile || len(source.DamageByMastery) > 0 || len(def.DamageByMastery) > 0 || def.DealsNoDamage {
+		if source == nil || source.DamageSource != "" || source.DealsNoDamage || !source.IsProjectile() || len(source.DamageByMastery) > 0 || len(def.DamageByMastery) > 0 || def.DealsNoDamage {
 			return fmt.Errorf("damage_source must name an independent damaging projectile formula")
 		}
 	}
@@ -2949,8 +3000,8 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 		if def.Fly && !def.TerrainPassage {
 			return fmt.Errorf("spell '%s': fly requires terrain_passage", id)
 		}
-		if def.TerrainPassage && (!def.IsUtility || len(def.DurationByMastery) == 0) {
-			return fmt.Errorf("spell '%s': terrain_passage requires a timed utility spell", id)
+		if def.TerrainPassage && (!def.IsSpecial || len(def.DurationByMastery) == 0) {
+			return fmt.Errorf("spell '%s': terrain_passage requires a timed special spell", id)
 		}
 		if def.School != "" {
 			school, err := canonicalDamageSchool(def.School)
@@ -3047,8 +3098,8 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 		if def.Mechanic == nil && isBuff != def.HasTimedUtilityEffect() {
 			return fmt.Errorf("spell '%s': a timed utility effect requires category buff or combat_buff, and a buff requires one", id)
 		}
-		if isBuff && !def.IsUtility {
-			return fmt.Errorf("spell '%s': a buff must be a utility spell", id)
+		if isBuff && !def.IsSpecial {
+			return fmt.Errorf("spell '%s': a buff requires is_special", id)
 		}
 		if def.GrantsStatBuff() && def.GrantsCombatBuff() {
 			// One cast grants one party buff: a stat block or a combat buff.
@@ -3083,10 +3134,8 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 			return fmt.Errorf("spell '%s': unsupported outgoing_damage_type %q", id, def.OutgoingDamageType)
 		}
 		def.OutgoingDamageType = outgoingType
-		// A mortar spell's arc timing is derived from its projectile speed; require
-		// it so the flight never silently falls back to a code default.
-		if def.MortarRangeTiles > 0 && (def.Physics == nil || def.Physics.SpeedTiles <= 0) {
-			return fmt.Errorf("spell '%s': mortar_range_tiles needs physics.speed_tiles > 0", id)
+		if err := def.validateDelivery(); err != nil {
+			return fmt.Errorf("spell %q: %w", id, err)
 		}
 	}
 	return nil

@@ -196,6 +196,7 @@ func (g *MMGame) monsterPerfectDodgeChance(m *monsterPkg.Monster3D) int {
 // target and every AoE victim. Target-specific bonuses and defenses resolve
 // separately for each monster.
 type partyMonsterAttack struct {
+	spellArt           *config.ProjectileRenderConfig // Visual owner for area hits and splash.
 	VampiricPct        int
 	Packet             monsterDamagePacket
 	CriticalPacket     monsterDamagePacket
@@ -444,7 +445,9 @@ func (cs *CombatSystem) landPartyHit(target *monsterPkg.Monster3D, b partyBlow) 
 	}
 	hit := cs.applyPartyMonsterAttack(target, b.attack)
 	cs.markMonsterHit(target)
-	cs.spawnMonsterHitBurst(target, b.school)
+	if !cs.game.areaSpellContact(b.attack.spellArt, target) {
+		cs.spawnMonsterHitBurst(target, b.school)
+	}
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source:   logSchoolWord(b.school, b.name),
 		Target:   monsterLogTarget(target),

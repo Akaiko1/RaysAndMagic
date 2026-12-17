@@ -130,21 +130,7 @@ func GetItemComparisonTooltipRows(item items.Item, char *character.MMCharacter, 
 
 	switch item.Type {
 	case items.ItemBattleSpell, items.ItemUtilitySpell:
-		if equipped.Type != items.ItemBattleSpell && equipped.Type != items.ItemUtilitySpell {
-			return nil
-		}
-		itemID := spells.SpellID(item.SpellEffect)
-		equippedID := spells.SpellID(equipped.SpellEffect)
-		if itemID == "" || equippedID == "" || itemID == equippedID {
-			return nil
-		}
-		if def, err := spells.GetSpellDefinitionByID(itemID); err == nil && def.IsUtility {
-			return nil
-		}
-		if def, err := spells.GetSpellDefinitionByID(equippedID); err == nil && def.IsUtility {
-			return nil
-		}
-		return buildSpellComparisonRowsByID(spells.SpellID(item.SpellEffect), spells.SpellID(equipped.SpellEffect), char, combatSystem)
+		return compareEquippedSpell(spells.SpellID(item.SpellEffect), equipped, char, combatSystem)
 	default:
 		return nil
 	}
@@ -159,21 +145,22 @@ func GetSpellComparisonTooltipRows(spellID spells.SpellID, char *character.MMCha
 	if !hasEquipped {
 		return nil
 	}
+	return compareEquippedSpell(spellID, equipped, char, combatSystem)
+}
+
+// The book and the inventory offer the same projectile-to-projectile comparisons.
+func compareEquippedSpell(spellID spells.SpellID, equipped items.Item, char *character.MMCharacter, combatSystem *CombatSystem) character.CardRows {
 	if equipped.Type != items.ItemBattleSpell && equipped.Type != items.ItemUtilitySpell {
 		return nil
 	}
 	equippedID := spells.SpellID(equipped.SpellEffect)
-	if equippedID == "" {
+	if spellID == "" || equippedID == "" || spellID == equippedID {
 		return nil
 	}
-	if spellID == equippedID {
-		return nil
-	}
-	if def, err := spells.GetSpellDefinitionByID(spellID); err == nil && def.IsUtility {
-		return nil
-	}
-	if def, err := spells.GetSpellDefinitionByID(equippedID); err == nil && def.IsUtility {
-		return nil
+	for _, id := range []spells.SpellID{spellID, equippedID} {
+		if def, err := spells.GetSpellDefinitionByID(id); err != nil || !def.IsProjectile() {
+			return nil
+		}
 	}
 	return buildSpellComparisonRowsByID(spellID, equippedID, char, combatSystem)
 }
@@ -280,7 +267,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 	newCooldown := cooldownSeconds(combatSystem, combatSystem.SpellCooldownFrames(char, itemID))
 	addCompareChange(&casting, uitext.Text("tooltip.compare_rt_recovery"), effectOrNone(oldCooldown), effectOrNone(newCooldown))
 
-	if itemDef.IsProjectile || equippedDef.IsProjectile {
+	if itemDef.IsProjectile() || equippedDef.IsProjectile() {
 		if rng, ok := combatSystem.CalculateSpellRangeTiles(itemDef.ID); ok {
 			if eqRng, eqOK := combatSystem.CalculateSpellRangeTiles(equippedDef.ID); eqOK && fmt.Sprintf("%.1f", rng) != fmt.Sprintf("%.1f", eqRng) {
 				addCompareDelta(&casting, uitext.Text("tooltip.compare_range"), eqRng, rng, 1, "", uitext.Text("tooltip.unit_tiles"))
@@ -311,7 +298,7 @@ func buildSpellComparisonRowsByID(itemID, equippedID spells.SpellID, char *chara
 		addCompareDelta(&healing, uitext.Text("tooltip.total_healing"), eqHeal, itemHeal, 0, "")
 	}
 
-	if itemDef.IsUtility || equippedDef.IsUtility {
+	if itemDef.IsSpecial || equippedDef.IsSpecial {
 		if len(itemDef.DurationByMastery) > 0 || len(equippedDef.DurationByMastery) > 0 {
 			itemDur := combatSystem.CalculateSpellDurationSeconds(itemDef.ID, char)
 			eqDur := combatSystem.CalculateSpellDurationSeconds(equippedDef.ID, char)

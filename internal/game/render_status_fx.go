@@ -301,14 +301,7 @@ func (c statusCanvas) paint(x, y, rx, ry, angle, phase float64, kind int, col co
 		hw := math.Abs(cos)*(rx+2) + math.Abs(sin)*(ry+2)
 		hh := math.Abs(sin)*(rx+2) + math.Abs(cos)*(ry+2)
 		columnLimitRuns(int(math.Floor(x-hw)), int(math.Ceil(x+hw)), func(px int) float64 {
-			switch limit := c.occluder.columnLimit(px); {
-			case limit >= y+hh:
-				return math.Inf(1)
-			case limit <= y-hh:
-				return math.Inf(-1)
-			default:
-				return limit
-			}
+			return limitSpan(c.occluder.columnLimit(px), y-hh, y+hh)
 		}, func(a, b int, limit float64) {
 			c.glyphs.strip(float64(a), float64(b), limit, x, y, rx, ry, cos, sin, kind, col)
 		})

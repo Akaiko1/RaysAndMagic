@@ -255,11 +255,7 @@ func (g *MMGame) tickEnvironment(turn bool) {
 		inside := e.Contains(tx, ty)
 		s.Rearm.Tick(turn)
 		if !inside {
-			s.WasInside = false
-			s.Suppressed = false
-			if !s.Rearm.Active() {
-				s.Triggered = false
-			}
+			s.leave()
 		}
 		if !g.effectEnabled(a, v, e) {
 			continue
@@ -391,11 +387,7 @@ func (g *MMGame) resolveEnvironmentArrival(chargeTraps bool) {
 			s := v.effectState(e.ID)
 			inside := e.Contains(tx, ty)
 			if !inside {
-				s.WasInside = false
-				s.Suppressed = false
-				if !s.Rearm.Active() {
-					s.Triggered = false
-				}
+				s.leave()
 				continue
 			}
 			wasInside := s.WasInside
@@ -681,6 +673,15 @@ func (s *EnvironmentState) startThreshold(e config.EnvironmentEffect, tps int) b
 // A nil state has charged nothing.
 func (s *EnvironmentState) pastThreshold(e config.EnvironmentEffect) bool {
 	return e.BossBelowPercent <= 0 || s != nil && s.Activated && !s.Warning.Active()
+}
+
+// leave: the party stands outside the effect. A current may carry it again;
+// a sprung trap resets once its rearm has run out.
+func (s *EnvironmentState) leave() {
+	s.WasInside, s.Suppressed = false, false
+	if !s.Rearm.Active() {
+		s.Triggered = false
+	}
 }
 
 // landLane strikes a lane whose warning ran out: its field for its duration.

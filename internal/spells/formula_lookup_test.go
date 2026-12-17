@@ -11,8 +11,8 @@ func TestResolvedSpellFormulaCells(t *testing.T) {
 	old := config.GlobalSpells
 	t.Cleanup(func() { config.GlobalSpells = old })
 	config.GlobalSpells = &config.SpellSystemConfig{Spells: map[string]*config.SpellDefinitionConfig{
-		"damage": {Name: "Damage fixture", School: "fire", IsProjectile: true, SpellPointsCost: 4, Graphics: &config.ProjectileRenderConfig{Color: [3]int{12, 34, 56}}},
-		"heal":   {Name: "Healing fixture", School: "body", IsUtility: true, HealAmount: 20},
+		"damage": {Name: "Damage fixture", School: "fire", SpellPointsCost: 4, Graphics: &config.ProjectileRenderConfig{Color: [3]int{12, 34, 56}}},
+		"heal":   {Name: "Healing fixture", School: "body", IsSpecial: true, HealAmount: 20},
 	}}
 	for _, tc := range []struct {
 		name                        string

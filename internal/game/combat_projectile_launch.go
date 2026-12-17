@@ -94,6 +94,17 @@ func (p projectileLaunch) piercing(cs *CombatSystem, victim *monster.Monster3D) 
 	return p
 }
 
+// leavesHand tells a hero's straight shot from a lob, from a leg that continues
+// from a struck actor, and from a monster's or a reflected shot.
+func (p *MagicProjectile) leavesHand() bool {
+	return p.Owner == ProjectileOwnerPlayer && p.Launch.lobApex == 0 && p.Launch.startAnchor.sizeTiles <= 0
+}
+
+// travel is how far along the launch line (x, y) lies, negative behind it.
+func (p projectileLaunch) travel(x, y float64) float64 {
+	return (x-p.x)*p.dx + (y-p.y)*p.dy
+}
+
 // targetOffset is the selected target's drawn offset from its release
 // position. A target that died where it stood keeps the offset it was drawn
 // with as it died (monsterVisualPos), so the shot neither jumps sideways nor
@@ -112,21 +123,21 @@ func (p projectileLaunch) targetOffset(cs *CombatSystem) (float64, float64, bool
 // landing is where an aimed shot ends without a hit, on the tick it crosses
 // that point. If its selected target died before the shot arrived, it ends on
 // the spot it was aimed at; otherwise one flying on past that spot ends where
-// its line meets the floor (onFloor), unless it flies level after a target
-// still ahead (level). A shot through its target (pierce) is not affected.
-func (p projectileLaunch) landing(x, y, vx, vy float64) (lx, ly float64, onFloor, ok bool) {
+// its line meets the floor, unless it flies level after a target still ahead
+// (level). A shot through its target (pierce) is not affected.
+func (p projectileLaunch) landing(x, y, vx, vy float64) (lx, ly float64, ok bool) {
 	if p.target == nil || p.passed || p.aimDistance <= 0 {
-		return 0, 0, false, false
+		return 0, 0, false
 	}
-	travel := (x-p.x)*p.dx + (y-p.y)*p.dy
+	travel := p.travel(x, y)
 	crossed := func(at float64) bool { return travel >= at && travel-(vx*p.dx+vy*p.dy) < at }
 	switch {
 	case !p.target.IsAlive() && crossed(p.aimDistance):
-		return p.x + p.dx*p.aimDistance, p.y + p.dy*p.aimDistance, false, true
+		return p.x + p.dx*p.aimDistance, p.y + p.dy*p.aimDistance, true
 	case !p.level && p.floorDistance > p.aimDistance && crossed(p.floorDistance):
-		return p.x + p.dx*p.floorDistance, p.y + p.dy*p.floorDistance, true, true
+		return p.x + p.dx*p.floorDistance, p.y + p.dy*p.floorDistance, true
 	}
-	return 0, 0, false, false
+	return 0, 0, false
 }
 
 // reachAimPoint decides level on the tick the shot at (x, y) moving (vx, vy)
@@ -137,7 +148,7 @@ func (p *projectileLaunch) reachAimPoint(cs *CombatSystem, shotID string, x, y, 
 	if p.target == nil || p.passed || p.aimDistance <= 0 || !p.target.IsAlive() {
 		return
 	}
-	travel := (x-p.x)*p.dx + (y-p.y)*p.dy
+	travel := p.travel(x, y)
 	if travel >= p.aimDistance || travel+vx*p.dx+vy*p.dy < p.aimDistance {
 		return
 	}
@@ -148,7 +159,7 @@ func (p *projectileLaunch) reachAimPoint(cs *CombatSystem, shotID string, x, y, 
 	tx, ty := p.target.X-p.x, p.target.Y-p.y
 	lx, ly := math.Abs(p.dy), math.Abs(p.dx) // the line's sideways axis, by magnitude
 	reach := (body.BoundingBox.Width+shot.BoundingBox.Width)/2*lx + (body.BoundingBox.Height+shot.BoundingBox.Height)/2*ly
-	p.level = tx*p.dx+ty*p.dy > p.aimDistance && math.Abs(-tx*p.dy+ty*p.dx) <= reach
+	p.level = p.travel(p.target.X, p.target.Y) > p.aimDistance && math.Abs(-tx*p.dy+ty*p.dx) <= reach
 }
 
 // partyProjectileLaunch is shared by weapons, spells and flasks. Explicit aim
@@ -212,8 +223,8 @@ func (p projectileLaunch) reaches(x, y float64, target *collision.BoundingBox) b
 	if !p.valid {
 		return true
 	}
-	travel := (x-p.x)*p.dx + (y-p.y)*p.dy
-	depth := (target.X-p.x)*p.dx + (target.Y-p.y)*p.dy
+	travel := p.travel(x, y)
+	depth := p.travel(target.X, target.Y)
 	if travel <= 0 || depth <= 0 || !headingTowardWithin(p.x, p.y, p.dx, p.dy, target.X, target.Y, p.cone) {
 		return false
 	}
@@ -246,7 +257,7 @@ func (p projectileLaunch) renderMotion(cs *CombatSystem, x, y, vx, vy float64) (
 // Both presentation axes use these weights, including continuation departures
 // and the return to the physical ray after piercing a target.
 func (p projectileLaunch) presentationWeights(x, y, tileSize float64) (target, targetRate, start, startRate float64) {
-	travel := (x-p.x)*p.dx + (y-p.y)*p.dy
+	travel := p.travel(x, y)
 	ease := presentationReturnTiles * tileSize
 	if d := p.aimDistance; d > 0 {
 		switch {

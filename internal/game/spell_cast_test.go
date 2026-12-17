@@ -22,7 +22,7 @@ func equipSpellAndPrepareCaster(t *testing.T, cs *CombatSystem, spellKey string,
 		t.Fatalf("spell %q missing from spells.yaml: %v", spellKey, err)
 	}
 	itemType := items.ItemBattleSpell
-	if def.IsUtility {
+	if def.IsSpecial {
 		itemType = items.ItemUtilitySpell
 	}
 	spellItem := items.Item{

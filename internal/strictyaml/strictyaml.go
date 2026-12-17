@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -103,9 +104,9 @@ func freshTarget(out any) bool {
 // DecodeComplete is Decode for a settings file that sets every key its struct
 // declares: a missing key, or one left without a value ("key:" or "~"), fails
 // the load by its dotted path, so no zero value can stand in for it. Keys
-// tagged omitempty are optional. Only nested structs
-// are walked; map and list entries are data with their own checks, and a type
-// with its own UnmarshalYAML owns its shape.
+// tagged omitempty are optional. Nested structs and the structs a map holds
+// are walked; list entries are data with their own checks, and a type with its
+// own UnmarshalYAML owns its shape.
 func DecodeComplete(data []byte, out any) error {
 	return decode(data, out, true)
 }
@@ -121,10 +122,21 @@ func requireKeys(path string, t reflect.Type, node *yaml.Node) error {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if t.Kind() != reflect.Struct || reflect.PointerTo(t).Implements(unmarshalerType) {
+	if reflect.PointerTo(t).Implements(unmarshalerType) {
 		return nil
 	}
 	keys := mappingKeys(node)
+	if t.Kind() == reflect.Map {
+		for _, name := range slices.Sorted(maps.Keys(keys)) {
+			if err := requireKeys(joinPath(path, name), t.Elem(), keys[name]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
 		name, opts, read := fieldKey(f)
@@ -132,8 +144,10 @@ func requireKeys(path string, t reflect.Type, node *yaml.Node) error {
 			continue
 		}
 		if slices.Contains(opts, "inline") {
-			if err := requireKeys(path, f.Type, node); err != nil {
-				return err
+			if !slices.Contains(opts, "omitempty") {
+				if err := requireKeys(path, f.Type, node); err != nil {
+					return err
+				}
 			}
 			continue
 		}

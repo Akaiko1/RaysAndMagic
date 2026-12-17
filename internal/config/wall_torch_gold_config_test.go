@@ -58,6 +58,10 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 	// A wrong value in the file is reported with the file and the key.
 	for _, tt := range []struct{ good, bad, key string }{
 		{"body_tiles: 12", "body_tiles: 0", "graphics.wall_torches.body_tiles"},
+		{"      gear_lamp:", "      gear_typo:", "graphics.wall_torches.fixtures"},
+		{"frame: [36, 77, 90]", "frame: [36, -1, 90]", "graphics.wall_torches.fixtures.reservoir.frame"},
+		{"frame: [36, 77, 90]", "", "graphics.wall_torches.fixtures.reservoir.frame is missing"},
+		{"size: 7.4, opacity: 0.41", "size: 7.4", "graphics.wall_torches.fixtures.reservoir.halo.opacity is missing"},
 		{"tiles_per_pass: 1.5", "tiles_per_pass: 0", "graphics.gold_reflection.tiles_per_pass"},
 		{"width_px: 5", "width_px: 0", "graphics.monster.hover_halo.width_px"},
 		{"from_tiles: 2.0", "from_tiles: 9.0", "graphics.walkable_prop_fade.from_tiles"},
@@ -92,6 +96,7 @@ func TestWallTorchStyleValidation(t *testing.T) {
 	}{
 		{"default torch", MapConfig{WallTorches: true}, true},
 		{"paper lantern", MapConfig{WallTorches: true, WallTorchStyle: WallTorchStylePaperLantern}, true},
+		{"gear lamp", MapConfig{WallTorches: true, WallTorchStyle: WallTorchStyleGear}, true},
 		{"unknown style", MapConfig{WallTorches: true, WallTorchStyle: "brazier"}, false},
 		{"style without lights", MapConfig{WallTorchStyle: WallTorchStylePaperLantern}, false},
 	} {

@@ -24,7 +24,7 @@ func (r *Renderer) rangedReleaseRay(launch projectileLaunch) rangedRelease {
 	rx, ry, rvx, rvy := launch.renderMotion(g.combat, px, py, vx, vy)
 	drop := launch.eyeDrop(g, px, py)
 	p, ok := r.projectMovingEntity(rx, ry, drop, 1, 1, 1)
-	if !ok {
+	if !ok || !g.projectileInView(float64(p.screenX)) {
 		return rangedRelease{}
 	}
 	return rangedRelease{x: float64(p.screenX), y: p.centerY, aim: math.Atan2(rvy, rvx) - g.camera.Angle, pitch: math.Atan2(drop, distance), valid: true}

@@ -2,8 +2,8 @@ package game
 
 import (
 	"math"
+
 	"ugataima/internal/config"
-	"ugataima/internal/mathutil"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -17,9 +17,7 @@ func (g *MMGame) magicProjectileGraphics(shot MagicProjectile) (config.Projectil
 	}
 	graphics := *authored
 	if shot.VisualScale > 0 {
-		graphics.BaseSize = int(math.Round(float64(graphics.BaseSize) * shot.VisualScale))
-		graphics.MinSize = int(math.Round(float64(graphics.MinSize) * shot.VisualScale))
-		graphics.MaxSize = int(math.Round(float64(graphics.MaxSize) * shot.VisualScale))
+		graphics.BodyTiles *= shot.VisualScale
 	}
 	if shot.VisualColor != nil {
 		graphics.Color = *shot.VisualColor
@@ -30,108 +28,350 @@ func (g *MMGame) magicProjectileGraphics(shot MagicProjectile) (config.Projectil
 	return graphics, true
 }
 
+// rayHand is the caster's raised hand, where rays start.
+func (g *MMGame) rayHand() (float64, float64) {
+	return float64(g.worldWidth())*.5 + 184*float64(g.worldHeight())/768, g.viewHorizon() + 209*float64(g.worldHeight())/768
+}
+
+// spellFanOrigin is the cast point a fan of shards spreads from.
 func (r *Renderer) spellFanOrigin() (float64, float64) {
 	return float64(r.game.worldWidth()) * .5, float64(r.game.worldHeight()) * .82
 }
 
-func (r *Renderer) drawPrismaticTargetRay(dst *ebiten.Image, shot MagicProjectile, graphics config.ProjectileRenderConfig) {
-	if shot.VisualFrames <= 0 || shot.VisualColor == nil {
-		return
+// spellFlightProgress gives travel along the physical launch and blend from the
+// cast fan for its own projected spot (1 once it flies on its own). Only a hero
+// casts from the fan.
+func spellFlightProgress(shot MagicProjectile) (progress, fromFan float64) {
+	if shot.Owner != ProjectileOwnerPlayer {
+		return 1, 1
 	}
 	l := shot.Launch
-	end, _, ok := r.projectLaunchedEntity(l, l.aimX, l.aimY, shot.VelX, shot.VelY, graphics.BaseSize, graphics.MinSize, graphics.MaxSize)
-	if !ok {
-		return
-	}
-	h := float64(r.game.worldHeight())
-	x0, y0 := r.spellFanOrigin()
-	x1, y1 := float64(end.screenX), float64(end.screenY)+float64(end.size)*.5
-	dx, dy := x1-x0, y1-y0
-	length := math.Hypot(dx, dy)
-	if length < 1 {
-		return
-	}
-	t := 1 - float64(shot.LifeTime)/float64(shot.VisualFrames)
-	alpha := mathutil.SmoothStep(t/.07) * (1 - mathutil.SmoothStep((t-.62)/.38))
-	nx, ny := -dy/length, dx/length
-	// Broad radiance, with a perspective taper. The authored body size owns
-	// width; shader coefficients shape the luminous cross-section, not balance.
-	width := h * float64(graphics.BaseSize) / r.game.config.GetTileSize() * .14
-	for i, p := range [4][4]float64{{x0 - dx*.03 + nx*width, y0 - dy*.03 + ny*width, -.03, 1}, {x1 + dx*.045 + nx*width*.40, y1 + dy*.045 + ny*width*.40, 1.045, 1}, {x0 - dx*.03 - nx*width, y0 - dy*.03 - ny*width, -.03, -1}, {x1 + dx*.045 - nx*width*.40, y1 + dy*.045 - ny*width*.40, 1.045, -1}} {
-		v := weaponMaterialVertex(p[0], p[1], p[2], p[3], graphics.Color, alpha)
-		v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(t), float32(l.angle), float32(math.Min(1.04, t/.20)), float32(spellPrismaticRay)+.25
-		r.weaponMaterialQuad[i] = v
-	}
-	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("spell_body.kage"), &r.weaponMaterialOpts)
-}
-
-// shrapmetalFlight is a fragment's flight progress and how far it has left the
-// cast fan for its own projected spot (1 once it flies on its own).
-func shrapmetalFlight(shot MagicProjectile) (progress, fromFan float64) {
-	l := shot.Launch
-	travel := (shot.X-l.x)*l.dx + (shot.Y-l.y)*l.dy
+	travel := l.travel(shot.X, shot.Y)
 	progress = math.Max(0, math.Min(1, travel/math.Max(1, l.distance)))
 	return progress, math.Min(1, progress/.75)
 }
 
-// One tumbling metal shard per physical projectile. Random direction belongs
-// to the cast; the renderer only rotates the solid and converges from the hand.
+// Draw one physical shard and its small decorative chips.
 func (r *Renderer) drawShrapmetalFragment(dst *ebiten.Image, shot MagicProjectile, graphics config.ProjectileRenderConfig) {
-	mesh := directionalVolumeMeshes.get(spellShrapmetal, buildDirectionalVolumeMesh)
 	l := shot.Launch
-	progress, depth := shrapmetalFlight(shot)
-	x0, y0 := r.spellFanOrigin()
-	p, _, ok := r.projectLaunchedEntity(l, shot.X, shot.Y, shot.VelX, shot.VelY, graphics.BaseSize, graphics.MinSize, graphics.MaxSize)
+	u, blend := spellFlightProgress(shot)
+	sx, sy := r.spellFanOrigin()
+	p, m, ok := r.projectLaunchedEntity(l, shot.X, shot.Y, shot.VelX, shot.VelY, 1, 1, 1)
 	if !ok {
 		return
 	}
-	cx, cy := x0+(float64(p.screenX)-x0)*depth, y0+(float64(p.screenY)+float64(p.size)*.5-y0)*depth
-	seed := seedFromID(shot.ID)
-	size := float64(p.size) * (.65 + .35*auraHash(seed, 0, 811, 0))
-	spin := auraHash(seed, 0, 812, 0)*math.Pi*2 + progress*(7+5*auraHash(seed, 0, 813, 0))
-	pitch := spin * .73
-	ca, sa, cp, sp := math.Cos(spin), math.Sin(spin), math.Cos(pitch), math.Sin(pitch)
-	pose := volumeTransform{rotation: [3][3]float64{{ca, -sa * cp, sa * sp}, {sa, ca * cp, -ca * sp}, {0, sp, cp}}, uvY: 1}
-	r.drawCameraVolume(dst, cx, cy, size, 1, pose, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, mesh, graphics.Color, meshMetal, false)
-}
-
-// Flight presentation per material silhouette. A pointed body foreshortens
-// along its flight axis; a fromHand body leaves the caster's hand.
-var spellFlightShapes = map[int]struct{ pointed, fromHand bool }{
-	spellIce:        {pointed: true, fromHand: true},
-	spellVoidNeedle: {pointed: true, fromHand: true},
-	spellFireDart:   {pointed: true, fromHand: true},
-	spellShadow:     {pointed: true, fromHand: true},
-	spellHarm:       {pointed: true, fromHand: true},
-	spellLight:      {pointed: true, fromHand: true},
-	spellFlyingFist: {pointed: true, fromHand: true},
-	spellSoulWisp:   {pointed: true}, // flies from the target back to the party
-}
-
-func directionalSpellKind(kind int) bool { return spellFlightShapes[kind].pointed }
-
-// Like outgoing arrows, pointed spells leave the hand in profile, converge on
-// the target sightline and expose their end face. Only authored styles qualify.
-func (r *Renderer) spellHandOffset(shot MagicProjectile, p projectileFxProfile, view projectileView, width, height int) (float64, float64, float64) {
-	kind, ok := spellFxStyleKinds[p.style]
-	if !ok || !spellFlightShapes[kind].fromHand || shot.Owner != ProjectileOwnerPlayer || view.incoming() {
-		return 0, 0, 0
+	x, y := sx+(float64(p.screenX)-sx)*blend, sy+(p.centerY-sy)*blend
+	seed := 71 + 23.47*float64(shot.VisualIndex)
+	b := r.magicBatch(dst, r.game.worldSeconds(), p.depth)
+	defer b.flush()
+	turn := seed + u*(7+5*spellRand(seed+1))
+	sz := r.game.spellBodyScale(p.depth) * graphics.BodyTiles * (.71 + .32*spellRand(seed+8))
+	w := sz * (.26 + .63*math.Abs(math.Cos(turn*.73)))
+	h := spellStep(0, .09, u)
+	back, long := math.Atan2(y-sy-112*math.Cos(math.Pi*u)*float64(r.game.worldHeight())/768, x-sx), 1.
+	if shot.Owner != ProjectileOwnerPlayer {
+		pose := r.game.boltPose(x, y, p.depth, graphics.BodyTiles, r.spellView(shot, m).flightAxis(0))
+		back, long = pose.heading(0), pose.side
 	}
-	convergence := bowHandConvergence(view.distance, float64(r.game.config.GetTileSize())) * view.faceWeight()
-	return float64(width) * .055 * convergence, float64(height) * .025 * convergence, convergence
+	b.streak(x, y, x-1.88*sz*long*math.Cos(back), y-1.88*sz*long*math.Sin(back), .22*sz, 0xff5a2b, h*.83, u, seed, 1)
+	b.quad(fxMetal, x, y, w, sz, turn, fxRGB(graphics.Color), h, u, seed, 0)
+	if w > sz*.65 {
+		b.spark(x-.08*sz, y-.13*sz, sz*.58, 0xffdeb2, h*.78, turn)
+	}
+	for j := 0.; j < 10; j++ {
+		a := spellRand(j + seed + 3)
+		d := sz * (.42 + 1.66*a)
+		q := back + math.Sin(seed+j*3+u)*.63
+		b.quad(fxMetal, x-math.Cos(q)*d*long, y-math.Sin(q)*d*long, sz*.17, sz*(.14+.28*spellRand(j+seed)), turn+j*13, 0xadbbca, h*(1-a*.55), u, seed+j, 0)
+	}
 }
 
-func (v projectileView) spellProjection(convergence float64) spellProjection {
-	p := spellProjection{dx: 1, head: v.faceWeight(), axial: math.Max(.08, math.Abs(v.side)), axis: v.cameraAxis([3]float64{v.side, 0, v.depth})}
-	p.axial += (1 - p.axial) * p.head
-	if dir, ok := v.screenDir(); ok {
-		p.dx = dir
+// spellView is the flight of a spell shot drawn in motion, its height included.
+func (r *Renderer) spellView(shot MagicProjectile, motion projectileRenderMotion) projectileView {
+	view := r.projectileView(motion.x, motion.y, motion.vx, motion.vy)
+	l := shot.Launch
+	if along := shot.VelX*l.dx + shot.VelY*l.dy; along != 0 {
+		// The way drawn differs from the way flown toward a pulled or banded body.
+		view.sink = l.sink(r.game, shot.X, shot.Y) * along / math.Hypot(motion.vx, motion.vy)
 	}
-	if convergence > 0 {
-		angle := -math.Pi + .10 + .08*convergence
-		p.dx, p.dy, p.head, p.axial = math.Cos(angle), math.Sin(angle), 0, math.Max(.07, convergence)
-		p.axis = v.cameraAxis([3]float64{v.side - .45*convergence, -.12 * convergence, v.depth})
+	return view
+}
+
+// spellHandConvergence is how much of the hand a party shot still keeps. It
+// counts the way flown, so every body turns at the same pace however far its
+// target is, and stepping after a shot does not turn it back. A nearer target
+// hurries the turn: a body meets it dead on.
+func (r *Renderer) spellHandConvergence(shot MagicProjectile, view projectileView) float64 {
+	if !shot.leavesHand() || view.incoming() {
+		return 0
+	}
+	turn := min(spellTurnTiles*r.game.config.GetTileSize(), r.flightReach(shot.Launch))
+	return handConvergence(shot.Launch.travel(shot.X, shot.Y), turn) * view.faceWeight()
+}
+
+// flightReach is the way to the outer edge of the target, or the whole line of
+// a shot without one.
+func (r *Renderer) flightReach(l projectileLaunch) float64 {
+	if l.target != nil && l.aimDistance > 0 {
+		return max(l.aimDistance*.55, l.aimDistance-r.game.config.GetTileSize()*.55)
+	}
+	return l.distance
+}
+
+// spellBodyNearTiles keeps a fresh cast from filling the view.
+const spellBodyNearTiles = .8
+
+// spellBodyScale is the on-screen length of one tile at a flying body's depth,
+// so every body shrinks with distance exactly like the scene around it.
+func (g *MMGame) spellBodyScale(depth float64) float64 {
+	tile := g.config.GetTileSize()
+	return g.viewFocal() * tile / max(depth, spellBodyNearTiles*tile)
+}
+
+// boltPose is a flying body in camera space: lengths along its flight, level
+// across it and down are in body radii from its anchor.
+type boltPose struct {
+	game              *MMGame
+	base              [3]float64 // the anchor: right, down and away from the eye, in tiles
+	axis, level, down [3]float64
+	radius            float64 // one body radius in tiles
+	side, ahead       float64 // the shares of the axis across and along the sightline
+	towardX, towardY  float64 // the axis as the eye sees it, side long
+}
+
+// boltPoint is the camera-space point, in tiles, that a body drawn at (x, y)
+// has that far away. project is its inverse.
+func (g *MMGame) boltPoint(x, y, away float64) [3]float64 {
+	scale := away / g.viewFocal()
+	return [3]float64{(x - float64(g.worldWidth())/2) * scale, (y - g.viewHorizon()) * scale, away}
+}
+
+// boltPose turns a body drawn at (x, y) to fly along axis.
+func (g *MMGame) boltPose(x, y, depth, radius float64, axis [3]float64) boltPose {
+	away := max(depth/g.config.GetTileSize(), spellBodyNearTiles)
+	p := boltPose{game: g, radius: radius, base: g.boltPoint(x, y, away)}
+	p.axis, p.level, p.down = axisFrame(axis)
+	u, v := p.base[0]/away, p.base[1]/away
+	p.ahead = (p.axis[0]*u + p.axis[1]*v + p.axis[2]) / math.Sqrt(u*u+v*v+1)
+	p.side = math.Sqrt(max(0, 1-p.ahead*p.ahead))
+	dx, dy := p.axis[0]-u*p.axis[2], p.axis[1]-v*p.axis[2]
+	if seen := math.Hypot(dx, dy); seen > 0 {
+		p.towardX, p.towardY = dx/seen*p.side, dy/seen*p.side
 	}
 	return p
+}
+
+// heading is the screen angle the head points at. Seen from behind a body has
+// none, and lift turns it upright there instead.
+func (p *boltPose) heading(lift float64) float64 {
+	return math.Atan2(p.towardY-lift*math.Abs(p.ahead), p.towardX)
+}
+
+// point is a place on the body in camera space.
+func (p *boltPose) point(along, level, down float64) (q [3]float64) {
+	for i := range q {
+		q[i] = p.base[i] + p.radius*(along*p.axis[i]+level*p.level[i]+down*p.down[i])
+	}
+	return q
+}
+
+// project puts a camera-space point on the screen. A body keeps its
+// proportions in every view, unlike the floor (cameraPoint).
+func (p *boltPose) project(q [3]float64) (x, y float64) {
+	scale := p.zoom(q)
+	return float64(p.game.worldWidth())/2 + q[0]*scale, p.game.viewHorizon() + q[1]*scale
+}
+
+// zoom is the on-screen length of a tile at a camera-space point.
+func (p *boltPose) zoom(q [3]float64) float64 { return p.game.viewFocal() / max(q[2], .1) }
+
+// at is the screen point of a place on the body and the size of one radius there.
+func (p *boltPose) at(along, level, down float64) (x, y, rad float64) {
+	q := p.point(along, level, down)
+	x, y = p.project(q)
+	return x, y, p.radius * p.zoom(q)
+}
+
+// bodyProgress is how far a party shot has come on its way to the target (0-1).
+func (r *Renderer) bodyProgress(shot MagicProjectile) float64 {
+	end := r.flightReach(shot.Launch)
+	if end <= 0 || shot.Owner != ProjectileOwnerPlayer {
+		return 1
+	}
+	return fxSaturate(shot.Launch.travel(shot.X, shot.Y) / end)
+}
+
+// flightAxis is the camera-space axis a solid flies along: turned aside while it
+// still converges from the caster's hand.
+func (v projectileView) flightAxis(convergence float64) [3]float64 {
+	return v.cameraAxis([3]float64{v.side - .45*convergence, v.sink - .12*convergence, v.depth})
+}
+
+// The lengths the two target flights were drawn for; any authored duration
+// plays the whole picture at its own pace.
+const (
+	prismaticFlightSeconds = 1.6
+	soulFlightSeconds      = 2.5
+)
+
+// soulWisps fly back from each drained monster.
+const soulWisps = 4
+
+// Parts of a target flight, each sorted at its own depth.
+const (
+	flightPartHand    = iota // beside the eye, in front of the scene
+	flightPartTarget         // over the struck monster
+	flightPartOfWisps        // the first wisp on its way back
+)
+
+// targetFlight is one cosmetic flight of an area spell this frame: a ray out to
+// a struck monster, or wisps back from it. It keeps the recipient captured at
+// the cast even if the actor dies, moves, or a new actor enters the scene.
+type targetFlight struct {
+	kind        int
+	c           int
+	t, index    float64 // gallery seconds; the recipient's order in the cast
+	width       float64 // the authored size_scale
+	wx, wy      float64 // the recipient as drawn at the cast
+	x, y, depth float64 // and its body on screen
+	shown       bool
+	cx, h       float64 // the middle of the view; screen pixels per unit beside the eye
+	scale       float64 // and at the recipient
+}
+
+// targetFlight reads shot as such a flight; ok is false for any other shot.
+func (r *Renderer) targetFlight(shot MagicProjectile) (f targetFlight, ok bool) {
+	if !shot.Active || shot.VisualFrames <= 1 || shot.VisualColor == nil {
+		return f, false
+	}
+	g, l := r.game, shot.Launch
+	graphics, ok := g.magicProjectileGraphics(shot)
+	f.kind = spellFxStyleKinds[graphics.ProjectileFx]
+	seconds, anchor := prismaticFlightSeconds, l.passedAnchor
+	f.wx, f.wy = l.aimX+l.passedX, l.aimY+l.passedY
+	switch f.kind {
+	case spellPrismaticRay:
+	case spellSoulWisp:
+		seconds, anchor = soulFlightSeconds, l.startAnchor
+		f.wx, f.wy = l.x+l.startX, l.y+l.startY
+	default:
+		return f, false
+	}
+	f.t = seconds*float64(shot.VisualFrames-shot.LifeTime)/float64(shot.VisualFrames) + spellReleasePhase
+	f.index, f.width, f.c = float64(shot.VisualIndex), shot.VisualScale, fxRGB(graphics.Color)
+	f.cx, f.h = float64(g.worldWidth())*.5, float64(g.worldHeight())/768
+	f.x, f.depth, f.shown = g.renderHelper.projectToScreenXF(f.wx, f.wy)
+	if f.shown = f.shown && f.depth >= auraMinDepth && f.x >= 0 && f.x < 2*f.cx; f.shown {
+		f.y = g.viewHorizon() + anchor.centerOffset(g, f.depth, f.x)
+		f.scale = g.viewFocal() * g.config.GetTileSize() / f.depth / 192
+		f.shown = !g.wallHides(int(f.x), f.depth, 0, f.y)
+	}
+	return f, ok
+}
+
+// parts names the pieces to draw and the painter depth of each.
+func (f targetFlight) parts(g *MMGame, add func(part int, depth float64)) {
+	if f.kind == spellPrismaticRay {
+		add(flightPartHand, 0)
+	}
+	if !f.shown {
+		return
+	}
+	add(flightPartTarget, g.overStruckActor(f.depth))
+	for j := 0; f.kind == spellSoulWisp && j < soulWisps; j++ {
+		if q := f.wisp(j); q > 0 && q < soulWispFade {
+			add(flightPartOfWisps+j, g.overStruckActor(f.wispDepth(q)))
+		}
+	}
+}
+
+// soulWispFade is the progress at which a wisp that has arrived is gone.
+const soulWispFade = 1.15
+
+// wisp is the progress of wisp j back to the party. Later recipients send
+// theirs later, all within the flight.
+func (f targetFlight) wisp(j int) float64 {
+	return (f.t - .36 - float64(j)*.16 - .88*f.index/(f.index+6)) / 1.39
+}
+
+func (f targetFlight) wispDepth(q float64) float64 { return f.depth * (1 - fxSaturate(q)) }
+
+func (r *Renderer) drawTargetFlight(dst *ebiten.Image, f targetFlight, part int) {
+	b := r.magicBatch(dst, f.t, 0)
+	defer b.flush()
+	switch {
+	case part == flightPartHand:
+		b.prismaticRay(f)
+	case part == flightPartTarget && f.kind == spellPrismaticRay:
+		b.depth = f.depth
+		if u := (f.t - spellReleasePhase) / 1.57; u > 0 {
+			b.local(f.x, f.y, f.scale)
+			b.fountain(0, 0, u*1.52, f.c, 100, 28, f.index, 1, 0)
+			b.ring(0, 0, 116, f.c, u*1.58, .81, 0)
+		}
+	case part == flightPartTarget:
+		b.depth = f.depth
+		b.disk(fxVoid, f.x, f.y, 137*f.scale, 0x651282, fxFade(f.t/1.41)*.79, f.t, f.index)
+	default:
+		b.soulWisp(f, part-flightPartOfWisps)
+	}
+}
+
+// prismaticRay draws the crystal beside the eye and the ray from it.
+func (b *magicBatch) prismaticRay(f targetFlight) {
+	t, h := f.t, f.h
+	cy := h * (548 - 231*spellStep(.03, .63, t))
+	if f.index == 0 {
+		a := spellFade(t/2.24, .23)
+		b.local(f.cx, cy, h)
+		b.haze(0, 0, 136, magicPearl, a*.94)
+		b.quad(fxPrism, 0, 0, 59, 59, .27*math.Sin(t*7), 0x77d0fa, a, t, 5, 0)
+		b.fan(0, 0, 174, magicPearl, t/2.83, .72, 23, t*.67, 17)
+		b.local(0, 0, 1)
+	}
+	if !f.shown {
+		return
+	}
+	q := spellStep(.48, .82, t)
+	v := spellFade((t-.42)/1.33, .22)
+	x, y := f.cx+(f.x-f.cx)*q, cy+(f.y-cy)*q
+	reach := h + (f.scale-h)*q
+	b.beam(f.cx, cy, x, y, 6*f.width*reach, f.c, t, v)
+	b.spark(x, y, 57*reach, f.c, v, spellAngle(f.index)+t)
+}
+
+// soulWisp draws wisp n with its trail, curving up to the party's side.
+func (b *magicBatch) soulWisp(f targetFlight, n int) {
+	q, j := f.wisp(n), float64(n)
+	offset := 217.
+	switch f.index {
+	case 0:
+		offset = 0
+	case 1:
+		offset = -217
+	}
+	dest := f.cx + f.h*(offset+47*(j-1.5))
+	point := func(q float64) (float64, float64) {
+		curve := f.h * math.Sin(math.Pi*q)
+		return f.x + (dest-f.x)*q + curve*math.Sin(3.8*q+j+f.index*13)*111, f.y + (627*f.h-f.y)*q*q - curve*(127+j*24)
+	}
+	x, y := point(fxSaturate(q))
+	a, reach := spellFade(q/soulWispFade, .19), f.scale+(f.h-f.scale)*min(q, 1.)
+	reach *= f.width
+	prevX, prevY := x, y
+	for k := 1.; k <= 20; k++ {
+		back := fxSaturate(q - k*.016)
+		ax, ay := point(back)
+		s := k / 21
+		b.depth = f.wispDepth(back)
+		b.line(fxThread, prevX, prevY, ax, ay, 10.7*reach*(1-s*.64), f.c, a*(1-s*.78), f.t, f.index+j+k*.7)
+		prevX, prevY = ax, ay
+	}
+	b.depth = f.wispDepth(q)
+	if n == 0 {
+		b.disk(fxSpecter, x, y, (26.4+17.1*q)*reach, f.c, a, f.t, f.index)
+	} else {
+		b.spark(x, y, (16.4+11.4*q)*reach, f.c, a, f.t)
+	}
+	b.haze(x, y, 55*reach, f.c, .53*a)
 }

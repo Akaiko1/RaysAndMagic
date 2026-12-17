@@ -14,7 +14,6 @@ type ProjectileData struct {
 	LifeTime   int
 	Active     bool
 	SpellID    SpellID
-	Size       int
 }
 
 // CastingSystem handles spell casting and effects
@@ -30,12 +29,11 @@ func NewCastingSystem(config *config.Config) *CastingSystem {
 }
 
 // CreateProjectile builds the PHYSICS of a spell projectile (velocity,
-// lifetime, size). Damage is authored by the caller (CombatSystem owns every
+// lifetime). Damage is authored by the caller (CombatSystem owns every
 // number: stats, mastery, crits; monsters use their own attack damage) - this
 // layer deliberately computes none.
 func (cs *CastingSystem) CreateProjectile(spellID SpellID, casterX, casterY, angle float64) (ProjectileData, error) {
-	def, err := GetSpellDefinitionByID(spellID)
-	if err != nil {
+	if _, err := GetSpellDefinitionByID(spellID); err != nil {
 		return ProjectileData{}, err
 	}
 
@@ -60,7 +58,6 @@ func (cs *CastingSystem) CreateProjectile(spellID SpellID, casterX, casterY, ang
 		LifeTime: lifetime,
 		Active:   true,
 		SpellID:  spellID,
-		Size:     def.ProjectileSize,
 	}, nil
 }
 

@@ -1,7 +1,9 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,12 +18,14 @@ import (
 
 // A party blast spell bursts wherever its shot ends: on the target it hits,
 // around a target that dodges or is sealed, against a wall, and at the end
-// of its range. Firebolt has no blast and is the control row.
+// of its range. Firebolt has no blast and is the control row. Starburst's bolt
+// strikes nobody: its burst only opens the rain, which spares no dodger.
 func TestSpellBlastBurstsWhereverTheShotEnds(t *testing.T) {
 	for _, spell := range []string{"fireball", "deadly_swarm", "starburst", "firebolt"} {
 		for _, end := range []string{"hit", "dodge", "sealed", "wall", "range"} {
 			t.Run(fmt.Sprintf("%s/%s", spell, end), func(t *testing.T) {
 				g := newTestCombatSystemWithConfig(t).game
+				g.world = newTestWorldSized(g.config, 20, 20)
 				def, err := spells.GetSpellDefinitionByID(spells.SpellID(spell))
 				if err != nil {
 					t.Fatal(err)
@@ -63,25 +67,154 @@ func TestSpellBlastBurstsWhereverTheShotEnds(t *testing.T) {
 					entities.UpdateProjectiles(g.ConvertProjectilesToWrappers(), func(float64, float64) bool { return open })
 				}
 				blast := def.AoeRadiusTiles > 0
+				if def.Starfall != nil {
+					if near.HitPoints != 1000 || target.HitPoints != 1000 {
+						t.Fatalf("struck before a star landed: near %d, target %d", near.HitPoints, target.HitPoints)
+					}
+					for range g.framesForSeconds(def.Starfall.LastLandSeconds) {
+						g.tickStarRains()
+					}
+				}
 				if got := near.HitPoints < 1000; got != blast {
 					t.Fatalf("near monster hit=%v, want %v (hp %d)", got, blast, near.HitPoints)
 				}
 				if far.HitPoints != 1000 {
 					t.Fatalf("far monster outside the blast was hit (hp %d)", far.HitPoints)
 				}
-				if end == "dodge" || end == "sealed" {
+				if end == "dodge" && def.Starfall == nil || end == "sealed" {
 					if target.HitPoints != 1000 {
 						t.Fatalf("the spared target took the blast (hp %d)", target.HitPoints)
 					}
 				}
-				if end == "hit" && target.HitPoints >= 1000 {
-					t.Fatal("direct hit dealt no damage")
+				if (end == "hit" || end == "dodge" && def.Starfall != nil) && target.HitPoints >= 1000 {
+					t.Fatal("the shot's target took nothing")
 				}
 				if p := g.magicProjectiles[0]; p.Active && p.LifeTime > 0 {
 					t.Fatal("the shot is still in flight")
 				}
 			})
 		}
+	}
+}
+
+// Each star of a rain strikes whoever stands on its tile in the frame it lands
+// and nobody at any other moment; whoever walks under a later star is struck
+// again. The frame clock lands them in both modes. A rain outlives its caster,
+// even one that fell with the bolt still in the air: a hostile one strikes the
+// party and the foes of its shooter. A world change drops every rain.
+func TestStarRainStrikesTilesAsStarsLand(t *testing.T) {
+	const hp = 100000
+	for _, tc := range []struct {
+		name      string
+		hostile   bool
+		owner     ProjectileOwner
+		turnBased bool
+	}{
+		{"a hero's", false, ProjectileOwnerPlayer, false},
+		{"at the party", true, ProjectileOwnerMonster, true},
+		{"at a summon", true, ProjectileOwnerMonsterAtActor, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newTestCombatSystemWithConfig(t).game
+			g.turnBasedMode = tc.turnBased
+			gl := &GameLoop{game: g}
+			def, _ := config.GetSpellDefinition("starburst")
+			ts := g.config.GetTileSize()
+			g.world = newTestWorldSized(g.config, 20, 20)
+			centre := func(tile int) float64 { return (float64(tile) + .5) * ts }
+			mk := func(id string, tx, ty int) *monsterPkg.Monster3D {
+				m := mkTestMonster(id, hp)
+				m.ID, m.X, m.Y = id, centre(tx), centre(ty)
+				m.Bound = tc.hostile // the party's ally is the shooter's foe
+				g.world.Monsters = append(g.world.Monsters, m)
+				return m
+			}
+			under, still, stacked, walker, leaver, apart := mk("under", 8, 8), mk("still", 9, 8), mk("stacked", 9, 8), mk("walker", 16, 9), mk("leaver", 7, 8), mk("apart", 16, 8)
+			hero := g.party.Members[0]
+			hero.HitPoints, hero.MaxHitPoints, hero.Luck = hp, hp, 0 // no Perfect Dodge
+			g.camera.X, g.camera.Y = centre(8), centre(8)
+			shooter := mkTestMonster("Shooter", hp)
+			shooter.ID = "shooter"
+			shot := MagicProjectile{ID: "star-shot", X: centre(8), Y: centre(8), Active: true, LifeTime: 50, Damage: 30, SpellType: "starburst", AoeTiles: def.AoeRadiusTiles, Owner: tc.owner}
+			if tc.hostile {
+				shot.SourceMonster, shooter.HitPoints = shooter, 0
+				g.magicProjectiles = []MagicProjectile{shot}
+				for id, kind := range map[string]collision.CollisionType{shot.ID: collision.CollisionTypeProjectile, "player": collision.CollisionTypePlayer, under.ID: collision.CollisionTypeMonster} {
+					g.collisionSystem.RegisterEntity(collision.NewEntity(id, centre(8), centre(8), 16, 16, kind, false))
+				}
+				g.combat.CheckProjectileMonsterCollisions()
+				g.combat.CheckProjectilePlayerCollisions()
+			} else {
+				shot.Attacker = hero
+				g.combat.burstSpellShot(&shot, centre(8), centre(8), nil)
+				hero.HitPoints, hero.Conditions = 0, []character.Condition{character.ConditionDead}
+			}
+			if len(g.starRains) != 1 {
+				t.Fatalf("%d rains opened, want 1", len(g.starRains))
+			}
+			rain := g.starRains[0]
+			begin, end := rain.stars[0], rain.stars[len(rain.stars)-1]
+			if lo, hi := g.framesForSeconds(def.Starfall.FirstLandSeconds), g.framesForSeconds(def.Starfall.LastLandSeconds); begin.land < lo || end.land > hi {
+				t.Fatalf("stars land in frames %d..%d outside %d..%d", begin.land, end.land, lo, hi)
+			}
+			// The walker comes in from out of reach under the first star, then goes
+			// under the last; the leaver steps out a frame before its own lands.
+			walker.X, walker.Y = centre(begin.tx), centre(begin.ty)
+			lost := map[*monsterPkg.Monster3D]int{}
+			one := 0
+			for rain.age < end.land {
+				if rain.age == end.land-1 {
+					walker.X, walker.Y = centre(end.tx), centre(end.ty)
+				}
+				if slices.ContainsFunc(rain.stars, func(s fallingStar) bool { return s.tx == 7 && s.ty == 8 && s.land == rain.age+1 }) {
+					leaver.X = centre(17)
+				}
+				before := map[*monsterPkg.Monster3D]int{}
+				for _, m := range g.world.Monsters {
+					before[m] = m.HitPoints
+				}
+				now := rain.age + 1
+				gl.updateSpecialEffects()
+				if rain.age != now {
+					t.Fatalf("the frame clock left the rain at %d, want %d", rain.age, now)
+				}
+				for _, m := range g.world.Monsters {
+					due := slices.ContainsFunc(rain.stars, func(s fallingStar) bool {
+						return s.land == rain.age && s.tx == TileIndex(m.X, ts) && s.ty == TileIndex(m.Y, ts)
+					})
+					took := before[m] - m.HitPoints
+					if due != (took > 0) {
+						t.Fatalf("frame %d: %s took %d, star due %v", rain.age, m.ID, took, due)
+					}
+					if took > 0 {
+						one = cmp.Or(one, took)
+						if took != one {
+							t.Fatalf("%s took %d, another victim %d", m.ID, took, one)
+						}
+						lost[m]++
+					}
+				}
+			}
+			for m, want := range map[*monsterPkg.Monster3D]int{under: 1, still: 1, stacked: 1, walker: 2, leaver: 0, apart: 0} {
+				if lost[m] != want {
+					t.Errorf("%s took %d stars, want %d", m.ID, lost[m], want)
+				}
+			}
+			if tc.hostile != (hero.HitPoints < hp && hero.HitPoints > 0) {
+				t.Fatalf("party at %d after a rain with hostile=%v", hero.HitPoints, tc.hostile)
+			}
+			for range g.framesForSeconds(starAftermathSeconds) {
+				gl.updateSpecialEffects()
+			}
+			if len(g.starRains) != 0 {
+				t.Fatal("a spent rain stays")
+			}
+			g.combat.burstSpellShot(&MagicProjectile{SpellType: "starburst", AoeTiles: 2, Owner: ProjectileOwnerPlayer, Attacker: hero}, centre(8), centre(8), nil)
+			g.clearTransientCombatState()
+			if len(g.starRains) != 0 {
+				t.Fatal("a rain followed the party to another world")
+			}
+		})
 	}
 }
 

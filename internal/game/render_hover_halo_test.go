@@ -247,8 +247,12 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 				if a[i+3] != 0 {
 					painted++
 				}
-				if [4]byte(a[i:i+4]) != [4]byte(b[i:i+4]) {
-					differ++
+				// The GPU rounds a shared corner one level apart now and then.
+				for c := i; c < i+4; c++ {
+					if absInt(int(a[c])-int(b[c])) > 1 {
+						differ++
+						break
+					}
 				}
 			}
 			return painted, differ

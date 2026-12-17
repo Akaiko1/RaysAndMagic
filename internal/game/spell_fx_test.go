@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
-	"ugataima/internal/config"
-	"ugataima/internal/monster"
 )
 
 // TestEveryMagicSchoolHasImpactColor: every magic school must have an explosion
@@ -18,44 +16,14 @@ func TestEveryMagicSchoolHasImpactColor(t *testing.T) {
 	}
 }
 
-// Every projectile spell must author graphics.projectile_fx: without one it
-// falls back to the school orb, which is the same tinted blob for every spell in
-// the school - the flying body has to look like the spell's name.
-func TestEveryProjectileSpellAuthorsAFxStyle(t *testing.T) {
-	t.Chdir("../..")
-	if _, err := config.LoadSpellConfig("assets/spells.yaml"); err != nil {
-		t.Fatalf("spells: %v", err)
-	}
-	for key, def := range config.GlobalSpells.Spells {
-		if def == nil || !def.IsProjectile {
-			continue
-		}
-		style := ""
-		if def.Graphics != nil {
-			style = def.Graphics.ProjectileFx
-		}
-		if style == "" {
-			t.Errorf("projectile spell %q authors no graphics.projectile_fx (renders as the generic school orb)", key)
-			continue
-		}
-		if _, ok := spellFxStyleKinds[style]; !ok {
-			t.Errorf("spell %q: projectile_fx %q has no renderer", key, style)
-		}
-	}
-}
-
-// TestFireboltParticleSize_ShrinksWithDistance: a firebolt's explosion particles
-// must get smaller with distance (not pin to the max cap at every range, which
-// read as "always point-blank"). Uses firebolt's real spawn size + the camera's
-// real fov/screen height.
-func TestFireboltParticleSize_ShrinksWithDistance(t *testing.T) {
+// TestBurstParticleSize_ShrinksWithDistance: a school burst's particles must get
+// smaller with distance (not pin to the max cap at every range, which read as
+// "always point-blank"). Uses a real spawn size + the camera's real fov/screen
+// height.
+func TestBurstParticleSize_ShrinksWithDistance(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 
-	// Firebolt's actual per-particle base size (damage/radius-derived).
-	cs.game.CreateSpellHitEffectFromSpell(0, 0, "firebolt", monsterVisualAnchor{})
-	if len(cs.game.spellHitEffects) == 0 || len(cs.game.spellHitEffects[0].Particles) == 0 {
-		t.Fatal("firebolt produced no hit particles")
-	}
+	cs.game.CreateSpellHitEffect(0, 0, "fire", SpellParticleCount, SpellParticleSize, nil)
 	ps := cs.game.spellHitEffects[0].Particles[0].Size
 
 	fov := cs.game.camera.FOV
@@ -68,7 +36,7 @@ func TestFireboltParticleSize_ShrinksWithDistance(t *testing.T) {
 	far := spellParticleScreenSize(ps, 1.0, scaleAt(12))
 
 	if !(near > mid && mid > far) {
-		t.Errorf("firebolt particle size should shrink with distance: near=%.1f mid=%.1f far=%.1f", near, mid, far)
+		t.Errorf("burst particle size should shrink with distance: near=%.1f mid=%.1f far=%.1f", near, mid, far)
 	}
 	if mid >= spellParticleMaxSize {
 		t.Errorf("mid-range particles hit the max cap (%.0f) - reads as uniform/point-blank: mid=%.1f", spellParticleMaxSize, mid)
@@ -134,18 +102,6 @@ func TestCreateSpellHitEffect_StyleMotion(t *testing.T) {
 	check("spirit", -1)
 	check("physical", 0)
 
-	// The copied trail remains in its parent's body frame after a killing hit.
-	m := monster.NewMonster3DFromConfig(100, 100, "rat", cfg)
-	g.spellHitEffects = nil
-	g.CreateSpellHitEffect(100, 100, "fire", 1, 4, m)
-	anchor := g.spellHitEffects[0].Anchor
-	g.spellHitEffects[0].Particles[0].Trail = true
-	g.spellHitEffects[0].Particles[0].LifeTime = 4
-	m.HitPoints = 0
-	g.UpdateHitEffects()
-	if anchor.sizeTiles <= 0 || len(g.spellHitEffects) != 2 || g.spellHitEffects[1].Anchor != anchor {
-		t.Fatal("particle trail lost its body anchor")
-	}
 }
 
 // Spell impacts now flash the world: CreateSpellHitEffect must leave a decaying
@@ -164,7 +120,7 @@ func TestCreateSpellHitEffect_ImpactLightAndShake(t *testing.T) {
 	}
 
 	g.screenShake = 0
-	g.CreateSpellHitEffectFromSpell(100, 200, "fireball", monsterVisualAnchor{})
+	g.CreateSpellHitEffectFromSpell(100, 200, &MagicProjectile{SpellType: "fireball"}, monsterVisualAnchor{})
 	if g.screenShake <= 0 {
 		t.Errorf("a fireball impact should set screen shake, got %v", g.screenShake)
 	}

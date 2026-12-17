@@ -60,27 +60,14 @@ func (r *Renderer) drawSunCrucibleCoronaHeadOn(dst *ebiten.Image, x, y, size, al
 // axis as directional spell volumes. The caller supplies the continuous return
 // turn; the complete centered model rotates instead of swapping end-face sprites.
 func (r *Renderer) drawReturningGaleProjectile(dst *ebiten.Image, x, y, size float64, view projectileView, boost, convergence float64, seed int) {
-	axis := view.spellProjection(convergence).axis
+	axis := view.flightAxis(convergence)
 	// A modest pitched attitude reveals the blade and guard during axial flight;
 	// perspective and the turning flight axis still determine its silhouette.
 	axis[1] -= .34 * math.Abs(view.depth)
-	length := math.Sqrt(axis[0]*axis[0] + axis[1]*axis[1] + axis[2]*axis[2])
-	if length < .001 {
-		return
+	if axis == [3]float64{} {
+		return // it stands still
 	}
-	for i := range axis {
-		axis[i] /= length
-	}
-	side := [3]float64{axis[2], 0, -axis[0]}
-	across := math.Hypot(side[0], side[2])
-	if across < .001 {
-		side = [3]float64{1, 0, 0}
-		across = 1
-	}
-	for i := range side {
-		side[i] /= across
-	}
-	up := cross3(axis, side)
+	axis, side, up := axisFrame(axis)
 	bank := .22 + .60*view.faceWeight()
 	cr, sr := math.Cos(bank), math.Sin(bank)
 	transform := volumeTransform{uvY: 1}

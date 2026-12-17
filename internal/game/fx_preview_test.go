@@ -86,7 +86,7 @@ func TestFxPreview_NovaSpellPreviews(t *testing.T) {
 		t.Fatal("earthquake is missing from the FX catalog")
 	}
 	p.Select(quake)
-	if len(p.g.spellHitEffects) == 0 {
+	if quakeReach(p.g) == 0 {
 		t.Error("earthquake preview painted no ground FX")
 	}
 }

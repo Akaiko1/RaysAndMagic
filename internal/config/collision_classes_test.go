@@ -80,7 +80,7 @@ func TestProjectileHitboxAuthoring(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			physics := tt.physics
-			spell := &SpellDefinitionConfig{CooldownSeconds: 1, IsProjectile: true, Physics: &physics}
+			spell := &SpellDefinitionConfig{CooldownSeconds: 1, Physics: &physics, Graphics: &ProjectileRenderConfig{ProjectileFx: "fireball", BodyTiles: 1}}
 			if err := validateSpellAuthoring(&SpellSystemConfig{Spells: map[string]*SpellDefinitionConfig{"bolt": spell}}); (err == nil) != tt.valid {
 				t.Fatalf("spell: err=%v want valid=%v", err, tt.valid)
 			}

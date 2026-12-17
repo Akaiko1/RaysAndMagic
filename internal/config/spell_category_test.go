@@ -15,7 +15,7 @@ func TestValidateSpellAuthoring_Category(t *testing.T) {
 		resist    int
 		wantError bool
 	}{
-		{name: "default"},
+		{name: "default", utility: true},
 		{name: "buff", category: "buff", utility: true, duration: 3, stat: 5},
 		{name: "combat buff keeps its cooldown", category: "combat_buff", utility: true, duration: 3, stat: 5},
 		{name: "case-insensitive", category: "BuFf", utility: true, duration: 3, stat: 5},
@@ -27,7 +27,7 @@ func TestValidateSpellAuthoring_Category(t *testing.T) {
 		{name: "stat and combat buff at once", category: "buff", utility: true, duration: 3, stat: 5, resist: 10, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			def := &SpellDefinitionConfig{Category: tc.category, IsUtility: tc.utility, StatBonus: tc.stat, ResistBuffPct: tc.resist}
+			def := &SpellDefinitionConfig{Category: tc.category, IsSpecial: tc.utility, StatBonus: tc.stat, ResistBuffPct: tc.resist}
 			if tc.duration > 0 {
 				def.DurationByMastery = []int{tc.duration, tc.duration, tc.duration, tc.duration}
 			}
@@ -53,10 +53,10 @@ func TestValidateSpellAuthoring_MasteryDamageRequiresNova(t *testing.T) {
 		def       *SpellDefinitionConfig
 		wantError bool
 	}{
-		{name: "map wide", def: &SpellDefinitionConfig{MasteryDamagePerTier: 15, MapWide: true, CooldownSeconds: 1}},
-		{name: "party radius", def: &SpellDefinitionConfig{MasteryDamagePerTier: 15, PartyAoeRadiusTiles: 2, CooldownSeconds: 1}},
-		{name: "negative", def: &SpellDefinitionConfig{MasteryDamagePerTier: -1, MapWide: true, CooldownSeconds: 1}, wantError: true},
-		{name: "unsupported projectile", def: &SpellDefinitionConfig{MasteryDamagePerTier: 15, IsProjectile: true, CooldownSeconds: 1}, wantError: true},
+		{name: "map wide", def: &SpellDefinitionConfig{IsSpecial: true, MasteryDamagePerTier: 15, MapWide: true, CooldownSeconds: 1}},
+		{name: "party radius", def: &SpellDefinitionConfig{IsSpecial: true, MasteryDamagePerTier: 15, PartyAoeRadiusTiles: 2, CooldownSeconds: 1}},
+		{name: "negative", def: &SpellDefinitionConfig{IsSpecial: true, MasteryDamagePerTier: -1, MapWide: true, CooldownSeconds: 1}, wantError: true},
+		{name: "neither", def: &SpellDefinitionConfig{IsSpecial: true, MasteryDamagePerTier: 15, CooldownSeconds: 1}, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &SpellSystemConfig{Spells: map[string]*SpellDefinitionConfig{"test": tc.def}}
@@ -76,13 +76,12 @@ func TestValidateSpellAuthoring_CooldownRequiredExceptBuffs(t *testing.T) {
 		def       *SpellDefinitionConfig
 		wantError bool
 	}{
-		{name: "castable with cooldown", def: &SpellDefinitionConfig{CooldownSeconds: 1.5}},
-		{name: "castable without cooldown", def: &SpellDefinitionConfig{}, wantError: true},
-		{name: "castable with zero cooldown", def: &SpellDefinitionConfig{CooldownSeconds: 0}, wantError: true},
-		{name: "buff without cooldown", def: &SpellDefinitionConfig{Category: "buff", IsUtility: true, StatBonus: 5, DurationByMastery: []int{60, 60, 60, 60}}},
-		{name: "buff with dead cooldown", def: &SpellDefinitionConfig{Category: "buff", IsUtility: true, StatBonus: 5, DurationByMastery: []int{60, 60, 60, 60}, CooldownSeconds: 5}, wantError: true},
-		{name: "combat buff with cooldown", def: &SpellDefinitionConfig{Category: "combat_buff", IsUtility: true, StatBonus: 5, DurationByMastery: []int{12, 12, 12, 12}, CooldownSeconds: 2}},
-		{name: "combat buff without cooldown", def: &SpellDefinitionConfig{Category: "combat_buff", IsUtility: true, StatBonus: 5, DurationByMastery: []int{12, 12, 12, 12}}, wantError: true},
+		{name: "castable with cooldown", def: &SpellDefinitionConfig{IsSpecial: true, CooldownSeconds: 1.5}},
+		{name: "castable without cooldown", def: &SpellDefinitionConfig{IsSpecial: true}, wantError: true},
+		{name: "buff without cooldown", def: &SpellDefinitionConfig{Category: "buff", IsSpecial: true, StatBonus: 5, DurationByMastery: []int{60, 60, 60, 60}}},
+		{name: "buff with dead cooldown", def: &SpellDefinitionConfig{Category: "buff", IsSpecial: true, StatBonus: 5, DurationByMastery: []int{60, 60, 60, 60}, CooldownSeconds: 5}, wantError: true},
+		{name: "combat buff with cooldown", def: &SpellDefinitionConfig{Category: "combat_buff", IsSpecial: true, StatBonus: 5, DurationByMastery: []int{12, 12, 12, 12}, CooldownSeconds: 2}},
+		{name: "combat buff without cooldown", def: &SpellDefinitionConfig{Category: "combat_buff", IsSpecial: true, StatBonus: 5, DurationByMastery: []int{12, 12, 12, 12}}, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &SpellSystemConfig{Spells: map[string]*SpellDefinitionConfig{"test": tc.def}}
@@ -104,25 +103,25 @@ func TestValidateSpellAuthoring_StunDurationIsWholeRounds(t *testing.T) {
 	}{
 		{
 			name: "chance stun",
-			def:  &SpellDefinitionConfig{CooldownSeconds: 1, StunChance: 0.5, StunDurationSeconds: 3},
+			def:  &SpellDefinitionConfig{IsSpecial: true, CooldownSeconds: 1, StunChance: 0.5, StunDurationSeconds: 3},
 		},
 		{
 			name: "radius stun",
-			def:  &SpellDefinitionConfig{CooldownSeconds: 1, StunRadiusTiles: 3, StunDurationSeconds: 6},
+			def:  &SpellDefinitionConfig{IsSpecial: true, CooldownSeconds: 1, StunRadiusTiles: 3, StunDurationSeconds: 6},
 		},
 		{
 			name:    "missing duration",
-			def:     &SpellDefinitionConfig{CooldownSeconds: 1, StunChance: 0.5},
+			def:     &SpellDefinitionConfig{IsSpecial: true, CooldownSeconds: 1, StunChance: 0.5},
 			wantErr: true,
 		},
 		{
 			name:    "part of a round",
-			def:     &SpellDefinitionConfig{CooldownSeconds: 1, StunRadiusTiles: 3, StunDurationSeconds: 4},
+			def:     &SpellDefinitionConfig{IsSpecial: true, CooldownSeconds: 1, StunRadiusTiles: 3, StunDurationSeconds: 4},
 			wantErr: true,
 		},
 		{
 			name:    "orphan duration",
-			def:     &SpellDefinitionConfig{CooldownSeconds: 1, StunDurationSeconds: 3},
+			def:     &SpellDefinitionConfig{IsSpecial: true, CooldownSeconds: 1, StunDurationSeconds: 3},
 			wantErr: true,
 		},
 	} {

@@ -97,7 +97,7 @@ mastered from the original stereo WAVs for the game:
 
 - [The Broken Chimes of Moon Pond](https://suno.com/song/2b2de9fe-570b-475b-a7ba-61a7bc8d8109) - `music/sakura_garden.ogg`
 - [The Seven-Day Disc](https://suno.com/song/d7a4927c-bc38-4fe0-b319-c04e29e5e2a8) - `music/solstice_vestibule.ogg`
-- [Heat at the Second Coordinate](https://suno.com/song/48430b46-0d90-48bc-9247-3744e1635d64) - `music/solstice_fire.ogg`
-- [Against the Sluice](https://suno.com/song/b643e4ed-9de3-4b07-8a64-c662d28fccc1) - `music/solstice_water.ogg`
-- [What Holds the Walls](https://suno.com/song/12bcd05d-90c5-484b-a2a8-b6d6eb9fc24e) - `music/solstice_earth.ogg`
-- [One Leap Ahead](https://suno.com/song/211b2465-7936-4f3c-ae65-dea3ea3d2074) - `music/solstice_air.ogg`
+- [Bed of Coals](https://suno.com/song/1a367979-3339-4e5f-8a51-2ae9af34643b) - `music/solstice_fire.ogg`
+- [Return Current](https://suno.com/song/be4a57e4-bc88-47e2-9a31-db3695043561) - `music/solstice_water.ogg`
+- [Under Load](https://suno.com/song/a03a743e-dfb9-4e81-a4d2-93dd4adca8a4) - `music/solstice_earth.ogg`
+- [Lift Shaft](https://suno.com/song/99f2b248-53b7-482b-8c1a-d15564e44703) - `music/solstice_air.ogg`

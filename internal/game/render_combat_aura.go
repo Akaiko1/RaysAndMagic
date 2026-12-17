@@ -31,34 +31,30 @@ var combatAuraLooks = [...]struct {
 
 // Each grid edge has one owner even when two tiles or several ranges share it.
 // Red wins over green; other auroras reserve their edges before either.
-type combatAuraEdge = tileEdge
-
 type combatAuraScratch struct {
 	valid    bool
 	key      uint64
 	world    *world.World3D
-	edges    map[combatAuraEdge]combatAuraStyle
-	priority map[combatAuraEdge]int
+	edges    map[tileEdge]combatAuraStyle
+	priority map[tileEdge]int
 	spans    []combatAuraMask
 	cuts     []float64
 	tiles    map[[2]int]bool
 	queue    [][2]int
-	ordered  []combatAuraEdge
+	ordered  []tileEdge
 }
 
 func (c *combatAuraScratch) reset() {
 	if c.edges == nil {
-		c.edges = make(map[combatAuraEdge]combatAuraStyle)
-		c.priority = make(map[combatAuraEdge]int)
+		c.edges = make(map[tileEdge]combatAuraStyle)
+		c.priority = make(map[tileEdge]int)
 		c.tiles = make(map[[2]int]bool)
 	}
 	clear(c.edges)
 	c.ordered = c.ordered[:0]
 }
 
-func combatTileEdges(tx, ty int) [4]combatAuraEdge { return tileEdges(tx, ty) }
-
-func (c *combatAuraScratch) add(edge combatAuraEdge, style combatAuraStyle) {
+func (c *combatAuraScratch) add(edge tileEdge, style combatAuraStyle) {
 	if style > c.edges[edge] {
 		c.edges[edge] = style
 	}
@@ -66,7 +62,7 @@ func (c *combatAuraScratch) add(edge combatAuraEdge, style combatAuraStyle) {
 
 func (c *combatAuraScratch) outline(style combatAuraStyle) {
 	for tile := range c.tiles {
-		for i, edge := range combatTileEdges(tile[0], tile[1]) {
+		for i, edge := range tileEdges(tile[0], tile[1]) {
 			d := auraCardinalDirections[i]
 			if !c.tiles[[2]int{tile[0] + d[0], tile[1] + d[1]}] {
 				c.add(edge, style)

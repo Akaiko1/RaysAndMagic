@@ -70,6 +70,19 @@ func cross3(u, v [3]float64) [3]float64 {
 	return [3]float64{u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]}
 }
 
+// axisFrame completes a camera-space axis into a frame whose second vector
+// stays level, so a flying body turns without rolling. A zero axis points away.
+func axisFrame(axis [3]float64) (a, b, c [3]float64) {
+	a, b = [3]float64{0, 0, 1}, [3]float64{1, 0, 0}
+	if length := math.Sqrt(axis[0]*axis[0] + axis[1]*axis[1] + axis[2]*axis[2]); length >= .001 {
+		a = [3]float64{axis[0] / length, axis[1] / length, axis[2] / length}
+	}
+	if level := math.Hypot(a[0], a[2]); level >= .001 {
+		b = [3]float64{a[2] / level, 0, -a[0] / level}
+	}
+	return a, b, cross3(a, b)
+}
+
 // triangleNormal is the unnormalized right-hand normal of a, b, c.
 func triangleNormal(a, b, c [3]float64) [3]float64 {
 	return cross3([3]float64{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, [3]float64{c[0] - a[0], c[1] - a[1], c[2] - a[2]})

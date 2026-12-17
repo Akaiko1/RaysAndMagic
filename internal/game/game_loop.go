@@ -774,6 +774,7 @@ func (gl *GameLoop) updateSpecialEffects() {
 	gl.updatePersistentDamageZonesRT()
 	// Stone Blossom mortars in flight (detonate on landing; flies in RT and TB).
 	gl.game.tickPendingMortars()
+	gl.game.tickStarRains()
 	// Armed traps: ambient swirl VFX (both modes) + RT trigger sweep.
 	gl.updateTraps()
 

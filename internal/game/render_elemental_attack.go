@@ -1,7 +1,6 @@
 package game
 
 import (
-	"image/color"
 	"math"
 
 	"ugataima/internal/character"
@@ -75,8 +74,7 @@ func (r *Renderer) drawElementalAttackGlyph(dst *ebiten.Image, fx elementalAttac
 	if p < 0 || p >= 1 {
 		return
 	}
-	base := color.RGBAModel.Convert(SchoolColor(fx.School)).(color.RGBA)
-	rgb := [3]int{int(base.R), int(base.G), int(base.B)}
+	rgb := schoolRGB(fx.School)
 	previous := r.weaponMaterialState
 	r.weaponMaterialState = weaponMaterialState{material: weaponMaterial(fx.School), phase: p * 5, seed: 17}
 	defer func() { r.weaponMaterialState = previous }()
@@ -110,7 +108,7 @@ func (r *Renderer) drawElementalAttackGlyph(dst *ebiten.Image, fx elementalAttac
 		kind = spellHarm
 	}
 	r.drawImpactCloud(dst, cx, cy, radius*1.3, radius, u, rgb, fade*.6, 17, fx.School != "fire")
-	r.drawSpellMaterialFade(dst, cx, cy, radius*(.55+.3*u), 0, 0, rgb, 1, 17, kind, fade*.82)
+	r.drawSpellMaterialFade(dst, cx, cy, radius*(.55+.3*u), 0, 0, rgb, 17, kind, fade*.82)
 
 	for k := 0; k < fx.Particles; k++ {
 		a := mathutil.RingAngle(k, fx.Particles) + .35

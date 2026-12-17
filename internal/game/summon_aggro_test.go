@@ -165,7 +165,7 @@ func TestBoundCrossfireCannotHitExcludedActors(t *testing.T) {
 			}
 
 			packet := singleMonsterDamagePacket(damagecalc.Parts{Normal: 50}, monsterPkg.DamagePhysical.String(), 0)
-			game.combat.applyCrossfireAoeSplash(target, source, ProjectileOwnerPartyAlly, packet, nil, 4)
+			game.combat.applyCrossfireAoeSplash(target, source, game.combat.boundAllyCanDamageMonster, packet, nil, "", 4)
 			if passive.HitPoints != passive.MaxHitPoints || passive.WasAttacked != wasAttacked {
 				t.Fatal("bound AoE collaterally hit and provoked an ignored passive monster")
 			}

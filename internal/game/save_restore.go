@@ -179,8 +179,10 @@ func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, ta
 
 	// Deferred quest spawns belong to the timeline being replaced. Unlike a
 	// normal map switch, loading another slot must discard them before the
-	// loaded quest snapshot can enqueue its own completion spawns.
+	// loaded quest snapshot can enqueue its own completion spawns. So do the
+	// flourishes of its casts.
 	g.pendingQuestSpawns = nil
+	g.buffFxAnims = nil
 	g.clearTransientCombatState()
 
 	// Restore the day/night clock BEFORE the sky refresh below so the panorama

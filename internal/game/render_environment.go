@@ -39,6 +39,10 @@ func (r *Renderer) fieldClock() float32 {
 	return r.groundFX.clock[0]
 }
 
+// classicWarningColor tints the classic curtain of unstyled ground that is
+// about to strike.
+var classicWarningColor = [3]int{255, 245, 120}
+
 func oneGroundTile(x, y int) [4]int { return [4]int{x, y, x, y} }
 
 // Resolve all gates once, before the floor pass. A transfer's sign reverses
@@ -52,10 +56,10 @@ func (r *Renderer) prepareGroundFields() {
 	if g.world == nil {
 		return
 	}
-	alpha, _, radius := r.auraEdgeParams()
-	ts := g.config.GetTileSize()
-	r.prepareTelegraphs(ts, float64(radius)*ts)
-	normal := groundField{alpha: alpha, rise: auraRiseFraction, maxDepth: float64(radius) * ts}
+	alpha, _ := r.auraEdgeParams()
+	ts, reach := g.config.GetTileSize(), r.groundReach()
+	r.prepareTelegraphs(ts, reach)
+	normal := groundField{alpha: alpha, rise: auraRiseFraction, maxDepth: reach}
 	appendVisible := func(f groundField) {
 		if span, ok := r.groundSpan(f.rect, config.GroundStyleTraits(f.style).Pad, ts, f.maxDepth); ok {
 			f.span = span
@@ -99,19 +103,12 @@ func (r *Renderer) prepareGroundFields() {
 			}
 		} else {
 			f.rgb = [3]int{224, 176, 65}
-			switch e.School {
-			case "fire":
-				f.rgb = [3]int{255, 110, 35}
-			case "water":
-				f.rgb = [3]int{45, 195, 220}
-			case "earth":
-				f.rgb = [3]int{170, 195, 80}
-			case "air":
-				f.rgb = [3]int{150, 220, 255}
+			if e.School != "" {
+				f.rgb = schoolRGB(e.School)
 			}
 		}
 		if warning {
-			f.rgb = [3]int{255, 245, 120}
+			f.rgb = classicWarningColor
 			if f.style != 0 {
 				f.style = config.GroundWarning
 			}
@@ -173,11 +170,12 @@ func (r *Renderer) drawGroundFields(dst *ebiten.Image, view floorViewport, verti
 func (r *Renderer) collectEnvironmentEffects() {
 	// A sprite-only render has no preceding floor pass.
 	if !r.groundFX.prepared {
+		r.setFloorProjection()
 		r.prepareGroundFields()
 	}
 	r.groundFX.prepared = false
 	r.collectMonsterTelegraphs()
-	_, density, _ := r.auraEdgeParams()
+	_, density := r.auraEdgeParams()
 	ts := r.game.config.GetTileSize()
 	for _, f := range r.groundFX.fields {
 		traits := config.GroundStyleTraits(f.style)

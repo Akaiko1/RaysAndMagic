@@ -1194,7 +1194,7 @@ func (ui *UISystem) drawCardStunStars(screen *ebiten.Image, x, startY, w, h int)
 	defer b.flush2D(screen)
 	cx := float64(x) + float64(w)*0.5
 	cy := float64(startY) + float64(h)*0.30 // ring around the upper portrait (head)
-	b.stunStars(ui.game.uiSeconds(), cx, cy, float64(w)*0.42, float64(h)*0.20, 2.5, 3.5)
+	b.stunStars(ui.game.uiSeconds(), cx, cy, float64(w)*0.42, float64(h)*0.20, 7)
 }
 
 // drawPartyProgressionBadgeShadow lifts a badge off the portrait beneath it.

@@ -27,6 +27,21 @@ func TestShippedFxStylesResolve(t *testing.T) {
 	validateFlaskFxStyles()
 	validateProjectileFxStyles() // must not panic on shipped content
 
+	// A control takes hold, a bolt bursts, a rain and a bloom open over an area:
+	// none can wear the material of another.
+	for spell, style := range map[string]string{"disintegrate": "shackle", "charm": "fireball", "firebolt": "starburst", "starburst": "fireball", "stone_blossom": "rock"} {
+		def := *config.GlobalSpells.Spells[spell]
+		art := *def.Graphics
+		def.Graphics = &art
+		if err := validateSpellArt(&def); err != nil {
+			t.Fatalf("shipped %s: %v", spell, err)
+		}
+		art.ProjectileFx = style
+		if validateSpellArt(&def) == nil {
+			t.Errorf("%s accepts the material %q", spell, style)
+		}
+	}
+
 	// The validator above requires a body on every melee weapon. Every body
 	// in the table belongs to one real melee weapon and has geometry within
 	// one draw's 16-bit vertex indices.
@@ -79,11 +94,10 @@ func TestShippedFxStylesResolve(t *testing.T) {
 			check(fmt.Sprintf("cast object %d", model), castObjectMeshes.get(model, buildCastObject))
 		}
 		for kind := spellFireball; kind <= spellPrismaticRay; kind++ {
-			if isFacetedBolt(kind) || kind == spellHarm || kind == spellFlyingFist {
+			if isFacetedBolt(kind) || kind == spellHarm {
 				check(fmt.Sprintf("spell volume %d", kind), directionalVolumeMeshes.get(directionalVolumeModel(kind), buildDirectionalVolumeMesh))
 			}
 		}
-		check("shrapmetal", directionalVolumeMeshes.get(spellShrapmetal, buildDirectionalVolumeMesh))
 	})
 
 	// misfit names why the entry cannot show its style; empty = fine.
@@ -116,7 +130,7 @@ func TestShippedFxStylesResolve(t *testing.T) {
 			for key, def := range config.GlobalSpells.Spells {
 				if def.Graphics != nil && def.Graphics.ProjectileFx != "" {
 					misfit := ""
-					if !def.IsProjectile {
+					if !def.IsProjectile() {
 						misfit = "no projectile"
 					}
 					out = append(out, styled{key, def.Graphics.ProjectileFx, misfit})
@@ -204,23 +218,19 @@ func TestProjectileHeadOnDistinguishesIncomingAndOutgoing(t *testing.T) {
 	}
 }
 
-func TestBowHandConvergenceEndsAfterThreeTiles(t *testing.T) {
+func TestHandConvergenceEndsAfterItsTiles(t *testing.T) {
 	const tileSize = 64.0
-	tests := []struct {
-		distance float64
-		want     float64
-	}{
-		{distance: 0, want: 1},
-		{distance: tileSize, want: 20.0 / 27.0},
-		{distance: 1.5 * tileSize, want: 0.5},
-		{distance: 2 * tileSize, want: 7.0 / 27.0},
-		{distance: 3 * tileSize, want: 0},
-		{distance: 4 * tileSize, want: 0},
-	}
-	for _, tt := range tests {
-		if got := bowHandConvergence(tt.distance, tileSize); math.Abs(got-tt.want) > 0.0001 {
-			t.Errorf("bowHandConvergence(%v, %v) = %v, want %v",
-				tt.distance, tileSize, got, tt.want)
+	for _, tt := range []struct{ tiles, turn, want float64 }{
+		{0, arrowTurnTiles, 1},
+		{1, arrowTurnTiles, 20.0 / 27.0},
+		{1.5, arrowTurnTiles, 0.5},
+		{3, arrowTurnTiles, 0},
+		{4, arrowTurnTiles, 0},
+		{1, spellTurnTiles, 0.5},
+		{2, spellTurnTiles, 0},
+	} {
+		if got := handConvergence(tt.tiles*tileSize, tt.turn*tileSize); math.Abs(got-tt.want) > 0.0001 {
+			t.Errorf("%g of %g tiles flown: %g of the hand left, want %g", tt.tiles, tt.turn, got, tt.want)
 		}
 	}
 }

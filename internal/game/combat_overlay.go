@@ -205,7 +205,7 @@ func (g *MMGame) prepareCombatAura(c *combatAuraScratch, ts float64) bool {
 			if g.world.IsTileBlocking(tx, ty) || Distance(px, py, x, y) > radius*ts {
 				continue
 			}
-			for _, edge := range combatTileEdges(tx, ty) {
+			for _, edge := range tileEdges(tx, ty) {
 				c.add(edge, combatAuraGrid)
 			}
 		}
@@ -223,7 +223,7 @@ func (g *MMGame) prepareCombatAura(c *combatAuraScratch, ts float64) bool {
 		c.ordered = append(c.ordered, edge)
 	}
 	// Stable submission also keeps floating-point blend order stable at corners.
-	slices.SortFunc(c.ordered, func(a, b combatAuraEdge) int {
+	slices.SortFunc(c.ordered, func(a, b tileEdge) int {
 		if a.y != b.y {
 			return cmp.Compare(a.y, b.y)
 		}

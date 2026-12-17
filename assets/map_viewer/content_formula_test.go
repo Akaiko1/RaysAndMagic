@@ -83,26 +83,26 @@ func TestEditorSpellCardsUseCompleteFormula(t *testing.T) {
 		{"control", func(d *config.SpellDefinitionConfig) { d.DealsNoDamage = true }, []string{"SP 7"}, []string{"Base dmg ", "Base (", "/ 3: scales"}},
 		{"projectile-ladder", func(d *config.SpellDefinitionConfig) { d.DamageByMastery = []int{11, 23, 47, 95} }, []string{"Base dmg 11", "Base: 11"}, []string{"Intellect /", "Base ("}},
 		{"zone", func(d *config.SpellDefinitionConfig) {
-			d.IsProjectile = false
+			d.IsSpecial = true
 			d.ZoneRadiusTiles = 2
 			d.ZoneTickSeconds = 1
 			d.ZoneTickDamage = 9
 		}, []string{"Base tick 9", "DAMAGE PER TICK", "Base: 9", "Scales with Intellect / 3"}, []string{"Base ("}},
 		{"nova-step", func(d *config.SpellDefinitionConfig) {
-			d.IsProjectile = false
+			d.IsSpecial = true
 			d.PartyAoeRadiusTiles = 2
 			d.MasteryDamagePerTier = 5
 		}, []string{"Base dmg 21", "Damage: 21", "Targets: Monsters and Party"}, []string{"Intellect /"}},
 		{"map-ladder-spares-party", func(d *config.SpellDefinitionConfig) {
-			d.IsProjectile = false
+			d.IsSpecial = true
 			d.MapWide = true
 			d.SparesParty = true
 			d.DamageByMastery = []int{11, 23, 47, 95}
 		}, []string{"Base dmg 11", "Base: 11", "Radius: Current map", "Targets: Monsters only"}, []string{"Intellect /", "Targets: Monsters and Party"}},
-		{"heal", func(d *config.SpellDefinitionConfig) { d.IsProjectile = false; d.IsUtility = true; d.HealAmount = 19 }, []string{"Base heal 19", "Base: 19", "Scales with Personality / 2"}, []string{"Base dmg ", "Intellect /"}},
+		{"heal", func(d *config.SpellDefinitionConfig) { d.IsSpecial = true; d.HealAmount = 19 }, []string{"Base heal 19", "Base: 19", "Scales with Personality / 2"}, []string{"Base dmg ", "Intellect /"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			def := &config.SpellDefinitionConfig{Name: "Fixture", School: "light", SpellPointsCost: 7, CooldownSeconds: 2, IsProjectile: true, DamageCostMultiplier: 2}
+			def := &config.SpellDefinitionConfig{Name: "Fixture", School: "light", SpellPointsCost: 7, CooldownSeconds: 2, DamageCostMultiplier: 2}
 			tc.edit(def)
 			previous := config.GlobalSpells
 			config.GlobalSpells = &config.SpellSystemConfig{Spells: map[string]*config.SpellDefinitionConfig{"fixture": def}}

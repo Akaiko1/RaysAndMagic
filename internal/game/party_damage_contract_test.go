@@ -196,7 +196,7 @@ func TestAuthoredSpellVictimBonusContract(t *testing.T) {
 		if def.DealsNoDamage || def.BindUndead || def.Pacify {
 			continue
 		}
-		if !def.IsProjectile && def.MortarRangeTiles <= 0 && def.ZoneRadiusTiles <= 0 && !def.Nova() {
+		if !def.IsProjectile() && def.MortarRangeTiles <= 0 && def.ZoneRadiusTiles <= 0 && !def.Nova() {
 			continue
 		}
 		for _, tb := range []bool{false, true} {
@@ -206,6 +206,7 @@ func TestAuthoredSpellVictimBonusContract(t *testing.T) {
 				g.cardSlots = [MaxCardSlots]cardSlot{}
 				g.cardSlots[0].key = "elf_archer_card"
 				g.addCombatBuff(TimedCombatBuff{ID: "test", Clock: framesClock(600), OutBonus: 7, OutDamageType: "all"})
+				g.world = newTestWorldSized(g.config, 20, 20)
 				primary, secondary := partyDamageTargets(g, tile)
 				secondary.MonsterType = "dragon"
 				g.designateTarget(ch, secondary)
@@ -225,9 +226,12 @@ func TestAuthoredSpellVictimBonusContract(t *testing.T) {
 						t.Fatal("nova not handled")
 					}
 				default:
-					shot := &MagicProjectile{ID: "spell-contract", Active: true, LifeTime: 60, Damage: normal, TrueDamage: trueDamage, SpellType: key, Attacker: ch}
+					shot := &MagicProjectile{ID: "spell-contract", X: primary.X, Y: primary.Y, AoeTiles: def.AoeRadiusTiles, Active: true, LifeTime: 60, Damage: normal, TrueDamage: trueDamage, SpellType: key, Attacker: ch}
 					g.combat.applyProjectileDamage(shot, primary, shot.ID)
 					splash = def.AoeRadiusTiles > 0
+					for len(g.starRains) > 0 { // a rain strikes as its stars land
+						g.tickStarRains()
+					}
 				}
 				for i, victim := range []*monsterPkg.Monster3D{primary, secondary} {
 					want := normal + 7 + trueDamage

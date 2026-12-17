@@ -19,6 +19,9 @@ type areaReach struct {
 	// A lane runs from (x, y) along the unit (dx, dy) for length, halfWidth
 	// to each side; it replaces the radius.
 	dx, dy, length, halfWidth float64
+	// tiles, when set, are the exact tiles hit: they replace every other shape
+	// and were checked for cover when the effect chose them (starRain).
+	tiles [][2]int
 }
 
 // pointBlast is an explosion at a point, radius in tiles.
@@ -39,6 +42,10 @@ func (cs *CombatSystem) partyNova(radius float64) areaReach {
 
 // reaches reports whether the area covers the point.
 func (cs *CombatSystem) reaches(a areaReach, x, y float64) bool {
+	if a.tiles != nil {
+		ts := cs.game.config.GetTileSize()
+		return slices.Contains(a.tiles, [2]int{TileIndex(x, ts), TileIndex(y, ts)})
+	}
 	dx, dy := x-a.x, y-a.y
 	inside := dx*dx+dy*dy <= a.radius*a.radius
 	if a.length > 0 {

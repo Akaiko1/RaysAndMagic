@@ -144,26 +144,26 @@ music:
       file: audio/music/solstice_fire.ogg
       biomes: [solstice_fire]
       volume: 0.89
-      loop_start_ms: 11610
-      loop_end_ms: 134595
+      loop_start_ms: 3315
+      loop_end_ms: 104730
     solstice_water:
       file: audio/music/solstice_water.ogg
       biomes: [solstice_water]
       volume: 0.89
-      loop_start_ms: 10646
-      loop_end_ms: 121152
+      loop_start_ms: 24266
+      loop_end_ms: 136139
     solstice_earth:
       file: audio/music/solstice_earth.ogg
       biomes: [solstice_earth]
       volume: 0.89
-      loop_start_ms: 2271
-      loop_end_ms: 134525
+      loop_start_ms: 11537
+      loop_end_ms: 116538
     solstice_air:
       file: audio/music/solstice_air.ogg
       biomes: [solstice_air]
       volume: 0.89
-      loop_start_ms: 7613
-      loop_end_ms: 137765
+      loop_start_ms: 16627
+      loop_end_ms: 119941
     boss_fight:
       file: audio/music/boss_fight.ogg
       volume: 1.0

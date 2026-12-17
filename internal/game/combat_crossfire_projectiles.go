@@ -20,6 +20,25 @@ func projectileSourceMonster(projectile interface{}) *monsterPkg.Monster3D {
 	}
 }
 
+// crossfireFoes is which monsters a monster's shot may hurt: the party's
+// enemies for an ally's, else the foes its shooter had as it fired.
+func (cs *CombatSystem) crossfireFoes(projectile interface{}) func(*monsterPkg.Monster3D) bool {
+	var owner ProjectileOwner
+	var stance monsterPkg.Stance
+	switch p := projectile.(type) {
+	case *MagicProjectile:
+		owner, stance = p.Owner, p.SourceStance
+	case *Arrow:
+		owner, stance = p.Owner, p.SourceStance
+	}
+	source := projectileSourceMonster(projectile)
+	if owner == ProjectileOwnerPartyAlly {
+		// Set free in mid-shot, its shooter is an enemy standing in the bolt.
+		return func(m *monsterPkg.Monster3D) bool { return m != source && cs.boundAllyCanDamageMonster(m) }
+	}
+	return func(m *monsterPkg.Monster3D) bool { return source.StrikesInStance(stance, m) }
+}
+
 // resolveReflectedMonsterProjectile consumes an Aegis return only when it
 // reaches the original shooter. It preserves the old reflection contract:
 // same snapshotted payload and school, target mitigation, but no projectile
@@ -45,7 +64,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
 		damageTypeStr = spellDamageTypeStr(shot.SpellType)
 		fxX, fxY := cs.monsterVisualPos(target)
-		cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, shot.SpellType, visualAnchorFor(target))
+		cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, shot, visualAnchorFor(target))
 	case *Arrow:
 		if !shot.Active || shot.LifeTime <= 0 || shot.Owner != ProjectileOwnerReflected {
 			return
@@ -88,12 +107,11 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 // rewards the party and a pure party summon gives nothing.
 func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}, target *monsterPkg.Monster3D, entityID string) {
 	var parts damagecalc.Parts
-	var dmgTypeStr, spellFx, sourceName string
+	var dmgTypeStr, spellID, sourceName string
 	var disintegrateChance, aoeRadiusTiles float64
 	var grazesDodge, crit bool
 	var weaponDef *config.WeaponDefinitionConfig
 	var srcMonster *monsterPkg.Monster3D
-	var owner ProjectileOwner
 	switch shot := projectile.(type) {
 	case *MagicProjectile:
 		if !shot.Active || shot.LifeTime <= 0 {
@@ -102,11 +120,10 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 		shot.Active = false
 		crit = shot.Crit
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
-		sourceName, spellFx = shot.SourceName, shot.SpellType
+		sourceName, spellID = shot.SourceName, shot.SpellType
 		disintegrateChance = shot.DisintegrateChance
 		grazesDodge = shot.GrazesDodge
 		srcMonster = shot.SourceMonster
-		owner = shot.Owner
 		spellDef, _ := spells.GetSpellDefinitionByID(spells.SpellID(shot.SpellType))
 		dmgTypeStr = spellDef.DamageType()
 		aoeRadiusTiles = spellDef.AoeRadiusTiles
@@ -122,7 +139,6 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 		grazesDodge = shot.GrazesDodge
 		dmgTypeStr = normalizeDamageTypeStr(shot.DamageType)
 		srcMonster = shot.SourceMonster
-		owner = shot.Owner
 		// A weapon projectile carries its own AoE rider (a champion's archmage staff,
 		// Bow of Hellfire): read it so the impact splashes nearby monsters, matching
 		// the spell path above and the party-side splash.
@@ -147,9 +163,13 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 	if sourceName == "" {
 		sourceName = "A bolt"
 	}
-	if spellFx != "" {
+	if shot, ok := projectile.(*MagicProjectile); ok {
 		tx, ty := cs.monsterVisualPos(target) // banded/pulled: burst where the mob is DRAWN
-		cs.game.CreateSpellHitEffectFromSpell(tx, ty, spellFx, visualAnchorFor(target))
+		cs.game.CreateSpellHitEffectFromSpell(tx, ty, shot, visualAnchorFor(target))
+		if starfallOf(shot.SpellType) != nil {
+			cs.openHostileStarRain(shot, target.X, target.Y, target)
+			return
+		}
 	}
 
 	// The projectile already snapshotted source-side modifiers when fired.
@@ -159,7 +179,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 	packet := singleMonsterDamagePacket(parts, dmgTypeStr, 0)
 	if cs.landMonsterOnMonster(srcMonster, target, monsterOnMonsterHit{
 		packet: packet, source: sourceName, opts: cs.monsterWeaponDamageOptions(weaponDef, target, true),
-		canDodge: true, grazesDodge: grazesDodge, disintegrate: disintegrateChance, spellID: spellFx,
+		canDodge: true, grazesDodge: grazesDodge, disintegrate: disintegrateChance, spellID: spellID,
 		kind: damageLogBolt, evades: uitext.Text("combat.noun.bolt"), riders: true, critical: crit,
 	}) != monsterHitStruck {
 		return
@@ -168,7 +188,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 	// the player AoE path here would hit the firing champion and its own ordinary
 	// allies, then incorrectly credit their deaths to the party.
 	if aoeRadiusTiles > 0 {
-		cs.applyCrossfireAoeSplash(target, srcMonster, owner, packet, weaponDef, aoeRadiusTiles)
+		cs.applyCrossfireAoeSplash(target, srcMonster, cs.crossfireFoes(projectile), packet, weaponDef, spellID, aoeRadiusTiles)
 		// A CHAMPION's AoE bolt that reaches the party strikes it too (the extra
 		// action - the summon-splash's party twin). Plain mob crossfire never hits
 		// the party, so this is gated to champions. Walls shield the party like
@@ -177,7 +197,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 		// one (monsterActionScope).
 		if srcMonster != nil && srcMonster.IsChampion() && cs.reachesParty(cs.pointBlast(target.X, target.Y, aoeRadiusTiles)) {
 			hit := monsterCharacterHit{
-				SpellID:        spellFx,
+				SpellID:        spellID,
 				Parts:          parts, // already weakened once at packet build
 				DamageType:     dmgTypeStr,
 				ArmorPiercePct: weaponArmorPiercePct(weaponDef),
@@ -201,21 +221,18 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 // cannot self-kill a champion or damage its own pack.
 func (cs *CombatSystem) applyCrossfireAoeSplash(
 	center, source *monsterPkg.Monster3D,
-	owner ProjectileOwner,
+	hurts func(*monsterPkg.Monster3D) bool,
 	packet monsterDamagePacket,
 	weaponDef *config.WeaponDefinitionConfig,
+	spellID string,
 	radiusTiles float64,
 ) {
 	if center == nil || source == nil || radiusTiles <= 0 {
 		return
 	}
-	hurts := source.CanAttackActor
-	if owner == ProjectileOwnerPartyAlly {
-		hurts = cs.boundAllyCanDamageMonster
-	}
 	// An explosion cannot be Perfect-Dodged, but still uses the victim's armor,
 	// resistance and one shared soak.
 	cs.forEachAreaVictim(cs.pointBlast(center.X, center.Y, radiusTiles), hurts, func(candidate *monsterPkg.Monster3D) {
-		cs.strikeMonsterPacketFor(source, candidate, packet, weaponDef, true, false, false, false)
+		cs.blastMonster(source, candidate, packet, weaponDef, spellID, false)
 	}, center, source)
 }

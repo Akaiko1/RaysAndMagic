@@ -768,9 +768,22 @@ func (ih *InputHandler) startArenaDuel(choice *character.NPCDialogueChoice) {
 	g.logCombatLine(logToneBad, uitext.Text("combat.steps_onto_the_sand_the_portcullises", logSlot, choice.Tier), logMonsterName(m))
 }
 
-// championSpellPool resolves a champion's castable pool: every non-utility
-// (combat) spell of its authored spell_schools plus the explicitly authored
-// extra_spells (which may be utility-effect spells like the earth Stun).
+// Champions deliver damaging school bolts directly, including the existing
+// straight monster shot for party mortars. Only explicit picks can use the
+// two direct champion actions. Player-only mechanics need their own dispatch.
+func championSpellSupported(key string, explicit bool) bool {
+	d, ok := config.GetSpellDefinition(key)
+	if !ok || d == nil || d.Mechanic != nil {
+		return false
+	}
+	if d.IncomingDamageReduction > 0 || d.StunRadiusTiles > 0 {
+		return explicit
+	}
+	return d.IsProjectile() && !d.DealsNoDamage && d.Physics != nil && d.Graphics != nil
+}
+
+// championSpellPool combines supported school projectiles with authored
+// extras, including explicit instant casts such as Stun.
 // Deterministic order - schools as authored, spells sorted by the catalog.
 func championSpellPool(def *config.ChampionDefinition) []spells.SpellID {
 	var pool []spells.SpellID
@@ -783,18 +796,15 @@ func championSpellPool(def *config.ChampionDefinition) []spells.SpellID {
 	}
 	for _, school := range def.SpellSchools {
 		for _, key := range config.GetSpellsBySchool(school) {
-			// Combat spells only: no utility, and no behavior-effect projectiles
-			// (deals_no_damage - Charm's pacify / Disintegrate's instakill have no
-			// party-side meaning and would land as bare damage-less hits).
-			// Advanced mechanics dispatch through player targeting and impact
-			// paths; champions must not cast them as ordinary damage-only bolts.
-			if sd, ok := config.GetSpellDefinition(key); ok && sd != nil && !sd.IsUtility && !sd.DealsNoDamage && sd.Mechanic == nil {
+			if championSpellSupported(key, false) {
 				add(spells.SpellID(key))
 			}
 		}
 	}
 	for _, key := range def.ExtraSpells {
-		add(spells.SpellID(key))
+		if championSpellSupported(key, true) {
+			add(spells.SpellID(key))
+		}
 	}
 	return pool
 }
@@ -824,10 +834,16 @@ func validateChampionSpells(key string, def *config.ChampionDefinition) error {
 		if _, err := spells.GetSpellDefinitionByID(spells.SpellID(sk)); err != nil {
 			return fmt.Errorf("champion %q: unknown extra spell %q", key, sk)
 		}
+		if !championSpellSupported(sk, true) {
+			return fmt.Errorf("champion %q: unsupported extra spell %q", key, sk)
+		}
 	}
 	if def.OpeningSpell != "" {
 		if _, err := spells.GetSpellDefinitionByID(spells.SpellID(def.OpeningSpell)); err != nil {
 			return fmt.Errorf("champion %q: unknown opening spell %q", key, def.OpeningSpell)
+		}
+		if !championSpellSupported(def.OpeningSpell, true) {
+			return fmt.Errorf("champion %q: unsupported opening spell %q", key, def.OpeningSpell)
 		}
 		for _, t := range def.OpeningSpellTiers {
 			if config.GetChampionTier(t) == nil {
@@ -883,7 +899,7 @@ func (cs *CombatSystem) championTryCastSpell(m *monster.Monster3D, target monste
 //     path applies spell splash and stun riders to the appropriate faction.
 func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MMCharacter, spellID spells.SpellID, target monsterAttackDestination) {
 	def, err := spells.GetSpellDefinitionByID(spellID)
-	if err != nil {
+	if err != nil || !championSpellSupported(string(spellID), true) {
 		return
 	}
 	cs.game.addActorCombatMessage(m, target.foe, "%s casts %s!", logMonsterName(m), logSchoolWord(def.School, def.Name))

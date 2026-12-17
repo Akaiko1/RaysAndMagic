@@ -1,0 +1,150 @@
+//kage:unit pixels
+
+package main
+
+//include magic_math.kageinc
+//include magic_kinds.kageinc
+
+var Time float
+
+func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
+	k := int(info.x + .5)
+	if k == fxCombust {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		b := info.w
+		r := length(uv)
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Vortical combustion front
+		var q vec2 = turn(1.17*r+life*1.4+seed) * p
+		var sw float = cloud(q*3.26 + vec2(.34, Time*1.7+seed))
+		// Past the farthest lick only the round glow is left.
+		if 1.-r*1.48+(.68*sw+.32-.46)*1.22 < -.12 {
+			return vec4(vec3(1., .29, .01)*.46*soft(r*1.94)*(1.-b*soft(r*2.2)), 0.) * cap * alpha
+		}
+		var ed float = cloud((p+sw*.26)*6.8 + vec2(-Time*2., seed+Time*1.4))
+		var n float = .68*sw + .32*ed
+		var u float = (1. - r*1.48) + (n-.46)*1.22
+		var flame float = smoothstep(-.12, .09, u)
+		var core float = 1. - smoothstep(.1, .33, r)
+		var tint vec3 = mix(vec3(.58, .015, .002), c, smoothstep(-.15, .22, u))
+		tint = mix(tint, vec3(1., .76, .07), smoothstep(.12, .48, u))
+		tint = mix(tint, milk(), smoothstep(.38, .92, u))
+		var skin float = abs(u - .16)
+		o = vec4(tint*flame+vec3(1., .29, .01)*(.72*soft(skin*8.)+.46*soft(r*1.94))+.47*core*(1.-b), flame*.9+.09*core)
+		o *= 1. - b*soft(r*2.2)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxDust {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		r := length(uv)
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Dust and steam
+		var xy vec2 = p*2.4 + seed
+		var q float = cloud(xy + vec2(life*.31, life*1.27))
+		var h float = sat(1. - r*r + .86*(q-.64))
+		var dust vec3 = c * (.56 + .67*q - .24*p.y)
+		o = vec4(dust*h, h*.97)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxInferno || k == fxWall {
+		p := uv
+		c := tint.rgb
+		alpha := tint.a
+		seed := info.z
+		b := info.w
+		f := abs(uv)
+		cap := squareFade(uv)
+		var o vec4 = vec4(0.)
+		// Rising flame sheet. Positive y is the foot.
+		var y float = (1. - p.y) * .5
+		var wind float = 1.4 * sin(Time*3.2+seed+4.8*y)
+		var q vec2 = vec2(p.x*6.*b+seed+y*wind, y*2.8-Time*2.35)
+		var n float = cloud(q)
+		var fold float = cloud(q*1.79 + vec2(n*3.1, -Time*.57))
+		var d float = .32 + .54*n + .67*fold - 1.31*y - .57*pow(f.x, 3.)
+		var root float = y
+		if k == fxWall {
+			// A lone tongue is drop-shaped; a wide sheet keeps its level foot.
+			var bow float = (1. - b) * f.x * f.x
+			root -= .36 * bow
+			d -= .85 * bow
+		}
+		var skirt float = smoothstep(.0, .092, root)
+		var bright float = sat((d - .2) * 1.24)
+		var flame vec3 = mix(vec3(.63, .032, 0.), c, smoothstep(.02, .29, d))
+		flame = mix(flame, vec3(1., .76, .09), smoothstep(.22, .67, d))
+		flame += milk() * .38 * smoothstep(.63, .94, d)
+		o = vec4(flame*(.28+.82*bright), .82) * smoothstep(-.07, .11, d) * skirt
+		o.rgb += vec3(1., .12, .01) * (.26*soft(4.*d) + .45*soft(6.*(y-.22))) * skirt
+		if k == fxWall {
+			var fringe float = smoothstep(.0, .48, d)
+			var envelope float = (.42 + .58*fringe) * (1. - .53*smoothstep(.18, .78, y))
+			o *= envelope * (1. - smoothstep(.43+.38*b, 1., f.x))
+		}
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+
+	}
+	if k == fxDart {
+		s := 1. - sat(info.w)
+		end := 1. - s
+		seed := info.z
+		p := uv
+		p.x += .47*end
+		dx := p.x-.47
+
+		// The head keeps its cross-section as the tail turns away.
+		head := vec2(dx*mix(1.04, 2.38, s), p.y*1.04)
+		lead := length(head)
+		u := sat((.52-p.x)*.65)
+		adv := vec2(p.x*3.7+Time*6., p.y*2.8+seed)
+		fold := noise(adv)
+		hot := cloud(adv*1.64+fold)
+		wave := (fold-.5)*.36 + .16*sin(u*8.-Time*9.)
+		off := p.y-u*wave*1.7
+		width := .486*(1.-u)*(.84+.65*hot)
+
+		tail := smoothstep(0., .3, s)
+		sdf := lead - .486*(.84+.65*hot)
+		if dx < 0. {
+			sdf = min(sdf, abs(off)-mix(-.6, width, tail)) // end-on there is no tail
+		}
+		spark := soft(max(0., sdf)*5.6)
+		body := 1.-smoothstep(-.026, .04, sdf)
+		core := soft(lead*3.3)
+		center := soft((off-u*.09)*5.) *
+			smoothstep(-.63, .33, p.x) *
+			(1.-smoothstep(.45, .64, p.x))
+		center = mix(core, center, s)
+		tongues := soft((abs(off)-width-.05-
+			.095*sin(u*8.+Time*11.))*14.) *
+			(1.-u)*smoothstep(.0, .25, u)*tail
+
+		rgb := mix(vec3(1., .095, .006), vec3(1., .69, .035),
+			sat(-sdf*3.2+hot*.29))
+		o := vec4(rgb*body+vec3(1., .28, .012)*
+			(.47*spark+.99*tongues)+milk()*(center+.83*core),
+			.82*body+.23*tongues)
+		return vec4(max(vec3(0.), o.rgb), sat(o.a)) *
+			squareFade(uv)*tint.a
+	}
+	if k == fxEmber {
+		alpha := tint.a
+		r := length(uv)
+		var gleam float = soft(r * 2.)
+		return vec4(vec3(1., .38+.54*gleam, .035+.35*gleam)*gleam*1.65, gleam) * alpha
+
+	}
+	return vec4(0)
+}

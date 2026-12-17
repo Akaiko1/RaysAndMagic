@@ -173,16 +173,16 @@ func TestCombatOverlayInformation(t *testing.T) {
 			t.Fatal("combat curtain is not one-third normal height")
 		}
 	}
-	if r.combatAura.edges[combatAuraEdge{10, 8, false}] != combatAuraAttack {
+	if r.combatAura.edges[tileEdge{10, 8, false}] != combatAuraAttack {
 		t.Fatal("ranged firing lane is not outlined red")
 	}
-	if r.combatAura.edges[combatAuraEdge{10, 10, false}] == combatAuraAttack {
+	if r.combatAura.edges[tileEdge{10, 10, false}] == combatAuraAttack {
 		t.Fatal("distant diagonal incorrectly shown as a firing lane")
 	}
-	if r.combatAura.edges[combatAuraEdge{9, 8, true}] == combatAuraAttack {
+	if r.combatAura.edges[tileEdge{9, 8, true}] == combatAuraAttack {
 		t.Fatal("attack interior has a red grid edge")
 	}
-	if r.combatAura.edges[combatAuraEdge{5, 6, false}] != combatAuraGrid || r.combatAura.edges[combatAuraEdge{3, 16, false}] != 0 {
+	if r.combatAura.edges[tileEdge{5, 6, false}] != combatAuraGrid || r.combatAura.edges[tileEdge{3, 16, false}] != 0 {
 		t.Fatal("battle grid does not follow party-to-enemy distance plus movement reach")
 	}
 	// A normal attack cannot shoot through a wall; movement cannot pass it.
@@ -190,7 +190,7 @@ func TestCombatOverlayInformation(t *testing.T) {
 	g.world.Tiles[8][9] = world.TileWall
 	r.precomputeFloorColorCache()
 	collect()
-	if r.combatAura.edges[combatAuraEdge{10, 8, false}] == combatAuraAttack {
+	if r.combatAura.edges[tileEdge{10, 8, false}] == combatAuraAttack {
 		t.Fatal("ranged outline passes through a wall")
 	}
 	g.combatAuraMovement(&r.combatAura, m, 2, ts)
@@ -215,7 +215,7 @@ func TestCombatOverlayInformation(t *testing.T) {
 	checkLane := func(want bool) {
 		t.Helper()
 		collect()
-		if got := r.combatAura.edges[combatAuraEdge{10, 8, false}] == combatAuraAttack; got != want {
+		if got := r.combatAura.edges[tileEdge{10, 8, false}] == combatAuraAttack; got != want {
 			t.Fatalf("cached firing lane=%v want %v", got, want)
 		}
 	}
@@ -247,7 +247,7 @@ func TestCombatOverlayInformation(t *testing.T) {
 		t.Fatal("trap fixture drew no model")
 	}
 	r.collectTileCurtains(sprites)
-	for _, edge := range combatTileEdges(5, 8) {
+	for _, edge := range tileEdges(5, 8) {
 		if r.combatAura.edges[edge] == 0 || r.combatAura.priorityStrength(edge, .5) != 0 {
 			t.Fatal("non-aurora effect suppressed the combat grid")
 		}
@@ -257,7 +257,7 @@ func TestCombatOverlayInformation(t *testing.T) {
 	// Teleporter runes are an aurora: they take the tactical edges over.
 	r.teleporterTiles = []teleporterTileFx{{tx: 5, ty: 8, color: [3]int{90, 160, 255}}}
 	collect()
-	for _, edge := range combatTileEdges(5, 8) {
+	for _, edge := range tileEdges(5, 8) {
 		if r.combatAura.priorityStrength(edge, .5) == 0 {
 			t.Fatal("teleporter runes left the combat grid on their edge")
 		}
@@ -266,7 +266,7 @@ func TestCombatOverlayInformation(t *testing.T) {
 	// Existing warnings must replace tactical edges, not blend with them.
 	m.Telegraph = monster.TelegraphState{Warning: roundClock(), Tiles: [][2]int{{5, 8}}}
 	collect()
-	for _, edge := range combatTileEdges(5, 8) {
+	for _, edge := range tileEdges(5, 8) {
 		if r.combatAura.priorityStrength(edge, .5) != 1 {
 			t.Fatal("combat grid obscures an existing telegraph")
 		}

@@ -1,0 +1,338 @@
+//kage:unit pixels
+
+package main
+
+//include magic_math.kageinc
+
+var Time float
+
+//include magic_relief.kageinc
+
+// The profile points toward the upper left.
+func handPoint(q vec2, end vec2, weight float) vec2 {
+	f := vec2(-.70710678, -.70710678)
+	t := vec2(.70710678, -.70710678)
+	return mix(q, .5+f*end.x+t*end.y, weight)
+}
+
+func handArc(p vec2, a vec2, b vec2, bend float, radii vec3) vec3 {
+	if dot(b-a, b-a) < .00000004 {
+		return vec3(length(p-a)-max(radii.x, radii.z), .5, 0.)
+	}
+	return arc(p, a, b, bend, radii)
+}
+
+func handUnit(v vec2) vec2 {
+	return v / max(.0001, length(v))
+}
+
+func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
+	life := info.y
+	ahead := clamp(info.z, -1., 1.)
+	endOn := ahead*ahead
+	side := sqrt(max(0., 1.-endOn))
+	rear := smoothstep(.06, .87, ahead)
+	front := smoothstep(.06, .87, -ahead)
+	face := rear + front
+	profile := 1. - face
+
+	palmView := info.w
+	palm := mix(.13+.19*smoothstep(.1, .91, life),
+		.98-.22*smoothstep(.1, .93, life), palmView)
+	squeeze := 1. - smoothstep(0., .39, life)
+	clock := Time * 7.
+	p := .5 + .5*uv
+	aa := max(.00065, .72*length(dfdx(p)))
+
+	f := vec2(-.70710678, -.70710678)
+	t := vec2(.70710678, -.70710678)
+	q := vec2(dot(p-.5, f), dot(p-.5, t))
+	if profile < .001 && length(q) > .38 {
+		return vec4(0) // past the glow of a fist without its jet
+	}
+
+	gem := mix(vec3(.08, .94, .54), vec3(.99, .78, .054), palmView)
+	lightColor := mix(vec3(.80, 1., .89), vec3(1., 1., .57), palmView)
+	fireColor := mix(vec3(.19, 1., .71), vec3(.53, 1., .04), palmView)
+	shadow := mix(vec3(.004, .124, .095), vec3(.185, .086, .012), palmView)
+
+	root := handPoint(
+		vec2(.459, .399)+vec2(-.025, .007)*palm,
+		vec2(.019, .008), endOn)
+	heel := handPoint(
+		vec2(.596, .582)+vec2(.007, .018)*palm,
+		vec2(-.12, 0.), endOn)
+	crown := handPoint(vec2(.363, .281), vec2(.107, .006), endOn)
+	thenar := handPoint(
+		vec2(.437+.053*palm, .512-.025*palm),
+		vec2(-.041, .078), endOn)
+
+	// The back narrows toward the wrist.
+	breadth := .193 + .039*smoothstep(-.175, .102, q.x)
+	backSkin := pad(q+vec2(.026, 0.), vec2(.169, breadth), 0.)
+	frontSkin := pad(q+vec2(.029, 0.), vec2(.155, .202), 0.)
+	// From behind (rear == 1) curled fingers, palm, thumb and jet weigh nothing.
+	d := backSkin
+	mainLight := 0.
+	glints := 0.
+	if rear < 1. {
+		met := handArc(p, crown, heel, -.019*side, vec3(.136, .25, .109))
+		center := pad(p-root, mix(vec2(.216, .198),
+			vec2(.202, .216), endOn), -.67)
+		mound := ellipseS(p-thenar, vec2(.184, .116), -.24)
+		flesh := joinS(joinS(center, met.x, .052), mound, .063)
+		d = mix(mix(flesh, backSkin, rear), frontSkin, front)
+
+		key := normalize(vec3(-.46+.21*life, -.68, .64))
+		halfV := normalize(key + vec3(0., 0., 1.))
+		N := relief(p, sqrt(max(.0002, .155*(.012-flesh))), 1.04)
+		mainLight = .345 + .32*dot(N, key)
+		glints = .8 * pow(max(0., dot(N, halfV)), 8.)
+	}
+
+	// One continuous convex plane beneath the knuckles.
+	domeP := (q-vec2(.022, -.027))/vec2(.239, .271)
+	dome := sat(1.-dot(domeP, domeP))
+	wash := soft((q.y+.062)*6.4) * soft((q.x-.031)*5.6)
+	mainLight = mix(mainLight, .425+.213*dome+.086*wash, rear)
+	glints = mix(glints, .105*dome+.195*wash, rear)
+	mainLight = mix(mainLight, .328+.174*dome, front)
+	glints = mix(glints, .077*dome, front)
+
+	occ := 0.
+	ridges := 0.
+
+	for i := 3; i >= 0; i-- {
+		var j float = float(i)
+		var taper float = 1. - .050*j - .081*step(2.5, j)
+		var mcp vec2 = vec2(.393-.065*j+.005*j*j, .208+.035*j+.013*j*j)
+		var underM vec2 = vec2(.392-.068*j, .175+.074*j-.003*j*j)
+		mcp = mix(mcp, underM, palm)
+		lane := .166 - .111*j
+		rise := .144 - .017*(j-1.24)*(j-1.24)
+		mcp = handPoint(mcp, vec2(rise, lane), endOn)
+
+		bump := pad(p-mcp, vec2(.081, .075)*taper, -.62)
+		knuckle := soft(length((p-mcp)*vec2(1., 1.16))*16.)
+		finger := bump
+		skin := bump
+		fingerL := .529 + .251*knuckle
+		litF := .126 + .482*knuckle
+		crease := 0.
+		gap := 0.
+		if rear < 1. {
+			var reach float = .013 * squeeze * (.64 + .31*j)
+			var pip vec2 = vec2(.229-.046*j+.020*j*j, .318+.081*j)
+			var bend vec2 = vec2(.258-.007*j+.009*j*j, .358+.065*j)
+			var underP vec2 = vec2(.318-.053*j, .285+.068*j-.004*j*j)
+			var underB vec2 = vec2(.373-.048*j, .339+.066*j-.006*j*j)
+
+			pip = mix(pip, underP, palm) + vec2(-1., .54)*reach
+			bend = mix(bend, underB, palm) + vec2(-.68, 1.06)*reach
+
+			// The curled fingers face the incoming viewer.
+			mid := mix(.039-.011*j, -.029-.008*j, front)
+			low := mix(-.047-.009*j, -.093-.006*j, front)
+			pip = handPoint(pip, vec2(mid, lane*.99-.008), endOn)
+			bend = handPoint(bend, vec2(low, lane*.84-.009), endOn)
+
+			start := mcp + vec2(.009, -.005)*side
+			end := heel + vec2(.025*j, -.011*j)*side +
+				t*lane*.40*endOn
+			back := handArc(p, start, end,
+				(-.039+.015*j)*side, vec3(.077*taper, .112, .052))
+			top := back.x + .021*palm*(1.-rear)
+
+			distal := pad(p-bend, vec2(.094, .077)*taper, .75)
+			digit := handArc(p, mcp, pip, (.008-.013*palm)*side,
+				vec3(.078, .088, .074)*taper)
+			shift := vec2(-.002, .004)
+			joint := pad(p-pip-shift, vec2(.080, .071)*taper, .77)
+			digitD := joinS(joinS(digit.x, joint, .018), bump, .025)
+			curled := joinS(digitD, distal, .012)
+			if i == 0 {
+				curled = mix(joinS(curled, top, .048), curled, face)
+			}
+			finger = mix(curled, bump, rear)
+			skin = mix(min(top, finger), finger, face)
+
+			var per float = (digit.z + .006) / (.086 * taper)
+			across := dot(p-mcp, handUnit(pip-mcp))
+			var domed float = soft((across - .094) / (.149 - .01*j))
+			var startSpan float = length(pip - mcp)
+			var curl float = smoothstep(startSpan*.60, startSpan+.04, across)
+			var band float = soft((across-startSpan*.82-.26*digit.z)*131.) *
+				stripe(digit.z, .057)
+			var nearKnuckle float = soft(15. * length((p-mcp)*vec2(1., 1.4)))
+			var ridge float = soft((digit.z-.005)*27.) * domed
+			var rounded float = soft((per - .36) * 1.44)
+			var crest float = soft((per - .09) * 1.78)
+			var jointGlow float = soft(17. * length(
+				(p-pip-vec2(-.017, -.016))*vec2(.88, 1.14)))
+			var tipGlow float = soft(16. * length(
+				(p-bend+vec2(.012, .028))*vec2(1., 1.44)))
+			var curledL float = .42 + .15*rounded + .10*ridge +
+				.11*nearKnuckle - .077*curl + .19*jointGlow + .21*tipGlow
+			curledL += .13 * soft((p.x-.24)*14.) * soft((p.y-.478)*10.)
+			curledL += .122*soft((per-.68)*3.5) + .05*crest
+			var reflected float = .10*soft((per+.82)*7.) +
+				.11*soft((per-.87)*6.)
+			var pressure float = soft(digitD*119.) * cover(distal, .009)
+			var curledF float = soft((per-.53)*4.)*domed*.28 +
+				nearKnuckle*.57 + .21*jointGlow + .11*tipGlow
+			crease = .068*band + .096*pressure
+
+			if i == 0 {
+				var handmix float = smoothstep(.00, .43, back.y) *
+					cover(top, .021)
+				curledL = mix(curledL, mainLight, handmix)
+				curledF = mix(curledF, glints, handmix)
+			}
+
+			// Four separate barrels below the incoming knuckle ridge.
+			width := (q.y-lane+.005)/(.067*taper)
+			barrel := soft((width+.18)*1.35)
+			jointLine := soft((q.x-mid-.009*width)*91.)
+			fingerL = mix(mix(curledL, fingerL, rear),
+				.379+.216*barrel+.142*knuckle+.073*jointGlow, front) +
+				profile*reflected
+			litF = mix(mix(curledF, litF, rear), .26*barrel+.35*knuckle, front)
+			crease = (1.-rear) * mix(crease, .089*jointLine+.085*soft((abs(width)-.81)*5.), front)
+
+			var tension float = soft((back.z+.013)*60.) *
+				(1.-back.y) * cover(top, .013)
+			ridges += tension*(1.-.86*palm)*(.49-.11*j)*profile
+			gap = soft((finger-.003)*91.) *
+				(1.-.79*cover(top, .021))
+		}
+		d = joinS(d, skin, mix(.016, .024, rear))
+		lid := cover(finger, .007+aa)
+
+		mainLight = mix(mainLight, fingerL-.008*j, lid)
+		glints = mix(glints, litF, lid)
+
+		// Tendons fan out from the heel to the four knuckles.
+		run := sat((q.x+.122)/(rise+.122))
+		line := lane*(.36+.64*run)
+		tendon := soft((q.y-line+.007)*43.)
+		tendon *= smoothstep(0., .22, run) *
+			(1.-smoothstep(.79, 1., run))
+		ridges += rear*tendon*(.31-.035*j)
+
+		seam := soft((finger+.002)*103.)
+		occ = mix(occ, crease, lid)
+		occ += .215*gap*profile + seam*(.041*rear+.121*front)
+	}
+
+	crease := 0.
+	hard := 0.
+	edgeN := 0.
+	if rear < 1. {
+		base := mix(vec2(.52, .488), vec2(.546, .409), palm)
+		hinge := mix(vec2(.379, .453), vec2(.436, .253), palm)
+		tip := mix(vec2(.271, .444), vec2(.353, .303), palm)
+		hinge += squeeze * vec2(.031, -.025)
+		tip += squeeze * vec2(.036, -.066)
+
+		// Fold the thumb across the lower fingers.
+		base = handPoint(base, vec2(-.091, .146), endOn)
+		hinge = handPoint(hinge, vec2(-.116, .066), endOn)
+		tip = handPoint(tip, vec2(-.069, -.083), endOn)
+
+		metThumb := handArc(p, base, hinge, .009*side,
+			vec3(.102, .115, .077))
+		thumbTip := handArc(p, hinge, tip, -.007*side,
+			vec3(.082, .080, .064))
+		thumb := joinS(thumbTip.x, metThumb.x, .032)
+		blendOut := smoothstep(.38, .566, p.x-.07*palm)*side
+		thumbVisible := 1.-rear
+		seat := cover(thumb, .006+aa) * (1.-blendOut) * thumbVisible
+		join := soft((metThumb.y-.92-.63*metThumb.z)*19.) *
+			stripe(metThumb.z, .057)
+		axis := handUnit(hinge-tip)
+		dv := p - tip
+		nailP := vec2(dot(dv, axis), dot(dv, vec2(-axis.y, axis.x))) +
+			vec2(.004, .012)
+		nail := pad(nailP, vec2(.037, .043), -.18)
+		edgeN = soft(nail*183.) * profile
+		hard = cover(nail, aa) * profile
+		rimT := soft((thumb-.009)*48.) * (1.-blendOut) * thumbVisible
+
+		tendonEnd := handPoint(vec2(.68, .61), vec2(-.107, .048), endOn)
+		tendon := handArc(p, base+vec2(-.023, -.023)*side,
+			tendonEnd, .022*side, vec3(.005, .009, .0)).x
+		curved := soft((thumbTip.z + .016) * 19.)
+		hold := soft((metThumb.z + .019) * 20.)
+		tn := mix(hold, curved,
+			smoothstep(-.035, .033, -dot(p-hinge, axis)))
+		thumbLight := .31 + .43*tn +
+			.16*profile*soft((nailP.y+.028)*29.) + .07*hard
+		thumbLight = mix(thumbLight, .428+.277*tn, front)
+		mainLight = mix(mainLight, thumbLight, seat)
+		glints = mix(glints, .22*tn+.59*hard*soft((nailP.y+.017)*89.), seat)
+		d = mix(d, joinS(d, thumb, .026), thumbVisible)
+		occ = mix(occ, .109*join+.261*edgeN, seat) +
+			.31*rimT*(1.-seat)
+
+		fold1 := arc(p, vec2(.301, .507), vec2(.503, .592),
+			.033, vec3(.004, .012, .002)).x
+		fold2 := arc(p, vec2(.31, .389), vec2(.465, .392),
+			-.024, vec3(.001, .008, .002)).x
+		crease = (soft(fold1*101.)*.34 + soft(fold2*78.)*.42) *
+			(1.-seat) * profile
+		ridges = ridges*(1.-seat) + .26*soft(tendon*73.)*profile
+	}
+	band := soft((p.x + p.y - .39 - life*.92) * 10.)
+	amount := mainLight + .25*ridges + .075*band - occ - .41*crease
+	outer := soft(97. * d)
+	rim := soft(d * 44.)
+	caustic := soft((d + .02 + .007*sin(31.*p.x-clock)) * 116.)
+	cut := sin(37.*(p.y-p.x) + 2.1*noise(p*9.) - clock*.75)
+
+	amount += .033*cut + .036*mix(floor(3.*amount), 3.*amount, face) - .081
+	color := grad3(amount, shadow, gem*.75, lightColor)
+	color += .08*caustic*lightColor + (.14+band*.28)*rim*gem
+	color += lightColor * (.31*glints + .16*edgeN*hard + .20*outer)
+
+	tangent := vec2(.70710678, .70710678)
+	dir := vec2(dot(p-heel, tangent),
+		dot(p-heel, vec2(-tangent.y, tangent.x)))
+
+	hot := smoothstep(-.17, .096, dir.x)*profile
+	smoke := noise(vec2(dir.x*12.-Time*6., dir.y*21.))
+	channel := sin(dir.y*63. + dir.x*8.5 + clock +
+		1.53*sin(dir.x*22.-clock+dir.y*6.))
+	shape := abs(dir.y-.026*sin(dir.x*23.-clock)) -
+		.099 + .24*dir.x - .029*channel - .056*(smoke-.5)
+	jet := max(shape, max(-.1-dir.x, dir.x-.423))
+	edgeAA := mix(aa, max(aa, .74*fwidth(d)), face)
+	edge := cover(d, edgeAA) *
+		(1.-profile*smoothstep(-.053, .092, dir.x))
+	stream := cover(jet, .012) * smoothstep(-.1, -.01, dir.x) *
+		(1.-smoothstep(.061, .385, dir.x)) * profile*profile
+	fire := max(0., .66*channel+.62*smoke)
+	flank := soft(92.*(d+.015*sin(dir.x*32.-clock)*hot)) *
+		(1.-profile*smoothstep(-.01, .107, dir.x))
+	corona := fireColor*(.27*flank+.109*soft(d*36.)) +
+		lightColor*.115*outer
+	color += hot * fireColor * (.55*fire + .18)
+	plume := fireColor*(.45+.65*fire) + lightColor*fire*fire*.85
+
+	// The near wrist dissolves into moving fire.
+	wrist := vec2(dir.x*1.16, dir.y*.91)
+	wr := length(wrist)
+	whorl := noise(wrist*17.+vec2(-Time*2., Time*3.))
+	wristD := wr-.096-.036*(whorl-.5)-.019*(smoke-.5)
+	wristFace := rear*cover(wristD, .041+aa)
+	wristRim := rear*soft(wristD*32.)
+	inner := soft(length(wrist-vec2(-.018, .014))*13.)
+	wristColor := mix(gem*.8, fireColor,
+		sat(.24+.65*whorl+.27*smoke))
+	wristColor += lightColor*(.13*whorl*whorl+.5*inner)
+	color = mix(color, wristColor, wristFace)
+	color += wristRim*fireColor*(.13+.21*smoke)
+	edge = max(edge, wristFace)
+
+	return vec4(color*edge+corona+plume*stream*(1.-.64*edge),
+		edge+.56*(1.-edge)*stream) * tint.a
+}

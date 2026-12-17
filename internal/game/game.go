@@ -63,7 +63,7 @@ const (
 	ProjectileOwnerPartyAlly
 	// ProjectileOwnerMonsterAtActor is a non-ally monster's projectile aimed at
 	// another monster (a party ally, a caravan, prey): it damages only what its
-	// shooter may attack (CanAttackActor), never the party.
+	// shooter's side fights (StrikesActor), never the party.
 	ProjectileOwnerMonsterAtActor
 	// ProjectileOwnerReflected is a monster projectile turned back by the
 	// Broodscale Aegis. It can hit only the monster that originally fired it.
@@ -89,17 +89,18 @@ type MagicProjectile struct {
 	LifeTime           int                    // Frames remaining
 	Active             bool
 	SpellType          string // Type of spell for visual differentiation
-	Size               int    // Projectile size
 	Crit               bool   // Critical hit flag
 	DisintegrateChance float64
 	Owner              ProjectileOwner
 	SourceName         string
 	SourceMonster      *monster.Monster3D // monster that fired it (nil = party/none); retained for status riders/attribution
+	SourceStance       monster.Stance     // whose side the shooter was on as it fired
 	NoCollide          bool               // visual-only flight: no second damage or collision event
 	VisualColor        *[3]int            // optional per-flight palette, independent of damage school
 	VisualFx           string             // optional visual-only material override
 	VisualScale        float64            // optional multiplier for a visual-only flight
 	VisualFrames       int                // original lifetime of a visual-only flight
+	VisualIndex        int                // target or fragment order within a cast
 	// AoeTiles is the spell's blast radius, snapshotted at launch: a party
 	// shot bursts on monsters wherever it ends; a monster's splashes the
 	// whole party on a hit.
@@ -159,6 +160,7 @@ type Arrow struct {
 	Owner                  ProjectileOwner
 	SourceName             string
 	SourceMonster          *monster.Monster3D // monster that fired it (nil = party/none); retained for status riders/attribution
+	SourceStance           monster.Stance     // whose side the shooter was on as it fired
 	// Pierce-through (Arena Arbalest): a hit with PierceLeft > 0 consumes this
 	// arrow and spawns a continuation bolt that skips the monster it went through.
 	PierceLeft int
@@ -180,8 +182,6 @@ type SpellHitParticle struct {
 	LifeTime         int     // Frames remaining
 	MaxLife          int     // Initial lifetime for alpha calculation
 	Size             int     // Full-face size in impact-plane units
-	Trail            bool    // emits a fading breadcrumb trail each few frames (Starburst falling stars)
-	Star             bool    // renders as a twinkling 4-point star (impact_stars)
 	Solid            bool    // matte dirt/rubble instead of reflective mirror fragments
 	DepthTest        bool    // hide particles behind world walls at their projected position
 	Active           bool
@@ -189,6 +189,10 @@ type SpellHitParticle struct {
 
 // SpellHitEffect represents a burst of particles from a spell impact
 type SpellHitEffect struct {
+	// An authored spell burst uses one stationary emitter in the sorted pass.
+	contact             int  // spell* or contact* kind, 0 for a burst of school particles
+	fromHand            bool // the bolt came from a hero's hand
+	spellRadius         float64
 	Anchor              monsterVisualAnchor
 	BurstAge, BurstLife int
 	BurstRadius         float64
@@ -440,6 +444,7 @@ type MMGame struct {
 	// Stone Blossom mortars in flight: detonation is scheduled at cast time
 	// (the arc ignores everything until it lands). Transient - not saved.
 	pendingMortars []pendingMortar
+	starRains      []*starRain // stars still falling (starfall spells); transient
 	// Clock Tower gear: tolls in flight, and the party's movement and fight
 	// edges for Clockplate and Cogleather.
 	pendingTolls    []pendingToll
@@ -3744,10 +3749,8 @@ type MagicProjectileWrapper struct {
 	projectileID    string
 	game            *MMGame
 
-	// pendingImpact/impactX/impactY: OnCollision (runs in a worker) only
-	// records that a hit happened here - spawning the hit effect touches shared
-	// state (g.spellHitEffects, g.screenShake) that must be written serially.
-	// ApplyCollisionEffects (Phase 2, main goroutine) does the actual spawn.
+	// pendingImpact/impactX/impactY: where OnCollision ended the shot, for
+	// ApplyCollisionEffects.
 	pendingImpact bool
 	impactX       float64
 	impactY       float64
@@ -3780,8 +3783,8 @@ func (mpw *MagicProjectileWrapper) IgnoresWalls() bool {
 	return mpw.MagicProjectile.NoCollide
 }
 
-// OnCollision runs in a worker goroutine and touches only this projectile.
-// ApplyCollisionEffects emits its shared effects serially afterward.
+// OnCollision only ends this projectile: ApplyCollisionEffects emits its effects
+// once every shot has moved.
 func (mpw *MagicProjectileWrapper) OnCollision(hitX, hitY float64) {
 	if mpw.MagicProjectile == nil || !mpw.MagicProjectile.Active {
 		return
@@ -3803,7 +3806,8 @@ func (mpw *MagicProjectileWrapper) ApplyCollisionEffects() {
 	if mpw.MagicProjectile == nil || mpw.game == nil {
 		return
 	}
-	mpw.game.CreateSpellHitEffectFromSpell(mpw.impactX, mpw.impactY, mpw.MagicProjectile.SpellType, monsterVisualAnchor{})
+	fx, fy, anchor := mpw.MagicProjectile.Launch.end(mpw.game.combat, mpw.impactX, mpw.impactY)
+	mpw.game.CreateSpellHitEffectFromSpell(fx, fy, mpw.MagicProjectile, anchor)
 	if mpw.game.combat != nil {
 		mpw.game.combat.burstSpellShot(mpw.MagicProjectile, mpw.impactX, mpw.impactY, nil)
 	}
@@ -3816,7 +3820,7 @@ type ArrowWrapper struct {
 	projectileID    string
 	game            *MMGame
 
-	// See MagicProjectileWrapper's pendingImpact fields for the rationale.
+	// As in MagicProjectileWrapper.
 	pendingImpact bool
 	impactX       float64
 	impactY       float64
@@ -3847,9 +3851,7 @@ func (aw *ArrowWrapper) GetVelocity() (float64, float64) {
 	return aw.Arrow.VelX, aw.Arrow.VelY
 }
 
-// OnCollision runs in a worker goroutine - it only touches this projectile's
-// own fields. The actual impact burst (shared state) is spawned later by
-// ApplyCollisionEffects, serially.
+// OnCollision: see MagicProjectileWrapper.OnCollision.
 func (aw *ArrowWrapper) OnCollision(hitX, hitY float64) {
 	if aw.Arrow == nil || !aw.Arrow.Active {
 		return
@@ -3873,7 +3875,8 @@ func (aw *ArrowWrapper) ApplyCollisionEffects() {
 	// Staff/book bolt -> magical burst on wall/terrain impact, not an arrow puff
 	// (shares the monster-hit decision so the staff never "explodes like an arrow").
 	def, _ := config.GetWeaponDefinition(aw.Arrow.BowKey)
-	aw.game.spawnWeaponBoltImpact(aw.impactX, aw.impactY, def, SpellParticleCount, SpellParticleSize, monsterVisualAnchor{})
+	fx, fy, anchor := aw.Arrow.Launch.end(aw.game.combat, aw.impactX, aw.impactY)
+	aw.game.spawnWeaponBoltImpact(fx, fy, def, SpellParticleCount, SpellParticleSize, anchor)
 }
 
 func (aw *ArrowWrapper) GetLifetime() int {

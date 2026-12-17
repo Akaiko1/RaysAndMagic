@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,13 +18,14 @@ import (
 // melee flourish - no camera/depth involvement.
 
 type buffFxAnim struct {
-	sprite   string
-	weapon   string
-	overlay  string
-	lifetime int
-	age      int
-	delay    int // Presentation-only queue; gameplay has already committed.
-	scale    float64
+	x, y, radius float64 // world origin and authored reach for ground waves
+	sprite       string
+	weapon       string
+	overlay      string
+	lifetime     int
+	age          int
+	delay        int // Presentation-only queue; gameplay has already committed.
+	scale        float64
 }
 
 func (a buffFxAnim) screenScale() float64 {
@@ -46,8 +48,18 @@ func (g *MMGame) partyCardCast() (buffFxAnim, bool) {
 func (g *MMGame) playSpellCastFx(def *config.SpellDefinitionConfig) {
 	g.playBuffFx(def.BuffFxSprite)
 	if def.Graphics != nil && def.Graphics.CastOverlay != "" {
-		g.buffFxAnims = append(g.buffFxAnims, buffFxAnim{overlay: def.Graphics.CastOverlay, weapon: def.Graphics.CastOverlayWeapon, scale: def.Graphics.CastOverlayScale, lifetime: g.framesForSeconds(1.2)})
+		radius := def.StunRadiusTiles
+		if def.Mechanic != nil {
+			radius = def.Mechanic.RadiusTiles
+		}
+		g.playCastOverlay(buffFxAnim{x: g.camera.X, y: g.camera.Y, radius: radius, overlay: def.Graphics.CastOverlay, weapon: def.Graphics.CastOverlayWeapon, scale: def.Graphics.CastOverlayScale})
 	}
+}
+
+// playCastOverlay queues a cast overlay for as long as its style plays.
+func (g *MMGame) playCastOverlay(a buffFxAnim) {
+	a.lifetime = g.framesForSeconds(cmp.Or(castOverlayStyles[a.overlay].seconds, castOverlaySeconds))
+	g.buffFxAnims = append(g.buffFxAnims, a)
 }
 
 // playBuffFx queues the buff overlay animation. No-op for an empty name.
@@ -83,7 +95,11 @@ func (g *MMGame) tickBuffFx() {
 		} else {
 			a.age++
 		}
-		if a.age < a.lifetime {
+		duration := a.lifetime
+		if tail := castOverlayStyles[a.overlay].tailSeconds; tail > 0 {
+			duration = max(duration, g.framesForSeconds(tail))
+		}
+		if a.age < duration {
 			dst = append(dst, a)
 		}
 	}

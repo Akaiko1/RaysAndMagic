@@ -96,8 +96,7 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 // One draw per visible warning keeps overlapping casters independent.
 func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, vertices []ebiten.Vertex, indices []uint16) {
 	fx := &r.telegraphFX
-	_, _, radius := r.auraEdgeParams()
-	limit := float64(radius) * r.game.config.GetTileSize()
+	limit := r.groundReach()
 	for i := range fx.warnings {
 		w := &fx.warnings[i]
 		if w.material == 0 || !view.clip(w.span, limit, vertices) {

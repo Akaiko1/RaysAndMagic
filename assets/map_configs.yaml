@@ -517,6 +517,7 @@ maps:
     default_floor_color: [210, 105, 45]
     ambient_light: 0.7
     wall_torches: true
+    wall_torch_style: furnace
     adventure:
       jump_links: [[11, 15, 13, 15], [20, 11, 20, 13], [6, 8, 6, 10]]
       opening_owned: true
@@ -542,6 +543,7 @@ maps:
     default_floor_color: [65, 155, 170]
     ambient_light: 0.7
     wall_torches: true
+    wall_torch_style: reservoir
     adventure:
       jump_links: [[9, 4, 11, 4], [19, 12, 21, 12], [5, 9, 5, 11]]
       opening_owned: true
@@ -569,6 +571,7 @@ maps:
     default_floor_color: [140, 155, 80]
     ambient_light: 0.7
     wall_torches: true
+    wall_torch_style: crystal_press
     adventure:
       jump_links: [[11, 21, 13, 21], [20, 11, 20, 13], [6, 8, 6, 10]]
       opening_owned: true
@@ -594,6 +597,7 @@ maps:
     default_floor_color: [155, 195, 215]
     ambient_light: 0.7
     wall_torches: true
+    wall_torch_style: induction_coil
     adventure:
       jump_links: [[6, 17, 6, 19], [10, 15, 12, 15], [6, 9, 6, 11]]
       opening_owned: true
@@ -734,7 +738,8 @@ maps:
     sky_texture: "church_panorama"
     default_floor_color: [55, 50, 45]
     ambient_light: 0.35   # candle-dark nave; corner torches carry the light
-    wall_torches: true    # flickering torch at every inner wall corner
+    wall_torches: true
+    wall_torch_style: vigil
     clear_encounter:
       rewards:
         completion_message: "The last skeleton collapses. A sealed chest appears at the end of the corridor."
@@ -755,6 +760,7 @@ maps:
     default_floor_color: [104, 82, 58]
     ambient_light: 0.7
     wall_torches: true
+    wall_torch_style: gear_lamp
     respawn_days: 3
 
   clock_tower_2:
@@ -766,6 +772,7 @@ maps:
     default_floor_color: [92, 74, 48]
     ambient_light: 0.6
     wall_torches: true
+    wall_torch_style: gear_lamp
     respawn_days: 3
 
   clock_tower_3:
@@ -777,6 +784,7 @@ maps:
     default_floor_color: [96, 88, 66]
     ambient_light: 0.6
     wall_torches: true
+    wall_torch_style: gear_lamp
     respawn_days: 3
 
   arena:

@@ -210,10 +210,10 @@ func (cs *CombatSystem) spawnAreaTargetFlight(def spells.SpellDefinition, target
 	cs.game.magicProjectiles = append(cs.game.magicProjectiles, MagicProjectile{
 		ID: cs.game.GenerateProjectileID(rays.Projectile), X: x, Y: y,
 		VelX: vx, VelY: vy,
-		LifeTime: frames + 1, Active: true, SpellType: rays.Projectile, Size: p.Size,
+		LifeTime: frames + 1, Active: true, SpellType: rays.Projectile,
 		NoCollide: true, Owner: ProjectileOwnerPlayer, VisualColor: &tint, VisualFx: rays.ProjectileFx, Launch: launch,
 		VisualScale:  rays.SizeScale,
-		VisualFrames: frames + 1,
+		VisualFrames: frames + 1, VisualIndex: index,
 	})
 }
 
@@ -281,6 +281,7 @@ func (cs *CombatSystem) castShrapmetal(id spells.SpellID, def spells.SpellDefini
 		// No target assistance: physical boxes decide contact along each ray.
 		// The release-plane guard only excludes objects behind the fragment.
 		shot.Launch = projectileLaunch{valid: true, x: x, y: y, angle: angle, dx: math.Cos(angle), dy: math.Sin(angle), distance: distance, cone: math.Pi / 2}
+		shot.VisualIndex = i
 		shot.HitBudget, shot.Attacker, shot.Owner = budget, caster, ProjectileOwnerPlayer
 		shot.Damage, shot.TrueDamage, shot.Crit = shotParts.Normal, shotParts.True, crit
 		shot.DisintegrateChance = cs.game.partyDisintegrateChance(shot.DisintegrateChance)
@@ -288,6 +289,7 @@ func (cs *CombatSystem) castShrapmetal(id spells.SpellID, def spells.SpellDefini
 			return castRejected
 		}
 	}
+	cs.game.playCastOverlay(buffFxAnim{overlay: "shrapmetal"})
 	return castCommitted
 }
 

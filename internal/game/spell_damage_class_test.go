@@ -226,7 +226,7 @@ func castClassHits(t *testing.T, id spells.SpellID, luck int, buffs ...TimedComb
 			hits = append(hits, classHit{damage: g.combat.spellProjectileAttack(&g.magicProjectiles[i]).Packet.total()})
 		}
 		return hits
-	case d.IsProjectile:
+	case d.IsProjectile():
 		if len(g.magicProjectiles) != 1 {
 			t.Fatalf("got %d bolts, want 1", len(g.magicProjectiles))
 		}

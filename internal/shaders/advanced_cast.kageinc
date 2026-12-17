@@ -42,7 +42,7 @@ func advancedCast(p vec2, t, fade, style float) vec4 {
 	if style==castStyleFireAura { return castFlame(p,t,fade) }
 	if style==castStyleHaste || style==castStyleFate {return kineticCast(p,t,fade,style)}
 	if style==castStyleSharedLife || style==castStyleRegeneration || style==castStyleVampiricWeapon {return lifeCast(p,t,fade,style)}
-	if style==castStylePurify || style==castStyleDispelMagic {return cleansingCast(p,t,fade,style)}
+	if style==castStylePurify {return cleansingCast(p,t,fade)}
 	if style==castStyleShield || style==castStylePreservation || style==castStyleProtectionFromMagic || style==castStyleCelestialArmor || style==castStylePainReflection {return advancedWard(p,t,fade,style)}
 	return vec4(0)
 }

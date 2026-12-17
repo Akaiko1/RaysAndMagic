@@ -456,7 +456,7 @@ parties:
     note: "Rares without Earthquake: how much of their lead is that one spell."
     base: rares
     without_spells: [earthquake]
-    spell: {Isolde: starburst}  # beat Stone Blossom, Deadly Swarm and Rock Blast in the sweep
+    spell: {Isolde: starburst}  # ends TB fights soonest at 20-25 against Stone Blossom, Deadly Swarm, Rock Blast
 
   starting:
     note: "The new-game roster (config.yaml starting_party): Knight, Sorcerer, Cleric, Archer."

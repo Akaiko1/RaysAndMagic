@@ -1,0 +1,41 @@
+//include basics.kageinc
+
+func sat(x float) float {
+	return clamp(x, 0., 1.)
+}
+func stripe(x float, w float) float {
+	return 1. - smoothstep(w*.52, w, abs(x))
+}
+// Value noise on the shared lattice (image 1, ensureLatticeNoise): a texel holds
+// the four corner values of its cell, so one tap serves one octave. Every
+// source image is addressed from image 0's origin.
+func noise(p vec2) float {
+	var f vec2 = fract(p)
+	f = f * f * (3. - 2.*f)
+	var c vec4 = imageSrc1UnsafeAt(imageSrc0Origin() + mod(floor(p), imageSrc1Size()) + .5)
+	return mix(mix(c.r, c.g, f.x), mix(c.b, c.a, f.x), f.y)
+}
+func cloud(p vec2) float {
+	var m mat2 = mat2(1.55, 1.31, -1.31, 1.55)
+	return .54*noise(p) + .29*noise(m*p) + .17*noise(m*m*p)
+}
+func sd(p vec2, a vec2, b vec2) float {
+	var v vec2 = b - a
+	return length(p - a - v*sat(dot(p-a, v)/max(dot(v, v), .00001)))
+}
+func turn(a float) mat2 {
+	return mat2(cos(a), sin(a), -sin(a), cos(a))
+}
+
+// squareFade fades a material out before the edge of its square.
+func squareFade(uv vec2) float {
+	return 1. - smoothstep(.89, 1., max(abs(uv.x), abs(uv.y)))
+}
+
+// milk is the warm white at the heart of every light.
+func milk() vec3 {
+	return vec3(1., .98, .89)
+}
+func light(c vec3, v float, alpha float) vec4 {
+	return vec4(c*v, sat(alpha))
+}

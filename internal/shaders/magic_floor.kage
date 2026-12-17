@@ -1,0 +1,131 @@
+//kage:unit pixels
+
+package main
+
+//include magic_math.kageinc
+//include magic_kinds.kageinc
+//include magic_point.kageinc
+
+var Time float
+
+func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
+	k := int(info.x + .5)
+	uv := magicPoint(dst, src, info.x)
+	if k == fxWet {
+		p := uv
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		b := info.w
+		f := abs(uv)
+		// Moisture darkens the original stone or soil between drifted streaks.
+		var cell vec2 = p*.5 + vec2(seed, life)
+		var wet float = noise(4.6*cell + vec2(.07*Time, -.035*Time))
+		var vein float = noise(vec2(cell.x*8.2+.36*wet, cell.y*15.1-.13*Time))
+		var layer float = .24 + .18*wet + .052*b
+		var shine float = smoothstep(.60, .87, vein) * smoothstep(.54, .85, wet)
+		var edge float = smoothstep(.0, .095, 1.-max(f.x, f.y))
+		return vec4(vec3(.026, .052, .059)*layer+vec3(.095, .108, .104)*shine, layer) * alpha * (.74 + .26*edge)
+
+	}
+	if k == fxIceFloor {
+		p := uv
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		b := info.w
+		f := abs(uv)
+		r := length(uv)
+		var edge float = 1. - max(f.x, f.y)
+		var bevel float = soft(25. * edge)
+		var cell vec2 = p*.5 + vec2(seed, life)
+		var h float = .76 + .24*smoothstep(.02, .12, edge)
+		var flow float = noise(3. * cell)
+		var q vec2 = turn(seed*4.19+life*2.) * p
+		var facet float = step(.13, q.x+.59*q.y) + .52*step(.53, -q.y+.22*q.x)
+		var vein float = soft(32. * (abs(q.x+.45*q.y+.15*flow) - .37))
+		var flash float = soft((cell.y + .43*cell.x - 1.54*Time) * 5.)
+		var snow vec3 = mix(vec3(.036, .29, .62), vec3(.37, .83, .99), flow*.59+.23*facet+.11)
+		snow += vec3(.42, .79, .91) * (.36*bevel + .4*vein + .32*flash)
+		if b > .5 {
+			h *= 1. - smoothstep(.64, .99, r+.12*noise(6.*p))
+		}
+		return vec4(snow*h, .86*h) * alpha
+
+	}
+	if k == fxSteam {
+		// The quad is cut to the part of the puff that shows (magicBatch.field):
+		// every fade below ends inside it.
+		p := uv * vec2(.96, .88) + vec2(0., .04)
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		// Steam condenses into thin, curling sheets as it cools.
+		var h float = (1. - p.y) * .5
+		var t float = life
+		var curl float = noise(vec2(seed+h*2.13, .63*t+seed))
+		var x float = p.x + (.15+.63*h)*(curl-.50) + .12*h*sin(seed+t*1.1+h*6.)
+		var q vec2 = vec2(x*2.45+seed, h*2.93-1.19*t)
+		var drift float = noise(q)
+		var veil float = 1. - smoothstep(.22, .89, abs(x)+.69*(.48-drift))
+		var v float = veil * smoothstep(.04, .33, h) * (1. - smoothstep(.43, .92, h)) * (1. - smoothstep(.75, .96, abs(p.x)))
+		if v < .004 {
+			return vec4(0)
+		}
+		var folds float = noise(q*2.16 + vec2(1.57*drift, .47*drift-t*.18))
+		var wisps float = smoothstep(.31, .78, .55*drift+.45*folds)
+		var opacity float = v * (.17 + .72*wisps) * alpha
+		var steam vec3 = mix(vec3(.57, .62, .65), vec3(.99, .983, .944), .28+.64*wisps)
+		return vec4(steam, 1.) * opacity
+
+	}
+	if k == fxCrack {
+		p := uv
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		a := atan2(uv.y, uv.x+.000001)
+		r := length(uv)
+		// Radial soil fissures under a stunned creature.
+		var p1 float = a * 10. / tau
+		var fiss float = abs(fract(p1+.26*noise(p*13.+seed))-.5) * (.35 + r)
+		var vein float = soft(42. * fiss)
+		var reach float = smoothstep(.0, .25, life) * (.46 + .49*noise(floor(vec2(p1, seed))))
+		var cutoff float = (1. - smoothstep(reach-.14, reach+.03, r)) * smoothstep(.04, .27, r)
+		var glow float = soft(13. * fiss)
+		var hue vec3 = mix(vec3(1., .51, .095), milk(), vein)
+		return vec4(hue*(.61*glow+.82*vein), .71*glow+.24*vein) * cutoff * alpha
+
+	}
+	if k == fxCoal {
+		p := uv
+		alpha := tint.a
+		life := info.y
+		seed := info.z
+		b := info.w
+		f := abs(uv)
+		// Each face has a charred center, flickering seams and hot returns at its corners.
+		var q vec2 = p + vec2(seed, life)*2.
+		var coarse float = noise(q * 2.34)
+		var grain float = noise(q*13. + coarse)
+		var flare float = noise(q*4. + vec2(0., Time*1.76))
+		var seam float = max(f.x, f.y)
+		var t float = seam + .046*(grain-.5) + .016*(flare-.5)
+		var corner float = smoothstep(.49, .87, min(f.x, f.y))
+		var rim float = soft(37. * (t - .916))
+		var chip float = soft(19. * (noise(q*4.+coarse) - .45))
+		var fuel float = .36*coarse + .31*grain + .33*flare
+		var heat float = smoothstep(.36, .77, fuel)
+		var trim float = rim * (.11 + corner*1.31 + .31*heat)
+		var live float = smoothstep(.52, .96, b)
+		var ash vec3 = mix(vec3(.126, .025, .024), vec3(.45, .063, .012), heat)
+		var ember vec3 = vec3(.84, .069, .005)*heat + vec3(.31, .23, .02)*heat*heat
+		var rgb vec3 = ash + ember*(.18+live*.72) + vec3(1., .33, .014)*chip*heat*(.26+.74*live)
+		rgb += vec3(.61, .113, .007) * soft(6.*(t-.92)) * (.33 + .54*heat)
+		rgb += vec3(1.02, .35+.29*live, .062) * trim
+		var a float = sat(.44+.29*live+.22*heat+.37*trim) * (1. - smoothstep(.966, 1., seam))
+		return vec4(rgb*a, a) * alpha
+
+	}
+	return vec4(0)
+}

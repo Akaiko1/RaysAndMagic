@@ -127,12 +127,9 @@ func (g *MMGame) telegraphTiles(m *monster.Monster3D, a *monster.TelegraphedAtta
 	case monster.TelegraphTarget:
 		add(target[0], target[1])
 	case monster.TelegraphBurst:
-		for y := -a.Range; y <= a.Range; y++ {
-			for x := -a.Range; x <= a.Range; x++ {
-				if x*x+y*y <= a.Range*a.Range {
-					add(origin[0]+x, origin[1]+y)
-				}
-			}
+		cx, cy := TileCenterFromTile(origin[0], origin[1], ts)
+		for _, t := range g.tilesWithin(cx, cy, float64(a.Range), nil) {
+			add(TileIndex(t.wx, ts), TileIndex(t.wy, ts))
 		}
 	case monster.TelegraphLane, monster.TelegraphCone:
 		for d := 1; d <= a.Range; d++ {
@@ -259,14 +256,22 @@ func (g *MMGame) tickRemoteTelegraphs(turn bool) {
 	g.tickMonsterTelegraphs(turn)
 	g.monsterFieldExposures(turn) // no party to expose; monsters in the field are hit inside
 }
+
+// telegraphFoe is the monster m's telegraph is aimed at while it can still be
+// hurt: alive, an enemy and on the announced tiles.
+func (g *MMGame) telegraphFoe(m *monster.Monster3D) *monster.Monster3D {
+	ts := g.config.GetTileSize()
+	foe := g.monsterByID(m.Telegraph.TargetID)
+	if foe == nil || !foe.IsAlive() || !m.CanAttackActor(foe) || !slices.Contains(m.Telegraph.Tiles, [2]int{TileIndex(foe.X, ts), TileIndex(foe.Y, ts)}) {
+		return nil
+	}
+	return foe
+}
+
 func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.TelegraphedAttack) {
 	s := &m.Telegraph
-	ts := float64(g.config.GetTileSize())
 	if a.Kind == monster.TelegraphShield {
-		for _, ally := range g.world.Monsters {
-			if ally.ID != s.TargetID || !g.telegraphShieldReaches(m, a, ally) {
-				continue
-			}
+		if ally := g.monsterByID(s.TargetID); ally != nil && g.telegraphShieldReaches(m, a, ally) {
 			frames, rounds := config.EffectClock(a.DurationSeconds, g.config.GetTPS())
 			ally.ApplySoak(monster.TelegraphShieldAbsorption(m.DamageMin, m.DamageMax), frames, rounds)
 			g.AddCombatMessage(uitext.Text("combat.telegraph.shield", m.Name, ally.Name, a.Name))
@@ -298,11 +303,8 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 				}
 			}
 		}
-	} else if s.TargetID != "" {
-		for _, foe := range g.world.Monsters {
-			if foe.ID != s.TargetID || !foe.IsAlive() || !m.CanAttackActor(foe) || !slices.Contains(s.Tiles, [2]int{TileIndex(foe.X, ts), TileIndex(foe.Y, ts)}) || !g.telegraphLOS(m, foe.X, foe.Y) {
-				continue
-			}
+	} else if foe := g.telegraphFoe(m); foe != nil {
+		if g.telegraphLOS(m, foe.X, foe.Y) {
 			g.combat.landMonsterOnMonster(m, foe, monsterOnMonsterHit{
 				packet:   singleMonsterDamagePacket(m.OutgoingDamage(raw), a.School.String(), 0),
 				canDodge: true, kind: damageLogHit, evades: a.Name, riders: a.Riders.Carried(),
@@ -411,22 +413,16 @@ func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
 		rate := m.OutgoingDamage(share).Normal
 		if s.TargetID == "" && m.TargetsParty() && slices.Contains(s.Tiles, [2]int{x, y}) {
 			out = append(out, environmentExposure{effect: config.EnvironmentEffect{Name: a.Name, School: a.School.String(), Damage: m.OutgoingDamageCut(share, s.Cut).Normal}, seconds: elapsed, source: m})
-		} else if s.TargetID != "" {
-			for _, foe := range g.world.Monsters {
-				ts := g.config.GetTileSize()
-				if foe.ID != s.TargetID || !foe.IsAlive() || !m.CanAttackActor(foe) || !slices.Contains(s.Tiles, [2]int{TileIndex(foe.X, ts), TileIndex(foe.Y, ts)}) {
-					continue
+		} else if foe := g.telegraphFoe(m); foe != nil {
+			fieldPulses(&s.PulseCarry, elapsed, func(step float64) { s.Carry += step * float64(rate) }, func() {
+				if damage := status.Accrue(&s.Carry, 0, 1); damage > 0 {
+					// A field pulse is a hazard over time: no dodge, no riders.
+					g.combat.landMonsterOnMonster(m, foe, monsterOnMonsterHit{
+						packet: singleMonsterDamagePacket(damagecalc.Parts{Normal: damage}, a.School.String(), 0), source: a.Name,
+						kind: damageLogHit,
+					})
 				}
-				fieldPulses(&s.PulseCarry, elapsed, func(step float64) { s.Carry += step * float64(rate) }, func() {
-					if damage := status.Accrue(&s.Carry, 0, 1); damage > 0 {
-						// A field pulse is a hazard over time: no dodge, no riders.
-						g.combat.landMonsterOnMonster(m, foe, monsterOnMonsterHit{
-							packet: singleMonsterDamagePacket(damagecalc.Parts{Normal: damage}, a.School.String(), 0), source: a.Name,
-							kind: damageLogHit,
-						})
-					}
-				})
-			}
+			})
 		}
 	}
 	return out
@@ -436,23 +432,23 @@ func (r *Renderer) collectMonsterTelegraphs() {
 	if g.world == nil {
 		return
 	}
-	alpha, density, radius := r.auraEdgeParams()
-	ts := float64(g.config.GetTileSize())
+	alpha, density := r.auraEdgeParams()
+	ts, reach := g.config.GetTileSize(), r.groundReach()
 	for i := range r.telegraphFX.warnings {
 		w := &r.telegraphFX.warnings[i]
 		if w.material != 0 {
-			r.collectWarningEdges(w, ts, float64(radius)*ts)
+			r.collectWarningEdges(w, ts, reach)
 			continue
 		}
 		m := w.actor
-		rgb := [3]int{255, 235, 90}
+		rgb := classicWarningColor
 		if !m.Telegraph.Warning.Active() {
 			rgb = [3]int{255, 90, 30}
 		}
 		for _, tile := range m.Telegraph.Tiles {
 			for _, d := range auraCardinalDirections {
 				if !fieldEdgeSkipped(d, w.mask.has(&m.Telegraph, tile[0]+d[0], tile[1]+d[1]), true) {
-					r.collectAuraEdge(tile[0], tile[1], d, ts, auraRiseFraction, density, alpha, float64(radius)*ts, rgb)
+					r.collectAuraEdge(tile[0], tile[1], d, ts, auraRiseFraction, density, alpha, reach, rgb)
 				}
 			}
 		}

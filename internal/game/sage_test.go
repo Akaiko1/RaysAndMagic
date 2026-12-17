@@ -901,12 +901,16 @@ func TestPredictionCutsACrossfireOnTheParty(t *testing.T) {
 // A champion's AoE bolt at a monster that splashes the party lands after its
 // action closed, yet is that action's attack on the party: a prediction on
 // the champion cuts the splash and is spent, and the opening it closed on
-// the champion reopens.
+// the champion reopens. A rain of stars is one action too: every star that
+// finds the party is cut, and only the first is answered.
 func TestChampionSplashIsItsAttackOnTheParty(t *testing.T) {
 	const pct = 40
-	splash := func(predict bool) (lost int, predicted, open bool) {
+	splash := func(spell string, predict bool) (lost int, predicted, open bool) {
 		cs := newTestCombatSystemWithConfig(t)
 		g := cs.game
+		ts := g.config.GetTileSize()
+		g.world = newTestWorldSized(g.config, 20, 20)
+		g.camera.X, g.camera.Y = TileCenterFromTile(8, 8, ts)
 		source := &monsterPkg.Monster3D{ID: "source", Name: "Caster", ChampionKey: "test", HitPoints: 10000, DamageMin: 100, DamageMax: 100}
 		target := &monsterPkg.Monster3D{ID: "target", Name: "Target", Bound: true, HitPoints: 10000, MaxHitPoints: 10000, X: g.camera.X + 64, Y: g.camera.Y}
 		g.world.Monsters = []*monsterPkg.Monster3D{source, target}
@@ -919,17 +923,46 @@ func TestChampionSplashIsItsAttackOnTheParty(t *testing.T) {
 			c.RareClass.Prediction = character.FoeMark{Target: source.ID, Value: pct}
 			c.RareClass.Prediction.Clock.Arm(60, g.config.GetTPS())
 		}
-		cs.spawnMonsterSpellProjectile(source, "fireball", target.X, target.Y, ProjectileOwnerMonsterAtActor)
+		cs.spawnMonsterSpellProjectile(source, spells.SpellID(spell), target.X, target.Y, ProjectileOwnerMonsterAtActor)
 		p := &g.magicProjectiles[0]
 		cs.resolveMonsterProjectileVsMonster(p, target, p.ID)
+		if starfallOf(spell) != nil {
+			if len(g.starRains) != 1 {
+				t.Fatalf("%d rains opened, want 1", len(g.starRains))
+			}
+			rain := g.starRains[0]
+			begin, end := rain.stars[0], rain.stars[len(rain.stars)-1]
+			g.camera.X, g.camera.Y = TileCenterFromTile(begin.tx, begin.ty, ts)
+			for range begin.land {
+				g.tickStarRains()
+			}
+			first := 10000 - c.HitPoints
+			if !c.RareClass.OpenTo(source.ID) {
+				t.Fatal("the first star did not reopen the champion")
+			}
+			c.RareClass.SpentOpenings = map[string]bool{source.ID: true}
+			g.camera.X, g.camera.Y = TileCenterFromTile(end.tx, end.ty, ts)
+			for range end.land - begin.land {
+				g.tickStarRains()
+			}
+			if second := 10000 - c.HitPoints - first; second != first {
+				t.Fatalf("the second star took %d, the first %d", second, first)
+			}
+			if c.RareClass.OpenTo(source.ID) {
+				t.Fatal("the second star answered the same action again")
+			}
+			c.RareClass.SpentOpenings = nil
+		}
 		return 10000 - c.HitPoints, c.RareClass.Prediction.On(source.ID), c.RareClass.OpenTo(source.ID)
 	}
-	full, _, open := splash(false)
-	if full <= 0 || !open {
-		t.Fatalf("the splash took %d HP, reopened %v: not an attack on the party", full, open)
-	}
-	if cut, standing, _ := splash(true); standing || cut >= full {
-		t.Fatalf("under a prediction the splash took %d (full %d), prediction standing %v", cut, full, standing)
+	for _, spell := range []string{"fireball", "starburst"} {
+		full, _, open := splash(spell, false)
+		if full <= 0 || !open {
+			t.Fatalf("%s took %d HP, reopened %v: not an attack on the party", spell, full, open)
+		}
+		if cut, standing, _ := splash(spell, true); standing || cut >= full {
+			t.Fatalf("under a prediction %s took %d (full %d), prediction standing %v", spell, cut, full, standing)
+		}
 	}
 }
 

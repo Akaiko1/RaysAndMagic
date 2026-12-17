@@ -55,7 +55,7 @@ func TestTransferStrikeDisplacement(t *testing.T) {
 				g.party.Members[0].Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("solstice_transfer_blade")
 				g.party.Members[0].BuffBonuses.Accuracy = 300 // The proc must stay fixed.
 				if obstacle == "wall" || obstacle == "water" || obstacle == "flight" {
-					g.collisionSystem = collision.NewCollisionSystem(&transferObstacleTiles{testTileChecker{100, 100}, obstacle != "wall"}, 64)
+					g.collisionSystem = collision.NewCollisionSystem(&transferObstacleTiles{testTileChecker{width: 100, height: 100}, obstacle != "wall"}, 64)
 					m.Flying = obstacle == "flight"
 				}
 				entity := collision.NewEntity(m.ID, m.X, m.Y, 24, 24, collision.CollisionTypeMonster, false)

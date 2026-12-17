@@ -148,23 +148,11 @@ func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, victims []*monst
 	for i := range v.front {
 		u := float64(i)/float64(n) - .5
 		a := mathutil.ArcAngle(start, arc, i, n)
-		ray := loreRay{x: math.Cos(a) * v.length, y: math.Sin(a) * v.length, end: 1}
+		ray := loreRay{x: math.Cos(a) * v.length, y: math.Sin(a) * v.length}
 		if d.Kind == config.TechniqueLane {
 			ray.ox, ray.oy = -dy*d.Damage.WidthTiles*u, dx*d.Damage.WidthTiles*u
 		}
-		clear := func(f float64) bool { return g.attackLineClear(x, y, x+(ray.ox+ray.x*f)*ts, y+(ray.oy+ray.y*f)*ts) }
-		if !clear(1) {
-			lo, hi := 0., 1.
-			for range 7 {
-				mid := (lo + hi) * .5
-				if clear(mid) {
-					lo = mid
-				} else {
-					hi = mid
-				}
-			}
-			ray.end = lo
-		}
+		ray.end = clearShare(func(f float64) bool { return g.attackLineClear(x, y, x+(ray.ox+ray.x*f)*ts, y+(ray.oy+ray.y*f)*ts) })
 		v.front[i] = ray
 	}
 	g.spellWorldVisuals = append(g.spellWorldVisuals, v)

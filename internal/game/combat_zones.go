@@ -19,6 +19,7 @@ import (
 // PersistentDamageZone is one fixed-position field cast, shared by radial zones
 // such as Hot Steam and wall-cell zones such as Firewall.
 type PersistentDamageZone struct {
+	visualStart    int64 // transient flame and steam onset, independent of damage ticks
 	SpellID        string
 	FieldID        uint64  // logical cast; all cells of one wall share it
 	MapKey         string  // map the zone was cast on - it never follows the party
@@ -93,6 +94,7 @@ func (cs *CombatSystem) castPersistentDamageZone(spellID spells.SpellID, def spe
 	// Every tick repeats the cast's hit; its damage class decides the crit.
 	tickParts, _ := cs.spellHit(def, caster)
 	newZone := PersistentDamageZone{
+		visualStart:    cs.game.frameCount,
 		SpellID:        string(spellID),
 		FieldID:        cs.game.allocatePersistentDamageZoneFieldID(),
 		MapKey:         currentMapKey(),

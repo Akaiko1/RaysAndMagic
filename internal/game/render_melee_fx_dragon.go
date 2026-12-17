@@ -520,7 +520,7 @@ func (r *Renderer) drawMeleeFxDragonRoar(screen *ebiten.Image, s SlashEffect, cx
 // Verdant Eye is an eye-shaped green flash, with open luminous arcs and a
 // brief central flare in both side-on and camera-axis projections.
 func (r *Renderer) drawWeaponProjectileFxDragonEye(screen *ebiten.Image, cx, cy, size, dirX, dirY, alpha float64, id int) {
-	r.drawSpellMaterialFade(screen, cx, cy, size*1.25, 0, 0, [3]int{112, 226, 118}, 1, id, spellEye, alpha)
+	r.drawSpellMaterialFade(screen, cx, cy, size*1.25, 0, 0, [3]int{112, 226, 118}, id, spellEye, alpha)
 }
 
 func (r *Renderer) drawWeaponProjectileFxDragonEyeHeadOn(screen *ebiten.Image, cx, cy, size, alpha float64, id int) {

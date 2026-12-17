@@ -10,6 +10,7 @@ import (
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/threading"
 	"ugataima/internal/threading/entities"
+	"ugataima/internal/world"
 )
 
 func TestArrowImpactStorageAndContinuation(t *testing.T) {
@@ -128,7 +129,8 @@ func TestCrossfireSplashIndependentOfLethality(t *testing.T) {
 // on that spot takes it, and a blast goes off there. A target that steps off
 // the line lets the shot fly on along its line, never rising, until it meets
 // the floor; one that runs on along the line is chased level at its body's
-// height and caught. A live target that stays is the control.
+// height and caught. A shot that ends without a body bursts where it was drawn,
+// on the floor or on the wall. A live target that stays is the control.
 func TestAimedShotHitsOrLands(t *testing.T) {
 	for _, tb := range []bool{false, true} {
 		for _, tc := range []struct {
@@ -136,6 +138,8 @@ func TestAimedShotHitsOrLands(t *testing.T) {
 			spell, bolt, dies bool
 			aimPartner        bool
 			moves             bool
+			wall              bool // a wall stands on the line, past the spot
+			control           bool // a control the target is immune to
 			flees             bool // runs straight away along the line
 			partner           bool
 			targetHit         bool
@@ -146,6 +150,9 @@ func TestAimedShotHitsOrLands(t *testing.T) {
 			{name: "arrow_dead", dies: true},
 			{name: "arrow_dead_partner_on_spot", dies: true, partner: true, partnerHit: true},
 			{name: "arrow_moved", moves: true},
+			{name: "bolt_moved", spell: true, bolt: true, moves: true},
+			{name: "bolt_moved_to_a_wall", spell: true, bolt: true, moves: true, wall: true},
+			{name: "control_without_effect", spell: true, control: true},
 			{name: "slow_arrow_chases_a_fleeing_target", flees: true, targetHit: true},
 			{name: "arrow_aimed_at_stacked_partner", partner: true, aimPartner: true, partnerHit: true},
 			{name: "bolt_aimed_at_stacked_partner", spell: true, bolt: true, partner: true, aimPartner: true, partnerHit: true},
@@ -178,6 +185,9 @@ func TestAimedShotHitsOrLands(t *testing.T) {
 					g.combat.partyAimTarget = partner
 				}
 				g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+				if tc.wall {
+					g.world.Tiles[TileIndex(spotY, ts)][TileIndex(spotX+ts, ts)] = world.TileWall
+				}
 				hero := g.party.Members[0]
 				g.selectedChar = 0
 				hero.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("hunting_bow")
@@ -194,6 +204,9 @@ func TestAimedShotHitsOrLands(t *testing.T) {
 					spell, aoe := "fireball", 2.0
 					if tc.bolt {
 						spell, aoe = "firebolt", 0
+					}
+					if tc.control {
+						spell, aoe = "bind_undead", 0
 					}
 					shot := MagicProjectile{ID: g.GenerateProjectileID(spell), X: launch.x, Y: launch.y, VelX: ts / 8,
 						Damage: 30, LifeTime: 200, Active: true, SpellType: spell, Owner: ProjectileOwnerPlayer, Attacker: hero, AoeTiles: aoe, Launch: launch}
@@ -253,6 +266,10 @@ func TestAimedShotHitsOrLands(t *testing.T) {
 					if math.Abs(chaseDrop[0]-aimDrop) > 1e-6 || math.Abs(chaseDrop[1]-aimDrop) > 1e-6 {
 						t.Fatalf("the chasing shot left the body's height: drop %.3f..%.3f tiles, aimed %.3f", chaseDrop[0]/ts, chaseDrop[1]/ts, aimDrop/ts)
 					}
+				case tc.wall:
+					if farthest <= aimDistance || farthest > aimDistance+ts/2 {
+						t.Fatalf("the shot flew %.2f tiles, want the wall past its spot at %.2f", farthest/ts, aimDistance/ts)
+					}
 				case tc.moves:
 					floor := launch.floorDistance
 					if floor <= aimDistance+ts || math.Abs(farthest-floor) > ts/2 || hurt(target) {
@@ -271,6 +288,16 @@ func TestAimedShotHitsOrLands(t *testing.T) {
 					}
 				case hurt(target) != tc.targetHit:
 					t.Fatalf("target hit=%v, want %v", hurt(target), tc.targetHit)
+				}
+				if tc.spell && len(g.spellHitEffects) == 0 {
+					t.Fatal("the shot ended without a contact")
+				}
+				if tc.spell && tc.moves {
+					at := launch.eyeDrop(g, launch.x+launch.dx*farthest, launch.y+launch.dy*farthest)
+					const depth = 100.
+					if drop := g.spellHitEffects[0].Anchor.centerOffset(g, depth, 0) * depth / g.viewFocal(); drop < aimDrop-1e-6 || math.Abs(drop-at) > .1*ts {
+						t.Fatalf("the shot burst %.2f tiles below the eye, it was drawn at %.2f", drop/ts, at/ts)
+					}
 				}
 				if hurt(behind) {
 					t.Fatal("the shot hit the monster behind its target's spot")

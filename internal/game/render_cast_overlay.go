@@ -11,8 +11,7 @@ import (
 // Style by these names (cast_styles.kageinc), and TestShaderConstantsMatchGo
 // keeps the values equal.
 const (
-	castStyleDarkness = iota
-	castStyleTownPortal
+	castStyleTownPortal = iota
 	castStyleFireAura
 	castStyleHaste
 	castStyleShield
@@ -22,11 +21,14 @@ const (
 	castStyleRegeneration
 	castStylePurify
 	castStyleProtectionFromMagic
-	castStyleDispelMagic
 	castStyleCelestialArmor
 	castStyleVampiricWeapon
 	castStylePainReflection
 )
+
+// castNoMaterial is the style of an overlay drawn in magic materials
+// (drawCombatOverlay), not by cast_overlay.kage.
+const castNoMaterial = -1
 
 // Cast overlay passes: around a weapon model the back half draws before it and
 // the front half after it; every other overlay is one unsplit pass.
@@ -39,15 +41,47 @@ const (
 // Shared dispatch for validation and rendering. Presentation only: no spell
 // IDs or gameplay behavior.
 type castOverlayStyle struct {
-	material   int  // Style branch in cast_overlay.kage, a castStyle* id
-	object     int  // camera-local mesh drawn with the pass, castNoObject for none
-	passInside bool // the pass is painted inside the object's depth, between its back and front
-	weapon     bool // back and front flame passes wrap the cast_overlay_weapon model
-	partyCards bool // drawn on each living hero's card instead of the view
+	seconds     float64  // Time in the autocast queue, 0 for castOverlaySeconds.
+	tailSeconds float64  // Visual playback after release, independent of the autocast queue.
+	material    int      // Style branch in cast_overlay.kage, a castStyle* id or castNoMaterial
+	object      int      // camera-local mesh drawn with the pass, castNoObject for none
+	passInside  bool     // the pass is painted inside the object's depth, between its back and front
+	weapon      bool     // back and front flame passes wrap the cast_overlay_weapon model
+	partyCards  bool     // drawn on each living hero's card instead of the view
+	wave        castWave // the front it sends over the ground
+	contact     int      // what each victim shows, 0 for none (render_magic_contact.go)
 }
 
+// castOverlaySeconds is the usual castOverlayStyle.seconds.
+const castOverlaySeconds = 1.2
+
+// castWave is a ring of material running out over the ground from where the
+// party cast, in step with the overlay's clock. The zero value sends none.
+type castWave struct {
+	ink            magicInk
+	color          int
+	rings          int
+	delay, travel  float64 // seconds before the front leaves and until it arrives
+	fade, fadeEdge float64 // seconds the ring shows, and the share spent on each end
+	reach          float64 // of the authored radius, so the painted crest ends on it
+	alpha, jag     float64
+}
+
+// castWaveStagger is the delay of each further ring, in seconds.
+const castWaveStagger = .23
+
 var castOverlayStyles = map[string]castOverlayStyle{
-	"darkness":              {material: castStyleDarkness},
+	"turn_light": {material: castNoMaterial, tailSeconds: 1.72, wave: castWave{ink: fxShock, color: magicGold, rings: 2,
+		delay: .05, travel: 1.07, fade: 1.07, fadeEdge: .2, reach: 1.27, alpha: .7, jag: .61}},
+	"mind_wave": {material: castNoMaterial, wave: castWave{ink: fxWave, color: 0x9955fc, rings: 1,
+		delay: .06, travel: .98, fade: 1.18, fadeEdge: .17, reach: 1 / .78, alpha: .81}},
+	"fear_wave": {material: castNoMaterial, wave: castWave{ink: fxShock, color: 0x9528ff, rings: 2,
+		delay: .05, travel: 1.07, fade: 1.07, fadeEdge: .2, reach: 1.27, alpha: .7, jag: .61}},
+	"darkness": {material: castNoMaterial, tailSeconds: 1.92, wave: castWave{ink: fxShock, color: 0x751aca, rings: 1,
+		delay: .49, travel: 1.34, fade: 1.34, fadeEdge: .23, reach: 1.36, alpha: .86, jag: .23}},
+	"inferno":               {material: castNoMaterial, tailSeconds: 2.27, contact: contactInferno},
+	"shrapmetal":            {material: castNoMaterial, seconds: .79},
+	"alien_contact":         {material: castNoMaterial, seconds: 1.17},
 	"town_portal":           {material: castStyleTownPortal},
 	"fire_aura":             {material: castStyleFireAura, weapon: true},
 	"haste":                 {material: castStyleHaste, object: castHourglass},
@@ -58,7 +92,7 @@ var castOverlayStyles = map[string]castOverlayStyle{
 	"regeneration":          {material: castStyleRegeneration, partyCards: true},
 	"purify":                {material: castStylePurify},
 	"protection_from_magic": {material: castStyleProtectionFromMagic},
-	"dispel_magic":          {material: castStyleDispelMagic},
+	"dispel_magic":          {material: castNoMaterial},
 	"celestial_armor":       {material: castStyleCelestialArmor, object: castCuirass},
 	"vampiric_weapon":       {material: castStyleVampiricWeapon, weapon: true},
 	"pain_reflection":       {material: castStylePainReflection},
@@ -83,6 +117,9 @@ func (a buffFxAnim) objectPhase() (phase, alpha float64) {
 
 func (r *Renderer) drawCastOverlay(dst *ebiten.Image, a buffFxAnim) {
 	style := castOverlayStyles[a.overlay]
+	if r.drawCombatOverlay(dst, a) {
+		return
+	}
 	if style.weapon {
 		r.drawCastOverlayPass(dst, a, castPassBack)
 		r.drawEnchantedSword(dst, a)

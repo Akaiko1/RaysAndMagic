@@ -13,9 +13,11 @@ func (r *Renderer) collectBossFireTrapBorders(sprites []UnifiedSpriteRenderData)
 	ts := float64(r.game.config.GetTileSize())
 	maxDepth := trapFlameFadeTiles * ts
 	for _, t := range r.game.bossFireTraps {
-		for _, d := range auraCardinalDirections {
+		for _, edge := range tileEdges(t.TX, t.TY) {
+			x0, y0, x1, y1 := edge.points(ts)
 			for i := 0; i < trapFlamePerEdge; i++ {
-				wx, wy := tileEdgeSamplePoint(t.TX, t.TY, d, ts, i, trapFlamePerEdge)
+				f := (float64(i) + .5) / trapFlamePerEdge // clear of the corners
+				wx, wy := x0+f*(x1-x0), y0+f*(y1-y0)
 				sx, depth, ok := r.game.renderHelper.projectToScreenXF(wx, wy)
 				if !ok || depth < auraMinDepth || depth > maxDepth {
 					continue

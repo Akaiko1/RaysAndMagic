@@ -8,7 +8,8 @@ import (
 // spell_body.kage and spell_bolt.kage branch on these kinds by name through
 // spell_kinds.kageinc, which TestShaderConstantsMatchGo keeps equal to these.
 const (
-	spellFireball = iota
+	spellNone = iota // a name with no material
+	spellFireball
 	spellLightning
 	spellHarm
 	spellPsyshock
@@ -35,46 +36,24 @@ const (
 	spellPrismaticRay
 )
 
-type spellProjection struct {
-	dx, dy, head, axial float64
-	axis                [3]float64
-}
-
-func (r *Renderer) drawSpellMaterialFade(dst *ebiten.Image, x, y, size, dx, dy float64, rgb [3]int, crit float64, seed, kind int, alpha float64) {
-	projection := spellProjection{dx: dx, dy: dy, axial: 1, axis: [3]float64{dx, dy, 0}}
-	if math.Hypot(dx, dy) < .01 {
-		projection.dx, projection.dy, projection.head, projection.axis = 1, 0, 1, [3]float64{0, 0, 1}
-	}
-	r.drawSpellMaterialProjected(dst, x, y, size, rgb, crit, seed, kind, alpha, projection)
-}
-
-func (r *Renderer) drawSpellMaterialProjected(dst *ebiten.Image, x, y, size float64, rgb [3]int, crit float64, seed, kind int, alpha float64, projection spellProjection) {
-	if alpha <= 0 || size <= 0 || crit <= 0 {
+// drawSpellMaterialFade draws a burst of spell material facing the camera. The
+// directional solids turn to point along (dx, dy), or at the eye without one.
+func (r *Renderer) drawSpellMaterialFade(dst *ebiten.Image, x, y, size, dx, dy float64, rgb [3]int, seed, kind int, alpha float64) {
+	if alpha <= 0 || size <= 0 {
 		return
 	}
-	if isFacetedBolt(kind) || kind == spellHarm || kind == spellFlyingFist {
-		r.drawLitVolume(dst, x, y, size*math.Sqrt(crit), projection.axis, rgb, alpha, kind)
+	if isFacetedBolt(kind) || kind == spellHarm {
+		axis := [3]float64{dx, dy, 0}
+		if math.Hypot(dx, dy) < .01 {
+			axis = [3]float64{0, 0, 1}
+		}
+		r.drawLitVolume(dst, x, y, size, axis, rgb, alpha, kind)
 		return
 	}
-	dx, dy, head := projection.dx, projection.dy, projection.head
-	size *= math.Sqrt(crit)
-	left, right, top, bottom := -3.3, 1.7, -1.7, 1.7
-	if kind == spellLight {
-		left = -7
-	}
-	if kind == spellLash {
-		right = 2.8
-	}
-	left += (-1.7 - left) * head
-	phase := r.game.worldSeconds()
-	axial := 1.0
-	if directionalSpellKind(kind) {
-		axial = projection.axial
-	}
-	for i, p := range [4][2]float64{{left, top}, {right, top}, {left, bottom}, {right, bottom}} {
-		v := weaponMaterialVertex(x+(p[0]*axial*dx-p[1]*dy)*size, y+(p[0]*axial*dy+p[1]*dx)*size, p[0], p[1], rgb, alpha)
-		v.Custom0, v.Custom1 = float32(phase), float32(uint(seed)%997)*.031
-		v.Custom2, v.Custom3 = float32(head), float32(kind)+.25
+	const reach = 1.7 // body radii the material fills
+	for i, p := range [4][2]float64{{-reach, -reach}, {reach, -reach}, {-reach, reach}, {reach, reach}} {
+		v := weaponMaterialVertex(x+p[0]*size, y+p[1]*size, p[0], p[1], rgb, alpha)
+		v.Custom0, v.Custom1, v.Custom2 = float32(r.game.worldSeconds()), float32(uint(seed)%997)*.031, float32(kind)+.25
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver

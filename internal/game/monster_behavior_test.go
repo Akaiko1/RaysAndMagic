@@ -965,6 +965,25 @@ func TestCrossfire_MonsterProjectileVsMonster(t *testing.T) {
 		t.Errorf("a slain card ally must give no XP or loot (xp %d -> %d, bags %d -> %d)", xpCard, game.party.Members[0].Experience, bagsCard, len(game.groundContainers))
 	}
 
+	// A bolt keeps the side it was fired from: binding its shooter in flight
+	// does not turn it from its foe to the shooter's former friends.
+	turned := monster.NewMonster3DFromConfig(float64(16)*ts+ts/2, float64(10)*ts+ts/2, "lich", cfg)
+	friend := monster.NewMonster3DFromConfig(ally.X, ally.Y, "goblin", cfg)
+	ally.HitPoints, ally.MaxHitPoints, friend.PerfectDodge = 500, 500, 0
+	game.world.Monsters = []*monster.Monster3D{turned, friend, ally}
+	game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
+	if !game.combat.spawnMonsterRangedAttackAtMonster(turned, ally, ProjectileOwnerMonsterAtActor) {
+		t.Fatal("the lich should fire at a card ally")
+	}
+	game.combat.applyBindUndead(turned, 300, "Bind Undead")
+	inFlight := &game.magicProjectiles[len(game.magicProjectiles)-1]
+	inFlight.X, inFlight.Y = ally.X, ally.Y
+	game.collisionSystem.UpdateEntity(inFlight.ID, ally.X, ally.Y)
+	game.combat.CheckProjectileMonsterCollisions()
+	if ally.HitPoints == 500 || friend.HitPoints != friend.MaxHitPoints {
+		t.Errorf("the bolt of a shooter bound in flight: foe hit=%v, former friend hit=%v", ally.HitPoints < 500, friend.HitPoints < friend.MaxHitPoints)
+	}
+
 	// A bound undead's bolt that slays an enemy DOES reward the party.
 	enemy := monster.NewMonster3DFromConfig(float64(20)*ts+ts/2, float64(10)*ts+ts/2, "goblin", cfg)
 	enemy.HitPoints = 1
@@ -976,6 +995,15 @@ func TestCrossfire_MonsterProjectileVsMonster(t *testing.T) {
 		t.Fatalf("lich should have spawned a bolt")
 	}
 	mbolt := &game.magicProjectiles[len(game.magicProjectiles)-1]
+	// Freed while the bolt still leaves its body, the lich does not hit itself.
+	lich.Bound, lich.PerfectDodge = false, 0
+	hp := lich.HitPoints
+	mbolt.X, mbolt.Y = lich.X, lich.Y
+	game.collisionSystem.UpdateEntity(mbolt.ID, lich.X, lich.Y)
+	game.combat.CheckProjectileMonsterCollisions()
+	if lich.HitPoints != hp || !mbolt.Active {
+		t.Fatalf("a freed shooter took its own bolt: HP %d -> %d, in flight %t", hp, lich.HitPoints, mbolt.Active)
+	}
 	xp1 := game.party.Members[0].Experience
 	game.combat.resolveMonsterProjectileVsMonster(mbolt, enemy, mbolt.ID)
 	if enemy.IsAlive() {

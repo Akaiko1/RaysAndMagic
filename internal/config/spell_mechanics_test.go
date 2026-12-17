@@ -21,8 +21,8 @@ func TestLoadConfigRejectsInvalidAutocastInterval(t *testing.T) {
 	}
 }
 
-func TestLoadSpellConfigRejectsRetiredDurationFields(t *testing.T) {
-	for _, field := range []string{"duration: 0", "duration: 180", "mechanic:\n      duration_by_mastery: [6, 9, 12, 15]"} {
+func TestLoadSpellConfigRejectsRetiredFields(t *testing.T) {
+	for _, field := range []string{"is_utility: true", "is_projectile: true", "starburst_fx: true", "duration: 0", "duration: 180", "mechanic:\n      duration_by_mastery: [6, 9, 12, 15]"} {
 		t.Run(field, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "spells.yaml")
 			source := "spells:\n  test:\n    cooldown_seconds: 1\n    " + field + "\n"
@@ -30,7 +30,7 @@ func TestLoadSpellConfigRejectsRetiredDurationFields(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := LoadSpellConfig(path); err == nil || !strings.Contains(err.Error(), "not found") {
-				t.Fatalf("retired duration field must fail strict decoding: %v", err)
+				t.Fatalf("retired spell field must fail strict decoding: %v", err)
 			}
 		})
 	}
@@ -56,15 +56,20 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 		"nova with a splash":           "takes no aoe_radius_tiles",
 		"zone with a jump":             "takes no jump_tiles",
 		"zone that deals no damage":    "takes no deals_no_damage",
-		"map-wide bolt":                "takes no is_projectile",
+		"map-wide bolt":                "takes no projectile delivery",
 		"map-wide control":             "takes no mechanic",
 		"zone that summons":            "takes no summon_monster",
 		"nova that heals":              "takes no heal_amount",
 		"zone that blesses":            "takes no timed utility buff",
 		"nova that raises the dead":    "takes no revive_hp_pct",
 		"damage on a control mechanic": "deals no damage",
-		"projectile control mechanic":  "is_projectile is set exactly",
+		"projectile control mechanic":  "is_special must be false exactly",
 		"damage nothing delivers":      "need a delivery",
+		"star rain with a rider":       "starfall excludes",
+		"star rain without an area":    "starfall needs a projectile",
+		"mortar without a blast":       "mortar_range_tiles needs aoe_radius_tiles",
+		"control without a bolt":       "is_special excludes bind_undead and pacify",
+		"two controls":                 "bind_undead excludes pacify",
 		"NaN stun radius":              "stun_radius_tiles must be a finite number",
 		"infinite jump":                "jump_tiles must be a finite number",
 	}
@@ -72,6 +77,21 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 		name, spell string
 		edit        func(*SpellDefinitionConfig)
 	}{
+		{"bolt marked special", "firebolt", func(d *SpellDefinitionConfig) { d.IsSpecial = true }},
+		{"healing with no delivery", "heal", func(d *SpellDefinitionConfig) { d.IsSpecial = false }},
+		{"star rain without an area", "starburst", func(d *SpellDefinitionConfig) { d.AoeRadiusTiles = 0 }},
+		{"mortar without a blast", "stone_blossom", func(d *SpellDefinitionConfig) { d.AoeRadiusTiles = 0 }},
+		{"control without a bolt", "heal", func(d *SpellDefinitionConfig) { d.Pacify, d.PacifyDurationSeconds = true, 6 }},
+		{"two controls", "charm", func(d *SpellDefinitionConfig) { d.BindUndead, d.BindDurationSeconds = true, 6 }},
+		{"star rain that strikes unseen", "starburst", func(d *SpellDefinitionConfig) { d.Starfall.FirstLandSeconds = .05 }},
+		{"star rain that ends before it starts", "starburst", func(d *SpellDefinitionConfig) { d.Starfall.LastLandSeconds = d.Starfall.FirstLandSeconds / 2 }},
+		{"star rain with a rider", "starburst", func(d *SpellDefinitionConfig) { d.StunChance, d.StunDurationSeconds = .5, 3 }},
+		{"bolt without physics", "firebolt", func(d *SpellDefinitionConfig) { d.Physics = nil }},
+		{"bolt without graphics", "firebolt", func(d *SpellDefinitionConfig) { d.Graphics = nil }},
+		{"bolt without style", "firebolt", func(d *SpellDefinitionConfig) { d.Graphics.ProjectileFx = "" }},
+		{"bolt with zero range", "firebolt", func(d *SpellDefinitionConfig) { d.Physics.RangeTiles = 0 }},
+		{"bolt with invalid speed", "firebolt", func(d *SpellDefinitionConfig) { d.Physics.SpeedTiles = math.Inf(1) }},
+		{"bolt without a body", "firebolt", func(d *SpellDefinitionConfig) { d.Graphics.BodyTiles = 0 }},
 		{"missing personal buff category", "fire_aura", func(d *SpellDefinitionConfig) { d.Category, d.CooldownSeconds = "", 2 }},
 		{"missing party buff category", "shield", func(d *SpellDefinitionConfig) { d.Category, d.CooldownSeconds = "", 2 }},
 		{"personal combat buff without recovery", "fire_aura", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 0 }},
@@ -79,7 +99,7 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 		{"party timed buff recovery", "shield", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 2 }},
 		{"party combat buff without recovery", "preservation", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 0 }},
 		{"technique combat buff without recovery", "haste", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 0 }},
-		{"buff without utility semantics", "fate", func(d *SpellDefinitionConfig) { d.IsUtility = false }},
+		{"buff without utility semantics", "fate", func(d *SpellDefinitionConfig) { d.IsSpecial = false }},
 		{"instant utility needs recovery", "body_purify", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 0 }},
 		{"beacon charges are not buffs", "vvoid_beacon", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 0 }},
 		{"offensive duration is not a buff", "slow", func(d *SpellDefinitionConfig) { d.CooldownSeconds = 0 }},
@@ -114,10 +134,10 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 		{"missing fragment hit cap", "shrapmetal", func(d *SpellDefinitionConfig) { d.Mechanic.MaxHitsPerTarget = 0 }},
 		{"negative fragment hit cap", "shrapmetal", func(d *SpellDefinitionConfig) { d.Mechanic.MaxHitsPerTarget = -1 }},
 		{"missing execution chance", "destroy_undead", func(d *SpellDefinitionConfig) { d.Mechanic.InstantKillChance = 0 }},
-		{"non-projectile acid", "acid_burst", func(d *SpellDefinitionConfig) { d.IsProjectile = false }},
-		{"non-projectile fist", "flying_fist", func(d *SpellDefinitionConfig) { d.IsProjectile = false }},
+		{"non-projectile acid", "acid_burst", func(d *SpellDefinitionConfig) { d.IsSpecial = true }},
+		{"non-projectile fist", "flying_fist", func(d *SpellDefinitionConfig) { d.IsSpecial = true }},
 		{"missing silence immunity", "feeblemind", func(d *SpellDefinitionConfig) { d.Mechanic.ReapplyImmunitySeconds = 0 }},
-		{"non-projectile fragments", "shrapmetal", func(d *SpellDefinitionConfig) { d.IsProjectile = false }},
+		{"non-projectile fragments", "shrapmetal", func(d *SpellDefinitionConfig) { d.IsSpecial = true }},
 		{"ignored fragments", "slow", func(d *SpellDefinitionConfig) { d.Mechanic.ProjectilesByMastery = []int{1, 2, 3, 4} }},
 		{"ignored hit cap", "slow", func(d *SpellDefinitionConfig) { d.Mechanic.MaxHitsPerTarget = 3 }},
 		{"nonfinite radius", "feeblemind", func(d *SpellDefinitionConfig) { d.Mechanic.RadiusTiles = math.Inf(1) }},
@@ -151,7 +171,7 @@ func TestAdvancedSpellAuthoring(t *testing.T) {
 		{"zone that blesses", "hot_steam", func(d *SpellDefinitionConfig) { d.StatBonus = 5 }},
 		{"nova that raises the dead", "earthquake", func(d *SpellDefinitionConfig) { d.ReviveHpPct = 50 }},
 		{"damage on a control mechanic", "slow", func(d *SpellDefinitionConfig) { d.DamageBase = 20 }},
-		{"projectile control mechanic", "slow", func(d *SpellDefinitionConfig) { d.IsProjectile = true }},
+		{"projectile control mechanic", "slow", func(d *SpellDefinitionConfig) { d.IsSpecial = false }},
 		{"damage nothing delivers", "bless", func(d *SpellDefinitionConfig) { d.DamageBase = 20 }},
 		{"NaN stun radius", "inferno", func(d *SpellDefinitionConfig) { d.StunRadiusTiles = math.NaN() }},
 		{"infinite jump", "jump", func(d *SpellDefinitionConfig) { d.JumpTiles = math.Inf(1) }},

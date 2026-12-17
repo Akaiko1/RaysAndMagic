@@ -9,6 +9,7 @@ const (
 	firePlumeTongues = 0
 	firePlumeBlaze = 1
 	firePlumeBurning = 2
+	fireNoisePeriod = 8
 )
 
 // What a burning look takes from its seed and the time, set once per draw
@@ -17,27 +18,31 @@ const (
 // phase; BurnShape[8+i] coal i's centre and glow.
 var BurnShape [10]vec4
 
-// The plume's noise repeats every 8 units on the shared noise texels.
+// The plume's noise on the shared noise texels.
 func fireNoise(p vec2) vec2 {
-	return veilNoise(p/8.0 + vec2(.5)/imageSrc0Size())
+	return veilNoise(p/float(fireNoisePeriod) + vec2(.5)/imageSrc0Size())
 }
 
-// blaze is Firewall's fire, in the material of Preservation's light: a
+// blaze is the fire of Monster Lore's flames, in the material of Preservation's light: a
 // translucent body with a bright core. Tongues come from a rising noise field
 // inside a wide soft envelope, so neighbouring columns merge into one fire with
 // living gaps between tongues and no rounded or ruled bottom.
-// p.x runs -1..1 across the column, p.y 0 (floor) to 1.
-func blaze(p vec2, t, seed, alphaIn float) vec4 {
+// p.x runs -1..1 across the column, p.y 0 (floor) to 1. reach is the column's
+// current height (drawFirePlume, which also ends the quad where no tongue gets).
+func blaze(p vec2, t, seed, reach, alphaIn float) vec4 {
 	y := p.y
 	sway := fireNoise(vec2(p.x*1.1+seed, y*1.8-t*0.9)).x
 	x := p.x + (sway-0.5)*(0.12+0.50*y)
-	reach := 0.42 + 0.50*fireNoise(vec2(seed*0.7, t*0.35)).y
 	rise := y / reach
+	sides := 1.0 - smoothstep(0.55, 1.0, abs(x))
+	// The strongest noise stays under the haze's onset here.
+	if sides+0.15 < 0.90*rise {
+		return vec4(0)
+	}
 	// Vertically stretched noise makes tongues; the threshold climbs with
 	// height, so only strong tongues reach high and their tips sharpen.
 	f1 := fireNoise(vec2(x*3.0+seed, y*1.6-t*2.4)).y
 	f2 := fireNoise(vec2(x*6.0-seed, y*3.2-t*4.0)).x
-	sides := 1.0 - smoothstep(0.55, 1.0, abs(x))
 	density := (f1*0.70+f2*0.30)*sides + (1.0-rise)*0.55 - rise*0.35
 	// The bed fades in unevenly, so the fire has no ruled bottom edge.
 	ground := smoothstep(0.0, 0.05+0.07*f2, y)
@@ -106,7 +111,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	p -= imageSrc0Origin()
 	t, seed, look := custom.x, custom.y, floor(custom.z+.5)
 	if look == firePlumeBlaze {
-		return blaze(p, t, seed, color.a)
+		return blaze(p, t, seed, custom.w, color.a)
 	}
 	if look == firePlumeBurning {
 		return burningActor(p,t,seed,color.a)

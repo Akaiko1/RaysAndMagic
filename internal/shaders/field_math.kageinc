@@ -1,13 +1,11 @@
 // Clock, profiles and periodic helpers shared by ground fields and telegraphs.
 var Clock float
 
-const tau = 6.28318530718
+//include basics.kageinc
 
-func soft(x float) float { return exp(-x * x) }
 func strip(x, r, aa float) float {
 	return 1. - smoothstep(max(0., r-aa), r+aa, abs(x))
 }
 func knot(x float) float     { return abs(fract(x+.5) - .5) }
 func periodic(x float) float { return .5 + .5*cos(x) }
-func bell(x float) float     { return sin(x * 3.14159265) }
 func pulse(x float) float    { return max(0., bell(x)) }

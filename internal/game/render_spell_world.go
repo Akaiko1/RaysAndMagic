@@ -17,6 +17,7 @@ import (
 // captured by the spell, then use the scene's ordinary painter and pause clock.
 type spellWorldVisual struct {
 	kind             string
+	tint             int
 	world            *world.World3D
 	target           *monster.Monster3D
 	tx, ty           int
@@ -30,6 +31,7 @@ type spellWorldVisual struct {
 }
 
 const spellWorldVisualSeconds = 2.8
+const actorSpellControl = -2
 
 // worldSolarFlare is the Solar Flare's world flourish kind.
 const worldSolarFlare = "solar_flare"
@@ -56,6 +58,8 @@ const (
 // The registry owns both validation and actor-relative placement.
 var spellWorldStyles = map[string]struct {
 	mechanic       string
+	tile           bool // drawn in place on the ground at its captured tile, not on an actor
+	accept         func(*config.SpellDefinitionConfig) bool
 	technique      string
 	surface        int // world material for a ground front
 	material       int
@@ -68,14 +72,20 @@ var spellWorldStyles = map[string]struct {
 	// across its length.
 	front float64
 }{
-	"glacier":        {mechanic: string(config.MechanicFrozenGround), material: actorSpellNone},
-	"sun_pyre":       {mechanic: string(config.MechanicDestroyUndead), material: actorSpellNone, outlivesTarget: true},
+	"shackle":        {material: actorSpellControl, seconds: 1.76},
+	"charm_bloom":    {material: actorSpellControl, seconds: 2.0},
+	"stun_cracks":    {tile: true, accept: func(d *config.SpellDefinitionConfig) bool { return d.StunRadiusTiles > 0 }, material: actorSpellNone, seconds: .85},
+	"ice_crown":      {tile: true, accept: func(d *config.SpellDefinitionConfig) bool { return d.SummonMonster != "" }, material: actorSpellNone, seconds: 2.49},
+	"quake":          {tile: true, material: actorSpellNone, seconds: 2.9},
+	"stone_bud":      {tile: true, material: actorSpellNone, seconds: 1.82},
+	"glacier":        {tile: true, mechanic: string(config.MechanicFrozenGround), material: actorSpellNone},
+	"sun_pyre":       {mechanic: string(config.MechanicDestroyUndead), material: actorSpellNone, outlivesTarget: true, seconds: 1.75},
 	worldSolarFlare:  {mechanic: string(config.SignatureSolarFlare), material: actorSpellNone, outlivesTarget: true, seconds: .85},
-	"mind_web":       {mechanic: string(config.MechanicFeeblemind), material: actorSpellMindWeb, y: .13, rx: .28, ry: .23},
-	"earth_drag":     {mechanic: string(config.MechanicSlow), material: actorSpellEarthDrag, y: .85, rx: .55, ry: .24},
-	"blood_frenzy":   {mechanic: string(config.MechanicBerserk), material: actorSpellBloodFrenzy, y: .15, rx: .34, ry: .34},
-	"holy_dread":     {mechanic: string(config.MechanicTurnUndead), material: actorSpellHolyDread, y: .43, rx: .58, ry: .65},
-	"dread_shroud":   {mechanic: string(config.MechanicMassFear), material: actorSpellDreadShroud, y: .40, rx: .55, ry: .63, headroom: .3},
+	"mind_web":       {mechanic: string(config.MechanicFeeblemind), material: actorSpellMindWeb},
+	"earth_drag":     {mechanic: string(config.MechanicSlow), material: actorSpellEarthDrag},
+	"blood_frenzy":   {mechanic: string(config.MechanicBerserk), material: actorSpellBloodFrenzy},
+	"holy_dread":     {mechanic: string(config.MechanicTurnUndead), material: actorSpellHolyDread},
+	"dread_shroud":   {mechanic: string(config.MechanicMassFear), material: actorSpellDreadShroud},
 	"veil_cut":       {technique: config.TechniqueStrike, material: actorSpellVeilCut, rx: .59, ry: .55, seconds: .56, outlivesTarget: true},
 	"silk_sever":     {technique: config.TechniqueStrike, material: actorSpellSever, y: -.18, rx: .64, ry: .33, seconds: .61, outlivesTarget: true},
 	"phantom_blades": {technique: config.TechniqueStrike, material: actorSpellPhantom, rx: .56, ry: .56, seconds: .68, outlivesTarget: true},
@@ -96,10 +106,15 @@ func spellWorldSeconds(kind string) float64 {
 	return spellWorldVisualSeconds
 }
 
+// visualSeconds is how long flourish v has played.
+func (g *MMGame) visualSeconds(v spellWorldVisual) float64 {
+	return float64(g.frameCount-v.born) / float64(g.config.GetTPS())
+}
+
 // visualProgress is how far flourish v is through its lifetime: [0, 1) while
 // it plays.
 func (g *MMGame) visualProgress(v spellWorldVisual) float64 {
-	return float64(g.frameCount-v.born) / float64(g.config.GetTPS()) / spellWorldSeconds(v.kind)
+	return g.visualSeconds(v) / spellWorldSeconds(v.kind)
 }
 
 // visualPlays: t is a progress inside the flourish's lifetime.
@@ -135,7 +150,11 @@ func (g *MMGame) startMonsterSpellVisual(def spells.SpellDefinition, m *monster.
 			return
 		}
 	}
-	g.spellWorldVisuals = append(g.spellWorldVisuals, g.actorVisual(a.Graphics.WorldFx, m))
+	v := g.actorVisual(a.Graphics.WorldFx, m)
+	if a.Mechanic != nil {
+		v.scale = a.Mechanic.RadiusTiles
+	}
+	g.spellWorldVisuals = append(g.spellWorldVisuals, v)
 }
 
 func (r *Renderer) spellWorldBuilder(x, y, alpha float64) *worldModelBuilder {
@@ -151,98 +170,27 @@ func (r *Renderer) spellWorldBuilder(x, y, alpha float64) *worldModelBuilder {
 	return b
 }
 
-func (r *Renderer) collectSunPyres() {
-	for _, v := range r.game.spellWorldVisuals {
-		if v.kind != "sun_pyre" || v.world != r.game.world {
-			continue
-		}
-		t := r.game.visualProgress(v)
-		b := r.spellWorldBuilder(v.originX, v.originY, mathutil.SmoothStep(t/.05)*(1-mathutil.SmoothStep((t-.55)/.45)))
-		if b == nil {
-			continue
-		}
-		// A stationary strike remains at the cast contact after a lethal hit.
-		// It is a world plane, so walls, nearer actors and props occlude it.
-		width, height := max(.65, v.anchor.sizeTiles*.55), max(2.5, v.anchor.sizeTiles*2.4)
-		a := r.game.camera.Angle
-		dx, dy := -math.Sin(a)*width, math.Cos(a)*width
-		z := v.anchor.heightTiles
-		b.quad(worldModelPoint{dx, dy, z}, worldModelPoint{-dx, -dy, z}, worldModelPoint{-dx, -dy, z + height}, worldModelPoint{dx, dy, z + height}, [3]int{255, 230, 153}, worldSunPyre, 1)
-		for i := range b.triangles {
-			f := &b.triangles[i]
-			for j, p := range f.points {
-				f.uv[j] = [2]float64{(p.x*(-math.Sin(a)) + p.y*math.Cos(a)) / width, (p.z - z) / height}
-			}
-			b.progress = t
-			b.projectTriangle(f)
-		}
+// glacierAge is the time since the freeze front reached the tile at (x, y):
+// it runs through the cone near tiles first, and starts past the caster's feet.
+func (g *MMGame) glacierAge(v spellWorldVisual, x, y float64) float64 {
+	z := math.Hypot(x-v.originX, y-v.originY) / g.config.GetTileSize()
+	if z < .65 {
+		return -1
 	}
+	return g.visualSeconds(v) - z*.065
 }
 
-func (r *Renderer) collectGlacierModels() {
-	g := r.game
-	ts := g.config.GetTileSize()
-	for _, v := range g.spellWorldVisuals {
-		if v.kind != "glacier" || v.world != g.world {
-			continue
-		}
-		x, y := TileCenterFromTile(v.tx, v.ty, ts)
-		if math.Hypot(x-v.originX, y-v.originY) < ts*.65 {
-			continue
-		}
-		age := float64(g.frameCount-v.born) / float64(g.config.GetTPS())
-		// The freeze front advances through the actual cone, near tiles first.
-		age -= math.Hypot(x-v.originX, y-v.originY) / ts * .065
-		if age <= 0 || age >= 2.25 {
-			continue
-		}
-		growth := mathutil.SmoothStep(age / .50)
-		fade := 1 - mathutil.SmoothStep((age-1.5)/.75)
-		b := r.spellWorldBuilder(x, y, fade)
-		if b == nil {
-			continue
-		}
-		// A frost skin fits the tile exactly; the growing outcrops sit on it.
-		rgb := [3]int{139, 221, 249}
-		b.quad(worldModelPoint{-.5, -.5, .009}, worldModelPoint{.5, -.5, .009}, worldModelPoint{.5, .5, .009}, worldModelPoint{-.5, .5, .009}, rgb, worldFrost, growth*.78)
-		for i := 0; i < 5; i++ {
-			seed := auraHash(v.tx, v.ty, 510, i)
-			a := float64(i)*2.399 + seed*.6
-			rad := .26
-			if i == 0 {
-				rad = 0
-			}
-			cx, cy := math.Cos(a)*rad, math.Sin(a)*rad
-			height := (.08 + .14*seed) * mathutil.SmoothStep((age-float64(i)*.045)/.43)
-			b.iceOutcrop(cx, cy, .19+.035*seed, height, a, seed)
-		}
-		for i := range b.triangles {
-			b.projectTriangle(&b.triangles[i])
-		}
+// iceTime is the age of ice v on the tile at (x, y), not positive before it
+// freezes. A summoned crown starts past the release of its spell.
+func (g *MMGame) iceTime(v spellWorldVisual, x, y float64) (t float64, summon bool) {
+	if v.kind == "ice_crown" {
+		return g.visualSeconds(v) + spellReleasePhase, true
 	}
+	return g.glacierAge(v, x, y), false
 }
 
-// Unequal hexagonal facets make a grounded, leaning ice outcrop. Growth moves
-// its cap upward; X/Y roots never slide or change the spell's footprint.
-func (b *worldModelBuilder) iceOutcrop(x, y, radius, height, angle, seed float64) {
-	if height < .003 {
-		return
-	}
-	var bottom, shoulder [6]worldModelPoint
-	for i := range bottom {
-		a := angle + mathutil.RingAngle(i, len(bottom))
-		r := radius * (.88 + .12*math.Sin(float64(i)*2.1+seed*5))
-		bottom[i] = worldModelPoint{x + math.Cos(a)*r, y + math.Sin(a)*r, .013}
-		shoulder[i] = worldModelPoint{x + math.Cos(a)*r*.66 + height*.15, y + math.Sin(a)*r*.66 - height*.09, height * .67}
-	}
-	tip := worldModelPoint{x + height*.26, y - height*.14, height}
-	for i := range bottom {
-		j := (i + 1) % 6
-		tint := [3]int{102 + i*7, 183 + i*7, 233 + i*3}
-		b.quad(bottom[i], bottom[j], shoulder[j], shoulder[i], tint, worldGlacier, .90)
-		b.triangle(shoulder[i], shoulder[j], tip, [3]int{155, 223, 250}, worldGlacier, .95)
-	}
-}
+// glacierFade melts a frozen tile's skin and outcrops together.
+func glacierFade(age float64) float64 { return spellStep(2.25, 1.5, age) }
 
 type actorSpellRenderer struct {
 	options  ebiten.DrawTrianglesShaderOptions
@@ -256,7 +204,7 @@ func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRen
 		if !ok || style.technique != "" || style.material == actorSpellNone || v.world != r.game.world || v.target != s.monster {
 			continue
 		}
-		r.drawActorMaterial(dst, v, float64(s.screenX), float64(screenY)+float64(s.spriteSize)*style.y, float64(s.spriteSize)*style.rx, float64(s.spriteSize)*style.ry, s.depthPerp)
+		r.drawMagicActor(dst, v, s, float64(screenY))
 	}
 }
 

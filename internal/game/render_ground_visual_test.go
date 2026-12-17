@@ -118,7 +118,7 @@ func TestFieldInteriorEdgesDrawOnce(t *testing.T) {
 	g.camera.Angle = 0
 	g.world.StartX, g.world.StartY = -1, -1
 	r := &Renderer{game: g}
-	_, _, radius := r.auraEdgeParams()
+	radius := r.groundReachTiles()
 	a, east, south := [2]int{11, 10}, [2]int{12, 10}, [2]int{11, 11}
 	caster := func(visual *config.TelegraphVisual, tiles ...[2]int) *monster.Monster3D {
 		m := &monster.Monster3D{HitPoints: 1, Telegraph: monster.TelegraphState{Origin: [2]int{10, 10}, Tiles: tiles, Warning: roundClock()}}

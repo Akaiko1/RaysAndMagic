@@ -10,8 +10,7 @@ import (
 
 // Wall torches (map flag `wall_torches`): a light hangs at every inner wall
 // corner - a walkable tile with two perpendicular wall neighbours. The map's
-// wall_torch_style picks a burning torch (a world mesh of corner plate, arms,
-// handle and fire cup under a flame volume) or a paper lantern on a bracket.
+// wall_torch_style picks the fixture and its palette.
 // Each is a flickering point light. Light, detail distances and colours are
 // graphics.wall_torches in config.yaml.
 
@@ -22,8 +21,9 @@ const wallTorchCornerInset = .15625
 // wallTorchPoint is one detected corner light: X, Y is its hanging axis.
 type wallTorchPoint struct {
 	X, Y   float64
-	dx, dy int    // the corner's two wall directions
-	style  string // config.WallTorchStyle*: its map's wall_torch_style
+	dx, dy int             // the corner's two wall directions
+	style  string          // config.WallTorchStyle*: its map's wall_torch_style
+	model  *wallTorchModel // shared by every corner with this style and orientation
 	seed   int
 }
 
@@ -92,9 +92,11 @@ func (r *Renderer) buildWallTorches() {
 				if c.dy > 0 {
 					py = (float64(ty+1) - wallTorchCornerInset) * ts
 				}
-				r.wallTorches = append(r.wallTorches, wallTorchPoint{
+				point := wallTorchPoint{
 					X: px, Y: py, dx: c.dx, dy: c.dy, style: mc.WallTorchModel(), seed: (tx*73+ty*19)*4 + (c.dx + 1) + (c.dy+1)/2,
-				})
+				}
+				point.model = r.wallTorchModelFor(&point)
+				r.wallTorches = append(r.wallTorches, point)
 			}
 		}
 	}
@@ -136,7 +138,7 @@ const (
 type wallTorchPart int
 
 const (
-	wallTorchAlways wallTorchPart = iota // the light itself: the paper
+	wallTorchAlways wallTorchPart = iota // the luminous core
 	wallTorchBody                        // handle, cup, caps: past body_tiles only the light is left
 )
 
@@ -153,45 +155,50 @@ type wallTorchLayer struct {
 // detail; far, drawn past detail_tiles, has a few facets per part (and a torch
 // loses its bracket), since every face is projected on the CPU each frame.
 type wallTorchModel struct {
-	near, far []wallTorchLayer
-	flame     []worldModelTriangle
-	reach     float64
+	near, far           []wallTorchLayer
+	flame               []worldModelTriangle
+	fireBase, fireScale float64
+	fill                float64
+	reach               float64
 	// The glow the light throws into the air: its height in tiles and its halo.
 	glowZ  float64
 	halo   config.WallTorchHaloConfig
 	sparks bool // a naked flame sheds sparks; a lantern keeps them in
 }
 
-// wallTorchModelSet is every built light of one configured style: per
-// wall_torch_style and corner direction, each the same model turned about its
-// hanging axis.
-type wallTorchModelSet struct {
-	style  config.WallTorchRenderConfig
-	models map[wallTorchModelKey]*wallTorchModel
-}
-
+// Only geometry inputs participate in the key. Each style has four rotations.
 type wallTorchModelKey struct {
-	style  string
-	corner int
+	style   string
+	corner  int
+	palette config.WallFixtureConfig
+	classic config.WallTorchMaterials
 }
 
 // wallTorchModelFor returns the renderer's model for a corner light, built
 // from the configured style on first use.
 func (r *Renderer) wallTorchModelFor(tp *wallTorchPoint) *wallTorchModel {
-	style := r.game.config.Graphics.WallTorches
-	if r.wallTorchModels.models == nil || r.wallTorchModels.style != style {
-		r.wallTorchModels = wallTorchModelSet{style: style, models: make(map[wallTorchModelKey]*wallTorchModel)}
+	style := &r.game.config.Graphics.WallTorches
+	if r.wallTorchModels == nil {
+		r.wallTorchModels = make(map[wallTorchModelKey]*wallTorchModel)
 	}
-	key := wallTorchModelKey{tp.style, (tp.dx+1)/2 + (tp.dy + 1)}
-	m := r.wallTorchModels.models[key]
+	key := wallTorchModelKey{style: tp.style, corner: (tp.dx+1)/2 + (tp.dy + 1)}
+	if tp.style == config.WallTorchStylePaperLantern || tp.style == config.WallTorchStyleTorch {
+		key.classic = style.WallTorchMaterials
+	} else {
+		key.palette = style.Fixtures[tp.style]
+	}
+	m := r.wallTorchModels[key]
 	if m == nil {
-		if tp.style == config.WallTorchStylePaperLantern {
-			m = buildPaperLanternModel(style)
-		} else {
-			m = buildWallTorchModel(style)
+		switch tp.style {
+		case config.WallTorchStylePaperLantern:
+			m = buildPaperLanternModel(*style)
+		case config.WallTorchStyleTorch:
+			m = buildWallTorchModel(*style)
+		default:
+			m = buildWallFixture(tp.style, key.palette)
 		}
 		m.turnToCorner(tp.dx, tp.dy)
-		r.wallTorchModels.models[key] = m
+		r.wallTorchModels[key] = m
 	}
 	return m
 }
@@ -232,16 +239,20 @@ const wallTorchPlateX = wallTorchCornerInset*math.Sqrt2 - .034
 func buildWallTorchModel(style config.WallTorchRenderConfig) *wallTorchModel {
 	m := &wallTorchModel{glowZ: wallTorchCupTopZ + .07, halo: style.TorchHalo, sparks: true}
 	m.near, m.far = wallTorchLayersFor(style, true), wallTorchLayersFor(style, false)
+	m.setFlame(wallTorchFlameBase, wallTorchFlameScale)
+	return m
+}
+
+func (m *wallTorchModel) setFlame(base, scale float64) {
+	m.fireBase, m.fireScale = base, scale
 	f := &worldModelBuilder{}
-	scale := wallTorchFlameScale
-	f.propBox(0, 0, wallTorchFlameBase+.17*scale, .33*scale, .33*scale, .83*scale, 0, [3]int{}, worldTorchFlame)
+	f.propBox(0, 0, base+.17*scale, .33*scale, .33*scale, .83*scale, 0, [3]int{}, worldTorchFlame)
 	m.flame = f.triangles
 	for i := range m.flame {
 		for j, p := range m.flame[i].points {
 			m.flame[i].uv[j] = [2]float64{p.x, p.y} // the volume reads its own XY
 		}
 	}
-	return m
 }
 
 // wallTorchLayersFor builds the torch: near with its bracket, far without and
@@ -369,7 +380,7 @@ func (r *Renderer) collectWallTorchModels() {
 		if !ok || oz < -ts {
 			continue
 		}
-		model := r.wallTorchModelFor(tp)
+		model := tp.model
 		reach := model.reach * ts
 		if propOutsideView(ox, oz, reach, halfFovTan) || r.wallTorchBehindWalls(halfWidth*(1+ox/oz), halfWidth*reach/halfFovTan/oz, oz) {
 			continue
@@ -383,7 +394,8 @@ func (r *Renderer) collectWallTorchModels() {
 		b := &r.worldMesh.builder
 		*b = worldModelBuilder{r: r, x: tp.X, y: tp.Y, ts: ts, alpha: 1,
 			origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0],
-			fireScale: wallTorchFlameScale, fireBase: wallTorchFlameBase, fireSeed: auraHash(tp.seed, 0, 17, 31)}
+			fireScale: model.fireScale, fireBase: model.fireBase, fireSeed: auraHash(tp.seed, 0, 17, 31)}
+		b.fill = model.fill * style.SelfLight * flicker
 		layers := model.near
 		if dist > style.DetailTiles*ts {
 			layers = model.far
@@ -393,9 +405,9 @@ func (r *Renderer) collectWallTorchModels() {
 				continue
 			}
 			for _, f := range layer.faces {
-				// Coals and paper give light; the rest is lit.
+				// Emitters supply their own light, the fittings reflect the room.
 				light := brightness
-				if f.material == worldEmber {
+				if f.material == worldEmber || worldLampCore(f.material) {
 					light = 1
 				} else if f.material == worldPaper {
 					light = flicker
@@ -456,7 +468,7 @@ func (r *Renderer) drawWallTorchGlow(screen *ebiten.Image, tp wallTorchPoint) {
 	if halfWall <= 0 {
 		return
 	}
-	model := r.wallTorchModelFor(&tp)
+	model := tp.model
 	baseY := floorY - halfWall*2*model.glowZ
 	size := math.Max(2, halfWall*0.10)
 	flick := wallTorchFlicker(tp.seed, t)

@@ -363,7 +363,7 @@ func TestAdvancedDamageScalesThroughProductionCast(t *testing.T) {
 					if !g.combat.castResolvedSpell(id, d, c, 0, false, false) {
 						t.Fatal("cast rejected")
 					}
-					if d.IsProjectile {
+					if d.IsProjectile() {
 						wantCount := 1
 						if id == "shrapmetal" {
 							wantCount = d.Mechanic.Projectiles(tier)

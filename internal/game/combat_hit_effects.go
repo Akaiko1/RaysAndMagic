@@ -19,7 +19,7 @@ func (g *MMGame) spawnWeaponBoltImpact(x, y float64, weaponDef *config.WeaponDef
 		return
 	}
 	if weaponDef.ProjectileSchool != "" {
-		g.createSpellHitEffectStyled(x, y, normalizeDamageTypeStr(weaponDef.ProjectileSchool), count, size, false, anchor, weaponImpactColor(weaponDef))
+		g.createSpellHitEffectStyled(x, y, normalizeDamageTypeStr(weaponDef.ProjectileSchool), count, size, anchor, weaponImpactColor(weaponDef))
 		return
 	}
 	// Explosive arrows (AoE bows, e.g. Bow of Hellfire) burst in their damage element.
@@ -28,7 +28,7 @@ func (g *MMGame) spawnWeaponBoltImpact(x, y float64, weaponDef *config.WeaponDef
 		if element == monsterPkg.DamagePhysical {
 			element = monsterPkg.DamageFire
 		}
-		g.createSpellHitEffectStyled(x, y, element.String(), count, size, false, anchor, weaponImpactColor(weaponDef))
+		g.createSpellHitEffectStyled(x, y, element.String(), count, size, anchor, weaponImpactColor(weaponDef))
 	}
 	// Plain arrow: no impact effect - it just disappears.
 }
@@ -65,13 +65,6 @@ const (
 	particleDragHalfLifeY = 0.1415
 )
 
-// particleTrailCrumbSeconds is how often a falling star drops a breadcrumb;
-// particleTrailCrumbLifeSeconds is how long one lingers.
-const (
-	particleTrailCrumbSeconds     = 0.025
-	particleTrailCrumbLifeSeconds = 0.117
-)
-
 // framesBetween is a random span from minSeconds up to (not including)
 // maxSeconds in whole frames: particle lifetime jitter.
 func (g *MMGame) framesBetween(minSeconds, maxSeconds float64) int {
@@ -82,58 +75,36 @@ func (g *MMGame) framesBetween(minSeconds, maxSeconds float64) int {
 	return lo + rand.Intn(hi-lo)
 }
 
-// CreateSpellHitEffectFromSpell spawns spell hit particles scaled by base damage and hit radius.
-func (g *MMGame) CreateSpellHitEffectFromSpell(x, y float64, spellID string, anchor monsterVisualAnchor) {
-	def, err := spells.GetSpellDefinitionByID(spells.SpellID(spellID))
-	element := monsterPkg.DamagePhysical.String()
-	damage := 1
-	if err == nil {
-		element = def.School
-		// Use the canonical damage formula (cost x SpellDamagePerSP) so the
-		// visual scales follow the same balance lever as actual damage.
-		if base := def.SpellPointsCost * spells.SpellDamagePerSP; base > 0 {
-			damage = base
-		}
-	}
+// CreateSpellHitEffectFromSpell draws a spell bolt's contact (spellImpact); its
+// base damage and width scale the light and the shake.
+func (g *MMGame) CreateSpellHitEffectFromSpell(x, y float64, shot *MagicProjectile, anchor monsterVisualAnchor) {
+	g.spellImpact(x, y, shot, anchor, false)
+}
 
-	radiusTiles := 0.5
-	if g.config != nil {
-		if physics, err := g.config.GetSpellConfig(spellID); err == nil && physics != nil {
-			radiusTiles = g.config.ProjectileHitboxTiles(physics)
-		}
+// spellImpact draws a spell bolt's contact in its own material. executed: the
+// hit disintegrated its target.
+func (g *MMGame) spellImpact(x, y float64, shot *MagicProjectile, anchor monsterVisualAnchor, executed bool) {
+	def, ok := config.GetSpellDefinition(shot.SpellType)
+	if !ok || def.Graphics == nil {
+		return
 	}
-
-	particleCount := SpellParticleCount + damage + int(math.Round(radiusTiles*4))
-	if particleCount < SpellParticleCount {
-		particleCount = SpellParticleCount
+	kind := spellFxStyleKinds[def.Graphics.ProjectileFx]
+	switch {
+	case kind == spellNone:
+		return
+	case executed && kind == spellDisintegrate:
+		kind = contactDissolve
 	}
-	if particleCount > 48 {
-		particleCount = 48
+	// Base damage and the bolt's width light the ground and rattle the view: a
+	// bolt barely taps and a fireball kicks.
+	damage := max(1, def.SpellPointsCost*spells.SpellDamagePerSP)
+	widthTiles := 0.5
+	if physics, err := g.config.GetSpellConfig(shot.SpellType); err == nil && physics != nil {
+		widthTiles = g.config.ProjectileHitboxTiles(physics)
 	}
-
-	// Per-pixel chunkiness tracks the spell's BLAST (radius) more than a flat
-	// floor, so a weak, tight bolt (radius 0.5) reads as fine sparks even at
-	// range, while a wide AoE (fireball, radius 2.0) keeps fat embers. The old
-	// flat base (4) pinned bolts to ~5-7px and made them look chunky on impact.
-	particleSize := 2 + int(math.Round(float64(damage)/5.0)) + int(math.Round(radiusTiles*3))
-	if particleSize < 2 {
-		particleSize = 2
-	}
-
-	// impact_stars spells scatter twinkling stars instead of mirror fragments.
-	stars := false
-	if cfgDef, ok := config.GetSpellDefinition(spellID); ok && cfgDef != nil && cfgDef.Graphics != nil {
-		stars = cfgDef.Graphics.ImpactStars
-	}
-	rgb := ElementColors[normalizeDamageTypeStr(element)]
-	if cfgDef, ok := config.GetSpellDefinition(spellID); ok && cfgDef.Graphics != nil {
-		rgb = cfgDef.Graphics.Color
-	}
-	g.createSpellHitEffectStyled(x, y, element, particleCount, particleSize, stars, anchor, rgb)
-
-	// Heavy spells rattle the view: shake amplitude follows the same damage +
-	// blast levers as the particles, so a bolt barely taps and a fireball kicks.
-	g.addScreenShake(0.10*float64(damage)+radiusTiles, screenShakeMaxAmp)
+	light := min(SpellParticleCount+damage+int(math.Round(widthTiles*4)), 48)
+	g.spawnContact(x, y, kind, shot.leavesHand(), anchor, def.Graphics.Color, light, def.AoeRadiusTiles)
+	g.addScreenShake(0.10*float64(damage)+widthTiles, screenShakeMaxAmp)
 }
 
 // screenShakeMaxAmp caps the camera shake in world units (~1/12 tile).
@@ -193,12 +164,12 @@ const impactLightSeconds = 0.17
 
 // CreateSpellHitEffect spawns a burst of colored particles at the impact point
 func (g *MMGame) CreateSpellHitEffect(x, y float64, element string, particleCount, particleSize int, target *monsterPkg.Monster3D) {
-	g.createSpellHitEffectStyled(x, y, element, particleCount, particleSize, false, visualAnchorFor(target))
+	g.createSpellHitEffectStyled(x, y, element, particleCount, particleSize, visualAnchorFor(target))
 }
 
-// createSpellHitEffectStyled is CreateSpellHitEffect with the star-shape flag
-// (impact_stars): star bursts twinkle; other impacts shed eroding mirror shards.
-func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, particleCount, particleSize int, stars bool, anchor monsterVisualAnchor, authored ...[3]int) {
+// createSpellHitEffectStyled is CreateSpellHitEffect at any anchor, in the
+// school's color or an authored one.
+func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, particleCount, particleSize int, anchor monsterVisualAnchor, authored ...[3]int) {
 	g.hitEffectsMu.Lock()
 	defer g.hitEffectsMu.Unlock()
 
@@ -219,13 +190,7 @@ func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, partic
 		particleSize = SpellParticleSize
 	}
 
-	// Impact flash: a light pool under the burst, sized with the burst itself.
-	g.impactLights = append(g.impactLights, ImpactLight{
-		X: x, Y: y,
-		Radius:    float64(g.config.GetTileSize()) * (1.8 + 0.02*float64(particleCount)),
-		Intensity: 0.7,
-		Life:      g.framesForSeconds(impactLightSeconds), MaxLife: g.framesForSeconds(impactLightSeconds),
-	})
+	g.addSpellImpactLight(x, y, particleCount)
 	style := spellHitStyle(element)
 	// Bigger spells (larger particleSize, set from damage+radius) throw their
 	// burst WIDER, not just denser - a fireball blast dwarfs a bolt's.
@@ -306,11 +271,8 @@ func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, partic
 		brightness := .85 + rand.Float64()*.15
 		particleColor := [3]int{int(float64(tint[0]) * brightness), int(float64(tint[1]) * brightness), int(float64(tint[2]) * brightness)}
 
-		// Mirror fragments need a visible tumble and erosion tail. Keep authored
-		// star flashes brief; this lifetime is presentation-only.
-		if !stars {
-			life += g.framesForSeconds(.55)
-		}
+		// Mirror fragments need a visible tumble and erosion tail.
+		life += g.framesForSeconds(.55)
 
 		particles[i] = SpellHitParticle{
 			X:        x,
@@ -322,24 +284,19 @@ func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, partic
 			LifeTime: life,
 			MaxLife:  life, // fade ratio uses LifeTime/MaxLife - must match the per-particle life
 			Size:     particleSize,
-			Star:     stars,
 			Active:   true,
 		}
 	}
 
-	effect := SpellHitEffect{
-		Anchor:    anchor,
-		Particles: particles,
-		Active:    true,
-	}
-	if !stars {
-		effect.BurstLife = g.framesForSeconds(.32)
-		effect.BurstRadius = float64(particleSize)*4 + 6
-		effect.BurstColor = baseColor
-		effect.BurstDust = style != "ember" && style != "flash"
-	}
-
-	g.spellHitEffects = append(g.spellHitEffects, effect)
+	g.spellHitEffects = append(g.spellHitEffects, SpellHitEffect{
+		Anchor:      anchor,
+		Particles:   particles,
+		Active:      true,
+		BurstLife:   g.framesForSeconds(.32),
+		BurstRadius: float64(particleSize)*4 + 6,
+		BurstColor:  baseColor,
+		BurstDust:   style != "ember" && style != "flash",
+	})
 }
 
 // spawnBlinkLightColumn leaves a tall, slowly-fading pillar of light where a
@@ -426,39 +383,53 @@ func (g *MMGame) spawnImpactSparks(x, y float64, target *monsterPkg.Monster3D, a
 // still reads out to its full radius.
 const tileScatterMaxTiles = 84
 
-// spawnTileScatterFx calls perTile once per tile centre within radiusTiles of
-// (cx,cy) and files what it returns as one effect. The disc walk, the radius
-// clip, the tile budget and the lock live here - a caller only authors what one
-// patch of ground throws up. Shared by every "AoE that paints the ground it
-// covers" (Starburst's falling stars, Earthquake's rubble).
-func (g *MMGame) spawnTileScatterFx(cx, cy, radiusTiles float64, perTile func(wx, wy float64) []SpellHitParticle) {
-	g.spawnTileScatterFxWhere(cx, cy, radiusTiles, nil, perTile)
+// spawnTileScatterFx files what perTile throws up off each covered patch of
+// ground (forSpellTiles) as one effect. The lock lives here.
+func (g *MMGame) spawnTileScatterFx(cx, cy, radiusTiles float64, allowed func(wx, wy float64) bool, perTile func(wx, wy float64) []SpellHitParticle) {
+	g.hitEffectsMu.Lock()
+	defer g.hitEffectsMu.Unlock()
+	g.forSpellTiles(cx, cy, radiusTiles, allowed, func(wx, wy float64) {
+		if particles := perTile(wx, wy); len(particles) > 0 {
+			g.spellHitEffects = append(g.spellHitEffects, SpellHitEffect{Particles: particles, Active: true})
+		}
+	})
 }
 
-// Filter before the tile budget so inaccessible ground cannot crowd out visible FX.
-func (g *MMGame) spawnTileScatterFxWhere(cx, cy, radiusTiles float64, allowed func(wx, wy float64) bool, perTile func(wx, wy float64) []SpellHitParticle) {
+// coveredTile is a tile centre an area covers, and its distance from the
+// area's own centre in tiles.
+type coveredTile struct {
+	wx, wy    float64
+	distTiles float64
+}
+
+// tilesWithin lists the tile centres within radiusTiles of (cx, cy) that
+// allowed accepts (nil accepts all).
+func (g *MMGame) tilesWithin(cx, cy, radiusTiles float64, allowed func(wx, wy float64) bool) []coveredTile {
 	tile := float64(g.config.GetTileSize())
 	reach := radiusTiles * tile
 	r := int(radiusTiles + 0.999)
 	ctx := TileIndex(cx, tile)
 	cty := TileIndex(cy, tile)
 
-	type tilePos struct {
-		wx, wy    float64
-		distTiles float64
-	}
-	covered := make([]tilePos, 0, (2*r+1)*(2*r+1))
+	covered := make([]coveredTile, 0, (2*r+1)*(2*r+1))
 	for ty := cty - r; ty <= cty+r; ty++ {
 		for tx := ctx - r; tx <= ctx+r; tx++ {
-			wx := (float64(tx) + 0.5) * tile
-			wy := (float64(ty) + 0.5) * tile
+			wx, wy := TileCenterFromTile(tx, ty, tile)
 			d := math.Hypot(wx-cx, wy-cy)
 			if d > reach || (allowed != nil && !allowed(wx, wy)) {
 				continue
 			}
-			covered = append(covered, tilePos{wx, wy, d / tile})
+			covered = append(covered, coveredTile{wx, wy, d / tile})
 		}
 	}
+	return covered
+}
+
+// forSpellTiles calls perTile once per covered tile (tilesWithin), thinned to
+// the tile budget. The filter comes before the budget so that ground out of
+// reach cannot crowd out what shows.
+func (g *MMGame) forSpellTiles(cx, cy, radiusTiles float64, allowed func(wx, wy float64) bool, perTile func(wx, wy float64)) {
+	covered := g.tilesWithin(cx, cy, radiusTiles, allowed)
 
 	// Over budget, thin by 1/distance rather than evenly: a disc has far more
 	// far tiles than near ones, so an even cull empties the foreground - where
@@ -471,7 +442,7 @@ func (g *MMGame) spawnTileScatterFxWhere(cx, cy, radiusTiles float64, allowed fu
 
 	selected := covered
 	if len(covered) > tileScatterMaxTiles {
-		selected = make([]tilePos, 0, len(covered))
+		selected = make([]coveredTile, 0, len(covered))
 		for _, t := range covered {
 			if t.distTiles <= keepRing || rand.Float64() <= keepRing/t.distTiles {
 				selected = append(selected, t)
@@ -488,44 +459,18 @@ func (g *MMGame) spawnTileScatterFxWhere(cx, cy, radiusTiles float64, allowed fu
 		}
 	}
 
-	g.hitEffectsMu.Lock()
-	defer g.hitEffectsMu.Unlock()
 	for _, t := range selected {
-		if particles := perTile(t.wx, t.wy); len(particles) > 0 {
-			g.spellHitEffects = append(g.spellHitEffects, SpellHitEffect{Particles: particles, Active: true})
-		}
+		perTile(t.wx, t.wy)
 	}
 }
 
-// spawnStarburstFx drops a small star into every tile within `radiusTiles` of
-// the impact point: each star is a cluster of bright particles that begins above
-// the tile and falls into it (Starburst). Purely visual - damage is handled by
-// the spell's AoE splash.
-func (g *MMGame) spawnStarburstFx(cx, cy, radiusTiles float64) {
-	star := [3]int{235, 240, 255} // bright star-white
-	g.spawnTileScatterFx(cx, cy, radiusTiles, func(wx, wy float64) []SpellHitParticle {
-		particles := make([]SpellHitParticle, 0, 6)
-		for i := 0; i < 6; i++ {
-			tint := mixColor(star, [3]int{255, 230, 140}, rand.Float64()*0.5) // white->gold sparkle
-			life := g.framesBetween(.167, .233)
-			particles = append(particles, SpellHitParticle{
-				X:         wx,
-				Y:         wy,
-				OffsetX:   (rand.Float64() - 0.5) * 8,
-				OffsetY:   -36 - rand.Float64()*28, // start above the tile
-				VelX:      (rand.Float64() - 0.5) * 96,
-				VelY:      312 + rand.Float64()*192, // fall down into the tile
-				Gravity:   1728,
-				Color:     tint,
-				LifeTime:  life,
-				MaxLife:   life,
-				Size:      SpellParticleSize,
-				Trail:     true, // leaves a slowly-evaporating streak as it falls
-				DepthTest: true,
-				Active:    true,
-			})
-		}
-		return particles
+func (g *MMGame) addSpellImpactLight(x, y float64, particleCount int) {
+	// Impact flash: a light pool under the burst, sized with the burst itself.
+	g.impactLights = append(g.impactLights, ImpactLight{
+		X: x, Y: y,
+		Radius:    float64(g.config.GetTileSize()) * (1.8 + 0.02*float64(particleCount)),
+		Intensity: 0.7,
+		Life:      g.framesForSeconds(impactLightSeconds), MaxLife: g.framesForSeconds(impactLightSeconds),
 	})
 }
 
@@ -573,29 +518,26 @@ func (g *MMGame) offsetYPerTileHeight() float64 {
 	return float64(g.config.GetTileSize()) * g.camera.FOV
 }
 
-// spawnQuakeFx shakes the view and kicks a shower of earth off every patch of
-// ground the quake reaches: each clod jumps off the floor, arcs, and drops back
-// into it.
+// spawnQuakeFx shakes the view and breaks the ground open over the whole reach:
+// the spell's nova is not visibility-gated.
 func (g *MMGame) spawnQuakeFx(cx, cy, radiusTiles float64) {
 	g.addScreenShake(quakeShakeAmp, quakeShakeAmp)
-	// The spell's nova is not visibility-gated; preserve its area policy.
-	g.spawnQuakeGroundFxWhere(cx, cy, radiusTiles, nil)
-}
-
-// spawnQuakeGroundFx shares the rubble and dust without shaking the camera.
-// Frequent movement procs use this presentation; the spell also adds rumble.
-func (g *MMGame) spawnQuakeGroundFx(cx, cy, radiusTiles float64) {
-	g.spawnQuakeGroundFxWhere(cx, cy, radiusTiles, func(wx, wy float64) bool {
-		return g.attackLineClear(cx, cy, wx, wy)
+	g.forSpellTiles(cx, cy, radiusTiles, g.magicFloorOpen, func(wx, wy float64) {
+		g.addMagicTile("quake", wx, wy, cx, cy, 0)
 	})
+	g.quakeFaults(cx, cy, radiusTiles)
 }
 
-func (g *MMGame) spawnQuakeGroundFxWhere(cx, cy, radiusTiles float64, allowed func(wx, wy float64) bool) {
+// spawnQuakeGroundFx kicks a shower of earth off every patch in sight of a
+// movement proc, without shaking the camera: each clod jumps off the floor,
+// arcs, and drops back into it.
+func (g *MMGame) spawnQuakeGroundFx(cx, cy, radiusTiles float64) {
 	soil := mixColor(ElementColors[monsterPkg.DamageEarth.String()], [3]int{40, 26, 14}, 0.45) // dark turned earth
 	dust := [3]int{150, 126, 92}                                                               // dry dust off the same ground
 	ground := g.groundOffsetY()
 	perTileHeight := g.offsetYPerTileHeight()
-	g.spawnTileScatterFxWhere(cx, cy, radiusTiles, allowed, func(wx, wy float64) []SpellHitParticle {
+	inSight := func(wx, wy float64) bool { return g.attackLineClear(cx, cy, wx, wy) }
+	g.spawnTileScatterFx(cx, cy, radiusTiles, inSight, func(wx, wy float64) []SpellHitParticle {
 		clods := 4 + rand.Intn(3)
 		particles := make([]SpellHitParticle, 0, clods+1)
 		for i := 0; i < clods; i++ {
@@ -641,25 +583,10 @@ func (g *MMGame) spawnQuakeGroundFxWhere(cx, cy, radiusTiles float64, allowed fu
 	})
 }
 
-// clampColor clamps a color value to 0-255
-func clampColor(c int) int {
-	if c < 0 {
-		return 0
-	}
-	if c > 255 {
-		return 255
-	}
-	return c
-}
-
 // UpdateHitEffects updates all hit effects (called from game loop)
 func (g *MMGame) UpdateHitEffects() {
-	// Trail breadcrumbs spawned this frame (collected, then appended AFTER the
-	// in-place compaction below - never mutate g.spellHitEffects mid-iteration).
-	var trail []SpellHitEffect
 	dt := 1 / float64(g.tickRate())
 	dragX, dragY := math.Exp2(-dt/particleDragHalfLifeX), math.Exp2(-dt/particleDragHalfLifeY)
-	crumbEvery, crumbLife := g.framesForSeconds(particleTrailCrumbSeconds), g.framesForSeconds(particleTrailCrumbLifeSeconds)
 
 	// Update spell hit effects
 	writeIdx := 0
@@ -690,20 +617,6 @@ func (g *MMGame) UpdateHitEffects() {
 				particle.Active = false
 			} else {
 				activeParticles++
-				// Falling-star trail: drop a faint, motionless breadcrumb at the
-				// current position every few frames; it lingers and fades on its
-				// own ("slowly evaporates"). Breadcrumbs don't trail themselves.
-				if particle.Trail && particle.LifeTime%crumbEvery == 0 {
-					sz := particle.Size - 1
-					if sz < 1 {
-						sz = 1
-					}
-					trail = append(trail, SpellHitEffect{Anchor: effect.Anchor, Active: true, Particles: []SpellHitParticle{{
-						X: particle.X, Y: particle.Y,
-						OffsetX: particle.OffsetX, OffsetY: particle.OffsetY,
-						Color: particle.Color, LifeTime: crumbLife, MaxLife: crumbLife, Size: sz, DepthTest: particle.DepthTest, Active: true,
-					}}})
-				}
 			}
 		}
 
@@ -716,7 +629,4 @@ func (g *MMGame) UpdateHitEffects() {
 		writeIdx++
 	}
 	g.spellHitEffects = g.spellHitEffects[:writeIdx]
-	if len(trail) > 0 {
-		g.spellHitEffects = append(g.spellHitEffects, trail...)
-	}
 }

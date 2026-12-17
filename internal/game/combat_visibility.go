@@ -8,6 +8,30 @@ func (cs *CombatSystem) attackLineClear(fromX, fromY, toX, toY float64) bool {
 	return cs.game.attackLineClear(fromX, fromY, toX, toY)
 }
 
+// clearShare is how much of a way, from 0 to 1, is clear: it is up to one point
+// and not beyond.
+func clearShare(clear func(share float64) bool) float64 {
+	if clear(1) {
+		return 1
+	}
+	lo, hi := 0., 1.
+	for range 7 {
+		mid := (lo + hi) / 2
+		if clear(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+// airReach is where a shot from (x, y) gets on a way of (dx, dy).
+func (cs *CombatSystem) airReach(x, y, dx, dy float64) (float64, float64) {
+	f := clearShare(func(f float64) bool { return cs.attackLineClear(x, y, x+dx*f, y+dy*f) })
+	return x + dx*f, y + dy*f
+}
+
 // Shared by damage delivery and area-effect footprints.
 func (g *MMGame) attackLineClear(fromX, fromY, toX, toY float64) bool {
 	return g.collisionSystem == nil || collision.AttackLineClear(g.collisionSystem, fromX, fromY, toX, toY)

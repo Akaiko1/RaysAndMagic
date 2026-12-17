@@ -304,7 +304,10 @@ halves an edge while the projection of its midpoint lies more than a tenth of
 a pixel (`surfaceSplitError`) from the midpoint of its projected corners, at
 most sixteen times. Inside a strip the edge stays straight, but the GPU
 spreads attributes evenly along it and the map does not: the split bounds
-that drift. An analytic column (a column-material triangle whose vertical
+that drift. Smoke, flame and light (`worldDrawSoftShader`) have no texture
+to betray it and split only past `softSurfaceDrift`, 1.5 pixels; a magic
+material with relief or facets (`magicInk.detailed`) keeps the tenth. An
+analytic column (a column-material triangle whose vertical
 edge keeps its attributes) never splits, since its shader reads its rows
 back itself. Each strip cuts the triangle's own sides at its two knots
 (`clipVertexSlab`, `vertexCut` reading a side's corners in one order), so
@@ -428,6 +431,14 @@ guild, seen along the wall), the faces keyed nearer paint over it and the
 rest under it; the painter has no other answer there. A model is authored closed wherever the eye can reach:
 the guild's bay windows carry reveals back to the wall, and its overhanging
 storey an underside.
+
+A spell's floor art (`magicBatch.patch`) lies under everything that stands,
+whatever the depth of its tile. A visual lays its patches through
+`magicBatch.floorArt` and draws what stands of it in its own entry; one entry
+at the view distance (`zoneVisualFloor`) paints all the patches. Sorted by tile
+instead, the patch of one tile painted over the steam of its neighbour at the
+same depth. A patch is clipped by its own outline, so it stays in view after
+its centre has passed behind the camera.
 
 ## Windows GPU choice
 

@@ -337,36 +337,55 @@ func TestAuthoredProjectileStunPreserved(t *testing.T) {
 	}
 }
 
+// The blast and the rain of a champion's bolt stun with the spell, never with
+// the weapon in the champion's hand, the party and monsters alike.
 func TestChampionSpellSplashDoesNotInheritWeaponStun(t *testing.T) {
-	for _, spellStun := range []bool{false, true} {
-		t.Run(fmt.Sprint(spellStun), func(t *testing.T) {
+	for _, tc := range []struct {
+		spell     string
+		spellStun bool
+	}{{"fireball", false}, {"fireball", true}, {"starburst", false}} {
+		spell, spellStun := tc.spell, tc.spellStun
+		t.Run(fmt.Sprint(spell, spellStun), func(t *testing.T) {
 			cs := newTestCombatSystemWithConfig(t)
 			g := cs.game
-			old := config.GlobalSpells.Spells["fireball"]
+			g.world = newTestWorldSized(g.config, 20, 20)
+			g.camera.X, g.camera.Y = TileCenterFromTile(8, 8, g.config.GetTileSize())
+			old := config.GlobalSpells.Spells[spell]
 			d := *old
 			d.StunChance = 0
 			if spellStun {
 				d.StunChance = 1
 			}
 			d.StunDurationSeconds = 3
-			config.GlobalSpells.Spells["fireball"] = &d
-			t.Cleanup(func() { config.GlobalSpells.Spells["fireball"] = old })
+			config.GlobalSpells.Spells[spell] = &d
+			t.Cleanup(func() { config.GlobalSpells.Spells[spell] = old })
 			source := &monster.Monster3D{ID: "source", Name: "Caster", ChampionKey: "test", HitPoints: 10000, DamageMin: 1, DamageMax: 1, Abilities: monster.Abilities{Stun: monster.TimedStatusAbility{Chance: 1, Seconds: 9}}}
 			target := &monster.Monster3D{ID: "target", Name: "Target", Bound: true, HitPoints: 10000, MaxHitPoints: 10000, X: g.camera.X + 64, Y: g.camera.Y}
-			g.world.Monsters = []*monster.Monster3D{source, target}
+			beside := &monster.Monster3D{ID: "beside", Name: "Beside", Bound: true, HitPoints: 10000, MaxHitPoints: 10000, X: target.X, Y: target.Y + 64}
+			g.world.Monsters = []*monster.Monster3D{source, target, beside}
 			g.party.Members = g.party.Members[:1]
 			c := g.party.Members[0]
 			c.HitPoints, c.MaxHitPoints = 10000, 10000
 			c.Luck = 0 // no Perfect Dodge: the splash must land for its stun to show
-			cs.spawnMonsterSpellProjectile(source, "fireball", target.X, target.Y, ProjectileOwnerMonsterAtActor)
+			cs.spawnMonsterSpellProjectile(source, spells.SpellID(spell), target.X, target.Y, ProjectileOwnerMonsterAtActor)
 			p := &g.magicProjectiles[0]
 			cs.resolveMonsterProjectileVsMonster(p, target, p.ID)
+			*p = MagicProjectile{} // the next shot takes the slot while the stars fall
+			for range g.framesForSeconds(5) {
+				g.tickStarRains()
+			}
+			if c.HitPoints == 10000 || beside.HitPoints == 10000 {
+				t.Fatalf("the blast missed: hero %d, monster beside the target %d", c.HitPoints, beside.HitPoints)
+			}
 			want := 0
 			if spellStun {
 				want = 3 * g.config.GetTPS()
 			}
 			if c.Stun.Frames != want {
 				t.Fatalf("party splash stun=%d want%d", c.Stun.Frames, want)
+			}
+			if beside.Stun.Frames != want {
+				t.Fatalf("monster splash stun=%d want %d", beside.Stun.Frames, want)
 			}
 		})
 	}

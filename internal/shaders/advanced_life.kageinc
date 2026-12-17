@@ -112,25 +112,8 @@ func lifeCast(p vec2,t,fade,style float) vec4 {
 	return spellLight(ink,light,body+light*.65+mote*.7,fade)
 }
 
-func cleansingCast(p vec2,t,fade,style float) vec4 {
+func cleansingCast(p vec2,t,fade float) vec4 {
 	if abs(p.x)>.70 || abs(p.y)>.5 {return vec4(0)}
-	if style==castStyleDispelMagic {
-		// One warped enchanted curtain is stripped away by a clearing front.
-		// Material tears into scraps and ash; it is not a bundle of fine lines.
-		if abs(p.y)>.36 {return vec4(0)}
-		front:=-.56+smoothstep(.10,.78,t)*1.20
-		warp:=veilNoise(p*.9+vec2(t*.04,-t*.18))-.5
-		n:=veilNoise(p*1.7+warp*.2+vec2(-t*.09,t*.12))
-		fold:=.5+.5*sin(p.x*28+p.y*6+warp.x*9)
-		span:=(1-smoothstep(.40,.60,abs(p.x)))*(1-smoothstep(.18,.34,abs(p.y+.04)))
-		d:=p.x-front+warp.y*.12
-		cloth:=smoothstep(-.04,.04,d)*span
-		burn:=exp(-abs(d)*42)*span
-		scraps:=smoothstep(.53,.73,n.g)*exp(-abs(d+.12)*14)*span
-		light:=burn*.9+scraps*.5
-		body:=cloth*(.22+fold*.32+n.g*.22)+scraps*.32
-		return spellLight(mix(vec3(.26,.40,.71),vec3(.8,.94,1),burn),light,body+light*.60,fade)
-	}
 	// Purification opens translucent silk curtains. Fine filaments travel
 	// through the folded material, which dissolves behind the clearing front.
 	flow:=p*vec2(.65,.30)+vec2(t*.065,-t*.36)

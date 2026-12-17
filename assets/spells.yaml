@@ -25,8 +25,7 @@ spells:
     description: "Wreathes a chosen ally's attacks in stored flame."
     school: fire
     spell_points_cost: 8
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: fire_aura
     graphics: {cast_overlay: fire_aura, cast_overlay_weapon: gold_sword, cast_overlay_scale: 0.5, target_cursor: cursor_fire_aura}
     mechanic:
@@ -44,8 +43,7 @@ spells:
     description: "Hastens every ally's hands, lending speed to spell and steel."
     school: fire
     spell_points_cost: 12
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: haste
     graphics: {cast_overlay: haste, cast_overlay_scale: 0.5}
     mechanic:
@@ -62,8 +60,7 @@ spells:
     description: "A wall of moving air blunts arrows and other weapon shots."
     school: air
     spell_points_cost: 16
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: shield
     graphics: {cast_overlay: shield, cast_overlay_scale: 0.5}
     mechanic:
@@ -78,12 +75,10 @@ spells:
     school: water
     spell_points_cost: 10
     cooldown_seconds: 2
-    is_projectile: true
-    is_utility: false
+    is_special: false
     status_icon: acid_burst
-    projectile_size: 12
     physics: {speed_tiles: 10, range_tiles: 7, hitbox: standard}
-    graphics: {max_size: 48, min_size: 3, base_size: 12, color: [110, 235, 120], projectile_fx: acid_burst}
+    graphics: {body_tiles: 0.158, color: [48, 250, 173], projectile_fx: acid_burst}
     mechanic:
       kind: "acid_burst"
       power_by_mastery: [5, 10, 15, 20]
@@ -97,8 +92,7 @@ spells:
     school: water
     spell_points_cost: 14
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: frozen_ground
     graphics: {world_fx: glacier}
     mechanic:
@@ -114,8 +108,7 @@ spells:
     school: water
     spell_points_cost: 20
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: vvoid_beacon
     graphics: {cast_overlay: town_portal, cast_overlay_scale: 0.5}
     mechanic:
@@ -130,8 +123,7 @@ spells:
     school: earth
     spell_points_cost: 10
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: slow
     graphics: {world_fx: earth_drag}
     mechanic:
@@ -147,8 +139,7 @@ spells:
     description: "Stores fortunate moments in one ally's next attacks."
     school: spirit
     spell_points_cost: 8
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: fate
     graphics: {cast_overlay: fate, cast_overlay_scale: 0.5, target_cursor: cursor_fate}
     mechanic:
@@ -164,8 +155,7 @@ spells:
     spell_points_cost: 12
     cooldown_seconds: 2
     reuse_seconds: 9   # personal lockout of the spell, as Mass Heal: 3 TB rounds
-    is_projectile: false
-    is_utility: true
+    is_special: true
     heal_amount: 30
     heal_party: true
     status_icon: shared_life
@@ -181,8 +171,7 @@ spells:
     description: "Keeps the party on the threshold of death without healing its wounds."
     school: spirit
     spell_points_cost: 32
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: preservation
     graphics: {cast_overlay: preservation, cast_overlay_scale: 0.5}
     mechanic:
@@ -197,10 +186,9 @@ spells:
     school: spirit
     spell_points_cost: 20
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: turn_undead
-    graphics: {world_fx: holy_dread}
+    graphics: {world_fx: holy_dread, cast_overlay: turn_light}
     mechanic:
       kind: "turn_undead"
       radius_tiles: 7
@@ -213,10 +201,9 @@ spells:
     school: mind
     spell_points_cost: 24
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: feeblemind
-    graphics: {world_fx: mind_web}
+    graphics: {world_fx: mind_web, cast_overlay: mind_wave}
     mechanic:
       kind: "feeblemind"
       reapply_immunity_seconds: 6
@@ -230,8 +217,7 @@ spells:
     school: mind
     spell_points_cost: 12
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: berserk
     graphics: {world_fx: blood_frenzy}
     mechanic:
@@ -247,10 +233,9 @@ spells:
     school: mind
     spell_points_cost: 24
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: mass_fear
-    graphics: {world_fx: dread_shroud}
+    graphics: {world_fx: dread_shroud, cast_overlay: fear_wave}
     mechanic:
       kind: "mass_fear"
       radius_tiles: 7
@@ -262,8 +247,7 @@ spells:
     school: mind
     spell_points_cost: 4
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: identify_monster
     mechanic:
       kind: "identify_monster"
@@ -277,8 +261,7 @@ spells:
     description: "Encourages every living ally's wounds to knit themselves closed."
     school: body
     spell_points_cost: 24
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: regeneration
     graphics: {cast_overlay: regeneration}
     mechanic:
@@ -292,8 +275,7 @@ spells:
     school: body
     spell_points_cost: 12
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: purify
     graphics: {cast_overlay: purify, cast_overlay_scale: 0.5}
     mechanic:
@@ -309,8 +291,7 @@ spells:
     description: "A shared ward turns aside hostile magical casts."
     school: body
     spell_points_cost: 32
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: protection_from_magic
     graphics: {cast_overlay: protection_from_magic, cast_overlay_scale: 0.5}
     mechanic:
@@ -324,12 +305,10 @@ spells:
     school: body
     spell_points_cost: 10
     cooldown_seconds: 2
-    is_projectile: true
-    is_utility: false
+    is_special: false
     status_icon: flying_fist
-    projectile_size: 14
     physics: {speed_tiles: 12, range_tiles: 7, hitbox: wide}
-    graphics: {max_size: 52, min_size: 4, base_size: 16, color: [100, 240, 140], projectile_fx: flying_fist}
+    graphics: {body_tiles: 0.129, color: [33, 249, 164], projectile_fx: flying_fist}
     mechanic:
       kind: "flying_fist"
       power_by_mastery: [1, 1, 1, 1]
@@ -342,10 +321,9 @@ spells:
     school: light
     spell_points_cost: 16
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: dispel_magic
-    graphics: {cast_overlay: dispel_magic, cast_overlay_scale: 0.5}
+    graphics: {cast_overlay: dispel_magic}
     mechanic:
       kind: "dispel_magic"
       autocast: true
@@ -358,8 +336,7 @@ spells:
     school: light
     spell_points_cost: 28
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: destroy_undead
     graphics: {world_fx: sun_pyre}
     damage_base: 60
@@ -377,14 +354,13 @@ spells:
     school: light
     spell_points_cost: 20
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: prismatic_light
     graphics:
       target_flights:
         projectile: ray_of_light
         projectile_fx: prismatic_ray
-        duration_seconds: 0.45
+        duration_seconds: 1.6
         size_scale: 2.5
         palette: [[255, 75, 105], [75, 190, 255], [65, 235, 148], [160, 108, 255], [250, 232, 85], [255, 166, 55], [243, 108, 225]]
     damage_source: ray_of_light
@@ -404,8 +380,7 @@ spells:
     description: "A shining barrier holds the party's next wounds at bay."
     school: light
     spell_points_cost: 18
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: celestial_armor
     graphics: {cast_overlay: celestial_armor, cast_overlay_scale: 0.5}
     mechanic:
@@ -420,12 +395,10 @@ spells:
     school: dark
     spell_points_cost: 14
     cooldown_seconds: 2
-    is_projectile: true
-    is_utility: false
+    is_special: false
     status_icon: shrapmetal
-    projectile_size: 8
     physics: {speed_tiles: 14, range_tiles: *forward_spell_range, hitbox: standard}
-    graphics: {max_size: 64, min_size: 3, base_size: 24, color: [197, 203, 215], projectile_fx: shrapmetal}
+    graphics: {body_tiles: 0.129, color: [191, 219, 255], projectile_fx: shrapmetal}
     damage_base: 12
     mechanic:
       kind: "shrapmetal"
@@ -442,8 +415,7 @@ spells:
     description: "Gives one ally's weapon a hunger that feeds its wielder."
     school: dark
     spell_points_cost: 20
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: vampiric_weapon
     graphics: {cast_overlay: vampiric_weapon, cast_overlay_weapon: silver_sword, cast_overlay_scale: 0.5, target_cursor: cursor_vampiric_weapon}
     mechanic:
@@ -458,8 +430,7 @@ spells:
     description: "Binds the party's suffering to those who cause it."
     school: dark
     spell_points_cost: 28
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: pain_reflection
     graphics: {cast_overlay: pain_reflection, cast_overlay_scale: 0.5}
     mechanic:
@@ -473,13 +444,13 @@ spells:
     school: dark
     spell_points_cost: 24
     cooldown_seconds: 2
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: souldrinker
     graphics:
       target_flights:
         projectile: spirit_lash
         projectile_fx: soul_wisp
+        duration_seconds: 2.5
         return_to_party: true
         size_scale: 1.4
         palette: [[99, 232, 193], [142, 198, 245], [120, 238, 223]]
@@ -500,9 +471,7 @@ spells:
     spell_points_cost: 4
     cooldown_seconds: 1.5
     aoe_radius_tiles: 2.0      # splash damages all monsters within 2 tiles of the hit
-    projectile_size: 16
-    is_projectile: true
-    is_utility: false
+    is_special: false
 
     # Projectile physics (tile-based units)
     physics:
@@ -512,10 +481,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 110
-      min_size: 4
-      base_size: 28
-      color: [255, 50, 0]      # Deep red
+      body_tiles: 0.158
+      color: [255, 74, 11]
       projectile_fx: fireball
 
   firebolt:
@@ -525,9 +492,7 @@ spells:
     school: "fire"
     spell_points_cost: 3
     cooldown_seconds: 0.8
-    projectile_size: 10
-    is_projectile: true
-    is_utility: false
+    is_special: false
 
     # Projectile physics (tile-based units)
     physics:
@@ -537,10 +502,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 48
-      min_size: 3
-      base_size: 12
-      color: [255, 255, 100]   # Bright yellow-orange
+      body_tiles: 0.129
+      color: [255, 137, 34]
       projectile_fx: fire_dart
 
   darkbolt:
@@ -550,9 +513,7 @@ spells:
     school: "dark"
     spell_points_cost: 3
     cooldown_seconds: 1.0
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
 
     # Projectile physics (tile-based units)
     physics:
@@ -562,10 +523,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 48
-      min_size: 3
-      base_size: 12
-      color: [140, 80, 200]   # Violet shadow
+      body_tiles: 0.129
+      color: [148, 54, 255]
       projectile_fx: shadow_bolt
 
   alien_dark_bolt:
@@ -576,9 +535,7 @@ spells:
     spell_points_cost: 2
     cooldown_seconds: 0.8
     disintegrate_chance: 0.01
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
     monster_only: true          # alien projectile - never offered to the player (e.g. Lich Dark picks)
 
     # Projectile physics (tile-based units)
@@ -589,10 +546,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 48
-      min_size: 3
-      base_size: 12
-      color: [120, 60, 160]   # Deep violet
+      body_tiles: 0.058
+      color: [189, 41, 255]
       projectile_fx: void_needle
 
   ice_bolt:
@@ -602,9 +557,7 @@ spells:
     school: "water"
     spell_points_cost: 2
     cooldown_seconds: 0.8
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
 
     # Projectile physics (tile-based units)
     physics:
@@ -614,10 +567,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 50
-      min_size: 3
-      base_size: 12
-      color: [150, 200, 255]   # Light blue/cyan
+      body_tiles: 0.158
+      color: [40, 186, 255]
       projectile_fx: ice_shard
 
   lightning:
@@ -627,9 +578,7 @@ spells:
     school: "air"
     spell_points_cost: 8
     cooldown_seconds: 1.2
-    projectile_size: 8
-    is_projectile: true
-    is_utility: false
+    is_special: false
 
     # Stun-on-hit rider (like Psychic Shock): a jolt of lightning has a chance to
     # briefly stun the struck monster. Shown in tooltips via SpellDefinition.EffectLines.
@@ -644,10 +593,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 40
-      min_size: 2
-      base_size: 10
-      color: [100, 150, 255]   # Bright blue
+      body_tiles: 0.129
+      color: [53, 145, 255]
       projectile_fx: lightning
 
   ray_of_light:
@@ -657,9 +604,7 @@ spells:
     school: "light"
     spell_points_cost: 8
     cooldown_seconds: 1.5
-    projectile_size: 8
-    is_projectile: true
-    is_utility: false
+    is_special: false
     damage_cost_multiplier: 2      # base damage = cost x SpellDamagePerSP x 2
     scales_with_personality: true  # adds Personality/divisor on top of Intellect/divisor
 
@@ -671,12 +616,9 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 44
-      min_size: 2
-      base_size: 12
-      color: [255, 245, 180]   # warm golden light
+      body_tiles: 0.129
+      color: [255, 174, 32]
       projectile_fx: ray_of_light
-      impact_stars: true
 
   darkness:
     # Basic spell properties
@@ -685,8 +627,7 @@ spells:
     school: "dark"
     spell_points_cost: 20
     cooldown_seconds: 4.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     deals_no_damage: true
     # AoE-stun effect (no damage): stuns all monsters within the radius.
     stun_radius_tiles: 5.0
@@ -702,9 +643,7 @@ spells:
     school: "dark"
     spell_points_cost: 10
     cooldown_seconds: 2.5
-    projectile_size: 10
-    is_projectile: true
-    is_utility: false
+    is_special: false
     deals_no_damage: true        # only the instakill roll matters
     disintegrate_chance: 0.15    # 15% instant kill on hit (undead/dragons immune)
 
@@ -716,10 +655,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 40
-      min_size: 2
-      base_size: 12
-      color: [170, 60, 200]   # violet unmaking
+      body_tiles: 0.129
+      color: [236, 57, 255]
       projectile_fx: disintegrate
 
   day_of_the_gods:
@@ -729,8 +666,7 @@ spells:
     school: "light"
     spell_points_cost: 20
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     resist_buff_pct: 10
     resist_buff_pct_grandmaster: 30
     status_icon: "day_of_the_gods"   # HUD: status_day_of_the_gods if present, else the spell icon
@@ -743,8 +679,7 @@ spells:
     school: "light"
     spell_points_cost: 18
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     outgoing_damage_bonus: 5
     outgoing_damage_bonus_grandmaster: 15
     incoming_damage_reduction: 1
@@ -757,9 +692,7 @@ spells:
     school: "dark"
     spell_points_cost: 8
     cooldown_seconds: 2.0
-    projectile_size: 8
-    is_projectile: true
-    is_utility: false
+    is_special: false
     deals_no_damage: true          # the bind, not damage, is the effect
     bind_undead: true
     bind_duration_seconds: 300     # 5 minutes (real-time)
@@ -772,10 +705,8 @@ spells:
 
     # Visual appearance
     graphics:
-      max_size: 36
-      min_size: 2
-      base_size: 12
-      color: [180, 120, 220]   # pale binding light
+      body_tiles: 0.129
+      color: [194, 86, 255]
       projectile_fx: shackle
 
   resurrect:
@@ -784,8 +715,7 @@ spells:
     school: "light"
     spell_points_cost: 16
     cooldown_seconds: 5.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     revive: true
     full_heal: true
 
@@ -797,8 +727,7 @@ spells:
     spell_points_cost: 8
     cooldown_seconds: 1.0
     heal_amount: 15
-    is_projectile: false
-    is_utility: true
+    is_special: true
     target_self: true
     message: "You feel renewed!"
 
@@ -812,8 +741,7 @@ spells:
     spell_points_cost: 8
     cooldown_seconds: 1.2
     heal_amount: 20
-    is_projectile: false
-    is_utility: true
+    is_special: true
     target_self: false
     message: "Healing energy flows to your ally!"
 
@@ -827,8 +755,7 @@ spells:
     school: "fire"
     spell_points_cost: 1
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: "torch"
     light_radius_tiles: 7
     message: "A magical light illuminates the area!"
@@ -845,8 +772,7 @@ spells:
     category: buff
     stat_bonus: 5
     stat_bonus_grandmaster: 10
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: "bless"
     buff_fx_sprite: "buff_fx_sunrise"
     message: "The party feels blessed!"
@@ -862,8 +788,7 @@ spells:
     spell_points_cost: 8
     category: buff
     radar_radius_tiles: 10
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: "eye"
     message: "Your vision extends beyond normal limits!"
 
@@ -876,8 +801,7 @@ spells:
     school: "mind"
     spell_points_cost: 4
     cooldown_seconds: 2.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     awaken: true
     message: "Awakening energy spreads through the party!"
 
@@ -891,8 +815,7 @@ spells:
     school: "water"
     spell_points_cost: 6
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: "water_walk"
     water_walk: true
     message: "The party gains the ability to walk on water!"
@@ -907,8 +830,7 @@ spells:
     school: "water"
     spell_points_cost: 10
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     status_icon: "water_breathing"
     water_breathing: true
     message: "You can now breathe underwater!"
@@ -925,18 +847,14 @@ spells:
     school: "air"
     spell_points_cost: 2
     cooldown_seconds: 0.8
-    projectile_size: 8
-    is_projectile: true
-    is_utility: false
+    is_special: false
     physics:
       speed_tiles: 18.0          # very fast
       range_tiles: 6.0
       hitbox: standard
     graphics:
-      max_size: 36
-      min_size: 2
-      base_size: 9
-      color: [200, 220, 255]   # pale electric blue
+      body_tiles: 0.129
+      color: [117, 214, 255]
       projectile_fx: sparks
 
   rock_blast:
@@ -945,18 +863,14 @@ spells:
     school: "earth"
     spell_points_cost: 5
     cooldown_seconds: 1.0
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
     physics:
       speed_tiles: 12.0
       range_tiles: 7.0
       hitbox: standard
     graphics:
-      max_size: 44
-      min_size: 3
-      base_size: 12
-      color: [150, 100, 50]   # earthy brown
+      body_tiles: 0.158
+      color: [179, 118, 60]
       projectile_fx: rock
 
   deadly_swarm:
@@ -965,29 +879,25 @@ spells:
     school: "earth"
     spell_points_cost: 7
     cooldown_seconds: 1.5
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
     aoe_radius_tiles: 2.0      # splash, like Fireball
     physics:
       speed_tiles: 9.0           # slow drifting swarm
       range_tiles: 7.0
       hitbox: wide
     graphics:
-      max_size: 46
-      min_size: 3
-      base_size: 13
-      color: [120, 140, 60]   # sickly green-brown
+      body_tiles: 0.158
+      color: [245, 188, 61]
       projectile_fx: swarm
 
   stun:
+    graphics: {world_fx: stun_cracks}
     name: "Stun"
     description: "A shockwave that stuns every foe within 3 tiles"
     school: "earth"
     spell_points_cost: 12
     cooldown_seconds: 3.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     deals_no_damage: true
     # AoE-stun effect (no damage): cheaper, smaller version of Darkness.
     stun_radius_tiles: 3.0
@@ -1000,18 +910,14 @@ spells:
     school: "body"
     spell_points_cost: 6
     cooldown_seconds: 1.0
-    projectile_size: 10
-    is_projectile: true
-    is_utility: false
+    is_special: false
     physics:
       speed_tiles: 12.0
       range_tiles: 6.0
       hitbox: standard
     graphics:
-      max_size: 40
-      min_size: 2
-      base_size: 11
-      color: [120, 230, 150]   # body green
+      body_tiles: 0.129
+      color: [135, 240, 43]
       projectile_fx: harm
 
   mind_blast:
@@ -1020,18 +926,14 @@ spells:
     school: "mind"
     spell_points_cost: 5
     cooldown_seconds: 1.0
-    projectile_size: 10
-    is_projectile: true
-    is_utility: false
+    is_special: false
     physics:
       speed_tiles: 14.0
       range_tiles: 7.0
       hitbox: standard
     graphics:
-      max_size: 40
-      min_size: 2
-      base_size: 11
-      color: [170, 190, 255]   # pale mind-blue
+      body_tiles: 0.129
+      color: [121, 83, 255]
       projectile_fx: psi_lance
 
   spirit_lash:
@@ -1040,18 +942,14 @@ spells:
     school: "spirit"
     spell_points_cost: 6
     cooldown_seconds: 1.0
-    projectile_size: 10
-    is_projectile: true
-    is_utility: false
+    is_special: false
     physics:
       speed_tiles: 14.0
       range_tiles: 7.0
       hitbox: standard
     graphics:
-      max_size: 40
-      min_size: 2
-      base_size: 11
-      color: [210, 185, 255]   # pale violet
+      body_tiles: 0.129
+      color: [202, 98, 255]
       projectile_fx: lash
 
   # ===========================================================================
@@ -1065,8 +963,7 @@ spells:
     school: "earth"
     spell_points_cost: 10
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     incoming_damage_reduction: 4
     incoming_damage_reduction_grandmaster: 10
     status_icon: "stone_skin"
@@ -1080,8 +977,7 @@ spells:
     school: "spirit"
     spell_points_cost: 12
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     outgoing_damage_bonus: 3
     outgoing_damage_bonus_grandmaster: 10
     outgoing_damage_type: "physical"
@@ -1095,8 +991,7 @@ spells:
     school: "spirit"
     spell_points_cost: 14
     cooldown_seconds: 4.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     revive_hp_pct: 25
     message: "A fallen ally is dragged back from death!"
 
@@ -1109,8 +1004,7 @@ spells:
     reuse_seconds: 9   # personal lockout of the spell: 3 TB rounds
     heal_amount: 10
     heal_party: true
-    is_projectile: false
-    is_utility: true
+    is_special: true
     message: "Healing light washes over the whole party!"
 
   psychic_shock:
@@ -1119,9 +1013,7 @@ spells:
     school: "mind"
     spell_points_cost: 10
     cooldown_seconds: 2.0
-    projectile_size: 10
-    is_projectile: true
-    is_utility: false
+    is_special: false
     stun_chance: 0.10           # 10% chance to stun on hit
     stun_duration_seconds: 3
     physics:
@@ -1129,10 +1021,8 @@ spells:
       range_tiles: 7.0
       hitbox: standard
     graphics:
-      max_size: 42
-      min_size: 2
-      base_size: 12
-      color: [190, 170, 255]   # violet-blue
+      body_tiles: 0.129
+      color: [206, 93, 255]
       projectile_fx: psyshock
 
   charm:
@@ -1141,9 +1031,7 @@ spells:
     school: "mind"
     spell_points_cost: 10
     cooldown_seconds: 2.0
-    projectile_size: 8
-    is_projectile: true
-    is_utility: false
+    is_special: false
     deals_no_damage: true        # the pacify, not damage, is the effect
     pacify: true                 # living, not formless: target stops attacking; breaks on any hit
     pacify_duration_seconds: 120 # 2 minutes
@@ -1152,21 +1040,19 @@ spells:
       range_tiles: 7.0
       hitbox: standard
     graphics:
-      max_size: 36
-      min_size: 2
-      base_size: 12
-      color: [255, 150, 220]   # rosy charm light
+      body_tiles: 0.129
+      color: [251, 54, 126]
       projectile_fx: charm_bloom
 
   inferno:
+    graphics: {cast_overlay: inferno}
     name: "Inferno"
     description: "Sets the whole battlefield ablaze - every monster on the map AND the party take heavy fire damage"
     school: "fire"
     spell_points_cost: 15       # 45 damage (cost x 3) to every monster on the map, and the party
     mastery_damage_per_tier: 15 # Novice/Expert/Master/GM: 45/60/75/90, all normal fire damage
     cooldown_seconds: 3.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     map_wide: true              # no radius: burns the entire current map, party included (fire resist is the answer)
     message: "Inferno sweeps the whole battlefield!"
 
@@ -1174,22 +1060,20 @@ spells:
     name: "Starburst"
     description: "A bolt that bursts into a rain of falling stars over a wide area"
     school: "air"
-    spell_points_cost: 14       # 42 damage, splashes the AoE
+    spell_points_cost: 14       # 42 damage from every star
     cooldown_seconds: 3.0
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
     aoe_radius_tiles: 5.0
-    starburst_fx: true          # falling-star impact VFX in each tile of the blast
+    # The bolt only opens the rain. A star strikes everyone on its tile as it
+    # lands, at its own moment in this window after the burst.
+    starfall: {first_land_seconds: 0.6, last_land_seconds: 1.6}
     physics:
       speed_tiles: 16.0
       range_tiles: 9.0
       hitbox: wide
     graphics:
-      max_size: 46
-      min_size: 3
-      base_size: 13
-      color: [220, 235, 255]   # bright star-white
+      body_tiles: 0.129
+      color: [72, 142, 255]
       projectile_fx: starburst
 
   hot_steam:
@@ -1199,8 +1083,7 @@ spells:
     school: "water"
     spell_points_cost: 35
     cooldown_seconds: 3.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     zone_radius_tiles: 3.0
     zone_tick_damage: 3        # per tick, like a fire bolt
     zone_tick_seconds: 3.0     # RT cadence (TB ticks once per turn)
@@ -1223,8 +1106,7 @@ spells:
     school: "fire"
     spell_points_cost: 25
     cooldown_seconds: 3.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     zone_radius_tiles: 0.55    # one tile per cell (slight overlap keeps the line solid)
     zone_ahead_tiles: 2.0      # laid two tiles in front of the party
     zone_width_tiles: 3        # 3x1, across the facing
@@ -1237,13 +1119,13 @@ spells:
     message: "A wall of flame roars up ahead!"
 
   summon_ice_elemental:
+    graphics: {world_fx: ice_crown}
     name: "Summon Ice Elemental"
     description: "Calls a frost elemental to fight for the party - one at a time"
     school: "water"
     spell_points_cost: 30
     cooldown_seconds: 4.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     deals_no_damage: true
     summon_monster: "frost_elemental"
     summon_max: 1
@@ -1257,8 +1139,7 @@ spells:
     school: "air"
     spell_points_cost: 6
     cooldown_seconds: 1.5
-    is_projectile: false
-    is_utility: true
+    is_special: true
     deals_no_damage: true
     jump_tiles: 2.0            # lands two tiles ahead: over the tile between
     message: "The party vaults forward!"
@@ -1269,8 +1150,7 @@ spells:
     school: "earth"
     spell_points_cost: 40
     cooldown_seconds: 5.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     party_aoe_radius_tiles: 8.0
     spares_party: true         # the party rides the shock out; monsters do not
     outdoor_only: true         # needs real ground under an open sky (never in dungeons)
@@ -1287,8 +1167,7 @@ spells:
     school: "air"
     spell_points_cost: 12
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     fly: true                  # pass through all non-edge tiles; the tile you occupy turns transparent from inside
     terrain_passage: true      # shared traversal capability, independent of the spell's identity
     outdoor_only: true         # castable only on maps with a day/night sky (never in dungeons)
@@ -1302,8 +1181,7 @@ spells:
     schools: [earth, air]      # dual-school: lives in BOTH spellbooks, either school can learn it
     spell_points_cost: 20
     cooldown_seconds: 5.0
-    is_projectile: false
-    is_utility: true
+    is_special: true
     town_portal: true          # opens the visited-destination picker
     message: "A portal shimmers open!"
     graphics:
@@ -1316,8 +1194,7 @@ spells:
     school: "fire"
     spell_points_cost: 10
     category: buff
-    is_projectile: false
-    is_utility: true
+    is_special: true
     resist_buff_school: "fire"
     resist_buff_school_pct: 50
     status_icon: "fire_shield"
@@ -1329,9 +1206,7 @@ spells:
     school: "earth"
     spell_points_cost: 20      # 60 damage (cost x 3) across the bloom
     cooldown_seconds: 3.0
-    projectile_size: 14
-    is_projectile: true
-    is_utility: false
+    is_special: false
     mortar_range_tiles: 7      # ballistic: ignores everything in flight and detonates exactly here
     aoe_radius_tiles: 3.0
     stun_chance: 1.0           # the bloom stuns like Darkness does
@@ -1341,10 +1216,8 @@ spells:
       range_tiles: 7.0
       hitbox: wide
     graphics:
-      max_size: 48
-      min_size: 4
-      base_size: 16
-      color: [150, 190, 130]   # mossy granite-green
+      body_tiles: 0.107
+      color: [147, 229, 114]
       projectile_fx: stone_bud
 
 # =============================================================================
@@ -1355,13 +1228,13 @@ spells:
 # 2. Fill in all the basic spell properties. cooldown_seconds is REQUIRED for a
 #    castable spell (validated at load) and must be OMITTED for category: buff -
 #    buffs have no real-time cooldown, so a value there would do nothing.
-# 3. For projectile spells (is_projectile: true):
+# 3. For projectile spells (is_special: false):
 #    - Add 'physics:' section with:
 #      - speed_tiles: Speed in tiles per second
 #      - range_tiles: Maximum range in tiles
 #      - hitbox: standard | wide (closed set; sizes in config.yaml world.projectile_hitboxes)
-#    - Add 'graphics:' section with max_size, min_size, base_size, color
-# 4. For utility spells (is_utility: true):
+#    - Add 'graphics:' section with body_tiles, color
+# 4. For non-projectile spells (is_special: true):
 #    - Add effect properties like heal_amount, vision_bonus, stat_bonus, etc.
 #    - Add custom message
 #    - No physics or graphics sections needed
@@ -1377,15 +1250,11 @@ spells:
 #   school: "water"
 #   spell_points_cost: 6
 #   # For a timed effect, author duration_by_mastery: [N, E, M, G] in seconds.
-#   projectile_size: 12
-#   is_projectile: true
-#   is_utility: false
+#   is_special: false
 #   physics:
 #     speed_tiles: 10.0          # 10 tiles per second
 #     range_tiles: 10.0          # 10 tile range
 #     hitbox: standard           # arrows, bolts, bullets; wide = large shots (fireball, swarm)
 #   graphics:
-#     max_size: 50
-#     min_size: 3
-#     base_size: 12
-#     color: [100, 200, 255]  # Light blue
+#     body_tiles: 0.158          # drawn radius of the body, tiles
+#     color: [100, 200, 255]

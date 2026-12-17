@@ -12,6 +12,12 @@ func loreFront(p vec2, t, pace, mat float) vec4 {
 	} else if mat==worldLoreWave {
 		d = vec2(x*v*3,v*5)
 	}
+	// Nothing burns ahead of the front or long behind it, whatever the noise
+	// adds: spare that floor the taps.
+	past := t*pace-v
+	if mat==worldLoreBurst && (past < -.35 || past > 1.01) {
+		return vec4(0)
+	}
 	warp := campNoiseSlice(d*1.65-vec2(t*1.6,t*3.5))-.5
 	n := campNoiseSlice(d*5.1+vec2(warp*1.74,-t*8.4))-.5
 	spray := campNoiseSlice(d*12.1+vec2(n*.9,-t*9))-.5
@@ -46,7 +52,7 @@ func loreFront(p vec2, t, pace, mat float) vec4 {
 		// Unequal sunburst lobes; break the advancing front into embers.
 		a := atan2(p.y,p.x)
 		petal := sin(9*a+v*4+2*warp)*.5+.31*sin(15*a+v*3)
-		q := t*pace-v+.12*petal+.18*warp+.06*n
+		q := past+.12*petal+.18*warp+.06*n
 		edge*=smoothstep(-.13,.025,q)*(1-smoothstep(.14,.79,q))
 		heat = .29+.69*exp(-abs(q-.06)*4)+warp*.78+n*.61+petal*.12+.3*spray
 	}

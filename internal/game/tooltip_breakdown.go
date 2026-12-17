@@ -187,7 +187,7 @@ func addItemEffects(sec *ttSection, def *config.ItemDefinitionConfig, item items
 func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter, includeDamageType bool) ttSection {
 	tier, tierName := spellMasteryTier(char, def)
 	effects := ttSection{Title: uitext.Text("tooltip.section_effects")}
-	if includeDamageType && def.IsProjectile && !def.DealsNoDamage {
+	if includeDamageType && def.IsProjectile() && !def.DealsNoDamage {
 		effects.AddText(character.DamageTypeAoE(def.DamageType(), def.AoeRadiusTiles))
 	}
 	effectTier := -1

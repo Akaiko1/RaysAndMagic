@@ -7,7 +7,7 @@ import (
 )
 
 func isFacetedBolt(kind int) bool {
-	return kind == spellIce || kind == spellVoidNeedle || kind == spellShadow || kind == spellFireDart
+	return kind == spellIce || kind == spellShadow || kind == spellFireDart
 }
 
 // spell_bolt.kage shades this material as opaque metal and leather; a const
@@ -29,26 +29,11 @@ func (r *Renderer) drawBoltVolume(dst *ebiten.Image, x, y, size float64, axis [3
 	if size <= 0 || alpha <= 0 {
 		return
 	}
-	length := math.Sqrt(axis[0]*axis[0] + axis[1]*axis[1] + axis[2]*axis[2])
-	if length < .001 {
-		axis = [3]float64{0, 0, 1}
-		length = 1
+	a, b, c := axisFrame(axis)
+	transform := volumeTransform{uvY: handedness}
+	for i := range a {
+		transform.rotation[i] = [3]float64{a[i], b[i] * handedness, c[i]}
 	}
-	ax, ay, az := axis[0]/length, axis[1]/length, axis[2]/length
-	bx, by, bz := az, 0.0, -ax
-	bl := math.Hypot(bx, bz)
-	if bl < .001 {
-		bx, by, bz = 1, 0, 0
-		bl = 1
-	}
-	bx, by, bz = bx/bl, by/bl, bz/bl
-	c := cross3([3]float64{ax, ay, az}, [3]float64{bx, by, bz})
-	cx, cy, cz := c[0], c[1], c[2]
-	transform := volumeTransform{rotation: [3][3]float64{
-		{ax, bx * handedness, cx},
-		{ay, by * handedness, cy},
-		{az, bz * handedness, cz},
-	}, uvY: handedness}
 	if r.spellBoltOpts.Uniforms == nil {
 		r.spellBoltOpts.Uniforms = map[string]any{"Time": r.spellBoltTime[:]}
 	}
@@ -61,9 +46,6 @@ var directionalVolumeMeshes volumeMeshCache[int]
 
 // Unknown bolt kinds keep the original generic bipyramid instead of vanishing.
 func directionalVolumeModel(kind int) int {
-	if kind == spellFlyingFist {
-		return spellHarm // Same clenched-hand geometry, independently shaded material.
-	}
 	if kind == spellHarm || isFacetedBolt(kind) {
 		return kind
 	}
@@ -74,23 +56,7 @@ func buildDirectionalVolumeMesh(kind int) []modelFace {
 	face := func(a, b, c, o [3]float64) {
 		mesh = append(mesh, modelFace{a: a, b: b, c: c, origin: o, rgb: [3]int{255, 255, 255}})
 	}
-	if kind == spellShrapmetal {
-		// A thin, broken triangular metal wedge. Front/back faces and bevels
-		// remain visible through tumble instead of a camera-facing paper shard.
-		outline := [3][2]float64{{-.82, -.46}, {.92, -.30}, {-.14, .77}}
-		var front, back [3][3]float64
-		for i, p := range outline {
-			front[i] = [3]float64{p[0], p[1], -.065}
-			back[i] = [3]float64{p[0] * .84, p[1] * .84, .065}
-		}
-		face(front[0], front[1], front[2], [3]float64{})
-		face(back[2], back[1], back[0], [3]float64{})
-		for i := 0; i < 3; i++ {
-			j := (i + 1) % 3
-			face(front[i], back[i], front[j], [3]float64{})
-			face(front[j], back[i], back[j], [3]float64{})
-		}
-	} else if kind == spellHarm {
+	if kind == spellHarm {
 		// Chamfered solids form a clenched hand: palm, four folded fingers, a thumb
 		// crossing their lower joints, and a short wrist behind the knuckles.
 		addBox := func(center, half [3]float64, bevel, roll float64) {
@@ -108,11 +74,6 @@ func buildDirectionalVolumeMesh(kind int) []modelFace {
 		addBox([3]float64{-.31, .25, .35}, [3]float64{.19, .36, .14}, .095, -.23)
 	} else {
 		radius, tail, tip := .17, -1.45, 1.65
-		if kind == spellVoidNeedle {
-			radius = .14
-			tail = -1.7
-			tip = 1.9
-		}
 		if kind == spellShadow {
 			radius = .22
 			tail = -1.8

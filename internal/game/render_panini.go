@@ -32,11 +32,14 @@ type paniniRasterizer struct {
 	projectionScales []float64
 	// columns is set while a column material is projected: its geometry takes
 	// the projection's own scale (columnMagnification).
-	columns       bool
-	vertices      []ebiten.Vertex
-	indices       []uint32
-	uniform       [4]float32
-	centerUniform [1]float32
+	columns bool
+	// attributeDrift replaces surfaceSplitError while a soft material is
+	// projected; zero keeps the default.
+	attributeDrift float64
+	vertices       []ebiten.Vertex
+	indices        []uint32
+	uniform        [4]float32
+	centerUniform  [1]float32
 	// uniformValue and centerValue are uniform and centerUniform as the
 	// uniform map stores them; they alias the arrays above.
 	uniformValue, centerValue any
@@ -378,6 +381,22 @@ func worldDrawTrianglesShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, 
 	}
 	dst.DrawTrianglesShader(v, i, shader, &o)
 }
+
+// softSurfaceDrift is the most, in pixels, a soft material may slide along its
+// quad under Panini. Smoke and flame hide what a texture would show, and the
+// quad's outline does not depend on it (surfaceEdgeError).
+const softSurfaceDrift = 1.5
+
+// worldDrawSoftShader draws smoke, flame and light: the Panini raster splits
+// their quads only past softSurfaceDrift.
+func worldDrawSoftShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
+	if p := worldRaster(dst); p != nil {
+		p.attributeDrift = softSurfaceDrift
+		defer func() { p.attributeDrift = 0 }()
+	}
+	worldDrawTrianglesShader(dst, v, i, shader, op)
+}
+
 func worldDrawTrianglesShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
 	p := worldRaster(dst)
 	o := worldShaderOptions(p, op)
@@ -480,7 +499,11 @@ func (p *paniniRasterizer) surfaceSplitEdge(raw *[3]*ebiten.Vertex, px, py *[3]f
 			error, worst = e, i
 		}
 	}
-	return worst, error > surfaceSplitError
+	limit := surfaceSplitError
+	if p.attributeDrift > 0 {
+		limit = p.attributeDrift
+	}
+	return worst, error > limit
 }
 
 // splitSurfaceTriangle halves the triangle's edge from corner worst and

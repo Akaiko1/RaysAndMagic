@@ -230,7 +230,7 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 	}
 	r.prepareRelicMaterial()
 	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("boss_relic.kage"), &r.relicMaterialOpts)
-	for _, name := range []string{"firefly.kage", "weapon_ribbon.kage", "impact_material.kage", "weapon_orb.kage", "spell_body.kage", "zone_plume.kage", "bubble.kage", "weapon_body.kage", "spell_bolt.kage"} {
+	for _, name := range []string{"firefly.kage", "weapon_ribbon.kage", "impact_material.kage", "weapon_orb.kage", "spell_body.kage", "zone_plume.kage", "weapon_body.kage", "spell_bolt.kage", "actor_spell.kage", "cast_overlay.kage", "cast_object.kage"} {
 		if name == "zone_plume.kage" {
 			r.weaponMaterialOpts.Images[0] = r.ensureFireNoise()
 		}
@@ -240,6 +240,7 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 		}
 		r.weaponMaterialOpts.Images[0] = nil
 	}
+	r.drawMagicWarm(dst)
 	r.wardParticles.opts.Blend = ebiten.BlendLighter
 	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("ward_mote.kage"), &r.wardParticles.opts)
 	r.drawCameraVolume(dst, 8, 8, 2, 0, equipmentTransform(-1, .1, 0, -1), shaderProgram("sandglass_khopesh.kage"), &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)

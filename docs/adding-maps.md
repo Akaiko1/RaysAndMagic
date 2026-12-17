@@ -33,6 +33,12 @@ can set lower `ambient_light` and `wall_torches`. Add a supported entrance and
 exit (NPC travel action or teleporter group), and test arrival tiles and return
 travel. Merely registering a file does not make it reachable.
 
+With `wall_torches: true`, each walkable inner corner between two wall faces
+gets a light. Set `wall_torch_style` to `torch` (default), `paper_lantern`,
+or a model in `graphics.wall_torches.fixtures` in `config.yaml`. The fixture's
+`frame` and `trim` are RGB finishes; `halo` sets the light colour and glow.
+Maps can share a style, including the three Clock Tower floors.
+
 For terrain blending, beach layers, and directional chasm art, configure biome
 `floor_transitions` using the [floor transition guide](floor-transitions.md).
 

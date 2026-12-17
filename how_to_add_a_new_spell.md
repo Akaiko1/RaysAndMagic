@@ -4,8 +4,12 @@ Spells live in `assets/spells.yaml`. The YAML key is the SpellID used by combat,
 tooltips, and traders. Read [shared authoring rules](docs/content-authoring.md) first.
 
 ## Overview
-- Projectile spells are fully data-driven (YAML only).
-- Utility spells are mostly data-driven, but some effects are wired by SpellID in code.
+- Set `is_special: false` for a physical projectile with physics and graphics.
+  Use `is_special: true` for all other casts, including instant attacks and zones.
+  Remove both legacy delivery flags when migrating a page.
+- Either delivery can carry a mechanic. `IsOffensive()` decides smart attack
+  eligibility and `DamageFormula()` determines damage. Dispel Magic and Earthquake
+  both use special delivery. Only Earthquake is an offensive spell.
 - Spell durations in YAML are in seconds and converted to frames at runtime.
 
 ## Step 1: Add the spell to assets/spells.yaml
@@ -19,9 +23,7 @@ spells:
     school: "water"
     spell_points_cost: 6   # damage derives from this: cost x 3 (SpellDamagePerSP)
     cooldown_seconds: 1.0  # required except on category: buff
-    projectile_size: 12
-    is_projectile: true
-    is_utility: false
+    is_special: false
 
     physics:
       speed_tiles: 10.0
@@ -29,10 +31,9 @@ spells:
       hitbox: standard     # standard | wide; sizes in config.yaml world.projectile_hitboxes
 
     graphics:
-      max_size: 50
-      min_size: 3
-      base_size: 12
+      body_tiles: 0.158    # drawn radius of the body; the hitbox is above
       color: [100, 200, 255]
+      projectile_fx: ice_shard
 ```
 
 ### Utility spell example
@@ -45,8 +46,7 @@ spells:
     spell_points_cost: 8
     cooldown_seconds: 1.5
     heal_amount: 35
-    is_projectile: false
-    is_utility: true
+    is_special: true
     target_self: true
     message: "Powerful healing energy flows through you!"
 ```
@@ -77,7 +77,7 @@ spells:
     school: spirit
     spell_points_cost: 15
     category: buff
-    is_utility: true
+    is_special: true
     stat_bonus: 5
     duration_by_mastery: [300, 360, 420, 480]
 ```
@@ -106,10 +106,14 @@ not spell-lifetime multipliers.
 
 ## Supported projectile fields
 
-- `projectile_size`, `cooldown_seconds`
+- `cooldown_seconds`
 - `aoe_radius_tiles` (splash radius; 0 = single-target, >0 splashes all monsters within N tiles)
 - damage tuning: `damage_cost_multiplier`, `scales_with_personality`, `deals_no_damage`
-- riders: `stun_chance` + `stun_duration_seconds` (Lightning, Psychic Shock), `disintegrate_chance` (instakill roll), `bind_undead` + `bind_duration_seconds`, `pacify` + `pacify_duration_seconds` (Charm), `starburst_fx`
+- riders: `stun_chance` + `stun_duration_seconds` (Lightning, Psychic Shock), `disintegrate_chance` (instakill roll), `bind_undead` + `bind_duration_seconds`, `pacify` + `pacify_duration_seconds` (Charm);
+  the last two need a bolt (`is_special: false`) and exclude each other
+- `starfall` (`first_land_seconds`, `last_land_seconds`): the bolt strikes nobody; it
+  opens a rain over `aoe_radius_tiles`, and each star hits everyone on its tile as it
+  lands. Excludes riders and mortars (`internal/game/combat_starfall.go`)
 - `physics` (`speed_tiles`, `range_tiles`, `hitbox`), `graphics`. `hitbox` is `standard` (0.5 tile: bolts, arrows) or `wide` (1.0 tile: large shots such as fireball; speed is `speed_tiles` alone); area damage comes from `aoe_radius_tiles`, not the hitbox. A raw `collision_size_tiles` is rejected at load.
 
 ## Supported utility fields
@@ -192,7 +196,7 @@ only fields used by that kind. Targeting uses
 `radius_tiles`, `cone_degrees` (full cone angle), `max_targets` and
 `max_hits_per_target`; execution uses `instant_kill_chance` in 0..1. Inspect a
 shipped spell of the same kind before extending one. Required projectile kinds
-must also set `is_projectile: true`.
+must also set `is_special: false`.
 
 `mechanic.summary` describes the player effect; substitutions are resolved by
 `SummaryText`: `{duration}` reads the spell-level mastery ladder, and
@@ -229,6 +233,12 @@ inventory spell icons show the same clockwise shade as reusable devices.
   with an incompatible mastery ladder or `deals_no_damage`.
 - `graphics.target_cursor` selects supported targeting presentation; it does not bypass
   the shared reach, visibility or payment rules.
+- `graphics.projectile_fx` is required for a physical projectile. Choose a
+  registered material from `internal/game/render_spell_fx_unique.go`. The same
+  material controls contact and any ground effect at the blast location.
+  `starburst` goes with `starfall` and `stone_bud` with `mortar_range_tiles`;
+  both need `aoe_radius_tiles`. A falling star lands with its damage; rock
+  fragments are visual only.
 - `graphics.world_fx` selects a registered world effect. `cast_overlay` and
   `cast_overlay_scale` select and size the cast flourish. Sword overlays require
   an authored `cast_overlay_weapon`, validated against the model catalog.

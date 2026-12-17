@@ -205,9 +205,6 @@ const (
 	worldFlame      // the camp flame volume
 	worldPlaster    // dry plaster infill
 	worldWindow     // warm light behind window leadwork
-	worldGlacier    // dense blue ice
-	worldFrost      // frost crystallizing across a tile
-	worldSunPyre    // Destroy Undead's solar lightning
 	worldTorchFlame // the camp flame volume with a torch's teardrop profile
 	worldPaper      // lantern paper lit from inside
 	worldPlanks
@@ -219,7 +216,14 @@ const (
 	worldLoreStrip
 	worldLoreBurst
 	worldLoreWave
+	worldLamp // luminous glass or crystal, with local coordinates about the core
+	worldFurnace
+	worldReservoir
+	worldCrystal
+	worldCoil
 )
+
+func worldLampCore(mat int) bool { return mat >= worldLamp && mat <= worldCoil }
 
 // worldVolume reports the materials drawn as a volume seen through their
 // faces (flames): they hide nothing inside them.
@@ -422,9 +426,7 @@ func (r *Renderer) collectWorldModels() {
 	r.collectTrapModels()
 	r.collectPropModels()
 	r.collectWallTorchModels()
-	r.collectGlacierModels()
 	r.collectLoreFronts()
-	r.collectSunPyres()
 	r.collectSolarFlares()
 	if len(m.faces) > 0 {
 		r.prepareWorldMaterial()
@@ -976,6 +978,7 @@ type worldModelBuilder struct {
 	x, y, ts, progress, alpha     float64
 	accent                        [3]int
 	fireScale, fireSeed, fireBase float64
+	fill                          float64 // diffuse light from a fixture's own emitter
 	front                         float64 // a lore front's pace (spellWorldStyles front)
 }
 
@@ -1027,6 +1030,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		nx, ny, nz = -nx, -ny, -nz
 	}
 	shade := .3 + .7*math.Max(0, nx*(-.35)+ny*(-.45)+nz*.82)
+	shade += (1 - shade) * b.fill
 	eyeLength := math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
 	spec := math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
 	var source [4]worldClipPoint
@@ -1061,14 +1065,17 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			// large enough to retain precision before the shader subtracts it.
 			vertex := weaponMaterialVertex(sx, sy, p.u*q*1024, p.v*q*1024, face.rgb, face.alpha*b.alpha)
 			vertex.Custom0, vertex.Custom1, vertex.Custom2, vertex.Custom3 = float32(shade), float32(spec), float32(q), float32(face.material)+.25
-			if face.material == worldSunPyre || worldLoreFront(face.material) {
+			if worldLoreFront(face.material) {
 				vertex.Custom0 = float32(b.progress)
 			}
 			if worldLoreFront(face.material) {
 				vertex.Custom1 = float32(b.front)
 			}
-			if face.material == worldPaper {
-				vertex.Custom0 = float32(math.Max(0, facing/eyeLength)) // how squarely the paper faces the eye
+			if face.material == worldPaper || worldLampCore(face.material) {
+				vertex.Custom0 = float32(math.Max(0, facing/eyeLength)) // incidence on the light's shell
+				if face.material != worldPaper {
+					vertex.Custom1 = float32(b.fireSeed)
+				}
 			}
 			if worldVolume(face.material) {
 				vertex.Custom0 = float32((p.height/b.ts - b.fireBase) * q)

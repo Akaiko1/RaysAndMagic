@@ -1,0 +1,6 @@
+const tau = 6.28318530718
+
+func soft(x float) float { return exp(-x * x) }
+
+// bell rises from 0 to 1 and back over one unit.
+func bell(x float) float { return sin(x * tau * .5) }

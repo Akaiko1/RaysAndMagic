@@ -232,7 +232,7 @@ func TestStrongMagicExchangeTable(t *testing.T) {
 		if err != nil || !def.IsOffensive() {
 			continue
 		}
-		pureStun := def.StunRadiusTiles > 0 && !def.IsProjectile && def.AoeRadiusTiles == 0 && def.ZoneRadiusTiles == 0 && !def.Nova()
+		pureStun := def.StunRadiusTiles > 0 && !def.IsProjectile() && def.AoeRadiusTiles == 0 && def.ZoneRadiusTiles == 0 && !def.Nova()
 		if pureStun && !def.DealsNoDamage {
 			t.Errorf("%s only stuns but is not marked deals_no_damage", key)
 		}

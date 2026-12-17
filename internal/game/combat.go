@@ -3161,7 +3161,7 @@ func (cs *CombatSystem) spawnMonsterSpellProjectileDamage(monster *monsterPkg.Mo
 		return
 	}
 	mp.Damage, mp.TrueDamage, mp.GrazesDodge, mp.Crit = parts.Normal, parts.True, grazesDodge, crit
-	mp.Owner, mp.SourceName, mp.SourceMonster = owner, monster.Name, monster
+	mp.Owner, mp.SourceName, mp.SourceMonster, mp.SourceStance = owner, monster.Name, monster, monster.Stance()
 	if cs.launchSpellProjectile(mp) != nil {
 		return
 	}
@@ -3228,6 +3228,7 @@ func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster
 			Owner:              owner,
 			SourceName:         monster.Name,
 			SourceMonster:      monster,
+			SourceStance:       monster.Stance(),
 		}
 		cs.game.arrows = append(cs.game.arrows, arrow)
 		arrowEntity := collision.NewEntity(arrow.ID, arrow.X, arrow.Y, collisionSize, collisionSize, collision.CollisionTypeProjectile, false)
@@ -4303,16 +4304,29 @@ func (cs *CombatSystem) strikeMonsterPacketFor(
 	if target == nil || !target.IsAlive() {
 		return false
 	}
-	kind := damageLogStrike
-	if attacker.Bound {
-		kind = damageLogBoundStrike
-	}
 	hp := target.HitPoints
 	outcome := cs.landMonsterOnMonster(attacker, target, monsterOnMonsterHit{
 		packet: packet, opts: cs.monsterWeaponDamageOptions(weaponDef, target, isRanged),
-		canDodge: canDodge, grazesDodge: grazesDodge, kind: kind, evades: uitext.Text("combat.noun.attack"), riders: true, critical: critical,
+		canDodge: canDodge, grazesDodge: grazesDodge, kind: monsterStrikeKind(attacker), evades: uitext.Text("combat.noun.attack"), riders: true, critical: critical,
 	})
 	return outcome == monsterHitStruck && target.HitPoints < hp
+}
+
+func monsterStrikeKind(attacker *monsterPkg.Monster3D) damageLogKind {
+	if attacker.Bound {
+		return damageLogBoundStrike
+	}
+	return damageLogStrike
+}
+
+// blastMonster lands a monster's blast on another monster in its area: nothing
+// dodges it, and the stun it may carry is its spell's (spellID, "" for a
+// weapon's blast).
+func (cs *CombatSystem) blastMonster(source, target *monsterPkg.Monster3D, packet monsterDamagePacket, weaponDef *config.WeaponDefinitionConfig, spellID string, critical bool) {
+	cs.landMonsterOnMonster(source, target, monsterOnMonsterHit{
+		packet: packet, opts: cs.monsterWeaponDamageOptions(weaponDef, target, true),
+		spellID: spellID, kind: monsterStrikeKind(source), riders: true, critical: critical,
+	})
 }
 
 // boundAttackNearest makes a bound undead attack the nearest enemy monster -

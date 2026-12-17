@@ -4,136 +4,228 @@ import (
 	"cmp"
 	"math"
 	"slices"
+
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Steam-zone bubbles (Hot Steam) rise across every covered tile and climb
-// twice as high as the tile-edge curtain. Walls clip them; the shared painter
-// pass supplies scenery and actor occlusion.
-const (
-	steamSamplesPerAxis    = 3                     // NxN bubble columns spread across each tile
-	steamRiseMultiplier    = 2.0                   // twice the impassable-aura rise height
-	steamBaseAlpha         = 0.5                   //
-	steamRisePeriodSeconds = auraRisePeriodSeconds // reuse the aura's bubble travel period
-	// Bubbles need enough pixels for a rim and a highlight to read at all, so the
-	// steam field draws them bigger than the old squares and varies their size -
-	// a uniform size looks like a mechanical grid, not boiling water.
-	steamBubbleSizeFloor  = 3.5
-	steamBubbleSizeCoef   = 0.11
-	steamBubbleSizeJitter = 0.45
-)
-
-// steamBubbleColor is the light blue-white of hot steam.
-var steamBubbleColor = [3]int{205, 228, 245}
+// magicCell is a tile of a lasting field. Intersecting cells of one kind share
+// it: the strongest band owns the tile, as it does when the field deals damage.
+type magicCell struct {
+	tx, ty int
+	kind   zoneVisualKind
+}
 
 type zoneVisualKind uint8
 
 const (
 	zoneVisualFlame zoneVisualKind = iota
 	zoneVisualSteam
+	zoneVisualContact
+	zoneVisualInferno
+	zoneVisualMortar
+	zoneVisualMagicTile
 	zoneVisualTrapFlame
 	zoneVisualLore
+	zoneVisualStar
+	zoneVisualWave
+	zoneVisualTargetFlight
+	zoneVisualFloor // every floor patch of the frame (Renderer.floorVisuals)
 )
 
 type zoneVisual struct {
 	kind               zoneVisualKind
 	x, y, maxDepth     float64
 	tileX, tileY, slot int
+	part               int     // the piece of the visual in slot: star, span or flight part
 	height, alpha      float64 // transient lore flames
+}
+
+// overStruckActor is the painter depth of a flash on the near face of an actor
+// standing at depth: over the actor, under whatever stands in front of it.
+func (g *MMGame) overStruckActor(depth float64) float64 {
+	return max(0, depth-.65*g.config.GetTileSize())
 }
 
 // collectPersistentDamageZoneEffects puts every column in the same painter
 // order as scenery and actors. Alpha silhouettes then occlude only their opaque
 // pixels, while a field in front still covers the objects behind it.
 func (r *Renderer) collectPersistentDamageZoneEffects(sprites []UnifiedSpriteRenderData) []UnifiedSpriteRenderData {
-	r.zoneVisuals = r.zoneVisuals[:0]
-	if len(r.game.persistentDamageZones) == 0 || r.game.world == nil {
+	r.zoneVisuals, r.floorVisuals = r.zoneVisuals[:0], r.floorVisuals[:0]
+	if r.game.world == nil {
 		return sprites
+	}
+	g := r.game
+	put := func(v zoneVisual, depth float64, screenX int) {
+		sprites = append(sprites, UnifiedSpriteRenderData{
+			spriteType: SpriteTypeZoneEffect, depthPerp: depth, screenX: screenX,
+			tileX: len(r.zoneVisuals), // index into the reused zone-visual buffer
+		})
+		r.zoneVisuals = append(r.zoneVisuals, v)
+	}
+	// Art that spans the view or leaves the world for it names its own depth.
+	addAt := func(v zoneVisual, depth float64) { put(v, depth, g.worldWidth()/2) }
+	// lay queues what a visual lays on the floor (magicBatch.floorArt). One entry
+	// paints all of it, under everything that stands. Only the far limit asks for
+	// the centre: a patch reaches into view from beside or behind the camera.
+	lay := func(v zoneVisual) {
+		if _, depth, ok := g.renderHelper.cameraSpaceXY(v.x, v.y); !ok || depth > v.maxDepth {
+			return
+		}
+		if len(r.floorVisuals) == 0 {
+			addAt(zoneVisual{kind: zoneVisualFloor}, g.camera.ViewDist)
+		}
+		r.floorVisuals = append(r.floorVisuals, v)
 	}
 	add := func(v zoneVisual) {
 		x, depth, ok := r.game.renderHelper.projectToScreenXF(v.x, v.y)
 		if !ok || depth < auraMinDepth || depth > v.maxDepth {
 			return
 		}
-		sprites = append(sprites, UnifiedSpriteRenderData{
-			spriteType: SpriteTypeZoneEffect, depthPerp: depth, screenX: int(x),
-			tileX: len(r.zoneVisuals), // index into the reused zone-visual buffer
-		})
-		r.zoneVisuals = append(r.zoneVisuals, v)
+		// The burst is on the near face of the victim. Project its center
+		// at the actual hit, but paint the flash above the struck sprite.
+		if v.kind == zoneVisualContact {
+			depth = r.game.overStruckActor(depth)
+		}
+		put(v, depth, int(x))
 	}
 	ts := float64(r.game.config.GetTileSize())
 
+	for i, a := range g.buffFxAnims {
+		switch {
+		case a.delay > 0:
+		case castOverlayStyles[a.overlay].wave.rings > 0:
+			// The ground wave lies on the floor under everything that stands.
+			addAt(zoneVisual{kind: zoneVisualWave, slot: i}, g.camera.ViewDist)
+		case a.overlay == "inferno":
+			t, _, heat := a.infernoTime(g)
+			for part := 0; part < infernoSpans && heat > .001; part++ {
+				lo, hi := g.infernoSpan(part)
+				_, front := g.infernoFront((lo+hi)/2, t)
+				addAt(zoneVisual{kind: zoneVisualInferno, slot: i, part: part}, front)
+			}
+		}
+	}
+	for i := range g.magicProjectiles {
+		if f, ok := r.targetFlight(g.magicProjectiles[i]); ok {
+			f.parts(g, func(part int, depth float64) {
+				addAt(zoneVisual{kind: zoneVisualTargetFlight, slot: i, part: part}, depth)
+			})
+			if f.kind == spellSoulWisp {
+				lay(zoneVisual{kind: zoneVisualTargetFlight, slot: i, x: f.wx, y: f.wy, maxDepth: g.camera.ViewDist})
+			}
+		}
+	}
+	for i, m := range g.pendingMortars {
+		if d, ok := config.GetSpellDefinition(m.SpellID); ok && d.Graphics != nil && spellFxStyleKinds[d.Graphics.ProjectileFx] == spellStoneBud {
+			lay(zoneVisual{kind: zoneVisualMortar, slot: i, x: m.X, y: m.Y, maxDepth: g.camera.ViewDist})
+		}
+	}
+	for i, rain := range g.starRains {
+		for j := range rain.stars {
+			if show, _ := rain.starClock(g, j); show > 0 {
+				x, y := TileCenterFromTile(rain.stars[j].tx, rain.stars[j].ty, ts)
+				v := zoneVisual{kind: zoneVisualStar, slot: i, part: j, x: x, y: y, maxDepth: g.camera.ViewDist}
+				lay(v)
+				add(v)
+			}
+		}
+	}
+	for i := range g.spellHitEffects {
+		fx := &g.spellHitEffects[i]
+		if fx.Active && fx.contact != spellNone && len(fx.Particles) > 0 {
+			p := fx.Particles[0]
+			v := zoneVisual{kind: zoneVisualContact, x: p.X, y: p.Y, maxDepth: g.camera.ViewDist, slot: i}
+			lay(v)
+			add(v)
+		}
+	}
+	for i, v := range g.spellWorldVisuals {
+		if v.world != g.world || !visualPlays(g.visualProgress(v)) {
+			continue
+		}
+		art := zoneVisual{kind: zoneVisualMagicTile, maxDepth: g.camera.ViewDist, slot: i}
+		switch {
+		case v.kind == "quake" && v.length > 0:
+			art.x, art.y = v.originX+v.dx, v.originY+v.dy
+		case v.kind == "stone_bud" || v.kind == "sun_pyre" || v.kind == "stun_cracks":
+			art.x, art.y = v.originX, v.originY
+		case spellWorldStyles[v.kind].tile:
+			art.x, art.y = TileCenterFromTile(v.tx, v.ty, ts)
+			art.tileX, art.tileY = v.tx, v.ty
+		default:
+			continue
+		}
+		crack := v.kind == "quake" && v.length > 0
+		if crack || v.kind != "quake" && v.kind != "sun_pyre" {
+			lay(art)
+		}
+		if !crack {
+			add(art)
+		}
+	}
+	if len(g.persistentDamageZones) == 0 {
+		return sprites
+	}
+	if r.magicCells == nil {
+		r.magicCells = make(map[magicCell]int)
+	}
+	clear(r.magicCells)
+	r.fieldCells = r.fieldCells[:0]
 	for zi := range r.game.persistentDamageZones {
 		z := &r.game.persistentDamageZones[zi]
 		if z.FramesLeft <= 0 || z.MapKey != "" && !mapKeyOnCurrentWorld(z.MapKey) {
 			continue
 		}
-		// Whole zone beyond view distance -> nothing of it can render.
-		zdx, zdy := z.X-r.game.camera.X, z.Y-r.game.camera.Y
-		if reach := r.game.camera.ViewDist + z.Radius; zdx*zdx+zdy*zdy > reach*reach {
-			continue
-		}
-		// A FIRE zone burns instead of bubbling. Keyed off the spell's school, so
-		// any future fire zone gets flames without another YAML knob.
-		flame := spellDamageTypeStr(z.SpellID) == string(damagecalc.Fire)
-		// Fade reference. Deriving it from the radius suits a wide blob (Hot Steam
-		// is 3 tiles across) but blacks out a NARROW cell: Firewall's cells are
-		// 0.55 tiles, so a radius-derived depth faded the wall to nothing two tiles
-		// away - fire gets its own reach instead.
+		kind := zoneVisualSteam
 		maxDepth := z.Radius + 2*ts
-		if flame {
+		if spellDamageTypeStr(z.SpellID) == string(damagecalc.Fire) {
+			kind = zoneVisualFlame
 			maxDepth = z.Radius + flameFadeTiles*ts
 		}
 		ctx, cty := TileIndex(z.X, ts), TileIndex(z.Y, ts)
-		rt := int(z.Radius/ts) + 1
-		for ty := cty - rt; ty <= cty+rt; ty++ {
-			if ty < 0 || ty >= r.game.world.Height {
-				continue
-			}
-			for tx := ctx - rt; tx <= ctx+rt; tx++ {
-				if tx < 0 || tx >= r.game.world.Width {
+		rt := int(math.Ceil(z.Radius / ts))
+		def, _ := config.GetSpellDefinition(z.SpellID)
+		if z.isWallCell() && def != nil {
+			rt = def.ZoneEdgeTiles
+		}
+		if math.Hypot(z.X-g.camera.X, z.Y-g.camera.Y) > g.camera.ViewDist+float64(rt+1)*ts {
+			continue
+		}
+		presence := g.zonePresence(z)
+		for ty := max(0, cty-rt); ty <= min(g.world.Height-1, cty+rt); ty++ {
+			for tx := max(0, ctx-rt); tx <= min(g.world.Width-1, ctx+rt); tx++ {
+				x, y := TileCenterFromTile(tx, ty, ts)
+				band := g.combat.zoneDamageBand(z, x, y, ts)
+				if band == 0 {
 					continue
 				}
-				// Include the tile if its centre is within the zone's circle.
-				cxw, cyw := (float64(tx)+0.5)*ts, (float64(ty)+0.5)*ts
-				if Distance(z.X, z.Y, cxw, cyw) > z.Radius {
+				power := 1.
+				if band == 1 {
+					power = float64(def.ZoneEdgeDamagePercent) / 100
+				}
+				cell := magicCell{tx, ty, kind}
+				v := zoneVisual{kind: kind, x: x, y: y, tileX: tx, tileY: ty, slot: zi, maxDepth: maxDepth, alpha: power}
+				idx, exists := r.magicCells[cell]
+				if !exists {
+					r.magicCells[cell] = len(r.fieldCells)
+					r.fieldCells = append(r.fieldCells, v)
 					continue
 				}
-				// A wall zone burns along its axis in two staggered rows, so the
-				// blaze has depth from any angle instead of a flat curtain.
-				if flame && (z.AxisX != 0 || z.AxisY != 0) {
-					for row := -1.0; row <= 1; row += 2 {
-						for i := 0; i < flameWallColumns; i++ {
-							f := (float64(i)+0.5+.25*row)/float64(flameWallColumns) - 0.5
-							wx := z.X + z.AxisX*f*ts - z.AxisY*row*flameWallDepth*ts
-							wy := z.Y + z.AxisY*f*ts + z.AxisX*row*flameWallDepth*ts
-							add(zoneVisual{kind: zoneVisualFlame, x: wx, y: wy, maxDepth: maxDepth})
-						}
-					}
-					continue
-				}
-				samples := steamSamplesPerAxis
-				if flame {
-					samples = flameSamplesPerAxis
-				}
-				for sy := 0; sy < samples; sy++ {
-					for sx := 0; sx < samples; sx++ {
-						fx := (float64(sx) + 0.5) / float64(samples)
-						fy := (float64(sy) + 0.5) / float64(samples)
-						wx := (float64(tx) + fx) * ts
-						wy := (float64(ty) + fy) * ts
-						idx := sy*samples + sx
-						if flame {
-							add(zoneVisual{kind: zoneVisualFlame, x: wx, y: wy, maxDepth: maxDepth})
-							continue
-						}
-						add(zoneVisual{kind: zoneVisualSteam, x: wx, y: wy, tileX: tx, tileY: ty, slot: idx, maxDepth: maxDepth})
-					}
+				// Of overlapping fields a tile shows the one that stands out more, so
+				// one that fades hands it over to the one that stays.
+				held := &r.fieldCells[idx]
+				if c := cmp.Compare(power*presence, held.alpha*g.zonePresence(&g.persistentDamageZones[held.slot])); c > 0 || c == 0 && power > held.alpha {
+					*held = v
 				}
 			}
 		}
+	}
+	for _, v := range r.fieldCells {
+		lay(v)
+		add(v)
 	}
 	return sprites
 }
@@ -165,47 +257,35 @@ func (r *Renderer) collectFireHeat(tile float64) {
 
 func (r *Renderer) drawZoneVisual(screen *ebiten.Image, v zoneVisual) {
 	switch v.kind {
-	case zoneVisualFlame:
-		r.emitFlameColumn(screen, v.x, v.y, v.maxDepth)
+	case zoneVisualFloor:
+		b := r.magicBatch(screen, r.game.worldSeconds(), 0)
+		for _, f := range r.floorVisuals {
+			b.floorArt(r, f)
+		}
+		b.flush()
+	case zoneVisualFlame, zoneVisualSteam, zoneVisualContact, zoneVisualMagicTile, zoneVisualStar:
+		r.drawMagicZone(screen, v)
+	case zoneVisualWave:
+		r.drawCastWave(screen, r.game.buffFxAnims[v.slot])
+	case zoneVisualInferno:
+		r.drawInfernoFront(screen, r.game.buffFxAnims[v.slot], v.part)
+	case zoneVisualTargetFlight:
+		if f, ok := r.targetFlight(r.game.magicProjectiles[v.slot]); ok {
+			r.drawTargetFlight(screen, f, v.part)
+		}
 	case zoneVisualLore:
 		r.drawFirePlume(screen, v.x, v.y, .55, v.height, v.maxDepth, v.alpha, flameCoreColor, v.slot, 7, firePlumeBlaze)
 	case zoneVisualTrapFlame:
 		r.drawZonePlume(screen, v.x, v.y, .075, auraRiseFraction*trapFlameRiseMult, v.maxDepth, trapFlameBaseAlpha, flameCoreColor)
-	case zoneVisualSteam:
-		r.emitSteamColumn(screen, v.x, v.y, v.tileX, v.tileY, v.slot, v.maxDepth)
 	}
-}
-
-// emitSteamColumn draws one rising bubble at a sampled point inside a steam-zone
-// tile, occluded by walls and faded with distance.
-func (r *Renderer) emitSteamColumn(screen *ebiten.Image, wx, wy float64, tx, ty, sIdx int, maxDepth float64) {
-	r.emitBubbleColumn(screen, bubbleColumnFx{
-		wx: wx, wy: wy,
-		hx: tx, hy: ty, hi: sIdx,
-		maxDepth:      maxDepth,
-		riseFraction:  auraRiseFraction * steamRiseMultiplier, // climbs twice as high as the aura
-		baseAlpha:     steamBaseAlpha,
-		perColumn:     1,
-		periodSeconds: steamRisePeriodSeconds,
-		jitterMin:     auraSpeedJitterMin,
-		jitterSpan:    (1.0 - auraSpeedJitterMin) * 2,
-		sizeFloor:     steamBubbleSizeFloor,
-		sizeCoef:      steamBubbleSizeCoef,
-		wobbleCoef:    0.8,
-		sizeJitter:    steamBubbleSizeJitter,
-		color:         steamBubbleColor,
-	})
 }
 
 // Fire zones and burning creatures share shader plumes at different scales.
 // Both use source-over blending so bright terrain does not wash out the flame.
 // World fields and attached actor flames share the depth-sorted sprite pass.
 const (
-	flameSamplesPerAxis = 2    // columns per tile axis
-	flameBaseAlpha      = 0.85 // opacity of the smaller burning-creature plumes
-	flameWallColumns    = 3    // overlapping blaze columns across one tile of the wall, per row
-	flameWallDepth      = .16  // half the spacing of the wall's two rows, in tiles
-	flameFadeTiles      = 16.0 // a burning wall must still read from across a room
+	flameBaseAlpha = 0.85 // opacity of the smaller burning-creature plumes
+	flameFadeTiles = 16.0 // a burning wall must still read from across a room
 )
 
 var flameCoreColor = [3]int{255, 176, 48} // orange base
@@ -219,10 +299,4 @@ const (
 
 func monsterFlameMaxDepth(tileSize float64) float64 {
 	return monsterFlameFadeTiles * tileSize
-}
-
-// emitFlameColumn draws one column of a fire zone's blaze. Wide columns
-// overlap their neighbours so the zone burns as one fire.
-func (r *Renderer) emitFlameColumn(screen *ebiten.Image, wx, wy, maxDepth float64) {
-	r.drawFirePlume(screen, wx, wy, .55, 3.0, maxDepth, 1, flameCoreColor, int(wx), int(wy), firePlumeBlaze)
 }

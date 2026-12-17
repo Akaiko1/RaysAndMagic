@@ -7,6 +7,7 @@ package main
 
 var Phase float
 
+//include basics.kageinc
 //include curtain.kageinc
 
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
@@ -15,7 +16,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	// Negative density denotes a closed ward: U is arc angle, with integer
 	// frequencies so every fold and wisp meets seamlessly at 0 / 2*pi.
 	f1, f2, s1, s2, p1, p2, c1 := 4.2, 9.3, 3.6, 8.2, 11.7, 4.6, 6.4
-	rayFreq, wispFreq := custom.z*6.283185, custom.z*3.9
+	rayFreq, wispFreq := custom.z*tau, custom.z*3.9
 	if custom.z < 0.0 {
 		f1, f2, s1, s2, p1, p2, c1 = 4.0, 9.0, 4.0, 8.0, 12.0, 5.0, 6.0
 		rayFreq = -custom.z
@@ -35,7 +36,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	pulse := 0.5 + 0.5*sin(u*p1+Phase*5.0+sin(u*p2-Phase*3.0)*0.9)
 	crest := 0.48 + 0.34*(0.5+0.5*sin(u*c1-Phase*3.0+fold*0.35))
 	// Fade unresolved rays to their mean intensity (35/128), avoiding shimmer.
-	detail := 1.0 - smoothstep(0.12, 0.5, fwidth(rayPhase)/6.283185)
+	detail := 1.0 - smoothstep(0.12, 0.5, fwidth(rayPhase)/tau)
 	rays = mix(0.2734375, rays, detail)
 	veil := (0.10 + rays*(0.2+1.35*pulse*pulse)) * (1.0 - smoothstep(crest*0.15, crest, v))
 
@@ -45,7 +46,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	wispPhase := u*wispFreq + Phase*5.0 - fold*0.7 - shear
 	wisps := 0.5 + 0.5*sin(wispPhase)
 	wisps = wisps * wisps * wisps * wisps
-	wispDetail := 1.0 - smoothstep(0.12, 0.5, fwidth(wispPhase)/6.283185)
+	wispDetail := 1.0 - smoothstep(0.12, 0.5, fwidth(wispPhase)/tau)
 	// Derivatives must execute across the whole quad before clipping.
 	if v < 0.0 || v > 1.0 {
 		return vec4(0)

@@ -1,0 +1,21 @@
+//include panini.kageinc
+//include floor_projection.kageinc
+
+const (
+	patchRadiusLimit = 64
+	patchRadiusSteps = 8191
+)
+
+// The material point under the pixel. A floor patch (magicBatch.patch) reads it
+// off the floor itself: its source coordinates are the centre in tiles and the
+// fraction of its material ID, under one half, is the square root of the radius
+// as a share of the limit. Every other quad carries its own.
+func magicPoint(dst vec4, src vec2, id float) vec2 {
+	share := floor((id-floor(id+.5))*2.*(patchRadiusSteps+1)+.5) / patchRadiusSteps
+	if share <= 0. {
+		return src
+	}
+	reach := share * share * patchRadiusLimit
+	_, _, _, x, y := floorPosition(paniniSourcePoint(dst.xy - imageDstOrigin()))
+	return (vec2(x, y)/TileSize - src) / reach
+}

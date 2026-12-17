@@ -55,6 +55,7 @@ func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
 		bestWorldDistance := math.MaxFloat64
 		crossfire := proj.owner == ProjectileOwnerPartyAlly || proj.owner == ProjectileOwnerMonsterAtActor
 		reflected := proj.owner == ProjectileOwnerReflected
+		foes := cs.crossfireFoes(proj.data)
 		projectileX, projectileY := cs.getProjectilePosition(proj.data)
 
 		for _, monster := range cs.game.world.Monsters {
@@ -80,12 +81,7 @@ func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
 			if ar, ok := proj.data.(*Arrow); ok && ar.SkipMonster == monster {
 				continue
 			}
-			// Crossfire faction rules: an ally's bolt skips the other allies (hits
-			// enemies); a mob's bolt at another monster hits only what that mob may attack.
-			if proj.owner == ProjectileOwnerPartyAlly && !cs.boundAllyCanDamageMonster(monster) {
-				continue
-			}
-			if proj.owner == ProjectileOwnerMonsterAtActor && !projectileSourceMonster(proj.data).CanAttackActor(monster) {
+			if crossfire && !foes(monster) {
 				continue
 			}
 			targetEntity := cs.game.collisionSystem.GetEntityByID(monster.ID)
@@ -151,26 +147,20 @@ func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
 // on that spot takes the shot.
 func (cs *CombatSystem) landShots() {
 	g := cs.game
-	anchor := func(l projectileLaunch, onFloor bool) monsterVisualAnchor {
-		if onFloor {
-			return floorAnchor
-		}
-		return visualAnchorFor(l.target)
-	}
 	for i := range g.arrows {
 		a := &g.arrows[i]
 		if !a.Active || a.LifeTime <= 0 {
 			continue
 		}
 		a.Launch.reachAimPoint(cs, a.ID, a.X, a.Y, a.VelX, a.VelY)
-		x, y, onFloor, ok := a.Launch.landing(a.X, a.Y, a.VelX, a.VelY)
+		x, y, ok := a.Launch.landing(a.X, a.Y, a.VelX, a.VelY)
 		if !ok {
 			continue
 		}
 		a.Active, a.X, a.Y = false, x, y
-		fx, fy, _, _ := a.Launch.renderMotion(cs, x, y, 0, 0)
+		fx, fy, anchor := a.Launch.end(cs, x, y)
 		def, _ := config.GetWeaponDefinition(a.BowKey)
-		g.spawnWeaponBoltImpact(fx, fy, def, SpellParticleCount, SpellParticleSize, anchor(a.Launch, onFloor))
+		g.spawnWeaponBoltImpact(fx, fy, def, SpellParticleCount, SpellParticleSize, anchor)
 	}
 	// A blast can kill and spawn new shots: index the live slice each time.
 	for i := 0; i < len(g.magicProjectiles); i++ {
@@ -179,14 +169,14 @@ func (cs *CombatSystem) landShots() {
 			continue
 		}
 		p.Launch.reachAimPoint(cs, p.ID, p.X, p.Y, p.VelX, p.VelY)
-		x, y, onFloor, ok := p.Launch.landing(p.X, p.Y, p.VelX, p.VelY)
+		x, y, ok := p.Launch.landing(p.X, p.Y, p.VelX, p.VelY)
 		if !ok {
 			continue
 		}
 		p.Active, p.X, p.Y = false, x, y
 		shot := *p
-		fx, fy, _, _ := shot.Launch.renderMotion(cs, x, y, 0, 0)
-		g.CreateSpellHitEffectFromSpell(fx, fy, shot.SpellType, anchor(shot.Launch, onFloor))
+		fx, fy, anchor := shot.Launch.end(cs, x, y)
+		g.CreateSpellHitEffectFromSpell(fx, fy, &shot, anchor)
 		cs.burstSpellShot(&shot, x, y, nil)
 	}
 }
@@ -214,8 +204,8 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 			continue
 		}
 		if cs.projectileHitsEntity(mp.ID, playerEntity) {
+			burstX, burstY := cs.game.partyPos() // before the answer to the attack moves the party
 			cs.monsterAttackLanded(mp.SourceMonster)
-			damageTypeStr := spellDamageTypeStr(mp.SpellType)
 			// Broodscale Aegis: this same bolt may turn and fly back at its caster.
 			if cs.tryReflectMonsterProjectile(
 				mp.SourceMonster,
@@ -228,23 +218,15 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 			) {
 				continue
 			}
-			// The projectile carries one source-adjusted snapshot for delivery.
-			parts := damagecalc.Parts{Normal: mp.Damage, True: mp.TrueDamage}
-			hit := monsterCharacterHit{
-				SpellID:            mp.SpellType,
-				Parts:              parts,
-				DamageType:         damageTypeStr,
-				GrazesDodge:        mp.GrazesDodge,
-				DisintegrateChance: mp.DisintegrateChance,
-				Spell:              true, // a MagicProjectile always flies a spells.yaml page
-				Projectile:         true,
-				Critical:           mp.Crit,
-			}
-			if mp.AoeTiles > 0 {
+			switch hit := spellBoltHit(mp); {
+			case starfallOf(mp.SpellType) != nil:
+				cs.openHostileStarRain(mp, burstX, burstY, nil)
+			case mp.AoeTiles > 0:
 				cs.applyMonsterProjectileDamageAoE(mp.SourceMonster, mp.SourceName, hit)
-			} else {
+			default:
 				cs.applyMonsterProjectileDamage(mp.SourceMonster, mp.SourceName, hit)
 			}
+			cs.game.partySpellContact(mp.SpellType)
 			mp.Active = false
 			cs.game.collisionSystem.UnregisterEntity(mp.ID)
 		}
@@ -297,6 +279,21 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 			ar.Active = false
 			cs.game.collisionSystem.UnregisterEntity(ar.ID)
 		}
+	}
+}
+
+// spellBoltHit is the hit a monster's spell bolt carries to the party: the
+// source-adjusted snapshot of its launch.
+func spellBoltHit(mp *MagicProjectile) monsterCharacterHit {
+	return monsterCharacterHit{
+		SpellID:            mp.SpellType,
+		Parts:              damagecalc.Parts{Normal: mp.Damage, True: mp.TrueDamage},
+		DamageType:         spellDamageTypeStr(mp.SpellType),
+		GrazesDodge:        mp.GrazesDodge,
+		DisintegrateChance: mp.DisintegrateChance,
+		Spell:              true, // a MagicProjectile always flies a spells.yaml page
+		Projectile:         true,
+		Critical:           mp.Crit,
 	}
 }
 
@@ -373,7 +370,7 @@ func (cs *CombatSystem) getProjectilePosition(projectile interface{}) (float64, 
 func (cs *CombatSystem) spawnProjectileHitFX(projectile interface{}, fxX, fxY float64, isSpell, isRanged bool, damageTypeStr string, monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig, damage int) {
 	if isSpell {
 		if mp, ok := projectile.(*MagicProjectile); ok {
-			cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, mp.SpellType, visualAnchorFor(monster))
+			cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, mp, visualAnchorFor(monster))
 		} else {
 			cs.game.CreateSpellHitEffect(fxX, fxY, damageTypeStr, SpellParticleCount, SpellParticleSize, monster)
 		}
@@ -456,7 +453,6 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	var dealsNoDamage bool
 	var stunChance float64
 	var stunSeconds int
-	var starburstFx bool
 	var ricochetArrow *Arrow
 	var spellShot *MagicProjectile
 
@@ -479,7 +475,6 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		dealsNoDamage = spellDef.DealsNoDamage
 		stunChance = spellDef.StunChance
 		stunSeconds = spellDef.StunDurationSeconds
-		starburstFx = spellDef.StarburstFx
 		shot.Active = false
 		isSpell = true
 		spellShot = shot
@@ -528,6 +523,13 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		cs.detonateFlask(shot, shot.X, shot.Y)
 		return
 	default:
+		return
+	}
+
+	// A starfall bolt strikes nobody: it only opens the rain.
+	if spellShot != nil && starfallOf(spellShot.SpellType) != nil {
+		cs.game.collisionSystem.UnregisterEntity(entityID)
+		cs.burstSpellShot(spellShot, monster.X, monster.Y, monster)
 		return
 	}
 
@@ -615,20 +617,30 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	}
 
 	// Control spells deal no damage - Bind Undead takes control, Charm pacifies.
-	if isBindSpell {
-		cs.applyBindUndead(monster, bindSeconds, weaponName)
-		cs.game.collisionSystem.UnregisterEntity(entityID)
-		return
-	}
-	if isPacifySpell {
-		cs.applyPacify(monster, pacifySeconds, weaponName)
+	if isBindSpell || isPacifySpell {
+		if isBindSpell {
+			cs.applyBindUndead(monster, bindSeconds, weaponName)
+		} else {
+			cs.applyPacify(monster, pacifySeconds, weaponName)
+		}
+		switch {
+		case spellShot == nil:
+		case isBindSpell && monster.Bound || isPacifySpell && monster.Pacified:
+			cs.game.controlContact(spellShot.SpellType, monster)
+		default:
+			cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, spellShot, visualAnchorFor(monster))
+		}
 		cs.game.collisionSystem.UnregisterEntity(entityID)
 		return
 	}
 
 	outcome := rollMonsterDisintegrate(monster, disintegrateChance)
 	if outcome == instakillKill {
-		cs.spawnProjectileHitFX(projectile, fxX, fxY, isSpell, isRanged, damageTypeStr, monster, weaponDef, attack.Packet.normalDamage())
+		if spellShot != nil && isSpell {
+			cs.game.spellImpact(fxX, fxY, spellShot, visualAnchorFor(monster), true)
+		} else {
+			cs.spawnProjectileHitFX(projectile, fxX, fxY, isSpell, isRanged, damageTypeStr, monster, weaponDef, attack.Packet.normalDamage())
+		}
 		cs.game.collisionSystem.UnregisterEntity(entityID)
 		cs.disintegratePartyTarget(monster, weaponDef, attacker, attack, aoeRadiusTiles,
 			logParts(logHeroText(attackerName+"'s "), logSchoolWord(damageTypeStr, weaponName)))
@@ -692,14 +704,6 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	if aoeRadiusTiles > 0 {
 		cs.applyAoeSplash(monster, attack, aoeRadiusTiles)
 	}
-	// Starburst: a star falls into every tile of the blast (purely visual).
-	if starburstFx {
-		r := aoeRadiusTiles
-		if r <= 0 {
-			r = 1
-		}
-		cs.game.spawnStarburstFx(monster.X, monster.Y, r)
-	}
 }
 
 // spellAttack is the packet every party spell lands, a cast or its field:
@@ -710,6 +714,9 @@ func (cs *CombatSystem) spellAttack(author *character.MMCharacter, spellID strin
 	school := def.DamageType()
 	parts, _, _ := cs.spellPartsWithOutgoingBuff(launch, school)
 	attack := cs.newPartyMonsterAttack(parts.Normal, parts.True, school, resistPierce, nil, def.Name, false, true, false)
+	if d, ok := config.GetSpellDefinition(spellID); ok {
+		attack.spellArt = d.Graphics
+	}
 	attack.Attacker = author
 	return attack
 }
@@ -736,15 +743,22 @@ func (cs *CombatSystem) spellProjectileAttack(mp *MagicProjectile) partyMonsterA
 
 // burstSpellShot sets off a party blast spell where its shot ended without a
 // damaging hit: against a wall, at the end of its range, or on a target that
-// dodged, absorbed or was bound instead (spared, which the blast skips).
+// dodged, absorbed or was bound instead (spared). The blast skips the spared
+// one and still bursts on it; every other end draws its own impact. A starfall
+// bolt always ends here, whatever it met.
 func (cs *CombatSystem) burstSpellShot(mp *MagicProjectile, x, y float64, spared *monsterPkg.Monster3D) {
 	if mp == nil || mp.AoeTiles <= 0 || mp.Owner != ProjectileOwnerPlayer {
 		return
 	}
-	cs.applyPartySplashFrom(x, y, cs.spellProjectileAttack(mp), mp.AoeTiles, spared)
-	if def, err := spells.GetSpellDefinitionByID(spells.SpellID(mp.SpellType)); err == nil && def.StarburstFx {
-		cs.game.spawnStarburstFx(x, y, mp.AoeTiles)
+	if spared != nil {
+		fxX, fxY := cs.monsterVisualPos(spared)
+		cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, mp, visualAnchorFor(spared))
 	}
+	if starfallOf(mp.SpellType) != nil {
+		cs.openPartyStarRain(mp, x, y)
+		return
+	}
+	cs.applyPartySplashFrom(x, y, cs.spellProjectileAttack(mp), mp.AoeTiles, spared)
 }
 
 // applyAoeSplash deals one already-rolled party attack to every OTHER alive

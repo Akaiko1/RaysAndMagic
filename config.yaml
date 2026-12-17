@@ -730,13 +730,13 @@ graphics:
     center_y_fraction: 0.42   # frame centre from the top of the view, as a part of its height (above 0, below 1)
 
   # Corner lights of maps with wall_torches: true (map_configs.yaml); the map's
-  # wall_torch_style picks a torch or a paper lantern.
+  # wall_torch_style selects the model and palette.
   wall_torches:
     light_radius_tiles: 2.0  # reach of each torch's flickering light (at most 8)
     light_intensity: 0.7     # the light's peak brightness contribution (0-1)
     self_light: 0.85         # how brightly the flame lights its own torch (0-1)
     detail_tiles: 5          # full model with its bracket within this distance (at most body_tiles)
-    body_tiles: 12           # a simpler body within this one; past it only the flame or the paper
+    body_tiles: 12           # a simpler body within this one; past it only the emitter
     wood: [138, 90, 48]      # handle colour, RGB
     iron: [96, 98, 108]      # plate, arms, bands and fire cup
     coals: [255, 122, 34]    # glowing bed in the cup
@@ -747,6 +747,32 @@ graphics:
     torch_halo: {color: [255, 170, 60], size: 3.6, opacity: 0.38}
     lantern_halo: {color: [255, 176, 96], size: 4.6, opacity: 0.26}
     spark: [255, 200, 110]          # sparks a torch sheds
+    # Mesh finishes and light colour. Halo units are the same as above.
+    fixtures:
+      vigil:
+        frame: [122, 74, 43]
+        trim: [242, 179, 79]
+        halo: {color: [255, 209, 119], size: 5.2, opacity: 0.38}
+      gear_lamp:
+        frame: [92, 57, 40]
+        trim: [238, 156, 63]
+        halo: {color: [255, 168, 55], size: 5.8, opacity: 0.34}
+      furnace:
+        frame: [78, 65, 60]
+        trim: [211, 101, 47]
+        halo: {color: [255, 74, 18], size: 7.6, opacity: 0.48}
+      reservoir:
+        frame: [36, 77, 90]
+        trim: [210, 142, 78]
+        halo: {color: [29, 196, 255], size: 7.4, opacity: 0.41}
+      crystal_press:
+        frame: [81, 62, 42]
+        trim: [231, 167, 66]
+        halo: {color: [39, 239, 141], size: 6.3, opacity: 0.35}
+      induction_coil:
+        frame: [47, 60, 95]
+        trim: [187, 211, 234]
+        halo: {color: [148, 113, 255], size: 6.6, opacity: 0.43}
 
   # The gleam on monsters with gold_reflection (monsters.yaml) crosses the body
   # once per strike, once per half turn around it, and once per this many tiles

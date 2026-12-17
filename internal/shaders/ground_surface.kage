@@ -35,7 +35,7 @@ func steelPlate(q vec2, aa float) vec4 {
 	brass := vec3(.68, .398, .126) + vec3(.92, .72, .47)*(n+sheen)
 	gold := vec3(1., .784, .31)
 	shadow := vec3(.074, .037, .029)
-	sun := .5 + .5*cos(t+floor(q.x)*1.06)
+	sun := periodic(t + floor(q.x)*1.06)
 	cool := vec3(.221, .24, .27) + vec3(.87, .92, .98)*(sheen+n)
 	glow := vec3(1., .44, .034) + vec3(.0, .21, .07)*sun
 	front := plateSign(p)

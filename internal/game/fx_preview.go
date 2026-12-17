@@ -224,11 +224,11 @@ func (p *FxPreview) Items() []FxItem {
 	spellKeys := make([]string, 0, len(config.GlobalSpells.Spells))
 	for k := range config.GlobalSpells.Spells {
 		// Only spells with a visible world effect: a flying/bursting projectile,
-		// a lingering zone, a starburst, a nova ground effect, or a buff overlay
+		// a lingering zone, a world effect, a nova, or a buff overlay
 		// animation. The rest have nothing to show on the 3D stage and would be
 		// an empty preview.
 		def := config.GlobalSpells.Spells[k]
-		if !def.IsProjectile && def.ZoneRadiusTiles <= 0 && !def.StarburstFx && def.BuffFxSprite == "" &&
+		if !def.IsProjectile() && def.ZoneRadiusTiles <= 0 && def.BuffFxSprite == "" &&
 			(def.Graphics == nil || (def.Graphics.NovaFx == "" && def.Graphics.CastOverlay == "" && def.Graphics.WorldFx == "" && def.Graphics.TargetFlights == nil)) {
 			continue
 		}
@@ -350,6 +350,7 @@ func (p *FxPreview) clearTransient() {
 	g.impactLights = g.impactLights[:0]
 	g.persistentDamageZones = g.persistentDamageZones[:0]
 	g.pendingMortars = g.pendingMortars[:0]
+	g.starRains = nil
 	g.traps = g.traps[:0]
 	g.trapBursts = g.trapBursts[:0]
 	g.buffFxAnims = g.buffFxAnims[:0]
@@ -418,7 +419,7 @@ func (p *FxPreview) spawn() {
 			p.stageSpellTargets(authored)
 		}
 		buffAnimsBefore := len(g.buffFxAnims)
-		hitFxBefore := len(g.spellHitEffects)
+		worldFxBefore := len(g.spellWorldVisuals)
 		g.combat.castResolvedSpell(id, def, m, 0, false, false)
 		// A sandbox cast can no-op (buff already active from the previous loop,
 		// hero lacks the school) and refund - the gate then skips the overlay.
@@ -431,12 +432,21 @@ func (p *FxPreview) spawn() {
 		// outdoor_only quake refunds itself and paints nothing. Play it anyway -
 		// the tab's job is showing the art.
 		if cfgDef, ok := config.GetSpellDefinition(p.sel.Key); ok && cfgDef != nil &&
-			cfgDef.Graphics != nil && cfgDef.Graphics.NovaFx != "" && len(g.spellHitEffects) == hitFxBefore {
+			cfgDef.Graphics != nil && cfgDef.Graphics.NovaFx != "" && len(g.spellWorldVisuals) == worldFxBefore {
 			radius := def.PartyAoeRadiusTiles
 			if def.MapWide || radius <= 0 {
 				radius = mapWideNovaFxRadiusTiles
 			}
 			g.spawnNovaFx(p.sel.Key, g.camera.X, g.camera.Y, radius)
+		}
+		// An ally comes on a random side of the party; the stage shows it in view.
+		if def.SummonMonster != "" {
+			p.clearStage()
+			g.spellWorldVisuals = g.spellWorldVisuals[:0]
+			p.stageTargets(def.SummonMonster, [][2]float64{{3, 0}})
+			for _, ally := range g.world.Monsters {
+				g.spellTileAt(p.sel.Key, ally.X, ally.Y)
+			}
 		}
 	case FxWeapon:
 		if def, ok := config.GetWeaponDefinition(p.sel.Key); ok && def != nil {
@@ -728,7 +738,7 @@ func (p *FxPreview) attackVisualsActive() bool {
 		}
 	}
 	return len(g.buffFxAnims) > 0 || len(g.spellWorldVisuals) > 0 || len(g.elementalAttackEffects) > 0 ||
-		len(g.persistentDamageZones) > 0 || len(g.pendingMortars) > 0
+		len(g.persistentDamageZones) > 0 || len(g.pendingMortars) > 0 || len(g.starRains) > 0
 }
 
 // Scene renders the sandbox through the real renderer into an offscreen image

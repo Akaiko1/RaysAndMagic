@@ -21,20 +21,24 @@ const (
 	worldFlame = 10
 	worldPlaster = 11
 	worldWindow = 12
-	worldGlacier = 13
-	worldFrost = 14
-	worldSunPyre = 15
-	worldTorchFlame = 16
-	worldPaper = 17
-	worldPlanks = 18
-	worldCrateStrap = 19
-	worldTimber = 20
-	worldAshlar = 21
-	worldSlate = 22
-	worldCrateBrace = 23
-	worldLoreStrip = 24
-	worldLoreBurst = 25
-	worldLoreWave = 26
+	worldTorchFlame = 13
+	worldPaper = 14
+	worldPlanks = 15
+	worldCrateStrap = 16
+	worldTimber = 17
+	worldAshlar = 18
+	worldSlate = 19
+	worldCrateBrace = 20
+	worldLoreStrip = 21
+	worldLoreBurst = 22
+	worldLoreWave = 23
+	worldLamp = 24
+	worldFurnace = 25
+	worldReservoir = 26
+	worldCrystal = 27
+	worldCoil = 28
+
+	fireNoisePeriod = 8
 )
 
 var Time float
@@ -45,14 +49,11 @@ var CameraForward vec3
 // The Z slices are independently offset, rather than projecting Z into XY.
 func campNoiseSlice(p vec2) float {
     size := imageSrc1Size()
-    q := mod(p*32.0,size)
+    q := mod(p*size/float(fireNoisePeriod),size)
     cell, f := floor(q), fract(q)
     origin := imageSrc0Origin()+vec2(.5)
-    a := imageSrc1UnsafeAt(origin+mod(cell,size)).r
-    b := imageSrc1UnsafeAt(origin+mod(cell+vec2(1,0),size)).r
-    c := imageSrc1UnsafeAt(origin+mod(cell+vec2(0,1),size)).r
-    d := imageSrc1UnsafeAt(origin+mod(cell+vec2(1,1),size)).r
-    return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)
+    n := mix(imageSrc1UnsafeAt(origin+mod(cell,size)),imageSrc1UnsafeAt(origin+mod(cell+vec2(0,1),size)),f.y)
+    return mix(n.r,n.b,f.x)
 }
 
 func campNoise(p vec3) float {
@@ -122,28 +123,6 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	if mat == worldLoreStrip || mat == worldLoreBurst || mat == worldLoreWave {
 		return loreFront(p, custom.x, custom.y, mat)
 	}
-    if mat == worldSunPyre {
-        // Destroy Undead: descending solar lightning, then heated gold ash
-        // travelling upward from the cast contact. Coordinates remain local
-        // to the world plane and ordinary wall-depth clipping still applies.
-        t:=custom.x
-        n:=campNoise(vec3(p.x*3,p.y*2-Time*.6,1.7))
-        front:=1-smoothstep(.02,.20,t)
-        extent:=smoothstep(front-.05,front+.06,p.y)
-        axis:=sin(p.y*19+Time*5)*.035+(n-.5)*.10
-        core:=exp(-abs(p.x-axis)*85)
-        glow:=exp(-abs(p.x-axis)*12)
-        forks:=exp(-abs(abs(p.x)-(.07+.18*pow(max(0,sin(p.y*11-Time*3)),3)))*80)
-        beam:=(core+glow*.36+forks*.20)*extent*(1-smoothstep(.20,.52,t))
-        dust:=vec2(p.x*18,p.y*26-Time*4)
-        cell:=floor(dust)
-        seed:=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453)
-        ash:=exp(-length(fract(dust)-vec2(seed,.5))*19)*step(.76,seed)
-        ash*=exp(-abs(p.x)*4)*smoothstep(.12,.3,t)*(1-smoothstep(.70,1,p.y))
-        a:=clamp(beam+ash*.9,0,1)*color.a
-        rgb:=mix(vec3(1,.37,.015),vec3(1,.97,.78),clamp(core+ash,0,1))
-        return vec4(rgb*a,a)
-    }
     if mat == worldFlame || mat == worldTorchFlame {
         scale := color.a
         entry := vec3(p,custom.x/q)/scale
@@ -218,14 +197,43 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         wash := fxNoise(p*vec2(12,6))
         eaves := smoothstep(.0,.13,min(p.y-.84,1.44-p.y))
         rgb = color.rgb*(.43+.66*shade)*(.78+.21*eaves+.16*wash)
-    } else if mat == worldGlacier {
-        // Dense blue ice, pale facet edges and trapped vertical fractures.
-        // Texture coordinates belong to the face and never swim with the camera.
-        n:=fxNoise(p*7.0)
-        seam:=pow(max(0,1.0-abs(sin(p.x*41.0+p.y*9.0+n*2.0))),18.0)
-        strata:=pow(max(0,sin(p.y*60.0+n*4.0)),22.0)
-        rgb=color.rgb*(.42+shade*.64)+vec3(.28,.37,.43)*(spec*1.4+seam*.34+strata*.11)
-        a*=.83+seam*.17
+    } else if mat >= worldLamp && mat <= worldCoil {
+        // Local lens coordinates span -1..1. Move the source under the
+        // stationary glass highlight, never the shell itself.
+        t := Time*2.2 + custom.y*6.283185
+        rim := clamp(custom.x,0.0,1.0)
+        stripe := 1.0-smoothstep(.02,.12,abs(p.x+.53+.13*p.y*p.y))
+        hot := exp(-dot(p,p)*2.6)
+        power := .55+.42*rim
+        if mat == worldFurnace {
+            // Heat climbing behind the grate.
+            n := fxNoise(vec2(p.x*3.4,p.y*2.8-t*1.9))
+            hot = smoothstep(.0,.9,n-p.y*.44)
+            power += .5*n
+            stripe = 0.0
+        } else if mat == worldReservoir {
+            // A rippling meniscus with a stream of rising air pockets.
+            level := p.y-.36-.075*sin(4.0*p.x+t)-.042*sin(7.0*p.x-t)
+            bubble := vec2(p.x-.19-.12*sin(p.y*6.0+t),mod(p.y-t*.28,.65)-.325)
+            power += .48*(1.0-smoothstep(-.01,.01,level))-.36
+            hot = hot*.47 + .65*(1.0-smoothstep(.01,.065,abs(level)))
+            hot += .7*(1.0-smoothstep(.008,.033,abs(length(bubble)-.066)))*step(level,0.0)
+        } else if mat == worldCrystal {
+            // Sharp facets and a slow glint travelling along the cut.
+            cut := abs(p.x)+abs(p.y)*.84
+            hot = .7*max(0,1.0-cut)+.3*pow(max(0,sin(6.0*cut-t)),6.0)
+            power = .21+rim*rim*.92+.16*step(abs(p.x)*.65,abs(p.y))
+            stripe = 0.0
+        } else if mat == worldCoil {
+            // A wandering arc contained between the terminals.
+            arc := p.x+.29*sin(p.y*6.0+t*3.0)+.17*sin(p.y*13.0-t*5.0)
+            hot = exp(-abs(arc)*4.5)
+            power += .34*sin(p.y*10.0-t*2.0)
+            stripe = 0.0
+        } else {
+            power += .13*sin(t)
+        }
+        rgb = color.rgb*(power+.4*hot) + vec3(hot*.77 + stripe*rim*.42 + .14*pow(1.0-rim,4.0))
     } else if mat == worldPaper {
         // Paper lit by a flame inside: brightest low in the belly and where it
         // faces the eye, dimmer toward the rim; the bamboo ribs ring it as thin
@@ -236,15 +244,6 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         rib:=smoothstep(.72,.95,abs(fract(p.y*8.0)-.5)*2.0)
         fibre:=fxNoise(vec2(p.x*90.0,p.y*40.0))*.06
         rgb=color.rgb*((.45+.55*inner)*rim*(1.0-.35*rib)+fibre)
-    } else if mat == worldFrost {
-        // Frost crystallizes across a square tile; fine branches break the
-        // surface without inventing a circular footprint over adjacent tiles.
-        q:=p+vec2(fxNoise(p*5.0),fxNoise(p*5.0+7.0))*.045
-        vein:=pow(max(0,1.0-abs(sin(q.x*43.0+q.y*17.0))),18.0)
-        cross:=pow(max(0,1.0-abs(sin(q.x*19.0-q.y*38.0))),20.0)
-        edge:=1.0-smoothstep(.44,.50,max(abs(p.x),abs(p.y)))
-        rgb=mix(vec3(.19,.44,.62),vec3(.68,.91,1),max(vein,cross*.65))
-        a*=edge*(.55+max(vein,cross)*.40)
     }
     return vec4(rgb*a, a)
 }

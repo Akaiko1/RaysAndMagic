@@ -22,24 +22,7 @@ func Fragment(dst vec4, src vec2, color vec4) vec4 {
 	if fade <= 0 {
 		return vec4(0)
 	}
-	if Style != castStyleDarkness && Style != castStyleTownPortal { return advancedCast(p, t, fade, Style) }
-	if Style == castStyleDarkness {
-		// Advected folds gather from the edges; independent finer currents tear
-		// the folds into smoke. The central sightline stays partly transparent.
-		flow := p*vec2(.43, .26) + vec2(t*.065, -t*.16)
-		warp := veilNoise(flow+vec2(.17, .39)) - .5
-		n := veilNoise(flow + warp*.24)
-		detail := veilNoise(p*.81 + warp*.18 + vec2(-t*.09, t*.11)).g
-		fold := sin(p.x*20+warp.x*9+p.y*3-t*2.8)*.5 + .5
-		edge := length(p * vec2(.85, 1))
-		gather := smoothstep(.09, .70, edge+.18*n.r)
-		density := clamp((n.g*.68+detail*.32)*1.2+fold*.12, 0, 1)
-		a := fade * (.10 + gather*.82) * smoothstep(.15, .72, density)
-		wisp := pow(max(0, 1-abs(density-.57)*10), 3) * gather
-		rib := pow(fold, 9) * (.25 + .75*n.g)
-		rgb := vec3(.018, .012, .037) + vec3(.16, .07, .27)*wisp + vec3(.07, .035, .13)*rib
-		return vec4(rgb*a, a)
-	}
+	if Style != castStyleTownPortal { return advancedCast(p, t, fade, Style) }
 	// The aperture is a deep surface, not an outlined badge. Polar advection
 	// accelerates inward; the rim and the distant interior move independently.
 	p.x *= 1.18

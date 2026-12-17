@@ -491,14 +491,14 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 		if def.JumpTiles <= 0 && def.SummonMonster == "" {
 			add(SpellRuleGeneral, uitext.Text("spell.no_damage"))
 		}
-	case def.IsProjectile || def.ZoneRadiusTiles > 0:
+	case def.IsProjectile() || def.ZoneRadiusTiles > 0:
 		cap := config.Balance().Combat.Armor.ElementalCapPct
 		physical := def.DamageType() == damagecalc.Physical.String()
 		if physical {
 			cap = config.Balance().Combat.Armor.PhysicalCapPct
 		}
 		add(SpellRuleDamage, uitext.Text("armor.elemental_reduction", cap, school))
-		if physical && def.IsProjectile {
+		if physical && def.IsProjectile() {
 			add(SpellRuleDamage, ArmorPierceShotsLine()) // every physical projectile pierces alike
 		}
 		if MagicSchoolID(def.School).IsElemental() {
@@ -519,11 +519,19 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 		add(SpellRuleCritical, uitext.Text("spell.no_critical"))
 	}
 	if def.AoeRadiusTiles > 0 {
-		if def.MortarRangeTiles > 0 {
+		switch {
+		case def.MortarRangeTiles > 0:
 			if class.Crits() {
 				add(SpellRuleCritical, uitext.Text("spell.bloom_critical"))
 			}
-		} else {
+		case def.Starfall != nil:
+			if class.Crits() {
+				add(SpellRuleCritical, uitext.Text("spell.starfall_critical"))
+			}
+			add(SpellRuleDamage, uitext.Text("spell.splash_obstacles"))
+			add(SpellRuleDamage, def.Starfall.LandingText())
+			add(SpellRuleDamage, uitext.Text("spell.starfall_dodge"))
+		default:
 			if class.Crits() {
 				add(SpellRuleCritical, SplashCritRule())
 			}
@@ -531,7 +539,7 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 			add(SpellRuleDamage, uitext.Text("spell.splash_dodge"))
 		}
 	}
-	if def.IsProjectile && def.MortarRangeTiles <= 0 {
+	if def.IsProjectile() && def.MortarRangeTiles <= 0 && def.Starfall == nil {
 		if !def.DealsNoDamage && MagicSchoolID(def.School).IsElemental() {
 			add(SpellRuleDodge, uitext.Text("spell.gm_dodge"))
 		} else {
@@ -575,7 +583,7 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 func MonsterSpellCardSections(def *config.SpellDefinitionConfig, sd spells.SpellDefinition) []CardSection {
 	casting := CardSection{Title: uitext.Text("tooltip.section_casting")}
 	casting.Add("%s", uitext.Text("spell.monster_only"))
-	if sd.IsProjectile && def.Physics != nil {
+	if sd.IsProjectile() && def.Physics != nil {
 		if def.Physics.RangeTiles > 0 {
 			casting.Add("%s", uitext.Text("tooltip.range_tiles", def.Physics.RangeTiles))
 		}
@@ -585,7 +593,7 @@ func MonsterSpellCardSections(def *config.SpellDefinitionConfig, sd spells.Spell
 	}
 
 	dmg := CardSection{Title: uitext.Text("tooltip.section_damage")}
-	if sd.IsProjectile && !sd.DealsNoDamage {
+	if sd.IsProjectile() && !sd.DealsNoDamage {
 		dmg.Add("%s", uitext.Text("spell.monster_damage"))
 		dmg.Add("%s", uitext.Text("spell.no_critical"))
 	}

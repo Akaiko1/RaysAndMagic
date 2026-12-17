@@ -24,7 +24,10 @@ type monsterActionObservation struct {
 	foe         *monster.Monster3D // the action's monster target; nil = the party
 	partyAttack bool
 	actorAttack bool
-	partyCut    int // the cut on the action's damage to the party (partyActionCut)
+	begun       bool // partyCut and predicted are taken
+	partyCut    int  // the cut on the action's damage to the party (partyActionCut)
+	predicted   int  // a prediction's share of it
+	answered    bool // the attack on the party has had its answer
 }
 
 // monsterActionScope runs one monster action - a committed attack, a boss
@@ -40,28 +43,37 @@ func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func()
 	if a := cs.monsterAction; a != nil && a.actor == m {
 		return run()
 	}
+	return cs.runMonsterAction(&monsterActionObservation{actor: m, foe: foe}, run)
+}
+
+// runMonsterAction runs one part of action a. Whatever lands part by part (a
+// rain of stars) comes back with the same a: its first part takes the cut for
+// all of them, and the action is answered once.
+func (cs *CombatSystem) runMonsterAction(a *monsterActionObservation, run func() bool) bool {
 	previous := cs.monsterAction
-	action := monsterActionObservation{actor: m, foe: foe}
-	cs.monsterAction = &action
+	cs.monsterAction = a
 	defer func() { cs.monsterAction = previous }()
+	if !a.begun {
+		a.begun = true
+		a.partyCut, a.predicted = cs.game.partyActionCut(a.actor)
+	}
 	// An action on the party is cut whole, launched shots included; an action
 	// on a foe only where it hits the party (monsterHitCharacter).
-	cut, predicted := cs.game.partyActionCut(m)
-	action.partyCut = cut
-	if foe == nil {
-		m.SetActionCut(cut)
-		defer m.SetActionCut(0)
+	if a.foe == nil {
+		a.actor.SetActionCut(a.partyCut)
+		defer a.actor.SetActionCut(0)
 	}
 	spent := run()
-	if spent && foe != nil && action.actorAttack {
-		cs.game.notifyCaravanAttack(foe)
+	if spent && a.foe != nil && a.actorAttack {
+		cs.game.notifyCaravanAttack(a.foe)
 	}
-	if spent && action.partyAttack {
-		if predicted > 0 {
-			cs.game.spendPredictions(m)
+	if spent && a.partyAttack && !a.answered {
+		a.answered = true
+		if a.predicted > 0 {
+			cs.game.spendPredictions(a.actor)
 		}
-		cs.game.reopenOpenings(m)
-		cs.game.observeOverwatchAttack(m)
+		cs.game.reopenOpenings(a.actor)
+		cs.game.observeOverwatchAttack(a.actor)
 		cs.game.partyAttacked = cs.game.partyAttacked || !cs.game.turnBasedMode
 	}
 	return spent

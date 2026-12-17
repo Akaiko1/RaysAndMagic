@@ -203,7 +203,7 @@ type Renderer struct {
 	// Wall-torch corners for the current map (flag wall_torches), rebuilt on
 	// world change alongside the other per-map caches.
 	wallTorches     []wallTorchPoint
-	wallTorchModels wallTorchModelSet
+	wallTorchModels map[wallTorchModelKey]*wallTorchModel
 	// teleporterTiles caches every teleporter tile on the current map (+ its glow
 	// colour), collected during precomputeFloorColorCache's per-map tile scan so
 	// prepareGroundFields does not rescan the world each frame.
@@ -316,6 +316,10 @@ type Renderer struct {
 	// Scenery props drawn this frame, for paintMonstersOverSceneryProps.
 	sceneryPropFronts []sceneryPropFront
 	zoneVisuals       []zoneVisual
+	floorVisuals      []zoneVisual // what lies on the floor, all painted by one zoneVisualFloor
+	magic             magicBatch
+	fieldCells        []zoneVisual // the tiles of lasting fields, indexed by magicCells
+	magicCells        map[magicCell]int
 	// Reused draw options for glow quads (bubbles, projectile/arrow/slash glows).
 	// Thousands of glow draws per frame would otherwise allocate one options
 	// struct each; reset-and-reuse keeps the hot path allocation-free. Safe
@@ -326,6 +330,7 @@ type Renderer struct {
 	firePlumeOpts        ebiten.DrawTrianglesShaderOptions
 	firePlumeShape       [40]float32
 	fireNoise            *ebiten.Image
+	latticeNoise         *ebiten.Image
 	relicMaterialOpts    ebiten.DrawTrianglesShaderOptions
 	relicMaterialTime    [1]float32
 	wardParticles        WardParticles
@@ -1888,6 +1893,69 @@ const (
 	fireHeatGlowStrength = .42
 )
 
+// floorUniformMap is the floor pass's uniforms, reused across frames: rebuilding
+// a ~20-key map[string]any (plus its small slices) every frame was pure
+// allocator churn in the hottest draw call. Every floor material shares it.
+func (r *Renderer) floorUniformMap() map[string]any {
+	if r.floorUniforms == nil {
+		r.floorUniforms = map[string]any{
+			"CamPos":        make([]float32, 2),
+			"ScreenSize":    make([]float32, 2),
+			"WorldSize":     make([]float32, 2),
+			"TexTileSize":   make([]float32, 2),
+			"DirCos":        make([]float32, 1),
+			"DirSin":        make([]float32, 1),
+			"PlaneCos":      make([]float32, 1),
+			"PlaneSin":      make([]float32, 1),
+			"Horizon":       make([]float32, 1),
+			"RowDistFactor": make([]float32, 1),
+			"TileSize":      make([]float32, 1),
+			"ViewDist":      make([]float32, 1),
+			"MinBrightness": make([]float32, 1),
+			"Ambient":       make([]float32, 1),
+			"ViewerAmbient": make([]float32, 1),
+			"TexCount":      make([]float32, 1),
+			"MaxMip":        make([]float32, 1),
+			"LightCount":    make([]float32, 1),
+			"Lights":        r.floorLightsBuf[:],
+			"HeatCount":     make([]float32, 1),
+			"SurfClock":     make([]float32, 1),
+			"Heat":          r.floorHeatBuf[:],
+		}
+	}
+	return r.floorUniforms
+}
+
+func (r *Renderer) setFloorVec2(key string, a, b float32) {
+	v := r.floorUniforms[key].([]float32)
+	v[0], v[1] = a, b
+}
+
+func (r *Renderer) setFloorFloat(key string, value float32) {
+	r.floorUniforms[key].([]float32)[0] = value
+}
+
+// setFloorProjection writes this frame's camera for floor_projection.kageinc
+// and returns the row factor: depth times pixels under the horizon.
+func (r *Renderer) setFloorProjection() float64 {
+	g := r.game
+	r.floorUniformMap()
+	sin, cos := math.Sincos(g.camera.Angle)
+	half := math.Tan(g.viewFOV() / 2)
+	r.setFloorVec2("CamPos", float32(g.camera.X), float32(g.camera.Y))
+	r.setFloorVec2("ScreenSize", float32(g.worldWidth()), float32(g.worldHeight()))
+	r.setFloorFloat("DirCos", float32(cos))
+	r.setFloorFloat("DirSin", float32(sin))
+	r.setFloorFloat("PlaneCos", float32(-sin*half))
+	r.setFloorFloat("PlaneSin", float32(cos*half))
+	r.setFloorFloat("Horizon", float32(g.viewHorizon()))
+	tileSize := g.config.GetTileSize()
+	rowFactor := eyeHeightTiles * g.viewFocal() * tileSize
+	r.setFloorFloat("RowDistFactor", float32(rowFactor))
+	r.setFloorFloat("TileSize", float32(tileSize))
+	return rowFactor
+}
+
 // drawSimpleFloorCeiling renders the perspective floor entirely on the GPU
 // via a Kage shader (see floor.kage). Per-fragment work: reverse-project
 // screen -> world -> tile, look up base color, optionally blend a hash-selected
@@ -1895,6 +1963,7 @@ const (
 // point lights.
 func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	r.prepareGroundFields()
+	rowFactor := r.setFloorProjection()
 	// The floor maps are built with the world; until then there is no floor.
 	if r.floorColorMap == nil || r.floorTextureIndexMap == nil || r.game.world == nil {
 		return
@@ -1902,17 +1971,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 
 	screenWidth := r.game.worldWidth()
 	screenHeight := r.game.worldHeight()
-	tileSize := r.game.config.GetTileSize()
-	camX := r.game.camera.X
-	camY := r.game.camera.Y
-	camAngle := r.game.camera.Angle
-	fov := r.game.viewFOV()
 	horizon := r.game.viewHorizon()
-
-	cosA := math.Cos(camAngle)
-	sinA := math.Sin(camAngle)
-	planeX := math.Cos(camAngle+math.Pi/2) * math.Tan(fov/2)
-	planeY := math.Sin(camAngle+math.Pi/2) * math.Tan(fov/2)
 
 	worldW := r.floorColorMap.Bounds().Dx()
 	worldH := r.floorColorMap.Bounds().Dy()
@@ -1953,55 +2012,10 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 		heat[i*4], heat[i*4+1], heat[i*4+2], heat[i*4+3] = float32(h.X), float32(h.Y), float32(h.Radius), float32(h.Intensity)
 	}
 
-	// Reuse the uniforms map and its nested slices across frames - rebuilding
-	// a ~20-key map[string]any (plus five small slices) every frame was pure
-	// allocator churn in the hottest draw call.
-	if r.floorUniforms == nil {
-		r.floorUniforms = map[string]any{
-			"CamPos":        make([]float32, 2),
-			"ScreenSize":    make([]float32, 2),
-			"WorldSize":     make([]float32, 2),
-			"TexTileSize":   make([]float32, 2),
-			"DirCos":        make([]float32, 1),
-			"DirSin":        make([]float32, 1),
-			"PlaneCos":      make([]float32, 1),
-			"PlaneSin":      make([]float32, 1),
-			"Horizon":       make([]float32, 1),
-			"RowDistFactor": make([]float32, 1),
-			"TileSize":      make([]float32, 1),
-			"ViewDist":      make([]float32, 1),
-			"MinBrightness": make([]float32, 1),
-			"Ambient":       make([]float32, 1),
-			"ViewerAmbient": make([]float32, 1),
-			"TexCount":      make([]float32, 1),
-			"MaxMip":        make([]float32, 1),
-			"LightCount":    make([]float32, 1),
-			"Lights":        r.floorLightsBuf[:],
-			"HeatCount":     make([]float32, 1),
-			"SurfClock":     make([]float32, 1),
-			"Heat":          r.floorHeatBuf[:],
-		}
-	}
-	uniforms := r.floorUniforms
-	setVec2 := func(key string, a, b float32) {
-		v := uniforms[key].([]float32)
-		v[0], v[1] = a, b
-	}
-	setFloat := func(key string, value float32) {
-		uniforms[key].([]float32)[0] = value
-	}
-	setVec2("CamPos", float32(camX), float32(camY))
-	setVec2("ScreenSize", float32(screenWidth), float32(screenHeight))
+	uniforms := r.floorUniformMap()
+	setVec2, setFloat := r.setFloorVec2, r.setFloorFloat
 	setVec2("WorldSize", float32(worldW), float32(worldH))
 	setVec2("TexTileSize", float32(r.floorTexTileW), float32(r.floorTexTileH))
-	setFloat("DirCos", float32(cosA))
-	setFloat("DirSin", float32(sinA))
-	setFloat("PlaneCos", float32(planeX))
-	setFloat("PlaneSin", float32(planeY))
-	setFloat("Horizon", float32(horizon))
-	rowFactor := eyeHeightTiles * r.game.viewFocal() * float64(tileSize)
-	setFloat("RowDistFactor", float32(rowFactor))
-	setFloat("TileSize", float32(tileSize))
 	setFloat("ViewDist", float32(r.game.camera.ViewDist))
 	setFloat("MinBrightness", float32(r.game.config.Graphics.BrightnessMin))
 	ambient := r.ambientLight
@@ -2520,11 +2534,6 @@ func (r *Renderer) spriteColumn(sprite *ebiten.Image, textureX, spriteWidth, spr
 	return cols[textureX]
 }
 
-// spellFxMinClusterSize is the floor (in screen px) for a spell projectile's
-// particle-cluster size, so distant/small bolts still render as a recognizable
-// puff instead of a single dot. Close bolts are far larger and unaffected.
-const spellFxMinClusterSize = 10.0
-
 type projectileFxProfile struct {
 	glowColor        [3]int
 	trailColor       [3]int
@@ -2534,10 +2543,7 @@ type projectileFxProfile struct {
 	pulseSpeed       float64
 	spark            bool
 	sparkColor       [3]int
-	// style selects the procedural pixel-particle body/trail: "ember" (fire -
-	// rising flame motes), "shard" (water/ice - crisp falling crystals), or ""
-	// (legacy solid-core + line trail). Set by school in spellFxProfile.
-	style string
+	charge           bool // a magical charge flies instead of a plain shaft
 }
 
 func mixColor(a, b [3]int, t float64) [3]int {
@@ -2558,106 +2564,6 @@ func mixColor(a, b [3]int, t float64) [3]int {
 		}
 	}
 	return out
-}
-
-func (r *Renderer) spellFxProfile(spellKey string, base [3]int) projectileFxProfile {
-	profile := projectileFxProfile{
-		glowColor:        mixColor(base, [3]int{255, 255, 255}, 0.35),
-		trailColor:       mixColor(base, [3]int{255, 255, 255}, 0.2),
-		glowScale:        1.4,
-		trailLengthScale: 1.2,
-		trailWidthScale:  0.35,
-		pulseSpeed:       1.0,
-		spark:            false,
-		sparkColor:       [3]int{255, 255, 255},
-	}
-
-	if def, ok := config.GetSpellDefinition(spellKey); ok {
-		switch convertToMonsterDamageType(def.School) {
-		case monster.DamageFire:
-			profile.glowColor = [3]int{255, 140, 60}
-			profile.trailColor = [3]int{255, 210, 120}
-			profile.glowScale = 1.8
-			profile.trailLengthScale = 1.6
-			profile.trailWidthScale = 0.4
-			profile.pulseSpeed = 1.4
-			profile.spark = true
-			profile.sparkColor = [3]int{255, 220, 160}
-			profile.style = "ember"
-		case monster.DamageWater:
-			profile.style = "shard"
-			profile.glowColor = [3]int{90, 170, 255}
-			profile.trailColor = [3]int{150, 220, 255}
-			profile.glowScale = 1.5
-			profile.trailLengthScale = 1.2
-			profile.trailWidthScale = 0.4
-			profile.pulseSpeed = 1.0
-		case monster.DamageAir:
-			profile.glowColor = [3]int{210, 240, 255}
-			profile.trailColor = [3]int{230, 255, 255}
-			profile.glowScale = 1.6
-			profile.trailLengthScale = 1.4
-			profile.trailWidthScale = 0.3
-			profile.pulseSpeed = 1.3
-			profile.spark = true
-			profile.sparkColor = [3]int{240, 255, 255}
-		case monster.DamageEarth:
-			profile.glowColor = [3]int{140, 200, 120}
-			profile.trailColor = [3]int{190, 220, 140}
-			profile.glowScale = 1.4
-			profile.trailLengthScale = 1.1
-			profile.trailWidthScale = 0.45
-			profile.pulseSpeed = 0.9
-		case monster.DamageDark:
-			profile.glowColor = [3]int{170, 90, 220}
-			profile.trailColor = [3]int{210, 140, 255}
-			profile.glowScale = 1.7
-			profile.trailLengthScale = 1.3
-			profile.trailWidthScale = 0.35
-			profile.pulseSpeed = 1.5
-			profile.spark = true
-			profile.sparkColor = [3]int{210, 160, 255}
-			profile.style = "dark" // sinking violet motes (not the legacy square)
-		case monster.DamageLight:
-			profile.glowColor = [3]int{255, 240, 150}
-			profile.trailColor = [3]int{255, 255, 210}
-			profile.glowScale = 1.7
-			profile.trailLengthScale = 1.3
-			profile.trailWidthScale = 0.35
-			profile.pulseSpeed = 1.2
-			profile.spark = true
-			profile.sparkColor = [3]int{255, 255, 220}
-		case monster.DamageBody:
-			profile.glowColor = [3]int{160, 255, 180}
-			profile.trailColor = [3]int{210, 255, 220}
-			profile.glowScale = 1.4
-			profile.trailLengthScale = 1.1
-			profile.trailWidthScale = 0.4
-			profile.pulseSpeed = 1.0
-		case monster.DamageMind:
-			profile.glowColor = [3]int{180, 200, 255}
-			profile.trailColor = [3]int{210, 230, 255}
-			profile.glowScale = 1.5
-			profile.trailLengthScale = 1.2
-			profile.trailWidthScale = 0.35
-			profile.pulseSpeed = 1.1
-		case monster.DamageSpirit:
-			profile.glowColor = [3]int{220, 190, 255}
-			profile.trailColor = [3]int{235, 210, 255}
-			profile.glowScale = 1.6
-			profile.trailLengthScale = 1.2
-			profile.trailWidthScale = 0.35
-			profile.pulseSpeed = 1.2
-			profile.spark = true
-			profile.sparkColor = [3]int{240, 220, 255}
-		}
-		// Signature spells override the school default with a bespoke body
-		// renderer (graphics.projectile_fx -> spellFxStyleKinds).
-		if def.Graphics != nil && def.Graphics.ProjectileFx != "" {
-			profile.style = def.Graphics.ProjectileFx
-		}
-	}
-	return profile
 }
 
 func (r *Renderer) weaponFxProfile(weaponDef *config.WeaponDefinitionConfig) projectileFxProfile {
@@ -2716,7 +2622,7 @@ func (r *Renderer) weaponFxProfile(weaponDef *config.WeaponDefinitionConfig) pro
 			profile.trailColor = mixColor(c, [3]int{255, 255, 255}, 0.45)
 			profile.sparkColor = mixColor(c, [3]int{255, 255, 255}, 0.55)
 			profile.spark = true
-			profile.style = "arcane"
+			profile.charge = true
 		}
 	}
 	return profile
@@ -4399,20 +4305,20 @@ func stunStarRingGeometry(proj paniniProjection, centerX, topY, spriteSize float
 func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRenderData, topY, phase float64) {
 	centerX, spriteSize := float64(s.screenX), float64(s.spriteSize)
 	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, topY, spriteSize)
-	armBase, armTwinkle := spriteSize*0.02, spriteSize*0.03
-	arm := armBase + armTwinkle // a star's longest reach past the ring
+	arm := spriteSize * 0.06 // a star's longest reach past the ring
 	if !r.cueSpanVisible(s.depthPerp, centerX, 2*(rx+arm), cy+ry+arm, false) {
 		return
 	}
 	r.statusGlyphs.reset()
 	defer r.statusGlyphs.flushWorld(screen)
-	r.statusGlyphs.stunStars(r.game.worldSeconds()+phase, centerX, cy, rx, ry, armBase, armTwinkle)
+	r.statusGlyphs.stunStars(r.game.worldSeconds()+phase, centerX, cy, rx, ry, arm)
 }
 
 // stunStars is the dazed ring the portrait card and the world share:
 // five four-point stars orbit the ellipse at time t (seconds), each twinkling on its
-// own phase with a faint diagonal sparkle.
-func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, armBase, armTwinkle float64) {
+// own phase with a faint diagonal sparkle. arm is a star's full reach; a dim
+// star keeps two thirds of it, or the ring would blink instead of twinkling.
+func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, arm float64) {
 	const n = 5
 	for k := 0; k < n; k++ {
 		ang := t*7.2 + mathutil.RingAngle(k, n)
@@ -4420,9 +4326,9 @@ func (b *statusGlyphBatch) stunStars(t, cx, cy, rx, ry, armBase, armTwinkle floa
 		sy := cy + math.Sin(ang)*ry
 		tw := 0.5 + 0.5*math.Sin(t*30+float64(k)*1.7) // twinkle
 		a := uint8(120 + 135*tw)
-		arm := armBase + armTwinkle*tw
+		reach := arm * (2 + tw) / 3
 		col := color.RGBA{255, 240, 120, a}
-		b.quad(sx, sy, arm, arm, 1, 0, statusShapeStar, col)
+		b.quad(sx, sy, reach, reach, 1, 0, statusShapeStar, col)
 	}
 }
 
@@ -4753,22 +4659,17 @@ func (r *Renderer) selectAnimatedSpriteFrameWithStride(sprite *ebiten.Image, fra
 
 // collectProjectiles adds every flying shot to the painter pass at its drawn
 // depth; a wall-depth test alone let shots shine through trees and actors.
-// A prismatic ray spans from the caster to its target, and a shrapmetal shard
-// still leaving the hand fan is drawn near the camera; both stay in front.
+// A shrapmetal shard still leaving the hand fan is drawn near the camera and
+// stays in front; target flights queue their own parts (targetFlight.parts).
 func (r *Renderer) collectProjectiles(sprites []UnifiedSpriteRenderData, camX, camY, camDirX, camDirY, viewDistSq float64) []UnifiedSpriteRenderData {
-	w := float64(r.game.worldWidth())
-	reach := w * projectileViewMargin
 	add := func(kind, idx int, launch projectileLaunch, x, y, vx, vy float64) {
 		x, y, _, _ = launch.renderMotion(r.game.combat, x, y, vx, vy)
 		if _, _, ok := cullAndProject(x, y, camX, camY, camDirX, camDirY, 0, viewDistSq); !ok {
 			return
 		}
-		if screenX, depth, ok := r.game.renderHelper.projectToScreenXF(x, y); ok && screenX > -reach && screenX < w+reach {
+		if screenX, depth, ok := r.game.renderHelper.projectToScreenXF(x, y); ok && r.game.projectileInView(screenX) {
 			sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeProjectile, depthPerp: depth, tileX: kind, tileY: idx})
 		}
-	}
-	front := func(kind, idx int) {
-		sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeProjectile, tileX: kind, tileY: idx})
 	}
 	for i := range r.game.magicProjectiles {
 		p := &r.game.magicProjectiles[i]
@@ -4780,12 +4681,11 @@ func (r *Renderer) collectProjectiles(sprites []UnifiedSpriteRenderData, camX, c
 			continue
 		}
 		switch spellFxStyleKinds[graphics.ProjectileFx] {
-		case spellPrismaticRay:
-			front(projectileEntryMagic, i)
+		case spellPrismaticRay, spellSoulWisp:
 			continue
 		case spellShrapmetal:
-			if _, fromFan := shrapmetalFlight(*p); fromFan < 1 {
-				front(projectileEntryMagic, i) // still leaving the hand fan
+			if _, fromFan := spellFlightProgress(*p); fromFan < 1 {
+				sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeProjectile, tileX: projectileEntryMagic, tileY: i})
 				continue
 			}
 		}
@@ -4811,9 +4711,14 @@ const (
 	projectileEntryFlask
 )
 
-// projectileViewMargin keeps a shot just outside the view in the painter pass
-// while its glow or hand offset can still reach the view, as a view-width share.
+// projectileViewMargin keeps a shot just outside the view while its body, glow
+// or hand offset can still reach the view, as a view-width share.
 const projectileViewMargin = .2
+
+func (g *MMGame) projectileInView(screenX float64) bool {
+	w := float64(g.worldWidth())
+	return screenX > -w*projectileViewMargin && screenX < w*(1+projectileViewMargin)
+}
 
 // visibleColumnRuns calls run(a, b) for each maximal run of screen columns
 // a..b-1 in [lo, end) that visible accepts (columnLimitRuns).
@@ -4850,6 +4755,18 @@ func columnLimitRuns(lo, end int, limit func(x int) float64, run func(a, b int, 
 	}
 }
 
+// limitSpan fits a column limit to a piece spanning top..bottom: +Inf once the
+// limit leaves all of it in view, -Inf once it leaves none.
+func limitSpan(limit, top, bottom float64) float64 {
+	switch {
+	case limit >= bottom:
+		return math.Inf(1)
+	case limit <= top:
+		return math.Inf(-1)
+	}
+	return limit
+}
+
 // wallHides reports whether the nearest wall in screen column x hides a point
 // at depth whose screen Y is y (wallLimit).
 func (g *MMGame) wallHides(x int, depth, slack, y float64) bool {
@@ -4870,8 +4787,8 @@ func (g *MMGame) wallLimit(x int, depth, slack float64) float64 {
 }
 
 // projectileProjection bundles the camera-space projection of a point-like
-// moving projectile. Returned by projectMovingEntity when the entity passes
-// the range and FOV culls.
+// moving projectile. Returned by projectMovingEntity for an entity in range and
+// in front of the camera.
 type projectileProjection struct {
 	screenX int
 	screenY int
@@ -4884,21 +4801,17 @@ type projectileRenderMotion struct{ x, y, vx, vy float64 }
 
 // Body, shaft tangent and wake samples all pass through this projection.
 // Samples remain on the physical ray until both presentation axes are applied.
-// A nearer wall hides a shot whose centre is below that wall's top, so a lob
-// shows above the walls it clears.
+// Walls are the caller's: a magicBatch is cut by them column by column.
 func (r *Renderer) projectLaunchedEntity(launch projectileLaunch, x, y, vx, vy float64, baseSize, minSize, maxSize int) (projectileProjection, projectileRenderMotion, bool) {
 	rx, ry, rvx, rvy := launch.renderMotion(r.game.combat, x, y, vx, vy)
 	proj, ok := r.projectMovingEntity(rx, ry, launch.eyeDrop(r.game, x, y), baseSize, minSize, maxSize)
-	if ok && r.game.wallHides(proj.screenX, proj.depth, 0, proj.centerY) {
-		ok = false
-	}
 	return proj, projectileRenderMotion{rx, ry, rvx, rvy}, ok
 }
 
-// projectMovingEntity culls and projects a point-like entity at world (x, y),
-// drawn drop world units below eye level, against the camera frustum.
-// baseSize/minSize/maxSize come from the entity's graphics config (spell or
-// weapon). Returns ok=false if the entity should be skipped this frame.
+// projectMovingEntity projects a point-like entity at world (x, y), drawn drop
+// world units below eye level. baseSize/minSize/maxSize come from the entity's
+// graphics config (spell or weapon). Returns ok=false out of range or behind
+// the camera; what is beside the view is collectProjectiles' to skip.
 func (r *Renderer) projectMovingEntity(x, y, drop float64, baseSize, minSize, maxSize int) (projectileProjection, bool) {
 	cam := r.game.camera
 	dx := x - cam.X
@@ -4912,13 +4825,12 @@ func (r *Renderer) projectMovingEntity(x, y, drop float64, baseSize, minSize, ma
 	basis := r.cameraBasis()
 	depthPerp := dx*basis.dirX + dy*basis.dirY
 	side := -dx*basis.dirY + dy*basis.dirX
-	if depthPerp <= 0 || math.Abs(side) > depthPerp*basis.halfFovTan {
+	if depthPerp <= 0 {
 		return projectileProjection{}, false
 	}
 
-	halfW := float64(r.game.worldWidth()) / 2
-	screenX := int(halfW * (1 + side/(depthPerp*basis.halfFovTan)))
-	centerY := r.game.viewHorizon() + drop*r.game.viewFocal()/depthPerp
+	x, centerY := r.game.cameraPoint(side, drop, depthPerp)
+	screenX := int(x)
 
 	zoom := r.game.viewFocal() / float64(r.game.worldHeight())
 	size := int(float64(baseSize) * zoom / depthPerp * float64(r.game.config.GetTileSize()))
@@ -4986,141 +4898,37 @@ func (r *Renderer) drawProjectileCollisionBox(screen *ebiten.Image, screenX, scr
 	worldDrawImage(screen, r.whiteImg, boxOpts)
 }
 
-// spellGhostSpacingSeconds is the flight time between a spell bolt's trailing
-// ghosts.
-const spellGhostSpacingSeconds = 1.0 / 30
-
-// drawMagicProjectile draws one spell or visual-only flight. The sorted sprite
+// drawMagicProjectile draws one spell shot. The sorted sprite
 // pass calls it at the shot's depth, so trees and actors in front hide it.
 func (r *Renderer) drawMagicProjectile(screen *ebiten.Image, idx int) {
-	glowBlend := additiveGlowBlend
-	magicProjectile := r.game.magicProjectiles[idx]
-	if !magicProjectile.Active {
+	shot := r.game.magicProjectiles[idx]
+	if !shot.Active {
 		return
 	}
-	// The SpellType string is actually the SpellID (e.g., "firebolt", "fireball").
-	spellConfigName := magicProjectile.SpellType
-	spellGraphicsConfig, found := r.game.magicProjectileGraphics(magicProjectile)
-	if !found {
-		return // Skip rendering if no graphics config
-	}
-	switch spellFxStyleKinds[spellGraphicsConfig.ProjectileFx] {
-	case spellPrismaticRay:
-		r.drawPrismaticTargetRay(screen, magicProjectile, spellGraphicsConfig)
-		return
-	case spellShrapmetal:
-		r.drawShrapmetalFragment(screen, magicProjectile, spellGraphicsConfig)
+	look, found := r.game.magicProjectileGraphics(shot)
+	kind, known := spellFxStyleKinds[look.ProjectileFx]
+	if !found || !known {
 		return
 	}
-
-	physical := magicProjectile
-	proj, motion, ok := r.projectLaunchedEntity(physical.Launch, physical.X, physical.Y, physical.VelX, physical.VelY,
-		spellGraphicsConfig.BaseSize, spellGraphicsConfig.MinSize, spellGraphicsConfig.MaxSize)
+	if kind == spellShrapmetal {
+		r.drawShrapmetalFragment(screen, shot, look)
+		return
+	}
+	proj, motion, ok := r.projectLaunchedEntity(shot.Launch, shot.X, shot.Y, shot.VelX, shot.VelY, 1, 1, 1)
 	if !ok {
 		return
 	}
-	magicProjectile.X, magicProjectile.Y, magicProjectile.VelX, magicProjectile.VelY = motion.x, motion.y, motion.vx, motion.vy
-	screenX := proj.screenX
-	screenY := proj.screenY
-	projectileSize := proj.size
-
-	// Draw collision box if enabled (draw first, so it's behind the projectile)
-	if r.game.showCollisionBoxes {
-		// Get world-space collision box dimensions
-		var worldColW, worldColH float64
-		if r.game.collisionSystem != nil {
-			// Use unique ID for direct lookup
-			if entity := r.game.collisionSystem.GetEntityByID(magicProjectile.ID); entity != nil && entity.BoundingBox != nil {
-				worldColW = entity.BoundingBox.Width
-				worldColH = entity.BoundingBox.Height
-			} else {
-				worldColW, worldColH = float64(spellGraphicsConfig.BaseSize), float64(spellGraphicsConfig.BaseSize)
-			}
-		} else {
-			worldColW, worldColH = float64(spellGraphicsConfig.BaseSize), float64(spellGraphicsConfig.BaseSize)
-		}
-
-		// Apply the same distance-based scaling as the projectile visual
-		scaleFactor := float64(projectileSize) / float64(spellGraphicsConfig.BaseSize)
-		screenColW := int(worldColW * scaleFactor)
-		screenColH := int(worldColH * scaleFactor)
-
-		// Green box for magic projectiles.
-		r.drawProjectileCollisionBox(screen, screenX, screenY, projectileSize, screenColW, screenColH, color.RGBA{0, 255, 0, 120})
-	}
-
-	// Use spell-specific color from config (no more hardcoded colors!)
-	projectileColor := spellGraphicsConfig.Color
-
-	centerX := float64(screenX)
-	centerY := float64(screenY) + float64(projectileSize)/2
-	fxProfile := r.spellFxProfile(spellConfigName, projectileColor)
-	if magicProjectile.VisualFx != "" {
-		fxProfile.style = magicProjectile.VisualFx
-	}
-	if magicProjectile.VisualColor != nil {
-		fxProfile.glowColor = projectileColor
-		fxProfile.trailColor = projectileColor
-		fxProfile.sparkColor = projectileColor
-	}
-	view := r.projectileView(magicProjectile.X, magicProjectile.Y, magicProjectile.VelX, magicProjectile.VelY)
-	handX, handY, convergence := r.spellHandOffset(magicProjectile, fxProfile, view, r.game.worldWidth(), r.game.worldHeight())
-	centerX, centerY = centerX+handX, centerY+handY
-	pulse := 0.85 + 0.15*math.Sin(r.game.worldSeconds()*fxProfile.pulseSpeed*18)
-	critBoost := 1.0
-	if magicProjectile.Crit {
-		critBoost = 1.2
-	}
-	// Sample the physical ray, then apply the complete presentation path
-	// to every ghost. Extrapolating the bent velocity would detach the wake
-	// around target crossings and continuation departures.
-	for gi := 1; gi <= 3; gi++ {
-		k := float64(gi) * spellGhostSpacingSeconds * float64(r.game.tickRate()) // ticks of travel back
-		gproj, gm, gok := r.projectLaunchedEntity(physical.Launch,
-			physical.X-physical.VelX*k, physical.Y-physical.VelY*k, physical.VelX, physical.VelY,
-			spellGraphicsConfig.BaseSize, spellGraphicsConfig.MinSize, spellGraphicsConfig.MaxSize)
-		if !gok {
-			continue
-		}
-		fade := 1.0 - float64(gi)*0.28
-		ghost := magicProjectile
-		ghost.X, ghost.Y, ghost.VelX, ghost.VelY = gm.x, gm.y, gm.vx, gm.vy
-		ghostView := r.projectileView(gm.x, gm.y, gm.vx, gm.vy)
-		gx, gy, _ := r.spellHandOffset(ghost, fxProfile, ghostView, r.game.worldWidth(), r.game.worldHeight())
-		r.drawGlowSprite(screen,
-			float64(gproj.screenX)+gx, float64(gproj.screenY)+float64(gproj.size)/2+gy,
-			float64(gproj.size)*fxProfile.glowScale*0.8*fade,
-			fxProfile.glowColor, 0.35*fade, glowBlend)
-	}
-
-	// Soft ambient glow under the projectile (all styles).
-	glowSize := float64(projectileSize) * fxProfile.glowScale * pulse * critBoost
-	r.drawGlowSprite(screen, centerX, centerY, glowSize, fxProfile.glowColor, 0.6*critBoost, glowBlend)
-
-	// Spells are always magical -> particle body + evaporating trail (never the
-	// old solid square). Drift/mirror come from the school's style; colour comes
-	// from the projectile colour, so every school looks distinct.
-
-	r.drawSpellProjectileFxForView(screen, centerX, centerY, float64(projectileSize),
-		view, projectileColor, fxProfile, critBoost, idx, convergence)
-}
-
-// A spell is submitted once: material silhouettes interpolate end/side shape
-// in the shader, while faceted bodies project their actual flight axis.
-func (r *Renderer) drawSpellProjectileFxForView(screen *ebiten.Image, cx, cy, size float64, view projectileView, core [3]int, p projectileFxProfile, critBoost float64, id int, convergence float64) {
-	kind, ok := spellFxStyleKinds[p.style]
-	if !ok {
-		kind = spellPsyshock
-		switch p.style {
-		case "ember":
-			kind = spellFireball
-		case "shard":
-			kind = spellIce
-		case "dark":
-			kind = spellShadow
+	if r.game.showCollisionBoxes && r.game.collisionSystem != nil {
+		if entity := r.game.collisionSystem.GetEntityByID(shot.ID); entity != nil && entity.BoundingBox != nil {
+			scale := r.game.viewFocal() / proj.depth
+			r.drawProjectileCollisionBox(screen, proj.screenX, int(proj.centerY), 0, int(entity.BoundingBox.Width*scale), int(entity.BoundingBox.Height*scale), color.RGBA{0, 255, 0, 120})
 		}
 	}
-	r.drawSpellMaterialProjected(screen, cx, cy, math.Max(size, spellFxMinClusterSize), core, critBoost, id, kind, 1, view.spellProjection(convergence))
+	boost := 1.
+	if shot.Crit {
+		boost = 1.2
+	}
+	r.drawMagicBody(screen, shot, kind, float64(proj.screenX), proj.centerY, proj.depth, boost, look, r.spellView(shot, motion))
 }
 
 // arrowLookBackSeconds is how far back along its flight an arrow samples its
@@ -5143,7 +4951,8 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 	physical := arrow
 	proj, motion, ok := r.projectLaunchedEntity(physical.Launch, physical.X, physical.Y, physical.VelX, physical.VelY,
 		bowDef.Graphics.BaseSize, bowDef.Graphics.MinSize, bowDef.Graphics.MaxSize)
-	if !ok {
+	// A nearer wall hides an arrow whose centre is below that wall's top.
+	if !ok || r.game.wallHides(proj.screenX, proj.depth, 0, proj.centerY) {
 		return
 	}
 	arrow.X, arrow.Y, arrow.VelX, arrow.VelY = motion.x, motion.y, motion.vx, motion.vy
@@ -5200,7 +5009,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 	if draw := weaponProjectileFxStyles[bowDef.Graphics.ProjectileFx].volume; draw != nil {
 		convergence := 0.0
 		if !view.incoming() && arrow.Owner == ProjectileOwnerPlayer && arrow.Attacker != nil && !arrow.Signature.ReturnLeg {
-			convergence = bowHandConvergence(arrow.DistanceTraveled, r.game.config.GetTileSize()) * view.faceWeight()
+			convergence = handConvergence(arrow.DistanceTraveled, arrowTurnTiles*r.game.config.GetTileSize()) * view.faceWeight()
 			hx, hy := bowLaunchHandOffset(float64(r.game.worldWidth()), float64(r.game.worldHeight()), convergence)
 			centerX, centerY = centerX+hx, centerY+hy
 		}
@@ -5221,7 +5030,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 			view, arrowColor, critBoost, idx)
 		return
 	}
-	if fxProfile.style != "" {
+	if fxProfile.charge {
 		r.drawWeaponCharge(screen, centerX, centerY, float64(arrowSize), view.side, 0, fxProfile.glowColor, critBoost, 1, seedFromID(arrow.ID))
 		if style := bowDef.Graphics.ProjectileFx; style != "" {
 			r.drawWeaponProjectileFxForView(style, screen, centerX, centerY, float64(arrowSize), view, critBoost, idx)
@@ -5255,7 +5064,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 	incoming := view.incoming()
 	convergence := 0.0
 	if !incoming && arrow.Owner == ProjectileOwnerPlayer && arrow.Attacker != nil && arrow.SkipMonster == nil {
-		convergence = bowHandConvergence(arrow.DistanceTraveled, r.game.config.GetTileSize()) * faceWeight
+		convergence = handConvergence(arrow.DistanceTraveled, arrowTurnTiles*r.game.config.GetTileSize()) * faceWeight
 	}
 	handX, handY := bowLaunchHandOffset(float64(r.game.worldWidth()), float64(r.game.worldHeight()), convergence)
 	centerX, centerY = centerX+handX, centerY+handY
@@ -5321,11 +5130,17 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 // delta stabilizes. Its horizontal sign follows the real screen direction.
 const arrowScreenTilt = 0.44
 
-func bowHandConvergence(distance, tileSize float64) float64 {
-	if tileSize <= 0 || distance >= 3*tileSize {
-		return 0
-	}
-	return 1 - mathutil.SmoothStep(distance/(3*tileSize))
+// The hand holds an arrow in profile for the first tiles of its flight. A
+// spell's body is several times larger on screen and turns away sooner.
+const (
+	arrowTurnTiles = 3.0
+	spellTurnTiles = 2.0
+)
+
+// handConvergence is how much of the hand an outgoing shot still keeps: 1 as
+// it leaves, 0 once it has flown the whole turn.
+func handConvergence(flown, turn float64) float64 {
+	return 1 - mathutil.SmoothStep(flown/max(1, turn))
 }
 
 func arrowFallbackScreenAngle(dirX float64) float64 {
@@ -5512,7 +5327,7 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 	// Draw spell hit particles
 	for i := range r.game.spellHitEffects {
 		effect := &r.game.spellHitEffects[i]
-		if !effect.Active {
+		if !effect.Active || effect.contact != spellNone {
 			continue
 		}
 
@@ -5564,13 +5379,6 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 				continue
 			}
 			lifeRatio := math.Max(0, math.Min(1, float64(particle.LifeTime)/float64(particle.MaxLife)))
-			if particle.Star {
-				size := spellParticleScreenSize(particle.Size, lifeRatio, scale)
-				tw := 0.7 + 0.3*math.Sin(r.game.worldSeconds()*54+float64(j))
-				r.drawSparkStar(screen, screenX, screenY, size*0.9,
-					particle.Color, mixColor(particle.Color, [3]int{255, 255, 255}, .6), lifeRatio*tw, 1)
-				continue
-			}
 			// Convert the projected full-face diameter to the shard mesh scale.
 			// drawWeaponShard expands by this same factor; it is not an extra
 			// distance reduction. Erosion keeps the face readable during fade.

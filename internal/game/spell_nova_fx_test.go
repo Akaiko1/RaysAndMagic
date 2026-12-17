@@ -8,12 +8,9 @@ import (
 	"ugataima/internal/world"
 )
 
-// Earthquake used to be invisible: the nova path only painted a small burst on
-// each monster it hit, so a 20000-gold spell cast over empty ground showed
-// nothing at all. It now authors graphics.nova_fx, which owes the cast a
-// MODERATE shake (well under the spell cap) and rubble kicked off the ground
-// across its reach - capped so a wide radius cannot spawn a thousand particles.
-func TestEarthquakeNovaFx_ShakesAndScattersGround(t *testing.T) {
+// Earthquake over empty ground still shows: a MODERATE shake (well under the
+// spell cap) and broken ground across its reach.
+func TestEarthquakeNovaFx_ShakesAndBreaksGround(t *testing.T) {
 	game, _, _ := tbBehaviorGame(t, 9, 9)
 	t.Chdir("../..") // outdoor_only checks the map's sky variants under assets/
 	prev := world.GlobalWorldManager
@@ -25,7 +22,6 @@ func TestEarthquakeNovaFx_ShakesAndScattersGround(t *testing.T) {
 
 	equipSpellAndPrepareCaster(t, game.combat, "earthquake", 200, 60)
 	game.screenShake = 0
-	game.spellHitEffects = nil
 
 	if !game.combat.CastEquippedSpell() {
 		t.Fatal("earthquake did not cast")
@@ -39,24 +35,22 @@ func TestEarthquakeNovaFx_ShakesAndScattersGround(t *testing.T) {
 			game.screenShake, quakeShakeAmp, screenShakeMaxAmp)
 	}
 
-	if len(game.spellHitEffects) == 0 {
-		t.Fatal("no ground FX spawned")
-	}
-	if len(game.spellHitEffects) > tileScatterMaxTiles {
-		t.Errorf("%d ground effects, budget is %d", len(game.spellHitEffects), tileScatterMaxTiles)
-	}
-
-	// The rubble must cover the reach, not pile on the party's own tile.
+	// The broken ground must cover the reach, not pile on the party's own tile.
 	tile := float64(game.config.GetTileSize())
-	var reach float64
-	for _, fx := range game.spellHitEffects {
-		for _, p := range fx.Particles {
-			if d := math.Hypot(p.X-game.camera.X, p.Y-game.camera.Y); d > reach {
-				reach = d
-			}
+	if reach := quakeReach(game); reach < 4*tile {
+		t.Errorf("the ground breaks %.1f tiles out, want the spell's radius", reach/tile)
+	}
+}
+
+// quakeReach is how far from the party the tiles a quake breaks run, 0 for
+// none. Its fissures (length > 0) belong to no tile.
+func quakeReach(g *MMGame) float64 {
+	reach, ts := 0., float64(g.config.GetTileSize())
+	for _, v := range g.spellWorldVisuals {
+		if v.kind == "quake" && v.length == 0 {
+			x, y := TileCenterFromTile(v.tx, v.ty, ts)
+			reach = max(reach, math.Hypot(x-g.camera.X, y-g.camera.Y))
 		}
 	}
-	if reach < 4*tile {
-		t.Errorf("rubble reaches %.1f tiles, want the spell's radius", reach/tile)
-	}
+	return reach
 }

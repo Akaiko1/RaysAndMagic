@@ -9,6 +9,7 @@ import (
 // face even when aimed toward the edge of the screen.
 type projectileView struct {
 	side, depth    float64
+	sink           float64 // height lost per unit of way, where the caller needs it
 	right, forward float64
 	distance       float64
 }
