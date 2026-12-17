@@ -230,7 +230,7 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 	}
 	r.prepareRelicMaterial()
 	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("boss_relic.kage"), &r.relicMaterialOpts)
-	for _, name := range []string{"firefly.kage", "weapon_ribbon.kage", "impact_material.kage", "weapon_orb.kage", "spell_body.kage", "zone_plume.kage", "weapon_body.kage", "spell_bolt.kage", "actor_spell.kage", "cast_overlay.kage", "cast_object.kage"} {
+	for _, name := range append(castPrograms[:], "firefly.kage", "weapon_ribbon.kage", "impact_material.kage", "weapon_orb.kage", "spell_body.kage", "zone_plume.kage", "weapon_body.kage", "spell_bolt.kage", "actor_spell.kage", "cast_object.kage") {
 		if name == "zone_plume.kage" {
 			r.weaponMaterialOpts.Images[0] = r.ensureFireNoise()
 		}

@@ -1,0 +1,24 @@
+// The frame every cast overlay program shares: each defines castMaterial for
+// its own castStyle ids (castOverlayStyles names the program). The families are
+// separate programs because a pixel pays for all a program holds, not only for
+// the branch it takes.
+
+var Phase float
+var Style float
+var Viewport vec2 // the whole view, though the quad covers only castBounds of it
+var Center vec2
+var Blade vec3 // the enchanted sword: its anchor and its lean
+var Pass float
+
+//include basics.kageinc
+//include veil_noise.kageinc
+//include cast_styles.kageinc
+//include cast_light.kageinc
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	fade := smoothstep(0, .12, Phase) * (1 - smoothstep(.66, 1, Phase))
+	if fade <= 0 {
+		return vec4(0)
+	}
+	return castMaterial((dst.xy-imageDstOrigin()-Center)/Viewport.y, Phase, fade)
+}

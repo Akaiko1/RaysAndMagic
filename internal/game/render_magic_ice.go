@@ -181,3 +181,44 @@ func (b *magicBatch) summon(x, y, s, t float64) {
 	b.haze(0, -87, 139, magicIce, spellFade((t-.88)/1.21, .31)*.47)
 	b.local(0, 0, 1)
 }
+
+// drawSummonTrail points back to the actual crown while it is outside the
+// camera. Follow turns with the world effect's clock, without moving the ally.
+func (r *Renderer) drawSummonTrail(dst *ebiten.Image, v spellWorldVisual) {
+	g := r.game
+	side, depth, ok := g.renderHelper.cameraSpaceXY(v.originX, v.originY)
+	if !ok || depth >= math.Abs(side) {
+		return
+	}
+	t := g.visualProgress(v)
+	if !visualPlays(t) {
+		return
+	}
+	width, height := float64(g.worldWidth()), float64(worldViewportBottom(g))
+	side *= g.cameraBasis().halfFovTan
+	angle := math.Atan2(side, -min(0, depth))
+	dx, dy := math.Sincos(angle)
+	endX, endY := width*(.5+.415*dx), height*(.45+.23*dy)
+	s := min(width, height) / 650
+	a := spellFade(t, .18)
+	b := r.magicBatch(dst, t, 0)
+	defer b.flush()
+	// Sparks lead from the middle to the edge. A fan of moving crystal
+	// points follows, pointing down for directly behind.
+	for j := 0; j < 42; j++ {
+		k := float64(j)
+		u := math.Mod(t*1.9+spellRand(k), 1)
+		x, y := width*.5+(endX-width*.5)*u, height*.41+(endY-height*.41)*u
+		cross := (math.Sin(9*u+k)*24 - 47) * s * spellBell(u)
+		x, y = x+cross*dy, y-cross*dx
+		b.spark(x, y, s*(3+10*spellRand(k+22)), magicIce, a*spellBell(u), k)
+	}
+	b.haze(endX, endY, s*79, 0x358bfe, a*.78)
+	for i := -2; i <= 2; i++ {
+		k := float64(i)
+		sn, cs := math.Sincos(angle + .45*k)
+		size := 1.25 - .23*math.Abs(k)
+		project := func(p [3]float64) (float64, float64) { return endX + p[0]*s*size, endY + p[1]*s*size }
+		b.crystal([3]float64{0, 0, 32}, [3]float64{sn, cs, 0}, [3]float64{cs, -sn, 0}, [][3]float64{{-34, 0, 0}, {-12, 11, .17}, {8, 10, .25}, {42, 0, .33}}, 4*t+k, a, k, project)
+	}
+}

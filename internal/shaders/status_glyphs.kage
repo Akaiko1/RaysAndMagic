@@ -5,7 +5,7 @@ package main
 // TestShaderConstantsMatchGo keeps the values equal.
 const (
 	statusShapeDisc = 0
-	statusShapeBox = 1
+	statusShapeCurse = 1
 	statusShapeDiamond = 2
 	statusShapeBubble = 3
 	statusShapeShield = 4
@@ -24,14 +24,11 @@ const (
 	statusShapeFearEye = 17
 	statusShapeGroundRoot = 18
 	statusShapeEnrageArrow = 19
+	statusShapeStone = 20
 )
 
+//include basics.kageinc
 //include status_motifs.kageinc
-
-func segmentDistance(p, a, b vec2) float {
-	v := b-a
-	return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0,1))
-}
 
 // Each primitive stays attached to its authored path. Measure coverage in
 // final pixels so the lip of a bubble and the bevel of a shard survive Panini.
@@ -41,17 +38,14 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 	p := src/radii
 	// The motif's turn on screen: the screen X axis in its own coordinates.
 	screenX := dfdx(src)
+	pixel := max(fwidth(p.x),fwidth(p.y))
 	d := length(src) - radii.x
 	paint := color.rgb
 	opacity := color.a
-	if kind == statusShapeBox {
-		// Light one edge of the painted ribbon. Keep the adjoining ends
-		// the same shade, especially around the vines and broken shield.
-		q := abs(src)-radii
-		d = length(max(q,vec2(0)))+min(max(q.x,q.y),0)
-		core := 1.0-smoothstep(.18,1,abs(p.y))
-		lip := 1.0-smoothstep(.18,.66,abs(p.y+.42))
-		paint = paint*(.66+.34*core) + (.27*paint+.075)*lip
+	if kind == statusShapeCurse {
+		return curseSkull(p,custom.z,pixel)
+	} else if kind == statusShapeStone {
+		return stoneMantle(p,custom.z,pixel)
 	} else if kind == statusShapeStar {
 		// Four long points and two short crossing glints, in one silhouette.
 		q := abs(p)
@@ -87,7 +81,7 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 		rivet := 1-smoothstep(.05,.17,length(vec2(side-.66,p.y+.42)))
 		paint = paint*(.39+.26*plane+.15*sheen) + vec3(.68,.61,.51)*(rim*.86+rivet*.75)
 		if kind == statusShapeMelt {
-			pulse := .84+.16*cos(6.2831853*custom.z*.25+3*p.y)
+			pulse := .84+.16*cos(tau*custom.z*.25+3*p.y)
 			heat := (1-smoothstep(.12,.50,crack))*pulse
 			paint = mix(paint,vec3(1,.39,.025),heat)
 			paint = mix(paint,vec3(1,.92,.43),bevel*pulse)
@@ -122,19 +116,9 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 		paint = mix(paint*.46,vec3(.95,.88,.44),smoothstep(-.15,.25,body))
 		paint += vec3(.28,.32,.08)*(1-smoothstep(.05,.34,length(p-vec2(-.12,-.45))))
 	} else if kind == statusShapeSleep {
-		top := segmentDistance(p,vec2(-.78,-.75),vec2(.79,-.75))
-		slash := segmentDistance(p,vec2(.79,-.75),vec2(-.79,.73))
-		base := segmentDistance(p,vec2(-.79,.73),vec2(.80,.73))
-		d = min(slash,min(top,base))-.17
-		paint = mix(paint*vec3(.61,.58,.91),vec3(.88,.94,1),1-smoothstep(.045,.16,d+.17))
+		return sleepingMoon(p,custom.z,pixel)
 	} else if kind == statusShapeBolt {
-		q := vec2(p.x*custom.z,p.y)
-		// Project the old three-segment lightning path into the same tall box.
-		v := vec2(q.x*.43,q.y)
-		a,b,c,e := vec2(-.18,-.94),vec2(-.38,-.067),vec2(.38,-.23),vec2(-.18,.94)
-		dist := min(segmentDistance(v,a,b),min(segmentDistance(v,b,c),segmentDistance(v,c,e)))
-		d = dist-(.041+.030*(1-abs(p.y)))
-		paint = mix(paint*.82,vec3(1,1,.84),1-smoothstep(.012,.052,dist))
+		return nerveBolt(p,custom.z,pixel)
 	} else if kind == statusShapeFearEye {
 		d,paint = fearEye(p,radii.y/radii.x,custom.z)
 	} else if kind == statusShapeEnrageArrow {

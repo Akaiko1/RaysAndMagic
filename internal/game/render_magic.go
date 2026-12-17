@@ -17,6 +17,7 @@ type magicBatch struct {
 	detailed               bool // the queued material shows a texture (magicInk.detailed)
 	clock                  [1]float32
 	dst                    *ebiten.Image
+	hud                    bool // native UI pixels, independent of the world frame
 	depth                  float64
 	surfaceL, surfaceR     int
 	flat                   bool // what is submitted lies on the floor
@@ -104,6 +105,7 @@ func (k magicInk) detailed() bool { return k == fxHand || k == fxIceFace }
 
 func (r *Renderer) magicBatch(dst *ebiten.Image, clock, depth float64) *magicBatch {
 	b := &r.magic
+	b.hud = false
 	b.surfaceL, b.surfaceR = 0, 0
 	b.local(0, 0, 1)
 	b.game, b.dst, b.depth = r.game, dst, depth
@@ -115,6 +117,14 @@ func (r *Renderer) magicBatch(dst *ebiten.Image, clock, depth float64) *magicBat
 		// Image 1: source coordinates stay the material's own without image 0.
 		b.opts.Images[1] = r.ensureLatticeNoise()
 	}
+	return b
+}
+
+// HUD effects share the magic materials but have no depth or camera projection.
+func (r *Renderer) hudMagicBatch(dst *ebiten.Image, clock float64) *magicBatch {
+	b := r.magicBatch(dst, clock, 0)
+	b.hud = true
+	b.local(0, 0, uiScaleOf(dst))
 	return b
 }
 
@@ -227,8 +237,13 @@ func (b *magicBatch) quad(k magicInk, x, y, rx, ry, angle float64, c int, alpha,
 	sn, cs := math.Sincos(angle)
 	dx, dy := cs*rx, sn*rx
 	ex, ey := -sn*ry, cs*ry
-	if x+math.Abs(dx)+math.Abs(ex) < 0 || x-math.Abs(dx)-math.Abs(ex) > float64(b.game.worldWidth()) || y+math.Abs(dy)+math.Abs(ey) < 0 || y-math.Abs(dy)-math.Abs(ey) > float64(b.game.worldHeight()) {
-		return
+	// Only the world pass is culled against the 3D frame. The HUD is clipped
+	// by its destination, which may be several times larger on HiDPI displays.
+	if !b.hud {
+		if x+math.Abs(dx)+math.Abs(ex) < 0 || x-math.Abs(dx)-math.Abs(ex) > float64(b.game.worldWidth()) ||
+			y+math.Abs(dy)+math.Abs(ey) < 0 || y-math.Abs(dy)-math.Abs(ey) > float64(b.game.worldHeight()) {
+			return
+		}
 	}
 	var verts [4]ebiten.Vertex
 	for i, p := range [4][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {

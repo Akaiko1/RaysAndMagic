@@ -31,6 +31,8 @@ func TestPresentationEntryPoints(t *testing.T) {
 			g.screenShake = 2
 			g.buffFxAnims = nil
 			g.playBuffFx("test")
+			g.playCastOverlay(buffFxAnim{overlay: "heal"})
+			g.playCastOverlay(buffFxAnim{overlay: "heal", delay: 5})
 			g.elementalAttackEffects = []elementalAttackEffect{{Frames: 10}}
 			g.impactLights = []ImpactLight{{Life: 20}}
 			g.slashEffects = []SlashEffect{{Active: true, MaxFrames: 20}}
@@ -110,6 +112,9 @@ func TestPresentationEntryPoints(t *testing.T) {
 			}
 			if g.slashEffects[0].AnimationFrame != worldTicks || g.spellHitEffects[0].Particles[0].LifeTime != 20-worldTicks {
 				t.Error("slash/impact lifetimes disagree with world progress")
+			}
+			if started, queued := g.buffFxAnims[1], g.buffFxAnims[2]; started.age != int(uiTicks) || queued.age != 0 || queued.delay != 5-worldTicks {
+				t.Errorf("card cast aged %d, the queued one %d with %d to wait", started.age, queued.age, queued.delay)
 			}
 			if (g.screenShake < 2) != running {
 				t.Error("screen shake violates world pause")

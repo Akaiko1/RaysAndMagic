@@ -98,7 +98,7 @@ func (cs *CombatSystem) castPicker(def spells.SpellDefinition) (open func(), pen
 	case def.Mechanic != nil && def.Mechanic.Kind == config.MechanicIdentifyMonster:
 		return func() { g.identifySelecting, g.menuOpen = true, false }, g.identifyConfirming == nil
 	case def.Mechanic != nil && def.Mechanic.Kind == config.MechanicVvoidBeacon:
-		return func() { g.beaconPicker, g.beaconSelection = true, 0 }, !g.beaconConfirming
+		return func() { g.beaconPicker, g.beaconSelection = true, 0 }, g.beaconConfirming == beaconIdle
 	case def.TownPortal:
 		return func() {}, g.townPortalConfirming == nil
 	}

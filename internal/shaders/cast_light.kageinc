@@ -1,0 +1,31 @@
+// Wider penumbra around a narrow luminous core. All distances in viewport heights.
+func castBand(d, w float) float {
+	x := d / w
+	return 1 / (1 + x*x)
+}
+
+func castStar(p vec2, r float) float {
+	v := abs(p)/r
+	return 1.65*castBand(length(v),.13) + .95*exp(-min(v.x,v.y)*18-length(v)*2.9)
+}
+
+func castGlow(rgb vec3, body, fade float) vec4 {
+	alpha := clamp(max(body,max(rgb.x,max(rgb.y,rgb.z))),0,1)
+	return vec4(clamp(rgb,vec3(0),vec3(alpha)),alpha)*fade
+}
+
+// One glint per cell, with a fixed trajectory for its whole lifetime.
+func castDust(p vec2, t, grid float) float {
+	q := grid*p+vec2(.25*sin(17*p.y+t*4),t*grid*.48)
+	cell := floor(q)
+	seed := fract(sin(dot(cell,vec2(41.21,173.73)))*43758.54)
+	s := fract(q)-vec2(.21+.58*seed,.5)
+	return castStar(s,.48)*smoothstep(.35,.86,seed)*(.6+.4*sin(17*t+53*seed))
+}
+
+// spellLight whitens a colour with its energy; premultiplied before blending.
+func spellLight(col vec3, energy, opacity, fade float) vec4 {
+	a := clamp(opacity*fade,0,.88)
+	c := mix(col,vec3(1),clamp(energy-.8,0,.65))
+	return vec4(clamp(c,vec3(0),vec3(1))*a,a)
+}

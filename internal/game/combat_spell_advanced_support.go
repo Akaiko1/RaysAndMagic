@@ -248,6 +248,7 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 	}
 	g, tier := cs.game, character.SpellMasteryTier(caster, d)
 	frames := cs.CalculateSpellDurationFrames(id, caster)
+	var recipients []*character.MMCharacter
 	switch {
 	case m.TargetsAlly():
 		// The hero picked in the paused target picker (castSpell opens it
@@ -255,6 +256,7 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 		effect := character.PersonalSpellEffect{SpellID: string(id), Tier: tier, Charges: m.Charges(tier)}
 		effect.Clock.ArmFrames(frames, g.config.GetTPS())
 		cs.spellTarget.SpellState.Set(effect)
+		recipients = []*character.MMCharacter{cs.spellTarget}
 	case m.IsPartyBuff():
 		b := TimedCombatBuff{ID: string(id), MasteryTier: tier, Charges: m.Charges(tier)}
 		b.Clock.ArmFrames(frames, g.config.GetTPS())
@@ -264,16 +266,17 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 		restoreAdvancedBuff(&b, d)
 		g.addCombatBuff(b)
 	case m.Kind == config.MechanicPurify || m.Kind == config.MechanicDispelMagic:
-		g.purifyParty()
+		recipients = g.purifyParty()
 		if m.Kind == config.MechanicDispelMagic {
 			g.dispelHostileProjectiles(m.RadiusTiles)
 		}
 	case m.Kind == config.MechanicSharedLife:
-		if !cs.sharePartyLife(character.SpellHealingBreakdown(d, caster).Total) {
+		recipients = cs.sharePartyLife(character.SpellHealingBreakdown(d, caster).Total)
+		if len(recipients) == 0 {
 			return castRejected
 		}
 	case m.Kind == config.MechanicVvoidBeacon:
-		if !g.beaconConfirming {
+		if g.beaconConfirming == beaconIdle {
 			return castRejected
 		}
 	case m.Kind == config.MechanicIdentifyMonster:
@@ -284,18 +287,21 @@ func (cs *CombatSystem) tryCastAdvancedSupport(id spells.SpellID, d spells.Spell
 	if d.Message != "" {
 		g.AddCombatMessage(d.Message)
 	}
-	cs.playSpellBuffFx(id)
+	cs.playSpellBuffFx(id, recipients...)
 	return castCommitted
 }
 
-func (g *MMGame) purifyParty() {
+func (g *MMGame) purifyParty() []*character.MMCharacter {
+	whole := g.partyNeedsGroupCleanse()
+	var helped []*character.MMCharacter
 	for _, c := range g.party.Members {
-		if c != nil {
-			c.Purify()
+		if c != nil && (c.Purify() || whole && !c.IsDown()) {
+			helped = append(helped, c)
 		}
 	}
 	g.partyRoot = status.DualClock{}
 	g.partyHinder.Slow = status.DualClock{}
+	return helped
 }
 
 func (g *MMGame) hostileMagicNearby(radius float64) bool {
@@ -365,7 +371,7 @@ func (cs *CombatSystem) distributePartyHealing(pool int) {
 	}
 }
 
-func (cs *CombatSystem) sharePartyLife(bonus int) bool {
+func (cs *CombatSystem) sharePartyLife(bonus int) []*character.MMCharacter {
 	var living []*character.MMCharacter
 	pool := bonus
 	for _, c := range cs.game.party.Members {
@@ -375,7 +381,7 @@ func (cs *CombatSystem) sharePartyLife(bonus int) bool {
 		}
 	}
 	if len(living) == 0 {
-		return false
+		return nil
 	}
 	// Life moves between heroes: losses before the share still hurt, the
 	// share itself hurts nobody.
@@ -396,7 +402,7 @@ func (cs *CombatSystem) sharePartyLife(bonus int) bool {
 		cs.queueOverflow(c, excess)
 		pool -= excess
 	}
-	return true
+	return living
 }
 
 // partyDamageEvent opens one damage event over the whole party (a blast, an

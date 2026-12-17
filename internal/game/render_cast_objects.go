@@ -13,6 +13,7 @@ const (
 	castNoObject = iota
 	castCuirass
 	castHourglass
+	castTorch
 	castWing
 	castWingTips
 	castWingBack // the embracing wing behind the candle: its tips recede
@@ -32,6 +33,9 @@ const (
 	castMatCloth    // matte lining under the plates
 	castMatPlume    // white feather with cool tips (Preservation keeps castMatFeather)
 	castMatGilt     // warm gold trim of the celestial cuirass
+	castMatFirelit  // flame reflected in the socket and raised ribs
+	castMatLeather
+	castMatEmbers
 )
 
 var castObjectMeshes volumeMeshCache[int]
@@ -56,6 +60,24 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 		yaw = .23
 	}
 	ox, oy, w, h := r.castOverlayViewport(a)
+	draw := func(part int, x, y, size float64, pose volumeTransform) {
+		r.drawCameraVolume(dst, x, y, size, alpha, pose, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(part, buildCastObject), [3]int{255, 255, 255}, 0, true)
+	}
+	if model == castTorch {
+		// Turn around the long axis before tipping the whole torch. The
+		// fuel bed stays on the flame pivot throughout the turn.
+		spin, tilt, lean := -.73+1.56*t, .24-.11*spellStep(.13, .79, t), .43-.20*math.Sin(math.Pi*t)
+		s, c := math.Sincos(spin)
+		st, ct := math.Sincos(tilt)
+		sl, cl := math.Sincos(lean)
+		pose := volumeTransform{rotation: [3][3]float64{
+			{cl*c - sl*st*s, -sl * ct, cl*s + sl*st*c},
+			{sl*c + cl*st*s, cl * ct, sl*s - cl*st*c},
+			{-ct * s, st, ct * c},
+		}, uvY: 1}
+		draw(model, ox+w*.5, oy+h*castOverlayPivot, h*.217, pose)
+		return
+	}
 	if model == castWing {
 		// Shoulder and wrist close in sequence. Feather lengths stay fixed.
 		closed := mathutil.SmoothStep((t - .06) / .48)
@@ -78,7 +100,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 			}
 			// Each shoulder sits so the closed arcs share the almond's centre.
 			sx, sy0 := ox+w*.5-side*.02*scale, oy+h*.55+(drop-.80)*scale
-			r.drawCameraVolume(dst, sx, sy0, scale, alpha, pose, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(arm, buildCastObject), [3]int{255, 255, 255}, 0, true)
+			draw(arm, sx, sy0, scale, pose)
 			wrist := -.55 * (1 - mathutil.SmoothStep((t-.16)/.44))
 			cw, sw := math.Cos(wrist), math.Sin(wrist)
 			fold := pose
@@ -90,7 +112,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 			// same shoulder pose instead of independently centering each piece.
 			ex := pose.rotation[0][0]*wx + pose.rotation[0][1]*wy
 			ey := pose.rotation[1][0]*wx + pose.rotation[1][1]*wy
-			r.drawCameraVolume(dst, sx+ex*scale, sy0+ey*scale, scale, alpha, fold, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(hand, buildCastObject), [3]int{255, 255, 255}, 0, true)
+			draw(hand, sx+ex*scale, sy0+ey*scale, scale, fold)
 		}
 		drawWing(-1)
 		if inside != nil {
@@ -101,7 +123,7 @@ func (r *Renderer) drawCastObject(dst *ebiten.Image, a buffFxAnim, model int, in
 	}
 	cy, sy, cr, sr := math.Cos(yaw), math.Sin(yaw), math.Cos(roll), math.Sin(roll)
 	pose := volumeTransform{rotation: [3][3]float64{{cy * cr, -cy * sr, sy}, {sr, cr, 0}, {-sy * cr, sy * sr, cy}}, uvY: 1}
-	r.drawCameraVolume(dst, ox+w*.5, oy+h*.43, h*.25, alpha, pose, shaderProgram("cast_object.kage"), &o.options, castObjectMeshes.get(model, buildCastObject), [3]int{255, 255, 255}, 0, true)
+	draw(model, ox+w*.5, oy+h*.43, h*.25, pose)
 }
 
 // Per-corner attributes are baked with the geometry, not reconstructed from
@@ -577,9 +599,68 @@ func buildPreservationWing(m *weaponMeshBuilder, tips, back bool) {
 	}
 }
 
+// The fire sits at y=0. A dark iron basket shows between the raised, folded
+// brass leaves. The ferrules, grip and pommel all turn with the basket.
+func buildCastTorch(m *weaponMeshBuilder) {
+	brass, iron := [3]int{210, 128, 45}, [3]int{63, 47, 48}
+	m.retortLathe([][2]float64{{0, .267}, {.13, .26}, {.31, .218}, {.43, .164}, {.51, .084}}, iron, castMatFirelit)
+	m.retortLathe([][2]float64{{0, .257}, {.009, .290}, {.029, .297}, {.052, .287}, {.064, .256}}, brass, castMatFirelit)
+	m.retortLathe([][2]float64{{.299, .216}, {.316, .249}, {.365, .228}, {.380, .185}}, brass, castMatFirelit)
+	m.retortLathe([][2]float64{{.438, .151}, {.480, .154}, {.511, .115}, {.541, .11}, {.564, .133}, {.591, .131}, {.613, .094}}, brass, castMatFirelit)
+	// Close the bowl so the far side cannot show through the fuel.
+	const sectors = 24
+	coal := func(i int) [3]float64 {
+		s, c := math.Sincos(mathutil.RingAngle(i, sectors))
+		return [3]float64{.266 * s, .004, .266 * c}
+	}
+	for i := 0; i < sectors; i++ {
+		m.triangle(coal(i), coal(i+1), [3]float64{0, -.028, 0}, [3]float64{0, .16, 0}, meshGold, castMatEmbers)
+	}
+	const leaves = 8
+	// Height, radius and half width of each fold along the basket.
+	rows := [][3]float64{{-.158, .321, .002}, {-.026, .296, .055}, {.064, .283, .041}, {.193, .264, .071}, {.303, .229, .031}, {.361, .215, .027}, {.45, .155, .011}}
+	for i := 0; i < leaves; i++ {
+		angle := mathutil.RingAngle(i, leaves)
+		s, c := math.Sincos(angle)
+		point := func(y, r, side float64) [3]float64 {
+			return [3]float64{r*s + side*c, y, -r*c + side*s}
+		}
+		// A keel down each leaf catches a different reflection on each
+		// side. The points project above the lip, in front of the fire.
+		for j := 1; j < len(rows); j++ {
+			a, b := rows[j-1], rows[j]
+			origin := point((a[0]+b[0])*.5, (a[1]+b[1])*.5, 0)
+			for _, side := range []float64{-1, 1} {
+				u, v := point(a[0], a[1], a[2]*side), point(b[0], b[1], b[2]*side)
+				for _, depth := range []float64{-.5, .60} {
+					material := castMatFirelit
+					if depth < 0 && a[0] < 0 {
+						// The inner faces are immersed in the burning fuel.
+						material = castMatEmbers
+					}
+					top, bottom := point(a[0], a[1]+a[2]*depth, 0), point(b[0], b[1]+b[2]*depth, 0)
+					m.triangle(top, u, bottom, origin, brass, material)
+					m.triangle(u, v, bottom, origin, brass, material)
+				}
+			}
+		}
+		castGem(m, point(.19, .297, 0), [3]float64{.031, .047, .031}, [3]int{212, 36, 9}, castMatFirelit)
+	}
+	// Overlapping leather turns with a raised lip along each seam.
+	for i := 0; i < 9; i++ {
+		y := .60 + .100*float64(i)
+		m.retortLathe([][2]float64{{y, .083}, {y + .021, .093}, {y + .090, .091}, {y + .105, .081}}, [3]int{113, 44, 20}, castMatLeather)
+	}
+	m.retortLathe([][2]float64{{1.483, .092}, {1.50, .121}, {1.544, .12}, {1.558, .087}}, brass, castMatFirelit)
+	m.retortLathe([][2]float64{{1.55, .089}, {1.60, .108}, {1.66, .083}}, iron, castMatFirelit)
+	m.retortLathe([][2]float64{{1.613, .108}, {1.64, .120}, {1.693, .087}, {1.76, .002}}, brass, castMatFirelit)
+}
+
 func buildCastObject(model int) []modelFace {
 	m := &weaponMeshBuilder{}
-	if model == castCuirass {
+	if model == castTorch {
+		buildCastTorch(m)
+	} else if model == castCuirass {
 		buildCelestialCuirass(m)
 	} else if model == castWing || model == castWingTips || model == castWingBack || model == castWingTipsBack {
 		buildPreservationWing(m, model == castWingTips || model == castWingTipsBack, model == castWingBack || model == castWingTipsBack)

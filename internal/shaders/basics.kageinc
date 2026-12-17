@@ -4,3 +4,19 @@ func soft(x float) float { return exp(-x * x) }
 
 // bell rises from 0 to 1 and back over one unit.
 func bell(x float) float { return sin(x * tau * .5) }
+
+// turn rotates by a, from the X axis toward Y.
+func turn(a float) mat2 {
+	return mat2(cos(a), sin(a), -sin(a), cos(a))
+}
+
+// cellHash is a steady random share of one grid cell.
+func cellHash(cell vec2) float {
+	return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453)
+}
+
+// segmentDistance is how far p lies from the segment a..b.
+func segmentDistance(p, a, b vec2) float {
+	v := b - a
+	return length(p - a - v*clamp(dot(p-a, v)/max(dot(v, v), .00001), 0, 1))
+}

@@ -114,9 +114,25 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 		}
 		return result
 	}
+	// Only the revival rule chooses who returns. Observe the change here
+	// before another queued cast can change the same party.
+	var fallen []*character.MMCharacter
+	if spellDef.Awaken || spellDef.Revive || spellDef.ReviveHpPct > 0 {
+		for _, hero := range cs.game.party.Members {
+			if hero != nil && (!hero.IsLiving() || hero.IsDown()) {
+				fallen = append(fallen, hero)
+			}
+		}
+	}
 	if result := cs.tryCastSpecialEffect(spellID, spellDef, caster); result != castNotHandled {
 		if result == castCommitted {
-			cs.playSpellBuffFx(spellID)
+			revived := fallen[:0]
+			for _, hero := range fallen {
+				if hero.IsLiving() && !hero.IsDown() {
+					revived = append(revived, hero)
+				}
+			}
+			cs.playSpellBuffFx(spellID, revived...)
 		}
 		return result
 	}
@@ -183,25 +199,23 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 	}
 	cs.game.logCombat(logToneGood, "%s%s", msg, summary)
 
-	// Apply healing
 	if spellDef.HealAmount > 0 {
-		_, _, totalHeal := cs.CalculateSpellHealing(spellID, caster)
-		if spellDef.HealParty {
-			// Mass Heal: restore every party member.
-			cs.healWholeParty(totalHeal)
-		} else {
+		target := -1
+		if !spellDef.HealParty {
 			// The quick bar and the book: handHealTarget, skipping a hero
 			// at 0 HP for the most wounded, else the caster; a self-only
 			// heal stays on the caster.
-			target := cs.handHealTarget(caster, spellDef, cs.castHovered)
+			target = cs.handHealTarget(caster, spellDef, cs.castHovered)
 			if target >= 0 && !cs.game.party.Members[target].IsLiving() {
 				target = cs.mostWoundedHealTarget(caster, spellDef, 1)
 			}
 			if spellDef.TargetSelf || target < 0 {
 				target = cs.game.partyIndex(caster)
 			}
-			cs.healMember(target, totalHeal)
 		}
+		cs.applyDirectHeal(spellID, spellDef, caster, target)
+	} else {
+		cs.playSpellBuffFx(spellID)
 	}
 
 	// Stat-buff spells, by DATA (stat_bonus / stat_bonuses), not by ID -
@@ -211,7 +225,6 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 	if !isStatBuff && !timedBuffActivated {
 		cs.game.setBuffStatus(string(spellID), duration)
 	}
-	cs.playSpellBuffFx(spellID)
 	return castCommitted
 }
 
@@ -253,12 +266,10 @@ func (cs *CombatSystem) launchSpellProjectile(mp MagicProjectile) error {
 	return nil
 }
 
-// playSpellBuffFx plays the spell's buff overlay animation if it defines one
-// (buff_fx_sprite in spells.yaml). Called from every successful cast branch -
-// that supports overlays. The animation is selected by the spell data.
-func (cs *CombatSystem) playSpellBuffFx(spellID spells.SpellID) {
+// playSpellBuffFx snapshots the recipients of an authored cast animation.
+func (cs *CombatSystem) playSpellBuffFx(spellID spells.SpellID, recipients ...*character.MMCharacter) {
 	if cfgDef, ok := config.GetSpellDefinition(string(spellID)); ok && cfgDef != nil {
-		cs.game.playSpellCastFx(cfgDef)
+		cs.game.playSpellCastFx(cfgDef, recipients...)
 	}
 }
 

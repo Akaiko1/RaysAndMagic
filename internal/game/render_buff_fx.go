@@ -5,23 +5,27 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Buff-cast overlay: a short 4-frame animation (w==h*4 sheet with its own
-// alpha) played once, centred in the party's view, when a buff spell resolves.
-// Timing and placement: config.yaml graphics.buff_fx. Screen-space like the
-// melee flourish - no camera/depth involvement.
-
+// buffFxAnim is the flourish of one cast, in one of two forms: a shader overlay
+// (castOverlayStyles) over the world view or on the party cards, or a 4-frame
+// sheet (w==h*4, its own alpha) centred in the view, timed and placed by
+// config.yaml graphics.buff_fx. Card overlays age on the interface clock, the
+// rest on the world's.
 type buffFxAnim struct {
 	x, y, radius float64 // world origin and authored reach for ground waves
 	sprite       string
 	weapon       string
 	overlay      string
+	recipients   []*character.MMCharacter // identities at resolution, including delayed autocasts
+	binding      bool                     // the confirmed waypoint action, independent of the picker lifetime
 	lifetime     int
 	age          int
 	delay        int // Presentation-only queue; gameplay has already committed.
@@ -35,24 +39,42 @@ func (a buffFxAnim) screenScale() float64 {
 	return 1
 }
 
-// partyCardCast returns the newest started party-card overlay.
-func (g *MMGame) partyCardCast() (buffFxAnim, bool) {
+// onCards reports an overlay that plays on the party strip, not over the world.
+func (a buffFxAnim) onCards() bool { return castOverlayStyles[a.overlay].card != castCardNone }
+
+// onCard names the recipients, or every standing hero when the cast names none.
+func (a buffFxAnim) onCard(hero *character.MMCharacter) bool {
+	if a.delay > 0 || !a.onCards() {
+		return false
+	}
+	if a.recipients == nil {
+		return !hero.IsDown()
+	}
+	return slices.Contains(a.recipients, hero)
+}
+
+// The latest overlay for one hero cannot cancel another hero's revival.
+func (g *MMGame) partyCardCast(hero *character.MMCharacter) (buffFxAnim, bool) {
 	for i := len(g.buffFxAnims) - 1; i >= 0; i-- {
-		if a := g.buffFxAnims[i]; castOverlayStyles[a.overlay].partyCards && a.delay == 0 {
+		if a := g.buffFxAnims[i]; a.onCard(hero) {
 			return a, true
 		}
 	}
 	return buffFxAnim{}, false
 }
 
-func (g *MMGame) playSpellCastFx(def *config.SpellDefinitionConfig) {
+func (g *MMGame) playSpellCastFx(def *config.SpellDefinitionConfig, recipients ...*character.MMCharacter) {
 	g.playBuffFx(def.BuffFxSprite)
 	if def.Graphics != nil && def.Graphics.CastOverlay != "" {
 		radius := def.StunRadiusTiles
 		if def.Mechanic != nil {
 			radius = def.Mechanic.RadiusTiles
 		}
-		g.playCastOverlay(buffFxAnim{x: g.camera.X, y: g.camera.Y, radius: radius, overlay: def.Graphics.CastOverlay, weapon: def.Graphics.CastOverlayWeapon, scale: def.Graphics.CastOverlayScale})
+		g.playCastOverlay(buffFxAnim{
+			x: g.camera.X, y: g.camera.Y, radius: radius,
+			overlay: def.Graphics.CastOverlay, weapon: def.Graphics.CastOverlayWeapon, scale: def.Graphics.CastOverlayScale,
+			binding: g.beaconConfirming == beaconMark, recipients: recipients,
+		})
 	}
 }
 
@@ -82,17 +104,27 @@ func (g *MMGame) queueAutocastFx(first int) {
 	}
 }
 
-// tickBuffFx ages the overlay animations and drops the finished ones.
+// tickBuffFx ages what plays over the world, and the queue behind it.
 func (g *MMGame) tickBuffFx() {
 	g.expireSpellWorldVisuals()
+	g.ageBuffFx(false)
+}
+
+// ageBuffFx ages the overlay animations of one clock and drops the finished
+// ones. A card overlay starts in its turn of the world's queue, then plays on
+// the interface clock like the rest of the card's feedback.
+func (g *MMGame) ageBuffFx(interfaceClock bool) {
 	if len(g.buffFxAnims) == 0 {
 		return
 	}
 	dst := g.buffFxAnims[:0]
 	for _, a := range g.buffFxAnims {
-		if a.delay > 0 {
-			a.delay--
-		} else {
+		switch {
+		case a.delay > 0:
+			if !interfaceClock {
+				a.delay--
+			}
+		case a.onCards() == interfaceClock:
 			a.age++
 		}
 		duration := a.lifetime
@@ -103,13 +135,19 @@ func (g *MMGame) tickBuffFx() {
 			dst = append(dst, a)
 		}
 	}
+	clear(g.buffFxAnims[len(dst):])
 	g.buffFxAnims = dst
 }
 
-// drawBuffFx renders the active buff overlays centred on screen: sheet frame
-// by animation age, gentle fade in/out. Drawn at the end of the world pass, so
-// it sits above the scene and below the HUD.
+// drawBuffFx draws the flourishes that play over the world, at the end of the
+// world pass: above the scene and below the HUD. A sheet's frame follows its
+// age, with a gentle fade in and out.
 func (r *Renderer) drawBuffFx(screen *ebiten.Image) {
+	for _, v := range r.game.spellWorldVisuals {
+		if v.kind == "ice_crown" && v.world == r.game.world {
+			r.drawSummonTrail(screen, v)
+		}
+	}
 	if len(r.game.buffFxAnims) == 0 {
 		return
 	}
@@ -117,10 +155,7 @@ func (r *Renderer) drawBuffFx(screen *ebiten.Image) {
 	sh := float64(r.game.worldHeight())
 	cfg := r.game.config.Graphics.BuffFx
 	for _, a := range r.game.buffFxAnims {
-		if a.delay > 0 {
-			continue
-		}
-		if castOverlayStyles[a.overlay].partyCards {
+		if a.delay > 0 || a.onCards() {
 			continue
 		}
 		if a.overlay != "" {

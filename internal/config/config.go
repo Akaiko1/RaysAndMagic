@@ -4324,10 +4324,7 @@ type LootTablesConfig struct {
 	// boss. This keeps universal boss drops data-driven without giving kills,
 	// theft, crates, and editor views divergent tables.
 	BossLoot []LootEntry `yaml:"boss_loot,omitempty"`
-	// Named weighted pools (distinct from the per-monster Loots lists above):
-	// one invocation yields `Rolls` weighted picks plus a gold range. Used by zone
-	// containers (sword racks) that grant a random ZONE item, never a unique -
-	// uniques are simply not listed, so they can't leak in.
+	// Named pools grant weighted picks, fixed supplies, packs and gold together.
 	WeightedLootTables map[string]*WeightedLootTable `yaml:"loot_tables"`
 	// Crates: loot behavior per loot_crate NPC key (chests placed via @).
 	// Loot lives HERE, with all other loot, not on the NPC definition.
@@ -4575,15 +4572,24 @@ func (e LootEntry) RollCount() int {
 
 type WeightedLootTable struct {
 	Items   []string            `yaml:"items,omitempty"` // Fixed supplies, in addition to the weighted equipment rolls.
+	Packs   *LootPacks          `yaml:"packs,omitempty"`
 	Rolls   int                 `yaml:"rolls"`
 	GoldMin int                 `yaml:"gold_min,omitempty"`
 	GoldMax int                 `yaml:"gold_max,omitempty"`
 	Entries []WeightedLootEntry `yaml:"entries"`
 }
 
+// Each pack independently picks a stackable item and a quantity, with replacement.
+type LootPacks struct {
+	Rolls      int      `yaml:"rolls"`
+	Items      []string `yaml:"items"`
+	Quantities []int    `yaml:"quantities"`
+}
+
 type WeightedLootEntry struct {
-	Type   string `yaml:"type"` // weapon|item
-	Key    string `yaml:"key"`
+	Type   string `yaml:"type"` // Explicit grant type with key, catalog type with rarity.
+	Key    string `yaml:"key,omitempty"`
+	Rarity string `yaml:"rarity,omitempty"`
 	Weight int    `yaml:"weight"`
 }
 
@@ -4592,6 +4598,15 @@ func LoadLootTables(filename string) (*LootTablesConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	loots, err := parseLootTables(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	GlobalLoots = loots // only a valid file reaches the process global
+	return loots, nil
+}
+
+func parseLootTables(data []byte) (*LootTablesConfig, error) {
 	// Strict: a field this file no longer reads fails the load, never drops silently.
 	var loots LootTablesConfig
 	if err := strictyaml.Decode(data, &loots); err != nil {
@@ -4607,7 +4622,7 @@ func LoadLootTables(filename string) (*LootTablesConfig, error) {
 		return nil, err
 	}
 	if err := validateWeightedLootTables(&loots); err != nil {
-		return nil, err // don't publish invalid data to the process global
+		return nil, err
 	}
 	if err := validateBossLoot(&loots); err != nil {
 		return nil, err
@@ -4623,7 +4638,6 @@ func LoadLootTables(filename string) (*LootTablesConfig, error) {
 			return nil, fmt.Errorf("card_drop_chance.boss_overrides %q must lie in (0,1]", key)
 		}
 	}
-	GlobalLoots = &loots
 	return &loots, nil
 }
 
@@ -4720,10 +4734,7 @@ func validateBossLoot(lt *LootTablesConfig) error {
 	return nil
 }
 
-// validateWeightedLootTables fail-fast checks every named pool: positive rolls,
-// a sane gold range, and that each entry's key resolves to a real weapon/item.
-// Weapons and items are loaded before loot tables (see main.go), so the lookups
-// are valid here.
+// Validate every source before the game rolls and saves a visit's rewards.
 func validateWeightedLootTables(lt *LootTablesConfig) error {
 	for name, t := range lt.WeightedLootTables {
 		if t == nil {
@@ -4732,8 +4743,8 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 		if t.Rolls < 1 {
 			return fmt.Errorf("loot_table %q: rolls must be >= 1", name)
 		}
-		if t.GoldMax < t.GoldMin {
-			return fmt.Errorf("loot_table %q: gold_max < gold_min", name)
+		if t.GoldMin < 0 || t.GoldMax < t.GoldMin {
+			return fmt.Errorf("loot_table %q: expected 0 <= gold_min <= gold_max", name)
 		}
 		if len(t.Entries) == 0 {
 			return fmt.Errorf("loot_table %q: no entries", name)
@@ -4743,11 +4754,39 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 				return err
 			}
 		}
-		for _, e := range t.Entries {
-			if e.Weight <= 0 {
-				return fmt.Errorf("loot_table %q: entry %q weight must be > 0", name, e.Key)
+		if p := t.Packs; p != nil {
+			if p.Rolls < 1 || len(p.Items) == 0 || len(p.Quantities) == 0 || slices.Min(p.Quantities) < 1 {
+				return fmt.Errorf("loot_table %q: packs require positive rolls, items and positive quantities", name)
 			}
-			if err := validateLootCatalogReference(fmt.Sprintf("loot_table %q entry", name), e.Type, e.Key); err != nil {
+			for _, key := range p.Items {
+				if err := validateLootCatalogReference(fmt.Sprintf("loot_table %q pack", name), "item", key); err != nil {
+					return err
+				}
+				def, _ := GetItemDefinition(key)
+				if def == nil || !items.StackableCatalogType(def.Type) {
+					return fmt.Errorf("loot_table %q: pack item %q must be stackable", name, key)
+				}
+			}
+		}
+		for i, e := range t.Entries {
+			where := fmt.Sprintf("loot_table %q entries[%d]", name, i)
+			if e.Weight <= 0 {
+				return fmt.Errorf("%s: weight must be > 0", where)
+			}
+			if (e.Key == "") == (e.Rarity == "") || e.Rarity != "" && strings.TrimSpace(e.Rarity) == "" {
+				return fmt.Errorf("%s: name either a key or a rarity", where)
+			}
+			if e.Key != "" {
+				if err := validateLootCatalogReference(where, e.Type, e.Key); err != nil {
+					return err
+				}
+				continue
+			}
+			tiers, err := ParseRarityRange(e.Rarity)
+			if err != nil {
+				return fmt.Errorf("%s: %w", where, err)
+			}
+			if err := validateCatalogFilter(where, "type", e.Type, e.Rarity, tiers); err != nil {
 				return err
 			}
 		}
@@ -4856,16 +4895,10 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 		}
 		return nil
 	case "catalog":
-		if !catalogItemTypes[src.ItemType] {
-			return fmt.Errorf("%s: catalog item_type must be armor, accessory, consumable, trinket, device, weapon or any, got %q", where, src.ItemType)
-		}
 		if src.Amount != 0 {
 			return fmt.Errorf("%s: catalog takes no amount", where)
 		}
-		if !catalogFilterHasCandidates(src.ItemType, tiers) {
-			return fmt.Errorf("%s: no catalog items match item_type=%q rarity=%q", where, src.ItemType, src.Rarity)
-		}
-		return nil
+		return validateCatalogFilter(where, "item_type", src.ItemType, src.Rarity, tiers)
 	case "loot_table":
 		if _, ok := tables[src.LootTable]; !ok {
 			return fmt.Errorf("%s: unknown loot_table %q", where, src.LootTable)
@@ -4919,22 +4952,27 @@ func catalogRarityAllowed(rarity string, tiers RarityRange) bool {
 	return tier != RarityTier("unique") && tiers.Contains(tier)
 }
 
-func catalogFilterHasCandidates(itemType string, tiers RarityRange) bool {
+// validateCatalogFilter checks a catalog draw; field is the YAML key its item
+// type was written under.
+func validateCatalogFilter(where, field, itemType, rarity string, tiers RarityRange) error {
+	if !catalogItemTypes[itemType] {
+		return fmt.Errorf("%s: catalog %s must be armor, accessory, consumable, trinket, device, weapon or any, got %q", where, field, itemType)
+	}
 	if GlobalItems != nil {
 		for key := range GlobalItems.Items {
 			if CatalogItemMatchesFilter(key, itemType, tiers) {
-				return true
+				return nil
 			}
 		}
 	}
 	if GlobalWeapons != nil {
 		for key := range GlobalWeapons.Weapons {
 			if CatalogWeaponMatchesFilter(key, itemType, tiers) {
-				return true
+				return nil
 			}
 		}
 	}
-	return false
+	return fmt.Errorf("%s: no catalog items match %s=%q rarity=%q", where, field, itemType, rarity)
 }
 
 // RarityTier maps a rarity name to its ordinal (common/unset=0, uncommon=1,

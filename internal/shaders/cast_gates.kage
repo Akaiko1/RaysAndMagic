@@ -1,0 +1,130 @@
+//kage:unit pixels
+package main
+
+//include cast_frame.kageinc
+
+func castMaterial(p vec2,t,fade float) vec4 {
+	if Style==castStyleTownPortal {return townGate(p,t,fade)}
+	if Style==castStyleBeacon || Style==castStyleBeaconBind {return beaconGate(p,t,fade)}
+	return vec4(0)
+}
+
+// A gilt arch opens onto the destination through a spiral of sunset light.
+func townGate(p vec2,t,fade float) vec4 {
+	open:=smoothstep(0,.35,t)
+	p.y+=.015
+	p/=mix(.53,1.0,open)
+	p.x/=mix(.33,1.0,open)
+	v:=vec2(abs(p.x),min(p.y+.065,0))
+	d:=length(v)-.218
+	bottom:=1-smoothstep(.25,.272,p.y)
+	inside:=(1-smoothstep(-.003,.003,d))*bottom
+	gold:=vec3(1,.58,.15)
+	light:=vec3(1,.91,.55)
+	rgb:=vec3(0)
+	alpha:=float(0)
+	if inside>0 {
+		q:=(p-vec2(0,.061))*vec2(1.16,1)
+		r:=length(q)
+		spin:=9*r-3.9*t
+		a:=atan2(q.y,q.x)+spin
+		f:=veilNoise((turn(spin)*q)*2.44+vec2(0,t*.11))
+		flow:=.5+.5*sin(4*a+f.g*5.3)
+		sky:=mix(vec3(.023,.014,.17),vec3(.13,.35,1),smoothstep(-.29,.12,p.y+.064*f.r))
+		sunset:=castBand(q.y,.056)
+		sky=mix(sky,vec3(1,.49,.17),sunset)
+		sky+=light*castBand(r,.028)
+		sky=mix(sky,vec3(.025,.043,.31),smoothstep(.018,.219,q.y))
+		// The destination is already rendered underneath. Clear the opening
+		// from the middle out and keep the current running along the jambs.
+		clearance:=min(-d,.256-p.y)
+		reveal:=smoothstep(.21,.77,t)*smoothstep(.002,.093,clearance+.035*(f.r-.5))
+		spiral:=smoothstep(.045,.238,r)*(.18+.82*flow*flow)*(.4+.85*f.g)
+		alpha=inside*(1-reveal)
+		rgb=sky*alpha+inside*(vec3(.15,.62,1)*spiral*(1-.91*reveal)+castDust(q,t,24)*vec3(.41,.62,.92)*.73)
+	}
+	// Segment the curved arch by angle and the jambs by height.
+	s:=atan2(-v.y,v.x)*7.64-max(p.y+.065,0)*13.6
+	cell:=fract(s+.5)
+	cut:=abs(cell-.5)
+	trim:=castBand(d-.007,.003)+castBand(d-.056,.004)
+	stone:=smoothstep(.003,.01,d)*(1-smoothstep(.051,.061,d))*bottom
+	face:=.38+.43*smoothstep(.12,.93,cell)+.17*sin(floor(s+.5)*11)
+	seam:=smoothstep(.42,.5,cut)
+	rock:=mix(vec3(.16,.11,.105),vec3(.66,.44,.23),face)*(1-.79*seam)
+	rock+=gold*castBand(cut-.41,.045)*.48
+	rgb+=rock*stone+gold*.71*trim*bottom
+	alpha+=stone+trim*bottom
+	inner:=castBand(d+.008,.009)*bottom
+	threshold:=castBand(p.y-.256,.008)*(1-smoothstep(.18,.34,abs(p.x)))
+	crest:=castStar(vec2(p.x,p.y+.305),.135)+castStar(vec2(abs(p.x)-.25,p.y+.065),.082)
+	rgb+=light*(crest+.21*trim*bottom)+vec3(.22,.69,1)*(inner*1.38+threshold)
+	rgb+=castDust(p,t,18)*castBand(d,.075)*light*bottom
+	return castGlow(rgb,alpha,fade*(1-smoothstep(.322,.398,abs(p.x)))*(1-smoothstep(.353,.43,abs(p.y))))
+}
+
+// Only marking a waypoint drops an anchor. Recall opens a water vortex.
+func beaconGate(p vec2,t,fade float) vec4 {
+	if dot(p,p)>=.2025 {return vec4(0)}
+	bind:=Style==castStyleBeaconBind
+	mint:=vec3(.14,1,.91)
+	blue:=vec3(.035,.27,1)
+	pearl:=vec3(.9,1,1)
+	open:=smoothstep(0,.36,t)
+	q:=p
+	if bind {
+		q.y=(p.y-.202)*3.7
+	} else {
+		q.x*=1.11
+		q.y+=.027
+	}
+	r:=length(q)
+	radius:=.043+.272*open
+	if bind {radius*=.76+.24*bell(t)}
+	d:=r-radius
+	n:=veilNoise((turn(t*1.67)*q)*2.4+vec2(.1,t*.24))
+	angle:=atan2(q.y,q.x)
+	water:=d+.022*(n.r-.5)+.009*sin(6*angle-12*t)
+	mask:=1-smoothstep(-.015,.018,water)
+	foam:=castBand(water,.009)
+	thread:=castBand(d-.029-.016*sin(3*angle+t*10),.0045)
+	glow:=castBand(d,.037)
+	rgb:=vec3(.004,.02,.105)*mask+glow*blue+mint*(foam+.73*thread)
+	alpha:=mask*.93+.66*glow
+	if bind {
+		rgb+=mint*mask*castBand(fract(r*10-3*t)-.5,.087)
+		// A silver anchor with broad flukes and a luminous eye.
+		v:=p
+		v.y-=mix(-.13,.202,smoothstep(.08,.75,t))
+		scale:=.87*(1-.94*smoothstep(.53,.82,t))
+		v/=scale
+		v.x=abs(v.x)
+		hook:=segmentDistance(v,vec2(0,-.12),vec2(0,.153))
+		hook=min(hook,segmentDistance(v,vec2(0,-.071),vec2(.08,-.071)))
+		hook=min(hook,abs(length(v-vec2(0,-.165))-.042))
+		hook=min(hook,segmentDistance(v,vec2(0,.15),vec2(.113,.097)))
+		hook=min(hook,segmentDistance(v,vec2(.113,.097),vec2(.151,.02)))
+		hook=min(hook,segmentDistance(v,vec2(.151,.02),vec2(.093,.046)))
+		metal:=(1-smoothstep(.017,.023,hook))*smoothstep(.08,.4,scale)
+		bevel:=.27+.73*castBand(hook,.008)
+		steel:=mix(vec3(.025,.086,.24),pearl,bevel)
+		steel+=mint*(.24+.52*castBand(v.y+.25*v.x+.22-t*.69,.032))
+		rgb=mix(rgb,steel,metal)
+		rgb+=blue*(.34*castBand(hook,.032)+castStar(v-vec2(0,-.165),.073))*smoothstep(.04,.25,scale)
+		alpha+=metal
+		jets:=castDust(p,t,13)*castBand(p.x,.163)*smoothstep(.17,.46,t)
+		rgb+=mint*jets+pearl*castStar(p-vec2(0,.2),.145)*castBand(t-.73,.07)
+	} else {
+		if mask>0 {
+			depth:=clamp(r/radius,0,1)
+			spiral:=angle*3+depth*11-12*t+3*n.g
+			fold:=.5+.5*cos(spiral)
+			path:=turn(depth*4.4-4*t)*q
+			f:=veilNoise(path*3+vec2(t*.14,0))
+			rgb+=mask*(mix(blue,mint,fold)*(.16+fold*fold)*depth*(.21+f.g)+mint*.33*castBand(fold-.87,.052))
+			rgb+=castDust(path,t,21)*mask*pearl
+		}
+		rgb+=pearl*castStar(q,.23)*castBand(t-.58,.15)
+	}
+	return castGlow(rgb,alpha,fade*(1-smoothstep(.365,.45,length(p))))
+}

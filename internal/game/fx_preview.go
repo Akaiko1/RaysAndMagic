@@ -61,6 +61,7 @@ type FxItem struct {
 	onHero bool
 	// Charged variants are separate catalog entries; normal attacks stay comparable.
 	charged bool
+	beacon  beaconAction
 }
 
 const fxStageMapKey = "fx_stage"
@@ -236,7 +237,12 @@ func (p *FxPreview) Items() []FxItem {
 	}
 	sort.Strings(spellKeys)
 	for _, k := range spellKeys {
-		out = append(out, FxItem{Kind: FxSpell, Key: k, Label: config.GlobalSpells.Spells[k].Name})
+		d := config.GlobalSpells.Spells[k]
+		if d.Mechanic != nil && d.Mechanic.Kind == config.MechanicVvoidBeacon {
+			out = append(out, FxItem{Kind: FxSpell, Key: k, Label: d.Name + " (mark)", beacon: beaconMark}, FxItem{Kind: FxSpell, Key: k, Label: d.Name + " (return)", beacon: beaconRecall})
+		} else {
+			out = append(out, FxItem{Kind: FxSpell, Key: k, Label: d.Name})
+		}
 	}
 
 	if c := config.GlobalTechniques; c != nil {
@@ -354,13 +360,14 @@ func (p *FxPreview) clearTransient() {
 	g.traps = g.traps[:0]
 	g.trapBursts = g.trapBursts[:0]
 	g.buffFxAnims = g.buffFxAnims[:0]
+	g.clearCardFx()
 	g.elementalAttackEffects = g.elementalAttackEffects[:0]
 	g.screenShake = 0
 	p.clearStage()
 }
 
-// clearStage removes staged status actors and every condition an exhibit put
-// on the sandbox hero, so one exhibit never leaks into the next.
+// clearStage removes staged status actors and every wound and condition an
+// exhibit put on the party, so one exhibit never leaks into the next.
 func (p *FxPreview) clearStage() {
 	g := p.g
 	for _, m := range g.world.Monsters {
@@ -369,10 +376,10 @@ func (p *FxPreview) clearStage() {
 	g.world.Monsters = g.world.Monsters[:0]
 	g.partyRoot = status.DualClock{}
 	g.partyHinder = PartyHinderState{}
-	if len(g.party.Members) > fxHeroIdx {
-		h := g.party.Members[fxHeroIdx]
+	for _, h := range g.party.Members {
 		h.Conditions = h.Conditions[:0]
 		h.ArmorMelt = status.DualClock{}
+		h.HitPoints = h.MaxHitPoints
 	}
 }
 
@@ -415,8 +422,39 @@ func (p *FxPreview) spawn() {
 		if err != nil {
 			return
 		}
-		if authored, ok := config.GetSpellDefinition(p.sel.Key); ok && (authored.Mechanic != nil && authored.Mechanic.MaxTargets > 0 || authored.Graphics != nil && (authored.Graphics.TargetFlights != nil || authored.Graphics.WorldFx != "")) {
-			p.stageSpellTargets(authored)
+		cfgDef, ok := config.GetSpellDefinition(p.sel.Key)
+		if !ok || cfgDef == nil {
+			return
+		}
+		art := cfgDef.Graphics
+		if def.RadarRadiusTiles > 0 || cfgDef.Mechanic != nil && cfgDef.Mechanic.MaxTargets > 0 || art != nil && (art.TargetFlights != nil || art.WorldFx != "") {
+			p.stageSpellTargets(cfgDef)
+		}
+		if def.Mechanic == nil && def.IsHeal() {
+			// A replay is a fresh cast in the sandbox. Give an ally a small
+			// wound so the normal target picker can distinguish Heal from First Aid.
+			delete(m.SpellState.Reuse, p.sel.Key)
+			if !def.HealParty && !def.TargetSelf {
+				for _, ally := range g.party.Members {
+					if ally != m && ally.IsLiving() && ally.MaxHitPoints > 1 {
+						ally.HitPoints = ally.MaxHitPoints - 1
+						break
+					}
+				}
+			}
+		}
+		// Preview both waypoint flourishes without moving the sandbox or saving a mark.
+		g.beaconConfirming = p.sel.beacon
+		defer func() { g.beaconConfirming = beaconIdle }()
+		if def.JumpTiles > 0 {
+			p.resetCamera()
+		}
+		// Give Purify a party-wide affliction on every replay. Let the real
+		// cleanse choose the portraits instead of falling back to the caster.
+		if def.Mechanic != nil && def.Mechanic.Kind == config.MechanicPurify {
+			if slow, ok := statusVisualEntryFor(visualSlow); ok && slow.hero != nil {
+				slow.hero(g, m)
+			}
 		}
 		buffAnimsBefore := len(g.buffFxAnims)
 		worldFxBefore := len(g.spellWorldVisuals)
@@ -424,15 +462,17 @@ func (p *FxPreview) spawn() {
 		// A sandbox cast can no-op (buff already active from the previous loop,
 		// hero lacks the school) and refund - the gate then skips the overlay.
 		// The tab's job is showing the art, so force-play it in that case.
-		if cfgDef, ok := config.GetSpellDefinition(p.sel.Key); ok && cfgDef != nil &&
-			len(g.buffFxAnims) == buffAnimsBefore {
-			g.playSpellCastFx(cfgDef)
+		if len(g.buffFxAnims) == buffAnimsBefore {
+			if art != nil && castOverlayStyles[art.CastOverlay].card != castCardNone && !def.HealParty {
+				g.playSpellCastFx(cfgDef, m)
+			} else {
+				g.playSpellCastFx(cfgDef)
+			}
 		}
 		// Same for a nova's ground effect: the stage has no open sky, so an
 		// outdoor_only quake refunds itself and paints nothing. Play it anyway -
 		// the tab's job is showing the art.
-		if cfgDef, ok := config.GetSpellDefinition(p.sel.Key); ok && cfgDef != nil &&
-			cfgDef.Graphics != nil && cfgDef.Graphics.NovaFx != "" && len(g.spellWorldVisuals) == worldFxBefore {
+		if art != nil && art.NovaFx != "" && len(g.spellWorldVisuals) == worldFxBefore {
 			radius := def.PartyAoeRadiusTiles
 			if def.MapWide || radius <= 0 {
 				radius = mapWideNovaFxRadiusTiles
@@ -507,6 +547,17 @@ func (p *FxPreview) stageSpellTargets(def *config.SpellDefinitionConfig) {
 		}
 	}
 	offsets := [][2]float64{{3, -1.2}, {4.5, 0}, {3.5, 1.4}}
+	// Scale the whole group together so every stun target is in range.
+	if reach := def.StunRadiusTiles; reach > 0 {
+		farthest := 0.0
+		for _, p := range offsets {
+			farthest = max(farthest, math.Hypot(p[0], p[1]))
+		}
+		factor := min(1, reach*.92/farthest)
+		for i, p := range offsets {
+			offsets[i] = [2]float64{p[0] * factor, p[1] * factor}
+		}
+	}
 	if def.Mechanic != nil && def.Mechanic.MaxTargets > 0 {
 		// The capped fan needs recipients in its authored reach. Twelve is a
 		// stage readability limit, not the spell's gameplay target cap.
@@ -751,6 +802,19 @@ func (p *FxPreview) Scene() *ebiten.Image {
 	}
 	p.scene.Clear()
 	p.g.gameLoop.renderer.RenderFirstPersonView(p.scene)
+	// Show only the HUD elements involved in the selected spell.
+	if p.sel.Kind == FxSpell {
+		if d, ok := config.GetSpellDefinition(p.sel.Key); ok && d.Graphics != nil {
+			ui := p.g.gameLoop.ui
+			if castOverlayStyles[d.Graphics.CastOverlay].card != castCardNone {
+				ui.drawPartyUI(p.scene)
+			}
+			if d.RadarRadiusTiles > 0 {
+				ui.drawCompass(p.scene)
+				ui.drawWizardEyeRadar(p.scene)
+			}
+		}
+	}
 	if p.sel.usesCardStage() {
 		p.drawCardStage(p.scene)
 	}

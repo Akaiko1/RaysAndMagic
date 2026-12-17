@@ -19,13 +19,6 @@ func cloud(p vec2) float {
 	var m mat2 = mat2(1.55, 1.31, -1.31, 1.55)
 	return .54*noise(p) + .29*noise(m*p) + .17*noise(m*m*p)
 }
-func sd(p vec2, a vec2, b vec2) float {
-	var v vec2 = b - a
-	return length(p - a - v*sat(dot(p-a, v)/max(dot(v, v), .00001)))
-}
-func turn(a float) mat2 {
-	return mat2(cos(a), sin(a), -sin(a), cos(a))
-}
 
 // squareFade fades a material out before the edge of its square.
 func squareFade(uv vec2) float {

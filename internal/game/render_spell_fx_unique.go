@@ -51,9 +51,6 @@ func validateProjectileFxStyles() {
 		return
 	}
 	for key, def := range config.GlobalSpells.Spells {
-		if def.Graphics == nil {
-			continue
-		}
 		if err := validateSpellArt(def); err != nil {
 			panic(fmt.Sprintf("assets/spells.yaml: spell %q: %v", key, err))
 		}
@@ -64,6 +61,9 @@ func validateProjectileFxStyles() {
 // renderer, and that the spell delivers what that renderer needs.
 func validateSpellArt(def *config.SpellDefinitionConfig) error {
 	art := def.Graphics
+	if art == nil {
+		art = &config.ProjectileRenderConfig{} // a mechanic can still demand its own art
+	}
 	if style := art.WorldFx; style != "" {
 		entry, ok := spellWorldStyles[style]
 		valid := ok && entry.mechanic != "" && def.Mechanic != nil && entry.mechanic == string(def.Mechanic.Kind)
@@ -80,15 +80,21 @@ func validateSpellArt(def *config.SpellDefinitionConfig) error {
 			return fmt.Errorf("target_flights.projectile_fx %q is unknown or cannot fly with return_to_party %t", flights.ProjectileFx, flights.ReturnToParty)
 		}
 	}
+	overlay, known := castOverlayStyles[art.CastOverlay]
+	if (known && overlay.material == castStyleBeacon) != (def.Mechanic != nil && def.Mechanic.Kind == config.MechanicVvoidBeacon) {
+		return fmt.Errorf("cast_overlay vvoid_beacon goes with the waypoint mechanic, and the mechanic with it")
+	}
 	if style := art.CastOverlay; style != "" {
-		entry, ok := castOverlayStyles[style]
-		if !ok {
+		if !known {
 			return fmt.Errorf("unknown cast_overlay style %q", style)
 		}
 		if def.IsProjectile() {
 			return fmt.Errorf("cast_overlay requires a non-projectile spell")
 		}
-		if entry.weapon != (art.CastOverlayWeapon != "") {
+		if overlay.card != castCardNone && art.CastOverlayScale != 0 {
+			return fmt.Errorf("cast_overlay_scale: %q is sized by the party cards", style)
+		}
+		if overlay.weapon != (art.CastOverlayWeapon != "") {
 			return fmt.Errorf("cast_overlay_weapon is required exactly for weapon enchantment overlays")
 		}
 	} else if art.CastOverlayWeapon != "" {

@@ -1,0 +1,90 @@
+// A raised enamel cross with a gold bevel. All three spells share the sign
+// on their icons, but raise it in different ways.
+func mendingCross(p vec2,r,t float) vec4 {
+	q:=p/r
+	v:=abs(q)
+	d:=max(max(v.x,v.y)-1,min(v.x,v.y)-.335)
+	aa:=max(.008,fwidth(d)*.55)
+	mask:=1-smoothstep(-aa,aa,d)
+	lit:=.51-.30*q.x-.42*q.y
+	edge:=mix(vec3(.26,.104,.012),vec3(1,.91,.37),lit)
+	edge+=vec3(1,.9,.43)*castBand(d+.062,.039)
+	shine:=castBand(q.y+.57*q.x+1.27-2.9*t,.19)
+	center:=mix(vec3(.035,.43,.19),vec3(.81,1,.46),lit)
+	center+=vec3(.43,.48,.53)*(shine+castBand(d+.233,.067))
+	paint:=mix(edge,center,1-smoothstep(-.191-aa,-.191+aa,d))
+	glow:=vec3(.23,1,.23)*.63*castBand(d,.25)
+	return castGlow(mix(glow,paint,mask),mask,1)
+}
+
+// Green sparks stream up from the portrait. The larger gold glints split
+// around the enamel cross and dwindle as they clear its upper arm.
+func healingSparks(p vec2,t float) vec3 {
+	light:=vec3(0)
+	for i:=0;i<16;i++ {
+		k:=float(i)
+		seed:=fract(k*.618+.12)
+		life:=fract(t*1.26+.438*k)
+		sway:=.49+.50*sin(5*life+tau*seed)
+		width:=(.08+.23*bell(life))*(.52+.48*sway)
+		side:=step(.5,fract(k*.5))*2-1
+		v:=p-vec2(side*width,.39-.78*life)
+		bright:=smoothstep(0,.15,life)*(1-smoothstep(.70,1,life))
+		size:=.042+.061*seed
+		col:=mix(vec3(.13,1,.46),vec3(1,.94,.37),seed)
+		head:=castStar(v,size)
+		stream:=castBand(v.x,.008)*castBand(v.y-.012,.032)
+		light+=col*(head+.5*stream)*bright
+	}
+	return light
+}
+
+func healingCast(p vec2,t,fade float) vec4 {
+	mint:=vec3(.14,1,.51)
+	sun:=vec3(1,.95,.46)
+	if Pass==castPassSingle {
+		q:=p-vec2(-.01,.025)
+		border:=max(abs(q.x)-.225,abs(q.y)-.27)
+		lift:=q.y-.40+.89*t
+		sweep:=castBand(lift+.047*sin(q.x*9+6*t),.057)*(1-smoothstep(-.01,.06,border))
+		aura:=castBand(border,.025)*(.52+.31*cos(10*t))
+		return castGlow(mint*(sweep*.45+aura)+sun*castBand(border,.006)*.63,0,fade)
+	}
+	// Leave room on each side for the first and last party panels.
+	u:=smoothstep(.035,.52,t)
+	q:=p-vec2(0,.23-.29*u)
+	shine:=castDust(p,t,9)*(1-smoothstep(.26,.435,length(p)))
+	lit:=mint*castBand(length(q),.149)*.51+sun*shine*.78
+	r:=.154
+	if Style==castStyleFirstAid {
+		// Two gold threads sweep around the cross on inclined orbits.
+		orbit:=turn(-.53)*q
+		d:=length(orbit*vec2(1,2.18))-.255
+		angle:=tau*t
+		spark:=orbit-vec2(.255*cos(angle),.117*sin(angle))
+		lit+=sun*(castBand(d,.005)*.78+castStar(spark,.125))
+		lit+=mint*(castBand(d,.024)*.29+castBand(length(q)-.21,.007)*.67)
+		r*=.69+.31*u
+	} else if Style==castStyleHeal {
+		q.y+=.038
+		r=.132+.041*u+.018*bell(u)
+		lit+=healingSparks(p,t)
+		lit+=mint*.34*castBand(q.x,.063)*castBand(q.y,.23)
+	} else {
+		// A fountain of parallel light surges from every living portrait.
+		q.y+=.052
+		r=.117
+		beam:=castBand(p.x,.135)*castBand(p.y-.13,.24)
+		rays:=.5+.5*cos(58*p.x+1.4*sin(24*p.x+t*5))
+		lit+=mix(mint,sun,rays)*beam*(.38+.77*rays*rays)
+		for i:=0;i<2;i++ {
+			f:=fract(.94*t+.5*float(i))
+			v:=vec2(p.x,(p.y-.341+.317*f)*3.46)
+			ring:=length(v)-(.11+.242*f)
+			lit+=(mint*castBand(ring,.035)+sun*castBand(ring,.011))*bell(f)
+		}
+	}
+	cross:=mendingCross(q,r,t)
+	color:=cross.rgb+lit*(1-cross.a)
+	return castGlow(color,cross.a,fade*(1-smoothstep(.393,.459,max(abs(p.x),abs(p.y)))))
+}

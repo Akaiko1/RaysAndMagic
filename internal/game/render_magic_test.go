@@ -14,6 +14,31 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// At 2x the entire link is below the last row of the world buffer. The
+// shared batch must still submit it, then cull the next world draw normally.
+func TestSharedLifeLinksUseHUDPixels(t *testing.T) {
+	g := newTestCombatSystemWithConfig(t).game
+	r := Renderer{game: g}
+	w, h := g.worldWidth(), g.worldHeight()
+	oldScale := uiScreenScale
+	defer func() { uiScreenScale = oldScale }()
+	uiScreenScale = 2
+	dst := uiLayer(nil, w, h)
+	defer uiReleaseLayer(dst)
+	r.drawLifeLink(dst, buffFxAnim{age: 1, lifetime: 2}, float64(w)*.8, float64(h)-100)
+	// Inspect the submitted vertices retained in the flushed batch.
+	if !slices.ContainsFunc(r.magic.verts[:cap(r.magic.verts)], func(v ebiten.Vertex) bool {
+		return v.Custom0 == float32(fxThread) && v.DstX > float32(w) && v.DstY > float32(h)
+	}) {
+		t.Fatal("missing Shared Life thread in the native HUD frame")
+	}
+	b := r.magicBatch(dst, 0, 0)
+	b.disk(fxGlow, float64(w)*1.5, float64(h)*1.5, 10, magicFire, 1, 0, 0)
+	if len(b.indices) != 0 {
+		t.Fatal("HUD draw disabled world culling on the next batch")
+	}
+}
+
 func TestSpellDeliveryConsumers(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	ch := gmReferenceChar(cs.game.config)

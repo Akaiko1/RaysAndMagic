@@ -263,12 +263,15 @@ func TestReviveSpellsPickTheirTarget(t *testing.T) {
 			caster.SpellPoints = 100
 			outcome := cs.castSpell(spellCastRequest{ID: def.ID, Definition: def, Caster: caster, Cost: def.SpellPointsCost})
 			if tc.want < 0 {
-				if outcome != castNoEffect || caster.SpellPoints != 100 {
+				if outcome != castNoEffect || caster.SpellPoints != 100 || len(g.buffFxAnims) != 0 {
 					t.Fatalf("no target: outcome %v, SP %d", outcome, caster.SpellPoints)
 				}
 				return
 			}
 			for i, m := range g.party.Members {
+				if _, active := g.partyCardCast(m); active != (i == tc.want) {
+					t.Fatalf("slot %d revival animation = %v, expected only on slot %d", i, active, tc.want)
+				}
 				revived := m.HitPoints > 0
 				wasFallen := containsSlot(tc.fallen, i)
 				if wasFallen && revived != (i == tc.want) {
@@ -276,6 +279,54 @@ func TestReviveSpellsPickTheirTarget(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCardCastsLightTheirHeroes(t *testing.T) {
+	cs := newTestCombatSystemWithConfig(t)
+	g := cs.game
+	d, err := spells.GetSpellDefinitionByID("awaken")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range g.party.Members {
+		if i == 0 {
+			continue
+		}
+		m.HitPoints = 0
+		if i == 2 {
+			m.AddCondition(character.ConditionDead)
+		} else {
+			m.AddCondition(character.ConditionUnconscious)
+		}
+	}
+	if cs.castSpell(spellCastRequest{ID: d.ID, Definition: d, Caster: g.party.Members[0]}) != castCommitted {
+		t.Fatal("awaken rejected")
+	}
+	lit := func(what string, want ...bool) {
+		t.Helper()
+		for i, m := range g.party.Members {
+			if _, active := g.partyCardCast(m); active != want[i] {
+				t.Errorf("%s: slot %d lit = %v, want %v", what, i, active, want[i])
+			}
+		}
+		g.buffFxAnims = nil
+	}
+	lit("awaken", false, true, false, true)
+
+	// A cast on everyone passes a fallen hero by, and a cleanse of the whole
+	// party reaches one only for an affliction of their own.
+	g.playCastOverlay(buffFxAnim{overlay: "fate"})
+	lit("party cast", true, true, false, true)
+	fallen := g.party.Members[2]
+	fallen.Conditions = []character.Condition{character.ConditionUnconscious}
+	for _, poisoned := range []bool{false, true} {
+		g.partyHinder.Slow = framesClock(60)
+		if poisoned {
+			fallen.AddCondition(character.ConditionPoisoned)
+		}
+		g.playCastOverlay(buffFxAnim{overlay: "purify", recipients: g.purifyParty()})
+		lit(fmt.Sprintf("cleanse, fallen hero poisoned %v", poisoned), true, true, poisoned, true)
 	}
 }
 
@@ -313,6 +364,8 @@ func TestBookHealTargets(t *testing.T) {
 		{"heal_other/f/nobody hurt casts nothing", "heal_other", [4]int{100, 100, 100, 100}, -1, "f", -1},
 		{"heal_other/c/nobody hurt casts nothing", "heal_other", [4]int{100, 100, 100, 100}, -1, "c", -1},
 		{"mass_heal/c/one hurt", "mass_heal", [4]int{100, 50, 100, 100}, -1, "c", 1},
+		{"mass_heal/book/skips knocked out", "mass_heal", [4]int{100, 0, 40, 100}, -1, "book", 2},
+		{"mass_heal/space/skips knocked out", "mass_heal", [4]int{100, 0, 20, 100}, -1, "space", 2},
 		{"mass_heal/c/nobody hurt casts nothing", "mass_heal", [4]int{100, 100, 100, 100}, -1, "c", -1},
 		{"heal_other/book/pointer wins", "heal_other", [4]int{80, 30, 90, 100}, 2, "book", 2},
 		{"heal_other/book/pointer on a knocked-out card heals the most wounded", "heal_other", [4]int{80, 0, 50, 100}, 1, "book", 2},
@@ -375,6 +428,11 @@ func TestBookHealTargets(t *testing.T) {
 			for i, m := range g.party.Members {
 				if healed := m.HitPoints > before[i]; healed != (i == tc.want) {
 					t.Fatalf("member %d healed=%v, want only member %d (hp %v -> %d)", i, healed, tc.want, before, m.HitPoints)
+				}
+				// Mass Heal reaches all living heroes, including full cards.
+				wantFx := tc.want >= 0 && (i == tc.want || def.HealParty && before[i] > 0)
+				if _, shown := g.partyCardCast(m); shown != wantFx {
+					t.Fatalf("member %d cast effect=%v, want %v", i, shown, wantFx)
 				}
 			}
 		})

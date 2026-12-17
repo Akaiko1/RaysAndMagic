@@ -2,8 +2,13 @@ package game
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
+
+	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
 	"ugataima/internal/storage"
@@ -85,10 +90,7 @@ func TestSolsticeAuthoredRoutesAndRewards(t *testing.T) {
 				}
 			}
 		}
-		loot, gold := rollWeightedLootTable(key + "_archive")
-		if len(loot) != 3 || gold < 150 || gold > 250 {
-			t.Fatalf("%s archive supplies/gear/gold: %v %d", key, loot, gold)
-		}
+		t.Run(key, func(t *testing.T) { checkChamberCache(t, g, key, boss) })
 	}
 	if err := g.transitionToMap(mapTransition{mapKey: "solstice_air", arrival: mapArrivalEntrance}); err != nil {
 		t.Fatal(err)
@@ -109,6 +111,71 @@ func TestSolsticeAuthoredRoutesAndRewards(t *testing.T) {
 	g.useAdventureControl("hub_vane")
 	if !g.effectEnabled(a, v, *a.Effect("arena_jet_0")) || !g.effectEnabled(a, v, *a.Effect("return_jet")) {
 		t.Fatal("hub vane failed to secure arena and return route")
+	}
+}
+
+func checkChamberCache(t *testing.T, g *MMGame, key string, boss *monster.Monster3D) {
+	t.Helper()
+	i := slices.IndexFunc(g.world.NPCs, func(n *character.NPC) bool { return n.Key == key+"_cache" })
+	if i < 0 {
+		t.Fatal("missing archive cache")
+	}
+	npc := g.world.NPCs[i]
+	table, ok := config.GetWeightedLootTable(config.GetCrateConfig(npc.Key).LootTable)
+	if !ok || table.Packs == nil || len(table.Entries) != 2 {
+		t.Fatalf("archive table: %+v", table)
+	}
+	var relic string
+	for _, drop := range config.GetLootTable(boss.Key, boss.IsBoss()) {
+		if drop.KillOnly && lootEntryRarity(drop) == "legendary" {
+			relic = drop.Key
+		}
+	}
+	entries, packs := table.Entries, table.Packs
+	if relic == "" || entries[1].Key != relic || entries[1].Weight >= entries[0].Weight {
+		t.Fatalf("the rarer entry must be the boss's own %q, got %+v", relic, entries)
+	}
+
+	// Force both outcomes, and the last pack of the list, through visit creation.
+	// The cache must pay the saved result even if the live table changes before
+	// opening.
+	defer func() { table.Entries, table.Packs = entries, packs }()
+	potion, amount := packs.Items[len(packs.Items)-1], packs.Quantities[len(packs.Quantities)-1]
+	table.Packs = &config.LootPacks{Rolls: packs.Rolls, Items: []string{potion}, Quantities: []int{amount}}
+	for _, entry := range entries {
+		table.Entries = []config.WeightedLootEntry{entry}
+		g.prepareAdventureLoot(key, g.adventureVisit(key))
+		loot, ok := g.adventureLoot(key, config.CrateID(npc.Key))
+		if !ok || len(loot.Items) != table.Rolls+packs.Rolls || loot.Gold < table.GoldMin || loot.Gold > table.GoldMax {
+			t.Fatalf("archive roll: %+v", loot)
+		}
+		gear := loot.Items[0]
+		if entry.Key == relic {
+			if gear.Key != relic || gear.Rarity != "legendary" {
+				t.Fatalf("wrong boss trophy: %s", gear.Key)
+			}
+		} else if gear.Type != items.ItemWeapon || !config.CatalogWeaponMatchesFilter(gear.Key, "weapon", exactRarity("uncommon")) {
+			t.Fatalf("ineligible weapon: %s", gear.Key)
+		}
+		for _, pack := range loot.Items[1:] {
+			if pack.Key != potion || pack.Count() != amount {
+				t.Fatalf("pack %s x%d, want %s x%d", pack.Key, pack.Count(), potion, amount)
+			}
+		}
+	}
+	table.Entries = entries[:1]
+	g.adventure = cloneAdventureState(g.adventure)
+	saved, _ := g.adventureLoot(key, config.CrateID(npc.Key))
+	want := snapshotCrateRewards(g)
+	want.gold += saved.Gold
+	for _, it := range saved.Items {
+		want.units[it.Name] += it.Count()
+	}
+	g.setPartyPosition(npc.X, npc.Y)
+	g.useLootCrate(npc)
+	g.useLootCrate(npc)
+	if got := snapshotCrateRewards(g); !npc.Visited || got.gold != want.gold || !maps.Equal(got.units, want.units) {
+		t.Fatalf("cache must pay its saved roll once: got %+v, want %+v", got, want)
 	}
 }
 

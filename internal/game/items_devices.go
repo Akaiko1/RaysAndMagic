@@ -98,6 +98,7 @@ func (g *MMGame) useDevice(item *items.Item, charIndex int) bool {
 		// Jump itself ends the entire TB movement turn. Do not spend a preliminary
 		// attack slot: that would incorrectly grant the monsters an extra action.
 		hero.ArmRecovery(cooldown)
+		g.combat.playSpellBuffFx(jump.ID)
 	}) == castCommitted
 }
 

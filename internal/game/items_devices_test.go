@@ -59,10 +59,13 @@ func TestTranslocatorUse(t *testing.T) {
 					if g.camera.X != x || g.camera.Y != y || it.DeviceCooldown.Frames != before || g.currentTurn != 0 || hero.RTCooldown != beforeAction {
 						t.Fatal("rejected device use moved, spent cooldown or ended turn")
 					}
-					if len(g.combatLogHistory) == 0 {
-						t.Fatal("rejected device use gave no feedback")
+					if len(g.combatLogHistory) == 0 || len(g.buffFxAnims) != 0 {
+						t.Fatal("rejected device use gave no feedback or played the jump")
 					}
 					return
+				}
+				if len(g.buffFxAnims) != 1 || g.buffFxAnims[0].overlay != "jump" {
+					t.Fatalf("the device jumped without the spell's flourish: %+v", g.buffFxAnims)
 				}
 				if math.Abs(g.camera.X-x-3*ts) > .01 || g.camera.Y != y || it.DeviceCooldown.Frames != 10*g.config.GetTPS() {
 					t.Fatalf("jump=(%v,%v), recharge=%v", g.camera.X-x, g.camera.Y-y, it.DeviceCooldown.Frames)

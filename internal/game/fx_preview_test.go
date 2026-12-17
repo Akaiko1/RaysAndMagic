@@ -64,6 +64,81 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 	}
 }
 
+func TestFxPreview_SupportSpellsOnReplay(t *testing.T) {
+	p, err := NewFxPreview(setupPreviewSandboxTest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := p.g
+	if len(g.party.Members) < 2 {
+		t.Fatal("need multiple heroes to check portrait targets")
+	}
+	// A second loop must keep the real target set even for Mass Heal,
+	// whose gameplay reuse timer outlasts the entire preview.
+	for _, tc := range []struct {
+		key    string
+		style  int
+		target int // -1 for all, -2 for a world overlay
+	}{
+		{"body_purify", castStylePurify, -1},
+		{"mass_heal", castStyleMassHeal, -1},
+		{"heal", castStyleFirstAid, fxHeroIdx},
+		{"heal_other", castStyleHeal, 1},
+		{"torch_light", castStyleTorchLight, -2},
+		{"wizard_eye", castStyleWizardEye, -2},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			for _, item := range p.Items() {
+				if item.Kind != FxSpell || item.Key != tc.key {
+					continue
+				}
+				p.Select(item)
+				for cast := 1; cast <= 2; cast++ {
+					if len(g.buffFxAnims) != 1 || castOverlayStyles[g.buffFxAnims[0].overlay].material != tc.style {
+						t.Fatalf("cast %d missing or duplicated overlay", cast)
+					}
+					if g.partyNeedsGroupCleanse() || g.torchLightActive != (tc.style == castStyleTorchLight) || g.wizardEyeActive != (tc.style == castStyleWizardEye) {
+						t.Fatalf("cast %d has the wrong staged state", cast)
+					}
+					for i, hero := range g.party.Members {
+						want := tc.target == -1 || tc.target == i
+						a, active := g.partyCardCast(hero)
+						if active != want || (active && len(a.recipients) == 0) {
+							t.Fatalf("cast %d hero %d has effect=%v, want %v with explicit recipients", cast, i, active, want)
+						}
+					}
+					if cast == 1 {
+						for range max(g.framesForSeconds(fxRespawnSeconds), g.buffFxAnims[0].lifetime) {
+							p.Step()
+						}
+					}
+				}
+				return
+			}
+			t.Fatal("missing spell preview")
+		})
+	}
+}
+
+// Stun paints the targets the actual cast reaches. An empty stage can
+// look like a missing shader even though live combat renders correctly.
+func TestFxPreview_StunReachesStageTargets(t *testing.T) {
+	p, err := NewFxPreview(setupPreviewSandboxTest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range p.Items() {
+		if item.Kind == FxSpell && item.Key == "stun" {
+			p.Select(item)
+			if n := len(p.g.world.Monsters); n == 0 || len(p.g.spellWorldVisuals) != n {
+				t.Fatalf("stun painted %d of %d stage targets", len(p.g.spellWorldVisuals), n)
+			}
+			return
+		}
+	}
+	t.Fatal("missing stun preview")
+}
+
 // A nova spell's ground FX (Earthquake) has to reach the editor's FX tab like
 // any other effect: listed in the catalog, and actually painting something on
 // the stage - the sandbox has no open sky, so the real cast refunds itself and

@@ -106,12 +106,16 @@ loot_tables:
     rolls: 2
     gold_min: 5
     gold_max: 15
+    packs:
+      rolls: 2
+      items: [health_potion, mana_potion]
+      quantities: [2, 4, 8]
     entries:
       - type: item
         key: health_potion
         weight: 3
       - type: weapon
-        key: iron_sword
+        rarity: uncommon
         weight: 1
 ```
 
@@ -126,6 +130,12 @@ loot_tables:
 
 Monster drops go into a ground bag. An encounter's `treasure_chest` can reference
 a named `loot_table`, or explicit `items`/`weapons` keys.
+
+In a named table, an entry can use `rarity` in place of `key`. Each roll in
+`trail_supplies` has a 25% chance of drawing a random eligible Uncommon weapon
+using the crate catalog filters. The weight applies to the whole weapon pool.
+The two extra packs each pick one item and one quantity independently with
+replacement.
 
 A crate either rolls a named `loot_table` or fills `rolls` slots from
 `roll_sources`. Each slot picks one source by `weight` and draws from it.

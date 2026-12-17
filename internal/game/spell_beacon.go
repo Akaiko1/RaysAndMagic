@@ -88,6 +88,14 @@ func (g *MMGame) beaconRequest(b character.SpellBeacon) (mapTransition, error) {
 	return mapTransition{mapKey: b.MapKey, arrival: mapArrivalPose, pose: MapPose{X: x, Y: y, Angle: wm.ProjectAngle(b.MapKey, b.Angle)}}, nil
 }
 
+type beaconAction uint8
+
+const (
+	beaconIdle beaconAction = iota
+	beaconMark
+	beaconRecall
+)
+
 func (g *MMGame) confirmBeacon(slot int, bind bool) {
 	if !g.beaconPicker || slot < 0 || slot >= g.beaconSlots() {
 		return
@@ -116,9 +124,12 @@ func (g *MMGame) confirmBeacon(slot int, bind bool) {
 			return
 		}
 	}
-	g.beaconConfirming = true
+	g.beaconConfirming = beaconRecall
+	if bind {
+		g.beaconConfirming = beaconMark
+	}
 	cast := g.commitPickedSpell(caster, id, def)
-	g.beaconConfirming = false
+	g.beaconConfirming = beaconIdle
 	if !cast {
 		return
 	}

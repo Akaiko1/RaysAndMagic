@@ -14,13 +14,13 @@ import (
 // HP, clamp to max, clear Unconscious when revived above 0, and flash the green
 // "+" overlay. Every single-target heal path funnels through here so the clamp /
 // revive / VFX behaviour can't drift between them.
-func (cs *CombatSystem) healMember(idx, amount int) {
+func (cs *CombatSystem) healMember(idx, amount int) *character.MMCharacter {
 	if idx < 0 || idx >= len(cs.game.party.Members) {
-		return
+		return nil
 	}
 	m := cs.game.party.Members[idx]
 	if m == nil {
-		return
+		return nil
 	}
 	before := m.HitPoints
 	m.HitPoints += amount
@@ -32,18 +32,34 @@ func (cs *CombatSystem) healMember(idx, amount int) {
 		m.RemoveCondition(character.ConditionUnconscious)
 	}
 	cs.game.TriggerPartyHeal(idx) // rising green "+" overlay on the healed card
+	return m
 }
 
-func (cs *CombatSystem) healWholeParty(amount int) int {
-	healed := 0
+func (cs *CombatSystem) healWholeParty(amount int) []*character.MMCharacter {
+	var healed []*character.MMCharacter
 	for i, m := range cs.game.party.Members {
 		if !m.IsLiving() {
 			continue
 		}
-		cs.healMember(i, amount)
-		healed++
+		healed = append(healed, cs.healMember(i, amount))
 	}
 	return healed
+}
+
+// Direct heals from the book, quick slot and triage use the same recipients
+// for HP and portrait effects. The caller has already resolved a single target.
+func (cs *CombatSystem) applyDirectHeal(id spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, target int) (amount, count int) {
+	_, _, amount = cs.CalculateSpellHealing(id, caster)
+	var healed []*character.MMCharacter
+	if def.HealParty {
+		healed = cs.healWholeParty(amount)
+	} else if member := cs.healMember(target, amount); member != nil {
+		healed = []*character.MMCharacter{member}
+	}
+	if len(healed) > 0 {
+		cs.playSpellBuffFx(id, healed...)
+	}
+	return amount, len(healed)
 }
 
 // CastEquippedHeal casts the slotted heal (F) on handHealTarget's hero.
@@ -264,18 +280,16 @@ func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.Spell
 		if def.Mechanic != nil {
 			return cs.applySpellEffect(spellID, def, caster, true)
 		}
-		_, _, healAmount := cs.CalculateSpellHealing(spellID, caster)
+		healAmount, n := cs.applyDirectHeal(spellID, def, caster, targetIndex)
 
 		// Party heal: restore everyone, ignore the single target.
 		if def.HealParty {
-			n := cs.healWholeParty(healAmount)
 			cs.game.logCombatLine(logToneGood, uitext.Text("combat.casts_healing_allies_for_hp", logSlot, logSlot, n, logSlot), logHeroName(caster), logKeyword("heal", def.Name), logHealed(healAmount))
 			return castCommitted
 		}
 
 		// Single-target heal on the target the request's Refusal checked.
 		target := cs.game.party.Members[targetIndex]
-		cs.healMember(targetIndex, healAmount)
 		if targetIndex == cs.game.selectedChar {
 			cs.game.logCombatLine(logToneGood, uitext.Text("combat.heals_themselves_for_hp_with", logSlot, logSlot, logSlot), logHeroName(caster), logHealed(healAmount), logKeyword("heal", def.Name))
 		} else {

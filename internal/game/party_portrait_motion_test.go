@@ -103,7 +103,7 @@ func TestPartyPortraitHurtAndStill(t *testing.T) {
 
 	g.party.Members[1].HitPoints = 1 // a loss the portraits have not seen yet
 	before := donor.HitPoints
-	if !g.combat.sharePartyLife(0) || donor.HitPoints >= before {
+	if len(g.combat.sharePartyLife(0)) == 0 || donor.HitPoints >= before {
 		t.Fatalf("fixture: life sharing left the donor at %d of %d", donor.HitPoints, before)
 	}
 	if hurt(0) {

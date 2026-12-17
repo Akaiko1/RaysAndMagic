@@ -474,7 +474,7 @@ type MMGame struct {
 	beaconPicker         bool
 	beaconSelection      int
 	identifyScroll       int
-	beaconConfirming     bool
+	beaconConfirming     beaconAction
 	// visitedTavernMaps retains its legacy save-field name. It contains map keys
 	// of all Town Portal destinations the party has visited: tavern maps plus
 	// maps explicitly marked town_portal_destination in map_configs.yaml.
@@ -2472,6 +2472,10 @@ func (g *MMGame) triggerCardFx(fx cardFx, characterIndex, frames int) {
 		g.cardFxOwners[characterIndex] = hero
 	}
 	g.cardFxTimers[fx][characterIndex] = frames
+}
+
+func (g *MMGame) clearCardFx() {
+	g.cardFxTimers, g.cardFxOwners = [cardFxCount][4]int{}, [4]*character.MMCharacter{}
 }
 
 // cardFxActive returns the remaining frames of a card overlay (0 = inactive);

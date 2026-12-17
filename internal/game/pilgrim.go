@@ -113,10 +113,14 @@ func (g *MMGame) cleanseHelps(m *config.SpellMechanicConfig) bool {
 	return g.partyNeedsPurify() || m.Kind == config.MechanicDispelMagic && g.hostileMagicNearby(m.RadiusTiles)
 }
 
+func (g *MMGame) partyNeedsGroupCleanse() bool {
+	return g.partyRooted() || g.partyHinder.Slow.Active()
+}
+
 // partyNeedsPurify: a living ally has an affliction, or the party is rooted or
 // slowed. Shared by the Purify technique and the Purify/Dispel Magic spells.
 func (g *MMGame) partyNeedsPurify() bool {
-	if g.partyRooted() || g.partyHinder.Slow.Active() {
+	if g.partyNeedsGroupCleanse() {
 		return true
 	}
 	for _, c := range g.party.Members {

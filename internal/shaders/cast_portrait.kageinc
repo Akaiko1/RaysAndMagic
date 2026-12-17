@@ -1,0 +1,131 @@
+// A single cut ruby in a gold setting, like the Shared Life spell icon.
+// Mirrored shoulders meet at a V. The table and reflection span both halves.
+func sharedLifeHeart(p vec2,t,fade float) vec4 {
+	beat:=.5+.5*sin(18*t)
+	q:=(p-vec2(0,.046))/(.363+.04*beat)
+	q.y*=.965
+	side:=abs(q.x)
+	v:=vec2(side-.48,q.y+.36)
+	edge:=vec2(v.x+v.y,max(0,v.x-v.y))*.707107
+	d:=length(edge)-.478
+	aa:=max(.004,.58*fwidth(d))
+	body:=1-smoothstep(-aa,aa,d)
+
+	// The raised gold lip casts a dark line onto the inset stone.
+	light:=.57-.36*q.x-.32*q.y
+	gold:=mix(vec3(.48,.15,.019),vec3(1,.78,.23),light)
+	gold+=vec3(.59,.51,.34)*castBand(d+.037,.021)
+	gold+=vec3(.57,.53,.34)*castBand(q.y-.39*q.x+.07,.09)
+	gold*=1-.71*smoothstep(.043,.082,-d)
+
+	// Broad bevels surround one continuous face. Light enters from the left
+	// and catches the lower right edge on its way out of the gemstone.
+	table:=1-smoothstep(-.29,-.25,d-.21*max(0,q.y+.22))
+	slope:=q.y+.56*q.x
+	red:=mix(vec3(.28,.003,.054),vec3(1,.053,.09),smoothstep(-.42,.57,-slope))
+	ruby:=mix(red*.55,red,table)
+	ruby+=vec3(.6,.023,.012)*castBand(slope-.23,.25)
+	ruby+=vec3(.65,.11,.032)*castBand(d+.16,.044)*smoothstep(-.19,.62,q.x+q.y)
+	glint:=q-vec2(-.46,-.415+.042*beat)
+	sheen:=castBand(slope+.55-.09*beat,.073)*smoothstep(-.57,-.29,-q.x)
+	ruby+=vec3(.49,.26,.17)*sheen+vec3(1,.94,.77)*castStar(glint,.385)
+	ruby*=.39+.61*smoothstep(.1,.19,-d)
+	paint:=mix(gold,ruby,smoothstep(.075-aa,.075+aa,-d))
+	glow:=castBand(d,.155)*(.31+.24*beat)*(1-smoothstep(1,1.21,max(side,abs(q.y))))
+	return castGlow(mix(vec3(1,.065,.1)*glow,paint,body),body,fade)
+}
+
+// Small light on the portrait, with a larger crest just above its card.
+func portraitCast(p vec2,t,fade float) vec4 {
+	c:=vec3(1,.53,.075)
+	if Style==castStylePurify { c=vec3(.06,1,.66) }
+	if Style==castStyleAwaken { c=vec3(.67,.31,1) }
+	if Style==castStyleResurrect { c=vec3(.32,1,.86) }
+	white:=vec3(1,.96,.79)
+	if Pass==castPassSingle {
+		q:=p-vec2(.03,.035)
+		d:=max(abs(q.x)-.23,abs(q.y)-.26)
+		u:=q.y-.38+.86*t
+		rim:=castBand(d,.014)
+		lift:=castBand(u+.035*cos(16*q.x),.035)*(1-smoothstep(.015,.07,d))
+		light:=rim*(.5+.48*sin(17*t+q.y*7))+.57*lift
+		shine:=castDust(p,t,8)*(1-smoothstep(.23,.36,abs(q.x)))
+		return castGlow(c*(light+.27*castBand(d,.065))+white*(shine+.48*lift),0,fade)
+	}
+	// Tail of light leads back to the portrait. The crest rises, and fades
+	// where the painted square ends.
+	edge:=smoothstep(-.46,-.38,p.y)*(1-smoothstep(.43,.53,p.y))
+	p.y-=.15-.23*smoothstep(0,.52,t)
+	r:=length(p)
+	envelope:=1-smoothstep(.31,.46,r)
+	shaft:=castBand(p.x,.022+.095*max(p.y,0))*smoothstep(-.1,.19,p.y)
+	dust:=castDust(p,t,9)*envelope
+	base:=vec3(.036,.013,.09)*envelope
+	haze:=.66*castBand(r,.18)
+	rgb:=base+c*(.33*shaft+haze*.52+dust*.68)+white*dust*.45
+	a:=haze
+	if Style==castStyleFate {
+		// Compass rose, then a comet traces the five stars.
+		q:=turn(.56*(1-smoothstep(.05,.48,t)))*p
+		rose:=castStar(q,.38)
+		ring:=castBand(r-.168,.007)*smoothstep(.12,.34,t)
+		rgb+=c*(rose+ring)+white*(rose*.76+ring*.32)
+		for i:=0;i<5;i++ {
+			k:=float(i)
+			angle:=.2*tau*k-.25*tau+t*.62
+			star:=vec2(cos(angle),sin(angle))*.27
+			next:=turn(.2*tau)*star
+			u:=smoothstep(k*.075,.19+k*.075,t)
+			rgb+=(c*castBand(segmentDistance(p,star,mix(star,next,u)),.005)+white*castStar(p-star,.115))*u
+		}
+	} else if Style==castStyleAwaken {
+		// An eyelid opens, revealing a violet iris and a rising light.
+		v:=abs(p.x)/.313
+		open:=smoothstep(.08,.45,t)
+		lid:=max(0,1-v*v)*.14*open
+		d:=abs(p.y)-lid
+		eye:=(1-smoothstep(0,.012,d))*(1-smoothstep(.93,1,v))
+		lash:=castBand(d,.013)*(1-smoothstep(.93,1.03,v))
+		rgb+=c*(lash+eye*castBand(r-.074,.024))+white*(.57*lash+eye*castStar(p,.104))
+		a+=.65*eye
+	} else if Style==castStylePurify {
+		// A dark affliction splits apart as a green droplet passes it.
+		u:=smoothstep(.08,.69,t)
+		q:=p-vec2(0,.14-.18*u)
+		dr:=length(vec2(q.x,q.y*.84))-.095-.36*q.y
+		if q.y<.015 {dr=abs(q.x)-.096-.58*q.y}
+		wash:=castBand(dr,.012)
+		rgb+=c*(wash+.38*(1-smoothstep(-.04,0,dr)))+white*(.64*wash+castStar(q-vec2(-.04,.06),.115))
+		for i:=0;i<7;i++ {
+			k:=float(i)
+			v:=turn(k*tau/7-.44*u)*p
+			d:=length((v-vec2(.13+.23*u,0))*vec2(1.3,.68))
+			flake:=(1-smoothstep(.028,.044,d))*(1-u)
+			rgb=mix(rgb,vec3(.32,.035,.44),flake)
+			a+=flake
+			rgb+=c*castBand(d-.038,.007)*(1-u)
+		}
+	} else if Style==castStyleRaiseDead {
+		// A soul ascends through a golden keyhole of light.
+		q:=p+vec2(0,t*.18-.04)
+		d:=abs(q.x)-.042-.09*max(0,q.y)
+		wisp:=castBand(d+.024*sin(21*q.y-11*t),.017)*smoothstep(-.02,.06,q.y)
+		head:=length(q+vec2(0,.06))
+		rgb+=c*(wisp+castBand(head,.08))+white*(castBand(head,.044)+.5*wisp)
+		rgb+=c*castBand(length(p*vec2(.72,2.1)-vec2(0,.44))-.16,.017)
+	} else if Style==castStyleResurrect {
+		// Feathered wings fan out on either side of the returning spark.
+		q:=vec2(abs(p.x),p.y)
+		for i:=0;i<5;i++ {
+			k:=float(i)
+			tip:=vec2(.34-.03*k,.12-.38*smoothstep(.02,.57,t)+.082*k)
+			d:=segmentDistance(q,vec2(.026,.06),tip)
+			f:=clamp(dot(q,tip)/dot(tip,tip),0,1)
+			width:=.005+.018*bell(f)
+			feather:=castBand(d,width)*smoothstep(.023,.115,q.x)
+			rgb+=mix(c,white,.16+.74*f)*feather+white*castBand(d,.005)*.35
+		}
+		rgb+=white*castStar(p,.26)+c*castBand(r,.063)
+	}
+	return castGlow(rgb,a,fade*edge*(1-smoothstep(.39,.47,r)))
+}

@@ -178,6 +178,10 @@ func (v *viewer) chooseLootObject(d *overlayDocument, index int) {
 	})
 }
 
+func lootShare(weight, total int) string {
+	return strconv.FormatFloat(float64(weight)*100/float64(total), 'g', 3, 64) + "% "
+}
+
 // overlayLootDetails summarizes the crate behind key; roll shares are those of
 // the draft map's monster kinds, as the game would roll them there.
 func overlayLootDetails(d *overlayDocument, key string) string {
@@ -208,7 +212,28 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 			if len(table.Items) > 0 {
 				result = append(result, "Supplies include "+strings.Join(table.Items, ", ")+".")
 			}
-			if table.Rolls > 0 {
+			if p := table.Packs; p != nil {
+				sizes := make([]string, len(p.Quantities))
+				for i, n := range p.Quantities {
+					sizes[i] = strconv.Itoa(n)
+				}
+				result = append(result, fmt.Sprintf("%d packs of %s, %s each.", p.Rolls, strings.Join(p.Items, " or "), strings.Join(sizes, "/")))
+			}
+			if slices.ContainsFunc(table.Entries, func(e config.WeightedLootEntry) bool { return e.Rarity != "" }) {
+				total := 0
+				for _, e := range table.Entries {
+					total += e.Weight
+				}
+				var choices []string
+				for _, e := range table.Entries {
+					label := e.Key
+					if e.Rarity != "" {
+						label = e.Rarity + " " + e.Type
+					}
+					choices = append(choices, lootShare(e.Weight, total)+label)
+				}
+				result = append(result, fmt.Sprintf("Rolls %d. %s.", table.Rolls, strings.Join(choices, ", ")))
+			} else if table.Rolls > 0 {
 				result = append(result, fmt.Sprintf("Rolls %d from %d entries.", table.Rolls, len(table.Entries)))
 			}
 		}
@@ -235,7 +260,7 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 			if weights[i] == 0 {
 				entries = append(entries, source+" (none on this map)")
 			} else {
-				entries = append(entries, strconv.FormatFloat(float64(weights[i])*100/float64(total), 'g', 3, 64)+"% "+source)
+				entries = append(entries, lootShare(weights[i], total)+source)
 			}
 		}
 		table := strings.Join(entries, ", ")

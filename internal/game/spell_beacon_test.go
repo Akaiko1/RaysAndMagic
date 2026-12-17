@@ -30,7 +30,7 @@ func TestBeaconBindingRecallAndRefusal(t *testing.T) {
 			open := func() { g.combat.castPlayerSpell("vvoid_beacon", d, c, true) }
 			before := c.SpellPoints
 			open()
-			if !g.beaconPicker || c.SpellPoints != before {
+			if !g.beaconPicker || c.SpellPoints != before || len(g.buffFxAnims) != 0 {
 				t.Fatal("opening beacon picker paid or failed")
 			}
 			g.cancelTownPortalPicker()
@@ -43,6 +43,9 @@ func TestBeaconBindingRecallAndRefusal(t *testing.T) {
 			if c.SpellPoints != before-cost || len(c.SpellState.Beacons) != 1 {
 				t.Fatalf("bind paid %d, marks=%d", before-c.SpellPoints, len(c.SpellState.Beacons))
 			}
+			if len(g.buffFxAnims) != 1 || !g.buffFxAnims[0].binding {
+				t.Fatal("mark did not keep its own cast after picker close")
+			}
 			mark := c.SpellState.Beacons[0]
 			restored := restoreCharacterSave(buildCharacterSave(c))
 			if len(restored.SpellState.Beacons) != 1 || restored.SpellState.Beacons[0] != mark {
@@ -54,7 +57,7 @@ func TestBeaconBindingRecallAndRefusal(t *testing.T) {
 			g.townPortalCaster, g.townPortalSpell, g.beaconPicker, g.townPortalPickerOpen = c, "vvoid_beacon", true, true
 			before = c.SpellPoints
 			g.confirmBeacon(0, false)
-			if c.SpellPoints != before || !g.beaconPicker {
+			if c.SpellPoints != before || !g.beaconPicker || len(g.buffFxAnims) != 1 {
 				t.Fatal("occupied recall consumed SP")
 			}
 			g.world.Monsters = nil
@@ -68,6 +71,9 @@ func TestBeaconBindingRecallAndRefusal(t *testing.T) {
 			g.confirmBeacon(0, false)
 			if c.SpellPoints != before-cost || g.camera.X != mark.X || g.camera.Y != mark.Y {
 				t.Fatalf("recall: SP %d, pose (%v,%v); wanted SP %d, pose (%v,%v)", c.SpellPoints, g.camera.X, g.camera.Y, before-cost, mark.X, mark.Y)
+			}
+			if len(g.buffFxAnims) != 2 || !g.buffFxAnims[0].binding || g.buffFxAnims[1].binding {
+				t.Fatal("recall did not preserve the independent mark and return casts")
 			}
 			mark.X = -10
 			if _, err := g.beaconRequest(mark); err == nil {

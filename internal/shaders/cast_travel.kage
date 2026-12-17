@@ -1,0 +1,111 @@
+//kage:unit pixels
+package main
+
+//include cast_frame.kageinc
+
+func castMaterial(p vec2,t,fade float) vec4 {
+	if Style==castStyleFly || Style==castStyleJump {return airCast(p,t,fade)}
+	if Style==castStyleWalkOnWater || Style==castStyleWaterBreathing {return waterCast(p,t,fade)}
+	return vec4(0)
+}
+
+// wideView spreads a style authored for a 4:3 view over the width of this one.
+func wideView(p vec2) vec2 {
+	return vec2(p.x*1.3333*Viewport.y/Viewport.x,p.y)
+}
+
+// Airborne motion stays at the sides of the view. Neither travel effect
+// moves the camera or advances the party a second time.
+func airCast(p vec2,t,fade float) vec4 {
+	p=wideView(p)
+	side:=abs(p.x)
+	sky:=vec3(.12,.63,1)
+	white:=vec3(.77,.98,1)
+	rgb:=vec3(0)
+	if Style==castStyleFly {
+		// Overlapping primaries spring open and sweep up together.
+		if side<.057 || side>.635 {return vec4(0)}
+		lift:=smoothstep(.03,.72,t)
+		q:=vec2(side,p.y-.045+.13*lift)
+		root:=vec2(.11,.134)
+		for i:=0;i<8;i++ {
+			k:=float(i)
+			tip:=vec2(.57-k*.024,.012+.024*k-(.36-.031*k)*lift)
+			v:=tip-root
+			e:=q-root
+			// Past this strip along the quill its glow is under half a level.
+			if abs(e.x*v.y-e.y*v.x)>.07 {continue}
+			s:=clamp(dot(e,v)/dot(v,v),0,1)
+			arc:=bell(s)
+			d:=length(e-v*s-vec2(0,.047*arc))
+			width:=.018*arc*(.46+s)
+			body:=(1-smoothstep(width,width+.005,d))*smoothstep(.0,.05,s)
+			glint:=castBand(s-1.34*t,.162)
+			rgb=mix(rgb,mix(sky,white,.09+.51*s+.36*glint),body*.89)
+			rgb+=sky*castBand(d,.007)*.18+white*castBand(d,.0016)*.33
+		}
+		air:=side-.26-p.y*p.y*.79-.04*sin(p.y*12+5*t)
+		rgb+=sky*(castBand(air,.015)+.5*castBand(air-.057,.008))*castBand(p.y+t-.53,.16)
+		rgb+=white*castDust(p,t,14)*castBand(side-.39,.11)
+	} else {
+		// Air streaks of staggered lengths rush past the edge of the view.
+		q:=vec2(side,p.y+.02)
+		r:=length(q)
+		if t>=.63 || r<.14+.48*t {return vec4(0)} // before the shortest streak
+		a:=atan2(q.y,q.x)
+		spoke:=pow(.5+.5*cos(47*a+sin(13*a)*4),11)
+		reach:=.29+.105*sin(17*a)+.045*cos(7*a)
+		rush:=smoothstep(reach,reach+.22,r-.48*t)*(1-smoothstep(.22,.63,t))
+		rgb+=mix(sky,white,spoke)*rush*spoke
+	}
+	return castGlow(rgb,0,fade)
+}
+
+func waterCast(p vec2,t,fade float) vec4 {
+	water:=vec3(.032,.54,1)
+	foam:=vec3(.75,.99,1)
+	rgb:=vec3(0)
+	p=wideView(p)
+	if Style==castStyleWalkOnWater {
+		for i:=0;i<2;i++ {
+			k:=float(i)
+			u:=clamp((t-.24*k)*1.45,0,1)
+			v:=smoothstep(.0,.12,u)*(1-smoothstep(.45,1,u))
+			if v<=0 {continue}
+			q:=vec2(p.x+.14-k*.285,(p.y-.355+k*.15)*3.15)
+			r:=length(q)
+			n:=veilNoise(q*2-vec2(t*.26,0))
+			r+=.012*(n.x-.5)
+			d:=r-.035-.393*sqrt(u)
+			front:=castBand(d,.009)+.5*castBand(d+.035,.006)
+			film:=castBand(d,.067)*(.45+.47*n.g)
+			rgb+=(water*(film+.32*front)+foam*front*(.62+.56*n.r))*v
+			rgb+=foam*castDust(q*vec2(1,.36),t,14)*castBand(d,.086)*v
+		}
+		return castGlow(rgb,0,fade*smoothstep(.01,.084,p.y))
+	}
+	shore:=smoothstep(.164,.22,abs(p.x))
+	if shore<=0 {return vec4(0)}
+	// Bubbles rise in two loose plumes. Each catches a crescent of sky.
+	alpha:=float(0)
+	for i:=0;i<12;i++ {
+		k:=float(i)
+		u:=fract(t*.94+k*.309+.11*sign(p.x))
+		size:=(.012+.045*fract(k*.43))*(.7+.6*u)
+		y:=p.y-.53+1.11*u
+		if abs(y)>=1.6*size {continue}
+		seed:=fract(sin(k*71.13)*391.17)
+		q:=vec2(abs(p.x)-.276-.27*seed-.037*sin(u*9+k),y)/size
+		r:=length(q)
+		if r<1.6 {
+			rim:=castBand(r-.91,.074)
+			sheen:=castBand(length(q+vec2(.36,.46)),.16)
+			lip:=rim*(.67+.52*q.y)+castBand(r-.68,.078)*max(0,-q.y)
+			rgb+=water*(lip+.36*rim)+foam*(.48*lip+sheen*1.65)
+			alpha+=.16*(1-smoothstep(.86,1,r))
+		}
+	}
+	stream:=shore*castBand(abs(p.x)-.48-.084*sin(p.y*6+5*t),.073)
+	rgb+=water*stream*.31+foam*castDust(p,t,24)*stream
+	return castGlow(rgb,alpha,fade)
+}

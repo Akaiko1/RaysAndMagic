@@ -154,23 +154,25 @@ func (b *magicBatch) contactSurface(r *Renderer, x float64) {
 	b.surfaceL, b.surfaceR = l, h
 }
 
-// lash draws a whip from its tip. at places a point along, level across and
-// down from the tip, as boltPose does. In flight the whip coils around its way;
-// a snap cracks flat.
+// Follow the released projectile at f=0. A travelling bend runs from the
+// heavy end to the point, straightens on contact and recoils down the cord.
 func (b *magicBatch) lash(at func(along, level, down float64) (x, y, rad float64), h, u float64, snap bool) {
 	if h < .002 {
 		return
 	}
 	path := func(f float64) (float64, float64, float64) {
 		if snap {
-			q := spellStep(0, .59, u)
-			return at(1.39*q-f*(1.14+1.51*q), 0, .48*math.Sin(f*3.77-3.27*q)+.92*f*(f-.72))
+			recoil := spellStep(.12, .76, u)
+			kink := math.Exp(-math.Pow((f-.11-1.16*recoil)*5, 2))
+			pull := spellStep(.27, .89, u)
+			return at(-f*(2.38-1.25*pull)-pull*.98, 0, f*f*.85+(.14+recoil*.73)*kink-.59*pull)
 		}
-		return at(.16-2.84*f+.63*math.Sin(8.61*f), .68*math.Cos(7.8*f)*spellStep(0, .2, f), .68*math.Sin(7.8*f)+.37*f*math.Sin(7*u+8*f))
+		wave := f * (1 - .7*f)
+		return at(-3.28*f, 1.39*wave*math.Sin(10*f+u*13), wave*(1.38+1.64*math.Sin(7.7*f+u*12)))
 	}
 	alpha := h
 	if snap {
-		alpha *= spellStep(.97, .46, u)
+		alpha *= spellStep(1, .43, u)
 	}
 	var prev [2]ebiten.Vertex
 	for j := 0.; j <= 48; j++ {
@@ -178,10 +180,10 @@ func (b *magicBatch) lash(at func(along, level, down float64) (x, y, rad float64
 		ax, ay, _ := path(f - .001)
 		bx, by, _ := path(f + .001)
 		px, py, r := path(f)
-		d := r * (.07 + .26*math.Pow(1-f, .95)) / max(.001, math.Hypot(bx-ax, by-ay))
+		d := r * (.041 + .113*f) / max(.001, math.Hypot(bx-ax, by-ay))
 		var edge [2]ebiten.Vertex
 		for i, k := range [2]float64{-1, 1} {
-			edge[i] = magicVertex(b.offsetX+(px+k*(by-ay)*d)*b.unit, b.offsetY+(py+k*(ax-bx)*d)*b.unit, f, k, fxLashStrip, 0xbf4cfd, alpha, u, 0, 0)
+			edge[i] = magicVertex(b.offsetX+(px+k*(by-ay)*d)*b.unit, b.offsetY+(py+k*(ax-bx)*d)*b.unit, f, k, fxLashStrip, 0x9141f2, alpha, u, 0, 0)
 		}
 		if j > 0 {
 			b.submit(fxLashStrip, []ebiten.Vertex{prev[0], prev[1], edge[1], edge[0]})
@@ -189,15 +191,18 @@ func (b *magicBatch) lash(at func(along, level, down float64) (x, y, rad float64
 		prev = edge
 	}
 	xx, yy, r := path(0)
-	b.haze(xx, yy, .58*r, magicPlum, alpha)
-	b.spark(xx, yy, r*.42, 0xffdfeb, alpha, 0)
+	b.haze(xx, yy, .42*r, magicPlum, alpha)
+	b.spark(xx, yy, r*.32, 0xffdfeb, alpha, -.2)
 	if snap {
-		for i := 0.; i < 26; i++ {
-			q := (u - spellRand(i+1)*.36) / .59
+		x, y, r := at(0, 0, 0)
+		hit := spellStep(.38, 0, u)
+		b.spark(x, y, r*.97, 0xf6c8ff, hit, .31)
+		b.fan(x, y, 1.05*r, 0xe8afff, u*2.1, hit, 11, .4, 23)
+		for i := 0.; i < 14; i++ {
+			q := (u - spellRand(i+1)*.16) / .67
 			if q <= 0 || q >= 1 {
 				continue
 			}
-			x, y, r := at(0, 0, 0)
 			d := r * (.24 + .95*spellRand(i+14)) * q
 			b.spark(x+d*math.Cos(i*2.4), y+d*math.Sin(i*2.4)+r*.41*q*q, r*.085, 0xf6baff, fxFade(q), 0)
 		}

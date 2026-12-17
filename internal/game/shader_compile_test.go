@@ -42,7 +42,7 @@ func TestShadersKeepArraysAddressable(t *testing.T) {
 	param := regexp.MustCompile(`func\s+(\w+)\s*\(([^)]*)\)`)
 	arrayType := regexp.MustCompile(`\[\s*\w+\s*\]\s*\w`)
 	for _, name := range shaders.Names() {
-		code := regexp.MustCompile(`//[^\n]*`).ReplaceAllString(shaders.Source(name), "")
+		code := kageCode(name)
 		for _, m := range write.FindAllStringSubmatch(code, -1) {
 			if !literal.MatchString(m[1]) {
 				t.Errorf("%s writes %q at a computed index", name, strings.TrimSpace(m[0]))
@@ -88,12 +88,31 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"impact_material.kage":    {"kind": {"impactCloudHot"}, "marker": {"impactCloudHot"}},
 		"actor_spell.kage":        {"style": {"actorSpellMindWeb"}},
 		"collection_slot.kage":    {"Mode": {"collectionModeNiche"}},
-		"cast_overlay.kage":       {"Style": {"castStyleTownPortal"}, "style": {"castStyleTownPortal"}, "Pass": {"castPassBack"}},
 		"floor.kage":              {"b": {"floorBlendHard"}, "a": {"floorWaterGroupEdge", "floorSurfWater", "floorFrozenWater", "floorBlendBoundary", "floorBlendShore"}},
 		"standee_trilinear.kage":  {"surface": {"standeeLayerNearSticker"}},
 		"standee_sheet.kage":      {"surface": {"standeeLayerNearSticker"}},
 		"cast_object.kage":        {"mat": {"castMatPlain"}},
 		"zone_plume.kage":         {"look": {"firePlumeTongues"}},
+	}
+	for _, name := range castPrograms {
+		branches[name] = map[string][]string{"Style": {"castStyleTownPortal"}, "Pass": {"castPassBack"}}
+	}
+	// Each program's castMaterial dispatches every style the table gives it;
+	// a missing branch draws nothing. A bound waypoint swaps its id at draw time.
+	programs := map[int]int{castStyleBeaconBind: castOverlayStyles["vvoid_beacon"].program}
+	for _, style := range castOverlayStyles {
+		programs[style.material] = style.program
+	}
+	for _, id := range goBlocks["castStyleTownPortal"] {
+		program, used := programs[goValues[id]]
+		if !used {
+			t.Errorf("no cast overlay uses %s", id)
+			continue
+		}
+		dispatch := regexp.MustCompile(`(?s)func castMaterial\(.*?\n}`).FindString(kageCode(castPrograms[program]))
+		if !regexp.MustCompile(`Style\s*==\s*` + id + `\b`).MatchString(dispatch) {
+			t.Errorf("%s: castMaterial has no %s branch", castPrograms[program], id)
+		}
 	}
 	for _, name := range shaders.Names() {
 		source := shaders.Source(name)
@@ -106,7 +125,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 				t.Errorf("%s: const %s = %d does not repeat a Go constant (Go: %d, found: %v)", name, id, value, want, ok)
 			}
 		}
-		code := regexp.MustCompile(`//[^\n]*`).ReplaceAllString(source, "")
+		code := kageCode(name)
 		for branch, anchors := range branches[name] {
 			family, seen := map[string]bool{}, map[int]string{}
 			for _, anchor := range anchors {
@@ -139,6 +158,11 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			}
 		}
 	}
+}
+
+// kageCode is a shader's source without its comments.
+func kageCode(name string) string {
+	return regexp.MustCompile(`//[^\n]*`).ReplaceAllString(shaders.Source(name), "")
 }
 
 // goIntConsts evaluates the integer constants this package declares (integer

@@ -370,14 +370,6 @@ func fixedItemRewards(keys []string) []items.Item {
 	return fixedRewards(keys, func(key string) (items.Item, error) { return createLootItem("item", key) }, "fixedItemRewards")
 }
 
-// rollWeightedLootTable rolls a named weighted pool: `Rolls` weighted picks (with
-// replacement) plus gold in [GoldMin,GoldMax]. Zone containers (sword racks) use
-// this for "one random zone item, never a unique" - uniques aren't in the pool,
-// unlike randomWeaponRewards which draws from ALL weapons. Keys are validated at
-// load (config.validateWeightedLootTables), so creation failures here are unexpected.
-// createLootItem instantiates one loot entry (weapon or item) by type+key -
-// the ONE creation switch shared by per-monster drops, weighted pools and
-// crate rolls.
 // createLootDrops turns one landed loot entry into its items: min..max units
 // (one when omitted), as one stack when the item stacks, else separate pieces.
 func createLootDrops(e config.LootEntry) ([]items.Item, error) {
@@ -404,6 +396,7 @@ func createLootDrops(e config.LootEntry) ([]items.Item, error) {
 	return out, nil
 }
 
+// createLootItem is shared by per-monster drops, weighted pools and crate rolls.
 func createLootItem(typ, key string) (items.Item, error) {
 	switch typ {
 	case "harvest":
@@ -428,6 +421,22 @@ func createLootItem(typ, key string) (items.Item, error) {
 	return items.Item{}, fmt.Errorf("unknown loot entry type %q for %q", typ, key)
 }
 
+func rollWeightedEntry(e config.WeightedLootEntry) (items.Item, error) {
+	if e.Rarity == "" {
+		return createLootItem(e.Type, e.Key)
+	}
+	tiers, err := config.ParseRarityRange(e.Rarity)
+	if err != nil {
+		return items.Item{}, err
+	}
+	it, ok := rollCatalogItem(e.Type, tiers)
+	if !ok {
+		return items.Item{}, fmt.Errorf("no %s in catalog for rarity %q", e.Type, e.Rarity)
+	}
+	return it, nil
+}
+
+// Each weighted pick, supply pack and gold amount is rolled independently.
 func rollWeightedLootTable(name string) ([]items.Item, int) {
 	t, ok := config.GetWeightedLootTable(name)
 	if !ok {
@@ -440,17 +449,23 @@ func rollWeightedLootTable(name string) ([]items.Item, int) {
 		if i < 0 {
 			break // no positive-weight entries
 		}
-		it, err := createLootItem(t.Entries[i].Type, t.Entries[i].Key)
+		it, err := rollWeightedEntry(t.Entries[i])
 		if err != nil {
 			fmt.Printf("[WARN] rollWeightedLootTable %q: %v\n", name, err)
 			continue
 		}
 		out = append(out, it)
 	}
-	for _, key := range t.Items {
-		it, err := createLootItem("item", key)
-		if err == nil {
-			out = append(out, it)
+	out = append(out, fixedItemRewards(t.Items)...)
+	if p := t.Packs; p != nil {
+		for range p.Rolls {
+			n := p.Quantities[rand.Intn(len(p.Quantities))]
+			pack, err := createLootDrops(config.LootEntry{Type: "item", Key: p.Items[rand.Intn(len(p.Items))], Min: n, Max: n})
+			if err != nil {
+				fmt.Printf("[WARN] rollWeightedLootTable %q: %v\n", name, err)
+				continue
+			}
+			out = append(out, pack...)
 		}
 	}
 	gold := t.GoldMin

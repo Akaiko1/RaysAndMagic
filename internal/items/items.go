@@ -639,6 +639,32 @@ func CreateItemFromYAML(itemKey string) Item {
 	return item
 }
 
+func itemTypeFromYAML(kind string) (ItemType, bool) {
+	switch kind {
+	case "armor":
+		return ItemArmor, true
+	case "accessory":
+		return ItemAccessory, true
+	case "consumable":
+		return ItemConsumable, true
+	case "quest":
+		return ItemQuest, true
+	case "trinket":
+		return ItemTrinket, true
+	case "card":
+		return ItemCard, true
+	case "device":
+		return ItemDevice, true
+	}
+	return 0, false
+}
+
+// StackableCatalogType checks stack eligibility before the item bridge is live.
+func StackableCatalogType(kind string) bool {
+	t, ok := itemTypeFromYAML(kind)
+	return ok && (Item{Type: t}).Stackable()
+}
+
 // TryCreateItemFromYAML creates a non-weapon, non-spell item from YAML item definition.
 // Returns an error if the item is not found or has an unknown type.
 func TryCreateItemFromYAML(itemKey string) (Item, error) {
@@ -650,24 +676,8 @@ func TryCreateItemFromYAML(itemKey string) (Item, error) {
 		return Item{}, fmt.Errorf("item '%s' not found in items.yaml", itemKey)
 	}
 
-	// Map type string to ItemType
-	var t ItemType
-	switch def.Type {
-	case "armor":
-		t = ItemArmor
-	case "accessory":
-		t = ItemAccessory
-	case "consumable":
-		t = ItemConsumable
-	case "quest":
-		t = ItemQuest
-	case "trinket":
-		t = ItemTrinket
-	case "card":
-		t = ItemCard
-	case "device":
-		t = ItemDevice
-	default:
+	t, ok := itemTypeFromYAML(def.Type)
+	if !ok {
 		return Item{}, fmt.Errorf("unknown item type for '%s': %s", itemKey, def.Type)
 	}
 

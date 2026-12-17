@@ -152,3 +152,156 @@ func enrageArrow(p vec2) (float,vec3) {
 	face = mix(face,vec3(1,.87,.40),1-smoothstep(.06,.27,abs(p.y-upper-.25)))
 	return d,mix(face,vec3(.43,.067,.032),rim)
 }
+
+// Portrait motifs return premultiplied ink, including the soft light
+// outside a hard silhouette. All their motion follows the card clock.
+func inkLayer(back vec4, tint vec3, a float) vec4 {
+	return mix(back,vec4(clamp(tint,vec3(0),vec3(1)),1),clamp(a,0,1))
+}
+
+func inkEdge(d, pixel float) float {
+	return 1-smoothstep(-.6*pixel,.6*pixel,d)
+}
+
+func sleepingMoon(p vec2, t, pixel float) vec4 {
+	wave := sin(tau*t)
+	q := p-vec2(-.16,.12+.055*wave)
+	r := length(q)
+	cut := length(q-vec2(.30,-.22))-.57
+	d := max(r-.62,-cut)
+	ink := inkLayer(vec4(0),vec3(.066,.11,.36),.82*(1-smoothstep(.51,.86,r)))
+	blue := vec3(.24,.53,.98)
+	ink = inkLayer(ink,blue,.64*(1-smoothstep(.0,.19,d)))
+	face := mix(blue,vec3(.95,1,1),smoothstep(.00,.20,cut))
+	face += vec3(.6,.5,.3)*smoothstep(.51,.60,r)
+	ink = inkLayer(ink,face,inkEdge(d,pixel))
+	// A star nestled in the crescent, two staggered rising letters.
+	s := abs(q-vec2(.17,-.03))
+	star := max(s.x,s.y)+2.6*min(s.x,s.y)-.205-.036*wave
+	ink = inkLayer(ink,vec3(1,.92,.63),inkEdge(star,1.4*pixel))
+	for i:=0;i<2;i++ {
+		a := fract(2*t+.5*float(i))
+		z := p-vec2(.31+.40*a,.46-1.19*a)
+		z.x += z.y*.17
+		h := .095+.10*a
+		bar := length(vec2(max(0,abs(z.x)-h),abs(z.y)-h))
+		letter := min(bar,segmentDistance(z,vec2(h,-h),vec2(-h,h)))-.054
+		fade := smoothstep(0,.18,a)*(1-smoothstep(.82,1,a))
+		ink = inkLayer(ink,vec3(.09,.19,.58),fade*inkEdge(letter-.045,pixel))
+		ink = inkLayer(ink,vec3(.91,.98,1),fade*inkEdge(letter,pixel))
+	}
+	return ink
+}
+
+// A bone mask suspended between two inward-curving amethyst horns.
+func curseSkull(p vec2, t, pixel float) vec4 {
+	w := tau*t
+	p.y += .046*sin(w)
+	x := abs(p.x)
+	y := p.y
+	dome := length((p+vec2(0,.088))*vec2(1,1.16))-.56
+	cheek := max(x+.68*abs(y-.224)-.46,abs(y-.205)-.181)
+	notch := min(x,abs(x-.157))
+	teeth := max(x+.086*y-.32,y-.70+.17*x+.59*max(.0,.12-notch))
+	teeth = max(teeth,max(.20-y,min(.41-y,.034-notch)))
+	bone := min(dome,min(cheek,teeth))
+	// Thick swept bases and hooked tips; the lower edge catches violet light.
+	h := clamp((.14-y)/.97,0,1)
+	spine := .41+.34*sin(2.39*h)
+	horn := max(abs(x-spine)-(.172-.194*h),max(y-.14,-.83-y))
+	d := min(horn,bone)
+	glow := .78+.17*sin(2*w+2.7*p.x)
+	violet := vec3(.51,.09,.93)
+	ink := inkLayer(vec4(0),violet,glow*(1-smoothstep(-.03,.19,d)))
+	ink = inkLayer(ink,vec3(.098,.019,.17),inkEdge(d-.061,pixel))
+	facet := smoothstep(-.046,.083,spine-x)
+	lip := smoothstep(-.116,-.043,horn)
+	ink = inkLayer(ink,mix(vec3(.24,.041,.42),vec3(.89,.45,1),.49*facet+.47*lip),inkEdge(horn,pixel))
+	tone := .46+.28*smoothstep(-.43,.46,-p.x-.44*y)+.23*cos(4.9*y)
+	face := mix(vec3(.31,.071,.53),vec3(.98,.84,1),tone)
+	face -= vec3(.33,.26,.18)*smoothstep(-.17,0,bone)*(1-smoothstep(.25,.43,y))
+	face += vec3(.22,.33,.17)*smoothstep(.31,.53,y)
+	face *= 1-.79*inkEdge(notch-.029,pixel)*smoothstep(.42,.51,y)
+	face += vec3(.16,.15,.1)*(1-smoothstep(.03,.115,abs(y+.16+.29*x)))
+	eye := length(vec2((x-.26)*.89,(y-.066+.49*(x-.26))*1.30))-.192
+	face = mix(face,vec3(.066,.007,.125),inkEdge(eye,pixel))
+	nose := max(x-.42*(y-.09),abs(y-.28)-.094)
+	face = mix(face,vec3(.12,.026,.19),inkEdge(nose,pixel))
+	ember := 1-smoothstep(.019,.119,length(vec2(x-.25,1.45*(y-.077))))
+	face += vec3(1.23,.22,.66)*ember*(.83+.17*sin(w*3))
+	return inkLayer(ink,face,inkEdge(bone,pixel))
+}
+
+// The channel stays charged. A hot pulse travels down its forks without
+// redrawing the entire bolt at random on each frame.
+func nerveBolt(p vec2, t, pixel float) vec4 {
+	phase := tau*t
+	q := vec2(p.x,p.y*2.7)
+	wave := sin(phase*3)
+	split := vec2(-.37+.14*wave,-.34)
+	knee := vec2(.41+.115*sin(phase*5),-.72)
+	toe := vec2(-.21+.14*cos(phase*4),1.08)
+	end := vec2(.41,.78+.09*wave)
+	core := min(segmentDistance(q,vec2(.25,-2.44),split),segmentDistance(q,split,knee))
+	core = min(core,min(segmentDistance(q,knee,toe),segmentDistance(q,toe,end)))
+	core = min(core,segmentDistance(q,end,vec2(-.04,2.43)))
+	kink := vec2(-.71,.47+.21*wave)
+	fork := min(segmentDistance(q,split,kink),segmentDistance(q,kink,vec2(-.49,.36)))
+	fork = min(fork,segmentDistance(q,vec2(-.49,.36),vec2(-.66,1.57)))
+	fork = min(fork,segmentDistance(q,knee,vec2(.76,-1.63)))
+	flash := 1-smoothstep(.08,.81,abs(q.y-7.6*(fract(4*t)-.5)))
+	weight := .139+.041*wave+.056*flash
+	taper := 1-smoothstep(.36,.91,abs(p.y))
+	branch := 1-smoothstep(.22,.60,abs(p.y))
+	d := min(core+.04-(weight+.04)*taper,fork+.07-(.39*weight+.07)*branch)
+	light := .74+.12*sin(5*phase-4*p.y)+.14*flash
+	ink := inkLayer(vec4(0),vec3(1,.32,.025),light*taper*(1-smoothstep(0,.31,d)))
+	ink = inkLayer(ink,vec3(1,.71,.025),inkEdge(d-.038*taper,pixel))
+	ink = inkLayer(ink,vec3(1,1,.82),inkEdge(d+.056*taper,pixel))
+	return ink
+}
+
+// stoneCleft is where a plate's fracture runs at this height.
+func stoneCleft(y, slope float) float {
+	return .12-.46*slope+.83*slope*y+1.33*slope*max(0,1-abs(2.81*y-.74*slope))
+}
+
+// The irregular overlapping plates stay fixed while light crosses the
+// fractures. The slope also determines each rock's grain and broken edge.
+func stonePlate(ink vec4, p vec2, size vec2, slope, light, pixel float) vec4 {
+	q := p/size
+	q.y += slope*q.x
+	edge := abs(q.x-(slope+.08)*q.y)-.91
+	top := -.88-q.y+(.33+slope*.36)*abs(q.x-.76*slope)
+	corner := .88*abs(q.x)+abs(q.y)-1.39
+	d := max(max(edge,top),max(corner,q.y-.89))
+	aa := pixel/min(size.x,size.y)
+	cleft := stoneCleft(q.y,slope)
+	pivot := .74*slope/2.81 // the fracture forks at its bend
+	fork := vec2(stoneCleft(pivot,slope),pivot)
+	seam := min(abs(q.x-cleft),segmentDistance(q,fork,vec2(-.82,pivot+.5))+.028)
+	face := smoothstep(-.61,.74,-q.x-.47*q.y)
+	plane := smoothstep(-.04,.035,q.x-cleft)
+	color := mix(vec3(.125,.12,.16),vec3(.65,.62,.54),.25+.5*face+.22*plane+.22*slope)
+	color *= .77+.22*smoothstep(-.12,.04,-edge-.065)
+	color += vec3(.38,.37,.32)*smoothstep(-.39,-.29,top)
+	color += vec3(.16,.16,.18)*(1-smoothstep(.045,.16,abs(q.x-cleft+.135)))
+	color = mix(color,vec3(.097,.075,.09)+light*vec3(.84,.44,.12),inkEdge(seam-.058,aa))
+	ridge := smoothstep(-.18,-.046,d)*smoothstep(.10,.65,-q.y)
+	color = mix(color,vec3(.96,.88,.69),ridge)
+	back := inkLayer(ink,vec3(.11,.085,.108),inkEdge(d-.075,aa))
+	return inkLayer(back,color,inkEdge(d,aa))
+}
+
+func stoneMantle(p vec2, t, pixel float) vec4 {
+	wave := cos(tau*t)
+	y := p.y
+	light := .09+.91*(1-smoothstep(.0,.43,abs(p.x+1.35*wave)))
+	ink := vec4(0)
+	ink = stonePlate(ink,vec2(p.x+.75,y+.17),vec2(.226,.72),-.36,light,pixel)
+	ink = stonePlate(ink,vec2(p.x-.72,y+.024),vec2(.245,.70),.35,light,pixel)
+	ink = stonePlate(ink,vec2(p.x+.43,y-.23),vec2(.36,.64),-.18,light,pixel)
+	ink = stonePlate(ink,vec2(p.x-.39,y-.30),vec2(.35,.60),.25,light,pixel)
+	ink = stonePlate(ink,vec2(p.x+.014,y-.61),vec2(.32,.42),-.06,light,pixel)
+	return ink
+}

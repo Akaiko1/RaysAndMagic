@@ -29,6 +29,7 @@ func (g *MMGame) updateInterfacePresentation() {
 			}
 		}
 	}
+	g.ageBuffFx(true)
 }
 
 // updateWorldPresentation advances simulation-bound visuals before actors and

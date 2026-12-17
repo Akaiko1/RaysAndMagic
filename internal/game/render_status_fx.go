@@ -263,17 +263,6 @@ func (o statusOccluder) columnLimit(x int) float64 {
 	return o.r.cueColumnLimit(o.depth, x, true)
 }
 
-func (c statusCanvas) stroke(x1, y1, x2, y2, width float64, col color.RGBA) {
-	x1, x2 = c.x+x1*c.w, c.x+x2*c.w
-	y1, y2 = c.y+y1*c.h, c.y+y2*c.h
-	px := max(1, min(3, width*min(c.w, c.h)))
-	if !c.occluder.spanVisible((x1+x2)/2, math.Abs(x2-x1)+px+1, max(y1, y2)+px/2+1) {
-		return
-	}
-	c.glyphs.line(x1, y1, x2, y2, px+1.2, color.RGBA{12, 15, 20, col.A / 2})
-	c.glyphs.line(x1, y1, x2, y2, px, col)
-}
-
 func (c statusCanvas) dot(x, y, rad float64, col color.RGBA) {
 	x, y, rad = c.x+x*c.w, c.y+y*c.h, max(0.8, min(c.w, c.h)*rad)
 	if !c.occluder.spanVisible(x, rad*2+1, y+rad+1) {
@@ -308,15 +297,6 @@ func (c statusCanvas) paint(x, y, rx, ry, angle, phase float64, kind int, col co
 	}
 	for i := first; i < len(c.glyphs.vertices); i++ {
 		c.glyphs.vertices[i].Custom2 = float32(phase)
-	}
-}
-
-func (c statusCanvas) arc(cx, cy, rx, ry, from, to float64, col color.RGBA) {
-	const segments = 16
-	for i := 0; i < segments; i++ {
-		a := from + (to-from)*float64(i)/segments
-		b := from + (to-from)*float64(i+1)/segments
-		c.stroke(cx+rx*math.Cos(a), cy+ry*math.Sin(a), cx+rx*math.Cos(b), cy+ry*math.Sin(b), .012, col)
 	}
 }
 
@@ -388,6 +368,9 @@ func (c statusCanvas) drawHourglass(f float64) {
 func (c statusCanvas) build(v statusVisuals) {
 	f := c.clock
 	u := min(c.w, c.h)
+	if v&visualStone != 0 {
+		c.portraitMark(.5, .718, .49*c.w, .27*c.h, statusShapeStone)
+	}
 	if v&visualRoot != 0 {
 		c.drawRoots(f)
 	}
@@ -441,23 +424,15 @@ func (c statusCanvas) build(v statusVisuals) {
 		}
 	}
 	if v&visualCurse != 0 {
-		violet := color.RGBA{201, 138, 244, 225}
-		for i := 0; i < 4; i++ {
-			a := f*1.68 + float64(i)*math.Pi/2
-			c.arc(.5, .22, .38, .10, a, a+.9, violet)
-			x, y := .5+.38*math.Cos(a), .22+.10*math.Sin(a)
-			c.paint(x, y, .025*c.w, .04*c.h, 0, 0, statusShapeDiamond, violet)
-		}
+		c.portraitMark(.725, .225, .27*u, .26*u, statusShapeCurse)
 	}
 	if v&visualSleep != 0 {
-		for i := 0; i < 3; i++ {
-			ph := math.Mod(f*.48+float64(i)/3, 1)
-			x := .56 + ph*.26
-			y := .5 - ph*.40
-			sz := .045 + ph*.025
-			col := color.RGBA{190, 207, 245, uint8(240 - 120*ph)}
-			c.paint(x, y, sz*c.w, sz*c.h, 0, ph, statusShapeSleep, col)
+		// Keep the rising letters clear of the opposite horn.
+		x, r := .295, .28*u
+		if v&visualCurse != 0 {
+			x, r = .24, .223*u
 		}
+		c.portraitMark(x, .248, r, r, statusShapeSleep)
 	}
 	if v&visualFear != 0 {
 		for side := 0; side < 2; side++ {
@@ -467,26 +442,22 @@ func (c statusCanvas) build(v statusVisuals) {
 		}
 	}
 	if v&visualParalysis != 0 {
-		gold := color.RGBA{250, 219, 108, uint8(175 + 65*math.Sin(f*10.8)*math.Sin(f*10.8))}
-		for side := 0; side < 2; side++ {
-			x := .1 + float64(side)*.8
-			dir := 1.0
-			if side == 1 {
-				dir = -1
-			}
-			c.paint(x+dir*.0325, .49, .076*c.w, .30*c.h, 0, dir, statusShapeBolt, gold)
+		top, bottom := .06, .96
+		if v&visualSleep != 0 {
+			top = .43
 		}
-	}
-	if v&visualStone != 0 {
-		// Stone chips circle the hero like a slowly closing shell.
-		stone := color.RGBA{181, 195, 203, 235}
-		for i := 0; i < 5; i++ {
-			a := f*1.44 + mathutil.RingAngle(i, 5)
-			x, y := .5+math.Cos(a)*.44, .62+math.Sin(a)*.08
-			c.paint(x, y, .065*c.w, .085*c.h, 0, 0, statusShapeDiamond, stone)
-			c.stroke(x-.02, y-.025, x+.025, y-.045, .015, color.RGBA{239, 241, 226, 210})
+		if v&visualStone != 0 {
+			bottom = .62
 		}
+		ry := (bottom - top) * .5 * c.h
+		c.portraitMark(.16, (top+bottom)/2, min(.16*c.w, ry*.45), ry, statusShapeBolt)
 	}
+}
+
+// The editor magnifies the same card materials. Keep the clock bounded
+// without tying their cadence to combat ticks or a particular pixel size.
+func (c statusCanvas) portraitMark(x, y, rx, ry float64, kind int) {
+	c.paint(x, y, rx, ry, 0, math.Mod(c.clock, 4)/4, kind, color.RGBA{255, 255, 255, 255})
 }
 
 func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRenderData, screenY int, v statusVisuals) {

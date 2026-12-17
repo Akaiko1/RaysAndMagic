@@ -28,17 +28,30 @@ func TestShippedFxStylesResolve(t *testing.T) {
 	validateProjectileFxStyles() // must not panic on shipped content
 
 	// A control takes hold, a bolt bursts, a rain and a bloom open over an area:
-	// none can wear the material of another.
-	for spell, style := range map[string]string{"disintegrate": "shackle", "charm": "fireball", "firebolt": "starburst", "starburst": "fireball", "stone_blossom": "rock"} {
+	// none can wear the material of another. A waypoint needs its own cast, and
+	// the party cards size theirs.
+	material := func(style string) func(*config.SpellDefinitionConfig) {
+		return func(d *config.SpellDefinitionConfig) { d.Graphics.ProjectileFx = style }
+	}
+	for spell, spoil := range map[string]func(*config.SpellDefinitionConfig){
+		"disintegrate":  material("shackle"),
+		"charm":         material("fireball"),
+		"firebolt":      material("starburst"),
+		"starburst":     material("fireball"),
+		"stone_blossom": material("rock"),
+		"vvoid_beacon":  func(d *config.SpellDefinitionConfig) { d.Graphics = nil },
+		"town_portal":   func(d *config.SpellDefinitionConfig) { d.Graphics.CastOverlay = "vvoid_beacon" },
+		"mass_heal":     func(d *config.SpellDefinitionConfig) { d.Graphics.CastOverlayScale = .5 },
+	} {
 		def := *config.GlobalSpells.Spells[spell]
 		art := *def.Graphics
 		def.Graphics = &art
 		if err := validateSpellArt(&def); err != nil {
 			t.Fatalf("shipped %s: %v", spell, err)
 		}
-		art.ProjectileFx = style
+		spoil(&def)
 		if validateSpellArt(&def) == nil {
-			t.Errorf("%s accepts the material %q", spell, style)
+			t.Errorf("%s accepts the wrong art %+v", spell, def.Graphics)
 		}
 	}
 

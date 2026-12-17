@@ -1,0 +1,188 @@
+//kage:unit pixels
+package main
+
+//include cast_frame.kageinc
+
+func castMaterial(p vec2,t,fade float) vec4 {
+	if Style==castStyleShield {return windGuard(p,t,fade)}
+	if Style==castStyleProtectionFromMagic {return prismGuard(p,t,fade)}
+	if Style==castStylePainReflection {return bloodMirror(p,t,fade)}
+	if Style==castStyleFireShield {return emberGuard(p,t,fade)}
+	if Style==castStyleHourOfPower {return powerClock(p,t,fade)}
+	return vec4(0)
+}
+
+// The air buckler has a rounded top, tapering base and a convex face.
+// Three fletched shafts glance away at staggered times.
+func windGuard(p vec2,t,fade float) vec4 {
+	q:=vec2((p.x+.078-.13*p.y)*1.32,p.y+.025)
+	r:=length(q*vec2(1,.85))
+	d:=r+.39*max(0,q.y)*abs(q.x)*11-.188
+	rim:=castBand(d,.0037)
+	hull:=1-smoothstep(-.004,.002,d)
+	edge:=castBand(d,.043)
+	blue:=vec3(.14,.62,1)
+	ice:=vec3(.72,.97,1)
+	rgb:=blue*(edge*.55+rim)+ice*rim
+	if hull>0 {
+		rgb+=hull*vec3(.073,.31,.54)*(.5+veilNoise(q*2.3+vec2(-t*.6,t*.21)).g)
+	}
+	alpha:=hull*.56+.49*edge
+	for i:=0;i<3;i++ {
+		k:=float(i)
+		u:=(t-.134*k)/.667
+		origin:=vec2(.05-.03*abs(k-1),-.12+k*.084)
+		rgb+=ice*castStar(p-origin,.126)*castBand(u-.37,.063)
+		show:=smoothstep(-.03,.14,u)*(1-smoothstep(.56,.87,u))
+		if show>0 {
+			v:=smoothstep(.36,.93,u)
+			side:=1-2*mod(k,2)
+			dir:=vec2(.42*(1-smoothstep(-.04,.37,u))+.29*v,side*(.07+.29*v))
+			shaft:=turn(-.15*side+side*2.26*v)*(p-origin-dir+vec2(0,side*.07))
+			mid:=shaft-vec2(.08,0)
+			// Farther from the shaft its glow is under half a level.
+			if dot(mid,mid)<.0625 {
+				shaft.y=abs(shaft.y)
+				arrow:=castBand(segmentDistance(shaft,vec2(0),vec2(.156,0)),.0027)
+				point:=castBand(segmentDistance(shaft,vec2(0),vec2(.034,.014)),.004)
+				feather:=castBand(segmentDistance(shaft,vec2(.128,0),vec2(.163,.011)),.006)
+				rgb+=(ice*(point+feather)+vec3(1,.72,.35)*arrow)*show
+			}
+		}
+		w:=q+vec2(.05,.09-k*.083)
+		stream:=castBand(length(w*vec2(.84,3))-.214,.009)
+		if stream>.002 {
+			stream*=.5+.5*cos(atan2(w.y*3,w.x)*2+t*11+k)
+			rgb+=blue*stream*.86+ice*stream*stream
+		}
+	}
+	return castGlow(rgb,alpha,fade*(1-smoothstep(.48,.63,abs(p.x))))
+}
+
+// Light refracts inside a faceted beryl and escapes in separate colors.
+func prismGuard(p vec2,t,fade float) vec4 {
+	q:=turn(.089*sin(t*tau))*p
+	q.y*=.79
+	v:=abs(q)
+	r:=v.x+v.y
+	d:=r-.19
+	film:=1-smoothstep(-.004,.003,d)
+	gem:=vec3(.028,.93,.54)
+	edge:=castBand(d,.005)
+	rgb:=gem*(edge+castBand(d,.021)*.63)+vec3(.83,1,.86)*edge*.85
+	if film>0 {
+		angle:=atan2(q.y,q.x)
+		facet:=castBand(r-.13,.005)+castBand(min(v.x,v.y),.004)+castBand(v.x-v.y,.0025)
+		gleam:=castBand(q.x+.6*q.y+.21-.53*t,.023)
+		n:=veilNoise(q*1.9+vec2(.42*t,.1))
+		body:=.32+.19*sin(4*angle)+.14*cos(8*angle)+.28*n.g+.16*facet
+		rgb+=film*(gem*body+vec3(.52,1,.94)*gleam)
+	}
+	alpha:=.74*film+.49*edge
+	// An incoming violet pulse hits the centre, then breaks into a fan.
+	f:=smoothstep(.04,.35,t)
+	dx:=p.x+.43*(1-f)
+	rgb+=vec3(.71,.18,1)*castBand(p.y,.005)*smoothstep(-.17,0,dx)*(1-step(0,dx))*(1-smoothstep(.35,.57,t))
+	rgb+=vec3(1,.92,.82)*castStar(p,.22)*castBand(t-.35,.11)
+	reach:=.43*smoothstep(.30,.86,t)
+	for i:=0;i<5;i++ {
+		k:=float(i)
+		y:=turn((2-k)*.32)*p
+		if y.x<=0 || abs(y.x-reach)>=.11 {continue}
+		ink:=.58+.42*cos(vec3(0,2,4)+1.14*k)
+		rgb+=ink*castBand(y.y,.004)*smoothstep(0,.095,y.x)*(1-smoothstep(.31,.48,y.x))*(1-smoothstep(.0,.11,abs(y.x-reach)))*1.63
+	}
+	rgb+=castDust(q,t,18)*vec3(.36,1,.84)*castBand(d,.1)
+	return castGlow(rgb,alpha,fade)
+}
+
+// Obsidian spines grow around a blood-red mirror. The crack races outward
+// from the impact and the red bolt reverses direction.
+func bloodMirror(p vec2,t,fade float) vec4 {
+	q:=vec2((p.x+.082+.14*p.y)*1.24,p.y)
+	a:=atan2(q.y,q.x)
+	r:=length(q)
+	teeth:=pow(max(0,cos(a*12)),6)
+	d:=r-.185-.049*teeth
+	rim:=castBand(d,.006)
+	matrix:=1-smoothstep(-.003,.004,d)
+	scarlet:=vec3(1,.039,.082)
+	rgb:=vec3(.042,.012,.062)*matrix+vec3(.54,.43,.56)*(rim+matrix*teeth*.37)
+	rgb+=scarlet*(.68*castBand(r-.151,.003)+.42*castBand(d,.023))
+	alpha:=matrix*.84+.57*rim
+	pulse:=matrix*smoothstep(.27,.45,t)
+	if pulse>0 {
+		crack:=castBand(sin(4*a+1.36*veilNoise(2.4*q+vec2(0,.5*t)).r+8*r),.059)
+		rgb+=scarlet*crack*pulse*(1+castBand(r-.66*(t-.31),.018))
+	}
+	for i:=0;i<2;i++ {
+		k:=float(i)
+		dir:=turn(.28-k*.71)*(p+vec2(.084,0))
+		head:=.51*(1-smoothstep(.02,.33,t))
+		if i==1 {head=.56*smoothstep(.33,.81,t)}
+		u:=dir.x-head
+		ray:=castBand(dir.y+.006*sin(dir.x*66+t*25),.005)
+		w:=smoothstep(-.015,.02,dir.x)*(1-smoothstep(.44,.6,dir.x))
+		rgb+=scarlet*ray*w*castBand(u,.126)*1.95
+		rgb+=vec3(1,.42,.39)*castStar(vec2(u,dir.y),.077)*w
+	}
+	rgb+=vec3(1,.32,.22)*castStar(q,.217)*castBand(t-.34,.08)
+	return castGlow(rgb,alpha,fade)
+}
+
+// A bronze boss, concentric bevels, and a circulating band of embers.
+func emberGuard(p vec2,t,fade float) vec4 {
+	q:=p+vec2(0,.03)
+	r:=length(q)
+	edge:=1-smoothstep(.345,.36,r)
+	if edge<=0 {return vec4(0)}
+	a:=atan2(q.y,q.x)
+	n:=veilNoise((turn(2*t)*q)*2+vec2(.3,-.54*t))
+	d:=r-.157
+	pattern:=.005*sin(8*a+t*6)
+	fire:=d-.01-pattern
+	tongue:=.5+.5*sin(17*a-30*d+6.4*n.g-12*t)
+	w:=.026+.07*tongue*tongue*n.r
+	f:=smoothstep(-.028,.011,fire)*(1-smoothstep(w*.24,w+.017,fire))
+	heat:=castBand(fire,.021)
+	rgb:=vec3(1,.11,.005)*f+vec3(1,.46,.02)*heat+vec3(1,.85,.35)*heat*f
+	iron:=1-smoothstep(-.004,.005,d)
+	shade:=.5-.42*cos(a-.96)
+	rgb+=iron*mix(vec3(.05,.026,.048),vec3(.44,.37,.31),shade*(.34+.57*n.g))
+	boss:=1-smoothstep(.046,.052,r)
+	trim:=castBand(d,.005)+castBand(d+.025,.0025)+castBand(r-.054,.003)
+	stud:=castBand(length(vec2(sin(6*a)*.025,d+.013)),.004)
+	rgb+=vec3(.92,.55,.18)*(trim+boss*shade+stud)
+	rgb+=vec3(1,.52,.1)*castDust(q,t,31)*smoothstep(.155,.2,r)*(1-smoothstep(.24,.35,r))
+	return castGlow(rgb,iron+f,fade*edge)
+}
+
+func powerClock(p vec2,t,fade float) vec4 {
+	p.y+=.04
+	r:=length(p)
+	if r>.405{return vec4(0)}
+	a:=atan2(p.y,p.x)
+	gold:=vec3(1,.54,.065)
+	cream:=vec3(1,.92,.64)
+	// A sun dial flares behind the hourglass as its last grains fall.
+	ray:=pow(.5+.5*cos(a*24-.7*t),7)
+	peak:=castBand(t-.59,.13)
+	ring:=castBand(r-.198,.0034)
+	cradle:=castBand(r-.23,.0027)*(.32+.68*ray)
+	spokes:=castBand(r-.214,.014)*ray
+	rgb:=gold*(ring+cradle+spokes)+cream*ring*.42
+	rgb+=gold*castBand(r-.213,.078)*(.3+peak*ray)*smoothstep(.117,.21,r)
+	q:=abs(p)
+	width:=.011+.083*smoothstep(0,.104,q.y)
+	glass:=(1-smoothstep(width-.001,width+.003,q.x))*(1-smoothstep(.12,.129,q.y))
+	rim:=castBand(q.x-width,.003)*step(q.y,.13)
+	rim+=castBand(q.y-.131,.009)*(1-smoothstep(.109,.119,q.x))
+	level:=mix(-.124,-.003,smoothstep(0,.65,t))
+	if p.y>0 {level=.12-.095*smoothstep(.18,.84,t)+q.x*.47}
+	sand:=glass*smoothstep(level,level+.005,p.y)
+	grains:=castBand(p.x,.003)*glass*(.67+.3*sin(355*p.y-80*t))
+	rgb+=gold*(rim+sand+.2*glass)+cream*(grains+rim*.42)
+	rgb+=cream*castStar(p,.23)*peak
+	rgb+=castDust(p,t,23)*gold*smoothstep(.22,.31,r)
+	return castGlow(rgb,.55*glass+.23*castBand(r,.22),fade*(1-smoothstep(.31,.404,r)))
+}

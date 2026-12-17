@@ -1,0 +1,111 @@
+// A moving bed of coals at the origin of the 3D basket. Each tongue has
+// a broad foot, a crest bent by the rising air and a separate hot core.
+func torchLightCast(p vec2,t,fade float) vec4 {
+	grow:=smoothstep(.014,.31,t)
+	p.y-=.006
+	h:=max(0,-p.y)
+	far:=length(vec2(p.x,(p.y+.095)*.76))
+	haze:=castBand(far,.091)*(1-smoothstep(.07,.20,far)) // round, so it never shows the edge below
+	lit:=vec3(1,.29,.012)*haze*(.32+.39*grow)
+	lit+=vec3(1,.75,.19)*castStar(p,.136)*castBand(t-.15,.07)
+	if p.y<.047 {
+		draft:=veilNoise(vec2(2.8*p.x,1.9*p.y+1.8*t))-.5
+		x:=p.x-h*(.093+.077*sin(22*h-9*t))-.31*h*draft.x
+		flow:=veilNoise(vec2(x*5.7,3.3*p.y+3.55*t)+draft*.29)-.5
+		base:=1-smoothstep(.009,.042,p.y)
+		fuel:=float(0)
+		for i:=0;i<5;i++ {
+			k:=float(i)-2
+			outer:=abs(k)*.5
+			height:=(.036+.241*grow)*(1-.48*outer)*(.94+.12*sin(19*t+k*8)+.10*sin(32*t-3*k))
+			if h>=height {continue}
+			u:=h/height
+			center:=.021*k*(1+.53*u)+u*(.020*sin(h*37+3*k-19*t)+.014*sin(48*h+5*k-13*t))
+			w:=(.041-.016*outer)*(1-u)*(.85+.51*bell(u))
+			bend:=.024*flow.y*(.33+.9*u)
+			d:=abs(x-center+bend)/max(.001,w)
+			f:=max(0,1-d*d)*(.97-.57*u-.27*outer+.41*flow.x+.25*flow.y)
+			fuel=max(fuel,f*(1-smoothstep(.76,1,u)))
+		}
+		fuel*=base
+		fuel=max(fuel,.97*(1-smoothstep(.031,.065,length(p*vec2(1,2.7)))))
+		fire:=mix(vec3(1,.052,.005),vec3(1,.51,.012),smoothstep(.073,.44,fuel))
+		fire=mix(fire,vec3(1,.96,.58),smoothstep(.45,.88,fuel))
+		fire+=vec3(0,.07,.33)*smoothstep(.84,1.11,fuel)
+		lit+=fire*smoothstep(0,.105,fuel)
+		// Small detached tips follow the same draft as the flame.
+		for j:=0;j<7;j++ {
+			k:=float(j)
+			life:=fract(t*2.0+k*.417)
+			seed:=fract(k*.618+.12)
+			wisp:=vec2(x-(seed-.5)*(.107+.119*life)-.018*sin(8*life+k),h-.087-(.145+seed*.142)*life)
+			lit+=vec3(1,.33,.019)*flameWisp(wisp,.053,life)*grow
+		}
+		// Scatter the initial heights as well as the horizontal drift.
+		q:=p*vec2(21,14)+vec2(.22*sin(21*h-8*t),11*t)
+		id:=floor(q)
+		seed:=fract(sin(dot(id,vec2(9.41,37.77)))*241.53)
+		v:=fract(q)-(.23+.54*vec2(seed,fract(seed*11.36)))
+		v.x+=v.y*(seed-.5)*.48
+		spark:=castBand(length(v*vec2(1.7,1)),.068)
+		lit+=vec3(1,.55,.089)*spark*grow*base*castBand(x,.134)*smoothstep(.35,.87,seed)*1.66
+	}
+	edge:=1-smoothstep(.129,.21,abs(p.x))
+	edge*=smoothstep(-.452,-.35,p.y)*(1-smoothstep(.066,.13,p.y))
+	return castGlow(lit,0,edge*fade)
+}
+
+// Mirrored apertures with independently upright slit pupils. The lids part
+// over fixed irises, so each eye keeps its curvature as the pair opens.
+func wizardEyeCast(p vec2,t,fade float) vec4 {
+	open:=smoothstep(.031,.32,t)
+	q:=vec2(abs(p.x)-.191,p.y)
+	u:=q.x/.144
+	arch:=max(0,1-u*u)
+	seam:=q.y+.049*u+.007*u*u
+	upper:=seam+.054*arch*open
+	lower:=.065*arch*open-seam
+	d:=-min(upper,lower)
+	if abs(u)>1 {
+		d=length(vec2(abs(q.x)-.144,q.y+.049*sign(u)+.007))
+	}
+	px:=1/Viewport.y
+	mask:=(1-smoothstep(-px,px,d))*smoothstep(.0,.06,open)
+	ink:=vec3(.031,.004,.081)
+	purple:=vec3(.49,.055,1)
+	lilac:=vec3(.77,.49,1)
+	ice:=vec3(.91,.96,1)
+	power:=smoothstep(.05,.24,t)
+	rim:=1-smoothstep(.124,.161,abs(q.x))
+	glow:=purple*castBand(d,.029)*.72+ice*castBand(d,.0035)
+	glow+=lilac*castBand(upper+.008,.002)*rim*.62
+	glow+=purple*castDust(p,t,16)*rim*castBand(seam,.086)*power*.55
+	if d<px {
+		v:=q+vec2(.013,.002)
+		r:=length(v)
+		angle:=atan2(v.y,v.x)
+		// Broad radial striations break into finer streaks at the edge.
+		fiber:=.5+.24*sin(23*angle+105*r)+.16*sin(39*angle-31*r)+.10*cos(65*angle+162*r)
+		ring:=castBand(r-.041,.019)
+		iris:=mix(ink,purple,.17+.66*fiber)
+		iris+=mix(lilac,ice,fiber)*ring*(.09+.63*fiber)
+		iris+=ice*.41*castBand(r-.058,.002)
+		field:=mix(ink,vec3(.34,.084,.63),smoothstep(0,.038,-d))
+		field=mix(field,iris,1-smoothstep(.060,.067,r))
+		// The pointed pupil narrows once it catches the light.
+		width:=.018-.008*smoothstep(.22,.47,t)
+		slit:=abs(v.x)-width*(1-v.y*v.y/.0032)
+		gold:=mix(vec3(.94,.32,.017),vec3(1,.94,.51),fiber)
+		field=mix(field,gold,1-smoothstep(.001,.013,slit))
+		field=mix(ink*.28,field,smoothstep(-px,px,slit))
+		field*=.38+.62*smoothstep(.0,.036,upper)
+		v.x*=sign(p.x)
+		field+=ice*castBand(length((v+vec2(.018,.024))*vec2(.82,1.25)),.008)*1.52
+		field+=lilac*castBand(length(v-vec2(.023,.021)),.0036)
+		glow=mix(glow,field,mask)
+	}
+	glow+=lilac*castBand(d,.0023)*.93
+	glow+=ice*castStar(vec2(q.x-.128,seam),.036)*power
+	edge:=1-smoothstep(.016,.091,max(d,0))
+	return castGlow(glow,mask,fade*edge)
+}

@@ -481,6 +481,13 @@ func TestAdvancedCleanseAutocastTransaction(t *testing.T) {
 						}
 						return
 					}
+					if d.Mechanic.Kind == config.MechanicPurify {
+						_, patientFx := g.partyCardCast(patient)
+						_, casterFx := g.partyCardCast(c)
+						if !patientFx || casterFx {
+							t.Fatal("cleanse must light only the affected hero")
+						}
+					}
 					if patient.Purifiable() || c.SpellPoints != sp-d.SpellPointsCost || c.AutocastCD.Frames != g.config.GetTPS()*9 {
 						t.Fatal("automatic spell cleanse did not commit exactly once")
 					}

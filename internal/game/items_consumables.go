@@ -187,7 +187,7 @@ func (g *MMGame) cancelHealPicker() {
 
 func (g *MMGame) cancelTownPortalPicker() {
 	g.townPortalPickerOpen, g.townPortalCaster, g.townPortalSpell = false, nil, ""
-	g.beaconPicker, g.beaconConfirming = false, false
+	g.beaconPicker, g.beaconConfirming = false, beaconIdle
 	g.identifiedMonster, g.identifyScroll = nil, 0
 	g.identifySelecting, g.identifyConfirming = false, nil
 	g.allySpellSelecting = false

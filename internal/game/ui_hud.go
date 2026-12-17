@@ -835,18 +835,18 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		// reused layer clips them to the painted panel so they never cross the
 		// reserved cooldown/selection frames. The layer costs a render-target
 		// switch plus a full-card blit every frame, so an idle card skips it.
-		overlay, showOverlay := ui.game.partyCardCast()
+		overlay, showOverlay := ui.game.partyCardCast(member)
 		fx := partyCardEffectSet{
 			poison:      isPoisoned && !isDown,
 			burn:        isBurning && !isDown,
 			stun:        member.IsStunned() && !isDown,
 			timed:       ui.game.anyTimedCardFxActive(i),
 			status:      ui.game.partyStatusVisuals(member),
-			castOverlay: showOverlay && !isDown,
+			castOverlay: showOverlay,
 		}
 		if effects := ui.partyCardEffects(i, panelW, panelH, fx.any()); effects != nil {
 			if fx.castOverlay && ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
-				ui.game.gameLoop.renderer.drawCastOverlayRegion(effects, overlay, castPassSingle, 0, 0, float64(portraitColWidth), float64(panelH))
+				ui.game.gameLoop.renderer.drawCardSpell(screen, effects, overlay, px+pw/2, startY, portraitColWidth, panelH)
 			}
 			if fx.poison {
 				ui.drawCardPoisonBubbles(effects, 0, 0, panelW, panelH)

@@ -3,6 +3,7 @@ package main
 
 var Phase float
 
+//include basics.kageinc
 //include volume_vertex.kageinc
 
 // Materials by name: the castMat* constants in render_cast_objects.go;
@@ -19,6 +20,9 @@ const (
 	castMatCloth    = 8
 	castMatPlume    = 9
 	castMatGilt     = 10
+	castMatFirelit  = 11
+	castMatLeather  = 12
+	castMatEmbers   = 13
 )
 
 func Fragment(dst vec4,src vec2,color vec4,c vec4) vec4 {
@@ -64,6 +68,26 @@ func Fragment(dst vec4,src vec2,color vec4,c vec4) vec4 {
 		fluting:=pow(max(0,cos(p.x*58+sin(p.y*5)*4)),20)*.012
 		chased:=pow(max(0,cos(p.x*105+sin(p.y*35)*2)),26)*.006
 		rgb+=vec3(.18,.27,.33)*(fluting+chased)+vec3(.51,.84,1)*edge
+	} else if mat==castMatFirelit {
+		// Brass shares a moving reflection from the flame bed and a cold
+		// reflected sky along the opposite, turned edge.
+		flicker:=.90+.08*sin(Phase*29)+.06*sin(Phase*47)
+		heat:=exp(-max(p.y,0)*5.7)*flicker*smoothstep(0,.24,Phase)
+		r:=reflect(vec3(0,0,1),n)
+		strip:=exp(-25*(r.x+.48)*(r.x+.48))*(.56+.44*abs(r.z))
+		rim:=pow(max(0,1-abs(n.z)),3)
+		warm:=smoothstep(-.24,.58,-n.y)
+		rgb=color.rgb*(.27+.63*light+.42*warm+.69*strip)
+		rgb+=vec3(1,.81,.47)*(spec*.87+strip*.40)
+		rgb+=vec3(.85,.24,.018)*heat*(.46+.89*warm+.38*rim)
+		rgb+=vec3(.37,.48,.62)*rim*smoothstep(.12,.55,p.y)
+	} else if mat==castMatLeather {
+		band:=1-smoothstep(.028,.32,abs(n.y))
+		rgb=color.rgb*(.41+.67*light)*(.50+.50*band)
+		rgb+=vec3(.27,.14,.076)*band*pow(max(0,-n.z),8)
+	} else if mat==castMatEmbers {
+		hot:=smoothstep(0,.12,Phase)*(1-smoothstep(-.03,.049,p.y))
+		rgb=mix(vec3(1,.49,.018),vec3(1,1,.73),hot)
 	} else if mat==castMatGlass {
 		// Glass keeps empty space visible through the hourglass.
 		rim:=pow(1-abs(n.z),3)
@@ -73,7 +97,7 @@ func Fragment(dst vec4,src vec2,color vec4,c vec4) vec4 {
 	} else if mat==castMatSand {
 		if p.y<0 && p.y < -.62+Phase*.55 {discard()}
 		if p.y>0 && p.y < .66-Phase*.48 {discard()}
-		grain:=fract(sin(dot(floor(p*220),vec2(127.1,311.7)))*43758.5453)
+		grain:=cellHash(floor(p*220))
 		rgb=color.rgb*(.65+grain*.35+light*.2)
 	} else if mat==castMatStream {
 		rgb=color.rgb*(.8+.2*sin(p.y*160-Phase*130))

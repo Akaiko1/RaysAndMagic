@@ -29,28 +29,28 @@ loots:
   solstice_aureth:
     - {type: gold, min: 15, max: 40}
     - {type: item, key: solstice_aureth_card, kill_only: true}
-    - {type: weapon, key: solstice_sun_crucible, chance: 0.03, kill_only: true}
+    - {type: weapon, key: &aureth_relic solstice_sun_crucible, chance: 0.03, kill_only: true}
   solstice_tide_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_condensed_tideglass", "chance": 0.4}]
   solstice_cistern_eel: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_coldwater_gland", "chance": 0.4}]
   solstice_flow_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_circulation_membrane", "chance": 0.4}]
   solstice_neressa:
     - {type: gold, min: 15, max: 40}
     - {type: item, key: solstice_neressa_card, kill_only: true}
-    - {type: item, key: solstice_everflow_retort, chance: 0.03, kill_only: true}
+    - {type: item, key: &neressa_relic solstice_everflow_retort, chance: 0.03, kill_only: true}
   solstice_jade_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_anchor_crystal", "chance": 0.4}]
   solstice_shardback_burrower: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_mineral_plate", "chance": 0.4}]
   solstice_anchor_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_petrified_conductor", "chance": 0.4}]
   solstice_talura:
     - {type: gold, min: 15, max: 40}
     - {type: item, key: solstice_talura_card, kill_only: true}
-    - {type: weapon, key: solstice_stone_script, chance: 0.03, kill_only: true}
+    - {type: weapon, key: &talura_relic solstice_stone_script, chance: 0.03, kill_only: true}
   solstice_gale_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_bound_breath", "chance": 0.4}]
   solstice_storm_kite: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_charged_quill", "chance": 0.4}]
   solstice_transfer_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_resonance_coil", "chance": 0.4}]
   solstice_vaelith:
     - {type: gold, min: 15, max: 40}
     - {type: item, key: solstice_vaelith_card, kill_only: true}
-    - {type: weapon, key: solstice_returning_gale, chance: 0.03, kill_only: true}
+    - {type: weapon, key: &vaelith_relic solstice_returning_gale, chance: 0.03, kill_only: true}
 
   solstice_sunscarab:
     - {type: gold, min: 10, max: 25}
@@ -1452,33 +1452,36 @@ loot_tables:
     rolls: 1
     entries: [{"type": "weapon", "key": "solstice_transfer_blade", "weight": 1}, {"type": "item", "key": "solstice_vector_boots", "weight": 1}, {"type": "item", "key": "solstice_resonance_diadem", "weight": 1}]
 
-  solstice_fire_archive:
+  # One equipment pick per cache. The boss drop owns the relic key.
+  solstice_fire_archive: &chamber_archive
     rolls: 1
-    items: ["health_potion", "mana_potion"]
-    gold_min: 150
-    gold_max: 250
-    entries: [{"type": "weapon", "key": "steel_axe", "weight": 1}, {"type": "item", "key": "iron_armor", "weight": 1}]
+    gold_min: 250
+    gold_max: 5000
+    packs:
+      rolls: 3
+      items: [health_potion, mana_potion]
+      quantities: [5, 10, 15, 20, 25]
+    entries:
+      - &archive_weapon {type: weapon, rarity: uncommon, weight: 99}
+      - {type: weapon, key: *aureth_relic, weight: &archive_relic_weight 1}
 
   solstice_water_archive:
-    rolls: 1
-    items: ["health_potion", "mana_potion"]
-    gold_min: 150
-    gold_max: 250
-    entries: [{"type": "weapon", "key": "battle_staff", "weight": 1}, {"type": "item", "key": "chain_armor", "weight": 1}]
+    <<: *chamber_archive
+    entries:
+      - *archive_weapon
+      - {type: item, key: *neressa_relic, weight: *archive_relic_weight}
 
   solstice_earth_archive:
-    rolls: 1
-    items: ["health_potion", "mana_potion"]
-    gold_min: 150
-    gold_max: 250
-    entries: [{"type": "weapon", "key": "steel_mace", "weight": 1}, {"type": "item", "key": "iron_armor", "weight": 1}]
+    <<: *chamber_archive
+    entries:
+      - *archive_weapon
+      - {type: weapon, key: *talura_relic, weight: *archive_relic_weight}
 
   solstice_air_archive:
-    rolls: 1
-    items: ["health_potion", "mana_potion"]
-    gold_min: 150
-    gold_max: 250
-    entries: [{"type": "weapon", "key": "silver_sword", "weight": 1}, {"type": "item", "key": "chain_armor", "weight": 1}]
+    <<: *chamber_archive
+    entries:
+      - *archive_weapon
+      - {type: weapon, key: *vaelith_relic, weight: *archive_relic_weight}
 
   castle_armory:
     rolls: 1

@@ -43,7 +43,7 @@ func (b *statusGlyphBatch) flushWorld(dst *ebiten.Image) {
 // TestShaderConstantsMatchGo keeps its const block equal.
 const (
 	statusShapeDisc = iota
-	statusShapeBox
+	statusShapeCurse
 	statusShapeDiamond
 	statusShapeBubble
 	statusShapeShield
@@ -62,6 +62,7 @@ const (
 	statusShapeFearEye
 	statusShapeGroundRoot
 	statusShapeEnrageArrow
+	statusShapeStone
 )
 
 // flush2D draws in destination coordinates for party cards and cached badges.
@@ -134,13 +135,5 @@ func (b *statusGlyphBatch) quadIndices(base uint32) {
 func (b *statusGlyphBatch) circle(x, y, radius float64, col color.RGBA) {
 	if radius > 0 {
 		b.quad(x, y, radius, radius, 1, 0, statusShapeDisc, col)
-	}
-}
-
-func (b *statusGlyphBatch) line(x0, y0, x1, y1, width float64, col color.RGBA) {
-	dx, dy := x1-x0, y1-y0
-	length := math.Hypot(dx, dy)
-	if length > 0 && width > 0 {
-		b.quad((x0+x1)/2, (y0+y1)/2, length/2, width/2, dx/length, dy/length, statusShapeBox, col)
 	}
 }

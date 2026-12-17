@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"sort"
+
+	"ugataima/internal/items"
 )
 
 func validateDirectCrateSource(where string, s CrateRollSource) error {
@@ -29,7 +31,7 @@ func validateDirectCrateSource(where string, s CrateRollSource) error {
 		if s.QuantityMin < 0 || s.QuantityMax < 0 || (s.QuantityMin > 0 || s.QuantityMax > 0) && s.QuantityMax < max(1, s.QuantityMin) {
 			return fmt.Errorf("%s: invalid quantity_min/quantity_max", where)
 		}
-		if s.QuantityMax > 1 && d.Type != "consumable" && d.Type != "trinket" {
+		if s.QuantityMax > 1 && !items.StackableCatalogType(d.Type) {
 			return fmt.Errorf("%s: quantities above one require stackable pocket goods", where)
 		}
 	}

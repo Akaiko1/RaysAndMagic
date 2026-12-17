@@ -240,8 +240,9 @@ inventory spell icons show the same clockwise shade as reusable devices.
   both need `aoe_radius_tiles`. A falling star lands with its damage; rock
   fragments are visual only.
 - `graphics.world_fx` selects a registered world effect. `cast_overlay` and
-  `cast_overlay_scale` select and size the cast flourish. Sword overlays require
-  an authored `cast_overlay_weapon`, validated against the model catalog.
+  `cast_overlay_scale` select and size the cast flourish. A flourish that plays
+  on the party cards takes its size from them and no scale. Sword overlays
+  require an authored `cast_overlay_weapon`, validated against the model catalog.
 - `graphics.target_flights` supplies visual-only flights for instant effects:
   `projectile`, `palette`, `size_scale`, optional `projectile_fx`,
   `return_to_party` and `duration_seconds`. Never apply a second damage event

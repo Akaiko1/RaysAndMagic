@@ -12,11 +12,15 @@ func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 	k := int(info.x + .5)
 	uv := magicPoint(dst, src, info.x)
 	if k == fxLashStrip {
-		hot := soft(7. * uv.y)
-		veil := soft(2.34 * uv.y)
-		wave := soft(13. * (uv.y - .245*sin(8.7*uv.x-6.*Time)))
-		g := (1. - smoothstep(.73, 1., uv.x)) * smoothstep(0., .03, uv.x)
-		return vec4(tint.rgb*(1.65*veil+.52*wave)+milk()*(.93*hot+.31*wave), sat(veil+.78*hot)) * g * tint.a
+		// A braided violet core with a narrow filament along the lit edge.
+		weave:=sin(101*uv.x+3*uv.y+Time*14)
+		body:=1-smoothstep(.42,.59,abs(uv.y))
+		thread:=soft(8*(uv.y+.17+.16*weave))
+		pulse:=soft(8*(uv.x-fract(1.0-Time*3.1)))
+		glow:=soft(2.4*uv.y)
+		g:=1-smoothstep(.75,1.,uv.x)
+		rgb:=tint.rgb*(body*(.52+.19*weave)+glow*.49)+milk()*(thread*.83+pulse*glow*.73)
+		return vec4(rgb,sat(body+glow*.63))*g*tint.a
 	}
 	if k == fxIceFace {
 		f := vec3(uv, 1.-uv.x-uv.y)
@@ -243,7 +247,7 @@ func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 		// Branching arc, mirrored negative-space leaders
 		var q float = xx
 		var seg float = seed + floor(Time*17.)*9.
-		var d float = abs(p.y - (noise(vec2(q*8., seg))*.85+noise(vec2(q*24., seg+14.))*.36-.61+.08*sin(q*160.+seg))*sin(q*3.14159)*.94)
+		var d float = abs(p.y - (noise(vec2(q*8., seg))*.85+noise(vec2(q*24., seg+14.))*.36-.61+.08*sin(q*160.+seg))*bell(q)*.94)
 		var hot float = stripe(d, .039+w*.83)
 		o = light(c, hot*.81+soft(7.*d)+.39*soft(2.6*d), .78*hot+.3*soft(d*9.))
 		o.rgb += milk() * 1.16 * hot

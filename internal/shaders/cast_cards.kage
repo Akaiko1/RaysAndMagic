@@ -1,0 +1,63 @@
+//kage:unit pixels
+package main
+
+//include cast_frame.kageinc
+//include cast_portrait.kageinc
+//include cast_healing.kageinc
+
+func castMaterial(p vec2,t,fade float) vec4 {
+	if Style==castStyleSharedLife {return sharedLifeHeart(p,t,fade)}
+	if Style==castStyleRegeneration {return fernCast(p,t,fade)}
+	if Style==castStyleFirstAid || Style==castStyleHeal || Style==castStyleMassHeal {return healingCast(p,t,fade)}
+	if Style==castStyleFate || Style==castStylePurify || Style==castStyleAwaken || Style==castStyleRaiseDead || Style==castStyleResurrect {
+		return portraitCast(p,t,fade)
+	}
+	return vec4(0)
+}
+
+// A fern unrolls its terminal crozier; the established stem stays rooted.
+func fernPoint(u, opening float) vec2 {
+	base:=vec2(-.10+.13*u,.42-.76*u)
+	tip:=smoothstep(.61,.99,u)
+	a:=tip*5.8*(1-opening)
+	return base+vec2(sin(a),1-cos(a))*.11*tip
+}
+
+func fernCast(p vec2,t,fade float) vec4 {
+	opening:=smoothstep(.02,.70,t)
+	// The stalk is straight up to the crozier, which curls in short joints.
+	joint:=fernPoint(17.0/28,opening)
+	stem:=segmentDistance(p,fernPoint(0,opening),joint)
+	for i:=17;i<28;i++ {
+		next:=fernPoint((float(i)+1)/28,opening)
+		stem=min(stem,segmentDistance(p,joint,next))
+		joint=next
+	}
+	body:=(1-smoothstep(.005,.011,stem))*.85
+	light:=exp(-stem*115)*.22
+	// Opposed tapered pinnae, with small lobes along each leaf edge. Broad
+	// dark-green leaf tissue carries the form; veins remain subordinate.
+	for i:=0;i<12;i++ {
+		u:=.12+float(i)*.065
+		anchor:=fernPoint(u,opening)
+		open:=smoothstep(u*.55,u*.55+.26,t)
+		q:=p-anchor
+		q.x=abs(q.x)
+		lengthLeaf:=(.19*(1-u)+.025)*open+.001
+		along:=q.x/lengthLeaf
+		if along>=1 {continue}
+		mid:=-.45*q.x-.10*q.x*q.x/lengthLeaf
+		widthLeaf:=.032*bell(along)*(.78+.22*cos(along*34))
+		leaf:=(1-smoothstep(widthLeaf,widthLeaf+.004,abs(q.y-mid)))*open
+		vein:=exp(-abs(q.y-mid)*620)*leaf
+		body=max(body,leaf*(.63+.27*smoothstep(-.01,.01,q.y-mid)))
+		light+=vein*.16
+	}
+	ink:=mix(vec3(.018,.30,.12),vec3(.38,.91,.34),clamp(body*.6+light,0,1))
+	// Slow drift, stable identities, and an envelope separate motes from noise.
+	q:=p*vec2(45,26)+vec2(0,t*2)
+	seed:=cellHash(floor(q))
+	mote:=exp(-length(fract(q)-vec2(seed,.5))*26)*step(.88,seed)
+	mote*=smoothstep(.16,.32,abs(p.x))*(1-smoothstep(.38,.52,abs(p.y)))
+	return spellLight(ink,light,body+light*.65+mote*.7,fade)
+}

@@ -48,9 +48,13 @@ var contactSeconds = map[int]float64{
 	spellSwarm:      1.03,
 	contactDissolve: 1.58,
 	contactInferno:  1.71,
+	spellLash:       lashContactSeconds,
 }
 
-const contactDefaultSeconds = 1.22
+const (
+	contactDefaultSeconds = 1.22
+	lashContactSeconds    = .44 // one crack of the whip
+)
 
 // spawnContact files a contact of this kind on the hit-effect clock, with a
 // light for that many particles (0 for none) and the spell's blast radius.
@@ -282,11 +286,11 @@ func (b *magicBatch) contact(e *SpellHitEffect, x, y, bottom, s float64) {
 		b.haze(0, 0, 44, 0xb338ff, a)
 		b.spark(0, 0, 36, magicWhite, a*(1-.68*q), .16)
 	case spellLash:
-		t := fxSaturate(u / .88)
-		sn, cs := math.Sincos(-.21 - .88*spellStep(.15, .69, t))
+		t := fxSaturate(u / lashContactSeconds)
+		sn, cs := math.Sincos(-.63 + .32*spellStep(.2, .89, t))
 		b.lash(func(along, _, down float64) (float64, float64, float64) {
 			return 92 * (cs*along - sn*down), 92 * (sn*along + cs*down), 92
-		}, spellFade(u/.88, .28), t, true)
+		}, spellStep(1, .38, t), t, true)
 	case spellDisintegrate:
 		b.disk(fxSeal, 0, 0, 84*(1-g)+34, magicPlum, h*.82, g, 3)
 		for j := 0.; j < 18; j++ {

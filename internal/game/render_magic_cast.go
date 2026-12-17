@@ -9,8 +9,7 @@ import (
 )
 
 // Cast overlays use the buff clock, including its pause and autocast queue.
-func (r *Renderer) drawCombatOverlay(dst *ebiten.Image, a buffFxAnim) bool {
-
+func (r *Renderer) drawCombatOverlay(dst *ebiten.Image, a buffFxAnim) {
 	left, top, w, height := r.castOverlayViewport(a)
 	x := left + w*.5
 	clock := a.releaseClock(r.game)
@@ -34,7 +33,7 @@ func (r *Renderer) drawCombatOverlay(dst *ebiten.Image, a buffFxAnim) bool {
 		}
 	case "alien_contact":
 		b.local(x+13*height/768, top+423*height/768, height/1536)
-		g := fxSaturate(age / 1.17)
+		g, _ := a.objectPhase()
 		h := spellFade(g, .29)
 		b.disk(fxVoid, 0, 0, 298*spellStep(0, .38, age), 0x7912c9, spellFade(g, .41)*.64, g, 1)
 		for j := 0.; j < 3; j++ {
@@ -90,10 +89,7 @@ func (r *Renderer) drawCombatOverlay(dst *ebiten.Image, a buffFxAnim) bool {
 		b.disk(fxEclipse, 0, 174, 206*spellStep(0, .66, clock), 0x803cff, v, clock, 0)
 	case "mind_wave", "fear_wave":
 		// Only the front on the ground (castWave).
-	default:
-		return false
 	}
-	return true
 }
 
 // drawCastWave lays the front on the floor itself, so walls cut it at their

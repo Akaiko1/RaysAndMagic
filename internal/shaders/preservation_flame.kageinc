@@ -12,14 +12,13 @@ func flameWisp(q vec2, size, life float) float {
 		r = w * sqrt(max(0.0, 1.0-(u/0.30)*(u/0.30)))
 	}
 	body := 1.0 - smoothstep(r*0.35, r+0.0001, abs(x))
-	return body * step(u, 1.0) * pow(1.0-life, 1.2) * smoothstep(0.0, 0.12, life)
+	return body * step(0.0001, r) * pow(1.0-life, 1.2) * smoothstep(0.0, 0.12, life)
 }
 
 // preservationFlame is the ghost light the wings embrace, in the place and at
 // the size of the old candle (screen .51-.75 of the viewport height): a heavy
 // round body, a thin tip that burns actively, and sparks that tear off it.
 func preservationFlame(p vec2,t,fade float) vec4 {
-	if abs(p.x)>.13 || p.y < -.16 || p.y > .32 {return vec4(0)}
 	grow:=.45+.55*smoothstep(.02,.28,t)
 	R:=.066*grow
 	baseY:=.218
@@ -37,7 +36,7 @@ func preservationFlame(p vec2,t,fade float) vec4 {
 		r=R*pow(max(0,1-h),1.3)*(1+.30*(n.g-.5)*h)
 	}
 	d:=abs(x)/max(r,.0004)
-	body:=(1-smoothstep(.62,1.04,d))*step(h,1.05)
+	body:=(1-smoothstep(.62,1.04,d))*step(.0004,r)
 	// Tongues of light flow up through the translucent body.
 	tongue:=veilNoise(vec2(x*6.5,p.y*3.6-t*4.2)).g
 	core:=exp(-length(vec2(x/(R*.55),(dy+R*.25)/(R*.9)))*1.6)*(1-smoothstep(.55,1,h))

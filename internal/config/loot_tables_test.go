@@ -3,8 +3,47 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestWeightedLootPacksAndCatalog(t *testing.T) {
+	prevItems, prevWeapons, prevLoot := GlobalItems, GlobalWeapons, GlobalLoots
+	t.Cleanup(func() { GlobalItems, GlobalWeapons, GlobalLoots = prevItems, prevWeapons, prevLoot })
+	GlobalItems = &ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{
+		"drink": {Type: "consumable"}, "belt": {Type: "accessory"},
+	}}
+	GlobalWeapons = &WeaponSystemConfig{Weapons: map[string]*WeaponDefinitionConfig{
+		"axe": {Rarity: "uncommon"}, "kit": {Rarity: "rare", NoLoot: true},
+	}}
+	path := filepath.Join(t.TempDir(), "loot.yaml")
+	for _, tc := range []struct {
+		entry, pack string
+		valid       bool
+	}{
+		{"rarity: uncommon", "items: [drink], quantities: [2, 9]", true},
+		{"key: axe", "items: [drink], quantities: [2]", true},
+		{"rarity: ' '", "items: [drink], quantities: [2]", false},
+		{"key: axe, rarity: ' '", "items: [drink], quantities: [2]", false},
+		{"rarity: rare", "items: [drink], quantities: [2]", false},
+		{"rarity: uncommon, key: axe", "items: [drink], quantities: [2]", false},
+		{"key: axe", "items: [belt], quantities: [2]", false},
+		{"key: axe", "items: [drink], quantities: [2, 0]", false},
+		{"key: axe", "items: [], quantities: [2]", false},
+		{"key: axe", "items: [drink], quantities: []", false},
+	} {
+		body := "loot_tables:\n  cache:\n    rolls: 1\n    entries: [{type: weapon, weight: 1, " + tc.entry +
+			"}]\n    packs: {rolls: 2, " + tc.pack + "}\n"
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadLootTables(path); (err == nil) != tc.valid {
+			t.Fatalf("unexpected validation for %+v: %v", tc, err)
+		} else if err != nil && !strings.Contains(err.Error(), path) {
+			t.Fatalf("the error does not name the file: %v", err)
+		}
+	}
+}
 
 // LoadLootTables must validate BEFORE publishing to the process global, so a
 // malformed file can't leave GlobalLoots pointing at invalid data (stale-global
