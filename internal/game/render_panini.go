@@ -3,7 +3,6 @@ package game
 import (
 	"image"
 	"math"
-	"sort"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -18,11 +17,18 @@ var zeroWorldPanini [4]float32
 // every world draw allocated twice per call; these are boxed once.
 var zeroWorldPaniniUniform any = zeroWorldPanini[:]
 
+// The scale used by ordinary surfaces is interpolated between knots.
+// Keep it distinct from the analytic scale used by column materials.
+type paniniSample struct {
+	x, scale float64
+}
+
 type paniniRasterizer struct {
-	target     *ebiten.Image
-	projection paniniProjection
-	bounds     image.Rectangle
-	knots      []float64
+	surfaceSamples []paniniSample
+	target         *ebiten.Image
+	projection     paniniProjection
+	bounds         image.Rectangle
+	knots          []float64
 	// Per strip between two knots: the reciprocal of the Panini scale at its
 	// left knot and that reciprocal's slope across the strip. Per pixel
 	// column: the strip its left edge lies in. See columnMagnification.
@@ -118,8 +124,13 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 		p.columnStrip = append(p.columnStrip, int32(k))
 	}
 	p.projectionScales = p.projectionScales[:0]
+	p.surfaceSamples = p.surfaceSamples[:0]
 	for i := 0; i <= 2*p.bounds.Dx(); i++ {
-		p.projectionScales = append(p.projectionScales, projection.columnMagnification(float64(p.bounds.Min.X)+float64(i)*.5))
+		x := float64(p.bounds.Min.X) + float64(i)*.5
+		p.projectionScales = append(p.projectionScales, projection.columnMagnification(x))
+		scale := p.stripScale(x)
+		px, _ := p.presentAt(x, 0, scale)
+		p.surfaceSamples = append(p.surfaceSamples, paniniSample{px, scale})
 	}
 }
 
@@ -259,12 +270,14 @@ func appendProjectedTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebi
 	minBoundX, maxBoundX := float32(p.bounds.Min.X), float32(p.bounds.Max.X)
 	minBoundY, maxBoundY := float32(p.bounds.Min.Y), float32(p.bounds.Max.Y)
 	for i := 0; i+2 < len(is); i += 3 {
-		if columnMaterial && i+5 < len(is) {
-			q := is[i]
-			if is[i+1] == q+1 && is[i+2] == q+2 && is[i+3] == q+1 && is[i+4] == q+3 && is[i+5] == q+2 &&
-				p.appendColumnQuad(&vs[q], &vs[q+1], &vs[q+2], &vs[q+3]) {
-				i += 3
-				continue
+		if i+5 < len(is) {
+			q := int(is[i])
+			if int(is[i+1]) == q+1 && int(is[i+2]) == q+2 && is[i+3] == is[i+1] && int(is[i+4]) == q+3 && is[i+5] == is[i+2] {
+				a, b, c, d := &vs[q], &vs[q+1], &vs[q+2], &vs[q+3]
+				if columnMaterial && p.appendColumnQuad(a, b, c, d) || !columnMaterial && p.appendWallColumn(a, b, c, d) {
+					i += 3
+					continue
+				}
 			}
 		}
 		tri := [3]ebiten.Vertex{vs[is[i]], vs[is[i+1]], vs[is[i+2]]}
@@ -285,10 +298,7 @@ func appendProjectedTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebi
 		if hi <= lo {
 			continue
 		}
-		start := sort.SearchFloat64s(p.knots, lo)
-		if start > 0 && p.knots[start] > lo {
-			start--
-		}
+		start := p.stripAt(lo)
 		insideY := min(tri[0].DstY, tri[1].DstY, tri[2].DstY) >= minBoundY && max(tri[0].DstY, tri[1].DstY, tri[2].DstY) <= maxBoundY
 		if hi <= p.knots[start+1] && minX >= minBoundX && maxX <= maxBoundX && insideY {
 			p.appendSurfaceTriangle(&tri[0], &tri[1], &tri[2], 0, analyticColumn)
@@ -454,7 +464,11 @@ func (p *paniniRasterizer) surfaceEdgeError(a, b *ebiten.Vertex, ax, ay, bx, by 
 		return 0
 	}
 	x, y := p.presentedPoint((float64(a.DstX)+float64(b.DstX))*.5, (float64(a.DstY)+float64(b.DstY))*.5)
-	return max(math.Abs(x-(float64(ax)+float64(bx))*.5), math.Abs(y-(float64(ay)+float64(by))*.5))
+	return max(midpointError(x, ax, bx), midpointError(y, ay, by))
+}
+
+func midpointError(mid float64, a, b float32) float64 {
+	return math.Abs(mid - (float64(a)+float64(b))*.5)
 }
 
 // Split an edge while the projection of its midpoint misses the midpoint of
@@ -499,11 +513,14 @@ func (p *paniniRasterizer) surfaceSplitEdge(raw *[3]*ebiten.Vertex, px, py *[3]f
 			error, worst = e, i
 		}
 	}
-	limit := surfaceSplitError
+	return worst, error > p.splitLimit()
+}
+
+func (p *paniniRasterizer) splitLimit() float64 {
 	if p.attributeDrift > 0 {
-		limit = p.attributeDrift
+		return p.attributeDrift
 	}
-	return worst, error > limit
+	return surfaceSplitError
 }
 
 // splitSurfaceTriangle halves the triangle's edge from corner worst and
@@ -547,6 +564,39 @@ func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, analyticColumn
 	}
 }
 
+// appendWallColumn handles two ordinary triangles spanning one pixel.
+// A rectangular column inside one strip has only three nonvertical
+// edges. Check the same midpoint tolerance as surfaceSplitEdge before
+// emitting both triangles in their original order.
+func (p *paniniRasterizer) appendWallColumn(a, b, c, d *ebiten.Vertex) bool {
+	x, y, z := a.DstX, a.DstY, c.DstY
+	if b.DstX-x != 1 || c.DstX != x || d.DstX != b.DstX || b.DstY != y || d.DstY != z || y == z ||
+		x < float32(p.bounds.Min.X) || b.DstX > float32(p.bounds.Max.X) || min(y, z) < float32(p.bounds.Min.Y) || max(y, z) > float32(p.bounds.Max.Y) {
+		return false
+	}
+	col := int(x) - p.bounds.Min.X
+	if float32(int(x)) != x || float64(b.DstX) > p.knots[p.columnStrip[col]+1] {
+		return false
+	}
+	l, mid, r := p.surfaceSamples[2*col], p.surfaceSamples[2*col+1], p.surfaceSamples[2*col+2]
+	v0, v1, v2, v3 := *a, *b, *c, *d
+	v0.DstX, v1.DstX = float32(l.x), float32(r.x)
+	v2.DstX, v3.DstX = v0.DstX, v1.DstX
+	row := p.projection.row
+	v0.DstY, v1.DstY = float32(row(float64(y), l.scale)), float32(row(float64(y), r.scale))
+	v2.DstY, v3.DstY = float32(row(float64(z), l.scale)), float32(row(float64(z), r.scale))
+	if max(midpointError(mid.x, v0.DstX, v1.DstX),
+		midpointError(row(float64(y), mid.scale), v0.DstY, v1.DstY),
+		midpointError(row(float64(z), mid.scale), v2.DstY, v3.DstY),
+		midpointError(row((float64(y)+float64(z))*.5, mid.scale), v1.DstY, v2.DstY)) > p.splitLimit() {
+		return false
+	}
+	base := uint32(len(p.vertices))
+	p.vertices = append(p.vertices, v0, v1, v2, v1, v3, v2)
+	p.indices = append(p.indices, base, base+1, base+2, base+3, base+4, base+5)
+	return true
+}
+
 // appendColumnQuad cuts one column-material quad (top-left, top-right,
 // bottom-left, bottom-right; vertical side edges, attributes constant along
 // each) at the shared X knots: two vertices per cut, two triangles per strip.
@@ -586,7 +636,7 @@ func (p *paniniRasterizer) appendColumnQuad(tl, tr, bl, br *ebiten.Vertex) bool 
 	}
 	base := uint32(len(p.vertices))
 	cut(lo)
-	for k := sort.SearchFloat64s(p.knots, float64(lo)); k < len(p.knots) && float32(p.knots[k]) < hi; k++ {
+	for k := p.stripAt(float64(lo)) + 1; k < len(p.knots) && float32(p.knots[k]) < hi; k++ {
 		if float32(p.knots[k]) <= lo {
 			continue
 		}
@@ -646,10 +696,21 @@ func (p *paniniRasterizer) columnMagnification(x float64) float64 {
 	if n := len(p.knots); n < 2 || !(x >= p.knots[0] && x <= p.knots[n-1]) {
 		return p.projection.columnMagnification(x)
 	}
-	k := int(p.columnStrip[int(x)-p.bounds.Min.X])
+	return p.stripScale(x)
+}
+
+// stripAt finds the strip containing an in-bounds X, including the
+// right edge. A narrow strip can share its pixel with other strips.
+func (p *paniniRasterizer) stripAt(x float64) int {
+	k := int(p.columnStrip[int(x-float64(p.bounds.Min.X))])
 	for k+1 < len(p.knotInverse) && x >= p.knots[k+1] {
 		k++
 	}
+	return k
+}
+
+func (p *paniniRasterizer) stripScale(x float64) float64 {
+	k := p.stripAt(x)
 	return 1 / (p.knotInverse[k] + (x-p.knots[k])*p.knotSlope[k])
 }
 

@@ -1254,6 +1254,7 @@ func (r *Renderer) resetMapRenderResourceResidency() {
 	// Inventory the old world before dropping its manifests. GPU commits remain
 	// private until publication and are cancelled separately on this owner.
 	r.refreshRenderResourceRegistry()
+	r.worldMesh.projectedProps = nil
 	r.mapRenderGeneration++
 	if task := r.mapRenderResourcePrewarmActive; task != nil {
 		r.cancelMapRenderPrewarmTask(task)
@@ -1880,12 +1881,9 @@ func mapRenderSourceRequests(plan mapRenderPrewarmPlan) []graphics.SpriteResourc
 			return
 		}
 		addSprite(resource.spriteName)
-		for _, animationType := range []string{"walking_r", "walking_l", "attacking_r", "attacking_l", "dying_r", "dying_l"} {
-			requests[graphics.SpriteResourceRequest{Name: resource.spriteName, AnimationType: animationType}] = struct{}{}
-		}
-		for _, kind := range monsterSpecialAnimations(resource.key) {
-			for _, direction := range []string{"_r", "_l"} {
-				requests[graphics.SpriteResourceRequest{Name: resource.spriteName, AnimationType: kind + direction}] = struct{}{}
+		for _, kind := range monsterAnimationKinds(resource.key) {
+			for _, facing := range monsterFacings {
+				requests[graphics.SpriteResourceRequest{Name: resource.spriteName, AnimationType: kind + facing}] = struct{}{}
 			}
 		}
 	}
@@ -2232,36 +2230,16 @@ func (p *mapRenderPrewarmer) monsterVisualFrames(resource mapMonsterPrewarmResou
 		visualFrames = append(visualFrames, frames...)
 		return true
 	}
-	hasWalk := false
-	if p.renderer.game.config.Graphics.Standee.Enabled {
-		walk := p.animationFrames(resource.spriteName, "walking_r")
-		if len(walk) == 0 {
-			walk = p.animationFrames(resource.spriteName, "walking_l")
+	// A standee mirrors one facing; flat sprites draw both.
+	hasWalk, standee := false, p.renderer.game.config.Graphics.Standee.Enabled
+	for _, kind := range monsterAnimationKinds(resource.key) {
+		right := p.animationFrames(resource.spriteName, kind+monsterFacings[0])
+		added := appendFrames(right)
+		if !standee || len(right) == 0 {
+			added = appendFrames(p.animationFrames(resource.spriteName, kind+monsterFacings[1])) || added
 		}
-		hasWalk = appendFrames(walk)
-		attack := p.animationFrames(resource.spriteName, "attacking_r")
-		if len(attack) == 0 {
-			attack = p.animationFrames(resource.spriteName, "attacking_l")
-		}
-		appendFrames(attack)
-		death := p.animationFrames(resource.spriteName, "dying_r")
-		if len(death) == 0 {
-			death = p.animationFrames(resource.spriteName, "dying_l")
-		}
-		appendFrames(death)
-	} else {
-		hasWalk = appendFrames(p.animationFrames(resource.spriteName, "walking_r"))
-		hasWalk = appendFrames(p.animationFrames(resource.spriteName, "walking_l")) || hasWalk
-		appendFrames(p.animationFrames(resource.spriteName, "attacking_r"))
-		appendFrames(p.animationFrames(resource.spriteName, "attacking_l"))
-		appendFrames(p.animationFrames(resource.spriteName, "dying_r"))
-		appendFrames(p.animationFrames(resource.spriteName, "dying_l"))
-	}
-	for _, kind := range monsterSpecialAnimations(resource.key) {
-		right := p.animationFrames(resource.spriteName, kind+"_r")
-		appendFrames(right)
-		if !p.renderer.game.config.Graphics.Standee.Enabled || len(right) == 0 {
-			appendFrames(p.animationFrames(resource.spriteName, kind+"_l"))
+		if kind == monsterWalkKind {
+			hasWalk = added
 		}
 	}
 	if !hasWalk {

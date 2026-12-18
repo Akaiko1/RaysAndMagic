@@ -56,12 +56,15 @@ type worldMeshRenderer struct {
 	pixels   []byte
 	faces    []worldMeshFace
 	order    []int
-	nextFace int
-	vertices []ebiten.Vertex
-	indices  []uint16
-	warmed   bool
-	models   map[string]trapCachedModel
-	builder  worldModelBuilder
+	// The order is reusable exactly while the sequence of sort keys is unchanged.
+	sortedDepths   []float64
+	projectedProps []projectedProp
+	nextFace       int
+	vertices       []ebiten.Vertex
+	indices        []uint16
+	warmed         bool
+	models         map[string]trapCachedModel
+	builder        worldModelBuilder
 	// props holds each prop model's face range this frame; hover is the
 	// hovered one's (hoverProp). Each rim column paints where the face giving
 	// it its depth paints: painted is the painter depth of the last of the
@@ -439,8 +442,22 @@ func (r *Renderer) collectWorldModels() {
 // indices instead of thousands of full scene sprite records; equal-depth
 // faces retain their authored order deterministically.
 func (m *worldMeshRenderer) sortFaces() {
+	if len(m.sortedDepths) == len(m.faces) && len(m.order) == len(m.faces) {
+		same := true
+		for i, depth := range m.sortedDepths {
+			if depth != m.faces[i].depth {
+				same = false
+				break
+			}
+		}
+		if same {
+			return
+		}
+	}
+	m.sortedDepths = m.sortedDepths[:0]
 	m.order = m.order[:0]
 	for i := range m.faces {
+		m.sortedDepths = append(m.sortedDepths, m.faces[i].depth)
 		m.order = append(m.order, i)
 	}
 	slices.SortFunc(m.order, func(a, b int) int {
@@ -971,7 +988,23 @@ type trapCachedModel struct {
 	triangles []worldModelTriangle
 }
 
+// Constant for a model during a draw. The builder is reset at each placement.
+type modelProjection struct {
+	eye            worldModelPoint
+	horizon, focal float64
+	width, height  float32
+}
+
+func (b *worldModelBuilder) projection() modelProjection {
+	if b.view.focal == 0 {
+		g := b.r.game
+		b.view = modelProjection{g.modelEye(b.x, b.y), g.viewHorizon(), g.viewFocal(), float32(g.worldWidth()), float32(g.worldHeight())}
+	}
+	return b.view
+}
+
 type worldModelBuilder struct {
+	view                          modelProjection
 	triangles                     []worldModelTriangle
 	origin, axisX, axisY          [2]float64
 	r                             *Renderer
@@ -1020,7 +1053,8 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	nx, ny, nz := face.normal.x, face.normal.y, face.normal.z
 	mx, my, mz := face.center.x, face.center.y, face.center.z
-	eye := b.r.game.modelEye(b.x, b.y)
+	view := b.projection()
+	eye := view.eye
 	ex, ey, ez := eye.x-mx, eye.y-my, eye.z-mz
 	facing := nx*ex + ny*ey + nz*ez
 	if facing < 0 && !worldTwoSided(face.material) {
@@ -1033,67 +1067,66 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	shade += (1 - shade) * b.fill
 	eyeLength := math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
 	spec := math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
-	var source [4]worldClipPoint
+	// Shade and material are constant across a face, including any vertices
+	// introduced by clipping. Volume height is perspective-correct per vertex.
+	vertex := weaponMaterialVertex(0, 0, 0, 0, face.rgb, face.alpha*b.alpha)
+	vertex.Custom0, vertex.Custom1, vertex.Custom3 = float32(shade), float32(spec), float32(face.material)+.25
+	if worldLoreFront(face.material) {
+		vertex.Custom0, vertex.Custom1 = float32(b.progress), float32(b.front)
+	}
+	if face.material == worldPaper || worldLampCore(face.material) {
+		vertex.Custom0 = float32(math.Max(0, facing/eyeLength))
+		if face.material != worldPaper {
+			vertex.Custom1 = float32(b.fireSeed)
+		}
+	}
+	volume := worldVolume(face.material)
+	if volume {
+		vertex.Custom1 = float32(face.alpha)
+		vertex.Custom3 = float32(face.material) + .125 + float32(b.fireSeed)*.75
+		vertex.ColorR, vertex.ColorG, vertex.ColorB, vertex.ColorA = float32(eye.x), float32(eye.y), float32(eye.z-b.fireBase), float32(b.fireScale)
+	}
+	var source [3]worldClipPoint
 	for i, p := range face.points {
 		xx := b.origin[0] + p.x*b.axisX[0] + p.y*b.axisY[0]
 		zz := b.origin[1] + p.x*b.axisX[1] + p.y*b.axisY[1]
 		source[i] = worldClipPoint{xx, zz, p.z * b.ts, face.uv[i][0], face.uv[i][1]}
 	}
-	// Clip triangles that cross the camera plane, retaining their full tile pose.
+	// Only faces crossing the camera plane need a second polygon.
+	const near = 1
+	points := source[:]
 	var clipped [4]worldClipPoint
-	n := 0
-	for i := 0; i < 3; i++ {
-		p, q := source[i], source[(i+1)%3]
-		inside, next := p.z >= 1, q.z >= 1
-		if inside {
-			clipped[n] = p
-			n++
-		}
-		if inside != next {
-			t := (1 - p.z) / (q.z - p.z)
-			clipped[n] = worldClipPoint{p.x + (q.x-p.x)*t, 1, p.height + (q.height-p.height)*t, p.u + (q.u-p.u)*t, p.v + (q.v-p.v)*t}
-			n++
+	if min(source[0].z, source[1].z, source[2].z) < near {
+		points = clipped[:0]
+		for i, p := range source {
+			q := source[(i+1)%len(source)]
+			if p.z >= near {
+				points = append(points, p)
+			}
+			if (p.z >= near) != (q.z >= near) {
+				t := (near - p.z) / (q.z - p.z)
+				points = append(points, worldClipPoint{p.x + (q.x-p.x)*t, near, p.height + (q.height-p.height)*t, p.u + (q.u-p.u)*t, p.v + (q.v-p.v)*t})
+			}
 		}
 	}
-	w, h := float64(b.r.game.worldWidth()), b.r.game.viewFocal()
-	for k := 1; k+1 < n; k++ {
+	for k := 1; k+1 < len(points); k++ {
 		f := worldMeshFace{}
-		for j, p := range [3]worldClipPoint{clipped[0], clipped[k], clipped[k+1]} {
+		for j, p := range [3]worldClipPoint{points[0], points[k], points[k+1]} {
 			q := 1 / p.z
-			sx, sy := w*.5*(1+p.x*q), b.r.game.viewHorizon()+h*(eyeHeightTiles*b.ts-p.height)*q
-			// Pixel-unit shaders add the source atlas origin. Keep coordinates
-			// large enough to retain precision before the shader subtracts it.
-			vertex := weaponMaterialVertex(sx, sy, p.u*q*1024, p.v*q*1024, face.rgb, face.alpha*b.alpha)
-			vertex.Custom0, vertex.Custom1, vertex.Custom2, vertex.Custom3 = float32(shade), float32(spec), float32(q), float32(face.material)+.25
-			if worldLoreFront(face.material) {
-				vertex.Custom0 = float32(b.progress)
-			}
-			if worldLoreFront(face.material) {
-				vertex.Custom1 = float32(b.front)
-			}
-			if face.material == worldPaper || worldLampCore(face.material) {
-				vertex.Custom0 = float32(math.Max(0, facing/eyeLength)) // incidence on the light's shell
-				if face.material != worldPaper {
-					vertex.Custom1 = float32(b.fireSeed)
-				}
-			}
-			if worldVolume(face.material) {
+			vertex.DstX = float32(float64(view.width) * .5 * (1 + p.x*q))
+			vertex.DstY = float32(view.horizon + view.focal*(eyeHeightTiles*b.ts-p.height)*q)
+			// Keep the existing pixel-unit atlas precision.
+			vertex.SrcX, vertex.SrcY = float32(p.u*q*1024), float32(p.v*q*1024)
+			vertex.Custom2 = float32(q)
+			if volume {
 				vertex.Custom0 = float32((p.height/b.ts - b.fireBase) * q)
-				vertex.Custom1 = float32(face.alpha)
-				vertex.Custom3 = float32(face.material) + .125 + float32(b.fireSeed)*.75
-				vertex.ColorR = float32(eye.x)
-				vertex.ColorG = float32(eye.y)
-				vertex.ColorB = float32(eye.z - b.fireBase)
-				vertex.ColorA = float32(b.fireScale)
 			}
 			f.vertices[j] = vertex
 			f.depth += p.z / 3
 		}
-		v := f.vertices
-		if math.Max(float64(v[0].DstX), math.Max(float64(v[1].DstX), float64(v[2].DstX))) < 0 || math.Min(float64(v[0].DstX), math.Min(float64(v[1].DstX), float64(v[2].DstX))) > w {
-			continue
-		}
-		if math.Max(float64(v[0].DstY), math.Max(float64(v[1].DstY), float64(v[2].DstY))) < 0 || math.Min(float64(v[0].DstY), math.Min(float64(v[1].DstY), float64(v[2].DstY))) > float64(b.r.game.worldHeight()) {
+		v := &f.vertices
+		if max(v[0].DstX, v[1].DstX, v[2].DstX) < 0 || min(v[0].DstX, v[1].DstX, v[2].DstX) > view.width ||
+			max(v[0].DstY, v[1].DstY, v[2].DstY) < 0 || min(v[0].DstY, v[1].DstY, v[2].DstY) > view.height {
 			continue
 		}
 		// Paint the floor wash before any upright geometry, including

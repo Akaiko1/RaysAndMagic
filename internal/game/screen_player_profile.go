@@ -43,8 +43,8 @@ func (ui *UISystem) profileIcon(screen *ebiten.Image, key, label string, x, y, s
 	} else if strings.HasPrefix(key, "monster:") {
 		name := strings.TrimPrefix(key, "monster:")
 		// Fish use leap sheets instead of walking or standalone sprites.
-		for _, animType := range []string{"walking_r", "walking_l", "leaping_r", "leaping_l"} {
-			if anim := ui.game.sprites.GetAnimation(name, animType); anim != nil && len(anim.Frames) > 0 {
+		for _, kind := range []string{monsterWalkKind, monsterLeapKind} {
+			if anim, _ := facingStrip(ui.game.sprites, name, kind); anim != nil {
 				img = anim.Frames[0]
 				break
 			}

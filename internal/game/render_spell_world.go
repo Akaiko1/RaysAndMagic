@@ -126,6 +126,22 @@ func (g *MMGame) actorVisual(kind string, m *monster.Monster3D) spellWorldVisual
 	return spellWorldVisual{kind: kind, world: g.world, target: m, born: g.frameCount, originX: x, originY: y, anchor: visualAnchorFor(m)}
 }
 
+// followsBody: an actor visual follows its victim while the victim lives, then
+// stays at the spot its death was recorded at (DeathDrawn); without either it
+// holds the contact point.
+func (v spellWorldVisual) followsBody() bool {
+	return v.target != nil && (v.target.IsAlive() || v.target.DeathDrawn)
+}
+
+// bodyAnchor is the body an actor visual is drawn on: the victim's own while it
+// follows it, so it turns and fits with it, else the one captured at contact.
+func (v spellWorldVisual) bodyAnchor() monsterVisualAnchor {
+	if v.followsBody() {
+		return visualAnchorFor(v.target)
+	}
+	return v.anchor
+}
+
 func (g *MMGame) expireSpellWorldVisuals() {
 	dst := g.spellWorldVisuals[:0]
 	for _, v := range g.spellWorldVisuals {

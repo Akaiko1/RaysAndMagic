@@ -1622,6 +1622,10 @@ type RangedHeldConfig struct {
 	CooldownFraction   float64 `yaml:"cooldown_fraction"`
 }
 
+// ClassicHorizonRatio is the Classic view's horizon as a share of the world
+// frame's height; Wide places it by wide_horizon_ratio.
+const ClassicHorizonRatio = .5
+
 type ViewRenderConfig struct {
 	WideFocalRatio          float64 `yaml:"wide_focal_ratio"`
 	WideHorizonRatio        float64 `yaml:"wide_horizon_ratio"`
@@ -1629,6 +1633,8 @@ type ViewRenderConfig struct {
 	WideWeaponViewportRatio float64 `yaml:"wide_weapon_viewport_ratio"`
 	LiftFadeTiles           float64 `yaml:"lift_fade_tiles"`
 	LiftFullTiles           float64 `yaml:"lift_full_tiles"`
+	MonsterHeadroomRatio    float64 `yaml:"monster_headroom_ratio"`
+	MonsterHoverGapRatio    float64 `yaml:"monster_hover_gap_ratio"`
 	// TurnStepSeconds: how long the view and the monsters slide over one
 	// turn-based step; 0 keeps the instant jump.
 	TurnStepSeconds float64 `yaml:"turn_step_seconds"`
@@ -2686,6 +2692,12 @@ func LoadConfig(filename string) (*Config, error) {
 	}
 	if !(v.LiftFullTiles > v.LiftFadeTiles && v.LiftFullTiles <= 2) {
 		return nil, fmt.Errorf("graphics.view.lift_full_tiles must exceed lift_fade_tiles (%g) and be <= 2, got %g", v.LiftFadeTiles, v.LiftFullTiles)
+	}
+	if !(v.MonsterHeadroomRatio >= 0 && v.MonsterHeadroomRatio < min(ClassicHorizonRatio, v.WideHorizonRatio)) {
+		return nil, fmt.Errorf("graphics.view.monster_headroom_ratio must be nonnegative and above both horizons, got %g", v.MonsterHeadroomRatio)
+	}
+	if !(v.MonsterHoverGapRatio >= 0 && v.MonsterHoverGapRatio < 1-max(ClassicHorizonRatio, v.WideHorizonRatio)) {
+		return nil, fmt.Errorf("graphics.view.monster_hover_gap_ratio must be nonnegative and leave room below both horizons, got %g", v.MonsterHoverGapRatio)
 	}
 	for class, value := range config.Graphics.SizeClasses {
 		if class == "" || value <= 0 {

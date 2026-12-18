@@ -16,6 +16,11 @@ const (
 
 const standeeVolumeHalfStride = 32
 
+// render_standee.go's shell shades, which TestShaderConstantsMatchGo keeps
+// equal: the core darkens toward the far sticker.
+const standeeCoreShade = 0.92
+const standeeCoreShadeFar = 0.75
+
 // The standee volume shader composites the exact shell stack in one
 // fragment invocation. It receives all per-slab data through vertices so
 // successive trees with the same texture remain batchable:
@@ -90,15 +95,16 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	}
 
 	for i := 0; i < 16; i++ {
-		if float(i) < shellCount && acc.a < 0.999 {
-			f := (shellCount - float(i)) / (shellCount + 1.0)
-			depth := mix(farDepth, nearDepth, f)
-			u := mix(farU, nearU, f)
-			if depth < wallDepth || dstY < wallTop {
-				if p, ok := sourcePosition(dstY, depth, u, half, projection.x, projection.y); ok {
-					shade := 0.75 + (0.92-0.75)*f
-					acc = overPremul(acc, tinted(sampleLinear3(p), color.r, shade))
-				}
+		if float(i) >= shellCount || acc.a >= 0.999 {
+			break
+		}
+		f := (shellCount - float(i)) / (shellCount + 1.0)
+		depth := mix(farDepth, nearDepth, f)
+		u := mix(farU, nearU, f)
+		if depth < wallDepth || dstY < wallTop {
+			if p, ok := sourcePosition(dstY, depth, u, half, projection.x, projection.y); ok {
+				shade := standeeCoreShadeFar + (standeeCoreShade-standeeCoreShadeFar)*f
+				acc = overPremul(acc, tinted(sampleLinear3(p), color.r, shade))
 			}
 		}
 	}
@@ -108,7 +114,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	if farDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, farDepth, farU, half, projection.x, projection.y); ok {
-			acc = overPremul(acc, tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 0.75))
+			acc = overPremul(acc, tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, standeeCoreShadeFar))
 		}
 	}
 	return acc * (1.0 - Fade)

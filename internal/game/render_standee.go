@@ -1032,7 +1032,7 @@ func (r *Renderer) crossArmPaintOrder(worldX, worldY float64, arms []treeArm, vi
 	}
 	r.crossArmPlaces.put(g, center, place)
 
-	halfThickness := r.standeeHalfThickness()
+	halfThickness := r.game.standeeHalfThickness()
 	for at, i := range byOrder[:len(arms)] {
 		for _, j := range byOrder[:at] {
 			if views[i].toward-views[j].toward <= paintDepthTie {
@@ -1070,8 +1070,7 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 		return x
 	}
 
-	cam := r.game.camera
-	camDirX, camDirY := math.Cos(cam.Angle), math.Sin(cam.Angle)
+	cam, basis := r.game.camera, r.cameraBasis()
 	// Screen shake rattles the camera across a cross it faces; the order of
 	// its arms follows the unshaken view.
 	pose := r.game.unshakenCameraPose()
@@ -1080,7 +1079,7 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 		toCamX, toCamY = toCamX/dist, toCamY/dist
 	}
 	var views [maxCrossArms]crossArmView
-	halfThickness := r.standeeHalfThickness()
+	halfThickness := r.game.standeeHalfThickness()
 	anyVisible := false
 	armIndex := 0
 	for slabIdx, plane := range layout.planes[:layout.count] {
@@ -1113,11 +1112,8 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 			}
 			midX := worldX + dx*side*footprint/4
 			midY := worldY + dy*side*footprint/4
-			arm := treeArm{
-				slabIdx: slabIdx,
-				depth:   (midX-cam.X)*camDirX + (midY-cam.Y)*camDirY,
-				side:    int8(side),
-			}
+			_, depth := basis.toCamera(midX-cam.X, midY-cam.Y)
+			arm := treeArm{slabIdx: slabIdx, depth: depth, side: int8(side)}
 			arm.lo, arm.hi = 1, 0 // empty span: behind the camera or beside the view
 			if visible {
 				anyVisible = true
@@ -1225,8 +1221,8 @@ func (r *Renderer) standeeSideShells(entX, entY, sx, sy, nx, ny, length, h float
 
 // standeeHalfThickness is half a token's thickness in world units: its faces
 // stand this far either side of its plane.
-func (r *Renderer) standeeHalfThickness() float64 {
-	return r.game.config.Graphics.Standee.ThicknessTiles * float64(r.game.config.GetTileSize()) / 2
+func (g *MMGame) standeeHalfThickness() float64 {
+	return g.config.Graphics.Standee.ThicknessTiles * g.config.GetTileSize() / 2
 }
 
 // standeeShellSpacing is the screen distance between neighbouring shells.
@@ -1283,7 +1279,7 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 	sy := math.Sin(yaw)
 	// Slab normal and half-thickness: the front/back faces sit at +/-h along it.
 	nx, ny := -sy, sx
-	h := r.standeeHalfThickness()
+	h := r.game.standeeHalfThickness()
 
 	// Which side faces the camera?
 	camSide := 1.0
@@ -2487,8 +2483,7 @@ func (g *MMGame) wallStickPose(npcX, npcY float64) (x, y, yaw float64, ok bool) 
 // so a cross's intersection axis lands on the texture centre). Falls back to
 // the tile diagonal when the projection degenerates.
 func (r *Renderer) spriteFootprintWorld(spriteSizePx, depthPerp float64) float64 {
-	halfFovTan := math.Tan(r.game.viewFOV() / 2)
-	footprint := spriteSizePx * 2 * halfFovTan * depthPerp / float64(r.game.worldWidth())
+	footprint := spriteSizePx * 2 * r.cameraBasis().halfFovTan * depthPerp / float64(r.game.worldWidth())
 	if footprint <= 0 {
 		footprint = float64(r.game.config.GetTileSize()) * math.Sqrt2
 	}

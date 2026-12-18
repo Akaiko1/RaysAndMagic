@@ -613,12 +613,32 @@ func TestImageOpaqueAtAnimationFrame(t *testing.T) {
 			}
 			sm.spritePaths = map[string]string{"pointer_test_walking_r": path}
 			sm.spriteDirType = map[string]string{"pointer_test_walking_r": "npc_mob"}
+			// A sheet that exists is not ready before its decode or after a
+			// failed one; a pose with no sheet is ready with no frame.
+			for _, step := range []string{"pending", "failed"} {
+				if step == "failed" {
+					sm.CommitPreparedResource(PreparedSpriteResource{Request: request})
+				}
+				if _, _, _, ready := sm.AnimationVisibleBounds(request.Name, request.AnimationType); ready {
+					t.Fatalf("%s sheet reported ready", step)
+				}
+			}
+			if _, w, h, ready := sm.AnimationVisibleBounds(request.Name, "idle_r"); !ready || w != 0 || h != 0 {
+				t.Fatal("absent pose not ready with an empty frame")
+			}
 			for load := 0; load < 2; load++ {
 				prepared := <-sm.PrepareResources(context.Background(), []SpriteResourceRequest{request})
 				sm.CommitPreparedResource(prepared)
 				anim := sm.GetAnimation(request.Name, request.AnimationType)
 				if anim == nil || len(anim.Frames) != 4 {
 					t.Fatal("frames not published")
+				}
+				bounds, w, h, known := sm.SpriteVisibleFrameBounds("pointer_test_walking_r")
+				if !known || w != 2 || h != 2 || bounds != image.Rect(0, 0, 2, 2) {
+					t.Fatalf("visible bounds %v in %dx%d, want the union in a 2x2 frame", bounds, w, h)
+				}
+				if got, _, _, ready := sm.AnimationVisibleBounds(request.Name, request.AnimationType); !ready || got != bounds {
+					t.Fatalf("load %d: animation bounds %v ready=%v, want %v", load, got, ready, bounds)
 				}
 				for i, frame := range anim.Frames {
 					for y := -1; y <= 2; y++ {

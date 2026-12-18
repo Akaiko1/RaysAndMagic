@@ -34,7 +34,7 @@ func TestCrossPlaneReadingTurnsAfterACrossing(t *testing.T) {
 			t.Fatalf("%s: mirrored %v with %.2f of the reading it had, want %v with %.2f..%.2f", step, gotMirrored, share, mirrored, low, high)
 		}
 	}
-	half := r.standeeHalfThickness()
+	half := r.game.standeeHalfThickness()
 
 	stand(3, ts)
 	want("first seen from the + side", false, 0, 0)

@@ -114,6 +114,21 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			t.Errorf("%s: castMaterial has no %s branch", castPrograms[program], id)
 		}
 	}
+	// Fractional constants a shader repeats from Go, one per line (the integer
+	// reader above skips them).
+	floats := map[string]map[string]float64{
+		"standee_volume.kage": {"standeeCoreShade": standeeCoreShade, "standeeCoreShadeFar": standeeCoreShadeFar},
+	}
+	for name, consts := range floats {
+		for id, want := range consts {
+			m := regexp.MustCompile(`(?m)^const\s+` + id + `\s*=\s*(-?[\d.]+)\s*$`).FindStringSubmatch(kageCode(name))
+			if m == nil {
+				t.Errorf("%s does not declare const %s", name, id)
+			} else if got, err := strconv.ParseFloat(m[1], 64); err != nil || got != want {
+				t.Errorf("%s: const %s = %s, Go has %g", name, id, m[1], want)
+			}
+		}
+	}
 	for _, name := range shaders.Names() {
 		source := shaders.Source(name)
 		declared, unread := kageIntConsts(source)

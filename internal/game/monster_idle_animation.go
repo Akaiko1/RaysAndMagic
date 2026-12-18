@@ -19,14 +19,14 @@ func ValidateMonsterIdleSheets(catalog *monster.MonsterYAMLConfig, paths map[str
 			continue
 		}
 		found := false
-		for _, side := range []string{"_r", "_l"} {
+		for _, side := range monsterFacings {
 			name := def.GetSpriteFromConfig()
-			walkSheet := name + "_walking" + side
+			walkSheet := name + "_" + monsterWalkKind + side
 			if paths[walkSheet] == "" {
 				continue
 			}
 			found = true
-			idleSheet := name + "_idle" + side
+			idleSheet := name + "_" + monsterIdleKind + side
 			walk, idle := graphics.AnimationSheetFrames(paths[walkSheet]), graphics.AnimationSheetFrames(paths[idleSheet])
 			if len(walk) != monster.IdleFrameCount || len(idle) != monster.IdleFrameCount {
 				return fmt.Errorf("monster %q: tb_idle needs %s.png and %s.png with %d frames each", key, walkSheet, idleSheet, monster.IdleFrameCount)
@@ -77,8 +77,8 @@ func (r *Renderer) monsterIdleFrame(m *monster.Monster3D, walk *graphics.SpriteA
 		if !ok {
 			return nil
 		}
-		side := strings.TrimPrefix(source.AnimationType, "walking")
-		idle := g.sprites.GetAnimation(source.Name, "idle"+side)
+		side := strings.TrimPrefix(source.AnimationType, monsterWalkKind)
+		idle := g.sprites.GetAnimation(source.Name, monsterIdleKind+side)
 		if idle == nil || len(idle.Frames) != monster.IdleFrameCount {
 			return nil
 		}

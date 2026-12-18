@@ -27,12 +27,13 @@ func (r *Renderer) projectileView(x, y, vx, vy float64) projectileView {
 	} else {
 		dx, dy = math.Cos(pose.angle), math.Sin(pose.angle)
 	}
+	right, forward := r.cameraBasis().toCamera(dx, dy)
 	return projectileView{
 		distance: distance,
 		side:     (-vx*dy + vy*dx) / speed,
 		depth:    (vx*dx + vy*dy) / speed,
-		right:    -dx*math.Sin(r.game.camera.Angle) + dy*math.Cos(r.game.camera.Angle),
-		forward:  dx*math.Cos(r.game.camera.Angle) + dy*math.Sin(r.game.camera.Angle),
+		right:    right,
+		forward:  forward,
 	}
 }
 

@@ -586,7 +586,7 @@ func (sm *SpriteManager) decodePreparedWithMask(request SpriteResourceRequest, s
 		prepared.metadataReady = true
 		w, h := prepared.Image.Bounds().Dx(), prepared.Image.Bounds().Dy()
 		alpha := spriteAlphaPlane(prepared.Image)
-		prepared.visible = spriteVisibleFrameBoundsFromAlpha(alpha, w, h)
+		prepared.visible = spriteVisibleFrameBoundsFromAlpha(alpha, w, h, request.AnimationType != "")
 		// World actors are pointer targets too. Prepare their mask with the
 		// source pixels so clicking a published frame never decodes on input.
 		if sm.keepsAlphaMask(indexedName, mask) && w > 0 && h > 0 {
@@ -625,8 +625,9 @@ func (sm *SpriteManager) BeginPreparedResourceCommit(prepared PreparedSpriteReso
 			sm.visibleFrameBounds = make(map[string]spriteVisibleFrameBounds)
 		}
 		bounds := prepared.visible
-		if !prepared.metadataReady {
-			bounds = spriteVisibleFrameBoundsFromImage(prepared.Image)
+		if !prepared.metadataReady && prepared.Image != nil {
+			b := prepared.Image.Bounds()
+			bounds = spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(prepared.Image), b.Dx(), b.Dy(), request.AnimationType != "")
 		}
 		sm.visibleFrameBounds[indexedName] = bounds
 		if prepared.alpha != nil {
@@ -1050,6 +1051,18 @@ func (sm *SpriteManager) SpriteVisibleFrameBounds(name string) (bounds image.Rec
 	return entry.bounds, entry.frameWidth, entry.frameHeight, true
 }
 
+// AnimationVisibleBounds reads the compact metadata the animation loader
+// publishes; it never decodes a cold animation on the render thread. An
+// existing sheet is not ready while it is pending or after a failed decode;
+// a sheet that does not exist is ready with a zero frame.
+func (sm *SpriteManager) AnimationVisibleBounds(name, kind string) (bounds image.Rectangle, frameWidth, frameHeight int, ready bool) {
+	key := name + "_" + kind
+	if entry := sm.visibleFrameBounds[key]; entry.known {
+		return entry.bounds, entry.frameWidth, entry.frameHeight, true
+	}
+	return image.Rectangle{}, 0, 0, !sm.spriteExists(key)
+}
+
 func (sm *SpriteManager) loadSpriteVisibleFrameBounds(name string) spriteVisibleFrameBounds {
 	sm.ensureIndex()
 	spritePath, ok := sm.spritePaths[name]
@@ -1067,30 +1080,34 @@ func spriteVisibleFrameBoundsFromImage(img image.Image) spriteVisibleFrameBounds
 	if img == nil {
 		return spriteVisibleFrameBounds{}
 	}
-	return spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(img), img.Bounds().Dx(), img.Bounds().Dy())
+	return spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(img), img.Bounds().Dx(), img.Bounds().Dy(), false)
 }
 
-// spriteVisibleFrameBoundsFromAlpha folds a width*height alpha plane into the
-// union of its frames' visible bounds (a sprite sheet, IsSpriteSheet, has
-// SpriteSheetFrameCount frames).
-func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int) spriteVisibleFrameBounds {
+// A square animation is a grid, while a square static image is one frame.
+// Fold both axes using the same cells as the texture and hit-mask loaders.
+func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int, animated bool) spriteVisibleFrameBounds {
 	if width <= 0 || height <= 0 {
 		return spriteVisibleFrameBounds{}
 	}
-	frameWidth := width
-	if IsSpriteSheet(width, height) {
+	frameWidth, frameHeight := width, height
+	if animated {
+		if cells := animationFrameRects(image.Rect(0, 0, width, height)); len(cells) > 0 {
+			frameWidth, frameHeight = cells[0].Dx(), cells[0].Dy()
+		}
+	} else if IsSpriteSheet(width, height) {
 		frameWidth = height
 	}
 	const visibleAlphaThreshold = uint8(24)
-	minX, minY := frameWidth, height
+	minX, minY := frameWidth, frameHeight
 	maxX, maxY := -1, -1
 	for y := 0; y < height; y++ {
 		row := alpha[y*width : (y+1)*width]
+		localY := y % frameHeight
 		for f := 0; f < width; f += frameWidth {
 			frame := row[f:min(f+frameWidth, width)]
 			for x, a := range frame {
 				if a >= visibleAlphaThreshold {
-					minX, minY, maxY = min(minX, x), min(minY, y), y
+					minX, minY, maxY = min(minX, x), min(minY, localY), max(maxY, localY)
 					break
 				}
 			}
@@ -1107,7 +1124,7 @@ func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int) spriteV
 	}
 	return spriteVisibleFrameBounds{
 		bounds:     image.Rect(minX, minY, maxX+1, maxY+1),
-		frameWidth: frameWidth, frameHeight: height, known: true,
+		frameWidth: frameWidth, frameHeight: frameHeight, known: true,
 	}
 }
 

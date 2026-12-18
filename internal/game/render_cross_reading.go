@@ -47,7 +47,7 @@ func (r *Renderer) crossPlaneReading(x, y float64, plane int, yaw float64) (mirr
 	switch {
 	case !known:
 		state = crossReading{side: side, turnedAt: math.Inf(-1)}
-	case side != state.side && math.Abs(off) > r.standeeHalfThickness():
+	case side != state.side && math.Abs(off) > r.game.standeeHalfThickness():
 		// Inside its own thickness the camera sees neither face: the plane
 		// keeps its reading until the camera is out on the other side.
 		state.side, state.turnedAt = side, now

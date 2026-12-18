@@ -373,7 +373,7 @@ func (b *magicBatch) field(v zoneVisual, clock float64) {
 		} else if !edge {
 			q = spellRand(seed*71 + 7 + j*3)
 			row := .16 * (1 - 2*j)
-			if -z.AxisY*g.cameraBasis().dirX+z.AxisX*g.cameraBasis().dirY < 0 {
+			if right, _ := g.cameraBasis().toCamera(z.AxisX, z.AxisY); right > 0 {
 				row = -row
 			}
 			dx, dy = -z.AxisY*row, z.AxisX*row

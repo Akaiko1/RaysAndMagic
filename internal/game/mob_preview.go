@@ -135,8 +135,8 @@ func (p *MobPreview) Select(key string) {
 	// Metadata lookup does not decode/upload the animation. The common map
 	// prewarmer fills later frames in the background; the first frame can use
 	// the normal immediate renderer fallback without waiting for the whole set.
-	for _, direction := range []string{"attacking_r", "attacking_l"} {
-		p.attackFrames = max(p.attackFrames, g.sprites.AnimationFrameCount(p.arena.Monsters[0].GetSpriteType(), direction))
+	for _, facing := range monsterFacings {
+		p.attackFrames = max(p.attackFrames, g.sprites.AnimationFrameCount(p.arena.Monsters[0].GetSpriteType(), monsterAttackKind+facing))
 	}
 	g.gameLoop.renderer.scheduleMapRenderResourcePrewarm(mobStageMapKey)
 }

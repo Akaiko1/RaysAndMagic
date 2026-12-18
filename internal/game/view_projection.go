@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 
+	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
 )
@@ -20,7 +21,7 @@ func (g *MMGame) viewHorizon() float64 {
 	if g.combatPreferences.WideView {
 		return float64(worldViewportBottom(g)) * g.config.Graphics.View.WideHorizonRatio
 	}
-	return float64(g.worldHeight()) / 2
+	return float64(g.worldHeight()) * config.ClassicHorizonRatio
 }
 
 // cameraPoint puts a camera-space point on the screen: side to the right of the
@@ -36,41 +37,16 @@ func (g *MMGame) viewFOV() float64 {
 	return 2 * math.Atan(float64(g.worldWidth())/(2*g.viewFocal()))
 }
 
-// Bound the correction by the HUD's covered height, then release it before a
-// creature reaches the camera. Never clamp a ground anchor to the HUD edge:
-// that would launch a growing sprite up the screen during a crossing. Plain
-// Wide frames the floor above the HUD and needs none; Panini magnifies each
-// column about the horizon, so there the HUD edge sits higher in the
-// perspective frame by that column's magnification. screenX is the
-// creature's perspective column.
-func (g *MMGame) monsterHUDLift(depth, bottom, size, screenX float64) float64 {
-	if depth <= 0 {
-		return 0
-	}
-	viewport, full := float64(worldViewportBottom(g)), float64(g.worldHeight())
-	if g.combatPreferences.WideView {
-		p := g.widePaniniProjection()
-		if p.distance == 0 {
-			return 0
-		}
-		viewport, full = p.sourceRow(screenX, viewport), p.sourceRow(screenX, full)
-	}
-	covered := full - viewport
-	if covered <= 0 {
-		return 0
-	}
-	v := g.config.Graphics.View
-	distanceFade := mathutil.SmoothStep((depth/g.config.GetTileSize() - v.LiftFadeTiles) / (v.LiftFullTiles - v.LiftFadeTiles))
-	// Small actors fit fully; oversized actors smoothly retain their framing.
-	sizeFade := mathutil.SmoothStep((viewport - size) / covered)
-	return min(covered, max(0, bottom-viewport)) * distanceFade * sizeFade
-}
-
 // Snapshot visual proportions so an impact retains its anchor after a kill.
 type monsterVisualAnchor struct {
+	spriteName, key        string // key is the monster's key in monsters.yaml
 	sizeTiles, heightTiles float64
 	flying                 bool
 	bodyCenter             float64 // visible body centre as a share of frame height; 0 = frame centre
+	// yaw is the token's in-plane direction (Monster3D.StandeeYaw); without
+	// one the slab squares up to the party.
+	yaw    float64
+	hasYaw bool
 	// flight, when set, is a shot that ended at (endX, endY) without a body: on
 	// a wall, on the floor or in the air. Its own height there is the anchor.
 	flight     *projectileLaunch
@@ -93,7 +69,8 @@ func visualAnchorFor(mon *monster.Monster3D) monsterVisualAnchor {
 	if mon == nil {
 		return monsterVisualAnchor{}
 	}
-	return monsterVisualAnchor{sizeTiles: mon.GetSizeGameMultiplier(), heightTiles: mon.VisualHeightTiles(), flying: mon.Flying, bodyCenter: mon.BodyCenterFrac}
+	return monsterVisualAnchor{spriteName: mon.GetSpriteType(), key: mon.Key, sizeTiles: mon.GetSizeGameMultiplier(), heightTiles: mon.VisualHeightTiles(),
+		flying: mon.Flying, bodyCenter: mon.BodyCenterFrac, yaw: mon.StandeeYaw, hasYaw: mon.StandeeYawTick != 0}
 }
 
 // measureMonsterBody records where a drawn monster's visible body sits inside
@@ -108,24 +85,117 @@ func (g *MMGame) measureMonsterBody(mon *monster.Monster3D) {
 	}
 }
 
-func (a monsterVisualAnchor) bottom(g *MMGame, depth, ground, size, screenX float64) float64 {
-	return a.bottomDuringFall(g, depth, ground, size, 0, screenX)
+// monsterFrameScale maps rows of the presented frame onto the actor's centre
+// plane as base - perFit*fit. Panini presents a point at f*S*h/(z + d*r): the
+// column's magnification, and the front of the token reaching nearer than its
+// centre - by its half thickness, and along its plane by half its visible
+// width times |u_z + d*(rad.u)|, a tangent bound since r is convex along the
+// plane. Without standees the actor is flat across the view. half is the
+// art's reach from its centre line per unit of fitted size.
+func (g *MMGame) monsterFrameScale(p paniniProjection, a monsterVisualAnchor, half, depth, screenX float64) (base, perFit float64) {
+	b := g.cameraBasis()
+	// The sight line's direction in camera space.
+	sin, cos := b.toCamera(standeeRayAtScreenX(screenX, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY))
+	sight := math.Hypot(sin, cos)
+	sin, cos = sin/sight, cos/sight
+	// The token's direction across its face.
+	right, forward, thickness := 1.0, 0.0, 0.0
+	if g.config.Graphics.Standee.Enabled {
+		thickness = g.standeeHalfThickness() / depth
+		right, forward = cos, -sin
+		if a.hasYaw {
+			right, forward = b.toCamera(math.Cos(a.yaw), math.Sin(a.yaw))
+		}
+	}
+	d := p.distance
+	reach := math.Abs(forward + d*(cos*forward+sin*right))
+	inverse := 1 / p.columnMagnification(screenX)
+	return inverse * (1 - thickness), inverse * half * reach * cos / (g.viewFocal() * (cos + d))
 }
 
-// Live actors and corpses share both endpoints. An airborne actor starts at
-// its hover/perch anchor and lands where the same grounded body would stand.
-func (a monsterVisualAnchor) bottomDuringFall(g *MMGame, depth, ground, size, fall, screenX float64) float64 {
-	land := ground - g.monsterHUDLift(depth, ground, size, screenX)
+// frame returns the perspective bottom and uniform size consumed by the
+// painter, pointer and effects. Lift and fit share a single distance fade:
+// while crossing the camera the actor must be free to grow past the screen.
+func (a monsterVisualAnchor) frame(g *MMGame, depth, ground, size, screenX, fall float64) (float64, float64) {
+	if depth <= 0 {
+		return ground, size
+	}
+	v := g.config.Graphics.View
+	fade := mathutil.SmoothStep((depth/g.config.GetTileSize() - v.LiftFadeTiles) / (v.LiftFullTiles - v.LiftFadeTiles))
+	horizon, viewport := g.viewHorizon(), float64(worldViewportBottom(g))
 	air := ground
 	if a.flying {
-		air = monsterFlyingBottom(g.viewHorizon(), ground, size)
+		air = monsterFlyingBottom(horizon, ground, size)
 	}
 	if a.heightTiles > 0 {
+		// A perch or a leap has its own world height.
 		air = arborealBottom(air, g.viewFocal()*g.config.GetTileSize()/depth, a.heightTiles)
-	} else if !a.flying {
-		return land
 	}
-	return air + (land-air)*fall*fall
+	raw := air + (ground-air)*fall*fall
+	if fade <= 0 || viewport <= 0 {
+		return raw, size
+	}
+	p := g.widePaniniProjection()
+
+	// The editor's portrait stage has its own camera distance. Preserve
+	// its original bounded lift (none in plain Wide) and authored scale.
+	if g.editorPreview != nil {
+		if g.combatPreferences.WideView && p.distance == 0 {
+			return raw, size
+		}
+		edge := p.sourceRow(screenX, viewport)
+		covered := p.sourceRow(screenX, float64(g.worldHeight())) - edge
+		if covered <= 0 {
+			return raw, size
+		}
+		lift := min(covered, max(0, ground-edge)) * fade * mathutil.SmoothStep((edge-size)/covered)
+		if a.flying || a.heightTiles > 0 {
+			lift *= fall * fall
+		}
+		return raw - lift, size
+	}
+
+	art := g.renderHelper.monsterArt(a.spriteName, a.key)
+	base, perFit := g.monsterFrameScale(p, a, art.half, depth, screenX)
+	scale := func(fit float64) float64 { return max(0, base-perFit*fit) }
+	headroom := viewport * v.MonsterHeadroomRatio
+	above, below := horizon-headroom, viewport-horizon
+	// fits is the largest size whose art, from its visible top down to the
+	// frame bottom, spans at most room + slope*scale(size) rows.
+	height := 1 - art.top
+	fits := func(room, slope float64) float64 {
+		den, num := height+slope*perFit, room+slope*base
+		if den <= 0 {
+			if num >= 0 {
+				return math.Inf(1)
+			}
+			return 0
+		}
+		return max(0, num/den)
+	}
+	// Grounded: the feet stand on the floor, never below the panel edge, and
+	// the head stays under the headroom.
+	fit := min(size, fits(ground-horizon, above), fits(0, above+below))
+	land := min(ground, rowAbout(horizon, viewport, scale(fit)))
+	if a.heightTiles > 0 {
+		// A perch or a leap keeps the size it has on the floor. The panel edge
+		// holds it only while it would sink below it, so takeoff and landing
+		// stay continuous.
+		bottom := min(raw, rowAbout(horizon, viewport, scale(fit)))
+		return raw + (bottom-raw)*fade, size + (fit-size)*fade
+	}
+	bottom := land
+	if a.flying {
+		// Hovering spends the room under the body first, keeping the whole
+		// frame a gap clear of the grounded landing point.
+		gap := viewport * v.MonsterHoverGapRatio
+		fit = min(size, max(fits(land-ground+air-horizon, above), fits(land-horizon, above-gap)))
+		s := scale(fit)
+		limit := land - min(ground-air, gap*s)
+		bottom = min(limit, max(air, rowAbout(horizon, headroom, s)+fit*height))
+		bottom += (land - bottom) * fall * fall
+	}
+	return raw + (bottom-raw)*fade, size + (fit-size)*fade
 }
 
 func (a monsterVisualAnchor) centerOffset(g *MMGame, depth, screenX float64) float64 {
@@ -141,7 +211,8 @@ func (a monsterVisualAnchor) centerOffset(g *MMGame, depth, screenX float64) flo
 	if body <= 0 {
 		body = .5
 	}
-	return a.bottom(g, depth, ground, size, screenX) - size*(1-body) - g.viewHorizon()
+	bottom, size := a.frame(g, depth, ground, size, screenX, 0)
+	return bottom - size*(1-body) - g.viewHorizon()
 }
 
 // eyeHeightTiles is the camera's height above the floor; the floor projects
@@ -149,8 +220,8 @@ func (a monsterVisualAnchor) centerOffset(g *MMGame, depth, screenX float64) flo
 const eyeHeightTiles = .5
 
 // bodyHeight is how high above the floor (world units) the drawn body centre
-// stands: centerOffset's body without the HUD lift, which only the screen
-// adds. Gameplay uses it to find where a shot's line meets the floor.
+// stands before screen-only lift and fitting. Gameplay uses it to find
+// where a shot's line meets the floor.
 func (a monsterVisualAnchor) bodyHeight(tile float64) float64 {
 	size, bottom := a.sizeTiles*tile, 0.0
 	if a.flying {
@@ -205,13 +276,11 @@ func (p projectileLaunch) eyeDrop(g *MMGame, x, y float64) float64 {
 		if a.sizeTiles <= 0 {
 			return 0
 		}
-		// A body at or behind the camera plane keeps its height, measured one
-		// tile out, instead of dropping to eye level.
-		b := g.cameraBasis()
-		depth := max(tile, (x-g.camera.X)*b.dirX+(y-g.camera.Y)*b.dirY)
-		screenX, _, ok := g.renderHelper.projectToScreenXF(x, y)
+		screenX, depth, ok := g.renderHelper.projectToScreenXF(x, y)
 		if !ok {
-			screenX = float64(g.worldWidth()) / 2
+			// At or behind the camera plane nothing is drawn: the body's own
+			// height, which the drawn one approaches as it nears the camera.
+			return eyeHeightTiles*tile - a.bodyHeight(tile)
 		}
 		return a.centerOffset(g, depth, screenX) * depth / g.viewFocal()
 	}

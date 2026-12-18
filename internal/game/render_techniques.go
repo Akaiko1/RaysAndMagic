@@ -32,17 +32,19 @@ func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy, d
 		// It follows the foe, then stays where the body fell; the contact
 		// point holds when no body was drawn.
 		x, y := v.originX, v.originY
-		if v.target.IsAlive() || v.target.DeathDrawn {
+		if v.followsBody() {
 			x, y = r.monsterVisualPosition(v.target)
 		}
 		dist, z, ok := cullAndProject(x, y, cx, cy, dx, dy, 0, limit)
 		if !ok {
 			continue
 		}
-		sx, _, size, visible := g.renderHelper.CalculateMonsterSpriteMetricsF(x, y, dist, v.anchor.sizeTiles)
+		anchor := v.bodyAnchor()
+		sx, ground, size, visible := g.renderHelper.CalculateMonsterSpriteMetricsF(x, y, dist, anchor.sizeTiles)
 		if !visible {
 			continue
 		}
+		_, size = anchor.frame(g, z, ground, size, sx, 0)
 		out = append(out, UnifiedSpriteRenderData{
 			spriteType: SpriteTypeTechniqueHit, tileX: i, screenXF: sx, sizeF: size,
 			depthPerp: z, paintAhead: 2 * paintDepthTie,
@@ -54,7 +56,7 @@ func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy, d
 func (r *Renderer) drawTechniqueHit(dst *ebiten.Image, s UnifiedSpriteRenderData) {
 	v := r.game.spellWorldVisuals[s.tileX]
 	style := spellWorldStyles[v.kind]
-	cy := r.game.viewHorizon() + v.anchor.centerOffset(r.game, s.depthPerp, s.screenXF)
+	cy := r.game.viewHorizon() + v.bodyAnchor().centerOffset(r.game, s.depthPerp, s.screenXF)
 	r.drawActorMaterial(dst, v, s.screenXF, cy+s.sizeF*style.y, s.sizeF*style.rx, s.sizeF*style.ry, s.depthPerp)
 }
 

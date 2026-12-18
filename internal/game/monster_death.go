@@ -43,7 +43,8 @@ func (g *MMGame) monsterDeathAnimation(m *monster.Monster3D) (string, int) {
 	if g == nil || g.sprites == nil || m == nil {
 		return "", 0
 	}
-	for _, name := range []string{"dying_r", "dying_l"} {
+	for _, facing := range monsterFacings {
+		name := monsterDeathKind + facing
 		if count := g.sprites.AnimationFrameCount(m.GetSpriteType(), name); count > 0 {
 			return name, count
 		}
@@ -67,23 +68,23 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 	mirror := m.StandeeMirror
 	// A frozen frontal heading has no decisive mirror. Preserve its previous
 	// facing while accounting for a death sheet authored in the opposite direction.
-	liveLeft := false
-	kinds := []string{"walking"}
+	liveLeft, deathLeft := false, animation == monsterDeathKind+monsterFacings[1]
+	kinds := []string{monsterWalkKind}
 	if m.AttackAnimFrames > 0 {
-		kinds = []string{"attacking", "walking"}
+		kinds = []string{monsterAttackKind, monsterWalkKind}
 	}
 	for _, kind := range kinds {
-		if g.sprites.AnimationFrameCount(m.GetSpriteType(), kind+"_r") > 0 {
+		if g.sprites.AnimationFrameCount(m.GetSpriteType(), kind+monsterFacings[0]) > 0 {
 			break
 		}
-		if g.sprites.AnimationFrameCount(m.GetSpriteType(), kind+"_l") > 0 {
+		if g.sprites.AnimationFrameCount(m.GetSpriteType(), kind+monsterFacings[1]) > 0 {
 			liveLeft = true
 			break
 		}
 	}
-	mirror = mirror != (liveLeft != (animation == "dying_l"))
+	mirror = mirror != (liveLeft != deathLeft)
 	// Resolve facing from the death sheet itself, including left-only assets.
-	if resolved, decisive := standeeMirrorFor(g.camera.Angle, yaw, m.Direction, animation == "dying_l"); decisive {
+	if resolved, decisive := standeeMirrorFor(g.camera.Angle, yaw, m.Direction, deathLeft); decisive {
 		mirror = resolved
 	}
 	g.monsterCorpses = append(g.monsterCorpses, monsterCorpse{

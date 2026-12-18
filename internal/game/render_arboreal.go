@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 
+	"ugataima/internal/graphics"
 	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,10 +15,10 @@ func monsterSpecialAnimations(key string) []string {
 	if monster.MonsterConfig != nil {
 		if def, ok := monster.MonsterConfig.Monsters[key]; ok {
 			if def.TBIdle != nil {
-				return []string{"idle"}
+				return []string{monsterIdleKind}
 			}
 			if def.Disposition == monster.DispositionFish {
-				return []string{"leaping"}
+				return []string{monsterLeapKind}
 			}
 			if def.Arboreal != nil {
 				return arborealAnimations
@@ -33,12 +34,12 @@ func (r *Renderer) specialMotionSprite(m *monster.Monster3D, standee bool) (*ebi
 		return nil, false
 	}
 	name := m.GetSpriteType()
-	anim, flip := r.getMonsterDirectionalAnimation(name, m, kind)
+	var anim *graphics.SpriteAnimation
+	var flip bool
 	if standee {
-		anim, flip = r.game.sprites.GetAnimation(name, kind+"_r"), false
-		if anim == nil {
-			anim, flip = r.game.sprites.GetAnimation(name, kind+"_l"), true
-		}
+		anim, flip = facingStrip(r.game.sprites, name, kind)
+	} else {
+		anim, flip = r.getMonsterDirectionalAnimation(name, m, kind)
 	}
 	if anim == nil || len(anim.Frames) == 0 {
 		return nil, false

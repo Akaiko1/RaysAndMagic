@@ -34,6 +34,12 @@ func (g *MMGame) cameraBasis() renderCameraBasis {
 	return *b
 }
 
+// toCamera turns a world offset or direction into camera space: its part to
+// the right of the view and its depth along the view.
+func (b renderCameraBasis) toCamera(dx, dy float64) (right, forward float64) {
+	return b.dirX*dy - b.dirY*dx, b.dirX*dx + b.dirY*dy
+}
+
 // CPU-only storage for globally interleaved cross arms. The frame boundary,
 // rather than Update's tick, invalidates camera/lighting/texture dependencies.
 // Release every image reference at the end of Draw so residency can evict it.

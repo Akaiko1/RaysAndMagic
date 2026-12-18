@@ -30,8 +30,8 @@ func (g *MMGame) authoredMonsterAttackFrameCount(mon *monster.Monster3D) int {
 	}
 	name := mon.GetSpriteType()
 	maxFrames := 0
-	for _, animType := range []string{"attacking_r", "attacking_l"} {
-		if anim := g.sprites.GetAnimation(name, animType); anim != nil && len(anim.Frames) > maxFrames {
+	for _, facing := range monsterFacings {
+		if anim := g.sprites.GetAnimation(name, monsterAttackKind+facing); anim != nil && len(anim.Frames) > maxFrames {
 			maxFrames = len(anim.Frames)
 		}
 	}

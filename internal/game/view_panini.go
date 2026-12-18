@@ -78,7 +78,12 @@ func (p paniniProjection) at(x, y, scale float64) (float64, float64) {
 
 // row is at's row alone.
 func (p paniniProjection) row(y, scale float64) float64 {
-	return p.horizon + (y-p.horizon)*scale
+	return rowAbout(p.horizon, y, scale)
+}
+
+// rowAbout scales row y's distance from the horizon.
+func rowAbout(horizon, y, scale float64) float64 {
+	return horizon + (y-horizon)*scale
 }
 
 // sourceEdgeY is the perspective Y that every source column in [left, right]

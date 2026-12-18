@@ -133,9 +133,9 @@ func (b *magicBatch) contactSurface(r *Renderer, x float64) {
 	}
 	basis := r.cameraBasis()
 	point := func(col int) (float64, float64) {
-		lateral := (2*(float64(col)+.5)/float64(g.worldWidth()) - 1) * basis.halfFovTan
+		rayX, rayY := standeeRayAtScreenX(float64(col)+.5, g.worldWidth(), basis.dirX, basis.dirY, basis.planeX, basis.planeY)
 		d := depth[col]
-		return (g.camera.X + d*(basis.dirX-lateral*basis.dirY)) / ts, (g.camera.Y + d*(basis.dirY+lateral*basis.dirX)) / ts
+		return (g.camera.X + d*rayX) / ts, (g.camera.Y + d*rayY) / ts
 	}
 	wx, wy := point(cx)
 	gx, gy := math.Round(wx), math.Round(wy)

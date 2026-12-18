@@ -1503,10 +1503,8 @@ func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) 
 			}
 			occluded := standeeColumnOccluded(depth, g.depthBuffer[screenX], occlusion.depthAllowance)
 			if occluded && occlusion.hasBackingWall {
-				dirX, dirY := math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
-				halfFovTan := math.Tan(g.viewFOV() / 2)
-				planeX, planeY := -dirY*halfFovTan, dirX*halfFovTan
-				rayX, rayY := standeeRayAtScreenX(float64(screenX)+0.5, g.worldWidth(), dirX, dirY, planeX, planeY)
+				b := g.cameraBasis()
+				rayX, rayY := standeeRayAtScreenX(float64(screenX)+0.5, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY)
 				if occlusion.matchesBackingWall(g.camera.X, g.camera.Y, rayX, rayY, g.depthBuffer[screenX]) {
 					occluded = false
 				}

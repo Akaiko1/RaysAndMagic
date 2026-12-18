@@ -656,22 +656,12 @@ func (r *Renderer) precomputeRayDirections() {
 		return // Safety guard against zero-length cache
 	}
 
-	camAngle := r.game.camera.Angle
-	fov := r.game.viewFOV()
-
-	dirX := math.Cos(camAngle)
-	dirY := math.Sin(camAngle)
-	planeScale := math.Tan(fov / 2)
-	planeX := -dirY * planeScale
-	planeY := dirX * planeScale
-	r.rayDirX, r.rayDirY = dirX, dirY
-	r.rayPlaneX, r.rayPlaneY = planeX, planeY
-
-	for i := 0; i < numRays; i++ {
-		// Use the camera plane for ray directions so walls/floor/sprites align.
-		cameraX := 2*(float64(i)+0.5)/float64(numRays) - 1
-		r.rayDirectionsX[i] = dirX + planeX*cameraX
-		r.rayDirectionsY[i] = dirY + planeY*cameraX
+	// The camera plane the sprites use, so walls, floor and sprites align.
+	b := r.cameraBasis()
+	r.rayDirX, r.rayDirY = b.dirX, b.dirY
+	r.rayPlaneX, r.rayPlaneY = b.planeX, b.planeY
+	for i := range numRays {
+		r.rayDirectionsX[i], r.rayDirectionsY[i] = standeeRayAtScreenX(float64(i)+.5, numRays, b.dirX, b.dirY, b.planeX, b.planeY)
 	}
 }
 
@@ -1940,14 +1930,13 @@ func (r *Renderer) setFloorFloat(key string, value float32) {
 func (r *Renderer) setFloorProjection() float64 {
 	g := r.game
 	r.floorUniformMap()
-	sin, cos := math.Sincos(g.camera.Angle)
-	half := math.Tan(g.viewFOV() / 2)
+	b := r.cameraBasis()
 	r.setFloorVec2("CamPos", float32(g.camera.X), float32(g.camera.Y))
 	r.setFloorVec2("ScreenSize", float32(g.worldWidth()), float32(g.worldHeight()))
-	r.setFloorFloat("DirCos", float32(cos))
-	r.setFloorFloat("DirSin", float32(sin))
-	r.setFloorFloat("PlaneCos", float32(-sin*half))
-	r.setFloorFloat("PlaneSin", float32(cos*half))
+	r.setFloorFloat("DirCos", float32(b.dirX))
+	r.setFloorFloat("DirSin", float32(b.dirY))
+	r.setFloorFloat("PlaneCos", float32(b.planeX))
+	r.setFloorFloat("PlaneSin", float32(b.planeY))
 	r.setFloorFloat("Horizon", float32(g.viewHorizon()))
 	tileSize := g.config.GetTileSize()
 	rowFactor := eyeHeightTiles * g.viewFocal() * tileSize
@@ -2732,11 +2721,11 @@ func (r *Renderer) getMonsterSprite(mon *monster.Monster3D) (*ebiten.Image, bool
 	// A striking monster with a dedicated attack sheet plays it as a one-shot
 	// over the strike window; monsters without one hold the resting walk frame.
 	if mon.AttackAnimFrames > 0 {
-		if anim, flip := r.getMonsterDirectionalAnimation(spriteName, mon, "attacking"); anim != nil && len(anim.Frames) > 0 {
+		if anim, flip := r.getMonsterDirectionalAnimation(spriteName, mon, monsterAttackKind); anim != nil && len(anim.Frames) > 0 {
 			return r.attackAnimFrameImage(anim, mon), flip
 		}
 	}
-	anim, flip := r.getMonsterDirectionalAnimation(spriteName, mon, "walking")
+	anim, flip := r.getMonsterDirectionalAnimation(spriteName, mon, monsterWalkKind)
 	if anim != nil && len(anim.Frames) > 0 {
 		return r.monsterAnimFrameImage(anim, mon), flip
 	}
@@ -2822,20 +2811,25 @@ func (r *Renderer) getMonsterStandeeSprite(mon *monster.Monster3D) (*ebiten.Imag
 	// A striking monster with an attack sheet sweeps it once over the strike;
 	// otherwise the walk set (mirrored by world heading upstream).
 	if mon.AttackAnimFrames > 0 {
-		if anim := r.game.sprites.GetAnimation(name, "attacking_r"); anim != nil && len(anim.Frames) > 0 {
-			return r.attackAnimFrameImage(anim, mon), false
-		}
-		if anim := r.game.sprites.GetAnimation(name, "attacking_l"); anim != nil && len(anim.Frames) > 0 {
-			return r.attackAnimFrameImage(anim, mon), true
+		if anim, left := facingStrip(r.game.sprites, name, monsterAttackKind); anim != nil {
+			return r.attackAnimFrameImage(anim, mon), left
 		}
 	}
-	if anim := r.game.sprites.GetAnimation(name, "walking_r"); anim != nil && len(anim.Frames) > 0 {
-		return r.monsterAnimFrameImage(anim, mon), false
-	}
-	if anim := r.game.sprites.GetAnimation(name, "walking_l"); anim != nil && len(anim.Frames) > 0 {
-		return r.monsterAnimFrameImage(anim, mon), true
+	if anim, left := facingStrip(r.game.sprites, name, monsterWalkKind); anim != nil {
+		return r.monsterAnimFrameImage(anim, mon), left
 	}
 	return r.game.sprites.GetSprite(name), false
+}
+
+// facingStrip returns the first non-empty strip of kind, right facing first;
+// left reports that the art faces left. Callers decide whether to mirror it.
+func facingStrip(sprites *graphics.SpriteManager, name, kind string) (anim *graphics.SpriteAnimation, left bool) {
+	for i, facing := range monsterFacings {
+		if anim := sprites.GetAnimation(name, kind+facing); anim != nil && len(anim.Frames) > 0 {
+			return anim, i > 0
+		}
+	}
+	return nil, false
 }
 
 // standeeMirrorFor decides whether a standee's texture must be mirrored so the
@@ -2878,7 +2872,7 @@ func (r *Renderer) monsterScreenDir(mon *monster.Monster3D) (int, bool) {
 // screen, plus whether the art must be mirrored. Falls back to either direction
 // when the monster has no clear left/right on-screen motion.
 func (r *Renderer) getMonsterDirectionalAnimation(spriteName string, mon *monster.Monster3D, animType string) (*graphics.SpriteAnimation, bool) {
-	rKey, lKey := animType+"_r", animType+"_l"
+	rKey, lKey := animType+monsterFacings[0], animType+monsterFacings[1]
 	if dir, ok := r.monsterScreenDir(mon); ok {
 		if dir > 0 {
 			if anim := r.game.sprites.GetAnimation(spriteName, rKey); anim != nil && len(anim.Frames) > 0 {
@@ -3438,7 +3432,10 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			continue
 		}
 		r.game.measureMonsterBody(mon)
-		bottomF = visualAnchorFor(mon).bottom(r.game, depthPerp, bottomF, sizeF, screenXf)
+		if r.game.config.Graphics.Standee.Enabled {
+			r.advanceStandeeYaw(mon, renderX, renderY)
+		}
+		bottomF, sizeF = visualAnchorFor(mon).frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
 
 		var sprite *ebiten.Image
 		var flip, artFacesLeft bool
@@ -4040,6 +4037,41 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 	r.drawTintedSpriteF(screen, frame, s.screenXF-s.sizeF/2, s.bottomF-s.sizeF, s.sizeF, false, b*fade, b*fade, b*fade, fade)
 }
 
+// advanceStandeeYaw turns a monster's token toward this frame's facing. It
+// runs when the monster is collected, so framing, picking and the draw all
+// read the same yaw.
+func (r *Renderer) advanceStandeeYaw(m *monster.Monster3D, renderX, renderY float64) {
+	target := m.Direction + math.Pi/2
+	// A monster fighting the PARTY squares up to the camera (plane across
+	// the sight line - the art reads in full, never a sliver mid-brawl).
+	// Bound allies fight other monsters, so they keep their travel facing.
+	// The logical camera keeps the target free of Draw-time shake jitter.
+	if m.TargetsParty() && r.game.combat != nil {
+		camX, camY := r.game.partyPos()
+		target = math.Atan2(renderY-camY, renderX-camX) + math.Pi/2
+	}
+	// Readability clamp: a monster crossing the view would turn its slab
+	// edge-on to the camera and vanish into a sliver - keep the plane a
+	// minimum angle away from the sight line. Clamping the TARGET (before
+	// easing) keeps the correction itself smooth. (Facing the camera is
+	// never edge-on, so the clamp is a no-op for fighters.)
+	if minDeg := r.game.config.Graphics.Standee.MinViewAngleDeg; minDeg > 0 {
+		viewAngle := math.Atan2(renderY-r.game.camera.Y, renderX-r.game.camera.X)
+		target = clampYawFromEdgeOn(target, viewAngle, minDeg*math.Pi/180)
+	}
+	if m.StandeeYawTick == 0 {
+		m.StandeeYaw = target // first sighting: face the heading immediately
+	} else if dt := r.game.frameCount - m.StandeeYawTick; dt > 0 {
+		turn := r.game.config.Graphics.Standee.TurnSpeedDegPerSec
+		if turn <= 0 {
+			turn = standeeTurnDefault
+		}
+		maxStep := turn * math.Pi / 180 * float64(dt) / float64(r.game.config.GetTPS())
+		m.StandeeYaw = approachAngle(m.StandeeYaw, target, maxStep)
+	}
+	m.StandeeYawTick = r.game.frameCount
+}
+
 // prepareMonsterPick computes the pose once, before hover selection and draw.
 // Input keeps the completed frame; hover uses this frame's camera and geometry.
 func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit, bool) {
@@ -4058,36 +4090,6 @@ func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit
 
 	if r.game.config.Graphics.Standee.Enabled {
 		m := s.monster
-		target := m.Direction + math.Pi/2
-		// A monster fighting the PARTY squares up to the camera (plane across
-		// the sight line - the art reads in full, never a sliver mid-brawl).
-		// Bound allies fight other monsters, so they keep their travel facing.
-		// The logical camera keeps the target free of Draw-time shake jitter.
-		fightingParty := m.TargetsParty()
-		if fightingParty && r.game.combat != nil {
-			camX, camY := r.game.partyPos()
-			target = math.Atan2(renderY-camY, renderX-camX) + math.Pi/2
-		}
-		// Readability clamp: a monster crossing the view would turn its slab
-		// edge-on to the camera and vanish into a sliver - keep the plane a
-		// minimum angle away from the sight line. Clamping the TARGET (before
-		// easing) keeps the correction itself smooth. (Facing the camera is
-		// never edge-on, so the clamp is a no-op for fighters.)
-		if minDeg := r.game.config.Graphics.Standee.MinViewAngleDeg; minDeg > 0 {
-			viewAngle := math.Atan2(renderY-r.game.camera.Y, renderX-r.game.camera.X)
-			target = clampYawFromEdgeOn(target, viewAngle, minDeg*math.Pi/180)
-		}
-		if m.StandeeYawTick == 0 {
-			m.StandeeYaw = target // first sighting: face the heading immediately
-		} else if dt := r.game.frameCount - m.StandeeYawTick; dt > 0 {
-			turn := r.game.config.Graphics.Standee.TurnSpeedDegPerSec
-			if turn <= 0 {
-				turn = standeeTurnDefault
-			}
-			maxStep := turn * math.Pi / 180 * float64(dt) / float64(r.game.config.GetTPS())
-			m.StandeeYaw = approachAngle(m.StandeeYaw, target, maxStep)
-		}
-		m.StandeeYawTick = r.game.frameCount
 
 		// World-deterministic art: one animation set, flipped so the figure
 		// faces its heading as it slides across the screen. The flip compares
@@ -4822,9 +4824,7 @@ func (r *Renderer) projectMovingEntity(x, y, drop float64, baseSize, minSize, ma
 		return projectileProjection{}, false
 	}
 
-	basis := r.cameraBasis()
-	depthPerp := dx*basis.dirX + dy*basis.dirY
-	side := -dx*basis.dirY + dy*basis.dirX
+	side, depthPerp := r.cameraBasis().toCamera(dx, dy)
 	if depthPerp <= 0 {
 		return projectileProjection{}, false
 	}
@@ -5341,6 +5341,12 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 			}
 		}
 
+		// A burst's particles share an origin: frame its body once per origin.
+		var origin struct {
+			x, y, depth, body float64
+			screenX           int
+			ok, set           bool
+		}
 		for j := range effect.Particles {
 			particle := &effect.Particles[j]
 			if !particle.Active {
@@ -5352,10 +5358,18 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 			// used a screenHeight/fov lateral coefficient that disagreed with the
 			// sprite's screenW/(2*tan(fov/2)), so off-axis impacts (e.g. an AoE
 			// splash on a mob to the side) drew pulled toward screen center.
-			anchorX, depth, ok := r.game.renderHelper.projectToScreenX(particle.X, particle.Y)
-			if !ok || depth < 10 || depth > r.game.camera.ViewDist {
+			if !origin.set || particle.X != origin.x || particle.Y != origin.y {
+				origin.x, origin.y, origin.set = particle.X, particle.Y, true
+				origin.screenX, origin.depth, origin.ok = r.game.renderHelper.projectToScreenX(particle.X, particle.Y)
+				origin.ok = origin.ok && origin.depth >= 10 && origin.depth <= r.game.camera.ViewDist
+				if origin.ok {
+					origin.body = effect.Anchor.centerOffset(r.game, origin.depth, float64(origin.screenX))
+				}
+			}
+			if !origin.ok {
 				continue
 			}
+			anchorX, depth := origin.screenX, origin.depth
 
 			fov := r.game.camera.FOV
 			// Particle size, spread and cloud radius are authored in the same
@@ -5363,12 +5377,10 @@ func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
 			// projectile sprite base sizes use a different unit convention.
 			scale := r.game.viewFocal() / (depth * fov)
 			screenX := float64(anchorX) + particle.OffsetX*scale
-			screenY := centerY + effect.Anchor.centerOffset(r.game, depth, float64(anchorX)) + particle.OffsetY*scale
+			screenY := centerY + origin.body + particle.OffsetY*scale
 
-			if particle.DepthTest {
-				if depth < 10 || depth > r.game.camera.ViewDist || r.game.wallHides(int(screenX), depth, 2, screenY) {
-					continue
-				}
+			if particle.DepthTest && r.game.wallHides(int(screenX), depth, 2, screenY) {
+				continue
 			}
 
 			if screenX < -20 || screenX > float64(screenWidth)+20 {

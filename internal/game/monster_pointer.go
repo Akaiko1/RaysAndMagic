@@ -22,11 +22,12 @@ type monsterPickHit struct {
 	tileX, tileY int
 }
 type monsterPickFrame struct {
-	world                                  *world.World3D
-	width, height                          int
-	horizon                                float64
-	camX, camY, dirX, dirY, planeX, planeY float64
-	hits                                   []monsterPickHit
+	world         *world.World3D
+	width, height int
+	horizon       float64
+	camX, camY    float64
+	basis         renderCameraBasis
+	hits          []monsterPickHit
 }
 
 func (r *Renderer) beginMonsterPickFrame() {
@@ -36,8 +37,7 @@ func (r *Renderer) beginMonsterPickFrame() {
 	f.width, f.height = g.worldWidth(), g.worldHeight()
 	f.horizon = g.viewHorizon()
 	f.camX, f.camY = g.camera.X, g.camera.Y
-	f.dirX, f.dirY = math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
-	f.planeX, f.planeY = -f.dirY*math.Tan(g.viewFOV()/2), f.dirX*math.Tan(g.viewFOV()/2)
+	f.basis = g.cameraBasis()
 	f.hits = f.hits[:0]
 }
 
@@ -110,7 +110,7 @@ func (g *MMGame) monsterAtScreen(x, y int) *monster.Monster3D {
 	if npc, _ := g.findNPCAtScreen(x, y); npc != nil && !g.sceneryPropUnderMonster(npc, hit.tileX, hit.tileY) {
 		f := &g.gameLoop.renderer.monsterPick
 		nx, ny := g.npcEffectivePos(npc)
-		npcDepth := (nx-f.camX)*f.dirX + (ny-f.camY)*f.dirY
+		_, npcDepth := f.basis.toCamera(nx-f.camX, ny-f.camY)
 		if npcDepth <= depth {
 			return nil
 		}
@@ -164,7 +164,7 @@ func (g *MMGame) heldMonsterVisible(target *monster.Monster3D) bool {
 // drew. Retaining an acquired target does not depend on these pixels.
 func (f *monsterPickFrame) column(h monsterPickHit, x int) (depth, top, bottom, u float64, ok bool) {
 	if h.standee {
-		rx, ry := standeeRayAtScreenX(float64(x)+0.5, f.width, f.dirX, f.dirY, f.planeX, f.planeY)
+		rx, ry := standeeRayAtScreenX(float64(x)+0.5, f.width, f.basis.dirX, f.basis.dirY, f.basis.planeX, f.basis.planeY)
 		t, columnU, hit := standeeColumnHit(f.camX, f.camY, rx, ry, h.p0x, h.p0y, h.dx, h.dy)
 		if !hit {
 			return 0, 0, 0, 0, false

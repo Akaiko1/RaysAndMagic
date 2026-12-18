@@ -404,6 +404,9 @@ func TestMouseSmartAttackStickyDisplayedPose(t *testing.T) {
 					r.beginMonsterPickFrame()
 					m.Direction = 0
 					s := UnifiedSpriteRenderData{monster: m, sprite: walking.Frames[0], screenXF: 320, spriteSize: 140, sizeF: 140, bottomF: 290, depthPerp: float64(g.config.GetTileSize()), monsterRenderX: m.X, monsterRenderY: m.Y}
+					if standee {
+						r.advanceStandeeYaw(m, s.monsterRenderX, s.monsterRenderY)
+					}
 					before, ok := r.prepareMonsterPick(s)
 					if !ok {
 						t.Fatal("initial pose was culled")
@@ -422,6 +425,9 @@ func TestMouseSmartAttackStickyDisplayedPose(t *testing.T) {
 					case "yaw":
 						m.Direction = math.Pi / 4
 						m.StandeeYawTick = 0
+					}
+					if standee {
+						r.advanceStandeeYaw(m, s.monsterRenderX, s.monsterRenderY)
 					}
 					after, ok := r.prepareMonsterPick(s)
 					if !ok {
@@ -985,6 +991,9 @@ func TestMouseSmartAttackHeldTargetPausesOutsideViewport(t *testing.T) {
 					r.beginMonsterPickFrame()
 					s := UnifiedSpriteRenderData{monster: m, screenXF: 320, spriteSize: 140, sizeF: 140, bottomF: 290,
 						depthPerp: float64(g.config.GetTileSize()), monsterRenderX: m.X, monsterRenderY: m.Y, sprite: hudWhiteImg}
+					if standee {
+						r.advanceStandeeYaw(m, s.monsterRenderX, s.monsterRenderY)
+					}
 					hit, ok := r.prepareMonsterPick(s)
 					if !ok || hit.standee != standee {
 						t.Fatal("bad pick fixture")

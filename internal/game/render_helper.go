@@ -2,8 +2,10 @@ package game
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -20,12 +22,89 @@ type RenderingHelper struct {
 	textureCache            map[string]*ebiten.Image // Cache for procedural textures
 	visibleHeightScaleCache map[visibleHeightScaleKey]float64
 	visibleReachCache       map[string]visibleReach
+	monsterArts             map[monsterArtKey]monsterArtExtent
 	skyOpts                 ebiten.DrawTrianglesShaderOptions
 }
 
 // visibleReach is how far a sprite family's visible art extends sideways from
 // the frame centre, as a share of the frame's width and of its height.
 type visibleReach struct{ perWidth, perHeight float64 }
+
+// Every monster strip is drawn facing right and left; the right one is
+// preferred where one facing serves both.
+var monsterFacings = [...]string{"_r", "_l"}
+
+const (
+	monsterWalkKind   = "walking"
+	monsterAttackKind = "attacking"
+	monsterDeathKind  = "dying"
+	// monsterIdleKind is the turn-based rest strip of a tb_idle monster.
+	monsterIdleKind = "idle"
+	// monsterLeapKind is a fish's leap out of the water.
+	monsterLeapKind = "leaping"
+)
+
+// monsterPoseKinds are the strips every monster plays: moving, fighting and
+// dying.
+var monsterPoseKinds = []string{monsterWalkKind, monsterAttackKind, monsterDeathKind}
+
+// monsterAnimationKinds are the strips a monster (its key in monsters.yaml)
+// shows: its poses, then its special motions.
+func monsterAnimationKinds(key string) []string {
+	return slices.Concat(monsterPoseKinds, monsterSpecialAnimations(key))
+}
+
+// One envelope per actor across both facings and every strip it shows, as
+// shares of the frame height: the highest visible row and the widest reach
+// from the frame's centre line. Transparent margins stay in the texture, so
+// walking never moves the feet and a corpse keeps the living body's size.
+// Until every strip is ready it is the whole frame.
+type monsterArtExtent struct{ top, half float64 }
+
+// monsterArtKey is a sprite as one monster key plays it.
+type monsterArtKey struct{ sprite, key string }
+
+func (rh *RenderingHelper) monsterArt(sprite, key string) monsterArtExtent {
+	whole := monsterArtExtent{0, .5}
+	if rh == nil || sprite == "" {
+		return whole
+	}
+	if art, ok := rh.monsterArts[monsterArtKey{sprite, key}]; ok {
+		return art
+	}
+	if rh.game.sprites == nil {
+		return whole
+	}
+	art, found := monsterArtExtent{1, 0}, false
+	for _, kind := range monsterAnimationKinds(key) {
+		for _, facing := range monsterFacings {
+			bounds, width, height, ready := rh.game.sprites.AnimationVisibleBounds(sprite, kind+facing)
+			if !ready {
+				return whole
+			}
+			if width <= 0 || height <= 0 {
+				continue
+			}
+			art.top = min(art.top, float64(bounds.Min.Y)/float64(height))
+			art.half = max(art.half, visibleHalfWidth(bounds, width)/float64(height))
+			found = true
+		}
+	}
+	if !found {
+		art = whole
+	}
+	if rh.monsterArts != nil {
+		rh.monsterArts[monsterArtKey{sprite, key}] = art
+	}
+	return art
+}
+
+// visibleHalfWidth is how far visible art reaches from its frame's vertical
+// centre line, in pixels.
+func visibleHalfWidth(bounds image.Rectangle, frameWidth int) float64 {
+	centre := float64(frameWidth) / 2
+	return math.Max(centre-float64(bounds.Min.X), float64(bounds.Max.X)-centre)
+}
 
 type visibleHeightScaleKey struct {
 	spriteName      string
@@ -50,6 +129,7 @@ func NewRenderingHelper(game *MMGame) *RenderingHelper {
 		textureCache:            make(map[string]*ebiten.Image),
 		visibleHeightScaleCache: make(map[visibleHeightScaleKey]float64),
 		visibleReachCache:       make(map[string]visibleReach),
+		monsterArts:             make(map[monsterArtKey]monsterArtExtent),
 	}
 }
 
@@ -157,7 +237,8 @@ func (rh *RenderingHelper) cameraSpaceXY(entityX, entityY float64) (tx, ty float
 	if b.halfFovTan < 1e-9 {
 		return 0, 0, false
 	}
-	return (-b.dirY*dx + b.dirX*dy) / b.halfFovTan, b.dirX*dx + b.dirY*dy, true
+	right, forward := b.toCamera(dx, dy)
+	return right / b.halfFovTan, forward, true
 }
 
 // projectSegmentSpanX projects a world segment's on-screen column span. Unlike
@@ -650,8 +731,7 @@ func (rh *RenderingHelper) visibleReach(spriteName string) (visibleReach, bool) 
 		if !known || frameWidth <= 0 || frameHeight <= 0 {
 			return visibleReach{}, false
 		}
-		centre := float64(frameWidth) / 2
-		half := math.Max(centre-float64(bounds.Min.X), float64(bounds.Max.X)-centre)
+		half := visibleHalfWidth(bounds, frameWidth)
 		reach.perWidth = math.Max(reach.perWidth, half/float64(frameWidth))
 		reach.perHeight = math.Max(reach.perHeight, half/float64(frameHeight))
 	}

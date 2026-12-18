@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"math"
 	"os"
@@ -182,7 +183,7 @@ func TestProjectileFxRegistryDefinesSideAndHeadOnRenderers(t *testing.T) {
 }
 
 func TestProjectileProjectionRoutesHeadOnAndBothSideDirections(t *testing.T) {
-	r := &Renderer{game: &MMGame{camera: &FirstPersonCamera{X: 64, Y: 96, Angle: .7}}}
+	r := &Renderer{game: &MMGame{camera: &FirstPersonCamera{X: 64, Y: 96, Angle: .7}, worldFrame: image.Pt(640, 480)}}
 	tests := []struct {
 		name                  string
 		x, y, vx, vy, wantDir float64
@@ -211,7 +212,7 @@ func TestProjectileProjectionRoutesHeadOnAndBothSideDirections(t *testing.T) {
 func TestProjectileHeadOnDistinguishesIncomingAndOutgoing(t *testing.T) {
 	for _, bearing := range []float64{0, .35, -.35, math.Pi / 2} {
 		for _, incoming := range []bool{false, true} {
-			r := &Renderer{game: &MMGame{camera: &FirstPersonCamera{Angle: .7}}}
+			r := &Renderer{game: &MMGame{camera: &FirstPersonCamera{Angle: .7}, worldFrame: image.Pt(640, 480)}}
 			x, y := math.Cos(bearing), math.Sin(bearing)
 			vx, vy := x, y
 			if incoming {
@@ -401,27 +402,34 @@ func TestProjectilePresentationAnchors(t *testing.T) {
 	ts := g.config.GetTileSize()
 	from := monster.NewMonster3DFromConfig(g.camera.X+2*ts, g.camera.Y-.5*ts, "rat", g.config)
 	to := monster.NewMonster3DFromConfig(g.camera.X+4*ts, g.camera.Y+.5*ts, "rat", g.config)
+	// A large body just past the camera is fitted to the view.
+	near := monster.NewMonster3DFromConfig(g.camera.X+.75*ts, g.camera.Y, "troll", g.config)
 	g.world.Monsters = []*monster.Monster3D{from, to}
 	def := lookupWeaponConfigByKey("hunting_bow")
 	for _, wide := range []bool{false, true} {
 		g.combatPreferences.WideView = wide
 		launch := g.combat.continuationLaunch(from, to)
 		vx, vy := launch.dx*4, launch.dy*4
-		sample := func(x, y float64) projectileProjection {
-			p, _, ok := r.projectLaunchedEntity(launch, x, y, vx, vy, def.Graphics.BaseSize, def.Graphics.MinSize, def.Graphics.MaxSize)
+		project := func(l projectileLaunch, x, y float64) projectileProjection {
+			p, _, ok := r.projectLaunchedEntity(l, x, y, l.dx*4, l.dy*4, def.Graphics.BaseSize, def.Graphics.MinSize, def.Graphics.MaxSize)
 			if !ok {
 				t.Fatal("fixture sample not visible")
 			}
 			return p
 		}
-		for _, m := range []*monster.Monster3D{from, to} {
-			p := sample(m.X, m.Y)
+		sample := func(x, y float64) projectileProjection { return project(launch, x, y) }
+		// A shot is at the drawn body's centre where it leaves its source and
+		// where it meets its target.
+		for _, c := range []struct{ src, at *monster.Monster3D }{{from, from}, {from, to}, {near, near}} {
+			m := c.at
+			p := project(g.combat.continuationLaunch(c.src, to), m.X, m.Y)
 			a := visualAnchorFor(m)
 			sx, ground, size, _ := g.renderHelper.CalculateMonsterSpriteMetricsF(m.X, m.Y, math.Hypot(m.X-g.camera.X, m.Y-g.camera.Y), a.sizeTiles)
 			depth := m.X - g.camera.X
-			want := a.bottom(g, depth, ground, size, sx) - size/2
+			bottom, size := a.frame(g, depth, ground, size, sx, 0)
+			want := bottom - size/2
 			if math.Abs(float64(p.screenY)+float64(p.size)/2-want) > 2 || math.Abs(float64(p.screenX)-sx) > 1 {
-				t.Fatalf("wide=%v: projectile missed body at source/target", wide)
+				t.Fatalf("wide=%v depth=%.2f tiles: projectile centre (%d, %g), want the body at (%.1f, %.1f)", wide, depth/ts, p.screenX, float64(p.screenY)+float64(p.size)/2, sx, want)
 			}
 		}
 		// A short continuation must finish shedding its source offset by the

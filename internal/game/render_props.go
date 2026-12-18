@@ -378,13 +378,33 @@ func propOutsideView(x, z, reach, halfFovTan float64) bool {
 	return x-side > far || x+side < -far
 }
 
+// Cache projected geometry only. The live NPC, hover range, ward, material
+// clock and scene ordering are resolved again on every draw. Slot identities
+// are by projection inputs, so an object entering the view can only cause a miss.
+type propProjectionKey struct {
+	pose                 propPose
+	view                 modelProjection
+	panini               paniniProjection
+	origin, axisX, axisY [2]float64
+	x, y, ts, brightness float64
+}
+
+type projectedProp struct {
+	key   propProjectionKey
+	faces []worldMeshFace
+	front float64
+	ready bool
+}
+
 func (r *Renderer) collectPropModels() {
 	g := r.game
 	if g.world == nil {
 		return
 	}
 	ts := g.config.GetTileSize()
-	overlapView := worldOverlapView{float32(g.worldWidth()), float32(g.worldHeight()), g.widePaniniProjection()}
+	m := &r.worldMesh
+	panini := g.widePaniniProjection()
+	used := 0
 	for _, npc := range g.world.NPCs {
 		if !g.usesPropModel(npc) || g.npcAbsent(npc) {
 			continue
@@ -410,55 +430,89 @@ func (r *Renderer) collectPropModels() {
 			continue
 		}
 		brightness := r.calculateBrightnessWithTorchLight(npc.X, npc.Y, dist)
-		firstFace := len(r.worldMesh.faces)
-		b := &r.worldMesh.builder
+		firstFace := len(m.faces)
+		b := &m.builder
 		*b = worldModelBuilder{r: r, x: npc.X, y: npc.Y, ts: ts, alpha: 1,
 			origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0]}
-		if pose.lit() {
-			b.fireScale = pose.scale
-			b.fireSeed = auraHash(int(npc.X), int(npc.Y), 17, 31)
+		if used == len(m.projectedProps) {
+			m.projectedProps = append(m.projectedProps, projectedProp{})
 		}
-		pose.eachFaceBackToFront(g.modelEye(npc.X, npc.Y), func(f worldModelTriangle) {
-			if worldVolume(f.material) {
-				// A tree holds its flame lit; it fades as the fire burns down.
-				f.alpha = pose.flameAlpha()
-				b.projectTriangle(&f)
-				return
-			}
-			if pose.model.charredWood && f.material == worldWood {
-				for i := range f.rgb {
-					f.rgb[i] = int(float64(f.rgb[i])*(1-pose.progress) + 32*pose.progress)
-				}
-			}
-			if f.material == worldEmber {
-				if pose.progress >= 1 {
-					f.material = worldStone
-					f.rgb = [3]int{55, 49, 43}
-				} else {
-					f.alpha = 1
-					for i := range f.rgb {
-						f.rgb[i] = int(float64(f.rgb[i]) * (1 - pose.progress))
-					}
-				}
-			}
-			if f.material != worldEmber {
-				for i := range f.rgb {
-					f.rgb[i] = int(math.Min(255, float64(f.rgb[i])*brightness))
-				}
-			}
-			b.projectTriangle(&f)
-		})
+		slot := &m.projectedProps[used]
+		used++
+		key := propProjectionKey{
+			pose: pose, view: b.projection(), panini: panini,
+			origin: b.origin, axisX: b.axisX, axisY: b.axisY,
+			x: b.x, y: b.y, ts: b.ts, brightness: brightness,
+		}
+		slot.appendTo(m, key)
 		// The face range feeds the hover rim, which outlines what the pointer
 		// picks (the body and its flame), and a ward's motes.
-		if last := len(r.worldMesh.faces); last > firstFace {
-			r.worldMesh.props = append(r.worldMesh.props, propFaceRange{npc: npc, first: firstFace, last: last})
+		if last := len(m.faces); last > firstFace {
+			m.props = append(m.props, propFaceRange{npc: npc, first: firstFace, last: last})
+			if npcIsSceneryProp(npc) {
+				r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: slot.front})
+			}
 		}
-		if faces := r.worldMesh.faces[firstFace:]; len(faces) > 0 && npcIsSceneryProp(npc) {
-			front, _ := propFaceBounds(faces)
-			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: front.depth})
-		}
-		r.worldMesh.keepOverlapOrder(firstFace, len(r.worldMesh.faces), overlapView)
 	}
+	clear(m.projectedProps[used:])
+	m.projectedProps = m.projectedProps[:used]
+}
+
+func (slot *projectedProp) appendTo(m *worldMeshRenderer, key propProjectionKey) {
+	same := slot.key == key
+	if same && slot.ready {
+		m.faces = append(m.faces, slot.faces...)
+		return
+	}
+	first := len(m.faces)
+	m.builder.projectProp(key.pose, key.brightness)
+	// Same-tile actors need the nearest depth before overlap correction.
+	faces := m.faces[first:]
+	front, _ := propFaceBounds(faces)
+	slot.front = front.depth
+	m.keepOverlapOrder(first, len(m.faces), worldOverlapView{key.view.width, key.view.height, key.panini})
+	// Copy only after two equal placements, avoiding a copy every moving frame.
+	slot.key, slot.ready = key, same
+	if same {
+		slot.faces = append(slot.faces[:0], faces...)
+	}
+}
+
+func (b *worldModelBuilder) projectProp(pose propPose, brightness float64) {
+	if pose.lit() {
+		b.fireScale = pose.scale
+		b.fireSeed = auraHash(int(b.x), int(b.y), 17, 31)
+	}
+	pose.eachFaceBackToFront(b.projection().eye, func(f worldModelTriangle) {
+		if worldVolume(f.material) {
+			// A tree holds its flame lit; it fades as the fire burns down.
+			f.alpha = pose.flameAlpha()
+			b.projectTriangle(&f)
+			return
+		}
+		if pose.model.charredWood && f.material == worldWood {
+			for i := range f.rgb {
+				f.rgb[i] = int(float64(f.rgb[i])*(1-pose.progress) + 32*pose.progress)
+			}
+		}
+		if f.material == worldEmber {
+			if pose.progress >= 1 {
+				f.material = worldStone
+				f.rgb = [3]int{55, 49, 43}
+			} else {
+				f.alpha = 1
+				for i := range f.rgb {
+					f.rgb[i] = int(float64(f.rgb[i]) * (1 - pose.progress))
+				}
+			}
+		}
+		if f.material != worldEmber {
+			for i := range f.rgb {
+				f.rgb[i] = int(math.Min(255, float64(f.rgb[i])*brightness))
+			}
+		}
+		b.projectTriangle(&f)
+	})
 }
 
 // lit reports a pose whose model has a flame still burning.
@@ -497,10 +551,9 @@ func (g *MMGame) propModelHitTest(npc *character.NPC, x, y int) bool {
 		return false
 	}
 	ts := g.config.GetTileSize()
-	angle := g.camera.Angle
-	co, si := math.Cos(angle), math.Sin(angle)
-	lateral := (2*(float64(x)+.5)/float64(g.worldWidth()) - 1) * math.Tan(g.viewFOV()/2)
-	ray := worldModelPoint{co - si*lateral, si + co*lateral, (g.viewHorizon() - float64(y) - .5) / g.viewFocal()}
+	b := g.cameraBasis()
+	rayX, rayY := standeeRayAtScreenX(float64(x)+.5, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY)
+	ray := worldModelPoint{rayX, rayY, (g.viewHorizon() - float64(y) - .5) / g.viewFocal()}
 	origin := g.modelEye(npc.X, npc.Y)
 	nearest := math.Inf(1)
 	testFace := func(f worldModelTriangle) {
