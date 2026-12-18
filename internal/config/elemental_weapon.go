@@ -189,8 +189,9 @@ func positive(value float64) bool { return value > 0 && finite(value) }
 // nonNegative reports a finite value of at least zero.
 func nonNegative(value float64) bool { return value >= 0 && finite(value) }
 
-// NumberText prints a number without padding decimals (2, 0.5, 1.25).
-func NumberText(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
+// NumberText prints a number without padding decimals (2, 0.5, 1.25). Ten
+// significant digits drop float noise from computed values (50*0.29 is 14.5).
+func NumberText(v float64) string { return strconv.FormatFloat(v, 'g', 10, 64) }
 
 func (s *WeaponSignatureConfig) validate(d *WeaponDefinitionConfig) error {
 	if s == nil {

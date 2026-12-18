@@ -61,7 +61,7 @@ func TestSkillTooltipAuditAllMechanics(t *testing.T) {
 		character.SkillJewelersEye:         {"Direct dagger hits ignore 10/15/20/25% of the foe's remaining Armor Class", "A hit of Ambush, Cutthroat or Deathblow also strips 20% of the survivor's armor for 6s"},
 		character.SkillCrosscut:            {"A dagger hit also deals 25/40/55/70% of a regular hit's damage", "nearest other foe within 2 tiles", "the Weaken of Cutthroat and the reopening of Feint"},
 		character.SkillSecondWind:          {"An ordinary dagger hit returns 1/1/2/2 SP", "returns the SP it cost, at most once per 3s", "Deathblow's refund"},
-		character.SkillBestiary:            {"Intellect +1/1.5/2/2.5 per known book page, starters included", "rounds down", "least-resisted element", "a tie with its own element, or an immunity to it, keeps its own"},
+		character.SkillBestiary:            {"Intellect +1/1.5/2/2.5 per known book page, starters included", "rounds down", "nearest target", "whole cast", "least-resisted element", "original element stays if it is tied for best"},
 		character.SkillReadTheSigns:        {"5/8/11/14% less normal damage to the party", "only the stronger cut applies", "melt armor at 50% of their chance"},
 		character.SkillFieldInk:            {"Adds 15/25/35/45% of effective Intellect to staff attacks", "A staff hit on a surviving foe she does not study yet studies it with a free Field Study"},
 	}

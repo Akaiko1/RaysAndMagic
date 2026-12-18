@@ -223,7 +223,7 @@ func (b *magicBatch) submitSurface(k magicInk, v []ebiten.Vertex, floor bool) {
 }
 
 func magicVertex(x, y, u, v float64, k magicInk, c int, alpha, age, seed, shape float64) ebiten.Vertex {
-	p := weaponMaterialVertex(x, y, u, v, [3]int{c >> 16 & 255, c >> 8 & 255, c & 255}, alpha)
+	p := weaponMaterialVertex(x, y, u, v, fxChannels(c), alpha)
 	p.Custom0, p.Custom1, p.Custom2, p.Custom3 = float32(k), float32(age), float32(seed), float32(shape)
 	return p
 }
@@ -266,4 +266,5 @@ func tileSeed(x, y int) int { return 47*x + 137*y }
 func fxRand(i int) float64         { return spellRand(float64(i)) }
 func fxSaturate(t float64) float64 { return min(1, max(0, t)) }
 func fxFade(t float64) float64     { return spellFade(t, .2) }
+func fxChannels(c int) [3]int      { return [3]int{c >> 16 & 255, c >> 8 & 255, c & 255} }
 func fxRGB(c [3]int) int           { return c[0]<<16 | c[1]<<8 | c[2] }

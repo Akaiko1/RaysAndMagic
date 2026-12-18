@@ -1,6 +1,7 @@
 //kage:unit pixels
 package main
 
+//include lore_tint.kageinc
 //include veil_noise.kageinc
 
 // Plume looks: the firePlume* constants in render_zone_plume.go;
@@ -111,7 +112,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	p -= imageSrc0Origin()
 	t, seed, look := custom.x, custom.y, floor(custom.z+.5)
 	if look == firePlumeBlaze {
-		return blaze(p, t, seed, custom.w, color.a)
+		return loreTint(blaze(p, t, seed, custom.w, color.a), color.rgb)
 	}
 	if look == firePlumeBurning {
 		return burningActor(p,t,seed,color.a)

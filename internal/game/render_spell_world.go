@@ -235,12 +235,13 @@ func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, 
 	if v.target != nil {
 		seed = float32(monsterFXSalt(v.target.ID)) * .013
 	}
+	tint := fxChannels(v.tint)
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 	appendRun := func(left, right float64) {
 		base := uint16(len(m.vertices))
 		top := -1 - style.headroom
 		for _, p := range [4][2]float64{{left, top}, {right, top}, {left, 1}, {right, 1}} {
-			vertex := weaponMaterialVertex(p[0], cy+p[1]*ry, (p[0]-cx)/rx, p[1], [3]int{202, 139, 255}, 1)
+			vertex := weaponMaterialVertex(p[0], cy+p[1]*ry, (p[0]-cx)/rx, p[1], tint, 1)
 			vertex.Custom0, vertex.Custom1 = float32(t), seed
 			vertex.Custom2, vertex.Custom3 = float32(style.material), float32(style.headroom)
 			m.vertices = append(m.vertices, vertex)

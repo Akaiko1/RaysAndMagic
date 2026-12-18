@@ -1,6 +1,7 @@
 //kage:unit pixels
 package main
 
+//include lore_tint.kageinc
 //include weapon_noise.kageinc
 //include scenery_materials.kageinc
 //include premul_over.kageinc
@@ -121,7 +122,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	}
 	mat := floor(custom.w)
 	if mat == worldLoreStrip || mat == worldLoreBurst || mat == worldLoreWave {
-		return loreFront(p, custom.x, custom.y, mat)
+		return loreTint(loreFront(p, custom.x, custom.y, mat), color.rgb)
 	}
     if mat == worldFlame || mat == worldTorchFlame {
         scale := color.a

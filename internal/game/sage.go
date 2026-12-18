@@ -7,7 +7,6 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
-	damagecalc "ugataima/internal/damage"
 	monsterPkg "ugataima/internal/monster"
 )
 
@@ -81,9 +80,9 @@ func (g *MMGame) useSageTechnique(idx int, c *character.MMCharacter, d *config.T
 		t.hero.RareClass.Ward = character.WardPool{Key: d.Key, Absorb: loreAmount(c, d, tier)}
 		g.AddCombatMessage(uitext.Text("combat.ward", d.Name, t.hero.Name, t.hero.RareClass.Ward.Absorb))
 	default:
-		victims := g.techniqueVictims(idx, d)
-		g.startLoreVisual(d, victims)
-		g.combat.landLoreHits(c, d, tier, victims)
+		cast := g.prepareLoreCast(idx, d)
+		g.startLoreVisual(d, cast)
+		g.combat.landLoreHits(c, d, tier, cast)
 	}
 }
 
@@ -218,27 +217,35 @@ func (g *MMGame) techniqueVictims(idx int, d *config.TechniqueDefinition) []*mon
 	return out
 }
 
-// landLoreHits lands damaging technique d of hero c on its victims, one
-// packet for all (in another school on a foe she studies: loreSchool), and its
-// riders on each foe it hurt. The cast is one action: its victims share one
-// note charge.
-func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, victims []*monsterPkg.Monster3D) {
+// Pick the school once, before either the visual or the first hit. A miss
+// or kill cannot change the element for the rest of the cast.
+type loreCast struct {
+	victims []*monsterPkg.Monster3D
+	school  string
+}
+
+func (g *MMGame) prepareLoreCast(idx int, d *config.TechniqueDefinition) loreCast {
+	victims := g.techniqueVictims(idx, d)
+	x, y := g.partyPos()
+	primary := nearestMonster(x, y, victims, math.Inf(1), advancedSpellVictim)
+	if primary == nil {
+		return loreCast{}
+	}
+	return loreCast{victims: victims, school: loreSchool(g.party.Members[idx], d, primary)}
+}
+
+// All targets share a damage packet and one note charge. Each keeps its
+// own resistances, study bonus and on-hit effects.
+func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, cast loreCast) {
 	amount := loreAmount(c, d, tier)
 	defer cs.beginNoteClaim()()
-	blowIn := func(school string) partyBlow {
-		attack := cs.newPartyMonsterAttack(amount, 0, school, 0, nil, d.Name, false, false, false)
-		attack.byHero(c)
-		attack.claim = cs.claim
-		return partyBlow{attack: attack, name: d.Name, school: attack.Packet.primarySchool(), kind: damageLogHit}
-	}
-	blow := blowIn(d.Damage.School)
+	attack := cs.newPartyMonsterAttack(amount, 0, cast.school, 0, nil, d.Name, false, false, false)
+	attack.byHero(c)
+	attack.claim = cs.claim
+	blow := partyBlow{attack: attack, name: d.Name, school: attack.Packet.primarySchool(), kind: damageLogHit}
 	tps := cs.game.config.GetTPS()
-	for _, m := range victims {
-		b := blow
-		if school := loreSchool(c, d, m); school != d.Damage.School {
-			b = blowIn(school)
-		}
-		hit, ok := cs.landPartyHit(m, b)
+	for _, m := range cast.victims {
+		hit, ok := cs.landPartyHit(m, blow)
 		if !ok || hit.Total() <= 0 || !m.IsAlive() {
 			continue
 		}
@@ -249,10 +256,9 @@ func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.Techniq
 	}
 }
 
-// loreSchool is the school page d of hero c strikes foe m in. At Grandmaster
-// Bestiary an elemental page on a foe she studies takes the least-resisted
-// element among the elemental damaging pages she knows; a tie, or a foe
-// immune to the page's own element, keeps that element.
+// Grandmaster Bestiary compares the studied primary target's resistances
+// across known elemental pages, even if the original school is immune.
+// Only a strict improvement can replace the original school.
 func loreSchool(c *character.MMCharacter, d *config.TechniqueDefinition, m *monsterPkg.Monster3D) string {
 	school := d.Damage.School
 	if !loreElemental(d) || c.SkillTier(character.SkillBestiary) < int(character.MasteryGrandMaster) || !c.RareClass.Studies.On(m.ID) {
@@ -260,9 +266,6 @@ func loreSchool(c *character.MMCharacter, d *config.TechniqueDefinition, m *mons
 	}
 	resist := func(s string) int { return m.Resistances[convertToMonsterDamageType(s)] }
 	best := resist(school)
-	if damagecalc.Immune(best, 0) {
-		return school
-	}
 	for _, p := range config.BookTechniques(c.Class.Key()) {
 		if loreElemental(p) && c.KnowsPage(p) {
 			if r := resist(p.Damage.School); r < best {

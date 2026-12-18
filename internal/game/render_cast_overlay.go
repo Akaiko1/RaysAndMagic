@@ -266,6 +266,9 @@ func (r *Renderer) drawCastOverlayRegion(dst *ebiten.Image, a buffFxAnim, pass f
 		s.style[0] = castStyleBeaconBind
 	}
 	cx, cy := x+w*.5, y+h*castOverlayPivot
+	if style.program == castCards {
+		cy = y + h*.5
+	}
 	s.viewport = [2]float32{float32(w), float32(h)}
 	s.center = [2]float32{float32(cx), float32(cy)}
 	s.opts.Images[0] = r.ensureFireNoise()
@@ -290,25 +293,29 @@ var castOverlayIndices = [6]uint16{0, 1, 2, 1, 3, 2}
 // drawCardSpell draws a cast on one recipient: a light in the card's existing
 // effects layer, underneath its text and selection border, and the crest that
 // grows out of the portrait above the strip.
-func (r *Renderer) drawCardSpell(screen, card *ebiten.Image, a buffFxAnim, cx, top, w, h int) {
+func (r *Renderer) drawCardSpell(screen, card *ebiten.Image, a buffFxAnim, portrait layoutRect, panelX, top int) {
 	scale := uiScaleOf(card)
 	place := castOverlayStyles[a.overlay].card
+	cx := float64(panelX+portrait.x) + float64(portrait.w)*.5
+	x, y := float64(portrait.x), float64(portrait.y)
+	w, h := float64(portrait.w), float64(portrait.h)
 	if place == castCardHeart {
-		// Inscribe the heart in the portrait opening, independent of card height.
-		side := float64(min(panelPortraitW, panelPortraitH))
-		x := panelPortraitX + (panelPortraitW-side)*.5
-		y := panelPortraitY + (panelPortraitH-side)*.5
-		r.drawCastOverlayRegion(card, a, castPassSingle, x*scale, y*scale, side*scale, side*scale)
-		r.drawLifeLink(screen, a, float64(cx), float64(top))
+		// Keep the jewel square in the centre of the same opening.
+		side := min(w, h)
+		x, y = x+(w-side)*.5, y+(h-side)*.5
+		w, h = side, side
+	}
+	r.drawCastOverlayRegion(card, a, castPassSingle, x*scale, y*scale, w*scale, h*scale)
+	if place == castCardHeart {
+		r.drawLifeLink(screen, a, cx, float64(top))
 		return
 	}
-	r.drawCastOverlayRegion(card, a, castPassSingle, 0, 0, float64(w)*scale, float64(h)*scale)
 	if place == castCardPortrait {
 		return
 	}
 	scale = uiScaleOf(screen)
-	size := float64(h) * castCrestSize
-	x, y := float64(cx)-size*.5, float64(top)-size
+	size := partyCardPanelNativeHeight * castCrestSize
+	x, y = cx-size*.5, float64(top)-size
 	if place == castCardCrest {
 		x = max(0, x)
 	}

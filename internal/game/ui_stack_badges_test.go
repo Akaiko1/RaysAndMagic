@@ -107,16 +107,52 @@ func TestHeroStackSealsCoverEveryStack(t *testing.T) {
 	}
 }
 
-// The seal column lives in the gutter between portrait and content and never
-// leaves the card: the names and meters keep their place.
+func TestHeroStackSealsKeepOverwatchVisible(t *testing.T) {
+	g, _, h, _ := sniperFixture(t, false)
+	h.SpellState.Set(character.PersonalSpellEffect{SpellID: "fate", Tier: 2, Charges: 8})
+	h.Equipment[items.SlotGauntlets] = items.CreateItemFromYAML("drakehide_gauntlets")
+	h.ScaleStacks = 2
+	g.cardSlots[0].key = "dusk_moth_card"
+	h.ReactiveCombat = character.ReactiveCombatState{DodgeCharges: 1, Shell: 15}
+	badges := g.heroStackBadges(nil, h, nil)
+	shown, overflow := heroSealsShown(len(badges))
+	if !overflow || len(badges)-shown != 2 || badges[0].kind != badgeOverwatch {
+		t.Fatalf("expected a visible ready seal and two folded effects, got %+v", badges)
+	}
+	g.armOverwatchStill()
+	remaining := g.heroStackBadges(nil, h, nil)
+	if !slices.Equal(remaining, badges[1:]) {
+		t.Fatalf("losing readiness changed other seals: %+v", remaining)
+	}
+}
+
+// A quarter of a seal can sit over the portrait. Its tag and hover area
+// stay clear of the meters, title, and neighbouring seals.
 func TestHeroSealColumnStaysInPortraitGutter(t *testing.T) {
-	slots := heroSealColumn(0, 0)
-	for i, s := range slots {
-		if s.x < panelPortraitX+panelPortraitW || s.right() > partyPanelContentLeft || s.y < 0 || s.bottom() > partyCardPanelNativeHeight {
-			t.Fatalf("slot %d %+v leaves the gutter x %d..%d or the card height %d", i, s, panelPortraitX+panelPortraitW, partyPanelContentLeft, partyCardPanelNativeHeight)
+	content := makePartyCardContentLayout(0, 0, 186)
+	for count := 0; count <= heroSealSlots+1; count++ {
+		slots := heroSealColumn(0, 0, count)
+		short := content.titleBox(slots[0], 40)
+		long := content.titleBox(slots[0], 120)
+		if short.x != content.stats.x || long.right() != content.stats.right() || long.x <= panelPortraitX+panelPortraitW ||
+			(count < 3 && long.w <= short.w) || (count >= 3 && long.x < slots[0].right()) {
+			t.Fatalf("%d seals, short title %+v, long title %+v", count, short, long)
 		}
-		if i > 0 && s.y < slots[i-1].bottom() {
-			t.Fatalf("slot %d overlaps slot %d", i, i-1)
+		if count == 0 {
+			continue
+		}
+		n := min(count, heroSealSlots)
+		if abs(slots[0].y-(partyCardPanelNativeHeight-slots[n-1].bottom())) > 1 {
+			t.Fatalf("off-centre seal column: %+v", slots)
+		}
+		for i, s := range slots[:n] {
+			overlap := panelPortraitX + panelPortraitW - s.x
+			if overlap != s.w/4 || s.right()+3 > partyPanelContentLeft || s.y < 0 || s.bottom() > partyCardPanelNativeHeight {
+				t.Fatalf("slot %d %+v misaligned at portrait edge %d, text %d or card height %d", i, s, panelPortraitX+panelPortraitW, partyPanelContentLeft, partyCardPanelNativeHeight)
+			}
+			if i > 0 && s.y < slots[i-1].bottom() {
+				t.Fatalf("slot %d overlaps slot %d", i, i-1)
+			}
 		}
 	}
 }

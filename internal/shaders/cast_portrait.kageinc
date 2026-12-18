@@ -2,7 +2,7 @@
 // Mirrored shoulders meet at a V. The table and reflection span both halves.
 func sharedLifeHeart(p vec2,t,fade float) vec4 {
 	beat:=.5+.5*sin(18*t)
-	q:=(p-vec2(0,.046))/(.363+.04*beat)
+	q:=p/(.363+.04*beat)
 	q.y*=.965
 	side:=abs(q.x)
 	v:=vec2(side-.48,q.y+.36)
@@ -43,26 +43,26 @@ func portraitCast(p vec2,t,fade float) vec4 {
 	if Style==castStyleResurrect { c=vec3(.32,1,.86) }
 	white:=vec3(1,.96,.79)
 	if Pass==castPassSingle {
-		q:=p-vec2(.03,.035)
-		d:=max(abs(q.x)-.23,abs(q.y)-.26)
-		u:=q.y-.38+.86*t
+		d:=portraitRim(p)
+		u:=portraitSweep(p,t)
 		rim:=castBand(d,.014)
-		lift:=castBand(u+.035*cos(16*q.x),.035)*(1-smoothstep(.015,.07,d))
-		light:=rim*(.5+.48*sin(17*t+q.y*7))+.57*lift
-		shine:=castDust(p,t,8)*(1-smoothstep(.23,.36,abs(q.x)))
+		lift:=castBand(u+.035*cos(16*p.x),.035)*(1-smoothstep(.015,.07,d))
+		light:=rim*(.5+.48*sin(17*t+p.y*7))+.57*lift
+		shine:=castDust(p,t,8)*(1-smoothstep(-.12,0,d))
 		return castGlow(c*(light+.27*castBand(d,.065))+white*(shine+.48*lift),0,fade)
 	}
-	// Tail of light leads back to the portrait. The crest rises, and fades
-	// where the painted square ends.
-	edge:=smoothstep(-.46,-.38,p.y)*(1-smoothstep(.43,.53,p.y))
+	// Follow the rising emblem with a narrow, tapered trail. No derivative
+	// follows, so the strokes stop where the crest has faded out.
+	reach:=crestReach(p)
+	if reach<=0 {
+		return vec4(0)
+	}
 	p.y-=.15-.23*smoothstep(0,.52,t)
 	r:=length(p)
-	envelope:=1-smoothstep(.31,.46,r)
-	shaft:=castBand(p.x,.022+.095*max(p.y,0))*smoothstep(-.1,.19,p.y)
-	dust:=castDust(p,t,9)*envelope
-	base:=vec3(.036,.013,.09)*envelope
-	haze:=.66*castBand(r,.18)
-	rgb:=base+c*(.33*shaft+haze*.52+dust*.68)+white*dust*.45
+	shaft:=soft(p.x/(.022+.095*max(p.y,0)))*smoothstep(-.1,.19,p.y)*soft((p.y-.18)/.18)
+	dust:=castDust(p,t,9)*soft(r/.28)
+	haze:=.49*soft(r/.163)
+	rgb:=c*(.33*shaft+haze+dust*.68)+white*dust*.45
 	a:=haze
 	if Style==castStyleFate {
 		// Compass rose, then a comet traces the five stars.
@@ -127,5 +127,5 @@ func portraitCast(p vec2,t,fade float) vec4 {
 		}
 		rgb+=white*castStar(p,.26)+c*castBand(r,.063)
 	}
-	return castGlow(rgb,a,fade*edge*(1-smoothstep(.39,.47,r)))
+	return castGlow(rgb,a,fade*reach)
 }

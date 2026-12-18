@@ -6,7 +6,8 @@
 #   - an elemental weapon mark: every elemental_ability.kind but backwash,
 #     even one no weapon authors now (a save keeps the marks it carried);
 #   - a hero stack: flowing_staff (Flowing Staff charges), judgment (the
-#     Weigher's judgment weight on a hero), dodge_charge (card dodge charges),
+#     Weigher's judgment weight on a hero), overwatch (ready to react),
+#     dodge_charge (card dodge charges),
 #     repeated_hit (card ward against the same foe), scales (gear scale
 #     stacks), hit_shell (a weapon's hit shell), notes (study notes a Sage
 #     shared, by charges left), ward (a Sage's water ward, its pool on hover);
@@ -28,6 +29,7 @@ stack_badges:
   skirmish: {sprite: badge_skirmish, rim: [132, 104, 64]}
   wind_up: {sprite: badge_wind_up, rim: [176, 142, 74]}
   judgment: {sprite: badge_judgment, rim_school: light}
+  overwatch: {sprite: badge_overwatch, rim: [235, 193, 92]}
   dodge_charge: {sprite: badge_dodge_charge, rim: [150, 110, 200]}
   repeated_hit: {sprite: badge_repeated_hit, rim: [200, 160, 70]}
   scales: {sprite: badge_scales, rim: [116, 150, 84]}

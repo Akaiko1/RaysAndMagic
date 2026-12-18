@@ -1,6 +1,7 @@
 package game
 
 import (
+	"image"
 	"image/color"
 
 	"ugataima/internal/character"
@@ -143,6 +144,7 @@ type UISystem struct {
 	tooltipIcon           string
 	tooltipX              int
 	tooltipY              int
+	tooltipFloor          int // the queued tooltip stays above this row; 0 is the screen's bottom
 	tooltipCompareRows    character.CardRows
 	tooltipCompareLines   []string
 	tooltipCompareColors  []color.Color
@@ -369,6 +371,7 @@ func (ui *UISystem) clearQueuedTooltips() {
 	ui.tooltipRows = nil
 	ui.tooltipColors = nil
 	ui.tooltipIcon = ""
+	ui.tooltipFloor = 0
 	ui.tooltipCompareLines = nil
 	ui.tooltipCompareRows = nil
 	ui.tooltipCompareColors = nil
@@ -387,6 +390,10 @@ func (ui *UISystem) drawQueuedTooltips(screen *ebiten.Image) {
 	// states (revival picker) still suppress. The map and the stat popup clear
 	// lower layers' queued tips before offering their own.
 	if ui.tooltipLines != nil && ui.game.pendingWard == nil && !ui.game.campConfirmOpen && ui.game.campRest == nil && !ui.game.revivalPickerOpen && !ui.game.healPickerOpen && !ui.game.combatLogOpen && !ui.stackSplitPicker.open {
+		if b := uiBounds(screen); ui.tooltipFloor > 0 && ui.tooltipFloor < b.Max.Y {
+			// Measured, wrapped and drawn in the room above the floor.
+			screen = uiClip(screen, image.Rect(b.Min.X, b.Min.Y, b.Max.X, ui.tooltipFloor))
+		}
 		screenW := uiBounds(screen).Dx()
 		screenH := uiBounds(screen).Dy()
 		if ui.tooltipCompareLines == nil {

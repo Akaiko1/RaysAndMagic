@@ -66,6 +66,15 @@ func TestOverwatchReadinessAndIndicatorContract(t *testing.T) {
 				if got := g.overwatchReady(ch); got != want {
 					t.Fatalf("ready=%v want %v", got, want)
 				}
+				readySeals := 0
+				for _, b := range g.heroStackBadges(nil, ch, nil) {
+					if b.kind == badgeOverwatch {
+						readySeals++
+					}
+				}
+				if (readySeals == 1) != want || readySeals > 1 {
+					t.Fatalf("ready=%v, got %d Overwatch seals", want, readySeals)
+				}
 			})
 		}
 	}

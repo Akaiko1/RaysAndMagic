@@ -582,11 +582,11 @@ func (ui *UISystem) drawStashSlot(screen *ebiten.Image, a stashAddr, it items.It
 	}
 	ui.drawStashCell(screen, it, r, g.stashDrag.active && g.stashDragFrom == from && g.stashDragSplitQuantity == 0)
 	if ptInRect(mouseX, mouseY, r) {
-		hover := color.RGBA{210, 170, 80, 230}
+		tone := itemHoverGold
 		if a.kind == stashKindBag {
-			hover = color.RGBA{120, 200, 120, 220}
+			tone = itemHoverGreen
 		}
-		drawRectBorder(screen, r.Min.X-2, r.Min.Y-2, r.Dx()+4, r.Dy()+4, 2, hover)
+		drawItemSlotHighlight(screen, layoutRectOf(r), tone, 2)
 	}
 	ui.stashCellTooltip(it, r, mouseX, mouseY)
 	if !interactive {

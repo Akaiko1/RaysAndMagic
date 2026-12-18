@@ -414,7 +414,7 @@ func (p *FxPreview) spawn() {
 		if d.IsStrike() && len(g.world.Monsters) > 0 {
 			g.startTechniqueHit(d, g.world.Monsters[0])
 		} else {
-			g.startLoreVisual(d, g.techniqueVictims(fxHeroIdx, d))
+			g.startLoreVisual(d, g.prepareLoreCast(fxHeroIdx, d))
 		}
 	case FxSpell:
 		id := spells.SpellID(p.sel.Key)

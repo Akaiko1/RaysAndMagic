@@ -1,0 +1,13 @@
+// Zero leaves the authored palette intact. A Bestiary cast maps the
+// material's light levels to deep shadows, school color and white sparks.
+// Keep the original coverage, including spray, haze and fading edges.
+func loreTint(src vec4, tint vec3) vec4 {
+	if src.a <= 0 || dot(tint, tint) == 0 {
+		return src
+	}
+	light := dot(src.rgb, vec3(.32, .52, .16)) / src.a
+	rgb := mix(tint*tint*tint*.28, tint*tint, smoothstep(.06, .56, light))
+	rgb = mix(rgb, tint, smoothstep(.56, .80, light))
+	rgb = mix(rgb, vec3(1), smoothstep(.80, 1, light))
+	return vec4(rgb*src.a, src.a)
+}

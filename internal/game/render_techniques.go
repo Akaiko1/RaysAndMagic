@@ -116,20 +116,29 @@ func (r *Renderer) collectLoreFlames(out []UnifiedSpriteRenderData, v spellWorld
 			continue
 		}
 		out = append(out, UnifiedSpriteRenderData{spriteType: SpriteTypeZoneEffect, tileX: len(r.zoneVisuals), depthPerp: z})
-		r.zoneVisuals = append(r.zoneVisuals, zoneVisual{kind: zoneVisualLore, x: x, y: y, slot: j, maxDepth: flameFadeTiles * ts,
+		r.zoneVisuals = append(r.zoneVisuals, zoneVisual{kind: zoneVisualLore, x: x, y: y, slot: j, tint: v.tint, maxDepth: flameFadeTiles * ts,
 			height: (.55 + env*.66) * (.73 + .4*auraHash(int(v.born), j, 391, 0)), alpha: .86 * env})
 	}
 	return out
 }
 
-func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, victims []*monster.Monster3D) {
-	if len(victims) == 0 {
+func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, cast loreCast) {
+	if len(cast.victims) == 0 {
 		return
 	}
+	var v spellWorldVisual
 	if d.Kind == config.TechniqueSingleHit {
-		g.startTechniqueHit(d, victims[0])
-		return
+		v = g.actorVisual(d.Visual, cast.victims[0])
+	} else {
+		v = g.loreFrontVisual(d)
 	}
+	if cast.school != d.Damage.School {
+		v.tint = fxRGB(ElementColors[cast.school])
+	}
+	g.spellWorldVisuals = append(g.spellWorldVisuals, v)
+}
+
+func (g *MMGame) loreFrontVisual(d *config.TechniqueDefinition) spellWorldVisual {
 	x, y := g.partyPos()
 	angle := g.combat.partyAttackAngle()
 	dx, dy := math.Cos(angle), math.Sin(angle)
@@ -157,7 +166,7 @@ func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, victims []*monst
 		ray.end = clearShare(func(f float64) bool { return g.attackLineClear(x, y, x+(ray.ox+ray.x*f)*ts, y+(ray.oy+ray.y*f)*ts) })
 		v.front[i] = ray
 	}
-	g.spellWorldVisuals = append(g.spellWorldVisuals, v)
+	return v
 }
 
 func (r *Renderer) collectLoreFronts() {
@@ -177,6 +186,7 @@ func (r *Renderer) collectLoreFronts() {
 		style := spellWorldStyles[v.kind]
 		b.progress, b.front = t, style.front
 		mat := style.surface
+		tint := fxChannels(v.tint)
 		// Shallow water rolls up into a lip. The last section falls back
 		// to the floor; no upright sheets beyond the wave's actual reach.
 		front := min(1., t*style.front)
@@ -218,7 +228,7 @@ func (r *Renderer) collectLoreFronts() {
 					break
 				}
 				b.surfaceQuad([4]worldModelPoint{at(a, f0, u0), at(a, f1, u0), at(c, f1, u1), at(c, f0, u1)},
-					[4][2]float64{uv(f0, i-1), uv(f1, i-1), uv(f1, i), uv(f0, i)}, [3]int{255, 255, 255}, mat)
+					[4][2]float64{uv(f0, i-1), uv(f1, i-1), uv(f1, i), uv(f0, i)}, tint, mat)
 			}
 		}
 		for i := range b.triangles {

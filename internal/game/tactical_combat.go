@@ -110,17 +110,25 @@ func (g *MMGame) observeOverwatchMovement(m *monster.Monster3D, oldX, oldY float
 	steps := status.Accrue(&approach, distance, tile)
 	g.tactics.approach[m] = approach
 	for range steps {
-		g.tryOverwatchReaction(m, 1)
+		g.tryOverwatchReaction(m, false)
 	}
 }
 
 // observeOverwatchAttack runs once after an enemy's committed attack action,
 // not on animation ticks, failed attempts, or every projectile in a volley.
 func (g *MMGame) observeOverwatchAttack(m *monster.Monster3D) {
-	g.tryOverwatchReaction(m, config.Skills().Overwatch.AttackChanceScale)
+	g.tryOverwatchReaction(m, true)
 }
 
-func (g *MMGame) tryOverwatchReaction(m *monster.Monster3D, chanceScale float64) {
+// overwatchChances are the Overwatch chances in percent at a skill tier: per
+// tile of an enemy's approach, and per committed enemy attack.
+func overwatchChances(tier int) (approach, attack float64) {
+	o := config.Skills().Overwatch
+	approach = float64(o.ChancePct.At(tier))
+	return approach, approach * o.AttackChanceScale
+}
+
+func (g *MMGame) tryOverwatchReaction(m *monster.Monster3D, onAttack bool) {
 	if m == nil || !m.IsAlive() || !m.IsEngagingPlayer || m.IsPartyControlled() || m.AIFoe != nil || m.IsDamageInvulnerable() {
 		return
 	}
@@ -134,7 +142,11 @@ func (g *MMGame) tryOverwatchReaction(m *monster.Monster3D, chanceScale float64)
 		if Distance(x, y, m.X, m.Y) > reach*float64(g.config.GetTileSize()) || !g.combat.attackLineClear(x, y, m.X, m.Y) {
 			continue
 		}
-		chance := float64(config.Skills().Overwatch.ChancePct.At(ch.SkillTier(character.SkillOverwatch))) * chanceScale / 100
+		chance, attackChance := overwatchChances(ch.SkillTier(character.SkillOverwatch))
+		if onAttack {
+			chance = attackChance
+		}
+		chance /= 100
 		roll := rand.Float64
 		if g.combat.reactionRoll != nil {
 			roll = g.combat.reactionRoll

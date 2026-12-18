@@ -1425,7 +1425,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			}
 			soldOut := !entry.InStock()
 			if merchantInteractive && isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
-				drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{210, 170, 80, 230})
+				drawItemSlotHighlight(screen, layoutRect{x, y, w, h}, itemHoverGold, 2)
 				tooltipItem = entry.Item
 				tooltipHasItem = true
 				tooltipEntry = entry
@@ -1482,7 +1482,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 				drawWantedGoodsLight(screen, ui.uiSoftGlow(), x, y, w, h, pulse, false)
 			}
 			if merchantInteractive && isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
-				drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{210, 170, 80, 230})
+				drawItemSlotHighlight(screen, layoutRect{x, y, w, h}, itemHoverGold, 2)
 				tooltipItem = item
 				tooltipHasItem = true
 				if key := itemCardKey(item); key != "" {

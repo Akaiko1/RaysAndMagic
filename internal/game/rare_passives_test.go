@@ -983,7 +983,7 @@ func TestOpenLectureSharesTheNotes(t *testing.T) {
 
 // Comparative Anatomy: at Grandmaster Bestiary an elemental page on the
 // hero's own studied foe strikes in the least-resisted element among her
-// elemental damaging pages; a tie or immunity keeps the page's own element.
+// elemental damaging pages, keeping its own if it is tied for best.
 func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 	type resist = map[monsterPkg.DamageType]int
 	cases := []struct {
@@ -997,7 +997,9 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 		{"the least resisted", "fireburst", gmTier, resist{monsterPkg.DamageFire: 50, monsterPkg.DamageWater: 20}, []string{"fireburst", "lightning_bolt", "slowing_wave"}, true, "air"},
 		{"a weakness counts", "lightning_bolt", gmTier, resist{monsterPkg.DamageWater: -20}, []string{"lightning_bolt", "slowing_wave"}, true, "water"},
 		{"a tie keeps its element", "fireburst", gmTier, nil, []string{"fireburst", "lightning_bolt"}, true, "fire"},
-		{"immune to its own element", "fireburst", gmTier, resist{monsterPkg.DamageFire: 100}, []string{"fireburst", "lightning_bolt"}, true, "fire"},
+		{"immune to its own element", "fireburst", gmTier, resist{monsterPkg.DamageFire: 100}, []string{"fireburst", "lightning_bolt"}, true, "air"},
+		{"all known elements immune", "lightning_bolt", gmTier, resist{monsterPkg.DamageFire: 100, monsterPkg.DamageAir: 100}, []string{"lightning_bolt"}, true, "air"},
+		{"immune with only a physical alternative", "burning_strip", gmTier, resist{monsterPkg.DamageFire: 100}, nil, true, "fire"},
 		{"an unknown page is no option", "fireburst", gmTier, resist{monsterPkg.DamageFire: 50}, []string{"fireburst"}, true, "fire"},
 		{"not her studied foe", "fireburst", gmTier, resist{monsterPkg.DamageFire: 50}, []string{"fireburst", "lightning_bolt"}, false, "fire"},
 		{"below grandmaster", "fireburst", gmTier - 1, resist{monsterPkg.DamageFire: 50}, []string{"fireburst", "lightning_bolt"}, true, "fire"},
@@ -1020,8 +1022,7 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 		})
 	}
 	// Through the page itself, with a resistance per element so the damage
-	// names the school: a fire page on a fire-proof studied foe lands as air
-	// at Grandmaster; a foe immune to fire keeps it fire.
+	// names the school. Immunity blocks damage if no known element helps.
 	pages := []struct {
 		name   string
 		tier   int
@@ -1030,7 +1031,8 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 	}{
 		{"grandmaster takes the weak element", gmTier, 90, 30},
 		{"below grandmaster keeps fire", gmTier - 1, 90, 90},
-		{"an immunity keeps fire", gmTier, 100, 100},
+		{"grandmaster switches away from immunity", gmTier, 100, 30},
+		{"below grandmaster immunity holds", gmTier - 1, 100, 100},
 	}
 	for _, tc := range pages {
 		t.Run("page/"+tc.name, func(t *testing.T) {
@@ -1046,6 +1048,111 @@ func TestComparativeAnatomyPicksTheWeakElement(t *testing.T) {
 			want := studied(loreHit(c, "fireburst"), 20) * (100 - tc.resist) / 100
 			if lost := m.MaxHitPoints - m.HitPoints; lost != want {
 				t.Fatalf("lost %d, want %d (resistance %d%%)", lost, want, tc.resist)
+			}
+		})
+	}
+}
+
+// The first foe in spawn order would choose air. The closest one picks
+// water for the entire strip, even for unstudied and water-immune foes.
+func TestComparativeAnatomyMixedStrip(t *testing.T) {
+	g, c, far := sageFight(t, true, 12)
+	setSkill(c, character.SkillBestiary, gmTier)
+	c.RecordPage(config.Technique("lightning_bolt"))
+	c.RecordPage(config.Technique("slowing_wave"))
+	outside := fightFoeAt(t, g, 8, 9)
+	near, immune, unmarked := fightFoe(t, g, 9), fightFoe(t, g, 10), fightFoe(t, g, 11)
+	near.X += .25 * g.config.GetTileSize() // The nearest monster is outside the strip.
+	for _, foe := range []*monsterPkg.Monster3D{near, far, immune} {
+		c.RareClass.Studies.Set(foe.ID, 20, 30, g.config.GetTPS())
+	}
+	near.Resistances = map[monsterPkg.DamageType]int{monsterPkg.DamageFire: 100, monsterPkg.DamageAir: 75}
+	far.Resistances = map[monsterPkg.DamageType]int{monsterPkg.DamageFire: 100, monsterPkg.DamageAir: 25, monsterPkg.DamageWater: 75}
+	unmarked.Resistances = near.Resistances
+	immune.Resistances = map[monsterPkg.DamageType]int{monsterPkg.DamageWater: 100}
+	if !g.useTechnique(0, "burning_strip", techniqueByHand, true) {
+		t.Fatalf("refused: %q", lastMessage(g))
+	}
+	base := loreHit(c, "burning_strip")
+	full := studied(base, 20)
+	if len(g.spellHitEffects) != 4 {
+		t.Fatalf("got %d impacts, want four", len(g.spellHitEffects))
+	}
+	for _, hit := range g.spellHitEffects {
+		if hit.BurstColor != ElementColors["water"] {
+			t.Errorf("impact color %v, want water", hit.BurstColor)
+		}
+	}
+	for _, tc := range []struct {
+		foe  *monsterPkg.Monster3D
+		want int
+	}{{near, full}, {far, full / 4}, {unmarked, base}, {immune, 0}, {outside, 0}} {
+		if lost := tc.foe.MaxHitPoints - tc.foe.HitPoints; lost != tc.want {
+			t.Errorf("target at X=%g lost %d HP, want %d", tc.foe.X, lost, tc.want)
+		}
+	}
+}
+
+func TestComparativeAnatomyCastColorAndDamage(t *testing.T) {
+	for _, tc := range []struct {
+		key, school string
+		study       bool
+	}{
+		{"burning_strip", "water", true},
+		{"fireburst", "water", true},
+		{"lightning_bolt", "water", true},
+		{"slowing_wave", "air", true},
+		{"fireburst", "fire", false},
+		{"pounce", "physical", true},
+	} {
+		t.Run(tc.key+"/"+tc.school, func(t *testing.T) {
+			g, c, near := sageFight(t, false, 9)
+			setSkill(c, character.SkillBestiary, gmTier)
+			for _, key := range []string{"fireburst", "lightning_bolt", "slowing_wave"} {
+				c.RecordPage(config.Technique(key))
+			}
+			d := config.Technique(tc.key)
+			near.Resistances = map[monsterPkg.DamageType]int{monsterPkg.DamageFire: 100, monsterPkg.DamageAir: 75}
+			if tc.key == "fireburst" && tc.study {
+				// Losing the primary and its mark cannot change later hits.
+				near.MaxHitPoints, near.HitPoints = 1, 1
+			}
+			if tc.key == "slowing_wave" {
+				near.Resistances[monsterPkg.DamageWater] = 100
+			}
+			if tc.study {
+				c.RareClass.Studies.Set(near.ID, 20, 30, g.config.GetTPS())
+			}
+			far := fightFoe(t, g, 10)
+			far.Resistances = map[monsterPkg.DamageType]int{monsterPkg.DamageFire: 100, monsterPkg.DamageAir: 25, monsterPkg.DamageWater: 50}
+			c.RareClass.Studies.Set(far.ID, 20, 30, g.config.GetTPS())
+			if !g.useTechnique(0, tc.key, techniqueByHand, true) {
+				t.Fatalf("refused: %q", lastMessage(g))
+			}
+			if len(g.spellWorldVisuals) != 1 {
+				t.Fatalf("got %d cast visuals, want one", len(g.spellWorldVisuals))
+			}
+			v := g.spellWorldVisuals[0]
+			if v.kind != d.Visual {
+				t.Fatalf("got visual %s, want %s", v.kind, d.Visual)
+			}
+			// Native school: no tint. Switched school: the RGB channels of that school's colour.
+			got := [3]int{v.tint >> 16 & 255, v.tint >> 8 & 255, v.tint & 255}
+			if switched := tc.school != d.Damage.School; switched && (v.tint == 0 || got != ElementColors[tc.school]) || !switched && v.tint != 0 {
+				t.Fatalf("got tint %06x, want the %s colour %v (none when native)", v.tint, tc.school, ElementColors[tc.school])
+			}
+			for _, m := range []*monsterPkg.Monster3D{near, far} {
+				base := loreHit(c, tc.key)
+				if m == far || tc.study {
+					base = studied(base, 20)
+				}
+				if m == far && d.Kind == config.TechniqueSingleHit {
+					base = 0
+				}
+				want := min(m.MaxHitPoints, base*(100-m.Resistances[convertToMonsterDamageType(tc.school)])/100)
+				if lost := m.MaxHitPoints - m.HitPoints; lost != want {
+					t.Errorf("target at X=%g lost %d HP, want %d (%s)", m.X, lost, want, tc.school)
+				}
 			}
 		})
 	}

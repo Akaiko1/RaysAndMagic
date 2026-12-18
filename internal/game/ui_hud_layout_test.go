@@ -45,84 +45,43 @@ func TestPartyPortraitLayoutSpansViewportAndStaysProportional(t *testing.T) {
 	}
 }
 
-func TestPartyCardTemplatesKeepContentCenteredInsidePaintedFrame(t *testing.T) {
-	for _, panelW := range []int{250, 314, 335, 474, 639} {
-		layout := makePartyCardContentLayout(10, 20, panelW)
-		leftSafe := 10 + partyPanelContentLeft
-		rightSafe := 10 + panelW - partyPanelContentRight
-		if layout.box.x < leftSafe || layout.box.right() > rightSafe {
-			t.Fatalf("panel %d content x-range [%d,%d) leaves safe range [%d,%d)",
-				panelW, layout.box.x, layout.box.right(), leftSafe, rightSafe)
-		}
-		leftPad := layout.box.x - leftSafe
-		rightPad := rightSafe - layout.box.right()
-		if abs(leftPad-rightPad) > 1 {
-			t.Fatalf("panel %d content padding left=%d right=%d", panelW, leftPad, rightPad)
-		}
-		if layout.stats.right() >= layout.equipment.x || layout.equipment.right() != layout.box.right() {
-			t.Fatalf("panel %d invalid columns: stats=%+v equipment=%+v box=%+v",
-				panelW, layout.stats, layout.equipment, layout.box)
-		}
+func TestPartyCardFitsEveryPanelWidth(t *testing.T) {
+	minW, _ := MinimumWindowSize()
+	if panelPortraitH < 80 || panelPortraitY < 7 || panelPortraitX < 8 || panelPortraitY+panelPortraitH > partyCardPanelNativeHeight-7 {
+		t.Fatal("portrait must use the full height inside the corner fittings")
 	}
-}
-
-func TestPartyPortraitMatchesMeasuredSteppedAperture(t *testing.T) {
-	if panelPortraitX != 17 || panelPortraitY != 20 || panelPortraitW != 47 || panelPortraitH != 56 {
-		t.Fatalf("portrait aperture=(%d,%d %dx%d), want measured (17,20 47x56)",
-			panelPortraitX, panelPortraitY, panelPortraitW, panelPortraitH)
-	}
-	want := [][3]int{
-		{0, 3, 43},
-		{1, 3, 44},
-		{2, 2, 45},
-		{3, 1, 46},
-		{4, 0, 47},
-		{51, 0, 47},
-		{52, 1, 46},
-		{53, 2, 45},
-		{54, 3, 44},
-		{55, 4, 43},
-	}
-	mask := newPartyPortraitApertureMaskImage()
-	for _, row := range want {
-		start, end := partyPortraitApertureSpan(row[0])
-		if start != row[1] || end != row[2] {
-			t.Fatalf("portrait row %d span=[%d,%d), want [%d,%d)", row[0], start, end, row[1], row[2])
+	for sw := minW; sw <= 5120; sw += 4 {
+		x, y, w, _ := partyCardPanelRect(0, 0, sw/4, partyHUDHeight())
+		c := makePartyCardContentLayout(x, y, w)
+		if c.stats.x < x+partyPanelContentLeft || c.equipment.right() > x+w-partyPanelContentRight ||
+			c.hp.w != c.sp.w || c.hp.w < 64 || c.hp.y < c.stats.y+uiTextCharHeight ||
+			(c.hp.bottom() > c.sp.y && c.hp.right() > c.sp.x) || c.sp.right() > c.stats.right() || c.sp.bottom() > c.status.y {
+			t.Fatalf("width %d: unsafe content %+v", w, c)
 		}
-		for col := 0; col < panelPortraitW; col++ {
-			wantAlpha := uint8(0)
-			if col >= start && col < end {
-				wantAlpha = 0xff
+		for i, r := range c.icons {
+			if r.w != r.h || r.w < 23 || (sw >= 1024 && r.w < 34) || (sw >= 1920 && r.w < 48) || r.x-2 < x+partySealX+heroSealSize ||
+				r.right()+2 > x+w-7 || r.bottom()+2 > y+partyCardPanelNativeHeight-3 ||
+				(i > 0 && r.x-c.icons[i-1].right() < 5) {
+				t.Fatalf("width %d: unsafe icon %d %+v", w, i, c)
 			}
-			if got := mask.AlphaAt(col, row[0]).A; got != wantAlpha {
-				t.Fatalf("portrait mask (%d,%d) alpha=%d, want %d", col, row[0], got, wantAlpha)
+			if r.x-2 < c.stats.right() && r.y-2 < c.status.bottom() ||
+				r.y-2 < c.status.bottom() && r.bottom()+2 > c.status.y {
+				t.Fatalf("width %d: hover rim covers text %+v", w, c)
 			}
 		}
 	}
 }
 
-func TestPartyCardTemplatesUseDistinctResponsiveColumnPlans(t *testing.T) {
-	compact := partyCardTemplateForWidth(250)
-	standard := partyCardTemplateForWidth(335)
-	wide := partyCardTemplateForWidth(474)
-	if compact == standard || standard == wide || compact == wide {
-		t.Fatalf("responsive card templates collapsed: compact=%+v standard=%+v wide=%+v", compact, standard, wide)
-	}
-	if compact.columnGap >= standard.columnGap || standard.columnGap >= wide.columnGap {
-		t.Fatalf("column gutters do not grow with available space: %d, %d, %d",
-			compact.columnGap, standard.columnGap, wide.columnGap)
-	}
-}
-
-// Level-up chips share the equipment column's bottom row at every font and
-// card width: inside the column, apart, centred, and labelled until the column
+// Level-up chips share the card's status row at every font and
+// card width: separate, centred in their own column or right-aligned beside
+// the meters on a narrow card, and labelled until the column
 // is too narrow - then the skill label goes first; the icons always stay.
 // Compact chips (a long status needs the row) are bare icons at the right edge.
-func TestPartyLevelUpChipsUseEquipmentBottomRow(t *testing.T) {
+func TestPartyLevelUpChipsUseStatusRow(t *testing.T) {
 	forEachUIFont(t, func(t *testing.T) {
 		for _, panelW := range []int{179, 250, 314, 474, 639} {
 			content := makePartyCardContentLayout(10, 20, panelW)
-			col := content.equipment
+			col := content.growthArea()
 			for _, tc := range []struct{ stat, skill, compact bool }{{true, false, false}, {false, true, false}, {true, true, false}, {true, true, true}} {
 				for _, points := range []int{1, 15, 120} {
 					l := makePartyLevelUpLayout(content, points, tc.stat, tc.skill, tc.compact)
@@ -140,8 +99,8 @@ func TestPartyLevelUpChipsUseEquipmentBottomRow(t *testing.T) {
 							continue
 						}
 						chips = append(chips, c.r)
-						if c.r.h != partyLevelUpChipH || c.r.bottom() != content.box.bottom() || c.r.x < col.x || c.r.right() > col.right() {
-							t.Fatalf("%s: chip %+v leaves the equipment bottom row %+v", name, c.r, col)
+						if c.r.h != partyLevelUpChipH || c.r.bottom() != content.status.bottom() || c.r.x < col.x || c.r.right() > col.right() {
+							t.Fatalf("%s: chip %+v leaves the status row %+v", name, c.r, col)
 						}
 						if want := partyLevelUpChipH + partyLevelUpLabelGap + uiTextWidth(c.label); c.label != "" && c.r.w != want {
 							t.Fatalf("%s: chip %q is %dpx, want %d", name, c.label, c.r.w, want)
@@ -160,7 +119,10 @@ func TestPartyLevelUpChipsUseEquipmentBottomRow(t *testing.T) {
 					if tc.compact && (l.statLabel != "" || l.skillLabel != "" || right != 0) {
 						t.Fatalf("%s: compact chips keep labels or leave the right edge (%d px)", name, right)
 					}
-					if !tc.compact && abs(left-right) > 1 {
+					if content.equipment.x == content.stats.x && right != 0 {
+						t.Fatalf("%s: narrow card leaves %d unused beside chips", name, right)
+					}
+					if !tc.compact && content.equipment.x != content.stats.x && abs(left-right) > 1 {
 						t.Fatalf("%s: chips off centre (%d left, %d right)", name, left, right)
 					}
 					if !tc.compact && panelW == 639 && points == 15 && (tc.stat && l.statLabel == "" || tc.skill && l.skillLabel == "") {
@@ -486,7 +448,7 @@ func TestMeterTextFitsCompactStatsColumn(t *testing.T) {
 	g.config.Display.ScreenHeight = 768
 	cardW, cardH, _, _ := partyPortraitLayout(g)
 	_, _, panelW, _ := partyCardPanelRect(0, 0, cardW, cardH)
-	statsW := makePartyCardContentLayout(0, 0, panelW).stats.w
+	statsW := makePartyCardContentLayout(0, 0, panelW).hp.w
 
 	budget := statsW - 4
 	for _, font := range shippedUIFonts(t) {
@@ -520,7 +482,7 @@ func TestMeterTextStaysLegibleAtMinimumWindow(t *testing.T) {
 	g.config.Display.ScreenWidth, g.config.Display.ScreenHeight = minW, minH
 	cardW, cardH, _, _ := partyPortraitLayout(g)
 	_, _, panelW, _ := partyCardPanelRect(0, 0, cardW, cardH)
-	budget := makePartyCardContentLayout(0, 0, panelW).stats.w - 4
+	budget := makePartyCardContentLayout(0, 0, panelW).hp.w - 4
 
 	text := meterText(budget, "HP", 100, 100)
 	if drawn := uiTextWidth(text); drawn > budget {
@@ -654,11 +616,12 @@ func TestPartyCooldownCacheForgetsReplacedHeroes(t *testing.T) {
 
 // The card's status line never loses a status: at every interface frame and
 // font it either shows the full list or a shortened one with the full list on
-// hover. It stays inside the card content and borrows the bottom row up to
-// the level-up chips, which turn compact for a status list that overflows. Normal
-// (1920x1080) keeps one status in the authored line under the meters.
+// hover. It stays inside the card content and borrows the row up to
+// the level-up chips, which turn compact for a list wider than the meter column.
+// Normal (1920x1080) keeps one status in the authored line under the meters.
 func TestPartyStatusLineFitsEveryFrameAndFont(t *testing.T) {
 	sets := [][]character.Condition{
+		{},
 		{character.ConditionPoisoned},
 		{character.ConditionPoisoned, character.ConditionStunned},
 		{character.ConditionPoisoned, character.ConditionBurning, character.ConditionStunned},
@@ -667,6 +630,9 @@ func TestPartyStatusLineFitsEveryFrameAndFont(t *testing.T) {
 			character.ConditionDiseased, character.ConditionParalyzed},
 	}
 	frames := withInterfaceFrames(t, [][2]int{{1920, 1080}})
+	// Positive controls: a narrow card keeps labelled chips beside one status,
+	// and some long list takes their labels away.
+	narrowLabelled, compacted := 0, 0
 	forEachUIFont(t, func(t *testing.T) {
 		for _, f := range frames {
 			cfg := loadTestConfig(t)
@@ -686,9 +652,16 @@ func TestPartyStatusLineFitsEveryFrameAndFont(t *testing.T) {
 						hero.FreeStatPoints, g.levelUpChoiceQueue = 5, []levelUpChoiceRequest{{charIndex: 0}}
 					}
 					chips := g.partyLevelUpLayoutFor(0)
-					line := partyStatusLineLayout(content, y+67, full, short, chips.statusRight(content))
+					line := partyStatusLineLayout(content, full, short, chips.statusRight(content))
 					name := fmt.Sprintf("%dx%d %q chips=%v", f[0], f[1], full, chipsShown)
-					if uiTextWidth(line.text) > line.box.w-2 {
+					left, width := line.labelX(content), uiTextWidth(line.text)
+					centre := 2*content.stats.x + content.stats.w
+					if left <= line.box.x || left+width >= line.box.right() ||
+						(2*left+width < centre-1 && left+width != line.box.right()-1) ||
+						(2*left+width > centre+1 && left != line.box.x+1) {
+						t.Fatalf("%s: %q at %d in %+v lost its meter anchor %+v", name, line.text, left, line.box, content.stats)
+					}
+					if width > line.box.w-2 {
 						t.Fatalf("%s: %q overflows its %dpx box", name, line.text, line.box.w)
 					}
 					if line.box.x < content.box.x || line.box.right() > content.box.right() {
@@ -701,9 +674,25 @@ func TestPartyStatusLineFitsEveryFrameAndFont(t *testing.T) {
 						t.Fatalf("%s: status box %+v runs under the level-up chips %+v", name, line.box, chips)
 					}
 					if chipsShown {
-						overflow := uiTextWidth(full) > content.stats.w-2
-						if want := makePartyLevelUpLayout(content, 5, true, true, overflow); chips != want {
-							t.Fatalf("%s: chips %+v, want compact=%v %+v", name, chips, overflow, want)
+						// Labels stay while, beside the labelled chips, the whole list
+						// is drawn inside the meter column; otherwise they give way.
+						labelled := makePartyLevelUpLayout(content, 5, true, true, false)
+						beside := partyStatusLineLayout(content, full, short, labelled.statusRight(content))
+						at := beside.labelX(content)
+						want := labelled
+						if beside.text != full || at <= content.stats.x || at+uiTextWidth(full) >= content.stats.right() {
+							want = makePartyLevelUpLayout(content, 5, true, true, true)
+						}
+						if chips != want {
+							t.Fatalf("%s: chips %+v, want %+v", name, chips, want)
+						}
+						stacked := content.equipment.x < content.stats.right()
+						labels := labelled.statLabel != "" || labelled.skillLabel != ""
+						if stacked && len(set) == 1 && chips == labelled && labels {
+							narrowLabelled++
+						}
+						if labels && chips.statLabel == "" && chips.skillLabel == "" {
+							compacted++
 						}
 					}
 				}
@@ -711,9 +700,34 @@ func TestPartyStatusLineFitsEveryFrameAndFont(t *testing.T) {
 			if f == [2]int{1920, 1080} {
 				hero.Conditions = []character.Condition{character.ConditionPoisoned}
 				full, short := g.partyConditionLabels(hero)
-				line := partyStatusLineLayout(content, y+67, full, short, content.box.right())
-				if line.box != (layoutRect{content.stats.x, y + 67, content.stats.w, uiTextCharHeight}) || line.full != "" {
+				line := partyStatusLineLayout(content, full, short, content.box.right())
+				if line.box != (layoutRect{content.stats.x, content.status.y, content.stats.w, uiTextCharHeight}) || line.full != "" {
 					t.Fatalf("Normal moved a single status off the authored line: %+v", line)
+				}
+			}
+		}
+	})
+	if !t.Failed() && (narrowLabelled == 0 || compacted == 0) {
+		t.Fatalf("narrow cards with labelled chips: %d, compact chips: %d; want both", narrowLabelled, compacted)
+	}
+}
+
+// Outlined labels keep a pixel of rail above and below, even with the
+// tallest configured digits. Measure the real ink rather than the line box.
+func TestPartyMeterInkInsideRails(t *testing.T) {
+	forEachUIFont(t, func(t *testing.T) {
+		font := activeUIFont()
+		for _, w := range []int{179, 240, 314, 474, 639} {
+			c := makePartyCardContentLayout(11, 7, w)
+			for i, b := range []layoutRect{c.hp, c.sp} {
+				for _, n := range []int{0, 1, 8, 19, 306, 4572, 98765} {
+					text := meterText(b.w-4, []string{"HP", "SP"}[i], n, max(90, n))
+					y := partyLabelY(b, text)
+					top, bottom := font.inkRows(text)
+					above, below := y+top-b.y, b.bottom()-y-bottom
+					if min(above, below) < 2 || abs(above-below) > 1 || text == "" {
+						t.Fatalf("%q in %+v leaves %d/%d rows for outline and rail", text, b, above, below)
+					}
 				}
 			}
 		}

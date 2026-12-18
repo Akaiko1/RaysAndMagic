@@ -125,7 +125,8 @@ func dialogMetal(kind npcDialogKind) interfaceFrame {
 	}
 }
 
-// Validate and preload the small shared masters once, before the first menu.
+// Validate and preload the shared masters once, before the first menu; the
+// party portrait frame is too large to load inside a Draw.
 // Source-coordinate cuts must never silently address a resized replacement.
 func (g *MMGame) validateInterfaceArt() {
 	if g.sprites == nil {
@@ -134,7 +135,7 @@ func (g *MMGame) validateInterfaceArt() {
 	if _, err := os.Stat("assets/sprites"); err != nil {
 		return
 	}
-	shared := []string{buttonSurface, quickSlotBarSprite, "hud_mode_rt", "hud_mode_tb"}
+	shared := []string{buttonSurface, quickSlotBarSprite, partyPortraitFrameSprite, "hud_mode_rt", "hud_mode_tb"}
 	for _, spec := range interfaceFrames {
 		for _, sheet := range [...]struct {
 			name string
@@ -159,7 +160,11 @@ func (g *MMGame) validateInterfaceArt() {
 		if !g.sprites.HasSprite(name) {
 			panic(fmt.Sprintf("interface sprite %q is missing", name))
 		}
+		// A file that fails to decode would publish an opaque placeholder.
 		g.sprites.GetSprite(name)
+		if _, _, _, known := g.sprites.SpriteVisibleFrameBounds(name); !known {
+			panic(fmt.Sprintf("interface sprite %q is unreadable or blank", name))
+		}
 	}
 	if character.NPCConfigInstance != nil {
 		if err := ValidateNPCArt(character.NPCConfigInstance.NPCs, g.sprites.HasSprite); err != nil {

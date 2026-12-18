@@ -22,89 +22,144 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// The panel texture is 2x. All content positions below are in
-// logical units, including the 47x56 portrait opening at source (34, 40).
+// The outer card and its selection/turn bands keep their footprint. The
+// portrait is cover-fitted in the space between the four corner ornaments.
 const (
-	partyPanelSprite        = "party_member_panel"
-	partyPanelSourceScale   = 2
-	partyPanelSourceW       = partyCardPanelNativeWidth * partyPanelSourceScale
-	partyPanelSourceH       = partyCardPanelNativeHeight * partyPanelSourceScale
-	panelPortraitX          = 17
-	panelPortraitY          = 20
-	panelPortraitW          = 47
-	panelPortraitH          = 56
-	partyFocusMarkerOffsetY = -11
-	partyLevelUpChipH       = uiTextCharHeight // one card text row
-	partyLevelUpChipGap     = 6
-	partyLevelUpLabelGap    = 3
-	// Preserve the original Normal content origin. The seal column uses only
-	// the existing narrow portrait gutter and never moves names or meters.
-	partyPanelContentLeft   = 83
-	partyEquipmentMinW      = 48 // the equipment column never shrinks below this
-	partyPanelContentRight  = 18
-	partyPanelContentTop    = 18
-	partyPanelContentBottom = 82
-	// utilityStatusIconSize is the status rail's icon cell (AGENTS.md, Icons);
-	// drawSpellIcon scales every source icon into it.
-	utilityStatusIconSize = 24
+	partyPanelSprite         = "party_member_panel"
+	partyPortraitFrameSprite = "party_portrait_frame"
+	partyPanelSourceScale    = 4
+	partyPanelSourceW        = partyCardPanelNativeWidth * partyPanelSourceScale
+	partyPanelSourceH        = partyCardPanelNativeHeight * partyPanelSourceScale
+	panelPortraitX           = 9
+	panelPortraitY           = 8
+	panelPortraitH           = partyCardPanelNativeHeight - 2*panelPortraitY
+	panelPortraitW           = panelPortraitH * 5 / 6
+	partyLevelUpChipH        = uiTextCharHeight
+	partyLevelUpChipGap      = 6
+	partyLevelUpLabelGap     = 3
+	partySealOverlap         = heroSealSize / 4
+	partySealX               = panelPortraitX + panelPortraitW - partySealOverlap
+	partySealGap             = 3
+	partyPanelContentLeft    = partySealX + heroSealSize + partySealGap
+	partyPanelContentRight   = panelPortraitX
+	utilityStatusIconSize    = 24
 )
 
-type partyCardTemplate struct {
-	columnGap    int
-	statsPercent int
+// Local coordinates in the card layer. Screen-space drawing adds the panel origin.
+func partyPortraitRect() layoutRect {
+	return layoutRect{panelPortraitX, panelPortraitY, panelPortraitW, panelPortraitH}
 }
 
-// partyCardTemplateForWidth preserves the measured source safe area while
-// giving compact, standard, and wide cards different column proportions. The
-// portrait cap stays fixed; only the information field grows.
-func partyCardTemplateForWidth(panelW int) partyCardTemplate {
-	switch {
-	case panelW < 300:
-		return partyCardTemplate{columnGap: 5, statsPercent: 45}
-	case panelW < 440:
-		return partyCardTemplate{columnGap: 9, statsPercent: 40}
-	default:
-		return partyCardTemplate{columnGap: 12, statsPercent: 38}
+func (ui *UISystem) drawPartyPortraitFrame(screen *ebiten.Image, panelX, panelY int, p layoutRect) {
+	if ui.game.sprites == nil || !ui.game.sprites.HasSprite(partyPortraitFrameSprite) {
+		return // headless tests; the game validates the frame at boot
 	}
+	// Four units of the authored canvas around each edge include the clear
+	// outer margin. The gold meets the picture without shrinking the face.
+	const margin = 4
+	x, y := panelX+p.x, panelY+p.y
+	drawImageScaled(screen, ui.game.sprites.GetSprite(partyPortraitFrameSprite), x-margin, y-margin, p.w+2*margin, p.h+2*margin)
 }
+
+var partyEquipmentSlots = [...]items.EquipSlot{items.SlotMainHand, items.SlotOffHand, items.SlotQuickAction}
 
 type partyCardContentLayout struct {
 	box, stats, equipment layoutRect
+	hp, sp, status        layoutRect
+	icons                 [len(partyEquipmentSlots)]layoutRect
 }
 
-// partyLevelUpLayout is a hero's pending growth in the last row of the card's
-// equipment column: stat points, then a skill choice. Each chip is the
-// authored icon and a label (the points, "Skill"); when the labelled chips do
-// not fit the column, the skill label goes first, then the points.
+// Each icon has a complete square and room for the hover rim. Narrow
+// cards put the three icons below the information instead of squeezing
+// the name, level or meter readouts into a second narrow column.
+func makePartyCardContentLayout(panelX, panelY, panelW int) partyCardContentLayout {
+	const (
+		count    = len(partyEquipmentSlots)
+		iconGap  = 5
+		rowIcon  = 34
+		minStats = 84
+		minMeter = 64
+	)
+	x := panelX + partyPanelContentLeft
+	w := max(1, panelW-partyPanelContentLeft-partyPanelContentRight)
+	box := layoutRect{x, panelY + 10, w, partyCardPanelNativeHeight - 20}
+	gap := min(24, max(8, w/16))
+	side := min(52, (w-gap-(count-1)*iconGap-minStats)/count, w/6)
+	statsW := w
+	var icons [count]layoutRect
+	var hp, sp, equipment layoutRect
+	statusY := panelY + 73
+	if side >= rowIcon {
+		equipW := count*side + (count-1)*iconGap
+		statsW = w - gap - equipW
+		hp = layoutRect{x, panelY + 28, statsW, 19}
+		sp = layoutRect{x, hp.bottom() + 2, statsW, hp.h}
+		equipment = layoutRect{box.right() - equipW, panelY + 42 - side/2, equipW, side}
+	} else {
+		// A single row of meters frees height for the icons when both
+		// readouts fit; the smallest cards need the full width for each.
+		if w >= 2*minMeter+iconGap {
+			box.y, box.h = panelY+5, 89
+			hp = layoutRect{x, panelY + 22, (w - iconGap) / 2, 19}
+			sp = layoutRect{box.right() - hp.w, hp.y, hp.w, hp.h}
+			side = rowIcon
+		} else {
+			// Two adjoining rails leave fifteen clear rows for the tallest
+			// outlined readout, without scaling the font or the portrait.
+			box.y, box.h = panelY+4, 91
+			hp = layoutRect{x, box.y + uiTextCharHeight, w, 17}
+			sp = layoutRect{x, hp.bottom(), w, hp.h}
+			side = min(23, (w-(count-1)*iconGap)/count)
+		}
+		equipment = layoutRect{x, box.bottom() - side, w, side}
+		// Keep the two-pixel hover rim clear of the status and badges.
+		statusY = sp.bottom() + (equipment.y-2-sp.bottom()-uiTextCharHeight)/2
+	}
+	left := centeredIconRowX(equipment.x, equipment.w, side, iconGap, count)
+	for i := range icons {
+		icons[i] = layoutRect{left + i*(side+iconGap), equipment.y, side, side}
+	}
+	return partyCardContentLayout{
+		box:       box,
+		stats:     layoutRect{x, box.y, statsW, statusY - box.y},
+		hp:        hp,
+		sp:        sp,
+		status:    layoutRect{x, statusY, w, uiTextCharHeight},
+		equipment: equipment,
+		icons:     icons,
+	}
+}
+
+// Keep the title centred over the meters. Only a name that would be
+// clipped can borrow space above a short (or empty) stack column.
+func (l partyCardContentLayout) titleBox(firstSeal layoutRect, textWidth int) layoutRect {
+	title := layoutRect{l.stats.x, l.stats.y, l.stats.w, uiTextCharHeight}
+	if textWidth > title.w && (firstSeal.w == 0 || firstSeal.y >= title.bottom()+1) {
+		extra := min(textWidth-title.w, heroSealSize-partySealOverlap)
+		title.x -= extra
+		title.w += extra
+	}
+	return title
+}
+
+// Growth chips share the status row. Reserve at least the clear-state
+// label on narrow cards, even with both chips present.
+func (l partyCardContentLayout) growthArea() layoutRect {
+	col := l.status
+	col.x = max(l.equipment.x, l.status.x+uiTextWidth(partyStatusClear())+2+partyLevelUpChipGap)
+	col.w = l.status.right() - col.x
+	return col
+}
+
 type partyLevelUpLayout struct {
 	stat, skill           layoutRect
 	statLabel, skillLabel string
 }
 
-func makePartyCardContentLayout(panelX, panelY, panelW int) partyCardContentLayout {
-	template := partyCardTemplateForWidth(panelW)
-	available := layoutRect{
-		x: panelX + partyPanelContentLeft,
-		y: panelY + partyPanelContentTop,
-		w: max(1, panelW-partyPanelContentLeft-partyPanelContentRight),
-		h: partyPanelContentBottom - partyPanelContentTop,
-	}
-	box := available
-	statsW := max(1, (box.w-template.columnGap)*template.statsPercent/100)
-	// The HP/SP readout keeps its full labelled form up to three digits; the
-	// equipment column, whose names already clip, gives up the width first.
-	statsW = max(statsW, min(uiTextWidth("HP 100/100")+4, box.w-template.columnGap-partyEquipmentMinW))
-	stats := layoutRect{x: box.x, y: box.y, w: statsW, h: box.h}
-	equipmentX := stats.right() + template.columnGap
-	equipment := layoutRect{x: equipmentX, y: box.y, w: max(1, box.right()-equipmentX), h: box.h}
-	return partyCardContentLayout{box: box, stats: stats, equipment: equipment}
-}
-
-// makePartyLevelUpLayout places the pending-growth chips on the equipment
-// column's bottom row, centred and labelled. Compact chips (a long status
-// list needs the row) drop their labels and keep to the column's right edge.
+// A long status list takes priority over the labels on the two chips.
 func makePartyLevelUpLayout(content partyCardContentLayout, points int, hasStat, hasSkill, compact bool) partyLevelUpLayout {
 	l := partyLevelUpLayout{}
+	col := content.growthArea()
 	if !hasStat && !hasSkill {
 		return l
 	}
@@ -133,17 +188,17 @@ func makePartyLevelUpLayout(content partyCardContentLayout, points int, hasStat,
 		}
 		return w
 	}
-	if total() > content.equipment.w {
+	if total() > col.w {
 		l.skillLabel = ""
 	}
-	if total() > content.equipment.w {
+	if total() > col.w {
 		l.statLabel = ""
 	}
-	x := content.equipment.x + (content.equipment.w-total())/2
-	if compact {
-		x = content.equipment.right() - total()
+	x := col.x + (col.w-total())/2
+	if compact || content.equipment.x == content.stats.x {
+		x = col.right() - total()
 	}
-	y := content.box.bottom() - partyLevelUpChipH
+	y := col.y
 	if hasStat {
 		l.stat = layoutRect{x, y, chipW(l.statLabel), partyLevelUpChipH}
 		x = l.stat.right() + partyLevelUpChipGap
@@ -162,21 +217,27 @@ func (g *MMGame) partyLevelUpLayoutFor(i int) partyLevelUpLayout {
 		return partyLevelUpLayout{}
 	}
 	full, _ := g.partyConditionLabels(member)
-	return g.partyLevelUpLayoutWith(i, full)
+	x, y, w, _ := partyCardPanelAt(g, i)
+	return g.partyLevelUpLayoutWith(i, full, makePartyCardContentLayout(x, y, w))
+}
+
+// partyCardPanelAt is hero i's painted card on the displayed party strip.
+func partyCardPanelAt(g *MMGame, i int) (x, y, w, h int) {
+	pw, ph, left, top := partyPortraitLayout(g)
+	return partyCardPanelRect(left+i*pw, top, pw, ph)
 }
 
 // partyLevelUpLayoutWith lays out hero i's chips beside the status list the
-// card already worded, so drawing does not word it twice a frame.
-func (g *MMGame) partyLevelUpLayoutWith(i int, status string) partyLevelUpLayout {
+// card already worded, so drawing does not word it twice a frame. The chips
+// drop their labels only when the full list cannot stand beside them.
+func (g *MMGame) partyLevelUpLayoutWith(i int, status string, content partyCardContentLayout) partyLevelUpLayout {
 	member := g.party.Members[i]
-	if member == nil {
-		return partyLevelUpLayout{}
+	points, hasStat, hasSkill := member.FreeStatPoints, member.FreeStatPoints > 0, g.hasLevelUpChoiceForChar(i)
+	labelled := makePartyLevelUpLayout(content, points, hasStat, hasSkill, false)
+	if partyStatusFits(content, status, labelled.statusRight(content)) {
+		return labelled
 	}
-	portraitWidth, portraitHeight, baseLeft, startY := partyPortraitLayout(g)
-	panelX, panelY, panelW, _ := partyCardPanelRect(baseLeft+i*portraitWidth, startY, portraitWidth, portraitHeight)
-	content := makePartyCardContentLayout(panelX, panelY, panelW)
-	compact := uiTextWidth(status) > content.stats.w-2
-	return makePartyLevelUpLayout(content, member.FreeStatPoints, member.FreeStatPoints > 0, g.hasLevelUpChoiceForChar(i), compact)
+	return makePartyLevelUpLayout(content, points, hasStat, hasSkill, true)
 }
 
 // statusRight is where the bottom row ends for a status line beside the chips.
@@ -198,17 +259,15 @@ type partyStatusLine struct {
 	full string
 }
 
-// partyStatusLineLayout fits a card's status list, most to least roomy: full
-// names under the meters (the authored line); full names across the bottom
-// row up to rowRight (the card edge, or the compact level-up chips); short
-// names there; short names cut to fit. Anything shortened offers the full
-// list on hover.
-func partyStatusLineLayout(content partyCardContentLayout, y int, full, short string, rowRight int) partyStatusLine {
-	box := layoutRect{content.stats.x, y, content.stats.w, uiTextCharHeight}
-	if uiTextWidth(full) <= box.w-2 {
+// Show the full list under the meters or borrow the rest of the row.
+// A shortened list always exposes the complete text on hover.
+func partyStatusLineLayout(content partyCardContentLayout, full, short string, rowRight int) partyStatusLine {
+	box := content.status
+	box.w = min(box.right(), rowRight) - box.x
+	if partyStatusFits(content, full, rowRight) {
+		box.w = min(content.stats.w, box.w)
 		return partyStatusLine{box: box, text: full}
 	}
-	box.w = max(box.w, min(rowRight, content.box.right())-box.x)
 	line := partyStatusLine{box: box, text: full}
 	if uiTextWidth(full) > box.w-2 {
 		line.text = clipUIText(short, max(0, box.w-2))
@@ -219,7 +278,21 @@ func partyStatusLineLayout(content partyCardContentLayout, y int, full, short st
 	return line
 }
 
-// Validate the HUD material against its authored 2x canvas.
+// partyStatusFits reports whether the full status list stands whole under
+// the meters, left of rowRight.
+func partyStatusFits(content partyCardContentLayout, full string, rowRight int) bool {
+	return uiTextWidth(full) <= min(content.stats.w, min(content.status.right(), rowRight)-content.status.x)-2
+}
+
+// Anchor every status to its meter column. Shift only as far as needed to
+// clear the progression badges or fit a longer list in the available row.
+// Keep the complete hover area independent of the label position.
+func (l partyStatusLine) labelX(content partyCardContentLayout) int {
+	width := uiTextWidth(l.text)
+	return max(l.box.x+1, min(content.stats.x+(content.stats.w-width)/2, l.box.right()-1-width))
+}
+
+// Validate the HUD material against its authored canvas.
 func (g *MMGame) validatePartyCardPanelAsset() {
 	if g.sprites == nil {
 		return
@@ -233,35 +306,19 @@ func (g *MMGame) validatePartyCardPanelAsset() {
 		panic(fmt.Sprintf("party HUD: %q not found under assets/sprites", name))
 	}
 	if b := panel.Bounds(); b.Dx() != partyPanelSourceW || b.Dy() != partyPanelSourceH {
-		panic(fmt.Sprintf("party HUD: %q is %dx%d, want %dx%d - the card offsets and portrait aperture are measured from that size",
+		panic(fmt.Sprintf("party HUD: %q is %dx%d, want %dx%d",
 			name, b.Dx(), b.Dy(), partyPanelSourceW, partyPanelSourceH))
 	}
 }
 
-// On the 2x stock the information recess has diagonal ends up to x=157
-// and from x=467. Stretch only the straight run between them. Both ends
-// and the portrait well stay fixed even on the widest HUD.
 func (ui *UISystem) drawPartyPanel(screen *ebiten.Image, x, y, w int) {
-	const left, right = 80, 24
 	box := layoutRect{x, y, w, partyCardPanelNativeHeight}
-	var panel *ebiten.Image
 	if ui.game.sprites != nil && ui.game.sprites.HasSprite(partyPanelSprite) {
-		panel = ui.game.sprites.GetSprite(partyPanelSprite)
+		drawImageScaled(screen, ui.game.sprites.GetSprite(partyPanelSprite), x, y, w, box.h)
 	}
-	if panel == nil || w <= left+right {
-		ui.drawInsetPanel(screen, cardFrame, box)
-		return
-	}
-	drawBand := func(start, end, dx, width int) {
-		cut := image.Rect(start*partyPanelSourceScale, 0, end*partyPanelSourceScale, partyPanelSourceH)
-		part := panel.RecyclableSubImage(cut.Add(panel.Bounds().Min))
-		drawImageScaled(screen, part, x+dx, y, width, box.h)
-		part.Recycle()
-	}
-	drawBand(0, left, 0, left)
-	drawBand(left, partyCardPanelNativeWidth-right, left, w-left-right)
-	drawBand(partyCardPanelNativeWidth-right, partyCardPanelNativeWidth, w-right, right)
-	ui.drawControlTrim(screen, cardFrame, box, ebiten.ColorScale{}, decorAllCorners)
+	ui.drawFrameArt(screen, ui.metal, cardFrame, box, ebiten.ColorScale{})
+	// Leave the portrait rim clear of the inner tip of each corner.
+	ui.drawOrnaments(screen, cardFrame, box, 3*panelPortraitY, decorAllCorners, ebiten.ColorScale{})
 }
 
 // hudWhiteImg is a 1x1 opaque source for triangle fills (corner bevel cuts).
@@ -520,38 +577,6 @@ func drawPartyFocusMarker(screen *ebiten.Image, centerX, topY int) {
 		color.RGBA{210, 240, 255, 230}, false)
 }
 
-// partyPortraitApertureSpan returns the exact opaque interval for one row of
-// the original portrait aperture. The interval is
-// inclusive-exclusive in the mask's local coordinates.
-func partyPortraitApertureSpan(row int) (start, end int) {
-	switch {
-	case row < 0 || row >= panelPortraitH:
-		return 0, 0
-	case row == 0:
-		return 3, 43
-	case row < 4:
-		return 4 - row, 43 + row
-	case row <= 51:
-		return 0, panelPortraitW
-	default:
-		inset := row - 51
-		return inset, panelPortraitW - inset
-	}
-}
-
-func newPartyPortraitApertureMaskImage() *image.Alpha {
-	mask := image.NewAlpha(image.Rect(0, 0, panelPortraitW, panelPortraitH))
-	for row := 0; row < panelPortraitH; row++ {
-		start, end := partyPortraitApertureSpan(row)
-		for col := start; col < end; col++ {
-			mask.SetAlpha(col, row, color.Alpha{A: 0xff})
-		}
-	}
-	return mask
-}
-
-var partyPortraitApertureMask = ebiten.NewImageFromImage(newPartyPortraitApertureMaskImage())
-
 type partyPortraitBackdrop struct {
 	base    string
 	layered bool
@@ -637,15 +662,13 @@ func (ui *UISystem) syncPortraitScale() {
 	ui.cardPortraitScale = uiScreenScale
 }
 
-// cardPortrait returns a cover-fitted portrait. Party-card portraits use the
-// exact authored aperture mask; other callers keep an ordinary rectangular
-// cover fit. Results are cached per name, size, and mask mode.
-func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *ebiten.Image {
-	if w <= 0 || h <= 0 || usePartyAperture && (w != panelPortraitW || h != panelPortraitH) {
+// HUD portraits exclude the source border. The score table keeps it.
+func (ui *UISystem) cardPortrait(name string, w, h int, hud bool) *ebiten.Image {
+	if w <= 0 || h <= 0 {
 		return nil
 	}
 	ui.syncPortraitScale()
-	key := fmt.Sprintf("%s|%dx%d|party-mask=%t", name, w, h, usePartyAperture)
+	key := fmt.Sprintf("%s|%dx%d|hud=%t", name, w, h, hud)
 	if img, ok := ui.cardPortraitCache[key]; ok {
 		return img
 	}
@@ -653,11 +676,7 @@ func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *
 	if src == nil {
 		return nil
 	}
-	// HUD portraits already ship with their own one-pixel black card border.
-	// The party panel supplies a second, irregular frame, so keeping that source
-	// border creates a false empty seam even when the aperture mask is exact.
-	// Unmasked callers outside this HUD intentionally preserve the source.
-	if usePartyAperture && !strings.Contains(name, portraitLayerInfix) && src.Bounds().Dx() > 2 && src.Bounds().Dy() > 2 {
+	if hud && !strings.Contains(name, portraitLayerInfix) && src.Bounds().Dx() > 2 && src.Bounds().Dy() > 2 {
 		b := src.Bounds()
 		src = src.SubImage(image.Rect(b.Min.X+1, b.Min.Y+1, b.Max.X-1, b.Max.Y-1)).(*ebiten.Image)
 	}
@@ -665,11 +684,6 @@ func (ui *UISystem) cardPortrait(name string, w, h int, usePartyAperture bool) *
 	sw, sh := src.Bounds().Dx(), src.Bounds().Dy()
 	scale := math.Max(float64(w)/float64(sw), float64(h)/float64(sh)) // cover-fit
 	uiDrawImageScaled(img, src, (float64(w)-float64(sw)*scale)/2, (float64(h)-float64(sh)*scale)/2, float64(sw)*scale, float64(sh)*scale, nil)
-
-	if usePartyAperture {
-		maskOpts := &ebiten.DrawImageOptions{Blend: ebiten.BlendDestinationIn}
-		uiDrawImage(img, partyPortraitApertureMask, maskOpts)
-	}
 
 	if ui.cardPortraitCache == nil {
 		ui.cardPortraitCache = make(map[string]*ebiten.Image)
@@ -717,6 +731,13 @@ func (ui *UISystem) partyCardEffects(index, w, h int, needed bool) *ebiten.Image
 	return img
 }
 
+// Put the visible ink on the centre line, allowing the extra dark shadow
+// row below. Font line boxes have different amounts of empty space.
+func partyLabelY(box layoutRect, text string) int {
+	top, bottom := activeUIFont().inkRows(text)
+	return box.y + (box.h-(bottom-top))/2 - top
+}
+
 func drawPartyMeter(screen *ebiten.Image, x, y, w, h, current, maximum int, label string, fill color.RGBA) {
 	if w <= 0 || h <= 0 {
 		return
@@ -728,16 +749,20 @@ func drawPartyMeter(screen *ebiten.Image, x, y, w, h, current, maximum int, labe
 		filled := innerW * value / maximum
 		uiFillRect(screen, float32(x+1), float32(y+1), float32(filled), float32(max(0, h-2)), fill, false)
 		if filled > 0 {
-			uiFillRect(screen, float32(x+1), float32(y+1), float32(filled), 2, metalShade(fill, 0), false)
+			uiFillRect(screen, float32(x+1), float32(y+1), float32(filled), 2, metalShade(fill, .2), false)
+			uiFillRect(screen, float32(x+1), float32(y+h-3), float32(filled), 2, metalShade(fill, .9), false)
 		}
 	}
-	uiStrokeRect(screen, float32(x), float32(y), float32(w), float32(h), 1, color.RGBA{118, 125, 145, 220}, false)
 	// Keep the pixel font at its native scale. Fractional text scaling becomes
 	// illegible when the logical framebuffer is enlarged to a Retina window.
 	// Drop the label or maximum before ever clipping a number.
 	textBox := layoutRect{x: x + 2, y: y, w: max(0, w-4), h: h}
 	text := meterText(textBox.w, label, current, maximum)
-	drawCenteredTextWithShadow(screen, text, textBox.x, textBox.y, textBox.w, textBox.h, color.White)
+	tx := textBox.x + (textBox.w-uiTextWidth(text))/2
+	drawUITextColored(screen, text, tx, partyLabelY(textBox, text), color.White)
+	// Snap the rail last, so even fractional-scale text filtering stays inside.
+	rim, weight := framePixels(layoutRect{x, y, w, h}, uiScaleOf(screen), slotFrame, false)
+	drawRailPixels(screen, rim, weight, metalShade(interfaceFrames[frameGold].rim, .78))
 }
 
 // meterText picks the most informative native-size readout that fits its box:
@@ -789,6 +814,34 @@ func (ui *UISystem) drawDebugInfo(screen *ebiten.Image) {
 	}
 }
 
+// The entire card remains a portrait target. Icons only contribute a
+// hover readout, using the wearing hero even when another hero is active.
+func (ui *UISystem) drawPartyEquipment(screen *ebiten.Image, member *character.MMCharacter, layout partyCardContentLayout, mx, my int, live bool) {
+	for i, slot := range partyEquipmentSlots {
+		r := layout.icons[i]
+		item, equipped := member.Equipment[slot]
+		hover := live && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
+		drawFilledRect(screen, r.x, r.y, r.w, r.h, color.Black)
+		ui.drawIconSlotTrim(screen, r.x, r.y, r.w, r.h)
+		if equipped {
+			ui.drawItemIcon(screen, item, r.x, r.y, r.w, r.h, 0, true, false, member)
+		}
+		if !hover {
+			continue
+		}
+		// The card has no row to spare: the ring hugs the cell.
+		drawItemSlotHighlight(screen, r, itemHoverGold, 0)
+		if equipped {
+			rows := itemTooltipWithUsageRows(item, member, ui.game.combat, tooltipDetailHeld(), itemUsage{ReplaceDefaultHints: true})
+			ui.queueItemTooltip(rows, item, member, mx+12, my+8)
+		} else {
+			ui.queueTooltip([]string{slot.DisplayName(), uitext.Text("tooltip.slot_empty")}, mx+12, my+8)
+		}
+		// Lay the readout out in the room above the party.
+		_, _, _, ui.tooltipFloor = partyPortraitLayout(ui.game)
+	}
+}
+
 // drawPartyUI draws the party member portraits and stats at the bottom of the screen
 func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 	ui.prunePartyCooldownState()
@@ -803,23 +856,21 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 
 	enemyClose := ui.game.portraitEnemyClose()
 	judges := ui.game.judgmentBosses()
+	mouseX, mouseY := uiCursorPosition()
+	chipsLive := !ui.partyCardClicksBlocked()
+	iconsLive := chipsLive && !ui.game.drag.active && !ui.game.dragPickedUp && !ui.game.stashDragPickedUp
 	for i, member := range ui.game.party.Members {
-		x := baseLeft + i*portraitWidth
 		selected := i == ui.game.selectedChar
-		panelX, panelY, panelW, panelH := partyCardPanelRect(x, startY, portraitWidth, portraitHeight)
+		panelX, panelY, panelW, panelH := partyCardPanelAt(ui.game, i)
 
 		ui.drawPartyPanel(screen, panelX, panelY, panelW)
 
-		// The promotion-aware portrait follows the original aperture exactly.
-		// It is neither stretched nor resized with the viewport.
+		// Keep expressions, casts and the selection marker on the same portrait.
 		basePortrait := ui.game.portraitSpriteName(member)
 		portraitName := ui.game.hudPortraitName(i, enemyClose, basePortrait)
-		px := panelX + panelPortraitX
-		py := panelY + panelPortraitY
-		pw := panelPortraitW
-		ph := panelPortraitH
-		portraitColWidth := partyPanelContentLeft
-
+		portrait := partyPortraitRect()
+		px, py := panelX+portrait.x, panelY+portrait.y
+		pw, ph := portrait.w, portrait.h
 		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, px, py, ui.game.IsCharacterBlinking(i))
 		if !member.IsDown() && ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
 			ui.game.gameLoop.renderer.drawTechniqueWard(screen, member, px, py, pw, ph)
@@ -846,7 +897,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		}
 		if effects := ui.partyCardEffects(i, panelW, panelH, fx.any()); effects != nil {
 			if fx.castOverlay && ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
-				ui.game.gameLoop.renderer.drawCardSpell(screen, effects, overlay, px+pw/2, startY, portraitColWidth, panelH)
+				ui.game.gameLoop.renderer.drawCardSpell(screen, effects, overlay, portrait, panelX, startY)
 			}
 			if fx.poison {
 				ui.drawCardPoisonBubbles(effects, 0, 0, panelW, panelH)
@@ -855,9 +906,10 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 				ui.drawCardIgnite(effects, 0, 0, panelW, panelH, i)
 			}
 			if fx.stun {
-				ui.drawCardStunStars(effects, 0, 0, portraitColWidth, panelH)
+				ui.drawCardStunStars(effects, portrait.x, portrait.y, pw, ph)
 			}
-			statusCanvas{dst: effects, x: float64(px - panelX), y: float64(py - panelY), w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.drawHUD(&ui.statusGlyphs, fx.status)
+			statusCanvas{dst: effects, x: float64(portrait.x), y: float64(portrait.y),
+				w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.drawHUD(&ui.statusGlyphs, fx.status)
 			ui.drawCardFlames(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardSparks(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardHealPlus(effects, 0, 0, panelW, panelH, i)
@@ -867,68 +919,46 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		}
 
 		ui.drawPortraitElementalAttackFX(screen, member, px, py, pw, ph)
+		ui.drawPartyPortraitFrame(screen, panelX, panelY, portrait)
 
 		content := makePartyCardContentLayout(panelX, panelY, panelW)
-		contentX := content.box.x
-		statsW := content.stats.w
-		equipX := content.equipment.x
-		equipW := content.equipment.w
-		nameY := content.box.y
+		ui.sealBadges = ui.game.heroStackBadges(ui.sealBadges, member, judges)
+		seals := heroSealColumn(panelX, panelY, len(ui.sealBadges))
 		levelText := fmt.Sprintf("L%d", member.Level)
 		levelW := uiTextWidth(levelText)
-		nameText := clipUIText(member.Name, max(0, statsW-levelW-7))
+		const levelGap = 5
+		budget := levelW + levelGap + 2
+		title := content.titleBox(seals[0], uiTextWidth(member.Name)+budget)
+		nameText := clipUIText(member.Name, max(0, title.w-budget))
 		nameW := uiTextWidth(nameText)
-		nameX := contentX + max(0, (statsW-nameW-levelW-5)/2)
+		nameX := title.x + max(0, (title.w-nameW-levelW-levelGap)/2)
 		nameColor := raritySilver
 		if i == ui.game.selectedChar {
 			nameColor = rarityGold
 		}
-		drawUITextColored(screen, nameText, nameX, nameY, nameColor)
-		drawUITextColored(screen, levelText, nameX+nameW+5, nameY, color.RGBA{175, 190, 215, 255})
+		drawUITextColored(screen, nameText, nameX, title.y, nameColor)
+		drawUITextColored(screen, levelText, nameX+nameW+levelGap, title.y, color.RGBA{175, 190, 215, 255})
 
-		meterH := 14
-		hpY := panelY + 35
-		spY := panelY + 51
-		drawPartyMeter(screen, contentX, hpY, statsW, meterH,
+		hp, sp := content.hp, content.sp
+		drawPartyMeter(screen, hp.x, hp.y, hp.w, hp.h,
 			member.HitPoints, member.MaxHitPoints, uitext.Text("ui.hp"), color.RGBA{156, 42, 48, 245})
-		drawPartyMeter(screen, contentX, spY, statsW, meterH,
+		drawPartyMeter(screen, sp.x, sp.y, sp.w, sp.h,
 			member.SpellPoints, member.MaxSpellPoints, uitext.Text("ui.sp"), color.RGBA{38, 88, 160, 245})
 
 		// Add character condition status
 		statusText, statusShort := ui.game.partyConditionLabels(member)
-		statusColor := color.RGBA{126, 220, 154, 255}
-		if statusText != "OK" {
+		statusColor := color.RGBA{132, 196, 155, 255}
+		if statusText != partyStatusClear() {
 			statusColor = color.RGBA{255, 174, 88, 255}
 		}
-		levelUp := ui.game.partyLevelUpLayoutWith(i, statusText)
-		status := partyStatusLineLayout(content, panelY+67, statusText, statusShort, levelUp.statusRight(content))
-		if status.full != "" && !ui.partyCardClicksBlocked() { // hover text follows the card's clicks
+		levelUp := ui.game.partyLevelUpLayoutWith(i, statusText, content)
+		status := partyStatusLineLayout(content, statusText, statusShort, levelUp.statusRight(content))
+		if status.full != "" && chipsLive { // hover text follows the card's clicks
 			uiClippedLabels = append(uiClippedLabels, uiClippedLabel{status.box, status.full})
 		}
-		drawCenteredTextWithShadow(screen, status.text, status.box.x, status.box.y, status.box.w, status.box.h, statusColor)
+		drawUITextColored(screen, status.text, status.labelX(content), partyLabelY(status.box, status.text), statusColor)
 
-		mainText, mainColor := "W None", color.Color(color.RGBA{135, 143, 158, 255})
-		if weapon, ok := member.Equipment[items.SlotMainHand]; ok {
-			mainText, mainColor = "W "+weapon.Name, ui.itemRarityColor(weapon)
-		}
-		spellText, spellColor := "S None", color.Color(color.RGBA{135, 143, 158, 255})
-		if spell, ok := member.Equipment[items.SlotQuickAction]; ok {
-			spellText, spellColor = "S "+spell.Name, color.RGBA{145, 192, 255, 255}
-		}
-		offText, offColor := "O None", color.Color(color.RGBA{135, 143, 158, 255})
-		if offItem, ok := member.Equipment[items.SlotOffHand]; ok {
-			offText, offColor = "O "+offItem.Name, ui.itemRarityColor(offItem)
-		}
-		mainText = clipUIText(mainText, max(0, equipW-2))
-		offText = clipUIText(offText, max(0, equipW-2))
-		spellText = clipUIText(spellText, max(0, equipW-2))
-		drawCenteredTextWithShadow(screen, mainText, equipX, nameY, equipW, uiTextCharHeight, mainColor)
-		drawCenteredTextWithShadow(screen, offText, equipX, nameY+16, equipW, uiTextCharHeight, offColor)
-		drawCenteredTextWithShadow(screen, spellText, equipX, nameY+32, equipW, uiTextCharHeight, spellColor)
-
-		mouseX, mouseY := uiCursorPosition()
-		// A chip rings and explains itself only while its click is live.
-		chipsLive := !ui.partyCardClicksBlocked()
+		ui.drawPartyEquipment(screen, member, content, mouseX, mouseY, iconsLive)
 		if levelUp.stat.w > 0 {
 			chip := levelUp.stat
 			hover := chipsLive && isMouseHoveringBox(mouseX, mouseY, chip.x, chip.y, chip.right(), chip.bottom())
@@ -979,19 +1009,12 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		if selected {
 			drawPartyFrameBand(screen, cardRect, partySelectionBandGap, partyFrameWhole, 1, partyFrameSelected)
 		}
-		if ui.game.overwatchReady(member) {
-			cx, cy := float32(px+pw-11), float32(py+11)
-			drawTacticalReticle(screen, cx, cy, 9)
-			if isMouseHoveringBox(mouseX, mouseY, int(cx)-9, int(cy)-9, int(cx)+9, int(cy)+9) {
-				ui.queueOverwatchTooltip(member, mouseX+12, mouseY+8)
-			}
-		}
-		ui.drawHeroSeals(screen, member, panelX, panelY, mouseX, mouseY, judges)
+		ui.drawHeroSeals(screen, ui.sealBadges, seals, mouseX, mouseY)
 		if ui.game.partyMemberFocused(i) {
 			// Focus belongs to the portrait, not to the whole party slot. Its tip
 			// deliberately overlaps the authored top rim so the marker reads as
 			// attached to this character even when selection/cooldown frames exist.
-			drawPartyFocusMarker(screen, px+pw/2, py+partyFocusMarkerOffsetY)
+			drawPartyFocusMarker(screen, px+pw/2, panelY+2)
 		}
 	}
 
@@ -1425,7 +1448,7 @@ func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fa
 		if maxDuration > 0 {
 			face.h -= 3
 		}
-		drawStackTag(screen, face, count, false)
+		drawStackTag(screen, face, count)
 	}
 
 	// Return clickable bounds (x, y, width, height)

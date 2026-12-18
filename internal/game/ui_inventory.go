@@ -84,7 +84,7 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 			drawRectBorder(screen, x-3, y-3, w+6, h+6, 3, color.RGBA{90, 220, 100, 240})
 		}
 		if isHovering {
-			drawInventorySlotHighlight(screen, layoutRect{x, y, w, h}, true)
+			drawItemSlotHighlight(screen, layoutRect{x, y, w, h}, itemHoverGold, 2)
 		}
 		ui.equipSlotDropZone(slotInfo.slot, x, y, w, h) // drop inventory item here to equip
 		if equipped {
@@ -219,12 +219,18 @@ func inventoryGridRecess(grid layoutRect, slot int) layoutRect {
 	return inventoryGridSquare(grid, inventorySourceRect{r.x - pad, r.y - pad, r.w + 2*pad, r.h + 2*pad})
 }
 
-func drawInventorySlotHighlight(screen *ebiten.Image, icon layoutRect, enabled bool) {
-	border := color.RGBA{210, 170, 80, 230}
-	if !enabled {
-		border = color.RGBA{190, 70, 60, 230}
-	}
-	drawRectBorder(screen, icon.x-2, icon.y-2, icon.w+4, icon.h+4, 2, border)
+// Hover rings on item cells: gold by default, red over an item the selected
+// hero cannot equip, green over the party's bag beside the stash or binder.
+var (
+	itemHoverGold  = color.RGBA{210, 170, 80, 230}
+	itemHoverRed   = color.RGBA{190, 70, 60, 230}
+	itemHoverGreen = color.RGBA{120, 200, 120, 220}
+)
+
+// drawItemSlotHighlight rings a hovered item cell in tone; gap clears the
+// cell's own trim.
+func drawItemSlotHighlight(screen *ebiten.Image, cell layoutRect, tone color.RGBA, gap int) {
+	drawRectBorder(screen, cell.x-gap, cell.y-gap, cell.w+2*gap, cell.h+2*gap, 2, tone)
 }
 
 func inventoryGridSquare(grid layoutRect, src inventorySourceRect) layoutRect {
@@ -451,7 +457,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 		drawUITextColored(screen, clipUIText(line, profileW), profileX, profileY+i*16, lineColor)
 	}
 	statusText := uitext.Text("ui.sheet_status", uitext.Text("ui.sheet_status_normal"))
-	if full, _ := ui.game.partyConditionLabels(member); full != "OK" {
+	if full, _ := ui.game.partyConditionLabels(member); full != partyStatusClear() {
 		statusText = uitext.Text("ui.sheet_status", full) // the same list the party card shows
 	}
 	for i, line := range wrapUIText(statusText, profileW) {

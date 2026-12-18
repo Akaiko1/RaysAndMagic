@@ -852,6 +852,7 @@ func (ui *UISystem) queueCardTooltip(rows character.CardRows, colors []color.Col
 	ui.tooltipTitleText = title
 	ui.tooltipIcon = ui.validTooltipIcon(icon)
 	ui.tooltipX, ui.tooltipY = x, y
+	ui.tooltipFloor = 0
 }
 
 // drawWrappedTextWithOverflow draws wrapped copy into area (clipped to

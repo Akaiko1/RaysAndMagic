@@ -146,7 +146,7 @@ func (ui *UISystem) drawQuickSlotBar(screen *ebiten.Image, charIdx, row, barX, b
 			drawFilledRect(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), color.Black)
 		}
 		if ptInRect(mouseX, mouseY, r) {
-			drawRectBorder(screen, r.Min.X-2, r.Min.Y-2, r.Dx()+4, r.Dy()+4, 2, color.RGBA{210, 170, 80, 230})
+			drawItemSlotHighlight(screen, layoutRectOf(r), itemHoverGold, 2)
 			if interactive && item != nil && !ui.game.drag.active {
 				ui.hoverQuickSlot(charIdx, i, *item, ch, strip, mouseX+16, mouseY+8)
 			}

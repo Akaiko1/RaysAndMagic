@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
@@ -220,14 +221,17 @@ func (g *MMGame) partyConditionNames(m *character.MMCharacter) (full, short []st
 }
 
 // partyConditionLabels is the card's status list with full and with short
-// names, both "OK" when clear.
+// names, both partyStatusClear when clear.
 func (g *MMGame) partyConditionLabels(m *character.MMCharacter) (full, short string) {
 	fullNames, shortNames := g.partyConditionNames(m)
 	if len(fullNames) == 0 {
-		return "OK", "OK"
+		return partyStatusClear(), partyStatusClear()
 	}
 	return strings.Join(fullNames, ", "), strings.Join(shortNames, ", ")
 }
+
+// partyStatusClear is the status list of a hero with no condition.
+func partyStatusClear() string { return uitext.Text("ui.party_status_clear") }
 
 // statusCanvas draws in normalized actor bounds onto one shader glyph batch.
 // Fine outlined geometry remains readable at portrait scale without hiding

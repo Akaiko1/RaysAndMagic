@@ -37,10 +37,11 @@ type uiGlyphAtlas struct {
 	sheet    *image.RGBA // the drawn cells, kept for tests and tooling
 	cells    map[rune]image.Rectangle
 	advance  map[rune]int
-	ascii    [128]int // advance of the common runes, looked up per character
-	pad      int      // cell columns left of the pen
-	baseline int      // rows from the top of a line down to where its text stands
-	column   float64  // average advance over English prose
+	rows     [128][2]int // top and exclusive bottom of ASCII ink, without shadow
+	ascii    [128]int    // advance of the common runes, looked up per character
+	pad      int         // cell columns left of the pen
+	baseline int         // rows from the top of a line down to where its text stands
+	column   float64     // average advance over English prose
 	image    *ebiten.Image
 	glyphs   map[rune]*ebiten.Image
 	missing  rune // drawn for a rune no script covers
@@ -122,6 +123,9 @@ func buildUIGlyphAtlas(scripts []uiScript) (*uiGlyphAtlas, error) {
 	atlas.advance = advance
 	for r := range atlas.ascii {
 		atlas.ascii[r] = atlas.advanceOf(rune(r))
+		if _, ok := atlas.cells[rune(r)]; ok {
+			atlas.rows[r] = [2]int{atlas.inkTop(rune(r)), atlas.inkBottom(rune(r))}
+		}
 	}
 	atlas.column = float64(atlas.width(uiColumnSample)) / float64(len(uiColumnSample))
 	atlas.baseline = atlas.inkBottom('H')
@@ -308,6 +312,29 @@ func (a *uiGlyphAtlas) advanceOf(r rune) int {
 		return adv
 	}
 	return a.advance[a.missing]
+}
+
+// inkRows measures the visible text from the pen, independently of the line
+// height. Ignore spaces, which have advance but no painted rows.
+func (a *uiGlyphAtlas) inkRows(text string) (top, bottom int) {
+	top = uiTextCharHeight
+	for _, r := range text {
+		if r == ' ' {
+			continue
+		}
+		if r < rune(len(a.rows)) && a.rows[r][1] != 0 {
+			top, bottom = min(top, a.rows[r][0]), max(bottom, a.rows[r][1])
+			continue
+		}
+		if _, ok := a.cells[r]; !ok {
+			r = a.missing
+		}
+		top, bottom = min(top, a.inkTop(r)), max(bottom, a.inkBottom(r))
+	}
+	if bottom == 0 {
+		return 0, uiTextCharHeight
+	}
+	return top, bottom
 }
 
 // width is the pen advance of one line of text.

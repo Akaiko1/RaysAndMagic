@@ -16,24 +16,26 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// The seal column stands in the card's gutter between the portrait recess
-// and its text, centred on the portrait. When a hero carries more than it
-// holds, the last seal reads "+N" and lists the rest on hover.
+// The seals straddle the portrait rim, with their numbers on the text side.
+// When the column fills, the last seal reads "+N" and lists the rest on hover.
 const (
 	heroSealSize  = 18
-	heroSealGap   = 1
+	heroSealGap   = 3
 	heroSealSlots = 4
 )
 
 // heroSealColumn is the slot rectangles of the card whose panel is at
 // (panelX, panelY), top first.
-func heroSealColumn(panelX, panelY int) [heroSealSlots]layoutRect {
-	gutterX := panelPortraitX + panelPortraitW
-	x := panelX + gutterX + (partyPanelContentLeft-gutterX-heroSealSize)/2
-	h := heroSealSlots*heroSealSize + (heroSealSlots-1)*heroSealGap
+func heroSealColumn(panelX, panelY, count int) [heroSealSlots]layoutRect {
+	x := panelX + partySealX
+	if count == 0 {
+		return [heroSealSlots]layoutRect{}
+	}
+	n := min(count, heroSealSlots)
+	h := n*heroSealSize + (n-1)*heroSealGap
 	y := panelY + panelPortraitY + (panelPortraitH-h)/2
 	var slots [heroSealSlots]layoutRect
-	for i := range slots {
+	for i := range n {
 		slots[i] = layoutRect{x, y + i*(heroSealSize+heroSealGap), heroSealSize, heroSealSize}
 	}
 	return slots
@@ -52,6 +54,7 @@ type stackBadgeKind uint8
 
 const (
 	badgeJudgment stackBadgeKind = iota
+	badgeOverwatch
 	badgeFlowingStaff
 	badgeWeaponCharge
 	badgePersonalSpell
@@ -70,7 +73,7 @@ type stackBadge struct {
 	key       string // its row in assets/stack_badges.yaml; "" for a personal spell
 	name      string
 	count     int // the stacks or charges on the seal; 0 shows none
-	value     int // the effect's size: percent, armor class, damage absorbed
+	value     int // the effect's size: percent, armor class, damage absorbed; Overwatch: the skill tier
 	least     int // the smallest of a spread of sizes (studied foes); value is the largest
 	weapon    *config.WeaponDefinitionConfig
 	technique *config.TechniqueDefinition
@@ -79,7 +82,7 @@ type stackBadge struct {
 }
 
 // heroStackBadges appends the hero's badges to dst[:0], most pressing first:
-// a judgment threat, the charges an attack spends, the personal enchantments,
+// a judgment threat, a ready reaction, attack charges, personal enchantments,
 // then what the hero's gear and cards have stacked up.
 func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, judges []*monsterPkg.Monster3D) []stackBadge {
 	out := dst[:0]
@@ -88,6 +91,9 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 	}
 	if judge, pct := judgmentWeightOn(judges, c); judge != nil {
 		out = append(out, stackBadge{kind: badgeJudgment, key: config.StackBadgeJudgment, name: judge.Name, value: pct})
+	}
+	if g.overwatchReady(c) {
+		out = append(out, stackBadge{kind: badgeOverwatch, key: config.StackBadgeOverwatch, name: uitext.Text("ui.overwatch_ready"), value: c.SkillTier(character.SkillOverwatch)})
 	}
 	if n := c.FlowingStaffCharges(); n > 0 {
 		out = append(out, stackBadge{kind: badgeFlowingStaff, key: config.StackBadgeFlowingStaff, name: character.SkillFlowingStaff.String(), count: n,
@@ -172,6 +178,9 @@ func (b *stackBadge) lines(g *MMGame) []string {
 	switch b.kind {
 	case badgeJudgment:
 		detail = uitext.Text("advanced.judgment_weight", b.name, b.value)
+	case badgeOverwatch:
+		approach, attack := overwatchChances(b.value)
+		detail = uitext.Text("ui.overwatch_chances", config.NumberText(approach), config.NumberText(attack))
 	case badgeFlowingStaff:
 		detail = uitext.Text("advanced.flowing_staff_effect", b.value)
 		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
@@ -251,23 +260,18 @@ func (ui *UISystem) drawSeal(dst *ebiten.Image, b *stackBadge, box layoutRect) {
 	}
 }
 
-// drawHeroSeals draws a hero's seal column on the card at (panelX, panelY).
-// judges is the frame's judgmentBosses, looked up once for every card.
-func (ui *UISystem) drawHeroSeals(screen *ebiten.Image, c *character.MMCharacter, panelX, panelY, mx, my int, judges []*monsterPkg.Monster3D) {
-	ui.sealBadges = ui.game.heroStackBadges(ui.sealBadges, c, judges)
-	badges := ui.sealBadges
+// Use the same occupied cells that reserved room beside the hero's name.
+func (ui *UISystem) drawHeroSeals(screen *ebiten.Image, badges []stackBadge, slots [heroSealSlots]layoutRect, mx, my int) {
 	if len(badges) == 0 {
 		return
 	}
-	slots := heroSealColumn(panelX, panelY)
 	shown, overflow := heroSealsShown(len(badges))
-	hoverLive := !ui.modalLayerOwnsInput()
+	hoverLive := !ui.partyCardClicksBlocked() // the card's own hover gate
 	for i := 0; i < shown; i++ {
 		b, box := &badges[i], slots[i]
 		ui.drawSeal(screen, b, box)
 		if b.count > 0 {
-			// Left: the card's name and meters start right after the column.
-			drawStackTag(screen, box, b.count, true)
+			drawStackTag(screen, box, b.count)
 		}
 		if hoverLive && isMouseHoveringBox(mx, my, box.x, box.y, box.right(), box.bottom()) {
 			ui.queueTooltip(b.lines(ui.game), mx+12, my+8)
@@ -307,11 +311,7 @@ func drawSealShadow(dst *ebiten.Image, box layoutRect) {
 // sealNumeralRows are the rows of the classic font's digit ink within a text
 // line, outline included: the count is cut to them so it hugs its seal.
 var sealNumeralRows = sync.OnceValues(func() (int, int) {
-	font := uiGlyphs()
-	top, bottom := uiTextCharHeight, 0
-	for _, r := range "0123456789+" {
-		top, bottom = min(top, font.inkTop(r)), max(bottom, font.inkBottom(r))
-	}
+	top, bottom := uiGlyphs().inkRows("0123456789+")
 	return top, bottom + 2 // the label's body sits one row down, the outline one more
 })
 
@@ -392,14 +392,9 @@ func stackTag(n int) *ebiten.Image {
 	return img
 }
 
-// drawStackTag sets n's tag in a bottom corner of box, inside it; left keeps
-// it clear of what borders box on the right.
-func drawStackTag(dst *ebiten.Image, box layoutRect, n int, left bool) {
+// Counters sit inside the bottom-right corner of the badge.
+func drawStackTag(dst *ebiten.Image, box layoutRect, n int) {
 	tag := stackTag(n)
 	w, h := tag.Bounds().Dx(), tag.Bounds().Dy()
-	x := box.right() - w
-	if left {
-		x = box.x
-	}
-	drawImageScaled(dst, tag, x, box.bottom()-h, w, h)
+	drawImageScaled(dst, tag, box.right()-w, box.bottom()-h, w, h)
 }

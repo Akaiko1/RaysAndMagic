@@ -157,7 +157,9 @@ func (ui *UISystem) drawPortraitElementalAttackFX(screen *ebiten.Image, member *
 	r := ui.game.gameLoop.renderer
 	for _, fx := range ui.game.elementalAttackEffects {
 		if fx.PartyTarget == member {
-			r.drawElementalAttackGlyph(screen, fx, float64(x+w/2), float64(y+h/2), float64(min(w, h))*.28)
+			// The world glyph renderer takes framebuffer pixels, including on the HUD.
+			scale := uiScaleOf(screen)
+			r.drawElementalAttackGlyph(screen, fx, float64(2*x+w)*.5*scale, float64(2*y+h)*.5*scale, float64(min(w, h))*.28*scale)
 		}
 	}
 }

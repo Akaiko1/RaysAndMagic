@@ -472,7 +472,7 @@ func (ui *UISystem) drawCollectionBag(screen *ebiten.Image, L collectionLayout, 
 		ui.drawPortraitFrame(screen, x, y, collectionBagCell, collectionBagCell)
 		ui.drawInventoryItemIcon(screen, it, x+2, y+2, collectionBagCell-4, collectionBagCell-4, 0, !full)
 		if isMouseHoveringBox(mx, my, x, y, cell.right(), cell.bottom()) {
-			drawRectBorder(screen, x-2, y-2, collectionBagCell+4, collectionBagCell+4, 2, color.RGBA{120, 200, 120, 220})
+			drawItemSlotHighlight(screen, cell, itemHoverGreen, 2)
 			if interactive {
 				ui.stashCellTooltip(it, image.Rect(x, y, cell.right(), cell.bottom()), mx, my)
 			}

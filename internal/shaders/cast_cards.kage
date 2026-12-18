@@ -2,6 +2,31 @@
 package main
 
 //include cast_frame.kageinc
+
+// Portrait coordinates are centred and measured in viewport heights.
+// Keep the moving light just inside the gold on all four edges.
+func portraitRim(p vec2) float {
+	d := abs(p) - .5*Viewport/Viewport.y
+	return max(d.x,d.y)+.022
+}
+
+// The band of light that climbs the opening over the cast.
+func portraitSweep(p vec2, t float) float {
+	return p.y-.57+1.14*t
+}
+
+// The light comes from the moving strokes. Fade residual glints and trails
+// smoothly to zero in every direction before the quad ends; zero outside
+// lets a crest skip its costly strokes there.
+func crestReach(p vec2) float {
+	// The leftmost hero can be closer to the screen edge than half a
+	// crest. Shorten the left penumbra without displacing the emblem.
+	if p.x < 0 {
+		p.x *= .49/clamp(Center.x/Viewport.y-.014,.29,.49)
+	}
+	return 1-smoothstep(.28,.49,length(p))
+}
+
 //include cast_portrait.kageinc
 //include cast_healing.kageinc
 

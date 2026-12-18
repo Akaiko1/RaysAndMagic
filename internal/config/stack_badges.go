@@ -30,6 +30,7 @@ func (b *StackBadge) RimColor() color.RGBA { return b.rim }
 const (
 	StackBadgeFlowingStaff = "flowing_staff"
 	StackBadgeJudgment     = "judgment"
+	StackBadgeOverwatch    = "overwatch"
 	StackBadgeDodgeCharge  = "dodge_charge"
 	StackBadgeRepeatedHit  = "repeated_hit"
 	StackBadgeScales       = "scales"
@@ -45,6 +46,7 @@ const (
 var namedStackBadges = map[string]string{
 	StackBadgeFlowingStaff: "hero stack",
 	StackBadgeJudgment:     "hero stack",
+	StackBadgeOverwatch:    "hero stack",
 	StackBadgeDodgeCharge:  "hero stack",
 	StackBadgeRepeatedHit:  "hero stack",
 	StackBadgeScales:       "hero stack",

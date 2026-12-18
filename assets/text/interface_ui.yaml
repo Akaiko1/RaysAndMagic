@@ -26,7 +26,9 @@ ui.quick_second_row: "Second row"
 ui.quick_second_row_hint: "A second row of quick slots for this hero. Off: its items go back to the bag."
 
 ui.overwatch_ready: "Overwatch ready"
-ui.overwatch_chances: "Enemy approach: %d%% per tile; attack: %.0f%% (in range and clear sight)"
+ui.overwatch_chances: "Enemy approach: %s%% per tile; attack: %s%% (in range and clear sight)"
+# The party card's status line for a hero with no condition.
+ui.party_status_clear: "OK"
 
 # Party-wide card statuses, and short status names for a card too narrow for
 # the full list.

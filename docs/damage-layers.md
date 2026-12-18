@@ -70,8 +70,11 @@ A damaging Monster Lore page (techniques.yaml kinds `single_hit`, `nova`,
 `lane`, `cone`) is built by `newPartyMonsterAttack` without `isSpell` and
 without a weapon (`landLoreHits`, `internal/game/sage.go`): its `power` plus
 effective Intellect / `lore.intellect_divisor`, in the school of its `damage`
-block (on a foe the caster studies at Grandmaster Bestiary, the least-resisted
-element of her known pages: `loreSchool`), with no critical hit. A physical
+block, with no critical hit. At Grandmaster Bestiary, if the caster studies
+the nearest target in the attack, `loreSchool` picks the least-resisted known
+element for the whole elemental cast before any hit. This includes attacks
+whose original element the target is immune to. The original element stays
+if it is tied for best. Each victim resists the chosen element independently. A physical
 page (Pounce) takes step 7, every page step 8; it enters at step 11. Steps
 14a, 14b and 14d find no weapon and pass it unchanged.
 

@@ -40,6 +40,7 @@ type zoneVisual struct {
 	x, y, maxDepth     float64
 	tileX, tileY, slot int
 	part               int     // the piece of the visual in slot: star, span or flight part
+	tint               int     // packed school color for lore flames, zero for the native palette
 	height, alpha      float64 // transient lore flames
 }
 
@@ -274,7 +275,7 @@ func (r *Renderer) drawZoneVisual(screen *ebiten.Image, v zoneVisual) {
 			r.drawTargetFlight(screen, f, v.part)
 		}
 	case zoneVisualLore:
-		r.drawFirePlume(screen, v.x, v.y, .55, v.height, v.maxDepth, v.alpha, flameCoreColor, v.slot, 7, firePlumeBlaze)
+		r.drawFirePlume(screen, v.x, v.y, .55, v.height, v.maxDepth, v.alpha, fxChannels(v.tint), v.slot, 7, firePlumeBlaze)
 	case zoneVisualTrapFlame:
 		r.drawZonePlume(screen, v.x, v.y, .075, auraRiseFraction*trapFlameRiseMult, v.maxDepth, trapFlameBaseAlpha, flameCoreColor)
 	}

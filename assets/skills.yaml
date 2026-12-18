@@ -247,8 +247,9 @@ fieldcraft:
 bestiary:
   # Effective Intellect for every two Monster Lore pages known (starting
   # sketches count), total rounded down. Grandmaster (Comparative Anatomy):
-  # on a foe she studies, an elemental page strikes in the least resisted
-  # element of the damaging pages known; ties and immunity keep its own.
+  # A studied nearest target sets the element for the whole cast. Choose
+  # the lowest resistance among known elemental attacks, even at immunity.
+  # The original element stays if it is tied for best.
   intellect_per_two_pages: [2, 3, 4, 5]
 
 read_the_signs:

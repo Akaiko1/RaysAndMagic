@@ -13,10 +13,11 @@ import (
 
 var tacticalBadgeBackground = color.RGBA{12, 18, 22, 230}
 
-// One reticle links the ready hero badge to the designated enemy.
+// The designated enemy keeps its world-space reticle, in the gold of the
+// Overwatch seal: the sniper's marks read as one set.
 func drawTacticalReticle(screen *ebiten.Image, cx, cy, radius float32) {
 	uiFillCircle(screen, cx, cy, radius, tacticalBadgeBackground, true)
-	tint := color.RGBA{235, 193, 92, 255}
+	tint := config.StackBadgeFor(config.StackBadgeOverwatch).RimColor()
 	uiStrokeCircle(screen, cx, cy, radius*0.56, 1.2, tint, true)
 	arm := radius * 0.78
 	uiStrokeLine(screen, cx-arm, cy, cx+arm, cy, 1, tint, true)

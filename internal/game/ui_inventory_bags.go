@@ -31,7 +31,7 @@ func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.
 		if idx < 0 || idx >= len(bag.Items()) {
 			if !ui.inventoryContextOpen {
 				if g.drag.active && hover {
-					drawInventorySlotHighlight(screen, icon, true)
+					drawItemSlotHighlight(screen, icon, itemHoverGold, 2)
 				}
 				ui.inventoryEmptyDropZone(x, y, w, h, owner)
 			}
@@ -43,7 +43,11 @@ func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.
 			drawFilledRect(screen, icon.x, icon.y, icon.w, icon.h, color.RGBA{120, 28, 28, 95})
 		}
 		if hover {
-			drawInventorySlotHighlight(screen, icon, canEquip)
+			tone := itemHoverGold
+			if !canEquip {
+				tone = itemHoverRed
+			}
+			drawItemSlotHighlight(screen, icon, tone, 2)
 		}
 		dragging := g.drag.active && g.dragSrc == dragFromInventory && g.dragInvOwner == owner && g.dragInvIndex == idx && g.dragSplitQuantity == 0
 		if !dragging {

@@ -273,6 +273,8 @@ func TestPointingAtACardMeansItsWholeCard(t *testing.T) {
 		t.Fatal("hero 1 shows no stat chip (positive control)")
 	}
 	pw, ph, left, top := partyPortraitLayout(g)
+	x, y, w, _ := partyCardPanelRect(left+pw, top, pw, ph)
+	icons := makePartyCardContentLayout(x, y, w).icons
 	healOther, _ := spells.GetSpellDefinitionByID("heal_other")
 	for _, tc := range []struct {
 		name         string
@@ -280,6 +282,9 @@ func TestPointingAtACardMeansItsWholeCard(t *testing.T) {
 		target, pick int // pick: the selection click's hero, -1 for none
 	}{
 		{"chip", chip.x + chip.w/2, chip.y + chip.h/2, 1, -1},
+		{"weapon", icons[0].x, icons[0].y, 1, 1},
+		{"off-hand", icons[1].x, icons[1].y, 1, 1},
+		{"quick action", icons[2].x, icons[2].y, 1, 1},
 		{"card body", left + pw + pw/4, top + ph/3, 1, 1},
 		{"off the cards", left + pw, top - 40, -1, -1},
 	} {
@@ -298,9 +303,8 @@ func TestPointingAtACardMeansItsWholeCard(t *testing.T) {
 	}
 }
 
-// A level-up chip rings and explains itself, and a shortened status list names
-// the whole list, only while the card's clicks are live: in play and under the
-// character hub, not under a dialog, the skill choice or High Scores.
+// Level-up chips, equipment and shortened status labels offer tooltips
+// while the card is live in play and under the character hub.
 func TestLevelUpChipHoverFollowsItsClick(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -319,6 +323,7 @@ func TestLevelUpChipHoverFollowsItsClick(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := focusModeTestGame(t)
 			g.showPartyStats = true
+			t.Chdir("../..")
 			g.sprites = graphics.NewSpriteManager()
 			g.party.Members[0].FreeStatPoints = 5
 			ui := NewUISystem(g)
@@ -330,29 +335,64 @@ func TestLevelUpChipHoverFollowsItsClick(t *testing.T) {
 			prev := rawCursorPosition
 			t.Cleanup(func() { rawCursorPosition = prev })
 			rawCursorPosition = func() (int, int) { return chip.x + chip.w/2, chip.y + chip.h/2 }
+			dst := ebiten.NewImage(g.config.GetScreenWidth(), g.config.GetScreenHeight())
+			defer dst.Deallocate()
+			beginUIFrame(dst, 1)
 			ui.clearQueuedTooltips()
-			ui.drawPartyUI(ebiten.NewImage(g.config.GetScreenWidth(), g.config.GetScreenHeight()))
+			ui.drawPartyUI(dst)
 			shown := slices.Contains(ui.tooltipLines, "Click to assign")
 			if shown != tc.live {
 				t.Fatalf("chip tooltip shown = %v, want %v", shown, tc.live)
 			}
 
-			// A shortened status list names the whole list on hover, under the same gate.
 			hero := g.party.Members[0]
-			hero.Conditions = []character.Condition{character.ConditionPoisoned, character.ConditionBurning, character.ConditionStunned,
-				character.ConditionCursed, character.ConditionDiseased, character.ConditionParalyzed}
 			pw, ph, left, top := partyPortraitLayout(g)
 			x, y, w, _ := partyCardPanelRect(left, top, pw, ph)
 			content := makePartyCardContentLayout(x, y, w)
+
+			// The three read-only cells belong to this hero. They share
+			// the card's hover gate, including the empty hand.
+			spell, err := spells.CreateSpellItem("firebolt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			hero.Equipment = map[items.EquipSlot]items.Item{
+				items.SlotMainHand:    items.CreateWeaponFromYAML("iron_sword"),
+				items.SlotQuickAction: spell,
+			}
+			for i, slot := range []items.EquipSlot{items.SlotMainHand, items.SlotOffHand, items.SlotQuickAction} {
+				cell := content.icons[i]
+				rawCursorPosition = func() (int, int) { return cell.x + cell.w/2, cell.y + cell.h/2 }
+				beginUIFrame(dst, 1)
+				ui.clearQueuedTooltips()
+				ui.drawPartyUI(dst)
+				if (len(ui.tooltipLines) != 0) != tc.live {
+					t.Fatalf("%v tooltip %v, want live=%v", slot, ui.tooltipLines, tc.live)
+				}
+				if !tc.live {
+					continue
+				}
+				if item, ok := hero.Equipment[slot]; ok {
+					if ui.tooltipIcon != itemTooltipIconName(item) || len(ui.tooltipRows) == 0 {
+						t.Fatalf("%v tooltip %q, rows %v", slot, ui.tooltipIcon, ui.tooltipRows)
+					}
+				} else if !slices.Contains(ui.tooltipLines, slot.DisplayName()) {
+					t.Fatalf("empty hand tooltip %v", ui.tooltipLines)
+				}
+			}
+
+			// A shortened status list names the whole list on hover, under the same gate.
+			hero.Conditions = []character.Condition{character.ConditionPoisoned, character.ConditionBurning, character.ConditionStunned,
+				character.ConditionCursed, character.ConditionDiseased, character.ConditionParalyzed}
 			full, short := g.partyConditionLabels(hero)
-			line := partyStatusLineLayout(content, y+67, full, short, g.partyLevelUpLayoutFor(0).statusRight(content))
+			line := partyStatusLineLayout(content, full, short, g.partyLevelUpLayoutFor(0).statusRight(content))
 			if line.full == "" {
 				t.Fatalf("status %q is not shortened (fixture)", full)
 			}
 			rawCursorPosition = func() (int, int) { return line.box.x + 2, line.box.y + line.box.h/2 }
-			beginUIFrame(ebiten.NewImage(1, 1), 1)
+			beginUIFrame(dst, 1)
 			ui.clearQueuedTooltips()
-			ui.drawPartyUI(ebiten.NewImage(g.config.GetScreenWidth(), g.config.GetScreenHeight()))
+			ui.drawPartyUI(dst)
 			ui.offerClippedLabelTooltip()
 			if named := slices.Contains(ui.tooltipLines, full); named != tc.live {
 				t.Fatalf("the whole status list on hover = %v, want %v", named, tc.live)

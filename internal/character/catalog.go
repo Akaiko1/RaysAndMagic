@@ -2,7 +2,6 @@ package character
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -322,7 +321,7 @@ func (s SkillType) grandmasterDescription() string {
 func (s SkillType) effectDescription() string {
 	switch s {
 	case SkillOverwatch:
-		return uitext.Text("skill.overwatch", masteryProgression(config.Skills().Overwatch.ChancePct.At), int(math.Round(100*config.Skills().Overwatch.AttackChanceScale)), config.Skills().Overwatch.ReadySeconds)
+		return uitext.Text("skill.overwatch", masteryProgression(config.Skills().Overwatch.ChancePct.At), config.NumberText(100*config.Skills().Overwatch.AttackChanceScale), config.Skills().Overwatch.ReadySeconds)
 	case SkillBallistics:
 		return uitext.Text("skill.ballistics", masteryProgression(config.Skills().Ballistics.SpeedPct.At), masteryProgression(config.Skills().Ballistics.RangeTiles.At), masteryProgression(config.Skills().Ballistics.CritPct.At))
 	case SkillFieldMedicine:

@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -209,14 +210,32 @@ func TestOverwatchReadyTooltipUsesCurrentTier(t *testing.T) {
 			t.Run(fmt.Sprintf("TB=%v/tier=%d", tb, tier), func(t *testing.T) {
 				g, _, ch, _ := sniperFixture(t, tb)
 				ch.Skills[character.SkillOverwatch].Mastery = character.SkillMastery(tier)
-				ui := &UISystem{game: g}
-				ui.queueOverwatchTooltip(ch, 0, 0)
-				card := strings.Join(ui.tooltipLines, "\n")
+				badges := g.heroStackBadges(nil, ch, nil)
+				if len(badges) != 1 || badges[0].kind != badgeOverwatch || badges[0].key != config.StackBadgeOverwatch || badges[0].count != 0 {
+					t.Fatalf("expected one unnumbered Overwatch seal, got %+v", badges)
+				}
+				lines := badges[0].lines(g)
+				card := strings.Join(lines, "\n")
 				chance := config.Skills().Overwatch.ChancePct.At(tier)
-				if len(ui.tooltipLines) != 2 || !strings.Contains(card, fmt.Sprintf("%d%% per tile", chance)) || !strings.Contains(card, fmt.Sprintf("attack: %.0f%%", float64(chance)*config.Skills().Overwatch.AttackChanceScale)) || strings.Contains(card, character.SkillOverwatch.Description()) {
+				if len(lines) != 2 || lines[0] != "Overwatch ready" || !strings.Contains(card, fmt.Sprintf("%d%% per tile", chance)) || !strings.Contains(card, fmt.Sprintf("attack: %g%%", float64(chance)*config.Skills().Overwatch.AttackChanceScale)) || strings.Contains(card, character.SkillOverwatch.Description()) {
 					t.Fatalf("ready marker is not scoped to current skill:\n%s", card)
 				}
 			})
 		}
 	}
+	// A fractional scale reads exactly: no rounding, no float noise.
+	t.Run("fractional scale", func(t *testing.T) {
+		o := &config.Skills().Overwatch
+		previous := o.AttackChanceScale
+		o.AttackChanceScale = 0.145
+		t.Cleanup(func() { o.AttackChanceScale = previous })
+		g, _, ch, _ := sniperFixture(t, false)
+		ch.Skills[character.SkillOverwatch].Mastery = character.MasteryGrandMaster
+		chance := o.ChancePct.At(int(character.MasteryGrandMaster))
+		card := strings.Join(g.heroStackBadges(nil, ch, nil)[0].lines(g), "\n")
+		attack := "attack: " + strconv.FormatFloat(float64(chance*145)/1000, 'g', -1, 64) + "%"
+		if desc := character.SkillOverwatch.Description(); !strings.Contains(card, attack) || !strings.Contains(desc, "trigger at 14.5% of that chance") {
+			t.Fatalf("want %q and a 14.5%% scale:\n%s\n%s", attack, card, desc)
+		}
+	})
 }
