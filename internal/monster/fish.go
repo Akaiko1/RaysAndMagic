@@ -51,6 +51,16 @@ func (m *Monster3D) VisualHeightTiles() float64 {
 	return m.Arbor.Height
 }
 
+// Airborne reports a body drawn above the ground: in flight, perched or leaping.
+func (m *Monster3D) Airborne() bool {
+	return Airborne(m.Flying, m.VisualHeightTiles())
+}
+
+// Airborne is the same test for a snapshot of those two fields.
+func Airborne(flying bool, heightTiles float64) bool {
+	return flying || heightTiles > 0
+}
+
 func (m *Monster3D) SpecialMotionAnimation() (string, float64) {
 	if s := m.FishLeap; s != nil {
 		return "leaping", s.Progress

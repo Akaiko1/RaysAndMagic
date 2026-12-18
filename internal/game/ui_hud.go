@@ -1143,69 +1143,17 @@ func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, startY, w, h 
 	}
 }
 
-// hashNoise is a cheap deterministic [0,1) hash - gives ignite its per-particle
-// randomness without rand (so the flame is reproducible frame-to-frame, not pure
-// flicker). seed blends a particle index with a per-card salt.
-func hashNoise(seed float64) float64 {
-	s := math.Sin(seed*127.1+311.7) * 43758.5453
-	return s - math.Floor(s)
-}
-
-// drawCardIgnite draws a living, layered fire climbing a burning member's card:
-// each tongue has its own randomized rise/lick cycle, three colour layers
-// (dark-red glow -> orange body -> hot yellow-white core near the base) plus a few
-// embers that float up and wink out. Built to read as real fire, not a recolour
-// of the poison bubbles. Runs continuously while ConditionBurning.
+// drawCardIgnite keeps the heat wash on the card beneath the shared flames.
 func (ui *UISystem) drawCardIgnite(screen *ebiten.Image, x, startY, w, h, idx int) {
 	b := &ui.statusGlyphs
 	b.reset()
-	defer b.flush2D(screen)
 	t := ui.game.uiSeconds()
-	fx, fb, fw, fh := float64(x), float64(startY+h), float64(w), float64(h)
 	salt := float64(idx) * 13.7
-
-	// Flickering warm glow banked along the bottom of the card.
+	fx, fb, fw, fh := float64(x), float64(startY+h), float64(w), float64(h)
 	glow := uint8(35 + 25*math.Sin(t*36+salt))
 	b.quad(fx+(fw-2)*.5, fb-fh*.225, (fw-2)*.5, fh*.225, 1, 0, statusShapeHeat, color.RGBA{120, 40, 10, glow})
-
-	const n = 22
-	for k := 0; k < n; k++ {
-		seed := float64(k)*1.7 + salt
-		life := hashNoise(seed)
-		ph := math.Mod(t*2.4*(0.6+life*0.8)+life, 1.0) // 0..1 rising, varied speed
-		rise := 1.0 - ph                               // heat fades with height
-		col := hashNoise(seed * 3.3)
-		wob := math.Sin(t*18+life*6.28+float64(k))*5*ph + (hashNoise(seed+t*1.2)-0.5)*4
-		px := fx + col*fw + wob
-		if px < fx || px > fx+fw {
-			continue
-		}
-		py := fb - ph*fh*1.05 - 4
-		base := 4 + 5*rise
-		if a := uint8(85 * rise); a > 8 { // outer red glow
-			b.quad(px, py, base*1.7, base*1.7, 1, 0, statusShapeFlame, color.RGBA{200, 30, 0, a})
-		}
-		if a := uint8(170 * rise); a > 8 { // orange body
-			b.quad(px, py, base, base, 1, 0, statusShapeFlame, color.RGBA{255, uint8(40 + 120*rise), 0, a})
-		}
-		if rise > 0.55 { // hot core, only near the base
-			a := uint8(230 * (rise - 0.55) / 0.45)
-			b.quad(px, py, base*.5, base*.5, 1, 0, statusShapeFlame, color.RGBA{255, 240, 170, a})
-		}
-	}
-
-	const embers = 6
-	for k := 0; k < embers; k++ {
-		seed := float64(k)*7.1 + salt
-		ph := math.Mod(t*1.44+hashNoise(seed), 1.0)
-		px := fx + hashNoise(seed*2.0)*fw + math.Sin(t*6+seed)*6
-		py := fb - ph*fh*1.2
-		a := uint8(200 * (1 - ph) * (1 - ph))
-		if a < 12 {
-			continue
-		}
-		b.circle(px, py, 1+1.5*(1-ph), color.RGBA{255, 200, 90, a})
-	}
+	statusCanvas{x: fx, y: float64(startY), w: fw, h: fh, clock: t, glyphs: b}.ignite(salt, 1)
+	b.flush2D(screen)
 }
 
 // drawCardStunStars wheels a ring of twinkling four-point stars around a stunned

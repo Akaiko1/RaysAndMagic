@@ -1,6 +1,15 @@
 package graphics
 
-import "github.com/hajimehoshi/ebiten/v2"
+import (
+	"image"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+type spriteImageResource struct {
+	request SpriteResourceRequest
+	bounds  image.Rectangle
+}
 
 // ResourceImages returns the currently published allocation roots. Animation
 // frames are independent images; renderer-created SubImages are only views and
@@ -21,14 +30,21 @@ func (sm *SpriteManager) ResourceImages(request SpriteResourceRequest) []*ebiten
 	return nil
 }
 
-func (sm *SpriteManager) indexResource(request SpriteResourceRequest) {
+func (sm *SpriteManager) indexResource(request SpriteResourceRequest, frames []image.Rectangle) {
 	if sm.imageResources == nil {
-		sm.imageResources = make(map[*ebiten.Image]SpriteResourceRequest)
+		sm.imageResources = make(map[*ebiten.Image]spriteImageResource)
 	}
-	for _, img := range sm.ResourceImages(request) {
-		if img != nil {
-			sm.imageResources[img] = request
+	for i, img := range sm.ResourceImages(request) {
+		if _, indexed := sm.imageResources[img]; indexed || img == nil {
+			continue
 		}
+		entry := spriteImageResource{request: request}
+		if request.AnimationType == "" {
+			entry.bounds = sm.visibleFrameBounds[request.Name].bounds
+		} else if i < len(frames) {
+			entry.bounds = frames[i]
+		}
+		sm.imageResources[img] = entry
 	}
 }
 
@@ -61,7 +77,7 @@ func (sm *SpriteManager) DetachResource(name, animationType string) []*ebiten.Im
 		delete(sm.animationMissing, key)
 	}
 	for _, img := range images {
-		if sm.imageResources[img] == request {
+		if sm.imageResources[img].request == request {
 			delete(sm.imageResources, img)
 		}
 	}

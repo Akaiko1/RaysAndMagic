@@ -149,7 +149,7 @@ func (a monsterVisualAnchor) frame(g *MMGame, depth, ground, size, screenX, fall
 			return raw, size
 		}
 		lift := min(covered, max(0, ground-edge)) * fade * mathutil.SmoothStep((edge-size)/covered)
-		if a.flying || a.heightTiles > 0 {
+		if monster.Airborne(a.flying, a.heightTiles) {
 			lift *= fall * fall
 		}
 		return raw - lift, size

@@ -85,6 +85,9 @@ func TestPrepareResourcesDecodesOffLoopAndCommitsOnLoop(t *testing.T) {
 				sm.SpriteOpaqueAt(name, 0, 0)
 				bounds, alpha, kind := sm.visibleFrameBounds[name], sm.alphaMasks[name], sm.getCachedSpriteType(name)
 				images := sm.ResourceImages(tt.request)
+				if got := sm.ImageVisibleBounds(images[0]); got != image.Rect(0, 0, 1, 1) {
+					t.Fatalf("published frame bounds = %v, want one pixel", got)
+				}
 				for _, broken := range []string{"corrupt", "missing"} {
 					if broken == "corrupt" {
 						if err := os.WriteFile(sm.spritePaths[name], []byte("invalid PNG"), 0600); err != nil {
@@ -641,6 +644,9 @@ func TestImageOpaqueAtAnimationFrame(t *testing.T) {
 					t.Fatalf("load %d: animation bounds %v ready=%v, want %v", load, got, ready, bounds)
 				}
 				for i, frame := range anim.Frames {
+					if got, want := sm.ImageVisibleBounds(frame), image.Rect(i%2, i/2, i%2+1, i/2+1); got != want {
+						t.Fatalf("frame %d bounds = %v, want %v", i, got, want)
+					}
 					for y := -1; y <= 2; y++ {
 						for x := -1; x <= 2; x++ {
 							got, known := sm.ImageOpaqueAt(frame, x, y)
@@ -652,6 +658,9 @@ func TestImageOpaqueAtAnimationFrame(t *testing.T) {
 					}
 				}
 				sm.EvictResource(request.Name, request.AnimationType)
+				if !sm.ImageVisibleBounds(anim.Frames[0]).Empty() {
+					t.Fatal("frame bounds survived eviction")
+				}
 				if len(sm.alphaMasks) != 0 {
 					t.Fatal("animation mask survived eviction")
 				}

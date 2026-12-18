@@ -111,7 +111,7 @@ var statusBadgeRenderers = map[statusVisuals]func(dst *ebiten.Image, cx, cy, rad
 // motif in catalog order, the Catalysis reaction, the Tinder dust, the
 // Assassin's opening, and the buildup of each weapon mark the party has left
 // on it.
-func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRenderData, screenY int, badges statusVisuals) {
+func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRenderData, body monsterStatusBody, badges statusVisuals) {
 	designated := r.game.designationBonus(s.monster) > 0
 	badges &= statusBadgeVisuals
 	summoner := r.game.summonerOf(s.monster)
@@ -119,7 +119,7 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	for _, mark := range s.monster.Relics.Catalysis {
 		catalysis = catalysis || mark.Clock.Active()
 	}
-	radius := float32(min(14, max(9, s.spriteSize/12)))
+	radius := float32(min(14, max(9, int(body.height)/12)))
 	type headBadge struct {
 		radius float32
 		key    worldBadgeKey
@@ -174,25 +174,16 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	for _, b := range row {
 		width += 2*b.radius + headBadgeCountReach(b.count) + gap
 		tallest = max(tallest, b.radius)
-	}
-	x := float32(s.screenX) - (width-gap)/2
-	proj := worldProjectionOf(screen)
-	y := headBadgeRowY(proj, x, width-gap, tallest, float32(screenY))
-	if s.monster.Stun.Active() {
-		cy, _, ry := stunStarRingGeometry(proj, float64(s.screenX), float64(screenY), float64(s.spriteSize))
-		extent := float32(ry + float64(s.spriteSize)*.05)
-		above := float32(cy) - extent - tallest - 5
-		top := float32(proj.sourceEdgeY(float64(x), float64(x+width-gap), 3))
-		if above-tallest >= top {
-			y = above
-		} else {
-			y = max(y, float32(cy)+extent+tallest+5)
+		if b.count > 0 {
+			tallest = max(tallest, float32(sealNumeral(b.count, false).Bounds().Dy())-b.radius)
 		}
 	}
+	width -= gap
+	x, y, shown := headBadgeRowPosition(worldProjectionOf(screen), body, s.screenXF, width, tallest, r.game.worldWidth(), worldViewportBottom(r.game))
 	// Hide the row where terrain covers any of it, including a partly visible
 	// monster peeking from a doorway; above a low wall's top it shows. The
 	// normal sprite pass owns FOV.
-	if !r.cueSpanVisible(s.depthPerp, float64(s.screenX), float64(width-gap), float64(y+tallest), false) {
+	if !shown || !r.cueSpanVisible(s.depthPerp, float64(x+width/2), float64(width), float64(y+tallest), false) {
 		return
 	}
 	for _, b := range row {
@@ -206,11 +197,27 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	}
 }
 
-// headBadgeRowY sits the row above the head, but never above the top edge of
-// the frame where the row is finally shown.
-func headBadgeRowY(proj paniniProjection, left, width, tallest, headY float32) float32 {
-	top := float32(proj.sourceEdgeY(float64(left), float64(left+width), 3))
-	return max(top+tallest, headY-tallest-5)
+// Hold the complete row, including the last count, inside the displayed
+// viewport while some painted column of the body is there. Its anchor
+// depends only on the pose, never on the stun ring.
+func headBadgeRowPosition(proj paniniProjection, body monsterStatusBody, centerX float64, width, tallest float32, viewWidth, viewBottom int) (float32, float32, bool) {
+	viewLeft, _ := proj.sourcePoint(0, 0)
+	viewRight, _ := proj.sourcePoint(float64(viewWidth), 0)
+	if body.right <= viewLeft || body.left >= viewRight {
+		return 0, 0, false
+	}
+	viewTop, viewLow := proj.sourceRows(max(body.left, viewLeft), min(body.right, viewRight), float64(viewBottom))
+	if body.top+body.height <= viewTop || body.top >= viewLow {
+		return 0, 0, false
+	}
+	const margin = 3
+	left, _ := proj.sourcePoint(margin, 0)
+	right, _ := proj.sourcePoint(float64(viewWidth-margin), 0)
+	x := max(left, min(centerX-float64(width)/2, right-float64(width)))
+	top := proj.sourceEdgeY(x, x+float64(width), margin)
+	bottom := proj.sourceEdgeY(x, x+float64(width), float64(viewBottom-margin))
+	y := max(top+float64(tallest), min(body.top-5, bottom)-float64(tallest))
+	return float32(x), float32(y), true
 }
 
 // Head markers reuse the UI motif, rasterized once at a fixed small size.

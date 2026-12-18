@@ -103,7 +103,7 @@ func (g *MMGame) corpseFrameAndOpacity(c *monsterCorpse) (int, float32) {
 	last := max(0, c.frameCount-1)
 	frame := min(last, int(age*float64(settings.FPS)))
 	fadeStart := float64(last) / float64(settings.FPS)
-	if c.flying || c.arborealHeight > 0 {
+	if monster.Airborne(c.flying, c.arborealHeight) {
 		fadeStart = math.Max(fadeStart, settings.FallSeconds)
 	}
 	fadeAge := math.Max(0, age-fadeStart)
@@ -232,7 +232,7 @@ func (g *MMGame) addMonsterLootDrop(m *monster.Monster3D, drops []items.Item, go
 		settings := g.config.Graphics.Monster.Death
 		hop = lootHop{fromX: sx, fromY: sy, started: g.frameCount,
 			duration: int64(g.framesForSeconds(settings.LootHopSeconds)), heightTiles: settings.LootHopHeightTiles}
-		if m.Flying || m.VisualHeightTiles() > 0 {
+		if m.Airborne() {
 			hop.started += int64(g.framesForSeconds(settings.FallSeconds))
 		}
 	}

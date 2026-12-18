@@ -180,6 +180,18 @@ func (f *monsterPickFrame) column(h monsterPickHit, x int) (depth, top, bottom, 
 	return h.depth, h.top, h.top + h.size, (float64(x) + 0.5 - h.left) / h.size, true
 }
 
+// screenSpan is the screen x range of sprite columns u0..u1 (fractions of the
+// sprite width) as drawn; false when none of it is in front of the camera.
+func (h monsterPickHit) screenSpan(rh *RenderingHelper, u0, u1 float64) (float64, float64, bool) {
+	if h.flipped {
+		u0, u1 = 1-u1, 1-u0
+	}
+	if h.standee {
+		return rh.projectSegmentSpanXF(h.p0x+h.dx*u0, h.p0y+h.dy*u0, h.p0x+h.dx*u1, h.p0y+h.dy*u1)
+	}
+	return h.left + u0*h.size, h.left + u1*h.size, true
+}
+
 func (g *MMGame) monsterPickHitVisible(f *monsterPickFrame, h monsterPickHit) bool {
 	x0, x1 := 0, f.width
 	if !h.standee {

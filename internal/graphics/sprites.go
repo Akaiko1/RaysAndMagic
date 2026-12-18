@@ -26,7 +26,7 @@ type SpriteManager struct {
 	failedResources map[SpriteResourceRequest]bool
 	decodeGate      *WorkerGate
 
-	imageResources       map[*ebiten.Image]SpriteResourceRequest
+	imageResources       map[*ebiten.Image]spriteImageResource
 	sprites              map[string]*ebiten.Image
 	spriteTypeCache      map[string]string // Cache sprite types to avoid repeated file checks
 	animations           map[animationCacheKey]*SpriteAnimation
@@ -114,8 +114,18 @@ func (sm *SpriteManager) ResourceForImage(img *ebiten.Image) (SpriteResourceRequ
 	if sm == nil || img == nil {
 		return SpriteResourceRequest{}, false
 	}
-	request, ok := sm.imageResources[img]
-	return request, ok
+	entry, ok := sm.imageResources[img]
+	return entry.request, ok
+}
+
+// ImageVisibleBounds returns the painted area of this exact published frame
+// in local pixels. A static strip reports the union of its cells, in cell
+// pixels; renderer SubImage views, missing and transparent frames are empty.
+func (sm *SpriteManager) ImageVisibleBounds(img *ebiten.Image) image.Rectangle {
+	if sm == nil || img == nil {
+		return image.Rectangle{}
+	}
+	return sm.imageResources[img].bounds
 }
 
 // PreparedSpriteResource is a decoded and color-keyed CPU image. Found is
@@ -124,6 +134,7 @@ func (sm *SpriteManager) ResourceForImage(img *ebiten.Image) (SpriteResourceRequ
 type PreparedSpriteResource struct {
 	metadataReady bool
 	visible       spriteVisibleFrameBounds
+	frameBounds   []image.Rectangle
 	alpha         *spriteAlphaMask
 
 	QueueLease *PreparationLease
@@ -144,12 +155,13 @@ type preparedSpriteTarget struct {
 // It lets callers cap WritePixels work per Update while the synchronous sprite
 // APIs can still drain the same state in one call outside gameplay streaming.
 type PreparedSpriteCommit struct {
-	manager   *SpriteManager
-	request   SpriteResourceRequest
-	targets   []preparedSpriteTarget
-	completed []preparedSpriteTarget
-	result    map[*ebiten.Image]*image.RGBA
-	done      bool
+	manager     *SpriteManager
+	request     SpriteResourceRequest
+	frameBounds []image.Rectangle
+	targets     []preparedSpriteTarget
+	completed   []preparedSpriteTarget
+	result      map[*ebiten.Image]*image.RGBA
+	done        bool
 }
 
 // Cancel releases every image allocated by an unfinished commit. Streaming
@@ -586,7 +598,7 @@ func (sm *SpriteManager) decodePreparedWithMask(request SpriteResourceRequest, s
 		prepared.metadataReady = true
 		w, h := prepared.Image.Bounds().Dx(), prepared.Image.Bounds().Dy()
 		alpha := spriteAlphaPlane(prepared.Image)
-		prepared.visible = spriteVisibleFrameBoundsFromAlpha(alpha, w, h, request.AnimationType != "")
+		prepared.visible, prepared.frameBounds = spriteVisibleFrameBoundsFromAlpha(alpha, w, h, request.AnimationType != "")
 		// World actors are pointer targets too. Prepare their mask with the
 		// source pixels so clicking a published frame never decodes on input.
 		if sm.keepsAlphaMask(indexedName, mask) && w > 0 && h > 0 {
@@ -627,8 +639,9 @@ func (sm *SpriteManager) BeginPreparedResourceCommit(prepared PreparedSpriteReso
 		bounds := prepared.visible
 		if !prepared.metadataReady && prepared.Image != nil {
 			b := prepared.Image.Bounds()
-			bounds = spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(prepared.Image), b.Dx(), b.Dy(), request.AnimationType != "")
+			bounds, prepared.frameBounds = spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(prepared.Image), b.Dx(), b.Dy(), request.AnimationType != "")
 		}
+		commit.frameBounds = prepared.frameBounds
 		sm.visibleFrameBounds[indexedName] = bounds
 		if prepared.alpha != nil {
 			if sm.alphaMasks == nil {
@@ -798,7 +811,7 @@ func (c *PreparedSpriteCommit) Advance(maxBytes int) (map[*ebiten.Image]*image.R
 		}
 		delete(c.manager.animationMissing, key)
 	}
-	c.manager.indexResource(request)
+	c.manager.indexResource(request, c.frameBounds)
 	c.done = true
 	return c.result, true
 }
@@ -949,7 +962,7 @@ func (sm *SpriteManager) GetSprite(name string) *ebiten.Image {
 	// If still not found, create placeholder
 	sprite := sm.createPlaceholder(name)
 	sm.sprites[name] = sprite
-	sm.indexResource(SpriteResourceRequest{Name: name})
+	sm.indexResource(SpriteResourceRequest{Name: name}, nil)
 	return sprite
 }
 
@@ -1080,52 +1093,66 @@ func spriteVisibleFrameBoundsFromImage(img image.Image) spriteVisibleFrameBounds
 	if img == nil {
 		return spriteVisibleFrameBounds{}
 	}
-	return spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(img), img.Bounds().Dx(), img.Bounds().Dy(), false)
+	bounds, _ := spriteVisibleFrameBoundsFromAlpha(spriteAlphaPlane(img), img.Bounds().Dx(), img.Bounds().Dy(), false)
+	return bounds
 }
 
-// A square animation is a grid, while a square static image is one frame.
-// Fold both axes using the same cells as the texture and hit-mask loaders.
-func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int, animated bool) spriteVisibleFrameBounds {
+// Keep the union for stable actor framing and individual cells for overlays
+// that follow the current pose. Both come from the same alpha pass.
+func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int, animated bool) (spriteVisibleFrameBounds, []image.Rectangle) {
 	if width <= 0 || height <= 0 {
-		return spriteVisibleFrameBounds{}
+		return spriteVisibleFrameBounds{}, nil
 	}
-	frameWidth, frameHeight := width, height
-	if animated {
-		if cells := animationFrameRects(image.Rect(0, 0, width, height)); len(cells) > 0 {
-			frameWidth, frameHeight = cells[0].Dx(), cells[0].Dy()
-		}
-	} else if IsSpriteSheet(width, height) {
-		frameWidth = height
+	frame := image.Rect(0, 0, width, height)
+	var cells []image.Rectangle
+	if animated || IsSpriteSheet(width, height) {
+		cells = animationFrameRects(frame)
 	}
-	const visibleAlphaThreshold = uint8(24)
-	minX, minY := frameWidth, frameHeight
-	maxX, maxY := -1, -1
-	for y := 0; y < height; y++ {
-		row := alpha[y*width : (y+1)*width]
-		localY := y % frameHeight
-		for f := 0; f < width; f += frameWidth {
-			frame := row[f:min(f+frameWidth, width)]
-			for x, a := range frame {
-				if a >= visibleAlphaThreshold {
-					minX, minY, maxY = min(minX, x), min(minY, localY), max(maxY, localY)
-					break
-				}
-			}
-			for x := len(frame) - 1; x > maxX; x-- {
-				if frame[x] >= visibleAlphaThreshold {
-					maxX = x
-					break
-				}
-			}
+	var bounds image.Rectangle
+	if len(cells) == 0 {
+		bounds = visibleCellBounds(alpha, width, frame)
+	} else {
+		frame = cells[0]
+		for i, cell := range cells {
+			cells[i] = visibleCellBounds(alpha, width, cell)
+			bounds = bounds.Union(cells[i])
 		}
 	}
-	if maxX < minX || maxY < minY {
-		return spriteVisibleFrameBounds{}
+	if !animated {
+		cells = nil
+	}
+	if bounds.Empty() {
+		return spriteVisibleFrameBounds{}, cells
 	}
 	return spriteVisibleFrameBounds{
-		bounds:     image.Rect(minX, minY, maxX+1, maxY+1),
-		frameWidth: frameWidth, frameHeight: frameHeight, known: true,
+		bounds: bounds, frameWidth: frame.Dx(), frameHeight: frame.Dy(), known: true,
+	}, cells
+}
+
+func visibleCellBounds(alpha []uint8, stride int, cell image.Rectangle) image.Rectangle {
+	const visibleAlphaThreshold = uint8(24)
+	minX, minY := cell.Dx(), cell.Dy()
+	maxX, maxY := -1, -1
+	for y := 0; y < cell.Dy(); y++ {
+		offset := (cell.Min.Y+y)*stride + cell.Min.X
+		row := alpha[offset : offset+cell.Dx()]
+		for x, a := range row {
+			if a >= visibleAlphaThreshold {
+				minX, minY, maxY = min(minX, x), min(minY, y), y
+				break
+			}
+		}
+		for x := len(row) - 1; x > maxX; x-- {
+			if row[x] >= visibleAlphaThreshold {
+				maxX = x
+				break
+			}
+		}
 	}
+	if maxY < 0 {
+		return image.Rectangle{}
+	}
+	return image.Rect(minX, minY, maxX+1, maxY+1)
 }
 
 func (sm *SpriteManager) loadSpriteAlphaMask(name string) *spriteAlphaMask {

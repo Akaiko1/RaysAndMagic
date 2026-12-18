@@ -17,8 +17,9 @@ import (
 
 // These visuals describe existing states, not a second status/timer registry.
 // One painter supplies the same motifs on a portrait and a projected monster.
-// Poison and stun have their own painters on the same glyph batch; burn keeps
-// the fire plume.
+// Poison and stun have their own painters on the same glyph batch. Ground
+// actors keep the fire plume while airborne ones share the card flames
+// (Monster3D.Airborne).
 type statusVisuals uint32
 
 const (
@@ -282,7 +283,10 @@ func (c statusCanvas) dot(x, y, rad float64, col color.RGBA) {
 // them: a partly hidden motif is cut into pieces, each shading as the whole
 // quad would there.
 func (c statusCanvas) paint(x, y, rx, ry, angle, phase float64, kind int, col color.RGBA) {
-	x, y = c.x+x*c.w, c.y+y*c.h
+	c.paintAt(c.x+x*c.w, c.y+y*c.h, rx, ry, angle, phase, kind, col)
+}
+
+func (c statusCanvas) paintAt(x, y, rx, ry, angle, phase float64, kind int, col color.RGBA) {
 	sin, cos := math.Sincos(angle)
 	w := 2 * (math.Abs(cos)*rx + math.Abs(sin)*ry)
 	bottom := y + math.Abs(sin)*rx + math.Abs(cos)*ry
@@ -304,14 +308,58 @@ func (c statusCanvas) paint(x, y, rx, ry, angle, phase float64, kind int, col co
 	}
 }
 
-// draw paints a projected monster's motifs (c.glyphs) in world space.
-func (c statusCanvas) draw(v statusVisuals) {
-	if v == 0 {
-		return
+// hashNoise is a cheap deterministic [0,1) hash - gives ignite its per-particle
+// randomness without rand (so the flame is reproducible frame-to-frame, not pure
+// flicker). seed blends a particle index with a per-actor salt.
+func hashNoise(seed float64) float64 {
+	s := math.Sin(seed*127.1+311.7) * 43758.5453
+	return s - math.Floor(s)
+}
+
+// ignite layers red, orange and hot cores with rising embers. One unit is a
+// card pixel on the HUD and scales with the actor's painted area in the world.
+func (c statusCanvas) ignite(salt, unit float64) {
+	t := c.clock
+	fx, fb, fw, fh := c.x, c.y+c.h, c.w, c.h
+	const n = 22
+	for k := 0; k < n; k++ {
+		seed := float64(k)*1.7 + salt
+		life := hashNoise(seed)
+		ph := math.Mod(t*2.4*(0.6+life*0.8)+life, 1.0) // 0..1 rising, varied speed
+		rise := 1.0 - ph                               // heat fades with height
+		col := hashNoise(seed * 3.3)
+		wob := math.Sin(t*18+life*6.28+float64(k))*5*ph + (hashNoise(seed+t*1.2)-0.5)*4
+		px := fx + col*fw + wob*unit
+		if px < fx || px > fx+fw {
+			continue
+		}
+		py := fb - ph*fh*1.05 - 4*unit
+		base := (4 + 5*rise) * unit
+		if a := uint8(85 * rise); a > 8 { // outer red glow
+			c.paintAt(px, py, base*1.7, base*1.7, 0, 0, statusShapeFlame, color.RGBA{200, 30, 0, a})
+		}
+		if a := uint8(170 * rise); a > 8 { // orange body
+			c.paintAt(px, py, base, base, 0, 0, statusShapeFlame, color.RGBA{255, uint8(40 + 120*rise), 0, a})
+		}
+		if rise > 0.55 { // hot core, only near the base
+			a := uint8(230 * (rise - 0.55) / 0.45)
+			c.paintAt(px, py, base*.5, base*.5, 0, 0, statusShapeFlame, color.RGBA{255, 240, 170, a})
+		}
 	}
-	c.glyphs.reset()
-	c.build(v)
-	c.glyphs.flushWorld(c.dst)
+
+	const embers = 6
+	for k := 0; k < embers; k++ {
+		seed := float64(k)*7.1 + salt
+		ph := math.Mod(t*1.44+hashNoise(seed), 1.0)
+		px := fx + hashNoise(seed*2.0)*fw + math.Sin(t*6+seed)*6*unit
+		py := fb - ph*fh*1.2
+		a := uint8(200 * (1 - ph) * (1 - ph))
+		if a < 12 {
+			continue
+		}
+		radius := (1 + 1.5*(1-ph)) * unit
+		c.paintAt(px, py, radius, radius, 0, 0, statusShapeDisc, color.RGBA{255, 200, 90, a})
+	}
 }
 
 // drawHUD paints a party card's motifs with b in destination coordinates.
@@ -464,26 +512,38 @@ func (c statusCanvas) portraitMark(x, y, rx, ry float64, kind int) {
 	c.paint(x, y, rx, ry, 0, math.Mod(c.clock, 4)/4, kind, color.RGBA{255, 255, 255, 255})
 }
 
-func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRenderData, screenY int, v statusVisuals) {
+func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRenderData, body monsterStatusBody, v statusVisuals, ignite bool, clock float64) {
 	v &^= statusBadgeVisuals
-	if v == 0 || s.spriteSize <= 0 {
+	if (v == 0 && !ignite) || body.height <= 0 {
 		return
 	}
 	// Use a per-piece depth test, slightly ahead of the actor's
 	// own stamp. Nearby walls and other actors must still hide the particles.
 	depth := math.Nextafter(s.depthPerp, math.Inf(-1))
-	size := float64(s.spriteSize)
+	size := body.height
 	viewBottom := worldViewportBottom(r.game)
-	top, bottom := statusCueSpan(worldProjectionOf(screen), float64(s.screenX), float64(screenY), size, float64(viewBottom))
+	top, bottom := statusCueSpan(worldProjectionOf(screen), s.screenXF, body.top, size, float64(viewBottom))
 	if bottom <= top {
 		return
 	}
 	width := min(size*.64, (bottom-top)*1.1)
-	c := statusCanvas{dst: screen, x: float64(s.screenX) - width/2, y: top, w: width, h: bottom - top,
+	c := statusCanvas{dst: screen, x: s.screenXF - width/2, y: top, w: width, h: bottom - top,
 		glyphs:   &r.statusGlyphs,
-		clock:    r.game.worldSeconds() + float64(monsterFXSalt(s.monster.ID))*fxSaltSeconds,
+		clock:    clock,
 		occluder: statusOccluder{r: r, depth: depth}}
-	c.draw(v)
+	c.glyphs.reset()
+	if ignite {
+		// Start the flames on the torso, clear of the gaps between wings
+		// and feet. Preserve the card's particle density on a narrow body.
+		fire := c
+		fire.w *= .6
+		fire.x += (c.w - fire.w) / 2
+		fire.h *= .72
+		unit := math.Sqrt(fire.w * fire.h / (partyCardPanelNativeWidth * partyCardPanelNativeHeight))
+		fire.ignite(float64(monsterFXSalt(s.monster.ID)), unit)
+	}
+	c.build(v)
+	c.glyphs.flushWorld(screen)
 }
 
 // statusCueSpan keeps a melee-range actor's status readable when its head or

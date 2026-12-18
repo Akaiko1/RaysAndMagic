@@ -4134,7 +4134,6 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	r.stampActorDepth(s)
 	renderX, renderY := s.monsterRenderX, s.monsterRenderY
 	drawLeftF, screenYF := h.left, h.top
-	screenY := int(screenYF)
 	distance := Distance(renderX, renderY, r.game.camera.X, r.game.camera.Y)
 	brightness := r.calculateBrightnessWithTorchLight(renderX, renderY, distance)
 	br := float32(brightness)
@@ -4174,7 +4173,7 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 			r.drawMob(mask, s, silhouette)
 		})
 	}
-	r.drawMonsterStatusFX(screen, s, screenY)
+	r.drawMonsterStatusFX(screen, s, &h)
 }
 
 // mobFrame is one mob picture to paint: the live actor or its corpse.
@@ -4206,30 +4205,63 @@ func (r *Renderer) drawMob(screen *ebiten.Image, s UnifiedSpriteRenderData, f mo
 	r.drawTintedSpriteF(screen, sprite, f.left, f.top, s.sizeF, f.mirror, f.rr*alpha, f.gg*alpha, f.bb*alpha, alpha)
 }
 
-// drawMonsterStatusFX overlays a monster's status indicators (stun stars,
-// poison bubbles). Mandatory in the standee path (the shipped default) and
-// shared with the deprecated billboard fallback so the two can't drift -
-// call this for any new per-monster overlay instead of adding it to one path.
-func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRenderData, screenY int) {
+// Status effects follow the current painted pose. The monster itself still
+// uses the stable framing across all its animation strips. left and right
+// bound the painted columns on screen.
+type monsterStatusBody struct {
+	top, height, left, right float64
+}
+
+func (r *Renderer) monsterStatusBody(h *monsterPickHit) monsterStatusBody {
+	body := monsterStatusBody{top: h.top, height: h.size}
+	u0, u1 := 0., 1.
+	if bounds := r.game.sprites.ImageVisibleBounds(h.sprite); !bounds.Empty() {
+		frame := h.sprite.Bounds()
+		scale := h.size / float64(frame.Dy())
+		body.top += float64(bounds.Min.Y) * scale
+		body.height = float64(bounds.Dy()) * scale
+		u0, u1 = float64(bounds.Min.X)/float64(frame.Dx()), float64(bounds.Max.X)/float64(frame.Dx())
+	}
+	var shown bool
+	if body.left, body.right, shown = h.screenSpan(r.game.renderHelper, u0, u1); !shown {
+		body.left, body.right = math.Inf(1), math.Inf(-1)
+	}
+	return body
+}
+
+// monsterFXClock runs a monster's status and ward animations out of step
+// with its neighbours.
+func (r *Renderer) monsterFXClock(m *monster.Monster3D) float64 {
+	seconds := r.game.worldSeconds()
+	if m != nil {
+		seconds += float64(monsterFXSalt(m.ID)) * fxSaltSeconds
+	}
+	return seconds
+}
+
+// Both standees and billboards draw their statuses in the same order.
+func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRenderData, h *monsterPickHit) {
 	if s.monster == nil || !s.monster.IsAlive() {
 		return
 	}
+	body := r.monsterStatusBody(h)
 	v := monsterStatusVisuals(s.monster, r.game.turnBasedMode && r.game.currentTurn == 1)
-	r.drawMonsterHeadBadges(screen, s, screenY, v)
-	r.drawAdditionalMonsterStatusFX(screen, s, screenY, v)
-	r.drawMonsterSpellVisuals(screen, s, screenY)
-	// Glyphs hide behind terrain like the head badges, and each monster runs
-	// its own phase.
-	phase := float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
+	burning, airborne := s.monster.BurnFramesRemaining > 0, s.monster.Airborne()
+	clock := r.monsterFXClock(s.monster)
+	r.drawAdditionalMonsterStatusFX(screen, s, body, v, burning && airborne, clock)
+	r.drawMonsterSpellVisuals(screen, s, int(h.top))
+	// Glyphs hide behind terrain like the head badges.
 	if s.monster.Stun.Active() {
-		r.drawMonsterStunStars(screen, s, float64(screenY), phase)
+		r.drawMonsterStunStars(screen, s, body, clock)
 	}
 	if s.monster.PoisonedFramesRemaining > 0 {
-		r.drawMonsterPoisonBubbles(screen, float64(s.screenX), float64(screenY), float64(s.spriteSize), s.depthPerp, phase)
+		r.drawMonsterPoisonBubbles(screen, s.screenXF, body.top, body.height, s.depthPerp, clock)
 	}
-	if s.monster.BurnFramesRemaining > 0 {
+	if burning && !airborne {
 		r.drawMonsterBurnFlames(screen, s)
 	}
+	// Keep counts readable in front of the stun ring without moving the row.
+	r.drawMonsterHeadBadges(screen, s, body, v)
 }
 
 // poisonBubbleSeconds is one poison bubble's rise, over a monster and on a
@@ -4240,10 +4272,9 @@ const poisonBubbleSeconds = 0.6
 // poisoned monster at depth - the world-space sibling of the character HUD's
 // drawCardPoisonBubbles (ui_hud.go). They rise from the feet, so each bubble
 // takes its own wall test: behind a low wall only those above its top show.
-func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, depth, phase float64) {
+func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, depth, t float64) {
 	r.statusGlyphs.reset()
 	defer r.statusGlyphs.flushWorld(screen)
-	t := r.game.worldSeconds() + phase
 	const n = 6
 	w := spriteSize * 0.5
 	left := centerX - w/2
@@ -4312,16 +4343,16 @@ func stunStarRingGeometry(proj paniniProjection, centerX, topY, spriteSize float
 // drawCardStunStars (ui_hud.go), same visual, anchored over a monster sprite
 // instead of a portrait card. The ring hides behind a wall reaching above its
 // lowest row.
-func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRenderData, topY, phase float64) {
-	centerX, spriteSize := float64(s.screenX), float64(s.spriteSize)
-	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, topY, spriteSize)
-	arm := spriteSize * 0.06 // a star's longest reach past the ring
+func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRenderData, body monsterStatusBody, clock float64) {
+	centerX := s.screenXF
+	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, body.top, body.height)
+	arm := body.height * 0.06 // a star's longest reach past the ring
 	if !r.cueSpanVisible(s.depthPerp, centerX, 2*(rx+arm), cy+ry+arm, false) {
 		return
 	}
 	r.statusGlyphs.reset()
 	defer r.statusGlyphs.flushWorld(screen)
-	r.statusGlyphs.stunStars(r.game.worldSeconds()+phase, centerX, cy, rx, ry, arm)
+	r.statusGlyphs.stunStars(clock, centerX, cy, rx, ry, arm)
 }
 
 // stunStars is the dazed ring the portrait card and the world share:

@@ -6,6 +6,42 @@ import (
 	"testing"
 )
 
+func TestStatusHeadRowFitsDisplayedViewport(t *testing.T) {
+	const width, bottom = 640, 300
+	const rowWidth, radius = 284, 18
+	for _, p := range []paniniProjection{{}, newPaniniProjection(width/2, 180, 240, .7)} {
+		for _, center := range []float64{-15, width / 2, width + 15} {
+			// Transparent padding alone keeps no row on screen.
+			padding := monsterStatusBody{top: 156, height: 120, left: center - 400, right: center - 300}
+			if center > width/2 {
+				padding.left, padding.right = center+300, center+400
+			}
+			if _, _, shown := headBadgeRowPosition(p, padding, center, rowWidth, radius, width, bottom); shown != (center == width/2) {
+				t.Fatalf("painted body %v..%v: row shown=%v", padding.left, padding.right, shown)
+			}
+			for _, head := range []float64{-30, 156, bottom + 80} {
+				body := monsterStatusBody{top: head, height: 120, left: center - 40, right: center + 40}
+				x, y, shown := headBadgeRowPosition(p, body, center, rowWidth, radius, width, bottom)
+				if shown != (head < bottom) {
+					t.Fatalf("painted body at (%v,%v): row shown=%v", center, head, shown)
+				}
+				if !shown {
+					continue
+				}
+				if center == width/2 && head == 156 && (float64(x)+rowWidth/2 != center || y+radius != 151) {
+					t.Fatalf("row moved away from the head: %v, %v", x, y)
+				}
+				for _, column := range []float64{float64(x), float64(x) + rowWidth/2, float64(x) + rowWidth} {
+					left, top := p.presentedPoint(column, float64(y)-radius)
+					if left < 2 || left > width-2 || top < 2 || p.presentedY(column, float64(y)+radius) > bottom-2 {
+						t.Fatalf("row clipped at head (%v,%v), column %v, projection %+v", center, head, column, p)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestStatusFxSpanVisibleChecksEveryCoveredDepthColumn(t *testing.T) {
 	const width = 12
 	clearDepth := make([]float64, width)

@@ -22,11 +22,7 @@ func (r *Renderer) drawParticles(dst *ebiten.Image, s UnifiedSpriteRenderData, e
 	if effect == "" {
 		return
 	}
-	seconds := r.game.worldSeconds()
-	if s.monster != nil {
-		seconds += float64(monsterFXSalt(s.monster.ID)) * fxSaltSeconds
-	}
-	r.wardParticles.draw(dst, effect, s.screenXF, s.bottomF, s.sizeF, seconds, back, r, s.depthPerp)
+	r.wardParticles.draw(dst, effect, s.screenXF, s.bottomF, s.sizeF, r.monsterFXClock(s.monster), back, r, s.depthPerp)
 }
 
 // Preview uses the same timing and projection-relative dimensions at one
