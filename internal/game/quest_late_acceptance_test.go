@@ -2,9 +2,11 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/world"
@@ -85,7 +87,14 @@ func TestLateKillQuestAcceptance(t *testing.T) {
 							// Old saves store an ordinary active counter, not a special fallback flag.
 							g.restoreSavedQuests(&GameSave{Quests: []QuestSave{{ID: id, Status: string(quests.QuestStatusActive), CurrentCount: 1}}})
 						} else {
+							g.combatLogHistory = nil
 							ih.handleGiveQuest(id)
+							// The acceptance reply speaks only for a quest left open;
+							// one that completes on the spot announces that instead.
+							open := remaining > 0 || (id == "global_hunt" && outsider.IsAlive())
+							if got := slices.Contains(g.GetCombatMessages(), uitext.Text("dialog.quest_accepted", def.Name)); got != open {
+								t.Fatalf("acceptance reply shown=%v, want %v: %v", got, open, g.GetCombatMessages())
+							}
 						}
 						q := qm.GetQuest(id)
 						if q == nil {

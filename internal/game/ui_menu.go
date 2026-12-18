@@ -28,7 +28,12 @@ func (ui *UISystem) drawOverlayInterfaces(screen *ebiten.Image) {
 
 	// Draw dialog if active
 	if ui.game.dialogActive {
-		ui.drawNPCDialog(screen)
+		if offer := ui.game.pendingQuestOffer; offer != nil {
+			ui.discardLowerHoverText()
+			ui.drawIllustratedChoice(screen, offer.choice, ui.topModalLayer() == modalLayerQuestOffer, ui.game.resolveQuestOffer)
+		} else {
+			ui.drawNPCDialog(screen)
+		}
 	}
 
 	if ui.game.mapOverlayOpen {

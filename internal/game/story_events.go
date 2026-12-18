@@ -200,6 +200,9 @@ func (g *MMGame) validateStoryArt() {
 	if _, err := os.Stat("assets/sprites"); err != nil {
 		return
 	}
+	if err := validateQuestOfferPresentation(g.questManager, g.config.Display.Fonts, g.sprites.HasSprite); err != nil {
+		panic(err.Error())
+	}
 	if wm := world.GlobalWorldManager; wm != nil {
 		if err := validateCampaignWards(wm.MapConfigs, g.config.Display.Fonts, g.sprites.HasSprite); err != nil {
 			panic(err.Error())

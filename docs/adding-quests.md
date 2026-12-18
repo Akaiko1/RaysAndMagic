@@ -27,6 +27,12 @@ quests:
       item_pool: [health_potion]
 ```
 
+Quest text reads counts and rewards from the definition: `{target_count}` is
+the effective quota, `{item_count}` the count of a single item-delivery
+objective, `{gold}` the gold reward. They resolve in the journal description,
+the NPC's `confirmation_body` and the quest's own choice labels; any other
+placeholder fails the load.
+
 Supported quest types are `kill`, `encounter`, and `interact`. An `interact`
 quest matches a runtime interaction tag through `target_monster` and requires
 `progress_text`; it needs a real producer of that tag. `target_monsters` supports

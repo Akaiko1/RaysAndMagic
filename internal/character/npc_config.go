@@ -183,6 +183,10 @@ type NPCQuestMessages struct {
 	Offer     string `yaml:"offer,omitempty"`
 	Active    string `yaml:"active,omitempty"`
 	Completed string `yaml:"completed,omitempty"`
+	// Shared by all give_quest rows for this errand, including nested replies.
+	ConfirmationArt   string `yaml:"confirmation_art,omitempty"`
+	ConfirmationQuote string `yaml:"confirmation_quote,omitempty"`
+	ConfirmationBody  string `yaml:"confirmation_body,omitempty"`
 	// Action replies override neutral UI feedback without changing quest gates.
 	Accepted       string `yaml:"accepted,omitempty"`
 	AlreadyActive  string `yaml:"already_active,omitempty"`
@@ -412,6 +416,18 @@ func validateLoadedNPCConfig(cfg *NPCConfig) error {
 	// A rarity weapon rack without a positive price would sell every listed
 	// weapon for free - fail the load instead.
 	for key, npc := range cfg.NPCs {
+		if npc != nil && npc.Dialogue != nil {
+			for id, m := range npc.Dialogue.QuestMessages {
+				if m.ConfirmationArt == "" && m.ConfirmationQuote == "" && m.ConfirmationBody == "" {
+					continue
+				}
+				for _, s := range []string{m.ConfirmationArt, m.ConfirmationQuote, m.ConfirmationBody} {
+					if strings.TrimSpace(s) == "" || !config.IsASCII(s) {
+						return fmt.Errorf("NPC %q quest %q: confirmation requires ASCII art key, quote and body", key, id)
+					}
+				}
+			}
+		}
 		if npc != nil && npc.StockRefreshWeeks < 0 {
 			return fmt.Errorf("NPC %q: stock_refresh_weeks cannot be negative", key)
 		}

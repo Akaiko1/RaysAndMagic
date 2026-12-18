@@ -248,6 +248,7 @@ const (
 	modalLayerMainMenu
 	modalLayerSaveRename
 	modalLayerDialog
+	modalLayerQuestOffer
 	modalLayerSkillTrainer
 	modalLayerMap
 	modalLayerCombatLog
@@ -283,7 +284,7 @@ func (id modalLayerID) pausesWorld() bool { return id != modalLayerNone }
 // conversation layers, under which a quest turn-in still banners.
 func (id modalLayerID) coversScene() bool {
 	switch id {
-	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer:
+	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer, modalLayerQuestOffer:
 		return false
 	}
 	return true
@@ -334,6 +335,8 @@ func topModalLayerFor(g *MMGame, stackSplitOpen bool) modalLayerID {
 		return modalLayerCombatLog
 	case g.mapOverlayOpen:
 		return modalLayerMap
+	case g.dialogActive && g.pendingQuestOffer != nil:
+		return modalLayerQuestOffer
 	case g.dialogActive && g.skillTrainerPopup:
 		return modalLayerSkillTrainer
 	case g.dialogActive:
@@ -425,6 +428,9 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 	switch s.layer {
 	case modalLayerWard:
 		s.dialogNPC = g.pendingWard
+	case modalLayerQuestOffer:
+		s.dialogNPC = g.dialogNPC
+		s.dialogNode = g.pendingQuestOffer.row
 	case modalLayerMainMenu:
 		s.state[0] = int(g.mainMenuMode)
 		s.state[1] = g.mainMenuSelection
@@ -506,7 +512,7 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 
 func isOverlayModalLayer(layer modalLayerID) bool {
 	switch layer {
-	case modalLayerMainMenu, modalLayerSaveRename, modalLayerDialog, modalLayerSkillTrainer, modalLayerMap:
+	case modalLayerMainMenu, modalLayerSaveRename, modalLayerDialog, modalLayerSkillTrainer, modalLayerQuestOffer, modalLayerMap:
 		return true
 	default:
 		return false

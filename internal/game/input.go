@@ -303,11 +303,9 @@ func (ih *InputHandler) handleTopModalInput() bool {
 			}
 		}
 	case modalLayerWard:
-		if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(ebiten.KeyN) {
-			g.resolveWard(false)
-		} else if ih.keys.Consume(ebiten.KeyY) || ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter) {
-			g.resolveWard(true)
-		}
+		ih.handleIllustratedChoice(g.resolveWard)
+	case modalLayerQuestOffer:
+		ih.handleIllustratedChoice(g.resolveQuestOffer)
 	case modalLayerCamp:
 		if ih.keys.Consume(ebiten.KeyEscape) {
 			g.resolveCampConfirmation(false)
@@ -330,6 +328,14 @@ func (ih *InputHandler) handleTopModalInput() bool {
 		}
 	}
 	return true
+}
+
+func (ih *InputHandler) handleIllustratedChoice(resolve func(bool)) {
+	if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(ebiten.KeyN) {
+		resolve(false)
+	} else if ih.keys.Consume(ebiten.KeyY) || ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter) {
+		resolve(true)
+	}
 }
 
 // restartNewGame resets to a fresh game with the default config roster (used by
@@ -2821,12 +2827,15 @@ func (ih *InputHandler) handleGiveQuest(questID string) {
 		g.AddCombatMessage(reply)
 		return
 	}
+	q := quests.GlobalQuestManager.GetQuest(questID)
+	if q != nil && q.Completed {
+		return // its targets were already gone; completion was announced instead
+	}
 	name := questID
-	if q := quests.GlobalQuestManager.GetQuest(questID); q != nil && q.Definition.Name != "" {
+	if q != nil && q.Definition.Name != "" {
 		name = q.Definition.Name
 	}
 	g.AddCombatMessage(npcQuestReply(npc, questID, func(m character.NPCQuestMessages) string { return m.Accepted }, uitext.Text("dialog.quest_accepted", name)))
-
 }
 
 // handleTurnInQuest turns a completed quest in at the NPC: the reward (a

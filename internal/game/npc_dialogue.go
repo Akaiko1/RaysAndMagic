@@ -568,7 +568,9 @@ var dialogActions = map[string]dialogAction{
 		ih.startArenaDuel(c)
 	}},
 	"give_quest": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handleGiveQuest(c.QuestID)
+		if !ih.game.holdForQuestOffer(c) {
+			ih.handleGiveQuest(c.QuestID)
+		}
 	}},
 	"turn_in_quest": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
 		ih.handleTurnInQuest(c.QuestID)

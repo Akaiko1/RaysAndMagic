@@ -19,18 +19,9 @@ func wardChoice(w *config.ObjectWard) illustratedChoice {
 // supported frame in every configured interface font (the player may pick
 // any of them); the game and the editor run the same check.
 func ValidateWardPresentation(wards []config.ObjectWard, fonts []config.UIFont, hasSprite func(string) bool) error {
-	if err := loadUIFonts(fonts); err != nil {
-		return err
-	}
-	l := layoutIllustratedChoice(MinimumWindowSize())
 	for _, ward := range wards {
-		if !hasSprite(ward.Illustration) {
-			return fmt.Errorf("ward %q: missing illustration %q", ward.Name, ward.Illustration)
-		}
-		for _, f := range fonts {
-			if msg := wardChoice(&ward).fitError(uiFontAtlases[f.Key], l); msg != "" {
-				return fmt.Errorf("ward %q in the %s font: %s", ward.Name, f.Key, msg)
-			}
+		if err := wardChoice(&ward).validatePresentation(fmt.Sprintf("ward %q", ward.Name), fonts, hasSprite); err != nil {
+			return err
 		}
 	}
 	return nil

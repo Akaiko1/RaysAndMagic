@@ -116,6 +116,8 @@ func TestActivityConfigRejectsInvalidRules(t *testing.T) {
 		"next_quest: missing",
 		"next_quest: test",
 		"on_accept_spawns: [{id: one, map: highlands}]",
+		"description: 'Bring {item_count} things'",
+		"rewards: {gold: -1}",
 	} {
 		t.Run(extra, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "quests.yaml")

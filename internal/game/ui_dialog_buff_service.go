@@ -134,7 +134,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 
 		textX := iconX + buffServiceIconSize + buffServiceIconGap
 		textW := x + w - textX - 12
-		buttonText.draw(screen, clipUIText(choice.Text, textW), textX, y+10, color.White)
+		buttonText.draw(screen, clipUIText(ui.game.choiceText(choice), textW), textX, y+10, color.White)
 		detail := uitext.Text("dialog.for_gold",
 			buffServiceLabel(choice.Buff), buffServiceDurationLabel(choice.DurationSeconds), choice.Cost)
 		if alreadyActive {

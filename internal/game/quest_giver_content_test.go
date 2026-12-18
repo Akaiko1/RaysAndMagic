@@ -1,6 +1,7 @@
 package game
 
 import (
+	"strings"
 	"testing"
 
 	"ugataima/internal/character"
@@ -25,6 +26,45 @@ func bootQuestGiverTest(t *testing.T) (*MMGame, *quests.QuestManager) {
 	qm.InitializeStartingQuests()
 	cs.game.questManager = qm
 	return cs.game, qm
+}
+
+func TestQuestOffersFollowShippedGivers(t *testing.T) {
+	g, qm := bootQuestGiverTest(t)
+	for key, npc := range character.NPCConfigInstance.NPCs {
+		for _, row := range dialogueQuestChoices(npc.Dialogue) {
+			if row.Action != "give_quest" {
+				continue
+			}
+			def := qm.Definitions()[row.QuestID]
+			m := npc.Dialogue.QuestMessages[row.QuestID]
+			if got, want := m.ConfirmationArt != "", !def.Main && !def.IsStartingQuest; got != want {
+				t.Errorf("%s: offer for %s = %v, want %v", key, row.QuestID, got, want)
+			}
+		}
+	}
+	const id = "solstice_fire_commission"
+	m := character.NPCConfigInstance.NPCs["solstice_tovan"].Dialogue.QuestMessages[id]
+	def := qm.Definitions()[id]
+	def.Activity.Objectives[0].Count, def.Rewards.Gold = 6, 725
+	q := &quests.Quest{ID: id, Definition: def}
+	body := questOfferChoice(q, m).body
+	if !strings.Contains(body, "6 Heat Resistant Fangs") || !strings.Contains(body, "725 gold") {
+		t.Fatalf("commission ignores current objective or reward: %q", body)
+	}
+	// The journal and the delivery row read the same objective.
+	label := ""
+	_ = character.NPCConfigInstance.NPCs["solstice_tovan"].Dialogue.WalkChoices(func(row *character.NPCDialogueChoice) error {
+		if row.QuestID == id && row.Action == questPropAction {
+			label = g.dialogueChoiceLabel(row)
+		}
+		return nil
+	})
+	if !strings.Contains(q.Description(), "6 Heat Resistant Fangs") || !strings.Contains(label, "6 Heat Resistant Fangs") {
+		t.Fatalf("commission text ignores the objective: journal %q, row %q", q.Description(), label)
+	}
+	if err := validateQuestOfferPresentation(qm, shippedUIFonts(t), func(key string) bool { return key != m.ConfirmationArt }); err == nil || !strings.Contains(err.Error(), m.ConfirmationArt) {
+		t.Fatalf("missing illustration %q: got %v", m.ConfirmationArt, err)
+	}
 }
 
 // A fresh party must not wake up holding errands nobody gave it. The three

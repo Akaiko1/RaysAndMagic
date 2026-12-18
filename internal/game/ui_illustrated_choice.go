@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image/color"
 
+	"ugataima/internal/config"
+
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -11,6 +13,22 @@ import (
 // owner supplies the words, modal input gate and gameplay callback.
 type illustratedChoice struct {
 	title, illustration, quote, body, yes, no string
+}
+
+func (c illustratedChoice) validatePresentation(owner string, fonts []config.UIFont, hasSprite func(string) bool) error {
+	if !hasSprite(c.illustration) {
+		return fmt.Errorf("%s: missing illustration %q", owner, c.illustration)
+	}
+	if err := loadUIFonts(fonts); err != nil {
+		return err
+	}
+	l := layoutIllustratedChoice(MinimumWindowSize())
+	for _, f := range fonts {
+		if msg := c.fitError(uiFontAtlases[f.Key], l); msg != "" {
+			return fmt.Errorf("%s in the %s font: %s", owner, f.Key, msg)
+		}
+	}
+	return nil
 }
 
 const (

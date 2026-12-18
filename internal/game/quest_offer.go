@@ -1,0 +1,121 @@
+package game
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	uitext "ugataima/assets/text"
+	"ugataima/internal/character"
+	"ugataima/internal/config"
+	"ugataima/internal/quests"
+)
+
+// An offer belongs to the open conversation. Keep the actual row, since
+// several independent errands can be available on the same tab.
+type questOffer struct {
+	row    *character.NPCDialogueChoice
+	choice illustratedChoice
+}
+
+func questOfferChoice(q *quests.Quest, m character.NPCQuestMessages) illustratedChoice {
+	def := q.Definition
+	body := q.FormatText(m.ConfirmationBody)
+	if def.CensusQuota() && q.DynamicTargetSet && q.Target() == 0 {
+		body = uitext.Text("dialog.quest_targets_cleared")
+	}
+	return illustratedChoice{
+		title: def.Name, illustration: m.ConfirmationArt, quote: m.ConfirmationQuote, body: body,
+		yes: uitext.Text("dialog.accept_quest"), no: uitext.Text("dialog.not_yet"),
+	}
+}
+
+func validateQuestOffer(def *quests.QuestDefinition, m character.NPCQuestMessages) error {
+	if strings.TrimSpace(def.Name) == "" || !config.IsASCII(def.Name) {
+		return fmt.Errorf("confirmation requires an ASCII quest name")
+	}
+	return def.CheckText(m.ConfirmationBody)
+}
+
+func validateQuestOfferPresentation(qm *quests.QuestManager, fonts []config.UIFont, hasSprite func(string) bool) error {
+	if qm == nil || character.NPCConfigInstance == nil {
+		return nil
+	}
+	for key, npc := range character.NPCConfigInstance.NPCs {
+		if npc == nil || npc.Dialogue == nil {
+			continue
+		}
+		for id, words := range npc.Dialogue.QuestMessages {
+			if words.ConfirmationArt == "" {
+				continue
+			}
+			def := qm.Definitions()[id]
+			if def == nil {
+				return fmt.Errorf("NPC %q: unknown quest %q", key, id)
+			}
+			// The authored body at the nominal quota must fit and, for a census
+			// quota, the body shown once no targets remain. An exterminate quota
+			// follows the population and is not bounded by the definition.
+			variants := []*quests.Quest{{ID: id, Definition: def}}
+			if def.CensusQuota() {
+				variants = append(variants, &quests.Quest{ID: id, Definition: def, DynamicTargetSet: true})
+			}
+			for _, q := range variants {
+				owner := fmt.Sprintf("NPC %q quest %q", key, id)
+				if q.DynamicTargetSet {
+					owner += " (no targets left)"
+				}
+				if err := questOfferChoice(q, words).validatePresentation(owner, fonts, hasSprite); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Refusals and unillustrated quests still go straight to handleGiveQuest.
+// Only a live, eligible offer waits for a decision. No quest is activated
+// or given credit while the player is reading.
+func (g *MMGame) holdForQuestOffer(row *character.NPCDialogueChoice) bool {
+	if !g.dialogActive || g.dialogNPC == nil || g.dialogNPC.DialogueData == nil || g.questManager == nil {
+		return false
+	}
+	id := row.QuestID
+	m := g.dialogNPC.DialogueData.QuestMessages[id]
+	if m.ConfirmationArt == "" || g.canActivateQuest(id) != nil {
+		return false
+	}
+	def := g.questManager.Definitions()[id]
+	if g.promotionRefusal(questPromotion(def.Rewards), g.dialogNPC, id) != "" {
+		return false
+	}
+	g.resetDialogClickTracker()
+	g.pendingQuestOffer = &questOffer{row: row, choice: questOfferChoice(g.questPreview(id), m)}
+	return true
+}
+
+// questPreview is the quest as its text should read now: the journal's copy
+// once taken, otherwise the definition with the live census quota.
+func (g *MMGame) questPreview(id string) *quests.Quest {
+	if q := g.questManager.GetQuest(id); q != nil {
+		return q
+	}
+	def := g.questManager.Definitions()[id]
+	if def == nil {
+		return nil
+	}
+	q := &quests.Quest{ID: id, Definition: def}
+	_, q.DynamicTarget, q.DynamicTargetSet = g.killQuestCensus(q, false)
+	return q
+}
+
+func (g *MMGame) resolveQuestOffer(accept bool) {
+	offer := g.pendingQuestOffer
+	g.pendingQuestOffer = nil
+	if !accept || offer == nil || !g.dialogActive || !slices.Contains(g.visibleNPCChoices(g.dialogNPC), offer.row) {
+		return
+	}
+	// Recheck eligibility and apply the original acceptance effects exactly once.
+	NewInputHandler(g).handleGiveQuest(offer.row.QuestID)
+}

@@ -7,7 +7,10 @@ import (
 	"time"
 
 	"ugataima/internal/character"
+	"ugataima/internal/game/keytracker"
 	"ugataima/internal/quests"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // aldricLikeNPC builds a spell-trader with quest choices (the Aldric shape).
@@ -52,6 +55,9 @@ func TestSpellTraderQuestTab_ChoiceNeedsDoubleClick(t *testing.T) {
 	g.questManager = quests.GlobalQuestManager
 
 	npc := aldricLikeNPC()
+	npc.DialogueData.QuestMessages = map[string]character.NPCQuestMessages{
+		"forest_wolf_cull": {ConfirmationArt: "quest_offer_forest_wolf_cull", ConfirmationQuote: "Wait.", ConfirmationBody: "Hunt the wolves."},
+	}
 	g.dialogActive = true
 	g.dialogNPC = npc
 	g.dialogTab = 1 // Quests tab
@@ -68,12 +74,143 @@ func TestSpellTraderQuestTab_ChoiceNeedsDoubleClick(t *testing.T) {
 		t.Fatal("single click must not close the dialog")
 	}
 
-	// Second click on the same row inside the double-click window: executes.
+	// The double click opens the offer. A click queued over the future
+	// confirmation must not accept it before it has been drawn.
+	h.ui.Draw(h.screen)
+	queueClickAtChoice(g, npc, 0)
+	l := layoutIllustratedChoice(1024, 768)
+	g.mouseLeftClicks = append(g.mouseLeftClicks, queuedClick{x: l.yes.x + 5, y: l.yes.y + 5, at: time.Now().UnixMilli() + 1})
+	h.ui.dispatchDisplayedInput()
+	if g.topModalLayer() != modalLayerQuestOffer || g.questManager.Taken("forest_wolf_cull") {
+		t.Fatal("double click should offer the quest without accepting it")
+	}
+	h.clicks(false, l.no.x+5, l.no.y+5, 2)
+	if g.topModalLayer() != modalLayerDialog || g.dialogNPC != npc || g.dialogTab != 1 || g.questManager.Taken("forest_wolf_cull") {
+		t.Fatal("Not yet should return to the trader's original tab")
+	}
 	h.ui.Draw(h.screen)
 	queueClickAtChoice(g, npc, 0)
 	h.ui.dispatchDisplayedInput()
-	if q := g.questManager.GetQuest("forest_wolf_cull"); q == nil {
-		t.Fatal("double click should execute give_quest")
+	if g.pendingQuestOffer != nil {
+		t.Fatal("a single click reopened the offer")
+	}
+	h.ui.Draw(h.screen)
+	queueClickAtChoice(g, npc, 0)
+	h.ui.dispatchDisplayedInput()
+	h.clicks(false, l.yes.x+5, l.yes.y+5, 2)
+	if !g.questManager.Taken("forest_wolf_cull") || g.dialogActive || g.pendingQuestOffer != nil {
+		t.Fatal("accept should activate the quest and retire the whole conversation")
+	}
+}
+
+func TestQuestOfferHoldsConversation(t *testing.T) {
+	for _, tb := range []bool{false, true} {
+		t.Run(fmt.Sprintf("turnBased=%v", tb), func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			g := h.g
+			prevNPCs, prevQuests := character.NPCConfigInstance, quests.GlobalQuestManager
+			t.Cleanup(func() { character.NPCConfigInstance, quests.GlobalQuestManager = prevNPCs, prevQuests })
+			if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
+				t.Fatal(err)
+			}
+			npc, err := character.CreateNPCFromConfig("forest_peasant_wenna", 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.questManager = loadTestQuestManager(t)
+			quests.GlobalQuestManager = g.questManager
+			g.turnBasedMode = tb
+			ts := float64(g.config.GetTileSize())
+			goblin := spawnMonsterAtTile(g, "goblin", TileIndex(g.camera.X, ts)+1, TileIndex(g.camera.Y, ts), ts)
+			x, y, frame, hp, clock := goblin.X, goblin.Y, g.frameCount, partyHPSum(g), g.dayNightFrames
+			g.beginConversation(npc)
+			const id = "goblin_hunt"
+			var branch *character.NPCDialogueChoice
+			for _, c := range g.visibleNPCChoices(npc) {
+				for _, child := range c.Choices {
+					if child.Action == "give_quest" && child.QuestID == id {
+						branch = c
+					}
+				}
+			}
+			if branch == nil {
+				t.Fatal("missing nested offer")
+			}
+			g.dialogNodePath = []*character.NPCDialogueChoice{branch}
+			row := -1
+			for i, c := range g.visibleNPCChoices(npc) {
+				if c.Action == "give_quest" && c.QuestID == id {
+					row = i
+				}
+			}
+			if row < 0 {
+				t.Fatal("missing offer row")
+			}
+			// The row's label previews the same quota as the offer.
+			offerRow := g.visibleNPCChoices(npc)[row]
+			offerRow.Text = "Kill {target_count} Goblins"
+			if got := g.dialogueChoiceLabel(offerRow); got != "Kill 1 Goblins" {
+				t.Fatalf("label quota: %q", got)
+			}
+			g.selectedChoice = row
+			key := ebiten.Key(-1)
+			h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == key })
+			press := func(k ebiten.Key) { key = k; h.pointerStep(); key = -1 }
+			l := layoutIllustratedChoice(1024, 768)
+			clickRow := func() {
+				dlg := npcDialogLayout(g)
+				x, y, w, rh := g.dialogueChoiceRect(npc, row, dlg.x, dlg.y, dlg.w)
+				h.clicks(false, x+w/2, y+rh/2, 1)
+			}
+			for _, cancel := range []string{"escape", "n", "close", "accept"} {
+				if cancel == "n" {
+					// A row click, then Enter: the offer must not keep that
+					// click as the first half of a double click.
+					clickRow()
+					if !g.dialogClicks.pending() {
+						t.Fatal("the row click did not register")
+					}
+				}
+				press(ebiten.KeyEnter)
+				if g.dialogClicks.pending() {
+					t.Fatal("the offer kept a pending row click")
+				}
+				if g.topModalLayer() != modalLayerQuestOffer || !g.dialogActive || !g.gameplayPausedByOverlay() || g.sceneCoveredByOverlay() {
+					t.Fatalf("%s: offer lost the conversation pause", cancel)
+				}
+				if !strings.Contains(g.pendingQuestOffer.choice.body, "Kill 1 of the Goblins") {
+					t.Fatalf("late quota: %s", g.pendingQuestOffer.choice.body)
+				}
+				for range 4 {
+					h.pointerStep()
+				}
+				if g.questManager.Taken(id) || g.frameCount != frame || g.dayNightFrames != clock || goblin.X != x || goblin.Y != y || partyHPSum(g) != hp || goblin.AttackCDFrames > 0 {
+					t.Fatal("the pending decision advanced the world or committed the quest")
+				}
+				switch cancel {
+				case "escape":
+					press(ebiten.KeyEscape)
+				case "n":
+					press(ebiten.KeyN)
+					clickRow()
+				case "close":
+					h.clicks(false, l.close.x+2, l.close.y+2, 1)
+				case "accept":
+					press(ebiten.KeyY)
+					if q := g.questManager.GetQuest(id); q == nil || q.Target() != 1 || g.dialogActive || g.frameCount != frame {
+						t.Fatal("accepted the wrong quota or advanced before redraw")
+					}
+					h.pointerStep()
+					if g.frameCount == frame {
+						t.Fatal("world stayed paused after the conversation closed")
+					}
+					return
+				}
+				if g.topModalLayer() != modalLayerDialog || g.currentDialogNode() != branch || g.selectedChoice != row || g.questManager.Taken(id) || g.frameCount != frame {
+					t.Fatalf("%s lost the branch or advanced the quest", cancel)
+				}
+			}
+		})
 	}
 }
 

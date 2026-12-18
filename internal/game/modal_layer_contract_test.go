@@ -37,6 +37,9 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 			g.saveRenameOpen = true
 		}, covers: true},
 		{name: "dialog", want: modalLayerDialog, set: func(g *MMGame, _ *UISystem) { g.dialogActive = true }, covers: false},
+		{name: "quest offer", want: modalLayerQuestOffer, set: func(g *MMGame, _ *UISystem) {
+			g.dialogActive, g.pendingQuestOffer = true, &questOffer{}
+		}, covers: false},
 		{name: "skill trainer", want: modalLayerSkillTrainer, set: func(g *MMGame, _ *UISystem) {
 			g.dialogActive = true
 			g.skillTrainerPopup = true
@@ -582,6 +585,10 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 			g.mainMenuMode = MenuSaveSelect
 		}},
 		{"dialog", func(g *MMGame, _ *UISystem) { g.dialogActive = true }},
+		{"quest offer", func(g *MMGame, _ *UISystem) {
+			g.dialogActive = true
+			g.pendingQuestOffer = &questOffer{choice: illustratedChoice{illustration: "quest_offer_goblin_hunt", title: "Hunt", body: "Test", yes: "Yes", no: "No"}}
+		}},
 		{"skill trainer", func(g *MMGame, _ *UISystem) { g.dialogActive, g.skillTrainerPopup = true, true }},
 		{"ward", func(g *MMGame, _ *UISystem) {
 			g.pendingWard = &character.NPC{Ward: &config.ObjectWard{Illustration: "story_pixie_ward", Warning: "Test warning", Title: "Test ward", Confirm: "Proceed"}}

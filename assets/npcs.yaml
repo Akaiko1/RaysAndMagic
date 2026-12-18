@@ -760,26 +760,44 @@ npcs:
       visited_message: "The final diagnosis is still missing. The instruments have given us enough to keep looking."
       quest_messages:
         solstice_survey:
+          confirmation_art: quest_offer_solstice_survey
+          confirmation_quote: "\"I drove those posts into bedrock. Today they're closer together.\""
+          confirmation_body: "Read {target_count} different survey markers on the approach to the Solstice Ruins. Report to Velna."
           offer: "My markers have moved without moving. Read all three; I need a second pair of eyes."
           active: "Read three distinct survey markers on the approach, then report to Velna."
           completed: "The numbers disagree in the same places. A mistake usually has less discipline."
         solstice_expedition:
+          confirmation_art: quest_offer_solstice_expedition
+          confirmation_quote: "\"The tents I can understand. Why would they leave the measuring wheel?\""
+          confirmation_body: "Search both abandoned camps for the measuring wheel and three journal pages. Bring your findings to Velna."
           offer: "Tovan's expedition left two camps behind. Find the measuring wheel and three journal pages. Leave the moldy provisions where they lie."
           active: "Recover the measuring instrument and three separate journal pages from the abandoned camps."
           completed: "Same doorway, different rooms. That explains the journal. Tovan will open his supply chest."
         solstice_anchors:
+          confirmation_art: quest_offer_solstice_anchors
+          confirmation_quote: "\"See the wear on the rims? Something used to turn here.\""
+          confirmation_body: "Recover the four bearings at the maintenance sites. Fit each to its matching entrance socket and report to Velna."
           offer: "Four bearings are missing from the entrance sockets. One lies at each maintenance site. Recover them and match the engraved fittings."
           active: "Recover four calibration bearings and install each in its matching entrance socket."
           completed: "The rings are moving. The installation has accepted our repairs."
         solstice_schedule:
+          confirmation_art: quest_offer_solstice_schedule
+          confirmation_quote: "\"I've been charting doors for a week. I should have been keeping time.\""
+          confirmation_body: "Read the calibration disc by day and by night. Set positions 1 through 7 in order, then return to Velna."
           offer: "The door answers to a clock. Read its disc by day and by night. The journal gives the alignment order: one through seven."
           active: "Read the calibration disc by day and night, then align its seven positions in timetable order."
           completed: "Seven positions, two phases. We can predict the destination now."
         solstice_connection:
+          confirmation_art: quest_offer_solstice_connection
+          confirmation_quote: "\"Both landings are sound. It's the step between them I can't account for.\""
+          confirmation_body: "Use Jump or Fold Step from the west to cross the gap in the vestibule. Activate the Receiving Anchor and report to Velna."
           offer: "The far platform is sound. Its connecting step is absent. Cross from the west with Jump or Fold Step, then activate the Receiving Anchor on the far platform."
           active: "Cross the broken connection and activate the Receiving Anchor. Bring me its reply."
           completed: "The receiver holds. The chambers are accessible on their appointed schedule."
         solstice_records:
+          confirmation_art: quest_offer_solstice_records
+          confirmation_quote: "\"If the engineers made a mistake, I'd like to read about it before we make it again.\""
+          confirmation_body: "Defeat the four regulators and read Sera's record in each chamber. Return to Velna."
           offer: "Each regulator holds the result of its last experiment. Defeat all four and read their records. We need their observations before we repeat their mistake."
           active: "Defeat all four regulators and read each surviving experiment record. Return to Velna."
           completed: "A transfer, a drifting clock, a broken connection, and a return signal arriving first. We have the sequence, but not their final diagnosis."
@@ -814,7 +832,24 @@ npcs:
       quest_greeting: "Recover the expedition instrument and pages for Velna first. Until then these supplies belong to the missing surveyors."
       greeting: "I counted the supplies twice. The expedition is still missing. If you go after them, bring back the measuring wheel; it cost more than their tents."
       visited_message: "The stock is dry, labelled, and paid for. That makes it a considerable improvement on the ruins."
-      choices: [{"text": "Teach Jump to the selected hero (1000 gold).", "action": "teach_spell", "spell": "jump", "cost": 1000, "requires_quest": "solstice_schedule"}, {"text": "Accept Fire supply commission.", "action": "give_quest", "quest_id": "solstice_fire_commission", "requires_quest": "solstice_records"}, {"text": "Deliver three Heat Resistant Fang.", "action": "prop", "quest_id": "solstice_fire_commission", "prop": {"tag": "solstice_fire_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Water supply commission.", "action": "give_quest", "quest_id": "solstice_water_commission", "requires_quest": "solstice_records"}, {"text": "Deliver three Coldwater Gland.", "action": "prop", "quest_id": "solstice_water_commission", "prop": {"tag": "solstice_water_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Earth supply commission.", "action": "give_quest", "quest_id": "solstice_earth_commission", "requires_quest": "solstice_records"}, {"text": "Deliver three Mineral Plate.", "action": "prop", "quest_id": "solstice_earth_commission", "prop": {"tag": "solstice_earth_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Air supply commission.", "action": "give_quest", "quest_id": "solstice_air_commission", "requires_quest": "solstice_records"}, {"text": "Deliver three Charged Quill.", "action": "prop", "quest_id": "solstice_air_commission", "prop": {"tag": "solstice_air_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Leave.", "action": "leave"}]
+      quest_messages:
+        solstice_fire_commission:
+          confirmation_art: quest_offer_solstice_fire_commission
+          confirmation_quote: "\"I used to carry them in a leather pouch. You can still see the holes.\""
+          confirmation_body: "Bring Tovan {item_count} Heat Resistant Fangs from Cinder Hounds for a Heat Draught and {gold} gold."
+        solstice_water_commission:
+          confirmation_art: quest_offer_solstice_water_commission
+          confirmation_quote: "\"The first one froze a cup of tea. I was still holding it.\""
+          confirmation_body: "Bring Tovan {item_count} Coldwater Glands from Cistern Eels for a Flow Draught and {gold} gold."
+        solstice_earth_commission:
+          confirmation_art: quest_offer_solstice_earth_commission
+          confirmation_quote: "\"I wore out a file on one of these. The trick is to work along the grain.\""
+          confirmation_body: "Bring Tovan {item_count} Mineral Plates from Shardback Burrowers for an Anchor Draught and {gold} gold."
+        solstice_air_commission:
+          confirmation_art: quest_offer_solstice_air_commission
+          confirmation_quote: "\"I tried signing a receipt with one. I can still smell the smoke.\""
+          confirmation_body: "Bring Tovan {item_count} Charged Quills from Storm Kites for a Vector Draught and {gold} gold."
+      choices: [{"text": "Teach Jump to the selected hero (1000 gold).", "action": "teach_spell", "spell": "jump", "cost": 1000, "requires_quest": "solstice_schedule"}, {"text": "Accept Fire supply commission.", "action": "give_quest", "quest_id": "solstice_fire_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Heat Resistant Fangs.", "action": "prop", "quest_id": "solstice_fire_commission", "prop": {"tag": "solstice_fire_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Water supply commission.", "action": "give_quest", "quest_id": "solstice_water_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Coldwater Glands.", "action": "prop", "quest_id": "solstice_water_commission", "prop": {"tag": "solstice_water_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Earth supply commission.", "action": "give_quest", "quest_id": "solstice_earth_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Mineral Plates.", "action": "prop", "quest_id": "solstice_earth_commission", "prop": {"tag": "solstice_earth_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Air supply commission.", "action": "give_quest", "quest_id": "solstice_air_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Charged Quills.", "action": "prop", "quest_id": "solstice_air_commission", "prop": {"tag": "solstice_air_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_camp:
     biomes: ["jungle"]
@@ -981,6 +1016,11 @@ npcs:
       completed_message: "There! A bridge all the way to Liora's shrine. Mind the new boards. Here is your pay, and do tell her Mira built it."
       visited_message: "Have you crossed my bridge yet? I keep finding excuses to walk over it."
       choice_prompt: "Mira brushes sawdust from her sleeves."
+      quest_messages:
+        forest_wolf_cull:
+          confirmation_art: quest_offer_forest_wolf_cull
+          confirmation_quote: "\"Every time I swing the hammer, something in the reeds growls.\""
+          confirmation_body: "Kill every Wolf in the Elvish Forest. Mira lays the bridge to Liora's shrine when the last one falls. Return to her for payment."
       choices:
         - text: "Walk us over the water"
           action: "cast_buff"
@@ -1283,6 +1323,9 @@ npcs:
       choice_prompt: "White fire outlines the open door."
       quest_messages:
         archmage_trial:
+          confirmation_art: quest_offer_archmage_trial
+          confirmation_quote: "\"One of you may bear the Light. Once kindled, it stays with you.\""
+          confirmation_body: "Slay the Lich King in the Lich Nexus. Return to the Mage Tower to raise one hero to Archmage."
           accepted: "Trial accepted: slay the Lich King, then return to the tower."
           already_active: "The trial is already underway - return when the Lich King is slain."
           not_completed: "The Lich King still draws breath. Return when the deed is done."
@@ -1327,6 +1370,11 @@ npcs:
       completed_message: "The bridges are clear. Good work. I can send the caravans through again. Here is your pay."
       visited_message: "Glad to see you on your feet. Keep an eye on the mist when you cross."
       choice_prompt: "Maera studies the ridgeline."
+      quest_messages:
+        dragon_cliffs_troll_cull:
+          confirmation_art: quest_offer_dragon_cliffs_troll_cull
+          confirmation_quote: "\"I thought the bridge was clear. Then one of the boulders stood up.\""
+          confirmation_body: "Kill {target_count} of the Mountain Trolls on the Dragon Cliffs. Report back to Maera Cliffwatch."
       choices:
         - text: "What kind of trouble?"
           action: "info"
@@ -1366,6 +1414,11 @@ npcs:
       completed_message: "Put your ear to the rock. Nothing! Best thing I've heard all week. You stopped the rite. Here, take your pay."
       visited_message: "No more knocking. I slept so well I missed sunrise. Stay a while if you like."
       choice_prompt: "Varric taps his dragon-bone staff against the stone."
+      quest_messages:
+        dragon_cliffs_ember_rites:
+          confirmation_art: quest_offer_dragon_cliffs_ember_rites
+          confirmation_quote: "\"Twice I saw the rock light up. Both times it waited for the mages to finish.\""
+          confirmation_body: "Kill {target_count} of the Archmages performing the rite on the Dragon Cliffs. Return to Varric."
       choices:
         - text: "What is knocking in the rock?"
           action: "info"
@@ -1724,6 +1777,11 @@ npcs:
       completed_message: "Hear those pincers scraping? That's a rich beetle with a dry moat. All seven valves shut, just as promised. Here is your pay. The bug is yours to deal with."
       visited_message: "Mind the pincers when you go down there. You won't spend much of that gold with your head bitten off."
       choice_prompt: "Grist's whiskers twitch toward the dark."
+      quest_messages:
+        culverts_valves:
+          confirmation_art: quest_offer_culverts_valves
+          confirmation_quote: "\"A thief with six legs and a taste for gold. Let's see how it likes a dry cellar.\""
+          confirmation_body: "Shut all {target_count} sluice valves in the Seabright Culverts to drain the lair. Return to Grist."
       choices:
         - text: "What glitters down here? (ask Grist)"
           action: "info"
@@ -1884,6 +1942,11 @@ npcs:
       completed_message: "The racks are empty. I heard him rise. Take this payment, then go to the high keep. Whatever wears his armor, remember that he once defended these people."
       visited_message: "I have done what I can. You know the way to the high keep."
       choice_prompt: "Shozo rests a hand on his sheathed katana."
+      quest_messages:
+        castle_armory:
+          confirmation_art: quest_offer_castle_armory
+          confirmation_quote: "\"I have watched my dead lord's fingers close around the hilt of an absent sword.\""
+          confirmation_body: "Empty all {target_count} katana racks behind the castle's paper screens to wake the Samurai Warlord. Return to Shozo."
       choices:
         - text: "Who sleeps in the keep above?"
           action: "info"
@@ -2047,6 +2110,11 @@ npcs:
       completed_message: "The bells have stopped! I can finally hear the broom on the steps. Thank you. Take this from the shrine."
       visited_message: "It is a pleasure to welcome guests without shouting over the bells."
       choice_prompt: "Shiori rests her broom."
+      quest_messages:
+        silent_bells:
+          confirmation_art: quest_offer_silent_bells
+          confirmation_quote: "\"I tied up every clapper. Last night the bells went hopping down the hill.\""
+          confirmation_body: "Kill {target_count} Kasa Obake in the Sakura Garden. Return to Shiori at the shrine."
       choices:
         - text: "Why do the bells ring wrong?"
           action: "info"
@@ -2080,6 +2148,11 @@ npcs:
       completed_message: "The water is flowing where it should, and the koi have come back to the bridge. Here is your reward. I have some flowers to replant."
       visited_message: "There you are. The bridge is dry if you'd like to sit and watch the fish."
       choice_prompt: "Ayame leans on her ladle."
+      quest_messages:
+        stolen_water_seal:
+          confirmation_art: quest_offer_stolen_water_seal
+          confirmation_quote: "\"Yesterday those were my best irises. Today the koi swim through them.\""
+          confirmation_body: "Kill {target_count} Kappa at the Moon Pond in the Sakura Garden. Report back to Ayame."
       choices:
         - text: "What did the kappa take?"
           action: "info"
@@ -2113,6 +2186,11 @@ npcs:
       completed_message: "The oath-sworn have paid. I knew their voices before the oath took them. Take this feather as payment; my people will know it."
       visited_message: "I will stay here until the flock is free of that oath. I would like to fly home."
       choice_prompt: "Kuroha's wings settle."
+      quest_messages:
+        feathers_false_oath:
+          confirmation_art: quest_offer_feathers_false_oath
+          confirmation_quote: "\"I knew every voice in that flock. I heard them swear the oath that cost me my home.\""
+          confirmation_body: "Kill {target_count} Karasu Tengu on the Sakura Garden ridge. Return to Kuroha."
       choices:
         - text: "What oath did you refuse?"
           action: "info"
@@ -2149,6 +2227,11 @@ npcs:
       completed_message: "The web has broken. Every ward stopped answering it at once. I kept hoping my master would come back with you. Thank you for going in there. This is yours."
       visited_message: "I am putting my master's notes in order. Then I shall go home. I haven't told his family yet."
       choice_prompt: "Hina looks up from her papers."
+      quest_messages:
+        fivefold_web:
+          confirmation_art: quest_offer_fivefold_web
+          confirmation_quote: "\"My master followed one strand into the orchard. His papers end there.\""
+          confirmation_body: "Slay the Sakura Jorogumo in the orchard to free the wards. Return to Hina."
       choices:
         - text: "What is wrong with the garden?"
           action: "info"
@@ -2499,6 +2582,11 @@ npcs:
       completed_message: "The missing volumes are accounted for. I dislike writing that in the ledger, but it closes the account. Your reward is ready, and you may now buy from the restricted shelves."
       visited_message: "Your assistance is recorded in the ledger. The restricted shelves remain open to you."
       choice_prompt: "Ilthaea keeps one hand flat on the shelf."
+      quest_messages:
+        archive_missing_volumes:
+          confirmation_art: quest_offer_archive_missing_volumes
+          confirmation_quote: "\"The books are overdue. For once I'm quite content to let you destroy them.\""
+          confirmation_body: "Destroy {target_count} of the Possessed Tomes in the Clock Tower's Gearworks. Return to Ilthaea to open the restricted shelves."
       choices:
         - text: "Why will you not sell to us?"
           action: "info"
@@ -2575,7 +2663,14 @@ npcs:
       completed_message: "Five crossed out. Here is your pay, and some mirage salt from the oasis caravans. May their next knife find only hot air."
       visited_message: "The wagons are moving again. Give me time to balance the books before you offer to unbalance anyone else."
       quest_messages:
+        toll_of_blades:
+          confirmation_art: quest_offer_toll_of_blades
+          confirmation_quote: "\"I asked for a receipt. The fellow put a knife through my ledger.\""
+          confirmation_body: "Hunt {target_count} Desert Dervishes in the Scorching Desert. Look for them by day. Return to Safiya."
         weigher_of_the_dunes:
+          confirmation_art: quest_offer_weigher_of_the_dunes
+          confirmation_quote: "\"Three names struck from my ledger. The best fighter on each wagon.\""
+          confirmation_body: "Slay Sekhat the Weigher on the pyramid approach. It hunts the hardest hitter first. Return to Safiya in Dunehold."
           offer: "Fewer dervishes on the road, and still my best guards do not come home. Something on the dunes picks them out."
           accepted: "Destroy the Weigher and I will pay what three good guards cost me. It weighs whoever strikes hardest, so do not let one of you carry the fight."
           active: "The Weigher still stands on the pyramid road. Destroy it and come back; I am keeping the page open."
@@ -2665,6 +2760,11 @@ npcs:
       active_message: "Still a few bruises short? The arena takes fresh wagers at dawn and dusk. I will be here."
       completed_message: "Three victories! The bookkeeper looked quite sour when I asked. Here, take your purse. We can begin whenever you are ready."
       choice_prompt: "Nadira rests a practice blade across her shoulder."
+      quest_messages:
+        pit_standing:
+          confirmation_art: quest_offer_pit_standing
+          confirmation_quote: "\"You can tell me how good you are when you've got the sand out of your teeth.\""
+          confirmation_body: "Win {target_count} duels at any stakes in the Grand Arena. Return to Nadira in Dunehold for Grandmaster lessons if you hold Master rank."
       choices:
         - text: "Why the arena?"
           action: "info"
@@ -2706,6 +2806,11 @@ npcs:
       completed_message: "All three! Help me set them on the steps. There, I can see the writing again. Here is your reward; the Light and Dark pages are available to you now."
       visited_message: "The lamps are burning well. I can copy a Light or Dark spell for anyone who already knows its school."
       choice_prompt: "Yusra rests her hands on the spell book."
+      quest_messages:
+        shrine_lamps:
+          confirmation_art: quest_offer_shrine_lamps
+          confirmation_quote: "\"I lent a lamp to each pilgrim. I still set a place for each of them.\""
+          confirmation_body: "Recover one lamp on each of the Pyramid's {target_count} floors. Bring them to Yusra to reopen the shrine's spell shop."
       choices:
         - text: "Why is the shrine dark?"
           action: "info"
@@ -3447,6 +3552,9 @@ npcs:
       greeting: "Odile puts down her tools. 'Those monsters upstairs are made from my mechanisms. Bring me their CLOCK HANDS. I'll trade you weapons and armor for the parts. Keep your coins; I need my clock back.'"
       quest_messages:
         old_tally:
+          confirmation_art: quest_offer_old_tally
+          confirmation_quote: "\"Those are my escapements under that bell. I fitted them to a clock.\""
+          confirmation_body: "Destroy Old Tally in the Belfry Halls. Break its chimes to silence them. Return to Odile in the Workshop."
           accepted: "Silence Old Tally and I will pay you. Mind the chimes. Each one is a blow it still owes you."
           active: "Old Tally still walks the Belfry Halls. Silence it and come back to me."
           completed: "Quiet. I can hear my own clocks again. Here is your pay. It climbs back onto its beam in three days; it always has."
@@ -3583,16 +3691,22 @@ npcs:
     render_category: npc
     size_class: person
     dialogue:
-      greeting: "You've brought swords. Good. I was about to try a broom. Goblins have taken over my herb paths south of the clearing, and I could use your help."
-      active_message: "Hunt the Goblins south of the clearing, then come back for your pay. Keep an eye on the thicket."
-      completed_message: "That takes care of the goblins. Here is your pay. I can gather herbs to the south again, but there is trouble on the north road too."
+      greeting: "You've brought swords. Good. I was about to try a broom. Goblins have taken over my herb paths west of the tavern, and I could use your help."
+      active_message: "Hunt the Goblins west of the tavern, then come back for your pay. Keep an eye on the thicket."
+      completed_message: "That takes care of the goblins. Here is your pay. I can gather herbs west of the tavern again, but there is trouble on the north road too."
       visited_message: "Both herb paths open again! My thanks to you. Take care of yourselves out there."
       quest_messages:
         goblin_hunt:
-          offer: "You've brought swords. Good. I was about to try a broom. Goblins have taken over my herb paths south of the clearing, and I could use your help."
-          active: "Hunt the Goblins south of the clearing, then come back for your pay. Keep an eye on the thicket."
-          completed: "That takes care of the goblins. Here is your pay. I can gather herbs to the south again, but there is trouble on the north road too."
+          confirmation_art: quest_offer_goblin_hunt
+          confirmation_quote: "\"She took my basket. I let go when I saw what she had in her other hand.\""
+          confirmation_body: "Kill {target_count} of the Goblins in the thicket west of the forest tavern and return to Wenna the Herb-Picker."
+          offer: "You've brought swords. Good. I was about to try a broom. Goblins have taken over my herb paths west of the tavern, and I could use your help."
+          active: "Hunt the Goblins west of the tavern, then come back for your pay. Keep an eye on the thicket."
+          completed: "That takes care of the goblins. Here is your pay. I can gather herbs west of the tavern again, but there is trouble on the north road too."
         wolf_pack:
+          confirmation_art: quest_offer_wolf_pack
+          confirmation_quote: "\"I used to know the hour by the carts on the north road. It's been a long morning.\""
+          confirmation_body: "Hunt down {target_count} of the Wolves on the north forest road and report back to Wenna."
           offer: "Now for the north road. The carters have stopped using it, and I cannot reach the meadow. Have you time for another job?"
           active: "Hunt the Wolves on the north forest road, then return to me. They've frightened off every carter who uses it."
           completed: "The carters can use the north road again. Here's your pay. With both paths open, I can get back to gathering herbs."
@@ -3601,7 +3715,7 @@ npcs:
         - text: "Tell us about the goblins."
           action: "info"
           quest_step: "goblin_hunt"
-          response: "Goblins in the thicket south of the clearing. One stole my basket; the next tried to take the hand holding it. Hunt the Goblins and come back. I can pay for the work."
+          response: "Goblins in the thicket west of the tavern. One stole my basket; the next tried to take the hand holding it. Hunt the Goblins and come back. I can pay for the work."
           choices:
             - text: "We will kill them."
               action: "give_quest"
@@ -3646,6 +3760,11 @@ npcs:
       completed_message: "At last! Turn around while I get my things. There is gold and a potion in my bundle for you."
       visited_message: "Much better. I should like to finish my bath now."
       choice_prompt: "Ilsa watches the reeds."
+      quest_messages:
+        lake_spiders:
+          confirmation_art: quest_offer_lake_spiders
+          confirmation_quote: "\"I'd be grateful for my boots. Just give them a good shake first.\""
+          confirmation_body: "Kill {target_count} Forest Spiders at the lake, then return to Ilsa. More come each night."
       choices:
         - text: "Tell us about the spiders."
           action: "info"
@@ -3792,10 +3911,14 @@ npcs:
     size_class: person
     dialogue:
       greeting: Mind the thread. This sandal belongs to a pilgrim who crossed half the desert with an empty flask. I am Mira, of the Unbroken Road. My teacher kept its wells running and brought jungle flowers to the sick. Since his death, the channels have fallen silent. I promised to finish his last pilgrimage. These travelers need my hands here; will you lend me yours along the road?
-      active_message: The bronze guardian is slow, but his companion has the wind at his back. They wait northeast of this meadow. Keep your feet, and choose your moment.
+      active_message: The bronze guardian is slow, but his companion has the wind at his back. They wait in Brae Meadow, down the stream that leaves the lake. Keep your feet, and choose your moment.
       completed_message: The bronze has yielded, then. Sen used to say the gatekeeper was an excellent listener, once you knocked hard enough. Take the first parcels. There are empty bowls waiting in the desert.
       visited_message: Six pieces, three lessons. Wear them well. If you start charging pilgrims for directions, I shall want my thread back.
       quest_messages:
+        unbroken_mountain:
+          confirmation_art: quest_offer_unbroken_mountain
+          confirmation_quote: "\"Sen's sandals came home without him. His work still needs doing.\""
+          confirmation_body: "Your vow calls the Bronze Gatekeeper and Gale Novice to Brae Meadow, down the stream that leaves the lake. Defeat both, then claim your gear in the journal."
         unbroken_desert:
           active: "The wheels are scattered across the desert, far beyond the oasis. Follow the open paths north and south. Open the spring first, the travelers basin next, and the monastery last. Leave our cistern thirsty before you leave a traveler so."
           completed: "You gave the first water to the road. The monastery can wait; it has had centuries of practice. Your next two seals are ready."
@@ -3808,7 +3931,7 @@ npcs:
           response: 'Brother Sen could split a roof tile with two fingers and never managed to mend his own boots. He said the road was our monastery: its thirsty were our guests, its sick our household. His last letter spoke of dry wells and fever at the jungle landing. Then his sandals came back without him. I would rather his work did not end there.'
         - text: What must we do?
           action: info
-          response: 'Begin in the meadow northeast of here. The Bronze Gatekeeper and Gale Novice guard our first seal; accepting the vow calls them to the old practice ground. Defeat both. Then find the desert wheels and send water to travelers before the monastery. Last, gather three Sunlotuses by day and two Moonbells by night along the jungle west bank. Only the first lesson asks you to fight.'
+          response: 'Begin in Brae Meadow. Follow the stream that leaves the lake down through the rocks. The Bronze Gatekeeper and Gale Novice guard our first seal; accepting the vow calls them to the old practice ground there. Defeat both. Then find the desert wheels and send water to travelers before the monastery. Last, gather three Sunlotuses by day and two Moonbells by night along the jungle west bank. Only the first lesson asks you to fight.'
         - text: What is inside the sealed parcels?
           action: info
           response: 'Six pieces of the Unbroken vestments, stitched for the road and warded against its blows. Sen entrusted them to the next pilgrim who finished his work. Each chapter releases two pieces; claim them in your journal to open the next chapter. You can also return to me. I should like to hear that water running again, even secondhand.'

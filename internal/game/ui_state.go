@@ -56,6 +56,7 @@ type dialogState struct {
 	selectedSpellKey     string
 	selectedChoice       int
 	dialogNodePath       []*character.NPCDialogueChoice
+	pendingQuestOffer    *questOffer
 	dialogTab            int
 	pendingBuffService   *character.NPCDialogueChoice
 	pendingTavernAction  *character.NPCDialogueChoice

@@ -87,13 +87,21 @@ func TestQuestActionUsesNPCReplies(t *testing.T) {
 				replies = character.NPCQuestMessages{}
 			}
 			copy := *dialogue
+			row := &character.NPCDialogueChoice{Action: tc.action, QuestID: questID}
+			copy.Choices = []*character.NPCDialogueChoice{row}
 			copy.QuestMessages = map[string]character.NPCQuestMessages{questID: replies}
 			g.dialogNPC = &character.NPC{DialogueData: &copy}
 			if tc.noManager {
 				g.questManager = nil
 			}
 			g.dialogActive = true
-			dialogActions[tc.action].run(&InputHandler{game: g}, g.dialogNPC, &character.NPCDialogueChoice{Action: tc.action, QuestID: questID})
+			dialogActions[tc.action].run(&InputHandler{game: g}, g.dialogNPC, row)
+			if tc.want == words.Accepted {
+				if g.pendingQuestOffer == nil || g.questManager.Taken(questID) || slices.Contains(g.GetCombatMessages(), tc.want) {
+					t.Fatal("expected an offer before the acceptance reply")
+				}
+				g.resolveQuestOffer(true)
+			}
 			if g.dialogActive || !slices.Contains(g.GetCombatMessages(), tc.want) {
 				t.Fatalf("dialogue open=%v, messages=%v, want authored %q", g.dialogActive, g.GetCombatMessages(), tc.want)
 			}

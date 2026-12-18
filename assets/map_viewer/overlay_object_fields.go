@@ -546,6 +546,9 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 					return nested(f)
 				}
 				add(set("offer", &msg.Offer, "Shown when the quest is offered."),
+					set("confirmation art", &msg.ConfirmationArt, "Illustration sprite for the decision before accepting. Set all three confirmation fields together."),
+					set("confirmation quote", &msg.ConfirmationQuote, "The giver's line above the objective."),
+					set("confirmation body", &msg.ConfirmationBody, "Objective. Use {target_count}, {item_count} for a single delivery, or {gold} for the reward."),
 					set("accepted", &msg.Accepted, "Shown when the party accepts it."),
 					set("in progress", &msg.Active, "Shown while it is in progress."),
 					set("not finished", &msg.NotCompleted, "Shown when turning in too early."),

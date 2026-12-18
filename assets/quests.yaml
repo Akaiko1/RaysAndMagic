@@ -83,7 +83,7 @@ quests:
 
   solstice_fire_commission:
     name: "Fire Supply Commission"
-    description: "Bring three Heat Resistant Fang to Tovan for an elemental damage draught and payment."
+    description: "Bring {item_count} Heat Resistant Fangs to Tovan for an elemental damage draught and payment."
     type: "interact"
     target_monster: "solstice_fire_commission"
     target_count: 1
@@ -97,7 +97,7 @@ quests:
 
   solstice_water_commission:
     name: "Water Supply Commission"
-    description: "Bring three Coldwater Gland to Tovan for an elemental damage draught and payment."
+    description: "Bring {item_count} Coldwater Glands to Tovan for an elemental damage draught and payment."
     type: "interact"
     target_monster: "solstice_water_commission"
     target_count: 1
@@ -111,7 +111,7 @@ quests:
 
   solstice_earth_commission:
     name: "Earth Supply Commission"
-    description: "Bring three Mineral Plate to Tovan for an elemental damage draught and payment."
+    description: "Bring {item_count} Mineral Plates to Tovan for an elemental damage draught and payment."
     type: "interact"
     target_monster: "solstice_earth_commission"
     target_count: 1
@@ -125,7 +125,7 @@ quests:
 
   solstice_air_commission:
     name: "Air Supply Commission"
-    description: "Bring three Charged Quill to Tovan for an elemental damage draught and payment."
+    description: "Bring {item_count} Charged Quills to Tovan for an elemental damage draught and payment."
     type: "interact"
     target_monster: "solstice_air_commission"
     target_count: 1
@@ -160,7 +160,7 @@ quests:
   # errand at a time instead of a full journal on turn one.
   goblin_hunt:
     name: "Goblin Hunt"
-    description: "Goblins have driven Wenna the Herb-Picker off the southern herb paths. Kill {target_count} Goblins south of the forest clearing, then return to Wenna for payment."
+    description: "Goblins have driven Wenna the Herb-Picker off her herb paths west of the forest tavern. Kill {target_count} Goblins in the thicket there, then return to Wenna for payment."
     type: "kill"
     target_monster: "goblin"
     target_count: 5
@@ -172,7 +172,7 @@ quests:
 
   wolf_pack:
     name: "Wolf Pack"
-    description: "Wenna can gather herbs to the south again, but wolves have stopped the carts on the north forest road. Kill {target_count} Wolves there and report back to her."
+    description: "Wenna can gather herbs again, but wolves have stopped the carts on the north forest road. Kill {target_count} Wolves there and report back to her."
     type: "kill"
     target_monster: "wolf"
     target_count: 3
@@ -375,7 +375,7 @@ quests:
   # water tiles east of the lake trader for bridge planks.
   forest_wolf_cull:
     name: "Wolves of the Lakeshore"
-    description: "Apprentice Mira has the planks for a bridge to Priestess Liora's shrine, but wolves keep her from finishing it. Kill every Wolf in the Elvish Forest and return to Mira. She will lay the bridge across the lake."
+    description: "Apprentice Mira has the planks for a bridge to Priestess Liora's shrine, but wolves keep her from finishing it. Kill every Wolf in the Elvish Forest; she lays the bridge across the lake when the last one falls. Return to Mira for payment."
     type: "kill"
     target_monster: "wolf"
     target_count: 21
@@ -531,7 +531,7 @@ quests:
 
   unbroken_mountain:
     name: 'The Unbroken Road: Steadfast Hands'
-    description: Sister Mira waits on Brae Meadow in the southern Misty Highlands. Face the Bronze Gatekeeper and Gale Novice together on the meadow northeast of her. Break the novice first or endure his lightning while the guardian closes. Claim the headband and handwraps in the journal to open the desert chapter.
+    description: Sister Mira waits by the lake in the Misty Highlands glen. Follow the stream that leaves the lake down to Brae Meadow and face the Bronze Gatekeeper and Gale Novice together there. Break the novice first or endure his lightning while the guardian closes. Claim the headband and handwraps in the journal to open the desert chapter.
     type: kill
     target_monsters:
       - bronze_gatekeeper

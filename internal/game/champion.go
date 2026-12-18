@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"sort"
+	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/arena"
@@ -624,23 +625,37 @@ func (g *MMGame) arenaTierSpentToday(tierName string) bool {
 	return fought && day == g.dayNightDay
 }
 
-// dialogueChoiceLabel decorates a choice's display text with live state: a
-// duel tier on its daily cooldown is marked so the player sees it before
-// picking. Every choice renderer reads labels through this one helper.
+// choiceText is a choice's authored text with its quest's placeholders
+// resolved. Every renderer of choice text reads it through here.
+func (g *MMGame) choiceText(choice *character.NPCDialogueChoice) string {
+	text := choice.Text
+	if choice.QuestID != "" && g.questManager != nil && strings.Contains(text, "{") {
+		if q := g.questPreview(choice.QuestID); q != nil {
+			text = q.FormatText(text)
+		}
+	}
+	return text
+}
+
+// dialogueChoiceLabel decorates a list row's text with live state: a buff's
+// price, and a duel tier on its daily cooldown so the player sees it before
+// picking. The Service tab prints the price on its own line and reads
+// choiceText instead.
 func (g *MMGame) dialogueChoiceLabel(choice *character.NPCDialogueChoice) string {
 	if choice == nil {
 		return ""
 	}
+	text := g.choiceText(choice)
 	if choice.Action == "cast_buff" && choice.Cost > 0 {
-		return fmt.Sprintf("%s (%d gold)", choice.Text, choice.Cost)
+		return fmt.Sprintf("%s (%d gold)", text, choice.Cost)
 	}
 	if choice.Action == "start_arena_duel" && g.arenaTierSpentToday(choice.Tier) {
 		if g.dayNightIsNight {
-			return choice.Text + " - spent, returns at dawn"
+			return text + " - spent, returns at dawn"
 		}
-		return choice.Text + " - spent, returns at dusk"
+		return text + " - spent, returns at dusk"
 	}
-	return choice.Text
+	return text
 }
 
 // ValidateDuelGrounds fails fast when any map, split or merged into the

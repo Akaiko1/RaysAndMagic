@@ -3,6 +3,7 @@ package quests
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"ugataima/internal/strictyaml"
@@ -349,6 +350,12 @@ func validateQuestConfig(config *QuestConfig) error {
 		}
 		if err := validateActivity(id, def, config); err != nil {
 			return err
+		}
+		if err := def.CheckText(def.Description); err != nil {
+			return fmt.Errorf("quest %q description: %w", id, err)
+		}
+		if r := def.Rewards; r.Gold < 0 || r.Experience < 0 || r.ArenaPoints < 0 {
+			return fmt.Errorf("quest %q: rewards cannot be negative", id)
 		}
 		if def.AutoClaim && (len(def.Rewards.Items) > 0 || len(def.Rewards.ItemPool) > 0 || def.Rewards.Promotion != "" || def.NextQuest != "" || def.Rewards.Gold != 0 || def.Rewards.Experience != 0 || def.Rewards.ArenaPoints != 0) {
 			return fmt.Errorf("quest %q: auto_claim is reserved for rewardless objective quests", id)
@@ -797,5 +804,32 @@ func (qm *QuestManager) RestoreQuestProgress(questID string, status QuestStatus,
 // Description resolves authored count placeholders from the same quota as
 // progress, completion and rewards. Definitions remain immutable.
 func (q *Quest) Description() string {
-	return strings.ReplaceAll(q.Definition.Description, "{target_count}", fmt.Sprint(q.Target()))
+	return q.FormatText(q.Definition.Description)
+}
+
+// FormatText is the one resolver of quest text placeholders: {target_count}
+// (the effective quota), {item_count} (the count of a single item delivery)
+// and {gold} (the gold reward). Anything else is left in place for CheckText.
+func (q *Quest) FormatText(text string) string {
+	d := q.Definition
+	text = strings.ReplaceAll(text, "{target_count}", strconv.Itoa(q.Target()))
+	text = strings.ReplaceAll(text, "{gold}", strconv.Itoa(d.Rewards.Gold))
+	if a := d.Activity; a != nil && len(a.Objectives) == 1 && a.Objectives[0].Item != "" {
+		text = strings.ReplaceAll(text, "{item_count}", strconv.Itoa(a.Objectives[0].Count))
+	}
+	return text
+}
+
+// CheckText rejects text with a placeholder this quest cannot resolve.
+func (d *QuestDefinition) CheckText(text string) error {
+	if strings.ContainsAny((&Quest{Definition: d}).FormatText(text), "{}") {
+		return fmt.Errorf("unknown or inapplicable placeholder in %q", text)
+	}
+	return nil
+}
+
+// CensusQuota reports whether the quota follows the living targets: a kill
+// quest without fixed_quota. Such a quota can fall to zero before acceptance.
+func (d *QuestDefinition) CensusQuota() bool {
+	return d.Type == QuestTypeKill && !d.FixedQuota && (d.TargetMonster != "" || len(d.TargetMonsters) > 0)
 }

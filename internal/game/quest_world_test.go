@@ -3,6 +3,7 @@ package game
 import (
 	"strings"
 	"testing"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 
 	"ugataima/internal/character"
@@ -156,6 +157,23 @@ func TestQuestWorldReferencesRejectBrokenQuestLinks(t *testing.T) {
 			want:   []string{`quest_messages references unknown quest "missing_quest"`},
 		},
 		{
+			name: "delivery placeholder without an item",
+			npcs: giver(&character.NPCDialogue{
+				Choices: ownChain(),
+				QuestMessages: map[string]character.NPCQuestMessages{"own_quest": {
+					ConfirmationArt: "plate", ConfirmationQuote: "Please.", ConfirmationBody: "Bring {item_count} fangs.",
+				}},
+			}),
+			quests: chain(),
+			want:   []string{"own_quest", "{item_count}"},
+		},
+		{
+			name:   "quest choice placeholder without an item",
+			npcs:   giver(&character.NPCDialogue{Choices: ownChain(&character.NPCDialogueChoice{Text: "Where are the {item_count} fangs?", Action: "info", QuestID: "own_quest"})}),
+			quests: chain(),
+			want:   []string{`action "info" quest "own_quest" text`, "{item_count}"},
+		},
+		{
 			name: "invalid reward pool item",
 			quests: map[string]*quests.QuestDefinition{"bad_reward": {
 				Name: "Bad Reward", Rewards: quests.QuestRewards{ItemPool: []string{"missing_item"}},
@@ -247,8 +265,22 @@ func TestWolfCull_TakenAfterWipeCompletesImmediately(t *testing.T) {
 	prevQM := quests.GlobalQuestManager
 	quests.GlobalQuestManager = g.questManager
 	t.Cleanup(func() { quests.GlobalQuestManager = prevQM })
-	ih := &InputHandler{game: g}
-	ih.handleGiveQuest("forest_wolf_cull")
+	npc := aldricLikeNPC()
+	npc.DialogueData.QuestMessages = map[string]character.NPCQuestMessages{
+		"forest_wolf_cull": {ConfirmationArt: "plate", ConfirmationQuote: "Help.", ConfirmationBody: "Kill every Wolf."},
+	}
+	g.beginConversation(npc)
+	ih := NewInputHandler(g)
+	ih.executeEncounterChoice()
+	if g.pendingQuestOffer == nil || g.pendingQuestOffer.choice.body != uitext.Text("dialog.quest_targets_cleared") {
+		t.Fatal("a cleared forest should offer immediate credit")
+	}
+	g.resolveQuestOffer(false)
+	if g.questManager.Taken("forest_wolf_cull") || countCombatLog(g, "completed!") != 0 {
+		t.Fatal("deferring a cleared quest granted credit")
+	}
+	ih.executeEncounterChoice()
+	g.resolveQuestOffer(true)
 
 	q := g.questManager.GetQuest("forest_wolf_cull")
 	if q == nil {

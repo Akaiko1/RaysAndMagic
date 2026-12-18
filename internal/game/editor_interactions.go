@@ -221,6 +221,9 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		if err := validateCampaignWards(wm.MapConfigs, cfg.Display.Fonts, hasSprite); err != nil {
 			return err
 		}
+		if err := validateQuestOfferPresentation(qm, cfg.Display.Fonts, hasSprite); err != nil {
+			return err
+		}
 	}
 	if err := ValidateRewardChestIDs(catalog, wm.MapConfigs); err != nil {
 		return err

@@ -113,7 +113,11 @@ func questChoicesOf(npc *character.NPC) []*character.NPCDialogueChoice {
 // delivery prop on that giver is the errand's turn-in: shown only while the
 // errand is under way, and it pays on the spot.
 func npcGivesQuest(npc *character.NPC, questID string) bool {
-	return slices.ContainsFunc(questChoicesOf(npc), func(c *character.NPCDialogueChoice) bool {
+	return npc != nil && dialogueGivesQuest(npc.DialogueData, questID)
+}
+
+func dialogueGivesQuest(d *character.NPCDialogue, questID string) bool {
+	return slices.ContainsFunc(dialogueQuestChoices(d), func(c *character.NPCDialogueChoice) bool {
 		return c.Action == "give_quest" && c.QuestID == questID
 	})
 }
@@ -184,27 +188,34 @@ func (g *MMGame) countQuestTargetsFromSource(def *quests.QuestDefinition, questI
 	return total
 }
 
-// syncKillQuestCensus returns the live target count for an active kill quest.
-// Available targets include deferred spawns. Fixed quotas can shrink; kill-all
-// counters remain anchored to their initial census.
-func (g *MMGame) syncKillQuestCensus(q *quests.Quest, includePendingDeaths bool) (int, bool) {
-	if g.questManager == nil || q == nil || q.Completed || q.Definition == nil ||
-		q.Definition.Type != quests.QuestTypeKill || q.Definition.FixedQuota ||
-		(q.Definition.TargetMonster == "" && len(q.Definition.TargetMonsters) == 0) {
-		return 0, false
+// killQuestCensus is read-only so an offer can show the effective quota
+// before the quest exists. Deferred spawns count as available targets.
+func (g *MMGame) killQuestCensus(q *quests.Quest, includePendingDeaths bool) (living, target int, ok bool) {
+	if g.questManager == nil || q == nil || q.Completed || q.Definition == nil || !q.Definition.CensusQuota() {
+		return 0, 0, false
 	}
-
-	living, valid := g.availableKillQuestTargets(q, includePendingDeaths)
-	if !valid {
-		return 0, false
+	living, ok = g.availableKillQuestTargets(q, includePendingDeaths)
+	if !ok {
+		return 0, 0, false
 	}
 	if q.Definition.Exterminate {
-		if !q.DynamicTargetSet && q.DynamicTarget == 0 {
-			g.questManager.SetDynamicTarget(q.ID, living+q.CurrentCount)
-		}
-		g.questManager.SetCurrentCount(q.ID, q.Target()-living)
+		target = living + q.CurrentCount
 	} else {
-		g.questManager.SetDynamicTarget(q.ID, min(q.Target(), q.CurrentCount+living))
+		target = min(q.Target(), q.CurrentCount+living)
+	}
+	return living, target, true
+}
+
+func (g *MMGame) syncKillQuestCensus(q *quests.Quest, includePendingDeaths bool) (int, bool) {
+	living, target, ok := g.killQuestCensus(q, includePendingDeaths)
+	if !ok {
+		return 0, false
+	}
+	if !q.Definition.Exterminate || (!q.DynamicTargetSet && q.DynamicTarget == 0) {
+		g.questManager.SetDynamicTarget(q.ID, target)
+	}
+	if q.Definition.Exterminate {
+		g.questManager.SetCurrentCount(q.ID, q.Target()-living)
 	}
 	return living, true
 }
@@ -1103,12 +1114,21 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 				}
 			}
 			if npc.Dialogue != nil {
-				for questID := range npc.Dialogue.QuestMessages {
-					if qm.Definitions()[questID] == nil {
+				for questID, words := range npc.Dialogue.QuestMessages {
+					def := qm.Definitions()[questID]
+					if def == nil {
 						return fmt.Errorf("NPC %q dialogue quest_messages references unknown quest %q", npcKey, questID)
 					}
 					if !chainQuests[questID] {
 						return fmt.Errorf("NPC %q dialogue quest_messages references quest %q that this NPC never gives or takes in", npcKey, questID)
+					}
+					if words.ConfirmationArt != "" {
+						if def.Main || def.IsStartingQuest || !dialogueGivesQuest(npc.Dialogue, questID) {
+							return fmt.Errorf("NPC %q: confirmation requires an offered side quest, got %q", npcKey, questID)
+						}
+						if err := validateQuestOffer(def, words); err != nil {
+							return fmt.Errorf("NPC %q quest %q: %w", npcKey, questID, err)
+						}
 					}
 				}
 			}
@@ -1121,6 +1141,17 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 					return fmt.Errorf("NPC %q dialogue action %q: a quest prop must declare action %q and nothing else may (prop block present: %v)",
 						npcKey, choice.Action, questPropAction, isQuestProp)
 				}
+				// Any choice naming a quest shows its text through that quest's
+				// placeholders (choiceText).
+				if choice.QuestID != "" {
+					def := qm.Definitions()[choice.QuestID]
+					if def == nil {
+						return fmt.Errorf("NPC %q dialogue action %q references unknown quest %q", npcKey, choice.Action, choice.QuestID)
+					}
+					if err := def.CheckText(choice.Text); err != nil {
+						return fmt.Errorf("NPC %q dialogue action %q quest %q text: %w", npcKey, choice.Action, choice.QuestID, err)
+					}
+				}
 				switch {
 				case choice.Action == "give_quest", choice.Action == "turn_in_quest", isQuestProp:
 					// Prop actions carry the quest they count toward: without it the
@@ -1129,9 +1160,6 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 						return fmt.Errorf("NPC %q dialogue action %q has empty quest_id", npcKey, choice.Action)
 					}
 					def := qm.Definitions()[choice.QuestID]
-					if def == nil {
-						return fmt.Errorf("NPC %q dialogue action %q references unknown quest %q", npcKey, choice.Action, choice.QuestID)
-					}
 					// A prop credits its quest through OnInteract, which only advances
 					// INTERACT quests carrying a tag. Point one at a kill quest (a
 					// plausible copy-paste) and the prop still consumes itself, prints

@@ -283,7 +283,7 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 		g.dialogActive, g.dialogNPC = true, tovan
 		var out []string
 		for _, c := range g.visibleNPCChoices(tovan) {
-			out = append(out, c.Text)
+			out = append(out, g.dialogueChoiceLabel(c))
 		}
 		return out
 	}
@@ -296,18 +296,26 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 		g.selectedChoice = i
 		ih.executeEncounterChoice()
 	}
-	const accept, deliver, quest = "Accept Fire supply commission.", "Deliver three Heat Resistant Fang.", "solstice_fire_commission"
+	const accept, deliver, quest = "Accept Fire supply commission.", "Deliver 3 Heat Resistant Fangs.", "solstice_fire_commission"
 	fang := itemName(t, "solstice_heat_resistant_fang")
 	if got := rows(); !slices.Contains(got, accept) || slices.Contains(got, deliver) {
 		t.Fatalf("before the commission: %q", got)
 	}
 	pick(accept)
+	if g.pendingQuestOffer == nil || g.questManager.Taken(quest) || !strings.Contains(g.pendingQuestOffer.choice.body, "3 Heat Resistant Fangs") {
+		t.Fatal("fire commission should offer the item quota before accepting")
+	}
+	g.resolveQuestOffer(true)
 	if got := rows(); slices.Contains(got, accept) || !slices.Contains(got, deliver) {
 		t.Fatalf("commission under way: %q", got)
 	}
 	// Errands without a requires_quest chain run in parallel.
 	pick("Accept Water supply commission.")
-	for _, want := range []string{deliver, "Deliver three Coldwater Gland.", "Accept Earth supply commission.", "Accept Air supply commission."} {
+	if g.pendingQuestOffer == nil || g.pendingQuestOffer.row.QuestID != "solstice_water_commission" {
+		t.Fatal("the water commission did not offer its own quest")
+	}
+	g.resolveQuestOffer(true)
+	for _, want := range []string{deliver, "Deliver 3 Coldwater Glands.", "Accept Earth supply commission.", "Accept Air supply commission."} {
 		if got := rows(); !slices.Contains(got, want) {
 			t.Fatalf("parallel commissions: no %q in %q", want, got)
 		}
@@ -331,7 +339,7 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 			t.Fatalf("after the payout: %q", rows())
 		}
 	}
-	if got := rows(); !slices.Contains(got, "Deliver three Coldwater Gland.") {
+	if got := rows(); !slices.Contains(got, "Deliver 3 Coldwater Glands.") {
 		t.Fatalf("paying one commission closed another: %q", got)
 	}
 	g.calendarDay = g.currentCalendarDay() + 3
