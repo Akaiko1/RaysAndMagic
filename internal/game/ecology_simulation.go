@@ -75,6 +75,7 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 			v.tickRemoteTelegraphs(true)
 		}
 		tileSize := float64(g.config.GetTileSize())
+		clear(v.gameLoop.tbCarried)
 		for _, m := range w.Monsters {
 			if !remoteEcologyActor(m) {
 				continue
@@ -88,6 +89,12 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 			if !m.IsAlive() {
 				v.combat.finishMonsterKill(m)
 			}
+		}
+		if turn {
+			// As on the party's world: the end-of-frame sweep drains the
+			// turn's damage events, status ticks included, and finishes
+			// indirect kills. Real time sweeps after its movement pass.
+			v.gameLoop.finalizeIndirectKills()
 		}
 		g.flushRemoteEcologyDeaths(v)
 	}

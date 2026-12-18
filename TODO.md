@@ -31,6 +31,12 @@
     under it with the flakes falling through; Asleep Z's cross the shield;
     Fear lines merge with the Paralysis bolts.
 
+- [ ] Revisit how the Solstice quest chain tells the dungeon's history.
+  Give the three journal pages actual entries linking Tovan's missing
+  expedition to the anomalies in Sera's four experiment records. Decide
+  what the party can learn about the experiment and the expedition's fate
+  from the quests alone, without optional camp conversations.
+
 - [ ] Schedule Disc puzzle (`solstice_schedule`, solstice_approach): replace
   the seven "Set position N." rows with a minesweeper-style plate board, and
   make the day and night readings optional aids. Proposed defaults below;

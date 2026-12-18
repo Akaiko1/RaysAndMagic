@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"testing"
 
 	"ugataima/internal/collision"
@@ -412,5 +413,56 @@ func TestStackMonsterBandSyncsMemberFacing(t *testing.T) {
 	}
 	if lead.Direction != 1.25 {
 		t.Fatalf("leader direction must stay its own, got %.2f", lead.Direction)
+	}
+}
+
+// A band moves a member onto its leader only where the member can stand: a
+// walker under a flier that crosses water leaves the band and stays ashore,
+// in real time (the per-tick stack) and in turn-based steps alike.
+func TestBandCarriesMembersOnlyWhereTheyCanStand(t *testing.T) {
+	for _, tb := range []bool{false, true} {
+		for _, water := range []bool{false, true} {
+			t.Run(fmt.Sprintf("TB=%v/water=%v", tb, water), func(t *testing.T) {
+				g, tile := summonTileWorld(t)
+				g.turnBasedMode = tb
+				gl := &GameLoop{game: g}
+				if water {
+					g.world.Tiles[10][11] = terrainTile(t, "water")
+				}
+				flier := monsterPkg.NewMonster3DFromConfig(10.5*tile, 10.5*tile, "goblin", g.config)
+				walker := monsterPkg.NewMonster3DFromConfig(10.5*tile, 10.5*tile, "goblin", g.config)
+				flier.ID, walker.ID = "a", "b"
+				flier.Flying, walker.Flying = true, false
+				g.world.Monsters = []*monsterPkg.Monster3D{flier, walker}
+				g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+				gl.stackMonsterBand(1, []*monsterPkg.Monster3D{flier, walker})
+				if walker.BandLeaderID != flier.ID {
+					t.Fatal("fixture: the pair must stack under the flier")
+				}
+				x, y := 11.5*tile, 10.5*tile
+				if !flier.CanStandAt(g.collisionSystem, x, y) || walker.CanStandAt(g.collisionSystem, x, y) == water {
+					t.Fatal("fixture: only the flier may stand on the water tile")
+				}
+
+				if tb {
+					if !gl.commitMonsterMoveTB(flier, x, y) {
+						t.Fatal("the flier must take its step")
+					}
+				} else {
+					flier.X, flier.Y = x, y
+					g.collisionSystem.UpdateEntity(flier.ID, x, y)
+					gl.stackMonsterBand(1, []*monsterPkg.Monster3D{flier, walker})
+				}
+
+				carried := walker.X == flier.X && walker.Y == flier.Y
+				if carried == water {
+					t.Fatalf("walker at (%.1f,%.1f), flier at (%.1f,%.1f): carried=%v over water=%v",
+						walker.X, walker.Y, flier.X, flier.Y, carried, water)
+				}
+				if water && (walker.BandID != 0 || walker.X != 10.5*tile) {
+					t.Fatalf("a walker left ashore must leave the band where it stood: band %d at x %.1f", walker.BandID, walker.X)
+				}
+			})
+		}
 	}
 }

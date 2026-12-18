@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"ugataima/internal/config"
@@ -115,7 +116,8 @@ func TestNonHostileBehaviorClearsStaleCombatInBothModes(t *testing.T) {
 					game.combat.HandleMonsterInteractions()
 				}
 
-				if m.State != monsterPkg.StateIdle || m.IsEngagingPlayer {
+				// Calm: idle, or a patrol the elapsed idle wait may have begun.
+				if !m.WalksCalm() {
 					t.Fatalf("%s %s monster kept stale combat state: state=%v engaging=%v",
 						mode, behavior.name, m.State, m.IsEngagingPlayer)
 				}
@@ -286,6 +288,61 @@ func TestDeadCachedFoeCannotFallThroughToPartyAttack(t *testing.T) {
 			}
 			if got := partyHPSum(game); got != hpBefore {
 				t.Fatalf("%s monster with dead cached foe attacked party: HP %d -> %d", mode, hpBefore, got)
+			}
+		})
+	}
+}
+
+// A calm idle monster's wait runs on walking time in TB: a turn is the 64
+// ticks a turn_step_speed 2.0 walker needs for one tile, the wait is rolled
+// only over the ticks past idle_patrol_seconds, the turn that ends it does not
+// walk, and the anti-kiting second pass adds no time.
+func TestTurnBasedIdleWaitRunsOnWalkingTime(t *testing.T) {
+	const turnTicks = 64
+	for _, c := range []struct {
+		name  string
+		extra bool // turn 1 has the anti-kiting second pass
+	}{
+		{"wait ends past the threshold", false},
+		{"second pass adds no time", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// 1 s = 120 ticks: turn 1 ends at 64, turn 2 at 128 (9 ticks past);
+			// a near-zero mean wait ends on the first tick it is rolled.
+			t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) {
+				b.AI.IdlePatrolSeconds, b.AI.IdleToPatrolMeanSeconds = 1, 1e-6
+			}))
+			game, gl, tile := tbBehaviorGame(t, 20, 20)
+			game.turnBasedMode = true
+			placePlayerAtTile(game, 2, 2, tile)
+			m := monsterPkg.NewMonster3DFromConfig(15.5*tile, 15.5*tile, "goblin", game.config)
+			// A patrol of 3 x 0.5 / 2.0 = 0.75 tiles a turn lands a step on a
+			// fresh carry.
+			m.Speed, m.State, m.StateTimer = 3, monsterPkg.StateIdle, 0
+			game.world.Monsters = []*monsterPkg.Monster3D{m}
+			game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
+			x, y := m.X, m.Y
+			turn := func(extra bool) {
+				game.currentTurn, game.monsterTurnResolved = 1, false
+				game.turnBasedExtraMonsterAction = extra
+				for i := 0; !game.monsterTurnResolved; i++ {
+					if i > 10*game.config.GetTPS() {
+						t.Fatal("the monster turn never ended")
+					}
+					gl.updateMonstersTurnBased()
+				}
+			}
+			turn(c.extra)
+			if m.State != monsterPkg.StateIdle || m.StateTimer != turnTicks || m.X != x || m.Y != y {
+				t.Fatalf("turn 1: state=%v timer=%d moved=%v, want idle at %d ticks in place", m.State, m.StateTimer, m.X != x || m.Y != y, turnTicks)
+			}
+			turn(false)
+			if m.State != monsterPkg.StatePatrolling || m.X != x || m.Y != y {
+				t.Fatalf("turn 2: state=%v moved=%v, want patrolling in place", m.State, m.X != x || m.Y != y)
+			}
+			turn(false)
+			if moved := m.X != x || m.Y != y; !moved || math.Abs(m.X-x) > tile || math.Abs(m.Y-y) > tile {
+				t.Fatalf("turn 3: moved (%.1f,%.1f) px, want one step of at most one tile", m.X-x, m.Y-y)
 			}
 		})
 	}

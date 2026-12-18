@@ -194,8 +194,9 @@ func TestAIRegressionHealerKeepsSpecialAgainstSummon(t *testing.T) {
 }
 
 // Rebased patrol homes are ordinary saved anchors in both mode snapshots.
-// TB intentionally does not run ordinary patrol: test that it preserves the
-// old home until RT resumes, then persists the fallback home across a reload.
+// Both clocks recover on the calm walk's first search for home: RT on its
+// first tick, TB on its first landed step. A bandit walks 1.6 x 0.5 / 2.0 =
+// 0.4 tiles a TB turn: turn 1 banks, turn 2 walks.
 func TestAIRegressionUnreachablePatrolHomeSave(t *testing.T) {
 	for _, tb := range []bool{false, true} {
 		t.Run(fmt.Sprint(tb), func(t *testing.T) {
@@ -210,20 +211,24 @@ func TestAIRegressionUnreachablePatrolHomeSave(t *testing.T) {
 			g.world.Monsters = []*monster.Monster3D{m}
 			g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
 			if tb {
-				runOneMonsterTurn(g, &GameLoop{game: g})
+				gl := &GameLoop{game: g}
+				runOneMonsterTurn(g, gl)
 				if m.SpawnX != 20.5*tile {
-					t.Fatal("TB unexpectedly ran idle patrol fallback")
+					t.Fatal("TB searched for home on a turn that banked its step")
 				}
-				g.turnBasedMode = false
-			}
-			wr := CreateMonsterWrapper(m, g.collisionSystem, g.collisionSystem.Snapshot(), g)
-			wr.Update()
-			wr.ApplyCollisionUpdate()
-			if m.SpawnX != m.X || m.SpawnY != m.Y {
-				t.Fatal("RT failed to recover the unreachable patrol home")
+				runOneMonsterTurn(g, gl)
+				if m.SpawnX != 5.5*tile || m.SpawnY != 5.5*tile {
+					t.Fatalf("TB failed to recover the unreachable patrol home: spawn (%.1f,%.1f)", m.SpawnX, m.SpawnY)
+				}
+			} else {
+				wr := CreateMonsterWrapper(m, g.collisionSystem, g.collisionSystem.Snapshot(), g)
+				wr.Update()
+				wr.ApplyCollisionUpdate()
+				if m.SpawnX != m.X || m.SpawnY != m.Y {
+					t.Fatal("RT failed to recover the unreachable patrol home")
+				}
 			}
 			x, y := m.SpawnX, m.SpawnY
-			g.turnBasedMode = tb
 			saved := auditSaveJSON(t, g.buildSave(wm))
 			if err := g.applySave(wm, &saved); err != nil {
 				t.Fatal(err)

@@ -306,6 +306,7 @@ type Renderer struct {
 	// Reusable buffer for tree hits to avoid allocation per frame
 	treeHits []treeHitData
 	// Unified sprite buffer for sorted rendering of all sprite types
+	damageDigits   damageDigitAtlas
 	monsterPick    monsterPickFrame
 	hover          worldHover // the one object rimmed this frame (selectWorldHover)
 	unifiedSprites []UnifiedSpriteRenderData
@@ -3003,6 +3004,42 @@ const (
 	tbFrontDiagonalMonsterLateralTiles = 0.28
 )
 
+// projectMonsterFrame fits the drawn body, including impacts that outlive it.
+func (r *Renderer) projectMonsterFrame(mon *monster.Monster3D, camX, camY, camDirX, camDirY, viewDistSq float64) (UnifiedSpriteRenderData, bool) {
+	renderX, renderY := r.monsterVisualPosition(mon)
+
+	distance, depthPerp, ok := cullAndProject(renderX, renderY, camX, camY, camDirX, camDirY, 0, viewDistSq)
+	if !ok {
+		return UnifiedSpriteRenderData{}, false
+	}
+
+	sizeTiles := mon.GetSizeGameMultiplier()
+	screenXf, bottomF, sizeF, visible := r.game.renderHelper.CalculateMonsterSpriteMetricsF(renderX, renderY, distance, sizeTiles)
+	if !visible {
+		return UnifiedSpriteRenderData{}, false
+	}
+	r.game.measureMonsterBody(mon)
+	if mon.IsAlive() && r.game.config.Graphics.Standee.Enabled {
+		r.advanceStandeeYaw(mon, renderX, renderY)
+	}
+	bottomF, sizeF = visualAnchorFor(mon).frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
+
+	spriteSize := int(sizeF)
+	return UnifiedSpriteRenderData{
+		spriteType:     SpriteTypeMonster,
+		screenX:        int(screenXf),
+		screenY:        int(bottomF) - spriteSize,
+		spriteSize:     spriteSize,
+		screenXF:       screenXf,
+		sizeF:          sizeF,
+		bottomF:        bottomF,
+		depthPerp:      depthPerp,
+		monster:        mon,
+		monsterRenderX: renderX,
+		monsterRenderY: renderY,
+	}, true
+}
+
 // monsterVisualPosition is where a monster is DRAWN: usually its true spot, but a
 // turn-based front-diagonal melee neighbour is "pulled" to read as in-front-of-you
 // rather than sliding to the screen edge. The pull geometry lives in ONE place -
@@ -3419,24 +3456,10 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			continue
 		}
 
-		renderX, renderY := r.monsterVisualPosition(mon)
-
-		distance, depthPerp, ok := cullAndProject(renderX, renderY, camX, camY, camDirX, camDirY, 0, viewDistSq)
+		body, ok := r.projectMonsterFrame(mon, camX, camY, camDirX, camDirY, viewDistSq)
 		if !ok {
 			continue
 		}
-
-		sizeTiles := mon.GetSizeGameMultiplier()
-		screenXf, bottomF, sizeF, visible := r.game.renderHelper.CalculateMonsterSpriteMetricsF(renderX, renderY, distance, sizeTiles)
-		if !visible {
-			continue
-		}
-		r.game.measureMonsterBody(mon)
-		if r.game.config.Graphics.Standee.Enabled {
-			r.advanceStandeeYaw(mon, renderX, renderY)
-		}
-		bottomF, sizeF = visualAnchorFor(mon).frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
-
 		var sprite *ebiten.Image
 		var flip, artFacesLeft bool
 		if r.game.config.Graphics.Standee.Enabled {
@@ -3445,23 +3468,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			sprite, flip = r.getMonsterSprite(mon)
 		}
 
-		spriteSize := int(sizeF)
-		sprites = append(sprites, UnifiedSpriteRenderData{
-			spriteType:          SpriteTypeMonster,
-			screenX:             int(screenXf),
-			screenY:             int(bottomF) - spriteSize,
-			spriteSize:          spriteSize,
-			screenXF:            screenXf,
-			sizeF:               sizeF,
-			bottomF:             bottomF,
-			depthPerp:           depthPerp,
-			sprite:              sprite,
-			monster:             mon,
-			monsterFlip:         flip,
-			monsterArtFacesLeft: artFacesLeft,
-			monsterRenderX:      renderX,
-			monsterRenderY:      renderY,
-		})
+		body.sprite, body.monsterFlip, body.monsterArtFacesLeft = sprite, flip, artFacesLeft
+		sprites = append(sprites, body)
 	}
 
 	sprites = r.collectMonsterCorpses(sprites, camX, camY, camDirX, camDirY, viewDistSq)

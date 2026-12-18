@@ -870,6 +870,25 @@ graphics:
     walk_frame_seconds: 0.15  # Seconds per walking frame (about 6.7 FPS)
     tb_idle_pause_seconds: [1.56, 2.39]  # Min/max rest between gestures, staggered by monster ID
     min_sprite_size: 8
+    damage_numbers:
+      enabled: true
+      lifetime_seconds: 0.95
+      fade_seconds: 0.4       # Fade over the last part of the flight
+      rise_heights: 2.2       # Arc apex above the body, in ordinary digit heights
+      arc_peak_time: 0.6      # Share of the lifetime spent rising to the apex, 0.5-1; 1 = rise the whole way
+      drift_heights: 1.2      # Sideways travel by the end, in ordinary digit heights
+      height_ratio: 0.095     # Digit height as a fraction of projected monster size
+      min_height_px: 14       # Visible ink at interface scale 1
+      max_height_px: 32       # Before the critical multiplier
+      crit_scale: 1.35
+      pop_seconds: 0.12       # Time to settle to the final size
+      pop_scale: 1.12         # Ordinary peak relative to final size
+      crit_pop_scale: 1.22    # Critical peak relative to crit_scale
+      lane_heights: 2.2       # Minimum side offset in ordinary digit heights
+      gap_px: 7               # Clear space between numbers at interface scale 1
+      outline_px: 1           # Black border in font pixels
+      max_per_monster: 5
+      max_total: 40
     death:
       fps: 6
       fall_seconds: 1

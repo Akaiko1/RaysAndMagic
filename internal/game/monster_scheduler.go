@@ -55,9 +55,8 @@ func (gl *GameLoop) prepareMonsterFrame() {
 	// snapshot/TB action can use them.
 	gl.reconcileMonsterAttackPosts()
 	// Calm solo mobs that can see an unclaimed crate or spell lectern reserve up
-	// to two guard slots before movement. RT carries the prepared patrol tile into
-	// its AI pass; TB keeps calm guards stationary and uses only their normal
-	// direct-sight engagement rule.
+	// to two guard slots before movement. Both modes carry the prepared patrol
+	// tile into their calm walk (RT per tick, TB per action).
 	gl.prepareLootPropGuards()
 
 	// Reconcile door state (closed iff a living champion is on this map) and the

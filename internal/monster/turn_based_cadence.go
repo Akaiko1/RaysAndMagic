@@ -1,6 +1,8 @@
 package monster
 
 import (
+	"math"
+
 	"ugataima/internal/config"
 	"ugataima/internal/status"
 )
@@ -13,18 +15,26 @@ import (
 //
 //	swings = 1 / attack_cooldown_multiplier      (0 or unset = 1)
 //	       x 1 / abilities.enrage.cooldown_mult  (while enraged)
-//	steps  = speed / ai.turn_step_speed  (speed 0 = never moves)
+//	steps  = speed x pace / ai.turn_step_speed  (speed 0 = never moves)
+//
+// The pace is the walk's real-time speed multiplier (stateSpeedMultiplier): an
+// approach goes at full speed, a flight at ai.flee_speed_multiplier, a calm
+// patrol, a guard's round and the walk home at ai.normal_speed_multiplier.
 //
 // The rate is fractional and accumulates: each action takes round(carry +
 // rate) and keeps the remainder for the next one, so a 1.43 rate gives
 // 1, 2, 1, 2, 1, ... and averages exactly 1.43. Every attack swings at least
-// once and every walking monster steps at least once per action; caps keep a
-// single action bounded.
+// once and every approach or flight steps at least once per action; caps keep
+// a single action bounded.
 //
 // Two documented differences, both explicit:
 //   - Champions are hero builds and swing ChampionTurnBasedSwings times.
-//   - Ambient monsters (wildlife, caravans) stroll rather than fight: their
-//     steps have no floor, so one slower than the step speed idles some turns.
+//   - Calm walks and ambient monsters (wildlife, caravans) stroll: their steps
+//     have no floor, so a walk slower than the step speed idles some turns.
+//
+// One turn of walking stands for turnSeconds of real time, the time a
+// turn_step_speed walker needs for one tile; the timers that pace a walk count
+// turns of it (walkClock, StartCalmTurn, the ground rest of a tree-dweller).
 
 // MaxTurnBasedSwings caps one attack action's swings.
 const MaxTurnBasedSwings = 8
@@ -82,29 +92,63 @@ func (m *Monster3D) LoseTurnBasedAttackTime(seconds int) {
 }
 
 // TurnBasedStepRate is the average steps per turn-based movement action for a
-// speed. stepSpeed is balance ai.turn_step_speed. Ambient monsters have
-// no one-step floor (see the package comment above).
-func TurnBasedStepRate(speed, stepSpeed float64, ambient bool) float64 {
+// speed. stepSpeed is balance ai.turn_step_speed. A stroll has no one-step
+// floor (see the package comment above).
+func TurnBasedStepRate(speed, stepSpeed float64, stroll bool) float64 {
 	if speed <= 0 || stepSpeed <= 0 {
 		return 0
 	}
 	floor := 1.0
-	if ambient {
+	if stroll {
 		floor = 0
 	}
 	return min(MaxTurnBasedSteps, max(floor, speed/stepSpeed))
 }
 
-// TurnBasedStepRate is this monster's rate from its authored speed. Slow is
-// not applied here: in turn-based combat it costs whole turns instead.
+// TurnBasedStepRateIn is the rate of a walk in a movement state for a monster
+// of that disposition: its speed at the state's real-time pace. Game and editor
+// both read it.
+func TurnBasedStepRateIn(speed, stepSpeed float64, state MonsterState, disposition string) float64 {
+	stroll := isAmbientDisposition(disposition) || state == StatePatrolling
+	return TurnBasedStepRate(speed*stateSpeedMultiplier(state, disposition), stepSpeed, stroll)
+}
+
+// TurnBasedStepRate is this monster's approach rate, at full speed, from its
+// authored speed. Slow is not applied here: in turn-based combat it costs whole
+// turns instead.
 func (m *Monster3D) TurnBasedStepRate() float64 {
-	return TurnBasedStepRate(m.Speed, m.turnStepSpeed(), m.IsAmbient())
+	return m.TurnBasedStepRateIn(StatePursuing)
+}
+
+// TurnBasedStepRateIn is this monster's rate for a walk in state.
+func (m *Monster3D) TurnBasedStepRateIn(state MonsterState) float64 {
+	return TurnBasedStepRateIn(m.Speed, m.turnStepSpeed(), state, m.Disposition)
 }
 
 // turnStepSpeed is ai.turn_step_speed: the speed worth one tile per action,
 // and so the real time one turn-based turn stands for.
 func (m *Monster3D) turnStepSpeed() float64 {
 	return m.ai().TurnStepSpeed
+}
+
+// turnSeconds is the real time one turn of walking stands for: the time a
+// turn_step_speed walker needs for one tile.
+func (m *Monster3D) turnSeconds() float64 {
+	return m.tileSize() / speedPerSecond(m.turnStepSpeed())
+}
+
+// walkTurnFrames is turnSeconds in real-time ticks.
+func (m *Monster3D) walkTurnFrames() int {
+	return m.framesForSeconds(m.turnSeconds())
+}
+
+// walkClock is part of a span of seconds as a clock whose turn-based turn is
+// walking time (walkTurnFrames), not a 3 s round, in both directions of a mode
+// switch. Timer exception: the timers that pace a walk (a wildlife threat
+// memory, a loot guard's wait at its post) span the same walk in both modes.
+func (m *Monster3D) walkClock(seconds, part float64) status.DualClock {
+	frames := int(math.Ceil(part*float64(m.framesForSeconds(seconds)) - 1e-9))
+	return status.RatedClock(frames, m.walkTurnFrames())
 }
 
 // PeekTurnBasedSteps previews the steps of the next actions without spending
@@ -117,17 +161,23 @@ func (m *Monster3D) PeekTurnBasedSteps(actions int) int {
 	return total
 }
 
-// WalkTurn spends one turn-based movement action through step, which makes a
-// single one-tile move and reports whether the monster moved. The action's
-// step count is drawn when the first step lands, so an action blocked at its
-// first step keeps the banked fraction; an ambient monster with no step this
-// turn still banks its fraction and idles. between runs before every extra
-// step (hazards the crossed tile triggers) and stops the walk by returning
-// false; nil means nothing to check.
+// WalkTurn spends one approach action (TurnBasedStepRate) through WalkTurnAt.
 func (m *Monster3D) WalkTurn(step func(first bool) bool, between func() bool) {
-	steps := m.PeekTurnBasedSteps(1)
+	m.WalkTurnAt(m.TurnBasedStepRate(), step, between)
+}
+
+// WalkTurnAt spends one turn-based movement action at rate through step,
+// which makes a single one-tile move and reports whether the monster moved.
+// The action's step count is drawn when the first step lands, so an action
+// blocked at its first step keeps the banked fraction; a stroll with no step
+// this turn still banks its fraction and idles. between runs before every
+// extra step (hazards the crossed tile triggers) and stops the walk by
+// returning false; nil means nothing to check.
+func (m *Monster3D) WalkTurnAt(rate float64, step func(first bool) bool, between func() bool) {
+	carry := m.TurnBasedStepCarry
+	steps := nextTurnBasedCount(&carry, rate)
 	if steps == 0 {
-		m.TakeTurnBasedSteps()
+		m.TurnBasedStepCarry = carry
 		return
 	}
 	for i := 0; i < steps; i++ {
@@ -138,14 +188,9 @@ func (m *Monster3D) WalkTurn(step func(first bool) bool, between func() bool) {
 			return
 		}
 		if i == 0 {
-			m.TakeTurnBasedSteps()
+			m.TurnBasedStepCarry = carry
 		}
 	}
-}
-
-// TakeTurnBasedSteps spends one movement action's steps and banks the rest.
-func (m *Monster3D) TakeTurnBasedSteps() int {
-	return nextTurnBasedCount(&m.TurnBasedStepCarry, m.TurnBasedStepRate())
 }
 
 // TurnBasedSequence lists the counts of the first n actions from a fresh carry,

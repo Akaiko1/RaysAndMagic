@@ -350,6 +350,16 @@ func PairClock(seconds float64, rounds, tps int, part float64) DualClock {
 	return c
 }
 
+// RatedClock is a span of frames whose turn-based turn is worth rate frames,
+// for a timer exception whose turn is not a 3 s round: the turns are the
+// frames at that rate, rounded up, and a mode switch exchanges at it.
+func RatedClock(frames, rate int) DualClock {
+	if frames <= 0 || rate <= 0 {
+		return DualClock{}
+	}
+	return DualClock{Frames: frames, Turns: mathutil.CeilDiv(frames, rate), Rate: rate}
+}
+
 // MigrateFrames moves an older save's frame count onto clock, unless the save
 // already held the clock, and clears the count.
 func MigrateFrames(clock *DualClock, legacyFrames *int, tps int) {

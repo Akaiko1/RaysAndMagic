@@ -53,6 +53,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 	}
 
 	var parts damagecalc.Parts
+	var critical bool
 	var damageTypeStr string
 	var weaponDef *config.WeaponDefinitionConfig
 	switch shot := projectile.(type) {
@@ -61,6 +62,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 			return
 		}
 		shot.Active = false
+		critical = shot.Crit
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
 		damageTypeStr = spellDamageTypeStr(shot.SpellType)
 		fxX, fxY := cs.monsterVisualPos(target)
@@ -70,6 +72,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 			return
 		}
 		shot.Active = false
+		critical = shot.Crit
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
 		damageTypeStr = normalizeDamageTypeStr(shot.DamageType)
 		weaponDef = lookupWeaponConfigByKey(shot.BowKey)
@@ -82,7 +85,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 	hit := cs.applyMonsterDamagePacket(
 		target,
 		singleMonsterDamagePacket(parts, damageTypeStr, 0),
-		monsterDamageOptions{Projectile: true},
+		monsterDamageOptions{Projectile: true, Critical: critical},
 	)
 	dealt := hit.Total()
 	if dealt > 0 {

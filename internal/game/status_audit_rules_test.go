@@ -116,7 +116,9 @@ func TestSlowRealtimeCadence(t *testing.T) {
 		t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.TurnStepSpeed = 2 * grazer.Speed }))
 		hit(g, grazer)
 		for range 4 {
-			if grazer.TakeTurnBasedSteps() > 0 {
+			moved := false
+			grazer.WalkTurn(func(bool) bool { moved = true; return true }, nil)
+			if moved {
 				s.ambientMoves += "x"
 			} else {
 				s.ambientMoves += "-"

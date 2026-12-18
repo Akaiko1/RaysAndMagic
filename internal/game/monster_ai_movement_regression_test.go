@@ -132,6 +132,9 @@ func TestAISocialMovementRestrictions(t *testing.T) {
 						if pinned.X != x || pinned.Y != y {
 							t.Fatalf("%s moved pinned actor: (%v,%v) -> (%v,%v)", action, x, y, pinned.X, pinned.Y)
 						}
+						if pinned.TurnBasedStepCarry != 0 {
+							t.Fatalf("a held actor banked %.2f of a step", pinned.TurnBasedStepCarry)
+						}
 					})
 				}
 			}

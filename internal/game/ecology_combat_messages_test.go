@@ -216,7 +216,7 @@ func TestCaravanKeepsMovingUnderCommittedAttacks(t *testing.T) {
 					if spent && (caravan.IsEngagingPlayer || len(caravan.PathTiles) != pathLen) {
 						t.Fatal("hit interrupted caravan path")
 					}
-					caravan.UpdateAmbient(g.collisionSystem, caravan.AITargetX, caravan.AITargetY, turn, nil)
+					caravan.UpdateAmbient(g.collisionSystem, caravan.AITargetX, caravan.AITargetY, turn, true, nil)
 					g.collisionSystem.UpdateEntity(caravan.ID, caravan.X, caravan.Y)
 				}
 				if caravan.X <= start || caravan.HitPoints >= hp {

@@ -75,7 +75,7 @@ func TestPatrolHomeFallback(t *testing.T) {
 				}
 				if tb {
 					m.ReturningHome = true
-					m.NextReturnHomeStep(collision)
+					m.NextCalmStep(collision)
 				} else {
 					m.updatePatrolling(collision)
 				}

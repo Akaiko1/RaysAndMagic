@@ -42,6 +42,7 @@ func (gl *GameLoop) updateWorldPresentation() {
 		gl.renderer.updateNightMotes()
 	}
 	gl.game.updateRangedHeld()
+	gl.game.expireDamageNumbers()
 
 	// Screen shake decays exponentially toward rest.
 	if gl.game.screenShake > 0 {

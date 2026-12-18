@@ -47,8 +47,11 @@ type AIBalance struct {
 	Pursuit                     MonsterPursuitConfig    `yaml:"pursuit"`
 	PhaseShift                  MonsterPhaseShiftConfig `yaml:"phase_shift"`
 
-	AllyFollowDistanceTiles                 float64            `yaml:"ally_follow_distance_tiles"`
-	LootGuardAggroRadiusTiles               float64            `yaml:"loot_guard_aggro_radius_tiles"`
+	AllyFollowDistanceTiles   float64 `yaml:"ally_follow_distance_tiles"`
+	LootGuardAggroRadiusTiles float64 `yaml:"loot_guard_aggro_radius_tiles"`
+	// LootGuardPostPauseSeconds: a loot guard waits this long at each post of
+	// its round (Timer exception: TB counts it in walking time).
+	LootGuardPostPauseSeconds               float64            `yaml:"loot_guard_post_pause_seconds"`
 	BoundAllySeekTiles                      float64            `yaml:"bound_ally_seek_tiles"`
 	TurnBasedPackAggroRadiusTiles           float64            `yaml:"turn_based_pack_aggro_radius_tiles"`
 	TurnBasedCalmStackSeparationRadiusTiles float64            `yaml:"turn_based_calm_stack_separation_radius_tiles"`

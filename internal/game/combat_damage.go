@@ -115,6 +115,7 @@ func (p monsterDamagePacket) loggedSchool() string {
 }
 
 type monsterDamageOptions struct {
+	Critical    bool
 	Projectile  bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
 	IgnoreArmor bool
 	// ArmorPiercePcts: each ignores its share of the armor the one before
@@ -161,6 +162,7 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 	// Input may cross a region seam and hit before the serial AI pre-pass.
 
 	dealt := target.TakeDamagePacket(components)
+	cs.game.collectDamageNumbers(target, options.Critical && dealt.HPLost > 0)
 	if target.BandGroup != "" {
 		cs.game.rallyAuthoredBandHit(target)
 	}
@@ -376,6 +378,7 @@ func (cs *CombatSystem) partyMonsterDamageOptions(attack partyMonsterAttack, tar
 	}
 
 	return monsterDamageOptions{
+		Critical:        attack.Critical,
 		Projectile:      attack.Projectile,
 		IgnoreArmor:     ignoreArmor,
 		ArmorPiercePcts: attack.armorPiercePcts(),
@@ -491,6 +494,7 @@ func (cs *CombatSystem) applyPartyMonsterAttack(target *monsterPkg.Monster3D, at
 		roll(max(1, 100-attack.BaseCritChance)) < bonus {
 		packet, critical = attack.CriticalPacket, true
 	}
+	attack.Critical = critical
 	parts := cs.landPartyPacket(target, attack, packet)
 	if parts.Total() > 0 && (attack.IsMelee || attack.IsRanged) {
 		cs.game.playMonsterSound(soundMonsterHit, target)

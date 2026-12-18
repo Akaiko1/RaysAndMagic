@@ -249,20 +249,32 @@ func (m *Monster3D) IsInCombat() bool {
 		m.State == StateAlert || m.State == StatePursuing || m.State == StateAttacking
 }
 
+// WalksCalm reports a monster on the calm walk: the walk home after a fight
+// (returnsHome), or the idle/patrol cycle - in its idle or patrol state, not
+// engaged, under a behavior that keeps ordinary movement. Real time runs it per
+// tick, turn-based per action (StartCalmTurn).
+func (m *Monster3D) WalksCalm() bool {
+	return m != nil && m.IsAlive() && (m.returnsHome() || m.walksCalmAs(m.CurrentAIBehavior()))
+}
+
+func (m *Monster3D) walksCalmAs(behavior AIBehaviorMode) bool {
+	if m == nil || !m.IsAlive() || m.IsEngagingPlayer {
+		return false
+	}
+	switch behavior {
+	case AIBehaviorSeekParty, AIBehaviorPassive, AIBehaviorGuardian, AIBehaviorPacified, AIBehaviorEvasive:
+		return m.State == StateIdle || m.State == StatePatrolling
+	}
+	return false
+}
+
 // IsCalmForSocialBehavior reports whether this monster may participate in an
-// ambient social behavior such as ordinary banding or guarding a prop. Passive
-// monsters may still do so while calm; controlled, redirected, scripted,
-// fleeing, and already-hostile monsters may not.
+// ambient social behavior such as ordinary banding or guarding a prop: a calm
+// walker that is not charmed, quest-evasive or flagged to walk home after a
+// fight. Passive monsters may still do so while calm.
 func (m *Monster3D) IsCalmForSocialBehavior() bool {
-	if m == nil || !m.IsAlive() || m.IsEngagingPlayer || m.ReturningHome {
-		return false
-	}
-	switch m.CurrentAIBehavior() {
-	case AIBehaviorInert, AIBehaviorPacified, AIBehaviorBoundAlly,
-		AIBehaviorEvasive, AIBehaviorFightFoe, AIBehaviorRelentlessParty, AIBehaviorFleeing, AIBehaviorAmbient:
-		return false
-	}
-	return m.State == StateIdle || m.State == StatePatrolling
+	behavior := m.CurrentAIBehavior()
+	return behavior != AIBehaviorPacified && behavior != AIBehaviorEvasive && !m.ReturningHome && m.walksCalmAs(behavior)
 }
 
 // monsterIDGen mints monster IDs. Same rationale as items.InstanceID: 64
@@ -434,7 +446,8 @@ type Monster3D struct {
 	PoisonBy, BurnBy uint64
 	// dotWeight is the HP the DoT ticks took for each author since the
 	// game last took it (TakeDoTWeight); kept on judgment bosses only.
-	dotWeight map[uint64]int
+	dotWeight    map[uint64]int
+	damageEvents []DamageEvent
 	// Slow (Tarn Trident silt): real-time movement and attack cadence drop by
 	// SlowPct while active; turn-based play skips one turn in the configured
 	// cadence instead (SlowSkip). Same rated dual-clock contract as armor
@@ -483,7 +496,10 @@ type Monster3D struct {
 	LootGuardPatrolAlt   bool
 	LootGuardMoveTileX   int
 	LootGuardMoveTileY   int
-	LootGuardPatrolUntil int64
+	// LootGuardPause is the leader's wait at a reached post (walkClock); the
+	// game arms it on arrival, the guard's own update spends it.
+	LootGuardPause      status.DualClock
+	LootGuardPauseArmed bool
 	// These are runtime-only coordination fields between the serial guard
 	// planner and the parallel RT AI. A post is reusable only after every
 	// current guard had an A* route to it; a failed route asks the serial pass
@@ -845,9 +861,7 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 
 	// Apply damage
 	total := dealt.Total()
-	before := m.HitPoints
-	m.HitPoints = max(0, m.HitPoints-total)
-	dealt.HPLost = before - m.HitPoints
+	dealt.HPLost = m.loseHP(DamageEvent{Amount: total, Shares: dealt.Shares})
 	if total > 0 {
 		m.markBossHurt()
 	}
@@ -865,6 +879,44 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 	m.JoinPlayerFight()
 
 	return dealt
+}
+
+// DoT is the status key used for a damage tick.
+type DoT string
+
+const (
+	Poison DoT = "poison"
+	Burn   DoT = "burn"
+)
+
+// DamageEvent records a packet, an execution or a status tick.
+type DamageEvent struct {
+	Amount int
+	School DamageType // execution only
+	Status DoT
+	Shares []DamageShare
+}
+
+// The worker owns this monster until the serial pass, including lethal ticks.
+func (m *Monster3D) loseHP(hit DamageEvent) int {
+	before := m.HitPoints
+	m.HitPoints = max(0, before-hit.Amount)
+	if m.HitPoints < before {
+		m.damageEvents = append(m.damageEvents, hit)
+	}
+	return before - m.HitPoints
+}
+
+// Slay bypasses mitigation and provocation for an outright execution.
+func (m *Monster3D) Slay(school DamageType) {
+	m.loseHP(DamageEvent{Amount: m.HitPoints, School: school})
+}
+
+// TakeDamageEvents returns the actor's buffer until the next hit.
+func (m *Monster3D) TakeDamageEvents() []DamageEvent {
+	hits := m.damageEvents
+	m.damageEvents = hits[:0]
+	return hits
 }
 
 // ApplyPoison applies or refreshes a party-inflicted poison DoT (Venom-proc
@@ -887,16 +939,12 @@ func refreshDoT(remaining *int, author *uint64, frames int, by uint64) bool {
 	return status.Refresh(remaining, frames)
 }
 
-func (m *Monster3D) applyDoTTicks(key string, ticks int, by uint64) {
+func (m *Monster3D) applyDoTTicks(key DoT, ticks int, by uint64) {
 	if ticks <= 0 || m.HitPoints <= 0 || m.IsDamageInvulnerable() {
 		return
 	}
-	before := m.HitPoints
-	damage := config.DoTDamage(key, m.MaxHitPoints, m.IsBoss()) * ticks
-	m.HitPoints -= damage
-	if m.HitPoints < 0 {
-		m.HitPoints = 0
-	}
+	damage := config.DoTDamage(string(key), m.MaxHitPoints, m.IsBoss()) * ticks
+	lost := m.loseHP(DamageEvent{Amount: damage, Status: key})
 	if damage > 0 {
 		m.markBossHurt()
 	}
@@ -904,7 +952,7 @@ func (m *Monster3D) applyDoTTicks(key string, ticks int, by uint64) {
 		if m.dotWeight == nil {
 			m.dotWeight = map[uint64]int{}
 		}
-		m.dotWeight[by] += before - m.HitPoints
+		m.dotWeight[by] += lost
 	}
 }
 
@@ -925,7 +973,7 @@ func (m *Monster3D) markBossHurt() {
 	}
 }
 
-func (m *Monster3D) tickDoT(key string, remaining, timer *int, author *uint64, elapsedFrames int) {
+func (m *Monster3D) tickDoT(key DoT, remaining, timer *int, author *uint64, elapsedFrames int) {
 	ticks, _ := status.TickDoT(remaining, timer, elapsedFrames, m.tps())
 	m.applyDoTTicks(key, ticks, *author)
 	if *remaining <= 0 {
@@ -937,7 +985,7 @@ func (m *Monster3D) tickPoison(elapsedFrames int) {
 	if m.PoisonedFramesRemaining <= 0 {
 		return
 	}
-	m.tickDoT("poison", &m.PoisonedFramesRemaining, &m.poisonTickTimer, &m.PoisonBy, elapsedFrames)
+	m.tickDoT(Poison, &m.PoisonedFramesRemaining, &m.poisonTickTimer, &m.PoisonBy, elapsedFrames)
 }
 
 // TickPoison advances the poison timer by one REAL-TIME frame (RT mode),
@@ -1082,7 +1130,7 @@ func (m *Monster3D) tickBurn(elapsedFrames int) {
 	if m.BurnFramesRemaining <= 0 || elapsedFrames <= 0 {
 		return
 	}
-	m.tickDoT("burn", &m.BurnFramesRemaining, &m.burnTickTimer, &m.BurnBy, elapsedFrames)
+	m.tickDoT(Burn, &m.BurnFramesRemaining, &m.burnTickTimer, &m.BurnBy, elapsedFrames)
 	// A death on the burn's last tick still counts as burning (Wildfire).
 	m.Relics.BurnKilled = !m.IsAlive()
 }

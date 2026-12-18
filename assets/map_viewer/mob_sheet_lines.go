@@ -56,21 +56,28 @@ func appendTurnBasedAttackLines(out []infoLine, def monster.MonsterDefinition, c
 	return out
 }
 
-// tbMoveRate is the monster's TB steps per movement action for a speed.
-// Ambient monsters (any disposition) may idle below one step.
+// tbMoveRate is the monster's TB steps per approach action for a speed, at
+// full speed; tbPatrolRate is its calm walk's (patrol, guard round, walk home)
+// at the patrol pace. Ambient monsters and calm walks may idle below one step.
 func tbMoveRate(def monster.MonsterDefinition, speed float64) float64 {
-	return monster.TurnBasedStepRate(speed, config.Balance().AI.TurnStepSpeed, def.IsAmbient())
+	return monster.TurnBasedStepRateIn(speed, config.Balance().AI.TurnStepSpeed, monster.StatePursuing, def.Disposition)
+}
+
+func tbPatrolRate(def monster.MonsterDefinition, speed float64) float64 {
+	return monster.TurnBasedStepRateIn(speed, config.Balance().AI.TurnStepSpeed, monster.StatePatrolling, def.Disposition)
 }
 
 // tbStationaryText marks a monster that never moves.
 const tbStationaryText = "TB moves/round: 0 (stationary)"
 
-// appendTurnBasedMoveLines adds the TB step rate for the movement speed.
+// appendTurnBasedMoveLines adds the TB step rates for the movement speed:
+// the approach, then the calm walk.
 func appendTurnBasedMoveLines(out []infoLine, def monster.MonsterDefinition, speed float64) []infoLine {
 	if speed <= 0 {
 		return append(out, infoLine{text: tbStationaryText, col: mobStatDefault})
 	}
-	return appendTBRateLines(out, "", "moves", tbMoveRate(def, speed))
+	out = appendTBRateLines(out, "", "moves", tbMoveRate(def, speed))
+	return appendTBRateLines(out, "", "patrol moves", tbPatrolRate(def, speed))
 }
 
 // appendChampionTierLines lays a champion's arena tiers side by side, easiest

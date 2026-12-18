@@ -133,7 +133,7 @@ func (g *MMGame) startLoreVisual(d *config.TechniqueDefinition, cast loreCast) {
 		v = g.loreFrontVisual(d)
 	}
 	if cast.school != d.Damage.School {
-		v.tint = fxRGB(ElementColors[cast.school])
+		v.tint = fxRGB(spellFXColors[cast.school])
 	}
 	g.spellWorldVisuals = append(g.spellWorldVisuals, v)
 }

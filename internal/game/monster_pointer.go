@@ -16,6 +16,7 @@ type monsterPickHit struct {
 	flipped                        bool
 	monster                        *monster.Monster3D
 	left, top, size, depth, bottom float64
+	centerX                        float64 // before hit shake
 	p0x, p0y, dx, dy               float64
 	standee                        bool
 	// Drawn tile; scenery props there yield (sceneryPropUnderMonster).
@@ -88,7 +89,7 @@ func (r *Renderer) selectWorldHover() {
 }
 
 func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {
-	h := monsterPickHit{sprite: s.sprite, flipped: s.monsterFlip, monster: s.monster, left: left, top: top, size: s.sizeF, depth: s.depthPerp, bottom: s.bottomF, standee: standee}
+	h := monsterPickHit{sprite: s.sprite, flipped: s.monsterFlip, monster: s.monster, centerX: s.screenXF, left: left, top: top, size: s.sizeF, depth: s.depthPerp, bottom: s.bottomF, standee: standee}
 	h.tileX, h.tileY = s.monsterTile(float64(r.game.config.GetTileSize()))
 	if standee {
 		h.flipped = s.monster.StandeeMirror

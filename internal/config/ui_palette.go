@@ -30,12 +30,16 @@ func RarityRGBA(rarity string) color.RGBA {
 	}
 }
 
+// SchoolRGBA is a damage school's identity colour: icon frames, badge rims,
+// UI marks, damage numbers and log text (lifted by SchoolTextRGBA where too
+// dark), the monster Elemental Attack glyph and hazard fields. School-tinted
+// spell effects use game.spellFXColors.
 func SchoolRGBA(school string) color.RGBA {
 	s, err := damage.ParseType(school)
 	if err != nil {
 		return color.RGBA{255, 255, 255, 255}
 	}
-	if c, ok := schoolPalette[s]; ok {
+	if c, ok := schoolIdentityPalette[s]; ok {
 		return c
 	}
 	return color.RGBA{255, 255, 255, 255}
@@ -58,7 +62,8 @@ var schoolTextPalette = map[damage.Type]color.RGBA{
 	damage.Dark: {175, 100, 250, 255},
 }
 
-var schoolPalette = map[damage.Type]color.RGBA{
+// schoolIdentityPalette backs SchoolRGBA.
+var schoolIdentityPalette = map[damage.Type]color.RGBA{
 	damage.Physical: {200, 200, 200, 255},
 	damage.Fire:     {255, 110, 60, 255},
 	damage.Water:    {80, 150, 255, 255},

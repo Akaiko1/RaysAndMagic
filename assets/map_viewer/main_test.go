@@ -214,11 +214,12 @@ func TestMobInfo_ShowsEffectiveCadenceAndAuthoredAbilities(t *testing.T) {
 		}, []string{"TB attacks/round: 1.00", "Enraged TB attacks/round: 1.43", "First 5 rounds: 1 2 1 2 1 = 7 (avg 1.40)", "first guaranteed, then 18%"}, nil},
 		{"capped aggro rally", monster.MonsterDefinition{AttackCooldownMult: .5, RallyOnAggroTiles: 15, RallyMaxTargets: 4}, []string{"TB attacks/round: 2.00", "Aggro rally: up to 4 mobs within 15 tiles"}, nil},
 		{"uncapped aggro rally", monster.MonsterDefinition{RallyOnAggroTiles: 15}, []string{"Aggro rally: every mob within 15 tiles"}, []string{"up to"}},
-		// Movement uses the same rule: speed / turn_step_speed (2.0), one tile minimum.
-		{"step speed walks one tile", monster.MonsterDefinition{Speed: 2}, []string{"TB moves/round: 1.00"}, nil},
-		{"fast walker banks an extra tile", monster.MonsterDefinition{Speed: 2.4}, []string{"TB moves/round: 1.20", "First 5 rounds: 1 1 2 1 1 = 6 (avg 1.20)"}, nil},
-		{"stationary", monster.MonsterDefinition{Speed: 0}, []string{"TB moves/round: 0 (stationary)"}, []string{"TB moves/round: 1"}},
-		{"ambient stroller may idle", monster.MonsterDefinition{Speed: 0.7, Disposition: monster.DispositionCaravan}, []string{"TB moves/round: 0.35", "First 5 rounds: 0 1 0 0 1 = 2 (avg 0.40)"}, nil},
+		// Movement uses the same rule: speed / turn_step_speed (2.0), one tile
+		// minimum; the calm walk goes at the patrol pace (x0.5) with no minimum.
+		{"step speed walks one tile", monster.MonsterDefinition{Speed: 2}, []string{"TB moves/round: 1.00", "TB patrol moves/round: 0.50"}, nil},
+		{"fast walker banks an extra tile", monster.MonsterDefinition{Speed: 2.4}, []string{"TB moves/round: 1.20", "First 5 rounds: 1 1 2 1 1 = 6 (avg 1.20)", "TB patrol moves/round: 0.60", "First 5 rounds: 1 0 1 0 1 = 3 (avg 0.60)"}, nil},
+		{"stationary", monster.MonsterDefinition{Speed: 0}, []string{"TB moves/round: 0 (stationary)"}, []string{"TB moves/round: 1", "patrol moves"}},
+		{"ambient stroller may idle", monster.MonsterDefinition{Speed: 0.7, Disposition: monster.DispositionCaravan}, []string{"TB moves/round: 0.35", "First 5 rounds: 0 1 0 0 1 = 2 (avg 0.40)", "TB patrol moves/round: 0.35"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.def.Name = "Fixture"

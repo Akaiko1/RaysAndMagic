@@ -250,11 +250,16 @@ func zoneStampedAny(view []*PersistentDamageZone, monsterID string) bool {
 
 // dropStaleZoneStamps forgets monsters a FIELD no longer covers: a stamp means
 // "paid AND still inside that field". Per field, not per cell - standing on one
-// tile of a wall keeps the whole wall paid.
-func (cs *CombatSystem) dropStaleZoneStamps(cells []*PersistentDamageZone) {
+// tile of a wall keeps the whole wall paid. only limits the check to those
+// monsters' stamps (a walker's crossed tile); nil checks every stamp.
+func (cs *CombatSystem) dropStaleZoneStamps(cells []*PersistentDamageZone, only []*monsterPkg.Monster3D) {
 	tile := float64(cs.game.config.GetTileSize())
+	roster := only
+	if roster == nil {
+		roster = cs.game.world.Monsters
+	}
 	pos := map[string][2]float64{}
-	for _, m := range cs.game.world.Monsters {
+	for _, m := range roster {
 		if m != nil && m.IsAlive() {
 			pos[m.ID] = [2]float64{m.X, m.Y}
 		}
@@ -272,7 +277,11 @@ func (cs *CombatSystem) dropStaleZoneStamps(cells []*PersistentDamageZone) {
 		}
 		for id := range stamped {
 			covered := false
-			if p, ok := pos[id]; ok {
+			p, ok := pos[id]
+			if !ok && only != nil {
+				continue // not one of the given monsters
+			}
+			if ok {
 				for _, z := range field {
 					if cs.zoneDamageBand(z, p[0], p[1], tile) > 0 {
 						covered = true
@@ -303,9 +312,10 @@ func (z *PersistentDamageZone) coversMonster(mx, my, tile float64) bool {
 	return dx*dx+dy*dy <= z.Radius*z.Radius // squared: runs cells x monsters every frame
 }
 
-// zoneCoveredMonsters maps each monster to every supplied cell covering it. The
-// caller bills the monster once, then stamps every logical field it occupies.
-func (cs *CombatSystem) zoneCoveredMonsters(cells []*PersistentDamageZone) map[*monsterPkg.Monster3D][]*PersistentDamageZone {
+// zoneCoveredMonsters maps each of monsters to every supplied cell covering it.
+// The caller bills the monster once, then stamps every logical field it
+// occupies.
+func (cs *CombatSystem) zoneCoveredMonsters(cells []*PersistentDamageZone, monsters []*monsterPkg.Monster3D) map[*monsterPkg.Monster3D][]*PersistentDamageZone {
 	covered := map[*monsterPkg.Monster3D][]*PersistentDamageZone{}
 	tile := float64(cs.game.config.GetTileSize())
 	for _, z := range cells {
@@ -317,7 +327,7 @@ func (cs *CombatSystem) zoneCoveredMonsters(cells []*PersistentDamageZone) map[*
 		if z.MapKey != "" && !mapKeyOnCurrentWorld(z.MapKey) {
 			continue
 		}
-		for _, m := range cs.game.world.Monsters {
+		for _, m := range monsters {
 			// An invulnerable boss (sealed or idol-warded) is unscathed by the zone.
 			if m == nil || !m.IsAlive() || !partyAreaHurts(m) {
 				continue
@@ -412,10 +422,11 @@ func (cs *CombatSystem) syncZoneStamps(firing []firingZoneCell) {
 // zone always costs at least one tick's damage. Stale stamps are dropped first,
 // so walking out of one cast and into another pays a fresh entry hit.
 func (cs *CombatSystem) applyZoneEntrySpell(spellID string) {
-	cs.applyZoneEntrySpellTo(spellID, cs.game.world.Monsters)
+	cs.applyZoneEntrySpellTo(spellID, nil)
 }
 
-// applyZoneEntrySpellTo is applyZoneEntrySpell for the given monsters only.
+// applyZoneEntrySpellTo is applyZoneEntrySpell for the given monsters only
+// (nil: every monster), their stamps and coverage alone.
 func (cs *CombatSystem) applyZoneEntrySpellTo(spellID string, monsters []*monsterPkg.Monster3D) {
 	cs.game.ensurePersistentDamageZoneFieldIDs()
 	var cells []*PersistentDamageZone
@@ -424,7 +435,10 @@ func (cs *CombatSystem) applyZoneEntrySpellTo(spellID string, monsters []*monste
 			cells = append(cells, z)
 		}
 	}
-	cs.dropStaleZoneStamps(cells)
+	cs.dropStaleZoneStamps(cells, monsters)
+	if monsters == nil {
+		monsters = cs.game.world.Monsters
+	}
 	cs.damageZoneMonstersIn(spellID, cells, cells, monsters)
 }
 
@@ -462,7 +476,7 @@ func (cs *CombatSystem) damageZoneMonstersIn(spellID string, coverage, view []*P
 	}
 	// Element = the spell's authored school, so resistance matches the flames.
 	damageTypeStr := spellDamageTypeStr(spellID)
-	covered := cs.zoneCoveredMonsters(coverage)
+	covered := cs.zoneCoveredMonsters(coverage, monsters)
 	for _, m := range monsters {
 		covering := covered[m]
 		if len(covering) == 0 {
@@ -514,13 +528,13 @@ func (gl *GameLoop) applyZoneEntryDamageAll() {
 	}
 }
 
-// applyZoneEntryDamageFor is applyZoneEntryDamageAll for one monster.
-func (gl *GameLoop) applyZoneEntryDamageFor(m *monsterPkg.Monster3D) {
-	if m == nil {
+// applyZoneEntryDamageFor is applyZoneEntryDamageAll for the given monsters.
+func (gl *GameLoop) applyZoneEntryDamageFor(monsters ...*monsterPkg.Monster3D) {
+	if len(monsters) == 0 {
 		return
 	}
 	for _, spellID := range gl.game.liveZoneSpellIDs() {
-		gl.game.combat.applyZoneEntrySpellTo(spellID, []*monsterPkg.Monster3D{m})
+		gl.game.combat.applyZoneEntrySpellTo(spellID, monsters)
 	}
 }
 

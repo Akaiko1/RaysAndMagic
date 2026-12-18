@@ -95,7 +95,11 @@ Movement follows the same rule: turn-based steps per action are
 `speed / ai.turn_step_speed` (2.0, `assets/balance.yaml`), fractional and accumulating, one
 to four tiles. Speed 2.0 and below walks one tile a round, so only faster
 monsters close distance faster in turn-based combat; pick a value that shows
-its extra step within five rounds (2.4 or more).
+its extra step within five rounds (2.4 or more). Out of combat a monster keeps
+its real-time pace: patrols, wandering and the walk home go at
+`ai.normal_speed_multiplier` (0.5) with no one-tile floor (speed 1.5 patrols
+0.375 tiles a turn); a hostile's flight goes at `ai.flee_speed_multiplier`,
+a wild animal's escape at full speed.
 
 `abilities.enrage.at_hp` and `abilities.teleport.at_hp` are absolute HP values. When you change
 `max_hit_points`, scale them by the same factor so they trigger at the same

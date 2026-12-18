@@ -2,6 +2,8 @@ package game
 
 import (
 	"fmt"
+	"image/color"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,6 +15,17 @@ import (
 	"ugataima/internal/spells"
 )
 
+func checkDamageNumber(t *testing.T, g *MMGame, index int, target *monsterPkg.Monster3D, amount int, tint color.Color, critical bool) {
+	t.Helper()
+	if index >= len(g.damageNumbers) {
+		t.Fatalf("missing number %d for %s: %+v", index, target.Name, g.damageNumbers)
+	}
+	n := g.damageNumbers[index]
+	if n.target != target || n.text != strconv.Itoa(amount) || !sameColor(n.tint, tint) || n.critical != critical {
+		t.Fatalf("number %d = %+v, want %s %d %v critical=%v", index, n, target.Name, amount, tint, critical)
+	}
+}
+
 func TestMonsterVsMonsterUsesTargetArmorAndDodge(t *testing.T) {
 	t.Run("melee armor", func(t *testing.T) {
 		cs := newTestCombatSystemWithConfig(t)
@@ -23,7 +36,8 @@ func TestMonsterVsMonsterUsesTargetArmorAndDodge(t *testing.T) {
 		target.PerfectDodge = 0
 
 		cs.monsterStrikeMonster(source, target)
-		want := cs.applyMonsterArmor(100, monsterPkg.DamagePhysical.String(), target.EffectiveArmorClass(), false, false)
+		// Shipped curve (mitigation_k 45): AC 100 stops 100*100/145 = 68%.
+		want := 32
 		if got := 1000 - target.HitPoints; got != want {
 			t.Fatalf("melee dealt %d through target armor, want %d", got, want)
 		}
@@ -58,7 +72,9 @@ func TestMonsterVsMonsterUsesTargetArmorAndDodge(t *testing.T) {
 		}
 
 		cs.resolveMonsterProjectileVsMonster(bolt, target, bolt.ID)
-		want := cs.applyMonsterArmor(100, monsterPkg.DamageFire.String(), target.EffectiveArmorClass(), true, false)
+		// Elemental share of the shipped curve: 68% * 33/75 = 29%; fire is
+		// never pierced.
+		want := 71
 		if got := 1000 - target.HitPoints; got != want {
 			t.Fatalf("ranged fire dealt %d through target armor, want %d", got, want)
 		}
@@ -82,12 +98,12 @@ func TestMonsterDamagePacketMitigationOrder(t *testing.T) {
 		PostArmorNormal: func(damage int) int { return damage * 2 },
 	})
 
-	afterArmor := cs.applyMonsterArmor(100, monsterPkg.DamagePhysical.String(), target.ArmorClass, false, false)
-	wantNormal := afterArmor*2*50/100 - target.SoakDamage
-	wantTrue := 20 * 50 / 100
-	if wantNormal < 0 {
-		wantNormal = 0
-	}
+	// AC 100 lets 32 of 100 through (shipped curve, 68%), the modifier
+	// doubles it to 64, resistance halves it to 32, soak takes 5; the true
+	// part skips armor and soak but meets resistance.
+	wantNormal, wantTrue := 27, 10
+	checkDamageNumber(t, cs.game, 0, target, wantNormal, logPhysical, false)
+	checkDamageNumber(t, cs.game, 1, target, wantTrue, logTrue, false)
 	if got.Normal != wantNormal || got.True != wantTrue {
 		t.Fatalf(
 			"damage packet = %+v, want normal=%d true=%d from armor -> modifier -> resistance -> normal-only soak",
@@ -116,7 +132,12 @@ func TestPartyConversionKeepsModifiersAndOneSoakInAoe(t *testing.T) {
 	cs.ApplyDamageToMonster(center, 100, testWeapon("Idol-Breaker, the Warlord's Maul"), false)
 	// 80 physical + 20 dark; +20% applies to both => 96 + 24. One hit pays
 	// Stone Skin once: 120 - 10 = 110 for primary and splash alike.
-	for _, target := range []*monsterPkg.Monster3D{center, near} {
+	if len(g.damageNumbers) != 4 {
+		t.Fatalf("want two schools per victim: %+v", g.damageNumbers)
+	}
+	for i, target := range []*monsterPkg.Monster3D{center, near} {
+		checkDamageNumber(t, g, i*2, target, 86, logPhysical, false)
+		checkDamageNumber(t, g, i*2+1, target, 24, SchoolTextColor("dark"), false)
 		if got := 1000 - target.HitPoints; got != 110 {
 			t.Fatalf("%s took %d, want 110 from one converted/modded hit", target.Name, got)
 		}

@@ -139,21 +139,25 @@ func logMonsterSide(m *monsterPkg.Monster3D) color.RGBA {
 	return logEnemy
 }
 
-// logDamage is a damage figure in the color of its school.
-// logDamage is a damage number in its school's tint; no school is true damage.
-func logDamage(n int, school string) logPart {
+// Damage text shares one tint in the log and over the victim.
+func logDamageColor(school string) color.Color {
 	if school == "" {
-		return logTrueDamage(n)
+		return logTrue
 	}
-	return logStyled{strconv.Itoa(n), logSchoolColor(school)}
+	return logSchoolColor(school)
+}
+
+func logDamage(n int, school string) logPart {
+	return logStyled{strconv.Itoa(n), logDamageColor(school)}
 }
 
 // logDamageSchool names a hit's school in its tint; no school is true damage.
 func logDamageSchool(school string) logPart {
+	name := school
 	if school == "" {
-		return logStyled{"true", logTrue}
+		name = "true"
 	}
-	return logSchoolWord(school, school)
+	return logStyled{name, logDamageColor(school)}
 }
 
 // logSchoolColor is a school's tint in the log: the tooltip palette, with
@@ -169,8 +173,15 @@ func logSchoolColor(school string) color.Color {
 // school's or true damage's tint.
 func logHPPaid(n int) logPart { return logStyled{strconv.Itoa(n), logPhysical} }
 
-// logTrueDamage is true damage, which no school or armor touches.
-func logTrueDamage(n int) logPart { return logStyled{strconv.Itoa(n), logTrue} }
+func logDoTColor(status monsterPkg.DoT) color.Color {
+	switch status {
+	case monsterPoison:
+		return logPoison
+	case monsterBurn:
+		return logSchoolColor(monsterPkg.DamageFire.String())
+	}
+	panic("unknown damage status: " + string(status))
+}
 
 // logHealed is HP restored.
 func logHealed(n int) logPart { return logStyled{strconv.Itoa(n), keywordColors["heal"]} }

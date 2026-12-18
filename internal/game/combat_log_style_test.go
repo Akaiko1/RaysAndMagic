@@ -35,7 +35,6 @@ func TestCombatLogPiecesColorWhoAndWhat(t *testing.T) {
 		"wildlife":          {logMonsterName(wild), []coloredTextSegment{{"Rabbit", logNeutral}}},
 		"charmed":           {logMonsterName(charmed), []coloredTextSegment{{"Kappa", logNeutral}}},
 		"enemy's breath":    {logMonsterAs(foe, "Ocelot's Breath"), []coloredTextSegment{{"Ocelot's Breath", logEnemy}}},
-		"true damage":       {logTrueDamage(12), []coloredTextSegment{{"12", logTrue}}},
 		"no school is true": {logDamage(7, ""), []coloredTextSegment{{"7", logTrue}}},
 		"named school":      {logDamageSchool("air"), []coloredTextSegment{{"air", SchoolTextColor("air")}}},
 		"no school named":   {logDamageSchool(""), []coloredTextSegment{{"true", logTrue}}},

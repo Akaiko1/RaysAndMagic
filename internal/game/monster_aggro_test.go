@@ -78,8 +78,20 @@ func TestPursuitLimitsAcrossCombatModes(t *testing.T) {
 				if m.WasAttacked != tc.hit || m.HitPoints != hp {
 					t.Fatal("disengagement changed memory or HP")
 				}
-				if !tc.want && !tc.stunned && m.X <= startX {
-					t.Fatal("disengaged monster did not walk toward home")
+				if !tc.want && !tc.stunned {
+					if turn {
+						// A goblin walks home at 1.5 x 0.5 / 2.0 = 0.375 tiles a
+						// TB turn: turn 1 banks it, turn 2 lands one tile.
+						if m.X != startX {
+							t.Fatal("disengaged monster stepped on a turn that banks its walk")
+						}
+						step(true)
+						if m.X != startX+ts {
+							t.Fatalf("disengaged monster walked %.1f px home on turn 2, want one tile", m.X-startX)
+						}
+					} else if m.X <= startX {
+						t.Fatal("disengaged monster did not walk toward home")
+					}
 				}
 				step(!turn)
 				if m.IsEngagingPlayer != tc.want {

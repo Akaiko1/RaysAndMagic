@@ -430,7 +430,7 @@ func TestCaravanArrivalMatchesMovement(t *testing.T) {
 			if tc.move {
 				for tick := 0; tick < 30 && g.ecology.Checkpoint == 1; tick++ {
 					g.prepareAmbientTarget(m)
-					m.UpdateAmbient(g.collisionSystem, m.AITargetX, m.AITargetY, false, nil)
+					m.UpdateAmbient(g.collisionSystem, m.AITargetX, m.AITargetY, false, true, nil)
 					g.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
 					g.updateEcology()
 				}
@@ -726,7 +726,7 @@ func TestCaravanWaitsAtBlockedMapEntrance(t *testing.T) {
 			for i := 0; i < 20; i++ {
 				g.updateEcology()
 				g.refreshMonsterAIState()
-				m.UpdateAmbient(g.collisionSystem, m.AITargetX, m.AITargetY, turn, nil)
+				m.UpdateAmbient(g.collisionSystem, m.AITargetX, m.AITargetY, turn, true, nil)
 			}
 			w, _ := g.ecologyActor()
 			if w != start || m.X != x || m.Y != y {

@@ -207,12 +207,20 @@ func (a monsterVisualAnchor) centerOffset(g *MMGame, depth, screenX float64) flo
 	}
 	size := max(float64(g.config.Graphics.Monster.MinSpriteSize), g.viewFocal()*g.config.GetTileSize()*a.sizeTiles/depth)
 	ground := g.renderHelper.calculateFloorScreenYF(depth)
+	bottom, size := a.frame(g, depth, ground, size, screenX, 0)
+	return a.centerY(bottom, size) - g.viewHorizon()
+}
+
+func (a monsterVisualAnchor) centerY(bottom, size float64) float64 {
+	return bottom - a.centerAboveBottom(size)
+}
+
+func (a monsterVisualAnchor) centerAboveBottom(size float64) float64 {
 	body := a.bodyCenter
 	if body <= 0 {
 		body = .5
 	}
-	bottom, size := a.frame(g, depth, ground, size, screenX, 0)
-	return bottom - size*(1-body) - g.viewHorizon()
+	return size * (1 - body)
 }
 
 // eyeHeightTiles is the camera's height above the floor; the floor projects
@@ -230,15 +238,12 @@ func (a monsterVisualAnchor) bodyHeight(tile float64) float64 {
 		bottom = max(eye-size/2, eye/2)
 	}
 	bottom += max(0, a.heightTiles) * tile
-	body := a.bodyCenter
-	if body <= 0 {
-		body = .5
-	}
-	return bottom + size*(1-body)
+	return bottom + a.centerAboveBottom(size)
 }
 
 // lobHeight is a thrown shot's height above the floor at flight fraction t:
-// it leaves the hand at start, crests apex above that line and lands on the floor.
+// it leaves the hand at start, crests apex above that line and lands on the
+// floor. A damage number's toss rides the same parabola (drawDamageNumbers).
 func lobHeight(t, start, apex float64) float64 {
 	return start*(1-t) + 4*apex*t*(1-t)
 }

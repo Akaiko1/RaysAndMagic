@@ -708,6 +708,11 @@ func TestPausedOverlayFreezesTheWorldPicture(t *testing.T) {
 		}
 	}
 
+	target := mkTestMonster("Victim", 100)
+	g.combat.applyTrapDamage(target, nil, 7, "fire", "Test Trap")
+	checkDamageNumber(t, g, 0, target, 7, SchoolTextColor("fire"), false)
+	number := g.damageNumbers[0]
+
 	// A boss dies, the victory summary comes up with the shake still running.
 	g.screenShake = 3
 	g.gameVictory = true
@@ -717,6 +722,9 @@ func TestPausedOverlayFreezesTheWorldPicture(t *testing.T) {
 
 	if g.frameCount != worldBefore {
 		t.Errorf("the world clock advanced %d frames behind the victory screen", g.frameCount-worldBefore)
+	}
+	if len(g.damageNumbers) == 0 || g.damageNumberAge(number) != 0 {
+		t.Fatal("damage number aged behind the victory screen")
 	}
 	if g.screenShake != shakeBefore {
 		t.Errorf("the shake decayed from %.2f to %.2f while the world was stopped", shakeBefore, g.screenShake)
@@ -737,6 +745,9 @@ func TestPausedOverlayFreezesTheWorldPicture(t *testing.T) {
 	runFrames(20)
 	if g.frameCount == worldBefore {
 		t.Fatal("the world clock did not move with no overlay either - the test proves nothing")
+	}
+	if g.damageNumberAge(number) <= 0 {
+		t.Fatal("damage number stayed frozen after the victory screen closed")
 	}
 	if g.screenShake >= shakeBefore {
 		t.Fatalf("the shake did not decay with the world running (%.2f)", g.screenShake)

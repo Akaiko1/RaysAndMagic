@@ -8,6 +8,7 @@ import "slices"
 // new map and can hit monsters there.
 func (g *MMGame) clearTransientCombatState() {
 	g.resetOverwatch()
+	g.damageNumbers = nil
 	g.monsterCorpses = nil
 	clear(g.monsterGlides)
 	for i := range g.groundContainers {

@@ -123,7 +123,7 @@ func clearLootGuard(m *monster.Monster3D) {
 	m.LootGuardSide = 0
 	m.LootGuardPatrolAlt = false
 	m.LootGuardMoveTileX, m.LootGuardMoveTileY = 0, 0
-	m.LootGuardPatrolUntil = 0
+	m.DisarmLootGuardPause()
 	m.LootGuardPostAssigned = false
 	m.LootGuardPostMemberCount = 0
 	m.LootGuardPathBlocked = false
@@ -377,17 +377,6 @@ func stableLootGuardLeader(members []*monster.Monster3D) *monster.Monster3D {
 	return leader
 }
 
-func (gl *GameLoop) lootGuardPatrolPauseFrames() int64 {
-	if gl == nil || gl.game == nil || gl.game.config == nil {
-		return 1
-	}
-	frames := gl.game.config.GetTPS()
-	if frames < 1 {
-		frames = 1
-	}
-	return int64(frames)
-}
-
 func (gl *GameLoop) nextLootGuardBandID() int {
 	maxID := 0
 	if gl == nil || gl.game == nil || gl.game.world == nil {
@@ -452,7 +441,7 @@ func advanceLootGuardPatrolRoute(m *monster.Monster3D) {
 	}
 	next := lootGuardPatrolRouteIndex(m.LootGuardSide, m.LootGuardPatrolAlt) + 1
 	m.LootGuardSide, m.LootGuardPatrolAlt = lootGuardPatrolRouteState(next)
-	m.LootGuardPatrolUntil = 0
+	m.DisarmLootGuardPause()
 	m.LootGuardPostAssigned = false
 	m.LootGuardPostMemberCount = 0
 	m.LootGuardPathBlocked = false
@@ -501,7 +490,7 @@ func (gl *GameLoop) syncLootGuardBand(target lootGuardTarget, members []*monster
 		}
 		leader.LootGuardSide, leader.LootGuardPatrolAlt = side, alt
 		moveX, moveY = tileX, tileY
-		leader.LootGuardPatrolUntil = 0
+		leader.DisarmLootGuardPause()
 		leader.LootGuardPostAssigned = true
 		leader.LootGuardPostMemberCount = len(members)
 		leader.LootGuardPathBlocked = false
@@ -529,13 +518,17 @@ func (gl *GameLoop) syncLootGuardBand(target lootGuardTarget, members []*monster
 		return
 	}
 	stacked := lootGuardBandIsStacked(members)
-	patrolling := len(members) == 1 || stacked
+	// A pair patrols on once all of it stands on the post: stacked, or side by
+	// side where a member cannot stand on its leader's spot (bandCarries).
+	patrolling := len(members) == 1 || stacked || gl.lootGuardMembersAtTile(members, moveX, moveY)
 	ts := float64(gl.game.config.GetTileSize())
 	atPost := TileIndex(leader.X, ts) == moveX && TileIndex(leader.Y, ts) == moveY
-	if patrolling && atPost && !gl.game.turnBasedMode {
-		if leader.LootGuardPatrolUntil == 0 {
-			leader.LootGuardPatrolUntil = gl.game.frameCount + gl.lootGuardPatrolPauseFrames()
-		} else if advancePatrol && gl.game.frameCount >= leader.LootGuardPatrolUntil {
+	// Arrival arms the wait at the post; the leader's own update spends it in
+	// either mode (walking time), and only the prepared frame moves on.
+	if patrolling && atPost {
+		if !leader.LootGuardPauseArmed {
+			leader.ArmLootGuardPause()
+		} else if advancePatrol && leader.LootGuardPauseOver() {
 			advanceLootGuardPatrolRoute(leader)
 			if !selectPost() {
 				gl.dissolveLootGuardBand(members)
@@ -550,7 +543,7 @@ func (gl *GameLoop) syncLootGuardBand(target lootGuardTarget, members []*monster
 		m.LootGuardSide = leader.LootGuardSide
 		m.LootGuardPatrolAlt = leader.LootGuardPatrolAlt
 		m.LootGuardMoveTileX, m.LootGuardMoveTileY = moveX, moveY
-		m.LootGuardPatrolUntil = leader.LootGuardPatrolUntil
+		m.LootGuardPause, m.LootGuardPauseArmed = leader.LootGuardPause, leader.LootGuardPauseArmed
 		m.LootGuardPostAssigned = leader.LootGuardPostAssigned
 		m.LootGuardPostMemberCount = leader.LootGuardPostMemberCount
 		m.LootGuardPathBlocked = false
@@ -581,7 +574,7 @@ func (gl *GameLoop) assignLootGuard(m *monster.Monster3D, target lootGuardTarget
 	m.LootGuardTargetTileX, m.LootGuardTargetTileY = target.id.tileX, target.id.tileY
 	m.LootGuardSide = lootGuardSideSeed(m.ID, target.id)
 	m.LootGuardPatrolAlt = false
-	m.LootGuardPatrolUntil = 0
+	m.DisarmLootGuardPause()
 	m.LootGuardPostAssigned = false
 	m.LootGuardPostMemberCount = 0
 	m.LootGuardPathBlocked = false

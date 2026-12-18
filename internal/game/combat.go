@@ -1563,6 +1563,8 @@ func (cs *CombatSystem) applyDamageThroughDodge(monster *monsterPkg.Monster3D, a
 	if len(through.Components) == 0 {
 		return false
 	}
+	// The dodge line names no crit, so neither does the damage number.
+	attack.Critical = false
 	dealt := cs.landPartyPacket(monster, attack, through)
 	actual := dealt.Total()
 	if actual > 0 {
@@ -1744,7 +1746,7 @@ func (cs *CombatSystem) disintegratePartyTarget(monster *monsterPkg.Monster3D, w
 	landed := attack
 	landed.PrimaryHit = true
 	struck := cs.landStrike(monster, landed)
-	cs.slayOutright(monster)
+	cs.slayOutright(monster, attack.Packet.primarySchool())
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.disintegrates", logSlot, logSlot), who, logMonsterName(monster))
 	cs.finishWeaponKill(monster, weaponDef, attacker)
 	cs.answerHeroContact(monster, landed, struck)
@@ -2733,12 +2735,9 @@ func (t monsterHitTarget) ignite(frames int) {
 	t.cs.afflictMonster(t.target, nil, monsterBurn, frames, monsterStatusTone(t.target), !t.announce())
 }
 
-// monsterDoT is a damage-over-time status a monster can carry.
-type monsterDoT uint8
-
 const (
-	monsterPoison monsterDoT = iota
-	monsterBurn
+	monsterPoison = monsterPkg.Poison
+	monsterBurn   = monsterPkg.Burn
 )
 
 // afflictMonster lands a DoT on m from any source - a hit's rider, a weapon,
@@ -2746,7 +2745,7 @@ const (
 // refresh is silent, as is an immune target. by is the hero whose damage it
 // is (nil: an ally or a monster); its ticks weigh on a judgment
 // boss's scale for that hero. quiet keeps a wildlife hunt out of the log.
-func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, by *character.MMCharacter, dot monsterDoT, frames int, tone logTone, quiet bool) {
+func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, by *character.MMCharacter, dot monsterPkg.DoT, frames int, tone logTone, quiet bool) {
 	if m == nil || frames <= 0 {
 		return
 	}
@@ -2758,13 +2757,13 @@ func (cs *CombatSystem) afflictMonster(m *monsterPkg.Monster3D, by *character.MM
 	case monsterPoison:
 		started := m.PoisonedFramesRemaining <= 0
 		if m.ApplyPoison(frames, author) && started && !quiet {
-			cs.game.logCombatLine(tone, uitext.Text("combat.status.poisoned", logSlot, logSlot), logMonsterName(m), logColored(uitext.Text("combat.status.poisoned_word"), logPoison))
+			cs.game.logCombatLine(tone, uitext.Text("combat.status.poisoned", logSlot, logSlot), logMonsterName(m), logColored(uitext.Text("combat.status.poisoned_word"), logDoTColor(dot)))
 		}
 	case monsterBurn:
 		started := m.BurnFramesRemaining <= 0
 		m.ApplyBurn(frames, author)
 		if started && !quiet {
-			cs.game.logCombatLine(tone, uitext.Text("combat.status.ignited", logSlot, logSlot), logMonsterName(m), logSchoolWord(monsterPkg.DamageFire.String(), uitext.Text("combat.status.fire_word")))
+			cs.game.logCombatLine(tone, uitext.Text("combat.status.ignited", logSlot, logSlot), logMonsterName(m), logColored(uitext.Text("combat.status.fire_word"), logDoTColor(dot)))
 		}
 	}
 }
@@ -3789,7 +3788,7 @@ func (cs *CombatSystem) tryWeaponExecute(monster *monsterPkg.Monster3D, weaponDe
 	if mathutil.PercentCmp(monster.HitPoints, monster.MaxHitPoints, weaponDef.ExecuteBelowPct) > 0 {
 		return false
 	}
-	cs.slayOutright(monster)
+	cs.slayOutright(monster, weaponDamageTypeStr(weaponDef))
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.maw", logSlot, logSlot), logHeroText(attackerName), logMonsterName(monster))
 	cs.finishWeaponKill(monster, weaponDef, attacker)
 	return true
@@ -4165,14 +4164,14 @@ func (cs *CombatSystem) refreshMonsterAITarget(m *monsterPkg.Monster3D) {
 
 // monsterAITargetPoint is the world point a monster should pursue/engage, used by
 // both the real-time and turn-based movement. It redirects controlled monsters off
-// the party: a pacified charm stands still (targets itself), while a bound ally
+// the party: a pacified charm targets itself and keeps its calm walk, while a bound ally
 // seeks its enemy or follows the party when idle. A normal mob chases its undead
 // foe if it has one, else the party. Reads the per-frame cached AIFoe (set in
 // refreshMonsterAIState) - never recomputes the foe.
 func (cs *CombatSystem) monsterAITargetPoint(m *monsterPkg.Monster3D) (float64, float64) {
 	switch m.CurrentAIBehavior() {
 	case monsterPkg.AIBehaviorInert, monsterPkg.AIBehaviorGuardian, monsterPkg.AIBehaviorPacified, monsterPkg.AIBehaviorEvasive:
-		return m.X, m.Y // pacified: never chase the party - hold position
+		return m.X, m.Y // no chase target: these keep their calm walk
 	}
 	if m.AIFoe != nil {
 		return m.AIFoe.X, m.AIFoe.Y
@@ -4242,13 +4241,17 @@ func (cs *CombatSystem) landMonsterOnMonster(attacker, target *monsterPkg.Monste
 		return monsterHitMissed // already slain this frame - no double damage/reward
 	}
 	cs.game.notifyCaravanAttack(target)
+	hit.opts.Critical = hit.critical
 	source := logMonsterName(attacker)
 	if hit.source != "" {
 		source = logMonsterAs(attacker, hit.source)
 	}
 	if hit.canDodge && cs.monsterPerfectDodges(target) {
 		through := hit.packet.throughDodge(hit.grazesDodge)
-		dealt := cs.applyMonsterDamagePacket(target, through, hit.opts)
+		// The dodge line names no crit, so neither does the damage number.
+		opts := hit.opts
+		opts.Critical = false
+		dealt := cs.applyMonsterDamagePacket(target, through, opts)
 		actual := dealt.Total()
 		if actual <= 0 {
 			cs.game.addActorCombatMessage(attacker, target, styledFormat(uitext.Text("combat.monster.dodges", logSlot, logSlot, logSlot)), logMonsterName(target), source, hit.evades)
@@ -4265,7 +4268,7 @@ func (cs *CombatSystem) landMonsterOnMonster(attacker, target *monsterPkg.Monste
 	packet, seared := hit.packet, false
 	switch rollMonsterDisintegrate(target, hit.disintegrate) {
 	case instakillKill:
-		target.HitPoints = 0
+		cs.executeMonster(target, hit.packet.primarySchool())
 		target.HitTintFrames = cs.game.monsterHitFlashFrames()
 		cs.game.addActorCombatMessage(attacker, target, styledFormat(uitext.Text("combat.monster.disintegrates", logSlot, logSlot, logSlot)), source, hit.evades, logMonsterName(target))
 		cs.finishActorKill(attacker, target)

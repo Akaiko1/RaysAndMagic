@@ -49,12 +49,14 @@ func ItemRarityColor(it items.Item) color.Color { return rarityColor(itemRarity(
 // so a viewer displaying saved items shows current balance.
 func RefreshItemFromConfig(item *items.Item) { normalizeItemFromConfig(item) }
 
-// SchoolColor is the damage-school tint for marks, frames and effects.
+// SchoolColor is a damage school's identity colour (config.SchoolRGBA) for UI
+// marks and frames.
 func SchoolColor(school string) color.Color {
 	return config.SchoolRGBA(school)
 }
 
-// schoolRGB is the school color as the renderer's RGB triple.
+// schoolRGB is the identity colour as the renderer's RGB triple, for the
+// monster Elemental Attack glyph and hazard fields.
 func schoolRGB(school string) [3]int {
 	c := config.SchoolRGBA(school)
 	return [3]int{int(c.R), int(c.G), int(c.B)}

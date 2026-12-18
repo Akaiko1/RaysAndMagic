@@ -98,7 +98,7 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logMonsterName(m), logSchoolWord(a.DamageSchool, def.Name))
 				cs.advancedSpellDamage(id, def, caster, m, instakillSear)
 			default:
-				cs.slayOutright(m)
+				cs.slayOutright(m, def.DamageType())
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.destroys", logSlot, logSlot), logSchoolWord(a.DamageSchool, def.Name), logMonsterName(m))
 				cs.finishMonsterKillImmediately(m)
 			}

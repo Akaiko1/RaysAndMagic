@@ -1799,11 +1799,73 @@ func (c MonsterDeathRenderConfig) Validate() error {
 }
 
 type MonsterRenderConfig struct {
+	DamageNumbers      DamageNumberConfig       `yaml:"damage_numbers"`
 	WalkFrameSeconds   float64                  `yaml:"walk_frame_seconds"`
 	TBIdlePauseSeconds [2]float64               `yaml:"tb_idle_pause_seconds"`
 	Death              MonsterDeathRenderConfig `yaml:"death"`
 	MinSpriteSize      int                      `yaml:"min_sprite_size"`
 	HoverHalo          HoverHaloConfig          `yaml:"hover_halo"`
+}
+
+type DamageNumberConfig struct {
+	Enabled         bool    `yaml:"enabled"`
+	LifetimeSeconds float64 `yaml:"lifetime_seconds"`
+	FadeSeconds     float64 `yaml:"fade_seconds"`
+	RiseHeights     float64 `yaml:"rise_heights"`
+	ArcPeakTime     float64 `yaml:"arc_peak_time"`
+	DriftHeights    float64 `yaml:"drift_heights"`
+	HeightRatio     float64 `yaml:"height_ratio"`
+	MinHeightPx     int     `yaml:"min_height_px"`
+	MaxHeightPx     int     `yaml:"max_height_px"`
+	CritScale       float64 `yaml:"crit_scale"`
+	PopSeconds      float64 `yaml:"pop_seconds"`
+	PopScale        float64 `yaml:"pop_scale"`
+	CritPopScale    float64 `yaml:"crit_pop_scale"`
+	LaneHeights     float64 `yaml:"lane_heights"`
+	GapPx           int     `yaml:"gap_px"`
+	OutlinePx       int     `yaml:"outline_px"`
+	MaxPerMonster   int     `yaml:"max_per_monster"`
+	MaxTotal        int     `yaml:"max_total"`
+}
+
+func (c DamageNumberConfig) validate() error {
+	switch {
+	case !(c.LifetimeSeconds > 0 && c.LifetimeSeconds <= 10):
+		return fmt.Errorf("lifetime_seconds must be in (0, 10]")
+	case !(c.FadeSeconds > 0 && c.FadeSeconds <= c.LifetimeSeconds):
+		return fmt.Errorf("fade_seconds must be positive and at most lifetime_seconds")
+	case !(c.PopSeconds > 0 && c.PopSeconds < c.LifetimeSeconds):
+		return fmt.Errorf("pop_seconds must be positive and shorter than lifetime_seconds")
+	case !(c.RiseHeights > 0 && c.RiseHeights <= 20):
+		return fmt.Errorf("rise_heights must be in (0, 20]")
+	case !(c.ArcPeakTime >= .5 && c.ArcPeakTime <= 1):
+		return fmt.Errorf("arc_peak_time must be in [0.5, 1]: the number never ends below its start")
+	case !(c.DriftHeights >= 0 && c.DriftHeights <= 10):
+		return fmt.Errorf("drift_heights must be in [0, 10]")
+	case !(c.HeightRatio > 0 && c.HeightRatio <= 1):
+		return fmt.Errorf("height_ratio must be in (0, 1]")
+	case c.MinHeightPx < 1 || c.MinHeightPx > c.MaxHeightPx:
+		return fmt.Errorf("min_height_px must be positive and at most max_height_px")
+	case c.MaxHeightPx > 128:
+		return fmt.Errorf("max_height_px must be at most 128")
+	case !(c.CritScale > 1 && c.CritScale <= 3):
+		return fmt.Errorf("crit_scale must be in (1, 3]")
+	case !(c.PopScale > 1 && c.PopScale <= 2):
+		return fmt.Errorf("pop_scale must be in (1, 2]")
+	case !(c.CritPopScale > c.PopScale && c.CritPopScale <= 2):
+		return fmt.Errorf("crit_pop_scale must exceed pop_scale and be at most 2")
+	case !(c.LaneHeights > 0 && c.LaneHeights <= 10):
+		return fmt.Errorf("lane_heights must be in (0, 10]")
+	case c.GapPx < 1 || c.GapPx > 64:
+		return fmt.Errorf("gap_px must be in [1, 64]")
+	case c.OutlinePx < 1 || c.OutlinePx > 3:
+		return fmt.Errorf("outline_px must be in [1, 3]")
+	case c.MaxTotal < 1 || c.MaxTotal > 128:
+		return fmt.Errorf("max_total must be in [1, 128]")
+	case c.MaxPerMonster < 1 || c.MaxPerMonster > c.MaxTotal:
+		return fmt.Errorf("max_per_monster must be positive and at most max_total")
+	}
+	return nil
 }
 
 // HoverHaloConfig is the glowing rim around the monster, NPC or ground
@@ -2740,6 +2802,9 @@ func LoadConfig(filename string) (*Config, error) {
 	}
 	if pause := config.Graphics.Monster.TBIdlePauseSeconds; !(0 < pause[0] && pause[0] <= pause[1] && pause[1] <= 60) {
 		return nil, fmt.Errorf("graphics.monster.tb_idle_pause_seconds must be [min, max] with 0 < min <= max <= 60")
+	}
+	if err := config.Graphics.Monster.DamageNumbers.validate(); err != nil {
+		return nil, fmt.Errorf("%s: graphics.monster.damage_numbers.%w", filename, err)
 	}
 	if err := config.Graphics.Monster.Death.Validate(); err != nil {
 		return nil, err

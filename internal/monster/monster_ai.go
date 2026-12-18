@@ -6,6 +6,7 @@ import (
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
+	"ugataima/internal/status"
 )
 
 // CollisionChecker interface for checking movement validity
@@ -225,7 +226,7 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 	}
 
 	if m.CurrentAIBehavior() == AIBehaviorAmbient {
-		m.UpdateAmbient(collisionChecker, targetX, targetY, false, nil)
+		m.UpdateAmbient(collisionChecker, targetX, targetY, false, true, nil)
 		return
 	}
 
@@ -241,8 +242,7 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 	// Loot-guard movement is a calm override prepared by the game on the main
 	// thread. Detection above still uses the actual party position; once the
 	// player is noticed, normal alert/pursuit logic resumes immediately.
-	if m.LootGuarding && !m.IsEngagingPlayer && m.AIFoe == nil &&
-		(m.State == StateIdle || m.State == StatePatrolling) {
+	if m.guardsLoot() {
 		m.updateLootGuarding(collisionChecker)
 		return
 	}
@@ -651,10 +651,16 @@ func (m *Monster3D) pursuesPartyAt(dist, reachTiles float64) bool {
 	return m.TargetsParty() && m.canPursuePartyAt(dist) && dist <= reachTiles*m.tileSize()
 }
 
-// ReturnHomeTarget is shared by continuous and turn movement. Only the explicit
-// disengagement objective moves a calm TB actor; ordinary TB patrol stays paused.
+// returnsHome: the explicit walk home after a fight applies. A charmed or
+// inert monster keeps the flag without walking it.
+func (m *Monster3D) returnsHome() bool {
+	return m.ReturningHome && !m.IsEngagingPlayer && !m.IsPartyControlled() && !m.IsCombatInert()
+}
+
+// ReturnHomeTarget is the explicit walk home after a fight, shared by
+// continuous and turn movement.
 func (m *Monster3D) ReturnHomeTarget() (int, int, bool) {
-	if !m.ReturningHome || m.IsEngagingPlayer || m.IsPartyControlled() || m.IsCombatInert() {
+	if !m.returnsHome() {
 		return 0, 0, false
 	}
 	x, y := m.worldToTile(m.SpawnX), m.worldToTile(m.SpawnY)
@@ -668,53 +674,85 @@ func (m *Monster3D) ReturnHomeTarget() (int, int, bool) {
 	return x, y, true
 }
 
-func (m *Monster3D) NextReturnHomeStep(checker CollisionChecker) (int, int, bool) {
-	x, y, ok := m.ReturnHomeTarget()
-	if !ok || checker == nil {
-		return 0, 0, false
+// nextTileToward is the next tile of a turn-based walk to goal through the very
+// search HasPathToTile judges goals by. A home terrain no longer reaches is
+// abandoned for the current refuge, as followPathToTile abandons it in real
+// time; a route only occupied by a body keeps it.
+func (m *Monster3D) nextTileToward(checker CollisionChecker, goal TileCoord) (int, int, bool) {
+	x, y, ok := m.NextPathStepToTile(checker, goal.X, goal.Y)
+	if !ok {
+		m.recoverUnreachableHome(checker, goal.X, goal.Y, true)
 	}
-	path := m.findPathToTile(checker, x, y)
-	if len(path) < 2 {
-		m.recoverUnreachableHome(checker, x, y, true)
-		return 0, 0, false
-	}
-	return path[1].X, path[1].Y, true
+	return x, y, ok
 }
 
 func (m *Monster3D) updateIdle(playerX, playerY float64) {
-	ai := m.ai()
-	idleSeconds, meanWait := ai.IdlePatrolSeconds, ai.IdleToPatrolMeanSeconds
-
-	// If not engaging player and outside tether, return to spawn
-	if !m.IsEngagingPlayer && !m.IsWithinTetherRadius() {
-		m.State = StatePatrolling
-		m.StateTimer = 0
-		m.Direction = m.GetDirectionToSpawn() // Head back to spawn
+	if m.leaveIdleOutsideTether() {
 		return
 	}
+	if m.idleWaitEnds(m.StateTimer-1, m.StateTimer) {
+		m.beginPatrol(playerX, playerY)
+	}
+}
 
-	// Occasionally start patrolling if within tether or engaging player: an
-	// exponential wait of meanWait seconds, rolled each tick at the live rate.
-	// A hand-built config without the wait never patrols.
-	if m.StateTimer >= m.framesForSeconds(idleSeconds) && meanWait > 0 && rand.Float64() < 1-math.Exp(-1/(meanWait*float64(m.tps()))) {
-		m.State = StatePatrolling
-		m.StateTimer = 0
-		if m.IsEngagingPlayer {
-			// If engaging player, move towards them
-			dx := playerX - m.X
-			dy := playerY - m.Y
-			m.Direction = math.Atan2(dy, dx)
-		} else {
-			// Random direction within tether
-			m.Direction = rand.Float64() * 2 * math.Pi
+// leaveIdleOutsideTether sends a calm monster outside its tether back on
+// patrol, which walks it home.
+func (m *Monster3D) leaveIdleOutsideTether() bool {
+	if m.IsEngagingPlayer || m.IsWithinTetherRadius() {
+		return false
+	}
+	m.State = StatePatrolling
+	m.StateTimer = 0
+	m.Direction = m.GetDirectionToSpawn() // Head back to spawn
+	return true
+}
+
+// idleWaitEnds rolls the exponential wait of idle_to_patrol_mean_seconds over
+// the idle ticks before+1..after that are past idle_patrol_seconds: one tick
+// in real time, a turn of walking time in one roll, the same at any tick rate.
+// A hand-built config without the wait never patrols.
+func (m *Monster3D) idleWaitEnds(before, after int) bool {
+	frames := after - max(before+1, m.framesForSeconds(m.ai().IdlePatrolSeconds)) + 1
+	meanWait := m.ai().IdleToPatrolMeanSeconds
+	return frames > 0 && meanWait > 0 && rand.Float64() < 1-math.Exp(-float64(frames)/(meanWait*float64(m.tps())))
+}
+
+func (m *Monster3D) beginPatrol(playerX, playerY float64) {
+	m.State = StatePatrolling
+	m.StateTimer = 0
+	if m.IsEngagingPlayer {
+		// If engaging player, move towards them
+		m.Direction = math.Atan2(playerY-m.Y, playerX-m.X)
+	} else {
+		// Random direction within tether
+		m.Direction = rand.Float64() * 2 * math.Pi
+	}
+}
+
+// patrolGoal is a calm patrol's goal in both clocks: the spawn tile while
+// outside the tether (home), else the held patrol target or a fresh pick.
+func (m *Monster3D) patrolGoal(collisionChecker CollisionChecker) (goal TileCoord, home, ok bool) {
+	if !m.IsWithinTetherRadius() {
+		goal = TileCoord{X: m.worldToTile(m.SpawnX), Y: m.worldToTile(m.SpawnY)}
+		// Keep a temporarily blocked home objective so its retry throttle is
+		// not reset by setMoveTarget on the next tick. Fallback clears it itself.
+		m.setMoveTarget(StatePatrolling, goal.X, goal.Y)
+		return goal, true, true
+	}
+	if !m.hasMoveTarget(StatePatrolling) {
+		if target, found := m.pickPatrolTarget(collisionChecker); found {
+			m.setMoveTarget(StatePatrolling, target.X, target.Y)
 		}
 	}
+	return m.currentMoveTarget(), false, m.hasMoveTarget(StatePatrolling)
+}
+
+func (m *Monster3D) patrolTimedOut() bool {
+	return m.StateTimer >= m.framesForSeconds(m.ai().PatrolIdleSeconds)
 }
 
 // updatePatrolling moves monster randomly for normal wandering behavior using pathfinding
 func (m *Monster3D) updatePatrolling(collisionChecker CollisionChecker) {
-	patrolIdleSeconds := m.ai().PatrolIdleSeconds
-
 	// Safety check for collision system
 	if collisionChecker == nil {
 		return
@@ -725,40 +763,66 @@ func (m *Monster3D) updatePatrolling(collisionChecker CollisionChecker) {
 		m.clearMoveTarget()
 	}
 
-	// Check if outside tether - return to spawn using pathfinding
-	if !m.IsWithinTetherRadius() {
-		spawnTileX := m.worldToTile(m.SpawnX)
-		spawnTileY := m.worldToTile(m.SpawnY)
-		m.setMoveTarget(StatePatrolling, spawnTileX, spawnTileY)
-		// Keep a temporarily blocked home objective so its retry throttle is
-		// not reset by setMoveTarget on the next tick. Fallback clears it itself.
-		m.followPathToTile(collisionChecker, spawnTileX, spawnTileY)
+	goal, home, ok := m.patrolGoal(collisionChecker)
+	if home {
+		m.followPathToTile(collisionChecker, goal.X, goal.Y)
 		return
 	}
-
-	shouldPickNewTarget := !m.hasMoveTarget(StatePatrolling)
-
-	if shouldPickNewTarget {
-		if target, ok := m.pickPatrolTarget(collisionChecker); ok {
-			m.setMoveTarget(StatePatrolling, target.X, target.Y)
-		}
-	}
-
-	if m.hasMoveTarget(StatePatrolling) {
-		target := m.currentMoveTarget()
-		if m.isAtTile(target.X, target.Y) {
+	if ok {
+		if m.isAtTile(goal.X, goal.Y) {
 			m.clearMoveTarget()
 			return
 		}
-		if !m.followPathToTile(collisionChecker, target.X, target.Y) {
+		if !m.followPathToTile(collisionChecker, goal.X, goal.Y) {
 			m.clearMoveTarget()
 		}
 	}
 
-	// Return to idle after a while
-	if m.StateTimer >= m.framesForSeconds(patrolIdleSeconds) {
+	if m.patrolTimedOut() {
 		m.State = StateIdle
 		m.StateTimer = 0
+	}
+}
+
+// guardsLoot: a calm loot guard, whose round the game prepares on the main
+// thread (updateLootGuarding, StartCalmTurn).
+func (m *Monster3D) guardsLoot() bool {
+	return m.LootGuarding && !m.IsEngagingPlayer && m.AIFoe == nil &&
+		(m.State == StateIdle || m.State == StatePatrolling)
+}
+
+// AtLootGuardPost: a loot guard stands on its assigned post tile.
+func (m *Monster3D) AtLootGuardPost() bool {
+	return m.LootGuarding && m.isAtTile(m.LootGuardMoveTileX, m.LootGuardMoveTileY)
+}
+
+// RidesBandLeader: a stacked band follower, which the band moves with its
+// leader instead of walking on its own.
+func (m *Monster3D) RidesBandLeader() bool {
+	return m.BandID > 0 && m.BandLeaderID != "" && m.BandLeaderID != m.ID
+}
+
+// ArmLootGuardPause starts the wait at a reached post, on walking time.
+func (m *Monster3D) ArmLootGuardPause() {
+	m.LootGuardPause = m.walkClock(m.ai().LootGuardPostPauseSeconds, 1)
+	m.LootGuardPauseArmed = true
+}
+
+// LootGuardPauseOver: the wait armed at the post has run out.
+func (m *Monster3D) LootGuardPauseOver() bool {
+	return m.LootGuardPauseArmed && !m.LootGuardPause.Active()
+}
+
+// DisarmLootGuardPause forgets the wait, for a new post or a dropped guard.
+func (m *Monster3D) DisarmLootGuardPause() {
+	m.LootGuardPause, m.LootGuardPauseArmed = status.DualClock{}, false
+}
+
+func (m *Monster3D) enterLootGuardPatrol() {
+	if m.State != StatePatrolling {
+		m.State = StatePatrolling
+		m.StateTimer = 0
+		m.ResetPathfinding()
 	}
 }
 
@@ -769,22 +833,142 @@ func (m *Monster3D) updateLootGuarding(collisionChecker CollisionChecker) {
 	if collisionChecker == nil {
 		return
 	}
-	// Once a pending pair has physically reached its post, only the leader moves.
-	// The game reconciles the follower onto that leader after this parallel AI pass.
-	if m.BandID > 0 && m.BandLeaderID != "" && m.BandLeaderID != m.ID {
+	m.LootGuardPause.Tick(false)
+	// A stacked follower rides its leader: the game moves it onto the leader
+	// after this parallel AI pass. A pair that cannot stack walks separately.
+	if m.RidesBandLeader() {
 		return
 	}
-	if m.State != StatePatrolling {
-		m.State = StatePatrolling
-		m.StateTimer = 0
-		m.ResetPathfinding()
-	}
-	if m.isAtTile(m.LootGuardMoveTileX, m.LootGuardMoveTileY) {
+	m.enterLootGuardPatrol()
+	if m.AtLootGuardPost() {
 		return
 	}
 	if !m.followPathToTile(collisionChecker, m.LootGuardMoveTileX, m.LootGuardMoveTileY) {
-		m.LootGuardPathBlocked = true
-		m.ResetPathfinding()
+		m.lootGuardPathBlocked()
+	}
+}
+
+func (m *Monster3D) lootGuardPathBlocked() {
+	m.LootGuardPathBlocked = true
+	m.ResetPathfinding()
+}
+
+// StartCalmTurn opens one turn-based action of the calm cycle real time runs
+// per tick (the walk home, updateLootGuarding, updateIdle, updatePatrolling,
+// in that order). Timer exception: a timed action advances the cycle's timers
+// by one turn of walking time (walkTurnFrames), the pace of the walk itself;
+// the anti-kiting extra pass is untimed. It reports whether this action walks:
+// the one that leaves idle, a band follower riding its leader and a guard
+// waiting at its post do not.
+func (m *Monster3D) StartCalmTurn(timed bool) bool {
+	elapsed := 0
+	if timed {
+		elapsed = m.walkTurnFrames()
+	}
+	before := m.StateTimer
+	m.StateTimer += elapsed
+	if _, _, home := m.ReturnHomeTarget(); home {
+		return true
+	}
+	if m.guardsLoot() {
+		if timed {
+			m.LootGuardPause.Tick(true)
+		}
+		if m.RidesBandLeader() {
+			return false
+		}
+		m.enterLootGuardPatrol()
+		return !m.AtLootGuardPost()
+	}
+	if m.State == StateIdle {
+		if !m.leaveIdleOutsideTether() && m.idleWaitEnds(before, m.StateTimer) {
+			m.beginPatrol(m.X, m.Y)
+		}
+		return false
+	}
+	return !m.RidesBandLeader()
+}
+
+// NextCalmStep is the next tile of a calm turn-based walk: home after a fight,
+// to the guard's post, else the patrol's (nextPatrolStep). ok=false ends the
+// walk.
+func (m *Monster3D) NextCalmStep(collisionChecker CollisionChecker) (int, int, bool) {
+	if collisionChecker == nil {
+		return 0, 0, false
+	}
+	if x, y, home := m.ReturnHomeTarget(); home {
+		return m.nextTileToward(collisionChecker, TileCoord{X: x, Y: y})
+	}
+	if m.guardsLoot() {
+		if m.AtLootGuardPost() {
+			return 0, 0, false
+		}
+		x, y, ok := m.nextTileToward(collisionChecker, TileCoord{X: m.LootGuardMoveTileX, Y: m.LootGuardMoveTileY})
+		if !ok {
+			m.lootGuardPathBlocked()
+		}
+		return x, y, ok
+	}
+	return m.nextPatrolStep(collisionChecker)
+}
+
+// nextPatrolStep is the next tile of a turn-based patrol, hostile or wildlife:
+// home while outside the tether, else to the patrol target, which an arrival
+// replaces at once as the flee walk does.
+func (m *Monster3D) nextPatrolStep(collisionChecker CollisionChecker) (int, int, bool) {
+	if m.MoveTargetState != StatePatrolling {
+		m.clearMoveTarget()
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		goal, home, ok := m.patrolGoal(collisionChecker)
+		if !ok {
+			return 0, 0, false
+		}
+		if !home && m.isAtTile(goal.X, goal.Y) {
+			m.clearMoveTarget()
+			continue
+		}
+		x, y, found := m.nextTileToward(collisionChecker, goal)
+		if !found && !home {
+			m.clearMoveTarget()
+		}
+		return x, y, found
+	}
+	return 0, 0, false
+}
+
+// CalmStepBlocked records a calm step the game could not commit, as a failed
+// real-time follow does: the walk home keeps its objective, a guard asks for
+// another post and a patrol drops its target.
+func (m *Monster3D) CalmStepBlocked() {
+	switch {
+	case m.returnsHome():
+	case m.guardsLoot():
+		m.lootGuardPathBlocked()
+	default:
+		m.patrolStepBlocked()
+	}
+}
+
+// patrolStepBlocked: a blocked patrol inside its tether drops its target; the
+// walk back from outside the tether keeps its goal.
+func (m *Monster3D) patrolStepBlocked() {
+	if m.IsWithinTetherRadius() {
+		m.clearMoveTarget()
+	}
+}
+
+// FinishCalmTurn ends a calm action as real time ends a tick: the walk home
+// ends on arrival, and a patrol inside its tether that outlived
+// patrol_idle_seconds goes idle. The walk home and a guard's round never time
+// out.
+func (m *Monster3D) FinishCalmTurn() {
+	if _, _, home := m.ReturnHomeTarget(); home {
+		return
+	}
+	if m.State == StatePatrolling && !m.guardsLoot() && m.IsWithinTetherRadius() && m.patrolTimedOut() {
+		m.State = StateIdle
+		m.StateTimer = 0
 	}
 }
 
@@ -1688,34 +1872,26 @@ func (m *Monster3D) speedPerTick() float64 {
 	return speedPerSecond(m.EffectiveSpeed()) / float64(m.tps())
 }
 
-type movementSpeedMultipliers struct {
-	Patrol float64
-	Flee   float64
-}
-
 // movementSpeed returns the per-tick speed for the given state (search: move-speed).
 func (m *Monster3D) movementSpeed(state MonsterState) float64 {
-	base := m.speedPerTick()
-	if m.IsAmbient() && (state == StateFleeing || m.IsCaravan()) {
-		return base
-	}
-	mults := m.movementSpeedMultipliers()
-	switch state {
-	case StatePatrolling:
-		return base * mults.Patrol
-	case StateFleeing:
-		return base * mults.Flee
-	default:
-		return base
-	}
+	return m.speedPerTick() * stateSpeedMultiplier(state, m.Disposition)
 }
 
-func (m *Monster3D) movementSpeedMultipliers() movementSpeedMultipliers {
-	ai := m.ai()
-	return movementSpeedMultipliers{
-		Patrol: ai.NormalSpeedMultiplier,
-		Flee:   ai.FleeSpeedMultiplier,
+// stateSpeedMultiplier is a movement state's real-time pace, which turn-based
+// walks keep too (TurnBasedStepRateIn): a patrol walks at
+// ai.normal_speed_multiplier and a flight runs at ai.flee_speed_multiplier; an
+// ambient flight and every caravan move keep full speed.
+func stateSpeedMultiplier(state MonsterState, disposition string) float64 {
+	if isAmbientDisposition(disposition) && (state == StateFleeing || disposition == DispositionCaravan) {
+		return 1
 	}
+	switch state {
+	case StatePatrolling:
+		return config.Balance().AI.NormalSpeedMultiplier
+	case StateFleeing:
+		return config.Balance().AI.FleeSpeedMultiplier
+	}
+	return 1
 }
 
 // failedSearchThrottled: the last search toward this same target found no

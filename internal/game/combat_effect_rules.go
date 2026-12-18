@@ -52,9 +52,14 @@ func rollMonsterDisintegrate(target *monsterPkg.Monster3D, chance float64) insta
 // slayOutright is the kill step every party instakill shares (disintegrate,
 // Destroy Undead, the Maw): 0 HP with a hit's side effects. The caller logs
 // its own line and finishes the kill.
-func (cs *CombatSystem) slayOutright(m *monsterPkg.Monster3D) {
-	m.HitPoints = 0
+func (cs *CombatSystem) slayOutright(m *monsterPkg.Monster3D, school string) {
+	cs.executeMonster(m, school)
 	cs.markMonsterHit(m)
+}
+
+func (cs *CombatSystem) executeMonster(m *monsterPkg.Monster3D, school string) {
+	m.Slay(convertToMonsterDamageType(school))
+	cs.game.collectDamageNumbers(m, false)
 }
 
 // instakillSearDamage is the true damage a boss takes in place of an

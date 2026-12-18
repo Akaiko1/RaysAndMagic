@@ -73,7 +73,7 @@ func (cs *CombatSystem) triggerWildfire(victim *monsterPkg.Monster3D) {
 		burst := cs.wildfireQueue[index]
 		card, school := burst.card, burst.card.CardWildfireSchool
 		attack := cs.newPartyMonsterAttack(burst.damage, 0, school, 0, nil, card.Name, false, false, false)
-		cs.game.createSplashImpact(burst.x, burst.y, burst.x, burst.y, card.CardWildfireRadiusTiles*cs.game.config.GetTileSize(), true, false, ElementColors[school])
+		cs.game.createSplashImpact(burst.x, burst.y, burst.x, burst.y, card.CardWildfireRadiusTiles*cs.game.config.GetTileSize(), true, false, spellFXColors[school])
 		cs.forEachAreaVictim(cs.pointBlast(burst.x, burst.y, card.CardWildfireRadiusTiles), partyAreaHurts, func(m *monsterPkg.Monster3D) {
 			hit := cs.applyPartyMonsterAttack(m, attack)
 			cs.reportIndirectHit(m, hit.DealtDamage, card.Name, school)

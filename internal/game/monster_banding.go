@@ -303,11 +303,23 @@ func (gl *GameLoop) soloBandClusters(singles []*monster.Monster3D, bindDistSq fl
 	return clusters
 }
 
+// bandCarries: a band stack may move m onto its leader at (x, y). A held or
+// slowed member walks at its own pace instead, and one that cannot stand
+// there (a walker under a flier over water) walks its own way.
+func (g *MMGame) bandCarries(m *monster.Monster3D, x, y float64) bool {
+	return !g.monsterMovementHeld(m) && m.ActiveSlowPct() <= 0 &&
+		(m.X == x && m.Y == y || m.CanStandAt(g.collisionSystem.PassabilityView(), x, y))
+}
+
 func (gl *GameLoop) stackMonsterBand(id int, band []*monster.Monster3D) {
 	mobile := gl.bandStackBuf[:0] // the caller's slice stays as it was
 	for _, m := range band {
-		// A slowed follower must walk at its own speed, not ride the leader.
-		if gl.game.monsterMovementHeld(m) || m.ActiveSlowPct() > 0 {
+		// The first member the band can carry leads; the rest ride onto it.
+		leader := m
+		if len(mobile) > 0 {
+			leader = mobile[0]
+		}
+		if !gl.game.bandCarries(m, leader.X, leader.Y) {
 			leaveBand(m)
 			continue
 		}
@@ -330,7 +342,12 @@ func (gl *GameLoop) stackMonsterBand(id int, band []*monster.Monster3D) {
 		if idx == 0 {
 			continue // leader keeps its own wandering position
 		}
-		m.X, m.Y = leader.X, leader.Y
+		if m.X != leader.X || m.Y != leader.Y {
+			// A member joining the stack slides on from its own last step; a
+			// rider already walked with its leader (bandWalkersTB).
+			m.X, m.Y = leader.X, leader.Y
+			gl.game.noteMonsterStep(m)
+		}
 		// The band owns a stacked member's position, so it owns its facing too;
 		// drop the member's own (overridden) walk momentum.
 		m.Direction = leader.Direction

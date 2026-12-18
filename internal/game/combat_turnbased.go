@@ -29,6 +29,8 @@ func (g *MMGame) separateStackedMonstersTB() {
 	// current tile. Otherwise a legacy stack can scatter onto a combat transit
 	// participant that was deliberately excluded from repair.
 	used := map[[2]int]bool{playerTile: true}
+	// Tiles an intentional calm stack holds: every stray sharing one leaves.
+	held := map[[2]int]bool{}
 	for _, m := range g.world.Monsters {
 		if m == nil || !m.IsAlive() {
 			continue
@@ -38,8 +40,11 @@ func (g *MMGame) separateStackedMonstersTB() {
 		if combatStackParticipant(g, m) {
 			continue
 		}
-		if (m.Banding || (m.LootGuarding && m.BandID > 0)) && m.IsCalmForSocialBehavior() {
-			continue // calm band stack: intentional, and re-stacked same tick anyway
+		if (m.BandID > 0 || (m.LootGuarding && m.AtLootGuardPost())) && m.IsCalmForSocialBehavior() {
+			// A formed band stack or a guard at its post: intentional. Banding
+			// actors the band rules refused to group are ordinary strays.
+			held[key] = true
+			continue
 		}
 		if Distance(px, py, m.X, m.Y) > separationRadius && !m.IsInCombat() {
 			continue // out of this fight - leave it be
@@ -62,15 +67,19 @@ func (g *MMGame) separateStackedMonstersTB() {
 	// a combatant intentionally sharing a transit stack.
 	for _, k := range keys {
 		cluster := byTile[k]
-		if len(cluster) < 2 {
+		if len(cluster) < 2 && !held[k] {
 			continue
 		}
 		// Lowest-ID mob keeps the tile (a stable owner -> no role ping-pong); the
-		// rest snap onto distinct free neighbours. Set-piece monsters (sealed or
-		// warded bosses, warlord idols) must never leave their scripted tile - one
-		// of them owns the tile and none of them ever scatters.
+		// rest snap onto distinct free neighbours. On a held tile the stack is the
+		// owner and every stray leaves. Set-piece monsters (sealed or warded
+		// bosses, warlord idols) must never leave their scripted tile - one of
+		// them owns the tile and none of them ever scatters.
 		sortMonstersByID(cluster)
 		owner := 0
+		if held[k] {
+			owner = -1
+		}
 		for i, m := range cluster {
 			if !g.monsterCanBeDisplaced(m) {
 				owner = i
@@ -146,6 +155,7 @@ func (gl *GameLoop) updateMonstersTurnBased() {
 	gl.game.simulateRemoteEcology(true, tickTurnStatuses)
 
 	// Process each monster's turn.
+	clear(gl.tbCarried)
 	for _, m := range gl.game.world.Monsters {
 		gl.takeMonsterTurnTB(m, tileSize, tickTurnStatuses)
 	}
@@ -188,12 +198,11 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 	// Keep every mode explicit here: adding a behavior to the policy without a TB
 	// branch must not silently fall through into ordinary party combat.
 	m.UpdatePlayerEngagement(gl.game.collisionSystem, playerX, playerY, m.AITargetX, m.AITargetY)
-	if _, _, returning := m.ReturnHomeTarget(); returning {
-		m.WalkTurn(func(bool) bool {
-			nx, ny, move := m.NextReturnHomeStep(gl.game.collisionSystem)
-			return move && gl.stepMonsterTB(m, nx, ny, tileSize)
-		}, gl.turnBasedStepHazards(m))
-		m.ReturnHomeTarget()
+	if gl.tbCarried[m] && !m.WalksCalm() {
+		// Its band leader's walk moved it this pass, and it has just noticed a
+		// target: that walk was its move, so it acts on its next pass (the
+		// anti-kiting extra pass included), as a walker that notices a target
+		// does.
 		gl.game.refreshMonsterCollisionState(m)
 		return
 	}
@@ -201,7 +210,7 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 	switch behavior {
 	case monster.AIBehaviorAmbient:
 		hazards, perceive := gl.turnBasedStepHazards(m), gl.game.ambientStepPerception(m)
-		m.UpdateAmbient(gl.game.collisionSystem, m.AITargetX, m.AITargetY, true, func() bool { return hazards() && perceive() })
+		m.UpdateAmbient(gl.game.collisionSystem, m.AITargetX, m.AITargetY, true, tickTurnStatuses, func() bool { return hazards() && perceive() })
 		gl.game.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
 		gl.game.refreshMonsterCollisionState(m)
 		return
@@ -209,16 +218,22 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 		// Sealed bosses, warded warlords, and ward idols hold their placed tile.
 		gl.game.refreshMonsterCollisionState(m)
 		return
-	case monster.AIBehaviorPacified:
-		// Charm must clear a pre-existing pursuit/attack state in TB just as it
-		// does in RT; otherwise the actor remains visually combat-active.
-		m.StandDownFromCombat()
+	}
+	if _, _, returning := m.ReturnHomeTarget(); returning {
+		// The walk home after a fight comes before every other behavior's own
+		// branch, as in real time; it is a calm walk at the patrol pace.
+		gl.takeCalmTurnTB(m, tileSize, tickTurnStatuses)
 		gl.game.refreshMonsterCollisionState(m)
 		return
-	case monster.AIBehaviorEvasive:
-		// Evasive quest bosses still react through tickEvasiveBossesTB above,
-		// but never take a normal combat turn.
+	}
+	switch behavior {
+	case monster.AIBehaviorPacified, monster.AIBehaviorEvasive, monster.AIBehaviorPassive, monster.AIBehaviorGuardian:
+		// Charmed, quest-evasive (they react through tickEvasiveBossesTB above),
+		// passive and warded monsters never take a combat turn. Standing down
+		// clears a stale pursuit or attack state as in RT, then they keep their
+		// ordinary calm walk.
 		m.StandDownFromCombat()
+		gl.takeCalmTurnTB(m, tileSize, tickTurnStatuses)
 		gl.game.refreshMonsterCollisionState(m)
 		return
 	case monster.AIBehaviorBoundAlly:
@@ -244,18 +259,16 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 			elapsedFrames = gl.game.config.GetTPS()
 		}
 		// The first call advances the flee clock once per turn, moving or not.
+		// Flight runs at the flee pace, as in real time.
 		nx, ny, move := m.NextFleeTurnStep(gl.game.collisionSystem, playerX, playerY, elapsedFrames)
-		m.WalkTurn(func(first bool) bool {
-			if !first {
-				nx, ny, move = m.NextFleeTurnStep(gl.game.collisionSystem, playerX, playerY, 0)
-			}
-			return move && gl.stepMonsterTB(m, nx, ny, tileSize)
-		}, gl.turnBasedStepHazards(m))
-		gl.game.refreshMonsterCollisionState(m)
-		return
-	case monster.AIBehaviorPassive, monster.AIBehaviorGuardian:
-		// Calm combatants hold their tile between real-time patrols.
-		m.StandDownFromCombat()
+		if gl.monsterCanStepTB(m) {
+			m.WalkTurnAt(m.TurnBasedStepRateIn(monster.StateFleeing), func(first bool) bool {
+				if !first {
+					nx, ny, move = m.NextFleeTurnStep(gl.game.collisionSystem, playerX, playerY, 0)
+				}
+				return move && gl.stepMonsterTB(m, nx, ny, tileSize)
+			}, gl.turnBasedStepHazards(m))
+		}
 		gl.game.refreshMonsterCollisionState(m)
 		return
 	case monster.AIBehaviorFightFoe:
@@ -271,6 +284,9 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 	}
 	gl.game.refreshMonsterCollisionState(m)
 	if m.AIFoe == nil && !m.TargetsParty() {
+		// Not yet aware of the party: the calm walk.
+		gl.takeCalmTurnTB(m, tileSize, tickTurnStatuses)
+		gl.game.refreshMonsterCollisionState(m)
 		return
 	}
 	if !m.IsEngagingPlayer {
@@ -308,6 +324,50 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 		gl.monsterCombatStepTB(m)
 	}
 	gl.game.refreshMonsterCollisionState(m)
+}
+
+// takeCalmTurnTB is a calm monster's turn-based action: the walk home after a
+// fight or the real-time idle/patrol cycle (monster.StartCalmTurn), at the
+// patrol pace; a held monster spends the time without walking. timed is false
+// on the anti-kiting extra pass, which walks without spending calm time.
+// Perception and target selection run after every landed step, the last one
+// included; a monster that notices a target stops and acts on it on its next
+// pass (the anti-kiting extra pass included), never within this movement
+// action.
+func (gl *GameLoop) takeCalmTurnTB(m *monster.Monster3D, tileSize float64, timed bool) {
+	if !m.WalksCalm() {
+		return
+	}
+	calm := true
+	perceive := func() bool {
+		gl.game.combat.refreshMonsterAITarget(m)
+		x, y := gl.game.partyPos()
+		m.UpdatePlayerEngagement(gl.game.collisionSystem, x, y, m.AITargetX, m.AITargetY)
+		calm = m.WalksCalm()
+		return calm
+	}
+	// A leader's walk that carried it this pass was its move, even when the
+	// band broke up after the carry.
+	if m.StartCalmTurn(timed) && !gl.tbCarried[m] && gl.monsterCanStepTB(m) {
+		hazards, moved := gl.turnBasedStepHazards(m), false
+		m.WalkTurnAt(m.TurnBasedStepRateIn(monster.StatePatrolling), func(bool) bool {
+			x, y, ok := m.NextCalmStep(gl.game.collisionSystem.PassabilityView())
+			if ok && gl.stepMonsterTB(m, x, y, tileSize) {
+				moved = true
+				return true
+			}
+			if ok {
+				m.CalmStepBlocked()
+			}
+			return false
+		}, func() bool { return hazards() && perceive() })
+		if moved && calm && m.IsAlive() {
+			perceive()
+		}
+	}
+	if calm {
+		m.FinishCalmTurn()
+	}
 }
 
 // monsterCombatStepTB is a fighting monster's TB action after its specials:
@@ -443,12 +503,32 @@ func alivePartyIndices(members []*character.MMCharacter) []int {
 }
 
 // commitMonsterMoveTB moves the monster to the tile-center (wx, wy) when the
-// monster-terrain-aware collision check passes, updating its collision entity and turn
-// stamp. Returns whether the monster moved.
+// monster-terrain-aware collision check passes, with the band members riding
+// it (bandWalkersTB). A rider the band cannot carry there (bandCarries) leaves
+// the band and stays. Returns whether the monster moved.
 func (gl *GameLoop) commitMonsterMoveTB(m *monster.Monster3D, wx, wy float64) bool {
 	if !gl.game.monsterCanEnterTileTB(m, TileIndex(wx, gl.game.config.GetTileSize()), TileIndex(wy, gl.game.config.GetTileSize())) {
 		return false
 	}
+	for _, w := range gl.bandWalkersTB(m) {
+		if w != m && !gl.game.bandCarries(w, wx, wy) {
+			leaveBand(w)
+			continue
+		}
+		gl.moveMonsterTB(w, wx, wy)
+		if w != m {
+			if gl.tbCarried == nil {
+				gl.tbCarried = map[*monster.Monster3D]bool{}
+			}
+			gl.tbCarried[w] = true
+		}
+	}
+	return true
+}
+
+// moveMonsterTB puts m on (wx, wy) as one turn-based move: its collision
+// entity, its walked tiles (the glide) and the Overwatch reaction.
+func (gl *GameLoop) moveMonsterTB(m *monster.Monster3D, wx, wy float64) {
 	tileSize := float64(gl.game.config.GetTileSize())
 	movedTile := tileSize > 0 && (TileIndex(m.X, tileSize) != TileIndex(wx, tileSize) || TileIndex(m.Y, tileSize) != TileIndex(wy, tileSize))
 	if movedTile {
@@ -467,7 +547,28 @@ func (gl *GameLoop) commitMonsterMoveTB(m *monster.Monster3D, wx, wy float64) bo
 		gl.game.noteMonsterStep(m)
 		gl.game.observeOverwatchMovement(m, oldX, oldY)
 	}
-	return true
+}
+
+// bandWalkersTB is the group one step of m moves, in world order: m and, when
+// m leads a calm band, the calm members stacked on it. Real time snaps them
+// onto their leader every tick, so they cross the same tiles and hazards, and a
+// one-shot trap takes the first of them, as the final-tile sweep does. A
+// leader that fights carries no one: real time scatters its band.
+func (gl *GameLoop) bandWalkersTB(m *monster.Monster3D) []*monster.Monster3D {
+	rides := func(r *monster.Monster3D) bool {
+		return r.IsCalmForSocialBehavior() && gl.game.bandCarries(r, m.X, m.Y)
+	}
+	if m.BandID == 0 || m.BandLeaderID != m.ID || !rides(m) {
+		return []*monster.Monster3D{m}
+	}
+	var walkers []*monster.Monster3D
+	for _, r := range gl.game.world.Monsters {
+		if r == m || (r != nil && r.IsAlive() && r.BandID == m.BandID && r.BandLeaderID == m.ID &&
+			r.X == m.X && r.Y == m.Y && rides(r)) {
+			walkers = append(walkers, r)
+		}
+	}
+	return walkers
 }
 
 // centerMonsterOnTile snaps the monster to the center of the tile it currently
@@ -490,16 +591,16 @@ func (gl *GameLoop) centerMonsterOnTile(m *monster.Monster3D, tileSize float64) 
 // approach).
 func (gl *GameLoop) monsterMoveTurnBased(m *monster.Monster3D) {
 	tileSize := float64(gl.game.config.GetTileSize())
+	// A mob that is searching for a post is transit even if it reached this
+	// method from an old held position. Physical overlap remains allowed; only
+	// its attack claim is released. A held mob spends the action without
+	// banking any of the walk.
+	gl.game.releaseMonsterAttackPost(m)
+	if !gl.monsterCanStepTB(m) {
+		return
+	}
 	m.WalkTurn(func(first bool) bool {
-		if first {
-			// A mob that is searching for a post is transit even if it reached
-			// this method from an old held position. Physical overlap remains
-			// allowed; only its attack claim is released.
-			gl.game.releaseMonsterAttackPost(m)
-			if !gl.monsterCanStepTB(m) {
-				return false
-			}
-		} else if foe := m.AIFoe; (foe != nil && !foe.IsAlive()) || gl.monsterCanStrikeTB(m) {
+		if foe := m.AIFoe; !first && ((foe != nil && !foe.IsAlive()) || gl.monsterCanStrikeTB(m)) {
 			return false
 		}
 		tx, ty := TileIndex(m.X, tileSize), TileIndex(m.Y, tileSize)
@@ -521,11 +622,15 @@ func (gl *GameLoop) stepMonsterTB(m *monster.Monster3D, tx, ty int, tileSize flo
 // turnBasedStepHazards runs between a fast monster's steps: the tile it just
 // crossed springs its traps and burns its damage zones as an RT walk would (the
 // last tile is left to the end-of-pass sweep), and a monster the hazard killed,
-// rooted or stunned stops walking. Only the walker meets these hazards.
+// rooted or stunned stops walking. The walker and the band members riding it
+// meet these hazards.
 func (gl *GameLoop) turnBasedStepHazards(m *monster.Monster3D) func() bool {
 	return func() bool {
-		gl.game.combat.springTrapsUnder(m)
-		gl.applyZoneEntryDamageFor(m)
+		walkers := gl.bandWalkersTB(m)
+		for _, w := range walkers {
+			gl.game.combat.springTrapsUnder(w)
+		}
+		gl.applyZoneEntryDamageFor(walkers...)
 		return m.IsAlive() && gl.monsterCanStepTB(m)
 	}
 }

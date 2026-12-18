@@ -1079,7 +1079,7 @@ func TestComparativeAnatomyMixedStrip(t *testing.T) {
 		t.Fatalf("got %d impacts, want four", len(g.spellHitEffects))
 	}
 	for _, hit := range g.spellHitEffects {
-		if hit.BurstColor != ElementColors["water"] {
+		if hit.BurstColor != spellFXColors["water"] {
 			t.Errorf("impact color %v, want water", hit.BurstColor)
 		}
 	}
@@ -1138,8 +1138,8 @@ func TestComparativeAnatomyCastColorAndDamage(t *testing.T) {
 			}
 			// Native school: no tint. Switched school: the RGB channels of that school's colour.
 			got := [3]int{v.tint >> 16 & 255, v.tint >> 8 & 255, v.tint & 255}
-			if switched := tc.school != d.Damage.School; switched && (v.tint == 0 || got != ElementColors[tc.school]) || !switched && v.tint != 0 {
-				t.Fatalf("got tint %06x, want the %s colour %v (none when native)", v.tint, tc.school, ElementColors[tc.school])
+			if switched := tc.school != d.Damage.School; switched && (v.tint == 0 || got != spellFXColors[tc.school]) || !switched && v.tint != 0 {
+				t.Fatalf("got tint %06x, want the %s colour %v (none when native)", v.tint, tc.school, spellFXColors[tc.school])
 			}
 			for _, m := range []*monsterPkg.Monster3D{near, far} {
 				base := loreHit(c, tc.key)

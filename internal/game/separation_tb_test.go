@@ -88,26 +88,34 @@ func TestSeparateStackedMonstersTB_HalfTileOffsetSameTile(t *testing.T) {
 }
 
 func TestSeparateStackedMonstersTB_PreservesOnlyCalmSocialStacks(t *testing.T) {
-	g, a, b := tbSepGame(t, 224, 224, 224, 224)
-	tile := float64(g.config.GetTileSize())
-	for _, m := range []*monsterPkg.Monster3D{a, b} {
-		m.Banding = true
-		m.IsEngagingPlayer = false
-		m.State = monsterPkg.StateIdle
-	}
-
-	g.separateStackedMonstersTB()
-	if tileOf(a, tile) != tileOf(b, tile) {
-		t.Fatal("a calm social band must remain stacked in turn-based mode")
-	}
-
-	for _, m := range []*monsterPkg.Monster3D{a, b} {
-		m.WasAttacked = true
-		m.State = monsterPkg.StateFleeing
-	}
-	g.separateStackedMonstersTB()
-	if tileOf(a, tile) == tileOf(b, tile) {
-		t.Fatal("a non-calm band member must no longer preserve an intentional stack")
+	// The party turn starts after the monsters walked: bands form, then strays
+	// leave shared tiles.
+	for _, c := range []struct {
+		name    string
+		otherB  string // b's key; the band rules group same-key actors only
+		bandID  int
+		state   monsterPkg.MonsterState
+		stacked bool
+	}{
+		{"a calm pair that met forms a band and stays", "goblin", 0, monsterPkg.StateIdle, true},
+		{"a member that is not calm leaves", "goblin", 1, monsterPkg.StateFleeing, false},
+		{"banding actors of other keys split", "orc", 0, monsterPkg.StateIdle, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g, a, b := tbSepGame(t, 224, 224, 224, 224)
+			g.gameLoop = &GameLoop{game: g}
+			tile := float64(g.config.GetTileSize())
+			a.Key, b.Key = "goblin", c.otherB
+			for _, m := range []*monsterPkg.Monster3D{a, b} {
+				m.Banding, m.IsEngagingPlayer, m.State = true, false, c.state
+				m.BandID, m.BandLeaderID = c.bandID, a.ID
+				m.WasAttacked = c.state == monsterPkg.StateFleeing
+			}
+			g.startPartyTurn()
+			if stacked := tileOf(a, tile) == tileOf(b, tile); stacked != c.stacked {
+				t.Fatalf("stacked=%v, want %v", stacked, c.stacked)
+			}
+		})
 	}
 }
 

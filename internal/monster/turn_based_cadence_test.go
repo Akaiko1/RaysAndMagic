@@ -93,3 +93,30 @@ func TestWalkTurnSpendsOnTheFirstLandedStep(t *testing.T) {
 		t.Fatalf("ambient 0.35 rate steps = %v, want %v", steps, want)
 	}
 }
+
+// Ambient actors walk the real-time pace in TB: a calm roam at the patrol
+// multiplier, a flight inside the threat clearance and a canopy phase at full
+// speed, a caravan always at full speed. Tiles a turn = speed x pace / 2.0.
+func TestAmbientTurnRateFollowsTheRealTimePace(t *testing.T) {
+	const tile = defaultTileSize
+	wildlife := func(flee bool, phase string) *Monster3D {
+		return &Monster3D{Speed: 2.8, Disposition: DispositionWildlife, AmbientFlee: flee,
+			AlertRadius: 4 * tile, Arbor: ArborealState{Phase: phase}}
+	}
+	for _, c := range []struct {
+		name        string
+		m           *Monster3D
+		threatTiles float64 // the threat's distance; the clearance is 4 + 1 tiles
+		want        float64
+	}{
+		{"calm roam", wildlife(false, ""), 3, 0.7},
+		{"escaping inside the clearance", wildlife(true, ""), 3, 1.4},
+		{"fled past the clearance", wildlife(true, ""), 6, 0.7},
+		{"canopy phase", wildlife(false, "climbing"), 20, 1.4},
+		{"caravan", &Monster3D{Speed: 0.7, Disposition: DispositionCaravan}, 20, 0.35},
+	} {
+		if got := c.m.ambientTurnRate(c.m.X+c.threatTiles*tile, c.m.Y); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%s: %.3f tiles a turn, want %.3f", c.name, got, c.want)
+		}
+	}
+}

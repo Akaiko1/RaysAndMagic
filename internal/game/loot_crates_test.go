@@ -2,7 +2,9 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -848,6 +850,7 @@ func TestForestWardLifecycle(t *testing.T) {
 	}
 	// The ward changes combat eligibility only. The same guard scheduler
 	// assigns the lectern before movement on both the local and stitched map.
+	tbPasses := 0
 	checkPatrol := func(tb bool) {
 		t.Helper()
 		if g.turnBasedMode != tb {
@@ -877,12 +880,29 @@ func TestForestWardLifecycle(t *testing.T) {
 		if partyHPSum(g) < hp {
 			t.Fatalf("guardians damaged the party in TB=%v", tb)
 		}
+		moved := 0
 		for _, m := range g.world.Monsters {
 			if !m.IsDamageInvulnerable() || m.TargetsParty() || m.IsEngagingPlayer || m.AIFoe != nil || m.CurrentAIBehavior().Caps().MayAttack {
 				t.Fatalf("guardian lost protection or became hostile in TB=%v", tb)
 			}
-			if tb && start[m] != [2]float64{m.X, m.Y} {
-				t.Fatal("a calm pixie took a patrol step during a TB turn")
+			if tb {
+				// A pixie walks 3.0 x 0.5 / 2.0 = 0.75 tiles a turn; with a
+				// carry below 0.5 that is at most one step.
+				tile := float64(cfg.GetTileSize())
+				dx, dy := math.Abs(m.X-start[m][0]), math.Abs(m.Y-start[m][1])
+				if dx > tile || dy > tile {
+					t.Fatalf("a calm pixie walked (%.1f,%.1f) px in one TB turn", dx, dy)
+				}
+				if dx > 0 || dy > 0 {
+					moved++
+				}
+			}
+		}
+		// The first TB pass finds the guard pair short of its shared post on
+		// a fresh carry: the ward must not freeze that walk.
+		if tb {
+			if tbPasses++; tbPasses == 1 && moved == 0 {
+				t.Fatal("the ward froze the calm pixies' walk in TB")
 			}
 		}
 	}
@@ -1183,47 +1203,115 @@ func TestGuardianInspectableWithoutSpendingAttack(t *testing.T) {
 	}
 }
 
+// The ward changes combat eligibility only: in both clocks the guard pair
+// walks to its post, stacks, waits and patrols on, and a free pixie keeps its
+// idle pause. TB walks the pair in, so a pending pair must meet on its post
+// without being separated.
 func TestWardKeepsOrdinaryPatrolAndPauses(t *testing.T) {
-	g, gl, ts := newLootGuardTestGame(t, false)
-	placePlayerAtTile(g, 5, 10, ts)
-	book := addLootGuardTarget(g, "tome", character.NPCTypeSpellLectern, 10, 10, ts)
-	book.Ward = &config.ObjectWard{Name: "Watch"}
-	first := addLootGuardTestMonster(t, g, "a", "pixie", 6, 10, ts)
-	second := addLootGuardTestMonster(t, g, "b", "pixie", 6, 11, ts)
-	free := addLootGuardTestMonster(t, g, "c", "pixie", 6, 12, ts)
-	g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
-	g.refreshMonsterAIState()
-	for _, m := range g.world.Monsters {
-		m.WardSource = book
-	}
-	free.State = monster.StateIdle
-	x, y := free.X, free.Y
-	prepareLootGuardsForTest(g, gl)
-	assertLootGuardTarget(t, first, book, ts)
-	assertLootGuardTarget(t, second, book, ts)
-	px, py := TileCenterFromTile(first.LootGuardMoveTileX, first.LootGuardMoveTileY, ts)
-	before := Distance(first.X, first.Y, px, py)
-	runLootGuardRealTimeStep(g, gl)
-	if Distance(first.X, first.Y, px, py) >= before || first.TargetsParty() {
-		t.Fatal("the guard should approach its post even with the party in sight")
-	}
-	if free.State != monster.StateIdle || free.X != x || free.Y != y || free.LootGuarding {
-		t.Fatal("ward forced the free pixie out of its normal idle pause")
-	}
-	for _, m := range []*monster.Monster3D{first, second} {
-		m.X, m.Y = px, py
-		g.collisionSystem.UpdateEntity(m.ID, px, py)
-	}
-	gl.reconcileLootPropGuardBands()
-	prepareLootGuardsForTest(g, gl)
-	if first.BandID == 0 || first.BandID != second.BandID || first.LootGuardPatrolUntil <= g.frameCount {
-		t.Fatal("guard pair did not pause together at the post")
-	}
-	g.frameCount = first.LootGuardPatrolUntil
-	prepareLootGuardsForTest(g, gl)
-	runLootGuardRealTimeStep(g, gl)
-	if first.X == px && first.Y == py {
-		t.Fatal("guard patrol did not resume after the pause")
+	// The free pixie's idle wait outlasts the first action in both clocks: a
+	// TB turn is 64 of its 120 frames.
+	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.IdlePatrolSeconds = 1 }))
+	for _, tb := range []bool{false, true} {
+		t.Run(fmt.Sprintf("TB=%v", tb), func(t *testing.T) {
+			g, gl, ts := newLootGuardTestGame(t, tb)
+			placePlayerAtTile(g, 5, 10, ts)
+			book := addLootGuardTarget(g, "tome", character.NPCTypeSpellLectern, 10, 10, ts)
+			book.Ward = &config.ObjectWard{Name: "Watch"}
+			first := addLootGuardTestMonster(t, g, "a", "pixie", 6, 10, ts)
+			second := addLootGuardTestMonster(t, g, "b", "pixie", 6, 11, ts)
+			free := addLootGuardTestMonster(t, g, "c", "pixie", 6, 12, ts)
+			g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+			g.refreshMonsterAIState()
+			for _, m := range g.world.Monsters {
+				m.WardSource = book
+			}
+			free.State = monster.StateIdle
+			x, y := free.X, free.Y
+			// One real-time tick, or one TB frame as the game runs it: the
+			// glides of the frame before settle first.
+			step := func() {
+				if !tb {
+					runLootGuardRealTimeStep(g, gl)
+					return
+				}
+				g.advanceMonsterGlides()
+				g.currentTurn, g.monsterTurnResolved = 1, false
+				gl.runMonsterFrame()
+			}
+			if tb {
+				g.beginMonsterGlides()
+			}
+			prepareLootGuardsForTest(g, gl)
+			assertLootGuardTarget(t, first, book, ts)
+			assertLootGuardTarget(t, second, book, ts)
+			px, py := TileCenterFromTile(first.LootGuardMoveTileX, first.LootGuardMoveTileY, ts)
+			before := Distance(first.X, first.Y, px, py)
+			step()
+			if Distance(first.X, first.Y, px, py) >= before || first.TargetsParty() {
+				t.Fatal("the guard should approach its post even with the party in sight")
+			}
+			if free.State != monster.StateIdle || free.X != x || free.Y != y || free.LootGuarding {
+				t.Fatal("ward forced the free pixie out of its normal idle pause")
+			}
+			if !tb {
+				for _, m := range []*monster.Monster3D{first, second} {
+					m.X, m.Y = px, py
+					g.collisionSystem.UpdateEntity(m.ID, px, py)
+				}
+				gl.reconcileLootPropGuardBands()
+				prepareLootGuardsForTest(g, gl)
+				if first.BandID == 0 || first.BandID != second.BandID || !first.LootGuardPauseArmed || first.LootGuardPauseOver() {
+					t.Fatal("guard pair did not pause together at the post")
+				}
+				waitOutLootGuardPauseRT(t, g, gl, first)
+				prepareLootGuardsForTest(g, gl)
+				runLootGuardRealTimeStep(g, gl)
+				if first.X == px && first.Y == py {
+					t.Fatal("guard patrol did not resume after the pause")
+				}
+				return
+			}
+			for turn := 2; first.BandID == 0 || first.BandID != second.BandID; turn++ {
+				if turn > 12 {
+					t.Fatalf("guard pair never stacked on its post: (%.1f,%.1f) and (%.1f,%.1f), post (%.1f,%.1f)",
+						first.X/ts, first.Y/ts, second.X/ts, second.Y/ts, px/ts, py/ts)
+				}
+				step()
+			}
+			leader, follower := first, second
+			if second.BandStackIndex == 0 {
+				leader, follower = second, first
+			}
+			if leader.X != px || leader.Y != py || follower.X != px || follower.Y != py {
+				t.Fatal("the guard pair stacked off its post")
+			}
+			// The wait arms on the next frame and lasts 1 s = ceil(1 / (64/120 s))
+			// = 2 TB turns at the post; the third frame moves the post on.
+			oldX, oldY := leader.LootGuardMoveTileX, leader.LootGuardMoveTileY
+			for frame := 1; frame <= 3; frame++ {
+				step()
+				if advanced := leader.LootGuardMoveTileX != oldX || leader.LootGuardMoveTileY != oldY; advanced != (frame == 3) {
+					t.Fatalf("frame %d after stacking: post advanced=%v, want it on frame 3 only", frame, advanced)
+				}
+				if frame < 3 && (leader.X != px || leader.Y != py) {
+					t.Fatalf("the guard left its post during the wait on frame %d", frame)
+				}
+			}
+			// The pair walks on as one stack; the follower slides along the
+			// tiles its leader walked.
+			for turn := 1; leader.X == px && leader.Y == py; turn++ {
+				if turn > 2 {
+					t.Fatal("guard patrol did not resume after the pause")
+				}
+				step()
+			}
+			if follower.X != leader.X || follower.Y != leader.Y || follower.BandID != leader.BandID {
+				t.Fatal("the follower did not ride its leader's walk")
+			}
+			if steps := g.monsterGlides[leader].steps; len(steps) == 0 || !slices.Equal(steps, g.monsterGlides[follower].steps) {
+				t.Fatalf("follower glide %v does not follow its leader's walked tiles %v", g.monsterGlides[follower].steps, steps)
+			}
+		})
 	}
 }
 

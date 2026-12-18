@@ -43,10 +43,7 @@ func weaponImpactColor(def *config.WeaponDefinitionConfig) [3]int {
 		}
 	}
 	if def != nil && def.ProjectileSchool != "" {
-		if c, ok := ElementColors[normalizeDamageTypeStr(def.ProjectileSchool)]; ok {
-			return c
-		}
-		return ElementColors["arcane"]
+		return spellFXColors[normalizeDamageTypeStr(def.ProjectileSchool)]
 	}
 	return [3]int{200, 200, 200}
 }
@@ -174,9 +171,9 @@ func (g *MMGame) createSpellHitEffectStyled(x, y float64, element string, partic
 	defer g.hitEffectsMu.Unlock()
 
 	element = normalizeDamageTypeStr(element)
-	baseColor, ok := ElementColors[element]
+	baseColor, ok := spellFXColors[element]
 	if !ok {
-		baseColor = ElementColors[monsterPkg.DamagePhysical.String()]
+		baseColor = spellFXColors[monsterPkg.DamagePhysical.String()]
 	}
 
 	if len(authored) > 0 && authored[0] != [3]int{} {
@@ -532,7 +529,7 @@ func (g *MMGame) spawnQuakeFx(cx, cy, radiusTiles float64) {
 // movement proc, without shaking the camera: each clod jumps off the floor,
 // arcs, and drops back into it.
 func (g *MMGame) spawnQuakeGroundFx(cx, cy, radiusTiles float64) {
-	soil := mixColor(ElementColors[monsterPkg.DamageEarth.String()], [3]int{40, 26, 14}, 0.45) // dark turned earth
+	soil := mixColor(spellFXColors[monsterPkg.DamageEarth.String()], [3]int{40, 26, 14}, 0.45) // dark turned earth
 	dust := [3]int{150, 126, 92}                                                               // dry dust off the same ground
 	ground := g.groundOffsetY()
 	perTileHeight := g.offsetYPerTileHeight()

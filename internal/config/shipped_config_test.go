@@ -40,6 +40,7 @@ func configVariant(t *testing.T, old, new string) string {
 // the load with the file and its path; an optional key may be left out.
 func TestConfigKeysAreRequired(t *testing.T) {
 	for _, tt := range []struct{ line, key string }{
+		{"      max_per_monster: 5\n", "graphics.monster.damage_numbers.max_per_monster is missing"},
 		{"    turn_step_seconds: 0.15\n", "graphics.view.turn_step_seconds is missing"},
 		{"  props_3d: true\n", "graphics.props_3d is missing"},
 		{"  trees_as_billboards: true\n", "graphics.trees_as_billboards is missing"},
@@ -52,6 +53,18 @@ func TestConfigKeysAreRequired(t *testing.T) {
 		path := configVariant(t, tt.line, "")
 		if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tt.key) {
 			t.Fatalf("without %q: error %v, want the file and %q", strings.TrimSpace(tt.line), err, tt.key)
+		}
+	}
+	for _, tt := range []struct{ key, old, bad string }{
+		{"max_per_monster", "5", "0"},
+		{"lane_heights", "2.2", ".nan"},
+		{"pop_scale", "1.12", "1"},
+		{"crit_pop_scale", "1.22", "1.01"},
+	} {
+		prefix := "      " + tt.key + ": "
+		path := configVariant(t, prefix+tt.old, prefix+tt.bad)
+		if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "graphics.monster.damage_numbers."+tt.key) {
+			t.Fatalf("invalid %s: %v", tt.key, err)
 		}
 	}
 	// A key left without a value is no value: false must be written.

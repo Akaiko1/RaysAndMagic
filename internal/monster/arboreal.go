@@ -161,6 +161,15 @@ func (m *Monster3D) chooseTree(c CollisionChecker, reach, tx, ty float64) (x, y,
 	return
 }
 
+// spendGroundRest counts seconds off a tree-dweller's rest on the ground (and
+// its wait before the next tree search): every tick in real time, a turn of
+// walking time per timed turn, however many steps the turn walks.
+func (m *Monster3D) spendGroundRest(seconds float64) {
+	if m.Arboreal != nil && m.Arbor.Phase == "" {
+		m.Arbor.HoldSeconds = math.Max(0, m.Arbor.HoldSeconds-seconds)
+	}
+}
+
 func (m *Monster3D) startArboreal(phase string, x, y float64) {
 	s := &m.Arbor
 	s.Phase, s.Progress = phase, 0
@@ -171,8 +180,10 @@ func (m *Monster3D) startArboreal(phase string, x, y float64) {
 	m.PathTiles = nil
 }
 
-// updateArboreal shares one progression clock across RT and tile-based turns.
-// A stopped or stunned animal never advances height independently of its body.
+// updateArboreal runs the canopy trajectory on one progression clock across
+// RT ticks and turn-based steps; the ground rest counts per tick or per timed
+// turn (spendGroundRest). A stopped or stunned animal never advances height
+// independently of its body.
 func (m *Monster3D) updateArboreal(c CollisionChecker, tx, ty float64, turn bool) bool {
 	a := m.Arboreal
 	if a == nil {
@@ -196,7 +207,9 @@ func (m *Monster3D) updateArboreal(c CollisionChecker, tx, ty float64, turn bool
 		dt *= m.EffectiveSpeed() / math.Max(.01, m.Speed)
 	}
 	if s.Phase == "" {
-		s.HoldSeconds = math.Max(0, s.HoldSeconds-dt)
+		if !turn {
+			m.spendGroundRest(dt)
+		}
 		if s.HoldSeconds > 0 {
 			return false
 		}

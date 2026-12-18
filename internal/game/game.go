@@ -202,15 +202,18 @@ type SpellHitEffect struct {
 	Active              bool
 }
 
-// ElementColors maps spell elements to RGB colors
-var ElementColors = map[string][3]int{
+// spellFXColors holds the school tints of spell-family world effects: hit
+// particles and weapon-bolt impacts with no authored colour, splashes (the
+// Wildfire card), the earth impact's soil and technique casts whose school
+// changed. The identity palette (config.SchoolRGBA) colours UI marks, text,
+// damage numbers, the monster Elemental Attack glyph and hazard fields.
+var spellFXColors = map[string][3]int{
 	monster.DamageFire.String():     {255, 100, 0},   // Orange-red
 	monster.DamageWater.String():    {0, 150, 255},   // Blue
 	monster.DamageAir.String():      {200, 200, 255}, // Light blue-white
 	monster.DamageEarth.String():    {139, 90, 43},   // Brown
 	monster.DamageLight.String():    {255, 255, 200}, // Warm white
 	monster.DamageDark.String():     {80, 0, 120},    // Purple
-	"arcane":                        {150, 190, 255}, // Arcane blue-white (staff/book bolts)
 	monster.DamageBody.String():     {120, 230, 150}, // Healing green
 	monster.DamageMind.String():     {170, 190, 255}, // Pale blue
 	monster.DamageSpirit.String():   {210, 185, 255}, // Pale violet
@@ -369,6 +372,7 @@ type MMGame struct {
 	arrows           []Arrow
 	flasks           []FlaskProjectile
 	groundContainers []GroundContainer
+	damageNumbers    []damageNumber
 	monsterCorpses   []monsterCorpse // unified loot bags + treasure chests on the ground
 	// containerFanOffsets caches each container's render-only fan offset for the
 	// current frame (see groundContainerRenderOffset): rebuilt in one O(n) tile
@@ -2145,6 +2149,7 @@ func (g *MMGame) Shutdown() {
 		r.releaseEquipmentLayers()
 		r.releaseStandeeLayers()
 		r.hoverHalo.release()
+		r.damageDigits.release()
 		r.releaseGoldSprites()
 	}
 	if g.gameLoop != nil && g.gameLoop.ui != nil && g.gameLoop.ui.profileViewport != nil {
@@ -3125,7 +3130,12 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	// Pull any stacked mobs onto distinct tiles before the player aims - TB fires
 	// along rows/columns, so a stacked/half-offset pair would let a shot thread
 	// between them. Once per turn = jitter-free (unlike a per-frame RT snap).
+	// Bands form first: a calm pair that met during the monster turn is a
+	// stack, not two strays.
 	if g.turnBasedMode {
+		if g.gameLoop != nil {
+			g.gameLoop.updateMonsterBands()
+		}
 		g.separateStackedMonstersTB()
 	}
 }

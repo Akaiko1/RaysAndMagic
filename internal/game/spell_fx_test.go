@@ -10,8 +10,8 @@ import (
 // colour, so a spell hit never falls back to the gray "physical" default.
 func TestEveryMagicSchoolHasImpactColor(t *testing.T) {
 	for _, school := range character.AllMagicSchools {
-		if _, ok := ElementColors[string(school)]; !ok {
-			t.Errorf("school %q has no ElementColors entry (spell hit would render gray)", school)
+		if _, ok := spellFXColors[string(school)]; !ok {
+			t.Errorf("school %q has no spellFXColors entry (spell hit would render gray)", school)
 		}
 	}
 }

@@ -112,6 +112,9 @@ func runSightAggroScenario(t *testing.T, scenario sightAggroScenario, turnBased 
 		t.Fatalf("%s missing from monsters.yaml", scenario.monsterKey)
 	}
 	mob.AITargetX, mob.AITargetY = game.camera.X, game.camera.Y
+	// Sight from the spawn tile: a fresh idle wait ends no earlier than this
+	// action, and the turn that ends it does not walk.
+	mob.State, mob.StateTimer = monster.StateIdle, 0
 	if scenario.lootGuard {
 		mob.LootGuarding = true
 		mob.LootGuardMoveTileX = int(mob.X / tile)
@@ -365,5 +368,41 @@ func TestPacifiedAlarmCannotRing(t *testing.T) {
 	if alarm.RallyDone || target.IsEngagingPlayer || target.WasAttacked {
 		t.Fatalf("pacified alarm rang: done=%v targetEngaged=%v targetHit=%v",
 			alarm.RallyDone, target.IsEngagingPlayer, target.WasAttacked)
+	}
+}
+
+// A calm TB walk looks after every landed step, as real time looks every
+// tick: the step that brings the party into sight engages, ends the calm walk
+// and strikes nothing in the same action. Outside its one-tile tether a goblin
+// walks home, toward the party; at 4 tiles it sees it (alert_radius 4).
+func TestTurnBasedCalmStepIntoSightEngages(t *testing.T) {
+	for _, c := range []struct {
+		name               string
+		speed              float64 // patrol tiles a turn = speed x 0.5 / 2.0
+		from, home, landed float64 // tile centres on row 5; the party stands on tile 3
+		sight              float64 // tiles
+	}{
+		{"last step of the walk", 3, 8.5, 6.5, 7.5, 4}, // 0.75: one step
+		{"first of two steps", 8, 8.5, 6.5, 7.5, 4},    // 2: stops after the first
+		{"lands in melee reach", 3, 5.5, 4.5, 4.5, 1},  // adjacent, yet no strike
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			game, loop, tile := tbBehaviorGame(t, 20, 20)
+			game.turnBasedMode = true
+			placePlayerAtTile(game, 3, 5, tile)
+			m := monster.NewMonster3DFromConfig(c.from*tile, 5.5*tile, "goblin", game.config)
+			m.Speed, m.State, m.AlertRadius = c.speed, monster.StatePatrolling, c.sight*tile
+			m.SpawnX, m.TetherRadius = c.home*tile, tile/2
+			game.world.Monsters = []*monster.Monster3D{m}
+			game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
+			hp := partyHPSum(game)
+			runOneMonsterTurn(game, loop)
+			if !m.IsEngagingPlayer || m.X != c.landed*tile || m.Y != 5.5*tile {
+				t.Fatalf("engaged=%v at (%.2f,%.2f) tiles, want engaged at (%.1f,5.5)", m.IsEngagingPlayer, m.X/tile, m.Y/tile, c.landed)
+			}
+			if partyHPSum(game) != hp {
+				t.Fatal("the step that found the party also struck it")
+			}
+		})
 	}
 }

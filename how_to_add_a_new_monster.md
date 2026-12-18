@@ -47,11 +47,14 @@ Key requirements:
   Turn-based combat turns it into steps per
   movement action, `speed / ai.turn_step_speed` (2.0 in
   `assets/balance.yaml`). The rate can be fractional: the remainder carries over, so
-  2.4 walks 1, 1, 2, 1, 1 and 3.0 walks 2, 1, 2, 1, 2. A walking monster
+  2.4 walks 1, 1, 2, 1, 1 and 3.0 walks 2, 1, 2, 1, 2. A chasing monster
   moves at least one tile and at most 4 per action, and a walk stops where
-  the monster can strike. `speed: 0` never moves. Wildlife and caravans
-  stroll instead: they have no one-tile floor, so below 2.0 they idle some
-  turns. The editor's Mobs page shows the rate and the first five rounds.
+  the monster can strike. `speed: 0` never moves. Calm walks (patrol,
+  wandering, the walk home) go at half speed as in real time, with no
+  one-tile floor: 1.5 patrols 0.375 tiles a turn. Wildlife roam at that pace
+  and flee at full speed; caravans always walk at full speed. The editor's
+  Mobs page shows both rates ("moves", "patrol moves") and their first five
+  rounds.
 
 ## Biome scope
 

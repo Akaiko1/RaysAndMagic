@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"testing"
 
 	"ugataima/internal/character"
@@ -93,7 +94,22 @@ func runLootGuardRealTimeStep(game *MMGame, loop *GameLoop) {
 	loop.reconcileLootPropGuardBands()
 }
 
+// waitOutLootGuardPauseRT runs real-time steps, which spend the guard's wait,
+// until the wait at its post is over, and returns how many it took.
+func waitOutLootGuardPauseRT(t *testing.T, game *MMGame, loop *GameLoop, leader *monster.Monster3D) int {
+	t.Helper()
+	for n := 1; n <= 10*game.config.GetTPS(); n++ {
+		runLootGuardRealTimeStep(game, loop)
+		if leader.LootGuardPauseOver() {
+			return n
+		}
+	}
+	t.Fatal("the guard's wait at its post never ran out")
+	return 0
+}
+
 func TestLootGuardsReserveMixedPairThenStackAtPost(t *testing.T) {
+	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.LootGuardPostPauseSeconds = 0.5 }))
 	game, loop, tile := newLootGuardTestGame(t, false)
 	target := addLootGuardTarget(game, "guarded_lectern", character.NPCTypeSpellLectern, 10, 10, tile)
 	first := addLootGuardTestMonster(t, game, "a-goblin", "goblin", 6, 10, tile)
@@ -158,10 +174,13 @@ func TestLootGuardsReserveMixedPairThenStackAtPost(t *testing.T) {
 	leader.X, leader.Y = TileCenterFromTile(oldX, oldY, tile)
 	game.collisionSystem.UpdateEntity(leader.ID, leader.X, leader.Y)
 	prepareLootGuardsForTest(game, loop)
-	if leader.LootGuardPatrolUntil <= game.frameCount {
+	if !leader.LootGuardPauseArmed || leader.LootGuardPauseOver() {
 		t.Fatal("stacked guard did not start its pause at the patrol post")
 	}
-	game.frameCount = leader.LootGuardPatrolUntil
+	// Tuned to half a second: 60 real-time ticks at 120 per second.
+	if got := waitOutLootGuardPauseRT(t, game, loop, leader); got != 60 {
+		t.Fatalf("guard waited %d ticks at its post, want 60", got)
+	}
 	prepareLootGuardsForTest(game, loop)
 	if leader.LootGuardMoveTileX == oldX && leader.LootGuardMoveTileY == oldY {
 		t.Fatal("guard did not advance through the radius-two patrol")
@@ -678,7 +697,7 @@ func TestLootGuardPatrolSkipsWalkableButUnreachableCell(t *testing.T) {
 	}
 }
 
-func TestLootGuardTurnBasedStaysAtPostUntilItSeesParty(t *testing.T) {
+func TestLootGuardTurnBasedWalksPostUntilItSeesParty(t *testing.T) {
 	setup := func(t *testing.T, distanceTiles float64) (*MMGame, *GameLoop, *monster.Monster3D, float64) {
 		t.Helper()
 		game, loop, tile := newLootGuardTestGame(t, true)
@@ -699,13 +718,25 @@ func TestLootGuardTurnBasedStaysAtPostUntilItSeesParty(t *testing.T) {
 		if game.collisionSystem.CheckLineOfSight(guard.X, guard.Y, game.camera.X, game.camera.Y) {
 			t.Fatal("setup: wall must block the guard's direct sight")
 		}
-		startX, startY := guard.X, guard.Y
-		runOneMonsterTurn(game, loop)
-		if guard.IsEngagingPlayer || !guard.LootGuarding {
-			t.Fatalf("blocked guard changed combat state: guard=%v engaging=%v", guard.LootGuarding, guard.IsEngagingPlayer)
+		postDist := func() float64 {
+			x, y := TileCenterFromTile(guard.LootGuardMoveTileX, guard.LootGuardMoveTileY, tile)
+			return math.Hypot(guard.X-x, guard.Y-y)
 		}
-		if guard.X != startX || guard.Y != startY {
-			t.Fatalf("calm TB guard patrolled without sight: got (%.1f,%.1f), want (%.1f,%.1f)", guard.X, guard.Y, startX, startY)
+		startX, startY, startDist := guard.X, guard.Y, postDist()
+		// A goblin walks 1.5 x 0.5 / 2.0 = 0.375 tiles a turn: turn 1 banks,
+		// turn 2 lands one step toward its post.
+		for turn := 1; turn <= 2; turn++ {
+			runOneMonsterTurn(game, loop)
+			if guard.IsEngagingPlayer || !guard.LootGuarding {
+				t.Fatalf("blocked guard changed combat state on turn %d: guard=%v engaging=%v", turn, guard.LootGuarding, guard.IsEngagingPlayer)
+			}
+			moved := guard.X != startX || guard.Y != startY
+			if turn == 1 && moved {
+				t.Fatal("calm TB guard stepped on a turn that banks its walk")
+			}
+		}
+		if math.Abs(guard.X-startX) > tile || math.Abs(guard.Y-startY) > tile || postDist() >= startDist {
+			t.Fatalf("calm TB guard did not take one step toward its post: (%.1f,%.1f) -> (%.1f,%.1f)", startX, startY, guard.X, guard.Y)
 		}
 	})
 
@@ -732,12 +763,21 @@ func TestLootGuardTurnBasedStaysAtPostUntilItSeesParty(t *testing.T) {
 		// The guard radius is exact even when this monster's normal authored
 		// sight would be much wider.
 		guard.AlertRadius = 12 * tile
-		game.camera.X, game.camera.Y = guard.X+7.25*tile, guard.Y
+		game.camera.X, game.camera.Y = guard.X+8.25*tile, guard.Y
 		game.collisionSystem.UpdateEntity("player", game.camera.X, game.camera.Y)
+		// It stands down at once and keeps the guard sight until home, one
+		// tile toward the party at 1.5 x 0.5 / 2.0 = 0.375 tiles a turn: this
+		// turn banks, the next lands 7.25 tiles away, outside the guard sight
+		// but inside the authored one.
 		runOneMonsterTurn(game, loop)
-		if guard.IsEngagingPlayer || guard.LootGuardAlerted {
-			t.Fatalf("guard kept attacking beyond its seven-tile radius: engaging=%v alerted=%v",
-				guard.IsEngagingPlayer, guard.LootGuardAlerted)
+		if guard.IsEngagingPlayer || !guard.LootGuardAlerted || !guard.ReturningHome {
+			t.Fatalf("guard beyond its seven-tile radius did not head home on guard sight: engaging=%v alerted=%v home=%v",
+				guard.IsEngagingPlayer, guard.LootGuardAlerted, guard.ReturningHome)
+		}
+		runOneMonsterTurn(game, loop)
+		if guard.IsEngagingPlayer || guard.LootGuardAlerted || guard.ReturningHome {
+			t.Fatalf("guard kept attacking beyond its seven-tile radius: engaging=%v alerted=%v home=%v",
+				guard.IsEngagingPlayer, guard.LootGuardAlerted, guard.ReturningHome)
 		}
 		prepareLootGuardsForTest(game, loop)
 		if !guard.LootGuarding {
@@ -881,5 +921,52 @@ func TestSaveLoadPreservesActiveLootGuardEncounter(t *testing.T) {
 				t.Fatalf("restored guard leash = %.1f, want %.1f", leash, config.Balance().AI.LootGuardAggroRadiusTiles*tile)
 			}
 		})
+	}
+}
+
+// A guard pair whose walker cannot stand where its flier stopped (the flier's
+// body over the shore line) still waits at its post and moves on, side by side.
+func TestLootGuardPairThatCannotStackStillPatrols(t *testing.T) {
+	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.LootGuardPostPauseSeconds = 0.5 }))
+	game, tile := summonTileWorld(t)
+	game.turnBasedMode = false
+	loop := &GameLoop{game: game}
+	game.gameLoop = loop
+	placePlayerAtTile(game, 1, 1, tile)
+	addLootGuardTarget(game, "guarded_crate", character.NPCTypeLootCrate, 10, 10, tile)
+	first := addLootGuardTestMonster(t, game, "guard-a", "goblin", 6, 10, tile)
+	second := addLootGuardTestMonster(t, game, "guard-b", "rat", 6, 11, tile)
+	game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
+	prepareLootGuardsForTest(game, loop)
+	leader, walker := first, second
+	if stableLootGuardLeader([]*monster.Monster3D{first, second}) == second {
+		leader, walker = second, first
+	}
+	leader.Flying, walker.Flying = true, false
+	postX, postY := leader.LootGuardMoveTileX, leader.LootGuardMoveTileY
+	// Water on the post's far side from the crate; the flier stopped just
+	// inside the post from there, the walker on the post's centre.
+	side, edge := 1, float64(postX+1)*tile-1
+	if postX < 10 {
+		side, edge = -1, float64(postX)*tile+1
+	}
+	game.world.Tiles[postY][postX+side] = terrainTile(t, "water")
+	leader.X, leader.Y = edge, (float64(postY)+.5)*tile
+	walker.X, walker.Y = TileCenterFromTile(postX, postY, tile)
+	for _, m := range []*monster.Monster3D{leader, walker} {
+		game.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
+	}
+	if walker.CanStandAt(game.collisionSystem, leader.X, leader.Y) {
+		t.Fatal("fixture: the walker must not fit where the flier stopped")
+	}
+
+	prepareLootGuardsForTest(game, loop)
+	if !leader.LootGuardPauseArmed || walker.BandID != 0 {
+		t.Fatalf("pair on its post: wait armed=%v, walker band %d; want the wait side by side", leader.LootGuardPauseArmed, walker.BandID)
+	}
+	waitOutLootGuardPauseRT(t, game, loop, leader)
+	prepareLootGuardsForTest(game, loop)
+	if leader.LootGuardMoveTileX == postX && leader.LootGuardMoveTileY == postY {
+		t.Fatal("the pair never moved on from its post")
 	}
 }

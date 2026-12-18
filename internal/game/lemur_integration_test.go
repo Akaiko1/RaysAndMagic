@@ -31,7 +31,7 @@ func stepLemur(g *MMGame, m *monster.Monster3D, turn bool) {
 	g.frameCount++
 	g.prepareAmbientTarget(m)
 	if turn {
-		m.UpdateAmbient(g.collisionSystem, m.AITargetX, m.AITargetY, true, nil)
+		m.UpdateAmbient(g.collisionSystem, m.AITargetX, m.AITargetY, true, true, nil)
 		g.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
 	} else {
 		worker := CreateMonsterWrapper(m, g.collisionSystem, g.collisionSystem.Snapshot(), g)

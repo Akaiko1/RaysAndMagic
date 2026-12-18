@@ -1,8 +1,6 @@
 package monster
 
 import (
-	"math"
-
 	"ugataima/internal/config"
 	"ugataima/internal/status"
 )
@@ -19,14 +17,10 @@ type AmbientThreat struct {
 	DetourClearance float64 `json:"detour_clearance,omitempty"`
 }
 
-// threatClock is part of the memory as a clock. Timer exception: a TB turn is
-// walking time, the time a turn_step_speed walker needs for one tile (the
-// movement rule), not a 3 s round, so the memory spans the same escape in
-// both modes.
+// threatClock is part of the memory as a clock on walking time (walkClock),
+// so the memory spans the same escape in both modes.
 func (m *Monster3D) threatClock(part float64) status.DualClock {
-	turnSeconds := m.tileSize() / speedPerSecond(m.turnStepSpeed())
-	turns := int(math.Ceil(config.Balance().AI.AmbientThreatSeconds/turnSeconds - 1e-9))
-	return status.PairClock(config.Balance().AI.AmbientThreatSeconds, turns, m.tps(), part)
+	return m.walkClock(config.Balance().AI.AmbientThreatSeconds, part)
 }
 
 // RestoreAmbientThreat resumes a saved memory; an old save's seconds left
@@ -96,11 +90,18 @@ func (m *Monster3D) advanceAmbientThreat(turn bool) bool {
 	return true
 }
 
+// ambientEscaping: the threat at (tx, ty) stands inside the safe distance, or
+// inside a held detour's clearance; otherwise the animal roams safely.
+func (m *Monster3D) ambientEscaping(tx, ty float64) bool {
+	d := distance(m.X, m.Y, tx, ty)
+	return d < m.ambientSafeDistance() || (m.Threat.DetourClearance > 0 && d < m.Threat.DetourClearance+m.tileSize())
+}
+
 // One route policy serves ground escapes and safe roaming in RT and TB.
 // Arboreal trajectories finish before this method takes ownership.
 func (m *Monster3D) updateAmbientThreatMovement(terrain CollisionChecker, tx, ty float64, turn bool) {
 	d := distance(m.X, m.Y, tx, ty)
-	escaping := d < m.ambientSafeDistance() || (m.Threat.DetourClearance > 0 && d < m.Threat.DetourClearance+m.tileSize())
+	escaping := m.ambientEscaping(tx, ty)
 	state := StatePatrolling
 	clearance := min(d, m.ambientSafeDistance())
 	if escaping {

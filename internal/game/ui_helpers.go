@@ -1244,23 +1244,29 @@ func (style uiLabelStyle) renderOutlinedLabel(font *uiGlyphAtlas, text string, c
 // w x h into a (w+2)x(h+2) label: the 8-direction dark outline, then the body
 // in col's metal at (1,1).
 func (style uiLabelStyle) outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
+	return style.outlineScratch(w, h, 1, col)
+}
+
+func (style uiLabelStyle) outlineScratch(w, h, radius int, col color.Color) *ebiten.Image {
 	glyphs := uiTextScratch.RecyclableSubImage(image.Rect(0, 0, w, h))
 	defer glyphs.Recycle()
 
-	img := ebiten.NewImage(w+2, h+2)
+	img := ebiten.NewImage(w+2*radius, h+2*radius)
 	blit := func(dx, dy int, c color.Color) {
 		opts := &ebiten.DrawImageOptions{}
 		r, g, b, a := c.RGBA()
 		opts.ColorScale.Scale(float32(r)/65535, float32(g)/65535, float32(b)/65535, float32(a)/65535)
-		opts.GeoM.Translate(float64(1+dx), float64(1+dy))
+		opts.GeoM.Translate(float64(radius+dx), float64(radius+dy))
 		uiDrawImage(img, glyphs, opts)
 	}
-	for _, d := range textOutlineOffsets {
-		blit(d[0], d[1], style.outline)
+	for i := 1; i <= radius; i++ {
+		for _, d := range textOutlineOffsets {
+			blit(i*d[0], i*d[1], style.outline)
+		}
 	}
 	// Every text tint uses the same metallic ramp. Keep the authored base and
 	// alpha; colour values never opt a label into or out of its visual style.
-	drawMetalBody(img, 1, 1, w, h, col)
+	drawMetalBody(img, radius, radius, w, h, col)
 	return img
 }
 

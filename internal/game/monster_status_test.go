@@ -135,11 +135,16 @@ func TestMonsterPoisonKillRT_FinalizedByIndirectSweep(t *testing.T) {
 		t.Fatalf("expected the poison-killed monster to be finalized, deadMonsterIDs went from %d to %d", before, len(game.deadMonsterIDs))
 	}
 
+	checkDamageNumber(t, game, 0, m, 1, logPoison, false)
+
 	// A second sweep this same frame must not re-finalize an already-queued kill
 	// (double XP/gold).
 	gl.finalizeIndirectKills()
 	if len(game.deadMonsterIDs) != before+1 {
 		t.Error("finalizeIndirectKills re-queued an already-queued dead monster")
+	}
+	if len(game.damageNumbers) != 1 {
+		t.Fatalf("one lethal tick: %+v", game.damageNumbers)
 	}
 }
 

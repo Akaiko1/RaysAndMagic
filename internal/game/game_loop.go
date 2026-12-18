@@ -46,6 +46,9 @@ type GameLoop struct {
 	attackPostBuf       []*monster.Monster3D
 	tileFanBuf          []*monster.Monster3D
 	lootGuards          lootGuardScratch
+	// tbCarried: band riders a leader's walk moved during the current TB
+	// monster pass (bandWalkersTB); cleared when a pass starts.
+	tbCarried map[*monster.Monster3D]bool
 }
 
 type monsterFramePosition struct {
@@ -429,6 +432,10 @@ func (gl *GameLoop) drawExplorationScene(screen *ebiten.Image) {
 	}
 
 	defer g.beginScreenShakeSwap()()
+	if len(g.damageNumbers) > 0 {
+		// After any scene blit, while the displayed camera is still in effect.
+		defer gl.renderer.drawDamageNumbers(screen, projection)
+	}
 	world := image.Pt(g.worldWidth(), g.worldHeight())
 	blurPx := g.turnBlurPixels(world.X) // blur length in the scene's own pixels
 	blur := blurPx >= 0.75
@@ -577,7 +584,12 @@ func (gl *GameLoop) finalizeIndirectKills() {
 		queued[id] = true
 	}
 	for _, m := range gl.game.world.Monsters {
-		if m == nil || m.IsAlive() || queued[m.ID] {
+		if m == nil {
+			continue
+		}
+		// Workers have joined. Include ticks that killed their owner.
+		gl.game.collectDamageNumbers(m, false)
+		if m.IsAlive() || queued[m.ID] {
 			continue
 		}
 		gl.game.combat.finishIndirectKill(m)

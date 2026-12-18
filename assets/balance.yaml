@@ -5,7 +5,9 @@
 # rounds or turns.
 
 ai:
-  # Monster state timers.
+  # Monster state timers. Turn-based play counts the idle and patrol timers in
+  # walking time (Timer exception: one turn is the time a turn_step_speed
+  # walker needs for one tile, 0.53 s), not in 3 s rounds.
   idle_patrol_seconds: 0.5      # Time before starting patrol from idle
   patrol_idle_seconds: 10       # Time before returning to idle
   attack_cooldown_seconds: 1    # Attack delay duration
@@ -13,11 +15,12 @@ ai:
   idle_to_patrol_mean_seconds: 0.079  # mean extra wait before an idle monster starts patrolling
 
   # Movement parameters
-  normal_speed_multiplier: 0.5  # Normal movement speed multiplier
+  normal_speed_multiplier: 0.5  # Calm walks: patrol, wandering, the walk home
   flee_speed_multiplier: 1.5    # Speed multiplier when fleeing
-  # Turn-based steps per movement action = monster speed / this. Speed 2.0 and
-  # slower walk one tile; faster monsters bank the fraction and take extra
-  # steps (2.4 -> 1 1 2 1 1 over five turns). Range 1..4 steps.
+  # Turn-based steps per movement action = monster speed x the multiplier of
+  # its walk / this. Fractions bank (2.4 -> 1 1 2 1 1 over five turns); at most
+  # 4 steps. A chase or a flight walks at least one tile; calm walks and
+  # ambient actors have no floor and idle some turns (1.5 patrols 0 1 0 1 0 0 1 0).
   turn_step_speed: 2.0
 
   # Vision and pathfinding
@@ -51,6 +54,10 @@ ai:
   # Sight and disengage radius of a crate or lectern guard. Replaces the usual
   # alert radius and disengage multiplier while it guards.
   loot_guard_aggro_radius_tiles: 7
+  # A guard waits this long at each post of its round before walking on.
+  # Turn-based counts it in walking time (Timer exception: one turn is the time
+  # a turn_step_speed walker needs for one tile), like the patrol timers above.
+  loot_guard_post_pause_seconds: 1
   # How far a bound undead looks for an enemy to walk to.
   bound_ally_seek_tiles: 10
   # Turn-based only: after a party-caused hit, same-key neighbours this close
