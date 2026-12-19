@@ -725,6 +725,7 @@ type MMGame struct {
 	// Stat distribution popup UI state
 	statPopupOpen    bool // Is the stat distribution popup open?
 	statPopupCharIdx int  // Which character is being edited in the popup?
+	activeNotice     *config.MapNotice
 	pendingWard      *character.NPC
 	wardConsent      *character.NPC        // the object whose held use the player just accepted
 	campConfirmOpen  bool                  // Transient; supplies are spent only after confirmation.
@@ -2140,6 +2141,7 @@ func (g *MMGame) uiPixelScale() float64 {
 // the threading components' own idempotency - call once on game exit.
 func (g *MMGame) Shutdown() {
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
 		r := g.gameLoop.renderer

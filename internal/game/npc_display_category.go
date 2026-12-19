@@ -39,7 +39,7 @@ var npcCatName = map[npcRenderCat]string{
 	catNPC:          "npc",
 	catWall:         "wall_mounted",
 	catDoor:         "door",
-	catLandmark:     "landmark",
+	catLandmark:     character.RenderLandmark,
 	catWideLandmark: "wide_landmark",
 	catScenery:      "scenery",
 	catInvisible:    "invisible",

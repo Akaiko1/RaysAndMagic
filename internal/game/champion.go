@@ -768,6 +768,7 @@ func (ih *InputHandler) startArenaDuel(choice *character.NPCDialogueChoice) {
 	ts := float64(g.config.GetTileSize())
 	px, py := TileCenterFromTile(mc.Duel.PartyTile[0], mc.Duel.PartyTile[1], ts)
 	g.setPartyPosition(px, py)
+	g.queueTileNotice()
 	g.snapFacing(mc.Duel.FacingDeg * math.Pi / 180)
 
 	cx, cy := TileCenterFromTile(mc.Duel.ChampionTile[0], mc.Duel.ChampionTile[1], ts)

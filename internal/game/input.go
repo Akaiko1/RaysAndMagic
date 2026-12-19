@@ -302,6 +302,8 @@ func (ih *InputHandler) handleTopModalInput() bool {
 				}
 			}
 		}
+	case modalLayerNotice:
+		ih.handleIllustratedChoice(g.dismissNotice)
 	case modalLayerWard:
 		ih.handleIllustratedChoice(g.resolveWard)
 	case modalLayerQuestOffer:
@@ -355,6 +357,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.caravanAttackAlertUntil = time.Time{}
 	g.ecologyViews = nil
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	// A fresh run inherits no UI gesture from the replaced timeline. This also
 	// closes the UI-owned quantity picker through its existing SSoT.
@@ -518,6 +521,8 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	// Hand control to the gameplay loop.
 	g.appScreen = AppScreenInGame
 	g.fireStoryTrigger(storyOnNewGame, "", false)
+	g.queueEntryNotice(currentMapKey())
+	g.queueTileNotice()
 }
 
 // handleVictoryInput processes input on the victory screen. High scores over a

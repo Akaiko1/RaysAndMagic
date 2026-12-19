@@ -81,7 +81,7 @@ func (v *viewer) overlayInspectorRows(fields []overlayField, scroll int) ([]over
 			height = 100
 		case "token-preview":
 			height = 122
-		case "ward-art":
+		case "story-art":
 			height = 188
 			if f.value == "" {
 				height = 34
@@ -143,6 +143,11 @@ func (v *viewer) overlayInspectorTitle(d *overlayDocument) (string, string) {
 				crumb, title = "SCENE / OBJECTS", n.Name
 			}
 		}
+	case "notice":
+		crumb, title = "SCENE / NOTICES", "Notice"
+		if idx := v.overlay.selected; idx >= 0 && idx < len(d.state.Adventure.Notices) {
+			title = noticeLabel(d.state.Adventure.Notices[idx])
+		}
 	case "ward":
 		crumb, title = "SCENE / GUARDIAN WARDS", "Guardian ward"
 		if idx := v.overlay.selected; idx >= 0 && idx < len(d.state.Adventure.Wards) {
@@ -193,8 +198,8 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 		switch f.presentation() {
 		case "zone-preview", "token-preview":
 			v.drawSceneSample(clip, d, f, r)
-		case "ward-art":
-			v.drawWardArt(clip, f.value, r)
+		case "story-art":
+			v.drawStoryArt(clip, f.value, r)
 		case "ward-preview":
 			v.drawWardPreview(clip, d, r)
 		case "fold":

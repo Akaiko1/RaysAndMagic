@@ -105,7 +105,7 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 	if d.kind == dragMonster {
 		monster = &movedMonster
 	}
-	if !v.mapEditAllowed(checkMapWardEdit(m, removed, monster)) {
+	if !v.mapEditAllowed(m, removed, monster) {
 		return false
 	}
 

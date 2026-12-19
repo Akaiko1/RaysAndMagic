@@ -64,6 +64,11 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 	} else {
 		add("+ Set up boss", "boss", 0, 0)
 	}
+	if notices := d.state.Adventure.Notices; len(notices) > 0 && group("notices", "Notices", len(notices)) {
+		for i, n := range notices {
+			add(noticeLabel(n), "notice", i, 1)
+		}
+	}
 	if len(d.state.Adventure.Wards) > 0 && group("wards", "Guardian wards", len(d.state.Adventure.Wards)) {
 		for i, w := range d.state.Adventure.Wards {
 			add(w.Name, "ward", i, 1)

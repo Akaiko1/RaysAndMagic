@@ -330,6 +330,10 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 		ui.discardLowerHoverText()
 		ui.drawWardConfirmation(screen)
 	}
+	if n := ui.game.activeNotice; n != nil {
+		ui.discardLowerHoverText()
+		ui.drawIllustratedChoice(screen, noticeChoice(n), ui.topModalLayer() == modalLayerNotice, ui.game.dismissNotice)
+	}
 	if ui.game.campRest != nil {
 		ui.drawCampRest(screen)
 	}
@@ -389,7 +393,7 @@ func (ui *UISystem) drawQueuedTooltips(screen *ebiten.Image) {
 	// hover and that's the only path that queues a tooltip there. Other modal
 	// states (revival picker) still suppress. The map and the stat popup clear
 	// lower layers' queued tips before offering their own.
-	if ui.tooltipLines != nil && ui.game.pendingWard == nil && !ui.game.campConfirmOpen && ui.game.campRest == nil && !ui.game.revivalPickerOpen && !ui.game.healPickerOpen && !ui.game.combatLogOpen && !ui.stackSplitPicker.open {
+	if ui.tooltipLines != nil && ui.game.pendingWard == nil && ui.game.activeNotice == nil && !ui.game.campConfirmOpen && ui.game.campRest == nil && !ui.game.revivalPickerOpen && !ui.game.healPickerOpen && !ui.game.combatLogOpen && !ui.stackSplitPicker.open {
 		if b := uiBounds(screen); ui.tooltipFloor > 0 && ui.tooltipFloor < b.Max.Y {
 			// Measured, wrapped and drawn in the room above the floor.
 			screen = uiClip(screen, image.Rect(b.Min.X, b.Min.Y, b.Max.X, ui.tooltipFloor))

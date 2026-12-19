@@ -647,6 +647,38 @@ maps:
     name: "Elvish Forest"
     file: "forest.map"
     adventure:
+      notices:
+        - id: hidden_chest
+          while_unused: [32, 38]
+          tiles:
+            - [30, 36]
+            - [31, 36]
+            - [32, 36]
+            - [33, 36]
+            - [34, 36]
+            - [35, 36]
+            - [36, 36]
+            - [37, 36]
+            - [38, 36]
+            - [30, 38]
+            - [38, 38]
+            - [37, 39]
+            - [38, 39]
+            - [31, 40]
+            - [32, 40]
+            - [33, 40]
+            - [34, 40]
+            - [35, 40]
+            - [36, 40]
+            - [37, 40]
+          title: "A Glint of Gold"
+          illustration: story_forest_chest
+          quote: >-
+            "Did that lock just chuckle?"
+          body: >-
+            A golden chest lies beyond the trees. There is no way in on foot.
+            Come back once you know Fly or Jump. Mind how you lift the lid.
+            There is a surprise inside.
       wards:
         - at: [1, 49]
           name: "Enchanted by Pixies"
@@ -733,6 +765,18 @@ maps:
   church:
     name: "Abandoned Church"
     file: "church.map"
+    adventure:
+      notices:
+        - id: church_secrets
+          on_entry: true
+          title: "The Abandoned Church"
+          illustration: story_church_entry
+          quote: >-
+            This church keeps secrets behind locked doors.
+          body: >-
+            Buy keys in Dunehold or hire a thief at the tavern to pick the locks.
+            Slay every skeleton, then claim the prize chest at the far end of the corridor.
+            In every dungeon, look for secrets where you least expect them.
     biome: "church"
     sky_color: [35, 35, 45]
     sky_texture: "church_panorama"

@@ -336,12 +336,13 @@ func (g *MMGame) tickPartyClocks(turn bool) {
 }
 
 // partyMoved is the one hook for the party moving from (x, y) to the camera,
-// by any means (a step, a jump, a teleport, a push, a current): movement-
-// charged gear (Flowing Staff, Solar Flare weapons) sees the distance.
+// by any means (a step, a jump, a teleport, a push, a current). Check the
+// landing even for moves that must not retrigger traps or teleporters.
 func (g *MMGame) partyMoved(x, y float64) {
 	if g.party == nil || g.camera == nil {
 		return
 	}
+	g.queueTileNotice()
 	distance := math.Hypot(g.camera.X-x, g.camera.Y-y)
 	if distance > 0 {
 		g.partyMovedClock()

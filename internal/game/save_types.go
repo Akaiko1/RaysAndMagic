@@ -18,6 +18,7 @@ type GameSave struct {
 	TickRate           int               `json:"tick_rate,omitempty"`
 	PartyHinder        PartyHinderState  `json:"party_hinder,omitzero"`
 	Adventure          AdventureState    `json:"adventure,omitempty"`
+	MapNoticeVersion   int               `json:"map_notice_version,omitempty"`
 	Alchemy            AlchemyState      `json:"alchemy,omitempty"`
 	SpatialReuse       *status.DualClock `json:"spatial_reuse,omitempty"`
 	SpatialReuseFrames int               `json:"spatial_reuse_frames,omitempty" ticks:"frames"` // legacy, read into SpatialReuse

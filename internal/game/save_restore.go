@@ -33,6 +33,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.terrainChanges = nil
 	g.cancelDayNightSkip()
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	g.closeStoryScreen()
 	g.profileKilled = nil
@@ -49,6 +50,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.restoreSavedNPCs(wm, save)
 	g.restoreSavedTurnState(save)
 	g.restoreSavedEffects(save)
+	g.restoreLegacyEntryNotices(wm, save)
 	g.restoreSavedContainers(wm, save)
 	g.reconcilePartyAgainstStash()
 	if save.StackLayoutVersion < stackLayoutSaveVersion {

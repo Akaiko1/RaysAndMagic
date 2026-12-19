@@ -291,9 +291,10 @@ func (g *MMGame) finishMapArrival(x, y, angle float64) {
 	if g.turnBasedMode {
 		g.snapToCardinalDirection()
 	}
+	g.queueTileNotice()
 	g.applyEnvironmentArrival()
 	if wm := world.GlobalWorldManager; wm != nil {
-		g.fireStoryTrigger(storyOnRegionEntered, wm.CurrentMapKey, false)
+		g.onRegionEntered(wm.CurrentMapKey)
 	}
 	g.Autosave()
 }

@@ -215,6 +215,7 @@ func (g *MMGame) updateEntryMenuPointer() {
 // while on the title; Start/Load from the title replaces them.
 func (g *MMGame) returnToMainMenu() {
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	if g.mainMenuMode == MenuSettings || g.entryMenuMode == EntryMenuSettings {
 		g.closeAudioSettings()

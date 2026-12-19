@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"iter"
 	"math"
 	"slices"
 	"strings"
@@ -72,22 +73,17 @@ func (g *MMGame) buildingWallOffset(npc *character.NPC) (float64, float64) {
 	return 0, 0
 }
 
+func buildingTiles(npc *character.NPC, ts float64) iter.Seq[[2]int] {
+	return character.BuildingTiles(TileIndex(npc.X, ts), TileIndex(npc.Y, ts), npc.RenderCategory, npc.GridSpanTiles, npc.GridSpanDir)
+}
+
 // buildingFootprintTiles lists the world-space tile centers the span covers.
 func (g *MMGame) buildingFootprintTiles(npc *character.NPC) [][2]float64 {
 	ts := float64(g.config.GetTileSize())
-	cx, cy := TileCenter(npc.X, ts), TileCenter(npc.Y, ts)
 	out := make([][2]float64, 0, npc.GridSpanTiles)
-	for i := 0; i < npc.GridSpanTiles; i++ {
-		switch npc.GridSpanDir {
-		case "e":
-			out = append(out, [2]float64{cx + float64(i)*ts, cy})
-		case "w":
-			out = append(out, [2]float64{cx - float64(i)*ts, cy})
-		case "s":
-			out = append(out, [2]float64{cx, cy + float64(i)*ts})
-		case "n":
-			out = append(out, [2]float64{cx, cy - float64(i)*ts})
-		}
+	for tile := range buildingTiles(npc, ts) {
+		x, y := TileCenterFromTile(tile[0], tile[1], ts)
+		out = append(out, [2]float64{x, y})
 	}
 	return out
 }
@@ -104,12 +100,8 @@ func (g *MMGame) buildingOccupiedTiles() map[[2]int]bool {
 		if npc == nil {
 			continue
 		}
-		if npc.GridSpanTiles >= 2 {
-			for _, xy := range g.buildingFootprintTiles(npc) {
-				occupied[[2]int{TileIndex(xy[0], ts), TileIndex(xy[1], ts)}] = true
-			}
-		} else if cat, ok := npcCatByName[npc.RenderCategory]; ok && cat == catLandmark {
-			occupied[[2]int{TileIndex(npc.X, ts), TileIndex(npc.Y, ts)}] = true
+		for tile := range buildingTiles(npc, ts) {
+			occupied[tile] = true
 		}
 	}
 	return occupied
@@ -130,8 +122,12 @@ func (g *MMGame) registerBuildingFootprints() {
 		if npc == nil {
 			continue
 		}
-		if npc.GridSpanTiles >= 2 {
-			for i, c := range g.buildingFootprintTiles(npc) {
+		footprint := g.buildingFootprintTiles(npc)
+		if len(footprint) == 0 {
+			continue
+		}
+		if len(footprint) >= 2 {
+			for i, c := range footprint {
 				id := fmt.Sprintf("building_%.0f_%.0f_%d", npc.X, npc.Y, i)
 				if g.buildingEntityIDs[id] {
 					continue
@@ -144,12 +140,6 @@ func (g *MMGame) registerBuildingFootprints() {
 		// A landmark NPC (tower, church, gate, monument) is a building the party
 		// must walk around, exactly like a landmark TILE - interaction stays a
 		// Space press from within world.interaction_reach_tiles.
-		// Plain map lookup, not resolveNPCRenderCat: content is validated at
-		// load, and a hand-built test NPC without a category is just not a
-		// landmark rather than a panic.
-		if cat, ok := npcCatByName[npc.RenderCategory]; !ok || cat != catLandmark {
-			continue
-		}
 		// A save from before landmarks were solid can hold the party inside this
 		// box; entity collision has no already-overlapping allowance, so
 		// registering it around them would wall them in permanently. The test is
