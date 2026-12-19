@@ -4207,12 +4207,23 @@ func (r *Renderer) drawMob(screen *ebiten.Image, s UnifiedSpriteRenderData, f mo
 
 // Status effects follow the current painted pose. The monster itself still
 // uses the stable framing across all its animation strips. left and right
-// bound the painted columns on screen.
+// bound the painted columns the view shows.
 type monsterStatusBody struct {
 	top, height, left, right float64
 }
 
-func (r *Renderer) monsterStatusBody(h *monsterPickHit) monsterStatusBody {
+// visibleIn keeps the columns a view viewWidth wide shows, however far a
+// point-blank body projects past it.
+func (b monsterStatusBody) visibleIn(proj paniniProjection, viewWidth float64) monsterStatusBody {
+	left, right := proj.sourceColumns(0, viewWidth)
+	b.left, b.right = max(b.left, left), min(b.right, right)
+	return b
+}
+
+func (b monsterStatusBody) width() float64   { return b.right - b.left }
+func (b monsterStatusBody) centerX() float64 { return (b.left + b.right) / 2 }
+
+func (r *Renderer) monsterStatusBody(h *monsterPickHit, proj paniniProjection) monsterStatusBody {
 	body := monsterStatusBody{top: h.top, height: h.size}
 	u0, u1 := 0., 1.
 	if bounds := r.game.sprites.ImageVisibleBounds(h.sprite); !bounds.Empty() {
@@ -4226,7 +4237,7 @@ func (r *Renderer) monsterStatusBody(h *monsterPickHit) monsterStatusBody {
 	if body.left, body.right, shown = h.screenSpan(r.game.renderHelper, u0, u1); !shown {
 		body.left, body.right = math.Inf(1), math.Inf(-1)
 	}
-	return body
+	return body.visibleIn(proj, float64(r.game.worldWidth()))
 }
 
 // monsterFXClock runs a monster's status and ward animations out of step
@@ -4244,24 +4255,29 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 	if s.monster == nil || !s.monster.IsAlive() {
 		return
 	}
-	body := r.monsterStatusBody(h)
+	body := r.monsterStatusBody(h, worldProjectionOf(screen))
+	shown := body.width() > 0
 	v := monsterStatusVisuals(s.monster, r.game.turnBasedMode && r.game.currentTurn == 1)
 	burning, airborne := s.monster.BurnFramesRemaining > 0, s.monster.Airborne()
 	clock := r.monsterFXClock(s.monster)
-	r.drawAdditionalMonsterStatusFX(screen, s, body, v, burning && airborne, clock)
+	if shown {
+		r.drawAdditionalMonsterStatusFX(screen, s, body, v, burning && airborne, clock)
+	}
 	r.drawMonsterSpellVisuals(screen, s, int(h.top))
 	// Glyphs hide behind terrain like the head badges.
-	if s.monster.Stun.Active() {
+	if shown && s.monster.Stun.Active() {
 		r.drawMonsterStunStars(screen, s, body, clock)
 	}
-	if s.monster.PoisonedFramesRemaining > 0 {
-		r.drawMonsterPoisonBubbles(screen, s.screenXF, body.top, body.height, s.depthPerp, clock)
+	if shown && s.monster.PoisonedFramesRemaining > 0 {
+		r.drawMonsterPoisonBubbles(screen, body, s.depthPerp, clock)
 	}
 	if burning && !airborne {
 		r.drawMonsterBurnFlames(screen, s)
 	}
 	// Keep counts readable in front of the stun ring without moving the row.
-	r.drawMonsterHeadBadges(screen, s, body, v)
+	if shown {
+		r.drawMonsterHeadBadges(screen, s, body, v)
+	}
 }
 
 // poisonBubbleSeconds is one poison bubble's rise, over a monster and on a
@@ -4272,21 +4288,21 @@ const poisonBubbleSeconds = 0.6
 // poisoned monster at depth - the world-space sibling of the character HUD's
 // drawCardPoisonBubbles (ui_hud.go). They rise from the feet, so each bubble
 // takes its own wall test: behind a low wall only those above its top show.
-func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, centerX, topY, spriteSize, depth, t float64) {
+func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, body monsterStatusBody, depth, t float64) {
 	r.statusGlyphs.reset()
 	defer r.statusGlyphs.flushWorld(screen)
 	const n = 6
-	w := spriteSize * 0.5
-	left := centerX - w/2
+	w := body.width() * 0.5
+	left := body.centerX() - w/2
 	for k := 0; k < n; k++ {
 		phase := math.Mod(t/poisonBubbleSeconds+float64(k)/n, 1) // 0..1 rising loop
-		bx := left + (float64(k)+0.5)/float64(n)*w + math.Sin(t*9.6+float64(k))*spriteSize*0.02
-		by := topY + spriteSize*(1-phase)
+		bx := left + (float64(k)+0.5)/float64(n)*w + math.Sin(t*9.6+float64(k))*body.height*0.02
+		by := body.top + body.height*(1-phase)
 		a := uint8(170 * (1 - phase)) // fade as it nears the top ("pops")
 		if a < 12 {
 			continue
 		}
-		rad := float32(spriteSize * (0.015 + 0.02*phase)) // swells as it rises
+		rad := float32(body.height * (0.015 + 0.02*phase)) // swells as it rises
 		if !r.cueSpanVisible(depth, bx, 2*float64(rad), by+float64(rad), false) {
 			continue
 		}
@@ -4329,10 +4345,11 @@ func monsterFXSalt(id string) int {
 // point-blank monster is raised above the HUD bar, pushing its head (and this
 // ring) past the top of the screen - the clamp keeps the ring in view so a
 // stunned melee-range monster still shows its stars where they are finally shown.
-func stunStarRingGeometry(proj paniniProjection, centerX, topY, spriteSize float64) (cy, rx, ry float64) {
-	rx, ry = spriteSize*0.30, spriteSize*0.12
-	cy = topY - spriteSize*0.08
-	if minCy := proj.sourceEdgeY(centerX-rx, centerX+rx, 0) + ry + spriteSize*0.05; cy < minCy {
+func stunStarRingGeometry(proj paniniProjection, body monsterStatusBody) (cy, rx, ry float64) {
+	centerX := body.centerX()
+	rx, ry = body.width()*.30, body.height*.12
+	cy = body.top - body.height*.08
+	if minCy := proj.sourceEdgeY(centerX-rx, centerX+rx, 0) + ry + body.height*.05; cy < minCy {
 		cy = minCy
 	}
 	return cy, rx, ry
@@ -4344,8 +4361,8 @@ func stunStarRingGeometry(proj paniniProjection, centerX, topY, spriteSize float
 // instead of a portrait card. The ring hides behind a wall reaching above its
 // lowest row.
 func (r *Renderer) drawMonsterStunStars(screen *ebiten.Image, s UnifiedSpriteRenderData, body monsterStatusBody, clock float64) {
-	centerX := s.screenXF
-	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), centerX, body.top, body.height)
+	centerX := body.centerX()
+	cy, rx, ry := stunStarRingGeometry(worldProjectionOf(screen), body)
 	arm := body.height * 0.06 // a star's longest reach past the ring
 	if !r.cueSpanVisible(s.depthPerp, centerX, 2*(rx+arm), cy+ry+arm, false) {
 		return

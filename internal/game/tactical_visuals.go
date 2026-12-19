@@ -179,7 +179,7 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		}
 	}
 	width -= gap
-	x, y, shown := headBadgeRowPosition(worldProjectionOf(screen), body, s.screenXF, width, tallest, r.game.worldWidth(), worldViewportBottom(r.game))
+	x, y, shown := headBadgeRowPosition(worldProjectionOf(screen), body, width, tallest, r.game.worldWidth(), worldViewportBottom(r.game))
 	// Hide the row where terrain covers any of it, including a partly visible
 	// monster peeking from a doorway; above a low wall's top it shows. The
 	// normal sprite pass owns FOV.
@@ -198,22 +198,16 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 }
 
 // Hold the complete row, including the last count, inside the displayed
-// viewport while some painted column of the body is there. Its anchor
-// depends only on the pose, never on the stun ring.
-func headBadgeRowPosition(proj paniniProjection, body monsterStatusBody, centerX float64, width, tallest float32, viewWidth, viewBottom int) (float32, float32, bool) {
-	viewLeft, _ := proj.sourcePoint(0, 0)
-	viewRight, _ := proj.sourcePoint(float64(viewWidth), 0)
-	if body.right <= viewLeft || body.left >= viewRight {
-		return 0, 0, false
-	}
-	viewTop, viewLow := proj.sourceRows(max(body.left, viewLeft), min(body.right, viewRight), float64(viewBottom))
+// viewport over a body cut to the view (visibleIn) with some column left. Its
+// anchor depends only on the pose, never on the stun ring.
+func headBadgeRowPosition(proj paniniProjection, body monsterStatusBody, width, tallest float32, viewWidth, viewBottom int) (float32, float32, bool) {
+	viewTop, viewLow := proj.sourceRows(body.left, body.right, float64(viewBottom))
 	if body.top+body.height <= viewTop || body.top >= viewLow {
 		return 0, 0, false
 	}
 	const margin = 3
-	left, _ := proj.sourcePoint(margin, 0)
-	right, _ := proj.sourcePoint(float64(viewWidth-margin), 0)
-	x := max(left, min(centerX-float64(width)/2, right-float64(width)))
+	left, right := proj.sourceColumns(margin, float64(viewWidth-margin))
+	x := max(left, min(body.centerX()-float64(width)/2, right-float64(width)))
 	top := proj.sourceEdgeY(x, x+float64(width), margin)
 	bottom := proj.sourceEdgeY(x, x+float64(width), float64(viewBottom-margin))
 	y := max(top+float64(tallest), min(body.top-5, bottom)-float64(tallest))

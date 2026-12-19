@@ -240,11 +240,12 @@ func partyStatusClear() string { return uitext.Text("ui.party_status_clear") }
 // per-primitive wall/actor depth gate (occluder); a card supplies its
 // already-clipped reusable effect layer. No image allocations.
 type statusCanvas struct {
-	dst        *ebiten.Image
-	x, y, w, h float64
-	clock      float64 // seconds
-	occluder   statusOccluder
-	glyphs     *statusGlyphBatch
+	dst         *ebiten.Image
+	x, y, w, h  float64 // glyph scale follows the actor's height in the world
+	anchorWidth float64 // visible painted monster width; portraits use w
+	clock       float64 // seconds
+	occluder    statusOccluder
+	glyphs      *statusGlyphBatch
 }
 
 // statusOccluder hides a monster's status effects behind what the world drew
@@ -268,6 +269,17 @@ func (o statusOccluder) columnLimit(x int) float64 {
 	return o.r.cueColumnLimit(o.depth, x, true)
 }
 
+// atAnchor aligns point x of a motif with the same fraction of the visible
+// painted body. Its pieces then use the original scale, even on a wide wingspan.
+func (c statusCanvas) atAnchor(x float64) statusCanvas {
+	if c.anchorWidth > 0 {
+		c.x += x * (c.anchorWidth - c.w)
+		c.anchorWidth = 0
+	}
+	return c
+}
+
+// dot draws a piece of a motif already anchored with atAnchor.
 func (c statusCanvas) dot(x, y, rad float64, col color.RGBA) {
 	x, y, rad = c.x+x*c.w, c.y+y*c.h, max(0.8, min(c.w, c.h)*rad)
 	if !c.occluder.spanVisible(x, rad*2+1, y+rad+1) {
@@ -283,6 +295,7 @@ func (c statusCanvas) dot(x, y, rad float64, col color.RGBA) {
 // them: a partly hidden motif is cut into pieces, each shading as the whole
 // quad would there.
 func (c statusCanvas) paint(x, y, rx, ry, angle, phase float64, kind int, col color.RGBA) {
+	c = c.atAnchor(x)
 	c.paintAt(c.x+x*c.w, c.y+y*c.h, rx, ry, angle, phase, kind, col)
 }
 
@@ -376,7 +389,10 @@ func (c statusCanvas) drawHUD(b *statusGlyphBatch, v statusVisuals) {
 // splitShield is the armor-loss motif: a visibly split shield with flakes
 // falling from its broken seam. Its colour names the loss.
 func (c statusCanvas) splitShield(f float64, col color.RGBA, kind int) {
-	c.paint(.815, .47, .15*c.w, .155*c.h, 0, math.Mod(f, 4), kind, col)
+	// Keep the fragments attached to the crack as the shield moves.
+	const anchor = .815
+	c = c.atAnchor(anchor)
+	c.paint(anchor, .47, .15*c.w, .155*c.h, 0, math.Mod(f, 4), kind, col)
 	for i := 0; i < 3; i++ {
 		ph := math.Mod(f*1.2+float64(i)/3, 1)
 		flake := col
@@ -392,6 +408,8 @@ func (c statusCanvas) splitShield(f float64, col color.RGBA, kind int) {
 }
 
 func (c statusCanvas) drawRoots(f float64) {
+	// Both halves form a single knot at the feet.
+	c = c.atAnchor(.5)
 	bark := color.RGBA{164, 107, 58, 250}
 	for i := 0; i < 2; i++ {
 		side := 1 - 2*float64(i)
@@ -520,22 +538,22 @@ func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s Unified
 	// Use a per-piece depth test, slightly ahead of the actor's
 	// own stamp. Nearby walls and other actors must still hide the particles.
 	depth := math.Nextafter(s.depthPerp, math.Inf(-1))
-	size := body.height
 	viewBottom := worldViewportBottom(r.game)
-	top, bottom := statusCueSpan(worldProjectionOf(screen), s.screenXF, body.top, size, float64(viewBottom))
+	top, bottom := statusCueSpan(worldProjectionOf(screen), body, float64(viewBottom))
 	if bottom <= top {
 		return
 	}
-	width := min(size*.64, (bottom-top)*1.1)
-	c := statusCanvas{dst: screen, x: s.screenXF - width/2, y: top, w: width, h: bottom - top,
-		glyphs:   &r.statusGlyphs,
-		clock:    clock,
-		occluder: statusOccluder{r: r, depth: depth}}
+	width := min(body.height*.64, (bottom-top)*1.1)
+	c := statusCanvas{dst: screen, x: body.left, y: top, w: width, h: bottom - top,
+		anchorWidth: body.width(),
+		glyphs:      &r.statusGlyphs,
+		clock:       clock,
+		occluder:    statusOccluder{r: r, depth: depth}}
 	c.glyphs.reset()
 	if ignite {
 		// Start the flames on the torso, clear of the gaps between wings
 		// and feet. Preserve the card's particle density on a narrow body.
-		fire := c
+		fire := c.atAnchor(.5)
 		fire.w *= .6
 		fire.x += (c.w - fire.w) / 2
 		fire.h *= .72
@@ -549,9 +567,9 @@ func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s Unified
 // statusCueSpan keeps a melee-range actor's status readable when its head or
 // feet project beyond the viewport, and never puts the cue under the HUD. Both
 // edges hold where the cue is finally shown.
-func statusCueSpan(proj paniniProjection, x, headY, size, viewBottom float64) (top, bottom float64) {
-	left, right := x-size*.32, x+size*.32
-	return max(proj.sourceEdgeY(left, right, 4), headY), min(proj.sourceEdgeY(left, right, viewBottom-4), headY+size)
+func statusCueSpan(proj paniniProjection, body monsterStatusBody, viewBottom float64) (top, bottom float64) {
+	return max(proj.sourceEdgeY(body.left, body.right, 4), body.top),
+		min(proj.sourceEdgeY(body.left, body.right, viewBottom-4), body.top+body.height)
 }
 
 // statusFxSpanVisible is cueSpanVisible for a status primitive, which nearer

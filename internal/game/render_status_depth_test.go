@@ -11,17 +11,17 @@ func TestStatusHeadRowFitsDisplayedViewport(t *testing.T) {
 	const rowWidth, radius = 284, 18
 	for _, p := range []paniniProjection{{}, newPaniniProjection(width/2, 180, 240, .7)} {
 		for _, center := range []float64{-15, width / 2, width + 15} {
-			// Transparent padding alone keeps no row on screen.
+			// Transparent padding alone keeps no painted column in view.
 			padding := monsterStatusBody{top: 156, height: 120, left: center - 400, right: center - 300}
 			if center > width/2 {
 				padding.left, padding.right = center+300, center+400
 			}
-			if _, _, shown := headBadgeRowPosition(p, padding, center, rowWidth, radius, width, bottom); shown != (center == width/2) {
-				t.Fatalf("painted body %v..%v: row shown=%v", padding.left, padding.right, shown)
+			if shown := padding.visibleIn(p, width).width() > 0; shown != (center == width/2) {
+				t.Fatalf("painted body %v..%v: shown=%v", padding.left, padding.right, shown)
 			}
 			for _, head := range []float64{-30, 156, bottom + 80} {
-				body := monsterStatusBody{top: head, height: 120, left: center - 40, right: center + 40}
-				x, y, shown := headBadgeRowPosition(p, body, center, rowWidth, radius, width, bottom)
+				body := monsterStatusBody{top: head, height: 120, left: center - 40, right: center + 40}.visibleIn(p, width)
+				x, y, shown := headBadgeRowPosition(p, body, rowWidth, radius, width, bottom)
 				if shown != (head < bottom) {
 					t.Fatalf("painted body at (%v,%v): row shown=%v", center, head, shown)
 				}
@@ -39,6 +39,12 @@ func TestStatusHeadRowFitsDisplayedViewport(t *testing.T) {
 				}
 			}
 		}
+	}
+	// A point-blank body projecting far past the view centres its row on the
+	// columns the view shows, 100..640.
+	near := monsterStatusBody{top: 156, height: 120, left: 100, right: 15000}.visibleIn(paniniProjection{}, width)
+	if x, _, shown := headBadgeRowPosition(paniniProjection{}, near, rowWidth, radius, width, bottom); !shown || float64(x)+rowWidth/2 != 370 {
+		t.Fatalf("row centred at %v, want 370", float64(x)+rowWidth/2)
 	}
 }
 

@@ -86,6 +86,14 @@ func rowAbout(horizon, y, scale float64) float64 {
 	return horizon + (y-horizon)*scale
 }
 
+// sourceColumns maps displayed columns left and right to perspective columns.
+// Panini moves a column by the same amount on every row.
+func (p paniniProjection) sourceColumns(left, right float64) (float64, float64) {
+	l, _ := p.sourcePoint(left, 0)
+	r, _ := p.sourcePoint(right, 0)
+	return l, r
+}
+
 // sourceEdgeY is the perspective Y that every source column in [left, right]
 // presents at displayY or further inside the frame. Panini moves points away
 // from the horizon, most in the column nearest the centre, so a world overlay
