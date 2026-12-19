@@ -70,15 +70,22 @@ func settingsLayoutBoxes(screenW, screenH int, ornate bool, tab settingsTabKind)
 	region := uiBox{"audio-settings", px, py, panelW, panelH}
 	title := uitext.Text("ui.settings")
 	boxes := []uiBox{{"title", px + (panelW-uiTextWidth(title)*2)/2, py + 22, uiTextWidth(title) * 2, uiTextCharHeight * 2}}
-	for tab := range settingsTabLabels {
+	for tab := range settingsTabs {
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("tab-%d", tab), settingsTabRect(px, py, panelW, settingsTabKind(tab))))
 	}
-	if tab == settingsTabCombat {
-		for page := range gameplayPageCount {
-			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", page), gameplayPageRect(px, py, gameplayPage(page))))
+	pages := settingsTabs[tab].pages
+	if len(pages) > 1 {
+		for i := range pages {
+			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", i), settingsPageRect(px, py, tab, i)))
 		}
+	}
+	if tab == settingsTabDisplay {
 		for _, wide := range []bool{false, true} {
 			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("view-%v", wide), viewChoiceRect(px, py, panelW, wide)))
+		}
+	} else if tab == settingsTabGameplay {
+		for _, classic := range []bool{false, true} {
+			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("style-%v", classic), settingsCardRect(settingsChoiceBox(px, py, panelW), classic)))
 		}
 		for i, text := range combatSettingsTextLayout(px, py, panelW) {
 			b := text.box
@@ -96,7 +103,7 @@ func settingsLayoutBoxes(screenW, screenH int, ornate bool, tab settingsTabKind)
 		}
 	}
 	back := audioBackRect(px, py, panelH, layout.contentInset)
-	hint, hintX, hintY := settingsHintPosition(tab, gameplayPageView, "", px, py, panelW, panelH, layout.contentInset)
+	hint, hintX, hintY := settingsHintPosition(pages[0], "", px, py, panelW, panelH, layout.contentInset)
 	boxes = append(boxes,
 		uiBox{"back", back.x1, back.y1, back.x2 - back.x1, back.y2 - back.y1},
 		textLineBox("hint", hint, hintX, hintY),

@@ -230,7 +230,17 @@ func (g *MMGame) switchToMap(targetMapKey string) error {
 	// as passable to anything querying it before the frame's buff sync runs.
 	g.syncWorldPassage()
 	g.syncAdventureArenaBounds()
+	auto := g.returnToRealTime
 	g.clearTransientCombatState()
+	if auto {
+		if oldWorld == g.world {
+			// A relocation within the same world can keep the fight alive.
+			g.returnToRealTime = true
+		} else {
+			// The old fight ended at departure, before the arrival autosave.
+			g.leaveTurnBasedMode(false)
+		}
+	}
 	// A map change ends every approach: drop the focus identity and any nudge
 	// queued for it. (The nudge producer additionally refuses to announce an NPC
 	// that is not in the CURRENT world, which is what covers the other arrival

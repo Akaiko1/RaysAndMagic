@@ -257,6 +257,62 @@ func TestPounceReachIsTheSameGridInBothModes(t *testing.T) {
 	}
 }
 
+func TestDeadCachedFoeAcrossMonsterFrames(t *testing.T) {
+	for _, classic := range []bool{false, true} {
+		t.Run(fmt.Sprintf("classic=%v", classic), func(t *testing.T) {
+			g, gl, ts := tbBehaviorGame(t, 24, 24)
+			g.reusableDeadSet = make(map[string]bool)
+			g.turnBasedMode = false
+			g.combatPreferences.AutoTurnBased = true
+			g.combatPreferences.ClassicTurnBased = classic
+			placePlayerAtTile(g, 10, 10, ts)
+			first := spawnMonsterAtTile(g, "goblin", 14, 10, ts)
+			g.updateFightTurnMode()
+			if !g.turnBasedMode {
+				t.Fatal("goblin did not trigger automatic TB")
+			}
+			ally := spawnMonsterAtTile(g, "skeleton", 13, 10, ts)
+			ally.BindToParty()
+			ally.HitPoints, ally.ArmorClass, ally.PerfectDodge = 1, 0, 0
+			second := spawnMonsterAtTile(g, "elf_archer", 12, 10, ts)
+			g.world.Monsters = []*monsterPkg.Monster3D{first, second, ally}
+			g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+			g.refreshMonsterAIState()
+			if first.AIFoe != ally || second.AIFoe != ally {
+				t.Fatal("both attackers must target the same ally")
+			}
+			hp := partyHPSum(g)
+			archerAttacks := func() bool {
+				g.currentTurn, g.monsterTurnResolved = 1, false
+				attacked := false
+				for i := 0; i < 10*g.config.GetTPS() && g.currentTurn == 1; i++ {
+					g.frameCount++
+					gl.runWorldFrame()
+					attacked = attacked || second.AttackAnimFrames > 0
+				}
+				if g.currentTurn != 0 {
+					t.Fatal("monster turn did not finish")
+				}
+				return attacked
+			}
+			if archerAttacks() || ally.IsAlive() || partyHPSum(g) != hp {
+				t.Fatal("expected the ally to die and the later attacker to wait")
+			}
+			if !g.turnBasedMode {
+				t.Fatal("left TB before surviving foes could reacquire the party")
+			}
+			g.frameCount++
+			gl.runWorldFrame()
+			if !g.turnBasedMode || !g.partyUnderAttack() {
+				t.Fatal("the ongoing fight must stay turn-based")
+			}
+			if !archerAttacks() || second.AIFoe != nil {
+				t.Fatal("archer failed to acquire the party on the next pass")
+			}
+		})
+	}
+}
+
 func TestDeadCachedFoeCannotFallThroughToPartyAttack(t *testing.T) {
 	for _, turnBased := range []bool{false, true} {
 		mode := "RT"

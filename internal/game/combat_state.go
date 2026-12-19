@@ -7,6 +7,7 @@ import "slices"
 // world swap (map switch, save load) or leftovers keep updating against the
 // new map and can hit monsters there.
 func (g *MMGame) clearTransientCombatState() {
+	g.cancelClassic()
 	g.resetOverwatch()
 	g.damageNumbers = nil
 	g.monsterCorpses = nil
@@ -49,8 +50,9 @@ func (g *MMGame) clearTransientCombatState() {
 	// to render, detonate, or leak into the destination autosave.
 	g.bossFireTraps = nil
 	g.bossFireTrapsOwner, g.bossFireTrapsCut = "", 0
-	// A suspended TB turn, an answered aggro and an unanswered attack belong to
-	// the old world. applySave restores the first two after this cleaner returns.
+	// Turn ownership and fight triggers belong to the previous timeline.
+	// Loading restores saved ownership, never a pending attack.
+	g.returnToRealTime = false
 	g.turnBasedTurnSuspended = false
 	g.fightAggroAnswered = false
 	g.partyAttacked = false

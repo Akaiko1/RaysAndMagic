@@ -82,7 +82,8 @@ func scrollbarCases() []scrollbarCase {
 				h.g.soundManager = &sound.Manager{}
 				h.g.beginAudioSettings()
 				h.g.appScreen, h.g.entryMenuMode = AppScreenMainMenu, EntryMenuSettings
-				h.g.switchSettingsTab(settingsTabPotions)
+				h.g.switchSettingsTab(settingsTabGameplay)
+				h.g.setSettingsPage(2)
 			},
 			track: func(h *displayedModalHarness) (layoutRect, int, int) {
 				l := potion(h, row)

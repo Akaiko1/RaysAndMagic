@@ -230,11 +230,17 @@ func (gl *GameLoop) updateExploration() {
 	gl.game.updateFightOpeners()
 	gl.game.updateWakeUpCalls()
 	gl.game.updateFightTurnMode()
-	gl.game.updateAutomaticConsumables()
+	// Drinking is passive. Between actions and between enemy passes it
+	// can run even while the party cannot spend actions.
+	if !gl.game.classicUnresolved() {
+		gl.game.updateAutomaticConsumables()
+	}
 	if !gl.game.turnBasedMode {
 		gl.game.tickPartyClocks(false)
 	}
-	gl.updateAutomaticTechniques()
+	if !gl.game.classicBusy() {
+		gl.updateAutomaticTechniques()
+	}
 	gl.inputHandler.performPendingRepeat()
 
 	// Track the party's region on the unified open world BEFORE anything below
@@ -270,6 +276,9 @@ func (gl *GameLoop) updateExploration() {
 // impacts, then the bosses' answers to every hero blow of the frame (adds
 // join after this frame's combat, as attack summons do), then the bodies.
 func (gl *GameLoop) runWorldFrame() {
+	// Require a fresh target pass after the last action. An enemy whose
+	// cached foe just died can still be fighting the party next frame.
+	checkFight := gl.game.canEndAutoTurnBased()
 	gl.runMonsterFrame()
 
 	gl.updateProjectilesAndImpacts()
@@ -282,6 +291,10 @@ func (gl *GameLoop) runWorldFrame() {
 		gl.removeDeadMonstersByID()
 	}
 	gl.game.advanceMonsterGlides()
+	if checkFight && gl.game.canEndAutoTurnBased() && !gl.game.partyInCombat() {
+		gl.game.leaveTurnBasedMode(false)
+	}
+	gl.game.flushClassicSaves()
 }
 
 // gameplayPausedByOverlay is the single pause contract for in-game overlays:

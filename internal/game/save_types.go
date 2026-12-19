@@ -81,6 +81,7 @@ type GameSave struct {
 	// Turn-based state
 	TurnBasedTurnSuspended      bool `json:"turn_based_turn_suspended,omitempty"`
 	FightAggroAnswered          bool `json:"fight_aggro_answered,omitempty"`
+	ReturnToRealTime            bool `json:"return_to_real_time,omitempty"`
 	CurrentTurn                 int  `json:"current_turn,omitempty"`
 	PartyActionsUsed            int  `json:"party_actions_used,omitempty"`
 	PartyPenaltyFreeActionsUsed int  `json:"party_technique_actions_used,omitempty"`

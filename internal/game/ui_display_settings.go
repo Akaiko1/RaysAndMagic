@@ -29,12 +29,12 @@ func displayBox(row int) int { return min(row, displayRowFitTrees) }
 // displayFontItemH is one entry of the open font list.
 const displayFontItemH = 26
 const displayRowPitch = 76
+const displayRowPad = 24
 
 func displaySliderRect(px, py, panelW, row int) pagerRect {
 	r := audioSliderRect(px, py, panelW, row)
-	dy := row * (audioSettingsRowPitch - displayRowPitch)
-	r.y1 -= dy
-	r.y2 -= dy
+	r.y1 = py + settingsContentY + displayRowPad + row*displayRowPitch
+	r.y2 = r.y1 + audioSliderThumbH
 	return r
 }
 
@@ -64,7 +64,7 @@ func displaySettingsRowText(px, py, panelW, inset, box int) settingsRowText {
 
 func displaySelectionRect(px, py, panelW, inset, row int) pagerRect {
 	r := displaySliderRect(px, py, panelW, row)
-	return pagerRect{px + inset, r.y1 - 24, px + panelW - inset, r.y2 + 24}
+	return pagerRect{px + inset, r.y1 - displayRowPad, px + panelW - inset, r.y2 + displayRowPad}
 }
 
 func displaySizeButtonRect(px, py, panelW, index, count int) layoutRect {
@@ -130,7 +130,8 @@ func (ui *UISystem) drawSettingsCheckbox(screen *ebiten.Image, toggle layoutRect
 
 func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, contentInset int) {
 	g := ui.game
-	drawCenteredUIText(screen, "Interface and world appearance", px+32, py+100, panelW-64, 18)
+	note := "Interface and world appearance"
+	drawUITextColored(screen, note, px+panelW-28-uiTextWidth(note), py+settingsPageY+(settingsPageH-uiTextCharHeight)/2, gameplayInk.muted)
 	for row := 0; row < displayBoxes; row++ {
 		box := displaySelectionRect(px, py, panelW, contentInset, row)
 		border := color.RGBA{68, 65, 55, 255}

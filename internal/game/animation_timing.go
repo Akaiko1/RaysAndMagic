@@ -51,4 +51,7 @@ func (g *MMGame) armMonsterAttackAnimation(mon *monster.Monster3D) {
 		return
 	}
 	mon.AttackAnimFrames = g.monsterAttackAnimationDuration(mon)
+	if g.classicRunning() {
+		g.classic.attack = true
+	}
 }

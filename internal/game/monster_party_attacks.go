@@ -50,7 +50,9 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 	}
 	cs.monsterActionScope(m, nil, func() bool {
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), cs.soundPartyAttack(m, a))
+		cs.game.classicBeat()
 		cs.landPartyAttack(m, a, targets)
+		cs.game.classicBeat()
 		return true
 	})
 	return true

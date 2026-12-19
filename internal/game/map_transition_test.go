@@ -114,6 +114,27 @@ func TestTravelEntryPointsCommitFinalArrival(t *testing.T) {
 	}
 }
 
+func TestTravelEndsAutomaticTurnBased(t *testing.T) {
+	g, _, ts := travelFixture(t)
+	g.turnBasedMode = false
+	g.combatPreferences.AutoTurnBased = true
+	spawnMonsterAtTile(g, "goblin", 10, 10, ts)
+	g.updateFightTurnMode()
+	if !g.turnBasedMode {
+		t.Fatal("expected automatic entry")
+	}
+	if err := g.transitionToMap(mapTransition{mapKey: "missing"}); err == nil || !g.turnBasedMode {
+		t.Fatal("failed travel ended the current fight")
+	}
+	if err := g.transitionToMap(mapTransition{mapKey: "other", arrival: mapArrivalEntrance}); err != nil {
+		t.Fatal(err)
+	}
+	s := readTravelAutosave(t)
+	if g.turnBasedMode || s.TurnBased || s.ReturnToRealTime || s.TurnBasedTurnSuspended {
+		t.Fatal("departure carried an automatic turn into the arrival save")
+	}
+}
+
 func TestFailedTravelPreservesTimeline(t *testing.T) {
 	for _, failure := range []string{"manager", "missing_map", "nil_world", "busy"} {
 		for _, arrival := range []mapArrivalKind{mapArrivalPose, mapArrivalEntrance, mapArrivalTownPortal, mapArrivalUnderwater} {

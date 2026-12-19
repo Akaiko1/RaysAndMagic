@@ -241,9 +241,14 @@ func (ui *UISystem) drawCardsContent(screen *ebiten.Image, content layoutRect) {
 // value still reports commitment, so opening a picker never spends an action.
 // Mouse and keyboard dispatch share this one transition.
 func (g *MMGame) dispatchCharacterHubWorldAction(action func() bool) bool {
+	if g.classicBusy() {
+		return false
+	}
 	wasOpen := g.menuOpen
 	g.menuOpen = false
-	if action() {
+	used := false
+	g.sequenceAction(func() { used = action() })
+	if used || g.classic != nil {
 		return true
 	}
 	if g.topModalLayer() == modalLayerNone {

@@ -211,16 +211,20 @@ func TestPotionSettingsDisplayedControls(t *testing.T) {
 				fp := installFakePointer(t)
 				layout := makeAudioSettingsPanelLayout(1024, 768, entry)
 				presentInputScreen(h)
-				tab := settingsTabRect(layout.px, layout.py, layout.panelW, 1)
-				fp.moveTo(tab.x+8, tab.y+8)
-				fp.press()
-				updateInputScreen(h)
-				if g.settingsTab != 1 {
-					t.Fatal("displayed tab did not open")
+				for _, r := range []layoutRect{
+					settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabGameplay),
+					settingsPageRect(layout.px, layout.py, settingsTabGameplay, 2),
+				} {
+					fp.moveTo(r.x+8, r.y+8)
+					fp.press()
+					updateInputScreen(h)
+					fp.release()
+					updateInputScreen(h)
+					presentInputScreen(h)
 				}
-				fp.release()
-				updateInputScreen(h)
-				presentInputScreen(h)
+				if g.settingsPage() != settingsPotions {
+					t.Fatal("Gameplay did not open Auto-potions")
+				}
 				r := makePotionSettingsLayout(layout.px, layout.py, layout.panelW, row).slider
 				fp.moveTo(r.x1+(r.x2-r.x1)/4, (r.y1+r.y2)/2)
 				fp.press()
@@ -270,14 +274,15 @@ func TestPotionSettingsDisplayedControls(t *testing.T) {
 
 func TestPotionSettingsOwnerLossAndSaveFailure(t *testing.T) {
 	for _, entry := range []bool{false, true} {
-		for _, loss := range []string{"tab", "resize", "close", "modal"} {
+		for _, loss := range []string{"tab", "page", "resize", "close", "modal"} {
 			if entry && loss == "modal" {
 				continue
 			}
 			t.Run(fmt.Sprintf("entry=%v/%s", entry, loss), func(t *testing.T) {
 				h, _ := audioGestureHarness(t, entry, 0)
 				g := h.g
-				g.switchSettingsTab(1)
+				g.switchSettingsTab(settingsTabGameplay)
+				g.setSettingsPage(2)
 				fp := installFakePointer(t)
 				layout := makeAudioSettingsPanelLayout(1024, 768, entry)
 				r := makePotionSettingsLayout(layout.px, layout.py, layout.panelW, 0).slider
@@ -289,7 +294,9 @@ func TestPotionSettingsOwnerLossAndSaveFailure(t *testing.T) {
 				fp.moveTo(r.x2, r.y1+5)
 				switch loss {
 				case "tab":
-					g.switchSettingsTab(0)
+					g.switchSettingsTab(settingsTabSound)
+				case "page":
+					g.setSettingsPage(0)
 				case "resize":
 					g.config.Display.ScreenWidth += 80
 				case "close":
@@ -303,7 +310,8 @@ func TestPotionSettingsOwnerLossAndSaveFailure(t *testing.T) {
 					t.Fatal("lost owner still changed threshold or failed to save")
 				}
 				g.mapOverlayOpen = false
-				g.settingsTab = 1
+				g.switchSettingsTab(settingsTabGameplay)
+				g.setSettingsPage(2)
 				if entry {
 					g.entryMenuMode = EntryMenuSettings
 				} else {
@@ -421,7 +429,8 @@ func TestPotionSettingsLayoutAndTitleTooltip(t *testing.T) {
 	}
 	h, _ := audioGestureHarness(t, true, 0)
 	g := h.g
-	g.switchSettingsTab(1)
+	g.switchSettingsTab(settingsTabGameplay)
+	g.setSettingsPage(2)
 	fp := installFakePointer(t)
 	l := makeAudioSettingsPanelLayout(1024, 768, true)
 	r := makePotionSettingsLayout(l.px, l.py, l.panelW, 0).card(0, 0)

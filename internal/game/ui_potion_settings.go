@@ -13,53 +13,162 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// settingsTabKind names the Settings tabs; settingsTabLabels fixes their order.
 type settingsTabKind int
 
 const (
 	settingsTabSound settingsTabKind = iota
-	settingsTabPotions
 	settingsTabDisplay
-	settingsTabCombat
+	settingsTabGameplay
 )
 
-var settingsTabLabels = [...]func() string{
-	settingsTabSound:   func() string { return uitext.Text("ui.settings_sound") },
-	settingsTabPotions: func() string { return uitext.Text("ui.settings_potions") },
-	settingsTabDisplay: func() string { return uitext.Text("ui.settings_display") },
-	settingsTabCombat:  func() string { return uitext.Text("ui.settings_gameplay") },
+type settingsPage int
+
+const (
+	settingsSound settingsPage = iota
+	settingsGeneral
+	settingsView
+	settingsCombat
+	settingsBuilds
+	settingsPotions
+)
+
+func (p settingsPage) label() string {
+	switch p {
+	case settingsSound:
+		return uitext.Text("ui.settings_sound")
+	case settingsGeneral:
+		return uitext.Text("ui.settings_general")
+	case settingsView:
+		return uitext.Text("ui.gameplay_view")
+	case settingsCombat:
+		return uitext.Text("ui.settings_combat")
+	case settingsBuilds:
+		return uitext.Text("ui.gameplay_builds")
+	case settingsPotions:
+		return uitext.Text("ui.settings_potions")
+	}
+	return ""
 }
 
-// settingsTabRows is how many keyboard-selectable rows a tab has.
-func (g *MMGame) settingsTabRows(tab settingsTabKind) int {
-	switch tab {
-	case settingsTabPotions:
-		return 2 // health and mana
-	case settingsTabDisplay:
+// The order here owns the header, the page switch and keyboard traversal.
+var settingsTabs = [...]struct {
+	label func() string
+	pages []settingsPage
+}{
+	settingsTabSound:    {settingsSound.label, []settingsPage{settingsSound}},
+	settingsTabDisplay:  {func() string { return uitext.Text("ui.settings_display") }, []settingsPage{settingsGeneral, settingsView}},
+	settingsTabGameplay: {func() string { return uitext.Text("ui.settings_gameplay") }, []settingsPage{settingsCombat, settingsBuilds, settingsPotions}},
+}
+
+func (g *MMGame) settingsPage() settingsPage {
+	return settingsTabs[g.settingsTab].pages[g.settingsPageIndex[g.settingsTab]]
+}
+
+// Page-local rows start at zero, including the two potion drag targets.
+const settingsPageRow = -1
+
+func (tab settingsTabKind) firstRow() int {
+	if len(settingsTabs[tab].pages) > 1 {
+		return settingsPageRow
+	}
+	return 0
+}
+
+func (g *MMGame) settingsRows() int {
+	switch g.settingsPage() {
+	case settingsPotions:
+		return len(g.potionSettingsScroll)
+	case settingsGeneral:
 		return displayRows
-	case settingsTabCombat:
-		return g.gameplayRowCount()
+	case settingsView:
+		return viewRows
+	case settingsBuilds:
+		return len(g.autoBuildClasses())
+	case settingsCombat:
+		return combatRows
 	default:
 		return len(audioSettingDefinitions)
 	}
 }
 
 func settingsTabRect(px, py, panelW int, tab settingsTabKind) layoutRect {
-	n := len(settingsTabLabels)
+	n := len(settingsTabs)
 	w := (panelW - 64 - 8*(n-1)) / n
 	return layoutRect{px + 32 + int(tab)*(w+8), py + 58, w, 30}
 }
+
 func (g *MMGame) switchSettingsTab(tab settingsTabKind) {
-	if tab < 0 || int(tab) >= len(settingsTabLabels) || tab == g.settingsTab {
+	if tab < 0 || int(tab) >= len(settingsTabs) || tab == g.settingsTab {
 		return
 	}
+	g.leaveSettingsPage()
+	g.settingsTab = tab
+	g.audioSettingsSelection = tab.firstRow()
+}
+
+func (g *MMGame) leaveSettingsPage() {
 	g.saveAudioSettings()
 	g.audioSliderDrag = -1
-	g.audioSettingsSelection = 0
 	g.fontListOpen = false
-	g.settingsTab = tab
 	g.mouseLeftClicks = nil
 }
+
+func (g *MMGame) setSettingsPage(index int) {
+	pages := settingsTabs[g.settingsTab].pages
+	if len(pages) < 2 || index < 0 || index >= len(pages) {
+		return
+	}
+	if index != g.settingsPageIndex[g.settingsTab] {
+		g.leaveSettingsPage()
+		g.settingsPageIndex[g.settingsTab] = index
+	}
+	g.audioSettingsSelection = settingsPageRow
+}
+
+const (
+	settingsPageY    = 96
+	settingsPageH    = 28
+	settingsContentY = settingsPageY + settingsPageH + 8
+)
+
+func settingsPageRect(px, py int, tab settingsTabKind, index int) layoutRect {
+	w := 116
+	for _, page := range settingsTabs[tab].pages {
+		w = max(w, uiTextWidth(page.label())+40)
+	}
+	return layoutRect{px + 28 + index*(w+4), py + settingsPageY, w, settingsPageH}
+}
+
+func (ui *UISystem) drawSettingsPages(screen *ebiten.Image, px, py, panelW int) {
+	g := ui.game
+	pages := settingsTabs[g.settingsTab].pages
+	if len(pages) == 1 {
+		return
+	}
+	mx, my := uiCursorPosition()
+	rule := gameplayInk.edge
+	if g.audioSettingsSelection == settingsPageRow {
+		rule = gameplayInk.focus
+	}
+	drawFilledRect(screen, px+28, py+settingsPageY+settingsPageH-1, panelW-56, 1, rule)
+	for i, page := range pages {
+		r := settingsPageRect(px, py, g.settingsTab, i)
+		active := page == g.settingsPage()
+		hover := ui.audioSettingsOwnsInput() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
+		ui.drawDialogTab(screen, r, active)
+		ink := gameplayInk.text
+		if active {
+			ink = rarityGold
+			drawButtonSelection(screen, r)
+		} else if hover {
+			ink = gameplayInk.heading
+			drawRectBorder(screen, r.x+2, r.y+2, r.w-4, r.h-4, 1, gameplayInk.focus)
+		}
+		buttonText.centered(screen, page.label(), r.x, r.y, r.w, r.h-2, ink)
+		ui.settingsClick(r, func() { g.setSettingsPage(i) })
+	}
+}
+
 func (ui *UISystem) settingsClick(r layoutRect, action func()) {
 	if !ui.audioSettingsOwnsInput() {
 		return
@@ -68,10 +177,10 @@ func (ui *UISystem) settingsClick(r layoutRect, action func()) {
 }
 func (ui *UISystem) drawSettingsHeader(screen *ebiten.Image, px, py, panelW int) {
 	drawScaledMetalCenteredText(screen, uitext.Text("ui.settings"), px+panelW/2, py+22, 2, rarityGold)
-	for i, label := range settingsTabLabels {
+	for i, def := range settingsTabs {
 		tab := settingsTabKind(i)
 		r := settingsTabRect(px, py, panelW, tab)
-		ui.drawSettingsChoice(screen, label(), r, ui.game.settingsTab == tab)
+		ui.drawSettingsChoice(screen, def.label(), r, ui.game.settingsTab == tab)
 		ui.settingsClick(r, func() { ui.game.switchSettingsTab(tab) })
 	}
 }
@@ -122,7 +231,7 @@ type potionSettingsLayout struct {
 }
 
 func makePotionSettingsLayout(px, py, panelW, row int) potionSettingsLayout {
-	p := layoutRect{px + 28, py + 120 + row*156, panelW - 56, 144}
+	p := layoutRect{px + 28, py + settingsContentY + 20 + row*152, panelW - 56, 144}
 	types := layoutRect{p.x + 244, p.y + 12, p.w - 258, 120}
 	track := layoutRect{types.right() + 3, types.y, 3, types.h}
 	return potionSettingsLayout{p, types, track, pagerRect{p.x + 20, p.y + 78, p.x + 214, p.y + 98}, (types.w - 6) / 2}
@@ -139,7 +248,7 @@ func (g *MMGame) updatePotionSettingsPointer(px, py, panelW int) {
 	mx, my := pointerPosition()
 	if pointerLeftJustPressed() {
 		g.audioSliderDrag = -1
-		for row := 0; row < 2; row++ {
+		for row := range g.potionSettingsScroll {
 			r := makePotionSettingsLayout(px, py, panelW, row).slider
 			if isMouseHoveringBox(mx, my, r.x1-8, r.y1, r.x2+8, r.y2) {
 				g.beginAudioSliderDrag(row)
@@ -147,7 +256,7 @@ func (g *MMGame) updatePotionSettingsPointer(px, py, panelW int) {
 			}
 		}
 	}
-	if g.audioSliderDrag >= 0 && g.audioSliderDrag < 2 && pointerLeftPressed() {
+	if g.audioSliderDrag >= 0 && g.audioSliderDrag < len(g.potionSettingsScroll) && pointerLeftPressed() {
 		r := makePotionSettingsLayout(px, py, panelW, g.audioSliderDrag).slider
 		value := int(math.Round(100 * float64(mx-r.x1) / float64(r.x2-r.x1)))
 		g.setPotionThreshold(g.audioSliderDrag == 1, value)
@@ -160,8 +269,8 @@ func (g *MMGame) updatePotionSettingsPointer(px, py, panelW int) {
 func (ui *UISystem) drawPotionSettings(screen *ebiten.Image, px, py, panelW int) {
 	g := ui.game
 	prefs := g.config.EnsurePotionPreferences()
-	drawCenteredUIText(screen, uitext.Text("ui.potion_note"), px+28, py+96, panelW-56, 18)
-	for row := 0; row < 2; row++ {
+	drawCenteredUIText(screen, uitext.Text("ui.potion_note"), px+28, py+settingsContentY-2, panelW-56, 18)
+	for row := range g.potionSettingsScroll {
 		mana := row == 1
 		p := prefs.Resource(mana)
 		l := makePotionSettingsLayout(px, py, panelW, row)

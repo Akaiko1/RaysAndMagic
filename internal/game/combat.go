@@ -1101,7 +1101,8 @@ func (cs *CombatSystem) createMeleeAttack(weapon items.Item, totalDamage int, is
 		cs.game.slashEffects = append(cs.game.slashEffects, slashEffect)
 	}
 
-	// Perform instant hit detection in arc
+	// In Classic the slash leads the hit.
+	cs.game.classicBeat()
 	cs.performMeleeHitDetection(weapon, totalDamage, meleeConfig, isCrit)
 }
 

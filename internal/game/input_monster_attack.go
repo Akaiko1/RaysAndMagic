@@ -151,9 +151,16 @@ func heldHoverAcquirable(m *monster.Monster3D) bool {
 // Blocked requests keep the repeat due so they can resume as soon as allowed.
 func (ih *InputHandler) performMouseSmartAttack(target *monster.Monster3D) bool {
 	g := ih.game
-	if !pointerAttackable(target) || !g.worldClickAllowed() || g.combat == nil {
+	if !pointerAttackable(target) || !g.worldClickAllowed() || g.combat == nil || g.classicBusy() {
 		return false
 	}
+	accepted := false
+	g.sequenceAction(func() { accepted = ih.aimSmartAttack(target) })
+	return accepted || g.classic != nil
+}
+
+func (ih *InputHandler) aimSmartAttack(target *monster.Monster3D) bool {
+	g := ih.game
 	// Actor selection and dispatch must evaluate the same aimed target.
 	defer g.combat.beginPartyTargetAim(target)()
 	if g.turnBasedMode {

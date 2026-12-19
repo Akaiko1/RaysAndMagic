@@ -172,7 +172,11 @@ func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target mons
 				swings = m.TakeTurnBasedSwings()
 				cs.game.armMonsterAttackAnimation(m)
 			}
+			cs.game.classicBeat()
 			cs.deliverMonsterAttack(m, target)
+			if hit+1 < swings {
+				cs.game.classicAwaitImpact()
+			}
 			spent = true
 		}
 		if spent {
