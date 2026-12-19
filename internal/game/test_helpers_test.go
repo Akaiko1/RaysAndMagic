@@ -73,9 +73,15 @@ func loadTestConfig(t testing.TB) *config.Config {
 	bridge.SetupWeaponBridge()
 	bridge.SetupItemBridge()
 	config.GlobalTrapConfig = testTrapCatalog(t, testRepoPath("assets/traps.yaml"))
+	loadTestMonsters(t, cfg)
+	return cfg
+}
+
+// loadTestMonsters installs the shipped monster catalog, sized by cfg.
+func loadTestMonsters(t testing.TB, cfg *config.Config) {
+	t.Helper()
 	monster.SetSizeClassHeights(cfg.Graphics.SizeClasses)
 	monster.MonsterConfig = testMonsterCatalog(t, testRepoPath("assets/monsters.yaml"))
-	return cfg
 }
 
 // setTestWorldManager isolates tests from the process-wide world registry.

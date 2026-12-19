@@ -1549,10 +1549,15 @@ func (m *Monster3D) StunHeld(turnBased bool) bool {
 	return m.stunHeldThisFrame || m.Stun.Frames > 0
 }
 
+// IsStationary uses the authored speed, independent of temporary movement holds.
+func (m *Monster3D) IsStationary() bool {
+	return m.Speed <= 0
+}
+
 // MovementHeld is the shared non-random movement gate. Slow percentages below
 // 100 are applied by RT speed or one TB roll per attempted movement action.
 func (m *Monster3D) MovementHeld(turnBased bool) bool {
-	if m == nil || !m.IsAlive() || m.Speed <= 0 || m.Telegraph.Warning.Active() {
+	if m == nil || !m.IsAlive() || m.IsStationary() || m.Telegraph.Warning.Active() {
 		return true
 	}
 	// Charm may wander on the ground, but cannot hand an unfinished canopy

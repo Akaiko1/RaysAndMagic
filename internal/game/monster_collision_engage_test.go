@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"ugataima/internal/collision"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/world"
@@ -197,6 +199,182 @@ func TestPartyTargetingMonsterIsEjectedFromPlayerCell(t *testing.T) {
 	ptx, pty := game.GetPlayerTilePosition()
 	if mtx == ptx && mty == pty {
 		t.Fatal("party-targeting monster remained on the player tile")
+	}
+}
+
+func TestPartyStepThroughStationaryEnemy(t *testing.T) {
+	for _, mode := range []string{"RT", "TB"} {
+		for _, tc := range []struct {
+			name   string
+			key    ebiten.Key
+			dx, dy int
+			block  bool
+		}{
+			{"provoked", ebiten.KeyS, -1, 0, false},
+			{"passive", ebiten.KeyW, 1, 0, false},
+			{"left", ebiten.KeyQ, 0, -1, false},
+			{"right", ebiten.KeyE, 0, 1, false},
+			{"wall", ebiten.KeyS, -1, 0, true},
+			{"blocked entry", ebiten.KeyW, 1, 0, true},
+			{"closed door", ebiten.KeyQ, 0, -1, true},
+			{"second monster", ebiten.KeyS, -1, 0, true},
+			{"map edge", ebiten.KeyS, -1, 0, true},
+		} {
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				g, gl, ts := tbBehaviorGame(t, 16, 16)
+				ih := NewInputHandler(g)
+				g.gameLoop, gl.inputHandler = gl, ih
+				g.turnBasedMode = mode == "TB"
+				g.camera.Angle = 0
+				px, py := 8, 8
+				if tc.name == "map edge" {
+					px = 1
+				}
+				placePlayerAtTile(g, px, py, ts)
+				m := spawnMonsterAtTile(g, "dragon_brood_mother", px+tc.dx, py+tc.dy, ts)
+				mx, my := m.X, m.Y
+				tx, ty := px+2*tc.dx, py+2*tc.dy
+				wantX, wantY := TileCenterFromTile(tx, ty, ts)
+				switch tc.name {
+				case "passive":
+					m.IsEngagingPlayer, m.WasAttacked = false, false
+				case "wall":
+					g.world.Tiles[ty][tx] = world.TileWall
+				case "blocked entry":
+					g.world.Tiles[py+tc.dy][px+tc.dx] = world.TileWall
+				case "closed door":
+					g.collisionSystem.RegisterEntity(collision.NewSightBlockingEntity("door", wantX, wantY, ts/2, ts/2, collision.CollisionTypeNPC, true))
+				case "second monster":
+					g.registerSpawnedMonster(monsterPkg.NewMonster3DFromConfig(wantX, wantY, "goblin", g.config))
+				}
+				// Landing on the middle tile would pick up both bags.
+				gold := g.party.Gold
+				g.groundContainers = []GroundContainer{
+					{Kind: ContainerKindLootBag, X: g.camera.X, Y: g.camera.Y, Gold: 1},
+					{Kind: ContainerKindLootBag, X: wantX, Y: wantY, Gold: 2},
+				}
+				if g.turnBasedMode {
+					g.party.Members[0].ActionsRemaining = 1
+				} else {
+					// Start half a frame short of entering the enemy's tile.
+					ih.heldKeys = heldOnly(tc.key)
+					d := (ts - ih.moveSpeed()) / 2
+					g.setPartyPosition(g.camera.X+float64(tc.dx)*d, g.camera.Y+float64(tc.dy)*d)
+				}
+				if tc.block {
+					wantX, wantY = g.camera.X, g.camera.Y
+				}
+				gl.prepareMonsterFrame()
+				pressKeys(ih, tc.key)
+				gl.prepareMonsterFrame()
+				want := 0
+				switch {
+				case !tc.block:
+					want = 2
+				case !g.turnBasedMode && tc.dx == 0:
+					// An RT strafe at angle 0 has a ~1e-17 x part: the refused
+					// crossing slides along x by nothing, as at a wall, and lands
+					// on the party's own tile, picking up its bag.
+					want = 1
+				}
+				if got := g.party.Gold - gold; got != want {
+					t.Fatalf("landing picked up %d gold, want %d", got, want)
+				}
+				if g.turnBasedMode {
+					hero := g.party.Members[0]
+					if tc.block {
+						if hero.ActionsRemaining != 1 || g.currentTurn != 0 || g.turnBasedMoveCooldown != 0 {
+							t.Fatal("blocked step spent the party turn or started a cooldown")
+						}
+					} else if hero.ActionsRemaining != 0 || g.currentTurn != 1 || g.turnBasedMoveCooldown <= 0 {
+						t.Fatal("crossing did not count as an ordinary move")
+					}
+				}
+				if g.camera.X != wantX || g.camera.Y != wantY {
+					t.Fatalf("party at (%v,%v), want (%v,%v)", g.camera.X, g.camera.Y, wantX, wantY)
+				}
+				if m.X != mx || m.Y != my {
+					t.Fatal("party pushed the stationary enemy")
+				}
+			})
+		}
+	}
+}
+
+func TestPartyStepThroughStationaryEnemyDiagonal(t *testing.T) {
+	g, _, ts := tbBehaviorGame(t, 16, 16)
+	g.turnBasedMode = false
+	ih := NewInputHandler(g)
+	start := 9*ts - 1
+	g.setPartyPosition(start, start)
+	m := spawnMonsterAtTile(g, "dragon_brood_mother", 9, 9, ts)
+	g.world.Tiles[9][10] = world.TileWall
+	ih.movePlayer(2, 2)
+	if g.camera.X != start+2 || g.camera.Y != start {
+		t.Fatalf("a walled diagonal crossing should slide along x: party at (%v,%v)", g.camera.X, g.camera.Y)
+	}
+	g.world.Tiles[9][10] = world.TileEmpty
+	g.setPartyPosition(start, start)
+	ih.movePlayer(2, 2)
+	if g.camera.X != m.X+ts || g.camera.Y != m.Y+ts {
+		t.Fatal("party did not continue diagonally across the enemy")
+	}
+}
+
+func TestStationaryEnemyAlreadySharingPartyTile(t *testing.T) {
+	for _, turnBased := range []bool{true, false} {
+		g, _, ts := tbBehaviorGame(t, 16, 16)
+		g.turnBasedMode = turnBased
+		placePlayerAtTile(g, 8, 8, ts)
+		m := spawnMonsterAtTile(g, "dragon_brood_mother", 8, 8, ts)
+		mx, my := m.X, m.Y
+		g.refreshMonsterAIState()
+		ih := NewInputHandler(g)
+		if turnBased {
+			ih.moveTurnBasedInDirection(-1, 0)
+		} else {
+			for i := 0; i < 100 && TileIndex(g.camera.X, ts) == 8; i++ {
+				ih.movePlayer(-ih.moveSpeed(), 0)
+			}
+		}
+		if TileIndex(g.camera.X, ts) != 7 || g.camera.Y != my {
+			t.Fatalf("turnBased=%v: party at (%v,%v) did not walk out to tile 7", turnBased, g.camera.X, g.camera.Y)
+		}
+		if m.X != mx || m.Y != my {
+			t.Fatal("AI refresh displaced the stationary enemy")
+		}
+	}
+}
+
+func TestPartyStepStationaryEnemyEligibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		set       func(*monsterPkg.Monster3D)
+		cross     bool
+	}{
+		{"stationary non-boss", "goblin", func(m *monsterPkg.Monster3D) { m.Speed = 0 }, true},
+		{"rooted", "goblin", func(m *monsterPkg.Monster3D) { m.Root.Refresh(60, 1) }, false},
+		{"dead", "dragon_brood_mother", func(m *monsterPkg.Monster3D) { m.HitPoints = 0 }, false},
+		{"ally", "dragon_brood_mother", func(m *monsterPkg.Monster3D) { m.Bound = true }, false},
+		{"fish", "common_carp", nil, false},
+		{"idol", "jungle_idol", nil, false},
+		{"chime", "owed_chime", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, _, ts := tbBehaviorGame(t, 16, 16)
+			placePlayerAtTile(g, 8, 8, ts)
+			m := spawnMonsterAtTile(g, tc.key, 9, 8, ts)
+			if tc.set != nil {
+				tc.set(m)
+			}
+			wantX := m.X
+			if tc.cross {
+				wantX += ts
+			}
+			if !NewInputHandler(g).moveTurnBasedInDirection(1, 0) || g.camera.X != wantX || g.camera.Y != m.Y {
+				t.Fatalf("party at (%v,%v), want (%v,%v)", g.camera.X, g.camera.Y, wantX, m.Y)
+			}
+		})
 	}
 }
 

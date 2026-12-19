@@ -61,7 +61,6 @@ func TestCardMoveBurstMovementContract(t *testing.T) {
 					g.camera.X = 11*tile - 1
 					g.collisionSystem.UpdateEntity("player", g.camera.X, g.camera.Y)
 				}
-				g.cardBurstTileX, g.cardBurstTileY = 10, 10
 				arrivalX := g.camera.X + tile
 				if rt {
 					arrivalX = g.camera.X + 2
@@ -99,7 +98,7 @@ func TestCardMoveBurstMovementContract(t *testing.T) {
 				if rt {
 					dx := 2.0
 					if tc.within {
-						dx = -2 // Still inside the tracked tile.
+						dx = -2 // No tile entered, as right after a load or a jump.
 					}
 					ih.movePlayer(dx, 0)
 				} else if moved := ih.moveTurnBasedInDirection(1, 0); moved == tc.rooted {
@@ -209,7 +208,6 @@ func TestCardMoveBurstReentry(t *testing.T) {
 			old := def.CardMoveAoePct
 			def.CardMoveAoePct = 100
 			t.Cleanup(func() { def.CardMoveAoePct = old })
-			g.cardBurstTileX, g.cardBurstTileY = 10, 10
 			ih := &InputHandler{game: g}
 			beforeSP, beforeAP := g.party.Members[0].SpellPoints, g.party.Members[0].ActionsRemaining
 			for _, dir := range []int{1, -1} {
@@ -222,11 +220,20 @@ func TestCardMoveBurstReentry(t *testing.T) {
 				if len(g.spellHitEffects) <= before {
 					t.Fatalf("direction %d produced no new burst", dir)
 				}
-				after := len(g.spellHitEffects)
-				g.maybeCardMoveBurst()
-				if len(g.spellHitEffects) != after {
-					t.Fatal("same tile retriggered without movement")
-				}
+			}
+			// A forced move never rolls; the step back into the last burst
+			// tile still enters a tile.
+			before := len(g.spellHitEffects)
+			if !g.forcePartyStep(11, 10) || len(g.spellHitEffects) != before {
+				t.Fatal("a forced move rolled the burst")
+			}
+			if rt {
+				ih.movePlayer(-tile, 0)
+			} else if !ih.moveTurnBasedInDirection(-1, 0) {
+				t.Fatal("step back rejected")
+			}
+			if len(g.spellHitEffects) <= before {
+				t.Fatal("stepping back after a forced move produced no burst")
 			}
 			if g.party.Members[0].SpellPoints != beforeSP || g.party.Members[0].ActionsRemaining != beforeAP {
 				t.Fatal("card proc spent spell points or actions")

@@ -333,16 +333,13 @@ func (g *MMGame) recordProfileTravel(origin, destination string) {
 	}
 }
 
-// Called only on successful RT/TB walking, before any arrival teleporter.
-func (g *MMGame) recordProfileStep(oldX, oldY float64) {
+// Called once per tile entered by RT/TB walking, before any arrival teleporter.
+func (g *MMGame) recordProfileStep() {
 	if g.playerProfile == nil {
 		return
 	}
-	ts := g.config.GetTileSize()
-	if TileIndex(oldX, ts) != TileIndex(g.camera.X, ts) || TileIndex(oldY, ts) != TileIndex(g.camera.Y, ts) {
-		g.profileAdd("steps", 1)
-		g.recordProfileExploration(g.camera.X, g.camera.Y)
-	}
+	g.profileAdd("steps", 1)
+	g.recordProfileExploration(g.camera.X, g.camera.Y)
 }
 
 // Damage rankings measure net HP lost to direct attacks (including sacrifice,

@@ -204,7 +204,6 @@ func TestCardMoveBurstObstacles(t *testing.T) {
 				m := monster.NewMonster3DFromConfig(targetX, 10.5*ts, "mummy", g.config)
 				g.world.Monsters = []*monster.Monster3D{m}
 				g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
-				g.cardBurstTileX, g.cardBurstTileY = 10, 10
 				ih := &InputHandler{game: g}
 				if tb {
 					if !ih.moveTurnBasedInDirection(1, 0) {

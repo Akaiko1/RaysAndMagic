@@ -28,6 +28,12 @@ func (g *MMGame) monsterCanBeDisplaced(m *monster.Monster3D) bool {
 	return m != nil && m.Arbor.Phase == "" && !m.IsInertSetPiece() && !g.monsterMovementHeld(m)
 }
 
+// A stationary enemy keeps its tile even before provocation. Ambient creatures,
+// party allies and inert props retain their ordinary pass-through behavior.
+func stationaryEnemy(m *monster.Monster3D) bool {
+	return m.IsStationary() && !m.IsAmbient() && !m.IsPartyControlled() && !m.IsCombatInert()
+}
+
 // movementGrantsExtraMonsterPass is shared by the turn handoff and its preview.
 func (g *MMGame) movementGrantsExtraMonsterPass() bool {
 	return g.partyActionsUsed > g.partyPenaltyFreeActionsUsed

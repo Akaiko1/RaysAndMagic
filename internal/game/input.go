@@ -1243,8 +1243,37 @@ func (ih *InputHandler) handleUIInput() {
 	}
 }
 
-// handleSpellbookInput processes spellbook navigation and casting
-// Movement helper methods
+// partyStepDestination resolves one of the party's own steps to (x, y): where
+// it ends, or the point that blocks it. Entering a stationary enemy's tile
+// crosses it. A party sharing the tile on load can walk out normally, and
+// crossings never chain.
+func (g *MMGame) partyStepDestination(x, y float64) (float64, float64, bool) {
+	if !g.canMovePartyTo(x, y) {
+		return x, y, false
+	}
+	ts := g.config.GetTileSize()
+	fromX, fromY := g.GetPlayerTilePosition()
+	tx, ty := TileIndex(x, ts), TileIndex(y, ts)
+	dx, dy := tx-fromX, ty-fromY
+	if (dx == 0 && dy == 0) || livingMonsterOnTile(g.world, tx, ty, ts, stationaryEnemy) == nil {
+		return x, y, true
+	}
+	if absInt(dx) > 1 || absInt(dy) > 1 {
+		return x, y, false
+	}
+	// A real-time step may reach only the near edge. Check the centre
+	// and exit too, including both side walls at a diagonal corner.
+	cx, cy := TileCenterFromTile(tx, ty, ts)
+	if (x != cx || y != cy) && !g.canMovePartyTo(cx, cy) {
+		return cx, cy, false
+	}
+	landX, landY := TileCenterFromTile(tx+dx, ty+dy, ts)
+	if !g.canMovePartyTo((cx+landX)/2, (cy+landY)/2) {
+		return landX, landY, false
+	}
+	return landX, landY, g.forcedArrivalOpen(tx+dx, ty+dy)
+}
+
 // movePlayer translates the party by (dx, dy) world units with wall-sliding: if
 // the combined move is blocked, it slides along whichever single axis is still
 // clear, so grazing a corner/obstacle no longer stops the party dead. Only one
@@ -1254,20 +1283,20 @@ func (ih *InputHandler) movePlayer(dx, dy float64) {
 		return
 	}
 	oldX, oldY := ih.game.camera.X, ih.game.camera.Y
-	x, y := oldX, oldY
-	switch {
-	case ih.game.canMovePartyTo(oldX+dx, oldY+dy):
-		x, y = oldX+dx, oldY+dy
-	case dx != 0 && ih.game.canMovePartyTo(oldX+dx, oldY):
-		x = oldX + dx
-	case dy != 0 && ih.game.canMovePartyTo(oldX, oldY+dy):
-		y = oldY + dy
-	default:
-		ih.game.announceBlockedPartyMove(oldX+dx, oldY+dy)
+	// A refused crossing slides like a wall.
+	blockX, blockY, ok := ih.game.partyStepDestination(oldX+dx, oldY+dy)
+	x, y := blockX, blockY
+	if !ok && dx != 0 {
+		x, y, ok = ih.game.partyStepDestination(oldX+dx, oldY)
+	}
+	if !ok && dy != 0 {
+		x, y, ok = ih.game.partyStepDestination(oldX, oldY+dy)
+	}
+	if !ok {
+		ih.game.announceBlockedPartyMove(blockX, blockY)
 		return
 	}
-	ih.game.movePartyPosition(x, y)
-	ih.finishStep(oldX, oldY)
+	ih.finishStep(x, y)
 }
 
 // applyLandingTileEffects runs whatever the tile under the party does on arrival:
@@ -1281,13 +1310,22 @@ func (ih *InputHandler) applyLandingTileEffects() {
 	ih.checkDeepWater()
 }
 
-// finishStep completes one of the party's own steps, RT or TB: movement
-// effects see the distance, the step is recorded, the Gorilla Titan Card may
-// burst, and the party lands on its tile.
-func (ih *InputHandler) finishStep(oldX, oldY float64) {
-	ih.game.partyMoved(oldX, oldY)
-	ih.game.recordProfileStep(oldX, oldY)
-	ih.game.maybeCardMoveBurst()
+// finishStep completes one of the party's own steps, RT or TB, at the end
+// partyStepDestination resolved: movement effects see the distance, a step
+// into another tile is recorded and may burst the Gorilla Titan Card, and the
+// party lands on its tile.
+func (ih *InputHandler) finishStep(x, y float64) {
+	g := ih.game
+	oldX, oldY := g.camera.X, g.camera.Y
+	fromX, fromY := g.GetPlayerTilePosition()
+	g.movePartyPosition(x, y)
+	g.partyMoved(oldX, oldY)
+	if tx, ty := g.GetPlayerTilePosition(); tx != fromX || ty != fromY {
+		g.recordProfileStep()
+		if g.combat != nil {
+			g.combat.tryCardMoveBurst()
+		}
+	}
 	ih.applyLandingTileEffects()
 }
 
@@ -1361,7 +1399,7 @@ func (ih *InputHandler) checkTeleporter() {
 			return
 		}
 	} else {
-		// Same-map teleport uses the same landing constraint as Jump and Fold Step.
+		// A same-map teleport needs only a tile the party can stand on.
 		if !ih.game.canMovePartyTo(newX, newY) {
 			ih.game.announceBlockedPartyMove(newX, newY)
 			return
@@ -2496,43 +2534,14 @@ func (ih *InputHandler) moveTurnBasedInDirection(deltaX, deltaY int) bool {
 	if ih.game.partyRooted() {
 		return false
 	}
-	tileSize := float64(ih.game.config.GetTileSize())
-
-	// Get current tile coordinates
-	currentTileX := TileIndex(ih.game.camera.X, tileSize)
-	currentTileY := TileIndex(ih.game.camera.Y, tileSize)
-
-	// Calculate target tile
-	targetTileX := currentTileX + deltaX
-	targetTileY := currentTileY + deltaY
-
-	// First, check if the target tile itself is passable (not blocked by terrain)
-	if !ih.canMoveToTile(targetTileX, targetTileY) {
-		x, y := TileCenterFromTile(targetTileX, targetTileY, tileSize)
+	tx, ty := ih.game.GetPlayerTilePosition()
+	x, y, ok := ih.game.partyStepDestination(TileCenterFromTile(tx+deltaX, ty+deltaY, ih.game.config.GetTileSize()))
+	if !ok {
 		ih.game.announceBlockedPartyMove(x, y)
-		return false // Target tile is impassable (tree, wall, etc.)
+		return false
 	}
-
-	// Calculate exact center of target tile
-	targetX, targetY := TileCenterFromTile(targetTileX, targetTileY, tileSize)
-
-	// In turn-based mode, if the tile is passable, we should always be able to move there
-	// This fixes getting stuck issues by prioritizing tile passability over entity collision
-	oldX, oldY := ih.game.camera.X, ih.game.camera.Y
-	ih.game.movePartyPosition(targetX, targetY)
-	ih.finishStep(oldX, oldY)
+	ih.finishStep(x, y)
 	return true
-}
-
-// canMoveToTile checks if a tile coordinate is passable (ignores entity collisions)
-// Uses centralized collision system for DRY compliance
-func (ih *InputHandler) canMoveToTile(tileX, tileY int) bool {
-	// Convert tile coordinates to world coordinates (center of tile)
-	tileSize := float64(ih.game.config.World.TileSize)
-	worldX, worldY := TileCenterFromTile(tileX, tileY, tileSize)
-
-	// Use collision system which handles bounds checking and centralized tile logic
-	return ih.game.canMovePartyTo(worldX, worldY)
 }
 
 // rotateTurnBased rotates the camera in 90-degree increments

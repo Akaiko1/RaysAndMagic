@@ -38,7 +38,9 @@ func (cs *CombatSystem) tryPartyJump(name string, tiles float64, onCommit func()
 	landX := g.camera.X + dx*tiles*ts
 	landY := g.camera.Y + dy*tiles*ts
 
-	if g.collisionSystem == nil || !g.canMovePartyTo(landX, landY) {
+	// A stationary enemy cannot make room, so its tile is no landing.
+	if g.collisionSystem == nil || !g.canMovePartyTo(landX, landY) ||
+		livingMonsterOnTile(g.world, TileIndex(landX, ts), TileIndex(landY, ts), ts, stationaryEnemy) != nil {
 		g.AddCombatMessage(uitext.Text("combat.there_is_no_room_to_land"))
 		return castNoEffect
 	}

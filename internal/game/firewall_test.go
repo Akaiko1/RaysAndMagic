@@ -70,7 +70,7 @@ func TestFirewall_LaysAuthoredWallAcrossTheFacing(t *testing.T) {
 }
 
 // Jump lands the party JumpTiles ahead, and refuses (without moving them) when
-// the landing tile is blocked.
+// the landing tile is blocked or holds a stationary enemy.
 func TestJump_MovesPartyForwardOrRefuses(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	g := cs.game
@@ -93,6 +93,24 @@ func TestJump_MovesPartyForwardOrRefuses(t *testing.T) {
 	}
 	if want := startX + def.JumpTiles*ts; math.Abs(g.camera.X-want) > 1 {
 		t.Errorf("party at %.0f, want %.0f (%.1f tiles ahead)", g.camera.X, want, def.JumpTiles)
+	}
+
+	// A stationary enemy cannot make room on the landing tile; a mobile one can.
+	loadTestMonsters(t, g.config)
+	landX := g.camera.X + def.JumpTiles*ts
+	for _, tc := range []struct {
+		key   string
+		lands bool
+	}{{"dragon_brood_mother", false}, {"goblin", true}} {
+		spawnMonsterAtTile(g, tc.key, TileIndex(landX, ts), TileIndex(g.camera.Y, ts), ts)
+		wantX := g.camera.X
+		if tc.lands {
+			wantX = landX
+		}
+		cs.tryCastJump(def, caster)
+		if g.camera.X != wantX {
+			t.Fatalf("%s on the landing tile: party at %.0f, want %.0f", tc.key, g.camera.X, wantX)
+		}
 	}
 
 	// The effect-only handler holds position and leaves payment untouched;

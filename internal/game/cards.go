@@ -947,27 +947,8 @@ func (g *MMGame) cardVictimMultiplier(monster *monsterPkg.Monster3D) float64 {
 func (g *MMGame) resetCardCollection() {
 	g.cardSlots = [MaxCardSlots]cardSlot{}
 	g.normalizeReactiveCards()
-	g.cardBurstTileX, g.cardBurstTileY = 0, 0
 	g.cardSummonCooldowns = nil // survives map switches/loads, so a NEW game must clear it here
 	g.recomputeStatBonuses()
-}
-
-// maybeCardMoveBurst fires the Gorilla Titan on-move shockwave at most once per
-// tile the party enters (movePlayer runs every frame; this gates it to steps).
-func (g *MMGame) maybeCardMoveBurst() {
-	if g.cardMoveAoePct() <= 0 || g.combat == nil {
-		return
-	}
-	ts := float64(g.config.GetTileSize())
-	if ts <= 0 {
-		return
-	}
-	tx, ty := TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)
-	if tx == g.cardBurstTileX && ty == g.cardBurstTileY {
-		return
-	}
-	g.cardBurstTileX, g.cardBurstTileY = tx, ty
-	g.combat.tryCardMoveBurst()
 }
 
 // hasCardWalkOnWater reports whether any collected card grants walk-on-water.

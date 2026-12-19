@@ -581,9 +581,6 @@ type MMGame struct {
 	// item consistent - key is the gameplay truth (O(1) hot-path reads), item
 	// carries the physical card's InstanceID for stash reconciliation.
 	cardSlots [MaxCardSlots]cardSlot
-	// cardBurstTile is the last party tile the Gorilla Titan move-burst rolled on,
-	// so the on-move proc fires once per tile entered, not every frame.
-	cardBurstTileX, cardBurstTileY int
 
 	// Spellbook UI
 	selectedSchool     int
@@ -2635,8 +2632,8 @@ func (g *MMGame) refreshMonsterAIState() {
 
 // ejectPartyTargetingMonsters resolves the exceptional case where a monster
 // that has selected the party is already overlapping the player (for example,
-// it had been walkable while chasing a summon and its target changed). Hostile
-// mobs must fight from an adjacent tile, never render on top of the party.
+// it had been walkable while chasing a summon and its target changed). An
+// overlap on arrival or load must never dislodge a stationary enemy.
 func (g *MMGame) ejectPartyTargetingMonsters() {
 	if g == nil || g.world == nil || g.collisionSystem == nil || g.camera == nil || g.config == nil {
 		return
@@ -2652,7 +2649,7 @@ func (g *MMGame) ejectPartyTargetingMonsters() {
 	// displaced mob becomes transit and is placed on the next free outer ring.
 	offsets := [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}}
 	for _, m := range g.world.Monsters {
-		if m == nil || !m.IsAlive() || !m.TargetsParty() {
+		if m == nil || !m.IsAlive() || !m.TargetsParty() || stationaryEnemy(m) {
 			continue
 		}
 		entity := g.collisionSystem.GetEntityByID(m.ID)

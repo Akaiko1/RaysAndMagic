@@ -48,8 +48,7 @@ func bootOpenWorldGame(t *testing.T, unified bool) (*MMGame, *world.WorldManager
 		t.Fatalf("special tiles: %v", err)
 	}
 	config.GlobalTrapConfig = testTrapCatalog(t, testRepoPath("assets/traps.yaml"))
-	monster.SetSizeClassHeights(cfg.Graphics.SizeClasses)
-	monster.MonsterConfig = testMonsterCatalog(t, testRepoPath("assets/monsters.yaml"))
+	loadTestMonsters(t, cfg)
 	if err := character.LoadNPCConfig("assets/npcs.yaml"); err != nil {
 		t.Fatalf("npcs: %v", err)
 	}
