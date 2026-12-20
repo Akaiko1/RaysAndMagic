@@ -1,0 +1,207 @@
+//kage:unit pixels
+package main
+
+//include ceiling.kageinc
+//include dome_sky.kageinc
+
+func rail(d, w, a float) float {
+	return mask(d, w, a) * (.42 + .3*max(0., 1.-abs(d)/w) + .42*mask(d+.55*w, .115*w, a) + .28*mask(d-.8*w, .08*w, a))
+}
+
+func window(p vec2, b float) vec3 {
+	r := length(p)
+	a := atan2(p.y, p.x)
+	k := a / tau * 12.
+	f := fract(k+.5) - .5
+	line := abs(f) * r * .5
+	petal := length(vec2(f*.97, (r-.66)*1.9))
+	heart := length(vec2((fract(k*0.5)-.5)*.69, (r-.33)*1.9))
+	bead := length(vec2(f*.64, (r-.89)*1.24))
+	hue := .5 + .5*cos(floor(k+.5)*2.618)
+	c := mix(vec3(.09, .19, .62), vec3(.16, .67, .96), hue)
+	if r < .52 {
+		c = mix(vec3(.75, .12, .252), vec3(.98, .56, .075), hue)
+	}
+	if r < .18 || r > .826 {
+		c = vec3(1., .69, .18)
+	}
+	if petal < .30 {
+		c = mix(vec3(.66, .078, .25), vec3(1., .53, .19), hue)
+	}
+	if heart < .265 {
+		c = vec3(.19, .69, 1.)
+	}
+	if bead < .088 || r < .11 || petal < .104 {
+		c = vec3(1., .94, .64)
+	}
+	c *= .47 + .66*noise(p*17.) + .43*noise(p*54.) + .2*noise(p*7.)
+	lead := max(max(mask(r-.155, .02, b), mask(r-.5, .024, b)), max(mask(r-.82, .012, b), mask(r-.97, .021, b)))
+	lead = max(lead, max(mask(petal-.31, .026, b*2.), mask(heart-.26, .02, b*2.)))
+	lead = max(lead, mask(line, .012, b)*smoothstep(.16, .21, r))
+	lead = max(lead, mask(bead-.085, .009, b))
+	c = mix(c, vec3(.087, .054, .061), lead*.95)
+	return c + vec3(.22, .109, .043)*sat(1.-r)
+}
+
+func brass(k float) vec3 { return mix(vec3(.115, .056, .033), vec3(1., .65, .28), sat(k)) }
+
+func cog(p vec2, t, a float, c vec3) vec3 {
+	r := length(p)
+	ang := atan2(p.x, p.y)/tau + t
+	ridges := wave(ang * 26.)
+	d := r - 1. + .094*smoothstep(.14, .32, ridges)
+	ring := max(mask(r-.784, .077, a), mask(r-.22, .087, a))
+	spoke := wave(ang*8.) * r
+	face := smoothstep(-a, a, max(.16-r, max(.091-abs(r-.8), .086-spoke))) * (1. - smoothstep(.84, .85+a, r))
+	rim := 1. - smoothstep(-a, a, d)
+	cov := max(face, max(ring, rim*step(.739, r)))
+	hl := .47 - .3*p.y - .16*p.x + .14*sin(ang*tau*2.+.13)
+	glint := max(mask(d+.02, .018, a), max(mask(r-.725, .016, a), mask(r-.864, .012, a)))
+	glint += max(mask(r-.278, .025, a), mask(r-.113, .026, a)) + .44*mask(spoke-.061, .016, a)
+	k := mix(c*.76, brass(hl*.82+glint*.55), cov)
+	k = mix(k, vec3(.077, .043, .037), mask(r, .068, a))
+	return k
+}
+
+//include elemental_vault.kageinc
+
+// Shared surface grain. The lava and geode roofs draw their own stone.
+func ceilingGrain(p vec2) float {
+	return .43*noise(p*12.) + .29*noise(p*45.) + .28*noise(p*3.)
+}
+
+func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
+	if Opt.z == 0. {
+		return vec4(0)
+	}
+	px := paniniSourcePoint(raw.xy - imageDstOrigin())
+	ray := axis(px)
+	up := (View.y - px.y) / View.z
+	roof, ceiling := Opt.x, Opt.w
+	d := ceiling / max(.001, up)
+	p := Cam.xy + d*ray
+	aa := min(.07, .0029*(1.+d*d*.72))
+	if roof == CeilingLava {
+		return vec4(magmaCrust(p-Anchors.xy, Opt.y, aa)*max(.52, 1.17-.069*d), 1.)
+	}
+	c := vec3(.078, .056, .035)
+	if roof == CeilingTide || roof == CeilingGeode || roof == CeilingVent {
+		cell := mod(p-Anchors.xy+2., 4.) - 2.
+		slope := ray / max(.001, up)
+		if roof == CeilingGeode {
+			c = stoneCoffer(cell, slope, aa)
+		} else if roof == CeilingTide {
+			c = tidalDome(cell, slope, Opt.y, aa, ceilingGrain(p))
+		} else {
+			c = windWell(cell, slope, Opt.y, aa, ceilingGrain(p))
+		}
+		return vec4(c*max(.54, 1.13-.049*d), 1.)
+	}
+	grain := ceilingGrain(p)
+	if roof == CeilingGlass {
+		a := p - Anchors.xy
+		a.y = mod(a.y+3., 6.) - 3.
+		a.x = mod(a.x+3., 6.) - 3.
+		r := length(a)
+		ink := vec3(.156, .183, .236) * (.53 + grain)
+		brick := max(mask(wave(a.y*4.), .024, aa), mask(wave(a.x*1.7+.5*floor(a.y*4.)), .015, aa))
+		c := ink * (1. - .39*brick)
+		arch := min(abs(a.x-a.y), abs(a.x+a.y))
+		bars := rail(arch, .12, aa) + rail(arch-.19, .024, aa)
+		bars += rail(wave((a.x+3.)/6.)*6., .1, aa) + rail(wave((a.y+3.)/6.)*6., .1, aa)
+		bars += rail(r-1.44, .13, aa) + rail(r-1.65, .049, aa)
+		c += vec3(.446, .303, .153)*bars + vec3(.096, .066, .04)*exp(-abs(r-1.39)*1.86)
+		if r < 1.32 {
+			c = window(a/1.32, aa*.41)
+		}
+		c += vec3(.14, .093, .044) * exp(-max(.0, r-1.32)*3.)
+		c += vec3(.74, .42, .11) * rail(length(vec2(wave(atan2(a.x, a.y)*24./tau)*.433, r-1.51)), .034, .011)
+		c += vec3(.52, .29, .131) * rail(r-1.32, .026, aa)
+		return vec4(c*max(.36, 1.1-.077*d), 1.)
+	}
+	if roof == CeilingTimber {
+		a := p - Anchors.xy
+		board := wave(a.y * 3.)
+		x := wave(a.x/2.) * 2.
+		y := abs(mod(a.y+1.75, 3.5) - 1.75)
+		y = 1.75 - y
+		split := mask(board, .022, aa*2.)
+		vein := noise(vec2(p.x*2., p.y*63.))*.29 + noise(vec2(p.x*1.2, p.y*18.))*.39 + grain*.32
+		timber := vec3(.317, .173, .086) * (.21 + vein*1.13 + .21*noise(floor(p*vec2(.32, 3.))))
+		c = timber * (1. - .67*split)
+		c *= .53 + .47*smoothstep(.11, .34, min(x, y))
+		if min(x, y) < .15 {
+			c = timber * .53
+		}
+		c += vec3(.46, .217, .075) * (rail(x-.108, .027, aa) + rail(y-.118, .023, aa))
+		c += vec3(.195, .075, .027) * (rail(x, .061, aa) + rail(y, .07, aa))
+		stud := length(vec2(x, wave(a.y*1.5)))
+		c += vec3(.643, .415, .173) * rail(stud, .051, aa)
+		copper := mask(x, .15, aa) * mask(y-.32, .082, aa)
+		c = mix(c, brass(.42+.38*mask(x, .053, aa)+.34*mask(y-.262, .011, aa)), copper)
+		d2 := length(vec2(x-1., y-.59))
+		c += vec3(.78, .4, .16)*rail(d2-.17, .027, aa) + vec3(1., .56, .18)*(.45*exp(-5.*d2)+.85*mask(d2, .086, aa))
+	}
+	if roof == CeilingGears {
+		a := p - Anchors.xy
+		t := Opt.y
+		b := vec2(mod(a.x+.4, 3.4)-1.7, mod(a.y+1.7, 3.4)-1.7)
+		c = vec3(.094, .126, .144) * (.44 + grain)
+		c *= .56 + .44*mask(wave(a.x*5.5), .13, aa*4.)
+		c = cog((b-vec2(.34, 0.))/.89, t*.031, aa, c)
+		c = cog((b-vec2(-.89, -.62))/.49, -t*.057, aa, c)
+		c = cog((b-vec2(-.82, .61))/.50, -t*.057, aa, c)
+		dist := abs(abs(b.y) - 1.22)
+		c = mix(c, vec3(.24, .31, .32)*(.58+grain), mask(abs(b.x)-1.58, .114, aa))
+		c += vec3(.39, .47, .47) * rail(abs(b.x)-1.478, .033, aa)
+		for i := 0; i < 2; i++ {
+			off := float(i) * .31
+			dx := dist - off
+			pipe := mask(dx, .117, aa)
+			collar := mask(wave(b.x*.76), .047, aa*.75)
+			tint := .29 + .49*mask(dx-.035, .04, .058) + .11*sin(dx*29.) + .19*collar
+			c = mix(c, brass(tint)*(.72+grain*.33), pipe)
+		}
+		line := mask(dist-.155, .016, aa)
+		c += vec3(.29, .749, .85) * line
+	}
+	if roof == CeilingDome {
+		// Shallow spherical shell above a circular drum.
+		a := Cam.xy - Anchors.xy
+		b := p - Anchors.xy
+		r := length(b)
+		c = vec3(.123, .138, .20) * (.56 + grain)
+		if r < 4.73 {
+			h := ceiling - 3.8
+			A := dot(ray, ray) + up*up
+			B := dot(ray, a) - h*up
+			C := dot(a, a) + h*h - 36.803
+			l := (sqrt(max(.0, B*B-A*C)) - B) / A
+			s1 := a + l*ray
+			rad := length(s1)
+			phase := atan2(s1.y, s1.x) / tau
+			course := rad * .83
+			arc := phase * 14.
+			cell := vec2(floor(arc), floor(course))
+			crack := noise(s1*3.)*.35 + .21*noise(s1*9.) + .105*noise(s1*27.)
+			hole := noise(cell*3.41) + crack
+			opening := min(length(s1-vec2(-1.12, -2.68))*.63, length(s1-vec2(2.55, -2.36))*.97)
+			damage := min(min(opening, .36+rad*.49), 2.12-hole)
+			gap := damage < (.6+crack*.83) && rad < 4.5
+			if gap {
+				return vec4(domeSky(normalize(vec3(ray, up)), Opt.y), 1.)
+			}
+			rib := wave(arc) * max(.5, rad) * .448
+			cut := noise(cell * 7.17)
+			rim := wave(course) / .83
+			stone := vec3(.193, .218, .29) * (.46 + grain*.53 + .29*cut)
+			joint := min(wave(arc*3.)*rad*.15, rim)
+			c = stone * (.5 + .5*smoothstep(.0, .026, joint))
+			c += vec3(.45, .392, .294) * (rail(rib, .064, .012) + rail(rim, .069, .013))
+			c += vec3(.397, .213, .085) * rail(rib-.092, .015, .008)
+			c += vec3(.696, .425, .162) * rail(rad-4.64, .08, .019)
+			c += vec3(.39, .59, .93) * .35 * exp(-max(.0, damage-.82)*5.)
+		}
+	}
+	return vec4(c*max(.41, 1.04-.066*d), 1.)
+}

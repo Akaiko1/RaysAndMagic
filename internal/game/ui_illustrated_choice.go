@@ -5,6 +5,7 @@ import (
 	"image/color"
 
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -22,7 +23,7 @@ func (c illustratedChoice) validatePresentation(owner string, fonts []config.UIF
 	if err := loadUIFonts(fonts); err != nil {
 		return err
 	}
-	l := layoutIllustratedChoice(MinimumWindowSize())
+	l := c.layout(MinimumWindowSize())
 	for _, f := range fonts {
 		if msg := c.fitError(uiFontAtlases[f.Key], l); msg != "" {
 			return fmt.Errorf("%s in the %s font: %s", owner, f.Key, msg)
@@ -82,6 +83,15 @@ func layoutIllustratedChoice(w, h int) choiceLayout {
 	return choiceLayout{p, art, body, layoutRect{body.x, p.bottom() - 73, bw, 42}, layoutRect{body.right() - bw, p.bottom() - 73, bw, 42}, layoutRect{p.right() - 43, p.y + 20, 24, 24}}
 }
 
+func (c illustratedChoice) layout(w, h int) choiceLayout {
+	l := layoutIllustratedChoice(w, h)
+	if c.no == "" {
+		l.yes.x = l.body.x + (l.body.w-l.yes.w)/2
+		l.no = layoutRect{}
+	}
+	return l
+}
+
 var choiceInk = color.RGBA{11, 21, 34, 255}
 
 // The fade belongs to the window. The story plate stays intact and uses
@@ -119,11 +129,18 @@ func drawChoiceRule(screen *ebiten.Image, cx, y, half int) {
 	}
 }
 
+func (choice illustratedChoice) preview(sprites *graphics.SpriteManager) func(*ebiten.Image) {
+	ui := &UISystem{game: &MMGame{sprites: sprites}}
+	return func(screen *ebiten.Image) {
+		ui.drawIllustratedChoice(screen, choice, false, nil)
+	}
+}
+
 func (ui *UISystem) drawIllustratedChoice(screen *ebiten.Image, choice illustratedChoice, live bool, resolve func(bool)) {
 	defer ui.useMetal(frameGold)()
 	bounds := uiBounds(screen)
 	w, h := bounds.Dx(), bounds.Dy()
-	l := layoutIllustratedChoice(w, h)
+	l := choice.layout(w, h)
 	p := l.panel
 	quote, lines := choice.lines(activeUIFont(), l.body.w)
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 162})
@@ -159,6 +176,9 @@ func (ui *UISystem) drawIllustratedChoice(screen *ebiten.Image, choice illustrat
 		label  string
 		accept bool
 	}{{l.yes, choice.yes, true}, {l.no, choice.no, false}} {
+		if b.label == "" {
+			continue
+		}
 		r := b.r
 		ui.drawMenuButton(screen, b.label, r.x, r.y, r.w, r.h, live && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()))
 		ui.onClick(r, live, func() { resolve(b.accept) })

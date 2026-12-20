@@ -2004,7 +2004,7 @@ func (r *Renderer) startNextMapRenderPrewarm() {
 		}
 		task.preparedSprites = r.game.sprites.PrepareResources(ctx, missing, task.queueBudget)
 		var missingSkies []string
-		for _, name := range skyTextureNamesForMap(mapKey) {
+		for _, name := range r.game.skyTextureNamesForMap(mapKey) {
 			if sky := r.game.skyPanoramaCache[name]; sky != nil {
 				task.prewarmer.resources.skies[name] = struct{}{}
 				task.prewarmer.addUpload(sky)
@@ -2680,6 +2680,7 @@ func (r *Renderer) drawMapRenderShaderWarm(screen *ebiten.Image) {
 			continue
 		}
 		r.drawAuraCurtainShaderWarm(screen)
+		r.warmAtmosphere(screen)
 		r.drawWeaponMaterialWarm(screen)
 		r.drawStatusGlyphWarm(screen)
 		r.game.warmPartyWeaponModels()

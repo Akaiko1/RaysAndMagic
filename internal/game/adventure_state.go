@@ -18,9 +18,11 @@ import (
 // AdventureState owns opening-specific controls, cadence and grants. The normal
 // world snapshot owns monsters, NPC stock, containers and return poses.
 type AdventureState struct {
-	Visits   map[string]*AdventureVisit `json:"visits,omitempty"`
-	Records  map[string]bool            `json:"records,omitempty"`
-	Occupied string                     `json:"occupied,omitempty"`
+	ShownNotices   []mapNoticeRef             `json:"shown_notices,omitempty"`
+	PendingNotices []mapNoticeRef             `json:"pending_notices,omitempty"`
+	Visits         map[string]*AdventureVisit `json:"visits,omitempty"`
+	Records        map[string]bool            `json:"records,omitempty"`
+	Occupied       string                     `json:"occupied,omitempty"`
 }
 type AdventureVisit struct {
 	VictoryAt    float64                      `json:"victory_at,omitempty"`

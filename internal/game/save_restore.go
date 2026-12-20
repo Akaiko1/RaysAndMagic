@@ -33,6 +33,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.terrainChanges = nil
 	g.cancelDayNightSkip()
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	g.closeStoryScreen()
 	g.profileKilled = nil
@@ -49,6 +50,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.restoreSavedNPCs(wm, save)
 	g.restoreSavedTurnState(save)
 	g.restoreSavedEffects(save)
+	g.restoreLegacyEntryNotices(wm, save)
 	g.restoreSavedContainers(wm, save)
 	g.reconcilePartyAgainstStash()
 	if save.StackLayoutVersion < stackLayoutSaveVersion {
@@ -184,6 +186,7 @@ func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, ta
 	g.pendingQuestSpawns = nil
 	g.buffFxAnims = nil
 	g.clearCardFx()
+	g.abandonClassic()
 	g.clearTransientCombatState()
 
 	// Restore the day/night clock BEFORE the sky refresh below so the panorama

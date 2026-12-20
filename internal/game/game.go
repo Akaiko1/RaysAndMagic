@@ -362,6 +362,7 @@ type MMGame struct {
 	dayNightSkipActive      bool
 	dayNightSkipTargetFrame int
 	dayNightSkipPhases      []bool
+	weather                 weatherCache
 	dayNightOutdoor         bool // current map's sky ships a _day/_night variant
 	skyPanoramaPrev         *ebiten.Image
 	skyFadeFrames           int
@@ -462,6 +463,9 @@ type MMGame struct {
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
 	fightAggroAnswered bool
+	// returnToRealTime belongs only to an automatic RT -> TB transition.
+	// An answered press alone says nothing about who selected the mode.
+	returnToRealTime bool
 	// partyAttacked: a monster attacked the party in real time since the last
 	// updateFightTurnMode, which answers it.
 	partyAttacked bool
@@ -660,9 +664,7 @@ type MMGame struct {
 	potionSettingsDirty bool
 	combatPreferences   combatPreferences
 	combatSettingsDirty bool
-	// Settings > Gameplay: the shown page (View or Builds), the class whose
-	// builds are shown, the class list's scroll, and the build previews.
-	gameplaySettingsPage  gameplayPage
+	// Gameplay > Builds: the class, roster scroll and previews.
 	buildsSettingsClass   int
 	buildsRosterScroll    int
 	autoBuildPreviewCache map[character.CharacterClass][]autoBuildPreview
@@ -725,6 +727,7 @@ type MMGame struct {
 	// Stat distribution popup UI state
 	statPopupOpen    bool // Is the stat distribution popup open?
 	statPopupCharIdx int  // Which character is being edited in the popup?
+	activeNotice     *config.MapNotice
 	pendingWard      *character.NPC
 	wardConsent      *character.NPC        // the object whose held use the player just accepted
 	campConfirmOpen  bool                  // Transient; supplies are spent only after confirmation.
@@ -820,6 +823,8 @@ type MMGame struct {
 	turnBasedMoveCooldown       int   // Movement cooldown in frames (18 FPS = 0.3 second)
 	turnBasedRotCooldown        int   // Rotation cooldown in frames (18 FPS = 0.3 second)
 	monsterTurnState
+	classic         *classicSequence
+	classicSaveRows []int
 
 	// cardSummonCooldowns independently silence each physical summon card after
 	// it fires. Keys are the stable per-card owner strings derived from the
@@ -1159,8 +1164,12 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	validateProjectileFxStyles()
 	validateTrapFxStyles()
 
-	// Decode every sky backdrop up front, then the initial map's pick below is
-	// already a cache hit - as is every later flip and map switch.
+	if wm := world.GlobalWorldManager; wm != nil {
+		if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
+			panic(err)
+		}
+	}
+	// Decode the initial map's backdrops ahead of its first frame.
 	game.prewarmSkyPanoramas()
 	// Apply the initial map's sky.
 	game.UpdateSky()
@@ -1712,6 +1721,22 @@ func (g *MMGame) settleAfterTerrainPassage() {
 	g.settleAshore("The party settles onto solid ground.")
 }
 
+// Keep the authored panorama for region illustrations even under a ceiling.
+// The renderer and sky preloader must agree on which backdrop is active.
+func (g *MMGame) sceneCeiling(mc *config.MapConfig) *config.CeilingConfig {
+	if mc == nil || !g.config.Graphics.DungeonCeilings {
+		return nil
+	}
+	return mc.Ceiling
+}
+
+func (g *MMGame) scenePanorama(mc *config.MapConfig) string {
+	if mc == nil || g.sceneCeiling(mc) != nil {
+		return ""
+	}
+	return mc.SkyTexture
+}
+
 // UpdateSky applies the current map's sky: its solid colour and panorama.
 func (g *MMGame) UpdateSky() {
 	// Get current map configuration
@@ -1722,7 +1747,7 @@ func (g *MMGame) UpdateSky() {
 		mapConfig := world.GlobalWorldManager.GetCurrentMapConfig()
 		if mapConfig != nil {
 			skyColor = mapConfig.SkyColor
-			skyTexture = mapConfig.SkyTexture
+			skyTexture = g.scenePanorama(mapConfig)
 		} else {
 			// Fallback to config defaults
 			skyColor = g.config.Graphics.Colors.Sky
@@ -1756,8 +1781,9 @@ func (g *MMGame) updateSkyFaded() {
 	}
 	skyColor := mapConfig.SkyColor
 	g.skyImg.Fill(color.RGBA{uint8(skyColor[0]), uint8(skyColor[1]), uint8(skyColor[2]), 255})
-	g.dayNightOutdoor = skyHasDayNightVariants(mapConfig.SkyTexture)
-	name := g.skyTextureForPhase(mapConfig.SkyTexture)
+	base := g.scenePanorama(mapConfig)
+	g.dayNightOutdoor = skyHasDayNightVariants(base)
+	name := g.skyTextureForPhase(base)
 	if name != g.currentSkyTexture {
 		prev := g.skyPanorama
 		g.updateSkyPanorama(name)
@@ -1807,20 +1833,20 @@ func (g *MMGame) ensureSkyPanoramaCached(textureName string) *ebiten.Image {
 	return img
 }
 
-func skyTextureNamesForMap(mapKey string) []string {
+func (g *MMGame) skyTextureNamesForMap(mapKey string) []string {
 	wm := world.GlobalWorldManager
 	if wm == nil {
 		return nil
 	}
-	mc := wm.MapConfigs[mapKey]
-	if mc == nil || mc.SkyTexture == "" {
+	base := g.scenePanorama(wm.MapConfigs[mapKey])
+	if base == "" {
 		return nil
 	}
 	names := make([]string, 0, 2)
 	seen := make(map[string]struct{}, 2)
 	for _, night := range []bool{false, true} {
-		name := mc.SkyTexture
-		if variant := skyVariantName(mc.SkyTexture, night); skyTextureExists(variant) {
+		name := base
+		if variant := skyVariantName(base, night); skyTextureExists(variant) {
 			name = variant
 		}
 		if _, exists := seen[name]; exists || !skyTextureExists(name) {
@@ -1832,10 +1858,10 @@ func skyTextureNamesForMap(mapKey string) []string {
 	return names
 }
 
-// prewarmSkyPanoramas prepares only the initial map's phase pair. Visible
+// prewarmSkyPanoramas prepares the initial map's phase pair. Visible
 // neighbour prewarm uses the same helper and residency manifest later.
 func (g *MMGame) prewarmSkyPanoramas() {
-	for _, name := range skyTextureNamesForMap(currentMapKey()) {
+	for _, name := range g.skyTextureNamesForMap(currentMapKey()) {
 		g.ensureSkyPanoramaCached(name)
 	}
 }
@@ -2139,7 +2165,9 @@ func (g *MMGame) uiPixelScale() float64 {
 // Shutdown releases threading resources. Safe to call multiple times only via
 // the threading components' own idempotency - call once on game exit.
 func (g *MMGame) Shutdown() {
+	g.abandonClassic()
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
 		r := g.gameLoop.renderer
@@ -2209,6 +2237,8 @@ func (g *MMGame) checkVictory() {
 		g.gameVictory = true
 		g.victoryTime = time.Now()
 		g.fireStoryTrigger(storyOnVictory, "", false)
+		// The victory screen holds the world loop, so its flush cannot run.
+		g.flushClassicSaves()
 	}
 }
 
@@ -2622,7 +2652,11 @@ func (g *MMGame) refreshMonsterAIState() {
 			g.combat.refreshPhaseShiftPlan(m) // an inert actor keeps no blink plan
 			continue
 		}
-		g.combat.refreshMonsterAITarget(m)
+		// Each pass acts on one set of targets, even when Classic yields
+		// across frames. A dead foe costs the action until the next pass.
+		if g.classic == nil || !g.classic.monsterPass {
+			g.combat.refreshMonsterAITarget(m)
+		}
 		m.LimitPlayerEngagement(g.camera.X, g.camera.Y)
 		g.combat.refreshPhaseShiftPlan(m) // the plan the parallel pursuit follows (monster_phase_shift.go)
 	}
@@ -2722,6 +2756,9 @@ func (g *MMGame) canSelectChar(idx int) bool {
 // trap action. RT requires the character's cast hand to be ready; TB requires
 // the party phase and a remaining action slot.
 func (g *MMGame) canSpendCombatAction(idx int) bool {
+	if g.classicBusy() {
+		return false
+	}
 	if idx < 0 || idx >= len(g.party.Members) {
 		return false
 	}
@@ -3077,14 +3114,22 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	// would have saved them, and the KO message lags a frame behind its cause.
 	if len(initial) == 0 || !initial[0] {
 		for range config.CombatRoundSeconds {
+			hurt := false
 			for _, m := range g.party.Members {
+				hp := m.HitPoints
 				m.TickPoison(tps, tps, g.absorbCelestialDamage)
+				hurt = hurt || hp != m.HitPoints
 			}
 			g.sweepLethalDoTVictims()
 			for _, m := range g.party.Members {
+				hp := m.HitPoints
 				m.TickBurn(tps, tps, g.absorbCelestialDamage)
+				hurt = hurt || hp != m.HitPoints
 			}
 			g.sweepLethalDoTVictims()
+			if hurt {
+				g.classicBeat()
+			}
 		}
 		for _, m := range g.party.Members {
 			m.ArmorMelt.TickTurn() // a round of melted armor passes, stunned or not
@@ -3299,6 +3344,9 @@ func (g *MMGame) endPartyTurn() {
 // zero-action states as well as ordinary exhaustion. A full party wipe is left
 // to the game-over flow instead of starting another monster phase.
 func (g *MMGame) skipTurnBasedPartyTurnWithoutActor() bool {
+	if g.classicUnresolved() {
+		return false
+	}
 	if !g.turnBasedMode || g.currentTurn != 0 || !g.partyAllExhausted() {
 		return false
 	}
@@ -3371,6 +3419,9 @@ func (g *MMGame) parkedOnSelected() bool {
 // conscious ally in turn-based mode. A manually parked member is intentionally
 // left selected regardless of condition so UI inspection remains available.
 func (g *MMGame) ensureSelectedCharCanAct() {
+	if g.classicBusy() {
+		return
+	}
 	if !g.turnBasedMode {
 		return
 	}
@@ -3401,7 +3452,7 @@ func (g *MMGame) commitWeaponAction() {
 
 // updateFightTurnMode keeps the turn mode in step with the fight, once per
 // world frame. Out of a fight a round suspended by Tab lapses, so the next
-// entry starts a fresh one. In a fight, Settings > Gameplay > Auto turn-based
+// entry starts a fresh one. In a fight, Settings > Gameplay > Combat > Auto turn-based
 // enters turn-based mode the first time a monster presses the party (once per
 // fight: leaving the mode by hand holds against pressing until the fight is
 // over) and whenever a monster attacks the party in real time, a blow meant
@@ -3428,8 +3479,15 @@ func (g *MMGame) updateFightTurnMode() {
 		return
 	}
 	if auto && !g.turnBasedMode {
-		g.ToggleTurnBasedMode()
+		g.enterTurnBasedMode(true)
 	}
+}
+
+// Both styles finish the whole enemy turn (including extra passes)
+// and all outstanding hits before returning to real time.
+func (g *MMGame) canEndAutoTurnBased() bool {
+	return g.returnToRealTime && g.currentTurn == 0 && g.classic == nil &&
+		!g.attackInFlight() && g.worldClickAllowed()
 }
 
 // fightPressure scans the fight once: whether the party has one, and, read
@@ -3460,23 +3518,38 @@ func (g *MMGame) fightPressure(relieve bool) (inFight, holdsOnTiles, pressedOnTi
 }
 
 func (g *MMGame) ToggleTurnBasedMode() {
-	defer g.resetOverwatch()
+	if g.classicBusy() {
+		return
+	}
+	if g.turnBasedMode {
+		g.leaveTurnBasedMode(true)
+	} else {
+		g.enterTurnBasedMode(false)
+	}
+}
+
+func (g *MMGame) resetModeInput() {
+	g.resetOverwatch()
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
 		g.gameLoop.inputHandler.blockMouseAttackUntilRelease()
 	}
-	if g.turnBasedMode {
-		// Keep both action economies intact. RT cooldowns already pause while
-		// TB is active; clearing them here made Tab an attack/cast reset.
-		g.turnBasedMode = false
-		g.viewStep = stepGlide{}
-		g.turnBasedTurnSuspended = true
-		// Only the player leaves: that answers the press for this fight; an
-		// attack on the party still calls the mode back (updateFightTurnMode).
-		g.fightAggroAnswered = g.partyInCombat()
-		g.logCombatLine(logToneNone, uitext.Text("combat.real_time_mode_activated"))
-		return
-	}
+}
 
+// Only Tab suspends a round. Automatic exit closes the fight, so a new
+// press gets a fresh round. Both paths keep the paused RT cooldowns.
+func (g *MMGame) leaveTurnBasedMode(suspend bool) {
+	g.resetModeInput()
+	g.turnBasedMode = false
+	g.returnToRealTime = false
+	g.viewStep = stepGlide{}
+	g.turnBasedTurnSuspended = suspend
+	g.fightAggroAnswered = suspend && g.partyInCombat()
+	g.logCombatLine(logToneNone, uitext.Text("combat.real_time_mode_activated"))
+}
+
+func (g *MMGame) enterTurnBasedMode(automatic bool) {
+	defer g.resetModeInput()
+	g.returnToRealTime = automatic
 	// Focus is an RT-only temporary sub-party. Entering TB restores the normal
 	// full-party turn scheduler and leaving TB starts with no stale focus.
 	g.clearFocusMode()

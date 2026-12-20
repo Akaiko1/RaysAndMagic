@@ -1,0 +1,228 @@
+package game
+
+import (
+	"testing"
+
+	"ugataima/internal/config"
+	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
+	cfg := loadTestConfig(t)
+	old := world.GlobalTileManager
+	t.Cleanup(func() { world.GlobalTileManager = old })
+	tm := world.NewTileManager(testTileSizeClasses())
+	if err := tm.LoadTileConfig(testRepoPath("assets/tiles.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	world.GlobalTileManager = tm
+	w := newTestWorldSized(cfg, 6, 5)
+	g := newTestGame(cfg, w)
+	g.renderHelper = NewRenderingHelper(g)
+	ts := cfg.GetTileSize()
+	g.camera.X, g.camera.Y, g.camera.Angle, g.camera.ViewDist = 1.5*ts, 2.5*ts, 0, 9*ts
+	r := &Renderer{game: g, ambientLight: 1}
+	collect := func() int {
+		r.worldMesh.faces = r.worldMesh.faces[:0]
+		r.collectTerrainEdges()
+		return len(r.worldMesh.faces)
+	}
+	for _, test := range []struct{ tile, style string }{
+		{"tree", config.EdgeGrass}, {"desert_dune", config.EdgeSand}, {"sakura_sacred_rock", config.EdgeScree}, {"jungle_vine_tree", config.EdgeVines},
+	} {
+		id, ok := tm.GetTileTypeFromKey(test.tile)
+		if !ok || tm.GetTileData(id).TerrainEdge != test.style {
+			t.Fatalf("%s missing %s edge", test.tile, test.style)
+		}
+		w.Tiles[2][3] = id
+		g.dayNightOutdoor = false
+		if collect() != 0 {
+			t.Fatalf("indoor %s edge", test.tile)
+		}
+		g.dayNightOutdoor = true
+		n := collect()
+		if n == 0 {
+			t.Fatalf("no faces at %s", test.tile)
+		}
+		w.SetTerrainPassageActive(true)
+		if collect() != n {
+			t.Fatal("Fly changed the scenery")
+		}
+		w.Tiles[2][2] = world.TileWall
+		if collect() != 0 {
+			t.Fatalf("hidden %s edge rendered through a wall", test.tile)
+		}
+		w.SetTerrainPassageActive(false)
+		w.Tiles[2][2], w.Tiles[2][3] = world.TileEmpty, world.TileEmpty
+		if collect() != 0 {
+			t.Fatalf("stale edge after %s was removed", test.tile)
+		}
+	}
+}
+
+func TestCeilingFollowsMapAndBackdropSetting(t *testing.T) {
+	cfg := loadTestConfig(t)
+	wm, _ := loadRealWorldForTest(t, cfg, "church")
+	if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
+		t.Fatal(err)
+	}
+	g := newTestGame(cfg, wm.GetCurrentWorld())
+	// A cache hit exercises the production sky switch without decoding art.
+	g.skyPanoramaCache = make(map[string]*ebiten.Image)
+	r := &Renderer{game: g}
+	for _, test := range []struct {
+		key      string
+		material int
+	}{
+		{"solstice_fire", config.CeilingLava}, {"solstice_water", config.CeilingTide},
+		{"solstice_earth", config.CeilingGeode}, {"solstice_air", config.CeilingVent},
+		{"church", config.CeilingGlass}, {"clock_tower_1", config.CeilingTimber}, {"clock_tower_2", config.CeilingGears}, {"clock_tower_3", config.CeilingDome},
+	} {
+		wm.CurrentMapKey = test.key
+		mc := wm.MapConfigs[test.key]
+		g.skyPanoramaCache[mc.SkyTexture] = g.skyImg
+		for _, enabled := range []bool{true, false} {
+			cfg.Graphics.DungeonCeilings = enabled
+			g.UpdateSky()
+			r.prepareAtmosphere()
+			c := r.atmosphere.ceiling
+			skies := g.skyTextureNamesForMap(test.key)
+			if (len(r.atmosphere.vault.groups) > 0) != (enabled && test.material == config.CeilingLava) {
+				t.Fatalf("%s: wrong lava geometry with ceilings enabled=%t", test.key, enabled)
+			}
+			if enabled {
+				if c == nil || c.Material() != test.material || g.skyPanorama != nil || len(skies) != 0 {
+					t.Fatalf("%s: ceiling = %+v, skies = %v", test.key, c, skies)
+				}
+			} else if c != nil || g.skyPanorama != g.skyImg || len(skies) != 1 || skies[0] != mc.SkyTexture {
+				t.Fatalf("%s: wanted original panorama %q, got %+v, %v", test.key, mc.SkyTexture, c, skies)
+			}
+		}
+	}
+	cfg.Graphics.DungeonCeilings = true
+	g.UpdateSky()
+	r.prepareAtmosphere()
+	if r.atmosphere.ceiling == nil || g.skyPanorama != nil {
+		t.Fatal("tower ceiling did not replace the previous panorama")
+	}
+	g.dayNightOutdoor = true
+	r.prepareAtmosphere()
+	if r.atmosphere.ceiling != nil {
+		t.Fatal("stale indoor ceiling after leaving the tower")
+	}
+}
+
+func TestCeilingRejectsOutdoorOrMissingPanorama(t *testing.T) {
+	t.Chdir(testRepoRoot)
+	mc := &config.MapConfig{SkyTexture: "forest_panorama", Ceiling: &config.CeilingConfig{Style: "timber"}}
+	maps := map[string]*config.MapConfig{"room": mc}
+	if err := validateCeilingPanoramas(maps); err == nil {
+		t.Fatal("outdoor backdrop accepted")
+	}
+	mc.SkyTexture = "missing_test_sky"
+	if err := validateCeilingPanoramas(maps); err == nil {
+		t.Fatal("missing interior panorama accepted")
+	}
+}
+
+func TestCeilingWallCourses(t *testing.T) {
+	tm := world.NewTileManager(testTileSizeClasses())
+	if err := tm.LoadTileConfig(testRepoPath("assets/tiles.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	old := world.GlobalTileManager
+	t.Cleanup(func() { world.GlobalTileManager = old })
+	world.GlobalTileManager = tm
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorldSized(cfg, 6, 5))
+	g.renderHelper = NewRenderingHelper(g)
+	r := &Renderer{game: g}
+	ts := cfg.GetTileSize()
+	// Mirroring itself is checked by eye; one wall covers the strip rule.
+	const key = "church_wall"
+	id, ok := tm.GetTileTypeFromKey(key)
+	r.atmosphere.ceiling = nil
+	if !ok || r.mirroredWall(id) || world.GetTileHeight(id) != 1 {
+		t.Fatalf("%s lost its original single course", key)
+	}
+	r.atmosphere.ceiling = &config.CeilingConfig{}
+	if !r.mirroredWall(id) {
+		t.Fatalf("%s does not meet the ceiling", key)
+	}
+	near := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: ts}}}
+	far := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: 8 * ts}}}
+	got := r.ceilingStripBottom([]MultiRaycastHit{near, far, near})
+	height, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(8*ts, config.MirroredWallHeight)
+	if gap := float64(got) - (foot - height); gap < 0 || gap > 2 {
+		t.Errorf("%s roof stops %g pixels below the far wall top", key, gap)
+	}
+	far.Hits[0].IsTransparent = true
+	for _, opening := range []MultiRaycastHit{{}, far} {
+		if h := r.ceilingStripBottom([]MultiRaycastHit{near, opening}); float64(h) < g.viewHorizon() {
+			t.Errorf("%s left a gap above the horizon", key)
+		}
+	}
+}
+
+// A second DDA hit must never replace the ground depth used by sprites.
+func TestCeilingRecessKeepsGroundOcclusion(t *testing.T) {
+	cfg := loadTestConfig(t)
+	wm, _ := loadRealWorldForTest(t, cfg, "solstice_fire")
+	w := wm.GetCurrentWorld()
+	g := newTestGame(cfg, w)
+	ts := cfg.GetTileSize()
+	g.camera.X, g.camera.Y, g.camera.ViewDist = 4.5*ts, 15.5*ts, 15*ts
+	r := &Renderer{game: g}
+	cast := func(groups ...[3]int) MultiRaycastHit {
+		roof := config.CeilingConfig{Style: "lava_vault", Stalactites: groups}
+		r.atmosphere.ceiling = &roof
+		r.atmosphere.vault.prepare(&roof)
+		return r.performMultiHitRaycastWithDirection(0., -1., nil)
+	}
+	plain := cast()
+	if len(plain.Hits) == 0 {
+		t.Fatal("expected a wall")
+	}
+	wall := plain.Hits[len(plain.Hits)-1]
+	for n := 1; n <= 2; n++ {
+		groups := [][3]int{{wall.TileX, wall.TileY, 1}, {wall.TileX, wall.TileY - 1, 3}}
+		recess := cast(groups[:n]...)
+		if len(recess.Hits) != len(plain.Hits)+1 {
+			t.Fatalf("unexpected wall hits %v", recess.Hits)
+		}
+		ground, back := recess.Hits[len(recess.Hits)-2], recess.Hits[len(recess.Hits)-1]
+		if ground.Distance != wall.Distance || ground.Course != lowerCourse || back.Course != upperCourse || recess.upperDepth(0) != wall.Distance+float64(n)*ts {
+			t.Fatalf("recess replaced the wrong layer: %v", recess.Hits)
+		}
+	}
+	r.atmosphere.ceiling = nil
+	r.atmosphere.vault.prepare(nil)
+	off := r.performMultiHitRaycastWithDirection(0., -1., nil)
+	if len(off.Hits) != len(plain.Hits) || off.Hits[len(off.Hits)-1] != wall {
+		t.Fatalf("disabled ceiling changed wall: %v", off.Hits)
+	}
+}
+
+func TestMistClipsOnlyPlanesBehindTheNearestWall(t *testing.T) {
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorldSized(cfg, 6, 5))
+	r := &Renderer{game: g}
+	g.camera.ViewDist = 50 * cfg.GetTileSize()
+	g.depthBuffer = make([]float64, g.worldWidth())
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = g.camera.ViewDist
+	}
+	defer func() { r.worldMesh.walls.Deallocate() }()
+	for _, tc := range []struct {
+		tiles     float64
+		near, far bool
+	}{{20, false, false}, {8, false, true}, {4, true, true}, {20, false, false}} {
+		g.depthBuffer[len(g.depthBuffer)/2] = tc.tiles * cfg.GetTileSize()
+		r.prepareWorldMaterial()
+		if r.mistNeedsWalls(float32(mistPlanes[0])) != tc.near || r.mistNeedsWalls(float32(mistPlanes[1])) != tc.far {
+			t.Errorf("wrong fog clipping at %.1f tiles", tc.tiles)
+		}
+	}
+}

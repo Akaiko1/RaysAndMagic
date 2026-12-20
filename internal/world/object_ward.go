@@ -14,7 +14,16 @@ type guardianKey struct{ home, kind string }
 // WardPlacement uses map-local slots before stitching. A second copy of the
 // same NPC elsewhere on a map is an independent reward.
 func (d *MapData) WardPlacement(w *config.ObjectWard) int {
-	return slices.IndexFunc(d.NPCSpawns, func(s NPCSpawn) bool { return w.At == [2]int{s.X, s.Y} })
+	return d.ObjectPlacement(w.At)
+}
+
+func (d *MapData) ObjectPlacement(at [2]int) int {
+	return slices.IndexFunc(d.NPCSpawns, func(s NPCSpawn) bool { return at == [2]int{s.X, s.Y} })
+}
+
+func (d *MapData) isOneUseObject(i int, npc NPCLookup) bool {
+	n := npc(d.NPCSpawns[i].NPCKey)
+	return n != nil && character.IsWalkUpPropType(n.Type)
 }
 
 // CanGuardObject: an ordinary combatant, never a boss (boss AI paths run
@@ -42,8 +51,7 @@ func (d *MapData) ValidateWards(a *config.AdventureConfig, npc NPCLookup) error 
 		if idx < 0 {
 			return fmt.Errorf("ward %q has no object at %v", ward.Name, ward.At)
 		}
-		n := npc(d.NPCSpawns[idx].NPCKey)
-		if n == nil || !character.IsWalkUpPropType(n.Type) {
+		if !d.isOneUseObject(idx, npc) {
 			return fmt.Errorf("ward %q needs a one-use object at %v", ward.Name, ward.At)
 		}
 		for _, key := range ward.Guardians {

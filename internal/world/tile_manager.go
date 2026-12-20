@@ -58,6 +58,9 @@ func NewTileManager(sizeClasses map[string]float64) *TileManager {
 // digits); free-standing decor uses the letterless [tile:short_label] form.
 func (tm *TileManager) validateTileConfiguration() error {
 	for key, data := range tm.tileData {
+		if err := data.ValidateTerrainEdge(); err != nil {
+			return fmt.Errorf("tile %q: %w", key, err)
+		}
 		if err := data.ValidateMarker(tm.keyToType[key] == TileSpawn); err != nil {
 			return fmt.Errorf("tile %q: %w", key, err)
 		}
@@ -114,7 +117,7 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if data.FlyOver && (data.Walkable || data.Solid || !data.Transparent || data.RenderType != config.TileRenderFloor) {
 			return fmt.Errorf("tile %q uses fly_over but is not a transparent, non-solid, non-walkable floor", key)
 		}
-		if data.WallUpperMirrorY && (data.RenderType != config.TileRenderWall || data.Sprite == "" || data.WallHeightMultiplier != 2) {
+		if data.WallUpperMirrorY && (data.RenderType != config.TileRenderWall || data.Sprite == "" || data.WallHeightMultiplier != config.MirroredWallHeight) {
 			return fmt.Errorf("tile %q uses wall_upper_mirror_y but is not a sprite wall with wall_height_multiplier: 2", key)
 		}
 		if data.RemovedSizeTiles != nil {

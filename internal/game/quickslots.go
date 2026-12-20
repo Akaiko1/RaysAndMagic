@@ -865,6 +865,10 @@ func (ui *UISystem) drawInGameQuickSlots(screen *ebiten.Image) {
 // useQuickSlot delegates to the same equip, consume and cast paths as the
 // inventory and books. Each owns its action cost and reuse checks.
 func (g *MMGame) useQuickSlot(charIdx, slotIdx int) {
+	g.sequenceAction(func() { g.applyQuickSlot(charIdx, slotIdx) })
+}
+
+func (g *MMGame) applyQuickSlot(charIdx, slotIdx int) {
 	if charIdx < 0 || charIdx >= len(g.party.Members) {
 		return
 	}

@@ -478,12 +478,13 @@ func (c StoryScreenConfig) validate(camp CampingConfig, tps int) error {
 
 // DayNightConfig tunes the day/night cycle.
 type DayNightConfig struct {
-	HalfCycleSeconds    int     `yaml:"half_cycle_seconds"`    // length of one day (and one night)
-	DayLight            float64 `yaml:"day_light"`             // outdoor ambient scale at noon
-	NightLight          float64 `yaml:"night_light"`           // outdoor ambient scale at midnight
-	PanoramaFadeSeconds float64 `yaml:"panorama_fade_seconds"` // sky crossfade at each phase flip
-	DaysPerWeek         int     `yaml:"days_per_week"`         // calendar days; weekly events fire on this boundary
-	DaysPerMonth        int     `yaml:"days_per_month"`        // calendar days; monthly events fire on this boundary
+	Weather             WeatherConfig `yaml:"weather"`
+	HalfCycleSeconds    int           `yaml:"half_cycle_seconds"`    // length of one day (and one night)
+	DayLight            float64       `yaml:"day_light"`             // outdoor ambient scale at noon
+	NightLight          float64       `yaml:"night_light"`           // outdoor ambient scale at midnight
+	PanoramaFadeSeconds float64       `yaml:"panorama_fade_seconds"` // sky crossfade at each phase flip
+	DaysPerWeek         int           `yaml:"days_per_week"`         // calendar days; weekly events fire on this boundary
+	DaysPerMonth        int           `yaml:"days_per_month"`        // calendar days; monthly events fire on this boundary
 	// PackMinPlayerDistTiles keeps a pack's spawn points this far from the
 	// party; a pack's own min_player_dist_tiles replaces it.
 	PackMinPlayerDistTiles float64              `yaml:"pack_min_player_dist_tiles"`
@@ -503,6 +504,9 @@ func (d DayNightConfig) Validate() error {
 		if !(v.value > 0) || math.IsInf(v.value, 0) {
 			return fmt.Errorf("day_night.%s must be positive", v.name)
 		}
+	}
+	if err := d.Weather.validate(d.HalfCycleSeconds); err != nil {
+		return err
 	}
 	for _, pack := range d.Packs {
 		if v := pack.MinPlayerDistTiles; v != nil && (!(*v > 0) || math.IsInf(*v, 0)) {
@@ -763,6 +767,7 @@ type CameraConfig struct {
 }
 
 type UIConfig struct {
+	ClassicPhaseSeconds float64               `yaml:"classic_phase_seconds"`
 	InputStaggerSeconds float64               `yaml:"input_stagger_seconds"` // gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
 	DamageBlinkSeconds  float64               `yaml:"damage_blink_seconds"`  // a hit party card's red blink
 	TurnBasedMouseHold  MouseHoldTimingConfig `yaml:"turn_based_mouse_hold"`
@@ -1218,6 +1223,7 @@ func (c LoadingScreenConfig) WorkerCount() int {
 type GraphicsConfig struct {
 	RangedHeld         RangedHeldConfig        `yaml:"ranged_held"`
 	Props3D            bool                    `yaml:"props_3d"`
+	DungeonCeilings    bool                    `yaml:"dungeon_ceilings"`
 	View               ViewRenderConfig        `yaml:"view"`
 	ElementalAttack    ElementalAttackFXConfig `yaml:"elemental_attack"`
 	RaysPerScreenWidth int                     `yaml:"rays_per_screen_width"`
@@ -1997,6 +2003,7 @@ func TileMapColor(td *TileData) [3]int {
 }
 
 type TileData struct {
+	TerrainEdge string `yaml:"terrain_edge,omitempty"`
 	Name        string `yaml:"name"`
 	Type        string `yaml:"type,omitempty"`
 	Solid       bool   `yaml:"solid"`
@@ -2169,6 +2176,7 @@ type SpecialTileConfig struct {
 }
 
 type MapConfig struct {
+	Ceiling   *CeilingConfig   `yaml:"ceiling,omitempty"`
 	Adventure *AdventureConfig `yaml:"adventure,omitempty"`
 	Name      string           `yaml:"name"`
 	File      string           `yaml:"file"`
@@ -2247,6 +2255,9 @@ type BiomeConfig struct {
 	// this biome (the off-map backdrop wall). Empty -> the global "seaview"
 	// default. Lets each biome frame itself (jungle = dense foliage wall, etc.).
 	OutOfBoundsTile string `yaml:"out_of_bounds_tile,omitempty"`
+	// Weather lists the events this open-sky biome rolls, each phase on its
+	// own; absent means clear skies. Chance and timing: day_night.weather.
+	Weather []WeatherKind `yaml:"weather,omitempty"`
 }
 
 type MapClearEncounterConfig struct {
@@ -2596,22 +2607,35 @@ func IsTileSizeClass(renderType, class string) bool {
 		IsPropSizeClass(class)
 }
 
-// LoadConfig loads the configuration from config.yaml
+// LoadConfig loads config.yaml and publishes it as GlobalConfig. Every
+// rejection names the file.
 func LoadConfig(filename string) (*Config, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, err
 	}
+	config, err := parseConfig(data, filepath.Dir(filename))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	GlobalConfig = config
+	return config, nil
+}
 
+// parseConfig decodes and validates config.yaml; dir resolves font files.
+func parseConfig(data []byte, dir string) (*Config, error) {
 	var config Config
 	if err := strictyaml.DecodeComplete(data, &config); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if config.AutocastIntervalRounds <= 0 {
 		return nil, fmt.Errorf("autocast_interval_rounds must be positive")
 	}
 	if config.Engine.TPS <= 0 {
-		return nil, fmt.Errorf("%s: engine.tps must be positive", filename)
+		return nil, fmt.Errorf("engine.tps must be positive")
+	}
+	if !(config.UI.ClassicPhaseSeconds > 0 && config.UI.ClassicPhaseSeconds <= 1) {
+		return nil, fmt.Errorf("ui.classic_phase_seconds must be in (0, 1]")
 	}
 	if !(config.UI.InputStaggerSeconds > 0) || !(config.UI.DamageBlinkSeconds > 0) {
 		return nil, fmt.Errorf("ui.input_stagger_seconds and ui.damage_blink_seconds must be positive")
@@ -2622,14 +2646,14 @@ func LoadConfig(filename string) (*Config, error) {
 	if err := config.Display.validateInterfaceSizes(); err != nil {
 		return nil, err
 	}
-	if err := config.Display.resolveFonts(filepath.Dir(filename)); err != nil {
+	if err := config.Display.resolveFonts(dir); err != nil {
 		return nil, err
 	}
 	if err := config.StatusEffects.validate(); err != nil {
 		return nil, err
 	}
 	if err := config.Camping.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.StoryScreen.validate(config.Camping, config.GetTPS()); err != nil {
 		return nil, err
@@ -2644,10 +2668,10 @@ func LoadConfig(filename string) (*Config, error) {
 		return nil, err
 	}
 	if err := config.DayNight.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if !(config.Movement.RunMultiplier > 1) || math.IsInf(config.Movement.RunMultiplier, 0) {
-		return nil, fmt.Errorf("%s: movement.run_multiplier must be above 1, got %v", filename, config.Movement.RunMultiplier)
+		return nil, fmt.Errorf("movement.run_multiplier must be above 1, got %v", config.Movement.RunMultiplier)
 	}
 	for key, race := range config.Characters.Races {
 		if strings.TrimSpace(race.Name) == "" {
@@ -2804,40 +2828,40 @@ func LoadConfig(filename string) (*Config, error) {
 		return nil, fmt.Errorf("graphics.monster.tb_idle_pause_seconds must be [min, max] with 0 < min <= max <= 60")
 	}
 	if err := config.Graphics.Monster.DamageNumbers.validate(); err != nil {
-		return nil, fmt.Errorf("%s: graphics.monster.damage_numbers.%w", filename, err)
+		return nil, fmt.Errorf("graphics.monster.damage_numbers.%w", err)
 	}
 	if err := config.Graphics.Monster.Death.Validate(); err != nil {
 		return nil, err
 	}
 	if err := config.Graphics.Monster.HoverHalo.Validate("graphics.monster.hover_halo"); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.NPC.HoverHalo.Validate("graphics.npc.hover_halo"); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.NPC.ValveCondensation.Validate("graphics.npc.valve_condensation"); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.ContainerHoverHalo.Validate("graphics.container_hover_halo"); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.WalkablePropFade.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.BuffFx.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.WallTorches.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.GoldReflection.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := validateNightMoteRenderConfig(config.Graphics.NightMotes); err != nil {
 		return nil, err
 	}
 	if err := config.Graphics.Standee.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
 	if err := config.Graphics.Standee.CrossedStandeeLayers.Validate(); err != nil {
 		return nil, err
@@ -2852,15 +2876,12 @@ func LoadConfig(filename string) (*Config, error) {
 		}
 	}
 
-	// Set global config for easy access
 	if err := config.Characters.AutoDrink.Validate(); err != nil {
 		return nil, err
 	}
 	if err := config.AdventureScaling.Validate(); err != nil {
 		return nil, err
 	}
-	GlobalConfig = &config
-
 	return &config, nil
 }
 

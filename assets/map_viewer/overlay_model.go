@@ -101,21 +101,10 @@ func (d *overlayDocument) history(redo bool) {
 	d.err = ""
 	d.status = ""
 }
-func overlayID(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
-			return false
-		}
-	}
-	return true
-}
 func (d *overlayDocument) uniqueID(prefix string) string {
 	for n := 1; ; n++ {
 		id := fmt.Sprintf("%s_%d", prefix, n)
-		if d.state.Adventure.Effect(id) == nil && d.state.Adventure.Control(id) == nil {
+		if d.state.Adventure.Effect(id) == nil && d.state.Adventure.Control(id) == nil && d.state.Adventure.Notice(id) == nil {
 			return id
 		}
 	}
@@ -376,7 +365,7 @@ func (d *overlayDocument) actionOwners(action, id string) []string {
 // the action rows of its objects included; shared refuses objects another map
 // places before anything changes.
 func (d *overlayDocument) renameID(kind string, index int, id string, shared func(keys ...string) error) error {
-	if !overlayID(id) {
+	if !config.ValidOverlayID(id) {
 		return fmt.Errorf("ID uses lowercase letters, digits and underscores")
 	}
 	a := &d.state.Adventure

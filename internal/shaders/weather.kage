@@ -1,0 +1,47 @@
+//kage:unit pixels
+package main
+
+//include atmosphere.kageinc
+//include wall_column.kageinc
+
+const (
+	WeatherCodeClear = 0
+	WeatherCodeRain  = 1
+	WeatherCodeFog   = 2
+)
+
+func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
+	px := raw.xy - imageDstOrigin()
+	p := paniniSourcePoint(px)
+	if Opt.z == 0. {
+		return vec4(0)
+	}
+	up := (View.y-p.y)/View.z
+	z := Layer
+	weather := Opt.x
+	f := 1. - smoothstep(.45, Anchors.z, -up*z)
+	// A wall hides mist behind it, but the sky above the wall is unbroken.
+	if Anchors.x > 0. {
+		depth, top := wallColumn(p.x, Anchors.x, Anchors.y)
+		cover := smoothstep(top-.035*View.z, top+.035*View.z, p.y)
+		f *= mix(1., smoothstep(.67*z, Opt.w*z, depth), cover)
+	}
+	if f < .002 {
+		return vec4(0)
+	}
+	w := (Cam.xy+axis(p)*z)*.167 - vec2(Opt.y*.14, .0)
+	w += vec2(0, up*3.5)
+	b := .65*noise(w) + .35*noise(w*2.7+vec2(0, Opt.y*.16))
+	h := exp(-max(0., up-.05) * 4.)
+	if Anchors.w == 0. {
+		a := .82 + .12*h
+		if weather == WeatherCodeRain {
+			a = .65 + .09*h
+		}
+		shade := mix(vec3(.165, .262, .366)+vec3(.29)*b, vec3(.65, .744, .804), h)
+		return vec4(shade*Tint,1.) * (a*f*Opt.z)
+	}
+	a := .15 + .12*b + (.23+.32*b)*h
+	shade := vec3(.63, .743, .8) + vec3(.148, .143, .138)*(b-.54)
+	return vec4(shade*Tint,1.) * (a*f*Opt.z*Anchors.w)
+}

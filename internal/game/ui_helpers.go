@@ -264,6 +264,7 @@ const (
 	modalLayerCollection
 	modalLayerStackSplit
 	modalLayerWard
+	modalLayerNotice
 	modalLayerCamp
 	modalLayerCampRest
 	modalLayerLevelChoice
@@ -305,6 +306,8 @@ func topModalLayerFor(g *MMGame, stackSplitOpen bool) modalLayerID {
 		return modalLayerLevelChoice
 	case g.campRest != nil:
 		return modalLayerCampRest
+	case g.activeNotice != nil:
+		return modalLayerNotice
 	case g.pendingWard != nil:
 		return modalLayerWard
 	case g.campConfirmOpen:
@@ -382,6 +385,7 @@ type modalLayerSnapshot struct {
 	partyLen    int
 	reserveLen  int
 	partyRev    uint64
+	notice      *config.MapNotice
 	dialogNPC   *character.NPC
 	dialogNode  *character.NPCDialogueChoice
 	levelChoice *levelUpChoiceRequest
@@ -426,6 +430,8 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 		}
 	}
 	switch s.layer {
+	case modalLayerNotice:
+		s.notice = g.activeNotice
 	case modalLayerWard:
 		s.dialogNPC = g.pendingWard
 	case modalLayerQuestOffer:

@@ -83,6 +83,7 @@ var TexCount float
 var TexTileSize vec2
 var MaxMip float
 var SurfClock float
+var Rain vec2
 var LightCount float
 var Lights [32]vec4
 var HeatCount float
@@ -587,6 +588,17 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 		localAmbient = ViewerAmbient
 	}
 	brightness *= localAmbient
+	// Rain reaches the floor before walls, actors, decals or the HUD. The
+	// impact centers stay fixed in world space while the rings expand.
+	if Rain.y > 0. && dist < 4.*TileSize {
+		cells := q * 4.
+		seed := floorHash(floor(cells))
+		phase := fract(seed*19. + Rain.x*1.86)
+		ring := length(fract(cells) - .5)
+		splash := (1. - phase) * (1. - smoothstep(.014, .067, abs(ring-.37*phase)))
+		splash *= smoothstep(.66, .86, seed) * (1. - smoothstep(2., 4., dist/TileSize))
+		rgb += vec3(.19, .23, .26) * splash * Rain.y
+	}
 	for i := 0; i < 32; i++ {
 		if float(i) >= LightCount {
 			break

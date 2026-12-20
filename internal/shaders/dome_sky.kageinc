@@ -1,0 +1,55 @@
+// The sunward rim and shaded bowl have opposite gradients.
+func lunarCrater(q vec2, size float) float {
+	p := q / size
+	r := length(p)
+	lit := dot(p, vec2(-.66, .75))
+	rim := mask(r-.89, .091, .13)
+	return (.082+.12*lit)*rim - (.09+.12*lit)*(1.-smoothstep(.47, .88, r))
+}
+
+func lunarSurface(p vec2) vec3 {
+	z := sqrt(sat(1.-dot(p, p)))
+	// Compress the terrain at the limb and disturb the shores of the maria.
+	q := p*(1.48-.48*z)
+	rough := cloud(q*9.)
+	basins := cloud(q*2.8+vec2(3.7, 6.5))
+	sea := smoothstep(.48, .62, basins+.32*(rough-.5))
+	land := mix(vec3(.97, .964, .88), vec3(.48, .606, .707), sea)
+	land += (rough-.5)*.36 + (noise(q*32.)-.5)*.089
+	land += lunarCrater(q+vec2(.29, .42), .18) + lunarCrater(q-vec2(.51, .29), .115)
+	land += lunarCrater(q-vec2(.32, -.61), .09) + lunarCrater(q+vec2(.67, -.12), .072)
+	light := .69 + .34*z + dot(p, vec2(-.13, .15))
+	return land*light + vec3(.28, .42, .54)*soft(z*3.1)
+}
+
+func domeSky(sight vec3, t float) vec3 {
+	dir := moonDirection()
+	delta := length(sight-dir)
+	// Project onto a high layer instead of wrapping a panorama at a meridian.
+	uv := sight.xy / (sight.z+.19)
+	sky := mix(vec3(.11, .226, .44), vec3(.023, .032, .122), smoothstep(.07, .79, sight.z))
+	sky += vec3(.169, .36, .53)*exp(-delta*5.) + vec3(.36, .46, .54)*soft(delta*10.)
+	st := uv * 18.
+	spark := smoothstep(.79, .93, noise(floor(st))) * soft(length(fract(st)-.5)*13.)
+	sky += vec3(.71, .86, 1.)*spark
+	aa := clamp(fwidth(delta), .0007, .007)
+	if delta < moonRadius+aa {
+		east := normalize(vec2(-dir.y, dir.x))
+		north := vec3(-east.y*dir.z, east.x*dir.z, length(dir.xy))
+		p := vec2(dot(sight.xy, east), dot(sight, north)) / moonRadius
+		sky = mix(lunarSurface(p), sky, smoothstep(moonRadius-aa, moonRadius+aa, delta))
+	}
+
+	// The low bank moves faster than the thin high cirrus. Both layers
+	// share illumination from the disc and drift independently of the camera.
+	wind := vec2(.035, .008)*t
+	q := uv*vec2(2.6, 4.4) - wind
+	wisp := cloud(uv*vec2(3., 14.)-.63*wind)
+	field := cloud(q+vec2(wisp*.5, 0.))+.32*(cloud(q*3.8-wind*.17)-.5)
+	density := smoothstep(.41, .68, field)
+	rim := smoothstep(.28, .48, field)*(1.-density)
+	light := .24+.76*exp(-delta*2.3)
+	clouds := vec3(.094, .14, .27) + vec3(.26, .46, .61)*light*(.31+.59*wisp+rim)
+	cover := .85*density+.29*rim+.19*smoothstep(.5, .73, wisp)
+	return mix(sky, clouds, sat(cover)*(.13+.87*smoothstep(moonRadius*.8, .183, delta)))
+}

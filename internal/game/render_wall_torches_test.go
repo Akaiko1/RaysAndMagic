@@ -55,7 +55,7 @@ func TestCulvertsWallTorchesRequireTwoWallFaces(t *testing.T) {
 	for i, torch := range walking {
 		tx := int(math.Floor(torch.X / tileSize))
 		ty := int(math.Floor(torch.Y / tileSize))
-		if !wallTorchHostTile(culverts, tx, ty) {
+		if !authoredWalkableTile(culverts, tx, ty) {
 			t.Fatalf("torch %d host (%d,%d) is not authored walkable floor", i, tx, ty)
 		}
 		dx := -1

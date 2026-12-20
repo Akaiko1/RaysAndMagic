@@ -18,6 +18,7 @@ func (g *MMGame) updateInterfacePresentation() {
 	}
 	g.tickStoryEvents()
 	g.tickStoryScreen()
+	g.tickMapNotices()
 	g.tickWatcher()
 	if g.sceneCoveredByOverlay() {
 		g.tickPausedAchievementBanner()

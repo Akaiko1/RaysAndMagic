@@ -105,9 +105,18 @@ func TestGameplayBuildsPageChoosesAndSaves(t *testing.T) {
 				restored.loadCombatPreferences()
 				return restored.combatPreferences.AutoBuilds[class.Key()]
 			}
-			click(settingsTabRect(px, py, layout.panelW, settingsTabCombat))
-			click(gameplayPageRect(px, py, gameplayPageBuilds))
-			if g.gameplaySettingsPage != gameplayPageBuilds {
+			click(settingsTabRect(px, py, layout.panelW, settingsTabGameplay))
+			if g.settingsPage() != settingsCombat {
+				t.Fatal("Gameplay must start on Combat")
+			}
+			for _, want := range []settingsPage{settingsBuilds, settingsPotions, settingsPotions} {
+				key(ebiten.KeyRight)
+				if g.settingsPage() != want {
+					t.Fatalf("Right opened %v, want %v", g.settingsPage(), want)
+				}
+			}
+			key(ebiten.KeyLeft)
+			if g.settingsPage() != settingsBuilds {
 				t.Fatal("the page switch did not open Builds")
 			}
 			classes := g.autoBuildClasses()
@@ -136,15 +145,15 @@ func TestGameplayBuildsPageChoosesAndSaves(t *testing.T) {
 			if g.selectedBuildsClass(classes) != 1 || saved(classes[0]) != "" || saved(classes[1]) != "" {
 				t.Fatalf("a build click aimed at %s saved %q / %q after the class changed", classes[0].Key(), saved(classes[0]), saved(classes[1]))
 			}
-			queued(gameplayPageRect(px, py, gameplayPageView), buildsListRow(px, py, 2))
-			if g.gameplaySettingsPage != gameplayPageView || saved(classes[1]) != "" {
-				t.Fatalf("a build click survived the switch to View: saved %q", saved(classes[1]))
+			queued(settingsPageRect(px, py, settingsTabGameplay, 0), buildsListRow(px, py, 2))
+			if g.settingsPage() != settingsCombat || saved(classes[1]) != "" {
+				t.Fatalf("a build click survived the switch to Combat: saved %q", saved(classes[1]))
 			}
-			click(gameplayPageRect(px, py, gameplayPageBuilds))
+			click(settingsPageRect(px, py, settingsTabGameplay, 1))
 			click(buildsRosterRow(px, py, 1, g.buildsRosterScroll))
 			class := classes[1]
 			builds := classAutoBuilds(class, g.config)
-			if g.selectedBuildsClass(classes) != 1 || g.audioSettingsSelection != gameplayRowPage+2 || len(builds) < 3 {
+			if g.selectedBuildsClass(classes) != 1 || g.audioSettingsSelection != 1 || len(builds) < 3 {
 				t.Fatalf("class row: shown %d, row %d, %d builds", g.selectedBuildsClass(classes), g.audioSettingsSelection, len(builds))
 			}
 			click(buildsListRow(px, py, 1))
@@ -166,7 +175,7 @@ func TestGameplayBuildsPageChoosesAndSaves(t *testing.T) {
 			}
 			key(ebiten.KeyUp)
 			key(ebiten.KeyLeft)
-			if g.gameplaySettingsPage != gameplayPageView || g.autoBuildFor(classes[0]).Key != config.DefaultAutoBuildKey {
+			if g.settingsPage() != settingsCombat || g.autoBuildFor(classes[0]).Key != config.DefaultAutoBuildKey {
 				t.Fatal("Left on the page row must switch pages, not builds")
 			}
 		})
@@ -285,8 +294,8 @@ func TestBuildSettingsLayout(t *testing.T) {
 				y0 := py + buildsTop
 				x, w := px+buildsDetailX, buildsDetailW
 				var boxes []uiBox
-				for page := range gameplayPageCount {
-					boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", page), gameplayPageRect(px, py, gameplayPage(page))))
+				for page := range settingsTabs[settingsTabGameplay].pages {
+					boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", page), settingsPageRect(px, py, settingsTabGameplay, page)))
 				}
 				boxes = append(boxes,
 					textLineBox("classes heading", uitext.Text("ui.party_classes"), px+buildsRosterX, y0),
@@ -310,7 +319,7 @@ func TestBuildSettingsLayout(t *testing.T) {
 					boxes = append(boxes, uiBox{fmt.Sprintf("gear-%d", k), x + k*buildsGearPitch, gy + 18, buildsGearCell, buildsGearCell})
 				}
 				back := audioBackRect(px, py, layout.panelH, layout.contentInset)
-				hint, hx, hy := settingsHintPosition(settingsTabCombat, gameplayPageBuilds, "", px, py, panelW, layout.panelH, layout.contentInset)
+				hint, hx, hy := settingsHintPosition(settingsBuilds, "", px, py, panelW, layout.panelH, layout.contentInset)
 				boxes = append(boxes, uiBox{"back", back.x1, back.y1, back.x2 - back.x1, back.y2 - back.y1}, textLineBox("hint", hint, hx, hy))
 				assertNoCollisions(t, fmt.Sprintf("builds/%dx%d/entry=%v", size[0], size[1], entry), uiBox{"settings", px, py, panelW, layout.panelH}, boxes)
 			}

@@ -61,7 +61,7 @@ func (g *MMGame) techniqueCastRefusal(idx int, key string, call techniqueCall) s
 		return uitext.Text("technique.refusal_no_room")
 	}
 	if d.FreeAction() {
-		if g.turnBasedMode && g.currentTurn != 0 {
+		if g.classicBusy() || g.turnBasedMode && g.currentTurn != 0 {
 			return uitext.Text("technique.refusal_party_phase")
 		}
 		if d.IsStep() {
@@ -257,11 +257,24 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 		c.ActionsRemaining--
 		g.partyActionsUsed++
 	}
+	if g.classicRunning() {
+		g.classic.hero = idx + 1
+		return
+	}
+	if g.classicMode() {
+		// Devices and consumables also commit here, outside the input action.
+		g.startClassic(func() { g.classic.hero = idx + 1 })
+		return
+	}
+	g.finishHeroAction(idx)
+}
+
+func (g *MMGame) finishHeroAction(idx int) {
 	if g.partyAllExhausted() {
 		g.endPartyTurn()
 		return
 	}
-	if idx == g.selectedChar && c.ActionsRemaining == 0 {
+	if idx == g.selectedChar && g.party.Members[idx].ActionsRemaining == 0 {
 		g.advanceToNextEligibleChar()
 	}
 }
@@ -336,12 +349,13 @@ func (g *MMGame) tickPartyClocks(turn bool) {
 }
 
 // partyMoved is the one hook for the party moving from (x, y) to the camera,
-// by any means (a step, a jump, a teleport, a push, a current): movement-
-// charged gear (Flowing Staff, Solar Flare weapons) sees the distance.
+// by any means (a step, a jump, a teleport, a push, a current). Check the
+// landing even for moves that must not retrigger traps or teleporters.
 func (g *MMGame) partyMoved(x, y float64) {
 	if g.party == nil || g.camera == nil {
 		return
 	}
+	g.queueTileNotice()
 	distance := math.Hypot(g.camera.X-x, g.camera.Y-y)
 	if distance > 0 {
 		g.partyMovedClock()
@@ -493,6 +507,9 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 // canAutocast is independent of action points and recovery. Both spellbook
 // spells and Pilgrim techniques share one personal budget, AutocastCD.
 func (g *MMGame) canAutocast(index int) bool {
+	if g.classicBusy() {
+		return false
+	}
 	if g.party == nil || index < 0 || index >= len(g.party.Members) {
 		return false
 	}

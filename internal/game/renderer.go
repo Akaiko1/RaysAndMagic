@@ -136,6 +136,7 @@ type Renderer struct {
 	standeeMipCache      map[standeeMipKey]*mipChain
 	telegraphFX          telegraphRenderer
 	groundFX             groundRenderer
+	atmosphere           atmosphereRenderer
 	castOverlay          castOverlayRenderer
 	auraCurtainWarmed    bool
 	auraCurtainCoverage  bool
@@ -299,7 +300,7 @@ type Renderer struct {
 	// ray on long distant walls.
 	// Slot order (base, crossX, crossY) is the flush order - the crossover
 	// levels of a slice mid-fade always land on top of its base level.
-	wallMipBatches [wallMipBatchSlots]wallMipBatch
+	wallMipBatches [2 * wallMipBatchSlots]wallMipBatch
 	// Per-sprite animation-frame SubImages (see selectAnimatedSpriteFrame),
 	// same per-frame SubImage churn for animated NPC sheets.
 	animFrameCache map[*ebiten.Image][]*ebiten.Image
@@ -316,11 +317,17 @@ type Renderer struct {
 	sortedSprites   []UnifiedSpriteRenderData
 	// Scenery props drawn this frame, for paintMonstersOverSceneryProps.
 	sceneryPropFronts []sceneryPropFront
-	zoneVisuals       []zoneVisual
-	floorVisuals      []zoneVisual // what lies on the floor, all painted by one zoneVisualFloor
-	magic             magicBatch
-	fieldCells        []zoneVisual // the tiles of lasting fields, indexed by magicCells
-	magicCells        map[magicCell]int
+	// This frame's split tree arms, the range of each crossed tile's arms in
+	// that list and the longest arm's reach (placeAmongArms).
+	treeArms     []treeArmBound
+	treeArmTiles map[[2]int][2]int
+	treeArmReach float64
+
+	zoneVisuals  []zoneVisual
+	floorVisuals []zoneVisual // what lies on the floor, all painted by one zoneVisualFloor
+	magic        magicBatch
+	fieldCells   []zoneVisual // the tiles of lasting fields, indexed by magicCells
+	magicCells   map[magicCell]int
 	// Reused draw options for glow quads (bubbles, projectile/arrow/slash glows).
 	// Thousands of glow draws per frame would otherwise allocate one options
 	// struct each; reset-and-reuse keeps the hot path allocation-free. Safe
@@ -1119,8 +1126,8 @@ func (r *Renderer) loadCurrentMapFloorTextures() {
 	// groups, so the atlas is cached per biome rather than per map file. The
 	// unified world spans several biomes at once - its atlas combines them all
 	// under "biome/group" keys (see floorTextureGroupKey).
-	cacheKey := mapConfig.Biome
-	groupSources := world.GlobalWorldManager.GetCurrentBiomeFloorTextureGroups()
+	cacheKey, biome := world.GlobalWorldManager.CurrentBiome()
+	groupSources := biome.FloorTextureGroups
 	if r.game.openWorldActive() {
 		cacheKey = world.OpenWorldKey
 		groupSources = openWorldFloorTextureGroups()
@@ -1410,8 +1417,10 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 
 	r.updateActiveLights()
 
-	// Sky is independent of the opaque perspective-floor shader below.
-	r.game.renderHelper.RenderSkyBackground(screen)
+	r.prepareAtmosphere()
+	if r.atmosphere.ceiling == nil {
+		r.game.renderHelper.RenderSkyBackground(screen)
+	}
 
 	// Clear depth buffer for this frame - optimized with slice header manipulation
 	viewDist := r.game.camera.ViewDist
@@ -1460,6 +1469,7 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 	r.game.threading.PerformanceMonitor.ProfiledFunction("sprite_render", func() {
 		tf := time.Now()
 		r.drawSimpleFloorCeiling(screen)
+		r.drawBackdrop(screen)
 		r.statFloorMs = float64(time.Since(tf).Microseconds()) / 1000.0
 
 		// Render the results and update depth buffer
@@ -1470,6 +1480,9 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 		// Draw all sprites (trees, ferns, monsters, NPCs) sorted by depth
 		ts := time.Now()
 		r.drawAllSpritesSorted(screen)
+		if r.atmosphere.weather.kind != config.WeatherCodeClear {
+			r.drawWeather(screen, weatherFront)
+		}
 		r.statSpritesMs = float64(time.Since(ts).Microseconds()) / 1000.0
 		r.drawNightMotes(screen)
 
@@ -1486,6 +1499,14 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 	})
 }
 
+type wallCourse uint8
+
+const (
+	fullWall wallCourse = iota
+	lowerCourse
+	upperCourse
+)
+
 // RaycastHit contains the result of a DDA raycast operation.
 // This follows the Digital Differential Analysis algorithm for efficient grid traversal.
 type RaycastHit struct {
@@ -1497,6 +1518,7 @@ type RaycastHit struct {
 	WallGridLine    float64          // X (side 0) or Y (side 1) grid line of the hit plane
 	HasWallGridLine bool             // False only for synthetic/legacy hits without a DDA plane
 	IsTransparent   bool             // Whether this hit should be rendered transparently
+	Course          wallCourse
 }
 
 // wallRaySurfaceHitAtGridLine is the single wall-plane intersection used by
@@ -1572,6 +1594,23 @@ type MultiRaycastHit struct {
 	Hits []RaycastHit
 }
 
+// The last hit bounds the ceiling even if its plane differs from the
+// ground wall. A lone lower course leaves the ceiling open to view distance.
+func (ray MultiRaycastHit) upperWall() (RaycastHit, bool) {
+	if len(ray.Hits) == 0 {
+		return RaycastHit{}, false
+	}
+	h := ray.Hits[len(ray.Hits)-1]
+	return h, !h.IsTransparent && h.Course != lowerCourse
+}
+
+func (ray MultiRaycastHit) upperDepth(limit float64) float64 {
+	if h, ok := ray.upperWall(); ok {
+		return h.Distance
+	}
+	return limit
+}
+
 // castRayWithPrecomputedDirectionInto casts one ray into that ray's reused hit
 // buffer (one buffer per ray index, so workers never share one).
 func (r *Renderer) castRayWithPrecomputedDirectionInto(rayIndex int, result *rendering.RaycastResult) {
@@ -1585,6 +1624,7 @@ func (r *Renderer) castRayWithPrecomputedDirectionInto(rayIndex int, result *ren
 // ray directions. The hits parameter is a pre-allocated slice to append into;
 // pass nil to allocate fresh (cold path only).
 func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirectionY float64, hits []RaycastHit) MultiRaycastHit {
+	seekUpper := false
 	// Get starting position in world coordinates
 	startWorldX := r.game.camera.X
 	startWorldY := r.game.camera.Y
@@ -1701,37 +1741,33 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 		}
 		// Note: If tile manager is not available, default to solid (non-transparent)
 
+		// Only the visual upper course can continue through a recess. Never
+		// collect sprites or a second ground-level hit behind the first wall.
+		course := fullWall
 		if isTransparent {
-			// Skip transparent tiles that are floor-only (they never render in the ray pass).
-			if world.GlobalTileManager != nil {
-				renderType := world.GlobalTileManager.GetRenderType(tileType)
-				if renderType == config.TileRenderFloor {
-					continue
-				}
+			if seekUpper || world.GlobalTileManager.GetRenderType(tileType) == config.TileRenderFloor {
+				continue
 			}
-			// Transparent tiles: add as transparent hit but continue ray
-			hits = append(hits, RaycastHit{
-				TileX: currentTileX, TileY: currentTileY,
-				Distance:        perpendicularDistance * tileSize,
-				TileType:        tileType,
-				WallSide:        wallSide,
-				TextureCoord:    textureCoordinate,
-				WallGridLine:    wallGridLine,
-				HasWallGridLine: true,
-				IsTransparent:   true,
-			})
-		} else {
-			// Solid tile: add hit and stop ray
-			hits = append(hits, RaycastHit{
-				TileX: currentTileX, TileY: currentTileY,
-				Distance:        perpendicularDistance * tileSize,
-				TileType:        tileType,
-				WallSide:        wallSide,
-				TextureCoord:    textureCoordinate,
-				WallGridLine:    wallGridLine,
-				HasWallGridLine: true,
-				IsTransparent:   false,
-			})
+		} else if r.atmosphere.vault.hasGroup(currentTileX, currentTileY) && r.mirroredWall(tileType) {
+			if seekUpper {
+				continue
+			}
+			course = lowerCourse
+			seekUpper = true
+		} else if seekUpper {
+			if !r.mirroredWall(tileType) {
+				continue
+			}
+			course = upperCourse
+		}
+		hits = append(hits, RaycastHit{
+			TileX: currentTileX, TileY: currentTileY,
+			Distance: perpendicularDistance * tileSize, TileType: tileType,
+			WallSide: wallSide, TextureCoord: textureCoordinate,
+			WallGridLine: wallGridLine, HasWallGridLine: true,
+			IsTransparent: isTransparent, Course: course,
+		})
+		if !isTransparent && course != lowerCourse {
 			return MultiRaycastHit{Hits: hits}
 		}
 	}
@@ -1754,12 +1790,11 @@ type treeHitData struct {
 // opaque wall's occlusion is recorded - keeping both writes together prevents
 // the buffers from drifting out of sync.
 func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileType world.TileType3D) {
-	height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, world.GetTileHeight(tileType))
-	wallTop := bottom - height
-	if !r.game.dayNightOutdoor {
-		// Under a roof a wall hides everything behind it; only under the open
-		// sky does something taller show above it. Wall top 0 is "occlude fully".
-		wallTop = 0
+	// Indoor walls always occlude fully, with a panorama or a ceiling.
+	wallTop := 0.
+	if r.game.dayNightOutdoor {
+		height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, world.GetTileHeight(tileType))
+		wallTop = bottom - height
 	}
 	for dx := 0; dx < width; dx++ {
 		x := screenX + dx
@@ -1779,6 +1814,18 @@ func (r *Renderer) renderRaycastResults(screen *ebiten.Image, results []renderin
 	for slot := range r.wallMipBatches {
 		b := &r.wallMipBatches[slot]
 		*b = wallMipBatch{verts: b.verts[:0], indices: b.indices[:0]}
+	}
+
+	// A recessed back wall extends behind the nearer lower course in
+	// perspective. Finish its mip crossovers before painting that lip.
+	if len(r.atmosphere.vault.groups) > 0 {
+		for i, result := range results {
+			if hit, ok := result.TileType.(*MultiRaycastHit).upperWall(); ok && hit.Course == upperCourse {
+				x := i * rayWidth
+				r.drawTexturedWallSlice(screen, x, hit, min(rayWidth, screenWidth-x))
+			}
+		}
+		r.flushMipmappedWallBatch(screen)
 	}
 
 	for columnIndex, rayResult := range results {
@@ -1803,6 +1850,9 @@ func (r *Renderer) renderRaycastHitStack(screen *ebiten.Image, screenX, width in
 	// Render all hits from back to front for proper transparency.
 	for i := len(hits) - 1; i >= 0; i-- {
 		hit := hits[i]
+		if hit.Course == upperCourse {
+			continue
+		}
 
 		// Record depth + wall-top for solid objects (tall sprites clip on the
 		// wall's top edge so their canopy shows above shorter walls).
@@ -1854,8 +1904,7 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit Raycas
 			r.flushMipmappedWallBatch(screen)
 			r.drawEnvironmentSpriteOnce(screen, screenX, hit.Distance, tileType)
 		case config.TileRenderWall:
-			r.drawTexturedWallSlice(screen, screenX, hit.Distance, tileType, rayWidth,
-				hit.WallSide, hit.TextureCoord, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent)
+			r.drawTexturedWallSlice(screen, screenX, hit, rayWidth)
 		case config.TileRenderFloor:
 			// Floor-only tiles don't render anything here, just floor
 			// These should be transparent so rays continue through them
@@ -1863,8 +1912,7 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit Raycas
 		}
 	} else {
 		// If tile manager not available, render as textured wall by default
-		r.drawTexturedWallSlice(screen, screenX, hit.Distance, tileType, rayWidth,
-			hit.WallSide, hit.TextureCoord, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent)
+		r.drawTexturedWallSlice(screen, screenX, hit, rayWidth)
 	}
 }
 
@@ -1911,6 +1959,7 @@ func (r *Renderer) floorUniformMap() map[string]any {
 			"Lights":        r.floorLightsBuf[:],
 			"HeatCount":     make([]float32, 1),
 			"SurfClock":     make([]float32, 1),
+			"Rain":          make([]float32, 2),
 			"Heat":          r.floorHeatBuf[:],
 		}
 	}
@@ -2013,6 +2062,11 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 		ambient = 1
 	}
 	setFloat("Ambient", float32(ambient))
+	if weather := r.atmosphere.weather; weather.kind == config.WeatherCodeRain {
+		setVec2("Rain", weather.age, weather.strength)
+	} else {
+		setVec2("Rain", 0, 0)
+	}
 	setFloat("ViewerAmbient", float32(r.viewerAmbient()))
 	setFloat("TexCount", float32(r.floorTexCount))
 	setFloat("MaxMip", float32(r.floorTexMaxMip))
@@ -2324,10 +2378,29 @@ func (r *Renderer) drawEnvironmentSpriteOnce(screen *ebiten.Image, x int, distan
 	r.drawEnvironmentSprite(screen, x, distance, tileType)
 }
 
+// A ceiling adds a reflected course to ordinary one-tile walls. Explicit
+// two-course walls keep their authored shape with either backdrop.
+func (r *Renderer) mirroredWall(tile world.TileType3D) bool {
+	tm := world.GlobalTileManager
+	if tm == nil {
+		return false
+	}
+	d := tm.GetTileData(tile)
+	return d != nil && (d.WallUpperMirrorY || (r.atmosphere.ceiling != nil &&
+		d.RenderType == config.TileRenderWall && d.Solid && !d.Transparent &&
+		d.Sprite != "" && tm.GetHeightMultiplier(tile) == 1))
+}
+
 // drawTexturedWallSlice renders a single vertical wall slice with texturing and proper shading.
 // This is optimized with caching to avoid recreating similar wall slices every frame.
-func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, distance float64, tileType world.TileType3D, width, wallSide int, textureCoord, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
+func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, hit RaycastHit, width int) {
+	distance, tileType, wallSide := hit.Distance, hit.TileType, hit.WallSide
 	heightMultiplier := world.GetTileHeight(tileType)
+	mirror := r.mirroredWall(tileType)
+	if mirror {
+		heightMultiplier = 1
+	}
+	wallHeight, wallBottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, heightMultiplier)
 
 	// Sprite-textured walls bypass the WallSliceCache: every ray has its own
 	// continuous textureCoord (float), so cache keys never collide and caching
@@ -2336,13 +2409,12 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, dist
 		if spriteName := world.GlobalTileManager.GetSprite(tileType); spriteName != "" {
 			sprite := r.game.sprites.GetSprite(spriteName)
 			if sprite != nil {
-				if data := world.GlobalTileManager.GetTileData(tileType); data != nil && data.WallUpperMirrorY {
-					r.drawMirroredUpperWallSlice(screen, sprite, screenX, width, wallSide, textureCoord,
-						distance, wallGridLine, hasWallGridLine, queueMipmapped)
-					return
+				top := wallBottom - wallHeight
+				if hit.Course == upperCourse {
+					wallHeight = -wallHeight
 				}
-				r.drawSpriteTexturedWallSlice(screen, sprite, screenX, width, wallSide, textureCoord,
-					distance, heightMultiplier, wallGridLine, hasWallGridLine, queueMipmapped)
+				r.drawSpriteTexturedWallSlice(screen, sprite, screenX, width, wallSide, hit.TextureCoord, distance,
+					top, wallHeight, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent, mirror && hit.Course == fullWall)
 				return
 			}
 		}
@@ -2350,7 +2422,6 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, dist
 
 	// Cached path for procedural / color-only walls. Discrete TileType + integer
 	// width/height/side/wallX make cache hits useful here.
-	wallHeight, wallBottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, heightMultiplier)
 	cacheKey := rendering.WallSliceKey{
 		Height:   int(wallHeight),
 		Width:    width,
@@ -2383,56 +2454,34 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, dist
 // one-source-column path. At range, one screen column covers several texture
 // texels: then it instead maps the two ray boundaries to a mesh quad, exposing
 // the source footprint required for linear mipmap filtering.
-func (r *Renderer) drawSpriteTexturedWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, heightMultiplier, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
-	wallHeightF, floorBottomF := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, heightMultiplier)
-	r.drawSpriteWallLayer(screen, sprite, screenX, width, wallSide, textureCoord, distance,
-		floorBottomF-wallHeightF, wallHeightF, wallGridLine, hasWallGridLine, queueMipmapped)
-}
-
-// Both layers sample the same source and resident ripmap. A negative height
-// reflects the upper layer around their shared seam without copying pixels.
-func (r *Renderer) drawMirroredUpperWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
-	height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, 1)
-	seam := bottom - height
-	r.drawSpriteWallLayer(screen, sprite, screenX, width, wallSide, textureCoord, distance,
-		seam, height, wallGridLine, hasWallGridLine, queueMipmapped)
-	r.drawSpriteWallLayer(screen, sprite, screenX, width, wallSide, textureCoord, distance,
-		seam, -height, wallGridLine, hasWallGridLine, queueMipmapped)
-}
-
-func (r *Renderer) drawSpriteWallLayer(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, wallTopF, wallHeightF, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
-	spriteBounds := sprite.Bounds()
-	spriteWidth := spriteBounds.Dx()
-	spriteHeight := spriteBounds.Dy()
-	if spriteWidth <= 0 || spriteHeight <= 0 || width <= 0 {
+func (r *Renderer) drawSpriteTexturedWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, top, height, wallGridLine float64, hasWallGridLine, queueMipmapped, mirror bool) {
+	if width <= 0 || height == 0 {
 		return
 	}
-	if wallHeightF == 0 {
-		return
-	}
-
+	// The two courses share the texture interval, lighting and ripmap. The
+	// reflected course grows up from the seam and can be entirely offscreen.
+	mirror = mirror && top > 0
+	brightness := r.wallSliceBrightness(screenX, distance, wallSide)
 	if hasWallGridLine {
 		leftU, rightU, ok := r.wallTextureCoordsAtSliceBoundaries(screenX, wallSide, wallGridLine)
-		if ok {
-			if worldRaster(screen) != nil || wallTextureUsesMipmappedSlice(spriteWidth, spriteHeight, width, leftU, rightU, wallHeightF) {
-				if queueMipmapped && r.queueMipmappedSpriteWallSlice(screen, sprite, screenX, width, wallSide, distance,
-					wallTopF, wallHeightF, leftU, rightU) {
-					return
+		bounds := sprite.Bounds()
+		if ok && (worldRaster(screen) != nil || wallTextureUsesMipmappedSlice(bounds.Dx(), bounds.Dy(), width, leftU, rightU, height)) {
+			if rm, tw, th, ready := r.wallMipSource(sprite); ready {
+				if !queueMipmapped {
+					r.flushMipmappedWallBatch(screen)
 				}
-				r.flushMipmappedWallBatch(screen)
-				if r.drawMipmappedSpriteWallSlice(screen, sprite, screenX, width, wallSide, distance,
-					wallTopF, wallHeightF, leftU, rightU) {
-					return
-				}
+				r.drawWallMipLayers(screen, rm, tw, th, screenX, width, top, height, leftU, rightU, brightness, queueMipmapped, mirror)
+				return
 			}
 		}
 	}
-
-	// Perspective close walls retain nearest-column sampling. Direct Panini
-	// uses continuous surface UVs above; an unavailable ripmap falls back here.
-	// Sampling can be nearest without rounding the shared geometric boundary.
+	// Preserve nearest-column sampling for close perspective walls and
+	// during ripmap construction.
 	r.flushMipmappedWallBatch(screen)
-	r.drawNearestSpriteWallSlice(screen, sprite, screenX, width, wallSide, wallTopF, wallHeightF, textureCoord, distance)
+	r.drawNearestSpriteWallSlice(screen, sprite, screenX, width, top, height, textureCoord, brightness)
+	if mirror {
+		r.drawNearestSpriteWallSlice(screen, sprite, screenX, width, top, -height, textureCoord, brightness)
+	}
 }
 
 // wallTextureCoordsAtSliceBoundaries reconstructs the two ray directions for
@@ -2474,7 +2523,7 @@ func (r *Renderer) wallTextureCoordsAtSliceBoundaries(screenX, wallSide int, wal
 
 // drawNearestSpriteWallSlice is the original close-range path: one source
 // column per ray, stretched across that ray's logical screen width.
-func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, wallTop, wallHeight, textureCoord, distance float64) {
+func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width int, wallTop, wallHeight, textureCoord, brightness float64) {
 	spriteBounds := sprite.Bounds()
 	spriteWidth := spriteBounds.Dx()
 	spriteHeight := spriteBounds.Dy()
@@ -2492,11 +2541,6 @@ func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebit
 
 	xScale := float64(width)
 	yScale := wallHeight / float64(spriteHeight)
-
-	brightness := r.wallPointBrightness(screenX, distance)
-	if wallSide == 1 {
-		brightness *= 0.7
-	}
 
 	src := r.spriteColumn(sprite, textureX, spriteWidth, spriteHeight)
 	opts := r.sharedDrawOpts()
@@ -2916,6 +2960,8 @@ const (
 	SpriteTypeTileCurtain
 	SpriteTypeProjectile
 	SpriteTypeTechniqueHit
+	SpriteTypeMist
+	SpriteTypeDoorLintel
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3166,6 +3212,11 @@ func (r *Renderer) crossedTreeRenderData(td *TransparentSpriteData, camX, camY, 
 }
 
 func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRenderData, start, end int) []UnifiedSpriteRenderData {
+	r.treeArms, r.treeArmReach = r.treeArms[:0], 0
+	if r.treeArmTiles == nil {
+		r.treeArmTiles = make(map[[2]int][2]int)
+	}
+	clear(r.treeArmTiles)
 	if start < 0 {
 		start = 0
 	}
@@ -3195,6 +3246,7 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 		}
 
 		tree.treeCenterDepth = tree.depthPerp
+		first := len(r.treeArms)
 		for armIndex, arm := range arms[:count] {
 			part := tree
 			part.treeArmOnly = true
@@ -3204,14 +3256,30 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 			part.treeArmSide = arm.side
 			part.treeArmLo, part.treeArmHi = arm.lo, arm.hi
 			part.depthPerp = arm.depth
+			at := i
 			if armIndex == 0 {
 				sprites[i] = part
 			} else {
+				at = len(sprites)
 				sprites = append(sprites, part)
 			}
+			r.recordTreeArm(part.paintKey(at), worldX, worldY, arm)
 		}
+		r.treeArmTiles[[2]int{tree.tileX, tree.tileY}] = [2]int{first, len(r.treeArms)}
 	}
 	return sprites
+}
+
+// emptyTreeArm is a split tree arm with no visible columns: point-blank, an
+// arm fully behind the camera carries an empty span and draws nothing.
+func (s *UnifiedSpriteRenderData) emptyTreeArm() bool {
+	return s.treeArmOnly && s.treeArmLo > s.treeArmHi
+}
+
+// paintKey is what the painter order reads of the sprite at this place in
+// the collected list.
+func (s *UnifiedSpriteRenderData) paintKey(index int) spritePaintKey {
+	return spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmOrder, index}
 }
 
 // paintDepth is the painter sort key; see paintAhead.
@@ -3287,8 +3355,7 @@ func compareSpritePaintKeys(a, b spritePaintKey) int {
 func (r *Renderer) sortSpritesForPainting(sprites []UnifiedSpriteRenderData) []UnifiedSpriteRenderData {
 	keys := r.spritePaintKeys[:0]
 	for i := range sprites {
-		s := &sprites[i]
-		keys = append(keys, spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmOrder, i})
+		keys = append(keys, sprites[i].paintKey(i))
 	}
 	slices.SortFunc(keys, compareSpritePaintKeys)
 	sorted := r.sortedSprites[:0]
@@ -3476,6 +3543,14 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 
 	// 4. Collect NPCs
 	for _, npc := range r.game.GetCurrentWorld().NPCs {
+		// The masonry belongs to the opening, including when the door
+		// itself has disappeared. Never add it to collision or picking.
+		if r.atmosphere.ceiling != nil && r.game.npcIsDoor(npc) {
+			_, depth := r.cameraBasis().toCamera(npc.X-camX, npc.Y-camY)
+			if depth > -tileSize && depth < r.game.camera.ViewDist+tileSize {
+				sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeDoorLintel, npc: npc, depthPerp: depth})
+			}
+		}
 		if r.game.usesPropModel(npc) {
 			continue // solid props enter the shared world-mesh painter
 		}
@@ -3647,13 +3722,17 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectTechniqueHits(sprites, camX, camY, camDirX, camDirY, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
 
-	// Models first: their faces are scenery-prop fronts too. Curtains then
-	// split at the resolved paint keys.
-	r.collectWorldModels()
-	r.paintMonstersOverSceneryProps(sprites)
-
-	// Split crosses before curtains so the latter use individual arm depths.
+	// Split crosses first: the ground dressing and the curtains are placed
+	// by each arm. Models next: their faces are scenery-prop fronts too.
 	sprites = r.splitCrossedTreesForPainterOrder(sprites, crossedTreeStart, crossedTreeEnd)
+	r.collectWorldModels()
+	r.drawCeilingLight(screen)
+	r.paintMonstersOverSceneryProps(sprites)
+	if r.atmosphere.weather.kind == config.WeatherCodeFog {
+		for _, z := range mistPlanes {
+			sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeMist, depthPerp: z * tileSize, distance: z})
+		}
+	}
 	sprites = r.collectTileCurtains(sprites)
 
 	// Sort all sprites by depth (back to front). Depth ties are REAL and
@@ -3683,14 +3762,21 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	r.selectWorldHover()
 
 	// Render all sprites in sorted order
-	for _, s := range sprites {
-		r.drawWorldFacesBefore(screen, s.paintDepth())
+	for i, s := range sprites {
+		// An empty arm draws nothing: the face run goes on.
+		if !s.emptyTreeArm() {
+			r.drawWorldFacesBefore(screen, r.spritePaintKeys[i])
+		}
 		if s.spriteType == SpriteTypeTileCurtain {
 			r.appendAuraCurtain(screen, s)
 			continue
 		}
 		r.flushAuraCurtains(screen)
 		switch s.spriteType {
+		case SpriteTypeDoorLintel:
+			r.drawDoorLintel(screen, s.npc)
+		case SpriteTypeMist:
+			r.drawWeather(screen, float32(s.distance))
 		case SpriteTypeEnvironment:
 			r.drawUnifiedEnvironmentSprite(screen, s)
 		case SpriteTypeTree:
@@ -3733,7 +3819,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			}
 		}
 	}
-	r.drawWorldFacesBefore(screen, math.Inf(-1))
+	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)})
 	r.flushAuraCurtains(screen)
 }
 

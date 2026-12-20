@@ -166,8 +166,13 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 		cs.overflow = cs.beginOverflowCast(req.Cost)
 	}
 	defer func() { cs.overflow = previousOverflow }()
+	windup := g.classicRunning() && req.PlayerInitiated && !req.Automatic && def.IsOffensive()
+	if windup {
+		g.portraitAttack(caster)
+		g.classicBeat()
+	}
 	outcome := effect()
-	if outcome.handled() && def.IsOffensive() {
+	if !windup && outcome.handled() && def.IsOffensive() {
 		// The hero made the cast, even one that reached nobody.
 		g.portraitAttack(caster)
 	}

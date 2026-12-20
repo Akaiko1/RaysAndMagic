@@ -1,0 +1,16 @@
+// prepareWorldMaterial packs one depth and top pair per perspective column.
+// RG holds 16 bits per row. The two blue bytes hold the upper depth.
+func wallLayers(x, depthScale, height float) (float, float, float) {
+	p := imageSrc0Origin() + vec2(floor(x)+.5, .5)
+	wall := imageSrc0UnsafeAt(p)
+	top := imageSrc0UnsafeAt(p + vec2(0, 1))
+	depth := (wall.r*65280.0 + wall.g*255.0) / 65535.0 * depthScale
+	y := (top.r*65280.0 + top.g*255.0) / 65535.0 * height
+	upper := (wall.b*65280.0 + top.b*255.0) / 65535.0 * depthScale
+	return depth, y, upper
+}
+
+func wallColumn(x, depthScale, height float) (float, float) {
+	d, t, _ := wallLayers(x, depthScale, height)
+	return d, t
+}

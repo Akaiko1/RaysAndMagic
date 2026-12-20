@@ -38,6 +38,12 @@ const (
 	worldReservoir = 26
 	worldCrystal = 27
 	worldCoil = 28
+ worldGrass = 29
+ worldVineLeaf = 30
+ worldShale = 31
+ worldDrift = 32
+ worldRootShade = 33
+ worldLavaSpike = 34
 
 	fireNoisePeriod = 8
 )
@@ -106,6 +112,26 @@ func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, s
 // Surface coordinates are divided by depth at each vertex, then reconstructed
 // here, so scratches and glyphs follow the tile instead of stretching in screen space.
 //include lore_fronts.kageinc
+//include terrain_edge.kageinc
+//include wall_column.kageinc
+
+// The noise wraps once around the circumference. Dark basalt flutes
+// alternate with hot rivulets that join in a drop at the lowest point.
+func lavaTooth(p vec2, shade float) vec3 {
+	// Use integer turns around the tooth so the material joins at the seam.
+	n := campNoiseSlice(vec2(p.x*8., p.y*5.3))
+	bump := campNoiseSlice(p * vec2(24., 12.))
+	chip := campNoiseSlice(p * vec2(56., 31.))
+	drip := campNoiseSlice(vec2(p.x*8., p.y*3.6-Time*.43))
+	fold := abs(fract(p.x*5.+.83*n+.39*bump+.18*chip) - .5)
+	hot := clamp(.33+.44*drip+.16*n+.31*p.y-fold*1.78, 0., 1.)
+	grain := .55*bump + .45*chip
+	light := .51 + .25*floor(grain*5.) + .52*(chip-.5)
+	rock := vec3(.205, .151, .141) * (.28 + shade) * light
+	rock *= .42 + .65*smoothstep(.02, .14, abs(bump+.23*chip-.58))
+	vein := max(smoothstep(.56, .81, hot), smoothstep(.71, 1., p.y+.21*(bump-.5)))
+	return rock + vec3(.66, .069, .006)*hot*hot + vec3(1.23, .29, .012)*vein + vec3(.29, .58, .17)*vein*vein*vein
+}
 
 func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	dst := vec4(paniniSourcePoint(rawDst.xy-imageDstOrigin())+imageDstOrigin(),rawDst.zw)
@@ -113,14 +139,17 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	// Paired with the 1024 coordinate scale in render_world_mesh.go.
 	p := (src - imageSrc0Origin()) / (q * 1024.0)
 	pixel := dst.xy - imageDstOrigin()
-	wall := imageSrc0UnsafeAt(imageSrc0Origin() + vec2(floor(pixel.x)+0.5, 0.5))
-	wallDepth := (wall.r*65280.0 + wall.g*255.0) / 65535.0 * Viewport.z
-	top := imageSrc0UnsafeAt(imageSrc0Origin() + vec2(floor(pixel.x)+0.5, 1.5))
-	wallTop := (top.r*65280.0 + top.g*255.0) / 65535.0 * Viewport.y
+	mat := floor(custom.w)
+	wallDepth, wallTop, upper := wallLayers(pixel.x, Viewport.z, Viewport.y)
+	if mat == worldLavaSpike && wallDepth*custom.y >= 1. {
+		wallDepth = upper
+	}
 	if 1.0/q > wallDepth+0.07 && pixel.y >= wallTop {
 		discard()
 	}
-	mat := floor(custom.w)
+	if mat == worldLavaSpike {
+		return vec4(lavaTooth(p, custom.x), 1.)
+	}
 	if mat == worldLoreStrip || mat == worldLoreBurst || mat == worldLoreWave {
 		return loreTint(loreFront(p, custom.x, custom.y, mat), color.rgb)
 	}
@@ -136,6 +165,9 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         return campFlame(entry,color.rgb/scale,custom.y,clock+fract(custom.w)*13.0,
             scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
     }
+	if mat >= worldGrass && mat <= worldRootShade {
+		return terrainEdge(mat, p, color, custom.x, custom.y)
+	}
 	// Opaque scenery bypasses the generic scratched-metal grain.
 	if mat >= worldPlanks && mat <= worldCrateBrace {
 		if mat == worldPlanks || mat == worldTimber {

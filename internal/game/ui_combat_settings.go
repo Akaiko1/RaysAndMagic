@@ -14,40 +14,18 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// gameplayPage is the page Settings > Gameplay shows.
-type gameplayPage int
-
 const (
-	gameplayPageView gameplayPage = iota
-	gameplayPageBuilds
+	viewRowChoice = iota
+	viewRowPanini
+	viewRows
 )
 
-const gameplayPageCount = gameplayPageBuilds + 1
-
-func gameplayPageLabel(page gameplayPage) string {
-	if page == gameplayPageBuilds {
-		return uitext.Text("ui.gameplay_builds")
-	}
-	return uitext.Text("ui.gameplay_view")
-}
-
-// Keyboard rows: the page switch first, then the View page's rows. The Builds
-// page has one row per class after the switch.
 const (
-	gameplayRowPage = iota
-	gameplayRowView
-	gameplayRowPanini
-	gameplayRowAurora
-	gameplayRowAutoTurnBased
-	gameplayRows
+	combatRowStyle = iota
+	combatRowAurora
+	combatRowAutoTurnBased
+	combatRows
 )
-
-func (g *MMGame) gameplayRowCount() int {
-	if g.gameplaySettingsPage == gameplayPageBuilds {
-		return 1 + len(g.autoBuildClasses())
-	}
-	return gameplayRows
-}
 
 // The same warm ink and bronze used by the other Settings tabs. Gold marks
 // the active choice; the quiet section edge identifies keyboard focus.
@@ -68,25 +46,9 @@ type combatSettingsText struct {
 	tint  color.RGBA
 }
 
-// The Gameplay tab's pages are text tabs on a hairline, a rank below the
-// framed settings tabs; each hit box is its label plus padding.
-const (
-	gameplayPagesY   = 98
-	gameplayPagesH   = 26
-	gameplayPagesPad = 12
-)
-
-func gameplayPageRect(px, py int, page gameplayPage) layoutRect {
-	x := px + 28
-	for i := gameplayPage(0); i < page; i++ {
-		x += uiTextWidth(gameplayPageLabel(i)) + 2*gameplayPagesPad + 4
-	}
-	return layoutRect{x, py + gameplayPagesY, uiTextWidth(gameplayPageLabel(page)) + 2*gameplayPagesPad, gameplayPagesH}
-}
-
-// The View page's two sections sit below the page switch.
-func gameplayViewBox(px, py, panelW int) layoutRect {
-	return layoutRect{px + 28, py + 132, panelW - 56, 168}
+// View and Combat use the same paired choice cards.
+func settingsChoiceBox(px, py, panelW int) layoutRect {
+	return layoutRect{px + 28, py + settingsContentY, panelW - 56, 168}
 }
 
 // The turn-based section: the aurora with its legend, then the automatic
@@ -98,7 +60,8 @@ const (
 )
 
 func gameplayAuroraBox(px, py, panelW int) layoutRect {
-	return layoutRect{px + 28, py + 308, panelW - 56, 136}
+	box := settingsChoiceBox(px, py, panelW)
+	return layoutRect{box.x, box.bottom() + 8, box.w, 136}
 }
 
 // autoTurnBasedTexts is the automatic switch's line: its name, then the rest
@@ -116,9 +79,9 @@ func autoTurnBasedTexts(px, py, panelW int) []combatSettingsText {
 }
 
 func combatSettingsTextLayout(px, py, panelW int) []combatSettingsText {
-	view, aurora := gameplayViewBox(px, py, panelW), gameplayAuroraBox(px, py, panelW)
+	view, aurora := settingsChoiceBox(px, py, panelW), gameplayAuroraBox(px, py, panelW)
 	texts := []combatSettingsText{
-		{uitext.Text("ui.field_of_view"), layoutRect{view.x + 16, view.y + 12, 0, 0}, gameplayInk.heading},
+		{uitext.Text("ui.tb_style"), layoutRect{view.x + 16, view.y + 12, 0, 0}, gameplayInk.heading},
 		{uitext.Text("ui.battlefield_aurora"), layoutRect{aurora.x + 16, aurora.y + 12, 0, 0}, gameplayInk.heading},
 		{uitext.Text("ui.battlefield_aurora_hint"), layoutRect{aurora.x + 16, aurora.y + 38, 0, 0}, gameplayInk.muted},
 	}
@@ -129,14 +92,14 @@ func combatSettingsTextLayout(px, py, panelW int) []combatSettingsText {
 	return append(texts, autoTurnBasedTexts(px, py, panelW)...)
 }
 
-func viewChoiceRect(px, py, panelW int, wide bool) layoutRect {
+func settingsCardRect(box layoutRect, right bool) layoutRect {
 	const gap = 16
-	w := (panelW - 88 - gap) / 2
-	x := px + 44
-	if wide {
+	w := (box.w - 32 - gap) / 2
+	x := box.x + 16
+	if right {
 		x += w + gap
 	}
-	return layoutRect{x, gameplayViewBox(px, py, panelW).y + 32, w, 120}
+	return layoutRect{x, box.y + 32, w, 120}
 }
 
 func viewChoiceTextLayout(r layoutRect, wide bool) []combatSettingsText {
@@ -144,13 +107,24 @@ func viewChoiceTextLayout(r layoutRect, wide bool) []combatSettingsText {
 	if wide {
 		labels = [4]string{uitext.Text("ui.view_wide"), uitext.Text("ui.view_wide_line"), "", ""}
 	}
+	return settingsCardTexts(r, labels)
+}
+
+func combatStyleTexts(r layoutRect, classic bool) []combatSettingsText {
+	if classic {
+		return settingsCardTexts(r, [4]string{uitext.Text("ui.tb_classic"), uitext.Text("ui.tb_classic_line"), uitext.Text("ui.tb_classic_note"), uitext.Text("ui.tb_classic_end")})
+	}
+	return settingsCardTexts(r, [4]string{uitext.Text("ui.tb_fast"), uitext.Text("ui.tb_fast_line"), uitext.Text("ui.tb_fast_note"), uitext.Text("ui.tb_fast_end")})
+}
+
+func settingsCardTexts(r layoutRect, labels [4]string) []combatSettingsText {
 	texts := []combatSettingsText{
 		{labels[0], layoutRect{r.x + 16, r.y + 16, 0, 0}, gameplayInk.heading},
 		{labels[1], layoutRect{r.x + 16, r.y + 48, 0, 0}, gameplayInk.text},
 		{labels[2], layoutRect{r.x + 16, r.y + 76, 0, 0}, gameplayInk.muted},
 		{labels[3], layoutRect{r.x + 16, r.y + 96, 0, 0}, gameplayInk.muted},
 	}
-	if wide {
+	if labels[2] == "" {
 		return texts[:2]
 	}
 	return texts
@@ -174,43 +148,32 @@ func autoTurnBasedChoiceRect(px, py, panelW int, enabled bool) layoutRect {
 	return gameplayToggleRect(px, py, panelW, gameplayAutoTurnY, enabled)
 }
 
-func (g *MMGame) setGameplayPage(page gameplayPage) {
-	if g.gameplaySettingsPage != page {
-		g.gameplaySettingsPage = page
-		g.audioSettingsSelection = gameplayRowPage
-	}
+func (ui *UISystem) drawViewSettings(screen *ebiten.Image, px, py, panelW int) {
+	box := settingsChoiceBox(px, py, panelW)
+	drawSettingsSection(screen, box, ui.game.audioSettingsSelection != settingsPageRow)
+	drawUITextColored(screen, uitext.Text("ui.field_of_view"), box.x+16, box.y+12, gameplayInk.heading)
+	ui.drawSettingsCards(screen, box, viewRowChoice, ui.game.combatPreferences.WideView, viewChoiceTextLayout, ui.game.setWideView, true)
 }
 
-func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int) {
-	ui.drawGameplayPageSwitch(screen, px, py, panelW)
-	if ui.game.gameplaySettingsPage == gameplayPageBuilds {
-		ui.drawBuildSettings(screen, px, py)
-		return
+func drawSettingsSection(screen *ebiten.Image, box layoutRect, focused bool) {
+	edge := gameplayInk.edge
+	if focused {
+		edge = gameplayInk.focus
 	}
-	g := ui.game
-	// A thin section edge follows keyboard focus without competing with the
-	// selected option's gold underline and filled radio mark.
-	for row, box := range []layoutRect{gameplayViewBox(px, py, panelW), gameplayAuroraBox(px, py, panelW)} {
-		edge := gameplayInk.edge
-		if g.audioSettingsSelection == []int{gameplayRowView, gameplayRowAurora}[row] ||
-			row == 0 && g.audioSettingsSelection == gameplayRowPanini || row == 1 && g.audioSettingsSelection == gameplayRowAutoTurnBased {
-			edge = gameplayInk.focus
-		}
-		drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, edge)
-	}
-	for _, text := range combatSettingsTextLayout(px, py, panelW) {
-		drawUITextColored(screen, text.label, text.box.x, text.box.y, text.tint)
-	}
+	drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, edge)
+}
+
+func (ui *UISystem) drawSettingsCards(screen *ebiten.Image, box layoutRect, row int, selected bool, texts func(layoutRect, bool) []combatSettingsText, choose func(bool), withPanini bool) {
 	mx, my := uiCursorPosition()
-	for _, wide := range []bool{false, true} {
-		r := viewChoiceRect(px, py, panelW, wide)
-		chosen := g.combatPreferences.WideView == wide
+	for _, right := range []bool{false, true} {
+		r := settingsCardRect(box, right)
+		chosen := selected == right
 		hover := ui.audioSettingsOwnsInput() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, chosen || hover)
 		if chosen {
 			drawButtonSelection(screen, r)
 		}
-		for _, text := range viewChoiceTextLayout(r, wide) {
+		for _, text := range texts(r, right) {
 			buttonText.draw(screen, text.label, text.box.x, text.box.y, text.tint)
 		}
 		cx, cy := float32(r.right()-24), float32(r.y+24)
@@ -222,19 +185,30 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 		if chosen {
 			uiFillCircle(screen, cx, cy, 3, gameplayInk.heading, true)
 		}
-		if wide {
+		if withPanini && right {
 			ui.drawPaniniChoice(screen, r)
 			r.h = 72
 		}
 		ui.settingsClick(r, func() {
-			g.audioSettingsSelection = gameplayRowView
-			g.setWideView(wide)
+			ui.game.audioSettingsSelection = row
+			choose(right)
 		})
 	}
+}
+
+func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int) {
+	g := ui.game
+	box := settingsChoiceBox(px, py, panelW)
 	aurora := gameplayAuroraBox(px, py, panelW)
+	drawSettingsSection(screen, box, g.audioSettingsSelection == combatRowStyle)
+	drawSettingsSection(screen, aurora, g.audioSettingsSelection == combatRowAurora || g.audioSettingsSelection == combatRowAutoTurnBased)
+	for _, text := range combatSettingsTextLayout(px, py, panelW) {
+		drawUITextColored(screen, text.label, text.box.x, text.box.y, text.tint)
+	}
+	ui.drawSettingsCards(screen, box, combatRowStyle, g.combatPreferences.ClassicTurnBased, combatStyleTexts, g.setClassicTurnBased, false)
 	// The hairline above the automatic switch takes the focus ink with its row.
 	rule := gameplayInk.edge
-	if g.audioSettingsSelection == gameplayRowAutoTurnBased {
+	if g.audioSettingsSelection == combatRowAutoTurnBased {
 		rule = gameplayInk.focus
 	}
 	drawFilledRect(screen, aurora.x+16, aurora.y+gameplayAuroraRuleY, aurora.w-32, 1, rule)
@@ -244,8 +218,8 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 		rect   func(px, py, panelW int, enabled bool) layoutRect
 		set    func(bool)
 	}{
-		{gameplayRowAurora, g.combatPreferences.TurnBasedOverlay, combatOverlayChoiceRect, g.setCombatOverlay},
-		{gameplayRowAutoTurnBased, g.combatPreferences.AutoTurnBased, autoTurnBasedChoiceRect, g.setAutoTurnBased},
+		{combatRowAurora, g.combatPreferences.TurnBasedOverlay, combatOverlayChoiceRect, g.setCombatOverlay},
+		{combatRowAutoTurnBased, g.combatPreferences.AutoTurnBased, autoTurnBasedChoiceRect, g.setAutoTurnBased},
 	} {
 		for _, enabled := range []bool{false, true} {
 			label := uitext.Text("ui.off")
@@ -279,41 +253,6 @@ func (ui *UISystem) drawCombatSettings(screen *ebiten.Image, px, py, panelW int)
 	}
 }
 
-// drawGameplayPageSwitch draws the pages as text tabs: the active one in
-// heading ink over a gold stroke, the rest muted until hovered. The hairline
-// under them takes the focus ink while the keyboard is on this row, as the
-// section edges below do.
-func (ui *UISystem) drawGameplayPageSwitch(screen *ebiten.Image, px, py, panelW int) {
-	g := ui.game
-	rule := gameplayInk.edge
-	if g.audioSettingsSelection == gameplayRowPage {
-		rule = gameplayInk.focus
-	}
-	drawFilledRect(screen, px+28, py+gameplayPagesY+gameplayPagesH-1, panelW-56, 1, rule)
-	owns := ui.audioSettingsOwnsInput()
-	mx, my := uiCursorPosition()
-	for page := range gameplayPageCount {
-		label := gameplayPageLabel(page)
-		r := gameplayPageRect(px, py, page)
-		active := g.gameplaySettingsPage == page
-		ink := gameplayInk.muted
-		switch {
-		case active:
-			ink = gameplayInk.heading
-		case owns && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()):
-			ink = gameplayInk.text
-		}
-		drawCenteredTextWithShadow(screen, label, r.x, r.y, r.w, r.h-4, ink)
-		if active {
-			drawFilledRect(screen, r.x+gameplayPagesPad/2, r.bottom()-3, r.w-gameplayPagesPad, 2, buildsBarTones.accent)
-		}
-		ui.settingsClick(r, func() {
-			g.setGameplayPage(page)
-			g.audioSettingsSelection = gameplayRowPage
-		})
-	}
-}
-
 func paniniChoiceRect(card layoutRect) layoutRect {
 	return layoutRect{card.x + 16, card.y + 78, card.w - 32, 34}
 }
@@ -326,7 +265,7 @@ func (ui *UISystem) drawPaniniChoice(screen *ebiten.Image, card layoutRect) {
 	if !g.combatPreferences.WideView {
 		ink = gameplayInk.muted
 	}
-	if g.audioSettingsSelection == gameplayRowPanini {
+	if g.audioSettingsSelection == viewRowPanini {
 		drawRectBorder(screen, r.x-4, r.y-2, r.w+8, r.h+4, 1, gameplayInk.focus)
 	}
 	x, y := r.x+2, r.y+(r.h-18)/2
@@ -337,7 +276,7 @@ func (ui *UISystem) drawPaniniChoice(screen *ebiten.Image, card layoutRect) {
 	}
 	buttonText.draw(screen, uitext.Text("ui.panini"), x+30, r.y+(r.h-uiTextCharHeight)/2, ink)
 	ui.settingsClick(r, func() {
-		g.audioSettingsSelection = gameplayRowPanini
+		g.audioSettingsSelection = viewRowPanini
 		g.setPanini(!enabled)
 	})
 }
@@ -346,7 +285,7 @@ func (ui *UISystem) drawPaniniChoice(screen *ebiten.Image, card layoutRect) {
 // a game), the selected class's builds in the middle, and the chosen build as a
 // hero grows in it on the right. Offsets are from the panel origin.
 const (
-	buildsTop          = 134
+	buildsTop          = settingsContentY + 2
 	buildsRosterX      = 28
 	buildsRosterW      = 172
 	buildsRosterRowH   = 60
@@ -607,7 +546,7 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 			drawUITextColored(dst, clipUIText(build.Name, r.w-20), r.x+12, buildY, ink)
 			ui.settingsClick(layoutRectOf(hit), func() {
 				g.selectBuildsClass(i)
-				g.audioSettingsSelection = gameplayRowPage + 1 + i
+				g.audioSettingsSelection = i
 			})
 		}
 	}
@@ -646,7 +585,7 @@ func (ui *UISystem) drawBuildSettings(screen *ebiten.Image, px, py int) {
 		drawBuildCheck(screen, layoutRect{r.right() - 22, r.y + 8, 11, 11}, chosen, edge)
 		key := p.build.Key
 		ui.settingsClick(r, func() {
-			g.audioSettingsSelection = gameplayRowPage + 1 + sel
+			g.audioSettingsSelection = sel
 			g.setAutoBuild(class, key)
 		})
 	}

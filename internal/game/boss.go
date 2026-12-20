@@ -55,6 +55,10 @@ func (cs *CombatSystem) runBossSpecials(m *monsterPkg.Monster3D, attackTick, tur
 	}
 	cs.updateChamberBossReach(m)
 	cs.tryBossTrapVolley(m)
+	// The Classic trap beat may lose the boss; the rest of its kit stays unused.
+	if cs.game.monsterGoneTB(m) {
+		return false
+	}
 	if cs.tryBossTimedSummon(m) {
 		if !turnBased {
 			cs.armMonsterRTAttackCooldowns(m) // the summon spends the boss's next attack

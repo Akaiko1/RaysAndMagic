@@ -7,6 +7,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
 )
@@ -137,6 +138,15 @@ func (g *MMGame) biomeAtTile(tileX, tileY int) string {
 		return mc.Biome
 	}
 	return ""
+}
+
+// biomeAt is the config of the biome owning the tile under a world point.
+func (g *MMGame) biomeAt(x, y float64) config.BiomeConfig {
+	if g.config == nil || world.GlobalWorldManager == nil {
+		return config.BiomeConfig{}
+	}
+	ts := g.config.GetTileSize()
+	return world.GlobalWorldManager.Biomes[g.biomeAtTile(TileIndex(x, ts), TileIndex(y, ts))]
 }
 
 // pluralizeCount renders "1 tree" / "3 trees" for combat-log lines.

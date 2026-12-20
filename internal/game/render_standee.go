@@ -963,6 +963,8 @@ type treeArm struct {
 	// order settles arms of one cross that lie level in depth: the arm turned
 	// further from the camera paints first (crossArmPaintOrder).
 	order int
+	// endX, endY is the arm's outer end in the world; it starts at the centre.
+	endX, endY float64
 }
 
 // compareTreeArms is the painter order of two arms of one cross, far to near.
@@ -1113,7 +1115,7 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 			midX := worldX + dx*side*footprint/4
 			midY := worldY + dy*side*footprint/4
 			_, depth := basis.toCamera(midX-cam.X, midY-cam.Y)
-			arm := treeArm{slabIdx: slabIdx, depth: depth, side: int8(side)}
+			arm := treeArm{slabIdx: slabIdx, depth: depth, side: int8(side), endX: cornerX, endY: cornerY}
 			arm.lo, arm.hi = 1, 0 // empty span: behind the camera or beside the view
 			if visible {
 				anyVisible = true
@@ -2197,10 +2199,10 @@ func (r *Renderer) reserveStandeeBuffers() {
 // drawCrossedTreeStandees keeps both planes at every distance. Split arms and
 // the whole-cross fallback share the same centre-based interior budget.
 func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSpriteRenderData) {
+	if s.emptyTreeArm() {
+		return
+	}
 	if s.treeArmOnly {
-		if s.treeArmLo > s.treeArmHi {
-			return
-		}
 		if slab, ok, found := r.crossedGeometry.lookup(s); found {
 			if ok {
 				r.drawCrossArm(screen, slab, s)
@@ -2270,11 +2272,6 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 	// The collector globally sorts all four arms. Cache a prepared plane until
 	// its other arm draws, even when other objects render between the arms.
 	if s.treeArmOnly {
-		// Point-blank, an arm fully behind the camera carries an empty span;
-		// skip before paying the slab preparation.
-		if s.treeArmLo > s.treeArmHi {
-			return
-		}
 		if s.treeArmSlab < 0 || s.treeArmSlab >= layout.count {
 			return
 		}

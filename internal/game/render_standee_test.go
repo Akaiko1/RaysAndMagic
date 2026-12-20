@@ -295,6 +295,56 @@ func TestStandeeUsesMinificationSampling(t *testing.T) {
 	}
 }
 
+// Ground dressing keeps its side of a tree arm it overlaps, even where its
+// centroid depth says otherwise. Camera space: x right, z ahead.
+func TestDressingKeepsItsSideOfTreeArms(t *testing.T) {
+	// The far arm runs from (0, 10) to (4, 14); its key is its midpoint depth.
+	far := treeArmBound{key: spritePaintKey{paint: 12, depth: 12, arm: 0, index: 1}, lo: 0, hi: 1000, x0: 0, z0: 10, x1: 4, z1: 14}
+	// A nearer arm level with it in depth, settled by its order in the cross.
+	near := treeArmBound{key: spritePaintKey{paint: 12, depth: 12, arm: 1, index: 2}, lo: 0, hi: 1000, x0: 0, z0: 9, x1: 6, z1: 9.5}
+	nextSprite := spritePaintKey{paint: 11, depth: 11}
+	place := func(x, z float64, arms ...treeArmBound) worldMeshFace {
+		f := worldMeshFace{depth: z}
+		for i := range f.vertices {
+			f.vertices[i].DstX = 100 + float32(i)*5
+		}
+		placeAmongArms(&f, x, z, arms)
+		return f
+	}
+	// Just behind the far arm's near end (past (0.5, 10.5) along the ray),
+	// nearer than its key.
+	if f := place(.55, 11.55, far); !f.paintsBefore(far.key) {
+		t.Fatal("dressing behind an arm painted over it")
+	}
+	// Just in front of its far end ((3.5, 13.5) seen from closer), farther
+	// than its key, and behind the nearer arm.
+	f := place(3.325, 12.825, far)
+	if f.paintsBefore(far.key) || !f.paintsBefore(nextSprite) {
+		t.Fatal("dressing in front of an arm hid behind it")
+	}
+	if f = place(3.325, 12.825, far, near); f.paintsBefore(far.key) || !f.paintsBefore(near.key) {
+		t.Fatal("dressing between level arms left its gap")
+	}
+	// The face order agrees: a plain face level with the arm goes first, and
+	// faces pinned to one arm keep their own far-to-near order, whether
+	// placeAmongArms moved them or pinned them at their own depth.
+	inPlace := place(3, 12, far)
+	if !inPlace.pinned || inPlace.natural != 0 {
+		t.Fatalf("fixture: want a face pinned at its own depth, got %+v", inPlace)
+	}
+	m := worldMeshRenderer{faces: []worldMeshFace{inPlace, {depth: 12}, place(3.4, 12.9, far)}}
+	m.sortFaces()
+	if !slices.Equal(m.order, []int{1, 2, 0}) {
+		t.Fatalf("face order %v", m.order)
+	}
+	// Neighbour: an arm beside the face on screen leaves its depth alone.
+	off := far
+	off.lo, off.hi = 500, 600
+	if g := place(3.325, 12.825, off); g.pinned || g.depth != 12.825 {
+		t.Fatal("an arm elsewhere on screen moved the dressing")
+	}
+}
+
 func TestCrossedTreeArmsInterleaveWithAdjacentStandee(t *testing.T) {
 	cfg := loadTestConfig(t)
 	game := newTestGame(cfg, newTestWorldSized(cfg, 20, 20))

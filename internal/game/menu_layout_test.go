@@ -64,11 +64,17 @@ func TestMenuLayout_NoCollisions(t *testing.T) {
 		staticMenu("audio-settings-esc", func(w, h int) (uiBox, []uiBox) {
 			return audioSettingsLayoutBoxes(w, h, false)
 		}),
+		staticMenu("view-settings-entry", func(w, h int) (uiBox, []uiBox) {
+			return settingsLayoutBoxes(w, h, true, settingsTabDisplay)
+		}),
+		staticMenu("view-settings-esc", func(w, h int) (uiBox, []uiBox) {
+			return settingsLayoutBoxes(w, h, false, settingsTabDisplay)
+		}),
 		staticMenu("combat-settings-entry", func(w, h int) (uiBox, []uiBox) {
-			return settingsLayoutBoxes(w, h, true, settingsTabCombat)
+			return settingsLayoutBoxes(w, h, true, settingsTabGameplay)
 		}),
 		staticMenu("combat-settings-esc", func(w, h int) (uiBox, []uiBox) {
-			return settingsLayoutBoxes(w, h, false, settingsTabCombat)
+			return settingsLayoutBoxes(w, h, false, settingsTabGameplay)
 		}),
 		staticMenu("tabbed-menu", tabbedMenuLayoutBoxes),
 		staticMenu("inventory", inventoryLayoutBoxes),

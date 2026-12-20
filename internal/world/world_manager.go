@@ -91,6 +91,14 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 	// Store map configs
 	wm.MapConfigs = make(map[string]*config.MapConfig)
 	for key, mapConfig := range mapConfigs.Maps {
+		if c := mapConfig.Ceiling; c != nil {
+			if err := c.Validate(0, 0); err != nil {
+				return fmt.Errorf("%s: map %q: %w", filename, key, err)
+			}
+			if mapConfig.SkyTexture == "" {
+				return fmt.Errorf("%s: map %q: ceiling requires sky_texture", filename, key)
+			}
+		}
 		// Make a copy to avoid pointer issues
 		configCopy := mapConfig
 		wm.MapConfigs[key] = &configCopy
@@ -117,6 +125,9 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 		biome.FloorTransitions = profiles
 		if err := biome.ValidateFloorTransitions(); err != nil {
 			return fmt.Errorf("biome %q: %w", name, err)
+		}
+		if err := biome.ValidateWeather(); err != nil {
+			return fmt.Errorf("%s: biome %q: %w", filename, name, err)
 		}
 		wm.Biomes[name] = biome
 	}
@@ -293,6 +304,11 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 		return nil, fmt.Errorf("failed to load map file %s: %w", mapConfig.File, err)
 	}
 
+	if c := mapConfig.Ceiling; c != nil {
+		if err := c.Validate(mapData.Width, mapData.Height); err != nil {
+			return nil, fmt.Errorf("map %q: %w", mapKey, err)
+		}
+	}
 	// Apply loaded map data to world
 	world.Width = mapData.Width
 	world.Height = mapData.Height
@@ -325,7 +341,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 	if monster.MonsterConfig != nil {
 		defs = monster.MonsterConfig.Monsters
 	}
-	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, defs); err != nil {
+	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, defs, loadedAdventureNPCs()); err != nil {
 		return nil, fmt.Errorf("map %q adventure: %w", mapKey, err)
 	}
 	world.adventure = mapConfig.Adventure
@@ -529,18 +545,25 @@ func (wm *WorldManager) GetCurrentMapConfig() *config.MapConfig {
 	return nil
 }
 
-// GetCurrentBiomeFloorTextureGroups returns the floor-texture groups defined
-// by the current map's biome, or nil if the map/biome is unknown. The
-// renderer builds its floor atlas from these groups (keyed by group name).
-func (wm *WorldManager) GetCurrentBiomeFloorTextureGroups() map[string][]string {
-	mapConfig := wm.GetCurrentMapConfig()
-	if mapConfig == nil {
-		return nil
+// CurrentBiomeKey is the current map's biome; empty when the map is unknown.
+// Per-map presentation (sky, music, weather) follows it.
+func (wm *WorldManager) CurrentBiomeKey() string {
+	if wm == nil {
+		return ""
 	}
-	if biome, ok := wm.Biomes[mapConfig.Biome]; ok {
-		return biome.FloorTextureGroups
+	if mapConfig := wm.GetCurrentMapConfig(); mapConfig != nil {
+		return mapConfig.Biome
 	}
-	return nil
+	return ""
+}
+
+// CurrentBiome is CurrentBiomeKey with the biome's config.
+func (wm *WorldManager) CurrentBiome() (string, config.BiomeConfig) {
+	key := wm.CurrentBiomeKey()
+	if key == "" {
+		return "", config.BiomeConfig{}
+	}
+	return key, wm.Biomes[key]
 }
 
 // SwitchToMap transitions to a different map (split map or merged region key).

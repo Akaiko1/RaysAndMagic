@@ -141,6 +141,7 @@ camera:
 
 # UI settings
 ui:
+  classic_phase_seconds: 0.12  # beat between Classic turn-based combat phases
   input_stagger_seconds: 0.08  # gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
   damage_blink_seconds: 0.025  # a hit party card blinks red this long
   turn_based_mouse_hold:
@@ -661,6 +662,8 @@ characters:
 graphics:
   # Default for Settings > Display. A saved player preference takes precedence.
   props_3d: true
+  # Use authored dungeon ceilings. Set false for the original panoramas and walls.
+  dungeon_ceilings: true
   view:
     # Ratios of the usable world viewport above the party panel.
     wide_focal_ratio: 0.637
@@ -1187,6 +1190,12 @@ graphics:
 
 day_night:
   half_cycle_seconds: 420
+  # Each open-sky biome rolls once per day and per night, on its own; the
+  # kinds it may roll are its map_configs.yaml biomes.*.weather list.
+  weather:
+    chance_percent: 20
+    duration_seconds: 120
+    fade_seconds: 5
   day_light: 1.0
   night_light: 0.7
   panorama_fade_seconds: 3

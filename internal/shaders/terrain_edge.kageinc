@@ -1,0 +1,104 @@
+// Each fan is rooted in a tilted plane. Blades start in a narrow sheath,
+// bow in different directions and turn their lighter side towards the sun.
+func grassTuft(p vec2, ink vec3, seed, aa float) vec4 {
+	fan := floor(p.x)
+	x, y := fract(p.x)-.5, p.y
+	phase := seed*6.28 + fan*.41
+	wind := .057*sin(phase+Time*2.2) + .023*sin(.63*phase+Time*3.7)
+	sway := .051*sin(phase*3.1) + wind
+	rgb := vec3(0)
+	alpha := 0.
+	// Alternate wide, low outside blades and upright inner growth. A pixel
+	// lies on few blades: the others are skipped above their tallest reach
+	// and beside the blade, where they cover nothing.
+	shortest, growth := .72, .27
+	for i := 0; i < 10; i++ {
+		j := float(i)
+		spread := (1.-floor(j*.5)*.21)
+		stature := 1.-.48*spread*spread
+		if y < (shortest+growth)*stature+aa {
+			h := fxHash(vec2(seed+fan, j+4.))
+			side := 1.-2.*mod(j, 2.)
+			length := (shortest+growth*h)*stature
+			t := clamp(y/length, 0., 1.)
+			root := side*spread*(.089+.047*h)
+			curve := side*(.21+.089*h)*spread + .055*(fract(h*8.)-.5)
+			d := x-root-t*(curve*(.34+.66*t)+sway*t)
+			width := (.014+.019*fract(h*4.))*(.76+.24*t)*(1.-.98*t*t)
+			if abs(d) < width+aa && y < length+aa {
+				a := (1.-smoothstep(width-aa, width+aa, abs(d))) * (1.-smoothstep(length-aa, length+aa, y))
+				// Conserve coverage as the tips taper below a pixel.
+				a *= min(1., width/aa)
+				fold := smoothstep(-aa, aa, d*side+width*(t-.5))
+				ridge := 1.-smoothstep(.0, .007+aa, abs(d+.37*width))
+				v := .29+.56*t+.26*h+.17*fold+.17*ridge
+				c := ink * v * mix(vec3(.55, .76, .59), vec3(1.23, 1.09, .99), t)
+				rgb = mix(rgb, c, a)
+				alpha = alpha + a*(1.-alpha)
+			}
+		}
+	}
+	return vec4(rgb, alpha)
+}
+
+func terrainEdge(mat float, p vec2, color vec4, shade, seed float) vec4 {
+	ink := color.rgb
+	a := color.a
+	aa := clamp(.6*fwidth(p.x), .002, .065)
+	if mat == worldRootShade {
+		d := length(p-.5) * 2.
+		a *= .62 * (1. - smoothstep(.16, 1., d))
+	} else if mat == worldGrass {
+		tuft := grassTuft(p, ink, seed, aa)
+		return vec4(tuft.rgb*(.94+.25*shade), tuft.a)*a*smoothstep(0., .055, p.y)
+	} else if mat == worldVineLeaf {
+		// Two curled shoulders at the stem narrow into a long drip tip.
+		s := fract(p.x)
+		leaf := floor(p.x)
+		side := mod(leaf, 2.)
+		t := seed + floor(leaf*.5)
+		grain := fxNoise(vec2(s*9.+t, p.y*6.))
+		vein := abs(fract((s-.23*p.y-.108*p.y*p.y+.02*grain)*4.6)-.5)
+		lobe := sqrt(max(0., 4.*s*(1.-s)))*(1.39-1.26*s+.16*(grain-.5)+.094*vein)
+		edge := p.y-lobe
+		blur := clamp(.59*fwidth(edge), .004, .1)
+		a *= 1.-smoothstep(-blur, blur, edge)
+		if a == 0. {
+			return vec4(0) // outside the leaf: nothing below reads a derivative
+		}
+		fine := 1.-smoothstep(.016, .073, aa)
+		rib := 1.-smoothstep(.01, .051+aa, p.y+.022*s)
+		veins := (1.-smoothstep(.01, .076+aa, vein))*fine
+		rim := 1.-smoothstep(.015, .08+blur, abs(edge))
+		light := .19+.42*shade+.19*side+.26*grain+.093*s
+		light += .15*smoothstep(.0, .39, vein)+.26*veins+.095*cos(p.y*9.)
+		ink *= mix(vec3(.62, .82, .67), vec3(1.12, 1.08, .94), .34*side+.66*s)*light
+		ink *= 1.-.55*smoothstep(-.189, -.022, edge)
+		ink += color.rgb*vec3(.68, .52, .22)*(.86*rib+.35*rim)
+	} else if mat == worldShale {
+		// Continuous layers, an occasional quartz seam, lichen on the crown
+		// and occlusion where the broken facets sink into the soil.
+		rock := floor((p.x+1.5)/3.)
+		q := p+seed*23.
+		mottle := fxNoise(q*3.2)
+		grit := fxNoise(q*14.)
+		slope := .33+.37*fxHash(vec2(seed, rock))
+		level := p.y-slope*(p.x-3.*rock)+.31*(mottle-.5)+.087*(grit-.5)
+		vein := abs(level-.54)
+		seam := (1.-smoothstep(.013, .044+aa, vein))*(1.-smoothstep(.021, .085, aa))
+		crust := smoothstep(.32, .66, p.y)*smoothstep(.65, .82, mottle+.16*grit)
+		ink = mix(ink, ink*vec3(.76, .87, .46), crust*.81)
+		ink *= mix(vec3(.74, .77, .96), vec3(1.1, 1.05, .97), shade)
+		ink *= (.7+.27*mottle+.16*grit+.18*seam+.083*smoothstep(.58, .62, level))*shade
+		ink *= .54+.54*smoothstep(-.04, .52, p.y)
+	} else if mat == worldDrift {
+		floatSand := sin(p.y*9.+seed*15.-Time*.79) * .039
+		phase := p.x*18. + sin(p.y*7.+seed*12.)*1.57 + floatSand
+		ripple := .068*sin(phase) + .032*sin(phase*2.+.6)
+		crest := 1. - smoothstep(.0, .15, abs(p.x-.333))
+		ink *= vec3(1., .96, .86) * (.58 + .41*shade + .13*crest + ripple)
+		ink += vec3(.063, .055, .034) * smoothstep(.21, .95, sin(phase-Time*1.61))
+		a *= smoothstep(.0, .22, min(p.y, 1.-p.y)) * smoothstep(.0, .26, min(p.x, 1.-p.x))
+	}
+	return vec4(ink*a, a)
+}

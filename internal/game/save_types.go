@@ -18,6 +18,7 @@ type GameSave struct {
 	TickRate           int               `json:"tick_rate,omitempty"`
 	PartyHinder        PartyHinderState  `json:"party_hinder,omitzero"`
 	Adventure          AdventureState    `json:"adventure,omitempty"`
+	MapNoticeVersion   int               `json:"map_notice_version,omitempty"`
 	Alchemy            AlchemyState      `json:"alchemy,omitempty"`
 	SpatialReuse       *status.DualClock `json:"spatial_reuse,omitempty"`
 	SpatialReuseFrames int               `json:"spatial_reuse_frames,omitempty" ticks:"frames"` // legacy, read into SpatialReuse
@@ -80,6 +81,7 @@ type GameSave struct {
 	// Turn-based state
 	TurnBasedTurnSuspended      bool `json:"turn_based_turn_suspended,omitempty"`
 	FightAggroAnswered          bool `json:"fight_aggro_answered,omitempty"`
+	ReturnToRealTime            bool `json:"return_to_real_time,omitempty"`
 	CurrentTurn                 int  `json:"current_turn,omitempty"`
 	PartyActionsUsed            int  `json:"party_actions_used,omitempty"`
 	PartyPenaltyFreeActionsUsed int  `json:"party_technique_actions_used,omitempty"`

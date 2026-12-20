@@ -1,0 +1,19 @@
+//include atmosphere.kageinc
+
+const (
+	CeilingGlass  = 1
+	CeilingTimber = 2
+	CeilingGears  = 3
+	CeilingDome   = 4
+	CeilingLava   = 5
+	CeilingTide   = 6
+	CeilingGeode  = 7
+	CeilingVent   = 8
+)
+
+const moonRadius = .069
+
+// Both the sky and the shaft use the same direction in world space.
+func moonDirection() vec3 {
+	return normalize(vec3(-.192, -1., .394))
+}

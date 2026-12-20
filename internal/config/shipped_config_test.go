@@ -129,3 +129,14 @@ func TestConfigChancesRejectOutOfRange(t *testing.T) {
 		}
 	}
 }
+
+func TestClassicPhaseTiming(t *testing.T) {
+	previous := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = previous })
+	for _, bad := range []string{"-1", "0", "1.1", ".nan"} {
+		path := configVariant(t, "classic_phase_seconds: 0.12", "classic_phase_seconds: "+bad)
+		if _, err := LoadConfig(path); err == nil || !strings.HasPrefix(err.Error(), path+": ui.classic_phase_seconds") {
+			t.Fatalf("classic phase %s: %v", bad, err)
+		}
+	}
+}

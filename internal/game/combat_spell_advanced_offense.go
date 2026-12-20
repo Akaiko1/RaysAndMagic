@@ -139,8 +139,21 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 		}
 	case config.MechanicPrismaticLight, config.MechanicSouldrinker:
 		drained := 0
-		for victimIndex, m := range cs.advancedSpellTargets(area, a.MaxTargets) {
-			cs.spawnAreaTargetFlight(def, m, victimIndex)
+		targets := cs.advancedSpellTargets(area, a.MaxTargets)
+		if cs.game.classicRunning() {
+			for i, m := range targets {
+				cs.spawnAreaTargetFlight(def, m, i)
+			}
+			changed = len(targets) > 0
+			// A target killed or gone while the bolts flew takes nothing.
+			if cs.game.classicAwaitImpact() {
+				targets = slices.DeleteFunc(targets, func(m *monster.Monster3D) bool { return !cs.game.monsterPresent(m) })
+			}
+		}
+		for victimIndex, m := range targets {
+			if !cs.game.classicRunning() {
+				cs.spawnAreaTargetFlight(def, m, victimIndex)
+			}
 			drained += cs.advancedSpellDamage(id, def, caster, m, instakillNone)
 			changed = true
 		}

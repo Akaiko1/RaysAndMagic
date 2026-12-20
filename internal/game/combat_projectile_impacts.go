@@ -153,7 +153,7 @@ func (cs *CombatSystem) landShots() {
 			continue
 		}
 		a.Launch.reachAimPoint(cs, a.ID, a.X, a.Y, a.VelX, a.VelY)
-		x, y, ok := a.Launch.landing(a.X, a.Y, a.VelX, a.VelY)
+		x, y, ok := a.Launch.landing(cs, a.X, a.Y, a.VelX, a.VelY)
 		if !ok {
 			continue
 		}
@@ -169,7 +169,7 @@ func (cs *CombatSystem) landShots() {
 			continue
 		}
 		p.Launch.reachAimPoint(cs, p.ID, p.X, p.Y, p.VelX, p.VelY)
-		x, y, ok := p.Launch.landing(p.X, p.Y, p.VelX, p.VelY)
+		x, y, ok := p.Launch.landing(cs, p.X, p.Y, p.VelX, p.VelY)
 		if !ok {
 			continue
 		}

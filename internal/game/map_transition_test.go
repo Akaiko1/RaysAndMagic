@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/storage"
 	"ugataima/internal/world"
 )
@@ -113,6 +114,27 @@ func TestTravelEntryPointsCommitFinalArrival(t *testing.T) {
 	}
 }
 
+func TestTravelEndsAutomaticTurnBased(t *testing.T) {
+	g, _, ts := travelFixture(t)
+	g.turnBasedMode = false
+	g.combatPreferences.AutoTurnBased = true
+	spawnMonsterAtTile(g, "goblin", 10, 10, ts)
+	g.updateFightTurnMode()
+	if !g.turnBasedMode {
+		t.Fatal("expected automatic entry")
+	}
+	if err := g.transitionToMap(mapTransition{mapKey: "missing"}); err == nil || !g.turnBasedMode {
+		t.Fatal("failed travel ended the current fight")
+	}
+	if err := g.transitionToMap(mapTransition{mapKey: "other", arrival: mapArrivalEntrance}); err != nil {
+		t.Fatal(err)
+	}
+	s := readTravelAutosave(t)
+	if g.turnBasedMode || s.TurnBased || s.ReturnToRealTime || s.TurnBasedTurnSuspended {
+		t.Fatal("departure carried an automatic turn into the arrival save")
+	}
+}
+
 func TestFailedTravelPreservesTimeline(t *testing.T) {
 	for _, failure := range []string{"manager", "missing_map", "nil_world", "busy"} {
 		for _, arrival := range []mapArrivalKind{mapArrivalPose, mapArrivalEntrance, mapArrivalTownPortal, mapArrivalUnderwater} {
@@ -176,6 +198,14 @@ func TestTeleporterTravelLocality(t *testing.T) {
 				if locality == "same_map" {
 					targetKey = "forest"
 				}
+				// Notices use local tiles even when both ends share a world.
+				tx, ty := wm.LocalizeTile(targetKey, dx, dy)
+				if wm.MapConfigs[targetKey] == nil {
+					wm.MapConfigs[targetKey] = &config.MapConfig{}
+				}
+				wm.MapConfigs[targetKey].Adventure = &config.AdventureConfig{Notices: []config.MapNotice{
+					{ID: "landing", Tiles: [][2]int{{tx, ty}}},
+				}}
 				g.turnBasedMode = turnBased
 				placePlayerAtTile(g, sx, sy, ts)
 				g.camera.Angle = 0.37
@@ -191,6 +221,10 @@ func TestTeleporterTravelLocality(t *testing.T) {
 				}
 				g.arrows = []Arrow{{ID: "ongoing", Active: true}}
 				NewInputHandler(g).checkTeleporter()
+				ref := mapNoticeRef{Map: targetKey, ID: "landing"}
+				if g.adventure.noticeTriggered(ref) != (locality != "refused_map") {
+					t.Fatalf("wrong notice on teleport: %v", g.adventure.PendingNotices)
+				}
 				wantX, wantY := (float64(dx)+0.5)*ts, (float64(dy)+0.5)*ts
 				wantAngle := 0.37
 				if turnBased {
@@ -215,6 +249,9 @@ func TestTeleporterTravelLocality(t *testing.T) {
 				}
 				if locality == "separate_map" {
 					save := readTravelAutosave(t)
+					if !save.Adventure.noticeTriggered(ref) {
+						t.Fatal("arrival save lost its landing notice")
+					}
 					if save.MapKey != targetKey || save.PlayerX != wantX || save.PlayerY != wantY || len(g.arrows) != 0 {
 						t.Fatal("cross-map teleporter did not commit the arrival")
 					}

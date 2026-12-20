@@ -64,6 +64,7 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 			g.levelUpChoiceQueue = []levelUpChoiceRequest{{}}
 			g.levelUpChoiceOpen = true
 		}, covers: true},
+		{name: "map notice", want: modalLayerNotice, set: func(g *MMGame, _ *UISystem) { g.activeNotice = &config.MapNotice{} }, covers: true},
 		{name: "guardian ward", want: modalLayerWard, set: func(g *MMGame, _ *UISystem) { g.pendingWard = &character.NPC{} }, covers: true},
 		{name: "camp", want: modalLayerCamp, set: func(g *MMGame, _ *UISystem) { g.campConfirmOpen = true }, covers: true},
 		{name: "camp rest", want: modalLayerCampRest, set: func(g *MMGame, _ *UISystem) { g.beginCampRest(false) }, covers: true},
@@ -481,6 +482,7 @@ func TestPickerEscapeIsConsumedInUpdate(t *testing.T) {
 		{"revival", func(g *MMGame) { g.revivalPickerOpen = true }, func(g *MMGame) bool { return !g.revivalPickerOpen }},
 		{"heal", func(g *MMGame) { g.healPickerOpen = true }, func(g *MMGame) bool { return !g.healPickerOpen }},
 		{"town portal", func(g *MMGame) { g.townPortalPickerOpen = true }, func(g *MMGame) bool { return !g.townPortalPickerOpen }},
+		{"map notice", func(g *MMGame) { g.activeNotice = &config.MapNotice{} }, func(g *MMGame) bool { return g.activeNotice == nil }},
 		{"ward", func(g *MMGame) { g.pendingWard = &character.NPC{} }, func(g *MMGame) bool { return g.pendingWard == nil }},
 		{"camp", func(g *MMGame) { g.campConfirmOpen = true }, func(g *MMGame) bool { return !g.campConfirmOpen }},
 	}
@@ -590,6 +592,9 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 			g.pendingQuestOffer = &questOffer{choice: illustratedChoice{illustration: "quest_offer_goblin_hunt", title: "Hunt", body: "Test", yes: "Yes", no: "No"}}
 		}},
 		{"skill trainer", func(g *MMGame, _ *UISystem) { g.dialogActive, g.skillTrainerPopup = true, true }},
+		{"map notice", func(g *MMGame, _ *UISystem) {
+			g.activeNotice = &config.MapNotice{Title: "Test", Body: "Test", Illustration: "story_forest_chest"}
+		}},
 		{"ward", func(g *MMGame, _ *UISystem) {
 			g.pendingWard = &character.NPC{Ward: &config.ObjectWard{Illustration: "story_pixie_ward", Warning: "Test warning", Title: "Test ward", Confirm: "Proceed"}}
 		}},

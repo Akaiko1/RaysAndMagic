@@ -272,6 +272,56 @@ value in code stands in for a loaded setting (`strictyaml.DecodeComplete`,
 `TestConfigKeysAreRequired`). A new setting goes into config.yaml in the same
 change as its field.
 
+### Outdoor weather and scenery
+
+The outdoor sky variants also control weather visibility. A biome in
+[map_configs.yaml](../assets/map_configs.yaml) lists the events it can have
+in `weather` (`rain`, `fog`); a biome without the list stays clear. Each
+listed biome rolls each day and each night on its own, once per playthrough,
+with `day_night.weather.chance_percent` and equal odds for each listed kind.
+Weather follows the current map's biome and switches with the sky, at once. The event
+starts at a random time that leaves room for `duration_seconds` within that
+phase. The first day starts at noon. A phase shorter than the duration stays
+clear. Both fades of `fade_seconds` fit inside the duration. Indoor visits
+hide weather while the world clock keeps running. A time skip can pass over
+an entire event.
+
+In [tiles.yaml](../assets/tiles.yaml), `terrain_edge` takes `grass`, `scree`,
+`sand` or `vines` on a non-walkable `crossed_standee`. Only outdoor maps show
+these edges, on sides bordering authored walkable ground. Traversal buffs leave the
+dressing in place. Omit the field for a bare edge.
+
+An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a
+`ceiling` to its `sky_texture`. Set `style` to `rose_window`, `timber`,
+`gearworks`, `broken_dome` or an elemental style. Place the central motif with `center: [x, y]`
+in local tile units. The window and dome accept an optional `light: [x, y]`
+for a shaft of light. The dome generates its moon and clouds through the
+openings. The indoor panorama remains the region illustration.
+
+With `graphics.dungeon_ceilings: true` in [config.yaml](../config.yaml),
+maps with a ceiling automatically extend solid, opaque, textured one-tile
+walls with a mirrored upper course. A lintel half a tile deep spans each
+doorway, centered over the door even after it opens. Set the option to
+`false` and restart to use the original panoramas and wall heights.
+
+The elemental styles are `lava_vault`, `tidal_glass`, `geode` and
+`wind_wells`. The center anchors the rock pattern or the central bay
+of a repeating vault. For `lava_vault`, add groups under `ceiling` like this.
+
+```yaml
+ceiling:
+  style: lava_vault
+  center: [27.5, 5.5]
+  stalactites:
+    - [7, 14, 3]
+    - [8, 11, 2]
+```
+
+Each group gives a unique zero-based tile X, tile Y and a count from 1 to 3.
+Placing a group on a mirrored wall opens only the upper course, exposing
+the next wall behind it. The lower course still blocks movement and vision.
+With ceilings off, the groups disappear and authored walls keep both courses.
+
 ## Rule numbers: balance.yaml
 
 Numbers that belong to a rule and not to one item, spell or monster live in

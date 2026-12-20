@@ -1,0 +1,231 @@
+// Long faults are fixed in the crust. Smaller fractures branch off them.
+// The moving part is the incandescent flow visible between the plates.
+func magmaCrust(p vec2, t, a float) vec3 {
+	coarse := vec2(noise(p*2.7), noise(p*2.1+23.))
+	bump := noise(p * 8.9)
+	chip := noise(p * 19.3)
+	grit := noise(p * 51.)
+	grain := bump*.48 + chip*.32 + grit*.2
+	q := p + .35*coarse + .21*grain
+	field := noise(q*1.15) + .12*noise(q*4.9) + .057*chip
+	vein := abs(field - .58)
+	cut := abs(noise((p+grain*.102)*3.52) + .12*chip - .57)
+	flow := noise(q*2. + vec2(t*.15, t*.06))
+	branch := cut + .155*max(0., vein-.07)
+	dist := min(vein, branch)
+	width := .009 + .021*flow
+	gap := min(vein-width, branch-.007)
+	// Raised lip on the hot side of a fracture, cooler stratified basalt beyond.
+	light := .31 + .36*floor(4.*grain) + .54*(chip-.5) + .51*(grit-.5)
+	c := mix(vec3(.064, .047, .052), vec3(.29, .214, .186), grain) * light
+	c *= .41 + .62*smoothstep(.0, .047, abs(bump+.17*chip-.49))
+	c += vec3(.61, .085, .012) * exp(-dist*11.) * (.47 + flow)
+	c += vec3(.45, .142, .04) * mask(gap-.026, .009, .008+a*.31) * grain
+	c += vec3(1., .235, .008) * mask(gap+.053, .053, .006+a*.39)
+	c += vec3(.96, .56, .084) * mask(vein, width*.51, .004+a*.33) * (.25 + flow)
+	return c
+}
+
+// A peened head, a dark socket, and a narrow highlight on the raised lip.
+func vaultStud(c, metal vec3, p vec2, a float) vec3 {
+	d := length(p)
+	glint := 1. - smoothstep(.1, .48, length(p-vec2(-.23, .27)))
+	head := metal*(.4+.34*p.y-.27*p.x+glint) + vec3(.37, .32, .17)*glint
+	c *= 1. - .78*mask(d, 1.27, a)
+	return mix(c, head, mask(d, .85, a))
+}
+
+// Deep moving caustics and the much smaller bubbles close to the glass
+// use different positions along the same ray.
+func tidalWater(q, slope vec2, t, h float) vec3 {
+	z := q + .115*slope + vec2(.047*t, -t*.072)
+	w := noise(z*1.4 + t*.11)
+	f := noise(z*2.36 + w*.75)
+	g := noise(q*3.52 - t*.12 + f*.53)
+	chop := noise(q*9. + g*.81 + t*.12)
+	focus := min(abs(f+.073*chop-.55), abs(g-.47)*1.6)
+	blue := vec3(.012, .089, .173) + vec3(.019, .53, .61)*(.71*f+.22*g+.44*h)
+	blue *= .61 + .57*w + .15*chop
+	blue += vec3(.49, .91, .81) * (.67*soft(focus*36.) + .23*soft(focus*8.)) * (.45 + .85*chop)
+	b := q*4.65 - vec2(.08, .34)*t
+	k := noise(floor(b) * 3.67)
+	b = fract(b) - .5 + .27*sin(vec2(37., 11.)*k)
+	r := length(b)
+	blue += vec3(.63, .94, .99) * smoothstep(.54, .95, k) * (.49*mask(r-.157, .03, .033) + .74*mask(length(b+vec2(.064, .062)), .043, .032))
+	return blue * (.56 + .48*smoothstep(0., .33, h))
+}
+
+// An observation dome is the intersection of the view ray and a sphere
+// whose equator lies below the lip. Brass ribs follow its meridians.
+func tidalDome(p, slope vec2, t, a, grain float) vec3 {
+	r := length(p)
+	arc := atan2(p.y, p.x) / tau
+	joint := abs(abs(p.x) - abs(p.y))
+	tile := min(wave(p.x*2.), wave(p.y*2.))
+	c := vec3(.049, .182, .18) * (.28 + grain*1.26) * (.55 + .48*smoothstep(0., .054, tile))
+	c += vec3(.39, .247, .124) * (rail(joint, .116, a) + .63*rail(joint-.212, .025, a))
+	if r < 1.68 {
+		A := dot(slope, slope) + 1.
+		B := dot(p, slope) + 1.46
+		C := dot(p, p) - 1.68*1.68
+		h := (sqrt(max(0., B*B-A*C)) - B) / A
+		q := p + slope*h
+		az := atan2(q.y, q.x) / tau
+		rad := length(q)
+		strut := wave(az*10.) * rad * .628
+		seam := min(strut, min(abs(rad-.45), abs(rad-1.27)*1.52))
+		wear := noise(q * 28.)
+		blue := tidalWater(q, slope, t, h)
+		blue *= .49 + .51*smoothstep(.025, .105, seam)
+		blue += vec3(.33, .62, .63) * mask(seam-.074, .007, a*.75)
+		metal := brass(.06+.63*rail(seam, .046, a*.56)+wear*.16) * (.63 + .56*wear)
+		c = mix(blue, metal, mask(seam, .054, a*.58))
+		c = vaultStud(c, vec3(1., .68, .26), vec2(strut, rad-1.27)/.061, a*7.)
+		c += vec3(.176, .63, .81) * mask(rad, .23, a)
+	}
+	if r > 1.655 {
+		// The collar is assembled in sections with raised fasteners.
+		patina := noise(p * 8.)
+		section := wave(arc*20.) * .556
+		rim := rail(r-1.79, .13, a) + .44*rail(r-1.71, .022, a) + .57*rail(r-1.926, .024, a)
+		bezel := brass(.14+rim*.69) * (.5 + .83*grain) * (.66 + .34*smoothstep(.004, .022, section))
+		bezel = mix(bezel, vec3(.044, .202, .171), .55*smoothstep(.7, .89, patina))
+		c = mix(c, bezel, mask(r-1.802, .15, a*.57))
+		c = vaultStud(c, vec3(1., .74, .34), vec2((fract(arc*40.)-.5)*.28, r-1.8)/.049, a*9.)
+	}
+	return c
+}
+
+// A cluster of dark and light crystal terminations around a larger cut
+// stone. The pavilion and crown have staggered facets.
+func geode(q vec2, grain, a float) vec3 {
+	ang := atan2(q.y, q.x) / tau
+	r := length(q)
+	cell := floor(ang * 18.)
+	k := .5 + .5*cos(cell*13.88)
+	f := fract(ang*18.) - .5
+	h := r + .27*abs(f) - .13*k
+	c := vec3(.055, .101, .079) * (.45 + grain)
+	if h < .83 {
+		tone := .23 + .37*k + .16*sign(f) + .37*step(.65, h)
+		c = mix(vec3(.016, .095, .086), vec3(.081, .857, .491), tone)
+		c += vec3(.27, .62, .33) * (mask(h-.8, .015, a) + .35*mask(f, .024, a))
+	}
+	d := max(max(abs(q.x), abs(q.y))*.81, (abs(q.x)+abs(q.y))*.577)
+	if d < .44 {
+		facet := 8.*ang + .5
+		line := abs(fract(facet) - .5)
+		light := .54 + .41*cos(floor(facet)*2.35619)
+		if d < .218+line*.31 {
+			light = .64 + .32*cos(floor(facet+.5)*2.35619+1.1)
+		}
+		c = mix(vec3(.006, .149, .116), vec3(.18, 1., .51), light)
+		c += vec3(.38, .91, .54) * mask(d-.402, .012, a)
+		c += vec3(.26, .54, .38) * mask(d, .192, a)
+		c += vec3(.73, .95, .68) * soft(length(q-vec2(-.21, .17))*23.)
+	}
+	c *= .75 + grain*.49
+	return c + vec3(.104, .438, .239)*soft(r*2.6)
+}
+
+// Recessed stepped masonry. Intersect successive ledges along the
+// viewing ray, including the vertical riser between each pair.
+func stoneCoffer(p, slope vec2, a float) vec3 {
+	q := p
+	width := 1.89
+	light := .78
+	uv := q
+	riser := false
+	for i := 0; i < 3; i++ {
+		size := max(abs(q.x), abs(q.y))
+		if size >= width {
+			break
+		}
+		d := (vec2(width) - sign(slope)*q) / max(abs(slope), vec2(.0001))
+		rise := min(d.x, d.y)
+		if rise < .17 {
+			s := q + rise*slope
+			uv = vec2(s.x, rise)
+			light = .46 + rise*1.32
+			if d.x < d.y {
+				uv.x = s.y
+				light += .23
+			}
+			riser = true
+			break
+		}
+		q += slope * .17
+		uv = q
+		width -= .31
+		light = 1.04
+	}
+	grain := .42*noise(uv*11.) + .31*noise(uv*33.) + .27*noise(uv*62.)
+	edge := max(abs(q.x), abs(q.y)) - width
+	if !riser && edge < 0. {
+		return geode(q, grain, a*.65)
+	}
+	along := uv.y
+	if abs(uv.y) > abs(uv.x) {
+		along = uv.x
+	}
+	if riser {
+		edge = uv.y
+		along = uv.x
+	}
+	blocks := along*2.66 + width*1.55
+	chips := (grain - .5) * .066
+	joint := wave(blocks)*.376 + chips
+	tile := noise(vec2(floor(blocks)*9., width*17.))
+	stone := mix(vec3(.138, .096, .064), vec3(.709, .541, .308), .61*grain+.44*tile)
+	stone *= light * (.48 + .61*smoothstep(.002, .025, joint))
+	stone += vec3(.25, .198, .123) * mask(joint-.023, .007, a*.59)
+	stone *= .52 + .51*smoothstep(.0, .049, edge+chips)
+	if riser {
+		return stone + vec3(.36, .204, .081)*rail(edge-.132, .019, a*.73)
+	}
+	// Copper lip, inset malachite band and square-headed bosses.
+	c := stone + brass(grain*.63)*(rail(edge-.052, .027, a*.67)+.37*rail(edge-.263, .016, a*.67))
+	band := abs(edge - .155)
+	green := vec3(.028, .363, .195) * (.54 + grain)
+	pattern := abs(wave(along*1.64)*.35 + band - .133)
+	green += vec3(.56, .341, .132) * mask(pattern, .017, a*.55)
+	c = mix(c, green, mask(band, .059, a*.69))
+	c += vec3(.56, .316, .099) * mask(band-.071, .009, a*.55)
+	stud := vec2((fract(along*1.64+.5)-.5)*.61, edge-.155)
+	return vaultStud(c, vec3(.95, .66, .29), stud/.061, a*8.)
+}
+
+// A cylindrical skylight. The slow impeller sits above the drum, so the
+// near rim masks its blades as the camera moves past the opening.
+func windWell(p, slope vec2, t, a, grain float) vec3 {
+	r := length(p)
+	c := vec3(.176, .219, .286) * (.67 + grain*.57)
+	seam := min(abs(abs(p.x)-abs(p.y)), min(abs(p.x), abs(p.y)))
+	c += vec3(.61, .48, .278) * (rail(seam, .09, a) + .46*rail(seam-.18, .025, a))
+	if r < 1.73 {
+		q := p + slope*.28
+		u := length(q)
+		if u < 1.73 {
+			sky := cloud(slope*1.34 + vec2(t*.065, 0.))
+			c = mix(vec3(.132, .51, .92), vec3(1., .998, .919), smoothstep(.293, .706, sky))
+			k := atan2(q.y, q.x) / tau
+			curve := fract(7.*(k-t*.024) + .37*u*u)
+			w := .32 + .17*u
+			metal := mix(vec3(.126, .203, .32), vec3(.86, .948, .995), .26+.69*curve/w)
+			metal += vec3(.36, .205, .048) * mask(curve-.055, .045, a)
+			c = mix(c, metal, mask(curve-w*.5, w*.5, a))
+			c = mix(c, brass(.69+q.y), mask(u, .33, a))
+			c += vec3(.38, .8, 1.) * mask(u, .174, a)
+		} else {
+			A := dot(slope, slope)
+			B := dot(p, slope)
+			h := (sqrt(max(0., B*B+A*(1.73*1.73-r*r))) - B) / max(.001, A)
+			q = p + slope*h
+			div := wave(atan2(q.y, q.x) / tau * 24.)
+			c = vec3(.331, .428, .552) * (.38 + h*2.9 + grain*.28)
+			c += vec3(.518, .342, .149) * rail(div, .065, a)
+			c += vec3(.413, .68, .714) * mask(h-.215, .013, a*.45)
+		}
+	}
+	return c + vec3(.739, .528, .232)*(rail(r-1.77, .084, a)+.62*rail(r-1.94, .029, a))
+}

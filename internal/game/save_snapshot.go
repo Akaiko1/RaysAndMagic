@@ -481,6 +481,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 	save := GameSave{
 		TickRate:         config.GetTargetTPS(),
 		Adventure:        cloneAdventureState(g.adventure),
+		MapNoticeVersion: mapNoticeSaveVersion,
 		TerrainChanges:   append([]TerrainChange(nil), g.terrainChanges...),
 		MapKey:           saveMapKey,
 		PlayerX:          savePX,
@@ -525,6 +526,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		StashTransferID:             g.pendingStashTransferID,
 		TurnBasedTurnSuspended:      g.turnBasedTurnSuspended,
 		FightAggroAnswered:          g.fightAggroAnswered,
+		ReturnToRealTime:            g.returnToRealTime,
 		CurrentTurn:                 g.currentTurn,
 		PartyRoot:                   g.partyRoot,
 		PartyHinder:                 g.partyHinder,

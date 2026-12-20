@@ -24,6 +24,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.rareBookMessage = ""
 	g.brewAnimation = nil
 	g.turnBasedMode = save.TurnBased
+	g.returnToRealTime = save.TurnBased && save.ReturnToRealTime && g.combatPreferences.AutoTurnBased
 	g.resetOverwatch()
 	g.turnBasedTurnSuspended = save.TurnBasedTurnSuspended
 	g.currentTurn = save.CurrentTurn

@@ -413,11 +413,11 @@ func (g *MMGame) applySkyForPhase(fade bool) {
 	if world.GlobalWorldManager == nil {
 		return
 	}
-	mc := world.GlobalWorldManager.GetCurrentMapConfig()
-	if mc == nil || mc.SkyTexture == "" {
+	base := g.scenePanorama(world.GlobalWorldManager.GetCurrentMapConfig())
+	if base == "" {
 		return
 	}
-	name := g.skyTextureForPhase(mc.SkyTexture)
+	name := g.skyTextureForPhase(base)
 	if name == g.currentSkyTexture {
 		return
 	}

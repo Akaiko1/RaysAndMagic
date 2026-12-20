@@ -70,7 +70,7 @@ func (g *MMGame) tickPendingTolls(turn bool) {
 
 func (cs *CombatSystem) ringToll(t pendingToll) {
 	m := t.Target
-	if m == nil || !m.IsAlive() || !slices.Contains(cs.game.world.Monsters, m) || cs.absorbIfSealed(m) {
+	if !cs.game.monsterOnWorld(m) || cs.absorbIfSealed(m) {
 		return
 	}
 	hit := cs.applyPartyMonsterAttack(m, t.Attack)

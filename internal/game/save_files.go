@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"os"
+	"slices"
 	"sort"
 	"time"
 
@@ -77,13 +78,52 @@ func (g *MMGame) autosaveErr() error {
 	return g.SaveGameToFile(saveRowPath(autosaveRow))
 }
 
-// quicksave writes the Quicksave slot (F5).
 func (g *MMGame) quicksave() {
-	if err := g.SaveGameToFile(saveRowPath(quicksaveRow)); err != nil {
-		g.AddCombatMessage(uitext.Text("combat.quicksave_failed"))
+	g.requestPlayerSave(quicksaveRow)
+}
+
+// Save slots persist the turn boundary, including any earned extra pass,
+// but not a suspended action or its projectiles. Keep the requested slot
+// even if the menu cursor moves. Loading another timeline drops requests.
+func (g *MMGame) requestPlayerSave(row int) {
+	if g.classicUnresolved() {
+		if !slices.Contains(g.classicSaveRows, row) {
+			g.classicSaveRows = append(g.classicSaveRows, row)
+			g.AddCombatMessage(uitext.Text("combat.save_after_action", saveRowLabel(row)))
+		}
+		if row != quicksaveRow {
+			g.closeMainMenu()
+		}
 		return
 	}
-	g.AddCombatMessage(uitext.Text("combat.quicksaved_shift_f4_to_load"))
+	if g.writePlayerSave(row) && row != quicksaveRow {
+		g.mainMenuMode = MenuMain
+	}
+}
+
+func (g *MMGame) flushClassicSaves() {
+	if len(g.classicSaveRows) == 0 || g.classic != nil || g.attackInFlight() {
+		return
+	}
+	for _, row := range g.classicSaveRows {
+		g.writePlayerSave(row)
+	}
+	g.classicSaveRows = nil
+}
+
+func (g *MMGame) writePlayerSave(row int) bool {
+	err := g.SaveGameToFile(saveRowPath(row))
+	switch {
+	case row == quicksaveRow && err != nil:
+		g.AddCombatMessage(uitext.Text("combat.quicksave_failed"))
+	case row == quicksaveRow:
+		g.AddCombatMessage(uitext.Text("combat.quicksaved_shift_f4_to_load"))
+	case err != nil:
+		g.AddCombatMessage(uitext.Text("combat.save_failed"))
+	default:
+		g.AddCombatMessage(uitext.Text("combat.saved_to", saveRowLabel(row)))
+	}
+	return err == nil
 }
 
 // quickload loads the Quicksave slot (Shift+F4).

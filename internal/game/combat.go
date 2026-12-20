@@ -1101,7 +1101,8 @@ func (cs *CombatSystem) createMeleeAttack(weapon items.Item, totalDamage int, is
 		cs.game.slashEffects = append(cs.game.slashEffects, slashEffect)
 	}
 
-	// Perform instant hit detection in arc
+	// In Classic the slash leads the hit.
+	cs.game.classicBeat()
 	cs.performMeleeHitDetection(weapon, totalDamage, meleeConfig, isCrit)
 }
 
@@ -3454,13 +3455,8 @@ func (cs *CombatSystem) markMonsterHit(m *monsterPkg.Monster3D) {
 // (removeDeadMonstersByID, which also unregisters its collision entity) and
 // awards the kill's XP/gold. Returns the XP awarded, for the kill message.
 func (cs *CombatSystem) finishMonsterKill(m *monsterPkg.Monster3D) int {
-	if m == nil {
+	if m == nil || cs.game.monsterLeaving(m) {
 		return 0
-	}
-	for _, id := range cs.game.deadMonsterIDs {
-		if id == m.ID {
-			return 0
-		}
 	}
 	cs.game.deadMonsterIDs = append(cs.game.deadMonsterIDs, m.ID)
 	// At rest, not mid-slide: the body lies on its tile.

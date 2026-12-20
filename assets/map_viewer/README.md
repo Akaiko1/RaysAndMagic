@@ -22,7 +22,7 @@ for Show Desktop; click the tab there):
    the file is as the page loaded it, rewriting only the placements that
    changed (comments and the rest stay; a placement reusing their YAML anchor
    gets its own copy); L reloads it from disk, asking first over unsaved edits.
-10. **Overlay** (F10) - author interactive zones, switches, guardian wards and boss patterns.
+10. **Overlay** (F10) - author interactive zones, switches, notices, guardian wards and boss patterns.
 11. **Actionables** (F11) - the rules sheet: every status from
     `assets/statuses.yaml` with what it does to the party and to monsters, and
     the auto-level HP of regular monsters and bosses (levels 5-100).
@@ -107,6 +107,19 @@ Interactive scene editing (Overlay, F10):
   focused control. In a picker, type to filter and use Up/Down to focus a row.
   In multi-select lists, Tab toggles the focused row. Enter and Apply confirm
   the selection. For a single choice, filtering to one result is enough.
+- + Notice shows an illustrated message once per campaign. Choose the first
+  map entry or mark walkable tiles. Click again to unmark a tile and press
+  Esc to finish. Reaching any one of the marked tiles disables the whole group.
+  Edit a group under Notices. Switching to entry mode clears the marked tiles.
+  Landmarks and the whole footprint of a building block placement. Use Skip
+  after use to retire a hint when the party has already used a particular
+  loot object or spell book. Moving that object in Overlay keeps the link.
+- Set the title, illustration, optional opening quote and message. Preview game
+  window checks the layout. Test scene starts a fresh visit with entry notices
+  and lets you click marked tiles. A failed preview leaves the trigger armed.
+  Reset preview rearms all notices. Keep the generated ID stable for edits.
+  Reusing a deleted ID also reuses its history in existing saves.
+  Examples are A Glint of Gold in forest and The Abandoned Church in church.
 - + Ward links one placed spell book or loot object to its guardians. You can
   also select the object and choose + Guardian ward. Check its coordinates
   when a map contains several copies. Select non-boss combat monster kinds on

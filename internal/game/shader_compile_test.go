@@ -70,6 +70,9 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 	branches := map[string]map[string][]string{
 		"telegraph_edge.kage":     {"fx": {"fxFlameStrip"}},
 		"telegraph_floor.kage":    {"fx": {"fxFlameStrip"}, "shape": {"castLane"}},
+		"ceiling.kage":            {"roof": {"CeilingGlass"}},
+		"sunshaft.kage":           {"roof": {"CeilingGlass"}},
+		"weather.kage":            {"weather": {"WeatherCodeRain"}},
 		"ground_edge.kage":        {"style": {"GroundWhirlpool"}},
 		"ground_surface.kage":     {"style": {"GroundWhirlpool"}},
 		"magic_floor.kage":        {"k": {"fxGlow"}},
@@ -191,7 +194,7 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 	}
 	// Authored ground and warning materials are shared with content
 	// validation; the telegraph reach comes from the monster package.
-	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go")}, files...)
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {

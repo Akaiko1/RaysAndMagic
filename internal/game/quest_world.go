@@ -160,7 +160,7 @@ func (g *MMGame) countQuestTargetsFromSource(def *quests.QuestDefinition, questI
 		if m == nil || m.QuestProgressIgnored {
 			return false
 		}
-		if !m.IsAlive() && !(includePendingDeaths && w == g.world && !slices.Contains(g.deadMonsterIDs, m.ID)) {
+		if !m.IsAlive() && !(includePendingDeaths && w == g.world && !g.monsterLeaving(m)) {
 			return false
 		}
 		return def.MatchesTarget(questMonsterTag(m)) && (!def.EncounterOnly || (m.IsEncounterMonster && m.EncounterRewards != nil && m.EncounterRewards.QuestID == questID))

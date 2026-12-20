@@ -313,6 +313,9 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		if !character.IsWalkUpPropType(s) && d.wardAt(spawn.X, spawn.Y) >= 0 {
 			return fmt.Errorf("Remove the guardian ward before changing its trigger type")
 		}
+		if !character.IsWalkUpPropType(s) && d.state.Adventure.NoticeForObject([2]int{spawn.X, spawn.Y}) != nil {
+			return fmt.Errorf("Clear the notice's Skip after use condition before changing the object type")
+		}
 		if s != character.NPCTypeSpellLectern {
 			n.Lectern = nil
 		}

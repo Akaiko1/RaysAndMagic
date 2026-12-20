@@ -128,9 +128,8 @@ func (ui *UISystem) displayIdentity() uiDisplayIdentity {
 	mix(uint64(boolInt(g.fontListOpen)))
 	mix(uint64(boolInt(g.brewAnimation != nil)))
 	mix(uint64(g.settingsTab))
-	// The Gameplay tab's page, the Builds class and the roster scroll decide
-	// what each settings control is bound to.
-	mix(uint64(g.gameplaySettingsPage))
+	// A page switch rebinds every control below the tabs.
+	mix(uint64(g.settingsPage()))
 	mix(uint64(g.buildsSettingsClass))
 	mix(uint64(g.buildsRosterScroll))
 	mix(uint64(ui.personalInventoryPage))
@@ -297,6 +296,9 @@ func (ui *UISystem) endDisplayedInput() {
 
 func (ui *UISystem) displayedInputCurrent() bool {
 	d := &ui.displayedInput
+	if ui.game.appScreen == AppScreenInGame && ui.game.classicBusy() && !ui.game.gameplayPausedByOverlay() {
+		return false
+	}
 	if !d.ready || d.identity != ui.displayIdentity() {
 		return false
 	}

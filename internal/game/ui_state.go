@@ -15,6 +15,7 @@ type menuState struct {
 	audioSettingsDirty     bool
 	displaySettingsDirty   bool
 	settingsTab            settingsTabKind
+	settingsPageIndex      [len(settingsTabs)]int
 	potionSettingsScroll   [2]int
 	slotSelection          int
 	savePage               int
