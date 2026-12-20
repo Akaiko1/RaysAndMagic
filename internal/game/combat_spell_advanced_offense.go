@@ -144,7 +144,11 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 			for i, m := range targets {
 				cs.spawnAreaTargetFlight(def, m, i)
 			}
-			cs.game.classicAwaitImpact()
+			changed = len(targets) > 0
+			// A target killed or gone while the bolts flew takes nothing.
+			if cs.game.classicAwaitImpact() {
+				targets = slices.DeleteFunc(targets, func(m *monster.Monster3D) bool { return !cs.game.monsterPresent(m) })
+			}
 		}
 		for victimIndex, m := range targets {
 			if !cs.game.classicRunning() {

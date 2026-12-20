@@ -405,6 +405,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	// Clear combat/projectile state (shared cleaner: also unregisters
 	// projectile collision entities and drops impact lights)
 	g.buffFxAnims = nil
+	g.abandonClassic()
 	g.clearTransientCombatState()
 	g.groundContainers = g.groundContainers[:0]
 	g.invalidateContainerFanCache()

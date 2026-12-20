@@ -4,7 +4,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
-	"ugataima/internal/world"
 )
 
 const (
@@ -14,12 +13,8 @@ const (
 )
 
 func (g *MMGame) elementalDomainAt(x, y float64) string {
-	if g.config == nil || world.GlobalWorldManager == nil {
-		return ""
-	}
-	ts := g.config.GetTileSize()
-	biome := g.biomeAtTile(TileIndex(x, ts), TileIndex(y, ts))
-	return world.GlobalWorldManager.Biomes[biome].ElementalAttackSchool
+	biome := g.biomeAt(x, y)
+	return biome.ElementalAttackSchool
 }
 
 func (ui *UISystem) modeDomainIconLayout() (domain, mode layoutRect) {

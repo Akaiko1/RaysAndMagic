@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"math/rand"
+	"slices"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -152,7 +153,7 @@ func (g *MMGame) checkBossFireTraps() {
 	}
 	ts := float64(g.config.GetTileSize())
 	ptx, pty := TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)
-	for i, t := range g.bossFireTraps {
+	for _, t := range g.bossFireTraps {
 		if t.TX != ptx || t.TY != pty {
 			continue
 		}
@@ -163,8 +164,12 @@ func (g *MMGame) checkBossFireTraps() {
 			}
 			return
 		}
-		g.classicBeat()
-		g.bossFireTraps = append(g.bossFireTraps[:i], g.bossFireTraps[i+1:]...)
+		// The marked trap stays in view through the beat. The world loop may
+		// clear the whole field meanwhile, so it is dropped by value.
+		if g.classicBeat() && !g.monsterPresent(owner) {
+			return
+		}
+		g.bossFireTraps = slices.DeleteFunc(g.bossFireTraps, func(o bossFireTrap) bool { return o == t })
 		g.detonateBossFireTrap(owner)
 		g.classicBeat()
 		return
@@ -181,7 +186,9 @@ func (g *MMGame) detonateBossFireTrap(owner *monsterPkg.Monster3D) {
 	g.logCombatLine(logToneBad, uitext.Text("combat.the_ground_erupts_in", logSlot), logSchoolWord(monsterPkg.DamageFire.String(), "brood-fire"))
 	g.CreateSpellHitEffect(g.camera.X, g.camera.Y, "fire", 26, 9, nil)
 	g.addScreenShake(3, 5)
-	g.classicBeat()
+	if g.classicBeat() && !g.monsterPresent(owner) {
+		return
+	}
 	// A trap carries its share of the owner's attack, not the owner's
 	// true_damage, under the cut of the sowing.
 	hit := monsterCharacterHit{

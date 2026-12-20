@@ -1,10 +1,12 @@
 package game
 
 import (
+	"fmt"
 	"testing"
 
 	"ugataima/internal/game/keytracker"
 	"ugataima/internal/monster"
+	"ugataima/internal/quests"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -106,6 +108,38 @@ func TestClassicArcherOrder(t *testing.T) {
 	classicUntil(t, gl, func() bool { return g.currentTurn == 0 })
 	if g.classicBusy() || !g.monsterTurnResolved || g.projectileCount() != 0 {
 		t.Fatal("party got an unfinished turn")
+	}
+}
+
+// An archer lost during its windup beat (TestClassicArcherOrder shoots) does
+// not shoot from beyond: killed, or gone from the world while still alive.
+func TestClassicWindupLostActor(t *testing.T) {
+	for _, loss := range []string{"killed", "despawned"} {
+		t.Run(loss, func(t *testing.T) {
+			g, gl, ts := tbBehaviorGame(t, 40, 40)
+			g.combatPreferences.ClassicTurnBased = true
+			placePlayerAtTile(g, 10, 10, ts)
+			archer := spawnMonsterAtTile(g, "elf_archer", 14, 10, ts)
+			g.world.Monsters = []*monster.Monster3D{archer}
+			hp := partyHPSum(g)
+			runOneMonsterTurn(g, gl)
+			if archer.AttackAnimFrames == 0 || len(g.arrows) != 0 {
+				t.Fatal("no windup")
+			}
+			if loss == "killed" {
+				archer.HitPoints = 0
+			} else {
+				g.world.Monsters = nil
+			}
+			shot := false // a missed shot is gone before the turn ends
+			classicUntil(t, gl, func() bool {
+				shot = shot || g.projectileCount() > 0
+				return g.currentTurn == 0
+			})
+			if shot || partyHPSum(g) != hp || g.classicBusy() {
+				t.Fatalf("lost archer still shot: shot=%v hp %d -> %d", shot, hp, partyHPSum(g))
+			}
+		})
 	}
 }
 
@@ -323,7 +357,7 @@ func TestClassicPreferenceLeavesRealtimeAndFastAlone(t *testing.T) {
 }
 
 func TestClassicSavesAtBoundary(t *testing.T) {
-	for _, stage := range []string{"hero", "dodged", "enemy", "extra", "abandoned"} {
+	for _, stage := range []string{"hero", "dodged", "enemy", "extra", "abandoned", "victory"} {
 		t.Run(stage, func(t *testing.T) {
 			h := newDisplayedModalHarness(t, 1024, 768)
 			g := h.g
@@ -368,6 +402,16 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 				}
 				return
 			}
+			if stage == "victory" {
+				g.questManager = quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{"finale": {Type: quests.QuestTypeKill, TargetCount: 1, Victory: true}}})
+				if err := g.questManager.ActivateQuest("finale"); err != nil {
+					t.Fatal(err)
+				}
+				g.questManager.MarkCompleted("finale")
+				if err := g.Update(); err != nil || !g.gameVictory || len(g.classicSaveRows) > 0 {
+					t.Fatal("victory screen dropped the pending save")
+				}
+			}
 			for range 10 * g.config.GetTPS() {
 				updateInputScreen(h)
 				if len(g.classicSaveRows) == 0 {
@@ -381,9 +425,15 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 				}
 				switch stage {
 				case "hero", "dodged":
-					hit := m.HitPoints < m.MaxHitPoints
-					if save.CurrentTurn != 1 || save.PartyActionsUsed != 1 || hit != (stage == "hero") || m.AttackAnimFrames > 0 || g.attackInFlight() {
-						t.Fatalf("wrong hero boundary turn=%d actions=%d hp=%d", save.CurrentTurn, save.PartyActionsUsed, m.HitPoints)
+					hp := -1
+					for _, saved := range save.MapMonsters[save.MapKey] {
+						if saved.ID == m.ID {
+							hp = saved.HitPoints
+						}
+					}
+					hit := hp >= 0 && hp < m.MaxHitPoints
+					if hp < 0 || save.CurrentTurn != 1 || save.PartyActionsUsed != 1 || hit != (stage == "hero") || m.AttackAnimFrames > 0 || g.attackInFlight() {
+						t.Fatalf("wrong hero boundary turn=%d actions=%d saved hp=%d", save.CurrentTurn, save.PartyActionsUsed, hp)
 					}
 				case "enemy":
 					if save.CurrentTurn != 0 || !save.MonsterTurnResolved {
@@ -393,6 +443,10 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 					if save.CurrentTurn != 1 || save.TurnBasedMonsterPassesLeft != 1 || !save.TurnBasedMonsterStatusTick || save.TurnBasedMonsterPassDelay <= 0 {
 						t.Fatal("did not save between the two passes")
 					}
+				case "victory":
+					if save.TurnBased {
+						t.Fatal("saved the fight the victory ended")
+					}
 				}
 			}
 		})
@@ -400,33 +454,41 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 }
 
 func TestClassicBossTrap(t *testing.T) {
-	g, gl, ts := tbBehaviorGame(t, 24, 24)
-	g.combatPreferences.ClassicTurnBased = true
-	placePlayerAtTile(g, 10, 10, ts)
-	boss := spawnMonsterAtTile(g, "dragon_brood_mother", 13, 10, ts)
-	g.bossFireTrapsOwner = boss.ID
-	g.bossFireTraps = []bossFireTrap{{TX: 10, TY: 10}}
-	for _, c := range g.party.Members {
-		c.HitPoints, c.MaxHitPoints = 10000, 10000
-		c.ActionsRemaining = 1
-	}
-	hp := partyHPSum(g)
-	g.checkBossFireTraps()
-	if !g.classicBusy() || len(g.bossFireTraps) != 1 || partyHPSum(g) != hp {
-		t.Fatal("boss trap did not arm separately")
-	}
-	for range 2 * g.config.GetTPS() {
-		if len(g.bossFireTraps) == 0 {
-			break
-		}
-		g.checkBossFireTraps()
-		gl.updateMonstersTurnBased()
-	}
-	if len(g.bossFireTraps) != 0 || partyHPSum(g) != hp {
-		t.Fatal("boss trap trigger and hit overlapped")
-	}
-	classicUntil(t, gl, func() bool { return !g.classicBusy() })
-	if partyHPSum(g) >= hp {
-		t.Fatal("no boss trap damage")
+	// The boss may die during the beat between the trigger and the hit.
+	for _, killed := range []bool{false, true} {
+		t.Run(fmt.Sprint("killed=", killed), func(t *testing.T) {
+			g, gl, ts := tbBehaviorGame(t, 24, 24)
+			g.combatPreferences.ClassicTurnBased = true
+			placePlayerAtTile(g, 10, 10, ts)
+			boss := spawnMonsterAtTile(g, "dragon_brood_mother", 13, 10, ts)
+			g.bossFireTrapsOwner = boss.ID
+			g.bossFireTraps = []bossFireTrap{{TX: 10, TY: 10}}
+			for _, c := range g.party.Members {
+				c.HitPoints, c.MaxHitPoints = 10000, 10000
+				c.ActionsRemaining = 1
+			}
+			hp := partyHPSum(g)
+			g.checkBossFireTraps()
+			if !g.classicBusy() || len(g.bossFireTraps) != 1 || partyHPSum(g) != hp {
+				t.Fatal("boss trap did not arm separately")
+			}
+			if killed {
+				boss.HitPoints = 0
+			}
+			for range 2 * g.config.GetTPS() {
+				if len(g.bossFireTraps) == 0 {
+					break
+				}
+				g.checkBossFireTraps()
+				gl.updateMonstersTurnBased()
+			}
+			if len(g.bossFireTraps) != 0 || partyHPSum(g) != hp {
+				t.Fatal("boss trap trigger and hit overlapped")
+			}
+			classicUntil(t, gl, func() bool { return !g.classicBusy() })
+			if burned := partyHPSum(g) < hp; burned == killed {
+				t.Fatalf("party burned=%v by a trap whose boss died=%v", burned, killed)
+			}
+		})
 	}
 }

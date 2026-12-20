@@ -31,16 +31,16 @@ func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 	dz := dot(b, b)
 	depth := -dot(a, b) / max(.01, dz)
 	h := up * depth
-	k := sat((z - h) / (z + .5))
+	k := sat((z - h) / (z + Eye))
 	r := a + b*depth
 	dist := length(r)
 	f := sat(1. - dist/(rad*(.8+k*.49)))
 	// Layer converts packed wall depth to tiles.
 	wall, _ := wallColumn(p.x, Layer, View.y)
-	amp := (1. - smoothstep(wall-.28, wall, depth)) * smoothstep(.14, 1., depth) * smoothstep(-.63, -.46, h) * (1. - smoothstep(z-.18, z+.1, h))
+	amp := (1. - smoothstep(wall-.28, wall, depth)) * smoothstep(.14, 1., depth) * smoothstep(-.13, .04, h+Eye) * (1. - smoothstep(z-.18, z+.1, h))
 	// Avoid all five light-shaft noise taps outside the shaft. The floor
 	// can still receive colored light there, but only before the wall.
-	floorVisible := up < -.01 && -.5/up < wall
+	floorVisible := up < -.01 && -Eye/up < wall
 	if (amp == 0. || f == 0.) && !floorVisible {
 		return vec4(0)
 	}
@@ -65,7 +65,8 @@ func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 		light += hue * sparkle * amp * f
 	}
 	if floorVisible {
-		uv := Cam.xy - .50*ray/up - source - lean*(z+.5)
+		foot := Cam.xy - Eye*ray/up
+		uv := foot - source - lean*(z+Eye)
 		d := length(uv) / rad
 		lum := exp(-1.24 * d * d)
 		if church {
@@ -75,14 +76,11 @@ func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 			s = mix(s, hue, 1.-smoothstep(.21, .48, d))
 			s = mix(s, hue, mask(d-.85, .088, .07))
 			light += s * lum * (.32 + .29*b1) * (.48 + .52*mask(d-.67, .09, .08))
+			side := vec2(abs(foot.x-Anchors.x)-1.17, wave(foot.y/2.)*2.)
+			light += vec3(1., .452, .088) * .15 * exp(-dot(side, side)*4.9)
 		} else {
 			light += hue * lum * .24 * smoothstep(.12, .58, noise(uv*2.)+.31)
 		}
-	}
-	if church && floorVisible {
-		foot := Cam.xy - .5*ray/min(-.001, up)
-		side := vec2(abs(foot.x-Anchors.x)-1.17, wave(foot.y/2.)*2.)
-		light += vec3(1., .452, .088) * .15 * exp(-dot(side, side)*4.9) * step(.0, -up)
 	}
 	return vec4(light, .17*fog)
 }

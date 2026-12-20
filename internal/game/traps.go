@@ -355,7 +355,11 @@ func (cs *CombatSystem) fireTraps(victimOf func(PlacedTrap) *monsterPkg.Monster3
 		t := cs.game.traps[i]
 		if mapKeyOnCurrentWorld(t.MapKey) {
 			if victim := victimOf(t); victim != nil && partyAreaHurts(victim) {
-				cs.game.classicBeat()
+				// A victim gone by the end of the beat leaves the trap armed.
+				if cs.game.classicBeat() && !cs.game.monsterPresent(victim) {
+					i++
+					continue
+				}
 				cs.game.traps = slices.Delete(cs.game.traps, i, i+1)
 				cs.fireTrap(&t, victim)
 				continue
@@ -377,21 +381,23 @@ func (cs *CombatSystem) fireTrap(t *PlacedTrap, victim *monsterPkg.Monster3D) {
 	}
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.springs_under", logSlot, logSlot), logAbility(def.Name), logMonsterName(victim))
 	cs.game.startTrapBurst(*t)
-	cs.game.classicBeat()
+	// The blast still goes off where it sprang; a victim gone meanwhile takes
+	// neither the single-target hit nor the riders.
+	gone := cs.game.classicBeat() && !cs.game.monsterPresent(victim)
 
 	if dmg := trapDamage(def, t.Owner); dmg > 0 {
 		if def.AoeRadiusTiles > 0 {
 			cs.forEachAreaVictim(cs.pointBlast(t.X, t.Y, def.AoeRadiusTiles), partyAreaHurts, func(m *monsterPkg.Monster3D) {
 				cs.applyTrapDamage(m, t.Owner, dmg, def.Element, def.Name)
 			})
-		} else {
+		} else if !gone {
 			cs.applyTrapDamage(victim, t.Owner, dmg, def.Element, def.Name)
 		}
 	}
 
 	// A sealed / idol-warded boss is immune to indirect damage (gated inside
 	// applyTrapDamage) - and to its control riders too. Skip stun/root for it.
-	if victim.IsDamageInvulnerable() {
+	if gone || victim.IsDamageInvulnerable() {
 		return
 	}
 

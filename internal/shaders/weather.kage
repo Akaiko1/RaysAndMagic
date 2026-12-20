@@ -5,9 +5,9 @@ package main
 //include wall_column.kageinc
 
 const (
-	weatherClear = 0
-	weatherRain  = 1
-	weatherFog   = 2
+	WeatherCodeClear = 0
+	WeatherCodeRain  = 1
+	WeatherCodeFog   = 2
 )
 
 func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
@@ -35,7 +35,7 @@ func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 	h := exp(-max(0., up-.05) * 4.)
 	if Anchors.w == 0. {
 		a := .82 + .12*h
-		if weather == weatherRain {
+		if weather == WeatherCodeRain {
 			a = .65 + .09*h
 		}
 		shade := mix(vec3(.165, .262, .366)+vec3(.29)*b, vec3(.65, .744, .804), h)

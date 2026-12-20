@@ -8,27 +8,35 @@ func grassTuft(p vec2, ink vec3, seed, aa float) vec4 {
 	sway := .051*sin(phase*3.1) + wind
 	rgb := vec3(0)
 	alpha := 0.
-	// Alternate wide, low outside blades and upright inner growth.
+	// Alternate wide, low outside blades and upright inner growth. A pixel
+	// lies on few blades: the others are skipped above their tallest reach
+	// and beside the blade, where they cover nothing.
+	shortest, growth := .72, .27
 	for i := 0; i < 10; i++ {
 		j := float(i)
-		h := fxHash(vec2(seed+fan, j+4.))
-		side := 1.-2.*mod(j, 2.)
 		spread := (1.-floor(j*.5)*.21)
-		length := (.72+.27*h)*(1.-.48*spread*spread)
-		t := clamp(y/length, 0., 1.)
-		root := side*spread*(.089+.047*h)
-		curve := side*(.21+.089*h)*spread + .055*(fract(h*8.)-.5)
-		d := x-root-t*(curve*(.34+.66*t)+sway*t)
-		width := (.014+.019*fract(h*4.))*(.76+.24*t)*(1.-.98*t*t)
-		a := (1.-smoothstep(width-aa, width+aa, abs(d))) * (1.-smoothstep(length-aa, length+aa, y))
-		// Conserve coverage as the tips taper below a pixel.
-		a *= min(1., width/aa)
-		fold := smoothstep(-aa, aa, d*side+width*(t-.5))
-		ridge := 1.-smoothstep(.0, .007+aa, abs(d+.37*width))
-		v := .29+.56*t+.26*h+.17*fold+.17*ridge
-		c := ink * v * mix(vec3(.55, .76, .59), vec3(1.23, 1.09, .99), t)
-		rgb = mix(rgb, c, a)
-		alpha = alpha + a*(1.-alpha)
+		stature := 1.-.48*spread*spread
+		if y < (shortest+growth)*stature+aa {
+			h := fxHash(vec2(seed+fan, j+4.))
+			side := 1.-2.*mod(j, 2.)
+			length := (shortest+growth*h)*stature
+			t := clamp(y/length, 0., 1.)
+			root := side*spread*(.089+.047*h)
+			curve := side*(.21+.089*h)*spread + .055*(fract(h*8.)-.5)
+			d := x-root-t*(curve*(.34+.66*t)+sway*t)
+			width := (.014+.019*fract(h*4.))*(.76+.24*t)*(1.-.98*t*t)
+			if abs(d) < width+aa && y < length+aa {
+				a := (1.-smoothstep(width-aa, width+aa, abs(d))) * (1.-smoothstep(length-aa, length+aa, y))
+				// Conserve coverage as the tips taper below a pixel.
+				a *= min(1., width/aa)
+				fold := smoothstep(-aa, aa, d*side+width*(t-.5))
+				ridge := 1.-smoothstep(.0, .007+aa, abs(d+.37*width))
+				v := .29+.56*t+.26*h+.17*fold+.17*ridge
+				c := ink * v * mix(vec3(.55, .76, .59), vec3(1.23, 1.09, .99), t)
+				rgb = mix(rgb, c, a)
+				alpha = alpha + a*(1.-alpha)
+			}
+		}
 	}
 	return vec4(rgb, alpha)
 }
@@ -55,6 +63,9 @@ func terrainEdge(mat float, p vec2, color vec4, shade, seed float) vec4 {
 		edge := p.y-lobe
 		blur := clamp(.59*fwidth(edge), .004, .1)
 		a *= 1.-smoothstep(-blur, blur, edge)
+		if a == 0. {
+			return vec4(0) // outside the leaf: nothing below reads a derivative
+		}
 		fine := 1.-smoothstep(.016, .073, aa)
 		rib := 1.-smoothstep(.01, .051+aa, p.y+.022*s)
 		veins := (1.-smoothstep(.01, .076+aa, vein))*fine

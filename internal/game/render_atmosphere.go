@@ -60,7 +60,7 @@ func (r *Renderer) prepareAtmosphere() {
 		a.ceiling = g.sceneCeiling(world.GlobalWorldManager.GetCurrentMapConfig())
 	}
 	a.vault.prepare(a.ceiling)
-	if a.ceiling == nil && a.weather.kind == weatherClear {
+	if a.ceiling == nil && a.weather.kind == config.WeatherCodeClear {
 		return
 	}
 	basis := g.cameraBasis()
@@ -84,7 +84,7 @@ func (r *Renderer) prepareAtmosphere() {
 func (r *Renderer) atmosphereOptions(stage float32) ebiten.DrawTrianglesShaderOptions {
 	a := &r.atmosphere
 	if a.opts.Uniforms == nil {
-		a.opts.Uniforms = map[string]any{"Cam": a.camera[:], "View": a.view[:], "Opt": a.settings[:], "Anchors": a.anchors[:], "Layer": a.layer[:], "Tint": a.tint[:]}
+		a.opts.Uniforms = map[string]any{"Cam": a.camera[:], "View": a.view[:], "Opt": a.settings[:], "Anchors": a.anchors[:], "Layer": a.layer[:], "Tint": a.tint[:], "Eye": float32(eyeHeightTiles)}
 	}
 	a.layer[0] = stage
 	op := a.opts
@@ -100,7 +100,7 @@ func (r *Renderer) drawBackdrop(dst *ebiten.Image) {
 	a := &r.atmosphere
 	if a.ceiling != nil {
 		r.drawCeiling(dst)
-	} else if a.weather.kind != weatherClear {
+	} else if a.weather.kind != config.WeatherCodeClear {
 		r.drawWeather(dst, weatherBack)
 	}
 }
@@ -175,7 +175,7 @@ func (r *Renderer) drawWeather(dst *ebiten.Image, stage float32) {
 	a := &r.atmosphere
 	h := float32(worldViewportBottom(r.game))
 	if stage == weatherFront {
-		if a.weather.kind == weatherFog {
+		if a.weather.kind == config.WeatherCodeFog {
 			// A flat premultiplied wash in screen space needs no per-pixel rays.
 			s := a.weather.strength
 			op := r.sharedDrawOpts()

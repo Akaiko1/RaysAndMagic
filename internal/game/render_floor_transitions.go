@@ -73,9 +73,7 @@ func (r *Renderer) floorBiomeKeyAt(x, y int) string {
 		biome = wm.BiomeAtTile(x, y)
 	}
 	if biome == "" {
-		if mc := wm.GetCurrentMapConfig(); mc != nil {
-			biome = mc.Biome
-		}
+		biome = wm.CurrentBiomeKey()
 	}
 	return biome
 }

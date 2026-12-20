@@ -104,15 +104,7 @@ func (ih *InputHandler) focusedMouseAttackTarget() *monster.Monster3D {
 }
 
 func (g *MMGame) monsterPointerPresent(target *monster.Monster3D) bool {
-	if !pointerSelectable(target) || g.world == nil {
-		return false
-	}
-	for _, live := range g.world.Monsters {
-		if live == target {
-			return true
-		}
-	}
-	return false
+	return pointerSelectable(target) && g.monsterOnWorld(target)
 }
 
 func (g *MMGame) monsterPointerInSight(target *monster.Monster3D) bool {

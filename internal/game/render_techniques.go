@@ -179,7 +179,7 @@ func (r *Renderer) collectLoreFronts() {
 		if !visualPlays(t) {
 			continue
 		}
-		b := r.spellWorldBuilder(v.originX, v.originY, 1)
+		b := r.spellWorldBuilder(v.originX, v.originY)
 		if b == nil {
 			continue
 		}

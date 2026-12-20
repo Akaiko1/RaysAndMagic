@@ -8,7 +8,6 @@ import (
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
 	"ugataima/internal/mathutil"
-	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -90,12 +89,8 @@ func (d *dissolveScene) draw(screen *ebiten.Image, rect image.Rectangle, img *eb
 }
 
 func (g *MMGame) campSceneSprite() string {
-	if wm := world.GlobalWorldManager; wm != nil {
-		ts := g.config.GetTileSize()
-		biome := g.biomeAtTile(TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts))
-		if scene := wm.Biomes[biome].CampScene; scene != "" {
-			return scene
-		}
+	if biome := g.biomeAt(g.camera.X, g.camera.Y); biome.CampScene != "" {
+		return biome.CampScene
 	}
 	return g.config.Camping.DefaultScene
 }

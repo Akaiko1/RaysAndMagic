@@ -384,16 +384,21 @@ func TestCrossfireUsesEachMonsterAttackCooldownRT(t *testing.T) {
 
 // Crossfire is a normal monster turn in TB too. A target being a summon or a
 // bound undead must not collapse an authored multi-attack turn to one swing.
+// In Classic, a foe lost after the first swing ends the attack and its post.
 func TestCrossfireUsesEachMonsterAttackCountTurnBased(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		attackerBound bool
+		name             string
+		attackerBound    bool
+		classic, loseFoe bool
 	}{
 		{name: "enemy_vs_card_summon"},
 		{name: "bound_undead_vs_enemy", attackerBound: true},
+		{name: "classic_bound_undead_vs_enemy", attackerBound: true, classic: true},
+		{name: "classic_foe_lost_after_first_swing", attackerBound: true, classic: true, loseFoe: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			game, gl, ts := tbBehaviorGame(t, 20, 20)
+			game.combatPreferences.ClassicTurnBased = tc.classic
 			fillTestParty(t, game)
 			placePlayerAtTile(game, 2, 2, ts)
 
@@ -412,9 +417,21 @@ func TestCrossfireUsesEachMonsterAttackCountTurnBased(t *testing.T) {
 			game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
 			game.refreshMonsterAIState()
 			runOneMonsterTurn(game, gl)
+			want := 7
+			if tc.loseFoe {
+				classicUntil(t, gl, func() bool { return target.HitPoints < 10 })
+				game.world.Monsters = []*monsterPkg.Monster3D{attacker}
+				want = 9
+			}
+			if tc.classic {
+				classicUntil(t, gl, func() bool { return !game.classicBusy() })
+			}
 
-			if want := 7; target.HitPoints != want {
-				t.Fatalf("target HP after crossfire turn = %d, want %d (three authored attacks)", target.HitPoints, want)
+			if target.HitPoints != want {
+				t.Fatalf("target HP after crossfire turn = %d, want %d", target.HitPoints, want)
+			}
+			if tc.classic && attacker.AttackPost == tc.loseFoe {
+				t.Fatalf("attacker holds a post=%v with foe lost=%v", attacker.AttackPost, tc.loseFoe)
 			}
 		})
 	}

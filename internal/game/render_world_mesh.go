@@ -47,7 +47,132 @@ func worldTriangleCenter(a, b, c worldModelPoint) worldModelPoint {
 type worldMeshFace struct {
 	vertices [3]ebiten.Vertex
 	depth    float64
+	// after, when pinned, is the tree arm this face must follow: in front of
+	// the arm's plane but no nearer than the arm (placeAmongArms).
+	after  spritePaintKey
+	pinned bool
+	// natural is the depth of a face placeAmongArms moved, which keeps the
+	// faces moved onto one arm in their own order; zero for a face in place.
+	natural float64
 }
+
+// naturalDepth is the face's depth before placeAmongArms moved it.
+func (f *worldMeshFace) naturalDepth() float64 {
+	if f.natural != 0 {
+		return f.natural
+	}
+	return f.depth
+}
+
+// paintsBefore reports whether the face paints ahead of the sprite with this
+// key. A face level with the sprite paints first unless it is pinned after an
+// arm the sprite does not follow.
+func (f *worldMeshFace) paintsBefore(s spritePaintKey) bool {
+	if c := comparePaintDepth(f.depth, s.paint); c != 0 {
+		return c < 0
+	}
+	return !f.pinned || compareSpritePaintKeys(f.after, s) < 0
+}
+
+// compareFacePaint is the face painter order, far to near, in step with
+// paintsBefore.
+func compareFacePaint(a, b *worldMeshFace) int {
+	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
+		return c
+	}
+	if a.pinned != b.pinned {
+		if a.pinned {
+			return 1
+		}
+		return -1
+	}
+	if a.pinned {
+		if c := compareSpritePaintKeys(a.after, b.after); c != 0 {
+			return c
+		}
+	}
+	return comparePaintDepth(a.naturalDepth(), b.naturalDepth())
+}
+
+// treeArmBound is a split tree arm as the world faces see it: its painter
+// key, its screen columns and its centre-to-end segment in camera space.
+type treeArmBound struct {
+	key            spritePaintKey
+	lo, hi         int
+	x0, z0, x1, z1 float64
+}
+
+// recordTreeArm keeps a split arm for placeAmongArms.
+func (r *Renderer) recordTreeArm(key spritePaintKey, centerX, centerY float64, arm treeArm) {
+	h := r.game.renderHelper
+	if arm.lo > arm.hi || h == nil {
+		return
+	}
+	x0, z0, ok0 := h.cameraSpaceXY(centerX, centerY)
+	x1, z1, ok1 := h.cameraSpaceXY(arm.endX, arm.endY)
+	if !ok0 || !ok1 {
+		return
+	}
+	r.treeArms = append(r.treeArms, treeArmBound{key, arm.lo, arm.hi, x0, z0, x1, z1})
+	r.treeArmReach = max(r.treeArmReach, math.Hypot(arm.endX-centerX, arm.endY-centerY))
+}
+
+// armsNear lists into dst this frame's tree arms that can reach the tile.
+func (r *Renderer) armsNear(x, y int, ts float64, dst []treeArmBound) []treeArmBound {
+	dst = dst[:0]
+	if len(r.treeArms) == 0 {
+		return dst
+	}
+	// Dressing stays within about half a tile beyond its own tile.
+	radius := max(1, int(math.Ceil(r.treeArmReach/ts+.6))-1)
+	for ty := y - radius; ty <= y+radius; ty++ {
+		for tx := x - radius; tx <= x+radius; tx++ {
+			if span, ok := r.treeArmTiles[[2]int{tx, ty}]; ok {
+				dst = append(dst, r.treeArms[span[0]:span[1]]...)
+			}
+		}
+	}
+	return dst
+}
+
+// placeAmongArms keeps a face on its own side of every tree arm it overlaps
+// on screen, whatever its centroid depth says: behind the arm's plane it
+// paints before the arm, in front of it after. (x, z) is the face centroid in
+// camera space. Where the arms disagree, the one it is in front of wins.
+func placeAmongArms(f *worldMeshFace, x, z float64, arms []treeArmBound) {
+	v := &f.vertices
+	lo, hi := min(v[0].DstX, v[1].DstX, v[2].DstX), max(v[0].DstX, v[1].DstX, v[2].DstX)
+	var after *spritePaintKey
+	before := math.Inf(-1)
+	for i := range arms {
+		a := &arms[i]
+		if float32(a.hi+1) < lo || float32(a.lo) > hi {
+			continue
+		}
+		ux, uz := a.x1-a.x0, a.z1-a.z0
+		face := ux*(z-a.z0) - uz*(x-a.x0)
+		eye := uz*a.x0 - ux*a.z0
+		switch side := face * eye; {
+		case side > 0:
+			if after == nil || compareSpritePaintKeys(a.key, *after) > 0 {
+				after = &a.key
+			}
+		case side < 0:
+			before = max(before, a.key.paint)
+		}
+	}
+	natural := f.depth
+	if comparePaintDepth(f.depth, before) > 0 {
+		f.depth = before
+	}
+	if after != nil && comparePaintDepth(f.depth, after.paint) <= 0 {
+		f.depth, f.after, f.pinned = after.paint, *after, true
+	}
+	if f.depth != natural {
+		f.natural = natural
+	}
+}
+
 type worldMeshRenderer struct {
 	opts        ebiten.DrawTrianglesShaderOptions
 	clock       [1]float32
@@ -59,7 +184,7 @@ type worldMeshRenderer struct {
 	faces       []worldMeshFace
 	order       []int
 	// The order is reusable exactly while the sequence of sort keys is unchanged.
-	sortedDepths   []float64
+	sortedKeys     []faceSortKey
 	projectedProps []projectedProp
 	nextFace       int
 	vertices       []ebiten.Vertex
@@ -75,9 +200,10 @@ type worldMeshRenderer struct {
 	props []propFaceRange
 	// wards are the warded prop models' motes this frame (placeWards).
 	wards []propWard
-	// overlap is keepOverlapOrder's scratch.
-	overlap worldOverlapScratch
-	hover   struct {
+	// overlap is keepOverlapOrder's scratch; nearArms armsNear's.
+	overlap  worldOverlapScratch
+	nearArms []treeArmBound
+	hover    struct {
 		first, last     int
 		painted, rimmed float64
 		pending         bool
@@ -474,21 +600,21 @@ func (r *Renderer) collectWorldModels() {
 	r.collectSolarFlares()
 	r.collectTerrainEdges()
 	r.collectStalactites()
-	if len(m.faces) > 0 || r.atmosphere.weather.kind == weatherFog || r.atmosphere.hasLight() {
+	if len(m.faces) > 0 || r.atmosphere.weather.kind == config.WeatherCodeFog || r.atmosphere.hasLight() {
 		r.prepareWorldMaterial()
 	}
 	m.sortFaces()
 	m.placeWards()
 }
 
-// sortFaces puts the faces' indices in paint order, far to near. Sort small
-// indices instead of thousands of full scene sprite records; equal-depth
-// faces retain their authored order deterministically.
+// sortFaces puts the faces' indices in paint order, far to near
+// (compareFacePaint). Sort small indices instead of thousands of full scene
+// sprite records; faces level in every key keep their authored order.
 func (m *worldMeshRenderer) sortFaces() {
-	if len(m.sortedDepths) == len(m.faces) && len(m.order) == len(m.faces) {
+	if len(m.sortedKeys) == len(m.faces) && len(m.order) == len(m.faces) {
 		same := true
-		for i, depth := range m.sortedDepths {
-			if depth != m.faces[i].depth {
+		for i, key := range m.sortedKeys {
+			if key != m.faces[i].sortKey() {
 				same = false
 				break
 			}
@@ -497,30 +623,42 @@ func (m *worldMeshRenderer) sortFaces() {
 			return
 		}
 	}
-	m.sortedDepths = m.sortedDepths[:0]
+	m.sortedKeys = m.sortedKeys[:0]
 	m.order = m.order[:0]
 	for i := range m.faces {
-		m.sortedDepths = append(m.sortedDepths, m.faces[i].depth)
+		m.sortedKeys = append(m.sortedKeys, m.faces[i].sortKey())
 		m.order = append(m.order, i)
 	}
 	slices.SortFunc(m.order, func(a, b int) int {
-		if c := comparePaintDepth(m.faces[a].depth, m.faces[b].depth); c != 0 {
+		if c := compareFacePaint(&m.faces[a], &m.faces[b]); c != 0 {
 			return c
 		}
 		return cmp.Compare(a, b)
 	})
 }
 
+// faceSortKey is what the face painter order reads of a face.
+type faceSortKey struct {
+	depth, natural float64
+	after          spritePaintKey
+	pinned         bool
+}
+
+func (f *worldMeshFace) sortKey() faceSortKey {
+	return faceSortKey{f.depth, f.natural, f.after, f.pinned}
+}
+
 // Merge the face stream with the sprite painter, flushing only at an actual
 // scenery/actor boundary. Transparent openings retain the correct background.
-// A face level with the sprite in depth paints first.
-func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, depth float64) {
+// A face level with the sprite in depth paints first unless it is pinned
+// after a tree arm the sprite does not follow (paintsBefore).
+func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey) {
 	m := &r.worldMesh
-	if m.nextFace >= len(m.order) || comparePaintDepth(m.faces[m.order[m.nextFace]].depth, depth) > 0 {
+	if m.nextFace >= len(m.order) || !m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
 		return
 	}
 	r.flushAuraCurtains(dst)
-	for m.nextFace < len(m.order) && comparePaintDepth(m.faces[m.order[m.nextFace]].depth, depth) <= 0 {
+	for m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
 		if len(m.vertices) > 60000 {
 			r.flushWorldFaces(dst)
 		}
@@ -1056,6 +1194,8 @@ type worldModelBuilder struct {
 	fireScale, fireSeed, fireBase float64
 	fill                          float64 // diffuse light from a fixture's own emitter
 	front                         float64 // a lore front's pace (spellWorldStyles front)
+	// arms are the tree arms the faces keep their side of (placeAmongArms).
+	arms []treeArmBound
 }
 
 type worldClipPoint struct{ x, z, height, u, v float64 }
@@ -1180,6 +1320,9 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		if max(v[0].DstX, v[1].DstX, v[2].DstX) < 0 || min(v[0].DstX, v[1].DstX, v[2].DstX) > view.width ||
 			max(v[0].DstY, v[1].DstY, v[2].DstY) < 0 || min(v[0].DstY, v[1].DstY, v[2].DstY) > view.height {
 			continue
+		}
+		if len(b.arms) > 0 {
+			placeAmongArms(&f, (points[0].x+points[k].x+points[k+1].x)/3, f.depth, b.arms)
 		}
 		// Paint the floor wash before any upright geometry, including
 		// its own flames. Wall clipping uses true per-pixel depth.

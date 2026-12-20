@@ -274,14 +274,17 @@ change as its field.
 
 ### Outdoor weather and scenery
 
-The outdoor sky variants also control weather visibility. In
-`day_night.weather`, `chance_percent` is shared by rain and fog. Each day and
-each night has one roll per playthrough, with equal odds for either effect
-on success. The event starts at a random time that leaves room for
-`duration_seconds` within that phase. The first day starts at noon. A phase
-shorter than the duration stays clear. Both fades of `fade_seconds` fit
-inside the duration. Indoor visits hide weather while the world clock keeps
-running. A time skip can pass over an entire event.
+The outdoor sky variants also control weather visibility. A biome in
+[map_configs.yaml](../assets/map_configs.yaml) lists the events it can have
+in `weather` (`rain`, `fog`); a biome without the list stays clear. Each
+listed biome rolls each day and each night on its own, once per playthrough,
+with `day_night.weather.chance_percent` and equal odds for each listed kind.
+Weather follows the current map's biome and switches with the sky, at once. The event
+starts at a random time that leaves room for `duration_seconds` within that
+phase. The first day starts at noon. A phase shorter than the duration stays
+clear. Both fades of `fade_seconds` fit inside the duration. Indoor visits
+hide weather while the world clock keeps running. A time skip can pass over
+an entire event.
 
 In [tiles.yaml](../assets/tiles.yaml), `terrain_edge` takes `grass`, `scree`,
 `sand` or `vines` on a non-walkable `crossed_standee`. Only outdoor maps show

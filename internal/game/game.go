@@ -2165,7 +2165,7 @@ func (g *MMGame) uiPixelScale() float64 {
 // Shutdown releases threading resources. Safe to call multiple times only via
 // the threading components' own idempotency - call once on game exit.
 func (g *MMGame) Shutdown() {
-	g.cancelClassic()
+	g.abandonClassic()
 	g.pendingWard = nil
 	g.activeNotice = nil
 	g.cancelCampPresentation()
@@ -2237,6 +2237,8 @@ func (g *MMGame) checkVictory() {
 		g.gameVictory = true
 		g.victoryTime = time.Now()
 		g.fireStoryTrigger(storyOnVictory, "", false)
+		// The victory screen holds the world loop, so its flush cannot run.
+		g.flushClassicSaves()
 	}
 }
 

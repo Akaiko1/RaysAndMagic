@@ -6,6 +6,7 @@ var View vec4    // width, horizon, focal length, horizontal half-FOV tangent
 var Opt vec4     // material, seconds, strength, roof height above eye or mist wall fade end
 var Anchors vec4 // ceiling center and light source, or mist depth scale, height, fade end and opacity
 var Layer float
+var Eye float // camera height above the floor, tiles
 var Tint vec3
 
 func axis(p vec2) vec2 {

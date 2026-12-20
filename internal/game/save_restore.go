@@ -186,6 +186,7 @@ func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, ta
 	g.pendingQuestSpawns = nil
 	g.buffFxAnims = nil
 	g.clearCardFx()
+	g.abandonClassic()
 	g.clearTransientCombatState()
 
 	// Restore the day/night clock BEFORE the sky refresh below so the panorama

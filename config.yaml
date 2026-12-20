@@ -1190,7 +1190,8 @@ graphics:
 
 day_night:
   half_cycle_seconds: 420
-  # One roll per day and per night. Rain and fog share the chance equally.
+  # Each open-sky biome rolls once per day and per night, on its own; the
+  # kinds it may roll are its map_configs.yaml biomes.*.weather list.
   weather:
     chance_percent: 20
     duration_seconds: 120

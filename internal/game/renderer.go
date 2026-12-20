@@ -317,11 +317,17 @@ type Renderer struct {
 	sortedSprites   []UnifiedSpriteRenderData
 	// Scenery props drawn this frame, for paintMonstersOverSceneryProps.
 	sceneryPropFronts []sceneryPropFront
-	zoneVisuals       []zoneVisual
-	floorVisuals      []zoneVisual // what lies on the floor, all painted by one zoneVisualFloor
-	magic             magicBatch
-	fieldCells        []zoneVisual // the tiles of lasting fields, indexed by magicCells
-	magicCells        map[magicCell]int
+	// This frame's split tree arms, the range of each crossed tile's arms in
+	// that list and the longest arm's reach (placeAmongArms).
+	treeArms     []treeArmBound
+	treeArmTiles map[[2]int][2]int
+	treeArmReach float64
+
+	zoneVisuals  []zoneVisual
+	floorVisuals []zoneVisual // what lies on the floor, all painted by one zoneVisualFloor
+	magic        magicBatch
+	fieldCells   []zoneVisual // the tiles of lasting fields, indexed by magicCells
+	magicCells   map[magicCell]int
 	// Reused draw options for glow quads (bubbles, projectile/arrow/slash glows).
 	// Thousands of glow draws per frame would otherwise allocate one options
 	// struct each; reset-and-reuse keeps the hot path allocation-free. Safe
@@ -1120,8 +1126,8 @@ func (r *Renderer) loadCurrentMapFloorTextures() {
 	// groups, so the atlas is cached per biome rather than per map file. The
 	// unified world spans several biomes at once - its atlas combines them all
 	// under "biome/group" keys (see floorTextureGroupKey).
-	cacheKey := mapConfig.Biome
-	groupSources := world.GlobalWorldManager.GetCurrentBiomeFloorTextureGroups()
+	cacheKey, biome := world.GlobalWorldManager.CurrentBiome()
+	groupSources := biome.FloorTextureGroups
 	if r.game.openWorldActive() {
 		cacheKey = world.OpenWorldKey
 		groupSources = openWorldFloorTextureGroups()
@@ -1474,7 +1480,7 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 		// Draw all sprites (trees, ferns, monsters, NPCs) sorted by depth
 		ts := time.Now()
 		r.drawAllSpritesSorted(screen)
-		if r.atmosphere.weather.kind != weatherClear {
+		if r.atmosphere.weather.kind != config.WeatherCodeClear {
 			r.drawWeather(screen, weatherFront)
 		}
 		r.statSpritesMs = float64(time.Since(ts).Microseconds()) / 1000.0
@@ -2056,7 +2062,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 		ambient = 1
 	}
 	setFloat("Ambient", float32(ambient))
-	if weather := r.atmosphere.weather; weather.kind == weatherRain {
+	if weather := r.atmosphere.weather; weather.kind == config.WeatherCodeRain {
 		setVec2("Rain", weather.age, weather.strength)
 	} else {
 		setVec2("Rain", 0, 0)
@@ -3206,6 +3212,11 @@ func (r *Renderer) crossedTreeRenderData(td *TransparentSpriteData, camX, camY, 
 }
 
 func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRenderData, start, end int) []UnifiedSpriteRenderData {
+	r.treeArms, r.treeArmReach = r.treeArms[:0], 0
+	if r.treeArmTiles == nil {
+		r.treeArmTiles = make(map[[2]int][2]int)
+	}
+	clear(r.treeArmTiles)
 	if start < 0 {
 		start = 0
 	}
@@ -3235,6 +3246,7 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 		}
 
 		tree.treeCenterDepth = tree.depthPerp
+		first := len(r.treeArms)
 		for armIndex, arm := range arms[:count] {
 			part := tree
 			part.treeArmOnly = true
@@ -3244,14 +3256,30 @@ func (r *Renderer) splitCrossedTreesForPainterOrder(sprites []UnifiedSpriteRende
 			part.treeArmSide = arm.side
 			part.treeArmLo, part.treeArmHi = arm.lo, arm.hi
 			part.depthPerp = arm.depth
+			at := i
 			if armIndex == 0 {
 				sprites[i] = part
 			} else {
+				at = len(sprites)
 				sprites = append(sprites, part)
 			}
+			r.recordTreeArm(part.paintKey(at), worldX, worldY, arm)
 		}
+		r.treeArmTiles[[2]int{tree.tileX, tree.tileY}] = [2]int{first, len(r.treeArms)}
 	}
 	return sprites
+}
+
+// emptyTreeArm is a split tree arm with no visible columns: point-blank, an
+// arm fully behind the camera carries an empty span and draws nothing.
+func (s *UnifiedSpriteRenderData) emptyTreeArm() bool {
+	return s.treeArmOnly && s.treeArmLo > s.treeArmHi
+}
+
+// paintKey is what the painter order reads of the sprite at this place in
+// the collected list.
+func (s *UnifiedSpriteRenderData) paintKey(index int) spritePaintKey {
+	return spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmOrder, index}
 }
 
 // paintDepth is the painter sort key; see paintAhead.
@@ -3327,8 +3355,7 @@ func compareSpritePaintKeys(a, b spritePaintKey) int {
 func (r *Renderer) sortSpritesForPainting(sprites []UnifiedSpriteRenderData) []UnifiedSpriteRenderData {
 	keys := r.spritePaintKeys[:0]
 	for i := range sprites {
-		s := &sprites[i]
-		keys = append(keys, spritePaintKey{s.paintDepth(), s.depthPerp, s.tileY, s.tileX, s.screenX, s.treeArmOrder, i})
+		keys = append(keys, sprites[i].paintKey(i))
 	}
 	slices.SortFunc(keys, compareSpritePaintKeys)
 	sorted := r.sortedSprites[:0]
@@ -3695,15 +3722,13 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectTechniqueHits(sprites, camX, camY, camDirX, camDirY, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
 
-	// Models first: their faces are scenery-prop fronts too. Curtains then
-	// split at the resolved paint keys.
+	// Split crosses first: the ground dressing and the curtains are placed
+	// by each arm. Models next: their faces are scenery-prop fronts too.
+	sprites = r.splitCrossedTreesForPainterOrder(sprites, crossedTreeStart, crossedTreeEnd)
 	r.collectWorldModels()
 	r.drawCeilingLight(screen)
 	r.paintMonstersOverSceneryProps(sprites)
-
-	// Split crosses before curtains so the latter use individual arm depths.
-	sprites = r.splitCrossedTreesForPainterOrder(sprites, crossedTreeStart, crossedTreeEnd)
-	if r.atmosphere.weather.kind == weatherFog {
+	if r.atmosphere.weather.kind == config.WeatherCodeFog {
 		for _, z := range mistPlanes {
 			sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeMist, depthPerp: z * tileSize, distance: z})
 		}
@@ -3737,8 +3762,11 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	r.selectWorldHover()
 
 	// Render all sprites in sorted order
-	for _, s := range sprites {
-		r.drawWorldFacesBefore(screen, s.paintDepth())
+	for i, s := range sprites {
+		// An empty arm draws nothing: the face run goes on.
+		if !s.emptyTreeArm() {
+			r.drawWorldFacesBefore(screen, r.spritePaintKeys[i])
+		}
 		if s.spriteType == SpriteTypeTileCurtain {
 			r.appendAuraCurtain(screen, s)
 			continue
@@ -3791,7 +3819,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			}
 		}
 	}
-	r.drawWorldFacesBefore(screen, math.Inf(-1))
+	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)})
 	r.flushAuraCurtains(screen)
 }
 

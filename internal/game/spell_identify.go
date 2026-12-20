@@ -2,7 +2,6 @@ package game
 
 import (
 	"image/color"
-	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
@@ -195,7 +194,7 @@ func (ui *UISystem) drawAllySpellTargeting(screen *ebiten.Image) {
 // of the party with a clear line to it - what Identify Monster, the Field
 // Guide and a foe-targeted technique may pick.
 func (g *MMGame) monsterInSight(target *monster.Monster3D, rangeTiles float64) bool {
-	if target == nil || !target.IsAlive() || g.world == nil || !slices.Contains(g.world.Monsters, target) {
+	if !g.monsterOnWorld(target) {
 		return false
 	}
 	x, y := g.partyPos()

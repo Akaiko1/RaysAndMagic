@@ -108,6 +108,20 @@ func (g *MMGame) monsterLeaving(m *monsterPkg.Monster3D) bool {
 	return slices.Contains(g.deadMonsterIDs, m.ID)
 }
 
+// monsterOnWorld reports a monster still alive on the party's world. A
+// reference held across frames (a pending toll, a picked target, a shot's
+// target) may outlive a kill, a despawn or a move to another world.
+func (g *MMGame) monsterOnWorld(m *monsterPkg.Monster3D) bool {
+	return m != nil && m.IsAlive() && g.world != nil && slices.Contains(g.world.Monsters, m)
+}
+
+// monsterPresent is monsterOnWorld for a monster held through world frames it
+// does not own (a Classic pause, a shot in flight): one queued to leave this
+// frame counts as gone too.
+func (g *MMGame) monsterPresent(m *monsterPkg.Monster3D) bool {
+	return g.monsterOnWorld(m) && !g.monsterLeaving(m)
+}
+
 // heaviestHero is the living hero whose weight on the boss's scale is the
 // greatest past its feather; the first in party order wins a tie.
 func (cs *CombatSystem) heaviestHero(m *monsterPkg.Monster3D) *character.MMCharacter {

@@ -65,6 +65,11 @@ func cog(p vec2, t, a float, c vec3) vec3 {
 
 //include elemental_vault.kageinc
 
+// Shared surface grain. The lava and geode roofs draw their own stone.
+func ceilingGrain(p vec2) float {
+	return .43*noise(p*12.) + .29*noise(p*45.) + .28*noise(p*3.)
+}
+
 func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
 	if Opt.z == 0. {
 		return vec4(0)
@@ -79,20 +84,20 @@ func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
 	if roof == CeilingLava {
 		return vec4(magmaCrust(p-Anchors.xy, Opt.y, aa)*max(.52, 1.17-.069*d), 1.)
 	}
-	grain := .43*noise(p*12.) + .29*noise(p*45.) + .28*noise(p*3.)
 	c := vec3(.078, .056, .035)
 	if roof == CeilingTide || roof == CeilingGeode || roof == CeilingVent {
 		cell := mod(p-Anchors.xy+2., 4.) - 2.
 		slope := ray / max(.001, up)
-		if roof == CeilingTide {
-			c = tidalDome(cell, slope, Opt.y, aa, grain)
-		} else if roof == CeilingGeode {
+		if roof == CeilingGeode {
 			c = stoneCoffer(cell, slope, aa)
+		} else if roof == CeilingTide {
+			c = tidalDome(cell, slope, Opt.y, aa, ceilingGrain(p))
 		} else {
-			c = windWell(cell, slope, Opt.y, aa, grain)
+			c = windWell(cell, slope, Opt.y, aa, ceilingGrain(p))
 		}
 		return vec4(c*max(.54, 1.13-.049*d), 1.)
 	}
+	grain := ceilingGrain(p)
 	if roof == CeilingGlass {
 		a := p - Anchors.xy
 		a.y = mod(a.y+3., 6.) - 3.

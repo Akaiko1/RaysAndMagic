@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 	"sort"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -227,7 +228,7 @@ func (gl *GameLoop) runMonsterPassTB() {
 func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, tickTurnStatuses bool) {
 	// Earlier actors and telegraphs can move the party during this pass.
 	playerX, playerY := gl.game.partyPos()
-	if !m.IsAlive() {
+	if gl.game.monsterGoneTB(m) {
 		return
 	}
 
@@ -282,15 +283,17 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 	case monster.AIBehaviorBoundAlly:
 		// Bound (Bind Undead): strike an enemy in reach or step toward it;
 		// without an enemy, follow the party without ever attacking it.
-		if m.AIFoe != nil && !m.AIFoe.IsAlive() {
-			// The cached target died earlier in this serial monster pass.
-			// Do not spend the action walking toward its corpse.
+		foe := m.AIFoe
+		if foe != nil && gl.game.monsterGoneTB(foe) {
+			// The cached target died or left earlier in this serial monster
+			// pass. Do not spend the action walking toward it.
 			gl.game.releaseMonsterAttackPost(m)
 			gl.game.refreshMonsterCollisionState(m)
 			return
 		}
-		if foe := m.AIFoe; foe != nil && foe.IsAlive() && gl.tryMonsterAttackFoeTurnBased(m, foe) {
-			// Claimed a distinct logical attack post and spent the turn striking.
+		if foe != nil && gl.tryMonsterAttackFoeTurnBased(m, foe) {
+			// The turn is spent: a strike from a claimed post, or a foe lost
+			// mid-attack with the post released.
 		} else {
 			gl.monsterMoveTurnBased(m) // no enemy in reach - close the distance
 		}
@@ -317,7 +320,7 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 	case monster.AIBehaviorFightFoe:
 		// A previous actor can kill this frame's cached foe. Wait for the next
 		// shared retarget instead of falling through to a party action.
-		if m.AIFoe == nil || !m.AIFoe.IsAlive() {
+		if gl.game.monsterGoneTB(m.AIFoe) {
 			gl.game.releaseMonsterAttackPost(m)
 			gl.game.refreshMonsterCollisionState(m)
 			return
@@ -360,7 +363,7 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 			if !gl.game.combat.bossEvasive(m) {
 				gl.game.combat.armMonsterRTAttackCooldowns(m)
 			}
-		} else {
+		} else if !gl.game.monsterGoneTB(m) {
 			gl.monsterCombatStepTB(m)
 		}
 	} else {
@@ -419,9 +422,10 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 	// Lured at a bound undead instead of the party: attack it (ranged mobs loose
 	// a bolt from within range, melee strike from an adjacent tile), else step
 	// toward it; never touch the party.
-	if foe := m.AIFoe; foe != nil && foe.IsAlive() {
+	if foe := m.AIFoe; foe != nil && !gl.game.monsterGoneTB(foe) {
 		if gl.tryMonsterAttackFoeTurnBased(m, foe) {
-			// Claimed a distinct logical attack post and spent the turn striking.
+			// The turn is spent: a strike from a claimed post, or a foe lost
+			// mid-attack with the post released.
 		} else if !gl.tryPhaseShiftTB(m) {
 			// Phase Shift is this turn's movement; without it the walk runs.
 			gl.monsterMoveTurnBased(m)
@@ -525,11 +529,18 @@ func (gl *GameLoop) tryMonsterAttackFoeTurnBased(attacker, foe *monster.Monster3
 	if gl == nil || gl.game == nil || gl.game.combat == nil || foe == nil {
 		return false
 	}
-	if !gl.game.combat.commitMonsterAttack(attacker, monsterAttackDestination{foe: foe}, monsterAttackTurn) {
-		return false
+	struck := gl.game.combat.commitMonsterAttack(attacker, monsterAttackDestination{foe: foe}, monsterAttackTurn)
+	if struck {
+		attacker.StateTimer = 0
 	}
-	attacker.StateTimer = 0
-	return true
+	// Classic frames during the attack may lose either side, before or after
+	// a swing lands: the turn ends, the post is released and nothing walks
+	// after the lost foe.
+	if gl.game.classicRunning() && (gl.game.monsterGoneTB(attacker) || gl.game.monsterGoneTB(foe)) {
+		gl.game.releaseMonsterAttackPost(attacker)
+		return true
+	}
+	return struck
 }
 
 // alivePartyIndices returns indices of party members who can still take a hit
@@ -643,7 +654,7 @@ func (gl *GameLoop) monsterMoveTurnBased(m *monster.Monster3D) {
 		return
 	}
 	m.WalkTurn(func(first bool) bool {
-		if foe := m.AIFoe; !first && ((foe != nil && !foe.IsAlive()) || gl.monsterCanStrikeTB(m)) {
+		if foe := m.AIFoe; !first && ((foe != nil && gl.game.monsterGoneTB(foe)) || gl.monsterCanStrikeTB(m)) {
 			return false
 		}
 		tx, ty := TileIndex(m.X, tileSize), TileIndex(m.Y, tileSize)
@@ -670,13 +681,20 @@ func (gl *GameLoop) stepMonsterTB(m *monster.Monster3D, tx, ty int, tileSize flo
 func (gl *GameLoop) turnBasedStepHazards(m *monster.Monster3D) func() bool {
 	return func() bool {
 		gl.applyStepHazards(m)
-		return m.IsAlive() && gl.monsterCanStepTB(m)
+		return !gl.game.monsterGoneTB(m) && gl.monsterCanStepTB(m)
 	}
 }
 
 func (gl *GameLoop) applyStepHazards(m *monster.Monster3D) {
 	g := gl.game
+	var walkers []*monster.Monster3D
 	if g.classicRunning() {
+		// The group that took the step, published before world frames run: an
+		// ambient walk moves bodies before this callback.
+		walkers = gl.bandWalkersTB(m)
+		for _, w := range walkers {
+			g.collisionSystem.UpdateEntity(w.ID, w.X, w.Y)
+		}
 		// Do not hold the screen for distant patrols.
 		if g.inPartyFight(m) || m.Bound {
 			if frames := int(g.stepGlideFrames()); frames > 0 {
@@ -688,11 +706,16 @@ func (gl *GameLoop) applyStepHazards(m *monster.Monster3D) {
 	if len(g.traps) == 0 && len(g.persistentDamageZones) == 0 {
 		return
 	}
-	walkers := gl.bandWalkersTB(m)
-	for _, w := range walkers {
-		g.combat.springTrapsUnder(w)
+	if walkers == nil {
+		walkers = gl.bandWalkersTB(m)
 	}
-	gl.applyZoneEntryDamageFor(walkers...)
+	// The glide, or an earlier walker's trap beat, may lose a walker.
+	for _, w := range walkers {
+		if !g.monsterGoneTB(w) {
+			g.combat.springTrapsUnder(w)
+		}
+	}
+	gl.applyZoneEntryDamageFor(slices.DeleteFunc(walkers, g.monsterGoneTB)...)
 }
 
 // monsterCanStrikeTB reports whether the monster already stands where it can

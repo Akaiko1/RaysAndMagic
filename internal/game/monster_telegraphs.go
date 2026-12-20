@@ -249,7 +249,7 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 				g.announceTelegraphRelease(m, a)
 			}
 			g.classicBeat()
-			if !s.Released || !g.telegraphAllowed(m) {
+			if !s.Released || !g.monsterPresent(m) || !g.telegraphAllowed(m) {
 				s.Cancel()
 				continue
 			}

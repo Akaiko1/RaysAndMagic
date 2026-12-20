@@ -126,6 +126,9 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 		if err := biome.ValidateFloorTransitions(); err != nil {
 			return fmt.Errorf("biome %q: %w", name, err)
 		}
+		if err := biome.ValidateWeather(); err != nil {
+			return fmt.Errorf("%s: biome %q: %w", filename, name, err)
+		}
 		wm.Biomes[name] = biome
 	}
 
@@ -542,18 +545,25 @@ func (wm *WorldManager) GetCurrentMapConfig() *config.MapConfig {
 	return nil
 }
 
-// GetCurrentBiomeFloorTextureGroups returns the floor-texture groups defined
-// by the current map's biome, or nil if the map/biome is unknown. The
-// renderer builds its floor atlas from these groups (keyed by group name).
-func (wm *WorldManager) GetCurrentBiomeFloorTextureGroups() map[string][]string {
-	mapConfig := wm.GetCurrentMapConfig()
-	if mapConfig == nil {
-		return nil
+// CurrentBiomeKey is the current map's biome; empty when the map is unknown.
+// Per-map presentation (sky, music, weather) follows it.
+func (wm *WorldManager) CurrentBiomeKey() string {
+	if wm == nil {
+		return ""
 	}
-	if biome, ok := wm.Biomes[mapConfig.Biome]; ok {
-		return biome.FloorTextureGroups
+	if mapConfig := wm.GetCurrentMapConfig(); mapConfig != nil {
+		return mapConfig.Biome
 	}
-	return nil
+	return ""
+}
+
+// CurrentBiome is CurrentBiomeKey with the biome's config.
+func (wm *WorldManager) CurrentBiome() (string, config.BiomeConfig) {
+	key := wm.CurrentBiomeKey()
+	if key == "" {
+		return "", config.BiomeConfig{}
+	}
+	return key, wm.Biomes[key]
 }
 
 // SwitchToMap transitions to a different map (split map or merged region key).

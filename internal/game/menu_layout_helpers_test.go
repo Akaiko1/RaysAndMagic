@@ -81,7 +81,7 @@ func settingsLayoutBoxes(screenW, screenH int, ornate bool, tab settingsTabKind)
 	}
 	if tab == settingsTabDisplay {
 		for _, wide := range []bool{false, true} {
-			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("view-%v", wide), viewChoiceRect(px, py, panelW, wide)))
+			boxes = append(boxes, namedLayoutBox(fmt.Sprintf("view-%v", wide), settingsCardRect(settingsChoiceBox(px, py, panelW), wide)))
 		}
 	} else if tab == settingsTabGameplay {
 		for _, classic := range []bool{false, true} {

@@ -58,35 +58,53 @@ func (g *MMGame) classicRunning() bool {
 	return g.classic != nil && g.classic.running
 }
 
+// monsterGoneTB reports a monster held through a turn-based pass that can no
+// longer act or be acted on. A Fast pass runs inside one frame, where only
+// death ends it; Classic frames can also despawn it or move it away.
+func (g *MMGame) monsterGoneTB(m *monster.Monster3D) bool {
+	return m == nil || !m.IsAlive() || g.classicRunning() && !g.monsterPresent(m)
+}
+
 // A zero delay waits for the last actual impact or expiry. Visual tails and
 // effects scheduled for a future round do not hold the current turn.
-func (g *MMGame) classicPause(frames int) {
-	if s := g.classic; s != nil && s.running && !s.yield(frames) {
+// It reports whether world frames ran: a monster held across a pause must
+// then be rechecked with monsterPresent.
+func (g *MMGame) classicPause(frames int) bool {
+	s := g.classic
+	if s == nil || !s.running {
+		return false
+	}
+	if !s.yield(frames) {
 		// stop unwinds even a nested walk or spell without executing its
 		// remaining effects against a new world.
 		panic(s)
 	}
+	return true
 }
 
-func (g *MMGame) classicBeat() {
-	if g.classicRunning() {
-		g.classicPause(max(1, g.framesForSeconds(g.config.UI.ClassicPhaseSeconds)))
-	}
+func (g *MMGame) classicBeat() bool {
+	return g.classicRunning() && g.classicPause(max(1, g.framesForSeconds(g.config.UI.ClassicPhaseSeconds)))
 }
 
-func (g *MMGame) classicAwaitImpact() {
-	if g.classicRunning() && g.attackInFlight() {
-		g.classicPause(0)
-	}
+func (g *MMGame) classicAwaitImpact() bool {
+	return g.classicRunning() && g.attackInFlight() && g.classicPause(0)
 }
 
+// cancelClassic stops the suspended action. Saves queued behind it still
+// write on the next safe frame (victory, map change).
 func (g *MMGame) cancelClassic() {
-	g.classicSaveRows = nil
 	s := g.classic
 	g.classic = nil
 	if s != nil && !s.running {
 		s.stop()
 	}
+}
+
+// abandonClassic leaves the timeline: a load, a new game, the title screen or
+// exit drops the saves queued behind the action as well.
+func (g *MMGame) abandonClassic() {
+	g.cancelClassic()
+	g.classicSaveRows = nil
 }
 
 // The world scheduler alone resumes a suspended sequence. In particular,

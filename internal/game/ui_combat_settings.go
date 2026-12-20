@@ -92,10 +92,6 @@ func combatSettingsTextLayout(px, py, panelW int) []combatSettingsText {
 	return append(texts, autoTurnBasedTexts(px, py, panelW)...)
 }
 
-func viewChoiceRect(px, py, panelW int, wide bool) layoutRect {
-	return settingsCardRect(settingsChoiceBox(px, py, panelW), wide)
-}
-
 func settingsCardRect(box layoutRect, right bool) layoutRect {
 	const gap = 16
 	w := (box.w - 32 - gap) / 2

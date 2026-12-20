@@ -121,18 +121,19 @@ func (p projectileLaunch) targetOffset(cs *CombatSystem) (float64, float64, bool
 }
 
 // landing is where an aimed shot ends without a hit, on the tick it crosses
-// that point. If its selected target died before the shot arrived, it ends on
-// the spot it was aimed at; otherwise one flying on past that spot ends where
-// its line meets the floor, unless it flies level after a target still ahead
-// (level). A shot through its target (pierce) is not affected.
-func (p projectileLaunch) landing(x, y, vx, vy float64) (lx, ly float64, ok bool) {
+// that point. If its selected target died or left the world before the shot
+// arrived, it ends on the spot it was aimed at; otherwise one flying on past
+// that spot ends where its line meets the floor, unless it flies level after a
+// target still ahead (level). A shot through its target (pierce) is not
+// affected.
+func (p projectileLaunch) landing(cs *CombatSystem, x, y, vx, vy float64) (lx, ly float64, ok bool) {
 	if p.target == nil || p.passed || p.aimDistance <= 0 {
 		return 0, 0, false
 	}
 	travel := p.travel(x, y)
 	crossed := func(at float64) bool { return travel >= at && travel-(vx*p.dx+vy*p.dy) < at }
 	switch {
-	case !p.target.IsAlive() && crossed(p.aimDistance):
+	case crossed(p.aimDistance) && !cs.game.monsterPresent(p.target):
 		return p.x + p.dx*p.aimDistance, p.y + p.dy*p.aimDistance, true
 	case !p.level && p.floorDistance > p.aimDistance && crossed(p.floorDistance):
 		return p.x + p.dx*p.floorDistance, p.y + p.dy*p.floorDistance, true
@@ -141,15 +142,15 @@ func (p projectileLaunch) landing(x, y, vx, vy float64) (lx, ly float64, ok bool
 }
 
 // reachAimPoint decides level on the tick the shot at (x, y) moving (vx, vy)
-// will reach the spot it was aimed at: its living target is still ahead in
-// its path when the target's body, widened by the shot's own, still covers the
-// shot's line beyond that spot.
+// will reach the spot it was aimed at: its target, still in the world, is
+// ahead in its path when the target's body, widened by the shot's own, still
+// covers the shot's line beyond that spot.
 func (p *projectileLaunch) reachAimPoint(cs *CombatSystem, shotID string, x, y, vx, vy float64) {
-	if p.target == nil || p.passed || p.aimDistance <= 0 || !p.target.IsAlive() {
+	if p.target == nil || p.passed || p.aimDistance <= 0 {
 		return
 	}
 	travel := p.travel(x, y)
-	if travel >= p.aimDistance || travel+vx*p.dx+vy*p.dy < p.aimDistance {
+	if travel >= p.aimDistance || travel+vx*p.dx+vy*p.dy < p.aimDistance || !cs.game.monsterPresent(p.target) {
 		return
 	}
 	body, shot := cs.game.collisionSystem.GetEntityByID(p.target.ID), cs.game.collisionSystem.GetEntityByID(shotID)

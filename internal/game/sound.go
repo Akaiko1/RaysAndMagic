@@ -176,9 +176,7 @@ func (g *MMGame) updateLocationMusic() {
 	if g.appScreen == AppScreenMainMenu {
 		scene = sound.MusicMainMenu
 	} else if g.appScreen == AppScreenInGame && world.GlobalWorldManager != nil {
-		if mapConfig := world.GlobalWorldManager.GetCurrentMapConfig(); mapConfig != nil {
-			biome = mapConfig.Biome
-		}
+		biome = world.GlobalWorldManager.CurrentBiomeKey()
 		if g.world != nil && bossMusicCombatActive(g.world.Monsters) {
 			scene = sound.MusicBoss
 		}

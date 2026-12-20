@@ -4,40 +4,31 @@ import (
 	"math/rand/v2"
 
 	"ugataima/internal/config"
-)
-
-type weatherKind int
-
-const (
-	weatherClear weatherKind = iota
-	weatherRain
-	weatherFog
+	"ugataima/internal/world"
 )
 
 type forecast struct {
-	kind  weatherKind
+	kind  int // config.WeatherCode*
 	start int // seconds since the start of the playable part of this phase
 }
 
-// A local stream keyed by the saved run and phase makes the one roll stable
-// across saves and region changes without consuming gameplay randomness.
-func phaseForecast(run string, phase int, seconds int, settings config.WeatherConfig) forecast {
-	if run == "" || settings.ChancePercent == 0 || settings.DurationSeconds <= 0 || seconds < settings.DurationSeconds {
+// Each biome rolls its own phase from a local stream keyed by the saved run,
+// the biome and the phase: stable across saves and region changes, and
+// separate from gameplay randomness. A biome without weather kinds stays clear.
+func phaseForecast(run, biome string, kinds []config.WeatherKind, phase int, seconds int, settings config.WeatherConfig) forecast {
+	if run == "" || len(kinds) == 0 || settings.ChancePercent == 0 || settings.DurationSeconds <= 0 || seconds < settings.DurationSeconds {
 		return forecast{}
 	}
-	rng := rand.New(rand.NewPCG(uint64(seedFromID(run)), uint64(phase)))
+	rng := rand.New(rand.NewPCG(uint64(seedFromID(run+"/"+biome)), uint64(phase)))
 	if rng.IntN(100) >= settings.ChancePercent {
 		return forecast{}
 	}
-	kind := weatherRain
-	if rng.IntN(2) == 1 {
-		kind = weatherFog
-	}
+	kind := kinds[rng.IntN(len(kinds))].Code()
 	return forecast{kind, rng.IntN(seconds - settings.DurationSeconds + 1)}
 }
 
 type forecastKey struct {
-	run            string
+	run, biome     string
 	phase, seconds int
 	settings       config.WeatherConfig
 }
@@ -48,12 +39,14 @@ type weatherCache struct {
 }
 
 type weatherFrame struct {
-	kind          weatherKind
+	kind          int
 	strength, age float32
 }
 
 // Weather follows the same clock as the sky. A time skip can jump across
-// the entire event. A visit indoors only hides it.
+// the entire event. A visit indoors only hides it. Weather belongs to the
+// current map's biome and switches with the sky: entering another region
+// shows that biome's weather for the same moment at once.
 func (g *MMGame) outdoorWeather() weatherFrame {
 	if !g.dayNightOutdoor || g.dayNightSkipActive || g.config == nil {
 		return weatherFrame{}
@@ -71,14 +64,15 @@ func (g *MMGame) outdoorWeather() weatherFrame {
 		length = g.dayNightPhaseStartFrame(true)
 	}
 	rate := g.tickRate()
-	key := forecastKey{g.playthroughID, g.dayNightDay, length / rate, settings}
+	name, biome := world.GlobalWorldManager.CurrentBiome()
+	key := forecastKey{g.playthroughID, name, g.dayNightDay, length / rate, settings}
 	if key != g.weather.key {
-		g.weather = weatherCache{key, phaseForecast(key.run, key.phase, key.seconds, settings)}
+		g.weather = weatherCache{key, phaseForecast(key.run, name, biome.Weather, key.phase, key.seconds, settings)}
 	}
 	event := g.weather.event
 	age := (g.dayNightFrames-start+cycle)%cycle - event.start*rate
 	duration := settings.DurationSeconds * rate
-	if event.kind == weatherClear || age < 0 || age >= duration {
+	if event.kind == config.WeatherCodeClear || age < 0 || age >= duration {
 		return weatherFrame{}
 	}
 	fade := min(1., float64(min(age+1, duration-age))/(settings.FadeSeconds*float64(rate)))

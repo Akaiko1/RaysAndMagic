@@ -173,17 +173,12 @@ func (g *MMGame) startMonsterSpellVisual(def spells.SpellDefinition, m *monster.
 	g.spellWorldVisuals = append(g.spellWorldVisuals, v)
 }
 
-func (r *Renderer) spellWorldBuilder(x, y, alpha float64) *worldModelBuilder {
-	ts := r.game.config.GetTileSize()
+func (r *Renderer) spellWorldBuilder(x, y float64) *worldModelBuilder {
 	ox, oz, ok := r.game.renderHelper.cameraSpaceXY(x, y)
 	if !ok {
 		return nil
 	}
-	xx, xz, _ := r.game.renderHelper.cameraSpaceXY(x+ts, y)
-	yx, yz, _ := r.game.renderHelper.cameraSpaceXY(x, y+ts)
-	b := &r.worldMesh.builder
-	*b = worldModelBuilder{r: r, x: x, y: y, ts: ts, alpha: alpha, triangles: b.triangles[:0], origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}}
-	return b
+	return r.placedModel(x, y, ox, oz, r.game.config.GetTileSize())
 }
 
 // glacierAge is the time since the freeze front reached the tile at (x, y):
@@ -285,7 +280,7 @@ func (r *Renderer) collectSolarFlares() {
 			}
 			distance := float64(i) * v.length / float64(sections)
 			ts := r.game.config.GetTileSize()
-			b := r.spellWorldBuilder(v.originX+v.dx*distance*ts, v.originY+v.dy*distance*ts, 1)
+			b := r.spellWorldBuilder(v.originX+v.dx*distance*ts, v.originY+v.dy*distance*ts)
 			if b == nil {
 				continue
 			}

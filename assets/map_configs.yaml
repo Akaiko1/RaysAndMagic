@@ -27,6 +27,9 @@ shared_floor_transitions:
 # lakes and seas comes from each map's water_bodies, not from a profile.
 # Cliff names describe the authored drop side; they do not rotate the artwork.
 # Rules, compatibility, shoreline behavior: docs/floor-transitions.md
+# weather lists the events an open-sky biome rolls (rain, fog), each phase on
+# its own; absent means clear skies. Chance, length and fade are global
+# (config.yaml day_night.weather). Weather switches with the sky, at once.
 biomes:
   solstice_fire:
     elemental_attack_school: "fire"
@@ -119,6 +122,7 @@ biomes:
       pressure: "hard"
 
   forest:
+    weather: [rain, fog]
     floor_transitions:
       default: natural
       beach: natural
@@ -152,6 +156,7 @@ biomes:
         - "highlands_stream_1"
 
   desert:
+    weather: [fog]
     floor_transitions:
       default: natural
       beach: natural
@@ -251,6 +256,7 @@ biomes:
         - "clocktower_grate_0"
 
   arena:
+    weather: [fog]
     floor_transitions:
       default: natural
     camp_scene: camp_desert
@@ -297,6 +303,7 @@ biomes:
   # deliberately by tile letter (cobble courtyard / wood halls / tatami rooms /
   # blossom garden), not the random-from-group variety the other biomes use.
   japanese_castle:
+    weather: [rain, fog]
     floor_transitions:
       default: hard
       cobble: hard
@@ -325,6 +332,7 @@ biomes:
   # subregions by letter (moss garden / blossom earth / granite paving / koi
   # shallows), plus the four transition accents (digits 1-4 in tiles.yaml).
   sakura_garden:
+    weather: [rain, fog]
     floor_transitions:
       default: hard
       moss: natural
@@ -367,6 +375,7 @@ biomes:
         - "sakura_garden_floor_6"
 
   city:
+    weather: [rain, fog]
     floor_transitions:
       default: hard
     camp_scene: camp_forest
@@ -382,6 +391,7 @@ biomes:
   # group, so the plaza around the landmark reads as a deliberate paved circle
   # instead of more street. Same split, same letters (. and ,) in each.
   elf_city:
+    weather: [rain, fog]
     floor_transitions:
       default: hard
       court: hard
@@ -396,6 +406,7 @@ biomes:
         - "elf_city_floor_3"
 
   nomad_city:
+    weather: [fog]
     floor_transitions:
       default: hard
       sand: natural
@@ -410,6 +421,7 @@ biomes:
         - "nomad_city_floor_2"
 
   highlands:
+    weather: [rain, fog]
     floor_transitions:
       default: natural
       highlands_stream: water
@@ -426,6 +438,7 @@ biomes:
         - "highlands_stream_1"
 
   dragon_cliffs:
+    weather: [rain, fog]
     floor_transitions:
       default: natural
       basalt: natural
@@ -470,6 +483,7 @@ biomes:
   # the forest_stream texture, and the renderer auto-selects "beach" for the
   # sandy banks bordering water.
   jungle:
+    weather: [rain, fog]
     floor_transitions:
       default: natural
       ruin: hard
@@ -1036,7 +1050,7 @@ maps:
   # The two outland towns. Each stands inside its region and borrows that
   # region's panorama - Silverbough in the highland pinewood where the elves
   # actually live, Dunehold under the desert sky - so stepping through the gate
-  # does not change the weather, only the streets.
+  # keeps the sky. Each town is its own biome and rolls its own weather.
   elf_city:
     name: "Silverbough"
     file: "elf_city.map"

@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 )
 
 // Edge materials belong to the painted obstacle, independently of a party's
@@ -32,6 +34,48 @@ type WeatherConfig struct {
 	ChancePercent   int     `yaml:"chance_percent"`
 	DurationSeconds int     `yaml:"duration_seconds"`
 	FadeSeconds     float64 `yaml:"fade_seconds"`
+}
+
+// WeatherKind is one event a biome can roll (map_configs.yaml biomes.*.weather).
+type WeatherKind string
+
+const (
+	WeatherRain WeatherKind = "rain"
+	WeatherFog  WeatherKind = "fog"
+)
+
+// The weather codes the weather shader reads (weather.kage).
+const (
+	WeatherCodeClear = iota
+	WeatherCodeRain
+	WeatherCodeFog
+)
+
+// weatherCodes is every kind a biome may list, with its code.
+var weatherCodes = map[WeatherKind]int{WeatherRain: WeatherCodeRain, WeatherFog: WeatherCodeFog}
+
+// Code is the kind's weather code; an unknown kind has the clear one.
+func (k WeatherKind) Code() int {
+	return weatherCodes[k]
+}
+
+// ValidateWeather accepts each known kind once. An empty list means the
+// biome never has weather.
+func (b BiomeConfig) ValidateWeather() error {
+	for i, kind := range b.Weather {
+		if kind.Code() == WeatherCodeClear {
+			known := make([]string, 0, len(weatherCodes))
+			for k := range weatherCodes {
+				known = append(known, string(k))
+			}
+			slices.Sort(known)
+			return fmt.Errorf("weather has unknown kind %q (want one of %s)", kind, strings.Join(known, ", "))
+		}
+		if slices.Contains(b.Weather[:i], kind) {
+			return fmt.Errorf("weather lists %q twice", kind)
+		}
+	}
+	return nil
 }
 
 func (w WeatherConfig) validate(phaseSeconds int) error {

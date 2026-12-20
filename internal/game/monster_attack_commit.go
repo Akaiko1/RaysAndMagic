@@ -147,6 +147,12 @@ func (cs *CombatSystem) commitMonsterAttack(m *monster.Monster3D, target monster
 	})
 }
 
+// attackOutlivedPause rechecks a windup after Classic frames ran: either side
+// may have died, despawned or left the party's world, or been disabled.
+func (cs *CombatSystem) attackOutlivedPause(m *monster.Monster3D, target monsterAttackDestination, cadence monsterAttackCadence) bool {
+	return cs.game.monsterPresent(m) && (target.foe == nil || cs.game.monsterPresent(target.foe)) && cs.monsterAttackStillValid(m, target, cadence)
+}
+
 // deliverCommittedAttack is the body of a committed attack: the jam check, the
 // party abilities, then the swings of the cadence.
 func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target monsterAttackDestination, cadence monsterAttackCadence, actionReady bool) (spent bool) {
@@ -169,10 +175,14 @@ func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target mons
 		swings := 1
 		for hit := 0; hit < swings && cs.monsterAttackStillValid(m, target, cadence); hit++ {
 			if hit == 0 {
-				swings = m.TakeTurnBasedSwings()
 				cs.game.armMonsterAttackAnimation(m)
 			}
-			cs.game.classicBeat()
+			if cs.game.classicBeat() && !cs.attackOutlivedPause(m, target, cadence) {
+				break
+			}
+			if hit == 0 {
+				swings = m.TakeTurnBasedSwings()
+			}
 			cs.deliverMonsterAttack(m, target)
 			if hit+1 < swings {
 				cs.game.classicAwaitImpact()

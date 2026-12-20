@@ -83,6 +83,8 @@ func (r *Renderer) collectTerrainEdges() {
 				if b == nil {
 					b = r.placedModel(tx, ty, ox, oz, ts)
 					b.fill = .28
+					r.worldMesh.nearArms = r.armsNear(x, y, ts, r.worldMesh.nearArms)
+					b.arms = r.worldMesh.nearArms
 				}
 				seed := tileSeed(x, y) + i*71
 				b.fireSeed = auraHash(x, y, i, 31)

@@ -72,7 +72,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"telegraph_floor.kage":    {"fx": {"fxFlameStrip"}, "shape": {"castLane"}},
 		"ceiling.kage":            {"roof": {"CeilingGlass"}},
 		"sunshaft.kage":           {"roof": {"CeilingGlass"}},
-		"weather.kage":            {"weather": {"weatherRain"}},
+		"weather.kage":            {"weather": {"WeatherCodeRain"}},
 		"ground_edge.kage":        {"style": {"GroundWhirlpool"}},
 		"ground_surface.kage":     {"style": {"GroundWhirlpool"}},
 		"magic_floor.kage":        {"k": {"fxGlow"}},

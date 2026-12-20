@@ -16,36 +16,35 @@ import (
 
 func TestCombatOverlaySettings(t *testing.T) {
 	forEachUIFont(t, func(t *testing.T) {
-		for _, size := range withInterfaceFrames(t, [][2]int{{907, 680}, {1024, 768}, {1920, 1080}}) {
-			for _, entry := range []bool{false, true} {
-				r, b := settingsLayoutBoxes(size[0], size[1], entry, settingsTabGameplay)
-				assertNoCollisions(t, fmt.Sprintf("combat/%dx%d/entry=%v", size[0], size[1], entry), r, b)
-				layout := makeAudioSettingsPanelLayout(size[0], size[1], entry)
-				for i, tab := range settingsTabs {
-					label := tab.label()
-					r := settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabKind(i))
-					if uiTextWidth(label) > r.w || uiTextCharHeight > r.h {
-						t.Fatalf("tab %s exceeds %v", label, r)
-					}
-				}
-				for _, wide := range []bool{false, true} {
-					card := viewChoiceRect(layout.px, layout.py, layout.panelW, wide)
-					var textBoxes []uiBox
-					for i, text := range viewChoiceTextLayout(card, wide) {
-						textBoxes = append(textBoxes, textLineBox(fmt.Sprint(i), text.label, text.box.x, text.box.y))
-					}
-					if wide {
-						textBoxes = append(textBoxes, namedLayoutBox("Panini checkbox", paniniChoiceRect(card)))
-					}
-					assertNoCollisions(t, "view choice", namedLayoutBox("view choice", card), textBoxes)
-					card = settingsCardRect(settingsChoiceBox(layout.px, layout.py, layout.panelW), wide)
-					textBoxes = nil
-					for i, text := range combatStyleTexts(card, wide) {
-						textBoxes = append(textBoxes, textLineBox(fmt.Sprint(i), text.label, text.box.x, text.box.y))
-					}
-					assertNoCollisions(t, "combat style", namedLayoutBox("combat style", card), textBoxes)
-				}
+		// The panel has a fixed size, is centred and never clamped, and both
+		// menus give it the same insets: one frame stands for every size.
+		r, b := settingsLayoutBoxes(1024, 768, false, settingsTabGameplay)
+		assertNoCollisions(t, "combat", r, b)
+		layout := makeAudioSettingsPanelLayout(1024, 768, false)
+		for i, tab := range settingsTabs {
+			label := tab.label()
+			r := settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabKind(i))
+			if uiTextWidth(label) > r.w || uiTextCharHeight > r.h {
+				t.Fatalf("tab %s exceeds %v", label, r)
 			}
+		}
+		// The view page and the combat style page share the two cards.
+		choices := settingsChoiceBox(layout.px, layout.py, layout.panelW)
+		for _, right := range []bool{false, true} {
+			card := settingsCardRect(choices, right)
+			var textBoxes []uiBox
+			for i, text := range viewChoiceTextLayout(card, right) {
+				textBoxes = append(textBoxes, textLineBox(fmt.Sprint(i), text.label, text.box.x, text.box.y))
+			}
+			if right {
+				textBoxes = append(textBoxes, namedLayoutBox("Panini checkbox", paniniChoiceRect(card)))
+			}
+			assertNoCollisions(t, "view choice", namedLayoutBox("view choice", card), textBoxes)
+			textBoxes = nil
+			for i, text := range combatStyleTexts(card, right) {
+				textBoxes = append(textBoxes, textLineBox(fmt.Sprint(i), text.label, text.box.x, text.box.y))
+			}
+			assertNoCollisions(t, "combat style", namedLayoutBox("combat style", card), textBoxes)
 		}
 	})
 	for _, entry := range []bool{false, true} {
@@ -115,8 +114,8 @@ func TestCombatOverlaySettings(t *testing.T) {
 					t.Fatalf("style runtime=%+v saved=%+v row=%d, want classic=%v", g.combatPreferences, saved.combatPreferences, g.audioSettingsSelection, classic)
 				}
 			}
-			style := settingsChoiceBox(layout.px, layout.py, layout.panelW)
-			click(settingsCardRect(style, true))
+			choices := settingsChoiceBox(layout.px, layout.py, layout.panelW)
+			click(settingsCardRect(choices, true))
 			checkStyle(true)
 			for _, key := range []ebiten.Key{ebiten.KeyLeft, ebiten.KeyRight} {
 				presentInputScreen(h)
@@ -125,7 +124,7 @@ func TestCombatOverlaySettings(t *testing.T) {
 				checkStyle(key == ebiten.KeyRight)
 			}
 			h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
-			click(settingsCardRect(style, false))
+			click(settingsCardRect(choices, false))
 			checkStyle(false)
 			click(settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabDisplay))
 			click(settingsPageRect(layout.px, layout.py, settingsTabDisplay, 1))
@@ -141,13 +140,13 @@ func TestCombatOverlaySettings(t *testing.T) {
 				}
 			}
 			h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
-			click(viewChoiceRect(layout.px, layout.py, layout.panelW, true))
+			click(settingsCardRect(choices, true))
 			restored := &MMGame{}
 			restored.loadCombatPreferences()
 			if !g.combatPreferences.WideView || !restored.combatPreferences.WideView {
 				t.Fatal("wide view choice was not saved")
 			}
-			panini := paniniChoiceRect(viewChoiceRect(layout.px, layout.py, layout.panelW, true))
+			panini := paniniChoiceRect(settingsCardRect(choices, true))
 			for _, off := range []bool{true, false} {
 				click(panini)
 				restored.loadCombatPreferences()
@@ -163,7 +162,7 @@ func TestCombatOverlaySettings(t *testing.T) {
 			if !restored.combatPreferences.PaniniDisabled {
 				t.Fatal("switching view forgot the Panini preference")
 			}
-			click(viewChoiceRect(layout.px, layout.py, layout.panelW, true))
+			click(settingsCardRect(choices, true))
 			if g.audioSettingsSelection != viewRowChoice {
 				t.Fatal("clicking a view option did not select its keyboard row")
 			}
