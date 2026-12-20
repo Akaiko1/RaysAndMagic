@@ -487,28 +487,35 @@ func wallMipSelect(rm *wallRipmap, leftU, rightU, tileWidth float64, width int, 
 	return sel
 }
 
-// drawMipmappedSpriteWallSlice is the direct fallback for a transparent wall:
-// those hits must remain in the ray's back-to-front order, so they cannot join
-// the opaque batches. Level selection and layering are identical.
-func (r *Renderer) drawMipmappedSpriteWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, distance, wallTop, wallHeight, leftU, rightU float64) bool {
-	rm, tileWidth, textureHeight, ok := r.wallMipSource(sprite)
-	if !ok {
-		return false
+// Keep the ripmap crossovers of the upper and lower courses in separate
+// slots. They never overlap, but Panini gives them different footprints.
+// Alternating between two levels in one slot would flush on every ray.
+func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileWidth, textureHeight float64, screenX, width int, top, height, leftU, rightU, brightness float64, queued, mirror bool) {
+	layers := 1
+	if mirror {
+		layers = 2
 	}
-	gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, wallTop+wallHeight*.5, false)
-	sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, wallHeight)
-	brightness := r.wallSliceBrightness(screenX, distance, wallSide)
-	r.drawWallMipQuad(screen, rm.levels[sel.ly][sel.lx], sel.lx, sel.ly, tileWidth, textureHeight,
-		screenX, width, wallTop, wallHeight, leftU, rightU, brightness, 1)
-	if sel.ax > 0 {
-		r.drawWallMipQuad(screen, rm.levels[sel.ly][sel.lx+1], sel.lx+1, sel.ly, tileWidth, textureHeight,
-			screenX, width, wallTop, wallHeight, leftU, rightU, brightness, float64(sel.ax))
+	for layer := range layers {
+		gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, top+height*.5, false)
+		sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, height)
+		emit := func(slot, lx, ly int, alpha float64) {
+			source := rm.levels[ly][lx]
+			if queued {
+				r.queueWallMipQuad(screen, layer*wallMipBatchSlots+slot, source, lx, ly, tileWidth, textureHeight, screenX, width, top, height, leftU, rightU, brightness, alpha)
+			} else {
+				// Transparent hits remain in back-to-front order within their ray.
+				r.drawWallMipQuad(screen, source, lx, ly, tileWidth, textureHeight, screenX, width, top, height, leftU, rightU, brightness, alpha)
+			}
+		}
+		emit(wallMipSlotBase, sel.lx, sel.ly, 1)
+		if sel.ax > 0 {
+			emit(wallMipSlotCrossX, sel.lx+1, sel.ly, float64(sel.ax))
+		}
+		if sel.ay > 0 {
+			emit(wallMipSlotCrossY, sel.lx, sel.ly+1, float64(sel.ay))
+		}
+		height = -height
 	}
-	if sel.ay > 0 {
-		r.drawWallMipQuad(screen, rm.levels[sel.ly+1][sel.lx], sel.lx, sel.ly+1, tileWidth, textureHeight,
-			screenX, width, wallTop, wallHeight, leftU, rightU, brightness, float64(sel.ay))
-	}
-	return true
 }
 
 func (r *Renderer) drawWallMipQuad(screen *ebiten.Image, source *ebiten.Image, lx, ly int,
@@ -518,33 +525,6 @@ func (r *Renderer) drawWallMipQuad(screen *ebiten.Image, source *ebiten.Image, l
 		textureHeight/float64(int(1)<<ly), textureHeight,
 		screenX, width, wallTop, wallHeight, leftU, rightU, brightness, alpha)
 	r.drawMipmappedWallTriangles(screen, vertices, wallSliceTriangleIndices[:], source)
-}
-
-// queueMipmappedSpriteWallSlice gathers independent opaque ray slices that share
-// one ripmap level of one texture. Each rectangle retains its original four
-// vertices, so batching changes submission cost only, not wall geometry. The
-// crossover copies go to slots that always flush after the base one, so a
-// blended level lands on top of the level it fades into.
-func (r *Renderer) queueMipmappedSpriteWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, distance, wallTop, wallHeight, leftU, rightU float64) bool {
-	rm, tileWidth, textureHeight, ok := r.wallMipSource(sprite)
-	if !ok {
-		return false
-	}
-	gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, wallTop+wallHeight*.5, false)
-	sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, wallHeight)
-	brightness := r.wallSliceBrightness(screenX, distance, wallSide)
-
-	r.queueWallMipQuad(screen, wallMipSlotBase, rm.levels[sel.ly][sel.lx], sel.lx, sel.ly, tileWidth, textureHeight,
-		screenX, width, wallTop, wallHeight, leftU, rightU, brightness, 1)
-	if sel.ax > 0 {
-		r.queueWallMipQuad(screen, wallMipSlotCrossX, rm.levels[sel.ly][sel.lx+1], sel.lx+1, sel.ly, tileWidth, textureHeight,
-			screenX, width, wallTop, wallHeight, leftU, rightU, brightness, float64(sel.ax))
-	}
-	if sel.ay > 0 {
-		r.queueWallMipQuad(screen, wallMipSlotCrossY, rm.levels[sel.ly+1][sel.lx], sel.lx, sel.ly+1, tileWidth, textureHeight,
-			screenX, width, wallTop, wallHeight, leftU, rightU, brightness, float64(sel.ay))
-	}
-	return true
 }
 
 func (r *Renderer) queueWallMipQuad(screen *ebiten.Image, slot int, source *ebiten.Image, lx, ly int,

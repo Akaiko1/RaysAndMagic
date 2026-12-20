@@ -300,7 +300,7 @@ type Renderer struct {
 	// ray on long distant walls.
 	// Slot order (base, crossX, crossY) is the flush order - the crossover
 	// levels of a slice mid-fade always land on top of its base level.
-	wallMipBatches [wallMipBatchSlots]wallMipBatch
+	wallMipBatches [2 * wallMipBatchSlots]wallMipBatch
 	// Per-sprite animation-frame SubImages (see selectAnimatedSpriteFrame),
 	// same per-frame SubImage churn for animated NPC sheets.
 	animFrameCache map[*ebiten.Image][]*ebiten.Image
@@ -1473,7 +1473,6 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 
 		// Draw all sprites (trees, ferns, monsters, NPCs) sorted by depth
 		ts := time.Now()
-		r.drawCeilingLight(screen)
 		r.drawAllSpritesSorted(screen)
 		if r.atmosphere.weather.kind != weatherClear {
 			r.drawWeather(screen, weatherFront)
@@ -1762,12 +1761,11 @@ type treeHitData struct {
 // opaque wall's occlusion is recorded - keeping both writes together prevents
 // the buffers from drifting out of sync.
 func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileType world.TileType3D) {
-	height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, world.GetTileHeight(tileType))
-	wallTop := bottom - height
-	if !r.game.dayNightOutdoor {
-		// Under a roof a wall hides everything behind it; only under the open
-		// sky does something taller show above it. Wall top 0 is "occlude fully".
-		wallTop = 0
+	// Indoor walls always occlude fully, with a panorama or a ceiling.
+	wallTop := 0.
+	if r.game.dayNightOutdoor {
+		height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, world.GetTileHeight(tileType))
+		wallTop = bottom - height
 	}
 	for dx := 0; dx < width; dx++ {
 		x := screenX + dx
@@ -1862,8 +1860,7 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit Raycas
 			r.flushMipmappedWallBatch(screen)
 			r.drawEnvironmentSpriteOnce(screen, screenX, hit.Distance, tileType)
 		case config.TileRenderWall:
-			r.drawTexturedWallSlice(screen, screenX, hit.Distance, tileType, rayWidth,
-				hit.WallSide, hit.TextureCoord, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent)
+			r.drawTexturedWallSlice(screen, screenX, hit, rayWidth)
 		case config.TileRenderFloor:
 			// Floor-only tiles don't render anything here, just floor
 			// These should be transparent so rays continue through them
@@ -1871,8 +1868,7 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit Raycas
 		}
 	} else {
 		// If tile manager not available, render as textured wall by default
-		r.drawTexturedWallSlice(screen, screenX, hit.Distance, tileType, rayWidth,
-			hit.WallSide, hit.TextureCoord, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent)
+		r.drawTexturedWallSlice(screen, screenX, hit, rayWidth)
 	}
 }
 
@@ -2338,10 +2334,29 @@ func (r *Renderer) drawEnvironmentSpriteOnce(screen *ebiten.Image, x int, distan
 	r.drawEnvironmentSprite(screen, x, distance, tileType)
 }
 
+// A ceiling adds a reflected course to ordinary one-tile walls. Explicit
+// two-course walls keep their authored shape with either backdrop.
+func (r *Renderer) mirroredWall(tile world.TileType3D) bool {
+	tm := world.GlobalTileManager
+	if tm == nil {
+		return false
+	}
+	d := tm.GetTileData(tile)
+	return d != nil && (d.WallUpperMirrorY || (r.atmosphere.ceiling != nil &&
+		d.RenderType == config.TileRenderWall && d.Solid && !d.Transparent &&
+		d.Sprite != "" && tm.GetHeightMultiplier(tile) == 1))
+}
+
 // drawTexturedWallSlice renders a single vertical wall slice with texturing and proper shading.
 // This is optimized with caching to avoid recreating similar wall slices every frame.
-func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, distance float64, tileType world.TileType3D, width, wallSide int, textureCoord, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
+func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, hit RaycastHit, width int) {
+	distance, tileType, wallSide := hit.Distance, hit.TileType, hit.WallSide
 	heightMultiplier := world.GetTileHeight(tileType)
+	mirror := r.mirroredWall(tileType)
+	if mirror {
+		heightMultiplier = 1
+	}
+	wallHeight, wallBottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, heightMultiplier)
 
 	// Sprite-textured walls bypass the WallSliceCache: every ray has its own
 	// continuous textureCoord (float), so cache keys never collide and caching
@@ -2350,13 +2365,9 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, dist
 		if spriteName := world.GlobalTileManager.GetSprite(tileType); spriteName != "" {
 			sprite := r.game.sprites.GetSprite(spriteName)
 			if sprite != nil {
-				if data := world.GlobalTileManager.GetTileData(tileType); data != nil && data.WallUpperMirrorY {
-					r.drawMirroredUpperWallSlice(screen, sprite, screenX, width, wallSide, textureCoord,
-						distance, wallGridLine, hasWallGridLine, queueMipmapped)
-					return
-				}
-				r.drawSpriteTexturedWallSlice(screen, sprite, screenX, width, wallSide, textureCoord,
-					distance, heightMultiplier, wallGridLine, hasWallGridLine, queueMipmapped)
+				top := wallBottom - wallHeight
+				r.drawSpriteTexturedWallSlice(screen, sprite, screenX, width, wallSide, hit.TextureCoord, distance,
+					top, wallHeight, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent, mirror)
 				return
 			}
 		}
@@ -2364,7 +2375,6 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, dist
 
 	// Cached path for procedural / color-only walls. Discrete TileType + integer
 	// width/height/side/wallX make cache hits useful here.
-	wallHeight, wallBottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, heightMultiplier)
 	cacheKey := rendering.WallSliceKey{
 		Height:   int(wallHeight),
 		Width:    width,
@@ -2397,56 +2407,34 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, dist
 // one-source-column path. At range, one screen column covers several texture
 // texels: then it instead maps the two ray boundaries to a mesh quad, exposing
 // the source footprint required for linear mipmap filtering.
-func (r *Renderer) drawSpriteTexturedWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, heightMultiplier, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
-	wallHeightF, floorBottomF := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, heightMultiplier)
-	r.drawSpriteWallLayer(screen, sprite, screenX, width, wallSide, textureCoord, distance,
-		floorBottomF-wallHeightF, wallHeightF, wallGridLine, hasWallGridLine, queueMipmapped)
-}
-
-// Both layers sample the same source and resident ripmap. A negative height
-// reflects the upper layer around their shared seam without copying pixels.
-func (r *Renderer) drawMirroredUpperWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
-	height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, 1)
-	seam := bottom - height
-	r.drawSpriteWallLayer(screen, sprite, screenX, width, wallSide, textureCoord, distance,
-		seam, height, wallGridLine, hasWallGridLine, queueMipmapped)
-	r.drawSpriteWallLayer(screen, sprite, screenX, width, wallSide, textureCoord, distance,
-		seam, -height, wallGridLine, hasWallGridLine, queueMipmapped)
-}
-
-func (r *Renderer) drawSpriteWallLayer(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, wallTopF, wallHeightF, wallGridLine float64, hasWallGridLine, queueMipmapped bool) {
-	spriteBounds := sprite.Bounds()
-	spriteWidth := spriteBounds.Dx()
-	spriteHeight := spriteBounds.Dy()
-	if spriteWidth <= 0 || spriteHeight <= 0 || width <= 0 {
+func (r *Renderer) drawSpriteTexturedWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, textureCoord, distance, top, height, wallGridLine float64, hasWallGridLine, queueMipmapped, mirror bool) {
+	if width <= 0 || height == 0 {
 		return
 	}
-	if wallHeightF == 0 {
-		return
-	}
-
+	// The two courses share the texture interval, lighting and ripmap. The
+	// reflected course grows up from the seam and can be entirely offscreen.
+	mirror = mirror && top > 0
+	brightness := r.wallSliceBrightness(screenX, distance, wallSide)
 	if hasWallGridLine {
 		leftU, rightU, ok := r.wallTextureCoordsAtSliceBoundaries(screenX, wallSide, wallGridLine)
-		if ok {
-			if worldRaster(screen) != nil || wallTextureUsesMipmappedSlice(spriteWidth, spriteHeight, width, leftU, rightU, wallHeightF) {
-				if queueMipmapped && r.queueMipmappedSpriteWallSlice(screen, sprite, screenX, width, wallSide, distance,
-					wallTopF, wallHeightF, leftU, rightU) {
-					return
+		bounds := sprite.Bounds()
+		if ok && (worldRaster(screen) != nil || wallTextureUsesMipmappedSlice(bounds.Dx(), bounds.Dy(), width, leftU, rightU, height)) {
+			if rm, tw, th, ready := r.wallMipSource(sprite); ready {
+				if !queueMipmapped {
+					r.flushMipmappedWallBatch(screen)
 				}
-				r.flushMipmappedWallBatch(screen)
-				if r.drawMipmappedSpriteWallSlice(screen, sprite, screenX, width, wallSide, distance,
-					wallTopF, wallHeightF, leftU, rightU) {
-					return
-				}
+				r.drawWallMipLayers(screen, rm, tw, th, screenX, width, top, height, leftU, rightU, brightness, queueMipmapped, mirror)
+				return
 			}
 		}
 	}
-
-	// Perspective close walls retain nearest-column sampling. Direct Panini
-	// uses continuous surface UVs above; an unavailable ripmap falls back here.
-	// Sampling can be nearest without rounding the shared geometric boundary.
+	// Preserve nearest-column sampling for close perspective walls and
+	// during ripmap construction.
 	r.flushMipmappedWallBatch(screen)
-	r.drawNearestSpriteWallSlice(screen, sprite, screenX, width, wallSide, wallTopF, wallHeightF, textureCoord, distance)
+	r.drawNearestSpriteWallSlice(screen, sprite, screenX, width, top, height, textureCoord, brightness)
+	if mirror {
+		r.drawNearestSpriteWallSlice(screen, sprite, screenX, width, top, -height, textureCoord, brightness)
+	}
 }
 
 // wallTextureCoordsAtSliceBoundaries reconstructs the two ray directions for
@@ -2488,7 +2476,7 @@ func (r *Renderer) wallTextureCoordsAtSliceBoundaries(screenX, wallSide int, wal
 
 // drawNearestSpriteWallSlice is the original close-range path: one source
 // column per ray, stretched across that ray's logical screen width.
-func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width, wallSide int, wallTop, wallHeight, textureCoord, distance float64) {
+func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebiten.Image, screenX, width int, wallTop, wallHeight, textureCoord, brightness float64) {
 	spriteBounds := sprite.Bounds()
 	spriteWidth := spriteBounds.Dx()
 	spriteHeight := spriteBounds.Dy()
@@ -2506,11 +2494,6 @@ func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebit
 
 	xScale := float64(width)
 	yScale := wallHeight / float64(spriteHeight)
-
-	brightness := r.wallPointBrightness(screenX, distance)
-	if wallSide == 1 {
-		brightness *= 0.7
-	}
 
 	src := r.spriteColumn(sprite, textureX, spriteWidth, spriteHeight)
 	opts := r.sharedDrawOpts()
@@ -3665,6 +3648,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// Models first: their faces are scenery-prop fronts too. Curtains then
 	// split at the resolved paint keys.
 	r.collectWorldModels()
+	r.drawCeilingLight(screen)
 	r.paintMonstersOverSceneryProps(sprites)
 
 	// Split crosses before curtains so the latter use individual arm depths.

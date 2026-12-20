@@ -1,11 +1,12 @@
 package game
 
 import (
-	"slices"
 	"testing"
 
 	"ugataima/internal/config"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
@@ -61,14 +62,15 @@ func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
 	}
 }
 
-func TestCeilingFollowsMapAndReservesDomeSky(t *testing.T) {
+func TestCeilingFollowsMapAndBackdropSetting(t *testing.T) {
 	cfg := loadTestConfig(t)
 	wm, _ := loadRealWorldForTest(t, cfg, "church")
 	if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
 		t.Fatal(err)
 	}
 	g := newTestGame(cfg, wm.GetCurrentWorld())
-	g.skyPanorama = g.skyImg
+	// A cache hit exercises the production sky switch without decoding art.
+	g.skyPanoramaCache = make(map[string]*ebiten.Image)
 	r := &Renderer{game: g}
 	for _, test := range []struct {
 		key      string
@@ -77,14 +79,28 @@ func TestCeilingFollowsMapAndReservesDomeSky(t *testing.T) {
 		{"church", config.CeilingGlass}, {"clock_tower_1", config.CeilingTimber}, {"clock_tower_2", config.CeilingGears}, {"clock_tower_3", config.CeilingDome},
 	} {
 		wm.CurrentMapKey = test.key
-		r.prepareAtmosphere()
-		c := r.atmosphere.ceiling
-		if c == nil || c.Material() != test.material {
-			t.Fatalf("ceiling for %s = %+v", test.key, c)
+		mc := wm.MapConfigs[test.key]
+		g.skyPanoramaCache[mc.SkyTexture] = g.skyImg
+		for _, enabled := range []bool{true, false} {
+			cfg.Graphics.DungeonCeilings = enabled
+			g.UpdateSky()
+			r.prepareAtmosphere()
+			c := r.atmosphere.ceiling
+			skies := g.skyTextureNamesForMap(test.key)
+			if enabled {
+				if c == nil || c.Material() != test.material || g.skyPanorama != nil || len(skies) != 0 {
+					t.Fatalf("%s: ceiling = %+v, skies = %v", test.key, c, skies)
+				}
+			} else if c != nil || g.skyPanorama != g.skyImg || len(skies) != 1 || skies[0] != mc.SkyTexture {
+				t.Fatalf("%s: wanted original panorama %q, got %+v, %v", test.key, mc.SkyTexture, c, skies)
+			}
 		}
-		if c.Sky != "" && !slices.Contains(skyTextureNamesForMap(test.key), c.Sky) {
-			t.Fatal("dome sky missing from residency list")
-		}
+	}
+	cfg.Graphics.DungeonCeilings = true
+	g.UpdateSky()
+	r.prepareAtmosphere()
+	if r.atmosphere.ceiling == nil || g.skyPanorama != nil {
+		t.Fatal("tower ceiling did not replace the previous panorama")
 	}
 	g.dayNightOutdoor = true
 	r.prepareAtmosphere()
@@ -100,10 +116,48 @@ func TestCeilingRejectsOutdoorOrMissingPanorama(t *testing.T) {
 	if err := validateCeilingPanoramas(maps); err == nil {
 		t.Fatal("outdoor backdrop accepted")
 	}
-	mc.SkyTexture = "clocktower_panorama"
-	mc.Ceiling = &config.CeilingConfig{Style: "broken_dome", Sky: "missing_test_sky"}
+	mc.SkyTexture = "missing_test_sky"
 	if err := validateCeilingPanoramas(maps); err == nil {
-		t.Fatal("missing dome sky accepted")
+		t.Fatal("missing interior panorama accepted")
+	}
+}
+
+func TestCeilingWallCourses(t *testing.T) {
+	tm := world.NewTileManager(testTileSizeClasses())
+	if err := tm.LoadTileConfig(testRepoPath("assets/tiles.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	old := world.GlobalTileManager
+	t.Cleanup(func() { world.GlobalTileManager = old })
+	world.GlobalTileManager = tm
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorldSized(cfg, 6, 5))
+	g.renderHelper = NewRenderingHelper(g)
+	r := &Renderer{game: g}
+	ts := cfg.GetTileSize()
+	for _, key := range []string{"church_wall", "clocktower_gearstone_wall", "clocktower_pipework_wall", "clocktower_timber_wall", "clocktower_plaster_wall"} {
+		id, ok := tm.GetTileTypeFromKey(key)
+		r.atmosphere.ceiling = nil
+		if !ok || r.mirroredWall(id) || world.GetTileHeight(id) != 1 {
+			t.Fatalf("%s lost its original single course", key)
+		}
+		r.atmosphere.ceiling = &config.CeilingConfig{}
+		if !r.mirroredWall(id) {
+			t.Fatalf("%s does not meet the ceiling", key)
+		}
+		near := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: ts}}}
+		far := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: 8 * ts}}}
+		got := r.ceilingStripBottom([]MultiRaycastHit{near, far, near})
+		height, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(8*ts, config.MirroredWallHeight)
+		if gap := float64(got) - (foot - height); gap < 0 || gap > 2 {
+			t.Errorf("%s roof stops %g pixels below the far wall top", key, gap)
+		}
+		far.Hits[0].IsTransparent = true
+		for _, opening := range []MultiRaycastHit{{}, far} {
+			if h := r.ceilingStripBottom([]MultiRaycastHit{near, opening}); float64(h) < g.viewHorizon() {
+				t.Errorf("%s left a gap above the horizon", key)
+			}
+		}
 	}
 }
 

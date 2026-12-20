@@ -20,13 +20,14 @@ func TestWeatherValidation(t *testing.T) {
 
 func TestCeilingValidation(t *testing.T) {
 	center := &[2]float64{1, 2}
+	dome := CeilingConfig{Style: "broken_dome", Center: center}
+	if err := dome.Validate(5, 5); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []CeilingConfig{
 		{Style: "stone", Center: center},
 		{Style: "timber"},
 		{Style: "timber", Center: center, Light: center},
-		{Style: "gearworks", Center: center, Sky: "sky"},
-		{Style: "broken_dome", Center: center},
-		{Style: "broken_dome", Center: center, Sky: "../sky"},
 		{Style: "rose_window", Center: center, Light: &[2]float64{5, 2}},
 		{Style: "rose_window", Center: &[2]float64{1, math.NaN()}},
 	} {

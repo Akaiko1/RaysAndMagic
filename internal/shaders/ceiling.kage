@@ -2,6 +2,8 @@
 package main
 
 //include ceiling.kageinc
+//include dome_sky.kageinc
+
 func rail(d, w, a float) float {
 	return mask(d, w, a) * (.42 + .3*max(0., 1.-abs(d)/w) + .42*mask(d+.55*w, .115*w, a) + .28*mask(d-.8*w, .08*w, a))
 }
@@ -68,39 +70,7 @@ func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
 	px := paniniSourcePoint(raw.xy - imageDstOrigin())
 	ray := axis(px)
 	up := (View.y - px.y) / View.z
-	z := max(.1, q.x)
-	roof := Opt.x
-	ceiling := 1.38
-	if roof == CeilingGlass {
-		ceiling = 1.50
-	}
-	if roof == CeilingDome {
-		ceiling = 1.35
-	}
-	s := Cam.xy + z*ray
-	u := mix(s.y, s.x, q.y)
-	v := z*up - .5
-	if z*up < ceiling {
-		// A clerestory follows the same wall plane as the stone below.
-		dx := u / 6.4
-		if roof == CeilingGlass {
-			dx = u/6.0 + .115
-		}
-		tex := imageSrc0Origin() + imageSrc0Size()*vec2(fract(dx), clamp(1.-v/(ceiling-.5), .001, .997))
-		mural := imageSrc0UnsafeAt(tex).rgb
-		value := .83
-		if roof == CeilingGlass {
-			value = .99
-		}
-		if roof == CeilingDome {
-			value = .51
-			mural *= vec3(.79, .92, 1.18)
-		}
-		c := mural * value * (.97 - .33*smoothstep(.47, .97, v)) * (.67 + .33*smoothstep(.0, .14, v))
-		c += vec3(.52, .32, .127) * (.67*rail(v-.043, .046, .008) + .84*rail(v-ceiling+.55, .028, .008))
-		c *= mix(1., .77, q.y)
-		return vec4(c*max(.24, 1.-.065*z), 1.)
-	}
+	roof, ceiling := Opt.x, Opt.w
 	d := ceiling / max(.001, up)
 	p := Cam.xy + d*ray
 	aa := min(.07, .0029*(1.+d*d*.72))
@@ -196,6 +166,9 @@ func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
 			opening := min(length(s1-vec2(-1.12, -2.68))*.63, length(s1-vec2(2.55, -2.36))*.97)
 			damage := min(min(opening, .36+rad*.49), 2.12-hole)
 			gap := damage < (.6+crack*.83) && rad < 4.5
+			if gap {
+				return vec4(domeSky(normalize(vec3(ray, up)), Opt.y), 1.)
+			}
 			rib := wave(arc) * max(.5, rad) * .448
 			cut := noise(cell * 7.17)
 			rim := wave(course) / .83
@@ -205,19 +178,7 @@ func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
 			c += vec3(.45, .392, .294) * (rail(rib, .064, .012) + rail(rim, .069, .013))
 			c += vec3(.397, .213, .085) * rail(rib-.092, .015, .008)
 			c += vec3(.696, .425, .162) * rail(rad-4.64, .08, .019)
-			if gap && imageSrc2Size().x > 0. {
-				ang := atan2(ray.y, ray.x) / tau
-				skyUV := vec2(fract(ang+.36), clamp(.682-up*1.12, .012, .62))
-				sky := imageSrc2UnsafeAt(imageSrc0Origin() + skyUV*imageSrc2Size()).rgb
-				// The moon has one sky direction, including the rear hemisphere.
-				sight := normalize(vec3(ray, up))
-				moon := length(sight - normalize(vec3(-.192, -1., .394)))
-				c = sky*vec3(1.32, 1.39, 1.48) + vec3(.026, .066, .14)
-				c += vec3(.16, .265, .36) * exp(-moon*4.)
-				c = mix(c, vec3(.882, .973, 1.), 1.-smoothstep(.06, .066, moon))
-			} else {
-				c += vec3(.39, .59, .93) * .35 * exp(-max(.0, damage-.82)*5.)
-			}
+			c += vec3(.39, .59, .93) * .35 * exp(-max(.0, damage-.82)*5.)
 		}
 	}
 	return vec4(c*max(.41, 1.04-.066*d), 1.)

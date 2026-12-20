@@ -662,6 +662,8 @@ characters:
 graphics:
   # Default for Settings > Display. A saved player preference takes precedence.
   props_3d: true
+  # Use authored dungeon ceilings. Set false for the original panoramas and walls.
+  dungeon_ceilings: true
   view:
     # Ratios of the usable world viewport above the party panel.
     wide_focal_ratio: 0.637

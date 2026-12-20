@@ -26,13 +26,13 @@ var mistPlanes = [...]float64{5, 10}
 type atmosphereRenderer struct {
 	ceiling                         *config.CeilingConfig
 	weather                         weatherFrame
-	columns                         []ebiten.Vertex
-	indices                         []uint32
 	camera, view, settings, anchors [4]float32
 	layer                           [1]float32
 	tint                            [3]float32
 	opts                            ebiten.DrawTrianglesShaderOptions
 	quad                            [4]ebiten.Vertex
+	roofVertices                    []ebiten.Vertex
+	roofIndices                     []uint16
 	warmed                          bool
 }
 
@@ -47,9 +47,6 @@ func validateCeilingPanoramas(maps map[string]*config.MapConfig) error {
 		if !skyTextureExists(mc.SkyTexture) || skyHasDayNightVariants(mc.SkyTexture) {
 			return fmt.Errorf("map %q: ceiling requires an indoor sky_texture, got %q", key, mc.SkyTexture)
 		}
-		if sky := mc.Ceiling.Sky; sky != "" && !skyTextureExists(sky) {
-			return fmt.Errorf("map %q: ceiling.sky panorama %q does not exist", key, sky)
-		}
 	}
 	return nil
 }
@@ -58,10 +55,8 @@ func (r *Renderer) prepareAtmosphere() {
 	a, g := &r.atmosphere, r.game
 	a.ceiling = nil
 	a.weather = g.outdoorWeather()
-	if !g.dayNightOutdoor && g.skyPanorama != nil && world.GlobalWorldManager != nil {
-		if mc := world.GlobalWorldManager.GetCurrentMapConfig(); mc != nil {
-			a.ceiling = mc.Ceiling
-		}
+	if !g.dayNightOutdoor && world.GlobalWorldManager != nil {
+		a.ceiling = g.sceneCeiling(world.GlobalWorldManager.GetCurrentMapConfig())
 	}
 	if a.ceiling == nil && a.weather.kind == weatherClear {
 		return
@@ -71,7 +66,7 @@ func (r *Renderer) prepareAtmosphere() {
 	a.camera = [4]float32{float32(g.camera.X / ts), float32(g.camera.Y / ts), float32(basis.dirX), float32(basis.dirY)}
 	a.view = [4]float32{float32(g.worldWidth()), float32(g.viewHorizon()), float32(g.viewFocal()), float32(basis.halfFovTan)}
 	if c := a.ceiling; c != nil {
-		a.settings = [4]float32{float32(c.Material()), float32(g.worldSeconds()), 1, 1}
+		a.settings = [4]float32{float32(c.Material()), float32(g.worldSeconds()), 1, config.MirroredWallHeight - eyeHeightTiles}
 		a.anchors = [4]float32{float32(c.Center[0]), float32(c.Center[1])}
 		if c.Light != nil {
 			a.anchors[2], a.anchors[3] = float32(c.Light[0]), float32(c.Light[1])
@@ -95,74 +90,86 @@ func (r *Renderer) atmosphereOptions(stage float32) ebiten.DrawTrianglesShaderOp
 	return op
 }
 
-// Reuse the wall rays, including the short final column. Only the screen
-// coverage is projected here. The materials invert Panini at each pixel.
-func (r *Renderer) atmosphereColumns(dst *ebiten.Image) {
-	a, g := &r.atmosphere, r.game
-	n := len(r.rayHitResults)
-	if len(a.indices) != 6*n {
-		a.columns = make([]ebiten.Vertex, 4*n)
-		a.indices = make([]uint32, 6*n)
-		for i := range n {
-			for j, k := range wallSliceTriangleIndices {
-				a.indices[i*6+j] = uint32(i*4) + uint32(k)
-			}
-		}
-	}
-	ts := g.config.GetTileSize()
-	projection := worldProjectionOf(dst)
-	left := float32(0)
-	for i, ray := range r.rayHitResults {
-		depth, side := g.camera.ViewDist/ts, 0
-		for _, hit := range ray.Hits {
-			if !hit.IsTransparent {
-				depth, side = hit.Distance/ts, hit.WallSide
-				break
-			}
-		}
-		x := min(g.worldWidth(), (i+1)*g.config.Graphics.RaysPerScreenWidth)
-		right, _ := projection.presentedPoint(float64(x), 0)
-		v := ebiten.Vertex{DstX: left, Custom0: float32(depth), Custom1: float32(side)}
-		a.columns[i*4] = v
-		v.DstX = float32(right)
-		a.columns[i*4+1] = v
-		left = v.DstX
-	}
-}
-
-func (r *Renderer) drawAtmosphereColumns(dst *ebiten.Image, program string, h float32, op ebiten.DrawTrianglesShaderOptions) {
-	a := &r.atmosphere
-	for i := 0; i < len(a.columns); i += 4 {
-		a.columns[i+2], a.columns[i+3] = a.columns[i], a.columns[i+1]
-		a.columns[i+2].DstY, a.columns[i+3].DstY = h, h
-	}
-	op = worldShaderOptions(worldRaster(dst), &op)
-	dst.DrawTrianglesShader32(a.columns, a.indices, shaderProgram(program), &op)
+func (a *atmosphereRenderer) hasLight() bool {
+	return a.ceiling != nil && a.ceiling.Light != nil
 }
 
 func (r *Renderer) drawBackdrop(dst *ebiten.Image) {
 	a := &r.atmosphere
-	if c := a.ceiling; c != nil {
-		r.atmosphereColumns(dst)
-		op := r.atmosphereOptions(0)
-		op.Images[0] = r.game.skyPanorama
-		op.Images[2] = r.game.skyPanoramaCache[c.Sky]
-		r.drawAtmosphereColumns(dst, "ceiling.kage", float32(math.Ceil(r.game.viewHorizon())+1), op)
+	if a.ceiling != nil {
+		r.drawCeiling(dst)
 	} else if a.weather.kind != weatherClear {
 		r.drawWeather(dst, weatherBack)
 	}
 }
 
-func (r *Renderer) drawCeilingLight(dst *ebiten.Image) {
-	a := &r.atmosphere
-	if a.ceiling == nil || a.ceiling.Light == nil {
-		return
+func (a *atmosphereRenderer) appendRoofQuad(tl, tr, bl, br ebiten.Vertex) {
+	base := uint16(len(a.roofVertices))
+	a.roofVertices = append(a.roofVertices, tl, tr, bl, br)
+	for _, k := range wallSliceTriangleIndices {
+		a.roofIndices = append(a.roofIndices, base+k)
 	}
-	r.drawAtmosphereColumns(dst, "sunshaft.kage", float32(worldViewportBottom(r.game)), r.atmosphereOptions(0))
 }
 
+// Bound the expensive ceiling material in coarse strips. Each strip ends
+// just inside the farthest opaque wall. Panini can only raise that edge,
+// so the perspective bound also covers the curved projection.
+func (r *Renderer) drawCeiling(dst *ebiten.Image) {
+	a, g := &r.atmosphere, r.game
+	projection := worldProjectionOf(dst)
+	a.roofVertices, a.roofIndices = a.roofVertices[:0], a.roofIndices[:0]
+	rays := r.rayHitResults
+	const strip = 32
+	left := float32(0)
+	for i := 0; i < len(rays); i += strip {
+		end := min(i+strip, len(rays))
+		bottom := r.ceilingStripBottom(rays[i:end])
+		x := min(g.worldWidth(), end*g.config.Graphics.RaysPerScreenWidth)
+		edge, _ := projection.presentedPoint(float64(x), 0)
+		right := float32(edge)
+		if bottom > 0 {
+			a.appendRoofQuad(
+				ebiten.Vertex{DstX: left}, ebiten.Vertex{DstX: right},
+				ebiten.Vertex{DstX: left, DstY: bottom}, ebiten.Vertex{DstX: right, DstY: bottom})
+		}
+		left = right
+	}
+	if len(a.roofVertices) > 0 {
+		op := r.atmosphereOptions(0)
+		worldDrawFloorShader(dst, a.roofVertices, a.roofIndices, shaderProgram("ceiling.kage"), &op)
+	}
+}
+
+func (r *Renderer) ceilingStripBottom(rays []MultiRaycastHit) float32 {
+	g := r.game
+	horizon := float32(math.Ceil(g.viewHorizon()) + 1)
+	far := 0.
+	for _, ray := range rays {
+		if len(ray.Hits) == 0 {
+			return horizon
+		}
+		last := ray.Hits[len(ray.Hits)-1]
+		if last.IsTransparent || !r.mirroredWall(last.TileType) {
+			return horizon
+		}
+		far = max(far, last.Distance)
+	}
+	height, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(far, config.MirroredWallHeight)
+	return float32(math.Ceil(foot-height) + 1)
+}
+
+// Shafts and fog both use the perspective wall depths prepared for scenery.
 func (r *Renderer) wallDepthScaleTiles() float32 {
 	return r.worldMesh.viewport[2] / float32(r.game.config.GetTileSize())
+}
+
+func (r *Renderer) drawCeilingLight(dst *ebiten.Image) {
+	if !r.atmosphere.hasLight() {
+		return
+	}
+	op := r.atmosphereOptions(r.wallDepthScaleTiles())
+	op.Images[0] = r.worldMesh.walls
+	r.drawAtmosphereQuad(dst, "sunshaft.kage", float32(worldViewportBottom(r.game)), op)
 }
 
 func (r *Renderer) drawWeather(dst *ebiten.Image, stage float32) {
@@ -226,9 +233,6 @@ func (r *Renderer) warmAtmosphere(dst *ebiten.Image) {
 	op := r.atmosphereOptions(0)
 	v := [3]ebiten.Vertex{{}, {DstX: 1}, {DstY: 1}}
 	for _, name := range []string{"rain.kage", "weather.kage", "sunshaft.kage", "ceiling.kage"} {
-		if name == "ceiling.kage" {
-			op.Images[0], op.Images[2] = op.Images[1], op.Images[1]
-		}
 		worldDrawFloorShader(dst, v[:], weaponTriangleIndices, shaderProgram(name), &op)
 	}
 	a.warmed = true

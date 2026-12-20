@@ -292,8 +292,13 @@ An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a
 `ceiling` to its `sky_texture`. Set `style` to `rose_window`, `timber`,
 `gearworks` or `broken_dome` and place the central motif with `center: [x, y]`
 in local tile units. The window and dome accept an optional `light: [x, y]`
-for a shaft of light. Only the dome requires a separate `sky` panorama
-basename for the openings. This leaves the map indoors.
+for a shaft of light. The dome generates its moon and clouds through the
+openings. The indoor panorama remains the region illustration.
+
+With `graphics.dungeon_ceilings: true` in [config.yaml](../config.yaml),
+maps with a ceiling automatically extend solid, opaque, textured one-tile
+walls with a mirrored upper course. Set the option to
+`false` and restart to use the original panoramas and wall heights.
 
 ## Rule numbers: balance.yaml
 

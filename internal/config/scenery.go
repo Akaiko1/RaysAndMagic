@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"math"
-	"strings"
 )
 
 // Edge materials belong to the painted obstacle, independently of a party's
@@ -48,13 +47,15 @@ func (w WeatherConfig) validate(phaseSeconds int) error {
 	return nil
 }
 
+// MirroredWallHeight counts the original course and its reflection.
+const MirroredWallHeight = 2
+
 // Ceiling coordinates are in local map tiles. The origin is the central
 // motif, and Light is the source of its shaft on the ceiling.
 type CeilingConfig struct {
 	Style  string      `yaml:"style"`
 	Center *[2]float64 `yaml:"center"`
 	Light  *[2]float64 `yaml:"light,omitempty"`
-	Sky    string      `yaml:"sky,omitempty"`
 }
 
 const (
@@ -84,9 +85,6 @@ func (c *CeilingConfig) Validate(width, height int) error {
 	}
 	if c.Material() == 0 {
 		return fmt.Errorf("unknown ceiling.style %q", c.Style)
-	}
-	if (c.Material() == CeilingDome) != (c.Sky != "") || strings.ContainsAny(c.Sky, "/\\.") || strings.TrimSpace(c.Sky) != c.Sky {
-		return fmt.Errorf("ceiling.sky must be a panorama basename for broken_dome only")
 	}
 	if c.Light != nil && c.Material() != CeilingDome && c.Material() != CeilingGlass {
 		return fmt.Errorf("ceiling.light requires rose_window or broken_dome")

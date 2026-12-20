@@ -481,3 +481,33 @@ func TestWallMipSelectResolvesAxesIndependently(t *testing.T) {
 		t.Error("Y crossover escapes the grid")
 	}
 }
+
+func TestWallMipCoursesShareTextureAndMeetAtSeam(t *testing.T) {
+	src := ebiten.NewImage(4, 4)
+	defer src.Deallocate()
+	rm := &wallRipmap{levels: [][]*ebiten.Image{{src}}}
+	for _, mirror := range []bool{false, true} {
+		r := &Renderer{}
+		r.drawWallMipLayers(src, rm, 4, 4, 0, 1, 25, 12, .2, .3, .7, true, mirror)
+		lower := r.wallMipBatches[wallMipSlotBase].verts
+		upper := r.wallMipBatches[wallMipBatchSlots+wallMipSlotBase].verts
+		if len(lower) != 4 || lower[0].DstY != 25 || lower[2].DstY != 37 {
+			t.Fatal("lower course changed")
+		}
+		if !mirror {
+			if len(upper) != 0 {
+				t.Fatal("ordinary wall gained an upper course")
+			}
+			continue
+		}
+		if len(upper) != 4 {
+			t.Fatal("missing upper course")
+		}
+		for i, v := range lower {
+			v.DstY = 50 - v.DstY
+			if v != upper[i] {
+				t.Fatalf("vertex %d changed beyond its reflection: got %+v want %+v", i, upper[i], v)
+			}
+		}
+	}
+}

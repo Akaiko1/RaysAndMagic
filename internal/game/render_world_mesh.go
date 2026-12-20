@@ -461,7 +461,7 @@ func (r *Renderer) collectWorldModels() {
 	r.collectLoreFronts()
 	r.collectSolarFlares()
 	r.collectTerrainEdges()
-	if len(m.faces) > 0 || r.atmosphere.weather.kind == weatherFog {
+	if len(m.faces) > 0 || r.atmosphere.weather.kind == weatherFog || r.atmosphere.hasLight() {
 		r.prepareWorldMaterial()
 	}
 	m.sortFaces()

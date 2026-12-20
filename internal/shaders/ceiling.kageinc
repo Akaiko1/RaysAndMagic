@@ -6,3 +6,10 @@ const (
 	CeilingGears  = 3
 	CeilingDome   = 4
 )
+
+const moonRadius = .069
+
+// Both the sky and the shaft use the same direction in world space.
+func moonDirection() vec3 {
+	return normalize(vec3(-.192, -1., .394))
+}

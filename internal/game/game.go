@@ -1721,6 +1721,22 @@ func (g *MMGame) settleAfterTerrainPassage() {
 	g.settleAshore("The party settles onto solid ground.")
 }
 
+// Keep the authored panorama for region illustrations even under a ceiling.
+// The renderer and sky preloader must agree on which backdrop is active.
+func (g *MMGame) sceneCeiling(mc *config.MapConfig) *config.CeilingConfig {
+	if mc == nil || !g.config.Graphics.DungeonCeilings {
+		return nil
+	}
+	return mc.Ceiling
+}
+
+func (g *MMGame) scenePanorama(mc *config.MapConfig) string {
+	if mc == nil || g.sceneCeiling(mc) != nil {
+		return ""
+	}
+	return mc.SkyTexture
+}
+
 // UpdateSky applies the current map's sky: its solid colour and panorama.
 func (g *MMGame) UpdateSky() {
 	// Get current map configuration
@@ -1731,7 +1747,7 @@ func (g *MMGame) UpdateSky() {
 		mapConfig := world.GlobalWorldManager.GetCurrentMapConfig()
 		if mapConfig != nil {
 			skyColor = mapConfig.SkyColor
-			skyTexture = mapConfig.SkyTexture
+			skyTexture = g.scenePanorama(mapConfig)
 		} else {
 			// Fallback to config defaults
 			skyColor = g.config.Graphics.Colors.Sky
@@ -1765,8 +1781,9 @@ func (g *MMGame) updateSkyFaded() {
 	}
 	skyColor := mapConfig.SkyColor
 	g.skyImg.Fill(color.RGBA{uint8(skyColor[0]), uint8(skyColor[1]), uint8(skyColor[2]), 255})
-	g.dayNightOutdoor = skyHasDayNightVariants(mapConfig.SkyTexture)
-	name := g.skyTextureForPhase(mapConfig.SkyTexture)
+	base := g.scenePanorama(mapConfig)
+	g.dayNightOutdoor = skyHasDayNightVariants(base)
+	name := g.skyTextureForPhase(base)
 	if name != g.currentSkyTexture {
 		prev := g.skyPanorama
 		g.updateSkyPanorama(name)
@@ -1816,20 +1833,20 @@ func (g *MMGame) ensureSkyPanoramaCached(textureName string) *ebiten.Image {
 	return img
 }
 
-func skyTextureNamesForMap(mapKey string) []string {
+func (g *MMGame) skyTextureNamesForMap(mapKey string) []string {
 	wm := world.GlobalWorldManager
 	if wm == nil {
 		return nil
 	}
-	mc := wm.MapConfigs[mapKey]
-	if mc == nil || mc.SkyTexture == "" {
+	base := g.scenePanorama(wm.MapConfigs[mapKey])
+	if base == "" {
 		return nil
 	}
 	names := make([]string, 0, 2)
 	seen := make(map[string]struct{}, 2)
 	for _, night := range []bool{false, true} {
-		name := mc.SkyTexture
-		if variant := skyVariantName(mc.SkyTexture, night); skyTextureExists(variant) {
+		name := base
+		if variant := skyVariantName(base, night); skyTextureExists(variant) {
 			name = variant
 		}
 		if _, exists := seen[name]; exists || !skyTextureExists(name) {
@@ -1838,18 +1855,13 @@ func skyTextureNamesForMap(mapKey string) []string {
 		seen[name] = struct{}{}
 		names = append(names, name)
 	}
-	if c := mc.Ceiling; c != nil && c.Sky != "" {
-		if _, exists := seen[c.Sky]; !exists {
-			names = append(names, c.Sky)
-		}
-	}
 	return names
 }
 
-// prewarmSkyPanoramas prepares the initial map's phase pair and any dome sky. Visible
+// prewarmSkyPanoramas prepares the initial map's phase pair. Visible
 // neighbour prewarm uses the same helper and residency manifest later.
 func (g *MMGame) prewarmSkyPanoramas() {
-	for _, name := range skyTextureNamesForMap(currentMapKey()) {
+	for _, name := range g.skyTextureNamesForMap(currentMapKey()) {
 		g.ensureSkyPanoramaCached(name)
 	}
 }

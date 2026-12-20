@@ -1223,6 +1223,7 @@ func (c LoadingScreenConfig) WorkerCount() int {
 type GraphicsConfig struct {
 	RangedHeld         RangedHeldConfig        `yaml:"ranged_held"`
 	Props3D            bool                    `yaml:"props_3d"`
+	DungeonCeilings    bool                    `yaml:"dungeon_ceilings"`
 	View               ViewRenderConfig        `yaml:"view"`
 	ElementalAttack    ElementalAttackFXConfig `yaml:"elemental_attack"`
 	RaysPerScreenWidth int                     `yaml:"rays_per_screen_width"`
