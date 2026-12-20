@@ -2914,6 +2914,7 @@ const (
 	SpriteTypeProjectile
 	SpriteTypeTechniqueHit
 	SpriteTypeMist
+	SpriteTypeDoorLintel
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3474,6 +3475,14 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 
 	// 4. Collect NPCs
 	for _, npc := range r.game.GetCurrentWorld().NPCs {
+		// The masonry belongs to the opening, including when the door
+		// itself has disappeared. Never add it to collision or picking.
+		if r.atmosphere.ceiling != nil && r.game.npcIsDoor(npc) {
+			_, depth := r.cameraBasis().toCamera(npc.X-camX, npc.Y-camY)
+			if depth > -tileSize && depth < r.game.camera.ViewDist+tileSize {
+				sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeDoorLintel, npc: npc, depthPerp: depth})
+			}
+		}
 		if r.game.usesPropModel(npc) {
 			continue // solid props enter the shared world-mesh painter
 		}
@@ -3695,6 +3704,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		r.flushAuraCurtains(screen)
 		switch s.spriteType {
+		case SpriteTypeDoorLintel:
+			r.drawDoorLintel(screen, s.npc)
 		case SpriteTypeMist:
 			r.drawWeather(screen, float32(s.distance))
 		case SpriteTypeEnvironment:

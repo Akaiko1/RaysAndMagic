@@ -297,7 +297,8 @@ openings. The indoor panorama remains the region illustration.
 
 With `graphics.dungeon_ceilings: true` in [config.yaml](../config.yaml),
 maps with a ceiling automatically extend solid, opaque, textured one-tile
-walls with a mirrored upper course. Set the option to
+walls with a mirrored upper course. A lintel half a tile deep spans each
+doorway, centered over the door even after it opens. Set the option to
 `false` and restart to use the original panoramas and wall heights.
 
 ## Rule numbers: balance.yaml
