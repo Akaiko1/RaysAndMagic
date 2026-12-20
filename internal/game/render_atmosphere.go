@@ -24,6 +24,7 @@ const (
 var mistPlanes = [...]float64{5, 10}
 
 type atmosphereRenderer struct {
+	vault                           lavaVault
 	ceiling                         *config.CeilingConfig
 	weather                         weatherFrame
 	camera, view, settings, anchors [4]float32
@@ -58,6 +59,7 @@ func (r *Renderer) prepareAtmosphere() {
 	if !g.dayNightOutdoor && world.GlobalWorldManager != nil {
 		a.ceiling = g.sceneCeiling(world.GlobalWorldManager.GetCurrentMapConfig())
 	}
+	a.vault.prepare(a.ceiling)
 	if a.ceiling == nil && a.weather.kind == weatherClear {
 		return
 	}
@@ -145,11 +147,8 @@ func (r *Renderer) ceilingStripBottom(rays []MultiRaycastHit) float32 {
 	horizon := float32(math.Ceil(g.viewHorizon()) + 1)
 	far := 0.
 	for _, ray := range rays {
-		if len(ray.Hits) == 0 {
-			return horizon
-		}
-		last := ray.Hits[len(ray.Hits)-1]
-		if last.IsTransparent || !r.mirroredWall(last.TileType) {
+		last, ok := ray.upperWall()
+		if !ok || !r.mirroredWall(last.TileType) {
 			return horizon
 		}
 		far = max(far, last.Distance)

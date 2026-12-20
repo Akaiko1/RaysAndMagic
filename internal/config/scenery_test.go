@@ -26,6 +26,12 @@ func TestCeilingValidation(t *testing.T) {
 	}
 	for _, c := range []CeilingConfig{
 		{Style: "stone", Center: center},
+		{Style: "geode", Center: center, Stalactites: [][3]int{{1, 1, 3}}},
+		{Style: "lava_vault", Center: center, Stalactites: [][3]int{{1, 1, 0}}},
+		{Style: "lava_vault", Center: center, Stalactites: [][3]int{{1, 1, 4}}},
+		{Style: "lava_vault", Center: center, Stalactites: [][3]int{{1, 5, 2}}},
+		{Style: "lava_vault", Center: center, Stalactites: [][3]int{{-1, 1, 1}}},
+		{Style: "lava_vault", Center: center, Stalactites: [][3]int{{1, 1, 1}, {1, 1, 3}}},
 		{Style: "timber"},
 		{Style: "timber", Center: center, Light: center},
 		{Style: "rose_window", Center: center, Light: &[2]float64{5, 2}},

@@ -5,6 +5,10 @@ const (
 	CeilingTimber = 2
 	CeilingGears  = 3
 	CeilingDome   = 4
+	CeilingLava   = 5
+	CeilingTide   = 6
+	CeilingGeode  = 7
+	CeilingVent   = 8
 )
 
 const moonRadius = .069

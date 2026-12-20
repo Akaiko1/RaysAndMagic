@@ -232,6 +232,7 @@ const (
 	worldShale
 	worldDrift
 	worldRootShade
+	worldLavaSpike
 )
 
 func worldLampCore(mat int) bool { return mat >= worldLamp && mat <= worldCoil }
@@ -340,6 +341,17 @@ func (r *Renderer) prepareWorldMaterial() {
 		topCode := uint16(math.Round(math.Max(0, math.Min(1, top/float64(h))) * 65535))
 		i := (w + x) * 4
 		m.pixels[i], m.pixels[i+1], m.pixels[i+2], m.pixels[i+3] = byte(topCode>>8), byte(topCode), 0, 255
+	}
+	// Only the hanging geometry sees through upper recesses. Store its
+	// depth in the two unused blue bytes without changing ground occlusion.
+	if len(r.atmosphere.vault.groups) > 0 {
+		step := r.game.config.Graphics.RaysPerScreenWidth
+		for index, ray := range r.rayHitResults {
+			code := wallDepthCode(ray.upperDepth(scale), scale)
+			for x := index * step; x < min(w, (index+1)*step); x++ {
+				m.pixels[x*4+2], m.pixels[(w+x)*4+2] = byte(code>>8), byte(code)
+			}
+		}
 	}
 	m.walls.WritePixels(m.pixels)
 	m.opts.Images[0] = m.walls
@@ -461,6 +473,7 @@ func (r *Renderer) collectWorldModels() {
 	r.collectLoreFronts()
 	r.collectSolarFlares()
 	r.collectTerrainEdges()
+	r.collectStalactites()
 	if len(m.faces) > 0 || r.atmosphere.weather.kind == weatherFog || r.atmosphere.hasLight() {
 		r.prepareWorldMaterial()
 	}
@@ -1095,9 +1108,10 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	}
 	shade := .3 + .7*math.Max(0, nx*(-.35)+ny*(-.45)+nz*.82)
 	shade += (1 - shade) * b.fill
-	// Ground cover uses this channel for wind and pattern variation.
+	// Ground cover stores pattern variation here. Stalactites use it
+	// for clipping at the lower wall lip.
 	eyeLength, spec := 0., b.fireSeed
-	if face.material < worldGrass || face.material > worldRootShade {
+	if face.material < worldGrass || face.material > worldLavaSpike {
 		eyeLength = math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
 		spec = math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
 	}
@@ -1152,6 +1166,10 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			// Keep the existing pixel-unit atlas precision.
 			vertex.SrcX, vertex.SrcY = float32(p.u*q*1024), float32(p.v*q*1024)
 			vertex.Custom2 = float32(q)
+			if face.material == worldLavaSpike {
+				// Reciprocal distance at which this ray clears the lower course.
+				vertex.Custom1 = float32((p.height/b.ts - eyeHeightTiles) * q / (1 - eyeHeightTiles))
+			}
 			if volume {
 				vertex.Custom0 = float32((p.height/b.ts - b.fireBase) * q)
 			}

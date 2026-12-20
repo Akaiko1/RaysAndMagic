@@ -290,7 +290,7 @@ dressing in place. Omit the field for a bare edge.
 
 An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a
 `ceiling` to its `sky_texture`. Set `style` to `rose_window`, `timber`,
-`gearworks` or `broken_dome` and place the central motif with `center: [x, y]`
+`gearworks`, `broken_dome` or an elemental style. Place the central motif with `center: [x, y]`
 in local tile units. The window and dome accept an optional `light: [x, y]`
 for a shaft of light. The dome generates its moon and clouds through the
 openings. The indoor panorama remains the region illustration.
@@ -300,6 +300,24 @@ maps with a ceiling automatically extend solid, opaque, textured one-tile
 walls with a mirrored upper course. A lintel half a tile deep spans each
 doorway, centered over the door even after it opens. Set the option to
 `false` and restart to use the original panoramas and wall heights.
+
+The elemental styles are `lava_vault`, `tidal_glass`, `geode` and
+`wind_wells`. The center anchors the rock pattern or the central bay
+of a repeating vault. For `lava_vault`, add groups under `ceiling` like this.
+
+```yaml
+ceiling:
+  style: lava_vault
+  center: [27.5, 5.5]
+  stalactites:
+    - [7, 14, 3]
+    - [8, 11, 2]
+```
+
+Each group gives a unique zero-based tile X, tile Y and a count from 1 to 3.
+Placing a group on a mirrored wall opens only the upper course, exposing
+the next wall behind it. The lower course still blocks movement and vision.
+With ceilings off, the groups disappear and authored walls keep both courses.
 
 ## Rule numbers: balance.yaml
 

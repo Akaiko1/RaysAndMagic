@@ -53,9 +53,10 @@ const MirroredWallHeight = 2
 // Ceiling coordinates are in local map tiles. The origin is the central
 // motif, and Light is the source of its shaft on the ceiling.
 type CeilingConfig struct {
-	Style  string      `yaml:"style"`
-	Center *[2]float64 `yaml:"center"`
-	Light  *[2]float64 `yaml:"light,omitempty"`
+	Stalactites [][3]int    `yaml:"stalactites,omitempty"` // tile X, tile Y, number of points
+	Style       string      `yaml:"style"`
+	Center      *[2]float64 `yaml:"center"`
+	Light       *[2]float64 `yaml:"light,omitempty"`
 }
 
 const (
@@ -63,6 +64,10 @@ const (
 	CeilingTimber
 	CeilingGears
 	CeilingDome
+	CeilingLava
+	CeilingTide
+	CeilingGeode
+	CeilingVent
 )
 
 func (c *CeilingConfig) Material() int {
@@ -75,6 +80,14 @@ func (c *CeilingConfig) Material() int {
 		return CeilingGears
 	case "broken_dome":
 		return CeilingDome
+	case "lava_vault":
+		return CeilingLava
+	case "tidal_glass":
+		return CeilingTide
+	case "geode":
+		return CeilingGeode
+	case "wind_wells":
+		return CeilingVent
 	}
 	return 0
 }
@@ -88,6 +101,24 @@ func (c *CeilingConfig) Validate(width, height int) error {
 	}
 	if c.Light != nil && c.Material() != CeilingDome && c.Material() != CeilingGlass {
 		return fmt.Errorf("ceiling.light requires rose_window or broken_dome")
+	}
+	if len(c.Stalactites) != 0 && c.Material() != CeilingLava {
+		return fmt.Errorf("ceiling.stalactites requires lava_vault")
+	}
+	seen := make(map[[2]int]bool, len(c.Stalactites))
+	for _, group := range c.Stalactites {
+		x, y, count := group[0], group[1], group[2]
+		if x < 0 || y < 0 || (width > 0 && x >= width) || (height > 0 && y >= height) {
+			return fmt.Errorf("ceiling.stalactites tile [%d, %d] outside map", x, y)
+		}
+		if count < 1 || count > 3 {
+			return fmt.Errorf("ceiling.stalactites %v requires 1 to 3 points", group)
+		}
+		tile := [2]int{x, y}
+		if seen[tile] {
+			return fmt.Errorf("duplicate ceiling.stalactites tile %v", tile)
+		}
+		seen[tile] = true
 	}
 	for _, point := range []*[2]float64{c.Center, c.Light} {
 		if point == nil {

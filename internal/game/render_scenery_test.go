@@ -76,6 +76,8 @@ func TestCeilingFollowsMapAndBackdropSetting(t *testing.T) {
 		key      string
 		material int
 	}{
+		{"solstice_fire", config.CeilingLava}, {"solstice_water", config.CeilingTide},
+		{"solstice_earth", config.CeilingGeode}, {"solstice_air", config.CeilingVent},
 		{"church", config.CeilingGlass}, {"clock_tower_1", config.CeilingTimber}, {"clock_tower_2", config.CeilingGears}, {"clock_tower_3", config.CeilingDome},
 	} {
 		wm.CurrentMapKey = test.key
@@ -87,6 +89,9 @@ func TestCeilingFollowsMapAndBackdropSetting(t *testing.T) {
 			r.prepareAtmosphere()
 			c := r.atmosphere.ceiling
 			skies := g.skyTextureNamesForMap(test.key)
+			if (len(r.atmosphere.vault.groups) > 0) != (enabled && test.material == config.CeilingLava) {
+				t.Fatalf("%s: wrong lava geometry with ceilings enabled=%t", test.key, enabled)
+			}
 			if enabled {
 				if c == nil || c.Material() != test.material || g.skyPanorama != nil || len(skies) != 0 {
 					t.Fatalf("%s: ceiling = %+v, skies = %v", test.key, c, skies)
@@ -158,6 +163,45 @@ func TestCeilingWallCourses(t *testing.T) {
 				t.Errorf("%s left a gap above the horizon", key)
 			}
 		}
+	}
+}
+
+// A second DDA hit must never replace the ground depth used by sprites.
+func TestCeilingRecessKeepsGroundOcclusion(t *testing.T) {
+	cfg := loadTestConfig(t)
+	wm, _ := loadRealWorldForTest(t, cfg, "solstice_fire")
+	w := wm.GetCurrentWorld()
+	g := newTestGame(cfg, w)
+	ts := cfg.GetTileSize()
+	g.camera.X, g.camera.Y, g.camera.ViewDist = 4.5*ts, 15.5*ts, 15*ts
+	r := &Renderer{game: g}
+	cast := func(groups ...[3]int) MultiRaycastHit {
+		roof := config.CeilingConfig{Style: "lava_vault", Stalactites: groups}
+		r.atmosphere.ceiling = &roof
+		r.atmosphere.vault.prepare(&roof)
+		return r.performMultiHitRaycastWithDirection(0., -1., nil)
+	}
+	plain := cast()
+	if len(plain.Hits) == 0 {
+		t.Fatal("expected a wall")
+	}
+	wall := plain.Hits[len(plain.Hits)-1]
+	for n := 1; n <= 2; n++ {
+		groups := [][3]int{{wall.TileX, wall.TileY, 1}, {wall.TileX, wall.TileY - 1, 3}}
+		recess := cast(groups[:n]...)
+		if len(recess.Hits) != len(plain.Hits)+1 {
+			t.Fatalf("unexpected wall hits %v", recess.Hits)
+		}
+		ground, back := recess.Hits[len(recess.Hits)-2], recess.Hits[len(recess.Hits)-1]
+		if ground.Distance != wall.Distance || ground.Course != lowerCourse || back.Course != upperCourse || recess.upperDepth(0) != wall.Distance+float64(n)*ts {
+			t.Fatalf("recess replaced the wrong layer: %v", recess.Hits)
+		}
+	}
+	r.atmosphere.ceiling = nil
+	r.atmosphere.vault.prepare(nil)
+	off := r.performMultiHitRaycastWithDirection(0., -1., nil)
+	if len(off.Hits) != len(plain.Hits) || off.Hits[len(off.Hits)-1] != wall {
+		t.Fatalf("disabled ceiling changed wall: %v", off.Hits)
 	}
 }
 

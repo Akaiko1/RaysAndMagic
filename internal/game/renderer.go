@@ -1493,6 +1493,14 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 	})
 }
 
+type wallCourse uint8
+
+const (
+	fullWall wallCourse = iota
+	lowerCourse
+	upperCourse
+)
+
 // RaycastHit contains the result of a DDA raycast operation.
 // This follows the Digital Differential Analysis algorithm for efficient grid traversal.
 type RaycastHit struct {
@@ -1504,6 +1512,7 @@ type RaycastHit struct {
 	WallGridLine    float64          // X (side 0) or Y (side 1) grid line of the hit plane
 	HasWallGridLine bool             // False only for synthetic/legacy hits without a DDA plane
 	IsTransparent   bool             // Whether this hit should be rendered transparently
+	Course          wallCourse
 }
 
 // wallRaySurfaceHitAtGridLine is the single wall-plane intersection used by
@@ -1579,6 +1588,23 @@ type MultiRaycastHit struct {
 	Hits []RaycastHit
 }
 
+// The last hit bounds the ceiling even if its plane differs from the
+// ground wall. A lone lower course leaves the ceiling open to view distance.
+func (ray MultiRaycastHit) upperWall() (RaycastHit, bool) {
+	if len(ray.Hits) == 0 {
+		return RaycastHit{}, false
+	}
+	h := ray.Hits[len(ray.Hits)-1]
+	return h, !h.IsTransparent && h.Course != lowerCourse
+}
+
+func (ray MultiRaycastHit) upperDepth(limit float64) float64 {
+	if h, ok := ray.upperWall(); ok {
+		return h.Distance
+	}
+	return limit
+}
+
 // castRayWithPrecomputedDirectionInto casts one ray into that ray's reused hit
 // buffer (one buffer per ray index, so workers never share one).
 func (r *Renderer) castRayWithPrecomputedDirectionInto(rayIndex int, result *rendering.RaycastResult) {
@@ -1592,6 +1618,7 @@ func (r *Renderer) castRayWithPrecomputedDirectionInto(rayIndex int, result *ren
 // ray directions. The hits parameter is a pre-allocated slice to append into;
 // pass nil to allocate fresh (cold path only).
 func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirectionY float64, hits []RaycastHit) MultiRaycastHit {
+	seekUpper := false
 	// Get starting position in world coordinates
 	startWorldX := r.game.camera.X
 	startWorldY := r.game.camera.Y
@@ -1708,37 +1735,33 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 		}
 		// Note: If tile manager is not available, default to solid (non-transparent)
 
+		// Only the visual upper course can continue through a recess. Never
+		// collect sprites or a second ground-level hit behind the first wall.
+		course := fullWall
 		if isTransparent {
-			// Skip transparent tiles that are floor-only (they never render in the ray pass).
-			if world.GlobalTileManager != nil {
-				renderType := world.GlobalTileManager.GetRenderType(tileType)
-				if renderType == config.TileRenderFloor {
-					continue
-				}
+			if seekUpper || world.GlobalTileManager.GetRenderType(tileType) == config.TileRenderFloor {
+				continue
 			}
-			// Transparent tiles: add as transparent hit but continue ray
-			hits = append(hits, RaycastHit{
-				TileX: currentTileX, TileY: currentTileY,
-				Distance:        perpendicularDistance * tileSize,
-				TileType:        tileType,
-				WallSide:        wallSide,
-				TextureCoord:    textureCoordinate,
-				WallGridLine:    wallGridLine,
-				HasWallGridLine: true,
-				IsTransparent:   true,
-			})
-		} else {
-			// Solid tile: add hit and stop ray
-			hits = append(hits, RaycastHit{
-				TileX: currentTileX, TileY: currentTileY,
-				Distance:        perpendicularDistance * tileSize,
-				TileType:        tileType,
-				WallSide:        wallSide,
-				TextureCoord:    textureCoordinate,
-				WallGridLine:    wallGridLine,
-				HasWallGridLine: true,
-				IsTransparent:   false,
-			})
+		} else if r.atmosphere.vault.hasGroup(currentTileX, currentTileY) && r.mirroredWall(tileType) {
+			if seekUpper {
+				continue
+			}
+			course = lowerCourse
+			seekUpper = true
+		} else if seekUpper {
+			if !r.mirroredWall(tileType) {
+				continue
+			}
+			course = upperCourse
+		}
+		hits = append(hits, RaycastHit{
+			TileX: currentTileX, TileY: currentTileY,
+			Distance: perpendicularDistance * tileSize, TileType: tileType,
+			WallSide: wallSide, TextureCoord: textureCoordinate,
+			WallGridLine: wallGridLine, HasWallGridLine: true,
+			IsTransparent: isTransparent, Course: course,
+		})
+		if !isTransparent && course != lowerCourse {
 			return MultiRaycastHit{Hits: hits}
 		}
 	}
@@ -1787,6 +1810,18 @@ func (r *Renderer) renderRaycastResults(screen *ebiten.Image, results []renderin
 		*b = wallMipBatch{verts: b.verts[:0], indices: b.indices[:0]}
 	}
 
+	// A recessed back wall extends behind the nearer lower course in
+	// perspective. Finish its mip crossovers before painting that lip.
+	if len(r.atmosphere.vault.groups) > 0 {
+		for i, result := range results {
+			if hit, ok := result.TileType.(*MultiRaycastHit).upperWall(); ok && hit.Course == upperCourse {
+				x := i * rayWidth
+				r.drawTexturedWallSlice(screen, x, hit, min(rayWidth, screenWidth-x))
+			}
+		}
+		r.flushMipmappedWallBatch(screen)
+	}
+
 	for columnIndex, rayResult := range results {
 		screenX := columnIndex * rayWidth
 
@@ -1809,6 +1844,9 @@ func (r *Renderer) renderRaycastHitStack(screen *ebiten.Image, screenX, width in
 	// Render all hits from back to front for proper transparency.
 	for i := len(hits) - 1; i >= 0; i-- {
 		hit := hits[i]
+		if hit.Course == upperCourse {
+			continue
+		}
 
 		// Record depth + wall-top for solid objects (tall sprites clip on the
 		// wall's top edge so their canopy shows above shorter walls).
@@ -2366,8 +2404,11 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, hit 
 			sprite := r.game.sprites.GetSprite(spriteName)
 			if sprite != nil {
 				top := wallBottom - wallHeight
+				if hit.Course == upperCourse {
+					wallHeight = -wallHeight
+				}
 				r.drawSpriteTexturedWallSlice(screen, sprite, screenX, width, wallSide, hit.TextureCoord, distance,
-					top, wallHeight, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent, mirror)
+					top, wallHeight, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent, mirror && hit.Course == fullWall)
 				return
 			}
 		}
