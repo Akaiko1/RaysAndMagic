@@ -2680,6 +2680,7 @@ func (r *Renderer) drawMapRenderShaderWarm(screen *ebiten.Image) {
 			continue
 		}
 		r.drawAuraCurtainShaderWarm(screen)
+		r.warmAtmosphere(screen)
 		r.drawWeaponMaterialWarm(screen)
 		r.drawStatusGlyphWarm(screen)
 		r.game.warmPartyWeaponModels()

@@ -1,0 +1,8 @@
+//include atmosphere.kageinc
+
+const (
+	CeilingGlass  = 1
+	CeilingTimber = 2
+	CeilingGears  = 3
+	CeilingDome   = 4
+)

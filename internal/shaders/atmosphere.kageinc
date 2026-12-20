@@ -1,0 +1,16 @@
+//include panini.kageinc
+//include magic_math.kageinc
+
+var Cam vec4     // position in tiles, forward vector
+var View vec4    // width, horizon, focal length, horizontal half-FOV tangent
+var Opt vec4     // material, seconds, strength, daylight
+var Anchors vec4 // ceiling center and light source, or mist depth scale and height
+var Layer float
+
+func axis(p vec2) vec2 {
+	return Cam.zw + vec2(-Cam.w, Cam.z)*((p.x*2/View.x-1)*View.w)
+}
+
+func mask(d, r, a float) float { return 1 - smoothstep(r-a, r+a, abs(d)) }
+
+func wave(x float) float       { return abs(fract(x+.5) - .5) }

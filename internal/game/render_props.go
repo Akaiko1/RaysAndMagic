@@ -417,8 +417,6 @@ func (r *Renderer) collectPropModels() {
 		if !ok {
 			continue
 		}
-		xx, xz, _ := g.renderHelper.cameraSpaceXY(npc.X+ts, npc.Y)
-		yx, yz, _ := g.renderHelper.cameraSpaceXY(npc.X, npc.Y+ts)
 		pose := g.propPose(npc)
 		// A whole-object extent test retains triangles crossing the near plane.
 		if oz < -pose.scale*ts*1.5 {
@@ -431,9 +429,7 @@ func (r *Renderer) collectPropModels() {
 		}
 		brightness := r.calculateBrightnessWithTorchLight(npc.X, npc.Y, dist)
 		firstFace := len(m.faces)
-		b := &m.builder
-		*b = worldModelBuilder{r: r, x: npc.X, y: npc.Y, ts: ts, alpha: 1,
-			origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0]}
+		b := r.placedModel(npc.X, npc.Y, ox, oz, ts)
 		if used == len(m.projectedProps) {
 			m.projectedProps = append(m.projectedProps, projectedProp{})
 		}

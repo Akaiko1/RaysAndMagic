@@ -136,6 +136,7 @@ type Renderer struct {
 	standeeMipCache      map[standeeMipKey]*mipChain
 	telegraphFX          telegraphRenderer
 	groundFX             groundRenderer
+	atmosphere           atmosphereRenderer
 	castOverlay          castOverlayRenderer
 	auraCurtainWarmed    bool
 	auraCurtainCoverage  bool
@@ -1410,8 +1411,10 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 
 	r.updateActiveLights()
 
-	// Sky is independent of the opaque perspective-floor shader below.
-	r.game.renderHelper.RenderSkyBackground(screen)
+	r.prepareAtmosphere()
+	if r.atmosphere.ceiling == nil {
+		r.game.renderHelper.RenderSkyBackground(screen)
+	}
 
 	// Clear depth buffer for this frame - optimized with slice header manipulation
 	viewDist := r.game.camera.ViewDist
@@ -1460,6 +1463,7 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 	r.game.threading.PerformanceMonitor.ProfiledFunction("sprite_render", func() {
 		tf := time.Now()
 		r.drawSimpleFloorCeiling(screen)
+		r.drawBackdrop(screen)
 		r.statFloorMs = float64(time.Since(tf).Microseconds()) / 1000.0
 
 		// Render the results and update depth buffer
@@ -1469,7 +1473,11 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 
 		// Draw all sprites (trees, ferns, monsters, NPCs) sorted by depth
 		ts := time.Now()
+		r.drawCeilingLight(screen)
 		r.drawAllSpritesSorted(screen)
+		if r.atmosphere.weather.kind != weatherClear {
+			r.drawWeather(screen, weatherFront)
+		}
 		r.statSpritesMs = float64(time.Since(ts).Microseconds()) / 1000.0
 		r.drawNightMotes(screen)
 
@@ -1911,6 +1919,7 @@ func (r *Renderer) floorUniformMap() map[string]any {
 			"Lights":        r.floorLightsBuf[:],
 			"HeatCount":     make([]float32, 1),
 			"SurfClock":     make([]float32, 1),
+			"Rain":          make([]float32, 2),
 			"Heat":          r.floorHeatBuf[:],
 		}
 	}
@@ -2013,6 +2022,11 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 		ambient = 1
 	}
 	setFloat("Ambient", float32(ambient))
+	if weather := r.atmosphere.weather; weather.kind == weatherRain {
+		setVec2("Rain", weather.age, weather.strength)
+	} else {
+		setVec2("Rain", 0, 0)
+	}
 	setFloat("ViewerAmbient", float32(r.viewerAmbient()))
 	setFloat("TexCount", float32(r.floorTexCount))
 	setFloat("MaxMip", float32(r.floorTexMaxMip))
@@ -2916,6 +2930,7 @@ const (
 	SpriteTypeTileCurtain
 	SpriteTypeProjectile
 	SpriteTypeTechniqueHit
+	SpriteTypeMist
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3654,6 +3669,11 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 
 	// Split crosses before curtains so the latter use individual arm depths.
 	sprites = r.splitCrossedTreesForPainterOrder(sprites, crossedTreeStart, crossedTreeEnd)
+	if r.atmosphere.weather.kind == weatherFog {
+		for _, z := range mistPlanes {
+			sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeMist, depthPerp: z * tileSize, distance: z})
+		}
+	}
 	sprites = r.collectTileCurtains(sprites)
 
 	// Sort all sprites by depth (back to front). Depth ties are REAL and
@@ -3691,6 +3711,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		r.flushAuraCurtains(screen)
 		switch s.spriteType {
+		case SpriteTypeMist:
+			r.drawWeather(screen, float32(s.distance))
 		case SpriteTypeEnvironment:
 			r.drawUnifiedEnvironmentSprite(screen, s)
 		case SpriteTypeTree:

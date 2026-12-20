@@ -1,0 +1,76 @@
+// Tile-local UVs follow the mesh through turns. Grass stays rooted at v=0.
+// Each tuft has its own fan and phase, with a shared travelling gust.
+func grassTuft(p vec2, ink vec3, seed, aa float) vec4 {
+	fan := floor(p.x)
+	x, y := fract(p.x)-.5, p.y
+	phase := seed*6.28 + fan*.41
+	wind := .063*sin(phase+Time*2.2) + .028*sin(.63*phase+Time*3.7)
+	rgb := vec3(0)
+	alpha := 0.
+	for i := 0; i < 9; i++ {
+		index := float(i) - 4.
+		h := fxHash(vec2(fan+seed, index+8.))
+		length := (.62 + .35*h) * (1. - abs(index)*.084)
+		t := clamp(y/length, 0., 1.)
+		base := index*(.024+.023*h) + .039*(h-.4)
+		bend := (index*.046 + .069*(h-.5) + wind) * t * t
+		d := x - base - bend
+		width := (.018 + .026*h) * (1. - .945*t*t)
+		a := (1. - smoothstep(width-aa, width+aa, abs(d))) * (1. - smoothstep(length-aa, length+aa, y))
+		fold := .15*smoothstep(-width, 0., d) + .12*(1.-smoothstep(0., width, abs(d+.45*width)))
+		v := .27 + .58*t + fold + .24*h
+		c := ink * v * mix(vec3(.61, .81, .57), vec3(1.23, 1., .95), t)
+		rgb = mix(rgb, c, a)
+		alpha = max(alpha, a)
+	}
+	return vec4(rgb, alpha*smoothstep(0., .09, y))
+}
+
+func terrainEdge(mat float, p vec2, color vec4, shade, seed float) vec4 {
+	ink := color.rgb
+	a := color.a
+	aa := max(.002, min(.065, fwidth(p.x)*.6))
+	if mat == worldRootShade {
+		d := length(p-.5) * 2.
+		a *= .54 * (1. - smoothstep(.16, 1., d))
+	} else if mat == worldGrass {
+		tuft := grassTuft(p, ink, seed, aa)
+		ink = tuft.rgb * (.88 + .24*shade)
+		a *= tuft.a
+	} else if mat == worldVineLeaf {
+		// Raised midrib with pairs of curved side veins.
+		s := fract(p.x)
+		leaf := floor(p.x)
+		side := mod(leaf, 2.)
+		t := seed + floor(leaf*.5)
+		ripple := sin(27.*s+2.*t)*.027 + sin(14.*s+t)*.047
+		lobe := sqrt(max(0., 1.-pow(abs(2.*s-1.), 2.))) * (1.30 - 1.12*s + ripple)
+		edge := p.y - lobe
+		a *= 1. - smoothstep(-aa, aa, edge)
+		rib := 1. - smoothstep(.014, .06+aa, p.y)
+		grain := fxNoise(vec2(s*12.+t, p.y*6.))
+		vein := abs(fract((s-.22*p.y-.08*p.y*p.y+.012*grain)*5.) - .5)
+		veins := (1. - smoothstep(.01, .08+aa, vein)) * (1. - smoothstep(.016, .052, aa))
+		rim := 1. - smoothstep(.01, .094+aa, abs(edge))
+		ridge := smoothstep(.0, .4, vein)
+		cupping := .065*cos(p.y*7.) + .13*ridge + .21*grain
+		ink *= vec3(.77+.37*s, 1., .79) * (.17 + .27*shade + .23*side + .13*s + .27*veins - .07*p.y + cupping)
+		ink *= 1. - .41*smoothstep(-.105, -.013, edge)
+		ink += vec3(.34, .314, .039) * (.85*rib + .44*rim)
+	} else if mat == worldShale {
+		// Broad stone planes with an occasional broken seam.
+		cut := p.y*20. + p.x*5. + fxNoise(p*17.)*.51
+		grain := fxNoise(p * 32.)
+		vein := smoothstep(.79, .95, fract(cut)) * (1. - smoothstep(.004, .045, aa))
+		ink *= mix(vec3(.89, .91, 1.), vec3(1.07, 1.035, .96), shade) * (.82 + .28*grain + .12*vein) * shade
+	} else if mat == worldDrift {
+		floatSand := sin(p.y*9.+seed*15.-Time*.79) * .039
+		phase := p.x*18. + sin(p.y*7.+seed*12.)*1.57 + floatSand
+		ripple := .068*sin(phase) + .032*sin(phase*2.+.6)
+		crest := 1. - smoothstep(.0, .15, abs(p.x-.333))
+		ink *= vec3(1., .96, .86) * (.58 + .41*shade + .13*crest + ripple)
+		ink += vec3(.063, .055, .034) * smoothstep(.21, .95, sin(phase-Time*1.61))
+		a *= smoothstep(.0, .22, min(p.y, 1.-p.y)) * smoothstep(.0, .26, min(p.x, 1.-p.x))
+	}
+	return vec4(ink*a, a)
+}

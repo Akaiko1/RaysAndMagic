@@ -362,6 +362,7 @@ type MMGame struct {
 	dayNightSkipActive      bool
 	dayNightSkipTargetFrame int
 	dayNightSkipPhases      []bool
+	weather                 weatherCache
 	dayNightOutdoor         bool // current map's sky ships a _day/_night variant
 	skyPanoramaPrev         *ebiten.Image
 	skyFadeFrames           int
@@ -1163,8 +1164,12 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	validateProjectileFxStyles()
 	validateTrapFxStyles()
 
-	// Decode every sky backdrop up front, then the initial map's pick below is
-	// already a cache hit - as is every later flip and map switch.
+	if wm := world.GlobalWorldManager; wm != nil {
+		if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
+			panic(err)
+		}
+	}
+	// Decode the initial map's backdrops ahead of its first frame.
 	game.prewarmSkyPanoramas()
 	// Apply the initial map's sky.
 	game.UpdateSky()
@@ -1833,10 +1838,15 @@ func skyTextureNamesForMap(mapKey string) []string {
 		seen[name] = struct{}{}
 		names = append(names, name)
 	}
+	if c := mc.Ceiling; c != nil && c.Sky != "" {
+		if _, exists := seen[c.Sky]; !exists {
+			names = append(names, c.Sky)
+		}
+	}
 	return names
 }
 
-// prewarmSkyPanoramas prepares only the initial map's phase pair. Visible
+// prewarmSkyPanoramas prepares the initial map's phase pair and any dome sky. Visible
 // neighbour prewarm uses the same helper and residency manifest later.
 func (g *MMGame) prewarmSkyPanoramas() {
 	for _, name := range skyTextureNamesForMap(currentMapKey()) {

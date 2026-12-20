@@ -8,6 +8,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -64,6 +65,7 @@ type worldMeshRenderer struct {
 	indices        []uint16
 	warmed         bool
 	models         map[string]trapCachedModel
+	terrain        map[edgeVariant]edgeMesh
 	builder        worldModelBuilder
 	// props holds each prop model's face range this frame; hover is the
 	// hovered one's (hoverProp). Each rim column paints where the face giving
@@ -224,6 +226,11 @@ const (
 	worldReservoir
 	worldCrystal
 	worldCoil
+	worldGrass
+	worldVineLeaf
+	worldShale
+	worldDrift
+	worldRootShade
 )
 
 func worldLampCore(mat int) bool { return mat >= worldLamp && mat <= worldCoil }
@@ -244,7 +251,7 @@ func worldLoreFront(material int) bool {
 // material culls its back faces.
 func worldTwoSided(material int) bool {
 	switch material {
-	case worldGlass, worldSand, worldGlow, worldEmber, worldPlume, worldLoreWave:
+	case worldGlass, worldSand, worldGlow, worldEmber, worldPlume, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade:
 		return true
 	}
 	return false
@@ -352,6 +359,26 @@ func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
 	m.warmed = true
 }
 
+// Camera-space axes shared by tile models, props and traps.
+func (r *Renderer) placedModel(x, y, ox, oz, ts float64) *worldModelBuilder {
+	h := r.game.renderHelper
+	xx, xz, _ := h.cameraSpaceXY(x+ts, y)
+	yx, yz, _ := h.cameraSpaceXY(x, y+ts)
+	b := &r.worldMesh.builder
+	*b = worldModelBuilder{r: r, x: x, y: y, ts: ts, alpha: 1, origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0]}
+	return b
+}
+
+// Map dressing follows the authored floor. Fly and Water Walk must not
+// change the footprint of a tree or the walls that carry a torch.
+func authoredWalkableTile(w *world.World3D, x, y int) bool {
+	if w == nil || world.GlobalTileManager == nil || x < 0 || y < 0 || x >= w.Width || y >= w.Height {
+		return false
+	}
+	data := world.GlobalTileManager.GetTileData(w.GetTileAtGrid(x, y))
+	return data != nil && data.Walkable
+}
+
 func (r *Renderer) collectTrapModels() {
 	m := &r.worldMesh
 	g := r.game
@@ -375,17 +402,12 @@ func (r *Renderer) collectTrapModels() {
 		if math.Hypot(x-g.camera.X, y-g.camera.Y) > g.camera.ViewDist+2*ts {
 			return
 		}
-		b := &m.builder
-		*b = worldModelBuilder{r: r, x: x, y: y, ts: ts, progress: progress, alpha: 1, accent: def.BorderColor, triangles: b.triangles[:0]}
-		// Reuse the common projection rule, then apply its affine basis to the
-		// mesh. Camera trigonometry runs once per model, not for every vertex.
 		ox, oz, ok := g.renderHelper.cameraSpaceXY(x, y)
 		if !ok {
 			return
 		}
-		xx, xz, _ := g.renderHelper.cameraSpaceXY(x+ts, y)
-		yx, yz, _ := g.renderHelper.cameraSpaceXY(x, y+ts)
-		b.origin, b.axisX, b.axisY = [2]float64{ox, oz}, [2]float64{xx - ox, xz - oz}, [2]float64{yx - ox, yz - oz}
+		b := r.placedModel(x, y, ox, oz, ts)
+		b.progress, b.accent = progress, def.BorderColor
 		if progress >= 0 {
 			b.alpha = math.Min(1, (1-progress)*4)
 		}
@@ -431,7 +453,8 @@ func (r *Renderer) collectWorldModels() {
 	r.collectWallTorchModels()
 	r.collectLoreFronts()
 	r.collectSolarFlares()
-	if len(m.faces) > 0 {
+	r.collectTerrainEdges()
+	if len(m.faces) > 0 || r.atmosphere.weather.kind == weatherFog {
 		r.prepareWorldMaterial()
 	}
 	m.sortFaces()
@@ -1065,8 +1088,12 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	}
 	shade := .3 + .7*math.Max(0, nx*(-.35)+ny*(-.45)+nz*.82)
 	shade += (1 - shade) * b.fill
-	eyeLength := math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
-	spec := math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
+	// Ground cover uses this channel for wind and pattern variation.
+	eyeLength, spec := 0., b.fireSeed
+	if face.material < worldGrass || face.material > worldRootShade {
+		eyeLength = math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
+		spec = math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
+	}
 	// Shade and material are constant across a face, including any vertices
 	// introduced by clipping. Volume height is perspective-correct per vertex.
 	vertex := weaponMaterialVertex(0, 0, 0, 0, face.rgb, face.alpha*b.alpha)

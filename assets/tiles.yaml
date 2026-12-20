@@ -256,6 +256,7 @@ tiles:
 
   # Natural features - Trees (Forest biome)
   tree:
+    terrain_edge: grass
     name: "Forest Tree"
     type: "nature"
     solid: true
@@ -274,6 +275,7 @@ tiles:
     biomes: ["forest"]
 
   ancient_tree:
+    terrain_edge: grass
     name: "Ancient Tree"
     type: "nature"
     solid: true
@@ -292,6 +294,7 @@ tiles:
 
   # Desert biome variants
   desert_dune:
+    terrain_edge: sand
     name: "Sand Dune"
     type: "nature"
     solid: true
@@ -307,6 +310,7 @@ tiles:
     biomes: ["desert"]
 
   large_dune:
+    terrain_edge: sand
     name: "Large Sand Dune"
     type: "nature"
     solid: true
@@ -924,6 +928,7 @@ tiles:
   # Garden trees and rocks: crossed standees (frame width = size_class, height
   # follows the texture aspect), same as every other zone's treeline.
   sakura_tree_large:
+    terrain_edge: grass
     name: "Great Sakura"
     type: "nature"
     solid: true
@@ -938,6 +943,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_tree_cluster:
+    terrain_edge: grass
     name: "Sakura Cluster"
     type: "nature"
     solid: true
@@ -952,6 +958,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_tree_weeping:
+    terrain_edge: grass
     name: "Weeping Sakura"
     type: "nature"
     solid: true
@@ -966,6 +973,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_bamboo_thicket:
+    terrain_edge: grass
     name: "Bamboo Thicket"
     type: "nature"
     solid: true
@@ -980,6 +988,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_red_maple:
+    terrain_edge: grass
     name: "Red Maple"
     type: "nature"
     solid: true
@@ -994,6 +1003,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_sacred_rock:
+    terrain_edge: scree
     name: "Shimenawa Rock"
     type: "rock"
     solid: true
@@ -1007,6 +1017,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_moss_outcrop:
+    terrain_edge: scree
     name: "Mossy Outcrop"
     type: "rock"
     solid: true
@@ -1367,6 +1378,7 @@ tiles:
   # NEW tiles with their own letters so the old trunk wall (T) and desert palm
   # (P) stay placeable in the editor; the deep_jungle map uses V/Y in their place.
   jungle_vine_tree:
+    terrain_edge: vines
     name: "Strangler Vine Tree"
     type: "nature"
     solid: true
@@ -1382,6 +1394,7 @@ tiles:
     biomes: ["jungle"]
 
   jungle_palm:
+    terrain_edge: vines
     name: "Jungle Palms"
     type: "nature"
     solid: true
@@ -1805,6 +1818,7 @@ tiles:
     biomes: ["elf_city"]
 
   elf_sapling:
+    terrain_edge: grass
     name: "White Sapling"
     type: "nature"
     solid: true
@@ -2078,6 +2092,7 @@ tiles:
     biomes: ["highlands"]
 
   highlands_pine:
+    terrain_edge: grass
     name: "Highland Pine"
     type: "nature"
     solid: true
@@ -2096,6 +2111,7 @@ tiles:
     biomes: ["highlands"]
 
   highlands_rock_outcrop:
+    terrain_edge: scree
     name: "Rock Outcrop"
     type: "rock"
     solid: true
@@ -2111,6 +2127,7 @@ tiles:
     biomes: ["highlands"]
 
   highlands_boulder:
+    terrain_edge: scree
     name: "Mossy Boulder"
     type: "rock"
     solid: true
@@ -2361,6 +2378,7 @@ tiles:
     biomes: ["dragon_cliffs"]
 
   dragon_cliffs_wind_pine:
+    terrain_edge: grass
     name: "Wind-Bent Pine"
     type: "nature"
     solid: true
@@ -2376,6 +2394,7 @@ tiles:
     biomes: ["dragon_cliffs"]
 
   dragon_cliffs_rock_outcrop:
+    terrain_edge: scree
     name: "Cliff Rock Outcrop"
     type: "rock"
     solid: true
@@ -2391,6 +2410,7 @@ tiles:
     biomes: ["dragon_cliffs"]
 
   dragon_cliffs_boulder:
+    terrain_edge: scree
     name: "Mossy Cliff Boulder"
     type: "rock"
     solid: true
@@ -2436,6 +2456,7 @@ tiles:
   # posts (K) flank a shimmering stream tile (J); an invisible gate NPC sits on
   # the tile below the stream and opens the travel dialog when the party is near.
   forest_portal_rock:
+    terrain_edge: scree
     name: "Highland Rock Outcrop"
     type: "rock"
     solid: true
@@ -2476,6 +2497,7 @@ tiles:
     short_label: "planks"
 
   moss_rock:
+    terrain_edge: scree
     name: "Moss-covered Stone"
     type: "rock"
     solid: true

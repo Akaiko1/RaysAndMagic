@@ -27,17 +27,6 @@ type wallTorchPoint struct {
 	seed   int
 }
 
-// wallTorchHostTile reports whether a torch may occupy this authored room
-// tile. Read TileData directly so traversal buffs such as Walk on Water cannot
-// turn water into permanent map dressing while the torch cache is rebuilt.
-func wallTorchHostTile(w *world.World3D, x, y int) bool {
-	if w == nil || world.GlobalTileManager == nil || x < 0 || y < 0 || x >= w.Width || y >= w.Height {
-		return false
-	}
-	data := world.GlobalTileManager.GetTileData(w.GetTileAtGrid(x, y))
-	return data != nil && data.Walkable
-}
-
 // wallTorchBackingWall reports whether this tile draws an actual wall face.
 // Movement blockers are not interchangeable with walls here: water, scenery,
 // and other impassable floor tiles cannot physically support a corner torch.
@@ -70,7 +59,7 @@ func (r *Renderer) buildWallTorches() {
 	ts := float64(r.game.config.GetTileSize())
 	for ty := 0; ty < w.Height; ty++ {
 		for tx := 0; tx < w.Width; tx++ {
-			if !wallTorchHostTile(w, tx, ty) {
+			if !authoredWalkableTile(w, tx, ty) {
 				continue // torches hang over authored room floor, never water
 			}
 			// Each pair of perpendicular wall faces = one inner corner.
@@ -385,16 +374,12 @@ func (r *Renderer) collectWallTorchModels() {
 		if propOutsideView(ox, oz, reach, halfFovTan) || r.wallTorchBehindWalls(halfWidth*(1+ox/oz), halfWidth*reach/halfFovTan/oz, oz) {
 			continue
 		}
-		xx, xz, _ := g.renderHelper.cameraSpaceXY(tp.X+ts, tp.Y)
-		yx, yz, _ := g.renderHelper.cameraSpaceXY(tp.X, tp.Y+ts)
 		flicker := wallTorchFlicker(tp.seed, t)
 		// Its own fire lights the light, however dark the room.
 		brightness := math.Max(style.SelfLight*flicker, r.calculateBrightnessWithTorchLight(tp.X, tp.Y, dist))
 		firstFace := len(r.worldMesh.faces)
-		b := &r.worldMesh.builder
-		*b = worldModelBuilder{r: r, x: tp.X, y: tp.Y, ts: ts, alpha: 1,
-			origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0],
-			fireScale: model.fireScale, fireBase: model.fireBase, fireSeed: auraHash(tp.seed, 0, 17, 31)}
+		b := r.placedModel(tp.X, tp.Y, ox, oz, ts)
+		b.fireScale, b.fireBase, b.fireSeed = model.fireScale, model.fireBase, auraHash(tp.seed, 0, 17, 31)
 		b.fill = model.fill * style.SelfLight * flicker
 		layers := model.near
 		if dist > style.DetailTiles*ts {

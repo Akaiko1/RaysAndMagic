@@ -91,6 +91,14 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 	// Store map configs
 	wm.MapConfigs = make(map[string]*config.MapConfig)
 	for key, mapConfig := range mapConfigs.Maps {
+		if c := mapConfig.Ceiling; c != nil {
+			if err := c.Validate(0, 0); err != nil {
+				return fmt.Errorf("%s: map %q: %w", filename, key, err)
+			}
+			if mapConfig.SkyTexture == "" {
+				return fmt.Errorf("%s: map %q: ceiling requires sky_texture", filename, key)
+			}
+		}
 		// Make a copy to avoid pointer issues
 		configCopy := mapConfig
 		wm.MapConfigs[key] = &configCopy
@@ -293,6 +301,11 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 		return nil, fmt.Errorf("failed to load map file %s: %w", mapConfig.File, err)
 	}
 
+	if c := mapConfig.Ceiling; c != nil {
+		if err := c.Validate(mapData.Width, mapData.Height); err != nil {
+			return nil, fmt.Errorf("map %q: %w", mapKey, err)
+		}
+	}
 	// Apply loaded map data to world
 	world.Width = mapData.Width
 	world.Height = mapData.Height

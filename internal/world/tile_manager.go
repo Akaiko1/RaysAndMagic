@@ -58,6 +58,9 @@ func NewTileManager(sizeClasses map[string]float64) *TileManager {
 // digits); free-standing decor uses the letterless [tile:short_label] form.
 func (tm *TileManager) validateTileConfiguration() error {
 	for key, data := range tm.tileData {
+		if err := data.ValidateTerrainEdge(); err != nil {
+			return fmt.Errorf("tile %q: %w", key, err)
+		}
 		if err := data.ValidateMarker(tm.keyToType[key] == TileSpawn); err != nil {
 			return fmt.Errorf("tile %q: %w", key, err)
 		}

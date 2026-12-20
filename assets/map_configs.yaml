@@ -763,6 +763,7 @@ maps:
       - {at: [31, 41], kind: pool}
 
   church:
+    ceiling: {style: rose_window, center: [15.5, 17.1], light: [15.5, 17.1]}
     name: "Abandoned Church"
     file: "church.map"
     adventure:
@@ -796,6 +797,7 @@ maps:
           random_weapon_count: 1
 
   clock_tower_1:
+    ceiling: {style: timber, center: [17.5, 31.5]}
     name: "Clock Tower - Workshop"
     file: "clock_tower_1.map"
     biome: "clock_tower_workshop"
@@ -808,6 +810,7 @@ maps:
     respawn_days: 3
 
   clock_tower_2:
+    ceiling: {style: gearworks, center: [17.5, 31.5]}
     name: "Clock Tower - Gearworks"
     file: "clock_tower_2.map"
     biome: "clock_tower_gearworks"
@@ -820,6 +823,7 @@ maps:
     respawn_days: 3
 
   clock_tower_3:
+    ceiling: {style: broken_dome, center: [17.5, 17.5], light: [16.32, 14.65], sky: highlands_panorama_night}
     name: "Clock Tower - Belfry Halls"
     file: "clock_tower_3.map"
     biome: "clock_tower_belfry"

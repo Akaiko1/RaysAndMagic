@@ -1,0 +1,8 @@
+// prepareWorldMaterial packs one depth and top pair per perspective column.
+// Each row holds an unsigned 16-bit fraction in its two color channels.
+func wallColumn(x, depthScale, height float) (float, float) {
+	p := imageSrc0Origin() + vec2(floor(x)+.5, .5)
+	wall := imageSrc0UnsafeAt(p)
+	top := imageSrc0UnsafeAt(p + vec2(0, 1))
+	return (wall.r*65280.0 + wall.g*255.0) / 65535.0 * depthScale, (top.r*65280.0 + top.g*255.0) / 65535.0 * height
+}

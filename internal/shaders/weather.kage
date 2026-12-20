@@ -1,0 +1,82 @@
+//kage:unit pixels
+package main
+
+//include atmosphere.kageinc
+//include wall_column.kageinc
+const (
+	weatherClear = 0
+	weatherRain  = 1
+	weatherFog   = 2
+	weatherBack  = 0
+	weatherFront = 1
+)
+
+func rain(xy vec2, amount, speed, rate, t float) float {
+	p := vec2((xy.x+xy.y*.184)*amount, xy.y*amount*.16)
+	k := floor(p.x)
+	h := fract(k * .381966)
+	p.y -= t * speed * (.81 + h*.41)
+	cell := floor(p)
+	s := fract(vec3(cell.xyx) * vec3(.1031, .103, .0973))
+	s += dot(s, s.yzx+33.33)
+	r := fract(vec2((s.x+s.y)*s.z, (s.x+s.z)*s.y))
+	d := abs(fract(p.x) - (.16 + .68*r.x))
+	y := fract(p.y)
+	width := amount / View.x
+	return (1. - smoothstep(.0, width+.02, d)) * smoothstep(.0, .11, y) * (1. - smoothstep(.12, .33, y)) * smoothstep(rate, 1., r.y)
+}
+
+func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
+	px := raw.xy - imageDstOrigin()
+	p := paniniSourcePoint(px)
+	uv := (px - vec2(View.x*.5, View.y)) / View.x
+	ray := axis(p)
+	t := Opt.y
+	up := (View.y - p.y) / View.z
+	stage := Layer
+	weather := Opt.x
+	strength := Opt.z
+	daylight := clamp(Opt.w, 0., 1.)
+	tint := mix(vec3(.35, .47, .68), vec3(1.), smoothstep(.58, 1., daylight))
+	if strength == 0. {
+		return vec4(0)
+	}
+	if stage == weatherFront {
+		if weather == weatherFog {
+			return vec4(vec3(.046, .063, .074)*tint, .115) * strength
+		}
+		fog := .167 + .079*exp(-abs(up)*5.)
+		a := rain(uv+vec2(.02*Cam.y, 0), 76., 5.8, .355, t)*.65 + rain(uv+vec2(.04*Cam.x, .1), 43., 5.2, .475, t)*.53
+		return vec4((vec3(.115, .185, .275)*fog+vec3(.72, .843, .91)*a)*tint, min(1., fog+a)) * strength
+	}
+	z := stage
+	if stage == weatherBack {
+		z = 16.
+	}
+	f := 1. - smoothstep(.45/z, .57/z, -up)
+	// A wall hides mist behind it, but the sky above the wall is unbroken.
+	if stage != weatherBack {
+		depth, top := wallColumn(p.x, Anchors.x, Anchors.y)
+		cover := smoothstep(top-.035*View.z, top+.035*View.z, p.y)
+		f *= mix(1., smoothstep(.67*z, 1.12*z, depth), cover)
+	}
+	if f < .002 {
+		return vec4(0)
+	}
+	w := (Cam.xy+ray*z)*.167 - vec2(t*.14, .0)
+	w += vec2(0, up*3.5)
+	b := .65*noise(w) + .35*noise(w*2.7+vec2(0, t*.16))
+	h := exp(-max(0., up-.05) * 4.)
+	a := .15 + .12*b + (.23+.32*b)*h
+	shade := vec3(.63, .743, .8) + vec3(.148, .143, .138)*(b-.54)
+	if stage == weatherBack {
+		a = .82 + .12*h
+		if weather == weatherRain {
+			a = .65 + .09*h
+		}
+		shade = mix(vec3(.165, .262, .366)+vec3(.29)*b, vec3(.65, .744, .804), h)
+	} else if stage < 6. {
+		a *= .75
+	}
+	return vec4(shade*tint*a*f, a*f) * strength
+}

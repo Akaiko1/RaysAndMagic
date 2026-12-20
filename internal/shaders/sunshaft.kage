@@ -1,0 +1,78 @@
+//kage:unit pixels
+package main
+
+//include ceiling.kageinc
+func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
+	if Opt.z == 0. {
+		return vec4(0)
+	}
+	p := paniniSourcePoint(raw.xy - imageDstOrigin())
+	ray := axis(p)
+	roof := Opt.x
+	church := roof == CeilingGlass
+	t := Opt.y
+	up := (View.y - p.y) / View.z
+	source := Anchors.zw
+	lean := vec2(.54, -.24)
+	z := 1.5
+	rad := 1.22
+	hue := vec3(1., .768, .48)
+	if !church {
+		lean = vec2(.395, .18)
+		z = 2.97
+		rad = 1.46
+		hue = vec3(.472, .718, 1.)
+	}
+	// Intersect a sheared shaft, clipped by floor and roof, in world units.
+	a := Cam.xy - source - lean*z
+	b := ray + lean*up
+	dz := dot(b, b)
+	depth := -dot(a, b) / max(.01, dz)
+	h := up * depth
+	k := sat((z - h) / (z + .5))
+	r := a + b*depth
+	dist := length(r)
+	f := sat(1. - dist/(rad*(.8+k*.49)))
+	// The same opaque depth as the ceiling clips the column and its floor light.
+	wall := q.x
+	amp := (1. - smoothstep(wall-.28, wall, depth)) * smoothstep(.14, 1., depth) * smoothstep(-.63, -.46, h) * (1. - smoothstep(z-.18, z+.1, h))
+	// Avoid all five light-shaft noise taps outside the shaft. The floor
+	// can still receive colored light there, but only before the wall.
+	floorVisible := up < -.01 && -.5/up < wall
+	if (amp == 0. || f == 0.) && !floorVisible {
+		return vec4(0)
+	}
+	v := r.x*.89 + r.y*.43
+	streak := .28 + .51*noise(vec2(v*17., .51+t*.14)) + .23*noise(vec2(v*59., t*.26))
+	streak *= .46 + .67*noise(vec2(4.7*v+.33, t*.086))
+	color := hue
+	if church {
+		color = mix(mix(vec3(.372, .624, 1.), vec3(.98, .34, .15), smoothstep(-.31, .59, v)), hue, smoothstep(.0, .9, f))
+	}
+	fog := amp * (.214*f + .52*streak*pow(max(.0, f), .55)) * (1. - k*.56)
+	light := color * fog
+	if floorVisible {
+		uv := Cam.xy - .50*ray/up - source - lean*(z+.5)
+		d := length(uv) / rad
+		lum := exp(-1.24 * d * d)
+		if church {
+			petal := atan2(uv.y, uv.x) / tau * 12.
+			b1 := .5 + .5*cos(petal*tau)
+			s := mix(vec3(.21, .41, .917), vec3(1., .196, .091), sat(.37+.65*cos(floor(petal+.5)*1.67)))
+			s = mix(s, hue, 1.-smoothstep(.21, .48, d))
+			s = mix(s, hue, mask(d-.85, .088, .07))
+			light += s * lum * (.32 + .29*b1) * (.48 + .52*mask(d-.67, .09, .08))
+		} else {
+			light += hue * lum * .24 * smoothstep(.12, .58, noise(uv*2.)+.31)
+		}
+	}
+	if church && floorVisible {
+		foot := Cam.xy - .5*ray/min(-.001, up)
+		side := vec2(abs(foot.x-Anchors.x)-1.17, wave(foot.y/2.)*2.)
+		light += vec3(1., .452, .088) * .15 * exp(-dot(side, side)*4.9) * step(.0, -up)
+	}
+	dust := vec2(p.x, p.y)*.059 + vec2(t*.54, -t*.22)
+	sparkle := smoothstep(.89, .985, noise(dust)) * smoothstep(.53, .95, noise(dust*.29)) * .92
+	light += hue * sparkle * amp * f
+	return vec4(light, .17*fog)
+}

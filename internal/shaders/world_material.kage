@@ -38,6 +38,11 @@ const (
 	worldReservoir = 26
 	worldCrystal = 27
 	worldCoil = 28
+ worldGrass = 29
+ worldVineLeaf = 30
+ worldShale = 31
+ worldDrift = 32
+ worldRootShade = 33
 
 	fireNoisePeriod = 8
 )
@@ -106,6 +111,8 @@ func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, s
 // Surface coordinates are divided by depth at each vertex, then reconstructed
 // here, so scratches and glyphs follow the tile instead of stretching in screen space.
 //include lore_fronts.kageinc
+//include terrain_edge.kageinc
+//include wall_column.kageinc
 
 func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	dst := vec4(paniniSourcePoint(rawDst.xy-imageDstOrigin())+imageDstOrigin(),rawDst.zw)
@@ -113,10 +120,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	// Paired with the 1024 coordinate scale in render_world_mesh.go.
 	p := (src - imageSrc0Origin()) / (q * 1024.0)
 	pixel := dst.xy - imageDstOrigin()
-	wall := imageSrc0UnsafeAt(imageSrc0Origin() + vec2(floor(pixel.x)+0.5, 0.5))
-	wallDepth := (wall.r*65280.0 + wall.g*255.0) / 65535.0 * Viewport.z
-	top := imageSrc0UnsafeAt(imageSrc0Origin() + vec2(floor(pixel.x)+0.5, 1.5))
-	wallTop := (top.r*65280.0 + top.g*255.0) / 65535.0 * Viewport.y
+	wallDepth, wallTop := wallColumn(pixel.x, Viewport.z, Viewport.y)
 	if 1.0/q > wallDepth+0.07 && pixel.y >= wallTop {
 		discard()
 	}
@@ -136,6 +140,9 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         return campFlame(entry,color.rgb/scale,custom.y,clock+fract(custom.w)*13.0,
             scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
     }
+	if mat >= worldGrass && mat <= worldRootShade {
+		return terrainEdge(mat, p, color, custom.x, custom.y)
+	}
 	// Opaque scenery bypasses the generic scratched-metal grain.
 	if mat >= worldPlanks && mat <= worldCrateBrace {
 		if mat == worldPlanks || mat == worldTimber {

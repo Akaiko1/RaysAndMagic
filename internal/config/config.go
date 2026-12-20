@@ -478,12 +478,13 @@ func (c StoryScreenConfig) validate(camp CampingConfig, tps int) error {
 
 // DayNightConfig tunes the day/night cycle.
 type DayNightConfig struct {
-	HalfCycleSeconds    int     `yaml:"half_cycle_seconds"`    // length of one day (and one night)
-	DayLight            float64 `yaml:"day_light"`             // outdoor ambient scale at noon
-	NightLight          float64 `yaml:"night_light"`           // outdoor ambient scale at midnight
-	PanoramaFadeSeconds float64 `yaml:"panorama_fade_seconds"` // sky crossfade at each phase flip
-	DaysPerWeek         int     `yaml:"days_per_week"`         // calendar days; weekly events fire on this boundary
-	DaysPerMonth        int     `yaml:"days_per_month"`        // calendar days; monthly events fire on this boundary
+	Weather             WeatherConfig `yaml:"weather"`
+	HalfCycleSeconds    int           `yaml:"half_cycle_seconds"`    // length of one day (and one night)
+	DayLight            float64       `yaml:"day_light"`             // outdoor ambient scale at noon
+	NightLight          float64       `yaml:"night_light"`           // outdoor ambient scale at midnight
+	PanoramaFadeSeconds float64       `yaml:"panorama_fade_seconds"` // sky crossfade at each phase flip
+	DaysPerWeek         int           `yaml:"days_per_week"`         // calendar days; weekly events fire on this boundary
+	DaysPerMonth        int           `yaml:"days_per_month"`        // calendar days; monthly events fire on this boundary
 	// PackMinPlayerDistTiles keeps a pack's spawn points this far from the
 	// party; a pack's own min_player_dist_tiles replaces it.
 	PackMinPlayerDistTiles float64              `yaml:"pack_min_player_dist_tiles"`
@@ -503,6 +504,9 @@ func (d DayNightConfig) Validate() error {
 		if !(v.value > 0) || math.IsInf(v.value, 0) {
 			return fmt.Errorf("day_night.%s must be positive", v.name)
 		}
+	}
+	if err := d.Weather.validate(d.HalfCycleSeconds); err != nil {
+		return err
 	}
 	for _, pack := range d.Packs {
 		if v := pack.MinPlayerDistTiles; v != nil && (!(*v > 0) || math.IsInf(*v, 0)) {
@@ -1998,6 +2002,7 @@ func TileMapColor(td *TileData) [3]int {
 }
 
 type TileData struct {
+	TerrainEdge string `yaml:"terrain_edge,omitempty"`
 	Name        string `yaml:"name"`
 	Type        string `yaml:"type,omitempty"`
 	Solid       bool   `yaml:"solid"`
@@ -2170,6 +2175,7 @@ type SpecialTileConfig struct {
 }
 
 type MapConfig struct {
+	Ceiling   *CeilingConfig   `yaml:"ceiling,omitempty"`
 	Adventure *AdventureConfig `yaml:"adventure,omitempty"`
 	Name      string           `yaml:"name"`
 	File      string           `yaml:"file"`

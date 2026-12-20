@@ -1188,6 +1188,11 @@ graphics:
 
 day_night:
   half_cycle_seconds: 420
+  # One roll per day and per night. Rain and fog share the chance equally.
+  weather:
+    chance_percent: 20
+    duration_seconds: 120
+    fade_seconds: 5
   day_light: 1.0
   night_light: 0.7
   panorama_fade_seconds: 3

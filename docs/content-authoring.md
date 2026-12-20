@@ -272,6 +272,29 @@ value in code stands in for a loaded setting (`strictyaml.DecodeComplete`,
 `TestConfigKeysAreRequired`). A new setting goes into config.yaml in the same
 change as its field.
 
+### Outdoor weather and scenery
+
+The outdoor sky variants also control weather visibility. In
+`day_night.weather`, `chance_percent` is shared by rain and fog. Each day and
+each night has one roll per playthrough, with equal odds for either effect
+on success. The event starts at a random time that leaves room for
+`duration_seconds` within that phase. The first day starts at noon. A phase
+shorter than the duration stays clear. Both fades of `fade_seconds` fit
+inside the duration. Indoor visits hide weather while the world clock keeps
+running. A time skip can pass over an entire event.
+
+In [tiles.yaml](../assets/tiles.yaml), `terrain_edge` takes `grass`, `scree`,
+`sand` or `vines` on a non-walkable `crossed_standee`. Each side bordering
+authored walkable ground can show the material. Traversal buffs leave the
+dressing in place. Omit the field for a bare edge.
+
+An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a
+`ceiling` to its `sky_texture`. Set `style` to `rose_window`, `timber`,
+`gearworks` or `broken_dome` and place the central motif with `center: [x, y]`
+in local tile units. The window and dome accept an optional `light: [x, y]`
+for a shaft of light. Only the dome requires a separate `sky` panorama
+basename for the openings. This leaves the map indoors.
+
 ## Rule numbers: balance.yaml
 
 Numbers that belong to a rule and not to one item, spell or monster live in
