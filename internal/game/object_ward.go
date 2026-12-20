@@ -59,9 +59,5 @@ func (ui *UISystem) drawWardConfirmation(screen *ebiten.Image) {
 // WardPreview paints the actual in-game decision for the Overlay editor.
 // Both choices are inert and no input is routed to a game.
 func WardPreview(sprites *graphics.SpriteManager, w config.ObjectWard) func(*ebiten.Image) {
-	ui := &UISystem{game: &MMGame{sprites: sprites}}
-	choice := wardChoice(&w)
-	return func(screen *ebiten.Image) {
-		ui.drawIllustratedChoice(screen, choice, false, nil)
-	}
+	return wardChoice(&w).preview(sprites)
 }

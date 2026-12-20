@@ -94,6 +94,9 @@ func (cs *CombatSystem) tryBossTrapVolley(m *monsterPkg.Monster3D) {
 		}
 		return true
 	})
+	if cs.game.classicRunning() {
+		cs.game.checkBossFireTraps()
+	}
 }
 
 // sowBossTrapField replaces the field with a fresh volley around the boss.
@@ -153,8 +156,17 @@ func (g *MMGame) checkBossFireTraps() {
 		if t.TX != ptx || t.TY != pty {
 			continue
 		}
+		if (g.classicMode() || g.classic != nil) && !g.classicRunning() {
+			// A check in the world loop can also follow a party step.
+			if g.classic == nil && !g.attackInFlight() {
+				g.startClassic(g.checkBossFireTraps)
+			}
+			return
+		}
+		g.classicBeat()
 		g.bossFireTraps = append(g.bossFireTraps[:i], g.bossFireTraps[i+1:]...)
 		g.detonateBossFireTrap(owner)
+		g.classicBeat()
 		return
 	}
 }
@@ -169,6 +181,7 @@ func (g *MMGame) detonateBossFireTrap(owner *monsterPkg.Monster3D) {
 	g.logCombatLine(logToneBad, uitext.Text("combat.the_ground_erupts_in", logSlot), logSchoolWord(monsterPkg.DamageFire.String(), "brood-fire"))
 	g.CreateSpellHitEffect(g.camera.X, g.camera.Y, "fire", 26, 9, nil)
 	g.addScreenShake(3, 5)
+	g.classicBeat()
 	// A trap carries its share of the owner's attack, not the owner's
 	// true_damage, under the cut of the sowing.
 	hit := monsterCharacterHit{

@@ -278,9 +278,13 @@ func (v *viewer) overlayWidgets(d *overlayDocument) []overlayWidget {
 	add(g.inspector.x, 42, 118+extra, "+ Object", "Place an interactive object, NPC or special tile.", false, func() { v.overlayObjectPicker(d) })
 	add(g.inspector.x+124+extra, 42, 108+extra, "+ Boss", "Choose and place a boss on this map.", false, func() { v.overlayBossPicker(d) })
 	add(g.inspector.x+238+2*extra, 42, 118+extra, "Overview", "Interaction sources, conditions and targets.", false, func() { v.overlaySelect("overview", 0) })
-	tools := append(config.KindNames(config.EffectKinds), "new-control", "ward")
+	tools := append(config.KindNames(config.EffectKinds), "new-control", "ward", "notice")
 	stride := (g.mapArea.w + 6) / len(tools)
 	for i, tool := range tools {
+		if tool == "notice" {
+			add(g.mapArea.x+i*stride, 80, stride-6, "+ Notice", "Show an illustrated message once on map entry or on any marked tile.", v.overlay.tool == "notice-tiles", func() { v.addNotice(d) })
+			continue
+		}
 		if tool == "ward" {
 			add(g.mapArea.x+i*stride, 80, stride-6, "+ Ward", "Protect an object and link its guardians. Choose the effect and warning.", false, func() { v.overlayPickWard(d, -1) })
 			continue
@@ -322,7 +326,7 @@ func (v *viewer) overlayWidgets(d *overlayDocument) []overlayWidget {
 			w.active = false
 			w.help = "End the test to edit the scene."
 		}
-		if (w.text == "Undo" && len(d.undo) == 0) || (w.text == "Redo" && len(d.redo) == 0) || (w.text == "Duplicate" && v.overlay.section != "effect") || (w.text == "Delete" && !slices.Contains([]string{"boss", "object", "special", "effect", "control", "phase", "link", "ward"}, v.overlay.section)) || (w.text == "+ Jump link" && !d.state.Adventure.OpeningOwned) {
+		if (w.text == "Undo" && len(d.undo) == 0) || (w.text == "Redo" && len(d.redo) == 0) || (w.text == "Duplicate" && v.overlay.section != "effect") || (w.text == "Delete" && !slices.Contains([]string{"boss", "object", "special", "effect", "control", "phase", "link", "ward", "notice"}, v.overlay.section)) || (w.text == "+ Jump link" && !d.state.Adventure.OpeningOwned) {
 			w.action = nil
 		}
 	}
@@ -364,6 +368,11 @@ func (v *viewer) overlayDelete(d *overlayDocument) {
 	a := &d.state.Adventure
 	var err error
 	switch p.section {
+	case "notice":
+		if p.selected >= 0 && p.selected < len(a.Notices) {
+			d.checkpoint()
+			a.Notices = slices.Delete(a.Notices, p.selected, p.selected+1)
+		}
 	case "ward":
 		if p.selected >= 0 && p.selected < len(a.Wards) {
 			d.checkpoint()
@@ -374,6 +383,10 @@ func (v *viewer) overlayDelete(d *overlayDocument) {
 			spawn := d.state.Data.NPCSpawns[p.selected]
 			if d.wardAt(spawn.X, spawn.Y) >= 0 {
 				d.err = "Move or remove this object's ward first."
+				return
+			}
+			if n := a.NoticeForObject([2]int{spawn.X, spawn.Y}); n != nil {
+				d.err = "Clear Skip after use on notice " + noticeLabel(*n) + " first."
 				return
 			}
 			if id := d.lastOperator(p.selected); id != "" {
@@ -639,6 +652,8 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 		tool = "zone"
 	}
 	switch tool {
+	case "notice-tiles":
+		v.toggleNoticeTile(d, tile)
 	case "boss-place":
 		if err := v.overlayPlaceBoss(d, tile); err != nil {
 			d.err = err.Error()
@@ -823,6 +838,10 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 				v.overlaySelect("link", i)
 				return
 			}
+		}
+		if i := a.NoticeIndexAt(tile); i >= 0 {
+			v.overlaySelect("notice", i)
+			return
 		}
 		for _, m := range d.state.Data.MonsterSpawns {
 			if m.X != tile[0] || m.Y != tile[1] {
@@ -1022,6 +1041,14 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			drawBox([4]int{xy[0], xy[1], xy[0], xy[1]}, color.RGBA{225, 225, 240, 255}, p.section == "link" && p.selected == i)
 		}
 	}
+	for i, n := range d.state.Adventure.Notices {
+		if p.section == "preview" && p.trial.visit.NoticeTriggered(d.key, n.ID) {
+			continue
+		}
+		for _, t := range n.Tiles {
+			drawBox([4]int{t[0], t[1], t[0], t[1]}, overlaySourceColor, p.section == "notice" && p.selected == i)
+		}
+	}
 	v.drawWardLinks(clip, d, l)
 	if p.dragging && p.tool != "move" {
 		drawBox(overlayBox(p.anchor, p.end), overlayAccent, true)
@@ -1118,9 +1145,15 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			instruction = "Drag a rectangle on the map."
 		}
 		help = instruction + " Escape cancels."
+		if p.tool == "notice-tiles" {
+			help = "Click walkable tiles to add or remove them. Esc finishes marking. Any one tile triggers the whole group once."
+		}
 	}
 	if tile, ok := overlayTileAt(l, mx, my); ok {
 		hoverTile := fmt.Sprintf("Tile %d, %d", tile[0], tile[1])
+		if i := d.state.Adventure.NoticeIndexAt(tile); i >= 0 {
+			hoverTile += "  |  Notice: " + noticeLabel(d.state.Adventure.Notices[i])
+		}
 		for _, e := range d.state.Adventure.Effects {
 			if e.Contains(tile[0], tile[1]) {
 				hoverTile += "  |  " + e.Name + "  " + v.zoneSummary(d, e)
@@ -1138,7 +1171,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			drawTooltipBox(screen, append([]string{fmt.Sprintf("Tile %d, %d", tile[0], tile[1])}, lines...), mx, my)
 		}
 	}
-	if p.section == "preview" {
+	if p.section == "preview" && d.err == "" {
 		status = "TEST SCENE    Bright zones are active. Dim zones are inactive. Gold marks used switches. Esc returns to editing."
 	}
 	for i, line := range wrapTooltipLines(help, game.ShadedTextColumns(g.width-30)) {
@@ -1146,6 +1179,9 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			break
 		}
 		game.DrawPlainText(screen, line, 12, g.height-60+i*16)
+	}
+	if p.modal != nil && p.modal.preview != nil {
+		return // The preview owns the footer until it closes.
 	}
 	for i, line := range wrapTooltipLines(status, game.ShadedTextColumns(g.width-30)) {
 		if i >= 2 {

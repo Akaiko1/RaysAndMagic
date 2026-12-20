@@ -11,7 +11,7 @@ import (
 	"ugataima/internal/world"
 )
 
-// Settings > Gameplay > Auto turn-based enters turn-based mode the first time
+// Settings > Gameplay > Combat > Auto turn-based enters turn-based mode the first time
 // a monster presses the party in a fight, through the real frame loop: once
 // per fight, on a fresh round, never under a conversation, and never for a
 // fight loaded from a save. A monster's real-time attack on the party enters
@@ -284,14 +284,103 @@ func TestAutoTurnBasedOnAggro(t *testing.T) {
 		if !g.turnBasedMode {
 			t.Fatal("a new fight did not start turn-based mode")
 		}
-		// Already turn-based: the next aggro changes nothing.
+		// A manual entry before the next aggro stays manual.
 		calm(h)
+		if g.turnBasedMode || g.turnBasedTurnSuspended {
+			t.Fatal("auto entry did not return to real time with a closed round")
+		}
+		g.ToggleTurnBasedMode()
 		aggro(h)
 		frames(h, 1)
+		calm(h)
 		if !g.turnBasedMode {
-			t.Fatal("aggro in turn-based mode left it")
+			t.Fatal("automatic exit took over a manual entry")
 		}
 	})
+
+	for _, tc := range []struct {
+		name   string
+		wantTB bool
+	}{
+		{"aggro", false},
+		{"attack after Tab", false},
+		{"Tab out and back", true},
+		{"disable then re-enable", true},
+		{"loaded auto", false},
+		{"loaded disabled", true},
+		{"loaded legacy", true},
+		{"ally fight", false},
+		{"distant retaliation", false},
+	} {
+		t.Run("return/"+tc.name, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			g := h.g
+			g.combatPreferences.AutoTurnBased = true
+			if tc.name == "attack after Tab" {
+				leftByHand(h)
+				strike(h, monsterAttackRealtime)
+			} else {
+				aggro(h)
+			}
+			frames(h, 1)
+			if !g.turnBasedMode {
+				t.Fatal("expected automatic entry")
+			}
+			switch tc.name {
+			case "Tab out and back":
+				g.ToggleTurnBasedMode()
+				g.ToggleTurnBasedMode()
+			case "disable then re-enable":
+				g.setAutoTurnBased(false)
+				g.setAutoTurnBased(true)
+			case "distant retaliation":
+				witness(h)
+			case "ally fight":
+				m := g.world.Monsters[0]
+				ally := monsterPkg.NewMonster3DFromConfig(m.X-g.config.GetTileSize(), m.Y, "skeleton", g.config)
+				ally.BindToParty()
+				g.world.Monsters = append(g.world.Monsters, ally)
+				g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+			case "loaded auto", "loaded disabled", "loaded legacy":
+				wm := world.GlobalWorldManager
+				save := g.buildSave(wm)
+				if tc.name == "loaded legacy" {
+					save.ReturnToRealTime = false // omitted by JSON
+				}
+				data, err := json.Marshal(save)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var loaded GameSave
+				if err := json.Unmarshal(data, &loaded); err != nil {
+					t.Fatal(err)
+				}
+				if tc.name == "loaded disabled" {
+					g.setAutoTurnBased(false)
+				}
+				if err := g.applySave(wm, &loaded); err != nil {
+					t.Fatal(err)
+				}
+			}
+			frames(h, 1)
+			if !g.turnBasedMode || !g.partyInCombat() {
+				t.Fatal("returned to real time during the fight")
+			}
+			if tc.name == "ally fight" && g.partyUnderAttack() {
+				t.Fatal("expected only the ally to be targeted")
+			}
+			g.dialogActive = true
+			calm(h)
+			if !g.turnBasedMode {
+				t.Fatal("changed mode under a conversation")
+			}
+			g.dialogActive = false
+			frames(h, 2)
+			if g.turnBasedMode != tc.wantTB || g.turnBasedTurnSuspended {
+				t.Fatalf("after combat: TB=%v suspended=%v, want %v/false", g.turnBasedMode, g.turnBasedTurnSuspended, tc.wantTB)
+			}
+		})
+	}
 
 	t.Run("a new fight starts a fresh round", func(t *testing.T) {
 		h := newDisplayedModalHarness(t, 1024, 768)
@@ -490,4 +579,45 @@ func TestAutoTurnBasedOnAggro(t *testing.T) {
 			t.Fatal("loading a real-time fight switched it to turn-based mode")
 		}
 	})
+}
+
+func TestAutoTurnBasedLastBlow(t *testing.T) {
+	for _, style := range []string{"Fast", "Classic"} {
+		t.Run(style, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			g := h.g
+			g.combatPreferences.AutoTurnBased = true
+			g.combatPreferences.ClassicTurnBased = style == "Classic"
+			g.reusableDeadSet = make(map[string]bool)
+			ts := g.config.GetTileSize()
+			placePlayerAtTile(g, 10, 10, ts)
+			g.camera.Angle = 0
+			m := spawnMonsterAtTile(g, "goblin", 14, 10, ts)
+			m.PerfectDodge, m.HitPoints = 0, 1
+			g.party.Members = g.party.Members[:1]
+			h.pointerStep()
+			if !g.turnBasedMode {
+				t.Fatal("no automatic entry")
+			}
+			g.party.Members[0].ActionsRemaining = 1
+			equipSpellAndPrepareCaster(t, g.combat, "fireball", 200, 30)
+			if !h.loop.inputHandler.performMouseSmartAttack(m) {
+				t.Fatal("cast failed")
+			}
+			for range 10 * g.config.GetTPS() {
+				updateInputScreen(h)
+				if !g.turnBasedMode {
+					break
+				}
+			}
+			if m.IsAlive() || g.projectileCount() != 0 || g.classic != nil || g.currentTurn != 0 || g.turnBasedMode || g.turnBasedTurnSuspended {
+				t.Fatalf("last blow: alive=%v shots=%d turn=%d TB=%v suspended=%v", m.IsAlive(), g.projectileCount(), g.currentTurn, g.turnBasedMode, g.turnBasedTurnSuspended)
+			}
+			spawnMonsterAtTile(g, "goblin", 13, 10, ts)
+			h.pointerStep()
+			if !g.turnBasedMode || g.partyActionsUsed != 0 || g.party.Members[0].ActionsRemaining == 0 {
+				t.Fatal("a new fight did not grant a fresh round")
+			}
+		})
+	}
 }

@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/status"
 
@@ -234,8 +235,7 @@ func (cs *CombatSystem) placeTrapByKey(caster *character.MMCharacter, trapKey st
 	cs.game.traps = append(cs.game.traps, trap)
 	cs.game.portraitAttack(caster)
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.arms_a", logSlot, logSlot), logHeroName(caster), logAbility(def.Name))
-	// A trap thrown under a monster's feet fires immediately (TB has no
-	// per-frame sweep; in RT the next frame's sweep would catch it anyway).
+	// Include placement from a book, a quick slot or a smart attack.
 	cs.sweepTrapTriggers()
 	return trapKey, true
 }
@@ -351,19 +351,18 @@ func (cs *CombatSystem) fireTraps(victimOf func(PlacedTrap) *monsterPkg.Monster3
 	if len(cs.game.traps) == 0 {
 		return
 	}
-	w := 0
-	for i := range cs.game.traps {
+	for i := 0; i < len(cs.game.traps); {
 		t := cs.game.traps[i]
 		if mapKeyOnCurrentWorld(t.MapKey) {
 			if victim := victimOf(t); victim != nil && partyAreaHurts(victim) {
+				cs.game.classicBeat()
+				cs.game.traps = slices.Delete(cs.game.traps, i, i+1)
 				cs.fireTrap(&t, victim)
-				continue // one-shot: drop the trap
+				continue
 			}
 		}
-		cs.game.traps[w] = t
-		w++
+		i++
 	}
-	cs.game.traps = cs.game.traps[:w]
 }
 
 // fireTrap applies a trap's payload to the victim (and, for AoE, everything
@@ -378,6 +377,7 @@ func (cs *CombatSystem) fireTrap(t *PlacedTrap, victim *monsterPkg.Monster3D) {
 	}
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.springs_under", logSlot, logSlot), logAbility(def.Name), logMonsterName(victim))
 	cs.game.startTrapBurst(*t)
+	cs.game.classicBeat()
 
 	if dmg := trapDamage(def, t.Owner); dmg > 0 {
 		if def.AoeRadiusTiles > 0 {

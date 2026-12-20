@@ -33,6 +33,7 @@ func (v *viewer) startOverlayPreview(d *overlayDocument) {
 	t := &v.overlay.trial
 	*t = overlayPreview{visit: game.NewEditorVisit(), tps: v.cfg.GetTPS(), report: "Click an object or tile to inspect it. Switches and trap disarms are simulated. Your draft stays unchanged."}
 	t.report += t.setHP(&d.state.Adventure, 100)
+	v.tryPreviewNotice(d, d.state.Adventure.EntryNoticeIndex())
 }
 
 // enabled: e acts now. A lane acts while the field of its strike stands.
@@ -208,9 +209,32 @@ func (t *overlayPreview) flip(d *overlayDocument, c config.EnvironmentControl) {
 	}
 	t.report += t.settle(&d.state.Adventure)
 }
+func (v *viewer) tryPreviewNotice(d *overlayDocument, i int) bool {
+	t := &v.overlay.trial
+	a := &d.state.Adventure
+	if i < 0 || i >= len(a.Notices) || t.visit.NoticeTriggered(d.key, a.Notices[i].ID) {
+		return false
+	}
+	n := &a.Notices[i]
+	if err := d.state.Data.ValidateNoticePlacement(n, v.tileManager, d.npc); err != nil {
+		d.err = err.Error()
+		return false
+	}
+	if !v.previewNotice(d, n) {
+		return false
+	}
+	t.visit.TriggerNotice(d.key, a, i)
+	t.report = n.Title + ". " + n.Body
+	return true
+}
+
 func (v *viewer) previewMapPress(d *overlayDocument, tile [2]int) {
 	t := &v.overlay.trial
 	a := &d.state.Adventure
+	if i := a.NoticeIndexAt(tile); i >= 0 && !t.visit.NoticeTriggered(d.key, a.Notices[i].ID) {
+		v.tryPreviewNotice(d, i)
+		return
+	}
 	var found []string
 	for _, n := range d.state.Data.NPCSpawns {
 		if n.X == tile[0] && n.Y == tile[1] {

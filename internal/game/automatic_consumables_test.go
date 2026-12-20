@@ -200,18 +200,45 @@ func TestAutomaticConsumableTurnClockAndModeSwitch(t *testing.T) {
 }
 
 func TestAutomaticConsumablesProductionLoop(t *testing.T) {
-	h := newDisplayedModalHarness(t, 1024, 768)
-	h.g.menuOpen = false
-	h.g.turnBasedMode = true
-	h.g.world.Monsters = nil
-	ch := h.g.party.Members[0]
-	ch.HitPoints = 1
-	p := items.CreateItemFromYAML("sake_flask")
-	p.Quantity = 2
-	ch.QuickSlots[0] = &p
-	h.pointerStep()
-	if ch.HitPoints <= 1 || ch.QuickSlots[0].Count() != 1 {
-		t.Fatal("active game loop never dispatched automatic drinking")
+	for _, phase := range []string{"party", "fast gap", "classic gap", "classic windup"} {
+		t.Run(phase, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			h.g.menuOpen = false
+			h.g.turnBasedMode = true
+			h.g.world.Monsters = nil
+			g := h.g
+			g.combatPreferences.ClassicTurnBased = strings.HasPrefix(phase, "classic")
+			if phase != "party" {
+				ts := g.config.GetTileSize()
+				placePlayerAtTile(g, 10, 10, ts)
+				spawnMonsterAtTile(g, "goblin", 11, 10, ts)
+				if phase == "classic windup" {
+					runOneMonsterTurn(g, h.loop)
+					if g.classic == nil {
+						t.Fatal("expected a pending attack")
+					}
+				} else {
+					g.currentTurn = 1
+					g.turnBasedMonsterPassesLeft, g.turnBasedMonsterPassDelay = 1, 3
+					g.turnBasedMonsterStatusTick = true
+				}
+			}
+			ch := h.g.party.Members[0]
+			ch.HitPoints = 1
+			p := items.CreateItemFromYAML("sake_flask")
+			p.Quantity = 2
+			ch.QuickSlots[0] = &p
+			h.pointerStep()
+			if phase == "classic windup" {
+				if ch.HitPoints != 1 || ch.QuickSlots[0].Count() != 2 {
+					t.Fatal("an animation frame allowed another automatic drink")
+				}
+				return
+			}
+			if ch.HitPoints <= 1 || ch.QuickSlots[0].Count() != 1 {
+				t.Fatal("active game loop never dispatched automatic drinking")
+			}
+		})
 	}
 }
 

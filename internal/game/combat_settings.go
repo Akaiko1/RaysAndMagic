@@ -11,7 +11,9 @@ type combatPreferences struct {
 	WideView         bool `json:"wide_view"`
 	// AutoTurnBased enters turn-based mode the first time a monster presses
 	// the party in a fight and whenever one attacks it (updateFightTurnMode).
-	AutoTurnBased bool `json:"auto_turn_based,omitempty"`
+	// Only those entries return to real time after the fight.
+	AutoTurnBased    bool `json:"auto_turn_based,omitempty"`
+	ClassicTurnBased bool `json:"classic_turn_based,omitempty"`
 	// Opt-out keeps Panini enabled in existing and missing preference files.
 	PaniniDisabled bool `json:"panini_disabled,omitempty"`
 	// AutoBuilds maps a class key to the AUTO build its heroes follow; a class
@@ -46,7 +48,14 @@ func (g *MMGame) setCombatOverlay(enabled bool) {
 }
 
 func (g *MMGame) setAutoTurnBased(enabled bool) {
+	if !enabled {
+		g.returnToRealTime = false
+	}
 	g.setCombatSwitch(&g.combatPreferences.AutoTurnBased, enabled)
+}
+
+func (g *MMGame) setClassicTurnBased(classic bool) {
+	g.setCombatSwitch(&g.combatPreferences.ClassicTurnBased, classic)
 }
 
 func (g *MMGame) setWideView(wide bool) {

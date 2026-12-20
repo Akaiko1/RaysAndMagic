@@ -1,9 +1,44 @@
 package character
 
 import (
+	"iter"
+
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
+
+const RenderLandmark = "landmark"
+
+// BuildingTiles is the permanent footprint shared by placement checks and
+// collision. A stitched region can turn an authored east/south span west/north.
+func BuildingTiles(x, y int, category string, span int, dir string) iter.Seq[[2]int] {
+	return func(yield func([2]int) bool) {
+		if span < 2 {
+			if category == RenderLandmark {
+				yield([2]int{x, y})
+			}
+			return
+		}
+		dx, dy := 0, 0
+		switch dir {
+		case "e":
+			dx = 1
+		case "w":
+			dx = -1
+		case "s":
+			dy = 1
+		case "n":
+			dy = -1
+		default:
+			return
+		}
+		for i := range span {
+			if !yield([2]int{x + i*dx, y + i*dy}) {
+				return
+			}
+		}
+	}
+}
 
 // ActiveWard is derived from the same one-shot flag as the reward and save.
 func (npc *NPC) ActiveWard() *config.ObjectWard {

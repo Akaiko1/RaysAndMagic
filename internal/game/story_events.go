@@ -204,7 +204,7 @@ func (g *MMGame) validateStoryArt() {
 		panic(err.Error())
 	}
 	if wm := world.GlobalWorldManager; wm != nil {
-		if err := validateCampaignWards(wm.MapConfigs, g.config.Display.Fonts, g.sprites.HasSprite); err != nil {
+		if err := validateCampaignIllustrations(wm.MapConfigs, g.config.Display.Fonts, g.sprites.HasSprite); err != nil {
 			panic(err.Error())
 		}
 	}
@@ -218,10 +218,15 @@ func (g *MMGame) validateStoryArt() {
 	}
 }
 
-// validateCampaignWards runs ValidateWardPresentation on every map's wards.
-func validateCampaignWards(maps map[string]*config.MapConfig, fonts []config.UIFont, hasSprite func(string) bool) error {
+// validateCampaignIllustrations checks the windows authored in the Overlay editor.
+func validateCampaignIllustrations(maps map[string]*config.MapConfig, fonts []config.UIFont, hasSprite func(string) bool) error {
 	for _, key := range sortedMapKeys(maps) {
 		if mc := maps[key]; mc != nil && mc.Adventure != nil {
+			for i := range mc.Adventure.Notices {
+				if err := ValidateNoticePresentation(&mc.Adventure.Notices[i], fonts, hasSprite); err != nil {
+					return fmt.Errorf("map %s: %w", key, err)
+				}
+			}
 			if err := ValidateWardPresentation(mc.Adventure.Wards, fonts, hasSprite); err != nil {
 				return fmt.Errorf("map %s: %w", key, err)
 			}

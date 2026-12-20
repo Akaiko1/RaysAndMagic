@@ -191,12 +191,13 @@ func audioHintPosition(px, py, panelW, panelH, contentInset int) (string, int, i
 }
 
 // The live tab and layout checks share the exact footer text and width fitting.
-func settingsHintPosition(tab settingsTabKind, page gameplayPage, saveError string, px, py, panelW, panelH, inset int) (string, int, int) {
+func settingsHintPosition(page settingsPage, saveError string, px, py, panelW, panelH, inset int) (string, int, int) {
 	hint, _, y := audioHintPosition(px, py, panelW, panelH, inset)
+	sliderPage := page == settingsSound || page == settingsPotions
 	switch {
-	case tab == settingsTabCombat && page == gameplayPageBuilds:
+	case page == settingsBuilds:
 		hint = "AUTO follows the build you pick | Auto-save"
-	case tab == settingsTabCombat || tab == settingsTabDisplay:
+	case !sliderPage:
 		hint = "Up/Down: row | Left/Right: choose | Auto-save"
 	}
 	if saveError != "" {
@@ -205,7 +206,7 @@ func settingsHintPosition(tab settingsTabKind, page gameplayPage, saveError stri
 	back := audioBackRect(px, py, panelH, inset)
 	width := px + panelW - inset - (back.x2 + 16)
 	if uiTextWidth(hint) > width && saveError == "" {
-		if tab == settingsTabCombat || tab == settingsTabDisplay {
+		if !sliderPage {
 			hint = "Arrows: choose | Auto-save"
 		} else {
 			hint = "Changes saved automatically"
@@ -225,41 +226,42 @@ func audioPercentX(px, panelW, contentInset int, label string) int {
 }
 
 func (g *MMGame) setSelectedAudioVolume(delta float64) {
-	switch g.settingsTab {
-	case settingsTabCombat:
-		switch {
-		case g.audioSettingsSelection == gameplayRowPage:
-			page := gameplayPageView
-			if delta > 0 {
-				page = gameplayPageBuilds
-			}
-			g.setGameplayPage(page)
-		case g.gameplaySettingsPage == gameplayPageBuilds:
-			dir := -1
-			if delta > 0 {
-				dir = 1
-			}
-			g.stepAutoBuild(dir)
-		case g.audioSettingsSelection == gameplayRowView:
+	dir := 1
+	if delta < 0 {
+		dir = -1
+	}
+	if g.audioSettingsSelection == settingsPageRow {
+		g.setSettingsPage(g.settingsPageIndex[g.settingsTab] + dir)
+		return
+	}
+	switch g.settingsPage() {
+	case settingsBuilds:
+		g.stepAutoBuild(dir)
+		return
+	case settingsView:
+		switch g.audioSettingsSelection {
+		case viewRowChoice:
 			g.setWideView(delta > 0)
-		case g.audioSettingsSelection == gameplayRowPanini:
+		case viewRowPanini:
 			g.setPanini(delta > 0)
-		case g.audioSettingsSelection == gameplayRowAutoTurnBased:
+		}
+		return
+	case settingsCombat:
+		switch g.audioSettingsSelection {
+		case combatRowStyle:
+			g.setClassicTurnBased(delta > 0)
+		case combatRowAutoTurnBased:
 			g.setAutoTurnBased(delta > 0)
-		default:
+		case combatRowAurora:
 			g.setCombatOverlay(delta > 0)
 		}
 		return
-	case settingsTabPotions:
+	case settingsPotions:
 		mana := g.audioSettingsSelection == 1
 		g.setPotionThreshold(mana, g.config.AutoPotionThreshold(mana)+int(math.Round(delta*100)))
 		g.savePotionPreferences()
 		return
-	case settingsTabDisplay:
-		dir := 1
-		if delta < 0 {
-			dir = -1
-		}
+	case settingsGeneral:
 		g.fontListOpen = false
 		switch g.audioSettingsSelection {
 		case displayRowProps:
@@ -334,16 +336,16 @@ func (g *MMGame) updateAudioSettingsKeys(pressed func(ebiten.Key) bool) {
 		}
 	}
 	selection := g.audioSettingsSelection
-	rows := g.settingsTabRows(g.settingsTab)
-	if pressed(ebiten.KeyUp) && g.audioSettingsSelection > 0 {
+	rows := g.settingsRows()
+	if pressed(ebiten.KeyUp) && g.audioSettingsSelection > g.settingsTab.firstRow() {
 		g.audioSettingsSelection--
 	}
 	if pressed(ebiten.KeyDown) && g.audioSettingsSelection < rows-1 {
 		g.audioSettingsSelection++
 	}
 	if selection != g.audioSettingsSelection {
-		if g.settingsTab == settingsTabCombat && g.gameplaySettingsPage == gameplayPageBuilds && g.audioSettingsSelection > gameplayRowPage {
-			g.selectBuildsClass(g.audioSettingsSelection - gameplayRowPage - 1)
+		if g.settingsPage() == settingsBuilds && g.audioSettingsSelection >= 0 {
+			g.selectBuildsClass(g.audioSettingsSelection)
 		}
 		return
 	}
@@ -358,53 +360,62 @@ func (g *MMGame) updateAudioSettingsKeys(pressed func(ebiten.Key) bool) {
 func (ui *UISystem) drawSettingsContent(screen *ebiten.Image, px, py, panelW, panelH, contentInset int) {
 	g := ui.game
 	ui.drawSettingsHeader(screen, px, py, panelW)
+	ui.drawSettingsPages(screen, px, py, panelW)
+	page := g.settingsPage()
 	if ui.audioSettingsOwnsInput() {
 		ui.displayedInput.audioSelection = g.audioSettingsSelection
 		ui.onDisplayedInput(uiCommandPointer, layoutRect{}, func() {
-			switch g.settingsTab {
-			case settingsTabSound:
+			switch page {
+			case settingsSound:
 				g.updateAudioSettingsPointer(px, py, panelW, contentInset)
-			case settingsTabPotions:
+			case settingsPotions:
 				g.updatePotionSettingsPointer(px, py, panelW)
 			}
 		})
 	}
-	if g.settingsTab == settingsTabPotions {
+	switch page {
+	case settingsPotions:
 		ui.drawPotionSettings(screen, px, py, panelW)
-	} else if g.settingsTab == settingsTabDisplay {
+	case settingsGeneral:
 		ui.drawDisplaySettings(screen, px, py, panelW, contentInset)
-	} else if g.settingsTab == settingsTabCombat {
+	case settingsView:
+		ui.drawViewSettings(screen, px, py, panelW)
+	case settingsBuilds:
+		ui.drawBuildSettings(screen, px, py)
+	case settingsCombat:
 		ui.drawCombatSettings(screen, px, py, panelW)
-	} else if g.soundManager == nil {
-		drawCenteredUIText(screen, "Audio is unavailable", px+32, py+150, panelW-64, 24)
-	} else {
-		drawCenteredUIText(screen, "Adjust the balance of your adventure", px+32, py+100, panelW-64, 18)
-		for row, def := range audioSettingDefinitions {
-			r := audioVolumeTrack(px, py, panelW, contentInset, row)
-			volume := g.soundManager.Volume(def.channel)
-			box := audioSelectionRect(px, py, panelW, contentInset, row)
-			selected := row == g.audioSettingsSelection
-			drawFilledRect(screen, box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, color.RGBA{24, 27, 30, 255})
-			border := color.RGBA{68, 65, 55, 255}
-			if selected {
-				border = color.RGBA{177, 149, 89, 255}
-			}
-			drawRectBorder(screen, box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, 1, border)
-			for bar := 0; bar < 4; bar++ {
-				height := 10 + bar*5
-				ink := color.RGBA{65, 61, 50, 255}
-				if float64(bar)/4 < volume {
-					ink = color.RGBA{209, 174, 93, 255}
+	case settingsSound:
+		if g.soundManager == nil {
+			drawCenteredUIText(screen, "Audio is unavailable", px+32, py+150, panelW-64, 24)
+		} else {
+			drawCenteredUIText(screen, "Adjust the balance of your adventure", px+32, py+100, panelW-64, 18)
+			for row, def := range audioSettingDefinitions {
+				r := audioVolumeTrack(px, py, panelW, contentInset, row)
+				volume := g.soundManager.Volume(def.channel)
+				box := audioSelectionRect(px, py, panelW, contentInset, row)
+				selected := row == g.audioSettingsSelection
+				drawFilledRect(screen, box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, color.RGBA{24, 27, 30, 255})
+				border := color.RGBA{68, 65, 55, 255}
+				if selected {
+					border = color.RGBA{177, 149, 89, 255}
 				}
-				drawFilledRect(screen, box.x1+14+bar*6, box.y1+46-height, 4, height, ink)
+				drawRectBorder(screen, box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, 1, border)
+				for bar := 0; bar < 4; bar++ {
+					height := 10 + bar*5
+					ink := color.RGBA{65, 61, 50, 255}
+					if float64(bar)/4 < volume {
+						ink = color.RGBA{209, 174, 93, 255}
+					}
+					drawFilledRect(screen, box.x1+14+bar*6, box.y1+46-height, 4, height, ink)
+				}
+				audioSettingsRowText(px, py, panelW, contentInset, row).draw(screen)
+				drawSettingsSlider(screen, r, volume, color.RGBA{184, 144, 66, 255}, selected)
+				label := fmt.Sprintf("%d%%", int(math.Round(volume*100)))
+				drawUITextColored(screen, label, audioPercentX(px, panelW, contentInset, label), r.y1+4, color.RGBA{235, 221, 180, 255})
 			}
-			audioSettingsRowText(px, py, panelW, contentInset, row).draw(screen)
-			drawSettingsSlider(screen, r, volume, color.RGBA{184, 144, 66, 255}, selected)
-			label := fmt.Sprintf("%d%%", int(math.Round(volume*100)))
-			drawUITextColored(screen, label, audioPercentX(px, panelW, contentInset, label), r.y1+4, color.RGBA{235, 221, 180, 255})
 		}
 	}
-	hint, hx, hy := settingsHintPosition(g.settingsTab, g.gameplaySettingsPage, g.settingsSaveError, px, py, panelW, panelH, contentInset)
+	hint, hx, hy := settingsHintPosition(page, g.settingsSaveError, px, py, panelW, panelH, contentInset)
 	drawUITextColored(screen, hint, hx, hy, color.RGBA{169, 165, 149, 255})
 }
 

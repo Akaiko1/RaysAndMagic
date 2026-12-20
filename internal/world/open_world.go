@@ -662,6 +662,9 @@ func (wm *WorldManager) buildOpenWorld() error {
 		if err != nil {
 			return err
 		}
+		if err := p.data.ValidateNoticePlacements(mc.Adventure, GlobalTileManager, loadedAdventureNPCs()); err != nil {
+			return fmt.Errorf("open world: map %q: %w", key, err)
+		}
 		p.stitched = make(map[[2]int]struct{}, len(removed))
 		for _, cell := range removed {
 			p.stitched[cell] = struct{}{}

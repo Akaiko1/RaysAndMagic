@@ -55,6 +55,14 @@ func (g *MMGame) projectAdventureConfig(key string, a *config.AdventureConfig) *
 		x1, y1 := project(r[2], r[3])
 		return [4]int{min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)}
 	}
+	result.Notices = slices.Clone(a.Notices)
+	for i := range result.Notices {
+		n := &result.Notices[i]
+		n.Tiles = slices.Clone(n.Tiles)
+		for j, t := range n.Tiles {
+			n.Tiles[j][0], n.Tiles[j][1] = project(t[0], t[1])
+		}
+	}
 	result.Effects = slices.Clone(a.Effects)
 	for i := range result.Effects {
 		e := &result.Effects[i]
@@ -218,7 +226,7 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		return fmt.Errorf("map %s does not load: %w", key, wm.MapLoadError(key))
 	}
 	if hasSprite != nil {
-		if err := validateCampaignWards(wm.MapConfigs, cfg.Display.Fonts, hasSprite); err != nil {
+		if err := validateCampaignIllustrations(wm.MapConfigs, cfg.Display.Fonts, hasSprite); err != nil {
 			return err
 		}
 		if err := validateQuestOfferPresentation(qm, cfg.Display.Fonts, hasSprite); err != nil {
@@ -253,6 +261,16 @@ func NewEditorVisit() EditorVisit {
 		scene:          &MMGame{world: &world.World3D{Monsters: []*monster.Monster3D{boss}}},
 		boss:           boss,
 	}
+}
+
+// TriggerNotice uses the same one-shot gate in the private preview world.
+func (v *EditorVisit) TriggerNotice(key string, a *config.AdventureConfig, index int) bool {
+	// A fresh scene starts with every one-use object available.
+	return v.scene.adventure.queueNotice(key, a, index, nil)
+}
+
+func (v *EditorVisit) NoticeTriggered(key, id string) bool {
+	return v.scene.adventure.noticeTriggered(mapNoticeRef{Map: key, ID: id})
 }
 
 // SetBoss stands the private HP reference in for the draft's boss at percent

@@ -16,11 +16,18 @@ import (
 
 func TestCombatOverlaySettings(t *testing.T) {
 	forEachUIFont(t, func(t *testing.T) {
-		for _, size := range [][2]int{{907, 680}, {1024, 768}, {1920, 1080}} {
+		for _, size := range withInterfaceFrames(t, [][2]int{{907, 680}, {1024, 768}, {1920, 1080}}) {
 			for _, entry := range []bool{false, true} {
-				r, b := settingsLayoutBoxes(size[0], size[1], entry, settingsTabCombat)
+				r, b := settingsLayoutBoxes(size[0], size[1], entry, settingsTabGameplay)
 				assertNoCollisions(t, fmt.Sprintf("combat/%dx%d/entry=%v", size[0], size[1], entry), r, b)
 				layout := makeAudioSettingsPanelLayout(size[0], size[1], entry)
+				for i, tab := range settingsTabs {
+					label := tab.label()
+					r := settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabKind(i))
+					if uiTextWidth(label) > r.w || uiTextCharHeight > r.h {
+						t.Fatalf("tab %s exceeds %v", label, r)
+					}
+				}
 				for _, wide := range []bool{false, true} {
 					card := viewChoiceRect(layout.px, layout.py, layout.panelW, wide)
 					var textBoxes []uiBox
@@ -31,6 +38,12 @@ func TestCombatOverlaySettings(t *testing.T) {
 						textBoxes = append(textBoxes, namedLayoutBox("Panini checkbox", paniniChoiceRect(card)))
 					}
 					assertNoCollisions(t, "view choice", namedLayoutBox("view choice", card), textBoxes)
+					card = settingsCardRect(settingsChoiceBox(layout.px, layout.py, layout.panelW), wide)
+					textBoxes = nil
+					for i, text := range combatStyleTexts(card, wide) {
+						textBoxes = append(textBoxes, textLineBox(fmt.Sprint(i), text.label, text.box.x, text.box.y))
+					}
+					assertNoCollisions(t, "combat style", namedLayoutBox("combat style", card), textBoxes)
 				}
 			}
 		}
@@ -40,7 +53,7 @@ func TestCombatOverlaySettings(t *testing.T) {
 			h, _ := audioGestureHarness(t, entry, 0)
 			g, fp := h.g, installFakePointer(t)
 			g.loadCombatPreferences()
-			if g.combatPreferences.TurnBasedOverlay || g.combatPreferences.PaniniDisabled || g.combatPreferences.AutoTurnBased {
+			if g.combatPreferences.TurnBasedOverlay || g.combatPreferences.PaniniDisabled || g.combatPreferences.AutoTurnBased || g.combatPreferences.ClassicTurnBased {
 				t.Fatal("missing preferences must default to aurora off, Panini on and no automatic turn-based mode")
 			}
 			layout := makeAudioSettingsPanelLayout(1024, 768, entry)
@@ -60,7 +73,7 @@ func TestCombatOverlaySettings(t *testing.T) {
 					t.Fatalf("overlay preference runtime=%v saved=%v dirty=%v, want %v", g.combatPreferences, restored.combatPreferences, g.combatSettingsDirty, want)
 				}
 			}
-			click(settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabCombat))
+			click(settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabGameplay))
 			click(combatOverlayChoiceRect(layout.px, layout.py, layout.panelW, true))
 			check(true)
 			for _, key := range []ebiten.Key{ebiten.KeyLeft, ebiten.KeyRight} {
@@ -79,7 +92,7 @@ func TestCombatOverlaySettings(t *testing.T) {
 				restored := &MMGame{}
 				restored.loadCombatPreferences()
 				if g.combatPreferences.AutoTurnBased != want || restored.combatPreferences.AutoTurnBased != want ||
-					g.combatPreferences.TurnBasedOverlay || g.audioSettingsSelection != gameplayRowAutoTurnBased {
+					g.combatPreferences.TurnBasedOverlay || g.audioSettingsSelection != combatRowAutoTurnBased {
 					t.Fatalf("automatic turn-based runtime=%+v saved=%+v row=%d, want %v on its own row", g.combatPreferences, restored.combatPreferences, g.audioSettingsSelection, want)
 				}
 			}
@@ -94,6 +107,40 @@ func TestCombatOverlaySettings(t *testing.T) {
 			h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
 			click(autoTurnBasedChoiceRect(layout.px, layout.py, layout.panelW, false))
 			checkAuto(false)
+			checkStyle := func(classic bool) {
+				t.Helper()
+				saved := &MMGame{}
+				saved.loadCombatPreferences()
+				if g.combatPreferences.ClassicTurnBased != classic || saved.combatPreferences.ClassicTurnBased != classic || g.combatPreferences.AutoTurnBased || g.combatPreferences.TurnBasedOverlay || g.audioSettingsSelection != combatRowStyle {
+					t.Fatalf("style runtime=%+v saved=%+v row=%d, want classic=%v", g.combatPreferences, saved.combatPreferences, g.audioSettingsSelection, classic)
+				}
+			}
+			style := settingsChoiceBox(layout.px, layout.py, layout.panelW)
+			click(settingsCardRect(style, true))
+			checkStyle(true)
+			for _, key := range []ebiten.Key{ebiten.KeyLeft, ebiten.KeyRight} {
+				presentInputScreen(h)
+				h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == key })
+				updateInputScreen(h)
+				checkStyle(key == ebiten.KeyRight)
+			}
+			h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
+			click(settingsCardRect(style, false))
+			checkStyle(false)
+			click(settingsTabRect(layout.px, layout.py, layout.panelW, settingsTabDisplay))
+			click(settingsPageRect(layout.px, layout.py, settingsTabDisplay, 1))
+			if g.settingsPage() != settingsView {
+				t.Fatal("Display must open View")
+			}
+			for _, key := range []ebiten.Key{ebiten.KeyLeft, ebiten.KeyRight} {
+				presentInputScreen(h)
+				h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == key })
+				updateInputScreen(h)
+				if (g.settingsPage() == settingsView) != (key == ebiten.KeyRight) || g.combatPreferences.WideView {
+					t.Fatal("page navigation must leave the view preference alone")
+				}
+			}
+			h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
 			click(viewChoiceRect(layout.px, layout.py, layout.panelW, true))
 			restored := &MMGame{}
 			restored.loadCombatPreferences()
@@ -117,7 +164,7 @@ func TestCombatOverlaySettings(t *testing.T) {
 				t.Fatal("switching view forgot the Panini preference")
 			}
 			click(viewChoiceRect(layout.px, layout.py, layout.panelW, true))
-			if g.audioSettingsSelection != gameplayRowView {
+			if g.audioSettingsSelection != viewRowChoice {
 				t.Fatal("clicking a view option did not select its keyboard row")
 			}
 			presentInputScreen(h)

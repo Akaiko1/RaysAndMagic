@@ -161,6 +161,9 @@ func (ih *InputHandler) HandleInput() {
 		return
 	}
 
+	if ih.game.classicBusy() {
+		return
+	}
 	if ih.handleSpatialStepInput() {
 		return
 	}
@@ -170,6 +173,9 @@ func (ih *InputHandler) HandleInput() {
 	} else {
 		ih.handleMovementInput()
 		ih.handleCombatInput()
+	}
+	if ih.game.classicBusy() {
+		return
 	}
 	ih.handleCharacterSelectionInput()
 	ih.handleUIInput()
@@ -302,6 +308,8 @@ func (ih *InputHandler) handleTopModalInput() bool {
 				}
 			}
 		}
+	case modalLayerNotice:
+		ih.handleIllustratedChoice(g.dismissNotice)
 	case modalLayerWard:
 		ih.handleIllustratedChoice(g.resolveWard)
 	case modalLayerQuestOffer:
@@ -355,6 +363,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.caravanAttackAlertUntil = time.Time{}
 	g.ecologyViews = nil
 	g.pendingWard = nil
+	g.activeNotice = nil
 	g.cancelCampPresentation()
 	// A fresh run inherits no UI gesture from the replaced timeline. This also
 	// closes the UI-owned quantity picker through its existing SSoT.
@@ -518,6 +527,8 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	// Hand control to the gameplay loop.
 	g.appScreen = AppScreenInGame
 	g.fireStoryTrigger(storyOnNewGame, "", false)
+	g.queueEntryNotice(currentMapKey())
+	g.queueTileNotice()
 }
 
 // handleVictoryInput processes input on the victory screen. High scores over a
@@ -755,12 +766,7 @@ func (g *MMGame) saveToSelectedRow() {
 		g.AddCombatMessage(uitext.Text("combat.is_written_automatically_pick_another_slot", saveRowLabel(row)))
 		return
 	}
-	if err := g.SaveGameToFile(saveRowPath(row)); err != nil {
-		g.AddCombatMessage(uitext.Text("combat.save_failed"))
-	} else {
-		g.AddCombatMessage(uitext.Text("combat.saved_to", saveRowLabel(row)))
-		g.mainMenuMode = MenuMain
-	}
+	g.requestPlayerSave(row)
 }
 
 // loadSelectedRow loads the slot under the cursor (Autosave and Quicksave included).
@@ -1797,7 +1803,7 @@ func (ih *InputHandler) useSelectedBookEntryFromHub() bool {
 	}
 	currentChar := g.party.Members[g.selectedChar]
 	cooldown := 0
-	used := g.dispatchCharacterHubWorldAction(func() bool {
+	return g.dispatchCharacterHubWorldAction(func() bool {
 		if hasTrapBook(currentChar) {
 			keys := availableTraps(currentChar)
 			if g.selectedTrap < 0 || g.selectedTrap >= len(keys) {
@@ -1815,13 +1821,9 @@ func (ih *InputHandler) useSelectedBookEntryFromHub() bool {
 			}
 			cooldown = g.combat.SpellCooldownFrames(currentChar, spellID)
 		}
+		g.commitHeroAction(g.selectedChar, cooldown)
 		return true
 	})
-	if !used {
-		return false
-	}
-	g.commitHeroAction(g.selectedChar, cooldown)
-	return true
 }
 
 // tryFocusedNPCInteraction opens dialog with the NPC in interact focus
@@ -2336,6 +2338,9 @@ func (ih *InputHandler) toggleTurnBasedMode() {
 
 // handleTurnBasedInput processes input during turn-based mode
 func (ih *InputHandler) handleTurnBasedInput() {
+	if ih.game.classicBusy() {
+		return
+	}
 	if ih.game.currentTurn != 0 { // Not party's turn
 		return
 	}
@@ -2450,6 +2455,10 @@ func (ih *InputHandler) handleTurnBasedInput() {
 		ih.game.actionInputStagger = ih.actionCooldown()
 		return
 	}
+	ih.game.sequenceAction(func() { ih.performTurnBasedAction(kind) })
+}
+
+func (ih *InputHandler) performTurnBasedAction(kind rtActionKind) {
 	selected := ih.game.party.Members[ih.game.selectedChar]
 	if kind == rtActSlotted {
 		if handled, _ := ih.game.useSlottedRareAction(ih.game.selectedChar, kind, true); handled {
@@ -2531,6 +2540,9 @@ func (ih *InputHandler) getDirectionFromAngle(angle float64) (int, int) {
 
 // moveTurnBasedInDirection handles grid-based movement with tile center snapping
 func (ih *InputHandler) moveTurnBasedInDirection(deltaX, deltaY int) bool {
+	if ih.game.classicBusy() {
+		return false
+	}
 	if ih.game.partyRooted() {
 		return false
 	}

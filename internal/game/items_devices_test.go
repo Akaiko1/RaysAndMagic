@@ -92,40 +92,51 @@ func TestTranslocatorUse(t *testing.T) {
 
 func TestTranslocatorDisplayedInventory(t *testing.T) {
 	for _, personal := range []bool{false, true} {
-		t.Run(fmt.Sprint(personal), func(t *testing.T) {
-			h := newDisplayedModalHarness(t, 1024, 768)
-			g := h.g
-			g.menuOpen, g.currentTab = true, TabInventory
-			g.turnBasedMode = false
-			g.snapFacing(0)
-			hero := g.party.Members[0]
-			g.party.Inventory, hero.Inventory = nil, nil
-			var owner *character.MMCharacter
-			if personal {
-				owner = hero
-			}
-			g.party.Bag(owner).Add(items.CreateItemFromYAML("translocator"))
-			l := computeInventoryContentLayout(computeTabbedMenuLayout(1024, gameplayViewportBottom(g)).content, 1)
-			grid := l.grid
-			if personal {
-				grid = l.personalGrid
-			}
-			x, y := personalBagCell(grid, 0)
-			before := g.camera.X
-			h.clicks(false, x, y, 2)
-			bag := g.party.Bag(owner).Items()
-			if g.camera.X != before+3*g.config.GetTileSize() || len(bag) != 1 || bag[0].DeviceCooldown.Frames != 10*g.config.GetTPS() {
-				t.Fatal("displayed double click did not use the device in its source bag")
-			}
-			for i := 0; i < 10; i++ {
-				if err := h.loop.Update(); err != nil {
-					t.Fatal(err)
+		for _, mode := range []string{"RT", "Fast", "Classic"} {
+			t.Run(fmt.Sprintf("%s/personal=%v", mode, personal), func(t *testing.T) {
+				h := newDisplayedModalHarness(t, 1024, 768)
+				g := h.g
+				g.menuOpen, g.currentTab = true, TabInventory
+				g.turnBasedMode = mode != "RT"
+				g.combatPreferences.ClassicTurnBased = mode == "Classic"
+				g.snapFacing(0)
+				hero := g.party.Members[0]
+				hero.ActionsRemaining = 1
+				g.party.Inventory, hero.Inventory = nil, nil
+				var owner *character.MMCharacter
+				if personal {
+					owner = hero
 				}
-			}
-			if bag[0].DeviceCooldown.Frames != 10*g.config.GetTPS() {
-				t.Fatal("paused inventory drained gameplay recharge")
-			}
-		})
+				g.party.Bag(owner).Add(items.CreateItemFromYAML("translocator"))
+				l := computeInventoryContentLayout(computeTabbedMenuLayout(1024, gameplayViewportBottom(g)).content, 1)
+				grid := l.grid
+				if personal {
+					grid = l.personalGrid
+				}
+				x, y := personalBagCell(grid, 0)
+				before := g.camera.X
+				h.clicks(false, x, y, 2)
+				bag := g.party.Bag(owner).Items()
+				if g.camera.X != before+3*g.config.GetTileSize() || len(bag) != 1 || bag[0].DeviceCooldown.Frames != 10*g.config.GetTPS() {
+					t.Fatal("displayed double click did not use the device in its source bag")
+				}
+				for i := 0; i < 10; i++ {
+					if err := h.loop.Update(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if bag[0].DeviceCooldown.Frames != 10*g.config.GetTPS() {
+					t.Fatal("paused inventory drained gameplay recharge")
+				}
+				hero.HitPoints = 1
+				g.party.Bag(owner).Add(items.CreateItemFromYAML("health_potion"))
+				x, y = personalBagCell(grid, 1)
+				h.clicks(false, x, y, 2)
+				if !g.menuOpen || hero.HitPoints <= 1 || len(g.party.Bag(owner).Items()) != 1 || (g.currentTurn == 1) != g.turnBasedMode {
+					t.Fatal("using a device blocked the paused bag or advanced the enemy turn")
+				}
+			})
+		}
 	}
 }
 

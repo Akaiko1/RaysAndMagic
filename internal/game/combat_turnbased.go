@@ -121,18 +121,39 @@ func (g *MMGame) scatterMonsterToFreeTile(m *monster.Monster3D, ctx, cty int, ti
 // If the party attacked/cast and then retreated in the previous party turn,
 // monsters get a second action pass as catch-up pressure.
 func (gl *GameLoop) updateMonstersTurnBased() {
-	if gl.game.currentTurn != 1 { // Not monster turn
+	g := gl.game
+	if g.classic != nil {
+		g.advanceClassic()
 		return
 	}
-	if gl.game.monsterTurnResolved {
+	if g.classicMode() && g.attackInFlight() {
 		return
+	}
+	if g.currentTurn != 1 || g.monsterTurnResolved {
+		return
+	}
+	if g.classicMode() && g.turnBasedMonsterPassDelay == 0 {
+		g.startClassic(gl.runMonsterPassTB)
+		return
+	}
+	gl.runMonsterPassTB()
+}
+
+func (gl *GameLoop) runMonsterPassTB() {
+	g := gl.game
+	if g.classicRunning() {
+		g.classic.monsterPass = true
 	}
 
 	tileSize := float64(gl.game.config.GetTileSize())
 
 	if gl.game.turnBasedMonsterPassesLeft <= 0 {
 		// Persistent damage zones (Hot Steam) sear once per monster turn in TB.
+		zones := len(g.persistentDamageZones) > 0
 		gl.tickPersistentDamageZonesTB()
+		if zones {
+			g.classicBeat()
+		}
 		gl.game.monsterTurnState.startPasses()
 	}
 	ready, tickTurnStatuses := gl.game.monsterTurnState.beginPass()
@@ -142,13 +163,21 @@ func (gl *GameLoop) updateMonstersTurnBased() {
 	if tickTurnStatuses {
 		// Resolve status damage and latch disabled turns for every actor before
 		// releasing cross-actor specials. Extra passes reuse these results.
-		for _, m := range gl.game.world.Monsters {
-			if m.IsAlive() && gl.game.tickMonsterTurnStatuses(m, true) {
-				gl.game.turnBasedMonsterStunned[m] = true
+		hurt := false
+		for _, m := range g.world.Monsters {
+			hp := m.HitPoints
+			if m.IsAlive() && g.tickMonsterTurnStatuses(m, true) {
+				g.turnBasedMonsterStunned[m] = true
 			}
+			hurt = hurt || hp != m.HitPoints
 		}
-		gl.game.tickMonsterTelegraphs(true)
-		gl.game.tickEnvironment(true)
+		if hurt {
+			g.classicBeat()
+		}
+		g.classicAwaitImpact()
+		g.tickMonsterTelegraphs(true)
+		g.tickEnvironment(true)
+		g.classicAwaitImpact()
 	}
 	gl.game.updateAuthoredBandAggro()
 
@@ -156,8 +185,22 @@ func (gl *GameLoop) updateMonstersTurnBased() {
 
 	// Process each monster's turn.
 	clear(gl.tbCarried)
-	for _, m := range gl.game.world.Monsters {
+	for _, m := range g.turnOrder() {
+		if g.classicRunning() {
+			g.classic.attack = false
+		}
+		x, y := m.X, m.Y
 		gl.takeMonsterTurnTB(m, tileSize, tickTurnStatuses)
+		if !g.classicRunning() {
+			continue
+		}
+		if m.X != x || m.Y != y {
+			gl.applyStepHazards(m)
+		}
+		if g.attackInFlight() || g.classic.attack {
+			g.classicAwaitImpact()
+			g.classicBeat()
+		}
 	}
 
 	// Monsters finished moving: spring any traps they stepped onto, and burn
@@ -621,18 +664,35 @@ func (gl *GameLoop) stepMonsterTB(m *monster.Monster3D, tx, ty int, tileSize flo
 
 // turnBasedStepHazards runs between a fast monster's steps: the tile it just
 // crossed springs its traps and burns its damage zones as an RT walk would (the
-// last tile is left to the end-of-pass sweep), and a monster the hazard killed,
+// last tile resolves after the walk in Classic, at pass end in Fast). A monster killed,
 // rooted or stunned stops walking. The walker and the band members riding it
 // meet these hazards.
 func (gl *GameLoop) turnBasedStepHazards(m *monster.Monster3D) func() bool {
 	return func() bool {
-		walkers := gl.bandWalkersTB(m)
-		for _, w := range walkers {
-			gl.game.combat.springTrapsUnder(w)
-		}
-		gl.applyZoneEntryDamageFor(walkers...)
+		gl.applyStepHazards(m)
 		return m.IsAlive() && gl.monsterCanStepTB(m)
 	}
+}
+
+func (gl *GameLoop) applyStepHazards(m *monster.Monster3D) {
+	g := gl.game
+	if g.classicRunning() {
+		// Do not hold the screen for distant patrols.
+		if g.inPartyFight(m) || m.Bound {
+			if frames := int(g.stepGlideFrames()); frames > 0 {
+				g.classicPause(frames)
+			}
+		}
+		g.classicAwaitImpact()
+	}
+	if len(g.traps) == 0 && len(g.persistentDamageZones) == 0 {
+		return
+	}
+	walkers := gl.bandWalkersTB(m)
+	for _, w := range walkers {
+		g.combat.springTrapsUnder(w)
+	}
+	gl.applyZoneEntryDamageFor(walkers...)
 }
 
 // monsterCanStrikeTB reports whether the monster already stands where it can

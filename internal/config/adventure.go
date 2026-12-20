@@ -17,6 +17,7 @@ type AdventureConfig struct {
 	OpeningOwned  bool                 `yaml:"opening_owned,omitempty"`
 	Element       string               `yaml:"element,omitempty"`
 	Schedule      *AdventureSchedule   `yaml:"schedule,omitempty"`
+	Notices       []MapNotice          `yaml:"notices,omitempty"`
 	Wards         []ObjectWard         `yaml:"wards,omitempty"`
 	Effects       []EnvironmentEffect  `yaml:"effects,omitempty"`
 	Controls      []EnvironmentControl `yaml:"controls,omitempty"`
@@ -245,6 +246,9 @@ func (c *MapConfigs) ValidateAdventures() error {
 			continue
 		}
 		fail := func(s string) error { return fmt.Errorf("map %q adventure: %s", key, s) }
+		if err := a.validateNotices(); err != nil {
+			return fail(err.Error())
+		}
 		if err := a.validateWards(); err != nil {
 			return fail(err.Error())
 		}

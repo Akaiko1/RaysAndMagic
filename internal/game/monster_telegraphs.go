@@ -225,7 +225,7 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 	if g.world == nil {
 		return
 	}
-	for _, m := range g.world.Monsters {
+	for _, m := range g.turnOrder() {
 		a := monsterTelegraph(m)
 		if a == nil {
 			continue
@@ -244,7 +244,22 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 			continue
 		}
 		s.Released = true
+		if g.classicRunning() {
+			if a.Kind != monster.TelegraphShield {
+				g.announceTelegraphRelease(m, a)
+			}
+			g.classicBeat()
+			if !s.Released || !g.telegraphAllowed(m) {
+				s.Cancel()
+				continue
+			}
+		}
 		g.resolveMonsterTelegraph(m, a)
+		g.classicAwaitImpact()
+		g.classicBeat()
+		if g.classicRunning() {
+			g.checkBossFireTraps()
+		}
 		g.combat.armMonsterRTAttackCooldowns(m)
 	}
 }
@@ -328,6 +343,12 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 	if a.Kind == monster.TelegraphRetreat {
 		g.moveTelegraphMonster(m, [2]int{-s.Direction[0], -s.Direction[1]}, 2)
 	}
+	if !g.classicRunning() {
+		g.announceTelegraphRelease(m, a)
+	}
+}
+
+func (g *MMGame) announceTelegraphRelease(m *monster.Monster3D, a *monster.TelegraphedAttack) {
 	g.armMonsterAttackAnimation(m)
 	g.AddCombatMessage(uitext.Text("combat.telegraph.release", m.Name, a.Name))
 }

@@ -325,7 +325,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 	if monster.MonsterConfig != nil {
 		defs = monster.MonsterConfig.Monsters
 	}
-	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, defs); err != nil {
+	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, defs, loadedAdventureNPCs()); err != nil {
 		return nil, fmt.Errorf("map %q adventure: %w", mapKey, err)
 	}
 	world.adventure = mapConfig.Adventure

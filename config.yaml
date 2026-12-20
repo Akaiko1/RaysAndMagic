@@ -141,6 +141,7 @@ camera:
 
 # UI settings
 ui:
+  classic_phase_seconds: 0.12  # beat between Classic turn-based combat phases
   input_stagger_seconds: 0.08  # gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
   damage_blink_seconds: 0.025  # a hit party card blinks red this long
   turn_based_mouse_hold:

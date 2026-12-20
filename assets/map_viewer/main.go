@@ -2459,10 +2459,18 @@ func checkMapWardEdit(m *mapInfo, removed [][2]int, monster *world.MonsterSpawn)
 
 // mapEditAllowed shows a refused Maps-tab edit on the map header; an allowed
 // edit clears the last refusal.
-func (v *viewer) mapEditAllowed(err error) bool {
-	if err != nil {
+func (v *viewer) mapEditAllowed(m *mapInfo, removed [][2]int, monster *world.MonsterSpawn) bool {
+	if err := checkMapWardEdit(m, removed, monster); err != nil {
 		v.lastErr = "Refused, edit wards in Overlay: " + err.Error()
 		return false
+	}
+	if m != nil && m.Data != nil && m.Config != nil && m.Config.Adventure != nil {
+		for _, at := range removed {
+			if n := m.Config.Adventure.NoticeForObject(at); n != nil && m.Data.ObjectPlacement(at) >= 0 {
+				v.lastErr = fmt.Sprintf("Refused, edit notices in Overlay: %q uses the object at %d,%d", n.ID, at[0], at[1])
+				return false
+			}
+		}
 	}
 	v.lastErr = ""
 	return true
@@ -2496,7 +2504,7 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 	if v.brush.kind == brushNPC && v.brush.npcKey != "" {
 		npc = &world.NPCSpawn{X: tx, Y: ty, NPCKey: v.brush.npcKey}
 	}
-	if !v.mapEditAllowed(checkMapWardEdit(m, [][2]int{{tx, ty}}, monster)) {
+	if !v.mapEditAllowed(m, [][2]int{{tx, ty}}, monster) {
 		return
 	}
 	floor := v.brush.kind == brushEraser || v.brush.kind == brushTile && (v.brush.letter == "+" || v.brush.letter == floorLetter)

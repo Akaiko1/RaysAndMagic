@@ -171,7 +171,7 @@ func (v *viewer) validateMapSettings(key string, mc *config.MapConfig, a *config
 	if v.monsterCfg != nil {
 		defs = v.monsterCfg.Monsters
 	}
-	if err := data.ValidateAdventure(a, v.tileManager, defs); err != nil {
+	if err := data.ValidateAdventure(a, v.tileManager, defs, npc); err != nil {
 		return fmt.Errorf("Adventure: %w", err)
 	}
 	if err := switchesOperated(a, data, npc); err != nil {
@@ -209,6 +209,9 @@ func (v *viewer) validateMerged(key string, mc *config.MapConfig, a *config.Adve
 	stitched, err := data.WithoutOpenWorldRemovals(key, v.diskOpenWorld.cfg.Removals[key], floor, npc)
 	if err != nil {
 		return fmt.Errorf("%w; keep it here or edit %s", err, openWorldConfigPath)
+	}
+	if err := stitched.ValidateNoticePlacements(a, v.tileManager, npc); err != nil {
+		return fmt.Errorf("Open world removals: %w", err)
 	}
 	if err := switchesOperated(a, stitched, npc); err != nil {
 		return fmt.Errorf("Open world removals: %w", err)

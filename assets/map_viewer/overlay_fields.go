@@ -155,6 +155,8 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 	switch p.section {
 	case "preview":
 		return v.previewFields(d)
+	case "notice":
+		return v.overlayNoticeFields(d)
 	case "ward":
 		return v.overlayWardFields(d)
 	case "overview":

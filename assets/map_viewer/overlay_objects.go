@@ -130,6 +130,11 @@ func (v *viewer) overlayMovePlacement(d *overlayDocument, monster bool, i int, t
 		if idx := d.wardAt(s.X, s.Y); idx >= 0 {
 			d.state.Adventure.Wards[idx].At = tile
 		}
+		for _, n := range d.state.Adventure.Notices {
+			if at := n.WhileUnused; at != nil && *at == [2]int{s.X, s.Y} {
+				*at = tile
+			}
+		}
 		data.ClearNPCGround(v.tileManager, data.NPCSpawns[i], floor, d.npc)
 		data.NPCSpawns[i].X, data.NPCSpawns[i].Y = tile[0], tile[1]
 	}

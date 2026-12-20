@@ -763,6 +763,7 @@ type CameraConfig struct {
 }
 
 type UIConfig struct {
+	ClassicPhaseSeconds float64               `yaml:"classic_phase_seconds"`
 	InputStaggerSeconds float64               `yaml:"input_stagger_seconds"` // gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
 	DamageBlinkSeconds  float64               `yaml:"damage_blink_seconds"`  // a hit party card's red blink
 	TurnBasedMouseHold  MouseHoldTimingConfig `yaml:"turn_based_mouse_hold"`
@@ -2612,6 +2613,9 @@ func LoadConfig(filename string) (*Config, error) {
 	}
 	if config.Engine.TPS <= 0 {
 		return nil, fmt.Errorf("%s: engine.tps must be positive", filename)
+	}
+	if !(config.UI.ClassicPhaseSeconds > 0 && config.UI.ClassicPhaseSeconds <= 1) {
+		return nil, fmt.Errorf("ui.classic_phase_seconds must be in (0, 1]")
 	}
 	if !(config.UI.InputStaggerSeconds > 0) || !(config.UI.DamageBlinkSeconds > 0) {
 		return nil, fmt.Errorf("ui.input_stagger_seconds and ui.damage_blink_seconds must be positive")

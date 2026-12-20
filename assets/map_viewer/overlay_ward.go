@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"slices"
-	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -22,7 +21,7 @@ func (d *overlayDocument) wardAt(x, y int) int {
 	return d.state.Adventure.WardIndexAt(x, y)
 }
 
-func (d *overlayDocument) wardSource(i int) string {
+func (d *overlayDocument) oneUseObjectLabel(i int) string {
 	s := d.state.Data.NPCSpawns[i]
 	n := d.npc(s.NPCKey)
 	if n == nil || !character.IsWalkUpPropType(n.Type) {
@@ -36,23 +35,31 @@ func (d *overlayDocument) wardSource(i int) string {
 }
 
 // The list is per placement. A repeated library key is never a trigger ID.
-func (v *viewer) overlayPickWard(d *overlayDocument, replace int) {
+func (d *overlayDocument) oneUseObjects(allow func(world.NPCSpawn) bool) ([]string, map[string]int) {
 	var labels []string
 	targets := map[string]int{}
 	for i, s := range d.state.Data.NPCSpawns {
-		if j := d.wardAt(s.X, s.Y); j >= 0 && j != replace {
+		if allow != nil && !allow(s) {
 			continue
 		}
-		if label := d.wardSource(i); label != "" {
+		if label := d.oneUseObjectLabel(i); label != "" {
 			labels = append(labels, label)
 			targets[label] = i
 		}
 	}
+	slices.Sort(labels)
+	return labels, targets
+}
+
+func (v *viewer) overlayPickWard(d *overlayDocument, replace int) {
+	labels, targets := d.oneUseObjects(func(s world.NPCSpawn) bool {
+		j := d.wardAt(s.X, s.Y)
+		return j < 0 || j == replace
+	})
 	if len(labels) == 0 {
 		d.err = "Place a free lectern or loot object first with + Object."
 		return
 	}
-	slices.Sort(labels)
 	v.overlayChoose("Choose the object that breaks the ward", "Only a successful use breaks the ward. Select a particular placement, even if several share a name.", labels, func(label string) error {
 		idx, ok := targets[label]
 		if !ok {
@@ -105,27 +112,17 @@ func (v *viewer) overlayWardFields(d *overlayDocument) []overlayField {
 	slices.Sort(keys)
 	source := "Missing object - choose another"
 	if idx := data.WardPlacement(w); idx >= 0 {
-		source = d.wardSource(idx)
+		source = d.oneUseObjectLabel(idx)
 	}
-	if v.overlay.plates == nil && v.gameSprites != nil {
-		v.overlay.plates = v.gameSprites.SpriteNamesWithPrefix("story_")
-	}
-	return []overlayField{
+	fields := []overlayField{
 		overlayNavigate("Break ward on", source, "Change the object. Cancelling or failing to learn keeps the ward intact.", func() { v.overlayPickWard(d, i) }),
 		overlayList(fmt.Sprintf("Guardians on this map (%d spawns)", count), &w.Guardians, "Every monster of these kinds whose home is this map, except summoned ones, keeps its usual patrol. Using the object ends their neutrality and invulnerability. They then detect the party normally.", keys),
 		overlayString("Particle effect", &w.Effect, "Preview the same effect on both the object and its guardians.", config.WardEffects...),
 		{kind: "ward-preview", help: "Live game shader. Gold marks the source, mint marks its guardians."},
 		overlayString("Status name", &w.Name, "Appears on the object and the monster report."),
 		overlayHeading("Before use"),
-		overlayAction("Preview game window", "Open the current warning at gameplay size. Click anywhere or press Esc to return.", func() { v.previewWardWindow(d, i) }),
-		overlayString("Title", &w.Title, "Heading of the confirmation window."),
-		overlayString("Illustration", &w.Illustration, "Choose a story illustration. New plates use a story_ sprite name.", v.overlay.plates...),
-		overlayString("Opening quote", &w.Quote, fmt.Sprintf("Optional golden text above the warning. Both paragraphs share %d lines.", game.ChoiceMaxBodyLines)),
-		overlayString("Warning", &w.Warning, fmt.Sprintf("Explain what changes on acceptance. %d lines including the opening quote.", game.ChoiceMaxBodyLines)),
-		overlayString("Confirm button", &w.Confirm, "A short action, such as Read the tome."),
-		{kind: "ward-art", value: w.Illustration, help: "The story illustration as shown in the warning."},
-		overlayNote(strings.TrimSpace(w.Quote + " " + w.Warning)),
 	}
+	return append(fields, v.overlayIllustrationFields(&w.Title, &w.Illustration, &w.Quote, &w.Warning, &w.Confirm, func() { v.previewWardWindow(d, i) })...)
 }
 
 func (v *viewer) previewWardWindow(d *overlayDocument, i int) {
@@ -141,7 +138,7 @@ func (v *viewer) previewWardWindow(d *overlayDocument, i int) {
 	v.overlay.modal = &overlayModal{preview: game.WardPreview(v.gameSprites, w)}
 }
 
-func (v *viewer) drawWardArt(dst *ebiten.Image, name string, r rect) {
+func (v *viewer) drawStoryArt(dst *ebiten.Image, name string, r rect) {
 	if name == "" {
 		game.DrawShadedText(dst, "Choose an illustration above.", r.x, r.y+8, overlayMuted)
 		return
