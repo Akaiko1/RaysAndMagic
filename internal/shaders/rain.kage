@@ -1,0 +1,35 @@
+//kage:unit pixels
+package main
+
+//include atmosphere.kageinc
+
+func rain(xy vec2, amount, speed, rate, t float) float {
+	p := vec2((xy.x+xy.y*.184)*amount, xy.y*amount*.16)
+	k := floor(p.x)
+	h := fract(k * .381966)
+	p.y -= t * speed * (.81 + h*.41)
+	// Only the first third of the falling cell contains a streak.
+	y := fract(p.y)
+	if y >= .33 {
+		return 0.
+	}
+	cell := floor(p)
+	s := fract(vec3(cell.xyx) * vec3(.1031, .103, .0973))
+	s += dot(s, s.yzx+33.33)
+	r := fract(vec2((s.x+s.y)*s.z, (s.x+s.z)*s.y))
+	d := abs(fract(p.x) - (.16 + .68*r.x))
+	width := amount / View.x
+	return (1. - smoothstep(.0, width+.02, d)) * smoothstep(.0, .11, y) * (1. - smoothstep(.12, .33, y)) * smoothstep(rate, 1., r.y)
+}
+
+func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
+	if Opt.z == 0. {
+		return vec4(0)
+	}
+	px := raw.xy - imageDstOrigin()
+	uv := (px - vec2(View.x*.5, View.y)) / View.x
+	up := (View.y - paniniSourcePoint(px).y) / View.z
+	fog := .167 + .079*exp(-abs(up)*5.)
+	a := rain(uv+vec2(.02*Cam.y, 0), 76., 5.8, .355, Opt.y)*.65 + rain(uv+vec2(.04*Cam.x, .1), 43., 5.2, .475, Opt.y)*.53
+	return vec4((vec3(.115, .185, .275)*fog+vec3(.72, .843, .91)*a)*Tint, min(1., fog+a)) * Opt.z
+}

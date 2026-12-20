@@ -49,14 +49,15 @@ type worldMeshFace struct {
 	depth    float64
 }
 type worldMeshRenderer struct {
-	opts     ebiten.DrawTrianglesShaderOptions
-	clock    [1]float32
-	viewport [3]float32
-	forward  [3]float32
-	walls    *ebiten.Image
-	pixels   []byte
-	faces    []worldMeshFace
-	order    []int
+	opts        ebiten.DrawTrianglesShaderOptions
+	clock       [1]float32
+	viewport    [3]float32
+	forward     [3]float32
+	walls       *ebiten.Image
+	nearestWall uint16
+	pixels      []byte
+	faces       []worldMeshFace
+	order       []int
 	// The order is reusable exactly while the sequence of sort keys is unchanged.
 	sortedDepths   []float64
 	projectedProps []projectedProp
@@ -302,6 +303,10 @@ func (r *Renderer) bindWorldMaterialUniforms() {
 	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:]}
 }
 
+func wallDepthCode(distance, scale float64) uint16 {
+	return uint16(math.Round(math.Min(1, math.Max(0, distance/scale)) * 65535))
+}
+
 func (r *Renderer) prepareWorldMaterial() {
 	m := &r.worldMesh
 	w, h := r.game.worldWidth(), r.game.worldHeight()
@@ -316,12 +321,14 @@ func (r *Renderer) prepareWorldMaterial() {
 	m.clock[0] = float32(r.game.worldSeconds())
 	m.forward = [3]float32{float32(math.Cos(r.game.camera.Angle)), float32(math.Sin(r.game.camera.Angle)), float32(r.game.config.GetTileSize())}
 	m.viewport = [3]float32{float32(w), float32(h), float32(scale)}
+	m.nearestWall = math.MaxUint16
 	for x := 0; x < w; x++ {
 		d := scale
 		if x < len(r.game.depthBuffer) {
 			d = r.game.depthBuffer[x]
 		}
-		code := uint16(math.Round(math.Min(1, math.Max(0, d/scale)) * 65535))
+		code := wallDepthCode(d, scale)
+		m.nearestWall = min(m.nearestWall, code)
 		top := 0.0
 		if x < len(r.game.wallTopBuffer) {
 			top = r.game.wallTopBuffer[x]

@@ -3,9 +3,10 @@
 
 var Cam vec4     // position in tiles, forward vector
 var View vec4    // width, horizon, focal length, horizontal half-FOV tangent
-var Opt vec4     // material, seconds, strength, daylight
-var Anchors vec4 // ceiling center and light source, or mist depth scale and height
+var Opt vec4     // material, seconds, strength, roof height above eye or mist wall fade end
+var Anchors vec4 // ceiling center and light source, or mist depth scale, height, fade end and opacity
 var Layer float
+var Tint vec3
 
 func axis(p vec2) vec2 {
 	return Cam.zw + vec2(-Cam.w, Cam.z)*((p.x*2/View.x-1)*View.w)

@@ -106,3 +106,25 @@ func TestCeilingRejectsOutdoorOrMissingPanorama(t *testing.T) {
 		t.Fatal("missing dome sky accepted")
 	}
 }
+
+func TestMistClipsOnlyPlanesBehindTheNearestWall(t *testing.T) {
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorldSized(cfg, 6, 5))
+	r := &Renderer{game: g}
+	g.camera.ViewDist = 50 * cfg.GetTileSize()
+	g.depthBuffer = make([]float64, g.worldWidth())
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = g.camera.ViewDist
+	}
+	defer func() { r.worldMesh.walls.Deallocate() }()
+	for _, tc := range []struct {
+		tiles     float64
+		near, far bool
+	}{{20, false, false}, {8, false, true}, {4, true, true}, {20, false, false}} {
+		g.depthBuffer[len(g.depthBuffer)/2] = tc.tiles * cfg.GetTileSize()
+		r.prepareWorldMaterial()
+		if r.mistNeedsWalls(float32(mistPlanes[0])) != tc.near || r.mistNeedsWalls(float32(mistPlanes[1])) != tc.far {
+			t.Errorf("wrong fog clipping at %.1f tiles", tc.tiles)
+		}
+	}
+}

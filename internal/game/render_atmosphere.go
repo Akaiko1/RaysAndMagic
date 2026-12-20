@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -13,8 +14,11 @@ import (
 // Intermediate haze joins the painter in tiles. Zero and one are reserved
 // for the backdrop and near-camera rain respectively.
 const (
-	weatherBack  = 0
-	weatherFront = 1
+	weatherBack         = 0
+	weatherFront        = 1
+	weatherHorizonTiles = 16
+	mistFadeEnd         = .57
+	mistWallFadeEnd     = 1.12
 )
 
 var mistPlanes = [...]float64{5, 10}
@@ -26,6 +30,7 @@ type atmosphereRenderer struct {
 	indices                         []uint32
 	camera, view, settings, anchors [4]float32
 	layer                           [1]float32
+	tint                            [3]float32
 	opts                            ebiten.DrawTrianglesShaderOptions
 	quad                            [4]ebiten.Vertex
 	warmed                          bool
@@ -72,14 +77,17 @@ func (r *Renderer) prepareAtmosphere() {
 			a.anchors[2], a.anchors[3] = float32(c.Light[0]), float32(c.Light[1])
 		}
 	} else {
-		a.settings = [4]float32{float32(a.weather.kind), a.weather.age, a.weather.strength, float32(g.dayNightLightScaleNow())}
+		a.settings = [4]float32{float32(a.weather.kind), a.weather.age, a.weather.strength, mistWallFadeEnd}
+		// Shared by the sky, both depth planes and the foreground.
+		day := float32(mathutil.SmoothStep((g.dayNightLightScaleNow() - .58) / .42))
+		a.tint = [3]float32{.35 + .65*day, .47 + .53*day, .68 + .32*day}
 	}
 }
 
 func (r *Renderer) atmosphereOptions(stage float32) ebiten.DrawTrianglesShaderOptions {
 	a := &r.atmosphere
 	if a.opts.Uniforms == nil {
-		a.opts.Uniforms = map[string]any{"Cam": a.camera[:], "View": a.view[:], "Opt": a.settings[:], "Anchors": a.anchors[:], "Layer": a.layer[:]}
+		a.opts.Uniforms = map[string]any{"Cam": a.camera[:], "View": a.view[:], "Opt": a.settings[:], "Anchors": a.anchors[:], "Layer": a.layer[:], "Tint": a.tint[:]}
 	}
 	a.layer[0] = stage
 	op := a.opts
@@ -153,24 +161,58 @@ func (r *Renderer) drawCeilingLight(dst *ebiten.Image) {
 	r.drawAtmosphereColumns(dst, "sunshaft.kage", float32(worldViewportBottom(r.game)), r.atmosphereOptions(0))
 }
 
+func (r *Renderer) wallDepthScaleTiles() float32 {
+	return r.worldMesh.viewport[2] / float32(r.game.config.GetTileSize())
+}
+
 func (r *Renderer) drawWeather(dst *ebiten.Image, stage float32) {
 	a := &r.atmosphere
-	op := r.atmosphereOptions(stage)
 	h := float32(worldViewportBottom(r.game))
-	if stage > weatherFront {
-		// The sprite pass has already published the walls, including their
-		// actual height. A mist layer now costs one quad regardless of ray count.
-		m := &r.worldMesh
-		op.Images[0] = m.walls
-		a.anchors = [4]float32{m.viewport[2] / float32(r.game.config.GetTileSize()), m.viewport[1]}
-		h = min(h, a.view[1]+a.view[2]/stage)
-	} else if stage == weatherBack {
-		// The most distant layer ends just below the horizon.
-		h = min(h, a.view[1]+a.view[2]*.1)
+	if stage == weatherFront {
+		if a.weather.kind == weatherFog {
+			// A flat premultiplied wash in screen space needs no per-pixel rays.
+			s := a.weather.strength
+			op := r.sharedDrawOpts()
+			op.GeoM.Scale(float64(a.view[0]), float64(h))
+			op.ColorScale.Scale(.046*a.tint[0]*s, .063*a.tint[1]*s, .074*a.tint[2]*s, .115*s)
+			dst.DrawImage(r.whiteImg, op)
+		} else {
+			r.drawAtmosphereQuad(dst, "rain.kage", h, r.atmosphereOptions(stage))
+		}
+		return
 	}
+	// The fade ends at the ground. Panini stretches that boundary most
+	// at the centre of the screen. Skip everything below it.
+	z, opacity := stage, float32(1)
+	if stage == weatherBack {
+		z, opacity = weatherHorizonTiles, 0
+	} else if stage == float32(mistPlanes[0]) {
+		opacity = .75
+	}
+	a.anchors = [4]float32{0, 0, mistFadeEnd, opacity}
+	op := r.atmosphereOptions(z)
+	// When all walls are beyond the fade, every depth sample would
+	// return full coverage. Leave both wall texture reads out of this pass.
+	if stage != weatherBack && r.mistNeedsWalls(z) {
+		op.Images[0] = r.worldMesh.walls
+		a.anchors[0], a.anchors[1] = r.wallDepthScaleTiles(), r.worldMesh.viewport[1]
+	}
+	proj := worldProjectionOf(dst)
+	scale := float32(proj.columnMagnification(proj.center))
+	h = min(h, a.view[1]+a.view[2]*mistFadeEnd*scale/z+1)
+	r.drawAtmosphereQuad(dst, "weather.kage", h, op)
+}
+
+func (r *Renderer) mistNeedsWalls(z float32) bool {
+	// Compare the quantized depth that the shader would actually read.
+	return float32(r.worldMesh.nearestWall)/65535*r.wallDepthScaleTiles() <= mistWallFadeEnd*z
+}
+
+func (r *Renderer) drawAtmosphereQuad(dst *ebiten.Image, program string, h float32, op ebiten.DrawTrianglesShaderOptions) {
+	a := &r.atmosphere
 	w := a.view[0]
 	a.quad = [4]ebiten.Vertex{{}, {DstX: w}, {DstY: h}, {DstX: w, DstY: h}}
-	worldDrawFloorShader(dst, a.quad[:], wallSliceTriangleIndices[:], shaderProgram("weather.kage"), &op)
+	worldDrawFloorShader(dst, a.quad[:], wallSliceTriangleIndices[:], shaderProgram(program), &op)
 }
 
 func (r *Renderer) warmAtmosphere(dst *ebiten.Image) {
@@ -183,7 +225,7 @@ func (r *Renderer) warmAtmosphere(dst *ebiten.Image) {
 	a.settings = [4]float32{}
 	op := r.atmosphereOptions(0)
 	v := [3]ebiten.Vertex{{}, {DstX: 1}, {DstY: 1}}
-	for _, name := range []string{"weather.kage", "sunshaft.kage", "ceiling.kage"} {
+	for _, name := range []string{"rain.kage", "weather.kage", "sunshaft.kage", "ceiling.kage"} {
 		if name == "ceiling.kage" {
 			op.Images[0], op.Images[2] = op.Images[1], op.Images[1]
 		}
