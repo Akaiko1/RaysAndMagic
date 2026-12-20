@@ -284,8 +284,8 @@ inside the duration. Indoor visits hide weather while the world clock keeps
 running. A time skip can pass over an entire event.
 
 In [tiles.yaml](../assets/tiles.yaml), `terrain_edge` takes `grass`, `scree`,
-`sand` or `vines` on a non-walkable `crossed_standee`. Each side bordering
-authored walkable ground can show the material. Traversal buffs leave the
+`sand` or `vines` on a non-walkable `crossed_standee`. Only outdoor maps show
+these edges, on sides bordering authored walkable ground. Traversal buffs leave the
 dressing in place. Omit the field for a bare edge.
 
 An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a

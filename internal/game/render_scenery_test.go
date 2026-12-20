@@ -36,6 +36,11 @@ func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
 			t.Fatalf("%s missing %s edge", test.tile, test.style)
 		}
 		w.Tiles[2][3] = id
+		g.dayNightOutdoor = false
+		if collect() != 0 {
+			t.Fatalf("indoor %s edge", test.tile)
+		}
+		g.dayNightOutdoor = true
 		n := collect()
 		if n == 0 {
 			t.Fatalf("no faces at %s", test.tile)

@@ -48,7 +48,7 @@ func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
 
 func (r *Renderer) collectTerrainEdges() {
 	g, tm := r.game, world.GlobalTileManager
-	if tm == nil || g.world == nil || g.renderHelper == nil {
+	if !g.dayNightOutdoor || tm == nil || g.world == nil || g.renderHelper == nil {
 		return
 	}
 	w := g.world
@@ -125,26 +125,27 @@ func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand,
 		if row > 0 {
 			dst = detail
 		}
-		n := 5 + row
+		n := 5 + row%2
 		offset := .39 + float64(row)*.104
 		for j := range n {
 			if row == 2 && u() < .29 {
 				continue
 			}
-			x := offset + .11*(u()-.5)
+			x := offset + .15*(u()-.5)
 			y := (float64(j)+.24+.49*u())/float64(n) - .5
-			size := (.67 + .71*u()) * (1 - .14*float64(row))
-			w, h := .185*size, (.127+.096*u())*size
+			size := (.69 + .62*u()) * (1 - .18*float64(row))
+			w, h := .211*size, (.143+.118*u())*size
 			angle := 1.72 * (u() - .5)
 			sn, cs := math.Sincos(angle)
 			ax, ay := w*sn, w*cs
-			tilt := (u() - .38) * h * .53
+			tilt := (u() - .35) * h * .79
 			if row == 0 {
 				b.rootShade(x+.103, y, .215, .188)
 			}
-			color := [3]int{125 + int(u()*45), 162 + int(u()*35), 42 + int(u()*26)}
+			sun := u()
+			color := [3]int{96 + int(sun*69), 147 + int(sun*34), 36 + int(u()*21)}
 			if rows == 1 {
-				color = [3]int{129, 171, 32}
+				color = [3]int{101 + int(sun*42), 164 + int(sun*28), 36}
 			}
 			uv := unitFaceUV
 			for k := range uv {
@@ -157,38 +158,51 @@ func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand,
 
 func (b *worldModelBuilder) scree(detail *worldModelBuilder, rng *rand.Rand) {
 	u := rng.Float64
-	// A broken crown, a bevel and a buried foot on each piece of shale.
-	for group := range 4 {
-		centerY := (float64(group)+.13+.72*u())/4 - .5
-		centerX := .38 + .088*u()
-		size := .069 + .081*u()
+	// Neighbouring fragments share a fracture direction and rock colour.
+	for group := range 3 {
+		cy := (float64(group)+.18+.64*u())/3 - .5
+		cx := .39 + .083*u()
+		strike := math.Pi * u()
+		size := .082 + .071*u()
+		tint := int(48 * u())
 		for chip := range 4 {
-			x := centerX + .055*float64(chip)
-			y := centerY
-			r := size
-			dst := b
-			if chip != 0 {
+			dst, x, y, r := b, cx, cy, size
+			if chip > 0 {
 				dst = detail
-				y += .26 * (u() - .5)
-				r *= (.54 + .33*u()) / float64(chip)
+				x += r * (.57 + u()*.91)
+				y += .36 * (u() - .5)
+				r *= (.52 + .26*u()) / float64(chip)
 			}
-			h := r * (.36 + .51*u())
-			tint := int(u() * 53)
-			col := [3]int{179 + tint, 161 + tint, 137 + tint}
-			dst.rootShade(x, y, r*1.55, r*1.4)
-			stretch := .58 + .49*u()
+			h := r * (.34 + .53*u())
+			warm := int(u() * 21)
+			col := [3]int{157 + tint + warm, 151 + tint + warm/2, 154 + tint - warm}
+			dst.rootShade(x, y, r*1.46, r*1.39)
+			// Bury the foot and tilt a broken slab, with a narrow bevel and
+			// an off-centre crest instead of a regular pyramidal peak.
+			start := len(dst.triangles)
 			var foot, rim [5]worldModelPoint
-			rot := u() * math.Pi
-			for j := range 5 {
-				s, c := math.Sincos(rot + mathutil.RingAngle(j, 5) + .34*u())
-				foot[j] = worldModelPoint{x + r*c, y + stretch*r*s, -.01}
-				rim[j] = worldModelPoint{x + r*(.54*c+.125), y + .66*stretch*r*s, h * (.49 + .31*u() + .17*c)}
+			sn, cs := math.Sincos(strike + .76*(u()-.5))
+			width := .49 + .4*u()
+			tilt := .51 * (u() - .5)
+			for j := range foot {
+				s, c := math.Sincos(mathutil.RingAngle(j, len(foot)) + .48*(u()-.5))
+				dx, dy := r*(cs*c-sn*s*width), r*(sn*c+cs*s*width)
+				foot[j] = worldModelPoint{x + dx, y + dy, -.004}
+				k := .59 + .27*u()
+				rim[j] = worldModelPoint{x + k*dx - .12*r*sn, y + k*dy + .12*r*cs, h * (.69 + tilt*c + .16*(u()-.5))}
 			}
-			top := worldModelPoint{x - .07*r, y - .13*r, h}
+			top := worldModelPoint{x + .29*r*cs, y + .29*r*sn, h * (.86 + .29*tilt)}
 			for j, p := range foot {
-				k := (j + 1) % 5
+				k := (j + 1) % len(foot)
 				dst.quad(p, foot[k], rim[k], rim[j], col, worldShale, 1)
 				dst.triangle(rim[j], rim[k], top, col, worldShale, 1)
+			}
+			// One bedding plane across every facet, including the bevel.
+			for i := start; i < len(dst.triangles); i++ {
+				f := &dst.triangles[i]
+				for k, p := range f.points {
+					f.uv[k] = [2]float64{float64(group*4+chip)*3 + ((p.x-x)*cs+(p.y-y)*sn)/r, p.z / h}
+				}
 			}
 		}
 	}
@@ -218,35 +232,52 @@ func (b *worldModelBuilder) sandDrift(rng *rand.Rand) {
 
 func (b *worldModelBuilder) climber(rng *rand.Rand) {
 	u := rng.Float64
-	// The growing tip follows the trunk inward. Alternate the petioles and
-	// fold both halves of a leaf down from the raised central vein.
-	root := .42 * (u() - .5)
+	// Continuous rings follow a curling stem. Share the ring at each bend
+	// so a glancing view never sees through the joint.
+	root := .37 * (u() - .5)
 	phase := 6 * u()
-	h := .72 + .31*u()
-	point := func(t float64) worldModelPoint {
-		return worldModelPoint{.51 - .31*t + .028*math.Sin(12*t+phase), root*(1-t*.78) + .096*math.Sin(7*t+phase), t * h}
-	}
-	prev := point(0)
-	for j := 1; j <= 11; j++ {
-		p := point(float64(j) / 11)
-		b.tube(prev, p, .012-.006*float64(j)/11, [3]int{122, 137, 40}, worldWood, 5)
-		prev = p
-		if j == 11 {
-			break
+	h := .78 + .28*u()
+	const segments = 12
+	var prev [5]worldModelPoint
+	for j := 0; j <= segments; j++ {
+		t := float64(j) / segments
+		p := worldModelPoint{.47 - .28*t + .041*math.Sin(10*t+phase), root*(1-.69*t) + .103*math.Sin(7*t+phase), t * h}
+		r := .014 - .009*t
+		var ring [len(prev)]worldModelPoint
+		for i := range ring {
+			sn, cs := math.Sincos(mathutil.RingAngle(i, len(ring)) + .79*t)
+			ring[i] = worldModelPoint{p.x + r*cs, p.y + r*sn, p.z}
+		}
+		if j > 0 {
+			for i, a := range prev {
+				k := (i + 1) % len(prev)
+				b.quad(a, prev[k], ring[k], ring[i], [3]int{152, 155, 55}, worldWood, 1)
+			}
+		}
+		prev = ring
+		if j == 0 || j == segments {
+			continue
 		}
 		side := float64(1 - 2*(j%2))
-		size := (.063 + .069*u()) * (1.1 - .033*float64(j))
-		base := worldModelPoint{p.x + .026, p.y + side*.032, p.z + .021}
-		b.tube(p, base, .004, [3]int{155, 170, 51}, worldWood, 3)
-		end := worldModelPoint{base.x + .41*size, base.y + side*size, base.z - (.18+.91*u())*size}
-		color := [3]int{121 + int(39*u()), 148 + int(40*u()), 31 + int(u()*24)}
+		size := (.119 + .077*u()) * (1.06 - .49*t)
+		base := worldModelPoint{p.x + .018 + .018*u(), p.y + side*.034, p.z + .018}
+		b.tube(p, base, .004, [3]int{168, 171, 58}, worldWood, 3)
+		// A leaf hangs from a short petiole. Rotate the two halves around
+		// the midrib, with younger, brighter leaves near the growing tip.
+		sn, cs := math.Sincos(.42 + .88*u())
+		end := worldModelPoint{base.x + size*(.13+.42*u()), base.y + size*side*cs, base.z - size*sn}
+		gold := .64*u() + .36*t
+		color := [3]int{92 + int(68*gold), 145 + int(56*gold), 33 + int(14*gold)}
 		for k := range 2 {
 			half := float64(2*k - 1)
+			width := size * (.44 + .17*u())
 			a, c := base, end
-			a.x -= .22 * size
-			a.z += half * .54 * size
-			c.x -= .16 * size
-			c.z += half * .48 * size
+			a.x -= size * .19
+			c.x -= size * .08
+			a.y += half * width * sn * side
+			c.y += half * width * sn * side
+			a.z += half * width * cs
+			c.z += half * width * cs
 			uv := unitFaceUV
 			for v := range uv {
 				uv[v][0] += float64(j*2 + k)
