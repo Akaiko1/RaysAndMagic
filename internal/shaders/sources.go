@@ -13,6 +13,10 @@ var files embed.FS
 
 var sources = loadSources()
 
+// LoopedFloor is a driver-specific runtime variant. The portable floor is
+// also used by the startup archive probe, which draws every cached shader.
+const LoopedFloor = "floor_loop.kage"
+
 // Names lists complete shaders. Shared .kageinc fragments are not programs.
 func Names() []string {
 	entries, err := files.ReadDir(".")

@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/binary"
 	"image"
+	"math/bits"
 )
 
 // A token is drawn as strips that span its art from top to bottom, yet most
@@ -18,6 +19,7 @@ import (
 const (
 	standeeRowBands = 64
 	standeeRowGroup = 8
+	standeeRowBits  = 64 // one uint64 per column band
 )
 
 // A strip at least standeeTrimMinColumns wide is cut into pieces that follow
@@ -49,6 +51,9 @@ type standeeLevelRows struct {
 	// Level 0 only: the walls where the solid art of its rows starts (0) and
 	// ends (1), and the core colour they show, straight RGB; endTone[3] is 0
 	// until the tone is known.
+	// Level 0 can skip interior gaps, including a grazing face that
+	// filters along one axis without blending a second mip level.
+	occupied *[standeeRowBands]uint64
 	endWalls [2][]standeeEndWall
 	endTone  [4]float32
 }
@@ -56,7 +61,13 @@ type standeeLevelRows struct {
 // standeeEndWall is where a stretch of the art's rows, v0..v1 (0 at its top,
 // 1 at its bottom), starts or ends: u across the art (0..1), the outermost of
 // their own ends. Seen along its plane a slab shows these walls.
-type standeeEndWall struct{ v0, v1, u float32 }
+type standeeEndWall struct {
+	v0, v1, u float32
+	// Horizontal step from u to stepU at a shared row boundary (v0 == v1).
+	stepU float32
+}
+
+func (w standeeEndWall) isStep() bool { return w.v0 == w.v1 }
 
 // Rows whose ends lie within 1/standeeEndWallGroup of the art's width of the
 // first one's share one wall.
@@ -103,6 +114,7 @@ func standeeArtRows(levels []*image.RGBA) []standeeLevelRows {
 	}
 	// The first and last coloured row of each column, -1 for none.
 	first, last := make([]int, w0), make([]int, w0)
+	occupied := make([]uint64, w0)
 	for x := range first {
 		first[x], last[x] = -1, -1
 	}
@@ -111,10 +123,16 @@ func standeeArtRows(levels []*image.RGBA) []standeeLevelRows {
 	for y := 0; y < h0; y++ {
 		row := base.Pix[base.PixOffset(b.Min.X, b.Min.Y+y):]
 		solidFirst[y], solidLast[y] = -1, -1
+		// Full-size sampling maps v to v*(h0-1). Include the whole
+		// bilinear support on either side of this texel.
+		lo := max(y-1, 0) * standeeRowBits / (h0 - 1)
+		hi := min((y+1)*standeeRowBits/(h0-1), standeeRowBits-1)
+		mask := ^uint64(0) << lo & (^uint64(0) >> (standeeRowBits - 1 - hi))
 		for x := 0; x < w0; x++ {
 			if binary.LittleEndian.Uint32(row[x*4:]) == 0 {
 				continue
 			}
+			occupied[x] |= mask
 			if row[x*4+3] >= standeeEndWallMinAlpha {
 				if solidFirst[y] < 0 {
 					solidFirst[y] = x
@@ -128,6 +146,7 @@ func standeeArtRows(levels []*image.RGBA) []standeeLevelRows {
 		}
 	}
 	rows := make([]standeeLevelRows, len(levels))
+	rows[0].occupied = new([standeeRowBands]uint64)
 	group := max(1, w0/standeeEndWallGroup)
 	rows[0].endWalls = [2][]standeeEndWall{
 		standeeEndWalls(solidFirst, w0, group, false),
@@ -143,7 +162,7 @@ func standeeArtRows(levels []*image.RGBA) []standeeLevelRows {
 			first, last = reduceStandeeColumnRows(first, last, w, h, size.X, size.Y)
 			w, h = size.X, size.Y
 		}
-		rows[k].measure(first, last, h, w0, h0)
+		rows[k].measure(first, last, h, w0, h0, occupied)
 	}
 	return rows
 }
@@ -169,7 +188,7 @@ func standeeEndWalls(ends []int, w0, group int, last bool) []standeeEndWall {
 				u = 1
 			}
 		}
-		walls = append(walls, standeeEndWall{at(float64(start)-0.5, h0-1), at(float64(y-1)+0.5, h0-1), u})
+		walls = append(walls, standeeEndWall{v0: at(float64(start)-0.5, h0-1), v1: at(float64(y-1)+0.5, h0-1), u: u})
 		start = -1
 	}
 	for y, end := range ends {
@@ -218,7 +237,7 @@ func reduceStandeeColumnRows(first, last []int, srcW, srcH, w, h int) ([]int, []
 
 // measure sets the rows of a level h texels tall in a chain whose level 0 is
 // w0 x h0, from each of its columns' first and last coloured row.
-func (r *standeeLevelRows) measure(first, last []int, h, w0, h0 int) {
+func (r *standeeLevelRows) measure(first, last []int, h, w0, h0 int, occupied []uint64) {
 	for band := range r.top {
 		r.top[band], r.bottom[band] = 1, 0
 	}
@@ -237,6 +256,9 @@ func (r *standeeLevelRows) measure(first, last []int, h, w0, h0 int) {
 		v0 := ((float64(first[x])-0.5)*fh0/fh - 0.5) / (fh0 - 1)
 		v1 := ((float64(last[x])+1.5)*fh0/fh - 0.5) / (fh0 - 1)
 		for band := standeeRowBand(u0); band <= standeeRowBand(u1); band++ {
+			if r.occupied != nil {
+				r.occupied[band] |= occupied[x]
+			}
 			r.top[band] = min(r.top[band], float32(max(v0, 0)))
 			r.bottom[band] = max(r.bottom[band], float32(min(v1, 1)))
 		}
@@ -262,12 +284,13 @@ type standeeTrim struct {
 	// reachU and reachV widen every lookup by the anisotropic taps of the
 	// material path, as shares of the art's width and height.
 	reachU, reachV float64
+	projected      bool
 }
 
 // newStandeeTrim gathers the levels a slab samples: the sticker level, the
 // next one a minified sticker blends toward, and the core level. A chain
 // without measured rows leaves the slab untrimmed.
-func newStandeeTrim(stickerMips, coreMips *mipChain, mipLevel, nextMipLevel, coreMipLevel int, filtered bool) standeeTrim {
+func newStandeeTrim(stickerMips, coreMips *mipChain, mipLevel, nextMipLevel, coreMipLevel int) standeeTrim {
 	var trim standeeTrim
 	if stickerMips == nil || coreMips == nil || len(stickerMips.rows) == 0 ||
 		len(stickerMips.rows) != len(stickerMips.levels) || len(coreMips.rows) != len(coreMips.levels) ||
@@ -285,7 +308,7 @@ func newStandeeTrim(stickerMips, coreMips *mipChain, mipLevel, nextMipLevel, cor
 		trim.count++
 	}
 	add(&stickerMips.rows[mipLevel])
-	if filtered {
+	if nextMipLevel != mipLevel {
 		add(&stickerMips.rows[nextMipLevel])
 	}
 	add(&coreMips.rows[coreMipLevel])
@@ -312,9 +335,20 @@ func (t standeeTrim) reaching(footprintX, footprintY float64, full, level image.
 
 // pieces is how many pieces a strip of the given width is cut into; zero
 // leaves it untrimmed.
-func (t standeeTrim) pieces(columns int) int {
+func (t standeeTrim) pieces(columns int, left, right standeeClipSample) int {
 	if t.count == 0 || columns < standeeTrimMinColumns {
 		return 0
+	}
+	// Panini already cuts each piece into strips. Use wider conservative
+	// bounds here to avoid cutting twice at nearly the same column.
+	if t.projected {
+		// A cut between Panini knots changes the chord of a sloped wall
+		// and the interpolation of its clip height. Keep the untrimmed
+		// run's X endpoints in both paths. Vertical trimming is still safe.
+		if left.state == standeeClipWall && left.top != right.top {
+			return 1
+		}
+		return max(1, min(columns/(2*standeeTrimPieceColumns), standeeTrimMaxPieces/2))
 	}
 	return min(max(columns/standeeTrimPieceColumns, 1), standeeTrimMaxPieces)
 }
@@ -346,4 +380,31 @@ func (t standeeTrim) span(u0, u1, height float64) (top, bottom float64, ok bool)
 	}
 	slack := standeeTrimMargin/height + t.reachV
 	return max(float64(lo)-slack, 0), min(float64(hi)+slack, 1), true
+}
+
+// gap finds the widest interior interval transparent over the entire strip.
+// Blended levels and separately prepared core art retain the full span.
+func (t standeeTrim) gap(u0, u1, height float64) (float32, float32) {
+	if t.count != 1 || t.levels[0].occupied == nil || height < 2*standeeRowBits {
+		return 0, 0
+	}
+	var mask uint64
+	for _, v := range t.levels[0].occupied[standeeRowBand(u0) : standeeRowBand(u1)+1] {
+		mask |= v
+	}
+	lo, hi := 0, 0
+	for mask != 0 {
+		first := bits.TrailingZeros64(mask)
+		end := first + bits.TrailingZeros64(^(mask >> first))
+		mask &^= (1 << end) - 1
+		if mask == 0 {
+			break
+		}
+		next := bits.TrailingZeros64(mask)
+		if next-end > hi-lo {
+			lo, hi = end, next
+		}
+	}
+	slack := standeeTrimMargin / height
+	return float32(float64(lo)/standeeRowBits + slack), float32(float64(hi)/standeeRowBits - slack)
 }

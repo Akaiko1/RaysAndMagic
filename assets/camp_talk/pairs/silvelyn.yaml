@@ -1,0 +1,266 @@
+scenes:
+  # --- celestine + silvelyn ---
+  - id: celestine_silvelyn_stew
+    kind: pair
+    cast: [celestine, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Bless the stew, Celestine. Quickly. It is getting cold."}
+      - {by: celestine, text: "Light, keep us, and keep Silvelyn's hands off the pot until I finish."}
+      - {by: silvelyn, text: "Good. Done. Bowls."}
+
+  - id: celestine_silvelyn_porch
+    kind: event
+    cast: [celestine, silvelyn]
+    if: {region: [forest]}
+    lines:
+      - {by: celestine, text: "My church is in this forest, past the oaks on the east road."}
+      - {by: silvelyn, text: "I know it. I sat out a storm in its porch as a girl. Somebody brought me soup."}
+      - {by: celestine, text: "That was me. You ate it out of the pot."}
+
+  - id: celestine_silvelyn_haunch
+    kind: pair
+    cast: [celestine, silvelyn]
+    after: [celestine_silvelyn_porch]
+    lines:
+      - {by: celestine, text: "Every winter somebody left a haunch of deer on the church step, wrapped in a forester's sack."}
+      - {by: silvelyn, text: "Lucky church."}
+      - {by: celestine, text: "The sack had your father's mark on it."}
+      - {by: silvelyn, text: "Very lucky church."}
+
+  - id: celestine_silvelyn_confession
+    kind: pair
+    cast: [celestine, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Can a novice hear confession?"}
+      - {by: celestine, text: "She can listen. She cannot give penance."}
+      - {by: silvelyn, text: "Good. Sit down, this will take a while."}
+
+  - id: celestine_silvelyn_splinters
+    kind: pair
+    cast: [celestine, silvelyn]
+    lines:
+      - {by: celestine, text: "That is the third splinter I have pulled out of you this week."}
+      - {by: silvelyn, text: "Fourth. I did one myself with my teeth."}
+
+  - id: celestine_silvelyn_counted_twice
+    kind: pair
+    cast: [celestine, silvelyn]
+    if: {night: true}
+    lines:
+      - {by: silvelyn, text: "You left me out of the count just now."}
+      - {by: celestine, text: "You were not in your bedroll."}
+      - {by: silvelyn, text: "I was at the cheese. Count that next. There is less of it."}
+      - {by: celestine, text: "I know. I count the cheese too."}
+
+  - id: celestine_silvelyn_hare_grace
+    kind: pair
+    cast: [celestine, silvelyn]
+    lines:
+      - {by: celestine, text: "You said thank you to that hare before you skinned it."}
+      - {by: silvelyn, text: "Habit. My father did it."}
+      - {by: celestine, text: "That is a grace, Silvelyn. You have been saying grace for years."}
+      - {by: silvelyn, text: "Keep that to yourself. I have a name to think of."}
+
+  - id: celestine_silvelyn_watch_supper
+    kind: pair
+    cast: [celestine, silvelyn]
+    if: {hurt: true}
+    lines:
+      - {by: celestine, text: "Hold still. It closes from the edges in. You can watch, if you like."}
+      - {by: silvelyn, text: "I would rather watch supper. It is closer to done."}
+
+  - id: celestine_silvelyn_eyebrows
+    kind: event
+    cast: [celestine, silvelyn]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: celestine, text: "Your eyebrows are gone, Silvelyn. Both of them."}
+      - {by: silvelyn, text: "It breathed on me. I was aiming for its eye."}
+      - {by: celestine, text: "They will grow back. Your sense, I am less sure of."}
+
+  - id: celestine_silvelyn_string
+    kind: event
+    cast: [celestine, silvelyn]
+    if: {fell: [silvelyn]}
+    lines:
+      - {by: silvelyn, text: "I went down with an arrow on the string. Did it fly?"}
+      - {by: celestine, text: "Into the ground, a foot from your boot."}
+      - {by: silvelyn, text: "Then that one does not count."}
+
+  # --- gareth + silvelyn ---
+  - id: gareth_silvelyn_hare
+    kind: pair
+    cast: [gareth, silvelyn]
+    lines:
+      - {by: silvelyn, text: "You sleep with your sword in your hand."}
+      - {by: gareth, text: "And one eye on you. On your last watch you went hunting."}
+      - {by: silvelyn, text: "And came back with a hare. You ate it."}
+
+  - id: gareth_silvelyn_ogre_door
+    kind: pair
+    cast: [gareth, silvelyn]
+    lines:
+      - {by: gareth, text: "You went in ahead of me again."}
+      - {by: silvelyn, text: "You were slow."}
+      - {by: gareth, text: "I was counting the doors. There were three. You took the one with the ogre behind it."}
+
+  - id: gareth_silvelyn_captain
+    kind: pair
+    cast: [gareth, silvelyn]
+    lines:
+      - {by: silvelyn, text: "What is for supper, Captain?"}
+      - {by: gareth, text: "I am not a captain."}
+      - {by: silvelyn, text: "You give orders like one. Supper."}
+      - {by: gareth, text: "Bread."}
+
+  - id: gareth_silvelyn_bell
+    kind: pair
+    cast: [gareth, silvelyn]
+    lines:
+      - {by: silvelyn, text: "You eat as if somebody is timing you."}
+      - {by: gareth, text: "Somebody was. In the watch supper ended at the bell."}
+      - {by: silvelyn, text: "I would have starved in your watch."}
+      - {by: gareth, text: "You would have robbed the kitchen."}
+
+  - id: gareth_silvelyn_eye
+    kind: pair
+    cast: [gareth, silvelyn]
+    until: [dais]
+    lines:
+      - {by: silvelyn, text: "When we find an Elder Dragon, the eye is mine."}
+      - {by: gareth, text: "You can have the eye when I say."}
+      - {by: silvelyn, text: "You never say."}
+      - {by: gareth, text: "I will say it once. Be ready."}
+
+  - id: gareth_silvelyn_squirrel
+    kind: pair
+    cast: [gareth, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Lend me your whetstone. My arrowheads are blunt."}
+      - {by: gareth, text: "You blunted them on the rocks, shooting at squirrels."}
+      - {by: silvelyn, text: "One squirrel. Many times."}
+
+  - id: gareth_silvelyn_ruined_arrow
+    kind: event
+    cast: [gareth, silvelyn]
+    if: {fell: [gareth]}
+    lines:
+      - {by: silvelyn, text: "You fell on my arrow. The one on the ground. It is ruined."}
+      - {by: gareth, text: "I am fine, thank you."}
+      - {by: silvelyn, text: "I know. I looked at you first. Then at the arrow."}
+
+  - id: gareth_silvelyn_strap
+    kind: event
+    cast: [gareth, silvelyn]
+    if: {fell: [silvelyn]}
+    lines:
+      - {by: gareth, text: "You went in first and came out on a shield."}
+      - {by: silvelyn, text: "Whose shield?"}
+      - {by: gareth, text: "Mine. You broke a strap. You owe me a strap."}
+
+  - id: gareth_silvelyn_hollow
+    kind: oruun
+    cast: [gareth, silvelyn]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: silvelyn, text: "He says our fire shows from the shore."}
+      - {by: gareth, text: "Then tomorrow we camp in a hollow, and the fire is smaller."}
+      - {by: silvelyn, text: "Smaller fire, smaller supper. I object."}
+
+  - id: gareth_silvelyn_forester
+    kind: event
+    cast: [gareth, silvelyn]
+    if: {region: [forest]}
+    lines:
+      - {by: silvelyn, text: "This is my forest. My father's house is two hills east."}
+      - {by: gareth, text: "Do we call on him?"}
+      - {by: silvelyn, text: "He would count the deer on my belt. We do not call on him."}
+
+  # --- lysander + silvelyn ---
+  - id: lysander_silvelyn_no_deer
+    kind: pair
+    cast: [lysander, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Read me the part about deer."}
+      - {by: lysander, text: "There is no part about deer."}
+      - {by: silvelyn, text: "Then it is a poor book."}
+
+  - id: lysander_silvelyn_wet_tinder
+    kind: pair
+    cast: [lysander, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Light the fire, Lysander. With your hand."}
+      - {by: lysander, text: "I spent ten years on this hand. Use the tinderbox."}
+      - {by: silvelyn, text: "The tinderbox is wet."}
+      - {by: lysander, text: "Stand back."}
+
+  - id: lysander_silvelyn_same_goblin
+    kind: pair
+    cast: [lysander, silvelyn]
+    lines:
+      - {by: silvelyn, text: "I hit eleven goblins today."}
+      - {by: lysander, text: "Nine. Two of them were the same goblin, twice."}
+      - {by: silvelyn, text: "He got up again. That counts."}
+
+  - id: lysander_silvelyn_nobody_ate
+    kind: pair
+    cast: [lysander, silvelyn]
+    lines:
+      - {by: silvelyn, text: "You stole your books. I stole my deer. Same thing."}
+      - {by: lysander, text: "It is not the same. Nobody ate my books."}
+
+  - id: lysander_silvelyn_dragon_head
+    kind: event
+    cast: [lysander, silvelyn]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: silvelyn, text: "Your fire did nothing to that dragon's head."}
+      - {by: lysander, text: "It made the dragon look at me instead of you."}
+      - {by: silvelyn, text: "Then thank you. I suppose."}
+
+  - id: lysander_silvelyn_bowl
+    kind: pair
+    cast: [lysander, silvelyn]
+    lines:
+      - {by: silvelyn, text: "You eat like somebody is going to take the bowl."}
+      - {by: lysander, text: "In my village the bowl went round once."}
+      - {by: silvelyn, text: "Here it goes round until the pot is empty. Hold it out."}
+
+  - id: lysander_silvelyn_no_horse
+    kind: pair
+    cast: [lysander, silvelyn]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "That was the best chapter, and you slept through it."}
+      - {by: silvelyn, text: "I heard the start. It had a horse in it."}
+      - {by: lysander, text: "It had no horse. You were asleep by the second line."}
+      - {by: silvelyn, text: "Then read it again tomorrow. I want to know what the horse does."}
+
+  - id: lysander_silvelyn_bestiary
+    kind: pair
+    cast: [lysander, silvelyn]
+    until: [dais]
+    lines:
+      - {by: silvelyn, text: "I want the eye of an Elder Dragon. One arrow."}
+      - {by: lysander, text: "The old bestiary puts the eye at a hand across."}
+      - {by: silvelyn, text: "A hand across. Easy."}
+      - {by: lysander, text: "The bestiary did not have to stand in front of it."}
+
+  - id: lysander_silvelyn_not_an_archer
+    kind: pair
+    cast: [lysander, silvelyn]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: silvelyn, text: "Does it feel any different, being Archmage?"}
+      - {by: lysander, text: "Yes."}
+      - {by: silvelyn, text: "How?"}
+      - {by: lysander, text: "I am not going to tell an archer."}
+
+  - id: lysander_silvelyn_close_past
+    kind: event
+    cast: [lysander, silvelyn]
+    if: {fell: [lysander]}
+    lines:
+      - {by: silvelyn, text: "You went down, and I had to shoot past you."}
+      - {by: lysander, text: "Past me."}
+      - {by: silvelyn, text: "Close past you. A finger, maybe."}

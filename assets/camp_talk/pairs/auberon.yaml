@@ -1,0 +1,366 @@
+scenes:
+  # --- gareth + auberon ---
+  - id: gareth_auberon_charter
+    kind: pair
+    cast: [gareth, auberon]
+    lines:
+      - {by: auberon, text: "You served the Harbor Watch. Under what charter?"}
+      - {by: gareth, text: "Brannoc's. He chalked it on a board by the door."}
+      - {by: auberon, text: "Ours was sealed by an Archmage and kept for two hundred years."}
+      - {by: gareth, text: "Ours had fewer words. We kept it too."}
+
+  - id: gareth_auberon_midnight
+    kind: pair
+    cast: [gareth, auberon]
+    if: {night: true}
+    lines:
+      - {by: auberon, text: "I will stand the second watch. On my oath."}
+      - {by: gareth, text: "You do not need an oath to stand a watch."}
+      - {by: auberon, text: "I need none. I give it anyway."}
+      - {by: gareth, text: "Then give it from midnight. I want sleep."}
+
+  - id: gareth_auberon_forty_paces
+    kind: pair
+    cast: [gareth, auberon]
+    if: {was_captive: [auberon]}
+    lines:
+      - {by: gareth, text: "The elves caged you for crossing a field."}
+      - {by: auberon, text: "Sixty paces of field. I measured it from inside."}
+      - {by: gareth, text: "Next time I walk point, and you walk behind me."}
+
+  - id: gareth_auberon_win
+    kind: pair
+    cast: [gareth, auberon]
+    lines:
+      - {by: gareth, text: "You swear by the Light before every fight."}
+      - {by: auberon, text: "And after every one we win."}
+      - {by: gareth, text: "And after the ones we lose?"}
+      - {by: auberon, text: "We have not lost one yet. I will tell you then."}
+
+  - id: gareth_auberon_folds
+    kind: pair
+    cast: [gareth, auberon]
+    lines:
+      - {by: gareth, text: "Your tabard is more patch than cloth."}
+      - {by: auberon, text: "My captain put it on me. I will wear the last patch of it."}
+
+  - id: gareth_auberon_title
+    kind: pair
+    cast: [gareth, auberon]
+    lines:
+      - {by: auberon, text: "Dame Gareth, the fire wants wood."}
+      - {by: gareth, text: "Nobody made me a dame. Get it yourself."}
+      - {by: auberon, text: "You carry a knight's sword, and I give it its title. I will get the wood."}
+
+  - id: gareth_auberon_ditches
+    kind: event
+    cast: [gareth, auberon]
+    if: {region: [highlands]}
+    lines:
+      - {by: auberon, text: "This is the Highland road. I rode it to the Tower gate on the first of every month."}
+      - {by: gareth, text: "Somebody has let the ditches fill and the markers fall."}
+      - {by: auberon, text: "Yes. Write that down, knight. I will want it for the Tower."}
+
+  - id: gareth_auberon_knelt
+    kind: event
+    cast: [gareth, auberon]
+    after: [raising]
+    lines:
+      - {by: gareth, text: "You knelt at the Raising."}
+      - {by: auberon, text: "I would kneel again tomorrow."}
+      - {by: gareth, text: "I stood. Somebody had to watch the door."}
+
+  - id: gareth_auberon_quietly
+    kind: event
+    cast: [gareth, auberon]
+    if: {fell: [gareth]}
+    lines:
+      - {by: auberon, text: "I swore to stand between you and harm. Today I did not."}
+      - {by: gareth, text: "You swore that to the road, not to me."}
+      - {by: auberon, text: "I swore it again this morning. Quietly."}
+
+  - id: gareth_auberon_pray_standing
+    kind: event
+    cast: [gareth, auberon]
+    if: {fell: [auberon]}
+    lines:
+      - {by: gareth, text: "You went down on one knee and stayed there."}
+      - {by: auberon, text: "I was praying."}
+      - {by: gareth, text: "Pray standing up. The bandits did not wait for you to finish."}
+
+  - id: gareth_auberon_reasons
+    kind: oruun
+    cast: [gareth, auberon]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: auberon, text: "The Tower owes no one its reasons."}
+      - {by: gareth, text: "The watch owed me mine. I asked every time."}
+      - {by: auberon, text: "And they told you?"}
+      - {by: gareth, text: "No. I kept asking."}
+
+  # --- lysander + auberon ---
+  - id: lysander_auberon_turnips
+    kind: pair
+    cast: [lysander, auberon]
+    lines:
+      - {by: lysander, text: "The Gatewardens kept the road past my village. You stopped every cart at the bridge."}
+      - {by: auberon, text: "We inspected them, by charter."}
+      - {by: lysander, text: "You took the toll in turnips."}
+      - {by: auberon, text: "By charter."}
+
+  - id: lysander_auberon_line_four
+    kind: pair
+    cast: [lysander, auberon]
+    lines:
+      - {by: lysander, text: "Your charter is misspelled. Line four."}
+      - {by: auberon, text: "The Tower wrote that charter."}
+      - {by: lysander, text: "Then the Tower misspelled it."}
+      - {by: auberon, text: "I will not hear the Tower slandered on its grammar."}
+
+  - id: lysander_auberon_no_record
+    kind: event
+    cast: [lysander, auberon]
+    after: [tower]
+    lines:
+      - {by: auberon, text: "The Tower clerk looked for my name and did not find it."}
+      - {by: lysander, text: "Nor mine. Welcome."}
+      - {by: auberon, text: "My captain rode that road before I was born."}
+      - {by: lysander, text: "And I waited three days. It forgets the long and the short alike."}
+
+  - id: lysander_auberon_forty_oaths
+    kind: pair
+    cast: [lysander, auberon]
+    lines:
+      - {by: lysander, text: "You swear by the Light all day long. Has it ever once answered?"}
+      - {by: auberon, text: "It hears me. That is enough."}
+      - {by: lysander, text: "It has not written back."}
+
+  - id: lysander_auberon_elvish_stone
+    kind: pair
+    cast: [lysander, auberon]
+    if: {was_captive: [auberon]}
+    lines:
+      - {by: auberon, text: "The elves caged me for crossing a field."}
+      - {by: lysander, text: "There is a stone at the edge of that field with their law cut on it, in Elvish."}
+      - {by: auberon, text: "I do not read Elvish."}
+      - {by: lysander, text: "That was their point."}
+
+  - id: lysander_auberon_kneel_quickly
+    kind: event
+    cast: [lysander, auberon]
+    after: [raising]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "Get up. You are kneeling to a girl from the village under your road."}
+      - {by: auberon, text: "I kneel to the Light. You happen to hold it."}
+      - {by: lysander, text: "Then kneel quickly."}
+
+  - id: lysander_auberon_letter_of_it
+    kind: pair
+    cast: [lysander, auberon]
+    if: {form: {lysander: lich}}
+    lines:
+      - {by: auberon, text: "You took the dark path. I swore never to stand with the dead. I sat up all night and found a way to keep that oath and stand by you."}
+      - {by: lysander, text: "That is the kindest thing you have ever said to me."}
+      - {by: auberon, text: "Do not make me find another one."}
+
+  - id: lysander_auberon_red_pine
+    kind: pair
+    cast: [lysander, auberon]
+    lines:
+      - {by: auberon, text: "Your village well had a bucket of red pine."}
+      - {by: lysander, text: "It still has. Nobody has replaced it since your order left."}
+      - {by: auberon, text: "Then we left too soon."}
+
+  - id: lysander_auberon_second_watch
+    kind: pair
+    cast: [lysander, auberon]
+    if: {night: true}
+    lines:
+      - {by: auberon, text: "You read past second watch again. I would have had a squire flogged for it."}
+      - {by: lysander, text: "I am not your squire, and you have no squires."}
+      - {by: auberon, text: "You are tonight. Go to sleep."}
+
+  - id: lysander_auberon_on_the_road
+    kind: event
+    cast: [lysander, auberon]
+    if: {fell: [auberon]}
+    lines:
+      - {by: lysander, text: "You stood in front of me and went down. That was unnecessary."}
+      - {by: auberon, text: "It was my oath."}
+      - {by: lysander, text: "To whom?"}
+      - {by: auberon, text: "To the road. You are on it."}
+
+  # --- celestine + auberon ---
+  - id: celestine_auberon_vows
+    kind: pair
+    cast: [celestine, auberon]
+    lines:
+      - {by: auberon, text: "What vows did your church take?"}
+      - {by: celestine, text: "Two. Mend what can be mended. Bury what cannot."}
+      - {by: auberon, text: "My order took forty-one. I keep every one to the letter."}
+      - {by: celestine, text: "Forty-one. Then I will pray for your memory."}
+
+  - id: celestine_auberon_goblin
+    kind: pair
+    cast: [celestine, auberon]
+    after: [celestine_auberon_vows]
+    lines:
+      - {by: auberon, text: "You closed that goblin's wound after the fight. It had tried to kill us."}
+      - {by: celestine, text: "It had stopped trying. Then it was only bleeding."}
+      - {by: auberon, text: "Where I served, we called that a breach."}
+      - {by: celestine, text: "In my church it is the first vow. It walked away on both legs."}
+
+  - id: celestine_auberon_record
+    kind: event
+    cast: [celestine, auberon]
+    after: [celestine_auberon_goblin, tower]
+    lines:
+      - {by: celestine, text: "The Tower has no record of your order. My church keeps a book. I will write the Gatewardens into it."}
+      - {by: auberon, text: "A church book is not the Tower's register."}
+      - {by: celestine, text: "It is a book somebody reads. Me."}
+      - {by: auberon, text: "Then write it. Every oath. I will say them slowly."}
+
+  - id: celestine_auberon_twelve
+    kind: pair
+    cast: [celestine, auberon]
+    lines:
+      - {by: celestine, text: "You swore by the Light eleven times today."}
+      - {by: auberon, text: "Twelve. You missed the one at the bridge."}
+      - {by: celestine, text: "The Light does not need reminding."}
+      - {by: auberon, text: "My oaths do."}
+
+  - id: celestine_auberon_kneeling
+    kind: pair
+    cast: [celestine, auberon]
+    lines:
+      - {by: celestine, text: "You pray kneeling on bare rock."}
+      - {by: auberon, text: "The charter says kneel. It does not say where."}
+      - {by: celestine, text: "I pray while the soup cooks. Nobody wrote me a charter."}
+      - {by: auberon, text: "That explains the soup."}
+
+  - id: celestine_auberon_wrists
+    kind: pair
+    cast: [celestine, auberon]
+    if: {was_captive: [auberon]}
+    lines:
+      - {by: celestine, text: "The elves left marks on your wrists. Let me see them."}
+      - {by: auberon, text: "I earned those marks crossing a field. I will cross it again on the way back."}
+      - {by: celestine, text: "Then let me close these, and you can earn new ones."}
+
+  - id: celestine_auberon_in_front
+    kind: event
+    cast: [celestine, auberon]
+    if: {fell: [auberon]}
+    lines:
+      - {by: auberon, text: "I swore to stand in front of you. Instead I lay in front of you."}
+      - {by: celestine, text: "It counted. The blow found you and not me. Lie still."}
+
+  - id: celestine_auberon_others_first
+    kind: pair
+    cast: [celestine, auberon]
+    if: {hurt: true}
+    lines:
+      - {by: auberon, text: "Heal the others first. That is my oath."}
+      - {by: celestine, text: "Your oath is foolish and your arm is broken."}
+      - {by: auberon, text: "Both are true. The others first."}
+
+  - id: celestine_auberon_oruun_runs
+    kind: oruun
+    cast: [celestine, auberon]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: auberon, text: "The Tower does not run. I will hear no more of this."}
+      - {by: celestine, text: "Let him talk, Auberon. Talk costs us nothing. Eat."}
+
+  - id: celestine_auberon_oruun_sylwen
+    kind: oruun
+    cast: [celestine, auberon]
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: auberon, text: "He slanders the Tower and Sylwen in one breath."}
+      - {by: celestine, text: "Sylwen would pray for him. So will I."}
+      - {by: auberon, text: "I will not."}
+
+  # --- silvelyn + auberon ---
+  - id: silvelyn_auberon_charter
+    kind: pair
+    cast: [silvelyn, auberon]
+    lines:
+      - {by: silvelyn, text: "You read that charter every night. It has not changed since yesterday."}
+      - {by: auberon, text: "It has not changed in two hundred years. That is what a charter is for."}
+      - {by: silvelyn, text: "Read me the part about pay."}
+      - {by: auberon, text: "There is no part about pay."}
+
+  - id: silvelyn_auberon_poacher
+    kind: pair
+    cast: [silvelyn, auberon]
+    lines:
+      - {by: auberon, text: "You took the deer you were paid to count. By the Light, that is theft from your own master."}
+      - {by: silvelyn, text: "It was also supper. You had seconds of the last one."}
+
+  - id: silvelyn_auberon_cage
+    kind: pair
+    cast: [silvelyn, auberon]
+    if: {was_captive: [auberon]}
+    lines:
+      - {by: silvelyn, text: "How long did the elves keep you in that cage?"}
+      - {by: auberon, text: "Eleven weeks. I kept the count on the bars."}
+      - {by: silvelyn, text: "I would have been out in three. I would also have been shot."}
+
+  - id: silvelyn_auberon_mileposts
+    kind: pair
+    cast: [silvelyn, auberon]
+    if: {scene: [camp_highlands]}
+    lines:
+      - {by: auberon, text: "I know every milepost on this road by sight. Count them with me tomorrow."}
+      - {by: silvelyn, text: "I was paid to count deer. I am not counting posts for free."}
+
+  - id: silvelyn_auberon_oath
+    kind: pair
+    cast: [silvelyn, auberon]
+    lines:
+      - {by: silvelyn, text: "Swear something for me. Swear I get the first bowl tonight."}
+      - {by: auberon, text: "I do not swear in jest. An oath is kept to the letter."}
+      - {by: silvelyn, text: "Then swear it to the letter."}
+
+  - id: silvelyn_auberon_breastplate
+    kind: pair
+    cast: [silvelyn, auberon]
+    if: {night: true}
+    lines:
+      - {by: silvelyn, text: "You polish that breastplate every night. Nobody can see it in the dark."}
+      - {by: auberon, text: "The Light sees it."}
+      - {by: silvelyn, text: "Then the Light can polish it. Come and eat."}
+
+  - id: silvelyn_auberon_no_record
+    kind: event
+    cast: [silvelyn, auberon]
+    after: [tower]
+    lines:
+      - {by: silvelyn, text: "The Tower had no record of your order. I am sorry. That was a long walk."}
+      - {by: auberon, text: "I asked twice. When the Archmage sits, I will ask a third time."}
+
+  - id: silvelyn_auberon_guided
+    kind: event
+    cast: [silvelyn, auberon]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: auberon, text: "A clean kill. The Light guided your arrow."}
+      - {by: silvelyn, text: "The Light bent my first arrow. I guided the next one."}
+
+  - id: silvelyn_auberon_fell
+    kind: event
+    cast: [silvelyn, auberon]
+    if: {fell: [auberon]}
+    lines:
+      - {by: silvelyn, text: "When you fell, the whole hillside heard your plate hit the ground."}
+      - {by: auberon, text: "I fell facing the enemy. Nobody can ask more than that."}
+
+  - id: silvelyn_auberon_oruun_road
+    kind: oruun
+    cast: [silvelyn, auberon]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: auberon, text: "The Tower owes him no answer. Nor us."}
+      - {by: silvelyn, text: "It owes me a new bowstring at least. I wrote it down."}

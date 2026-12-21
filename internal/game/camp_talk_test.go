@@ -1,6 +1,7 @@
 package game
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,15 +16,32 @@ import (
 )
 
 // campTalkRules is the fixed catalog the rule tests read; the shipped talk in
-// assets/camp_talk.yaml grows and is checked by loading and coverage alone.
+// assets/camp_talk/ grows and is checked through the production loader.
 const campTalkRules = "internal/game/testdata/camp_talk_rules.yaml"
+
+// The compact fixture lets rule tests change individual scenes without
+// copying the shipped tree. Use the same decoder and catalog validation.
+func loadCampTalkRules(g *MMGame, path string) error {
+	var rules struct {
+		Header campTalkHeader  `yaml:",inline"`
+		Scenes []campTalkScene `yaml:"scenes"`
+	}
+	if err := readCampTalkFile(path, &rules); err != nil {
+		return err
+	}
+	for i := range rules.Scenes {
+		rules.Scenes[i].source, rules.Scenes[i].index = path, i
+	}
+	cat := campTalkCatalog{campTalkHeader: rules.Header, Scenes: rules.Scenes}
+	return cat.install(path, g.config, g.questManager, world.GlobalWorldManager)
+}
 
 // campTalkGame is a booted game with the story, the captain and the rule
 // tests' camp talk, the starting four in the party.
 func campTalkGame(t *testing.T) *MMGame {
 	t.Helper()
 	g := watcherGame(t)
-	if err := LoadCampTalk(campTalkRules, g.config, g.questManager, world.GlobalWorldManager); err != nil {
+	if err := loadCampTalkRules(g, campTalkRules); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { globalCampTalk = nil })
@@ -186,7 +204,7 @@ func TestCampTalkGateScenesComeInNoFixedOrder(t *testing.T) {
 	if err := os.WriteFile(path, append(fixture, extra...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := LoadCampTalk(path, g.config, g.questManager, world.GlobalWorldManager); err != nil {
+	if err := loadCampTalkRules(g, path); err != nil {
 		t.Fatal(err)
 	}
 	open()
@@ -298,7 +316,7 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
 	if err := os.WriteFile(path, []byte(chained), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := LoadCampTalk(path, g.config, g.questManager, world.GlobalWorldManager); err != nil {
+	if err := loadCampTalkRules(g, path); err != nil {
 		t.Fatal(err)
 	}
 	g.resetCampTalk()
@@ -313,7 +331,7 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
 		}
 	}
 	g.clearStoryState()
-	if err := LoadCampTalk(campTalkRules, g.config, g.questManager, world.GlobalWorldManager); err != nil {
+	if err := loadCampTalkRules(g, campTalkRules); err != nil {
 		t.Fatal(err)
 	}
 
@@ -540,10 +558,121 @@ func TestCampTalkRejectsBadScenes(t *testing.T) {
 		if err := os.WriteFile(path, []byte(strings.Replace(string(shipped), tt.good, tt.bad, 1)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := LoadCampTalk(path, g.config, g.questManager, world.GlobalWorldManager)
+		err := loadCampTalkRules(g, path)
 		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tt.key) {
 			t.Errorf("%q: error %v, want the file and %s", tt.bad, err, tt.key)
 		}
+	}
+}
+
+// Cross-file references must resolve even when the target is loaded last.
+// A broken reload must not publish a partial catalog and lose seen IDs.
+func TestCampTalkSplitCatalog(t *testing.T) {
+	g := campTalkGame(t)
+	cfg := *g.config
+	cfg.Characters.StartingParty = cfg.Characters.StartingParty[:1]
+	cfg.Characters.Captives = cfg.Characters.Captives[:1]
+	cfg.Characters.TavernRecruits = nil
+	dir := t.TempDir()
+	write := func(file, body string) {
+		t.Helper()
+		path := filepath.Join(dir, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("catalog.yaml", "traits: [wary]\nmax_text_chars: 100\nvoices: {gareth: {traits: [wary]}, auberon: {traits: [wary]}}\n")
+	write("shared.yaml", "scenes: [{id: any_one, kind: solo, roles: {a: {}}, lines: [{by: a, text: Rest.}]}]\n")
+	write("heroes/gareth.yaml", "scenes: [{id: later, kind: solo, cast: [gareth], after: [first], lines: [{by: gareth, text: Later.}]}]\n")
+	write("heroes/auberon.yaml", "scenes: [{id: early, kind: solo, cast: [auberon], until: [first], lines: [{by: auberon, text: Early.}]}]\n")
+	load := func() error { return LoadCampTalk(dir, &cfg, g.questManager, world.GlobalWorldManager) }
+	const file = "pairs/auberon.yaml"
+	const pair = "scenes: [{id: first, kind: pair, cast: [auberon, gareth], lines: [{by: auberon, text: First.}, {by: gareth, text: Right.}]}]\n"
+	write(file, pair)
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	cat := globalCampTalk
+	if len(cat.Scenes) != 4 || g.campTalkOpen(cat.scene("later")) || !g.campTalkOpen(cat.scene("early")) {
+		t.Fatal("unexpected initial scene availability")
+	}
+	g.restoreCampTalk(&GameSave{CampTalk: &CampTalkState{
+		Seen: []CampTalkSeen{{ID: "first", Rest: 1}}, Rests: 1 + cfg.CampTalk.ChainGapRests,
+	}})
+	if g.campTalkOpen(cat.scene("first")) || !g.campTalkOpen(cat.scene("later")) || g.campTalkOpen(cat.scene("early")) {
+		t.Fatal("saved pair did not gate the two personal scenes")
+	}
+	for _, tt := range []struct{ from, to, want string }{
+		{"id: first", "id: early", filepath.FromSlash(file) + ": scenes[0].id"},
+		{"id: first", "id: renamed", "scenes.later.after"},
+		{"kind: pair", "kind: pair, after: [later]", "loops back"},
+		{"kind: pair", "kind: pair, typo: true", "typo"},
+		{"cast: [auberon, gareth]", "cast: [gareth]", "belongs in"},
+		{pair, "scenes: []", "empty scenes"},
+	} {
+		write(file, strings.Replace(pair, tt.from, tt.to, 1))
+		if err := load(); err == nil || !strings.Contains(err.Error(), tt.want) || globalCampTalk != cat {
+			t.Errorf("expected %q and the previous catalog, got %v", tt.want, err)
+		}
+	}
+	// A dot name would be skipped as metadata, so it names no hero file.
+	party := cfg.Characters.StartingParty
+	cfg.Characters.StartingParty = slices.Clone(party)
+	cfg.Characters.StartingParty[0].Name = ".Gareth"
+	write(file, pair)
+	if err := load(); err == nil || !strings.Contains(err.Error(), `invalid hero filename ".gareth"`) || globalCampTalk != cat {
+		t.Errorf("dot hero name: %v", err)
+	}
+	cfg.Characters.StartingParty = party
+	// A YAML file nobody reads fails the load; OS metadata does not.
+	write("heroes/._gareth.yaml", "\x00\x05")
+	stray := filepath.Join("pairs", "gareth.yaml")
+	write(stray, pair)
+	if err := load(); err == nil || !strings.Contains(err.Error(), stray) || globalCampTalk != cat {
+		t.Errorf("stray scene file: %v", err)
+	}
+	// A linked root is still walked; a linked folder inside is refused, since
+	// the walk would not enter it but the reads would.
+	linked := filepath.Join(t.TempDir(), "talk")
+	if err := os.Symlink(dir, linked); err != nil {
+		t.Logf("link rows skipped: %v", err)
+	} else {
+		if err := LoadCampTalk(linked, &cfg, g.questManager, world.GlobalWorldManager); err == nil ||
+			!strings.Contains(err.Error(), filepath.Join(linked, stray)) || globalCampTalk != cat {
+			t.Errorf("stray behind a linked root: %v", err)
+		}
+		pairs, moved := filepath.Join(dir, "pairs"), filepath.Join(t.TempDir(), "pairs")
+		if err := os.Rename(pairs, moved); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(moved, pairs); err != nil {
+			t.Fatal(err)
+		}
+		if err := load(); err == nil || !strings.Contains(err.Error(), pairs+": links") || globalCampTalk != cat {
+			t.Errorf("linked pairs folder: %v", err)
+		}
+		if err := os.Remove(pairs); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(moved, pairs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, stray)); err != nil {
+		t.Fatal(err)
+	}
+	if err := load(); err != nil {
+		t.Fatalf("metadata file was read: %v", err)
+	}
+	cat = globalCampTalk
+	if err := os.Remove(filepath.Join(dir, file)); err != nil {
+		t.Fatal(err)
+	}
+	if err := load(); !errors.Is(err, os.ErrNotExist) || globalCampTalk != cat {
+		t.Errorf("missing pair file: %v", err)
 	}
 }
 
@@ -552,7 +681,7 @@ func TestCampTalkRejectsBadScenes(t *testing.T) {
 // that pair, reactions included.
 func TestCampTalkCoverage(t *testing.T) {
 	g := campTalkGame(t)
-	if err := LoadCampTalk("assets/camp_talk.yaml", g.config, g.questManager, world.GlobalWorldManager); err != nil {
+	if err := LoadCampTalk(CampTalkDir, g.config, g.questManager, world.GlobalWorldManager); err != nil {
 		t.Fatal(err)
 	}
 	cat := globalCampTalk
@@ -627,7 +756,7 @@ func TestCampTalkThreadKeepsItsMoment(t *testing.T) {
 	if err := os.WriteFile(path, append(fixture, extra...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := LoadCampTalk(path, g.config, g.questManager, world.GlobalWorldManager); err != nil {
+	if err := loadCampTalkRules(g, path); err != nil {
 		t.Fatal(err)
 	}
 	g.noteStoryKill(killFor(t, g, "elder_dragon_red"))

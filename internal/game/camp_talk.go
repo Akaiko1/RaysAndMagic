@@ -2,8 +2,10 @@ package game
 
 import (
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -19,7 +21,7 @@ import (
 	"ugataima/internal/world"
 )
 
-// Camp talk: the heroes speak at rest (assets/camp_talk.yaml,
+// Camp talk: the heroes speak at rest (assets/camp_talk/,
 // docs/camp-talk-plan.md). A rest carries at most one scene of 1-4 lines,
 // after the captain's words: a reaction to what he said, else a scene about a
 // kill, a fall, a level or a promotion since the last rest, else an event
@@ -56,7 +58,7 @@ const campTalkNoForm = "none"
 
 func campTalkForms() []string { return append(character.PromotionKeys(), campTalkNoForm) }
 
-type campTalkCatalog struct {
+type campTalkHeader struct {
 	// Traits is the closed set roles and voices pick from.
 	Traits []string `yaml:"traits"`
 	// Coverage is what the shipped talk must reach per hero and pair
@@ -66,7 +68,11 @@ type campTalkCatalog struct {
 	// camp strip at its narrowest.
 	MaxTextChars int                      `yaml:"max_text_chars"`
 	Voices       map[string]campTalkVoice `yaml:"voices"`
-	Scenes       []campTalkScene          `yaml:"scenes"`
+}
+
+type campTalkCatalog struct {
+	campTalkHeader
+	Scenes []campTalkScene
 
 	pronouns    map[string]string // roster key -> its set of pronounSets
 	pronounSets map[string]config.PronounForms
@@ -103,6 +109,8 @@ type campTalkScene struct {
 	Until []string       `yaml:"until,omitempty"`
 	Lines []campTalkLine `yaml:"lines"`
 
+	source  string   // file for validation errors
+	index   int      // position in that file's scenes list
 	roles   []string // role names in a fixed order
 	chained bool     // a chain links it to another scene: a hero's or a pair's story
 }
@@ -151,31 +159,162 @@ func campHeroKey(c *character.MMCharacter) string {
 	return character.HeroNameKey(c.Name)
 }
 
-// LoadCampTalk loads assets/camp_talk.yaml; the story events and the captain
-// load first, since scenes gate on them.
-func LoadCampTalk(path string, cfg *config.Config, qm *quests.QuestManager, wm *world.WorldManager) error {
+const (
+	CampTalkDir        = "assets/camp_talk"
+	campTalkIndexFile  = "catalog.yaml"
+	campTalkSharedFile = "shared.yaml"
+)
+
+func readCampTalkFile(path string, dst any) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("camp talk: %w", err)
 	}
-	var cat campTalkCatalog
-	if err := strictyaml.Decode(data, &cat); err != nil {
+	if err := strictyaml.Decode(data, dst); err != nil {
 		return fmt.Errorf("camp talk: %s: %w", path, err)
 	}
+	return nil
+}
+
+// LoadCampTalk assembles the whole catalog before resolving any scene IDs.
+// Story events and the captain load first, since scenes gate on them.
+func LoadCampTalk(dir string, cfg *config.Config, qm *quests.QuestManager, wm *world.WorldManager) error {
+	path := filepath.Join(dir, campTalkIndexFile)
+	var cat campTalkCatalog
+	if err := readCampTalkFile(path, &cat.campTalkHeader); err != nil {
+		return err
+	}
+	if err := cat.loadScenes(dir, campTalkRoster(cfg)); err != nil {
+		return err
+	}
+	return cat.install(path, cfg, qm, wm)
+}
+
+func campTalkRoster(cfg *config.Config) []config.RosterEntry {
+	active, captives, recruits := character.StartingRoster(cfg)
+	return slices.Concat(active, captives, recruits)
+}
+
+func (cat *campTalkCatalog) install(path string, cfg *config.Config, qm *quests.QuestManager, wm *world.WorldManager) error {
 	if err := cat.validate(path, cfg, qm, wm); err != nil {
 		return err
 	}
-	globalCampTalk = &cat
+	globalCampTalk = cat
 	return nil
+}
+
+// A pair belongs to the later roster entry, regardless of speaking order.
+// Appending a recruit never moves existing scenes or adds a second file list.
+func (cat *campTalkCatalog) loadScenes(dir string, roster []config.RosterEntry) error {
+	files := []string{campTalkSharedFile}
+	owners := make(map[string]campTalkOwner, len(roster))
+	for i, hero := range roster {
+		key := character.HeroNameKey(hero.Name)
+		// A dot name would be skipped as metadata (rejectUnreadCampTalkFiles).
+		if !filepath.IsLocal(key) || filepath.Base(key) != key || strings.HasPrefix(key, ".") {
+			return fmt.Errorf("camp talk: invalid hero filename %q", key)
+		}
+		owner := campTalkOwner{rank: i, hero: filepath.Join("heroes", key+".yaml")}
+		files = append(files, owner.hero)
+		if i > 0 {
+			owner.pairs = filepath.Join("pairs", key+".yaml")
+			files = append(files, owner.pairs)
+		}
+		owners[key] = owner
+	}
+	if err := rejectUnreadCampTalkFiles(dir, append(files, campTalkIndexFile)); err != nil {
+		return err
+	}
+	for _, file := range files {
+		path := filepath.Join(dir, file)
+		var part struct {
+			Scenes []campTalkScene `yaml:"scenes"`
+		}
+		if err := readCampTalkFile(path, &part); err != nil {
+			return err
+		}
+		if len(part.Scenes) == 0 {
+			return fmt.Errorf("camp talk: %s: missing or empty scenes", path)
+		}
+		for i := range part.Scenes {
+			s := &part.Scenes[i]
+			s.source, s.index = path, i
+			if want := s.file(owners); want != "" && file != want {
+				return fmt.Errorf("camp talk: %s: scenes.%s belongs in %s", path, s.ID, want)
+			}
+		}
+		cat.Scenes = append(cat.Scenes, part.Scenes...)
+	}
+	return nil
+}
+
+// Every YAML file in the folder is one the roster reads. A misspelled hero or
+// a pair filed under the first roster entry would otherwise ship unread. Dot
+// files are editor and OS metadata, never content. Links inside the folder are
+// refused: the walk would not enter a linked folder, but the reads would.
+func rejectUnreadCampTalkFiles(dir string, read []string) error {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("camp talk: %w", err)
+	}
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("camp talk: %w", err)
+		}
+		if path == root {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return fmt.Errorf("camp talk: %w", err)
+		}
+		if strings.HasPrefix(entry.Name(), ".") {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("camp talk: %s: links are not read here; use a real file or folder", filepath.Join(dir, rel))
+		}
+		if ext := filepath.Ext(path); entry.IsDir() || ext != ".yaml" && ext != ".yml" {
+			return nil
+		}
+		if !slices.Contains(read, rel) {
+			return fmt.Errorf("camp talk: %s: no roster hero reads this file", filepath.Join(dir, rel))
+		}
+		return nil
+	})
+}
+
+type campTalkOwner struct {
+	rank        int
+	hero, pairs string
+}
+
+func (s *campTalkScene) file(owners map[string]campTalkOwner) string {
+	if len(s.Roles) == 0 {
+		switch len(s.Cast) {
+		case 1:
+			return owners[s.Cast[0]].hero
+		case 2:
+			a, b := owners[s.Cast[0]], owners[s.Cast[1]]
+			if a.rank > b.rank {
+				return a.pairs
+			}
+			return b.pairs
+		}
+	}
+	return campTalkSharedFile
 }
 
 var campTalkPlaceholder = regexp.MustCompile(`\{([^{}.]*)\.([^{}]*)\}`)
 
 var campTalkRoleName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests.QuestManager, wm *world.WorldManager) error {
+func (cat *campTalkCatalog) validate(source string, cfg *config.Config, qm *quests.QuestManager, wm *world.WorldManager) error {
 	bad := func(key, format string, args ...any) error {
-		return fmt.Errorf("camp talk: %s: %s: %s", path, key, fmt.Sprintf(format, args...))
+		return fmt.Errorf("camp talk: %s: %s: %s", source, key, fmt.Sprintf(format, args...))
 	}
 	traits := map[string]bool{}
 	for i, trait := range cat.Traits {
@@ -191,12 +330,11 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 		return bad("max_text_chars", "must be at least 1, got %d", cat.MaxTextChars)
 	}
 
-	active, captives, recruits := character.StartingRoster(cfg)
 	cat.pronouns, cat.classes = map[string]string{}, map[string]string{}
 	cat.pronounSets = cfg.Characters.PronounSets
 	longest := 0
 	// Every roster hero has a name of its own (character.ValidateRoster).
-	for _, e := range slices.Concat(active, captives, recruits) {
+	for _, e := range campTalkRoster(cfg) {
 		key := character.HeroNameKey(e.Name)
 		if _, ok := cat.pronounSets[e.Pronouns]; !ok {
 			return bad("voices", "roster hero %q names no set of config.yaml characters.pronoun_sets", e.Name)
@@ -225,9 +363,10 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 	}
 
 	cat.sceneIDs = map[string]bool{}
-	for i, s := range cat.Scenes {
+	for _, s := range cat.Scenes {
+		source = s.source
 		if !campTalkRoleName.MatchString(s.ID) || cat.sceneIDs[s.ID] {
-			return bad(fmt.Sprintf("scenes[%d].id", i), "%q is not a lowercase id or repeats", s.ID)
+			return bad(fmt.Sprintf("scenes[%d].id", s.index), "%q is not a lowercase id or repeats", s.ID)
 		}
 		// after/until resolve an id against the three catalogs: it must mean one thing.
 		if storyEvent(s.ID) != nil || watcherLine(s.ID) != nil {
@@ -257,6 +396,7 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 	cat.killed = map[string]bool{}
 	for i := range cat.Scenes {
 		s := &cat.Scenes[i]
+		source = s.source
 		at := "scenes." + s.ID
 		s.roles = make([]string, 0, len(s.Roles))
 		for name := range s.Roles {
@@ -439,6 +579,7 @@ func (cat *campTalkCatalog) validate(path string, cfg *config.Config, qm *quests
 	}
 	for _, s := range cat.Scenes {
 		if !visit(s.ID) {
+			source = s.source
 			return bad("scenes."+s.ID+".after", "the chain loops back to this scene")
 		}
 	}

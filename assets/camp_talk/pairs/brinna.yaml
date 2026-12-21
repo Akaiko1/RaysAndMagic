@@ -1,0 +1,884 @@
+scenes:
+  # --- gareth + brinna ---
+  - id: gareth_brinna_bowls
+    kind: pair
+    cast: [gareth, brinna]
+    lines:
+      - {by: brinna, text: "Four bowls. Somebody eats yours if you are not back before it cools."}
+      - {by: gareth, text: "I was walking the edge of camp."}
+      - {by: brinna, text: "The edge of camp does not get cold. Sit."}
+
+  - id: gareth_brinna_barefoot
+    kind: pair
+    cast: [gareth, brinna]
+    lines:
+      - {by: brinna, text: "Grandmother says never sleep in your boots."}
+      - {by: gareth, text: "Then your grandmother never had to run at night."}
+      - {by: brinna, text: "She did, barefoot. She was faster than you."}
+
+  - id: gareth_brinna_footwork
+    kind: pair
+    cast: [gareth, brinna]
+    lines:
+      - {by: gareth, text: "You thank that coin for every arrow that misses you."}
+      - {by: brinna, text: "Who else should I thank?"}
+      - {by: gareth, text: "Your eyes. You watch the bows."}
+      - {by: brinna, text: "I watch the bows and I thank the coin. Both, to be safe."}
+
+  - id: gareth_brinna_pack
+    kind: pair
+    cast: [gareth, brinna]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "I cannot see over the grass on watch."}
+      - {by: gareth, text: "Stand on the pack."}
+      - {by: brinna, text: "The pack has the bread in it."}
+      - {by: gareth, text: "Then stand carefully."}
+
+  - id: gareth_brinna_doorstop
+    kind: pair
+    cast: [gareth, brinna]
+    lines:
+      - {by: gareth, text: "Your bread is better than watch bread."}
+      - {by: brinna, text: "Watch bread is a doorstop. I bought a loaf on the Seabright pier once."}
+      - {by: gareth, text: "You are right. We used it for one."}
+
+  - id: gareth_brinna_face_fire
+    kind: pair
+    cast: [gareth, brinna]
+    lines:
+      - {by: brinna, text: "Keep your face to the fire. Your back to it is bad luck."}
+      - {by: gareth, text: "On watch I face away from it. Firelight blinds you."}
+      - {by: brinna, text: "Then I will face it for both of us. One of us has to."}
+
+  - id: gareth_brinna_suppers
+    kind: pair
+    cast: [gareth, brinna]
+    lines:
+      - {by: brinna, text: "You count the doors every night."}
+      - {by: gareth, text: "And you count the suppers."}
+      - {by: brinna, text: "Mine is the bigger number, and nobody has to be frightened to keep it."}
+
+  - id: gareth_brinna_pot
+    kind: event
+    cast: [gareth, brinna]
+    if: {fell: [gareth]}
+    lines:
+      - {by: brinna, text: "When you fell, I ran across the whole fight to you."}
+      - {by: gareth, text: "I got up."}
+      - {by: brinna, text: "Before I got there. Do not do that to me again."}
+
+  - id: gareth_brinna_other_pocket
+    kind: event
+    cast: [gareth, brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: gareth, text: "One got through. The coin missed one."}
+      - {by: brinna, text: "The coin was in my other pocket. My own fault."}
+      - {by: gareth, text: "Then sew that pocket shut."}
+
+  - id: gareth_brinna_quietly
+    kind: oruun
+    cast: [gareth, brinna]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: brinna, text: "He says rest. For once he and I agree."}
+      - {by: gareth, text: "Do not agree with him out loud. It encourages him."}
+      - {by: brinna, text: "Then I will agree with him quietly, and you will eat."}
+
+  # --- lysander + brinna ---
+  - id: lysander_brinna_eat_off
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "Never trust a book you cannot eat off."}
+      - {by: lysander, text: "That is not a saying."}
+      - {by: brinna, text: "It is now. I say it every supper."}
+
+  - id: lysander_brinna_coin_letters
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: lysander, text: "Let me see the coin. The letters on it."}
+      - {by: brinna, text: "You cannot read them either."}
+      - {by: lysander, text: "Not yet."}
+      - {by: brinna, text: "That is what Grandmother said, for sixty years."}
+
+  - id: lysander_brinna_banquet
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "You missed supper for a book."}
+      - {by: lysander, text: "I was reading about a supper. A banquet, in fact."}
+      - {by: brinna, text: "Here is a real one. It has more salt."}
+
+  - id: lysander_brinna_whistle
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "Do not read aloud over the pot. It turns the milk."}
+      - {by: lysander, text: "I was reading under my breath."}
+      - {by: brinna, text: "The milk will not know the difference."}
+
+  - id: lysander_brinna_just_warm
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "Can you warm the pot with your hand?"}
+      - {by: lysander, text: "I can boil it, burn it or crack it."}
+      - {by: brinna, text: "Warm. Just warm."}
+      - {by: lysander, text: "That is the hardest one."}
+
+  - id: lysander_brinna_cold_ones
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "I have cooked for you every night this month."}
+      - {by: lysander, text: "Except the night at the bridge."}
+      - {by: brinna, text: "That was cold bread. Cold ones count half."}
+
+  - id: lysander_brinna_dropped_stew
+    kind: event
+    cast: [lysander, brinna]
+    if: {fell: [lysander]}
+    lines:
+      - {by: brinna, text: "You were not breathing. I shouted your name until my voice went."}
+      - {by: lysander, text: "That was a waste of breath."}
+      - {by: brinna, text: "There. Now I know you are well."}
+
+  - id: lysander_brinna_shut_door
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "Sit by a shut door long enough and somebody comes out."}
+      - {by: lysander, text: "Nobody came out."}
+      - {by: brinna, text: "Then it was a bad door. Find a better one."}
+
+  - id: lysander_brinna_over_the_ridge
+    kind: pair
+    cast: [lysander, brinna]
+    lines:
+      - {by: brinna, text: "Lift me up. I want to see over the ridge."}
+      - {by: lysander, text: "There is no spell for that."}
+      - {by: brinna, text: "There are arms for it."}
+
+  - id: lysander_brinna_blue_toes
+    kind: pair
+    cast: [lysander, brinna]
+    if: {scene: [camp_highlands]}
+    lines:
+      - {by: brinna, text: "Your highlands are cold. My toes are blue."}
+      - {by: lysander, text: "That is the fourth time today."}
+      - {by: brinna, text: "They are still blue."}
+
+  # --- celestine + brinna ---
+  - id: celestine_brinna_salt
+    kind: pair
+    cast: [celestine, brinna]
+    lines:
+      - {by: celestine, text: "You threw salt over your shoulder again."}
+      - {by: brinna, text: "It keeps bad luck behind me."}
+      - {by: celestine, text: "The Light keeps it behind you."}
+      - {by: brinna, text: "Then the salt is for when the Light is busy."}
+
+  - id: celestine_brinna_coin
+    kind: pair
+    cast: [celestine, brinna]
+    lines:
+      - {by: celestine, text: "May I bless your coin?"}
+      - {by: brinna, text: "Gently. It is already working."}
+      - {by: celestine, text: "Whose face is that on it?"}
+      - {by: brinna, text: "No king anybody has heard of. I do not ask it questions. It might stop working."}
+
+  - id: celestine_brinna_spoons
+    kind: pair
+    cast: [celestine, brinna]
+    lines:
+      - {by: brinna, text: "I keep count of every meal this party eats."}
+      - {by: celestine, text: "And I keep count of the party. Between us nothing goes missing."}
+      - {by: brinna, text: "The spoons do."}
+
+  - id: celestine_brinna_midsummer
+    kind: pair
+    cast: [celestine, brinna]
+    lines:
+      - {by: brinna, text: "Our hamlet walked to your church every midsummer. I remember the bread."}
+      - {by: celestine, text: "I baked it. Badly."}
+      - {by: brinna, text: "It was terrible. We ate all of it."}
+
+  - id: celestine_brinna_counting_dark
+    kind: pair
+    cast: [celestine, brinna]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Grandmother said never count people after dark. It tells the dark how many there are."}
+      - {by: celestine, text: "I count you every night."}
+      - {by: brinna, text: "I know. I hold my coin while you do it."}
+
+  - id: celestine_brinna_share
+    kind: pair
+    cast: [celestine, brinna]
+    lines:
+      - {by: celestine, text: "Nothing touched you today. Again."}
+      - {by: brinna, text: "The coin."}
+      - {by: celestine, text: "I prayed for you as well."}
+      - {by: brinna, text: "Then you and the coin can share the credit. Do not tell it I said so."}
+
+  - id: celestine_brinna_nettles
+    kind: pair
+    cast: [celestine, brinna]
+    lines:
+      - {by: celestine, text: "Our church cook made barley soup with nettles. I picked them bare-handed, my first year."}
+      - {by: brinna, text: "Everybody does, the first year. Did nobody show you the sleeve?"}
+      - {by: celestine, text: "The cook said a priest should know what the poor know."}
+      - {by: brinna, text: "The poor know to pull a sleeve over the hand. Your cook left that part out."}
+
+  - id: celestine_brinna_soup_cure
+    kind: event
+    cast: [celestine, brinna]
+    if: {fell: [celestine]}
+    lines:
+      - {by: brinna, text: "You went down, and I could not heal you. I gave you soup after. Soup is what I have."}
+      - {by: celestine, text: "It was good soup. It worked."}
+      - {by: brinna, text: "Soup cures most things. Not arrows, though. I am working on arrows."}
+
+  - id: celestine_brinna_oruun_voice
+    kind: oruun
+    cast: [celestine, brinna]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: brinna, text: "A voice that tells you to sleep wants something. I do not trust it."}
+      - {by: celestine, text: "Then we pray and keep watch both. You and I agree on this one."}
+
+  - id: celestine_brinna_oruun_plenty
+    kind: oruun
+    cast: [celestine, brinna]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: celestine, text: "He wants us alive. So do we. That is all we share with him."}
+      - {by: brinna, text: "Then eat. Dead people do not eat, and I made plenty."}
+
+  # --- silvelyn + brinna ---
+  - id: silvelyn_brinna_match_stump
+    kind: pair
+    cast: [silvelyn, brinna]
+    lines:
+      - {by: silvelyn, text: "Pine stump across the clearing, three arrows each. Loser scrubs the pot."}
+      - {by: brinna, text: "Never bet against a halfling who has just eaten. I have just eaten."}
+      - {by: silvelyn, text: "I will chance it."}
+
+  - id: silvelyn_brinna_match_root
+    kind: pair
+    cast: [silvelyn, brinna]
+    after: [silvelyn_brinna_match_stump]
+    lines:
+      - {by: brinna, text: "Three in the knot. The pot is waiting for you, Silvelyn."}
+      - {by: silvelyn, text: "You stood on a root. That is an extra inch."}
+      - {by: brinna, text: "Then next time I stand in a hole, and I still win."}
+
+  - id: silvelyn_brinna_match_cap
+    kind: pair
+    cast: [silvelyn, brinna]
+    after: [silvelyn_brinna_match_root]
+    lines:
+      - {by: silvelyn, text: "My cap, thrown high, fifty paces. You hit it twice. I hit the tree behind it."}
+      - {by: brinna, text: "The coin was in my pocket."}
+      - {by: silvelyn, text: "That is cheating."}
+      - {by: brinna, text: "That is luck. Luck is allowed."}
+
+  - id: silvelyn_brinna_pies
+    kind: pair
+    cast: [silvelyn, brinna]
+    lines:
+      - {by: brinna, text: "Grandmother bought cheap venison from somebody on the east edge of the forest. Never asked where it came from."}
+      - {by: silvelyn, text: "Did she pay in pies?"}
+      - {by: brinna, text: "She did."}
+      - {by: silvelyn, text: "Those were good pies."}
+
+  - id: silvelyn_brinna_borrowed_charm
+    kind: pair
+    cast: [silvelyn, brinna]
+    lines:
+      - {by: brinna, text: "Nobody can read the letters on my coin, and the face is no king. Arrows miss me while I carry it."}
+      - {by: silvelyn, text: "Lend it to me for one fight."}
+      - {by: brinna, text: "A borrowed charm is a broken charm. Ask me for anything else."}
+
+  - id: silvelyn_brinna_walked_past
+    kind: pair
+    cast: [silvelyn, brinna]
+    lines:
+      - {by: silvelyn, text: "What is in the stew?"}
+      - {by: brinna, text: "Whatever you shot, and three things you walked past."}
+
+  - id: silvelyn_brinna_meal_count
+    kind: pair
+    cast: [silvelyn, brinna]
+    if: {rests_min: 25}
+    lines:
+      - {by: brinna, text: "Every notch on this pot handle is a meal I cooked on this road."}
+      - {by: silvelyn, text: "And I shot the meat for half of them."}
+      - {by: brinna, text: "A third. I count."}
+
+  - id: silvelyn_brinna_dropped_arrows
+    kind: event
+    cast: [silvelyn, brinna]
+    if: {fell: [silvelyn]}
+    lines:
+      - {by: brinna, text: "When you fell I dropped three arrows trying to nock one. Do not do that again."}
+      - {by: silvelyn, text: "I will try to get hit less."}
+      - {by: brinna, text: "Try harder. And eat this first."}
+
+  - id: silvelyn_brinna_home_woods
+    kind: event
+    cast: [silvelyn, brinna]
+    if: {region: [forest]}
+    lines:
+      - {by: brinna, text: "Home woods. My hamlet is off the north road, half a day from here."}
+      - {by: silvelyn, text: "The lodge is half a day east. We are not going to either."}
+      - {by: brinna, text: "Then I send the hamlet a letter, and you send the lodge an apology."}
+
+  - id: silvelyn_brinna_anywhere
+    kind: event
+    cast: [silvelyn, brinna]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: brinna, text: "Four arrows in that dragon, and you made a face at every one."}
+      - {by: silvelyn, text: "I was aiming for the eye. You were aiming anywhere."}
+      - {by: brinna, text: "And I hit anywhere four times."}
+
+  - id: silvelyn_brinna_oruun_salt
+    kind: oruun
+    cast: [silvelyn, brinna]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: brinna, text: "A light at sea, watching our fire. At home we would put the fire out and sleep cold."}
+      - {by: silvelyn, text: "Your hamlet can sleep cold. I am keeping supper."}
+
+  # --- auberon + brinna ---
+  - id: auberon_brinna_coin
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: auberon, text: "That coin is a charm. The Light needs no charms."}
+      - {by: brinna, text: "The coin keeps the arrows off me. The Light can have everything else."}
+      - {by: auberon, text: "That is not doctrine."}
+      - {by: brinna, text: "No. But the arrows still miss."}
+
+  - id: auberon_brinna_stew
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: brinna, text: "Bread and water again? I made stew."}
+      - {by: auberon, text: "Article twelve forbids it at night."}
+      - {by: brinna, text: "Then it is breakfast stew. You can have it cold at dawn."}
+      - {by: auberon, text: "I will. Thank you."}
+
+  - id: auberon_brinna_witnesses
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: brinna, text: "A man who swears by everything means none of it."}
+      - {by: auberon, text: "I swear by the Light only."}
+      - {by: brinna, text: "And your charter, and your captain, and your sword."}
+      - {by: auberon, text: "Those are witnesses."}
+
+  - id: auberon_brinna_salute
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: brinna, text: "Hold your bowl level, Auberon. You keep saluting with it."}
+      - {by: auberon, text: "Habit. For nine years I saluted the Tower before every meal."}
+      - {by: brinna, text: "The Tower is not eating. You are."}
+
+  - id: auberon_brinna_milestones
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: brinna, text: "Grandmother says never sit on a milestone after dark."}
+      - {by: auberon, text: "Milestones are there so carts can find the road at night. I sat on one every night of my watch."}
+      - {by: brinna, text: "And look at you now. No horse, and bread for supper."}
+
+  - id: auberon_brinna_knees
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: auberon, text: "Stand behind me in the next fight."}
+      - {by: brinna, text: "I can shoot past your knees."}
+      - {by: auberon, text: "Then stand behind my knees."}
+
+  - id: auberon_brinna_broom
+    kind: pair
+    cast: [auberon, brinna]
+    lines:
+      - {by: brinna, text: "Our hamlet had no knights. Just Grandmother and a broom."}
+      - {by: auberon, text: "A broom is a fair weapon in the right hands."}
+      - {by: brinna, text: "She broke it on a goblin. Then she used the handle."}
+
+  - id: auberon_brinna_good_pot
+    kind: event
+    cast: [auberon, brinna]
+    if: {fell: [auberon]}
+    lines:
+      - {by: brinna, text: "You fell, and I had nobody left to stand behind."}
+      - {by: auberon, text: "I swear I will not fall again."}
+      - {by: brinna, text: "Do not swear. Just stand up next time."}
+
+  - id: auberon_brinna_two_bowls
+    kind: event
+    cast: [auberon, brinna]
+    if: {level_up: [brinna]}
+    lines:
+      - {by: auberon, text: "You shot cleaner today."}
+      - {by: brinna, text: "A full belly shoots straight. I had two bowls."}
+      - {by: auberon, text: "I will remember that."}
+      - {by: brinna, text: "You will not. You eat bread."}
+
+  - id: auberon_brinna_oruun_wounds
+    kind: oruun
+    cast: [auberon, brinna]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: brinna, text: "He keeps an eye on our wounds. A stranger who counts your chickens wants one."}
+      - {by: auberon, text: "We are not chickens."}
+      - {by: brinna, text: "He does not know that yet."}
+
+  # --- mirelle + brinna ---
+  - id: mirelle_brinna_which_rabbit
+    kind: pair
+    cast: [mirelle, brinna]
+    lines:
+      - {by: brinna, text: "Rabbit stew."}
+      - {by: mirelle, text: "Which rabbit?"}
+      - {by: brinna, text: "One you have not met. I asked around first."}
+
+  - id: mirelle_brinna_crow_left
+    kind: pair
+    cast: [mirelle, brinna]
+    lines:
+      - {by: brinna, text: "A crow on the left means rain. It has never once been wrong."}
+      - {by: mirelle, text: "That crow is Tam. Left or right, he means he wants your crust."}
+      - {by: brinna, text: "Then he can have it, and we will see about the rain."}
+
+  - id: mirelle_brinna_squirrels
+    kind: pair
+    cast: [mirelle, brinna]
+    lines:
+      - {by: mirelle, text: "I left your coin on a stump this morning. The squirrels would not go near it."}
+      - {by: brinna, text: "You left my coin on a stump. For squirrels."}
+      - {by: mirelle, text: "They took the acorn beside it. Not one touched the coin."}
+      - {by: brinna, text: "Give it here. Now. Thank you."}
+
+  - id: mirelle_brinna_butter
+    kind: pair
+    cast: [mirelle, brinna]
+    lines:
+      - {by: brinna, text: "You highland people eat your bread dry. I have seen it."}
+      - {by: mirelle, text: "We do. Butter is for weddings."}
+      - {by: brinna, text: "Then I am marrying you to my butter crock. Hold out your bread."}
+
+  - id: mirelle_brinna_spoon
+    kind: pair
+    cast: [mirelle, brinna]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "Why does a spoon hang on the tent pole?"}
+      - {by: brinna, text: "So whatever walks at night knows a cook sleeps here, and goes round. Do not touch it."}
+      - {by: mirelle, text: "The fox touched it. He licked it."}
+      - {by: brinna, text: "The fox is welcome."}
+
+  - id: mirelle_brinna_no_meat
+    kind: pair
+    cast: [mirelle, brinna]
+    lines:
+      - {by: brinna, text: "I made yours without onions again."}
+      - {by: mirelle, text: "You remembered."}
+      - {by: brinna, text: "I remember every bowl. That is the trouble with counting."}
+
+  - id: mirelle_brinna_dropped_pot
+    kind: event
+    cast: [mirelle, brinna]
+    if: {fell: [mirelle]}
+    lines:
+      - {by: brinna, text: "You went down, and I shot at everything that moved. Twice at a bush."}
+      - {by: mirelle, text: "I am sorry about the bush."}
+      - {by: brinna, text: "The bush will live. Sit up and eat this. Slowly."}
+
+  - id: mirelle_brinna_broom
+    kind: event
+    cast: [mirelle, brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: mirelle, text: "The coin did not keep that one off you."}
+      - {by: brinna, text: "I stepped over a broom handle this morning. I knew it the moment I did it."}
+      - {by: mirelle, text: "That was a stick."}
+      - {by: brinna, text: "It looked like a broom handle."}
+
+  - id: mirelle_brinna_home_ground
+    kind: event
+    cast: [mirelle, brinna]
+    if: {region: [forest]}
+    lines:
+      - {by: brinna, text: "Home ground. Half a day up the north road and you would be at my grandmother's door."}
+      - {by: mirelle, text: "The deer here are fat and slow."}
+      - {by: brinna, text: "Grandmother feeds them. Do not tell anyone."}
+
+  - id: mirelle_brinna_still_quiet
+    kind: oruun
+    cast: [mirelle, brinna]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: brinna, text: "Told it not to come. Told what? I want a name for it."}
+      - {by: mirelle, text: "Whatever it is, the owls are still calling. While they call, I sleep."}
+      - {by: brinna, text: "Then wake me if the owls stop. The coin goes under my pillow."}
+
+  # --- nyra + brinna ---
+  - id: nyra_brinna_no_mint
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: nyra, text: "Let me see that coin. Worn thin, and that face never came out of any mint in Seabright."}
+      - {by: brinna, text: "Mine. Not for sale."}
+      - {by: nyra, text: "I did not ask to buy. I asked to look. That is how buying starts."}
+
+  - id: nyra_brinna_counted_twice
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: brinna, text: "A purse you count twice a day never gets any heavier."}
+      - {by: nyra, text: "Mine gets heavier every time I count it."}
+      - {by: brinna, text: "That is because you count other people's."}
+
+  - id: nyra_brinna_wash_pot
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: nyra, text: "In the lower town a bowl of this is two coppers. I will owe you. I hate owing."}
+      - {by: brinna, text: "Then wash the pot, and we are even."}
+
+  - id: nyra_brinna_robbing_grandmothers
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: nyra, text: "Six arrows went past you today. Not one hit."}
+      - {by: brinna, text: "The coin. It keeps the arrows off."}
+      - {by: nyra, text: "Then I have been robbing the wrong people all my life."}
+
+  - id: nyra_brinna_spoon
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: brinna, text: "You have my spoon."}
+      - {by: nyra, text: "I have a spoon. It looks like yours."}
+      - {by: brinna, text: "It has my notch on the handle. I notch everything I own."}
+      - {by: nyra, text: "Then it is very like yours. Here."}
+
+  - id: nyra_brinna_cheap_luck
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: brinna, text: "Throw a pinch of salt over your shoulder. It is only one pinch."}
+      - {by: nyra, text: "Salt costs money. I will throw something cheaper."}
+      - {by: brinna, text: "Then your luck will be cheaper too."}
+
+  - id: nyra_brinna_no_locks
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: nyra, text: "Your hamlet. Do they lock their doors?"}
+      - {by: brinna, text: "We have no locks. Grandmother said a lock tells a thief where the good things are."}
+      - {by: nyra, text: "She was right. I would have walked straight past."}
+
+  - id: nyra_brinna_books
+    kind: pair
+    cast: [nyra, brinna]
+    lines:
+      - {by: nyra, text: "How many meals have you cooked on this road?"}
+      - {by: brinna, text: "Two hundred and twelve. I notch them on the pot handle."}
+      - {by: nyra, text: "At two coppers a bowl, somebody owes you a fortune. I will keep your books from now on."}
+
+  - id: nyra_brinna_second_one
+    kind: event
+    cast: [nyra, brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: nyra, text: "The coin did not keep that one off."}
+      - {by: brinna, text: "It kept the second one off. There were two."}
+
+  - id: nyra_brinna_oruun_tasted
+    kind: oruun
+    cast: [nyra, brinna]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: brinna, text: "Never trust a man who praises your cooking before he tastes it."}
+      - {by: nyra, text: "He has not tasted anything. He wants something. Same rule."}
+
+  # --- auralis + brinna ---
+  - id: auralis_brinna_borrow_grandmother
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: auralis, text: "You talk about your grandmother every day. What is a grandmother like?"}
+      - {by: brinna, text: "Small, loud and right about everything. You can borrow mine."}
+      - {by: auralis, text: "I would like that."}
+
+  - id: auralis_brinna_three_courses
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: brinna, text: "What did the alms house feed you?"}
+      - {by: auralis, text: "Porridge. Every day."}
+      - {by: brinna, text: "That settles it. Tonight you get three courses."}
+      - {by: auralis, text: "What is a course?"}
+
+  - id: auralis_brinna_unknown_king
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: auralis, text: "The face on your coin. Who is he?"}
+      - {by: brinna, text: "No king anyone ever heard of. He keeps the arrows off me."}
+      - {by: auralis, text: "Then I will pray for him. Nobody else seems to."}
+
+  - id: auralis_brinna_owl
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: brinna, text: "An owl hooted on the left. That is a bad sign."}
+      - {by: auralis, text: "I was sitting on the left the whole time. There was no owl."}
+      - {by: brinna, text: "Then it was a good sign. I will take it."}
+
+  - id: auralis_brinna_first_of_spring
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: brinna, text: "When is your birthday? I will bake something."}
+      - {by: auralis, text: "I do not have one. They found me in spring."}
+      - {by: brinna, text: "Then it is the first day of spring. That is decided."}
+
+  - id: auralis_brinna_smells_done
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: auralis, text: "How do you know when the stew is done?"}
+      - {by: brinna, text: "When it smells the way you want it to."}
+      - {by: auralis, text: "I always want it. How do you tell?"}
+
+  - id: auralis_brinna_acorn
+    kind: pair
+    cast: [auralis, brinna]
+    lines:
+      - {by: brinna, text: "Here. A lucky acorn. I give one to everybody I like."}
+      - {by: auralis, text: "What does it do?"}
+      - {by: brinna, text: "Nothing, until you lose it. Then everything goes wrong."}
+      - {by: auralis, text: "Then I will keep it very carefully."}
+
+  - id: auralis_brinna_slow_coin
+    kind: event
+    cast: [auralis, brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: auralis, text: "Your coin was in your fist the whole time you were down."}
+      - {by: brinna, text: "Then it was working. Just slowly."}
+
+  - id: auralis_brinna_burned_stew
+    kind: event
+    cast: [auralis, brinna]
+    if: {fell: [auralis]}
+    lines:
+      - {by: brinna, text: "You were down so long I burned the stew. I never burn the stew."}
+      - {by: auralis, text: "I am sorry about the stew."}
+      - {by: brinna, text: "Never mind the stew. Do not do that again."}
+
+  - id: auralis_brinna_oruun_neighbor
+    kind: oruun
+    cast: [auralis, brinna]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: brinna, text: "A man who waits outside your door while you bleed is no neighbor."}
+      - {by: auralis, text: "He is no neighbor. He has never once brought anything to eat."}
+
+  # --- grikka + brinna ---
+  - id: grikka_brinna_empty_bowls
+    kind: pair
+    cast: [grikka, brinna]
+    lines:
+      - {by: brinna, text: "Second bowl, Grikka?"}
+      - {by: grikka, text: "Third. I ate the second while you were stirring."}
+      - {by: brinna, text: "A cook is paid in empty bowls. I am rich tonight."}
+
+  - id: grikka_brinna_river_snake
+    kind: pair
+    cast: [grikka, brinna]
+    after: [grikka_brinna_empty_bowls]
+    lines:
+      - {by: grikka, text: "I brought you a river snake. A long one."}
+      - {by: brinna, text: "I have never cooked snake."}
+      - {by: grikka, text: "Nobody has, until they do."}
+      - {by: brinna, text: "Fine. Skin it, and keep the head away from my pot."}
+
+  - id: grikka_brinna_carry_pot
+    kind: pair
+    cast: [grikka, brinna]
+    after: [grikka_brinna_river_snake]
+    lines:
+      - {by: grikka, text: "In the camps nobody cooked for anybody. You ate what you could hold."}
+      - {by: brinna, text: "Here you hold a bowl, and I fill it."}
+      - {by: grikka, text: "Then I carry your pot on the march. Nobody touches it but you."}
+
+  - id: grikka_brinna_coin_jaw
+    kind: pair
+    cast: [grikka, brinna]
+    lines:
+      - {by: grikka, text: "Who is the man on your coin?"}
+      - {by: brinna, text: "No king anyone has heard of. Nobody knows his name."}
+      - {by: grikka, text: "He has a good jaw. Almost an orc jaw."}
+      - {by: brinna, text: "Grandmother would laugh at that."}
+
+  - id: grikka_brinna_bait
+    kind: pair
+    cast: [grikka, brinna]
+    lines:
+      - {by: brinna, text: "Grikka, where is the fish bait?"}
+      - {by: grikka, text: "It was good bait."}
+      - {by: brinna, text: "That was a jar of worms!"}
+      - {by: grikka, text: "Good worms."}
+
+  - id: grikka_brinna_stand_near
+    kind: pair
+    cast: [grikka, brinna]
+    lines:
+      - {by: grikka, text: "Arrows hit me all day and none hit you. I believe in your coin now."}
+      - {by: brinna, text: "The coin knows who carries it."}
+      - {by: grikka, text: "Then I will stand next to you."}
+
+  - id: grikka_brinna_climb_on
+    kind: pair
+    cast: [grikka, brinna]
+    lines:
+      - {by: grikka, text: "River ahead. Climb on my back."}
+      - {by: brinna, text: "I can wade."}
+      - {by: grikka, text: "You can drown. Climb on."}
+
+  - id: grikka_brinna_owls
+    kind: pair
+    cast: [grikka, brinna]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Your snoring scares the owls off."}
+      - {by: grikka, text: "Good. Owls take small things."}
+      - {by: brinna, text: "Owls take mice, Grikka."}
+      - {by: grikka, text: "You are not much bigger than a mouse. I snore for you."}
+
+  - id: grikka_brinna_whole_pot
+    kind: event
+    cast: [grikka, brinna]
+    if: {fell: [grikka]}
+    lines:
+      - {by: brinna, text: "You fell, Grikka. I tried to lift you. I could not."}
+      - {by: grikka, text: "Nobody lifts me. Next time put food by my head. I get up for food."}
+
+  - id: grikka_brinna_stood_over
+    kind: event
+    cast: [grikka, brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: grikka, text: "You went down. I picked you up with one hand and kept hitting with the other."}
+      - {by: brinna, text: "A big friend is better than any door. Thank you, Grikka."}
+
+  - id: grikka_brinna_ape_leg
+    kind: event
+    cast: [grikka, brinna]
+    if: {killed: [gorilla_titan]}
+    lines:
+      - {by: brinna, text: "Do not bring that ape anywhere near my pot."}
+      - {by: grikka, text: "I will not. My clan called it the Old Man. Nobody eats the Old Man."}
+      - {by: brinna, text: "Then I will make you something else. A big something."}
+
+  # --- vaelith + brinna ---
+  - id: vaelith_brinna_coin_letters
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: vaelith, text: "Let me see the coin. Gently, I know."}
+      - {by: brinna, text: "Gently."}
+      - {by: vaelith, text: "Not elvish, not Tower script, not any hand sold in the Dunehold market."}
+      - {by: brinna, text: "It is lucky. That is all the reading it needs."}
+
+  - id: vaelith_brinna_page_wait
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: brinna, text: "Book down, bowl up."}
+      - {by: vaelith, text: "One more page."}
+      - {by: brinna, text: "A page will wait. A stew will not."}
+
+  - id: vaelith_brinna_whistling
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: brinna, text: "Do not whistle after dark. It brings rain."}
+      - {by: vaelith, text: "I have kept weather notes for six years. Whistling does nothing."}
+      - {by: brinna, text: "No rain tonight, and nobody whistled. You see?"}
+
+  - id: vaelith_brinna_exact_stew
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: vaelith, text: "It is my turn to cook. I can follow a recipe exactly."}
+      - {by: brinna, text: "That is the trouble. Stew is not exact."}
+      - {by: vaelith, text: "Everything is exact if you measure it."}
+      - {by: brinna, text: "Then measure with your nose, like I do."}
+
+  - id: vaelith_brinna_salt_ring
+    kind: pair
+    cast: [vaelith, brinna]
+    if: {night: true}
+    lines:
+      - {by: vaelith, text: "Why the ring of salt round your bedroll?"}
+      - {by: brinna, text: "Spiders."}
+      - {by: vaelith, text: "Salt does not stop spiders."}
+      - {by: brinna, text: "Grandmother had no spiders for eighty years."}
+
+  - id: vaelith_brinna_both_ways
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: brinna, text: "Do not take a name off a door. Doors open both ways."}
+      - {by: vaelith, text: "Mine opens on a timetable."}
+      - {by: brinna, text: "That is worse."}
+
+  - id: vaelith_brinna_lentils
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: brinna, text: "What do they cook in Dunehold?"}
+      - {by: vaelith, text: "Lentils, every day. They argue about the cumin."}
+      - {by: brinna, text: "I will make lentils tomorrow. I will not argue."}
+
+  - id: vaelith_brinna_meal_ledger
+    kind: pair
+    cast: [vaelith, brinna]
+    lines:
+      - {by: vaelith, text: "You keep a count of meals. Show me."}
+      - {by: brinna, text: "I cut a notch in the pot handle for each one."}
+      - {by: vaelith, text: "I will copy it into my book. A count should be kept on paper."}
+      - {by: brinna, text: "The pot handle has never lost a page."}
+
+  - id: vaelith_brinna_cracked_spine
+    kind: event
+    cast: [vaelith, brinna]
+    if: {fell: [vaelith]}
+    lines:
+      - {by: brinna, text: "You fell, and your book fell on top of you."}
+      - {by: vaelith, text: "Is the book hurt?"}
+      - {by: brinna, text: "The spine cracked."}
+      - {by: vaelith, text: "I can mend a spine. Mine will take longer."}
+
+  - id: vaelith_brinna_coin_hears
+    kind: event
+    cast: [vaelith, brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: vaelith, text: "You went down. Your coin had an off day."}
+      - {by: brinna, text: "Hush. It can hear you."}
+      - {by: vaelith, text: "It is a coin."}
+      - {by: brinna, text: "Hush anyway."}

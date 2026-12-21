@@ -1,0 +1,175 @@
+scenes:
+  - id: kael_weigher_opinion
+    kind: event
+    cast: [kael]
+    if: {killed: [sekhat_weigher]}
+    lines:
+      - {by: kael, text: "Twenty years I guided Dunehold caravans, and the Weigher never stopped me once. I took that for luck."}
+      - {by: kael, text: "It was an opinion."}
+
+  - id: kael_hermit
+    kind: solo
+    cast: [kael]
+    lines:
+      - {by: kael, text: "A hermit in the desert taught me the Fold Step and gave me this stone. Then he walked into the Pyramid. He did not come out."}
+
+  - id: kael_inner_door
+    kind: event
+    cast: [kael]
+    after: [kael_hermit]
+    if: {quest_done: [shrine_lamps, dragon_slayer]}
+    lines:
+      - {by: kael, text: "The inner door of the Sanctum has his mark by the latch. A staff and three strokes."}
+      - {by: kael, text: "He got that far. Then he went through."}
+
+  - id: kael_watchman
+    kind: event
+    cast: [kael]
+    after: [kael_inner_door, dais, kill_god_of_death]
+    lines:
+      - {by: kael, text: "The hermit said the watchman in the sand must never wake. We woke it and killed it."}
+      - {by: kael, text: "He did not say that part. Perhaps nobody had tried."}
+
+  - id: kael_ticks
+    kind: solo
+    cast: [kael]
+    lines:
+      - {by: kael, text: "The stone ticks three times before a step. Then I am somewhere else. I stopped asking which comes first."}
+
+  - id: kael_twenty_years
+    kind: solo
+    cast: [kael]
+    lines:
+      - {by: kael, text: "I guided Dunehold caravans for twenty years. I lost two camels and no men. The camels were my fault."}
+
+  - id: kael_water_first
+    kind: solo
+    cast: [kael]
+    lines:
+      - {by: kael, text: "On the road we say: water first, then fire, then talk. We have done two of those. Pass the skin."}
+
+  - id: kael_moonrise
+    kind: solo
+    cast: [kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "In the deep desert the caravans moved by night. I still wake at moonrise and look for the lead camel."}
+
+  - id: kael_sit_drink
+    kind: solo
+    cast: [kael]
+    if: {hurt: true}
+    lines:
+      - {by: kael, text: "Sit. Drink. Eat. Then talk about what went wrong. On the road the ones who talk first do not last."}
+
+  - id: kael_south_wind
+    kind: event
+    cast: [kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "Wind from the south. Tomorrow the sand moves. Sleep with your face covered and your boots on."}
+
+  - id: kael_dunehold
+    kind: event
+    cast: [kael]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: kael, text: "I left by that gate a hundred times with a string of camels behind me. Today I came in with three friends and no camels."}
+
+  - id: kael_old_man
+    kind: event
+    cast: [kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: kael, text: "I went down like an old man. I am one. Help me with this boot."}
+
+  - id: kael_hot_stone
+    kind: event
+    cast: [kael]
+    if: {level_up: [kael]}
+    lines:
+      - {by: kael, text: "I stepped farther today than I ever have. After, the stone was hot in my hand. Not warm. Hot."}
+
+  - id: kael_before_asked
+    kind: event
+    cast: [kael]
+    if: {quest_done: [solstice_connection]}
+    lines:
+      - {by: kael, text: "At the broken vestibule the stone ticked three times before I asked it for a step. It has never done that."}
+
+  - id: kael_oruun_boat_word
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: kael, text: "Watchman. That was the hermit's word. I want to know where a man on a boat learned it."}
+
+  - id: kael_oruun_salt
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: kael, text: "I once walked farther for a load of salt. Nobody told me why then, either."}
+
+  - id: kael_oruun_check_water
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: kael, text: "On the road, when a stranger says nothing will come, you check your water and your knife."}
+
+  - id: kael_oruun_lighter
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [camp_sleeps_lighter]}
+    lines:
+      - {by: kael, text: "The Archmage sleeps lighter. So do old men. Nobody had to raise me to anything."}
+
+  - id: kael_oruun_walks_up
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: kael, text: "Coming up himself. Good. A man who walks to your fire can be talked to."}
+
+  - id: kael_oruun_skins
+    kind: oruun
+    cast: [kael]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: kael, text: "Wounds. In the caravans we counted water skins first, then wounds. Count the thing that keeps you alive."}
+
+  - id: kael_oruun_cup
+    kind: oruun
+    cast: [kael]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: kael, text: "Praise from a stranger is worth one cup of water. Less, in the desert."}
+
+  - id: kael_oruun_crowns
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: kael, text: "A man who promises crowns has none to give. That holds on every road I know."}
+
+  - id: kael_oruun_goats
+    kind: oruun
+    cast: [kael]
+    if: {oruun_topic: [dragons]}
+    lines:
+      - {by: kael, text: "He talks about those dragons the way a herdsman talks about another man's goats."}
+
+  - id: kael_oruun_pilgrim
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: kael, text: "Sylwen trusts her seals. I trust Sylwen. He can trust his boat."}
+
+  - id: kael_oruun_closer
+    kind: oruun
+    cast: [kael]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: kael, text: "He saw it from the sea. I saw it from closer. My view had more teeth in it."}

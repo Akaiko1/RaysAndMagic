@@ -134,12 +134,17 @@ func unscaleRect(r image.Rectangle, s float64) image.Rectangle {
 // image (layer is released). Primitives address a layer in UI units, and
 // uiDrawImage composites it back pixel for pixel.
 func uiLayer(layer *ebiten.Image, w, h int) *ebiten.Image {
+	return uiLayerWithOptions(layer, w, h, nil)
+}
+
+func uiLayerWithOptions(layer *ebiten.Image, w, h int, opts *ebiten.NewImageOptions) *ebiten.Image {
 	if uiLayerFits(layer, w, h) {
 		return layer
 	}
 	uiReleaseLayer(layer)
 	s := uiScreenScale
-	img := ebiten.NewImage(max(1, uiPixels(w, s)), max(1, uiPixels(h, s)))
+	bounds := image.Rect(0, 0, max(1, uiPixels(w, s)), max(1, uiPixels(h, s)))
+	img := ebiten.NewImageWithOptions(bounds, opts)
 	uiLayerSurfaces[img] = uiSurface{s, image.Rect(0, 0, w, h)}
 	return img
 }

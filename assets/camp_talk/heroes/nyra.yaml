@@ -1,0 +1,176 @@
+scenes:
+  - id: nyra_glass_buyer
+    kind: event
+    cast: [nyra]
+    after: [prologue]
+    lines:
+      - {by: nyra, text: "In Seabright I fenced rings. One buyer took only the rings with glass set under the stone. He paid in old gold and never haggled."}
+      - {by: nyra, text: "A buyer who never haggles knows something you do not. I never found out what."}
+
+  - id: nyra_hoard_ring
+    kind: event
+    cast: [nyra]
+    if: {killed: [golden_thief_bug]}
+    lines:
+      - {by: nyra, text: "I sold this ring in Seabright two winters back. Now it comes out of a bug's hoard. Somebody owes me the difference."}
+      - {by: nyra, text: "There is glass under the stone. A bead of light crosses it, end to end, and starts again. It did that when I sold it, too."}
+
+  - id: nyra_no_oars
+    kind: event
+    cast: [nyra]
+    after: [nyra_glass_buyer, lamps]
+    lines:
+      - {by: nyra, text: "The buyer's boat had no oars and no sail. I watched it go out of Seabright harbor against the tide."}
+      - {by: nyra, text: "Those lamps on the sea floor run out the same way he went. I used to say he had a good current."}
+
+  - id: nyra_ferry
+    kind: solo
+    cast: [nyra]
+    lines:
+      - {by: nyra, text: "My family ran the night ferry across Seabright harbor. Two coppers a head. Five if you did not want to be seen."}
+
+  - id: nyra_purse_pillow
+    kind: solo
+    cast: [nyra]
+    if: {night: true}
+    lines:
+      - {by: nyra, text: "My family worked nights. I still wake at the turn of the tide and reach for the oars."}
+
+  - id: nyra_tent_price
+    kind: solo
+    cast: [nyra]
+    lines:
+      - {by: nyra, text: "We paid forty silver for this tent. I could have had it for twenty-six. Nobody ever lets me do the buying."}
+
+  - id: nyra_salt_water
+    kind: solo
+    cast: [nyra]
+    if: {scene: [camp_water]}
+    lines:
+      - {by: nyra, text: "Salt water all round us. My family ran a ferry for thirty years and lost one boat. I am named after it."}
+
+  - id: nyra_dunehold_scales
+    kind: solo
+    cast: [nyra]
+    if: {scene: [camp_desert]}
+    lines:
+      - {by: nyra, text: "Dunehold traders weigh every coin twice, once when you pay and once when they pay. The second scale is lighter. I like Dunehold."}
+
+  - id: nyra_hurt_pay
+    kind: solo
+    cast: [nyra]
+    if: {hurt: true}
+    lines:
+      - {by: nyra, text: "I bled for this job today and nobody has said a word about extra pay. I am saying it now."}
+
+  - id: nyra_fell_purse
+    kind: event
+    cast: [nyra]
+    if: {fell: [nyra]}
+    lines:
+      - {by: nyra, text: "I was on the ground and my purse is still full. Either you are all honest or you are all slow."}
+
+  - id: nyra_quick_hands
+    kind: event
+    cast: [nyra]
+    if: {level_up: [nyra]}
+    lines:
+      - {by: nyra, text: "My hands got quicker today. I could take the coin out of a man's fist while he counted it."}
+
+  - id: nyra_lair_first
+    kind: event
+    cast: [nyra]
+    if: {killed: [orc_hero_boss, old_samurai, dragon_brood_mother, sakura_jorogumo, gorilla_titan]}
+    lines:
+      - {by: nyra, text: "I went over its lair before the rest of you got there. Everything I found is in the common purse. Do not look at me like that."}
+
+  - id: nyra_grist_valves
+    kind: event
+    cast: [nyra]
+    if: {quest_done: [culverts_valves]}
+    lines:
+      - {by: nyra, text: "Seven valves shut for Grist the Sluice-Rat. In the lower town we would have charged him per valve."}
+
+  - id: nyra_oruun_rings
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: nyra, text: "The bug was his, and it picked up rings. Then the dock buyer who wanted rings with glass was his man. He owes me."}
+
+  - id: nyra_oruun_no_lamp
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: nyra, text: "My family ran the ferry without a lamp. Anyone who watches your fire from the shore wants something from you."}
+
+  - id: nyra_oruun_bill
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: nyra, text: "He likes to look at our fire. In the lower town a look cost a copper. Bank it low until he pays."}
+
+  - id: nyra_oruun_watchman
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: nyra, text: "He told it not to come. I once paid a man in the lower town to keep thieves off my door. He was the thief."}
+
+  - id: nyra_oruun_cheap
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: nyra, text: "The Tower needs us because we are cheap. One magister costs more than four ash-walkers and a mule."}
+
+  - id: nyra_oruun_keep_safe
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: nyra, text: "Keep it safe, he says. That is how a man talks about a thing he means to take."}
+
+  - id: nyra_oruun_free_praise
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: nyra, text: "Praise costs him nothing. I keep a list of who owes us, and he is near the top."}
+
+  - id: nyra_oruun_where
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_topic: [sea]}
+    lines:
+      - {by: nyra, text: "He keeps telling us he is out on the water. So I watch everywhere else."}
+
+  - id: nyra_oruun_pockets
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: nyra, text: "He is coming up himself. Good. I want to see what he keeps in his pockets."}
+
+  - id: nyra_oruun_promises
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: nyra, text: "He promised the orc a crown. A promise is the cheapest coin there is. I have paid in it myself."}
+
+  - id: nyra_oruun_counts
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: nyra, text: "He counts our wounds. I count our coin. His count is longer tonight."}
+
+  - id: nyra_oruun_horse
+    kind: oruun
+    cast: [nyra]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: nyra, text: "Hand over your best thing and run. In Seabright we call that selling a stolen horse."}

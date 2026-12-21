@@ -8,18 +8,24 @@ func rain(xy vec2, amount, speed, rate, t float) float {
 	k := floor(p.x)
 	h := fract(k * .381966)
 	p.y -= t * speed * (.81 + h*.41)
-	// Only the first third of the falling cell contains a streak.
+	// Reject the empty part of the cell before hashing. The centre can
+	// move half the jitter range either way, plus the soft streak edge.
+	const inset = .16
+	const jitter = 1. - 2.*inset
+	// The streak fades out by this cell height; the rest is empty.
+	const streakEnd = .33
+	width := amount / View.x + .02
+	x := fract(p.x)
 	y := fract(p.y)
-	if y >= .33 {
+	if y >= streakEnd || abs(x-.5) > jitter*.5+width {
 		return 0.
 	}
 	cell := floor(p)
 	s := fract(vec3(cell.xyx) * vec3(.1031, .103, .0973))
 	s += dot(s, s.yzx+33.33)
 	r := fract(vec2((s.x+s.y)*s.z, (s.x+s.z)*s.y))
-	d := abs(fract(p.x) - (.16 + .68*r.x))
-	width := amount / View.x
-	return (1. - smoothstep(.0, width+.02, d)) * smoothstep(.0, .11, y) * (1. - smoothstep(.12, .33, y)) * smoothstep(rate, 1., r.y)
+	d := abs(x - (inset + jitter*r.x))
+	return (1. - smoothstep(.0, width, d)) * smoothstep(.0, .11, y) * (1. - smoothstep(.12, streakEnd, y)) * smoothstep(rate, 1., r.y)
 }
 
 func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {

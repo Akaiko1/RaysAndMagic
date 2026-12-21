@@ -131,7 +131,7 @@ func TestStandeeVolumeMatchesMaterialPath(t *testing.T) {
 	if sprite == nil {
 		t.Fatal("tree sprite missing")
 	}
-	key := makeStandeeCoreKey(r.prefixedStandeeKeyName("tree", "tree"), sprite, true)
+	key := makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, "tree"), sprite, true)
 
 	// Close enough that the slab carries many core shells (the volume path only
 	// engages past standeeVolumeMinShells).

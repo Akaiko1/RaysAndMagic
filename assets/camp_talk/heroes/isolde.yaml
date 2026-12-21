@@ -1,0 +1,168 @@
+scenes:
+  - id: isolde_inner_door
+    kind: solo
+    cast: [isolde]
+    lines:
+      - {by: isolde, text: "I stood the inner door the night the Lich King walked out. He thanked me. I have not been thanked like that since."}
+
+  - id: isolde_his_words
+    kind: event
+    cast: [isolde]
+    if: {quest_done: [archmage_trial]}
+    after: [isolde_inner_door]
+    lines:
+      - {by: isolde, text: "He is dead, so I will say it. At the inner door he stopped and said, 'Thank you, guard. Do not wait up.'"}
+      - {by: isolde, text: "I waited up. Every night, until they cut the guard."}
+
+  - id: isolde_new_door
+    kind: event
+    cast: [isolde]
+    after: [isolde_his_words, raising]
+    lines:
+      - {by: isolde, text: "The Tower has an Archmage again, and an Archmage needs a door. I will stand it, even if out here the door is a bedroll."}
+
+  - id: isolde_report
+    kind: solo
+    cast: [isolde]
+    lines:
+      - {by: isolde, text: "Report. Perimeter quiet, gear dry, food for three days. Nobody has taken my report since they cut the guard. You will do."}
+
+  - id: isolde_seams
+    kind: solo
+    cast: [isolde]
+    lines:
+      - {by: isolde, text: "The sparks leave through three seams in the gauntlet. Always those three."}
+      - {by: isolde, text: "I had a smith hammer one seam shut. By morning it was open again."}
+
+  - id: isolde_boots
+    kind: solo
+    cast: [isolde]
+    lines:
+      - {by: isolde, text: "When they cut the guard, we got a month's pay and the boots we stood in. I drank the pay. I kept the boots."}
+
+  - id: isolde_drill
+    kind: solo
+    cast: [isolde]
+    lines:
+      - {by: isolde, text: "Sword, spark, sword. The Tower drilled it into us at sixteen. My hands still do it in that order."}
+
+  - id: isolde_sleep_standing
+    kind: solo
+    cast: [isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Guards learn to sleep sitting up. I can sleep standing if the wall is good. This rock is not good."}
+
+  - id: isolde_empty_gate
+    kind: event
+    cast: [isolde]
+    if: {region: [highlands]}
+    until: [raising]
+    lines:
+      - {by: isolde, text: "From this ridge I can see the Tower gate. A magister answers it now. He keeps it shut, which is the one thing he does right."}
+
+  - id: isolde_own_fall
+    kind: event
+    cast: [isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: isolde, text: "I went down. Report: flanked on the left, and I did not see it. It will not happen twice."}
+
+  - id: isolde_adequate
+    kind: event
+    cast: [isolde]
+    if: {level_up: [isolde]}
+    lines:
+      - {by: isolde, text: "I was quicker today. A Tower sergeant would have called it adequate. I will take adequate."}
+
+  - id: isolde_oruun_shore
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: isolde, text: "Then the fire goes behind the rocks. Tower rule: no flame on the side that faces the enemy."}
+
+  - id: isolde_oruun_told_it
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: isolde, text: "He says he told it not to come. I do not take orders from him. I take the second watch."}
+
+  - id: isolde_oruun_where_to_stand
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: isolde, text: "The Tower never told the guard why. It told us where to stand. That was always enough for me."}
+
+  - id: isolde_oruun_night_stair
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: isolde, text: "I asked a magister once what burned. He put me on the night stair for a month."}
+
+  - id: isolde_oruun_chair
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: isolde, text: "I stood the door of the room with that chair. When it went empty, they sent the guard home."}
+
+  - id: isolde_oruun_middle
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_in_you]}
+    lines:
+      - {by: isolde, text: "If he can see it from the sea, so can others. The Archmage sleeps in the middle tonight. I sleep at the edge."}
+
+  - id: isolde_oruun_last_one
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: isolde, text: "If he means the Lich King, that one walked past me at the inner door. I will not stand aside for anyone again."}
+
+  - id: isolde_oruun_locks
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: isolde, text: "The Tower does not run. I stood its doors. It locks them."}
+
+  - id: isolde_oruun_well_done
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: isolde, text: "He praises us. The officers praised the guard the week before they cut us."}
+
+  - id: isolde_oruun_land
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: isolde, text: "Good. I would rather fight him on land. Double watch from tonight, and nobody argues."}
+
+  - id: isolde_oruun_enforcer
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [kill_alien_enforcer]}
+    lines:
+      - {by: isolde, text: "Enforcer is a guard's word. He had it stand a door for him, and it stood badly."}
+
+  - id: isolde_oruun_watchman
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: isolde, text: "A watchman who kept his post in the sand that long. I would have liked to meet him before we killed him."}
+
+  - id: isolde_oruun_whole
+    kind: oruun
+    cast: [isolde]
+    if: {oruun_line: [kill_lich_king]}
+    until: [isolde_his_words]
+    lines:
+      - {by: isolde, text: "He calls him broken. I saw him whole at the inner door, and I will tell you what he said. Not tonight."}

@@ -1,0 +1,184 @@
+scenes:
+  - id: sora_kept_badly
+    kind: solo
+    cast: [sora]
+    lines:
+      - {by: sora, text: "My temple kept the seal on the high keep of the eastern castle. We kept it badly."}
+      - {by: sora, text: "I swept the seal room for four years. Dust never stuck to the paper."}
+
+  - id: sora_warlord_rite
+    kind: event
+    cast: [sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: sora, text: "Wait. I say the rite."}
+      - {by: sora, text: "Lord of the eastern keep. Your gate is held. Your soldiers' swords are taken. Lie down."}
+      - {by: sora, text: "Done. He was a good lord before the rot."}
+
+  - id: sora_garden_why
+    kind: event
+    cast: [sora]
+    if: {region: [sakura_garden]}
+    after: [sora_warlord_rite]
+    lines:
+      - {by: sora, text: "I rest here. This hill was my temple."}
+      - {by: sora, text: "For four years I heard him walk in the keep from these steps. Tonight I hear the pond."}
+
+  - id: sora_seal_walked
+    kind: solo
+    cast: [sora]
+    lines:
+      - {by: sora, text: "The seal on the keep was paper. It did not tear. It did not burn. Behind it, he still walked."}
+
+  - id: sora_castle_home
+    kind: event
+    cast: [sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: sora, text: "Home."}
+      - {by: sora, text: "Shozo still stands the gate. He stood it when I was six. He does not know me now."}
+
+  - id: sora_three_lessons
+    kind: event
+    cast: [sora]
+    if: {quest_done: [unbroken_jungle]}
+    lines:
+      - {by: sora, text: "Three lessons. One fight. Mira's teacher knew what he was doing."}
+
+  - id: sora_bruised
+    kind: solo
+    cast: [sora]
+    if: {hurt: true}
+    lines:
+      - {by: sora, text: "Bruised. Good. A day with no bruise is a day I did not practise."}
+
+  - id: sora_fell_up
+    kind: event
+    cast: [sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: sora, text: "I fell. I got up. The temple counts only the second."}
+
+  - id: sora_better
+    kind: event
+    cast: [sora]
+    if: {level_up: [sora]}
+    lines:
+      - {by: sora, text: "Better. Not good. Better."}
+
+  - id: sora_second_bell
+    kind: solo
+    cast: [sora]
+    if: {night: true}
+    lines:
+      - {by: sora, text: "The keep's watch changed at the second bell. I still wake for it. There is no bell here."}
+
+  - id: sora_no_sword
+    kind: solo
+    cast: [sora]
+    lines:
+      - {by: sora, text: "The temple gave me no sword. Hands do not rust, and nobody steals them."}
+
+  - id: sora_orchard
+    kind: event
+    cast: [sora]
+    if: {killed: [sakura_jorogumo]}
+    lines:
+      - {by: sora, text: "The spider in the orchard is dead. We picked plums there as novices. I ate too many and was sick on the temple steps."}
+
+  - id: sora_bells
+    kind: event
+    cast: [sora]
+    if: {quest_done: [silent_bells]}
+    lines:
+      - {by: sora, text: "The bells are quiet. Shiori sweeps the steps the way I taught her. Too fast."}
+
+  - id: sora_rice
+    kind: solo
+    cast: [sora]
+    lines:
+      - {by: sora, text: "Rice. Water. Salt. Sleep. Everything else is talk."}
+
+  - id: sora_oruun_rot_first
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: sora, text: "The rot got into him first. Then we did. Both are true."}
+
+  - id: sora_oruun_sends_it
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: sora, text: "He told it not to come. So he is the one who sends it."}
+
+  - id: sora_oruun_bank
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: sora, text: "Bank the fire. Let him look at coals."}
+
+  - id: sora_oruun_three
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: sora, text: "He counts. Mine are three. He can have the number."}
+
+  - id: sora_oruun_asked
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: sora, text: "He knows what burned. He wants to be the one we ask."}
+
+  - id: sora_oruun_teacher
+    kind: oruun
+    cast: [sora]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: sora, text: "He praises us. My teacher never did. I trusted my teacher."}
+
+  - id: sora_oruun_paper
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: sora, text: "The Tower gave my temple a paper seal once. We took it. The warlord rotted behind it."}
+
+  - id: sora_oruun_swim
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: sora, text: "Good. Then I do not have to swim to him."}
+
+  - id: sora_oruun_others
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: sora, text: "Others. Then we break others. One at a time."}
+
+  - id: sora_oruun_built
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_dragons_built]}
+    lines:
+      - {by: sora, text: "Built things break. That is all I need to know about them."}
+
+  - id: sora_oruun_runs
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: sora, text: "Just before it runs. My temple gave the keep a seal, then ran. He knows the habit."}
+
+  - id: sora_oruun_broken
+    kind: oruun
+    cast: [sora]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: sora, text: "Like the last one. He means the Lich King. My temple kept a broken lord for years. I know what broken looks like."}

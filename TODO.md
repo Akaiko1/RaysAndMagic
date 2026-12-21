@@ -10,6 +10,41 @@
 - [ ] Publish the game to the Snap Store (Ubuntu App Center): plan, owner
   actions and open decisions in docs/snap-store-publishing.md.
 
+- [ ] Keep the Forest river at 120 FPS without reducing image quality.
+  Reproduce with a six-tile sprint west from (38,36) and a full turn at
+  (36,36). Compare Classic, Wide and Panini with the HUD, clear skies,
+  rain and fog, with and without simultaneous Fireball and Starburst.
+  Track p95, p99 and missed refreshes against the 8.33 ms frame budget.
+  - [ ] Isolate the remaining Panini cost. With spells, daytime p95 on
+    M3 was 9.36 ms in rain and 9.29 ms in fog. Time the floor, each mist
+    layer, rain and spell passes separately. Check the small Wide fog
+    slowdown in longer runs before changing the shader.
+  - [ ] Reduce standee overdraw without changing the image. Compare the
+    same 24 sprint positions and 25 turn angles at 1920x1080 world size
+    with environment seed 42 and fixed camera interpolation. Count coverage
+    of the sheet, volume and trilinear passes separately from gameplay FPS.
+    - [ ] Lower mean fragments per frame. Panini measured 14.17M on the
+      sprint and 9.20M on the turn. Classic measured 17.31M and 9.83M,
+      Wide 10.87M and 7.95M.
+    - [ ] Lower both the count and fraction with alpha below 0.5/255.
+      Panini measured 4.70M (33.20%) and 2.79M (30.34%) respectively.
+    - [ ] Reduce peak layers per pixel and track the area with 94+ layers.
+      Sprint and turn peaks were 85/121 in Panini, 118/122 in Classic
+      and 85/121 in Wide. Start with distant tree sheets at the horizon.
+    Finer splits shifted visible edges. Keeping the original X coordinates
+    saved less than 0.3% in the six-frame trial and left the peak unchanged.
+    Test full occlusion in painter order across all filter taps and mip
+    levels. Compare both versions in the same frame, including close side
+    edges, branch gaps, motion and hover outlines. Measure fullscreen FPS
+    separately with normal player settings and no diagnostic readbacks.
+  - [ ] Trace isolated 45-72 ms frames separately. Capture presentation,
+    drawable waits, GPU completion, updates, GC pauses and texture uploads
+    on one timeline. Two night fog stalls spent about 67 ms between Draw
+    calls after the previous Draw returned. Identify the wait before tuning.
+  - [ ] Repeat on native Windows DirectX and Linux OpenGL alongside macOS
+    Metal. Verify Windows FXC compilation and compare even and odd render
+    sizes at the horizon, shorelines and screen edges.
+
 - [ ] Unify status RUNTIME the way monster abilities are (one row per kind,
   like `abilityRows`). Names, short names, side texts and mechanic numbers
   already live in assets/statuses.yaml (closed set `statusRules`); still

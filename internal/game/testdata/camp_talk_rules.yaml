@@ -1,7 +1,7 @@
 # TEST FIXTURE for the camp talk rule tests (camp_talk_test.go): a small fixed
 # catalog, so the rules are tested apart from the shipped content in
-# assets/camp_talk.yaml, which grows. Same format as the shipped file: its
-# header describes the fields and the order in which a rest picks a scene.
+# assets/camp_talk/, which grows. Here the catalog header and scenes share
+# a document. See assets/camp_talk/catalog.yaml for the field descriptions.
 
 # Closed set of traits. devout: trusts the Light and the Tower. doubter:
 # questions them. practical: food, gear, pay. curious: asks how things work.

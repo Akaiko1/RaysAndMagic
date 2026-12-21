@@ -1,0 +1,1488 @@
+scenes:
+  # --- anahit + yael ---
+  - id: anahit_yael_heel
+    kind: pair
+    cast: [anahit, yael]
+    lines:
+      - {by: yael, text: "When the hound dropped its shoulder, how did you know which way to step?"}
+      - {by: anahit, text: "I watched its heel."}
+      - {by: yael, text: "I spent twenty minutes on those teeth."}
+
+  - id: anahit_yael_boots
+    kind: pair
+    cast: [anahit, yael]
+    after: [anahit_yael_heel]
+    lines:
+      - {by: anahit, text: "You have drawn me asleep."}
+      - {by: yael, text: "You were holding still. It seemed an opportunity."}
+      - {by: anahit, text: "Next time leave out the knife in my boot. People borrow your books."}
+
+  - id: anahit_yael_permission
+    kind: pair
+    cast: [anahit, yael]
+    after: [anahit_yael_boots]
+    lines:
+      - {by: yael, text: "May I draw your hands while you work?"}
+      - {by: anahit, text: "Which hand do you want?"}
+      - {by: yael, text: "The empty one. It is always somewhere interesting."}
+
+  - id: anahit_yael_plate
+    kind: pair
+    cast: [anahit, yael]
+    after: [anahit_yael_permission]
+    lines:
+      - {by: anahit, text: "You left my face out."}
+      - {by: yael, text: "You gave me leave to draw your hands."}
+      - {by: anahit, text: "You may put it in. Leave the boot as we agreed."}
+
+  - id: anahit_yael_names
+    kind: pair
+    cast: [anahit, yael]
+    after: [anahit_yael_plate]
+    lines:
+      - {by: yael, text: "There is room for two names on the cover."}
+      - {by: anahit, text: "You wrote the book."}
+      - {by: yael, text: "And I would have gone on drawing teeth for another hundred pages."}
+      - {by: anahit, text: "Very well. Leave a space. I would like to sign it myself."}
+
+  - id: anahit_yael_thread
+    kind: pair
+    cast: [anahit, yael]
+    lines:
+      - {by: anahit, text: "Hold out the book. The stitching has gone at the back."}
+      - {by: yael, text: "I was saving my last length of silk for a wound."}
+      - {by: anahit, text: "So was I. This one is getting wider."}
+
+  - id: anahit_yael_lunch
+    kind: pair
+    cast: [anahit, yael]
+    lines:
+      - {by: yael, text: "A slice of cheese has been pressed between my pages."}
+      - {by: anahit, text: "You said you needed a weight."}
+      - {by: yael, text: "I have a nearly perfect impression of a thumb."}
+      - {by: anahit, text: "Mine. The cheese was slipping."}
+
+  - id: anahit_yael_watch
+    kind: pair
+    cast: [anahit, yael]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "There is someone scratching at the tent."}
+      - {by: yael, text: "Me. I am taking a rubbing of a beetle."}
+      - {by: anahit, text: "From which side of the tent?"}
+      - {by: yael, text: "The same side as the beetle, I hope."}
+
+  - id: anahit_yael_label
+    kind: pair
+    cast: [anahit, yael]
+    if: {hurt: true}
+    lines:
+      - {by: yael, text: "I marked the clean cloth with a cross."}
+      - {by: anahit, text: "In red ink, unfortunately."}
+      - {by: yael, text: "Oh. Give me that bundle back."}
+
+  - id: anahit_yael_tying
+    kind: pair
+    cast: [anahit, yael]
+    lines:
+      - {by: yael, text: "How do you keep a knot from showing under silk?"}
+      - {by: anahit, text: "Bring the two ends here. I will show you."}
+      - {by: yael, text: "Your fingers are faster than I can write."}
+      - {by: anahit, text: "Then put down the pen. It is your turn."}
+
+  # --- gareth + yael ---
+  - id: yael_gareth_report
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: gareth, text: "I need a plain account. Start with what you saw."}
+      - {by: yael, text: "The left front paw landed here. I have marked it in charcoal."}
+      - {by: gareth, text: "That will do. Leave the paw print on it."}
+
+  - id: yael_gareth_ink
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: yael, text: "A woman by the fish market showed me how to make ink from cuttlefish."}
+      - {by: gareth, text: "If it was my mother, she would have charged you for the fish."}
+      - {by: yael, text: "She did. I ate it."}
+
+  - id: yael_gareth_post
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: gareth, text: "From here to that tree is the length of my old beat."}
+      - {by: yael, text: "That is a small beat."}
+      - {by: gareth, text: "On a pier you count the way back too."}
+
+  - id: yael_gareth_height
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: yael, text: "Stand against the wall a moment. I need a measure for the arch."}
+      - {by: gareth, text: "Use the width of my shield."}
+      - {by: yael, text: "The guide is for people without a shield."}
+      - {by: gareth, text: "Use me, then."}
+
+  - id: yael_gareth_grey
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: gareth, text: "That had better be silver paint."}
+      - {by: yael, text: "Ground pearl. I wanted the light to catch your hair."}
+
+  - id: yael_gareth_harbor
+    kind: pair
+    cast: [yael, gareth]
+    after: [gareth_lamps_seen]
+    lines:
+      - {by: yael, text: "Would you mark the lamps on my chart where you first saw them?"}
+      - {by: gareth, text: "A row of them, a pier's length out. Draw them level. They did not bob."}
+      - {by: yael, text: "Lamps on the water bob."}
+      - {by: gareth, text: "These were under it."}
+
+  - id: yael_gareth_tide
+    kind: event
+    cast: [yael, gareth]
+    if: {region: [city]}
+    lines:
+      - {by: yael, text: "All the mooring ropes are tight on one side of the pier."}
+      - {by: gareth, text: "Tide is turning. Keep your book clear of the steps."}
+
+  - id: yael_gareth_boots
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: yael, text: "The watch wears out the outside of the left heel first."}
+      - {by: gareth, text: "We turn left at the end of the pier."}
+      - {by: yael, text: "A whole street plan in a boot."}
+
+  - id: yael_gareth_plan
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: gareth, text: "You have drawn where each of us sleeps."}
+      - {by: yael, text: "It is a plan of the camp."}
+      - {by: gareth, text: "Then it does not go in the book. Inside pocket."}
+
+  - id: yael_gareth_receipt
+    kind: pair
+    cast: [yael, gareth]
+    lines:
+      - {by: yael, text: "A boy bought my guide in Seabright with a watchman's brass button."}
+      - {by: gareth, text: "Mine. Caught it on a nail."}
+      - {by: yael, text: "I have it still."}
+      - {by: gareth, text: "Then I will have my button and he will have his book."}
+
+  # --- lysander + yael ---
+  - id: yael_lysander_green
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: yael, text: "You have made thirty corrections in my margin."}
+      - {by: lysander, text: "Thirty-one. One of them was to my own correction."}
+
+  - id: yael_lysander_hill
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: lysander, text: "You have put a bridge below the Tower."}
+      - {by: yael, text: "It was there when I drew it. I have put the date in the corner."}
+      - {by: lysander, text: "Good. My last map still shows a mill where a house stands now."}
+
+  - id: yael_lysander_dots
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: yael, text: "May I take a rubbing of the last page?"}
+      - {by: lysander, text: "The dots are flat."}
+      - {by: yael, text: "The front of the page is flat. Lend me the back."}
+
+  - id: yael_lysander_dotsagain
+    kind: pair
+    cast: [yael, lysander]
+    after: [yael_lysander_dots]
+    lines:
+      - {by: yael, text: "No marks on the back. You were right."}
+      - {by: lysander, text: "Let me see that rubbing."}
+      - {by: yael, text: "You wanted me to find something too."}
+
+  - id: yael_lysander_village
+    kind: event
+    cast: [yael, lysander]
+    if: {region: [highlands]}
+    lines:
+      - {by: yael, text: "Your village is in my guide. One well, one inn, a fine view of the Tower."}
+      - {by: lysander, text: "Put the view last. Everyone there has had enough of it."}
+
+  - id: yael_lysander_notes
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: lysander, text: "Your index gives me six pages under 'temper.'"}
+      - {by: yael, text: "Tempering. The last three letters are under the binding."}
+
+  - id: yael_lysander_school
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: yael, text: "My first lesson cost a chicken."}
+      - {by: lysander, text: "I took mine out of a book."}
+      - {by: yael, text: "The chicken was for the book."}
+
+  - id: yael_lysander_edit
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: lysander, text: "Strike out 'probably.'"}
+      - {by: yael, text: "I measured the track in thawing snow."}
+      - {by: lysander, text: "Then strike out the measurement. Keep 'probably.'"}
+
+  - id: yael_lysander_dry
+    kind: pair
+    cast: [yael, lysander]
+    lines:
+      - {by: yael, text: "The bottom shelf in the lower library smells of onions."}
+      - {by: lysander, text: "They keep bulbs there. It discourages mice."}
+      - {by: yael, text: "That explains the footnotes in the gardener's hand."}
+
+  - id: yael_lysander_tower
+    kind: pair
+    cast: [yael, lysander]
+    after: [lysander_tower_gate]
+    lines:
+      - {by: lysander, text: "The magister never asked my name."}
+      - {by: yael, text: "I wrote it at the top of my account."}
+      - {by: lysander, text: "Spell it correctly. Let somebody remember."}
+
+  # --- celestine + yael ---
+  - id: yael_celestine_seam
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: yael, text: "You begin at the edge of a cut."}
+      - {by: celestine, text: "The Light begins there. I hold the edges still."}
+
+  - id: yael_celestine_sleeve
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: celestine, text: "There is a drawing of my sleeve beside the fever cure."}
+      - {by: yael, text: "The sleeve is rolled up. Readers forget to do that."}
+
+  - id: yael_celestine_herbs
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: yael, text: "I have put the bitter leaf first in the list."}
+      - {by: celestine, text: "Put the honey beside it. Mothers will thank you."}
+
+  - id: yael_celestine_church
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: yael, text: "I drew the Abandoned Church once. There was a broom against the wall."}
+      - {by: celestine, text: "Mine. They always leave it out of the pictures."}
+
+  - id: yael_celestine_rest
+    kind: pair
+    cast: [yael, celestine]
+    if: {hurt: true}
+    lines:
+      - {by: celestine, text: "You may put the pencil down now."}
+      - {by: yael, text: "I keep a record of how long a wound takes to close."}
+      - {by: celestine, text: "Then start a fresh page for the hands that close it. They could use a rest."}
+
+  - id: yael_celestine_prayer
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: yael, text: "I can make out the first word of that prayer from here."}
+      - {by: celestine, text: "It is a name. There is a name for each bead."}
+
+  - id: yael_celestine_thread
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: celestine, text: "This thread will dissolve in water."}
+      - {by: yael, text: "That settles it. We will use yours for the bandage and mine for the book."}
+
+  - id: yael_celestine_bread
+    kind: pair
+    cast: [yael, celestine]
+    lines:
+      - {by: yael, text: "Every loaf you break comes out in equal pieces."}
+      - {by: celestine, text: "I had nine priests to feed. They noticed."}
+
+  - id: yael_celestine_return
+    kind: pair
+    cast: [yael, celestine]
+    after: [celestine_priests_unanswered]
+    until: [celestine_church_grey]
+    lines:
+      - {by: yael, text: "The next printing of my guide could ask after your priests. Somebody on the road may have seen them."}
+      - {by: celestine, text: "Nine of them, in grey. Ask about the hems. They never kept them out of the mud."}
+
+  - id: yael_celestine_star
+    kind: pair
+    cast: [yael, celestine]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "That star is in the wrong place."}
+      - {by: yael, text: "My first chart was taken from its reflection in a bucket."}
+      - {by: celestine, text: "Turn the bucket round."}
+
+  # --- silvelyn + yael ---
+  - id: yael_silvelyn_guide
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Your bird on page six is drunk."}
+      - {by: yael, text: "It is courting."}
+      - {by: silvelyn, text: "Then the one on page seven is drunk too. He is upside down."}
+
+  - id: yael_silvelyn_tracks
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: yael, text: "I made a cast of this hoofprint in wax."}
+      - {by: silvelyn, text: "There is a second one inside it. A fawn put its feet where its mother did."}
+
+  - id: yael_silvelyn_feather
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: yael, text: "I need a feather with a good stiff point."}
+      - {by: silvelyn, text: "For a pen?"}
+      - {by: yael, text: "For a tail. A mouse ate my specimen."}
+
+  - id: yael_silvelyn_oak
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: yael, text: "You climbed that oak to look for the road."}
+      - {by: silvelyn, text: "And found it."}
+      - {by: yael, text: "I found it on the map without climbing anything."}
+      - {by: silvelyn, text: "Your map did not see the bear under the oak."}
+
+  - id: yael_silvelyn_bark
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: yael, text: "I am trying to tell these two trees apart."}
+      - {by: silvelyn, text: "Climb them. One will get pitch on your breeches."}
+
+  - id: yael_silvelyn_dog
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: yael, text: "I have two entries under Silvelyn."}
+      - {by: silvelyn, text: "Put the one with the long ears first. She is older."}
+
+  - id: yael_silvelyn_shoot
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: yael, text: "Could you hit that leaf without hitting the one behind it?"}
+      - {by: silvelyn, text: "I could wait for autumn."}
+      - {by: yael, text: "I can allow you until supper."}
+
+  - id: yael_silvelyn_dragon
+    kind: pair
+    cast: [yael, silvelyn]
+    after: [silvelyn_rivet_scale]
+    lines:
+      - {by: yael, text: "May I trace the holes in that scale?"}
+      - {by: silvelyn, text: "Trace them all. Then tell me what animal grows holes in a row."}
+
+  - id: yael_silvelyn_meal
+    kind: pair
+    cast: [yael, silvelyn]
+    lines:
+      - {by: silvelyn, text: "I found a mistake in your chapter on edible birds."}
+      - {by: yael, text: "Which page?"}
+      - {by: silvelyn, text: "All that space under gulls. Put 'no.'"}
+
+  - id: yael_silvelyn_call
+    kind: pair
+    cast: [yael, silvelyn]
+    if: {night: true}
+    lines:
+      - {by: yael, text: "I can write the notes of that bird's call."}
+      - {by: silvelyn, text: "You will want another line underneath."}
+      - {by: yael, text: "For the echo?"}
+      - {by: silvelyn, text: "For the answer."}
+
+  # --- auberon + yael ---
+  - id: yael_auberon_order
+    kind: pair
+    cast: [yael, auberon]
+    lines:
+      - {by: yael, text: "I would like a copy of the charter."}
+      - {by: auberon, text: "You may take it down as I speak."}
+      - {by: yael, text: "I meant a short copy."}
+      - {by: auberon, text: "Then write very small."}
+
+  - id: yael_auberon_margin
+    kind: pair
+    cast: [yael, auberon]
+    lines:
+      - {by: auberon, text: "You have put my order in the margin."}
+      - {by: yael, text: "That is where a traveler puts a thumb. It will be the most read part."}
+
+  - id: yael_auberon_lantern
+    kind: pair
+    cast: [yael, auberon]
+    if: {night: true}
+    lines:
+      - {by: yael, text: "Who kept the road at night, when your order had it?"}
+      - {by: auberon, text: "Two men at the gate and one lantern at the ford. The lantern was mine for a year."}
+      - {by: yael, text: "My guide says the ford is safe after dark."}
+      - {by: auberon, text: "It was. Write the year beside it."}
+
+  - id: yael_auberon_gate
+    kind: pair
+    cast: [yael, auberon]
+    lines:
+      - {by: auberon, text: "The old gate was twice that wide."}
+      - {by: yael, text: "I am drawing the wicket."}
+      - {by: auberon, text: "I spent nine winters lifting that latch. There was a knack to it."}
+
+  - id: yael_auberon_map
+    kind: pair
+    cast: [yael, auberon]
+    lines:
+      - {by: yael, text: "I have marked every mile of the Highland road."}
+      - {by: auberon, text: "There is a half mile missing at the bend. We carried a wounded mule that stretch."}
+
+  - id: yael_auberon_sleep
+    kind: pair
+    cast: [yael, auberon]
+    lines:
+      - {by: auberon, text: "I shall hold the book while you eat."}
+      - {by: yael, text: "Thank you. I have been turning that page with my nose."}
+
+  - id: yael_auberon_forest
+    kind: event
+    cast: [yael, auberon]
+    if: {region: [highlands]}
+    lines:
+      - {by: yael, text: "There are two names here for the same field."}
+      - {by: auberon, text: "I take the long way round that field. The elves mind where you set your feet."}
+
+  - id: yael_auberon_pen
+    kind: pair
+    cast: [yael, auberon]
+    lines:
+      - {by: yael, text: "Your hand is remarkably fair."}
+      - {by: auberon, text: "A poor hand at the gate can keep a man there all day."}
+
+  - id: yael_auberon_tower
+    kind: pair
+    cast: [yael, auberon]
+    after: [auberon_no_record]
+    lines:
+      - {by: yael, text: "My guide has a record of your order. Page nine."}
+      - {by: auberon, text: "What does it say?"}
+      - {by: yael, text: "Gatewardens. Courteous. Do not argue with them."}
+      - {by: auberon, text: "That is more than the Tower kept. I will take it."}
+
+  - id: yael_auberon_kneel
+    kind: pair
+    cast: [yael, auberon]
+    after: [auberon_knelt]
+    lines:
+      - {by: yael, text: "You have read the first article aloud three times tonight."}
+      - {by: auberon, text: "It has a name in it now. A man may read his own charter for pleasure."}
+
+  # --- mirelle + yael ---
+  - id: yael_mirelle_stag
+    kind: pair
+    cast: [yael, mirelle]
+    after: [mirelle_stag]
+    lines:
+      - {by: yael, text: "I have drawn the light in the eye. Now I cannot make him look asleep."}
+      - {by: mirelle, text: "His eyelid came down over it. I could still see it through the lid."}
+
+  - id: yael_mirelle_hare
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: mirelle, text: "You may draw him if you sit still."}
+      - {by: yael, text: "I have a cramp in my foot."}
+      - {by: mirelle, text: "So has he. Finish the ears first."}
+
+  - id: yael_mirelle_tracks
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: yael, text: "Your boot has blotted out the best print."}
+      - {by: mirelle, text: "Then draw the boot. It is the newest track here."}
+
+  - id: yael_mirelle_press
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: mirelle, text: "You have pressed a flower with a bee inside."}
+      - {by: yael, text: "I left the book open all afternoon."}
+      - {by: mirelle, text: "She is still asleep. Let us put the whole page in the sun."}
+
+  - id: yael_mirelle_name
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: yael, text: "I give each creature its common name and its proper name."}
+      - {by: mirelle, text: "Put Pip down for this one."}
+      - {by: yael, text: "Which column?"}
+      - {by: mirelle, text: "Both."}
+
+  - id: yael_mirelle_bones
+    kind: pair
+    cast: [yael, mirelle]
+    after: [mirelle_bones_warm]
+    lines:
+      - {by: yael, text: "I have drawn the birds circling. I cannot find a single one perched on the bones."}
+      - {by: mirelle, text: "Feel how warm they are. The birds feel it from the air."}
+
+  - id: yael_mirelle_page
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: mirelle, text: "Can I have the end of that page?"}
+      - {by: yael, text: "If you will tell me what it is for."}
+      - {by: mirelle, text: "A caterpillar has got to the edge of this one."}
+
+  - id: yael_mirelle_stream
+    kind: event
+    cast: [yael, mirelle]
+    if: {region: [highlands]}
+    lines:
+      - {by: yael, text: "I had the boundary past the water."}
+      - {by: mirelle, text: "The elves count from the stream itself. Move it a pen's width this way."}
+
+  - id: yael_mirelle_lichen
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: yael, text: "A drop of water changed the whole color of the lichen."}
+      - {by: mirelle, text: "You have drawn it thirsty. Put the other color beside it."}
+
+  - id: yael_mirelle_glove
+    kind: pair
+    cast: [yael, mirelle]
+    lines:
+      - {by: mirelle, text: "You can have your glove back now."}
+      - {by: yael, text: "I was hoping she would make a nest in it."}
+      - {by: mirelle, text: "She did. You are an aunt."}
+
+  # --- nyra + yael ---
+  - id: yael_nyra_charge
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: nyra, text: "What do you charge to draw a person?"}
+      - {by: yael, text: "I ask first. Then nothing."}
+      - {by: nyra, text: "Asking first is worth something. Charge for that."}
+
+  - id: yael_nyra_sale
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: nyra, text: "I can sell a dozen of those guides before breakfast."}
+      - {by: yael, text: "You have not read one."}
+      - {by: nyra, text: "There is a map folded in the back. People buy a map they cannot see."}
+
+  - id: yael_nyra_mark
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: yael, text: "A corner is missing from the map in my book."}
+      - {by: nyra, text: "A good map of the lower town sells twice if you keep the alleys separate."}
+
+  - id: yael_nyra_glass
+    kind: pair
+    cast: [yael, nyra]
+    after: [nyra_glass_buyer]
+    lines:
+      - {by: nyra, text: "Draw this lens. Do not draw the setting."}
+      - {by: yael, text: "I need the setting to show which way the light passes."}
+      - {by: nyra, text: "I will hold the ring. You will have to work quickly."}
+
+  - id: yael_nyra_copy
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: yael, text: "You signed my name at the bottom of this receipt."}
+      - {by: nyra, text: "And spelled it right."}
+      - {by: yael, text: "I will put my mark there next time."}
+      - {by: nyra, text: "Put it here. I like to keep up."}
+
+  - id: yael_nyra_fog
+    kind: pair
+    cast: [yael, nyra]
+    if: {night: true}
+    lines:
+      - {by: yael, text: "How did you find the dock in a fog?"}
+      - {by: nyra, text: "A penny in the water. You could hear from the splash how far below you it was."}
+
+  - id: yael_nyra_price
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: yael, text: "I have priced the new guide at a copper."}
+      - {by: nyra, text: "You will ruin yourself."}
+      - {by: yael, text: "My printer said much the same."}
+      - {by: nyra, text: "Your printer is getting a silver for it down by the docks."}
+
+  - id: yael_nyra_touch
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: yael, text: "You count your coins by touch, not by looking."}
+      - {by: nyra, text: "Looking tells the room how many."}
+
+  - id: yael_nyra_haul
+    kind: pair
+    cast: [yael, nyra]
+    after: [nyra_hoard_ring]
+    lines:
+      - {by: yael, text: "The scratches on those rings run in a circle."}
+      - {by: nyra, text: "All the way round. That bug could have made a living polishing them."}
+
+  - id: yael_nyra_even
+    kind: pair
+    cast: [yael, nyra]
+    lines:
+      - {by: nyra, text: "You owe me three coppers for the ink."}
+      - {by: yael, text: "You owe me one for each time I left your name out of the guide."}
+      - {by: nyra, text: "Then we are even."}
+
+  # --- grikka + yael ---
+  - id: yael_grikka_food
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: yael, text: "I need the other half of that mushroom."}
+      - {by: grikka, text: "Too late."}
+      - {by: yael, text: "Can you describe the taste?"}
+      - {by: grikka, text: "Get the pot off the fire."}
+
+  - id: yael_grikka_names
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: grikka, text: "That is my mother's side of the river."}
+      - {by: yael, text: "I will put your clan's name there."}
+      - {by: grikka, text: "Leave it blank. We know where we live."}
+
+  - id: yael_grikka_boar
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: grikka, text: "You talk to the book."}
+      - {by: yael, text: "I read aloud to check the sound."}
+      - {by: grikka, text: "Read louder. I like the part with the boar."}
+
+  - id: yael_grikka_honest
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: grikka, text: "This drawing is ugly."}
+      - {by: yael, text: "It is meant to look like me."}
+      - {by: grikka, text: "I know. You are prettier."}
+
+  - id: yael_grikka_track
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: yael, text: "One print facing east and one facing west."}
+      - {by: grikka, text: "Two orcs."}
+      - {by: yael, text: "Exactly the same size?"}
+      - {by: grikka, text: "Brothers."}
+
+  - id: yael_grikka_idol
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: yael, text: "Draw me the way the idol stood before it turned."}
+      - {by: grikka, text: "Give me a lump of clay. You will want the back as well."}
+
+  - id: yael_grikka_old
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: grikka, text: "We called him the Old Man."}
+      - {by: yael, text: "I will write that beside Gorilla Titan."}
+      - {by: grikka, text: "Put ours first."}
+
+  - id: yael_grikka_river
+    kind: event
+    cast: [yael, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: yael, text: "This is a good place to watch the ford."}
+      - {by: grikka, text: "Bad place to sleep. That is why I am still up."}
+
+  - id: yael_grikka_orc
+    kind: pair
+    cast: [yael, grikka]
+    after: [grikka_name_stone]
+    lines:
+      - {by: yael, text: "I will leave room under the drawing of the stone."}
+      - {by: grikka, text: "When I cut his name, use the same letters."}
+      - {by: yael, text: "You take the pen. I will hold the book."}
+
+  - id: yael_grikka_friend
+    kind: pair
+    cast: [yael, grikka]
+    lines:
+      - {by: grikka, text: "I drew you."}
+      - {by: yael, text: "I see the book and the hair. Where am I?"}
+      - {by: grikka, text: "Under the book."}
+
+  # --- vaelith + yael ---
+  - id: yael_vaelith_letters
+    kind: pair
+    cast: [yael, vaelith]
+    lines:
+      - {by: yael, text: "Your name takes up half the line in that script."}
+      - {by: vaelith, text: "Give it the other half. You have crowded the last letter."}
+
+  - id: yael_vaelith_saddle
+    kind: pair
+    cast: [yael, vaelith]
+    lines:
+      - {by: vaelith, text: "My mother kept the hours of the doors on a saddle."}
+      - {by: yael, text: "May I copy the list?"}
+      - {by: vaelith, text: "Can you draw the mule standing sideways?"}
+
+  - id: yael_vaelith_weight
+    kind: pair
+    cast: [yael, vaelith]
+    lines:
+      - {by: yael, text: "How much of the bronze was worth keeping?"}
+      - {by: vaelith, text: "My mother raised a daughter on the scraps. That should give you some idea."}
+
+  - id: yael_vaelith_sand
+    kind: event
+    cast: [yael, vaelith]
+    if: {region: [desert]}
+    lines:
+      - {by: yael, text: "I had better put the sketch away. The wind has got grit in the binding."}
+      - {by: vaelith, text: "Open it the other way. Dunehold has two winds and that is the kind one."}
+
+  - id: yael_vaelith_rub
+    kind: pair
+    cast: [yael, vaelith]
+    lines:
+      - {by: vaelith, text: "You took that impression upside down."}
+      - {by: yael, text: "I was hanging over a ledge."}
+      - {by: vaelith, text: "Then you took it well."}
+
+  - id: yael_vaelith_door
+    kind: event
+    cast: [yael, vaelith]
+    if: {region: [solstice_approach, solstice_vestibule]}
+    lines:
+      - {by: yael, text: "I could spend a season watching those doors."}
+      - {by: vaelith, text: "A single day would do. They keep their hours to the minute."}
+
+  - id: yael_vaelith_own
+    kind: pair
+    cast: [yael, vaelith]
+    after: [vaelith_regulator_name]
+    lines:
+      - {by: yael, text: "I have put Transfer at the head of the entry."}
+      - {by: vaelith, text: "And the name over the door?"}
+      - {by: yael, text: "Over the mark, where it stands. I copied it the way your mother did."}
+      - {by: vaelith, text: "She would have charged you for the copy."}
+
+  - id: yael_vaelith_lesson
+    kind: pair
+    cast: [yael, vaelith]
+    lines:
+      - {by: vaelith, text: "Lend me the fine pen."}
+      - {by: yael, text: "That one is for corrections."}
+      - {by: vaelith, text: "I know."}
+
+  - id: yael_vaelith_tally
+    kind: pair
+    cast: [yael, vaelith]
+    lines:
+      - {by: yael, text: "You have numbered the gaps as well as the doors."}
+      - {by: vaelith, text: "An empty setting tells you the size of the missing stone."}
+
+  - id: yael_vaelith_market
+    kind: event
+    cast: [yael, vaelith]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: vaelith, text: "You may sketch the stalls from the well."}
+      - {by: yael, text: "There is a fine view from the roof."}
+      - {by: vaelith, text: "There is also a charge for the ladder."}
+
+  # --- auralis + yael ---
+  - id: yael_auralis_sun
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: yael, text: "May I put a thread across your wrist before dawn?"}
+      - {by: auralis, text: "What will it measure?"}
+      - {by: yael, text: "Whether your hand stirs before the sun comes up."}
+      - {by: auralis, text: "You can hold my hand. Then you will know."}
+
+  - id: yael_auralis_dawn
+    kind: pair
+    cast: [yael, auralis]
+    after: [yael_auralis_sun]
+    lines:
+      - {by: auralis, text: "You fell asleep."}
+      - {by: yael, text: "I know. Did I let go?"}
+      - {by: auralis, text: "No."}
+
+  - id: yael_auralis_alms
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: yael, text: "How many steps lead to the alms house?"}
+      - {by: auralis, text: "From the street or from the place they found me?"}
+
+  - id: yael_auralis_milk
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: auralis, text: "Does the woman who sells milk know all her cows by name?"}
+      - {by: yael, text: "She knows their footprints. She made me draw each one on the bill."}
+
+  - id: yael_auralis_leaf
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: yael, text: "The edge of that leaf has turned to gold."}
+      - {by: auralis, text: "It is the sunset coming through it."}
+      - {by: yael, text: "Stand still. I want some of that on the page."}
+
+  - id: yael_auralis_inn
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: auralis, text: "Your guide lists an inn every ten miles."}
+      - {by: yael, text: "Travelers want to know where to sleep."}
+      - {by: auralis, text: "I have never slept anywhere but the alms house and here."}
+      - {by: yael, text: "Then I will mark this camp. It counts."}
+
+  - id: yael_auralis_prayer
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: yael, text: "I would like to copy that prayer."}
+      - {by: auralis, text: "We used to sing it."}
+      - {by: yael, text: "Then sing it slowly. I write slower than the alms house sang."}
+
+  - id: yael_auralis_book
+    kind: pair
+    cast: [yael, auralis]
+    lines:
+      - {by: auralis, text: "Why do you draw a mother and father under each creature?"}
+      - {by: yael, text: "To show where the young ones came from."}
+      - {by: auralis, text: "Draw who fed them, too. That is the part I would know."}
+
+  - id: yael_auralis_tower
+    kind: pair
+    cast: [yael, auralis]
+    after: [auralis_magisters_know]
+    lines:
+      - {by: yael, text: "I have a sketch of the steps now."}
+      - {by: auralis, text: "May I see where you stood to draw them?"}
+      - {by: yael, text: "At the foot of the steps. The whole doorway fits on a page from there."}
+      - {by: auralis, text: "That is where I was left."}
+
+  - id: yael_auralis_dark
+    kind: pair
+    cast: [yael, auralis]
+    if: {night: true}
+    lines:
+      - {by: auralis, text: "You can close your eyes. I will find the place for you tomorrow."}
+      - {by: yael, text: "The corner is turned down at the part I like."}
+      - {by: auralis, text: "Then I will start one page before it."}
+
+  # --- brinna + yael ---
+  - id: yael_brinna_supper
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: brinna, text: "You eat like a scholar. One hand on the spoon and one on the page."}
+      - {by: yael, text: "The page does not get cold."}
+      - {by: brinna, text: "The stew does. Page down."}
+
+  - id: yael_brinna_rise
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: brinna, text: "Come and draw the loaf now."}
+      - {by: yael, text: "It was half that size when I started."}
+      - {by: brinna, text: "That is why I said now."}
+
+  - id: yael_brinna_herbs
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: yael, text: "My guide says this one is good with fish."}
+      - {by: brinna, text: "Your guide left out how much. A handful for trout. Two for a carp."}
+
+  - id: yael_brinna_portion
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: yael, text: "You cooked for five tonight."}
+      - {by: brinna, text: "Habit. There is always somebody coming back late."}
+
+  - id: yael_brinna_pot
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: brinna, text: "Do not put the pot on that drawing."}
+      - {by: yael, text: "I thought you wanted the page flat."}
+      - {by: brinna, text: "The drawing is of the pot. I want to see it."}
+
+  - id: yael_brinna_road
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: yael, text: "Your hamlet is just off my map."}
+      - {by: brinna, text: "Put a loaf at the north edge and point it our way."}
+
+  - id: yael_brinna_measure
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: yael, text: "How much is a pinch in these hills?"}
+      - {by: brinna, text: "Show me your fingers. Two of yours to one of mine."}
+
+  - id: yael_brinna_name
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: brinna, text: "That mushroom is called a widow's cap."}
+      - {by: yael, text: "The books call it a little brown bonnet."}
+      - {by: brinna, text: "I like my name better. It keeps people from eating it."}
+
+  - id: yael_brinna_spoon
+    kind: pair
+    cast: [yael, brinna]
+    if: {hurt: true}
+    lines:
+      - {by: brinna, text: "Open up. A spoonful at a time."}
+      - {by: yael, text: "I can hold the spoon."}
+      - {by: brinna, text: "I know. You have been holding it upside down."}
+
+  - id: yael_brinna_button
+    kind: pair
+    cast: [yael, brinna]
+    lines:
+      - {by: yael, text: "I found your button in the flour."}
+      - {by: brinna, text: "Put it back a moment. Grandmother always hid a prize in the last cake."}
+
+  # --- gwen + yael ---
+  - id: yael_gwen_print
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: gwen, text: "You made my arms too small."}
+      - {by: yael, text: "I drew them to scale."}
+      - {by: gwen, text: "Get a bigger page."}
+
+  - id: yael_gwen_floor
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: yael, text: "Who taught you to fall?"}
+      - {by: gwen, text: "The floor. Good teacher. It never once let me win."}
+
+  - id: yael_gwen_score
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: gwen, text: "That is a tidy row of marks."}
+      - {by: yael, text: "One for every time you dropped your guard."}
+      - {by: gwen, text: "Tear that page out before we get to the Arena."}
+
+  - id: yael_gwen_angle
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: yael, text: "Your left shoulder comes forward when you mean to turn right."}
+      - {by: gwen, text: "I spent a summer learning that."}
+      - {by: yael, text: "It took me a summer to see it."}
+
+  - id: yael_gwen_age
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: yael, text: "What did you buy with the nine silver?"}
+      - {by: gwen, text: "Bread and a whetstone. See that hollow in the middle? That is how much fighting I have done since."}
+
+  - id: yael_gwen_list
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: gwen, text: "Put the difficult ones on the first page."}
+      - {by: yael, text: "I put them in order by name."}
+      - {by: gwen, text: "Give me a look at the A's, then."}
+
+  - id: yael_gwen_stretch
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: gwen, text: "You flinch when I stretch."}
+      - {by: yael, text: "You stretch as if you are about to hit somebody."}
+      - {by: gwen, text: "That is how you stretch."}
+
+  - id: yael_gwen_fear
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: gwen, text: "You drew my knees shaking."}
+      - {by: yael, text: "You said to draw everything."}
+      - {by: gwen, text: "Good. Leave it. Let the next girl know she can win like that."}
+
+  - id: yael_gwen_track
+    kind: pair
+    cast: [yael, gwen]
+    lines:
+      - {by: yael, text: "This looks like three men fighting a bear."}
+      - {by: gwen, text: "That was me practicing on my own."}
+
+  - id: yael_gwen_count
+    kind: pair
+    cast: [yael, gwen]
+    if: {night: true}
+    lines:
+      - {by: gwen, text: "You were counting in your sleep."}
+      - {by: yael, text: "I was trying to work out the length of a round."}
+      - {by: gwen, text: "You could have asked."}
+      - {by: yael, text: "I wanted to see if you counted faster when you were losing."}
+
+  # --- sora + yael ---
+  - id: yael_sora_blot
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: yael, text: "The printer left the Isles as one blot of ink."}
+      - {by: sora, text: "There is a hill in it. Put the temple on the hill."}
+      - {by: yael, text: "Anything else?"}
+      - {by: sora, text: "The garden. Then stop."}
+
+  - id: yael_sora_room
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: yael, text: "What does your temple call the seal room?"}
+      - {by: sora, text: "The room."}
+      - {by: yael, text: "And the other rooms?"}
+      - {by: sora, text: "Not the room."}
+
+  - id: yael_sora_book
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: sora, text: "Your book is smoking."}
+      - {by: yael, text: "Just the string. The pages will be quite safe."}
+      - {by: sora, text: "Your sleeve."}
+
+  - id: yael_sora_fan
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: yael, text: "I can draw you in three strokes."}
+      - {by: sora, text: "Do it."}
+      - {by: yael, text: "There."}
+      - {by: sora, text: "Four."}
+
+  - id: yael_sora_silk
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: yael, text: "The temple on the hill has a red roof in this painting."}
+      - {by: sora, text: "That is autumn."}
+      - {by: yael, text: "Then what is the roof made of?"}
+      - {by: sora, text: "Show me spring."}
+
+  - id: yael_sora_breath
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: sora, text: "Breathe."}
+      - {by: yael, text: "I was trying to hold the brush perfectly still."}
+      - {by: sora, text: "Breathe first."}
+
+  - id: yael_sora_hand
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: yael, text: "I need a measure for the width of this scroll."}
+      - {by: sora, text: "My hand."}
+      - {by: yael, text: "May I trace it?"}
+      - {by: sora, text: "Warm the ink."}
+
+  - id: yael_sora_seal
+    kind: pair
+    cast: [yael, sora]
+    lines:
+      - {by: yael, text: "Did the paper move when he moved?"}
+      - {by: sora, text: "No."}
+      - {by: yael, text: "Then how did you know?"}
+      - {by: sora, text: "The floor."}
+
+  - id: yael_sora_afterward
+    kind: pair
+    cast: [yael, sora]
+    after: [sora_warlord_rite]
+    lines:
+      - {by: yael, text: "Shall I draw him for the book?"}
+      - {by: sora, text: "Draw the keep."}
+      - {by: yael, text: "Open or shut?"}
+      - {by: sora, text: "Empty."}
+
+  - id: yael_sora_sleep
+    kind: pair
+    cast: [yael, sora]
+    if: {night: true}
+    lines:
+      - {by: sora, text: "Close the book."}
+      - {by: yael, text: "The ink is wet."}
+      - {by: sora, text: "I will turn the pages. Sleep."}
+
+  # --- isolde + yael ---
+  - id: yael_isolde_boots
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: yael, text: "You leave your boots unlaced by the fire every night."}
+      - {by: isolde, text: "Guard rule. Feet in and standing in one breath."}
+      - {by: yael, text: "Nobody calls the guard out here."}
+      - {by: isolde, text: "The boots do not know that."}
+
+  - id: yael_isolde_gauntlet
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: yael, text: "There are three scorch marks here."}
+      - {by: isolde, text: "Three seams. The sparks follow them out."}
+      - {by: yael, text: "Will you put the glove on the table?"}
+      - {by: isolde, text: "Move the ink first."}
+
+  - id: yael_isolde_bolt
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: isolde, text: "Your Tower gate has one bolt too many."}
+      - {by: yael, text: "I drew every one I saw."}
+      - {by: isolde, text: "The last one is a handle. It pulls the window shut."}
+
+  - id: yael_isolde_orders
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: yael, text: "Did the guard have a book of standing orders?"}
+      - {by: isolde, text: "One page. Stand. Do not open. Do not close."}
+      - {by: yael, text: "Who opened it, then?"}
+      - {by: isolde, text: "Not the guard."}
+
+  - id: yael_isolde_kitchen
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: yael, text: "The lower stair is worn hollow."}
+      - {by: isolde, text: "Novices. Even the better locks failed to keep them out of the kitchen."}
+
+  - id: yael_isolde_cuff
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: isolde, text: "Pull your cuff back before you dip the pen."}
+      - {by: yael, text: "It soaks up the drips."}
+      - {by: isolde, text: "The Tower issued us sand for that."}
+
+  - id: yael_isolde_coat
+    kind: pair
+    cast: [yael, isolde]
+    lines:
+      - {by: yael, text: "You have brushed through the nap on that shoulder."}
+      - {by: isolde, text: "The lantern strap sat there. Every night at the gate."}
+      - {by: yael, text: "Then I will draw the lantern and leave the shoulder smooth."}
+      - {by: isolde, text: "Draw it lit. It never went out on my watch."}
+
+  - id: yael_isolde_arrival
+    kind: event
+    cast: [yael, isolde]
+    after: [tower]
+    lines:
+      - {by: yael, text: "Which part of the Tower should I draw for someone coming up the road?"}
+      - {by: isolde, text: "The last bench before the steps. Mark how far it is to the next one."}
+
+  - id: yael_isolde_rest
+    kind: pair
+    cast: [yael, isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Lights out in the hall at the last bell."}
+      - {by: yael, text: "There is not a hall."}
+      - {by: isolde, text: "Old habit. Keep the lamp."}
+
+  - id: yael_isolde_last
+    kind: pair
+    cast: [yael, isolde]
+    after: [isolde_his_words]
+    lines:
+      - {by: isolde, text: "He walked slowly. He knew nobody would stop him."}
+      - {by: yael, text: "I will draw him walking slowly, then."}
+      - {by: isolde, text: "Draw me standing still. That is the part I remember."}
+
+  # --- mara + yael ---
+  - id: yael_mara_north
+    kind: pair
+    cast: [yael, mara]
+    lines:
+      - {by: mara, text: "Which way is north on this one?"}
+      - {by: yael, text: "Toward the binding."}
+      - {by: mara, text: "Good. I have been holding the river uphill."}
+
+  - id: yael_mara_ruins
+    kind: event
+    cast: [yael, mara]
+    after: [mara_west_marker]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: yael, text: "How far is it from here to the ruins?"}
+      - {by: mara, text: "Six hundred paces to the first stone. Velna's crew paced it. Put their names on it, not mine."}
+
+  - id: yael_mara_ink
+    kind: pair
+    cast: [yael, mara]
+    lines:
+      - {by: yael, text: "I keep the wet pages apart with reeds."}
+      - {by: mara, text: "Survey crew used string. Did not have to go looking for a swamp."}
+
+  - id: yael_mara_shot
+    kind: pair
+    cast: [yael, mara]
+    lines:
+      - {by: mara, text: "You would have to be twice as tall to see all that from here."}
+      - {by: yael, text: "I stood on a rock."}
+      - {by: mara, text: "Mark it. It is a better post than mine."}
+
+  - id: yael_mara_hand
+    kind: pair
+    cast: [yael, mara]
+    after: [mara_journal_hand]
+    lines:
+      - {by: yael, text: "Pell nearly went through the paper barring that seven."}
+      - {by: mara, text: "He did that on loose sheets. He used to write on his knee."}
+
+  - id: yael_mara_marker
+    kind: pair
+    cast: [yael, mara]
+    after: [mara_notched_posts]
+    lines:
+      - {by: yael, text: "I have rubbed out the posts. How will I show the turn?"}
+      - {by: mara, text: "Draw the holes. They did not take those."}
+
+  - id: yael_mara_soup
+    kind: pair
+    cast: [yael, mara]
+    lines:
+      - {by: yael, text: "The old survey books have a recipe for soup in them."}
+      - {by: mara, text: "Pell's. Stop after the second boiling."}
+
+  - id: yael_mara_pack
+    kind: pair
+    cast: [yael, mara]
+    lines:
+      - {by: yael, text: "One sheet for every mile, perhaps."}
+      - {by: mara, text: "Try a mile with the first hundred sheets on your back."}
+
+  - id: yael_mara_rain
+    kind: pair
+    cast: [yael, mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "You can measure the rain in that cup."}
+      - {by: yael, text: "I wanted to drink it."}
+      - {by: mara, text: "Measure first."}
+
+  - id: yael_mara_end
+    kind: pair
+    cast: [yael, mara]
+    after: [mara_book_closed]
+    lines:
+      - {by: yael, text: "I have left the last page for you, in case there is more."}
+      - {by: mara, text: "No more surveys. Give me the pencil."}
+      - {by: yael, text: "What shall I put at the top?"}
+      - {by: mara, text: "The names of the crew."}
+
+  # --- elara + yael ---
+  - id: yael_elara_blue
+    kind: pair
+    cast: [yael, elara]
+    lines:
+      - {by: yael, text: "I have tried three inks and none of them keep their blue."}
+      - {by: elara, text: "Tell me which three. I will try them together."}
+
+  - id: yael_elara_book
+    kind: pair
+    cast: [yael, elara]
+    lines:
+      - {by: elara, text: "Give me one corner of the page to burn."}
+      - {by: yael, text: "That is where I write my dates."}
+      - {by: elara, text: "I will take a short year."}
+
+  - id: yael_elara_ceiling
+    kind: pair
+    cast: [yael, elara]
+    lines:
+      - {by: yael, text: "How large was the hole, exactly?"}
+      - {by: elara, text: "You could put your head through it. The man upstairs did."}
+
+  - id: yael_elara_bottle
+    kind: pair
+    cast: [yael, elara]
+    lines:
+      - {by: elara, text: "I need to borrow your pen."}
+      - {by: yael, text: "For writing?"}
+      - {by: elara, text: "For the hollow bit. Mine will not reach the bottom."}
+
+  - id: yael_elara_jars
+    kind: pair
+    cast: [yael, elara]
+    after: [elara_dust_jar]
+    lines:
+      - {by: yael, text: "My drawing of the jar is different from yesterday's."}
+      - {by: elara, text: "Good. Draw it every morning. Leave it corked."}
+
+  - id: yael_elara_flower
+    kind: pair
+    cast: [yael, elara]
+    lines:
+      - {by: elara, text: "You drew the wrong flower on the poison jar."}
+      - {by: yael, text: "I drew what grows beside it."}
+      - {by: elara, text: "Then we had better go and get the right one. I picked a whole basket."}
+
+  - id: yael_elara_recipe
+    kind: pair
+    cast: [yael, elara]
+    after: [yael_leaf]
+    until: [yael_boat]
+    lines:
+      - {by: elara, text: "I can make fireproof paper. Leave me the blank pages."}
+      - {by: yael, text: "What about the ink?"}
+      - {by: elara, text: "First things first."}
+
+  - id: yael_elara_culverts
+    kind: event
+    cast: [yael, elara]
+    after: [elara_culverts_jar]
+    if: {region: [culverts]}
+    lines:
+      - {by: yael, text: "The Seabright almanac gives the Culverts one line. 'Do not.'"}
+      - {by: elara, text: "My master read it to me every spring. That is how I learned where they were."}
+
+  - id: yael_elara_gland
+    kind: pair
+    cast: [yael, elara]
+    after: [elara_wire_gland]
+    lines:
+      - {by: elara, text: "A whole coil in the place where a gland ought to be. I would like to see how long it is."}
+      - {by: yael, text: "Before you unwind it, let me draw which end went in first."}
+
+  - id: yael_elara_sleep
+    kind: pair
+    cast: [yael, elara]
+    after: [elara_culverts_jar]
+    if: {night: true}
+    lines:
+      - {by: yael, text: "You turned the jar to face the wall."}
+      - {by: elara, text: "I put the label between me and the glow. It was keeping me awake."}
+
+  # --- kael + yael ---
+  - id: yael_kael_guide
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: yael, text: "What is the first thing you would put in a guide to the desert?"}
+      - {by: kael, text: "Where to find water."}
+      - {by: yael, text: "And the second?"}
+      - {by: kael, text: "Where to find it when the first well is dry."}
+
+  - id: yael_kael_fold
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: yael, text: "I drew a line between where you stood and where you landed."}
+      - {by: kael, text: "I missed that bit. Mind if I look?"}
+
+  - id: yael_kael_tick
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: kael, text: "You have got your ear against the stone again."}
+      - {by: yael, text: "Three ticks. I want to know if they are equally spaced."}
+      - {by: kael, text: "Have your pencil ready. You get three."}
+
+  - id: yael_kael_well
+    kind: event
+    cast: [yael, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: yael, text: "The well was here when they printed this."}
+      - {by: kael, text: "It still is. Push your stick down through the sand."}
+
+  - id: yael_kael_cargo
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: yael, text: "What did your caravans carry out of Dunehold?"}
+      - {by: kael, text: "Salt out, wool back. Bronze when somebody paid for a guard."}
+      - {by: yael, text: "And you?"}
+      - {by: kael, text: "I was the guard."}
+
+  - id: yael_kael_years
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: yael, text: "Forty years on the road. I could fill a book."}
+      - {by: kael, text: "Begin with Dunehold. The first twenty years I was still learning the road."}
+
+  - id: yael_kael_mark
+    kind: pair
+    cast: [yael, kael]
+    after: [kael_inner_door]
+    lines:
+      - {by: yael, text: "Shall I draw the staff and the three strokes for you?"}
+      - {by: kael, text: "Make it pocket size. I will carry it."}
+
+  - id: yael_kael_lesson
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: kael, text: "Read me the bit about blisters."}
+      - {by: yael, text: "It says to stop and let your feet dry."}
+      - {by: kael, text: "Sound advice. Take off your boots."}
+
+  - id: yael_kael_sleep
+    kind: pair
+    cast: [yael, kael]
+    if: {night: true}
+    lines:
+      - {by: yael, text: "I cannot find the star you showed me."}
+      - {by: kael, text: "Wait for that cloud to move."}
+      - {by: yael, text: "It has not moved in an hour."}
+      - {by: kael, text: "That is a hill, then."}
+
+  - id: yael_kael_end
+    kind: pair
+    cast: [yael, kael]
+    lines:
+      - {by: kael, text: "Your guide stops at the Highland gate."}
+      - {by: yael, text: "The printer ran out of pages."}
+      - {by: kael, text: "The road did not. I will walk you the rest."}

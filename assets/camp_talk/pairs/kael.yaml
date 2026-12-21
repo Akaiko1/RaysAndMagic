@@ -1,0 +1,1418 @@
+scenes:
+  # --- gareth + kael ---
+  - id: gareth_kael_old_men
+    kind: pair
+    cast: [gareth, kael]
+    lines:
+      - {by: gareth, text: "I take first watch."}
+      - {by: kael, text: "You always do. I take the last. Old men wake early."}
+      - {by: gareth, text: "You are not that old."}
+      - {by: kael, text: "Then I wake early out of habit. Same watch."}
+
+  - id: gareth_kael_camels
+    kind: pair
+    cast: [gareth, kael]
+    lines:
+      - {by: kael, text: "On the caravan road we counted the camels at dusk and again at dawn."}
+      - {by: gareth, text: "In the watch it was boats."}
+      - {by: kael, text: "Same rule. Different smell."}
+
+  - id: gareth_kael_cannot_count
+    kind: pair
+    cast: [gareth, kael]
+    lines:
+      - {by: gareth, text: "You were behind me, and then you were in front of me."}
+      - {by: kael, text: "I stepped. You were watching the trees."}
+      - {by: gareth, text: "I was. I do not like a man I cannot count."}
+
+  - id: gareth_kael_circle
+    kind: pair
+    cast: [gareth, kael]
+    lines:
+      - {by: gareth, text: "You never hurry."}
+      - {by: kael, text: "I hurried once, in the desert. I walked in a circle for a day."}
+      - {by: gareth, text: "And now?"}
+      - {by: kael, text: "Now I walk straight and slowly."}
+
+  - id: gareth_kael_before_trouble
+    kind: pair
+    cast: [gareth, kael]
+    lines:
+      - {by: kael, text: "You give orders the way the good caravan masters did. Short, and before the trouble."}
+      - {by: gareth, text: "After the trouble is too late for orders."}
+      - {by: kael, text: "That is what they said too."}
+
+  - id: gareth_kael_open_ground
+    kind: pair
+    cast: [gareth, kael]
+    lines:
+      - {by: gareth, text: "This is a poor post. Open ground on three sides."}
+      - {by: kael, text: "Open ground shows you who is coming. Caravans like it."}
+      - {by: gareth, text: "In the harbor we liked walls."}
+      - {by: kael, text: "Then tonight you sleep, and I watch the open ground."}
+
+  - id: gareth_kael_well
+    kind: event
+    cast: [gareth, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "Three days east there is a well with sweet water."}
+      - {by: gareth, text: "Are you sure it is still there?"}
+      - {by: kael, text: "No. I am sure it was."}
+
+  - id: gareth_kael_ground
+    kind: event
+    cast: [gareth, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: gareth, text: "You stumbled and stayed down."}
+      - {by: kael, text: "The ground came up. It does that more each year."}
+      - {by: gareth, text: "Then I walk on your left from now on."}
+
+  - id: gareth_kael_where_you_fall
+    kind: event
+    cast: [gareth, kael]
+    if: {fell: [gareth]}
+    lines:
+      - {by: kael, text: "One step, and I was beside you."}
+      - {by: gareth, text: "In the open. They saw you."}
+      - {by: kael, text: "I step where you fall. Fall somewhere better."}
+
+  - id: gareth_kael_sails
+    kind: oruun
+    cast: [gareth, kael]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: kael, text: "He has not walked one mile for the Tower himself."}
+      - {by: gareth, text: "He sails."}
+      - {by: kael, text: "Sailing is walking for lazy men."}
+
+  # --- elara + kael ---
+  - id: elara_kael_flake
+    kind: pair
+    cast: [elara, kael]
+    lines:
+      - {by: elara, text: "Can I have a splinter off your staff? One splinter."}
+      - {by: kael, text: "No."}
+      - {by: elara, text: "Half a splinter."}
+      - {by: kael, text: "The hermit gave it to me whole. It stays whole."}
+
+  - id: elara_kael_three_ticks
+    kind: pair
+    cast: [elara, kael]
+    lines:
+      - {by: elara, text: "Your stone ticks three times before you step. I timed it."}
+      - {by: kael, text: "So did I, the first year."}
+      - {by: elara, text: "What did you find out?"}
+      - {by: kael, text: "That it ticks three times."}
+
+  - id: elara_kael_moment
+    kind: pair
+    cast: [elara, kael]
+    lines:
+      - {by: elara, text: "How long until the brew settles?"}
+      - {by: kael, text: "You asked me that a moment ago."}
+      - {by: elara, text: "A moment is a long time."}
+      - {by: kael, text: "Not at my age."}
+
+  - id: elara_kael_look_twice
+    kind: pair
+    cast: [elara, kael]
+    lines:
+      - {by: kael, text: "On the road we say: look twice, step once."}
+      - {by: elara, text: "I look once and step twice. It saves time."}
+      - {by: kael, text: "It saves it for the healer."}
+
+  - id: elara_kael_tea
+    kind: pair
+    cast: [elara, kael]
+    lines:
+      - {by: elara, text: "Does the step hurt?"}
+      - {by: kael, text: "My ears pop. Nothing more."}
+      - {by: elara, text: "I will write that down. Then I want to try it."}
+
+  - id: elara_kael_dates
+    kind: pair
+    cast: [elara, kael]
+    lines:
+      - {by: kael, text: "Caravan food was dates and flat bread for a month at a time."}
+      - {by: elara, text: "I ate whatever my master spilled."}
+      - {by: kael, text: "Then you ate well, and dangerously."}
+
+  - id: elara_kael_rubbing
+    kind: pair
+    cast: [elara, kael]
+    after: [kael_inner_door]
+    lines:
+      - {by: elara, text: "The hermit's mark on the Sanctum door. Did you take a rubbing of it?"}
+      - {by: kael, text: "No."}
+      - {by: elara, text: "I did. It is in the blue jar. It is yours if you want it."}
+
+  - id: elara_kael_two_oils
+    kind: event
+    cast: [elara, kael]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: elara, text: "Does Dunehold have an alchemist?"}
+      - {by: kael, text: "Two. They sell the same oil under different names."}
+      - {by: elara, text: "I want both bottles."}
+
+  - id: elara_kael_smoke
+    kind: event
+    cast: [elara, kael]
+    if: {fell: [elara]}
+    lines:
+      - {by: kael, text: "You fell over in your own smoke."}
+      - {by: elara, text: "It was a new mixture."}
+      - {by: kael, text: "It worked."}
+
+  - id: elara_kael_younger
+    kind: event
+    cast: [elara, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: elara, text: "I gave you a red flask. Do you feel younger?"}
+      - {by: kael, text: "I feel older, and full of flask."}
+
+  - id: elara_kael_boasting
+    kind: oruun
+    cast: [elara, kael]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: kael, text: "A captain who talks about his ship to strangers is a long way from it."}
+      - {by: elara, text: "Or close to it, and boasting."}
+
+  # --- lysander + kael ---
+  - id: lysander_kael_four_wrong
+    kind: pair
+    cast: [lysander, kael]
+    lines:
+      - {by: kael, text: "I have walked nine of the roads in that book. Four are drawn wrong."}
+      - {by: lysander, text: "Which four?"}
+      - {by: kael, text: "Walk them and see."}
+
+  - id: lysander_kael_someone_like_you
+    kind: pair
+    cast: [lysander, kael]
+    after: [lysander_kael_four_wrong]
+    lines:
+      - {by: lysander, text: "Your stone ticks three times before you step. I want to know why."}
+      - {by: kael, text: "The hermit knew. He never wrote it down."}
+      - {by: lysander, text: "Then I will."}
+      - {by: kael, text: "He said someone like you would say that."}
+
+  - id: lysander_kael_two_pages
+    kind: pair
+    cast: [lysander, kael]
+    after: [lysander_kael_someone_like_you]
+    lines:
+      - {by: lysander, text: "I have written down everything you said about the Fold Step. It fills two pages."}
+      - {by: kael, text: "I said it all in one breath."}
+      - {by: lysander, text: "I added notes."}
+      - {by: kael, text: "The hermit would have liked you. He would not have read the notes."}
+
+  - id: lysander_kael_list_kept
+    kind: pair
+    cast: [lysander, kael]
+    lines:
+      - {by: kael, text: "Road saying: water first, then fire, then talk."}
+      - {by: lysander, text: "That is a list."}
+      - {by: kael, text: "On the road, a list you keep is a saying."}
+
+  - id: lysander_kael_give_or_take
+    kind: pair
+    cast: [lysander, kael]
+    lines:
+      - {by: lysander, text: "How old are you, Kael?"}
+      - {by: kael, text: "Sixty, give or take a desert."}
+      - {by: lysander, text: "That is imprecise."}
+      - {by: kael, text: "So are deserts."}
+
+  - id: lysander_kael_collar
+    kind: event
+    cast: [lysander, kael]
+    if: {killed: [ancient_god_of_death]}
+    lines:
+      - {by: lysander, text: "The thing on the dais had letters stamped on it. No Tower hand I have ever read."}
+      - {by: kael, text: "The hermit drew letters like that in the sand. He never said what they meant."}
+
+  - id: lysander_kael_changed_its_mind
+    kind: pair
+    cast: [lysander, kael]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "You said 'step' in your sleep and reached for your staff."}
+      - {by: kael, text: "Did I go anywhere?"}
+      - {by: lysander, text: "Nowhere."}
+      - {by: kael, text: "Then I asked it in a dream and stayed put. Wake me if it happens again."}
+
+  - id: lysander_kael_reading_closed
+    kind: pair
+    cast: [lysander, kael]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: kael, text: "You sleep with the lamp lit now."}
+      - {by: lysander, text: "I read."}
+      - {by: kael, text: "The book was closed."}
+      - {by: lysander, text: "I was reading it closed."}
+
+  - id: lysander_kael_too_old
+    kind: event
+    cast: [lysander, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: lysander, text: "You went down. You are too old to go down."}
+      - {by: kael, text: "That is why I got up quickly. No time to waste."}
+
+  - id: lysander_kael_walk_well
+    kind: pair
+    cast: [lysander, kael]
+    lines:
+      - {by: kael, text: "You walked well today."}
+      - {by: lysander, text: "I walked as I always do."}
+      - {by: kael, text: "Then you always walk well. I had not said so."}
+
+  # --- mara + kael ---
+  - id: mara_kael_paces_or_days
+    kind: pair
+    cast: [mara, kael]
+    lines:
+      - {by: mara, text: "From the Dunehold well to the Pyramid steps is nineteen thousand paces."}
+      - {by: kael, text: "A day and a half, by my feet."}
+      - {by: mara, text: "Paces are exact."}
+      - {by: kael, text: "Days are what you pack food for."}
+
+  - id: mara_kael_here_then_there
+    kind: pair
+    cast: [mara, kael]
+    after: [mara_kael_paces_or_days]
+    lines:
+      - {by: mara, text: "When you Fold Step, how many paces do I write down?"}
+      - {by: kael, text: "None."}
+      - {by: mara, text: "The book has no column for none."}
+      - {by: kael, text: "Then write 'Kael was here, then there'."}
+
+  - id: mara_kael_his_names
+    kind: pair
+    cast: [mara, kael]
+    after: [mara_kael_here_then_there]
+    lines:
+      - {by: mara, text: "I have put your desert roads in my book, under your names for them."}
+      - {by: kael, text: "The hermit named three of them."}
+      - {by: mara, text: "Then those three are under his."}
+      - {by: kael, text: "Good. Now somebody has written him down."}
+
+  - id: mara_kael_river_moves
+    kind: pair
+    cast: [mara, kael]
+    lines:
+      - {by: kael, text: "Road saying: the map is right until the river moves."}
+      - {by: mara, text: "Then I redraw the river."}
+      - {by: kael, text: "Yes. That is the rest of the saying."}
+
+  - id: mara_kael_got_lost_once
+    kind: pair
+    cast: [mara, kael]
+    lines:
+      - {by: mara, text: "The crews hired a desert guide once. An old man with a staff who never got lost."}
+      - {by: kael, text: "When?"}
+      - {by: mara, text: "Before my time."}
+      - {by: kael, text: "Then it was me, and I did get lost once. I never told them."}
+
+  - id: mara_kael_both_watches
+    kind: pair
+    cast: [mara, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "I take second watch tonight."}
+      - {by: mara, text: "I took both watches last night."}
+      - {by: kael, text: "I know. I was awake for both."}
+
+  - id: mara_kael_in_the_shade
+    kind: pair
+    cast: [mara, kael]
+    lines:
+      - {by: kael, text: "Hold the stone, just after a step."}
+      - {by: mara, text: "Warmer than my hand."}
+      - {by: kael, text: "It was on my staff, in the shade."}
+      - {by: mara, text: "Noted, with the date."}
+
+  - id: mara_kael_fall_left
+    kind: event
+    cast: [mara, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: mara, text: "You went down right in front of me, in my line of fire."}
+      - {by: kael, text: "Next time I will fall out of your line. I am old, not careless."}
+
+  - id: mara_kael_named_dunes
+    kind: event
+    cast: [mara, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "This is my road. Every dune here has a name."}
+      - {by: mara, text: "Dunes move."}
+      - {by: kael, text: "The names move with them."}
+      - {by: mara, text: "That is a terrible way to keep a map."}
+
+  - id: mara_kael_other_roads
+    kind: pair
+    cast: [mara, kael]
+    after: [mara_book_closed]
+    lines:
+      - {by: kael, text: "You closed your survey book."}
+      - {by: mara, text: "On the crew's road. The other roads are still in it."}
+      - {by: kael, text: "Good. Keep it open for those."}
+
+  # --- celestine + kael ---
+  - id: celestine_kael_looking
+    kind: pair
+    cast: [celestine, kael]
+    lines:
+      - {by: kael, text: "Your priests went up and did not come down. My hermit went in and did not come out."}
+      - {by: celestine, text: "I waited a year. Then I came looking."}
+      - {by: kael, text: "I waited a winter. Then I came looking too."}
+
+  - id: celestine_kael_mule
+    kind: pair
+    cast: [celestine, kael]
+    lines:
+      - {by: kael, text: "On the road we say: feed the mule before yourself."}
+      - {by: celestine, text: "At the church we said: feed the poor before yourself."}
+      - {by: kael, text: "Your church and my mule would have got on."}
+
+  - id: celestine_kael_knees
+    kind: pair
+    cast: [celestine, kael]
+    lines:
+      - {by: celestine, text: "Your knees cracked when you sat down."}
+      - {by: kael, text: "They have walked further than you. Let them talk."}
+
+  - id: celestine_kael_elbow
+    kind: pair
+    cast: [celestine, kael]
+    if: {hurt: true}
+    lines:
+      - {by: kael, text: "You heal every scratch. I let the small ones close by themselves."}
+      - {by: celestine, text: "I close them because I can."}
+      - {by: kael, text: "Fair. Do my elbow, then."}
+
+  - id: celestine_kael_for_yourself
+    kind: pair
+    cast: [celestine, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "You pray for everybody by name. Do you pray for yourself?"}
+      - {by: celestine, text: "Last. If I am still awake."}
+      - {by: kael, text: "Then I will do it. I am always awake."}
+
+  - id: celestine_kael_stone
+    kind: pair
+    cast: [celestine, kael]
+    lines:
+      - {by: celestine, text: "I knocked your staff over in the dark. I am sorry."}
+      - {by: kael, text: "The stone ticked once when it hit. I counted heads after. We were all still here."}
+      - {by: celestine, text: "I count heads every night. Tonight I will count yours twice."}
+
+  - id: celestine_kael_cook
+    kind: event
+    cast: [celestine, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "I guided caravans across this sand for twenty years."}
+      - {by: celestine, text: "Did you ever lose one?"}
+      - {by: kael, text: "Two camels and a cook. The cook came back."}
+
+  - id: celestine_kael_rite_anyway
+    kind: event
+    cast: [celestine, kael]
+    if: {killed: [ancient_god_of_death]}
+    lines:
+      - {by: celestine, text: "We did not find your hermit down there. Do you want the rite said for him?"}
+      - {by: kael, text: "Say it anyway. He will have earned it somewhere."}
+
+  - id: celestine_kael_own_height
+    kind: event
+    cast: [celestine, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: kael, text: "Did I fall far?"}
+      - {by: celestine, text: "Your own height."}
+      - {by: kael, text: "At my age, that is far enough."}
+
+  - id: celestine_kael_oruun_ask
+    kind: oruun
+    cast: [celestine, kael]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: kael, text: "Ask it what burned. A man who says that already knows."}
+      - {by: celestine, text: "Then he could just tell us."}
+      - {by: kael, text: "He could. He likes to watch us ask."}
+
+  # --- isolde + kael ---
+  - id: isolde_kael_doors
+    kind: pair
+    cast: [isolde, kael]
+    lines:
+      - {by: kael, text: "My hermit walked into the Pyramid and never came out."}
+      - {by: isolde, text: "I watched a man walk out of the Tower and never come back."}
+      - {by: kael, text: "Doors. I have stopped trusting them."}
+      - {by: isolde, text: "I stood one for years. You are right."}
+
+  - id: isolde_kael_three
+    kind: pair
+    cast: [isolde, kael]
+    lines:
+      - {by: isolde, text: "Your stone ticks before you step. Three times. I keep the count from the rear."}
+      - {by: kael, text: "Good. Somebody at the rear should know when I am about to go."}
+      - {by: isolde, text: "My gauntlet sparks from three seams. Always three. I count those too."}
+
+  - id: isolde_kael_sit
+    kind: pair
+    cast: [isolde, kael]
+    lines:
+      - {by: kael, text: "You stand watch with your hand on the sword all night."}
+      - {by: isolde, text: "Guard habit."}
+      - {by: kael, text: "Sit. You can watch sitting down. I have done it on every road from here to Dunehold."}
+
+  - id: isolde_kael_boots
+    kind: pair
+    cast: [isolde, kael]
+    lines:
+      - {by: kael, text: "You put your boots on the table at every inn."}
+      - {by: isolde, text: "Guard boots. The only thing the Tower let us keep."}
+      - {by: kael, text: "Good boots. I noticed."}
+
+  - id: isolde_kael_sayings
+    kind: pair
+    cast: [isolde, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "On the road we say: a guide who is sure is a guide who is lost."}
+      - {by: isolde, text: "In the guard we said: a quiet door is a door to check."}
+      - {by: kael, text: "Then check it. I will mind the fire."}
+
+  - id: isolde_kael_stew
+    kind: pair
+    cast: [isolde, kael]
+    lines:
+      - {by: isolde, text: "What is in this?"}
+      - {by: kael, text: "Caravan stew. Dates, onion, and whatever the mule did not eat."}
+      - {by: isolde, text: "It is good. I will not ask about the rest."}
+
+  - id: isolde_kael_luck
+    kind: event
+    cast: [isolde, kael]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: isolde, text: "Dunehold's gate. Two guards, both asleep."}
+      - {by: kael, text: "They were asleep when I hired out of that gate as a boy. The town is still here."}
+      - {by: isolde, text: "Luck is not a guard."}
+
+  - id: isolde_kael_from_the_front
+    kind: event
+    cast: [isolde, kael]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: kael, text: "The one who walked past your door. Is he finished?"}
+      - {by: isolde, text: "Finished. This time I saw him from the front."}
+
+  - id: isolde_kael_road_position
+    kind: event
+    cast: [isolde, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: isolde, text: "The old man is on his feet again. Mostly."}
+      - {by: kael, text: "The old man was resting."}
+      - {by: isolde, text: "On his face?"}
+      - {by: kael, text: "It is a road position."}
+
+  - id: isolde_kael_oruun_long_eyes
+    kind: oruun
+    cast: [isolde, kael]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: kael, text: "He saw it from the sea. Long eyes."}
+      - {by: isolde, text: "Long eyes and no hands. He has not helped us once."}
+      - {by: kael, text: "Watchers seldom do."}
+
+  # --- silvelyn + kael ---
+  - id: silvelyn_kael_quiver
+    kind: pair
+    cast: [silvelyn, kael]
+    lines:
+      - {by: kael, text: "A road walked fast is a road walked twice."}
+      - {by: silvelyn, text: "What does that mean?"}
+      - {by: kael, text: "You dropped your quiver a mile back. I picked it up."}
+
+  - id: silvelyn_kael_third_tick
+    kind: pair
+    cast: [silvelyn, kael]
+    lines:
+      - {by: kael, text: "The stone ticks three times before a step. Count with me next time."}
+      - {by: silvelyn, text: "Two, then you were gone."}
+      - {by: kael, text: "Then you blinked on the third."}
+
+  - id: silvelyn_kael_how_old
+    kind: pair
+    cast: [silvelyn, kael]
+    lines:
+      - {by: silvelyn, text: "How old are you?"}
+      - {by: kael, text: "I took to the roads as a boy, and that was forty years ago."}
+      - {by: silvelyn, text: "Then how do you keep up with me?"}
+      - {by: kael, text: "I do not keep up. I walk to where you will stop, and wait there."}
+
+  - id: silvelyn_kael_ridge
+    kind: pair
+    cast: [silvelyn, kael]
+    lines:
+      - {by: silvelyn, text: "Eat faster. We can be over the ridge by dark."}
+      - {by: kael, text: "The ridge will be there at dawn. So will we, if we wait for it."}
+
+  - id: silvelyn_kael_tails
+    kind: pair
+    cast: [silvelyn, kael]
+    lines:
+      - {by: kael, text: "The hermit who taught me the step lived on lizards for thirty years."}
+      - {by: silvelyn, text: "Lizards are mostly tail."}
+      - {by: kael, text: "He said so too. He ate the tails."}
+
+  - id: silvelyn_kael_short_pieces
+    kind: pair
+    cast: [silvelyn, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "Sleep. I will take this watch."}
+      - {by: silvelyn, text: "You took the last one."}
+      - {by: kael, text: "Old men sleep in short pieces. I have a few left over."}
+
+  - id: silvelyn_kael_best_poacher
+    kind: pair
+    cast: [silvelyn, kael]
+    lines:
+      - {by: silvelyn, text: "Teach me the step. I would be the best poacher alive."}
+      - {by: kael, text: "That is why I will not."}
+
+  - id: silvelyn_kael_soft_sand
+    kind: event
+    cast: [silvelyn, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "I guided caravans across this sand for twenty years. Walk where I walk."}
+      - {by: silvelyn, text: "And if I do not?"}
+      - {by: kael, text: "Then you find the soft sand. Once."}
+
+  - id: silvelyn_kael_get_up
+    kind: event
+    cast: [silvelyn, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: silvelyn, text: "I thought old men fell slower."}
+      - {by: kael, text: "We fall the same. We get up slower. Give me your arm."}
+
+  - id: silvelyn_kael_caravan
+    kind: event
+    cast: [silvelyn, kael]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: kael, text: "My caravans went the long way round those seals for twenty years. Thank you."}
+      - {by: silvelyn, text: "You are welcome. It burned my best arrow, so I owed it one."}
+
+  - id: silvelyn_kael_oruun_long_way
+    kind: oruun
+    cast: [silvelyn, kael]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: kael, text: "A long way, he says. He has not walked anywhere. You can tell."}
+      - {by: silvelyn, text: "How?"}
+      - {by: kael, text: "He thinks this is a long way."}
+
+  # --- sora + kael ---
+  - id: sora_kael_closed_mouth
+    kind: pair
+    cast: [sora, kael]
+    lines:
+      - {by: kael, text: "My hermit said a closed mouth catches no sand."}
+      - {by: sora, text: "Mine said nothing."}
+      - {by: kael, text: "Then he taught you well."}
+
+  - id: sora_kael_ticking
+    kind: pair
+    cast: [sora, kael]
+    lines:
+      - {by: kael, text: "The stone ticks three times before a step, and it is warm after."}
+      - {by: sora, text: "Things that tick are counting."}
+      - {by: kael, text: "Then it has counted to three a great many times. It has not lost count yet."}
+
+  - id: sora_kael_tea
+    kind: pair
+    cast: [sora, kael]
+    lines:
+      - {by: kael, text: "Tea?"}
+      - {by: sora, text: "Yes."}
+      - {by: kael, text: "That is the longest talk we have had."}
+      - {by: sora, text: "Yes."}
+
+  - id: sora_kael_brother_sen
+    kind: pair
+    cast: [sora, kael]
+    if: {quest_done: [unbroken_mountain]}
+    lines:
+      - {by: kael, text: "I knew Mira's teacher. Brother Sen walked the desert wells with my caravans."}
+      - {by: sora, text: "He could not mend his boots."}
+      - {by: kael, text: "Never once. We carried spare boots for him."}
+
+  - id: sora_kael_knees
+    kind: pair
+    cast: [sora, kael]
+    lines:
+      - {by: sora, text: "Your knees crack when you sit."}
+      - {by: kael, text: "Sit on cold ground as many years as I have and yours will too."}
+      - {by: sora, text: "Fair."}
+
+  - id: sora_kael_half_open
+    kind: pair
+    cast: [sora, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "You sit the night through with your eyes open."}
+      - {by: sora, text: "Half open. The temple taught half."}
+      - {by: kael, text: "The road taught me the same half."}
+
+  - id: sora_kael_i_walk
+    kind: pair
+    cast: [sora, kael]
+    lines:
+      - {by: kael, text: "Take my hand. One step, and we are on that ridge."}
+      - {by: sora, text: "I walk."}
+      - {by: kael, text: "It is a long way."}
+      - {by: sora, text: "I walk."}
+
+  - id: sora_kael_barefoot
+    kind: event
+    cast: [sora, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "Walk in my steps. The sand here moves at night."}
+      - {by: sora, text: "Barefoot is better."}
+      - {by: kael, text: "Barefoot is hot. You will learn by noon."}
+
+  - id: sora_kael_homes_change
+    kind: event
+    cast: [sora, kael]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: kael, text: "Your home?"}
+      - {by: sora, text: "My temple's ground. Behind the castle."}
+      - {by: kael, text: "Then we go slow. Homes change while you are away."}
+
+  - id: sora_kael_oruun_wait
+    kind: oruun
+    cast: [sora, kael]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: kael, text: "Let him wait. I am better at it than he is."}
+      - {by: sora, text: "So am I."}
+
+  # --- auberon + kael ---
+  - id: auberon_kael_cart
+    kind: pair
+    cast: [auberon, kael]
+    lines:
+      - {by: kael, text: "Your order charged a copper a cart on the Highland road."}
+      - {by: auberon, text: "For the upkeep."}
+      - {by: kael, text: "I once paid for a cart with no wheels. We were carrying it."}
+      - {by: auberon, text: "The charter says per cart."}
+
+  - id: auberon_kael_waiting
+    kind: pair
+    cast: [auberon, kael]
+    lines:
+      - {by: kael, text: "You walk like a man late for something."}
+      - {by: auberon, text: "The road is waiting."}
+      - {by: kael, text: "Roads wait well. They get a lot of practice."}
+
+  - id: auberon_kael_ticks
+    kind: pair
+    cast: [auberon, kael]
+    lines:
+      - {by: auberon, text: "You vanish in the middle of a fight. Without a word."}
+      - {by: kael, text: "Then I am somewhere else, behind the thing you are fighting."}
+      - {by: auberon, text: "I do not like it."}
+      - {by: kael, text: "It does not ask."}
+
+  - id: auberon_kael_hermit
+    kind: pair
+    cast: [auberon, kael]
+    lines:
+      - {by: auberon, text: "The hermit who taught you. Was he a man of the Light?"}
+      - {by: kael, text: "He never said. He walked into the Pyramid and did not come out."}
+      - {by: auberon, text: "Then I will say a prayer for him."}
+      - {by: kael, text: "Keep it short. He talked very little."}
+
+  - id: auberon_kael_second_telling
+    kind: pair
+    cast: [auberon, kael]
+    lines:
+      - {by: auberon, text: "You let that merchant take two silver too many."}
+      - {by: kael, text: "He has a sick wife."}
+      - {by: auberon, text: "How do you know?"}
+      - {by: kael, text: "He told me. Twice. I paid for the second telling."}
+
+  - id: auberon_kael_knees
+    kind: pair
+    cast: [auberon, kael]
+    lines:
+      - {by: auberon, text: "How long have you walked the roads?"}
+      - {by: kael, text: "Forty years."}
+      - {by: auberon, text: "And never kept one. My order kept one road for two hundred years."}
+      - {by: kael, text: "I kept one once, for a week. Then I wanted to see where it went."}
+
+  - id: auberon_kael_first_watch
+    kind: pair
+    cast: [auberon, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "Sleep, Auberon. I have the first watch."}
+      - {by: auberon, text: "You had it last night."}
+      - {by: kael, text: "On the caravans the guide took first watch every night. Habit."}
+
+  - id: auberon_kael_salt
+    kind: event
+    cast: [auberon, kael]
+    if: {region: [highlands]}
+    lines:
+      - {by: kael, text: "Your road. I walked it once with a salt caravan, long ago."}
+      - {by: auberon, text: "Then you paid the toll."}
+      - {by: kael, text: "I paid. Your sergeant wrote my name in his book and spelled it wrong."}
+
+  - id: auberon_kael_never
+    kind: event
+    cast: [auberon, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: auberon, text: "You went down, Kael. I was ten paces off."}
+      - {by: kael, text: "I have been down before. I got up before, too."}
+      - {by: auberon, text: "My order guarded every traveler on the Highland road. You are a traveler. Walk nearer to me."}
+      - {by: kael, text: "All my years on the roads, and at last I have an escort."}
+
+  - id: auberon_kael_oruun_long_road
+    kind: oruun
+    cast: [auberon, kael]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: kael, text: "He asks why we walk so far. I walk because the road goes on."}
+      - {by: auberon, text: "I walk because the Tower asked."}
+      - {by: kael, text: "Then one of us has a reason."}
+
+  # --- gwen + kael ---
+  - id: gwen_kael_cheating
+    kind: pair
+    cast: [gwen, kael]
+    lines:
+      - {by: gwen, text: "That step of yours. At the Arena they would call it cheating."}
+      - {by: kael, text: "In the desert they called it getting home."}
+
+  - id: gwen_kael_slower
+    kind: pair
+    cast: [gwen, kael]
+    lines:
+      - {by: kael, text: "You fight like you have something to prove."}
+      - {by: gwen, text: "I do."}
+      - {by: kael, text: "Prove it slower. Then you get to prove it longer."}
+
+  - id: gwen_kael_wages
+    kind: pair
+    cast: [gwen, kael]
+    lines:
+      - {by: gwen, text: "What does a caravan guide earn?"}
+      - {by: kael, text: "Two silver a day, and water."}
+      - {by: gwen, text: "I made that in one bout."}
+      - {by: kael, text: "I made it every day for twenty years."}
+
+  - id: gwen_kael_dune
+    kind: pair
+    cast: [gwen, kael]
+    lines:
+      - {by: gwen, text: "Old man, in all your years on the roads, how many real fights?"}
+      - {by: kael, text: "Six. I walked away from the rest."}
+      - {by: gwen, text: "Six. I had six in one week at the Arena."}
+      - {by: kael, text: "And I am still walking."}
+
+  - id: gwen_kael_eight
+    kind: pair
+    cast: [gwen, kael]
+    lines:
+      - {by: gwen, text: "Rate me, old man. Out of ten."}
+      - {by: kael, text: "Eight. Nine when you wait."}
+      - {by: gwen, text: "I never wait."}
+      - {by: kael, text: "Eight."}
+
+  - id: gwen_kael_morning
+    kind: pair
+    cast: [gwen, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "Sleep. The fight will still be there in the morning."}
+      - {by: gwen, text: "What if it leaves?"}
+      - {by: kael, text: "Then you slept well."}
+
+  - id: gwen_kael_lamp
+    kind: pair
+    cast: [gwen, kael]
+    lines:
+      - {by: gwen, text: "Your hermit walked into the Pyramid alone?"}
+      - {by: kael, text: "Alone, with a lamp."}
+      - {by: gwen, text: "Brave."}
+      - {by: kael, text: "Or tired of company. He never said which."}
+
+  - id: gwen_kael_carry
+    kind: event
+    cast: [gwen, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: gwen, text: "You went down. I thought old men knew how to step."}
+      - {by: kael, text: "I stepped. I stepped wrong."}
+      - {by: gwen, text: "Step right tomorrow. I am not carrying you."}
+      - {by: kael, text: "You carried me today."}
+
+  - id: gwen_kael_heat
+    kind: event
+    cast: [gwen, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "Desert. I led caravans through here for twenty years."}
+      - {by: gwen, text: "Anything worth fighting?"}
+      - {by: kael, text: "The heat. Nobody beats the heat."}
+      - {by: gwen, text: "I will."}
+
+  - id: gwen_kael_oruun_sleep
+    kind: oruun
+    cast: [gwen, kael]
+    if: {oruun_topic: [sleep]}
+    lines:
+      - {by: kael, text: "He talks about our sleep a great deal. Old men and captains do."}
+      - {by: gwen, text: "You talk about it more."}
+      - {by: kael, text: "I get less of it."}
+
+  # --- mirelle + kael ---
+  - id: mirelle_kael_camels
+    kind: pair
+    cast: [mirelle, kael]
+    lines:
+      - {by: kael, text: "Camels spit at me and never at you. Twenty years with camels. Explain that."}
+      - {by: mirelle, text: "You call them stupid."}
+      - {by: kael, text: "They are stupid."}
+      - {by: mirelle, text: "And they know it is you saying it."}
+
+  - id: mirelle_kael_hares_look
+    kind: pair
+    cast: [mirelle, kael]
+    lines:
+      - {by: mirelle, text: "When your stone ticks, the hares look at the place where you will land. Before you land."}
+      - {by: kael, text: "Hares have more sense than most guides I worked with."}
+
+  - id: mirelle_kael_lizard
+    kind: pair
+    cast: [mirelle, kael]
+    lines:
+      - {by: mirelle, text: "Your hermit. Did he keep animals?"}
+      - {by: kael, text: "A lizard. It sat on his head at noon. He said it kept the sun off."}
+      - {by: mirelle, text: "It was keeping warm."}
+      - {by: kael, text: "Then both of them were content. That is rare enough."}
+
+  - id: mirelle_kael_never_name
+    kind: pair
+    cast: [mirelle, kael]
+    lines:
+      - {by: kael, text: "Old guides had a rule. Never name a camel. You will not want to eat it later."}
+      - {by: mirelle, text: "I name every camel I meet."}
+      - {by: kael, text: "Then you will starve with good manners."}
+
+  - id: mirelle_kael_one_eye
+    kind: pair
+    cast: [mirelle, kael]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "You sleep with one eye open."}
+      - {by: kael, text: "Forty years on the road. The other eye is resting."}
+      - {by: mirelle, text: "The owls do the same."}
+      - {by: kael, text: "The owls and I have an understanding."}
+
+  - id: mirelle_kael_crumb
+    kind: pair
+    cast: [mirelle, kael]
+    lines:
+      - {by: mirelle, text: "You leave a crumb on a rock every night."}
+      - {by: kael, text: "For whoever comes. Usually a mouse. Once a scorpion. Both were polite."}
+
+  - id: mirelle_kael_knee
+    kind: pair
+    cast: [mirelle, kael]
+    if: {hurt: true}
+    lines:
+      - {by: mirelle, text: "Your knee is worse today."}
+      - {by: kael, text: "My knee is older today. That is a different thing."}
+
+  - id: mirelle_kael_fennecs
+    kind: event
+    cast: [mirelle, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "Desert. Walk at dawn and dusk. Sleep through noon."}
+      - {by: mirelle, text: "The fennecs keep the same hours."}
+      - {by: kael, text: "The fennecs taught me. I paid them in dates."}
+
+  - id: mirelle_kael_stood_over
+    kind: event
+    cast: [mirelle, kael]
+    if: {fell: [mirelle]}
+    lines:
+      - {by: kael, text: "You fell. I could have stepped away. I stood over you instead."}
+      - {by: mirelle, text: "Thank you for staying."}
+      - {by: kael, text: "Twenty years on the caravans, I left nobody in the sand. I am too old to start now."}
+
+  - id: mirelle_kael_vultures
+    kind: oruun
+    cast: [mirelle, kael]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: kael, text: "The hermit went through a door like that and stayed."}
+      - {by: mirelle, text: "No vulture has come down to that sand since. They are waiting to see who comes out."}
+      - {by: kael, text: "So am I. He owes me the end of a story."}
+
+  # --- brinna + kael ---
+  - id: brinna_kael_hot
+    kind: pair
+    cast: [brinna, kael]
+    lines:
+      - {by: kael, text: "Best stew I have had since Dunehold."}
+      - {by: brinna, text: "And the stew in Dunehold?"}
+      - {by: kael, text: "Worse. But it was hot, and I was young."}
+
+  - id: brinna_kael_wet_foot
+    kind: pair
+    cast: [brinna, kael]
+    lines:
+      - {by: brinna, text: "Grandmother said never start a journey on a wet foot."}
+      - {by: kael, text: "The old guides said always start with one. Then you know where the water is."}
+      - {by: brinna, text: "Your guides were strange."}
+      - {by: kael, text: "They were alive. That was the test."}
+
+  - id: brinna_kael_sleeve
+    kind: pair
+    cast: [brinna, kael]
+    lines:
+      - {by: brinna, text: "Your staff. Is it lucky?"}
+      - {by: kael, text: "It takes me somewhere else. Luck is up to you."}
+      - {by: brinna, text: "Then I will hold my coin when you step."}
+      - {by: kael, text: "Hold my sleeve. It works better."}
+
+  - id: brinna_kael_next_bowl
+    kind: pair
+    cast: [brinna, kael]
+    lines:
+      - {by: brinna, text: "You have been eating that one bowl for an hour."}
+      - {by: kael, text: "On the road you eat slowly. You never know when the next bowl comes."}
+      - {by: brinna, text: "The next bowl is right here in the pot."}
+      - {by: kael, text: "Then I will eat faster. Pass it."}
+
+  - id: brinna_kael_take_yours
+    kind: pair
+    cast: [brinna, kael]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Wake me for my watch."}
+      - {by: kael, text: "Sleep. I will take yours. I have stood more night watches than you have cooked meals."}
+      - {by: brinna, text: "Then I make your breakfast first, and you eat all of it."}
+
+  - id: brinna_kael_feet_up
+    kind: pair
+    cast: [brinna, kael]
+    if: {hurt: true}
+    lines:
+      - {by: kael, text: "I have walked on worse feet than these."}
+      - {by: brinna, text: "Not while I was cooking for you. Feet up."}
+
+  - id: brinna_kael_date_seller
+    kind: event
+    cast: [brinna, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: kael, text: "The Dunehold road. I walked it twenty years."}
+      - {by: brinna, text: "Then you know where the best dates are."}
+      - {by: kael, text: "I know where the honest date seller is. One man. He is old now."}
+
+  - id: brinna_kael_whole_saying
+    kind: event
+    cast: [brinna, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: brinna, text: "You went down, and I thought, who will tell me road sayings now."}
+      - {by: kael, text: "I have a few left."}
+      - {by: brinna, text: "Tell me one while you eat."}
+      - {by: kael, text: "Eat while it is hot. That is the whole saying."}
+
+  - id: brinna_kael_honey_cake
+    kind: event
+    cast: [brinna, kael]
+    if: {killed: [ancient_god_of_death]}
+    lines:
+      - {by: brinna, text: "Honey cake. One for the hermit, and one for you."}
+      - {by: kael, text: "He liked honey. How did you know?"}
+      - {by: brinna, text: "Everybody likes honey."}
+
+  - id: brinna_kael_great_deal
+    kind: oruun
+    cast: [brinna, kael]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: kael, text: "I have time too. Old men are patient."}
+      - {by: brinna, text: "You look very old."}
+      - {by: kael, text: "Then I am very patient."}
+
+  # --- nyra + kael ---
+  - id: nyra_kael_salt_and_cloth
+    kind: pair
+    cast: [nyra, kael]
+    lines:
+      - {by: nyra, text: "You guided Dunehold caravans. What did they carry?"}
+      - {by: kael, text: "Salt, cloth, and men who said they carried salt and cloth."}
+      - {by: nyra, text: "I would have liked those caravans."}
+
+  - id: nyra_kael_water_first
+    kind: pair
+    cast: [nyra, kael]
+    lines:
+      - {by: kael, text: "On the road you share the water first and argue about money after."}
+      - {by: nyra, text: "In Seabright you argue about the price of the water before anyone drinks."}
+      - {by: kael, text: "You gave me your flask on the march today and said nothing."}
+      - {by: nyra, text: "I wrote it down. You will get the bill in Seabright."}
+
+  - id: nyra_kael_ticking_stone
+    kind: pair
+    cast: [nyra, kael]
+    lines:
+      - {by: nyra, text: "That stone on your staff ticked three times before you stepped."}
+      - {by: kael, text: "It always does. Then it is warm."}
+      - {by: nyra, text: "I have never wanted to steal a thing less."}
+
+  - id: nyra_kael_count_once
+    kind: pair
+    cast: [nyra, kael]
+    lines:
+      - {by: kael, text: "You count the coins three times a night."}
+      - {by: nyra, text: "In case they change while I am not looking."}
+      - {by: kael, text: "They do not change. Count them once and sleep."}
+
+  - id: nyra_kael_one_well
+    kind: pair
+    cast: [nyra, kael]
+    lines:
+      - {by: nyra, text: "How old are you, old man?"}
+      - {by: kael, text: "Old enough to remember when Dunehold had one well."}
+      - {by: nyra, text: "Then you remember when water was free."}
+      - {by: kael, text: "It was never free. It was cheaper."}
+
+  - id: nyra_kael_one_ear
+    kind: pair
+    cast: [nyra, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "Second watch is mine. Sleep, Nyra."}
+      - {by: nyra, text: "Wake me if anything comes."}
+      - {by: kael, text: "You will be awake before I say a word. You sleep with one ear up."}
+
+  - id: nyra_kael_cup_blanket
+    kind: pair
+    cast: [nyra, kael]
+    lines:
+      - {by: nyra, text: "Your hermit walked into the Pyramid and did not come out. Did he leave anything?"}
+      - {by: kael, text: "A cup and a blanket."}
+      - {by: nyra, text: "Where are they?"}
+      - {by: kael, text: "I use them."}
+
+  - id: nyra_kael_nothing_to_carry
+    kind: event
+    cast: [nyra, kael]
+    if: {killed: [ancient_god_of_death]}
+    lines:
+      - {by: nyra, text: "The thing on the dais is dead, and every niche around it is empty. Nothing to carry out."}
+      - {by: kael, text: "Good. Leave that place as it lies. The hermit would want it so."}
+
+  - id: nyra_kael_guide_home
+    kind: event
+    cast: [nyra, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: nyra, text: "You went down, old man. I thought I would have to find the way home myself."}
+      - {by: kael, text: "You would have reached Seabright."}
+      - {by: nyra, text: "That is what I was afraid of."}
+
+  - id: nyra_kael_oruun_curious
+    kind: oruun
+    cast: [nyra, kael]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: kael, text: "Somebody should ask the Tower what burned."}
+      - {by: nyra, text: "I never ask a question until I know who pays for the answer."}
+      - {by: kael, text: "Then you will die curious."}
+      - {by: nyra, text: "Rich, though."}
+
+  # --- auralis + kael ---
+  - id: auralis_kael_other_road
+    kind: pair
+    cast: [auralis, kael]
+    lines:
+      - {by: auralis, text: "How do you know which road to take?"}
+      - {by: kael, text: "Ask the man coming the other way. Then take the other road."}
+      - {by: auralis, text: "Why the other one?"}
+      - {by: kael, text: "He is coming back from his."}
+
+  - id: auralis_kael_all_at_once
+    kind: pair
+    cast: [auralis, kael]
+    lines:
+      - {by: auralis, text: "Before you step, the stone on your staff ticks. Always three."}
+      - {by: kael, text: "Three. Then I am somewhere else."}
+      - {by: auralis, text: "I wake at dusk the same way. All at once, with no ticking first."}
+
+  - id: auralis_kael_cup_of_water
+    kind: pair
+    cast: [auralis, kael]
+    lines:
+      - {by: auralis, text: "Your hermit walked into the Pyramid. Did you pray for him?"}
+      - {by: kael, text: "I left a cup of water at the door. In the desert that does as well as a prayer."}
+
+  - id: auralis_kael_grandfather
+    kind: pair
+    cast: [auralis, kael]
+    lines:
+      - {by: auralis, text: "You are the oldest of us. Are you anyone's grandfather?"}
+      - {by: kael, text: "Not that I know of. Caravan guides move on."}
+      - {by: auralis, text: "Then you can be mine for now. I have none."}
+      - {by: kael, text: "Then sit closer and eat your supper."}
+
+  - id: auralis_kael_last_watch
+    kind: pair
+    cast: [auralis, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "I will take the last watch."}
+      - {by: auralis, text: "May I sit it with you? I want to hear what you listen for."}
+      - {by: kael, text: "Then we sit it together. Quiet company is half of a good watch."}
+
+  - id: auralis_kael_sand_moves
+    kind: pair
+    cast: [auralis, kael]
+    if: {scene: [camp_desert]}
+    lines:
+      - {by: auralis, text: "The desert is very quiet. Nothing moves out there."}
+      - {by: kael, text: "Listen longer. The sand moves. You hear it after a while."}
+      - {by: auralis, text: "I hear it now."}
+
+  - id: auralis_kael_the_well
+    kind: pair
+    cast: [auralis, kael]
+    lines:
+      - {by: auralis, text: "Where do roads end?"}
+      - {by: kael, text: "At a door, a well or a grave. I have seen all three."}
+      - {by: auralis, text: "Which did you like best?"}
+      - {by: kael, text: "The well."}
+
+  - id: auralis_kael_pyramid_door
+    kind: event
+    cast: [auralis, kael]
+    if: {killed: [ancient_god_of_death]}
+    lines:
+      - {by: auralis, text: "The thing on the dais is dead, and your hermit went into that Pyramid. I will say a prayer for him at the door."}
+      - {by: kael, text: "Leave a cup of water there too."}
+
+  - id: auralis_kael_warm_stone
+    kind: event
+    cast: [auralis, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: auralis, text: "You fell. Your hand was still on your staff when I reached you."}
+      - {by: kael, text: "Then I almost stepped out of the way."}
+
+  - id: auralis_kael_oruun_needs_us
+    kind: oruun
+    cast: [auralis, kael]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: kael, text: "I have walked longer roads for less pay. Nobody told me why on those either."}
+      - {by: auralis, text: "The Tower needs us. Corwin said so. I believe him."}
+      - {by: kael, text: "Good. One of us should."}
+
+  # --- grikka + kael ---
+  - id: grikka_kael_snakes_first
+    kind: pair
+    cast: [grikka, kael]
+    lines:
+      - {by: kael, text: "On the road, the one who walks first finds the snakes."}
+      - {by: grikka, text: "Good. Snakes are supper."}
+      - {by: kael, text: "Then walk first. I will carry the salt."}
+
+  - id: grikka_kael_three_ticks
+    kind: pair
+    cast: [grikka, kael]
+    lines:
+      - {by: grikka, text: "You stepped behind me in the fight. I nearly hit you."}
+      - {by: kael, text: "I came to help. Next time I step in front."}
+      - {by: grikka, text: "Do it slower. I want to see."}
+      - {by: kael, text: "There is no slower. I asked the hermit once."}
+
+  - id: grikka_kael_river_twice
+    kind: pair
+    cast: [grikka, kael]
+    lines:
+      - {by: kael, text: "A river crossed in a hurry gets crossed twice."}
+      - {by: grikka, text: "Once wet and once dry?"}
+      - {by: kael, text: "Once by you, and once by whoever pulls you out."}
+
+  - id: grikka_kael_bones_chief
+    kind: pair
+    cast: [grikka, kael]
+    lines:
+      - {by: kael, text: "What was your uncle like, before the idols?"}
+      - {by: grikka, text: "Loud and fair. He split the meat even and took the bones for himself."}
+      - {by: kael, text: "A good chief takes the bones. I have known few like that."}
+
+  - id: grikka_kael_long_watch
+    kind: pair
+    cast: [grikka, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "Old men sleep little. I will take the long watch."}
+      - {by: grikka, text: "Young orcs eat a lot. I will take the pot."}
+      - {by: kael, text: "Leave me a bowl, and we will call it fair."}
+
+  - id: grikka_kael_coin_friends
+    kind: pair
+    cast: [grikka, kael]
+    lines:
+      - {by: kael, text: "You never lie, Grikka. On the road that costs coin."}
+      - {by: grikka, text: "I have more friends than coin. It works."}
+
+  - id: grikka_kael_pigs
+    kind: pair
+    cast: [grikka, kael]
+    lines:
+      - {by: grikka, text: "How old are you, Kael?"}
+      - {by: kael, text: "Old enough to have guided your grandfather's goats, if he kept goats."}
+      - {by: grikka, text: "He kept pigs."}
+      - {by: kael, text: "Then I am younger than I thought."}
+
+  - id: grikka_kael_upside_down
+    kind: event
+    cast: [grikka, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: grikka, text: "You fell, old man. I carried you out."}
+      - {by: kael, text: "Upside down."}
+      - {by: grikka, text: "You were lighter that way."}
+
+  - id: grikka_kael_desert_roads
+    kind: event
+    cast: [grikka, kael]
+    if: {region: [desert]}
+    lines:
+      - {by: grikka, text: "Sand everywhere. How did you find the roads here?"}
+      - {by: kael, text: "Stars, wells, and the bones of the ones who guessed."}
+      - {by: grikka, text: "Then I will not guess."}
+
+  - id: grikka_kael_oruun_purse
+    kind: oruun
+    cast: [grikka, kael]
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: kael, text: "Praise is cheap. Every caravan master praised me right before he cut my pay."}
+      - {by: grikka, text: "Then watch your purse."}
+      - {by: kael, text: "I have watched it since before you were born. It is still empty."}
+
+  # --- vaelith + kael ---
+  - id: vaelith_kael_short_scale
+    kind: pair
+    cast: [vaelith, kael]
+    lines:
+      - {by: kael, text: "Dunehold. I guided caravans out of the south gate for twenty years."}
+      - {by: vaelith, text: "Then you passed my mother's stall. Bronze fittings, by the well."}
+      - {by: kael, text: "The woman who sold door hinges. She always weighed short."}
+      - {by: vaelith, text: "She weighed exactly. The scale was short."}
+
+  - id: vaelith_kael_quarter_breath
+    kind: pair
+    cast: [vaelith, kael]
+    lines:
+      - {by: vaelith, text: "You step farther on rock than on sand. I measured it twice."}
+      - {by: kael, text: "Then you know more about my step than I do. Keep it to yourself."}
+
+  - id: vaelith_kael_dunes_move
+    kind: pair
+    cast: [vaelith, kael]
+    lines:
+      - {by: kael, text: "Sand moves; stone stays. Guide by stone."}
+      - {by: vaelith, text: "Dunes move about forty paces a year."}
+      - {by: kael, text: "Then you have proved my saying with a number. Thank you."}
+
+  - id: vaelith_kael_half_home
+    kind: pair
+    cast: [vaelith, kael]
+    lines:
+      - {by: vaelith, text: "You never ask how the Fold Step works."}
+      - {by: kael, text: "I ask whether it works. It does."}
+      - {by: vaelith, text: "That is half the question."}
+      - {by: kael, text: "It is the half that gets you home."}
+
+  - id: vaelith_kael_wells
+    kind: pair
+    cast: [vaelith, kael]
+    lines:
+      - {by: kael, text: "In the caravans we named children after wells. A well keeps you alive."}
+      - {by: vaelith, text: "My mother named me after a door."}
+      - {by: kael, text: "A door keeps the sand out. That is nearly as good."}
+
+  - id: vaelith_kael_lamp_oil
+    kind: pair
+    cast: [vaelith, kael]
+    if: {night: true}
+    lines:
+      - {by: kael, text: "Sleep, Vaelith. The book will be there in the morning."}
+      - {by: vaelith, text: "The book will. The lamp oil will not."}
+      - {by: kael, text: "Then read by daylight, like honest people."}
+
+  - id: vaelith_kael_asked_twice
+    kind: pair
+    cast: [vaelith, kael]
+    lines:
+      - {by: vaelith, text: "Your hermit. Did he read?"}
+      - {by: kael, text: "Sand, stars and faces. Never books."}
+      - {by: vaelith, text: "Then he would not have liked me."}
+      - {by: kael, text: "He would. He liked anyone who asked twice."}
+
+  - id: vaelith_kael_spice_stall
+    kind: event
+    cast: [vaelith, kael]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: kael, text: "The south gate. I left from here more times than I can count."}
+      - {by: vaelith, text: "My mother's stall stood by the well. It sells spice now."}
+      - {by: kael, text: "Everything in Dunehold sells spice in the end."}
+
+  - id: vaelith_kael_read_once
+    kind: event
+    cast: [vaelith, kael]
+    if: {fell: [kael]}
+    lines:
+      - {by: vaelith, text: "You went down. I read the healing page twice to be sure."}
+      - {by: kael, text: "Next time read it once, and faster."}
+
+  - id: vaelith_kael_oruun_hurry
+    kind: oruun
+    cast: [vaelith, kael]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: kael, text: "He is coming up himself. A man who comes himself has run out of others to send."}
+      - {by: vaelith, text: "Then we will see his face. I have questions for it."}
+      - {by: kael, text: "Ask them quickly."}

@@ -23,22 +23,31 @@ type paniniSample struct {
 	x, scale float64
 }
 
+// A strip grid shares the exact same X cuts across adjacent triangles.
+type paniniStrips struct {
+	knots       []float64
+	columnStrip []int32
+}
+
 type paniniRasterizer struct {
 	surfaceSamples []paniniSample
 	target         *ebiten.Image
 	projection     paniniProjection
 	bounds         image.Rectangle
-	knots          []float64
+	paniniStrips
+	analytic paniniStrips
 	// Per strip between two knots: the reciprocal of the Panini scale at its
 	// left knot and that reciprocal's slope across the strip. Per pixel
 	// column: the strip its left edge lies in. See columnMagnification.
 	knotInverse, knotSlope []float64
-	columnStrip            []int32
-	// The projection's own scale at every half column (projectionScale).
-	projectionScales []float64
+
+	// Column materials use the analytic projection, including between knots.
+	// Cache both the half-pixel grid and the shared fractional cuts.
+	columnSamples, analyticSamples []paniniSample
 	// columns is set while a column material is projected: its geometry takes
 	// the projection's own scale (columnMagnification).
-	columns bool
+	columns     bool
+	multisample bool // Pixel-center culling only applies to single-sampled draws.
 	// attributeDrift replaces surfaceSplitError while a soft material is
 	// projected; zero keeps the default.
 	attributeDrift float64
@@ -79,34 +88,29 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 	p.projection, p.bounds = projection, dst.Bounds()
 	p.centerUniform[0] = float32(projection.center)
 	p.uniform = [4]float32{float32(projection.distance), float32(projection.scale), float32(projection.focal), float32(projection.horizon)}
-	p.knots = p.knots[:0]
-	p.knots = append(p.knots, float64(p.bounds.Min.X))
-	// Neighbouring faces share X cuts. A strip is halved until its map, the
-	// reciprocal scale run straight between its knots, stays within
-	// paniniKnotError of the projection on the top and bottom rows. The miss
-	// is a smooth bump, zero at the knots: checked every sixteenth of the
-	// strip it can rise under 1% over the highest check, so the checks hold
-	// it to 99% of the bound. A strip no wider than 1/64 px is not halved.
+	// Ordinary surfaces interpolate attributes inside each projective strip.
+	// Keep their subdivision fixed for picking and for shared model edges.
+	// Column shaders reconstruct rows from the exact inverse, so their
+	// geometry can use the full error budget between consecutive cuts.
 	reach := max(math.Abs(float64(p.bounds.Min.Y)-projection.horizon), math.Abs(float64(p.bounds.Max.Y)-projection.horizon))
-	var divide func(float64, float64)
-	divide = func(a, b float64) {
+	fits := func(a, b float64) bool {
 		ia, ib := 1/projection.columnMagnification(a), 1/projection.columnMagnification(b)
-		error := 0.0
 		for i := 1; i < 16; i++ {
 			t := float64(i) / 16
 			x := a + (b-a)*t
 			gap := math.Abs(1/(ia+(ib-ia)*t) - projection.columnMagnification(x))
-			error = max(error, gap*max(math.Abs(x-projection.center), reach))
+			if gap*max(math.Abs(x-projection.center), reach) > paniniKnotError*.99 {
+				return false
+			}
 		}
-		if error > paniniKnotError*.99 && b-a > 1./64 {
-			m := (a + b) * .5
-			divide(a, m)
-			divide(m, b)
-			return
-		}
-		p.knots = append(p.knots, b)
+		return true
 	}
-	divide(float64(p.bounds.Min.X), float64(p.bounds.Max.X))
+	p.paniniStrips.configure(p.bounds, fits, false)
+	p.analytic.configure(p.bounds, fits, true)
+	p.analyticSamples = p.analyticSamples[:0]
+	for _, x := range p.analytic.knots {
+		p.analyticSamples = append(p.analyticSamples, p.sampleAt(x, projection.columnMagnification(x)))
+	}
 	p.knotInverse, p.knotSlope = p.knotInverse[:0], p.knotSlope[:0]
 	for k := 0; k+1 < len(p.knots); k++ {
 		a, b := 1/projection.columnMagnification(p.knots[k]), 1/projection.columnMagnification(p.knots[k+1])
@@ -116,21 +120,56 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 		}
 		p.knotInverse, p.knotSlope = append(p.knotInverse, a), append(p.knotSlope, slope)
 	}
-	p.columnStrip = p.columnStrip[:0]
-	for i, k := 0, 0; i <= p.bounds.Dx(); i++ {
-		for k+1 < len(p.knotInverse) && p.knots[k+1] <= float64(p.bounds.Min.X+i) {
-			k++
-		}
-		p.columnStrip = append(p.columnStrip, int32(k))
-	}
-	p.projectionScales = p.projectionScales[:0]
+	p.columnSamples = p.columnSamples[:0]
 	p.surfaceSamples = p.surfaceSamples[:0]
 	for i := 0; i <= 2*p.bounds.Dx(); i++ {
 		x := float64(p.bounds.Min.X) + float64(i)*.5
-		p.projectionScales = append(p.projectionScales, projection.columnMagnification(x))
-		scale := p.stripScale(x)
-		px, _ := p.presentAt(x, 0, scale)
-		p.surfaceSamples = append(p.surfaceSamples, paniniSample{px, scale})
+		p.columnSamples = append(p.columnSamples, p.sampleAt(x, projection.columnMagnification(x)))
+		p.surfaceSamples = append(p.surfaceSamples, p.sampleAt(x, p.stripScale(x)))
+	}
+}
+
+// Test every sixteenth of a strip against 99% of the error budget to
+// cover the peak between samples. At extreme FOV the minimum width is
+// 1/64 pixel. These fractions are exact at float32 vertex precision.
+func (s *paniniStrips) configure(bounds image.Rectangle, fits func(float64, float64) bool, analytic bool) {
+	const steps = 64
+	s.knots = append(s.knots[:0], float64(bounds.Min.X))
+	if analytic {
+		// Reciprocal magnification is convex. Extending a strip increases
+		// the chord error at its interior points. Find a wide passing cut.
+		for left, end := bounds.Min.X*steps, bounds.Max.X*steps; left < end; {
+			lo, hi := left+1, end
+			for lo < hi {
+				mid := lo + (hi-lo+1)/2
+				if fits(float64(left)/steps, float64(mid)/steps) {
+					lo = mid
+				} else {
+					hi = mid - 1
+				}
+			}
+			s.knots = append(s.knots, float64(lo)/steps)
+			left = lo
+		}
+	} else {
+		var divide func(float64, float64)
+		divide = func(a, b float64) {
+			if b-a > 1./steps && !fits(a, b) {
+				m := (a + b) * .5
+				divide(a, m)
+				divide(m, b)
+				return
+			}
+			s.knots = append(s.knots, b)
+		}
+		divide(float64(bounds.Min.X), float64(bounds.Max.X))
+	}
+	s.columnStrip = s.columnStrip[:0]
+	for i, k := 0, 0; i <= bounds.Dx(); i++ {
+		for k+2 < len(s.knots) && s.knots[k+1] <= float64(bounds.Min.X+i) {
+			k++
+		}
+		s.columnStrip = append(s.columnStrip, int32(k))
 	}
 }
 
@@ -244,6 +283,15 @@ func clipVertexPolygon(out, in []ebiten.Vertex, axis int, edge float32, greater 
 	return out
 }
 
+// Antialiasing can cover samples away from pixel centers. Scope that
+// exception to this draw so it cannot leak into another material.
+func projectWorldDraw[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, columns, antialias bool) ([]ebiten.Vertex, []uint32) {
+	p.multisample = antialias
+	v, i := projectWorldTriangles(p, vs, is, columns)
+	p.multisample = false
+	return v, i
+}
+
 // Keep perspective coordinates for visibility and painter order, but project
 // each surface before the GPU samples its material. This never resamples a
 // rendered scene. Subdivision bounds nonlinear attribute interpolation error.
@@ -253,24 +301,45 @@ func projectWorldTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten
 	return p.vertices, p.indices
 }
 
-// projectWorldTrianglesInto projects like projectWorldTriangles, appending to
-// the caller's buffers: geometry projected once and submitted more than once.
+// projectWorldTrianglesInto appends world material faces to reusable buffers
+// for the regular and hover passes, with the same projection as flushWorldFaces.
 func projectWorldTrianglesInto[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, vertices []ebiten.Vertex, indices []uint32) ([]ebiten.Vertex, []uint32) {
 	ownVertices, ownIndices := p.vertices, p.indices
 	p.vertices, p.indices = vertices, indices
-	appendProjectedTriangles(p, vs, is, false)
+	appendSurfaceMesh(p, vs, is, paniniWorldMaterial)
 	vertices, indices = p.vertices, p.indices
 	p.vertices, p.indices = ownVertices, ownIndices
 	return vertices, indices
 }
 
 func appendProjectedTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, columnMaterial bool) {
+	mode := paniniSurface
+	if columnMaterial {
+		mode = paniniColumn
+	}
+	appendSurfaceMesh(p, vs, is, mode)
+}
+
+type paniniMaterial uint8
+
+const (
+	paniniSurface paniniMaterial = iota
+	paniniColumn
+	paniniWorldMaterial
+)
+
+func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, mode paniniMaterial) {
+	columnMaterial, worldMaterial := mode == paniniColumn, mode == paniniWorldMaterial
 	var a, b [12]ebiten.Vertex // clip scratch, zeroed once per submission
+	strips := &p.paniniStrips
+	if columnMaterial {
+		strips = &p.analytic
+	}
 	p.columns = columnMaterial
 	minBoundX, maxBoundX := float32(p.bounds.Min.X), float32(p.bounds.Max.X)
 	minBoundY, maxBoundY := float32(p.bounds.Min.Y), float32(p.bounds.Max.Y)
 	for i := 0; i+2 < len(is); i += 3 {
-		if i+5 < len(is) {
+		if !worldMaterial && i+5 < len(is) {
 			q := int(is[i])
 			if int(is[i+1]) == q+1 && int(is[i+2]) == q+2 && is[i+3] == is[i+1] && int(is[i+4]) == q+3 && is[i+5] == is[i+2] {
 				a, b, c, d := &vs[q], &vs[q+1], &vs[q+2], &vs[q+3]
@@ -298,16 +367,19 @@ func appendProjectedTriangles[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebi
 		if hi <= lo {
 			continue
 		}
-		start := p.stripAt(lo)
+		if worldMaterial && worldProjectiveCover(int(tri[0].Custom3)) && p.appendCoverTriangle(&tri) {
+			continue
+		}
+		start := strips.stripAt(lo)
 		insideY := min(tri[0].DstY, tri[1].DstY, tri[2].DstY) >= minBoundY && max(tri[0].DstY, tri[1].DstY, tri[2].DstY) <= maxBoundY
-		if hi <= p.knots[start+1] && minX >= minBoundX && maxX <= maxBoundX && insideY {
+		if hi <= strips.knots[start+1] && minX >= minBoundX && maxX <= maxBoundX && insideY {
 			p.appendSurfaceTriangle(&tri[0], &tri[1], &tri[2], 0, analyticColumn)
 			continue
 		}
-		for k := start; k+1 < len(p.knots) && p.knots[k] < hi; k++ {
+		for k := start; k+1 < len(strips.knots) && strips.knots[k] < hi; k++ {
 			// Every strip cuts the triangle itself, so neighbours share the
 			// vertices on their knot.
-			poly := clipVertexSlab(a[:0], tri[:], float32(p.knots[k]), float32(p.knots[k+1]))
+			poly := clipVertexSlab(a[:0], tri[:], float32(strips.knots[k]), float32(strips.knots[k+1]))
 			if !insideY {
 				poly = clipVertexPolygon(b[:0], poly, 1, minBoundY, true)
 				poly = clipVertexPolygon(a[:0], poly, 1, maxBoundY, false)
@@ -346,7 +418,7 @@ func worldDrawImage(dst, src *ebiten.Image, op *ebiten.DrawImageOptions) {
 
 func worldDrawTriangles(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, src *ebiten.Image, op *ebiten.DrawTrianglesOptions) {
 	if p := worldRaster(dst); p != nil {
-		v, j := projectWorldTriangles(p, v, i, false)
+		v, j := projectWorldDraw(p, v, i, false, op != nil && op.AntiAlias)
 		dst.DrawTriangles32(v, j, src, op)
 		return
 	}
@@ -385,7 +457,7 @@ func worldDrawTrianglesShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, 
 	p := worldRaster(dst)
 	o := worldShaderOptions(p, op)
 	if p != nil {
-		v, j := projectWorldTriangles(p, v, i, false)
+		v, j := projectWorldDraw(p, v, i, false, o.AntiAlias)
 		dst.DrawTrianglesShader32(v, j, shader, &o)
 		return
 	}
@@ -411,7 +483,7 @@ func worldDrawTrianglesShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32
 	p := worldRaster(dst)
 	o := worldShaderOptions(p, op)
 	if p != nil {
-		v, i = projectWorldTriangles(p, v, i, false)
+		v, i = projectWorldDraw(p, v, i, false, o.AntiAlias)
 	}
 	dst.DrawTrianglesShader32(v, i, shader, &o)
 }
@@ -439,6 +511,10 @@ func worldPixelScale(dst *ebiten.Image, x, y float64, column bool) (float64, flo
 // The horizon remains horizontal in Panini. A single full-width floor quad
 // generates the final pixel rays directly in Kage; tessellating it adds no detail.
 func worldDrawFloorShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
+	if shader == shaderProgram(portableFloor) {
+		size := dst.Bounds().Size()
+		shader = shaderProgram(floorProgramName(graphicsBackend(), size.X, size.Y))
+	}
 	o := worldShaderOptions(worldRaster(dst), op)
 	dst.DrawTrianglesShader(v, i, shader, &o)
 }
@@ -446,6 +522,20 @@ func worldDrawFloorShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, shad
 // surfaceSplitError is the most, in pixels, a projected edge's midpoint may
 // miss the projection of the edge's midpoint before the edge is split.
 const surfaceSplitError = .1
+
+// The world pass is single sampled. A projected interval strictly between
+// two pixel centers cannot generate fragments. Leave a subpixel guard for
+// vertex snapping on different backends and float32 viewport arithmetic.
+// Always keep a boundary touch: which triangle owns it is a rasterizer rule.
+func missesPixelCenters(lo, hi float32) bool {
+	const guard = 1.0 / 16
+	return hi-lo < 1-2*guard && math.Floor(float64(lo)+.5-guard) == math.Floor(float64(hi)+.5+guard)
+}
+
+func emptyPixelBounds(x, y *[3]float32) bool {
+	return missesPixelCenters(min(x[0], x[1], x[2]), max(x[0], x[1], x[2])) ||
+		missesPixelCenters(min(y[0], y[1], y[2]), max(y[0], y[1], y[2]))
+}
 
 // surfaceFlat reports a triangle covering no pixels: clipping can repeat a
 // boundary vertex.
@@ -486,6 +576,11 @@ func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c *ebiten.Vertex, level i
 	for i, v := range raw {
 		x, y := p.presentedPoint(float64(v.DstX), float64(v.DstY))
 		px[i], py[i] = float32(x), float32(y)
+	}
+	// Within a strip the mapping is projective: bisection cannot
+	// extend the bounds. The analytic column path uses curved edges.
+	if !p.columns && !p.multisample && emptyPixelBounds(&px, &py) {
+		return
 	}
 	// Inputs are clipped to the viewport. Sixteen bisections bound work even
 	// for degenerate imported geometry without depending on texture resolution.
@@ -549,6 +644,9 @@ func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, analyticColumn
 			continue
 		}
 		cx, cy := [3]float32{px[0], px[j], px[j+1]}, [3]float32{py[0], py[j], py[j+1]}
+		if !p.columns && !p.multisample && emptyPixelBounds(&cx, &cy) {
+			continue
+		}
 		if worst, split := p.surfaceSplitEdge(&raw, &cx, &cy, analyticColumn); split {
 			p.splitSurfaceTriangle(raw, worst, 0)
 			continue
@@ -579,6 +677,9 @@ func (p *paniniRasterizer) appendWallColumn(a, b, c, d *ebiten.Vertex) bool {
 		return false
 	}
 	l, mid, r := p.surfaceSamples[2*col], p.surfaceSamples[2*col+1], p.surfaceSamples[2*col+2]
+	if !p.multisample && missesPixelCenters(float32(l.x), float32(r.x)) {
+		return true
+	}
 	v0, v1, v2, v3 := *a, *b, *c, *d
 	v0.DstX, v1.DstX = float32(l.x), float32(r.x)
 	v2.DstX, v3.DstX = v0.DstX, v1.DstX
@@ -604,7 +705,7 @@ func (p *paniniRasterizer) appendWallColumn(a, b, c, d *ebiten.Vertex) bool {
 // Projected Y is linear in Y within a column, so no vertical clip is needed.
 func (p *paniniRasterizer) appendColumnQuad(tl, tr, bl, br *ebiten.Vertex) bool {
 	x0, x1 := tl.DstX, tr.DstX
-	if !(x0 < x1) || bl.DstX != x0 || br.DstX != x1 {
+	if !(x0 < x1) || bl.DstX != x0 || br.DstX != x1 || bl.DstY < tl.DstY || br.DstY < tr.DstY {
 		return false
 	}
 	side := *bl
@@ -622,30 +723,38 @@ func (p *paniniRasterizer) appendColumnQuad(tl, tr, bl, br *ebiten.Vertex) bool 
 		return true
 	}
 	inverseWidth := 1 / (x1 - x0)
-	cut := func(x float32) {
-		t := (x - x0) * inverseWidth
-		top := vertexBetween(*tl, *tr, t)
-		bottomY := bl.DstY + (br.DstY-bl.DstY)*t
-		scale := p.projectionScale(float64(x))
-		px, topY := p.presentAt(float64(x), float64(top.DstY), scale)
-		_, bottomPresented := p.presentAt(float64(x), float64(bottomY), scale)
-		top.DstX, top.DstY = float32(px), float32(topY)
+	cut := func(x float32, s paniniSample) {
+		top, bottomY := *tl, bl.DstY
+		if x != x0 {
+			t := (x - x0) * inverseWidth
+			top = vertexBetween(*tl, *tr, t)
+			bottomY += (br.DstY - bottomY) * t
+		}
+		top.DstX, top.DstY = float32(s.x), float32(p.projection.row(float64(top.DstY), s.scale))
 		bottom := top
-		bottom.DstY = float32(bottomPresented)
+		bottom.DstY = float32(p.projection.row(float64(bottomY), s.scale))
 		p.vertices = append(p.vertices, top, bottom)
 	}
 	base := uint32(len(p.vertices))
-	cut(lo)
-	for k := p.stripAt(float64(lo)) + 1; k < len(p.knots) && float32(p.knots[k]) < hi; k++ {
-		if float32(p.knots[k]) <= lo {
-			continue
+	join := func() {
+		x0, x1 := p.vertices[base].DstX, p.vertices[base+2].DstX
+		top := min(p.vertices[base].DstY, p.vertices[base+2].DstY)
+		bottom := max(p.vertices[base+1].DstY, p.vertices[base+3].DstY)
+		if (p.multisample || !missesPixelCenters(x0, x1)) && bottom >= float32(p.bounds.Min.Y) && top <= float32(p.bounds.Max.Y) {
+			p.indices = append(p.indices, base, base+2, base+1, base+2, base+3, base+1)
 		}
-		cut(float32(p.knots[k]))
-		p.indices = append(p.indices, base, base+2, base+1, base+2, base+3, base+1)
 		base += 2
 	}
-	cut(hi)
-	p.indices = append(p.indices, base, base+2, base+1, base+2, base+3, base+1)
+	cut(lo, p.columnSample(float64(lo)))
+	for k := p.analytic.stripAt(float64(lo)) + 1; k < len(p.analytic.knots) && float32(p.analytic.knots[k]) < hi; k++ {
+		if float32(p.analytic.knots[k]) <= lo {
+			continue
+		}
+		cut(float32(p.analytic.knots[k]), p.analyticSamples[k])
+		join()
+	}
+	cut(hi, p.columnSample(float64(hi)))
+	join()
 	return true
 }
 
@@ -656,7 +765,7 @@ func worldDrawColumnShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32, s
 	p := worldRaster(dst)
 	o := worldShaderOptions(p, op)
 	if p != nil {
-		v, i = projectWorldTriangles(p, v, i, true)
+		v, i = projectWorldDraw(p, v, i, true, o.AntiAlias)
 	}
 	dst.DrawTrianglesShader32(v, i, shader, &o)
 }
@@ -669,7 +778,8 @@ func (p *paniniRasterizer) presentedPoint(x, y float64) (float64, float64) {
 // columnPoint is where the rasterizer puts point (x, y) of a column
 // material's geometry, wherever it is called from.
 func (p *paniniRasterizer) columnPoint(x, y float64) (float64, float64) {
-	return p.presentAt(x, y, p.projectionScale(x))
+	s := p.columnSample(x)
+	return s.x, p.projection.row(y, s.scale)
 }
 
 func (p *paniniRasterizer) presentAt(x, y, scale float64) (float64, float64) {
@@ -691,7 +801,7 @@ func (p *paniniRasterizer) presentAt(x, y, scale float64) (float64, float64) {
 // so they land where its geometry puts them.
 func (p *paniniRasterizer) columnMagnification(x float64) float64 {
 	if p.columns {
-		return p.projectionScale(x)
+		return p.columnSample(x).scale
 	}
 	if n := len(p.knots); n < 2 || !(x >= p.knots[0] && x <= p.knots[n-1]) {
 		return p.projection.columnMagnification(x)
@@ -701,9 +811,9 @@ func (p *paniniRasterizer) columnMagnification(x float64) float64 {
 
 // stripAt finds the strip containing an in-bounds X, including the
 // right edge. A narrow strip can share its pixel with other strips.
-func (p *paniniRasterizer) stripAt(x float64) int {
-	k := int(p.columnStrip[int(x-float64(p.bounds.Min.X))])
-	for k+1 < len(p.knotInverse) && x >= p.knots[k+1] {
+func (p *paniniStrips) stripAt(x float64) int {
+	k := int(p.columnStrip[int(x-p.knots[0])])
+	for k+2 < len(p.knots) && x >= p.knots[k+1] {
 		k++
 	}
 	return k
@@ -714,12 +824,17 @@ func (p *paniniRasterizer) stripScale(x float64) float64 {
 	return 1 / (p.knotInverse[k] + (x-p.knots[k])*p.knotSlope[k])
 }
 
-// projectionScale is the projection's own scale at column x; whole and half
-// columns, where column geometry puts its vertices, come from a table.
-func (p *paniniRasterizer) projectionScale(x float64) float64 {
+func (p *paniniRasterizer) sampleAt(x, scale float64) paniniSample {
+	px, _ := p.presentAt(x, 0, scale)
+	return paniniSample{px, scale}
+}
+
+// A column's projected X and scale are shared by all rows at that X.
+// Only whole and half columns are tabulated. Never snap a clipped edge.
+func (p *paniniRasterizer) columnSample(x float64) paniniSample {
 	fx := 2 * (x - float64(p.bounds.Min.X))
-	if i := int(fx); i >= 0 && i < len(p.projectionScales) && fx == float64(i) {
-		return p.projectionScales[i]
+	if i := int(fx); i >= 0 && i < len(p.columnSamples) && fx == float64(i) {
+		return p.columnSamples[i]
 	}
-	return p.projection.columnMagnification(x)
+	return p.sampleAt(x, p.projection.columnMagnification(x))
 }

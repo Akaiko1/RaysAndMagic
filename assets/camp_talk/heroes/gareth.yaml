@@ -1,0 +1,174 @@
+scenes:
+  - id: gareth_post
+    kind: solo
+    cast: [gareth]
+    lines:
+      - {by: gareth, text: "Two ways in, one fire, four of us. I take first watch."}
+
+  - id: gareth_flood
+    kind: solo
+    cast: [gareth]
+    lines:
+      - {by: gareth, text: "I saw lamps under the water the night the Culverts flooded. In rows. The sergeant wrote down 'drink'."}
+
+  - id: gareth_oruun_fire
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: gareth, text: "Let him look. A man who watches is a man who is not attacking."}
+
+  - id: gareth_lamps_seen
+    kind: event
+    cast: [gareth]
+    after: [lamps, gareth_flood]
+    lines:
+      - {by: gareth, text: "The sailors saw the lamps too. Rows of them, steady, on the sea floor."}
+      - {by: gareth, text: "Nobody wrote down 'drink' this time."}
+
+  - id: gareth_brannoc
+    kind: event
+    cast: [gareth]
+    after: [gareth_lamps_seen, enforcer, kill_alien_enforcer]
+    lines:
+      - {by: gareth, text: "The Enforcer is dead. When we are done, I walk to Seabright and tell Brannoc myself. Not by letter."}
+      - {by: gareth, text: "He counted those lamps from the pier every night. He hears it from me first."}
+
+  - id: gareth_grey
+    kind: solo
+    cast: [gareth]
+    lines:
+      - {by: gareth, text: "I went grey in one night, at nineteen. The watch called me Grandmother for a month. Then I broke a nose and they stopped."}
+
+  - id: gareth_joints
+    kind: solo
+    cast: [gareth]
+    lines:
+      - {by: gareth, text: "Oil the joints every night. Rust starts at the elbow. Brannoc checked mine at every muster and never found any."}
+
+  - id: gareth_sit_down
+    kind: solo
+    cast: [gareth]
+    if: {hurt: true}
+    lines:
+      - {by: gareth, text: "Everyone sits down. Nobody walks it off. I keep the watch until the bleeding stops. That is an order."}
+
+  - id: gareth_bank
+    kind: solo
+    cast: [gareth]
+    if: {scene: [camp_jungle]}
+    lines:
+      - {by: gareth, text: "Move the bedrolls up the bank. I do not sleep where the water can reach. Not since the Culverts."}
+
+  - id: gareth_underground
+    kind: solo
+    cast: [gareth]
+    if: {scene: [camp_dungeon]}
+    lines:
+      - {by: gareth, text: "Underground posts are the worst. One way in is one way out, and the smoke has nowhere to go."}
+
+  - id: gareth_culverts
+    kind: event
+    cast: [gareth]
+    if: {region: [culverts]}
+    lines:
+      - {by: gareth, text: "The Culverts. I came down here the night of the flood with a lantern and five men. I came up with three."}
+      - {by: gareth, text: "Two ways out of this tunnel. Sleep near the left one."}
+
+  - id: gareth_watch_house
+    kind: event
+    cast: [gareth]
+    if: {region: [city]}
+    lines:
+      - {by: gareth, text: "Seabright. The watch house is two streets up from the pier. I am not going in. They would put me on a shift."}
+
+  - id: gareth_counted_wrong
+    kind: event
+    cast: [gareth]
+    if: {fell: [gareth]}
+    lines:
+      - {by: gareth, text: "I was on the ground. A knight on the ground has counted something wrong. I will find out what."}
+
+  - id: gareth_sergeant
+    kind: event
+    cast: [gareth]
+    if: {level_up: [gareth]}
+    lines:
+      - {by: gareth, text: "Brannoc said I would make sergeant in ten years. I fight better than any of his sergeants now. He can salute."}
+
+  - id: gareth_oruun_told_it
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: gareth, text: "I do not take orders from a voice on the water. The watch stands as usual."}
+
+  - id: gareth_oruun_ledger
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: gareth, text: "He knows when we bleed. Somebody is close enough to see it. Double the watch."}
+
+  - id: gareth_oruun_sea
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_night_fire, camp_one_less, kill_pool_saw]}
+    lines:
+      - {by: gareth, text: "He keeps telling us he is out on the sea. The lamps I saw were on the sea floor. I want to know which part is his."}
+
+  - id: gareth_oruun_ash
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: gareth, text: "I asked the watch what was under the water. Nobody answered. I do not expect more from the Tower."}
+
+  - id: gareth_oruun_come_up
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [kill_alien_enforcer]}
+    lines:
+      - {by: gareth, text: "Then let him come up. I would rather fight a man I can see than his lamps."}
+
+  - id: gareth_oruun_count_higher
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: gareth, text: "He says he has others. I counted the first one down. I can count higher."}
+
+  - id: gareth_oruun_praise
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gareth, text: "Praise, from him. Brannoc praised me twice in six years, and both times I believed him."}
+
+  - id: gareth_oruun_drains
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: gareth, text: "His. That bug was his, and it lived under Seabright. He kept a thief in my city's drains."}
+
+  - id: gareth_oruun_chair
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: gareth, text: "An empty chair is an empty post. In the watch, an empty post is how the thieves get in."}
+
+  - id: gareth_oruun_keep_safe
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: gareth, text: "I keep our Archmage safe. From him first."}
+
+  - id: gareth_oruun_witness
+    kind: oruun
+    cast: [gareth]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: gareth, text: "He watched the whole fight from the water and sent no help. I have arrested men for less."}

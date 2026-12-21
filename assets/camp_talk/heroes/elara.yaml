@@ -1,0 +1,167 @@
+scenes:
+  - id: elara_dust_jar
+    kind: solo
+    cast: [elara]
+    after: [kill_elder_dragon]
+    lines:
+      - {by: elara, text: "I bottled dust from an Elder Dragon's wound. In the morning it had crawled back into one piece. I need a bigger bottle."}
+
+  - id: elara_culverts_jar
+    kind: event
+    cast: [elara]
+    after: [elara_dust_jar, lamps]
+    lines:
+      - {by: elara, text: "I took a jar of Culverts water when I left Seabright. Shake it and it glows. Let it stand and it is sea water again."}
+      - {by: elara, text: "Dust that mends itself and water that lights up. The sailors can keep their lamps. I have my own shelf."}
+
+  - id: elara_wire_gland
+    kind: event
+    cast: [elara]
+    after: [elara_culverts_jar, crater, kill_brood_mother]
+    lines:
+      - {by: elara, text: "I cut the smoke gland out of the Brood Mother. I have wanted one for years. It is a coil of wire."}
+      - {by: elara, text: "Wound tight, end to end. I am keeping it. Nobody say a word."}
+
+  - id: elara_ceiling
+    kind: solo
+    cast: [elara]
+    lines:
+      - {by: elara, text: "My master's shop has a hole in the ceiling. I made it. I still have the notes, and I still say the brew was right."}
+
+  - id: elara_labels
+    kind: solo
+    cast: [elara]
+    lines:
+      - {by: elara, text: "Every jar gets a label: what, where, which day. The jar without a label is the one that bites."}
+
+  - id: elara_boots
+    kind: solo
+    cast: [elara]
+    lines:
+      - {by: elara, text: "One sample of everything. Fur, scale, slime, ash. I ran out of jars twice and started on my spare boots."}
+
+  - id: elara_red_first
+    kind: solo
+    cast: [elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Red flasks first. The blue ones are for tomorrow. The black one is mine, and nobody drinks it."}
+
+  - id: elara_night_brew
+    kind: solo
+    cast: [elara]
+    if: {night: true}
+    lines:
+      - {by: elara, text: "I brew at night. The fire is steady, the jars are cool, and nobody asks me what is in the pot."}
+
+  - id: elara_moss
+    kind: event
+    cast: [elara]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: elara, text: "Four new kinds of moss since noon. I have names for two. The other two are Moss A and Moss B until they earn better."}
+
+  - id: elara_flasks_safe
+    kind: event
+    cast: [elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: elara, text: "I went down on my back to keep the flasks off the rocks. Not one broke. That is the right way to fall."}
+
+  - id: elara_steady
+    kind: event
+    cast: [elara]
+    if: {level_up: [elara]}
+    lines:
+      - {by: elara, text: "My hands are steadier. Today I poured a full flask at a run and spilled nothing."}
+
+  - id: elara_spider_silk
+    kind: event
+    cast: [elara]
+    if: {killed: [sakura_jorogumo]}
+    lines:
+      - {by: elara, text: "The spider bride's silk stretches to three times its length and goes back. I wound a whole spool of it."}
+
+  - id: elara_ape_blood
+    kind: event
+    cast: [elara]
+    if: {killed: [gorilla_titan]}
+    lines:
+      - {by: elara, text: "Two jars of the great ape's blood. It is only blood. I am a little disappointed."}
+
+  - id: elara_oruun_recipe
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [camp_dragons_built, kill_elder_dragon]}
+    lines:
+      - {by: elara, text: "He says the Tower built them. If it built them, there is a recipe. I want the recipe."}
+
+  - id: elara_oruun_breeders
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: elara, text: "Breeders. Then the eggshells are worth having. I took two pieces and labeled them."}
+
+  - id: elara_oruun_bug_leg
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: elara, text: "He has more of those gold bugs. Next time I keep a leg before somebody sells it."}
+
+  - id: elara_oruun_flasks
+    kind: oruun
+    cast: [elara]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: elara, text: "Every wound he talks about is a flask I pour. He could at least send bottles."}
+
+  - id: elara_oruun_jar_of_light
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: elara, text: "Nobody knows what the Light is. Give me a jar of it and one week."}
+
+  - id: elara_oruun_blue_powder
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: elara, text: "The brightest thing on the coast. That was my blue powder. I will use less."}
+
+  - id: elara_oruun_shelf
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: elara, text: "He says we opened a door. Behind a door there is usually a shelf. I want to see the shelf."}
+
+  - id: elara_oruun_nobody_minds
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: elara, text: "Whoever built them is not coming back. Then nobody will mind if I take a few things."}
+
+  - id: elara_oruun_wax
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: elara, text: "He says the rot gets into everything. Not into my jars. I wax the lids."}
+
+  - id: elara_oruun_praise
+    kind: oruun
+    cast: [elara]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: elara, text: "Praise. My master never praised me once in four years. I will take it from anybody."}
+
+  - id: elara_oruun_empty_jar
+    kind: oruun
+    cast: [elara]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: elara, text: "He is coming up himself. Good. I have an empty jar with his name on the label."}

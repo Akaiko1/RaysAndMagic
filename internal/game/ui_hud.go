@@ -1564,7 +1564,10 @@ func (ui *UISystem) rebuildCompassTileLayer(playerTileX, playerTileY, radius int
 	// after the whole layer is complete, including on a same-position resize.
 	ui.compassCacheWorld = nil
 	side := 2 * radius
-	if layer := uiLayer(ui.compassTileLayer, side, side); layer != ui.compassTileLayer {
+	// Each tile crossing rewrites a layer sampled for the entire previous
+	// step. Keep it off the sprite atlas to avoid moving it back and forth.
+	optsLayer := &ebiten.NewImageOptions{Unmanaged: true}
+	if layer := uiLayerWithOptions(ui.compassTileLayer, side, side, optsLayer); layer != ui.compassTileLayer {
 		ui.compassTileLayer = layer
 	} else {
 		layer.Clear()
@@ -1886,15 +1889,91 @@ const (
 	textPanelPadding    = 6
 )
 
-// measureTextPanel returns the panel size fitting the given lines (7px-per-char
-// width estimate).
-// measureTextPanel sizes a padded panel to its widest line in the active font.
-func measureTextPanel(lines []string) (w, h int) {
+// The live counters can produce hundreds of distinct strings per second.
+// Keep two small targets instead of evicting labels from the shared text cache
+// and clearing their atlas regions in a single frame after garbage collection.
+type fpsLabelSheet struct {
+	masks, labels *ebiten.Image
+	font          *uiGlyphAtlas
+	rows          []fpsLabelRow
+}
+
+type fpsLabelRow struct {
+	text   string
+	bounds image.Rectangle
+}
+
+// prepare paints the changed masks first, then their outlined labels. Leave
+// a transparent texel around each label for filtering at fractional scales.
+func (s *fpsLabelSheet) prepare(font *uiGlyphAtlas, lines []string) (width, height int) {
+	const gutter = 1
+	const stride = uiTextCharHeight + 2*(uiLabelRadius+gutter)
 	widest := 0
 	for _, line := range lines {
-		widest = max(widest, uiTextWidth(line))
+		widest = max(widest, font.width(line))
 	}
-	return widest + textPanelPadding*2, len(lines)*textPanelLineHeight + textPanelPadding*2
+	size := image.Pt(font.labelMaskWidth(widest)+2*(uiLabelRadius+gutter), len(lines)*stride)
+	if s.labels == nil || size.X > s.labels.Bounds().Dx() || size.Y > s.labels.Bounds().Dy() {
+		if s.labels != nil {
+			old := s.labels.Bounds().Size()
+			size.X = max(size.X, old.X)
+			size.Y = max(size.Y, old.Y)
+			s.labels.Deallocate()
+			s.masks.Deallocate()
+		}
+		opts := &ebiten.NewImageOptions{Unmanaged: true}
+		s.labels = ebiten.NewImageWithOptions(image.Rectangle{Max: size}, opts)
+		s.masks = ebiten.NewImageWithOptions(image.Rectangle{Max: size}, opts)
+		s.rows = make([]fpsLabelRow, size.Y/stride)
+	}
+	if s.font != font {
+		s.font = font
+		clear(s.rows)
+	}
+	dirty := false
+	for i, line := range lines {
+		if s.rows[i].text != line {
+			if !dirty {
+				s.masks.Clear()
+				dirty = true
+			}
+			font.raster(s.masks, line, gutter+uiLabelRadius+font.pad, i*stride+gutter+uiLabelRadius, ebiten.ColorScale{})
+		}
+	}
+	// Clear every changed cell before painting any, so each kind of draw
+	// stays one run on the sheet.
+	for i, line := range lines {
+		if s.rows[i].text == line {
+			continue
+		}
+		y := i*stride + gutter
+		cell := s.labels.RecyclableSubImage(image.Rect(0, y, s.labels.Bounds().Dx(), y+stride-2*gutter))
+		cell.Clear()
+		cell.Recycle()
+	}
+	for i, line := range lines {
+		row := &s.rows[i]
+		if row.text == line {
+			continue
+		}
+		y := i*stride + gutter
+		row.text = line
+		row.bounds = image.Rect(gutter, y, gutter+font.labelMaskWidth(font.width(line))+2*uiLabelRadius, y+stride-2*gutter)
+		dst := s.labels.RecyclableSubImage(row.bounds)
+		normalText.paintLabel(dst, s.masks, row.bounds.Inset(uiLabelRadius), uiLabelRadius, color.White)
+		dst.Recycle()
+	}
+	return widest + 2*textPanelPadding, len(lines)*textPanelLineHeight + 2*textPanelPadding
+}
+
+func (s *fpsLabelSheet) draw(screen *ebiten.Image, lines []string, x, y int) {
+	w, h := s.prepare(activeUIFont(), lines)
+	uiFillRect(screen, float32(x-w), float32(y), float32(w), float32(h), color.RGBA{0, 0, 0, 120}, false)
+	for i := range lines {
+		src := s.labels.RecyclableSubImage(s.rows[i].bounds)
+		drawLabelImage(screen, src, s.font, x-w+textPanelPadding, y+textPanelPadding+i*textPanelLineHeight, 1)
+		src.Recycle()
+	}
 }
 
 func (ui *UISystem) getCompassCenter() (int, int) {
@@ -1939,10 +2018,10 @@ func (ui *UISystem) drawFPSCounter(screen *ebiten.Image) {
 	// standees vs impassable-aura tiles).
 	if ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
 		r := ui.game.gameLoop.renderer
-		stats := ui.game.threading.PerformanceMonitor.GetDetailedStats()
+		raycast, sprites := ui.game.threading.PerformanceMonitor.RenderTimesMs()
 		lines = append(lines,
-			fmt.Sprintf("ray: %.2fms", getPerfFloat(stats, "last_raycast_time_ms")),
-			fmt.Sprintf("spr: %.2fms", getPerfFloat(stats, "last_sprite_render_time_ms")),
+			fmt.Sprintf("ray: %.2fms", raycast),
+			fmt.Sprintf("spr: %.2fms", sprites),
 			fmt.Sprintf("  floor: %.2fms", r.statFloorMs),
 			fmt.Sprintf("  walls: %.2fms", r.statWallsMs),
 			fmt.Sprintf("  sprites: %.2fms", r.statSpritesMs),
@@ -1955,19 +2034,8 @@ func (ui *UISystem) drawFPSCounter(screen *ebiten.Image) {
 		}
 	}
 
-	compassX, compassY := ui.getCompassCenter()
-	compassRadius := ui.compassRadius()
-	_ = compassX
-	barWidth, barHeight := measureTextPanel(lines)
-	screenWidth := ui.game.config.GetScreenWidth()
-	barX := screenWidth - barWidth - 10
-	barY := compassY + compassRadius + 10
-
-	uiFillRect(screen, float32(barX), float32(barY), float32(barWidth), float32(barHeight), color.RGBA{0, 0, 0, 120}, false)
-
-	for i, line := range lines {
-		drawUIText(screen, line, barX+textPanelPadding, barY+textPanelPadding+i*textPanelLineHeight)
-	}
+	_, compassY := ui.getCompassCenter()
+	ui.fpsLabels.draw(screen, lines, ui.game.config.GetScreenWidth()-10, compassY+ui.compassRadius()+10)
 }
 
 // interactionPromptText is the "Press SPACE to ..." wording for an object in

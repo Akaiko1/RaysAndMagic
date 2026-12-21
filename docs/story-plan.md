@@ -176,7 +176,7 @@ start in the party, two sit in the Mountain Prison, eleven wait at the
 tavern; any four can make the party. None of them knows that the Light is
 machinery. Each owns one kind of oddity they report flatly, and each has a
 personal thread tied to a place, a boss or a beat of the main line. They
-speak at rest (docs/camp-talk-plan.md, assets/camp_talk.yaml), where the
+speak at rest (docs/camp-talk-plan.md, assets/camp_talk/), where the
 full bible and the small facts their lines set are kept.
 
 Pronouns: Auberon and Kael are men; the other fifteen, Gareth and Lysander

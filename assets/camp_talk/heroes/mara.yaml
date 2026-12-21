@@ -1,0 +1,181 @@
+scenes:
+  - id: mara_cold_barrel
+    kind: solo
+    cast: [mara]
+    lines:
+      - {by: mara, text: "I fired a hundred and twelve shots today. Put your hand on the barrel: cold."}
+
+  - id: mara_paces_to_water
+    kind: solo
+    cast: [mara]
+    lines:
+      - {by: mara, text: "Sixty paces to the tree line, thirty to the water. If anything comes in the night, run for the water. I have counted it for you."}
+
+  - id: mara_crew_point
+    kind: event
+    cast: [mara]
+    if: {region: [deep_jungle, solstice_approach]}
+    lines:
+      - {by: mara, text: "I walked point for Velna's crew for two years on the jungle road."}
+      - {by: mara, text: "I left in the spring. They went into the ruins a month later, without me."}
+
+  - id: mara_stores_tag
+    kind: solo
+    cast: [mara]
+    lines:
+      - {by: mara, text: "The rifle came out of the crew stores with a tag on it. The tag said 'do not open', and I never have."}
+
+  - id: mara_bones
+    kind: solo
+    cast: [mara]
+    lines:
+      - {by: mara, text: "Do not throw out the bones. Boiled, they are tomorrow's breakfast. Pell boiled them a third time and called it soup. Nobody else did."}
+
+  - id: mara_back_to_rock
+    kind: solo
+    cast: [mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "I sleep with my back to a tree or a rock. On the survey road we lost a man who slept in the open."}
+
+  - id: mara_stitches
+    kind: solo
+    cast: [mara]
+    if: {hurt: true}
+    lines:
+      - {by: mara, text: "The cut on my arm is four fingers long, and clean. I will stitch it myself; I have done it on the road before."}
+
+  - id: mara_no_talk_after_dark
+    kind: solo
+    cast: [mara]
+    lines:
+      - {by: mara, text: "On the survey road nobody talked after dark. Sound carries in the jungle, so do not take my quiet personally."}
+
+  - id: mara_brass_sight
+    kind: solo
+    cast: [mara]
+    lines:
+      - {by: mara, text: "The brass sight is marked out to nine hundred paces. I have never once needed more than three hundred."}
+
+  - id: mara_west_marker
+    kind: event
+    cast: [mara]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: mara, text: "I set Velna's west marker myself, forty paces from the stone post. It is thirty-one now, and nobody has moved it."}
+
+  - id: mara_notched_posts
+    kind: event
+    cast: [mara]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: mara, text: "The crew marked the jungle road with notched posts. Somebody has pulled up every one."}
+
+  - id: mara_journal_hand
+    kind: event
+    cast: [mara]
+    after: [mara_crew_point]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: mara, text: "I know the hand on those journal pages. Pell barred his sevens."}
+      - {by: mara, text: "He took point after I left."}
+
+  - id: mara_book_closed
+    kind: event
+    cast: [mara]
+    after: [mara_journal_hand]
+    if: {quest_done: [solstice_records]}
+    lines:
+      - {by: mara, text: "Four chambers, four records, all read. That is the end of the crew's road."}
+      - {by: mara, text: "Last entry made. I have closed the book on it."}
+
+  - id: mara_forty_paces
+    kind: event
+    cast: [mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: mara, text: "I went down because I stood too close. Next time I stay back with the rifle and find a rock to lie behind."}
+
+  - id: mara_moving_mark
+    kind: event
+    cast: [mara]
+    if: {level_up: [mara]}
+    lines:
+      - {by: mara, text: "I hit a running mark today, and it was a long shot. A year ago I would not have taken it."}
+
+  - id: mara_oruun_old_hours
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: mara, text: "Whoever built them is not coming back, he says. Velna's crew did not come back either."}
+
+  - id: mara_oruun_bank_fire
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: mara, text: "Then we leave it burning and sleep out in the dark, well past its light."}
+
+  - id: mara_oruun_told_it
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: mara, text: "He told it not to come. Nothing answered him, so the rifle stays across my knees."}
+
+  - id: mara_oruun_paces_to_shore
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: mara, text: "Let him count our wounds. I count the paces to his shore, and one night I will finish."}
+
+  - id: mara_oruun_wants_us_whole
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_hurt_wait, camp_hurt_use]}
+    lines:
+      - {by: mara, text: "He wants us healed before he moves. A man who wants you whole wants you for something."}
+
+  - id: mara_oruun_never_dry
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: mara, text: "He has others, and he has time. We have a rifle that has never once run dry."}
+
+  - id: mara_oruun_dry_land
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [kill_alien_enforcer, camp_coming_up]}
+    lines:
+      - {by: mara, text: "Let him come up himself. On dry land I see a man coming long before he sees me."}
+
+  - id: mara_oruun_his_glass
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: mara, text: "He saw that from the sea. Then his glass is better than my sight, and I want to know who ground it."}
+
+  - id: mara_oruun_water_praise
+    kind: oruun
+    cast: [mara]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: mara, text: "On the survey crews, a man who praised you wanted your water. I keep a hand on my canteen."}
+
+  - id: mara_oruun_ship_position
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: mara, text: "He says 'my ship' as if we knew where it lies. I would like its bearing and its distance, and then a boat."}
+
+  - id: mara_oruun_forgot_rifle
+    kind: oruun
+    cast: [mara]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: mara, text: "He talks about our mage and never about my rifle. Good. I like being the thing he forgot."}

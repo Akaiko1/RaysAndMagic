@@ -91,7 +91,7 @@ func TestRenderTaskRejectsObsoleteGenerationAtPublicationAndSubmission(t *testin
 				upload := ebiten.NewImage(8, 8)
 				defer upload.Deallocate()
 				if phase == "queued_upload" {
-					r.queueMapRenderUpload(upload, task)
+					r.queueMapRenderUploadView(upload, upload, task)
 				}
 				switch invalid {
 				case "cancel":
@@ -109,7 +109,7 @@ func TestRenderTaskRejectsObsoleteGenerationAtPublicationAndSubmission(t *testin
 				replacement := &mapRenderPrewarmTask{mapKey: task.mapKey, generation: r.mapRenderGeneration, world: g.world}
 				next := ebiten.NewImage(2, 2)
 				defer next.Deallocate()
-				r.queueMapRenderUpload(next, replacement)
+				r.queueMapRenderUploadView(next, next, replacement)
 				r.cancelMapRenderPrewarmTask(task)
 				if len(g.sprites.ResourceImages(request)) != 0 {
 					t.Fatal("obsolete decode published a source")
@@ -168,7 +168,7 @@ func TestRenderUploadSubmissionRejectsOldGeneration(t *testing.T) {
 	task := &mapRenderPrewarmTask{mapKey: "same"}
 	img := ebiten.NewImage(4, 4)
 	defer img.Deallocate()
-	r.queueMapRenderUpload(img, task)
+	r.queueMapRenderUploadView(img, img, task)
 	r.mapRenderGeneration++
 	dst := &recordingMapRenderUploadDestination{}
 	r.submitMapRenderPrewarmUploads(dst)

@@ -1,5 +1,6 @@
 //include standee_sampling.kageinc
 //include standee_end_wall.kageinc
+//include standee_ground.kageinc
 //include gold_reflection.kageinc
 
 // Surfaces by name: the standeeLayer* constants in render_standee.go;
@@ -10,6 +11,16 @@ const (
 	standeeLayerFarSticker = 2
 	standeeLayerEndWall = 3
 )
+
+// The strip layout in custom.z: render_standee.go's standeeStrip* constants,
+// kept equal by TestShaderConstantsMatchGo.
+const (
+	standeeStripMarker = 1
+	standeeStripLayerStride = 4
+	standeeStripFilterStride = 2
+)
+const standeeStripBlendBase = 0.25
+const standeeStripBlendSpan = 0.5
 
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	dstPos := vec4(paniniSourcePoint(rawDstPos.xy-imageDstOrigin())+imageDstOrigin(),rawDstPos.zw)
@@ -22,15 +33,16 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 		u := clamp(data.y/data.x, 0.0, 1.0)
 		v := (dstPos.y-imageDstOrigin().y-projection.x)/projection.y
 		p = standeeSourcePosition(u, v)
-		packed := -data.z-1.0
-		layer := floor(packed/4.0)
-		filterData := packed-4.0*layer
-		filtered := floor(filterData/2.0)
-		blend := clamp((filterData-2.0*filtered-0.25)*2.0, 0.0, 1.0)
+		packed := -data.z-standeeStripMarker
+		layer := floor(packed/standeeStripLayerStride)
+		filterData := packed-standeeStripLayerStride*layer
+		filtered := floor(filterData/standeeStripFilterStride)
+		blend := clamp((filterData-standeeStripFilterStride*filtered-standeeStripBlendBase)/standeeStripBlendSpan, 0.0, 1.0)
 		data = vec4(blend, layer, filtered, data.w)
 	}
 	// Art rows per screen pixel, taken before the surface branches return.
 	rowsPerPixel := length(vec2(dfdx(p.y), dfdy(p.y)))
+	color *= standeeGroundCoverage(data.w, p.y-imageSrc0Origin().y, imageSrc0Size().y, rowsPerPixel)
 	// data.y selects the surface. data.w carries the art's horizontal scale,
 	// texels per screen pixel; the rows give the vertical one, and the larger
 	// is the major axis.
@@ -46,7 +58,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 		g := standeeEndWallGrain(p.y-imageSrc0Origin().y, rowsPerPixel)
 		return vec4(g, g, g, 1) * color
 	}
-	scale := vec2(data.w, rowsPerPixel)
+	scale := vec2(abs(data.w), rowsPerPixel)
 	footprint := vec2(scale.x, 0)
 	if scale.y > scale.x {
 		footprint = vec2(0, scale.y)

@@ -1,0 +1,1108 @@
+scenes:
+  # --- gareth + sora ---
+  - id: gareth_sora_tree
+    kind: pair
+    cast: [gareth, sora]
+    lines:
+      - {by: gareth, text: "Two ways in."}
+      - {by: sora, text: "Three."}
+      - {by: gareth, text: "Show me."}
+      - {by: sora, text: "Tree."}
+
+  - id: gareth_sora_twice
+    kind: pair
+    cast: [gareth, sora]
+    if: {night: true}
+    lines:
+      - {by: gareth, text: "You sat still the whole watch."}
+      - {by: sora, text: "Yes."}
+      - {by: gareth, text: "Did you sleep?"}
+      - {by: sora, text: "No. You did. Twice."}
+
+  - id: gareth_sora_every_post
+    kind: pair
+    cast: [gareth, sora]
+    lines:
+      - {by: gareth, text: "The night of the flood I took five men into the Culverts. I brought three out."}
+      - {by: sora, text: "My temple had one keep to watch. We watched it badly."}
+      - {by: gareth, text: "You still sit up every night."}
+      - {by: sora, text: "So do you."}
+
+  - id: gareth_sora_floors
+    kind: pair
+    cast: [gareth, sora]
+    lines:
+      - {by: sora, text: "Seal paper does not burn. I tried. Once. Young."}
+      - {by: gareth, text: "What did your teacher do?"}
+      - {by: sora, text: "Six weeks of floors."}
+
+  - id: gareth_sora_fat_watch
+    kind: pair
+    cast: [gareth, sora]
+    lines:
+      - {by: gareth, text: "You eat one bowl and stop."}
+      - {by: sora, text: "One is enough."}
+      - {by: gareth, text: "The watch ate three each and still stole bread."}
+      - {by: sora, text: "Fat watch."}
+
+  - id: gareth_sora_bow
+    kind: pair
+    cast: [gareth, sora]
+    lines:
+      - {by: gareth, text: "You bow to the fire every night."}
+      - {by: sora, text: "It keeps us."}
+      - {by: gareth, text: "I keep us. The fire helps."}
+      - {by: sora, text: "Then I bow to you too."}
+
+  - id: gareth_sora_we_were
+    kind: event
+    cast: [gareth, sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: sora, text: "My island."}
+      - {by: gareth, text: "Where did your temple keep its watch post?"}
+      - {by: sora, text: "Nowhere. We were the post."}
+
+  - id: gareth_sora_teachers
+    kind: event
+    cast: [gareth, sora]
+    if: {region: [sakura_garden]}
+    lines:
+      - {by: sora, text: "Rest here."}
+      - {by: gareth, text: "Water on most sides and few ways in. I like it."}
+      - {by: sora, text: "So did my teachers."}
+
+  - id: gareth_sora_none
+    kind: event
+    cast: [gareth, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: gareth, text: "You fell without a sound."}
+      - {by: sora, text: "Saving it."}
+
+  - id: gareth_sora_one
+    kind: event
+    cast: [gareth, sora]
+    if: {fell: [gareth]}
+    lines:
+      - {by: sora, text: "Up."}
+      - {by: gareth, text: "Give me a moment."}
+      - {by: sora, text: "One."}
+
+  - id: gareth_sora_lies
+    kind: oruun
+    cast: [gareth, sora]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: sora, text: "He lies."}
+      - {by: gareth, text: "Which part?"}
+      - {by: sora, text: "Nothing will come. Something always comes."}
+      - {by: gareth, text: "Agreed. Sleep light."}
+
+  # --- lysander + sora ---
+  - id: lysander_sora_seal_scrap
+    kind: pair
+    cast: [lysander, sora]
+    lines:
+      - {by: lysander, text: "Give me a scrap of your temple's seal paper. I want to see it burn."}
+      - {by: sora, text: "It does not."}
+      - {by: lysander, text: "That is why I want to see it."}
+      - {by: sora, text: "No."}
+
+  - id: lysander_sora_shorter
+    kind: pair
+    cast: [lysander, sora]
+    lines:
+      - {by: lysander, text: "The flame takes the shortest path to the target, unless the air is wet, in which case the path bends toward..."}
+      - {by: sora, text: "Shorter."}
+      - {by: lysander, text: "Fire goes there."}
+      - {by: sora, text: "Good."}
+
+  - id: lysander_sora_without_reason
+    kind: pair
+    cast: [lysander, sora]
+    lines:
+      - {by: sora, text: "The Tower refused you."}
+      - {by: lysander, text: "At fourteen, without a reason."}
+      - {by: sora, text: "My temple took me. Also without a reason."}
+
+  - id: lysander_sora_keep_out
+    kind: event
+    cast: [lysander, sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: lysander, text: "Your temple's script is on every beam here. I can read a third of it."}
+      - {by: sora, text: "Enough. It says 'keep out'."}
+
+  - id: lysander_sora_small_fire
+    kind: event
+    cast: [lysander, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: lysander, text: "Say your rite. I will keep the fire."}
+      - {by: sora, text: "Small."}
+      - {by: lysander, text: "Small. I know how."}
+
+  - id: lysander_sora_same_face
+    kind: pair
+    cast: [lysander, sora]
+    lines:
+      - {by: sora, text: "You read. I sit. Same."}
+      - {by: lysander, text: "It is not the same thing at all."}
+      - {by: sora, text: "Same face."}
+
+  - id: lysander_sora_breathe_wrong
+    kind: pair
+    cast: [lysander, sora]
+    lines:
+      - {by: lysander, text: "Why do you watch me practise?"}
+      - {by: sora, text: "You breathe wrong."}
+      - {by: lysander, text: "I breathe as the page says."}
+      - {by: sora, text: "Page is wrong."}
+
+  - id: lysander_sora_two_hours
+    kind: pair
+    cast: [lysander, sora]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "You have not moved in an hour."}
+      - {by: sora, text: "Two."}
+      - {by: lysander, text: "I lost count."}
+      - {by: sora, text: "I did not."}
+
+  - id: lysander_sora_fall_slower
+    kind: event
+    cast: [lysander, sora]
+    if: {fell: [lysander]}
+    lines:
+      - {by: sora, text: "You fell."}
+      - {by: lysander, text: "I am aware."}
+      - {by: sora, text: "Fall slower."}
+
+  - id: lysander_sora_elbow
+    kind: event
+    cast: [lysander, sora]
+    if: {level_up: [sora]}
+    lines:
+      - {by: lysander, text: "You broke that shield with your bare hand."}
+      - {by: sora, text: "Elbow."}
+      - {by: lysander, text: "I will correct my notes."}
+
+  # --- celestine + sora ---
+  - id: celestine_sora_bells
+    kind: pair
+    cast: [celestine, sora]
+    lines:
+      - {by: celestine, text: "Did your temple have a bell?"}
+      - {by: sora, text: "Three."}
+      - {by: celestine, text: "Ours had one. Cracked."}
+      - {by: sora, text: "Ours too. All three."}
+
+  - id: celestine_sora_beside
+    kind: pair
+    cast: [celestine, sora]
+    lines:
+      - {by: celestine, text: "Will you pray with me?"}
+      - {by: sora, text: "Different god."}
+      - {by: celestine, text: "Then pray beside me."}
+      - {by: sora, text: "That, yes."}
+
+  - id: celestine_sora_forty
+    kind: pair
+    cast: [celestine, sora]
+    lines:
+      - {by: celestine, text: "I kept my church for a year after the priests left."}
+      - {by: sora, text: "Alone?"}
+      - {by: celestine, text: "Alone."}
+      - {by: sora, text: "Better than us. We were a whole temple."}
+
+  - id: celestine_sora_slower
+    kind: pair
+    cast: [celestine, sora]
+    if: {hurt: true}
+    lines:
+      - {by: sora, text: "Do not heal it. Slower teaches."}
+      - {by: celestine, text: "Teaches what?"}
+      - {by: sora, text: "Not to get hit."}
+
+  - id: celestine_sora_rice
+    kind: pair
+    cast: [celestine, sora]
+    lines:
+      - {by: celestine, text: "You bow to your bowl before you eat."}
+      - {by: sora, text: "The rice worked hard."}
+      - {by: celestine, text: "That is a better grace than mine."}
+
+  - id: celestine_sora_not_up
+    kind: pair
+    cast: [celestine, sora]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "Sora, are you asleep?"}
+      - {by: sora, text: "No."}
+      - {by: celestine, text: "Sitting up all night again?"}
+      - {by: sora, text: "Sitting. Not up."}
+
+  - id: celestine_sora_two_rites
+    kind: event
+    cast: [celestine, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: celestine, text: "May I say our rite for him as well as yours?"}
+      - {by: sora, text: "Yes. Two is better."}
+      - {by: celestine, text: "Light, take this lord out of his keep, and give him rest."}
+      - {by: sora, text: "Good. Short. Good."}
+
+  - id: celestine_sora_home
+    kind: event
+    cast: [celestine, sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: celestine, text: "You have not said a word since the gate."}
+      - {by: sora, text: "Home."}
+      - {by: celestine, text: "Then I will not say anything either."}
+
+  - id: celestine_sora_one_sound
+    kind: event
+    cast: [celestine, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: celestine, text: "You went down without a sound. I nearly did not find you."}
+      - {by: sora, text: "Training."}
+      - {by: celestine, text: "Make a sound next time."}
+      - {by: sora, text: "Fine. One."}
+
+  - id: celestine_sora_oruun_touched
+    kind: oruun
+    cast: [celestine, sora]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: celestine, text: "He says the rot gets into everything the Tower touched."}
+      - {by: sora, text: "It touched my temple once. One sheet of paper."}
+      - {by: celestine, text: "It touched my church."}
+      - {by: sora, text: "Then we both watch."}
+
+  # --- silvelyn + sora ---
+  - id: silvelyn_sora_five
+    kind: pair
+    cast: [silvelyn, sora]
+    lines:
+      - {by: silvelyn, text: "You have said four words all day."}
+      - {by: sora, text: "Five."}
+
+  - id: silvelyn_sora_kick
+    kind: pair
+    cast: [silvelyn, sora]
+    lines:
+      - {by: silvelyn, text: "You fight bare handed. What happens when you run out of hands?"}
+      - {by: sora, text: "I kick."}
+
+  - id: silvelyn_sora_rabbits
+    kind: pair
+    cast: [silvelyn, sora]
+    lines:
+      - {by: silvelyn, text: "Rice again. There are rabbits in that field. I shoot them, you cook them."}
+      - {by: sora, text: "Temple way. Boiled one hour. Nothing else in the pot."}
+      - {by: silvelyn, text: "I will cook them."}
+      - {by: sora, text: "Good. I wanted rabbit."}
+
+  - id: silvelyn_sora_torch
+    kind: pair
+    cast: [silvelyn, sora]
+    lines:
+      - {by: sora, text: "The seal on the keep would not burn. I held a torch to it for an hour."}
+      - {by: silvelyn, text: "Why?"}
+      - {by: sora, text: "I was twelve."}
+
+  - id: silvelyn_sora_sit
+    kind: pair
+    cast: [silvelyn, sora]
+    if: {night: true}
+    lines:
+      - {by: silvelyn, text: "Teach me to sit still. I hunt better when I sit still."}
+      - {by: sora, text: "Sit."}
+      - {by: silvelyn, text: "And?"}
+      - {by: sora, text: "That was the lesson. You failed it."}
+
+  - id: silvelyn_sora_petals
+    kind: pair
+    cast: [silvelyn, sora]
+    if: {scene: [camp_sakura_garden]}
+    lines:
+      - {by: silvelyn, text: "There are petals in my stew."}
+      - {by: sora, text: "Eat them. At the temple, whoever left the lid off ate what fell in."}
+      - {by: silvelyn, text: "Are they good?"}
+      - {by: sora, text: "No. You will remember the lid."}
+
+  - id: silvelyn_sora_temple_archer
+    kind: pair
+    cast: [silvelyn, sora]
+    lines:
+      - {by: silvelyn, text: "Did your temple have archers?"}
+      - {by: sora, text: "One. She missed."}
+      - {by: silvelyn, text: "Missed what?"}
+      - {by: sora, text: "Everything. They made her cook."}
+
+  - id: silvelyn_sora_firelocks
+    kind: event
+    cast: [silvelyn, sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: silvelyn, text: "Firelocks on your castle walls. Loud, smoky, slow. I can loose three arrows to their one."}
+      - {by: sora, text: "Then loose three."}
+
+  - id: silvelyn_sora_sword_arm
+    kind: event
+    cast: [silvelyn, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: silvelyn, text: "His sword arm kept moving after he fell. I put two more arrows in it."}
+      - {by: sora, text: "Good. It was not his arm any more."}
+
+  - id: silvelyn_sora_oruun_six
+    kind: oruun
+    cast: [silvelyn, sora]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: silvelyn, text: "He counts our wounds. I have six. You?"}
+      - {by: sora, text: "None he can see."}
+
+  # --- auberon + sora ---
+  - id: auberon_sora_keepers
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: auberon, text: "I kept a road. Your temple kept a seal. We are both keepers."}
+      - {by: sora, text: "We kept ours badly."}
+      - {by: auberon, text: "We kept ours well, and the Tower sent us home anyway."}
+      - {by: sora, text: "You win."}
+
+  - id: auberon_sora_up
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: auberon, text: "In my order we said all our oaths aloud every morning."}
+      - {by: sora, text: "We had one word."}
+      - {by: auberon, text: "Which word?"}
+      - {by: sora, text: "Up."}
+
+  - id: auberon_sora_deaf
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: sora, text: "You pray loudly."}
+      - {by: auberon, text: "The Light should hear me."}
+      - {by: sora, text: "It is not deaf."}
+
+  - id: auberon_sora_whom
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: auberon, text: "Your temple does not serve the Tower?"}
+      - {by: sora, text: "No."}
+      - {by: auberon, text: "Then whom does it serve?"}
+      - {by: sora, text: "The seal."}
+
+  - id: auberon_sora_rice
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: sora, text: "Rice."}
+      - {by: auberon, text: "I eat bread in the morning."}
+      - {by: sora, text: "Rice."}
+      - {by: auberon, text: "Rice, then."}
+
+  - id: auberon_sora_bow
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: auberon, text: "You bow to the fire before you sit."}
+      - {by: sora, text: "Fire is useful."}
+      - {by: auberon, text: "So is a sword. I do not bow to my sword."}
+      - {by: sora, text: "Try it."}
+
+  - id: auberon_sora_paper
+    kind: pair
+    cast: [auberon, sora]
+    lines:
+      - {by: sora, text: "The seal paper never yellowed. Not in all the years I swept that room."}
+      - {by: auberon, text: "Then the Light made it."}
+      - {by: sora, text: "A priest from your Tower brought it. We paid him in rice."}
+
+  - id: auberon_sora_floors
+    kind: pair
+    cast: [auberon, sora]
+    if: {scene: [camp_japanese_castle]}
+    lines:
+      - {by: auberon, text: "These floorboards squeak at every step."}
+      - {by: sora, text: "On purpose."}
+      - {by: auberon, text: "Whose purpose?"}
+      - {by: sora, text: "Ours. Nobody walks in quietly."}
+
+  - id: auberon_sora_steps
+    kind: event
+    cast: [auberon, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: auberon, text: "You fell. I was two steps away."}
+      - {by: sora, text: "Three."}
+      - {by: auberon, text: "Three, then. I will be quicker."}
+      - {by: sora, text: "Two."}
+
+  - id: auberon_sora_oruun_tower
+    kind: oruun
+    cast: [auberon, sora]
+    if: {oruun_topic: [tower]}
+    lines:
+      - {by: auberon, text: "Every time he speaks, it is the Tower."}
+      - {by: sora, text: "He wants it."}
+      - {by: auberon, text: "He will not have it. I will stand at its gate myself."}
+      - {by: sora, text: "My temple said that about the keep."}
+
+  # --- gwen + sora ---
+  - id: gwen_sora_spar
+    kind: pair
+    cast: [gwen, sora]
+    lines:
+      - {by: gwen, text: "Spar with me. First clean hit wins."}
+      - {by: sora, text: "Done."}
+      - {by: gwen, text: "That was one move. Again. I was not ready."}
+      - {by: sora, text: "You were talking."}
+
+  - id: gwen_sora_tally
+    kind: pair
+    cast: [gwen, sora]
+    after: [gwen_sora_spar]
+    lines:
+      - {by: gwen, text: "Seven to four. Yours."}
+      - {by: sora, text: "I do not keep score."}
+      - {by: gwen, text: "I count for both of us. It is still seven to four."}
+
+  - id: gwen_sora_clean_hit
+    kind: pair
+    cast: [gwen, sora]
+    after: [gwen_sora_tally]
+    lines:
+      - {by: gwen, text: "Got you. Clean, on the shoulder."}
+      - {by: sora, text: "Yes."}
+      - {by: gwen, text: "That is all? I waited a month for that."}
+      - {by: sora, text: "Good hit."}
+
+  - id: gwen_sora_breathe
+    kind: pair
+    cast: [gwen, sora]
+    lines:
+      - {by: sora, text: "Breathe out when you strike."}
+      - {by: gwen, text: "I shout when I strike."}
+      - {by: sora, text: "Breathe out loudly, then."}
+
+  - id: gwen_sora_rate
+    kind: pair
+    cast: [gwen, sora]
+    lines:
+      - {by: gwen, text: "Rate that fight. Out of ten."}
+      - {by: sora, text: "Ten."}
+      - {by: gwen, text: "Ten? You have never said ten."}
+      - {by: sora, text: "All four of us are eating. Ten."}
+
+  - id: gwen_sora_spin
+    kind: pair
+    cast: [gwen, sora]
+    lines:
+      - {by: sora, text: "You spun twice before the cut."}
+      - {by: gwen, text: "Everybody loves a spin."}
+      - {by: sora, text: "The wolf did. It bit you."}
+
+  - id: gwen_sora_paid
+    kind: pair
+    cast: [gwen, sora]
+    lines:
+      - {by: gwen, text: "Who paid your temple to keep that seal?"}
+      - {by: sora, text: "Nobody."}
+      - {by: gwen, text: "I would have charged."}
+      - {by: sora, text: "You would have left."}
+
+  - id: gwen_sora_feet
+    kind: pair
+    cast: [gwen, sora]
+    lines:
+      - {by: gwen, text: "Your feet do not move until mine do."}
+      - {by: sora, text: "Yes."}
+      - {by: gwen, text: "That is cheating."}
+      - {by: sora, text: "That is watching."}
+
+  - id: gwen_sora_petals
+    kind: pair
+    cast: [gwen, sora]
+    if: {scene: [camp_sakura_garden]}
+    lines:
+      - {by: gwen, text: "Pink everywhere. A pretty place for a fight."}
+      - {by: sora, text: "Not for fighting."}
+      - {by: gwen, text: "Everywhere is for fighting."}
+      - {by: sora, text: "Not here."}
+
+  - id: gwen_sora_money_on_you
+    kind: event
+    cast: [gwen, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: gwen, text: "You went down. You. I had money on you."}
+      - {by: sora, text: "Bet again."}
+
+  - id: gwen_sora_oruun_praise
+    kind: oruun
+    cast: [gwen, sora]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gwen, text: "He praises that kill like a man who bet on it."}
+      - {by: sora, text: "He did not fight."}
+      - {by: gwen, text: "Spectators never do."}
+
+  # --- mirelle + sora ---
+  - id: mirelle_sora_sparrow
+    kind: pair
+    cast: [mirelle, sora]
+    lines:
+      - {by: mirelle, text: "You sit so still that the sparrow landed on your knee."}
+      - {by: sora, text: "Four years in the seal room. One of us had to keep still."}
+      - {by: mirelle, text: "Who else was in there?"}
+      - {by: sora, text: "Behind the paper. It did not keep still."}
+
+  - id: mirelle_sora_carp
+    kind: pair
+    cast: [mirelle, sora]
+    lines:
+      - {by: mirelle, text: "Did your temple keep animals?"}
+      - {by: sora, text: "Carp. One pond. They outlived three abbots."}
+      - {by: mirelle, text: "Carp are patient."}
+      - {by: sora, text: "Abbots are not."}
+
+  - id: mirelle_sora_paper
+    kind: pair
+    cast: [mirelle, sora]
+    lines:
+      - {by: mirelle, text: "Would mice chew your temple's seal paper?"}
+      - {by: sora, text: "Nothing chewed it. Nothing tore it. Fire would not take it."}
+      - {by: mirelle, text: "Mice chew everything. I would like to see that paper."}
+      - {by: sora, text: "So would I. It is on the keep."}
+
+  - id: mirelle_sora_ants
+    kind: pair
+    cast: [mirelle, sora]
+    lines:
+      - {by: mirelle, text: "The ants walk round you. Not one climbs on you."}
+      - {by: sora, text: "Manners."}
+
+  - id: mirelle_sora_rice
+    kind: pair
+    cast: [mirelle, sora]
+    lines:
+      - {by: sora, text: "Rice?"}
+      - {by: mirelle, text: "Berries. Nuts. A carrot."}
+      - {by: sora, text: "Rice tomorrow."}
+      - {by: mirelle, text: "I will find you rice. The finches know where the millers spill it."}
+
+  - id: mirelle_sora_nine_words
+    kind: pair
+    cast: [mirelle, sora]
+    lines:
+      - {by: mirelle, text: "You say ten words a day."}
+      - {by: sora, text: "Nine."}
+      - {by: mirelle, text: "That was one."}
+      - {by: sora, text: "Eight."}
+
+  - id: mirelle_sora_pine
+    kind: event
+    cast: [mirelle, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: mirelle, text: "I left a sprig of pine by the keep. For his road."}
+      - {by: sora, text: "He would laugh. Thank you."}
+
+  - id: mirelle_sora_keep_roof
+    kind: event
+    cast: [mirelle, sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: mirelle, text: "No birds on the keep roof. Not one, all day."}
+      - {by: sora, text: "There never were."}
+
+  - id: mirelle_sora_no_sound
+    kind: event
+    cast: [mirelle, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: mirelle, text: "You fell without a sound. I could not find you in the grass."}
+      - {by: sora, text: "Training."}
+      - {by: mirelle, text: "A hurt hare cries out, so the others come."}
+      - {by: sora, text: "The others came."}
+
+  - id: mirelle_sora_crows
+    kind: oruun
+    cast: [mirelle, sora]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: sora, text: "He is right. Once."}
+      - {by: mirelle, text: "The crows on the castle walls would not touch the dead there. I wondered why."}
+      - {by: sora, text: "Now you know."}
+
+  # --- brinna + sora ---
+  - id: brinna_sora_easy_guest
+    kind: pair
+    cast: [brinna, sora]
+    lines:
+      - {by: brinna, text: "More rice, Sora? More fish?"}
+      - {by: sora, text: "Yes. Yes."}
+      - {by: brinna, text: "You have never once said no to a bowl."}
+      - {by: sora, text: "Temple rule. Refuse no food. Hard there. Easy here."}
+
+  - id: brinna_sora_door_paper
+    kind: pair
+    cast: [brinna, sora]
+    lines:
+      - {by: brinna, text: "Did your temple hang charms on the doors?"}
+      - {by: sora, text: "Paper."}
+      - {by: brinna, text: "For luck?"}
+      - {by: sora, text: "For keeping things in."}
+
+  - id: brinna_sora_letters
+    kind: pair
+    cast: [brinna, sora]
+    lines:
+      - {by: sora, text: "Your coin. Show."}
+      - {by: brinna, text: "Look all you like. Nobody can read the letters."}
+      - {by: sora, text: "Not our letters either. Keep it close."}
+
+  - id: brinna_sora_burn_less
+    kind: pair
+    cast: [brinna, sora]
+    lines:
+      - {by: brinna, text: "How do you sit so still?"}
+      - {by: sora, text: "Practice."}
+      - {by: brinna, text: "I tried. My foot went to sleep and the stew burned."}
+      - {by: sora, text: "Practice more. Burn less."}
+
+  - id: brinna_sora_soup
+    kind: pair
+    cast: [brinna, sora]
+    lines:
+      - {by: brinna, text: "Say something nice about the soup."}
+      - {by: sora, text: "Soup."}
+      - {by: brinna, text: "That is the nicest thing anyone has said all week."}
+
+  - id: brinna_sora_salt_ring
+    kind: pair
+    cast: [brinna, sora]
+    if: {night: true}
+    lines:
+      - {by: sora, text: "Salt round the bedrolls. Why?"}
+      - {by: brinna, text: "So nothing bad steps in. Your temple used paper. I use salt."}
+      - {by: sora, text: "Salt is cheaper."}
+
+  - id: brinna_sora_low_gate
+    kind: event
+    cast: [brinna, sora]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: brinna, text: "Your island. Do I bow at the gate, or is that only for monks?"}
+      - {by: sora, text: "Everyone bows. The gate is low."}
+
+  - id: brinna_sora_chopsticks
+    kind: event
+    cast: [brinna, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: brinna, text: "I set a bowl out for him. Is that right?"}
+      - {by: sora, text: "Yes. By the fire."}
+      - {by: brinna, text: "I put chopsticks with it."}
+      - {by: sora, text: "Good. He waited a long time."}
+
+  - id: brinna_sora_two_bowls
+    kind: event
+    cast: [brinna, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: brinna, text: "Sora, you fell. You never fall."}
+      - {by: sora, text: "Did."}
+      - {by: brinna, text: "Then you eat two bowls, and I watch you do it."}
+      - {by: sora, text: "Fine."}
+
+  - id: brinna_sora_men_in_boats
+    kind: oruun
+    cast: [brinna, sora]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: sora, text: "He is right."}
+      - {by: brinna, text: "Hush. Grandmother said never agree with a stranger. It only encourages them."}
+      - {by: sora, text: "Them?"}
+      - {by: brinna, text: "Men in boats."}
+
+  # --- nyra + sora ---
+  - id: nyra_sora_empty_sleeves
+    kind: pair
+    cast: [nyra, sora]
+    lines:
+      - {by: nyra, text: "You carry nothing. No purse, no pack, no rings."}
+      - {by: sora, text: "Monk."}
+      - {by: nyra, text: "Monk is a job. I asked for a reason."}
+      - {by: sora, text: "Same thing."}
+
+  - id: nyra_sora_no_price
+    kind: pair
+    cast: [nyra, sora]
+    lines:
+      - {by: nyra, text: "Paper that does not tear and does not burn. A strongroom in Seabright would pay a fortune for one sheet of your seal."}
+      - {by: sora, text: "No."}
+      - {by: nyra, text: "I have not named a price yet."}
+      - {by: sora, text: "No."}
+
+  - id: nyra_sora_boatman
+    kind: pair
+    cast: [nyra, sora]
+    lines:
+      - {by: sora, text: "You argued with the boatman for an hour."}
+      - {by: nyra, text: "And saved four coppers."}
+      - {by: sora, text: "The hour was worth more."}
+
+  - id: nyra_sora_four_words
+    kind: pair
+    cast: [nyra, sora]
+    if: {night: true}
+    lines:
+      - {by: nyra, text: "You spend words like each one costs a silver."}
+      - {by: sora, text: "They do."}
+
+  - id: nyra_sora_temple_bell
+    kind: pair
+    cast: [nyra, sora]
+    lines:
+      - {by: nyra, text: "Did your temple have anything worth taking?"}
+      - {by: sora, text: "Rice. Three bells. Us."}
+      - {by: nyra, text: "I would have left with a bell."}
+      - {by: sora, text: "Heavy."}
+
+  - id: nyra_sora_sleeve
+    kind: pair
+    cast: [nyra, sora]
+    lines:
+      - {by: sora, text: "Your hand. In my sleeve."}
+      - {by: nyra, text: "Habit. There is nothing in there."}
+      - {by: sora, text: "Now you know."}
+
+  - id: nyra_sora_cheap_lord
+    kind: pair
+    cast: [nyra, sora]
+    if: {scene: [camp_japanese_castle]}
+    lines:
+      - {by: nyra, text: "Somebody built this whole castle and put no gold on it anywhere. I walked it twice to be sure."}
+      - {by: sora, text: "The lord's choice."}
+      - {by: nyra, text: "Then the lord was cheap."}
+      - {by: sora, text: "Yes."}
+
+  - id: nyra_sora_buy_rice
+    kind: pair
+    cast: [nyra, sora]
+    lines:
+      - {by: nyra, text: "Rice again. What do people in the Eastern Isles do with money?"}
+      - {by: sora, text: "Buy rice."}
+
+  - id: nyra_sora_armor_left
+    kind: event
+    cast: [nyra, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: nyra, text: "His armor would buy a house in Seabright. I left it on him."}
+      - {by: sora, text: "Good."}
+      - {by: nyra, text: "I did that for you."}
+      - {by: sora, text: "I know."}
+
+  - id: nyra_sora_oruun_once
+    kind: oruun
+    cast: [nyra, sora]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: nyra, text: "He says the rot got into the warlord before we did."}
+      - {by: sora, text: "True."}
+      - {by: nyra, text: "You agree with him?"}
+      - {by: sora, text: "Once."}
+
+  # --- auralis + sora ---
+  - id: auralis_sora_no_answer
+    kind: pair
+    cast: [auralis, sora]
+    lines:
+      - {by: auralis, text: "You pray to your temple, not to the Light. Does it answer?"}
+      - {by: sora, text: "No."}
+      - {by: auralis, text: "Then why pray?"}
+      - {by: sora, text: "Habit. Good one."}
+
+  - id: auralis_sora_sit
+    kind: pair
+    cast: [auralis, sora]
+    lines:
+      - {by: sora, text: "Can you sit still?"}
+      - {by: auralis, text: "All day. Not at dusk. At dusk something in me turns over, and I sit up."}
+      - {by: sora, text: "Then we start at dusk."}
+
+  - id: auralis_sora_which_words
+    kind: pair
+    cast: [auralis, sora]
+    lines:
+      - {by: auralis, text: "You use very few words."}
+      - {by: sora, text: "Enough."}
+      - {by: auralis, text: "How do you know which ones to keep?"}
+      - {by: sora, text: "Practice."}
+
+  - id: auralis_sora_old_monks
+    kind: pair
+    cast: [auralis, sora]
+    lines:
+      - {by: auralis, text: "Your temple's paper does not tear and does not burn. Who made it?"}
+      - {by: sora, text: "A priest from the Tower brought it."}
+      - {by: auralis, text: "Where did the Tower get it?"}
+      - {by: sora, text: "Nobody wrote it down."}
+
+  - id: auralis_sora_stairs
+    kind: pair
+    cast: [auralis, sora]
+    lines:
+      - {by: sora, text: "Temple raised me. Tower raised you."}
+      - {by: auralis, text: "Do you miss it?"}
+      - {by: sora, text: "The rice. Not the stairs."}
+      - {by: auralis, text: "I miss the stairs. I knew every one of them."}
+
+  - id: auralis_sora_bow_to_fire
+    kind: pair
+    cast: [auralis, sora]
+    lines:
+      - {by: auralis, text: "You turn to the east before you sleep. Every night."}
+      - {by: sora, text: "Temple habit. Home is east."}
+      - {by: auralis, text: "Then I should face the Tower. I was found on its steps."}
+
+  - id: auralis_sora_learn_rite
+    kind: event
+    cast: [auralis, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: sora, text: "Done. I say the rite tonight."}
+      - {by: auralis, text: "May I say it with you?"}
+      - {by: sora, text: "Learn it first. Sit by me."}
+
+  - id: auralis_sora_petals
+    kind: event
+    cast: [auralis, sora]
+    if: {region: [sakura_garden]}
+    lines:
+      - {by: auralis, text: "The trees here drop petals all day. Who sweeps them?"}
+      - {by: sora, text: "Nobody."}
+      - {by: auralis, text: "I could."}
+      - {by: sora, text: "Sit instead."}
+
+  - id: auralis_sora_did_not_ask
+    kind: event
+    cast: [auralis, sora]
+    if: {fell: [sora]}
+    lines:
+      - {by: auralis, text: "You fell, and I used the Light on you. I know you do not pray to it."}
+      - {by: sora, text: "It did not ask. Thank you."}
+
+  - id: auralis_sora_oruun_wake_me
+    kind: oruun
+    cast: [auralis, sora]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: sora, text: "Let him."}
+      - {by: auralis, text: "He will come by sea. I will know before he lands."}
+      - {by: sora, text: "Wake me."}
+
+  # --- grikka + sora ---
+  - id: grikka_sora_bow_bowl
+    kind: pair
+    cast: [grikka, sora]
+    lines:
+      - {by: grikka, text: "Why do you bow to the bowl?"}
+      - {by: sora, text: "Thanks."}
+      - {by: grikka, text: "Then say thanks."}
+      - {by: sora, text: "I did."}
+
+  - id: grikka_sora_lower
+    kind: pair
+    cast: [grikka, sora]
+    after: [grikka_sora_bow_bowl]
+    lines:
+      - {by: grikka, text: "You bowed to that dead goblin. He tried to kill you."}
+      - {by: sora, text: "He is done trying."}
+      - {by: grikka, text: "Fine, I will bow too. Show me."}
+      - {by: sora, text: "Lower."}
+
+  - id: grikka_sora_eat_after
+    kind: pair
+    cast: [grikka, sora]
+    after: [grikka_sora_lower]
+    lines:
+      - {by: sora, text: "My temple says few words over the dead. One bow, then work."}
+      - {by: grikka, text: "Orcs say none, and we eat after. Is that a rite?"}
+      - {by: sora, text: "Yes."}
+      - {by: grikka, text: "Then I have kept it all my life."}
+
+  - id: grikka_sora_paper_coat
+    kind: pair
+    cast: [grikka, sora]
+    lines:
+      - {by: grikka, text: "Paper that does not burn. I want a coat of that."}
+      - {by: sora, text: "No."}
+      - {by: grikka, text: "Why not?"}
+      - {by: sora, text: "It held him. Badly."}
+
+  - id: grikka_sora_fewer_words
+    kind: pair
+    cast: [grikka, sora]
+    lines:
+      - {by: grikka, text: "You talk less than me."}
+      - {by: sora, text: "Yes."}
+      - {by: grikka, text: "Nobody talks less than me."}
+      - {by: sora, text: "Now somebody does."}
+
+  - id: grikka_sora_second_watch
+    kind: pair
+    cast: [grikka, sora]
+    if: {night: true}
+    lines:
+      - {by: grikka, text: "Every night you sit there like a stump until second watch."}
+      - {by: sora, text: "Resting. Awake."}
+      - {by: grikka, text: "Last night a moth sat on your head the whole time."}
+      - {by: sora, text: "It was resting too."}
+
+  - id: grikka_sora_said_less
+    kind: pair
+    cast: [grikka, sora]
+    lines:
+      - {by: sora, text: "You never lie."}
+      - {by: grikka, text: "No."}
+      - {by: sora, text: "Good. My temple did not lie; it said too little."}
+
+  - id: grikka_sora_one_bow
+    kind: event
+    cast: [grikka, sora]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: sora, text: "Your uncle. I will bow for him once."}
+      - {by: grikka, text: "Once is enough. He bowed to nothing but the idols."}
+
+  - id: grikka_sora_sleep_tonight
+    kind: event
+    cast: [grikka, sora]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: grikka, text: "Your temple's warlord is dead. Sleep tonight, and I keep watch."}
+      - {by: sora, text: "Thank you."}
+      - {by: grikka, text: "Do not bow. Just sleep."}
+
+  - id: grikka_sora_pink_trees
+    kind: event
+    cast: [grikka, sora]
+    if: {region: [sakura_garden]}
+    lines:
+      - {by: grikka, text: "Pink trees. Can you eat them?"}
+      - {by: sora, text: "No."}
+      - {by: grikka, text: "Then why grow them?"}
+      - {by: sora, text: "To sit under. Sit."}
+
+  - id: grikka_sora_robe_second
+    kind: event
+    cast: [grikka, sora]
+    if: {quest_done: [unbroken_jungle]}
+    lines:
+      - {by: grikka, text: "We walked from the Highlands to the jungle for a robe and some sandals."}
+      - {by: sora, text: "For the road. Robe second."}
+
+  # --- vaelith + sora ---
+  - id: vaelith_sora_blank_seal
+    kind: pair
+    cast: [vaelith, sora]
+    lines:
+      - {by: vaelith, text: "What was written on your temple's seal?"}
+      - {by: sora, text: "Nothing."}
+      - {by: vaelith, text: "Then what held him?"}
+      - {by: sora, text: "The paper."}
+
+  - id: vaelith_sora_one_word
+    kind: pair
+    cast: [vaelith, sora]
+    lines:
+      - {by: vaelith, text: "Teach me one of your temple forms. I learn quickly."}
+      - {by: sora, text: "Stand."}
+      - {by: vaelith, text: "I am standing. What comes next?"}
+      - {by: sora, text: "Standing. For a year."}
+
+  - id: vaelith_sora_candle_monk
+    kind: pair
+    cast: [vaelith, sora]
+    lines:
+      - {by: vaelith, text: "Your temple rang bells on the hour. Who kept the hour?"}
+      - {by: sora, text: "A monk. A marked candle."}
+      - {by: vaelith, text: "The ruin doors in the jungle keep it with nobody at all."}
+      - {by: sora, text: "Lazy doors."}
+
+  - id: vaelith_sora_oil_pitch
+    kind: pair
+    cast: [vaelith, sora]
+    lines:
+      - {by: vaelith, text: "Your seal paper. Did anyone try oil on it?"}
+      - {by: sora, text: "No. A torch, once."}
+      - {by: vaelith, text: "Pitch? Dragon fire?"}
+      - {by: sora, text: "Not yet."}
+
+  - id: vaelith_sora_until
+    kind: pair
+    cast: [vaelith, sora]
+    if: {night: true}
+    lines:
+      - {by: vaelith, text: "How long do you sit like that?"}
+      - {by: sora, text: "Until."}
+      - {by: vaelith, text: "Until what?"}
+      - {by: sora, text: "Until."}
+
+  - id: vaelith_sora_two_too_many
+    kind: pair
+    cast: [vaelith, sora]
+    lines:
+      - {by: sora, text: "Too many words."}
+      - {by: vaelith, text: "Exactly the right number."}
+      - {by: sora, text: "Two too many."}
+
+  - id: vaelith_sora_strange_mother
+    kind: pair
+    cast: [vaelith, sora]
+    lines:
+      - {by: sora, text: "Your name. From a door?"}
+      - {by: vaelith, text: "A chamber door in the jungle ruins. My mother copied it."}
+      - {by: sora, text: "Temple names take a month of fasting."}
+      - {by: vaelith, text: "Mine took my mother an afternoon. She would call that the better method."}
+
+  - id: vaelith_sora_empty_racks
+    kind: event
+    cast: [vaelith, sora]
+    if: {quest_done: [castle_armory]}
+    lines:
+      - {by: vaelith, text: "Five empty racks. Your temple's seal means nothing now."}
+      - {by: sora, text: "It meant less every year. We pretended."}
+
+  - id: vaelith_sora_season
+    kind: event
+    cast: [vaelith, sora]
+    if: {region: [sakura_garden]}
+    lines:
+      - {by: vaelith, text: "These trees bloom out of season."}
+      - {by: sora, text: "Always."}
+      - {by: vaelith, text: "Has anyone written down when?"}
+      - {by: sora, text: "No. We sit."}
+
+  - id: vaelith_sora_oruun_whole
+    kind: oruun
+    cast: [vaelith, sora]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: vaelith, text: "He talks to us like an owner to the guards he hired."}
+      - {by: sora, text: "Guards fail. My temple did."}
+      - {by: vaelith, text: "Then we guard it better than your temple did, and he can hate something else."}

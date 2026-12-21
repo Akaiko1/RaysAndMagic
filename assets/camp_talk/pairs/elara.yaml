@@ -1,0 +1,1341 @@
+scenes:
+  # --- gareth + elara ---
+  - id: gareth_elara_ceiling
+    kind: pair
+    cast: [gareth, elara]
+    lines:
+      - {by: gareth, text: "I know your master. The apothecary by the fish market."}
+      - {by: elara, text: "Then you heard about me."}
+      - {by: gareth, text: "The watch wrote you up twice. Once for the noise, once for the smell."}
+
+  - id: gareth_elara_grey_hair
+    kind: pair
+    cast: [gareth, elara]
+    lines:
+      - {by: elara, text: "Can I have one of your grey hairs? For a jar."}
+      - {by: gareth, text: "Why?"}
+      - {by: elara, text: "Grey in one night. I want to know what does that."}
+      - {by: gareth, text: "The Culverts did it. Bottle those."}
+
+  - id: gareth_elara_needle
+    kind: pair
+    cast: [gareth, elara]
+    lines:
+      - {by: gareth, text: "You opened that chest without checking it."}
+      - {by: elara, text: "It might have had a sample in it."}
+      - {by: gareth, text: "It had a needle trap."}
+      - {by: elara, text: "Which I now have. In a jar."}
+
+  - id: gareth_elara_glow
+    kind: pair
+    cast: [gareth, elara]
+    after: [elara_culverts_jar]
+    lines:
+      - {by: gareth, text: "Put that jar away."}
+      - {by: elara, text: "The Culverts water? It glows when I shake it."}
+      - {by: gareth, text: "I know. I was in it up to my neck the night of the flood."}
+
+  - id: gareth_elara_syrup
+    kind: pair
+    cast: [gareth, elara]
+    lines:
+      - {by: elara, text: "Brannoc bought cough syrup from my master every winter."}
+      - {by: gareth, text: "It was rum in a blue bottle."}
+      - {by: elara, text: "With a little syrup in it. For the label."}
+
+  - id: gareth_elara_seasoning
+    kind: pair
+    cast: [gareth, elara]
+    lines:
+      - {by: gareth, text: "Do not season the stew from your jars."}
+      - {by: elara, text: "Only from the labeled ones."}
+      - {by: gareth, text: "They are all labeled."}
+      - {by: elara, text: "Then you see my problem."}
+
+  - id: gareth_elara_arm
+    kind: pair
+    cast: [gareth, elara]
+    lines:
+      - {by: gareth, text: "Why does that jar have my name on it?"}
+      - {by: elara, text: "Blood from your arm. You were bleeding anyway."}
+      - {by: gareth, text: "Ask first."}
+      - {by: elara, text: "You were asleep. The arm did not object."}
+
+  - id: gareth_elara_both
+    kind: event
+    cast: [gareth, elara]
+    if: {fell: [gareth]}
+    lines:
+      - {by: elara, text: "While you were down I had a red flask and a green one."}
+      - {by: gareth, text: "Which did you give me?"}
+      - {by: elara, text: "Both. Tell me how you feel. Slowly, and in order."}
+
+  - id: gareth_elara_live_troll
+    kind: event
+    cast: [gareth, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: gareth, text: "You ran in to scrape a sample off a live one."}
+      - {by: elara, text: "It was going to die anyway. The sample would not have kept."}
+
+  - id: gareth_elara_in_writing
+    kind: oruun
+    cast: [gareth, elara]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: elara, text: "No use to him dead. What use does he mean?"}
+      - {by: gareth, text: "A man who says 'use' has a job for you and no pay in mind."}
+      - {by: elara, text: "Then I want it in writing."}
+
+  # --- lysander + elara ---
+  - id: lysander_elara_half_a_page
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: elara, text: "One page of your book, for a test. Half a page?"}
+      - {by: lysander, text: "Touch it and I set your jars on fire."}
+      - {by: elara, text: "Then I get a sample of that."}
+
+  - id: lysander_elara_bench
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: lysander, text: "You left Seabright over one brew."}
+      - {by: elara, text: "One good brew. It went the wrong way."}
+      - {by: lysander, text: "I once burned a whole bench in the lower library."}
+      - {by: elara, text: "That I would have bottled."}
+
+  - id: lysander_elara_drnik
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: lysander, text: "Your label says 'do not drnik'. That is not a word."}
+      - {by: elara, text: "That is the warning. Nobody drinks a word they cannot read."}
+
+  - id: lysander_elara_stand_over_there
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: elara, text: "Throw a little fire into this jar."}
+      - {by: lysander, text: "Fire does not stay in jars."}
+      - {by: elara, text: "Mine might."}
+      - {by: lysander, text: "Stand over there first."}
+
+  - id: lysander_elara_singed
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: elara, text: "Your hair is singed on the left."}
+      - {by: lysander, text: "It is cut shorter on the left."}
+      - {by: elara, text: "Can I have the singed bit?"}
+
+  - id: lysander_elara_lick
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: elara, text: "Shake this. Culverts water glows when you shake it."}
+      - {by: lysander, text: "It glows. I will not lick it."}
+      - {by: elara, text: "Nobody asked you to."}
+      - {by: lysander, text: "You were about to."}
+
+  - id: lysander_elara_labeled
+    kind: event
+    cast: [lysander, elara]
+    if: {level_up: [elara]}
+    lines:
+      - {by: lysander, text: "Your flask burst on the right target today."}
+      - {by: elara, text: "I have been labeling them better."}
+      - {by: lysander, text: "Labels do not aim. You have been aiming."}
+
+  - id: lysander_elara_order_on_label
+    kind: event
+    cast: [lysander, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: lysander, text: "Your own flask knocked you down."}
+      - {by: elara, text: "It knocked them down before it knocked me down."}
+      - {by: lysander, text: "Put the order on the label."}
+
+  - id: lysander_elara_under_counter
+    kind: pair
+    cast: [lysander, elara]
+    lines:
+      - {by: elara, text: "In Seabright an apprentice sleeps under the counter. I slept under mine for four years."}
+      - {by: lysander, text: "A master, a counter and four years of lessons. I stood three days at the Tower gate for any one of them, and you walked out."}
+      - {by: elara, text: "It was a very hard counter."}
+
+  - id: lysander_elara_lemons
+    kind: pair
+    cast: [lysander, elara]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "Stop mixing. The smoke is getting into my book."}
+      - {by: elara, text: "Look. Where the smoke touched it, your green ink went blue."}
+      - {by: lysander, text: "Then that page is ruined."}
+      - {by: elara, text: "Ruined is a result. Hold the book closer."}
+
+  # --- mara + elara ---
+  - id: mara_elara_barrel_scrape
+    kind: pair
+    cast: [mara, elara]
+    lines:
+      - {by: elara, text: "It stays cold after a hundred shots. Let me open the barrel and scrape a little from inside. For a sample."}
+      - {by: mara, text: "The tag on this rifle said 'do not open'. I never have, and you will not."}
+      - {by: elara, text: "Then only the outside. A little. While you sleep."}
+      - {by: mara, text: "I sleep with it across my knees. Try it."}
+
+  - id: mara_elara_a_quarter
+    kind: pair
+    cast: [mara, elara]
+    lines:
+      - {by: mara, text: "You threw half a flask at one wolf."}
+      - {by: elara, text: "I wanted to see what half a flask does."}
+      - {by: mara, text: "Now you know. Next time, a quarter."}
+
+  - id: mara_elara_gun_oil
+    kind: pair
+    cast: [mara, elara]
+    lines:
+      - {by: elara, text: "You write everything in your survey book, and I write everything on jars."}
+      - {by: mara, text: "I read three of your jars today. Two said 'salt'."}
+      - {by: elara, text: "One of them is salt."}
+      - {by: mara, text: "Then nobody salts the stew tonight."}
+
+  - id: mara_elara_dust_distance
+    kind: event
+    cast: [mara, elara]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: elara, text: "I bottled dust from its wound. It is already creeping back together."}
+      - {by: mara, text: "How far did it go?"}
+      - {by: elara, text: "Two fingers, across the jar."}
+      - {by: mara, text: "Mark the glass. I want the distance every morning."}
+
+  - id: mara_elara_tent
+    kind: pair
+    cast: [mara, elara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "You talk in your sleep. Recipes."}
+      - {by: elara, text: "Good ones?"}
+      - {by: mara, text: "One would have burned the tent down."}
+
+  - id: mara_elara_old_salve
+    kind: pair
+    cast: [mara, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Hold still. This salve is new."}
+      - {by: mara, text: "How new?"}
+      - {by: elara, text: "This morning."}
+      - {by: mara, text: "Use the old one."}
+
+  - id: mara_elara_harbor_shop
+    kind: pair
+    cast: [mara, elara]
+    lines:
+      - {by: mara, text: "The crews bought their salves at an apothecary by the Seabright harbor."}
+      - {by: elara, text: "Green door, by the fish market?"}
+      - {by: mara, text: "That one."}
+      - {by: elara, text: "Then some of those salves were mine. The good ones."}
+
+  - id: mara_elara_pick_three
+    kind: event
+    cast: [mara, elara]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: elara, text: "These ruins! I want a sample of every stone."}
+      - {by: mara, text: "Then you will be here a year. Pick three."}
+      - {by: elara, text: "Five."}
+      - {by: mara, text: "Three, and I carry none of them."}
+
+  - id: mara_elara_red_flask
+    kind: event
+    cast: [mara, elara]
+    if: {fell: [mara]}
+    lines:
+      - {by: elara, text: "I used the red flask on you. The one I was saving."}
+      - {by: mara, text: "Was it good?"}
+      - {by: elara, text: "You are talking, so yes."}
+
+  - id: mara_elara_learn_the_arc
+    kind: pair
+    cast: [mara, elara]
+    lines:
+      - {by: mara, text: "You stand in the open to throw. Stand behind something."}
+      - {by: elara, text: "I cannot throw through a rock."}
+      - {by: mara, text: "Lob it over. Learn the arc."}
+      - {by: elara, text: "Show me tomorrow."}
+
+  # --- celestine + elara ---
+  - id: celestine_elara_before_after
+    kind: pair
+    cast: [celestine, elara]
+    lines:
+      - {by: elara, text: "Can I have a jar of your holy water?"}
+      - {by: celestine, text: "It is water from the stream. I bless it."}
+      - {by: elara, text: "Then I want one jar from before the blessing and one from after. To compare."}
+      - {by: celestine, text: "Take both. Do not tell me what you find."}
+
+  - id: celestine_elara_edges
+    kind: pair
+    cast: [celestine, elara]
+    lines:
+      - {by: elara, text: "Next time you close a cut, let me scrape the edge first."}
+      - {by: celestine, text: "Certainly not."}
+      - {by: elara, text: "Just a little edge."}
+      - {by: celestine, text: "The edges are the part that closes. Leave them alone."}
+
+  - id: celestine_elara_probably
+    kind: pair
+    cast: [celestine, elara]
+    lines:
+      - {by: celestine, text: "This jar says 'Do not drink. Probably.'"}
+      - {by: elara, text: "It said 'Do not drink' until last week. Then I learned more."}
+      - {by: celestine, text: "I will put it back."}
+
+  - id: celestine_elara_pigeons
+    kind: pair
+    cast: [celestine, elara]
+    lines:
+      - {by: celestine, text: "Your old master in Seabright. Did you part as friends?"}
+      - {by: elara, text: "No. He still sells the salve I wrote down for him. Under his own name."}
+      - {by: celestine, text: "Then it still heals people. Some good came of it."}
+      - {by: elara, text: "Some good. All the money."}
+
+  - id: celestine_elara_red_one
+    kind: pair
+    cast: [celestine, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Try my red one first. If it works, you save a prayer."}
+      - {by: celestine, text: "And if it does not?"}
+      - {by: elara, text: "Then I take notes and you pray twice."}
+
+  - id: celestine_elara_midnight
+    kind: pair
+    cast: [celestine, elara]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "Bed, Elara."}
+      - {by: elara, text: "One more hour. The mixture turns blue at midnight."}
+      - {by: celestine, text: "So will I, if you keep me up."}
+
+  - id: celestine_elara_dose
+    kind: event
+    cast: [celestine, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: elara, text: "What did you use on me? I want the dose."}
+      - {by: celestine, text: "A prayer. It has no dose."}
+      - {by: elara, text: "Everything has a dose. I will find yours."}
+
+  - id: celestine_elara_mostly
+    kind: event
+    cast: [celestine, elara]
+    if: {killed: [dragon_brood_mother]}
+    lines:
+      - {by: celestine, text: "Put that thing away before supper."}
+      - {by: elara, text: "It is a gland. Mostly. I will label it after we eat."}
+
+  - id: celestine_elara_shaking
+    kind: event
+    cast: [celestine, elara]
+    if: {region: [culverts]}
+    lines:
+      - {by: celestine, text: "Do not shake that jar."}
+      - {by: elara, text: "Why not?"}
+      - {by: celestine, text: "Because you smile when you shake things, and then something happens."}
+
+  - id: celestine_elara_oruun_salve
+    kind: oruun
+    cast: [celestine, elara]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: elara, text: "He can wait. My salve cannot. It goes off by morning."}
+      - {by: celestine, text: "Then use the salve on me, and I will use the Light on you."}
+
+  # --- isolde + elara ---
+  - id: isolde_elara_jar
+    kind: pair
+    cast: [isolde, elara]
+    lines:
+      - {by: elara, text: "Can I bottle one of your sparks?"}
+      - {by: isolde, text: "They go where I point them and nowhere else. Not into jars."}
+      - {by: elara, text: "Point one at the jar."}
+      - {by: isolde, text: "Request denied."}
+
+  - id: isolde_elara_boot
+    kind: pair
+    cast: [isolde, elara]
+    lines:
+      - {by: isolde, text: "Your pack is leaking."}
+      - {by: elara, text: "Only the green one."}
+      - {by: isolde, text: "The green one is eating my boot."}
+      - {by: elara, text: "Then it works!"}
+
+  - id: isolde_elara_outside
+    kind: pair
+    cast: [isolde, elara]
+    lines:
+      - {by: elara, text: "Did the Tower have a workshop? How big? What did they brew in it?"}
+      - {by: isolde, text: "Yes. Big. I do not know. I stood outside it."}
+
+  - id: isolde_elara_canteen
+    kind: pair
+    cast: [isolde, elara]
+    lines:
+      - {by: isolde, text: "You put a label on my canteen."}
+      - {by: elara, text: "It says 'water'. I tested it."}
+      - {by: isolde, text: "It is my canteen. I knew what was in it."}
+      - {by: elara, text: "You knew. Now it is proven."}
+
+  - id: isolde_elara_results
+    kind: pair
+    cast: [isolde, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Drink this. It closes cuts."}
+      - {by: isolde, text: "Has it been tested?"}
+      - {by: elara, text: "It is being tested now. On you."}
+      - {by: isolde, text: "Give it here. If I turn green, you stand my watch."}
+
+  - id: isolde_elara_green_fire
+    kind: pair
+    cast: [isolde, elara]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Your fire is green."}
+      - {by: elara, text: "Copper salts. It is fine."}
+      - {by: isolde, text: "A green fire shows for miles on a watch night. Put it out."}
+
+  - id: isolde_elara_yellow
+    kind: event
+    cast: [isolde, elara]
+    if: {level_up: [elara]}
+    lines:
+      - {by: isolde, text: "You threw that flask twelve paces further today."}
+      - {by: elara, text: "I added more of the yellow."}
+      - {by: isolde, text: "Do not add more of the yellow near me."}
+
+  - id: isolde_elara_sleeve
+    kind: event
+    cast: [isolde, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: isolde, text: "You walked into the line of fire again."}
+      - {by: elara, text: "I was taking a sample."}
+      - {by: isolde, text: "Of what?"}
+      - {by: elara, text: "Of the fire. Some of it is in my sleeve."}
+
+  - id: isolde_elara_three_times
+    kind: event
+    cast: [isolde, elara]
+    if: {killed: [boss]}
+    lines:
+      - {by: isolde, text: "Step back from the body. It may not be finished."}
+      - {by: elara, text: "It has stopped moving. I checked twice."}
+      - {by: isolde, text: "Check three times. Tower rule."}
+
+  - id: isolde_elara_oruun_tested
+    kind: oruun
+    cast: [isolde, elara]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: elara, text: "Nobody knows what anything is until somebody tests it."}
+      - {by: isolde, text: "Do not test the Light."}
+      - {by: elara, text: "Not tonight."}
+
+  # --- silvelyn + elara ---
+  - id: silvelyn_elara_labels
+    kind: pair
+    cast: [silvelyn, elara]
+    lines:
+      - {by: silvelyn, text: "Every jar in your pack has a label. Even the empty one."}
+      - {by: elara, text: "That one says 'Empty'. It is the only one I am sure of."}
+
+  - id: silvelyn_elara_cat
+    kind: pair
+    cast: [silvelyn, elara]
+    lines:
+      - {by: silvelyn, text: "How big was the hole in the shop ceiling?"}
+      - {by: elara, text: "Big enough for the cat to come down. The cat was on the roof at the time."}
+      - {by: silvelyn, text: "Was the cat all right?"}
+      - {by: elara, text: "Annoyed."}
+
+  - id: silvelyn_elara_feather
+    kind: pair
+    cast: [silvelyn, elara]
+    lines:
+      - {by: elara, text: "Can I have a feather off one of your arrows?"}
+      - {by: silvelyn, text: "What for?"}
+      - {by: elara, text: "I do not know yet. That is why I want it."}
+
+  - id: silvelyn_elara_pepper
+    kind: pair
+    cast: [silvelyn, elara]
+    lines:
+      - {by: silvelyn, text: "You put something in the stew."}
+      - {by: elara, text: "Pepper. Mostly pepper."}
+      - {by: silvelyn, text: "What is the rest?"}
+      - {by: elara, text: "Eat first. I will write down what happens."}
+
+  - id: silvelyn_elara_boar
+    kind: pair
+    cast: [silvelyn, elara]
+    lines:
+      - {by: silvelyn, text: "Can you brew something for my arrowheads? Something that drops a boar."}
+      - {by: elara, text: "I can brew something that drops the boar and the archer. Give me a week for the boar only."}
+
+  - id: silvelyn_elara_frog
+    kind: pair
+    cast: [silvelyn, elara]
+    if: {scene: [camp_forest, camp_jungle]}
+    lines:
+      - {by: elara, text: "Bring me a live frog tomorrow."}
+      - {by: silvelyn, text: "I bring back dead things. Dead things are supper."}
+      - {by: elara, text: "Then a fresh dead frog. I am flexible."}
+
+  - id: silvelyn_elara_wound_dust
+    kind: event
+    cast: [silvelyn, elara]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: elara, text: "Hold the hide back. I want dust from the wound."}
+      - {by: silvelyn, text: "Be quick. My arrows are in there somewhere, and I want them back."}
+
+  - id: silvelyn_elara_lid
+    kind: event
+    cast: [silvelyn, elara]
+    if: {region: [culverts]}
+    lines:
+      - {by: elara, text: "I shook a jar of this water last time and it glowed. Look. It is still glowing."}
+      - {by: silvelyn, text: "Put the lid on. I want to sleep tonight."}
+
+  - id: silvelyn_elara_right_thing
+    kind: event
+    cast: [silvelyn, elara]
+    if: {level_up: [elara]}
+    lines:
+      - {by: silvelyn, text: "You threw that flask farther today."}
+      - {by: elara, text: "I threw it with my eyes open today. That part is new."}
+
+  - id: silvelyn_elara_maybe
+    kind: event
+    cast: [silvelyn, elara]
+    if: {fell: [silvelyn]}
+    lines:
+      - {by: elara, text: "While you were down I poured three things into you. One of them worked."}
+      - {by: silvelyn, text: "Which one?"}
+      - {by: elara, text: "Not sure. I had labeled all three 'Maybe'."}
+
+  - id: silvelyn_elara_oruun_brighter
+    kind: oruun
+    cast: [silvelyn, elara]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: elara, text: "The brightest thing on the coast. I could make it brighter."}
+      - {by: silvelyn, text: "Do not."}
+
+  # --- sora + elara ---
+  - id: sora_elara_hoarse
+    kind: pair
+    cast: [sora, elara]
+    lines:
+      - {by: elara, text: "Say something. Anything. I talk enough for both of us, and I am getting hoarse."}
+      - {by: sora, text: "Good."}
+
+  - id: sora_elara_whole_sheet
+    kind: pair
+    cast: [sora, elara]
+    lines:
+      - {by: elara, text: "Your temple's seal paper. Did you keep a scrap? I would pay for it."}
+      - {by: sora, text: "It does not tear. Nobody keeps a scrap."}
+      - {by: elara, text: "Then I want the whole sheet."}
+
+  - id: sora_elara_tea_powder
+    kind: pair
+    cast: [sora, elara]
+    lines:
+      - {by: elara, text: "I put a powder in your tea. For the bruises."}
+      - {by: sora, text: "I tasted it."}
+      - {by: elara, text: "And?"}
+      - {by: sora, text: "Never again."}
+
+  - id: sora_elara_draw_fast
+    kind: pair
+    cast: [sora, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "That bruise is green at the edges. Hold still, I want to draw it."}
+      - {by: sora, text: "Draw fast."}
+
+  - id: sora_elara_thin_ceilings
+    kind: pair
+    cast: [sora, elara]
+    lines:
+      - {by: sora, text: "Your jar is smoking."}
+      - {by: elara, text: "It does that. It is fine."}
+      - {by: sora, text: "Your master's ceiling was fine."}
+      - {by: elara, text: "For four years, yes. Then for one morning it was not."}
+
+  - id: sora_elara_both
+    kind: pair
+    cast: [sora, elara]
+    lines:
+      - {by: elara, text: "How do you break a board with your hand? Is it the angle or the speed?"}
+      - {by: sora, text: "Yes."}
+      - {by: elara, text: "That is not an answer."}
+      - {by: sora, text: "It was both."}
+
+  - id: sora_elara_supper
+    kind: pair
+    cast: [sora, elara]
+    lines:
+      - {by: elara, text: "What did monks eat for breakfast?"}
+      - {by: sora, text: "Rice."}
+      - {by: elara, text: "And at midday?"}
+      - {by: sora, text: "Rice. Do not ask about supper."}
+
+  - id: sora_elara_pond
+    kind: event
+    cast: [sora, elara]
+    if: {region: [sakura_garden]}
+    lines:
+      - {by: elara, text: "Kappa slime, petals, pond water. I need six more jars."}
+      - {by: sora, text: "Leave the pond."}
+      - {by: elara, text: "Just a little of the pond?"}
+      - {by: sora, text: "None of the pond."}
+
+  - id: sora_elara_armor_sample
+    kind: event
+    cast: [sora, elara]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: elara, text: "Can I scrape a sample off his armor? The rot is still on it."}
+      - {by: sora, text: "Touch him and I break the jar. Then your hand."}
+      - {by: elara, text: "Understood. Completely."}
+
+  - id: sora_elara_too_close
+    kind: event
+    cast: [sora, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: sora, text: "You stood too close."}
+      - {by: elara, text: "I wanted to see what it did."}
+      - {by: sora, text: "You saw."}
+
+  - id: sora_elara_oruun_no_jar
+    kind: oruun
+    cast: [sora, elara]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: elara, text: "I would like a jar of that rot, sealed and labeled."}
+      - {by: sora, text: "No jar holds it. My temple tried."}
+
+  # --- auberon + elara ---
+  - id: auberon_elara_ink
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: elara, text: "Your charter ink. One scraping and I can tell you how old it is."}
+      - {by: auberon, text: "It is two hundred years old."}
+      - {by: elara, text: "Then you will not mind me checking."}
+      - {by: auberon, text: "I mind."}
+
+  - id: auberon_elara_jar
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: elara, text: "Can I have a thread from your tabard? For the jar marked 'paladin'."}
+      - {by: auberon, text: "You have a jar marked paladin?"}
+      - {by: elara, text: "I have a jar for everyone. Yours is the empty one."}
+
+  - id: auberon_elara_ceiling
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: auberon, text: "You wrecked an apothecary's shop with one brew."}
+      - {by: elara, text: "Half of it. The other half was fine."}
+      - {by: auberon, text: "And they did not dismiss you?"}
+      - {by: elara, text: "I left before they could."}
+
+  - id: auberon_elara_case
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: elara, text: "I labeled your pack. 'Do not open. Auberon.'"}
+      - {by: auberon, text: "That was already understood."}
+      - {by: elara, text: "Now it is written. Written lasts longer."}
+
+  - id: auberon_elara_swear
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: elara, text: "Bless this flask for me."}
+      - {by: auberon, text: "I am no priest. I keep oaths."}
+      - {by: elara, text: "Then swear at it. Something has to make it work."}
+
+  - id: auberon_elara_glow
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: elara, text: "Culverts water. Shake it and it glows."}
+      - {by: auberon, text: "Do not shake it near my bedroll."}
+      - {by: elara, text: "Fair. I will shake it near mine."}
+
+  - id: auberon_elara_duck
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: auberon, text: "You ran at it with a jar."}
+      - {by: elara, text: "It was a good jar."}
+      - {by: auberon, text: "Next time stay behind me."}
+      - {by: elara, text: "Then the jar goes over your shoulder. Duck."}
+
+  - id: auberon_elara_quietly
+    kind: pair
+    cast: [auberon, elara]
+    lines:
+      - {by: elara, text: "You pray at dawn. I brew till dawn. We share the fire."}
+      - {by: auberon, text: "Then brew quietly."}
+      - {by: elara, text: "Then pray quietly."}
+      - {by: auberon, text: "Agreed."}
+
+  - id: auberon_elara_satchel
+    kind: event
+    cast: [auberon, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: auberon, text: "You fell, and your satchel broke under you."}
+      - {by: elara, text: "Three jars broke too. That is the real loss."}
+      - {by: auberon, text: "It is not."}
+
+  - id: auberon_elara_oruun_dragons
+    kind: oruun
+    cast: [auberon, elara]
+    if: {oruun_topic: [dragons]}
+    lines:
+      - {by: elara, text: "He knows more about the dragons than anyone in Seabright."}
+      - {by: auberon, text: "He says he does. That is not knowing."}
+
+  # --- gwen + elara ---
+  - id: gwen_elara_blood
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: elara, text: "You bleed so much. Can I keep some?"}
+      - {by: gwen, text: "Keep what?"}
+      - {by: elara, text: "The blood. I have a jar ready."}
+      - {by: gwen, text: "Take it. There is always more."}
+
+  - id: gwen_elara_vials
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: elara, text: "Drink this before the next fight. You will hit twice as hard."}
+      - {by: gwen, text: "The Arena searched us for vials."}
+      - {by: elara, text: "This is not the Arena."}
+      - {by: gwen, text: "Give it here."}
+
+  - id: gwen_elara_roof
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: gwen, text: "Can you make a jar go off loud enough to stop a fight?"}
+      - {by: elara, text: "Loud enough to stop a street. I did it once."}
+      - {by: gwen, text: "Show me."}
+      - {by: elara, text: "Not near the tents."}
+
+  - id: gwen_elara_bruise
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: elara, text: "That bruise is green now. Green is good. Purple was bad."}
+      - {by: gwen, text: "Rate it. Out of ten."}
+      - {by: elara, text: "Six. Your last one was a nine."}
+
+  - id: gwen_elara_labels
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: gwen, text: "You labeled the throwing flasks 'Do not throw'."}
+      - {by: elara, text: "Those are the good ones."}
+      - {by: gwen, text: "Then which do I throw?"}
+      - {by: elara, text: "The ones labeled 'Gwen'."}
+
+  - id: gwen_elara_team
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: gwen, text: "We should fight as a team at the Arena. Me in front, you lobbing flasks."}
+      - {by: elara, text: "Would they allow it?"}
+      - {by: gwen, text: "No. That is the fun of it."}
+
+  - id: gwen_elara_dust
+    kind: pair
+    cast: [gwen, elara]
+    lines:
+      - {by: elara, text: "The troll skin in this jar closed its own cut overnight."}
+      - {by: gwen, text: "Then it is still fighting. I respect that."}
+
+  - id: gwen_elara_notes
+    kind: event
+    cast: [gwen, elara]
+    if: {fell: [gwen]}
+    lines:
+      - {by: elara, text: "You fell. I took notes."}
+      - {by: gwen, text: "Notes?"}
+      - {by: elara, text: "Left knee first, then the shoulder. Every time. You should know."}
+      - {by: gwen, text: "I know. It is my best side."}
+
+  - id: gwen_elara_grey
+    kind: event
+    cast: [gwen, elara]
+    if: {level_up: [elara]}
+    lines:
+      - {by: gwen, text: "Your flasks hit harder today."}
+      - {by: elara, text: "New mix. Less of the green, more of the grey."}
+      - {by: gwen, text: "What is the grey?"}
+      - {by: elara, text: "I do not know yet. That is why I keep adding more."}
+
+  - id: gwen_elara_oruun_fire
+    kind: oruun
+    cast: [gwen, elara]
+    if: {oruun_topic: [fire]}
+    lines:
+      - {by: elara, text: "If he wants to stare at our fire, I could make it burn green."}
+      - {by: gwen, text: "Do it. Give him a show."}
+
+  # --- mirelle + elara ---
+  - id: mirelle_elara_label
+    kind: pair
+    cast: [mirelle, elara]
+    lines:
+      - {by: mirelle, text: "What is in that jar?"}
+      - {by: elara, text: "Wolf's tooth, ground fine. For the itch salve."}
+      - {by: mirelle, text: "That wolf ran with the north pack. I watched him for a month."}
+      - {by: elara, text: "Then it goes on the label. 'North pack. Watched a month.'"}
+
+  - id: mirelle_elara_a_word_first
+    kind: pair
+    cast: [mirelle, elara]
+    after: [mirelle_elara_label]
+    lines:
+      - {by: elara, text: "Troll horn. I am about to grind it. Unless you want to say something first."}
+      - {by: mirelle, text: "Thank you for the long walk, troll. That is all."}
+      - {by: elara, text: "I wait for you before I grind now. I do not know when that started."}
+
+  - id: mirelle_elara_not_for_grinding
+    kind: event
+    cast: [mirelle, elara]
+    if: {killed: [dragon_brood_mother]}
+    after: [mirelle_elara_a_word_first]
+    lines:
+      - {by: elara, text: "I wanted her gland. It is a coil of wire. I was going to grind it anyway."}
+      - {by: mirelle, text: "And now?"}
+      - {by: elara, text: "Now it goes in a box with a label. 'Brood Mother. Not for grinding.'"}
+      - {by: mirelle, text: "Thank you."}
+
+  - id: mirelle_elara_feather
+    kind: pair
+    cast: [mirelle, elara]
+    lines:
+      - {by: elara, text: "Hold still, Mirelle. One feather from your jay."}
+      - {by: mirelle, text: "Ask her yourself."}
+      - {by: elara, text: "Excuse me, bird. One feather?"}
+      - {by: mirelle, text: "She says no. She says it nicely."}
+
+  - id: mirelle_elara_willow
+    kind: pair
+    cast: [mirelle, elara]
+    lines:
+      - {by: elara, text: "Willow bark for fever. I have it ground already."}
+      - {by: mirelle, text: "Fresh is better. Ask the tree."}
+      - {by: elara, text: "How do I ask a tree?"}
+      - {by: mirelle, text: "Politely. Then cut on the north side."}
+
+  - id: mirelle_elara_pigeon_loft
+    kind: pair
+    cast: [mirelle, elara]
+    lines:
+      - {by: mirelle, text: "You put a hole through a shop ceiling. What was above it?"}
+      - {by: elara, text: "A pigeon loft."}
+      - {by: mirelle, text: "The pigeons!"}
+      - {by: elara, text: "They were fine. They moved to the baker's. The food is better there."}
+
+  - id: mirelle_elara_moth_jar
+    kind: pair
+    cast: [mirelle, elara]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "Why does that jar say 'Not near Mirelle'?"}
+      - {by: elara, text: "Moth wings. You would try to let them go."}
+      - {by: mirelle, text: "They are dead."}
+      - {by: elara, text: "You would try anyway."}
+
+  - id: mirelle_elara_rats_opinion
+    kind: event
+    cast: [mirelle, elara]
+    if: {region: [culverts]}
+    lines:
+      - {by: elara, text: "Culverts water. Shake the jar and it glows."}
+      - {by: mirelle, text: "The rats down there would not drink it. Not one, and rats drink anything."}
+      - {by: elara, text: "Then I need a second jar. For the rats' opinion."}
+
+  - id: mirelle_elara_one_jar
+    kind: event
+    cast: [mirelle, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: mirelle, text: "You fell holding a jar over your head so it would not break."}
+      - {by: elara, text: "It did not break."}
+      - {by: mirelle, text: "Your head nearly did."}
+      - {by: elara, text: "I have only one of that jar."}
+
+  - id: mirelle_elara_how_who
+    kind: oruun
+    cast: [mirelle, elara]
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: elara, text: "The last of the breeders. I want to know what that means."}
+      - {by: mirelle, text: "It means she had young, and they have no mother now."}
+      - {by: elara, text: "I meant how. You meant who."}
+
+  # --- brinna + elara ---
+  - id: brinna_elara_pinch
+    kind: pair
+    cast: [brinna, elara]
+    lines:
+      - {by: elara, text: "A pinch of your salt? For a test."}
+      - {by: brinna, text: "Salt is for the pot and the doorstep. Not for tests."}
+      - {by: elara, text: "The doorstep is a test."}
+      - {by: brinna, text: "A small pinch."}
+
+  - id: brinna_elara_blue_stew
+    kind: pair
+    cast: [brinna, elara]
+    lines:
+      - {by: brinna, text: "Your jar was in my spice box. The label said 'Do not eat'."}
+      - {by: elara, text: "Then you did not eat it."}
+      - {by: brinna, text: "I did not. The stew is a little blue, though."}
+
+  - id: brinna_elara_scrape
+    kind: pair
+    cast: [brinna, elara]
+    lines:
+      - {by: elara, text: "Let me scrape the coin. Only a little."}
+      - {by: brinna, text: "Scrape my coin and you scrape my pots for a month."}
+      - {by: elara, text: "Is it worth it?"}
+      - {by: brinna, text: "No."}
+
+  - id: brinna_elara_downwind
+    kind: pair
+    cast: [brinna, elara]
+    lines:
+      - {by: brinna, text: "Grandmother said never brew where you sleep."}
+      - {by: elara, text: "I did, once. My bedroll went up first."}
+      - {by: brinna, text: "Then you brew downwind of my pot."}
+
+  - id: brinna_elara_even
+    kind: pair
+    cast: [brinna, elara]
+    lines:
+      - {by: elara, text: "Two hundred jars, every one labeled."}
+      - {by: brinna, text: "And I know what went into every pot I cooked. No labels."}
+      - {by: elara, text: "Then we are even."}
+      - {by: brinna, text: "We are not. Nobody eats your jars."}
+
+  - id: brinna_elara_pig
+    kind: pair
+    cast: [brinna, elara]
+    lines:
+      - {by: elara, text: "This mushroom. Can we eat it?"}
+      - {by: brinna, text: "If you have to ask, feed it to the pig."}
+      - {by: elara, text: "We have no pig."}
+      - {by: brinna, text: "Then nobody eats it."}
+
+  - id: brinna_elara_tannery
+    kind: pair
+    cast: [brinna, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Use my salve. It stings, but it works."}
+      - {by: brinna, text: "It stings the whole camp. It smells like a tannery."}
+      - {by: elara, text: "That is the part that works."}
+
+  - id: brinna_elara_burnt_loaves
+    kind: event
+    cast: [brinna, elara]
+    if: {region: [city]}
+    lines:
+      - {by: brinna, text: "Seabright! Is there a good baker here?"}
+      - {by: elara, text: "Three. One sells me his burnt loaves cheap. Charcoal for my filters."}
+      - {by: brinna, text: "That is a waste of a loaf."}
+      - {by: elara, text: "It is a very good filter."}
+
+  - id: brinna_elara_do_not_shake
+    kind: event
+    cast: [brinna, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: brinna, text: "You fell and your jars rolled everywhere. I picked them all up."}
+      - {by: elara, text: "Did you read the labels?"}
+      - {by: brinna, text: "I did. I carried the 'Do not shake' one very gently."}
+
+  - id: brinna_elara_green_fire
+    kind: oruun
+    cast: [brinna, elara]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: elara, text: "He keeps his eyes on our fire. I have a powder that makes it smoke. Then he can look at that."}
+      - {by: brinna, text: "Not under my pot, you will not."}
+
+  # --- nyra + elara ---
+  - id: nyra_elara_roof_tiles
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: nyra, text: "Your old shop by the fish market has new tiles on half its roof."}
+      - {by: elara, text: "That was me. The brew went up and so did the roof."}
+      - {by: nyra, text: "The whole lower town heard it. I sold the tiles that came down."}
+
+  - id: nyra_elara_do_not
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: nyra, text: "Seventeen jars, all labeled. What is in the one marked 'do not'?"}
+      - {by: elara, text: "Do not."}
+      - {by: nyra, text: "That is not an answer."}
+      - {by: elara, text: "It is a label."}
+
+  - id: nyra_elara_right_man
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: elara, text: "Dried spider glands fetch a silver each at the Seabright market."}
+      - {by: nyra, text: "Two, if you sell to the right man. I know the right man."}
+      - {by: elara, text: "Then sell mine for two and give me the two."}
+      - {by: nyra, text: "One and a half. Knowing him costs the other half."}
+
+  - id: nyra_elara_glowing_barrel
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: elara, text: "Culverts water. Shake it and it glows. Watch."}
+      - {by: nyra, text: "Put it away. I work in the dark, and that thing would light me up for the whole street."}
+      - {by: elara, text: "I will wrap the jar in my scarf."}
+      - {by: nyra, text: "Your scarf has six burn holes. It will glow through all six."}
+
+  - id: nyra_elara_who_owes
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: elara, text: "Do you miss Seabright?"}
+      - {by: nyra, text: "The fish, the fog and the people who owe me money. Only the last."}
+
+  - id: nyra_elara_lockpicks
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: elara, text: "Lend me your lockpicks for a day. I want to see how they are made."}
+      - {by: nyra, text: "No. You will take them apart, and I will get back a bag of wire."}
+
+  - id: nyra_elara_finding_out
+    kind: pair
+    cast: [nyra, elara]
+    lines:
+      - {by: nyra, text: "You put a piece of most things we kill in a jar. A collector in Seabright would buy some of those."}
+      - {by: elara, text: "I keep them to find out what they are."}
+      - {by: nyra, text: "Finding out pays nothing. I checked."}
+
+  - id: nyra_elara_drained
+    kind: event
+    cast: [nyra, elara]
+    if: {quest_done: [culverts_valves]}
+    lines:
+      - {by: elara, text: "Seven valves shut. The water I bottled in the Culverts still glows when I shake it."}
+      - {by: nyra, text: "Keep your jar. I want to know what else that water carried in."}
+
+  - id: nyra_elara_open_jar
+    kind: event
+    cast: [nyra, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: nyra, text: "You blew yourself up again."}
+      - {by: elara, text: "I was hit by the big one."}
+      - {by: nyra, text: "Standing next to an open jar."}
+      - {by: elara, text: "Standing next to an open jar."}
+
+  - id: nyra_elara_oruun_smaller
+    kind: oruun
+    cast: [nyra, elara]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: elara, text: "I could make our fire burn blue for him. I have the powder."}
+      - {by: nyra, text: "Or you could make it burn smaller. Some of us want to sleep without an audience."}
+
+  # --- auralis + elara ---
+  - id: auralis_elara_which_finger
+    kind: pair
+    cast: [auralis, elara]
+    lines:
+      - {by: elara, text: "Hold still, Auralis. One drop of blood for a jar. You have plenty."}
+      - {by: auralis, text: "Of course. Which finger?"}
+      - {by: elara, text: "Nobody ever asks which finger. They usually run."}
+
+  - id: auralis_elara_turned_at_dusk
+    kind: pair
+    cast: [auralis, elara]
+    after: [auralis_elara_which_finger]
+    lines:
+      - {by: elara, text: "Your drop turned over in the jar at dusk. I was watching. It had not moved all day."}
+      - {by: auralis, text: "Something in me turns over at dusk too. It sounds like the same thing."}
+      - {by: elara, text: "Then I am watching you at dusk tomorrow."}
+      - {by: auralis, text: "You may. It will be dull."}
+
+  - id: auralis_elara_other_hand
+    kind: pair
+    cast: [auralis, elara]
+    after: [auralis_elara_turned_at_dusk]
+    lines:
+      - {by: elara, text: "Your drop turns at every dawn and every dusk. A month now. I want a second one, from the other hand."}
+      - {by: auralis, text: "Take two. Then you will not have to ask again."}
+      - {by: elara, text: "Nobody has ever offered me two."}
+
+  - id: auralis_elara_no_label
+    kind: pair
+    cast: [auralis, elara]
+    lines:
+      - {by: auralis, text: "Why do you label every jar?"}
+      - {by: elara, text: "So I know which one put the hole in the ceiling."}
+      - {by: auralis, text: "Which one was it?"}
+      - {by: elara, text: "It had no label."}
+
+  - id: auralis_elara_mostly_honey
+    kind: pair
+    cast: [auralis, elara]
+    lines:
+      - {by: elara, text: "Try this. It is mostly honey."}
+      - {by: auralis, text: "What is the rest?"}
+      - {by: elara, text: "Finding out is the point."}
+      - {by: auralis, text: "Then I will find out."}
+
+  - id: auralis_elara_green_week
+    kind: pair
+    cast: [auralis, elara]
+    lines:
+      - {by: auralis, text: "What did apprentices eat in Seabright?"}
+      - {by: elara, text: "Whatever the master left. Sometimes the samples."}
+      - {by: auralis, text: "Were the samples good?"}
+      - {by: elara, text: "Most of them. One turned me green for a week."}
+
+  - id: auralis_elara_under_glass
+    kind: pair
+    cast: [auralis, elara]
+    lines:
+      - {by: elara, text: "When you heal me, does the Light go in at the cut or everywhere at once?"}
+      - {by: auralis, text: "I do not know. I ask, and it comes."}
+      - {by: elara, text: "I need to see it under glass one day."}
+      - {by: auralis, text: "The Light does not go in jars."}
+
+  - id: auralis_elara_jar_too
+    kind: event
+    cast: [auralis, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: auralis, text: "You fell beside a broken jar. I put the Light into you and over the jar."}
+      - {by: elara, text: "Did the jar get better?"}
+      - {by: auralis, text: "No. You did."}
+
+  - id: auralis_elara_scarf
+    kind: event
+    cast: [auralis, elara]
+    if: {killed: [dragon_brood_mother]}
+    lines:
+      - {by: auralis, text: "You cut something out of the Brood Mother and wrapped it in your scarf."}
+      - {by: elara, text: "Do not tell anyone. I have not labeled it yet."}
+
+  - id: auralis_elara_oruun_draught
+    kind: oruun
+    cast: [auralis, elara]
+    if: {oruun_line: [camp_sleeps_lighter]}
+    lines:
+      - {by: elara, text: "Light sleep I can fix. I have a draught for that."}
+      - {by: auralis, text: "Test it on me first. You will ask me anyway."}
+
+  # --- grikka + elara ---
+  - id: grikka_elara_cave_mushroom
+    kind: pair
+    cast: [grikka, elara]
+    lines:
+      - {by: elara, text: "Where is my jar marked 'cave mushroom'?"}
+      - {by: grikka, text: "It tasted of cave."}
+      - {by: elara, text: "That was a sample!"}
+      - {by: grikka, text: "It was a mushroom."}
+
+  - id: grikka_elara_idol_chip
+    kind: pair
+    cast: [grikka, elara]
+    lines:
+      - {by: elara, text: "Bring me a chip off one of the jungle idols. A small chip."}
+      - {by: grikka, text: "I break idols. I do not keep the pieces."}
+      - {by: elara, text: "I keep pieces. That is what I am for."}
+
+  - id: grikka_elara_loud_mistake
+    kind: pair
+    cast: [grikka, elara]
+    lines:
+      - {by: grikka, text: "Do that again."}
+      - {by: elara, text: "That was a mistake. My eyebrows are still warm."}
+      - {by: grikka, text: "Make more mistakes. That one was loud."}
+
+  - id: grikka_elara_confession
+    kind: pair
+    cast: [grikka, elara]
+    lines:
+      - {by: elara, text: "I am labeling what you eat, so I know what to blame if you fall ill."}
+      - {by: grikka, text: "Write 'everything'."}
+      - {by: elara, text: "A jar that big does not exist."}
+
+  - id: grikka_elara_made_wrong
+    kind: pair
+    cast: [grikka, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Drink this. It will taste awful."}
+      - {by: grikka, text: "It tastes fine."}
+      - {by: elara, text: "Then I made it wrong. Give it back."}
+
+  - id: grikka_elara_tusk_cheese
+    kind: pair
+    cast: [grikka, elara]
+    lines:
+      - {by: elara, text: "Hold still. I want a scraping off your tusk. The chipped one."}
+      - {by: grikka, text: "My uncle's shield chipped it. I was nine, and I hit first."}
+      - {by: elara, text: "Then the label says 'uncle, shield, nine'."}
+      - {by: grikka, text: "Write 'Grikka hit first'. That is the part that matters."}
+
+  - id: grikka_elara_green_jar
+    kind: pair
+    cast: [grikka, elara]
+    lines:
+      - {by: grikka, text: "What is in the green jar?"}
+      - {by: elara, text: "Sea water from the Culverts. Shake it, and it glows."}
+      - {by: grikka, text: "I will not drink it."}
+      - {by: elara, text: "Good. Nor will I."}
+
+  - id: grikka_elara_hold_lamp
+    kind: event
+    cast: [grikka, elara]
+    if: {killed: [dragon_brood_mother]}
+    lines:
+      - {by: elara, text: "Hold the lamp closer. The gland is in here somewhere."}
+      - {by: grikka, text: "I will hold the lamp. I will not eat this one."}
+      - {by: elara, text: "That is the most sensible thing you have said all month."}
+
+  - id: grikka_elara_smoke_test
+    kind: event
+    cast: [grikka, elara]
+    if: {fell: [elara]}
+    lines:
+      - {by: grikka, text: "You fell reaching for a wolf's tooth in the middle of the fight."}
+      - {by: elara, text: "I got the tooth."}
+      - {by: grikka, text: "Good. Show me."}
+
+  - id: grikka_elara_oruun_supper
+    kind: oruun
+    cast: [grikka, elara]
+    if: {oruun_line: [kill_pool_stronger]}
+    lines:
+      - {by: elara, text: "He says we are stronger. I want a sample of whatever made us so."}
+      - {by: grikka, text: "Supper. Bring a jar to supper."}
+
+  # --- vaelith + elara ---
+  - id: vaelith_elara_scrape_door
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: elara, text: "Bring me a scraping off one of those ruin doors."}
+      - {by: vaelith, text: "I will not scrape my own name."}
+      - {by: elara, text: "Another door, then. There are dozens."}
+      - {by: vaelith, text: "Fine. A door with a short name."}
+
+  - id: vaelith_elara_saltpetre
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: vaelith, text: "You spelled 'saltpetre' three ways on three jars."}
+      - {by: elara, text: "Three batches, three spellings. Now I can tell them apart."}
+      - {by: vaelith, text: "By the mistakes."}
+      - {by: elara, text: "Exactly."}
+
+  - id: vaelith_elara_same_hour
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: vaelith, text: "Your jar of slime had crept back into one lump again this morning."}
+      - {by: elara, text: "It does that overnight. Every night."}
+      - {by: vaelith, text: "At the same hour. I sat up and watched."}
+      - {by: elara, text: "Then you sat up longer than I did. Wake me next time."}
+
+  - id: vaelith_elara_probably
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: elara, text: "Smell this."}
+      - {by: vaelith, text: "No."}
+      - {by: elara, text: "It is safe. Probably."}
+      - {by: vaelith, text: "Then you smell it first."}
+
+  - id: vaelith_elara_thumb
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: vaelith, text: "How wide was the hole in the shop ceiling? Exactly."}
+      - {by: elara, text: "Two hands and a thumb."}
+      - {by: vaelith, text: "That is not exact."}
+      - {by: elara, text: "It was my thumb. That is exact."}
+
+  - id: vaelith_elara_glow_count
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: vaelith, text: "Shake the Culverts jar again."}
+      - {by: elara, text: "It glows. I told you."}
+      - {by: vaelith, text: "It glows for a count of twelve. Every time."}
+      - {by: elara, text: "Twelve. I will put that on the label."}
+
+  - id: vaelith_elara_tell_before
+    kind: pair
+    cast: [vaelith, elara]
+    if: {hurt: true}
+    lines:
+      - {by: elara, text: "Drink. It is new."}
+      - {by: vaelith, text: "What is in it?"}
+      - {by: elara, text: "I will tell you after."}
+      - {by: vaelith, text: "Tell me before, and I will drink it after."}
+
+  - id: vaelith_elara_one_hair
+    kind: pair
+    cast: [vaelith, elara]
+    lines:
+      - {by: elara, text: "One hair. Dark elf hair takes dye strangely, and I want to know why."}
+      - {by: vaelith, text: "One. I will count what is left."}
+
+  - id: vaelith_elara_drawer
+    kind: event
+    cast: [vaelith, elara]
+    if: {killed: [solstice_aureth, solstice_talura, solstice_neressa]}
+    lines:
+      - {by: elara, text: "The regulator's drawer opened. Can I have one of the parts?"}
+      - {by: vaelith, text: "Take the one with no letters on it. I want to read the rest."}
+
+  - id: vaelith_elara_jar_library
+    kind: event
+    cast: [vaelith, elara]
+    if: {quest_done: [archive_missing_volumes]}
+    lines:
+      - {by: elara, text: "Books with teeth! I wanted one alive, in a jar."}
+      - {by: vaelith, text: "They were Keeper Ilthaea's books. You do not put a library in a jar."}
+      - {by: elara, text: "You do if it bites."}

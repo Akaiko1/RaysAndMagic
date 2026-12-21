@@ -51,6 +51,30 @@ func TestFrameTimePercentiles(t *testing.T) {
 	}
 }
 
+func TestPerformanceMonitorOverlayTimes(t *testing.T) {
+	pm := NewPerformanceMonitor()
+	pm.raycastTime.Store(125000)
+	pm.spriteRenderTime.Store(4500000)
+	for i := range frameTimeWindow {
+		pm.frameTimes[i] = uint64(frameTimeWindow-i) * 1e6
+	}
+	pm.frameTimesLen = frameTimeWindow
+	stats := pm.GetDetailedStats()
+	ray, sprites := pm.RenderTimesMs()
+	if ray != 0.125 || sprites != 4.5 || stats["last_raycast_time_ms"] != ray || stats["last_sprite_render_time_ms"] != sprites {
+		t.Fatalf("overlay and diagnostics disagree: %v %v, %v", ray, sprites, stats)
+	}
+	if n := testing.AllocsPerRun(10, func() {
+		pm.RenderTimesMs()
+		pm.FrameTimePercentilesMs()
+	}); n != 0 {
+		t.Fatalf("overlay metrics allocated %v objects per frame", n)
+	}
+	if pm.frameTimes[0] != frameTimeWindow*1e6 {
+		t.Error("sorting the snapshot altered the ring")
+	}
+}
+
 func TestPerformanceMonitorFrameTiming(t *testing.T) {
 	pm := NewPerformanceMonitor()
 
@@ -183,6 +207,7 @@ func mockRaycastFunc(rayIndex int) (float64, interface{}) {
 
 func TestParallelRendererInto(t *testing.T) {
 	renderer := rendering.NewParallelRenderer()
+	defer renderer.Stop()
 	const numRays = 100
 	payloads := make([]int, numRays)
 
@@ -206,8 +231,41 @@ func TestParallelRendererInto(t *testing.T) {
 	}
 }
 
+func TestParallelRendererReusesJobsAcrossFrames(t *testing.T) {
+	renderer := rendering.NewParallelRenderer()
+	defer renderer.Stop()
+	for frame, n := range []int{1921, 1921, 7, 0, 55, 1921} {
+		hits := make([]atomic.Int32, n)
+		results := renderer.RenderRaycastInto(n, func(i int, r *rendering.RaycastResult) {
+			hits[i].Add(1)
+			r.Distance = float64(frame*2000 + i)
+		})
+		if len(results) != n {
+			t.Fatalf("frame %d got %d rays, want %d", frame, len(results), n)
+		}
+		for i, r := range results {
+			if hits[i].Load() != 1 || r.Distance != float64(frame*2000+i) {
+				t.Fatalf("frame %d ray %d got %d calls and distance %g", frame, i, hits[i].Load(), r.Distance)
+			}
+		}
+	}
+	cast := func(i int, r *rendering.RaycastResult) { r.Distance = float64(-1 - i) }
+	if allocs := testing.AllocsPerRun(10, func() { renderer.RenderRaycastInto(1921, cast) }); allocs != 0 {
+		t.Fatalf("steady-state ray jobs allocated %g times per frame", allocs)
+	}
+	renderer.Stop()
+	for i, r := range renderer.RenderRaycastInto(1921, func(i int, r *rendering.RaycastResult) {
+		r.Distance = float64(i)
+	}) {
+		if r.Distance != float64(i) {
+			t.Fatalf("ray %d did not run inline after shutdown", i)
+		}
+	}
+}
+
 func TestParallelRendererConcurrency(t *testing.T) {
 	renderer := rendering.NewParallelRenderer()
+	defer renderer.Stop()
 
 	var wg sync.WaitGroup
 	numConcurrentRenders := 5

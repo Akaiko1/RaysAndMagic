@@ -31,11 +31,14 @@ const (
 // (TestFloorProfilesFitUnderTheFlags).
 const floorProfileModulus byte = 8
 
-const floorShoreReach = 2.0
+// floorShoreReach is how far, in tiles, the shore map measures the distance to
+// water and to the bank; farther reads as this. floor_material.kageinc
+// declares it too.
+const floorShoreReach = 2
 
 // A crest travels one spacing every floorSurfPeriodSeconds. The shader's surf
-// clock counts crests and wraps at floorSurfWaveCycle; floor.kage hashes the
-// crest number modulo the same cycle, so the wrap is seamless.
+// clock counts crests and wraps at floorSurfWaveCycle; floor_material.kageinc
+// hashes the crest number modulo the same cycle, so the wrap is seamless.
 const (
 	floorSurfPeriodSeconds = 3.2
 	floorSurfWaveCycle     = 64
@@ -152,9 +155,9 @@ func (r *Renderer) prepareFloorMaps(w, h int) (colors, indices, shore *image.RGB
 		for x := 0; x <= w; x++ {
 			// R: distance to water. G: distance to the bank: any cell that is
 			// not water, off the map included (a wall is drawn there).
-			water, bank := floorShoreReach*floorShoreReach, floorShoreReach*floorShoreReach
-			for ny := y - 2; ny < y+2; ny++ {
-				for nx := x - 2; nx < x+2; nx++ {
+			water, bank := float64(floorShoreReach*floorShoreReach), float64(floorShoreReach*floorShoreReach)
+			for ny := y - floorShoreReach; ny < y+floorShoreReach; ny++ {
+				for nx := x - floorShoreReach; nx < x+floorShoreReach; nx++ {
 					dx := float64(max(nx-x, 0, x-nx-1))
 					dy := float64(max(ny-y, 0, y-ny-1))
 					if nx >= 0 && ny >= 0 && nx < w && ny < h && materials[ny*w+nx].profile == floorBlendWater {

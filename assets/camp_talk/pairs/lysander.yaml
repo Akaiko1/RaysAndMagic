@@ -1,0 +1,96 @@
+scenes:
+  # --- gareth + lysander ---
+  - id: gareth_lysander_reading
+    kind: pair
+    cast: [gareth, lysander]
+    lines:
+      - {by: gareth, text: "You read by the fire again. It spoils your eyes and shows you to every archer in the hills."}
+      - {by: lysander, text: "Then stand in front of me. You like standing in front of things."}
+      - {by: gareth, text: "I do."}
+
+  - id: gareth_lysander_oruun_mage
+    kind: oruun
+    cast: [gareth, lysander]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: lysander, text: "Holds the Light and does not know what it is. He means me."}
+      - {by: gareth, text: "He means to make you angry. It works."}
+      - {by: lysander, text: "It does not. Hand me the kettle."}
+
+  - id: gareth_lysander_borrowed
+    kind: pair
+    cast: [gareth, lysander]
+    lines:
+      - {by: gareth, text: "You took pages from the Tower library. In Seabright that is theft."}
+      - {by: lysander, text: "In the Highlands it is borrowing. I have not set a return date."}
+      - {by: gareth, text: "Ten years is a long loan."}
+
+  - id: gareth_lysander_rows
+    kind: pair
+    cast: [gareth, lysander]
+    lines:
+      - {by: lysander, text: "Every Tower book ends with a page of dots in rows. Nobody there reads it."}
+      - {by: gareth, text: "The lamps under the water were in rows. I did not count them. I should have."}
+      - {by: lysander, text: "Next time, count. I want the number."}
+
+  - id: gareth_lysander_physicians
+    kind: pair
+    cast: [gareth, lysander]
+    lines:
+      - {by: lysander, text: "Hair does not go grey in one night. I have read the physicians on it."}
+      - {by: gareth, text: "Your physicians were not in the Culverts that night."}
+      - {by: lysander, text: "That is not an argument."}
+      - {by: gareth, text: "It is a fact. You like those."}
+
+  - id: gareth_lysander_sizes
+    kind: pair
+    cast: [gareth, lysander]
+    if: {night: true}
+    lines:
+      - {by: gareth, text: "Make the fire smaller. It shows from the ridge."}
+      - {by: lysander, text: "Fire is fire. It does not come in sizes."}
+      - {by: gareth, text: "Yours does. I have seen three."}
+
+  - id: gareth_lysander_archmage_watch
+    kind: pair
+    cast: [gareth, lysander]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: gareth, text: "You are the Archmage now. I still take first watch."}
+      - {by: lysander, text: "I would think less of you if you did not."}
+
+  - id: gareth_lysander_outside_gate
+    kind: pair
+    cast: [gareth, lysander]
+    if: {form: {lysander: lich}}
+    lines:
+      - {by: gareth, text: "The Tower will not let you through its gate now."}
+      - {by: lysander, text: "It never wanted to. At last we agree on something."}
+      - {by: gareth, text: "Then I stand outside it with you."}
+
+  - id: gareth_lysander_twelve
+    kind: event
+    cast: [gareth, lysander]
+    after: [tower]
+    lines:
+      - {by: gareth, text: "I counted the people at the Tower gate. Three magisters and a porter."}
+      - {by: lysander, text: "Four magisters. One on the stair, behind the pillar."}
+      - {by: gareth, text: "You were looking for someone."}
+      - {by: lysander, text: "I was looking at the gate. It is the same gate."}
+
+  - id: gareth_lysander_clear_shot
+    kind: event
+    cast: [gareth, lysander]
+    if: {fell: [gareth]}
+    lines:
+      - {by: lysander, text: "You fell over in front of me. I had a clear shot, and then I had you in it."}
+      - {by: gareth, text: "Next time I fall to the left."}
+
+  - id: gareth_lysander_lay_down
+    kind: event
+    cast: [gareth, lysander]
+    if: {fell: [lysander]}
+    lines:
+      - {by: gareth, text: "You were flat on your back."}
+      - {by: lysander, text: "I lay down. There is a difference, and I choose when."}
+      - {by: gareth, text: "Choose a quieter spot. That one had a wolf in it."}

@@ -57,6 +57,9 @@ func TestStandeeArtRowsHoldEverySampleThatReadsColour(t *testing.T) {
 					}
 					reads++
 					band := standeeRowBand(u)
+					if k == 0 && rows[0].occupied[band]&(1<<min(int(v*standeeRowBits), standeeRowBits-1)) == 0 {
+						t.Fatalf("gap covers a visible sample at u=%.4f v=%.4f", u, v)
+					}
 					if top, bottom := float64(rows[k].top[band]), float64(rows[k].bottom[band]); v < top || v > bottom {
 						t.Fatalf("level %d: the sample at u=%.4f v=%.4f reads colour outside band %d rows %.4f..%.4f", k, u, v, band, top, bottom)
 					}
@@ -91,8 +94,8 @@ func TestStandeeArtRowsHoldEverySampleThatReadsColour(t *testing.T) {
 		if last == w0-1 {
 			end = 1
 		}
-		starts = append(starts, standeeEndWall{v0, v1, edge(float64(p.X)-0.5, w0)})
-		ends = append(ends, standeeEndWall{v0, v1, end})
+		starts = append(starts, standeeEndWall{v0: v0, v1: v1, u: edge(float64(p.X)-0.5, w0)})
+		ends = append(ends, standeeEndWall{v0: v0, v1: v1, u: end})
 	}
 	if got := rows[0].endWalls; fmt.Sprint(got) != fmt.Sprint([2][]standeeEndWall{starts, ends}) {
 		t.Errorf("end walls %v, want starts %v and ends %v", got, starts, ends)
@@ -162,8 +165,73 @@ func TestStandeeTrimSpan(t *testing.T) {
 		t.Errorf("a footprint under a texel and a half reaches %.6f, %.6f", got.reachU, got.reachV)
 	}
 	for _, tc := range []struct{ columns, want int }{{standeeTrimMinColumns - 1, 0}, {standeeTrimMinColumns, 1}, {standeeTrimPieceColumns * 3, 3}, {standeeTrimPieceColumns * 100, standeeTrimMaxPieces}} {
-		if got := trim.pieces(tc.columns); got != tc.want {
+		if got := trim.pieces(tc.columns, standeeClipSample{}, standeeClipSample{}); got != tc.want {
 			t.Errorf("a strip %d columns wide is cut into %d pieces, want %d", tc.columns, got, tc.want)
 		}
+	}
+	trim.projected = true
+	const width = 6 * standeeTrimPieceColumns
+	left := standeeClipSample{state: standeeClipWall, top: 20}
+	right := standeeClipSample{state: standeeClipWall, top: 40}
+	if trim.pieces(width, left, right) != 1 || trim.pieces(width, right, left) != 1 || trim.pieces(width, left, left) != 3 {
+		t.Error("only a sloped wall needs the original Panini span endpoints")
+	}
+}
+
+func TestStandeeTrimInteriorGap(t *testing.T) {
+	art := image.NewRGBA(image.Rect(0, 0, 128, 256))
+	for x := 0; x < 128; x++ {
+		for _, y := range []int{10, 32, 221, 240} {
+			art.SetRGBA(x, y, color.RGBA{A: 255})
+		}
+	}
+	// A nearly transparent trunk in an intermediate band must block
+	// a cut, even though both ends of the strip see a gap.
+	for y := 32; y <= 221; y++ {
+		art.SetRGBA(64, y, color.RGBA{A: 1})
+	}
+	rows := standeeArtRows(prepareStandeeMipPixels(art))
+	trim := standeeTrim{levels: [3]*standeeLevelRows{&rows[0]}, count: 1}
+	if a, b := trim.gap(.05, .4, 512); a <= 32./255 || b >= 221./255 || b-a < .55 {
+		t.Fatalf("unexpected cut %v..%v", a, b)
+	}
+	for _, tc := range []standeeTrim{trim, {levels: [3]*standeeLevelRows{&rows[1]}, count: 1}, {levels: [3]*standeeLevelRows{&rows[0], &rows[1]}, count: 2}} {
+		if a, b := tc.gap(.05, .95, 512); a < .5 && b > .5 {
+			t.Fatalf("cut crosses trunk %v..%v", a, b)
+		}
+	}
+	trim.count = 2
+	trim.levels[1] = &rows[1]
+	if a, b := trim.gap(.05, .4, 512); a < b {
+		t.Fatal("gap used a single mip to trim a blended sample")
+	}
+}
+
+func TestStandeeEndWallSteps(t *testing.T) {
+	p := standeeProjection{heightScale: 100, bottomScale: 50}
+	for _, tc := range []struct {
+		name                string
+		u0, u1, top, bottom float32
+		eye                 float64
+		want                bool
+	}{
+		{"top", .7, .9, .75, .75, 2, true},
+		{"bottom", .9, .7, .25, .25, 2, true},
+		{"other end", .1, .3, .25, .25, -1, true},
+		{"back face", .9, .7, .75, .75, 2, false},
+		{"hole", .7, .9, .74, .75, 2, false},
+		{"flat", .9, .9, .75, .75, 2, false},
+		{"horizon", .7, .9, .5, .5, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bands := []standeeEndWall{{v1: tc.top, u: tc.u0}, {v0: tc.bottom, v1: 1, u: tc.u1}}
+			if got := appendStandeeSteps(bands, 1, tc.eye, p); len(got) != 2 {
+				t.Fatal("joined different ends")
+			}
+			got := appendStandeeSteps(bands, 0, tc.eye, p)
+			if (len(got) == 3) != tc.want || tc.want && got[2] != (standeeEndWall{v0: tc.top, v1: tc.bottom, u: tc.u0, stepU: tc.u1}) {
+				t.Fatalf("unexpected step: %+v", got)
+			}
+		})
 	}
 }

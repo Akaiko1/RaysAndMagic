@@ -65,7 +65,7 @@ const (
 // worldFaceStripWidth is, in tiles, how much ground one triangle of a face
 // may reach over. The painter places sprites among world faces by each
 // triangle's depth, and a face overlapping a nearer one is drawn at that
-// one's depth (keepOverlapOrder): a triangle stays about as wide as the
+// one's depth (worldOverlapScratch.order): a triangle stays about as wide as the
 // panels the models are authored in, or its far end hands its depth to faces
 // that then paint over a sprite standing before them.
 const worldFaceStripWidth = .25

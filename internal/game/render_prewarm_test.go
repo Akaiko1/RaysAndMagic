@@ -1431,7 +1431,7 @@ func TestCancelMapRenderPrewarmOutsideReleasesInFlightGPUImages(t *testing.T) {
 			image.NewRGBA(image.Rect(0, 0, 4, 4)), image.NewRGBA(image.Rect(0, 0, 2, 2)),
 		},
 	}
-	task.standeeCommit = newMapRenderStandeeCommit(mapRenderPreparedStandee{
+	task.standeeCommit = newMapRenderStandeeCommit(nil, mapRenderPreparedStandee{
 		key: standeeCoreKey{name: "tree:test"}, source: source, prepared: prepared,
 	})
 	standeeCommit := task.standeeCommit
@@ -1470,7 +1470,7 @@ func TestDerivedGPUCommitsPublishOnlyAfterBudgetedCompletion(t *testing.T) {
 	t.Run("standee mip chain", func(t *testing.T) {
 		r := &Renderer{}
 		key := standeeCoreKey{name: "tree:budgeted"}
-		commit := newMapRenderStandeeCommit(mapRenderPreparedStandee{
+		commit := newMapRenderStandeeCommit(nil, mapRenderPreparedStandee{
 			key: key, source: ebiten.NewImage(8, 8),
 			prepared: standeePreparedPixels{
 				sticker: makeRGBA(8, 8), core: makeRGBA(8, 8),
@@ -1593,7 +1593,7 @@ func TestStandeeMipBuildersNormalizeLevelZeroSources(t *testing.T) {
 					if builder == "synchronous" {
 						r.commitPreparedStandeePixels(key, source, prepared)
 					} else {
-						commit := newMapRenderStandeeCommit(mapRenderPreparedStandee{
+						commit := newMapRenderStandeeCommit(nil, mapRenderPreparedStandee{
 							key: key, source: source, prepared: prepared,
 						})
 						if _, _, done := commit.advance(r, 0); !done {
@@ -1637,7 +1637,7 @@ func TestNPCIdleFramesStayVisibleThroughStreamingPrewarm(t *testing.T) {
 		frameCPU := image.NewRGBA(image.Rect(0, 0, 4, 4))
 		draw.Draw(frameCPU, frameCPU.Bounds(), cpuSheet, image.Pt(frameIndex*4, 0), draw.Src)
 		key := makeStandeeCoreKey("npc:test_idle", frame, false)
-		commit := newMapRenderStandeeCommit(mapRenderPreparedStandee{
+		commit := newMapRenderStandeeCommit(nil, mapRenderPreparedStandee{
 			key: key, source: frame,
 			prepared: prepareStandeePixels(frameCPU, 0.35, false, false),
 		})

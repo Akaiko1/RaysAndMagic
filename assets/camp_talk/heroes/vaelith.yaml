@@ -1,0 +1,225 @@
+scenes:
+  - id: vaelith_weigher_beam
+    kind: event
+    cast: [vaelith]
+    if: {killed: [sekhat_weigher]}
+    lines:
+      - {by: vaelith, text: "My mother sold ruin bronze by weight at the Dunehold well. She would have asked what that beam fetched by the pound."}
+
+  - id: vaelith_name_door
+    kind: solo
+    cast: [vaelith]
+    lines:
+      - {by: vaelith, text: "My mother copied my name off a door in the jungle ruins. She liked the letters, and she could not read them."}
+
+  - id: vaelith_timetable
+    kind: solo
+    cast: [vaelith]
+    lines:
+      - {by: vaelith, text: "The doors there open on a timetable. It is a thousand years old and still right; ours are not."}
+
+  - id: vaelith_bronze_mule
+    kind: solo
+    cast: [vaelith]
+    lines:
+      - {by: vaelith, text: "My mother brought ruin bronze to Dunehold on a mule: hinges, plates, a fitting as long as my arm. She sold it by weight."}
+
+  - id: vaelith_half_answers
+    kind: solo
+    cast: [vaelith]
+    lines:
+      - {by: vaelith, text: "I ask questions I already half know the answer to. People hurry to give me the other half, so they can correct me."}
+
+  - id: vaelith_saddle
+    kind: solo
+    cast: [vaelith]
+    if: {night: true}
+    lines:
+      - {by: vaelith, text: "My mother painted the ruin door hours on her saddle, night side and day side. I still have the saddle."}
+
+  - id: vaelith_ink
+    kind: solo
+    cast: [vaelith]
+    if: {hurt: true}
+    lines:
+      - {by: vaelith, text: "I am bleeding on the page. Somebody hold the book; I can hold the cut myself."}
+
+  - id: vaelith_ruins_reached
+    kind: event
+    cast: [vaelith]
+    if: {region: [solstice_approach]}
+    after: [vaelith_name_door]
+    lines:
+      - {by: vaelith, text: "Somewhere past that bronze entrance is a door with my name cut over it."}
+      - {by: vaelith, text: "I want to see it before anyone scrapes it for a survey note."}
+
+  - id: vaelith_regulator_name
+    kind: event
+    cast: [vaelith]
+    if: {killed: [solstice_vaelith]}
+    lines:
+      - {by: vaelith, text: "That door is marked Transfer, and over the mark is my name. My mother copied it from there."}
+      - {by: vaelith, text: "She never knew what lived behind it."}
+
+  - id: vaelith_letter_home
+    kind: solo
+    cast: [vaelith]
+    after: [vaelith_ruins_reached, vaelith_regulator_name]
+    lines:
+      - {by: vaelith, text: "I am writing to my mother in Dunehold. I will tell her what was behind her door."}
+      - {by: vaelith, text: "She will say she still likes the letters."}
+
+  - id: vaelith_disc
+    kind: event
+    cast: [vaelith]
+    if: {quest_done: [solstice_schedule]}
+    lines:
+      - {by: vaelith, text: "Velna's disc and the chamber doors agree to the minute. A thousand years, and not one minute slipped."}
+
+  - id: vaelith_records
+    kind: event
+    cast: [vaelith]
+    if: {quest_done: [solstice_records]}
+    lines:
+      - {by: vaelith, text: "Sera's last record says 'final diagnosis pending'. Nobody came back to finish it, and the doors kept their hours anyway."}
+
+  - id: vaelith_archmage_letters
+    kind: solo
+    cast: [vaelith]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: vaelith, text: "Since the white chamber I can read the ruin letters my mother painted on her saddle."}
+      - {by: vaelith, text: "Door names and hours. Nobody taught me."}
+
+  - id: vaelith_raised
+    kind: event
+    cast: [vaelith]
+    if: {promoted: [vaelith], form: {vaelith: archmage}}
+    lines:
+      - {by: vaelith, text: "Archmage. My mother sold bronze by weight at the Dunehold well, and I want her to hear the word from me first."}
+
+  - id: vaelith_lich
+    kind: solo
+    cast: [vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: vaelith, text: "I have no questions tonight. I had one every night since I was six."}
+
+  - id: vaelith_fell
+    kind: event
+    cast: [vaelith]
+    if: {fell: [vaelith]}
+    lines:
+      - {by: vaelith, text: "I was on the ground. Tell me how long, to the breath; I do not like a gap I cannot measure."}
+
+  - id: vaelith_level
+    kind: event
+    cast: [vaelith]
+    if: {level_up: [vaelith]}
+    lines:
+      - {by: vaelith, text: "The next spell book costs more than the last. I will read it in the shop before I pay."}
+
+  - id: vaelith_archive
+    kind: event
+    cast: [vaelith]
+    if: {quest_done: [archive_missing_volumes]}
+    lines:
+      - {by: vaelith, text: "Keeper Ilthaea will sell us the Archive's spells now. I asked for her catalogue first; she charged me for that too."}
+
+  - id: vaelith_oruun_old_hours
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: vaelith, text: "He knows the ruins keep their old hours. Velna measured for a month to learn that, and he just knows it."}
+
+  - id: vaelith_oruun_mage
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: vaelith, text: "He says I do not know what I hold. He is right, and I will not thank him for it."}
+
+  - id: vaelith_oruun_long_road
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: vaelith, text: "It has not told us. He knows half of it, and he wants us to ask him for the rest."}
+
+  - id: vaelith_oruun_ash
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: vaelith, text: "Ash-walkers. Somebody named us after a fire. I want the year of it."}
+
+  - id: vaelith_oruun_chair
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: vaelith, text: "The Tower is looking at us. I have been looking at the Tower since I could read."}
+
+  - id: vaelith_oruun_told_it
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: vaelith, text: "He told the night to leave us alone. That is a boast or an order, and I mean to learn which."}
+
+  - id: vaelith_oruun_built
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_dragons_built]}
+    lines:
+      - {by: vaelith, text: "Built, he says. Not bred, not hatched, and I have written the word down."}
+
+  - id: vaelith_oruun_seals
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: vaelith, text: "A secret kept behind four seals is worth reading. I will ask Sylwen for a rubbing of one."}
+
+  - id: vaelith_oruun_door
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: vaelith, text: "Doors are my family trade. Show me that one and I will copy what is cut on it."}
+
+  - id: vaelith_oruun_broken
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: vaelith, text: "He calls him the broken one, and everyone else says the Lich King. I keep a list of who uses which name."}
+
+  - id: vaelith_oruun_others
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: vaelith, text: "A man with other Enforcers and time to spare would not tell us so. He wants us to hurry."}
+
+  - id: vaelith_oruun_rings
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: vaelith, text: "He owned the gold bug and all its rings. Nobody needs that many rings unless he is looking for one."}
+
+  - id: vaelith_oruun_sea_eyes
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_line: [camp_in_you], form: {vaelith: archmage}}
+    lines:
+      - {by: vaelith, text: "He says he can see it in me from the sea. Then he is looking, and I would rather be the one looking."}
+
+  - id: vaelith_oruun_praise
+    kind: oruun
+    cast: [vaelith]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: vaelith, text: "He grades us. Silverbough tutors grade too, but they tell you what you got wrong."}

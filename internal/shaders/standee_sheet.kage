@@ -4,6 +4,7 @@ package main
 
 //include gold_reflection.kageinc
 //include standee_end_wall.kageinc
+//include standee_ground.kageinc
 
 // Surfaces by name: the standeeLayer* constants in render_standee.go;
 // TestShaderConstantsMatchGo keeps the values equal.
@@ -14,12 +15,20 @@ const (
 	standeeLayerEndWall = 3
 )
 
+// The surface and blend fractions: render_standee.go's standeeSheet* layout,
+// kept equal by TestShaderConstantsMatchGo.
+const standeeSheetLayerBase = 0.25
+const standeeSheetLayerStep = 0.125
+const standeeSheetBlendBase = 0.125
+const standeeSheetBlendSpan = 0.75
+
 var Horizon float
 
 // The sheet variant of standee_trilinear.kage for reduced levels. One image
 // holds a token's sticker and core levels (standeeSheet in
-// render_standee_sheet.go) and the shader reads no per-image region, so tokens
-// whose sheets share an atlas merge into one draw.
+// render_standee_sheet.go) and the shader reads no source-region uniforms, so
+// successive tokens whose sheets share an atlas can merge into one draw when
+// their other state (gold uniforms) matches.
 //
 //	srcPos     level block origin on the sheet; fractions carry the surface
 //	           (x) and the mip blend (y)
@@ -28,7 +37,7 @@ var Horizon float
 //	custom.z   bottom below the horizon, in projected heights
 //	custom.w   horizontal footprint, texels per pixel; the rows give the
 //	           vertical one, and the larger is the major axis
-//	color      premultiplied tint
+//	color      premultiplied tint, or (gray, -full side, level side, alpha)
 //
 // A block is a header row (full size, level size) above the level's sticker
 // and, to its right, its core; the next level's block follows below.
@@ -76,12 +85,19 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	dstPos := vec4(paniniSourcePoint(rawDstPos.xy-imageDstOrigin())+imageDstOrigin(),rawDstPos.zw)
 	block := floor(srcPos)
 	code := srcPos - block
-	size0 := sheetSize(imageSrc0UnsafeAt(block + vec2(0.5)))
-	size := sheetSize(imageSrc0UnsafeAt(block + vec2(1.5, 0.5)))
+	size0 := vec2(floor(-color.g+0.5))
+	size := vec2(floor(color.b+0.5))
+	tint := color
+	if color.g < 0.0 {
+		tint = color.rrra
+	} else {
+		size0 = sheetSize(imageSrc0UnsafeAt(block + vec2(0.5)))
+		size = sheetSize(imageSrc0UnsafeAt(block + vec2(1.5, 0.5)))
+	}
 	next := max(floor(size*0.5), vec2(1))
 	sticker := block + vec2(0, 1)
-	surface := floor((code.x-0.25)*8.0 + 0.5) // an exact id, safe from interpolation error
-	mipBlend := clamp((code.y-0.125)/0.75, 0.0, 1.0)
+	surface := floor((code.x-standeeSheetLayerBase)/standeeSheetLayerStep + 0.5) // an exact id, safe from interpolation error
+	mipBlend := clamp((code.y-standeeSheetBlendBase)/standeeSheetBlendSpan, 0.0, 1.0)
 
 	// Reconstruct perspective at the pixel centre from the affine height.
 	height := custom.x
@@ -91,23 +107,24 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	p := vec2(min(u*size0.x, size0.x-1.0)+0.5, v*(size0.y-1.0)+0.5)
 	// Art rows per screen pixel, taken before the surface branches return.
 	rowsPerPixel := length(vec2(dfdx(p.y), dfdy(p.y)))
+	tint *= standeeGroundCoverage(custom.w, p.y, size0.y, rowsPerPixel)
 
 	if surface == standeeLayerFarSticker {
-		return goldReflection(sheetSticker(p, sticker, size, next, size0, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * color
+		return goldReflection(sheetSticker(p, sticker, size, next, size0, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * tint
 	}
 	if surface == standeeLayerCore {
-		return sheetLinear(p, sticker+vec2(size.x, 0), size, size0) * color
+		return sheetLinear(p, sticker+vec2(size.x, 0), size, size0) * tint
 	}
 	if surface == standeeLayerEndWall {
 		// The vertices carry the core tone; the geometry, the wall's rows.
 		g := standeeEndWallGrain(p.y, rowsPerPixel)
-		return vec4(g, g, g, 1) * color
+		return vec4(g, g, g, 1) * tint
 	}
-	footprint := vec2(custom.w, 0)
-	if rowsPerPixel > custom.w {
+	footprint := vec2(abs(custom.w), 0)
+	if rowsPerPixel > footprint.x {
 		footprint = vec2(0, rowsPerPixel)
 	}
-	return goldReflection(sheetNearSticker(p, sticker, size, next, size0, mipBlend, footprint), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * color
+	return goldReflection(sheetNearSticker(p, sticker, size, next, size0, mipBlend, footprint), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * tint
 }
 
 //include panini.kageinc

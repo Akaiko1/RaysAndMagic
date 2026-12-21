@@ -15,19 +15,15 @@ import (
 // one-pixel-wide wall slice always drags down to level 0 - so adjacent levels
 // must be explicit images we select and cross-fade ourselves.
 //
-// One LOD contract for all of them: footprint (source texels per screen pixel)
-// -> level + crossover fraction, with the same blend window everywhere, so the
-// level transition feels identical on monsters, scenery and walls and is tuned
-// in one place. Only the pyramid SHAPE differs per surface (see mipSizes*).
+// All surfaces use the same footprint and level arithmetic. Moving actors
+// retain their narrow crossover. Static scenery needs a longer transition:
+// a small change in camera distance affects many neighbouring pixels at once.
 
-const (
-	maxMipLevel = 6 // matches Ebitengine's own mipmap depth cap
-	// Blend only around the nearest-mip crossover. Outside this band one
-	// bilinearly sampled level is already stable, avoiding a second four-tap
-	// sample across most distant pixels.
-	mipBlendStart = 0.35
-	mipBlendEnd   = 0.65
-)
+const maxMipLevel = 6 // matches Ebitengine's own mipmap depth cap
+
+// portableTextureEdge is the largest packed mip sheet we allocate. It must
+// fit a shared atlas page on every supported device.
+const portableTextureEdge = 2048
 
 // mipChain owns normalized immutable copies of one texture's mip levels.
 type mipChain struct {
@@ -46,25 +42,34 @@ type mipChain struct {
 // blend narrower than the full octave avoids paying eight texture taps where a
 // single stable level is visually indistinguishable.
 func mipLevelBlend(footprint float32, maxLevel int) (level int, blend float32) {
+	return selectMipBlend(footprint, maxLevel, 0, .35, .65)
+}
+
+// Ramp in the extra prefilter only as the image shrinks. A quarter to half
+// octave of headroom keeps fine detail below the moving pixel grid's limit
+// without changing full-size art or reducing a grazing face on its long axis.
+func sceneryMipLevelBlend(footprint float32, maxLevel int) (int, float32) {
+	return selectMipBlend(footprint, maxLevel, .4, .12, .88)
+}
+
+func selectMipBlend(footprint float32, maxLevel int, bias, start, end float64) (level int, blend float32) {
 	if footprint <= 1 || maxLevel <= 0 || math.IsNaN(float64(footprint)) {
 		return 0, 0
 	}
 	lod := math.Log2(float64(footprint))
-	level = int(math.Floor(lod))
-	if level < 0 {
-		return 0, 0
-	}
-	if level >= maxLevel {
+	lod += bias * min(1, lod)
+	if lod >= float64(maxLevel) {
 		return maxLevel, 0
 	}
+	level = int(lod)
 	fraction := lod - float64(level)
-	if fraction <= mipBlendStart {
+	if fraction <= start {
 		return level, 0
 	}
-	if fraction >= mipBlendEnd {
+	if fraction >= end {
 		return level + 1, 0
 	}
-	return level, float32((fraction - mipBlendStart) / (mipBlendEnd - mipBlendStart))
+	return level, float32((fraction - start) / (end - start))
 }
 
 // mipSizesUniform halves both axes per level - the isotropic pyramid used by

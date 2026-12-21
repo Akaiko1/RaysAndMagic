@@ -60,7 +60,7 @@ func TestStandeeSheetLayout(t *testing.T) {
 			}
 		}
 		// The sheet's views are the rectangles the shader derives.
-		sheet := newStandeeSheet(testLevels(sizes...), testLevels(sizes...))
+		sheet := newStandeeSheet(nil, "", testLevels(sizes...), testLevels(sizes...))
 		if sheet == nil {
 			t.Fatalf("%v: no sheet for matching chains", full)
 		}
@@ -86,7 +86,7 @@ func TestStandeeSheetLayout(t *testing.T) {
 		"sheet beyond a page":   {mipSizesUniform(4096, 16), mipSizesUniform(4096, 16)},
 	}
 	for name, chains := range rejected {
-		if sheet := newStandeeSheet(testLevels(chains[0]...), testLevels(chains[1]...)); sheet != nil {
+		if sheet := newStandeeSheet(nil, "", testLevels(chains[0]...), testLevels(chains[1]...)); sheet != nil {
 			t.Errorf("%s: sheet built for chains the shader cannot address", name)
 		}
 	}
@@ -140,10 +140,127 @@ func TestStandeeSheetLeavesWithItsToken(t *testing.T) {
 	}
 }
 
+// Cells of an unfinished page stay private until the commit succeeds. The
+// registry owns one allocation even when several tokens keep it resident.
+func TestStandeeSheetRegionOwnership(t *testing.T) {
+	cfg := loadTestConfig(t)
+	r := &Renderer{game: newTestGame(cfg, newTestWorld(cfg))}
+	task := &mapRenderPrewarmTask{mapKey: "test"}
+	task.prewarmer = newMapRenderPrewarmer(r, task)
+	start := func(name string, side int) standeeCoreKey {
+		cpu := image.NewRGBA(image.Rect(0, 0, side, side))
+		src := ebiten.NewImage(side, side)
+		t.Cleanup(src.Deallocate)
+		key := makeStandeeCoreKey(name, src, true)
+		task.prewarmer.resources.standees[key] = struct{}{}
+		r.acceptPreparedStandee(task, mapRenderPreparedStandee{
+			key: key, source: src, prepared: prepareStandeePixels(cpu, 0.35, true, false),
+		}, true)
+		return key
+	}
+	finish := func(key standeeCoreKey) *standeeSheet {
+		if !r.drainPreparedMapRenderResource(task) || task.standeeCommit != nil || r.standeeSheets[key] == nil {
+			t.Fatal("small token did not publish in one chunk")
+		}
+		return r.standeeSheets[key]
+	}
+	a := start("tree:a", 64)
+	first := finish(a)
+	cancelled := start("mob:a", 64)
+	c := task.standeeCommit
+	if _, _, done := c.advance(r, 16); done || c.sheet.image != first.image {
+		t.Fatal("fixture did not start a partial sibling write")
+	}
+	for _, img := range c.owned {
+		if img == first.image {
+			t.Fatal("cancel could release a published allocation")
+		}
+	}
+	cell := c.sheet.upload.Bounds()
+	c.cancel()
+	task.standeeCommit = nil
+	if r.standeeSheets[cancelled] != nil {
+		t.Fatal("partial sibling was published")
+	}
+	// A different footprint must leave the original page available.
+	small := finish(start("container:bag", 32))
+	if small.image == first.image || small.upload == small.image {
+		t.Fatal("another size did not get its own page")
+	}
+	b := start("mob:a", 64)
+	second := finish(b)
+	if second.image != first.image || second.upload.Bounds() != cell || cell.Overlaps(first.upload.Bounds()) {
+		t.Fatal("different sprite types did not safely reuse the cancelled cell")
+	}
+	// A second animation frame gets its own sheet and leaves the cursor in place.
+	frame := finish(start("mob:a", 64))
+	if frame.image != frame.upload || frame.image == first.image {
+		t.Fatal("another animation frame consumed a shared cell")
+	}
+	if next := finish(start("tile:small", 32)); next.image != small.image || next.upload.Bounds().Overlaps(small.upload.Bounds()) {
+		t.Fatal("interleaved sizes lost the smaller page")
+	}
+	members := []standeeCoreKey{a, b}
+	for _, name := range []string{"tile:grass", "npc:smith"} {
+		k := start(name, 64)
+		s := finish(k)
+		if s.image != first.image || s.blocks[1] != s.upload.Bounds().Min {
+			t.Fatal("sheet header does not address a shared cell")
+		}
+		for _, prior := range members {
+			if s.upload.Bounds().Overlaps(r.standeeSheets[prior].upload.Bounds()) {
+				t.Fatal("overlapping mip chains")
+			}
+		}
+		members = append(members, k)
+	}
+	if finish(start("tree:next", 64)).image == first.image {
+		t.Fatal("fifth token reused a full page")
+	}
+	for _, s := range []*standeeSheet{first, second} {
+		var count int
+		for _, job := range r.mapRenderUploadQueue {
+			if job.image == s.upload && job.root == s.image {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("queued %d uploads for one token", count)
+		}
+	}
+	r.refreshRenderResourceRegistry()
+	released := make(map[*ebiten.Image]int)
+	r.mapRenderRegistry.release = func(img *ebiten.Image) {
+		released[img]++
+		img.Deallocate()
+	}
+	shared := testMapRenderResources(members...)
+	r.deallocateMapRenderRegion(shared, nil)
+	if r.standeeSheets[a] != first || r.standeeSheets[b] != second {
+		t.Fatal("queued views did not retain their root")
+	}
+	r.dropMapRenderTaskSubmissions(task)
+	r.deallocateMapRenderRegion(shared, testMapRenderResources(b))
+	if released[first.image] != 0 || r.standeeSheets[a] != nil || r.standeeSheets[b] != second {
+		t.Fatal("evicting other sprite types invalidated a sibling")
+	}
+	r.deallocateMapRenderRegion(testMapRenderResources(b), nil)
+	if released[first.image] != 1 {
+		t.Fatal("last owner did not release the page exactly once")
+	}
+	r.resetMapRenderResourceResidency()
+}
+
 // Reduced levels draw from the sheet, level 0 and unpackable chains from the
 // level images: both must put the same pixels on screen. A token without a
 // sheet entry takes the level-image path the renderer itself falls back to.
 func TestStandeeSheetMatchesLevelImages(t *testing.T) {
+	for _, width := range []int{128, 256} {
+		t.Run(fmt.Sprintf("%dx256", width), func(t *testing.T) { checkStandeeSheetLevels(t, width) })
+	}
+}
+
+func checkStandeeSheetLevels(t *testing.T, width int) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires the live GPU harness")
 	}
@@ -158,9 +275,9 @@ func TestStandeeSheetMatchesLevelImages(t *testing.T) {
 	r := &Renderer{game: g}
 
 	// Thin bright lines and holes expose a one-texel shift in either axis.
-	pixels := image.NewRGBA(image.Rect(0, 0, 128, 256))
+	pixels := image.NewRGBA(image.Rect(0, 0, width, 256))
 	for y := 0; y < 256; y++ {
-		for x := 0; x < 128; x++ {
+		for x := 0; x < width; x++ {
 			switch {
 			case (x/13+y/19)%4 == 0:
 			case x%7 == 0 || y%11 == 0:
@@ -170,15 +287,37 @@ func TestStandeeSheetMatchesLevelImages(t *testing.T) {
 			}
 		}
 	}
-	source := ebiten.NewImage(256, 320)
+	source := ebiten.NewImage(width+128, 320)
 	defer source.Deallocate()
-	sprite := source.SubImage(image.Rect(32, 48, 160, 304)).(*ebiten.Image)
+	sprite := source.SubImage(image.Rect(32, 48, 32+width, 304)).(*ebiten.Image)
 	sprite.WritePixels(pixels.Pix)
-	key := makeStandeeCoreKey("sheet-parity", sprite, false)
-	r.standeeCoreSilhouetteFromCPU(key, sprite, pixels)
-	if r.standeeSheets[key] == nil {
-		t.Fatal("fixture token has no sheet")
+	// Exercise offsets on both axes and alternate two different tokens in
+	// the same queue. The comparison path binds individual mip views.
+	var pages standeeSheetPages
+	var key, sibling standeeCoreKey
+	for i := range standeeSheetGrid * standeeSheetGrid {
+		cpu := pixels
+		if i == 0 {
+			cpu = image.NewRGBA(pixels.Bounds())
+			for j := 0; j < len(cpu.Pix); j += 4 {
+				cpu.Pix[j+2], cpu.Pix[j+3] = 220, 255
+			}
+		}
+		key = makeStandeeCoreKey(fmt.Sprintf("tree:sheet-parity-%d", i), sprite, false)
+		if i == 0 {
+			sibling = key
+		}
+		c := newMapRenderStandeeCommit(&pages, mapRenderPreparedStandee{
+			key: key, source: sprite, prepared: prepareStandeePixels(cpu, cfg.Graphics.Standee.CoreTint, false, false),
+		})
+		if _, _, done := c.advance(r, 0); !done || r.standeeSheets[key] == nil {
+			t.Fatal("fixture token has no sheet")
+		}
 	}
+	if r.standeeSheets[key].image != r.standeeSheets[sibling].image || r.standeeSheets[key].blocks[1].X == 0 || r.standeeSheets[key].blocks[1].Y == 0 {
+		t.Fatal("fixture did not reach the opposite corner of the same page")
+	}
+	defer r.resetMapRenderResourceResidency()
 	sheetImage, levelImage := ebiten.NewImage(w, h), ebiten.NewImage(w, h)
 	defer sheetImage.Deallocate()
 	defer levelImage.Deallocate()
@@ -218,6 +357,10 @@ func TestStandeeSheetMatchesLevelImages(t *testing.T) {
 			if tc.single {
 				slab.thin(1)
 			}
+			other, ok := r.prepareStandeeSlab(sprite, sibling, tc.depth, 0, tc.yaw, tc.depth, tc.size, bottom, 1, tc.tint[0], tc.tint[1], false, tc.mirror, 0, nil, -1)
+			if !ok {
+				t.Fatal("sibling did not project")
+			}
 			r.standeeWallOcclusion = standeeWallOcclusion{}
 			for x := range g.depthBuffer {
 				g.depthBuffer[x], g.wallTopBuffer[x] = g.camera.ViewDist, 0
@@ -227,6 +370,7 @@ func TestStandeeSheetMatchesLevelImages(t *testing.T) {
 				}
 			}
 			var packed, levels bool
+			var queued, merged bool
 			runOnDrawFrame(func(_ *ebiten.Image) {
 				previous := activeWorldRaster
 				defer func() { activeWorldRaster = previous }()
@@ -242,21 +386,43 @@ func TestStandeeSheetMatchesLevelImages(t *testing.T) {
 						return
 					}
 					for x := slab.minX; x <= slab.maxX; x++ {
-						r.drawStandeeSlabColumns(dst, slab, x, x)
+						if x%2 == 0 {
+							r.drawStandeeSlabColumns(dst, other, x, x)
+						} else {
+							r.drawStandeeSlabColumns(dst, slab, x, x)
+						}
 					}
 				}
 				// The source each path binds tells which one drew.
 				sheet := r.standeeSheets[key]
 				r.standeeSheetOpts.Images[0], r.standeeTrilinearOpts.Images[0] = nil, nil
+				// Consecutive clipped runs exercise the cross-arm queue.
+				// Compare the merged draw to the original level-image path.
+				before := r.statStandeeCalls
+				if tc.narrow {
+					r.crossBatch.target = sheetImage
+				}
 				draw(sheetImage)
+				if tc.narrow {
+					queued = r.crossBatch.image == sheet.image && len(r.crossBatch.indices) > 6 && r.statStandeeCalls == before
+					r.flushCrossSheet()
+					merged = r.statStandeeCalls == before+1 && len(r.crossBatch.indices) == 0
+					r.crossBatch.reset()
+				}
 				packed = r.standeeSheetOpts.Images[0] == sheet.image && r.standeeTrilinearOpts.Images[0] == nil
+				otherSheet := r.standeeSheets[sibling]
+				delete(r.standeeSheets, sibling)
 				delete(r.standeeSheets, key)
 				draw(levelImage)
 				levels = r.standeeTrilinearOpts.Images[0] != nil
 				r.standeeSheets[key] = sheet
+				r.standeeSheets[sibling] = otherSheet
 				sheetImage.ReadPixels(sheetPixels)
 				levelImage.ReadPixels(levelPixels)
 			})
+			if tc.narrow && (!queued || !merged) {
+				t.Fatalf("sheet runs queued=%v merged=%v, want both", queued, merged)
+			}
 			if !packed || !levels {
 				t.Fatalf("paths under comparison: sheet=%v level images=%v, want both", packed, levels)
 			}
@@ -304,7 +470,7 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 
 	var cuts []float64
 	cuts = append(cuts, 0)
-	for _, knot := range p.knots {
+	for _, knot := range p.analytic.knots {
 		if knot > 0 && knot < 500.25 {
 			cuts = append(cuts, knot)
 		}
@@ -426,6 +592,7 @@ func TestPaniniStripKeepsEdgesStraight(t *testing.T) {
 		if len(p.knots) < 8 {
 			t.Fatalf("%s: only %d knots", f.name, len(p.knots))
 		}
+		checkAnalyticStrips(t, &p)
 		bottom := float64(f.h)
 		bent, worst := 0.0, 0.0
 		for k := 0; k+1 < len(p.knots); k++ {
@@ -469,6 +636,38 @@ func TestPaniniStripKeepsEdgesStraight(t *testing.T) {
 		// The frame must be able to tell: the projection bends these edges.
 		if bent < 1e-3 {
 			t.Errorf("%s: the projection bends the edges by only %.2g px", f.name, bent)
+		}
+	}
+}
+
+// Columns reconstruct rows in the shader. Check their own screen-space
+// cuts independently of ordinary triangles and their picking coordinates.
+func checkAnalyticStrips(t *testing.T, p *paniniRasterizer) {
+	t.Helper()
+	grid := &p.analytic
+	if len(grid.knots) < 2 || grid.knots[0] != float64(p.bounds.Min.X) || grid.knots[len(grid.knots)-1] != float64(p.bounds.Max.X) {
+		t.Fatal("column strips do not span the viewport")
+	}
+	if len(grid.knots) >= len(p.knots) {
+		t.Fatalf("%v: %d column cuts, expected fewer than %d surface cuts", p.bounds, len(grid.knots), len(p.knots))
+	}
+	pr := p.projection
+	for k, a := range grid.knots[:len(grid.knots)-1] {
+		b := grid.knots[k+1]
+		if a >= b || float64(float32(b)) != b || grid.stripAt(a) != k {
+			t.Fatalf("invalid column strip %d at %g..%g", k, a, b)
+		}
+		for i := 1; i < 64; i++ {
+			ratio := float64(i) / 64
+			x := a + (b-a)*ratio
+			scale := 1 / ((1-ratio)/pr.columnMagnification(a) + ratio/pr.columnMagnification(b))
+			for _, y := range []float64{float64(p.bounds.Min.Y), float64(p.bounds.Max.Y)} {
+				gotX, gotY := pr.at(x, y, scale)
+				wantX, wantY := pr.presentedPoint(x, y)
+				if max(math.Abs(gotX-wantX), math.Abs(gotY-wantY)) > paniniKnotError {
+					t.Fatalf("column strip %g..%g exceeds projection budget at %g, %g", a, b, x, y)
+				}
+			}
 		}
 	}
 }
@@ -603,5 +802,317 @@ func TestPaniniFanSubmitsItsTrianglesOneByOne(t *testing.T) {
 			t.Fatalf("%s: fan holds %d vertices for %d corners, shared %v, want %v", tc.name, len(p.vertices), len(want), shared, tc.shared)
 		}
 		p.columns = false
+	}
+}
+
+// Looking down an arm, a step in the silhouette moves adjacent rows apart
+// by perspective. Inspect the full seam, not just the two vertical strips.
+func TestStandeeEndWallContinuity(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires the live GPU harness")
+	}
+	cfg := loadTestConfig(t)
+	const w, h = 640, 480
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = w, h
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.camera.X, g.camera.Y, g.camera.Angle = 0, 0, 0
+	g.camera.FOV, g.camera.ViewDist = squareProjectionFOV(w, h), 3200
+	g.renderHelper = NewRenderingHelper(g)
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	r := &Renderer{game: g}
+	defer r.resetMapRenderResourceResidency()
+	pix := image.NewRGBA(image.Rect(0, 0, 128, 128))
+	for y := 0; y < 128; y++ {
+		if y >= 58 && y < 70 {
+			continue
+		}
+		left := 16
+		if y >= 32 && y < 96 {
+			left = 46
+		}
+		for x := left; x < 128-left; x++ {
+			pix.SetRGBA(x, y, color.RGBA{200, 150, 70, 255})
+		}
+	}
+	sprite := ebiten.NewImageFromImage(pix)
+	defer sprite.Deallocate()
+	key := makeStandeeCoreKey("tree:step", sprite, false)
+	r.commitPreparedStandeePixels(key, sprite, prepareStandeePixels(pix, cfg.Graphics.Standee.CoreTint, false, false))
+	dst := ebiten.NewImage(w, h)
+	defer dst.Deallocate()
+	buf := make([]byte, w*h*4)
+	for _, wide := range []bool{false, true} {
+		g.combatPreferences.WideView = wide
+		g.combatPreferences.PaniniDisabled = false
+		for _, mirror := range []bool{false, true} {
+			for _, blocked := range []bool{false, true} {
+				for x := range g.depthBuffer {
+					g.depthBuffer[x] = g.camera.ViewDist
+					if blocked {
+						g.depthBuffer[x] = 16
+						g.wallTopBuffer[x] = g.viewHorizon()
+					}
+				}
+				slab, ok := r.prepareStandeeSlab(sprite, key, 96, 0, 0, 96, 200, g.viewHorizon()+100, 1, 1, 1, false, mirror, 96, nil, 0)
+				if !ok {
+					t.Fatal("slab offscreen")
+				}
+				slab.half = -1
+				var raster paniniRasterizer
+				runOnDrawFrame(func(_ *ebiten.Image) {
+					old := activeWorldRaster
+					defer func() { activeWorldRaster = old }()
+					activeWorldRaster = nil
+					if wide {
+						raster.configure(dst, g.widePaniniProjection())
+						activeWorldRaster = &raster
+					}
+					dst.Clear()
+					r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
+					dst.ReadPixels(buf)
+				})
+				for dy := -84; dy <= 84; dy++ {
+					x, y := w/2, int(g.viewHorizon())+dy
+					if wide {
+						_, py := g.widePaniniProjection().presentedPoint(float64(x), g.viewHorizon()+float64(dy))
+						y = int(py)
+					}
+					if abs(dy) > 3 && abs(dy) < 22 {
+						continue
+					}
+					want := abs(dy) >= 22 && (!blocked || dy < 0)
+					if alpha := buf[4*(y*w+x)+3]; (alpha > 240) != want || !want && alpha != 0 {
+						t.Fatalf("wide=%v mirror=%v wall=%v row %d: alpha %d, want opaque=%v", wide, mirror, blocked, dy, alpha, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A grazing face still filters across the short axis even when the long
+// axis keeps the base level. Its transparent middle can skip all shells.
+func TestStandeeVolumeFilteredGap(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires the live GPU harness")
+	}
+	cfg := loadTestConfig(t)
+	const w, h = 640, 480
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = w, h
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.camera.X, g.camera.Y, g.camera.Angle = 0, 0, 0
+	g.camera.FOV, g.camera.ViewDist = squareProjectionFOV(w, h), 3200
+	g.renderHelper = NewRenderingHelper(g)
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = g.camera.ViewDist
+	}
+	r := &Renderer{game: g}
+	defer r.resetMapRenderResourceResidency()
+	pix := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	for y := 0; y < 256; y++ {
+		for x := 0; x < 256; x++ {
+			if y < 74 || y >= 188 || x == 128 && y < 130 || x%31 == 0 && y > 165 {
+				pix.SetRGBA(x, y, color.RGBA{200, 150, 70, 255})
+			}
+		}
+	}
+	sprite := ebiten.NewImageFromImage(pix)
+	defer sprite.Deallocate()
+	key := makeStandeeCoreKey("tree:filtered-gap", sprite, false)
+	r.commitPreparedStandeePixels(key, sprite, prepareStandeePixels(pix, cfg.Graphics.Standee.CoreTint, false, false))
+	dst := ebiten.NewImage(w, h)
+	defer dst.Deallocate()
+	sticker := r.standeeMipCache[standeeMipKey{frame: key, layer: standeeMipSticker}]
+	core := r.standeeMipCache[standeeMipKey{frame: key, layer: standeeMipCore}]
+	for _, wide := range []bool{false, true} {
+		g.combatPreferences.WideView = wide
+		g.combatPreferences.PaniniDisabled = false
+		slab, ok := r.prepareStandeeSlab(sprite, key, 200, 0, .44, 200, 390, g.viewHorizon()+195, 1, 1, 1, false, wide, 80, nil, -1)
+		if !ok {
+			t.Fatal("missing slab")
+		}
+		slab.volumeComposite = true
+		if !canUseStandeeVolume(slab) {
+			t.Fatal("fixture missed volume path")
+		}
+		var count [2]int
+		var pixels [2][]byte
+		runOnDrawFrame(func(_ *ebiten.Image) {
+			old := activeWorldRaster
+			defer func() { activeWorldRaster = old }()
+			activeWorldRaster = nil
+			if wide {
+				var raster paniniRasterizer
+				raster.configure(dst, g.widePaniniProjection())
+				activeWorldRaster = &raster
+			}
+			mask := sticker.rows[0].occupied
+			defer func() { sticker.rows[0].occupied = mask }()
+			for pass := range count {
+				if pass == 1 {
+					sticker.rows[0].occupied = nil
+				}
+				dst.Clear()
+				r.statStandeeVertices = 0
+				r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
+				count[pass] = r.statStandeeVertices
+				pixels[pass] = make([]byte, w*h*4)
+				dst.ReadPixels(pixels[pass])
+			}
+		})
+		opts := &r.standeeVolumeOpts
+		if opts.Images[1] != sticker.levels[0] || opts.Images[2] != sticker.levels[0] || opts.Images[3] != core.levels[0] || count[0] <= count[1] || count[1] == 0 {
+			t.Fatalf("wide=%v: expected one filtered level with split strips, vertices %v", wide, count)
+		}
+		verts := r.standeeVerts[:count[1]]
+		if _, frac := math.Modf(float64(verts[0].ColorA)); frac <= standeeVolumeFilterAt || frac >= standeeVolumeBlendBase {
+			t.Fatalf("invalid filtered zero weight %g", frac)
+		}
+		for i := 3; i < len(pixels[0]); i += 4 {
+			if absInt(int(pixels[0][i])-int(pixels[1][i])) > 1 {
+				t.Fatalf("wide=%v: coverage changed at %d,%d from %d to %d", wide, i/4%w, i/4/w, pixels[1][i], pixels[0][i])
+			}
+		}
+	}
+}
+
+// A single opaque face against transparency isolates the last row. Check
+// both the packed and loose materials through the production slab draw.
+func TestStandeeGroundContact(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires live Draw frames")
+	}
+	cfg := loadTestConfig(t)
+	const w, h = 320, 240
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = w, h
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.camera.X, g.camera.Y, g.camera.Angle = 0, 0, 0
+	g.camera.FOV, g.camera.ViewDist = squareProjectionFOV(w, h), 3200
+	g.renderHelper = NewRenderingHelper(g)
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = g.camera.ViewDist
+	}
+	r := &Renderer{game: g}
+	defer r.resetMapRenderResourceResidency()
+	// FailNow must run on the test goroutine: Draw would never release it.
+	var missing string
+	runOnDrawFrame(func(_ *ebiten.Image) {
+		dst, source := ebiten.NewImage(w, h), ebiten.NewImage(128, 128)
+		defer dst.Deallocate()
+		defer source.Deallocate()
+		cpu := image.NewRGBA(source.Bounds())
+		for k := range cpu.Pix {
+			cpu.Pix[k] = 255
+		}
+		source.WritePixels(cpu.Pix)
+		for _, prefix := range []string{tileStandeePrefix, crossStandeePrefix, mobStandeePrefix} {
+			key := makeStandeeCoreKey(r.prefixedStandeeKeyName(prefix, "sample"), source, true)
+			r.standeeCoreSilhouetteFromCPU(key, source, cpu)
+			sheet := r.standeeSheets[key]
+			if sheet == nil {
+				missing = "missing sheet"
+				return
+			}
+			for _, packed := range []bool{true, false} {
+				if !packed {
+					delete(r.standeeSheets, key)
+				}
+				for _, step := range []float64{.15, .5, .85} {
+					slab, ok := r.prepareStandeeSlab(source, key, 400, 0, math.Pi/2, 400, 32, 144.5+step, 1, 1, 1, false, false, 0, nil, -1)
+					if !ok {
+						missing = "missing slab"
+						return
+					}
+					slab.joinEnds = prefix == crossStandeePrefix
+					slab.thin(1)
+					slab.centerDepth = 400 - g.standeeHalfThickness()
+					dst.Clear()
+					r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
+					_, _, _, a := dst.At(w/2, 144).RGBA()
+					want := step
+					if prefix == mobStandeePrefix {
+						want = 1
+					}
+					if math.Abs(float64(a)/65535-want) > .025 {
+						t.Errorf("%s packed=%t step=%.2f alpha=%.3f want %.3f", prefix, packed, step, float64(a)/65535, want)
+					}
+				}
+				r.standeeSheets[key] = sheet
+			}
+		}
+	})
+	if missing != "" {
+		t.Fatal(missing)
+	}
+}
+
+// The halves of a cross face split the columns between them: no gap, no
+// overlap, one owner at the joint whatever widths the halves project to.
+func TestStandeeCrossJointOwnership(t *testing.T) {
+	cfg := loadTestConfig(t)
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = 320, 240
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.camera.X, g.camera.Y, g.camera.Angle = 0, 0, 0
+	g.camera.FOV = squareProjectionFOV(320, 240)
+	g.renderHelper = NewRenderingHelper(g)
+	r := &Renderer{game: g}
+	// Midpoints at depth 240, where one lateral world unit is one screen
+	// pixel, put the joint in column 160. The narrow face's halves project
+	// to about 1.5 and 2.9 pixels.
+	for _, f := range []struct {
+		name          string
+		p0x, dx, side float64
+	}{{"wide", 250, -20, 10}, {"narrow", 315, -150, 2}} {
+		for _, direction := range []float64{-1, 1} {
+			owner := map[float64]float64{}
+			for _, shift := range []float64{.1, .49, .5, .51, .9} {
+				face := standeeSurface{p0x: f.p0x, p0y: shift - direction*f.side, dx: f.dx, dy: direction * 2 * f.side}
+				nearLo, nearHi, nearOK := r.standeeRaisedColumns(standeeSlab{half: 1}, face, 0, 319)
+				farLo, farHi, farOK := r.standeeRaisedColumns(standeeSlab{half: -1}, face, 0, 319)
+				if !nearOK || !farOK || max(nearLo, farLo) != min(nearHi, farHi)+1 {
+					t.Errorf("%s direction %g shift %g: halves %d..%d and %d..%d, want adjacent", f.name, direction, shift, nearLo, nearHi, farLo, farHi)
+				}
+				switch {
+				case nearLo <= 160 && 160 <= nearHi:
+					owner[shift] = 1
+				case farLo <= 160 && 160 <= farHi:
+					owner[shift] = -1
+				}
+				if lo, _, ok := r.standeeRaisedColumns(standeeSlab{half: 1}, face, 161, 319); ok && lo < 161 {
+					t.Errorf("%s direction %g shift %g: joint escaped the column clip", f.name, direction, shift)
+				}
+			}
+			// The owner follows the joint across the pixel centre; a centre
+			// on the joint goes to half 1, as showsU does.
+			if owner[.5] != 1 || owner[.49] == owner[.51] || owner[.1] != owner[.49] || owner[.9] != owner[.51] {
+				t.Errorf("%s direction %g: column 160 owners by shift %v", f.name, direction, owner)
+			}
+		}
+	}
+	// The emitted geometry agrees: drawn clipped to the tie column, only half 1
+	// queues it (the cross batch, before any GPU submission). A ray on the
+	// joint can round below u = .5, so a second half check would drop it.
+	pixels := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for i := range pixels.Pix {
+		pixels.Pix[i] = 0xff
+	}
+	sprite, dst := ebiten.NewImage(32, 32), ebiten.NewImage(320, 240)
+	key := makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, "tie"), sprite, true)
+	r.standeeCoreSilhouetteFromCPU(key, sprite, pixels)
+	defer r.resetMapRenderResourceResidency()
+	face := standeeSurface{p0x: 315, p0y: 2.5, dx: -150, dy: -4, img: sprite, mipKey: standeeMipKey{frame: key, layer: standeeMipSticker}, shade: 1}
+	queued := func(half int8) int {
+		slab := standeeSlab{surfaces: []standeeSurface{face}, half: half, maxX: 319, joinEnds: true,
+			nearExtent: standeeExtent{4, 4}, farExtent: standeeExtent{4, 4}, centerSize: 4, centerDepth: 240, bottomY: 122, rr: 1, gg: 1, bb: 1}
+		r.crossBatch.reset()
+		r.crossBatch.target = dst
+		r.drawStandeeSlabColumns(dst, slab, 160, 160)
+		defer r.crossBatch.reset()
+		return len(r.crossBatch.vertices)
+	}
+	if near, far := queued(1), queued(-1); near == 0 || far != 0 {
+		t.Errorf("tie column queued %d vertices from half 1 and %d from half -1, want only half 1", near, far)
 	}
 }

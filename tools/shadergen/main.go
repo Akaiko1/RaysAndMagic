@@ -77,8 +77,14 @@ func generate() error {
 	defer os.RemoveAll(dir)
 	// The manifest uses exactly the expanded sources embedded at runtime.
 	// Package discovery below still collects Ebitengine's built-in shaders.
-	names := shadersource.Names()
-	for _, name := range names {
+	var names []string
+	for _, name := range shadersource.Names() {
+		// The archive is portable and its probe draws every entry on every
+		// backend. The looped floor must never be submitted to FXC.
+		if name == shadersource.LoopedFloor {
+			continue
+		}
+		names = append(names, name)
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(shadersource.Source(name)), 0600); err != nil {
 			return err
 		}

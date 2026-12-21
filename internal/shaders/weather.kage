@@ -29,10 +29,15 @@ func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 	if f < .002 {
 		return vec4(0)
 	}
-	w := (Cam.xy+axis(p)*z)*.167 - vec2(Opt.y*.14, .0)
-	w += vec2(0, up*3.5)
-	b := .65*noise(w) + .35*noise(w*2.7+vec2(0, Opt.y*.16))
 	h := exp(-max(0., up-.05) * 4.)
+	// The backdrop mixes entirely to the horizon colour at h=1.
+	// Both sorted mist planes still need the noise for their opacity.
+	b := 0.
+	if Anchors.w != 0. || h < 1. {
+		w := (Cam.xy+axis(p)*z)*.167 - vec2(Opt.y*.14, .0)
+		w += vec2(0, up*3.5)
+		b = .65*noise(w) + .35*noise(w*2.7+vec2(0, Opt.y*.16))
+	}
 	if Anchors.w == 0. {
 		a := .82 + .12*h
 		if weather == WeatherCodeRain {

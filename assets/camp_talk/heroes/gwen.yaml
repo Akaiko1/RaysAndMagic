@@ -1,0 +1,176 @@
+scenes:
+  - id: gwen_title
+    kind: solo
+    cast: [gwen]
+    lines:
+      - {by: gwen, text: "Three stakes at the Grand Arena: an easy bout, a proper duel, an impossible match. I won the first two before I was sixteen."}
+      - {by: gwen, text: "The impossible match is the title. I mean to have it."}
+
+  - id: gwen_harder
+    kind: event
+    cast: [gwen]
+    after: [gwen_title]
+    if: {quest_done: [pit_standing]}
+    lines:
+      - {by: gwen, text: "Three duels won for Nadira. Nothing in that Arena is new to me any more."}
+      - {by: gwen, text: "I want a harder fight. Somebody point me at one."}
+
+  - id: gwen_list_burned
+    kind: event
+    cast: [gwen]
+    if: {killed: [ancient_god_of_death, alien_enforcer, dragon_brood_mother]}
+    lines:
+      - {by: gwen, text: "I kept a list: every big one we killed, rated against the Arena's champions. This one beat every name on it."}
+      - {by: gwen, text: "The list is no use now. Into the fire with it."}
+
+  - id: gwen_warlord
+    kind: event
+    cast: [gwen]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: gwen, text: "That warlord fought like a man who had never lost. Those are the easy ones. Two rounds. He did not finish the second."}
+
+  - id: gwen_samurai
+    kind: event
+    cast: [gwen]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: gwen, text: "The Samurai Warlord had better footwork than the Weapon Master, and he had been dead for years. I would pay to see that again."}
+
+  - id: gwen_dragon
+    kind: event
+    cast: [gwen]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: gwen, text: "An Elder Dragon. No ring, no rules, no bell. Best fight of my life, and nobody paid at the gate."}
+
+  - id: gwen_same_four
+    kind: event
+    cast: [gwen]
+    if: {killed: [weapon_master, hobbit_archer, dark_elf_sorceress, wild_druid]}
+    lines:
+      - {by: gwen, text: "The Arena still sends the same four champions. The Weapon Master drops his guard after the second swing. He always did."}
+
+  - id: gwen_arena_sand
+    kind: event
+    cast: [gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: gwen, text: "That sand. I grew up on it. The duel master still owes me a rematch from when I was fourteen."}
+
+  - id: gwen_purse_whetstone
+    kind: solo
+    cast: [gwen]
+    lines:
+      - {by: gwen, text: "My first purse was nine silver. I was twelve. I spent it on bread and a whetstone, and I still have the whetstone."}
+
+  - id: gwen_notches
+    kind: solo
+    cast: [gwen]
+    lines:
+      - {by: gwen, text: "One notch on my belt for every fight. I ran out of belt last month. I have started on the scabbard."}
+
+  - id: gwen_stitches
+    kind: solo
+    cast: [gwen]
+    if: {hurt: true}
+    lines:
+      - {by: gwen, text: "Stitch it, then. I have fought on worse, and nobody in the stands ever knew."}
+
+  - id: gwen_night_before
+    kind: solo
+    cast: [gwen]
+    if: {night: true}
+    lines:
+      - {by: gwen, text: "At the Arena I never slept the night before a fight. Out here every night is the night before a fight. I sleep anyway."}
+
+  - id: gwen_count_seven
+    kind: event
+    cast: [gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: gwen, text: "I went down and got straight back up. At the Arena the crowd paid double for that. Mark it a win."}
+
+  - id: gwen_odds
+    kind: event
+    cast: [gwen]
+    if: {level_up: [gwen]}
+    lines:
+      - {by: gwen, text: "I am quicker than I was. At the Arena the bookmakers would cut my odds in half and still lose money."}
+
+  - id: gwen_oruun_well_done
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: gwen, text: "'Well done. Keep going.' My first trainer said that. Then he took half my purse."}
+
+  - id: gwen_oruun_stronger
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [kill_pool_stronger]}
+    lines:
+      - {by: gwen, text: "He calls that one strong. Three rounds, no more. He has not watched many fights."}
+
+  - id: gwen_oruun_saw
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: gwen, text: "He saw it from the sea. Worst seat there is, and he did not even pay for it."}
+
+  - id: gwen_oruun_pleased
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [kill_pool_pleased]}
+    lines:
+      - {by: gwen, text: "The Tower is pleased, he is pleased. Nobody pays. At the Arena the pleased ones paid."}
+
+  - id: gwen_oruun_crown
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: gwen, text: "He backed the orc and the orc lost. At the Arena that is a bad bet, and you pay at the window."}
+
+  - id: gwen_oruun_brood
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: gwen, text: "Good. Five rounds and a great deal of smoke for that one. I would not want a second."}
+
+  - id: gwen_oruun_one_less
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: gwen, text: "Then we are the last thing between his ship and the Tower. Good. The last bout on the card is the one people remember."}
+
+  - id: gwen_oruun_told_it
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: gwen, text: "He told the night to leave us alone. Pity. I wanted something to come and try."}
+
+  - id: gwen_oruun_night_fire
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: gwen, text: "He likes to look at our fire. I like to be looked at. We get on."}
+
+  - id: gwen_oruun_wounds
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: gwen, text: "He goes on about our wounds. Tonight they outnumber my rounds. Do not tell him I said so."}
+
+  - id: gwen_oruun_enforcer
+    kind: oruun
+    cast: [gwen]
+    if: {oruun_topic: [enforcer]}
+    lines:
+      - {by: gwen, text: "Send whatever you like. I fight what comes through the gate, then I ask for the next one."}

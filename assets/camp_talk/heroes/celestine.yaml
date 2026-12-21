@@ -1,0 +1,190 @@
+scenes:
+  - id: celestine_counting
+    kind: solo
+    cast: [celestine]
+    lines:
+      - {by: celestine, text: "One, two, three, four. All here. I count you every night. Humor me."}
+
+  - id: celestine_oruun_wounds
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: celestine, text: "He watches our wounds. So do I. I am the one who closes them."}
+
+  - id: celestine_nine_priests
+    kind: solo
+    cast: [celestine]
+    lines:
+      - {by: celestine, text: "Nine priests went up to the Tower from my church. I swept it every day for a year. Then I came looking."}
+
+  - id: celestine_priests_unanswered
+    kind: event
+    cast: [celestine]
+    after: [celestine_nine_priests, tower]
+    lines:
+      - {by: celestine, text: "I asked the magister at the gate about nine priests in grey from the forest church."}
+      - {by: celestine, text: "He read Corwin's letter twice. He did not answer me once."}
+
+  - id: celestine_church_grey
+    kind: event
+    cast: [celestine]
+    if: {quest_done: [archmage_trial]}
+    after: [celestine_priests_unanswered]
+    lines:
+      - {by: celestine, text: "The dead in the Nexus wore church grey. I knew the hems. I mended them myself, the winter before they went up."}
+      - {by: celestine, text: "There were nine. I said the rite for each one by name."}
+
+  - id: celestine_short_grace
+    kind: solo
+    cast: [celestine]
+    lines:
+      - {by: celestine, text: "The priests said grace for as long as the soup stayed hot. I say it shorter. Nobody has complained yet."}
+
+  - id: celestine_laundry
+    kind: solo
+    cast: [celestine]
+    lines:
+      - {by: celestine, text: "I was the youngest novice by eight years. I rang the bell, lit the candles and did the laundry."}
+      - {by: celestine, text: "I was very holy about the laundry."}
+
+  - id: celestine_one_candle
+    kind: solo
+    cast: [celestine]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "At the church one candle burned all night, every night. Out here the fire does it. Somebody feed it at second watch."}
+
+  - id: celestine_crypt
+    kind: solo
+    cast: [celestine]
+    if: {scene: [camp_dungeon]}
+    lines:
+      - {by: celestine, text: "Stone overhead and no sky. It smells like the crypt under our nave. I slept down there in summer, where it was cool."}
+
+  - id: celestine_edges
+    kind: solo
+    cast: [celestine]
+    if: {hurt: true}
+    lines:
+      - {by: celestine, text: "It closes from the edges in, like a seam. If one ever starts in the middle, I will worry. None has yet."}
+
+  - id: celestine_sand
+    kind: solo
+    cast: [celestine]
+    if: {scene: [camp_desert]}
+    lines:
+      - {by: celestine, text: "Sand in the bread, sand in the cuts. Out here I wash every wound twice and bless the water once."}
+
+  - id: celestine_pews
+    kind: event
+    cast: [celestine]
+    if: {region: [church]}
+    lines:
+      - {by: celestine, text: "These are my pews. Somebody has stacked bones on them."}
+      - {by: celestine, text: "When we are done down here, I want one hour and a broom."}
+
+  - id: celestine_own_fall
+    kind: event
+    cast: [celestine]
+    if: {fell: [celestine]}
+    lines:
+      - {by: celestine, text: "I went down, and somebody had to pray over me for once. I did not like it. Thank you all the same."}
+
+  - id: celestine_quicker
+    kind: event
+    cast: [celestine]
+    if: {level_up: [celestine]}
+    lines:
+      - {by: celestine, text: "The Light came quicker today. I asked for one cut to close and two did."}
+
+  - id: celestine_one_hymn
+    kind: event
+    cast: [celestine]
+    after: [raising]
+    lines:
+      - {by: celestine, text: "The magisters sang when they raised the Archmage. Our church had one hymn. I sang it alone for a year after the priests left."}
+
+  - id: celestine_oruun_can_wait
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: celestine, text: "He can wait. I cannot. Everyone sit down and show me where it hurts."}
+
+  - id: celestine_oruun_no_use
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: celestine, text: "He wants us alive for his reasons. I want you alive for mine, and mine come first. Arms out."}
+
+  - id: celestine_oruun_told_it
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: celestine, text: "He says he told it not to come. I told the Light the same thing. I know which of us I trust."}
+
+  - id: celestine_oruun_emptied
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: celestine, text: "Ask the Tower what burned, he says. I have my own question for the Tower, about nine priests. His can wait."}
+
+  - id: celestine_oruun_never_said
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: celestine, text: "The Tower called nine priests up from my church and never said why. I do not expect it to tell me either. I am going."}
+
+  - id: celestine_oruun_comes_when_asked
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: celestine, text: "I hold the Light too, and I could not tell you what it is. It comes when I ask. That is enough for a novice."}
+
+  - id: celestine_oruun_eyes_open
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_sleeps_lighter]}
+    lines:
+      - {by: celestine, text: "He is right. When I count you at night, the Archmage is the only one with open eyes."}
+
+  - id: celestine_oruun_plate
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: celestine, text: "Broken, he says, as if it were a plate. That was a man once. Somebody should pray for him, so I will."}
+
+  - id: celestine_oruun_vows
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: celestine, text: "Rot I can wash out. Show me your cuts before you sleep, all of you."}
+
+  - id: celestine_oruun_sylwen
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: celestine, text: "Sylwen prays at those seals every morning. I would take her prayers over his secrets."}
+
+  - id: celestine_oruun_no_praise
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: celestine, text: "The old priests praised me once, for the laundry. I still remember every word. His I will forget by morning."}
+
+  - id: celestine_oruun_grace_watched
+    kind: oruun
+    cast: [celestine]
+    if: {oruun_topic: [fire]}
+    lines:
+      - {by: celestine, text: "He watches our fire. Then he can watch us say grace over it."}

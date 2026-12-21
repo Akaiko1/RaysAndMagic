@@ -1,0 +1,139 @@
+scenes:
+  - id: yael_cropped
+    kind: solo
+    cast: [yael]
+    lines:
+      - {by: yael, text: "I drew every foot in that guide. The printer cut them off to fit a little advertisement for his brother's stable."}
+
+  - id: yael_stream
+    kind: solo
+    cast: [yael]
+    after: [yael_cropped]
+    lines:
+      - {by: yael, text: "I slipped on a wet stone. My first journal went into the stream, and a boy downstream caught a blue trout."}
+
+  - id: yael_leaf
+    kind: solo
+    cast: [yael]
+    after: [yael_stream]
+    lines:
+      - {by: yael, text: "My second book survives a cookfire. I wrote the recipe on the flyleaf. The flyleaf is gone."}
+
+  - id: yael_boat
+    kind: event
+    cast: [yael]
+    after: [yael_leaf]
+    if: {region: [city]}
+    lines:
+      - {by: yael, text: "The printer's boy still has my flyleaf. He folded it into a boat. It has sailed the length of the gutter every spring for six years."}
+
+  - id: yael_teeth
+    kind: solo
+    cast: [yael]
+    lines:
+      - {by: yael, text: "I drew the teeth from memory. The creature was quite firm about keeping the originals."}
+
+  - id: yael_lamp
+    kind: solo
+    cast: [yael]
+    if: {night: true}
+    lines:
+      - {by: yael, text: "Hold the lamp over my left shoulder, please. The shadow of my hand has given this poor beast another ear."}
+
+  - id: yael_fall
+    kind: event
+    cast: [yael]
+    if: {fell: [yael]}
+    lines:
+      - {by: yael, text: "There was a long stretch when I could hear you quite plainly. Thank you for calling me by my name."}
+
+  - id: yael_level
+    kind: event
+    cast: [yael]
+    if: {level_up: [yael]}
+    lines:
+      - {by: yael, text: "I can draw a moving paw in three strokes. Tomorrow I will take my eyes off the paw and see what the other three are doing."}
+
+  - id: yael_pixie
+    kind: event
+    cast: [yael]
+    if: {killed: [pixie]}
+    lines:
+      - {by: yael, text: "My first sketch of a pixie has a neat brown hole in it. I had my nose a good deal closer than that."}
+
+  - id: yael_gate
+    kind: event
+    cast: [yael]
+    after: [tower]
+    lines:
+      - {by: yael, text: "I drew the Tower gate from memory. I got the window right and left out half the steps."}
+
+  - id: yael_sleep
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: yael, text: "I have left a whole line for the name of the thing he told. It makes a conspicuous blank."}
+
+  - id: yael_fire
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: yael, text: "I have shaded the coals with a pot. If he likes the fire so much he can tell us when the water boils."}
+
+  - id: yael_ash
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: yael, text: "I used to draw grey footprints beside the word. I never once drew the fire."}
+
+  - id: yael_hands
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: yael, text: "I drew those hands. The shadows of the fingers all fall outward."}
+
+  - id: yael_hurt
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: yael, text: "I will take him up on that. I would like to see both ends of this bandage before we tie it."}
+
+  - id: yael_breeders
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: yael, text: "Breeders. Plural. I need a larger family tree."}
+
+  - id: yael_hours
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: yael, text: "The builders left and the doors still open on time. Somewhere there is a patient doorkeeper."}
+
+  - id: yael_ship
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: yael, text: "For once he has given me the two ends of a straight line. His ship and the Tower."}
+
+  - id: yael_light
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [camp_in_you]}
+    lines:
+      - {by: yael, text: "He can tell from the sea who carries the Light. My best glass will not show me the far end of the pier."}
+
+  - id: yael_bell
+    kind: oruun
+    cast: [yael]
+    if: {oruun_line: [kill_old_tally]}
+    lines:
+      - {by: yael, text: "I drew a bell with a clapper. I shall have to draw it again, open, with our coins inside."}

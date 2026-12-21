@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"runtime"
 	"sync"
 	"sync/atomic"
 
@@ -382,18 +383,29 @@ func propOutsideView(x, z, reach, halfFovTan float64) bool {
 // clock and scene ordering are resolved again on every draw. Slot identities
 // are by projection inputs, so an object entering the view can only cause a miss.
 type propProjectionKey struct {
-	pose                 propPose
-	view                 modelProjection
-	panini               paniniProjection
-	origin, axisX, axisY [2]float64
-	x, y, ts, brightness float64
+	modelPlacement
+	pose       propPose
+	panini     paniniProjection
+	brightness float64
 }
 
 type projectedProp struct {
-	key   propProjectionKey
-	faces []worldMeshFace
-	front float64
-	ready bool
+	key     propProjectionKey
+	faces   []worldMeshFace
+	bounds  hoverHaloFlat
+	nearest float64
+	ready   bool
+}
+
+// At most three lanes on the render pool. Only independent projections run
+// there. Publication and all GPU calls stay in painter order.
+const maxPropLanes = 3
+
+type propProjectionJob struct {
+	npc     *character.NPC
+	key     propProjectionKey
+	canCull bool
+	visible bool
 }
 
 func (r *Renderer) collectPropModels() {
@@ -404,7 +416,8 @@ func (r *Renderer) collectPropModels() {
 	ts := g.config.GetTileSize()
 	m := &r.worldMesh
 	panini := g.widePaniniProjection()
-	used := 0
+	jobs := m.propJobs[:0]
+	changed := 0
 	for _, npc := range g.world.NPCs {
 		if !g.usesPropModel(npc) || g.npcAbsent(npc) {
 			continue
@@ -428,50 +441,132 @@ func (r *Renderer) collectPropModels() {
 			continue
 		}
 		brightness := r.calculateBrightnessWithTorchLight(npc.X, npc.Y, dist)
-		firstFace := len(m.faces)
+
 		b := r.placedModel(npc.X, npc.Y, ox, oz, ts)
-		if used == len(m.projectedProps) {
-			m.projectedProps = append(m.projectedProps, projectedProp{})
+		if len(jobs) == len(m.projectedProps) {
+			// A slot past the count kept its face storage (see below).
+			if len(jobs) < cap(m.projectedProps) {
+				m.projectedProps = m.projectedProps[:len(jobs)+1]
+			} else {
+				m.projectedProps = append(m.projectedProps, projectedProp{})
+			}
 		}
-		slot := &m.projectedProps[used]
-		used++
-		key := propProjectionKey{
-			pose: pose, view: b.projection(), panini: panini,
-			origin: b.origin, axisX: b.axisX, axisY: b.axisY,
-			x: b.x, y: b.y, ts: b.ts, brightness: brightness,
+
+		key := propProjectionKey{modelPlacement: b.modelPlacement, pose: pose, panini: panini, brightness: brightness}
+		if m.projectedProps[len(jobs)].key != key {
+			changed++
 		}
-		slot.appendTo(m, key)
+		jobs = append(jobs, propProjectionJob{npc: npc, key: key, canCull: npc.ActiveWard() == nil})
+	}
+	// Props leaving view free their slots but not the face storage, which
+	// the next prop to come into view projects into.
+	for i := len(jobs); i < len(m.projectedProps); i++ {
+		slot := &m.projectedProps[i]
+		*slot = projectedProp{faces: slot.faces[:0]}
+	}
+	m.projectedProps = m.projectedProps[:len(jobs)]
+	m.propJobs = jobs
+	lanes := max(1, min(changed, maxPropLanes, runtime.GOMAXPROCS(0)))
+	m.projectProps(g, lanes)
+	for i, job := range jobs {
+		npc, slot := job.npc, &m.projectedProps[i]
+		// Keep the original front for same-tile actors even when walls
+		// hide every fragment. Wards extend beyond their owner.
+		if npcIsSceneryProp(npc) && !math.IsInf(slot.bounds.depth, 1) {
+			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: slot.bounds.depth})
+		}
+		if !job.visible {
+			continue
+		}
+		firstFace := len(m.faces)
+		m.faces = append(m.faces, slot.faces...)
 		// The face range feeds the hover rim, which outlines what the pointer
 		// picks (the body and its flame), and a ward's motes.
 		if last := len(m.faces); last > firstFace {
 			m.props = append(m.props, propFaceRange{npc: npc, first: firstFace, last: last})
-			if npcIsSceneryProp(npc) {
-				r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: npc, depth: slot.front})
-			}
 		}
 	}
-	clear(m.projectedProps[used:])
-	m.projectedProps = m.projectedProps[:used]
+	// Do not retain NPCs after a map change.
+	clear(jobs)
+	m.propJobs = jobs[:0]
 }
 
-func (slot *projectedProp) appendTo(m *worldMeshRenderer, key propProjectionKey) {
-	same := slot.key == key
-	if same && slot.ready {
-		m.faces = append(m.faces, slot.faces...)
+// propBehindWalls proves that the whole model fails the wall test in
+// world_material.kage. Use the nearest possible vertex, never a centroid
+// or a painter depth. Leave a border for raster and inverse projection
+// rounding, and keep any model reaching above even one wall column.
+func (g *MMGame) propBehindWalls(bounds hoverHaloFlat, nearest float64, panini paniniProjection) bool {
+	w := g.worldWidth()
+	if nearest <= worldModelNear || bounds.top < 1 || w <= 0 || len(g.depthBuffer) < w || len(g.wallTopBuffer) < w {
+		return false
+	}
+	left, right, top := bounds.left, bounds.right, bounds.top
+	if panini.distance != 0 {
+		// Only use the strip error bound inside the view and below
+		// the rasterizer's FOV limit (paniniKnotError).
+		if left < 0 || right > float64(w) || panini.focal <= 0 || panini.center > panini.focal*math.Tan(86*math.Pi/180) {
+			return false
+		}
+		x0, y0 := panini.presentedPoint(left, top)
+		x1, y1 := panini.presentedPoint(right, top)
+		// The highest displayed point is at an end or the centre. A
+		// one-pixel border covers knot error and raster rounding. Map
+		// back to all columns and the highest row the shader can read.
+		y := min(y0, y1, panini.presentedY(max(left, min(right, panini.center)), top)) - 1
+		left, right = panini.sourceColumns(max(0, x0-1), min(float64(w), x1+1))
+		top = min(y, panini.sourceEdgeY(left, right, y))
+	}
+	// The wall texture rounds to 16 bits. Include its full depth step
+	// and the fragment shader's comparison tolerance.
+	slack := 1 + worldWallDepthScale(g.camera.ViewDist)/65535
+	for x := max(0, int(math.Floor(left))-1); x <= min(w-1, int(math.Ceil(right))+1); x++ {
+		if g.depthBuffer[x] <= 0 || !g.wallHides(x, nearest, slack, top-1) {
+			return false
+		}
+	}
+	return true
+}
+
+// All jobs read the same camera and wall buffers. Each lane owns its
+// overlap grid and each job owns a separate, reusable face buffer.
+func (m *worldMeshRenderer) projectProps(g *MMGame, lanes int) {
+	m.laneGame, m.laneStride = g, max(1, lanes)
+	defer func() { m.laneGame = nil }()
+	if g.threading == nil || g.threading.ParallelRenderer == nil || lanes <= 1 {
+		m.laneStride = 1
+		m.RunLane(0)
 		return
 	}
-	first := len(m.faces)
-	m.builder.projectProp(key.pose, key.brightness)
-	// Same-tile actors need the nearest depth before overlap correction.
-	faces := m.faces[first:]
-	front, _ := propFaceBounds(faces)
-	slot.front = front.depth
-	m.keepOverlapOrder(first, len(m.faces), worldOverlapView{key.view.width, key.view.height, key.panini})
-	// Copy only after two equal placements, avoiding a copy every moving frame.
-	slot.key, slot.ready = key, same
-	if same {
-		slot.faces = append(slot.faces[:0], faces...)
+	g.threading.ParallelRenderer.RunLanes(lanes, m)
+}
+
+// RunLane projects every laneStride-th job from lane (rendering.LaneWork).
+func (m *worldMeshRenderer) RunLane(lane int) {
+	for i := lane; i < len(m.propJobs); i += m.laneStride {
+		job := &m.propJobs[i]
+		slot := &m.projectedProps[i]
+		job.visible = slot.project(m.laneGame, job.key, job.canCull, &m.overlap[lane])
 	}
+}
+
+func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull bool, scratch *worldOverlapScratch) bool {
+	if slot.key != key {
+		slot.key, slot.ready = key, false
+		slot.faces = slot.faces[:0]
+		b := worldModelBuilder{modelPlacement: key.modelPlacement, faces: &slot.faces, alpha: 1}
+		b.projectProp(key.pose, key.brightness)
+		slot.bounds, _, slot.nearest = propFaceBounds(slot.faces)
+		slot.bounds.faces = nil
+	}
+	// Walls and wards can change while the model and camera stand still.
+	if canCull && g.propBehindWalls(slot.bounds, slot.nearest, key.panini) {
+		return false
+	}
+	if !slot.ready {
+		scratch.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
+		slot.ready = true
+	}
+	return true
 }
 
 func (b *worldModelBuilder) projectProp(pose propPose, brightness float64) {
@@ -479,7 +574,7 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64) {
 		b.fireScale = pose.scale
 		b.fireSeed = auraHash(int(b.x), int(b.y), 17, 31)
 	}
-	pose.eachFaceBackToFront(b.projection().eye, func(f worldModelTriangle) {
+	pose.eachFaceBackToFront(b.view.eye, func(f worldModelTriangle) {
 		if worldVolume(f.material) {
 			// A tree holds its flame lit; it fades as the fire burns down.
 			f.alpha = pose.flameAlpha()

@@ -133,8 +133,8 @@ in code, not supported YAML attributes. Do not add guessed `blend_width` or
 similar keys and expect them to work.
 
 Band widths, noise strengths and the look of the surf are named constants at
-the top of [floor.kage](../internal/shaders/floor.kage) (`floorBand*`,
-`floorSurf*`, in tiles). How fast crests travel is `floorSurfPeriodSeconds` in
+the top of [floor_material.kageinc](../internal/shaders/floor_material.kageinc)
+(`floorBand*`, `floorSurf*`, in tiles), the material both floor programs share. How fast crests travel is `floorSurfPeriodSeconds` in
 [render_floor_transitions.go](../internal/game/render_floor_transitions.go):
 
 | Pair | Band |
@@ -178,7 +178,7 @@ The implementation is split between:
 - [Inheritance and load validation](../internal/world/world_manager.go), `LoadMapConfigs`.
 - [Resolved materials and shore maps](../internal/game/render_floor_transitions.go).
 - [Variant selection](../internal/game/renderer.go), `stableFloorTextureIndex`.
-- [GPU compatibility and blending](../internal/game/render_helper.go), `floorShaderSrc`.
+- [Blending](../internal/shaders/floor_material.kageinc), shared by `floor.kage` and `floor_loop.kage`; [program per backend](../internal/game/shader_sources.go), `floorProgramName`.
 
 ## Verify a content change
 

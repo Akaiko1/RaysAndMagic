@@ -1,0 +1,222 @@
+scenes:
+  - id: mirelle_stag
+    kind: solo
+    cast: [mirelle]
+    lines:
+      - {by: mirelle, text: "I followed a sick stag onto elf ground. It had a light in its eye that blinked at a slow count."}
+      - {by: mirelle, text: "The stag blinked when it liked. The light kept its own count."}
+
+  - id: mirelle_bones_warm
+    kind: event
+    cast: [mirelle]
+    if: {region: [dragon_cliffs]}
+    after: [mirelle_stag]
+    lines:
+      - {by: mirelle, text: "No bird lands on those bones. Not a crow, not a sparrow. I watched all afternoon."}
+      - {by: mirelle, text: "They are warm, too. Bones should not be warm."}
+
+  - id: mirelle_quiet_wood
+    kind: solo
+    cast: [mirelle]
+    if: {form: {mirelle: archmage}}
+    after: [mirelle_bones_warm]
+    lines:
+      - {by: mirelle, text: "The wood goes quiet when I walk into it now, finches and all. So I whistle as I go. Something in there should make a sound."}
+
+  - id: mirelle_raised
+    kind: event
+    cast: [mirelle]
+    if: {promoted: [mirelle], form: {mirelle: archmage}}
+    lines:
+      - {by: mirelle, text: "The hare by the fire ran when I sat down. Before the white chamber, hares ate from my hand."}
+
+  - id: mirelle_made_lich
+    kind: event
+    cast: [mirelle]
+    if: {promoted: [mirelle], form: {mirelle: lich}}
+    lines:
+      - {by: mirelle, text: "The animals run from me now. All of them, even the mice."}
+      - {by: mirelle, text: "I mind that more than the cold."}
+
+  - id: mirelle_crows_wait
+    kind: solo
+    cast: [mirelle]
+    if: {form: {mirelle: lich}}
+    lines:
+      - {by: mirelle, text: "Only the crows come near me now. They sit and wait. I know what crows wait for."}
+
+  - id: mirelle_stockade_jay
+    kind: solo
+    cast: [mirelle]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: mirelle, text: "Every morning in the elves' stockade a jay came to the bars. I gave her my crust."}
+      - {by: mirelle, text: "She was the only one in that place who spoke to me."}
+
+  - id: mirelle_robin
+    kind: event
+    cast: [mirelle]
+    if: {fell: [mirelle]}
+    lines:
+      - {by: mirelle, text: "When I came round, a robin was sitting on my boot. I told him I was still using the boot."}
+
+  - id: mirelle_owl_answers
+    kind: event
+    cast: [mirelle]
+    if: {level_up: [mirelle]}
+    lines:
+      - {by: mirelle, text: "The old owl answered when I called. He has ignored me since the highlands."}
+
+  - id: mirelle_pumas
+    kind: event
+    cast: [mirelle]
+    if: {region: [highlands]}
+    lines:
+      - {by: mirelle, text: "My woods. The pumas here know me. They do not like me, but they know me."}
+
+  - id: mirelle_crickets
+    kind: solo
+    cast: [mirelle]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "The crickets stopped on the left side of camp. Only the left. I would sleep on the right tonight."}
+
+  - id: mirelle_fox_bandage
+    kind: solo
+    cast: [mirelle]
+    if: {hurt: true}
+    lines:
+      - {by: mirelle, text: "A hurt fox lies down and licks the leg. We have bandages and salve. We are a little ahead of the fox."}
+
+  - id: mirelle_no_deer
+    kind: solo
+    cast: [mirelle]
+    lines:
+      - {by: mirelle, text: "I do not eat deer. I will eat rabbit, if it is already cooked and nobody introduced us."}
+
+  - id: mirelle_lemurs
+    kind: event
+    cast: [mirelle]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: mirelle, text: "The lemurs keep watch in turns. One sits up on the branch, the rest eat. They argue about it less than we do."}
+
+  - id: mirelle_desert_rabbits
+    kind: event
+    cast: [mirelle]
+    if: {region: [desert]}
+    lines:
+      - {by: mirelle, text: "The desert rabbits sleep all day under the rocks and still look tired. I like them very much."}
+
+  - id: mirelle_dragon_eye
+    kind: event
+    cast: [mirelle]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: mirelle, text: "I looked into its eye after it fell. The light in it kept blinking, slow and even."}
+      - {by: mirelle, text: "The same count as the stag I followed onto elf ground."}
+
+  - id: mirelle_cold_eggs
+    kind: event
+    cast: [mirelle]
+    if: {killed: [dragon_brood_mother]}
+    lines:
+      - {by: mirelle, text: "I touched her eggs after. Every one of them was cold. She stood over cold eggs to the end."}
+
+  - id: mirelle_ape
+    kind: event
+    cast: [mirelle]
+    if: {killed: [gorilla_titan]}
+    lines:
+      - {by: mirelle, text: "I am sorry about the ape. It was only guarding its trees. It was also pulling my arm off."}
+
+  - id: mirelle_oruun_told_it
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: mirelle, text: "He told it not to come. I know most things that walk at night. None of them take orders."}
+
+  - id: mirelle_oruun_moths
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: mirelle, text: "Moths come to a fire too. They do not make speeches about it."}
+
+  - id: mirelle_oruun_lame
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: mirelle, text: "A wolf walks beside a herd and counts the lame ones. I have watched it. Keep your bandages tight."}
+
+  - id: mirelle_oruun_buzzard
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_hurt_wait, camp_hurt_use]}
+    lines:
+      - {by: mirelle, text: "He watches the hurt ones and waits. So does a buzzard."}
+
+  - id: mirelle_oruun_built
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_dragons_built, kill_elder_dragon]}
+    lines:
+      - {by: mirelle, text: "He says the tower built them. Nobody builds a dragon. I would like to meet whoever he thinks did."}
+
+  - id: mirelle_oruun_breeders
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: mirelle, text: "Breeders, he calls her. As if she were a sow in a pen. I saw her put herself between us and the eggs."}
+
+  - id: mirelle_oruun_jays
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_in_you], form: {mirelle: archmage}}
+    lines:
+      - {by: mirelle, text: "He can see it from the sea. The jays see it from the next tree. They stopped landing on my pack."}
+
+  - id: mirelle_oruun_lighter
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_sleeps_lighter], form: {mirelle: archmage}}
+    lines:
+      - {by: mirelle, text: "He is right. I wake at every sound. There are fewer sounds near me every night."}
+
+  - id: mirelle_oruun_rot
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_topic: [rot], form: {mirelle: lich}}
+    lines:
+      - {by: mirelle, text: "He talks about rot and broken things. The deer will not cross my path any more. I do not need him to explain it."}
+
+  - id: mirelle_oruun_legs
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: mirelle, text: "Coming up himself. So he has legs. I did wonder."}
+
+  - id: mirelle_oruun_ash
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [camp_ash], was_captive: [mirelle]}
+    lines:
+      - {by: mirelle, text: "Ash-walker. The elf jailers called me that through the bars. Then they spat."}
+
+  - id: mirelle_oruun_honey
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: mirelle, text: "Well done, keep going. I say that to the bees while I take their honey."}
+
+  - id: mirelle_oruun_gulls
+    kind: oruun
+    cast: [mirelle]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: mirelle, text: "From the sea. The gulls saw it too. I do not mind the gulls."}

@@ -151,6 +151,19 @@ type preparedSpriteTarget struct {
 	row   int
 }
 
+// A large source arriving during play can force a shared atlas to grow and
+// copy hundreds of MiB in one frame, even when only a few rows are written.
+// Keep small sprites batchable and give each large source its own backing.
+func newPreparedSpriteTarget(cpu *image.RGBA) preparedSpriteTarget {
+	size := cpu.Bounds().Size()
+	const separatePixels = 512 * 512
+	opts := &ebiten.NewImageOptions{Unmanaged: int64(size.X)*int64(size.Y) >= separatePixels}
+	return preparedSpriteTarget{
+		image: ebiten.NewImageWithOptions(image.Rectangle{Max: size}, opts),
+		cpu:   cpu,
+	}
+}
+
 // PreparedSpriteCommit incrementally copies CPU pixels into Ebitengine images.
 // It lets callers cap WritePixels work per Update while the synchronous sprite
 // APIs can still drain the same state in one call outside gameplay streaming.
@@ -683,9 +696,7 @@ func (sm *SpriteManager) BeginPreparedResourceCommit(prepared PreparedSpriteReso
 			commit.done = true
 			return commit
 		}
-		commit.targets = []preparedSpriteTarget{{
-			image: ebiten.NewImage(cpu.Bounds().Dx(), cpu.Bounds().Dy()), cpu: cpu,
-		}}
+		commit.targets = []preparedSpriteTarget{newPreparedSpriteTarget(cpu)}
 		return commit
 	}
 
@@ -726,9 +737,7 @@ func (sm *SpriteManager) BeginPreparedResourceCommit(prepared PreparedSpriteReso
 			commit.done = true
 			return commit
 		}
-		commit.targets = append(commit.targets, preparedSpriteTarget{
-			image: ebiten.NewImage(frame.Bounds().Dx(), frame.Bounds().Dy()), cpu: frame,
-		})
+		commit.targets = append(commit.targets, newPreparedSpriteTarget(frame))
 	}
 	return commit
 }

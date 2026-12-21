@@ -1,0 +1,1398 @@
+scenes:
+  # --- gareth + anahit ---
+  - id: anahit_gareth_arrest
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: gareth, text: "I know you. You used to stand across the street from the watch house."}
+      - {by: anahit, text: "The watch came out every hour on the hour. It kept the rest of the street quiet."}
+
+  - id: anahit_gareth_nets
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: anahit, text: "Who mended that sleeve?"}
+      - {by: gareth, text: "My mother. She knots a tear the way she knots a net."}
+      - {by: anahit, text: "Find me a piece of twine. I want to learn that knot."}
+
+  - id: anahit_gareth_post
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: gareth, text: "You can give up the door now. My watch."}
+      - {by: anahit, text: "I kept the hinge quiet for you."}
+      - {by: gareth, text: "Good. Keep the latch noisy."}
+
+  - id: anahit_gareth_bread
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: anahit, text: "The baker on the quay used to leave the heel of a loaf on his sill."}
+      - {by: gareth, text: "For the watch."}
+      - {by: anahit, text: "Some days I was hungrier than you were."}
+      - {by: gareth, text: "I know. He started leaving two."}
+
+  - id: anahit_gareth_silver
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: gareth, text: "Someone filed the edge off this coin."}
+      - {by: anahit, text: "Someone tested it. The middle is good."}
+      - {by: gareth, text: "You can tell from here?"}
+      - {by: anahit, text: "It is the bit of tooth in it that bothers me."}
+
+  - id: anahit_gareth_fire
+    kind: pair
+    cast: [anahit, gareth]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "You never look into the fire."}
+      - {by: gareth, text: "Takes a while to get your eyes back."}
+      - {by: anahit, text: "So does looking down a bright street. I used to walk home by the alleys."}
+
+  - id: anahit_gareth_orders
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: anahit, text: "Give me an order, Gareth."}
+      - {by: gareth, text: "Stand easy."}
+      - {by: anahit, text: "I was hoping for one I knew."}
+
+  - id: anahit_gareth_coat
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: gareth, text: "Turn that cloak inside out. I will hold up the lamp."}
+      - {by: anahit, text: "You have found the hole."}
+      - {by: gareth, text: "I have found the exit. Turn it back."}
+
+  - id: anahit_gareth_street
+    kind: event
+    cast: [anahit, gareth]
+    if: {region: [city]}
+    lines:
+      - {by: anahit, text: "The jeweler's shop is on the next street."}
+      - {by: gareth, text: "Do you want to go past it?"}
+      - {by: anahit, text: "No. I want him to hear that I did not."}
+
+  - id: anahit_gareth_whistle
+    kind: pair
+    cast: [anahit, gareth]
+    lines:
+      - {by: anahit, text: "That whistle carries well."}
+      - {by: gareth, text: "Three short blasts brings the watch."}
+      - {by: anahit, text: "Try two. I can be there before the third."}
+
+  # --- lysander + anahit ---
+  - id: anahit_lysander_ink
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: anahit, text: "The green on your thumb comes off on every latch."}
+      - {by: lysander, text: "So does the soot on yours."}
+      - {by: anahit, text: "I leave that there to see who comes in behind me."}
+
+  - id: anahit_lysander_pages
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: anahit, text: "Those pages carry the Tower library stamp."}
+      - {by: lysander, text: "I borrowed them. I was fourteen."}
+      - {by: anahit, text: "Then you are some years late bringing them back."}
+      - {by: lysander, text: "I mean to return them myself. Through the front gate."}
+
+  - id: anahit_lysander_letter
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: anahit, text: "Do not use a seal on that letter. They will know it is worth opening."}
+      - {by: lysander, text: "It is a complaint. I would be insulted if they did not."}
+
+  - id: anahit_lysander_weight
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: lysander, text: "You carry lead in the hem of your cloak."}
+      - {by: anahit, text: "The wind used to lift it when I ran."}
+      - {by: lysander, text: "I shall try that with my sleeves."}
+
+  - id: anahit_lysander_knock
+    kind: pair
+    cast: [anahit, lysander]
+    after: [lysander_tower_gate]
+    lines:
+      - {by: anahit, text: "You waited three days at that gate. I would have worn out the knocker."}
+      - {by: lysander, text: "I would have bought a new one and carried on."}
+
+  - id: anahit_lysander_debt
+    kind: pair
+    cast: [anahit, lysander]
+    after: [anahit_fare]
+    lines:
+      - {by: anahit, text: "The last line of my contract: payment on presentation of the blade."}
+      - {by: lysander, text: "Then you had only to bring it back."}
+      - {by: anahit, text: "I put it in the apprentice's hand when she left."}
+
+  - id: anahit_lysander_night
+    kind: pair
+    cast: [anahit, lysander]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "I have finished reading. You may put the lamp out."}
+      - {by: anahit, text: "Leave it. Your shadow makes it look as though two of us are awake."}
+
+  - id: anahit_lysander_edge
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: anahit, text: "You have cut the pages of that book with a table knife."}
+      - {by: lysander, text: "The Tower had it fifty years. Somebody had to open it."}
+
+  - id: anahit_lysander_bottle
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: anahit, text: "That green bottle of yours is nearly empty."}
+      - {by: lysander, text: "Ink can be had anywhere. It is that shade of green I mind."}
+
+  - id: anahit_lysander_copy
+    kind: pair
+    cast: [anahit, lysander]
+    lines:
+      - {by: lysander, text: "You missed a word when you copied that bill."}
+      - {by: anahit, text: "Which word?"}
+      - {by: lysander, text: "Paid."}
+      - {by: anahit, text: "I left room for it."}
+
+  # --- celestine + anahit ---
+  - id: anahit_celestine_hem
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: celestine, text: "That stitch will pull when you lift your arm."}
+      - {by: anahit, text: "I made it sitting down."}
+      - {by: celestine, text: "Then stand up. I will do it again."}
+
+  - id: anahit_celestine_coins
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: anahit, text: "You left a coin beside the road."}
+      - {by: celestine, text: "There was a shrine under the weeds."}
+      - {by: anahit, text: "I will cut them back on the way home."}
+
+  - id: anahit_celestine_names
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: celestine, text: "I count heads before I sleep."}
+      - {by: anahit, text: "I count boots."}
+      - {by: celestine, text: "A pair of boots cannot tell you where its owner went."}
+      - {by: anahit, text: "It can tell me if she will be back."}
+
+  - id: anahit_celestine_door
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: anahit, text: "You never lock a church door from the inside."}
+      - {by: celestine, text: "Somebody might need us in the night."}
+
+  - id: anahit_celestine_grey
+    kind: pair
+    cast: [anahit, celestine]
+    after: [celestine_priests_unanswered]
+    until: [celestine_church_grey]
+    lines:
+      - {by: celestine, text: "The magister had no word for me about the nine."}
+      - {by: anahit, text: "Give me their names. I will ask where the servants eat."}
+
+  - id: anahit_celestine_hurt
+    kind: pair
+    cast: [anahit, celestine]
+    if: {hurt: true}
+    lines:
+      - {by: anahit, text: "Keep your clean hand free. I will tie it."}
+      - {by: celestine, text: "Have you done this often?"}
+      - {by: anahit, text: "Often enough to know I need your clean hand."}
+
+  - id: anahit_celestine_candle
+    kind: pair
+    cast: [anahit, celestine]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "Where did you get a candle that small?"}
+      - {by: anahit, text: "A jeweler uses it to look through a stone."}
+      - {by: celestine, text: "May I have it for a prayer?"}
+      - {by: anahit, text: "Keep the cup too."}
+
+  - id: anahit_celestine_hand
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: anahit, text: "You held my hand after the bleeding stopped."}
+      - {by: celestine, text: "You kept squeezing."}
+
+  - id: anahit_celestine_meal
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: celestine, text: "You have set aside the soft part of the loaf."}
+      - {by: anahit, text: "Your jaw was sore this morning."}
+      - {by: celestine, text: "I never said so."}
+      - {by: anahit, text: "You tried the crust twice."}
+
+  - id: anahit_celestine_bell
+    kind: pair
+    cast: [anahit, celestine]
+    lines:
+      - {by: anahit, text: "The bell at the church has a crack in its lip."}
+      - {by: celestine, text: "I can still pick it out from the road through the oaks."}
+      - {by: anahit, text: "That is how I knew it was yours."}
+
+  # --- silvelyn + anahit ---
+  - id: anahit_silvelyn_keep
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: anahit, text: "I saw you take that apple."}
+      - {by: silvelyn, text: "You are getting quicker. There were three."}
+
+  - id: anahit_silvelyn_arrow
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Leave the arrow where it is. I need the feathers."}
+      - {by: anahit, text: "The shaft is good too."}
+      - {by: silvelyn, text: "You are hard on a girl who was going to miss on purpose."}
+
+  - id: anahit_silvelyn_lodge
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: anahit, text: "I like a house that has a back stair."}
+      - {by: silvelyn, text: "At my father's house we had a tree. He cut the lower branches off."}
+      - {by: anahit, text: "A man with daughters learns."}
+
+  - id: anahit_silvelyn_hands
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: silvelyn, text: "You look at my hands whenever I tell a story."}
+      - {by: anahit, text: "You use them to show how big the deer was."}
+      - {by: silvelyn, text: "And?"}
+      - {by: anahit, text: "It grows."}
+
+  - id: anahit_silvelyn_eye
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: anahit, text: "You keep one arrow apart from the rest."}
+      - {by: silvelyn, text: "For a dragon's eye. Nobody has made that shot."}
+      - {by: anahit, text: "Then nobody has been paid for it either. Name your price before you shoot."}
+
+  - id: anahit_silvelyn_fine
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: silvelyn, text: "Eleven marks they fined me."}
+      - {by: anahit, text: "How much of the deer had you sold?"}
+      - {by: silvelyn, text: "Enough to make the walk home worthwhile."}
+
+  - id: anahit_silvelyn_owl
+    kind: pair
+    cast: [anahit, silvelyn]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "That owl has called twice without taking a breath."}
+      - {by: silvelyn, text: "It is me. You were about to sit in the nettles."}
+
+  - id: anahit_silvelyn_stew
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: anahit, text: "There is a piece of string in the stew."}
+      - {by: silvelyn, text: "I set that snare two weeks ago. I am glad we got something."}
+
+  - id: anahit_silvelyn_scar
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: anahit, text: "The scar along your thumb is in the same place as mine."}
+      - {by: silvelyn, text: "Bowstring."}
+      - {by: anahit, text: "A rather sharp bracelet."}
+
+  - id: anahit_silvelyn_bird
+    kind: pair
+    cast: [anahit, silvelyn]
+    lines:
+      - {by: silvelyn, text: "I can put an arrow through that knot in the branch."}
+      - {by: anahit, text: "I believe you. There is a nest in the fork."}
+      - {by: silvelyn, text: "Next branch, then."}
+
+  # --- auberon + anahit ---
+  - id: anahit_auberon_vow
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: auberon, text: "I gave my word to keep this road."}
+      - {by: anahit, text: "Then keep the bend. I will take the straight."}
+
+  - id: anahit_auberon_silence
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: anahit, text: "Your charter forbids speech at meals."}
+      - {by: auberon, text: "Article eight."}
+      - {by: anahit, text: "Put down the spoon. I need to ask you something."}
+
+  - id: anahit_auberon_water
+    kind: pair
+    cast: [anahit, auberon]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "Bread and water for you. I remembered."}
+      - {by: auberon, text: "You put the bread in the water."}
+      - {by: anahit, text: "It was hard bread."}
+
+  - id: anahit_auberon_watch
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: auberon, text: "You need not stand while I stand."}
+      - {by: anahit, text: "I like to hear how the road sounds from both ends of the fire."}
+
+  - id: anahit_auberon_gate
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: anahit, text: "A good gate ought to swing with one finger."}
+      - {by: auberon, text: "It should take six men to force it."}
+      - {by: anahit, text: "From the other side, yes."}
+
+  - id: anahit_auberon_prison
+    kind: pair
+    cast: [anahit, auberon]
+    if: {was_captive: [auberon]}
+    lines:
+      - {by: anahit, text: "I will not pull that blanket over your face again."}
+      - {by: auberon, text: "The cage had a cover. I am sorry I took your wrist so hard."}
+
+  - id: anahit_auberon_wages
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: auberon, text: "I never took a fee at the gate."}
+      - {by: anahit, text: "Then why the purse on the post?"}
+      - {by: auberon, text: "For travelers who could not pay for a bed."}
+
+  - id: anahit_auberon_article
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: anahit, text: "What did your charter say to do with a hired knife?"}
+      - {by: auberon, text: "I was to ask whose business brought you here."}
+      - {by: anahit, text: "My own."}
+      - {by: auberon, text: "Then pass."}
+
+  - id: anahit_auberon_tower
+    kind: pair
+    cast: [anahit, auberon]
+    after: [auberon_no_record]
+    lines:
+      - {by: anahit, text: "Two hundred years and no record."}
+      - {by: auberon, text: "I can recite every article."}
+      - {by: anahit, text: "Make a copy. Have the next magister sign for it."}
+
+  - id: anahit_auberon_sleep
+    kind: pair
+    cast: [anahit, auberon]
+    lines:
+      - {by: auberon, text: "Your watch ended some time ago."}
+      - {by: anahit, text: "I know. You were dreaming of something pleasant."}
+
+  # --- mirelle + anahit ---
+  - id: anahit_mirelle_stag
+    kind: pair
+    cast: [anahit, mirelle]
+    after: [mirelle_stag]
+    lines:
+      - {by: mirelle, text: "He limped on the grass as well as the stones."}
+      - {by: anahit, text: "Then he was not shamming."}
+      - {by: mirelle, text: "A stag never shams. A doe will, to draw you off her calf."}
+
+  - id: anahit_mirelle_quiet
+    kind: pair
+    cast: [anahit, mirelle]
+    lines:
+      - {by: anahit, text: "You have been listening to that patch of grass for an hour."}
+      - {by: mirelle, text: "It has gone quiet."}
+      - {by: anahit, text: "I will go round the other side."}
+
+  - id: anahit_mirelle_skin
+    kind: pair
+    cast: [anahit, mirelle]
+    lines:
+      - {by: mirelle, text: "That snake is shedding."}
+      - {by: anahit, text: "I will leave it my warm stone."}
+
+  - id: anahit_mirelle_meal
+    kind: pair
+    cast: [anahit, mirelle]
+    lines:
+      - {by: anahit, text: "I asked before I took the honey."}
+      - {by: mirelle, text: "I can see where they answered."}
+
+  - id: anahit_mirelle_path
+    kind: pair
+    cast: [anahit, mirelle]
+    lines:
+      - {by: mirelle, text: "We cross the stream farther up."}
+      - {by: anahit, text: "Deeper there."}
+      - {by: mirelle, text: "The otters are sleeping here."}
+
+  - id: anahit_mirelle_bird
+    kind: pair
+    cast: [anahit, mirelle]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "The bird in that bush can say my name."}
+      - {by: mirelle, text: "I have been practicing with her."}
+      - {by: anahit, text: "Teach her to whisper."}
+
+  - id: anahit_mirelle_cup
+    kind: pair
+    cast: [anahit, mirelle]
+    lines:
+      - {by: mirelle, text: "Will you leave some water in the cup?"}
+      - {by: anahit, text: "For the hedgehog?"}
+      - {by: mirelle, text: "He comes after you have gone to bed."}
+      - {by: anahit, text: "I have been staying up for him."}
+
+  - id: anahit_mirelle_elf
+    kind: pair
+    cast: [anahit, mirelle]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: anahit, text: "Did the jailers take your belt?"}
+      - {by: mirelle, text: "They gave it back."}
+      - {by: anahit, text: "That is a good piece of hide. I will get the creases out."}
+
+  - id: anahit_mirelle_cliff
+    kind: pair
+    cast: [anahit, mirelle]
+    after: [mirelle_bones_warm]
+    lines:
+      - {by: mirelle, text: "Even the crows go round those bones."}
+      - {by: anahit, text: "Then so will we."}
+
+  - id: anahit_mirelle_den
+    kind: pair
+    cast: [anahit, mirelle]
+    lines:
+      - {by: anahit, text: "There is a fox with one ear following us."}
+      - {by: mirelle, text: "She lost the other to a snare. She follows anyone who walks quietly."}
+      - {by: anahit, text: "Then she will follow me a long way."}
+
+  # --- nyra + anahit ---
+  - id: anahit_nyra_fee
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: nyra, text: "I could get you paid for that first knife."}
+      - {by: anahit, text: "You would keep half."}
+      - {by: nyra, text: "Only if he paid in gold. Stones cost extra."}
+
+  - id: anahit_nyra_pier
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: anahit, text: "I used to wait for the night ferry with a box under my coat."}
+      - {by: nyra, text: "Was it the blue box with the bad hinge?"}
+      - {by: anahit, text: "It had a good hinge when I set out."}
+
+  - id: anahit_nyra_ring
+    kind: pair
+    cast: [anahit, nyra]
+    after: [nyra_glass_buyer]
+    lines:
+      - {by: nyra, text: "Does this look like good work to you?"}
+      - {by: anahit, text: "Whoever set it was left-handed. The last claw is turned the wrong way."}
+
+  - id: anahit_nyra_bed
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: anahit, text: "You can reach my purse from your blanket."}
+      - {by: nyra, text: "You can reach my neck from yours."}
+      - {by: anahit, text: "We ought to sleep well."}
+
+  - id: anahit_nyra_scale
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: nyra, text: "Never buy silver from a man with scales on the counter."}
+      - {by: anahit, text: "You bring your own."}
+      - {by: nyra, text: "I bring his weights. It saves an argument."}
+
+  - id: anahit_nyra_under
+    kind: pair
+    cast: [anahit, nyra]
+    after: [nyra_no_oars]
+    lines:
+      - {by: anahit, text: "You mentioned a buyer with a boat. Which pier?"}
+      - {by: nyra, text: "The last one. I kept looking for the man who had hidden the oars."}
+
+  - id: anahit_nyra_pawn
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: anahit, text: "I will give you a copper for the empty box."}
+      - {by: nyra, text: "It is lined in silk."}
+      - {by: anahit, text: "I know what the silk is worth. I want the address under it."}
+
+  - id: anahit_nyra_glove
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: nyra, text: "That little finger is sewn shut."}
+      - {by: anahit, text: "I keep my fare there."}
+      - {by: nyra, text: "That is the first place a ferryman looks."}
+
+  - id: anahit_nyra_bug
+    kind: pair
+    cast: [anahit, nyra]
+    after: [nyra_hoard_ring]
+    lines:
+      - {by: anahit, text: "I can take that stone out without scratching it."}
+      - {by: nyra, text: "Leave it in for tonight. I want to wear my own ring again."}
+
+  - id: anahit_nyra_strap
+    kind: pair
+    cast: [anahit, nyra]
+    lines:
+      - {by: nyra, text: "I took the liberty of fixing your purse string."}
+      - {by: anahit, text: "How much did it cost me?"}
+      - {by: nyra, text: "A lesson. I could not get the second knot loose."}
+
+  # --- grikka + anahit ---
+  - id: anahit_grikka_breakfast
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: grikka, text: "You cut my meat up small."}
+      - {by: anahit, text: "You had a loose tooth."}
+      - {by: grikka, text: "Had. Here."}
+
+  - id: anahit_grikka_lie
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: anahit, text: "You are a poor liar."}
+      - {by: grikka, text: "I never lie."}
+      - {by: anahit, text: "That is what makes you such good company."}
+
+  - id: anahit_grikka_tusk
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: grikka, text: "My mother had a silver cap on one tusk."}
+      - {by: anahit, text: "My jeweler fitted those. Gold wears better."}
+      - {by: grikka, text: "She bit through gold."}
+
+  - id: anahit_grikka_road
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: anahit, text: "If anyone asks, you have not seen me."}
+      - {by: grikka, text: "I will shut my eyes till you have passed."}
+
+  - id: anahit_grikka_cloth
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: grikka, text: "You wear a towel round your neck."}
+      - {by: anahit, text: "It is a scarf."}
+      - {by: grikka, text: "Good towel. Dried my hands on it once."}
+
+  - id: anahit_grikka_click
+    kind: pair
+    cast: [anahit, grikka]
+    after: [grikka_idols_turn]
+    lines:
+      - {by: anahit, text: "I can hear you grinding your teeth."}
+      - {by: grikka, text: "That click. It sounds like the idols moving."}
+      - {by: anahit, text: "It is my clasp. I will take it off."}
+
+  - id: anahit_grikka_story
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: anahit, text: "I have a story I have not told anyone."}
+      - {by: grikka, text: "I will keep it."}
+      - {by: anahit, text: "I have not told you what it is yet."}
+      - {by: grikka, text: "I will keep that too."}
+
+  - id: anahit_grikka_uncle
+    kind: pair
+    cast: [anahit, grikka]
+    after: [grikka_uncle_dead]
+    lines:
+      - {by: anahit, text: "You kept that watch alone. I could have sat beside you."}
+      - {by: grikka, text: "You can sit tonight."}
+      - {by: anahit, text: "I will fetch my blanket."}
+
+  - id: anahit_grikka_ford
+    kind: event
+    cast: [anahit, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: grikka, text: "West bank. Stay out of my swing."}
+      - {by: anahit, text: "You lead. Anyone following us will have to pass me."}
+
+  - id: anahit_grikka_bone
+    kind: pair
+    cast: [anahit, grikka]
+    lines:
+      - {by: anahit, text: "There is a bone in that."}
+      - {by: grikka, text: "I know. I am saving it for last."}
+
+  # --- vaelith + anahit ---
+  - id: anahit_vaelith_stall
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: anahit, text: "The bronze stalls in Dunehold weighed the goods twice."}
+      - {by: vaelith, text: "My mother weighed them three times. Once without the merchant's thumb."}
+
+  - id: anahit_vaelith_well
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: vaelith, text: "The east well had the best water."}
+      - {by: anahit, text: "And the worst place to stand with a purse."}
+      - {by: vaelith, text: "We did good business there."}
+
+  - id: anahit_vaelith_brass
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: anahit, text: "Your clasp has a green seam."}
+      - {by: vaelith, text: "Ruin bronze. I prefer it that way."}
+      - {by: anahit, text: "Then I will clean around it."}
+
+  - id: anahit_vaelith_heat
+    kind: event
+    cast: [anahit, vaelith]
+    if: {region: [desert]}
+    lines:
+      - {by: vaelith, text: "Wrap that box. The sun will heat the hinges."}
+      - {by: anahit, text: "You learned that the hard way."}
+      - {by: vaelith, text: "I learned it on somebody else's fingers."}
+
+  - id: anahit_vaelith_time
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: anahit, text: "I dislike a door that opens by itself."}
+      - {by: vaelith, text: "These open at a fixed hour, to the minute."}
+      - {by: anahit, text: "Then whoever waits behind them knows when we are coming."}
+
+  - id: anahit_vaelith_name
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: vaelith, text: "You are looking at the letters on my bag."}
+      - {by: anahit, text: "I was admiring the stitching."}
+      - {by: vaelith, text: "My mother had a fine hand with an awl."}
+
+  - id: anahit_vaelith_caravan
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: anahit, text: "A caravan master offered me a share of the load to walk behind him."}
+      - {by: vaelith, text: "He was carrying salt."}
+      - {by: anahit, text: "You know the man."}
+      - {by: vaelith, text: "I know the offer."}
+
+  - id: anahit_vaelith_mirror
+    kind: pair
+    cast: [anahit, vaelith]
+    lines:
+      - {by: vaelith, text: "I have a mirror. You need not watch the road in your spoon."}
+      - {by: anahit, text: "A mirror flashes. That tells the road I am watching."}
+
+  - id: anahit_vaelith_door
+    kind: pair
+    cast: [anahit, vaelith]
+    after: [vaelith_regulator_name]
+    lines:
+      - {by: anahit, text: "I will not call you by that name tonight if you would rather I did not."}
+      - {by: vaelith, text: "I have had it long enough to keep it. Say it."}
+      - {by: anahit, text: "Vaelith."}
+
+  - id: anahit_vaelith_deal
+    kind: pair
+    cast: [anahit, vaelith]
+    after: [vaelith_name_door]
+    lines:
+      - {by: anahit, text: "What did your mother charge for a secret?"}
+      - {by: vaelith, text: "She used it first. The price fell sharply after that."}
+
+  # --- auralis + anahit ---
+  - id: anahit_auralis_alms
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: auralis, text: "Why leave a coin under the bowl?"}
+      - {by: anahit, text: "So the next person who eats can pay."}
+      - {by: auralis, text: "At the alms house we turned the bowls over to dry. It would have fallen out."}
+
+  - id: anahit_auralis_feast
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: auralis, text: "What did people do on a feast day in Seabright?"}
+      - {by: anahit, text: "Bought rings. I stood at the jeweler's door until dark."}
+      - {by: auralis, text: "And after dark?"}
+      - {by: anahit, text: "I went to see what was left of the feast."}
+
+  - id: anahit_auralis_lock
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: auralis, text: "I know how to bar a door."}
+      - {by: anahit, text: "So do I. Tonight it stays open."}
+
+  - id: anahit_auralis_price
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: anahit, text: "You cannot give away your last piece of bread."}
+      - {by: auralis, text: "I gave away half. I am waiting for you to eat yours."}
+
+  - id: anahit_auralis_trade
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: auralis, text: "Do you mean to keep the jeweler alive for another eleven years?"}
+      - {by: anahit, text: "He cannot afford the first eleven."}
+
+  - id: anahit_auralis_shadow
+    kind: pair
+    cast: [anahit, auralis]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "You will want to step out of the lamplight."}
+      - {by: auralis, text: "You can see me in the dark as well."}
+      - {by: anahit, text: "Yes. I would like to be the only one."}
+
+  - id: anahit_auralis_polish
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: auralis, text: "That cloth is black now."}
+      - {by: anahit, text: "Silver does that."}
+      - {by: auralis, text: "I had thought you were making the cloth clean."}
+
+  - id: anahit_auralis_wrist
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: anahit, text: "You have a light hand on a bandage."}
+      - {by: auralis, text: "You held still."}
+      - {by: anahit, text: "I am learning."}
+
+  - id: anahit_auralis_haggle
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: auralis, text: "How do you haggle? The alms house never bought anything."}
+      - {by: anahit, text: "Ask the price of the thing you want least. Then walk away."}
+      - {by: auralis, text: "And then?"}
+      - {by: anahit, text: "He calls you back and sells you the other one cheap."}
+
+  - id: anahit_auralis_needle
+    kind: pair
+    cast: [anahit, auralis]
+    lines:
+      - {by: anahit, text: "Thread this needle for me. I have been at it half the evening."}
+      - {by: auralis, text: "You have the pointed end."}
+      - {by: anahit, text: "That would explain the blood."}
+
+  # --- brinna + anahit ---
+  - id: anahit_brinna_pot
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: anahit, text: "There is a deep nick in your pot handle."}
+      - {by: brinna, text: "That one is the night I fed a wedding party. I pressed rather hard."}
+
+  - id: anahit_brinna_coin
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: brinna, text: "Grandmother said to keep the coin where a hand cannot reach."}
+      - {by: anahit, text: "Good advice. Better if you can reach it yourself."}
+
+  - id: anahit_brinna_apple
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: anahit, text: "Give me the apple. I will take the bad bit off."}
+      - {by: brinna, text: "One long peel, now. I want to see whose initial it makes."}
+
+  - id: anahit_brinna_bed
+    kind: pair
+    cast: [anahit, brinna]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Boots off. Feet need the night too."}
+      - {by: anahit, text: "It is the only way I can find both in a hurry."}
+      - {by: brinna, text: "I will set them here, toes toward the road."}
+
+  - id: anahit_brinna_salt
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: anahit, text: "You spilled the salt. Why are you looking at me?"}
+      - {by: brinna, text: "I need somebody to stand clear of my left shoulder."}
+
+  - id: anahit_brinna_more
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: brinna, text: "Your bowl was full a moment ago."}
+      - {by: anahit, text: "I tucked some away in my cup for the last watch."}
+      - {by: brinna, text: "Bring me the cup. I will fill it to the brim."}
+
+  - id: anahit_brinna_thread
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: anahit, text: "I have put a loop on your ladle. It will not fall in again."}
+      - {by: brinna, text: "I will need a longer string. I scrape the bottom."}
+
+  - id: anahit_brinna_count
+    kind: pair
+    cast: [anahit, brinna]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Do not count us aloud after dark."}
+      - {by: anahit, text: "I count the spoons."}
+      - {by: brinna, text: "That will do. We have an extra one to fool it."}
+
+  - id: anahit_brinna_worry
+    kind: event
+    cast: [anahit, brinna]
+    if: {fell: [anahit]}
+    lines:
+      - {by: brinna, text: "I kept your place by the pot."}
+      - {by: anahit, text: "I knew you would."}
+      - {by: brinna, text: "You could have come back sooner."}
+
+  - id: anahit_brinna_pie
+    kind: pair
+    cast: [anahit, brinna]
+    lines:
+      - {by: anahit, text: "Do you want that pie cut in four?"}
+      - {by: brinna, text: "Three. I ate my bit while it was cooking."}
+      - {by: anahit, text: "I will cut it in four. It has been a long day."}
+
+  # --- gwen + anahit ---
+  - id: anahit_gwen_debt
+    kind: pair
+    cast: [anahit, gwen]
+    after: [anahit_gwen_bet]
+    lines:
+      - {by: gwen, text: "Your copper from the scarf bet."}
+      - {by: anahit, text: "Keep it. I like being owed."}
+      - {by: gwen, text: "I do not like owing. Take it."}
+      - {by: anahit, text: "Then I will tie it to your belt."}
+
+  - id: anahit_gwen_crowd
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: gwen, text: "You never look at the fellow in front of you."}
+      - {by: anahit, text: "I watch the crowd. They lean before he swings."}
+
+  - id: anahit_gwen_bet
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: gwen, text: "A copper says I can touch your scarf."}
+      - {by: anahit, text: "I will take that."}
+      - {by: gwen, text: "You tied it to my belt."}
+      - {by: anahit, text: "I take the copper too."}
+
+  - id: anahit_gwen_round
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: anahit, text: "I was finished while you were still bowing."}
+      - {by: gwen, text: "You missed the applause."}
+      - {by: anahit, text: "I heard it from outside."}
+
+  - id: anahit_gwen_sand
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: gwen, text: "The ground is better if you scuff it up a bit."}
+      - {by: anahit, text: "For you. I like to hear a foot slide."}
+
+  - id: anahit_gwen_catch
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: anahit, text: "You have got my wrist. Now what?"}
+      - {by: gwen, text: "Now you drop the knife."}
+      - {by: anahit, text: "I did. Mind your foot."}
+
+  - id: anahit_gwen_chair
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: gwen, text: "Best seats in the Arena are next to the rail."}
+      - {by: anahit, text: "Best seat in a tavern has a wall behind it."}
+      - {by: gwen, text: "I will come to your tavern if you come to my Arena."}
+
+  - id: anahit_gwen_pride
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: anahit, text: "You make a great noise over a small cut."}
+      - {by: gwen, text: "I let them see it. It brings the odds down."}
+
+  - id: anahit_gwen_fall
+    kind: event
+    cast: [anahit, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: anahit, text: "Your corner is here."}
+      - {by: gwen, text: "Who made you my second?"}
+      - {by: anahit, text: "You did, when you reached for my hand."}
+
+  - id: anahit_gwen_coin
+    kind: pair
+    cast: [anahit, gwen]
+    lines:
+      - {by: gwen, text: "You do know I would have let you in for nothing."}
+      - {by: anahit, text: "A paid seat gives me the right to whistle."}
+      - {by: gwen, text: "Only if I win."}
+
+  # --- sora + anahit ---
+  - id: anahit_sora_fan
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: anahit, text: "Your hands are empty."}
+      - {by: sora, text: "Check again."}
+      - {by: anahit, text: "That is my clasp."}
+      - {by: sora, text: "Yes."}
+
+  - id: anahit_sora_floor
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: sora, text: "You missed a corner."}
+      - {by: anahit, text: "I swept under the bed."}
+      - {by: sora, text: "That is where you put the corner."}
+
+  - id: anahit_sora_paper
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: anahit, text: "I keep a sliver of paper under a door. It falls when someone opens it."}
+      - {by: sora, text: "Ours stayed whole."}
+      - {by: anahit, text: "That must have been worse."}
+      - {by: sora, text: "It was."}
+
+  - id: anahit_sora_quiet
+    kind: pair
+    cast: [anahit, sora]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "You are quieter than my shadow."}
+      - {by: sora, text: "Your boots squeak."}
+
+  - id: anahit_sora_water
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: sora, text: "Wash your hands."}
+      - {by: anahit, text: "I did."}
+      - {by: sora, text: "The other side."}
+
+  - id: anahit_sora_trade
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: anahit, text: "One day's sweeping for a lesson."}
+      - {by: sora, text: "Four years."}
+      - {by: anahit, text: "I am prepared to start this evening."}
+
+  - id: anahit_sora_tea
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: anahit, text: "Leave the cup there. I am watching the reflection."}
+      - {by: sora, text: "Drink. I will watch."}
+
+  - id: anahit_sora_bell
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: sora, text: "Too many bells in Seabright."}
+      - {by: anahit, text: "You get used to them."}
+      - {by: sora, text: "I liked the first one."}
+
+  - id: anahit_sora_scarf
+    kind: pair
+    cast: [anahit, sora]
+    lines:
+      - {by: anahit, text: "You are pulling the knot too tight."}
+      - {by: sora, text: "Bow."}
+      - {by: anahit, text: "Oh. That is better."}
+
+  - id: anahit_sora_rite
+    kind: pair
+    cast: [anahit, sora]
+    after: [sora_warlord_rite]
+    lines:
+      - {by: anahit, text: "I kept the fire going while you said the rite."}
+      - {by: sora, text: "I saw."}
+      - {by: anahit, text: "I did not know when I ought to bow."}
+      - {by: sora, text: "You stayed. Enough."}
+
+  # --- isolde + anahit ---
+  - id: anahit_isolde_door
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: anahit, text: "Hinge side or latch side?"}
+      - {by: isolde, text: "Hinge. Six years on the outer gate."}
+      - {by: anahit, text: "I will take the latch."}
+
+  - id: anahit_isolde_notice
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: isolde, text: "Forty of us dismissed. They gave the order at noon."}
+      - {by: anahit, text: "That is when a man thinks least about finding a bed."}
+
+  - id: anahit_isolde_gleam
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: anahit, text: "Cover the buckle. I saw it before I saw your face."}
+      - {by: isolde, text: "Good. You were meant to see the guard."}
+
+  - id: anahit_isolde_storm
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: isolde, text: "Keep clear of my right hand when the sparks start."}
+      - {by: anahit, text: "Your right shoulder rises before they do. I step left when I see it."}
+      - {by: isolde, text: "Nobody at the Tower ever told me that."}
+      - {by: anahit, text: "Nobody at the Tower was trying to get past you."}
+
+  - id: anahit_isolde_post
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: isolde, text: "Report."}
+      - {by: anahit, text: "Kettle on. Two boots drying. Nobody trying to kill us."}
+      - {by: isolde, text: "Very good. Carry on."}
+
+  - id: anahit_isolde_pay
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: anahit, text: "I never took a post without seeing the back door."}
+      - {by: isolde, text: "The Tower showed us the door often enough in the end."}
+
+  - id: anahit_isolde_night
+    kind: pair
+    cast: [anahit, isolde]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "I can hear somebody walking the same stretch over and over."}
+      - {by: isolde, text: "Me. It is the length of the inner hall."}
+
+  - id: anahit_isolde_weapon
+    kind: pair
+    cast: [anahit, isolde]
+    lines:
+      - {by: anahit, text: "The fit of that scabbard is a credit to the maker."}
+      - {by: isolde, text: "I lined it again myself. I dislike a rattle on parade."}
+
+  - id: anahit_isolde_thanks
+    kind: pair
+    cast: [anahit, isolde]
+    after: [isolde_his_words]
+    lines:
+      - {by: isolde, text: "He thanked me when he went out."}
+      - {by: anahit, text: "Did you answer him?"}
+      - {by: isolde, text: "I stood to attention."}
+      - {by: anahit, text: "I think he understood."}
+
+  - id: anahit_isolde_relief
+    kind: pair
+    cast: [anahit, isolde]
+    after: [isolde_new_door]
+    lines:
+      - {by: isolde, text: "A new Archmage ought to have a guard."}
+      - {by: anahit, text: "Put my name down for your days off."}
+      - {by: isolde, text: "We never had days off."}
+      - {by: anahit, text: "You will if you put my name down."}
+
+  # --- mara + anahit ---
+  - id: anahit_mara_pace
+    kind: pair
+    cast: [anahit, mara]
+    lines:
+      - {by: mara, text: "Twenty paces to the bend."}
+      - {by: anahit, text: "Seventeen."}
+      - {by: mara, text: "You are taking a long step tonight."}
+      - {by: anahit, text: "I am hungry."}
+
+  - id: anahit_mara_cold
+    kind: pair
+    cast: [anahit, mara]
+    lines:
+      - {by: anahit, text: "You can lay your cheek on the barrel after a shot."}
+      - {by: mara, text: "After a hundred. Takes the swelling out of a bruise."}
+
+  - id: anahit_mara_route
+    kind: pair
+    cast: [anahit, mara]
+    lines:
+      - {by: anahit, text: "I would have put the marker where the road divides."}
+      - {by: mara, text: "So would the man who moves markers. I put mine out of reach."}
+
+  - id: anahit_mara_meet
+    kind: pair
+    cast: [anahit, mara]
+    after: [mara_crew_point]
+    lines:
+      - {by: mara, text: "I had a month on the road before Velna's crew went in."}
+      - {by: anahit, text: "A month gives a person time to think."}
+      - {by: mara, text: "Too much."}
+
+  - id: anahit_mara_bag
+    kind: pair
+    cast: [anahit, mara]
+    lines:
+      - {by: anahit, text: "You pack as if you expect to leave in the dark."}
+      - {by: mara, text: "You tie your boots as if you already have."}
+
+  - id: anahit_mara_rest
+    kind: pair
+    cast: [anahit, mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "Clear ground all the way to the tree line."}
+      - {by: anahit, text: "I will take the first ten paces."}
+      - {by: mara, text: "I will take the rest."}
+
+  - id: anahit_mara_pages
+    kind: pair
+    cast: [anahit, mara]
+    after: [mara_journal_hand]
+    lines:
+      - {by: anahit, text: "You have read those pages three times."}
+      - {by: mara, text: "Looking for my own name. It is not there."}
+      - {by: anahit, text: "Good. Nobody wrote you down as lost."}
+
+  - id: anahit_mara_line
+    kind: event
+    cast: [anahit, mara]
+    after: [mara_west_marker]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: anahit, text: "Walk it again. I will hold one end of the cord."}
+      - {by: mara, text: "It will still come out short."}
+      - {by: anahit, text: "Then you will have a witness."}
+
+  - id: anahit_mara_hole
+    kind: pair
+    cast: [anahit, mara]
+    lines:
+      - {by: anahit, text: "A man could hide in that hollow."}
+      - {by: mara, text: "Two, if they liked each other."}
+
+  - id: anahit_mara_purse
+    kind: pair
+    cast: [anahit, mara]
+    lines:
+      - {by: mara, text: "I was owed a month's pay when I left."}
+      - {by: anahit, text: "I can wait outside while you ask for it."}
+      - {by: mara, text: "Inside. Stand where they can see you."}
+
+  # --- elara + anahit ---
+  - id: anahit_elara_rouge
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: anahit, text: "My jeweler bought his polishing rouge at your shop."}
+      - {by: elara, text: "Red tin, every second Tuesday. He always asked for the cheaper one."}
+      - {by: anahit, text: "He charged his customers for the dear one."}
+
+  - id: anahit_elara_label
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: elara, text: "Have you seen a bottle marked 'Do not shake' anywhere?"}
+      - {by: anahit, text: "It is in a stocking under the seat."}
+      - {by: elara, text: "How did you know which one?"}
+      - {by: anahit, text: "I read the label."}
+
+  - id: anahit_elara_finger
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: anahit, text: "You have put a white spot on my thumb."}
+      - {by: elara, text: "Does it sting?"}
+      - {by: anahit, text: "No."}
+      - {by: elara, text: "Then that one is ready."}
+
+  - id: anahit_elara_years
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: anahit, text: "Four years an apprentice. How long to make a master?"}
+      - {by: elara, text: "One good morning. I thought I had it until I looked up."}
+
+  - id: anahit_elara_cap
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: elara, text: "You could get that stopper out for me."}
+      - {by: anahit, text: "Point it away from the fire."}
+      - {by: elara, text: "Good idea."}
+      - {by: anahit, text: "And away from me."}
+
+  - id: anahit_elara_cloth
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: anahit, text: "I need the stain out of this scarf."}
+      - {by: elara, text: "How fond are you of that particular shade of red?"}
+
+  - id: anahit_elara_glow
+    kind: event
+    cast: [anahit, elara]
+    after: [elara_culverts_jar]
+    if: {region: [culverts]}
+    lines:
+      - {by: elara, text: "Give the jar a good shake. See it shining?"}
+      - {by: anahit, text: "I used to pay for lamp oil down here."}
+      - {by: elara, text: "I could sell this."}
+      - {by: anahit, text: "Try carrying it upstairs first."}
+
+  - id: anahit_elara_sample
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: elara, text: "A drop from that cut would do."}
+      - {by: anahit, text: "All right. In exchange for a drop of something to close it."}
+
+  - id: anahit_elara_blade
+    kind: pair
+    cast: [anahit, elara]
+    lines:
+      - {by: anahit, text: "That vial wants a wooden case."}
+      - {by: elara, text: "I tried wood. It went through the bottom."}
+      - {by: anahit, text: "We can carry it in your pack, then."}
+
+  - id: anahit_elara_tea
+    kind: pair
+    cast: [anahit, elara]
+    if: {night: true}
+    lines:
+      - {by: elara, text: "I have put something in your tea."}
+      - {by: anahit, text: "Name it."}
+      - {by: elara, text: "Honey."}
+      - {by: anahit, text: "I had forgotten you could do that."}
+
+  # --- kael + anahit ---
+  - id: anahit_kael_hand
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: anahit, text: "You sleep with one hand on the staff."}
+      - {by: kael, text: "Old habit."}
+      - {by: anahit, text: "Somebody tried to take it once."}
+      - {by: kael, text: "Once."}
+
+  - id: anahit_kael_load
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: kael, text: "A man paid by the mile takes a long road."}
+      - {by: anahit, text: "I was paid by the knife."}
+      - {by: kael, text: "Must have been a short road."}
+
+  - id: anahit_kael_sleep
+    kind: pair
+    cast: [anahit, kael]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "I will wake you for the last watch."}
+      - {by: kael, text: "You can try. I am always up before it."}
+
+  - id: anahit_kael_water
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: kael, text: "You are carrying a second skin of water."}
+      - {by: anahit, text: "That is the one I tell people is empty."}
+      - {by: kael, text: "Good. Show me the third."}
+
+  - id: anahit_kael_merchant
+    kind: event
+    cast: [anahit, kael]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: anahit, text: "That man recognized your staff."}
+      - {by: kael, text: "He sold me the wood. He is wondering where I got the stone."}
+
+  - id: anahit_kael_vanish
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: anahit, text: "You left your shadow on the wall for a moment."}
+      - {by: kael, text: "Did I?"}
+      - {by: anahit, text: "It looked surprised."}
+
+  - id: anahit_kael_camel
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: kael, text: "A camel will carry two men and their goods."}
+      - {by: anahit, text: "One pulled a clasp off my scarf and swallowed it."}
+      - {by: kael, text: "Jewels cost extra."}
+
+  - id: anahit_kael_road
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: anahit, text: "You can take the lead. I prefer to know who is behind me."}
+      - {by: kael, text: "I will come round to the back when you get lonely."}
+
+  - id: anahit_kael_fire
+    kind: pair
+    cast: [anahit, kael]
+    lines:
+      - {by: kael, text: "Put the kettle near my staff."}
+      - {by: anahit, text: "The stone is still warm."}
+      - {by: kael, text: "Saves a twig."}
+
+  - id: anahit_kael_advice
+    kind: pair
+    cast: [anahit, kael]
+    if: {hurt: true}
+    lines:
+      - {by: kael, text: "Drink before you tell me what happened."}
+      - {by: anahit, text: "You will have to take my word for it."}
+      - {by: kael, text: "After you have had a drink."}

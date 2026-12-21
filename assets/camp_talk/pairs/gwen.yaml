@@ -1,0 +1,981 @@
+scenes:
+  # --- gareth + gwen ---
+  - id: gareth_gwen_ditch
+    kind: pair
+    cast: [gareth, gwen]
+    lines:
+      - {by: gwen, text: "That was four rounds. Good ones."}
+      - {by: gareth, text: "It was two exits and a ditch. We used the ditch."}
+      - {by: gwen, text: "You fight like a sergeant."}
+      - {by: gareth, text: "I was trained by one."}
+
+  - id: gareth_gwen_purse
+    kind: pair
+    cast: [gareth, gwen]
+    lines:
+      - {by: gwen, text: "Ten gold says I drop more of them than you tomorrow."}
+      - {by: gareth, text: "I do not bet."}
+      - {by: gwen, text: "Then hold my purse while I win."}
+      - {by: gareth, text: "I will count it before and after."}
+
+  - id: gareth_gwen_counted_round
+    kind: pair
+    cast: [gareth, gwen]
+    lines:
+      - {by: gwen, text: "Wake me last. I fight better rested."}
+      - {by: gareth, text: "Everybody fights better rested. You take the second watch."}
+      - {by: gwen, text: "Fine. I am counting it as a round."}
+
+  - id: gareth_gwen_showing_off
+    kind: pair
+    cast: [gareth, gwen]
+    lines:
+      - {by: gareth, text: "You never drill."}
+      - {by: gwen, text: "I drill in front of a crowd. You call it fighting."}
+      - {by: gareth, text: "I call it showing off."}
+      - {by: gwen, text: "It pays better."}
+
+  - id: gareth_gwen_chair
+    kind: pair
+    cast: [gareth, gwen]
+    lines:
+      - {by: gwen, text: "This scar came from an easy bout in the Arena. A man with a chain."}
+      - {by: gareth, text: "This one came from the Seabright docks. A man with a chair."}
+      - {by: gwen, text: "A chair?"}
+      - {by: gareth, text: "He was quick with it."}
+
+  - id: gareth_gwen_home_ground
+    kind: event
+    cast: [gareth, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: gwen, text: "Home ground. Sand, walls and a crowd that pays."}
+      - {by: gareth, text: "One gate in. The crowd blocks the other."}
+      - {by: gwen, text: "You count exits even here."}
+      - {by: gareth, text: "Here most of all."}
+
+  - id: gareth_gwen_lost_round
+    kind: event
+    cast: [gareth, gwen]
+    if: {fell: [gareth]}
+    lines:
+      - {by: gwen, text: "You went down in the second round."}
+      - {by: gareth, text: "There are no rounds out here."}
+      - {by: gwen, text: "There are. You lost one."}
+
+  - id: gareth_gwen_no_crowd
+    kind: event
+    cast: [gareth, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: gareth, text: "You went in first and alone."}
+      - {by: gwen, text: "The crowd likes that."}
+      - {by: gareth, text: "Next time you wait for my count."}
+      - {by: gwen, text: "Then count fast."}
+
+  - id: gareth_gwen_louder
+    kind: event
+    cast: [gareth, gwen]
+    if: {level_up: [gwen]}
+    lines:
+      - {by: gwen, text: "Feel that? I am faster than I was this morning."}
+      - {by: gareth, text: "You are louder than you were this morning."}
+      - {by: gwen, text: "Same thing, in the Arena."}
+
+  - id: gareth_gwen_pit_boss
+    kind: oruun
+    cast: [gareth, gwen]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gwen, text: "He rates fights like a pit boss."}
+      - {by: gareth, text: "Pit bosses pay."}
+      - {by: gwen, text: "Then he is a bad pit boss."}
+
+  # --- lysander + gwen ---
+  - id: lysander_gwen_half_round
+    kind: pair
+    cast: [lysander, gwen]
+    lines:
+      - {by: gwen, text: "That was a four-round fight."}
+      - {by: lysander, text: "Three and a half. You fell over in the fourth."}
+      - {by: gwen, text: "I slipped. A slip counts as a round."}
+
+  - id: lysander_gwen_collect
+    kind: pair
+    cast: [lysander, gwen]
+    lines:
+      - {by: gwen, text: "In the Arena your fire would bring in a crowd."}
+      - {by: lysander, text: "I do not perform."}
+      - {by: gwen, text: "You do. You just do not collect."}
+
+  - id: lysander_gwen_wager
+    kind: pair
+    cast: [lysander, gwen]
+    if: {night: true}
+    lines:
+      - {by: gwen, text: "A gold piece says you cannot finish that book tonight."}
+      - {by: lysander, text: "Two says I can."}
+      - {by: gwen, text: "Taken."}
+
+  - id: lysander_gwen_wager_paid
+    kind: pair
+    cast: [lysander, gwen]
+    after: [lysander_gwen_wager]
+    lines:
+      - {by: gwen, text: "Two gold. You did not sleep at all."}
+      - {by: lysander, text: "I did not need to. The last chapter was short."}
+      - {by: gwen, text: "I always pay. Next time I bet on a longer book."}
+
+  - id: lysander_gwen_the_back
+    kind: pair
+    cast: [lysander, gwen]
+    lines:
+      - {by: gwen, text: "You fight from the back."}
+      - {by: lysander, text: "I fight from where I can see the whole fight."}
+      - {by: gwen, text: "That is the back."}
+
+  - id: lysander_gwen_three_duels
+    kind: event
+    cast: [lysander, gwen]
+    if: {quest_done: [pit_standing]}
+    lines:
+      - {by: lysander, text: "Nadira's lessons. You wanted them that much?"}
+      - {by: gwen, text: "I earned them. Three duels."}
+      - {by: lysander, text: "You talked through all three."}
+      - {by: gwen, text: "That is the style."}
+
+  - id: lysander_gwen_admire_first
+    kind: pair
+    cast: [lysander, gwen]
+    if: {hurt: true}
+    lines:
+      - {by: gwen, text: "Look at this cut. Best one this month."}
+      - {by: lysander, text: "It needs closing."}
+      - {by: gwen, text: "Admire it first. Then close it."}
+
+  - id: lysander_gwen_sticks
+    kind: pair
+    cast: [lysander, gwen]
+    lines:
+      - {by: gwen, text: "Spar with me."}
+      - {by: lysander, text: "With fire?"}
+      - {by: gwen, text: "With sticks."}
+      - {by: lysander, text: "Then you win and I go to sleep. That suits us both."}
+
+  - id: lysander_gwen_write_third
+    kind: event
+    cast: [lysander, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: lysander, text: "I have it in my notes. You fell in the second exchange."}
+      - {by: gwen, text: "Write it as the third. I lasted longer than it looked."}
+      - {by: lysander, text: "I write what I see."}
+
+  - id: lysander_gwen_old_page
+    kind: event
+    cast: [lysander, gwen]
+    if: {level_up: [lysander]}
+    lines:
+      - {by: gwen, text: "Your fire knocked that one off its feet. New trick?"}
+      - {by: lysander, text: "Old page. I finally understood it."}
+      - {by: gwen, text: "Read me that page sometime."}
+
+  # --- celestine + gwen ---
+  - id: celestine_gwen_corner
+    kind: pair
+    cast: [celestine, gwen]
+    lines:
+      - {by: gwen, text: "You would make a good corner. A corner who could close cuts would win me every purse in the Arena."}
+      - {by: celestine, text: "I will not heal you so you can be hit again for money."}
+      - {by: gwen, text: "Out here I get hit for nothing. Better?"}
+
+  - id: celestine_gwen_six
+    kind: pair
+    cast: [celestine, gwen]
+    lines:
+      - {by: gwen, text: "You hit that skeleton with your mace today. Two rounds, no footwork. I give it a six."}
+      - {by: celestine, text: "Out of what?"}
+      - {by: gwen, text: "Out of ten. Do not let it go to your head."}
+      - {by: celestine, text: "I am never proud. I am a little proud."}
+
+  - id: celestine_gwen_tripped
+    kind: pair
+    cast: [celestine, gwen]
+    lines:
+      - {by: gwen, text: "I took four of those wolves by myself."}
+      - {by: celestine, text: "Three. The fourth tripped."}
+      - {by: gwen, text: "It tripped over my reputation."}
+
+  - id: celestine_gwen_style
+    kind: pair
+    cast: [celestine, gwen]
+    if: {hurt: true}
+    lines:
+      - {by: celestine, text: "You are limping."}
+      - {by: gwen, text: "I am walking with style."}
+      - {by: celestine, text: "Sit down and show me the style."}
+
+  - id: celestine_gwen_four_prayers
+    kind: pair
+    cast: [celestine, gwen]
+    lines:
+      - {by: gwen, text: "Do you pray before a fight?"}
+      - {by: celestine, text: "Before, during and after."}
+      - {by: gwen, text: "I only pray when I lose. Four times in my life."}
+
+  - id: celestine_gwen_referee
+    kind: pair
+    cast: [celestine, gwen]
+    if: {night: true}
+    lines:
+      - {by: gwen, text: "You count us at night like a referee."}
+      - {by: celestine, text: "A what?"}
+      - {by: gwen, text: "The man who counts you out. You count us in."}
+      - {by: celestine, text: "Then I have the better job."}
+
+  - id: celestine_gwen_count_of_six
+    kind: event
+    cast: [celestine, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: gwen, text: "Who called the count? Nobody counted me out."}
+      - {by: celestine, text: "I did. I got to six and you sat up."}
+      - {by: gwen, text: "Six. In the Arena they wait for ten. I had time to spare."}
+
+  - id: celestine_gwen_every_blow
+    kind: event
+    cast: [celestine, gwen]
+    if: {quest_done: [pit_standing]}
+    lines:
+      - {by: celestine, text: "Three duels won. You were very happy."}
+      - {by: gwen, text: "I was. You winced every round."}
+      - {by: celestine, text: "Every round. Then I mended you, and you went back in for the next."}
+
+  - id: celestine_gwen_sand
+    kind: event
+    cast: [celestine, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: gwen, text: "Home. Smell that sand. Half the blood in it is mine."}
+      - {by: celestine, text: "Then I will bless the sand."}
+      - {by: gwen, text: "Go on. It has had worse than a blessing."}
+
+  - id: celestine_gwen_oruun_rating
+    kind: oruun
+    cast: [celestine, gwen]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gwen, text: "He rates us. I rate him. He has never fought anybody. Two out of ten."}
+      - {by: celestine, text: "Be kind."}
+      - {by: gwen, text: "Three out of ten."}
+
+  # --- silvelyn + gwen ---
+  - id: silvelyn_gwen_foul
+    kind: pair
+    cast: [silvelyn, gwen]
+    lines:
+      - {by: gwen, text: "You shot that troll four times before I reached it. In the Arena that is a foul."}
+      - {by: silvelyn, text: "Out here it is a fight you did not get."}
+
+  - id: silvelyn_gwen_wager
+    kind: pair
+    cast: [silvelyn, gwen]
+    lines:
+      - {by: silvelyn, text: "A silver says I drop the next one before you reach it."}
+      - {by: gwen, text: "Two says you do not. I pay up when I lose. Do you?"}
+      - {by: silvelyn, text: "When I lose. Which I do not."}
+
+  - id: silvelyn_gwen_paid_up
+    kind: pair
+    cast: [silvelyn, gwen]
+    after: [silvelyn_gwen_wager]
+    lines:
+      - {by: gwen, text: "Two silver. You won. Take it before I count it again."}
+      - {by: silvelyn, text: "You paid. I thought arena folk only talked."}
+      - {by: gwen, text: "Arena folk pay. The ones who do not, nobody fights twice."}
+
+  - id: silvelyn_gwen_rate_me
+    kind: pair
+    cast: [silvelyn, gwen]
+    lines:
+      - {by: silvelyn, text: "Rate me."}
+      - {by: gwen, text: "Fast hands. Bad feet. Talks during the fight. Three rounds."}
+      - {by: silvelyn, text: "Three rounds against whom?"}
+      - {by: gwen, text: "Me."}
+
+  - id: silvelyn_gwen_scar
+    kind: pair
+    cast: [silvelyn, gwen]
+    if: {hurt: true}
+    lines:
+      - {by: gwen, text: "Show me the cut. That will scar. Good. Scars sell tickets."}
+      - {by: silvelyn, text: "Nobody buys a ticket to see me."}
+      - {by: gwen, text: "Not yet."}
+
+  - id: silvelyn_gwen_standing
+    kind: pair
+    cast: [silvelyn, gwen]
+    lines:
+      - {by: silvelyn, text: "You eat standing up."}
+      - {by: gwen, text: "Between bouts you eat standing up, or you do not eat."}
+      - {by: silvelyn, text: "There are no bouts out here."}
+      - {by: gwen, text: "There are always bouts."}
+
+  - id: silvelyn_gwen_stands
+    kind: event
+    cast: [silvelyn, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: gwen, text: "The Grand Arena. I grew up under those stands."}
+      - {by: silvelyn, text: "Do they let archers fight?"}
+      - {by: gwen, text: "They let archers lose. The crowd loves it."}
+
+  - id: silvelyn_gwen_nine
+    kind: event
+    cast: [silvelyn, gwen]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: gwen, text: "Elder Dragon. I rate it a nine. Too much fire, no footwork."}
+      - {by: silvelyn, text: "It had wings. Footwork was not its trouble."}
+      - {by: gwen, text: "Then a nine for the wings."}
+
+  - id: silvelyn_gwen_count_ten
+    kind: event
+    cast: [silvelyn, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: silvelyn, text: "I gave you a count of ten. Arena rules."}
+      - {by: gwen, text: "I was up at eight."}
+      - {by: silvelyn, text: "Twelve. My count is slow."}
+
+  - id: silvelyn_gwen_pit
+    kind: event
+    cast: [silvelyn, gwen]
+    if: {quest_done: [pit_standing]}
+    lines:
+      - {by: gwen, text: "Three duels in the pit, three wins. Nadira owes us lessons."}
+      - {by: silvelyn, text: "I shot over your shoulder with a sausage in my teeth. Best seat in the Arena."}
+
+  - id: silvelyn_gwen_oruun_seats
+    kind: oruun
+    cast: [silvelyn, gwen]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gwen, text: "He talks like a man in the good seats. Never once down in the sand himself."}
+      - {by: silvelyn, text: "Then we make him come down to the sand."}
+
+  # --- auberon + gwen ---
+  - id: auberon_gwen_purses
+    kind: pair
+    cast: [auberon, gwen]
+    lines:
+      - {by: gwen, text: "You fight for a road nobody remembers."}
+      - {by: auberon, text: "You fight for purses nobody keeps."}
+      - {by: gwen, text: "I remember every purse I ever won. Every one."}
+
+  - id: auberon_gwen_bout
+    kind: pair
+    cast: [auberon, gwen]
+    lines:
+      - {by: gwen, text: "A bout, Auberon. First on the ground buys supper."}
+      - {by: auberon, text: "I do not brawl for supper."}
+      - {by: gwen, text: "Then brawl for your good name."}
+      - {by: auberon, text: "Fetch the sticks."}
+
+  - id: auberon_gwen_lesson
+    kind: pair
+    cast: [auberon, gwen]
+    after: [auberon_gwen_bout]
+    lines:
+      - {by: gwen, text: "Here. Supper is on me. I pay my bets."}
+      - {by: auberon, text: "I did not bet."}
+      - {by: gwen, text: "Then call it pay for the lesson. Do not get used to it."}
+
+  - id: auberon_gwen_crowd
+    kind: pair
+    cast: [auberon, gwen]
+    lines:
+      - {by: auberon, text: "You bow after every kill."}
+      - {by: gwen, text: "Habit. The crowd liked it."}
+      - {by: auberon, text: "There is no crowd."}
+      - {by: gwen, text: "There is you. You watched."}
+
+  - id: auberon_gwen_swear
+    kind: pair
+    cast: [auberon, gwen]
+    lines:
+      - {by: gwen, text: "Swear me an oath, then. That you will not let me fall."}
+      - {by: auberon, text: "I cannot swear what I cannot keep."}
+      - {by: gwen, text: "At the Arena they swore it all the time."}
+      - {by: auberon, text: "That is why you need me."}
+
+  - id: auberon_gwen_sergeant
+    kind: pair
+    cast: [auberon, gwen]
+    lines:
+      - {by: auberon, text: "In my order I held the rank of sergeant."}
+      - {by: gwen, text: "At the Arena I was the main bout."}
+      - {by: auberon, text: "The Gatewardens had no rank called main bout."}
+      - {by: gwen, text: "It paid better than yours."}
+
+  - id: auberon_gwen_signal
+    kind: pair
+    cast: [auberon, gwen]
+    lines:
+      - {by: auberon, text: "Wait for my signal next time."}
+      - {by: gwen, text: "What is your signal?"}
+      - {by: auberon, text: "I raise my sword."}
+      - {by: gwen, text: "I raise mine first. That is my signal."}
+
+  - id: auberon_gwen_second
+    kind: event
+    cast: [auberon, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: auberon, text: "You went in first and went down first."}
+      - {by: gwen, text: "At the Arena the first one in takes the purse."}
+      - {by: auberon, text: "Out here the first one in gets carried out. Go in second. After me."}
+
+  - id: auberon_gwen_first_swing
+    kind: event
+    cast: [auberon, gwen]
+    after: [dais]
+    until: [kill_god_of_death]
+    lines:
+      - {by: gwen, text: "A god standing up in a pyramid. I want the first swing."}
+      - {by: auberon, text: "You may have it. I will take the second, and the last."}
+
+  - id: auberon_gwen_oruun_light
+    kind: oruun
+    cast: [auberon, gwen]
+    if: {oruun_topic: [light]}
+    lines:
+      - {by: gwen, text: "He talks about the Light. I never saw it win a fight on its own."}
+      - {by: auberon, text: "It wins them through us."}
+      - {by: gwen, text: "Then it owes us a share of the purse."}
+
+  # --- mirelle + gwen ---
+  - id: mirelle_gwen_bear
+    kind: pair
+    cast: [mirelle, gwen]
+    lines:
+      - {by: gwen, text: "That bear was a two-round fight."}
+      - {by: mirelle, text: "That bear was a mother with two cubs."}
+      - {by: gwen, text: "Then it was a hard two-round fight."}
+
+  - id: mirelle_gwen_lion
+    kind: pair
+    cast: [mirelle, gwen]
+    lines:
+      - {by: mirelle, text: "Were there animals in the Arena?"}
+      - {by: gwen, text: "A lion, one season. The crowd liked him better than me."}
+      - {by: gwen, text: "I did not mind. Hit him and he hit back. No feints. Best partner I ever had."}
+
+  - id: mirelle_gwen_fox_bet
+    kind: pair
+    cast: [mirelle, gwen]
+    if: {night: true}
+    lines:
+      - {by: gwen, text: "Two silver says your fox does not come to the fire tonight."}
+      - {by: mirelle, text: "He comes every night."}
+      - {by: gwen, text: "Then you have nothing to fear. Shake on it."}
+
+  - id: mirelle_gwen_fox_paid
+    kind: pair
+    cast: [mirelle, gwen]
+    after: [mirelle_gwen_fox_bet]
+    lines:
+      - {by: gwen, text: "Two silver. Your fox came, ate my bread and left."}
+      - {by: mirelle, text: "He says thank you for the bread."}
+      - {by: gwen, text: "Tell him the next one is double or nothing."}
+
+  - id: mirelle_gwen_apologising
+    kind: pair
+    cast: [mirelle, gwen]
+    lines:
+      - {by: gwen, text: "You fight like you are apologising."}
+      - {by: mirelle, text: "I am."}
+      - {by: gwen, text: "It works. Keep doing it."}
+
+  - id: mirelle_gwen_purse
+    kind: pair
+    cast: [mirelle, gwen]
+    lines:
+      - {by: mirelle, text: "Wolves fight in a ring too. The old ones sit and watch the young."}
+      - {by: gwen, text: "Who takes the purse?"}
+      - {by: mirelle, text: "Whoever eats first."}
+      - {by: gwen, text: "Fair. The Arena could learn from that."}
+
+  - id: mirelle_gwen_rib
+    kind: pair
+    cast: [mirelle, gwen]
+    if: {hurt: true}
+    lines:
+      - {by: gwen, text: "Wrap it tight. I fought a whole season on a cracked rib."}
+      - {by: mirelle, text: "And now you will rest on one. Lie down."}
+
+  - id: mirelle_gwen_pigeons
+    kind: event
+    cast: [mirelle, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: gwen, text: "Mind the gate. It sticks in the rain, and the crowd laughs at whoever pulls it."}
+      - {by: mirelle, text: "The pigeons on the benches are very fat."}
+      - {by: gwen, text: "They eat what the crowd drops. Bread, mostly. Some teeth."}
+
+  - id: mirelle_gwen_third_round
+    kind: event
+    cast: [mirelle, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: mirelle, text: "You were on the ground before the second blow landed."}
+      - {by: gwen, text: "Third blow. Count properly."}
+      - {by: mirelle, text: "I was busy keeping things off you."}
+      - {by: gwen, text: "Then call it the third and a half. Thank you."}
+
+  - id: mirelle_gwen_to_the_face
+    kind: oruun
+    cast: [mirelle, gwen]
+    if: {oruun_line: [kill_pool_stronger]}
+    lines:
+      - {by: gwen, text: "Strong, stronger. He rates them the way I do."}
+      - {by: mirelle, text: "You rate them to their faces. He rates them from the sea. I like yours better."}
+
+  # --- brinna + gwen ---
+  - id: brinna_gwen_footwork
+    kind: pair
+    cast: [brinna, gwen]
+    lines:
+      - {by: gwen, text: "Archers have shot at you all month. They keep missing."}
+      - {by: brinna, text: "The coin."}
+      - {by: gwen, text: "In the Arena we called that footwork."}
+      - {by: brinna, text: "Call it what you like. I call it the coin."}
+
+  - id: brinna_gwen_four_bites
+    kind: pair
+    cast: [brinna, gwen]
+    lines:
+      - {by: brinna, text: "Slow down, Gwen. It is not a bout."}
+      - {by: gwen, text: "Everything is a bout. I won that bowl in four bites."}
+      - {by: brinna, text: "Then you lost the second bowl. There is none."}
+
+  - id: brinna_gwen_losers
+    kind: pair
+    cast: [brinna, gwen]
+    lines:
+      - {by: brinna, text: "Did they feed you well in the Arena?"}
+      - {by: gwen, text: "Winners ate. Losers watched."}
+      - {by: brinna, text: "I would have fed the losers."}
+      - {by: gwen, text: "Then they would have thrown fights for your soup. I would have."}
+
+  - id: brinna_gwen_arm_wrestle
+    kind: pair
+    cast: [brinna, gwen]
+    lines:
+      - {by: gwen, text: "Arm-wrestle. Loser washes the pot."}
+      - {by: brinna, text: "I wash the pot every night anyway."}
+      - {by: gwen, text: "Then you have nothing to lose. Sit down."}
+      - {by: brinna, text: "I have a pot to wash."}
+
+  - id: brinna_gwen_boots
+    kind: pair
+    cast: [brinna, gwen]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Turn your boots toes-out, Gwen."}
+      - {by: gwen, text: "Why?"}
+      - {by: brinna, text: "So whatever walks in the night walks away again."}
+      - {by: gwen, text: "Let it walk in. I could use the practice."}
+
+  - id: brinna_gwen_short_arm
+    kind: pair
+    cast: [brinna, gwen]
+    if: {hurt: true}
+    lines:
+      - {by: gwen, text: "It is a scratch."}
+      - {by: brinna, text: "It is a scratch the length of my arm. Sit."}
+      - {by: gwen, text: "Your arm is short."}
+      - {by: brinna, text: "Sit."}
+
+  - id: brinna_gwen_dumplings
+    kind: event
+    cast: [brinna, gwen]
+    if: {killed: [boss]}
+    lines:
+      - {by: gwen, text: "Five rounds, that one. Best fight this month."}
+      - {by: brinna, text: "Then it is a five-dumpling supper. One for each round."}
+
+  - id: brinna_gwen_could_not_reach
+    kind: event
+    cast: [brinna, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: brinna, text: "You went down and I could not reach you. I could not reach you, Gwen."}
+      - {by: gwen, text: "I got up."}
+      - {by: brinna, text: "Eat this. You are not arguing with me."}
+
+  - id: brinna_gwen_lucky_bread
+    kind: event
+    cast: [brinna, gwen]
+    if: {fell: [brinna]}
+    lines:
+      - {by: gwen, text: "They finally hit you."}
+      - {by: brinna, text: "I lent the coin to the bread this morning. For a good rise."}
+      - {by: gwen, text: "How was the bread?"}
+      - {by: brinna, text: "Lucky."}
+
+  - id: brinna_gwen_turnip
+    kind: oruun
+    cast: [brinna, gwen]
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: gwen, text: "Well done, and that is all. The Arena crowd at least threw flowers."}
+      - {by: brinna, text: "I can throw a turnip."}
+      - {by: gwen, text: "Throw it gently."}
+
+  # --- nyra + gwen ---
+  - id: nyra_gwen_tripped
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: nyra, text: "I bet against you once at the Grand Arena. You slipped in the fourth round. I bought new boots."}
+      - {by: gwen, text: "I did not slip. He tripped me. I want a rematch and your boots."}
+
+  - id: nyra_gwen_poor_fight
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: gwen, text: "That was a three-round fight. Good footwork from the big one."}
+      - {by: nyra, text: "Twelve silver in its pouch and a cracked buckle. A poor fight."}
+      - {by: gwen, text: "You rate them by the purse."}
+      - {by: nyra, text: "You fought for purses for ten years. Do not look at me like that."}
+
+  - id: nyra_gwen_pays_up
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: gwen, text: "I owe you five silver from the bet on the stairs. Here."}
+      - {by: nyra, text: "You pay your debts. Nobody in Seabright pays their debts."}
+      - {by: gwen, text: "In the Arena you pay, or you fight the man you owe. Paying is quicker."}
+
+  - id: nyra_gwen_half_fight
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: gwen, text: "You hung back again. Half that fight was over before you drew."}
+      - {by: nyra, text: "The half that was over is the half that does not pay. I came in for the pockets."}
+
+  - id: nyra_gwen_leather_belt
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: nyra, text: "What does the Arena title pay?"}
+      - {by: gwen, text: "A belt and my name on the wall."}
+      - {by: nyra, text: "A gold belt?"}
+      - {by: gwen, text: "Leather. I want the name."}
+
+  - id: nyra_gwen_scars
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: gwen, text: "A Dunehold lancer gave me this scar in my first year. The bout paid double."}
+      - {by: nyra, text: "A Seabright fishwife gave me mine, over a purse with a shoe in it. That paid nothing."}
+
+  - id: nyra_gwen_afterwards
+    kind: pair
+    cast: [nyra, gwen]
+    lines:
+      - {by: gwen, text: "When this is over I go back to the Arena for the title."}
+      - {by: nyra, text: "When this is over I go back to Seabright and buy the house I used to steal from."}
+
+  - id: nyra_gwen_low_stakes
+    kind: event
+    cast: [nyra, gwen]
+    if: {quest_done: [pit_standing]}
+    lines:
+      - {by: nyra, text: "Three duels for Nadira, and you never once asked what the stakes paid."}
+      - {by: gwen, text: "Stakes are for fighters who might lose."}
+
+  - id: nyra_gwen_second_round
+    kind: event
+    cast: [nyra, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: nyra, text: "You went down. I minded your purse till you got up. It is all there."}
+      - {by: gwen, text: "In the Arena whoever minded my purse took a tenth. Here. Count it."}
+      - {by: nyra, text: "A tenth. I like the Arena more every day."}
+
+  - id: nyra_gwen_oruun_stands
+    kind: oruun
+    cast: [nyra, gwen]
+    if: {oruun_line: [kill_pool_stronger]}
+    lines:
+      - {by: gwen, text: "Four rounds at most. I have fought stronger for a purse."}
+      - {by: nyra, text: "He praises and pays nothing. In the Arena they throw a man like that out of the stands."}
+
+  # --- auralis + gwen ---
+  - id: auralis_gwen_when_it_ends
+    kind: pair
+    cast: [auralis, gwen]
+    lines:
+      - {by: gwen, text: "That was a three-round fight. Somebody has to keep count."}
+      - {by: auralis, text: "Why do you count?"}
+      - {by: gwen, text: "In the Arena somebody calls every round. Out here I call them myself."}
+      - {by: auralis, text: "I will count too, then. I like to know when things end."}
+
+  - id: auralis_gwen_supposed_to_argue
+    kind: pair
+    cast: [auralis, gwen]
+    lines:
+      - {by: gwen, text: "I am the best fighter in this camp."}
+      - {by: auralis, text: "Yes."}
+      - {by: gwen, text: "You are supposed to argue."}
+      - {by: auralis, text: "Why? You are."}
+
+  - id: auralis_gwen_chalk_name
+    kind: pair
+    cast: [auralis, gwen]
+    lines:
+      - {by: gwen, text: "Champions get their names cut into the Arena wall. Mine goes there next."}
+      - {by: auralis, text: "My name was on a wall at the alms house, in chalk, over my bed. They wiped it off when I left."}
+      - {by: gwen, text: "Nobody wipes off stone."}
+
+  - id: auralis_gwen_crowd
+    kind: pair
+    cast: [auralis, gwen]
+    lines:
+      - {by: gwen, text: "Do not heal me in the middle of a round. It looks bad to the crowd."}
+      - {by: auralis, text: "There is no crowd."}
+      - {by: gwen, text: "I can still hear them."}
+
+  - id: auralis_gwen_staves
+    kind: pair
+    cast: [auralis, gwen]
+    lines:
+      - {by: gwen, text: "Spar with me. Staves, no Light."}
+      - {by: auralis, text: "I do not know how."}
+      - {by: gwen, text: "Good. Then you have no bad habits to beat out of you."}
+
+  - id: auralis_gwen_left_foot
+    kind: pair
+    cast: [auralis, gwen]
+    after: [auralis_gwen_staves]
+    lines:
+      - {by: auralis, text: "You step left before every swing. I watched for six nights."}
+      - {by: gwen, text: "Nobody in the Arena ever saw that."}
+      - {by: auralis, text: "Shall I tell them?"}
+      - {by: gwen, text: "No."}
+
+  - id: auralis_gwen_prayer_twice
+    kind: event
+    cast: [auralis, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: gwen, text: "How long was I down?"}
+      - {by: auralis, text: "Long enough for me to say the whole prayer twice."}
+      - {by: gwen, text: "In the Arena that is a lost bout. Do not tell anyone."}
+
+  - id: auralis_gwen_champion_now
+    kind: event
+    cast: [auralis, gwen]
+    if: {killed: [boss]}
+    lines:
+      - {by: gwen, text: "Rate that one against an Arena champion. A good one. Four rounds."}
+      - {by: auralis, text: "Have you fought an Arena champion?"}
+      - {by: gwen, text: "Not yet. I have watched every title bout since I could see over the rail. I know how they breathe."}
+
+  - id: auralis_gwen_title_day
+    kind: event
+    cast: [auralis, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: auralis, text: "So many seats. Do people sit in all of them?"}
+      - {by: gwen, text: "On a title day they sit on each other."}
+      - {by: auralis, text: "I would like to see a title day."}
+      - {by: gwen, text: "You will. Mine."}
+
+  - id: auralis_gwen_oruun_seat
+    kind: oruun
+    cast: [auralis, gwen]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gwen, text: "Praise from somebody in the stands. I never cared for it."}
+      - {by: auralis, text: "He did not pay for a seat."}
+      - {by: gwen, text: "Then he gets no say."}
+
+  # --- grikka + gwen ---
+  - id: grikka_gwen_no_corners
+    kind: pair
+    cast: [grikka, gwen]
+    lines:
+      - {by: gwen, text: "You went in first again. In the Arena they fine you for leaving your corner."}
+      - {by: grikka, text: "No corners in the jungle. Only trees."}
+
+  - id: grikka_gwen_open_left
+    kind: pair
+    cast: [grikka, gwen]
+    lines:
+      - {by: gwen, text: "In the Arena you would be a four-round fighter. Strong, and open on the left."}
+      - {by: grikka, text: "Then hit my left."}
+      - {by: gwen, text: "Tomorrow. A silver says I find it."}
+      - {by: grikka, text: "Two silver says you find my fist."}
+
+  - id: grikka_gwen_paid_debt
+    kind: pair
+    cast: [grikka, gwen]
+    lines:
+      - {by: gwen, text: "Here, two silver. You did not fall today."}
+      - {by: grikka, text: "You bet I would fall?"}
+      - {by: gwen, text: "I bet on the troll. Never again."}
+
+  - id: grikka_gwen_supper_purse
+    kind: pair
+    cast: [grikka, gwen]
+    lines:
+      - {by: grikka, text: "You fought for purses. I fought for supper."}
+      - {by: gwen, text: "Supper is a purse. A small one."}
+      - {by: grikka, text: "Not the way I eat."}
+
+  - id: grikka_gwen_paint_rock
+    kind: pair
+    cast: [grikka, gwen]
+    lines:
+      - {by: grikka, text: "What is the Arena title for?"}
+      - {by: gwen, text: "Best in the Arena. They cut your name into the wall."}
+      - {by: grikka, text: "Orcs cut names on rocks. Only for the dead."}
+
+  - id: grikka_gwen_count_cuts
+    kind: pair
+    cast: [grikka, gwen]
+    if: {hurt: true}
+    lines:
+      - {by: gwen, text: "Nine cuts. In the Arena the judges stop a bout at five."}
+      - {by: grikka, text: "Good thing there are no judges."}
+      - {by: gwen, text: "You would have lost on points."}
+      - {by: grikka, text: "I won on breathing."}
+
+  - id: grikka_gwen_dawn_spar
+    kind: pair
+    cast: [grikka, gwen]
+    lines:
+      - {by: gwen, text: "Sparring at dawn?"}
+      - {by: grikka, text: "At dawn I eat. After that, yes."}
+      - {by: gwen, text: "After that you will be slow."}
+      - {by: grikka, text: "After that I will be heavy. Heavy hits harder."}
+
+  - id: grikka_gwen_arena_small
+    kind: event
+    cast: [grikka, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: grikka, text: "So this is your Arena. Smaller than I thought."}
+      - {by: gwen, text: "Everybody says that until the gate shuts behind them."}
+
+  - id: grikka_gwen_pit_supper
+    kind: event
+    cast: [grikka, gwen]
+    if: {quest_done: [pit_standing]}
+    lines:
+      - {by: gwen, text: "Nadira's three duels. I would have fought them for free."}
+      - {by: grikka, text: "Nadira was tired of boasts. You won three and boasted all the way back to her."}
+      - {by: gwen, text: "Three wins is not a boast. It is a count."}
+
+  - id: grikka_gwen_oruun_purse
+    kind: oruun
+    cast: [grikka, gwen]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: gwen, text: "He praises us again. He was not even there."}
+      - {by: grikka, text: "In the camps we praised the dogs like that."}
+      - {by: gwen, text: "Then do not wag."}
+
+  # --- vaelith + gwen ---
+  - id: vaelith_gwen_arithmetic
+    kind: pair
+    cast: [vaelith, gwen]
+    lines:
+      - {by: gwen, text: "You stand still when you cast. In the Arena that gets you hit."}
+      - {by: vaelith, text: "I stand where the arithmetic says. You stand where the noise is."}
+      - {by: gwen, text: "The noise is where the purse is."}
+
+  - id: vaelith_gwen_one_round
+    kind: pair
+    cast: [vaelith, gwen]
+    lines:
+      - {by: gwen, text: "In the Arena you would last one round."}
+      - {by: vaelith, text: "One round is enough, if I go first."}
+      - {by: gwen, text: "Ha, fair. One round, then."}
+
+  - id: vaelith_gwen_fixed
+    kind: pair
+    cast: [vaelith, gwen]
+    lines:
+      - {by: vaelith, text: "Which Arena bouts are fixed?"}
+      - {by: gwen, text: "None of mine."}
+      - {by: vaelith, text: "That is not what I asked."}
+      - {by: gwen, text: "It is all I will answer."}
+
+  - id: vaelith_gwen_bet_paid
+    kind: pair
+    cast: [vaelith, gwen]
+    lines:
+      - {by: gwen, text: "Two silver. You named that thing before it came out of the trees."}
+      - {by: vaelith, text: "I read its tracks this morning, then the bestiary. I knew before we bet."}
+      - {by: gwen, text: "A bet is a bet. I pay."}
+      - {by: vaelith, text: "Then we bet again tomorrow. Same terms."}
+
+  - id: vaelith_gwen_half_round
+    kind: pair
+    cast: [vaelith, gwen]
+    lines:
+      - {by: gwen, text: "That fight was four rounds."}
+      - {by: vaelith, text: "Who decides where a round ends, out here?"}
+      - {by: gwen, text: "I do."}
+      - {by: vaelith, text: "Then every fight lasts as long as you like. Convenient."}
+
+  - id: vaelith_gwen_bitten
+    kind: pair
+    cast: [vaelith, gwen]
+    lines:
+      - {by: gwen, text: "I have never lost a fight."}
+      - {by: vaelith, text: "Your first year, against the bookmaker's nephew. It is on the Arena wall."}
+      - {by: gwen, text: "He bit."}
+
+  - id: vaelith_gwen_dodger
+    kind: pair
+    cast: [vaelith, gwen]
+    after: [vaelith_regulator_name]
+    lines:
+      - {by: gwen, text: "That thing with your name dodged half my swings."}
+      - {by: vaelith, text: "Half, near enough. I kept a tally."}
+      - {by: gwen, text: "In the Arena they would boo a fighter like that."}
+      - {by: vaelith, text: "It had no Arena. It had a chamber and a timetable."}
+
+  - id: vaelith_gwen_late_bell
+    kind: event
+    cast: [vaelith, gwen]
+    if: {region: [arena]}
+    lines:
+      - {by: vaelith, text: "The Arena bell rang four minutes late today. I checked my glass."}
+      - {by: gwen, text: "The bell-ringer is older than the walls. Do not tell him."}
+      - {by: vaelith, text: "I told him."}
+      - {by: gwen, text: "So that is why he spat."}
+
+  - id: vaelith_gwen_third_round
+    kind: event
+    cast: [vaelith, gwen]
+    if: {fell: [gwen]}
+    lines:
+      - {by: vaelith, text: "You fell eleven breaths into the fight."}
+      - {by: gwen, text: "Twelve."}
+      - {by: vaelith, text: "Eleven. I keep exact time."}
+      - {by: gwen, text: "Then keep it to yourself."}
+
+  - id: vaelith_gwen_oruun_crowd
+    kind: oruun
+    cast: [vaelith, gwen]
+    if: {oruun_line: [kill_pool_pleased]}
+    lines:
+      - {by: gwen, text: "He is pleased. I do not fight to please a man out on the sea."}
+      - {by: vaelith, text: "You fought to please the Arena crowd for years."}
+      - {by: gwen, text: "The crowd paid."}

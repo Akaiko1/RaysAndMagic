@@ -395,7 +395,7 @@ type WatcherConfig struct {
 }
 
 // CampTalkConfig paces the heroes' talk at rest (camp_talk.go,
-// assets/camp_talk.yaml).
+// assets/camp_talk/).
 type CampTalkConfig struct {
 	// IdleChance is the chance a rest with no reaction or event to answer
 	// carries ordinary talk.

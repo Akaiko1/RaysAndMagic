@@ -1,0 +1,777 @@
+scenes:
+  # --- group ---
+  - id: group_watch_order
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {trait: reckless}
+      c: {}
+    if: {night: true}
+    lines:
+      - {by: a, text: "Somebody keeps watch tonight."}
+      - {by: b, text: "{a.name} just volunteered. Look at {a.his} face."}
+      - {by: c, text: "Wake me for the second half.", variants: {celestine: "Wake me for the second half. I will bring tea."}}
+
+  - id: group_supper
+    kind: group
+    roles:
+      a: {trait: practical}
+      b: {}
+      c: {}
+    lines:
+      - {by: a, text: "Bread, cheese, half an onion. Tomorrow we hunt or we buy."}
+      - {by: b, text: "We buy. The last thing {a.name} hunted bit back."}
+      - {by: a, text: "It tasted fine."}
+
+  - id: group_tent_leak
+    kind: group
+    roles:
+      a: {trait: practical}
+      b: {trait: wry}
+      c: {}
+    if: {scene: [camp_forest, camp_highlands, camp_jungle]}
+    lines:
+      - {by: a, text: "The tent leaks on my side. Somebody trade with me."}
+      - {by: b, text: "{a.name} picked that side. {a.He} said the ground was flatter."}
+      - {by: c, text: "It is flatter. It is also a pond.", variants: {mara: "It is flatter by two fingers. It is also a pond.", kael: "Flat ground holds water. Every caravan learns it once."}}
+
+  - id: group_water_ration
+    kind: group
+    roles:
+      a: {trait: practical}
+      b: {trait: reckless}
+      c: {}
+    if: {scene: [camp_desert]}
+    lines:
+      - {by: a, text: "Water skins are at half. One cup each tonight, one at dawn."}
+      - {by: b, text: "I drank mine at noon.", variants: {grikka: "I drank mine at noon. And a lizard's.", gwen: "I drank mine at noon. Fighting is thirsty work."}}
+      - {by: c, text: "Then {b.name} can watch the rest of us drink."}
+
+  - id: group_mist
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {}
+      c: {trait: wry}
+    if: {scene: [camp_highlands]}
+    lines:
+      - {by: a, text: "Mist again. I cannot see past the fire.", variants: {mara: "Mist again. Thirty paces, no more.", gareth: "Mist again. I cannot see either way in."}}
+      - {by: b, text: "Then nothing out there can see in."}
+      - {by: c, text: "Or it can, and it is too polite to say."}
+
+  - id: group_bites
+    kind: group
+    roles:
+      a: {}
+      b: {trait: practical}
+      c: {}
+    if: {scene: [camp_jungle]}
+    lines:
+      - {by: a, text: "Something bit me. Then something else bit the bite."}
+      - {by: b, text: "Rub ash on it. Bugs hate ash.", variants: {elara: "Rub this paste on it. I made it from the last thing that bit me.", brinna: "Rub ash on it. Grandmother swore by ash."}}
+      - {by: c, text: "{b.name} says that every night, and scratches all the same."}
+
+  - id: group_no_sky
+    kind: group
+    roles:
+      a: {}
+      b: {}
+      c: {}
+    if: {scene: [camp_dungeon]}
+    lines:
+      - {by: a, text: "No sky down here. Is it night yet?"}
+      - {by: b, text: "Night. {a.name} is yawning.", variants: {auralis: "Dusk. I just woke, so it is dusk.", mara: "Night. Eleven hours of walking, by my count."}}
+      - {by: c, text: "Then somebody take first watch, and stop asking."}
+
+  - id: group_tide
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {trait: reckless}
+      c: {}
+    if: {scene: [camp_water]}
+    lines:
+      - {by: a, text: "The tide comes up to that rock. We sleep above it."}
+      - {by: b, text: "I like the sound of the water."}
+      - {by: c, text: "You will like it less in your boots.", variants: {nyra: "You will like it less in your boots. My family ran a ferry. I know the tide."}}
+
+  - id: group_two_days
+    kind: group
+    roles:
+      a: {trait: reckless}
+      b: {}
+      c: {trait: wry}
+    lines:
+      - {by: a, text: "How far to the next town?"}
+      - {by: b, text: "Two days.", variants: {kael: "Two days on foot. Three if we talk.", mara: "Two days. Fifty thousand paces, near enough."}}
+      - {by: c, text: "{b.name} said two days yesterday."}
+
+  - id: group_bridge
+    kind: group
+    roles:
+      a: {trait: bookish}
+      b: {trait: practical}
+      c: {}
+    lines:
+      - {by: a, text: "The map shows a bridge here.", variants: {lysander: "The map shows a bridge here. I copied it from the Tower library myself.", vaelith: "The map shows a bridge here. The map is very sure of it."}}
+      - {by: b, text: "There is no bridge here."}
+      - {by: c, text: "There was a bridge. Now there are two posts and a river."}
+
+  - id: group_repair_share
+    kind: group
+    roles:
+      a: {trait: practical}
+      b: {trait: proud}
+      c: {}
+    lines:
+      - {by: a, text: "Four shares of the gold, and a fifth for repairs."}
+      - {by: b, text: "I broke nothing."}
+      - {by: c, text: "{b.name} broke two shields and a door this week.", variants: {nyra: "{b.name} broke two shields and a door. I will take the door's share."}}
+
+  - id: group_potion_price
+    kind: group
+    roles:
+      a: {}
+      b: {trait: practical}
+      c: {trait: wry}
+    lines:
+      - {by: a, text: "I paid twenty gold for a healing potion. The shopkeeper smiled.", variants: {nyra: "I paid twenty gold for a healing potion. Then I took two more on my way out."}}
+      - {by: b, text: "You paid too much."}
+      - {by: c, text: "Then he will be smiling for a week."}
+
+  - id: group_snore
+    kind: group
+    roles:
+      a: {}
+      b: {trait: wry}
+      c: {trait: blunt}
+    if: {night: true}
+    lines:
+      - {by: b, text: "Somebody snores. Loudly. Every night."}
+      - {by: c, text: "{a.name}."}
+      - {by: a, text: "I do not snore.", variants: {grikka: "I snore. Sleep further off.", kael: "I snore. It tells you I am still alive."}}
+
+  - id: group_sleep_talk
+    kind: group
+    roles:
+      a: {}
+      b: {}
+      c: {trait: curious}
+    if: {night: true}
+    lines:
+      - {by: b, text: "{a.name} talks in {a.his} sleep."}
+      - {by: c, text: "What does {a.he} say?"}
+      - {by: b, text: "Numbers."}
+      - {by: a, text: "Watches. I count the watches.", variants: {gwen: "Rounds. I count rounds.", mara: "Paces. I count them asleep too.", gareth: "Heads. Four. Always four."}}
+
+  - id: group_bandages
+    kind: group
+    roles:
+      a: {}
+      b: {trait: practical}
+      c: {}
+    if: {hurt: true}
+    lines:
+      - {by: a, text: "Who has bandages left?"}
+      - {by: b, text: "I used my last on {c.name}.", variants: {brinna: "I used my last on {c.name}. Grandmother would boil a shirt."}}
+      - {by: c, text: "And I used my shirt on {a.name}. Nobody is getting my trousers."}
+
+  - id: group_split_head
+    kind: group
+    roles:
+      a: {}
+      b: {trait: wry}
+      c: {trait: blunt}
+    if: {hurt: true}
+    lines:
+      - {by: a, text: "Nobody talk. My head is splitting."}
+      - {by: b, text: "{a.name} said that loudly."}
+      - {by: c, text: "Sleep. Talk tomorrow.", variants: {sora: "Sleep.", gareth: "Sleep. I have the watch."}}
+
+  - id: group_stay_put
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {}
+      c: {trait: wry}
+    if: {hurt: true}
+    lines:
+      - {by: a, text: "We stay here two nights. Nobody argues."}
+      - {by: b, text: "Nobody can stand up to argue."}
+      - {by: c, text: "I can argue lying down. Watch me."}
+
+  - id: group_stick
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {}
+      c: {trait: reckless}
+    if: {night: true}
+    lines:
+      - {by: a, text: "Something out there just stepped on a stick."}
+      - {by: b, text: "Wind."}
+      - {by: a, text: "Wind does not step."}
+      - {by: c, text: "I will go and look.", variants: {gwen: "I will go and look. If it wants a fight, it can have one.", grikka: "I go. If it is food, I bring it back."}}
+
+  - id: group_stars
+    kind: group
+    roles:
+      a: {trait: curious}
+      b: {}
+      c: {}
+    if: {night: true}
+    lines:
+      - {by: a, text: "Does anyone know the names of the stars?"}
+      - {by: b, text: "My father named six of them. He made up four.", variants: {lysander: "The Tower library lists ninety. I copied half before I left.", kael: "Guides know three: the one for north, the one for water and the one for home."}}
+      - {by: c, text: "Name one, then. Slowly. I am falling asleep."}
+
+  - id: group_too_quiet
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {trait: reckless}
+      c: {}
+    if: {night: true}
+    lines:
+      - {by: b, text: "Nothing has come at us for two nights."}
+      - {by: a, text: "That is what worries me."}
+      - {by: c, text: "{a.name} would worry in a locked room with the key in {a.his} hand."}
+
+  - id: group_boots
+    kind: group
+    roles:
+      a: {}
+      b: {trait: blunt}
+      c: {}
+    lines:
+      - {by: a, text: "Whose boots are those by the fire?"}
+      - {by: b, text: "Mine. They are drying.", variants: {auberon: "Mine. A Gatewarden's boots are dry before he sleeps."}}
+      - {by: c, text: "They are smoking."}
+
+  - id: group_porridge
+    kind: group
+    roles:
+      a: {}
+      b: {trait: warm}
+      c: {}
+    lines:
+      - {by: a, text: "Who burned the porridge?"}
+      - {by: b, text: "I did. Eat it anyway. It is warm.", variants: {grikka: "Me. Burned is a taste. Eat.", kael: "I did. On the road you learn to like it burned."}}
+      - {by: c, text: "It is black."}
+
+  - id: group_salt
+    kind: group
+    roles:
+      a: {trait: practical}
+      b: {}
+      c: {trait: wry}
+    lines:
+      - {by: a, text: "We are out of salt.", variants: {brinna: "We are out of salt. Grandmother says no salt, no luck. We buy some at the next town."}}
+      - {by: b, text: "Then supper tastes the way it always does."}
+      - {by: c, text: "{b.name} has been cooking without salt all week. Nobody noticed."}
+
+  - id: group_firewood
+    kind: group
+    roles:
+      a: {}
+      b: {trait: proud}
+      c: {}
+    lines:
+      - {by: a, text: "Whose turn for firewood?"}
+      - {by: b, text: "Not mine. I fetched it at the last camp.", variants: {isolde: "Not mine. By the roster, the last camp was me.", auberon: "Not mine. I fetched it at the last camp, and I keep count."}}
+      - {by: c, text: "{b.name} fetched one stick and called it a load."}
+
+  - id: group_no_song
+    kind: group
+    roles:
+      a: {trait: warm}
+      b: {trait: blunt}
+      c: {}
+    lines:
+      - {by: a, text: "Somebody sing something.", variants: {brinna: "Somebody sing. Grandmother sang over every pot."}}
+      - {by: b, text: "No.", variants: {gwen: "No. I sing after a win, not before."}}
+      - {by: c, text: "{b.name} sings when {b.he} thinks the camp is asleep. I have heard {b.him}."}
+
+  - id: group_marsh
+    kind: group
+    roles:
+      a: {trait: reckless}
+      b: {trait: wary}
+      c: {}
+    lines:
+      - {by: a, text: "There is a shortcut through the marsh. Half a day saved.", variants: {elara: "There is a shortcut through the marsh. Half a day saved, and frogs. I need a frog."}}
+      - {by: b, text: "Half a day saved and one of us lost."}
+      - {by: c, text: "We take the road. {a.name} can take the marsh and meet us there."}
+
+  - id: group_wyvern
+    kind: group
+    roles:
+      a: {}
+      b: {}
+      c: {trait: wry}
+    lines:
+      - {by: a, text: "The Wandering Wyvern had a roof. And a fire twice this size."}
+      - {by: b, text: "And beer."}
+      - {by: c, text: "And a bill. Nobody misses the bill.", variants: {nyra: "And a bill. I left without paying it. Twice."}}
+
+  - id: group_letters
+    kind: group
+    roles:
+      a: {trait: warm}
+      b: {}
+      c: {}
+    lines:
+      - {by: a, text: "Has anyone written home?"}
+      - {by: b, text: "To whom?", variants: {kael: "Home is the road. It gets no letters.", grikka: "Home is my uncle's camp. No letters."}}
+      - {by: c, text: "I wrote to my cousin once. The letter went in the river, and so did I.", variants: {grikka: "I sent my cousin a rock with a mark on it once. He sent one back."}}
+
+  - id: group_cold_hands
+    kind: group
+    roles:
+      a: {}
+      b: {trait: warm}
+      c: {}
+    if: {night: true, scene: [camp_highlands]}
+    lines:
+      - {by: a, text: "My hands are too cold to hold the cup."}
+      - {by: b, text: "Sit closer to the fire. Closer. There.", variants: {kael: "Put them under your arms. An old trick for cold nights."}}
+      - {by: c, text: "Give the cup to me, then. I will hold it for you. And drink it."}
+
+  - id: group_desert_night
+    kind: group
+    roles:
+      a: {}
+      b: {}
+      c: {trait: wry}
+    if: {night: true, scene: [camp_desert]}
+    lines:
+      - {by: a, text: "All day I wanted shade. Now I want a second blanket."}
+      - {by: b, text: "Hot by day, cold by night. That is the desert.", variants: {kael: "Desert nights. I have seen caravans freeze in the dark and burn at noon."}}
+      - {by: c, text: "And sand in the soup at both."}
+
+  - id: group_cliff_edge
+    kind: group
+    roles:
+      a: {trait: wary}
+      b: {trait: reckless}
+      c: {}
+    if: {scene: [camp_dragon_cliffs]}
+    lines:
+      - {by: a, text: "Nobody sleeps near the edge.", variants: {gareth: "Nobody sleeps within ten paces of the edge."}}
+      - {by: b, text: "The view is better there."}
+      - {by: c, text: "The fall is longer too."}
+
+  - id: group_petals
+    kind: group
+    roles:
+      a: {}
+      b: {trait: practical}
+      c: {}
+    if: {scene: [camp_sakura_garden]}
+    lines:
+      - {by: a, text: "There are petals in my soup."}
+      - {by: b, text: "Eat around them."}
+      - {by: c, text: "Or eat them. {a.name} has eaten worse this week.", variants: {grikka: "Or eat them. I did. They taste of nothing."}}
+
+  # --- oruun ---
+  - id: oruun_camp_told_it_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: a, text: "He told it not to. Told what?"}
+      - {by: b, text: "Whatever is out there. I am not asking him."}
+
+  - id: oruun_camp_fire_seen_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: a, text: "He can see our fire from the shore."}
+      - {by: b, text: "Then we bank it low and sleep in our boots."}
+
+  - id: oruun_camp_long_road_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: a, text: "He asks why the Tower needs us."}
+      - {by: b, text: "So do I. The Tower pays. That is the only answer I have."}
+
+  - id: oruun_camp_count_wounds_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: a, text: "He counts our wounds. How does he count them from the sea?"}
+      - {by: b, text: "He does not say. Count yours anyway, {a.name}."}
+
+  - id: oruun_camp_mage_hands_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: a, text: "He says our mage does not know what the Light is."}
+      - {by: b, text: "None of us know. We know what it does. That has been enough so far."}
+
+  - id: oruun_camp_ash_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: a, text: "Ash-walkers. I never asked what burned."}
+      - {by: b, text: "Ask at the Tower. Ask politely. Then tell me what they said."}
+
+  - id: oruun_camp_tower_late_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: a, text: "An empty chair, and the Tower looking at us. I do not like being looked at."}
+      - {by: b, text: "Nobody sits in that chair for free. Remember that when they offer it."}
+
+  - id: oruun_camp_hurt_wait_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: a, text: "He is happy to wait. I would like to know for what."}
+      - {by: b, text: "For us to heal. Then for something else. Hold still, {a.name}, I will bind that."}
+
+  - id: oruun_camp_hurt_use_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: a, text: "No use to him dead. So we are of use to him alive."}
+      - {by: b, text: "That is the part I do not like."}
+
+  - id: oruun_camp_night_fire_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: a, text: "He likes to look at our fire."}
+      - {by: b, text: "Let him look. Tomorrow we camp in a ditch."}
+
+  - id: oruun_camp_dragons_built_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_dragons_built]}
+    lines:
+      - {by: a, text: "The Tower built the dragons? He says it as if he was there."}
+      - {by: b, text: "Built or born, they die the same. I care about that part."}
+
+  - id: oruun_camp_seals_secret_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: a, text: "Sylwen says the seals keep the dragons in. He says they keep a secret in."}
+      - {by: b, text: "Sylwen fights beside us. He sits in the sea. I know whom I believe."}
+
+  - id: oruun_camp_one_less_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: a, text: "His ship. He has a ship, and the dragons stood between it and the Tower."}
+      - {by: b, text: "Then we are clearing his road. I would rather not think about that tonight."}
+
+  - id: oruun_camp_in_you_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_in_you], form: {a: none, b: none}}
+    lines:
+      - {by: a, text: "If he can see it from the sea, so can everything else out there."}
+      - {by: b, text: "Then our Archmage sleeps in the middle of the camp. Always."}
+
+  - id: oruun_camp_sleeps_lighter_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_sleeps_lighter], form: {a: none, b: none}}
+    lines:
+      - {by: a, text: "He knows how our Archmage sleeps."}
+      - {by: b, text: "He knows too much about this camp. Double the watch."}
+
+  - id: oruun_camp_keep_safe_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: a, text: "The last one. He means the Lich King."}
+      - {by: b, text: "He means it as a warning. Or a promise. I cannot tell which."}
+
+  - id: oruun_camp_best_thing_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: a, text: "The Tower is not going anywhere. It has stood on that hill longer than any of us."}
+      - {by: b, text: "Towers do not run. The people in them do."}
+
+  - id: oruun_camp_others_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: a, text: "He has others. And time."}
+      - {by: b, text: "He did not say how many others. A man with plenty names the number."}
+
+  - id: oruun_camp_coming_up_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: a, text: "He is coming up himself."}
+      - {by: b, text: "Good. I am tired of talking to a light on the water."}
+
+  - id: oruun_kill_thief_bug_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: a, text: "The gold bug was his. He says he has more."}
+      - {by: b, text: "Then we keep our rings on our fingers and our fingers in our gloves."}
+
+  - id: oruun_kill_orc_warlord_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: a, text: "He promised the orc a crown, and we saved him paying for it."}
+      - {by: b, text: "He never meant to pay. Remember that the day he promises us something."}
+
+  - id: oruun_kill_samurai_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: a, text: "He blames the Tower for the rot. He blames the Tower for everything."}
+      - {by: b, text: "We have all touched the Tower. I am checking my hands tonight."}
+
+  - id: oruun_kill_lich_king_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: a, text: "He is very keen that we take what the Tower gives us."}
+      - {by: b, text: "Then we think twice before we take anything."}
+
+  - id: oruun_kill_elder_dragon_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_elder_dragon]}
+    lines:
+      - {by: a, text: "One fewer, and he did not lift a hand. We lifted ours."}
+      - {by: b, text: "The dragon was trying to eat us at the time. I did not lift mine for him."}
+
+  - id: oruun_kill_brood_mother_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: a, text: "Nothing left between him and the Tower now but us."}
+      - {by: b, text: "Then we stand there. That is what we are paid for."}
+
+  - id: oruun_kill_god_of_death_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: a, text: "We opened a door in the sand, and he is glad of it."}
+      - {by: b, text: "Then we find that door and shut it before he gets there."}
+
+  - id: oruun_kill_alien_enforcer_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_alien_enforcer]}
+    lines:
+      - {by: a, text: "We broke his Enforcer. He is coming up himself."}
+      - {by: b, text: "Up from where? We have been down in those depths and never saw his ship."}
+
+  - id: oruun_kill_solstice_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: a, text: "He sounds very sure the builders of the ruins are gone."}
+      - {by: b, text: "Sure enough to make me wonder how he knows."}
+
+  - id: oruun_kill_pool_well_done_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: a, text: "I did not ask for his praise."}
+      - {by: b, text: "Nor did I. 'Keep going,' he says. Going where he wants us, I expect."}
+
+  - id: oruun_kill_pool_stronger_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_stronger]}
+    lines:
+      - {by: a, text: "He says we are stronger. Good for whom?"}
+      - {by: b, text: "Good for him. That is the trouble."}
+
+  - id: oruun_kill_pool_saw_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: a, text: "He saw the fight from the sea."}
+      - {by: b, text: "Then he saw where I missed. Next time I will not miss."}
+
+  - id: oruun_kill_pool_pleased_any
+    kind: oruun
+    roles:
+      a: {}
+      b: {}
+    if: {oruun_line: [kill_pool_pleased]}
+    lines:
+      - {by: a, text: "The Tower is pleased. He is pleased. Everyone is pleased with us."}
+      - {by: b, text: "When both sides of a war are pleased with you, count your gold twice."}
+
+  # --- event ---
+  - id: celestine_fallen
+    kind: event
+    cast: [celestine]
+    roles:
+      a: {}
+    if: {fell: [a]}
+    lines:
+      - {by: celestine, text: "{a.name}, sit up. Slowly. You were on the ground and I could not find your breath."}
+      - {by: a, text: "I am up. Stop counting my ribs.", variants: {gareth: "I am up. That is enough fuss."}}
+
+  - id: level_up_noticed
+    kind: event
+    roles:
+      a: {}
+      b: {}
+    if: {level_up: [a]}
+    lines:
+      - {by: b, text: "{a.name} hit harder today. I saw it."}
+      - {by: a, text: "I have been practising on things that try to eat me."}
+
+  - id: group_count_off
+    kind: event
+    roles:
+      a: {}
+      b: {}
+      c: {}
+      d: {}
+    if: {killed: [boss]}
+    lines:
+      - {by: a, text: "Count off. Everybody.", variants: {celestine: "Count off. I count you every night. Tonight count yourselves.", gareth: "Count off. Now."}}
+      - {by: b, text: "One."}
+      - {by: c, text: "Two, and a cracked rib."}
+      - {by: d, text: "Three. {a.name} is four. We are all here."}
+
+  - id: group_trophy
+    kind: event
+    roles:
+      a: {trait: practical}
+      b: {trait: devout}
+      c: {}
+    if: {killed: [boss]}
+    lines:
+      - {by: a, text: "Do we take anything off it? A trophy?", variants: {elara: "Do we take anything off it? I have three empty jars."}}
+      - {by: b, text: "Leave the dead alone.", variants: {sora: "Leave it."}}
+      - {by: c, text: "Take one piece and leave the rest. Then everybody is happy."}
+
+  - id: group_biggest
+    kind: event
+    roles:
+      a: {}
+      b: {trait: wry}
+      c: {}
+    if: {killed: [boss]}
+    lines:
+      - {by: a, text: "That was the biggest one yet.", variants: {gwen: "That was the biggest one yet. I rate it a nine."}}
+      - {by: b, text: "{a.name} says that every time."}
+      - {by: c, text: "{a.He} is right every time. Pass the bread."}
+
+  - id: group_call_out
+    kind: event
+    roles:
+      a: {}
+      b: {trait: blunt}
+      c: {trait: warm}
+    if: {fell: [a]}
+    lines:
+      - {by: b, text: "{a.name}, next time call out before you go down."}
+      - {by: a, text: "I was busy going down.", variants: {gwen: "I was busy hitting it."}}
+      - {by: c, text: "Leave {a.him} be. Here, drink this. Slowly.", variants: {brinna: "Leave {a.him} be. Eat this first. Grandmother fed everybody after a fall."}}
+
+  - id: auralis_second_fire
+    kind: event
+    cast: [auralis]
+    roles:
+      a: {}
+    after: [auralis_watching_now, raising]
+    if: {form: {a: archmage}}
+    lines:
+      - {by: auralis, text: "Since the white chamber I feel {a.name} the way I feel dawn coming. I could find {a.him} with my eyes shut."}
+      - {by: a, text: "Then you will always know where I am. Do not wake me to prove it."}

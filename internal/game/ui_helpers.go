@@ -1190,7 +1190,7 @@ func drawUIText(screen *ebiten.Image, text string, x, y int) {
 // each on-screen label costs one DrawImage per frame instead of 9-10 blits
 // (the party HUD alone emits ~40 labels/frame). Two-generation eviction: when
 // the live map fills it becomes the fallback generation and hits promote back,
-// so per-frame-unique strings (FPS counter, ticking HP) age out without ever
+// so changing strings (such as ticking HP) age out without ever
 // re-rasterizing the stable HUD set.
 const outlinedLabelCacheMax = 256
 
@@ -1212,10 +1212,12 @@ func outlinedLabelImage(text string, col color.Color) *ebiten.Image {
 	return normalText.imageIn(activeUIFont(), text, col)
 }
 
+const uiLabelRadius = 1
+
 // uiLabelOrigin is where a label image's pen starts: past the outline and
 // the room glyphs may take left of their pen.
 func uiLabelOrigin(font *uiGlyphAtlas) (int, int) {
-	return 1 + font.pad, 1
+	return uiLabelRadius + font.pad, uiLabelRadius
 }
 
 func (style uiLabelStyle) imageIn(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
@@ -1238,12 +1240,16 @@ func (style uiLabelStyle) imageIn(font *uiGlyphAtlas, text string, col color.Col
 	return img
 }
 
+func (font *uiGlyphAtlas) labelMaskWidth(advance int) int {
+	return advance + 2 + font.pad
+}
+
 // renderOutlinedLabel rasterizes text once into the scratch and composes the
 // 8-direction dark outline + colored body into a (w+2)x(h+2) image; the body
 // sits at (1,1) so the outline fits inside the bounds, and the pen starts
 // font.pad further right.
 func (style uiLabelStyle) renderOutlinedLabel(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
-	w := font.width(text) + 2 + font.pad
+	w := font.labelMaskWidth(font.width(text))
 	h := uiTextCharHeight
 	ensureUITextScratch(w, h)
 	uiTextScratch.Fill(color.RGBA{0, 0, 0, 0})
@@ -1256,19 +1262,25 @@ func (style uiLabelStyle) renderOutlinedLabel(font *uiGlyphAtlas, text string, c
 // w x h into a (w+2)x(h+2) label: the 8-direction dark outline, then the body
 // in col's metal at (1,1).
 func (style uiLabelStyle) outlineScratchGlyphs(w, h int, col color.Color) *ebiten.Image {
-	return style.outlineScratch(w, h, 1, col)
+	return style.outlineScratch(w, h, uiLabelRadius, col)
 }
 
 func (style uiLabelStyle) outlineScratch(w, h, radius int, col color.Color) *ebiten.Image {
-	glyphs := uiTextScratch.RecyclableSubImage(image.Rect(0, 0, w, h))
-	defer glyphs.Recycle()
-
 	img := ebiten.NewImage(w+2*radius, h+2*radius)
+	style.paintLabel(img, uiTextScratch, image.Rect(0, 0, w, h), radius, col)
+	return img
+}
+
+// paintLabel draws one glyph mask into a blank label or a row of a shared sheet.
+func (style uiLabelStyle) paintLabel(img, mask *ebiten.Image, src image.Rectangle, radius int, col color.Color) {
+	glyphs := mask.RecyclableSubImage(src)
+	defer glyphs.Recycle()
+	x, y := img.Bounds().Min.X+radius, img.Bounds().Min.Y+radius
 	blit := func(dx, dy int, c color.Color) {
 		opts := &ebiten.DrawImageOptions{}
 		r, g, b, a := c.RGBA()
 		opts.ColorScale.Scale(float32(r)/65535, float32(g)/65535, float32(b)/65535, float32(a)/65535)
-		opts.GeoM.Translate(float64(radius+dx), float64(radius+dy))
+		opts.GeoM.Translate(float64(x+dx), float64(y+dy))
 		uiDrawImage(img, glyphs, opts)
 	}
 	for i := 1; i <= radius; i++ {
@@ -1278,8 +1290,7 @@ func (style uiLabelStyle) outlineScratch(w, h, radius int, col color.Color) *ebi
 	}
 	// Every text tint uses the same metallic ramp. Keep the authored base and
 	// alpha; colour values never opt a label into or out of its visual style.
-	drawMetalBody(img, radius, radius, w, h, col)
-	return img
+	drawMetalBody(img, glyphs, x, y, col)
 }
 
 // drawUITextColored draws left-aligned text wrapped in a dark 8-direction
@@ -1312,13 +1323,17 @@ func (style uiLabelStyle) drawIn(screen *ebiten.Image, font *uiGlyphAtlas, text 
 	if text == "" {
 		return
 	}
+	drawLabelImage(screen, style.imageIn(font, text, col), font, x, y, alpha)
+}
+
+func drawLabelImage(screen, img *ebiten.Image, font *uiGlyphAtlas, x, y int, alpha float64) {
 	ox, oy := uiLabelOrigin(font)
 	opts := &ebiten.DrawImageOptions{}
 	opts.GeoM.Translate(float64(x-ox), float64(y-oy))
 	if alpha < 1 {
 		opts.ColorScale.ScaleAlpha(float32(alpha))
 	}
-	uiDrawImage(screen, style.imageIn(font, text, col), opts)
+	uiDrawImage(screen, img, opts)
 }
 
 func lerpByte(a, b uint8, t float64) uint8 {
@@ -1343,9 +1358,11 @@ func metalShade(base color.RGBA, t float64) color.RGBA {
 	}
 }
 
-// drawMetalBody fills the already-rasterized glyph (in uiTextScratch) with the
+// drawMetalBody fills the already-rasterized glyph mask with the
 // metalShade gradient, blitting it in thin horizontal bands top->bottom.
-func drawMetalBody(screen *ebiten.Image, x, y, w, h int, base color.Color) {
+func drawMetalBody(screen, glyphs *ebiten.Image, x, y int, base color.Color) {
+	bounds := glyphs.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
 	tint := color.NRGBAModel.Convert(base).(color.NRGBA)
 	opaque := color.RGBA{tint.R, tint.G, tint.B, 255}
 	const band = 2
@@ -1355,7 +1372,7 @@ func drawMetalBody(screen *ebiten.Image, x, y, w, h int, base color.Color) {
 			sh = h - sy
 		}
 		c := metalShade(opaque, (float64(sy)+float64(sh)/2)/float64(h))
-		strip := uiTextScratch.RecyclableSubImage(image.Rect(0, sy, w, sy+sh))
+		strip := glyphs.RecyclableSubImage(image.Rect(0, sy, w, sy+sh).Add(bounds.Min))
 		op := &ebiten.DrawImageOptions{}
 		op.ColorScale = colorScaleRGBA(color.NRGBA{c.R, c.G, c.B, tint.A}.RGBA())
 		op.GeoM.Translate(float64(x), float64(y+sy))

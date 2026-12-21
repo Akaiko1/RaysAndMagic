@@ -78,6 +78,7 @@ type UISystem struct {
 	collectionTemplates map[string]items.Item
 	collectionBag       []collectionBagEntry
 	atlas               worldAtlas
+	fpsLabels           fpsLabelSheet
 	hudIconSilhouettes  uiColorBake // white hover rims of action-rail icons
 
 	journalRewardItems      map[string]items.Item

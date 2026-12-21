@@ -114,12 +114,13 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 	depths, tops := r.game.depthBuffer, r.game.wallTopBuffer
 	occlusion := r.standeeWallOcclusion
 
-	// A negative Custom2 distinguishes strips from the narrow-column fallback.
-	// Integers encode the layer/filter flags, the fraction keeps the mip blend.
-	// Keep the blend inside each flag interval, away from floor boundaries even
-	// when interpolating constant attributes introduces a few ULPs of error.
+	// The strip layout (standeeStripMarker): integers encode the layer and
+	// filter flags, the fraction keeps the mip blend, inside each flag interval
+	// and away from floor boundaries even when interpolating constant
+	// attributes introduces a few ULPs of error.
 	if !sheet {
-		material.Custom2 = -(1 + 4*material.Custom1 + 2*material.Custom2 + 0.25 + 0.5*material.Custom0)
+		material.Custom2 = -(standeeStripMarker + standeeStripLayerStride*material.Custom1 + standeeStripFilterStride*material.Custom2 +
+			standeeStripBlendBase + standeeStripBlendSpan*material.Custom0)
 	}
 	column := func(x int) standeeClipSample {
 		offset := float64(x-minX) + 0.5
@@ -183,7 +184,7 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		if left.state == standeeClipHidden {
 			return true
 		}
-		pieces := trim.pieces(end - start)
+		pieces := trim.pieces(end-start, left, right)
 		trimmed := pieces > 0
 		pieces = max(pieces, 1)
 		for piece := 0; piece < pieces; piece++ {

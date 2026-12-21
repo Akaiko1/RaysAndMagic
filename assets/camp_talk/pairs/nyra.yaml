@@ -1,0 +1,535 @@
+scenes:
+  # --- gareth + nyra ---
+  - id: gareth_nyra_pier_six
+    kind: pair
+    cast: [gareth, nyra]
+    lines:
+      - {by: nyra, text: "You arrested me once. Pier Six. You were taller then."}
+      - {by: gareth, text: "I was the same height. You were standing on a crate."}
+
+  - id: gareth_nyra_lantern
+    kind: event
+    cast: [gareth, nyra]
+    after: [gareth_nyra_pier_six, lamps]
+    lines:
+      - {by: nyra, text: "Brannoc still stands on Pier Six. He held the lantern while you chained me."}
+      - {by: gareth, text: "He held it so I could spell your name right."}
+      - {by: nyra, text: "You spelled it wrong anyway."}
+
+  - id: gareth_nyra_no_oars
+    kind: event
+    cast: [gareth, nyra]
+    after: [gareth_nyra_lantern, enforcer]
+    lines:
+      - {by: gareth, text: "The night I took you on Pier Six, a boat came in against the tide with no oars."}
+      - {by: nyra, text: "My buyer. You scared him off. That cost me sixty gold."}
+      - {by: gareth, text: "I wrote him down as a drifter. I should have taken him first."}
+
+  - id: gareth_nyra_dent
+    kind: pair
+    cast: [gareth, nyra]
+    lines:
+      - {by: nyra, text: "Your plate would fetch ninety gold in the lower town. Eighty, with that dent."}
+      - {by: gareth, text: "It is not for sale."}
+      - {by: nyra, text: "Not today. I will ask again when you are short of money."}
+      - {by: gareth, text: "Then I sleep in it."}
+
+  - id: gareth_nyra_watch_pay
+    kind: pair
+    cast: [gareth, nyra]
+    if: {night: true}
+    lines:
+      - {by: gareth, text: "You take the second watch."}
+      - {by: nyra, text: "For what pay?"}
+      - {by: gareth, text: "You keep your purse."}
+      - {by: nyra, text: "Fair."}
+
+  - id: gareth_nyra_ferry
+    kind: pair
+    cast: [gareth, nyra]
+    lines:
+      - {by: gareth, text: "Your family ran the night ferry."}
+      - {by: nyra, text: "Ran it well. The watch never caught it."}
+      - {by: gareth, text: "We caught it twice. Your mother talked her way off both times."}
+      - {by: nyra, text: "She taught me everything."}
+
+  - id: gareth_nyra_doors
+    kind: pair
+    cast: [gareth, nyra]
+    lines:
+      - {by: nyra, text: "You count the doors. I count the purses."}
+      - {by: gareth, text: "Between us we know where everyone in a room is going."}
+      - {by: nyra, text: "And what they will have on them when they get there."}
+
+  - id: gareth_nyra_warning
+    kind: pair
+    cast: [gareth, nyra]
+    after: [gareth_nyra_pier_six]
+    lines:
+      - {by: nyra, text: "In the lower town your name was a warning for children."}
+      - {by: gareth, text: "Good."}
+      - {by: nyra, text: "My mother used it on me. It did not work."}
+
+  - id: gareth_nyra_pockets
+    kind: event
+    cast: [gareth, nyra]
+    if: {fell: [gareth]}
+    lines:
+      - {by: nyra, text: "While you were on the ground, nobody went through your pockets. I saw to it."}
+      - {by: gareth, text: "Thank you."}
+      - {by: nyra, text: "Do not tell the watch. It would ruin me."}
+
+  - id: gareth_nyra_bill
+    kind: oruun
+    cast: [gareth, nyra]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire, camp_one_less, kill_pool_saw]}
+    lines:
+      - {by: nyra, text: "He lives on the water and talks about it like a harbor master."}
+      - {by: gareth, text: "Harbor masters pay their dues to the watch."}
+      - {by: nyra, text: "Send him a bill. I will deliver it, for a share."}
+
+  # --- lysander + nyra ---
+  - id: lysander_nyra_forty_gold
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: nyra, text: "Those Tower books would fetch twenty gold apiece in Seabright."}
+      - {by: lysander, text: "Nobody in Seabright can read them."}
+      - {by: nyra, text: "Nobody has to read them. They have to look old."}
+
+  - id: lysander_nyra_lighter
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: lysander, text: "You picked that merchant's pocket in Dunehold."}
+      - {by: nyra, text: "I gave it back."}
+      - {by: lysander, text: "Empty."}
+      - {by: nyra, text: "Lighter. There is a difference."}
+
+  - id: lysander_nyra_wasted_theft
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: nyra, text: "You stole pages from the Tower at fourteen. Who bought them?"}
+      - {by: lysander, text: "Nobody. I read them."}
+      - {by: nyra, text: "What a waste of a good theft."}
+
+  - id: lysander_nyra_night_fare
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: lysander, text: "Why did your family run the ferry at night?"}
+      - {by: nyra, text: "Fewer questions after dark, and the fare doubles."}
+      - {by: lysander, text: "Those are two reasons."}
+      - {by: nyra, text: "We had more. I am keeping those."}
+
+  - id: lysander_nyra_hoard_list
+    kind: event
+    cast: [lysander, nyra]
+    if: {killed: [golden_thief_bug]}
+    lines:
+      - {by: lysander, text: "Before you pocket anything from that hoard, I want a list."}
+      - {by: nyra, text: "A list of what?"}
+      - {by: lysander, text: "Of what you pocket."}
+      - {by: nyra, text: "Short list. Getting shorter."}
+
+  - id: lysander_nyra_two_coppers
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: nyra, text: "You could charge for lighting fires. A copper a hearth."}
+      - {by: lysander, text: "I spent ten years learning fire."}
+      - {by: nyra, text: "Then two coppers."}
+
+  - id: lysander_nyra_fee_twice
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: nyra, text: "Our share comes to a hundred and twelve each."}
+      - {by: lysander, text: "A hundred and eight. You added your fee twice."}
+      - {by: nyra, text: "The second fee is for counting."}
+
+  - id: lysander_nyra_wake_rich
+    kind: pair
+    cast: [lysander, nyra]
+    if: {night: true}
+    lines:
+      - {by: nyra, text: "You sleep with your books under your head."}
+      - {by: lysander, text: "You sleep with your hand on your purse."}
+      - {by: nyra, text: "Then we both wake up rich."}
+
+  - id: lysander_nyra_rows_below
+    kind: event
+    cast: [lysander, nyra]
+    after: [lamps]
+    lines:
+      - {by: lysander, text: "The lamps on the sea floor stand in rows, like the dots at the end of every Tower book."}
+      - {by: nyra, text: "Then somebody down there reads. Sell the books to them."}
+
+  - id: lysander_nyra_three_silver
+    kind: pair
+    cast: [lysander, nyra]
+    lines:
+      - {by: nyra, text: "Your fire singed my sleeve. That shirt cost three silver."}
+      - {by: lysander, text: "You stole that shirt."}
+      - {by: nyra, text: "It still cost somebody three silver."}
+
+  # --- celestine + nyra ---
+  - id: celestine_nyra_tin
+    kind: pair
+    cast: [celestine, nyra]
+    lines:
+      - {by: nyra, text: "That holy medal on your neck. Silver?"}
+      - {by: celestine, text: "Tin. The church was poor."}
+      - {by: nyra, text: "Then I like it less and you more."}
+
+  - id: celestine_nyra_button
+    kind: pair
+    cast: [celestine, nyra]
+    lines:
+      - {by: nyra, text: "Did your church have a collection plate?"}
+      - {by: celestine, text: "A bowl. Most weeks it held two coppers and a button."}
+      - {by: nyra, text: "I took a button out of a church bowl in Seabright once."}
+      - {by: celestine, text: "Then you owe somebody a button."}
+
+  - id: celestine_nyra_no_charge
+    kind: pair
+    cast: [celestine, nyra]
+    lines:
+      - {by: nyra, text: "You closed my arm and my purse is still full. Nobody has done that before."}
+      - {by: celestine, text: "The Light does not charge."}
+      - {by: nyra, text: "Then the Light is bad at business."}
+
+  - id: celestine_nyra_honest_hands
+    kind: pair
+    cast: [celestine, nyra]
+    lines:
+      - {by: nyra, text: "Bless my lockpicks."}
+      - {by: celestine, text: "I will not bless lockpicks."}
+      - {by: nyra, text: "Then bless my hands. The picks are in them."}
+      - {by: celestine, text: "Light, keep Nyra's hands honest. There."}
+
+  - id: celestine_nyra_sleep_poor
+    kind: pair
+    cast: [celestine, nyra]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "You sleep on your purse."}
+      - {by: nyra, text: "In the lower town you sleep on your purse or you sleep poor."}
+      - {by: celestine, text: "Nobody here will rob you."}
+      - {by: nyra, text: "Everybody says that the night before."}
+
+  - id: celestine_nyra_scratch
+    kind: pair
+    cast: [celestine, nyra]
+    if: {hurt: true}
+    lines:
+      - {by: nyra, text: "Heal me first. I can pay."}
+      - {by: celestine, text: "I heal the worst first."}
+      - {by: nyra, text: "Then I am the worst. Look at this scratch."}
+      - {by: celestine, text: "It is a scratch, Nyra."}
+
+  - id: celestine_nyra_wedding_rings
+    kind: event
+    cast: [celestine, nyra]
+    if: {killed: [golden_thief_bug]}
+    lines:
+      - {by: celestine, text: "There were wedding rings in that hoard. Somebody misses each one."}
+      - {by: nyra, text: "Somebody misses each one at full price. I can find them."}
+      - {by: celestine, text: "Find them for nothing."}
+      - {by: nyra, text: "For half. That is my best price for a priest."}
+
+  - id: celestine_nyra_bandage
+    kind: event
+    cast: [celestine, nyra]
+    if: {fell: [nyra]}
+    lines:
+      - {by: nyra, text: "What did that cost?"}
+      - {by: celestine, text: "A prayer and my last clean bandage."}
+      - {by: nyra, text: "I will steal you a new one. A good one."}
+
+  - id: celestine_nyra_lower_town
+    kind: event
+    cast: [celestine, nyra]
+    if: {region: [city]}
+    lines:
+      - {by: celestine, text: "Show me where you grew up."}
+      - {by: nyra, text: "The lower town, by the night ferry. Keep a hand on that medal. They take first and look later."}
+
+  - id: celestine_nyra_oruun_relieve
+    kind: oruun
+    cast: [celestine, nyra]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: nyra, text: "More of those bugs means more rings. Somebody should relieve him of them."}
+      - {by: celestine, text: "Nyra."}
+      - {by: nyra, text: "Somebody honest, then. You go."}
+
+  # --- silvelyn + nyra ---
+  - id: silvelyn_nyra_price
+    kind: pair
+    cast: [silvelyn, nyra]
+    lines:
+      - {by: nyra, text: "That bow. Yew, horn grip, new string. Thirty-two silver in Seabright."}
+      - {by: silvelyn, text: "It is not for sale."}
+      - {by: nyra, text: "Everything is for sale. You have not heard my second number."}
+
+  - id: silvelyn_nyra_haunch
+    kind: pair
+    cast: [silvelyn, nyra]
+    lines:
+      - {by: nyra, text: "Poaching. What did a deer fetch you?"}
+      - {by: silvelyn, text: "Two silver for a haunch, one for the hide."}
+      - {by: nyra, text: "You undersold. Every one of them."}
+
+  - id: silvelyn_nyra_pillow
+    kind: pair
+    cast: [silvelyn, nyra]
+    if: {night: true}
+    lines:
+      - {by: nyra, text: "You sleep with your quiver under your head."}
+      - {by: silvelyn, text: "I sleep next to you."}
+      - {by: nyra, text: "Fair."}
+
+  - id: silvelyn_nyra_purse
+    kind: pair
+    cast: [silvelyn, nyra]
+    lines:
+      - {by: silvelyn, text: "We split the last chest. You took the purse and gave us the coins."}
+      - {by: nyra, text: "The purse was empty."}
+      - {by: silvelyn, text: "Then why is it heavier now?"}
+
+  - id: silvelyn_nyra_kindling
+    kind: pair
+    cast: [silvelyn, nyra]
+    lines:
+      - {by: nyra, text: "You shoot good arrows into monsters and leave them there. That is money stuck in a hide."}
+      - {by: silvelyn, text: "Half of them come back bent. Want to buy bent arrows?"}
+      - {by: nyra, text: "A copper each. For kindling."}
+
+  - id: silvelyn_nyra_fish
+    kind: pair
+    cast: [silvelyn, nyra]
+    lines:
+      - {by: silvelyn, text: "Fish again. You buy fish in every town we pass."}
+      - {by: nyra, text: "Ferry family. Fish was what we could afford. Now it is what I trust."}
+
+  - id: silvelyn_nyra_scale
+    kind: pair
+    cast: [silvelyn, nyra]
+    after: [silvelyn_rivet_scale, silvelyn_nyra_price]
+    lines:
+      - {by: nyra, text: "That scale you kept. I can get thirty silver for it in Seabright."}
+      - {by: silvelyn, text: "It is not for sale. Second number?"}
+      - {by: nyra, text: "Thirty-five. You learn fast."}
+
+  - id: silvelyn_nyra_rings
+    kind: event
+    cast: [silvelyn, nyra]
+    if: {killed: [golden_thief_bug]}
+    lines:
+      - {by: nyra, text: "Hands off the rings. Those are mine. One of them twice."}
+      - {by: silvelyn, text: "Then I will take the gold chain."}
+      - {by: nyra, text: "The chain is mine too. I have not worked out why yet."}
+
+  - id: silvelyn_nyra_seabright
+    kind: event
+    cast: [silvelyn, nyra]
+    if: {region: [city]}
+    lines:
+      - {by: nyra, text: "Seabright. Keep your purse inside your shirt, and keep your shirt on."}
+      - {by: silvelyn, text: "I grew up in a forest. Nobody steals there but me."}
+
+  - id: silvelyn_nyra_pockets
+    kind: event
+    cast: [silvelyn, nyra]
+    if: {fell: [silvelyn]}
+    lines:
+      - {by: nyra, text: "You went down. I went through your pockets for a bandage. It is all back."}
+      - {by: silvelyn, text: "All of it?"}
+      - {by: nyra, text: "Most of it."}
+
+  - id: silvelyn_nyra_oruun_cargo
+    kind: oruun
+    cast: [silvelyn, nyra]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: nyra, text: "A ship. Then he has cargo."}
+      - {by: silvelyn, text: "You want to rob the Lamp-Captain."}
+      - {by: nyra, text: "I want to know what he carries. Robbing comes after."}
+
+  # --- auberon + nyra ---
+  - id: auberon_nyra_appraisal
+    kind: pair
+    cast: [auberon, nyra]
+    lines:
+      - {by: nyra, text: "Your charter. Old vellum, a Tower seal. A collector in Seabright would pay thirty gold."}
+      - {by: auberon, text: "It is not for sale."}
+      - {by: nyra, text: "Fifty, then. I am only telling you what it is worth."}
+      - {by: auberon, text: "I know what it is worth."}
+
+  - id: auberon_nyra_when_asked
+    kind: pair
+    cast: [auberon, nyra]
+    lines:
+      - {by: nyra, text: "You swore to tell the truth?"}
+      - {by: auberon, text: "When asked."}
+      - {by: nyra, text: "So if nobody asks..."}
+      - {by: auberon, text: "Somebody always asks. Usually you."}
+
+  - id: auberon_nyra_three_silver
+    kind: pair
+    cast: [auberon, nyra]
+    lines:
+      - {by: auberon, text: "My purse is three silver lighter than it was this morning."}
+      - {by: nyra, text: "Ferry fee. You crossed my side of the camp."}
+      - {by: auberon, text: "Return it."}
+      - {by: nyra, text: "Done. I only wanted to see if you counted."}
+
+  - id: auberon_nyra_ferry
+    kind: pair
+    cast: [auberon, nyra]
+    lines:
+      - {by: nyra, text: "My family ran a night ferry out of the lower town. No lamps, no questions."}
+      - {by: auberon, text: "On my road there was a fire at every gate, and a man to ask every traveller his business."}
+      - {by: nyra, text: "Then nobody used your road at night."}
+      - {by: auberon, text: "The honest ones did."}
+
+  - id: auberon_nyra_chest
+    kind: pair
+    cast: [auberon, nyra]
+    lines:
+      - {by: auberon, text: "You opened that chest without a key."}
+      - {by: nyra, text: "Would you rather I knocked?"}
+      - {by: auberon, text: "I would rather there were a decent word for what you do."}
+      - {by: nyra, text: "There are several. I have heard them all."}
+
+  - id: auberon_nyra_back
+    kind: pair
+    cast: [auberon, nyra]
+    if: {night: true}
+    lines:
+      - {by: nyra, text: "You sleep with your back to me."}
+      - {by: auberon, text: "You gave your word you would not rob the camp."}
+      - {by: nyra, text: "I did. You believed it. That is the strange part."}
+
+  - id: auberon_nyra_keeps
+    kind: pair
+    cast: [auberon, nyra]
+    lines:
+      - {by: nyra, text: "You pray to the Light every night. What has it paid you?"}
+      - {by: auberon, text: "It does not pay. It keeps."}
+      - {by: nyra, text: "I would not leave my money with it."}
+      - {by: auberon, text: "It does not want your money."}
+
+  - id: auberon_nyra_pulse
+    kind: event
+    cast: [auberon, nyra]
+    if: {fell: [auberon]}
+    lines:
+      - {by: nyra, text: "You went down. I checked your purse before your pulse."}
+      - {by: auberon, text: "Were they there?"}
+      - {by: nyra, text: "Both. I put the purse back first."}
+
+  - id: auberon_nyra_lower_town
+    kind: event
+    cast: [auberon, nyra]
+    if: {region: [city]}
+    lines:
+      - {by: nyra, text: "Seabright. I could show you the lower town. You would want to arrest half of it."}
+      - {by: auberon, text: "I hold no warrant in Seabright."}
+      - {by: nyra, text: "That never stopped the watch."}
+
+  - id: auberon_nyra_oruun_sea
+    kind: oruun
+    cast: [auberon, nyra]
+    if: {oruun_topic: [sea]}
+    lines:
+      - {by: nyra, text: "Everything he says comes off the water. My family knew men like that on the night ferry."}
+      - {by: auberon, text: "What became of them?"}
+      - {by: nyra, text: "They paid double."}
+
+  # --- mirelle + nyra ---
+  - id: mirelle_nyra_jay
+    kind: pair
+    cast: [mirelle, nyra]
+    lines:
+      - {by: nyra, text: "That jay follows you everywhere. A trained jay fetches ten gold in Seabright."}
+      - {by: mirelle, text: "She is a friend."}
+      - {by: nyra, text: "Friends fetch less. I have tried."}
+
+  - id: mirelle_nyra_ferry_goat
+    kind: pair
+    cast: [mirelle, nyra]
+    lines:
+      - {by: mirelle, text: "Did your family's ferry ever carry animals?"}
+      - {by: nyra, text: "Goats, twice. One ate the tiller rope. We charged the owner for the rope and kept the goat."}
+      - {by: mirelle, text: "What became of the goat?"}
+      - {by: nyra, text: "It worked the ferry six years. Better than my brother."}
+
+  - id: mirelle_nyra_lens
+    kind: pair
+    cast: [mirelle, nyra]
+    lines:
+      - {by: nyra, text: "The rings I sold in Seabright had a bead of light crossing a lens under the stone."}
+      - {by: mirelle, text: "The stag's eye had a light like that. Slower."}
+      - {by: nyra, text: "Then your stag was worth more than you thought."}
+      - {by: mirelle, text: "He was worth more than that already."}
+
+  - id: mirelle_nyra_mouse
+    kind: pair
+    cast: [mirelle, nyra]
+    lines:
+      - {by: mirelle, text: "There is a mouse in your pack. Leave him be. He only wants the cheese."}
+      - {by: nyra, text: "Everyone in this camp only wants something. He can pay rent like the rest of you."}
+
+  - id: mirelle_nyra_good_lock
+    kind: pair
+    cast: [mirelle, nyra]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: nyra, text: "You sat in an elf stockade and never once picked the lock."}
+      - {by: mirelle, text: "It was a good lock."}
+      - {by: nyra, text: "There are no good locks. There are only people who give up early."}
+
+  - id: mirelle_nyra_grey_horse
+    kind: pair
+    cast: [mirelle, nyra]
+    lines:
+      - {by: nyra, text: "You talk to the horses at every inn. What do they tell you?"}
+      - {by: mirelle, text: "That the stable boy waters them late. And that you tried to sell the grey one."}
+      - {by: nyra, text: "Tried. Nobody can prove more than tried."}
+
+  - id: mirelle_nyra_hoard
+    kind: event
+    cast: [mirelle, nyra]
+    if: {killed: [golden_thief_bug]}
+    lines:
+      - {by: mirelle, text: "That bug was a living thing, Nyra. It had a home down there."}
+      - {by: nyra, text: "It had my ring down there. Living things should keep their legs off my rings."}
+
+  - id: mirelle_nyra_dogs
+    kind: event
+    cast: [mirelle, nyra]
+    if: {region: [city]}
+    lines:
+      - {by: nyra, text: "Lower town. Mind the dogs. They are the only honest ones here."}
+      - {by: mirelle, text: "I like the dogs already. I will mind your purse for you."}
+      - {by: nyra, text: "Nobody minds my purse but me."}
+
+  - id: mirelle_nyra_more_of_them
+    kind: oruun
+    cast: [mirelle, nyra]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: nyra, text: "He has more rings. Then one of mine is sitting on his boat."}
+      - {by: mirelle, text: "I think he meant more bugs. I hope they are kinder than that one."}
+
+  - id: mirelle_nyra_frogs
+    kind: pair
+    cast: [mirelle, nyra]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "The frogs went quiet down by the water."}
+      - {by: nyra, text: "A heron, probably. Herons are thieves. We get along."}
+      - {by: mirelle, text: "A heron would not quiet the frogs. Something heavier. Keep your knife out."}

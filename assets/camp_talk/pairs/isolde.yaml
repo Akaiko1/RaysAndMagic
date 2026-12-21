@@ -1,0 +1,1172 @@
+scenes:
+  # --- gareth + isolde ---
+  - id: gareth_isolde_deer_run
+    kind: pair
+    cast: [gareth, isolde]
+    lines:
+      - {by: isolde, text: "Two paths in, one stream, no tracks. We have the place to ourselves."}
+      - {by: gareth, text: "Three paths."}
+      - {by: isolde, text: "The third is a deer run."}
+      - {by: gareth, text: "A deer run is a path when something chases you down it."}
+
+  - id: gareth_isolde_pay
+    kind: pair
+    cast: [gareth, isolde]
+    lines:
+      - {by: gareth, text: "The Tower cut its guard. The watch kept me six years."}
+      - {by: isolde, text: "The watch had a harbor to keep. The Tower had an empty chair."}
+      - {by: gareth, text: "So nothing to guard."}
+      - {by: isolde, text: "Nothing to pay us for."}
+
+  - id: gareth_isolde_strap
+    kind: pair
+    cast: [gareth, isolde]
+    lines:
+      - {by: isolde, text: "Gear check. Your left greave strap is cracked."}
+      - {by: gareth, text: "I know."}
+      - {by: isolde, text: "Then why is it still on?"}
+      - {by: gareth, text: "Because the right one is worse."}
+
+  - id: gareth_isolde_smith
+    kind: pair
+    cast: [gareth, isolde]
+    lines:
+      - {by: gareth, text: "Your gauntlet left a black mark on my shield again."}
+      - {by: isolde, text: "You stood too close on my left."}
+      - {by: gareth, text: "Have a smith look at it."}
+      - {by: isolde, text: "I did. He would not touch it twice."}
+
+  - id: gareth_isolde_stool
+    kind: pair
+    cast: [gareth, isolde]
+    lines:
+      - {by: gareth, text: "From the Tower's inner door to a tavern stool."}
+      - {by: isolde, text: "Two days. The stool did not need guarding."}
+      - {by: gareth, text: "You guarded it anyway."}
+      - {by: isolde, text: "Habit."}
+
+  - id: gareth_isolde_drill
+    kind: pair
+    cast: [gareth, isolde]
+    lines:
+      - {by: isolde, text: "Tower guard drill: helmet on, blade checked, stand. Every night."}
+      - {by: gareth, text: "Watch drill: boots on, lantern lit, walk. Every night."}
+      - {by: isolde, text: "Yours walked. Ours stood."}
+      - {by: gareth, text: "Ours caught more thieves."}
+
+  - id: gareth_isolde_other_dream
+    kind: pair
+    cast: [gareth, isolde]
+    if: {quest_done: [archmage_trial]}
+    lines:
+      - {by: gareth, text: "The Lich King is dead. You can stop standing that door."}
+      - {by: isolde, text: "I stopped when the guard was cut. I still dream of it."}
+      - {by: gareth, text: "Then dream of another door. Ours has no lock and four guards."}
+
+  - id: gareth_isolde_report
+    kind: event
+    cast: [gareth, isolde]
+    if: {fell: [gareth]}
+    lines:
+      - {by: isolde, text: "Report."}
+      - {by: gareth, text: "Down. Up. Sore."}
+      - {by: isolde, text: "Noted."}
+
+  - id: gareth_isolde_line
+    kind: event
+    cast: [gareth, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: gareth, text: "You held the line until you fell on it."}
+      - {by: isolde, text: "That is what a line is for."}
+
+  - id: gareth_isolde_other_side
+    kind: oruun
+    cast: [gareth, isolde]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: gareth, text: "You stood the Tower's door. Did you ever ask it what burned?"}
+      - {by: isolde, text: "Once. After that I stood outside it and asked nothing."}
+
+  # --- lysander + isolde ---
+  - id: lysander_isolde_gate_years
+    kind: pair
+    cast: [lysander, isolde]
+    lines:
+      - {by: isolde, text: "Six years on the Tower's outer gate, then the inner door."}
+      - {by: lysander, text: "Then you were on the gate the spring I was turned away."}
+      - {by: isolde, text: "Somebody was. Most springs it was me."}
+
+  - id: lysander_isolde_bread
+    kind: pair
+    cast: [lysander, isolde]
+    after: [lysander_isolde_gate_years]
+    lines:
+      - {by: isolde, text: "I remember now. A girl at the outer gate, three days in the rain."}
+      - {by: lysander, text: "You did not open it."}
+      - {by: isolde, text: "Orders. I brought you bread on the second day."}
+      - {by: lysander, text: "I remember the bread."}
+
+  - id: lysander_isolde_own_order
+    kind: pair
+    cast: [lysander, isolde]
+    after: [lysander_isolde_bread]
+    lines:
+      - {by: lysander, text: "Why did you bring the bread?"}
+      - {by: isolde, text: "My orders covered petitioners who left. You did not leave."}
+      - {by: lysander, text: "So what covered me?"}
+      - {by: isolde, text: "An order I wrote myself. It said 'bread'."}
+
+  - id: lysander_isolde_stand_your_door
+    kind: event
+    cast: [lysander, isolde]
+    after: [raising, lysander_isolde_bread]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: isolde, text: "You are the Archmage now. I ask to stand your door."}
+      - {by: lysander, text: "You kept me out of the Tower for three days."}
+      - {by: isolde, text: "Then you know I am good at it."}
+
+  - id: lysander_isolde_written_down
+    kind: pair
+    cast: [lysander, isolde]
+    lines:
+      - {by: isolde, text: "The lightning leaves my gauntlet through the same three seams every time. I reported it twice."}
+      - {by: lysander, text: "And?"}
+      - {by: isolde, text: "Nobody wrote it down."}
+      - {by: lysander, text: "I just did."}
+
+  - id: lysander_isolde_own_lamp
+    kind: pair
+    cast: [lysander, isolde]
+    lines:
+      - {by: lysander, text: "What did he look like, the night the Lich King walked out?"}
+      - {by: isolde, text: "Tired. He carried his own lamp down the stair."}
+      - {by: lysander, text: "Magisters do not carry lamps."}
+      - {by: isolde, text: "He did. That is why I remember it."}
+
+  - id: lysander_isolde_wet_coat
+    kind: event
+    cast: [lysander, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: isolde, text: "That was the man I let pass at the inner door."}
+      - {by: lysander, text: "The Tower let him out and kept me out."}
+      - {by: isolde, text: "He had the rank. Petitioners have wet coats."}
+
+  - id: lysander_isolde_poor_day
+    kind: event
+    cast: [lysander, isolde]
+    after: [tower]
+    lines:
+      - {by: isolde, text: "A magister answers the Tower gate now. He asked me my business."}
+      - {by: lysander, text: "The magister did not remember me either."}
+      - {by: isolde, text: "I stood that gate six years. You stood outside it three days. It forgot us at the same speed."}
+
+  - id: lysander_isolde_count_them
+    kind: pair
+    cast: [lysander, isolde]
+    lines:
+      - {by: isolde, text: "Report. How many spells are left in you?"}
+      - {by: lysander, text: "Four, and a small one."}
+      - {by: isolde, text: "Then the small one lights the fire tonight."}
+      - {by: lysander, text: "It does not. I am keeping it."}
+
+  - id: lysander_isolde_dry_side
+    kind: pair
+    cast: [lysander, isolde]
+    if: {form: {lysander: lich}}
+    lines:
+      - {by: isolde, text: "The wards will turn you back at the Tower gate now."}
+      - {by: lysander, text: "I have stood outside that gate before."}
+      - {by: isolde, text: "I know. I stood the dry side of it for six years."}
+
+  - id: lysander_isolde_put_in_a_word
+    kind: pair
+    cast: [lysander, isolde]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "The Tower turned me away at fourteen and dismissed you. Now it has raised me."}
+      - {by: isolde, text: "It is short of people. Put in a word for me."}
+      - {by: lysander, text: "I will. It will be the first word of mine it ever took."}
+
+  # --- celestine + isolde ---
+  - id: celestine_isolde_grey_robes
+    kind: pair
+    cast: [celestine, isolde]
+    lines:
+      - {by: celestine, text: "You stood a door in the Tower. Did nine priests in grey come up from the forest?"}
+      - {by: isolde, text: "Grey robes passed my door one spring, going in. Nine or ten. I did not see them come out."}
+      - {by: celestine, text: "Nine. It was nine."}
+
+  - id: celestine_isolde_kettle
+    kind: pair
+    cast: [celestine, isolde]
+    lines:
+      - {by: celestine, text: "You saluted in your sleep."}
+      - {by: isolde, text: "Who did I salute?"}
+      - {by: celestine, text: "The kettle."}
+      - {by: isolde, text: "Tonight it outranks me."}
+
+  - id: celestine_isolde_skillet
+    kind: pair
+    cast: [celestine, isolde]
+    lines:
+      - {by: celestine, text: "Your hand is burned under the gauntlet."}
+      - {by: isolde, text: "The gauntlet throws the lightning. It has never once burned the hand inside it."}
+      - {by: celestine, text: "Then what is this?"}
+      - {by: isolde, text: "The skillet. Last night."}
+
+  - id: celestine_isolde_stairs_bread
+    kind: pair
+    cast: [celestine, isolde]
+    lines:
+      - {by: celestine, text: "What is the Tower like inside?"}
+      - {by: isolde, text: "Cold stairs. Long watches. The bread was good."}
+      - {by: celestine, text: "That is all?"}
+      - {by: isolde, text: "A guard sees stairs and bread."}
+
+  - id: celestine_isolde_tea
+    kind: pair
+    cast: [celestine, isolde]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "Tea, Isolde. Take it."}
+      - {by: isolde, text: "On duty I take nothing."}
+      - {by: celestine, text: "You are not on duty. You are sitting on a rock."}
+      - {by: isolde, text: "Leave it by the rock."}
+
+  - id: celestine_isolde_rank
+    kind: pair
+    cast: [celestine, isolde]
+    after: [isolde_inner_door]
+    lines:
+      - {by: celestine, text: "Why did you let him pass that night?"}
+      - {by: isolde, text: "He outranked every lock in the Tower. A guard does not stop rank."}
+      - {by: celestine, text: "I would have tried."}
+      - {by: isolde, text: "Then he would have thanked you too."}
+
+  - id: celestine_isolde_could_not_follow
+    kind: pair
+    cast: [celestine, isolde]
+    after: [celestine_church_grey, isolde_his_words]
+    lines:
+      - {by: isolde, text: "Your nine went down to the Nexus before him or after him. Either way they passed my door."}
+      - {by: celestine, text: "You stood where they told you to stand. So did I, at the church. Neither of us could follow."}
+      - {by: isolde, text: "No. Next time, I follow."}
+
+  - id: celestine_isolde_blanket
+    kind: pair
+    cast: [celestine, isolde]
+    after: [isolde_new_door]
+    lines:
+      - {by: celestine, text: "You sleep in front of the Archmage's bedroll now."}
+      - {by: isolde, text: "It is a post. Posts are not comfortable."}
+      - {by: celestine, text: "Then I will bring a blanket to your post."}
+
+  - id: celestine_isolde_received
+    kind: event
+    cast: [celestine, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: celestine, text: "You fell with your sword still up."}
+      - {by: isolde, text: "Standing orders. Report: down once, sword up."}
+      - {by: celestine, text: "Report received. Now lie still."}
+
+  - id: celestine_isolde_oruun_siege
+    kind: oruun
+    cast: [celestine, isolde]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: isolde, text: "He has others and he has time. A sergeant says that before a long siege."}
+      - {by: celestine, text: "Then we will be a long siege. I have bread for a week."}
+
+  # --- silvelyn + isolde ---
+  - id: silvelyn_isolde_twenty_three
+    kind: pair
+    cast: [silvelyn, isolde]
+    lines:
+      - {by: isolde, text: "Arrows left?"}
+      - {by: silvelyn, text: "Twenty and some."}
+      - {by: isolde, text: "Some is not a number."}
+      - {by: silvelyn, text: "Twenty-three. And a bent one."}
+
+  - id: silvelyn_isolde_eyebrow
+    kind: pair
+    cast: [silvelyn, isolde]
+    lines:
+      - {by: isolde, text: "Gauntlet check. Dry, clean, no burns on the lining."}
+      - {by: silvelyn, text: "Can you light a pipe with it?"}
+      - {by: isolde, text: "Once. I lost an eyebrow."}
+
+  - id: silvelyn_isolde_door
+    kind: pair
+    cast: [silvelyn, isolde]
+    lines:
+      - {by: silvelyn, text: "You stood at a door for a living? All day?"}
+      - {by: isolde, text: "All night. Doors matter at night."}
+      - {by: silvelyn, text: "I would have gone hunting by the second hour."}
+      - {by: isolde, text: "That is why nobody hired you to stand at doors."}
+
+  - id: silvelyn_isolde_creak
+    kind: pair
+    cast: [silvelyn, isolde]
+    lines:
+      - {by: isolde, text: "On your watch you sat with your back to the trees."}
+      - {by: silvelyn, text: "Trees creak when something heavy leans on them. I listen with my back."}
+      - {by: isolde, text: "A man with a knife does not lean on trees. Turn around."}
+
+  - id: silvelyn_isolde_ridge
+    kind: pair
+    cast: [silvelyn, isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Something moved on the ridge. Left of the dead tree."}
+      - {by: silvelyn, text: "A fox. I saw its tail. Say the word and it is breakfast."}
+      - {by: isolde, text: "Leave it. A fox bolts before anything bigger comes. It stands a better watch than you."}
+
+  - id: silvelyn_isolde_beans
+    kind: pair
+    cast: [silvelyn, isolde]
+    lines:
+      - {by: silvelyn, text: "Did the Tower guard eat well?"}
+      - {by: isolde, text: "Bread, beans, an apple on feast days."}
+      - {by: silvelyn, text: "Then my rabbit is a feast. Say thank you."}
+      - {by: isolde, text: "Thank you. It is underdone."}
+
+  - id: silvelyn_isolde_headache
+    kind: pair
+    cast: [silvelyn, isolde]
+    lines:
+      - {by: silvelyn, text: "Your lightning or my arrow. Which is faster?"}
+      - {by: isolde, text: "Lightning. It also gives me a headache."}
+      - {by: silvelyn, text: "My arrows cost a silver each. I would take the headache."}
+
+  - id: silvelyn_isolde_spears
+    kind: event
+    cast: [silvelyn, isolde]
+    after: [tower]
+    lines:
+      - {by: silvelyn, text: "You stared at the new gate guards the whole time."}
+      - {by: isolde, text: "New men. Cheaper. Two of them carried their spears on the wrong shoulder."}
+
+  - id: silvelyn_isolde_other_way
+    kind: event
+    cast: [silvelyn, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: silvelyn, text: "You stood his door once. Today you stood over him."}
+      - {by: isolde, text: "It is better this way round."}
+
+  - id: silvelyn_isolde_front
+    kind: event
+    cast: [silvelyn, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: silvelyn, text: "Nobody asked you to hold the front alone. You held it until you dropped."}
+      - {by: isolde, text: "Somebody has to stand there. It is the post I know."}
+
+  - id: silvelyn_isolde_oruun_mage
+    kind: oruun
+    cast: [silvelyn, isolde]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: isolde, text: "I carry lightning in one hand. He may mean me."}
+      - {by: silvelyn, text: "He means whoever it annoys most. Tonight that is you."}
+
+  # --- sora + isolde ---
+  - id: sora_isolde_both_failed
+    kind: pair
+    cast: [sora, isolde]
+    lines:
+      - {by: isolde, text: "You kept a seal. I kept a door. We are the same trade."}
+      - {by: sora, text: "Yes."}
+      - {by: isolde, text: "I expected an argument."}
+      - {by: sora, text: "No."}
+
+  - id: sora_isolde_mornings
+    kind: pair
+    cast: [sora, isolde]
+    lines:
+      - {by: isolde, text: "You train every morning before light. So did the Tower guard."}
+      - {by: sora, text: "Did it help?"}
+      - {by: isolde, text: "It made us very good at mornings."}
+
+  - id: sora_isolde_three_seams
+    kind: pair
+    cast: [sora, isolde]
+    lines:
+      - {by: isolde, text: "Three seams in the gauntlet. The sparks leave by those three and no others."}
+      - {by: sora, text: "Always the same three. I watched. I could step out of the way."}
+      - {by: isolde, text: "All my years at the Tower, and nobody there thought to watch my hand."}
+
+  - id: sora_isolde_paper_held
+    kind: pair
+    cast: [sora, isolde]
+    lines:
+      - {by: sora, text: "My temple's seal was one sheet of paper. A knife would not cut it."}
+      - {by: isolde, text: "And still it failed?"}
+      - {by: sora, text: "The paper held. We did not."}
+
+  - id: sora_isolde_sweeper
+    kind: pair
+    cast: [sora, isolde]
+    lines:
+      - {by: isolde, text: "I held the rank of door-sergeant. What was yours?"}
+      - {by: sora, text: "Sweeper."}
+      - {by: isolde, text: "That is not a rank."}
+      - {by: sora, text: "It was at my temple."}
+
+  - id: sora_isolde_toward_us
+    kind: pair
+    cast: [sora, isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Second watch is yours. Wake me if anything moves."}
+      - {by: sora, text: "Everything moves."}
+      - {by: isolde, text: "Wake me if anything moves toward us."}
+
+  - id: sora_isolde_sleep_tonight
+    kind: event
+    cast: [sora, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: sora, text: "Your door. He walked out of it. Now he is dead."}
+      - {by: isolde, text: "Yes. I will sleep the whole night tonight. First time in years."}
+
+  - id: sora_isolde_guard_up
+    kind: event
+    cast: [sora, isolde]
+    if: {killed: [old_samurai]}
+    lines:
+      - {by: isolde, text: "He kept his guard up after he was dead. I respect that."}
+      - {by: sora, text: "Shozo still keeps his up, at the gate."}
+
+  - id: sora_isolde_whose_tower
+    kind: event
+    cast: [sora, isolde]
+    after: [tower]
+    lines:
+      - {by: sora, text: "Your Tower."}
+      - {by: isolde, text: "Not mine. They cut the guard. It belongs to the magisters now."}
+      - {by: sora, text: "It always did."}
+
+  - id: sora_isolde_open_side
+    kind: event
+    cast: [sora, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: sora, text: "You fell guarding my side."}
+      - {by: isolde, text: "It was the open side."}
+      - {by: sora, text: "Thank you."}
+
+  - id: sora_isolde_oruun_report
+    kind: oruun
+    cast: [sora, isolde]
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: isolde, text: "I was going back to the Tower anyway. I have a report to make."}
+      - {by: sora, text: "Make it short."}
+
+  # --- auberon + isolde ---
+  - id: auberon_isolde_cut
+    kind: pair
+    cast: [auberon, isolde]
+    lines:
+      - {by: isolde, text: "When the chair fell empty, the Tower cut the guard. Forty of us. I went to the tavern."}
+      - {by: auberon, text: "When the chair fell empty, the Tower sent my order home. I went up to petition."}
+      - {by: isolde, text: "Did they hear you?"}
+      - {by: auberon, text: "Not yet."}
+
+  - id: auberon_isolde_witness
+    kind: event
+    cast: [auberon, isolde]
+    after: [auberon_isolde_cut, tower]
+    lines:
+      - {by: isolde, text: "I stood the Tower's outer gate for six years. Your riders came up the road on the first day of every month."}
+      - {by: auberon, text: "The Tower says it has no record of us."}
+      - {by: isolde, text: "I am a record. Nobody up there asked me."}
+
+  - id: auberon_isolde_petition
+    kind: event
+    cast: [auberon, isolde]
+    after: [auberon_isolde_witness, raising]
+    lines:
+      - {by: auberon, text: "We have an Archmage. Tomorrow I ask the Tower to read my charter."}
+      - {by: isolde, text: "I will come. They cut the guard at the same table."}
+      - {by: auberon, text: "Then we petition together."}
+      - {by: isolde, text: "Two is a squad. Squads get heard."}
+
+  - id: auberon_isolde_report
+    kind: pair
+    cast: [auberon, isolde]
+    lines:
+      - {by: isolde, text: "Report: two wolves on the ridge, one fire to the east, no sentries."}
+      - {by: auberon, text: "You report like a Tower guard."}
+      - {by: isolde, text: "You listen like a sergeant. Sit down. It is my watch."}
+
+  - id: auberon_isolde_seams
+    kind: pair
+    cast: [auberon, isolde]
+    lines:
+      - {by: auberon, text: "Your gauntlet throws lightning through three seams."}
+      - {by: isolde, text: "The same three, every time."}
+      - {by: auberon, text: "The Light is orderly."}
+      - {by: isolde, text: "The gauntlet is. I keep it clean."}
+
+  - id: auberon_isolde_inner_door
+    kind: pair
+    cast: [auberon, isolde]
+    if: {night: true}
+    lines:
+      - {by: auberon, text: "You stood the inner door the night the Lich King walked out."}
+      - {by: isolde, text: "I did."}
+      - {by: auberon, text: "Why did you let him pass?"}
+      - {by: isolde, text: "No guard had an order to stop him. Nobody had thought to write one."}
+
+  - id: auberon_isolde_beams
+    kind: pair
+    cast: [auberon, isolde]
+    lines:
+      - {by: auberon, text: "All that time in a tavern."}
+      - {by: isolde, text: "Thirty-one beams in the ceiling. I know each one."}
+      - {by: auberon, text: "You could have come to the Highland road. I would have found you work."}
+      - {by: isolde, text: "The road was empty by then. I checked."}
+
+  - id: auberon_isolde_shield
+    kind: pair
+    cast: [auberon, isolde]
+    lines:
+      - {by: isolde, text: "Your shield drops when you swing."}
+      - {by: auberon, text: "My captain taught me that guard."}
+      - {by: isolde, text: "Then your captain dropped it too. Lift it."}
+
+  - id: auberon_isolde_closer
+    kind: event
+    cast: [auberon, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: auberon, text: "You went down a pace ahead of the rest of us."}
+      - {by: isolde, text: "That is the job."}
+      - {by: auberon, text: "Next time call me sooner."}
+      - {by: isolde, text: "Next time be closer."}
+
+  - id: auberon_isolde_oruun_enforcer
+    kind: oruun
+    cast: [auberon, isolde]
+    if: {oruun_topic: [enforcer]}
+    lines:
+      - {by: isolde, text: "He lost his Enforcer, and now he makes threats. A captain short of men does that."}
+      - {by: auberon, text: "Let him come. I have answered louder men than him."}
+
+  # --- gwen + isolde ---
+  - id: gwen_isolde_guards
+    kind: pair
+    cast: [gwen, isolde]
+    lines:
+      - {by: gwen, text: "The Arena hires guards. Good pay, and the best seat at every bout."}
+      - {by: isolde, text: "I do not stand doors for money."}
+      - {by: gwen, text: "You stood the Tower's for nothing, then?"}
+      - {by: isolde, text: "For an oath. Then for nothing."}
+
+  - id: gwen_isolde_seams
+    kind: pair
+    cast: [gwen, isolde]
+    lines:
+      - {by: gwen, text: "Your lightning comes out of that gauntlet in three places."}
+      - {by: isolde, text: "Three seams. The same three."}
+      - {by: gwen, text: "Good. Then I know where not to stand."}
+
+  - id: gwen_isolde_result
+    kind: pair
+    cast: [gwen, isolde]
+    lines:
+      - {by: isolde, text: "Report the fight."}
+      - {by: gwen, text: "We won."}
+      - {by: isolde, text: "That is the result. Report the fight."}
+      - {by: gwen, text: "We won fast."}
+
+  - id: gwen_isolde_orders
+    kind: pair
+    cast: [gwen, isolde]
+    lines:
+      - {by: isolde, text: "You went through that door first without orders."}
+      - {by: gwen, text: "Somebody had to."}
+      - {by: isolde, text: "Somebody with orders."}
+      - {by: gwen, text: "Then give me orders. I will still go first."}
+
+  - id: gwen_isolde_at_dawn
+    kind: pair
+    cast: [gwen, isolde]
+    lines:
+      - {by: gwen, text: "Fight me. The Tower guard against the Arena."}
+      - {by: isolde, text: "Not tonight. Ask at dawn."}
+      - {by: gwen, text: "I will. Do not pretend to be asleep."}
+
+  - id: gwen_isolde_low_fire
+    kind: pair
+    cast: [gwen, isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Keep the fire low. The ridge can see us."}
+      - {by: gwen, text: "Let it. Saves us looking for them."}
+      - {by: isolde, text: "We are four. Low."}
+
+  - id: gwen_isolde_rust
+    kind: pair
+    cast: [gwen, isolde]
+    lines:
+      - {by: isolde, text: "You left your blade wet last night. Rust by the hilt. I cleaned it."}
+      - {by: gwen, text: "I owe you a drink, then."}
+      - {by: isolde, text: "Two. It was a big spot."}
+
+  - id: gwen_isolde_formation
+    kind: event
+    cast: [gwen, isolde]
+    if: {fell: [gwen]}
+    lines:
+      - {by: isolde, text: "You broke formation and went down."}
+      - {by: gwen, text: "Formation is for fighters who lose."}
+      - {by: isolde, text: "Then you lost."}
+
+  - id: gwen_isolde_too_close
+    kind: event
+    cast: [gwen, isolde]
+    if: {level_up: [isolde]}
+    lines:
+      - {by: gwen, text: "Your lightning hit harder today. I felt it from across the room."}
+      - {by: isolde, text: "Then you stood too close."}
+      - {by: gwen, text: "I stand close to everything."}
+
+  - id: gwen_isolde_oruun_wounds
+    kind: oruun
+    cast: [gwen, isolde]
+    if: {oruun_topic: [wounds]}
+    lines:
+      - {by: gwen, text: "Our wounds again. He never asks about anything else."}
+      - {by: isolde, text: "I keep the tally. Six cuts and a bruise, all clean."}
+      - {by: gwen, text: "Seven. You missed my knee."}
+
+  # --- mirelle + isolde ---
+  - id: mirelle_isolde_east_side
+    kind: pair
+    cast: [mirelle, isolde]
+    lines:
+      - {by: isolde, text: "Quiet on every side. I went round the camp twice."}
+      - {by: mirelle, text: "Too quiet. The jays stopped on the east side."}
+      - {by: isolde, text: "Then the east is not quiet. I will take that side."}
+
+  - id: mirelle_isolde_three_seams
+    kind: pair
+    cast: [mirelle, isolde]
+    lines:
+      - {by: mirelle, text: "The mice will not come near your gauntlet."}
+      - {by: isolde, text: "The sparks leave it through three seams. Always the same three."}
+      - {by: mirelle, text: "The mice know which three."}
+
+  - id: mirelle_isolde_kitchen_cats
+    kind: pair
+    cast: [mirelle, isolde]
+    lines:
+      - {by: mirelle, text: "Did the Tower keep animals?"}
+      - {by: isolde, text: "Cats in the kitchens. One to a floor, ranked by floor."}
+      - {by: mirelle, text: "Did the cats know their rank?"}
+      - {by: isolde, text: "Better than the cadets did."}
+
+  - id: mirelle_isolde_crow_roster
+    kind: pair
+    cast: [mirelle, isolde]
+    lines:
+      - {by: mirelle, text: "I want to keep the crow with the hurt wing."}
+      - {by: isolde, text: "The crow is not on the roster."}
+      - {by: mirelle, text: "He keeps watch better than I do."}
+      - {by: isolde, text: "Then he takes second watch. Fed at his own cost."}
+
+  - id: mirelle_isolde_inside_man
+    kind: pair
+    cast: [mirelle, isolde]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: isolde, text: "The elf stockade. How many guards?"}
+      - {by: mirelle, text: "Two swordsmen. And a dog that liked me."}
+      - {by: isolde, text: "Then you had a man inside. Good work."}
+
+  - id: mirelle_isolde_heron
+    kind: pair
+    cast: [mirelle, isolde]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "There is a heron in the reeds. It has not moved since your watch began."}
+      - {by: isolde, text: "Neither have I. Professional courtesy."}
+
+  - id: mirelle_isolde_badger_side
+    kind: pair
+    cast: [mirelle, isolde]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: isolde, text: "With your leave, I will stand your door at night."}
+      - {by: mirelle, text: "I have no door. I have a bedroll and a badger hole."}
+      - {by: isolde, text: "Then I will stand on the badger's side."}
+
+  - id: mirelle_isolde_linen
+    kind: pair
+    cast: [mirelle, isolde]
+    if: {hurt: true}
+    lines:
+      - {by: isolde, text: "Your bandage is moss."}
+      - {by: mirelle, text: "Moss and honey. It keeps a cut clean."}
+      - {by: isolde, text: "The Tower used linen."}
+      - {by: mirelle, text: "The Tower had linen."}
+
+  - id: mirelle_isolde_tidy
+    kind: event
+    cast: [mirelle, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: mirelle, text: "That place was swept. No dust on the stairs, no bones in the corners."}
+      - {by: isolde, text: "He was tidy at the Tower too. He wiped his boots on the mat when he walked out."}
+
+  - id: mirelle_isolde_enough_doors
+    kind: oruun
+    cast: [mirelle, isolde]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: isolde, text: "Like the last one. I stood his door."}
+      - {by: mirelle, text: "Then sit by the fire for once. You have stood enough doors."}
+
+  # --- brinna + isolde ---
+  - id: brinna_isolde_cheese
+    kind: pair
+    cast: [brinna, isolde]
+    lines:
+      - {by: isolde, text: "Rations report. Three days."}
+      - {by: brinna, text: "Four, if nobody eats the cheese."}
+      - {by: isolde, text: "Then three."}
+      - {by: brinna, text: "I know."}
+
+  - id: brinna_isolde_barley
+    kind: pair
+    cast: [brinna, isolde]
+    lines:
+      - {by: brinna, text: "Was the Tower food good?"}
+      - {by: isolde, text: "Bread and beans, every day I served."}
+      - {by: brinna, text: "Every day! Hold out your bowl."}
+
+  - id: brinna_isolde_same_three
+    kind: pair
+    cast: [brinna, isolde]
+    lines:
+      - {by: isolde, text: "The sparks leave my gauntlet through three seams. Always the same three."}
+      - {by: brinna, text: "My coin shows the same face every time I look, and nobody knows whose."}
+      - {by: brinna, text: "Things that stay the same are lucky. Keep it."}
+
+  - id: brinna_isolde_tavern_cook
+    kind: pair
+    cast: [brinna, isolde]
+    lines:
+      - {by: brinna, text: "What did you eat at the tavern, after the guard was cut?"}
+      - {by: isolde, text: "Whatever the cook burned least. I reported him twice."}
+      - {by: brinna, text: "To whom?"}
+      - {by: isolde, text: "To the cook. It did not help."}
+
+  - id: brinna_isolde_lend_coin
+    kind: pair
+    cast: [brinna, isolde]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Take the coin for your watch."}
+      - {by: isolde, text: "I have a gauntlet."}
+      - {by: brinna, text: "Take the coin anyway."}
+      - {by: isolde, text: "Thank you. I will return it at dawn, polished."}
+
+  - id: brinna_isolde_my_fire
+    kind: pair
+    cast: [brinna, isolde]
+    if: {hurt: true}
+    lines:
+      - {by: isolde, text: "I can march."}
+      - {by: brinna, text: "You can sit. Marching is tomorrow."}
+      - {by: isolde, text: "That is not how the guard does it."}
+      - {by: brinna, text: "Then the guard can march. You sit."}
+
+  - id: brinna_isolde_hold_the_door
+    kind: event
+    cast: [brinna, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: brinna, text: "You fell and kept saying 'hold the door'. There is no door out here."}
+      - {by: isolde, text: "There was one, once."}
+      - {by: brinna, text: "Drink the broth. All of it."}
+
+  - id: brinna_isolde_since_nexus
+    kind: event
+    cast: [brinna, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: brinna, text: "You have not eaten since the Nexus."}
+      - {by: isolde, text: "I am not hungry."}
+      - {by: brinna, text: "Then sit by me while I eat. That counts."}
+
+  - id: brinna_isolde_go_back
+    kind: event
+    cast: [brinna, isolde]
+    after: [raising]
+    lines:
+      - {by: isolde, text: "The Tower has an Archmage again. It will want a guard."}
+      - {by: brinna, text: "Would they feed you better?"}
+      - {by: isolde, text: "No. Worse, if anything."}
+      - {by: brinna, text: "Then think about it a long time."}
+
+  - id: brinna_isolde_stir
+    kind: oruun
+    cast: [brinna, isolde]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: isolde, text: "No use to him dead. I was useful to the Tower too, once."}
+      - {by: brinna, text: "Be useful to me. Stir this."}
+
+  # --- nyra + isolde ---
+  - id: nyra_isolde_behind_door
+    kind: pair
+    cast: [nyra, isolde]
+    lines:
+      - {by: nyra, text: "You stood a door at the Tower for years. What was behind it?"}
+      - {by: isolde, text: "Not your business then. Not your business now."}
+      - {by: nyra, text: "So, something valuable."}
+
+  - id: nyra_isolde_watch_report
+    kind: pair
+    cast: [nyra, isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Watch report. Two hours, no movement. One thief awake who should be asleep."}
+      - {by: nyra, text: "I was guarding my purse."}
+      - {by: isolde, text: "Your purse is under your head. Go to sleep."}
+
+  - id: nyra_isolde_three_seams
+    kind: pair
+    cast: [nyra, isolde]
+    lines:
+      - {by: nyra, text: "That gauntlet throws lightning, and you never feed it anything. Sell it to me."}
+      - {by: isolde, text: "No."}
+      - {by: nyra, text: "I would only take it apart to see how."}
+      - {by: isolde, text: "That is why no."}
+
+  - id: nyra_isolde_cot
+    kind: pair
+    cast: [nyra, isolde]
+    lines:
+      - {by: nyra, text: "What did the Tower pay its guard?"}
+      - {by: isolde, text: "Six silver a week and a cot."}
+      - {by: nyra, text: "And when they cut the guard?"}
+      - {by: isolde, text: "They took back the cot."}
+
+  - id: nyra_isolde_kitchen_thieves
+    kind: pair
+    cast: [nyra, isolde]
+    lines:
+      - {by: isolde, text: "The Tower guard caught three thieves a year. Mostly novices after the kitchen."}
+      - {by: nyra, text: "Amateurs. A good thief in the Tower would not be after the kitchen."}
+      - {by: isolde, text: "A good thief would be in the cells. We had a cell."}
+
+  - id: nyra_isolde_four_breaths
+    kind: pair
+    cast: [nyra, isolde]
+    lines:
+      - {by: isolde, text: "You opened that lock in four breaths. Good work."}
+      - {by: nyra, text: "You are the first guard who ever said that to me."}
+      - {by: isolde, text: "I am not a guard now."}
+
+  - id: nyra_isolde_split_boots
+    kind: pair
+    cast: [nyra, isolde]
+    lines:
+      - {by: isolde, text: "Your blade is notched and your boots are split. Get them seen to."}
+      - {by: nyra, text: "In Seabright split boots make a thief look poor. Nobody watches the poor."}
+      - {by: isolde, text: "Out here split boots get you killed on a scree slope. Seen to. Tomorrow."}
+
+  - id: nyra_isolde_no_books
+    kind: event
+    cast: [nyra, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: nyra, text: "You stood his door, and now he is dead. Does that square the books?"}
+      - {by: isolde, text: "There were no books. There was a door, and I stood it."}
+
+  - id: nyra_isolde_knife_watch
+    kind: event
+    cast: [nyra, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: nyra, text: "You went down, and I stood over you with a knife until you got up. Nobody touched you."}
+      - {by: isolde, text: "That is a guard's work, and you did it well."}
+      - {by: nyra, text: "Then I want a guard's pay."}
+
+  - id: nyra_isolde_oruun_others
+    kind: oruun
+    cast: [nyra, isolde]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: nyra, text: "He talks about his others like a man with a full purse."}
+      - {by: isolde, text: "Then we empty it. One at a time."}
+
+  # --- auralis + isolde ---
+  - id: auralis_isolde_bread_roll
+    kind: pair
+    cast: [auralis, isolde]
+    lines:
+      - {by: auralis, text: "When I swept the Tower gate, a guard gave me a bread roll every morning."}
+      - {by: isolde, text: "The morning watch drew lots for who carried it. Every one of us carried it some time."}
+      - {by: auralis, text: "I never knew. Thank you, all of you."}
+
+  - id: auralis_isolde_barred_door
+    kind: pair
+    cast: [auralis, isolde]
+    lines:
+      - {by: auralis, text: "The night the Lich King walked out, the warden barred the alms house door and sat against it with a poker."}
+      - {by: isolde, text: "I stood the inner door that night. You would not have heard him. He walked quietly."}
+
+  - id: auralis_isolde_three_asleep
+    kind: pair
+    cast: [auralis, isolde]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "Report. Perimeter clear, fire banked, three asleep."}
+      - {by: auralis, text: "Two asleep. I am awake."}
+      - {by: isolde, text: "Correction noted."}
+
+  - id: auralis_isolde_seams_take_it
+    kind: pair
+    cast: [auralis, isolde]
+    lines:
+      - {by: auralis, text: "The lightning comes out of your hand. Does it hurt?"}
+      - {by: isolde, text: "Out of the gauntlet. It does not hurt. The hand only points."}
+
+  - id: auralis_isolde_tell_the_guard
+    kind: pair
+    cast: [auralis, isolde]
+    lines:
+      - {by: auralis, text: "You guarded the magisters. Do they know who left me on the steps?"}
+      - {by: isolde, text: "They know a great deal. They tell the guard nothing."}
+      - {by: auralis, text: "They tell the alms house less."}
+
+  - id: auralis_isolde_beds_cheaper
+    kind: pair
+    cast: [auralis, isolde]
+    lines:
+      - {by: auralis, text: "Why did the Tower cut its guard and keep the alms house?"}
+      - {by: isolde, text: "Beds are cheaper than spellblades. That was the order."}
+
+  - id: auralis_isolde_report_closed
+    kind: event
+    cast: [auralis, isolde]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: isolde, text: "He is dead. Report closed."}
+      - {by: auralis, text: "Will you go back to the Tower now?"}
+      - {by: isolde, text: "If they ask."}
+      - {by: auralis, text: "I will ask them for you. They give me blessings. They can give you a door."}
+
+  - id: auralis_isolde_new_door
+    kind: event
+    cast: [auralis, isolde]
+    after: [raising]
+    lines:
+      - {by: isolde, text: "There is an Archmage again. Somebody has to stand that door."}
+      - {by: auralis, text: "You know the way to it. I know the way to the kitchen. Between us we have the Tower."}
+
+  - id: auralis_isolde_forty_breaths
+    kind: event
+    cast: [auralis, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: isolde, text: "How long?"}
+      - {by: auralis, text: "Forty breaths."}
+      - {by: isolde, text: "Too long. The guard allowed ten."}
+
+  - id: auralis_isolde_oruun_walked_faster
+    kind: oruun
+    cast: [auralis, isolde]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: isolde, text: "The Tower does not run. I stood its gate six years."}
+      - {by: auralis, text: "The magisters ran from me once. They walked faster whenever I asked a question."}
+
+  # --- grikka + isolde ---
+  - id: grikka_isolde_pig_track
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: isolde, text: "Two sets of tracks by the water, both old."}
+      - {by: grikka, text: "I followed one. It was a pig, and we are eating it."}
+
+  - id: grikka_isolde_formation
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: isolde, text: "You broke formation."}
+      - {by: grikka, text: "There was a formation?"}
+      - {by: isolde, text: "I drew it in the dirt before the fight."}
+      - {by: grikka, text: "Then I stood on it. Sorry."}
+
+  - id: grikka_isolde_mud_armor
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: isolde, text: "Polish your armor. Mud is a report on the soldier."}
+      - {by: grikka, text: "My armor is mud-colored on purpose."}
+      - {by: isolde, text: "There is no such purpose."}
+      - {by: grikka, text: "The jungle cats never saw me coming."}
+
+  - id: grikka_isolde_polite_rude
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: grikka, text: "The Lich King walked out past you. Did he say anything?"}
+      - {by: isolde, text: "He thanked me. I report it as it happened."}
+      - {by: grikka, text: "Polite and rude at once. Orcs only manage rude."}
+
+  - id: grikka_isolde_halves
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: isolde, text: "Half rations until the next town."}
+      - {by: grikka, text: "Half of mine is still more than yours."}
+      - {by: isolde, text: "That is not how halves work."}
+      - {by: grikka, text: "It is how I work."}
+
+  - id: grikka_isolde_same_bench
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: grikka, text: "The Tower threw you out and I walked out of my camp. We ended on the same tavern bench."}
+      - {by: isolde, text: "The Tower dismissed the guard. Nobody threw anyone."}
+      - {by: grikka, text: "A nicer word. Same bench."}
+
+  - id: grikka_isolde_strict_officer
+    kind: pair
+    cast: [grikka, isolde]
+    lines:
+      - {by: grikka, text: "You talk like you are reporting to somebody."}
+      - {by: isolde, text: "I am. To whoever is in charge."}
+      - {by: grikka, text: "Nobody is in charge."}
+      - {by: isolde, text: "Then I report to myself. I am a strict officer."}
+
+  - id: grikka_isolde_held_post
+    kind: event
+    cast: [grikka, isolde]
+    if: {fell: [isolde]}
+    lines:
+      - {by: grikka, text: "You went down at your post. You did not step back once."}
+      - {by: isolde, text: "I do not step back."}
+      - {by: grikka, text: "I know. I stood in front of you after."}
+
+  - id: grikka_isolde_smaller_door
+    kind: event
+    cast: [grikka, isolde]
+    if: {fell: [grikka]}
+    lines:
+      - {by: isolde, text: "You went down. I held the line over you until you got up."}
+      - {by: grikka, text: "You stand over people well."}
+      - {by: isolde, text: "I stood a door for eleven years. You are smaller than a door."}
+
+  - id: grikka_isolde_oruun_numbers
+    kind: oruun
+    cast: [grikka, isolde]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: isolde, text: "He has others. I want numbers."}
+      - {by: grikka, text: "However many, I hit them one at a time."}
+      - {by: isolde, text: "That is not a number."}
+      - {by: grikka, text: "It is my number."}
+
+  # --- vaelith + isolde ---
+  - id: vaelith_isolde_wax
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: vaelith, text: "Your gauntlet has no maker's mark. Have you ever opened it?"}
+      - {by: isolde, text: "Once. With a knife."}
+      - {by: vaelith, text: "And?"}
+      - {by: isolde, text: "Nothing inside I could name. I shut it again."}
+
+  - id: vaelith_isolde_inner_door
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: vaelith, text: "You stood the inner door. What was cut on it?"}
+      - {by: isolde, text: "Nothing. A bar, two hinges and a lamp above, and I polished the lamp."}
+      - {by: vaelith, text: "No letters at all?"}
+      - {by: isolde, text: "None I was paid to read."}
+
+  - id: vaelith_isolde_half_breath
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: isolde, text: "You cast half a breath late today."}
+      - {by: vaelith, text: "I cast exactly when I meant to."}
+      - {by: isolde, text: "Then you meant to be late."}
+      - {by: vaelith, text: "I meant you to be clear of it."}
+
+  - id: vaelith_isolde_second_landing
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: vaelith, text: "How far into the Tower did the guard go?"}
+      - {by: isolde, text: "Second landing. Past that, robes only."}
+      - {by: vaelith, text: "What was on the second landing?"}
+      - {by: isolde, text: "A chair. I stood beside it every night and never sat."}
+
+  - id: vaelith_isolde_watch_again
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: isolde, text: "Second watch is yours."}
+      - {by: vaelith, text: "I had second watch last night."}
+      - {by: isolde, text: "And you kept it well. Again."}
+
+  - id: vaelith_isolde_sergeant
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: vaelith, text: "You report everything in the same order. Place, number, condition."}
+      - {by: isolde, text: "So nothing is missed."}
+      - {by: vaelith, text: "My mother sold bronze the same way. Weight, piece, price."}
+      - {by: isolde, text: "Then your mother would have made a good sergeant."}
+
+  - id: vaelith_isolde_timetable_guard
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: vaelith, text: "The ruin doors open on a timetable, and nobody guards them."}
+      - {by: isolde, text: "Then the timetable is the guard. Find out who reads it."}
+      - {by: vaelith, text: "Nobody has read it in a thousand years."}
+      - {by: isolde, text: "Somebody always reads it. Find him first."}
+
+  - id: vaelith_isolde_door_remained
+    kind: pair
+    cast: [vaelith, isolde]
+    lines:
+      - {by: vaelith, text: "Why cut the guard when the seat fell empty?"}
+      - {by: isolde, text: "No Archmage, no door to stand."}
+      - {by: vaelith, text: "The door was still there."}
+      - {by: isolde, text: "I told them that. They paid me a month."}
+
+  - id: vaelith_isolde_salute
+    kind: event
+    cast: [vaelith, isolde]
+    after: [tower]
+    lines:
+      - {by: vaelith, text: "The gate guard knew you."}
+      - {by: isolde, text: "He trained under me. He did not salute."}
+      - {by: vaelith, text: "Did you expect him to?"}
+      - {by: isolde, text: "I noted it."}
+
+  - id: vaelith_isolde_oruun_runs
+    kind: oruun
+    cast: [vaelith, isolde]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: isolde, text: "The Tower will be there when we get back. I know every bolt on its doors."}
+      - {by: vaelith, text: "It dismissed its own guard. That is a kind of running."}
+      - {by: isolde, text: "I will think about that. Do not tell anyone I said so."}

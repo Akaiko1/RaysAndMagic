@@ -1,10 +1,7 @@
 # Camp talk: the heroes speak at rest
 
-Status: built and written (2026-11-29): 1914 scenes in assets/camp_talk.yaml,
-every hero at 10+ solo scenes and 10+ reactions to Oruun, every one of the 136
-pairs at 10+ scenes, 32 group scenes and 4 group reactions to events (cast
-by roles, any party can hold them), and a fallback reaction to each of
-Oruun's 32 lines.
+The game loads one catalog from [assets/camp_talk/](../assets/camp_talk/).
+Scene IDs, not file paths or positions, identify conversations in saves.
 
 ## Terms and abbreviations
 
@@ -118,9 +115,19 @@ By the rule that data lives with its kind:
   `characters.pronoun_sets` (he, she, they: the word for each of the
   placeholder fields he, him, his); the config loader refuses a hero without
   one and a set that lacks a form.
-- **assets/camp_talk.yaml**: `traits` (the closed set, each defined in the
-  file), `coverage` (the quotas a test enforces), `voices` (traits per hero,
-  every roster hero) and `scenes`.
+- **assets/camp_talk/catalog.yaml**: `traits`, `coverage` (the quotas checked by
+  TestCampTalkCoverage), `max_text_chars` and `voices` (traits per roster hero).
+  The other files each hold one nonempty `scenes` list. Choose the file by
+  cast, regardless of the trigger:
+  - `shared.yaml`: any roles (even alongside named heroes), or groups of 3-4.
+  - `heroes/<key>.yaml`: exactly one named hero, no roles.
+  - `pairs/<key>.yaml`: two named heroes, no roles. The later hero in roster
+    order owns the pair, regardless of speaking order. The first roster
+    hero has no pairs file. Use lowercase hero keys.
+
+  The loader derives required files from the roster in the order above.
+  It resolves IDs, chains and gates across all files. Keep IDs stable when
+  moving scenes; reordering the roster may require moving pairs.
 - **config.yaml `camp_talk`**: `idle_chance`, `event_wait_rests`,
   `chain_gap_rests`.
 - **assets/watcher.yaml**: `topics` (the closed set) and each line's
@@ -129,10 +136,14 @@ By the rule that data lives with its kind:
   firelight and how fast it passes between speakers.
 
 ```yaml
+# catalog.yaml (excerpt)
 voices:
   gareth: {traits: [proud, blunt, wary]}
   nyra:   {traits: [greedy, wry, wary]}
+```
 
+```yaml
+# pairs/nyra.yaml
 scenes:
   - id: gareth_nyra_pier_six
     kind: pair
@@ -140,7 +151,11 @@ scenes:
     lines:
       - {by: nyra, text: "You arrested me once. Pier Six. You were taller then."}
       - {by: gareth, text: "I was the same height. You were standing on a crate."}
+```
 
+```yaml
+# shared.yaml
+scenes:
   - id: group_watch_order
     kind: group
     roles: {a: {trait: wary}, b: {trait: reckless}, c: {}}
@@ -149,7 +164,11 @@ scenes:
       - {by: a, text: "Somebody keeps watch tonight."}
       - {by: b, text: "{a.name} just volunteered. Look at {a.his} face."}
       - {by: c, text: "Wake me for the second half.", variants: {celestine: "Wake me for the second half. I will bring tea."}}
+```
 
+```yaml
+# heroes/grikka.yaml
+scenes:
   - id: grikka_oruun_crown
     kind: oruun
     cast: [grikka]
@@ -256,20 +275,16 @@ each boss kill speaks (docs/test-scenarios.md).
 
 ## Volume and order of work
 
-Each hero has a target of at least 10 solo scenes and 10 Oruun reactions.
-Each pair has a target of at least 10 scenes.
+Append a recruit to the roster, add their voice in the catalog and write
+one hero file and one pair file. The latter includes both sides of every
+new conversation. Existing pairs need no new scenes.
 
-| Content | Scenes |
-| --- | --- |
-| 19 heroes x 10 solo | 190 |
-| 19 heroes x 10 Oruun reactions | 190 |
-| 171 pairs x 10 | 1710 |
-| Group scenes cast by trait | 30 or more |
-| Total | about 2120 scenes; the catalog holds 2307 scenes, 6184 lines |
-
-Event scenes count toward their cast's quota: a solo scene about a boss kill
-is one of the hero's 10 solo scenes; a pair's reaction to Oruun is one of the
-pair's 10.
+With N existing heroes, budget `solo + N * pair + oruun` scenes using
+`coverage` from the catalog. A one-hero event counts toward solo, but a
+reaction to Oruun does not. A pair's reaction counts for both the pair
+and Oruun, so the minimum is `solo + max(N * pair, oruun)`. For example,
+with 19 existing heroes and quotas of 10 each, that is 210 scenes with
+separate reactions, or 200 if 10 of the 190 paired scenes answer Oruun.
 
 The coverage test enforces the three quotas in `coverage`. When Oruun speaks
 at a rest, the heroes answer him or keep quiet. Each of his lines has a

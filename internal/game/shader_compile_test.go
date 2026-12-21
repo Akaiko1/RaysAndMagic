@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"impact_material.kage":    {"kind": {"impactCloudHot"}, "marker": {"impactCloudHot"}},
 		"actor_spell.kage":        {"style": {"actorSpellMindWeb"}},
 		"collection_slot.kage":    {"Mode": {"collectionModeNiche"}},
-		"floor.kage":              {"b": {"floorBlendHard"}, "a": {"floorWaterGroupEdge", "floorSurfWater", "floorFrozenWater", "floorBlendBoundary", "floorBlendShore"}},
+		portableFloor:             {"b": {"floorBlendHard"}, "a": {"floorWaterGroupEdge", "floorSurfWater", "floorFrozenWater", "floorBlendBoundary", "floorBlendShore"}},
 		"standee_trilinear.kage":  {"surface": {"standeeLayerNearSticker"}},
 		"standee_sheet.kage":      {"surface": {"standeeLayerNearSticker"}},
 		"cast_object.kage":        {"mat": {"castMatPlain"}},
@@ -120,7 +121,12 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 	// Fractional constants a shader repeats from Go, one per line (the integer
 	// reader above skips them).
 	floats := map[string]map[string]float64{
-		"standee_volume.kage": {"standeeCoreShade": standeeCoreShade, "standeeCoreShadeFar": standeeCoreShadeFar},
+		"standee_volume.kage": {"standeeCoreShade": standeeCoreShade, "standeeCoreShadeFar": standeeCoreShadeFar,
+			"standeeVolumeFilterAt": standeeVolumeFilterAt, "standeeVolumeBlendBase": standeeVolumeBlendBase, "standeeVolumeBlendSpan": standeeVolumeBlendSpan},
+		"standee_sheet.kage": {"standeeSheetLayerBase": standeeSheetLayerBase, "standeeSheetLayerStep": standeeSheetLayerStep,
+			"standeeSheetBlendBase": standeeSheetBlendBase, "standeeSheetBlendSpan": standeeSheetBlendSpan},
+		"standee_trilinear.kage": {"standeeStripBlendBase": standeeStripBlendBase, "standeeStripBlendSpan": standeeStripBlendSpan},
+		"world_material.kage":    {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan},
 	}
 	for name, consts := range floats {
 		for id, want := range consts {
@@ -130,6 +136,32 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			} else if got, err := strconv.ParseFloat(m[1], 64); err != nil || got != want {
 				t.Errorf("%s: const %s = %s, Go has %g", name, id, m[1], want)
 			}
+		}
+	}
+	// world_material.kage reads the packed cover layout for exactly the
+	// materials worldProjectiveCover sends through appendCoverTriangle. Red
+	// means something else to other materials.
+	if cover := regexp.MustCompile(`if \(([^)]*)\) && color\.r < 0\. \{`).FindStringSubmatch(kageCode("world_material.kage")); cover == nil {
+		t.Error("world_material.kage: no cover layout branch")
+	} else {
+		var named, want []string
+		term := regexp.MustCompile(`^mat == (\w+)$`)
+		for _, s := range strings.Split(cover[1], "||") {
+			if m := term.FindStringSubmatch(strings.TrimSpace(s)); m != nil {
+				named = append(named, m[1])
+			} else {
+				t.Errorf("world_material.kage cover layout term %q is not mat == <material>", s)
+			}
+		}
+		for _, id := range goBlocks["worldIron"] {
+			if worldProjectiveCover(goValues[id]) {
+				want = append(want, id)
+			}
+		}
+		slices.Sort(named)
+		slices.Sort(want)
+		if len(want) == 0 || !slices.Equal(named, want) {
+			t.Errorf("world_material.kage cover layout reads %v, worldProjectiveCover sends %v", named, want)
 		}
 	}
 	for _, name := range shaders.Names() {
@@ -502,10 +534,10 @@ func TestStandeeVolumeShaderPreservesLayersAndWallClip(t *testing.T) {
 	const heightScale = 64
 	const bottomScale = 32
 	vertices := []ebiten.Vertex{
-		{DstX: 0, DstY: 0, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6, Custom0: 0.1, Custom1: 0.125, Custom2: 0, Custom3: 0},
-		{DstX: 8, DstY: 0, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6, Custom0: 0.1, Custom1: 0.125, Custom2: 0.1, Custom3: 0.125},
-		{DstX: 0, DstY: 8, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6, Custom0: 0.1, Custom1: 0.125, Custom2: 0, Custom3: 0},
-		{DstX: 8, DstY: 8, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6, Custom0: 0.1, Custom1: 0.125, Custom2: 0.1, Custom3: 0.125},
+		{DstX: 0, DstY: 0, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6 + standeeVolumeUnfiltered, Custom0: 0.1, Custom1: 0.125, Custom2: 0, Custom3: 0},
+		{DstX: 8, DstY: 0, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6 + standeeVolumeUnfiltered, Custom0: 0.1, Custom1: 0.125, Custom2: 0.1, Custom3: 0.125},
+		{DstX: 0, DstY: 8, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6 + standeeVolumeUnfiltered, Custom0: 0.1, Custom1: 0.125, Custom2: 0, Custom3: 0},
+		{DstX: 8, DstY: 8, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6 + standeeVolumeUnfiltered, Custom0: 0.1, Custom1: 0.125, Custom2: 0.1, Custom3: 0.125},
 	}
 	indices := []uint16{0, 1, 2, 1, 3, 2}
 	opts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{"Horizon": float32(2)}}
@@ -549,7 +581,7 @@ func TestStandeeVolumeShaderPreservesLayersAndWallClip(t *testing.T) {
 	// shells would hide a shortened shader loop after its first iteration.
 	core.Fill(color.RGBA{G: 16, A: 16})
 	for i := range vertices {
-		vertices[i].ColorA = float32(config.MaxStandeeCoreLayers)
+		vertices[i].ColorA = float32(config.MaxStandeeCoreLayers) + standeeVolumeUnfiltered
 	}
 	pixels = draw()
 	wantAlpha := 255 * (1 - math.Pow(1-16.0/255, config.MaxStandeeCoreLayers))

@@ -1,0 +1,209 @@
+scenes:
+  - id: silvelyn_deer
+    kind: solo
+    cast: [silvelyn]
+    lines:
+      - {by: silvelyn, text: "I was paid to count the deer in the Elvish Forest. Every year the count came out lower. Nobody asked me why."}
+
+  - id: silvelyn_oruun_told_it
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: silvelyn, text: "Nothing will come for us tonight, he says. Then nothing will mind if I go out after a hare."}
+
+  - id: silvelyn_dragon_arrow
+    kind: event
+    cast: [silvelyn]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: silvelyn, text: "My arrow hit square and came back bent. Scales do not bend arrows. Plate does."}
+
+  - id: silvelyn_eye_shot
+    kind: solo
+    cast: [silvelyn]
+    until: [dais]
+    lines:
+      - {by: silvelyn, text: "Nobody has ever put an arrow in an Elder Dragon's eye. I mean to be the first. Then I mean to be paid for it."}
+
+  - id: silvelyn_glass_eye
+    kind: event
+    cast: [silvelyn]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: silvelyn, text: "I got the eye. The shaft went in a hand deep and stopped on something flat."}
+      - {by: silvelyn, text: "The eye was glass. The light behind it went out when the arrow hit."}
+
+  - id: silvelyn_rivet_scale
+    kind: event
+    cast: [silvelyn]
+    after: [silvelyn_dragon_arrow, dais]
+    lines:
+      - {by: silvelyn, text: "I kept a scale off the last dragon. Four holes along one edge, evenly spaced."}
+      - {by: silvelyn, text: "Rivet holes. The cooper at home puts the same in a barrel hoop."}
+
+  - id: silvelyn_fine
+    kind: solo
+    cast: [silvelyn]
+    lines:
+      - {by: silvelyn, text: "The fine for a deer was one silver mark. I owed the lodge eleven when I left. I left at night."}
+
+  - id: silvelyn_lodge_east
+    kind: event
+    cast: [silvelyn]
+    if: {region: [forest]}
+    after: [silvelyn_fine]
+    lines:
+      - {by: silvelyn, text: "The lodge is half a day east of here. Eleven marks, and the warden has a long memory. We camp west tonight."}
+
+  - id: silvelyn_father_book
+    kind: solo
+    cast: [silvelyn]
+    lines:
+      - {by: silvelyn, text: "My father wrote every deer in the forest in one book. I learned my letters from it, and where the deer drink."}
+
+  - id: silvelyn_bowstring
+    kind: solo
+    cast: [silvelyn]
+    if: {night: true}
+    lines:
+      - {by: silvelyn, text: "I wax the string every night. Damp string, short shot. Short shot, no supper."}
+
+  - id: silvelyn_snares
+    kind: solo
+    cast: [silvelyn]
+    if: {scene: [camp_forest]}
+    lines:
+      - {by: silvelyn, text: "Two snares out by the stream. If we eat rabbit tonight, nobody asks where I was."}
+
+  - id: silvelyn_lizards
+    kind: solo
+    cast: [silvelyn]
+    if: {scene: [camp_desert]}
+    lines:
+      - {by: silvelyn, text: "Nothing to hunt out here but lizards. I shot one. Then I shot three more to make a supper."}
+
+  - id: silvelyn_bitten
+    kind: solo
+    cast: [silvelyn]
+    if: {hurt: true}
+    lines:
+      - {by: silvelyn, text: "Something bit me today, and I never saw it first. That has not happened since I was twelve."}
+
+  - id: silvelyn_fell_owed
+    kind: event
+    cast: [silvelyn]
+    if: {fell: [silvelyn]}
+    lines:
+      - {by: silvelyn, text: "I went down before I could loose my last arrow. That arrow is still owed to somebody."}
+
+  - id: silvelyn_split_arrow
+    kind: event
+    cast: [silvelyn]
+    if: {level_up: [silvelyn]}
+    lines:
+      - {by: silvelyn, text: "I split my own arrow today. Third time in my life. The first two were on a bet, and I won both."}
+
+  - id: silvelyn_cliff_seam
+    kind: event
+    cast: [silvelyn]
+    if: {quest_done: [broodmother_nests]}
+    lines:
+      - {by: silvelyn, text: "Every dragon on the cliffs is dead. One of my arrows is still up there, stuck fast in a seam between two plates."}
+
+  - id: silvelyn_arrow_count
+    kind: solo
+    cast: [silvelyn]
+    lines:
+      - {by: silvelyn, text: "Thirty-one arrows. Nine I can straighten. The rest go in the fire, and I keep the heads."}
+
+  - id: silvelyn_brood_eyes
+    kind: event
+    cast: [silvelyn]
+    if: {killed: [dragon_brood_mother]}
+    lines:
+      - {by: silvelyn, text: "The Brood Mother's eyes lit before her head turned. Every time they lit, I shot at them. She turned slower after that."}
+
+  - id: silvelyn_oruun_shore
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: silvelyn, text: "He can see our fire from the sea. I can see his light from the shore. Neither of us can shoot that far. Yet."}
+
+  - id: silvelyn_oruun_built
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [kill_elder_dragon, camp_dragons_built]}
+    lines:
+      - {by: silvelyn, text: "He says the Tower built them. My arrows came back bent off that hide, so I believe him. I hate agreeing with him."}
+
+  - id: silvelyn_oruun_one_less
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: silvelyn, text: "Sylwen pays for dead dragons. If he likes them dead so much, he can pay me too."}
+
+  - id: silvelyn_oruun_corwin
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: silvelyn, text: "Ash-walkers. Corwin used the word over a drink and never said what burned. I let him buy me a second drink anyway."}
+
+  - id: silvelyn_oruun_cheap
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: silvelyn, text: "He asks why the Tower needs us. I know why. We come cheap, and we come back."}
+
+  - id: silvelyn_oruun_salve
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: silvelyn, text: "No use to him dead. I am no use to anybody with a hole in my bow arm, either. Pass the salve."}
+
+  - id: silvelyn_oruun_rings
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: silvelyn, text: "That gold thing was his, he says. Then its nest was his too. I took three rings out of it. He can come and ask."}
+
+  - id: silvelyn_oruun_breeders
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [kill_brood_mother]}
+    lines:
+      - {by: silvelyn, text: "The last of the breeders. Good. I am down to nine arrows that fly straight."}
+
+  - id: silvelyn_oruun_praise
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: silvelyn, text: "Praise from a light out at sea. The lodge warden praised my counting too, the spring before he found the bones."}
+
+  - id: silvelyn_oruun_coming_up
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_coming_up, kill_alien_enforcer]}
+    lines:
+      - {by: silvelyn, text: "He is coming up himself. Good. I want to see if my arrows bend on him too."}
+
+  - id: silvelyn_oruun_from_sea
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: silvelyn, text: "He saw that from the sea. Then he saw my last shot. Somebody tell him it was not luck."}
+
+  - id: silvelyn_oruun_last_watch
+    kind: oruun
+    cast: [silvelyn]
+    if: {oruun_line: [camp_sleeps_lighter]}
+    lines:
+      - {by: silvelyn, text: "The Archmage sleeps lighter, he says. Good. Then the Archmage takes the last watch, and I sleep in."}

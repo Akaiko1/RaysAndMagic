@@ -1,0 +1,208 @@
+scenes:
+  - id: brinna_bell_tally
+    kind: event
+    cast: [brinna]
+    if: {killed: [old_tally]}
+    lines:
+      - {by: brinna, text: "I notch my meals on the pot handle. That bell notched every blow it owed us."}
+      - {by: brinna, text: "Mine is the friendlier tally."}
+
+  - id: brinna_coin
+    kind: solo
+    cast: [brinna]
+    lines:
+      - {by: brinna, text: "Grandmother's coin. The face on it is no king anyone has heard of. It keeps the arrows off me, so far."}
+
+  - id: brinna_coin_gate
+    kind: event
+    cast: [brinna]
+    after: [brinna_coin, tower]
+    lines:
+      - {by: brinna, text: "I showed the coin to the magister at the gate. He turned it over twice and gave it back."}
+      - {by: brinna, text: "He did not say one word. Grandmother would call that rude."}
+
+  - id: brinna_coin_dais
+    kind: event
+    cast: [brinna]
+    if: {killed: [ancient_god_of_death]}
+    lines:
+      - {by: brinna, text: "That thing on the dais had letters stamped on its chest. Grandmother's letters, the same as on the coin."}
+      - {by: brinna, text: "I am keeping the coin. I am keeping it in the other pocket."}
+
+  - id: brinna_meals_thirty
+    kind: solo
+    cast: [brinna]
+    if: {rests_min: 8}
+    lines:
+      - {by: brinna, text: "Thirty meals cooked on this road. I keep the count on the pot handle, one notch a meal."}
+
+  - id: brinna_meals_hundred
+    kind: solo
+    cast: [brinna]
+    if: {rests_min: 25}
+    after: [brinna_meals_thirty]
+    lines:
+      - {by: brinna, text: "One hundred meals. The pot handle is notched end to end. I have started on the lid."}
+
+  - id: brinna_meals_two_hundred
+    kind: solo
+    cast: [brinna]
+    if: {rests_min: 55}
+    after: [brinna_meals_hundred]
+    lines:
+      - {by: brinna, text: "Two hundred meals. Grandmother cooked nine thousand in her life. She would say I have made a start."}
+
+  - id: brinna_wrong_pocket
+    kind: event
+    cast: [brinna]
+    if: {fell: [brinna]}
+    lines:
+      - {by: brinna, text: "Somebody counted us after dark last night. That is why that one got me. Nobody count me tonight."}
+
+  - id: brinna_practice
+    kind: event
+    cast: [brinna]
+    if: {level_up: [brinna]}
+    lines:
+      - {by: brinna, text: "I practiced every evening and rubbed the coin every night. Do not ask me which one did it."}
+
+  - id: brinna_hamlet
+    kind: event
+    cast: [brinna]
+    if: {region: [forest]}
+    lines:
+      - {by: brinna, text: "My hamlet is in this forest, off the north road. Round doors, low beams. You would all hit your heads."}
+
+  - id: brinna_broth_first
+    kind: solo
+    cast: [brinna]
+    if: {hurt: true}
+    lines:
+      - {by: brinna, text: "Broth first, bandages second. Nobody bleeds on an empty stomach at my fire."}
+
+  - id: brinna_whistle
+    kind: solo
+    cast: [brinna]
+    if: {night: true}
+    lines:
+      - {by: brinna, text: "Never whistle in a wood after dark. Grandmother lost a goat that way."}
+      - {by: brinna, text: "Well. The goat walked off. But she blamed the whistle."}
+
+  - id: brinna_underground
+    kind: solo
+    cast: [brinna]
+    if: {scene: [camp_dungeon]}
+    lines:
+      - {by: brinna, text: "Cooking underground is bad luck. I am doing it anyway, but quietly."}
+
+  - id: brinna_salt
+    kind: solo
+    cast: [brinna]
+    lines:
+      - {by: brinna, text: "A pinch of salt over the left shoulder and a pinch in the pot. The pot one matters more."}
+
+  - id: brinna_thief_bug
+    kind: event
+    cast: [brinna]
+    if: {killed: [golden_thief_bug]}
+    lines:
+      - {by: brinna, text: "That bug took every shiny thing in the Culverts. It never once came for my pocket."}
+      - {by: brinna, text: "The coin does not go where it is not wanted."}
+
+  - id: brinna_sand
+    kind: event
+    cast: [brinna]
+    if: {region: [desert]}
+    lines:
+      - {by: brinna, text: "Sand in the bread, sand in the beans. A little dirt is good for you. This is not a little."}
+
+  - id: brinna_oruun_told_it
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: brinna, text: "Thank a stranger for a quiet night and you owe him the next one. I am not thanking him."}
+
+  - id: brinna_oruun_stew
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: brinna, text: "Let him look. He can see we have stew and he has none."}
+
+  - id: brinna_oruun_spoons
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: brinna, text: "Count your wounds, he says. I count spoons before I sleep. One is missing, and somebody here knows where it is."}
+
+  - id: brinna_oruun_broth
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_hurt_wait, camp_hurt_use]}
+    lines:
+      - {by: brinna, text: "Whatever he wants, the broth will not wait. Sit up, all of you, and drink."}
+
+  - id: brinna_oruun_bread
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: brinna, text: "Ask it what burned, he says. I know what burned. My bread, while I was listening to him."}
+
+  - id: brinna_oruun_rings
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: brinna, text: "It picked up rings, and he has more of them. My coin sleeps in my boot from now on."}
+
+  - id: brinna_oruun_fifth_bowl
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: brinna, text: "If he comes up himself, I will set a fifth bowl. Nobody goes hungry at my fire, not even him."}
+
+  - id: brinna_oruun_spit
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: brinna, text: "Praise from a man nobody can see. I have spat over my shoulder, and you should too."}
+
+  - id: brinna_oruun_ladle
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [kill_elder_dragon]}
+    lines:
+      - {by: brinna, text: "One fewer, and he did not lift a hand. Nor a ladle. I know the kind."}
+
+  - id: brinna_oruun_purse
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: brinna, text: "I will keep the Archmage safe. Fed, warm, and well away from the shore."}
+
+  - id: brinna_oruun_milk
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_sleeps_lighter]}
+    lines:
+      - {by: brinna, text: "Light sleepers need warm milk. I have no milk. I have broth. Broth will do."}
+
+  - id: brinna_oruun_empty_chair
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: brinna, text: "An empty chair. Grandmother kept one at the table for whoever came by. The Tower seems less pleased about theirs."}
+
+  - id: brinna_oruun_pilgrim
+    kind: oruun
+    cast: [brinna]
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: brinna, text: "Sylwen shared her water with us at the seal. He has never shared anything."}

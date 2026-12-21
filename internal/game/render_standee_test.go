@@ -45,7 +45,7 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 	sprite := g.sprites.GetSprite("tree")
 	cpu := image.NewRGBA(sprite.Bounds())
 	draw.Draw(cpu, cpu.Bounds(), image.White, image.Point{}, draw.Src)
-	r.standeeCoreSilhouetteFromCPU(makeStandeeCoreKey(r.prefixedStandeeKeyName("tree", "tree"), sprite, true), sprite, cpu)
+	r.standeeCoreSilhouetteFromCPU(makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, "tree"), sprite, true), sprite, cpu)
 	dst := ebiten.NewImage(g.worldWidth(), g.worldHeight())
 	defer dst.Deallocate()
 	cfg.Graphics.Standee.CrossedStandeeLayers = config.CrossedStandeeLayersConfig{

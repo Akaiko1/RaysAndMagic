@@ -1,0 +1,10 @@
+// The last source row is clamped by linear sampling. At a minified
+// ground contact, integrate its coverage over the last screen pixel so
+// that a whole row of roots cannot pop in together. Use the full frame,
+// never a strip bound, interior cut or occluding wall.
+func standeeGroundCoverage(width float, row float, height float, rowsPerPixel float) float {
+	if width >= 0.0 {
+		return 1.0
+	}
+	return clamp((height - 0.5 - row) / max(rowsPerPixel, 1.0), 0.0, 1.0)
+}

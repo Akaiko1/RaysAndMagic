@@ -1,0 +1,179 @@
+scenes:
+  # --- lysander + celestine ---
+  - id: lysander_celestine_seam
+    kind: pair
+    cast: [lysander, celestine]
+    lines:
+      - {by: lysander, text: "When you heal, the cut closes from the edges in. Like a seam. Do you know why?"}
+      - {by: celestine, text: "Because the Light is kind."}
+      - {by: lysander, text: "That is a reason. It is not an answer."}
+
+  - id: lysander_celestine_grey_robes
+    kind: pair
+    cast: [lysander, celestine]
+    lines:
+      - {by: lysander, text: "I saw grey robes go up the Tower road one spring. Nine of them."}
+      - {by: celestine, text: "That was them. Did they look well?"}
+      - {by: lysander, text: "They looked like people walking uphill."}
+
+  - id: lysander_celestine_skipped_line
+    kind: pair
+    cast: [lysander, celestine]
+    lines:
+      - {by: lysander, text: "You skipped a line of the blessing."}
+      - {by: celestine, text: "I skip it when the bread is warm."}
+      - {by: lysander, text: "The prayer book does not allow that."}
+      - {by: celestine, text: "The prayer book has never eaten warm bread."}
+
+  - id: lysander_celestine_counted_twice
+    kind: pair
+    cast: [lysander, celestine]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "You counted me twice tonight."}
+      - {by: celestine, text: "You got up for a book, and I had to start again."}
+      - {by: lysander, text: "Then count faster."}
+
+  - id: lysander_celestine_own_burn
+    kind: pair
+    cast: [lysander, celestine]
+    if: {hurt: true}
+    lines:
+      - {by: lysander, text: "Leave the burn. It is my own fire, and I want to learn from it."}
+      - {by: celestine, text: "Learn from it after it is closed. Give me your hand."}
+
+  - id: lysander_celestine_new_spine
+    kind: pair
+    cast: [lysander, celestine]
+    lines:
+      - {by: celestine, text: "I blessed your book while you slept."}
+      - {by: lysander, text: "It needed a new spine."}
+      - {by: celestine, text: "I did that too."}
+
+  - id: lysander_celestine_grammar
+    kind: pair
+    cast: [lysander, celestine]
+    lines:
+      - {by: celestine, text: "You never pray, Lysander."}
+      - {by: lysander, text: "I read the prayers. I like the grammar."}
+      - {by: celestine, text: "That is a start."}
+
+  - id: lysander_celestine_two_names
+    kind: event
+    cast: [lysander, celestine]
+    after: [tower]
+    lines:
+      - {by: celestine, text: "They had no word of my priests. And they did not remember you."}
+      - {by: lysander, text: "Two names the Tower does not keep. I will write both down."}
+
+  - id: lysander_celestine_prayer_book
+    kind: event
+    cast: [lysander, celestine]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: lysander, text: "One of the dead in the Nexus carried a prayer book. It has your church's mark inside the cover."}
+      - {by: celestine, text: "Give it to me. I will carry it home."}
+
+  - id: lysander_celestine_half_a_day
+    kind: pair
+    cast: [lysander, celestine]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "The Tower turned me away at fourteen. Now its Light is in me. I have decided not to hold it against them."}
+      - {by: celestine, text: "You held it against them for a day."}
+      - {by: lysander, text: "Half a day."}
+
+  - id: lysander_celestine_count_of_nine
+    kind: event
+    cast: [lysander, celestine]
+    if: {fell: [lysander]}
+    lines:
+      - {by: celestine, text: "Your heart stopped for a count of nine."}
+      - {by: lysander, text: "It paused. Nine is not long."}
+
+  # --- gareth + celestine ---
+  - id: gareth_celestine_four
+    kind: pair
+    cast: [gareth, celestine]
+    lines:
+      - {by: celestine, text: "I count four before I sleep."}
+      - {by: gareth, text: "I count four and two ways in."}
+      - {by: celestine, text: "Then we agree on the four."}
+
+  - id: gareth_celestine_swept
+    kind: pair
+    cast: [gareth, celestine]
+    lines:
+      - {by: gareth, text: "You swept that church every day for a year with nobody in it."}
+      - {by: celestine, text: "Somebody had to keep it ready."}
+      - {by: gareth, text: "In the watch we call that holding a post. You held it."}
+
+  - id: gareth_celestine_door
+    kind: pair
+    cast: [gareth, celestine]
+    lines:
+      - {by: celestine, text: "Sit down to eat, Gareth. A meal eaten standing at the door is half a meal."}
+      - {by: gareth, text: "The door is where trouble comes in."}
+      - {by: celestine, text: "Then I will bless the door as well."}
+
+  - id: gareth_celestine_boot
+    kind: pair
+    cast: [gareth, celestine]
+    if: {hurt: true}
+    lines:
+      - {by: gareth, text: "It is a scratch."}
+      - {by: celestine, text: "It is a scratch that has filled your boot. Sit."}
+      - {by: gareth, text: "Sitting."}
+
+  - id: gareth_celestine_itch
+    kind: pair
+    cast: [gareth, celestine]
+    lines:
+      - {by: gareth, text: "It itches when you close it."}
+      - {by: celestine, text: "It closes from the edges in. The middle is last, and the middle itches."}
+      - {by: gareth, text: "Then hurry the middle."}
+
+  - id: gareth_celestine_tea
+    kind: pair
+    cast: [gareth, celestine]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "Tea for the watch."}
+      - {by: gareth, text: "I am not cold."}
+      - {by: celestine, text: "It is for the next three hours. Drink it."}
+
+  - id: gareth_celestine_gate_guard
+    kind: event
+    cast: [gareth, celestine]
+    after: [tower]
+    lines:
+      - {by: gareth, text: "You asked the magister at the gate about your nine priests."}
+      - {by: celestine, text: "He did not answer."}
+      - {by: gareth, text: "I asked him again after you went in. He looked at the floor. He knows the number."}
+
+  - id: gareth_celestine_outrank
+    kind: event
+    cast: [gareth, celestine]
+    if: {fell: [celestine]}
+    lines:
+      - {by: gareth, text: "They dropped you while you were healing somebody else."}
+      - {by: celestine, text: "Somebody was bleeding."}
+      - {by: gareth, text: "You were bleeding. Mend yourself first next time. That is an order."}
+      - {by: celestine, text: "You can give me orders when you outrank the Light."}
+
+  - id: gareth_celestine_hole
+    kind: event
+    cast: [gareth, celestine]
+    if: {fell: [gareth]}
+    lines:
+      - {by: celestine, text: "You were up again before I reached you."}
+      - {by: gareth, text: "I had a post to keep."}
+      - {by: celestine, text: "You had a hole in your side. Show it to me now."}
+
+  - id: gareth_celestine_quartermaster
+    kind: oruun
+    cast: [gareth, celestine]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: celestine, text: "He counts our wounds too. He has never dressed one."}
+      - {by: gareth, text: "A man who counts and never helps is a quartermaster."}

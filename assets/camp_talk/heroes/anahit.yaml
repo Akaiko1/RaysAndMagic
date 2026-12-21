@@ -1,0 +1,139 @@
+scenes:
+  - id: anahit_stamp
+    kind: solo
+    cast: [anahit]
+    lines:
+      - {by: anahit, text: "The first knife I caught bore my jeweler's own stamp. His apprentice had put her little crooked sun beside it."}
+
+  - id: anahit_fare
+    kind: solo
+    cast: [anahit]
+    after: [anahit_stamp]
+    lines:
+      - {by: anahit, text: "He paid me to put the girl out of his way. The purse covered her fare on the Highland coach. I saw her aboard."}
+
+  - id: anahit_parcel
+    kind: solo
+    cast: [anahit]
+    after: [anahit_fare]
+    lines:
+      - {by: anahit, text: "This bundle is her set of punches. She left in such a hurry she took my lunch instead. Wrapped in the same red wool."}
+
+  - id: anahit_sign
+    kind: event
+    cast: [anahit]
+    after: [anahit_parcel]
+    if: {region: [highlands]}
+    lines:
+      - {by: anahit, text: "There. Her crooked little sun, cut into a Highland milestone. She got this far. The bundle goes to the Tower with us."}
+
+  - id: anahit_cup
+    kind: solo
+    cast: [anahit]
+    lines:
+      - {by: anahit, text: "The lid of this cup has pry marks on the inside. I will leave it upside down till morning."}
+
+  - id: anahit_fell
+    kind: event
+    cast: [anahit]
+    if: {fell: [anahit]}
+    lines:
+      - {by: anahit, text: "Tie this for me, will you? When I do it myself the knot sits right under the hilt."}
+
+  - id: anahit_level
+    kind: event
+    cast: [anahit]
+    if: {level_up: [anahit]}
+    lines:
+      - {by: anahit, text: "Today I saw the shoulder drop before the swing. Next time I will be gone before the swing."}
+
+  - id: anahit_watch
+    kind: solo
+    cast: [anahit]
+    if: {night: true}
+    lines:
+      - {by: anahit, text: "Go to sleep. I can tell a boot from a bare foot on gravel. I will wake you for either."}
+
+  - id: anahit_lamp
+    kind: event
+    cast: [anahit]
+    after: [lamps]
+    lines:
+      - {by: anahit, text: "A jeweler puts his best stones under a lamp. Those lamps off Seabright make it hard to see what lies between them."}
+
+  - id: anahit_second_opening
+    kind: solo
+    cast: [anahit]
+    lines:
+      - {by: anahit, text: "Every fighter shows you the soft place once, on the first swing. Most show it again when they are angry."}
+      - {by: anahit, text: "I let the first one go. The second one comes cheaper."}
+
+  - id: anahit_promise
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: anahit, text: "I once took a man's word for that. I still sleep on the side of the bed away from the door."}
+
+  - id: anahit_shore
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: anahit, text: "Good. A man watching the fire cannot see beyond it. Take your blankets back a few paces."}
+
+  - id: anahit_walk
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: anahit, text: "I will ask the Tower when we get there. And this time I will have my terms in writing."}
+
+  - id: anahit_wounds
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: anahit, text: "Tell him to count again. He missed one under my collar."}
+
+  - id: anahit_chair
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: anahit, text: "I used to stand behind chairs like that. The fellow sitting down never got a good look at me."}
+
+  - id: anahit_wait
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: anahit, text: "Take him at his word. Pass me the clean linen."}
+
+  - id: anahit_use
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: anahit, text: "There it is. I have been waiting to hear what we are worth to him."}
+
+  - id: anahit_rings
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: anahit, text: "He sent a bug for the rings. I have stood guard against every pickpocket in Seabright and never once looked down."}
+
+  - id: anahit_door
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: anahit, text: "He knew which door. I would like to know which side he was on."}
+
+  - id: anahit_others
+    kind: oruun
+    cast: [anahit]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: anahit, text: "Eleven years I heard that from a man with one guard. Put somebody on the back way all the same."}

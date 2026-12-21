@@ -135,11 +135,12 @@ type mapRenderImageWrite struct {
 	row   int
 }
 
-// mapRenderStandeeCommit keeps all GPU images private until every mip level is
-// populated. It makes a multi-megabyte standee chain use the same bounded
+// mapRenderStandeeCommit keeps each token's texels private until every mip
+// level is populated. It makes a multi-megabyte standee chain use the same bounded
 // pixel writes as decoded sprites and gives cancellation an explicit owner for
 // every in-flight image.
 type mapRenderStandeeCommit struct {
+	pages         *standeeSheetPages
 	key           standeeCoreKey
 	source        *ebiten.Image
 	sticker       *ebiten.Image
@@ -155,7 +156,7 @@ type mapRenderStandeeCommit struct {
 	done   bool
 }
 
-func newMapRenderStandeeCommit(prepared mapRenderPreparedStandee) *mapRenderStandeeCommit {
+func newMapRenderStandeeCommit(pages *standeeSheetPages, prepared mapRenderPreparedStandee) *mapRenderStandeeCommit {
 	defer prepared.lease.Release()
 	c := &mapRenderStandeeCommit{key: prepared.key, source: prepared.source, rows: prepared.prepared.rows}
 	if prepared.source == nil || prepared.prepared.sticker == nil || prepared.prepared.core == nil {
@@ -180,7 +181,10 @@ func newMapRenderStandeeCommit(prepared mapRenderPreparedStandee) *mapRenderStan
 		c.cancel()
 		return c
 	}
-	if c.sheet = newStandeeSheet(prepared.prepared.stickerMips, prepared.prepared.coreMips); c.sheet != nil {
+	c.pages = pages
+	c.sheet = newStandeeSheet(pages, prepared.key.name, prepared.prepared.stickerMips, prepared.prepared.coreMips)
+	if c.sheet != nil && !pages.owns(c.sheet) {
+		// Cancellation must never deallocate a previously published sibling.
 		c.owned = append(c.owned, c.sheet.image)
 	}
 	reduced := func(cpu *image.RGBA, views []*ebiten.Image, k int) *ebiten.Image {
@@ -273,6 +277,7 @@ func (c *mapRenderStandeeCommit) advance(r *Renderer, maxBytes int) (*ebiten.Ima
 			r.standeeSheets = make(map[standeeCoreKey]*standeeSheet)
 		}
 		r.standeeSheets[c.key] = c.sheet
+		c.pages.publish(c.key.name, c.sheet)
 	}
 	if c.sticker != c.source {
 		stickerOwned = append(stickerOwned, c.sticker)
@@ -367,6 +372,7 @@ func (c *mapRenderSkyCommit) advance(maxBytes int) bool {
 
 type mapRenderUpload struct {
 	image *ebiten.Image
+	root  *ebiten.Image
 	task  *mapRenderPrewarmTask
 }
 
@@ -736,10 +742,10 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 		visitedName := normalizedAuthoredSpriteName(npc.VisitedSprite)
 		if baseName != "" || visitedName != "" {
 			category := npcRenderCatOf(npc)
-			prefix, stableImage := "npc", false
+			prefix, stableImage := npcStandeePrefix, false
 			// Validation guarantees a landmark never carries grid_span_tiles.
 			if category == catLandmark {
-				prefix, stableImage = "landmark", true
+				prefix, stableImage = landmarkStandeePrefix, true
 			}
 			warmBounds := npc.SizeClass != "" && category != catNPC
 			names := []string{baseName, visitedName}
@@ -942,6 +948,7 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 }
 
 type mapRenderPrewarmer struct {
+	sheetPages        standeeSheetPages
 	renderer          *Renderer
 	task              *mapRenderPrewarmTask
 	imagesByName      map[string]*ebiten.Image
@@ -975,6 +982,10 @@ func newMapRenderPrewarmer(r *Renderer, task *mapRenderPrewarmTask) *mapRenderPr
 }
 
 func (p *mapRenderPrewarmer) addUpload(img *ebiten.Image) {
+	p.addUploadView(img, img)
+}
+
+func (p *mapRenderPrewarmer) addUploadView(img, root *ebiten.Image) {
 	if img == nil {
 		return
 	}
@@ -989,7 +1000,7 @@ func (p *mapRenderPrewarmer) addUpload(img *ebiten.Image) {
 	// Submit each complete resource while later sources are still decoding.
 	// The task owns it until publication or cancellation, and Draw retains its
 	// existing byte/count budget. Never queue a partially populated image.
-	p.renderer.queueMapRenderUpload(img, p.task)
+	p.renderer.queueMapRenderUploadView(img, root, p.task)
 }
 
 func (p *mapRenderPrewarmer) sprite(name string) *ebiten.Image {
@@ -1197,10 +1208,10 @@ func (p *mapRenderPrewarmer) recordStandeeUploads(key standeeCoreKey) {
 			p.shaderCoreMips = chain
 		}
 		for k, level := range chain.levels {
-			// A sheet is one texture: submitted once in place of its views, it
-			// takes one image of the frame's upload quota for all of them.
+			// Charge one complete token even when its siblings share the root.
 			if sheet.views(layer, k, level) {
-				level = sheet.image
+				p.addUploadView(sheet.upload, sheet.image)
+				continue
 			}
 			p.addUpload(level)
 		}
@@ -2147,7 +2158,7 @@ func (r *Renderer) acceptPreparedSky(task *mapRenderPrewarmTask, prepared mapRen
 	if prepared.image != nil {
 		img := r.game.skyPanoramaCache[prepared.name]
 		if img == nil {
-			img = ebiten.NewImage(prepared.image.Bounds().Dx(), prepared.image.Bounds().Dy())
+			img = ebiten.NewImageWithOptions(image.Rectangle{Max: prepared.image.Bounds().Size()}, &ebiten.NewImageOptions{Unmanaged: true})
 			task.skyCommit = &mapRenderSkyCommit{name: prepared.name, image: img, cpu: prepared.image}
 			return true
 		}
@@ -2172,7 +2183,7 @@ func (r *Renderer) acceptPreparedStandee(task *mapRenderPrewarmTask, prepared ma
 		return false
 	}
 	task.prewarmer.lastResource = "standee:" + prepared.key.name
-	task.standeeCommit = newMapRenderStandeeCommit(prepared)
+	task.standeeCommit = newMapRenderStandeeCommit(&task.prewarmer.sheetPages, prepared)
 	return true
 }
 
@@ -2356,14 +2367,14 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 	if r.game.config.Graphics.TreesAsBillboards {
 		for _, name := range orderedNamesByStreamPriority(plan.treeSprites, task.priorities) {
 			name := name
-			appendTimedStep(func(time.Time) bool { return p.standee("tree", name, p.sprite(name), true) })
+			appendTimedStep(func(time.Time) bool { return p.standee(crossStandeePrefix, name, p.sprite(name), true) })
 		}
 	}
 	for _, name := range orderedNamesByStreamPriority(plan.crossedPropSprites, task.priorities) {
 		name := name
 		appendTimedStep(func(time.Time) bool {
 			warmVisibleBounds(name)
-			return p.standee("tree", name, p.sprite(name), true)
+			return p.standee(crossStandeePrefix, name, p.sprite(name), true)
 		})
 	}
 	for _, resource := range orderedByStreamPriority(plan.environmentSprites, task.priorities,
@@ -2394,15 +2405,15 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 			for _, frame := range frames {
 				switch {
 				case renderType == config.TileRenderLandmarkStandee:
-					if !p.standee("landmark", resource.spriteName, frame, true) {
+					if !p.standee(landmarkStandeePrefix, resource.spriteName, frame, true) {
 						return false
 					}
 				case world.GlobalTileManager.IsWallMounted(resource.tileType):
-					if !p.standee("wallprop", resource.spriteName, frame, false) || !p.standee("tile", resource.spriteName, frame, false) {
+					if !p.standee(wallPropStandeePrefix, resource.spriteName, frame, false) || !p.standee(tileStandeePrefix, resource.spriteName, frame, false) {
 						return false
 					}
 				default:
-					if !p.standee("tile", resource.spriteName, frame, false) {
+					if !p.standee(tileStandeePrefix, resource.spriteName, frame, false) {
 						return false
 					}
 				}
@@ -2444,7 +2455,7 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 			frame := frame
 			appendTimedStep(func(time.Time) bool {
 				if r.game.config.Graphics.Standee.Enabled {
-					return p.standee("mob", resource.key, frame, true)
+					return p.standee(mobStandeePrefix, resource.key, frame, true)
 				}
 				return true
 			})
@@ -2455,7 +2466,7 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 		appendTimedStep(func(time.Time) bool {
 			sprite := p.sprite(name)
 			if r.game.config.Graphics.Standee.Enabled {
-				return p.standee("container", name, sprite, false)
+				return p.standee(containerStandeePrefix, name, sprite, false)
 			}
 			return true
 		})
@@ -2579,7 +2590,7 @@ func (r *Renderer) advanceMapRenderPrewarm(deadline time.Time) bool {
 	return true
 }
 
-func (r *Renderer) queueMapRenderUpload(img *ebiten.Image, task *mapRenderPrewarmTask) {
+func (r *Renderer) queueMapRenderUploadView(img, root *ebiten.Image, task *mapRenderPrewarmTask) {
 	if r == nil || img == nil || !r.mapRenderTaskCurrent(task) {
 		return
 	}
@@ -2590,7 +2601,7 @@ func (r *Renderer) queueMapRenderUpload(img *ebiten.Image, task *mapRenderPrewar
 		return
 	}
 	r.mapRenderUploadQueued[img] = struct{}{}
-	r.mapRenderUploadQueue = append(r.mapRenderUploadQueue, mapRenderUpload{image: img, task: task})
+	r.mapRenderUploadQueue = append(r.mapRenderUploadQueue, mapRenderUpload{image: img, root: root, task: task})
 }
 
 func (r *Renderer) dropMapRenderUploads(mapKey string) {
@@ -2769,7 +2780,7 @@ func (r *Renderer) drawMapRenderStandeeShaderWarm(target *ebiten.Image, task *ma
 	for i := range vertices {
 		vertices[i].SrcX = srcX + 1
 		vertices[i].ColorG = 1.0 / 100
-		vertices[i].ColorA = standeeVolumeMinShells + 0.0625
+		vertices[i].ColorA = standeeVolumeMinShells + standeeVolumeUnfiltered
 		vertices[i].Custom0 = 0.5
 		vertices[i].Custom1 = 1
 		vertices[i].Custom2 = 0.25

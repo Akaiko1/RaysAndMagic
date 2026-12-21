@@ -90,7 +90,7 @@ watcher:
   min_days_between: 2
   card_seconds: 6
 
-# The heroes' talk at rest (assets/camp_talk.yaml). A rest carries at most one
+# The heroes' talk at rest (assets/camp_talk/). A rest carries at most one
 # scene: a reaction to the captain's words first, then a scene about a kill, a
 # fall, a level or a promotion since the last rest, then one a story beat,
 # quest or region opened (one with until first, at random within each tier),

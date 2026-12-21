@@ -21,6 +21,12 @@ const standeeVolumeHalfStride = 32
 const standeeCoreShade = 0.92
 const standeeCoreShadeFar = 0.75
 
+// The filter fraction above the shell count: render_standee.go's
+// standeeVolume* layout, kept equal by TestShaderConstantsMatchGo.
+const standeeVolumeFilterAt = 0.125
+const standeeVolumeBlendBase = 0.25
+const standeeVolumeBlendSpan = 0.5
+
 // The standee volume shader composites the exact shell stack in one
 // fragment invocation. It receives all per-slab data through vertices so
 // successive trees with the same texture remain batchable:
@@ -71,8 +77,8 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	half := floor(whole / standeeVolumeHalfStride)
 	shellCount := whole - standeeVolumeHalfStride*half
 	filterData := fract(packed)
-	filtered := filterData >= 0.125
-	mipBlend := clamp((filterData-0.25)/0.5, 0.0, 1.0)
+	filtered := filterData >= standeeVolumeFilterAt
+	mipBlend := clamp((filterData-standeeVolumeBlendBase)/standeeVolumeBlendSpan, 0.0, 1.0)
 	acc := vec4(0)
 	// Evaluate the derivatives before any coverage-dependent branch. scale is
 	// the near face's texels per screen pixel along each axis, the rows'

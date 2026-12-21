@@ -1,0 +1,1250 @@
+scenes:
+  # --- gareth + mara ---
+  - id: gareth_mara_count
+    kind: pair
+    cast: [gareth, mara]
+    lines:
+      - {by: gareth, text: "Two."}
+      - {by: mara, text: "Ways in. And a ditch at thirty paces."}
+      - {by: gareth, text: "Good."}
+
+  - id: gareth_mara_no_asking
+    kind: pair
+    cast: [gareth, mara]
+    after: [gareth_mara_count]
+    lines:
+      - {by: mara, text: "You took first watch without asking."}
+      - {by: gareth, text: "You took the high ground without asking."}
+      - {by: mara, text: "Then nobody had to ask."}
+
+  - id: gareth_mara_plenty
+    kind: pair
+    cast: [gareth, mara]
+    after: [gareth_mara_no_asking]
+    if: {rests_min: 20}
+    lines:
+      - {by: gareth, text: "We have not talked in a month."}
+      - {by: mara, text: "We have. Two words a night."}
+      - {by: gareth, text: "Enough?"}
+      - {by: mara, text: "Plenty."}
+
+  - id: gareth_mara_crust
+    kind: pair
+    cast: [gareth, mara]
+    lines:
+      - {by: gareth, text: "You saved the crust again."}
+      - {by: mara, text: "Crust keeps. Tomorrow it is soup."}
+      - {by: gareth, text: "You have six crusts in that pack. I counted."}
+      - {by: mara, text: "Seven. You missed the one in the map case."}
+
+  - id: gareth_mara_cold_barrel
+    kind: pair
+    cast: [gareth, mara]
+    lines:
+      - {by: gareth, text: "Your barrel does not smoke."}
+      - {by: mara, text: "No powder. It never runs dry, and it stays cold."}
+      - {by: gareth, text: "Then I do not need to know more. Keep it pointed outward."}
+
+  - id: gareth_mara_fox
+    kind: pair
+    cast: [gareth, mara]
+    if: {night: true}
+    lines:
+      - {by: gareth, text: "Movement. Left."}
+      - {by: mara, text: "Fox."}
+      - {by: gareth, text: "Fox."}
+
+  - id: gareth_mara_quieter
+    kind: pair
+    cast: [gareth, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: gareth, text: "You went quiet after the camps."}
+      - {by: mara, text: "Quieter."}
+      - {by: gareth, text: "I noticed. That is all."}
+
+  - id: gareth_mara_stakes
+    kind: event
+    cast: [gareth, mara]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: gareth, text: "Your crew's road?"}
+      - {by: mara, text: "I set those stakes. Every one is still standing."}
+      - {by: gareth, text: "Then the road is held. Good."}
+
+  - id: gareth_mara_one_shot
+    kind: event
+    cast: [gareth, mara]
+    if: {fell: [gareth]}
+    lines:
+      - {by: mara, text: "I was behind a rock with a clear line. I had the shot. I took it."}
+      - {by: gareth, text: "I heard. Thank you."}
+      - {by: mara, text: "One shot. Cheap."}
+
+  - id: gareth_mara_other_nine
+    kind: event
+    cast: [gareth, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: gareth, text: "They flanked you. I should have seen it."}
+      - {by: mara, text: "From the left, low and quick. You were busy with the other nine."}
+
+  - id: gareth_mara_pit
+    kind: oruun
+    cast: [gareth, mara]
+    if: {oruun_topic: [fire]}
+    lines:
+      - {by: mara, text: "He sees our fire from the water. Two miles off."}
+      - {by: gareth, text: "Less. The ground dips here."}
+      - {by: mara, text: "Then we dig the pit deeper."}
+      - {by: gareth, text: "Agreed."}
+
+  # --- lysander + mara ---
+  - id: lysander_mara_one_goblin
+    kind: pair
+    cast: [lysander, mara]
+    lines:
+      - {by: mara, text: "That was a lot of fire for one goblin."}
+      - {by: lysander, text: "It was the right amount to be certain."}
+      - {by: mara, text: "One shot is just as certain, and cheaper."}
+
+  - id: lysander_mara_no_spelling
+    kind: pair
+    cast: [lysander, mara]
+    lines:
+      - {by: lysander, text: "Your survey book has no spelling in it at all."}
+      - {by: mara, text: "It has numbers. Numbers do not need spelling."}
+      - {by: lysander, text: "They need ink, and yours is nearly out. Take my green. Do not thank me."}
+      - {by: mara, text: "I was not going to."}
+
+  - id: lysander_mara_short_paces
+    kind: pair
+    cast: [lysander, mara]
+    lines:
+      - {by: mara, text: "Your fire reaches thirty paces."}
+      - {by: lysander, text: "Thirty-four."}
+      - {by: mara, text: "I paced it. Thirty."}
+      - {by: lysander, text: "Your paces are short."}
+
+  - id: lysander_mara_leave_my_name
+    kind: pair
+    cast: [lysander, mara]
+    lines:
+      - {by: lysander, text: "Your rifle takes no powder."}
+      - {by: mara, text: "It never has."}
+      - {by: lysander, text: "That belongs in a book."}
+      - {by: mara, text: "Then write it, and leave my name out."}
+
+  - id: lysander_mara_miller
+    kind: pair
+    cast: [lysander, mara]
+    lines:
+      - {by: mara, text: "The crews surveyed the Highland road one summer. Your village has eighty-one houses."}
+      - {by: lysander, text: "Eighty-two. They built one for the miller."}
+      - {by: mara, text: "Then I will fix the book."}
+      - {by: lysander, text: "Give it to me. I will fix the rest of it while I am in there."}
+
+  - id: lysander_mara_listening
+    kind: pair
+    cast: [lysander, mara]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "You have not said a word since supper."}
+      - {by: mara, text: "Neither have you."}
+      - {by: lysander, text: "I was reading."}
+      - {by: mara, text: "I was listening."}
+
+  - id: lysander_mara_do_not_correct
+    kind: event
+    cast: [lysander, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: lysander, text: "May I read the journal pages?"}
+      - {by: mara, text: "Read them. Do not correct them."}
+
+  - id: lysander_mara_cheese
+    kind: pair
+    cast: [lysander, mara]
+    lines:
+      - {by: mara, text: "You burned a page to light the fire."}
+      - {by: lysander, text: "A bad page."}
+      - {by: mara, text: "I would have wrapped the cheese in it."}
+
+  - id: lysander_mara_twenty_two
+    kind: event
+    cast: [lysander, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: lysander, text: "You were down for a count of thirty."}
+      - {by: mara, text: "Thirty is too long. Next time count faster."}
+
+  - id: lysander_mara_oruun_mud
+    kind: oruun
+    cast: [lysander, mara]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: mara, text: "Ash-walkers. On the survey crews we were mud-walkers."}
+      - {by: lysander, text: "That is not better."}
+      - {by: mara, text: "It was more accurate."}
+
+  # --- celestine + mara ---
+  - id: celestine_mara_not_there
+    kind: pair
+    cast: [celestine, mara]
+    lines:
+      - {by: celestine, text: "My priests went up to the Tower and I stayed. Your crew went into the ruins after you had left."}
+      - {by: mara, text: "So neither of us was there."}
+      - {by: celestine, text: "No. I pray about it. You measure things."}
+      - {by: mara, text: "It comes to the same. Neither one brings them back."}
+
+  - id: celestine_mara_nine_paces
+    kind: pair
+    cast: [celestine, mara]
+    lines:
+      - {by: mara, text: "Eleven paces from the fire to your bedroll. Too far, if something comes."}
+      - {by: celestine, text: "I like to see everyone from where I lie."}
+      - {by: mara, text: "Then nine paces. You can still see us."}
+
+  - id: celestine_mara_linen
+    kind: pair
+    cast: [celestine, mara]
+    lines:
+      - {by: mara, text: "You used three bandages on a cut that needed one."}
+      - {by: celestine, text: "The other two were for comfort."}
+      - {by: mara, text: "Comfort weighs the same as linen."}
+
+  - id: celestine_mara_small_ones
+    kind: pair
+    cast: [celestine, mara]
+    if: {hurt: true}
+    lines:
+      - {by: celestine, text: "You did not say you were hit."}
+      - {by: mara, text: "It was a small one. You were busy with the big ones."}
+      - {by: celestine, text: "I always have time for small ones. Sleeve up."}
+
+  - id: celestine_mara_clean_floors
+    kind: pair
+    cast: [celestine, mara]
+    if: {night: true}
+    lines:
+      - {by: celestine, text: "You clean that rifle every night. Does it ever get dirty?"}
+      - {by: mara, text: "No. I clean it anyway. Crew habit."}
+      - {by: celestine, text: "I swept floors that were already clean. Same habit."}
+
+  - id: celestine_mara_seventh_day
+    kind: pair
+    cast: [celestine, mara]
+    lines:
+      - {by: celestine, text: "Take another piece."}
+      - {by: mara, text: "One piece. I measured the bread out for six days."}
+      - {by: celestine, text: "Then take mine. I fast on the seventh."}
+
+  - id: celestine_mara_lost_not_dead
+    kind: event
+    cast: [celestine, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: celestine, text: "Do you want me to pray for them, or is it too soon?"}
+      - {by: mara, text: "Pray they are lost and not dead. Lost I can find."}
+
+  - id: celestine_mara_stone_ring
+    kind: event
+    cast: [celestine, mara]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: mara, text: "The survey road ends here. My crew camped by that ring of stones."}
+      - {by: celestine, text: "Shall I bless the camp?"}
+      - {by: mara, text: "Bless the road. The camp is done with."}
+
+  - id: celestine_mara_forty_breaths
+    kind: event
+    cast: [celestine, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: mara, text: "How long was I down?"}
+      - {by: celestine, text: "Long enough for me to count the rest of us three times."}
+      - {by: mara, text: "Three counts. I will put it in the survey book."}
+
+  - id: celestine_mara_oruun_went_in
+    kind: oruun
+    cast: [celestine, mara]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: mara, text: "He asks if the Tower told us why. My old crew never asked the ruins that. They just went in."}
+      - {by: celestine, text: "My priests never asked the Tower either. When we get there, I will ask for them."}
+
+  # --- isolde + mara ---
+  - id: isolde_mara_handover
+    kind: pair
+    cast: [isolde, mara]
+    lines:
+      - {by: isolde, text: "Watch handover. East side quiet. Something small on the west side. A fox."}
+      - {by: mara, text: "I saw it. It saw us. Nobody moved."}
+      - {by: isolde, text: "Then it is reported."}
+
+  - id: isolde_mara_no_flint
+    kind: pair
+    cast: [isolde, mara]
+    lines:
+      - {by: isolde, text: "Your rifle has no powder horn. What does it fire?"}
+      - {by: mara, text: "Nothing I load. It has never run dry."}
+      - {by: isolde, text: "My gauntlet throws lightning, and I carry no flint."}
+      - {by: mara, text: "Then we do not ask each other."}
+
+  - id: isolde_mara_tavern_bill
+    kind: pair
+    cast: [isolde, mara]
+    lines:
+      - {by: isolde, text: "When they cut the guard, they paid us a month."}
+      - {by: mara, text: "I quit the crew and paid myself nothing."}
+      - {by: isolde, text: "Then I came off better."}
+      - {by: mara, text: "You came off with a tavern bill."}
+
+  - id: isolde_mara_point
+    kind: pair
+    cast: [isolde, mara]
+    lines:
+      - {by: mara, text: "You stand at a door even when there is no door."}
+      - {by: isolde, text: "Habit. Years of it."}
+      - {by: mara, text: "Then take the gap we came in by. I paced it. Six paces wide."}
+      - {by: isolde, text: "A wide door. I will stand in the middle of it."}
+
+  - id: isolde_mara_resting_eyes
+    kind: pair
+    cast: [isolde, mara]
+    if: {night: true}
+    lines:
+      - {by: isolde, text: "I will take the second watch."}
+      - {by: mara, text: "I took it already. You were asleep."}
+      - {by: isolde, text: "I was resting my eyes."}
+      - {by: mara, text: "And snoring with them."}
+
+  - id: isolde_mara_cheese
+    kind: pair
+    cast: [isolde, mara]
+    lines:
+      - {by: isolde, text: "Rations for three days."}
+      - {by: mara, text: "Four. I cut the bread thinner."}
+      - {by: isolde, text: "The Tower cut our bread thinner too. The month before it cut the guard."}
+      - {by: mara, text: "I cut bread, not people. Eat yours slowly."}
+
+  - id: isolde_mara_post
+    kind: event
+    cast: [isolde, mara]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: isolde, text: "Your old survey road. Where would you put a guard?"}
+      - {by: mara, text: "On that rock by the ford. I did once. The guard was me."}
+
+  - id: isolde_mara_survey_closed
+    kind: event
+    cast: [isolde, mara]
+    if: {quest_done: [solstice_records]}
+    lines:
+      - {by: isolde, text: "Your survey book is shut and strapped."}
+      - {by: mara, text: "The survey is done."}
+      - {by: isolde, text: "Then report it. A report should end properly."}
+      - {by: mara, text: "Four rooms, four records, none of my crew inside. Survey closed."}
+
+  - id: isolde_mara_covered
+    kind: event
+    cast: [isolde, mara]
+    if: {fell: [isolde]}
+    lines:
+      - {by: mara, text: "You went down in the open. I covered you until you got up."}
+      - {by: isolde, text: "I saw. Good shooting. It goes in a report nobody will read."}
+
+  - id: isolde_mara_oruun_sure
+    kind: oruun
+    cast: [isolde, mara]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: mara, text: "Whoever built them is not coming back. He sounds sure."}
+      - {by: isolde, text: "Men who sound sure have been inside. Note it."}
+
+  # --- silvelyn + mara ---
+  - id: silvelyn_mara_reach
+    kind: pair
+    cast: [silvelyn, mara]
+    lines:
+      - {by: silvelyn, text: "Your rifle is loud. My bow is quiet. I win."}
+      - {by: mara, text: "Mine reaches three hundred paces. Yours reaches eighty."}
+      - {by: silvelyn, text: "Ninety, on a good day."}
+
+  - id: silvelyn_mara_never_dry
+    kind: pair
+    cast: [silvelyn, mara]
+    after: [silvelyn_mara_reach]
+    lines:
+      - {by: silvelyn, text: "I make my own arrows. You cannot make your own powder."}
+      - {by: mara, text: "No powder, no ball. It has never run dry."}
+      - {by: silvelyn, text: "Then what do you buy in town?"}
+      - {by: mara, text: "Bread."}
+
+  - id: silvelyn_mara_even
+    kind: pair
+    cast: [silvelyn, mara]
+    after: [silvelyn_mara_never_dry]
+    lines:
+      - {by: mara, text: "I tried your bow last night. I missed the tree. It was a wide tree."}
+      - {by: silvelyn, text: "I tried your rifle. I hit the tree, the rock behind it and my own ears."}
+      - {by: mara, text: "Keep the bow."}
+      - {by: silvelyn, text: "Keep the rifle. We call it even."}
+
+  - id: silvelyn_mara_stream
+    kind: pair
+    cast: [silvelyn, mara]
+    lines:
+      - {by: mara, text: "Two hundred and twelve paces from the stream to here."}
+      - {by: silvelyn, text: "I call it 'near the stream'."}
+      - {by: mara, text: "That is why you get lost."}
+
+  - id: silvelyn_mara_cold
+    kind: pair
+    cast: [silvelyn, mara]
+    if: {night: true}
+    lines:
+      - {by: silvelyn, text: "Warm your hands on the barrel. You fired it all day."}
+      - {by: mara, text: "It stays cold. A hundred shots, and cold."}
+      - {by: silvelyn, text: "Then give me the side nearer the fire."}
+
+  - id: silvelyn_mara_point
+    kind: pair
+    cast: [silvelyn, mara]
+    lines:
+      - {by: mara, text: "With Velna's crew I would have been on point. Point goes in first."}
+      - {by: silvelyn, text: "I am always on point."}
+      - {by: mara, text: "I know. That is why I walk behind you."}
+
+  - id: silvelyn_mara_onion
+    kind: pair
+    cast: [silvelyn, mara]
+    lines:
+      - {by: silvelyn, text: "You eat the same ration every night. Biscuit, cheese, one onion."}
+      - {by: mara, text: "It weighs the same every night. I know what I carry."}
+
+  - id: silvelyn_mara_stake
+    kind: event
+    cast: [silvelyn, mara]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: mara, text: "Survey stake. Ours. I drove that one in."}
+      - {by: silvelyn, text: "Then we know the way in."}
+      - {by: mara, text: "We know the way to the stake."}
+
+  - id: silvelyn_mara_seams
+    kind: event
+    cast: [silvelyn, mara]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: silvelyn, text: "Did any of yours go through the hide?"}
+      - {by: mara, text: "Two. Into the seams between the plates. I aimed for the seams."}
+      - {by: silvelyn, text: "Show me where they are next time."}
+
+  - id: silvelyn_mara_missed_four
+    kind: event
+    cast: [silvelyn, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: silvelyn, text: "While you were down I stood over you and emptied a quiver."}
+      - {by: mara, text: "I counted your arrows in the dirt after. You missed four."}
+
+  - id: silvelyn_mara_oruun_closer
+    kind: oruun
+    cast: [silvelyn, mara]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: mara, text: "My survey glass cannot pick out a fire from the shore. Not from half that distance."}
+      - {by: silvelyn, text: "You worked that out from one sentence?"}
+      - {by: mara, text: "Surveyor."}
+
+  # --- sora + mara ---
+  - id: sora_mara_good_day
+    kind: pair
+    cast: [sora, mara]
+    lines:
+      - {by: mara, text: "Not a word out of you all day."}
+      - {by: sora, text: "Not one out of you."}
+      - {by: mara, text: "It was a good day."}
+
+  - id: sora_mara_enough
+    kind: pair
+    cast: [sora, mara]
+    lines:
+      - {by: mara, text: "The ridge is farther than it looks. I measured."}
+      - {by: sora, text: "I walked it."}
+      - {by: mara, text: "How far?"}
+      - {by: sora, text: "Enough."}
+
+  - id: sora_mara_never_asked
+    kind: pair
+    cast: [sora, mara]
+    lines:
+      - {by: mara, text: "No powder, no ball. A hundred shots, and the barrel stays cold."}
+      - {by: sora, text: "Then do not ask it why."}
+      - {by: mara, text: "I never have."}
+
+  - id: sora_mara_left
+    kind: pair
+    cast: [sora, mara]
+    lines:
+      - {by: sora, text: "You left your crew."}
+      - {by: mara, text: "A month before they went into the ruins."}
+      - {by: sora, text: "I left my temple. After."}
+
+  - id: sora_mara_water_side
+    kind: pair
+    cast: [sora, mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "I take the ridge side. You take the water side."}
+      - {by: sora, text: "The water side is louder."}
+      - {by: mara, text: "That is why it is yours. Your ears are better than mine."}
+
+  - id: sora_mara_ribs
+    kind: pair
+    cast: [sora, mara]
+    if: {hurt: true}
+    lines:
+      - {by: mara, text: "You are holding your ribs."}
+      - {by: sora, text: "Two cracked."}
+      - {by: mara, text: "Wrap them. We walk at dawn either way."}
+      - {by: sora, text: "Either way."}
+
+  - id: sora_mara_fined_by_bend
+    kind: event
+    cast: [sora, mara]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: mara, text: "Survey road. My crew cut it."}
+      - {by: sora, text: "Straight."}
+      - {by: mara, text: "We were paid by the mile and fined by the bend."}
+
+  - id: sora_mara_eleven
+    kind: event
+    cast: [sora, mara]
+    if: {region: [japanese_castle]}
+    lines:
+      - {by: mara, text: "Firelocks on the walls. Slow to load."}
+      - {by: sora, text: "Count twelve between shots."}
+      - {by: mara, text: "Then I shoot on six."}
+
+  - id: sora_mara_forty_breaths
+    kind: event
+    cast: [sora, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: sora, text: "Up."}
+      - {by: mara, text: "Up. Who hit me?"}
+      - {by: sora, text: "Nobody now."}
+
+  - id: sora_mara_oruun_time
+    kind: oruun
+    cast: [sora, mara]
+    if: {oruun_line: [camp_others]}
+    lines:
+      - {by: mara, text: "He has others. We have four, and none of us in a hurry."}
+      - {by: sora, text: "And I have nowhere else to be."}
+
+  # --- auberon + mara ---
+  - id: auberon_mara_milestones
+    kind: pair
+    cast: [auberon, mara]
+    lines:
+      - {by: auberon, text: "Forty-one milestones on the Highland road. My order set every one."}
+      - {by: mara, text: "The road is thirty-nine miles. Two of your stones are wrong."}
+      - {by: auberon, text: "They are generous."}
+
+  - id: auberon_mara_stores
+    kind: pair
+    cast: [auberon, mara]
+    lines:
+      - {by: mara, text: "No powder, no ball, and it has never run dry."}
+      - {by: auberon, text: "The Light provides."}
+      - {by: mara, text: "The crew stores provided. I signed for it."}
+
+  - id: auberon_mara_keepers
+    kind: pair
+    cast: [auberon, mara]
+    lines:
+      - {by: auberon, text: "A road needs keepers, not surveyors."}
+      - {by: mara, text: "Your keepers walked it. We wrote down where it went."}
+      - {by: auberon, text: "We knew where it went."}
+      - {by: mara, text: "Now so does everyone else."}
+
+  - id: auberon_mara_count
+    kind: pair
+    cast: [auberon, mara]
+    lines:
+      - {by: auberon, text: "You say very little."}
+      - {by: mara, text: "You say enough for both of us."}
+      - {by: auberon, text: "I will take that kindly."}
+      - {by: mara, text: "Do. Out here the quiet one hears the wolf first."}
+
+  - id: auberon_mara_armour
+    kind: pair
+    cast: [auberon, mara]
+    lines:
+      - {by: mara, text: "Four hundred paces to the ridge. You took five hundred."}
+      - {by: auberon, text: "I walked it in armor."}
+      - {by: mara, text: "I counted the armor."}
+
+  - id: auberon_mara_wake
+    kind: pair
+    cast: [auberon, mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "Wake me at the second watch. Not before."}
+      - {by: auberon, text: "And if something comes?"}
+      - {by: mara, text: "Then wake me when it is close enough to shoot. Not before."}
+
+  - id: auberon_mara_gate
+    kind: pair
+    cast: [auberon, mara]
+    lines:
+      - {by: auberon, text: "Your map has no Tower on it."}
+      - {by: mara, text: "It is a road map. The road stops at the gate."}
+      - {by: auberon, text: "The road goes to the Tower."}
+      - {by: mara, text: "And stops at the gate. So do I."}
+
+  - id: auberon_mara_counted_wrong
+    kind: event
+    cast: [auberon, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: auberon, text: "You fell. You never fall."}
+      - {by: mara, text: "Somebody counted wrong. Me."}
+      - {by: auberon, text: "Then I will count with you tomorrow."}
+      - {by: mara, text: "Count the left side. I will do the rest."}
+
+  - id: auberon_mara_swings
+    kind: event
+    cast: [auberon, mara]
+    if: {level_up: [auberon]}
+    lines:
+      - {by: mara, text: "You swing faster. Three swings now in the time you took for two."}
+      - {by: auberon, text: "You counted?"}
+      - {by: mara, text: "I count everything."}
+
+  - id: auberon_mara_oruun_fire
+    kind: oruun
+    cast: [auberon, mara]
+    if: {oruun_topic: [fire]}
+    lines:
+      - {by: mara, text: "He can see our fire. I said so an hour ago."}
+      - {by: auberon, text: "You said 'fire'. Nothing more."}
+      - {by: mara, text: "That was the whole report."}
+
+  # --- gwen + mara ---
+  - id: gwen_mara_walk
+    kind: pair
+    cast: [gwen, mara]
+    lines:
+      - {by: gwen, text: "You shoot them from across the field. Where is the fight in that?"}
+      - {by: mara, text: "In coming home."}
+      - {by: gwen, text: "A walk. Nobody pays to watch a walk."}
+      - {by: mara, text: "A long walk. I like it."}
+
+  - id: gwen_mara_banned
+    kind: pair
+    cast: [gwen, mara]
+    lines:
+      - {by: mara, text: "The barrel stays cold after a hundred shots."}
+      - {by: gwen, text: "At the Arena they would ban it."}
+      - {by: mara, text: "At the Arena they would steal it."}
+
+  - id: gwen_mara_eleven
+    kind: pair
+    cast: [gwen, mara]
+    lines:
+      - {by: gwen, text: "Nine kills today. My best day out here."}
+      - {by: mara, text: "Eleven. You counted the ones you saw."}
+
+  - id: gwen_mara_shout
+    kind: pair
+    cast: [gwen, mara]
+    lines:
+      - {by: mara, text: "You shout when you charge."}
+      - {by: gwen, text: "It scares them."}
+      - {by: mara, text: "It wakes them. I was aiming."}
+
+  - id: gwen_mara_silver
+    kind: pair
+    cast: [gwen, mara]
+    lines:
+      - {by: gwen, text: "A silver says I reach the next one before your shot does."}
+      - {by: mara, text: "Done."}
+      - {by: gwen, text: "Then I start running now."}
+
+  - id: gwen_mara_quiet
+    kind: pair
+    cast: [gwen, mara]
+    if: {night: true}
+    lines:
+      - {by: gwen, text: "Say something. It is too quiet."}
+      - {by: mara, text: "That is the point of a camp."}
+
+  - id: gwen_mara_tree_line
+    kind: pair
+    cast: [gwen, mara]
+    lines:
+      - {by: mara, text: "Open ground to the tree line, flat, wind from the left."}
+      - {by: gwen, text: "Good. I will run it."}
+      - {by: mara, text: "I told you so you would not."}
+
+  - id: gwen_mara_behind
+    kind: event
+    cast: [gwen, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: gwen, text: "Something got to you. Nothing gets to you."}
+      - {by: mara, text: "One did. From behind."}
+      - {by: gwen, text: "Then I stand behind you tomorrow. Nothing gets past me."}
+
+  - id: gwen_mara_two_paces
+    kind: event
+    cast: [gwen, mara]
+    if: {level_up: [gwen]}
+    lines:
+      - {by: mara, text: "You were faster today. Two paces quicker to the first one."}
+      - {by: gwen, text: "Two? It felt like ten."}
+      - {by: mara, text: "Two. I measure."}
+
+  - id: gwen_mara_oruun_sea
+    kind: oruun
+    cast: [gwen, mara]
+    if: {oruun_topic: [sea]}
+    lines:
+      - {by: mara, text: "He is out on the water. Nobody shoots that far."}
+      - {by: gwen, text: "Then we swim out."}
+      - {by: mara, text: "You swim. I will count your strokes."}
+
+  # --- mirelle + mara ---
+  - id: mirelle_mara_otters
+    kind: pair
+    cast: [mirelle, mara]
+    lines:
+      - {by: mara, text: "The stream is due north. It is on the map."}
+      - {by: mirelle, text: "And a family of otters on the bank."}
+      - {by: mara, text: "Otters are not on the map."}
+      - {by: mirelle, text: "Put them on. They were here first."}
+
+  - id: mirelle_mara_birds_first
+    kind: pair
+    cast: [mirelle, mara]
+    lines:
+      - {by: mirelle, text: "The birds go quiet a breath before you fire. Every time, before."}
+      - {by: mara, text: "No powder, no ball, a cold barrel, and now the birds know first. Add it to the list."}
+
+  - id: mirelle_mara_mules
+    kind: pair
+    cast: [mirelle, mara]
+    lines:
+      - {by: mirelle, text: "Did your survey crew keep animals?"}
+      - {by: mara, text: "Two mules. Velna named them after magisters."}
+      - {by: mirelle, text: "Which magisters?"}
+      - {by: mara, text: "The slow ones."}
+
+  - id: mirelle_mara_jerky
+    kind: pair
+    cast: [mirelle, mara]
+    lines:
+      - {by: mara, text: "You gave half our jerky to a fox."}
+      - {by: mirelle, text: "He was hungry."}
+      - {by: mara, text: "So am I. He did not walk twenty miles today."}
+      - {by: mirelle, text: "He walked thirty. I asked."}
+
+  - id: mirelle_mara_badger
+    kind: pair
+    cast: [mirelle, mara]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "Something has gone quiet out there."}
+      - {by: mara, text: "By the rock. I have watched it for an hour."}
+      - {by: mirelle, text: "That is a badger."}
+      - {by: mara, text: "Then I have watched a badger for an hour. Fine."}
+
+  - id: mirelle_mara_meadow
+    kind: pair
+    cast: [mirelle, mara]
+    lines:
+      - {by: mirelle, text: "Twelve rabbits in that meadow."}
+      - {by: mara, text: "Sixty paces by forty. I could take two from here before the rest ran."}
+      - {by: mirelle, text: "I told you how many. I did not tell you where they sleep."}
+      - {by: mara, text: "Fair. Beans tonight."}
+
+  - id: mirelle_mara_silk
+    kind: pair
+    cast: [mirelle, mara]
+    if: {hurt: true}
+    lines:
+      - {by: mara, text: "Bandages are short. Use the small ones."}
+      - {by: mirelle, text: "I can use spider silk."}
+      - {by: mara, text: "Use it. Leave the spider."}
+
+  - id: mirelle_mara_markers
+    kind: event
+    cast: [mirelle, mara]
+    if: {region: [solstice_approach]}
+    lines:
+      - {by: mirelle, text: "The birds here fly around the markers. Never over them."}
+      - {by: mara, text: "Velna saw that too. She wrote it in the margin and never explained it."}
+
+  - id: mirelle_mara_good_mules
+    kind: event
+    cast: [mirelle, mara]
+    if: {quest_done: [solstice_expedition]}
+    after: [mirelle_mara_mules]
+    lines:
+      - {by: mirelle, text: "Were the mules at any of the camps?"}
+      - {by: mara, text: "No mule bones anywhere. The mules had sense. They turned back."}
+      - {by: mirelle, text: "Good mules."}
+
+  - id: mirelle_mara_went_and_looked
+    kind: oruun
+    cast: [mirelle, mara]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: mara, text: "The builders never came back. Neither did my old crew."}
+      - {by: mirelle, text: "Nothing nests in those ruins. Not one bird."}
+      - {by: mara, text: "Then we camp outside the wall."}
+
+  # --- brinna + mara ---
+  - id: brinna_mara_salt
+    kind: pair
+    cast: [brinna, mara]
+    lines:
+      - {by: mara, text: "Too much salt."}
+      - {by: brinna, text: "Exactly enough salt. You walked too far today."}
+      - {by: mara, text: "Since first light. Uphill."}
+      - {by: brinna, text: "Then it is exactly enough."}
+
+  - id: brinna_mara_bones
+    kind: pair
+    cast: [brinna, mara]
+    lines:
+      - {by: mara, text: "Save the bones."}
+      - {by: brinna, text: "Soup tomorrow. I was going to."}
+      - {by: mara, text: "I know. I like saying it."}
+
+  - id: brinna_mara_never_dry
+    kind: pair
+    cast: [brinna, mara]
+    lines:
+      - {by: brinna, text: "Your rifle never runs dry?"}
+      - {by: mara, text: "Never. No powder, no ball."}
+      - {by: brinna, text: "Do not say that out loud. Things that never run out hear you, and stop."}
+      - {by: mara, text: "Noted. I will say it quietly."}
+
+  - id: brinna_mara_boiled
+    kind: pair
+    cast: [brinna, mara]
+    lines:
+      - {by: mara, text: "The crew's cook boiled everything. Even the bread."}
+      - {by: brinna, text: "That is a crime."}
+      - {by: mara, text: "We told him. He boiled the next loaf longer."}
+
+  - id: brinna_mara_sit_down
+    kind: pair
+    cast: [brinna, mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "Nothing moving between here and the ridge."}
+      - {by: brinna, text: "Good. Then eat sitting down, for once."}
+      - {by: mara, text: "I am sitting. This rock sees the whole ridge. I picked it before you lit the fire."}
+
+  - id: brinna_mara_point
+    kind: pair
+    cast: [brinna, mara]
+    lines:
+      - {by: brinna, text: "You never eat until everyone else has."}
+      - {by: mara, text: "Habit. On the crew, point ate last."}
+      - {by: brinna, text: "Not here. Here, point eats first. Bowl."}
+
+  - id: brinna_mara_full_rations
+    kind: pair
+    cast: [brinna, mara]
+    if: {hurt: true}
+    lines:
+      - {by: mara, text: "Half rations for me. I did less today."}
+      - {by: brinna, text: "You bled today. That is full rations."}
+      - {by: mara, text: "Then I will not argue."}
+
+  - id: brinna_mara_end_of_loaf
+    kind: event
+    cast: [brinna, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: brinna, text: "You read those pages three times."}
+      - {by: mara, text: "Four."}
+      - {by: brinna, text: "I saved you the end of the loaf. It always helps."}
+      - {by: mara, text: "It does."}
+
+  - id: brinna_mara_thirty_eight
+    kind: event
+    cast: [brinna, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: brinna, text: "You went down forty paces from me. Forty paces is a long way to run."}
+      - {by: mara, text: "Thirty-eight."}
+      - {by: brinna, text: "Eat your supper."}
+
+  - id: brinna_mara_anybody_watches
+    kind: oruun
+    cast: [brinna, mara]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: mara, text: "From the sea. That is a long shot, even for me."}
+      - {by: brinna, text: "He did not shoot. He watched. Anybody can watch."}
+      - {by: mara, text: "Watching is most of what I do. Keep that to yourself."}
+
+  # --- nyra + mara ---
+  - id: nyra_mara_strongrooms
+    kind: pair
+    cast: [nyra, mara]
+    lines:
+      - {by: nyra, text: "You draw maps of everything. Draw me one of the Seabright strongrooms."}
+      - {by: mara, text: "Never been inside one."}
+      - {by: nyra, text: "I have. I talk, you draw."}
+      - {by: mara, text: "No."}
+
+  - id: nyra_mara_dead_mans_pouch
+    kind: pair
+    cast: [nyra, mara]
+    lines:
+      - {by: mara, text: "Treeline to the north. Stream to the east. Both clear."}
+      - {by: nyra, text: "And a dead man's pouch in the stream. Eleven coppers."}
+      - {by: mara, text: "I saw it. I left it."}
+      - {by: nyra, text: "I did not."}
+
+  - id: nyra_mara_backs_to_trees
+    kind: pair
+    cast: [nyra, mara]
+    if: {night: true}
+    lines:
+      - {by: nyra, text: "You sit with your back to a tree."}
+      - {by: mara, text: "So do you."}
+      - {by: nyra, text: "That is why I trust you a little."}
+
+  - id: nyra_mara_survey_wage
+    kind: pair
+    cast: [nyra, mara]
+    lines:
+      - {by: nyra, text: "What did the survey crews pay?"}
+      - {by: mara, text: "A wage, boots and a dry tent. The rifle came with the job and stayed with me."}
+      - {by: nyra, text: "That is how I got most of my things too."}
+
+  - id: nyra_mara_birds
+    kind: pair
+    cast: [nyra, mara]
+    lines:
+      - {by: nyra, text: "You did not say a word all day. In the lower town that makes a person look guilty."}
+      - {by: mara, text: "Out here it keeps the birds in the trees. Birds in the trees mean nobody is coming."}
+
+  - id: nyra_mara_crew_kit
+    kind: pair
+    cast: [nyra, mara]
+    lines:
+      - {by: nyra, text: "Velna's crew carried good kit into those ruins. It is still in there."}
+      - {by: mara, text: "Kit stays with its owners."}
+      - {by: nyra, text: "The owners are not using it."}
+      - {by: mara, text: "Leave it."}
+
+  - id: nyra_mara_powder_share
+    kind: pair
+    cast: [nyra, mara]
+    lines:
+      - {by: nyra, text: "Equal shares. Four ways."}
+      - {by: mara, text: "Five. One for powder."}
+      - {by: nyra, text: "Your rifle takes no powder."}
+      - {by: mara, text: "I know. I keep the share."}
+
+  - id: nyra_mara_instrument
+    kind: event
+    cast: [nyra, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: nyra, text: "I had a buyer in mind for that instrument from the camps. Then you handed it to Velna."}
+      - {by: mara, text: "I know. That is why I carried it."}
+
+  - id: nyra_mara_picked_up
+    kind: event
+    cast: [nyra, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: nyra, text: "You went down. I picked up your rifle so nobody else would. Here."}
+      - {by: mara, text: "Thank you. Do not do it again."}
+      - {by: nyra, text: "Pick up you, or the rifle?"}
+      - {by: mara, text: "The rifle."}
+
+  - id: nyra_mara_oruun_two_miles
+    kind: oruun
+    cast: [nyra, mara]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: mara, text: "Which shore, and how far off? I would like to know."}
+      - {by: nyra, text: "Ask him. I will ask what he charges for the answer."}
+
+  # --- auralis + mara ---
+  - id: auralis_mara_fewer_numbers
+    kind: pair
+    cast: [auralis, mara]
+    lines:
+      - {by: auralis, text: "You count your steps."}
+      - {by: mara, text: "Paces. A pace is two steps."}
+      - {by: auralis, text: "Why not count steps?"}
+      - {by: mara, text: "Fewer numbers to carry."}
+
+  - id: auralis_mara_bless_rifle
+    kind: pair
+    cast: [auralis, mara]
+    lines:
+      - {by: auralis, text: "Your rifle never needs powder. Did the Light bless it?"}
+      - {by: mara, text: "The crew stores issued it. Nobody blessed it that I saw."}
+      - {by: auralis, text: "I will bless it tonight. Hold it still."}
+
+  - id: auralis_mara_no_people
+    kind: pair
+    cast: [auralis, mara]
+    lines:
+      - {by: auralis, text: "Will you put me on your map?"}
+      - {by: mara, text: "Maps hold roads, rivers and wells. Not people."}
+      - {by: auralis, text: "Then put the alms house on it. That is where I am from."}
+
+  - id: auralis_mara_restful
+    kind: pair
+    cast: [auralis, mara]
+    if: {night: true}
+    lines:
+      - {by: auralis, text: "You have not said anything since we made camp."}
+      - {by: mara, text: "Nor have you."}
+      - {by: auralis, text: "I was listening to you not say anything. It was restful."}
+
+  - id: auralis_mara_their_names
+    kind: pair
+    cast: [auralis, mara]
+    lines:
+      - {by: auralis, text: "Do you pray for the crew you left?"}
+      - {by: mara, text: "I do not pray. I remember their names."}
+      - {by: auralis, text: "Then tell me the names, and I will do the praying."}
+
+  - id: auralis_mara_cord
+    kind: pair
+    cast: [auralis, mara]
+    lines:
+      - {by: mara, text: "Hold the end of this cord. Walk that way until I call."}
+      - {by: auralis, text: "How will you know when to call?"}
+      - {by: mara, text: "When the cord ends."}
+
+  - id: auralis_mara_noise
+    kind: pair
+    cast: [auralis, mara]
+    lines:
+      - {by: auralis, text: "You let the deer go today. You had the shot."}
+      - {by: mara, text: "We had food. A shot you do not need is noise."}
+      - {by: auralis, text: "That sounds like a rule from the Tower."}
+      - {by: mara, text: "It is a rule from the crews."}
+
+  - id: auralis_mara_carry_pages
+    kind: event
+    cast: [auralis, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: auralis, text: "You read those journal pages until the fire went out."}
+      - {by: mara, text: "I know the hand."}
+      - {by: auralis, text: "Then I will carry them dry for you. Read them whenever you want."}
+
+  - id: auralis_mara_still_cold
+    kind: event
+    cast: [auralis, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: auralis, text: "You were down, and your rifle was still cold when I picked it up."}
+      - {by: mara, text: "It always is. Thank you for picking it up. And me."}
+
+  - id: auralis_mara_oruun_checked
+    kind: oruun
+    cast: [auralis, mara]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: auralis, text: "Where did the people who built the ruins go?"}
+      - {by: mara, text: "Nobody wrote that down. I only know who went in after them."}
+
+  # --- grikka + mara ---
+  - id: grikka_mara_toll
+    kind: pair
+    cast: [grikka, mara]
+    lines:
+      - {by: mara, text: "The survey crews paid orcs to stay off the jungle road."}
+      - {by: grikka, text: "My cousins took the pay and stayed off. Good deal for both."}
+      - {by: mara, text: "We thought it was a toll."}
+      - {by: grikka, text: "It was a toll."}
+
+  - id: grikka_mara_long_paces
+    kind: pair
+    cast: [grikka, mara]
+    lines:
+      - {by: grikka, text: "How far to the river?"}
+      - {by: mara, text: "Eleven hundred paces. Mine."}
+      - {by: grikka, text: "Mine are longer."}
+      - {by: mara, text: "And louder. Everything in the trees hears you coming at nine hundred."}
+
+  - id: grikka_mara_cold_barrel
+    kind: pair
+    cast: [grikka, mara]
+    lines:
+      - {by: grikka, text: "Your gun never smokes."}
+      - {by: mara, text: "No powder, no ball. The barrel stays cold."}
+      - {by: grikka, text: "Good gun. Do not let anybody take it."}
+      - {by: mara, text: "Nobody has tried twice."}
+
+  - id: grikka_mara_gristle
+    kind: pair
+    cast: [grikka, mara]
+    lines:
+      - {by: mara, text: "You are the only one here who wastes less than I do."}
+      - {by: grikka, text: "I waste nothing. I eat the gristle."}
+      - {by: mara, text: "I noticed. You ate mine too."}
+
+  - id: grikka_mara_three_paces
+    kind: pair
+    cast: [grikka, mara]
+    if: {night: true}
+    lines:
+      - {by: grikka, text: "You shoot in the dark?"}
+      - {by: mara, text: "Out to thirty paces, if it moves."}
+      - {by: grikka, text: "Then the last three paces are mine."}
+      - {by: mara, text: "Shout before you walk into my thirty."}
+
+  - id: grikka_mara_left_early
+    kind: pair
+    cast: [grikka, mara]
+    lines:
+      - {by: grikka, text: "Your crew went into the ruins without you."}
+      - {by: mara, text: "A month after I left."}
+      - {by: grikka, text: "Good thing you left."}
+      - {by: mara, text: "I have not decided that yet."}
+
+  - id: grikka_mara_every_shot
+    kind: pair
+    cast: [grikka, mara]
+    lines:
+      - {by: grikka, text: "You shoot once and wait. I would shoot ten times."}
+      - {by: mara, text: "It never runs dry, so I could. I count every shot anyway, from the crew stores."}
+
+  - id: grikka_mara_tent_pegs
+    kind: event
+    cast: [grikka, mara]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: mara, text: "The old survey road ran here. Somebody kept moving our markers."}
+      - {by: grikka, text: "My cousins. Bronze makes good tent pegs."}
+      - {by: mara, text: "That explains four years of bad maps."}
+
+  - id: grikka_mara_bumps
+    kind: event
+    cast: [grikka, mara]
+    if: {fell: [mara]}
+    lines:
+      - {by: grikka, text: "You went down. I dragged you behind a rock."}
+      - {by: mara, text: "Over every root. I felt the bumps."}
+      - {by: grikka, text: "Next time I carry you. Fewer bumps."}
+
+  - id: grikka_mara_oruun_glass
+    kind: oruun
+    cast: [grikka, mara]
+    if: {oruun_line: [kill_pool_saw]}
+    lines:
+      - {by: mara, text: "He saw that from the sea. Then he has a long glass, or he lies."}
+      - {by: grikka, text: "Or both."}
+      - {by: mara, text: "Both is usual."}
+
+  # --- vaelith + mara ---
+  - id: vaelith_mara_numbered_doors
+    kind: pair
+    cast: [vaelith, mara]
+    lines:
+      - {by: vaelith, text: "You walked the jungle survey road."}
+      - {by: mara, text: "Paced it. Two years."}
+      - {by: vaelith, text: "Did you map the ruins?"}
+      - {by: mara, text: "The outer court, every door numbered. Yours too, I expect."}
+
+  - id: vaelith_mara_page_forty
+    kind: pair
+    cast: [vaelith, mara]
+    after: [vaelith_mara_numbered_doors]
+    lines:
+      - {by: mara, text: "Page forty. I copied the marks over one door because they were cut deep."}
+      - {by: vaelith, text: "Those are my letters. My mother's copy has the third one wrong."}
+      - {by: mara, text: "Mine does not."}
+
+  - id: vaelith_mara_court_wall
+    kind: event
+    cast: [vaelith, mara]
+    if: {region: [solstice_approach, solstice_vestibule]}
+    after: [vaelith_mara_page_forty]
+    lines:
+      - {by: mara, text: "My map stops at the court wall. The crew went further without me."}
+      - {by: vaelith, text: "Then I will draw the rest, and you will check my lines."}
+      - {by: mara, text: "Your lines will be crooked."}
+      - {by: vaelith, text: "Then correct them. That is how a map gets made."}
+
+  - id: vaelith_mara_early_doors
+    kind: pair
+    cast: [vaelith, mara]
+    lines:
+      - {by: vaelith, text: "Why did you leave the crew a month before they went in?"}
+      - {by: mara, text: "The pay was late and the doors were early. They opened before Velna's clock said."}
+      - {by: vaelith, text: "Velna's clock was slow. The doors were right."}
+      - {by: mara, text: "I know that now. I left anyway."}
+
+  - id: vaelith_mara_pace_back
+    kind: pair
+    cast: [vaelith, mara]
+    lines:
+      - {by: mara, text: "You touch every door we pass."}
+      - {by: vaelith, text: "I read every door we pass."}
+      - {by: mara, text: "Read from a pace back. The crew read doors up close."}
+
+  - id: vaelith_mara_camp_cord
+    kind: pair
+    cast: [vaelith, mara]
+    if: {night: true}
+    lines:
+      - {by: mara, text: "Hold this end of the cord. I measure the camp every night, so I know where everything is in the dark."}
+      - {by: vaelith, text: "I paced it at dusk. Forty paces round."}
+      - {by: mara, text: "Your paces. Hold the cord."}
+
+  - id: vaelith_mara_same_doorway
+    kind: event
+    cast: [vaelith, mara]
+    if: {quest_done: [solstice_expedition]}
+    lines:
+      - {by: vaelith, text: "Same doorway, different rooms. That is what the journal says."}
+      - {by: mara, text: "The crew worked it out a month after I left. They wrote it down and went in anyway."}
+
+  - id: vaelith_mara_saddle_four
+    kind: event
+    cast: [vaelith, mara]
+    if: {quest_done: [solstice_schedule]}
+    lines:
+      - {by: vaelith, text: "Seven positions, two phases. My mother had four of the seven painted on her saddle."}
+      - {by: mara, text: "Four of seven, off a mule saddle. The crew had fewer."}
+
+  - id: vaelith_mara_name_kept
+    kind: pair
+    cast: [vaelith, mara]
+    after: [vaelith_regulator_name, vaelith_mara_page_forty]
+    lines:
+      - {by: mara, text: "The door I copied, with the deep marks. Something was behind it the whole time I paced that court."}
+      - {by: vaelith, text: "You passed it a hundred times. I passed it once, and it tried to kill me."}
+      - {by: mara, text: "I never opened it. I paced past and wrote a number."}
+
+  - id: vaelith_mara_oruun_rifle_knees
+    kind: oruun
+    cast: [vaelith, mara]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: mara, text: "He told it not to come. Then he knows what is out there, and I do not."}
+      - {by: vaelith, text: "If he can tell the night what to do, I want the words."}
+      - {by: mara, text: "Sleep. Ask him later."}

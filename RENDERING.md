@@ -184,8 +184,13 @@ before gameplay resumes. The loading banner and small-UI policy are unchanged.
 
 ## Per-frame worker pools
 
-Two pools fan work out inside a frame and join before it continues: the
-raycast (one job per 32 rays) and the monster update. Work goes to a pool only
+Two pools fan work out inside a frame and join before it continues. The
+render pool (`ParallelRenderer`) runs the raycast in up to two chunks per
+worker, each at least four rays except the last, which takes the remainder
+(eight rays or fewer run in a loop), and,
+when more than one prop model changed, their projection in up to three lanes
+(`RunLanes`); publication and every GPU call stay on the game goroutine. The
+monster update (`EntityUpdater`) has its own pool. Work goes to a pool only
 when it costs more than waking the workers:
 
 - Raycast, 1920 rays: 155 us on the pool, 502 us in a loop.
@@ -282,17 +287,27 @@ sources 1-3, reads per-image region uniforms, so draws of different sprites
 never merge even on one atlas. Count commands, not triangles, when a scene is
 slow: run with `-tags ebitenginedebug` and read the per-frame command list.
 
-Standee tokens therefore keep their reduced mip levels in one sheet per token
-(`render_standee_sheet.go`): each level is a block with a two-texel header
-(full size, level size), the sticker and, to its right, the core. The chains'
-levels above 0 are views of that sheet, written on the CPU by both the
-synchronous and the streaming commit, so the sheet sits on a shared source
-atlas from its first upload. `standee_sheet.kage` takes the block origin from
+Each standee token keeps its reduced mip levels in one rectangle
+(`render_standee_sheet.go`). Each level has a two-texel header with the
+full size and level size, the sticker, and the core on its right. Both
+synchronous and streamed uploads write these levels from CPU pixels.
+
+During streaming each region packs equal-sized rectangles from different
+sprites into managed 2x2 pages in arrival order, regardless of sprite type.
+Only the first eligible frame per sprite name uses a shared page. Keeping
+the remaining poses separate limits atlas growth as regions stream in.
+Large rectangles and synchronous uploads keep individual sheets. A cell is
+committed only after its writes finish. Each queued upload retains its root
+until submission, and eviction releases the page with its last owner.
+
+`standee_sheet.kage` takes the block origin from
 the vertex source position (the engine translates it to the atlas), the surface
-and the mip blend from its fractions, and the sizes from the header; it reads
-no region uniform. Level 0 and chains that do not pack keep
-`standee_trilinear.kage` with four level images. Both paths sample at texel
-centres and agree to one level in 255.
+and the mip blend from its fractions, and the sizes from the vertex colour (a
+neutral tint on square art) or the header; it reads no source-region uniform. A slab
+the one-pass volume compositor can draw takes that first. Level 0, a core on
+another level and chains that do not pack keep `standee_trilinear.kage` with
+four image slots, several of them the same level outside a crossover. Both
+paths sample at texel centres and agree within two levels in 255.
 
 Measured on the forest start, 1920x1080, Wide: 824 commands per frame before,
 229 after; the rest is the painter interleave with world-model faces.
@@ -304,7 +319,12 @@ halves an edge while the projection of its midpoint lies more than a tenth of
 a pixel (`surfaceSplitError`) from the midpoint of its projected corners, at
 most sixteen times. Inside a strip the edge stays straight, but the GPU
 spreads attributes evenly along it and the map does not: the split bounds
-that drift. Smoke, flame and light (`worldDrawSoftShader`) have no texture
+that drift. Grass tufts and root shadows (`worldProjectiveCover`) skip the
+clipper when one slightly enlarged chord triangle holds the curved one
+(`appendCoverTriangle`): the vertices carry the affine u/z, v/z and 1/z planes,
+and `world_material.kage` clips to the original UV half at the exact
+inverse-projected ray. Near cuts and ill-conditioned projections keep the
+strips. Smoke, flame and light (`worldDrawSoftShader`) have no texture
 to betray it and split only past `softSurfaceDrift`, 1.5 pixels; a magic
 material with relief or facets (`magicInk.detailed`) keeps the tenth. An
 analytic column (a column-material triangle whose vertical
@@ -334,12 +354,20 @@ Panini shows. On the forest start it moves 1.4-3.1% of the pixels, nearly all
 by one or two levels in 255.
 
 Column materials (standee slabs, the aura curtain) keep the exact projection
-(`projectionScale`, `columnPoint`), and so do the hover rim and layer band
+(`columnPoint`; `worldPixelScale` measures their footprint through it), and so do the hover rim and layer band
 that follow a standee's columns. Their shaders read rows back through the
 exact inverse (`paniniSourcePoint`); on the strip map a standee's rows landed
 up to a few hundredths of a pixel off its geometry, and its packed-sheet and
-level-image paths drew 3 levels in 255 apart. Their quads are cut at every
-knot, where the two maps agree.
+level-image paths drew 3 levels in 255 apart. Column quads and clipped
+column triangles share a separate set of cuts. Each strip extends to the
+furthest passing cut found by binary search at 1/64 px resolution, using
+the same projection error check. The projection caches the position and
+scale at each cut. Across a sloped foreground wall, a standee can trim
+empty rows but must preserve the run's horizontal endpoints. An extra
+cut between knots can move the wall across a pixel center in either the
+surface or volume path. Ordinary meshes retain their original
+subdivision because their interpolated texture coordinates must also
+agree with picking near the sides of the view.
 
 The hovered prop model is projected once a frame: its faces queue for the
 scene in painter order and the hover rim's mask draws the same buffer. The
@@ -371,7 +399,7 @@ its faces in the order of a BSP tree (`render_face_tree.go`):
   nearer hands its depth to the faces over it, and the guild's plinth, one
   face 1.7 tiles long, painted a line across tree roots standing before its
   far end.
-- `collectPropModels` walks the tree from `modelEye`; `keepOverlapOrder`
+- `collectPropModels` walks the tree from `modelEye`; `worldOverlapScratch.order`
   keeps the walk's order only between faces that overlap inside the view: a
   face's painter depth drops to the nearest depth among the earlier faces it
   overlaps there, and the rest keep their own. A face thinner on screen than
@@ -425,7 +453,7 @@ torches, sun pyres and solar flares keep the centre sort.
 
 A billboard sprite is one plane at its own depth; a crossed tree is four
 arms, each at its own depth (`splitCrossedTreesForPainterOrder`). Each is
-compared with every prop face's painter key, the key `keepOverlapOrder`
+compared with every prop face's painter key, the key `worldOverlapScratch.order`
 fitted. Where a plane or an arm passes through a model (a tree beside the
 guild, seen along the wall), the faces keyed nearer paint over it and the
 rest under it; the painter has no other answer there. A model is authored closed wherever the eye can reach:
@@ -500,7 +528,7 @@ standee meshes are derived render state and are never serialized.
 | Compass map | Small/medium/large radius, world interior/edge, near/far/diagonal/outside NPCs | Full in-world disk, circular clipping, more terrain at larger sizes, bounded live markers |
 | Standee spans | Clear/distant/low/high/sloped walls, mirrored cutouts, 2-16 shells, screen edge | Perspective and openings preserved; irrelevant walls do not split spans |
 | Standee fallback | Side fade, transient opacity, grazing/subpixel face | Existing material path and silhouettes preserved |
-| Standee sheet | Levels 1-6, blend, tint, mirrored, single face, walls, column layout, Panini; eviction, world switch | Same pixels as the level images within 1/255; the sheet leaves with its token |
+| Standee sheet | Levels 1-6, blend, tint, mirrored, single face, walls, column layout, Panini; eviction, world switch | Same pixels as the level images within 2/255; the sheet leaves with its token |
 | Panini column quad | Several knots, viewport edge, varying side attributes, a column triangle through the clipper | Two triangles per strip on the projected edges; other quads stay with the clipper; every column vertex, between knots too, on the exact projection |
 | Panini fan | Small / wide / mixed triangles, repeated vertex, column material; a column triangle whose vertical edge keeps or changes its attributes | The triangles the one-by-one path submits, in its order; unsplit ones share vertices; an analytic column never splits |
 | Panini strip seam | A long triangle across many knots at 3840x2160, 159 degrees | No pixel between two covered ones on a row is left uncovered at a knot |

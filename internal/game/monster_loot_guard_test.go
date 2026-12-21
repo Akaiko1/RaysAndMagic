@@ -241,6 +241,16 @@ func TestLootGuardReleasesWhenItChoosesABoundAlly(t *testing.T) {
 	}
 }
 
+func TestLootGuardEqualDistanceUsesLastEligibleTargetInMapOrder(t *testing.T) {
+	game, loop, tile := newLootGuardTestGame(t, false)
+	right := addLootGuardTarget(game, "right", character.NPCTypeLootCrate, 14, 10, tile)
+	addLootGuardTarget(game, "left", character.NPCTypeLootCrate, 6, 10, tile)
+	guard := addLootGuardTestMonster(t, game, "guard-a", "goblin", 10, 10, tile)
+	game.world.RegisterMonstersWithCollisionSystem(game.collisionSystem)
+	prepareLootGuardsForTest(game, loop)
+	assertLootGuardTarget(t, guard, right, tile)
+}
+
 func TestLootGuardsFillNearbyTargetsIndependently(t *testing.T) {
 	tests := []struct {
 		name    string

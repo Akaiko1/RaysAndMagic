@@ -5,8 +5,9 @@ package main
 // Ebitengine chooses one integer mip level for an entire DrawTriangles call.
 // That is correct spatial filtering, but a moving token visibly jumps between
 // sharp and soft levels because the engine does not trilinearly blend them.
-// Images 1 and 2 are adjacent sticker levels, image 3 is the selected core
-// level, and image 0 is the full-size coordinate reference. In pixel mode Kage
+// Images 1 and 2 are adjacent sticker levels (the same level outside a
+// crossover), image 3 is the selected core level, and image 0 is the full-size
+// coordinate reference. In pixel mode Kage
 // adjusts only atlas origins for imageSrcNAt, so these helpers explicitly map
 // full-size coordinates into each level before sampling.
 

@@ -1,0 +1,727 @@
+scenes:
+  # --- gareth + vaelith ---
+  - id: gareth_vaelith_stream
+    kind: pair
+    cast: [gareth, vaelith]
+    lines:
+      - {by: vaelith, text: "How many ways out of this hollow?"}
+      - {by: gareth, text: "Two. You know that."}
+      - {by: vaelith, text: "I wanted to see if you would count the stream."}
+      - {by: gareth, text: "Three."}
+
+  - id: gareth_vaelith_timetable
+    kind: pair
+    cast: [gareth, vaelith]
+    lines:
+      - {by: vaelith, text: "Your watches start whenever you happen to wake someone. The doors in the jungle ruins keep better time."}
+      - {by: gareth, text: "Doors keep time. I keep the camp. Your watch starts at midnight. Be exact."}
+
+  - id: gareth_vaelith_one_hour
+    kind: pair
+    cast: [gareth, vaelith]
+    lines:
+      - {by: vaelith, text: "The lamps you saw under the water. Did they come on one by one, or all at once?"}
+      - {by: gareth, text: "All at once."}
+      - {by: vaelith, text: "Then they keep an hour. So do the doors in the ruins. I am noting it."}
+
+  - id: gareth_vaelith_three_parts
+    kind: pair
+    cast: [gareth, vaelith]
+    lines:
+      - {by: vaelith, text: "My name has three parts. Va-e-lith. You swallow the middle one."}
+      - {by: gareth, text: "In a fight I need one part. I use the loudest."}
+
+  - id: gareth_vaelith_facing_sea
+    kind: pair
+    cast: [gareth, vaelith]
+    if: {night: true}
+    lines:
+      - {by: vaelith, text: "You keep watch facing the sea, even this far inland."}
+      - {by: gareth, text: "Habit. In Seabright the trouble came out of the water."}
+
+  - id: gareth_vaelith_well
+    kind: pair
+    cast: [gareth, vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: gareth, text: "You stood your watch and asked me nothing. You always ask me something."}
+      - {by: vaelith, text: "Nothing needed asking."}
+      - {by: gareth, text: "Then I will ask one. Are you well?"}
+      - {by: vaelith, text: "No."}
+
+  - id: gareth_vaelith_copy
+    kind: pair
+    cast: [gareth, vaelith]
+    if: {quest_done: [solstice_records]}
+    lines:
+      - {by: gareth, text: "That regulator in the jungle had your name."}
+      - {by: vaelith, text: "It had it first. I am the copy."}
+      - {by: gareth, text: "You are the one still standing. That settles it."}
+
+  - id: gareth_vaelith_figs
+    kind: event
+    cast: [gareth, vaelith]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: vaelith, text: "Dunehold. My mother's stall was by the east well."}
+      - {by: gareth, text: "Do you want to look at it?"}
+      - {by: vaelith, text: "I looked on the way in. Somebody else has it now."}
+
+  - id: gareth_vaelith_short_wall
+    kind: event
+    cast: [gareth, vaelith]
+    if: {fell: [vaelith]}
+    lines:
+      - {by: gareth, text: "You stopped to read a wall while they were still shooting at us."}
+      - {by: vaelith, text: "It was a short wall."}
+      - {by: gareth, text: "Read it after we win. It will still be there."}
+
+  - id: gareth_vaelith_harbour_master
+    kind: oruun
+    cast: [gareth, vaelith]
+    if: {oruun_line: [camp_ash, camp_seals_secret, camp_best_thing, camp_dragons_built]}
+    lines:
+      - {by: vaelith, text: "He knows more about the Tower than its own magisters will say."}
+      - {by: gareth, text: "Watch a place long enough and you learn it. I knew the harbor better than the harbor master."}
+
+  # --- lysander + vaelith ---
+  - id: lysander_vaelith_almanac
+    kind: pair
+    cast: [lysander, vaelith]
+    lines:
+      - {by: vaelith, text: "I will trade you a Dunehold almanac for your second Tower book."}
+      - {by: lysander, text: "Your almanac is wrong about the moon twice a year."}
+      - {by: vaelith, text: "Your book is wrong about everything else."}
+      - {by: lysander, text: "Done."}
+
+  - id: lysander_vaelith_green_ink
+    kind: pair
+    cast: [lysander, vaelith]
+    after: [lysander_vaelith_almanac]
+    lines:
+      - {by: lysander, text: "You wrote in the margins of my book."}
+      - {by: vaelith, text: "I corrected the margins of your book."}
+      - {by: lysander, text: "In red ink, over my green."}
+      - {by: vaelith, text: "So you could find the corrections."}
+
+  - id: lysander_vaelith_same_rows
+    kind: pair
+    cast: [lysander, vaelith]
+    after: [lysander_vaelith_green_ink]
+    lines:
+      - {by: vaelith, text: "The last page of your Tower book. The dots in rows."}
+      - {by: lysander, text: "Nobody reads that page."}
+      - {by: vaelith, text: "My mother copied the same rows off the ruin door, the one with my name."}
+      - {by: lysander, text: "Then one of us reads it first."}
+
+  - id: lysander_vaelith_loud_slow
+    kind: pair
+    cast: [lysander, vaelith]
+    lines:
+      - {by: vaelith, text: "Your fire is loud."}
+      - {by: lysander, text: "Your frost is slow."}
+      - {by: vaelith, text: "Slow, and on target."}
+      - {by: lysander, text: "Loud, and finished."}
+
+  - id: lysander_vaelith_in_my_sleeve
+    kind: pair
+    cast: [lysander, vaelith]
+    lines:
+      - {by: vaelith, text: "How many books did you take from the Tower?"}
+      - {by: lysander, text: "You know how many."}
+      - {by: vaelith, text: "I want to hear you say eleven."}
+      - {by: lysander, text: "Twelve. One was in my sleeve."}
+
+  - id: lysander_vaelith_named_for
+    kind: pair
+    cast: [lysander, vaelith]
+    lines:
+      - {by: lysander, text: "Your mother named you off a door she could not read."}
+      - {by: vaelith, text: "And you were named for a grandmother who could not spell."}
+      - {by: lysander, text: "She spelled it perfectly. The priest did not."}
+
+  - id: lysander_vaelith_no_joke
+    kind: event
+    cast: [lysander, vaelith]
+    if: {killed: [solstice_vaelith]}
+    lines:
+      - {by: lysander, text: "That thing had your name cut over its door."}
+      - {by: vaelith, text: "I saw."}
+      - {by: lysander, text: "I will not make the joke."}
+      - {by: vaelith, text: "You just made it."}
+
+  - id: lysander_vaelith_did_it
+    kind: pair
+    cast: [lysander, vaelith]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: vaelith, text: "They raised you. I would have read the trial more carefully."}
+      - {by: lysander, text: "You would have read it. I did it."}
+
+  - id: lysander_vaelith_read_first
+    kind: pair
+    cast: [lysander, vaelith]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: lysander, text: "They raised you. I want it known that I read the trial first."}
+      - {by: vaelith, text: "It is known. You told the magister twice."}
+
+  - id: lysander_vaelith_pass_lamp
+    kind: pair
+    cast: [lysander, vaelith]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "Pass the lamp. You have had it most of an hour."}
+      - {by: vaelith, text: "I read everything twice. You should try it once."}
+      - {by: lysander, text: "Pass the lamp."}
+
+  - id: lysander_vaelith_no_questions
+    kind: pair
+    cast: [lysander, vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: lysander, text: "You have not asked me a question in three days."}
+      - {by: vaelith, text: "I have none left."}
+      - {by: lysander, text: "That is the worst thing you have ever said to me."}
+
+  # --- celestine + vaelith ---
+  - id: celestine_vaelith_copies
+    kind: pair
+    cast: [celestine, vaelith]
+    lines:
+      - {by: vaelith, text: "Your rite for the dead. How old is it?"}
+      - {by: celestine, text: "Older than the church. We copied it out by hand each time the book wore through."}
+      - {by: vaelith, text: "Then every copy has errors."}
+      - {by: celestine, text: "The dead have not complained."}
+
+  - id: celestine_vaelith_meaning
+    kind: pair
+    cast: [celestine, vaelith]
+    lines:
+      - {by: celestine, text: "What does your name mean?"}
+      - {by: vaelith, text: "Nobody knows. It was cut over a door. I mean to find out what it meant to whoever cut it."}
+      - {by: celestine, text: "Then I will pray you like the answer."}
+
+  - id: celestine_vaelith_hours
+    kind: pair
+    cast: [celestine, vaelith]
+    lines:
+      - {by: vaelith, text: "You pray at the same hours every day."}
+      - {by: celestine, text: "Morning, noon and evening. The church bell kept them."}
+      - {by: vaelith, text: "The doors in the jungle ruins keep hours too. Better than any bell."}
+      - {by: celestine, text: "Our bell was cracked. It kept them well enough."}
+
+  - id: celestine_vaelith_margins
+    kind: pair
+    cast: [celestine, vaelith]
+    lines:
+      - {by: vaelith, text: "Your prayer book has a note in the margin of every page."}
+      - {by: celestine, text: "The priests argued in the margins. I never rubbed them out."}
+      - {by: vaelith, text: "The arguments are better than the prayers."}
+      - {by: celestine, text: "They would be glad to hear it. They argued for a living."}
+
+  - id: celestine_vaelith_four
+    kind: pair
+    cast: [celestine, vaelith]
+    lines:
+      - {by: vaelith, text: "Why do you count us every night?"}
+      - {by: celestine, text: "Nine went up from my church and none came back. I like my number to stay the same."}
+      - {by: vaelith, text: "Four is a good number. I will help you keep it."}
+
+  - id: celestine_vaelith_firewood
+    kind: pair
+    cast: [celestine, vaelith]
+    lines:
+      - {by: vaelith, text: "Would your church have let a dark elf in?"}
+      - {by: celestine, text: "Anyone. Nobody came after the priests left. I kept the door open all the same."}
+
+  - id: celestine_vaelith_hour_alone
+    kind: event
+    cast: [celestine, vaelith]
+    if: {killed: [solstice_vaelith]}
+    lines:
+      - {by: celestine, text: "The regulator wore your name over its door. Are you all right?"}
+      - {by: vaelith, text: "I would like an hour alone."}
+      - {by: celestine, text: "Take two. I will keep the others off you."}
+
+  - id: celestine_vaelith_school
+    kind: pair
+    cast: [celestine, vaelith]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: celestine, text: "You read that old wall aloud today as if you had learned it at school."}
+      - {by: vaelith, text: "I never learned it. I looked, and I could read it. I do not like that."}
+      - {by: celestine, text: "Then I will be glad for you, and you can worry for both of us."}
+
+  - id: celestine_vaelith_no_questions
+    kind: pair
+    cast: [celestine, vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: celestine, text: "You have not asked me a question in four days."}
+      - {by: vaelith, text: "I have no more questions."}
+      - {by: celestine, text: "Then I will ask them for you. Did you eat today?"}
+
+  - id: celestine_vaelith_oruun_half_know
+    kind: oruun
+    cast: [celestine, vaelith]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: vaelith, text: "He knows the ruins keep their hours. He has been inside them."}
+      - {by: celestine, text: "Or he guesses, the way you do."}
+      - {by: vaelith, text: "I do not guess. I half know."}
+
+  # --- silvelyn + vaelith ---
+  - id: silvelyn_vaelith_which_way
+    kind: pair
+    cast: [silvelyn, vaelith]
+    lines:
+      - {by: vaelith, text: "When your arrow bends on a dragon, which way does it bend?"}
+      - {by: silvelyn, text: "Away from the dragon. Usually back toward me."}
+      - {by: vaelith, text: "I will write 'toward the archer'."}
+
+  - id: silvelyn_vaelith_doors
+    kind: pair
+    cast: [silvelyn, vaelith]
+    lines:
+      - {by: silvelyn, text: "What are you reading?"}
+      - {by: vaelith, text: "My mother's list of the doors in the jungle ruins. Sixty doors."}
+      - {by: silvelyn, text: "And?"}
+      - {by: vaelith, text: "Fifty-nine have hours beside them. The sixtieth has only my name."}
+
+  - id: silvelyn_vaelith_hound
+    kind: pair
+    cast: [silvelyn, vaelith]
+    lines:
+      - {by: silvelyn, text: "Your mother named you off a door?"}
+      - {by: vaelith, text: "She liked the letters."}
+      - {by: silvelyn, text: "My father named me after his best hound. I liked the hound."}
+
+  - id: silvelyn_vaelith_breakfast
+    kind: pair
+    cast: [silvelyn, vaelith]
+    lines:
+      - {by: vaelith, text: "Do you think about anything besides supper?"}
+      - {by: silvelyn, text: "Breakfast."}
+
+  - id: silvelyn_vaelith_fir
+    kind: pair
+    cast: [silvelyn, vaelith]
+    lines:
+      - {by: silvelyn, text: "A silver says I hit that pine cone from here."}
+      - {by: vaelith, text: "It is a fir cone. Taken."}
+      - {by: silvelyn, text: "Split in two. Pay up."}
+      - {by: vaelith, text: "You bet on a pine cone. There is no pine cone. I owe you nothing."}
+
+  - id: silvelyn_vaelith_kindling
+    kind: pair
+    cast: [silvelyn, vaelith]
+    lines:
+      - {by: silvelyn, text: "Light the fire with a spell. I am too tired to strike flint."}
+      - {by: vaelith, text: "A spell for kindling. You have no sense of proportion."}
+      - {by: silvelyn, text: "I have a sense of cold."}
+
+  - id: silvelyn_vaelith_archmage
+    kind: pair
+    cast: [silvelyn, vaelith]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: silvelyn, text: "You read the ruin marks out loud now. Without your book."}
+      - {by: vaelith, text: "Yes. I never learned them. I would like to know when I did."}
+
+  - id: silvelyn_vaelith_lich
+    kind: pair
+    cast: [silvelyn, vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: silvelyn, text: "You used to ask about my bow every night. Draw weight, wood, glue."}
+      - {by: vaelith, text: "I know enough about bows."}
+      - {by: silvelyn, text: "Then I will tell you anyway. Yew. Hide glue. The draw is heavier than it looks."}
+
+  - id: silvelyn_vaelith_dunehold
+    kind: event
+    cast: [silvelyn, vaelith]
+    if: {region: [nomad_city]}
+    lines:
+      - {by: vaelith, text: "Dunehold. My mother sold ruin bronze in that market for twenty years."}
+      - {by: silvelyn, text: "Show me where they sell hot bread first. Then show me the brass."}
+
+  - id: silvelyn_vaelith_namesake
+    kind: event
+    cast: [silvelyn, vaelith]
+    if: {killed: [solstice_vaelith]}
+    lines:
+      - {by: silvelyn, text: "So you were named after a door warden. I was named after a hound."}
+      - {by: vaelith, text: "Your hound was the better namesake."}
+
+  - id: silvelyn_vaelith_oruun_hours
+    kind: oruun
+    cast: [silvelyn, vaelith]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: vaelith, text: "Their old hours. He knows about the timetable too."}
+      - {by: silvelyn, text: "Then he can tell us when the doors open and save us the wait."}
+
+  # --- auberon + vaelith ---
+  - id: auberon_vaelith_seal
+    kind: pair
+    cast: [auberon, vaelith]
+    lines:
+      - {by: vaelith, text: "May I read your charter?"}
+      - {by: auberon, text: "Wash your hands first."}
+      - {by: vaelith, text: "The seal has been lifted and pressed again. At least once. Did you know?"}
+      - {by: auberon, text: "No. Give it back."}
+
+  - id: auberon_vaelith_before
+    kind: pair
+    cast: [auberon, vaelith]
+    lines:
+      - {by: vaelith, text: "Why does a road need a holy order?"}
+      - {by: auberon, text: "Because the Tower is at the end of it."}
+      - {by: vaelith, text: "And before the Tower was built?"}
+      - {by: auberon, text: "There was no road. Ask a better question."}
+
+  - id: auberon_vaelith_title
+    kind: pair
+    cast: [auberon, vaelith]
+    lines:
+      - {by: vaelith, text: "My name came off a door. Where did yours come from?"}
+      - {by: auberon, text: "From my grandfather. He kept the Highland road before me."}
+      - {by: vaelith, text: "So yours came off a road. We are even."}
+
+  - id: auberon_vaelith_not_a_word
+    kind: pair
+    cast: [auberon, vaelith]
+    lines:
+      - {by: vaelith, text: "The ruin doors open on a timetable that has not slipped in a thousand years."}
+      - {by: auberon, text: "I have kept the same watch hours since I was sixteen. Not one has slipped."}
+      - {by: vaelith, text: "Nobody checks them."}
+      - {by: auberon, text: "I check them."}
+
+  - id: auberon_vaelith_quietly
+    kind: pair
+    cast: [auberon, vaelith]
+    lines:
+      - {by: auberon, text: "You correct me in front of the others."}
+      - {by: vaelith, text: "Only when you are wrong."}
+      - {by: auberon, text: "Then do it quietly."}
+      - {by: vaelith, text: "I would, if you were wrong quietly."}
+
+  - id: auberon_vaelith_lamp
+    kind: pair
+    cast: [auberon, vaelith]
+    if: {night: true}
+    lines:
+      - {by: auberon, text: "Put out the lamp. Lights out at the second watch."}
+      - {by: vaelith, text: "You do not command me."}
+      - {by: auberon, text: "I command the lamp. It is mine."}
+
+  - id: auberon_vaelith_shelf
+    kind: pair
+    cast: [auberon, vaelith]
+    after: [auberon_no_record]
+    lines:
+      - {by: vaelith, text: "I searched the Tower library index for your order. Three times."}
+      - {by: auberon, text: "And?"}
+      - {by: vaelith, text: "Nothing. But one shelf number is missing from the run. Somebody took a shelf out."}
+
+  - id: auberon_vaelith_archmage
+    kind: event
+    cast: [auberon, vaelith]
+    after: [raising]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: auberon, text: "Archmage. I kneel to you. I have waited a long time to say that."}
+      - {by: vaelith, text: "You may stand. I have questions, and they will take a while."}
+      - {by: auberon, text: "Ask them. I will answer kneeling."}
+
+  - id: auberon_vaelith_lich
+    kind: event
+    cast: [auberon, vaelith]
+    if: {promoted: [vaelith], form: {vaelith: lich}}
+    lines:
+      - {by: auberon, text: "You chose the Dark. My charter forbids me to walk with the dead."}
+      - {by: vaelith, text: "I am not dead."}
+      - {by: auberon, text: "Then I will read the article again. Slowly."}
+      - {by: vaelith, text: "Do."}
+
+  - id: auberon_vaelith_position
+    kind: event
+    cast: [auberon, vaelith]
+    if: {fell: [vaelith]}
+    lines:
+      - {by: auberon, text: "You stood in front of me with a book and no armor."}
+      - {by: vaelith, text: "It was the right position for the spell."}
+      - {by: auberon, text: "It was my position."}
+
+  - id: auberon_vaelith_oruun_ruins
+    kind: oruun
+    cast: [auberon, vaelith]
+    if: {oruun_topic: [ruins]}
+    lines:
+      - {by: vaelith, text: "He says the builders of the jungle ruins are not coming back. He sounds sure of it."}
+      - {by: auberon, text: "Then he knows something about them."}
+      - {by: vaelith, text: "Yes. That was my point."}
+
+  # --- mirelle + vaelith ---
+  - id: mirelle_vaelith_names
+    kind: pair
+    cast: [mirelle, vaelith]
+    lines:
+      - {by: vaelith, text: "You give every animal a name. How many do you keep in your head?"}
+      - {by: mirelle, text: "All of them. You keep the names of dead kings."}
+      - {by: vaelith, text: "Dead kings do not wander off when you call them."}
+
+  - id: mirelle_vaelith_count
+    kind: pair
+    cast: [mirelle, vaelith]
+    lines:
+      - {by: vaelith, text: "Your stag. Did the light blink before the stag blinked, or after?"}
+      - {by: mirelle, text: "Neither. It kept its own count. Slow, the same every time."}
+      - {by: vaelith, text: "Write that down exactly. I will want it later."}
+
+  - id: mirelle_vaelith_birds_doors
+    kind: event
+    cast: [mirelle, vaelith]
+    if: {region: [solstice_approach, solstice_vestibule]}
+    lines:
+      - {by: mirelle, text: "The birds here go quiet just before a door opens. Every time, three doors running."}
+      - {by: vaelith, text: "Then the birds know the timetable. My mother would have paid them for it."}
+
+  - id: mirelle_vaelith_shade
+    kind: pair
+    cast: [mirelle, vaelith]
+    lines:
+      - {by: mirelle, text: "Dunehold has no trees at all?"}
+      - {by: vaelith, text: "Two. One merchant owns both and charges for the shade."}
+      - {by: mirelle, text: "I would sit under them for nothing and let him try to stop me."}
+      - {by: vaelith, text: "He would send you a bill. He sent my mother three."}
+
+  - id: mirelle_vaelith_acorns
+    kind: pair
+    cast: [mirelle, vaelith]
+    lines:
+      - {by: vaelith, text: "Do they ever answer you?"}
+      - {by: mirelle, text: "In their way. That squirrel says you are sitting on his acorns."}
+      - {by: vaelith, text: "I am. Tell him I will move."}
+
+  - id: mirelle_vaelith_doves
+    kind: pair
+    cast: [mirelle, vaelith]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: vaelith, text: "The doves will not come down while you sit there. They did before the white chamber."}
+      - {by: mirelle, text: "You noticed."}
+      - {by: vaelith, text: "I notice everything. I did not say I liked it."}
+
+  - id: mirelle_vaelith_wide_path
+    kind: pair
+    cast: [mirelle, vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: mirelle, text: "The animals give you a wide path now."}
+      - {by: vaelith, text: "Yes."}
+      - {by: mirelle, text: "You used to ask me why they did things."}
+      - {by: vaelith, text: "I know why now."}
+
+  - id: mirelle_vaelith_name_first
+    kind: event
+    cast: [mirelle, vaelith]
+    if: {killed: [solstice_vaelith]}
+    lines:
+      - {by: mirelle, text: "That thing in the ruins had your name."}
+      - {by: vaelith, text: "Over its door, where my mother found it."}
+      - {by: mirelle, text: "Then keep it. You wear it better."}
+
+  - id: mirelle_vaelith_not_dead
+    kind: oruun
+    cast: [mirelle, vaelith]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: mirelle, text: "He said the builders are not coming back. He did not say they are dead."}
+      - {by: vaelith, text: "I heard. I am writing it down."}
+
+  - id: mirelle_vaelith_snail
+    kind: pair
+    cast: [mirelle, vaelith]
+    lines:
+      - {by: vaelith, text: "That is not hart's-tongue. Hart's-tongue has its spores under the leaf."}
+      - {by: mirelle, text: "This one has a snail under the leaf. I was talking to the snail."}
+
+  - id: mirelle_vaelith_poultice
+    kind: pair
+    cast: [mirelle, vaelith]
+    if: {hurt: true}
+    lines:
+      - {by: vaelith, text: "Your poultice smells of wet dog."}
+      - {by: mirelle, text: "It is moss and a little bear fat. It works."}
+      - {by: vaelith, text: "I did not say stop."}
+
+  # --- nyra + vaelith ---
+  - id: nyra_vaelith_trades
+    kind: pair
+    cast: [nyra, vaelith]
+    lines:
+      - {by: nyra, text: "Your mother dug in the jungle ruins. Mine ran a ferry at night. Same trade. You carry what nobody else will carry."}
+      - {by: vaelith, text: "My mother found things. Your mother was paid to look the other way."}
+      - {by: nyra, text: "Both paid. Mine was paid better."}
+
+  - id: nyra_vaelith_old_gold
+    kind: pair
+    cast: [nyra, vaelith]
+    after: [nyra_vaelith_trades]
+    lines:
+      - {by: vaelith, text: "A buyer from the coast came to Dunehold every spring for my mother's finds. He took only the pieces with glass in them."}
+      - {by: nyra, text: "And paid in old gold, and never haggled."}
+      - {by: vaelith, text: "You know him."}
+      - {by: nyra, text: "I know his money. Next time I want to know his face."}
+
+  - id: nyra_vaelith_mothers_round
+    kind: event
+    cast: [nyra, vaelith]
+    after: [nyra_vaelith_old_gold]
+    if: {region: [solstice_approach, solstice_vestibule]}
+    lines:
+      - {by: vaelith, text: "My mother came up this road every dry season with a sack and a lamp. She sold what she carried out in Dunehold."}
+      - {by: nyra, text: "Then we finish her round. I carry the sack. You tell me when the doors open."}
+
+  - id: nyra_vaelith_watched_hands
+    kind: pair
+    cast: [nyra, vaelith]
+    lines:
+      - {by: vaelith, text: "In Dunehold they watch a dark elf's hands. What do they watch in Seabright?"}
+      - {by: nyra, text: "Her hands and her purse. In my case they were right to."}
+
+  - id: nyra_vaelith_book_price
+    kind: pair
+    cast: [nyra, vaelith]
+    lines:
+      - {by: nyra, text: "That book would fetch twelve gold in Silverbough. Fifteen if the pages are all there."}
+      - {by: vaelith, text: "They are all there. It is not for sale."}
+      - {by: nyra, text: "Then I will stop pricing it out loud."}
+
+  - id: nyra_vaelith_timetable
+    kind: pair
+    cast: [nyra, vaelith]
+    lines:
+      - {by: vaelith, text: "The doors in the ruins open on a timetable. I have part of it, off my mother's saddle."}
+      - {by: nyra, text: "Good. A door that opens on time is a door I can plan around."}
+
+  - id: nyra_vaelith_sunk_ferry
+    kind: pair
+    cast: [nyra, vaelith]
+    lines:
+      - {by: nyra, text: "Your mother copied your name off a door. Mine named me after a ferry."}
+      - {by: vaelith, text: "Which ferry?"}
+      - {by: nyra, text: "The one that sank. She said a name was cheaper than a new boat."}
+
+  - id: nyra_vaelith_archmage_thieves
+    kind: pair
+    cast: [nyra, vaelith]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: nyra, text: "Archmage. Now people will steal from you on purpose."}
+      - {by: vaelith, text: "Then I will keep you close. You will know them by their hands."}
+
+  - id: nyra_vaelith_cold_bedroll
+    kind: pair
+    cast: [nyra, vaelith]
+    if: {form: {vaelith: lich}}
+    lines:
+      - {by: nyra, text: "You are cold to sit beside now. I moved my bedroll. Nothing personal."}
+      - {by: vaelith, text: "Move it where you like."}
+      - {by: nyra, text: "You used to ask why. You did not ask why."}
+
+  - id: nyra_vaelith_oruun_anybody
+    kind: oruun
+    cast: [nyra, vaelith]
+    if: {oruun_line: [kill_solstice]}
+    lines:
+      - {by: nyra, text: "If the builders are not coming back, the ruins are anybody's."}
+      - {by: vaelith, text: "They keep their hours without the builders. That is the part I want to understand."}
+
+  # --- grikka + vaelith ---
+  - id: grikka_vaelith_short_name
+    kind: pair
+    cast: [grikka, vaelith]
+    lines:
+      - {by: grikka, text: "Orcs are named for the first thing they do. Grikka means 'bit the midwife'."}
+      - {by: vaelith, text: "And you kept it."}
+      - {by: grikka, text: "She let go of me fast. Good name."}
+
+  - id: grikka_vaelith_east_bank
+    kind: pair
+    cast: [grikka, vaelith]
+    lines:
+      - {by: vaelith, text: "Did the orcs ever cross to the ruins on the east bank?"}
+      - {by: grikka, text: "Orcs keep to the west bank. The east bank is for fools and bronze-pickers."}
+      - {by: vaelith, text: "My mother was a bronze-picker."}
+      - {by: grikka, text: "Then she was brave, or a fool. Most days it is both."}
+
+  - id: grikka_vaelith_idol_hours
+    kind: pair
+    cast: [grikka, vaelith]
+    lines:
+      - {by: vaelith, text: "The idols in your camp. Did they click at the same hour each night?"}
+      - {by: grikka, text: "I heard them one night only. I watched the tent flap, not the hours."}
+      - {by: vaelith, text: "A pity. I would have liked the hours."}
+
+  - id: grikka_vaelith_none_left
+    kind: pair
+    cast: [grikka, vaelith]
+    lines:
+      - {by: vaelith, text: "Do orcs lie, Grikka?"}
+      - {by: grikka, text: "My uncle did, for the whole camp. There was none left over for me."}
+
+  - id: grikka_vaelith_book_end
+    kind: pair
+    cast: [grikka, vaelith]
+    lines:
+      - {by: grikka, text: "What does the book say?"}
+      - {by: vaelith, text: "It is a treatise on the four elements, their natures and their quarrels, in nine chapters."}
+      - {by: grikka, text: "Too long. Tell me the end."}
+      - {by: vaelith, text: "Water, mostly. It puts the others out."}
+
+  - id: grikka_vaelith_grubs
+    kind: pair
+    cast: [grikka, vaelith]
+    lines:
+      - {by: grikka, text: "Roasted grubs. Eat, they taste of nuts."}
+      - {by: vaelith, text: "I have eaten."}
+      - {by: grikka, text: "When?"}
+      - {by: vaelith, text: "Yesterday. It will last me."}
+
+  - id: grikka_vaelith_questions_kept
+    kind: pair
+    cast: [grikka, vaelith]
+    after: [grikka_uncle_dead]
+    lines:
+      - {by: vaelith, text: "I have questions about your uncle. I have not asked them."}
+      - {by: grikka, text: "I saw you not asking. Ask, and I will answer all of them."}
+
+  - id: grikka_vaelith_jungle_country
+    kind: event
+    cast: [grikka, vaelith]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: grikka, text: "Orc country. Your mother picked bronze here too, I think."}
+      - {by: vaelith, text: "On the east bank. She left before the orcs saw her."}
+      - {by: grikka, text: "They saw her and nobody cared. Bronze is no good to eat."}
+
+  - id: grikka_vaelith_one_left
+    kind: pair
+    cast: [grikka, vaelith]
+    after: [vaelith_regulator_name]
+    lines:
+      - {by: grikka, text: "The flying thing with your name is dead."}
+      - {by: vaelith, text: "I noticed."}
+      - {by: grikka, text: "Good. Now there is one Vaelith, and she does not throw wind at me."}
+
+  - id: grikka_vaelith_oruun_ship
+    kind: oruun
+    cast: [grikka, vaelith]
+    if: {oruun_line: [camp_one_less]}
+    lines:
+      - {by: grikka, text: "He has a ship. Good, ships sink."}
+      - {by: vaelith, text: "A ship nobody in Seabright has seen. I would like to know how he keeps it hidden."}
+      - {by: grikka, text: "Ask him. Then sink it."}

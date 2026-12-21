@@ -1,0 +1,179 @@
+scenes:
+  - id: auberon_charter
+    kind: solo
+    cast: [auberon]
+    lines:
+      - {by: auberon, text: "This is the charter of the Gatewardens, sealed at the Tower two hundred years ago. I carry it in oilcloth, against the rain."}
+      - {by: auberon, text: "When the Tower reads it aloud again, my order rides again. That is all I ask of it."}
+
+  - id: auberon_no_record
+    kind: event
+    cast: [auberon]
+    after: [auberon_charter, tower]
+    lines:
+      - {by: auberon, text: "The Tower has no record of my order. Two hundred years on the Highland road, and not one line in their books."}
+      - {by: auberon, text: "I asked twice. The second clerk did not look. I will ask a third time, and I will watch him look."}
+
+  - id: auberon_knelt
+    kind: event
+    cast: [auberon]
+    after: [auberon_no_record, raising]
+    lines:
+      - {by: auberon, text: "We have an Archmage. I knelt as soon as the magisters allowed it. Article one: a Gatewarden kneels to the Archmage and to no other."}
+      - {by: auberon, text: "Until the Raising I knelt to an empty chair every morning. Now the Tower can read my charter aloud again."}
+
+  - id: auberon_cage
+    kind: solo
+    cast: [auberon]
+    if: {was_captive: [auberon]}
+    lines:
+      - {by: auberon, text: "The elves kept me in an iron cage for crossing a field. Eleven weeks. They fed me nuts and water, and I have not eaten a nut since."}
+      - {by: auberon, text: "I will cross that field again on the way back. By daylight, on the path."}
+
+  - id: auberon_highland_road
+    kind: event
+    cast: [auberon]
+    if: {region: [highlands]}
+    lines:
+      - {by: auberon, text: "The Highland road. A milestone every mile from the ford to the Tower gate, and my order kept every one."}
+      - {by: auberon, text: "Milestone nineteen is gone. Somebody built it into a sheep wall. I will find the wall."}
+
+  - id: auberon_no_drink
+    kind: solo
+    cast: [auberon]
+    lines:
+      - {by: auberon, text: "I swore to my captain I would not drink while the road was in danger. The road is always in danger. Nine years dry."}
+
+  - id: auberon_bread_water
+    kind: solo
+    cast: [auberon]
+    lines:
+      - {by: auberon, text: "Article twelve: on the road, bread and water at night, and nothing else. Divide my cheese among you."}
+
+  - id: auberon_armour_oil
+    kind: solo
+    cast: [auberon]
+    if: {night: true}
+    lines:
+      - {by: auberon, text: "I oil the armor every night. My captain met every morning ready to ride, and so do I."}
+      - {by: auberon, text: "I have not had a horse in a year. I oil it anyway."}
+
+  - id: auberon_hurt_bind
+    kind: solo
+    cast: [auberon]
+    if: {hurt: true}
+    lines:
+      - {by: auberon, text: "Bind it tight and say nothing. My captain rode thirty miles with an arrow in his shoulder and did not mention it until supper."}
+
+  - id: auberon_fell_oath
+    kind: event
+    cast: [auberon]
+    if: {fell: [auberon]}
+    lines:
+      - {by: auberon, text: "I was on the ground today with my sword under me. I swore to my captain I would stand. I will make it good tomorrow."}
+
+  - id: auberon_stronger_arm
+    kind: event
+    cast: [auberon]
+    if: {level_up: [auberon]}
+    lines:
+      - {by: auberon, text: "My arm is stronger today. My captain said bread and water make a Gatewarden strong. I thought he was saving on cheese."}
+
+  - id: auberon_lich_dead
+    kind: event
+    cast: [auberon]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: auberon, text: "The Lich King rose, the Archmage's chair fell empty, and I lost my road. Now he is dead."}
+      - {by: auberon, text: "I will write to my captain tonight. He is old. He should hear it from one of us."}
+
+  - id: auberon_seals_sharpen
+    kind: event
+    cast: [auberon]
+    after: [four_seals]
+    lines:
+      - {by: auberon, text: "The Tower sealed the dragons under the desert, and now we wake them to kill them. I do not question the Tower. I sharpen my sword twice."}
+
+  - id: auberon_oruun_long_road
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: auberon, text: "He asks whether the Tower told us why. The Tower asked. I have never needed more than that."}
+
+  - id: auberon_oruun_ash
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: auberon, text: "Ash-walker is an honest name. I carry no Light, only a sword and my word, and that has always been enough."}
+
+  - id: auberon_oruun_empty_chair
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: auberon, text: "I have knelt to that empty chair every morning. I do not need a man on a ship to tell me it is empty."}
+
+  - id: auberon_oruun_told_it
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: auberon, text: "He says he has told the night to leave us. I keep the watch all the same. I take no orders from the sea."}
+
+  - id: auberon_oruun_count_wounds
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: auberon, text: "Let him count. Every wound in this camp was taken facing forward. He may write that down."}
+
+  - id: auberon_oruun_keep_safe
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: auberon, text: "He calls our Archmage 'it'. He will have to come through me to break anything."}
+
+  - id: auberon_oruun_best_thing
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: auberon, text: "The Tower does not run. It stood when the chair fell empty, and it stands now. He has never seen it from close."}
+
+  - id: auberon_oruun_in_you
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_in_you]}
+    lines:
+      - {by: auberon, text: "He can see the Light from the sea. Good. Then he can also see who stands beside it."}
+
+  - id: auberon_oruun_dragons_built
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_line: [camp_dragons_built]}
+    lines:
+      - {by: auberon, text: "If the Tower built the dragons against him, then the Tower saw him coming long ago. That speaks well of the Tower."}
+
+  - id: auberon_oruun_rot
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_topic: [rot]}
+    lines:
+      - {by: auberon, text: "The rot was the Lich King's work, and the Tower stood against him. The sea can say what it likes."}
+
+  - id: auberon_oruun_praise
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: auberon, text: "I take no praise from a man who will not come ashore and give it to my face."}
+
+  - id: auberon_oruun_enforcer
+    kind: oruun
+    cast: [auberon]
+    if: {oruun_topic: [enforcer]}
+    lines:
+      - {by: auberon, text: "Let him send what he has, or come himself. I count the enemy after the fight."}

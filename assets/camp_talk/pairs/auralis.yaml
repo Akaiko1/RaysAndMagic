@@ -1,0 +1,797 @@
+scenes:
+  # --- gareth + auralis ---
+  - id: gareth_auralis_harbour
+    kind: pair
+    cast: [gareth, auralis]
+    lines:
+      - {by: auralis, text: "What does a harbor watch do all night?"}
+      - {by: gareth, text: "Walks the pier. Counts boats. Breaks up fights."}
+      - {by: auralis, text: "And who counts the watch?"}
+      - {by: gareth, text: "The sergeant. Badly."}
+
+  - id: gareth_auralis_last_watch
+    kind: pair
+    cast: [gareth, auralis]
+    lines:
+      - {by: gareth, text: "You were up before me again."}
+      - {by: auralis, text: "At dawn. Exactly at it."}
+      - {by: gareth, text: "Then the last watch is yours from now on. You cannot oversleep it."}
+
+  - id: gareth_auralis_fright
+    kind: pair
+    cast: [gareth, auralis]
+    lines:
+      - {by: auralis, text: "Your hair is grey. Are you old?"}
+      - {by: gareth, text: "No. I was frightened once, badly, at nineteen."}
+      - {by: auralis, text: "I did not know fright could do that. I will be careful with you."}
+
+  - id: gareth_auralis_on_it
+    kind: pair
+    cast: [gareth, auralis]
+    lines:
+      - {by: auralis, text: "I slept on my mace, as you told me. It was not comfortable."}
+      - {by: gareth, text: "Beside it. With your hand on it."}
+      - {by: auralis, text: "You said on."}
+
+  - id: gareth_auralis_salt
+    kind: pair
+    cast: [gareth, auralis]
+    lines:
+      - {by: auralis, text: "What does the sea taste like?"}
+      - {by: gareth, text: "Salt and tar."}
+      - {by: auralis, text: "I would like to taste it."}
+      - {by: gareth, text: "When we pass Seabright I will walk you to the end of a pier. Do not drink much."}
+
+  - id: gareth_auralis_nets
+    kind: pair
+    cast: [gareth, auralis]
+    lines:
+      - {by: auralis, text: "Do you have a mother in Seabright?"}
+      - {by: gareth, text: "Yes. She mends nets by the fish market."}
+      - {by: auralis, text: "What is it like to visit her?"}
+      - {by: gareth, text: "She feeds me and asks why I am not married. Then I leave."}
+
+  - id: gareth_auralis_guilty_look
+    kind: event
+    cast: [gareth, auralis]
+    after: [tower]
+    lines:
+      - {by: gareth, text: "The magisters knew your face. They looked at you, then at each other."}
+      - {by: auralis, text: "Yes. They did that when I was small, too."}
+      - {by: gareth, text: "I saw that look on every pickpocket I ever caught."}
+
+  - id: gareth_auralis_forty_breaths
+    kind: event
+    cast: [gareth, auralis]
+    if: {fell: [gareth]}
+    lines:
+      - {by: auralis, text: "You were down for sixty breaths."}
+      - {by: gareth, text: "Too long. Count faster next time."}
+      - {by: auralis, text: "Counting faster does not make it shorter."}
+
+  - id: gareth_auralis_dusk
+    kind: event
+    cast: [gareth, auralis]
+    if: {fell: [auralis]}
+    lines:
+      - {by: gareth, text: "You stopped dead with the enemy ten paces off."}
+      - {by: auralis, text: "I was praying. Nobody told me to stop when it came close."}
+      - {by: gareth, text: "I am telling you now. Pray behind a wall."}
+
+  - id: gareth_auralis_put_out
+    kind: oruun
+    cast: [gareth, auralis]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: auralis, text: "He was looking before he spoke. I felt it when we lit the fire."}
+      - {by: gareth, text: "Then tomorrow we light it later and put it out sooner."}
+
+  # --- lysander + auralis ---
+  - id: lysander_auralis_small_window
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: auralis, text: "I could see your village from the alms house window."}
+      - {by: lysander, text: "And I could see the alms house from our well."}
+      - {by: auralis, text: "Then we may have looked at each other."}
+      - {by: lysander, text: "Unlikely. Your window is very small."}
+
+  - id: lysander_auralis_goats
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: auralis, text: "What did children do in your village?"}
+      - {by: lysander, text: "Carried water, watched goats, and stole books if they were clever."}
+      - {by: auralis, text: "I would like to try the goats."}
+
+  - id: lysander_auralis_petition
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: lysander, text: "The Tower turned me away."}
+      - {by: auralis, text: "It took me in. I did not have to ask; I was a baby."}
+      - {by: lysander, text: "A great advantage in a petition."}
+
+  - id: lysander_auralis_knew_your_face
+    kind: event
+    cast: [lysander, auralis]
+    after: [tower]
+    lines:
+      - {by: lysander, text: "The magister did not know me, and he knew you at once."}
+      - {by: auralis, text: "He knew my face. He would not say from where."}
+      - {by: lysander, text: "I would trade places with you."}
+      - {by: auralis, text: "I would not trade."}
+
+  - id: lysander_auralis_exactly_dawn
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: lysander, text: "You woke me this morning at exactly dawn."}
+      - {by: auralis, text: "Yes. It is always exactly dawn when I wake."}
+      - {by: lysander, text: "I am going to test that."}
+      - {by: auralis, text: "Everyone does."}
+
+  - id: lysander_auralis_sums
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: auralis, text: "In the alms house we did our sums on the last page of the books. The page with the dots."}
+      - {by: lysander, text: "You wrote over it."}
+      - {by: auralis, text: "Nobody minded. Nobody read it."}
+      - {by: lysander, text: "I mind."}
+
+  - id: lysander_auralis_without_looking
+    kind: pair
+    cast: [lysander, auralis]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: auralis, text: "You moved your bedroll to the far side of camp. I still know where you are without looking."}
+      - {by: lysander, text: "That is not in any book."}
+      - {by: auralis, text: "Then write it in yours."}
+
+  - id: lysander_auralis_pages_either_side
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: lysander, text: "Somebody left you on the Tower steps. The alms house book will have the date."}
+      - {by: auralis, text: "It has the date and nothing else."}
+      - {by: lysander, text: "Then I will read the pages either side of it."}
+
+  - id: lysander_auralis_careless
+    kind: pair
+    cast: [lysander, auralis]
+    lines:
+      - {by: auralis, text: "Does your fire hurt your hands?"}
+      - {by: lysander, text: "Only when I am careless."}
+      - {by: auralis, text: "Then they hurt often."}
+      - {by: lysander, text: "I did not ask for the arithmetic."}
+
+  - id: lysander_auralis_your_hands
+    kind: pair
+    cast: [lysander, auralis]
+    if: {form: {lysander: lich}}
+    lines:
+      - {by: auralis, text: "You stopped looking at the Tower when we pass it."}
+      - {by: lysander, text: "It never did. Nothing has changed."}
+      - {by: auralis, text: "Your hands have."}
+
+  # --- celestine + auralis ---
+  - id: celestine_auralis_baker
+    kind: pair
+    cast: [celestine, auralis]
+    lines:
+      - {by: celestine, text: "Bow your head and give thanks for the bread."}
+      - {by: auralis, text: "To whom?"}
+      - {by: celestine, text: "To the Light."}
+      - {by: auralis, text: "And the baker? The Light did not knead it."}
+
+  - id: celestine_auralis_vigil
+    kind: pair
+    cast: [celestine, auralis]
+    after: [celestine_auralis_baker]
+    lines:
+      - {by: auralis, text: "I kept the vigil you taught me, until the candle burned down."}
+      - {by: celestine, text: "Auralis, that was the big candle. It lasts all night."}
+      - {by: auralis, text: "You did not say which candle. I sat with it all night. It burned very evenly."}
+
+  - id: celestine_auralis_names
+    kind: pair
+    cast: [celestine, auralis]
+    after: [celestine_auralis_vigil]
+    lines:
+      - {by: celestine, text: "You named everything we killed today. One by one."}
+      - {by: auralis, text: "The rite says each by name. I did not know their names, so I gave them some."}
+      - {by: celestine, text: "That is more than the rite asks. Keep doing it."}
+
+  - id: celestine_auralis_harvest
+    kind: pair
+    cast: [celestine, auralis]
+    lines:
+      - {by: auralis, text: "What is a harvest feast?"}
+      - {by: celestine, text: "Everyone brings food, the priest blesses it, and then everyone eats too much."}
+      - {by: auralis, text: "Is eating too much part of the rite?"}
+      - {by: celestine, text: "The best loved part."}
+
+  - id: celestine_auralis_late
+    kind: pair
+    cast: [celestine, auralis]
+    lines:
+      - {by: auralis, text: "You woke late. The dawn came eleven breaths before you opened your eyes."}
+      - {by: celestine, text: "You count my breaths?"}
+      - {by: auralis, text: "I count dawns. I have never missed one."}
+
+  - id: celestine_auralis_stream
+    kind: pair
+    cast: [celestine, auralis]
+    lines:
+      - {by: celestine, text: "You were a long time blessing the water."}
+      - {by: auralis, text: "I blessed each cup. Then the pot, then the stream it came from."}
+      - {by: celestine, text: "The stream did not need it."}
+      - {by: auralis, text: "The stream did not say so."}
+
+  - id: celestine_auralis_talking_with_food
+    kind: pair
+    cast: [celestine, auralis]
+    lines:
+      - {by: auralis, text: "Everyone here talks with food in their mouth. Even you, Celestine."}
+      - {by: celestine, text: "That is a camp. You will learn."}
+      - {by: auralis, text: "I have learned. Watch."}
+
+  - id: celestine_auralis_feet
+    kind: pair
+    cast: [celestine, auralis]
+    lines:
+      - {by: celestine, text: "Our rite says to wash the feet of the poor."}
+      - {by: auralis, text: "I know. I washed yours while you slept. You are poor."}
+      - {by: celestine, text: "Thank you. I think."}
+
+  - id: celestine_auralis_magister
+    kind: event
+    cast: [celestine, auralis]
+    after: [tower]
+    lines:
+      - {by: celestine, text: "The magister at the gate looked at you twice."}
+      - {by: auralis, text: "He knows where I came from. He has known all my life. He has never said."}
+      - {by: celestine, text: "Then I will stand next to you the next time you ask him."}
+
+  - id: celestine_auralis_oruun_back_to_sea
+    kind: oruun
+    cast: [celestine, auralis]
+    if: {oruun_line: [camp_fire_seen]}
+    lines:
+      - {by: auralis, text: "He was watching before he spoke. I felt it on the back of my neck."}
+      - {by: celestine, text: "Tell me next time. I will sit with my back to the sea and block his view."}
+
+  # --- silvelyn + auralis ---
+  - id: silvelyn_auralis_apples
+    kind: pair
+    cast: [silvelyn, auralis]
+    lines:
+      - {by: auralis, text: "Did the forest children have chores?"}
+      - {by: silvelyn, text: "Climbed trees. Stole apples. Got switched for it."}
+      - {by: auralis, text: "In the alms house we were never switched. We were never in trees, either."}
+
+  - id: silvelyn_auralis_rooster
+    kind: pair
+    cast: [silvelyn, auralis]
+    lines:
+      - {by: silvelyn, text: "Up already? The sky is barely grey."}
+      - {by: auralis, text: "I wanted to see the trees before anybody was up. The alms house had one tree, in the yard."}
+      - {by: silvelyn, text: "Good. You are my new rooster. Wake me in an hour."}
+
+  - id: silvelyn_auralis_wrong
+    kind: pair
+    cast: [silvelyn, auralis]
+    lines:
+      - {by: auralis, text: "Is it wrong to take deer you were paid to count?"}
+      - {by: silvelyn, text: "Yes."}
+      - {by: auralis, text: "Then why did you do it?"}
+      - {by: silvelyn, text: "I was hungry, and the lodge was not."}
+
+  - id: silvelyn_auralis_snare
+    kind: pair
+    cast: [silvelyn, auralis]
+    if: {scene: [camp_forest]}
+    lines:
+      - {by: auralis, text: "Teach me to set a snare."}
+      - {by: silvelyn, text: "You will feel sorry for the rabbit."}
+      - {by: auralis, text: "I will feel sorry and eat it. Is that how it is done?"}
+      - {by: silvelyn, text: "That is exactly how it is done."}
+
+  - id: silvelyn_auralis_bird
+    kind: pair
+    cast: [silvelyn, auralis]
+    lines:
+      - {by: silvelyn, text: "You eat like a bird."}
+      - {by: auralis, text: "Birds eat seeds and worms. I had the stew."}
+      - {by: silvelyn, text: "Never mind."}
+
+  - id: silvelyn_auralis_left
+    kind: pair
+    cast: [silvelyn, auralis]
+    lines:
+      - {by: auralis, text: "How do you know where the arrow will go?"}
+      - {by: silvelyn, text: "I do not. I know where the last one went, and I aim a little left."}
+      - {by: auralis, text: "Then I will pray that it goes left."}
+      - {by: silvelyn, text: "Pray that it goes in."}
+
+  - id: silvelyn_auralis_spit
+    kind: pair
+    cast: [silvelyn, auralis]
+    lines:
+      - {by: auralis, text: "May I turn the spit?"}
+      - {by: silvelyn, text: "Slowly. Slower. You have never cooked anything, have you?"}
+      - {by: auralis, text: "The alms house had a cook. I watched her for nineteen years."}
+
+  - id: silvelyn_auralis_ruder
+    kind: event
+    cast: [silvelyn, auralis]
+    after: [tower]
+    lines:
+      - {by: silvelyn, text: "The magisters knew your face. I saw it."}
+      - {by: auralis, text: "Yes. They would not say from where."}
+      - {by: silvelyn, text: "Next time I ask them. I am ruder than you."}
+
+  - id: silvelyn_auralis_carried
+    kind: event
+    cast: [silvelyn, auralis]
+    if: {fell: [auralis]}
+    lines:
+      - {by: auralis, text: "You carried me out of the fight, and said nothing about it."}
+      - {by: silvelyn, text: "You weigh less than a deer. I have carried plenty of deer."}
+      - {by: auralis, text: "Thank you. I did not know I weighed less than a deer."}
+
+  - id: silvelyn_auralis_prayed
+    kind: event
+    cast: [silvelyn, auralis]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: auralis, text: "The alms house prayed for the Lich King every night after he left the Tower."}
+      - {by: silvelyn, text: "Did it help?"}
+      - {by: auralis, text: "No. We kept praying. That is what an alms house is for."}
+
+  - id: silvelyn_auralis_oruun_sleep
+    kind: oruun
+    cast: [silvelyn, auralis]
+    if: {oruun_line: [camp_told_it, camp_coming_up]}
+    lines:
+      - {by: auralis, text: "He tells us to sleep. Then he watches us do it. I felt him before he spoke."}
+      - {by: silvelyn, text: "Then he can watch me snore. I am good at it."}
+
+  # --- auberon + auralis ---
+  - id: auberon_auralis_records
+    kind: pair
+    cast: [auberon, auralis]
+    after: [auberon_no_record]
+    lines:
+      - {by: auralis, text: "The magisters will not tell me who left me on the Tower steps."}
+      - {by: auberon, text: "And they have no line on the men who held their road. The Tower keeps its own counsel."}
+      - {by: auralis, text: "Then we are both missing from its books."}
+      - {by: auberon, text: "Then I remember you, and you remember me. That is two records."}
+
+  - id: auberon_auralis_saying
+    kind: pair
+    cast: [auberon, auralis]
+    lines:
+      - {by: auberon, text: "I would give my right arm for the Tower."}
+      - {by: auralis, text: "Which magister would take it?"}
+      - {by: auberon, text: "It is a saying."}
+      - {by: auralis, text: "Then say what you mean. I will believe that one."}
+
+  - id: auberon_auralis_fair
+    kind: pair
+    cast: [auberon, auralis]
+    lines:
+      - {by: auralis, text: "What is a village fair?"}
+      - {by: auberon, text: "Bread, beer and a wrestling ring. I kept the peace at the Midsummer fair by the ford."}
+      - {by: auralis, text: "Did you wrestle?"}
+      - {by: auberon, text: "I won. Twice. Do not tell my captain."}
+
+  - id: auberon_auralis_bells
+    kind: pair
+    cast: [auberon, auralis]
+    lines:
+      - {by: auralis, text: "I woke at dawn again. I always do."}
+      - {by: auberon, text: "Gatewardens rose at dawn by the bell."}
+      - {by: auralis, text: "I do not need a bell."}
+      - {by: auberon, text: "Then you would have made a better Gatewarden than I did. I needed two."}
+
+  - id: auberon_auralis_pot
+    kind: pair
+    cast: [auberon, auralis]
+    lines:
+      - {by: auralis, text: "You say 'by the Light' when you drop things."}
+      - {by: auberon, text: "It is an oath."}
+      - {by: auralis, text: "You dropped the pot."}
+      - {by: auberon, text: "It was a heavy pot."}
+
+  - id: auberon_auralis_silence
+    kind: pair
+    cast: [auberon, auralis]
+    lines:
+      - {by: auralis, text: "At the alms house we ate in silence. Here everybody talks."}
+      - {by: auberon, text: "My order kept the same rule. Article eight: silence at meals."}
+      - {by: auralis, text: "You are talking now."}
+      - {by: auberon, text: "I finished my bread. The article only covers meals."}
+
+  - id: auberon_auralis_incense
+    kind: pair
+    cast: [auberon, auralis]
+    after: [raising]
+    lines:
+      - {by: auralis, text: "The magisters smiled at the Raising. I had never seen them smile."}
+      - {by: auberon, text: "They had reason. So did I."}
+      - {by: auralis, text: "You wept."}
+      - {by: auberon, text: "I did not. It was the incense."}
+
+  - id: auberon_auralis_watching
+    kind: event
+    cast: [auberon, auralis]
+    after: [captain_first]
+    lines:
+      - {by: auralis, text: "The Lamp-Captain says he has watched us since the forest."}
+      - {by: auberon, text: "Then he has watched me pray every night. He is welcome to learn how."}
+
+  - id: auberon_auralis_last
+    kind: event
+    cast: [auberon, auralis]
+    if: {fell: [auralis]}
+    lines:
+      - {by: auberon, text: "You healed me and forgot yourself. A cleric goes down last."}
+      - {by: auralis, text: "Is that a rule of the Light?"}
+      - {by: auberon, text: "No. It is my own rule. I made it tonight."}
+
+  - id: auberon_auralis_oruun_archmage
+    kind: oruun
+    cast: [auberon, auralis]
+    if: {oruun_topic: [archmage]}
+    lines:
+      - {by: auralis, text: "He talks about the Archmage more than the magisters ever did."}
+      - {by: auberon, text: "The magisters have manners. He has a ship."}
+
+  # --- mirelle + auralis ---
+  - id: mirelle_auralis_hayloft
+    kind: pair
+    cast: [mirelle, auralis]
+    lines:
+      - {by: auralis, text: "What is a hayloft for?"}
+      - {by: mirelle, text: "Hay. And cats. And children hiding from their chores."}
+      - {by: auralis, text: "I would like to hide in one."}
+      - {by: mirelle, text: "Then we will find you one, and a chore to hide from."}
+
+  - id: mirelle_auralis_thrush
+    kind: pair
+    cast: [mirelle, auralis]
+    lines:
+      - {by: mirelle, text: "You wake the moment the thrush starts. The very moment."}
+      - {by: auralis, text: "The thrush starts when I wake. I have checked."}
+
+  - id: mirelle_auralis_leaning
+    kind: pair
+    cast: [mirelle, auralis]
+    lines:
+      - {by: auralis, text: "At the alms house we kept no animals. Is a dog heavy?"}
+      - {by: mirelle, text: "A big one is. A good one leans on you anyway."}
+      - {by: auralis, text: "I would like to be leaned on."}
+
+  - id: mirelle_auralis_ask_stag
+    kind: pair
+    cast: [mirelle, auralis]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: auralis, text: "Did the stag get well?"}
+      - {by: mirelle, text: "I never saw. The elves had me in a cage by evening."}
+      - {by: auralis, text: "Then when we pass that way, we will ask the elves."}
+      - {by: mirelle, text: "Ask the stag. He will be easier to talk to."}
+
+  - id: mirelle_auralis_owl
+    kind: pair
+    cast: [mirelle, auralis]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "The owl is asking who we are."}
+      - {by: auralis, text: "What did you tell it?"}
+      - {by: mirelle, text: "Friends."}
+      - {by: auralis, text: "Then I will keep very quiet, so it believes you."}
+
+  - id: mirelle_auralis_wren
+    kind: pair
+    cast: [mirelle, auralis]
+    lines:
+      - {by: mirelle, text: "Hold out your hand and keep still."}
+      - {by: auralis, text: "Like this?"}
+      - {by: mirelle, text: "Like that. Now the wren will come."}
+      - {by: auralis, text: "It weighs nothing. Nobody told me they weigh nothing."}
+
+  - id: mirelle_auralis_two_fires
+    kind: pair
+    cast: [mirelle, auralis]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: auralis, text: "When you sit on my left, that side of me is warm. There are two fires here now."}
+      - {by: mirelle, text: "The animals feel it too. They keep to my other side."}
+
+  - id: mirelle_auralis_tower_road
+    kind: event
+    cast: [mirelle, auralis]
+    if: {region: [highlands]}
+    lines:
+      - {by: auralis, text: "The Tower is up that road. I have not seen it from the outside in years."}
+      - {by: mirelle, text: "My woods are down this one. Come and see them first. The Tower will keep."}
+
+  - id: mirelle_auralis_hare_turned
+    kind: oruun
+    cast: [mirelle, auralis]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: auralis, text: "He looked at us before he spoke. I felt it under my ribs."}
+      - {by: mirelle, text: "So did the hare by the stream. It sat up and turned toward the sea before he said a word."}
+
+  - id: mirelle_auralis_bun
+    kind: oruun
+    cast: [mirelle, auralis]
+    if: {oruun_line: [kill_pool_well_done]}
+    lines:
+      - {by: auralis, text: "He said well done. At the alms house, well done came with a bun."}
+      - {by: mirelle, text: "He has no buns. I have walnuts. Here, take three."}
+
+  # --- nyra + auralis ---
+  - id: nyra_auralis_two_lies
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: auralis, text: "The trader said ten silver and you gave him six. He took it. Was he lying about ten?"}
+      - {by: nyra, text: "Yes. And I was lying about six. Two lies, and the price came out right."}
+      - {by: auralis, text: "That is a great deal of lying for four silver."}
+
+  - id: nyra_auralis_not_free
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: nyra, text: "The alms house fed you for nothing?"}
+      - {by: auralis, text: "Porridge every morning. I swept the steps for it."}
+      - {by: nyra, text: "Then you paid. In steps. Nobody eats for nothing."}
+
+  - id: nyra_auralis_bent_pin
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: auralis, text: "You opened the chest without a key. Will you show me how a lock works?"}
+      - {by: nyra, text: "No. You would tell somebody the truth about it."}
+
+  - id: nyra_auralis_evenings
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: auralis, text: "What did your family do in the evenings?"}
+      - {by: nyra, text: "Rowed people across the harbor who did not want to be seen. Then we ate fish."}
+      - {by: auralis, text: "That sounds pleasant. At the alms house we prayed, ate and went to bed. Nobody was ever hiding."}
+
+  - id: nyra_auralis_bell_tower
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: nyra, text: "You sleep with your purse on the outside of your coat."}
+      - {by: auralis, text: "So I can find it in the morning."}
+      - {by: nyra, text: "So can anybody. Inside, against the skin. Most people pay me for that lesson."}
+
+  - id: nyra_auralis_pilgrims
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: auralis, text: "You told the innkeeper we were pilgrims."}
+      - {by: nyra, text: "Pilgrims get the cheap rooms."}
+      - {by: auralis, text: "I pray every morning, so I am a pilgrim. You lied for me and it came out true."}
+
+  - id: nyra_auralis_whole_silver
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: nyra, text: "You gave a beggar in Seabright a silver piece. A whole one."}
+      - {by: auralis, text: "He asked for one."}
+      - {by: nyra, text: "Next time he asks, send him to me. I will talk him down to a copper."}
+
+  - id: nyra_auralis_basket_note
+    kind: pair
+    cast: [nyra, auralis]
+    lines:
+      - {by: nyra, text: "A basket on the Tower steps and no note. In the lower town that means somebody could not pay."}
+      - {by: auralis, text: "The warden said it meant somebody knew where I would be fed."}
+
+  - id: nyra_auralis_owe_nothing
+    kind: event
+    cast: [nyra, auralis]
+    if: {fell: [nyra]}
+    lines:
+      - {by: auralis, text: "You fell, and I put the Light into you. You owe me nothing."}
+      - {by: nyra, text: "Everybody owes something. I will find out what later."}
+
+  - id: nyra_auralis_oruun_sooner
+    kind: oruun
+    cast: [nyra, auralis]
+    if: {oruun_topic: [fire]}
+    lines:
+      - {by: auralis, text: "I knew he was looking at our fire before he said so."}
+      - {by: nyra, text: "Next time say so sooner. I will put it out."}
+
+  # --- grikka + auralis ---
+  - id: grikka_auralis_feast_days
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: auralis, text: "What did you do as a child, Grikka?"}
+      - {by: grikka, text: "I fought my cousins and ate. Then I fought my cousins for what I ate."}
+      - {by: auralis, text: "Every day?"}
+      - {by: grikka, text: "Not on feast days. On feast days there was enough."}
+
+  - id: grikka_auralis_dusk_rope
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: grikka, text: "You sat straight up just now. Nobody woke you."}
+      - {by: auralis, text: "It is dusk."}
+      - {by: grikka, text: "I know, I can see it. You did not look."}
+
+  - id: grikka_auralis_uncle_word
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: auralis, text: "What is an uncle like? I never had one."}
+      - {by: grikka, text: "Your mother's brother. He gives you your first sword and laughs when you cut yourself."}
+      - {by: auralis, text: "That sounds like a good uncle."}
+      - {by: grikka, text: "He was. Before the idols."}
+
+  - id: grikka_auralis_porridge
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: grikka, text: "What did they feed you at the Tower alms house?"}
+      - {by: auralis, text: "Porridge. Every morning, with a prayer before it."}
+      - {by: grikka, text: "Every morning porridge. No wonder you came down the hill."}
+
+  - id: grikka_auralis_idol_prayer
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: auralis, text: "Did your people pray to the idols?"}
+      - {by: grikka, text: "All the night I left. The idols clicked, and they never prayed back."}
+      - {by: auralis, text: "The Light does not pray back either. It answers."}
+      - {by: grikka, text: "Then it is better than the idols already."}
+
+  - id: grikka_auralis_could_eat
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: grikka, text: "I could eat a horse."}
+      - {by: auralis, text: "We have no horse."}
+      - {by: grikka, text: "That is why I said could."}
+      - {by: auralis, text: "Then I could eat one too."}
+
+  - id: grikka_auralis_heal_twice
+    kind: pair
+    cast: [grikka, auralis]
+    lines:
+      - {by: auralis, text: "Did the Light ever reach the orc camps?"}
+      - {by: grikka, text: "We had fire and meat. Nothing from the Tower ever came up the river."}
+      - {by: auralis, text: "Then I will heal you twice, to make up for it."}
+      - {by: grikka, text: "Twice is fair."}
+
+  - id: grikka_auralis_face
+    kind: event
+    cast: [grikka, auralis]
+    if: {fell: [grikka]}
+    lines:
+      - {by: auralis, text: "You fell. When the Light went into you, your first word was 'supper'."}
+      - {by: grikka, text: "Good. Then nothing in me was broken."}
+
+  - id: grikka_auralis_falling
+    kind: event
+    cast: [grikka, auralis]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: auralis, text: "The dragon bowed its head before it died."}
+      - {by: grikka, text: "It fell. Big things fall head first."}
+      - {by: auralis, text: "Then I will remember it as falling."}
+
+  - id: grikka_auralis_oruun_back
+    kind: oruun
+    cast: [grikka, auralis]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: auralis, text: "I knew he was looking before his light came on."}
+      - {by: grikka, text: "Then I sit with my back to the sea. Let him look at that."}
+
+  # --- vaelith + auralis ---
+  - id: vaelith_auralis_two_things
+    kind: pair
+    cast: [vaelith, auralis]
+    lines:
+      - {by: vaelith, text: "You woke at dusk exactly. I had the glass turned."}
+      - {by: auralis, text: "I always do."}
+      - {by: vaelith, text: "The ruin doors keep hours like that. Nothing else I know does."}
+      - {by: auralis, text: "Now you know two things."}
+
+  - id: vaelith_auralis_named
+    kind: pair
+    cast: [vaelith, auralis]
+    lines:
+      - {by: auralis, text: "What does your name mean, Vaelith?"}
+      - {by: vaelith, text: "It is a word off a door. My mother liked the letters."}
+      - {by: auralis, text: "The magisters named me. They will not say why."}
+      - {by: vaelith, text: "Then we are even. Neither of us knows."}
+
+  - id: vaelith_auralis_honest_market
+    kind: pair
+    cast: [vaelith, auralis]
+    lines:
+      - {by: auralis, text: "What is a market like? I have never been to one."}
+      - {by: vaelith, text: "Loud. Everyone lies about the price, and everyone knows it."}
+      - {by: auralis, text: "If everyone knows it, it is not lying."}
+      - {by: vaelith, text: "That is the best thing anyone has said about Dunehold."}
+
+  - id: vaelith_auralis_library_porch
+    kind: pair
+    cast: [vaelith, auralis]
+    lines:
+      - {by: vaelith, text: "You lived at the Tower. Did you ever see the library?"}
+      - {by: auralis, text: "The porch. Alms children sit on the porch."}
+      - {by: vaelith, text: "I would have sat on that porch for a year."}
+      - {by: auralis, text: "I did. It is cold in winter."}
+
+  - id: vaelith_auralis_ask_rest
+    kind: pair
+    cast: [vaelith, auralis]
+    lines:
+      - {by: vaelith, text: "The Tower raised you. What rules does it teach its alms children?"}
+      - {by: auralis, text: "Sweep before you are asked. Eat what is put down."}
+      - {by: vaelith, text: "And the rest?"}
+      - {by: auralis, text: "Do not ask the magisters where you came from. I break that one."}
+
+  - id: vaelith_auralis_not_a_bell
+    kind: pair
+    cast: [vaelith, auralis]
+    if: {night: true}
+    lines:
+      - {by: auralis, text: "You read after dark. At the alms house the candles went out when the bell rang."}
+      - {by: vaelith, text: "There is no bell here."}
+      - {by: auralis, text: "Then who tells you when to stop?"}
+      - {by: vaelith, text: "The candle. Same as your alms house, only later."}
+
+  - id: vaelith_auralis_where_sit
+    kind: pair
+    cast: [vaelith, auralis]
+    if: {form: {vaelith: archmage}}
+    lines:
+      - {by: auralis, text: "You moved while my back was turned. I still know where you sit."}
+      - {by: vaelith, text: "Then tell me now."}
+      - {by: auralis, text: "Behind me, on the left, reading."}
+      - {by: vaelith, text: "Right twice. I was not reading."}
+
+  - id: vaelith_auralis_see_how
+    kind: event
+    cast: [vaelith, auralis]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: auralis, text: "The magisters can raise an Archmage now."}
+      - {by: vaelith, text: "If they do, I want to be in the room. I want to see how."}
+      - {by: auralis, text: "They may not let you."}
+      - {by: vaelith, text: "Then I want to see that too."}
+
+  - id: vaelith_auralis_gate_twice
+    kind: event
+    cast: [vaelith, auralis]
+    after: [tower]
+    lines:
+      - {by: vaelith, text: "The magister looked at you twice at the gate. Once as a stranger, once not."}
+      - {by: auralis, text: "They know me. They will not say from where."}
+      - {by: vaelith, text: "Then I will find out for you. The Tower keeps records of everything."}
+
+  - id: vaelith_auralis_oruun_name
+    kind: oruun
+    cast: [vaelith, auralis]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: auralis, text: "He means you."}
+      - {by: vaelith, text: "Or you. You hold it every time you heal."}
+      - {by: auralis, text: "I know what it is. It is the Light."}
+      - {by: vaelith, text: "That is its name. He means what it is."}

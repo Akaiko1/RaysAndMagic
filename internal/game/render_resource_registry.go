@@ -404,7 +404,7 @@ func (r *Renderer) refreshRenderResourceRegistry() {
 	}
 	for _, upload := range r.mapRenderUploadQueue {
 		if r.mapRenderTaskCurrent(upload.task) {
-			for id := range r.mapRenderRegistry.allocations[upload.image] {
+			for id := range r.mapRenderRegistry.allocations[upload.root] {
 				r.mapRenderRegistry.retain(id, renderResourceOwner{task: upload.task, role: "upload"})
 			}
 		}

@@ -150,6 +150,8 @@ type Renderer struct {
 	standeeTrilinearOpts ebiten.DrawTrianglesShaderOptions
 	standeeVolumeOpts    ebiten.DrawTrianglesShaderOptions
 	standeeSheetOpts     ebiten.DrawTrianglesShaderOptions
+	crossBatch           crossSheetBatch
+	castRay              func(int, *rendering.RaycastResult)
 	standeeSheets        map[standeeCoreKey]*standeeSheet
 	// Released allocations waiting for their bounded per-Update disposal.
 	mapRenderReleases []*ebiten.Image
@@ -298,8 +300,8 @@ type Renderer struct {
 	// sharing a source can be submitted in one draw. This preserves the exact
 	// per-column rectangle geometry while avoiding one DrawTriangles call per
 	// ray on long distant walls.
-	// Slot order (base, crossX, crossY) is the flush order - the crossover
-	// levels of a slice mid-fade always land on top of its base level.
+	// Slot order (base, crossX, crossY, crossXY) is the flush order - the
+	// crossover levels of a slice mid-fade always land on top of its base level.
 	wallMipBatches [2 * wallMipBatchSlots]wallMipBatch
 	// Per-sprite animation-frame SubImages (see selectAnimatedSpriteFrame),
 	// same per-frame SubImage churn for animated NPC sheets.
@@ -618,6 +620,25 @@ func (r *Renderer) resolveEnvironmentSpriteName(tileType world.TileType3D, tileX
 	return variants[index%len(variants)]
 }
 
+// Standee key namespaces (prefixedStandeeKeyName). One sprite drawn as two
+// kinds of token keeps a separate silhouette and mip chain for each.
+const (
+	tileStandeePrefix      = "tile"
+	crossStandeePrefix     = "tree"
+	wallPropStandeePrefix  = "wallprop"
+	landmarkStandeePrefix  = "landmark"
+	mobStandeePrefix       = "mob"
+	npcStandeePrefix       = "npc"
+	containerStandeePrefix = "container"
+	standeeKeySeparator    = ":"
+)
+
+// standeeKeyIn reports whether a prefixedStandeeKeyName result belongs to prefix.
+func standeeKeyIn(name, prefix string) bool {
+	rest, ok := strings.CutPrefix(name, prefix)
+	return ok && strings.HasPrefix(rest, standeeKeySeparator)
+}
+
 func (r *Renderer) prefixedStandeeKeyName(prefix, name string) string {
 	parts := standeeKeyNameParts{prefix: prefix, name: name}
 	if cached := r.standeeKeyNames[parts]; cached != "" {
@@ -626,7 +647,7 @@ func (r *Renderer) prefixedStandeeKeyName(prefix, name string) string {
 	if r.standeeKeyNames == nil {
 		r.standeeKeyNames = make(map[standeeKeyNameParts]string)
 	}
-	key := prefix + ":" + name
+	key := prefix + standeeKeySeparator + name
 	r.standeeKeyNames[parts] = key
 	return key
 }
@@ -1457,10 +1478,11 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 
 	// Perform raycasting in parallel with performance monitoring using precomputed directions
 	raycastTimer := r.game.threading.PerformanceMonitor.StartRaycast()
-	results := r.game.threading.ParallelRenderer.RenderRaycastInto(
-		numRays,
-		r.castRayWithPrecomputedDirectionInto,
-	)
+	// A method value built here would allocate on every frame.
+	if r.castRay == nil {
+		r.castRay = r.castRayWithPrecomputedDirectionInto
+	}
+	results := r.game.threading.ParallelRenderer.RenderRaycastInto(numRays, r.castRay)
 	raycastTimer.EndRaycast()
 
 	// Draw simple floor and ceiling before walls/trees so trees are visible above floor
@@ -1916,13 +1938,13 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit Raycas
 	}
 }
 
-// maxFloorShaderLights must match the Lights array length in floor.kage.
-// 16 starved torch-lined maps (distant pools popped in only at point-blank);
+// maxFloorShaderLights is the Lights capacity floor_material.kageinc declares
+// under the same name (TestShaderConstantsMatchGo). 16 starved torch-lined maps (distant pools popped in only at point-blank);
 // the shader's squared-distance early-out makes 32 affordable.
 const maxFloorShaderLights = 32
 
 // maxFloorHeatSources bounds the fire cells whose heat tints the floor; the
-// nearest are kept.
+// nearest are kept. floor_material.kageinc declares it too.
 const maxFloorHeatSources = 8
 
 // Fire zones glow warm on the floor around them instead of drawing flames on
@@ -1996,7 +2018,8 @@ func (r *Renderer) setFloorProjection() float64 {
 }
 
 // drawSimpleFloorCeiling renders the perspective floor entirely on the GPU
-// via a Kage shader (see floor.kage). Per-fragment work: reverse-project
+// with the backend's floor program (floorProgramName), whose material is
+// floor_material.kageinc. Per-fragment work: reverse-project
 // screen -> world -> tile, look up base color, optionally blend a hash-selected
 // floor texture, then apply distance shading plus up to maxFloorShaderLights
 // point lights.
@@ -2090,7 +2113,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	op.Images[1] = texAtlas
 	op.Images[2] = r.floorTextureIndexMap
 	op.Images[3] = r.floorShoreMap
-	worldDrawFloorShader(screen, vertices[:], indices[:], shaderProgram("floor.kage"), op)
+	worldDrawFloorShader(screen, vertices[:], indices[:], shaderProgram(portableFloor), op)
 	view := floorViewport{float64(screenWidth), float64(screenHeight), horizon, rowFactor, worldProjectionOf(screen)}
 	r.drawGroundFields(screen, view, vertices[:], indices[:])
 	r.drawTelegraphFloor(screen, view, vertices[:], indices[:])
@@ -3761,8 +3784,17 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	}
 	r.selectWorldHover()
 
-	// Render all sprites in sorted order
+	// Only adjacent cross arms may share a sheet submission. Other tokens
+	// must draw before their hover mask switches the Panini raster target.
+	// A loading preflight can unwind this pass before its last flush.
+	defer r.crossBatch.reset()
 	for i, s := range sprites {
+		if s.spriteType == SpriteTypeTree && s.treeArmOnly {
+			r.crossBatch.target = screen
+		} else if r.crossBatch.target != nil {
+			r.flushCrossSheet()
+			r.crossBatch.target = nil
+		}
 		// An empty arm draws nothing: the face run goes on.
 		if !s.emptyTreeArm() {
 			r.drawWorldFacesBefore(screen, r.spritePaintKeys[i])
@@ -3790,6 +3822,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			if r.crossedTileDrawsAsStandee(renderType) {
 				r.drawCrossedTreeStandees(screen, s)
 			} else {
+				r.flushCrossSheet()
 				r.drawTreeSprite(screen, s.screenX, s.depthPerp, s.tileType, s.spriteName)
 			}
 		case SpriteTypeMonster:
@@ -3819,6 +3852,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			}
 		}
 	}
+	r.flushCrossSheet()
 	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)})
 	r.flushAuraCurtains(screen)
 }
@@ -3976,7 +4010,7 @@ func (r *Renderer) drawUnifiedGroundContainerSprite(screen *ebiten.Image, s Unif
 		ox, oy := r.game.groundContainerRenderOffset(c)
 		phase := auraHash(int(c.X), int(c.Y), 0, 0) * 2 * math.Pi
 		yaw := standeeStaticYaw + phase + containerSpinDegSec*math.Pi/180*r.game.worldSeconds()
-		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("container", spriteName), s.sprite, false)
+		key := makeStandeeCoreKey(r.prefixedStandeeKeyName(containerStandeePrefix, spriteName), s.sprite, false)
 		draw := func(dst *ebiten.Image, br float32) bool {
 			return r.drawStandeeSprite(dst, s.sprite, key, c.X+ox, c.Y+oy, yaw,
 				s.depthPerp, s.sizeF, s.bottomF, br, br, br, true, false, 0, 0, goldMaterial{})
@@ -4065,7 +4099,7 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		// through to a centred standee when no wall is adjacent.
 		if world.GlobalTileManager != nil && world.GlobalTileManager.IsWallMounted(s.tileType) {
 			if wx, wy, wyaw, ok := r.game.wallStickPose(worldX, worldY); ok {
-				wkey := makeStandeeCoreKey(r.prefixedStandeeKeyName("wallprop", name), frame, false)
+				wkey := makeStandeeCoreKey(r.prefixedStandeeKeyName(wallPropStandeePrefix, name), frame, false)
 				// Centre on the wall, not floor-anchored: bottom = horizon + half
 				// height puts the sprite centre on the horizon (the wall's mid-line).
 				centeredBottom := r.game.viewHorizon() + s.sizeF/2
@@ -4091,7 +4125,7 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 				phase := auraHash(s.tileX, s.tileY, 0, 0) * 2 * math.Pi
 				yaw += phase + spin*math.Pi/180*r.game.worldSeconds()
 			}
-			if r.drawLandmarkStandee(screen, frame, r.prefixedStandeeKeyName("landmark", name), worldX, worldY, yaw, s.depthPerp, s.sizeF, s.bottomF, b) {
+			if r.drawLandmarkStandee(screen, frame, r.prefixedStandeeKeyName(landmarkStandeePrefix, name), worldX, worldY, yaw, s.depthPerp, s.sizeF, s.bottomF, b) {
 				return
 			}
 		}
@@ -4116,7 +4150,7 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		// not the base name: variants share dimensions, and a base-name key let
 		// whichever variant rendered first stamp its wood slab onto all of them
 		// (short grass tuft wearing the tall variant's silhouette).
-		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("tile", name), frame, false)
+		key := makeStandeeCoreKey(r.prefixedStandeeKeyName(tileStandeePrefix, name), frame, false)
 		if r.drawStandeeSprite(screen, frame, key, worldX, worldY, yaw,
 			s.depthPerp, s.sizeF, s.bottomF, b, b, b, true, false, 0, float32(1-opacity), goldMaterial{}) {
 			return
@@ -4280,7 +4314,7 @@ type mobFrame struct {
 // the live token's thickness.
 func (r *Renderer) drawMob(screen *ebiten.Image, s UnifiedSpriteRenderData, f mobFrame) {
 	if f.standee {
-		key := makeStandeeCoreKey(r.prefixedStandeeKeyName("mob", f.key), f.sprite, true)
+		key := makeStandeeCoreKey(r.prefixedStandeeKeyName(mobStandeePrefix, f.key), f.sprite, true)
 		r.drawStandeeSprite(screen, f.sprite, key, f.x, f.y, f.yaw, s.depthPerp, s.sizeF, s.bottomF,
 			f.rr, f.gg, f.bb, false, f.mirror, 0, f.fade, r.mobGold(s, f))
 		return
@@ -4485,7 +4519,7 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 		sprite:  sprite,
 		cat:     npcRenderCatOf(s.npc), // shared with the map editor
 		name:    npcName,
-		keyName: r.prefixedStandeeKeyName("npc", npcName),
+		keyName: r.prefixedStandeeKeyName(npcStandeePrefix, npcName),
 		visible: r.tokenShowsPastWalls(s),
 	}
 	if t.cat == catNPC && t.visible {
@@ -4699,7 +4733,7 @@ func (r *Renderer) drawNPCToken(dst *ebiten.Image, t *npcToken, br float32, mask
 		// TALL crossed standee spinning with the same showcase yaw - a 3D monument
 		// instead of a flat token.
 		if cat == catLandmark {
-			if r.drawLandmarkStandee(dst, sprite, r.prefixedStandeeKeyName("landmark", t.name), s.npc.X, s.npc.Y, t.yaw, s.depthPerp, s.sizeF, s.bottomF, br) {
+			if r.drawLandmarkStandee(dst, sprite, r.prefixedStandeeKeyName(landmarkStandeePrefix, t.name), s.npc.X, s.npc.Y, t.yaw, s.depthPerp, s.sizeF, s.bottomF, br) {
 				return nil, cols, true
 			}
 		}

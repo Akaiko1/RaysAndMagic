@@ -1,0 +1,177 @@
+scenes:
+  - id: auralis_dawn_dusk
+    kind: solo
+    cast: [auralis]
+    lines:
+      - {by: auralis, text: "I wake at dawn and at dusk. Not near them. At them."}
+
+  - id: auralis_basket
+    kind: solo
+    cast: [auralis]
+    lines:
+      - {by: auralis, text: "I was found on the Tower steps in a basket. The basket is still at the alms house. They keep onions in it."}
+
+  - id: auralis_turns_over
+    kind: solo
+    cast: [auralis]
+    lines:
+      - {by: auralis, text: "At dusk something in me turns over. After that we all do a little better until dawn. I do nothing. It happens."}
+
+  - id: auralis_fish
+    kind: solo
+    cast: [auralis]
+    lines:
+      - {by: auralis, text: "In Seabright a woman asked me what my family did. I said they found me. She gave me a fish."}
+
+  - id: auralis_butter
+    kind: solo
+    cast: [auralis]
+    lines:
+      - {by: auralis, text: "Bread with butter. At the alms house butter was for the magisters' table. I did not know you could just buy it."}
+
+  - id: auralis_boots
+    kind: solo
+    cast: [auralis]
+    lines:
+      - {by: auralis, text: "These are the first boots I have owned that nobody wore before me. The alms house gave out the old ones by size."}
+
+  - id: auralis_family_house
+    kind: solo
+    cast: [auralis]
+    if: {night: true}
+    lines:
+      - {by: auralis, text: "I have never slept in a house with a family in it. I would like to see how it is done, one night."}
+
+  - id: auralis_white_line
+    kind: solo
+    cast: [auralis]
+    if: {scene: [camp_highlands]}
+    lines:
+      - {by: auralis, text: "From up here the Tower is a white line on the hill. I swept its front steps every morning until I was twelve."}
+
+  - id: auralis_good_side
+    kind: solo
+    cast: [auralis]
+    if: {hurt: true}
+    lines:
+      - {by: auralis, text: "I closed every cut I could reach. Sleep on your good side. If you have none left, wake me."}
+
+  - id: auralis_magisters_know
+    kind: event
+    cast: [auralis]
+    after: [tower]
+    lines:
+      - {by: auralis, text: "Every magister at the Tower knows my name. I asked each of them who left me on the steps."}
+      - {by: auralis, text: "Each one gave me a blessing instead. I have a great many blessings."}
+
+  - id: auralis_watching_now
+    kind: event
+    cast: [auralis]
+    after: [auralis_magisters_know, captain_first]
+    lines:
+      - {by: auralis, text: "I know when the Lamp-Captain is watching. I feel it a moment before his light blinks. He is watching now."}
+
+  - id: auralis_wrong_hour
+    kind: event
+    cast: [auralis]
+    if: {fell: [auralis]}
+    lines:
+      - {by: auralis, text: "I woke on the ground, and it was not dawn or dusk. That is the only way I ever wake at a wrong hour."}
+
+  - id: auralis_sooner
+    kind: event
+    cast: [auralis]
+    if: {level_up: [auralis]}
+    lines:
+      - {by: auralis, text: "Same words as yesterday, same prayer, and the Light answered sooner. Nobody told me it does that."}
+
+  - id: auralis_stop_praying
+    kind: event
+    cast: [auralis]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: auralis, text: "At the alms house we prayed for the Lich King every night, because the warden said someone should. I can stop now."}
+
+  - id: auralis_oruun_that_way
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_topic: [sea]}
+    lines:
+      - {by: auralis, text: "He is out at sea, that way. When he looks at us I can tell where he is."}
+
+  - id: auralis_oruun_mage_hands
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: auralis, text: "He says the mage does not know what the Light is. I know what it is. It is the Light."}
+
+  - id: auralis_oruun_ash
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: auralis, text: "Ask it what burned, he says. Nothing burned at the Tower. I swept there every day as a girl. I would have noticed."}
+
+  - id: auralis_oruun_told_it
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: auralis, text: "He told it not to come. He did not say what it is. I would like to know who he talks to at night."}
+
+  - id: auralis_oruun_chair
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: auralis, text: "There is a real chair. The warden dusted it every week. I asked once if I could sit in it. I was six."}
+
+  - id: auralis_oruun_take
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: auralis, text: "At the alms house we took what we were given and said thank you. This time I will see what it is first."}
+
+  - id: auralis_oruun_floor
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: auralis, text: "The warden praised me like that too. Then she gave me another floor to sweep."}
+
+  - id: auralis_oruun_no_room
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_dragons_built, kill_elder_dragon]}
+    lines:
+      - {by: auralis, text: "He says the Tower built the dragons. I have been in every room I was allowed in. None of them would hold a dragon."}
+
+  - id: auralis_oruun_washed
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: auralis, text: "The rot gets into everything the Tower touched, he says. The Tower raised me. I am quite well, thank you."}
+
+  - id: auralis_oruun_across
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_in_you]}
+    lines:
+      - {by: auralis, text: "He sees it from the sea. I feel it from across the fire. We agree about something, and I do not like it."}
+
+  - id: auralis_oruun_dawn_anyway
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_topic: [sleep]}
+    lines:
+      - {by: auralis, text: "He can talk about our sleep all he likes. Mine ends at dawn whatever he says. He has no say in it."}
+
+  - id: auralis_oruun_alive
+    kind: oruun
+    cast: [auralis]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: auralis, text: "We are no use to him dead. Then he wants us alive. I will take that and not thank him for it."}

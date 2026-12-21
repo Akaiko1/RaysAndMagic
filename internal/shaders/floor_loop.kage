@@ -1,0 +1,26 @@
+//kage:unit pixels
+
+package main
+
+//include floor_material.kageinc
+
+// Keep a single call site for the large ground and tap bodies. Duplicating
+// either in GLSL or Metal can make the full-screen floor much more expensive.
+func floorGroundAt(q,owner vec2,own vec4,lod vec3,taps vec4,mask vec2,waterDistance float,noise vec2,dry bool) vec4 {
+	return floorGround(q,owner,own,lod,taps,mask,waterDistance,noise,dry)
+}
+
+func floorFiltered(q0,q1,q2 vec2,lod vec3,taps vec4,mask,noise vec2) vec3 {
+	var rgb vec3
+	for i:=0; i<floorTaps; i++ {
+		point := q1
+		if taps==vec4(0) {
+			if i==0 { point=q0 } else if i==2 { point=q2 }
+		}
+		// The outer coordinates only affect the combined centre tap.
+		rgb += floorTap(point,q0,q2,lod,taps,mask,noise)
+		if taps!=vec4(0) { break }
+	}
+	if taps==vec4(0) { rgb /= floorTaps }
+	return rgb
+}

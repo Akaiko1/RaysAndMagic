@@ -98,9 +98,13 @@ func tileShowsImpassableAura(data *config.TileData) bool {
 	return data != nil && data.ImpassableAura
 }
 
+// auraHashSteps is the resolution of auraHash: its values are whole
+// multiples of 1/auraHashSteps, which vertex packing and shaders rely on.
+const auraHashSteps = 65536
+
 // auraHash returns a deterministic pseudo-random value in [0,1) for a particle,
 // so phases vary between bubbles/edges/tiles without per-frame randomness.
 func auraHash(a, b, c, d int) float64 {
 	h := uint32(a)*73856093 ^ uint32(b)*19349663 ^ uint32(c)*83492791 ^ uint32(d)*2654435761
-	return float64(h&0xffff) / 65536.0
+	return float64(h%auraHashSteps) / auraHashSteps
 }

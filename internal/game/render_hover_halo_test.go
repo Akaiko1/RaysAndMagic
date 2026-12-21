@@ -1,12 +1,14 @@
 package game
 
 import (
+	"bytes"
 	"image"
 	"math"
 	"os"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"ugataima/internal/monster"
 )
 
 // The rim's wall cut reads one depth per column: the token's nearest drawn
@@ -162,6 +164,91 @@ func TestHoverRimDepthIsTheNearestDrawnSurface(t *testing.T) {
 	})
 }
 
+// Hover may add a rim but must not move the opaque body. In Wide view a
+// deferred sheet draw used to lose its projection when the mask took over.
+func TestHoverKeepsProjectedSpriteInPlace(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires the live Ebitengine test loop")
+	}
+	cfg := setupPreviewSandboxTest(t)
+	t.Chdir("../..")
+	p, err := NewFxPreview(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := p.g
+	defer g.Shutdown()
+	g.editorPreview = nil // enable gameplay pointer picking on the empty stage
+	g.appScreen = AppScreenInGame
+	g.combatPreferences.WideView = true
+	fp := installFakePointer(t)
+	size := image.Pt(960, 540)
+	g.handleResize(size, size)
+	ts := float64(cfg.GetTileSize())
+	r := g.gameLoop.renderer
+	g.gameLoop.worldProjection = g.widePaniniProjection()
+	runOnDrawFrame(func(_ *ebiten.Image) {
+		dst := ebiten.NewImage(size.X, size.Y)
+		defer dst.Deallocate()
+		previous := activeWorldRaster
+		defer func() { activeWorldRaster = previous }()
+		activeWorldRaster = &g.gameLoop.paniniRaster
+		activeWorldRaster.configure(dst, g.gameLoop.worldProjection)
+		for i := range g.depthBuffer {
+			g.depthBuffer[i] = g.camera.ViewDist
+		}
+		draw := func() []byte {
+			dst.Clear()
+			r.drawAllSpritesSorted(dst)
+			pixels := make([]byte, size.X*size.Y*4)
+			dst.ReadPixels(pixels)
+			return pixels
+		}
+		check := func(kind string) {
+			fp.moveTo(-1, -1)
+			r.standeeSheetOpts.Images[0] = nil
+			plain := draw()
+			if r.standeeSheetOpts.Images[0] == nil {
+				t.Errorf("%s fixture did not use a reduced texture sheet", kind)
+			}
+			for i := 3; i < len(plain); i += 4 {
+				if plain[i] == 255 {
+					x, y := i/4%size.X, i/4/size.X
+					if g.monsterAtScreen(x, y) != nil || g.findGroundContainerIndexAtScreen(x, y, cfg.InteractionDistance()) >= 0 {
+						fp.moveTo(x, y)
+						break
+					}
+				}
+			}
+			lit := draw()
+			rim, lost := 0, 0
+			for i := 3; i < len(plain); i += 4 {
+				if plain[i] == 255 && lit[i] < 254 {
+					lost++
+				}
+				if plain[i] == 0 && lit[i] > 0 {
+					rim++
+				}
+			}
+			if rim == 0 || lost != 0 {
+				t.Errorf("%s hover: added %d rim pixels, lost %d opaque body pixels", kind, rim, lost)
+			}
+		}
+		empty := draw()
+		m := monster.NewMonster3DFromConfig(p.homeX+3*ts, p.homeY+ts, "orc", cfg)
+		m.Direction = math.Pi
+		g.world.Monsters = []*monster.Monster3D{m}
+		check("monster")
+		g.world.Monsters = nil
+		g.addGroundContainer(GroundContainer{X: p.homeX + 1.75*ts, Y: p.homeY - .5*ts, Gold: 1})
+		check("bag")
+		g.pickupGroundContainerAt(0)
+		if !bytes.Equal(empty, draw()) {
+			t.Error("sprite pass did not return to the empty scene after pickup")
+		}
+	})
+}
+
 // Under Panini the hovered prop's faces are projected once a frame and drawn
 // from that buffer in runs (appendWorldFace); the runs must paint what the
 // faces' own path paints. The hovered pile's faces interleave with a second
@@ -194,8 +281,7 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 	// collect lays out a frame's prop faces, the first hovered face moved
 	// off screen.
 	collect := func() (first, last int) {
-		m.faces, m.props = m.faces[:0], m.props[:0]
-		r.collectPropModels()
+		collectPropFrame(r)
 		m.sortFaces()
 		m.hoverProp(hovered)
 		first, last = m.hover.first, m.hover.last

@@ -91,7 +91,8 @@ func (pm *PerformanceMonitor) RecordPresentedFrame() {
 func (pm *PerformanceMonitor) FrameTimePercentilesMs() (p50, p95, p99 float64, ok bool) {
 	pm.mutex.RLock()
 	n := pm.frameTimesLen
-	window := make([]uint64, n)
+	var snapshot [frameTimeWindow]uint64
+	window := snapshot[:n]
 	copy(window, pm.frameTimes[:n])
 	pm.mutex.RUnlock()
 	if n == 0 {
@@ -135,6 +136,12 @@ func (pm *PerformanceMonitor) UpdateGameMetrics(monsters uint64, projectiles int
 	pm.collisionsDetected.Store(collisions)
 }
 
+// RenderTimesMs reads only the two counters shown by the FPS overlay.
+// Reading heap statistics here would stop the runtime on every drawn frame.
+func (pm *PerformanceMonitor) RenderTimesMs() (raycast, sprites float64) {
+	return float64(pm.raycastTime.Load()) / 1e6, float64(pm.spriteRenderTime.Load()) / 1e6
+}
+
 // GetDetailedStats returns detailed performance statistics
 func (pm *PerformanceMonitor) GetDetailedStats() map[string]interface{} {
 	pm.mutex.RLock()
@@ -144,13 +151,14 @@ func (pm *PerformanceMonitor) GetDetailedStats() map[string]interface{} {
 	runtime.ReadMemStats(&memStats)
 
 	uptime := time.Since(pm.startTime)
+	raycast, sprites := pm.RenderTimesMs()
 
 	return map[string]interface{}{
 		"uptime_seconds":             uptime.Seconds(),
 		"frame_count":                pm.frameCount.Load(),
 		"last_frame_time_ms":         float64(pm.frameTime.Load()) / 1000000,
-		"last_raycast_time_ms":       float64(pm.raycastTime.Load()) / 1000000,
-		"last_sprite_render_time_ms": float64(pm.spriteRenderTime.Load()) / 1000000,
+		"last_raycast_time_ms":       raycast,
+		"last_sprite_render_time_ms": sprites,
 		"last_entity_update_time_ms": float64(pm.entityUpdateTime.Load()) / 1000000,
 		"current_fps":                1000000000.0 / float64(pm.frameTime.Load()),
 		"memory_alloc_mb":            memStats.Alloc / 1024 / 1024,

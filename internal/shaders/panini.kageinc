@@ -4,11 +4,15 @@
 var WorldPanini vec4
 var WorldCenter float
 
+func paniniInverseScale(x float) float {
+ if WorldPanini.x <= 0 { return 1. }
+ v := (x-WorldCenter)/(WorldPanini.z*WorldPanini.y)
+ d2 := WorldPanini.x*WorldPanini.x
+ return (1+WorldPanini.x*sqrt(1+(1-d2)*v*v))/(WorldPanini.y*(1-d2*v*v))
+}
+
 func paniniSourcePoint(point vec2) vec2 {
  if WorldPanini.x <= 0 { return point }
  anchor := vec2(WorldCenter,WorldPanini.w)
- v := (point.x-anchor.x)/(WorldPanini.z*WorldPanini.y)
- d2 := WorldPanini.x*WorldPanini.x
- s := (1+WorldPanini.x*sqrt(1+(1-d2)*v*v))/(WorldPanini.y*(1-d2*v*v))
- return anchor+(point-anchor)*s
+ return anchor+(point-anchor)*paniniInverseScale(point.x)
 }

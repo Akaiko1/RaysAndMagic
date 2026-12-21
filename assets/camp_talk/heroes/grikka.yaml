@@ -1,0 +1,183 @@
+scenes:
+  - id: grikka_left
+    kind: solo
+    cast: [grikka]
+    lines:
+      - {by: grikka, text: "Somebody from the river promised my uncle a crown. The idols clicked in his tent all that night."}
+      - {by: grikka, text: "I left before morning."}
+
+  - id: grikka_idols_turn
+    kind: solo
+    cast: [grikka]
+    lines:
+      - {by: grikka, text: "You hear one click in the dark. When the torch comes back, the idol faces the other way. Nobody touched it."}
+
+  - id: grikka_uncle_awake
+    kind: solo
+    cast: [grikka]
+    lines:
+      - {by: grikka, text: "My uncle stopped sleeping when the idols came. The night I left, he sat in his tent with his eyes open and never lay down."}
+
+  - id: grikka_no_lies
+    kind: solo
+    cast: [grikka]
+    lines:
+      - {by: grikka, text: "I do not lie. My uncle said that was why I would never be warlord."}
+
+  - id: grikka_fresh_meat
+    kind: solo
+    cast: [grikka]
+    lines:
+      - {by: grikka, text: "In the camps we ate a kill the same night. Only somebody leaving salts meat."}
+      - {by: grikka, text: "I salted mine by my uncle's tent the night I left. He watched me and said nothing."}
+
+  - id: grikka_late_watch
+    kind: solo
+    cast: [grikka]
+    if: {night: true}
+    lines:
+      - {by: grikka, text: "I take the late watch. In the camps the big cats came at this hour. Here it is bugs."}
+
+  - id: grikka_cuts
+    kind: solo
+    cast: [grikka]
+    if: {hurt: true}
+    lines:
+      - {by: grikka, text: "I am cut in three places and hungry in one. See to the hungry one first."}
+
+  - id: grikka_idol_ground
+    kind: event
+    cast: [grikka]
+    if: {region: [deep_jungle]}
+    after: [grikka_left]
+    lines:
+      - {by: grikka, text: "This is my uncle's ground. His idols stand in the stone city on the island, between the two river arms."}
+      - {by: grikka, text: "I can walk you there. I know every path, because I made half of them."}
+
+  - id: grikka_uncle_dead
+    kind: event
+    cast: [grikka]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: grikka, text: "That was my uncle. He gave me my first sword."}
+      - {by: grikka, text: "I keep watch tonight. Nobody argue."}
+
+  - id: grikka_name_stone
+    kind: solo
+    cast: [grikka]
+    after: [grikka_idol_ground, grikka_uncle_dead]
+    lines:
+      - {by: grikka, text: "When we pass the river camps again, I cut his name on a rock. Orcs do that for the dead."}
+      - {by: grikka, text: "The rock does not care what he did. That is why we use rocks."}
+
+  - id: grikka_fell
+    kind: event
+    cast: [grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: grikka, text: "I went down. In the camps my cousins would laugh for a week. Nobody laugh."}
+
+  - id: grikka_level
+    kind: event
+    cast: [grikka]
+    if: {level_up: [grikka]}
+    lines:
+      - {by: grikka, text: "The sword feels lighter today. It is the same sword, so it is me."}
+
+  - id: grikka_big_ape
+    kind: event
+    cast: [grikka]
+    if: {killed: [gorilla_titan]}
+    lines:
+      - {by: grikka, text: "The Old Man. My clan left fruit at its tree and never hunted it. Now I have."}
+
+  - id: grikka_oruun_crown
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: grikka, text: "So that is the voice that promised my uncle a crown. I will know it again."}
+
+  - id: grikka_oruun_fire
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: grikka, text: "He stares at our fire from the dark. Let him come and sit by it, and I will see his face."}
+
+  - id: grikka_oruun_told_it
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: grikka, text: "He tells the night what to do. The last promise from the river cost my clan everything, so I sleep with my sword."}
+
+  - id: grikka_oruun_wounds
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_count_wounds]}
+    lines:
+      - {by: grikka, text: "He counts our wounds. I have two new ones. He can count his own."}
+
+  - id: grikka_oruun_mage
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: grikka, text: "He means a mage, not me. I hold a sword in two hands, and I know what it is."}
+
+  - id: grikka_oruun_ash
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: grikka, text: "In our camp the ash-walker was the child who cleaned the fire pits. I was that child."}
+
+  - id: grikka_oruun_no_use
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_hurt_use]}
+    lines:
+      - {by: grikka, text: "No use to him dead. Then I will live a long time and be no use to him at all."}
+
+  - id: grikka_oruun_wait
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_hurt_wait]}
+    lines:
+      - {by: grikka, text: "He can wait. I am eating."}
+
+  - id: grikka_oruun_bug
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [kill_thief_bug]}
+    lines:
+      - {by: grikka, text: "The gold bug was his too. Everything that comes up the river from the sea is his."}
+
+  - id: grikka_oruun_dragon
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [kill_elder_dragon]}
+    lines:
+      - {by: grikka, text: "He did not lift a hand. He never does. In my clan we called that a coward."}
+
+  - id: grikka_oruun_praise
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: grikka, text: "Praise from the sea. I would rather have supper."}
+
+  - id: grikka_oruun_coming
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_coming_up]}
+    lines:
+      - {by: grikka, text: "Good. Let him come up. I hit harder than I listen."}
+
+  - id: grikka_oruun_long_road
+    kind: oruun
+    cast: [grikka]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: grikka, text: "Nobody told me why. I came for supper and a fight, and I have had both."}

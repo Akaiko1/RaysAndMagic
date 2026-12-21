@@ -2,6 +2,7 @@ package rendering
 
 import (
 	"sync"
+
 	"ugataima/internal/mathutil"
 	"ugataima/internal/threading/core"
 )
@@ -10,12 +11,20 @@ import (
 type ParallelRenderer struct {
 	workerPool *core.WorkerPool
 	// results is reused across frames (callers consume it before the next
-	// RenderRaycast call) - allocating numRays results per frame was steady
-	// GC churn for nothing. mu serializes RenderRaycast calls so the shared
-	// buffer is safe even with concurrent callers.
+	// RenderRaycastInto call). The jobs depend only on the ray count and
+	// worker count. The callback belongs to the current frame.
 	mu      sync.Mutex
 	results []RaycastResult
+	jobs    []func()
+	cast    func(int, *RaycastResult)
+	// laneJobs[i] runs lane i of the current RunLanes call.
+	laneJobs []func()
+	lanes    LaneWork
 }
+
+// LaneWork is per-frame work split into independent lanes. A pointer
+// receiver passes through RunLanes without allocating.
+type LaneWork interface{ RunLane(lane int) }
 
 // RaycastResult holds the result of a raycast operation
 type RaycastResult struct {
@@ -39,39 +48,28 @@ func (pr *ParallelRenderer) RenderRaycastInto(numRays int, raycastFunc func(int,
 	pr.mu.Lock()
 	defer pr.mu.Unlock()
 
-	// Reuse the results buffer (grown once to the largest numRays seen).
-	if cap(pr.results) < numRays {
-		pr.results = make([]RaycastResult, numRays)
+	if len(pr.results) != numRays {
+		pr.resize(numRays)
 	}
-	results := pr.results[:numRays]
-
-	// Very small workloads: process inline to avoid synchronization overhead
-	if numRays <= 8 {
-		for rayIndex := 0; rayIndex < numRays; rayIndex++ {
-			raycastFunc(rayIndex, &results[rayIndex])
+	if len(pr.jobs) == 0 {
+		for i := range pr.results {
+			raycastFunc(i, &pr.results[i])
 		}
-		return results
+		return pr.results
 	}
 
-	// Use worker pool for all parallel workloads to avoid goroutine churn
-	// This prevents goroutine creation/destruction overhead every frame
-	numWorkers := pr.workerPool.GetNumWorkers()
-	batchSize := numRays / numWorkers
-	if batchSize < 4 {
-		batchSize = 4 // Minimum batch size for efficiency
-	}
-	if batchSize > 32 {
-		batchSize = 32 // Cap batch size
-	}
+	// Submit publishes cast to the workers. Wait joins all jobs before the
+	// callback is released, including when a worker panic is propagated.
+	pr.cast = raycastFunc
+	defer func() { pr.cast = nil }()
+	pr.runJobs(pr.jobs)
+	return pr.results
+}
 
-	for i := 0; i < numRays; i += batchSize {
-		start := i
-		end := mathutil.IntMin(i+batchSize, numRays)
-		job := func() {
-			for rayIndex := start; rayIndex < end; rayIndex++ {
-				raycastFunc(rayIndex, &results[rayIndex])
-			}
-		}
+// runJobs runs jobs on the pool and returns when all are done. Call it with
+// mu held.
+func (pr *ParallelRenderer) runJobs(jobs []func()) {
+	for _, job := range jobs {
 		// Refused (pool stopped, post-shutdown render): run inline, so no
 		// batch is ever dropped.
 		if !pr.workerPool.Submit(job) {
@@ -79,10 +77,44 @@ func (pr *ParallelRenderer) RenderRaycastInto(numRays int, raycastFunc func(int,
 		}
 	}
 	// The pool is this renderer's own and mu admits one caller: Wait covers
-	// exactly this frame's batches and raises a failed batch's panic here.
+	// exactly these jobs and raises a failed job's panic here.
 	pr.workerPool.Wait()
+}
 
-	return results
+func (pr *ParallelRenderer) resize(n int) {
+	if cap(pr.results) < n {
+		pr.results = make([]RaycastResult, n)
+	}
+	pr.results = pr.results[:n]
+	pr.jobs = pr.jobs[:0]
+	if n <= 8 {
+		return
+	}
+	// Two chunks per worker let short wall rays finish ahead of long
+	// sightlines without scheduling a job per 32 columns at high resolutions.
+	size := max(4, mathutil.CeilDiv(n, 2*pr.workerPool.GetNumWorkers()))
+	for start := 0; start < n; start += size {
+		end := min(start+size, n)
+		pr.jobs = append(pr.jobs, func() {
+			cast := pr.cast
+			for i := start; i < end; i++ {
+				cast(i, &pr.results[i])
+			}
+		})
+	}
+}
+
+// RunLanes runs work.RunLane(i) for every lane on the pool and returns when
+// all are done. Like the ray jobs, the lane jobs persist across frames.
+func (pr *ParallelRenderer) RunLanes(lanes int, work LaneWork) {
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	for i := len(pr.laneJobs); i < lanes; i++ {
+		pr.laneJobs = append(pr.laneJobs, func() { pr.lanes.RunLane(i) })
+	}
+	pr.lanes = work
+	defer func() { pr.lanes = nil }()
+	pr.runJobs(pr.laneJobs[:lanes])
 }
 
 // Stop shuts down the parallel renderer

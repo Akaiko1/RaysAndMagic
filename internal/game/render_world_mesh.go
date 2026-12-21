@@ -3,6 +3,7 @@ package game
 import (
 	"cmp"
 	"fmt"
+	"image"
 	"math"
 	"slices"
 
@@ -56,14 +57,6 @@ type worldMeshFace struct {
 	natural float64
 }
 
-// naturalDepth is the face's depth before placeAmongArms moved it.
-func (f *worldMeshFace) naturalDepth() float64 {
-	if f.natural != 0 {
-		return f.natural
-	}
-	return f.depth
-}
-
 // paintsBefore reports whether the face paints ahead of the sprite with this
 // key. A face level with the sprite paints first unless it is pinned after an
 // arm the sprite does not follow.
@@ -72,26 +65,6 @@ func (f *worldMeshFace) paintsBefore(s spritePaintKey) bool {
 		return c < 0
 	}
 	return !f.pinned || compareSpritePaintKeys(f.after, s) < 0
-}
-
-// compareFacePaint is the face painter order, far to near, in step with
-// paintsBefore.
-func compareFacePaint(a, b *worldMeshFace) int {
-	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
-		return c
-	}
-	if a.pinned != b.pinned {
-		if a.pinned {
-			return 1
-		}
-		return -1
-	}
-	if a.pinned {
-		if c := compareSpritePaintKeys(a.after, b.after); c != 0 {
-			return c
-		}
-	}
-	return comparePaintDepth(a.naturalDepth(), b.naturalDepth())
 }
 
 // treeArmBound is a split tree arm as the world faces see it: its painter
@@ -174,25 +147,31 @@ func placeAmongArms(f *worldMeshFace, x, z float64, arms []treeArmBound) {
 }
 
 type worldMeshRenderer struct {
-	opts        ebiten.DrawTrianglesShaderOptions
-	clock       [1]float32
-	viewport    [3]float32
-	forward     [3]float32
-	walls       *ebiten.Image
-	nearestWall uint16
-	pixels      []byte
-	faces       []worldMeshFace
-	order       []int
+	opts         ebiten.DrawTrianglesShaderOptions
+	clock        [1]float32
+	viewport     [3]float32
+	forward      [3]float32
+	walls        *ebiten.Image
+	nearestWall  uint16
+	pixels       []byte
+	depthVerts   []ebiten.Vertex
+	depthIndices []uint32
+	faces        []worldMeshFace
+	order        []int
 	// The order is reusable exactly while the sequence of sort keys is unchanged.
 	sortedKeys     []faceSortKey
 	projectedProps []projectedProp
-	nextFace       int
-	vertices       []ebiten.Vertex
-	indices        []uint16
-	warmed         bool
-	models         map[string]trapCachedModel
-	terrain        map[edgeVariant]edgeMesh
-	builder        worldModelBuilder
+	propJobs       []propProjectionJob
+	// The game and lane count of the projectProps call in progress.
+	laneGame   *MMGame
+	laneStride int
+	nextFace   int
+	vertices   []ebiten.Vertex
+	indices    []uint16
+	warmed     bool
+	models     map[string]trapCachedModel
+	terrain    map[edgeVariant]edgeMesh
+	builder    worldModelBuilder
 	// props holds each prop model's face range this frame; hover is the
 	// hovered one's (hoverProp). Each rim column paints where the face giving
 	// it its depth paints: painted is the painter depth of the last of the
@@ -200,8 +179,8 @@ type worldMeshRenderer struct {
 	props []propFaceRange
 	// wards are the warded prop models' motes this frame (placeWards).
 	wards []propWard
-	// overlap is keepOverlapOrder's scratch; nearArms armsNear's.
-	overlap  worldOverlapScratch
+	// overlap holds one order scratch per prop lane; nearArms is armsNear's.
+	overlap  [maxPropLanes]worldOverlapScratch
 	nearArms []treeArmBound
 	hover    struct {
 		first, last     int
@@ -261,25 +240,33 @@ func (m *worldMeshRenderer) placeWards() {
 				w.last = k
 			}
 		}
-		w.flat, w.far = propFaceBounds(m.faces[p.first:p.last])
+		w.flat, w.far, _ = propFaceBounds(m.faces[p.first:p.last])
 		m.wards = append(m.wards, w)
 	}
 }
 
 // propFaceBounds is the screen rectangle a prop model's faces cover, their
-// nearest painter depth in flat.depth and the farthest in far.
-func propFaceBounds(faces []worldMeshFace) (flat hoverHaloFlat, far float64) {
+// nearest and farthest painter depths and the nearest actual vertex. Only
+// the latter bounds the per-fragment depth tested by world_material.kage.
+func propFaceBounds(faces []worldMeshFace) (flat hoverHaloFlat, far, nearest float64) {
 	flat = hoverHaloFlat{left: math.Inf(1), top: math.Inf(1), right: math.Inf(-1), bottom: math.Inf(-1), depth: math.Inf(1), faces: faces}
 	far = math.Inf(-1)
-	for _, f := range faces {
-		flat.depth, far = math.Min(flat.depth, f.depth), math.Max(far, f.depth)
-		for _, v := range f.vertices {
+	var maxQ float32
+	for i := range faces {
+		f := &faces[i]
+		flat.depth, far = min(flat.depth, f.depth), max(far, f.depth)
+		for j := range f.vertices {
+			v := &f.vertices[j]
+			maxQ = max(maxQ, v.Custom2)
 			x, y := float64(v.DstX), float64(v.DstY)
-			flat.left, flat.right = math.Min(flat.left, x), math.Max(flat.right, x)
-			flat.top, flat.bottom = math.Min(flat.top, y), math.Max(flat.bottom, y)
+			flat.left, flat.right = min(flat.left, x), max(flat.right, x)
+			flat.top, flat.bottom = min(flat.top, y), max(flat.bottom, y)
 		}
 	}
-	return flat, far
+	if maxQ > 0 {
+		nearest = 1 / float64(maxQ)
+	}
+	return flat, far, nearest
 }
 
 // drawPropWards draws the motes of the warded models whose first (back) or
@@ -361,6 +348,9 @@ const (
 	worldLavaSpike
 )
 
+// The ground cover materials can use projective interpolation in Panini.
+func worldProjectiveCover(mat int) bool { return mat == worldGrass || mat == worldRootShade }
+
 func worldLampCore(mat int) bool { return mat >= worldLamp && mat <= worldCoil }
 
 // worldVolume reports the materials drawn as a volume seen through their
@@ -430,8 +420,17 @@ func (r *Renderer) bindWorldMaterialUniforms() {
 	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:]}
 }
 
+func worldWallDepthScale(distance float64) float64 { return math.Max(distance, 64) * 2 }
+
 func wallDepthCode(distance, scale float64) uint16 {
 	return uint16(math.Round(math.Min(1, math.Max(0, distance/scale)) * 65535))
+}
+
+// The two depth rows change every frame. Sharing a sprite atlas would
+// include the distance to unrelated uploads in the staging texture on
+// Metal and DirectX 12, even when this update is only a few kilobytes.
+func newWorldDepthImage(width int) *ebiten.Image {
+	return ebiten.NewImageWithOptions(image.Rect(0, 0, width, 2), &ebiten.NewImageOptions{Unmanaged: true})
 }
 
 func (r *Renderer) prepareWorldMaterial() {
@@ -441,10 +440,10 @@ func (r *Renderer) prepareWorldMaterial() {
 		if m.walls != nil {
 			m.walls.Deallocate()
 		}
-		m.walls = ebiten.NewImage(w, 2)
+		m.walls = newWorldDepthImage(w)
 		m.pixels = make([]byte, 8*w)
 	}
-	scale := math.Max(r.game.camera.ViewDist, 64) * 2
+	scale := worldWallDepthScale(r.game.camera.ViewDist)
 	m.clock[0] = float32(r.game.worldSeconds())
 	m.forward = [3]float32{float32(math.Cos(r.game.camera.Angle)), float32(math.Sin(r.game.camera.Angle)), float32(r.game.config.GetTileSize())}
 	m.viewport = [3]float32{float32(w), float32(h), float32(scale)}
@@ -479,9 +478,47 @@ func (r *Renderer) prepareWorldMaterial() {
 			}
 		}
 	}
-	m.walls.WritePixels(m.pixels)
+	m.uploadWallDepth(r.whiteImg)
 	m.opts.Images[0] = m.walls
 	m.opts.Images[1] = r.ensureFireNoise()
+}
+
+// Ebitengine's OpenGL driver calls glFinish before a texture update after
+// drawing. Keep both opaque depth rows in the draw queue on that backend.
+// Each constant run covers whole texels. Copy all three data bytes exactly,
+// including the upper wall depth split across the two blue channels.
+func (m *worldMeshRenderer) uploadWallDepth(white *ebiten.Image) {
+	if white == nil || !usingOpenGL() {
+		m.walls.WritePixels(m.pixels)
+		return
+	}
+	verts, indices := m.depthVerts[:0], m.depthIndices[:0]
+	w := m.walls.Bounds().Dx()
+	for y := range m.walls.Bounds().Dy() {
+		row := m.pixels[4*w*y : 4*w*(y+1)]
+		for x := 0; x < w; {
+			r, g, b := row[4*x], row[4*x+1], row[4*x+2]
+			end := x + 1
+			for end < w && row[4*end] == r && row[4*end+1] == g && row[4*end+2] == b {
+				end++
+			}
+			tl := ebiten.Vertex{
+				DstX: float32(x), DstY: float32(y), SrcX: .5, SrcY: .5,
+				ColorR: float32(r) / 255, ColorG: float32(g) / 255, ColorB: float32(b) / 255, ColorA: 1,
+			}
+			tr := tl
+			tr.DstX = float32(end)
+			bl, br := tl, tr
+			bl.DstY++
+			br.DstY++
+			i := uint32(len(verts))
+			verts = append(verts, tl, tr, bl, br)
+			indices = append(indices, i, i+1, i+2, i+1, i+3, i+2)
+			x = end
+		}
+	}
+	m.depthVerts, m.depthIndices = verts, indices
+	m.walls.DrawTriangles32(verts, indices, white, &ebiten.DrawTrianglesOptions{Blend: ebiten.BlendCopy, DisableMipmaps: true})
 }
 
 func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
@@ -492,7 +529,7 @@ func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
 	r.bindWorldMaterialUniforms()
 	// Pipeline warmup must also work before a world or camera is available.
 	if m.walls == nil {
-		m.walls = ebiten.NewImage(1, 2)
+		m.walls = newWorldDepthImage(1)
 		m.pixels = []byte{255, 255, 0, 255, 0, 0, 0, 255}
 		m.walls.WritePixels(m.pixels)
 	}
@@ -506,11 +543,17 @@ func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
 
 // Camera-space axes shared by tile models, props and traps.
 func (r *Renderer) placedModel(x, y, ox, oz, ts float64) *worldModelBuilder {
-	h := r.game.renderHelper
+	g := r.game
+	h := g.renderHelper
 	xx, xz, _ := h.cameraSpaceXY(x+ts, y)
 	yx, yz, _ := h.cameraSpaceXY(x, y+ts)
+	placement := modelPlacement{
+		view: modelProjection{g.modelEye(x, y), g.viewHorizon(), g.viewFocal(), float32(g.worldWidth()), float32(g.worldHeight())},
+		x:    x, y: y, ts: ts, origin: [2]float64{ox, oz},
+		axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz},
+	}
 	b := &r.worldMesh.builder
-	*b = worldModelBuilder{r: r, x: x, y: y, ts: ts, alpha: 1, origin: [2]float64{ox, oz}, axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz}, triangles: b.triangles[:0]}
+	*b = worldModelBuilder{modelPlacement: placement, faces: &r.worldMesh.faces, alpha: 1, triangles: b.triangles[:0]}
 	return b
 }
 
@@ -623,14 +666,17 @@ func (m *worldMeshRenderer) sortFaces() {
 			return
 		}
 	}
-	m.sortedKeys = m.sortedKeys[:0]
-	m.order = m.order[:0]
+	// Reuse the keys for every comparison so sorting does not walk the
+	// vertex buffers. Preserve the original index as the final tie breaker.
+	n := len(m.faces)
+	m.sortedKeys = slices.Grow(m.sortedKeys[:0], n)[:n]
+	m.order = slices.Grow(m.order[:0], n)[:n]
 	for i := range m.faces {
-		m.sortedKeys = append(m.sortedKeys, m.faces[i].sortKey())
-		m.order = append(m.order, i)
+		m.sortedKeys[i] = m.faces[i].sortKey()
+		m.order[i] = i
 	}
 	slices.SortFunc(m.order, func(a, b int) int {
-		if c := compareFacePaint(&m.faces[a], &m.faces[b]); c != 0 {
+		if c := compareFacePaint(&m.sortedKeys[a], &m.sortedKeys[b]); c != 0 {
 			return c
 		}
 		return cmp.Compare(a, b)
@@ -648,6 +694,37 @@ func (f *worldMeshFace) sortKey() faceSortKey {
 	return faceSortKey{f.depth, f.natural, f.after, f.pinned}
 }
 
+// naturalDepth is the face's depth before placeAmongArms moved it.
+func (f *faceSortKey) naturalDepth() float64 {
+	if f.natural != 0 {
+		return f.natural
+	}
+	return f.depth
+}
+
+// compareFacePaint is the face painter order, far to near, in step with
+// paintsBefore.
+func compareFacePaint(a, b *faceSortKey) int {
+	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
+		return c
+	}
+	if a.pinned != b.pinned {
+		if a.pinned {
+			return 1
+		}
+		return -1
+	}
+	if a.pinned {
+		if c := compareSpritePaintKeys(a.after, b.after); c != 0 {
+			return c
+		}
+	}
+	if a.natural == 0 && b.natural == 0 {
+		return 0 // The primary depth comparison already resolved this tie.
+	}
+	return comparePaintDepth(a.naturalDepth(), b.naturalDepth())
+}
+
 // Merge the face stream with the sprite painter, flushing only at an actual
 // scenery/actor boundary. Transparent openings retain the correct background.
 // A face level with the sprite in depth paints first unless it is pinned
@@ -657,6 +734,7 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey
 	if m.nextFace >= len(m.order) || !m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
 		return
 	}
+	r.flushCrossSheet()
 	r.flushAuraCurtains(dst)
 	for m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
 		if len(m.vertices) > 60000 {
@@ -691,7 +769,7 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 	r.flushWorldFaces(dst)
 	cols := hoverHaloColumns{banded: true, after: m.hover.rimmed, upTo: m.hover.painted}
 	m.hover.rimmed, m.hover.pending = m.hover.painted, false
-	flat, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
+	flat, _, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
 	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
 		if p := worldRaster(mask); p != nil {
 			m.projectHoveredFaces(p)
@@ -705,7 +783,7 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 	})
 }
 
-// worldOverlapScratch is keepOverlapOrder's reusable storage: the faces'
+// worldOverlapScratch is order's reusable storage: the faces'
 // screen triangles, and a grid of screen cells listing the faces placed in
 // each so far, nearest last.
 type worldOverlapScratch struct {
@@ -811,26 +889,34 @@ func (v *worldOverlapView) shows(t *worldScreenTriangle, p *worldScreenPolygon) 
 	return above && below
 }
 
-// keepOverlapOrder makes faces[first:last], listed in paint order, keep that
-// order wherever two of them overlap on screen: a face's painter depth drops
-// to the nearest depth among the earlier faces it overlaps inside the view.
-// The others keep their own depths, so sprites still sort among them by
-// position. The painter sorts every face by depth and keeps equal ones in
-// index order.
-func (m *worldMeshRenderer) keepOverlapOrder(first, last int, view worldOverlapView) {
-	n := last - first
+// order makes faces, listed in paint order, keep that order wherever two of
+// them overlap on screen: a face's painter depth drops to the nearest depth
+// among the earlier faces it overlaps inside the view. The others keep their
+// own depths, so sprites still sort among them by position. The painter sorts
+// every face by depth and keeps equal ones in index order.
+func (s *worldOverlapScratch) order(faces []worldMeshFace, view worldOverlapView) {
+	n := len(faces)
 	if n < 2 {
 		return
 	}
-	s := &m.overlap
+
 	s.faces = s.faces[:0]
 	lo := [2]float32{float32(math.Inf(1)), float32(math.Inf(1))}
 	hi := [2]float32{float32(math.Inf(-1)), float32(math.Inf(-1))}
-	for i := first; i < last; i++ {
-		t := newWorldScreenTriangle(&m.faces[i].vertices)
+	for i := range faces {
+		t := newWorldScreenTriangle(&faces[i].vertices)
 		s.faces = append(s.faces, t)
 		lo = [2]float32{min(lo[0], t.box[0]), min(lo[1], t.box[1])}
 		hi = [2]float32{max(hi[0], t.box[2]), max(hi[1], t.box[3])}
+	}
+	// The centre column has the narrowest visible band under Panini.
+	// If the entire model fits there, every intersection is on a visible
+	// row, so the ordinary rectangular overlap test gives the same order.
+	if view.projection.distance != 0 && view.projection.horizon >= 0 && view.projection.horizon <= float64(view.h) {
+		center := float32(view.projection.center)
+		if top, bottom := view.rows(center, center); lo[1] >= top && hi[1] <= bottom {
+			view.projection = paniniProjection{}
+		}
 	}
 	// A face cut at the camera plane reaches far off screen (projectTriangle);
 	// the cells cover only the view, and each face goes in by its part inside it.
@@ -862,7 +948,7 @@ func (m *worldMeshRenderer) keepOverlapOrder(first, last int, view worldOverlapV
 		v := &s.visible.box
 		x0, x1 := cell(v[0], lo[0], cw), cell(v[2], lo[0], cw)
 		y0, y1 := cell(v[1], lo[1], ch), cell(v[3], lo[1], ch)
-		face := &m.faces[first+j]
+		face := &faces[j]
 		depth := face.depth
 		for y := y0; y <= y1; y++ {
 			for x := x0; x <= x1; x++ {
@@ -1042,27 +1128,32 @@ func (t *worldScreenTriangle) meets(box *[4]float32) bool {
 	return t.box[0] < box[2] && box[0] < t.box[2] && t.box[1] < box[3] && box[1] < t.box[3]
 }
 
+// outsideWorldEdge tests the first three corners of either polygon. Most
+// faces are unclipped, so these are usually all the corners.
+func outsideWorldEdge(c *[3][2]float32, n, o [2]float32) bool {
+	return n[0]*(c[0][0]-o[0])+n[1]*(c[0][1]-o[1]) <= worldOverlapSlack &&
+		n[0]*(c[1][0]-o[0])+n[1]*(c[1][1]-o[1]) <= worldOverlapSlack &&
+		n[0]*(c[2][0]-o[0])+n[1]*(c[2][1]-o[1]) <= worldOverlapSlack
+}
+
 // overlaps reports the triangle and p sharing area: no edge of either
 // leaves the other wholly outside it.
 func (t *worldScreenTriangle) overlaps(p *worldScreenPolygon) bool {
 	for k := range 3 {
-		nx, ny := t.normal[k][0], t.normal[k][1]
-		ox, oy := t.corner[k][0], t.corner[k][1]
+		n, o := t.normal[k], t.corner[k]
+		if !outsideWorldEdge((*[3][2]float32)(p.corner[:]), n, o) {
+			continue
+		}
 		outside := true
-		for i := 0; outside && i < p.n; i++ {
-			outside = nx*(p.corner[i][0]-ox)+ny*(p.corner[i][1]-oy) <= worldOverlapSlack
+		for i := 3; outside && i < p.n; i++ {
+			outside = n[0]*(p.corner[i][0]-o[0])+n[1]*(p.corner[i][1]-o[1]) <= worldOverlapSlack
 		}
 		if outside {
 			return false
 		}
 	}
-	c := &t.corner
 	for k := range p.n {
-		nx, ny := p.normal[k][0], p.normal[k][1]
-		ox, oy := p.corner[k][0], p.corner[k][1]
-		if nx*(c[0][0]-ox)+ny*(c[0][1]-oy) <= worldOverlapSlack &&
-			nx*(c[1][0]-ox)+ny*(c[1][1]-oy) <= worldOverlapSlack &&
-			nx*(c[2][0]-ox)+ny*(c[2][1]-oy) <= worldOverlapSlack {
+		if outsideWorldEdge(&t.corner, p.normal[k], p.corner[k]) {
 			return false
 		}
 	}
@@ -1103,7 +1194,19 @@ func (m *worldMeshRenderer) hoveredFaceStart(rank int) [2]int {
 func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 	m := &r.worldMesh
 	h := &m.hover
-	if p := worldRaster(dst); p != nil && index >= h.first && index < h.last {
+	p := worldRaster(dst)
+	if p == nil && !m.opts.AntiAlias {
+		// Classic and Wide already have final pixel coordinates. Panini
+		// applies the same test after projection. Keep the original faces
+		// for sorting, picking and the hover outline in every view.
+		v := &m.faces[index].vertices
+		x := [3]float32{v[0].DstX, v[1].DstX, v[2].DstX}
+		y := [3]float32{v[0].DstY, v[1].DstY, v[2].DstY}
+		if emptyPixelBounds(&x, &y) {
+			return
+		}
+	}
+	if p != nil && index >= h.first && index < h.last {
 		if len(m.indices) != 0 {
 			r.flushWorldFaces(dst)
 		}
@@ -1139,8 +1242,14 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	if len(m.indices) == 0 {
 		return
 	}
-	r.bindWorldMaterialUniforms()
-	worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram("world_material.kage"), &m.opts)
+	if p := worldRaster(dst); p != nil {
+		p.vertices, p.indices = p.vertices[:0], p.indices[:0]
+		appendSurfaceMesh(p, m.vertices, m.indices, paniniWorldMaterial)
+		r.drawProjectedWorldFaces(dst, p, p.vertices, p.indices)
+	} else {
+		r.bindWorldMaterialUniforms()
+		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram("world_material.kage"), &m.opts)
+	}
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 }
 
@@ -1176,20 +1285,17 @@ type modelProjection struct {
 	width, height  float32
 }
 
-func (b *worldModelBuilder) projection() modelProjection {
-	if b.view.focal == 0 {
-		g := b.r.game
-		b.view = modelProjection{g.modelEye(b.x, b.y), g.viewHorizon(), g.viewFocal(), float32(g.worldWidth()), float32(g.worldHeight())}
-	}
-	return b.view
+type modelPlacement struct {
+	view                 modelProjection
+	origin, axisX, axisY [2]float64
+	x, y, ts             float64
 }
 
 type worldModelBuilder struct {
-	view                          modelProjection
+	modelPlacement
+	faces                         *[]worldMeshFace
 	triangles                     []worldModelTriangle
-	origin, axisX, axisY          [2]float64
-	r                             *Renderer
-	x, y, ts, progress, alpha     float64
+	progress, alpha               float64
 	accent                        [3]int
 	fireScale, fireSeed, fireBase float64
 	fill                          float64 // diffuse light from a fixture's own emitter
@@ -1233,10 +1339,15 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 	b.triangles = append(b.triangles, face)
 }
 
+const (
+	worldModelNear = 1.0
+	worldUVScale   = 1024 // pixel-unit atlas precision, paired with world_material.kage
+)
+
 func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	nx, ny, nz := face.normal.x, face.normal.y, face.normal.z
 	mx, my, mz := face.center.x, face.center.y, face.center.z
-	view := b.projection()
+	view := b.view
 	eye := view.eye
 	ex, ey, ez := eye.x-mx, eye.y-my, eye.z-mz
 	facing := nx*ex + ny*ey + nz*ez
@@ -1281,7 +1392,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		source[i] = worldClipPoint{xx, zz, p.z * b.ts, face.uv[i][0], face.uv[i][1]}
 	}
 	// Only faces crossing the camera plane need a second polygon.
-	const near = 1
+	const near = worldModelNear
 	points := source[:]
 	var clipped [4]worldClipPoint
 	if min(source[0].z, source[1].z, source[2].z) < near {
@@ -1304,7 +1415,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			vertex.DstX = float32(float64(view.width) * .5 * (1 + p.x*q))
 			vertex.DstY = float32(view.horizon + view.focal*(eyeHeightTiles*b.ts-p.height)*q)
 			// Keep the existing pixel-unit atlas precision.
-			vertex.SrcX, vertex.SrcY = float32(p.u*q*1024), float32(p.v*q*1024)
+			vertex.SrcX, vertex.SrcY = float32(p.u*q*worldUVScale), float32(p.v*q*worldUVScale)
 			vertex.Custom2 = float32(q)
 			if face.material == worldLavaSpike {
 				// Reciprocal distance at which this ray clears the lower course.
@@ -1329,7 +1440,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		if face.material == worldLoreStrip || face.material == worldLoreBurst {
 			f.depth = math.Inf(1)
 		}
-		b.r.worldMesh.faces = append(b.r.worldMesh.faces, f)
+		*b.faces = append(*b.faces, f)
 	}
 }
 func (b *worldModelBuilder) quad(a, c, d, e worldModelPoint, rgb [3]int, mat int, alpha float64) {

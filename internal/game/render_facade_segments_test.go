@@ -98,7 +98,7 @@ func TestFacadeSegmentsDrawTheirOwnColumns(t *testing.T) {
 				}
 				sprite, _, _ := r.selectNPCIdleSpriteFrame(s.sprite, g.frameCount)
 				name := g.activityNPCSprite(npc)
-				tok := npcToken{s: s, sprite: sprite, cat: npcRenderCatOf(npc), name: name, keyName: r.prefixedStandeeKeyName("npc", name), visible: true}
+				tok := npcToken{s: s, sprite: sprite, cat: npcRenderCatOf(npc), name: name, keyName: r.prefixedStandeeKeyName(npcStandeePrefix, name), visible: true}
 				if whole == nil {
 					whole = columns(func() { r.drawNPCToken(layer, &tok, 1, true) })
 				}

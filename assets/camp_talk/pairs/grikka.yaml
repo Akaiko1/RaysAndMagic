@@ -1,0 +1,639 @@
+scenes:
+  # --- gareth + grikka ---
+  - id: gareth_grikka_first_bout
+    kind: pair
+    cast: [gareth, grikka]
+    lines:
+      - {by: grikka, text: "You won. I hit harder."}
+      - {by: gareth, text: "You hit the air harder. I hit you."}
+      - {by: grikka, text: "One to you. I keep the count."}
+
+  - id: gareth_grikka_four_four
+    kind: pair
+    cast: [gareth, grikka]
+    after: [gareth_grikka_first_bout]
+    if: {rests_min: 12}
+    lines:
+      - {by: grikka, text: "Four to three. Me."}
+      - {by: gareth, text: "Four to four. You left out the bout by the river."}
+      - {by: grikka, text: "I slipped."}
+      - {by: gareth, text: "You slipped onto my sword. It counts."}
+
+  - id: gareth_grikka_nine_nine
+    kind: pair
+    cast: [gareth, grikka]
+    after: [gareth_grikka_four_four]
+    if: {rests_min: 24}
+    lines:
+      - {by: grikka, text: "Nine to nine. Last bout decides."}
+      - {by: gareth, text: "No bout tonight. Tomorrow I want you on my left, not limping."}
+      - {by: grikka, text: "Ten to nine. You ran away."}
+      - {by: gareth, text: "Keep your count. I will win it back."}
+
+  - id: gareth_grikka_lizard
+    kind: pair
+    cast: [gareth, grikka]
+    lines:
+      - {by: gareth, text: "That is a lizard."}
+      - {by: grikka, text: "Was."}
+      - {by: gareth, text: "Cook it, at least."}
+      - {by: grikka, text: "Fire is slow."}
+
+  - id: gareth_grikka_inside
+    kind: pair
+    cast: [gareth, grikka]
+    lines:
+      - {by: gareth, text: "You swing wide. A drilled soldier steps inside it."}
+      - {by: grikka, text: "Then he is inside, with me. Bad place for him."}
+      - {by: gareth, text: "Bad for both of you. Shorten the swing."}
+
+  - id: gareth_grikka_whetstone
+    kind: pair
+    cast: [gareth, grikka]
+    lines:
+      - {by: gareth, text: "Did you take my whetstone?"}
+      - {by: grikka, text: "Yes. Mine broke."}
+      - {by: gareth, text: "Ask next time."}
+      - {by: grikka, text: "I am telling you now. That is asking, late."}
+
+  - id: gareth_grikka_rust
+    kind: pair
+    cast: [gareth, grikka]
+    lines:
+      - {by: gareth, text: "Your mail is rusting at the arms."}
+      - {by: grikka, text: "It is red. Looks good."}
+      - {by: gareth, text: "It looks like you sleep in a river."}
+      - {by: grikka, text: "Twice. Good rivers."}
+
+  - id: gareth_grikka_report
+    kind: event
+    cast: [gareth, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: grikka, text: "Stone city on the island. Two bridges, two gates, water all round."}
+      - {by: gareth, text: "That is a proper report."}
+      - {by: grikka, text: "I learned it from you. Do not get proud."}
+
+  - id: gareth_grikka_roared
+    kind: event
+    cast: [gareth, grikka]
+    if: {fell: [gareth]}
+    lines:
+      - {by: grikka, text: "You fell. I stood over you and roared."}
+      - {by: gareth, text: "I heard. The whole valley heard."}
+      - {by: grikka, text: "Good. Nobody came near you."}
+
+  - id: gareth_grikka_call_slow
+    kind: event
+    cast: [gareth, grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: gareth, text: "You charged before I called it."}
+      - {by: grikka, text: "You call slow."}
+      - {by: gareth, text: "You fall fast."}
+      - {by: grikka, text: "Both true."}
+
+  # --- lysander + grikka ---
+  - id: lysander_grikka_read_none
+    kind: pair
+    cast: [lysander, grikka]
+    lines:
+      - {by: grikka, text: "You read too much."}
+      - {by: lysander, text: "You read too little."}
+      - {by: grikka, text: "I read none."}
+      - {by: lysander, text: "That is what I said."}
+
+  - id: lysander_grikka_chapter_one
+    kind: pair
+    cast: [lysander, grikka]
+    lines:
+      - {by: grikka, text: "What is that book about?"}
+      - {by: lysander, text: "Fire."}
+      - {by: grikka, text: "I know fire. You put meat over it."}
+      - {by: lysander, text: "That is the first chapter."}
+
+  - id: lysander_grikka_careful
+    kind: pair
+    cast: [lysander, grikka]
+    lines:
+      - {by: grikka, text: "You were scared in that fight."}
+      - {by: lysander, text: "I was not."}
+      - {by: grikka, text: "I do not lie. You do."}
+      - {by: lysander, text: "I was careful. From outside it looks the same."}
+
+  - id: lysander_grikka_beetle
+    kind: pair
+    cast: [lysander, grikka]
+    lines:
+      - {by: lysander, text: "You eat with your fingers."}
+      - {by: grikka, text: "Spoons are for soup."}
+
+  - id: lysander_grikka_nothing_clever
+    kind: event
+    cast: [lysander, grikka]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: lysander, text: "I am not going to say anything clever this time."}
+      - {by: grikka, text: "Good. Sit there."}
+
+  - id: lysander_grikka_do_not_touch
+    kind: event
+    cast: [lysander, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: lysander, text: "The idols in your clan's camps. What are they made of?"}
+      - {by: grikka, text: "Stone. Then not stone. Do not touch them."}
+      - {by: lysander, text: "I will write 'stone'."}
+      - {by: grikka, text: "Write 'do not touch'."}
+
+  - id: lysander_grikka_longer_walk
+    kind: pair
+    cast: [lysander, grikka]
+    lines:
+      - {by: grikka, text: "The Tower said no to you. My clan said no to me."}
+      - {by: lysander, text: "Your clan did not say no. You left."}
+      - {by: grikka, text: "Same thing. Longer walk."}
+
+  - id: lysander_grikka_first_in
+    kind: pair
+    cast: [lysander, grikka]
+    lines:
+      - {by: grikka, text: "You burned my back."}
+      - {by: lysander, text: "You ran in front of my fire."}
+      - {by: grikka, text: "I was first. Fire was second."}
+
+  - id: lysander_grikka_eat_more
+    kind: event
+    cast: [lysander, grikka]
+    if: {fell: [lysander]}
+    lines:
+      - {by: grikka, text: "I carried you out. You weigh nothing."}
+      - {by: lysander, text: "I weigh exactly what I should."}
+      - {by: grikka, text: "Eat more."}
+
+  - id: lysander_grikka_old_letters
+    kind: pair
+    cast: [lysander, grikka]
+    if: {night: true}
+    lines:
+      - {by: lysander, text: "You snore."}
+      - {by: grikka, text: "You talk in your sleep. In words nobody uses."}
+      - {by: lysander, text: "That is not possible."}
+      - {by: grikka, text: "Possible. I heard."}
+
+  # --- celestine + grikka ---
+  - id: celestine_grikka_short_prayer
+    kind: pair
+    cast: [celestine, grikka]
+    lines:
+      - {by: grikka, text: "Teach me a prayer. A short one."}
+      - {by: celestine, text: "'Light, keep us.' Three words."}
+      - {by: grikka, text: "Good. I can hit something while I say it."}
+
+  - id: celestine_grikka_thick_hide
+    kind: pair
+    cast: [celestine, grikka]
+    lines:
+      - {by: celestine, text: "Your cuts take longer to close than anyone's."}
+      - {by: grikka, text: "Orc hide. My mother's side. Take your time, I am not going anywhere."}
+
+  - id: celestine_grikka_lies
+    kind: pair
+    cast: [celestine, grikka]
+    lines:
+      - {by: celestine, text: "Do you ever lie, Grikka?"}
+      - {by: grikka, text: "No. Lies need remembering. I need my head for fighting."}
+      - {by: celestine, text: "That is very nearly holy."}
+      - {by: grikka, text: "It is lazy. Maybe the same thing."}
+
+  - id: celestine_grikka_uncle_prayer
+    kind: pair
+    cast: [celestine, grikka]
+    lines:
+      - {by: celestine, text: "I pray for your uncle every night."}
+      - {by: grikka, text: "Alive or dead, he needs it. Pray loud. He never listened to quiet."}
+
+  - id: celestine_grikka_eight_cuts
+    kind: pair
+    cast: [celestine, grikka]
+    if: {hurt: true}
+    lines:
+      - {by: grikka, text: "Look. Seven cuts. Count them."}
+      - {by: celestine, text: "Eight. One is on your back."}
+      - {by: grikka, text: "Eight! Better."}
+
+  - id: celestine_grikka_beetle
+    kind: pair
+    cast: [celestine, grikka]
+    lines:
+      - {by: celestine, text: "That was moving, Grikka."}
+      - {by: grikka, text: "Now it is not."}
+      - {by: celestine, text: "I am not blessing that."}
+      - {by: grikka, text: "Too late. It is inside."}
+
+  - id: celestine_grikka_sit_by_me
+    kind: event
+    cast: [celestine, grikka]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: celestine, text: "Sit by me tonight, Grikka. I will not say anything."}
+      - {by: grikka, text: "Good."}
+      - {by: grikka, text: "He taught me to swim. In the brown river. That is all."}
+
+  - id: celestine_grikka_ants
+    kind: event
+    cast: [celestine, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: celestine, text: "Something has bitten me on both hands."}
+      - {by: grikka, text: "Red ants. Eat them back. They taste of lemon."}
+      - {by: celestine, text: "I will pray over the bites instead."}
+      - {by: grikka, text: "Then I eat your ants."}
+
+  - id: celestine_grikka_two_prayers
+    kind: event
+    cast: [celestine, grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: grikka, text: "I fell?"}
+      - {by: celestine, text: "Flat on your face. It took two prayers just to turn you over."}
+      - {by: grikka, text: "Next time, one prayer and one kick."}
+
+  - id: celestine_grikka_oruun_price
+    kind: oruun
+    cast: [celestine, grikka]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: grikka, text: "He talks about my uncle like a coin he did not have to spend."}
+      - {by: celestine, text: "Then he has the price wrong. Your uncle cost us two days and every prayer I had."}
+      - {by: grikka, text: "Good. He would like that."}
+
+  # --- silvelyn + grikka ---
+  - id: silvelyn_grikka_crow
+    kind: pair
+    cast: [silvelyn, grikka]
+    lines:
+      - {by: silvelyn, text: "I shot a crow by mistake. Nobody eats crow."}
+      - {by: grikka, text: "Give it here."}
+
+  - id: silvelyn_grikka_boot
+    kind: pair
+    cast: [silvelyn, grikka]
+    lines:
+      - {by: grikka, text: "You ran in before me today."}
+      - {by: silvelyn, text: "Somebody had to. You were down on one knee."}
+      - {by: grikka, text: "I was tying my boot. Tomorrow I tie it the night before."}
+
+  - id: silvelyn_grikka_burnt
+    kind: pair
+    cast: [silvelyn, grikka]
+    lines:
+      - {by: silvelyn, text: "Tell me my stew is good."}
+      - {by: grikka, text: "It is burnt."}
+      - {by: silvelyn, text: "You were meant to lie."}
+      - {by: grikka, text: "I do not lie. I ate it."}
+
+  - id: silvelyn_grikka_idols
+    kind: pair
+    cast: [silvelyn, grikka]
+    if: {night: true}
+    lines:
+      - {by: grikka, text: "In the big tent the idols clicked at night. New position every time."}
+      - {by: silvelyn, text: "I would have shot one to see if it stopped."}
+      - {by: grikka, text: "Somebody threw a spear at one. He never threw another."}
+
+  - id: silvelyn_grikka_wrestle
+    kind: pair
+    cast: [silvelyn, grikka]
+    lines:
+      - {by: grikka, text: "Arm wrestle. Winner gets the last sausage."}
+      - {by: silvelyn, text: "Your arm is as thick as my leg."}
+      - {by: grikka, text: "Then use your leg."}
+
+  - id: silvelyn_grikka_wrap
+    kind: pair
+    cast: [silvelyn, grikka]
+    if: {hurt: true}
+    lines:
+      - {by: grikka, text: "You are bleeding."}
+      - {by: silvelyn, text: "A little."}
+      - {by: grikka, text: "A little is how it starts. Sit. I wrap it. I wrap badly."}
+
+  - id: silvelyn_grikka_frogs
+    kind: event
+    cast: [silvelyn, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: grikka, text: "Jungle. Good hunting. Do not eat the red frogs."}
+      - {by: silvelyn, text: "What happens if I eat a red frog?"}
+      - {by: grikka, text: "You see colours for two days. My cousin still sees them."}
+
+  - id: silvelyn_grikka_uncle
+    kind: event
+    cast: [silvelyn, grikka]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: silvelyn, text: "He was your uncle. You want a minute?"}
+      - {by: grikka, text: "Yes."}
+      - {by: silvelyn, text: "Take two. I will keep the fire."}
+
+  - id: silvelyn_grikka_meat
+    kind: event
+    cast: [silvelyn, grikka]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: grikka, text: "Dragon meat?"}
+      - {by: silvelyn, text: "No meat. I cut into it. Plate under the scorch, all the way down."}
+      - {by: grikka, text: "Pity."}
+
+  - id: silvelyn_grikka_dirt
+    kind: event
+    cast: [silvelyn, grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: silvelyn, text: "You went down face first. I thought you were dead."}
+      - {by: grikka, text: "Not dead. Eating dirt. It tasted fine."}
+
+  - id: silvelyn_grikka_oruun_king
+    kind: oruun
+    cast: [silvelyn, grikka]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: grikka, text: "A poor king. He says that with the body still warm."}
+      - {by: silvelyn, text: "Say the word and I put an arrow through his light the day he comes ashore."}
+      - {by: grikka, text: "I will say it."}
+
+  # --- auberon + grikka ---
+  - id: auberon_grikka_gone
+    kind: pair
+    cast: [auberon, grikka]
+    lines:
+      - {by: grikka, text: "Your order went home. My clan stayed and went bad. Yours is better."}
+      - {by: auberon, text: "My order was dismissed by the Tower."}
+      - {by: grikka, text: "Still better."}
+
+  - id: auberon_grikka_rubbish
+    kind: pair
+    cast: [auberon, grikka]
+    lines:
+      - {by: auberon, text: "You told the smith his sword was rubbish."}
+      - {by: grikka, text: "It was rubbish."}
+      - {by: auberon, text: "You could have said less."}
+      - {by: grikka, text: "I said less. I did not say he was ugly."}
+
+  - id: auberon_grikka_chair
+    kind: pair
+    cast: [auberon, grikka]
+    until: [raising]
+    lines:
+      - {by: grikka, text: "Why kneel every morning? Nobody is there."}
+      - {by: auberon, text: "I kneel to the Archmage's chair. Somebody will sit in it."}
+      - {by: grikka, text: "So you kneel to a chair."}
+      - {by: auberon, text: "Yes. Every morning, until somebody sits in it."}
+
+  - id: auberon_grikka_beetle
+    kind: pair
+    cast: [auberon, grikka]
+    lines:
+      - {by: auberon, text: "You eat things I would not step on."}
+      - {by: grikka, text: "You step on them. I eat them. Less waste."}
+      - {by: auberon, text: "By the Light, Grikka."}
+      - {by: grikka, text: "Want half?"}
+
+  - id: auberon_grikka_uncle
+    kind: pair
+    cast: [auberon, grikka]
+    lines:
+      - {by: grikka, text: "The night the idols came, nobody in the camp sang."}
+      - {by: auberon, text: "I will pray for them."}
+      - {by: grikka, text: "Pray at night, then. That is when the idols click."}
+
+  - id: auberon_grikka_bond
+    kind: pair
+    cast: [auberon, grikka]
+    lines:
+      - {by: auberon, text: "Where I come from, a man's word is his bond."}
+      - {by: grikka, text: "In my clan we used fists."}
+      - {by: auberon, text: "Which held better?"}
+      - {by: grikka, text: "Neither. Both broke when the chief went bad."}
+
+  - id: auberon_grikka_bite
+    kind: pair
+    cast: [auberon, grikka]
+    if: {night: true}
+    lines:
+      - {by: auberon, text: "Your sword is under you, not in your hand. You cannot draw it lying on it."}
+      - {by: grikka, text: "Anything comes, I bite it first."}
+      - {by: auberon, text: "That is in no drill I know."}
+      - {by: grikka, text: "Your drill is wrong."}
+
+  - id: auberon_grikka_got_up
+    kind: event
+    cast: [auberon, grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: auberon, text: "You charged before I had my shield up, and you went down."}
+      - {by: grikka, text: "Got up."}
+      - {by: auberon, text: "The Light raised you."}
+      - {by: grikka, text: "Still got up."}
+
+  - id: auberon_grikka_ants
+    kind: event
+    cast: [auberon, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: grikka, text: "My jungle. Mind the leeches, Auberon. They get inside plate."}
+      - {by: auberon, text: "I have faced worse on the Highland road."}
+      - {by: grikka, text: "Not leeches. You will see."}
+
+  - id: auberon_grikka_oruun_praise
+    kind: oruun
+    cast: [auberon, grikka]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: grikka, text: "He likes our work."}
+      - {by: auberon, text: "I did not ask his opinion."}
+      - {by: grikka, text: "Me neither. Still nice to hear."}
+      - {by: auberon, text: "It is not. Eat your supper."}
+
+  # --- mirelle + grikka ---
+  - id: mirelle_grikka_rabbit
+    kind: pair
+    cast: [mirelle, grikka]
+    lines:
+      - {by: grikka, text: "That rabbit you feed. I could eat it in two bites."}
+      - {by: mirelle, text: "You could. You will not."}
+      - {by: grikka, text: "No. It looks at me."}
+
+  - id: mirelle_grikka_camp_dogs
+    kind: pair
+    cast: [mirelle, grikka]
+    lines:
+      - {by: mirelle, text: "When the idols came to your camp, what did the dogs do?"}
+      - {by: grikka, text: "Howled all night. Then they left. I called them stupid."}
+      - {by: grikka, text: "By morning I was gone too."}
+
+  - id: mirelle_grikka_mushroom
+    kind: pair
+    cast: [mirelle, grikka]
+    lines:
+      - {by: mirelle, text: "Not that one, Grikka. That one kills a horse."}
+      - {by: grikka, text: "I am not a horse."}
+      - {by: mirelle, text: "You are bigger than most. Put it down."}
+
+  - id: mirelle_grikka_sorry
+    kind: pair
+    cast: [mirelle, grikka]
+    lines:
+      - {by: grikka, text: "You talk to the wolves before we fight them."}
+      - {by: mirelle, text: "I tell them I am sorry."}
+      - {by: grikka, text: "They do not care."}
+      - {by: mirelle, text: "No. I do."}
+
+  - id: mirelle_grikka_no_lies
+    kind: pair
+    cast: [mirelle, grikka]
+    lines:
+      - {by: mirelle, text: "You have never told me a lie."}
+      - {by: grikka, text: "No."}
+      - {by: mirelle, text: "You said my nettle soup was good."}
+      - {by: grikka, text: "It was good. I eat anything."}
+
+  - id: mirelle_grikka_ocelots
+    kind: event
+    cast: [mirelle, grikka]
+    if: {region: [deep_jungle]}
+    lines:
+      - {by: grikka, text: "Orc ground. Eat what I eat. Drink where I drink."}
+      - {by: mirelle, text: "And the ocelots?"}
+      - {by: grikka, text: "Leave them be. They remember faces. So does my clan."}
+
+  - id: mirelle_grikka_uncle
+    kind: event
+    cast: [mirelle, grikka]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: mirelle, text: "Your uncle."}
+      - {by: grikka, text: "I saw."}
+      - {by: mirelle, text: "Do you want to talk?"}
+      - {by: grikka, text: "No. Sit here. That is enough."}
+
+  - id: mirelle_grikka_old_man
+    kind: event
+    cast: [mirelle, grikka]
+    if: {killed: [gorilla_titan]}
+    lines:
+      - {by: grikka, text: "The big ape. My clan called it the Old Man. We left fruit at its tree."}
+      - {by: mirelle, text: "Then I am sorry twice."}
+      - {by: grikka, text: "It ate the fruit and threw the bowls back. Good ape."}
+
+  - id: mirelle_grikka_dry_year
+    kind: oruun
+    cast: [mirelle, grikka]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: grikka, text: "Poor king. My uncle fed the whole camp through the dry year. Oruun did not see that."}
+      - {by: mirelle, text: "Then tell me about the dry year. I want to hear it."}
+      - {by: grikka, text: "Later. Now I eat."}
+
+  - id: mirelle_grikka_hedgehog
+    kind: pair
+    cast: [mirelle, grikka]
+    lines:
+      - {by: grikka, text: "There is a hedgehog in your boot."}
+      - {by: mirelle, text: "He sleeps there. I will not wake him before noon."}
+      - {by: grikka, text: "We march at dawn. Then I carry you till noon. You weigh less than my pack."}
+
+  - id: mirelle_grikka_beetles
+    kind: event
+    cast: [mirelle, grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: mirelle, text: "You fell on a nest of beetles. They were very upset."}
+      - {by: grikka, text: "So was I. Did I squash many?"}
+      - {by: mirelle, text: "Four. I said a word for them."}
+      - {by: grikka, text: "Say one for me too. My head hurts."}
+
+  # --- nyra + grikka ---
+  - id: nyra_grikka_haggle
+    kind: pair
+    cast: [nyra, grikka]
+    lines:
+      - {by: nyra, text: "The trader in Dunehold asked what you would pay, and you told him. The real number."}
+      - {by: grikka, text: "He asked."}
+      - {by: nyra, text: "That cost us nine silver. Next time I talk, and you stand behind me looking large."}
+
+  - id: nyra_grikka_lies
+    kind: pair
+    cast: [nyra, grikka]
+    lines:
+      - {by: grikka, text: "You lie to every shopkeeper."}
+      - {by: nyra, text: "Only to the ones who lie to me. That is all of them."}
+      - {by: grikka, text: "Lie less. You will have more time to eat."}
+
+  - id: nyra_grikka_green_bread
+    kind: pair
+    cast: [nyra, grikka]
+    lines:
+      - {by: nyra, text: "You ate the bread with the green on it."}
+      - {by: grikka, text: "Green is food. At home we ate worse."}
+      - {by: nyra, text: "I was going to sell that to a goblin."}
+
+  - id: nyra_grikka_sword_pillow
+    kind: pair
+    cast: [nyra, grikka]
+    if: {night: true}
+    lines:
+      - {by: grikka, text: "You sleep on your purse."}
+      - {by: nyra, text: "Where else would it be safe?"}
+      - {by: grikka, text: "I sleep on my sword. Nobody steals a sword from under an orc."}
+
+  - id: nyra_grikka_idol_price
+    kind: pair
+    cast: [nyra, grikka]
+    lines:
+      - {by: nyra, text: "Those jungle idols. Gold?"}
+      - {by: grikka, text: "Stone. They click at night and turn a little. You do not want one."}
+      - {by: nyra, text: "I do not want one. I want to know what one fetches."}
+
+  - id: nyra_grikka_true_price
+    kind: pair
+    cast: [nyra, grikka]
+    lines:
+      - {by: grikka, text: "What is my sword worth? Tell me true."}
+      - {by: nyra, text: "Thirty silver. Fifteen if you sell it to me."}
+      - {by: grikka, text: "Good. That is the first true price you have said all week."}
+
+  - id: nyra_grikka_snakes
+    kind: pair
+    cast: [nyra, grikka]
+    if: {scene: [camp_jungle]}
+    lines:
+      - {by: grikka, text: "Jungle camp. Sleep high, not on the ground. Snakes."}
+      - {by: nyra, text: "Snakes I can live with. What eats the snakes?"}
+      - {by: grikka, text: "Me, if the hunt is bad."}
+
+  - id: nyra_grikka_uncles_chest
+    kind: event
+    cast: [nyra, grikka]
+    if: {killed: [orc_hero_boss]}
+    lines:
+      - {by: nyra, text: "There was a chest of gold in his tent. I left it shut. It was your family's."}
+      - {by: grikka, text: "Open it. The river man paid for that gold. None of it was ever ours."}
+
+  - id: nyra_grikka_fish_bone
+    kind: event
+    cast: [nyra, grikka]
+    if: {fell: [grikka]}
+    lines:
+      - {by: nyra, text: "You went down and your purse came open. You were breathing, so I tidied the purse."}
+      - {by: grikka, text: "Was it all there?"}
+      - {by: nyra, text: "Three coppers and a fish bone. I put it back."}
+
+  - id: nyra_grikka_oruun_cost
+    kind: oruun
+    cast: [nyra, grikka]
+    if: {oruun_line: [kill_orc_warlord]}
+    lines:
+      - {by: nyra, text: "He says the crown would have cost him. He never meant to pay it."}
+      - {by: grikka, text: "Nobody in our camp asked the price. They should have brought you."}

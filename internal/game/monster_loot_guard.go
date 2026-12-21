@@ -642,12 +642,17 @@ func (gl *GameLoop) prepareLootPropGuards() {
 		bestDist := maxDist
 		for i := range targets {
 			target := &targets[i]
+			// Most props are out of range. Reject them before hashing their
+			// reservation key, keeping equal distances in stable target order.
+			d := Distance(m.X, m.Y, target.npc.X, target.npc.Y)
+			if d > bestDist {
+				continue
+			}
 			members := groups[target.id]
 			if len(members) >= maxLootGuardBandSize {
 				continue
 			}
-			d := Distance(m.X, m.Y, target.npc.X, target.npc.Y)
-			if d > bestDist || (gl.game.collisionSystem != nil && !gl.game.collisionSystem.PassabilityView().CheckLineOfSight(m.X, m.Y, target.npc.X, target.npc.Y)) {
+			if gl.game.collisionSystem != nil && !gl.game.collisionSystem.PassabilityView().CheckLineOfSight(m.X, m.Y, target.npc.X, target.npc.Y) {
 				continue
 			}
 			combined := append(append(gl.lootGuards.combined[:0], members...), m)

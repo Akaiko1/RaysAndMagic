@@ -211,9 +211,7 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 					az := (float64(k) + .5) * math.Pi / 8
 					g.camera.X, g.camera.Y = npc.X+math.Cos(az)*tiles*ts, npc.Y+math.Sin(az)*tiles*ts
 					g.camera.Angle = az + math.Pi
-					r.worldMesh.faces = r.worldMesh.faces[:0]
-					r.collectPropModels()
-					r.worldMesh.sortFaces()
+					collectPropFrame(r).sortFaces()
 					drawn := len(r.worldMesh.faces)
 					if drawn == 0 {
 						t.Fatalf("%s: the eye at %.1f tiles, azimuth %.2f, sees nothing", key, tiles, az)
@@ -435,7 +433,7 @@ func TestWorldOverlapOrderSkipsRowsPaniniHides(t *testing.T) {
 			f.depth = float64(5 * (len(m.faces) + 1))
 			m.faces = append(m.faces, f)
 		}
-		m.keepOverlapOrder(0, 2, worldOverlapView{w, h, tc.projection})
+		m.overlap[0].order(m.faces[:2], worldOverlapView{w, h, tc.projection})
 		want := 10.
 		if tc.kept {
 			want = 5

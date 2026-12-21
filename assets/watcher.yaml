@@ -12,7 +12,7 @@
 # party_hurt / night: camp lines that play only then, ahead of the rest.
 # Plain words, one flourish at most; he never names what the Light is.
 # topics: what a line is about, from the topics list below; a hero's camp
-# talk can answer a whole topic instead of one line (assets/camp_talk.yaml).
+# talk can answer a whole topic instead of one line (assets/camp_talk/).
 
 speaker: "Oruun"
 portrait: story_captain_portrait

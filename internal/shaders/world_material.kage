@@ -108,6 +108,16 @@ func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, s
     return accum
 }
 
+// Atlas coordinates are stored times worldUVScale; seeds are auraHash
+// fractions in steps of 1/auraHashSteps. A cover triangle packs its fan/side
+// id above two colour bytes, in steps of coverIDStep, and its edge shade in
+// the material fraction as coverShadeBase + coverShadeSpan*shade.
+const worldUVScale = 1024
+const auraHashSteps = 65536
+const coverIDStep = 65536
+const coverShadeBase = 0.125
+const coverShadeSpan = 0.75
+
 // Geometry supplies lit normals, specular response and reciprocal world depth.
 // Surface coordinates are divided by depth at each vertex, then reconstructed
 // here, so scratches and glyphs follow the tile instead of stretching in screen space.
@@ -134,12 +144,32 @@ func lavaTooth(p vec2, shade float) vec3 {
 }
 
 func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
-	dst := vec4(paniniSourcePoint(rawDst.xy-imageDstOrigin())+imageDstOrigin(),rawDst.zw)
-	q := max(custom.z, 0.000001)
-	// Paired with the 1024 coordinate scale in render_world_mesh.go.
-	p := (src - imageSrc0Origin()) / (q * 1024.0)
-	pixel := dst.xy - imageDstOrigin()
+	raw := rawDst.xy - imageDstOrigin()
+	pixel := paniniSourcePoint(raw)
 	mat := floor(custom.w)
+	q := max(custom.z, 0.000001)
+	p := (src - imageSrc0Origin()) / (q * worldUVScale)
+	ink, edgeShade, seed := color, custom.x, custom.y
+	if (mat == worldGrass || mat == worldRootShade) && color.r < 0. {
+		// Negative red identifies a curved triangle from appendCoverTriangle.
+		// The affine planes are stored as their values at the view centre
+		// plus their linear parts in the final screen coordinates.
+		plane := custom.xyz + paniniInverseScale(raw.x)*vec3((src-imageSrc0Origin())/worldUVScale, color.b)
+		q = max(plane.z, .000001)
+		p = plane.xy/q
+		code := floor(-color.r-.5)
+		id := floor(code/coverIDStep)
+		if plane.z <= 0. || min(p.x, p.y) < 0. || max(p.x, p.y) > 1. || (p.y > p.x) != (mod(id, 2.) > 0.) {
+			discard()
+		}
+		p.x += floor(id*.5)
+		rg := mod(code, coverIDStep)
+		// At 2^23 float32 already has unit spacing. Adding .5 can change the seed.
+		bs := floor(color.g+step(color.g, 8388607.)*.5)
+		ink = vec4(vec3(floor(rg/256.), mod(rg, 256.), floor(bs/auraHashSteps))/255., color.a)
+		seed = mod(bs, auraHashSteps)/auraHashSteps
+		edgeShade = (fract(custom.w)-coverShadeBase)/coverShadeSpan
+	}
 	wallDepth, wallTop, upper := wallLayers(pixel.x, Viewport.z, Viewport.y)
 	if mat == worldLavaSpike && wallDepth*custom.y >= 1. {
 		wallDepth = upper
@@ -166,7 +196,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
             scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
     }
 	if mat >= worldGrass && mat <= worldRootShade {
-		return terrainEdge(mat, p, color, custom.x, custom.y)
+		return terrainEdge(mat, p, ink, edgeShade, seed)
 	}
 	// Opaque scenery bypasses the generic scratched-metal grain.
 	if mat >= worldPlanks && mat <= worldCrateBrace {

@@ -1,0 +1,222 @@
+scenes:
+  - id: lysander_novice_hall
+    kind: solo
+    cast: [lysander]
+    until: [tower]
+    lines:
+      - {by: lysander, text: "The Tower turned me away at fourteen. It will open the gate for me now. I want to see the magister's face."}
+
+  - id: lysander_oruun_tower
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_topic: [tower]}
+    lines:
+      - {by: lysander, text: "He talks about the Tower as if he had been past its lower library. I have tried for ten years."}
+
+  - id: lysander_tower_gate
+    kind: event
+    cast: [lysander]
+    after: [tower]
+    lines:
+      - {by: lysander, text: "The magister did not remember me. I stood at that gate in the rain for three days when I was fourteen."}
+
+  - id: lysander_dots_page
+    kind: solo
+    cast: [lysander]
+    lines:
+      - {by: lysander, text: "Every book I took from the lower library ends on the same page: dots, in rows. I asked a scribe what it says, and he said it says nothing."}
+
+  - id: lysander_tenth_page
+    kind: solo
+    cast: [lysander]
+    lines:
+      - {by: lysander, text: "I learned fire from nine pages out of the lower library. The tenth was missing, so I worked it out myself and lost a sleeve."}
+
+  - id: lysander_village_well
+    kind: solo
+    cast: [lysander]
+    if: {region: [highlands]}
+    lines:
+      - {by: lysander, text: "My village is an hour's walk under the Tower. We drew water at night by the light of its white fire."}
+
+  - id: lysander_map_ink
+    kind: solo
+    cast: [lysander]
+    lines:
+      - {by: lysander, text: "This map spells it 'Silverbow'. I have corrected it in ink, so the next owner will know it is Silverbough."}
+
+  - id: lysander_tower_windows
+    kind: solo
+    cast: [lysander]
+    if: {night: true, region: [highlands]}
+    lines:
+      - {by: lysander, text: "From these hills the Tower shows thirty-one windows at night. Two are always dark. They were dark when I was a child."}
+
+  - id: lysander_wrist_burn
+    kind: solo
+    cast: [lysander]
+    if: {hurt: true}
+    lines:
+      - {by: lysander, text: "The burn on my wrist is my own fire. The target moved."}
+
+  - id: lysander_eleven_reasons
+    kind: solo
+    cast: [lysander]
+    lines:
+      - {by: lysander, text: "The novice hall never gave me a reason. I wrote down eleven possible ones and have since disproved ten."}
+
+  - id: lysander_white_chamber_lamps
+    kind: event
+    cast: [lysander]
+    if: {promoted: [lysander], form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "When I close my eyes I hear the ceiling lamps of the white chamber, lighting one by one."}
+      - {by: lysander, text: "Nobody wrote that into the trial."}
+
+  - id: lysander_magisters_bow
+    kind: event
+    cast: [lysander]
+    after: [raising, lysander_tower_gate]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "The magisters bow to me now. The one who did not remember me bows lowest."}
+
+  - id: lysander_lich_hands
+    kind: event
+    cast: [lysander]
+    if: {promoted: [lysander], form: {lysander: lich}}
+    lines:
+      - {by: lysander, text: "My hands are cold and they stay cold. I have written it down: no change after a night by the fire."}
+
+  - id: lysander_lich_gate
+    kind: solo
+    cast: [lysander]
+    if: {form: {lysander: lich}}
+    lines:
+      - {by: lysander, text: "The Tower's wards turn back the undead, so its gate is shut to me again. This time I shut it first."}
+
+  - id: lysander_tower_cut
+    kind: event
+    cast: [lysander]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: lysander, text: "The Lich King wore the Tower's cut: long hem, three bands at the cuff. I grew up watching that cut go up our road."}
+
+  - id: lysander_archive_teeth
+    kind: event
+    cast: [lysander]
+    if: {quest_done: [archive_missing_volumes]}
+    lines:
+      - {by: lysander, text: "Keeper Ilthaea's books grew legs and teeth. I have read books that deserved teeth more."}
+
+  - id: lysander_far_wall
+    kind: event
+    cast: [lysander]
+    if: {level_up: [lysander]}
+    lines:
+      - {by: lysander, text: "My fire reached the far wall today, as the library pages said it would at this stage. They were right, for once."}
+
+  - id: lysander_second_blow
+    kind: event
+    cast: [lysander]
+    if: {fell: [lysander]}
+    lines:
+      - {by: lysander, text: "I remember the first blow and not the second. Nobody is to describe the second."}
+
+  - id: lysander_oruun_long_road
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_long_road]}
+    lines:
+      - {by: lysander, text: "The Tower has not told us why it needs us. It never told me why it did not need me, either."}
+
+  - id: lysander_oruun_ash
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_ash]}
+    lines:
+      - {by: lysander, text: "Ash-walkers. I have looked for that word in three Tower books, and it is in none of them."}
+
+  - id: lysander_oruun_empty_chair
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_tower_late]}
+    lines:
+      - {by: lysander, text: "The Tower looked past me at fourteen. If it is looking at us now, let it look."}
+
+  - id: lysander_oruun_seals
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_seals_secret]}
+    lines:
+      - {by: lysander, text: "If the seals keep a secret, the Tower has written it down somewhere. It writes everything down and reads none of it."}
+
+  - id: lysander_oruun_plans
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_dragons_built]}
+    lines:
+      - {by: lysander, text: "He says the Tower built the dragons. The Tower cannot mend a stair without a council; I want to see the plans."}
+
+  - id: lysander_oruun_from_inside
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_in_you], form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "He can see it from the sea. I feel it from the inside, and I will not describe that to him."}
+
+  - id: lysander_oruun_lighter
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_sleeps_lighter], form: {lysander: archmage}}
+    lines:
+      - {by: lysander, text: "He is right that I sleep lighter. I do not like him knowing it."}
+
+  - id: lysander_oruun_last_one
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_keep_safe]}
+    lines:
+      - {by: lysander, text: "Broken, like the last one. So the Lich King held the Light once, and the Tower never wrote that where I could read it."}
+
+  - id: lysander_oruun_given
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [kill_lich_king]}
+    lines:
+      - {by: lysander, text: "Take what they give you, he says. The Tower gave me a shut gate, and I took that."}
+
+  - id: lysander_oruun_guarded_door
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [kill_god_of_death]}
+    lines:
+      - {by: lysander, text: "I want to know what is behind that door before the Tower tells me."}
+
+  - id: lysander_oruun_eastern_isles
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [kill_samurai]}
+    lines:
+      - {by: lysander, text: "He says the Tower touched that castle. Its books never mention the Eastern Isles, and I would have noticed."}
+
+  - id: lysander_oruun_never_runs
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_best_thing]}
+    lines:
+      - {by: lysander, text: "The Tower gave us its best thing. In a hard winter it would not give my village lamp oil."}
+
+  - id: lysander_oruun_what_fire_is
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_line: [camp_mage_hands]}
+    lines:
+      - {by: lysander, text: "Nobody knows what fire is. I know what it does and where to put it."}
+
+  - id: lysander_oruun_cheap_praise
+    kind: oruun
+    cast: [lysander]
+    if: {oruun_topic: [praise]}
+    lines:
+      - {by: lysander, text: "His praise is cheap. I learned fire from pages that never once said 'well done'."}

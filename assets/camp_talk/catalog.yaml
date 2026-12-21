@@ -1,0 +1,83 @@
+# The heroes' talk at rest (internal/game/camp_talk.go, docs/camp-talk-plan.md).
+# A rest carries at most one scene, after the captain's words: a reaction to
+# what he said (kind oruun), else a scene about a kill, a fall, a level or a
+# promotion since the last rest (kind event), else an event scene a gate
+# opened (a story beat, a quest done, a region), else - by
+# camp_talk.idle_chance in config.yaml - ordinary talk (solo, pair, group).
+# When he spoke at this rest the heroes answer what he said or keep quiet.
+# Reactions and kill/fall/level events: a scene naming its heroes beats one
+# cast only by roles, a scene in a chain (linked by after) beats one outside
+# it, then the most specific wins. Gate scenes: one with until first, then a
+# story beat or a quest, then a region, at random within each. Ordinary talk:
+# any open scene, at random. A scene plays once a run.
+#
+# Each sibling scene file has one scenes: list. Put any dynamic cast or
+# group in shared.yaml, a single named hero in heroes/<hero>.yaml and
+# each fixed pair in pairs/<later hero>.yaml (config.yaml roster order).
+# Scene IDs are global save keys. Never rename one to move it.
+#
+# Scene fields:
+#   id      lowercase, unique, never a story event or captain line id
+#   kind    oruun | event | solo | pair | group (solo 1 hero, pair 2, group 3-4)
+#   cast    roster heroes by key (the name, lowercased)
+#   roles   slots filled by any other hero: {trait: x} and/or {not_trait: y}
+#   if      conditions, all of which must hold (a list of keys holds when any
+#           one does; a list of participants needs every one):
+#             night, hurt (the party lay down below half health)
+#             scene: camp pictures   region: maps the party camps in
+#             quest_done: quests     killed: monsters since the last rest, or boss
+#             fell, level_up, promoted: participants, since the last rest
+#             form: {participant: archmage | lich | none} (a named hero
+#               needs promoted art: only some heroes can ever be raised)
+#             was_captive: participants freed from the Mountain Prison this run
+#             oruun_line: captain lines   oruun_topic: captain topics
+#             rests_min: rests this run, this one counted
+#   after   scenes, story events or captain lines that must all be seen; a
+#           scene named here plays at least camp_talk.chain_gap_rests before
+#           (reactions and kill/fall/level/promotion events do not wait)
+#   until   any one of them seen closes the scene
+#   lines   1-4 lines {by, text, variants}; by names a participant
+# Text: ASCII, at most max_text_chars characters with names filled in.
+# Placeholders {who.name}, {who.he}, {who.him}, {who.his} (capitalised
+# {who.He}...) take a participant's name and pronouns (config.yaml roster).
+# variants: {hero: text} replaces a role's line when that hero fills the role.
+# Events wait camp_talk.event_wait_rests rests for a scene; a rest where Oruun
+# spoke (it answers only him) or whose scene was skipped before its first line
+# does not count.
+
+# Closed set of traits. devout: trusts the Light and the Tower. doubter:
+# questions them. practical: food, gear, pay. curious: asks how things work.
+# proud: rank and name. blunt: says it plainly. wry: dry humor. warm: looks
+# after the others. wary: expects trouble. reckless: goes in first. greedy:
+# counts loot. bookish: reads, knows old names. superstitious: charms, omens.
+traits: [devout, doubter, practical, curious, proud, blunt, wry, warm, wary, reckless, greedy, bookish, superstitious]
+
+# What the shipped talk must reach (a test checks): per hero, solo scenes and
+# reactions to the captain; per pair of heroes, scenes naming exactly them.
+coverage: {solo: 10, oruun: 10, pair: 10}
+
+# Longest line, names filled in (each placeholder at the longest roster name):
+# two rows of the camp strip at its narrowest.
+max_text_chars: 150
+
+# Every roster hero's traits (docs/camp-talk-plan.md, hero bible).
+voices:
+  gareth:    {traits: [proud, blunt, wary]}
+  lysander:  {traits: [proud, bookish, doubter]}
+  celestine: {traits: [devout, warm]}
+  silvelyn:  {traits: [reckless, wry, practical]}
+  auberon:   {traits: [devout, proud, blunt]}
+  mirelle:   {traits: [curious, warm]}
+  nyra:      {traits: [greedy, wry, wary]}
+  grikka:    {traits: [blunt, warm, reckless]}
+  vaelith:   {traits: [bookish, curious, proud]}
+  auralis:   {traits: [devout, curious]}
+  brinna:    {traits: [warm, practical, superstitious]}
+  gwen:      {traits: [proud, reckless, blunt]}
+  sora:      {traits: [blunt, wry, devout]}
+  isolde:    {traits: [practical, proud, wary]}
+  mara:      {traits: [wary, practical, wry]}
+  elara:     {traits: [curious, reckless, practical]}
+  kael:      {traits: [wry, warm, wary]}
+  anahit:    {traits: [wary, practical, wry]}
+  yael:      {traits: [curious, bookish, warm]}

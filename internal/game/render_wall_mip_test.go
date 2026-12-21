@@ -1,8 +1,10 @@
 package game
 
 import (
+	"cmp"
 	"image"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,15 +16,15 @@ import (
 // this, Ebitengine's per-call minimum pinned distant city walls to level 0 at a
 // measured 12.4 and 24.7 texels per pixel horizontally.
 func TestWallMipLevelLeavesAtMostTwoTexelsPerPixelHorizontally(t *testing.T) {
-	grid := wallRipmapSizes(256, 256)
-	maxLx := len(grid[0]) - 1
+	rm := wallMipTestGrid()
+	maxLx := len(rm.levels[0]) - 1
 	for _, footprint := range []float64{1, 1.7, 2, 3.2, 5.4, 10, 12.4, 15.9, 16, 24.7, 29.2, 64, 255} {
-		level, blend := mipLevelBlend(float32(footprint), maxLx)
-		residual := footprint / math.Pow(2, float64(level))
+		sel := wallMipSelect(rm, 0, footprint/256, 256, 1, 256, 256)
+		residual := footprint / math.Pow(2, float64(sel.lx))
 		if residual > 2.0001 {
-			t.Errorf("footprint %.1f -> level %d leaves %.2f texels/pixel, want <= 2", footprint, level, residual)
+			t.Errorf("footprint %.1f -> level %d leaves %.2f texels/pixel, want <= 2", footprint, sel.lx, residual)
 		}
-		if blend > 0 && level+1 > maxLx {
+		if sel.ax > 0 && sel.lx+1 > maxLx {
 			t.Errorf("footprint %.1f asks to blend past the last level %d", footprint, maxLx)
 		}
 	}
@@ -33,17 +35,16 @@ func TestWallMipLevelLeavesAtMostTwoTexelsPerPixelHorizontally(t *testing.T) {
 // X-only chain shipped once and left exactly that unfiltered - the brick rows
 // aliased into light/dark horizontal bands shimmering through the approach.
 func TestWallMipLevelLeavesAtMostTwoTexelsPerPixelVertically(t *testing.T) {
-	grid := wallRipmapSizes(256, 256)
-	maxLy := len(grid) - 1
+	rm := wallMipTestGrid()
 	for _, wallHeight := range []float64{256, 128, 90, 35, 16, 8, 4, 2} {
 		footprint := wallSliceVerticalFootprint(256, wallHeight)
-		level, blend := mipLevelBlend(float32(footprint), maxLy)
-		residual := footprint / math.Pow(2, float64(level))
+		sel := wallMipSelect(rm, 0, 1./256, 256, 1, 256, wallHeight)
+		residual := footprint / math.Pow(2, float64(sel.ly))
 		if residual > 2.0001 {
 			t.Errorf("wall height %.0fpx (footprint %.1f) -> level %d leaves %.2f texels/pixel, want <= 2",
-				wallHeight, footprint, level, residual)
+				wallHeight, footprint, sel.ly, residual)
 		}
-		if blend > 0 && level+1 > maxLy {
+		if maxLy := len(rm.levels) - 1; sel.ay > 0 && sel.ly+1 > maxLy {
 			t.Errorf("wall height %.0fpx asks to blend past the last level %d", wallHeight, maxLy)
 		}
 	}
@@ -268,13 +269,25 @@ func TestWallRipmapHasOneAuthoritativeBuilder(t *testing.T) {
 	}
 }
 
-func TestSynchronousWallRipmapBuilderUsesGutteredLevelBounds(t *testing.T) {
-	source := ebiten.NewImage(4, 4)
+// wallMipTestRipmap is the production ripmap of a w x h wall, packed as the
+// game packs it.
+func wallMipTestRipmap(t *testing.T, w, h int) *wallRipmap {
+	t.Helper()
+	source := ebiten.NewImage(w, h)
 	r := &Renderer{}
-	rm := r.wallRipmapForCPU(source, image.NewRGBA(image.Rect(0, 0, 4, 4)))
-	if rm == nil {
-		t.Fatal("synchronous builder did not create a ripmap")
+	rm := r.wallRipmapForCPU(source, image.NewRGBA(image.Rect(0, 0, w, h)))
+	if rm == nil || len(rm.levels) == 0 {
+		t.Fatalf("synchronous builder did not create a %dx%d ripmap", w, h)
 	}
+	t.Cleanup(func() {
+		r.resetMapRenderResourceResidency()
+		source.Deallocate()
+	})
+	return rm
+}
+
+func TestSynchronousWallRipmapBuilderUsesGutteredLevelBounds(t *testing.T) {
+	rm := wallMipTestRipmap(t, 4, 4)
 	tests := []struct {
 		name string
 		iy   int
@@ -282,8 +295,8 @@ func TestSynchronousWallRipmapBuilderUsesGutteredLevelBounds(t *testing.T) {
 		want image.Rectangle
 	}{
 		{name: "full resolution", iy: 0, ix: 0, want: image.Rect(0, 0, 12, 6)},
-		{name: "both axes reduced", iy: 1, ix: 1, want: image.Rect(0, 0, 6, 4)},
-		{name: "one texel terminal", iy: 2, ix: 2, want: image.Rect(0, 0, 3, 3)},
+		{name: "both axes reduced", iy: 1, ix: 1, want: image.Rect(12, 6, 18, 10)},
+		{name: "one texel terminal", iy: 2, ix: 2, want: image.Rect(18, 10, 21, 13)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -292,7 +305,6 @@ func TestSynchronousWallRipmapBuilderUsesGutteredLevelBounds(t *testing.T) {
 			}
 		})
 	}
-	r.resetMapRenderResourceResidency()
 }
 
 func TestResetMapRenderResourceResidencyClearsWallRipmaps(t *testing.T) {
@@ -360,7 +372,7 @@ func TestWallRipmapPerTextureBudgetRejectsOversizedSource(t *testing.T) {
 // RGB by A a second time. Shipped once as a dark band crawling along every
 // wall at the level-transition zone.
 func TestWallMipVerticesPremultiplyCrossoverAlpha(t *testing.T) {
-	opaque := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 1, 50, 200, 0.25, 0.30, 0.8, 1)
+	opaque := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 101, 50, 200, 0.25, 0.30, 0.8, 1)
 	if len(opaque) != 4 {
 		t.Fatalf("vertices = %d, want 4", len(opaque))
 	}
@@ -369,7 +381,7 @@ func TestWallMipVerticesPremultiplyCrossoverAlpha(t *testing.T) {
 			t.Fatalf("opaque vertex %d color = (%.3f, a=%.3f), want (0.8, a=1)", i, v.ColorR, v.ColorA)
 		}
 	}
-	faded := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 1, 50, 200, 0.25, 0.30, 0.8, 0.5)
+	faded := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 101, 50, 200, 0.25, 0.30, 0.8, 0.5)
 	for i, v := range faded {
 		if math.Abs(float64(v.ColorR)-0.4) > 1e-6 || math.Abs(float64(v.ColorA)-0.5) > 1e-6 {
 			t.Fatalf("faded vertex %d color = (%.3f, a=%.3f), want (0.4, a=0.5)", i, v.ColorR, v.ColorA)
@@ -406,8 +418,9 @@ func TestWallMipTriangleOptions(t *testing.T) {
 func TestWallMipPatternPositionIsLevelInvariant(t *testing.T) {
 	const fullW, fullH, leftU, rightU = 256.0, 256.0, 0.25, 0.50
 	legacy := appendWallMipSliceVertices(nil, fullW, fullW, fullH, fullH, 0, 1, 0, 100, leftU, rightU, 1, 1)
-	if math.Abs(float64(legacy[0].SrcX)-(fullW+leftU*fullW+0.5)) > 1e-4 {
-		t.Errorf("level 0 SrcX = %.4f, want the legacy %.4f", legacy[0].SrcX, fullW+leftU*fullW+0.5)
+	middle := fullW * wallMipSideCopies
+	if math.Abs(float64(legacy[0].SrcX)-(middle+leftU*fullW+0.5)) > 1e-4 {
+		t.Errorf("level 0 SrcX = %.4f, want the legacy %.4f", legacy[0].SrcX, middle+leftU*fullW+0.5)
 	}
 	gutter := float64(wallMipVerticalGutterRows)
 	if math.Abs(float64(legacy[0].SrcY)-(gutter+0.5)) > 1e-4 ||
@@ -417,7 +430,7 @@ func TestWallMipPatternPositionIsLevelInvariant(t *testing.T) {
 	}
 
 	patternU := func(srcX float32, levelW float64) float64 {
-		return float64(srcX)/levelW - 1 // strip the middle-copy offset, back to tile units
+		return float64(srcX)/levelW - wallMipSideCopies // strip the middle-copy offset, back to tile units
 	}
 	for _, levelW := range []float64{128, 64, 32, 4, 1} {
 		verts := appendWallMipSliceVertices(nil, levelW, fullW, fullH, fullH, 0, 1, 0, 100, leftU, rightU, 1, 1)
@@ -445,29 +458,31 @@ func TestWallMipPatternPositionIsLevelInvariant(t *testing.T) {
 				levelH, topSource, bottomSource)
 		}
 	}
-
-	// Sampling happens in the middle of the repeated copies so a wrapping
-	// interval still finds real neighbouring pixels.
-	if legacy[0].SrcX <= 256 || legacy[1].SrcX >= 512 {
-		t.Errorf("source X %.1f..%.1f is outside the middle tile copy", legacy[0].SrcX, legacy[1].SrcX)
-	}
 }
 
-// wallMipSelect resolves both axes independently - the grazing case wants deep
-// X and Y=0, the head-on far case wants X near 0 and deep Y.
-func TestWallMipSelectResolvesAxesIndependently(t *testing.T) {
-	rm := &wallRipmap{levels: make([][]*ebiten.Image, wallMaxVerticalMipLevels+1)}
-	for iy := range rm.levels {
-		rm.levels[iy] = make([]*ebiten.Image, 9)
+// wallMipTestGrid is a 256x256 tile's level grid; wallMipSelect reads only
+// its shape.
+func wallMipTestGrid() *wallRipmap {
+	sizes := wallRipmapSizes(256, 256)
+	rm := &wallRipmap{levels: make([][]*ebiten.Image, len(sizes))}
+	for iy, row := range sizes {
+		rm.levels[iy] = make([]*ebiten.Image, len(row))
 	}
+	return rm
+}
+
+// wallMipSelect resolves both axes independently: the grazing case wants deep
+// X and Y=0, the head-on far case the same deep level on both axes.
+func TestWallMipSelectResolvesAxesIndependently(t *testing.T) {
+	rm := wallMipTestGrid()
 	// Grazing: 20 texels/pixel horizontally, full-height wall.
 	sel := wallMipSelect(rm, 0.2, 0.2+20.0/256.0, 256, 1, 256, 512)
 	if sel.lx < 3 || sel.ly != 0 {
 		t.Errorf("grazing selection = (lx=%d, ly=%d), want deep X and ly=0", sel.lx, sel.ly)
 	}
 	// Head-on at ~20 tiles: one tile spans ~35px both ways, so BOTH axes must
-	// land on the same deep level (footprint 7.31 -> lod 2.87, past the blend
-	// window -> snaps to 3, same as the standee contract).
+	// land on the same deep level (footprint 7.31: level 3 with the scenery
+	// bias, crossing about a fifth of the way towards 4).
 	sel = wallMipSelect(rm, 0.2, 0.2+(256.0/35.0)/256.0, 256, 1, 256, 35)
 	if sel.lx != 3 || sel.ly != 3 {
 		t.Errorf("head-on selection = (lx=%d, ly=%d), want (3,3)", sel.lx, sel.ly)
@@ -479,5 +494,156 @@ func TestWallMipSelectResolvesAxesIndependently(t *testing.T) {
 	}
 	if sel.ly+1 > wallMaxVerticalMipLevels && sel.ay > 0 {
 		t.Error("Y crossover escapes the grid")
+	}
+}
+
+// Exercise the queued geometry itself. A white background leaking between
+// two courses or the loss of the diagonal ripmap pass would both pulse as
+// the top of the wall crosses pixel centres.
+func TestWallMipCoverageAndDiagonal(t *testing.T) {
+	grid := wallMipTestRipmap(t, 64, 64)
+	const top, height = 41.25, 16.375
+	s := wallMipSelect(grid, 0, 1./16, 64, 1, 64, height)
+	x, y := float64(s.ax), float64(s.ay)
+	if x*y < .01 || x >= 1 || y >= 1 {
+		t.Fatalf("fixture misses crossover: %+v", s)
+	}
+	weights := [4]float64{(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y}
+	for _, mirror := range []bool{false, true} {
+		r := &Renderer{}
+		r.drawWallMipLayers(nil, grid, 64, 64, 3, 1, top, height, 0, 1./16, .75, true, mirror)
+		for row := 23; row <= 59; row++ {
+			center := float32(row) + .5
+			var got [4]float64
+			for _, batch := range r.wallMipBatches {
+				for i := 0; i < len(batch.verts); i += 4 {
+					v, w := batch.verts[i], batch.verts[i+2]
+					if center < min(v.DstY, w.DstY) || center >= max(v.DstY, w.DstY) {
+						continue
+					}
+					if v.SrcY == w.SrcY || math.Abs(float64(v.ColorR-.75*v.ColorA)) > 1e-6 {
+						t.Fatalf("invalid row mapping or tint: %+v %+v", v, w)
+					}
+					for slot := range got {
+						got[slot] *= 1 - float64(v.ColorA)
+						if batch.source == grid.levels[s.ly+slot/2][s.lx+slot%2] {
+							got[slot] += float64(v.ColorA)
+						}
+					}
+				}
+			}
+			start := top
+			if mirror {
+				start -= height
+			}
+			coverage := max(0., min(float64(row+1), top+height)-max(float64(row), start))
+			for j, weight := range weights {
+				if math.Abs(got[j]-weight*coverage) > 1e-5 {
+					t.Fatalf("mirror=%t row=%d weight[%d]=%.6f want %.6f", mirror, row, j, got[j], weight*coverage)
+				}
+			}
+		}
+	}
+}
+
+// Every queued quad samples inside its own level, bilinear taps included, at
+// the slice's U for its screen X up to whole tiles. Reading past the copies
+// picks up the neighbouring level of the sheet, and far grazing walls flicker
+// as it slides in and out. The rows reach the one-texel level (under Panini,
+// whose samples can land anywhere in a quad), cross into it or into the
+// two-texel level from a wide slice, and use an odd tile size, whose levels
+// are not whole halvings on either axis.
+func TestWallMipSlicesSampleInsideTheirLevel(t *testing.T) {
+	tests := []struct {
+		name           string
+		w, h           int
+		screenX, width int
+		leftU, rightU  float64
+		height         float64
+		panini         bool
+		coarsest       image.Point // narrowest level width and shortest height reached
+	}{
+		{"grazing column under Panini", 256, 256, 161, 1, .341, -3.75, 30, true, image.Pt(1, 16)},
+		{"two-pixel slice crossing into one texel", 256, 256, 40, 2, .9, 2.1, 30, false, image.Pt(1, 16)},
+		{"eight-pixel slice crossing into two texels", 256, 256, 40, 8, .5, 3.06, 30, false, image.Pt(2, 16)},
+		{"odd tile size", 100, 60, 40, 1, .95, 1.1, 12, false, image.Pt(3, 7)},
+	}
+	prev := activeWorldRaster
+	t.Cleanup(func() { activeWorldRaster = prev })
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rm := wallMipTestRipmap(t, tt.w, tt.h)
+			screen := ebiten.NewImage(320, 176)
+			defer screen.Deallocate()
+			activeWorldRaster = nil
+			if tt.panini {
+				var p paniniRasterizer
+				p.configure(screen, newPaniniProjection(160, 88, 130, 1))
+				activeWorldRaster = &p
+			}
+			r := &Renderer{}
+			const top = 70
+			r.drawWallMipLayers(screen, rm, float64(tt.w), float64(tt.h), tt.screenX, tt.width, top, tt.height, tt.leftU, tt.rightU, 1, true, false)
+			coarsest := image.Pt(tt.w, tt.h)
+			for _, batch := range r.wallMipBatches {
+				if len(batch.verts) == 0 {
+					continue
+				}
+				bounds := batch.source.Bounds()
+				levelW := bounds.Dx() / wallMipRepeats
+				levelH := bounds.Dy() - 2*wallMipVerticalGutterRows
+				coarsest = image.Pt(min(coarsest.X, levelW), min(coarsest.Y, levelH))
+				var spans [][2]float32
+				quadOff := 0.0
+				for i, v := range batch.verts {
+					if v.SrcX < .5 || v.SrcX > float32(bounds.Dx())-.5 || v.SrcY < .5 || v.SrcY > float32(bounds.Dy())-.5 {
+						t.Fatalf("level %d texels wide: vertex %d samples (%.3f, %.3f) outside %v less a half texel", levelW, i, v.SrcX, v.SrcY, bounds.Size())
+					}
+					if i%4 == 0 {
+						spans = append(spans, [2]float32{v.DstX, batch.verts[i+1].DstX})
+						if v.SrcX == batch.verts[i+1].SrcX {
+							t.Fatalf("level %d texels wide: quad %d has no slope across", levelW, i/4)
+						}
+					}
+					// The unclipped rows sample the tile's first and last
+					// full-res row centres, in the level's own height.
+					for _, edge := range []struct{ y, v float64 }{{top, .5 / float64(tt.h)}, {top + tt.height, 1 - .5/float64(tt.h)}} {
+						if v.DstY == float32(edge.y) {
+							if got := (float64(v.SrcY) - wallMipVerticalGutterRows) / float64(levelH); math.Abs(got-edge.v) > 1e-4 {
+								t.Fatalf("level %d rows high: vertex %d at row %g samples tile V %.4f, want %.4f", levelH, i, edge.y, got, edge.v)
+							}
+						}
+					}
+					if levelW == 1 {
+						continue // every column of a one-texel level is the same
+					}
+					// One whole-tile wrap per quad: a separate wrap at each end
+					// would change the slope and the phase between them.
+					u := tt.leftU + (float64(v.DstX)-float64(tt.screenX))/float64(tt.width)*(tt.rightU-tt.leftU)
+					sampled := float64(v.SrcX)/float64(levelW) - wallMipSideCopies - .5/float64(tt.w)
+					off := sampled - u
+					if i%4 == 0 {
+						quadOff = math.Round(off)
+					}
+					if math.Abs(off-quadOff) > 1e-4 {
+						t.Fatalf("level %d texels wide: vertex %d at x %.3f samples tile U %.4f, want %.4f plus the quad's %g tiles", levelW, i, v.DstX, sampled, u, quadOff)
+					}
+				}
+				slices.SortFunc(spans, func(a, b [2]float32) int { return cmp.Compare(a[0], b[0]) })
+				end := float32(tt.screenX)
+				for _, s := range spans {
+					if s[0] > end {
+						t.Fatalf("level %d texels wide: spans %v leave a gap", levelW, spans)
+					}
+					end = max(end, s[1])
+				}
+				if spans[0][0] != float32(tt.screenX) || end != float32(tt.screenX+tt.width) {
+					t.Fatalf("level %d texels wide: spans %v do not cover columns %d..%d", levelW, spans, tt.screenX, tt.screenX+tt.width)
+				}
+			}
+			if coarsest != tt.coarsest {
+				t.Fatalf("fixture reaches level size %v, want %v", coarsest, tt.coarsest)
+			}
+		})
 	}
 }

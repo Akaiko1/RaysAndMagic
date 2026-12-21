@@ -1,0 +1,456 @@
+scenes:
+  # --- gareth + mirelle ---
+  - id: gareth_mirelle_fox
+    kind: pair
+    cast: [gareth, mirelle]
+    lines:
+      - {by: mirelle, text: "The fox at the edge of the light has been there an hour."}
+      - {by: gareth, text: "I know. I counted it with the exits."}
+      - {by: mirelle, text: "It is not an exit."}
+      - {by: gareth, text: "It came in by one."}
+
+  - id: gareth_mirelle_crickets
+    kind: pair
+    cast: [gareth, mirelle]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "The crickets stopped."}
+      - {by: gareth, text: "Where?"}
+      - {by: mirelle, text: "Here. It was you. You stood up."}
+      - {by: gareth, text: "Then they have good sense."}
+
+  - id: gareth_mirelle_two_silver
+    kind: pair
+    cast: [gareth, mirelle]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: gareth, text: "The elves jailed you for a stag. In Seabright I would have fined you two silver."}
+      - {by: mirelle, text: "And the stag?"}
+      - {by: gareth, text: "Not my ward. Yours, it seems."}
+
+  - id: gareth_mirelle_no_laugh
+    kind: pair
+    cast: [gareth, mirelle]
+    lines:
+      - {by: mirelle, text: "The stag had a light in its eye that blinked at a slow count. You do not laugh."}
+      - {by: gareth, text: "I saw lamps under the water once. Nobody believed me. I do not laugh."}
+
+  - id: gareth_mirelle_moths
+    kind: pair
+    cast: [gareth, mirelle]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: gareth, text: "Since the Raising the animals keep away from your bedroll."}
+      - {by: mirelle, text: "Even the moths."}
+      - {by: gareth, text: "Good for a post. Bad for you. I know the difference."}
+
+  - id: gareth_mirelle_sentry
+    kind: pair
+    cast: [gareth, mirelle]
+    if: {form: {mirelle: lich}}
+    lines:
+      - {by: mirelle, text: "Everything runs from me now. Birds, mice, the dog at the last farm."}
+      - {by: gareth, text: "I do not run."}
+      - {by: mirelle, text: "You are a poor squirrel, Gareth."}
+      - {by: gareth, text: "I am a good sentry. Take what you can get."}
+
+  - id: gareth_mirelle_split_oak
+    kind: event
+    cast: [gareth, mirelle]
+    if: {region: [highlands]}
+    lines:
+      - {by: mirelle, text: "These are my woods. The stag crossed here, by the split oak."}
+      - {by: gareth, text: "Where does the elf ground start?"}
+      - {by: mirelle, text: "At the stream. Nobody marks it."}
+      - {by: gareth, text: "I will mark it on our map. A line, and the word 'elves'."}
+
+  - id: gareth_mirelle_crow
+    kind: event
+    cast: [gareth, mirelle]
+    if: {fell: [gareth]}
+    lines:
+      - {by: mirelle, text: "A crow sat by you while you were down. I chased it off."}
+      - {by: gareth, text: "Thank you."}
+      - {by: mirelle, text: "It only wanted to look. So did I. Do not do that again."}
+
+  - id: gareth_mirelle_beetle
+    kind: event
+    cast: [gareth, mirelle]
+    if: {fell: [mirelle]}
+    lines:
+      - {by: gareth, text: "You stopped in the middle of a fight to look at a beetle."}
+      - {by: mirelle, text: "It was hurt."}
+      - {by: gareth, text: "So were you, a moment later."}
+
+  - id: gareth_mirelle_owls
+    kind: oruun
+    cast: [gareth, mirelle]
+    if: {oruun_line: [camp_told_it]}
+    lines:
+      - {by: mirelle, text: "He says he told it not to come. Told what?"}
+      - {by: gareth, text: "I do not know. I keep the watch anyway."}
+      - {by: mirelle, text: "The owls went quiet when he spoke. I do not like that."}
+
+  # --- lysander + mirelle ---
+  - id: lysander_mirelle_owl_supper
+    kind: pair
+    cast: [lysander, mirelle]
+    lines:
+      - {by: lysander, text: "The owl does not understand you."}
+      - {by: mirelle, text: "It came closer. That is understanding enough."}
+      - {by: lysander, text: "It came closer to my supper."}
+
+  - id: lysander_mirelle_first_page
+    kind: pair
+    cast: [lysander, mirelle]
+    lines:
+      - {by: mirelle, text: "What do your books say about a stag with a light in its eye?"}
+      - {by: lysander, text: "Nothing. I looked twice."}
+      - {by: mirelle, text: "Then I will write the first page."}
+      - {by: lysander, text: "Spell 'stag' with one G."}
+
+  - id: lysander_mirelle_told_never
+    kind: pair
+    cast: [lysander, mirelle]
+    lines:
+      - {by: lysander, text: "Your woods are a day west of my village. We were told never to go in."}
+      - {by: mirelle, text: "We were told never to go up to the Tower."}
+      - {by: lysander, text: "We both went."}
+
+  - id: lysander_mirelle_frogs
+    kind: pair
+    cast: [lysander, mirelle]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "You are quiet tonight. The frogs noticed."}
+      - {by: lysander, text: "The frogs are not part of this conversation."}
+
+  - id: lysander_mirelle_half_a_day_round
+    kind: pair
+    cast: [lysander, mirelle]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: lysander, text: "You were caged for following a deer."}
+      - {by: mirelle, text: "A sick stag. I would follow it again."}
+      - {by: lysander, text: "Then walk round the elf ground. It adds half a day."}
+      - {by: mirelle, text: "The stag did not walk round."}
+
+  - id: lysander_mirelle_horses
+    kind: pair
+    cast: [lysander, mirelle]
+    lines:
+      - {by: mirelle, text: "Warn me before you throw fire. The horses at the last inn still shy when you pass."}
+      - {by: lysander, text: "They should. It was very good fire."}
+
+  - id: lysander_mirelle_no_rats
+    kind: event
+    cast: [lysander, mirelle]
+    if: {killed: [lich_king]}
+    lines:
+      - {by: mirelle, text: "The Nexus had no rats. Every ruin has rats."}
+      - {by: lysander, text: "I will note it. No rats."}
+      - {by: mirelle, text: "And no flies."}
+
+  - id: lysander_mirelle_fox
+    kind: pair
+    cast: [lysander, mirelle]
+    if: {night: true, form: {mirelle: lich}}
+    lines:
+      - {by: lysander, text: "The fox came to the edge of the firelight tonight. It looked at you a long time before it ran."}
+      - {by: mirelle, text: "It looked. That is more than yesterday."}
+
+  - id: lysander_mirelle_birds_left
+    kind: pair
+    cast: [lysander, mirelle]
+    if: {form: {lysander: archmage}}
+    lines:
+      - {by: mirelle, text: "The birds left the tree when you sat under it."}
+      - {by: lysander, text: "Birds leave trees."}
+      - {by: mirelle, text: "They did not leave mine."}
+
+  - id: lysander_mirelle_owl_letters
+    kind: pair
+    cast: [lysander, mirelle]
+    lines:
+      - {by: mirelle, text: "Teach me the letters for 'owl'."}
+      - {by: lysander, text: "There are three. Hold the stick like this."}
+      - {by: mirelle, text: "The owl is watching you write its name."}
+      - {by: lysander, text: "Then it can check my spelling."}
+
+  # --- celestine + mirelle ---
+  - id: celestine_mirelle_salt
+    kind: pair
+    cast: [celestine, mirelle]
+    lines:
+      - {by: celestine, text: "What is the fox telling you?"}
+      - {by: mirelle, text: "That your stew needs salt."}
+      - {by: celestine, text: "Tell the fox it may cook tomorrow."}
+
+  - id: celestine_mirelle_jay
+    kind: pair
+    cast: [celestine, mirelle]
+    lines:
+      - {by: mirelle, text: "This jay has a torn wing. Can you mend it?"}
+      - {by: celestine, text: "I have only ever healed people."}
+      - {by: mirelle, text: "It is a small person. Try."}
+      - {by: celestine, text: "It closed from the edges in, the same as yours. Look at it hop."}
+
+  - id: celestine_mirelle_stag
+    kind: pair
+    cast: [celestine, mirelle]
+    lines:
+      - {by: celestine, text: "Did the sick stag live?"}
+      - {by: mirelle, text: "I do not know. I lost it on elf ground, and it walked off into their turnips."}
+      - {by: celestine, text: "I will pray for it."}
+      - {by: mirelle, text: "Pray it eats the whole row."}
+
+  - id: celestine_mirelle_cellmate
+    kind: pair
+    cast: [celestine, mirelle]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: celestine, text: "Did they feed you in the cell?"}
+      - {by: mirelle, text: "Barley, twice a day. I shared it with a mouse. He was a good cellmate."}
+      - {by: celestine, text: "Then tonight I bless the barley for both of you."}
+
+  - id: celestine_mirelle_crickets
+    kind: pair
+    cast: [celestine, mirelle]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "The nightjar stopped."}
+      - {by: celestine, text: "Should I wake the others?"}
+      - {by: mirelle, text: "No. It stopped when you started praying. It is listening."}
+
+  - id: celestine_mirelle_bones
+    kind: event
+    cast: [celestine, mirelle]
+    if: {region: [dragon_cliffs]}
+    lines:
+      - {by: celestine, text: "I said a prayer over the big bones by the path, for whatever they were."}
+      - {by: mirelle, text: "Good. Nothing else goes near them, so somebody should."}
+
+  - id: celestine_mirelle_crumbs
+    kind: pair
+    cast: [celestine, mirelle]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: mirelle, text: "The jays will not come to my hand since the white chamber. They come to yours."}
+      - {by: celestine, text: "Then I hold out my hand and you hold the crumbs. They will have to come to both of us."}
+
+  - id: celestine_mirelle_cold_hands
+    kind: pair
+    cast: [celestine, mirelle]
+    if: {form: {mirelle: lich}}
+    lines:
+      - {by: celestine, text: "Your hands are cold, Mirelle. Give them here."}
+      - {by: mirelle, text: "The mule will not let me near it now. The birds go up when I walk past."}
+      - {by: celestine, text: "I know. I am not a mule. Give me your hands."}
+
+  - id: celestine_mirelle_ones_we_eat
+    kind: pair
+    cast: [celestine, mirelle]
+    lines:
+      - {by: mirelle, text: "Do you pray for animals?"}
+      - {by: celestine, text: "For the ones we eat. Every night."}
+      - {by: mirelle, text: "And the ones that eat us?"}
+      - {by: celestine, text: "Those I leave to you."}
+
+  - id: celestine_mirelle_oruun_moths
+    kind: oruun
+    cast: [celestine, mirelle]
+    if: {oruun_line: [camp_night_fire]}
+    lines:
+      - {by: mirelle, text: "The moths come to our fire, and he comes to look at it. I like the moths better."}
+      - {by: celestine, text: "So do I. Keep them off the bread, though."}
+
+  # --- silvelyn + mirelle ---
+  - id: silvelyn_mirelle_rabbit
+    kind: pair
+    cast: [silvelyn, mirelle]
+    lines:
+      - {by: mirelle, text: "You are skinning that rabbit while it is still looking at you."}
+      - {by: silvelyn, text: "It stopped looking an hour ago."}
+      - {by: mirelle, text: "I told it you meant well. I lied to a rabbit for you."}
+
+  - id: silvelyn_mirelle_stag
+    kind: pair
+    cast: [silvelyn, mirelle]
+    lines:
+      - {by: mirelle, text: "The stag I followed had a light in its eye."}
+      - {by: silvelyn, text: "If I had seen it first, it would have been supper, light and all."}
+      - {by: mirelle, text: "That is why I made sure I saw it first."}
+
+  - id: silvelyn_mirelle_tracks
+    kind: pair
+    cast: [silvelyn, mirelle]
+    if: {scene: [camp_forest]}
+    lines:
+      - {by: silvelyn, text: "Fox, two hares, a badger by the stream. You talk to them. I read them."}
+      - {by: mirelle, text: "The badger is old and limps on the left. You read half."}
+
+  - id: silvelyn_mirelle_crickets
+    kind: pair
+    cast: [silvelyn, mirelle]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "The fox went to ground an hour ago. Something is out there."}
+      - {by: silvelyn, text: "That something was me, checking snares. Tell the fox it can come out."}
+
+  - id: silvelyn_mirelle_thanks
+    kind: pair
+    cast: [silvelyn, mirelle]
+    lines:
+      - {by: silvelyn, text: "You eat the rabbit like the rest of us."}
+      - {by: mirelle, text: "I thank it first."}
+      - {by: silvelyn, text: "So do I. Out loud, once it is cooked."}
+
+  - id: silvelyn_mirelle_cage
+    kind: pair
+    cast: [silvelyn, mirelle]
+    if: {was_captive: [mirelle]}
+    lines:
+      - {by: silvelyn, text: "The elves jailed you for following a stag onto their ground?"}
+      - {by: mirelle, text: "It was sick. They never asked why I followed it."}
+      - {by: silvelyn, text: "I chased deer across every lord's ground in the forest. Nobody ever caught me to ask."}
+
+  - id: silvelyn_mirelle_archmage
+    kind: pair
+    cast: [silvelyn, mirelle]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: silvelyn, text: "The birds go quiet when you walk past now. It makes stalking easier."}
+      - {by: mirelle, text: "They used to come to me. Now they wait until I am gone."}
+      - {by: silvelyn, text: "I am sorry. That was a bad joke. Walk with me tomorrow anyway."}
+
+  - id: silvelyn_mirelle_lich
+    kind: pair
+    cast: [silvelyn, mirelle]
+    if: {form: {mirelle: lich}}
+    lines:
+      - {by: silvelyn, text: "The deer bolt when you come near. They run straight at me. I never had a better beater."}
+      - {by: mirelle, text: "They used to eat out of my hand."}
+      - {by: silvelyn, text: "I know. I will hunt alone tomorrow."}
+
+  - id: silvelyn_mirelle_crows
+    kind: event
+    cast: [silvelyn, mirelle]
+    if: {region: [dragon_cliffs]}
+    lines:
+      - {by: silvelyn, text: "Nothing to hunt up here. Not a goat, not even a crow."}
+      - {by: mirelle, text: "The crows will not land on the bones. I asked one why. It flew off."}
+
+  - id: silvelyn_mirelle_suffer
+    kind: event
+    cast: [silvelyn, mirelle]
+    if: {killed: [elder_dragon, elder_dragon_red, elder_dragon_green, elder_dragon_gold]}
+    lines:
+      - {by: mirelle, text: "Did it suffer?"}
+      - {by: silvelyn, text: "It did not bleed. Not one drop. I looked."}
+      - {by: mirelle, text: "Then I do not know what I am meant to mourn."}
+
+  - id: silvelyn_mirelle_oruun_owls
+    kind: oruun
+    cast: [silvelyn, mirelle]
+    if: {oruun_line: [camp_fire_seen, camp_night_fire]}
+    lines:
+      - {by: mirelle, text: "He watches the fire. The owls watch it too. The owls are polite about it."}
+      - {by: silvelyn, text: "The owls do not talk back. I like the owls."}
+
+  # --- auberon + mirelle ---
+  - id: auberon_mirelle_cages
+    kind: pair
+    cast: [auberon, mirelle]
+    if: {was_captive: [auberon, mirelle]}
+    lines:
+      - {by: mirelle, text: "You recited your whole charter to the jailers every morning."}
+      - {by: auberon, text: "They had a right to know whom they were holding."}
+      - {by: mirelle, text: "By the second week the crows on the bars knew it too."}
+
+  - id: auberon_mirelle_singer
+    kind: pair
+    cast: [auberon, mirelle]
+    if: {was_captive: [auberon, mirelle]}
+    lines:
+      - {by: auberon, text: "I still dream of the stockade. The bars, the cold, and the jailer who sang at night."}
+      - {by: mirelle, text: "He sang badly. I dream about that part."}
+
+  - id: auberon_mirelle_stag
+    kind: pair
+    cast: [auberon, mirelle]
+    lines:
+      - {by: mirelle, text: "The stag I followed onto elf ground had a light in its eye."}
+      - {by: auberon, text: "Then the Light was in it. I would have followed it too."}
+      - {by: mirelle, text: "It was sick, Auberon. Whatever was in it, it was not kind to it."}
+
+  - id: auberon_mirelle_fox
+    kind: pair
+    cast: [auberon, mirelle]
+    lines:
+      - {by: auberon, text: "You thanked the fox for leaving our bread."}
+      - {by: mirelle, text: "It left the bread. That deserves thanks."}
+      - {by: auberon, text: "It took my cheese."}
+      - {by: mirelle, text: "Then it thanks you."}
+
+  - id: auberon_mirelle_crickets
+    kind: pair
+    cast: [auberon, mirelle]
+    if: {night: true}
+    lines:
+      - {by: mirelle, text: "Listen. The crickets stopped."}
+      - {by: auberon, text: "I hear nothing."}
+      - {by: mirelle, text: "Yes. That is what I said."}
+      - {by: auberon, text: "Then I sit up tonight with my sword across my knees."}
+
+  - id: auberon_mirelle_owls
+    kind: pair
+    cast: [auberon, mirelle]
+    lines:
+      - {by: mirelle, text: "Who do you pray to before you sleep?"}
+      - {by: auberon, text: "The Light. Every night. Who do you?"}
+      - {by: mirelle, text: "The owls. They are awake to hear it, and they answer."}
+
+  - id: auberon_mirelle_hare
+    kind: pair
+    cast: [auberon, mirelle]
+    lines:
+      - {by: mirelle, text: "I set the hare's leg. It will walk by morning."}
+      - {by: auberon, text: "We are eating it tomorrow."}
+      - {by: mirelle, text: "We are not."}
+      - {by: auberon, text: "We are not."}
+
+  - id: auberon_mirelle_archmage
+    kind: event
+    cast: [auberon, mirelle]
+    after: [raising]
+    if: {form: {mirelle: archmage}}
+    lines:
+      - {by: auberon, text: "Archmage. Hold still while I kneel. It is the first article."}
+      - {by: mirelle, text: "Get up, Auberon. The squirrels are staring."}
+      - {by: auberon, text: "Let them stare. They should kneel too."}
+
+  - id: auberon_mirelle_lich
+    kind: event
+    cast: [auberon, mirelle]
+    if: {promoted: [mirelle], form: {mirelle: lich}}
+    lines:
+      - {by: auberon, text: "You took the Dark, Mirelle. I swore never to walk with the dead."}
+      - {by: mirelle, text: "I am not dead. The birds think so. They fly off when I come near."}
+      - {by: auberon, text: "Then I will sit with you. The birds can do as they like."}
+
+  - id: auberon_mirelle_late
+    kind: event
+    cast: [auberon, mirelle]
+    if: {fell: [mirelle]}
+    lines:
+      - {by: auberon, text: "You went down, and I did not reach you in time. That will not happen twice."}
+      - {by: mirelle, text: "You say that about everything."}
+      - {by: auberon, text: "And I keep it."}
+
+  - id: auberon_mirelle_oruun_sleep
+    kind: oruun
+    cast: [auberon, mirelle]
+    if: {oruun_topic: [sleep]}
+    lines:
+      - {by: mirelle, text: "He talks about our sleep. The owls went quiet while he spoke."}
+      - {by: auberon, text: "Owls have sense. I will sleep with my hand on my sword."}
