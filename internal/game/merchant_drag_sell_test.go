@@ -637,9 +637,10 @@ func TestDragStartDoesNotTradeOnTheClickThatBeginsIt(t *testing.T) {
 	fp := installFakePointer(t)
 
 	dlg := npcDialogLayout(g)
-	_, rightX, gridTop, _ := merchantGridLayout(dlg.x, dlg.y)
+	leftX, rightX, gridTop, _ := merchantGridLayout(dlg.x, dlg.y)
 	cx, cy, cw, ch := merchantCellRect(rightX, gridTop, 0)
 	cellX, cellY := cx+cw/2, cy+ch/2
+	betweenGrids := (leftX + merchantGridW + rightX) / 2 // a drop there trades nothing
 
 	screen := ebiten.NewImage(g.config.GetScreenWidth(), g.config.GetScreenHeight())
 	frame := func() {
@@ -667,15 +668,15 @@ func TestDragStartDoesNotTradeOnTheClickThatBeginsIt(t *testing.T) {
 	if g.party.Inventory[0].Count() != 5 {
 		t.Fatalf("the press that begins a drag sold a unit: %d left", g.party.Inventory[0].Count())
 	}
-	fp.moveTo(cellX-60, cellY) // well past dragDeadZone
+	fp.moveTo(betweenGrids, cellY)
 	fp.hold()
 	frame()
 	fp.release()
 	frame()
 	fp.idle()
 
-	if g.party.Inventory[0].Count() != 5 || g.party.Gold != 0 {
-		t.Fatalf("the drag gesture traded: bag=%d gold=%d", g.party.Inventory[0].Count(), g.party.Gold)
+	if g.party.Inventory[0].Count() != 5 || g.party.Gold != 0 || ui.stackSplitPicker.open {
+		t.Fatalf("the drag gesture traded: bag=%d gold=%d picker=%v", g.party.Inventory[0].Count(), g.party.Gold, ui.stackSplitPicker.open)
 	}
 
 	// Control: two plain clicks in place DO sell one unit, so the arbitration

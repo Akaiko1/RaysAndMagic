@@ -547,6 +547,13 @@ func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileW
 				horizon = p.projection.horizon
 			}
 			edges = wallCoverageEdges(top, height, horizon, gy, mirror)
+			// Only the outer top clips scenery, never the mirrored seam.
+			if layer == layers-1 && len(r.wallEdges) != 0 {
+				edge := wallRasterEdge{inset: edges.topInset(), pixel: math.Abs(edges.pixel)}
+				for x := screenX; x < screenX+width; x++ {
+					r.wallEdges[x] = edge
+				}
+			}
 		}
 		for slot, pass := range sel.passes() {
 			if pass.weight == 0 {
@@ -583,8 +590,44 @@ func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileW
 	}
 }
 
+// A filtered edge's inset and final pixel height in perspective coordinates.
+type wallRasterEdge struct {
+	inset, pixel float64
+}
+
+// Clip background art at the inner edge of the partial row drawn by
+// wallSliceEdges.apply. This leaves half a pixel of clearance on either
+// side, including after encoding the clip in the world mesh depth texture.
+// A zero top means full occlusion, including a later opaque depth write.
+func (r *Renderer) standeeWallClip(x int) standeeClipSample {
+	clip := standeeClipSample{state: standeeClipWall, top: r.game.wallTopAt(x)}
+	if clip.top > 0 && x < len(r.wallEdges) {
+		edge := r.wallEdges[x]
+		clip.top += edge.inset
+		clip.pixel = edge.pixel
+	}
+	return clip
+}
+
+func (r *Renderer) sceneryWallTop(x int) float64 {
+	return r.standeeWallClip(x).top
+}
+
 type wallSliceEdges struct {
 	first, last, pixel float64
+}
+
+func (e wallSliceEdges) topInset() float64 {
+	coverage := e.first
+	if e.pixel < 0 {
+		coverage = e.last
+	}
+	// Projecting an integral row out and back can leave it a few ULPs
+	// above the integer. At vertex precision that row is fully opaque.
+	if float32(coverage) == 1 {
+		return 0
+	}
+	return coverage * math.Abs(e.pixel)
 }
 
 // Measure coverage in final screen pixels. Panini scales Y about its horizon.

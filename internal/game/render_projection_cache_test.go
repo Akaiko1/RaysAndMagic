@@ -292,8 +292,8 @@ func TestPropProjectionParallelOrder(t *testing.T) {
 	for _, lanes := range []int{maxPropLanes, 2, 1} {
 		m.propJobs[lanes].key.brightness -= .1
 		serial := worldMeshRenderer{propJobs: slices.Clone(m.propJobs), projectedProps: make([]projectedProp, count)}
-		m.projectProps(g, lanes)
-		serial.projectProps(g, 1)
+		m.projectProps(g, 0, lanes)
+		serial.projectProps(g, 0, 1)
 		for i, want := range serial.projectedProps {
 			got := m.projectedProps[i]
 			if !m.propJobs[i].visible || !got.ready || len(got.faces) == 0 || got.nearest != want.nearest || !slices.Equal(got.faces, want.faces) {
@@ -306,7 +306,7 @@ func TestPropProjectionParallelOrder(t *testing.T) {
 		for i := range m.propJobs {
 			m.propJobs[i].key.brightness = 1.1 - m.propJobs[i].key.brightness
 		}
-		m.projectProps(g, maxPropLanes)
+		m.projectProps(g, 0, maxPropLanes)
 	}); n != 0 {
 		t.Fatalf("reprojecting moving props allocated %v times", n)
 	}

@@ -201,19 +201,16 @@ func (ui *UISystem) updateStashDrag(now int64) bool {
 		g.stashDragItem = items.Item{}
 		g.stashDragSplitQuantity = 0
 	}
-	if pointerLeftPressed() {
-		g.stashDrag.follow(x, y)
-	}
+	g.stashDrag.follow(x, y)
 	if pointerLeftJustRelease() {
 		wasArmed := g.stashDrag.armed
-		g.stashDrag.curX, g.stashDrag.curY = x, y
 		if g.stashDrag.active && g.stashDragFrom >= 0 {
 			g.stashDragDrop = true // Update resolves against the displayed cell
 		} else {
 			if wasArmed && !g.stashDrag.active {
 				// A press that never became a drag IS the click - queue it now,
 				// at the point it started, so grids act on completed gestures.
-				g.mouseLeftClicks = append(g.mouseLeftClicks, queuedClick{x: g.stashDrag.startX, y: g.stashDrag.startY, at: now})
+				g.mouseLeftClicks = append(g.mouseLeftClicks, queuedClick{x: g.stashDrag.startX, y: g.stashDrag.startY, at: now, shift: g.stashDrag.shift})
 				g.mouseLeftClickX, g.mouseLeftClickY = g.stashDrag.startX, g.stashDrag.startY
 			}
 			g.clearStashDrag()
@@ -650,7 +647,7 @@ func (ui *UISystem) beginStashDrag(from int, item items.Item) {
 	g.stashDragFrom = from
 	g.stashDragItem = item
 	g.stashDragSplitQuantity = 0
-	if item.Stackable() && item.Count() > 1 && shiftModifierHeld() {
+	if item.Stackable() && item.Count() > 1 && g.stashDrag.shift {
 		g.stashDragSplitQuantity = 1
 		g.stashDragItem.Quantity = 1
 	}
@@ -679,17 +676,16 @@ func (ui *UISystem) drawStashCarriedIcon(screen *ebiten.Image) {
 	g := ui.game
 	if g.stashDrag.active && g.stashDragFrom >= 0 {
 		const sz = 48
-		ui.drawInventoryItemIcon(screen, g.stashDragItem, g.stashDrag.curX-sz/2, g.stashDrag.curY-sz/2, sz, sz, 0, true)
+		ui.drawInventoryItemIcon(screen, g.stashDragItem, layoutRect{g.stashDrag.curX - sz/2, g.stashDrag.curY - sz/2, sz, sz}, true)
 	}
 }
 
-// drawStashCell draws one slot: the item icon in a gold frame when filled, a
-// thin rail in the current window metal. hidden suppresses the icon for the cell
-// currently being carried out.
+// Keep the same trim around empty, occupied and currently dragged slots.
 func (ui *UISystem) drawStashCell(screen *ebiten.Image, it items.Item, r image.Rectangle, hidden bool) {
-	ui.drawPortraitFrame(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+	drawFilledRect(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), interfacePanelFill)
+	ui.drawIconSlotTrim(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 	if !stash.IsEmpty(it) && !hidden {
-		ui.drawInventoryItemIcon(screen, it, r.Min.X+2, r.Min.Y+2, r.Dx()-4, r.Dy()-4, 0, true)
+		ui.drawInventoryItemIcon(screen, it, layoutRectOf(r), true)
 	}
 }
 

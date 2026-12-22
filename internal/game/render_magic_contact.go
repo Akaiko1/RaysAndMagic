@@ -204,7 +204,7 @@ func (b *magicBatch) contact(e *SpellHitEffect, x, y, bottom, s float64) {
 		for j := 0.; j < 13; j++ {
 			b.disk(fxDust, math.Sin(j*7)*129*g, math.Cos(j*4)*66*g, 82*math.Sqrt(g), 0xba916e, h*.46, g, j)
 		}
-		b.fountain(0, 0, u/1.23, c, 212, 76, 13, 1.25, fxClast)
+		b.earthBurst(x, y, s, floor/192, u/1.23, c)
 		b.blast(0, 0, u*1.46, 132, magicGold, 38)
 	case spellLightning, spellSparks:
 		main := kind == spellLightning
@@ -231,7 +231,7 @@ func (b *magicBatch) contact(e *SpellHitEffect, x, y, bottom, s float64) {
 		}
 		b.spark(0, 0, 79, magicPearl, spellStep(.48, .08, u), .12)
 		b.fan(0, 0, 104, c, u*1.32, .9, 17, .11, 14)
-		b.fountain(0, 0, u*1.12, magicGold, 120, 21, 33, .62, 0)
+		b.fountain(0, 0, u*1.12, magicGold, 120, 21, 33, .62)
 	case spellShadow, spellVoidNeedle:
 		b.disk(fxVoid, 0, 0, 127*spellBell(g), 0x6713eb, h, g, 1)
 		radius := 195 * math.Sqrt(g)
@@ -302,7 +302,7 @@ func (b *magicBatch) contact(e *SpellHitEffect, x, y, bottom, s float64) {
 	case spellShrapmetal:
 		b.haze(0, 0, 82, 0xff6921, .71*fxFade(u/.34))
 		b.spark(0, 0, 41, 0xffbd5b, fxFade(u/.23), 0)
-		b.fountain(0, 0, u/.73, 0xff9238, 122, 18, 12, 1.26, 0)
+		b.fountain(0, 0, u/.73, 0xff9238, 122, 18, 12, 1.26)
 		for j := 0.; j < 28; j++ {
 			a := magicTau * spellRand(71+17*j)
 			q := fxSaturate(u / (.46 + .47*spellRand(71+j*3.5)))

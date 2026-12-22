@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,88 +12,289 @@ import (
 	"ugataima/internal/graphics"
 	"ugataima/internal/quests"
 	"ugataima/internal/spells"
+	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Every merchant price form must FIT the box it is drawn in, and the box must
-// stop short of the next column. Measured, not eyeballed: a compound price
-// ("scale + gold") used to overrun its cell and collide with the neighbour.
-func TestMerchantPriceLabelsFitTheirBox(t *testing.T) {
-	pitch := merchantIconSize + merchantIconGapX
-	if merchantPriceBoxW >= pitch {
-		t.Fatalf("price box %d >= column pitch %d - neighbouring prices would touch", merchantPriceBoxW, pitch)
-	}
-	// The box is centred on the icon, so it may not reach either neighbour.
-	x, _, w, _ := merchantPriceRect(0, 0, merchantIconSize, merchantIconSize)
-	if x < -(pitch-merchantIconSize)/2-1 || x+w > merchantIconSize+(pitch-merchantIconSize)/2+1 {
-		t.Fatalf("price box [%d,%d) escapes its cell gap (icon %d, pitch %d)", x, x+w, merchantIconSize, pitch)
-	}
-
-	forEachUIFont(t, func(t *testing.T) {
-		for _, label := range []string{
-			"20000 g",                         // plain gold, biggest realistic buy price
-			"5000 ap",                         // arena points
-			"x3",                              // item currency alone
-			"x3 +20000",                       // compound BEFORE compaction - must be clamped
-			"x3 +" + compactCoinAmount(20000), // the shipped Scalewright form
-			"sold out",
-			"no value",
-		} {
-			fitted := merchantPriceLabel(label)
-			if got := uiTextWidth(fitted); got > merchantPriceBoxW {
-				t.Errorf("price %q renders %dpx wide, box is %dpx", fitted, got, merchantPriceBoxW)
-			}
-		}
-	})
-
-	// The shipped compound form must fit WITHOUT being clipped: a "20k" that
-	// arrives as "20.." tells the player nothing.
-	shipped := fmt.Sprintf("x%d +%s", 3, compactCoinAmount(20000))
-	if merchantPriceLabel(shipped) != shipped {
-		t.Fatalf("shipped compound price %q had to be clipped to %q", shipped, merchantPriceLabel(shipped))
-	}
-	if got, want := compactCoinAmount(20000), "20k"; got != want {
-		t.Fatalf("compactCoinAmount(20000) = %q, want %q", got, want)
-	}
-	if got, want := compactCoinAmount(9999), "9999"; got != want {
-		t.Fatalf("compactCoinAmount keeps small amounts exact: got %q, want %q", got, want)
+// requireWholeText checks that text stands in a box w wide in at most maxLines
+// lines of whole words.
+func requireWholeText(t *testing.T, where, text string, w, maxLines int) {
+	t.Helper()
+	lines := wrapUIText(text, w)
+	if len(lines) > maxLines || strings.Join(strings.Fields(strings.Join(lines, " ")), " ") != strings.Join(strings.Fields(text), " ") {
+		t.Errorf("%s: %q does not stand whole in %d lines of %d px: %q", where, text, maxLines, w, lines)
 	}
 }
 
-// Every shipped merchant's stock must fit the price box with its real currency
-// wiring - the catalog is the thing that actually ships, so measure IT through
-// the label the shop draws.
+// Every shipped shop price is shown whole in every font: a price that arrives
+// as "20.." tells the player nothing. The labels come from the catalog and the
+// quote the shop draws. No Merchant skill: the full, widest gold price.
 func TestShippedMerchantStockPricesFit(t *testing.T) {
 	cfg := loadTestConfig(t)
 	if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
 		t.Fatalf("load npcs: %v", err)
 	}
-	// No Merchant skill: the full, widest gold price.
 	g := newTestGame(cfg, newTestWorld(cfg))
-	var shops []*character.NPC
+	labels := map[string]string{
+		uitext.Text("dialog.sold_out"): "sold-out cell",
+		uitext.Text("dialog.no_value"): "unsellable item",
+	}
+	goods := map[string][]character.BarterCost{}
 	for key := range character.NPCConfigInstance.NPCs {
 		npc, err := character.CreateNPCFromConfig(key, 0, 0)
 		if err != nil {
 			t.Fatalf("NPC %q: %v", key, err)
 		}
-		if len(npc.MerchantStock) > 0 {
-			shops = append(shops, npc)
-		}
-	}
-	if len(shops) == 0 {
-		t.Fatal("no merchant stock measured - the catalog did not load")
-	}
-	for _, npc := range shops {
 		g.dialogNPC = npc
 		for _, entry := range npc.MerchantStock {
-			label := g.quoteMerchantEntry(entry).shelfLabel()
-			if w := uiTextWidth(label); w > merchantPriceBoxW {
-				t.Errorf("NPC %q sells %q at %q: %dpx wide, box is %dpx",
-					npc.Key, entry.Item.Name, label, w, merchantPriceBoxW)
+			where := npc.Key + ": " + entry.Item.Name
+			if len(entry.Barter) > 0 {
+				goods[where] = entry.Barter
+				continue
 			}
+			labels[g.quoteMerchantEntry(entry).shelfLabel()] = where
 		}
 	}
+	if len(labels) < 10 || len(goods) == 0 {
+		t.Fatalf("measured %d labels and %d barters - the catalog did not load", len(labels), len(goods))
+	}
+	forEachUIFont(t, func(t *testing.T) {
+		for label, where := range labels {
+			requireWholeText(t, where, label, merchantPriceBoxW, merchantPriceLines)
+		}
+		for where, costs := range goods {
+			if w := barterLineWidth(costs); w > merchantPriceBoxW {
+				t.Errorf("%s: the goods are %dpx wide, box is %dpx", where, w, merchantPriceBoxW)
+			}
+		}
+	})
+}
+
+// What the shipped dialogs say stands whole in every font: both lines of every
+// lesson a trainer sells (the skill beside its price, the ranks beside the
+// missing gold), the list's hint, the captions under its portraits, every shop's stock tabs, the
+// spell trader's legend and the stat order of every AUTO build.
+func TestShippedDialogLinesFit(t *testing.T) {
+	cfg := loadTestConfig(t)
+	if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
+		t.Fatalf("load npcs: %v", err)
+	}
+	forEachUIFont(t, func(t *testing.T) {
+		px, py, pw, ph := skillTrainerPortraitRect(0, 0, npcDialogWidth, 0)
+		caption := portraitCaptionRect(layoutRect{px, py, pw, ph}, skillTrainerPortraitGap)
+		for _, class := range character.PlayableClasses {
+			if name := (&character.MMCharacter{Class: class}).ClassDisplayName(); uiTextWidth(name) > caption.w {
+				t.Errorf("trainer caption %q needs %d px of %d", name, uiTextWidth(name), caption.w)
+			}
+			for _, build := range classAutoBuilds(class, cfg) {
+				requireWholeText(t, fmt.Sprintf("%s/%s", class, build.Name), autoBuildOrder(build.AutoStatsConfig), buildsDetailW, buildsOrderLines)
+			}
+		}
+		popup := makeSkillTrainerPopupLayout(skillTrainerPopupRect(0, 0, npcDialogWidth, npcDialogHeight))
+		words := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, "|", " ")), " ") }
+		if hint := strings.Join(popup.hintLines, " "); words(hint) != words(uitext.Text("dialog.click_to_select_double_click_train_esc")) {
+			t.Errorf("the lesson list's hint reads %q", hint)
+		}
+		for _, line := range popup.hintLines {
+			requireWholeText(t, "lesson list hint", line, popup.hint.w, 1)
+		}
+		footer := computeNPCDialogSectionLayout(layoutRect{0, 0, npcDialogWidth, npcDialogHeight}, true).footer[1]
+		if need := coloredTextWidth(spellTraderLegend()); need > footer.w {
+			t.Errorf("the spell trader's legend needs %d px of %d", need, footer.w)
+		}
+		for key, data := range character.NPCConfigInstance.NPCs {
+			var stock []string
+			for _, entry := range data.Inventory {
+				if entry.Tab != "" && !slices.Contains(stock, entry.Tab) {
+					stock = append(stock, entry.Tab)
+				}
+			}
+			if tabs := serviceTabLabels(&character.NPC{}, stock); len(stock) > 0 {
+				for i, label := range tabs {
+					if r := merchantFolderTabRect(0, 0, i, tabs); uiTextWidth(label)+6 > r.w {
+						t.Errorf("%s: tab %q needs %d px of %d", key, label, uiTextWidth(label), r.w)
+					}
+				}
+			}
+			npc := &character.NPC{Type: character.NPCTypeSkillTrainer, Training: data.Training}
+			for rank := character.MasteryNovice; rank < character.MasteryGrandMaster; rank++ {
+				hero := &character.MMCharacter{Skills: map[character.SkillType]*character.Skill{}, MagicSchools: map[character.MagicSchoolID]*character.MagicSkill{}}
+				for _, skill := range character.AllSkills {
+					hero.Skills[skill] = &character.Skill{Mastery: rank}
+				}
+				for _, school := range character.AllMagicSchools {
+					hero.MagicSchools[school] = &character.MagicSkill{Mastery: rank}
+				}
+				for _, offer := range trainerOptions(hero, npc) {
+					x, y, w, h := skillTrainerOptionRect(0, 0, 0)
+					box, texts := trainerOfferTextBox(layoutRect{x, y, w, h}), makeTrainerOfferTexts(offer, 0)
+					const gap = 12
+					if need := uiTextWidth(texts.name) + gap + uiTextWidth(texts.price); need > box.w {
+						t.Errorf("%s: %q and %q need %d px of %d", key, texts.name, texts.price, need, box.w)
+					}
+					if need := coloredTextWidth(texts.ranks) + gap + uiTextWidth(texts.note); need > box.w {
+						t.Errorf("%s: %v and %q need %d px of %d", key, texts.ranks, texts.note, need, box.w)
+					}
+					if texts.note == "" || makeTrainerOfferTexts(offer, offer.Cost).note != "" {
+						t.Errorf("%s: %q marks missing gold wrongly", key, texts.name)
+					}
+				}
+			}
+		}
+	})
+}
+
+// The sheet of every hero in the real parties, and of a new hero of every
+// class, stands whole on every frame in every font: each row inside its
+// section and clear of the next column, on a short window in the scrolled part.
+// The inventory heads the same hero with the name and the whole AUTO build.
+func TestShippedCharacterSheetsStandWhole(t *testing.T) {
+	type hero struct {
+		where, name string
+		sheet       characterSheet
+	}
+	var heroes []hero
+	for _, party := range realPartyNames(t) {
+		g := newTestCombatSystemWithConfig(t).game
+		loadRealParty(t, g, party)
+		for _, m := range g.party.Members {
+			heroes = append(heroes, hero{party + "/" + m.Name, m.Name, g.characterSheetOf(m)})
+		}
+	}
+	kits := newTestCombatSystemWithConfig(t).game
+	for _, class := range character.PlayableClasses {
+		m := character.CreateCharacter("Lysander", class, kits.config) // the widest shipped name
+		sheet := kits.characterSheetOf(m)
+		for _, build := range classAutoBuilds(class, kits.config) { // the class's longest build name
+			if label := autoBuildLabel(build); coloredTextWidth(label) > coloredTextWidth(sheet.build) {
+				sheet.build = label
+			}
+		}
+		heroes = append(heroes, hero{class.String(), m.Name, sheet})
+	}
+	scrolled, buildRows := 0, 0 // positive controls: the narrow windows' schemes
+	forEachUIFont(t, func(t *testing.T) {
+		for _, size := range interfaceFrameSizes(t) {
+			content := computeTabbedMenuLayout(size[0], gameplayViewportBottomWithPartyHUD(size[1])).content
+			for _, h := range heroes {
+				where, s := fmt.Sprintf("%v %s", size, h.where), h.sheet
+				l := computeCharacterContentLayout(content, s)
+				page := content
+				if l.view.h > 0 {
+					scrolled++
+					page = layoutRect{l.view.x, l.view.y, l.view.w, l.contentH}
+				}
+				rows := func(section layoutRect, list []sheetItem, x, y, pitch, right int) {
+					if pitch < sheetMinRowH || section.x < page.x || section.y < page.y || section.right() > page.right() || section.bottom() > page.bottom() {
+						t.Errorf("%s: section %+v with rows of %d leaves the sheet %+v", where, section, pitch, page)
+					}
+					for _, it := range list {
+						requireWholeText(t, where, it.text, it.box.w, it.box.h)
+						if x+it.box.x+it.box.w > right || y+(it.box.y+it.box.h)*pitch > section.bottom() {
+							t.Errorf("%s: %q leaves its section %+v", where, it.text, section)
+						}
+					}
+				}
+				inner := func(r layoutRect) (x, y, right int) {
+					return r.x + sheetTextInset, r.y + sheetBodyY, r.right() - sheetTextInset
+				}
+				x, y, right := inner(l.magic)
+				rows(l.magic, l.magicList, x, y, sheetRowPitch(l.magic, l.magicHigh), right)
+				x, y, right = inner(l.skills)
+				rows(l.skills, l.skillList, x, y, sheetRowPitch(l.skills, l.skillHigh), right)
+				x, y, right = inner(l.combat)
+				combat, high := flowSheetRows(s.combat, l.combatW, 1)
+				rows(l.combat, combat, x, y, sheetRowPitch(l.combat, high), x+l.resistX-sheetCombatGap)
+				rows(l.combat, l.resistList, x+l.resistX, y+sheetBuffGap, min(sheetRowH, (l.combat.h-sheetBodyY-sheetBodyPad-sheetBuffGap)/l.resistHigh), right)
+				profile, high := flowSheetRows(s.profile, l.profile.w-2*sheetTextInset, 1)
+				for _, it := range profile {
+					requireWholeText(t, where, it.text, it.box.w, it.box.h)
+				}
+				if bottom := l.portraitFrame.bottom() + 10 + high*sheetRowH; bottom > l.profile.bottom() {
+					t.Errorf("%s: the profile ends at %d, its panel at %d", where, bottom, l.profile.bottom())
+				}
+				build, room := coloredTextWidth(s.build), l.attributes.w-2*sheetTextInset
+				if !l.buildBelow {
+					room -= uiTextWidth(uitext.Text("tooltip.section_attributes")) + sheetTextInset
+				}
+				if build > room {
+					t.Errorf("%s: the build needs %d px of %d", where, build, room)
+				}
+
+				inv := computeInventoryContentLayout(content, 1)
+				heading := inv.headings[0]
+				if room := heading.w - 8 - 4*inv.textScale; uiTextWidth(h.name)*inv.textScale+12+build > room {
+					buildRows++
+					row := inv.buildRow()
+					if uiTextWidth(h.name)*inv.textScale > room || build > row.w || row.y < heading.bottom() || row.bottom() > inv.resources[0].y || inv.resources[1].bottom() > inv.paper.y {
+						t.Errorf("%s: the inventory heading does not hold the name and the build: %+v, %+v", where, row, inv)
+					}
+				}
+				if t.Failed() {
+					return
+				}
+			}
+		}
+	})
+	if !t.Failed() && (scrolled == 0 || buildRows == 0) {
+		t.Fatalf("setup: %d sheets scrolled, %d headings gave the build a row, want both", scrolled, buildRows)
+	}
+}
+
+// A save row names its place and its party whole in every font: the widest
+// place of the shipped maps, a span of two-digit levels, a long play time. A
+// saved name is as long as the rename field takes it.
+func TestSaveRowsStandWhole(t *testing.T) {
+	wm := world.NewWorldManager(loadTestConfig(t))
+	if err := wm.LoadMapConfigs("../../assets/map_configs.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	prev := world.GlobalWorldManager
+	world.GlobalWorldManager = wm
+	t.Cleanup(func() { world.GlobalWorldManager = prev })
+	if len(wm.MapConfigs) == 0 {
+		t.Fatal("no maps loaded")
+	}
+	forEachUIFont(t, func(t *testing.T) {
+		slotW := saveRowLabelWidth() + 14
+		when := uiTextWidth(saveTimeLabel("2026-10-28T20:48:00Z"))
+		party := []SavePartyBrief{{Level: 28}, {Level: 34}}
+		for _, l := range []saveListLayout{escSaveListLayout(1280, 720), entrySaveListLayout(1280, 720)} {
+			room := l.rows[0].w - 20 - slotW
+			requireWholeText(t, "name beside its time", "The Long Road to Oruun 2", room-when-12, 1)
+			for key := range wm.MapConfigs {
+				place := mapDisplayName(key)
+				requireWholeText(t, "place beside its time", place, room-when-12, 1)
+				details := strings.Join([]string{place, saveLevelLabel(party)}, " | ")
+				requireWholeText(t, "details", details, room-uiTextWidth("128:48:36")-12, 1)
+			}
+		}
+	})
+}
+
+// A hero's comma-joined list fits its column in every font: an entry too wide
+// for a line continues on the next one, whole and still the same entry.
+func TestPackTokensKeepsEveryEntryInItsColumn(t *testing.T) {
+	tokens := []string{"Impenetrable Defense (Grandmaster)", "Sword (Expert)", "Merchant"}
+	forEachUIFont(t, func(t *testing.T) {
+		for _, room := range []int{uiTextWidth(tokens[0]) - 1, uiTextWidth(tokens[0] + ", " + tokens[1])} {
+			got := make([]string, len(tokens))
+			for _, row := range packTokens(tokens, room) {
+				var drawn []string
+				for _, piece := range row {
+					drawn = append(drawn, piece.text)
+					got[piece.token] = strings.TrimSpace(got[piece.token] + " " + piece.text)
+				}
+				if line := strings.Join(drawn, ", "); uiTextWidth(line) > room {
+					t.Errorf("%q draws %d px into %d", line, uiTextWidth(line), room)
+				}
+			}
+			if !slices.Equal(got, tokens) {
+				t.Errorf("room %d: entries %q, want %q", room, got, tokens)
+			}
+		}
+	})
 }
 
 // A quest card is sized from its OWN copy, and pages pack by height: wordy
@@ -156,18 +358,15 @@ func TestQuestCardsSizeToCopyAndPackByHeight(t *testing.T) {
 	}
 }
 
-// The clipped-copy tooltip is the promise that nothing authored is lost.
-// Measured against the SHIPPED greetings in every font, each in the box its
-// dialog draws (a shop's three-line merchant box, the generic two-line box
-// otherwise): an overflowing greeting must be detectable as clipped, with the
-// whole text intact.
-func TestShippedGreetingsThatOverflowStayRecoverable(t *testing.T) {
+// Every shipped greeting stands whole in its dialog's own box, in every font. A
+// choice dialog's body, whose text grows with the story, reports itself clipped
+// and keeps the full copy for the hover tooltip.
+func TestShippedGreetingsStandWhole(t *testing.T) {
 	cfg := loadTestConfig(t)
 	if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
 		t.Fatalf("load npcs: %v", err)
 	}
 
-	// The generic dialog body reports the same condition through the layout.
 	g := newTestGame(cfg, newTestWorld(cfg))
 	long := strings.Repeat("Maruna turns a scale to the light and keeps talking. ", 40)
 	npc := &character.NPC{Name: "Scalewright", DialogueData: &character.NPCDialogue{Greeting: long}}
@@ -176,43 +375,30 @@ func TestShippedGreetingsThatOverflowStayRecoverable(t *testing.T) {
 		t.Fatal("an over-long body must report itself clipped and keep the full copy")
 	}
 
-	// A shop draws its greeting in the merchant box, which must end above the
-	// balance line; every other dialog uses the generic two-line box.
 	shop := computeMerchantDialogSectionLayout(layoutRect{0, 0, npcDialogWidth, merchantDialogHeight})
-	if shop.greeting.bottom() > shop.balance.y {
-		t.Fatalf("merchant greeting box ends at %d, under the balance line at %d", shop.greeting.bottom(), shop.balance.y)
+	generic := computeNPCDialogSectionLayout(layoutRect{0, 0, npcDialogWidth, npcDialogHeight}, true)
+	boxes := map[npcDialogKind]layoutRect{
+		dialogKindMerchant: shop.greeting, dialogKindSpellTrader: generic.greeting, dialogKindSkillTrainer: generic.greeting,
+		dialogKindCardCollector: generic.greeting, dialogKindBuffService: generic.greeting, dialogKindTavern: generic.greeting,
 	}
 	forEachUIFont(t, func(t *testing.T) {
-		genericW := computeNPCDialogSectionLayout(layoutRect{0, 0, npcDialogWidth, npcDialogHeight}, true).greeting.w
-		overflowing := 0
+		seen := map[npcDialogKind]bool{}
 		for key, npc := range character.NPCConfigInstance.NPCs {
 			if npc.Dialogue == nil || npc.Dialogue.Greeting == "" {
 				continue
 			}
-			greetingW, lines := genericW, 2
-			if probe, err := probeUngatedNPC(key); err == nil && npcDialogKindUngated(probe) == dialogKindMerchant {
-				greetingW, lines = shop.greeting.w, shop.greeting.h/dialogueLineHeight
+			probe, err := probeUngatedNPC(key)
+			if err != nil {
+				continue
 			}
-			full := wrapUIText(npc.Dialogue.Greeting, greetingW)
-			shown := truncateWrappedLines(full, lines, greetingW)
-			for _, line := range shown {
-				if w := uiTextWidth(line); w > greetingW {
-					t.Errorf("NPC %q greeting line %q is %dpx wide, box is %dpx", key, line, w, greetingW)
-				}
-			}
-			if len(full) > len(shown) {
-				overflowing++
-				// The clipped view keeps its ellipsis cue and the full copy its tail.
-				if !strings.HasSuffix(shown[len(shown)-1], "...") {
-					t.Errorf("NPC %q greeting is clipped without an ellipsis cue: %q", key, shown[len(shown)-1])
-				}
-				if strings.Join(full, " ") == strings.Join(shown, " ") {
-					t.Errorf("NPC %q full greeting was not preserved for the hover tooltip", key)
-				}
+			kind := npcDialogKindUngated(probe)
+			if box, ok := boxes[kind]; ok {
+				seen[kind] = true
+				requireWholeText(t, key, npc.Dialogue.Greeting, box.w, box.h/dialogueLineHeight)
 			}
 		}
-		if overflowing == 0 {
-			t.Skip("no shipped greeting overflows its box in this font")
+		if len(seen) != len(boxes) {
+			t.Fatalf("greetings of %d dialog kinds measured, want %d", len(seen), len(boxes))
 		}
 	})
 }

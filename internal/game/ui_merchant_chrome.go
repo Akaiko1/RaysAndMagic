@@ -12,12 +12,26 @@ import (
 func computeMerchantDialogSectionLayout(panel layoutRect) npcDialogSectionLayout {
 	l := computeNPCDialogSectionLayout(panel, true)
 	l.title = layoutRect{panel.x + 28, panel.y + 28, 332, uiTextCharHeight}
-	l.greeting = layoutRect{panel.x + 28, panel.y + 72, panel.w - 56, 3 * dialogueLineHeight}
-	l.balance = layoutRect{panel.x + 28, panel.y + 120, 332, uiTextCharHeight}
+	l.greeting = layoutRect{panel.x + 28, panel.y + 62, panel.w - 56, 3 * dialogueLineHeight}
+	l.balance = layoutRect{panel.x + 28, l.greeting.bottom() + 2, 332, uiTextCharHeight}
 	for i := range l.footer {
-		l.footer[i] = layoutRect{panel.x + 28, panel.bottom() - 54 + i*uiTextCharHeight, panel.w - 56, uiTextCharHeight}
+		l.footer[i] = layoutRect{panel.x + 28, panel.bottom() - 47 + i*uiTextCharHeight, panel.w - 56, uiTextCharHeight}
 	}
 	return l
+}
+
+// merchantShelfPad is the air around a shelf's grid: a price is wider than its
+// icon and stays off the rail, which stands on the dialog's text column.
+const merchantShelfPad = 12
+
+// merchantShelfRects are the recessed surfaces of the stock and of the party's
+// goods, from the shelf's heading down to its pager.
+func merchantShelfRects(panel layoutRect) [2]layoutRect {
+	left, right, top, pager := merchantGridLayout(panel.x, panel.y)
+	shelf := layoutRect{left - merchantShelfPad, top - 84, merchantGridW + 2*merchantShelfPad, pager + pagerBtnH + 8 - (top - 84)}
+	mirror := shelf
+	mirror.x = right - merchantShelfPad
+	return [2]layoutRect{shelf, mirror}
 }
 
 func merchantDisplayRect(panel layoutRect) layoutRect {
@@ -27,13 +41,25 @@ func merchantDisplayRect(panel layoutRect) layoutRect {
 	return layoutRect{x, panel.y - 56, panel.right() - merchantDisplayClearance - x, 112}
 }
 
-func merchantFolderTabRect(dialogX, dialogY, index, count int) layoutRect {
+// merchantFolderTabRect is one tab of a shop's rail, which the tabs share with
+// the floating display. Where standard tabs do not fit left of it, each takes
+// its own label's width and an equal part of the room to spare.
+func merchantFolderTabRect(dialogX, dialogY, index int, labels []string) layoutRect {
 	display := merchantDisplayRect(layoutRect{dialogX, dialogY, npcDialogWidth, merchantDialogHeight})
 	x, y, w, h := dialogFolderTabRect(dialogX, dialogY, 0)
-	// Authored stock tabs share the rail with the floating display. Fit the
-	// complete tab group to its left; drawing and input use this same rect.
-	w = min(w, (display.x-12-x-(count-1)*dialogFolderTabGap)/count)
-	return layoutRect{x + index*(w+dialogFolderTabGap), y, w, h}
+	room := display.x - 12 - x - (len(labels)-1)*dialogFolderTabGap
+	if w*len(labels) <= room {
+		return layoutRect{x + index*(w+dialogFolderTabGap), y, w, h}
+	}
+	spare := room
+	for _, label := range labels {
+		spare -= uiTextWidth(label)
+	}
+	pad := spare / len(labels)
+	for _, label := range labels[:index] {
+		x += uiTextWidth(label) + pad + dialogFolderTabGap
+	}
+	return layoutRect{x, y, uiTextWidth(labels[index]) + pad, h}
 }
 
 const merchantDisplayClearance = 56
@@ -52,12 +78,10 @@ func (ui *UISystem) drawMerchantDisplay(screen *ebiten.Image, panel layoutRect) 
 			}
 		}
 	}
-	left, right, top, pager := merchantGridLayout(panel.x, panel.y)
-	for _, x := range []int{left, right} {
+	for _, shelf := range merchantShelfRects(panel) {
 		// Shared warm recessed surfaces keep prices and categories above the
-		// decoration, with ten pixels of air on either side of the item grid.
-		y, bottom := top-84, pager+pagerBtnH+8
-		drawFilledRect(screen, x-10, y, merchantGridW+20, bottom-y, color.RGBA{27, 24, 20, 255})
-		drawThinRail(screen, layoutRect{x - 10, y, merchantGridW + 20, bottom - y}, ui.metal)
+		// decoration.
+		drawFilledRect(screen, shelf.x, shelf.y, shelf.w, shelf.h, color.RGBA{27, 24, 20, 255})
+		drawThinRail(screen, shelf, ui.metal)
 	}
 }

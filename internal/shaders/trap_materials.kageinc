@@ -1,0 +1,82 @@
+// A trap's mechanism is drawn on the shared supersampled layer: its origin in
+// the view and its inverse scale, zero while drawing straight to the scene.
+// Reconstruct the presented sample before the inverse projection and wall
+// lookup.
+var TrapLayer vec3
+
+// Broad temper colours and a cold sky stripe in polished facets. Fade
+// machining marks before a projected pixel covers a whole mark.
+func trapMetal(p vec2, base vec3, light, shine, detail float, honed bool) vec3 {
+    band := p.x*5.4 - p.y*3.7
+    cloud := fxNoise(p*13.)-.5
+    reflection := .5+.5*sin(band+light*5.4+.28*cloud)
+    stripe := smoothstep(.67, .97, reflection)
+    grain := detail*(.12*cloud+.10*(fxNoise(p*71.)-.5))
+    glint := vec3(.74,.86,1.) * (shine*.75+stripe*.16)
+    if honed {
+        plane := .25+.64*light+.13*reflection
+        rim := smoothstep(.82,1.,reflection)
+        return base*(vec3(.78,.9,1.)*plane+grain) + glint + vec3(.29,.28,.23)*rim
+    }
+    return base*(.28+.8*light*light+.22*reflection+grain) + glint*vec3(1.,.9,.72)
+}
+
+// The vent's sheet of sparks holds this many lanes, one stroke in each. A
+// stroke leans by its slope, solid to its core and gone at its edge.
+const sparkLanes = 12.0
+const sparkSlope = 0.27
+const sparkCore = 0.002
+const sparkEdge = 0.009
+
+// Short, tapered strokes shed from the flame in the plane of the vent.
+// Each particle keeps its own trajectory for its entire rise.
+func blastSparks(p vec2) float {
+    // A stroke thinner than a pixel widens to one and dims by as much, up to
+    // its lane's room.
+    edge := clamp(sparkCore+1.5*fwidth(p.x-sparkSlope*p.y),sparkEdge,.48/sparkLanes)
+    lane := floor((p.x+.5)*sparkLanes)
+    seed := fxHash(vec2(lane,2.))
+    life := fract(Time*(.96+seed*.78)+seed*11.)
+    drift := (lane+.5)/sparkLanes-.5
+    x := p.x-drift-.014*sin(life*7.+seed*17.)
+    y := p.y-(.04+(.46+.42*seed)*life)
+    return (sparkCore+sparkEdge)/(sparkCore+edge)*(1.-smoothstep(sparkCore,edge,abs(x-sparkSlope*y)))*(1.-smoothstep(.0,.052,abs(y)))*sin(life*3.14159)
+}
+
+func trapMaterial(mat float,p vec2, color vec4, light, shine, detail float) vec4 {
+    rgb, a := color.rgb, color.a
+    if mat==worldShadow {
+        a *= 1.-smoothstep(.36,1.,dot(p,p))
+        rgb *= .38
+    } else if mat==worldForged || mat==worldHoned {
+        rgb=trapMetal(p,rgb,light,shine,detail,mat==worldHoned)
+    } else if mat==worldGlass {
+        rim := 1.-clamp(shine,0.,1.)
+        stripe := smoothstep(.75,.99,cos(p.x*37.+p.y*8.+light*3.))
+        prism := .24+.53*light+.21*stripe
+        rgb = mix(vec3(.012,.056,.28),rgb,prism)+vec3(.51,.83,1.)*(.79*rim*rim+stripe*.40)
+        a *= .24+.38*rim+.22*stripe
+    } else if mat==worldStream {
+        flow := .5+.5*sin(p.y*85.+Time*6.)
+        rgb = mix(vec3(.014,.19,.73),rgb,.28+.63*light)
+        rgb += vec3(.57,.83,1.)*(.52*light*light+.25*flow*detail)
+    } else if mat==worldDial {
+        r := length(p)
+        ticks := .5+.5*cos(atan2(p.y,p.x+.00001)*16.)
+        dial := smoothstep(.167,.177,r)*(1.-smoothstep(.20,.217,r))
+        rim := 1.-smoothstep(.003,.01,abs(r-.23))
+        rgb = vec3(.019,.065,.16)+rgb*(rim*.91+dial*(.24+.72*detail*smoothstep(.4,.86,ticks)))
+    } else if mat==worldGlow {
+        band := 1.-smoothstep(.01,.49,abs(p.y-.5))
+        rgb += vec3(.81,.86,1.)*band*band
+        a *= band*(.73+.27*cos(p.x*14.-Time*6.))
+    } else if mat==worldCore {
+        heat := .5+.5*sin(Time*2.4+13.*p.x+7.*p.y)
+        rgb = mix(vec3(.88,.098,.012),rgb,.32+detail*(.15*heat+.53*fxNoise(p*31.)))
+        rgb += vec3(.27,.07,.006)*light
+    } else if mat==worldSparks {
+        rgb += vec3(.46,.36,.18)
+        a *= blastSparks(p)
+    }
+    return vec4(rgb*a,a)
+}

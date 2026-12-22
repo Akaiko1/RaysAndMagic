@@ -787,9 +787,18 @@ func TestDisplayedModalUpdateAdapters(t *testing.T) {
 			g.party.Gold = 100000
 			dlg := npcDialogLayout(g)
 			x, y, _, _ := skillTrainerPortraitRect(dlg.x, dlg.y, dlg.w, 0)
+			caption := strings.Repeat("Long Name ", 8)
+			g.party.Members[1].Name = caption
+			drawn := func() bool { // a caption cut on this frame
+				return slices.ContainsFunc(uiClippedLabels, func(l uiClippedLabel) bool { return l.full == caption })
+			}
 			h.clicks(false, x+4, y+4, 1)
-			if !g.skillTrainerPopup {
-				h.t.Fatal("trainer portrait did not open its popup")
+			if !g.skillTrainerPopup || !drawn() {
+				h.t.Fatalf("trainer portrait: popup open=%v, party list drawn=%v", g.skillTrainerPopup, drawn())
+			}
+			h.pointerStep()
+			if drawn() {
+				h.t.Fatal("the party list still draws around the popup")
 			}
 			options := trainerOptions(g.party.Members[0], g.dialogNPC)
 			if len(options) == 0 {

@@ -178,7 +178,7 @@ func TestPartyPortraitBackdropsLoadOutsideDraw(t *testing.T) {
 	defer gl.game.sprites.SetDeferredResourceHandler(nil)
 	gl.asUIResources(gl.ui.warmPartyPortraitBackdrops) // as Update does: no Draw is under way
 	l := gl.loading
-	if !l.awaitingFrame || !l.stream.Pending() || gl.ui.portraitBackdropsWarm {
+	if !l.awaitingFrame || !l.stream.Pending() || gl.ui.portraitBackdropsWarm != 0 {
 		t.Fatalf("pause=%v pending=%v warm=%v, want the backdrops queued behind the barrier", l.awaitingFrame, l.stream.Pending(), gl.ui.portraitBackdropsWarm)
 	}
 	if l.area || len(l.worldRequests) != 0 {

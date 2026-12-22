@@ -295,9 +295,6 @@ func (ui *UISystem) drawMapOverlay(screen *ebiten.Image) {
 		return
 	}
 	l := ui.mapOverlayLayout()
-	// The atlas owns this modal's hover layer. Discard tooltips from the hub
-	// beneath it before its own named markers queue one.
-	ui.discardLowerHoverText()
 	drawFilledRect(screen, 0, 0, g.config.GetScreenWidth(), gameplayViewportBottom(g), interfacePanelFill)
 	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	title := uitext.Text("atlas.title")
@@ -446,7 +443,15 @@ func (ui *UISystem) atlasButton(screen *ebiten.Image, r layoutRect, label string
 	mx, my := uiCursorPosition()
 	hover := isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 	ui.drawAtlasButtonFace(screen, r, hover, selected)
-	drawCenteredTextWithShadow(screen, label, r.x+14, r.y, r.w-28, r.h, atlasGold)
+	// A long name takes a second line where the button has the height for it.
+	lines := wrapUIText(label, r.w-28)
+	if len(lines)*uiTextCharHeight > r.h {
+		lines = []string{label}
+	}
+	top := r.y + (r.h-len(lines)*uiTextCharHeight)/2
+	for i, line := range lines {
+		drawCenteredTextWithShadow(screen, line, r.x+14, top+i*uiTextCharHeight, r.w-28, uiTextCharHeight, atlasGold)
+	}
 	ui.onGatedClick(r, func() bool { return ui.topModalLayer() == modalLayerMap }, func() {
 		action()
 		ui.dropQueuedClicks()

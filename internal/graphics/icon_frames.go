@@ -6,6 +6,9 @@ import (
 	"image/color"
 	"image/draw"
 	"strings"
+	"sync"
+
+	"github.com/hajimehoshi/ebiten/v2"
 
 	"ugataima/internal/config"
 )
@@ -17,17 +20,28 @@ const contentIconSize = config.ContentIconSize
 const hudIconPrefix = "hud_"
 
 func (sm *SpriteManager) HUDIconName(name string) string {
-	if _, ok := sm.iconFrames[name]; ok {
-		return hudIconPrefix + name
+	if alias, ok := sm.hudIcons[name]; ok {
+		return alias
 	}
 	return name
 }
 
+// setIconFrames installs the framed icons and names their HUD aliases: the
+// interface asks for the names on every draw, before any sprite is indexed.
+func (sm *SpriteManager) setIconFrames(frames map[string]iconFrameEntry) {
+	sm.iconFrames = frames
+	sm.hudIcons = make(map[string]string, len(frames))
+	for name := range frames {
+		sm.hudIcons[name] = hudIconPrefix + name
+	}
+}
+
+// indexHUDIcons files every HUD alias under its framed icon's PNG.
 func (sm *SpriteManager) indexHUDIcons() {
-	for name := range sm.iconFrames {
+	for name, alias := range sm.hudIcons {
 		if path := sm.spritePaths[name]; path != "" {
-			sm.spritePaths[hudIconPrefix+name] = path
-			sm.spriteDirType[hudIconPrefix+name] = sm.spriteDirType[name]
+			sm.spritePaths[alias] = path
+			sm.spriteDirType[alias] = sm.spriteDirType[name]
 		}
 	}
 }
@@ -52,30 +66,53 @@ func (sm *SpriteManager) prepareSpritePixels(name string, src image.Image) image
 }
 
 type iconFrameEntry struct {
-	mask *image.RGBA
-	tint color.RGBA // Zero for a pre-coloured relief.
+	mask   *image.RGBA
+	tint   color.RGBA // Zero for a pre-coloured relief.
+	detail *reliefDetail
+	slot   *reliefDetail
+}
+
+// Test the four corners once when publishing the unframed art. Keep this
+// decision per icon, not on the relief shared by every item of its style.
+func (sm *SpriteManager) fitIconCorners(name string, art *image.RGBA) {
+	base, hud := sm.HUDIconBase(name)
+	if !hud {
+		return
+	}
+	slot := sm.iconFrames[base].slot
+	if slot == nil || !slot.overlapsArt(art) {
+		delete(sm.tightIconCorners, base)
+		return
+	}
+	if sm.tightIconCorners == nil {
+		sm.tightIconCorners = make(map[string]bool)
+	}
+	sm.tightIconCorners[base] = true
 }
 
 // Snapshot immutable content metadata before background decoding begins.
-// All spells of a school share a single CPU frame.
+// Every ornament and tint combination shares a single CPU frame.
 func loadIconFrameEntries() map[string]iconFrameEntry {
 	cfg := config.GlobalIconFrames
 	if cfg == nil || len(cfg.Icons) == 0 {
 		return nil
 	}
-	masks := make(map[string]*image.RGBA, len(cfg.Frames))
-	for style, path := range cfg.Frames {
-		img, err := DecodeImageFile(path)
+	var technique *image.RGBA
+	if cfg.TechniqueFrame != "" {
+		img, err := DecodeImageFile(cfg.TechniqueFrame)
 		if err != nil {
-			panic(fmt.Sprintf("icon frame %s: %v", style, err))
+			panic(fmt.Sprintf("technique frame: %v", err))
 		}
-		if img.Bounds().Dx() != contentIconSize || img.Bounds().Dy() != contentIconSize {
-			panic(fmt.Sprintf("icon frame %s must be %dx%d", style, contentIconSize, contentIconSize))
-		}
-		masks[style] = rgbaFromImage(img)
+		technique = rgbaFromImage(img)
 	}
-	spells := loadReliefFrames(cfg.SpellCorners.Sheet, cfg.SpellCorners.Schools, config.SchoolRGBA)
-	traps := loadReliefFrames(cfg.TrapCorners.Sheet, cfg.TrapCorners.Traps, func(key string) color.RGBA {
+	type itemFrameKey struct {
+		style string
+		tint  color.RGBA
+	}
+	var sheet *cornerSheet
+	items := make(map[itemFrameKey]iconFrameEntry)
+	spells := loadReliefFrames(cfg.SpellCorners.Sheet, cfg.SpellCorners.Schools, cfg.SpellCorners.SlotSize, config.SchoolRGBA)
+	traps := loadReliefFrames(cfg.TrapCorners.Sheet, cfg.TrapCorners.Traps, cfg.TrapCorners.SlotSize, func(key string) color.RGBA {
 		def, ok := config.GetTrapDefinition(key)
 		if !ok {
 			panic(fmt.Sprintf("unknown trap corner %q", key))
@@ -87,14 +124,31 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 		switch style {
 		case config.SpellFrameStyle:
 			school, _ := config.SpellIconSchool(name)
-			entries[name] = iconFrameEntry{mask: spells[school]}
+			entries[name] = spells[school]
 			continue
 		case config.TrapFrameStyle:
 			key, _ := config.TrapIconKey(name)
-			entries[name] = iconFrameEntry{mask: traps[key]}
+			entries[name] = traps[key]
+			continue
+		case config.TechniqueFrameStyle:
+			entries[name] = iconFrameEntry{mask: technique, tint: mustIconFrameColor(name)}
 			continue
 		}
-		entries[name] = iconFrameEntry{mask: masks[style], tint: mustIconFrameColor(name)}
+		ornament, tint, ok := config.ItemIconFrame(name, style)
+		if !ok {
+			panic(fmt.Sprintf("unknown item icon %q", name))
+		}
+		key := itemFrameKey{ornament, tint}
+		if _, exists := items[key]; !exists {
+			if sheet == nil {
+				sheet = loadCornerSheet(cfg.ItemCorners.Sheet)
+			}
+			// Leave clearance for diagonal blades and the physical card rims.
+			corner := cfg.ItemCorners.Styles[ornament]
+			layout := reliefLayout{rail: 1, corner: corner.Size, bevel: []uint8{52, 255, 204, 78}, polished: true}
+			items[key] = layout.frame(sheet, corner.Bounds(), tint, corner.SlotSize)
+		}
+		entries[name] = items[key]
 	}
 	return entries
 }
@@ -107,9 +161,75 @@ func mustIconFrameColor(name string) color.RGBA {
 	return tint
 }
 
-// Prepare one source at its authored resolution. Every consumer, including
-// the editor's async cache, receives this same composed source. Destination
-// scaling stays exclusively in DrawImageScaled, with its existing filters.
+// IconLayers separates the original art from its shared metal relief. Legacy
+// and HUD sources have no relief. Only the art belongs to the loader.
+type IconLayers struct {
+	Art    *ebiten.Image
+	relief *reliefDetail
+	inset  float64
+}
+
+// ContentIcon resolves the compact slot through the normal loading gate.
+func (sm *SpriteManager) ContentIcon(name string) IconLayers {
+	return sm.contentIcon(name, sm.GetSprite, true)
+}
+
+// PreviewIcon keeps the full-size composition regardless of display scale.
+func (sm *SpriteManager) PreviewIcon(name string) IconLayers {
+	return sm.contentIcon(name, sm.GetSprite, false)
+}
+
+// ContentIcon borrows the editor's asynchronously loaded art until Advance.
+func (c *AsyncImageCache) ContentIcon(name string) IconLayers {
+	if c == nil || c.closed {
+		return IconLayers{}
+	}
+	return c.manager.contentIcon(name, func(key string) *ebiten.Image {
+		img, _ := c.Get(key)
+		return img
+	}, true)
+}
+
+func (sm *SpriteManager) contentIcon(name string, get func(string) *ebiten.Image, slot bool) IconLayers {
+	entry := sm.iconFrames[name]
+	d := entry.detail
+	if d == nil {
+		return IconLayers{Art: get(name)}
+	}
+	art := get(sm.HUDIconName(name))
+	if art == nil {
+		return IconLayers{}
+	}
+	side := float64(entry.mask.Bounds().Dx())
+	if slot && entry.slot != nil && !sm.tightIconCorners[name] {
+		d = entry.slot
+	}
+	return IconLayers{Art: art, relief: d, inset: float64(entry.detail.layout.pad) / side}
+}
+
+// iconBacking is the black tile behind every framed icon's art. At the art's
+// own size it takes the same filter and mip level, so the two batch.
+var iconBacking = sync.OnceValue(func() *ebiten.Image {
+	tile := ebiten.NewImage(contentIconSize, contentIconSize)
+	tile.Fill(color.Black)
+	return tile
+})
+
+// Draw scales each source directly to the destination in screen pixels. The
+// art always fills the original backing, independent of the corner choice.
+func (icon IconLayers) Draw(dst *ebiten.Image, x, y, w, h float64, style *ebiten.DrawImageOptions) {
+	if icon.relief == nil {
+		DrawImageScaled(dst, icon.Art, x, y, w, h, style)
+		return
+	}
+	ax, ay := x+w*icon.inset, y+h*icon.inset
+	aw, ah := w*(1-2*icon.inset), h*(1-2*icon.inset)
+	DrawImageScaled(dst, iconBacking(), ax, ay, aw, ah, style)
+	DrawImageScaled(dst, icon.Art, ax, ay, aw, ah, style)
+	DrawImageScaled(dst, icon.relief.overlay(max(w, h)), x, y, w, h, style)
+}
+
+// Native composite for sprite metadata, silhouettes and single-image consumers.
 func (sm *SpriteManager) composeContentIcon(name string, art image.Image) image.Image {
 	entry, ok := sm.iconFrames[name]
 	if !ok || art == nil {

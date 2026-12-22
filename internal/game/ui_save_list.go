@@ -73,7 +73,7 @@ func (ui *UISystem) drawSaveList(screen *ebiten.Image, l saveListLayout, heading
 	g := ui.game
 	live := !g.saveRenameOpen
 	drawScaledMetalCenteredText(screen, heading, l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
-	labelW := min(saveRowLabelWidth(), l.rows[0].w/3) // rows share one width
+	labelW := saveRowLabelWidth() // rows share one width
 	for i, r := range l.rows {
 		row := g.pageSaveRow(i)
 		ui.drawSaveListRow(screen, r, row, labelW, GetSaveRowSummary(row), i == focused, saving)
@@ -110,8 +110,8 @@ func (ui *UISystem) saveListInput(l saveListLayout, pick, rename func(i int)) {
 }
 
 // drawSaveListRow is one slot as a two-line entry: slot, save name (or its
-// place) and when; then where, the party's levels, play time and the mode.
-// labelW is the slot label column the whole list shares. A save from this
+// place) and when; under them the mode, where with the party's levels, and the
+// play time. labelW is the slot column the whole list shares. A save from this
 // playthrough carries a gold edge; the cursor row its frame.
 func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, labelW int, sum SaveSummary, focused, saving bool) {
 	style := rowTextStyle(focused)
@@ -122,7 +122,7 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, lab
 		drawFilledRect(screen, r.x, r.y+3, 3, r.h-6, buildsBarTones.accent)
 	}
 	slotW := labelW + 14
-	label := saveRowLabelIn(row, labelW)
+	label := saveRowLabel(row)
 	x, right := r.x+10, r.right()-10
 	line1, line2 := r.y+(r.h-2*uiTextCharHeight-2)/2, r.y+(r.h-2*uiTextCharHeight-2)/2+uiTextCharHeight+2
 	loadOnly := saving && saveRowIsLoadOnly(row)
@@ -166,21 +166,22 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, lab
 	if levels := saveLevelLabel(sum.Party); levels != "" {
 		details = append(details, levels)
 	}
-	if sum.PlayTime != "" {
-		details = append(details, sum.PlayTime)
-	}
-	mode := uitext.Text("ui.mode_real_time")
-	if sum.TurnBased {
-		mode = uitext.Text("ui.mode_turn_based")
-	}
-	style.right(screen, mode, right, line2, gameplayInk.muted)
-	style.draw(screen, clipUIText(strings.Join(details, " | "), right-uiTextWidth(mode)-12-nameX), nameX, line2, gameplayInk.muted)
+	style.draw(screen, saveModeLabel(sum.TurnBased), x, line2, gameplayInk.muted)
+	style.right(screen, sum.PlayTime, right, line2, gameplayInk.muted)
+	style.draw(screen, clipUIText(strings.Join(details, " | "), right-uiTextWidth(sum.PlayTime)-12-nameX), nameX, line2, gameplayInk.muted)
 }
 
-// saveRowLabelWidth is the widest row label on any page (autosave, quicksave,
-// every slot), so names start in one column.
+func saveModeLabel(turnBased bool) string {
+	if turnBased {
+		return uitext.Text("ui.mode_turn_based")
+	}
+	return uitext.Text("ui.mode_real_time")
+}
+
+// saveRowLabelWidth is the widest text of the slot column on any page: a row
+// label (autosave, quicksave, every slot) or the mode under it.
 func saveRowLabelWidth() int {
-	w := 0
+	w := max(uiTextWidth(saveModeLabel(false)), uiTextWidth(saveModeLabel(true)))
 	for row := range saveRowCount {
 		w = max(w, uiTextWidth(saveRowLabel(row)))
 	}

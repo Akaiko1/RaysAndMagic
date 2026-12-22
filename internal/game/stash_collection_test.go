@@ -1,7 +1,6 @@
 package game
 
 import (
-	"strings"
 	"testing"
 
 	"ugataima/internal/config"
@@ -161,7 +160,7 @@ func TestCollectionDoubleClickFilesAndTakes(t *testing.T) {
 				r := L.pocketRect(0)
 				x, y = r.x+r.w/2, r.y+r.h/2
 			} else if tc.onPlace {
-				x, y = L.grid.x+showcaseNiche/2, L.grid.y+showcaseNiche/2
+				x, y = L.grid.x+showcasePlaqueW/2, L.grid.y+showcaseNiche/2
 			}
 			h.clicks(false, x, y, tc.clicks)
 			placed := len(places[key])
@@ -236,33 +235,13 @@ func TestUnlistedCollectionItemsReturnToTheChest(t *testing.T) {
 	}
 }
 
-// Every legendary's plaque keeps its name inside the brass in every shipped
-// font: at most showcasePlaqueLines lines, none wider than the plaque's room,
-// the whole name in whole words unless the plaque reports a cut - and a cut
-// plaque shows the title before the epithet or ends in "..".
+// Every legendary's plaque carries its whole name in every shipped font.
 func TestShowcasePlaqueFitsEveryName(t *testing.T) {
 	loadTestConfig(t)
 	ui := &UISystem{}
-	room := showcaseNiche - 2*showcasePlaquePad
 	forEachUIFont(t, func(t *testing.T) {
 		for _, key := range LegendaryCollectionKeys() {
-			name := ui.collectionTemplate(key).Name
-			lines, cut := plaqueText(name, room)
-			if len(lines) == 0 || len(lines) > showcasePlaqueLines {
-				t.Fatalf("%q: %d plaque lines", name, len(lines))
-			}
-			for _, line := range lines {
-				if w := uiTextWidth(line); w > room {
-					t.Fatalf("%q: line %q is %d wide, the plaque holds %d", name, line, w, room)
-				}
-			}
-			shown, whole := strings.Join(lines, " "), strings.Join(strings.Fields(name), " ")
-			if !cut && shown != whole {
-				t.Fatalf("%q shows as %q without reporting a cut", name, shown)
-			}
-			if cut && !strings.HasPrefix(whole, shown+",") && !strings.HasSuffix(shown, "..") {
-				t.Fatalf("%q is cut to %q, neither its title nor marked", name, shown)
-			}
+			requireWholeText(t, "plaque", ui.collectionTemplate(key).Name, showcasePlaqueW-2*showcasePlaquePad, showcasePlaqueLines)
 		}
 	})
 }

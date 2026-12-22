@@ -223,7 +223,7 @@ func TestAlchemyDisplayedMaterialScrollAndSelection(t *testing.T) {
 			t.Cleanup(func() { pointerWheel = oldWheel })
 			wheel := 0.0
 			pointerWheel = func() (float64, float64) { return 0, wheel }
-			h.clicks(false, a.toolbar.right()-20, a.toolbar.y+10, 1) // None.
+			h.clicks(false, a.none.x+a.none.w/2, a.none.y+10, 1) // None.
 			for _, cell := range a.cells {
 				target := min(cell.rect.y-a.viewport.y, max(0, a.height-a.viewport.h))
 				fp.moveTo(a.viewport.x+10, a.viewport.y+10)
@@ -285,7 +285,7 @@ func TestAlchemyDisplayedMaterialScrollAndSelection(t *testing.T) {
 			}
 			// Select the alternative base and one stock through displayed controls.
 			h.ui.alchemyScroll[r.Key] = 0
-			h.clicks(false, a.toolbar.right()-20, a.toolbar.y+10, 1)
+			h.clicks(false, a.none.x+a.none.w/2, a.none.y+10, 1)
 			for _, key := range []string{"solstice_rain_pearl", "carp_scale"} {
 				for _, cell := range a.cells {
 					if cell.key != key {

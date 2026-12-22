@@ -125,11 +125,12 @@ func scrollbarCases() []scrollbarCase {
 			setup: profile(EntryMenuStatistics),
 			track: func(h *displayedModalHarness) (layoutRect, int, int) {
 				l := stats(h)
-				body := profileRankingBody(l.rankingRect(0, h.g.statisticsScroll))
+				body := l.rankingBody(l.rankingRect(0, h.g.statisticsScroll))
 				return profileRankingTrack(body), h.g.statisticsRankingScroll["classes"], 14 * profileRankingRowH
 			},
 			contentRight: func(h *displayedModalHarness) int {
-				return profileRankingBody(stats(h).rankingRect(0, h.g.statisticsScroll)).right() - 8
+				l := stats(h)
+				return l.rankingBody(l.rankingRect(0, h.g.statisticsScroll)).right() - 8
 			},
 			visible:   func(h *displayedModalHarness) layoutRect { return stats(h).body },
 			unchanged: func(h *displayedModalHarness) any { return h.g.statisticsScroll },

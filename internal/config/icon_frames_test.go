@@ -26,7 +26,7 @@ func TestIconFrameSemanticColours(t *testing.T) {
 		for _, tc := range []struct {
 			rarity string
 			want   color.RGBA
-		}{{"", RaritySilver}, {"common", RaritySilver}, {"uncommon", RaritySilver}, {"rare", RarityGold}, {"legendary", RarityLegendary}, {"unique", RaritySilver}, {"Rare", RarityGold}, {"LEGENDARY", RarityLegendary}} {
+		}{{"", RaritySilver}, {"common", RaritySilver}, {"uncommon", RaritySilver}, {"rare", RarityGold}, {"legendary", RarityLegendary}, {"unique", RarityUnique}, {"Unique", RarityUnique}, {"Rare", RarityGold}, {"LEGENDARY", RarityLegendary}} {
 			t.Run(kind+"/"+tc.rarity, func(t *testing.T) {
 				GlobalItems.Items["test"].Rarity = tc.rarity
 				GlobalWeapons.Weapons["test"].Rarity = tc.rarity
@@ -56,6 +56,9 @@ func TestIconFrameSemanticColours(t *testing.T) {
 	}
 }
 
+const testItemStyles = "basic: {region: [0,0,32], size: 24}, asian: {region: [32,0,32], size: 24}, boss: {region: [64,0,32], size: 24}, unique: {region: [96,0,32], size: 24}"
+const testFrameDoc = "technique_frame: mask.png\nitem_corners: {sheet: mask.png, styles: {" + testItemStyles + "}}\nicons: {icon_item_test: basic}\n"
+
 func TestIconFrameCatalogValidation(t *testing.T) {
 	oldItems, oldFrames := GlobalItems, GlobalIconFrames
 	t.Cleanup(func() { GlobalItems, GlobalIconFrames = oldItems, oldFrames })
@@ -64,20 +67,25 @@ func TestIconFrameCatalogValidation(t *testing.T) {
 		name, frames, icons string
 		valid               bool
 	}{
-		{"valid", "{basic: b, asian: a, boss: z}", "{icon_item_test: asian}", true},
-		{"missing_style", "{basic: b, asian: a}", "{}", false},
-		{"unknown_style", "{basic: b, asian: a, boss: z, extra: q}", "{}", false},
-		{"unknown_icon", "{basic: b, asian: a, boss: z}", "{icon_item_missing: basic}", false},
-		{"bad_assignment", "{basic: b, asian: a, boss: z}", "{icon_item_test: unknown}", false},
+		{"valid", testItemStyles, "{icon_item_test: asian}", true},
+		{"missing_style", "basic: {region: [0,0,32], size: 24}", "{}", false},
+		{"unknown_style", testItemStyles + ", extra: {region: [0,32,32], size: 24}", "{}", false},
+		{"oversize", strings.Replace(testItemStyles, "size: 24", "size: 65", 1), "{}", false},
+		{"slot_too_large", strings.Replace(testItemStyles, "size: 24", "size: 24, slot_size: 65", 1), "{}", false},
+		{"slot_negative", strings.Replace(testItemStyles, "size: 24", "size: 24, slot_size: -1", 1), "{}", false},
+		{"overlap", strings.Replace(testItemStyles, "96,0", "64,0", 1), "{}", false},
+		{"unknown_icon", testItemStyles, "{icon_item_missing: basic}", false},
+		{"bad_assignment", testItemStyles, "{icon_item_test: unknown}", false},
+		{"rarity_is_not_origin", testItemStyles, "{icon_item_test: unique}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			for _, path := range []string{"b", "a", "z", "assets/sprites/interface/nested/icon_item_test.png"} {
+			for _, path := range []string{"mask.png", "assets/sprites/interface/nested/icon_item_test.png"} {
 				writeIconTestPNG(t, path, 128, 128)
 			}
 			previous := GlobalIconFrames
 			p := filepath.Join(t.TempDir(), "frames.yaml")
-			os.WriteFile(p, []byte(fmt.Sprintf("frames: %s\nicons: %s\n", tc.frames, tc.icons)), 0600)
+			os.WriteFile(p, []byte(fmt.Sprintf("item_corners: {sheet: mask.png, styles: {%s}}\nicons: %s\n", tc.frames, tc.icons)), 0600)
 			err := LoadIconFrames(p)
 			if (err == nil) != tc.valid {
 				t.Fatalf("validation: %v", err)
@@ -139,7 +147,7 @@ func TestIconFrameSourceValidationAtLoad(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if err := os.WriteFile("frames.yaml", []byte("frames: {basic: mask.png, asian: mask.png, boss: mask.png}\nicons: {icon_item_test: basic}\n"), 0600); err != nil {
+				if err := os.WriteFile("frames.yaml", []byte(testFrameDoc), 0600); err != nil {
 					t.Fatal(err)
 				}
 				previous := GlobalIconFrames
@@ -184,7 +192,7 @@ func TestIconValidationUsesRuntimeSpriteResolution(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := os.WriteFile("frames.yaml", []byte("frames: {basic: mask.png, asian: mask.png, boss: mask.png}\nicons: {icon_item_test: basic}\n"), 0600); err != nil {
+			if err := os.WriteFile("frames.yaml", []byte(testFrameDoc), 0600); err != nil {
 				t.Fatal(err)
 			}
 			err := LoadIconFrames("frames.yaml")
@@ -244,7 +252,7 @@ func TestIconFrameTrapCorners(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			previous := GlobalIconFrames
-			doc := fmt.Sprintf("frames: {basic: mask.png, asian: mask.png, boss: mask.png}\nicons: {%s}\ntrap_corners: {sheet: mask.png, traps: {%s}}\n", tc.icons, tc.regions)
+			doc := fmt.Sprintf("icons: {%s}\ntrap_corners: {sheet: mask.png, traps: {%s}}\n", tc.icons, tc.regions)
 			if err := os.WriteFile("frames.yaml", []byte(doc), 0600); err != nil {
 				t.Fatal(err)
 			}

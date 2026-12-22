@@ -164,7 +164,7 @@ func (r *Renderer) drawMagicZone(dst *ebiten.Image, v zoneVisual) {
 				b.streak(xx, yy, xx-3*math.Sin(i+q*6), yy+length, .24*length, col, fxFade(q)*.78, q, i, .46)
 			}
 		case "stone_bud":
-			b.blossom(x, floor, s, age)
+			b.blossom(v, x, floor, s, age)
 		case "quake":
 			b.quakeTile(v, vis, x, floor, s, age+spellReleasePhase)
 		}
@@ -221,7 +221,7 @@ func (b *magicBatch) fallingStar(rain *starRain, j int, x, floor, s float64) {
 		if seed > .43 {
 			c = magicIce
 		}
-		b.fountain(x, floor, q, c, s*.34, 14, 12*seed, 1, 0)
+		b.fountain(x, floor, q, c, s*.34, 14, 12*seed, 1)
 	}
 }
 
@@ -500,7 +500,7 @@ func (b *magicBatch) quakeTile(v zoneVisual, vis spellWorldVisual, x, y, s, t fl
 			b.disk(fxDust, px+s*.23*q, py-s*.26*q, s*(.14+.41*q), 0xbd884c, spellFade(q, .37)*.54, q, j)
 		}
 		if i == 1 {
-			b.fountain(px, py, u, 0xff9428, s*.36, 10, j+65, .97, 0)
+			b.fountain(px, py, u, 0xff9428, s*.36, 10, j+65, .97)
 		}
 		b.quad(fxShade, px, py, w*1.69, w*.32, 0, 0x210d06, .81*h, u, j, 0)
 		b.quad(fxClast, px+(spellRand(j+94)-.5)*s*u*.47, py-s*lift, w, w, j+u*(spellRand(23*j)-.5)*5, 0xb97843, h, u, j*3, spellStep(.77, 0, u)*.97)

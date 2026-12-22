@@ -21,10 +21,12 @@ import (
 )
 
 type SpriteManager struct {
-	iconFrames      map[string]iconFrameEntry
-	deferResource   func(SpriteResourceRequest) bool
-	failedResources map[SpriteResourceRequest]bool
-	decodeGate      *WorkerGate
+	iconFrames       map[string]iconFrameEntry
+	hudIcons         map[string]string // HUD alias of every framed icon.
+	tightIconCorners map[string]bool   // Loaded art that needs its original ornament.
+	deferResource    func(SpriteResourceRequest) bool
+	failedResources  map[SpriteResourceRequest]bool
+	decodeGate       *WorkerGate
 
 	imageResources       map[*ebiten.Image]spriteImageResource
 	sprites              map[string]*ebiten.Image
@@ -461,8 +463,7 @@ func (sm *SpriteManager) applyColorKey(name string, src image.Image) image.Image
 }
 
 func NewSpriteManager() *SpriteManager {
-	return &SpriteManager{
-		iconFrames:         loadIconFrameEntries(),
+	sm := &SpriteManager{
 		sprites:            make(map[string]*ebiten.Image),
 		spriteTypeCache:    make(map[string]string),
 		animations:         make(map[animationCacheKey]*SpriteAnimation),
@@ -470,6 +471,8 @@ func NewSpriteManager() *SpriteManager {
 		alphaMasks:         make(map[string]*spriteAlphaMask),
 		visibleFrameBounds: make(map[string]spriteVisibleFrameBounds),
 	}
+	sm.setIconFrames(loadIconFrameEntries())
+	return sm
 }
 
 // ensureIndex lazily builds this manager's basename->path index.
@@ -791,6 +794,7 @@ func (c *PreparedSpriteCommit) Advance(maxBytes int) (map[*ebiten.Image]*image.R
 			target.image = existing
 		} else {
 			c.manager.sprites[request.Name] = target.image
+			c.manager.fitIconCorners(request.Name, target.cpu)
 		}
 		c.manager.spriteTypeCache[request.Name] = c.manager.spriteDirType[request.Name]
 		c.result[target.image] = target.cpu

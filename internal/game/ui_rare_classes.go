@@ -63,6 +63,8 @@ const (
 	rareBookRowRoomyH = 28 + rareBookToggleH
 	rareBookRowMinH   = rareBookLineH + 2 + rareBookToggleH + 2
 	rareBookListTitle = 24
+	rareBookIconGap   = 5 // a row's icon to its text
+	rareBookTagGap    = 8 // a row's name to the tag at the line's end
 )
 
 // computeRareBookLayout lays the book out for quickRows quick-slot bars (the
@@ -122,7 +124,53 @@ func (l rareBookLayout) auto(i int) layoutRect {
 	return rareBookRowParts(l.row(i)).second
 }
 
+// fitRows widens the list until row text textW wide stands whole; the details
+// give up the room, so the book keeps its size.
+func (l rareBookLayout) fitRows(textW int) rareBookLayout {
+	if grow := textW - rareBookRowParts(l.row(0)).name.w; grow > 0 {
+		l.list.w += grow
+		l.pager.w += grow
+		l.detail.x += grow
+		l.detail.w -= grow
+	}
+	return l
+}
+
+// techniqueBookLayout is a class book's page with a list as wide as its rows.
+func techniqueBookLayout(content layoutRect, book techniqueBookView, quickRows int) rareBookLayout {
+	return computeRareBookLayout(content, len(book.rows), quickRows).fitRows(techniqueRowsW(book))
+}
+
+// techniqueRowsW is the widest text of a class book's rows: a name beside its
+// tag, and anything the second line says at any level.
+func techniqueRowsW(book techniqueBookView) int {
+	w := 0
+	for _, d := range book.rows {
+		switch {
+		case d == nil:
+			n := len(book.pages)
+			w = max(w, uiTextWidth(config.Lore().Title), uiTextWidth(uitext.Text("technique.lore_pages", n, n)))
+		case d.Automatic:
+			w = max(w, uiTextWidth(d.Name), uiTextWidth(uitext.Text("technique.autocast_at", d.Level))+2*rareBookButtonLook.labelSide)
+		default:
+			w = max(w, uiTextWidth(d.Name)+rareBookTagGap+uiTextWidth(uitext.Text("technique.manual")),
+				uiTextWidth(character.TechniqueTBCost(d)), uiTextWidth(uitext.Text("technique.unlocks_at", d.Level)))
+		}
+	}
+	return w
+}
+
 type rareBookRowPart struct{ icon, name, subtitle, second layoutRect }
+
+// forName is the parts of row r with room for a name that wraps: its lines and
+// the subtitle stand centred in the row.
+func (p rareBookRowPart) forName(r layoutRect, name string) rareBookRowPart {
+	if n := len(wrapUIText(name, p.name.w)); n > 1 {
+		p.name.y, p.name.h = r.y+(r.h-(n+1)*rareBookLineH)/2, n*rareBookLineH
+		p.subtitle.y = p.name.bottom()
+	}
+	return p
+}
 
 // rareBookRowParts splits a list row into its icon, the name line, and the
 // second line (the toggle box, with the subtitle's text line inside it).
@@ -130,7 +178,7 @@ func rareBookRowParts(r layoutRect) rareBookRowPart {
 	size := min(46, r.h-4)
 	var p rareBookRowPart
 	p.icon = layoutRect{r.x + 3, r.y + (r.h-size)/2, size, size}
-	x := r.x + 54 // clear of the largest icon, whatever this row's size
+	x := p.icon.right() + rareBookIconGap
 	w := r.right() - 6 - x
 	if r.h >= rareBookRowRoomyH {
 		p.name = layoutRect{x, r.y + 5, w, rareBookLineH}
@@ -145,28 +193,36 @@ func rareBookRowParts(r layoutRect) rareBookRowPart {
 	return p
 }
 
-// pilgrimDetailLayout stacks one technique top-down: the head (icon beside
-// the name, cost and unlock lines), the magnitude, then the description; the
-// autocast condition sits whole above the buttons.
+// techniqueDetailTexts is what a technique's page says besides its name and cost.
+type techniqueDetailTexts struct {
+	unlock, magnitude, description, trigger, message string
+}
+
+// pilgrimDetailLayout stacks one technique top-down: the head (icon beside the
+// name, cost and unlock lines), the magnitude, the description, the autocast
+// condition, the buttons and the note, every text whole. An unlock line too
+// long for the head follows it. On a page too short for them all the head and
+// the buttons stand still and the rest scrolls in body, bodyH tall.
 type pilgrimDetailLayout struct {
 	icon, name, cost, unlock, magnitude, desc, auto, trigger, actions, message layoutRect
-	autoHeadY, descLines                                                       int
-	roomy, magnitudeCut                                                        bool
+	autoHeadY                                                                  int
+	roomy                                                                      bool
+	body, track                                                                layoutRect
+	bodyH                                                                      int
 }
 
 // pilgrimDetailSpacing is one scheme of the technique details: offsets and
-// gaps, top to bottom. messageH 0 wraps the note under the buttons and keeps
-// it only while the description still fits whole.
+// gaps, top to bottom.
 type pilgrimDetailSpacing struct {
-	top, icon, headH, nameY, costY, unlockY    int
-	headGap, textGap                           int
-	descAuto, autoActions, descActions         int
-	autoHeadY, autoTextY, autoMinText, autoPad int
-	actionsH, messageGap, messageH, bottom     int
+	side, top, icon, headH, nameY, costY, unlockY int
+	headGap, textGap                              int
+	descAuto, autoActions, descActions            int
+	autoHeadY, autoTextY, autoMinText, autoPad    int
+	actionsH, messageGap, messageH, bottom        int
 }
 
-// The authored look; kept wherever the whole description fits it.
-var pilgrimRoomySpacing = pilgrimDetailSpacing{top: 12, icon: 64, headH: 64, nameY: 4, costY: 32, unlockY: 50,
+// The authored look; kept wherever every text fits it.
+var pilgrimRoomySpacing = pilgrimDetailSpacing{side: 12, top: 12, icon: 64, headH: 64, nameY: 4, costY: 32, unlockY: 50,
 	headGap: 12, textGap: 8, descAuto: 4, autoActions: 14, descActions: 12,
 	autoHeadY: 6, autoTextY: 26, autoMinText: 40, autoPad: 4,
 	actionsH: 30, messageGap: 8, messageH: 28, bottom: 4}
@@ -176,74 +232,137 @@ func pilgrimCompactSpacing(detail layoutRect) pilgrimDetailSpacing {
 	icon := max(48, min(64, detail.h/6))
 	headH := max(icon, 3*rareBookLineH+4)
 	pitch := (headH - rareBookLineH) / 2
-	return pilgrimDetailSpacing{top: 8, icon: icon, headH: headH, costY: pitch, unlockY: 2 * pitch,
+	return pilgrimDetailSpacing{side: 8, top: 8, icon: icon, headH: headH, costY: pitch, unlockY: 2 * pitch,
 		headGap: 4, textGap: 4, descAuto: 6, autoActions: 6, descActions: 6,
-		autoHeadY: 4, autoTextY: 22, autoPad: 4, actionsH: 26, messageGap: 6, bottom: 8}
+		autoHeadY: 4, autoTextY: 22, autoPad: 4, actionsH: 26, messageGap: 6, messageH: rareBookLineH, bottom: 8}
 }
 
-// makePilgrimDetailLayout keeps the roomy scheme while the whole magnitude
-// and description fit it. On a shorter page the compact scheme takes over,
-// and the description gives way there first, then the magnitude (each clips
-// and hover shows the rest).
-func makePilgrimDetailLayout(detail layoutRect, magnitude, description, trigger, message string) pilgrimDetailLayout {
-	p := layoutPilgrimDetail(detail, pilgrimRoomySpacing, magnitude, description, trigger, message)
-	if p.desc.h >= p.descLines*rareBookLineH && !p.magnitudeCut {
+// makePilgrimDetailLayout takes the first arrangement that shows every text:
+// the authored one, the tight one, the tight one scrolled.
+func makePilgrimDetailLayout(detail layoutRect, texts techniqueDetailTexts) pilgrimDetailLayout {
+	compact := pilgrimCompactSpacing(detail)
+	if p, ok := layoutPilgrimDetail(detail, pilgrimRoomySpacing, texts); ok {
 		p.roomy = true
 		return p
 	}
-	return layoutPilgrimDetail(detail, pilgrimCompactSpacing(detail), magnitude, description, trigger, message)
+	if p, ok := layoutPilgrimDetail(detail, compact, texts); ok {
+		return p
+	}
+	return scrolledPilgrimDetail(detail, compact, texts)
 }
 
-func layoutPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, magnitude, description, trigger, message string) pilgrimDetailLayout {
-	lines := func(text string, w int) int { return len(wrapUIText(text, w)) * rareBookLineH }
-	x, w := detail.x+12, detail.w-24
-	var p pilgrimDetailLayout
-	p.icon = layoutRect{x, detail.y + s.top, s.icon, s.icon}
+func rareBookTextH(text string, w int) int { return len(wrapUIText(text, w)) * rareBookLineH }
+
+// pilgrimDetailHead places the head and returns the top of the texts below it.
+func pilgrimDetailHead(detail layoutRect, s pilgrimDetailSpacing, unlock string) (p pilgrimDetailLayout, y int) {
+	p.icon = layoutRect{detail.x + s.side, detail.y + s.top, s.icon, s.icon}
 	tx := p.icon.right() + 12
-	p.name = layoutRect{tx, p.icon.y + s.nameY, x + w - tx, rareBookLineH}
+	p.name = layoutRect{tx, p.icon.y + s.nameY, detail.right() - s.side - tx, rareBookLineH}
 	p.cost = layoutRect{tx, p.icon.y + s.costY, p.name.w, rareBookLineH}
-	p.unlock = layoutRect{tx, p.icon.y + s.unlockY, p.name.w, rareBookLineH}
-	y := p.icon.y + s.headH + s.headGap
-	if magnitude != "" {
-		p.magnitude = layoutRect{x, y, w, lines(magnitude, w)}
-		y = p.magnitude.bottom() + s.textGap
+	if uiTextWidth(unlock) <= p.name.w {
+		p.unlock = layoutRect{tx, p.icon.y + s.unlockY, p.name.w, rareBookLineH}
 	}
+	return p, p.icon.y + s.headH + s.headGap
+}
+
+// flow stacks the texts under the head from y down in a column w wide and
+// returns the bottom of the last one.
+func (p *pilgrimDetailLayout) flow(texts techniqueDetailTexts, s pilgrimDetailSpacing, x, y, w int) int {
+	bottom := y
+	put := func(r *layoutRect, text string) {
+		if text != "" {
+			*r = layoutRect{x, y, w, rareBookTextH(text, w)}
+			bottom, y = r.bottom(), r.bottom()+s.textGap
+		}
+	}
+	if p.unlock.h == 0 {
+		put(&p.unlock, texts.unlock)
+	}
+	put(&p.magnitude, texts.magnitude)
+	put(&p.desc, texts.description)
+	return bottom
+}
+
+// placeAuto puts the autocast condition's box, box.w wide, at box's top left
+// corner, or with its bottom at bottom when that is set.
+func (p *pilgrimDetailLayout) placeAuto(trigger string, s pilgrimDetailSpacing, box layoutRect, bottom int) {
+	th := max(rareBookTextH(trigger, box.w-16), s.autoMinText)
+	box.h = s.autoTextY + th + s.autoPad
+	if bottom > 0 {
+		box.y = bottom - box.h
+	}
+	p.auto = box
+	p.trigger = layoutRect{box.x + 8, box.y + s.autoTextY, box.w - 16, th}
+	p.autoHeadY = box.y + s.autoHeadY
+}
+
+// layoutPilgrimDetail lays the page out in scheme s; ok is false when the
+// texts do not all fit.
+func layoutPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, texts techniqueDetailTexts) (p pilgrimDetailLayout, ok bool) {
+	p, y := pilgrimDetailHead(detail, s, texts.unlock)
+	x, w := detail.x+s.side, detail.w-2*s.side
+	end := p.flow(texts, s, x, y, w)
+
 	bottom := detail.bottom() - s.bottom
-	if s.messageH > 0 && message != "" {
-		h := s.messageH + lines(message, w) - rareBookLineH // a wrapped note grows its box
+	if texts.message != "" {
+		h := s.messageH + rareBookTextH(texts.message, w) - rareBookLineH // a wrapped note grows its box
 		p.message = layoutRect{x, bottom - h, w, h}
 		bottom = p.message.y - s.messageGap
 	}
 	p.actions = layoutRect{x, bottom - s.actionsH, w, s.actionsH}
 	above := p.actions.y - s.descActions
-	if trigger != "" {
-		th := max(lines(trigger, w-16), s.autoMinText)
-		h := s.autoTextY + th + s.autoPad
-		p.auto = layoutRect{x, p.actions.y - s.autoActions - h, w, h}
-		p.trigger = layoutRect{x + 8, p.auto.y + s.autoTextY, w - 16, th}
-		p.autoHeadY = p.auto.y + s.autoHeadY
+	if texts.trigger != "" {
+		p.placeAuto(texts.trigger, s, layoutRect{x: x, w: w}, p.actions.y-s.autoActions)
 		above = p.auto.y - s.descAuto
 	}
-	p.descLines = len(wrapUIText(description, w))
-	if mh := lines(message, w); s.messageH == 0 && message != "" && above-mh-s.messageGap-y >= p.descLines*rareBookLineH {
-		p.message = layoutRect{x, detail.bottom() - s.bottom - mh, w, mh}
-		shift := mh + s.messageGap
-		p.actions.y -= shift
-		if trigger != "" {
-			p.auto.y -= shift
-			p.trigger.y -= shift
-			p.autoHeadY -= shift
-		}
-		above -= shift
+	return p, end <= above
+}
+
+// scrolledPilgrimDetail keeps the head and the buttons in place and runs the
+// texts between them down a page of its own.
+func scrolledPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, texts techniqueDetailTexts) pilgrimDetailLayout {
+	const strip = 8 // the scrollbar's side of the column
+	p, top := pilgrimDetailHead(detail, s, texts.unlock)
+	x, w := detail.x+s.side, detail.w-2*s.side
+	p.actions = layoutRect{x, detail.bottom() - s.bottom - s.actionsH, w, s.actionsH}
+	p.body = layoutRect{x, top, w, p.actions.y - s.descActions - top}
+	p.track = layoutRect{p.body.right() - 3, top, 3, p.body.h}
+	w -= strip
+	end := p.flow(texts, s, x, top, w)
+	if texts.trigger != "" {
+		p.placeAuto(texts.trigger, s, layoutRect{x: x, y: end + s.descAuto, w: w}, 0)
+		end = p.auto.bottom()
 	}
-	// Past the description the magnitude gives way too: whole lines that
-	// leave the description one, the rest on hover.
-	if room := above - s.textGap - rareBookLineH - p.magnitude.y; p.magnitude.h > room {
-		p.magnitude.h, p.magnitudeCut = max(rareBookLineH, room/rareBookLineH*rareBookLineH), true
-		y = p.magnitude.bottom() + s.textGap
+	if texts.message != "" {
+		p.message = layoutRect{x, end + s.messageGap, w, rareBookTextH(texts.message, w)}
+		end = p.message.bottom()
 	}
-	p.desc = layoutRect{x, y, w, max(0, above-y)}
+	p.bodyH = end - top
 	return p
+}
+
+// scrolled is the layout with its scrolling texts moved up by offset.
+func (p pilgrimDetailLayout) scrolled(offset int) pilgrimDetailLayout {
+	for _, r := range []*layoutRect{&p.magnitude, &p.desc, &p.auto, &p.trigger, &p.message} {
+		r.y -= offset
+	}
+	if p.unlock.y >= p.body.y {
+		p.unlock.y -= offset
+	}
+	p.autoHeadY -= offset
+	return p
+}
+
+// techniqueButtons splits the row under a technique: into halves, or, where a
+// half is too narrow for its label, by the labels with equal margins.
+func techniqueButtons(row layoutRect, equip, use string) (left, right layoutRect) {
+	const gap = 8
+	equipW, useW, room := uiTextWidth(equip), uiTextWidth(use), row.w-gap
+	w := room / 2
+	if max(equipW, useW)+2*rareBookButtonLook.labelSide > w {
+		w = equipW + (room-equipW-useW)/2
+	}
+	return layoutRect{row.x, row.y, w, row.h}, layoutRect{row.x + w + gap, row.y, room - w, row.h}
 }
 
 func (ui *UISystem) rareBookButton(screen *ebiten.Image, r layoutRect, label string, enabled bool, action func()) {
@@ -262,25 +381,20 @@ func (ui *UISystem) rareBookText(screen *ebiten.Image, text string, r layoutRect
 	ui.drawWrappedTextWithOverflow(screen, text, r, max(1, r.h/rareBookLineH), rareBookLineH)
 }
 func (ui *UISystem) rareBookItem(screen *ebiten.Image, it items.Item, r layoutRect, c *character.MMCharacter) {
-	ui.drawInventoryItemIcon(screen, it, r.x, r.y, r.w, r.h, rareBookIconPad, true)
+	ui.drawInventoryItemIcon(screen, it, r, true)
 	mx, my := uiCursorPosition()
 	if isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
 		ui.queueItemTooltip(GetItemTooltipRows(it, c, ui.game.combat, tooltipDetailHeld()), it, c, mx+16, my+8)
 	}
 }
 
-// rareBookIconPad insets every icon of the book in its cell.
-const rareBookIconPad = 2
-
-// rareBookIcon draws icon art that is not an item (the Monster Lore row, a
-// blank page) inset like an item's icon.
+// Lore and blank pages fill the same slots as learned techniques.
 func (ui *UISystem) rareBookIcon(screen *ebiten.Image, name string, r layoutRect) {
-	p := rareBookIconPad
-	ui.drawInterfaceIcon(screen, name, r.x+p, r.y+p, r.w-2*p, r.h-2*p)
+	ui.drawInterfaceIcon(screen, name, r.x, r.y, r.w, r.h)
 }
 
-func (ui *UISystem) rareBookRow(screen *ebiten.Image, r layoutRect, it items.Item, name, subtitle string, selected bool, action func()) {
-	ui.rareBookRowFrame(screen, r, name, subtitle, selected, action)
+func (ui *UISystem) rareBookRow(screen *ebiten.Image, r layoutRect, it items.Item, name, tag, subtitle string, selected bool, action func()) {
+	ui.rareBookRowFrame(screen, r, name, tag, subtitle, selected, action)
 	ui.rareBookItem(screen, it, rareBookRowParts(r).icon, ui.game.party.Members[ui.game.selectedChar])
 }
 
@@ -288,16 +402,20 @@ func (ui *UISystem) rareBookRow(screen *ebiten.Image, r layoutRect, it items.Ite
 var rareBookGold = color.RGBA{205, 173, 95, 255}
 
 // rareBookRowFrame draws a list row without its icon: the fill (gold-rimmed
-// when selected), the name and subtitle lines, and the row's click.
-func (ui *UISystem) rareBookRowFrame(screen *ebiten.Image, r layoutRect, name, subtitle string, selected bool, action func()) {
+// when selected), the name with the tag at the end of its line, the subtitle
+// line, and the row's click.
+func (ui *UISystem) rareBookRowFrame(screen *ebiten.Image, r layoutRect, name, tag, subtitle string, selected bool, action func()) {
 	if selected {
 		drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{83, 75, 45, 210})
 		drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, rareBookGold)
 	} else {
 		drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{28, 35, 34, 200})
 	}
-	parts := rareBookRowParts(r)
+	parts := rareBookRowParts(r).forName(r, name)
 	ui.rareBookText(screen, name, parts.name)
+	if tag != "" {
+		drawRightUIText(screen, tag, parts.name.right(), parts.name.y, gameplayInk.muted)
+	}
 	if subtitle != "" {
 		ui.rareBookText(screen, subtitle, parts.subtitle)
 	}
@@ -314,7 +432,10 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect, 
 		title, art, hint = b.Title, b.Panel, b.Hint
 		book = g.bookView(c.Class.Key())
 	}
-	l := computeRareBookLayout(content, len(book.rows), c.QuickRows())
+	l := computeRareBookLayout(content, 0, c.QuickRows())
+	if !alchemist {
+		l = techniqueBookLayout(content, book, c.QuickRows())
+	}
 	if g.sprites.HasSprite(art) {
 		ui.drawBookCover(screen, art, l.frame)
 	}
@@ -361,7 +482,7 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 		idx := visible[i]
 		it, _ := items.TryCreateItemFromYAML(rs[idx].Output)
 		name := strings.TrimPrefix(it.Name, uitext.Text("alchemy.brewed_prefix"))
-		ui.rareBookRow(screen, l.row(i-page*l.rows), it, name, uitext.Text("alchemy.per_batch", c.BatchYield(&rs[idx])), idx == g.selectedRare, func() { g.selectedRare = idx; g.rareBookMessage = "" })
+		ui.rareBookRow(screen, l.row(i-page*l.rows), it, name, "", uitext.Text("alchemy.per_batch", c.BatchYield(&rs[idx])), idx == g.selectedRare, func() { g.selectedRare = idx; g.rareBookMessage = "" })
 	}
 	// A flip selects the first recipe of the new page; the page follows the selection.
 	flip := page
@@ -458,20 +579,19 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		parts := rareBookRowParts(r)
 		icon, second := parts.icon, parts.second
 		owned := c.OwnsTechnique(row)
-		action := character.TechniqueTBCost(row)
-		subtitle := fittingUIForm(parts.subtitle.w, uitext.Text("technique.manual", action), action)
+		tag, subtitle := uitext.Text("technique.manual"), character.TechniqueTBCost(row)
 		if c.BelowTechniqueLevel(row) {
-			subtitle = fittingUIForm(parts.subtitle.w, uitext.Text("technique.unlocks_at", row.Level), uitext.Text("technique.level_short", row.Level))
+			subtitle = uitext.Text("technique.unlocks_at", row.Level)
 		}
 		if row.Automatic {
-			subtitle = ""
+			tag, subtitle = "", ""
 		}
 		// Only the name and icon select/drag. Autocast owns the lower text row.
 		selectRect := r
 		if row.Automatic {
 			selectRect.h = second.y - r.y
 		}
-		ui.rareBookRow(screen, r, it, it.Name, subtitle, i == g.selectedRare, nil)
+		ui.rareBookRow(screen, r, it, it.Name, tag, subtitle, i == g.selectedRare, nil)
 		ui.rareBookClick(selectRect, true, func() { g.selectedRare = idx })
 		ui.rareBookClick(icon, true, func() { g.selectedRare = idx })
 		if owned {
@@ -484,11 +604,10 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 				mark = uitext.Text("technique.autocast_on")
 			}
 			if c.BelowTechniqueLevel(row) {
-				mark = fittingUIForm(second.w-6, uitext.Text("technique.autocast_at", row.Level), uitext.Text("technique.at_level", row.Level))
+				mark = uitext.Text("technique.autocast_at", row.Level)
 			}
 			mx, my := uiCursorPosition()
 			if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, second.x, second.y, second.right(), second.bottom()) {
-				// The note too: the compact detail has no room for it.
 				ui.queueTooltip([]string{row.Name, row.Trigger, g.techniqueAutoCostText(row), techniqueAutocastNote(row)}, mx+12, my+8)
 			}
 			key := row.Key
@@ -513,52 +632,79 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 func (ui *UISystem) drawTechniqueDetail(screen *ebiten.Image, c *character.MMCharacter, charIdx int, detail layoutRect, d *config.TechniqueDefinition) {
 	g := ui.game
 	it, _ := config.TechniqueItem(d.Key)
-	blank := c.PageUnrecorded(d)
-	name, cost, unlock := d.Name, uitext.Text("technique.cost", g.techniqueSPCost(c, d), character.TechniqueTBCost(d)), uitext.Text("technique.unlock", d.Level)
-	magnitude, description := techniqueMagnitude(c, d, g.config.GetTPS()), d.Description
-	message := uitext.Text("technique.select_hint")
-	switch {
-	case blank:
-		name, cost, unlock, magnitude, message = uitext.Text("technique.blank_page"), uitext.Text("technique.page_unrecorded"), "", "", ""
-		description = loreStudyText(d)
-	case d.IsPage():
-		unlock = loreSourceText(d)
-	case d.Automatic:
-		message = techniqueAutocastNote(d)
-	}
-	if autoStrikeOver(c, d) {
-		message = uitext.Text("technique.auto_strike_over")
-	}
-	if c.BelowTechniqueLevel(d) {
-		message = uitext.Text("technique.learned_at", d.Level)
-	}
-	trigger := ""
-	if d.Automatic {
-		trigger = d.Trigger
-	}
-	p := makePilgrimDetailLayout(detail, magnitude, description, trigger, message)
-	if blank {
+	name, cost, texts := g.techniqueDetailTexts(c, d)
+	p := makePilgrimDetailLayout(detail, texts)
+	if c.PageUnrecorded(d) {
 		ui.rareBookIcon(screen, config.Lore().BlankIcon, p.icon)
 	} else {
 		ui.rareBookItem(screen, it, p.icon, c)
 	}
 	ui.rareBookText(screen, name, p.name)
 	ui.rareBookText(screen, cost, p.cost)
-	ui.rareBookText(screen, unlock, p.unlock)
-	ui.rareBookText(screen, magnitude, p.magnitude)
-	ui.rareBookText(screen, description, p.desc)
-	if d.Automatic {
-		drawFilledRect(screen, p.auto.x, p.auto.y, p.auto.w, p.auto.h, color.RGBA{30, 45, 45, 255})
-		drawUIText(screen, uitext.Text("technique.autocast_condition"), p.auto.x+8, p.autoHeadY)
-		ui.rareBookText(screen, d.Trigger, p.trigger)
-	}
 	owned := c.OwnsTechnique(d)
-	half := (p.actions.w - 8) / 2
-	ui.rareBookButton(screen, layoutRect{p.actions.x, p.actions.y, half, p.actions.h}, fittingUIForm(half-6, uitext.Text("technique.equip"), uitext.Text("technique.equip_short")), owned, func() { g.bindQuickAction(charIdx, it) })
-	ui.rareBookButton(screen, layoutRect{p.actions.x + half + 8, p.actions.y, p.actions.w - half - 8, p.actions.h}, fittingUIForm(p.actions.w-half-14, uitext.Text("technique.use"), uitext.Text("technique.use_short")), owned, func() { g.useTechniqueFromBook(d.Key) })
-	if p.message.h > 0 {
-		ui.rareBookText(screen, message, p.message)
+	equip, use := uitext.Text("technique.equip"), uitext.Text("technique.use")
+	left, right := techniqueButtons(p.actions, equip, use)
+	ui.rareBookButton(screen, left, equip, owned, func() { g.bindQuickAction(charIdx, it) })
+	ui.rareBookButton(screen, right, use, owned, func() { g.useTechniqueFromBook(d.Key) })
+
+	dst := screen
+	if p.body.h > 0 {
+		if ui.techniqueScrollKey != d.Key {
+			ui.techniqueScrollKey, ui.techniqueScroll = d.Key, 0
+		}
+		if p.unlock.y < p.body.y {
+			ui.rareBookText(screen, texts.unlock, p.unlock)
+			texts.unlock = ""
+		}
+		var ok bool
+		if dst, _, ok = ui.scrollView(screen, "technique", p.body, p.track, &ui.techniqueScroll, p.bodyH, 2*rareBookLineH); !ok {
+			return
+		}
+		p = p.scrolled(ui.techniqueScroll)
 	}
+	for _, part := range []struct {
+		text string
+		r    layoutRect
+	}{{texts.unlock, p.unlock}, {texts.magnitude, p.magnitude}, {texts.description, p.desc}} {
+		if part.text != "" {
+			ui.rareBookText(dst, part.text, part.r)
+		}
+	}
+	if texts.trigger != "" {
+		drawFilledRect(dst, p.auto.x, p.auto.y, p.auto.w, p.auto.h, color.RGBA{30, 45, 45, 255})
+		drawUIText(dst, uitext.Text("technique.autocast_condition"), p.auto.x+8, p.autoHeadY)
+		ui.rareBookText(dst, texts.trigger, p.trigger)
+	}
+	if texts.message != "" {
+		ui.rareBookText(dst, texts.message, p.message)
+	}
+}
+
+// techniqueDetailTexts words technique d's page for hero c.
+func (g *MMGame) techniqueDetailTexts(c *character.MMCharacter, d *config.TechniqueDefinition) (name, cost string, texts techniqueDetailTexts) {
+	if c.PageUnrecorded(d) {
+		return uitext.Text("technique.blank_page"), uitext.Text("technique.page_unrecorded"), techniqueDetailTexts{description: loreStudyText(d)}
+	}
+	name, cost = d.Name, uitext.Text("technique.cost", g.techniqueSPCost(c, d), character.TechniqueTBCost(d))
+	texts = techniqueDetailTexts{
+		unlock:      uitext.Text("technique.unlock", d.Level),
+		magnitude:   techniqueMagnitude(c, d, g.config.GetTPS()),
+		description: d.Description,
+		message:     uitext.Text("technique.select_hint"),
+	}
+	switch {
+	case d.IsPage():
+		texts.unlock = loreSourceText(d)
+	case d.Automatic:
+		texts.trigger, texts.message = d.Trigger, techniqueAutocastNote(d)
+	}
+	if autoStrikeOver(c, d) {
+		texts.message = uitext.Text("technique.auto_strike_over")
+	}
+	if c.BelowTechniqueLevel(d) {
+		texts.message = uitext.Text("technique.learned_at", d.Level)
+	}
+	return name, cost, texts
 }
 
 // autoStrikeOver: another strike of c's book has AUTO on, so it takes chosen
@@ -573,7 +719,7 @@ func autoStrikeOver(c *character.MMCharacter, d *config.TechniqueDefinition) boo
 // of the book's pages c knows.
 func (ui *UISystem) drawLoreRow(screen *ebiten.Image, c *character.MMCharacter, r layoutRect, pages []*config.TechniqueDefinition, selected bool, action func()) {
 	lore := config.Lore()
-	ui.rareBookRowFrame(screen, r, lore.Title, uitext.Text("technique.lore_pages", c.KnownPages(), len(pages)), selected, action)
+	ui.rareBookRowFrame(screen, r, lore.Title, "", uitext.Text("technique.lore_pages", c.KnownPages(), len(pages)), selected, action)
 	ui.rareBookIcon(screen, lore.Icon, rareBookRowParts(r).icon)
 }
 

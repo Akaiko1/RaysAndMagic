@@ -4,74 +4,14 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	"ugataima/internal/mathutil"
 )
 
-// The axial stations of a six-sided solid are (height, radius, twist).
-// Crystals stand or fly in camera space, in tiles; project puts them on screen.
-type spellFacet struct {
-	p    [3]float64
-	x, y float64
+func (b *magicBatch) crystal(base, axis, right [3]float64, stations [][3]float64, roll, h, seed float64, project func(p [3]float64) (x, y float64)) {
+	b.facetedSolid(base, axis, right, cross3(axis, right), stations, roll, h, seed, project, fxIceFace, 0)
 }
 
-func (b *magicBatch) crystal(base, axis, right [3]float64, stations [][3]float64, roll, h, seed float64, project func(p [3]float64) (x, y float64)) {
-	if h < .01 {
-		return
-	}
-	side := cross3(axis, right)
-	var prev, row [6]spellFacet
-	for n, station := range stations {
-		for i := range row {
-			angle := roll + station[2] + magicTau*float64(i)/6
-			w := station[1] * (.93 + .07*math.Sin(float64(i)*2.1+5*seed))
-			var p [3]float64
-			for k := range p {
-				p[k] = base[k] + axis[k]*station[0] + w*(math.Cos(angle)*right[k]+math.Sin(angle)*side[k])
-			}
-			if p[2] < .08 {
-				return
-			}
-			x, y := project(p)
-			row[i] = spellFacet{p, x, y}
-		}
-		if n > 0 {
-			for i := range row {
-				j := (i + 1) % 6
-				b.iceTriangle(prev[i], prev[j], row[j], h, seed+float64(i))
-				b.iceTriangle(prev[i], row[j], row[i], h, seed+float64(i)+.6)
-			}
-		}
-		prev = row
-	}
-}
-func (b *magicBatch) iceTriangle(a, d, e spellFacet, h, seed float64) {
-	if (d.x-a.x)*(e.y-a.y)-(d.y-a.y)*(e.x-a.x) >= -.012 {
-		return
-	}
-	var p, q [3]float64
-	for k := range p {
-		p[k], q[k] = d.p[k]-a.p[k], e.p[k]-a.p[k]
-	}
-	n := cross3(p, q)
-	l := math.Sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2])
-	if l <= 1e-9 {
-		return
-	}
-	for i := range n {
-		n[i] /= l
-	}
-	light := fxSaturate(.42 + .56*(-.51*n[0]-.78*n[1]-.37*n[2]))
-	col := mixColor([3]int{6, 40, 119}, [3]int{19, 143, 232}, min(1., light/.62))
-	if light > .62 {
-		col = mixColor(col, [3]int{172, 248, 255}, (light-.62)/.38)
-	}
-	rim := math.Pow(fxSaturate(1+n[2]), 2.5)
-	col = mixColor(col, [3]int{216, 252, 255}, min(.7, .32*rim+.19*math.Pow(satDot(n), 12)))
-	var verts [3]ebiten.Vertex
-	for i, v := range [3]spellFacet{a, d, e} {
-		verts[i] = magicVertex(v.x, v.y, float64(i%2), float64(i/2), fxIceFace, fxRGB(col), h, light, seed, 0)
-	}
-	b.submit(fxIceFace, verts[:])
-}
 func satDot(n [3]float64) float64 { return fxSaturate(-.36*n[0] - .55*n[1] - .75*n[2]) }
 
 func (b *magicBatch) icicle(p *boltPose, flow, h float64) {
@@ -92,13 +32,6 @@ func (b *magicBatch) icicle(p *boltPose, flow, h float64) {
 
 func (b *magicBatch) iceField(v zoneVisual, t float64, summon, bolt bool) {
 	g := b.game
-	ts := g.config.GetTileSize()
-	lateral, z, ok := g.renderHelper.cameraSpaceXY(v.x, v.y)
-	if !ok {
-		return
-	}
-	lateral *= g.cameraBasis().halfFovTan / ts
-	z /= ts
 	count := 5
 	h := glacierFade(t)
 	if summon || bolt {
@@ -111,15 +44,13 @@ func (b *magicBatch) iceField(v zoneVisual, t float64, summon, bolt bool) {
 	if h <= .001 {
 		return
 	}
-	floorPoint := func(p [3]float64) (x, y float64) { return g.cameraPoint(p[0], p[1], p[2]) }
-	// The outcrop stands in the world: these are its axes as the camera sees them.
-	basis := g.cameraBasis()
-	heading := math.Pi/2 + math.Atan2(basis.dirY, basis.dirX)
-	east := [3]float64{math.Cos(heading), 0, math.Sin(heading)}
+	foot, east := g.facetGround(v.x, v.y)
+	lateral, z := foot[0], foot[2]
+	heading := math.Atan2(east[2], east[0])
 	for i := 0; i < count; i++ {
 		j := float64(i)
 		seed := spellRand(j*32.6 + 2)
-		turn := j*magicTau/float64(count) + .161
+		turn := mathutil.RingAngle(i, count) + .161
 		if !summon && !bolt {
 			seed = fxRand(tileSeed(v.tileX, v.tileY) + 11*i)
 			turn = j*2.399 + seed*.6
@@ -134,9 +65,9 @@ func (b *magicBatch) iceField(v zoneVisual, t float64, summon, bolt bool) {
 				continue
 			}
 			w := .163 + .041*seed
-			b.crystal([3]float64{tx, eyeHeightTiles, tz}, [3]float64{.22 * math.Sin(a), -1, -.22 * math.Cos(a)}, east, [][3]float64{{0, w, 0}, {height * .6, w * .71, .105}, {height, 0, 0}}, turn, .96*h, seed, floorPoint)
+			b.crystal([3]float64{tx, foot[1], tz}, [3]float64{.22 * math.Sin(a), -1, -.22 * math.Cos(a)}, east, [][3]float64{{0, w, 0}, {height * .6, w * .71, .105}, {height, 0, 0}}, turn, .96*h, seed, g.cameraSpot)
 			if seed > .62 && tz > .2 {
-				px, py := g.cameraPoint(tx, eyeHeightTiles-height, tz)
+				px, py := g.cameraPoint(tx, foot[1]-height, tz)
 				b.spark(px, py, .072*g.viewFocal()/tz, 0xbaffff, h*math.Pow(.5+.5*math.Sin(t*6+seed*27), 5), .1)
 			}
 			continue
@@ -160,10 +91,10 @@ func (b *magicBatch) iceField(v zoneVisual, t float64, summon, bolt bool) {
 			continue
 		}
 		tx, tz := lateral+radius*cs, z+radius*sn
-		b.crystal([3]float64{tx, eyeHeightTiles, tz}, [3]float64{lean * cs, -1, lean * sn}, [3]float64{-sn, 0, cs}, [][3]float64{{0, width * .7, 0}, {.32 * height, width, .06}, {.67 * height, width * .69, .12}, {height, 0, .13}}, seed*11, h, seed, floorPoint)
+		b.crystal([3]float64{tx, foot[1], tz}, [3]float64{lean * cs, -1, lean * sn}, [3]float64{-sn, 0, cs}, [][3]float64{{0, width * .7, 0}, {.32 * height, width, .06}, {.67 * height, width * .69, .12}, {height, 0, .13}}, seed*11, h, seed, g.cameraSpot)
 		if seed > .61 && tz > .2 {
 			depth := tz + lean*sn*height
-			px, py := g.cameraPoint(tx+lean*cs*height, eyeHeightTiles-height, depth)
+			px, py := g.cameraPoint(tx+lean*cs*height, foot[1]-height, depth)
 			b.spark(px, py, .049*g.viewFocal()/depth, 0xc8fcff, h*math.Pow(.5+.5*math.Sin(t*7+seed*54), 4), turn)
 		}
 	}

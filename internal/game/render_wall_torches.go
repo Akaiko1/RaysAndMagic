@@ -109,8 +109,7 @@ const (
 	wallTorchLeanZ      = .906
 	wallTorchHandle     = .30 // handle length below the cup
 	wallTorchCup        = .06
-	// The flame volume's root sits at .17 of its own height (world_material.kage).
-	wallTorchFlameBase = wallTorchCupTopZ - .012 - .17*wallTorchFlameScale
+	wallTorchFlameBase  = wallTorchCupTopZ - .012 - fireBoxBase*wallTorchFlameScale // its root sits in the cup
 )
 
 // The paper lantern hangs wholly above the party's eyes (half a tile up), so
@@ -235,7 +234,7 @@ func buildWallTorchModel(style config.WallTorchRenderConfig) *wallTorchModel {
 func (m *wallTorchModel) setFlame(base, scale float64) {
 	m.fireBase, m.fireScale = base, scale
 	f := &worldModelBuilder{}
-	f.propBox(0, 0, base+.17*scale, .33*scale, .33*scale, .83*scale, 0, [3]int{}, worldTorchFlame)
+	f.fireBox(base, scale, worldTorchFlame)
 	m.flame = f.triangles
 	for i := range m.flame {
 		for j, p := range m.flame[i].points {

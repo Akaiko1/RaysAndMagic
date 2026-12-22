@@ -12,7 +12,7 @@ import (
 )
 
 // Merchant trade execution: the ONE body behind every purchase and sale,
-// whether it came from a double-click or from a drag-and-drop quantity picker.
+// whether it came from a click shortcut or a drag-and-drop quantity picker.
 
 // merchantBuysForGold reports whether this merchant may BUY the party's goods.
 // Only coin shops do: a trader whose till is arena points or dragon scales has
@@ -126,8 +126,8 @@ func (q merchantQuote) label(n int) string {
 	return fmt.Sprintf("%d g", q.unit*n)
 }
 
-// shelfLabel is the price line under a stock cell: haggled gold, an item
-// count (plus compacted coins), flat arena points, or the caravan's take.
+// shelfLabel is the price under a stock cell: haggled gold, an item count
+// (plus coins), flat arena points, or the caravan's take.
 // A barter cell draws its goods instead (drawBarterPriceLine).
 func (q merchantQuote) shelfLabel() string {
 	switch q.kind {
@@ -135,8 +135,7 @@ func (q merchantQuote) shelfLabel() string {
 		return uitext.Text("caravan.take")
 	case priceItem:
 		if q.entry.GoldCost > 0 {
-			// Two currencies on one narrow line: compact the coins.
-			return uitext.Text("dialog.stack_additional_cost", q.unit, compactCoinAmount(q.entry.GoldCost))
+			return uitext.Text("dialog.stack_additional_cost", q.unit, q.entry.GoldCost)
 		}
 		return fmt.Sprintf("x%d", q.unit)
 	case priceArena:
@@ -301,8 +300,7 @@ func merchantUnitsLabel(entry *character.MerchantStockItem, n int) string {
 }
 
 // sellInventoryUnits sells n units of bag entry idx to the open merchant at the
-// merchant-skill price. The ONE sale body behind the double-click single-unit
-// sale and the drag-to-sell quantity picker.
+// merchant-skill price. Both click shortcuts and the drag picker use this.
 func (g *MMGame) sellInventoryUnits(idx, n int) bool {
 	if !g.merchantSellsHere() || idx < 0 || idx >= len(g.party.Inventory) || n < 1 {
 		return false

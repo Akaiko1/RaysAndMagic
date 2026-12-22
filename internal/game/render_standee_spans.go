@@ -20,8 +20,6 @@ func (p standeeProjection) atInverseDepth(inv float64) (top, bottom, height floa
 	return bottom - height, bottom, height
 }
 
-// A wall's reciprocal depth and projected top are affine in screen X. Keep
-// their double-precision pixel-centre samples until the final GPU vertices.
 // States separate hidden surfaces, clear columns and foreground wall clips.
 type standeeClipState uint8
 
@@ -34,9 +32,10 @@ const (
 type standeeClipSample struct {
 	state             standeeClipState
 	top, inverseDepth float64
+	pixel             float64 // zero for hard edges
 }
 
-// standeeClipRun fits pixel-centre samples without quantizing their heights.
+// Fit the actual clip at each column, including inside long Panini runs.
 // The caller samples columns directly so clear runs need no callback per pixel.
 type standeeClipRun struct {
 	start            int
@@ -45,7 +44,7 @@ type standeeClipRun struct {
 }
 
 func (run *standeeClipRun) extend(x int, next standeeClipSample) bool {
-	if next.state != run.first.state {
+	if next.state != run.first.state || (next.pixel == 0) != (run.first.pixel == 0) {
 		return false
 	}
 	if next.state != standeeClipWall {
@@ -58,8 +57,11 @@ func (run *standeeClipRun) extend(x int, next standeeClipSample) bool {
 	offset := float64(x - run.start)
 	topError := next.top - (run.first.top + run.stepTop*offset)
 	invError := next.inverseDepth - (run.first.inverseDepth + run.stepInv*offset)
-	// Tolerate double-precision roundoff, far below one screen pixel.
-	return topError >= -1e-7 && topError <= 1e-7 && invError >= -1e-12 && invError <= 1e-12
+	// A hard edge can fall right on a sample. A filtered edge lies
+	// between rows: allow an eighth of a final pixel of curvature to
+	// avoid splitting at every Panini knot. Keep depth exact in both.
+	tolerance := max(1e-7, next.pixel/8)
+	return topError >= -tolerance && topError <= tolerance && invError >= -1e-12 && invError <= 1e-12
 }
 
 func (run standeeClipRun) emit(end int, emit func(int, int, standeeClipSample, standeeClipSample) bool) bool {
@@ -111,7 +113,7 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 	inv0, uq0 := 1/d0, u0/d0
 	invStep, uqStep := (1/d1-inv0)/width, (u1/d1-uq0)/width
 	projection := slab.projection(r.game.viewHorizon())
-	depths, tops := r.game.depthBuffer, r.game.wallTopBuffer
+	depths := r.game.depthBuffer
 	occlusion := r.standeeWallOcclusion
 
 	// The strip layout (standeeStripMarker): integers encode the layer and
@@ -135,12 +137,13 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		if x < len(depths) && standeeColumnOccluded(1/inv, depths[x], occlusion.depthAllowance) {
 			rx, ry := standeeRayAtScreenX(float64(x)+0.5, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
 			if !occlusion.matchesBackingWall(cam.X, cam.Y, rx, ry, depths[x]) {
-				wallTop := float32(tops[x])
+				clip := r.standeeWallClip(x)
+				wallTop := float32(clip.top)
 				if wallTop <= top || wallTop <= 0 {
 					return standeeClipSample{}
 				}
 				if wallTop < bottom {
-					return standeeClipSample{state: standeeClipWall, top: tops[x]}
+					return clip
 				}
 			}
 		}

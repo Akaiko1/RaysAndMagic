@@ -236,7 +236,7 @@ func TestDialogueLayoutKeepsLongBodyAndChoicesInsideDialog(t *testing.T) {
 		t.Fatal("dialogue body has no visible lines")
 	}
 	for _, line := range layout.bodyLines {
-		if width := uiTextWidth(line); width > dialogueWrapColumns*uiTextCharWidth {
+		if width := uiTextWidth(line); width > dlg.w-40 {
 			t.Errorf("body line width = %d: %q", width, line)
 		}
 	}

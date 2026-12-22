@@ -17,7 +17,7 @@ import (
 //     physical/elemental/true damage, area effects, special effects, sets).
 //   - Context: equipped, offered post-equip preview, base shop/editor.
 //   - Detail: compact/full; the same hover and held-Shift entry points.
-//   - Layout: icon/missing icon, single/comparison, 800x600/1024x768.
+//   - Layout: icon/missing icon, single/comparison, the UI minimum/1024x768.
 //
 // Inventory and stash share queueItemTooltip; shops use it with a nil bearer.
 // The editor shares GetItemTooltipRows but retains its own reference-panel layout.
@@ -78,7 +78,8 @@ func TestWeaponTooltipMechanicGroups(t *testing.T) {
 					}
 					ui := &UISystem{game: cs.game}
 					ui.queueItemTooltip(GetItemTooltipRows(it, bearer, cs, full), it, bearer, 0, 0)
-					for _, size := range [][2]int{{800, 600}, {1024, 768}} {
+					minW, minH := MinimumWindowSize()
+					for _, size := range [][2]int{{minW, minH}, {1024, 768}} {
 						for _, columns := range []int{1, 2} {
 							if columns == 2 && context != "offered" {
 								continue // Only offered items queue comparisons.

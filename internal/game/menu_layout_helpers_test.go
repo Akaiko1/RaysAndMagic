@@ -5,6 +5,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/stash"
+	"ugataima/internal/stats"
 )
 
 // Menu layout boxes. Each collision-prone menu exposes its sections (headings,
@@ -146,7 +147,7 @@ func cardsLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	l := computeCardsContentLayout(menu.content)
 	boxes := []uiBox{namedLayoutBox("title", l.title), namedLayoutBox("subtitle", l.subtitle)}
 	for i, card := range l.cards {
-		cardAndLabels := layoutRect{card.x - (l.labelW-card.w)/2, card.y, l.labelW, card.h + 2 + 2*uiTextCharHeight}
+		cardAndLabels := layoutRect{card.x - (l.labelW-card.w)/2, card.y, l.labelW, card.h + cardNameH}
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("card-%d", i), cardAndLabels))
 	}
 	boxes = append(boxes, namedLayoutBox("summary", l.summary))
@@ -155,16 +156,36 @@ func cardsLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 
 func charactersLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	menu := computeTabbedMenuLayout(screenW, gameplayViewportBottomWithPartyHUD(screenH))
-	l := computeCharacterContentLayout(menu.content)
-	return namedLayoutBox("characters-content", menu.content), []uiBox{
-		namedLayoutBox("title", l.title),
-		namedLayoutBox("profile", l.profile),
+	l := computeCharacterContentLayout(menu.content, layoutProbeSheet)
+	boxes := []uiBox{namedLayoutBox("title", l.title), namedLayoutBox("profile", l.profile), namedLayoutBox("instructions", l.instructions)}
+	if l.view.w > 0 { // the sections scroll inside the view
+		return namedLayoutBox("characters-content", menu.content), append(boxes, namedLayoutBox("sections", l.view))
+	}
+	return namedLayoutBox("characters-content", menu.content), append(boxes,
 		namedLayoutBox("attributes", l.attributes),
 		namedLayoutBox("magic", l.magic),
 		namedLayoutBox("skills", l.skills),
-		namedLayoutBox("combat", l.combat),
-		namedLayoutBox("instructions", l.instructions),
+		namedLayoutBox("combat", l.combat))
+}
+
+// layoutProbeSheet is a short sheet for the box checks; the shipped heroes'
+// sheets are measured by TestShippedCharacterSheetsStandWhole.
+var layoutProbeSheet = characterSheet{
+	magic: []sheetRow{{text: "None"}}, skills: []sheetRow{{text: "None"}},
+	combat: make([]sheetRow, 14), resists: make([]sheetRow, 11),
+}
+
+// characterAttributesLayoutBoxes is the attributes section on its own: its
+// title and one whole text line per attribute, the line the pointer hits.
+func characterAttributesLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
+	menu := computeTabbedMenuLayout(screenW, gameplayViewportBottomWithPartyHUD(screenH))
+	l := computeCharacterContentLayout(menu.content, layoutProbeSheet)
+	boxes := []uiBox{textLineBox("title", uitext.Text("tooltip.section_attributes"), l.attributes.x+sheetTextInset, l.attributes.y+sheetTitleY)}
+	for i, name := range stats.Names {
+		row := l.attributeRow(i)
+		boxes = append(boxes, uiBox{name, row.x, row.y, row.w, max(row.h, 15)}) // closer rows touch in Golem
 	}
+	return namedLayoutBox("attributes", l.attributes), boxes
 }
 
 func bookLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
@@ -224,11 +245,12 @@ func spellTraderLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	}
 	for i := 0; i < 4; i++ {
 		x, y, w, h := spellTraderPortraitRect(dialog.x, dialog.y, i)
-		boxes = append(boxes, uiBox{fmt.Sprintf("portrait-%d", i), x - 8, y, w + 16, h + 6 + uiTextCharHeight})
+		c := portraitCaptionRect(layoutRect{x, y, w, h}, spellTraderPortraitGap)
+		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("portrait-%d", i), layoutRect{x, y, w, h}), namedLayoutBox(fmt.Sprintf("caption-%d", i), c))
 	}
 	// The pager is as wide as the spell grid it pages.
 	pager := spellTraderPagerRect(dialog.x, dialog.y)
-	gridH := spellTraderGridRows*spellTraderRowPitch - spellTraderRowGap
+	gridH := spellTraderGridRows*spellTraderRowPitch - iconPriceRowGap
 	boxes = append(boxes,
 		uiBox{"spell-grid", pager.x, spellTraderGridTop(dialog.y), pager.w, gridH},
 		namedLayoutBox("pager", pager),
@@ -244,7 +266,8 @@ func trainerDialogLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	}
 	for i := 0; i < 4; i++ {
 		x, y, w, h := skillTrainerPortraitRect(dialog.x, dialog.y, dialog.w, i)
-		boxes = append(boxes, uiBox{fmt.Sprintf("portrait-%d", i), x - 8, y, w + 16, h + 24 + uiTextCharHeight})
+		c := portraitCaptionRect(layoutRect{x, y, w, h}, skillTrainerPortraitGap)
+		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("portrait-%d", i), layoutRect{x, y, w, h}), namedLayoutBox(fmt.Sprintf("caption-%d", i), layoutRect{c.x, c.y, c.w, 3 * c.h}))
 	}
 	boxes = append(boxes, namedLayoutBox("footer", l.footer[0]))
 	return namedLayoutBox("trainer-dialog", dialog), boxes
@@ -254,7 +277,7 @@ func merchantDialogLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	dialog := centeredRect(screenW, screenH, npcDialogWidth, merchantDialogHeight)
 	l := computeMerchantDialogSectionLayout(dialog)
 	leftX, rightX, gridTop, pagerY := merchantGridLayout(dialog.x, dialog.y)
-	gridH := merchantGridRows*(merchantIconSize+merchantPriceH+merchantRowGap) - merchantRowGap
+	gridH := merchantGridRows*merchantRowPitch - iconPriceRowGap
 	boxes := []uiBox{
 		namedLayoutBox("shop-display", merchantDisplayRect(dialog)),
 		namedLayoutBox("title", l.title), namedLayoutBox("balance", l.balance), namedLayoutBox("greeting", l.greeting),
@@ -267,8 +290,9 @@ func merchantDialogLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 		namedLayoutBox("footer", layoutRect{l.footer[0].x, l.footer[0].y, l.footer[0].w, 2 * uiTextCharHeight}),
 	}
 	// The largest shipped set-shop has four stock tabs along the same rail.
-	for i := 0; i < 4; i++ {
-		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("stock-tab-%d", i), merchantFolderTabRect(dialog.x, dialog.y, i, 4)))
+	tabs := []string{"Talk", "Scout Kit", "Chainmail", "Arms&Stuff"}
+	for i := range tabs {
+		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("stock-tab-%d", i), merchantFolderTabRect(dialog.x, dialog.y, i, tabs)))
 	}
 	for side, x := range []int{leftX, rightX} {
 		for i, r := range inventoryTabRects(x, gridTop-48, merchantGridW) {
@@ -372,17 +396,17 @@ func skillTrainerPopupLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	px, py, pw, ph := skillTrainerPopupRect(dialogX, dialogY, npcDialogWidth, npcDialogHeight)
 	region := uiBox{"trainer-popup", px, py, pw, ph}
 	l := makeSkillTrainerPopupLayout(px, py, pw, ph)
+	gold := uitext.Text("dialog.gold", 999999)
 
 	boxes := []uiBox{
-		centeredTextBox("header", uitext.Text("dialog.trainable_masteries", "Charname"), l.header.x, l.header.y, l.header.w, l.header.h),
-		textLineBox("gold", uitext.Text("dialog.gold", 999999), l.gold.x, l.gold.y),
+		textLineBox("header", uitext.Text("dialog.trainable_masteries", "Charname"), l.header.x, l.header.y),
+		textLineBox("gold", gold, l.header.right()-uiTextWidth(gold), l.header.y),
 		namedLayoutBox("pager", l.pager),
-		textLineBox("instructions", uitext.Text("dialog.click_to_select_double_click_train_esc"), l.hint.x, l.hint.y),
+		namedLayoutBox("instructions", l.hint),
 	}
 	for row := 0; row < skillTrainerPageSize(ph); row++ {
 		x, y, w, h := skillTrainerOptionRect(px, py, row)
-		// -2/+4: the hover/selection background pads the row rect vertically.
-		boxes = append(boxes, uiBox{fmt.Sprintf("option-row-%d", row), x, y - 2, w, h + 4})
+		boxes = append(boxes, uiBox{fmt.Sprintf("option-row-%d", row), x, y, w, h})
 	}
 	return region, boxes
 }

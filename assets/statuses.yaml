@@ -1,8 +1,7 @@
 # Every status in one table: its names, what it does to the party and to
 # monsters, and the numbers its mechanics read.
 #
-# - name / short: the card, sheet and editor names (short is the cramped card
-#   form, required when the status reaches the party).
+# - name: the card, sheet and editor name.
 # - party / monsters: what the status does to each side; leave one out when the
 #   status never reaches that side. rule: a mechanic both sides share.
 # - {field} in a text is replaced by this row's number of that name, or by a
@@ -18,7 +17,6 @@
 statuses:
   poison:
     name: "Poisoned"
-    short: "Poison"
     percent_per_second: 1
     minimum_damage: 1
     party: "Loses {percent_per_second}% of max HP per second, at least {minimum_damage} ({percent_per_round}% per TB turn, at least {minimum_per_round})."
@@ -26,7 +24,6 @@ statuses:
 
   burn:
     name: "Burning"
-    short: "Burn"
     percent_per_second: 3
     boss_percent_per_second: 1
     minimum_damage: 3
@@ -35,7 +32,6 @@ statuses:
 
   stun:
     name: "Stunned"
-    short: "Stun"
     repeat_percents: [100, 50, 25, 0]
     repeat_reset_seconds: 12
     party: "The hero cannot attack, cast or set traps; in TB it loses its turns."
@@ -44,13 +40,11 @@ statuses:
 
   root:
     name: "Rooted"
-    short: "Root"
     party: "The party cannot move, jump or step; turning, attacks and spells still work."
     monsters: "Cannot move or pounce; still attacks whatever is in reach."
 
   slow:
     name: "Slowed"
-    short: "Slow"
     hinder_percent: 25
     skip_every_turns: 3
     party: "Moves {hinder_percent}% slower and recovers {recovery_percent}% slower; in TB each hero gets {action_percent}% of its actions, at least one."
@@ -59,7 +53,6 @@ statuses:
 
   armor_melt:
     name: "Armor melted"
-    short: "Melt"
     seconds: 15
     party: "Armor stops at most {armor_cap_percent}% of physical damage."
     monsters: "Armor stops at most {armor_cap_percent}% of physical damage."
@@ -83,7 +76,6 @@ statuses:
 
   fear:
     name: "Fear"
-    short: "Fear"
     party: "Nothing applies it to heroes yet."
     monsters: "Flees from the party instead of fighting."
 
@@ -101,40 +93,32 @@ statuses:
 
   diseased:
     name: "Diseased"
-    short: "Disease"
     party: "Nothing applies it yet."
 
   cursed:
     name: "Cursed"
-    short: "Curse"
     party: "Nothing applies it yet."
 
   asleep:
     name: "Asleep"
-    short: "Sleep"
     party: "Nothing applies it yet."
 
   paralyzed:
     name: "Paralyzed"
-    short: "Para"
     party: "Nothing applies it yet."
 
   stone:
     name: "Stone"
-    short: "Stone"
     party: "Nothing applies it yet."
 
   unconscious:
     name: "Unconscious"
-    short: "KO"
     party: "At 0 HP the hero falls and cannot act until healed above 0 HP."
 
   dead:
     name: "Dead"
-    short: "Dead"
     party: "Nothing applies it yet; a fallen hero is Unconscious or Eradicated."
 
   eradicated:
     name: "Eradicated"
-    short: "Eradicated"
     party: "Destroyed outright at 0 HP with every other status gone; only Resurrect brings the hero back."

@@ -1,12 +1,18 @@
 # Only unframed, migrated artwork is listed. Frame style and colour are separate.
 # Boss provenance takes priority over Asian provenance. Colours come from the
 # shared rarity/school palette, never duplicated here or baked into the artwork.
-frames:
-  basic: assets/sprites/interface/icon_frames/icon_frame_basic.png
-  asian: assets/sprites/interface/icon_frames/icon_frame_asian.png
-  boss: assets/sprites/interface/icon_frames/icon_frame_boss.png
+technique_frame: assets/sprites/interface/icon_frames/icon_frame_basic.png
+item_corners:
+  sheet: assets/sprites/interface/icon_frames/item_corners.png
+  # Source [x, y, side], preview size and compact slot fit on a 128px tile.
+  styles:
+    basic:  {region: [63, 76, 530],   size: 24, slot_size: 31}
+    asian:  {region: [642, 43, 575],  size: 32, slot_size: 38}
+    boss:   {region: [39, 635, 588],  size: 29, slot_size: 35}
+    unique: {region: [628, 646, 596], size: 24, slot_size: 31}
 spell_corners:
   sheet: assets/sprites/interface/icon_frames/spell_corners.png
+  slot_size: 41
   # Complete upper-left ornaments in source pixels [x, y, side].
   # The spell definition supplies both the school and the palette key.
   schools:
@@ -21,6 +27,7 @@ spell_corners:
     dark:   [553, 534, 151]
 trap_corners:
   sheet: assets/sprites/interface/icon_frames/trap_corners.png
+  slot_size: 42
   # One upper-left silver relief per trap key, in source pixels [x, y, side].
   traps:
     cleave_trap: [42, 36, 564]
@@ -447,26 +454,26 @@ icons:
   icon_item_harm_flask: basic
   icon_item_mooncap: basic
   icon_item_venom_flask: basic
-  icon_technique_fold_step: basic
-  icon_technique_phase_veil: basic
-  icon_technique_purify: basic
-  icon_technique_quickening: basic
-  icon_technique_return_step: basic
-  icon_technique_ambush: basic
-  icon_technique_cutthroat: basic
-  icon_technique_deathblow: basic
-  icon_technique_feint: basic
-  icon_technique_field_study: basic
-  icon_technique_prediction: basic
-  icon_technique_marginalia: basic
-  icon_technique_monster_lore: basic
-  icon_technique_burning_strip: basic
-  icon_technique_pounce: basic
-  icon_technique_fireburst: basic
-  icon_technique_lightning_bolt: basic
-  icon_technique_slowing_wave: basic
-  icon_technique_circulation_shield: basic
-  icon_grimoire_unrecorded: basic
+  icon_technique_fold_step: technique
+  icon_technique_phase_veil: technique
+  icon_technique_purify: technique
+  icon_technique_quickening: technique
+  icon_technique_return_step: technique
+  icon_technique_ambush: technique
+  icon_technique_cutthroat: technique
+  icon_technique_deathblow: technique
+  icon_technique_feint: technique
+  icon_technique_field_study: technique
+  icon_technique_prediction: technique
+  icon_technique_marginalia: technique
+  icon_technique_monster_lore: technique
+  icon_technique_burning_strip: technique
+  icon_technique_pounce: technique
+  icon_technique_fireburst: technique
+  icon_technique_lightning_bolt: technique
+  icon_technique_slowing_wave: technique
+  icon_technique_circulation_shield: technique
+  icon_grimoire_unrecorded: technique
   icon_item_solstice_fire_ward: basic
   icon_item_solstice_water_ward: basic
   icon_item_solstice_earth_ward: basic

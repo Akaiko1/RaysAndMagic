@@ -286,8 +286,8 @@ func TestQuestBannerTextIsAsciiForEveryShippedQuest(t *testing.T) {
 					t.Fatalf("quest %q banner %q carries a non-ASCII rune %q", id, text, r)
 				}
 			}
-			if geo := screenBannerLayout(1280, text, 0); geo.text != text {
-				t.Errorf("quest %q banner %q does not fit the band: shown as %q", id, text, geo.text)
+			if geo := screenBannerLayout(1280, text, 0); len(geo.lines) > 2 {
+				t.Errorf("quest %q banner %q takes %d lines", id, text, len(geo.lines))
 			}
 		}
 	}

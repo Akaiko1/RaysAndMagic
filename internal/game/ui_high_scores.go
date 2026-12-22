@@ -73,7 +73,6 @@ var highScorePartTones = [...]color.RGBA{
 func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 	defer ui.useMetal(frameSilver)()
 	g := ui.game
-	ui.discardLowerHoverText()
 	w, h := g.config.GetScreenWidth(), g.config.GetScreenHeight()
 	inGame := g.appScreen == AppScreenInGame
 	l := makeHighScoresLayout(w, h, !inGame)
@@ -235,7 +234,7 @@ func (ui *UISystem) drawHighScoreDetail(screen *ebiten.Image, d layoutRect, rank
 		gearY := y + (48-2*highScoresGearSz-2)/2
 		for j, it := range hero.Gear {
 			gx, gy := gearX+j%highScoreGearCols*(highScoresGearSz+2), gearY+j/highScoreGearCols*(highScoresGearSz+2)
-			ui.drawItemIcon(screen, it, gx, gy, highScoresGearSz, highScoresGearSz, 1, true, false, nil)
+			ui.drawItemIcon(screen, it, layoutRect{gx, gy, highScoresGearSz, highScoresGearSz}, true, false, nil)
 			if isMouseHoveringBox(mx, my, gx, gy, gx+highScoresGearSz, gy+highScoresGearSz) {
 				ui.queueItemTooltip(GetItemTooltipRows(it, nil, ui.game.combat, tooltipDetailHeld()), it, nil, mx+16, my+8)
 			}

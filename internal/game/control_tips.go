@@ -88,6 +88,7 @@ func controlTipGroups() []controlTipGroup {
 			{uitext.Text("controls.esc_keys"), uitext.Text("controls.esc")},
 			{uitext.Text("controls.item_double_keys"), uitext.Text("controls.item_double")},
 			{uitext.Text("controls.item_right_keys"), uitext.Text("controls.item_right")},
+			{uitext.Text("controls.shop_keys"), uitext.Text("controls.shop")},
 			{uitext.Text("controls.drag_keys"), uitext.Text("controls.drag")},
 			{uitext.Text("controls.quick_slot_keys"), uitext.Text("controls.quick_slot")},
 			{uitext.Text("controls.shift_tooltip_keys"), uitext.Text("controls.shift_tooltip")},

@@ -303,6 +303,8 @@ type Renderer struct {
 	// Slot order (base, crossX, crossY, crossXY) is the flush order - the
 	// crossover levels of a slice mid-fade always land on top of its base level.
 	wallMipBatches [2 * wallMipBatchSlots]wallMipBatch
+	// Only drawing uses the filtered edge. Visibility keeps the wall plane.
+	wallEdges []wallRasterEdge
 	// Per-sprite animation-frame SubImages (see selectAnimatedSpriteFrame),
 	// same per-frame SubImage churn for animated NPC sheets.
 	animFrameCache map[*ebiten.Image][]*ebiten.Image
@@ -1833,6 +1835,11 @@ func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileTy
 func (r *Renderer) renderRaycastResults(screen *ebiten.Image, results []rendering.RaycastResult) {
 	rayWidth := r.game.config.Graphics.RaysPerScreenWidth
 	screenWidth := r.game.worldWidth()
+	if len(r.wallEdges) != screenWidth {
+		r.wallEdges = make([]wallRasterEdge, screenWidth)
+	} else {
+		clear(r.wallEdges)
+	}
 	for slot := range r.wallMipBatches {
 		b := &r.wallMipBatches[slot]
 		*b = wallMipBatch{verts: b.verts[:0], indices: b.indices[:0]}
@@ -3746,11 +3753,12 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectBossFireTrapBorders(sprites)
 
 	// Split crosses first: the ground dressing and the curtains are placed
-	// by each arm. Models next: their faces are scenery-prop fronts too.
+	// by each arm. Models next: their faces are scenery-prop fronts too, for the
+	// monsters painted over them, and a trap parts at the body standing in it.
 	sprites = r.splitCrossedTreesForPainterOrder(sprites, crossedTreeStart, crossedTreeEnd)
+	r.unifiedSprites = sprites
 	r.collectWorldModels()
 	r.drawCeilingLight(screen)
-	r.paintMonstersOverSceneryProps(sprites)
 	if r.atmosphere.weather.kind == config.WeatherCodeFog {
 		for _, z := range mistPlanes {
 			sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeMist, depthPerp: z * tileSize, distance: z})
@@ -3933,7 +3941,6 @@ func (r *Renderer) spriteShowsPastWalls(s UnifiedSpriteRenderData, top float64) 
 	if sizeF <= 0 {
 		screenXF, sizeF = float64(s.screenX), float64(s.spriteSize)
 	}
-	wallTops := r.game.wallTopBuffer
 	top = math.Max(top, 0) // a wall top of 0 hides everything, a sprite reaching past the screen top too
 	left := int(math.Floor(screenXF - sizeF/2))
 	right := int(math.Ceil(screenXF + sizeF/2))
@@ -3944,7 +3951,7 @@ func (r *Renderer) spriteShowsPastWalls(s UnifiedSpriteRenderData, top float64) 
 		right = len(r.game.depthBuffer) - 1
 	}
 	for x := left; x <= right; x++ {
-		if s.depthPerp < r.game.depthBuffer[x] || x < len(wallTops) && top < wallTops[x] {
+		if s.depthPerp < r.game.depthBuffer[x] || top < r.game.wallTopAt(x) {
 			return true
 		}
 	}

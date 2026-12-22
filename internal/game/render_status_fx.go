@@ -192,16 +192,16 @@ func (g *MMGame) partyStatusVisuals(m *character.MMCharacter) statusVisuals {
 	return v
 }
 
-// partyConditionNames lists a hero's card statuses in display order, each with
-// its status-table name and short form.
-func (g *MMGame) partyConditionNames(m *character.MMCharacter) (full, short []string) {
+// partyConditionLabel is a hero's card status list, the status-table names in
+// display order; partyStatusClear when there is none.
+func (g *MMGame) partyConditionLabel(m *character.MMCharacter) string {
+	var names []string
 	add := func(key string, front bool) {
-		s := config.Status(key)
-		if front {
-			full, short = append([]string{s.Name}, full...), append([]string{s.Short}, short...)
-			return
+		if name := config.Status(key).Name; front {
+			names = append([]string{name}, names...)
+		} else {
+			names = append(names, name)
 		}
-		full, short = append(full, s.Name), append(short, s.Short)
 	}
 	for _, c := range m.Conditions {
 		if key := c.StatusKey(); key != "" {
@@ -218,17 +218,10 @@ func (g *MMGame) partyConditionNames(m *character.MMCharacter) (full, short []st
 	if m.ArmorMelted() && !gone {
 		add("armor_melt", false)
 	}
-	return full, short
-}
-
-// partyConditionLabels is the card's status list with full and with short
-// names, both partyStatusClear when clear.
-func (g *MMGame) partyConditionLabels(m *character.MMCharacter) (full, short string) {
-	fullNames, shortNames := g.partyConditionNames(m)
-	if len(fullNames) == 0 {
-		return partyStatusClear(), partyStatusClear()
+	if len(names) == 0 {
+		return partyStatusClear()
 	}
-	return strings.Join(fullNames, ", "), strings.Join(shortNames, ", ")
+	return strings.Join(names, ", ")
 }
 
 // partyStatusClear is the status list of a hero with no condition.

@@ -9,7 +9,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
+// terrainEdgeFixture is an open outdoor map seen from its west side, for the
+// growth authored tiles put around themselves.
+func terrainEdgeFixture(t *testing.T) (*Renderer, *world.TileManager) {
+	t.Helper()
 	cfg := loadTestConfig(t)
 	old := world.GlobalTileManager
 	t.Cleanup(func() { world.GlobalTileManager = old })
@@ -18,12 +21,17 @@ func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
 		t.Fatal(err)
 	}
 	world.GlobalTileManager = tm
-	w := newTestWorldSized(cfg, 6, 5)
-	g := newTestGame(cfg, w)
+	g := newTestGame(cfg, newTestWorldSized(cfg, 6, 5))
 	g.renderHelper = NewRenderingHelper(g)
+	g.dayNightOutdoor = true
 	ts := cfg.GetTileSize()
 	g.camera.X, g.camera.Y, g.camera.Angle, g.camera.ViewDist = 1.5*ts, 2.5*ts, 0, 9*ts
-	r := &Renderer{game: g, ambientLight: 1}
+	return &Renderer{game: g, ambientLight: 1}, tm
+}
+
+func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
+	r, tm := terrainEdgeFixture(t)
+	g, w := r.game, r.game.world
 	collect := func() int {
 		r.worldMesh.faces = r.worldMesh.faces[:0]
 		r.collectTerrainEdges()

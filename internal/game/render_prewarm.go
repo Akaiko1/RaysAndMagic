@@ -4,8 +4,10 @@ import (
 	"context"
 	"image"
 	"image/draw"
+	"maps"
 	"math"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,7 +40,7 @@ type mapRenderPrewarmPlan struct {
 	containerDecode    []string
 	containerSprites   []string
 	// propPoses are the prop models whose face trees the region builds off
-	// the frame, one per model, scale and yaw.
+	// the frame, one per model, scale and yaw, and every trap's.
 	propPoses []propPose
 }
 
@@ -600,6 +602,13 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 			return mapRenderStreamScore(cam.X, cam.Y, cam.Angle, r.game.viewFOV(), x, y)
 		}
 		return math.Inf(1)
+	}
+
+	// A trap can be laid anywhere, whatever the 3D props setting.
+	if traps := config.GlobalTrapConfig; traps != nil {
+		for _, key := range slices.Sorted(maps.Keys(traps.Traps)) {
+			plan.propPoses = append(plan.propPoses, trapPose(traps.Traps[key], false, 0))
+		}
 	}
 
 	tileTypes := make(map[world.TileType3D]struct{})

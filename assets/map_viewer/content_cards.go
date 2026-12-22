@@ -15,11 +15,10 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
 	"ugataima/internal/stats"
-
-	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // contentCard is a single entry on the Items & Spells page.
@@ -491,11 +490,11 @@ func titleCase(s string) string { return config.TitleWords(s) }
 
 // iconForCard loads the per-card sprite by naming convention
 // (icon_<kind>_<key>), resolved anywhere under assets/sprites via the shared
-// index. Returns nil if no file.
-func (v *viewer) iconForCard(c *contentCard) *ebiten.Image {
+// index. Missing or loading icons have no art yet.
+func (v *viewer) iconForCard(c *contentCard) graphics.IconLayers {
 	// Skills have no art (the card renderer draws a placeholder box).
 	if c.kind == cardSkill {
-		return nil
+		return graphics.IconLayers{}
 	}
 
 	var prefix string
@@ -511,6 +510,5 @@ func (v *viewer) iconForCard(c *contentCard) *ebiten.Image {
 	if c.icon != "" {
 		fileBase = c.icon // explicit sprite name (traps)
 	}
-	img, _ := v.iconImages.Get(fileBase)
-	return img
+	return v.iconImages.ContentIcon(fileBase)
 }

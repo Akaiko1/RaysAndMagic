@@ -1,6 +1,7 @@
 package game
 
 import (
+	"image"
 	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -49,8 +50,20 @@ func scrollbarGrabStrip(track layoutRect) layoutRect {
 	return layoutRect{track.x - scrollbarGrabLeft, track.y, track.w + scrollbarGrabLeft + scrollbarGrabRight, track.h}
 }
 
-// drawScrollbar draws a list's scrollbar and, when enabled, lets the pointer
-// drag it. key names the list across frames; set stores a new offset.
+// scrollView shows a page contentH tall through the window view: it registers
+// the wheel (step pixels a notch) and the scrollbar key on track, keeps *offset
+// on the page and returns the clipped surface to draw the page on. in is the
+// visible part of view, for hits; ok is false when none is.
+func (ui *UISystem) scrollView(screen *ebiten.Image, key string, view, track layoutRect, offset *int, contentH, step int) (dst *ebiten.Image, in image.Rectangle, ok bool) {
+	limit := max(0, contentH-view.h)
+	set := func(v int) { *offset = max(0, min(v, limit)) }
+	set(*offset)
+	live := !ui.modalLayerOwnsInput()
+	ui.onWheelOver(view, live, func(dir int) { set(*offset + dir*step) })
+	ui.drawScrollbar(screen, key, track, *offset, contentH, live, set)
+	return uiListClip(screen, view)
+}
+
 // onWheelOver registers the wheel over area: move gets 1 for a step down (the
 // next page or row) and -1 for a step up.
 func (ui *UISystem) onWheelOver(area layoutRect, enabled bool, move func(dir int)) {
@@ -68,6 +81,8 @@ func (ui *UISystem) onWheelOver(area layoutRect, enabled bool, move func(dir int
 	})
 }
 
+// drawScrollbar draws a list's scrollbar and, when enabled, lets the pointer
+// drag it. key names the list across frames; set stores a new offset.
 func (ui *UISystem) drawScrollbar(dst *ebiten.Image, key string, track layoutRect, offset, contentH int, enabled bool, set func(int)) {
 	drawScrollbarThumb(dst, track, offset, contentH)
 	if enabled {

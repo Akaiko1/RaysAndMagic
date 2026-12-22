@@ -109,7 +109,7 @@ func TestGeneratedFrameInsetsClearUIContent(t *testing.T) {
 		t.Errorf("close button starts inside the %dpx frame", compactCorner)
 	}
 
-	character := computeCharacterContentLayout(menu.content)
+	character := computeCharacterContentLayout(menu.content, layoutProbeSheet)
 	if character.portrait.x-character.portraitFrame.x < compactCorner ||
 		character.portrait.y-character.portraitFrame.y < compactCorner {
 		t.Errorf("character portrait does not clear the %dpx frame", compactCorner)

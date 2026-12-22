@@ -3806,7 +3806,7 @@ npcs:
           choices:
             - text: "What sleeps in the stone?"
               action: "info"
-              response: "Elder Dragons. Through a crack in one seal I touched a hide of scorched, riveted plates. It was warm. A blade struck against it threw sparks. Whatever the ancients built them for, they have become dangerous. We must destroy them."
+              response: "Elder Dragons. They burned this desert once. Then all four stopped where they stood, and the stone closed over them. Through a crack in one seal I touched a hide of scorched, riveted plates. It was warm. A blade struck against it threw sparks. Whatever the ancients built them for, they have become dangerous. We must destroy them."
               choices:
                 - text: "We swear the hunt."
                   action: "give_quest"
@@ -3897,6 +3897,10 @@ npcs:
         - text: "How do we get down there?"
           action: "info"
           response: "Cast Water Breathing and walk into the deep water north of the town gate, where the sea comes into the forest. Kill every Alien in the Ocean Depths. Then come back and tell me the lamps are out."
+        - text: "The lamps are out."
+          action: "info"
+          requires_quest: "water_purge"
+          response: "I know. I stood on the pier until dawn and counted none. First dark water in months. I keep listening for the three boats."
         - text: "Leave"
           action: "leave"
 

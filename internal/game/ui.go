@@ -111,7 +111,10 @@ type UISystem struct {
 	cardPortraitCache      map[string]*ebiten.Image
 	cardPortraitScale      float64 // the screen scale the cached portraits were baked at
 	partyPortraitBackdrops []partyPortraitBackdrop
-	portraitBackdropsWarm  bool // every hero's backdrop is baked at this scale (warmPartyPortraitBackdrops)
+	characterSheetScroll   int // how far a short window has scrolled the character sheet
+	techniqueScroll        int // the same for the texts of technique techniqueScrollKey
+	techniqueScrollKey     string
+	portraitBackdropsWarm  int // the portrait width every hero's backdrop is baked at (warmPartyPortraitBackdrops)
 	partyCardEffectLayer   [4]*ebiten.Image
 	// statHoldStat is the name of the stat whose +button the user is
 	// currently holding the mouse on. Empty means no hold in progress.
@@ -259,7 +262,7 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 
 	// Draw Game Over overlay if active
 	if ui.game.gameOver {
-		ui.drawGameOverOverlay(screen)
+		ui.drawOverlay(screen, ui.drawGameOverOverlay)
 	}
 
 	// Draw overlay interfaces (menus and dialogs)
@@ -274,79 +277,82 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 	}
 
 	if ui.game.combatLogOpen {
-		ui.drawCombatLogOverlay(screen)
+		ui.drawOverlay(screen, ui.drawCombatLogOverlay)
 	}
 
 	// Draw Victory overlay if active. The ending plate opens over it and owns
 	// the screen until it closes: none of the panel shows around the plate.
 	if ui.game.gameVictory && !ui.game.showHighScores && ui.game.storyScreen == nil {
-		ui.drawVictoryOverlay(screen)
+		ui.drawOverlay(screen, ui.drawVictoryOverlay)
 	}
 
 	// Draw High Scores overlay if active
 	if ui.game.showHighScores {
-		ui.drawHighScoresOverlay(screen)
+		ui.drawOverlay(screen, ui.drawHighScoresOverlay)
 	}
 
 	// Draw stat distribution popup if open
 	if ui.game.statPopupOpen {
-		ui.drawStatDistributionPopup(screen)
+		ui.drawOverlay(screen, ui.drawStatDistributionPopup)
 	}
 
 	// Draw revival picker (dead/unconscious party member chooser) if open
 	if ui.game.revivalPickerOpen {
-		ui.drawRevivalPickerPopup(screen)
+		ui.drawOverlay(screen, ui.drawRevivalPickerPopup)
 	}
 	if ui.game.healPickerOpen {
-		ui.drawHealPickerPopup(screen)
+		ui.drawOverlay(screen, ui.drawHealPickerPopup)
 	}
 	if ui.game.townPortalPickerOpen {
-		ui.drawTownPortalPickerPopup(screen)
+		if ui.game.identifySelecting || ui.game.allySpellSelecting {
+			ui.drawTownPortalPickerPopup(screen) // a banner over the layers it picks from
+		} else {
+			ui.drawOverlay(screen, ui.drawTownPortalPickerPopup)
+		}
 	}
 
 	// Draw promotion picker (which member becomes Archmage/Lich) if open
 	if ui.game.promotionPickerOpen {
-		ui.drawPromotionPickerPopup(screen)
+		ui.drawOverlay(screen, ui.drawPromotionPickerPopup)
 	}
 
 	// Draw tavern roster swap screen if open
 	if ui.game.rosterScreenOpen {
-		ui.drawRosterScreen(screen)
+		ui.drawOverlay(screen, ui.drawRosterScreen)
 	}
 
 	// Draw tavern stash screen if open
 	if ui.game.stashScreenOpen {
-		ui.drawStashScreen(screen)
+		ui.drawOverlay(screen, ui.drawStashScreen)
 	}
 	if ui.game.collectionScreenOpen {
-		ui.drawCollectionScreen(screen)
+		ui.drawOverlay(screen, ui.drawCollectionScreen)
 	}
 	if ui.stackSplitPicker.open {
-		ui.drawStackSplitPicker(screen)
+		ui.drawOverlay(screen, ui.drawStackSplitPicker)
 	}
 	if ui.game.campConfirmOpen {
-		ui.drawCampConfirmation(screen)
+		ui.drawOverlay(screen, ui.drawCampConfirmation)
 	}
 	if ui.game.pendingWard != nil {
-		ui.discardLowerHoverText()
-		ui.drawWardConfirmation(screen)
+		ui.drawOverlay(screen, ui.drawWardConfirmation)
 	}
 	if n := ui.game.activeNotice; n != nil {
-		ui.discardLowerHoverText()
-		ui.drawIllustratedChoice(screen, noticeChoice(n), ui.topModalLayer() == modalLayerNotice, ui.game.dismissNotice)
+		ui.drawOverlay(screen, func(dst *ebiten.Image) {
+			ui.drawIllustratedChoice(dst, noticeChoice(n), ui.topModalLayer() == modalLayerNotice, ui.game.dismissNotice)
+		})
 	}
 	if ui.game.campRest != nil {
-		ui.drawCampRest(screen)
+		ui.drawOverlay(screen, ui.drawCampRest)
 	}
 
 	// Draw level-up choice popup if pending
 	if ui.game.currentLevelUpChoice() != nil {
-		ui.drawLevelUpChoicePopup(screen)
+		ui.drawOverlay(screen, ui.drawLevelUpChoicePopup)
 	}
 	// A story event covers every layer below it.
 	if ui.game.storyScreen != nil {
-		ui.discardLowerHoverText()
-		ui.drawStoryScreen(screen)
+		ui.drawOverlay(screen, ui.drawStoryScreen)
 	}
 
 	// Full card art: while SHIFT is held over a card (Cards tab, collector,
@@ -363,8 +369,15 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 	ui.drawIdentifyCursor(screen)
 }
 
-// discardLowerHoverText is for an overlay that covers every layer below it:
-// their queued tooltips and cut labels no longer answer the pointer.
+// drawOverlay draws a modal layer over everything drawn before it: the pointer
+// reads only this layer. The hub is no modal, its party cards stay live.
+func (ui *UISystem) drawOverlay(screen *ebiten.Image, draw func(*ebiten.Image)) {
+	ui.discardLowerHoverText()
+	draw(screen)
+}
+
+// discardLowerHoverText ends the lower layers' answer to the pointer: their
+// queued tooltips and cut labels.
 func (ui *UISystem) discardLowerHoverText() {
 	ui.clearQueuedTooltips()
 	uiClippedLabels = uiClippedLabels[:0]
@@ -389,12 +402,9 @@ func (ui *UISystem) clearQueuedTooltips() {
 
 func (ui *UISystem) drawQueuedTooltips(screen *ebiten.Image) {
 	ui.offerClippedLabelTooltip()
-	// Draw tooltip last so it stays above other UI. NPC dialogs (dialogActive)
-	// are no longer suppressed - the spell trader UI surfaces spell details on
-	// hover and that's the only path that queues a tooltip there. Other modal
-	// states (revival picker) still suppress. The map and the stat popup clear
-	// lower layers' queued tips before offering their own.
-	if ui.tooltipLines != nil && ui.game.pendingWard == nil && ui.game.activeNotice == nil && !ui.game.campConfirmOpen && ui.game.campRest == nil && !ui.game.revivalPickerOpen && !ui.game.healPickerOpen && !ui.game.combatLogOpen && !ui.stackSplitPicker.open {
+	// Drawn last, above every layer. What is queued here belongs to the top
+	// layer: drawOverlay dropped the rest.
+	if ui.tooltipLines != nil {
 		if b := uiBounds(screen); ui.tooltipFloor > 0 && ui.tooltipFloor < b.Max.Y {
 			// Measured, wrapped and drawn in the room above the floor.
 			screen = uiClip(screen, image.Rect(b.Min.X, b.Min.Y, b.Max.X, ui.tooltipFloor))

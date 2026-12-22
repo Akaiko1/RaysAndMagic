@@ -77,6 +77,8 @@ const (
 	fxEmber
 	fxLashStrip
 	fxIceFace
+	fxGranite
+	fxJade
 	fxShade
 )
 
@@ -101,7 +103,9 @@ func (k magicInk) program() string {
 
 // detailed materials have relief or facets that a drifting surface would give
 // away (softSurfaceDrift); the rest are smoke, flame and light.
-func (k magicInk) detailed() bool { return k == fxHand || k == fxIceFace }
+func (k magicInk) detailed() bool {
+	return k == fxHand || k == fxIceFace || k == fxGranite || k == fxJade
+}
 
 func (r *Renderer) magicBatch(dst *ebiten.Image, clock, depth float64) *magicBatch {
 	b := &r.magic

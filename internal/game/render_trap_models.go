@@ -1,14 +1,76 @@
 package game
 
 import (
+	"cmp"
 	"math"
+	"slices"
+	"sync"
+
+	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
 )
 
-var trapIron = [3]int{95, 105, 118}
-var trapSteel = [3]int{195, 211, 225}
-var trapBrass = [3]int{180, 120, 53}
-var trapCyan = [3]int{59, 209, 247}
+var (
+	trapIron   = [3]int{66, 78, 100}
+	trapSteel  = [3]int{193, 216, 235}
+	trapBrass  = [3]int{213, 140, 57}
+	trapBronze = [3]int{136, 73, 34}
+	trapDark   = [3]int{37, 32, 40}
+	trapEdge   = [3]int{248, 240, 211}
+)
+
+// A trap is a prop model whose parts carry their own motion.
+type trapBuilder struct {
+	worldModelBuilder
+	model *propModel
+}
+
+type trapModelKey struct {
+	armedFx string
+	accent  [3]int
+}
+
+var trapModelCache sync.Map // *propModel by trapModelKey
+
+// trapPose is the trap armed, or this far into its burst once it has fired.
+func trapPose(def *config.TrapDefinitionConfig, fired bool, progress float64) propPose {
+	key := trapModelKey{def.ArmedFx, def.BorderColor}
+	m, ok := trapModelCache.Load(key)
+	if !ok {
+		b := trapBuilder{model: &propModel{height: 1}, worldModelBuilder: worldModelBuilder{accent: key.accent}}
+		trapModels[key.armedFx](&b)
+		m, _ = trapModelCache.LoadOrStore(key, b.model)
+	}
+	return propPose{model: m.(*propModel), scale: 1, co: 1, fired: fired, progress: progress}
+}
+
+// base moves the triangles built so far into the mechanism's still body.
+func (b *trapBuilder) base() {
+	b.model.base = append(b.model.base, b.triangles...)
+	b.triangles = b.triangles[:0]
+}
+
+// part takes the triangles built so far as a body moving by pose about pivot.
+func (b *trapBuilder) part(pivot worldModelPoint, pose func(float64) propTransform) {
+	b.model.parts = append(b.model.parts, propPart{faces: slices.Clone(b.triangles), pivot: pivot, pose: pose})
+	b.triangles = b.triangles[:0]
+}
+
+func (b *trapBuilder) foot(radius float64) {
+	// An elliptical contact shadow, in tile coordinates, under the mechanism.
+	b.quad(worldModelPoint{-radius, -radius, .002}, worldModelPoint{radius, -radius, .002}, worldModelPoint{radius, radius, .002}, worldModelPoint{-radius, radius, .002}, trapDark, worldShadow, .51)
+	for i := range b.triangles {
+		for j, p := range b.triangles[i].points {
+			b.triangles[i].uv[j] = [2]float64{p.x / radius, p.y / radius}
+		}
+	}
+	b.base()
+}
+
+func (b *trapBuilder) pin(x, y, z, r float64, col [3]int) {
+	b.lathe(x, y, [][2]float64{{r, z}, {r, z + .38*r}, {.71 * r, z + .66*r}}, col, worldForged, 8)
+}
 
 func polarTrap(r, a, z float64) worldModelPoint {
 	return worldModelPoint{r * math.Cos(a), r * math.Sin(a), z}
@@ -42,193 +104,268 @@ func (b *worldModelBuilder) ring(radius, width, z, height, start, span float64, 
 		}
 	}
 }
-func (b *worldModelBuilder) disc(x, y, r, z, h float64, col [3]int, mat int) {
-	// Small rivets need only a few facets, not the hub's full tessellation.
-	n := 8
-	if r > .14 {
-		n = 24
-	} else if r > .055 {
-		n = 16
-	} else if r > .025 {
-		n = 10
-	}
-	point := func(a, height float64) worldModelPoint {
-		return worldModelPoint{x + r*math.Cos(a), y + r*math.Sin(a), height}
-	}
-	center := worldModelPoint{x, y, z + h}
-	for i := 0; i < n; i++ {
-		a, c := mathutil.RingAngle(i, n), mathutil.RingAngle(i+1, n)
-		aa, cc := point(a, z+h), point(c, z+h)
-		b.triangle(center, aa, cc, col, mat, 1)
-		b.quad(point(a, z), point(c, z), cc, aa, col, mat, 1)
-	}
-}
-func (b *worldModelBuilder) box(x, y, z, rx, ry, h, angle float64, col [3]int, mat int) {
-	p := func(a, c, d float64) worldModelPoint {
-		return worldModelPoint{x + a*math.Cos(angle) - c*math.Sin(angle), y + a*math.Sin(angle) + c*math.Cos(angle), z + d}
-	}
-	a, c, d, e := p(-rx, -ry, 0), p(rx, -ry, 0), p(rx, ry, 0), p(-rx, ry, 0)
-	aa, cc, dd, ee := p(-rx, -ry, h), p(rx, -ry, h), p(rx, ry, h), p(-rx, ry, h)
-	b.quad(aa, cc, dd, ee, col, mat, 1)
-	b.quad(c, a, aa, cc, col, mat, 1)
-	b.quad(d, c, cc, dd, col, mat, 1)
-	b.quad(e, d, dd, ee, col, mat, 1)
-	b.quad(a, e, ee, aa, col, mat, 1)
-}
-func (b *worldModelBuilder) cone(x, y, r0, r1, z0, z1 float64, col [3]int, mat int) {
-	for i := 0; i < 20; i++ {
-		a, c := mathutil.RingAngle(i, 20), mathutil.RingAngle(i+1, 20)
-		p := func(r, t, z float64) worldModelPoint { return worldModelPoint{x + r*math.Cos(t), y + r*math.Sin(t), z} }
-		b.quad(p(r0, a, z0), p(r0, c, z0), p(r1, c, z1), p(r1, a, z1), col, mat, 1)
-	}
-}
 
-// Open jaws share two fixed hinge pins. Closing rotates each jaw as one rigid
-// piece, including its teeth; the pan and springs remain planted on the tile.
-func (b *worldModelBuilder) bear() {
-	b.ring(.245, .026, .018, .025, 0, 2*math.Pi, 24, trapIron, worldIron, nil)
-	b.box(0, 0, .023, .24, .035, .024, 0, trapIron, worldIron)
-	b.disc(0, 0, .11, .047, .014, b.accent, worldBrass)
-	b.ring(.108, .01, .061, .004, 0, 2*math.Pi, 20, trapSteel, worldSteel, nil)
+// A raised jaw is a forged channel. Its teeth have two different cutting
+// planes and alternate across the hinge so they mesh on contact.
+const (
+	jawTeeth = 6
+	// jawBare is the arc beside each hinge left without teeth: one there
+	// would sweep through the other jaw's channel.
+	jawBare = .6
+	jawSnap = .125 // the share of the burst the jaws take to close
+)
+
+func (b *trapBuilder) bear() {
+	b.foot(.42)
+	b.ring(.278, .039, .009, .032, 0, 2*math.Pi, 24, trapIron, worldForged, nil)
+	b.propBox(0, 0, .012, .332, .045, .031, 0, trapIron, worldForged)
+	b.lathe(0, 0, [][2]float64{{.098, .041}, {.133, .064}, {.119, .08}}, b.accent, worldForged, 20)
+	b.disc(0, 0, .096, .08, .008, trapBronze, worldForged)
+	b.pin(0, 0, .088, .034, trapEdge)
 	for _, side := range []float64{-1, 1} {
-		b.box(side*.32, 0, .016, .065, .22, .027, 0, trapIron, worldIron)
-		b.box(side*.32, 0, .043, .044, .17, .014, 0, trapSteel, worldSteel)
-		b.disc(side*.255, 0, .043, .06, .055, b.accent, worldBrass)
-		b.box(side*.255, 0, .116, .026, .005, .002, 0, trapIron, worldIron)
-		close := .12
-		if b.progress >= 0 {
-			close += 1.3 * math.Min(1, b.progress*8)
-		}
-		transform := func(p worldModelPoint) worldModelPoint {
-			return worldModelPoint{p.x, p.y*math.Cos(close) - side*p.z*math.Sin(close), .04 + side*p.y*math.Sin(close) + p.z*math.Cos(close)}
-		}
-		start := 0.0
+		b.propBox(side*.313, 0, .009, .046, .092, .04, 0, b.accent, worldForged)
+		b.cylinder(worldModelPoint{side * .275, 0, .078}, worldModelPoint{side * .365, 0, .078}, .047, trapBronze, worldForged, 10)
+		b.cylinder(worldModelPoint{side * .365, 0, .078}, worldModelPoint{side * .378, 0, .078}, .032, trapEdge, worldForged, 8)
+		b.pin(side*.313, .066, .049, .016, trapSteel)
+		b.pin(side*.313, -.066, .049, .016, trapSteel)
+	}
+	// Alternating oval links run through the lug on the fixed crossbar.
+	for i := range 4 {
+		b.ring(.043, .013, -.006, .012, 0, 2*math.Pi, 10, trapSteel, worldForged, func(p worldModelPoint) worldModelPoint {
+			p.x *= .65
+			if i%2 == 0 {
+				p.x, p.z = p.z, -p.x
+			}
+			p.x += .319
+			p.y += .10 + .058*float64(i)
+			p.z += .029
+			return p
+		})
+	}
+	b.base()
+	b.model.settled = jawSnap
+	for _, side := range []float64{-1, 1} {
+		start := 0.
 		if side < 0 {
 			start = math.Pi
 		}
-		b.ring(.29, .045, 0, .032, start, math.Pi, 18, trapIron, worldIron, transform)
-		b.ring(.287, .008, .032, .006, start, math.Pi, 18, trapSteel, worldSteel, transform)
-		for i := 0; i < 9; i++ {
-			angle := start + (float64(i)+.5)*math.Pi/9
-			a, c := polarTrap(.25, angle-.065, .025), polarTrap(.25, angle+.065, .025)
-			tip := polarTrap(.19, angle, .102)
-			back := polarTrap(.274, angle, .038)
-			a, c, tip, back = transform(a), transform(c), transform(tip), transform(back)
-			b.triangle(a, c, tip, trapSteel, worldSteel, 1)
-			b.triangle(c, back, tip, trapIron, worldIron, 1)
-			b.triangle(back, a, tip, trapSteel, worldSteel, 1)
+		b.ring(.315, .05, -.024, .045, start, math.Pi, 16, trapIron, worldForged, nil)
+		b.ring(.316, .013, .021, .009, start, math.Pi, 16, b.accent, worldForged, nil)
+		// Along the hinge the two jaws' teeth take every other slot, and a
+		// tooth leans only across it, so none ever leaves its slot.
+		const slot = (math.Pi - 2*jawBare) / (2 * jawTeeth)
+		for i := range jawTeeth {
+			a := start + jawBare + slot*(2*float64(i)+1.5)
+			left, right := polarTrap(.281, a-.46*slot, .021), polarTrap(.281, a+.46*slot, .021)
+			root := polarTrap(.281, a, .021)
+			spine := worldModelPoint{root.x, root.y + .026*math.Sin(a), .027}
+			tip := worldModelPoint{root.x, root.y - .037*math.Sin(a), .126}
+			b.triangle(left, spine, tip, trapSteel, worldHoned, 1)
+			b.triangle(spine, right, tip, trapEdge, worldHoned, 1)
+			b.triangle(right, left, tip, trapSteel, worldHoned, 1)
+			stud := polarTrap(.314, a, 0)
+			b.cylinder(stud, polarTrap(.324, a, 0), .012, b.accent, worldForged, 6)
 		}
-	}
-	// Short, solid oval chain links lie beside the frame, not floating motes.
-	for i := 0; i < 3; i++ {
-		off := .30 + float64(i)*.055
-		b.ring(.036, .009, .012, .014, 0, math.Pi*2, 10, trapIron, worldIron, func(p worldModelPoint) worldModelPoint { p.y = p.y*.62 + off; p.x += .09; return p })
+		b.part(worldModelPoint{}, func(t float64) propTransform {
+			sn, cs := math.Sincos(side * (.14 + 1.03*mathutil.SmoothStep(t/jawSnap)))
+			return propTransform{scale: 1, turn: [3]worldModelPoint{{1, 0, 0}, {0, cs, -sn}, {0, sn, cs}}, shift: worldModelPoint{0, 0, .078}}
+		})
 	}
 }
 
-// Three hooked scythes are bolted to one rotor. Their raised spine, flat face
-// and sharpened bevel remain distinct even at the floor's grazing angle.
-func (b *worldModelBuilder) cleave() {
-	b.disc(0, 0, .18, .014, .032, trapIron, worldIron)
-	b.ring(.173, .023, .046, .01, 0, 2*math.Pi, 24, trapBrass, worldBrass, nil)
-	rotation := 0.0
-	if b.progress >= 0 {
-		rotation = 7 * (1 - math.Pow(1-b.progress, 3))
-	}
-	for i := 0; i < 12; i++ {
-		a := mathutil.RingAngle(i, 12)
-		b.box(.175*math.Cos(a), .175*math.Sin(a), .025, .027, .016, .027, a, trapBrass, worldBrass)
-	}
-	for i := 0; i < 3; i++ {
-		root := rotation + mathutil.RingAngle(i, 3)
-		for j := 0; j < 9; j++ {
-			point := func(k int, edge float64, z float64) worldModelPoint {
-				t := float64(k) / 9
-				r := .105 + .285*t
-				// A tapering hooked ribbon, not a straight radial spoke.
-				a := root + .95*t*t + edge*.19*math.Sin(math.Pi*(.18+.82*t))
-				return polarTrap(r, a, z)
-			}
-			a, c := point(j, -1, .076), point(j+1, -1, .076)
-			d, e := point(j+1, 1, .076), point(j, 1, .076)
-			b.quad(a, c, d, e, b.accent, worldSteel, 1)
-			b.quad(point(j, -1, .059), point(j+1, -1, .059), c, a, trapIron, worldIron, 1)
-			b.quad(point(j, .6, .077), point(j+1, .6, .077), point(j+1, 1, .061), point(j, 1, .061), trapSteel, worldSteel, 1)
-			b.quad(point(j, 1, .061), point(j+1, 1, .061), point(j+1, -1, .059), point(j, -1, .059), trapIron, worldIron, 1)
-		}
-		a := root + .04
-		b.disc(.13*math.Cos(a), .13*math.Sin(a), .019, .077, .016, trapBrass, worldBrass)
-	}
-	b.disc(0, 0, .087, .057, .035, trapBrass, worldBrass)
-	b.disc(0, 0, .034, .092, .014, trapSteel, worldSteel)
-	b.box(0, 0, .107, .025, .005, .001, rotation, trapIron, worldIron)
-}
-
-func (b *worldModelBuilder) stasis() {
-	b.disc(0, 0, .245, .012, .024, trapIron, worldIron)
-	b.ring(.238, .016, .036, .005, 0, 2*math.Pi, 32, trapBrass, worldBrass, nil)
-	b.ring(.20, .004, .038, .003, 0, 2*math.Pi, 32, b.accent, worldGlow, nil)
-	for i := 0; i < 12; i++ {
-		a := mathutil.RingAngle(i, 12)
-		b.box(.22*math.Cos(a), .22*math.Sin(a), .039, .009, .003, .003, a, b.accent, worldGlow)
-	}
-	// Sand drains through an actual waist inside the two glass chambers.
-	b.cone(0, 0, .079, .006, .073, .139, b.accent, worldSand)
-	b.disc(0, 0, .004, .137, .113, b.accent, worldSand)
-	b.cone(0, 0, .004, .067, .197, .271, b.accent, worldSand)
-	b.disc(0, 0, .067, .269, .002, b.accent, worldSand)
-	b.cone(0, 0, .096, .016, .071, .188, trapCyan, worldGlass)
-	b.cone(0, 0, .016, .096, .188, .305, trapCyan, worldGlass)
-	for _, z := range []float64{.049, .304} {
-		b.disc(0, 0, .126, z, .015, trapBrass, worldBrass)
-		b.ring(.126, .012, z+.015, .005, 0, 2*math.Pi, 24, trapSteel, worldSteel, nil)
-	}
-	for i := 0; i < 4; i++ {
-		a := math.Pi/4 + mathutil.RingAngle(i, 4)
-		x, y := .11*math.Cos(a), .11*math.Sin(a)
-		b.box(x, y, .062, .009, .009, .245, a, trapBrass, worldBrass)
-		b.disc(x, y, .019, .323, .013, trapSteel, worldSteel)
-	}
-	if b.progress >= 0 {
-		for i := 0; i < 3; i++ {
-			p := math.Max(0, b.progress-float64(i)*.12)
-			b.ring(.14+p*.32, .005, .065+p*.55, .012, 0, 2*math.Pi, 32, b.accent, worldGlow, nil)
-		}
-	}
-}
-
-func (b *worldModelBuilder) blast() {
-	b.disc(0, 0, .265, .012, .027, trapIron, worldIron)
-	b.cone(0, 0, .26, .215, .039, .085, trapBrass, worldBrass)
-	b.disc(0, 0, .211, .071, .013, b.accent, worldEmber)
-	b.ring(.256, .012, .04, .008, 0, 2*math.Pi, 32, trapSteel, worldSteel, nil)
-	open := 0.0
-	if b.progress >= 0 {
-		open = math.Sin(math.Min(1, b.progress*4)*math.Pi/2) * .07
-	}
-	// Radial vents leave the hot chamber visible between solid lid sectors.
-	for i := 0; i < 10; i++ {
+// A low gear carries three swept, rising blades. Each cross-section runs
+// from the dark spine through the fuller to a silver cutting edge.
+func (b *trapBuilder) cleave() {
+	b.foot(.392)
+	b.lathe(0, 0, [][2]float64{{.169, .008}, {.194, .023}, {.18, .052}, {.142, .066}}, trapIron, worldForged, 16)
+	for i := range 10 {
 		a := mathutil.RingAngle(i, 10)
-		shift := func(p worldModelPoint) worldModelPoint {
-			p.x += open * math.Cos(a+.2)
-			p.y += open * math.Sin(a+.2)
-			p.z += open
-			return p
-		}
-		b.ring(.213, .10, .085, .012, a, .43, 3, trapIron, worldIron, shift)
-		b.ring(.213, .012, .097, .004, a, .43, 3, trapBrass, worldBrass, shift)
-		b.disc(.238*math.Cos(a), .238*math.Sin(a), .012, .061, .014, trapSteel, worldSteel)
+		b.propBox(.183*math.Cos(a), .183*math.Sin(a), .018, .027, .023, .032, a, trapBronze, worldForged)
 	}
-	b.disc(0, 0, .101, .084, .035, trapBrass, worldBrass)
-	b.disc(0, 0, .075, .119, .008, trapIron, worldIron)
-	b.ring(.068, .006, .129, .003, 0, 2*math.Pi, 24, b.accent, worldGlow, nil)
-	if b.progress >= 0 {
-		// Crossed, world-fixed plume planes inherit the same ground projection.
-		height := .22 + .85*math.Sin(math.Pi*b.progress)
-		for i := 0; i < 3; i++ {
-			a := mathutil.ArcAngle(0, math.Pi, i, 3)
-			x, y := .33*math.Cos(a), .33*math.Sin(a)
-			b.quad(worldModelPoint{-x, -y, .10}, worldModelPoint{x, y, .10}, worldModelPoint{x * .45, y * .45, height}, worldModelPoint{-x * .45, -y * .45, height}, b.accent, worldPlume, .86)
+	b.ring(.146, .023, .063, .017, 0, 2*math.Pi, 20, trapBrass, worldForged, nil)
+	b.base()
+	for i := range 3 {
+		angle := mathutil.RingAngle(i, 3)
+		const segments = 12
+		var prev [5]worldModelPoint
+		for j := 0; j <= segments; j++ {
+			t := float64(j) / segments
+			// A recurved tip and a pitched bevel keep a blade visible edge-on.
+			a := angle + 1.38*t*t - .16*t
+			r := .088 + .326*t
+			spread := .32 * math.Sin(math.Pi*(.18+.82*t))
+			z := .109 + .062*t*t
+			thick := .026 * (1 - t*t)
+			row := [5]worldModelPoint{
+				polarTrap(r, a-spread, z-thick), polarTrap(r, a-spread, z+.28*thick),
+				polarTrap(r, a-.29*spread, z+thick), polarTrap(r, a+.44*spread, z+.36*thick),
+				polarTrap(r, a+spread, z-.62*thick),
+			}
+			if j > 0 {
+				for k, col := range [5][3]int{trapIron, trapSteel, b.accent, trapEdge, trapIron} {
+					mat := worldHoned
+					if k == 0 || k == 4 {
+						mat = worldForged
+					}
+					next := (k + 1) % len(row)
+					b.quad(prev[k], row[k], row[next], prev[next], col, mat, 1)
+				}
+			}
+			prev = row
+		}
+		b.pin(.141*math.Cos(angle), .141*math.Sin(angle), .128, .022, trapBrass)
+	}
+	b.lathe(0, 0, [][2]float64{{.109, .08}, {.12, .123}, {.102, .149}}, trapBronze, worldForged, 12)
+	b.ring(.10, .017, .149, .009, 0, 2*math.Pi, 12, trapBrass, worldForged, nil)
+	b.disc(0, 0, .071, .149, .01, trapDark, worldForged)
+	b.pin(0, 0, .159, .049, trapBrass)
+	b.part(worldModelPoint{}, func(t float64) propTransform {
+		a := 7 * (1 - math.Pow(1-t, 3))
+		return propTransform{scale: 1, turn: propTurn(math.Cos(a), math.Sin(a))}
+	})
+}
+
+// Two cut-glass bulbs share a neck and a thin stream of luminous sand.
+// The metal cage stands outside the glass; the dial stays on the ground.
+func (b *trapBuilder) stasis() {
+	b.foot(.35)
+	b.lathe(0, 0, [][2]float64{{.251, .007}, {.278, .024}, {.254, .047}}, trapIron, worldForged, 24)
+	b.disc(0, 0, .25, .047, .004, b.accent, worldDial)
+	b.ring(.276, .009, .024, .009, 0, 2*math.Pi, 24, b.accent, worldStream, nil)
+	for _, z := range []float64{.053, .36} {
+		b.lathe(0, 0, [][2]float64{{.139, z}, {.147, z + .016}, {.12, z + .033}}, trapBrass, worldForged, 12)
+		b.ring(.148, .012, z+.011, .009, 0, 2*math.Pi, 12, trapSteel, worldHoned, nil)
+	}
+	for i := range 4 {
+		a := math.Pi/4 + mathutil.RingAngle(i, 4)
+		x, y := .133*math.Cos(a), .133*math.Sin(a)
+		b.lathe(x, y, [][2]float64{{.019, .074}, {.012, .115}, {.009, .219}, {.012, .314}, {.019, .368}}, trapSteel, worldHoned, 6)
+		b.pin(x, y, .378, .018, b.accent)
+	}
+	b.pin(0, 0, .393, .041, b.accent)
+	// Both bulbs are open at their ends. The shell stays transparent.
+	profile := [][2]float64{{.087, .086}, {.104, .114}, {.095, .155}, {.022, .209}, {.018, .235}, {.095, .29}, {.104, .33}, {.087, .36}}
+	b.shell(0, 0, profile, b.accent, worldGlass, 10)
+	b.lathe(0, 0, [][2]float64{{.083, .087}, {.072, .118}, {.006, .162}, {.006, .226}, {.07, .294}, {.077, .313}}, b.accent, worldStream, 10)
+	b.base()
+	accent := b.accent
+	b.model.waves = func(b *worldModelBuilder) { b.timeWaves(accent) }
+}
+
+// timeWaves builds the rings the hourglass sends up, far to near from the
+// eye. They rise one above another without touching, so the ring farther from
+// the eye's level comes first; of one ring, the wall behind its opening does.
+func (b *worldModelBuilder) timeWaves(accent [3]int) {
+	const (
+		sides  = 24
+		height = .041
+	)
+	type wave struct{ age, radius, z float64 }
+	var waves [3]wave
+	n := 0
+	for i := range waves {
+		if u := (b.progress - .12*float64(i)) / .76; u > 0 && u < 1 {
+			waves[n] = wave{u, .153 + .30*math.Sqrt(u), .065 + .58*u}
+			n++
+		}
+	}
+	eye := b.view.eye
+	slices.SortFunc(waves[:n], func(a, c wave) int {
+		return cmp.Compare(math.Abs(c.z+height/2-eye.z), math.Abs(a.z+height/2-eye.z))
+	})
+	for _, w := range waves[:n] {
+		for _, near := range []bool{false, true} {
+			for j := range sides {
+				from, to := mathutil.RingAngle(j, sides), mathutil.RingAngle(j+1, sides)
+				sn, cs := math.Sincos((from + to) / 2)
+				if (eye.x*cs+eye.y*sn > w.radius*math.Cos(math.Pi/sides)) != near {
+					continue
+				}
+				b.quad(polarTrap(w.radius, from, w.z), polarTrap(w.radius, to, w.z), polarTrap(w.radius, to, w.z+height), polarTrap(w.radius, from, w.z+height), accent, worldGlow, .82*math.Sin(math.Pi*w.age))
+				for k := len(b.triangles) - 2; k < len(b.triangles); k++ {
+					for v, p := range b.triangles[k].points {
+						b.triangles[k].uv[v] = [2]float64{p.x + p.y, (p.z - w.z) / height}
+					}
+				}
+			}
+		}
+	}
+}
+
+const (
+	blastLids = 8
+	lidSlide  = .25 // the share of the burst the lids take to slide out
+)
+
+func (b *trapBuilder) blast() {
+	b.foot(.361)
+	b.lathe(0, 0, [][2]float64{{.243, .007}, {.284, .031}, {.266, .061}, {.209, .108}}, trapIron, worldForged, 24)
+	b.ring(.286, .018, .029, .014, 0, 2*math.Pi, 24, trapBronze, worldForged, nil)
+	b.ring(.271, .017, .053, .012, 0, 2*math.Pi, 24, b.accent, worldCore, nil)
+	b.disc(0, 0, .21, .108, .005, b.accent, worldCore)
+	for j := range blastLids {
+		a := mathutil.RingAngle(j, blastLids)
+		b.pin(.248*math.Cos(a), .248*math.Sin(a), .075, .021, trapBrass)
+		// Short guides remain attached to the body as the lid slides out.
+		b.propBox(.198*math.Cos(a), .198*math.Sin(a), .092, .036, .021, .035, a, trapBronze, worldForged)
+	}
+	b.lathe(0, 0, [][2]float64{{.104, .113}, {.092, .147}, {.068, .16}}, trapBronze, worldForged, 12)
+	b.disc(0, 0, .058, .16, .009, trapDark, worldForged)
+	b.pin(0, 0, .169, .031, b.accent)
+	b.base()
+	// Each vent moves out along its own radial track. The same two relief
+	// bands are used for every sector, rotated about the hub.
+	b.ring(.214, .109, .115, .025, -.318, .636, 4, trapIron, worldForged, nil)
+	b.ring(.201, .019, .14, .009, -.318, .636, 4, trapBrass, worldForged, nil)
+	b.pin(.151, 0, .14, .016, trapSteel)
+	lid := slices.Clone(b.triangles)
+	b.triangles = b.triangles[:0]
+	b.model.settled, b.model.apart = lidSlide, true
+	for j := range blastLids {
+		sn, cs := math.Sincos(mathutil.RingAngle(j, blastLids))
+		b.model.parts = append(b.model.parts, propPart{faces: lid, pivot: worldModelPoint{.151, 0, .128}, pose: func(t float64) propTransform {
+			lift := .075 * math.Sin(min(1, t/lidSlide)*math.Pi/2)
+			return propTransform{scale: 1, turn: propTurn(cs, sn), shift: worldModelPoint{lift * cs, lift * sn, lift * .19}}
+		}})
+	}
+	accent := b.accent
+	fire := cachedPropModel(character.NPCPropModel{Shape: "campfire"})
+	b.model.plume = func(b *worldModelBuilder) {
+		// The same volume as a fire strike, rising from the vent.
+		h := .22 + .85*math.Sin(math.Pi*b.progress)
+		const vent = .142
+		b.projectFire(fire, vent, (h-vent)/fireBoxHeight, b.alpha, b.placeSeed())
+		b.ventSparks(vent, h*1.14, accent)
+	}
+}
+
+// ventSparks sheds sparks in three upright sheets crossing over the vent. Each
+// goes as two halves meeting at the vent's axis, the farther halves first.
+func (b *worldModelBuilder) ventSparks(vent, top float64, accent [3]int) {
+	const reach, sheets = .44, 3
+	var halves [2 * sheets]float64
+	for i := range halves {
+		halves[i] = mathutil.RingAngle(i, len(halves))
+	}
+	toward := func(a float64) float64 { return b.view.eye.x*math.Cos(a) + b.view.eye.y*math.Sin(a) }
+	slices.SortFunc(halves[:], func(a, c float64) int { return cmp.Compare(toward(a), toward(c)) })
+	b.triangles = b.triangles[:0]
+	for _, a := range halves {
+		out := 1.
+		if a >= math.Pi-1e-9 {
+			a, out = a-math.Pi, -1
+		}
+		in, edge := polarTrap(0, a, vent), polarTrap(out*reach, a, vent)
+		inTop, edgeTop := in, edge
+		inTop.z, edgeTop.z = top, top
+		b.quad(in, edge, edgeTop, inTop, accent, worldSparks, .98)
+		for k := len(b.triangles) - 2; k < len(b.triangles); k++ {
+			f := &b.triangles[k]
+			for v, p := range f.points {
+				along := p.x*math.Cos(a) + p.y*math.Sin(a)
+				f.uv[v] = [2]float64{along / reach * .5, (p.z - vent) / (top - vent)}
+			}
+			b.projectTriangle(f)
 		}
 	}
 }

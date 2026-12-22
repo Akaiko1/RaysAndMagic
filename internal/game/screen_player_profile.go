@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 	"ugataima/internal/playerprofile"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -34,40 +35,40 @@ func (ui *UISystem) profileIcon(screen *ebiten.Image, key, label string, x, y, s
 	if y+size <= uiBounds(screen).Min.Y || y >= uiBounds(screen).Max.Y {
 		return
 	}
-	var img *ebiten.Image
+	var icon graphics.IconLayers
 	if strings.HasPrefix(key, "sky:") {
 		if ui.profileArt == nil {
 			ui.profileArt = newProfileArt()
 		}
-		img = ui.profileArt.thumbnail(strings.TrimPrefix(key, "sky:"))
+		icon.Art = ui.profileArt.thumbnail(strings.TrimPrefix(key, "sky:"))
 	} else if strings.HasPrefix(key, "monster:") {
 		name := strings.TrimPrefix(key, "monster:")
 		// Fish use leap sheets instead of walking or standalone sprites.
 		for _, kind := range []string{monsterWalkKind, monsterLeapKind} {
 			if anim, _ := facingStrip(ui.game.sprites, name, kind); anim != nil {
-				img = anim.Frames[0]
+				icon.Art = anim.Frames[0]
 				break
 			}
 		}
-		if img == nil && ui.game.sprites.HasSprite(name) {
-			img = ui.game.sprites.GetSprite(name)
+		if icon.Art == nil && ui.game.sprites.HasSprite(name) {
+			icon.Art = ui.game.sprites.GetSprite(name)
 		}
 		if gl := ui.game.gameLoop; gl != nil && gl.renderer != nil {
-			img = gl.renderer.goldSpriteFrame(img, gl.renderer.spriteGoldStrength(name), false)
+			icon.Art = gl.renderer.goldSpriteFrame(icon.Art, gl.renderer.spriteGoldStrength(name), false)
 		}
 	} else if key != "" && ui.game.sprites.HasSprite(key) {
-		img = ui.game.sprites.GetSprite(key)
+		icon = ui.game.sprites.ContentIcon(key)
 	}
 	drawFilledRect(screen, x, y, size, size, color.RGBA{10, 9, 14, 240})
-	if img != nil {
-		b := img.Bounds()
+	if icon.Art != nil {
+		b := icon.Art.Bounds()
 		dw, dh := size, size
 		if b.Dx() > b.Dy() {
 			dh = max(1, size*b.Dy()/b.Dx())
 		} else {
 			dw = max(1, size*b.Dx()/b.Dy())
 		}
-		drawImageScaled(screen, img, x+(size-dw)/2, y+(size-dh)/2, dw, dh)
+		drawContentIcon(screen, icon, layoutRect{x + (size-dw)/2, y + (size-dh)/2, dw, dh}, nil)
 	} else {
 		drawCenteredUIText(screen, spellInitials(label), x, y, size, size)
 	}
@@ -214,6 +215,11 @@ func profileTabRect(x, y, width, index int) layoutRect {
 	return layoutRect{left + index*(tabW+gap), y + 34, tabW, 30}
 }
 
+// profileTabLabel is a page title cut to its tab.
+func profileTabLabel(title string, tab layoutRect) string {
+	return profileText(title, tab.w-16)
+}
+
 func profileValue(n int64, duration bool) string {
 	if duration {
 		d := time.Duration(n)
@@ -225,13 +231,18 @@ func profileValue(n int64, duration bool) string {
 	return groupedInt(n)
 }
 
-const profileRankingRowH = 64
+const (
+	profileRankingRowH = 64
+	profileCounterH    = 86
+)
 
 type profileStatsLayout struct {
 	panel, body, track                                              layoutRect
 	columns, columnW, counterRows, rankRows, rankY, rankH, contentH int
 	footerY                                                         int
 	counterColumns, counterW                                        int
+	counterIcon, counterTextW                                       int
+	titleLines, unitLines                                           int // the most any counter's title and any ranking's unit line take
 }
 
 func makeProfileStatsLayout(w, h int, page profilePageSpec) profileStatsLayout {
@@ -252,6 +263,14 @@ func makeProfileStatsLayout(w, h int, page profilePageSpec) profileStatsLayout {
 		l.counterColumns = min(3, len(page.counters))
 	}
 	l.counterW = (iw - 12 - (l.counterColumns-1)*14) / l.counterColumns
+	l.counterIcon = min(60, l.counterW/5)
+	l.counterTextW = l.counterW - l.counterIcon - 36
+	for _, c := range page.counters {
+		l.titleLines = max(l.titleLines, len(wrapUIText(c.title, l.counterTextW)))
+	}
+	for _, rs := range page.rankings {
+		l.unitLines = max(l.unitLines, len(wrapUIText(rs.unit, l.columnW-28)))
+	}
 	l.counterRows = (len(page.counters) + l.counterColumns - 1) / l.counterColumns
 	l.rankRows = (len(page.rankings) + columns - 1) / columns
 	l.rankY = l.counterRows*100 + 8
@@ -266,11 +285,13 @@ func (l profileStatsLayout) rankingRect(i, scroll int) layoutRect {
 
 // counterRect is counter card i in the statistics viewport, before scrolling.
 func (l profileStatsLayout) counterRect(i int) layoutRect {
-	return layoutRect{(i % l.counterColumns) * (l.counterW + 14), (i / l.counterColumns) * 100, l.counterW, 86}
+	return layoutRect{(i % l.counterColumns) * (l.counterW + 14), (i / l.counterColumns) * 100, l.counterW, profileCounterH}
 }
 
-func profileRankingBody(r layoutRect) layoutRect {
-	return layoutRect{r.x + 8, r.y + 48, r.w - 16, max(1, r.h-76)}
+// rankingBody is the scrolled list of ranking card r, below its unit line.
+func (l profileStatsLayout) rankingBody(r layoutRect) layoutRect {
+	top := 48 + (l.unitLines-1)*uiTextCharHeight
+	return layoutRect{r.x + 8, r.y + top, r.w - 16, max(1, r.h-top-28)}
 }
 
 // profileRankingTrack is a ranking card's scrollbar inside its body.
@@ -317,7 +338,7 @@ func (g *MMGame) updatePlayerStatisticsKeys(pressed func(ebiten.Key) bool) {
 	mx, my := pointerPosition()
 	if isMouseHoveringBox(mx, my, l.body.x, l.body.y, l.body.right(), l.body.bottom()) {
 		for i, rs := range spec.rankings {
-			r := profileRankingBody(l.rankingRect(i, g.statisticsScroll))
+			r := l.rankingBody(l.rankingRect(i, g.statisticsScroll))
 			if isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
 				if g.statisticsRankingScroll == nil {
 					g.statisticsRankingScroll = make(map[string]int)
@@ -350,9 +371,8 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 	x, y, iw := r.x+menuFrameInset, r.y+menuFrameInset, r.w-2*menuFrameInset
 	drawScaledMetalCenteredTextAlpha(screen, "PLAYER STATISTICS", r.x+r.w/2, y+10, 2, profileGold, 1)
 	for i, page := range profilePages {
-		label := page.title
 		tab := profileTabRect(x, y, iw, i)
-		ui.drawLabelButton(screen, tab, plainButtonLook, profileText(label, tab.w-20), true, true, func() { g.setStatisticsTab(i) })
+		ui.drawLabelButton(screen, tab, plainButtonLook, profileTabLabel(page.title, tab), true, true, func() { g.setStatisticsTab(i) })
 		if i == g.statisticsTab {
 			drawFilledRect(screen, tab.x+10, tab.bottom()-4, tab.w-20, 2, profileGold)
 		}
@@ -384,21 +404,23 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 		card.y += offset
 		cx, cy := card.x, card.y
 		ui.drawProfileCard(dst, card, true)
-		iconSize := min(60, l.counterW/5)
-		tx := cx + iconSize + 24
-		tw := l.counterW - iconSize - 36
-		ui.profileIcon(dst, c.icon, c.title, cx+12, cy+(86-iconSize)/2, iconSize)
-		drawUITextColored(dst, profileText(c.title, tw), tx, cy+14, profileMuted)
+		tx := cx + l.counterIcon + 24
+		ui.profileIcon(dst, c.icon, c.title, cx+12, cy+(profileCounterH-l.counterIcon)/2, l.counterIcon)
+		// A second title line takes half its room above, half below.
+		half := (l.titleLines - 1) * uiTextCharHeight / 2
+		for j, line := range wrapUIText(c.title, l.counterTextW) {
+			drawUITextColored(dst, line, tx, cy+14-half+j*uiTextCharHeight, profileMuted)
+		}
 		val := ui.profileCounterValue(c, &d)
-		drawScaledMetalCenteredTextAlpha(dst, val, tx+tw/2, cy+52, 2, profileGold, 1)
+		drawScaledMetalCenteredTextAlpha(dst, val, tx+l.counterTextW/2, cy+52+half, 2, profileGold, 1)
 	}
 	for i, rs := range spec.rankings {
 		rr := layoutRect{(i % l.columns) * (l.columnW + 14), offset + l.rankY + (i/l.columns)*(l.rankH+14), l.columnW, l.rankH}
 		entries := ui.profileRankingEntries(rs, &d)
-		limit := max(0, len(entries)*profileRankingRowH-profileRankingBody(rr).h)
+		limit := max(0, len(entries)*profileRankingRowH-l.rankingBody(rr).h)
 		g.statisticsRankingLimits[rs.group] = limit
 		g.statisticsRankingScroll[rs.group] = max(0, min(g.statisticsRankingScroll[rs.group], limit))
-		ui.drawProfileRanking(dst, l.body, rs, entries, rr, g.statisticsRankingScroll[rs.group])
+		ui.drawProfileRanking(dst, l, rs, entries, rr, g.statisticsRankingScroll[rs.group])
 	}
 	sy := offset + l.rankY + l.rankRows*(l.rankH+14) + 4
 	summary := fmt.Sprintf("Bosses %s   Steps %s   Highest level %s   Party wipes %s", profileValue(d.Counters["bosses"], false), profileValue(d.Counters["steps"], false), profileValue(d.Counters["highest_level"], false), profileValue(d.Counters["defeats"], false))
@@ -452,12 +474,14 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 }
 
 // drawProfileRanking draws one ranking card into the statistics viewport,
-// whose screen rect is view.
-func (ui *UISystem) drawProfileRanking(screen *ebiten.Image, view layoutRect, spec profileRankingSpec, entries []playerprofile.Entry, r layoutRect, scroll int) {
+// whose screen rect is l.body.
+func (ui *UISystem) drawProfileRanking(screen *ebiten.Image, l profileStatsLayout, spec profileRankingSpec, entries []playerprofile.Entry, r layoutRect, scroll int) {
 	ui.drawProfileCard(screen, r, false)
 	drawUITextColored(screen, profileText(strings.ToUpper(spec.title), r.w-28), r.x+14, r.y+12, profileGold)
-	drawUITextColored(screen, profileText(spec.unit, r.w-28), r.x+14, r.y+29, profileMuted)
-	body := profileRankingBody(r)
+	for i, line := range wrapUIText(spec.unit, r.w-28) {
+		drawUITextColored(screen, line, r.x+14, r.y+29+i*uiTextCharHeight, profileMuted)
+	}
+	view, body := l.body, l.rankingBody(r)
 	clip := image.Rect(body.x, body.y, body.right(), body.bottom()).Intersect(uiBounds(screen))
 	if !clip.Empty() {
 		dst := uiClip(screen, clip)

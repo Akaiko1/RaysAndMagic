@@ -264,8 +264,8 @@ func (v *viewer) drawCharPanel(dst *ebiten.Image, d *charDetail, x, y, w, h int)
 			if pointInRect(mouseX, mouseY, rx, ry, rw, charIconSz) {
 				hovered = v.cardForKindKey(r.iconKind, r.iconKey)
 			}
-			if icon := v.iconKindKey(r.iconKind, r.iconKey); icon != nil {
-				drawImageScaled(dst, icon, rx, ry, charIconSz, charIconSz)
+			if icon := v.iconForCard(&contentCard{kind: r.iconKind, key: r.iconKey}); icon.Art != nil {
+				icon.Draw(dst, float64(rx), float64(ry), charIconSz, charIconSz, nil)
 			} else {
 				drawFilledRect(dst, rx, ry, charIconSz, charIconSz, color.RGBA{52, 52, 68, 255})
 				drawRectBorder(dst, rx, ry, charIconSz, charIconSz, 1, color.RGBA{80, 80, 100, 255})
@@ -310,12 +310,6 @@ func (v *viewer) maxCharactersScroll() int {
 		return 0
 	}
 	return total - areaH
-}
-
-// iconKindKey loads a content icon by kind+key (reuses the card icon cache).
-func (v *viewer) iconKindKey(kind contentKind, key string) *ebiten.Image {
-	c := contentCard{kind: kind, key: key}
-	return v.iconForCard(&c)
 }
 
 // charPortrait loads a class portrait, preferring the large "_full" art. It

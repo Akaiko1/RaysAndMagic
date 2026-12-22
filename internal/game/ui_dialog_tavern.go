@@ -130,7 +130,7 @@ func (ui *UISystem) drawTavernDialog(screen *ebiten.Image, dialogX, dialogY, dia
 	if npc.DialogueData != nil {
 		greeting = npc.DialogueData.Greeting
 	}
-	ui.drawWrappedTextWithOverflow(screen, greeting, layout.greeting, 2, dialogueLineHeight)
+	ui.drawDialogGreeting(screen, greeting, layout.greeting)
 
 	area := tavernContentRect(dialogX, dialogY, dialogWidth, dialogHeight)
 	ui.drawPortraitFrame(screen, area.x, area.y, area.w, area.h)

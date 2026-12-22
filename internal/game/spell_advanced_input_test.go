@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
@@ -310,7 +311,8 @@ func TestAutocastCheckboxOwnsPhysicalGesture(t *testing.T) {
 			menu := computeTabbedMenuLayout(g.config.GetScreenWidth(), gameplayViewportBottom(g))
 			bl := computeBookLayout(menu.content, 1)
 			x, y := bl.cardPos(0)
-			box := spellAutocastRect(x, y, bl.cardW, bl.iconSize)
+			_, stats := bl.cardText(x, y, d.Name)
+			box := spellAutocastRect(stats)
 			fp := installFakePointer(t)
 			fp.moveTo(box.x+box.w/2, box.y+box.h/2)
 			fp.press()
@@ -396,44 +398,60 @@ func TestAdvancedModalNavigationWithoutMouseClick(t *testing.T) {
 	}
 }
 
-// Every autocast spell's card shows its whole SP cost beside the AUTO toggle,
-// both inside the card, on every font and frame down to the 800x680 minimum;
-// a card too narrow for the toggle's word keeps the seal alone.
+// Every autocast spell's card shows its whole SP cost beside the whole word
+// AUTO, both inside the card, on every font and frame, with the party panel
+// up or folded; only the sliding seal gives way on a narrow card. The letters
+// with their outline stand inside the toggle's frame, clear of it and of the
+// line under them.
 func TestSpellCardCostFitsBesideAutocast(t *testing.T) {
-	var costs []int
+	newDisplayedModalHarness(t, 800, 680)
+	var autocast []spells.SpellDefinition
 	for id := range config.GlobalSpells.Spells {
 		if d, err := spells.GetSpellDefinitionByID(spells.SpellID(id)); err == nil && d.HasAutocast() {
-			costs = append(costs, d.SpellPointsCost)
+			autocast = append(autocast, d)
 		}
 	}
-	if len(costs) == 0 {
+	if len(autocast) == 0 {
 		t.Fatal("no autocast spell in the content")
 	}
-	sealed := false
-	for _, size := range [][2]int{{800, 680}, {1024, 768}, {1280, 720}, {1920, 1080}} {
-		h := newDisplayedModalHarness(t, size[0], size[1])
-		forEachUIFont(t, func(t *testing.T) {
-			for quickRows := 1; quickRows <= 2; quickRows++ {
-				menu := computeTabbedMenuLayout(h.g.config.GetScreenWidth(), gameplayViewportBottom(h.g))
-				bl := computeBookLayout(menu.content, quickRows)
-				x, y := bl.cardPos(0)
-				card := layoutRect{x, y, bl.cardW, bl.cardH}
-				box := spellAutocastRect(x, y, bl.cardW, bl.iconSize)
-				cost := spellCostRect(x, y, bl.cardW, bl.iconSize, true)
-				where := fmt.Sprintf("%dx%d rows %d: card %v, toggle %v, cost %v", size[0], size[1], quickRows, card, box, cost)
-				if box.x < card.x || box.right() > card.right() || cost.x < card.x || cost.right()+4 > box.x {
-					t.Fatalf("%s: toggle and cost overlap or leave the card", where)
-				}
-				for _, c := range costs {
-					if w := uiTextWidth(spellCostText(c)); w > cost.w {
-						t.Fatalf("%s: %q needs %d px", where, spellCostText(c), w)
+	narrow, wide := false, false
+	forEachUIFont(t, func(t *testing.T) {
+		word := uiTextWidth(uitext.Text("advanced.auto_label"))
+		inkTop, inkBottom := activeUIFont().inkRows(uitext.Text("advanced.auto_label"))
+		for _, size := range interfaceFrameSizes(t) {
+			for _, bottom := range []int{size[1], gameplayViewportBottomWithPartyHUD(size[1])} {
+				for quickRows := 1; quickRows <= 2; quickRows++ {
+					bl := computeBookLayout(computeTabbedMenuLayout(size[0], bottom).content, quickRows)
+					x, y := bl.cardPos(0)
+					for _, d := range autocast {
+						name, card := bl.cardText(x, y, d.Name)
+						box, cost := spellAutocastRect(card), spellCostRect(card, true)
+						where := fmt.Sprintf("%v bottom %d rows %d %s: card %v, toggle %v, cost %v", size, bottom, quickRows, d.Name, card, box, cost)
+						if box.x < card.x || box.right() > card.right() || cost.x < card.x || cost.right()+4 > box.x {
+							t.Fatalf("%s: toggle and cost overlap or leave the card", where)
+						}
+						if nameEnd := name.y + len(wrapUIText(d.Name, name.w))*uiTextCharHeight; box.y < nameEnd || box.bottom() > y+bl.cardH {
+							t.Fatalf("%s: toggle on the name ending at %d or below the card's %d", where, nameEnd, y+bl.cardH)
+						}
+						line, stone := spellStatsLine(card), spellAutoLineRect(box)
+						top, bottom := line.y+inkTop-1, line.y+inkBottom+1 // with the outline
+						if side := (box.w - word) / 2; top < box.y+2 || bottom > stone.y-1 || side < 3 {
+							t.Fatalf("%s: AUTO in rows %d..%d and %d px from the sides touches its frame or the line at %d", where, top, bottom, side, stone.y)
+						}
+						if cost.y != line.y || spellCostRect(card, false).y != line.y {
+							t.Fatalf("%s: the SP cost leaves the line of AUTO at %d", where, line.y)
+						}
+						if w := uiTextWidth(spellCostText(d.SpellPointsCost)); w > cost.w {
+							t.Fatalf("%s: %q needs %d px", where, spellCostText(d.SpellPointsCost), w)
+						}
+						narrow = narrow || box.w == spellAutoWordW()
+						wide = wide || box.w > spellAutoWordW()
 					}
 				}
-				sealed = sealed || box.w == spellAutoSealW
 			}
-		})
-	}
-	if !sealed {
-		t.Fatal("no frame and font narrowed the toggle to its seal: the compact case is untested")
+		}
+	})
+	if !narrow || !wide {
+		t.Fatalf("the frames reached only one toggle: narrow %v, wide %v", narrow, wide)
 	}
 }

@@ -255,7 +255,7 @@ const (
 	// rects from drawn pixels.
 	npcDialogWidth       = 600
 	npcDialogHeight      = 400
-	merchantDialogHeight = 544
+	merchantDialogHeight = 565
 
 	// The tavern embeds roster and stash management instead of opening another
 	// modal, so it needs enough room for the two working grids.

@@ -567,6 +567,69 @@ func TestWallMipCoverageAndDiagonal(t *testing.T) {
 	}
 }
 
+func TestWallTopInsetLifetime(t *testing.T) {
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.wallTopBuffer = make([]float64, g.worldWidth())
+	r := &Renderer{game: g}
+	grid := wallMipTestRipmap(t, 64, 64)
+	for _, mirror := range []bool{false, true} {
+		r.renderRaycastResults(nil, nil)
+		const top, height = 41.25, 16.375
+		outer := top
+		if mirror {
+			outer -= height
+		}
+		g.wallTopBuffer[1], g.wallTopBuffer[2] = outer, outer
+		r.drawWallMipLayers(nil, grid, 64, 64, 1, 2, top, height, 0, 1./16, 1, true, mirror)
+		for _, x := range []int{1, 2} {
+			if g.wallTopAt(x) != outer || r.sceneryWallTop(x) != math.Ceil(outer) {
+				t.Fatalf("mirror=%v x=%d geometry=%g clip=%g", mirror, x, g.wallTopAt(x), r.sceneryWallTop(x))
+			}
+		}
+		g.wallTopBuffer[1] = 0 // a later opaque billboard fully occludes
+		if r.sceneryWallTop(1) != 0 {
+			t.Fatal("inset survived full occlusion")
+		}
+		r.renderRaycastResults(nil, nil)
+		if r.sceneryWallTop(2) != outer {
+			t.Fatal("inset survived into the next frame")
+		}
+	}
+}
+
+// The rasterized edge can leave space for background scenery. It must
+// never admit a hidden monster into the pick frame or the status pass.
+func TestWallTopMonsterVisibility(t *testing.T) {
+	g, _, _, m, _ := mouseCombatHarness(t, false)
+	g.config.Graphics.Standee.Enabled = true
+	g.combatPreferences.WideView = false
+	g.camera.Angle = 0
+	r := g.gameLoop.renderer
+	w := g.worldWidth()
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	r.renderRaycastResults(nil, nil)
+	grid := wallMipTestRipmap(t, 128, 128)
+	const top = 200.25
+	d := 6 * g.config.GetTileSize()
+	for x := range w {
+		g.depthBuffer[x], g.wallTopBuffer[x] = d, top
+	}
+	r.drawWallMipLayers(nil, grid, 128, 128, 0, w, top, 80, 0, 1, 1, true, false)
+	m.Bound, m.StandeeYaw = true, math.Pi/2
+	m.X, m.Y = g.camera.X+d+g.config.GetTileSize(), g.camera.Y
+	sprite := ebiten.NewImage(64, 64)
+	defer sprite.Deallocate()
+	s := UnifiedSpriteRenderData{monster: m, sprite: sprite, monsterRenderX: m.X, monsterRenderY: m.Y,
+		depthPerp: m.X - g.camera.X, screenXF: float64(w) / 2, sizeF: 80}
+	for _, offset := range []float64{-.25, 0, .25} {
+		s.bottomF = top + offset + s.sizeF
+		if _, shown := r.prepareMonsterPick(s); shown != (offset < 0) {
+			t.Errorf("monster top %g, wall %g: admitted=%v", standeeTop(s), top, shown)
+		}
+	}
+}
+
 // Every queued quad samples inside its own level, bilinear taps included, at
 // the slice's U for its screen X up to whole tiles. Reading past the copies
 // picks up the neighbouring level of the sheet, and far grazing walls flicker

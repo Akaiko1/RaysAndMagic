@@ -226,8 +226,8 @@ func (v *viewer) drawCard(dst *ebiten.Image, c *contentCard, x, y int, hovered b
 	// Icon area: centered vertically on the left.
 	iconX := x + 8
 	iconY := y + (contentCardH-contentIconSize)/2
-	if icon := v.iconForCard(c); icon != nil {
-		drawImageScaled(dst, icon, iconX, iconY, contentIconSize, contentIconSize)
+	if icon := v.iconForCard(c); icon.Art != nil {
+		icon.Draw(dst, float64(iconX), float64(iconY), contentIconSize, contentIconSize, nil)
 	} else {
 		// Placeholder so the layout doesn't collapse when art is missing.
 		drawFilledRect(dst, iconX, iconY, contentIconSize, contentIconSize, color.RGBA{52, 52, 68, 255})

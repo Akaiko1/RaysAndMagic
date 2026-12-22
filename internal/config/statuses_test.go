@@ -30,7 +30,6 @@ func TestStatusTableRejectsBrokenRows(t *testing.T) {
 		{"stray number", "seconds is not read", func(r map[string]map[string]any) { r["root"]["seconds"] = 3 }},
 		{"unknown placeholder", "{nope} has no value", func(r map[string]map[string]any) { r["root"]["party"] = "Pinned for {nope}." }},
 		{"side mismatch", "must match the sides", func(r map[string]map[string]any) { delete(r["weaken"], "monsters") }},
-		{"short off the party", "short is required", func(r map[string]map[string]any) { delete(r["stun"], "short") }},
 		{"melt not whole rounds", "whole number of 3s rounds", func(r map[string]map[string]any) { r["armor_melt"]["seconds"] = 14 }},
 		{"repeat reset not whole rounds", "whole number of 3s rounds", func(r map[string]map[string]any) { r["stun"]["repeat_reset_seconds"] = 8 }},
 		{"slow skips every turn", "skip_every_turns 1 must be 2..100", func(r map[string]map[string]any) { r["slow"]["skip_every_turns"] = 1 }},

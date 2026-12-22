@@ -387,7 +387,7 @@ func (r *Renderer) hoverRimQuads(halo *hoverHaloPass, raster *paniniRasterizer, 
 		if x >= 0 && x < len(depths) && x < len(wallTops) && standeeColumnOccluded(depth, depths[x], occlusion.depthAllowance) {
 			rx, ry := standeeRayAtScreenX(float64(x)+0.5, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
 			if !occlusion.matchesBackingWall(cam.X, cam.Y, rx, ry, depths[x]) {
-				columnBottom = math.Min(columnBottom, float64(wallTops[x]))
+				columnBottom = math.Min(columnBottom, r.sceneryWallTop(x))
 			}
 		}
 		if columnBottom <= rimTop {

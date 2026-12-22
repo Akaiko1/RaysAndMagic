@@ -2270,13 +2270,11 @@ func (ih *InputHandler) handleDialogMouseInput() {
 					break
 				}
 				x, y, w, h := merchantCellRect(rightX, gridTop, slot)
-				if ih.game.consumeLeftClickIn(x, y, x+w, y+h) {
-					if ih.dialogDoubleClick("merchant_sell", idx) {
-						// Stacks sell one unit per double-click; bulk sales go
-						// through the drag-to-sell quantity picker.
-						if ih.game.sellInventoryUnits(idx, 1) {
-							ih.resetDialogDoubleClick()
-						}
+				if click, ok := ih.game.takeLeftClickIn(x, y, x+w, y+h); ok {
+					if click.shift || ih.dialogDoubleClick("merchant_sell", idx) {
+						// Either shortcut ends the click chain, even on refusal.
+						ih.resetDialogDoubleClick()
+						ih.game.sellInventoryUnits(idx, 1)
 					}
 					return
 				}

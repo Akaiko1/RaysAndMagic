@@ -1,6 +1,7 @@
 package game
 
 import (
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -11,14 +12,45 @@ func wrapUIText(text string, maxWidth int) []string {
 	return activeUIFont().wrap(text, maxWidth)
 }
 
+// wrapUIHints wraps a row of hints parted by bars: a line breaks between two
+// hints, so no line starts or ends with a bar.
+func wrapUIHints(text string, maxWidth int) []string {
+	return wrapUIItems(strings.Split(text, "|"), "  |  ", maxWidth)
+}
+
+// wrapUIItems lays items out in lines no wider than maxWidth, joint between
+// two on a line. A line breaks only between items, so none is ever split.
+func wrapUIItems(items []string, joint string, maxWidth int) []string {
+	var lines []string
+	line := ""
+	for _, item := range items {
+		item = strings.TrimSpace(item)
+		if joined := line + joint + item; line != "" && uiTextWidth(joined) <= maxWidth {
+			line = joined
+			continue
+		}
+		if line != "" {
+			lines = append(lines, line)
+		}
+		line = item
+	}
+	return append(lines, line)
+}
+
+// balancedUILines wraps a heading like wrapUIText and evens its lines out: the
+// narrowest width that takes no more lines.
+func balancedUILines(text string, maxWidth int) []string {
+	lines := wrapUIText(text, maxWidth)
+	if len(lines) < 2 {
+		return lines
+	}
+	narrow := sort.Search(maxWidth, func(w int) bool { return w > 0 && len(wrapUIText(text, w)) <= len(lines) })
+	return wrapUIText(text, narrow)
+}
+
 // firstUIWordsLine is (*uiGlyphAtlas).firstWordsLine in the active UI font.
 func firstUIWordsLine(words []string, maxWidth int) (string, []string) {
 	return activeUIFont().firstWordsLine(words, maxWidth)
-}
-
-// cutUILine is (*uiGlyphAtlas).cutLine in the active UI font.
-func cutUILine(words []string, maxWidth int) (string, []string) {
-	return activeUIFont().cutLine(words, maxWidth)
 }
 
 // wrap wraps text to lines no wider than maxWidth pixels in this font and

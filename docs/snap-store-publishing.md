@@ -19,8 +19,9 @@ implementing them.
    - Art (hand-made and ChatGPT): output rights belong to the author under the
      OpenAI terms; distribution is fine.
    - Fonts: Alagard and Romulus ("100% Free", credit Hewett Tsoi), Tiny RPG (CC0),
-     bitmapfont (Apache-2.0, OFL-1.1 and others). Notices ship in
-     `assets/fonts/*/`. Add a credits line to the store description.
+     bitmapfont (Apache-2.0, OFL-1.1 and others); Golem and Old Chantry are the
+     game's own. Notices ship in `assets/fonts/*/`. Add a credits line to the
+     store description.
 4. Decide the package license. The repository has no LICENSE file, so the
    default is `license: Proprietary`.
 5. Store listing material: a square icon of at most 512x512 (resize

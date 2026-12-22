@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	uitext "ugataima/assets/text"
@@ -39,11 +40,11 @@ func TestRareBookDisplayedPagesAndSources(t *testing.T) {
 					a := makeAlchemyMaterialLayout(l, recipe)
 					// All and None change only optional materials; the base stays pinned.
 					for _, all := range []bool{true, false} {
-						x := a.toolbar.right() - 24
+						button := a.none
 						if all {
-							x -= 58
+							button = a.all
 						}
-						h.clicks(false, x, a.toolbar.y+10, 1)
+						h.clicks(false, button.x+button.w/2, button.y+10, 1)
 						for gi, group := range recipe.Ingredients {
 							for key := range group.Materials() {
 								if g.alchemySelection(recipe)[gi][key] != (all || len(group.Materials()) == 1) {
@@ -86,15 +87,22 @@ func TestRareBookDisplayedPagesAndSources(t *testing.T) {
 }
 
 // Every part of both rare books stays inside its section and clear of its
-// neighbours at every interface frame and font. A Pilgrim row keeps both of
-// its lines, the autocast condition and the note are always whole, and the
-// magnitude and description are whole on any book at least the size of the
-// 1280x720 frame's; a smaller one clips them and hover shows the rest. Normal on a 1920x1080 screen keeps the
-// authored (roomy) scheme of both books.
+// neighbours at every interface frame and font, and every text of them stands
+// whole: the rows of the lists, each technique's page (scrolled between its
+// head and buttons where the page is short) and each recipe's materials. Normal
+// on a 1920x1080 screen keeps the authored (roomy) scheme of both books.
 func TestRareBookLayoutSeparation(t *testing.T) {
 	h := newDisplayedModalHarness(t, 1920, 1080)
-	whole := computeRareBookLayout(computeTabbedMenuLayout(1280, gameplayViewportBottomWithPartyHUD(720)).content, len(config.BookTechniques("wayfarer")), 1).detail
-	kael := character.CreateCharacter("Kael", character.ClassWayfarer, h.g.config)
+	heroes := map[string]*character.MMCharacter{}
+	for key := range config.GlobalTechniques.Books {
+		class, ok := character.ClassFromKey(key)
+		if !ok {
+			t.Fatalf("book %q has no class", key)
+		}
+		heroes[key] = character.CreateCharacter("Kael", class, h.g.config)
+		heroes[key].Level = 1
+	}
+	scrolled := 0 // positive control: a page too short for its texts
 	inside := func(r, outer layoutRect) bool {
 		return r.x >= outer.x && r.y >= outer.y && r.right() <= outer.right() && r.bottom() <= outer.bottom()
 	}
@@ -112,12 +120,18 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 				}
 				for _, key := range books {
 					book, view := config.BookTechniques(key), newTechniqueBookView(key)
-					l := computeRareBookLayout(content, len(view.rows), quickRows)
+					layout := func(quickRows int) rareBookLayout {
+						if alchemy {
+							return computeRareBookLayout(content, 0, quickRows)
+						}
+						return techniqueBookLayout(content, view, quickRows)
+					}
+					l := layout(quickRows)
 					where := fmt.Sprintf("%v alchemy=%v book=%d rows=%d", size, alchemy, len(book), quickRows)
 					if quickRows == 2 {
 						// The page stays the one-row page; the pair sits side by
 						// side inside the source field, no higher than the one bar.
-						one := computeRareBookLayout(content, len(view.rows), 1)
+						one := layout(1)
 						page := l
 						page.quick, page.quick2 = one.quick, layoutRect{}
 						if !reflect.DeepEqual(page, one) {
@@ -161,13 +175,41 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 						}
 					}
 					if alchemy {
+						requireAlchemyListWhole(t, where, l)
 						for _, recipe := range config.GlobalAlchemy.Recipes {
 							a := makeAlchemyMaterialLayout(l, &recipe)
-							// The viewport shows at least a category heading over one whole row of cells.
-							if a.title.bottom() > a.base.y || a.base.bottom() > a.toolbar.y || a.toolbar.bottom() > a.viewport.y || a.viewport.h < alchemyHeadingPitch+alchemyCellH || a.viewport.bottom() > a.controls.y || a.controls.bottom() > a.message.y || a.message.bottom() > l.detail.bottom() {
+							requireAlchemyPageWhole(t, where, &recipe, a)
+							// The viewport shows at least one whole row of cells, and a category
+							// heading over it while the base stands above.
+							fixed := a.title.bottom() <= a.toolbar.y && a.toolbar.bottom() <= a.viewport.y
+							room := 0
+							for _, cell := range a.cells {
+								room = max(room, cell.rect.h)
+							}
+							if !a.baseScrolls {
+								room += alchemyHeadingPitch
+								fixed = fixed && a.title.bottom() <= a.base.y && a.base.bottom() <= a.toolbar.y
+							}
+							if !fixed || a.viewport.h < room || a.viewport.bottom() > a.controls.y || a.controls.bottom() > a.message.y || a.message.bottom() > l.detail.bottom() {
 								t.Fatalf("%s: materials lack readable space or overlap fixed controls (viewport %d)", where, a.viewport.h)
 							}
-							if authored && a.title.h != alchemyRoomySpacing.titleH {
+							// Before any scrolling the first material shows its name, and
+							// where the page has the room also what the bag holds and the
+							// batch takes.
+							first := a.cells[0]
+							_, ink := activeUIFont().inkRows(uitext.Text("alchemy.bag", 888))
+							need := first.rect.y + 5 + first.drop + ink
+							if l.detail.h >= 270 { // Large on a 4K screen
+								need = first.rect.y + 22 + first.drop + ink
+								if a.stockStacked {
+									_, ink = activeUIFont().inkRows(uitext.Text("alchemy.use", 888))
+									need = first.rect.y + 22 + first.drop + rareBookLineH + ink
+								}
+							}
+							if need > a.viewport.bottom() {
+								t.Errorf("%s %s: the first material needs rows down to %d, the view ends at %d", where, recipe.Key, need, a.viewport.bottom())
+							}
+							if authored && a.baseScrolls {
 								t.Fatalf("%s: materials left the authored scheme", where)
 							}
 						}
@@ -183,29 +225,63 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 							}
 						}
 					}
-					hero := kael
-					if class, ok := character.ClassFromKey(book[0].Book); ok {
-						hero = character.CreateCharacter("Kael", class, h.g.config)
-					}
+					hero := heroes[key]
+					requireTechniqueRowsWhole(t, where, l, view)
 					for _, d := range book {
 						detail := l.detail
 						if d.IsPage() {
 							detail = loreDetail(l.detail, len(view.pages))
 						}
-						trigger := ""
-						if d.Automatic {
-							trigger = d.Trigger
+						name, cost, texts := h.g.techniqueDetailTexts(hero, d)
+						messages := []string{texts.message}
+						if d.IsPage() {
+							// The page as studied and as still blank.
+							texts.unlock, texts.magnitude = loreSourceText(d), techniqueMagnitude(hero, d, 60)
+							name, cost = d.Name, uitext.Text("technique.cost", h.g.techniqueSPCost(hero, d), character.TechniqueTBCost(d))
+							texts.description = d.Description
+						} else {
+							messages = append(messages, uitext.Text("technique.select_hint"), techniqueAutocastNote(d),
+								uitext.Text("technique.auto_strike_over"), uitext.Text("technique.learned_at", 25))
 						}
-						for _, message := range []string{uitext.Text("technique.select_hint"), uitext.Text("technique.autocast_independent"), uitext.Text("technique.autocast_on_attack"), uitext.Text("technique.auto_strike_over"), uitext.Text("technique.learned_at", 6)} {
-							p := makePilgrimDetailLayout(detail, techniqueMagnitude(hero, d, 60), d.Description, trigger, message)
+						for _, message := range messages {
+							texts.message = message
+							p := makePilgrimDetailLayout(detail, texts)
 							if authored && !p.roomy {
 								t.Fatalf("%s %s: details left the authored scheme", where, d.Key)
 							}
-							head := layoutRect{p.icon.x, p.icon.y, p.name.right() - p.icon.x, max(p.icon.bottom(), p.unlock.bottom()) - p.icon.y}
-							parts := map[string]layoutRect{"head": head, "magnitude": p.magnitude, "description": p.desc, "autocast": p.auto, "buttons": p.actions, "note": p.message}
+							for _, line := range []struct {
+								text string
+								box  layoutRect
+							}{{name, p.name}, {cost, p.cost}, {texts.unlock, p.unlock}, {texts.magnitude, p.magnitude}, {texts.description, p.desc}, {texts.trigger, p.trigger}, {texts.message, p.message}} {
+								requireWholeText(t, where+" "+d.Key, line.text, line.box.w, line.box.h/rareBookLineH)
+							}
+							equip, use := techniqueButtons(p.actions, uitext.Text("technique.equip"), uitext.Text("technique.use"))
+							requireWholeText(t, where, uitext.Text("technique.equip"), equip.w-2*rareBookButtonLook.labelSide, 1)
+							requireWholeText(t, where, uitext.Text("technique.use"), use.w-2*rareBookButtonLook.labelSide, 1)
+							if equip.x != p.actions.x || use.right() != p.actions.right() || use.x < equip.right()+8 {
+								t.Fatalf("%s %s: buttons %+v and %+v leave their row %+v", where, d.Key, equip, use, p.actions)
+							}
+							head := layoutRect{p.icon.x, p.icon.y, p.name.right() - p.icon.x, max(p.icon.bottom(), p.cost.bottom()) - p.icon.y}
+							parts := map[string]layoutRect{"head": head, "unlock": p.unlock, "magnitude": p.magnitude, "description": p.desc, "autocast": p.auto, "buttons": p.actions, "note": p.message}
+							if p.unlock.x > p.icon.right() { // part of the head
+								delete(parts, "unlock")
+							}
+							page := detail
+							if p.body.h > 0 {
+								scrolled++
+								if p.body.h < 4*rareBookLineH || !inside(p.body, detail) || overlaps(p.body, head) || overlaps(p.body, p.actions) {
+									t.Fatalf("%s %s: window %+v is too low or covers the head or the buttons", where, d.Key, p.body)
+								}
+								if !inside(head, detail) || !inside(p.actions, detail) {
+									t.Fatalf("%s %s: head or buttons leave the details", where, d.Key)
+								}
+								page = layoutRect{p.body.x, p.body.y, p.track.x - p.body.x, p.bodyH}
+								delete(parts, "head")
+								delete(parts, "buttons")
+							}
 							for a, ra := range parts {
-								if ra.h > 0 && !inside(ra, detail) {
-									t.Fatalf("%s %s: %s %+v leaves the details %+v", where, d.Key, a, ra, detail)
+								if ra.h > 0 && !inside(ra, page) {
+									t.Fatalf("%s %s: %s %+v leaves the page %+v", where, d.Key, a, ra, page)
 								}
 								for b, rb := range parts {
 									if a < b && overlaps(ra, rb) {
@@ -213,20 +289,8 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 									}
 								}
 							}
-							if d.Automatic && (!inside(p.trigger, p.auto) || p.trigger.h < len(wrapUIText(d.Trigger, p.trigger.w))*rareBookLineH) {
-								t.Fatalf("%s %s: autocast condition cut: %+v in %+v", where, d.Key, p.trigger, p.auto)
-							}
-							if p.message.h > 0 && len(wrapUIText(message, p.message.w)) > max(1, p.message.h/rareBookLineH) {
-								t.Fatalf("%s %s: note %q cut in %+v", where, d.Key, message, p.message)
-							}
-							if p.desc.h < rareBookLineH {
-								t.Fatalf("%s %s: no line left for the description (%+v)", where, d.Key, p.desc)
-							}
-							if l.detail.w >= whole.w && l.detail.h >= whole.h && p.magnitudeCut {
-								t.Fatalf("%s %s: magnitude cut to %d lines", where, d.Key, p.magnitude.h/rareBookLineH)
-							}
-							if l.detail.w >= whole.w && l.detail.h >= whole.h && p.desc.h < p.descLines*rareBookLineH {
-								t.Fatalf("%s %s: description shows %d of %d lines", where, d.Key, p.desc.h/rareBookLineH, p.descLines)
+							if d.Automatic && !inside(p.trigger, p.auto) {
+								t.Fatalf("%s %s: autocast condition %+v leaves its box %+v", where, d.Key, p.trigger, p.auto)
 							}
 						}
 					}
@@ -234,6 +298,127 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 			}
 		}
 	})
+	if !t.Failed() && scrolled == 0 {
+		t.Fatal("no page was short enough to scroll")
+	}
+}
+
+// requireTechniqueRowsWhole: a class book's rows hold every text they can show.
+func requireTechniqueRowsWhole(t *testing.T, where string, l rareBookLayout, view techniqueBookView) {
+	t.Helper()
+	for i, d := range view.rows {
+		p := rareBookRowParts(l.row(i))
+		if d == nil {
+			requireWholeText(t, where, config.Lore().Title, p.name.w, 1)
+			requireWholeText(t, where, uitext.Text("technique.lore_pages", len(view.pages), len(view.pages)), p.subtitle.w, 1)
+			continue
+		}
+		if d.Automatic {
+			requireWholeText(t, where, d.Name, p.name.w, 1)
+			for _, mark := range []string{uitext.Text("technique.autocast_on"), uitext.Text("technique.autocast_off"), uitext.Text("technique.autocast_at", d.Level)} {
+				requireWholeText(t, where, mark, p.second.w-2*rareBookButtonLook.labelSide, 1)
+			}
+			continue
+		}
+		requireWholeText(t, where, d.Name, p.name.w-uiTextWidth(uitext.Text("technique.manual"))-rareBookTagGap, 1)
+		requireWholeText(t, where, character.TechniqueTBCost(d), p.subtitle.w, 1)
+		requireWholeText(t, where, uitext.Text("technique.unlocks_at", d.Level), p.subtitle.w, 1)
+	}
+}
+
+// requireAlchemyListWhole: the recipe list names every recipe, and its filter
+// buttons every filter.
+func requireAlchemyListWhole(t *testing.T, where string, l rareBookLayout) {
+	t.Helper()
+	row := l.row(0)
+	for _, r := range config.GlobalAlchemy.Recipes {
+		it, _ := items.TryCreateItemFromYAML(r.Output)
+		name := strings.TrimPrefix(it.Name, uitext.Text("alchemy.brewed_prefix"))
+		p := rareBookRowParts(row).forName(row, name)
+		requireWholeText(t, where, name, p.name.w, p.name.h/rareBookLineH)
+		requireWholeText(t, where, uitext.Text("alchemy.per_batch", 88), p.subtitle.w, 1)
+		if p.name.y < row.y || p.name.bottom() > p.subtitle.y || p.subtitle.bottom() > row.bottom() {
+			t.Errorf("%s: %q leaves its row %+v: %+v", where, name, row, p)
+		}
+	}
+	for _, category := range alchemyRecipeFilters {
+		requireWholeText(t, where, uitext.Text("alchemy.filter_type", alchemyCategoryLabel(category)), row.w-2*rareBookButtonLook.labelSide, 1)
+	}
+	half := (row.w-4)/2 - 2*rareBookButtonLook.labelSide
+	labels := []string{uitext.Text("alchemy.stock_all"), uitext.Text("alchemy.stock_brewable")}
+	for _, element := range alchemyElementFilters() {
+		labels = append(labels, alchemyElementLabel(element))
+	}
+	for _, label := range labels {
+		requireWholeText(t, where, label, half, 1)
+	}
+}
+
+// requireAlchemyPageWhole: recipe r's page shows every text whole at three-digit
+// stocks, and the parts of a row or cell do not run into each other.
+func requireAlchemyPageWhole(t *testing.T, where string, r *config.AlchemyRecipe, a alchemyMaterialLayout) {
+	t.Helper()
+	where += " " + r.Key
+	out, _ := items.TryCreateItemFromYAML(r.Output)
+	titleW := a.title.w - a.title.h + 2 - 16
+	requireWholeText(t, where, out.Name, titleW, 1)
+	requireWholeText(t, where, joinEffect(uitext.Text("alchemy.per_batch", 88), uitext.Text("alchemy.carried", 888)), titleW, 1)
+	messages := []string{uitext.Text("alchemy.default_message"), uitext.Text("alchemy.choose_materials"), uitext.Text("alchemy.prepared", 888, out.Name),
+		uitext.Text("alchemy.needs_alchemist"), uitext.Text("alchemy.alchemist_inactive"), brewActivity().inCombat, brewActivity().enemiesNear}
+	for _, group := range r.Ingredients {
+		messages = append(messages, uitext.Text("alchemy.select_materials", group.Label), uitext.Text("alchemy.not_enough", group.Label))
+		if len(group.Materials()) > 1 {
+			continue
+		}
+		for key := range group.Materials() {
+			def, _ := config.GetItemDefinition(key)
+			name, stock := uitext.Text("alchemy.base", def.Name), uitext.Text("alchemy.base_stock", 888, 888)
+			nameAt, stockAt := alchemyBaseLines(a.base, name, stock)
+			if right := a.base.right(); nameAt.X+uiTextWidth(name) > right || stockAt.X+uiTextWidth(stock) > right ||
+				nameAt.Y == stockAt.Y && nameAt.X+uiTextWidth(name) > stockAt.X ||
+				nameAt.Y != stockAt.Y && stockAt.Y < nameAt.Y+rareBookLineH || stockAt.Y+rareBookLineH > a.base.bottom() {
+				t.Errorf("%s: base %q at %v and %q at %v do not fit %+v", where, name, nameAt, stock, stockAt, a.base)
+			}
+		}
+	}
+	for _, message := range messages {
+		requireWholeText(t, where, message, a.message.w, a.message.h/rareBookLineH)
+	}
+	requireWholeText(t, where, uitext.Text("alchemy.choose_base"), a.base.w, a.base.h/rareBookLineH)
+	requireWholeText(t, where, uitext.Text("alchemy.materials", 88), a.all.x-4-a.toolbar.x, 1)
+	for button, key := range map[layoutRect]string{a.all: "alchemy.select_all", a.none: "alchemy.select_none"} {
+		requireWholeText(t, where, uitext.Text(key), button.w-2*rareBookButtonLook.labelSide, 1)
+	}
+	requireWholeText(t, where, uitext.Text("alchemy.batches", 88, 88), a.batches.w, a.batches.h/rareBookLineH)
+	requireWholeText(t, where, uitext.Text("ui.quantity_max"), a.maximum.w-2*rareBookButtonLook.labelSide, 1)
+	requireWholeText(t, where, uitext.Text("alchemy.brew", 888), a.brew.w-2*rareBookButtonLook.labelSide, 1)
+	if a.more.x < a.fewer.right() || a.batches.x < a.more.right() || a.maximum.x < a.batches.right() || a.brew.x < a.maximum.right() || a.brew.right() > a.controls.right() {
+		t.Errorf("%s: the controls run into each other: %+v", where, a)
+	}
+	for _, heading := range a.headings {
+		requireWholeText(t, where, heading.label, heading.rect.w, 1)
+	}
+	for i, cell := range a.cells {
+		def, _ := config.GetItemDefinition(cell.key)
+		requireWholeText(t, where, def.Name, cell.rect.w-alchemyCellMark, 1+cell.drop/rareBookLineH)
+		bag, use, room := uitext.Text("alchemy.bag", 888), uitext.Text("alchemy.use", 888), cell.rect.w-alchemyCellTextX-alchemyCellPad
+		lines := 2
+		if a.stockStacked {
+			lines = 3
+		} else if uiTextWidth(bag)+3 > room-alchemyUseW(use) {
+			t.Errorf("%s: %q runs into %q in %d px", where, bag, use, room)
+		}
+		for _, line := range []string{bag, use, uitext.Text("alchemy.per_batch", cell.count)} {
+			requireWholeText(t, where, line, room, 1)
+		}
+		if bottom := cell.rect.y + 22 + cell.drop + lines*rareBookLineH; bottom > cell.rect.bottom() {
+			t.Errorf("%s: %d stock lines end at %d below their cell %+v", where, lines, bottom, cell.rect)
+		}
+		if i > 0 && cell.rect.y == a.cells[i-1].rect.y && (cell.drop != a.cells[i-1].drop || cell.rect.x < a.cells[i-1].rect.right()) ||
+			i > 0 && cell.rect.y > a.cells[i-1].rect.y && cell.rect.y < a.cells[i-1].rect.bottom() {
+			t.Errorf("%s: cells %d and %d touch or stand unevenly", where, i-1, i)
+		}
+	}
 }
 
 func TestRareAlchemyCraftEverySource(t *testing.T) {
@@ -294,7 +479,7 @@ func TestRareBookTechniqueGestures(t *testing.T) {
 				g.menuOpen = true
 				g.currentTab = TabSpellbook
 				g.showPartyStats = true
-				l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, len(config.BookTechniques("wayfarer")), 1)
+				l := techniqueBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, newTechniqueBookView("wayfarer"), 1)
 				fp := installFakePointer(t)
 				for i, d := range config.BookTechniques("wayfarer") {
 					parts := rareBookRowParts(l.row(i))

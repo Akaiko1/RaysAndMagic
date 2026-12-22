@@ -188,7 +188,7 @@ func (ui *UISystem) drawJournalEntry(dst *ebiten.Image, quest *quests.Quest, r l
 				continue
 			}
 			icon := questRewardIconRect(r, copy, i)
-			ui.drawInventoryItemIcon(dst, item, icon.x, icon.y, icon.w, icon.h, 0, true)
+			ui.drawInventoryItemIcon(dst, item, icon, true)
 			mx, my := pointerPosition()
 			if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, icon.x, icon.y, icon.right(), icon.bottom()) {
 				lines := GetItemTooltipRows(item, nil, ui.game.combat, tooltipDetailHeld())

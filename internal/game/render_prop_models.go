@@ -13,6 +13,9 @@ type propPart struct {
 	pivot           worldModelPoint
 	yaw, size, side float64
 	falling         bool
+	// pose, when set, is the part's own motion through the model's use, in
+	// place of a crate's fall or a lid's slide (partTransform).
+	pose func(progress float64) propTransform
 }
 type propModel struct {
 	charredWood bool     // wood transitions to charcoal when this model is spent
@@ -24,7 +27,25 @@ type propModel struct {
 	// reach bounds every pose horizontally: how far from the model's origin
 	// any point can get, in model units.
 	reach float64
+	// settled is the progress at which the parts come to rest in their spent
+	// pose; zero for parts that move as long as the model shows.
+	settled float64
+	// apart: an upright plane through the origin parts any two moving parts,
+	// their pivots level and equally far from it.
+	apart bool
+	// A fired model's effects: waves builds into b.triangles, far to near,
+	// faces that pass among the model's own; plume draws over them.
+	waves, plume func(b *worldModelBuilder)
 }
+
+// The camp flame fills this box, in units of its model's height: its root
+// above the ground, half its width, its tip. The flame shader clips to it.
+const (
+	fireBoxBase   = .17
+	fireBoxHalf   = .33
+	fireBoxTop    = 1.
+	fireBoxHeight = fireBoxTop - fireBoxBase
+)
 
 // propCrateFall is how far a falling crate slides off its stack while a prop
 // opens, in model units.
@@ -76,6 +97,36 @@ func (b *worldModelBuilder) cylinder(a, c worldModelPoint, radius float64, col [
 // vertical axis through (x, y): a closed solid with flat ends. A convex
 // profile makes a convex solid.
 func (b *worldModelBuilder) lathe(x, y float64, profile [][2]float64, col [3]int, mat int, sides int) {
+	b.revolve(x, y, profile, col, mat, sides, capBottom|capTop)
+}
+
+// shell is a lathe's side alone, open at both ends.
+func (b *worldModelBuilder) shell(x, y float64, profile [][2]float64, col [3]int, mat int, sides int) {
+	b.revolve(x, y, profile, col, mat, sides, 0)
+}
+
+// disc is a flat plate or stud standing on another part, which hides its
+// underside.
+func (b *worldModelBuilder) disc(x, y, r, z, h float64, col [3]int, mat int) {
+	// Small rivets need only a few facets, not the hub's full tessellation.
+	n := 8
+	if r > .14 {
+		n = 24
+	} else if r > .055 {
+		n = 16
+	} else if r > .025 {
+		n = 10
+	}
+	b.revolve(x, y, [][2]float64{{r, z}, {r, z + h}}, col, mat, n, capTop)
+}
+
+// The flat ends revolve closes.
+const (
+	capBottom = 1 << iota
+	capTop
+)
+
+func (b *worldModelBuilder) revolve(x, y float64, profile [][2]float64, col [3]int, mat int, sides int, caps int) {
 	point := func(rz [2]float64, angle float64) worldModelPoint {
 		return worldModelPoint{x + rz[0]*math.Cos(angle), y + rz[0]*math.Sin(angle), rz[1]}
 	}
@@ -85,8 +136,12 @@ func (b *worldModelBuilder) lathe(x, y float64, profile [][2]float64, col [3]int
 		for k := 0; k+1 < len(profile); k++ {
 			b.quad(point(profile[k], t), point(profile[k], u), point(profile[k+1], u), point(profile[k+1], t), col, mat, 1)
 		}
-		b.triangle(worldModelPoint{x, y, first[1]}, point(first, u), point(first, t), col, mat, 1)
-		b.triangle(worldModelPoint{x, y, last[1]}, point(last, t), point(last, u), col, mat, 1)
+		if caps&capBottom != 0 {
+			b.triangle(worldModelPoint{x, y, first[1]}, point(first, u), point(first, t), col, mat, 1)
+		}
+		if caps&capTop != 0 {
+			b.triangle(worldModelPoint{x, y, last[1]}, point(last, t), point(last, u), col, mat, 1)
+		}
 	}
 }
 
@@ -131,7 +186,7 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 
 func buildPropModel(spec character.NPCPropModel) *propModel {
 	b := &worldModelBuilder{}
-	m := &propModel{}
+	m := &propModel{settled: 1}
 	switch spec.Shape {
 	case "thieves_guild":
 		return buildGuildModel(spec)
@@ -180,10 +235,15 @@ func buildPropModel(spec character.NPCPropModel) *propModel {
 		}
 		m.base = b.triangles
 		f := &worldModelBuilder{}
-		f.propBox(0, 0, .17, .33, .33, .83, 0, [3]int{}, worldFlame)
+		f.fireBox(0, 1, worldFlame)
 		m.flame = f.triangles
 	}
 	return m
+}
+
+// fireBox is the box a flame of this scale is drawn through, its ground at base.
+func (b *worldModelBuilder) fireBox(base, scale float64, mat int) {
+	b.propBox(0, 0, base+fireBoxBase*scale, fireBoxHalf*scale, fireBoxHalf*scale, fireBoxHeight*scale, 0, [3]int{}, mat)
 }
 
 func (b *worldModelBuilder) crateShell(x, y, z, size float64, wood, trim [3]int) {

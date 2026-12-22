@@ -141,7 +141,7 @@ func (ui *UISystem) drawQuickSlotBar(screen *ebiten.Image, charIdx, row, barX, b
 			ui.game.dragQuickChar == charIdx && ui.game.dragQuickSlot == i
 		ui.drawIconSlotTrim(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 		if item != nil && !dragging {
-			ui.drawItemIcon(screen, *item, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), 0, true, true, ch)
+			ui.drawItemIcon(screen, *item, layoutRectOf(r), true, true, ch)
 		} else {
 			drawFilledRect(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), color.Black)
 		}
@@ -269,7 +269,7 @@ func (ui *UISystem) quickInvSlotDragSource(invIndex, x, y, w, h int, owner ...*c
 		g.dragInvOwner = g.party.Bag(owner...).Owner
 		g.dragItem = g.party.Bag(owner...).Items()[invIndex]
 		g.dragSplitQuantity = 0
-		if g.dragItem.Stackable() && g.dragItem.Count() > 1 && shiftModifierHeld() {
+		if g.dragItem.Stackable() && g.dragItem.Count() > 1 && g.drag.shift {
 			g.dragSplitQuantity = 1
 			g.dragItem.Quantity = 1
 		}
@@ -720,13 +720,12 @@ func (ui *UISystem) updateQuickDrag() bool {
 		g.dragSplitQuantity = 0
 		g.dragItem = items.Item{}
 	}
-	if pointerLeftPressed() && g.drag.follow(x, y) {
+	if g.drag.follow(x, y) {
 		// A real drag began: break any in-flight inventory double-click chain
 		// so the press that started the drag can't later read as a use.
 		ui.bagClicks.reset()
 	}
 	if pointerLeftJustRelease() {
-		g.drag.curX, g.drag.curY = x, y
 		if g.drag.active && g.dragSrc != dragNone {
 			g.dragDropAt = 1 // Update resolves against the displayed target
 		} else {
@@ -753,7 +752,7 @@ func (ui *UISystem) drawDragCarried(screen *ebiten.Image) {
 		if g.party != nil && idx >= 0 && idx < len(g.party.Members) {
 			actor = g.party.Members[idx]
 		}
-		ui.drawItemIcon(screen, g.dragItem, g.drag.curX-sz/2, g.drag.curY-sz/2, sz, sz, 0, true, false, actor)
+		ui.drawItemIcon(screen, g.dragItem, layoutRect{g.drag.curX - sz/2, g.drag.curY - sz/2, sz, sz}, true, false, actor)
 	}
 
 }

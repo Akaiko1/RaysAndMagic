@@ -24,7 +24,13 @@ import (
 // Loaders that publish private indexes (items, weapons, level-up) keep running
 // for every fixture; testDecodes below spares them only the YAML parse.
 var (
-	testConfigCatalog    = cachedTestCatalog(config.LoadConfig)
+	testConfigCatalog = cachedTestCatalog(func(path string) (*config.Config, error) {
+		cfg, err := config.LoadConfig(path)
+		if err == nil && suiteUIFont != "" {
+			cfg.Display.DefaultFont = suiteUIFont
+		}
+		return cfg, err
+	})
 	testSpellCatalog     = cachedTestCatalog(config.LoadSpellConfig)
 	testTrapCatalog      = cachedTestCatalog(config.LoadTrapConfig)
 	testMonsterCatalog   = cachedTestCatalog(monster.LoadMonsterConfig)

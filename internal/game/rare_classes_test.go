@@ -860,7 +860,7 @@ func TestRareDisplayedAutocastCheckboxes(t *testing.T) {
 				g.currentTab = TabSpellbook
 				g.showPartyStats = true
 				view := newTechniqueBookView(key)
-				l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, len(view.rows), 1)
+				l := techniqueBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, view, 1)
 				for i, d := range view.rows {
 					if d == nil || !d.Automatic {
 						continue

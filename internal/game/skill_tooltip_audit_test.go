@@ -244,7 +244,9 @@ func TestSkillTooltipAuditTrainerHover(t *testing.T) {
 		// Put the first offered row around the current input snapshot. This
 		// exercises the real hover branch without moving the user's cursor.
 		mx, my := ebiten.CursorPosition()
-		ui.drawSkillTrainerPopup(screen, mx-18, my-30-skillTrainerListTop-4, 420, 500)
+		px, py, _, _ := skillTrainerPopupRect(0, 0, npcDialogWidth, npcDialogHeight)
+		x, y, _, _ := skillTrainerOptionRect(px, py, 0)
+		ui.drawSkillTrainerPopup(screen, mx-x-4, my-y-4, npcDialogWidth, npcDialogHeight)
 		if strings.Join(ui.tooltipLines, "\n") != want {
 			t.Fatalf("trainer did not queue the canonical hovered reference: %v", ui.tooltipLines)
 		}

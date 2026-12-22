@@ -17,7 +17,6 @@ import (
 type StatusDefinition struct {
 	Key      string `yaml:"-"`
 	Name     string `yaml:"name"`
-	Short    string `yaml:"short"`
 	Party    string `yaml:"party"`
 	Monsters string `yaml:"monsters"`
 	Rule     string `yaml:"rule"`
@@ -145,9 +144,6 @@ func (d *StatusDefinition) validate(r statusRule) error {
 	}
 	if (d.Party != "") != r.party || (d.Monsters != "") != r.monster {
 		return fmt.Errorf("party/monsters texts must match the sides the status reaches")
-	}
-	if (d.Short != "") != r.party {
-		return fmt.Errorf("short is required exactly when the status reaches the party")
 	}
 	for _, n := range d.numberFields() {
 		needed := slices.Contains(r.numbers, n.tag)

@@ -3,6 +3,8 @@ package game
 import (
 	"image"
 	"image/color"
+	"slices"
+
 	uitext "ugataima/assets/text"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -54,62 +56,113 @@ type alchemyMaterialCell struct {
 	key          string
 	group, count int
 	rect         layoutRect
+	name         []string
+	drop         int // how far a wrapped name in the cell's row pushes the stock down
 }
 type alchemyMaterialHeading struct {
 	label string
 	rect  layoutRect
 }
+
+// alchemyMaterialLayout is a recipe's page. The headings and cells are placed
+// in the viewport's coordinates before scrolling; so is the base when
+// baseScrolls.
 type alchemyMaterialLayout struct {
-	title, base, toolbar, viewport, controls, maximum, brew, message layoutRect
-	track                                                            layoutRect // the viewport's scrollbar
-	cells                                                            []alchemyMaterialCell
-	headings                                                         []alchemyMaterialHeading
-	height                                                           int
+	title, base, toolbar, viewport, controls, message layoutRect
+	all, none                                         layoutRect // the toolbar's buttons
+	fewer, more, batches, maximum, brew               layoutRect // the controls, left to right
+	track                                             layoutRect // the viewport's scrollbar
+	cells                                             []alchemyMaterialCell
+	headings                                          []alchemyMaterialHeading
+	height                                            int
+	stockStacked                                      bool // a narrow cell gives each of its stock lines a row
+	baseScrolls                                       bool
 }
 
 const (
 	alchemyHeadingPitch = 20
 	alchemyCellH        = 54
-	alchemyCellPitch    = 60
+	alchemyCellGap      = 4
+	alchemyCellPad      = 4 // a cell's margin, and the air before its checkbox
+	alchemyCheckW       = 12
+	alchemyCellMark     = 3*alchemyCellPad + alchemyCheckW // what a name leaves of its cell
+	alchemyCellTextX    = 38                               // a cell's stock starts right of its icon
+	alchemyBaseH        = 2*rareBookLineH + 2
+	alchemyBaseLineH    = 24 // the scrolled base when its text takes one line
+	alchemyButtonH      = 26
+	alchemyToolbarW     = 40 // the least a toolbar button takes
 )
 
-// alchemyMaterialSpacing is one scheme of the fixed rows around the viewport.
-type alchemyMaterialSpacing struct {
-	titleH, baseH, baseGap, toolbarGap, controlsGap, messageH, bottom int
-}
-
-var (
-	alchemyRoomySpacing   = alchemyMaterialSpacing{titleH: 40, baseH: 32, baseGap: 4, toolbarGap: 6, controlsGap: 4, messageH: 28, bottom: 5}
-	alchemyCompactSpacing = alchemyMaterialSpacing{titleH: 34, baseH: 28, baseGap: 4, toolbarGap: 5, controlsGap: 4, messageH: rareBookLineH, bottom: 6}
-)
-
-func alchemyMaterialFrame(l rareBookLayout, s alchemyMaterialSpacing) alchemyMaterialLayout {
+// alchemyMaterialFrame places the fixed rows around the viewport. On a short
+// page the base leaves them and becomes the first row of the list.
+func alchemyMaterialFrame(l rareBookLayout, baseScrolls bool) alchemyMaterialLayout {
+	const messageH = 2 * rareBookLineH
 	x, w := l.detail.x+10, l.detail.w-20
-	var a alchemyMaterialLayout
-	a.title = layoutRect{x, l.detail.y + 8, w, s.titleH}
-	a.base = layoutRect{x, a.title.bottom() + s.baseGap, w, s.baseH}
-	a.toolbar = layoutRect{x, a.base.bottom() + s.toolbarGap, w, 22}
-	a.message = layoutRect{x, l.detail.bottom() - s.bottom - s.messageH, w, s.messageH}
-	a.controls = layoutRect{x, a.message.y - s.controlsGap - 26, w, 26}
-	a.brew = layoutRect{x + w - 112, a.controls.y, 112, 26}
-	a.maximum = layoutRect{a.brew.x - 46, a.controls.y, 40, 26}
-	a.viewport = layoutRect{x, a.toolbar.bottom() + 4, w, max(1, a.controls.y-a.toolbar.bottom()-10)}
+	a := alchemyMaterialLayout{baseScrolls: baseScrolls}
+	if baseScrolls {
+		a.title = layoutRect{x, l.detail.y + 8, w, 2 * rareBookLineH}
+		a.toolbar = layoutRect{x, a.title.bottom() + 4, w, 22}
+	} else {
+		a.title = layoutRect{x, l.detail.y + 8, w, 40}
+		a.base = layoutRect{x, a.title.bottom() + 4, w, alchemyBaseH}
+		a.toolbar = layoutRect{x, a.base.bottom() + 6, w, 22}
+	}
+	a.message = layoutRect{x, l.detail.bottom() - 3 - messageH, w, messageH}
+	right := a.toolbar.right()
+	for _, button := range []struct {
+		r    *layoutRect
+		text string
+	}{{&a.none, uitext.Text("alchemy.select_none")}, {&a.all, uitext.Text("alchemy.select_all")}} {
+		bw := max(alchemyToolbarW, uiTextWidth(button.text)+2*rareBookButtonLook.labelSide+4)
+		*button.r = layoutRect{right - bw, a.toolbar.y, bw, a.toolbar.h}
+		right -= bw + 4
+	}
+
+	// The batch count takes what the buttons leave, in two lines when short.
+	brewW := max(112, uiTextWidth(uitext.Text("alchemy.brew", 888))+4*rareBookButtonLook.labelSide)
+	a.fewer = layoutRect{x: x, w: 26, h: alchemyButtonH}
+	a.more = layoutRect{x: x + 30, w: 26, h: alchemyButtonH}
+	a.brew = layoutRect{x: x + w - brewW, w: brewW, h: alchemyButtonH}
+	a.maximum = layoutRect{x: a.brew.x - 46, w: 40, h: alchemyButtonH}
+	a.batches = layoutRect{x: a.more.right() + 4, w: a.maximum.x - a.more.right() - 8}
+	a.controls = layoutRect{x: x, w: w, h: max(alchemyButtonH, rareBookTextH(uitext.Text("alchemy.batches", 88, 88), a.batches.w))}
+	a.controls.y = a.message.y - 4 - a.controls.h
+	for _, r := range []*layoutRect{&a.fewer, &a.more, &a.maximum, &a.brew} {
+		r.y = a.controls.y + (a.controls.h-alchemyButtonH)/2
+	}
+	a.batches.y, a.batches.h = a.controls.y, a.controls.h
+
+	a.viewport = layoutRect{x, a.toolbar.bottom() + 4, w, max(1, a.controls.y-a.toolbar.bottom()-8)}
+	if baseScrolls {
+		a.base = layoutRect{x, a.viewport.y, w - 8, alchemyBaseH}
+	}
 	return a
 }
 
 func makeAlchemyMaterialLayout(l rareBookLayout, r *config.AlchemyRecipe) alchemyMaterialLayout {
-	// The authored rows stay while the viewport keeps a category heading over
-	// one whole row of cells; a shorter page cuts the fixed rows to their text.
-	a := alchemyMaterialFrame(l, alchemyRoomySpacing)
-	if a.viewport.h < alchemyHeadingPitch+alchemyCellH {
-		a = alchemyMaterialFrame(l, alchemyCompactSpacing)
-	}
-	a.track = layoutRect{a.viewport.right() - 4, a.viewport.y, 3, a.viewport.h}
+	// The base stands above the list while the viewport keeps a category
+	// heading over one whole row of cells, their names in two lines.
+	a := alchemyMaterialFrame(l, false)
 	x, w := a.title.x, a.title.w
-	// Compact cells retain the icon and stack stock counters in narrow books.
 	cols := max(1, (w-2)/126)
-	cellW := (w - 8 - (cols-1)*6) / cols
+	cellW := (w - 8 - (cols-1)*alchemyCellGap) / cols
+	cellH := alchemyCellH
+	stacked := alchemyCellTextX+uiTextWidth(uitext.Text("alchemy.bag", 888))+alchemyCellPad+alchemyUseW(uitext.Text("alchemy.use", 888))+alchemyCellPad > cellW
+	if stacked {
+		cellH += rareBookLineH
+	}
+	if a.viewport.h < alchemyHeadingPitch+cellH+rareBookLineH {
+		a = alchemyMaterialFrame(l, true)
+	}
+	if a.baseScrolls {
+		a.base.h = alchemyScrolledBaseH(a.base, r)
+	}
+	a.stockStacked = stacked
+	a.track = layoutRect{a.viewport.right() - 4, a.viewport.y, 3, a.viewport.h}
 	y := 0
+	if a.baseScrolls {
+		y = a.base.h + alchemyCellGap
+	}
 	selectableGroups := 0
 	for _, group := range r.Ingredients {
 		if len(group.Materials()) > 1 {
@@ -122,13 +175,13 @@ func makeAlchemyMaterialLayout(l rareBookLayout, r *config.AlchemyRecipe) alchem
 			continue
 		}
 		for _, category := range config.GlobalAlchemy.Categories {
-			var keys []string
+			var cells []alchemyMaterialCell
 			for _, key := range category.Items {
-				if _, ok := material[key]; ok {
-					keys = append(keys, key)
+				if count, ok := material[key]; ok {
+					cells = append(cells, alchemyMaterialCell{key: key, group: gi, count: count, rect: layoutRect{w: cellW}})
 				}
 			}
-			if len(keys) == 0 {
+			if len(cells) == 0 {
 				continue
 			}
 			label := category.Label
@@ -137,14 +190,95 @@ func makeAlchemyMaterialLayout(l rareBookLayout, r *config.AlchemyRecipe) alchem
 			}
 			a.headings = append(a.headings, alchemyMaterialHeading{label, layoutRect{x + 2, a.viewport.y + y, w - 10, 18}})
 			y += alchemyHeadingPitch
-			for i, key := range keys {
-				a.cells = append(a.cells, alchemyMaterialCell{key, gi, material[key], layoutRect{x + (i%cols)*(cellW+6), a.viewport.y + y + (i/cols)*alchemyCellPitch, cellW, alchemyCellH}})
+			for row := range slices.Chunk(cells, cols) {
+				drop := 0
+				for i := range row {
+					def, _ := config.GetItemDefinition(row[i].key)
+					row[i].name = wrapUIText(def.Name, cellW-alchemyCellMark)
+					drop = max(drop, (len(row[i].name)-1)*rareBookLineH)
+				}
+				for i := range row {
+					row[i].drop = drop
+					row[i].rect = layoutRect{x + i*(cellW+alchemyCellGap), a.viewport.y + y, cellW, cellH + drop}
+				}
+				y += cellH + drop + alchemyCellGap
 			}
-			y += ((len(keys)+cols-1)/cols)*alchemyCellPitch + 4
+			a.cells = append(a.cells, cells...)
+			y += 4
 		}
 	}
 	a.height = y
 	return a
+}
+
+// alchemyUseW is the column of a cell's "Use N", wide enough to stand still
+// while N grows.
+func alchemyUseW(text string) int { return max(38, uiTextWidth(text)) }
+
+// alchemyScrolledBaseH is how tall the base row stands in the list of a short
+// page: no taller than its text, so the first materials stay in view.
+func alchemyScrolledBaseH(base layoutRect, r *config.AlchemyRecipe) int {
+	for _, group := range r.Ingredients {
+		if len(group.Materials()) != 1 {
+			continue
+		}
+		base.h = alchemyBaseLineH
+		for key := range group.Materials() {
+			def, _ := config.GetItemDefinition(key)
+			nameAt, stockAt := alchemyBaseLines(base, uitext.Text("alchemy.base", def.Name), uitext.Text("alchemy.base_stock", 888, 888))
+			if nameAt.Y != stockAt.Y {
+				return 2 * rareBookLineH
+			}
+		}
+		return alchemyBaseLineH
+	}
+	return rareBookTextH(uitext.Text("alchemy.choose_base"), base.w)
+}
+
+// alchemyBaseLines places a base's name and stock in the base row: on one line
+// while both fit it, else the stock below the name.
+func alchemyBaseLines(base layoutRect, name, stock string) (nameAt, stockAt image.Point) {
+	const gap = 8
+	x := base.x + base.h + 4
+	nameW, stockW := uiTextWidth(name), uiTextWidth(stock)
+	if x+nameW+gap+stockW <= base.right()-4 {
+		y := base.y + (base.h-rareBookLineH)/2 + 2
+		return image.Pt(x, y), image.Pt(max(x+nameW+gap, min(base.right()-112, base.right()-4-stockW)), y)
+	}
+	y := base.y + (base.h-2*rareBookLineH)/2
+	return image.Pt(x, y), image.Pt(x, y+rareBookLineH)
+}
+
+// drawAlchemyBase draws the recipe's fixed ingredient, or the reminder to
+// choose one, on dst; in is the visible part of dst, for the icon's hover.
+func (ui *UISystem) drawAlchemyBase(dst *ebiten.Image, in image.Rectangle, base layoutRect, c *character.MMCharacter, r *config.AlchemyRecipe) {
+	g := ui.game
+	for _, group := range r.Ingredients {
+		if len(group.Materials()) != 1 {
+			continue
+		}
+		for key, cost := range group.Materials() {
+			it, _ := items.TryCreateItemFromYAML(key)
+			have, need := g.party.CountItemsByName(it.Name), cost*g.alchemyBatches
+			drawFilledRect(dst, base.x, base.y, base.w, base.h, color.RGBA{28, 38, 36, 245})
+			icon := layoutRect{base.x + 3, base.y + 3, base.h - 6, base.h - 6}
+			ui.drawInventoryItemIcon(dst, it, icon, true)
+			mx, my := pointerPosition()
+			if image.Pt(mx, my).In(image.Rect(icon.x, icon.y, icon.right(), icon.bottom()).Intersect(in)) {
+				ui.queueItemTooltip(GetItemTooltipRows(it, c, g.combat, tooltipDetailHeld()), it, c, mx+16, my+8)
+			}
+			col := color.RGBA{163, 198, 159, 255}
+			if have < need {
+				col = color.RGBA{221, 122, 105, 255}
+			}
+			name, stock := uitext.Text("alchemy.base", it.Name), uitext.Text("alchemy.base_stock", need, have)
+			nameAt, stockAt := alchemyBaseLines(base, name, stock)
+			drawUITextColored(dst, name, nameAt.X, nameAt.Y, color.RGBA{207, 185, 128, 255})
+			drawUITextColored(dst, stock, stockAt.X, stockAt.Y, col)
+		}
+		return
+	}
+	ui.rareBookText(dst, uitext.Text("alchemy.choose_base"), base)
 }
 
 func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCharacter, l rareBookLayout, r *config.AlchemyRecipe) {
@@ -165,30 +299,8 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 	for index, n := range preview.plan {
 		used[carried[index].Name] += n
 	}
-	fixedBase := false
-	for _, group := range r.Ingredients {
-		if len(group.Materials()) != 1 {
-			continue
-		}
-		fixedBase = true
-		for key, cost := range group.Materials() {
-			it, _ := items.TryCreateItemFromYAML(key)
-			have, need := g.party.CountItemsByName(it.Name), cost*g.alchemyBatches
-			drawFilledRect(screen, a.base.x, a.base.y, a.base.w, a.base.h, color.RGBA{28, 38, 36, 245})
-			ui.rareBookItem(screen, it, layoutRect{a.base.x + 3, a.base.y + 3, a.base.h - 6, a.base.h - 6}, c)
-			col := color.RGBA{163, 198, 159, 255}
-			if have < need {
-				col = color.RGBA{221, 122, 105, 255}
-			}
-			stock := uitext.Text("alchemy.base_stock", need, have)
-			stockX := min(a.base.right()-112, a.base.right()-4-uiTextWidth(stock))
-			nameX, textY := a.base.x+a.base.h+4, a.base.y+(a.base.h-rareBookLineH)/2+2
-			drawUITextColored(screen, profileText(uitext.Text("alchemy.base", it.Name), stockX-4-nameX), nameX, textY, color.RGBA{207, 185, 128, 255})
-			drawUITextColored(screen, stock, stockX, textY, col)
-		}
-	}
-	if !fixedBase {
-		ui.rareBookText(screen, uitext.Text("alchemy.choose_base"), a.base)
+	if !a.baseScrolls {
+		ui.drawAlchemyBase(screen, uiBounds(screen), a.base, c, r)
 	}
 	checked := 0
 	for _, cell := range a.cells {
@@ -196,10 +308,10 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 			checked++
 		}
 	}
-	drawUITextColored(screen, profileText(uitext.Text("alchemy.materials", checked), a.toolbar.w-116), a.toolbar.x, a.toolbar.y+6, color.RGBA{209, 186, 131, 255})
+	drawUITextColored(screen, uitext.Text("alchemy.materials", checked), a.toolbar.x, a.toolbar.y+6, color.RGBA{209, 186, 131, 255})
 	for i, label := range [2]string{uitext.Text("alchemy.select_all"), uitext.Text("alchemy.select_none")} {
 		on := i == 0
-		ui.rareBookButton(screen, layoutRect{a.toolbar.right() - 112 + i*58, a.toolbar.y, 54, 22}, label, true, func() {
+		ui.rareBookButton(screen, [2]layoutRect{a.all, a.none}[i], label, true, func() {
 			for gi, group := range r.Ingredients {
 				if len(group.Materials()) > 1 {
 					for key := range group.Materials() {
@@ -235,6 +347,10 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 		}
 	})
 	if dst, clip, ok := uiListClip(screen, a.viewport); ok {
+		if base := a.base; a.baseScrolls {
+			base.y -= offset
+			ui.drawAlchemyBase(dst, clip, base, c, r)
+		}
 		for _, h := range a.headings {
 			y := h.rect.y - offset
 			drawUITextColored(dst, h.label, h.rect.x, y+2, color.RGBA{174, 169, 141, 255})
@@ -256,34 +372,34 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 			}
 			drawFilledRect(dst, cell.rect.x, cell.rect.y, cell.rect.w, cell.rect.h, bg)
 			drawRectBorder(dst, cell.rect.x, cell.rect.y, cell.rect.w, cell.rect.h, 1, border)
-			drawUITextColored(dst, profileText(it.Name, cell.rect.w-26), cell.rect.x+5, cell.rect.y+5, color.RGBA{214, 210, 192, 255})
-			box := layoutRect{cell.rect.right() - 17, cell.rect.y + 4, 12, 12}
+			for i, line := range cell.name {
+				drawUITextColored(dst, line, cell.rect.x+alchemyCellPad, cell.rect.y+5+i*rareBookLineH, color.RGBA{214, 210, 192, 255})
+			}
+			box := layoutRect{cell.rect.right() - alchemyCellPad - alchemyCheckW, cell.rect.y + alchemyCellPad, alchemyCheckW, alchemyCheckW}
 			drawRectBorder(dst, box.x, box.y, box.w, box.h, 1, border)
 			if on {
 				ink := color.RGBA{234, 216, 144, 255}
 				uiStrokeLine(dst, float32(box.x+2), float32(box.y+6), float32(box.x+5), float32(box.y+9), 1.5, ink, true)
 				uiStrokeLine(dst, float32(box.x+5), float32(box.y+9), float32(box.x+10), float32(box.y+3), 1.5, ink, true)
 			}
-			icon := layoutRect{cell.rect.x + 5, cell.rect.y + 20, 30, 30}
-			ui.drawInventoryItemIcon(dst, it, icon.x, icon.y, icon.w, icon.h, 1, true)
+			icon := layoutRect{cell.rect.x + alchemyCellPad, cell.rect.y + 20 + cell.drop, 30, 30}
+			ui.drawInventoryItemIcon(dst, it, icon, true)
 			if have == 0 {
 				drawFilledRect(dst, icon.x, icon.y, icon.w, icon.h, color.RGBA{0, 0, 0, 130})
 			}
-			tx := cell.rect.x + 42
+			tx, ty := cell.rect.x+alchemyCellTextX, cell.rect.y+22+cell.drop
 			bag := uitext.Text("alchemy.bag", have)
 			take := uitext.Text("alchemy.use_unknown")
 			if preview.err == nil {
 				take = uitext.Text("alchemy.use", used[it.Name])
 			}
-			if cell.rect.w >= 166 {
-				drawUITextColored(dst, bag, tx, cell.rect.y+22, color.RGBA{196, 198, 186, 255})
-				drawUITextColored(dst, take, cell.rect.right()-max(38, uiTextWidth(take))-5, cell.rect.y+22, color.RGBA{150, 201, 145, 255})
-				drawUITextColored(dst, uitext.Text("alchemy.per_batch", cell.count), tx, cell.rect.y+38, color.RGBA{156, 159, 145, 255})
-			} else {
-				// The full per-batch cost remains in the material tooltip.
-				drawUITextColored(dst, profileText(bag, cell.rect.w-47), tx, cell.rect.y+22, color.RGBA{196, 198, 186, 255})
-				drawUITextColored(dst, profileText(take, cell.rect.w-47), tx, cell.rect.y+38, color.RGBA{150, 201, 145, 255})
+			drawUITextColored(dst, bag, tx, ty, color.RGBA{196, 198, 186, 255})
+			takeX := cell.rect.right() - alchemyUseW(take) - alchemyCellPad
+			if a.stockStacked {
+				takeX, ty = tx, ty+rareBookLineH
 			}
+			drawUITextColored(dst, take, takeX, ty, color.RGBA{150, 201, 145, 255})
+			drawUITextColored(dst, uitext.Text("alchemy.per_batch", cell.count), tx, ty+rareBookLineH, color.RGBA{156, 159, 145, 255})
 			mx, my := pointerPosition()
 			if image.Pt(mx, my).In(hit) {
 				lines := GetItemTooltipRows(it, c, g.combat, tooltipDetailHeld())
@@ -298,9 +414,12 @@ func (ui *UISystem) drawAlchemyMaterials(screen *ebiten.Image, c *character.MMCh
 		ui.alchemyScroll[r.Key] = v
 		ui.alchemyRevision++
 	})
-	ui.rareBookButton(screen, layoutRect{a.controls.x, a.controls.y, 26, 26}, "-", g.alchemyBatches > 1, func() { g.alchemyBatches-- })
-	ui.rareBookButton(screen, layoutRect{a.controls.x + 30, a.controls.y, 26, 26}, "+", g.alchemyBatches < preview.max, func() { g.alchemyBatches++ })
-	drawCenteredUIText(screen, fittingUIForm(a.controls.w-218, uitext.Text("alchemy.batches", g.alchemyBatches, preview.max), uitext.Text("alchemy.batches_short", g.alchemyBatches, preview.max)), a.controls.x+60, a.controls.y, a.controls.w-218, 26)
+	ui.rareBookButton(screen, a.fewer, "-", g.alchemyBatches > 1, func() { g.alchemyBatches-- })
+	ui.rareBookButton(screen, a.more, "+", g.alchemyBatches < preview.max, func() { g.alchemyBatches++ })
+	batches := uitext.Text("alchemy.batches", g.alchemyBatches, preview.max)
+	count := a.batches
+	count.y += (count.h - rareBookTextH(batches, count.w)) / 2
+	drawCenteredLines(screen, batches, count, color.White)
 	ui.rareBookButton(screen, a.maximum, uitext.Text("ui.quantity_max"), preview.max > 0, func() { g.alchemyBatches = preview.max })
 	reason, safe := g.safeToPrepare(brewActivity())
 	ui.rareBookButton(screen, a.brew, uitext.Text("alchemy.brew", yield*g.alchemyBatches), safe && preview.err == nil, func() { g.brewSelectedRecipe() })

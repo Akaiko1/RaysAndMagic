@@ -8,6 +8,8 @@ package main
 
 var Time float
 
+//include magic_earth.kageinc
+
 func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 	k := int(info.x + .5)
 	uv := magicPoint(dst, src, info.x)
@@ -22,6 +24,9 @@ func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 		rgb:=tint.rgb*(body*(.52+.19*weave)+glow*.49)+milk()*(thread*.83+pulse*glow*.73)
 		return vec4(rgb,sat(body+glow*.63))*g*tint.a
 	}
+ if k == fxGranite || k == fxJade {
+     return earthFacet(uv,tint,info,k == fxJade)
+ }
 	if k == fxIceFace {
 		f := vec3(uv, 1.-uv.x-uv.y)
 		d := f / max(fwidth(f), vec3(.0001))

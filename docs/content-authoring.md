@@ -78,7 +78,16 @@ Use the `spell` style for spells and `trap` for traps. Each entry in
 `[x, y, side]` in source pixels. Give each key its own square containing a
 complete silver upper-left ornament on transparency. The engine reflects
 the ornament into the other corners and uses the spell school or trap
-element for its colour. Other icons use `basic`, `asian`, or `boss` by origin.
+element for its colour. For items, assign `basic`, `asian`, or `boss` by origin.
+In `item_corners.styles`, `region` is the source square and `size` is the
+ornament's side on a 128px tile. Unique rarity automatically selects the
+`unique` ornament and metal colour instead of the origin style. Keep source
+regions at least four times the displayed corner size for enlarged previews.
+An optional `slot_size` on an item style, `spell_corners` or `trap_corners`
+sets the ornament size in compact slots, in pixels at the authored scale.
+When that ornament would touch the artwork, the icon keeps the preview
+ornament. The artwork always fills the same square.
+Use `technique` for techniques and the Monster Lore pages.
 Keep legacy icons with baked-in rims out of the frame catalog.
 Optimize PNG losslessly and verify decoded pixels are unchanged.
 

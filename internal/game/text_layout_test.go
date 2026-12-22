@@ -60,7 +60,7 @@ func TestRuneSafeTextEditingAndTruncation(t *testing.T) {
 	if got := removeLastRune("\u041C\u0438\u044F\u0431\u0438"); got != "\u041C\u0438\u044F\u0431" {
 		t.Fatalf("removeLastRune = %q, want %q", got, "\u041C\u0438\u044F\u0431")
 	}
-	if got := clipUIText("\u0434\u043B\u0438\u043D\u043D\u043E\u0435", 6*uiTextCharWidth); got != "\u0434\u043B\u0438\u043D.." {
-		t.Fatalf("clipUIText = %q, want %q", got, "\u0434\u043B\u0438\u043D..")
+	if want := "\u0434\u043B\u0438\u043D.."; clipUIText("\u0434\u043B\u0438\u043D\u043D\u043E\u0435", uiTextWidth(want)) != want {
+		t.Fatalf("clipUIText = %q, want %q", clipUIText("\u0434\u043B\u0438\u043D\u043D\u043E\u0435", uiTextWidth(want)), want)
 	}
 }

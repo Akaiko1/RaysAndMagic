@@ -130,7 +130,8 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"standee_sheet.kage": {"standeeSheetLayerBase": standeeSheetLayerBase, "standeeSheetLayerStep": standeeSheetLayerStep,
 			"standeeSheetBlendBase": standeeSheetBlendBase, "standeeSheetBlendSpan": standeeSheetBlendSpan},
 		"standee_trilinear.kage": {"standeeStripBlendBase": standeeStripBlendBase, "standeeStripBlendSpan": standeeStripBlendSpan},
-		"world_material.kage":    {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan},
+		"world_material.kage": {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan,
+			"worldWallDepthSlack": worldWallDepthSlack, "fireBoxBase": fireBoxBase, "fireBoxHalf": fireBoxHalf, "fireBoxTop": fireBoxTop},
 	}
 	for name, consts := range floats {
 		for id, want := range consts {

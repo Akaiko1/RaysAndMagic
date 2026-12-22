@@ -2,11 +2,14 @@ package game
 
 import (
 	"fmt"
+	"image"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game/keytracker"
+	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 
@@ -60,6 +63,30 @@ func TestCampHUDLayout(t *testing.T) {
 			}
 		}
 	}
+	// In every font the word AUTO stands whole in its cell, under the badge.
+	g := newDisplayedModalHarness(t, 1280, 720).g
+	g.menuOpen = false
+	g.party.Members[0].FreeStatPoints = 3
+	var size int
+	var art image.Rectangle
+	t.Run("shipped badge", func(t *testing.T) {
+		t.Chdir("../..")
+		sprites := graphics.NewSpriteManager()
+		sprite := sprites.GetSprite(statBadgeStyle.icon)
+		size, art = sprite.Bounds().Dx(), sprites.ImageVisibleBounds(sprite)
+	})
+	forEachUIFont(t, func(t *testing.T) {
+		l, _ := inGameActionBarLayout(g)
+		icon, wordY := autoStatsParts(l.auto, size, art)
+		scale := icon.w / size
+		badge := layoutRect{icon.x + art.Min.X*scale, icon.y + art.Min.Y*scale, art.Dx() * scale, art.Dy() * scale}
+		word := uitext.Text("advanced.auto_label")
+		top, bottom := activeUIFont().inkRows(word)
+		if !l.hasAuto || art.Empty() || badge.y < l.auto.y || badge.bottom() > wordY+top-1 ||
+			wordY+bottom+1 > l.auto.bottom() || uiTextWidth(word)+2 > l.auto.w {
+			t.Fatalf("AUTO rows %d..%d, %d px wide, and badge %+v do not share the cell %+v", wordY+top-1, wordY+bottom+1, uiTextWidth(word)+2, badge, l.auto)
+		}
+	})
 }
 
 func TestCampHUDDisplayedClick(t *testing.T) {

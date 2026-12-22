@@ -199,7 +199,7 @@ among them, are women.
 | Sora, monk | the Eastern Isles, the temple on the Sakura Garden hill | her temple kept the seal on the Samurai Warlord's keep with paper a Tower priest brought |
 | Isolde, battle mage | the Tower guard | stood the inner door the night the Lich King walked out; the guard was cut when the seat fell empty and no guard stands the gate now |
 | Mara, sniper | the survey crews of the jungle road | walked with the surveyors out of Velna's camp and left before their expedition went missing in the Solstice ruins; her rifle needs no powder |
-| Elara, alchemist | a Seabright apothecary | dragon dust crawls back together in her jar; the Brood Mother's gland is a coil of wire |
+| Elara, alchemist | a Seabright apothecary | cliff dragon dust crawls back together in her jar; the Brood Mother's gland is a coil of wire |
 | Kael, wayfarer | the roads, twenty years a Dunehold caravan guide | a hermit taught him the Fold Step and walked into the Pyramid; he warned that the watchman in the sand must never wake |
 
 Only Lysander, Vaelith and Mirelle can become Archmage or Lich: they alone

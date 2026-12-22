@@ -9,17 +9,19 @@ const dragDeadZone = 5
 // dragGesture is the one press -> drag recogniser behind every drag surface.
 type dragGesture struct {
 	armed, active  bool // button held since press / travelled past the dead zone
+	shift          bool // Shift as the press found it
 	startX, startY int  // press point (source hit-test)
 	curX, curY     int  // live cursor (drop target, carried icon)
 }
 
 func (d *dragGesture) press(x, y int) {
-	*d = dragGesture{armed: true, startX: x, startY: y, curX: x, curY: y}
+	*d = dragGesture{armed: true, shift: shiftModifierHeld(), startX: x, startY: y, curX: x, curY: y}
 }
 
-// follow tracks a held press and reports the step it becomes a drag.
+// follow tracks a press while the button is held and on the tick it is let go,
+// so a quick flick is a drag too. It reports the step the press becomes one.
 func (d *dragGesture) follow(x, y int) bool {
-	if !d.armed {
+	if !d.armed || !pointerLeftPressed() && !pointerLeftJustRelease() {
 		return false
 	}
 	d.curX, d.curY = x, y
@@ -50,7 +52,7 @@ func (ui *UISystem) updateMouseState() {
 
 	if leftJustPressed && !suppressLeftClick && !releaseDrivenClicks {
 		x, y := pointerPosition()
-		ui.game.mouseLeftClicks = append(ui.game.mouseLeftClicks, queuedClick{x: x, y: y, at: now})
+		ui.game.mouseLeftClicks = append(ui.game.mouseLeftClicks, queuedClick{x: x, y: y, at: now, shift: shiftModifierHeld()})
 		ui.game.mouseLeftClickX, ui.game.mouseLeftClickY = x, y
 	}
 	if rightJustPressed {

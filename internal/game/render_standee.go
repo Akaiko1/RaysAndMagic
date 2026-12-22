@@ -1657,7 +1657,6 @@ func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab,
 	}
 	packedShells := float32(len(slab.surfaces)-2) + float32(standeeVolumeHalfStride*half) + filterData
 	depthBuffer := r.game.depthBuffer
-	wallTopBuffer := r.game.wallTopBuffer
 	sourceOrigin := stickerMips.levels[0].Bounds().Min
 	// Ignore walls wholly behind both faces, then coalesce affine shader
 	// clipping inputs. Reciprocal depth is affine across the screen, so its
@@ -1673,10 +1672,9 @@ func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab,
 				if float64(float32(d))*minInv > 1.00001 {
 					return
 				}
-				clip.state, clip.inverseDepth = standeeClipWall, 1/d
-				if x < len(wallTopBuffer) {
-					clip.top = min(max(wallTopBuffer[x], 0), float64(screenH))
-				}
+				clip = r.standeeWallClip(x)
+				clip.inverseDepth = 1 / d
+				clip.top = min(max(clip.top, 0), float64(screenH))
 			}
 		}
 		return
@@ -1893,7 +1891,7 @@ func (r *Renderer) appendStandeeStep(verts []ebiten.Vertex, idx []uint32, slab s
 		span(x)
 		start = x + 1
 		poly := clipVertexSlab(cut[:0], corners[:], float32(x), float32(x+1))
-		top := float32(r.game.wallTopBuffer[x])
+		top := float32(r.sceneryWallTop(x))
 		if depth > 0 {
 			atWall := float32(p.horizon + line/depth)
 			if line < 0 {
@@ -1940,7 +1938,6 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	planeX, planeY := basis.planeX, basis.planeY
 
 	depthBuf := r.game.depthBuffer
-	wallTopBuf := r.game.wallTopBuffer
 	occlusion := r.standeeWallOcclusion
 
 	// A thinned slab shows just its near sticker. Otherwise take the
@@ -2211,7 +2208,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 				// visible, so a short wall can't occlude a tall tree's canopy. Clip
 				// the column's bottom to the wall top (1D depth alone would cull the
 				// whole column, hiding everything above the wall too).
-				wt := float32(wallTopBuf[x])
+				wt := float32(r.sceneryWallTop(x))
 				if wt <= top {
 					continue // wall covers this entire slice
 				}

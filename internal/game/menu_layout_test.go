@@ -79,6 +79,7 @@ func TestMenuLayout_NoCollisions(t *testing.T) {
 		staticMenu("tabbed-menu", tabbedMenuLayoutBoxes),
 		staticMenu("inventory", inventoryLayoutBoxes),
 		staticMenu("characters", charactersLayoutBoxes),
+		staticMenu("character-attributes", characterAttributesLayoutBoxes),
 		staticMenu("spell-and-trap-book", bookLayoutBoxes),
 		staticMenu("cards", cardsLayoutBoxes),
 		staticMenu("quests", questsLayoutBoxes),
@@ -193,36 +194,75 @@ func TestUiBox_OverlapContains(t *testing.T) {
 	}
 }
 
-// The spell trader's price line is a full text line under each icon. It shipped
-// folded into a magic "icon + 14" cell and a five-digit price ("22000 g") put
-// its descenders on the frame of the icon in the row below - so the cell model
-// is pinned here, per cell, at the geometry the renderer actually uses.
-func TestSpellTraderPriceLineStaysInItsCell(t *testing.T) {
+// A price is a whole text line under its icon. Folded into "icon + 14" it put
+// the digits on the metal of its own cell and the descenders on the row below,
+// so every priced grid is checked cell by cell at the drawn geometry, against
+// everything that is painted outside a cell: the rail, the corner stars and
+// the hover frame.
+func TestPriceLinesStayInTheirCells(t *testing.T) {
 	const dialogX, dialogY = 100, 50
-	const frameMargin = 3 // widest selection frame drawn around an icon
-
-	if w := uiTextWidth("22000 g"); w > spellTraderPriceBoxW {
-		t.Errorf("widest price is %dpx, box is %dpx", w, spellTraderPriceBoxW)
-	}
-	for slot := 0; slot < spellTraderPerPage; slot++ {
-		x, y, _, _ := spellTraderIconRect(dialogX, dialogY, slot)
-		px, py, pw, ph := spellTraderPriceRect(x, y)
-		if py < y+spellTraderIconSize+frameMargin {
-			t.Errorf("slot %d: price starts at %d, inside the icon frame ending at %d",
-				slot, py, y+spellTraderIconSize+frameMargin)
-		}
-		if below := slot + spellTraderGridCols; below < spellTraderPerPage {
-			_, by, _, _ := spellTraderIconRect(dialogX, dialogY, below)
-			if py+ph > by-frameMargin {
-				t.Errorf("slot %d: price ends at %d, the icon below frames from %d", slot, py+ph, by-frameMargin)
+	_, _, gridTop, pagerY := merchantGridLayout(dialogX, dialogY)
+	trim := iconSlotTrimBounds(layoutRect{0, 0, merchantIconSize, merchantIconSize})
+	for _, grid := range []struct {
+		name              string
+		cols, slots, boxW int
+		pagerY, outside   int
+		cell              func(slot int) (x, y, w, h int)
+	}{
+		{"spell trader", spellTraderGridCols, spellTraderPerPage, spellTraderPriceBoxW, spellTraderPagerY(dialogY), 3,
+			func(slot int) (int, int, int, int) { return spellTraderIconRect(dialogX, dialogY, slot) }},
+		{"merchant", merchantGridCols, merchantPageSize, merchantPriceBoxW, pagerY,
+			trim.bottom() - merchantIconSize + cornerOffset(slotFrame, slotCornerSize(trim)).Y,
+			func(slot int) (int, int, int, int) { return merchantCellRect(dialogX, gridTop, slot) }},
+	} {
+		for slot := range grid.slots {
+			x, y, icon, _ := grid.cell(slot)
+			price := iconPriceRect(x, y, icon, grid.boxW)
+			if price.h < uiTextCharHeight {
+				t.Fatalf("%s: price line is %dpx, a text line is %dpx", grid.name, price.h, uiTextCharHeight)
+			}
+			if frame := y + icon + grid.outside; price.y < frame {
+				t.Errorf("%s slot %d: price starts at %d, inside its frame ending at %d", grid.name, slot, price.y, frame)
+			}
+			limit := grid.pagerY
+			if below := slot + grid.cols; below < grid.slots {
+				_, by, _, _ := grid.cell(below)
+				limit = by - grid.outside
+			}
+			if price.bottom() > limit {
+				t.Errorf("%s slot %d: price ends at %d, the row below starts at %d", grid.name, slot, price.bottom(), limit)
+			}
+			if slot%grid.cols < grid.cols-1 {
+				nx, ny, _, _ := grid.cell(slot + 1)
+				if next := iconPriceRect(nx, ny, icon, grid.boxW); price.right() > next.x {
+					t.Errorf("%s slot %d: price ends at %d, the next price starts at %d", grid.name, slot, price.right(), next.x)
+				}
 			}
 		}
-		if slot%spellTraderGridCols < spellTraderGridCols-1 {
-			nx, ny, _, _ := spellTraderIconRect(dialogX, dialogY, slot+1)
-			npx, _, _, _ := spellTraderPriceRect(nx, ny)
-			if px+pw > npx {
-				t.Errorf("slot %d: price ends at %d, the next price starts at %d", slot, px+pw, npx)
+	}
+	// The shop's shelves stand on the text column, hold every price clear of
+	// their rail, and leave air above the hint.
+	shop := layoutRect{dialogX, dialogY, npcDialogWidth, merchantDialogHeight}
+	texts, shelves := computeMerchantDialogSectionLayout(shop), merchantShelfRects(shop)
+	leftX, rightX, _, _ := merchantGridLayout(dialogX, dialogY)
+	for side, baseX := range []int{leftX, rightX} {
+		shelf := shelves[side]
+		for slot := range merchantPageSize {
+			x, y, icon, _ := merchantCellRect(baseX, gridTop, slot)
+			if price := iconPriceRect(x, y, icon, merchantPriceBoxW); price.x < shelf.x+3 || price.right() > shelf.right()-3 {
+				t.Errorf("shelf %d slot %d: price %+v touches the rail of %+v", side, slot, price, shelf)
 			}
 		}
+		if air := texts.footer[0].y - shelf.bottom(); air < 6 {
+			t.Errorf("shelf %d: the hint stands %d px under it", side, air)
+		}
 	}
+	if column := texts.greeting; shelves[0].x != column.x || shelves[1].right() != column.right() || shelves[0].right() >= shelves[1].x {
+		t.Errorf("shelves %+v leave the text column %+v", shelves, column)
+	}
+	forEachUIFont(t, func(t *testing.T) {
+		if w := uiTextWidth("22000 g"); w > spellTraderPriceBoxW {
+			t.Errorf("widest spell price is %dpx, box is %dpx", w, spellTraderPriceBoxW)
+		}
+	})
 }

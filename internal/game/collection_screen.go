@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"math"
 	"strconv"
-	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -29,17 +28,19 @@ const (
 
 const (
 	collectionSideW   = 300
-	collectionHeaderH = 54
+	collectionHeaderH = 54 // with one line of context
 	collectionBagCell = 56
 	collectionBagGap  = 8
 	collectionBagCols = 4
 
 	showcaseNiche = 92
-	showcaseGap   = 14
-	// The brass plaque under a niche: as wide as the niche, showcasePlaqueGap
-	// below it, showcasePlaqueLines lines of the UI font inside an even
-	// showcasePlaquePad on every side.
-	showcasePlaqueLines = 2
+	showcaseGap   = 14 // between rows
+	// The brass plaque under a niche, showcasePlaqueGap below it: wide enough
+	// for the longest word of a legendary's name, showcasePlaqueLines lines of
+	// the UI font inside an even showcasePlaquePad on every side.
+	showcasePlaqueW     = 122
+	showcasePlaqueAir   = 6 // between the plaques of a row
+	showcasePlaqueLines = 3
 	showcasePlaqueGap   = 4
 	showcasePlaquePad   = 4
 	showcasePlaqueH     = showcasePlaqueLines*uiTextCharHeight + 2*showcasePlaquePad
@@ -67,6 +68,7 @@ type collectionLayout struct {
 	panel, close layoutRect
 	tabs         [2]layoutRect
 	page, side   layoutRect
+	about        []string // the open tab's line of context, wrapped to the page
 	// Showcase: the case under its glass, the grid of wells scrolled inside
 	// it, and its scrollbar.
 	glass, grid, track layoutRect
@@ -92,7 +94,13 @@ func computeCollectionLayout(screenW, viewportBottom, tab int) collectionLayout 
 	content := hub.content
 	L.side = layoutRect{content.right() - collectionSideW, content.y, collectionSideW, content.h}
 	L.page = layoutRect{content.x, content.y, content.w - collectionSideW - 16, content.h}
-	body := layoutRect{L.page.x + 12, L.page.y + collectionHeaderH, L.page.w - 24, L.page.h - collectionHeaderH - 12}
+	about := uitext.Text("collection.about_showcase", stash.ShowcaseCopies)
+	if tab == collectionTabBinder {
+		about = uitext.Text("collection.about_binder", stash.AlbumCopies)
+	}
+	L.about = wrapUIText(about, L.page.w-32)
+	headerH := collectionHeaderH + (len(L.about)-1)*uiTextCharHeight
+	body := layoutRect{L.page.x + 12, L.page.y + headerH, L.page.w - 24, L.page.h - headerH - 12}
 	if tab == collectionTabBinder {
 		// Pockets keep the 63:88 card shape; two pages share a spread when they fit.
 		body.h -= 30
@@ -116,8 +124,8 @@ func computeCollectionLayout(screenW, viewportBottom, tab int) collectionLayout 
 		}
 		L.turner = layoutRect{body.x + (body.w-240)/2, body.y + pageH + 10, 240, 18}
 	} else {
-		L.cols = max(1, (body.w-20+showcaseGap)/(showcaseNiche+showcaseGap))
-		used := L.cols*showcaseNiche + (L.cols-1)*showcaseGap
+		L.cols = max(1, (body.w-20+showcasePlaqueAir)/(showcasePlaqueW+showcasePlaqueAir))
+		used := L.cols*showcasePlaqueW + (L.cols-1)*showcasePlaqueAir
 		L.grid = layoutRect{body.x + (body.w-20-used)/2, body.y, used, body.h}
 		L.track = layoutRect{L.page.right() - 14, body.y, 4, body.h}
 		L.glass = layoutRect{L.page.x + 8, body.y - 6, L.page.w - 30, body.h + 6}
@@ -133,37 +141,21 @@ func computeCollectionLayout(screenW, viewportBottom, tab int) collectionLayout 
 // showcasePitch is one case row: the niche, its plaque and the gap.
 func showcasePitch() int { return showcaseNiche + showcasePlaque + showcaseGap }
 
+// showcasePlaceRects are niche i of the case, scrolled by scroll, and its
+// plaque.
+func (L collectionLayout) showcasePlaceRects(i, scroll int) (niche, plaque layoutRect) {
+	x := L.grid.x + i%L.cols*(showcasePlaqueW+showcasePlaqueAir)
+	y := L.grid.y + i/L.cols*showcasePitch() - scroll
+	niche = layoutRect{x + (showcasePlaqueW-showcaseNiche)/2, y, showcaseNiche, showcaseNiche}
+	return niche, layoutRect{x, niche.bottom() + showcasePlaqueGap, showcasePlaqueW, showcasePlaqueH}
+}
+
 // showcasePiece is the icon's square inside niche r: the velvet reaches
 // showcaseMarginFrac of the icon past it on every side (drawCollectionPlace).
 // It is also the floor of the niche's well, inside its walls.
 func showcasePiece(r layoutRect) layoutRect {
 	inset := int(math.Round(float64(r.w) * showcaseMarginFrac / (1 + 2*showcaseMarginFrac)))
 	return layoutRect{r.x + inset, r.y + inset, r.w - 2*inset, r.h - 2*inset}
-}
-
-// plaqueText is a legendary's name on its plaque, most to least informative:
-// the whole name, else its title before the epithet ("Drakefang" of
-// "Drakefang, the Broodmother's Tooth"), on up to showcasePlaqueLines lines of
-// whole words no wider than w; else the whole name cut with ".." at a word.
-// cut reports that the plaque does not show the whole name.
-func plaqueText(name string, w int) (lines []string, cut bool) {
-	forms := []string{name}
-	if i := strings.Index(name, ", "); i > 0 {
-		forms = append(forms, name[:i])
-	}
-	for _, form := range forms {
-		wrapped := wrapUIText(form, w)
-		if len(wrapped) <= showcasePlaqueLines && strings.Join(wrapped, " ") == strings.Join(strings.Fields(form), " ") {
-			return wrapped, form != name
-		}
-	}
-	words := strings.Fields(name)
-	for len(lines) < showcasePlaqueLines-1 && len(words) > 0 && uiTextWidth(words[0]) <= w {
-		var line string
-		line, words = cutUILine(words, w)
-		lines = append(lines, line)
-	}
-	return append(lines, clipUIText(strings.Join(words, " "), w)), true
 }
 
 // pocketsPerSpread is how many binder pockets one open spread shows.
@@ -244,11 +236,14 @@ func (ui *UISystem) drawCollectionScreen(screen *ebiten.Image) {
 	ui.drawCollectionBag(screen, L, binder, interactive)
 }
 
-// drawCollectionHeader is the page title, its count and one line of context.
-func (ui *UISystem) drawCollectionHeader(screen *ebiten.Image, page layoutRect, title, progress, about string) {
+// drawCollectionHeader is the page title, its count and the context below.
+func (ui *UISystem) drawCollectionHeader(screen *ebiten.Image, L collectionLayout, title, progress string) {
+	page := L.page
 	drawUITextColored(screen, title, page.x+16, page.y+10, gameplayInk.heading)
 	drawUITextColored(screen, progress, page.right()-16-uiTextWidth(progress), page.y+10, gameplayInk.focus)
-	drawUITextColored(screen, clipUIText(about, page.w-32), page.x+16, page.y+28, gameplayInk.muted)
+	for i, line := range L.about {
+		drawUITextColored(screen, line, page.x+16, page.y+28+i*uiTextCharHeight, gameplayInk.muted)
+	}
 }
 
 // drawShowcasePage is the display case: velvet niches under the glass, a brass
@@ -263,8 +258,8 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 	// The cabinet, and the velvet case under its glass with a brass trim.
 	ui.drawCollectionSurface(screen, L.page, collectionSurface{mode: collectionModeCabinet, page: L.page})
 	drawThinRail(screen, L.page, ui.metal)
-	ui.drawCollectionHeader(screen, L.page, uitext.Text("collection.tab_showcase"),
-		uitext.Text("collection.progress_showcase", len(g.stash.Collection), len(keys)), uitext.Text("collection.about_showcase", stash.ShowcaseCopies))
+	ui.drawCollectionHeader(screen, L, uitext.Text("collection.tab_showcase"),
+		uitext.Text("collection.progress_showcase", len(g.stash.Collection), len(keys)))
 
 	glass := L.glass
 	clipRect := image.Rect(glass.x, glass.y, glass.right(), glass.bottom())
@@ -276,7 +271,7 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 	onPage := isMouseHoveringBox(mx, my, clipRect.Min.X, clipRect.Min.Y, clipRect.Max.X, clipRect.Max.Y)
 	accent := rarityRGBA("legendary")
 	for i, key := range keys {
-		r := layoutRect{L.grid.x + i%L.cols*(showcaseNiche+showcaseGap), L.grid.y + i/L.cols*showcasePitch() - g.collectionScroll, showcaseNiche, showcaseNiche}
+		r, plate := L.showcasePlaceRects(i, g.collectionScroll)
 		if r.bottom()+showcasePlaque < L.grid.y || r.y > L.grid.bottom() {
 			continue
 		}
@@ -298,9 +293,8 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 		}
 		// The brass plaque under the well, polished once its piece is on show,
 		// its name engraved in the middle.
-		plate := layoutRect{r.x, r.bottom() + showcasePlaqueGap, r.w, showcasePlaqueH}
 		ui.drawCollectionSurface(clip, plate, collectionSurface{mode: collectionModePlaque, filled: filled, page: plate})
-		lines, cut := plaqueText(art.Name, plate.w-2*showcasePlaquePad)
+		lines := wrapUIText(art.Name, plate.w-2*showcasePlaquePad)
 		ink := gameplayInk.muted
 		if filled {
 			ink = gameplayInk.heading
@@ -308,9 +302,6 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 		ty := plate.y + (plate.h-len(lines)*uiTextCharHeight)/2
 		for j, line := range lines {
 			drawUITextColored(clip, line, plate.x+(plate.w-uiTextWidth(line))/2, ty+j*uiTextCharHeight, ink)
-		}
-		if interactive && onPage {
-			ui.offerClippedTextTooltip([]string{art.Name}, cut, plate.x, plate.y, plate.w, plate.h)
 		}
 		if hover && interactive {
 			ui.queueCollectionTooltip(key, held, filled, mx, my)
@@ -341,8 +332,8 @@ func (ui *UISystem) drawBinderPage(screen *ebiten.Image, L collectionLayout, int
 	}
 	drawFilledRect(screen, L.page.x, L.page.y, L.page.w, L.page.h, color.RGBA{16, 16, 19, 240})
 	drawThinRail(screen, L.page, ui.metal)
-	ui.drawCollectionHeader(screen, L.page, uitext.Text("collection.tab_binder"),
-		uitext.Text("collection.progress_binder", len(g.stash.Album), len(keys), copies), uitext.Text("collection.about_binder", stash.AlbumCopies))
+	ui.drawCollectionHeader(screen, L, uitext.Text("collection.tab_binder"),
+		uitext.Text("collection.progress_binder", len(g.stash.Album), len(keys), copies))
 	// The open binder: its cover, the sleeve pages with their welds and ring
 	// holes, and the rings across the gutter of a spread.
 	left, right := L.pages[0], L.pages[len(L.pages)-1]
@@ -469,8 +460,8 @@ func (ui *UISystem) drawCollectionBag(screen *ebiten.Image, L collectionLayout, 
 		y := L.bagGrid.y + slot/collectionBagCols*(collectionBagCell+collectionBagGap)
 		cell := layoutRect{x, y, collectionBagCell, collectionBagCell}
 		full := g.collectionPlaceFull(key, binder)
-		ui.drawPortraitFrame(screen, x, y, collectionBagCell, collectionBagCell)
-		ui.drawInventoryItemIcon(screen, it, x+2, y+2, collectionBagCell-4, collectionBagCell-4, 0, !full)
+		ui.drawIconSlotTrim(screen, cell.x, cell.y, cell.w, cell.h)
+		ui.drawInventoryItemIcon(screen, it, cell, !full)
 		if isMouseHoveringBox(mx, my, x, y, cell.right(), cell.bottom()) {
 			drawItemSlotHighlight(screen, cell, itemHoverGreen, 2)
 			if interactive {

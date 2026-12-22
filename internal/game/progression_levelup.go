@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -712,6 +713,7 @@ func upgradeMagicMastery(char *character.MMCharacter, school character.MagicScho
 type levelUpChoicePanel struct {
 	panel, emblem, confirm layoutRect
 	options                int
+	rowH                   int
 	multi                  bool
 	footerY                int
 }
@@ -721,26 +723,32 @@ const (
 	levelUpChoiceRule   = 54 // hairline under the header
 	levelUpChoiceTop    = 64 // first option row
 	levelUpChoiceRowH   = 30
-	levelUpChoicePitch  = 34
+	levelUpChoiceRowGap = 4
 	levelUpChoiceFooter = 34
 	levelUpConfirmW     = 140
 )
 
 func makeLevelUpChoicePanel(req *levelUpChoiceRequest, screenW, screenH int) levelUpChoicePanel {
-	p := levelUpChoicePanel{}
+	p := levelUpChoicePanel{rowH: levelUpChoiceRowH}
 	if req != nil {
 		p.options, p.multi = len(req.options), req.isMultiSelect()
+		// A mastery names its ranks under the skill, as at the trainer's.
+		if slices.ContainsFunc(req.options, func(o levelUpChoiceOption) bool { return o.hasMastery }) {
+			p.rowH = skillTrainerRowH
+		}
 	}
-	h := levelUpChoiceTop + p.options*levelUpChoicePitch + levelUpChoiceFooter
+	const confirmH = levelUpChoiceRowH + levelUpChoiceRowGap + 6
+	listH := p.options * (p.rowH + levelUpChoiceRowGap)
+	h := levelUpChoiceTop + listH + levelUpChoiceFooter
 	if p.multi {
-		h += levelUpChoicePitch + 6
+		h += confirmH
 	}
 	p.panel = centeredRect(screenW, screenH, levelUpChoiceW, h)
 	p.emblem = layoutRect{p.panel.x + 16, p.panel.y + 16, 24, 24}
-	y := p.panel.y + levelUpChoiceTop + p.options*levelUpChoicePitch
+	y := p.panel.y + levelUpChoiceTop + listH
 	if p.multi {
 		p.confirm = layoutRect{p.panel.right() - 16 - levelUpConfirmW, y + 2, levelUpConfirmW, levelUpChoiceRowH}
-		y += levelUpChoicePitch + 6
+		y += confirmH
 	}
 	p.footerY = y + (levelUpChoiceFooter-uiTextCharHeight)/2 - 4
 	return p
@@ -751,7 +759,7 @@ func (p levelUpChoicePanel) target(i int) layoutRect {
 	if p.multi && i == p.options {
 		return p.confirm
 	}
-	return layoutRect{p.panel.x + 16, p.panel.y + levelUpChoiceTop + i*levelUpChoicePitch, p.panel.w - 32, levelUpChoiceRowH}
+	return layoutRect{p.panel.x + 16, p.panel.y + levelUpChoiceTop + i*(p.rowH+levelUpChoiceRowGap), p.panel.w - 32, p.rowH}
 }
 
 // targetAt is the row or button under (x, y), -1 for none.

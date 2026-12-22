@@ -356,6 +356,22 @@ func (g *MMGame) updatePartyCreatePointer() {
 	lay := partyCreateLayout(pc, g.config.GetScreenWidth(), g.config.GetScreenHeight())
 	mouseX, mouseY := pointerPosition()
 
+	// A press is pending: promote to a drag once the cursor moves past the
+	// threshold; a release before then was just a click (already selected).
+	if pc.pending != nil {
+		if pc.press.follow(mouseX, mouseY) {
+			pc.drag = pc.pending
+			pc.dragFromSlot = pc.pendingSlot
+			pc.dragFromPool = pc.pendingPool
+			pc.clearPending()
+		} else {
+			if !pointerLeftPressed() {
+				pc.clearPending()
+			}
+			return
+		}
+	}
+
 	// Resolve an in-progress drag on release.
 	if pc.drag != nil {
 		if pointerLeftJustRelease() {
@@ -368,22 +384,6 @@ func (g *MMGame) updatePartyCreatePointer() {
 			}
 			pc.applyDrop(dropSlot)
 			pc.clearDrag()
-		}
-		return
-	}
-
-	// A press is pending: promote to a drag once the cursor moves past the
-	// threshold; a release before then was just a click (already selected).
-	if pc.pending != nil {
-		if !pointerLeftPressed() {
-			pc.clearPending()
-			return
-		}
-		if pc.press.follow(mouseX, mouseY) {
-			pc.drag = pc.pending
-			pc.dragFromSlot = pc.pendingSlot
-			pc.dragFromPool = pc.pendingPool
-			pc.clearPending()
 		}
 		return
 	}
@@ -700,17 +700,18 @@ func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, pane
 				lead = prefix
 			}
 			drawn := lead
-			for n, i := range group {
+			for n, piece := range group {
 				if n > 0 {
 					drawn += ", "
 				}
+				token := tokens[piece.token]
 				x := tx + uiTextWidth(drawn)
-				drawn += texts[i]
+				drawn += piece.text
 				visible := ty >= textTop && ty+uiTextCharHeight <= contentBottom
-				if hoverable && visible && tokens[i].tooltip != nil &&
-					isMouseHoveringBox(mouseX, mouseY, x, ty, x+uiTextWidth(texts[i]), ty+16) &&
-					ui.dwelled(tokens[i].key) {
-					tokens[i].tooltip(mouseX+16, mouseY+8)
+				if hoverable && visible && token.tooltip != nil &&
+					isMouseHoveringBox(mouseX, mouseY, x, ty, x+uiTextWidth(piece.text), ty+16) &&
+					ui.dwelled(token.key) {
+					token.tooltip(mouseX+16, mouseY+8)
 				}
 			}
 			line(drawn, col)
@@ -828,26 +829,31 @@ type heroDetailToken struct {
 	tooltip func(x, y int)
 }
 
-// packTokens packs comma-joined tokens into lines that fit maxPx, returning
-// each line's token indices.
-func packTokens(tokens []string, maxPx int) [][]int {
-	var lines [][]int
-	var cur []int
+// tokenPiece is the part of a token one line draws; a token wider than the
+// line spans several.
+type tokenPiece struct {
+	token int
+	text  string
+}
+
+// packTokens packs comma-joined tokens into lines that fit maxPx.
+func packTokens(tokens []string, maxPx int) [][]tokenPiece {
+	var lines [][]tokenPiece
 	curText := ""
 	for i, t := range tokens {
-		cand := t
-		if curText != "" {
-			cand = curText + ", " + t
+		pieces := []string{t}
+		if uiTextWidth(t) > maxPx {
+			pieces = wrapUIText(t, maxPx)
 		}
-		if uiTextWidth(cand) > maxPx && curText != "" {
-			lines = append(lines, cur)
-			cur, curText = []int{i}, t
-		} else {
-			cur, curText = append(cur, i), cand
+		for n, text := range pieces {
+			piece := tokenPiece{i, text}
+			if joined := curText + ", " + text; n == 0 && curText != "" && uiTextWidth(joined) <= maxPx {
+				lines[len(lines)-1] = append(lines[len(lines)-1], piece)
+				curText = joined
+			} else {
+				lines, curText = append(lines, []tokenPiece{piece}), text
+			}
 		}
-	}
-	if len(cur) > 0 {
-		lines = append(lines, cur)
 	}
 	return lines
 }

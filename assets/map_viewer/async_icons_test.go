@@ -23,7 +23,7 @@ func TestEditorArtUsesSharedAsyncCache(t *testing.T) {
 				case "tile":
 					return v.tileSpriteThumbnail("forest_oak")
 				case "card":
-					return v.iconForCard(&contentCard{kind: cardWeapon, icon: "forest_oak"})
+					return v.iconForCard(&contentCard{kind: cardWeapon, icon: "forest_oak"}).Art
 				default:
 					return v.charPortrait("absent_test_portrait", "forest_oak")
 				}

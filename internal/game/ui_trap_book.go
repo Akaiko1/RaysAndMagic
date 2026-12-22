@@ -61,7 +61,7 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 		}, func() { equipTrap(currentChar, key) })
 		ui.quickTrapCardDragSource(key, cardX, cardY, bl.cardW, bl.cardH)
 		hovered := mouseX >= cardX && mouseX < cardX+bl.cardW && mouseY >= cardY && mouseY < cardY+bl.cardH
-		ui.drawTrapCard(screen, cardX, cardY, bl.cardW, bl.iconSize, key, def, currentChar, i == ui.game.selectedTrap, hovered)
+		ui.drawTrapCard(screen, bl, cardX, cardY, key, def, currentChar, i == ui.game.selectedTrap, hovered)
 
 		if hovered {
 			tooltip = trapTooltipRows(key, def, currentChar, ui.game.combat)
@@ -82,17 +82,17 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 
 // drawTrapCard renders one trap entry: icon, name, SP/level row. The browse
 // selection and quick-slot marker use the same icon treatment as spells.
-func (ui *UISystem) drawTrapCard(screen *ebiten.Image, x, y, w, iconSize int, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected, hovered bool) {
+func (ui *UISystem) drawTrapCard(screen *ebiten.Image, bl bookLayout, x, y int, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected, hovered bool) {
 	cost := char.MeditatedSPCost(def.SPCost)
 	armed, equipped := equippedTrapKey(char)
-	ui.drawBookIcon(screen, def.Icon, def.Name, x, y, w, iconSize, color.RGBA{}, bookIconState{
+	ui.drawBookIcon(screen, def.Icon, def.Name, x, y, bl.cardW, bl.iconSize, color.RGBA{}, bookIconState{
 		selected: selected, hovered: hovered, tint: SchoolColor(def.Element),
 		equipped: equipped && armed == key, locked: char.Level < def.Level,
 		affordable: char.SpellPoints >= cost,
 	})
-	nameY := y + iconSize + 8
-	drawCenteredUIText(screen, def.Name, x+4, nameY, w-8, uiTextCharHeight)
-	drawCenteredUIText(screen, uitext.Text("trap.book_cost_level", cost, def.Level), x+4, nameY+uiTextCharHeight+2, w-8, uiTextCharHeight)
+	name, stats := bl.cardText(x, y, def.Name)
+	drawCenteredLines(screen, def.Name, name, color.White)
+	drawCenteredUIText(screen, uitext.Text("trap.book_cost_level", cost, def.Level), stats.x, stats.y, stats.w, stats.h)
 }
 
 // trapTooltipRows renders the unified template card for a trap (the same

@@ -300,9 +300,32 @@ const (
 	buildsLabelW       = 96 // stat names before the growth bars
 	buildsGearCell     = 40
 	buildsGearPitch    = 46
-	buildsLadderRowH   = 18
+	buildsLadderRowH   = uiTextCharHeight
 	buildsHeaderToList = 22
+	buildsOrderY       = 18 // the stat order under the build's name
+	buildsOrderLines   = 4
+	buildsLevelsY      = buildsOrderY + buildsOrderLines*uiTextCharHeight + 6
 )
+
+// buildsLadderRow is the y of a line of the growth table whose heading is at
+// levelsY: the stats first, then HP and SP a little apart.
+func buildsLadderRow(levelsY, line int) int {
+	y := levelsY + 20 + line*buildsLadderRowH
+	if line >= len(stats.Names) {
+		y += 4
+	}
+	return y
+}
+
+// buildsGearY is the y of the "built for" heading under the growth table.
+func buildsGearY(levelsY int) int {
+	return buildsLadderRow(levelsY, len(stats.Names)+2) + 8
+}
+
+// buildsGearRect is one icon of the gear a build is made for.
+func buildsGearRect(x, levelsY, i int) layoutRect {
+	return layoutRect{x + i*buildsGearPitch, buildsGearY(levelsY) + 18, buildsGearCell, buildsGearCell}
+}
 
 // The growth bars share one hue per role, in three steps for the three
 // preview levels: the primary in gold, the secondary in bronze, the rest slate.
@@ -349,17 +372,9 @@ func autoBuildTag(a config.AutoStatsConfig) string {
 }
 
 // autoBuildLabel is the "Build: <name>" line the hero screens show for the
-// build AUTO follows, at most maxW wide at scale: the name alone when the
-// line does not fit, nil when neither does. Hovering it shows
-// autoBuildTooltipRows.
-func autoBuildLabel(b config.AutoBuild, maxW, scale int) []coloredTextSegment {
-	label := []coloredTextSegment{{uitext.Text("build.label") + " ", gameplayInk.muted}, {b.Name, gameplayInk.text}}
-	for ; len(label) > 0; label = label[1:] {
-		if coloredTextWidth(label)*scale <= maxW {
-			return label
-		}
-	}
-	return nil
+// build AUTO follows. Hovering it shows autoBuildTooltipRows.
+func autoBuildLabel(b config.AutoBuild) []coloredTextSegment {
+	return []coloredTextSegment{{uitext.Text("build.label") + " ", gameplayInk.muted}, {b.Name, gameplayInk.text}}
 }
 
 // autoBuildTooltipRows names a build and its primary and secondary stats.
@@ -631,9 +646,9 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 	if picked == 0 {
 		drawUITextColored(screen, uitext.Text("ui.class_default_note"), x+uiTextWidth(p.build.Name)+8, y, gameplayInk.muted)
 	}
-	ui.drawWrappedTextWithOverflow(screen, autoBuildOrder(p.build.AutoStatsConfig), layoutRect{x, y + 18, w, 32}, 2, 16)
+	ui.drawWrappedTextWithOverflow(screen, autoBuildOrder(p.build.AutoStatsConfig), layoutRect{x, y + buildsOrderY, w, buildsOrderLines * uiTextCharHeight}, buildsOrderLines, uiTextCharHeight)
 
-	hy := y + 56
+	hy := y + buildsLevelsY
 	cols := [len(autoBuildPreviewLevels)]int{x + w - 64, x + w - 32, x + w}
 	for k, level := range autoBuildPreviewLevels {
 		drawRightUIText(screen, uitext.Text("ui.level_short", level), cols[k], hy, gameplayInk.muted)
@@ -648,7 +663,7 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 		ui.queueTooltip([]string{uitext.Text("ui.build_preview_tip"), uitext.Text("ui.build_preview_tip_spent")}, mx+12, my+8)
 	}
 	for i, name := range stats.Names {
-		ry := hy + 20 + i*buildsLadderRowH
+		ry := buildsLadderRow(hy, i)
 		tones, ink := buildsBarTones.other, gameplayInk.muted
 		switch name {
 		case p.build.Primary:
@@ -668,25 +683,23 @@ func (ui *UISystem) drawBuildDetail(screen *ebiten.Image, x, y, w int, previews 
 		}
 		drawBuildGrowth(screen, barX, ry+4, barW, values, tones, ghost)
 	}
-	vy := hy + 24 + len(stats.Names)*buildsLadderRowH
 	for j, row := range []struct {
 		label  string
 		values [len(autoBuildPreviewLevels)]int
 	}{{uitext.Text("ui.hp"), p.hp}, {uitext.Text("ui.sp"), p.sp}} {
-		ry := vy + j*buildsLadderRowH
+		ry := buildsLadderRow(hy, len(stats.Names)+j)
 		drawUITextColored(screen, row.label, x, ry, gameplayInk.muted)
 		for k := range autoBuildPreviewLevels {
 			drawRightUIText(screen, fmt.Sprint(row.values[k]), cols[k], ry, gameplayInk.text)
 		}
 	}
-	gy := vy + 2*buildsLadderRowH + 8
-	drawUITextColored(screen, uitext.Text("ui.built_for"), x, gy, gameplayInk.heading)
+	drawUITextColored(screen, uitext.Text("ui.built_for"), x, buildsGearY(hy), gameplayInk.heading)
 	for k, it := range p.gear {
-		cx, cy := x+k*buildsGearPitch, gy+18
-		drawFilledRect(screen, cx, cy, buildsGearCell, buildsGearCell, color.RGBA{24, 27, 30, 255})
-		ui.drawSlotTrim(screen, layoutRect{cx, cy, buildsGearCell, buildsGearCell})
-		ui.drawInventoryItemIcon(screen, it, cx+2, cy+2, buildsGearCell-4, buildsGearCell-4, 1, true)
-		if owns && isMouseHoveringBox(mx, my, cx, cy, cx+buildsGearCell, cy+buildsGearCell) {
+		cell := buildsGearRect(x, hy, k)
+		drawFilledRect(screen, cell.x, cell.y, cell.w, cell.h, color.RGBA{24, 27, 30, 255})
+		ui.drawIconSlotTrim(screen, cell.x, cell.y, cell.w, cell.h)
+		ui.drawInventoryItemIcon(screen, it, cell, true)
+		if owns && isMouseHoveringBox(mx, my, cell.x, cell.y, cell.right(), cell.bottom()) {
 			ui.queueItemTooltip(GetItemTooltipRows(it, nil, g.combat, tooltipDetailHeld()), it, nil, mx+16, my+8)
 		}
 	}

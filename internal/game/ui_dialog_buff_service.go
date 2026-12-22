@@ -107,7 +107,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 	}
 
 	greeting := ui.game.npcShopHeaderLine(npc, "")
-	ui.drawWrappedTextWithOverflow(screen, greeting, layout.greeting, 2, dialogueLineHeight)
+	ui.drawDialogGreeting(screen, greeting, layout.greeting)
 	drawUIText(screen, clipUIText(uitext.Text("dialog.party_gold", ui.game.party.Gold), layout.balance.w),
 		layout.balance.x, layout.balance.y)
 

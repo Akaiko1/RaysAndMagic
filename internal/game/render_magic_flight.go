@@ -123,14 +123,7 @@ func (r *Renderer) drawMagicBody(dst *ebiten.Image, shot MagicProjectile, kind i
 			b.line(fxThread, px, py, tx, ty, .071*size, 0xffcb62, fxFade(f), f, float64(i))
 		}
 	case spellRock, spellStoneBud:
-		b.quad(fxClast, x, y, rad, rad, clock*3, 0xc7854a, 1, u, 5, .23)
-		if kind == spellStoneBud {
-			b.disk(fxPrism, x, y, rad*.54, 0x67ffc3, 1, u, 7)
-		}
-		for i := 0.; i < 7; i++ {
-			a := i*2.4 - clock*5
-			b.disk(fxClast, x+rad*.8*math.Cos(a), y+rad*.46*math.Sin(a), rad*.21, 0xd7924b, 1, u, 3+i)
-		}
+		b.earthFlight(&body, kind, c, clock)
 	case spellIce:
 		b.icicle(&body, flow, gain)
 	case spellSwarm:

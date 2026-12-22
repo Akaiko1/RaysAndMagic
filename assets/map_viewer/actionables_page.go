@@ -86,7 +86,6 @@ type actionRow struct {
 	y, h        int
 	kind        actionRowKind
 	label, text string
-	note        string // the card's short name, beside a status name
 }
 
 // actionableRows lays the status list out for a text width, once per width.
@@ -112,11 +111,7 @@ func actionableRows(width int) ([]actionRow, int) {
 			if (s.Party != "") != group.party || (s.Monsters != "") != group.monster {
 				continue
 			}
-			name := actionRow{kind: actionName, h: actionablesNameH, text: s.Name}
-			if s.Short != "" && s.Short != s.Name {
-				name.note = "card: " + s.Short
-			}
-			add(name)
+			add(actionRow{kind: actionName, h: actionablesNameH, text: s.Name})
 			for _, side := range []struct{ label, text string }{
 				{"PARTY", s.PartyText()}, {"MONSTERS", s.MonsterText()}, {"RULE", s.RuleText()},
 			} {
@@ -244,9 +239,6 @@ func (v *viewer) drawActionableStatuses(screen *ebiten.Image, g actionablesGeome
 		case actionName:
 			drawFilledRect(clip, view.x, y+row.h-3, view.w-12, 1, overlayBorder)
 			game.DrawShadedText(clip, row.text, view.x, y+5, overlayAccent)
-			if row.note != "" {
-				game.DrawShadedText(clip, row.note, view.x+game.ShadedTextWidth(row.text)+16, y+5, overlayMuted)
-			}
 		case actionLine:
 			game.DrawShadedText(clip, row.label, view.x, y+1, actionSideColor(row.label))
 			game.DrawShadedText(clip, row.text, view.x+actionablesLabelW, y+1, overlayText)

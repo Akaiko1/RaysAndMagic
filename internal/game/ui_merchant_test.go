@@ -79,8 +79,8 @@ func TestMerchantCellRectLayout(t *testing.T) {
 // sell index would silently trade the wrong object.
 func TestMerchantCategoriesTradeDisplayedItem(t *testing.T) {
 	for _, buy := range []bool{false, true} {
-		for _, drag := range []bool{false, true} {
-			t.Run(fmt.Sprintf("buy=%v/drag=%v", buy, drag), func(t *testing.T) {
+		for _, gesture := range []string{"double", "drag", "shift"} {
+			t.Run(fmt.Sprintf("buy=%v/%s", buy, gesture), func(t *testing.T) {
 				h := newDisplayedModalHarness(t, 1024, 768)
 				g, ui := h.g, h.ui
 				g.dialogActive = true
@@ -107,7 +107,27 @@ func TestMerchantCategoriesTradeDisplayedItem(t *testing.T) {
 					!buy && (g.merchantSellCategory != category || g.merchantBuyCategory != 0) {
 					t.Fatal("category click did not filter only its own counter")
 				}
-				if drag {
+				switch gesture {
+				case "shift":
+					fp := installFakePointer(t)
+					fp.shift = true
+					fp.moveTo(source+5, top+5)
+					fp.press()
+					h.pointerStep()
+					if g.party.Gold != 1000 {
+						t.Fatal("merchant traded on press, before drag arbitration")
+					}
+					fp.shift = false
+					fp.release()
+					h.pointerStep()
+					fp.idle()
+					if buy {
+						if g.party.Gold != 1000 || stock.Quantity != 4 {
+							t.Fatal("Shift+click bought from the shelf")
+						}
+						return
+					}
+				case "drag":
 					fp := installFakePointer(t)
 					fp.moveTo(source+5, top+5)
 					fp.press()
@@ -122,7 +142,7 @@ func TestMerchantCategoriesTradeDisplayedItem(t *testing.T) {
 					}
 					confirm := stackSplitPickerLayout(stackSplitPickerRect(1024, 768)).take
 					h.clicks(false, confirm.Min.X+5, confirm.Min.Y+5, 1)
-				} else {
+				case "double":
 					h.clicks(false, source+5, top+5, 2)
 				}
 				wantGold, wantCount := 1030, 0
@@ -134,6 +154,66 @@ func TestMerchantCategoriesTradeDisplayedItem(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestMerchantShiftSaleGesture(t *testing.T) {
+	for _, action := range []string{"sell", "second page", "drag", "flick", "worthless", "closed", "late shift"} {
+		t.Run(action, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			g := h.g
+			g.dialogActive = true
+			g.dialogNPC.MerchantStock = []*character.MerchantStockItem{potionStock(10, 5)}
+			if action == "closed" {
+				g.dialogNPC.SellAvailable = false
+			}
+			if action == "worthless" {
+				delete(g.party.Inventory[0].Attributes, "value")
+			}
+			if action == "second page" {
+				for range merchantPageSize {
+					g.party.Inventory = append(g.party.Inventory, items.CreateWeaponFromYAML("iron_sword"))
+				}
+				g.party.Inventory[0], g.party.Inventory[merchantPageSize] = g.party.Inventory[merchantPageSize], g.party.Inventory[0]
+				g.merchantSellPage = 1
+			}
+			dlg := npcDialogLayout(g)
+			left, right, top, _ := merchantGridLayout(dlg.x, dlg.y)
+			fp := installFakePointer(t)
+			fp.moveTo(right+5, top+5)
+			fp.shift = action != "late shift"
+			fp.press()
+			h.pointerStep()
+			dragged := action == "drag" || action == "flick"
+			if dragged {
+				fp.moveTo(left+5, top+5)
+			}
+			if action == "drag" {
+				fp.hold()
+				h.pointerStep()
+			}
+			// The press decides: Shift may go up before the button does.
+			fp.shift = action != "sell" && action != "flick"
+			fp.release()
+			h.pointerStep()
+			fp.shift = false
+			fp.idle()
+			wantCount, wantGold := 5, 0
+			if action == "sell" || action == "second page" {
+				wantCount, wantGold = 4, 10
+				// A new ordinary click must not pair with the shortcut.
+				fp.press()
+				h.pointerStep()
+				fp.release()
+				h.pointerStep()
+			}
+			if p := h.ui.stackSplitPicker; p.open != dragged || p.open && (p.quantity != 1 || p.source != stackSplitPickerMerchantSell) {
+				t.Fatalf("unexpected picker: %+v", p)
+			}
+			if got := g.party.CountItemsByName("Health Potion"); got != wantCount || g.party.Gold != wantGold {
+				t.Fatalf("bag=%d gold=%d; want %d and %d", got, g.party.Gold, wantCount, wantGold)
+			}
+		})
 	}
 }
 

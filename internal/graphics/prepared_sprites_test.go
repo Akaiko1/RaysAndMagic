@@ -52,7 +52,7 @@ func TestPreparedSpritesServeIndependentCopies(t *testing.T) {
 		sm := NewSpriteManager()
 		sm.spritePaths = map[string]string{"panel": path, "hud_icon_item_x": path}
 		sm.spriteDirType = map[string]string{"panel": "interface", "hud_icon_item_x": "interface"}
-		sm.iconFrames = map[string]iconFrameEntry{"icon_item_x": {}}
+		sm.setIconFrames(map[string]iconFrameEntry{"icon_item_x": {}})
 		sm.SetColorKey(true, int(key.R), int(key.G), int(key.B), 8, false)
 		return sm
 	}

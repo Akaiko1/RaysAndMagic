@@ -2,7 +2,6 @@ package game
 
 import (
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -58,9 +57,6 @@ func loadTestConfig(t testing.TB) *config.Config {
 
 	cfg := testConfigCatalog(t, testRepoPath("config.yaml"))
 	config.GlobalConfig = cfg
-	if key := os.Getenv("RAM_TEST_UI_FONT"); key != "" {
-		cfg.Display.DefaultFont = key // games built from this config keep the suite's font
-	}
 	config.GlobalSpells = testSpellCatalog(t, testRepoPath("assets/spells.yaml"))
 	if _, err := config.LoadWeaponConfig("../../assets/weapons.yaml"); err != nil {
 		t.Fatalf("load weapons: %v", err)

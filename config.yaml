@@ -16,18 +16,22 @@ display:
   window_title: "Rays and Magic"
   resizable: true
   fullscreen: true
-  # Settings > Display presets. The interface lays out at the window's
-  # logical size divided by scale and is drawn at the screen's native
-  # resolution, so text and panels grow together and every layout stays
-  # intact. The UI minimum size caps the effect on small windows. Keys are
-  # saved; keep them stable.
+  # Settings > Display presets, smallest first. Each preset above the first
+  # takes the screen's next whole-pixel scale, which keeps text sharp; where
+  # none fits (1920x1080), the window's logical size is divided by scale. The
+  # interface is drawn at the screen's native resolution, so text and panels
+  # grow together. The UI minimum size caps the effect on small windows. Keys
+  # are saved; keep them stable.
   interface_sizes:
     - {key: normal, label: "Normal", scale: 1.0}
     - {key: large, label: "Large", scale: 1.25}
     - {key: largest, label: "Largest", scale: 1.5}
-  default_interface_size: normal
+  # What a player without a saved choice gets. A screen that does not offer
+  # the preset shows the next smaller one it does.
+  default_interface_size: large
   # Settings > Display fonts. A file is a pixel font drawn at its design size
-  # (size_px, whole pixels only); no file is the built-in classic face.
+  # (size_px, whole pixels only); no file is the built-in classic face. Golem
+  # and Old Chantry are built from glyph grids by tools/pixelfont/build.py.
   # Keys are saved; keep them stable.
   fonts:
     - {key: classic, label: "Classic"}
@@ -35,7 +39,9 @@ display:
     - {key: alagard, label: "Alagard", file: assets/fonts/alagard/Alagard.ttf, size_px: 16}
     - {key: fine_fantasy, label: "Fine Fantasy", file: assets/fonts/tinyrpg/TinyRPG-FineFantasyStrategies.ttf, size_px: 12}
     - {key: brilliant, label: "Brilliant Strength", file: assets/fonts/tinyrpg/TinyRPG-BrilliantStrength.ttf, size_px: 14}
-  default_font: classic
+    - {key: golem, label: "Golem", file: assets/fonts/golem/Golem.ttf, size_px: 16}
+    - {key: old_chantry, label: "Old Chantry", file: assets/fonts/old_chantry/OldChantry.ttf, size_px: 16}
+  default_font: golem
   # Keep Metal presentation paced. An unsynced loop can count Draw calls while
   # skipping displayed frames under GPU load (especially long tree corridors).
   disable_vsync_on_mac: false

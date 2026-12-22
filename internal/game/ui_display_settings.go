@@ -144,18 +144,12 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 	box := displaySelectionRect(px, py, panelW, contentInset, displayRowSize)
 
 	sizes := g.config.Display.InterfaceSizes
-	active := g.interfaceSizeKey()
-	activeIndex := 0
-	for i, size := range sizes {
-		if size.Key == active {
-			activeIndex = i
-		}
-	}
+	active := g.interfaceSizeIndex()
 	// Growing squares echo the Sound tab's volume bars.
 	for i := range sizes {
 		side := 6 + i*4
 		ink := color.RGBA{65, 61, 50, 255}
-		if i <= activeIndex {
+		if i <= active {
 			ink = color.RGBA{209, 174, 93, 255}
 		}
 		drawFilledRect(screen, box.x1+12+i*11, box.y1+46-side, side-2, side, ink)
@@ -163,9 +157,8 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 	displaySettingsRowText(px, py, panelW, contentInset, displayRowSize).draw(screen)
 	for i, size := range sizes {
 		b := displaySizeButtonRect(px, py, panelW, i, len(sizes))
-		chosen := size.Key == active
-		ui.drawSettingsChoice(screen, size.Label, b, chosen)
-		if !g.interfaceSizeOffered(i) && !chosen {
+		ui.drawSettingsChoice(screen, size.Label, b, i == active)
+		if !g.interfaceSizeOffered(i) {
 			// Nothing larger fits this screen: dim the button and ignore it.
 			drawFilledRect(screen, b.x, b.y, b.w, b.h, color.RGBA{12, 13, 15, 170})
 			continue

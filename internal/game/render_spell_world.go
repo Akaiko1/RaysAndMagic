@@ -285,18 +285,21 @@ func (r *Renderer) collectSolarFlares() {
 				continue
 			}
 			heat := mathutil.SmoothStep(local/.06) * (1 - mathutil.SmoothStep((local-.5)/.5))
-			b.fireScale = v.scale
-			b.fireBase = -.17 * v.scale
-			b.fireSeed = auraHash(int(v.originX), int(v.originY), i, 31)
-			pose := propPose{model: model, scale: v.scale, progress: 1 - heat}
-			pose.eachFlameFace(func(f worldModelTriangle) {
-				// The campfire starts above its logs; the impact starts on the floor.
-				for j := range f.points {
-					f.points[j].z += b.fireBase
-				}
-				f.center.z += b.fireBase
-				b.projectTriangle(&f)
-			})
+			b.projectFire(model, 0, v.scale, heat, auraHash(int(v.originX), int(v.originY), i, 31))
 		}
 	}
+}
+
+// The campfire volume starts above its logs. Move its actual foot to the
+// spell's floor or the trap vent, keeping the shader's eye in that frame.
+func (b *worldModelBuilder) projectFire(model *propModel, foot, scale, heat, seed float64) {
+	b.fireScale, b.fireBase, b.fireSeed = scale, foot-fireBoxBase*scale, seed
+	pose := propPose{model: model, scale: scale, progress: 1 - heat}
+	pose.eachFlameFace(func(f worldModelTriangle) {
+		for j := range f.points {
+			f.points[j].z += b.fireBase
+		}
+		f.center.z += b.fireBase
+		b.projectTriangle(&f)
+	})
 }

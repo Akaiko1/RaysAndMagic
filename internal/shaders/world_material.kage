@@ -16,7 +16,7 @@ const (
 	worldSand = 4
 	worldGlow = 5
 	worldEmber = 6
-	worldPlume = 7
+	worldSparks = 7
 	worldWood = 8
 	worldStone = 9
 	worldFlame = 10
@@ -44,9 +44,30 @@ const (
  worldDrift = 32
  worldRootShade = 33
  worldLavaSpike = 34
+ worldForged = 35
+ worldHoned = 36
+ worldDial = 37
+ worldCore = 38
+ worldShadow = 39
+ worldStream = 40
 
 	fireNoisePeriod = 8
 )
+
+// The camp flame's box, as render_prop_models.go builds it.
+const fireBoxBase = 0.17
+const fireBoxHalf = 0.33
+const fireBoxTop = 1.0
+
+// The flame's edge moves by two noises, coarse tongues and fine licks, each by
+// half its weight either way, and its density starts this far outside it.
+const flameTongues = 0.22
+const flameLicks = 0.055
+const flameFringe = 0.015
+
+// How far behind the wall's drawn face a fragment still shows, in world units,
+// as render_world_mesh.go has it.
+const worldWallDepthSlack = 0.07
 
 var Time float
 var Viewport vec3
@@ -80,24 +101,28 @@ func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, s
     for i:=0; i<32; i++ {
         t := (float(i)+.5)*.03125
         p := entry+ray*t
-        if abs(p.x)>.331 || abs(p.y)>.331 || p.z<.17 || p.z>1.0 { break }
+        if max(abs(p.x),abs(p.y))>fireBoxHalf+.001 || p.z<fireBoxBase || p.z>fireBoxTop { break }
         sampleDepth := depth + t*scale*CameraForward.z*dot(ray.xy,CameraForward.xy)
-        if screenY>=wallTop && sampleDepth>wallDepth+.07 { break }
-        h := (p.z-.17)/.83
+        if screenY>=wallTop && sampleDepth>wallDepth+worldWallDepthSlack { break }
+        h := (p.z-fireBoxBase)/(fireBoxTop-fireBoxBase)
         // Upward advection drives both the broad curl and smaller licking edges.
         flow := vec3(p.xy*7.0,h*2.6-clock*1.7)
         curl := campNoise(flow*.62+vec3(0,0,clock*.24))-.5
         bent := p.xy + vec2(curl,sin(h*5.0-clock*2.1)*.28)*h*.22
-        n := campNoise(vec3(bent*13.0,h*4.2-clock*2.8))
-        detail := campNoise(vec3(bent*26.0+9.0,h*8.0-clock*4.3))
-        turbulence := (n-.5)*.22+(detail-.5)*.055
         // A broad hot root splits into narrow, curling tongues as it rises.
         radius := length(bent)
         profile := .245*(1.0-h)*(1.0-h*.22)*sqrt(heat)
         teardrop := (.105+.125*smoothstep(0.0,.24,h))*pow(max(1.0-h,0.0),1.25)*sqrt(heat)
         profile = mix(profile,teardrop,torch)
-        field := profile-radius + turbulence*(.35+h*1.3)
-        density := smoothstep(-.015,.060,field)*(1.0-smoothstep(.83,1.0,h))*heat
+        // Where even the noises still unread leave the sample outside, they
+        // are not read.
+        gain := .35+h*1.3
+        if profile-radius+.5*(flameTongues+flameLicks)*gain < -flameFringe { continue }
+        n := (campNoise(vec3(bent*13.0,h*4.2-clock*2.8))-.5)*flameTongues
+        if profile-radius+(n+.5*flameLicks)*gain < -flameFringe { continue }
+        detail := (campNoise(vec3(bent*26.0+9.0,h*8.0-clock*4.3))-.5)*flameLicks
+        field := profile-radius + (n+detail)*gain
+        density := smoothstep(-flameFringe,.060,field)*(1.0-smoothstep(.83,1.0,h))*heat
         a := 1.0-exp(-density*.30)
         temperature := clamp(field*5.0+(1.0-h)*.48,0.0,1.0)
         rgb := mix(vec3(1.0,.075,.003),vec3(1.0,.47,.015),smoothstep(.02,.40,temperature))
@@ -124,6 +149,7 @@ const coverShadeSpan = 0.75
 //include lore_fronts.kageinc
 //include terrain_edge.kageinc
 //include wall_column.kageinc
+//include trap_materials.kageinc
 
 // The noise wraps once around the circumference. Dark basalt flutes
 // alternate with hot rivulets that join in a drop at the lowest point.
@@ -145,6 +171,7 @@ func lavaTooth(p vec2, shade float) vec3 {
 
 func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	raw := rawDst.xy - imageDstOrigin()
+	if TrapLayer.z > 0. { raw = TrapLayer.xy + raw*TrapLayer.z }
 	pixel := paniniSourcePoint(raw)
 	mat := floor(custom.w)
 	q := max(custom.z, 0.000001)
@@ -174,10 +201,10 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	if mat == worldLavaSpike && wallDepth*custom.y >= 1. {
 		wallDepth = upper
 	}
-	if 1.0/q > wallDepth+0.07 && pixel.y >= wallTop {
+	if 1.0/q > wallDepth+worldWallDepthSlack && pixel.y >= wallTop {
 		discard()
 	}
-	if mat == worldLavaSpike {
+    if mat == worldLavaSpike {
 		return vec4(lavaTooth(p, custom.x), 1.)
 	}
 	if mat == worldLoreStrip || mat == worldLoreBurst || mat == worldLoreWave {
@@ -194,6 +221,10 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         }
         return campFlame(entry,color.rgb/scale,custom.y,clock+fract(custom.w)*13.0,
             scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
+    }
+    if mat == worldGlass || mat == worldGlow || mat == worldSparks || mat >= worldForged {
+        detail := smoothstep(72.,240.,q*CameraForward.z*Viewport.y)
+        return trapMaterial(mat,p,color,custom.x,custom.y,detail)
     }
 	if mat >= worldGrass && mat <= worldRootShade {
 		return terrainEdge(mat, p, ink, edgeShade, seed)
@@ -221,29 +252,14 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	if mat == worldIron || mat == worldBrass || mat == worldSteel {
 		scratches := pow(max(0.0, sin(p.x*170.0+p.y*8.0)), 18.0) * .08
 		rgb += vec3(spec*.8 + scratches)
-	} else if mat == worldGlass {
-		// Cyan glass: transparent faces with restrained reflected highlights.
-		rib := pow(max(0.0, sin(p.x*25.0+p.y*4.0)), 20.0)
-		rgb = color.rgb * (.55 + spec*2.0 + rib*.2)
-		a *= .24 + spec*.55 + rib*.14
 	} else if mat == worldSand {
-		// The hourglass sand and the lit seams stay coherent on their surfaces.
+		// Lit seams on wall fixtures stay coherent on their surfaces.
 		flow := .7 + .3*sin(p.y*115.0-Time*6.0)
 		rgb = color.rgb * (.8 + flow*.5)
-	} else if mat == worldGlow {
-		rgb = color.rgb * (.8 + .2*sin(p.x*15.0+p.y*9.0-Time*1.5))
 	} else if mat == worldEmber {
 		coal := fxNoise(p * 38.0)
 		heat := smoothstep(.48, .76, coal+.06*sin(Time*2.0+p.x*13.0))
 		rgb = mix(vec3(.045, .023, .018), color.rgb*1.3, heat)
-	} else if mat == worldPlume {
-		// A world-oriented plume surface with advecting tongues and transparent gaps.
-		f := vec2(p.x*11.0, p.y*7.0-Time*2.0)
-		n := fxNoise(f + vec2(fxNoise(f*.5)*1.7, 0))
-		edge := 1.0 - smoothstep(.4, .95, abs(p.x)/mix(.5, .225, p.y))
-		density := (1.0-p.y)*.72 + n*.55 - abs(p.x)*1.7 - .17
-		a *= edge * smoothstep(.01, .24, density) * (1.0 - smoothstep(.65, 1.0, p.y))
-		rgb = mix(vec3(.8, .055, .008), vec3(1.0, .85, .28), clamp(density*1.9, 0.0, 1.0))
 	}
     if mat == worldWood {
         // Long grain, knots and narrow plank joints belong to the wood surface.

@@ -163,12 +163,12 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 					stock, _ := items.TryCreateItemFromYAML(cell.key)
 					stock.Quantity = cell.count
 					g.party.AddItem(stock)
-					h.clicks(false, a.toolbar.right()-82, a.toolbar.y+10, 1)
+					h.clicks(false, a.all.x+a.all.w/2, a.all.y+10, 1)
 					if g.brewSelectedRecipe() {
 						t.Fatal("brewed without required base")
 					}
 					g.party.AddItem(base)
-					h.clicks(false, a.toolbar.right()-24, a.toolbar.y+10, 1)
+					h.clicks(false, a.none.x+a.none.w/2, a.none.y+10, 1)
 					h.clicks(false, a.brew.x+20, a.brew.y+10, 1)
 					if g.brewAnimation != nil {
 						t.Fatal("None brewed unselected materials")

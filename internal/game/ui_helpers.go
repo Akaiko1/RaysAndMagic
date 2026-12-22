@@ -1,13 +1,11 @@
 package game
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"log"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -148,72 +146,56 @@ func partyCardPanelRect(slotX, slotY, slotW, slotH int) (x, y, w, h int) {
 	return
 }
 
+// A shop's price line is a whole text line under its icon, in every priced
+// grid (merchant counters, spell trader).
+const (
+	iconPriceGap    = 5 // clears the slot trim, its corner stars and a selection frame
+	iconPriceH      = uiTextCharHeight
+	iconPriceRowGap = 10 // price line to the next row's frame
+	iconPriceAir    = 2  // kept free between neighbouring price lines
+	// iconPriceRowH is what the price line adds to a row of icons.
+	iconPriceRowH = iconPriceGap + iconPriceH + iconPriceRowGap
+)
+
+// iconPriceRect is the price line of one icon: centred under it and boxW
+// wide, which is the grid's column pitch less iconPriceAir.
+func iconPriceRect(x, y, icon, boxW int) layoutRect {
+	return layoutRect{x - (boxW-icon)/2, y + icon + iconPriceGap, boxW, iconPriceH}
+}
+
 // Merchant buy/sell grid geometry. Two side-by-side icon grids (buy left, sell
 // right), each merchantGridColsxmerchantGridRows, mirroring the inventory grid.
 const (
-	merchantGridCols = 4
-	merchantGridRows = 3
-	merchantPageSize = merchantGridCols * merchantGridRows
-	merchantIconSize = 46
-	merchantIconGapX = 14 // room for a price in the widest fonts
-	merchantRowGap   = 10
-	merchantPriceH   = 14 // price line drawn under each icon
-	merchantGridW    = merchantGridCols*merchantIconSize + (merchantGridCols-1)*merchantIconGapX
-	// merchantPriceBoxW is the width the price line may occupy. It is derived
-	// from the COLUMN PITCH (icon + gap), not the icon, because the label is
-	// centred under its icon and must stop short of the neighbouring cell: at
-	// pitch 56 a wider box let a compound price ("x3 +20000g") overlap the
-	// price beside it.
-	merchantPriceBoxW = merchantIconSize + merchantIconGapX - 2
+	merchantGridCols   = 4
+	merchantGridRows   = 3
+	merchantPageSize   = merchantGridCols * merchantGridRows
+	merchantIconSize   = 46
+	merchantIconGapX   = 20 // room for "no value" in the widest font
+	merchantPriceLines = 2  // a price in two currencies takes the second one
+	merchantRowPitch   = merchantIconSize + iconPriceGap + merchantPriceLines*iconPriceH + iconPriceGap
+	merchantPriceBoxW  = merchantIconSize + merchantIconGapX - iconPriceAir
+	merchantGridW      = merchantGridCols*merchantIconSize + (merchantGridCols-1)*merchantIconGapX
+	merchantGridInset  = 40 // dialog edge to either grid
 )
-
-// merchantPriceLabel is the ONE place a merchant price line is fitted to its
-// box. Both grids (buy and sell) pass their composed label through it, so no
-// currency form can overrun the cell no matter how it is worded.
-func merchantPriceLabel(text string) string {
-	return clipUIText(text, merchantPriceBoxW)
-}
-
-// merchantPriceRect is the drawn box for a cell's price line: centred on the
-// icon, one pixel clear of each neighbour.
-func merchantPriceRect(cellX, cellY, cellW, cellH int) (x, y, w, h int) {
-	return cellX - (merchantPriceBoxW-cellW)/2, cellY + cellH, merchantPriceBoxW, merchantPriceH
-}
-
-// compactCoinAmount renders a gold amount for a NARROW label: exact below
-// 10000, k-suffixed above it (20000 -> "20k", 12500 -> "12.5k"). Used only
-// where a price shares its line with another currency.
-func compactCoinAmount(n int) string {
-	if n < 10000 {
-		return strconv.Itoa(n)
-	}
-	if n%1000 == 0 {
-		return strconv.Itoa(n/1000) + "k"
-	}
-	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0") + "k"
-}
 
 // merchantGridLayout returns the two grid origins, the grid top, and the pager
 // row Y. Single source for both the renderer and the click handler so cell rects
 // never drift from drawn pixels.
 func merchantGridLayout(dialogX, dialogY int) (leftX, rightX, gridTop, pagerY int) {
-	leftX = dialogX + 40
-	rightX = dialogX + npcDialogWidth/2 + 26
+	leftX = dialogX + merchantGridInset
+	rightX = dialogX + npcDialogWidth - merchantGridInset - merchantGridW
 	// Reserve separate bands for the greeting, headings and category filters.
-	gridTop = dialogY + 236
-	stride := merchantIconSize + merchantPriceH + merchantRowGap
-	pagerY = gridTop + merchantGridRows*stride + 2
+	gridTop = dialogY + 218
+	pagerY = gridTop + merchantGridRows*merchantRowPitch + 2
 	return
 }
 
 // merchantCellRect returns the icon rect for slot (0..merchantPageSize-1) in a
 // grid based at baseX/gridTop.
 func merchantCellRect(baseX, gridTop, slot int) (x, y, w, h int) {
-	col := slot % merchantGridCols
-	row := slot / merchantGridCols
-	stride := merchantIconSize + merchantPriceH + merchantRowGap
+	col, row := slot%merchantGridCols, slot/merchantGridCols
 	x = baseX + col*(merchantIconSize+merchantIconGapX)
-	y = gridTop + row*stride
+	y = gridTop + row*merchantRowPitch
 	return x, y, merchantIconSize, merchantIconSize
 }
 
@@ -566,8 +548,12 @@ func drawImageScaled(dst, src *ebiten.Image, x, y, w, h int) {
 }
 
 func (ui *UISystem) drawInterfaceIcon(screen *ebiten.Image, name string, x, y, w, h int) {
-	icon := ui.game.sprites.GetSprite(name)
-	drawImageScaled(screen, icon, x, y, w, h)
+	drawContentIcon(screen, ui.game.sprites.ContentIcon(name), layoutRect{x, y, w, h}, nil)
+}
+
+func drawContentIcon(screen *ebiten.Image, icon graphics.IconLayers, box layoutRect, style *ebiten.DrawImageOptions) {
+	s := uiScaleOf(screen)
+	icon.Draw(screen, float64(box.x)*s, float64(box.y)*s, float64(box.w)*s, float64(box.h)*s, style)
 }
 
 // drawPopupCloseButton renders the shared close-X and registers its Update
@@ -876,6 +862,11 @@ func (ui *UISystem) drawWrappedTextWithOverflow(screen *ebiten.Image, text strin
 	normalText.wrapped(ui, screen, text, area, maxLines, lineHeight)
 }
 
+// drawDialogGreeting wraps an NPC's greeting into its box.
+func (ui *UISystem) drawDialogGreeting(screen *ebiten.Image, greeting string, box layoutRect) {
+	ui.drawWrappedTextWithOverflow(screen, greeting, box, box.h/dialogueLineHeight, dialogueLineHeight)
+}
+
 func (style uiLabelStyle) wrapped(ui *UISystem, screen *ebiten.Image, text string, area layoutRect, maxLines, lineHeight int) {
 	full := wrapUIText(text, area.w)
 	shown := truncateWrappedLines(full, maxLines, area.w)
@@ -1024,17 +1015,6 @@ func clipUIText(text string, maxW int) string {
 	return clipUITextSuffix(text, maxW, "..")
 }
 
-// fittingUIForm picks the first of forms, most to least informative, that
-// fits maxW in the active font; when none does, the last one cut to fit.
-func fittingUIForm(maxW int, forms ...string) string {
-	for _, form := range forms {
-		if uiTextWidth(form) <= maxW {
-			return form
-		}
-	}
-	return clipUIText(forms[len(forms)-1], maxW)
-}
-
 // clipUITextSuffix is clipUIText with its own suffix. When not even the
 // suffix fits, the text is cut bare.
 func clipUITextSuffix(text string, maxW int, suffix string) string {
@@ -1072,8 +1052,36 @@ func centeredTextPos(text string, x, y, w, h int) (int, int) {
 	return x + (w-uiTextWidth(text))/2, y + (h-uiTextCharHeight)/2
 }
 
+// uiInkCenteredY is the text row that puts the visible letters of sample midway
+// in box: line boxes leave different empty rows in every font.
+func uiInkCenteredY(box layoutRect, sample string) int {
+	top, bottom := activeUIFont().inkRows(sample)
+	return box.y + (box.h-(bottom-top))/2 - top
+}
+
+// uiTailLetters reach below the line in one font or another.
+const uiTailLetters = "Qgjpqy,0123456789"
+
+// uiRowTextY is the one text row of all labels that share the line row,
+// whatever letters they hold: capitals midway, raised only as far as the
+// letters with tails need to end inside.
+func uiRowTextY(row layoutRect) int {
+	_, tails := activeUIFont().inkRows(uiTailLetters)
+	return min(uiInkCenteredY(row, "H"), row.bottom()-tails)
+}
+
 func drawCenteredUIText(screen *ebiten.Image, text string, x, y, w, h int) {
 	drawCenteredTextWithShadow(screen, text, x, y, w, h, color.White)
+}
+
+// drawCenteredLines centres text in first, its first line; the words that do
+// not fit go on in the lines below. It returns the number of lines.
+func drawCenteredLines(screen *ebiten.Image, text string, first layoutRect, ink color.Color) int {
+	lines := wrapUIText(text, first.w)
+	for i, line := range lines {
+		drawCenteredTextWithShadow(screen, line, first.x, first.y+i*uiTextCharHeight, first.w, uiTextCharHeight, ink)
+	}
+	return len(lines)
 }
 
 // A label wider than its box is cut with ".." and offered in full on hover.
@@ -1475,11 +1483,4 @@ func referenceTooltipRows(title, section, description, grandmaster string) chara
 		rows.Add(character.CardRowBody, strings.ReplaceAll(grandmaster, ". ", ".\n"))
 	}
 	return rows
-}
-
-// drawUIBackground draws a colored background rectangle for UI elements (DRY helper)
-func (ui *UISystem) drawUIBackground(screen *ebiten.Image, x, y, width, height int, bgColor color.RGBA) {
-	if bgColor.A > 0 {
-		drawFilledRect(screen, x, y, width, height, bgColor)
-	}
 }

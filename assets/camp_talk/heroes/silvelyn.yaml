@@ -104,12 +104,12 @@ scenes:
     lines:
       - {by: silvelyn, text: "I split my own arrow today. Third time in my life. The first two were on a bet, and I won both."}
 
-  - id: silvelyn_cliff_seam
+  - id: silvelyn_cliff_arrow
     kind: event
     cast: [silvelyn]
     if: {quest_done: [broodmother_nests]}
     lines:
-      - {by: silvelyn, text: "Every dragon on the cliffs is dead. One of my arrows is still up there, stuck fast in a seam between two plates."}
+      - {by: silvelyn, text: "Every dragon on the cliffs is dead. One of my arrows is still up there. It went into a hide, and the hide closed over it."}
 
   - id: silvelyn_arrow_count
     kind: solo

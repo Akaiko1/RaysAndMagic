@@ -350,3 +350,131 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 	})
 
 }
+
+// The wall blends over white sky before the dark token is drawn. No white
+// should remain between them, even where a hard wall meets a filtered one.
+func TestWallTopAgainstScenery(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires live Draw frames")
+	}
+	const w, h = 320, 240
+	cfg := loadTestConfig(t)
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = w, h
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.camera.X, g.camera.Y, g.camera.Angle, g.camera.ViewDist = 0, 0, 0, 3200
+	g.renderHelper = NewRenderingHelper(g)
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	r := &Renderer{game: g}
+	dst := ebiten.NewImage(w, h)
+	defer dst.Deallocate()
+	art := image.NewRGBA(image.Rect(0, 0, 64, 64))
+	// Red can only come from the sky. Green distinguishes the token
+	// (120) from the same texture shaded to a quarter on the wall (30).
+	for i := 0; i < len(art.Pix); i += 4 {
+		art.Pix[i+1], art.Pix[i+3] = 120, 255
+	}
+	token := ebiten.NewImageFromImage(art)
+	defer token.Deallocate()
+	defer r.resetMapRenderResourceResidency()
+	key := makeStandeeCoreKey("wall-clip", token, false)
+	r.standeeCoreSilhouetteFromCPU(key, token, art)
+	rm := r.wallRipmapForCPU(token, art)
+	pixels := make([]byte, w*h*4)
+	r.bindWorldMaterialUniforms()
+	defer func() {
+		if r.worldMesh.walls != nil {
+			r.worldMesh.walls.Deallocate()
+			r.fireNoise.Deallocate()
+		}
+	}()
+	// A straight wall in perspective gives the compositor a long strip
+	// crossing multiple Panini knots. Check its centre as the edge crosses
+	// a whole row in either direction.
+	fractions := []float64{0, .01, .25, .49, .50, .51, .99}
+	for _, tc := range []struct {
+		panini, straight bool
+		fractions        []float64
+	}{
+		{false, false, fractions},
+		{true, false, fractions},
+		{true, true, []float64{-.01, 0, .002}},
+	} {
+		panini := tc.panini
+		g.combatPreferences.WideView = panini
+		slab, ok := r.prepareStandeeSlab(token, key, 48, 0, .8, 48, 160, g.viewHorizon()+80, 1, 1, 1, false, false, 0, nil, -1)
+		if !ok {
+			t.Fatal("standee not visible")
+		}
+		runOnDrawFrame(func(_ *ebiten.Image) {
+			prev := activeWorldRaster
+			defer func() { activeWorldRaster = prev }()
+			activeWorldRaster = nil
+			if panini {
+				var p paniniRasterizer
+				p.configure(dst, g.widePaniniProjection())
+				activeWorldRaster = &p
+			}
+			row, radius := int(g.viewHorizon())-8, 16
+			if tc.straight {
+				row, radius = int(g.viewHorizon())-20, 1
+			}
+			for _, fraction := range tc.fractions {
+				for _, path := range []string{"spans", "columns", "volume", "mesh"} {
+					hardWall := func(x int) bool { return !panini && path != "mesh" && x >= w/2-4 && x < w/2+4 }
+					dst.Fill(color.White)
+					r.renderRaycastResults(dst, nil)
+					for x := range w {
+						column := x
+						if tc.straight {
+							column = w / 2
+						}
+						_, gy := worldPixelScale(dst, float64(column)+.5, g.viewHorizon(), false)
+						top := g.viewHorizon() + (float64(row)+fraction-g.viewHorizon())/gy
+						g.depthBuffer[x], g.wallTopBuffer[x] = 20, top
+						height := 24.
+						if hardWall(x) {
+							height = 80 // hard wall on the same plane
+						}
+						r.drawWallMipLayers(dst, rm, 64, 64, x, 1, top, height, 0, 1./16, .25, true, false)
+					}
+					r.flushMipmappedWallBatch(dst)
+					slab.volumeComposite = path == "volume"
+					if slab.volumeComposite && !canUseStandeeVolume(slab) {
+						t.Error("fixture did not enable the volume compositor")
+						return
+					}
+					switch path {
+					case "mesh":
+						// Send a green face through the packed wall texture and
+						// production shader, including its 16-bit rounding.
+						r.prepareWorldMaterial()
+						var v [3]ebiten.Vertex
+						for i := range v {
+							v[i] = ebiten.Vertex{DstX: w/2 - 32, DstY: float32(row - 8),
+								ColorG: 1, ColorA: 1, Custom0: 1, Custom2: 1. / 48, Custom3: worldIron}
+						}
+						v[1].DstX += 128
+						v[2].DstY += 64
+						worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram("world_material.kage"), &r.worldMesh.opts)
+					case "columns":
+						for x := slab.minX; x <= slab.maxX; x++ {
+							r.drawStandeeSlabColumns(dst, slab, x, x)
+						}
+					default:
+						r.drawStandeeSlabColumns(dst, slab, 0, w-1)
+					}
+					dst.ReadPixels(pixels)
+					for x := w/2 - radius; x < w/2+radius; x++ {
+						i := 4 * (row*w + x)
+						p := pixels[i : i+4]
+						wantScenery := fraction > 0 && (!hardWall(x) || fraction > .5)
+						if p[0] > 2 || (p[1] > 70) != wantScenery || pixels[i+4*w+1] > 35 || pixels[i-4*w+1] < 70 {
+							t.Errorf("panini=%v straight=%v %s fraction=%.3f x=%d row=%v above=%d below=%d wantScenery=%v", panini, tc.straight, path, fraction, x, p, pixels[i-4*w+1], pixels[i+4*w+1], wantScenery)
+							break
+						}
+					}
+				}
+			}
+		})
+	}
+}

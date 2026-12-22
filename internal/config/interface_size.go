@@ -2,9 +2,10 @@ package config
 
 import "fmt"
 
-// InterfaceSize is one Settings > Display preset. The interface lays out at
-// the logical resolution divided by Scale and draws at the screen's native
-// resolution; the 3D view keeps Normal's resolution.
+// InterfaceSize is one Settings > Display preset. Above Normal the interface
+// takes the screen's next whole-pixel scale, or the logical resolution divided
+// by Scale where none fits, and draws at the screen's native resolution; the 3D
+// view keeps Normal's resolution.
 type InterfaceSize struct {
 	Key   string  `yaml:"key"`
 	Label string  `yaml:"label"`

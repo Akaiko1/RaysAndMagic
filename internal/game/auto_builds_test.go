@@ -292,7 +292,7 @@ func TestBuildSettingsLayout(t *testing.T) {
 				layout := makeAudioSettingsPanelLayout(size[0], size[1], entry)
 				px, py, panelW := layout.px, layout.py, layout.panelW
 				y0 := py + buildsTop
-				x, w := px+buildsDetailX, buildsDetailW
+				x, w, levelsY := px+buildsDetailX, buildsDetailW, y0+buildsLevelsY
 				var boxes []uiBox
 				for page := range settingsTabs[settingsTabGameplay].pages {
 					boxes = append(boxes, namedLayoutBox(fmt.Sprintf("page-%d", page), settingsPageRect(px, py, settingsTabGameplay, page)))
@@ -302,25 +302,26 @@ func TestBuildSettingsLayout(t *testing.T) {
 					namedLayoutBox("class list", buildsRosterArea(px, py)),
 					textLineBox("builds heading", uitext.Text("ui.gameplay_builds"), px+buildsListX, y0),
 					uiBox{"default name", x, y0, uiTextWidth("Auto") + 8 + uiTextWidth(uitext.Text("ui.class_default_note")), uiTextCharHeight},
-					namedLayoutBox("order", layoutRect{x, y0 + 18, w, 32}),
-					textLineBox("default marker", uitext.Text("ui.auto_at_level", autoBuildPreviewLevels[len(autoBuildPreviewLevels)-1]), x+buildsLabelW+6, y0+56),
-					namedLayoutBox("ladder", layoutRect{x, y0 + 76, w, len(stats.Names)*buildsLadderRowH + 2*buildsLadderRowH}),
+					namedLayoutBox("order", layoutRect{x, y0 + buildsOrderY, w, buildsOrderLines * uiTextCharHeight}),
+					textLineBox("default marker", uitext.Text("ui.auto_at_level", autoBuildPreviewLevels[len(autoBuildPreviewLevels)-1]), x+buildsLabelW+6, y0+buildsLevelsY),
+					namedLayoutBox("ladder", layoutRect{x, buildsLadderRow(levelsY, 0), w, buildsLadderRow(levelsY, len(stats.Names)+2) - buildsLadderRow(levelsY, 0)}),
+					textLineBox("gear heading", uitext.Text("ui.built_for"), x, buildsGearY(levelsY)),
 				)
 				cols := [3]int{x + w - 64, x + w - 32, x + w}
 				for k, level := range autoBuildPreviewLevels {
 					label := uitext.Text("ui.level_short", level)
-					boxes = append(boxes, uiBox{label, cols[k] - uiTextWidth(label), y0 + 56, uiTextWidth(label), uiTextCharHeight})
+					boxes = append(boxes, uiBox{label, cols[k] - uiTextWidth(label), y0 + buildsLevelsY, uiTextWidth(label), uiTextCharHeight})
 				}
 				for j := 0; j < most; j++ {
 					boxes = append(boxes, namedLayoutBox(fmt.Sprintf("build-%d", j), buildsListRow(px, py, j)))
 				}
-				gy := y0 + 56 + 24 + len(stats.Names)*buildsLadderRowH + 2*buildsLadderRowH + 8
 				for k := 0; k < config.MaxAutoBuildGear; k++ {
-					boxes = append(boxes, uiBox{fmt.Sprintf("gear-%d", k), x + k*buildsGearPitch, gy + 18, buildsGearCell, buildsGearCell})
+					boxes = append(boxes, namedLayoutBox(fmt.Sprintf("gear-%d", k), buildsGearRect(x, levelsY, k)))
 				}
 				back := audioBackRect(px, py, layout.panelH, layout.contentInset)
 				hint, hx, hy := settingsHintPosition(settingsBuilds, "", px, py, panelW, layout.panelH, layout.contentInset)
-				boxes = append(boxes, uiBox{"back", back.x1, back.y1, back.x2 - back.x1, back.y2 - back.y1}, textLineBox("hint", hint, hx, hy))
+				boxes = append(boxes, uiBox{"back", back.x1, back.y1, back.x2 - back.x1, back.y2 - back.y1},
+					uiBox{"hint with its air", hx, hy - 6, uiTextWidth(hint), uiTextCharHeight + 6})
 				assertNoCollisions(t, fmt.Sprintf("builds/%dx%d/entry=%v", size[0], size[1], entry), uiBox{"settings", px, py, panelW, layout.panelH}, boxes)
 			}
 		}

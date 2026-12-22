@@ -92,7 +92,7 @@ func (g *MMGame) setProps3D(enabled bool) {
 	g.saveDisplayPreferences()
 }
 
-// interfaceSizeKey is the active preset: the player's choice, else the default.
+// interfaceSizeKey is the chosen preset: the player's, else the default.
 func (g *MMGame) interfaceSizeKey() string {
 	if g == nil || g.config == nil {
 		return ""
@@ -103,11 +103,16 @@ func (g *MMGame) interfaceSizeKey() string {
 	return g.config.Display.DefaultInterfaceSize
 }
 
-// interfaceSizeIndex is the active preset's position in the configured list.
+// interfaceSizeIndex is the position of the preset in effect: the chosen one,
+// or the next smaller one this screen offers. The choice itself stays, so a
+// screen that offers it brings it back.
 func (g *MMGame) interfaceSizeIndex() int {
 	key := g.interfaceSizeKey()
 	for i, size := range g.config.Display.InterfaceSizes {
 		if size.Key == key {
+			for i > 0 && !g.interfaceSizeOffered(i) {
+				i--
+			}
 			return i
 		}
 	}

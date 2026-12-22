@@ -7,7 +7,6 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,7 +17,7 @@ import (
 )
 
 // Rule: one black-backed icon gets exactly one semantic frame, regardless of
-// load entry point. Cells: three styles x default/rare/legendary x synchronous
+// load entry point. Cells: three origins x rarity (including unique) x synchronous
 // and worker decoding; reload, alpha art and legacy passthrough. Save data is
 // unchanged: presentation is re-derived from current content on every load.
 func TestContentIconPreparation(t *testing.T) {
@@ -26,9 +25,22 @@ func TestContentIconPreparation(t *testing.T) {
 	oldItems, oldFrames := config.GlobalItems, config.GlobalIconFrames
 	t.Cleanup(func() { config.GlobalItems, config.GlobalIconFrames = oldItems, oldFrames })
 	config.GlobalItems = &config.ItemSystemConfig{Items: map[string]*config.ItemDefinitionConfig{"test": {Rarity: "common"}}}
-	frames := map[string]string{}
-	for _, s := range []string{"basic", "asian", "boss"} {
-		frames[s] = "assets/sprites/interface/icon_frames/icon_frame_" + s + ".png"
+	// A different raised mark in each region makes an origin/rarity mix-up visible.
+	const side = 24
+	sheet := image.NewRGBA(image.Rect(0, 0, 4*side, side))
+	corners := config.ItemCornersConfig{Sheet: filepath.Join(t.TempDir(), "corners.png"), Styles: map[string]config.ItemCorner{}}
+	marks := map[string]int{"basic": 7, "asian": 11, "boss": 15, "unique": 19}
+	for style, x := range marks {
+		left := len(corners.Styles) * side
+		corners.Styles[style] = config.ItemCorner{Region: [3]int{left, 0, side}, Size: side}
+		draw.Draw(sheet, image.Rect(left+x, 8, left+x+3, 11), image.White, image.Point{}, draw.Src)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, sheet); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(corners.Sheet, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
 	}
 	art := image.NewRGBA(image.Rect(0, 0, 128, 128))
 	draw.Draw(art, image.Rect(32, 32, 96, 96), image.NewUniform(color.RGBA{180, 60, 30, 255}), image.Point{}, draw.Src)
@@ -45,7 +57,7 @@ func TestContentIconPreparation(t *testing.T) {
 		for _, rarity := range []string{"common", "uncommon", "rare", "legendary", "unique"} {
 			t.Run(style+"/"+rarity, func(t *testing.T) {
 				config.GlobalItems.Items["test"].Rarity = rarity
-				config.GlobalIconFrames = &config.IconFramesConfig{Frames: frames, Icons: map[string]string{"icon_item_test": style}}
+				config.GlobalIconFrames = &config.IconFramesConfig{ItemCorners: corners, Icons: map[string]string{"icon_item_test": style}}
 				sm := NewSpriteManager()
 				request := SpriteResourceRequest{Name: "icon_item_test"}
 				sm.spritePaths = map[string]string{request.Name: path}
@@ -76,23 +88,17 @@ func TestContentIconPreparation(t *testing.T) {
 					t.Fatalf("art changed: %v", got)
 				}
 				tint, _ := config.IconFrameColor(request.Name)
-				mask := sm.iconFrames[request.Name].mask
-				colored := 0
-				for y := 0; y < 128; y++ {
-					for x := 0; x < 128; x++ {
-						alpha := mask.RGBAAt(x, y).A
-						if alpha > 32 && (x < 8 || x >= 120 || y < 8 || y >= 120) {
-							got := want.CPU.RGBAAt(x, y)
-							expected := color.RGBA{uint8(uint32(tint.R) * uint32(alpha) / 255), uint8(uint32(tint.G) * uint32(alpha) / 255), uint8(uint32(tint.B) * uint32(alpha) / 255), 255}
-							if math.Abs(float64(got.R)-float64(expected.R)) > 1 || math.Abs(float64(got.G)-float64(expected.G)) > 1 || math.Abs(float64(got.B)-float64(expected.B)) > 1 || got.A != expected.A {
-								t.Fatalf("frame tint at %d,%d: %v, want %v", x, y, got, expected)
-							}
-							colored++
-						}
-					}
+				if got := want.CPU.RGBAAt(64, 2); got != tint {
+					t.Fatalf("frame tint: %v, want %v", got, tint)
 				}
-				if colored < 128 {
-					t.Fatal("frame disappeared")
+				ornament := style
+				if rarity == "unique" {
+					ornament = "unique"
+				}
+				for key, x := range marks {
+					if visible := want.CPU.RGBAAt(x+1, 9).G > 0; visible != (key == ornament) {
+						t.Fatalf("corner %s visible=%v, want only %s", key, visible, ornament)
+					}
 				}
 				for result := range sm.PrepareResources(context.Background(), []SpriteResourceRequest{request}) {
 					if !result.Found || !bytes.Equal(want.CPU.Pix, result.CPU.Pix) {
@@ -179,8 +185,8 @@ func TestReliefFramesUseOwnRegion(t *testing.T) {
 		t.Fatal(err)
 	}
 	white := func(string) color.RGBA { return color.RGBA{255, 255, 255, 255} }
-	frames := loadReliefFrames(path, config.CornerRegions{"a": {0, 0, side}, "b": {side, 0, side}}, white)
-	opaque := func(key string, x, y int) bool { return frames[key].RGBAAt(x, y).A > 128 }
+	frames := loadReliefFrames(path, config.CornerRegions{"a": {0, 0, side}, "b": {side, 0, side}}, 0, white)
+	opaque := func(key string, x, y int) bool { return frames[key].mask.RGBAAt(x, y).A > 128 }
 	if !opaque("a", 2, 22) || opaque("a", 22, 2) {
 		t.Fatal(`frame "a" does not show region "a"`)
 	}
@@ -201,7 +207,7 @@ func TestReliefFramesUseOwnRegion(t *testing.T) {
 		SpellCorners: config.SpellCornersConfig{Sheet: path, Schools: config.CornerRegions{"fire": {0, 0, side}}},
 		TrapCorners:  config.TrapCornersConfig{Sheet: path, Traps: config.CornerRegions{"snare": {side, 0, side}}},
 	}
-	sm := &SpriteManager{iconFrames: loadIconFrameEntries()}
+	sm := NewSpriteManager()
 	art := image.NewRGBA(image.Rect(0, 0, contentIconSize, contentIconSize))
 	for icon, c := range map[string]struct {
 		element     string
@@ -218,6 +224,74 @@ func TestReliefFramesUseOwnRegion(t *testing.T) {
 		}
 		if out.RGBAAt(c.blank.X, c.blank.Y).A > 128 {
 			t.Fatalf("%s shows the other region", icon)
+		}
+	}
+}
+
+// A one-pixel cut in the source disappears at thumbnail resolution. The
+// enlarged overlay must preserve that cut, not magnify the thumbnail.
+func TestEnlargedIconRelief(t *testing.T) {
+	for _, pad := range []int{0, reliefFramePad} {
+		layout := reliefLayout{pad: pad, corner: reliefCornerSize, rail: 1, bevel: []uint8{255}}
+		finest := reliefScales[reliefFinest]
+		side := reliefCornerSize * finest
+		sheet := image.NewRGBA(image.Rect(0, 0, side, side))
+		draw.Draw(sheet, sheet.Bounds(), image.White, image.Point{}, draw.Src)
+		mark := image.Pt(side/2, side/2)
+		sheet.SetRGBA(mark.X, mark.Y, color.RGBA{})
+		entry := layout.frame(newCornerSheet(sheet), sheet.Bounds(), color.RGBA{255, 255, 255, 255}, side/3)
+		sm := NewSpriteManager()
+		sm.setIconFrames(map[string]iconFrameEntry{"a": entry, "b": entry})
+		publish := func(name string, tip int) {
+			pixels := image.NewRGBA(image.Rect(0, 0, contentIconSize, contentIconSize))
+			pixels.SetRGBA(tip, tip, color.RGBA{255, 0, 0, 255})
+			sm.CommitPreparedResource(PreparedSpriteResource{
+				Request: SpriteResourceRequest{Name: sm.HUDIconName(name)},
+				Image:   pixels, Found: true,
+			})
+		}
+		publish("a", contentIconSize/2)
+		publish("b", contentIconSize/2)
+		art := sm.GetSprite(sm.HUDIconName("a"))
+		native := contentIconSize + 2*pad
+		icon := sm.ContentIcon("a")
+		if icon.Art != art || icon.relief == nil || icon.inset != float64(pad)/float64(native) {
+			t.Fatalf("wrong enlarged layers for padding %d", pad)
+		}
+		// The smallest texture covering the size on screen, never magnified
+		// up to the finest one.
+		for size, scale := range map[int]int{native / 2: 1, native: 1, native + 1: 2, 2*native + 1: finest, 5 * finest * native: finest} {
+			if got := icon.relief.overlay(float64(size)).Bounds().Dx(); got != native*scale {
+				t.Fatalf("a %d px icon draws a %d px relief, want %d", size, got, native*scale)
+			}
+		}
+		if sm.ContentIcon("b").relief != icon.relief {
+			t.Fatal("icons with the same relief should reuse its texture")
+		}
+		preview := sm.PreviewIcon("a")
+		if preview.relief == icon.relief || preview.Art != icon.Art || preview.inset != icon.inset {
+			t.Fatal("slot decoration must not change the artwork or its bounds")
+		}
+		if sm.ContentIcon(sm.HUDIconName("a")).relief != nil {
+			t.Fatal("HUD art acquired a frame")
+		}
+		// Only b's bottom-right tip enters the extra decoration. Restoring
+		// its clear margins must also restore the larger ornament.
+		for _, tight := range []bool{true, false} {
+			tip, want := contentIconSize/2, icon.relief
+			if tight {
+				tip, want = contentIconSize-1-(layout.corner+2-pad), preview.relief
+			}
+			sm.EvictResource(sm.HUDIconName("b"), "")
+			publish("b", tip)
+			if got := sm.ContentIcon("b"); got.relief != want || got.inset != icon.inset || sm.ContentIcon("a").relief != icon.relief {
+				t.Fatalf("wrong per-icon fit after reload (tight=%v, pad=%d)", tight, pad)
+			}
+		}
+		d := entry.detail
+		overlay := d.layout.render(d.corners[reliefFinest], d.tint, finest)
+		if overlay.RGBAAt(mark.X, mark.Y).A != 0 || overlay.RGBAAt(mark.X+1, mark.Y).A != 255 {
+			t.Fatal("enlarged relief lost a source cut or its adjacent highlight")
 		}
 	}
 }

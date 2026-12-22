@@ -192,7 +192,7 @@ func (r *Renderer) drawMagicActor(dst *ebiten.Image, v spellWorldVisual, s Unifi
 			a := float64(i)*2.31 + age*1.54
 			b.spark(x+math.Cos(a)*size*.46, y+size*.61*math.Sin(float64(i)+age*3), (.04+.06*fxRand(i))*size, magicPearl, h, a)
 		}
-		b.fountain(x, top+size, age/1.57, magicPearl, size*1.28, 35, 3, 1.45, 0)
+		b.fountain(x, top+size, age/1.57, magicPearl, size*1.28, 35, 3, 1.45)
 	}
 }
 
@@ -210,7 +210,7 @@ func (b *magicBatch) control(kind int, x, y, floor, s, u float64, c int, scale f
 			b.quad(fxHeart, math.Sin(a)*(37+55*spellRand(j)), 72-267*q, r, r, .28*math.Sin(a), c, spellFade(q, .28), q, j, 0)
 		}
 		b.quad(fxSpiral, 0, -63, 97, 97, 0, c, spellFade(g, .29), g, 4, 1)
-		b.fountain(0, 0, g, c, 136, 38, 5, .3, 0)
+		b.fountain(0, 0, g, c, 136, 38, 5, .3)
 	case spellShackle:
 		for j := 0.; j < 3; j++ {
 			q := (u - j*.085) / 1.58
@@ -225,6 +225,6 @@ func (b *magicBatch) control(kind int, x, y, floor, s, u float64, c int, scale f
 				b.quad(fxLink, rx*math.Cos(a), py, .244*rx*(.31+.69*math.Sin(a)), .244*rx*(1.24-.79*float64(i%2)), .27*math.Cos(a), c, spellFade(q, .18), q, float64(i), 0)
 			}
 		}
-		b.fountain(0, 0, g, c, 58, 16, 13, .6, 0)
+		b.fountain(0, 0, g, c, 58, 16, 13, .6)
 	}
 }

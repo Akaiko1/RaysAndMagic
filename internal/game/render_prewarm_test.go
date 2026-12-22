@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/graphics"
 	"ugataima/internal/monster"
 	"ugataima/internal/threading"
@@ -165,8 +166,10 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 	if task == nil {
 		t.Fatal("the region's prewarm did not start")
 	}
-	if len(task.plan.propPoses) != 1 || task.plan.propPoses[0].model != pose.model {
-		t.Fatalf("the plan lists %d prop poses, want the two piles' one", len(task.plan.propPoses))
+	// Every trap's trees come with any region, then the props'.
+	traps := len(config.GlobalTrapConfig.Traps)
+	if poses := task.plan.propPoses; traps == 0 || len(poses) != traps+1 || poses[traps].model != pose.model {
+		t.Fatalf("the plan lists %d prop poses, want %d traps' and the two piles' one", len(poses), traps)
 	}
 	pump := func(until func() bool) {
 		for deadline := time.Now().Add(30 * time.Second); !until() && time.Now().Before(deadline); {

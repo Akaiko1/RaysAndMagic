@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"strconv"
 
@@ -91,6 +92,22 @@ func (ui *UISystem) drawHUDIconHoverGlow(screen *ebiten.Image, key string, r lay
 	uiDrawImageScaledEdgeGlow(screen, white, float64(r.x), float64(r.y), float64(r.w), float64(r.h), 2, op)
 }
 
+// autoStatsParts splits the AUTO cell r: the word stands whole on the bottom
+// edge, and the badge takes the middle of the room above it at a whole-pixel
+// scale. art is the painted part of the badge's size x size image.
+func autoStatsParts(r layoutRect, size int, art image.Rectangle) (icon layoutRect, wordY int) {
+	top, bottom := activeUIFont().inkRows(uitext.Text("advanced.auto_label"))
+	wordY = r.bottom() - uiLabelRadius - bottom
+	room := wordY + top - uiLabelRadius - r.y
+	scale := max(1, r.w/size)
+	return layoutRect{
+		x: r.x + (r.w-art.Dx()*scale)/2 - art.Min.X*scale,
+		y: r.y + (room-art.Dy()*scale)/2 - art.Min.Y*scale,
+		w: size * scale,
+		h: size * scale,
+	}, wordY
+}
+
 // drawAutoStatsHUD is the party's AUTO button beside the camp: every hero
 // spends their stat points by the build chosen for their class.
 func (ui *UISystem) drawAutoStatsHUD(screen *ebiten.Image) {
@@ -102,20 +119,16 @@ func (ui *UISystem) drawAutoStatsHUD(screen *ebiten.Image) {
 	r := layout.auto
 	mouseX, mouseY := pointerPosition()
 	hover := !ui.hudClicksBlocked() && isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom())
-	// The badge art is already a framed tile: it is the button, drawn at a
-	// whole-pixel scale like the camp beside it.
+	// The badge art is already a framed tile: it is the button.
 	sprite := g.sprites.GetSprite(statBadgeStyle.icon)
-	side := r.w
-	if art := sprite.Bounds().Dx(); art > 0 && side >= art {
-		side = side / art * art
-	}
-	icon := layoutRect{r.x + (r.w-side)/2, r.bottom() - side, side, side}
+	icon, wordY := autoStatsParts(r, sprite.Bounds().Dx(), g.sprites.ImageVisibleBounds(sprite))
 	drawPartyProgressionBadgeAura(screen, icon.x, icon.y, icon.w, icon.h, statBadgeStyle.tint, g.badgeAuraPulse(ui.game.uiSeconds()))
 	if hover {
 		ui.drawHUDIconHoverGlow(screen, statBadgeStyle.icon, icon)
 	}
 	drawImageScaled(screen, sprite, icon.x, icon.y, icon.w, icon.h)
-	drawCenteredTextWithShadow(screen, "AUTO", icon.x, icon.bottom()-uiTextCharHeight-4, icon.w, uiTextCharHeight+1, statBadgeStyle.tint)
+	word := uitext.Text("advanced.auto_label")
+	drawUITextColored(screen, word, r.x+(r.w-uiTextWidth(word))/2, wordY, statBadgeStyle.tint)
 	if hover {
 		points := 0
 		for _, m := range g.party.Members {

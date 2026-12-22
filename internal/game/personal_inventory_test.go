@@ -822,7 +822,9 @@ func TestPersonalInventoryLongLabelsKeepFullHoverText(t *testing.T) {
 			h := newDisplayedModalHarness(t, 800, 680)
 			g := h.g
 			g.showPartyStats, g.menuOpen, g.currentTab = true, true, TabInventory
-			g.party.Members[0].Name = "An Exceptionally Long Traveller Name That Cannot Fit The Heading"
+			if label == "hero" { // a cut name moves Gold and Food to another row
+				g.party.Members[0].Name = "An Exceptionally Long Traveller Name That Cannot Fit The Heading"
+			}
 			g.party.Gold, g.party.Food = int(^uint(0)>>1), int(^uint(0)>>1)
 			l := computeInventoryContentLayout(computeTabbedMenuLayout(800, gameplayViewportBottom(g)).content, 1)
 			r, full := l.headings[0], g.party.Members[0].Name

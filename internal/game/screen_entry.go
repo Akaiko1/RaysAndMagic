@@ -250,7 +250,7 @@ func (ui *UISystem) drawEntryMenuScreen(screen *ebiten.Image) {
 	case EntryMenuLoad:
 		ui.drawEntryLoadList(screen, w, h)
 	case EntryMenuScores:
-		ui.drawHighScoresOverlay(screen)
+		ui.drawOverlay(screen, ui.drawHighScoresOverlay)
 		ui.drawQueuedTooltips(screen)
 	case EntryMenuStatistics:
 		ui.drawPlayerStatistics(screen, w, h)

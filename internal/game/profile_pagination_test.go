@@ -32,7 +32,7 @@ func TestProfileIndependentScroll(t *testing.T) {
 				for i, spec := range profilePages[0].rankings {
 					g.statisticsScroll = min(max(0, l.contentH-l.body.h), l.rankY+(i/l.columns)*(l.rankH+14))
 					presentInputScreen(h)
-					r := profileRankingBody(l.rankingRect(i, g.statisticsScroll))
+					r := l.rankingBody(l.rankingRect(i, g.statisticsScroll))
 					fp.moveTo(r.x+10, max(r.y, l.body.y)+10)
 					beforeOuter := g.statisticsScroll
 					g.updatePlayerStatisticsKeys(noKeys)

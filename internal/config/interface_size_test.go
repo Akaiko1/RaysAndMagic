@@ -63,14 +63,14 @@ func TestInterfaceSizesLoadConfig(t *testing.T) {
 	if len(cfg.Display.InterfaceSizes) != 3 {
 		t.Fatalf("shipped presets %+v, want three", cfg.Display.InterfaceSizes)
 	}
-	if size, ok := cfg.Display.InterfaceSize(cfg.Display.DefaultInterfaceSize); !ok || size.Scale != 1 {
-		t.Fatalf("default preset %+v must be the native size", size)
+	if smallest := cfg.Display.InterfaceSizes[0]; smallest.Scale != 1 {
+		t.Fatalf("smallest preset %+v must be the native size", smallest)
 	}
 	data, err := os.ReadFile("../../config.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	broken := strings.Replace(string(data), "default_interface_size: normal", "default_interface_size: huge", 1)
+	broken := strings.Replace(string(data), "default_interface_size: "+cfg.Display.DefaultInterfaceSize, "default_interface_size: huge", 1)
 	if broken == string(data) {
 		t.Fatal("setup: shipped config has no default_interface_size line")
 	}

@@ -577,12 +577,12 @@ her survey book.
 Home: Seabright, an apothecary's apprentice who left after a brew put a hole
 through the shop ceiling. Traits: curious, reckless, practical. Speaks fast
 and eagerly, wants a sample of everything, labels her jars. Tell: samples
-that misbehave: dust from a dragon's wound that crawls back into one piece in
+that misbehave: dust from a cliff dragon's wound that crawls back together in
 the jar overnight; sea water from the Culverts that glows when shaken.
 Thread: (1) the jar of dragon dust; (2) the Culverts water; (3) the Brood
 Mother dead: the gland she wanted is a coil of wire, and she keeps it.
 
-> "I bottled dust from the dragon's wound. In the morning it had crawled back into one piece. I need a bigger bottle."
+> "I bottled dust from a cliff dragon's wound. In the morning it had crawled back into one piece. I need a bigger bottle."
 > "Hold still, Auralis. One drop. You have plenty."
 
 ### Kael (he, wayfarer)

@@ -146,20 +146,21 @@ func (ui *UISystem) drawItemCategoryTabs(screen *ebiten.Image, x, y, w, selected
 		active := i == selected
 		// Hover belongs to the live surface: under a modal the strip is decoration.
 		hover := clickable && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
-		ui.drawDialogTab(screen, r, active)
+		// Match the outside trim of an occupied slot even on the text tab.
+		trim := iconSlotTrimBounds(r)
 		if i == inventoryTabAll {
+			ui.drawDialogTab(screen, trim, active)
 			buttonText.centered(screen, "All", r.x, r.y, r.w, r.h, color.White)
 		} else {
-			icon := inventoryFilterIcons[i]
-			pad := max(4, r.w/8)
-			drawImageScaled(screen, ui.game.sprites.GetSprite(icon), r.x+pad, r.y+pad, r.w-2*pad, r.h-2*pad)
-		}
-		if active {
-			drawFilledRect(screen, r.x+5, r.bottom()-3, r.w-10, 2, color.RGBA{231, 194, 112, 255})
+			ui.drawIconSlotTrim(screen, r.x, r.y, r.w, r.h)
+			ui.drawSlotIcon(screen, inventoryFilterIcons[i], r)
 		}
 		if hover {
-			drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, color.RGBA{213, 178, 110, 255})
+			drawRectBorder(screen, trim.x, trim.y, trim.w, trim.h, 1, color.RGBA{213, 178, 110, 255})
 			ui.queueTooltip([]string{inventoryTabs[i].label}, mx+12, my+12)
+		}
+		if active {
+			drawFilledRect(screen, r.x+5, trim.bottom()+1, r.w-10, 2, color.RGBA{231, 194, 112, 255})
 		}
 		ui.onClick(r, clickable, func() { selectTab(i) })
 	}

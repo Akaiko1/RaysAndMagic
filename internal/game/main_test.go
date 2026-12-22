@@ -1,9 +1,11 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"image/color"
 	"os"
+	"runtime"
 	"testing"
 
 	"ugataima/internal/character"
@@ -49,9 +51,14 @@ func runOnDrawFrame(fn func(screen *ebiten.Image)) {
 
 // AllocsPerRun counts allocations across the process. Drain pending graphics
 // commands and park the live debug loop while measuring, so frame/driver work
-// cannot look like game allocations.
+// cannot look like game allocations. The collection first is best effort: it
+// lets the cleanup earlier tests left behind run before the count.
 // Keep f on the test goroutine, including any fatal assertion and its cleanup.
 func gameAllocsPerRun(runs int, f func()) float64 {
+	collected := make(chan struct{})
+	runtime.SetFinalizer(new([64]int), func(*[64]int) { close(collected) })
+	runtime.GC()
+	<-collected
 	if os.Getenv("RAM_DEBUG_SIM") != "" {
 		parked, resume := make(chan struct{}), make(chan struct{})
 		debugSimJobs <- func(*ebiten.Image) {
@@ -117,6 +124,31 @@ func (*testMainGame) Layout(w, h int) (int, int) {
 	return 320, 240
 }
 
+// setSuiteUIFont draws the suite in the shipped default font, as players get
+// it. RAM_TEST_UI_FONT=<key> runs it in another shipped font, so every
+// text-fit check is exercised with its glyph widths.
+func setSuiteUIFont() {
+	previous := config.GlobalConfig
+	cfg, err := config.LoadConfig("../../config.yaml")
+	config.GlobalConfig = previous
+	if err == nil {
+		err = loadUIFonts(cfg.Display.Fonts)
+	}
+	if err != nil {
+		panic(err)
+	}
+	key := cmp.Or(os.Getenv("RAM_TEST_UI_FONT"), cfg.Display.DefaultFont)
+	if uiFontAtlases[key] == nil {
+		panic(fmt.Sprintf("the test suite's font %q is not shipped", key))
+	}
+	setActiveUIFont(uiFontAtlases[key])
+	suiteUIFont = key
+}
+
+// suiteUIFont is the font the suite draws in. Every fixture config names it as
+// the default, so a game booted by a test keeps it active.
+var suiteUIFont string
+
 func TestMain(m *testing.M) {
 	config.MustLoadStatuses("../../assets/statuses.yaml")
 	config.MustLoadStackBadges("../../assets/stack_badges.yaml")
@@ -125,18 +157,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	displayDeviceScale = func() float64 { return 1 }
-	// RAM_TEST_UI_FONT=<key> runs the whole suite in one of the shipped
-	// fonts, so every text-fit check is exercised with its glyph widths.
-	if key := os.Getenv("RAM_TEST_UI_FONT"); key != "" {
-		cfg, err := config.LoadConfig("../../config.yaml")
-		if err == nil {
-			err = loadUIFonts(cfg.Display.Fonts)
-		}
-		if err != nil || uiFontAtlases[key] == nil {
-			panic(fmt.Sprintf("RAM_TEST_UI_FONT=%s: %v", key, err))
-		}
-		setActiveUIFont(uiFontAtlases[key])
-	}
+	setSuiteUIFont()
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		os.Exit(m.Run())
 	}

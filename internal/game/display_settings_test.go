@@ -55,7 +55,8 @@ func TestLogicalScreenSizeInterfaceScale(t *testing.T) {
 // Layout is the real entry. On every test display each saved preset lays the
 // interface out in its frame's UI units, draws it at the screen's native
 // resolution (a whole number of pixels per unit wherever the frame is sharp)
-// and leaves the 3D view at Normal's frame, whatever the preset.
+// and leaves the 3D view at Normal's frame, whatever the preset. A preset the
+// screen does not offer puts the next smaller one in effect and stays chosen.
 func TestInterfaceSizeReachesLayout(t *testing.T) {
 	for _, d := range interfaceTestDisplays {
 		t.Run(d.name, func(t *testing.T) {
@@ -64,10 +65,17 @@ func TestInterfaceSizeReachesLayout(t *testing.T) {
 			t.Cleanup(func() { displayDeviceScale = prev })
 			displayDeviceScale = func() float64 { return d.scale }
 			nativeW, nativeH := int(math.Round(float64(d.outW)*d.scale)), int(math.Round(float64(d.outH)*d.scale))
+			inEffect := 0
 			for i, size := range h.g.config.Display.InterfaceSizes {
 				h.g.config.PlayerInterfaceSize = size.Key
 				w, hh := h.loop.Layout(d.outW, d.outH)
 				want := d.want[i]
+				if !want.same {
+					inEffect = i
+				}
+				if got, key := h.g.interfaceSizeIndex(), h.g.interfaceSizeKey(); got != inEffect || key != size.Key {
+					t.Fatalf("%s: preset %d in effect with %q chosen, want %d", size.Key, got, key, inEffect)
+				}
 				if h.g.config.GetScreenWidth() != want.w || h.g.config.GetScreenHeight() != want.h {
 					t.Fatalf("%s: interface frame %dx%d, want %dx%d", size.Key,
 						h.g.config.GetScreenWidth(), h.g.config.GetScreenHeight(), want.w, want.h)
@@ -250,12 +258,24 @@ func TestDisplaySettingsOfferedSizes(t *testing.T) {
 			if g.interfaceSizeKey() != wantKey {
 				t.Fatalf("clicking Largest chose %q, want %q", g.interfaceSizeKey(), wantKey)
 			}
-			g.config.PlayerInterfaceSize = "large"
-			presentInputScreen(h)
-			h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == ebiten.KeyRight })
-			updateInputScreen(h)
-			if g.interfaceSizeKey() != wantKey {
-				t.Fatalf("Right from Large chose %q, want %q", g.interfaceSizeKey(), wantKey)
+			// The arrows step from the preset in effect: a saved Largest this
+			// screen shows as Large steps down to Normal.
+			left := "normal"
+			if tc.largestOffers {
+				left = "large"
+			}
+			for _, step := range []struct {
+				key        ebiten.Key
+				from, want string
+			}{{ebiten.KeyRight, "large", wantKey}, {ebiten.KeyLeft, "largest", left}} {
+				g.config.PlayerInterfaceSize = step.from
+				g.audioSettingsSelection = displayRowSize
+				presentInputScreen(h)
+				h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == step.key })
+				updateInputScreen(h)
+				if g.interfaceSizeKey() != step.want || g.audioSettingsSelection != displayRowSize {
+					t.Fatalf("%v from %s chose %q on row %d, want %q", step.key, step.from, g.interfaceSizeKey(), g.audioSettingsSelection, step.want)
+				}
 			}
 		})
 	}
@@ -264,13 +284,17 @@ func TestDisplaySettingsOfferedSizes(t *testing.T) {
 // The preference file is the only source across restarts; anything unusable
 // falls back to the configured default, and a failed save stays retryable.
 func TestDisplayPreferencesFile(t *testing.T) {
+	fallback := loadTestConfig(t).Display.DefaultInterfaceSize
+	if fallback == "largest" {
+		t.Fatal("the saved row below needs a preset other than the default")
+	}
 	cases := []struct {
 		name, body, want string
 	}{
-		{"missing", "", "normal"},
-		{"saved large", `{"interface_size":"large"}`, "large"},
-		{"unknown preset", `{"interface_size":"huge"}`, "normal"},
-		{"corrupt", `{"interface_size":`, "normal"},
+		{"missing", "", fallback},
+		{"saved largest", `{"interface_size":"largest"}`, "largest"},
+		{"unknown preset", `{"interface_size":"huge"}`, fallback},
+		{"corrupt", `{"interface_size":`, fallback},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -306,15 +330,15 @@ func TestDisplayPreferencesFile(t *testing.T) {
 		if err := os.MkdirAll(path, 0700); err != nil {
 			t.Fatal(err)
 		}
-		g.setInterfaceSize("large")
-		if !g.displaySettingsDirty || g.settingsSaveError == "" || g.interfaceSizeKey() != "large" {
+		g.setInterfaceSize("largest")
+		if !g.displaySettingsDirty || g.settingsSaveError == "" || g.interfaceSizeKey() != "largest" {
 			t.Fatal("save failure silently accepted or dropped the choice")
 		}
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
 		g.saveAudioSettings() // leaving or switching a tab retries every pending save
-		if g.displaySettingsDirty || g.settingsSaveError != "" || readDisplayPreference(t) != "large" {
+		if g.displaySettingsDirty || g.settingsSaveError != "" || readDisplayPreference(t) != "largest" {
 			t.Fatal("save did not recover")
 		}
 	})
@@ -361,14 +385,15 @@ func readDisplayFontPreference(t *testing.T) (font, size string) {
 // unknown or absent font falls back to the default without costing the saved
 // size.
 func TestDisplayFontPreference(t *testing.T) {
-	def := loadTestConfig(t).Display.DefaultFont
+	shipped := loadTestConfig(t).Display
+	def := shipped.DefaultFont
 	for _, tc := range []struct {
 		name, body, font, size string
 	}{
-		{"missing file", "", def, "normal"},
-		{"saved font", `{"interface_size":"large","font":"alagard"}`, "alagard", "large"},
-		{"unknown font", `{"interface_size":"large","font":"papyrus"}`, def, "large"},
-		{"file from before fonts", `{"interface_size":"large"}`, def, "large"},
+		{"missing file", "", def, shipped.DefaultInterfaceSize},
+		{"saved font", `{"interface_size":"largest","font":"alagard"}`, "alagard", "largest"},
+		{"unknown font", `{"interface_size":"largest","font":"papyrus"}`, def, "largest"},
+		{"file from before fonts", `{"interface_size":"largest"}`, def, "largest"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			storage.SetDataRootForTesting(t.TempDir())

@@ -23,21 +23,22 @@ func (ui *UISystem) drawOverlayInterfaces(screen *ebiten.Image) {
 
 	// Draw main menu (ESC)
 	if ui.game.mainMenuOpen {
-		ui.drawMainMenu(screen)
+		ui.drawOverlay(screen, ui.drawMainMenu)
 	}
 
 	// Draw dialog if active
 	if ui.game.dialogActive {
 		if offer := ui.game.pendingQuestOffer; offer != nil {
-			ui.discardLowerHoverText()
-			ui.drawIllustratedChoice(screen, offer.choice, ui.topModalLayer() == modalLayerQuestOffer, ui.game.resolveQuestOffer)
+			ui.drawOverlay(screen, func(dst *ebiten.Image) {
+				ui.drawIllustratedChoice(dst, offer.choice, ui.topModalLayer() == modalLayerQuestOffer, ui.game.resolveQuestOffer)
+			})
 		} else {
-			ui.drawNPCDialog(screen)
+			ui.drawOverlay(screen, ui.drawNPCDialog)
 		}
 	}
 
 	if ui.game.mapOverlayOpen {
-		ui.drawMapOverlay(screen)
+		ui.drawOverlay(screen, ui.drawMapOverlay)
 	}
 }
 
@@ -216,11 +217,9 @@ func (ui *UISystem) drawCardsContent(screen *ebiten.Image, content layoutRect) {
 		hovered := ui.drawCardCell(screen, key, x, y, icon, "empty")
 		if def := cardDef(key); def != nil {
 			// Label box = one column pitch minus a small gutter, centered on the
-			// card; a name cut to fit shows in full on hover, so neighbouring
-			// labels never collide.
-			labelW := layout.labelW
-			labelX := x - (labelW-icon)/2
-			drawCenteredUIText(screen, def.Name, labelX, y+icon+2, labelW, 14)
+			// card, so neighbouring labels never collide.
+			label := layoutRect{x - (layout.labelW-icon)/2, y + icon + cardNameGap, layout.labelW, uiTextCharHeight}
+			drawCenteredLines(screen, def.Name, label, color.White)
 
 			if hovered {
 				hover = ui.appendCardArtHintRows(cardItemTooltipRows(key), key)

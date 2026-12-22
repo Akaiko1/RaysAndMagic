@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"gopkg.in/yaml.v3"
@@ -186,6 +187,35 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 	last := make([]float64, w*h)    // depth (1/z) of the face painted last
 	nearest := make([]float64, w*h) // of the nearest model face covering the pixel
 	g.frameCount = 1000
+	// offNearest fills the drawn faces in paint order and counts the pixels
+	// they cover, and those whose last face is not the nearest of the model's
+	// own faces, which own projects with the builder set up for the model.
+	// Faces of the skipped materials are left out.
+	offNearest := func(skip []int, own func(b *worldModelBuilder)) (painted, wrong int) {
+		m := &r.worldMesh
+		drawn := len(m.faces)
+		clear(last)
+		clear(nearest)
+		for _, i := range m.order {
+			if !slices.Contains(skip, int(m.faces[i].vertices[0].Custom3)) {
+				fillTriangleDepth(m.faces[i].vertices, w, h, func(p int, q float64) { last[p] = q })
+			}
+		}
+		own(&m.builder)
+		for _, f := range m.faces[drawn:] {
+			fillTriangleDepth(f.vertices, w, h, func(p int, q float64) { nearest[p] = max(nearest[p], q) })
+		}
+		m.faces = m.faces[:drawn]
+		for p := range last {
+			if last[p] > 0 || nearest[p] > 0 {
+				painted++
+				if last[p] == 0 || nearest[p] == 0 || math.Abs(nearest[p]-last[p]) > last[p]*1e-3 {
+					wrong++
+				}
+			}
+		}
+		return painted, wrong
+	}
 	wideAuthored := 0
 	for _, key := range shippedPropModels(t) {
 		g.world.NPCs = nil
@@ -218,27 +248,12 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 					}
 					l, f, u := checkPropFaceKeys(r.worldMesh.faces, float32(w), float32(h))
 					lowered, farther, unexplained = lowered+l, farther+f, unexplained+u
-					clear(last)
-					clear(nearest)
-					for _, i := range r.worldMesh.order {
-						fillTriangleDepth(r.worldMesh.faces[i].vertices, w, h, func(p int, q float64) { last[p] = q })
-					}
-					// The builder collectPropModels set up for the prop.
-					pose, b := g.propPose(npc), &r.worldMesh.builder
-					pose.eachPosedFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
-					pose.eachFlameFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
-					for _, f := range r.worldMesh.faces[drawn:] {
-						fillTriangleDepth(f.vertices, w, h, func(p int, q float64) { nearest[p] = max(nearest[p], q) })
-					}
-					r.worldMesh.faces = r.worldMesh.faces[:drawn]
-					for p := range last {
-						if last[p] > 0 || nearest[p] > 0 {
-							painted++
-							if last[p] == 0 || nearest[p] == 0 || math.Abs(nearest[p]-last[p]) > last[p]*1e-3 {
-								wrong++
-							}
-						}
-					}
+					pose := g.propPose(npc)
+					n, off := offNearest(nil, func(b *worldModelBuilder) {
+						pose.eachPosedFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
+						pose.eachFlameFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
+					})
+					painted, wrong = painted+n, wrong+off
 				}
 			}
 		}
@@ -271,6 +286,46 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 				wideAuthored++
 			}
 		})
+	}
+	// Traps: armed, and while their parts and waves move. The flame and sparks
+	// a blast throws over its mechanism are left out.
+	g.world.NPCs = nil
+	for key, def := range config.GlobalTrapConfig.Traps {
+		trap := PlacedTrap{Key: key, MapKey: currentMapKey(), TileX: 5, TileY: 5}
+		x, y := TileCenterFromTile(trap.TileX, trap.TileY, ts)
+		for _, at := range []float64{-1, .05, .1, .2, .36, .6} {
+			g.traps, g.trapBursts = []PlacedTrap{trap}, nil
+			if at >= 0 {
+				g.traps = nil
+				g.startTrapBurst(trap)
+				g.trapBursts[0].born -= int64(g.framesForSeconds(at * trapBurstSeconds))
+			}
+			painted, wrong := 0, 0
+			for _, tiles := range []float64{1.1, 2.5} {
+				for k := range 8 {
+					az := (float64(k) + .3) * math.Pi / 4
+					g.camera.X, g.camera.Y = x+math.Cos(az)*tiles*ts, y+math.Sin(az)*tiles*ts
+					g.camera.Angle = az + math.Pi
+					collectPropFrame(r).sortFaces()
+					n, off := offNearest([]int{worldFlame, worldSparks}, func(b *worldModelBuilder) {
+						pose := r.worldMesh.projectedProps[0].key.pose
+						pose.eachPosedFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
+						if pose.fired && pose.model.waves != nil {
+							b.progress, b.triangles = pose.progress, b.triangles[:0]
+							pose.model.waves(b)
+							for i := range b.triangles {
+								b.projectTriangle(&b.triangles[i])
+							}
+						}
+					})
+					painted, wrong = painted+n, wrong+off
+				}
+			}
+			t.Logf("%s at %.2f: %d of %d pixels off the nearest face", def.ArmedFx, at, wrong, painted)
+			if painted == 0 || wrong*1000 > painted {
+				t.Errorf("%s at %.2f: %d of %d pixels off the nearest face or unpainted", def.ArmedFx, at, wrong, painted)
+			}
+		}
 	}
 	if wideAuthored == 0 {
 		t.Error("no shipped model is authored with a face wider than a strip: the reach check has nothing to catch")
@@ -433,7 +488,7 @@ func TestWorldOverlapOrderSkipsRowsPaniniHides(t *testing.T) {
 			f.depth = float64(5 * (len(m.faces) + 1))
 			m.faces = append(m.faces, f)
 		}
-		m.overlap[0].order(m.faces[:2], worldOverlapView{w, h, tc.projection})
+		m.lanes[0].overlap.order(m.faces[:2], worldOverlapView{w, h, tc.projection})
 		want := 10.
 		if tc.kept {
 			want = 5

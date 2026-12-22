@@ -1,0 +1,41 @@
+// The cut stone carries local XYZ. Keep the mineral bands attached through
+// a full turn and retire inclusions as the shard shrinks.
+func earthFacet(uv vec2, tint, info vec4, gem bool) vec4 {
+    z := info.z
+    l := info.y
+    spec := info.w
+    p := uv + vec2(.32,-.59)*z
+    detail := 1.-smoothstep(.034,.18,length(fwidth(p)))
+    if gem {
+        // Light refracts off a darker, inverted cut inside the emerald.
+        facets := abs(uv.x*.56-uv.y*.74)
+        cut := max(facets, abs(uv.x*.81+uv.y*.35))
+        table := .51-.37*abs(z-.64)
+        bevel := smoothstep(table-.019,table+.014,cut)
+        gleam := soft(16.*(p.x-.39*p.y-.42+.17*sin(Time*3.)))
+        deep := vec3(.004,.086,.088)
+        bright := mix(tint.rgb,vec3(.039,.87,.36),.69)
+        rgb := mix(deep,bright,.085+.65*l*l+.11*spec)
+        interior := soft((z-.57+.21*uv.y)*5.1)*(.45+.32*bevel)
+        rgb += vec3(.047,.51,.178)*interior
+        rgb *= 1.-.29*detail*bevel
+        rgb += vec3(.68,1.,.82)*(.44*pow(spec,13.)+.31*gleam*detail+.42*smoothstep(.79,.98,z))
+        rgb += vec3(.59,1.,.77)*detail*(.29*stripe(cut-table,.037)+.44*stripe(z-.6+.21*uv.y,.024)*bevel)
+        return vec4(rgb,1.)*tint.a
+    }
+    stone := cloud(uv*2.61+vec2(.62,1.82)*z)
+    relief := cloud(p*8.3+vec2(0.,z*4.))
+    grain := (noise(p*33.)-.5)*detail
+    chip := floor((.65*stone+.35*relief)*6.)/6.
+    shade := (.23+.91*l)*(.62+.48*chip+.24*relief+.23*grain)
+    // A broken vein with a hot lip. It fades into the unbroken stone.
+    seam := abs(z+.31*uv.x-.42*uv.y+.61*stone+.17*relief-.66)
+    branch := abs(uv.x+.35*z-.53*uv.y+.48*stone-.49)+.38*max(0.,seam-.21)
+    split := min(seam,branch)
+    exposed := detail*smoothstep(.13,.54,relief)
+    rgb := tint.rgb*shade*(1.-.72*exposed*(1.-smoothstep(.018,.06,split)))
+    rgb += vec3(.96,.82,.64)*(.13*smoothstep(.49,.74,stone)+.17*pow(spec,8.)+.22*exposed*stripe(split-.067,.043)*l)
+    hot := (1.-smoothstep(.006,.029,split))*exposed
+    rgb += vec3(1.,.49,.088)*hot*(.56+.44*stone)
+    return vec4(rgb,1.)*tint.a
+}

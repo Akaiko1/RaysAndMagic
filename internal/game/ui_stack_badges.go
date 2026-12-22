@@ -25,9 +25,9 @@ const (
 )
 
 // heroSealColumn is the slot rectangles of the card whose panel is at
-// (panelX, panelY), top first.
-func heroSealColumn(panelX, panelY, count int) [heroSealSlots]layoutRect {
-	x := panelX + partySealX
+// (panelX, panelY) and panelW wide, top first.
+func heroSealColumn(panelX, panelY, panelW, count int) [heroSealSlots]layoutRect {
+	x := panelX + partySealX(panelW)
 	if count == 0 {
 		return [heroSealSlots]layoutRect{}
 	}

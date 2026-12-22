@@ -198,7 +198,7 @@ func drawTooltipLayout(screen *ebiten.Image, rows character.CardRows, colors []c
 		drawThinRail(screen, layoutRect{x, y, layout.w, layout.h}, frameSilver)
 	}
 	if icon != "" && sprites != nil {
-		drawImageScaled(screen, sprites.GetSprite(icon), x+layout.w-tooltipIconSize-6, y+6, tooltipIconSize, tooltipIconSize)
+		drawContentIcon(screen, sprites.PreviewIcon(icon), layoutRect{x + layout.w - tooltipIconSize - 6, y + 6, tooltipIconSize, tooltipIconSize}, nil)
 	}
 	for i, row := range layout.rows {
 		kind := rows[row.source].Kind

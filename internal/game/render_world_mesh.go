@@ -162,14 +162,16 @@ type worldMeshRenderer struct {
 	sortedKeys     []faceSortKey
 	projectedProps []projectedProp
 	propJobs       []propProjectionJob
-	// The game and lane count of the projectProps call in progress.
+	changedProps   int // this frame's jobs whose slot holds another projection
+	// The game, first job and lane count of the projectProps call in progress.
 	laneGame   *MMGame
+	laneFirst  int
 	laneStride int
 	nextFace   int
 	vertices   []ebiten.Vertex
 	indices    []uint16
 	warmed     bool
-	models     map[string]trapCachedModel
+	trapLayer  trapMeshLayer
 	terrain    map[edgeVariant]edgeMesh
 	builder    worldModelBuilder
 	// props holds each prop model's face range this frame; hover is the
@@ -178,10 +180,9 @@ type worldMeshRenderer struct {
 	// prop's faces drawn, rimmed how far the rim has followed them.
 	props []propFaceRange
 	// wards are the warded prop models' motes this frame (placeWards).
-	wards []propWard
-	// overlap holds one order scratch per prop lane; nearArms is armsNear's.
-	overlap  [maxPropLanes]worldOverlapScratch
-	nearArms []treeArmBound
+	wards    []propWard
+	lanes    [maxPropLanes]propLane
+	nearArms []treeArmBound // armsNear's storage
 	hover    struct {
 		first, last     int
 		painted, rimmed float64
@@ -314,11 +315,11 @@ const (
 	worldIron  = iota // metal; iron, brass and steel shade alike (scratched,
 	worldBrass        // specular) and differ only in their authored colour
 	worldSteel
-	worldGlass      // transparent cyan glass
-	worldSand       // flowing hourglass sand and lit seams
-	worldGlow       // slowly shimmering glow
+	worldGlass      // hourglass crystal
+	worldSand       // lit seams
+	worldGlow       // time wave
 	worldEmber      // coal bed
-	worldPlume      // world-oriented flame plume planes
+	worldSparks     // flying embers
 	worldWood       // grain, knots and plank joints
 	worldStone      // stone grain
 	worldFlame      // the camp flame volume
@@ -346,6 +347,12 @@ const (
 	worldDrift
 	worldRootShade
 	worldLavaSpike
+	worldForged
+	worldHoned
+	worldDial
+	worldCore
+	worldShadow
+	worldStream
 )
 
 // The ground cover materials can use projective interpolation in Panini.
@@ -369,10 +376,44 @@ func worldLoreFront(material int) bool {
 // material culls its back faces.
 func worldTwoSided(material int) bool {
 	switch material {
-	case worldGlass, worldSand, worldGlow, worldEmber, worldPlume, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade:
+	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade:
 		return true
 	}
 	return false
+}
+
+// worldLayered reports the materials of a trap's mechanism, drawn on the
+// supersampled layer (drawTrapSurface): a trap can be a few pixels tall, its
+// teeth and rims thinner than one. Its shadow, flame and sparks have soft
+// edges and go straight to the scene.
+func worldLayered(material int) bool {
+	switch material {
+	case worldGlass, worldGlow, worldForged, worldHoned, worldDial, worldCore, worldStream:
+		return true
+	}
+	return false
+}
+
+// worldLayerBand is how far, in tiles, each half of a layered model paints
+// from its middle: about half a trap's radius.
+const worldLayerBand = .17
+
+// layerDepth is the painter depth of a layered face this deep. The halves of
+// a model beyond its middle and before it each paint at one depth, so what
+// stands in the mechanism goes between them, and the grass around it splits
+// the model into two layer passes at most, not one per blade. A body standing
+// in the model parts it at its own depth instead.
+func (b *worldModelBuilder) layerDepth(depth float64) float64 {
+	middle, band := b.origin[1], worldLayerBand*b.ts
+	far, near := middle+band, middle-band
+	if b.within > 0 {
+		middle = b.within
+		far, near = max(far, middle+sceneryPropPaintGap), min(near, middle-sceneryPropPaintGap)
+	}
+	if depth > middle {
+		return far
+	}
+	return near
 }
 
 // worldFaceUV reports the materials whose shader reads the face coordinates
@@ -391,11 +432,11 @@ func (g *MMGame) startTrapBurst(t PlacedTrap) {
 	g.trapBursts = append(g.trapBursts, trapBurst{key: t.Key, mapKey: t.MapKey, tx: t.TileX, ty: t.TileY, born: g.frameCount})
 }
 
-var trapModels = map[string]func(*worldModelBuilder){
-	"cleave_blades": (*worldModelBuilder).cleave,
-	"bear_jaws":     (*worldModelBuilder).bear,
-	"stasis_rings":  (*worldModelBuilder).stasis,
-	"blast_coals":   (*worldModelBuilder).blast,
+var trapModels = map[string]func(*trapBuilder){
+	"cleave_blades": (*trapBuilder).cleave,
+	"bear_jaws":     (*trapBuilder).bear,
+	"stasis_rings":  (*trapBuilder).stasis,
+	"blast_coals":   (*trapBuilder).blast,
 }
 
 func validateTrapFxStyles() {
@@ -417,7 +458,7 @@ func (r *Renderer) bindWorldMaterialUniforms() {
 		return
 	}
 	m.opts.Blend = ebiten.BlendSourceOver
-	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:]}
+	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:], "TrapLayer": m.trapLayer.transform[:]}
 }
 
 func worldWallDepthScale(distance float64) float64 { return math.Max(distance, 64) * 2 }
@@ -455,10 +496,7 @@ func (r *Renderer) prepareWorldMaterial() {
 		}
 		code := wallDepthCode(d, scale)
 		m.nearestWall = min(m.nearestWall, code)
-		top := 0.0
-		if x < len(r.game.wallTopBuffer) {
-			top = r.game.wallTopBuffer[x]
-		}
+		top := r.sceneryWallTop(x)
 		m.pixels[x*4], m.pixels[x*4+1] = byte(code>>8), byte(code)
 		m.pixels[x*4+2], m.pixels[x*4+3] = 0, 255
 		// Keep both depth and wall top at 16-bit precision in opaque texels.
@@ -553,8 +591,14 @@ func (r *Renderer) placedModel(x, y, ox, oz, ts float64) *worldModelBuilder {
 		axisX: [2]float64{xx - ox, xz - oz}, axisY: [2]float64{yx - ox, yz - oz},
 	}
 	b := &r.worldMesh.builder
-	*b = worldModelBuilder{modelPlacement: placement, faces: &r.worldMesh.faces, alpha: 1, triangles: b.triangles[:0]}
+	b.place(placement, &r.worldMesh.faces)
 	return b
+}
+
+// place starts a model at placement, projecting into faces; only the
+// triangles' storage carries over.
+func (b *worldModelBuilder) place(placement modelPlacement, faces *[]worldMeshFace) {
+	*b = worldModelBuilder{modelPlacement: placement, faces: faces, alpha: 1, triangles: b.triangles[:0]}
 }
 
 // Map dressing follows the authored floor. Fly and Water Walk must not
@@ -567,76 +611,11 @@ func authoredWalkableTile(w *world.World3D, x, y int) bool {
 	return data != nil && data.Walkable
 }
 
-func (r *Renderer) collectTrapModels() {
-	m := &r.worldMesh
-	g := r.game
-	if g.world == nil || len(g.traps)+len(g.trapBursts) == 0 {
-		return
-	}
-	ts := float64(g.config.GetTileSize())
-	collect := func(key, mapKey string, tx, ty int, progress float64) {
-		if !mapKeyOnCurrentWorld(mapKey) {
-			return
-		}
-		def, ok := config.GetTrapDefinition(key)
-		if !ok {
-			return
-		}
-		draw := trapModels[def.ArmedFx]
-		if draw == nil {
-			return
-		}
-		x, y := (float64(tx)+.5)*ts, (float64(ty)+.5)*ts
-		if math.Hypot(x-g.camera.X, y-g.camera.Y) > g.camera.ViewDist+2*ts {
-			return
-		}
-		ox, oz, ok := g.renderHelper.cameraSpaceXY(x, y)
-		if !ok {
-			return
-		}
-		b := r.placedModel(x, y, ox, oz, ts)
-		b.progress, b.accent = progress, def.BorderColor
-		if progress >= 0 {
-			b.alpha = math.Min(1, (1-progress)*4)
-		}
-		var triangles []worldModelTriangle
-		if progress < 0 {
-			if m.models == nil {
-				m.models = make(map[string]trapCachedModel, len(trapModels))
-			}
-			cached, ready := m.models[def.ArmedFx]
-			if !ready || cached.accent != def.BorderColor {
-				draw(b)
-				cached = trapCachedModel{accent: def.BorderColor, triangles: append(cached.triangles[:0], b.triangles...)}
-				m.models[def.ArmedFx] = cached
-			}
-			triangles = cached.triangles
-		} else {
-			// Activation really deforms the model; reuse one scratch buffer.
-			draw(b)
-			triangles = b.triangles
-		}
-		for i := range triangles {
-			b.projectTriangle(&triangles[i])
-		}
-	}
-	for _, t := range g.traps {
-		collect(t.Key, t.MapKey, t.TileX, t.TileY, -1)
-	}
-	for _, t := range g.trapBursts {
-		p := float64(g.frameCount-t.born) / float64(g.config.GetTPS()) / trapBurstSeconds
-		if p >= 0 && p < 1 {
-			collect(t.key, t.mapKey, t.tx, t.ty, p)
-		}
-	}
-}
-
 func (r *Renderer) collectWorldModels() {
 	m := &r.worldMesh
 	m.faces = m.faces[:0]
 	m.nextFace = 0
 	m.props, m.hover.first, m.hover.last, m.hover.pending = m.props[:0], 0, 0, false
-	r.collectTrapModels()
 	r.collectPropModels()
 	r.collectWallTorchModels()
 	r.collectLoreFronts()
@@ -892,8 +871,9 @@ func (v *worldOverlapView) shows(t *worldScreenTriangle, p *worldScreenPolygon) 
 // order makes faces, listed in paint order, keep that order wherever two of
 // them overlap on screen: a face's painter depth drops to the nearest depth
 // among the earlier faces it overlaps inside the view. The others keep their
-// own depths, so sprites still sort among them by position. The painter sorts
-// every face by depth and keeps equal ones in index order.
+// own depths, so sprites still sort among them by position, and a floor wash
+// (infinitely deep) stays under them all. The painter sorts every face by
+// depth and keeps equal ones in index order.
 func (s *worldOverlapScratch) order(faces []worldMeshFace, view worldOverlapView) {
 	n := len(faces)
 	if n < 2 {
@@ -938,7 +918,7 @@ func (s *worldOverlapScratch) order(faces []worldMeshFace, view worldOverlapView
 	s.seen = s.seen[:n]
 	for j := range n {
 		t := &s.faces[j]
-		if t.flat || !s.visible.clip(t, &view) {
+		if t.flat || math.IsInf(faces[j].depth, 1) || !s.visible.clip(t, &view) {
 			continue
 		}
 		if s.stamp++; s.stamp == 0 {
@@ -1195,7 +1175,12 @@ func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 	m := &r.worldMesh
 	h := &m.hover
 	p := worldRaster(dst)
-	if p == nil && !m.opts.AntiAlias {
+	layered := worldLayered(int(m.faces[index].vertices[0].Custom3))
+	if layered != m.trapLayer.queued {
+		r.flushWorldFaces(dst)
+		m.trapLayer.queued = layered
+	}
+	if p == nil && !m.opts.AntiAlias && !layered {
 		// Classic and Wide already have final pixel coordinates. Panini
 		// applies the same test after projection. Keep the original faces
 		// for sorting, picking and the hover outline in every view.
@@ -1242,7 +1227,10 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	if len(m.indices) == 0 {
 		return
 	}
-	if p := worldRaster(dst); p != nil {
+	if m.trapLayer.queued {
+		r.drawTrapSurface(dst, worldRaster(dst))
+		m.trapLayer.queued = false
+	} else if p := worldRaster(dst); p != nil {
 		p.vertices, p.indices = p.vertices[:0], p.indices[:0]
 		appendSurfaceMesh(p, m.vertices, m.indices, paniniWorldMaterial)
 		r.drawProjectedWorldFaces(dst, p, p.vertices, p.indices)
@@ -1263,8 +1251,9 @@ func (r *Renderer) drawProjectedWorldFaces(dst *ebiten.Image, p *paniniRasterize
 	dst.DrawTrianglesShader32(vertices, indices, shaderProgram("world_material.kage"), &opts)
 }
 
-// Static armed models cache tile-space topology, normals and material UVs.
-// Only camera-dependent projection, visibility and lighting run every frame.
+// Static armed models cache tile-space topology, normals and material UVs. A
+// prop's or trap's projection and light are kept while its key holds
+// (propProjectionKey); only visibility is tested again every frame.
 type worldModelTriangle struct {
 	points         [3]worldModelPoint
 	normal, center worldModelPoint
@@ -1272,10 +1261,6 @@ type worldModelTriangle struct {
 	rgb            [3]int
 	material       int
 	alpha          float64
-}
-type trapCachedModel struct {
-	accent    [3]int
-	triangles []worldModelTriangle
 }
 
 // Constant for a model during a draw. The builder is reset at each placement.
@@ -1289,6 +1274,7 @@ type modelPlacement struct {
 	view                 modelProjection
 	origin, axisX, axisY [2]float64
 	x, y, ts             float64
+	within               float64 // painter depth of the body standing in the model, or 0 (bodyWithin)
 }
 
 type worldModelBuilder struct {
@@ -1313,14 +1299,6 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 		return
 	}
 	nx, ny, nz := n.x/length, n.y/length, n.z/length
-	flameWidth, flameBottom, flameHeight := 0.0, 0.0, 0.0
-	if material == worldPlume {
-		flameBottom = math.Min(a.z, math.Min(c.z, d.z))
-		flameHeight = math.Max(a.z, math.Max(c.z, d.z)) - flameBottom
-		for _, p := range [3]worldModelPoint{a, c, d} {
-			flameWidth = math.Max(flameWidth, math.Abs(-ny*p.x+nx*p.y))
-		}
-	}
 	face := worldModelTriangle{points: [3]worldModelPoint{a, c, d}, normal: worldModelPoint{nx, ny, nz}, center: worldTriangleCenter(a, c, d), rgb: rgb, material: material, alpha: alpha}
 	for i, p := range face.points {
 		u, v := p.x, p.y
@@ -1331,18 +1309,38 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 				u, v = p.x, p.z
 			}
 		}
-		if material == worldPlume {
-			u, v = (-ny*p.x+nx*p.y)/flameWidth*.5, (p.z-flameBottom)/flameHeight
+		if material == worldGlass || material == worldStream {
+			u, v = p.x+p.y*.6, p.z
 		}
 		face.uv[i] = [2]float64{u, v}
 	}
 	b.triangles = append(b.triangles, face)
 }
 
+// worldWallDepthSlack is how far behind the wall's drawn face, in world units,
+// a mesh fragment still shows; world_material.kage repeats it.
+const worldWallDepthSlack = .07
+
 const (
 	worldModelNear = 1.0
 	worldUVScale   = 1024 // pixel-unit atlas precision, paired with world_material.kage
 )
+
+// clipNear appends to dst the part of a convex polygon at least near away from
+// the eye. between is the point the share t of the way from p to q.
+func clipNear[T any](dst, polygon []T, near float64, depth func(T) float64, between func(p, q T, t float64) T) []T {
+	for i, p := range polygon {
+		q := polygon[(i+1)%len(polygon)]
+		from, to := depth(p), depth(q)
+		if from >= near {
+			dst = append(dst, p)
+		}
+		if (from >= near) != (to >= near) {
+			dst = append(dst, between(p, q, (near-from)/(to-from)))
+		}
+	}
+	return dst
+}
 
 func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	nx, ny, nz := face.normal.x, face.normal.y, face.normal.z
@@ -1373,6 +1371,9 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	if worldLoreFront(face.material) {
 		vertex.Custom0, vertex.Custom1 = float32(b.progress), float32(b.front)
 	}
+	if face.material == worldGlass {
+		vertex.Custom1 = float32(math.Abs(facing) / eyeLength)
+	}
 	if face.material == worldPaper || worldLampCore(face.material) {
 		vertex.Custom0 = float32(math.Max(0, facing/eyeLength))
 		if face.material != worldPaper {
@@ -1396,17 +1397,9 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	points := source[:]
 	var clipped [4]worldClipPoint
 	if min(source[0].z, source[1].z, source[2].z) < near {
-		points = clipped[:0]
-		for i, p := range source {
-			q := source[(i+1)%len(source)]
-			if p.z >= near {
-				points = append(points, p)
-			}
-			if (p.z >= near) != (q.z >= near) {
-				t := (near - p.z) / (q.z - p.z)
-				points = append(points, worldClipPoint{p.x + (q.x-p.x)*t, near, p.height + (q.height-p.height)*t, p.u + (q.u-p.u)*t, p.v + (q.v-p.v)*t})
-			}
-		}
+		points = clipNear(clipped[:0], points, near, func(p worldClipPoint) float64 { return p.z }, func(p, q worldClipPoint, t float64) worldClipPoint {
+			return worldClipPoint{p.x + (q.x-p.x)*t, near, p.height + (q.height-p.height)*t, p.u + (q.u-p.u)*t, p.v + (q.v-p.v)*t}
+		})
 	}
 	for k := 1; k+1 < len(points); k++ {
 		f := worldMeshFace{}
@@ -1437,8 +1430,10 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		}
 		// Paint the floor wash before any upright geometry, including
 		// its own flames. Wall clipping uses true per-pixel depth.
-		if face.material == worldLoreStrip || face.material == worldLoreBurst {
+		if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldShadow {
 			f.depth = math.Inf(1)
+		} else if worldLayered(face.material) {
+			f.depth = b.layerDepth(f.depth)
 		}
 		*b.faces = append(*b.faces, f)
 	}

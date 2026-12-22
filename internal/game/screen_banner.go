@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	"strings"
 
@@ -45,6 +44,7 @@ const (
 	bannerTravelPx  = 30  // how far above its rest position it enters from
 	bannerRestY     = 58  // rest position of the banner's centre line
 	bannerScale     = 2.0 // smaller than the victory heading, same metal body
+	bannerLineH     = uiTextCharHeight * int(bannerScale)
 	bannerPlatePadX = 28
 	bannerPlatePadY = 10
 
@@ -356,34 +356,16 @@ func (g *MMGame) flushLegendaryDropBanner() {
 	// Hand the slice over; [:0] would share the array with a later append.
 	names := g.pendingLegendaryDrops
 	g.pendingLegendaryDrops = nil
-	g.queueBanner(bannerLegendaryDrop, legendaryDropBannerText(names, g.config.GetScreenWidth()))
+	g.queueBanner(bannerLegendaryDrop, legendaryDropBannerText(names))
 }
 
-// legendaryDropBannerText is the wording; names past the band are counted, not
-// clipped mid-word.
-func legendaryDropBannerText(names []string, screenW int) string {
+// legendaryDropBannerText names every legendary of the haul.
+func legendaryDropBannerText(names []string) string {
 	label := "Legendary drop - "
 	if len(names) > 1 {
 		label = "Legendary drops - "
 	}
-	full := label + strings.Join(names, ", ")
-	// A lone name is always shown: "1 items" says less than a clipped title.
-	if len(names) == 1 || screenBannerFits(full, screenW) {
-		return full
-	}
-	// Drop names off the tail until the line fits, then say how many are unnamed.
-	for shown := len(names) - 1; shown >= 1; shown-- {
-		text := fmt.Sprintf("%s%s +%d more", label, strings.Join(names[:shown], ", "), len(names)-shown)
-		if screenBannerFits(text, screenW) {
-			return text
-		}
-	}
-	return fmt.Sprintf("%s%d items", label, len(names))
-}
-
-// screenBannerFits asks the renderer's own layout whether a line survives uncut.
-func screenBannerFits(text string, screenW int) bool {
-	return screenBannerLayout(screenW, text, 0).text == text
+	return label + strings.Join(names, ", ")
 }
 
 // screenBannerAnim maps a banner's age to its fade and its offset ABOVE the rest
@@ -405,8 +387,8 @@ func (g *MMGame) screenBannerAnim(frame, hold int) (alpha, offsetY float64) {
 // screenBannerGeometry is the banner's placement for one frame - the single
 // geometry source the renderer draws from and the tests measure.
 type screenBannerGeometry struct {
-	text           string // clipped to the band between the corner readouts
-	cx, cy         int    // heading centre
+	lines          []string // the text, wrapped to the band between the corner readouts
+	cx, cy         int      // centre of the first line
 	plateX, plateY int
 	plateW, plateH int
 	textW          int
@@ -422,7 +404,7 @@ func screenBannerLayout(screenW int, text string, offset float64) screenBannerGe
 }
 
 func screenBannerLayoutWithIcon(screenW int, text string, offset float64, withIcon bool) screenBannerGeometry {
-	plateH := int(float64(uiTextCharHeight)*bannerScale) + 2*bannerPlatePadY
+	plateH := bannerLineH + 2*bannerPlatePadY // of a one-line heading
 	iconBand := 0
 	if withIcon {
 		iconBand = plateH + 4
@@ -432,19 +414,21 @@ func screenBannerLayoutWithIcon(screenW int, text string, offset float64, withIc
 		maxTextPx = 120
 	}
 	scale := float64(bannerScale)
-	clipped := clipUIText(text, int(float64(maxTextPx)/scale))
 	g := screenBannerGeometry{
-		text:  clipped,
-		textW: int(float64(uiTextWidth(clipped)) * scale),
+		lines: balancedUILines(text, int(float64(maxTextPx)/scale)),
 		cx:    (screenW + iconBand) / 2,
 		cy:    bannerRestY - int(offset),
 	}
+	for _, line := range g.lines {
+		g.textW = max(g.textW, int(float64(uiTextWidth(line))*scale))
+	}
+	// Further lines grow the plate downward.
 	g.plateW = g.textW + 2*bannerPlatePadX
-	g.plateH = plateH
+	g.plateH = plateH + (len(g.lines)-1)*bannerLineH
 	g.plateX = g.cx - g.plateW/2
-	g.plateY = g.cy - g.plateH/2
+	g.plateY = g.cy - plateH/2
 	if withIcon {
-		g.icon = layoutRect{g.plateX - iconBand, g.plateY, plateH, plateH}
+		g.icon = layoutRect{g.plateX - iconBand, g.plateY + (g.plateH-plateH)/2, plateH, plateH}
 	}
 	return g
 }
@@ -493,7 +477,9 @@ func (ui *UISystem) drawScreenBannerGeometry(screen *ebiten.Image, geo screenBan
 	drawMetalPlate(screen, geo.plateX, geo.plateY, geo.plateW, 2, rule)
 	drawMetalPlate(screen, geo.plateX, geo.plateY+geo.plateH-2, geo.plateW, 2, rule)
 
-	drawScaledMetalCenteredTextAlpha(screen, geo.text, geo.cx, geo.cy, bannerScale, tint, alpha)
+	for i, line := range geo.lines {
+		drawScaledMetalCenteredTextAlpha(screen, line, geo.cx, geo.cy+i*bannerLineH, bannerScale, tint, alpha)
+	}
 }
 
 // fadeVectorColor fades a colour for an animating vector fill. ebiten's vector

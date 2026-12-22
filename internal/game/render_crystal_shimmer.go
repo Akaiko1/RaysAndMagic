@@ -77,7 +77,7 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 		top := bottom - height
 		drawBottom := bottom
 		if x < len(r.game.depthBuffer) && standeeColumnOccluded(depth, r.game.depthBuffer[x], 0) {
-			drawBottom = math.Min(drawBottom, r.game.wallTopBuffer[x])
+			drawBottom = math.Min(drawBottom, r.sceneryWallTop(x))
 		}
 		if drawBottom <= top {
 			continue

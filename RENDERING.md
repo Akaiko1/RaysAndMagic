@@ -448,8 +448,17 @@ tree (`eachBackToFrontAmong`), cut where they cross a node plane.
 At 2.25 tiles from the guild, Panini projects about 40k vertices for the tree
 against 28k for the unordered model. The ordered guild costs 1.0-1.5 ms of
 Draw a frame more than the unordered one in Wide and Panini at 1.1 tiles, and
-0.3 ms in Classic (M3, 3840x2160, one thread). Traps, the glacier, wall
-torches, sun pyres and solar flares keep the centre sort.
+0.3 ms in Classic (M3, 3840x2160, one thread). The glacier, wall torches,
+sun pyres and solar flares keep the centre sort.
+
+Traps are prop models too (`render_trap_models.go`): the same trees, moving
+parts, projection slots and prewarm. Their mechanism draws on the 2x
+supersampled layer (`worldLayered`, `drawTrapSurface`), and every other face
+painted between two mechanism faces ends that layer pass. So the mechanism
+paints at two depths only, one beyond the trap's middle and one before it
+(`worldLayerBand`): grass on the tile splits a trap into two passes at most.
+The shadow lies under everything at an infinite depth, which the overlap fit
+leaves alone; the flame and sparks draw straight to the scene.
 
 A billboard sprite is one plane at its own depth; a crossed tree is four
 arms, each at its own depth (`splitCrossedTreesForPainterOrder`). Each is

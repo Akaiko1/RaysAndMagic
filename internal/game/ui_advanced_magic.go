@@ -11,43 +11,68 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// spellAutoSealW is the AUTO toggle without its word: the brass seal alone.
-const spellAutoSealW = 22
+const (
+	spellAutoPad   = 4  // air on both sides of the AUTO toggle's word
+	spellAutoSealW = 16 // room for the sliding seal beside the word
+	spellAutoLineH = 2  // the stone's line under the word, without the seal
+)
 
-// spellAutocastRect is the AUTO toggle beside the SP cost, with room for the
-// costliest spell's. A card too narrow for the word and the cost keeps the
-// seal alone, so the cost stays whole.
-func spellAutocastRect(x, y, w, iconSize int) layoutRect {
-	cost := uiTextWidth(spellCostText(config.MaxSpellPointsCost())) + 4
-	width := uiTextWidth(uitext.Text("advanced.auto_label")) + 24
-	if width+cost > w-8 {
-		width = spellAutoSealW
-	}
-	margin := max(4, (w-width-cost)/2)
-	return layoutRect{x + w - margin - width, y + iconSize + 8 + uiTextCharHeight + 2, width, uiTextCharHeight}
+// spellAutoWordW is the AUTO toggle around its word alone.
+func spellAutoWordW() int {
+	return uiTextWidth(uitext.Text("advanced.auto_label")) + 2*spellAutoPad
 }
 
-// spellCostRect is where a spell card prints its SP cost: the stats row, left
-// of the AUTO toggle when the spell has one.
-func spellCostRect(x, y, w, iconSize int, autocast bool) layoutRect {
-	r := layoutRect{x + 4, y + iconSize + 8 + uiTextCharHeight + 2, w - 8, uiTextCharHeight}
-	if autocast {
-		box := spellAutocastRect(x, y, w, iconSize)
-		r.x = x + (x + w - box.right())
-		r.w = box.x - r.x - 4
+// spellAutocastRect is the AUTO toggle in a spell card's stats row, beside the
+// SP cost, with room for the costliest spell's. A narrow card gives up the
+// sliding seal: the word and the cost stay whole.
+func spellAutocastRect(stats layoutRect) layoutRect {
+	cost := uiTextWidth(spellCostText(config.MaxSpellPointsCost())) + 4
+	width := spellAutoWordW() + spellAutoSealW
+	if width+cost > stats.w {
+		width = spellAutoWordW()
 	}
-	return r
+	margin := max(0, (stats.w-width-cost)/2)
+	return layoutRect{stats.right() - margin - width, stats.y, width, stats.h}
+}
+
+// spellAutoLineRect is the stone's line inside a toggle's frame; empty beside
+// the sliding seal, which shows the stone itself.
+func spellAutoLineRect(box layoutRect) layoutRect {
+	if box.w > spellAutoWordW() {
+		return layoutRect{box.x + spellAutoPad, box.bottom() - 1, box.w - 2*spellAutoPad, 0}
+	}
+	return layoutRect{box.x + spellAutoPad, box.bottom() - 1 - spellAutoLineH, box.w - 2*spellAutoPad, spellAutoLineH}
+}
+
+// spellStatsLine is the text line of a card's stats row: the letters of AUTO
+// stand midway between the toggle's frame and the stone's line, in any font.
+// The SP cost shares the line on every card, toggle or not.
+func spellStatsLine(stats layoutRect) layoutRect {
+	inside := layoutRect{stats.x, stats.y + 1, stats.w, spellAutoLineRect(spellAutocastRect(stats)).y - stats.y - 1}
+	return layoutRect{stats.x, uiInkCenteredY(inside, uitext.Text("advanced.auto_label")), stats.w, uiTextCharHeight}
+}
+
+// spellCostRect is where a spell card prints its SP cost: the stats line, left
+// of the AUTO toggle when the spell has one.
+func spellCostRect(stats layoutRect, autocast bool) layoutRect {
+	line := spellStatsLine(stats)
+	if autocast {
+		box := spellAutocastRect(stats)
+		line.x += line.right() - box.right()
+		line.w = box.x - line.x - 4
+	}
+	return line
 }
 
 func spellCostText(cost int) string { return uitext.Text("spell.card_cost", cost) }
 
 // Keep the toggle beside the SP cost, outside the spell art and name.
 // Displayed-input registration precedes the whole-card click/drag handlers.
-func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCharacter, d spells.SpellDefinition, x, y, w, iconSize int) {
+func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCharacter, d spells.SpellDefinition, stats layoutRect) {
 	if !d.HasAutocast() {
 		return
 	}
-	box := spellAutocastRect(x, y, w, iconSize)
+	box := spellAutocastRect(stats)
 	on := c.SpellState.Automatic[string(d.ID)]
 	mx, my := uiCursorPosition()
 	hover := !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, box.x, box.y, box.right(), box.bottom())
@@ -56,21 +81,27 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 	if on || hover {
 		ink = color.RGBA{255, 232, 175, 255}
 	}
-	if box.w > spellAutoSealW {
-		buttonText.centered(screen, uitext.Text("advanced.auto_label"), box.x+3, box.y, box.w-21, box.h, ink)
-	}
-	// A tiny sliding brass seal is part of one labelled hit target, not a
-	// second checkbox. The lit school-colour stone makes enabled state clear.
-	cx, cy := float32(box.right()-11), float32(box.y)+float32(box.h)/2
-	uiStrokeLine(screen, cx-4, cy, cx+4, cy, 7, color.RGBA{6, 8, 10, 255}, true)
-	knobX := cx - 3
-	var knob color.Color = color.RGBA{122, 111, 94, 255}
+	var stone color.Color = color.RGBA{122, 111, 94, 255}
 	if on {
-		knobX = cx + 3
-		knob = SchoolColor(d.School)
+		stone = SchoolColor(d.School)
 	}
-	uiFillCircle(screen, knobX, cy, 3, knob, true)
-	uiFillCircle(screen, knobX-.6, cy-.7, .8, color.RGBA{255, 235, 188, 230}, true)
+	line := spellStatsLine(stats)
+	buttonText.centered(screen, uitext.Text("advanced.auto_label"), box.x, line.y, spellAutoWordW(), line.h, ink)
+	if under := spellAutoLineRect(box); under.h == 0 {
+		// A tiny sliding brass seal is part of one labelled hit target, not a
+		// second checkbox. The lit school-colour stone makes enabled state clear.
+		cx, cy := float32(box.right()-11), float32(box.y)+float32(box.h)/2
+		uiStrokeLine(screen, cx-4, cy, cx+4, cy, 7, color.RGBA{6, 8, 10, 255}, true)
+		knobX := cx - 3
+		if on {
+			knobX = cx + 3
+		}
+		uiFillCircle(screen, knobX, cy, 3, stone, true)
+		uiFillCircle(screen, knobX-.6, cy-.7, .8, color.RGBA{255, 235, 188, 230}, true)
+	} else {
+		// No room for the seal: the same stone colour underlines the word.
+		drawFilledRect(screen, under.x, under.y, under.w, under.h, stone)
+	}
 	ui.rareBookClick(box, true, func() {
 		if c.SpellState.Automatic == nil {
 			c.SpellState.Automatic = make(map[string]bool)

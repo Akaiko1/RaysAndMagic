@@ -57,8 +57,6 @@ func (ui *UISystem) drawStatDistributionPopup(screen *ebiten.Image) {
 	g := ui.game
 	member := g.party.Members[charIdx]
 	interactive := ui.topModalLayer() == modalLayerStat
-	// The popup owns this hover layer: discard tips from the HUD beneath it.
-	ui.discardLowerHoverText()
 
 	screenW, screenH := g.config.GetScreenWidth(), g.config.GetScreenHeight()
 	popup := statPopupRect(screenW, screenH)
@@ -591,10 +589,10 @@ func (ui *UISystem) drawLevelUpChoicePopup(screen *ebiten.Image) {
 }
 
 // drawLevelUpOption fills one offer row: what it teaches on the left, what it
-// changes on the right, and a check box in pickers.
+// changes on the right or, in a two-line row, below, and a check box in pickers.
 func (ui *UISystem) drawLevelUpOption(screen *ebiten.Image, r layoutRect, option levelUpChoiceOption, focused, chosen, multi, tagSchool bool) {
 	style := rowTextStyle(focused)
-	icon := layoutRect{r.x + 6, r.y + (r.h-24)/2, 24, 24}
+	icon := layoutRect{r.x + 6, r.y + (r.h-masteryLadderSize)/2, masteryLadderSize, masteryLadderSize}
 	textY := r.y + (r.h-uiTextCharHeight)/2
 	right := r.right() - 10
 	if multi {
@@ -620,19 +618,31 @@ func (ui *UISystem) drawLevelUpOption(screen *ebiten.Image, r layoutRect, option
 	case option.hasMastery:
 		drawMasteryLadder(screen, icon, option.masteryRank)
 		name = strings.TrimSuffix(option.masteryPrefix, ": ")
-		detail = []coloredTextSegment{
-			{text: option.masteryCurrent, color: gameplayInk.muted},
-			{text: " -> ", color: gameplayInk.muted},
-			{text: option.masteryNext, color: skillBadgeStyle.tint},
-		}
+		detail = masteryStepSegments(option.masteryCurrent, option.masteryNext)
 	}
-	if detailW := coloredTextWidth(detail); detailW > 0 {
+	nameX := icon.right() + 10
+	switch detailW := coloredTextWidth(detail); {
+	case detailW > 0 && r.h >= skillTrainerRowH:
+		textY = r.y + r.h/2 - uiTextCharHeight
+		style.segments(screen, nameX, textY+uiTextCharHeight, detail)
+	case detailW > 0:
 		style.segments(screen, right-detailW, textY, detail)
 		right -= detailW + 12
 	}
-	nameX := icon.right() + 10
 	style.draw(screen, clipUIText(name, right-nameX), nameX, textY, nameInk)
 }
+
+// masteryStepSegments is a rank gained: the held rank muted, the next one in
+// the level-choice gold.
+func masteryStepSegments(current, next string) []coloredTextSegment {
+	return []coloredTextSegment{
+		{text: current + " -> ", color: gameplayInk.muted},
+		{text: next, color: skillBadgeStyle.tint},
+	}
+}
+
+// masteryLadderSize is the box a row gives its rank ladder or icon.
+const masteryLadderSize = 24
 
 // drawMasteryLadder is the four mastery ranks as pips: held ranks lit in ink,
 // the rank this offer grants in gold, the rest dark.
@@ -796,37 +806,54 @@ func (ui *UISystem) drawDialogueChoicesBody(screen *ebiten.Image, npc *character
 }
 
 // tabGreetingWrapColumns wraps the greeting on tab-style dialogs (spell trader,
-// merchant, skill trainer) to the box width. Keep these greetings to <=2 lines:
-// the portrait strip sits at dialogY+78, just below a two-line greeting.
+// merchant, skill trainer) to the box width; they hold dialogGreetingLines.
 const tabGreetingWrapColumns = 78
 
 // Spell-trader layout constants.
 const (
 	spellTraderPortraitSize = 56
-	spellTraderPortraitGap  = 28 // wider gap so name labels under portraits don't overlap.
+	spellTraderPortraitGap  = 56 // room for "Seraphina L30" in the wider fonts
 	spellTraderIconSize     = 48
 	spellTraderIconGap      = 10
 	spellTraderGridCols     = 6
-	// A cell is icon, price line, row gap - each with its own height. Folding
-	// the price into a magic "icon + 14" left it 2px short of a real text line,
-	// so a five-digit price ("22000 g") put its descenders on the frame of the
-	// icon in the row below.
-	spellTraderPriceGap = 4 // icon bottom -> price line; clears the selection frame
-	spellTraderPriceH   = uiTextCharHeight
-	spellTraderRowGap   = 10 // price line -> next row's selection frame
-	spellTraderCellH    = spellTraderIconSize + spellTraderPriceGap + spellTraderPriceH
-	spellTraderRowPitch = spellTraderCellH + spellTraderRowGap
-	// Price labels are fitted to the COLUMN PITCH, not the icon, so a long
-	// price stops short of the neighbouring cell (same rule as merchantPriceBoxW).
-	spellTraderPriceBoxW = spellTraderIconSize + spellTraderIconGap - 2
-	// Portrait strip sits this far below the dialog top - low enough that a
-	// two-line greeting clears the selected-character frame above it.
+	spellTraderRowPitch     = spellTraderIconSize + iconPriceRowH
+	spellTraderPriceBoxW    = spellTraderIconSize + spellTraderIconGap - iconPriceAir
+	// Portrait strip sits this far below the dialog top - low enough that the
+	// greeting clears the selected-character frame above it.
 	spellTraderPortraitTop = 92
 	// Two icon rows per page is the most that fits between the grid top and the
 	// instructions without overlapping; the rest paginate.
 	spellTraderGridRows = 2
 	spellTraderPerPage  = spellTraderGridCols * spellTraderGridRows
 )
+
+// spellTraderInk is what a spell's frame says about it; the legend under the
+// grid says the same words in the same colours.
+var spellTraderInk = struct{ selected, learnable, cannot, known color.RGBA }{
+	selected:  color.RGBA{220, 180, 60, 255},
+	learnable: color.RGBA{80, 200, 80, 220},
+	cannot:    color.RGBA{200, 80, 80, 220},
+	known:     color.RGBA{120, 120, 120, 220},
+}
+
+func spellTraderLegend() []coloredTextSegment {
+	const gap = "   "
+	return []coloredTextSegment{
+		{text: uitext.Text("dialog.legend_selected") + gap, color: spellTraderInk.selected},
+		{text: uitext.Text("dialog.legend_learnable") + gap, color: spellTraderInk.learnable},
+		{text: uitext.Text("dialog.legend_cannot") + gap, color: spellTraderInk.cannot},
+		{text: uitext.Text("dialog.legend_known") + gap, color: spellTraderInk.known},
+		{text: uitext.Text("dialog.legend_hover"), color: gameplayInk.muted},
+	}
+}
+
+// portraitCaptionRect is the first caption line under a portrait in a strip:
+// clear of the selection frame, and as wide as the gap to its neighbours lets
+// it be.
+func portraitCaptionRect(portrait layoutRect, gap int) layoutRect {
+	w := portrait.w + gap - 4
+	return layoutRect{portrait.x - (w-portrait.w)/2, portrait.bottom() + 6, w, uiTextCharHeight}
+}
 
 // spellTraderGridTop is the Y of the spell icon grid (just below the portraits).
 func spellTraderGridTop(dialogY int) int {
@@ -858,15 +885,6 @@ func spellTraderIconRect(dialogX, dialogY, slot int) (x, y, w, h int) {
 		gridY + row*spellTraderRowPitch,
 		spellTraderIconSize,
 		spellTraderIconSize
-}
-
-// spellTraderPriceRect is the price line under a spell icon: centred on the
-// icon, clear of both neighbours and of the icon row below.
-func spellTraderPriceRect(iconX, iconY int) (x, y, w, h int) {
-	return iconX - (spellTraderPriceBoxW-spellTraderIconSize)/2,
-		iconY + spellTraderIconSize + spellTraderPriceGap,
-		spellTraderPriceBoxW,
-		spellTraderPriceH
 }
 
 // spellTraderPagerY is the Y of the page nav row (below the two icon rows).
@@ -911,7 +929,7 @@ func (ui *UISystem) drawDialogFolderTabsEnabled(screen *ebiten.Image, dialogX, d
 // drawShopFolderTabs lays a shop dialog's tabs left of its floating display.
 func (ui *UISystem) drawShopFolderTabs(screen *ebiten.Image, dialogX, dialogY int, labels []string) {
 	ui.drawFolderTabs(screen, labels, true, func(i int) layoutRect {
-		return merchantFolderTabRect(dialogX, dialogY, i, len(labels))
+		return merchantFolderTabRect(dialogX, dialogY, i, labels)
 	})
 }
 
@@ -967,7 +985,7 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 	}
 
 	greetingText := ui.game.npcShopHeaderLine(ui.game.dialogNPC, uitext.Text("dialog.spell_trader_prompt"))
-	ui.drawWrappedTextWithOverflow(screen, greetingText, layout.greeting, 2, dialogueLineHeight)
+	ui.drawDialogGreeting(screen, greetingText, layout.greeting)
 
 	goldText := uitext.Text("dialog.party_gold", ui.game.party.Gold)
 	drawUIText(screen, clipUIText(goldText, layout.balance.w), layout.balance.x, layout.balance.y)
@@ -983,10 +1001,8 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 		}
 		ui.drawPortraitCover(screen, ui.game.bigPortraitName(member), x, y, w, h)
 		label := uitext.Text("dialog.member_level_short", member.Name, member.Level)
-		// +6 (not +2) so the label clears the selection frame's bottom edge
-		// (y+h+3); it spans the gaps to its neighbours' labels.
-		lw := w + spellTraderPortraitGap - 4
-		drawCenteredUIText(screen, label, x-(lw-w)/2, y+h+6, lw, uiTextCharHeight)
+		c := portraitCaptionRect(layoutRect{x, y, w, h}, spellTraderPortraitGap)
+		drawCenteredUIText(screen, label, c.x, c.y, c.w, c.h)
 	}
 
 	// Spell icon grid.
@@ -1019,21 +1035,21 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 		// Frame: selected = bright gold; can-learn = green; cannot = red; known = gray.
 		switch {
 		case i == ui.game.dialogSelectedSpell:
-			drawRectBorder(screen, x-3, y-3, w+6, h+6, 3, color.RGBA{220, 180, 60, 255})
+			drawRectBorder(screen, x-3, y-3, w+6, h+6, 3, spellTraderInk.selected)
 		case alreadyKnows:
-			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{120, 120, 120, 220})
+			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, spellTraderInk.known)
 		case selectedChar != nil && canLearn:
-			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{80, 200, 80, 220})
+			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, spellTraderInk.learnable)
 		case selectedChar != nil:
-			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, color.RGBA{200, 80, 80, 220})
+			drawRectBorder(screen, x-2, y-2, w+4, h+4, 2, spellTraderInk.cannot)
 		}
 
 		// Icon.
 		ui.drawIconOrInitials(screen, spellTooltipIconName(spells.SpellID(spellKey)), npcSpell.Name, x, y, w, color.RGBA{42, 32, 45, 255}, color.RGBA{})
 
 		// Cost under the icon, in its own line of the cell.
-		costX, costY, costW, costH := spellTraderPriceRect(x, y)
-		drawCenteredTextWithShadow(screen, uitext.Text("dialog.gold_price_short", npcSpell.Cost), costX, costY, costW, costH,
+		cost := iconPriceRect(x, y, w, spellTraderPriceBoxW)
+		drawCenteredTextWithShadow(screen, uitext.Text("dialog.gold_price_short", npcSpell.Cost), cost.x, cost.y, cost.w, cost.h,
 			purchasePriceColor(canLearn && !alreadyKnows && ui.game.canAfford(npcSpell.Cost)))
 
 		// Dim overlay if known.
@@ -1072,14 +1088,15 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 
 	// Instructions (two condensed lines).
 	drawUIText(screen, clipUIText(uitext.Text("dialog.click_portrait_spell_to_select_double_click"), layout.footer[0].w), layout.footer[0].x, layout.footer[0].y)
-	drawUIText(screen, clipUIText(uitext.Text("dialog.gold_selected_green_learnable_red_cannot_gray"), layout.footer[1].w), layout.footer[1].x, layout.footer[1].y)
+	drawColoredTextSegments(screen, layout.footer[1].x, layout.footer[1].y, spellTraderLegend())
 }
 
 // Skill-trainer layout.
 const (
 	skillTrainerPortraitSize = 80
-	skillTrainerPortraitGap  = 32 // room for "Level 1 Sorcerer" in the wider fonts
-	skillTrainerListTop      = 56 // first mastery row offset inside the popup
+	skillTrainerPortraitGap  = 32
+	skillTrainerRule         = 32 // the line under the popup's header
+	skillTrainerListTop      = skillTrainerRule + 4
 	skillTrainerFooterH      = 68 // pager row + instructions line at the popup bottom
 )
 
@@ -1087,7 +1104,7 @@ const (
 // and its footer. Geometry-derived and shared by renderer and input, so the
 // list can never run over the pager/instructions.
 func skillTrainerPageSize(popupH int) int {
-	n := (popupH - skillTrainerListTop - skillTrainerFooterH) / UIRowSpacing
+	n := (popupH - skillTrainerListTop - skillTrainerFooterH) / skillTrainerRowPitch
 	if n < 1 {
 		n = 1
 	}
@@ -1103,74 +1120,130 @@ func skillTrainerPortraitRect(dialogX, dialogY, dialogWidth, i int) (x, y, w, h 
 		skillTrainerPortraitSize
 }
 
-// skillTrainerRowW is the width of the trainer popup's option rows and pager.
-const skillTrainerRowW = 396
+// The trainer popup's option rows and pager share one width. An offer takes two
+// text lines, and a one-unit rule parts it from the next.
+const (
+	skillTrainerPopupW     = 420
+	skillTrainerPopupInset = 30 // dialog top and bottom to the popup
+	skillTrainerRowInset   = 12
+	skillTrainerRowPad     = 6
+	skillTrainerRowPadY    = 3
+	skillTrainerRowW       = skillTrainerPopupW - 2*skillTrainerRowInset
+	skillTrainerRowH       = 2*uiTextCharHeight + 2*skillTrainerRowPadY
+	skillTrainerRowPitch   = skillTrainerRowH + 1
+)
 
 // skillTrainerOptionRect returns the rect for the row-th mastery option ON THE
 // CURRENT PAGE inside the modal popup (top-anchored).
 func skillTrainerOptionRect(popupX, popupY, row int) (x, y, w, h int) {
-	return popupX + 12, popupY + skillTrainerListTop + row*UIRowSpacing, skillTrainerRowW, UIRowHeight
+	return popupX + skillTrainerRowInset, popupY + skillTrainerListTop + row*skillTrainerRowPitch, skillTrainerRowW, skillTrainerRowH
 }
 
 // skillTrainerPopupLayout is the trainer popup's fixed chrome around its option
-// rows: the centred header, the gold and hint text origins, and the pager.
+// rows: the header line the hero and the party's gold share, the pager and the
+// hint, in as many lines as it needs.
 type skillTrainerPopupLayout struct {
-	header, gold, pager, hint layoutRect
+	header, pager, hint layoutRect
+	hintLines           []string
 }
 
 func makeSkillTrainerPopupLayout(px, py, pw, ph int) skillTrainerPopupLayout {
+	lines := wrapUIHints(uitext.Text("dialog.click_to_select_double_click_train_esc"), skillTrainerRowW)
+	hintH := len(lines) * uiTextCharHeight
 	return skillTrainerPopupLayout{
-		header: layoutRect{px, py + 10, pw, 18},
-		gold:   layoutRect{px + 12, py + 30, pw - 24, uiTextCharHeight},
-		pager:  layoutRect{px + 12, py + ph - 46, skillTrainerRowW, pagerBtnH},
-		hint:   layoutRect{px + 12, py + ph - 22, pw - 24, uiTextCharHeight},
+		header:    layoutRect{px + skillTrainerRowInset, py + 10, skillTrainerRowW, uiTextCharHeight},
+		pager:     layoutRect{px + skillTrainerRowInset, py + ph - 31 - hintH, skillTrainerRowW, pagerBtnH},
+		hint:      layoutRect{px + skillTrainerRowInset, py + ph - 7 - hintH, skillTrainerRowW, hintH},
+		hintLines: lines,
 	}
 }
 
 func skillTrainerPopupRect(dialogX, dialogY, dialogWidth, dialogHeight int) (x, y, w, h int) {
-	popupW := 420
-	popupH := dialogHeight - 60
-	return dialogX + (dialogWidth-popupW)/2, dialogY + 30, popupW, popupH
+	const w0, inset = skillTrainerPopupW, skillTrainerPopupInset
+	return dialogX + (dialogWidth-w0)/2, dialogY + inset, w0, dialogHeight - 2*inset
 }
 
+// trainerOfferTexts is one offer's four texts: the skill and its price on the
+// first line, the rank it gains and the missing gold on the second.
+type trainerOfferTexts struct {
+	name, price string
+	ranks       []coloredTextSegment
+	note        string
+}
+
+func makeTrainerOfferTexts(option trainerOption, gold int) trainerOfferTexts {
+	texts := trainerOfferTexts{
+		name:  option.Label,
+		price: uitext.Text("dialog.training_price", option.Cost),
+		ranks: masteryStepSegments(option.Current.String(), option.Next.String()),
+	}
+	if option.Cost > gold {
+		texts.note = uitext.Text("dialog.need_gold")
+	}
+	return texts
+}
+
+// trainerOfferTextBox is where an offer's two lines stand in its row, right of
+// the rank ladder.
+func trainerOfferTextBox(r layoutRect) layoutRect {
+	x := r.x + skillTrainerRowPad + masteryLadderSize + 10
+	return layoutRect{x, r.y + skillTrainerRowPadY, r.right() - skillTrainerRowPad - x, 2 * uiTextCharHeight}
+}
+
+func (ui *UISystem) drawTrainerOffer(screen *ebiten.Image, r layoutRect, option trainerOption, gold int, focused bool) {
+	style, texts, box := rowTextStyle(focused), makeTrainerOfferTexts(option, gold), trainerOfferTextBox(r)
+	drawMasteryLadder(screen, layoutRect{r.x + skillTrainerRowPad, r.y + (r.h-masteryLadderSize)/2, masteryLadderSize, masteryLadderSize}, int(option.Current))
+	nameInk := gameplayInk.text
+	if focused {
+		nameInk = gameplayInk.heading
+	}
+	second := box.y + uiTextCharHeight
+	priceX := box.right() - uiTextWidth(texts.price)
+	style.draw(screen, clipUIText(texts.name, priceX-12-box.x), box.x, box.y, nameInk)
+	style.draw(screen, texts.price, priceX, box.y, purchasePriceColor(option.Cost <= gold))
+	style.segments(screen, box.x, second, texts.ranks)
+	style.draw(screen, texts.note, box.right()-uiTextWidth(texts.note), second, gameplayInk.muted)
+}
+
+// drawSkillTrainerDialog draws the party list, or the clicked hero's masteries
+// in its place: the list would show in scraps around the popup.
 func (ui *UISystem) drawSkillTrainerDialog(screen *ebiten.Image, dialogX, dialogY, dialogWidth, dialogHeight int) {
+	if ui.game.skillTrainerPopup &&
+		ui.game.selectedCharIdx >= 0 &&
+		ui.game.selectedCharIdx < len(ui.game.party.Members) {
+		ui.drawSkillTrainerPopup(screen, dialogX, dialogY, dialogWidth, dialogHeight)
+		return
+	}
+
 	layout := computeNPCDialogSectionLayout(layoutRect{dialogX, dialogY, dialogWidth, dialogHeight}, true)
 	titleText := uitext.Text("dialog.mastery_trainer", ui.game.dialogNPC.Name)
 	drawUIText(screen, clipUIText(titleText, layout.title.w), layout.title.x, layout.title.y)
 
 	greeting := ui.game.npcShopHeaderLine(ui.game.dialogNPC, uitext.Text("dialog.choose_a_character_to_view_trainable_masteries"))
-	ui.drawWrappedTextWithOverflow(screen, greeting, layout.greeting, 2, dialogueLineHeight)
+	ui.drawDialogGreeting(screen, greeting, layout.greeting)
 	drawUIText(screen, clipUIText(uitext.Text("dialog.party_gold", ui.game.party.Gold), layout.balance.w), layout.balance.x, layout.balance.y)
 
 	// Portrait row.
 	mouseX, mouseY := uiCursorPosition()
 	for i, member := range ui.game.party.Members {
 		x, y, w, h := skillTrainerPortraitRect(dialogX, dialogY, dialogWidth, i)
-		hover := isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h)
-		if hover && !ui.game.skillTrainerPopup {
+		if isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
 			drawRectBorder(screen, x-3, y-3, w+6, h+6, 3, color.RGBA{210, 170, 80, 240})
 		}
 		ui.drawPortraitCover(screen, ui.game.bigPortraitName(member), x, y, w, h)
-		// +8/+24 keep both labels clear of the hover/selection frame (y+h+3);
-		// they span the gaps to their neighbours' labels.
-		lw := w + skillTrainerPortraitGap - 4
-		drawCenteredUIText(screen, member.Name, x-(lw-w)/2, y+h+8, lw, uiTextCharHeight)
-		drawCenteredUIText(screen, uitext.Text("dialog.level", member.Level, member.ClassDisplayName()), x-(lw-w)/2, y+h+24, lw, uiTextCharHeight)
+		// Name, level and class take a line each.
+		c := portraitCaptionRect(layoutRect{x, y, w, h}, skillTrainerPortraitGap)
+		drawCenteredUIText(screen, member.Name, c.x, c.y, c.w, c.h)
+		drawCenteredTextWithShadow(screen, uitext.Text("dialog.level", member.Level), c.x, c.y+c.h, c.w, c.h, gameplayInk.muted)
+		drawCenteredTextWithShadow(screen, member.ClassDisplayName(), c.x, c.y+2*c.h, c.w, c.h, gameplayInk.muted)
 	}
 
 	drawUIText(screen, clipUIText(uitext.Text("dialog.click_a_portrait_to_view_trainable_masteries"), layout.footer[0].w), layout.footer[0].x, layout.footer[0].y)
-
-	// Modal popup on top when character was clicked.
-	if ui.game.skillTrainerPopup &&
-		ui.game.selectedCharIdx >= 0 &&
-		ui.game.selectedCharIdx < len(ui.game.party.Members) {
-		ui.drawSkillTrainerPopup(screen, dialogX, dialogY, dialogWidth, dialogHeight)
-	}
 }
 
 func (ui *UISystem) drawSkillTrainerPopup(screen *ebiten.Image, dialogX, dialogY, dialogWidth, dialogHeight int) {
-	// The parent dialog remains decorative under this modal, but its popup's
-	// own pager still belongs to the displayed top layer.
+	// The parent dialog is only a frame around this modal, but the popup's own
+	// pager still belongs to the displayed top layer.
 	suspended := ui.displayedInput.suspended
 	if ui.topModalLayer() == modalLayerSkillTrainer {
 		ui.displayedInput.suspended = false
@@ -1181,9 +1254,13 @@ func (ui *UISystem) drawSkillTrainerPopup(screen *ebiten.Image, dialogX, dialogY
 	chrome := makeSkillTrainerPopupLayout(px, py, pw, ph)
 
 	member := ui.game.party.Members[ui.game.selectedCharIdx]
+	gold := uitext.Text("dialog.gold", ui.game.party.Gold)
+	goldX := chrome.header.right() - uiTextWidth(gold)
 	header := uitext.Text("dialog.trainable_masteries", member.Name)
-	drawCenteredUIText(screen, header, chrome.header.x, chrome.header.y, chrome.header.w, chrome.header.h)
-	drawUIText(screen, uitext.Text("dialog.gold", ui.game.party.Gold), chrome.gold.x, chrome.gold.y)
+	header = fitUILabel(header, chrome.header.x, chrome.header.y, goldX-12-chrome.header.x, chrome.header.h)
+	drawUITextColored(screen, header, chrome.header.x, chrome.header.y, gameplayInk.heading)
+	drawUITextColored(screen, gold, goldX, chrome.header.y, gameplayInk.text)
+	drawFilledRect(screen, chrome.header.x, py+skillTrainerRule, chrome.header.w, 1, gameplayInk.edge)
 
 	options := trainerOptions(member, ui.game.dialogNPC)
 	if len(options) == 0 {
@@ -1202,16 +1279,16 @@ func (ui *UISystem) drawSkillTrainerPopup(screen *ebiten.Image, dialogX, dialogY
 			option := options[idx]
 			x, y, w, h := skillTrainerOptionRect(px, py, row)
 			hover := isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h)
-			if idx == ui.game.dialogSelectedSpell {
-				ui.drawUIBackground(screen, x, y-2, w, h+4, color.RGBA{80, 130, 70, 200})
+			selected := idx == ui.game.dialogSelectedSpell
+			if row > 0 {
+				drawFilledRect(screen, x, y-1, w, 1, gameplayInk.edge)
+			}
+			if selected {
+				ui.drawButtonFrame(screen, x, y, w, h, true)
 			} else if hover {
-				ui.drawUIBackground(screen, x, y-2, w, h+4, color.RGBA{60, 70, 100, 160})
+				drawFilledRect(screen, x, y, w, h, gameplayInk.selected)
 			}
-			label := uitext.Text("dialog.training_option", option.Label, option.Current.String(), option.Next.String(), option.Cost)
-			if option.Cost > ui.game.party.Gold {
-				label += uitext.Text("dialog.need_gold")
-			}
-			drawUIText(screen, label, x+6, y)
+			ui.drawTrainerOffer(screen, layoutRect{x, y, w, h}, option, ui.game.party.Gold, selected)
 			if hover {
 				tooltip := masteryTooltipRowsForSkill(option.SkillType)
 				if option.IsMagic {
@@ -1229,7 +1306,9 @@ func (ui *UISystem) drawSkillTrainerPopup(screen *ebiten.Image, dialogX, dialogY
 		})
 	}
 
-	drawUIText(screen, uitext.Text("dialog.click_to_select_double_click_train_esc"), chrome.hint.x, chrome.hint.y)
+	for i, line := range chrome.hintLines {
+		drawUIText(screen, line, chrome.hint.x, chrome.hint.y+i*uiTextCharHeight)
+	}
 }
 
 // partyMerchantTier returns the best Merchant mastery tier among active members
@@ -1314,30 +1393,33 @@ func drawWantedGoodsLight(screen, glow *ebiten.Image, x, y, w, h int, pulse floa
 // is an icon and a count, and the line stops short of the next cell.
 const merchantBarterGoodsMax = 2
 
-// drawBarterPriceLine fills a stock cell's price line with the goods a barter
-// costs - each good's icon, then its count - centred. Each count takes the
-// purchase colour of that good alone, so the line names what is missing.
-func (ui *UISystem) drawBarterPriceLine(screen *ebiten.Image, costs []character.BarterCost, x, y, w, h int) {
-	const iconGap, goodsGap = 2, 6
-	icon := h - 2
-	total := 0
-	for i, c := range costs {
-		if i > 0 {
-			total += goodsGap
-		}
-		total += icon + iconGap + uiTextWidth(strconv.Itoa(c.Count))
+// A barter price line: each good's icon, then its count.
+const (
+	barterGoodIcon = iconPriceH - 2
+	barterIconGap  = 3 // clears the outline of the digits
+	barterGoodsGap = 5 // closer than the next cell, so one price reads as one
+)
+
+func barterLineWidth(costs []character.BarterCost) int {
+	w := (len(costs) - 1) * barterGoodsGap
+	for _, c := range costs {
+		w += barterGoodIcon + barterIconGap + uiTextWidth(strconv.Itoa(c.Count))
 	}
-	cx := x + (w-total)/2
-	for i, c := range costs {
-		if i > 0 {
-			cx += goodsGap
-		}
-		ui.drawItemIcon(screen, c.Item, cx, y+1, icon, icon, 0, true, false, nil)
-		cx += icon + iconGap
+	return w
+}
+
+// drawBarterPriceLine fills a stock cell's price line with the goods a barter
+// costs, centred. Each count takes the purchase colour of that good alone, so
+// the line names what is missing.
+func (ui *UISystem) drawBarterPriceLine(screen *ebiten.Image, costs []character.BarterCost, line layoutRect) {
+	x := line.x + (line.w-barterLineWidth(costs))/2
+	for _, c := range costs {
+		ui.drawItemIcon(screen, c.Item, layoutRect{x, line.y + (line.h-barterGoodIcon)/2, barterGoodIcon, barterGoodIcon}, true, false, nil)
+		x += barterGoodIcon + barterIconGap
 		label := strconv.Itoa(c.Count)
-		tw := uiTextWidth(label)
-		drawCenteredTextWithShadow(screen, label, cx, y, tw, h, purchasePriceColor(ui.game.party.CountItemsByName(c.Item.Name) >= c.Count))
-		cx += tw
+		w := uiTextWidth(label)
+		drawCenteredTextWithShadow(screen, label, x, line.y, w, line.h, purchasePriceColor(ui.game.party.CountItemsByName(c.Item.Name) >= c.Count))
+		x += w + barterGoodsGap
 	}
 }
 
@@ -1359,7 +1441,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 	// the Shop tab goes straight to the grids or the text floods them.
 	if ui.game.npcDialogKindFor(ui.game.dialogNPC) != dialogKindArenaGladiator {
 		greeting := ui.game.npcShopHeaderLine(ui.game.dialogNPC, uitext.Text("dialog.merchant_prompt"))
-		ui.drawWrappedTextWithOverflow(screen, greeting, layout.greeting, layout.greeting.h/dialogueLineHeight, dialogueLineHeight)
+		ui.drawDialogGreeting(screen, greeting, layout.greeting)
 	}
 	balanceText := uitext.Text("dialog.party_gold", ui.game.party.Gold)
 	if ui.game.dialogNPC.FreeGoods {
@@ -1419,13 +1501,14 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			}
 			entry := stock[idx]
 			x, y, w, h := merchantCellRect(leftX, gridTop, slot)
-			ui.drawSlotTrim(screen, layoutRect{x, y, w, h})
+			cell := layoutRect{x, y, w, h}
+			ui.drawIconSlotTrim(screen, x, y, w, h)
 			if merchantInteractive {
 				ui.merchantStockDragSource(idx, image.Rect(x, y, x+w, y+h))
 			}
 			soldOut := !entry.InStock()
 			if merchantInteractive && isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
-				drawItemSlotHighlight(screen, layoutRect{x, y, w, h}, itemHoverGold, 2)
+				drawItemSlotHighlight(screen, cell, itemHoverGold, 2)
 				tooltipItem = entry.Item
 				tooltipHasItem = true
 				tooltipEntry = entry
@@ -1434,11 +1517,11 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			if entry.RewardKey != "" {
 				displayItem.Quantity = entry.Quantity
 			}
-			ui.drawInventoryItemIcon(screen, displayItem, x, y, w, h, 4, !soldOut)
-			px, py, pw, ph := merchantPriceRect(x, y, w, h)
+			ui.drawInventoryItemIcon(screen, displayItem, cell, !soldOut)
+			line := iconPriceRect(x, y, w, merchantPriceBoxW)
 			quote := ui.game.quoteMerchantEntry(entry)
 			if quote.kind == priceBarter && !soldOut {
-				ui.drawBarterPriceLine(screen, entry.Barter, px, py, pw, ph)
+				ui.drawBarterPriceLine(screen, entry.Barter, line)
 				continue
 			}
 			priceColor := purchasePriceColor(ui.game.merchantMaxUnits(entry) > 0)
@@ -1446,7 +1529,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			if soldOut && quote.kind != priceReward {
 				priceText = uitext.Text("dialog.sold_out")
 			}
-			drawCenteredTextWithShadow(screen, merchantPriceLabel(priceText), px, py, pw, ph, priceColor)
+			drawCenteredLines(screen, priceText, line, priceColor)
 		}
 	}
 	ui.drawPager(screen, leftX, pagerY, merchantGridW, &ui.game.merchantBuyPage, buyPages, true, ui.game.resetDialogClickTracker)
@@ -1471,7 +1554,8 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			}
 			item := inv[idx]
 			x, y, w, h := merchantCellRect(rightX, gridTop, slot)
-			ui.drawSlotTrim(screen, layoutRect{x, y, w, h})
+			cell := layoutRect{x, y, w, h}
+			ui.drawIconSlotTrim(screen, x, y, w, h)
 			if merchantInteractive && buysGoods && idx < len(ui.game.party.Inventory) {
 				ui.stashInvSource(idx, image.Rect(x, y, x+w, y+h))
 			}
@@ -1482,14 +1566,14 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 				drawWantedGoodsLight(screen, ui.uiSoftGlow(), x, y, w, h, pulse, false)
 			}
 			if merchantInteractive && isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
-				drawItemSlotHighlight(screen, layoutRect{x, y, w, h}, itemHoverGold, 2)
+				drawItemSlotHighlight(screen, cell, itemHoverGold, 2)
 				tooltipItem = item
 				tooltipHasItem = true
 				if key := itemCardKey(item); key != "" {
 					ui.fullArtCardKey = key
 				}
 			}
-			ui.drawInventoryItemIcon(screen, item, x, y, w, h, 4, !buysGoods || price > 0)
+			ui.drawInventoryItemIcon(screen, item, cell, !buysGoods || price > 0)
 			if wanted {
 				drawWantedGoodsLight(screen, ui.uiSoftGlow(), x, y, w, h, pulse, true)
 			}
@@ -1498,8 +1582,8 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 				if price > 0 {
 					priceText = uitext.Text("dialog.gold_price_short", price)
 				}
-				px, py, pw, ph := merchantPriceRect(x, y, w, h)
-				drawCenteredUIText(screen, merchantPriceLabel(priceText), px, py, pw, ph)
+				line := iconPriceRect(x, y, w, merchantPriceBoxW)
+				drawCenteredUIText(screen, priceText, line.x, line.y, line.w, line.h)
 			}
 		}
 		ui.drawPager(screen, rightX, pagerY, merchantGridW, &ui.game.merchantSellPage, sellPages, true, func() {
@@ -1547,11 +1631,14 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 	}
 
 	hint := uitext.Text("dialog.hover_details_double_click_buy_left_sell")
+	closeHint := uitext.Text("dialog.esc_close")
 	if ui.game.dialogNPC.FreeGoods {
 		hint = uitext.Text("caravan.collect_hint")
+	} else if buysGoods {
+		closeHint = uitext.Text("dialog.shift_sell") + "  |  " + closeHint
 	}
 	drawUIText(screen, clipUIText(hint, layout.footer[0].w), layout.footer[0].x, layout.footer[0].y)
-	drawUIText(screen, uitext.Text("dialog.esc_close"), layout.footer[1].x, layout.footer[1].y)
+	drawUIText(screen, closeHint, layout.footer[1].x, layout.footer[1].y)
 }
 
 // Card-collector layout. The 8 collection slots sit in one compact row; the
@@ -1611,14 +1698,15 @@ func makeCardCollectorLayout(dialogX, dialogY int) cardCollectorLayout {
 // Shared by the collector dialog and the Cards menu tab so the cell looks and
 // hit-tests identically in both.
 func (ui *UISystem) drawCardCell(screen *ebiten.Image, key string, x, y, size int, emptyLabel string) bool {
-	ui.drawPortraitFrame(screen, x, y, size, size)
 	if key == "" {
+		ui.drawPortraitFrame(screen, x, y, size, size)
 		if emptyLabel != "" {
 			drawCenteredUIText(screen, emptyLabel, x, y, size, size)
 		}
 		return false
 	}
 	if sprite, ok := ui.game.cardFullArtSprite(key); ok {
+		ui.drawPortraitFrame(screen, x, y, size, size)
 		img := ui.game.sprites.GetSprite(sprite)
 		if img != nil {
 			b := img.Bounds()
@@ -1627,7 +1715,8 @@ func (ui *UISystem) drawCardCell(screen *ebiten.Image, key string, x, y, size in
 			drawImageScaled(screen, img, x+(size-w)/2, y+(size-h)/2, w, h)
 		}
 	} else {
-		ui.drawInventoryItemIcon(screen, items.CreateItemFromYAML(key), x, y, size, size, 4, true)
+		ui.drawIconSlotTrim(screen, x, y, size, size)
+		ui.drawInventoryItemIcon(screen, items.CreateItemFromYAML(key), layoutRect{x, y, size, size}, true)
 	}
 	mx, my := uiCursorPosition()
 	hovered := isMouseHoveringBox(mx, my, x, y, x+size, y+size)
@@ -1672,7 +1761,7 @@ func (ui *UISystem) drawCardCollectorDialog(screen *ebiten.Image, dialogX, dialo
 	layout := computeNPCDialogSectionLayout(layoutRect{dialogX, dialogY, npcDialogWidth, dialogHeight}, false)
 	drawUIText(screen, clipUIText(uitext.Text("dialog.card_collector", ui.game.dialogNPC.Name), layout.title.w), layout.title.x, layout.title.y)
 	greeting := ui.game.npcShopHeaderLine(ui.game.dialogNPC, uitext.Text("dialog.card_collection_prompt"))
-	ui.drawWrappedTextWithOverflow(screen, greeting, layout.greeting, 2, dialogueLineHeight)
+	ui.drawDialogGreeting(screen, greeting, layout.greeting)
 
 	mouseX, mouseY := uiCursorPosition()
 	var hoverLines character.CardRows

@@ -17,7 +17,7 @@ events:
     art: story_prologue
     title: "The Empty Throne"
     pages:
-      - "The Mage Tower in the Misty Highlands has had no Archmage since the Lich King rose. The dead walk in the highlands. Four Elder Dragons burn the caravans in the desert, and Seabright's sailors report rows of lamps on the sea floor."
+      - "The Mage Tower in the Misty Highlands has had no Archmage since the Lich King rose. The dead walk in the highlands. Four Elder Dragons burned the desert once, and the stone on them is cracking. Seabright's sailors report rows of lamps on the sea floor."
       - "The Tower is enlisting ash-walkers: fighters who carry no Light of their own. You are four of them. Its envoy, Corwin, is waiting for you at the tavern."
 
   - id: tower
@@ -27,7 +27,7 @@ events:
     reveals_quests: [broodmother_nests]
     pages:
       - "The magister breaks the seal at the gate and reads Corwin's letter. 'Since the Lich King rose, the Tower has raised no Archmage. The Light has no master.'"
-      - "'The dragons we sealed under the desert are loose, and their brood holds the Dragon Cliffs. When the last Dragon there dies, the Brood Mother comes up in the Ember Crater. Sylwen the Pilgrim at the desert seals leads the hunt for the four Elder Dragons.'"
+      - "'The seals we set on the desert dragons are cracking, and their brood holds the Dragon Cliffs. When the last Dragon there dies, the Brood Mother comes up in the Ember Crater. Sylwen the Pilgrim at the desert seals leads the hunt for the four Elder Dragons.'"
       - "'Seabright's sailors report lamps on the sea floor. Go and look at them. If one of you can carry the Light, come back and we will speak of the Lich King.'"
 
   - id: captain_first

@@ -124,8 +124,8 @@ func TestScreenBannerSkipsAConsecutiveDuplicate(t *testing.T) {
 	}
 }
 
-// The banner sits at the top between the corner readouts, and a long line is
-// clipped to that band instead of running under them.
+// The banner sits at the top between the corner readouts, and a long line wraps
+// in that band, whole, instead of running under them.
 func TestScreenBannerLayoutStaysClearOfTheHudCorners(t *testing.T) {
 	const screenW = 1280
 	long := "New quest - " + strings.Repeat("Wolves of the Lakeshore ", 6)
@@ -136,8 +136,11 @@ func TestScreenBannerLayoutStaysClearOfTheHudCorners(t *testing.T) {
 	if right := geo.plateX + geo.plateW; right > screenW-bannerCornerReservePx {
 		t.Fatalf("plate ends at x=%d, inside the right reserved corner (screen %d)", right, screenW)
 	}
-	if geo.text == long {
-		t.Fatal("a line that cannot fit the band must be clipped")
+	if len(geo.lines) < 2 || strings.Join(geo.lines, " ") != strings.TrimSpace(long) {
+		t.Fatalf("a line that cannot fit the band must wrap whole, got %q", geo.lines)
+	}
+	if last := geo.cy + (len(geo.lines)-1)*bannerLineH + bannerLineH/2; last > geo.plateY+geo.plateH {
+		t.Fatalf("the last line ends at %d, the plate at %d", last, geo.plateY+geo.plateH)
 	}
 	if geo.plateY < 0 {
 		t.Fatalf("plate top y=%d is off-screen", geo.plateY)
@@ -826,37 +829,6 @@ func TestLegendaryDropBannersCoalesceIntoOneHeading(t *testing.T) {
 	}
 }
 
-// A haul too long for the band is counted, not cut: clipping mid-name reads as
-// a rendering fault.
-func TestLegendaryDropBannerCountsWhatItCannotName(t *testing.T) {
-	names := []string{
-		"Wyrmcleaver, the Closing Jaws", "Broodscale Aegis of the Ember Crater",
-		"Crown of the Lich King Unmade", "Scalewright's Drakeforged Barding",
-		"Sunspine Reliquary of the Sealed Dais",
-	}
-	text := legendaryDropBannerText(names, 1280)
-	if !screenBannerFits(text, 1280) {
-		t.Fatalf("the banner does not fit its own band: %q", text)
-	}
-	if !strings.Contains(text, "more") {
-		t.Fatalf("a haul that cannot be named should count the rest, got %q", text)
-	}
-	if !strings.Contains(text, names[0]) {
-		t.Fatalf("banner %q names nothing at all", text)
-	}
-	// A haul that DOES fit is named in full - the count is a fallback, not the rule.
-	short := legendaryDropBannerText([]string{"Wyrmcleaver"}, 1280)
-	if short != "Legendary drop - Wyrmcleaver" {
-		t.Fatalf("single drop = %q", short)
-	}
-	// And a LONE name too long for the band is still named (the layout clips it):
-	// counting one item says less than a truncated title.
-	lone := legendaryDropBannerText(names[:1], 320)
-	if !strings.Contains(lone, names[0]) {
-		t.Fatalf("a single long name was replaced by a count: %q", lone)
-	}
-}
-
 // The banner paints after the overlay pass (above the dialog's dim), so it must
 // stand down for the full screens drawn BEFORE it that do not pause the world.
 func TestScreenBannerYieldsToTheMapAndGameOver(t *testing.T) {
@@ -888,7 +860,7 @@ func TestScreenBannerLinesAreAsciiAndFit(t *testing.T) {
 	g := bannerGame(t)
 	lines := []string{
 		g.interactionPromptText(promptTestNPC(g, "Sewerman Garran")),
-		legendaryDropBannerText([]string{"Wyrmcleaver, the Closing Jaws"}, 1280),
+		legendaryDropBannerText([]string{"Wyrmcleaver, the Closing Jaws"}),
 	}
 	for _, text := range lines {
 		for _, r := range text {
@@ -896,8 +868,8 @@ func TestScreenBannerLinesAreAsciiAndFit(t *testing.T) {
 				t.Fatalf("banner %q carries a non-ASCII rune %q", text, r)
 			}
 		}
-		if geo := screenBannerLayout(1280, text, 0); geo.text != text {
-			t.Errorf("banner %q does not fit the band: shown as %q", text, geo.text)
+		if geo := screenBannerLayout(1280, text, 0); len(geo.lines) != 1 {
+			t.Errorf("banner %q does not fit one line of the band: %q", text, geo.lines)
 		}
 	}
 }

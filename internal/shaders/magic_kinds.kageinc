@@ -49,5 +49,7 @@ const (
 	fxEmber = 47
 	fxLashStrip = 48
 	fxIceFace = 49
-	fxShade = 50
+	fxGranite = 50
+	fxJade = 51
+	fxShade = 52
 )

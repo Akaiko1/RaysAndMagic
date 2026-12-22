@@ -2,7 +2,6 @@ package game
 
 import (
 	"errors"
-	"strconv"
 	uitext "ugataima/assets/text"
 )
 
@@ -114,15 +113,6 @@ func saveRowLabel(row int) string {
 
 // manualSlotNumber is the number a manual save row shows and its file carries.
 func manualSlotNumber(row int) int { return row - firstManualRow + 1 }
-
-// saveRowLabelIn is the slot label cut to w; a manual slot too narrow for
-// its label keeps its number.
-func saveRowLabelIn(row, w int) string {
-	if saveRowIsLoadOnly(row) {
-		return clipUIText(saveRowLabel(row), w)
-	}
-	return fittingUIForm(w, saveRowLabel(row), strconv.Itoa(manualSlotNumber(row)))
-}
 
 // menuChoice is one button of the ESC menu or the title menu: text reads its
 // label from the catalog when drawn; action runs when the button is picked

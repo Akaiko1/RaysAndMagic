@@ -274,7 +274,7 @@ func TestPointingAtACardMeansItsWholeCard(t *testing.T) {
 	}
 	pw, ph, left, top := partyPortraitLayout(g)
 	x, y, w, _ := partyCardPanelRect(left+pw, top, pw, ph)
-	icons := makePartyCardContentLayout(x, y, w).icons
+	icons := makePartyCardContentLayout(x, y, w, g.partyMeterW()).icons
 	healOther, _ := spells.GetSpellDefinitionByID("heal_other")
 	for _, tc := range []struct {
 		name         string
@@ -303,7 +303,7 @@ func TestPointingAtACardMeansItsWholeCard(t *testing.T) {
 	}
 }
 
-// Level-up chips, equipment and shortened status labels offer tooltips
+// Level-up chips, equipment and status lists that take turns offer tooltips
 // while the card is live in play and under the character hub.
 func TestLevelUpChipHoverFollowsItsClick(t *testing.T) {
 	for _, tc := range []struct {
@@ -348,7 +348,7 @@ func TestLevelUpChipHoverFollowsItsClick(t *testing.T) {
 			hero := g.party.Members[0]
 			pw, ph, left, top := partyPortraitLayout(g)
 			x, y, w, _ := partyCardPanelRect(left, top, pw, ph)
-			content := makePartyCardContentLayout(x, y, w)
+			content := makePartyCardContentLayout(x, y, w, g.partyMeterW())
 
 			// The three read-only cells belong to this hero. They share
 			// the card's hover gate, including the empty hand.
@@ -381,13 +381,14 @@ func TestLevelUpChipHoverFollowsItsClick(t *testing.T) {
 				}
 			}
 
-			// A shortened status list names the whole list on hover, under the same gate.
+			// A status list longer than its row takes turns; hover names it whole,
+			// under the same gate.
 			hero.Conditions = []character.Condition{character.ConditionPoisoned, character.ConditionBurning, character.ConditionStunned,
 				character.ConditionCursed, character.ConditionDiseased, character.ConditionParalyzed}
-			full, short := g.partyConditionLabels(hero)
-			line := partyStatusLineLayout(content, full, short, g.partyLevelUpLayoutFor(0).statusRight(content))
-			if line.full == "" {
-				t.Fatalf("status %q is not shortened (fixture)", full)
+			full := g.partyConditionLabel(hero)
+			line := partyStatusLineLayout(content, full, g.partyLevelUpLayoutFor(0).statusRight(content))
+			if len(line.lines) < 2 {
+				t.Fatalf("status %q stands in one line (fixture)", full)
 			}
 			rawCursorPosition = func() (int, int) { return line.box.x + 2, line.box.y + line.box.h/2 }
 			beginUIFrame(dst, 1)

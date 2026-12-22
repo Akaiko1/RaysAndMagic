@@ -23,7 +23,7 @@ func TestPartyCardElementalHitPixels(t *testing.T) {
 	hero := g.party.Members[0]
 	g.gameLoop = &GameLoop{renderer: &Renderer{game: g}}
 	ui := UISystem{game: g}
-	p := partyPortraitRect()
+	p := partyPortraitRect(partyCardPanelNativeWidth)
 	p.x += 180
 	p.y += 100
 	fx := g.addElementalAttackFX(0, 0, hero, "fire")

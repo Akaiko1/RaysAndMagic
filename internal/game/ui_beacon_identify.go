@@ -61,7 +61,7 @@ func (ui *UISystem) drawBeaconPicker(screen *ebiten.Image) {
 		}
 		icon := min(44, r.h-16)
 		if g.sprites != nil {
-			drawImageScaled(screen, g.sprites.GetSprite(spellTooltipIconName(g.townPortalSpell)), r.x+8, r.y+(r.h-icon)/2, icon, icon)
+			ui.drawInterfaceIcon(screen, spellTooltipIconName(g.townPortalSpell), r.x+8, r.y+(r.h-icon)/2, icon, icon)
 		}
 		x := r.x + icon + 20
 		textW := r.w - icon - 224

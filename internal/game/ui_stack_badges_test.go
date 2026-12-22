@@ -126,16 +126,23 @@ func TestHeroStackSealsKeepOverwatchVisible(t *testing.T) {
 	}
 }
 
-// A quarter of a seal can sit over the portrait. Its tag and hover area
-// stay clear of the meters, title, and neighbouring seals.
+// A quarter of a seal can sit over the portrait, the whole seal on the
+// narrowest card. Its tag and hover area stay clear of the meters, title, and
+// neighbouring seals.
 func TestHeroSealColumnStaysInPortraitGutter(t *testing.T) {
-	content := makePartyCardContentLayout(0, 0, 186)
+	t.Run("narrowest card", func(t *testing.T) { requireSealColumn(t, 186, heroSealSize) })
+	t.Run("roomy card", func(t *testing.T) { requireSealColumn(t, 215, heroSealSize/4) })
+}
+
+func requireSealColumn(t *testing.T, panelW, onPortrait int) {
+	t.Helper()
+	content, portrait := makePartyCardContentLayout(0, 0, panelW, 0), partyPortraitRect(panelW)
 	for count := 0; count <= heroSealSlots+1; count++ {
-		slots := heroSealColumn(0, 0, count)
+		slots := heroSealColumn(0, 0, panelW, count)
 		short := content.titleBox(slots[0], 40)
-		long := content.titleBox(slots[0], 120)
-		if short.x != content.stats.x || long.right() != content.stats.right() || long.x <= panelPortraitX+panelPortraitW ||
-			(count < 3 && long.w <= short.w) || (count >= 3 && long.x < slots[0].right()) {
+		long := content.titleBox(slots[0], 200)
+		if short.x != content.stats.x || long.right() != content.stats.right() || long.x <= portrait.right() ||
+			(count < 3 && long.w != short.w+heroSealSize-onPortrait) || (count >= 3 && long.x < slots[0].right()) {
 			t.Fatalf("%d seals, short title %+v, long title %+v", count, short, long)
 		}
 		if count == 0 {
@@ -146,9 +153,9 @@ func TestHeroSealColumnStaysInPortraitGutter(t *testing.T) {
 			t.Fatalf("off-centre seal column: %+v", slots)
 		}
 		for i, s := range slots[:n] {
-			overlap := panelPortraitX + panelPortraitW - s.x
-			if overlap != s.w/4 || s.right()+3 > partyPanelContentLeft || s.y < 0 || s.bottom() > partyCardPanelNativeHeight {
-				t.Fatalf("slot %d %+v misaligned at portrait edge %d, text %d or card height %d", i, s, panelPortraitX+panelPortraitW, partyPanelContentLeft, partyCardPanelNativeHeight)
+			overlap := portrait.right() - s.x
+			if overlap != onPortrait || s.right()+3 > partyPanelContentLeft(panelW) || s.y < 0 || s.bottom() > partyCardPanelNativeHeight {
+				t.Fatalf("slot %d %+v misaligned at portrait edge %d, text %d or card height %d", i, s, portrait.right(), partyPanelContentLeft(panelW), partyCardPanelNativeHeight)
 			}
 			if i > 0 && s.y < slots[i-1].bottom() {
 				t.Fatalf("slot %d overlaps slot %d", i, i-1)

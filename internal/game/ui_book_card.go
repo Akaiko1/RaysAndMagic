@@ -2,6 +2,7 @@ package game
 
 import (
 	"image/color"
+	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -16,16 +17,21 @@ func (ui *UISystem) drawBookIcon(screen *ebiten.Image, key, name string, x, y, w
 	box := layoutRect{x + (w-size)/2, y + 6, size, size}
 	state.hovered = state.hovered && !ui.modalLayerOwnsInput()
 	unavailable := state.locked || !state.affordable
-	var src *ebiten.Image
+	var icon graphics.IconLayers
 	hasSprite := ui.game.sprites.HasSprite(key)
 	if hasSprite {
-		src = ui.game.sprites.GetSprite(key)
+		// Match the native silhouette used by the selection and hover rims.
+		icon = ui.game.sprites.PreviewIcon(key)
 	}
 	if state.selected || state.hovered || unavailable {
+		var src *ebiten.Image
+		if hasSprite {
+			src = ui.game.sprites.GetSprite(key)
+		}
 		ui.drawBookIconRims(screen, key, src, box, state, unavailable)
 	}
 	const shade = 110
-	if src == nil {
+	if icon.Art == nil {
 		if !hasSprite {
 			ui.drawIconOrInitials(screen, "", name, box.x, box.y, size, color.RGBA{42, 32, 45, 255}, fallbackBorder)
 		}
@@ -38,7 +44,7 @@ func (ui *UISystem) drawBookIcon(screen *ebiten.Image, key, name string, x, y, w
 			const light = (255 - shade) / 255.0
 			op.ColorScale.Scale(light, light, light, 1)
 		}
-		uiDrawImageScaled(screen, src, float64(box.x), float64(box.y), float64(size), float64(size), &op)
+		drawContentIcon(screen, icon, box, &op)
 	}
 	if state.equipped {
 		drawFilledRect(screen, box.right()+3, box.y+size/2-5, 2, 10, rarityGold)

@@ -18,6 +18,7 @@ import (
 type worldFaceTree struct {
 	faces []worldModelTriangle // grouped by node
 	nodes []worldFaceNode      // nodes[0] is the root
+	top   float64              // the height of its highest point
 }
 
 type worldFaceNode struct {
@@ -73,6 +74,12 @@ const worldFaceStripWidth = .25
 func buildWorldFaceTree(faces []worldModelTriangle) *worldFaceTree {
 	t := &worldFaceTree{faces: make([]worldModelTriangle, 0, len(faces))}
 	t.build(worldClipHidden(worldConvexPieces(faces)))
+	t.top = math.Inf(-1)
+	for i := range t.faces {
+		for _, p := range t.faces[i].points {
+			t.top = max(t.top, p.z)
+		}
+	}
 	return t
 }
 
@@ -107,19 +114,47 @@ func (t *worldFaceTree) visitBackToFront(index int32, eye worldModelPoint, visit
 	}
 }
 
+// worldFaceMerge is the reusable storage of ordering moving faces among a
+// model's trees (eachBackToFrontAmong, propPose.eachFaceBackToFront).
+type worldFaceMerge struct {
+	// The moving faces on either side of each plane being visited, stacked:
+	// a node's own run stays until both its sides are drawn.
+	ahead, behind  []worldModelTriangle
+	front, back    worldFacePolygon // the halves of the face being cut
+	moving, merged []worldModelTriangle
+	parts          []placedPart
+}
+
 // eachBackToFrontAmong visits the tree's faces and moving ones together, far
 // to near as seen from eye. moving comes far to near among itself; a moving
 // face crossing a node's plane is cut there, and a run of them that reaches
 // an empty side of a node is drawn there in its own order.
-func (t *worldFaceTree) eachBackToFrontAmong(eye worldModelPoint, moving []worldModelTriangle, visit func(worldModelTriangle)) {
+func (t *worldFaceTree) eachBackToFrontAmong(eye worldModelPoint, moving []worldModelTriangle, s *worldFaceMerge, visit func(worldModelTriangle)) {
 	root := int32(-1)
 	if len(t.nodes) > 0 {
 		root = 0
 	}
-	t.visitAmong(root, eye, moving, visit)
+	if len(moving) > 0 && eye.z > t.top && worldFacesAbove(moving, t.top) {
+		// The level plane between them already parts the two.
+		t.eachBackToFront(eye, visit)
+		root = -1
+	}
+	s.ahead, s.behind = s.ahead[:0], s.behind[:0]
+	t.visitAmong(root, eye, moving, s, visit)
 }
 
-func (t *worldFaceTree) visitAmong(index int32, eye worldModelPoint, moving []worldModelTriangle, visit func(worldModelTriangle)) {
+func worldFacesAbove(faces []worldModelTriangle, z float64) bool {
+	for i := range faces {
+		for _, p := range faces[i].points {
+			if p.z < z-worldFacePlaneEpsilon {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (t *worldFaceTree) visitAmong(index int32, eye worldModelPoint, moving []worldModelTriangle, s *worldFaceMerge, visit func(worldModelTriangle)) {
 	if index < 0 {
 		for _, f := range moving {
 			visit(f)
@@ -131,36 +166,39 @@ func (t *worldFaceTree) visitAmong(index int32, eye worldModelPoint, moving []wo
 		return
 	}
 	n := &t.nodes[index]
-	var ahead, behind []worldModelTriangle
-	for _, f := range moving {
-		poly := worldFacePolygon{face: &f, points: f.points[:], uv: f.uv[:]}
+	aheadFrom, behindFrom := len(s.ahead), len(s.behind)
+	for i := range moving {
+		f := &moving[i]
+		poly := worldFacePolygon{face: f, points: f.points[:], uv: f.uv[:]}
 		switch worldPolygonSide(n.normal, n.offset, poly) {
 		case 1:
-			ahead = append(ahead, f)
+			s.ahead = append(s.ahead, *f)
 		case -1:
-			behind = append(behind, f)
+			s.behind = append(s.behind, *f)
 		case 0:
 			// In the plane: on the side it faces.
 			if f.normal.dot(n.normal) >= 0 {
-				ahead = append(ahead, f)
+				s.ahead = append(s.ahead, *f)
 			} else {
-				behind = append(behind, f)
+				s.behind = append(s.behind, *f)
 			}
 		default:
-			a, b := cutWorldPolygon(poly, n.normal, n.offset)
-			ahead, behind = appendWorldFan(ahead, a), appendWorldFan(behind, b)
+			cutWorldPolygonInto(&s.front, &s.back, poly, n.normal, n.offset)
+			s.ahead, s.behind = appendWorldFan(s.ahead, s.front), appendWorldFan(s.behind, s.back)
 		}
 	}
+	ahead, behind := s.ahead[aheadFrom:], s.behind[behindFrom:]
 	near, far := n.front, n.back
 	if worldPlaneDistance(n.normal, n.offset, eye) < 0 {
 		near, far = far, near
 		ahead, behind = behind, ahead
 	}
-	t.visitAmong(far, eye, behind, visit)
+	t.visitAmong(far, eye, behind, s, visit)
 	for _, f := range t.faces[n.first:n.last] {
 		visit(f)
 	}
-	t.visitAmong(near, eye, ahead, visit)
+	t.visitAmong(near, eye, ahead, s, visit)
+	s.ahead, s.behind = s.ahead[:aheadFrom], s.behind[:behindFrom]
 }
 
 func worldPlaneDistance(normal worldModelPoint, offset float64, p worldModelPoint) float64 {
@@ -881,8 +919,15 @@ func worldPieceBounds(piece worldFacePiece) (lo, hi worldModelPoint) {
 // cutWorldPolygon cuts poly into its parts in front of and behind the plane.
 // An edge is cut at the same point from either polygon sharing it.
 func cutWorldPolygon(poly worldFacePolygon, normal worldModelPoint, offset float64) (front, back worldFacePolygon) {
-	front.face, back.face = poly.face, poly.face
-	front.cut, back.cut = true, true
+	cutWorldPolygonInto(&front, &back, poly, normal, offset)
+	return front, back
+}
+
+// cutWorldPolygonInto is cutWorldPolygon into the storage front and back hold.
+func cutWorldPolygonInto(front, back *worldFacePolygon, poly worldFacePolygon, normal worldModelPoint, offset float64) {
+	for _, half := range [2]*worldFacePolygon{front, back} {
+		*half = worldFacePolygon{face: poly.face, points: half.points[:0], uv: half.uv[:0], cut: true}
+	}
 	n := len(poly.points)
 	for i := range n {
 		j := (i + 1) % n
@@ -907,7 +952,6 @@ func cutWorldPolygon(poly worldFacePolygon, normal worldModelPoint, offset float
 			back.points, back.uv = append(back.points, x), append(back.uv, ux)
 		}
 	}
-	return front, back
 }
 
 // worldPointBefore is a fixed order of points, so both polygons sharing an

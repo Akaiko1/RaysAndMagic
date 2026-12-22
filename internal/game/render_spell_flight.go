@@ -306,7 +306,7 @@ func (r *Renderer) drawTargetFlight(dst *ebiten.Image, f targetFlight, part int)
 		b.depth = f.depth
 		if u := (f.t - spellReleasePhase) / 1.57; u > 0 {
 			b.local(f.x, f.y, f.scale)
-			b.fountain(0, 0, u*1.52, f.c, 100, 28, f.index, 1, 0)
+			b.fountain(0, 0, u*1.52, f.c, 100, 28, f.index, 1)
 			b.ring(0, 0, 116, f.c, u*1.58, .81, 0)
 		}
 	case part == flightPartTarget:

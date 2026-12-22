@@ -2,6 +2,8 @@ package game
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"ugataima/internal/character"
@@ -573,6 +575,8 @@ func TestPickerRightClickCancels(t *testing.T) {
 // without marking (or marks a state it did not draw) keeps the barrier up and
 // freezes Update forever. Empty pickers legitimately close themselves during
 // their own pass, hence convergence within a few frames, not exactly one.
+// The same frames prove a layer owns the pointer: a heading cut in the trap
+// book below it, readable on hover while the book is on top, stays silent.
 func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 	cfg := loadTestConfig(t)
 	t.Chdir("../..")
@@ -580,7 +584,8 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 		name string
 		set  func(*MMGame, *UISystem)
 	}{
-		{"game over", func(g *MMGame, _ *UISystem) { g.gameOver = true }},
+		// The hub stops the world, so no party falls while it is open.
+		{"game over", func(g *MMGame, _ *UISystem) { g.gameOver, g.menuOpen = true, false }},
 		{"main menu", func(g *MMGame, _ *UISystem) { g.mainMenuOpen = true }},
 		{"save rename", func(g *MMGame, _ *UISystem) {
 			g.mainMenuOpen, g.saveRenameOpen = true, true
@@ -609,6 +614,7 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 		{"promotion (self-closing empty)", func(g *MMGame, _ *UISystem) { g.promotionPickerOpen = true }},
 		{"roster", func(g *MMGame, _ *UISystem) { g.rosterScreenOpen = true }},
 		{"stash", func(g *MMGame, _ *UISystem) { g.stashScreenOpen = true }},
+		{"collection", func(g *MMGame, _ *UISystem) { g.collectionScreenOpen = true }},
 		{"stack split", func(g *MMGame, ui *UISystem) {
 			g.party.Inventory = []items.Item{{Name: "Health Potion", Type: items.ItemConsumable, Quantity: 6, InstanceID: 9}}
 			ui.openStackSplitPicker(stackSplitPickerInventory, 0, g.party.Inventory[0])
@@ -626,11 +632,34 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 			fillTestParty(t, g)
 			g.sprites = graphics.NewSpriteManager()
 			ui := NewUISystem(g)
+			screen := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight())
+			defer screen.Deallocate()
+
+			hero := strings.Repeat("Long Name ", 16)
+			g.party.Members[g.selectedChar] = character.CreateCharacter(hero, character.ClassThief, cfg)
+			g.menuOpen, g.currentTab = true, TabSpellbook
+			prev := rawCursorPosition
+			t.Cleanup(func() { rawCursorPosition = prev })
+			rawCursorPosition = func() (int, int) { return -1, -1 }
+			ui.Draw(screen)
+			at := slices.IndexFunc(uiClippedLabels, func(l uiClippedLabel) bool { return strings.Contains(l.full, hero) })
+			if at < 0 {
+				t.Fatal("setup: the book did not cut its heading")
+			}
+			box, heading := uiClippedLabels[at].box, uiClippedLabels[at].full
+			rawCursorPosition = func() (int, int) { return box.x + 1, box.y + box.h/2 }
+			ui.Draw(screen)
+			if !slices.Contains(ui.tooltipLines, heading) {
+				t.Fatalf("resting on the cut heading shows %q", ui.tooltipLines)
+			}
 			tt.set(g, ui)
 
-			screen := ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight())
 			for i := 0; i < 3; i++ {
+				covered := ui.topModalLayer() != modalLayerNone // an empty picker closes itself in Draw
 				ui.Draw(screen)
+				if covered && slices.Contains(ui.tooltipLines, heading) {
+					t.Error("the covered book still answers the pointer")
+				}
 				if !ui.modalRedrawBarrierActive() {
 					return
 				}

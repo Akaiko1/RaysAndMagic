@@ -9,10 +9,8 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
-	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
-	"ugataima/internal/stats"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -31,21 +29,22 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 		ui.offerClippedTextTooltip([]string{label}, text != label, r.x, r.y, r.w, r.h)
 	}
 	// The hero heading carries the build AUTO follows on the name's baseline,
-	// in heading text when the whole line fits, else in native text; with no
-	// room at all the heading is the name alone. The room keeps drawLabel's
-	// margin for the outline.
+	// in heading text when the whole line fits, else in native text; a column
+	// too narrow for both gives the build its own row. The room keeps
+	// drawLabel's margin for the outline.
 	build := ui.game.autoBuildFor(currentChar.Class)
 	h, scale := layout.headings[0], layout.textScale
 	const buildGap = 12
 	nameW := uiTextWidth(currentChar.Name) * scale
-	room := h.w - 8 - 4*scale - nameW
-	labelScale := scale
-	buildLabel := autoBuildLabel(build, room-buildGap*scale, scale)
-	if len(buildLabel) < 2 && scale > 1 {
-		labelScale, buildLabel = 1, autoBuildLabel(build, room-buildGap, 1)
+	buildLabel, labelScale := autoBuildLabel(build), scale
+	fits := func() bool {
+		return nameW+(buildGap+coloredTextWidth(buildLabel))*labelScale <= h.w-8-4*scale
+	}
+	if !fits() {
+		labelScale = 1
 	}
 	var buildBox layoutRect
-	if buildLabel != nil {
+	if fits() {
 		gap, labelW := buildGap*labelScale, coloredTextWidth(buildLabel)*labelScale
 		x, top := h.x+(h.w-nameW-gap-labelW)/2, h.y+(h.h-uiTextCharHeight*scale)/2
 		drawScaledTextSegments(screen, []coloredTextSegment{{currentChar.Name, rarityGold}}, x, top, scale)
@@ -54,6 +53,9 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 		drawScaledTextSegments(screen, buildLabel, buildBox.x, buildBox.y, labelScale)
 	} else {
 		drawLabel(currentChar.Name, h, rarityGold)
+		row, labelW := layout.buildRow(), coloredTextWidth(buildLabel)
+		buildBox = layoutRect{row.x + (row.w-labelW)/2, row.y + (row.h-uiTextCharHeight)/2, labelW, uiTextCharHeight}
+		drawColoredTextSegments(screen, buildBox.x, buildBox.y, buildLabel)
 	}
 	for i, title := range []string{"Personal bag", "Shared bag"} {
 		drawLabel(title, layout.headings[i+1], rarityGold)
@@ -94,7 +96,7 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 			if !dragging {
 				// The complete authored icon square belongs on top of the paperdoll.
 				// Do not crop, mask, or realign the artwork inside that square.
-				ui.drawInventoryItemIcon(screen, item, x, y, w, h, 0, true)
+				ui.drawInventoryItemIcon(screen, item, layoutRect{x, y, w, h}, true)
 			}
 			ui.handleEquippedItemClick(slotInfo.slot, x-3, y-3, x+w+3, y+h+3)
 			ui.equipSlotDragSource(ui.game.selectedChar, slotInfo.slot, item, x, y, w, h) // pick up equipped item
@@ -279,29 +281,33 @@ func (ui *UISystem) canSelectedCharacterEquipInventoryItem(item items.Item) bool
 	return ok && currentChar.ItemFitsSlot(item, slot)
 }
 
-func (ui *UISystem) drawInventoryItemIcon(screen *ebiten.Image, item items.Item, x, y, w, h int, pad int, enabled bool) {
+func (ui *UISystem) drawInventoryItemIcon(screen *ebiten.Image, item items.Item, slot layoutRect, enabled bool) {
 	var actor *character.MMCharacter
 	if g := ui.game; g.party != nil && g.selectedChar >= 0 && g.selectedChar < len(g.party.Members) {
 		actor = g.party.Members[g.selectedChar]
 	}
-	ui.drawItemIcon(screen, item, x, y, w, h, pad, enabled, false, actor)
+	ui.drawItemIcon(screen, item, slot, enabled, false, actor)
 }
 
-func (ui *UISystem) drawItemIcon(screen *ebiten.Image, item items.Item, x, y, w, h int, pad int, enabled, showSingleCount bool, actor *character.MMCharacter) {
-	iconX := x + pad
-	iconY := y + pad
-	iconW := w - pad*2
-	iconH := h - pad*2
-	if iconW <= 0 || iconH <= 0 {
+// Slot art and the surrounding trim share the same snapped pixel edges.
+func (ui *UISystem) drawSlotIcon(dst *ebiten.Image, key string, slot layoutRect) {
+	cell, _ := framePixels(slot, uiScaleOf(dst), slotFrame, false)
+	ui.game.sprites.ContentIcon(key).DrawInSlot(dst, cell)
+}
+
+// The entire framed icon fills the slot. Any metal trim belongs outside it.
+func (ui *UISystem) drawItemIcon(screen *ebiten.Image, item items.Item, slot layoutRect, enabled, showSingleCount bool, actor *character.MMCharacter) {
+	iconSize := min(slot.w, slot.h)
+	if iconSize <= 0 {
 		return
 	}
-	iconSize := iconW
-	if iconH < iconSize {
-		iconSize = iconH
+	iconX := slot.x + (slot.w-iconSize)/2
+	iconY := slot.y + (slot.h-iconSize)/2
+	if key := itemTooltipIconName(item); ui.game.sprites.HasSprite(key) {
+		ui.drawSlotIcon(screen, key, layoutRect{iconX, iconY, iconSize, iconSize})
+	} else {
+		ui.drawIconOrInitials(screen, "", item.Name, iconX, iconY, iconSize, color.RGBA{22, 18, 24, 210}, color.RGBA{150, 110, 52, 220})
 	}
-	iconX += (iconW - iconSize) / 2
-	iconY += (iconH - iconSize) / 2
-	ui.drawIconOrInitials(screen, itemTooltipIconName(item), item.Name, iconX, iconY, iconSize, color.RGBA{22, 18, 24, 210}, color.RGBA{150, 110, 52, 220})
 	switch item.Type {
 	case items.ItemBattleSpell, items.ItemUtilitySpell:
 		ui.drawPersonalReuse(screen, actor, string(item.SpellEffect), iconX, iconY, iconSize)
@@ -393,258 +399,6 @@ func (ui *UISystem) drawInventoryContextMenu(screen *ebiten.Image) {
 	})
 }
 
-// drawCharactersContent shows the complete selected-character record in one
-// fullscreen dashboard. No fixed row budget is allowed to hide authored skills.
-func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRect) {
-	layout := computeCharacterContentLayout(content)
-	drawCenteredUIText(screen, uitext.Text("ui.sheet_title"), layout.title.x, layout.title.y, layout.title.w, layout.title.h)
-	if len(ui.game.party.Members) == 0 {
-		drawUIText(screen, uitext.Text("ui.sheet_no_party"), layout.title.x, layout.title.y+24)
-		return
-	}
-
-	charIndex := ui.game.selectedChar
-	if charIndex < 0 || charIndex >= len(ui.game.party.Members) {
-		charIndex = 0
-	}
-	member := ui.game.party.Members[charIndex]
-	if member == nil {
-		return
-	}
-	mouseX, mouseY := uiCursorPosition()
-	var tooltip character.CardRows
-	var tooltipX, tooltipY int
-	textColor := color.RGBA{240, 240, 240, 255}
-	headingColor := color.RGBA{235, 200, 120, 255}
-	const (
-		sectionTextInset = 18
-		sectionTitleY    = 16
-		sectionBodyY     = 37
-		sectionRowH      = 16
-	)
-
-	drawSection := func(r layoutRect, title string) {
-		ui.drawInsetPanel(screen, panelFrame, r)
-		drawUITextColored(screen, title, r.x+sectionTextInset, r.y+sectionTitleY, headingColor)
-	}
-	drawSection(layout.profile, uitext.Text("ui.sheet_profile"))
-	attributesTitle := uitext.Text("tooltip.section_attributes")
-	drawSection(layout.attributes, attributesTitle)
-	drawSection(layout.magic, uitext.Text("ui.sheet_magic"))
-	drawSection(layout.skills, uitext.Text("ui.sheet_skills"))
-	drawSection(layout.combat, uitext.Text("ui.sheet_combat"))
-
-	portraitName := ui.game.fullPortraitSpriteName(member)
-	ui.drawInsetPanel(screen, cardFrame, layout.portraitFrame)
-	drawImageScaled(screen, ui.game.sprites.GetSprite(portraitName), layout.portrait.x, layout.portrait.y, layout.portrait.w, layout.portrait.h)
-	profileX := layout.profile.x + sectionTextInset
-	profileW := layout.profile.w - 2*sectionTextInset
-	profileY := layout.portraitFrame.bottom() + 10
-	profileLines := []string{
-		member.Name,
-		member.ClassDisplayName(),
-		uitext.Text("ui.sheet_level", member.Level),
-		uitext.Text("ui.sheet_health", member.HitPoints, member.MaxHitPoints),
-		uitext.Text("ui.sheet_spell_points", member.SpellPoints, member.MaxSpellPoints),
-		// Experience is the remainder toward the next level; show its target.
-		uitext.Text("ui.sheet_xp", member.Experience, xpStepCost(member.Level)),
-	}
-	for i, line := range profileLines {
-		lineColor := textColor
-		if i < 2 {
-			lineColor = headingColor
-		}
-		drawUITextColored(screen, clipUIText(line, profileW), profileX, profileY+i*16, lineColor)
-	}
-	statusText := uitext.Text("ui.sheet_status", uitext.Text("ui.sheet_status_normal"))
-	if full, _ := ui.game.partyConditionLabels(member); full != partyStatusClear() {
-		statusText = uitext.Text("ui.sheet_status", full) // the same list the party card shows
-	}
-	for i, line := range wrapUIText(statusText, profileW) {
-		drawUITextColored(screen, line, profileX, profileY+(len(profileLines)+i)*16, textColor)
-	}
-
-	base, eff := member.BaseStats(), member.EffectiveStatBlock()
-	attributeRowH := min(sectionRowH, (layout.attributes.h-sectionBodyY-8)/len(stats.Names))
-	for i, name := range stats.Names {
-		x := layout.attributes.x + sectionTextInset
-		y := layout.attributes.y + sectionBodyY + i*attributeRowH
-		line := uitext.Text("ui.sheet_stat", stats.Title(name), *eff.At(i))
-		drawUITextColored(screen, clipUIText(line, layout.attributes.w-2*sectionTextInset), x, y, textColor)
-		if delta := *eff.At(i) - *base.At(i); delta != 0 {
-			clr := color.RGBA{130, 210, 130, 255}
-			if delta < 0 {
-				clr = color.RGBA{215, 120, 110, 255}
-			}
-			drawUITextColored(screen, uitext.Text("ui.sheet_stat_delta", delta), x+uiTextWidth(line), y, clr)
-		}
-		if len(tooltip) == 0 && isMouseHoveringBox(mouseX, mouseY, x, y, layout.attributes.right()-sectionTextInset, y+sectionRowH) {
-			tooltip = statTooltipRows(name)
-			tooltipX, tooltipY = mouseX+16, mouseY+8
-		}
-	}
-	// The build AUTO follows, right of the section title in the room it leaves.
-	build := ui.game.autoBuildFor(member.Class)
-	titleRight := layout.attributes.x + sectionTextInset + uiTextWidth(attributesTitle) + sectionTextInset
-	buildLabel := autoBuildLabel(build, layout.attributes.right()-sectionTextInset-titleRight, 1)
-	buildW := coloredTextWidth(buildLabel)
-	buildX, buildY := layout.attributes.right()-sectionTextInset-buildW, layout.attributes.y+sectionTitleY
-	drawColoredTextSegments(screen, buildX, buildY, buildLabel)
-	if len(tooltip) == 0 && buildW > 0 && isMouseHoveringBox(mouseX, mouseY, buildX, buildY, buildX+buildW, buildY+sectionRowH) {
-		tooltip = autoBuildTooltipRows(build)
-		tooltipX, tooltipY = mouseX+16, mouseY+8
-	}
-
-	type schoolLine struct {
-		id   character.MagicSchoolID
-		text string
-	}
-	var schools []schoolLine
-	for _, school := range character.AllMagicSchools {
-		if ms := member.MagicSchools[school]; ms != nil {
-			schools = append(schools, schoolLine{school, uitext.Text("ui.sheet_skill_line", school.DisplayName(), ms.Level(), ms.Mastery.String())})
-		}
-	}
-	if len(schools) == 0 {
-		drawUITextColored(screen, uitext.Text("tooltip.none"), layout.magic.x+sectionTextInset, layout.magic.y+sectionBodyY, textColor)
-	} else {
-		rows := max(1, (layout.magic.h-sectionBodyY-12)/sectionRowH)
-		cols := max(1, (len(schools)+rows-1)/rows)
-		colW := (layout.magic.w - 2*sectionTextInset) / cols
-		for i, school := range schools {
-			x := layout.magic.x + sectionTextInset + (i/rows)*colW
-			y := layout.magic.y + sectionBodyY + (i%rows)*sectionRowH
-			drawUITextColored(screen, clipUIText(school.text, colW-8), x, y, textColor)
-			if len(tooltip) == 0 && isMouseHoveringBox(mouseX, mouseY, x, y, x+colW-8, y+16) {
-				tooltip = magicMasteryTooltipRows(school.id)
-				tooltipX, tooltipY = mouseX+16, mouseY+8
-			}
-		}
-	}
-
-	type skillLine struct {
-		id   character.SkillType
-		text string
-	}
-	var skillsList []skillLine
-	for _, skillID := range character.AllSkills {
-		if skill := member.Skills[skillID]; skill != nil {
-			text := skillID.String()
-			if skillID.UsesMastery() {
-				text = uitext.Text("ui.sheet_skill_line", skillID.String(), skill.Level(), skill.Mastery.String())
-			}
-			skillsList = append(skillsList, skillLine{skillID, text})
-		}
-	}
-	if len(skillsList) == 0 {
-		drawUITextColored(screen, uitext.Text("tooltip.none"), layout.skills.x+sectionTextInset, layout.skills.y+sectionBodyY, textColor)
-	} else {
-		rows := max(1, (layout.skills.h-sectionBodyY-12)/sectionRowH)
-		cols := max(1, (len(skillsList)+rows-1)/rows)
-		colW := (layout.skills.w - 2*sectionTextInset) / cols
-		for i, skill := range skillsList {
-			x := layout.skills.x + sectionTextInset + (i/rows)*colW
-			y := layout.skills.y + sectionBodyY + (i%rows)*sectionRowH
-			drawUITextColored(screen, clipUIText(skill.text, colW-8), x, y, textColor)
-			if len(tooltip) == 0 && isMouseHoveringBox(mouseX, mouseY, x, y, x+colW-8, y+16) {
-				tooltip = masteryTooltipRowsForSkill(skill.id)
-				tooltipX, tooltipY = mouseX+16, mouseY+8
-			}
-		}
-	}
-
-	m := ui.game.combat.PhysicalMitigationBreakdown(member)
-	combatX := layout.combat.x + sectionTextInset
-	combatW := layout.combat.w - 2*sectionTextInset
-	combatGap := 14
-	leftW := max(1, combatW*60/100)
-	rightX := combatX + leftW + combatGap
-	rightW := max(1, layout.combat.right()-sectionTextInset-rightX)
-
-	weaponLine := func(label string, slot items.EquipSlot, cooldownFrames int) string {
-		weapon, ok := member.Equipment[slot]
-		if !ok {
-			return uitext.Text("ui.sheet_slot", label, uitext.Text("tooltip.none"))
-		}
-		if weapon.Type != items.ItemWeapon {
-			return uitext.Text("ui.sheet_slot", label, weapon.Name) // a shield or another non-weapon
-		}
-		preview := ui.game.combat.calculateWeaponDamagePreview(weapon, member)
-		crit := ui.game.combat.CalculateWeaponCritChance(weapon, member)
-		tps := ui.game.config.GetTPS()
-		return uitext.Text("ui.sheet_weapon", label, preview.Total, crit, float64(cooldownFrames)/float64(tps))
-	}
-
-	leftLines := []struct {
-		text    string
-		heading bool
-		details []string
-		lines   []string
-	}{
-		{text: uitext.Text("ui.sheet_offense"), heading: true},
-		{text: uitext.Text("ui.sheet_physical_bonus", ui.game.combatBuffOutBonusForDamageType(damagecalc.Physical.String()))},
-		{text: uitext.Text("ui.sheet_universal_crit", ui.game.combat.totalCriticalChance(0, member))},
-		{text: weaponLine(uitext.Text("ui.sheet_main_hand"), items.SlotMainHand, ui.game.combat.WeaponCooldownFrames(member))},
-		{text: weaponLine(uitext.Text("ui.sheet_off_hand"), items.SlotOffHand, ui.game.combat.OffHandWeaponCooldownFrames(member))},
-		{text: uitext.Text("tooltip.section_defense"), heading: true},
-		{text: uitext.Text("ui.sheet_armor_class", m.ArmorClass)},
-		{text: uitext.Text("ui.sheet_armor", m.ArmorPct, ui.game.combat.armorMitigationPct(member, false))},
-		{text: uitext.Text("ui.sheet_perfect_dodge", ui.game.combat.PerfectDodgeChance(member))},
-		{text: uitext.Text("ui.sheet_physical_resist", m.ResistPct)},
-		{text: uitext.Text("damage.flat_reduction_summary", m.SkillFlat+m.FlatBuff), details: []string{
-			uitext.Text("damage.flat_reduction_sources", m.SkillFlat, m.FlatBuff),
-			uitext.Text("damage.flat_reduction_rules"),
-		}},
-		// The strongest reflector guards every hero, so the sheet shows the party value.
-		{text: uitext.Text("ui.sheet_reflection", ui.game.partyProjectileReflectPct())},
-		{text: uitext.Text("ui.sheet_thorns", ui.game.cardThornsPct()+weaponThornsPct(member), member.SetFieryRipostePct())},
-		{text: uitext.Text("ui.sheet_status_duration", clampHostileStatusDurationPct(member.ItemStatusDurationPct()), clampHostileStatusDurationPct(member.ItemStatusDurationPct()+member.SetStunDurationPct()))},
-	}
-	combatRows := 0
-	for i := range leftLines {
-		line := &leftLines[i]
-		line.lines = []string{clipUIText(line.text, leftW)}
-		if len(line.details) > 0 {
-			line.lines = wrapUIText(line.text, leftW)
-		}
-		combatRows += len(line.lines)
-	}
-	combatRowH := min(sectionRowH, (layout.combat.h-sectionBodyY-8)/combatRows)
-	combatY := layout.combat.y + sectionBodyY
-	for _, line := range leftLines {
-		lineColor := textColor
-		if line.heading {
-			lineColor = headingColor
-		}
-		for i, text := range line.lines {
-			drawUITextColored(screen, text, combatX, combatY+i*combatRowH, lineColor)
-		}
-		rowH := len(line.lines) * combatRowH
-		if len(tooltip) == 0 && len(line.details) > 0 && isMouseHoveringBox(mouseX, mouseY, combatX, combatY, combatX+leftW, combatY+rowH) {
-			tooltip = character.PlainCardRows(append([]string{line.text}, line.details...))
-			tooltipX, tooltipY = mouseX+16, mouseY+8
-		}
-		combatY += rowH
-	}
-
-	resistY := layout.combat.y + sectionBodyY
-	drawUITextColored(screen, uitext.Text("tooltip.section_resistances"), rightX, resistY, headingColor)
-	resistY += sectionRowH
-	resistTypes := damagecalc.Types()
-	for i, school := range resistTypes {
-		y := resistY + i*sectionRowH
-		line := uitext.Text("ui.sheet_resist", config.TitleWords(school.String()), ui.game.schoolResistPct(member, school.String()))
-		drawUITextColored(screen, clipUIText(line, rightW), rightX, y, textColor)
-	}
-	partyBuffY := resistY + len(resistTypes)*sectionRowH + 5
-	drawUITextColored(screen, clipUIText(uitext.Text("ui.sheet_party_resist", ui.game.combatBuffResistPct()), rightW), rightX, partyBuffY, headingColor)
-
-	drawCenteredUIText(screen, uitext.Text("ui.sheet_switch_hint"), layout.instructions.x, layout.instructions.y, layout.instructions.w, layout.instructions.h)
-	if len(tooltip) > 0 {
-		ui.queueCardTooltip(tooltip, nil, nil, nil, "", tooltipX, tooltipY)
-	}
-}
-
 const pagerBtnW, pagerBtnH = 30, 18
 
 // drawSpellbookContent draws the spellbook tab content. The parchment spread
@@ -726,26 +480,24 @@ func (ui *UISystem) drawSpellbookContent(screen *ebiten.Image, content layoutRec
 				continue
 			}
 
-			ui.spellAutocastControl(screen, currentChar, def, cardX, cardY, bl.cardW, bl.iconSize)
+			_, stats := bl.cardText(cardX, cardY, def.Name)
+			autoBox := spellAutocastRect(stats)
+			ui.spellAutocastControl(screen, currentChar, def, stats)
 			ui.handleSpellbookSpellClick(cardX, cardY, bl.cardW, bl.cardH, ui.game.selectedSchool, spellIndex)
 			ui.onDisplayedInput(uiCommandDrag, layoutRect{cardX, cardY, bl.cardW, bl.cardH}, func() {
 				// Checkbox ownership also excludes the press from the drag phase,
 				// which runs before queued click handlers consume the same gesture.
-				if def.HasAutocast() {
-					box := spellAutocastRect(cardX, cardY, bl.cardW, bl.iconSize)
-					if isMouseHoveringBox(ui.game.drag.startX, ui.game.drag.startY, box.x, box.y, box.right(), box.bottom()) {
-						return
-					}
+				if def.HasAutocast() && isMouseHoveringBox(ui.game.drag.startX, ui.game.drag.startY, autoBox.x, autoBox.y, autoBox.right(), autoBox.bottom()) {
+					return
 				}
 				ui.quickSpellCardDragSource(spellID, cardX, cardY, bl.cardW, bl.cardH)
 			})
 			isSelected := spellIndex == ui.game.selectedSpell
 			isHovering := mouseX >= cardX && mouseX < cardX+bl.cardW && mouseY >= cardY && mouseY < cardY+bl.cardH
 			if def.HasAutocast() {
-				b := spellAutocastRect(cardX, cardY, bl.cardW, bl.iconSize)
-				isHovering = isHovering && !isMouseHoveringBox(mouseX, mouseY, b.x, b.y, b.right(), b.bottom())
+				isHovering = isHovering && !isMouseHoveringBox(mouseX, mouseY, autoBox.x, autoBox.y, autoBox.right(), autoBox.bottom())
 			}
-			ui.drawSpellbookSpellCard(screen, cardX, cardY, bl.cardW, bl.iconSize, spellID, def, currentChar, selectedSchool, isSelected, isHovering)
+			ui.drawSpellbookSpellCard(screen, bl, cardX, cardY, spellID, def, currentChar, selectedSchool, isSelected, isHovering)
 
 			if isHovering {
 				spellTooltip = GetSpellTooltipRows(spellID, currentChar, ui.game.combat, tooltipDetailHeld())
@@ -800,18 +552,19 @@ func (ui *UISystem) drawSpellbookSchoolTabs(screen *ebiten.Image, schools []char
 	}
 }
 
-func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, iconSize int, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected, hovered bool) {
+func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, bl bookLayout, x, y int, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected, hovered bool) {
 	// Use the same discounted cost as casting for the red availability rim.
 	cost := currentChar.MeditatedSPCost(def.SpellPointsCost)
 	quick, equipped := currentChar.Equipment[items.SlotQuickAction]
-	icon := ui.drawBookIcon(screen, spellTooltipIconName(spellID), def.Name, x, y, w, iconSize, color.RGBA{218, 170, 72, 255}, bookIconState{
+	icon := ui.drawBookIcon(screen, spellTooltipIconName(spellID), def.Name, x, y, bl.cardW, bl.iconSize, color.RGBA{218, 170, 72, 255}, bookIconState{
 		selected: selected, hovered: hovered, tint: SchoolColor(school.String()),
 		equipped:   equipped && string(quick.SpellEffect) == string(spellID),
 		affordable: currentChar.SpellPoints >= cost,
 	})
-	ui.drawPersonalReuse(screen, currentChar, string(spellID), icon.x, icon.y, iconSize)
-	drawCenteredUIText(screen, def.Name, x+4, y+iconSize+8, w-8, uiTextCharHeight)
-	c := spellCostRect(x, y, w, iconSize, def.HasAutocast())
+	ui.drawPersonalReuse(screen, currentChar, string(spellID), icon.x, icon.y, bl.iconSize)
+	name, stats := bl.cardText(x, y, def.Name)
+	drawCenteredLines(screen, def.Name, name, color.White)
+	c := spellCostRect(stats, def.HasAutocast())
 	drawCenteredUIText(screen, spellCostText(cost), c.x, c.y, c.w, c.h)
 }
 
@@ -820,7 +573,7 @@ func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, x, y, w, iconSi
 // leaves the tile unframed.
 func (ui *UISystem) drawIconOrInitials(dst *ebiten.Image, icon, name string, x, y, size int, fill, border color.RGBA) {
 	if icon != "" && ui.game.sprites.HasSprite(icon) {
-		drawImageScaled(dst, ui.game.sprites.GetSprite(icon), x, y, size, size)
+		ui.drawInterfaceIcon(dst, icon, x, y, size, size)
 		return
 	}
 	drawFilledRect(dst, x, y, size, size, fill)

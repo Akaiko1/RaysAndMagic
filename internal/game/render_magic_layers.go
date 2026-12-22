@@ -64,7 +64,7 @@ func (b *magicBatch) fan(x, y, r float64, c int, t, span float64, n int, offset,
 		b.streak(x+.34*dx, y+.34*dy, x+dx, y+dy, 4.7+6*z, c, spellFade(t, .31)*(.3+.65*z), t, float64(i), 1)
 	}
 }
-func (b *magicBatch) fountain(x, y, t float64, c int, r float64, n int, seed, gravity float64, k magicInk) {
+func (b *magicBatch) fountain(x, y, t float64, c int, r float64, n int, seed, gravity float64) {
 	if t <= 0 || t >= 1.13 {
 		return
 	}
@@ -83,9 +83,7 @@ func (b *magicBatch) fountain(x, y, t float64, c int, r float64, n int, seed, gr
 		if spellRand(j+32) < .23 {
 			tint = magicWhite
 		}
-		if k != 0 {
-			b.quad(k, px, py, sc*.85, sc*.85, a+q*4, tint, h, q, j, 1-q)
-		} else if i%4 == 0 {
+		if i%4 == 0 {
 			b.spark(px, py, sc, tint, h, a+q)
 		} else {
 			b.streak(px, py, px-.084*vx, py-.084*(vy+r*gravity*q), max(1.7, sc*.27), tint, h, 0, 0, .6)
@@ -100,7 +98,7 @@ func (b *magicBatch) blast(x, y, u, r float64, c, n int) {
 	b.haze(x, y, r*1.55, c, h*.83)
 	b.spark(x, y, r*.77, magicWhite, h*.94, .08)
 	b.quad(fxThread, x, y, r*1.42, r*.129, 0, c, h, 0, 0, 0)
-	b.fountain(x, y, u, c, r, n, 3, 1, 0)
+	b.fountain(x, y, u, c, r, n, 3, 1)
 }
 func (b *magicBatch) ignition(x, y, r, u, seed float64) {
 	if u < 0 || u >= 1.4 {
@@ -214,22 +212,6 @@ func iceGrowth(u float64, summon bool) float64 {
 		return spellStep(.21, .73, u) * spellStep(2.36, 1.44, u)
 	}
 	return spellStep(0, .14, u) * spellStep(1.19, .62, u)
-}
-
-func (b *magicBatch) blossom(x, y, s, u float64) {
-	b.local(x, y, s/192)
-	for i := 0.; i < 19; i++ {
-		a, q := i*2.4, fxSaturate((u-i*.009)/1.64)
-		w := spellStep(0, .25, q) * spellStep(1, .56, q)
-		d, r := (66+73*spellRand(i))*w, (.39+spellRand(15+i)*.61)*73*w
-		b.quad(fxClast, math.Cos(a)*d, math.Sin(a)*d*.26-r*.34, r*.52, r*1.48, math.Cos(a)*.88, 0xb18456, fxFade(q), q, i, 1-q)
-		if int(i)%2 == 0 {
-			b.quad(fxSplinter, math.Cos(a)*d*.6, math.Sin(a)*16-r*.83, r*.57, r*1.21, math.Cos(a)*.54, 0x40e392, fxFade(q), q, i, 0)
-		}
-	}
-	b.disk(fxPrism, 0, -76, 66, magicJade, spellFade(u/1.49, .28), u, 10)
-	b.fountain(0, 0, u/1.34, 0x966744, 230, 55, 42, 1.64, fxClast)
-	b.blast(0, -.15*66, u, 134, 0xb0f760, 38)
 }
 
 // bloomFloor is the mark of a landed bloom and the shock running out from it.

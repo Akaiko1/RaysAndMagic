@@ -329,6 +329,12 @@ func (ui *UISystem) drawSlotTrim(dst *ebiten.Image, box layoutRect) {
 	ui.drawSlotBorder(dst, box, false)
 }
 
+func iconSlotTrimBounds(box layoutRect) layoutRect {
+	return layoutRect{box.x - 1, box.y - 1, box.w + 2, box.h + 2}
+}
+
+func slotCornerSize(box layoutRect) int { return min(18, min(box.w, box.h)/3) }
+
 func (ui *UISystem) drawSlotBorder(dst *ebiten.Image, box layoutRect, outside bool) {
 	if min(box.w, box.h) < 3 {
 		return
@@ -336,9 +342,9 @@ func (ui *UISystem) drawSlotBorder(dst *ebiten.Image, box layoutRect, outside bo
 	r, weight := framePixels(box, uiScaleOf(dst), slotFrame, outside)
 	ui.drawFramePixels(dst, ui.metal, slotFrame, r, weight, ebiten.ColorScale{})
 	if outside {
-		box = layoutRect{box.x - 1, box.y - 1, box.w + 2, box.h + 2}
+		box = iconSlotTrimBounds(box)
 	}
-	ui.drawOrnaments(dst, slotFrame, box, min(18, min(box.w, box.h)/3), decorAllCorners, ebiten.ColorScale{})
+	ui.drawOrnaments(dst, slotFrame, box, slotCornerSize(box), decorAllCorners, ebiten.ColorScale{})
 }
 
 // Plain dividers and text outlines carry the metal without corner art.

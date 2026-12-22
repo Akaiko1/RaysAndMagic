@@ -571,24 +571,28 @@ func TestSpellFlightFollowsThePhysicalRay(t *testing.T) {
 		}
 	}
 	g.depthBuffer, g.magicProjectiles = nil, nil
-	// The body is drawn as small as its depth makes it.
-	x := float64(g.worldWidth()) / 2
-	spread := func(depth float64) (reach float64) {
+	// The stone fills its radius and stays within two, so its size at two
+	// tiles and at eight must relate as some depths there do.
+	const radius = .2
+	reach := func(depth float64) (reach float64) {
+		x, y := float64(g.worldWidth())/2, g.viewHorizon()
 		r := Renderer{game: g}
-		r.drawMagicBody(dst, MagicProjectile{Owner: ProjectileOwnerMonster}, spellRock, x, g.viewHorizon(), depth, 1, config.ProjectileRenderConfig{BodyTiles: .2}, projectileView{depth: 1})
-		batch := r.magic.verts[:cap(r.magic.verts)] // flushed
-		for i := 0; i+3 < len(batch); i += 4 {
-			if a, c := batch[i], batch[i+2]; magicInk(a.Custom0) == fxClast { // the rock is the largest of them
-				reach = max(reach, math.Hypot(float64(c.DstX-a.DstX), float64(c.DstY-a.DstY))/(2*math.Sqrt2))
+		r.drawMagicBody(dst, MagicProjectile{Owner: ProjectileOwnerMonster}, spellRock, x, y, depth*ts, 1, config.ProjectileRenderConfig{BodyTiles: radius}, projectileView{depth: 1, forward: 1})
+		for _, v := range r.magic.verts[:cap(r.magic.verts)] {
+			if magicInk(v.Custom0) == fxGranite {
+				reach = max(reach, math.Hypot(float64(v.DstX)-x, float64(v.DstY)-y))
 			}
 		}
 		return reach
 	}
 	for _, wide := range []bool{false, true} {
 		g.combatPreferences.WideView = wide
-		near, far := spread(2*ts), spread(8*ts)
-		if want := .2 * g.viewFocal() / 2; math.Abs(near-want) > .01*want || math.Abs(near-4*far) > .01*near {
-			t.Errorf("wide=%t: a body of %.0f px two tiles away is %.1f px, and %.1f px at eight", wide, want, near, far)
+		near, far := reach(2), reach(8)
+		if low, high := (8+2*radius)/(2+2*radius), (8-2*radius)/(2-2*radius); near < low*far || near > high*far || far == 0 {
+			t.Errorf("wide=%t: the stone reaches %.1f px at two tiles and %.1f at eight", wide, near, far)
+		}
+		if px := radius * g.viewFocal() / 8; far < px || far > 2*px {
+			t.Errorf("wide=%t: a stone of radius %.1f px reaches %.1f", wide, px, far)
 		}
 	}
 }

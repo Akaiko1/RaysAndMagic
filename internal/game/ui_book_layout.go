@@ -17,6 +17,7 @@ type bookLayout struct {
 	gridY              int
 	cardW, cardH       int
 	iconSize           int
+	nameW              int // a name's room: the column less a hair of air
 	cardGap, rowGap    int
 	gridW              int
 	pageOriginX        [2]int
@@ -29,8 +30,11 @@ const (
 	bookPageInnerY      = 64
 	bookPageInnerW      = 381
 	bookPageInnerBottom = 460
-	bookSpellGridTopY   = 90
-	bookSpellCardH      = 158
+	bookSpellGridTopY   = 84
+	bookSpellCardH      = 174
+	bookCardNameLines   = 2
+	bookCardStatsH      = 20 // the SP cost, and the AUTO toggle framing its word
+	bookCardTextGap     = 6  // icon to name
 	bookSchoolTabW      = 72
 	bookSchoolTabH      = 112
 	bookSchoolTabGap    = 10
@@ -86,14 +90,15 @@ func computeBookLayout(content layoutRect, quickRows int) bookLayout {
 	l.cardH = l.srcH(bookSpellCardH)
 	l.iconSize = l.srcW(100)
 	// Clamp icon size so name + stats rows fit below it without overlap at small scales.
-	if maxIcon := l.cardH - 2*uiTextCharHeight - 12; l.iconSize > maxIcon {
+	if maxIcon := l.cardH - bookCardNameLines*uiTextCharHeight - bookCardStatsH - bookCardTextGap; l.iconSize > maxIcon {
 		l.iconSize = maxIcon
 	}
 	if l.iconSize < 16 {
 		l.iconSize = 16
 	}
-	l.cardGap = l.srcW(18)
-	l.rowGap = l.srcH(12)
+	l.cardGap = l.srcW(28)
+	l.nameW = l.cardW + l.cardGap - 4
+	l.rowGap = l.srcH(8)
 	// Centre the grid inside the measured inner parchment frame on each page.
 	// These bounds are also the clipping contract verified by layout tests.
 	l.gridW = l.cols*l.cardW + (l.cols-1)*l.cardGap
@@ -176,6 +181,16 @@ func (l bookLayout) srcX(v int) int { return l.bookX + int(float64(v)*l.scaleX) 
 func (l bookLayout) srcY(v int) int { return l.bookY + int(float64(v)*l.scaleY) }
 func (l bookLayout) srcW(v int) int { return int(float64(v) * l.scaleX) }
 func (l bookLayout) srcH(v int) int { return int(float64(v) * l.scaleY) }
+
+// cardText is where the card at (x, y) prints its name, first line first, and
+// the stats row right under the name, both as wide as the card's column.
+func (l bookLayout) cardText(x, y int, name string) (first, stats layoutRect) {
+	first = layoutRect{x - (l.nameW-l.cardW)/2, y + l.iconSize + bookCardTextGap, l.nameW, uiTextCharHeight}
+	stats = first
+	stats.y += len(wrapUIText(name, l.nameW)) * uiTextCharHeight
+	stats.h = bookCardStatsH
+	return first, stats
+}
 
 // cardPos returns the top-left of card i in book order (left page fills first).
 func (l bookLayout) cardPos(i int) (x, y int) {

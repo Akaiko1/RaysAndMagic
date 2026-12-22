@@ -51,7 +51,7 @@ func (ui *UISystem) drawInventoryBagGrid(screen *ebiten.Image, owner *character.
 		}
 		dragging := g.drag.active && g.dragSrc == dragFromInventory && g.dragInvOwner == owner && g.dragInvIndex == idx && g.dragSplitQuantity == 0
 		if !dragging {
-			ui.drawInventoryItemIcon(screen, item, icon.x, icon.y, icon.w, icon.h, 0, canEquip)
+			ui.drawInventoryItemIcon(screen, item, icon, canEquip)
 		}
 		if !ui.inventoryContextOpen {
 			ui.handleInventoryItemClick(idx, x-3, y-3, x+w+3, y+h+3, owner)

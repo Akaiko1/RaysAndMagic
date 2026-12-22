@@ -1,10 +1,10 @@
 scenes:
   - id: elara_dust_jar
-    kind: solo
+    kind: event
     cast: [elara]
-    after: [kill_elder_dragon]
+    if: {quest_done: [broodmother_nests]}
     lines:
-      - {by: elara, text: "I bottled dust from an Elder Dragon's wound. In the morning it had crawled back into one piece. I need a bigger bottle."}
+      - {by: elara, text: "I bottled dust from a cliff dragon's wound. In the morning it had crawled back into one piece. I need a bigger bottle."}
 
   - id: elara_culverts_jar
     kind: event

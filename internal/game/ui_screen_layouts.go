@@ -129,6 +129,17 @@ type inventoryContentLayout struct {
 	textScale                                  int
 }
 
+// buildRow opens a row for the AUTO build under the hero's name: Gold and Food
+// move down against the doll, which keeps its place.
+func (l *inventoryContentLayout) buildRow() layoutRect {
+	name := l.headings[0]
+	down := l.paper.y - l.resources[len(l.resources)-1].bottom()
+	for i := range l.resources {
+		l.resources[i].y += down
+	}
+	return layoutRect{name.x, name.bottom() + (l.resources[0].y-name.bottom()-name.h)/2, name.w, name.h}
+}
+
 // computeInventoryContentLayout lays the tab out for quickRows quick-slot bars
 // (the selected hero's QuickRows). The bags are the same for either; a second
 // row sits beside the first at the foot of the bag column.
@@ -204,70 +215,25 @@ type cardsContentLayout struct {
 	labelW          int
 }
 
-type characterContentLayout struct {
-	title, profile, portraitFrame, portrait layoutRect
-	attributes, magic, skills, combat       layoutRect
-	instructions                            layoutRect
-}
-
-func computeCharacterContentLayout(content layoutRect) characterContentLayout {
-	const (
-		outerPad     = 12
-		gap          = 12
-		framePad     = 16
-		maxContentW  = 1180
-		maxContentH  = 610
-		titleBlockH  = 28
-		instructionH = uiTextCharHeight
-	)
-	blockW := min(maxContentW, max(1, content.w-2*outerPad))
-	blockH := min(maxContentH, content.h)
-	blockX := content.x + (content.w-blockW)/2
-	blockY := content.y + (content.h-blockH)/2
-	bodyY := blockY + titleBlockH
-	bodyBottom := blockY + blockH - instructionH - 8
-	bodyH := max(1, bodyBottom-bodyY)
-	profileW := max(188, min(240, blockW/5))
-	profile := layoutRect{blockX, bodyY, profileW, bodyH}
-	rightX := profile.right() + gap
-	rightW := blockX + blockW - rightX
-	topH := max(142, min(180, bodyH/3))
-	attributesW := (rightW - gap) / 2
-	attributes := layoutRect{rightX, bodyY, attributesW, topH}
-	magic := layoutRect{attributes.right() + gap, bodyY, rightW - attributesW - gap, topH}
-	bottomY := bodyY + topH + gap
-	bottomH := bodyBottom - bottomY
-	skillsW := max(250, rightW*42/100)
-	if skillsW > rightW-gap-280 {
-		skillsW = rightW - gap - 280
-	}
-	skills := layoutRect{rightX, bottomY, skillsW, bottomH}
-	combat := layoutRect{skills.right() + gap, bottomY, rightW - skillsW - gap, bottomH}
-	portraitSize := min(profile.w-2*framePad-16, min(210, bodyH*42/100))
-	portrait := layoutRect{profile.x + (profile.w-portraitSize)/2, profile.y + 54, portraitSize, portraitSize}
-	return characterContentLayout{
-		title:         layoutRect{blockX, blockY + 6, blockW, uiTextCharHeight},
-		portraitFrame: layoutRect{portrait.x - framePad, portrait.y - framePad, portrait.w + 2*framePad, portrait.h + 2*framePad},
-		portrait:      portrait,
-		profile:       profile,
-		attributes:    attributes,
-		magic:         magic,
-		skills:        skills,
-		combat:        combat,
-		instructions:  layoutRect{blockX, blockY + blockH - instructionH, blockW, instructionH},
-	}
-}
+const (
+	cardNameLines = 3 // lines a card's name takes under its icon at most
+	cardNameGap   = 2 // icon to its name
+	cardNameH     = cardNameGap + cardNameLines*uiTextCharHeight
+	cardRowGap    = 4
+	cardsHeadH    = 64 // the page's title and subtitle
+)
 
 func computeCardsContentLayout(content layoutRect) cardsContentLayout {
 	const cols, gap = 4, 12
 	gridW := min(760, content.w*57/100)
 	icon := min(170, (gridW-3*gap)/cols)
-	icon = min(icon, max(64, (content.h-100)/2-32))
+	const rows = (MaxCardSlots + cols - 1) / cols
+	icon = min(icon, max(64, (content.h-cardsHeadH+cardRowGap)/rows-cardNameH-cardRowGap))
 	gridW = cols*icon + 3*gap
-	startX, startY := content.x+12, content.y+64
+	startX, startY := content.x+12, content.y+cardsHeadH
 	cards := make([]layoutRect, MaxCardSlots)
 	for i := range cards {
-		cards[i] = layoutRect{startX + (i%cols)*(icon+gap), startY + (i/cols)*(icon+38), icon, icon}
+		cards[i] = layoutRect{startX + (i%cols)*(icon+gap), startY + (i/cols)*(icon+cardNameH+cardRowGap), icon, icon}
 	}
 	sx := startX + gridW + 24
 	return cardsContentLayout{
@@ -458,19 +424,22 @@ type npcDialogSectionLayout struct {
 	footer                                [2]layoutRect
 }
 
+// dialogGreetingLines holds the longest shipped greeting in every font.
+const dialogGreetingLines = 3
+
 func computeNPCDialogSectionLayout(dialog layoutRect, hasBalance bool) npcDialogSectionLayout {
 	titleW := dialog.w - 72
 	balance := layoutRect{}
 	if hasBalance {
 		titleW = dialog.w - 220
-		balance = layoutRect{dialog.right() - 190, dialog.y + 20, 140, uiTextCharHeight}
+		balance = layoutRect{dialog.right() - 190, dialog.y + 18, 140, uiTextCharHeight}
 	}
 	footerY := dialog.bottom() - 38
 	return npcDialogSectionLayout{
 		panel:    dialog,
-		title:    layoutRect{dialog.x + 20, dialog.y + 20, titleW, uiTextCharHeight},
+		title:    layoutRect{dialog.x + 20, dialog.y + 18, titleW, uiTextCharHeight},
 		balance:  balance,
-		greeting: layoutRect{dialog.x + 20, dialog.y + 44, min(dialog.w-40, uiColumnsWidth(tabGreetingWrapColumns)), 2 * dialogueLineHeight},
+		greeting: layoutRect{dialog.x + 20, dialog.y + 38, min(dialog.w-40, uiColumnsWidth(tabGreetingWrapColumns)), dialogGreetingLines * dialogueLineHeight},
 		body:     layoutRect{dialog.x + 20, dialog.y + 92, dialog.w - 40, footerY - (dialog.y + 92) - 8},
 		footer: [2]layoutRect{
 			{dialog.x + 20, footerY, dialog.w - 40, uiTextCharHeight},

@@ -146,7 +146,8 @@ func (ui *UISystem) drawAlchemyBrewAnimation(screen *ebiten.Image, area layoutRe
 			for i, it := range fx.Ingredients {
 				r := alchemyBrewIngredientRect(i, len(fx.Ingredients))
 				ix, iy := float64(r.x+r.w/2), float64(r.y+r.h/2)
-				ui.drawInventoryItemIcon(screen, it, int(x(float64(r.x))), int(y(float64(r.y))), int(float64(r.w)*scale), int(float64(r.h)*scale), 1, true)
+				size := int(float64(r.w)*scale) - 2
+				ui.drawInventoryItemIcon(screen, it, layoutRect{int(x(float64(r.x))) + 1, int(y(float64(r.y))) + 1, size, size}, true)
 				for j := 0; j < 8; j++ {
 					t := math.Mod(seconds*.8+float64(j)*.125, 1)
 					px := ix + (160-ix)*t
@@ -165,8 +166,8 @@ func (ui *UISystem) drawAlchemyBrewAnimation(screen *ebiten.Image, area layoutRe
 			line(xx-3, yy, xx+3, yy, 1, brewTint(rgb, 1.5, .7))
 			line(xx, yy-3, xx, yy+3, 1, brewTint(rgb, 1.5, .7))
 		}
-		size := int((72 + 12*reveal) * scale)
-		ui.drawInventoryItemIcon(screen, fx.Output, int(x(160))-size/2, int(y(106))-size/2, size, size, 2, true)
+		size := int((72+12*reveal)*scale) - 4
+		ui.drawInventoryItemIcon(screen, fx.Output, layoutRect{int(x(160)) - size/2, int(y(106)) - size/2, size, size}, true)
 	}
 	drawCenteredUIText(screen, stage, area.x+12, area.bottom()-60, area.w-24, 18)
 	drawCenteredUIText(screen, uitext.Text("alchemy.items_prepared", fx.Count), area.x+12, area.bottom()-38, area.w-24, 16)

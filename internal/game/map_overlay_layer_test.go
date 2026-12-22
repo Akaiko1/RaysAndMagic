@@ -19,10 +19,11 @@ import (
 // firstPartyStatChipClick aims at the first card's stat chip, laid out as if
 // the hero had points to spend so the target never collapses to nothing.
 func firstPartyStatChipClick(g *MMGame, at int64) queuedClick {
-	pw, ph, left, top := partyPortraitLayout(g)
-	x, y, w, _ := partyCardPanelRect(left, top, pw, ph)
-	points := max(1, g.party.Members[0].FreeStatPoints)
-	chip := makePartyLevelUpLayout(makePartyCardContentLayout(x, y, w), points, true, g.hasLevelUpChoiceForChar(0), false).stat
+	hero := g.party.Members[0]
+	points := hero.FreeStatPoints
+	hero.FreeStatPoints = max(1, points)
+	chip := g.partyLevelUpLayoutFor(0).stat
+	hero.FreeStatPoints = points
 	return queuedClick{x: chip.x + chip.w/2, y: chip.y + chip.h/2, at: at}
 }
 
