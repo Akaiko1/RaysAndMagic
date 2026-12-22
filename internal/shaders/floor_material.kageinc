@@ -87,64 +87,97 @@ var Lights [maxFloorShaderLights]vec4
 var HeatCount float
 var Heat [maxFloorHeatSources]vec4 // fire cells: x, y, radius, strength
 
+// floorHasFlag reads one flag bit of a cell's raw profile byte.
+func floorHasFlag(m vec4, bit float) bool {
+	return mod(floor(m.a/bit),2.0)>0.5
+}
+
+// floorLayerMatch is 1 per layer (base, shore) where m's texture continues
+// into n: same texture, profile and frozen state. Directed cliffs and chasms
+// never continue, so their drop edges stay on their own side.
+func floorLayerMatch(m,n vec4) vec2 {
+	if m.b!=n.b || m.b==floorBlendCliffEast || m.b==floorBlendCliffWest || m.b==floorBlendChasm { return vec2(0) }
+	if floorHasFlag(m,floorFrozenWater)!=floorHasFlag(n,floorFrozenWater) { return vec2(0) }
+	return step(vec2(0.5),m.rg)*(vec2(1)-step(vec2(0.5),abs(m.rg-n.rg)))
+}
+
+// floorMipWeights are the bilinear weights of c00, c10, c01, c11, with the
+// invalid ones dropped and the rest renormalised.
+func floorMipWeights(t vec2, valid vec4) vec4 {
+	w := vec4(1.0-t.x,t.x,1.0-t.x,t.x)*vec4(1.0-t.y,1.0-t.y,t.y,t.y)
+	if valid!=vec4(1) {
+		w *= valid
+		w /= dot(w,vec4(1))
+	}
+	return w
+}
+
 // sampleFloorMip does one sharp-bilinear tap inside a texture's atlas cell at
 // the given mip level. Level k's strip starts at y = TexH*2*(1-0.5^k) with
-// cells scaled by 0.5^k; texel lookups clamp inside the authored cell.
-// Neighboring materials are blended explicitly. The sharpen factor squeezes
+// cells scaled by 0.5^k. Texel lookups clamp inside the authored cell unless
+// join (x, y, diagonal neighbour) lets them wrap into a matching tile, so one
+// texture laid over several tiles filters across their seams. Other
+// materials are blended explicitly. The sharpen factor squeezes
 // magnification interpolation into a ~1px band at texel seams; it only
 // applies at level 0 - minified levels use plain bilinear. taps holds the
 // outer two taps' offsets from this one in tiles when it stands for all
 // three, zero otherwise.
-func sampleFloorMip(atlasIndex, lx, ly, level, texelsPerPixel float, taps vec4) vec4 {
-	scale := pow(0.5, level)
-	cw := TexTileSize.x * scale
-	ch := TexTileSize.y * scale
-	yOff := TexTileSize.y * 2.0 * (1.0 - scale)
-	fx := lx*cw - 0.5
-	fy := ly*ch - 0.5
-	bx := floor(fx)
-	by := floor(fy)
+func sampleFloorMip(atlasIndex float, local vec2, level, texelsPerPixel float, taps vec4, join vec3) vec4 {
+	scale := pow(0.5,level)
+	size := TexTileSize*scale
+	yOff := TexTileSize.y*2.0*(1.0-scale)
+	f := local*size-0.5
+	ij := floor(f)
 	sharp := 1.0
-	if level < 0.5 && texelsPerPixel < 1.0 {
-		sharp = 1.0 / texelsPerPixel
+	if level<0.5 && texelsPerPixel<1.0 {
+		sharp = 1.0/texelsPerPixel
 	}
-	fracX := clamp((fx-bx-0.5)*sharp+0.5, 0.0, 1.0)
-	fracY := clamp((fy-by-0.5)*sharp+0.5, 0.0, 1.0)
-	x0 := clamp(bx, 0.0, cw-1.0)
-	x1 := clamp(bx+1.0, 0.0, cw-1.0)
-	y0 := clamp(by, 0.0, ch-1.0)
-	y1 := clamp(by+1.0, 0.0, ch-1.0)
-	cellX := atlasIndex * cw
+	phase := f-ij-0.5
+	t := clamp(phase*sharp+0.5,vec2(0),vec2(1))
+	wrap := join.xy
+	valid := vec4(1)
+	crossX := size.x>1 && (ij.x<0 || ij.x+1>=size.x)
+	crossY := size.y>1 && (ij.y<0 || ij.y+1>=size.y)
+	if crossX && crossY && join.x+join.y+join.z==2.0 {
+		// Three matching cells at a corner: drop the fourth cell's texel.
+		wrap = vec2(1)
+		valid = vec4(1.0,join)
+		if ij.x<0 { valid = valid.yxwz }
+		if ij.y<0 { valid = valid.zwxy }
+	}
+	// Only -1 and size can lie outside the cell.
+	lo := max(ij,vec2(0))-min(ij,vec2(0))*(size-1.0)*wrap
+	hi := min(ij+1.0,size-1.0)*(vec2(1)-step(size,ij+1.0)*wrap)
 	// imageSrcNUnsafeAt for N>=1 expects coordinates in source-0 texture
 	// space; Ebitengine converts them to the target source internally.
-	base := imageSrc0Origin()
-	c00 := imageSrc1UnsafeAt(base + vec2(cellX+x0+0.5, yOff+y0+0.5))
-	c10 := imageSrc1UnsafeAt(base + vec2(cellX+x1+0.5, yOff+y0+0.5))
-	c01 := imageSrc1UnsafeAt(base + vec2(cellX+x0+0.5, yOff+y1+0.5))
-	c11 := imageSrc1UnsafeAt(base + vec2(cellX+x1+0.5, yOff+y1+0.5))
-	if taps != vec4(0) {
-		// The outer taps' weights over these four texels (floorSingleTapSpan).
-		cell := vec2(cw, ch)
-		wa := clamp((vec2(fx-bx, fy-by)+taps.xy*cell-0.5)*sharp+0.5, vec2(0), vec2(1))
-		wb := clamp((vec2(fx-bx, fy-by)+taps.zw*cell-0.5)*sharp+0.5, vec2(0), vec2(1))
-		mx := (wa.x + fracX + wb.x) / floorTaps
-		my := (wa.y + fracY + wb.y) / floorTaps
-		both := (wa.x*wa.y + fracX*fracY + wb.x*wb.y) / floorTaps
-		return c00*(1.0-mx-my+both) + c10*(mx-both) + c01*(my-both) + c11*both
+	origin := imageSrc0Origin()+vec2(atlasIndex*size.x,yOff)+vec2(0.5)
+	c00 := imageSrc1UnsafeAt(origin+lo)
+	c10 := imageSrc1UnsafeAt(origin+vec2(hi.x,lo.y))
+	c01 := imageSrc1UnsafeAt(origin+vec2(lo.x,hi.y))
+	c11 := imageSrc1UnsafeAt(origin+hi)
+	if taps==vec4(0) && valid==vec4(1) {
+		return mix(mix(c00,c10,t.x),mix(c01,c11,t.x),t.y)
 	}
-	return mix(mix(c00, c10, fracX), mix(c01, c11, fracX), fracY)
+	w := floorMipWeights(t,valid)
+	if taps!=vec4(0) {
+		// The outer taps' weights over these four texels (floorSingleTapSpan).
+		ta := clamp((phase+taps.xy*size)*sharp+0.5,vec2(0),vec2(1))
+		tb := clamp((phase+taps.zw*size)*sharp+0.5,vec2(0),vec2(1))
+		w = (floorMipWeights(ta,valid)+w+floorMipWeights(tb,valid))/floorTaps
+	}
+	return c00*w.x+c10*w.y+c01*w.z+c11*w.w
 }
 
 // sampleFloorTrilinear blends the two mip levels bracketing mip.
-func sampleFloorTrilinear(atlasIndex, lx, ly float, lod vec3, taps vec4) vec4 {
+func sampleFloorTrilinear(atlasIndex float, local vec2, lod vec3, taps vec4, join vec3) vec4 {
 	k0 := floor(lod.x)
-	k1 := min(k0+1.0, MaxMip)
-	lo := sampleFloorMip(atlasIndex, lx, ly, k0, lod.y, taps)
+	k1 := min(k0+1.0,MaxMip)
+	lo := sampleFloorMip(atlasIndex,local,k0,lod.y,taps,join)
 	blend := fract(lod.x)
-	if blend == 0.0 || k0 == k1 {
+	if blend==0.0 || k0==k1 {
 		return lo
 	}
-	return mix(lo, sampleFloorMip(atlasIndex, lx, ly, k1, lod.y, taps), blend)
+	return mix(lo,sampleFloorMip(atlasIndex,local,k1,lod.y,taps,join),blend)
 }
 
 func floorMaterialAt(tile vec2) vec4 {
@@ -198,7 +231,7 @@ func floorWaterGroupsMeet(vertex vec2) bool {
 // floorSurfShare is 1 for a cell that shows surf: lake or sea water near a
 // bank, not frozen.
 func floorSurfShare(c vec4) float {
-	if mod(floor(c.a/floorSurfWater),2.0)>0.5 && mod(floor(c.a/floorFrozenWater),2.0)<0.5 { return 1.0 }
+	if floorHasFlag(c,floorSurfWater) && !floorHasFlag(c,floorFrozenWater) { return 1.0 }
 	return 0.0
 }
 
@@ -249,29 +282,110 @@ func floorFrost(q vec2, texelsPerPixel float) float {
 // lod carries the mip level, the level-zero seam width and the horizontal
 // footprint. Procedural frost still uses the latter.
 func floorCellColor(q,tile vec2, material vec4, lod vec3, taps vec4, waterDistance,noise float) vec3 {
-	// Clamp neighbors to their OWN border. Wrapping here would pull a cliff's
-	// dark drop edge onto the opposite, landward side of the authored artwork.
-	return floorCellSample(q,tile,clamp(q-tile,vec2(0),vec2(1)),material,lod,taps,waterDistance,noise)
+	local := floorCellLocal(q,tile,vec2(0))
+	// The tile under q reads the neighbours its coarsest active level
+	// reaches into, once for both levels and both layers, and tiles on toward
+	// them as the patch paths do. A neighbour's colour at q (a chasm's bank)
+	// keeps its own border.
+	var nx,ny,nd vec4
+	tiled := vec2(0)
+	if tile==floor(q) && floorLayerMatch(material,material)!=vec2(0) {
+		size := TexTileSize*exp2(-ceil(lod.x))
+		if fract(lod.x)>0 {
+			size = max(size,vec2(2))
+		}
+		edge := min(local,vec2(1)-local)*size
+		side := sign(local-0.5)
+		hitX := size.x>1 && edge.x<0.5
+		hitY := size.y>1 && edge.y<0.5
+		if hitX { nx = floorMaterialAt(tile+vec2(side.x,0)) }
+		if hitY { ny = floorMaterialAt(tile+vec2(0,side.y)) }
+		if hitX && hitY { nd = floorMaterialAt(tile+side) }
+		tiled = floorCellTiling(material,nx,ny)
+	}
+	return floorCellSample(q,tile,tiled,material,lod,taps,waterDistance,noise,nx,ny,nd)
 }
 
-// floorCellSample is a cell's material at q, read at local within its texture.
-func floorCellSample(q,tile,local vec2, material vec4, lod vec3, taps vec4, waterDistance,noise float) vec3 {
+// floorCellLocal is where q reads a cell's texture, per axis. A clamped axis
+// keeps a neighbour at its OWN border: wrapping would pull a cliff's dark drop
+// edge onto the opposite, landward side of the authored artwork. A tiled axis
+// (1) repeats the texture past its own tile.
+func floorCellLocal(q,tile,tiled vec2) vec2 {
+	return mix(clamp(q-tile,vec2(0),vec2(1)),fract(q-tile),tiled)
+}
+
+// floorPatchOffset is where cell i of a 2x2 patch sits, in tiles from its
+// first cell.
+func floorPatchOffset(i int) vec2 {
+	return vec2(float(i%2),float(i/2))
+}
+
+// floorPatchIndices are the x, y and diagonal neighbours in a 2x2 patch that
+// a read of the cell at offset continues into: across that cell's own border
+// on a clamped axis, across the border of the cell holding q on a tiled one.
+func floorPatchIndices(offset,fraction,tiled vec2) (int,int,int) {
+	r := mix(offset,step(vec2(0.5),fraction),tiled)
+	j := int(r.x)+2*int(r.y)
+	return j+1-2*(j%2),(j+2)%4,3-j
+}
+
+// floorCellTiling is which axes of cell c tile on past its own tile, given
+// its neighbours across x and y. Water does on both, so none of its edge
+// pixels is stretched; land only toward water, so a bank reads alike from both
+// sides of every seam and from every path that draws it; anything else keeps
+// its own border.
+func floorCellTiling(c,nx,ny vec4) vec2 {
+	if c.b==floorBlendWater { return vec2(1) }
+	t := vec2(0)
+	if c.b==floorBlendNatural {
+		if nx.b==floorBlendWater { t.x = 1 }
+		if ny.b==floorBlendWater { t.y = 1 }
+	}
+	return t
+}
+
+// floorSeamJoin is which layers of m continue across a seam into n: on a tiled
+// axis into anything but a hard cell, which never shows them; on a clamped one
+// only into a matching layer.
+func floorSeamJoin(m,n vec4, tiled bool) vec2 {
+	if !tiled { return floorLayerMatch(m,n) }
+	if n.b==floorBlendHard { return vec2(0) }
+	return vec2(1)
+}
+
+// floorCellSample is a cell's material at q, clamped or tiled per axis
+// (floorCellLocal). On a clamped axis a layer continues across a seam only
+// into a matching neighbour on that side (nx, ny, nd), and its outer taps stop
+// at the border too, so the cell's own texel keeps at least half of that
+// axis's weight: a quarter in a corner, before renormalising. On a tiled axis
+// the layer is laid over the whole patch with weights that change smoothly
+// across the seams of the cell holding q (floorSeamJoin).
+func floorCellSample(q,tile,tiled vec2, material vec4, lod vec3, taps vec4, waterDistance,noise float, nx,ny,nd vec4) vec3 {
 	texelsPerPixel := lod.z
 	base := imageSrc0UnsafeAt(imageSrc0Origin()+tile+vec2(0.5)).rgb
+	local := floorCellLocal(q,tile,tiled)
+	sampleTaps := taps
+	if taps != vec4(0) && tiled != vec2(1) {
+		clamped := vec4(floorCellLocal(q+taps.xy,tile,vec2(0))-local,floorCellLocal(q+taps.zw,tile,vec2(0))-local)
+		sampleTaps = mix(clamped,taps,vec4(tiled,tiled))
+	}
+	jx := floorSeamJoin(material,nx,tiled.x>0.5)
+	jy := floorSeamJoin(material,ny,tiled.y>0.5)
+	jd := floorSeamJoin(material,nd,tiled==vec2(1))
 	if material.r>0 && material.r<=TexCount {
-		base = sampleFloorTrilinear(material.r-1,local.x,local.y,lod,taps).rgb*0.8+base*0.2
+		base = sampleFloorTrilinear(material.r-1,local,lod,sampleTaps,vec3(jx.x,jy.x,jd.x)).rgb*0.8+base*0.2
 	}
 	if material.g>0 && material.g<=TexCount && waterDistance<1.6 {
 		weight := 1.0-smoothstep(0.54,0.86,waterDistance+noise*0.10)
 		if weight>0 {
-			shore := sampleFloorTrilinear(material.g-1,local.x,local.y,lod,taps).rgb
+			shore := sampleFloorTrilinear(material.g-1,local,lod,sampleTaps,vec3(jx.y,jy.y,jd.y)).rgb
 			base = mix(base,shore,weight*0.95)
 		}
 	}
 	if material.b==floorBlendNatural {
 		base *= 1.0-0.18*(1.0-smoothstep(0.0,0.25,waterDistance))
 	}
-	if mod(floor(material.a/floorFrozenWater),2.0)>0.0 {
+	if floorHasFlag(material,floorFrozenWater) {
 		// The cracks are thinner than a tap's reach, so a tap standing for all
 		// three still reads them at each.
 		glint := floorFrost(q,texelsPerPixel)
@@ -324,12 +438,12 @@ func floorSurface(q vec2,lod vec3,taps vec4,mask,noise vec2) vec4 {
 	if own.b==floorBlendHard { return vec4(floorCellColor(q,owner,own,lod,taps,floorShoreReach,0),0.0) }
 	// Decide whether any neighbour can contribute before fetching the
 	// four shore vertices. Plain water only needs them for its neighbours.
-	boundary := mod(floor(own.a/floorBlendBoundary),2.0)>0.5
+	boundary := floorHasFlag(own,floorBlendBoundary)
 	edge := min(fract(q),vec2(1)-fract(q))
 	band := 0.31
 	isWater := own.b==floorBlendWater
 	if isWater {
-		if mod(floor(own.a/floorWaterGroupEdge),2.0)>0.5 {
+		if floorHasFlag(own,floorWaterGroupEdge) {
 			// A depth gradient reaches the tile centre.
 			band = floorBandDepth
 		} else if own.g==0 {
@@ -369,7 +483,7 @@ func floorGround(q,owner vec2,own vec4,lod vec3,taps vec4,mask vec2,waterDistanc
 	for i:=0;i<4;i++ {
 		if !dry && cells[i].b==floorBlendWater {
 			water = true
-			if mod(floor(cells[i].a/floorFrozenWater),2.0)>0.5 { frozen = true } else { open = true }
+			if floorHasFlag(cells[i],floorFrozenWater) { frozen = true } else { open = true }
 		} else if cells[i].b==floorBlendNatural { land = true } else if cells[i].b!=floorBlendHard { other = true }
 	}
 	depth := water && !land && !other
@@ -384,9 +498,9 @@ func floorGround(q,owner vec2,own vec4,lod vec3,taps vec4,mask vec2,waterDistanc
 		// or unblended cell in the four keeps the square path below.
 		round := true
 		for i:=0;i<4;i++ {
-			if cells[i].b==floorBlendHard || mod(floor(cells[i].a/floorBlendBoundary),2.0)<0.5 { round = false }
+			if cells[i].b==floorBlendHard || !floorHasFlag(cells[i],floorBlendBoundary) { round = false }
 		}
-		if round { return floorRoundBank(q,base,fraction,cells[0],cells[1],cells[2],cells[3],own.b==floorBlendNatural,waterWidth,lod,taps,mask,waterDistance,noise*detail) }
+		if round { return floorRoundBank(q,base,fraction,cells[0],cells[1],cells[2],cells[3],waterWidth,lod,taps,mask,waterDistance,noise*detail) }
 	}
 	if other { band = floorBandNarrow } else if water && land { band, wobble = floorBandShore, 0.0 }
 	// Filter the mask as well as the textures at distance. Near-field noise
@@ -397,19 +511,19 @@ func floorGround(q,owner vec2,own vec4,lod vec3,taps vec4,mask vec2,waterDistanc
 	var rgb vec3
 	total, surf := 0.0, 0.0
 	for i:=0;i<4;i++ {
-		offset := vec2(float(i%2),float(i/2))
+		offset := floorPatchOffset(i)
 		tile := base+offset
 		weight := mix(1.0-f.x,f.x,offset.x)*mix(1.0-f.y,f.y,offset.y)
 		if weight<=0 || tile.x<0 || tile.y<0 || tile.x>=WorldSize.x || tile.y>=WorldSize.y { continue }
 		if tile!=owner {
 			// The neighbor must opt in too: the outer edge of a cached boundary
 			// band must not half-blend into a tile using the single-material path.
-			if mod(floor(cells[i].a/floorBlendBoundary),2.0)<0.5 || !floorCanBlend(own,cells[i],tile-owner) { continue }
+			if !floorHasFlag(cells[i],floorBlendBoundary) || !floorCanBlend(own,cells[i],tile-owner) { continue }
 		}
-		// Water textures tile on across the gradient: no edge pixel is stretched.
-		local := clamp(q-tile,vec2(0),vec2(1))
-		if depth { local = fract(q-tile) }
-		rgb += floorCellSample(q,tile,local,cells[i],lod,taps,waterDistance,noise.x*detail)*weight
+		sx,sy,_ := floorPatchIndices(offset,fraction,vec2(0))
+		tiled := floorCellTiling(cells[i],cells[sx],cells[sy])
+		ix,iy,id := floorPatchIndices(offset,fraction,tiled)
+		rgb += floorCellSample(q,tile,tiled,cells[i],lod,taps,waterDistance,noise.x*detail,cells[ix],cells[iy],cells[id])*weight
 		total += weight
 		if !dry { surf += weight*floorSurfShare(cells[i]) }
 	}
@@ -421,7 +535,7 @@ func floorGround(q,owner vec2,own vec4,lod vec3,taps vec4,mask vec2,waterDistanc
 // the shared tile corner cut on a circle of radius floorBankRound; p is the
 // offset from that tile corner. Positive inside.
 func floorCornerInside(p vec2, i int) float {
-	side := vec2(float(i%2),float(i/2))*2.0-vec2(1.0)
+	side := floorPatchOffset(i)*2.0-vec2(1.0)
 	a := vec2(floorBankRound)-p*side
 	return floorBankRound-length(max(a,vec2(0)))-min(max(a.x,a.y),0.0)
 }
@@ -430,9 +544,9 @@ func floorCornerInside(p vec2, i int) float {
 // split by one line. A straight bank stays on the tile edge; where one cell
 // stands alone against the other three, its corner turns on a circular arc,
 // convex or concave alike. Land blends with land and water with water under
-// the mask. Textures tile on past their own tiles instead of stretching their
-// edge pixels.
-func floorRoundBank(q,base,fraction vec2,c0,c1,c2,c3 vec4,ownLand bool,waterWidth vec2,lod vec3,taps vec4,mask vec2,waterDistance float,noise vec2) vec4 {
+// the mask. Textures tile on past their own tiles as the square path reads
+// them (floorCellTiling).
+func floorRoundBank(q,base,fraction vec2,c0,c1,c2,c3 vec4,waterWidth vec2,lod vec3,taps vec4,mask vec2,waterDistance float,noise vec2) vec4 {
 	// The cells arrive one by one and live in a local array, written only at
 	// constant indices: FXC cannot address an array parameter or an element
 	// written at a loop index (TestShadersKeepArraysAddressable).
@@ -481,18 +595,17 @@ func floorRoundBank(q,base,fraction vec2,c0,c1,c2,c3 vec4,ownLand bool,waterWidt
 	landTotal, waterTotal, waterSurf := 0.0, 0.0, 0.0
 	for i:=0;i<4;i++ {
 		isLand := cells[i].b==floorBlendNatural
-		offset := vec2(float(i%2),float(i/2))
+		offset := floorPatchOffset(i)
 		tile := base+offset
 		if (isLand && dry<=0) || (!isLand && dry>=1) { continue }
 		f := fw
 		if isLand { f = fl }
 		weight := mix(1.0-f.x,f.x,offset.x)*mix(1.0-f.y,f.y,offset.y)
 		if weight<=0 { continue }
-		// Water always tiles on; land does where the arc carries it past its
-		// own tiles.
-		local := clamp(q-tile,vec2(0),vec2(1))
-		if !isLand || !ownLand { local = fract(q-tile) }
-		cell := floorCellSample(q,tile,local,cells[i],lod,taps,waterDistance,noise.x)
+		sx,sy,_ := floorPatchIndices(offset,fraction,vec2(0))
+		tiled := floorCellTiling(cells[i],cells[sx],cells[sy])
+		ix,iy,id := floorPatchIndices(offset,fraction,tiled)
+		cell := floorCellSample(q,tile,tiled,cells[i],lod,taps,waterDistance,noise.x,cells[ix],cells[iy],cells[id])
 		if isLand { landRGB += cell*weight; landTotal += weight } else { waterRGB += cell*weight; waterTotal += weight; waterSurf += weight*floorSurfShare(cells[i]) }
 	}
 	if landTotal<=0 { return vec4(waterRGB/max(waterTotal,0.0001),waterSurf/max(waterTotal,0.0001)) }
@@ -548,15 +661,19 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 	}
 	across := max(length(horizontal),0.0001)
 	along := length(vertical)
-	// A grazing pixel can span several rows while still magnifying across.
-	// Ease out level-zero sharpening around the first row. Beyond that,
-	// use overlapping samples to suppress moving stripe patterns.
-	filterWidth := max(across,along*0.84)
+	// Keep strong overlap at the first mip transition to suppress moving
+	// stripes. Farther out, filter each tap for its share of the pixel plus
+	// a texel and 25% overlap. Wider mips also blur detail across the ray.
+	tapSpacing := along/floorTaps
+	depthWidth := min(along*0.84,1.0+1.25*tapSpacing)
+	filterWidth := max(across,depthWidth)
 	mip := clamp(log2(max(filterWidth,1.0)),0.0,MaxMip)
+	// A grazing pixel can span rows while still magnifying across: ease out
+	// level-zero sharpening around the first row.
 	seam := mix(across,max(across,1.0),smoothstep(0.85,1.5,along))
 	lod := vec3(mip,seam,across)
 	// Material boundaries use the actual tap spacing, without the overlap.
-	mask := vec2(max(across,along/floorTaps))
+	mask := vec2(max(across,tapSpacing))
 	q := vec2(floorX,floorY)/TileSize
 	var noise vec2
 	if floorMaterialAt(floor(q)).a>=floorBlendBoundary { // boundary or shore bit

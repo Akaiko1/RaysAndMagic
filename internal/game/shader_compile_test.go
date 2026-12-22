@@ -60,14 +60,18 @@ func TestShadersKeepArraysAddressable(t *testing.T) {
 // A shader branch on a Go-side id compares against a named const, never a
 // bare number. Each branch variable lists the Go const blocks whose ids it
 // reads (by one member's name): the shader declares every member of those
-// blocks with its Go value, the variable is compared only with those names,
-// never with a number or folded into arithmetic with one, and the values it
-// meets are distinct. Every integer const a shader declares at top level
-// repeats a Go constant, and a const block line the test cannot read fails.
+// blocks with its Go value, the variable is compared only with those names
+// or with the same field of another value, a flag reader decodes only those
+// names from it, it is never compared with a number or folded into
+// arithmetic with one, and the values it meets are distinct. Every integer
+// const a shader declares at top level repeats a Go constant, and a const
+// block line the test cannot read fails.
 // A value inserted into or appended to a Go iota list then fails here instead
 // of recolouring later ids or drawing nothing.
 func TestShaderConstantsMatchGo(t *testing.T) {
 	goValues, goBlocks := goIntConsts(t)
+	// Each flag reader decodes one bit of the named branch variable.
+	flagReaders := map[string]string{"floorHasFlag": "a"}
 	branches := map[string]map[string][]string{
 		"telegraph_edge.kage":     {"fx": {"fxFlameStrip"}},
 		"telegraph_floor.kage":    {"fx": {"fxFlameStrip"}, "shape": {"castLane"}},
@@ -196,10 +200,20 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			}
 			v := regexp.QuoteMeta(branch)
 			compare := `\s*(?:==|!=|<=?|>=?)\s*`
-			for _, pattern := range []string{`\b` + v + compare + `([A-Za-z_]\w*|-?[\d.]+)`, `\b([A-Za-z_]\w*|[\d.]+)` + compare + v + `\b`} {
+			for _, pattern := range []string{`\b` + v + compare + `([A-Za-z_]\w*(?:\.\w+)?|-?[\d.]+)`, `\b([A-Za-z_]\w*|[\d.]+)` + compare + v + `\b`} {
 				for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(code, -1) {
-					if !family[m[1]] {
+					if !family[m[1]] && !strings.HasSuffix(m[1], "."+branch) {
 						t.Errorf("%s compares %s with %s, outside its ids", name, branch, m[1])
+					}
+				}
+			}
+			for reader, of := range flagReaders {
+				if of != branch {
+					continue
+				}
+				for _, m := range regexp.MustCompile(`\b`+reader+`\(\s*[^,()]+,\s*([A-Za-z_]\w*|-?[\d.]+)\s*\)`).FindAllStringSubmatch(code, -1) {
+					if !family[m[1]] {
+						t.Errorf("%s reads %s flag %s, outside its ids", name, branch, m[1])
 					}
 				}
 			}

@@ -471,6 +471,27 @@ func wallMipTestGrid() *wallRipmap {
 	return rm
 }
 
+// A receding surface must never get sharper or pop to a coarser level
+// while the extra filtering fades out. Both axes should agree head-on.
+func TestSceneryMipTransitions(t *testing.T) {
+	rm := wallMipTestGrid()
+	var prev float64
+	for i := 0; i <= 5*1024; i++ {
+		footprint := math.Exp2(float64(i) / 1024)
+		s := wallMipSelect(rm, 0, footprint/256, 256, 1, 256, 256/footprint)
+		lod := float64(s.lx) + float64(s.ax)
+		if s.lx != s.ly || s.ax != s.ay || lod < prev || lod-prev > .002 {
+			t.Fatalf("footprint %g: selection %+v after LOD %g", footprint, s, prev)
+		}
+		prev = lod
+	}
+	// Near foliage keeps the full extra filtering: 2.8 texels per pixel
+	// reaches pure level 2 only through it.
+	if s := wallMipSelect(rm, 0, 2.8/256, 256, 1, 256, 256/2.8); s.lx != 2 || s.ly != 2 || s.ax != 0 || s.ay != 0 {
+		t.Errorf("footprint 2.8: selection %+v, want pure level 2 on both axes", s)
+	}
+}
+
 // wallMipSelect resolves both axes independently: the grazing case wants deep
 // X and Y=0, the head-on far case the same deep level on both axes.
 func TestWallMipSelectResolvesAxesIndependently(t *testing.T) {
@@ -481,11 +502,11 @@ func TestWallMipSelectResolvesAxesIndependently(t *testing.T) {
 		t.Errorf("grazing selection = (lx=%d, ly=%d), want deep X and ly=0", sel.lx, sel.ly)
 	}
 	// Head-on at ~20 tiles: one tile spans ~35px both ways, so BOTH axes must
-	// land on the same deep level (footprint 7.31: level 3 with the scenery
-	// bias, crossing about a fifth of the way towards 4).
+	// land on the same deep level (footprint 7.31: pure level 3 once half the
+	// near extra filtering is shed).
 	sel = wallMipSelect(rm, 0.2, 0.2+(256.0/35.0)/256.0, 256, 1, 256, 35)
-	if sel.lx != 3 || sel.ly != 3 {
-		t.Errorf("head-on selection = (lx=%d, ly=%d), want (3,3)", sel.lx, sel.ly)
+	if sel.lx != 3 || sel.ly != 3 || sel.ax != 0 || sel.ay != 0 {
+		t.Errorf("head-on selection = %+v, want pure level 3 on both axes", sel)
 	}
 	// Crossover targets never leave the grid.
 	sel = wallMipSelect(rm, 0, 1, 256, 1, 256, 1)
@@ -563,16 +584,24 @@ func TestWallMipSlicesSampleInsideTheirLevel(t *testing.T) {
 		panini         bool
 		coarsest       image.Point // narrowest level width and shortest height reached
 	}{
-		{"grazing column under Panini", 256, 256, 161, 1, .341, -3.75, 30, true, image.Pt(1, 16)},
+		{"grazing column under Panini", 256, 256, 161, 1, .341, -3.75, 30, true, image.Pt(1, 32)},
+		{"grazing column with vertical crossover under Panini", 256, 256, 161, 1, .341, -3.75, 24, true, image.Pt(1, 16)},
 		{"two-pixel slice crossing into one texel", 256, 256, 40, 2, .9, 2.1, 30, false, image.Pt(1, 16)},
 		{"eight-pixel slice crossing into two texels", 256, 256, 40, 8, .5, 3.06, 30, false, image.Pt(2, 16)},
-		{"odd tile size", 100, 60, 40, 1, .95, 1.1, 12, false, image.Pt(3, 7)},
+		{"odd tile size", 100, 60, 40, 1, .95, 1.1, 12, false, image.Pt(6, 7)},
+		{"odd tile size with horizontal crossover", 100, 60, 40, 1, .95, 1.13, 12, false, image.Pt(3, 7)},
 	}
 	prev := activeWorldRaster
 	t.Cleanup(func() { activeWorldRaster = prev })
+	ripmaps := map[image.Point]*wallRipmap{}
+	for _, tt := range tests {
+		if size := image.Pt(tt.w, tt.h); ripmaps[size] == nil {
+			ripmaps[size] = wallMipTestRipmap(t, tt.w, tt.h)
+		}
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rm := wallMipTestRipmap(t, tt.w, tt.h)
+			rm := ripmaps[image.Pt(tt.w, tt.h)]
 			screen := ebiten.NewImage(320, 176)
 			defer screen.Deallocate()
 			activeWorldRaster = nil

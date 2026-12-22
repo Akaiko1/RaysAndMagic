@@ -45,11 +45,12 @@ func mipLevelBlend(footprint float32, maxLevel int) (level int, blend float32) {
 	return selectMipBlend(footprint, maxLevel, 0, .35, .65)
 }
 
-// Ramp in the extra prefilter only as the image shrinks. A quarter to half
-// octave of headroom keeps fine detail below the moving pixel grid's limit
-// without changing full-size art or reducing a grazing face on its long axis.
+// Preserve the first mip transitions where moving foliage shimmers most.
+// Halve the extra bias from three to five source texels per pixel,
+// keeping the wide crossover on distant trees and on each wall axis.
 func sceneryMipLevelBlend(footprint float32, maxLevel int) (int, float32) {
-	return selectMipBlend(footprint, maxLevel, .4, .12, .88)
+	far := min(1, max(0, (float64(footprint)-3)/2))
+	return selectMipBlend(footprint, maxLevel, .4-.2*far, .12, .88)
 }
 
 func selectMipBlend(footprint float32, maxLevel int, bias, start, end float64) (level int, blend float32) {

@@ -140,7 +140,7 @@ the top of [floor_material.kageinc](../internal/shaders/floor_material.kageinc)
 | Pair | Band |
 | --- | --- |
 | Natural against natural | Wide cross-fade, slight noise. |
-| Water against natural | A thin waterline, about one texel, no noise. It follows the tile edge and turns a corner, convex or concave, on a circular arc of radius `floorBankRound` tiles; past its own tiles a texture tiles on, so no edge pixel is stretched. A hard tile among the four cells keeps the corner square. |
+| Water against natural | A thin waterline, about one texel, no noise. It follows the tile edge and turns a corner, convex or concave, on a circular arc of radius `floorBankRound` tiles; water tiles on past its own tiles, so none of its edge pixels is stretched, and land tiles on toward water but keeps its own border toward land, so the waterline reads alike from both sides. Where three land cells meet one water cell, the land cell opposite the water keeps its border on both axes, and its corner pixels stretch into the tip of the arc. A hard tile among the four cells keeps the corner square. |
 | Two water groups (shallow and deep, a stream and a lake) | One smooth gradient from tile centre to tile centre, no noise, so a deep patch has a soft rim and a stream runs into a lake. Both textures tile on across it; no edge pixel is stretched. |
 | Variants of one water group; ice against open water | Narrow cross-fade; a variant keeps its own art inside its tile and ice keeps a crisp edge. |
 | Void or cliff pairings | Narrow cross-fade. |

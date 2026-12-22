@@ -40,7 +40,9 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 						if axis%2 == 0 {
 							v = 255
 						}
-						cpu.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+						// Green runs along the ray at angle zero. Its four-texel
+						// stripes are still resolvable across a grazing pixel.
+						cpu.SetRGBA(x, y, color.RGBA{v, byte((y / 4 % 2) * 255), v, 255})
 					}
 				}
 				packed, _, _, _ := prepareFloorAtlas([]floorTexture{{pixels: cpu.Pix, width: 64, height: 64}})
@@ -56,6 +58,9 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 			defer base.Deallocate()
 			defer index.Deallocate()
 			worst, transition := 0, 0
+			minContrast := 255
+			seamJump := 0
+			var seamRows [10]int
 			for step := 0; step < 12; step++ {
 				runOnDrawFrame(func(_ *ebiten.Image) {
 					op := &ebiten.DrawTrianglesShaderOptions{}
@@ -71,6 +76,33 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 					vertices := []ebiten.Vertex{{DstX: 0, DstY: 0}, {DstX: w, DstY: 0}, {DstX: 0, DstY: h}, {DstX: w, DstY: h}}
 					worldDrawFloorShader(dst, vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, op)
 					pixels := snapshotUIImage(dst)
+					if angle == 0 {
+						// Rows 50-59 span about eight texels in depth but only
+						// 1.4 across, and row 51 lies on a tile seam. Blurring
+						// each tap for the entire depth, there or anywhere,
+						// erases most of the green contrast in the centre.
+						for y := 50; y < 60; y++ {
+							low, high := 255, 0
+							for x := w/2 - 12; x < w/2+12; x++ {
+								g := int(pixels.RGBAAt(x, y).G)
+								low, high = min(low, g), max(high, g)
+							}
+							minContrast = min(minContrast, high-low)
+						}
+					}
+					if angle == math.Pi/2 {
+						// Rows 50-59 lie about seven tiles out and span about
+						// eight texels in depth; row 51 crosses a tile seam
+						// between steps 3 and 4. Tiles of one texture must
+						// filter across it, or the seam jumps.
+						for i := range seamRows {
+							g := int(pixels.RGBAAt(w/2, 50+i).G)
+							if step > 0 {
+								seamJump = max(seamJump, abs(g-seamRows[i]))
+							}
+							seamRows[i] = g
+						}
+					}
 					// At the centre of this view, rows 88-106 span two to three
 					// texels in depth but less than one across. A horizontal-only
 					// sharp filter makes alternating stripes flash as the camera
@@ -91,6 +123,18 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 					}
 				})
 			}
+			if angle == 0 {
+				t.Logf("minimum across-ray stripe contrast: %d", minContrast)
+				if minContrast < 90 {
+					t.Errorf("floor blurs resolvable stripes: contrast = %d, want >= 90", minContrast)
+				}
+			}
+			if angle == math.Pi/2 {
+				t.Logf("largest step change at a distant tile seam: %d", seamJump)
+				if seamJump > 16 {
+					t.Errorf("floor tile seam jumps as the camera moves: %d, want <= 16", seamJump)
+				}
+			}
 			t.Logf("worst stripe deviation from its average: far=%d, transition=%d", worst, transition)
 			if transition > 6 {
 				t.Errorf("floor stripes flicker in the mip transition: max deviation=%d", transition)
@@ -100,6 +144,79 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Three cells of one texture meet a fourth of another at every corner of the
+// isolated cells here. The three continue into each other across their seams
+// but never into the fourth, and near the camera a pixel's three taps merge
+// into one. Both textures share one solid colour, so every blend of them
+// shows that colour: weights that do not sum to one, or sum to zero, change it.
+func TestDebugSim_FloorSeamCornersStayInRange(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires live Draw frames")
+	}
+	px := floorCornerScene(t, shaderProgram(portableFloor))
+	// Rows from 40 down stay inside the world; from about 56 the taps merge.
+	for y := 40; y < px.Rect.Dy(); y++ {
+		for x := 0; x < px.Rect.Dx(); x++ {
+			// 0.8 of the texture's 180 plus 0.2 of the base 128.
+			if c := px.RGBAAt(x, y); abs(int(c.R)-170) > 2 || c.R != c.G || c.G != c.B {
+				t.Fatalf("pixel (%d,%d) = %v, want 170 grey", x, y, c)
+			}
+		}
+	}
+}
+
+// floorCornerScene draws a floor of texture 1 with every third cell on both
+// axes texture 2, both solid grey 180, looking diagonally across the corners
+// from close by.
+func floorCornerScene(t *testing.T, shader *ebiten.Shader) *image.RGBA {
+	t.Helper()
+	const w, h = 1024, 160
+	var px *image.RGBA
+	runOnDrawFrame(func(_ *ebiten.Image) {
+		var textures []floorTexture
+		for range 2 {
+			tex := image.NewRGBA(image.Rect(0, 0, 32, 32))
+			for i := range tex.Pix {
+				tex.Pix[i] = 180
+			}
+			textures = append(textures, floorTexture{pixels: tex.Pix, width: 32, height: 32})
+		}
+		packed, _, _, _ := prepareFloorAtlas(textures)
+		index := image.NewRGBA(image.Rect(0, 0, 32, 32))
+		for y := range 32 {
+			for x := range 32 {
+				tex := byte(1)
+				if x%3 == 0 && y%3 == 0 {
+					tex = 2
+				}
+				index.SetRGBA(x, y, color.RGBA{tex, 0, floorBlendNatural | floorBlendBoundary, 255})
+			}
+		}
+		atlas, idx := ebiten.NewImageFromImage(packed), ebiten.NewImageFromImage(index)
+		base := ebiten.NewImage(32, 32)
+		base.Fill(color.RGBA{128, 128, 128, 255})
+		dst := ebiten.NewImage(w, h)
+		defer func() {
+			for _, img := range []*ebiten.Image{atlas, idx, base, dst} {
+				img.Deallocate()
+			}
+		}()
+		op := &ebiten.DrawTrianglesShaderOptions{}
+		op.Images[0], op.Images[1], op.Images[2] = base, atlas, idx
+		op.Uniforms = map[string]any{
+			"CamPos": []float32{600.5, 610.25}, "DirCos": float32(math.Cos(.8)), "DirSin": float32(math.Sin(.8)),
+			"PlaneCos": float32(-math.Sin(.8)), "PlaneSin": float32(math.Cos(.8)), "ScreenSize": []float32{w, h},
+			"RowDistFactor": float32(6144), "TileSize": float32(64), "WorldSize": []float32{32, 32},
+			"ViewDist": float32(99999), "MinBrightness": float32(1), "Ambient": float32(1), "ViewerAmbient": float32(1),
+			"TexCount": float32(2), "TexTileSize": []float32{32, 32}, "MaxMip": float32(5),
+		}
+		verts := []ebiten.Vertex{{}, {DstX: w}, {DstY: h}, {DstX: w, DstY: h}}
+		worldDrawFloorShader(dst, verts, []uint16{0, 1, 2, 1, 3, 2}, shader, op)
+		px = snapshotUIImage(dst)
+	})
+	return px
 }
 
 // Compare both call layouts on the same GPU. The tap loop must never reach FXC.
