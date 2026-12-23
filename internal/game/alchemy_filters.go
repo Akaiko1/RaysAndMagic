@@ -105,8 +105,10 @@ func (g *MMGame) visibleAlchemyRecipes() []int {
 		if f := g.alchemyElementFilter; f != "" && f != alchemyRecipeElement(d) {
 			continue
 		}
-		if g.alchemyBrewableOnly && (g.party == nil || g.party.MaxAlchemySelected(r, g.alchemySelection(r)) < 1) {
-			continue
+		if g.alchemyBrewableOnly {
+			if _, err := g.party.PlanAlchemySelected(r, g.alchemySelection(r), 1); err != nil {
+				continue
+			}
 		}
 		visible = append(visible, i)
 	}

@@ -316,9 +316,10 @@ func (g *MMGame) noteStoryKill(m *monster.Monster3D) {
 
 // viewUncovered: the game view is on screen with nothing over it - in game,
 // no loading and nothing that holds the world (the tabbed menu or a modal
-// layer, a dialog included: its panel covers the view).
+// layer, a dialog included: its panel covers the view). A player on the way out
+// reads nothing new: it stays queued, in the save as well.
 func (g *MMGame) viewUncovered() bool {
-	return g.appScreen == AppScreenInGame && !g.loadingStall() && !g.gameplayPausedByOverlay()
+	return g.appScreen == AppScreenInGame && g.pendingLeave == nil && !g.loadingStall() && !g.gameplayPausedByOverlay()
 }
 
 // storyCalm: the view is uncovered and no fight is on. Story plates and the
@@ -336,7 +337,7 @@ func (g *MMGame) nextStoryEvent() int {
 		return -1
 	}
 	if g.topModalLayer() == modalLayerVictory {
-		if g.loadingStall() {
+		if g.loadingStall() || g.pendingLeave != nil {
 			return -1
 		}
 		return 0

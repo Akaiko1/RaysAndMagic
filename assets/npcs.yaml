@@ -3888,15 +3888,15 @@ npcs:
     render_category: npc
     size_class: person
     dialogue:
-      greeting: "Brannoc, Harbour Watch. Look down off the pier at night and you will see them: lamps on the sea floor, in rows. Three boats have sailed out over them and not come back."
+      greeting: "Brannoc, Harbour Watch. Every night I stand on this pier and count the lamps on the sea floor, row by row. Three boats have sailed out over them and not come back."
       choice_prompt: "Brannoc lifts his lantern toward the water."
       choices:
         - text: "What are they?"
           action: "info"
-          response: "The old fishermen say there is a town down there. I say whatever lit them can count. They come on at the same hour every night, all of them at once. Something called the Aliens keeps them."
+          response: "The old fishermen say there is a town down there. I say whatever lit them can count. They came on at the same hour every night, all of them at once. Something called the Aliens put them there."
         - text: "How do we get down there?"
           action: "info"
-          response: "Cast Water Breathing and walk into the deep water north of the town gate, where the sea comes into the forest. Kill every Alien in the Ocean Depths. Then come back and tell me the lamps are out."
+          response: "Cast Water Breathing and walk into the deep water north of the town gate, where the sea comes into the forest. Kill every Alien in the Ocean Depths and the lamps go out. You will find me on this pier."
         - text: "The lamps are out."
           action: "info"
           requires_quest: "water_purge"

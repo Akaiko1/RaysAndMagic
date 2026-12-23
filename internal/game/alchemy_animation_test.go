@@ -10,7 +10,6 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
-	"ugataima/internal/game/keytracker"
 	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 
@@ -51,16 +50,30 @@ func TestAlchemyAnimationCommitAndLifetime(t *testing.T) {
 				}
 				before := append([]items.Item(nil), g.party.Inventory...)
 				l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, 0, 1)
-				a := makeAlchemyMaterialLayout(l, r)
+				a := makeAlchemyMaterialLayout(l, r, 0)
 				cast := func() {
 					if route == "click" {
 						h.clicks(false, a.brew.x+25, a.brew.y+10, 1)
 					} else {
-						ih := NewInputHandler(g)
-						ih.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == ebiten.KeyEnter })
-						ih.keys.BeginFrame()
-						ih.handleRareBookInput()
+						h.loop.inputHandler.keys = keysPressed(ebiten.KeyEnter)
+						h.pointerStep()
 					}
+				}
+				if route == "enter" {
+					// None and Enter in one Update: the filter moves on to a recipe
+					// the page has not shown yet, which the key must not brew.
+					shown := g.selectedRare
+					for _, key := range []string{"solstice_living_ember", "solstice_furnace_bloom"} {
+						g.party.AddItem(items.CreateItemFromYAML(key))
+					}
+					before = append([]items.Item(nil), g.party.Inventory...)
+					g.alchemyBrewableOnly = true
+					h.loop.inputHandler.keys = keysPressed(ebiten.KeyEnter)
+					h.clicks(false, a.none.x+a.none.w/2, a.none.y+10, 1)
+					if g.selectedRare == shown || g.brewAnimation != nil || !reflect.DeepEqual(before, g.party.Inventory) {
+						t.Fatal("Enter brewed a recipe the page had not shown")
+					}
+					g.alchemyBrewableOnly, g.selectedRare, g.alchemy.Selections = false, shown, nil
 				}
 				cast()
 				fx := g.brewAnimation

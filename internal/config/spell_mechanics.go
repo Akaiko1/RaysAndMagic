@@ -444,15 +444,18 @@ func validateSpellMechanic(def *SpellDefinitionConfig) error {
 func (def *SpellDefinitionConfig) IsProjectile() bool { return !def.IsSpecial }
 
 // StarfallConfig is the window the stars of a rain land in, in seconds after
-// the burst; each tile has its own moment inside it.
+// the burst. RandomShare of a star's moment inside it is chance, the rest its
+// distance from the burst. A landed star glows for AftermathSeconds.
 type StarfallConfig struct {
 	FirstLandSeconds float64 `yaml:"first_land_seconds"`
 	LastLandSeconds  float64 `yaml:"last_land_seconds"`
+	RandomShare      float64 `yaml:"random_share"`
+	AftermathSeconds float64 `yaml:"aftermath_seconds"`
 }
 
 // LandingText says how the rain hits, for spell and monster cards.
 func (s *StarfallConfig) LandingText() string {
-	return uitext.Text("spell.starfall_landing", NumberText(s.FirstLandSeconds), NumberText(s.LastLandSeconds))
+	return uitext.Text("spell.starfall_landing", spanText(NumberText(s.FirstLandSeconds), NumberText(s.LastLandSeconds)))
 }
 
 // starfallWarningSeconds is the least time a star shows before it strikes.
@@ -467,6 +470,10 @@ func (def *SpellDefinitionConfig) validateStarfall() error {
 		return nil
 	case !finite(s.FirstLandSeconds) || s.FirstLandSeconds < starfallWarningSeconds || !finite(s.LastLandSeconds) || s.LastLandSeconds < s.FirstLandSeconds:
 		return fmt.Errorf("starfall needs %g <= first_land_seconds <= last_land_seconds", starfallWarningSeconds)
+	case !finite(s.RandomShare) || s.RandomShare < 0 || s.RandomShare > 1:
+		return fmt.Errorf("starfall.random_share must be between 0 and 1")
+	case !positive(s.AftermathSeconds):
+		return fmt.Errorf("starfall.aftermath_seconds must be positive")
 	case def.IsSpecial || def.MortarRangeTiles > 0 || !positive(def.AoeRadiusTiles):
 		return fmt.Errorf("starfall needs a projectile with aoe_radius_tiles and no mortar_range_tiles")
 	case def.StunChance > 0 || def.DisintegrateChance > 0 || def.BindUndead || def.Pacify || def.DealsNoDamage || def.Mechanic != nil:

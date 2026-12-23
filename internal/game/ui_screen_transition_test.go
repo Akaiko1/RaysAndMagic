@@ -48,7 +48,7 @@ func TestMainMenuTransitionDoesNotReuseTheOpeningPress(t *testing.T) {
 				w, height := menuPanelSize(MenuMain, size[0], size[1])
 				for i, option := range mainMenuOptions {
 					if option.key == "main_menu" {
-						r, _, _ := menuRowRect((size[0]-w)/2, (size[1]-height)/2, w, mainMenuListTopY, mainMenuRowPitch, i)
+						r := menuRowRect((size[0]-w)/2, (size[1]-height)/2, w, mainMenuListTopY, mainMenuRowPitch, i)
 						fp.moveTo((r.x1+r.x2)/2, (r.y1+r.y2)/2)
 					}
 				}

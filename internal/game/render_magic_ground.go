@@ -177,7 +177,7 @@ func (rain *starRain) starClock(g *MMGame, j int) (show, landed float64) {
 	tps := float64(g.config.GetTPS())
 	star := &rain.stars[j]
 	landed = float64(rain.age-star.land) / tps
-	if landed > starAftermathSeconds {
+	if rain.starGone(g, j) {
 		return 0, landed
 	}
 	shown := min(.19+star.seed*.22, float64(star.land-1)/tps) // in full the frame before it strikes
@@ -212,7 +212,7 @@ func (b *magicBatch) fallingStar(rain *starRain, j int, x, floor, s float64) {
 		}
 	}
 	if elapsed > 0 {
-		q := elapsed / starAftermathSeconds
+		q := elapsed / rain.AftermathSeconds
 		h := spellStep(.34, 0, q)
 		b.haze(x, floor, s*.38, 0x398bff, h*.87)
 		b.spark(x, floor, s*.28, 0xffdb75, h*.68, .17)

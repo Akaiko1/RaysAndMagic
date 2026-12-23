@@ -65,10 +65,8 @@ func (g *MMGame) alchemySelection(r *config.AlchemyRecipe) character.AlchemySele
 			}
 		}
 		// A single fixed ingredient is the required base, not an optional source.
-		if len(allowed) == 1 {
-			for key := range allowed {
-				selected[i][key] = true
-			}
+		if key, _, fixed := group.Fixed(); fixed {
+			selected[i][key] = true
 		}
 	}
 	return selected
@@ -88,6 +86,12 @@ func (g *MMGame) alchemyChoices(r *config.AlchemyRecipe) []int {
 	}
 	return choices
 }
+
+// alchemyBatchCount is the chosen number of batches within what one brew takes.
+func (g *MMGame) alchemyBatchCount() int {
+	return max(1, min(character.MaxAlchemyBatches, g.alchemyBatches))
+}
+
 func (g *MMGame) brewSelectedRecipe() bool {
 	if g.brewAnimation != nil {
 		return false
@@ -104,8 +108,7 @@ func (g *MMGame) brewSelectedRecipe() bool {
 		return false
 	}
 	r := &config.GlobalAlchemy.Recipes[g.selectedRare]
-	batches := max(1, min(99, g.alchemyBatches))
-	n, ingredients, err := g.party.BrewSelected(g.party.Members[g.selectedChar], r, g.alchemySelection(r), batches)
+	n, ingredients, err := g.party.BrewSelected(g.party.Members[g.selectedChar], r, g.alchemySelection(r), g.alchemyBatchCount())
 	if err != nil {
 		g.rareBookMessage = err.Error()
 		return false

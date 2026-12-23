@@ -174,7 +174,7 @@ func TestStarsShowBeforeTheyStrike(t *testing.T) {
 		g.config.Engine.TPS = tps
 		for _, frame := range []int{2, g.framesForSeconds(.3), g.framesForSeconds(1.5)} {
 			for _, seed := range []float64{0, .5, .99} {
-				rain := &starRain{age: frame - 1, stars: []fallingStar{{land: frame, seed: seed}}}
+				rain := &starRain{StarfallConfig: starfallOf("starburst"), age: frame - 1, stars: []fallingStar{{land: frame, seed: seed}}}
 				if show, _ := rain.starClock(g, 0); show < .9 {
 					t.Errorf("a star of seed %g landing on frame %d at %d a second shows at %g a frame before", seed, frame, tps, show)
 				}

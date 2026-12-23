@@ -285,6 +285,16 @@ func TestHUDCombatLogKeepsNormalSize(t *testing.T) {
 			prev := displayDeviceScale
 			t.Cleanup(func() { displayDeviceScale = prev })
 			displayDeviceScale = func() float64 { return d.scale }
+			g.buffStatuses = map[string]*BuffStatus{}
+			for i := range 12 {
+				id := fmt.Sprintf("effect_%d", i)
+				g.buffStatuses[id] = &BuffStatus{ID: id, Duration: 1000}
+			}
+			panelRight, panelH := 0, 0
+			forEachUIFont(t, func(t *testing.T) {
+				w, h := textPanelSize(activeUIFont(), append(g.gameLoop.ui.fpsPanelLines(), "frame p50/95/99: 199.9/199.9/199.9"))
+				panelRight, panelH = max(panelRight, fpsPanelX+w), h
+			})
 			var normal [2]float64
 			for i, size := range g.config.Display.InterfaceSizes {
 				g.config.PlayerInterfaceSize = size.Key
@@ -309,6 +319,17 @@ func TestHUDCombatLogKeepsNormalSize(t *testing.T) {
 				}
 				if bx+bw > g.config.GetScreenWidth() {
 					t.Fatalf("%s: log leaves the screen: right %d of %d", size.Key, bx+bw, g.config.GetScreenWidth())
+				}
+				// The perf panel, with its longest line in the widest font, covers
+				// no other part of the HUD.
+				ui := g.gameLoop.ui
+				rail, ok := g.spellStatusRail()
+				actions, _ := inGameActionBarLayout(g)
+				domain, _ := ui.modeDomainIconLayout()
+				compassX, _ := ui.getCompassCenter()
+				if !ok || panelRight > min(domain.x, compassX-ui.compassRadius(), bx, actions.bounds.x) || fpsPanelY+panelH > rail.bar.y {
+					t.Fatalf("%s: perf panel to %d,%d; domain %+v, compass %d, log %d, actions %+v, effects %+v",
+						size.Key, panelRight, fpsPanelY+panelH, domain, compassX-ui.compassRadius(), bx, actions.bounds, rail.bar)
 				}
 			}
 		})

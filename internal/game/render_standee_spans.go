@@ -2,6 +2,7 @@ package game
 
 import (
 	"image"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -81,11 +82,65 @@ func (run standeeClipRun) emit(end int, emit func(int, int, standeeClipSample, s
 	return emit(run.start, end, left, right)
 }
 
+// standeeWallCut is the screen X, between the centres of columns x and x+1,
+// where a flat surface passes through the wall face behind both columns; inv
+// and next are the surface's reciprocal depths there. Whole columns would move
+// that edge in uneven steps as the party walks, and Panini widens each step.
+//
+// Reciprocal depth is affine in screen X, so one face shows as three columns
+// in line. Every other edge stays on its column: a wall's own silhouette is
+// drawn by whole columns, and a mounted token's allowance is not affine.
+func (r *Renderer) standeeWallCut(x int, inv, next float64) (float64, bool) {
+	depths := r.game.depthBuffer
+	if x < 0 || x+1 >= len(depths) || r.standeeWallOcclusion != (standeeWallOcclusion{}) ||
+		standeeColumnOccluded(1/inv, depths[x], 0) == standeeColumnOccluded(1/next, depths[x+1], 0) {
+		return 0, false
+	}
+	wall, wallNext := 1/depths[x], 1/depths[x+1]
+	inLine := func(a, b, c float64) bool { return math.Abs(a-2*b+c) <= 1e-9*b }
+	if !(x > 0 && inLine(1/depths[x-1], wall, wallNext)) && !(x+2 < len(depths) && inLine(wall, wallNext, 1/depths[x+2])) {
+		return 0, false
+	}
+	gap, gapNext := inv-wall, next-wallNext
+	return float64(x) + 0.5 + max(0, min(1, gap/(gap-gapNext))), true
+}
+
+// standeeColumnEdges are the sides of column x of a surface at the given depth
+// there, moved to where the surface passes through a wall (standeeWallCut).
+// The ends of the drawn columns lo..hi stay whole: another arm or half of the
+// prop goes on from there and cuts its own columns.
+func (r *Renderer) standeeColumnEdges(sf standeeSurface, x, lo, hi int, depth float64) (left, right float64) {
+	cam, basis := r.game.camera, r.cameraBasis()
+	neighbour := func(x int) (inv float64, ok bool) {
+		rx, ry := standeeRayAtScreenX(float64(x)+0.5, r.game.worldWidth(), basis.dirX, basis.dirY, basis.planeX, basis.planeY)
+		t, _, ok := standeeColumnHit(cam.X, cam.Y, rx, ry, sf.p0x, sf.p0y, sf.dx, sf.dy)
+		return 1 / t, ok
+	}
+	left, right = float64(x), float64(x+1)
+	if x > lo {
+		if inv, ok := neighbour(x - 1); ok {
+			if cut, ok := r.standeeWallCut(x-1, inv, 1/depth); ok {
+				left = cut
+			}
+		}
+	}
+	if x < hi {
+		if inv, ok := neighbour(x + 1); ok {
+			if cut, ok := r.standeeWallCut(x, 1/depth, inv); ok {
+				right = cut
+			}
+		}
+	}
+	return left, right
+}
+
 // appendStandeeSurfaceSpans keeps the material path's painter order, tint and
 // filtering, but coalesces columns along a linear wall boundary into one quad.
 // Reciprocal depth, U/depth and projected vertical edges are affine in screen X;
 // the fragment shader reconstructs the same pixel-centre sample from them.
 // Near-plane crossings and clips narrower than three columns use the fallback.
+// A strip that ends at a wall ends where the surface meets it (standeeWallCut);
+// the ends of minX..maxX stay whole (standeeColumnEdges).
 //
 // sheet selects the standee_sheet.kage layout: material already addresses the
 // level block, and the strip carries its projected height and U times height.
@@ -149,10 +204,22 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		}
 		return standeeClipSample{state: standeeClipClear}
 	}
-	// endpoint is the strip's untrimmed edge at column x: its top and bottom
+	// edge is the boundary between columns x-1 and x inside minX..maxX.
+	edge := func(x int) float64 {
+		before, after := float64(x-minX)-0.5, float64(x-minX)+0.5
+		inv, next := inv0+invStep*before, inv0+invStep*after
+		uq, uqNext := uq0+uqStep*before, uq0+uqStep*after
+		if uq >= 0 && uq <= inv && uqNext >= 0 && uqNext <= next {
+			if cut, ok := r.standeeWallCut(x-1, inv, next); ok {
+				return cut
+			}
+		}
+		return float64(x)
+	}
+	// endpoint is the strip's untrimmed edge at screen x: its top and bottom
 	// vertices and the projected height there.
-	endpoint := func(x int, clip standeeClipSample) (hi, lo ebiten.Vertex, height float32) {
-		offset := float64(x - minX)
+	endpoint := func(x float64, clip standeeClipSample) (hi, lo ebiten.Vertex, height float32) {
+		offset := x - float64(minX)
 		inv := inv0 + invStep*offset
 		top, bottom, height := projection.atInverseDepth(inv)
 		v := material
@@ -183,26 +250,41 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		}
 		return (uq0 + uqStep*(xa-float64(minX))) / invA, (uq0 + uqStep*(xb-float64(minX))) / invB
 	}
+	run, runEnd := standeeClipRun{start: minX, first: column(minX)}, minX
+	runLeft, runRight := float64(minX), 0.0
 	emit := func(start, end int, left, right standeeClipSample) bool {
 		if left.state == standeeClipHidden {
 			return true
+		}
+		// The clip's line runs on to the strip's own ends.
+		from, to := float64(start), float64(end)
+		slope := (right.top - left.top) / (to - from)
+		if start == run.start && runLeft != from {
+			left.top += slope * (runLeft - from)
+			from = runLeft
+		}
+		if end == runEnd && runRight != to {
+			right.top += slope * (runRight - to)
+			to = runRight
 		}
 		pieces := trim.pieces(end-start, left, right)
 		trimmed := pieces > 0
 		pieces = max(pieces, 1)
 		for piece := 0; piece < pieces; piece++ {
-			xa, xb := start+(end-start)*piece/pieces, start+(end-start)*(piece+1)/pieces
+			xa, xb := from, to
 			clipA, clipB := left, right
 			if piece > 0 {
-				clipA.top = left.top + (right.top-left.top)*float64(xa-start)/float64(end-start)
+				xa = float64(start + (end-start)*piece/pieces)
+				clipA.top = left.top + (right.top-left.top)*(xa-from)/(to-from)
 			}
 			if piece < pieces-1 {
-				clipB.top = left.top + (right.top-left.top)*float64(xb-start)/float64(end-start)
+				xb = float64(start + (end-start)*(piece+1)/pieces)
+				clipB.top = left.top + (right.top-left.top)*(xb-from)/(to-from)
 			}
 			leftTop, leftBottom, heightA := endpoint(xa, clipA)
 			rightTop, rightBottom, heightB := endpoint(xb, clipB)
 			if trimmed {
-				u0, u1 := uSpan(float64(xa)-standeeTrimMargin, float64(xb)+standeeTrimMargin)
+				u0, u1 := uSpan(xa-standeeTrimMargin, xb+standeeTrimMargin)
 				vTop, vBottom, ok := trim.span(u0, u1, float64(min(heightA, heightB)))
 				if !ok {
 					continue
@@ -231,17 +313,18 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		}
 		return true
 	}
-	run := standeeClipRun{start: minX, first: column(minX)}
 	for x := minX + 1; x <= maxX; x++ {
 		clip := column(x)
 		if clip.state != standeeClipWall && clip.state == run.first.state {
 			continue
 		}
 		if !run.extend(x, clip) {
+			runEnd, runRight = x, edge(x)
 			run.emit(x, emit)
-			run = standeeClipRun{start: x, first: clip}
+			run, runLeft = standeeClipRun{start: x, first: clip}, runRight
 		}
 	}
-	run.emit(maxX+1, emit)
+	runEnd, runRight = maxX+1, float64(maxX+1)
+	run.emit(runEnd, emit)
 	return vertices, indices, true
 }

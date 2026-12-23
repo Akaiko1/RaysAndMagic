@@ -22,6 +22,22 @@ func TestRareFoldNearestLegalLanding(t *testing.T) {
 	if maxR < minR+2 {
 		t.Fatalf("fixture needs a Grandmaster range at least 2 past min_range_tiles: %d..%d", minR, maxR)
 	}
+	// Its card names the reach, as one number where the two bounds meet.
+	worded := *fold
+	worded.MinRange, worded.Range = 2, [4]int{2, 5, 7, 9}
+	pilgrim := func(m character.SkillMastery) *character.MMCharacter {
+		_, c := rareClassGame(t, character.ClassWayfarer, false)
+		c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: m}
+		return c
+	}
+	for _, tc := range []struct {
+		c    *character.MMCharacter
+		want string
+	}{{pilgrim(character.MasteryNovice), "Range 2 tiles"}, {pilgrim(character.MasteryGrandMaster), "Range 2-9 tiles"}, {nil, "Range 2/2-5/2-7/2-9 tiles"}} {
+		if got := techniqueMagnitude(tc.c, &worded, 60); !strings.HasPrefix(got, tc.want+" |") {
+			t.Fatalf("Fold Step reads %q, want %q", got, tc.want)
+		}
+	}
 	for _, tb := range []bool{false, true} {
 		for _, tc := range []struct {
 			name string

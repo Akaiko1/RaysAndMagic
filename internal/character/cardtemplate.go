@@ -483,7 +483,7 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 			add(SpellRuleDamage, uitext.Text("spell.self_mitigation", school))
 		}
 		if MagicSchoolID(def.School).IsElemental() {
-			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", config.Skills().ElementalMastery.PiercePct.At(0), config.Skills().ElementalMastery.PiercePct.At(3), school))
+			add(SpellRuleMasteryPolicy, elementalPierceLine(school))
 		}
 	case def.DealsNoDamage:
 		// Control projectiles need to distinguish their effect from a damage hit.
@@ -502,7 +502,7 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 			add(SpellRuleDamage, ArmorPierceShotsLine()) // every physical projectile pierces alike
 		}
 		if MagicSchoolID(def.School).IsElemental() {
-			add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_mastery_pierce", config.Skills().ElementalMastery.PiercePct.At(0), config.Skills().ElementalMastery.PiercePct.At(3), school))
+			add(SpellRuleMasteryPolicy, elementalPierceLine(school))
 			// A spell whose damage is an authored per-tier ladder gets no mastery
 			// add-ons at all - the ladder IS the payload (same exclusion Inferno
 			// earns through mastery_damage_per_tier), so no GM true-damage split.

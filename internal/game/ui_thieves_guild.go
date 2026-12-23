@@ -170,9 +170,9 @@ func (ui *UISystem) drawThievesGuildDialog(dst *ebiten.Image, panel layoutRect) 
 				statusInk = guildInk.ready
 			}
 			status := clipUIText(row.status, statusW-16)
-			sx := r.right() - statusW - 8
-			drawFilledRect(listDst, sx, r.y+12, statusW, 28, interfacePanelFill)
-			drawUITextColored(listDst, status, sx+(statusW-uiTextWidth(status))/2, r.y+18, statusInk)
+			plate := layoutRect{r.right() - statusW - 8, r.y + 12, statusW, 28}
+			drawFilledRect(listDst, plate.x, plate.y, plate.w, plate.h, interfacePanelFill)
+			drawUITextColored(listDst, status, plate.x+(plate.w-uiTextWidth(status))/2, uiRowTextY(plate), statusInk)
 			if row.location != "" {
 				drawUITextColored(listDst, clipUIText(row.location, tw), tx, r.y+54, gameplayInk.muted)
 			}
@@ -189,6 +189,7 @@ func (ui *UISystem) drawThievesGuildDialog(dst *ebiten.Image, panel layoutRect) 
 		}
 	}
 	ui.drawScrollbar(dst, "guild-ledger", l.track, offset, contentH, live, g.setGuildScroll)
-	drawUITextColored(dst, clipUIText(uitext.Text("guild.footer", len(rows)), l.footer.w-104), l.footer.x, l.footer.y+4, gameplayInk.muted)
-	ui.drawLabelButton(dst, layoutRect{l.footer.right() - 96, l.footer.y, 96, 24}, plainButtonLook, uitext.Text("guild.refresh"), true, live, g.refreshGuildLedger)
+	refresh := layoutRect{l.footer.right() - 96, l.footer.y, 96, 24}
+	drawUITextColored(dst, clipUIText(uitext.Text("guild.footer", len(rows)), l.footer.w-104), l.footer.x, uiRowTextY(refresh), gameplayInk.muted)
+	ui.drawLabelButton(dst, refresh, plainButtonLook, uitext.Text("guild.refresh"), true, live, g.refreshGuildLedger)
 }

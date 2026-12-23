@@ -54,3 +54,9 @@ func CrateEquipmentSlotKeys(slot string, tiers RarityRange) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// Quantity is how many units an item source gives: at least one.
+func (s CrateRollSource) Quantity() (lo, hi int) {
+	lo = max(1, s.QuantityMin)
+	return lo, max(lo, s.QuantityMax)
+}

@@ -118,8 +118,6 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 		g.mapReturnPoses = make(map[string]MapPose)
 	}
 	g.levelUpChoiceQueue = g.levelUpChoiceQueue[:0]
-	g.levelUpChoiceOpen = false
-	g.levelUpChoiceIdx = 0
 	for _, pending := range save.PendingLevelUpChoices {
 		if pending.CharIndex < 0 || pending.CharIndex >= len(g.party.Members) {
 			continue
@@ -156,7 +154,6 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	g.gameOver = false
 	g.gameVictory = false
 	g.victoryAcknowledged = save.VictoryAcknowledged
-	g.showHighScores = false
 
 	g.dropFlyWithoutOpenSky() // an indoor save (or a pre-rule one) must not restore wings
 	g.syncWorldPassage()

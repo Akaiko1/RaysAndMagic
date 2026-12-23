@@ -2214,7 +2214,8 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 				}
 				clipBottom = min(bottom, wt)
 			}
-			x0, x1 := float32(x), float32(x+1)
+			left, right := r.standeeColumnEdges(sf, x, lo, hi, t)
+			x0, x1 := float32(left), float32(right)
 			srcX := textureX(u)
 			runTop, runBottom := top+v0*height, top+v1*height
 			if v1 >= 1 {

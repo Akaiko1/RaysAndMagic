@@ -12,6 +12,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	uitext "ugataima/assets/text"
 	"ugataima/internal/highscore"
 	"ugataima/internal/status"
@@ -84,11 +86,12 @@ func (g *MMGame) quicksave() {
 
 // Save slots persist the turn boundary, including any earned extra pass,
 // but not a suspended action or its projectiles. Keep the requested slot
-// even if the menu cursor moves. Loading another timeline drops requests.
+// even if the menu cursor moves. The last request for a slot decides: one
+// written at once takes the place of one still queued.
 func (g *MMGame) requestPlayerSave(row int) {
 	if g.classicUnresolved() {
 		if !slices.Contains(g.classicSaveRows, row) {
-			g.classicSaveRows = append(g.classicSaveRows, row)
+			g.setClassicSaves(append(g.classicSaveRows, row))
 			g.AddCombatMessage(uitext.Text("combat.save_after_action", saveRowLabel(row)))
 		}
 		if row != quicksaveRow {
@@ -96,19 +99,81 @@ func (g *MMGame) requestPlayerSave(row int) {
 		}
 		return
 	}
-	if g.writePlayerSave(row) && row != quicksaveRow {
+	if !g.writePlayerSave(row) {
+		return
+	}
+	g.setClassicSaves(slices.DeleteFunc(g.classicSaveRows, func(queued int) bool { return queued == row }))
+	if row != quicksaveRow {
 		g.mainMenuMode = MenuMain
 	}
 }
 
+// setClassicSaves sets the rows waiting for the action to end. While any waits,
+// closing the window is a request to Update instead of the end of the program.
+func (g *MMGame) setClassicSaves(rows []int) {
+	g.classicSaveRows = rows
+	ebiten.SetWindowClosingHandled(len(rows) > 0)
+}
+
+// flushClassicSaves writes the queued rows once the action and its shots are
+// over, in whatever mode the player has switched to. In real time shots may
+// never run out, so there a leave does not wait for them. A failed write
+// cancels the leave: the log names the failure and the player can save again.
 func (g *MMGame) flushClassicSaves() {
-	if len(g.classicSaveRows) == 0 || g.classic != nil || g.attackInFlight() {
+	waitForShots := g.turnBasedMode || g.pendingLeave == nil
+	if len(g.classicSaveRows) == 0 || g.classic != nil || waitForShots && g.attackInFlight() || g.partyDown() {
 		return
 	}
 	for _, row := range g.classicSaveRows {
-		g.writePlayerSave(row)
+		if !g.writePlayerSave(row) {
+			g.pendingLeave = nil
+		}
 	}
-	g.classicSaveRows = nil
+	g.setClassicSaves(nil)
+}
+
+// savesAwaitAction reports saves the running action will still reach. A wiped
+// party has none: its save would replace a good one.
+func (g *MMGame) savesAwaitAction() bool {
+	return len(g.classicSaveRows) > 0 && !g.gameOver
+}
+
+// leaveTimeline runs a player's leave - a load, the title screen, exit. Saves
+// promised after the current action come first: the player watches it play out
+// with their windows closed, and finishLeave runs the leave.
+func (g *MMGame) leaveTimeline(leave func()) {
+	if !g.savesAwaitAction() {
+		leave()
+		return
+	}
+	if g.pendingLeave == nil {
+		g.AddCombatMessage(uitext.Text("combat.leave_after_save"))
+	}
+	g.pendingLeave = leave
+	g.closeWindows()
+}
+
+// leaving: the player only watches the last action end. A promotion waiting for
+// its hero comes first; without one its quest would be saved as paid for nothing.
+func (g *MMGame) leaving() bool {
+	return g.pendingLeave != nil && !g.promotionPickerOpen
+}
+
+// leaveForLoad is leaveTimeline for loading a row. An empty one, unless its
+// own save is queued, is reported at once: nothing is left for it.
+func (g *MMGame) leaveForLoad(row int, load func()) {
+	if !GetSaveRowSummary(row).Exists && !slices.Contains(g.classicSaveRows, row) {
+		load()
+		return
+	}
+	g.leaveTimeline(load)
+}
+
+func (g *MMGame) finishLeave() {
+	if leave := g.pendingLeave; leave != nil && !g.savesAwaitAction() {
+		g.pendingLeave = nil
+		leave()
+	}
 }
 
 func (g *MMGame) writePlayerSave(row int) bool {
@@ -127,7 +192,9 @@ func (g *MMGame) writePlayerSave(row int) bool {
 }
 
 // quickload loads the Quicksave slot (Shift+F4).
-func (g *MMGame) quickload() {
+func (g *MMGame) quickload() { g.leaveForLoad(quicksaveRow, g.loadQuicksave) }
+
+func (g *MMGame) loadQuicksave() {
 	if !GetSaveRowSummary(quicksaveRow).Exists {
 		g.AddCombatMessage(uitext.Text("combat.no_quicksave_yet_press_f5_to"))
 		return
@@ -136,7 +203,6 @@ func (g *MMGame) quickload() {
 		g.AddCombatMessage(uitext.Text("combat.quickload_failed"))
 		return
 	}
-	g.menuOpen = false
 	g.AddCombatMessage(uitext.Text("combat.quickloaded"))
 }
 

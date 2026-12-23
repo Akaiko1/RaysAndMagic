@@ -13,7 +13,7 @@ func (ih *InputHandler) cancelMouseAttack() {
 func (ih *InputHandler) blockMouseAttackUntilRelease() {
 	ih.cancelMouseAttack()
 	// Cancellation is state-only: keyboard, load and camera paths can call it.
-	// HandleInput (or tickLoadingPause when loading skips it) clears the
+	// HandleInput (or skipInput on an Update without it) clears the
 	// barrier on release or a fresh physical press.
 	ih.mouseAttackBlocked = true
 }

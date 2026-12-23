@@ -342,8 +342,8 @@ func (d SpellDefinition) effectLinesAtMastery(view effectView, tier int) []strin
 		line := uitext.Text("spell.summons_an_ally_up_to_at_a", d.SummonMax)
 		if includeStructured && len(d.SummonHPByMastery) == 4 && len(d.SummonDamageByMastery) == 4 {
 			line += uitext.Text("spell.by_mastery_hp_and_damage",
-				d.SummonHPByMastery[0], d.SummonHPByMastery[3],
-				d.SummonDamageByMastery[0], d.SummonDamageByMastery[3])
+				config.SpanText(d.SummonHPByMastery[0], d.SummonHPByMastery[3]),
+				config.SpanText(d.SummonDamageByMastery[0], d.SummonDamageByMastery[3]))
 		}
 		out = append(out, line, uitext.Text("spell.summon_lasts_until_killed"))
 	}

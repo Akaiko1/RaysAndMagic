@@ -207,7 +207,7 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 		result = append(result, "Loot table "+c.LootTable+".")
 		if table, ok := config.GetWeightedLootTable(c.LootTable); ok {
 			if table.GoldMax > 0 {
-				result = append(result, fmt.Sprintf("%d-%d gold.", table.GoldMin, table.GoldMax))
+				result = append(result, config.SpanText(table.GoldMin, table.GoldMax)+" gold.")
 			}
 			if len(table.Items) > 0 {
 				result = append(result, "Supplies include "+strings.Join(table.Items, ", ")+".")
@@ -251,8 +251,8 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 					source += " " + val
 				}
 			}
-			if s.QuantityMax > 1 {
-				source += fmt.Sprintf(" x%d-%d", s.QuantityMin, s.QuantityMax)
+			if lo, hi := s.Quantity(); hi > 1 {
+				source += " x" + config.SpanText(lo, hi)
 			}
 			if s.Amount > 0 {
 				source += fmt.Sprintf(" %d", s.Amount)

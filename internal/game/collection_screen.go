@@ -299,10 +299,7 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 		if filled {
 			ink = gameplayInk.heading
 		}
-		ty := plate.y + (plate.h-len(lines)*uiTextCharHeight)/2
-		for j, line := range lines {
-			drawUITextColored(clip, line, plate.x+(plate.w-uiTextWidth(line))/2, ty+j*uiTextCharHeight, ink)
-		}
+		drawCenteredBlock(clip, lines, plate, ink)
 		if hover && interactive {
 			ui.queueCollectionTooltip(key, held, filled, mx, my)
 		}

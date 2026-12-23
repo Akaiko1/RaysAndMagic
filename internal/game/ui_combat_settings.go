@@ -69,7 +69,7 @@ func gameplayAuroraBox(px, py, panelW int) layoutRect {
 func autoTurnBasedTexts(px, py, panelW int) []combatSettingsText {
 	aurora := gameplayAuroraBox(px, py, panelW)
 	name, tail := uitext.Text("ui.auto_turn_based"), uitext.Text("ui.auto_turn_based_tail")
-	x, y := aurora.x+16, aurora.y+gameplayAutoTurnY+(32-uiTextCharHeight)/2
+	x, y := aurora.x+16, uiRowTextY(autoTurnBasedChoiceRect(px, py, panelW, false))
 	texts := []combatSettingsText{{name, layoutRect{x, y, 0, 0}, gameplayInk.heading}}
 	tailX := x + uiTextWidth(name+" ")
 	if tailX+uiTextWidth(tail)+16 <= autoTurnBasedChoiceRect(px, py, panelW, false).x {
@@ -82,7 +82,7 @@ func combatSettingsTextLayout(px, py, panelW int) []combatSettingsText {
 	view, aurora := settingsChoiceBox(px, py, panelW), gameplayAuroraBox(px, py, panelW)
 	texts := []combatSettingsText{
 		{uitext.Text("ui.tb_style"), layoutRect{view.x + 16, view.y + 12, 0, 0}, gameplayInk.heading},
-		{uitext.Text("ui.battlefield_aurora"), layoutRect{aurora.x + 16, aurora.y + 12, 0, 0}, gameplayInk.heading},
+		{uitext.Text("ui.battlefield_aurora"), layoutRect{aurora.x + 16, uiRowTextY(combatOverlayChoiceRect(px, py, panelW, false)), 0, 0}, gameplayInk.heading},
 		{uitext.Text("ui.battlefield_aurora_hint"), layoutRect{aurora.x + 16, aurora.y + 38, 0, 0}, gameplayInk.muted},
 	}
 	labels := [...]string{uitext.Text("ui.aurora_battlefield"), uitext.Text("ui.aurora_attack"), uitext.Text("ui.aurora_movement")}
@@ -274,7 +274,7 @@ func (ui *UISystem) drawPaniniChoice(screen *ebiten.Image, card layoutRect) {
 		uiStrokeLine(screen, float32(x+4), float32(y+9), float32(x+8), float32(y+13), 2, ink, true)
 		uiStrokeLine(screen, float32(x+8), float32(y+13), float32(x+15), float32(y+5), 2, ink, true)
 	}
-	buttonText.draw(screen, uitext.Text("ui.panini"), x+30, r.y+(r.h-uiTextCharHeight)/2, ink)
+	buttonText.draw(screen, uitext.Text("ui.panini"), x+30, uiRowTextY(r), ink)
 	ui.settingsClick(r, func() {
 		g.audioSettingsSelection = viewRowPanini
 		g.setPanini(!enabled)

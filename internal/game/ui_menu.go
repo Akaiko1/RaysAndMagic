@@ -68,7 +68,7 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 		drawCenteredUIText(screen, mainMenuTitle(), title.x, title.y, title.w, title.h)
 		// Options
 		for i, option := range mainMenuOptions {
-			box, _, _ := menuRowRect(px, py, panelW, mainMenuListTopY, mainMenuRowPitch, i)
+			box := menuRowRect(px, py, panelW, mainMenuListTopY, mainMenuRowPitch, i)
 			ui.drawMenuButton(screen, option.label(), box.x1, box.y1, box.x2-box.x1, box.y2-box.y1, i == ui.game.mainMenuSelection)
 		}
 	case MenuControlTips:
@@ -96,7 +96,7 @@ func (ui *UISystem) drawMainMenu(screen *ebiten.Image) {
 		if ui.game.saveRenameOpen {
 			ui.drawSaveRenameDialog(screen)
 		} else {
-			ui.drawSaveRowHoverTooltip(screen, l)
+			ui.drawSaveRowHoverTooltip(screen, l, saving)
 		}
 	case MenuSettings:
 		settingsLayout := audioSettingsPanelLayoutAt(px, py, panelW, panelH, false)
@@ -117,6 +117,8 @@ func mainMenuTitleRect(panel layoutRect) layoutRect {
 
 // pagerRect is a button hitbox shared between draw and input code.
 type pagerRect struct{ x1, y1, x2, y2 int }
+
+func (r pagerRect) layout() layoutRect { return layoutRect{r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1} }
 
 func saveRenameDialogRect(screenW, screenH int) layoutRect {
 	return centeredRect(screenW, screenH, 420, 140)
@@ -283,11 +285,16 @@ func (ui *UISystem) syncCharacterHubClickContext() {
 	if ui.hubInteractionOpen && ui.hubInteractionChar == ui.game.selectedChar && ui.hubInteractionTab == ui.game.currentTab {
 		return
 	}
-	ui.inventoryContextOpen, ui.inventoryContextOwner = false, nil
+	ui.resetHubGestures()
 	ui.personalInventoryPage = 0
 	ui.hubInteractionOpen = true
 	ui.hubInteractionChar = ui.game.selectedChar
 	ui.hubInteractionTab = ui.game.currentTab
+}
+
+// resetHubGestures drops the hub's context menu and its first clicks.
+func (ui *UISystem) resetHubGestures() {
+	ui.inventoryContextOpen, ui.inventoryContextOwner = false, nil
 	ui.bagClicks.reset()
 	ui.equipClicks.reset()
 	ui.game.bookClicks.reset()
@@ -306,8 +313,8 @@ func (ui *UISystem) handleBookEntryClick(bounds layoutRect, group, index int, se
 	})
 }
 
-func (ui *UISystem) handleSpellbookSpellClick(x, y, w, h, schoolIndex, spellIndex int) {
-	ui.handleBookEntryClick(layoutRect{x, y, w, h}, schoolIndex, spellIndex, func() {
+func (ui *UISystem) handleSpellbookSpellClick(bounds layoutRect, schoolIndex, spellIndex int) {
+	ui.handleBookEntryClick(bounds, schoolIndex, spellIndex, func() {
 		ui.game.selectedSchool, ui.game.selectedSpell = schoolIndex, spellIndex
 	}, func() { ui.game.combat.EquipSelectedSpell() })
 }

@@ -15,6 +15,7 @@ import (
 // another one is another hit. The payload is fixed at the burst. Transient
 // (not saved), like other shots in flight.
 type starRain struct {
+	*config.StarfallConfig
 	age    int // frames since the burst
 	stars  []fallingStar
 	next   int             // the first star still in the air
@@ -26,13 +27,6 @@ type fallingStar struct {
 	land   int     // the frame it lands on, never the first: it shows before
 	seed   float64 // [0, 1): its place in the rain and its look
 }
-
-// starSpread is the share of the landing window a star's own chance decides;
-// its distance from the burst decides the rest, so the rain spreads outward.
-const starSpread = .8
-
-// starAftermathSeconds is how long a landed star still glows on its tile.
-const starAftermathSeconds = .83
 
 // starfallOf is the rain a spell's bolt opens instead of striking, nil for
 // every other spell.
@@ -46,11 +40,11 @@ func starfallOf(spellID string) *config.StarfallConfig {
 // openStarRain starts the rain around (x, y) on every tile the burst reaches:
 // water and pits too, nothing behind a wall.
 func (cs *CombatSystem) openStarRain(spellID string, x, y, radiusTiles float64, strike func(areaReach)) {
-	g, window := cs.game, starfallOf(spellID)
-	if window == nil || g.world == nil {
+	g, def := cs.game, starfallOf(spellID)
+	if def == nil || g.world == nil {
 		return
 	}
-	rain := &starRain{strike: strike}
+	rain := &starRain{StarfallConfig: def, strike: strike}
 	ts := g.config.GetTileSize()
 	for _, t := range g.tilesWithin(x, y, radiusTiles, func(wx, wy float64) bool { return cs.attackLineClear(x, y, wx, wy) }) {
 		tx, ty := TileIndex(t.wx, ts), TileIndex(t.wy, ts)
@@ -58,8 +52,8 @@ func (cs *CombatSystem) openStarRain(spellID string, x, y, radiusTiles float64, 
 			continue
 		}
 		seed := rand.Float64()
-		turn := starSpread*seed + (1-starSpread)*t.distTiles/radiusTiles
-		rain.stars = append(rain.stars, fallingStar{tx: tx, ty: ty, seed: seed, land: max(2, g.framesForSeconds(window.FirstLandSeconds+(window.LastLandSeconds-window.FirstLandSeconds)*turn))})
+		turn := def.RandomShare*seed + (1-def.RandomShare)*t.distTiles/radiusTiles
+		rain.stars = append(rain.stars, fallingStar{tx: tx, ty: ty, seed: seed, land: max(2, g.framesForSeconds(def.FirstLandSeconds+(def.LastLandSeconds-def.FirstLandSeconds)*turn))})
 	}
 	slices.SortFunc(rain.stars, func(a, b fallingStar) int {
 		return cmp.Or(cmp.Compare(a.land, b.land), cmp.Compare(a.ty, b.ty), cmp.Compare(a.tx, b.tx))
@@ -84,10 +78,14 @@ func (g *MMGame) tickStarRains() {
 			rain.strike(landed)
 		}
 	}
-	aftermath := g.framesForSeconds(starAftermathSeconds)
 	g.starRains = slices.DeleteFunc(g.starRains, func(r *starRain) bool {
-		return r.age >= r.stars[len(r.stars)-1].land+aftermath
+		return r.starGone(g, len(r.stars)-1)
 	})
+}
+
+// starGone reports that star j of the rain has burnt out.
+func (rain *starRain) starGone(g *MMGame, j int) bool {
+	return rain.age >= rain.stars[j].land+g.framesForSeconds(rain.AftermathSeconds)
 }
 
 // openPartyStarRain opens the rain of a party shot.

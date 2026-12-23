@@ -95,7 +95,7 @@ func TestAlchemyCheckedMaterialsTransaction(t *testing.T) {
 					t.Fatalf("receipt=%v want %v", actual, expected)
 				}
 				fromPlan := map[string]int{}
-				for i, n := range preview.plan {
+				for i, n := range preview.plan.Total() {
 					fromPlan[before[i].Name] += n
 				}
 				if !reflect.DeepEqual(fromPlan, actual) {
@@ -183,6 +183,13 @@ func TestAlchemyMaterialCatalogValidation(t *testing.T) {
 			c.Categories[1].Items = append(c.Categories[1].Items, c.Categories[0].Items[0])
 		}},
 		{"unknown_material", func(c *config.AlchemyConfig) { c.Categories[0].Items = append(c.Categories[0].Items, "unknown") }},
+		{"two_bases", func(c *config.AlchemyConfig) {
+			r := &c.Recipes[0]
+			r.Ingredients = nil
+			for _, key := range c.Categories[0].Items[:2] {
+				r.Ingredients = append(r.Ingredients, config.AlchemyIngredient{Label: key, Alternatives: []config.AlchemyAlternative{{Items: []string{key}, Count: 1}}})
+			}
+		}},
 		{"conflicting_cost", func(c *config.AlchemyConfig) {
 			g := &c.Recipes[0].Ingredients[1]
 			g.Alternatives = append(g.Alternatives, config.AlchemyAlternative{Items: g.Alternatives[0].Items, Count: 1})
@@ -217,7 +224,7 @@ func TestAlchemyDisplayedMaterialScrollAndSelection(t *testing.T) {
 			g.menuOpen, g.currentTab, g.selectedChar = true, TabSpellbook, 0
 			r := &config.GlobalAlchemy.Recipes[0]
 			l := computeRareBookLayout(computeTabbedMenuLayout(size[0], gameplayViewportBottom(g)).content, 0, 1)
-			a := makeAlchemyMaterialLayout(l, r)
+			a := makeAlchemyMaterialLayout(l, r, 0)
 			fp := installFakePointer(t)
 			oldWheel := pointerWheel
 			t.Cleanup(func() { pointerWheel = oldWheel })
@@ -323,7 +330,7 @@ func TestAlchemyCategoriesAreSharedAcrossRecipes(t *testing.T) {
 	rareClassGame(t, character.ClassAlchemist, false)
 	l := computeRareBookLayout(layoutRect{0, 0, 1000, 700}, 0, 1)
 	for _, recipe := range config.GlobalAlchemy.Recipes {
-		a := makeAlchemyMaterialLayout(l, &recipe)
+		a := makeAlchemyMaterialLayout(l, &recipe, 0)
 		count := map[string]int{}
 		for _, cell := range a.cells {
 			count[cell.key]++
@@ -351,7 +358,7 @@ func TestAlchemyCategoriesAreSharedAcrossRecipes(t *testing.T) {
 			previous = at
 		}
 		for _, group := range recipe.Ingredients {
-			if len(group.Materials()) == 1 {
+			if _, _, fixed := group.Fixed(); fixed {
 				continue
 			}
 			for key, cost := range group.Materials() {

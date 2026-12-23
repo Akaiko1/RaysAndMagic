@@ -384,10 +384,10 @@ func TestQuickSecondRowCheckBoxAndDrop(t *testing.T) {
 		t.Fatal("the check box did not turn the second row on")
 	}
 	l := layout()
-	x, y := l.cardPos(0)
+	card := l.card(0, "")
 	_, cells := quickSlotRects(l.quick2.x, l.quick2.y, l.quick2.w)
 	fp := installFakePointer(t)
-	fp.moveTo(x+l.iconSize/2, y+l.iconSize/2)
+	fp.moveTo(card.bounds.x+card.bounds.w/2, card.bounds.y+l.iconSize/2)
 	fp.press()
 	h.pointerStep()
 	fp.hold()

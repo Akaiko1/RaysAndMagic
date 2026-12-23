@@ -37,15 +37,29 @@ func wrapUIItems(items []string, joint string, maxWidth int) []string {
 	return append(lines, line)
 }
 
+// uiHeading is the last heading balancedUILines laid out: a banner or a prompt
+// shows one text for many frames.
+var uiHeading struct {
+	font     *uiGlyphAtlas
+	text     string
+	maxWidth int
+	lines    []string
+}
+
 // balancedUILines wraps a heading like wrapUIText and evens its lines out: the
-// narrowest width that takes no more lines.
+// narrowest width that takes no more lines. The lines are shared: read only.
 func balancedUILines(text string, maxWidth int) []string {
-	lines := wrapUIText(text, maxWidth)
-	if len(lines) < 2 {
-		return lines
+	h, font := &uiHeading, activeUIFont()
+	if h.font == font && h.text == text && h.maxWidth == maxWidth {
+		return h.lines
 	}
-	narrow := sort.Search(maxWidth, func(w int) bool { return w > 0 && len(wrapUIText(text, w)) <= len(lines) })
-	return wrapUIText(text, narrow)
+	lines := font.wrap(text, maxWidth)
+	if len(lines) > 1 {
+		narrow := sort.Search(maxWidth, func(w int) bool { return w > 0 && len(font.wrap(text, w)) <= len(lines) })
+		lines = font.wrap(text, narrow)
+	}
+	h.font, h.text, h.maxWidth, h.lines = font, text, maxWidth, lines
+	return lines
 }
 
 // firstUIWordsLine is (*uiGlyphAtlas).firstWordsLine in the active UI font.

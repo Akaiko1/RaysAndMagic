@@ -348,6 +348,11 @@ func (ui *UISystem) drawMapOverlay(screen *ebiten.Image) {
 	}
 }
 
+// drawAtlasLabel stands the letters of a short label midway on a point.
+func drawAtlasLabel(screen *ebiten.Image, label string, x, y int, ink color.RGBA) {
+	drawUITextColored(screen, label, x-uiTextWidth(label)/2, uiInkCenteredY(layoutRect{x, y, 0, 0}, label), ink)
+}
+
 func atlasMarker(screen *ebiten.Image, x, y float32, radius float32, c color.RGBA, diamond bool) {
 	if diamond {
 		uiFillCircle(screen, x, y, radius+1, atlasInk, true)
@@ -423,7 +428,7 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 			if px, py, ok := p.point(x, y); ok {
 				atlasMarker(screen, px, py, 7, atlasQuest[slot], true)
 				label := strconv.Itoa(slot + 1)
-				drawUIText(screen, label, int(px)-uiTextWidth(label)/2, int(py)-uiTextCharHeight/2)
+				drawAtlasLabel(screen, label, int(px), int(py), color.RGBA{255, 255, 255, 255})
 			}
 			slot++
 		}
@@ -448,10 +453,7 @@ func (ui *UISystem) atlasButton(screen *ebiten.Image, r layoutRect, label string
 	if len(lines)*uiTextCharHeight > r.h {
 		lines = []string{label}
 	}
-	top := r.y + (r.h-len(lines)*uiTextCharHeight)/2
-	for i, line := range lines {
-		drawCenteredTextWithShadow(screen, line, r.x+14, top+i*uiTextCharHeight, r.w-28, uiTextCharHeight, atlasGold)
-	}
+	drawCenteredBlock(screen, lines, layoutRect{r.x + 14, r.y, r.w - 28, r.h}, atlasGold)
 	ui.onGatedClick(r, func() bool { return ui.topModalLayer() == modalLayerMap }, func() {
 		action()
 		ui.dropQueuedClicks()
@@ -497,7 +499,7 @@ func (ui *UISystem) drawAtlasRegionSeals(screen *ebiten.Image, p atlasProjection
 		}
 		atlasMarker(screen, x+4, y+4, 8, atlasInk, false)
 		label := strconv.Itoa(i + 1)
-		drawUITextColored(screen, label, int(x)+4-uiTextWidth(label)/2, int(y)+4-uiTextCharHeight/2, atlasGold)
+		drawAtlasLabel(screen, label, int(x)+4, int(y)+4, atlasGold)
 	}
 }
 
@@ -539,7 +541,7 @@ func drawAtlasCompass(screen *ebiten.Image, x, y int) {
 		angle := float64(i)*math.Pi/2 - math.Pi/2
 		dx, dy := float32(math.Cos(angle)), float32(math.Sin(angle))
 		uiStrokeLine(screen, cx+dx*4, cy+dy*4, cx+dx*24, cy+dy*24, 2, atlasInk, true)
-		drawUITextColored(screen, label, int(cx+dx*32)-uiTextWidth(label)/2, int(cy+dy*32)-uiTextCharHeight/2, atlasGold)
+		drawAtlasLabel(screen, label, int(cx+dx*32), int(cy+dy*32), atlasGold)
 	}
 }
 

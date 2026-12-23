@@ -208,13 +208,8 @@ func (g *MMGame) useTechnique(idx int, key string, call techniqueCall, announce 
 		}
 	} else {
 		switch d.Kind {
-		case config.TechniquePurify:
-			g.purifyParty()
-		case config.TechniqueDodge, config.TechniqueHaste:
-			b := TimedCombatBuff{ID: config.TechniqueID(d.Key), CombatClock: true, MasteryTier: tier}
-			b.Clock.Arm(config.TierValue(d.Duration, tier), tps)
-			applyTechniqueBuff(&b, d, tier)
-			g.addCombatBuff(b)
+		case config.TechniquePurify, config.TechniqueDodge, config.TechniqueHaste:
+			g.usePartySupport(c, d, tier)
 		default:
 			g.useSageTechnique(idx, c, d, tier)
 		}
@@ -236,6 +231,20 @@ func (g *MMGame) useTechnique(idx int, key string, call techniqueCall, announce 
 	}
 	g.actionInputStagger = g.rtActionStaggerFrames()
 	return true
+}
+
+// usePartySupport applies a technique that helps the whole party and names it
+// in the log: an automatic one spends SP with no order from the player.
+func (g *MMGame) usePartySupport(c *character.MMCharacter, d *config.TechniqueDefinition, tier int) {
+	if d.Kind == config.TechniquePurify {
+		g.purifyParty()
+	} else {
+		b := TimedCombatBuff{ID: config.TechniqueID(d.Key), CombatClock: true, MasteryTier: tier}
+		b.Clock.Arm(config.TierValue(d.Duration, tier), g.config.GetTPS())
+		applyTechniqueBuff(&b, d, tier)
+		g.addCombatBuff(b)
+	}
+	g.logCombatLine(logToneGood, uitext.Text("combat.technique_used", logSlot, logSlot), logHeroName(c), logAbility(d.Name))
 }
 
 // commitHeroAction ends hero idx's action: its real-time recovery starts

@@ -334,7 +334,7 @@ func (ui *UISystem) drawTownPortalRow(dst *ebiten.Image, r layoutRect, d townPor
 	right := r.right() - 10
 	if here {
 		const tag = "You are here"
-		style.right(dst, tag, right, r.y+(r.h-uiTextCharHeight)/2, gameplayInk.muted)
+		style.right(dst, tag, right, uiRowTextY(r), gameplayInk.muted)
 		right -= uiTextWidth(tag) + 12
 	}
 	ink := gameplayInk.text
@@ -343,7 +343,7 @@ func (ui *UISystem) drawTownPortalRow(dst *ebiten.Image, r layoutRect, d townPor
 	}
 	x := r.x + 10
 	if d.anchor == "" {
-		style.draw(dst, clipUIText(d.place, right-x), x, r.y+(r.h-uiTextCharHeight)/2, ink)
+		style.draw(dst, clipUIText(d.place, right-x), x, uiRowTextY(r), ink)
 		return
 	}
 	y := r.y + (r.h-2*uiTextCharHeight-2)/2

@@ -43,7 +43,7 @@ func textLineBox(name, text string, x, y int) uiBox {
 // centeredTextBox is the bounding box of drawCenteredUIText(text, x, y, w, h).
 func centeredTextBox(name, text string, x, y, w, h int) uiBox {
 	tw := uiTextWidth(text)
-	return uiBox{name, x + (w-tw)/2, y + (h-uiTextCharHeight)/2, tw, uiTextCharHeight}
+	return uiBox{name, x + (w-tw)/2, uiRowTextY(layoutRect{x, y, w, h}), tw, uiTextCharHeight}
 }
 
 func namedLayoutBox(name string, r layoutRect) uiBox {
@@ -55,7 +55,7 @@ func mainMenuLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	title := mainMenuTitleRect(panel)
 	boxes := []uiBox{centeredTextBox("title", mainMenuTitle(), title.x, title.y, title.w, title.h)}
 	for i, option := range mainMenuOptions {
-		row, _, _ := menuRowRect(panel.x, panel.y, panel.w, mainMenuListTopY, mainMenuRowPitch, i)
+		row := menuRowRect(panel.x, panel.y, panel.w, mainMenuListTopY, mainMenuRowPitch, i)
 		boxes = append(boxes, uiBox{fmt.Sprintf("option-%d-%s", i, option.key), row.x1, row.y1, row.x2 - row.x1, row.y2 - row.y1})
 	}
 	return namedLayoutBox("main-menu", panel), boxes
@@ -70,7 +70,10 @@ func settingsLayoutBoxes(screenW, screenH int, ornate bool, tab settingsTabKind)
 	px, py, panelW, panelH := layout.px, layout.py, layout.panelW, layout.panelH
 	region := uiBox{"audio-settings", px, py, panelW, panelH}
 	title := uitext.Text("ui.settings")
-	boxes := []uiBox{{"title", px + (panelW-uiTextWidth(title)*2)/2, py + 22, uiTextWidth(title) * 2, uiTextCharHeight * 2}}
+	// The doubled heading's ink, its capitals midway at py+22.
+	capTop, capBottom := activeUIFont().inkRows("H")
+	top, bottom := activeUIFont().inkRows(title)
+	boxes := []uiBox{{"title", px + (panelW-uiTextWidth(title)*2)/2, py + 22 - capTop - capBottom + 2*top, uiTextWidth(title) * 2, 2 * (bottom - top)}}
 	for tab := range settingsTabs {
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("tab-%d", tab), settingsTabRect(px, py, panelW, settingsTabKind(tab))))
 	}
@@ -277,7 +280,7 @@ func merchantDialogLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	dialog := centeredRect(screenW, screenH, npcDialogWidth, merchantDialogHeight)
 	l := computeMerchantDialogSectionLayout(dialog)
 	leftX, rightX, gridTop, pagerY := merchantGridLayout(dialog.x, dialog.y)
-	gridH := merchantGridRows*merchantRowPitch - iconPriceRowGap
+	gridH := merchantGridRows*merchantRowPitch - iconPriceGap
 	boxes := []uiBox{
 		namedLayoutBox("shop-display", merchantDisplayRect(dialog)),
 		namedLayoutBox("title", l.title), namedLayoutBox("balance", l.balance), namedLayoutBox("greeting", l.greeting),
@@ -354,7 +357,7 @@ func stashManagerBoxes(L stashLayout) []uiBox {
 // rows, the pager, and the widest hint line at its origin.
 func saveListBoxes(l saveListLayout, heading, hint string, hintX int, page int) []uiBox {
 	hw, hh := 2*uiTextWidth(heading)+4, 2*uiTextCharHeight
-	boxes := []uiBox{{"title", l.title.x + (l.title.w-hw)/2, l.title.y + (l.title.h-hh)/2, hw, hh}}
+	boxes := []uiBox{{"title", l.title.x + (l.title.w-hw)/2, activeUIFont().scaledRowTextY(l.title, 2), hw, hh}}
 	for i, r := range l.rows {
 		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("row-%d", page*saveRowsPerPage+i), r))
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,7 +57,8 @@ func TestPartyCardFitsEveryPanelWidth(t *testing.T) {
 		t.Fatal("portrait must use the full height inside the corner fittings")
 	}
 	forEachUIFont(t, func(t *testing.T) {
-		meterW := uiTextWidth(meterText(uitext.Text("ui.hp"), 888, 888)) + 2*partyMeterInset
+		n := widestUINumber(999)
+		meterW := uiTextWidth(meterText(uitext.Text("ui.hp"), n, n)) + 2*partyMeterInset
 		for sw := minW; sw <= 5120; sw += 4 {
 			x, y, w, _ := partyCardPanelRect(0, 0, sw/4, partyHUDHeight())
 			c, portrait := makePartyCardContentLayout(x, y, w, meterW), partyPortraitRect(w)
@@ -65,8 +67,17 @@ func TestPartyCardFitsEveryPanelWidth(t *testing.T) {
 			}
 			if c.stats.x < x+partyPanelContentLeft(w) || c.equipment.right() > x+w-partyPanelContentRight ||
 				c.hp.w != c.sp.w || c.hp.w < meterW || c.hp.y < c.stats.y+uiTextCharHeight ||
-				(c.hp.bottom() > c.sp.y && c.hp.right() > c.sp.x) || c.sp.right() > c.stats.right() || c.sp.bottom() > c.status.y {
+				(c.hp.bottom() > c.sp.y && c.hp.right() > c.sp.x) || c.sp.bottom() > c.status.y {
 				t.Fatalf("width %d: unsafe content %+v", w, c)
+			}
+			// Beside the icons the meters keep to their column; over them they may
+			// reach past it, clear of the seals and of the card's edge.
+			left, right := c.stats.x, c.stats.right()
+			if c.equipment.x == c.stats.x {
+				left, right = x+partySealX(w)+heroSealSize+1, x+w-7
+			}
+			if c.hp.x < left || c.sp.right() > right {
+				t.Fatalf("width %d: the meters leave %d..%d: %+v", w, left, right, c)
 			}
 			for i, r := range c.icons {
 				if r.w != r.h || r.w < 23 || (sw >= 1280 && r.w < 34) || (sw >= 1920 && r.w < 48) || r.x-2 < x+partySealX(w)+heroSealSize ||
@@ -452,14 +463,14 @@ func TestCooldownReadoutFollowsArmedHands(t *testing.T) {
 }
 
 // Every readout of a hero's card stands whole in every frame and font: the
-// labelled HP and SP totals of heroes with three-digit pools, the name and
-// level of every shipped hero (his seals on), and every single status.
+// labelled HP and SP totals of heroes with three-digit pools, the numbers of
+// four-digit ones, the name and level of every shipped hero (his seals on),
+// and every single status.
 func TestPartyCardReadoutsStandWhole(t *testing.T) {
 	cfg := loadTestConfig(t)
 	g := newTestGame(cfg, newTestWorldSized(cfg, 12, 12))
 	fillTestParty(t, g)
 	for _, m := range g.party.Members {
-		m.HitPoints, m.MaxHitPoints, m.SpellPoints, m.MaxSpellPoints = 888, 888, 888, 888
 		m.Level = 25
 	}
 	names := map[string]bool{}
@@ -477,20 +488,61 @@ func TestPartyCardReadoutsStandWhole(t *testing.T) {
 	if len(names) < 8 || len(statuses) < 10 {
 		t.Fatalf("%d heroes and %d statuses: the catalogs did not load", len(names), len(statuses))
 	}
+	bare := 0 // positive control: readouts too long for their label
 	forEachUIFont(t, func(t *testing.T) {
+		wide := 0 // the number of three digits this font draws widest
+		for n := 100; n < 1000; n++ {
+			if uiTextWidth(strconv.Itoa(n)) > uiTextWidth(strconv.Itoa(wide)) {
+				wide = n
+			}
+		}
+		for limit, widest := 0, 0; limit <= 2100; limit++ {
+			widest = max(widest, uiTextWidth(strconv.Itoa(limit)))
+			if n := widestUINumber(limit); n > limit || uiTextWidth(strconv.Itoa(n)) != widest {
+				t.Fatalf("widest number up to %d: %d is %d px wide, want %d", limit, n, uiTextWidth(strconv.Itoa(n)), widest)
+			}
+		}
+		thousandW := 0
+		for n := 0; n <= 1000; n++ {
+			thousandW = max(thousandW, uiTextWidth(meterText("HP", n, 1000)))
+		}
+		for _, m := range g.party.Members {
+			m.HitPoints, m.MaxHitPoints, m.SpellPoints, m.MaxSpellPoints = wide, wide, wide, wide
+		}
 		for _, f := range interfaceFrameSizes(t) {
 			g.config.Display.ScreenWidth, g.config.Display.ScreenHeight = f[0], f[1]
 			x, y, w, _ := partyCardPanelAt(g, 0)
 			c := makePartyCardContentLayout(x, y, w, g.partyMeterW())
-			if text := meterText("HP", 888, 888); uiTextWidth(text) > c.hp.w-2*partyMeterInset {
+			if text := meterText("HP", wide, wide); uiTextWidth(text) > c.hp.w-2*partyMeterInset {
 				t.Errorf("%dx%d: %q needs %d px of %d", f[0], f[1], text, uiTextWidth(text), c.hp.w-2*partyMeterInset)
 			}
 			hero := g.party.Members[0]
+			// Four digits stand whole too, with or without the label, and change
+			// the card only when they need more room than three.
+			for _, pool := range []int{1000, 1044, 4444, 9999} {
+				hero.HitPoints, hero.MaxHitPoints = pool, pool
+				big := makePartyCardContentLayout(x, y, w, g.partyMeterW())
+				room, numbers := big.hp.w-2*partyMeterInset, fmt.Sprintf("%d/%d", pool, pool)
+				text := newPartyMeter("HP", pool, pool).text(room)
+				if uiTextWidth(text) > room || !strings.HasSuffix(text, numbers) {
+					t.Errorf("%dx%d: %q in %d px, want %s whole", f[0], f[1], text, room, numbers)
+				}
+				if low := newPartyMeter("HP", 1, pool).text(room); strings.HasPrefix(low, "HP") != strings.HasPrefix(text, "HP") {
+					t.Errorf("%dx%d: the label comes and goes with the value: %q, %q", f[0], f[1], low, text)
+				}
+				if text == numbers {
+					bare++
+				}
+				if pool == 1000 && thousandW <= uiTextWidth(meterText("HP", wide, wide)) && big != c {
+					t.Errorf("%dx%d: a pool of 1000 moves the card: %+v, want %+v", f[0], f[1], big, c)
+				}
+			}
+			hero.HitPoints, hero.MaxHitPoints = wide, wide
 			own := hero.Name
 			for name := range names {
 				hero.Name = name
 				c := makePartyCardContentLayout(x, y, w, g.partyMeterW())
-				need := partyTitleW(hero)
+				need := partyTitleOf(hero).w
 				if title := c.titleBox(heroSealColumn(x, y, w, heroSealSlots)[0], need); need > title.w {
 					t.Errorf("%dx%d: %q needs %d px of %d", f[0], f[1], name, need, title.w)
 				}
@@ -515,6 +567,9 @@ func TestPartyCardReadoutsStandWhole(t *testing.T) {
 			}
 		}
 	})
+	if !t.Failed() && bare == 0 {
+		t.Fatal("setup: every four-digit readout keeps its label")
+	}
 }
 
 // Dropping the main-hand weapon mid-cooldown switches the card from the split

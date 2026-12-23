@@ -411,7 +411,7 @@ func (ui *UISystem) drawSettingsContent(screen *ebiten.Image, px, py, panelW, pa
 				audioSettingsRowText(px, py, panelW, contentInset, row).draw(screen)
 				drawSettingsSlider(screen, r, volume, color.RGBA{184, 144, 66, 255}, selected)
 				label := fmt.Sprintf("%d%%", int(math.Round(volume*100)))
-				drawUITextColored(screen, label, audioPercentX(px, panelW, contentInset, label), r.y1+4, color.RGBA{235, 221, 180, 255})
+				drawUITextColored(screen, label, audioPercentX(px, panelW, contentInset, label), uiRowTextY(r.layout()), color.RGBA{235, 221, 180, 255})
 			}
 		}
 	}

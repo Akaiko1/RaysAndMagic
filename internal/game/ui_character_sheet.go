@@ -16,18 +16,20 @@ import (
 
 // Text placement inside every character sheet section.
 const (
-	sheetTextInset  = 18
-	sheetTitleY     = 16
-	sheetBodyY      = 37
-	sheetBodyPad    = 5 // last row to the panel's edge
-	sheetRowH       = uiTextCharHeight
-	sheetMinRowH    = 15 // closer rows touch in the widest font
-	sheetColumnGap  = 8  // between two columns of one list
-	sheetCombatGap  = 14 // between the combat rows and the resistances
-	sheetBuffGap    = 5  // above the party's resistance buff
-	sheetPanelGap   = 12
-	sheetScrollW    = 10 // the scrollbar's strip on a short window
-	sheetMaxColumns = 2
+	sheetTextInset   = 18
+	sheetTitleY      = 16
+	sheetBodyY       = 37
+	sheetBodyPad     = 5 // last row to the panel's edge
+	sheetRowH        = uiTextCharHeight
+	sheetMinRowH     = 15 // closer rows touch in the widest font
+	sheetColumnGap   = 8  // between two columns of one list
+	sheetCombatGap   = 14 // between the combat rows and the resistances
+	sheetBuffGap     = 5  // above the party's resistance buff
+	sheetPanelGap    = 12
+	sheetScrollW     = 10 // the scrollbar's strip on a short window
+	sheetPortraitY   = 38 // the portrait's frame under the profile's title
+	sheetPortraitGap = 10 // its frame to the hero's rows
+	sheetMaxColumns  = 2
 )
 
 // sheetRow is one row of a character sheet list and the card hovering it shows.
@@ -186,6 +188,7 @@ type characterContentLayout struct {
 	contentH    int
 	buildBelow  bool // the AUTO build has its own row under the attributes
 
+	profileList                      []sheetItem
 	magicList, skillList, resistList []sheetItem
 	magicHigh, skillHigh, resistHigh int
 	combatW, resistX                 int // the combat rows' width, the resistances' offset
@@ -195,6 +198,9 @@ type characterContentLayout struct {
 func sheetRowPitch(section layoutRect, rows int) int {
 	return min(sheetRowH, (section.h-sheetBodyY-sheetBodyPad)/rows)
 }
+
+// profileY is the top of the hero's rows, under the portrait.
+func (l characterContentLayout) profileY() int { return l.portraitFrame.bottom() + sheetPortraitGap }
 
 func sheetSectionH(rows, pitch int) int { return sheetBodyY + rows*pitch + sheetBodyPad }
 
@@ -228,6 +234,7 @@ func computeCharacterContentLayout(content layoutRect, s characterSheet) charact
 	profileW := max(minProfileW, min(240, blockW/5))
 	rightX := blockX + profileW + sheetPanelGap
 	rightW := blockX + blockW - rightX
+	profileList, profileHigh := flowSheetRows(s.profile, profileW-2*sheetTextInset, 1)
 
 	// place builds the block blockH tall; the caller fills in the right side.
 	place := func(blockH int) (l characterContentLayout, bodyY, bodyBottom int) {
@@ -236,8 +243,12 @@ func computeCharacterContentLayout(content layoutRect, s characterSheet) charact
 		l.title = layoutRect{blockX, blockY + 6, blockW, uiTextCharHeight}
 		l.instructions = layoutRect{blockX, blockY + blockH - instructionH, blockW, instructionH}
 		l.profile = layoutRect{blockX, bodyY, profileW, bodyBottom - bodyY}
-		portraitSize := min(profileW-2*framePad-16, min(210, l.profile.h*42/100))
-		l.portrait = layoutRect{blockX + (profileW-portraitSize)/2, bodyY + 54, portraitSize, portraitSize}
+		// The portrait gives its height up to the hero's rows: a long list of
+		// conditions stands whole under a smaller picture.
+		l.profileList = profileList
+		room := l.profile.h - sheetPortraitY - 2*framePad - sheetPortraitGap - profileHigh*sheetRowH - sheetBodyPad
+		portraitSize := min(profileW-2*framePad-16, 210, l.profile.h*42/100, room)
+		l.portrait = layoutRect{blockX + (profileW-portraitSize)/2, bodyY + sheetPortraitY + framePad, portraitSize, portraitSize}
 		l.portraitFrame = layoutRect{l.portrait.x - framePad, l.portrait.y - framePad, portraitSize + 2*framePad, portraitSize + 2*framePad}
 		return l, bodyY, bodyBottom
 	}
@@ -374,8 +385,7 @@ func (ui *UISystem) drawCharactersContent(screen *ebiten.Image, content layoutRe
 	section(l.profile, uitext.Text("ui.sheet_profile"))
 	ui.drawInsetPanel(screen, cardFrame, l.portraitFrame)
 	drawImageScaled(screen, g.sprites.GetSprite(g.fullPortraitSpriteName(member)), l.portrait.x, l.portrait.y, l.portrait.w, l.portrait.h)
-	profile, _ := flowSheetRows(sheet.profile, l.profile.w-2*sheetTextInset, 1)
-	list(profile, l.profile.x+sheetTextInset, l.portraitFrame.bottom()+10, sheetRowH)
+	list(l.profileList, l.profile.x+sheetTextInset, l.profileY(), sheetRowH)
 
 	if l.view.h > 0 {
 		var ok bool

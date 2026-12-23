@@ -130,7 +130,7 @@ func TestControlTipsDisplayedNavigation(t *testing.T) {
 				}
 				w, height := menuPanelSize(MenuMain, size[0], size[1])
 				px, py := (size[0]-w)/2, (size[1]-height)/2
-				r, _, _ := menuRowRect(px, py, w, mainMenuListTopY, mainMenuRowPitch, index)
+				r := menuRowRect(px, py, w, mainMenuListTopY, mainMenuRowPitch, index)
 				h.clicks(false, (r.x1+r.x2)/2, (r.y1+r.y2)/2, 1)
 				if h.g.mainMenuMode != MenuControlTips {
 					t.Fatal("click did not open tips")

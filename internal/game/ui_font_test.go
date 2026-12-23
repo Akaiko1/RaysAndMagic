@@ -162,9 +162,13 @@ func TestShippedUIFontsDrawCleanCells(t *testing.T) {
 	if len(accepted) == 0 {
 		t.Fatal("no script accepts any rune")
 	}
-	for _, f := range shippedUIFonts(t) {
+	fonts := append(shippedUIFonts(t), config.GlobalConfig.Display.SmallFonts...)
+	for _, f := range fonts {
 		t.Run(f.Key, func(t *testing.T) {
 			atlas := uiFontAtlases[f.Key]
+			if atlas == nil {
+				t.Fatal("no font of the settings names this small cut")
+			}
 			classic := f.Path == ""
 			inCell := image.NewAlpha(atlas.sheet.Bounds())
 			for _, r := range accepted {
@@ -195,11 +199,41 @@ func TestShippedUIFontsDrawCleanCells(t *testing.T) {
 	}
 }
 
+// A font too tall for the rows of small pages is refused without a small cut.
+func TestLargeUIFontsNeedASmallCut(t *testing.T) {
+	refused := 0
+	for _, f := range shippedUIFonts(t) {
+		if f.SmallCut == nil {
+			continue
+		}
+		f.Key, f.SmallCut = f.Key+" alone", nil
+		t.Cleanup(func() { delete(uiFontAtlases, f.Key) })
+		if err := loadUIFonts([]config.UIFont{f}); err == nil || !strings.Contains(err.Error(), f.Key) {
+			t.Errorf("%s was accepted: %v", f.Key, err)
+		}
+		refused++
+	}
+	if refused == 0 {
+		t.Fatal("no shipped font names a small cut")
+	}
+}
+
 // Labels are measured by the pen advance of the active font; clipping never
-// overruns its box and keeps as much text as fits.
+// overruns its box and keeps as much text as fits. In a button or row a
+// capital stands midway, raised only until the letters with tails end inside.
 func TestUITextMetricsFollowTheActiveFont(t *testing.T) {
 	forEachUIFont(t, func(t *testing.T) {
 		atlas := activeUIFont()
+		top, bottom := atlas.inkRows("H")
+		_, tails := atlas.inkRows("Qgjpqy")
+		for _, c := range []struct{ h, scale int }{{18, 1}, {20, 1}, {24, 1}, {32, 1}, {32, 2}, {34, 2}, {36, 2}} {
+			row := layoutRect{y: 100, h: c.h}
+			y := atlas.scaledRowTextY(row, c.scale)
+			under := y + tails*c.scale - row.bottom()
+			if above, below := y+top*c.scale-row.y, row.bottom()-y-bottom*c.scale; under > 0 || abs(above-below) > 1 && (under < 0 || above > below) {
+				t.Errorf("row of %d, text x%d: %d free above a capital, %d below, tails end %d under the row", c.h, c.scale, above, below, under)
+			}
+		}
 		text := "Seek the Lich beyond the gate of Silverbough."
 		sum := 0
 		for _, r := range text {

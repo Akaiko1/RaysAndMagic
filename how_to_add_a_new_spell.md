@@ -111,9 +111,10 @@ not spell-lifetime multipliers.
 - damage tuning: `damage_cost_multiplier`, `scales_with_personality`, `deals_no_damage`
 - riders: `stun_chance` + `stun_duration_seconds` (Lightning, Psychic Shock), `disintegrate_chance` (instakill roll), `bind_undead` + `bind_duration_seconds`, `pacify` + `pacify_duration_seconds` (Charm);
   the last two need a bolt (`is_special: false`) and exclude each other
-- `starfall` (`first_land_seconds`, `last_land_seconds`): the bolt strikes nobody; it
-  opens a rain over `aoe_radius_tiles`, and each star hits everyone on its tile as it
-  lands. Excludes riders and mortars (`internal/game/combat_starfall.go`)
+- `starfall` (`first_land_seconds`, `last_land_seconds`, `random_share`, `aftermath_seconds`):
+  the bolt strikes nobody; it opens a rain over `aoe_radius_tiles`, and each star hits everyone
+  on its tile as it lands. `random_share` (0 to 1) is how much of a star's moment is chance
+  instead of distance from the burst; a landed star glows for `aftermath_seconds`. Excludes riders and mortars (`internal/game/combat_starfall.go`)
 - `physics` (`speed_tiles`, `range_tiles`, `hitbox`), `graphics`. `hitbox` is `standard` (0.5 tile: bolts, arrows) or `wide` (1.0 tile: large shots such as fireball; speed is `speed_tiles` alone); area damage comes from `aoe_radius_tiles`, not the hitbox. A raw `collision_size_tiles` is rejected at load.
 
 ## Supported utility fields

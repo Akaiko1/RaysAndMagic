@@ -32,15 +32,21 @@ display:
   # Settings > Display fonts. A file is a pixel font drawn at its design size
   # (size_px, whole pixels only); no file is the built-in classic face. Golem
   # and Old Chantry are built from glyph grids by tools/pixelfont/build.py.
-  # Keys are saved; keep them stable.
+  # small is the font that prints instead where a page is too small for this
+  # one (the spell and trap books in a small window): a key of small_fonts or
+  # of this list. A font without it is small enough itself. Keys are saved;
+  # keep them stable.
   fonts:
     - {key: classic, label: "Classic"}
     - {key: romulus, label: "Romulus", file: assets/fonts/romulus/Romulus.ttf, size_px: 16}
-    - {key: alagard, label: "Alagard", file: assets/fonts/alagard/Alagard.ttf, size_px: 16}
+    - {key: alagard, label: "Alagard", file: assets/fonts/alagard/Alagard.ttf, size_px: 16, small: romulus}
     - {key: fine_fantasy, label: "Fine Fantasy", file: assets/fonts/tinyrpg/TinyRPG-FineFantasyStrategies.ttf, size_px: 12}
-    - {key: brilliant, label: "Brilliant Strength", file: assets/fonts/tinyrpg/TinyRPG-BrilliantStrength.ttf, size_px: 14}
-    - {key: golem, label: "Golem", file: assets/fonts/golem/Golem.ttf, size_px: 16}
-    - {key: old_chantry, label: "Old Chantry", file: assets/fonts/old_chantry/OldChantry.ttf, size_px: 16}
+    - {key: brilliant, label: "Brilliant Strength", file: assets/fonts/tinyrpg/TinyRPG-BrilliantStrength.ttf, size_px: 14, small: fine_fantasy}
+    - {key: golem, label: "Golem", file: assets/fonts/golem/Golem.ttf, size_px: 16, small: golem_small}
+    - {key: old_chantry, label: "Old Chantry", file: assets/fonts/old_chantry/OldChantry.ttf, size_px: 16, small: romulus}
+  # Fonts drawn as a small cut only; the settings do not offer them.
+  small_fonts:
+    - {key: golem_small, file: assets/fonts/golem/GolemSmall.ttf, size_px: 16}
   default_font: golem
   # Keep Metal presentation paced. An unsynced loop can count Draw calls while
   # skipping displayed frames under GPU load (especially long tree corridors).

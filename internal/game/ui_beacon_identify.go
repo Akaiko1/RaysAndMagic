@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
 
@@ -183,8 +184,7 @@ type identifyLine struct {
 func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 	body := func(text string) identifyLine { return identifyLine{text: text} }
 	section := func(title string) []identifyLine { return []identifyLine{{}, {text: title, header: true}} }
-	attackMin, attackMax := m.AttackBand()
-	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints)), body(uitext.Text("identify.armor", m.EffectiveArmorClass(), g.monsterPerfectDodgeChance(m))), body(uitext.Text("identify.attack", attackMin, attackMax, m.TrueDamage))}
+	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints)), body(uitext.Text("identify.armor", m.EffectiveArmorClass(), g.monsterPerfectDodgeChance(m))), body(uitext.Text("identify.attack", config.SpanText(m.AttackBand()), m.TrueDamage))}
 	if ward := m.ActiveWard(); ward != nil {
 		lines = append(lines, body(ward.Name))
 	}

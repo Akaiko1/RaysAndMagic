@@ -520,7 +520,7 @@ func (v *viewer) drawDungeonCard(screen *ebiten.Image, r rect, d autoLevelDungeo
 		}
 		tc := sideColor(c.def.Boss)
 		game.DrawShadedText(screen, clipText(name, nameW), x, y, tc)
-		for i, text := range [5]string{strconv.Itoa(c.def.Level), strconv.Itoa(st.HP), fmt.Sprintf("%d-%d", st.DamageMin, st.DamageMax), strconv.Itoa(st.ArmorClass), strconv.Itoa(st.Experience)} {
+		for i, text := range [5]string{strconv.Itoa(c.def.Level), strconv.Itoa(st.HP), config.SpanText(st.DamageMin, st.DamageMax), strconv.Itoa(st.ArmorClass), strconv.Itoa(st.Experience)} {
 			col := tc
 			if i == 0 {
 				col = overlayMuted

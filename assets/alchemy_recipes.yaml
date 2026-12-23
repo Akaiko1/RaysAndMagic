@@ -4,6 +4,8 @@
 # Ordinary recipes use mundane drops/common herbs; merchant currencies are reserved.
 # Renewable fish cost 4; abundant day wildlife costs 2; sparse/finite drops cost 1.
 # Specialty recipes may use rare trophies or gems, one per batch.
+# One ingredient at most may be fixed (a single alternative with a single item):
+# the workbench draws it as the recipe's base.
 categories:
 - key: approach_trophies
   label: Approach trophies

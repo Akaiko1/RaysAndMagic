@@ -216,9 +216,10 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 		titleX += storyLightGap
 	}
 	if storyTitleFitsLarge(s.event.Title, l.title) {
-		drawReadingText(screen, s.event.Title, titleX, l.title.y, gameplayInk.heading)
+		ox, _ := uiLabelOrigin(activeUIFont())
+		drawScaledTextSegments(screen, []coloredTextSegment{{s.event.Title, gameplayInk.heading}}, titleX+ox*readingTextScale, activeUIFont().scaledRowTextY(l.title, readingTextScale), readingTextScale)
 	} else { // a narrow column: the heading at text size, same ink
-		drawUITextColored(screen, s.event.Title, titleX, l.title.y+(l.title.h-uiTextCharHeight)/2, gameplayInk.heading)
+		drawUITextColored(screen, s.event.Title, titleX, uiRowTextY(l.title), gameplayInk.heading)
 	}
 
 	if a := s.textAlpha(t); a > 0 {
@@ -288,7 +289,7 @@ func (ui *UISystem) drawChronicleToggle(screen *ebiten.Image, title layoutRect) 
 	if live && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
 		ink = gameplayInk.focus
 	}
-	drawUITextColored(screen, label, r.x+chronicleTabPad, r.y+4, ink)
+	drawUITextColored(screen, label, r.x+chronicleTabPad, uiRowTextY(r), ink)
 	drawFilledRect(screen, r.x+chronicleTabPad, r.bottom()-1, w-2*chronicleTabPad, 1, gameplayInk.edge)
 	ui.onGatedClick(r, func() bool { return !ui.modalLayerOwnsInput() }, func() { ui.questChronicle, ui.questPage = !ui.questChronicle, 0 })
 }
@@ -327,8 +328,8 @@ func (ui *UISystem) drawChronicle(screen *ebiten.Image, content layoutRect) {
 			ink = gameplayInk.focus
 			drawFilledRect(screen, r.x, r.bottom()-2, r.w, 1, gameplayInk.edge)
 		}
-		drawUITextColored(screen, day, r.x, r.y+7, gameplayInk.muted)
-		drawUITextColored(screen, e.Title, r.x+chronicleDayW, r.y+7, ink)
+		drawUITextColored(screen, day, r.x, uiRowTextY(r), gameplayInk.muted)
+		drawUITextColored(screen, e.Title, r.x+chronicleDayW, uiRowTextY(r), ink)
 		ui.onGatedClick(r, func() bool { return !ui.modalLayerOwnsInput() }, func() { g.openStoryScreen(e) })
 	}
 	ui.drawPager(screen, pager.x, pager.y, pager.w, &ui.questPage, pages, live)

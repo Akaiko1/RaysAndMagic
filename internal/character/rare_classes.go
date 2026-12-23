@@ -561,7 +561,7 @@ func rareSkillDescription(skill SkillType) string {
 	case SkillSecondWind:
 		return uitext.Text("skill.second_wind", skillWeapon(skill), masteryProgression(k.SecondWind.SP.At))
 	case SkillBestiary:
-		return uitext.Text("skill.bestiary", masteryLadder(func(tier int) string { return config.NumberText(k.Bestiary.PerPage(tier)) }))
+		return uitext.Text("skill.bestiary", MasteryLadder(func(tier int) string { return config.NumberText(k.Bestiary.PerPage(tier)) }))
 	case SkillReadTheSigns:
 		return uitext.Text("skill.read_the_signs", masteryProgression(k.ReadTheSigns.DamageCutPct.At))
 	case SkillFieldInk:

@@ -12,7 +12,7 @@ import (
 func computeMerchantDialogSectionLayout(panel layoutRect) npcDialogSectionLayout {
 	l := computeNPCDialogSectionLayout(panel, true)
 	l.title = layoutRect{panel.x + 28, panel.y + 28, 332, uiTextCharHeight}
-	l.greeting = layoutRect{panel.x + 28, panel.y + 62, panel.w - 56, 3 * dialogueLineHeight}
+	l.greeting = layoutRect{panel.x + 28, panel.y + 62, panel.w - 56, dialogGreetingLines * dialogueLineHeight}
 	l.balance = layoutRect{panel.x + 28, l.greeting.bottom() + 2, 332, uiTextCharHeight}
 	for i := range l.footer {
 		l.footer[i] = layoutRect{panel.x + 28, panel.bottom() - 47 + i*uiTextCharHeight, panel.w - 56, uiTextCharHeight}

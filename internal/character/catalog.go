@@ -175,6 +175,12 @@ func ArmorPierceShotsLine() string {
 	return uitext.Text("weapon.armor_piercing_shots", ArmorPierceRangedChancePct)
 }
 
+// elementalPierceLine says how much of a school's Resistance its mastery ignores.
+func elementalPierceLine(school string) string {
+	pct := config.Skills().ElementalMastery.PiercePct
+	return uitext.Text("spell.elemental_mastery_pierce", config.SpanText(pct.At(0), pct.At(3)), school)
+}
+
 // WeaponCombatLines lists combat traits governed by character rules.
 func WeaponCombatLines(def *config.WeaponDefinitionConfig) []string {
 	if def == nil {
@@ -243,11 +249,11 @@ func MasteryFlat(values [4]int) bool {
 
 // MasteryValues prints a value at every mastery tier: "a/b/c/d".
 func MasteryValues(values [4]int) string {
-	return masteryLadder(func(tier int) string { return fmt.Sprint(values[tier]) })
+	return MasteryLadder(func(tier int) string { return fmt.Sprint(values[tier]) })
 }
 
-// masteryLadder joins the text of every mastery tier with "/".
-func masteryLadder(text func(tier int) string) string {
+// MasteryLadder joins the text of every mastery tier with "/".
+func MasteryLadder(text func(tier int) string) string {
 	parts := make([]string, 4)
 	for tier := range parts {
 		parts[tier] = text(tier)

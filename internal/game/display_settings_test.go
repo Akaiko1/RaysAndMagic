@@ -476,7 +476,7 @@ func TestDisplaySettingsFontList(t *testing.T) {
 			click(field)
 			before := g.props3DEnabled()
 			back := audioBackRect(layout.px, layout.py, layout.panelH, layout.contentInset)
-			click(layoutRect{back.x1, back.y1, back.x2 - back.x1, back.y2 - back.y1})
+			click(back.layout())
 			chosen(fonts[len(fonts)-1].Key)
 			if g.props3DEnabled() != before || g.settingsTab != settingsTabDisplay || !h.ui.audioSettingsOwnsInput() {
 				t.Fatal("outside popup click reached underlying settings")

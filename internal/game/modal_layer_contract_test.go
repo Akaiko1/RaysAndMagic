@@ -103,6 +103,23 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 			if got := g.worldClickAllowed(); got != (tt.want == modalLayerNone) {
 				t.Fatalf("world click ownership disagrees with layer %s", tt.name)
 			}
+			// The player's windows close by themselves on the way out; what the
+			// game put up stays until the run ends, its outcome even then.
+			left := func(keeps ...modalLayerID) {
+				t.Helper()
+				want := modalLayerNone
+				if slices.Contains(keeps, tt.want) {
+					want = tt.want
+				}
+				if got := ui.topModalLayer(); got != want || g.menuOpen {
+					t.Fatalf("%s: layer %d with hub=%v is left over, want layer %d alone", tt.name, got, g.menuOpen, want)
+				}
+			}
+			g.menuOpen = true
+			g.closeWindows()
+			left(modalLayerGameOver, modalLayerVictory, modalLayerPromotion, modalLayerNotice, modalLayerWard, modalLayerCampRest, modalLayerStory)
+			g.closeRunScreens()
+			left(modalLayerGameOver, modalLayerVictory)
 		})
 		if seen[tt.want] {
 			t.Fatalf("modal layer %d is covered more than once", tt.want)

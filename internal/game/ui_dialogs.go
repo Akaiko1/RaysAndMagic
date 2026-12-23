@@ -117,7 +117,7 @@ func (ui *UISystem) drawStatDistributionPopup(screen *ebiten.Image) {
 		stat := member.BaseStatField(key)
 		row := statPopupRowRect(popup, i)
 		plus := statPlusButtonRect(popup, i)
-		textY := row.y + (row.h-uiTextCharHeight)/2
+		textY := uiRowTextY(row)
 		rowHover := interactive && isMouseHoveringBox(mouseX, mouseY, row.x, row.y, row.right(), row.bottom())
 		if rowHover {
 			drawFilledRect(screen, row.x, row.y, row.w, row.h, gameplayInk.selected)
@@ -271,14 +271,12 @@ func (ui *UISystem) drawMemberPickerPopup(screen *ebiten.Image, title, prompt st
 	mouseX, mouseY := uiCursorPosition()
 	startY := popupY + 64
 	for row, idx := range targets {
-		y := startY + row*rowH
-		isHover := mouseX >= popupX+16 && mouseX < popupX+popupW-16 &&
-			mouseY >= y-2 && mouseY < y-2+rowH
-		if isHover {
-			drawFilledRect(screen, popupX+16, y-2, popupW-32, rowH, color.RGBA{60, 120, 180, 200})
+		r := layoutRect{popupX + 16, startY + row*rowH - 2, popupW - 32, rowH}
+		if isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom()) {
+			drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{60, 120, 180, 200})
 		}
-		drawUIText(screen, rowLabel(idx), popupX+24, y+6)
-		ui.onClick(layoutRect{popupX + 16, y - 2, popupW - 32, rowH}, interactive, func() { onPick(idx) })
+		drawUIText(screen, rowLabel(idx), r.x+8, uiRowTextY(r))
+		ui.onClick(r, interactive, func() { onPick(idx) })
 	}
 
 	if onCancel == nil {
@@ -377,7 +375,7 @@ func (ui *UISystem) drawRosterScreen(screen *ebiten.Image) {
 const rosterRowH = 30
 
 // rosterColumns places the roster manager's active (left) and reserve (right)
-// hero lists inside area; listY is the first row's text line.
+// hero lists inside area; the first row starts 2px above listY (rosterRowRect).
 func rosterColumns(area layoutRect) (leftX, rightX, colW, listY int) {
 	colW = (area.w - 16) / 2
 	return area.x, area.x + colW + 16, colW, area.y + 38
@@ -405,8 +403,11 @@ func (ui *UISystem) drawRosterManager(screen *ebiten.Image, area layoutRect, int
 	leftX, rightX, colW, listY := rosterColumns(area)
 
 	drawUIText(screen, "Click an active hero, then a reserve hero to swap.", area.x, area.y)
-	drawUIText(screen, "Active Party", leftX, listY-16)
-	drawUIText(screen, "Reserve (tavern)", rightX, listY-16)
+	// Between the hint and the first row, clear of the highlight.
+	top := area.y + uiTextCharHeight
+	headY := uiRowTextY(layoutRect{area.x, top, area.w, rosterRowRect(area, false, 0).y - 1 - top})
+	drawUIText(screen, "Active Party", leftX, headY)
+	drawUIText(screen, "Reserve (tavern)", rightX, headY)
 
 	mouseX, mouseY := uiCursorPosition()
 	label := func(m *character.MMCharacter) string {
@@ -429,7 +430,7 @@ func (ui *UISystem) drawRosterManager(screen *ebiten.Image, area layoutRect, int
 		} else if hover {
 			drawFilledRect(screen, leftX, y-2, colW, rowH, color.RGBA{60, 120, 180, 180})
 		}
-		drawUIText(screen, label(m), leftX+6, y+6)
+		drawUIText(screen, label(m), leftX+6, uiRowTextY(rosterRowRect(area, false, i)))
 		ui.onClick(layoutRect{leftX, y - 2, colW, rowH}, interactive, func() { g.rosterSelectedActive = i })
 	}
 
@@ -469,7 +470,7 @@ func (ui *UISystem) drawRosterManager(screen *ebiten.Image, area layoutRect, int
 		if hover {
 			drawFilledRect(screen, rightX, y-2, colW, rowH, color.RGBA{60, 120, 180, 180})
 		}
-		drawUIText(screen, label(m), rightX+6, y+6)
+		drawUIText(screen, label(m), rightX+6, uiRowTextY(rosterRowRect(area, true, j-start)))
 		ui.onClick(layoutRect{rightX, y - 2, colW, rowH}, interactive, func() {
 			if g.rosterSelectedActive >= 0 {
 				g.requestRosterSwap(g.rosterSelectedActive, j)
@@ -478,7 +479,7 @@ func (ui *UISystem) drawRosterManager(screen *ebiten.Image, area layoutRect, int
 		})
 	}
 	if len(g.party.Reserve) == 0 {
-		drawUIText(screen, "(no benched heroes yet)", rightX+6, listY+6)
+		drawUIText(screen, "(no benched heroes yet)", rightX+6, uiRowTextY(rosterRowRect(area, true, 0)))
 	}
 }
 
@@ -578,7 +579,7 @@ func (ui *UISystem) drawLevelUpChoicePopup(screen *ebiten.Image) {
 		}
 		buttonText.centered(screen, "Confirm", c.x, c.y, c.w, c.h, ink)
 		count := fmt.Sprintf("%d of %d chosen", req.selectedCount(), req.maxSelections)
-		drawUITextColored(screen, count, p.panel.x+16, c.y+(c.h-uiTextCharHeight)/2, gameplayInk.text)
+		drawUITextColored(screen, count, p.panel.x+16, uiRowTextY(c), gameplayInk.text)
 		drawUITextColored(screen, "Up/Down, Space toggles, Enter confirms", p.panel.x+16, p.footerY, gameplayInk.muted)
 	} else {
 		drawUITextColored(screen, "Up/Down and Enter, or click", p.panel.x+16, p.footerY, gameplayInk.muted)
@@ -593,7 +594,7 @@ func (ui *UISystem) drawLevelUpChoicePopup(screen *ebiten.Image) {
 func (ui *UISystem) drawLevelUpOption(screen *ebiten.Image, r layoutRect, option levelUpChoiceOption, focused, chosen, multi, tagSchool bool) {
 	style := rowTextStyle(focused)
 	icon := layoutRect{r.x + 6, r.y + (r.h-masteryLadderSize)/2, masteryLadderSize, masteryLadderSize}
-	textY := r.y + (r.h-uiTextCharHeight)/2
+	textY := uiRowTextY(r)
 	right := r.right() - 10
 	if multi {
 		box := layoutRect{right - 12, r.y + (r.h-12)/2, 12, 12}
@@ -788,7 +789,7 @@ func (ui *UISystem) drawDialogueChoicesBody(screen *ebiten.Image, npc *character
 	if layout.promptY >= 0 {
 		prompt := npc.DialogueData.ChoicePrompt
 		if layout.choiceCount < len(choices) {
-			prompt = fmt.Sprintf("%s (%d-%d/%d)", prompt, layout.firstChoice+1, layout.firstChoice+layout.choiceCount, len(choices))
+			prompt = fmt.Sprintf("%s (%s/%d)", prompt, config.SpanText(layout.firstChoice+1, layout.firstChoice+layout.choiceCount), len(choices))
 		}
 		drawUIText(screen, clipUIText(prompt, dialogWidth-40), dialogX+20, dialogY+layout.promptY)
 	}
@@ -1264,7 +1265,7 @@ func (ui *UISystem) drawSkillTrainerPopup(screen *ebiten.Image, dialogX, dialogY
 
 	options := trainerOptions(member, ui.game.dialogNPC)
 	if len(options) == 0 {
-		drawCenteredUIText(screen, uitext.Text("dialog.no_eligible_training_at_this_trainer"), px, py+ph/2-8, pw, 16)
+		drawCenteredUIText(screen, uitext.Text("dialog.no_eligible_training_at_this_trainer"), px, py, pw, ph)
 	} else {
 		mouseX, mouseY := uiCursorPosition()
 		pageSize := skillTrainerPageSize(ph)
@@ -1841,7 +1842,7 @@ func (ui *UISystem) drawGameOverOverlay(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{45, 0, 0, 215})
 
 	// Big GAME OVER heading + subtitle.
-	drawScaledCenteredText(screen, uitext.Text("ui.game_over_title"), w/2, h/2-150, 4.0, color.RGBA{220, 60, 50, 255})
+	drawScaledMetalCenteredText(screen, uitext.Text("ui.game_over_title"), w/2, h/2-150, 4.0, color.RGBA{220, 60, 50, 255})
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.game_over_subtitle"), w/2-140, h/2-104, 280, 16, color.RGBA{205, 185, 185, 255})
 
 	// Button menu (same look as the title screen).
@@ -1892,8 +1893,7 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 		titleY = 58
 	}
 
-	// The title mirrors GAME OVER's scale but uses the rarity-gold metallic
-	// gradient rather than a flat fill.
+	// The title is GAME OVER's heading in gold.
 	drawScaledMetalCenteredText(screen, "VICTORY", centerX, titleY, 4.0, rarityGold)
 	drawMetalPlate(screen, centerX-250, titleY+30, 500, 2, metalPlateBase(rarityGold))
 	drawCenteredTextWithShadow(screen, "THE LAST RECKONING IS COMPLETE", centerX-280, titleY+43, 560, 18, rarityGold)
@@ -1924,7 +1924,7 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 		fieldX := centerX - fieldW/2
 		fieldY := controlsY + 27
 		ui.drawThemeFrame(screen, fieldX, fieldY, fieldW, fieldH)
-		drawUITextColored(screen, fmt.Sprintf("> %s_", g.victoryNameInput), fieldX+14, fieldY+15, color.RGBA{244, 236, 210, 255})
+		drawUITextColored(screen, fmt.Sprintf("> %s_", g.victoryNameInput), fieldX+14, uiRowTextY(layoutRect{fieldX, fieldY, fieldW, fieldH}), color.RGBA{244, 236, 210, 255})
 		drawCenteredTextWithShadow(screen, "ENTER - save score", centerX-180, fieldY+53, 360, 18, color.RGBA{205, 198, 175, 255})
 		drawCenteredTextWithShadow(screen, "ESC - continue in free mode", centerX-200, fieldY+74, 400, 18, color.RGBA{205, 198, 175, 255})
 	} else {

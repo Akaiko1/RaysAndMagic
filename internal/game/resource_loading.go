@@ -263,18 +263,23 @@ func (gl *GameLoop) discardLoadingInput() {
 	}
 }
 
-// tickLoadingPause is every Update that loading stops before HandleInput.
-func (gl *GameLoop) tickLoadingPause() {
+// skipInput stands in for HandleInput on an Update that takes no input.
+func (gl *GameLoop) skipInput() {
 	gl.endMouseGestureOnSkippedInput()
 	gl.discardLoadingInput()
+}
+
+// tickLoadingPause is every Update that loading stops before HandleInput.
+func (gl *GameLoop) tickLoadingPause() {
+	gl.skipInput()
 	gl.game.updateInterfacePresentation()
 }
 
-// HandleInput does not run on a loading tick, so the pointer edges it would read
-// are read here. A release or a fresh press ends held attacks and ordinary
-// drags; an unchanged held button only pauses them. A fresh press also lifts
-// the attack block, unless it acted on a layer not redrawn yet: the click that
-// closed a menu stays claimed until release.
+// Without HandleInput the pointer edges it would read are read here. A release
+// or a fresh press ends held attacks and ordinary drags; an unchanged held
+// button only pauses them. A fresh press also lifts the attack block, unless it
+// acted on a layer not redrawn yet: the click that closed a menu stays claimed
+// until release.
 func (gl *GameLoop) endMouseGestureOnSkippedInput() {
 	if pointerLeftPressed() && !pointerLeftJustPressed() {
 		return

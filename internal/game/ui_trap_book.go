@@ -18,17 +18,12 @@ import (
 func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect) {
 	currentChar := ui.game.party.Members[ui.game.selectedChar]
 
-	bl := computeBookLayout(content, currentChar.QuickRows())
+	bl := computeTrapBookLayout(content, currentChar.QuickRows())
 
 	drawCenteredUIText(screen, uitext.Text("trap.book_title", currentChar.Name), bl.header.x, bl.header.y, bl.header.w, bl.header.h)
-	ui.drawOpenBook(screen, bl, "trap_recipe_book_open")
+	ui.drawOpenBook(screen, bl)
 
 	keys := availableTraps(currentChar)
-	if len(keys) == 0 {
-		drawCenteredUIText(screen, uitext.Text("trap.none_known"), bl.bookX+24, bl.bookY+bl.bookH/2-8, bl.bookW-48, 20)
-		return
-	}
-
 	mouseX, mouseY := uiCursorPosition()
 
 	var tooltip character.CardRows
@@ -51,17 +46,13 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 		if !ok {
 			continue
 		}
-		cardX, cardY := bl.cardPos(i - pageStart)
-		if cardY+bl.cardH > bl.gridMaxY {
-			continue
-		}
-
-		ui.handleBookEntryClick(layoutRect{cardX, cardY, bl.cardW, bl.cardH}, -1, i, func() {
+		card := bl.card(i-pageStart, def.Name)
+		ui.handleBookEntryClick(card.bounds, -1, i, func() {
 			ui.game.selectedTrap = i
 		}, func() { equipTrap(currentChar, key) })
-		ui.quickTrapCardDragSource(key, cardX, cardY, bl.cardW, bl.cardH)
-		hovered := mouseX >= cardX && mouseX < cardX+bl.cardW && mouseY >= cardY && mouseY < cardY+bl.cardH
-		ui.drawTrapCard(screen, bl, cardX, cardY, key, def, currentChar, i == ui.game.selectedTrap, hovered)
+		ui.quickTrapCardDragSource(key, card.bounds)
+		hovered := card.hovered(mouseX, mouseY)
+		ui.drawTrapCard(screen, bl, card, key, def, currentChar, i == ui.game.selectedTrap, hovered)
 
 		if hovered {
 			tooltip = trapTooltipRows(key, def, currentChar, ui.game.combat)
@@ -82,17 +73,16 @@ func (ui *UISystem) drawTrapBookContent(screen *ebiten.Image, content layoutRect
 
 // drawTrapCard renders one trap entry: icon, name, SP/level row. The browse
 // selection and quick-slot marker use the same icon treatment as spells.
-func (ui *UISystem) drawTrapCard(screen *ebiten.Image, bl bookLayout, x, y int, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected, hovered bool) {
+func (ui *UISystem) drawTrapCard(screen *ebiten.Image, bl bookLayout, card bookCard, key string, def *config.TrapDefinitionConfig, char *character.MMCharacter, selected, hovered bool) {
 	cost := char.MeditatedSPCost(def.SPCost)
 	armed, equipped := equippedTrapKey(char)
-	ui.drawBookIcon(screen, def.Icon, def.Name, x, y, bl.cardW, bl.iconSize, color.RGBA{}, bookIconState{
+	ui.drawBookIcon(screen, def.Icon, def.Name, card.bounds, bl.iconSize, color.RGBA{}, bookIconState{
 		selected: selected, hovered: hovered, tint: SchoolColor(def.Element),
 		equipped: equipped && armed == key, locked: char.Level < def.Level,
 		affordable: char.SpellPoints >= cost,
 	})
-	name, stats := bl.cardText(x, y, def.Name)
-	drawCenteredLines(screen, def.Name, name, color.White)
-	drawCenteredUIText(screen, uitext.Text("trap.book_cost_level", cost, def.Level), stats.x, stats.y, stats.w, stats.h)
+	drawCenteredRows(screen, bl.text.font, card.lines, card.name, color.White)
+	normalText.centeredIn(screen, bl.text.font, uitext.Text("trap.book_cost_level", cost, def.Level), card.stats, color.White)
 }
 
 // trapTooltipRows renders the unified template card for a trap (the same

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory = $true)][string]$SdkBin)
+param([string]$SdkBin = (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'))
 
 # Versioned SDKs rank above the legacy bin/x64 layout. A non-version parent
 # still contains a usable compiler; it must not throw during sorting.

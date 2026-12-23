@@ -35,7 +35,7 @@ func (ui *UISystem) drawModeDomainIcons(dst *ebiten.Image) {
 	drawImageScaled(dst, ui.modeDomainIcon("hud_mode_"+mode), modeRect.x, modeRect.y, modeRect.w, modeRect.h)
 	mx, my := uiCursorPosition()
 	tooltip := func(r layoutRect, text string) {
-		if !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
+		if !ui.hudClicksBlocked() && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom()) {
 			ui.queueTooltip([]string{text}, mx+12, my+8)
 		}
 	}

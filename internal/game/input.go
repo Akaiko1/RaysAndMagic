@@ -362,12 +362,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.ecology = EcologyState{}
 	g.caravanAttackAlertUntil = time.Time{}
 	g.ecologyViews = nil
-	g.pendingWard = nil
-	g.activeNotice = nil
-	g.cancelCampPresentation()
-	// A fresh run inherits no UI gesture from the replaced timeline. This also
-	// closes the UI-owned quantity picker through its existing SSoT.
-	g.cancelStackSplitInteraction()
+	g.closeRunScreens() // while the party that opened them is still here
 	g.party = party
 	g.warmPartyWeaponModels()
 	g.selectedChar = 0
@@ -384,7 +379,6 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.sessionStartTime = time.Now()
 	g.totalGoldEarned = 0
 	g.totalExperienceEarned = 0
-	g.showHighScores = false
 	g.frameCount = 0
 
 	// Fresh run starts the day/night clock at noon; the first pack spawns at
@@ -399,7 +393,6 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.profileKilled = nil
 	// Town Portal knows only THIS run's taverns.
 	g.visitedTavernMaps = nil
-	g.cancelTownPortalPicker()
 	g.cancelSkyFade()
 
 	// Clear combat/projectile state (shared cleaner: also unregisters
@@ -412,7 +405,6 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.traps = nil
 	g.combatLogHistory = g.combatLogHistory[:0]
 	g.combatLogVersion++
-	g.combatLogOpen = false
 	g.combatLogScroll = 0
 	g.clearCardFx()
 
@@ -423,16 +415,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.panelInputCooldown = 0
 	g.collapsedSpellSchools = make(map[character.MagicSchoolID]bool)
 	g.buffStatuses = make(map[string]*BuffStatus)
-	g.bookClicks.reset()
-	g.schoolClicks.reset()
-	g.dialogClicks.reset()
-
-	// Reset dialog/menu states
-	g.closeConversation()
-	g.menuOpen = false
-	g.mapOverlayOpen = false
 	g.currentTab = TabInventory
-	g.closeMainMenu()
 	g.exitRequested = false
 
 	// Reset every timed effect family (buffs, zones, utility flags)
@@ -449,8 +432,6 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 
 	// Clear pending level-up choices
 	g.levelUpChoiceQueue = nil
-	g.levelUpChoiceOpen = false
-	g.levelUpChoiceIdx = 0
 
 	// Reset quest progress so victory doesn't immediately re-trigger.
 	if quests.GlobalQuestManager != nil {
@@ -770,14 +751,21 @@ func (g *MMGame) saveToSelectedRow() {
 	g.requestPlayerSave(row)
 }
 
-// loadSelectedRow loads the slot under the cursor (Autosave and Quicksave included).
+// loadSelectedRow loads the slot under the cursor (Autosave and Quicksave
+// included). A load that fails leaves the player in the list they chose from,
+// even when the choice had to wait for an action to end - unless that action
+// ended the game.
 func (g *MMGame) loadSelectedRow() {
-	row := g.selectedSaveRow()
-	if g.loadSaveRow(row) {
+	row, list := g.selectedSaveRow(), g.menuState
+	g.leaveForLoad(row, func() {
+		if !g.loadSaveRow(row) {
+			if !g.gameOver {
+				g.menuState = list
+			}
+			return
+		}
 		g.AddCombatMessage(uitext.Text("combat.loaded", saveRowLabel(row)))
-		g.closeMainMenu()
-		g.mainMenuMode = MenuMain
-	}
+	})
 }
 
 // loadSaveRow loads one save row, reporting an empty slot or a failed read.
@@ -794,7 +782,7 @@ func (g *MMGame) loadSaveRow(row int) bool {
 }
 
 func (ih *InputHandler) handleSaveRenameInput() {
-	ih.game.saveRenameInput = appendRunesLimited(ih.game.saveRenameInput, AcceptTypedRunes(typedInputChars()), 24)
+	ih.game.saveRenameInput = appendRunesLimited(ih.game.saveRenameInput, AcceptTypedRunes(typedInputChars()), saveNameMaxLen)
 	if ih.game.repeatingKeyPressed(ebiten.KeyBackspace) {
 		ih.game.saveRenameInput = removeLastRune(ih.game.saveRenameInput)
 	}
@@ -819,7 +807,7 @@ func (ih *InputHandler) mainMenuHoverSelect(mouseX, mouseY, count, panelW, panel
 	panel := centeredRect(ih.game.config.GetScreenWidth(), ih.game.config.GetScreenHeight(), panelW, panelH)
 	px, py := panel.x, panel.y
 	for i := 0; i < count; i++ {
-		box, _, _ := menuRowRect(px, py, panelW, startY, pitch, i)
+		box := menuRowRect(px, py, panelW, startY, pitch, i)
 		if mouseX >= box.x1 && mouseX < box.x2 && mouseY >= box.y1 && mouseY < box.y2 {
 			ih.game.mainMenuSelection = i
 		}

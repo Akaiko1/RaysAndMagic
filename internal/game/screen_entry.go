@@ -215,15 +215,11 @@ func (g *MMGame) updateEntryMenuPointer() {
 // while on the title; Start/Load from the title replaces them.
 func (g *MMGame) returnToMainMenu() {
 	g.abandonClassic()
-	g.pendingWard = nil
-	g.activeNotice = nil
-	g.cancelCampPresentation()
 	if g.mainMenuMode == MenuSettings || g.entryMenuMode == EntryMenuSettings {
 		g.closeAudioSettings()
 	}
 	g.clearFocusMode()
-	g.closeMainMenu()
-	g.closeConversation()
+	g.closeRunScreens()
 	g.entryMenuMode = EntryMenuRoot
 	g.appScreen = AppScreenMainMenu
 }
@@ -327,7 +323,7 @@ func (ui *UISystem) drawEntryLoadList(screen *ebiten.Image, w, h int) {
 	}, nil)
 	drawRightUIText(screen, clipUIText(entryLoadHint(), l.title.right()-l.back.right()-16), l.title.right(), l.hintY, gameplayInk.muted)
 	ui.drawBackButton(screen, l.back.x, l.back.y, func() { g.entryMenuMode = EntryMenuRoot })
-	ui.drawSaveRowHoverTooltip(screen, l)
+	ui.drawSaveRowHoverTooltip(screen, l, false)
 }
 
 // ---------------------------------------------------------------------------
@@ -380,15 +376,15 @@ func (ui *UISystem) drawMenuButton(screen *ebiten.Image, label string, x, y, w, 
 // labelButtonLook is where a label button's label sits inside its frame and
 // how a disabled one is veiled; each screen keeps its own.
 type labelButtonLook struct {
-	labelSide, labelTop int // label inset from each side and from the top
-	veilInset           int
-	veilAlpha           uint8
-	veilUnderLabel      bool // the veil dims the frame and leaves the label bright
+	labelSide      int // label inset from each side
+	veilInset      int
+	veilAlpha      uint8
+	veilUnderLabel bool // the veil dims the frame and leaves the label bright
 }
 
 var (
 	plainButtonLook    = labelButtonLook{veilInset: 1, veilAlpha: 100}
-	pagerButtonLook    = labelButtonLook{labelTop: 2, veilInset: 2, veilAlpha: 100, veilUnderLabel: true}
+	pagerButtonLook    = labelButtonLook{veilInset: 2, veilAlpha: 100, veilUnderLabel: true}
 	rareBookButtonLook = labelButtonLook{labelSide: 3, veilInset: 2, veilAlpha: 105}
 )
 
@@ -408,7 +404,7 @@ func (ui *UISystem) drawLabelButton(screen *ebiten.Image, r layoutRect, look lab
 	if look.veilUnderLabel {
 		veil()
 	}
-	buttonText.centered(screen, label, r.x+look.labelSide, r.y+look.labelTop, r.w-2*look.labelSide, r.h-look.labelTop, color.White)
+	buttonText.centered(screen, label, r.x+look.labelSide, r.y, r.w-2*look.labelSide, r.h, color.White)
 	if !look.veilUnderLabel {
 		veil()
 	}

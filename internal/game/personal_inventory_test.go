@@ -359,7 +359,9 @@ func TestPersonalInventorySaveAndStashAllRosters(t *testing.T) {
 	h.ui.inventoryContextOpen, h.ui.inventoryContextOwner = true, g.party.Members[0]
 	h.ui.stackSplitPicker = stackSplitPickerState{open: true, owner: g.party.Members[0]}
 	g.healPickerOpen, g.pickerInventoryOwner = true, g.party.Members[0]
-	g.restoreSavedParty(&decoded)
+	if err = g.applySave(world.GlobalWorldManager, &decoded); err != nil {
+		t.Fatal(err)
+	}
 	if h.ui.inventoryContextOpen || h.ui.stackSplitPicker.open || g.healPickerOpen || g.pickerInventoryOwner != nil {
 		t.Fatal("load retained an old bag interaction")
 	}

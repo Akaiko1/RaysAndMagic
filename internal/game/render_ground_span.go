@@ -38,6 +38,8 @@ func (r *Renderer) groundSpan(rect [4]int, pad, ts, limit float64) (groundSpan, 
 	return s, s.far > 0 && s.near < limit && left && right
 }
 
+// floorViewport is the part of the 3D view the floor covers: height is the row
+// it ends at.
 type floorViewport struct {
 	width, height, horizon, rowFactor float64
 	projection                        paniniProjection

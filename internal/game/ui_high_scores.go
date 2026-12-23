@@ -49,7 +49,7 @@ func makeHighScoresLayout(screenW, screenH int, withBack bool) highScoresLayout 
 	l.footerY = footerTop
 	if withBack {
 		l.back = layoutRect{c.x, c.bottom() - menuBackButtonH, menuBackButtonW, menuBackButtonH}
-		footerTop, l.footerY = l.back.y, l.back.y+(menuBackButtonH-uiTextCharHeight)/2
+		footerTop, l.footerY = l.back.y, uiRowTextY(l.back)
 	}
 	bottom := footerTop - saveListGap
 	l.list = layoutRect{c.x, top, highScoresListW, bottom - top}
@@ -79,7 +79,7 @@ func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 170})
 	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	ui.drawCornerDecor(screen, l.panel, decorTopCorners)
-	drawScaledMetalCenteredText(screen, uitext.Text("ui.menu_high_scores"), l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
+	drawRowHeading(screen, uitext.Text("ui.menu_high_scores"), l.title, 2, rarityGold)
 	if inGame {
 		drawUITextColored(screen, clipUIText(highScoresHint+highScoresEscTip, l.title.w), l.title.x, l.footerY, gameplayInk.muted)
 	} else {

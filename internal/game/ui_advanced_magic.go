@@ -15,67 +15,63 @@ const (
 	spellAutoPad   = 4  // air on both sides of the AUTO toggle's word
 	spellAutoSealW = 16 // room for the sliding seal beside the word
 	spellAutoLineH = 2  // the stone's line under the word, without the seal
+	spellAutoGap   = 4  // between the cost and the toggle
 )
 
-// spellAutoWordW is the AUTO toggle around its word alone.
-func spellAutoWordW() int {
-	return uiTextWidth(uitext.Text("advanced.auto_label")) + 2*spellAutoPad
+// spellStatsRow is the stats row of a spell card: the SP cost and, on a spell
+// that can cast itself, the AUTO toggle beside it. Both print on one line.
+type spellStatsRow struct {
+	cost layoutRect
+	auto layoutRect // the toggle's frame; empty on a spell without it
+	word layoutRect // the line of AUTO, midway between the frame and the stone
+	// stone is the stone's line under the word; empty beside the sliding seal,
+	// which shows the stone itself.
+	stone layoutRect
 }
 
-// spellAutocastRect is the AUTO toggle in a spell card's stats row, beside the
-// SP cost, with room for the costliest spell's. A narrow card gives up the
-// sliding seal: the word and the cost stay whole.
-func spellAutocastRect(stats layoutRect) layoutRect {
-	cost := uiTextWidth(spellCostText(config.MaxSpellPointsCost())) + 4
-	width := spellAutoWordW() + spellAutoSealW
-	if width+cost > stats.w {
-		width = spellAutoWordW()
+// makeSpellStatsRow keeps room for the costliest spell's cost beside the
+// toggle. A narrow card gives up the sliding seal: the word and the cost stay
+// whole.
+func makeSpellStatsRow(font *uiGlyphAtlas, row layoutRect, autocast bool) spellStatsRow {
+	label := uitext.Text("advanced.auto_label")
+	cost := font.width(spellCostText(font.widestNumber(config.MaxSpellPointsCost()))) + spellAutoGap
+	wordW := font.width(label) + 2*spellAutoPad
+	width, stoneH := wordW+spellAutoSealW, 0
+	if width+cost > row.w {
+		width, stoneH = wordW, spellAutoLineH
 	}
-	margin := max(0, (stats.w-width-cost)/2)
-	return layoutRect{stats.right() - margin - width, stats.y, width, stats.h}
-}
-
-// spellAutoLineRect is the stone's line inside a toggle's frame; empty beside
-// the sliding seal, which shows the stone itself.
-func spellAutoLineRect(box layoutRect) layoutRect {
-	if box.w > spellAutoWordW() {
-		return layoutRect{box.x + spellAutoPad, box.bottom() - 1, box.w - 2*spellAutoPad, 0}
+	margin := max(0, (row.w-width-cost)/2)
+	auto := layoutRect{row.right() - margin - width, row.y, width, row.h}
+	stone := layoutRect{auto.x + spellAutoPad, auto.bottom() - 1 - stoneH, width - 2*spellAutoPad, stoneH}
+	inside := layoutRect{row.x, row.y + 1, row.w, stone.y - row.y - 1}
+	line := layoutRect{row.x, font.inkCenteredY(inside, label, 1), row.w, uiTextCharHeight}
+	if !autocast {
+		return spellStatsRow{cost: line}
 	}
-	return layoutRect{box.x + spellAutoPad, box.bottom() - 1 - spellAutoLineH, box.w - 2*spellAutoPad, spellAutoLineH}
-}
-
-// spellStatsLine is the text line of a card's stats row: the letters of AUTO
-// stand midway between the toggle's frame and the stone's line, in any font.
-// The SP cost shares the line on every card, toggle or not.
-func spellStatsLine(stats layoutRect) layoutRect {
-	inside := layoutRect{stats.x, stats.y + 1, stats.w, spellAutoLineRect(spellAutocastRect(stats)).y - stats.y - 1}
-	return layoutRect{stats.x, uiInkCenteredY(inside, uitext.Text("advanced.auto_label")), stats.w, uiTextCharHeight}
-}
-
-// spellCostRect is where a spell card prints its SP cost: the stats line, left
-// of the AUTO toggle when the spell has one.
-func spellCostRect(stats layoutRect, autocast bool) layoutRect {
-	line := spellStatsLine(stats)
-	if autocast {
-		box := spellAutocastRect(stats)
-		line.x += line.right() - box.right()
-		line.w = box.x - line.x - 4
+	return spellStatsRow{
+		cost:  layoutRect{row.x + margin, line.y, auto.x - spellAutoGap - row.x - margin, line.h},
+		auto:  auto,
+		word:  layoutRect{auto.x, line.y, wordW, line.h},
+		stone: stone,
 	}
-	return line
+}
+
+func (r spellStatsRow) onAuto(mouseX, mouseY int) bool {
+	return isMouseHoveringBox(mouseX, mouseY, r.auto.x, r.auto.y, r.auto.right(), r.auto.bottom())
 }
 
 func spellCostText(cost int) string { return uitext.Text("spell.card_cost", cost) }
 
 // Keep the toggle beside the SP cost, outside the spell art and name.
 // Displayed-input registration precedes the whole-card click/drag handlers.
-func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCharacter, d spells.SpellDefinition, stats layoutRect) {
-	if !d.HasAutocast() {
-		return
+func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, font *uiGlyphAtlas, c *character.MMCharacter, d spells.SpellDefinition, stats spellStatsRow) {
+	box := stats.auto
+	if box.w == 0 {
+		return // the spell cannot cast itself
 	}
-	box := spellAutocastRect(stats)
 	on := c.SpellState.Automatic[string(d.ID)]
 	mx, my := uiCursorPosition()
-	hover := !ui.modalLayerOwnsInput() && isMouseHoveringBox(mx, my, box.x, box.y, box.right(), box.bottom())
+	hover := !ui.modalLayerOwnsInput() && stats.onAuto(mx, my)
 	ui.drawButtonFrame(screen, box.x, box.y, box.w, box.h, hover)
 	ink := color.RGBA{164, 149, 123, 255}
 	if on || hover {
@@ -85,9 +81,8 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 	if on {
 		stone = SchoolColor(d.School)
 	}
-	line := spellStatsLine(stats)
-	buttonText.centered(screen, uitext.Text("advanced.auto_label"), box.x, line.y, spellAutoWordW(), line.h, ink)
-	if under := spellAutoLineRect(box); under.h == 0 {
+	buttonText.centeredIn(screen, font, uitext.Text("advanced.auto_label"), stats.word, ink)
+	if stats.stone.h == 0 {
 		// A tiny sliding brass seal is part of one labelled hit target, not a
 		// second checkbox. The lit school-colour stone makes enabled state clear.
 		cx, cy := float32(box.right()-11), float32(box.y)+float32(box.h)/2
@@ -100,7 +95,7 @@ func (ui *UISystem) spellAutocastControl(screen *ebiten.Image, c *character.MMCh
 		uiFillCircle(screen, knobX-.6, cy-.7, .8, color.RGBA{255, 235, 188, 230}, true)
 	} else {
 		// No room for the seal: the same stone colour underlines the word.
-		drawFilledRect(screen, under.x, under.y, under.w, under.h, stone)
+		drawFilledRect(screen, stats.stone.x, stats.stone.y, stats.stone.w, stats.stone.h, stone)
 	}
 	ui.rareBookClick(box, true, func() {
 		if c.SpellState.Automatic == nil {

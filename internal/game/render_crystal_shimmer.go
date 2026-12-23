@@ -88,12 +88,13 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 		sx := float32(bounds.Min.X) + float32(u)*(tw-1) + .5
 		sy := float32(bounds.Min.Y) + .5
 		ey := sy + float32((drawBottom-top)/height)*(th-1)
+		left, right := r.standeeColumnEdges(sf, x, lo, hi, depth)
 		base := uint32(len(verts))
 		verts = append(verts,
-			ebiten.Vertex{DstX: float32(x), DstY: float32(top), SrcX: sx, SrcY: sy},
-			ebiten.Vertex{DstX: float32(x + 1), DstY: float32(top), SrcX: sx, SrcY: sy},
-			ebiten.Vertex{DstX: float32(x), DstY: float32(drawBottom), SrcX: sx, SrcY: ey},
-			ebiten.Vertex{DstX: float32(x + 1), DstY: float32(drawBottom), SrcX: sx, SrcY: ey})
+			ebiten.Vertex{DstX: float32(left), DstY: float32(top), SrcX: sx, SrcY: sy},
+			ebiten.Vertex{DstX: float32(right), DstY: float32(top), SrcX: sx, SrcY: sy},
+			ebiten.Vertex{DstX: float32(left), DstY: float32(drawBottom), SrcX: sx, SrcY: ey},
+			ebiten.Vertex{DstX: float32(right), DstY: float32(drawBottom), SrcX: sx, SrcY: ey})
 		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
 	}
 	if len(indices) > 0 {

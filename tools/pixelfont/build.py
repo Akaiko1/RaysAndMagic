@@ -14,8 +14,8 @@ printable ASCII character:
     @<rows the glyph is lifted above the baseline>      (optional)
     .##.                                                (top row first)
 
-The space is =SPACE. The TTF is drawn on a 16 px em, so display.fonts in
-config.yaml lists it with size_px: 16.
+The space is =SPACE. The TTF is drawn on a 16 px em, so config.yaml lists it
+with size_px: 16, in display.fonts or, for a small cut, display.small_fonts.
 """
 import sys
 from pathlib import Path

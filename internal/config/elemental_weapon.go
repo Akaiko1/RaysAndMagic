@@ -193,6 +193,17 @@ func nonNegative(value float64) bool { return value >= 0 && finite(value) }
 // significant digits drop float noise from computed values (50*0.29 is 14.5).
 func NumberText(v float64) string { return strconv.FormatFloat(v, 'g', 10, 64) }
 
+// SpanText prints a range of whole numbers: "3-8", or "3" when it has one value.
+func SpanText(lo, hi int) string { return spanText(strconv.Itoa(lo), strconv.Itoa(hi)) }
+
+// spanText joins the two ends as they read, or prints one when they read alike.
+func spanText(lo, hi string) string {
+	if lo == hi {
+		return lo
+	}
+	return lo + "-" + hi
+}
+
 func (s *WeaponSignatureConfig) validate(d *WeaponDefinitionConfig) error {
 	if s == nil {
 		return nil

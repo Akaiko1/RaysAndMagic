@@ -115,8 +115,12 @@ func TestTimelineReplacementCancelsEverySplitGesture(t *testing.T) {
 			ui.openStackSplitPicker(stackSplitPickerInventory, 0, items.Item{Name: "Potion", Quantity: 2})
 			g.drag.active, g.dragPickedUp = true, true
 			g.stashDrag.active, g.stashDragPickedUp = true, true
+			g.menuOpen, g.pendingWard = true, &character.NPC{}
 
 			tc.run(t, g, wm)
+			if g.menuOpen || ui.topModalLayer() != modalLayerNone {
+				t.Fatalf("the old game's screens lie over the new one: hub=%v layer=%d", g.menuOpen, ui.topModalLayer())
+			}
 			if ui.stackSplitPicker.open || g.dragPickedUp || g.stashDragPickedUp || g.stackSplitInteractionActive() {
 				t.Fatalf("timeline replacement kept split state: picker=%v inventory=%v stash=%v",
 					ui.stackSplitPicker.open, g.dragPickedUp, g.stashDragPickedUp)

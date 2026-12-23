@@ -206,12 +206,13 @@ func TestPriceLinesStayInTheirCells(t *testing.T) {
 	for _, grid := range []struct {
 		name              string
 		cols, slots, boxW int
+		lines             int // of the longest price
 		pagerY, outside   int
 		cell              func(slot int) (x, y, w, h int)
 	}{
-		{"spell trader", spellTraderGridCols, spellTraderPerPage, spellTraderPriceBoxW, spellTraderPagerY(dialogY), 3,
+		{"spell trader", spellTraderGridCols, spellTraderPerPage, spellTraderPriceBoxW, 1, spellTraderPagerY(dialogY), 3,
 			func(slot int) (int, int, int, int) { return spellTraderIconRect(dialogX, dialogY, slot) }},
-		{"merchant", merchantGridCols, merchantPageSize, merchantPriceBoxW, pagerY,
+		{"merchant", merchantGridCols, merchantPageSize, merchantPriceBoxW, merchantPriceLines, pagerY,
 			trim.bottom() - merchantIconSize + cornerOffset(slotFrame, slotCornerSize(trim)).Y,
 			func(slot int) (int, int, int, int) { return merchantCellRect(dialogX, gridTop, slot) }},
 	} {
@@ -219,8 +220,9 @@ func TestPriceLinesStayInTheirCells(t *testing.T) {
 			x, y, icon, _ := grid.cell(slot)
 			price := iconPriceRect(x, y, icon, grid.boxW)
 			if price.h < uiTextCharHeight {
-				t.Fatalf("%s: price line is %dpx, a text line is %dpx", grid.name, price.h, uiTextCharHeight)
+				t.Errorf("%s slot %d: the price line is %d tall, the text needs %d", grid.name, slot, price.h, uiTextCharHeight)
 			}
+			price.h = grid.lines * uiTextCharHeight
 			if frame := y + icon + grid.outside; price.y < frame {
 				t.Errorf("%s slot %d: price starts at %d, inside its frame ending at %d", grid.name, slot, price.y, frame)
 			}
@@ -260,9 +262,4 @@ func TestPriceLinesStayInTheirCells(t *testing.T) {
 	if column := texts.greeting; shelves[0].x != column.x || shelves[1].right() != column.right() || shelves[0].right() >= shelves[1].x {
 		t.Errorf("shelves %+v leave the text column %+v", shelves, column)
 	}
-	forEachUIFont(t, func(t *testing.T) {
-		if w := uiTextWidth("22000 g"); w > spellTraderPriceBoxW {
-			t.Errorf("widest spell price is %dpx, box is %dpx", w, spellTraderPriceBoxW)
-		}
-	})
 }

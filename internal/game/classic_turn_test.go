@@ -1,12 +1,21 @@
 package game
 
 import (
+	"bytes"
 	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
+	"ugataima/internal/character"
 	"ugataima/internal/game/keytracker"
+	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
+	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -357,10 +366,164 @@ func TestClassicPreferenceLeavesRealtimeAndFastAlone(t *testing.T) {
 }
 
 func TestClassicSavesAtBoundary(t *testing.T) {
-	for _, stage := range []string{"hero", "dodged", "enemy", "extra", "abandoned", "victory"} {
-		t.Run(stage, func(t *testing.T) {
+	menu := func(key string) func(*MMGame) {
+		i := slices.IndexFunc(mainMenuOptions, func(o menuChoice) bool { return o.key == key })
+		return mainMenuOptions[i].action
+	}
+	title := func(g *MMGame) bool { return g.appScreen == AppScreenMainMenu }
+	logged := func(g *MMGame, line string) bool {
+		return slices.ContainsFunc(g.combatLogHistory, func(e combatLogEntry) bool { return e.Text == line })
+	}
+	// A player may leave right after asking for the saves: the action ends and
+	// both are written first, whatever screen lies over the world.
+	type leaver func(t *testing.T, h *displayedModalHarness)
+	do := func(act func(*MMGame)) leaver { return func(_ *testing.T, h *displayedModalHarness) { act(h.g) } }
+	join := func(g *MMGame, name string, class character.CharacterClass) *character.MMCharacter {
+		member := character.CreateCharacter(name, class, g.config)
+		member.Luck = 0 // the shot in the air may pick anyone, and must hit
+		g.party.Members = append(g.party.Members, member)
+		return member
+	}
+	leaves := map[string]struct {
+		leave leaver
+		left  func(*MMGame) bool
+		saved func(*GameSave) bool
+	}{
+		"title": {leave: do(menu("main_menu")), left: title},
+		// The windows open at the request close, the potion held in a picker
+		// goes back to its slot, and the keys and clicks of the wait open none.
+		"covered": {func(t *testing.T, h *displayedModalHarness) {
+			g, fp := h.g, installFakePointer(t)
+			downed, wounded := join(g, "Downed", character.ClassKnight), join(g, "Wounded", character.ClassKnight)
+			input := func() {
+				g.showPartyStats, g.selectedChar = true, 0
+				fp.moveTo(partyPointerPosition(g, 2))
+				fp.press()
+				h.loop.inputHandler.keys = keysPressed(ebiten.KeyM)
+				h.pointerStep()
+				fp.idle()
+				h.loop.inputHandler.keys = keysPressed()
+			}
+			if input(); !g.menuOpen || g.selectedChar != 2 {
+				t.Fatalf("the input reaches no window: hub=%v hero=%d", g.menuOpen, g.selectedChar)
+			}
+			potion := items.CreateItemFromYAML("health_potion")
+			downed.QuickSlots[0] = &potion
+			downed.HitPoints, wounded.HitPoints = 0, 1
+			downed.AddCondition(character.ConditionUnconscious)
+			g.party.Members[0].HitPoints--
+			if g.useQuickSlot(1, 0); !g.healPickerOpen {
+				t.Fatal("the potion asks for no patient")
+			}
+			g.mapOverlayOpen, g.combatLogOpen, g.statPopupOpen = true, true, true
+			menu("main_menu")(g)
+			if input(); g.pendingLeave == nil || g.menuOpen || g.selectedChar != 0 {
+				t.Fatalf("input acts on a game being left: waits=%v hub=%v hero=%d", g.pendingLeave != nil, g.menuOpen, g.selectedChar)
+			}
+		}, title, func(save *GameSave) bool {
+			slots := save.Party.Members[1].QuickSlots
+			return len(slots) == 1 && slots[0].Item.Name == "Health Potion" && slots[0].Item.Count() == 1 && len(save.Party.Inventory) == 1 && save.Party.Inventory[0].Count() == 5
+		}},
+		// A promotion is paid for before its hero is picked: the save waits for
+		// the pick, and keeps the spells still to be chosen.
+		"promotion": {func(t *testing.T, h *displayedModalHarness) {
+			g := h.g
+			join(g, "Lysander", character.ClassSorcerer)
+			join(g, "Vaelith", character.ClassSorcerer)
+			t.Chdir("../..") // eligibility reads the promoted portraits
+			g.promoteEligibleMember(character.PromotionArchmage, -1)
+			g.leaveTimeline(func() { g.exitRequested = true })
+			h.ui.Draw(h.screen)
+			frame := g.frameCount
+			for range 2 * g.config.GetTPS() {
+				if err := g.Update(); err != nil || !g.promotionPickerOpen {
+					t.Fatal("the leave took the promotion away")
+				}
+			}
+			if g.frameCount != frame || len(g.classicSaveRows) != 2 {
+				t.Fatal("the world ran on before the promotion was given")
+			}
+			row := memberPickerRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), 380, 2, 28)
+			h.clicks(false, row.x+row.w/2, row.y+64+28+14, 1)
+			h.ui.Draw(h.screen) // the spell choice takes the picker's place
+		}, func(g *MMGame) bool { return g.exitRequested }, func(save *GameSave) bool {
+			return character.Promotion(save.Party.Members[2].Promotion) == character.PromotionArchmage && len(save.PendingLevelUpChoices) == 1
+		}},
+		// A story due in the meantime waits unread in the save.
+		"story": {func(t *testing.T, h *displayedModalHarness) {
+			globalStoryEvents = []StoryEventDef{{ID: "beat", Pages: []string{"A page."}}}
+			t.Cleanup(func() { globalStoryEvents = nil })
+			h.g.storyQueue, h.g.world.Monsters = []string{"beat"}, nil
+			menu("main_menu")(h.g)
+			if h.g.Update(); h.g.pendingLeave == nil {
+				t.Fatal("no wait for the story to break into")
+			}
+		}, title, func(save *GameSave) bool {
+			return slices.Equal(save.StoryQueue, []string{"beat"}) && len(save.StorySeen) == 0
+		}},
+		"quickload": {leave: do((*MMGame).quickload), left: func(g *MMGame) bool { return logged(g, uitext.Text("combat.quickloaded")) }},
+		"load": {leave: do(func(g *MMGame) {
+			g.openMainMenu()
+			g.slotSelection = firstManualRow
+			g.loadSelectedRow()
+		}), left: func(g *MMGame) bool { return logged(g, uitext.Text("combat.loaded", saveRowLabel(firstManualRow))) }},
+		// The disk refuses the quicksave: the player stays and may try again.
+		"unwritable": {leave: func(t *testing.T, h *displayedModalHarness) {
+			if err := os.Mkdir(saveRowPath(quicksaveRow), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			menu("main_menu")(h.g)
+		}, left: title},
+		// A save that cannot be loaded brings the player back to the list, or a
+		// lost party to the end of its game.
+		"unloadable": {leave: func(t *testing.T, h *displayedModalHarness) {
+			g := h.g
+			if !g.writePlayerSave(firstManualRow + 1) {
+				t.Fatal("no save to break")
+			}
+			path := saveRowPath(firstManualRow + 1)
+			data, _ := os.ReadFile(path)
+			broken := bytes.ReplaceAll(data, []byte(strconv.Quote(world.GlobalWorldManager.CurrentMapKey)), []byte(`"no_such_map"`))
+			if bytes.Equal(broken, data) || os.WriteFile(path, broken, 0o644) != nil {
+				t.Fatal("the save is not broken")
+			}
+			g.openMainMenu()
+			g.openSaveLoad(MenuLoadSelect)
+			g.slotSelection = firstManualRow + 1
+			g.loadSelectedRow()
+		}, left: func(g *MMGame) bool {
+			list := g.mainMenuOpen && g.mainMenuMode == MenuLoadSelect && g.slotSelection == firstManualRow+1
+			return logged(g, uitext.Text("combat.load_failed")) && g.mainMenuOpen == !g.gameOver && list == g.mainMenuOpen
+		}},
+		// Fast writes at once, and that request takes the queued one's place.
+		"repeat": {leave: func(t *testing.T, h *displayedModalHarness) {
+			g := h.g
+			if g.quicksave(); !slices.Equal(g.classicSaveRows, []int{firstManualRow}) || !GetSaveRowSummary(quicksaveRow).Exists {
+				t.Fatal("the repeated save did not replace the queued one")
+			}
+		}},
+		// An empty slot is refused at once, over an open menu.
+		"empty": {leave: func(t *testing.T, h *displayedModalHarness) {
+			g := h.g
+			g.openMainMenu()
+			g.slotSelection = firstManualRow + 1
+			g.loadSelectedRow()
+			if !g.mainMenuOpen || !logged(g, uitext.Text("combat.no_save_in_that_slot")) {
+				t.Fatal("an empty slot closed the menu")
+			}
+			g.closeMainMenu()
+		}},
+	}
+	for _, tc := range []struct{ stage, leave string }{
+		{"hero", ""}, {"dodged", ""}, {"enemy", ""}, {"extra", ""}, {"victory", ""}, {"wiped", "title"}, {"to Fast", ""},
+		{"hero", "title"}, {"enemy", "quickload"}, {"extra", "load"}, {"hero", "unwritable"}, {"enemy", "empty"},
+		{"to Fast", "quickload"}, {"to Fast", "repeat"}, {"to Fast", "covered"}, {"to Fast", "promotion"}, {"to Fast", "story"}, {"hero", "unloadable"}, {"wiped", "unloadable"},
+	} {
+		stage := tc.stage
+		t.Run(strings.Trim(stage+"/"+tc.leave, "/"), func(t *testing.T) {
 			h := newDisplayedModalHarness(t, 1024, 768)
 			g := h.g
+			t.Cleanup(g.abandonClassic) // queued saves hold the window's close button
 			g.turnBasedMode = true
 			g.combatPreferences.ClassicTurnBased = true
 			ts := g.config.GetTileSize()
@@ -370,7 +533,20 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 			g.party.Members = g.party.Members[:1]
 			g.party.Members[0].ActionsRemaining = 1
 			m.HitPoints, m.MaxHitPoints = 10000, 10000
-			if stage == "hero" || stage == "dodged" {
+			hero := g.party.Members[0]
+			// A shot fired in real time flies on under Classic with no sequence.
+			loose, good := stage == "wiped" || stage == "to Fast", []byte(nil)
+			if loose {
+				hero.HitPoints, hero.MaxHitPoints, hero.Luck = 10000, 10000, 0
+				if stage == "wiped" {
+					if !g.writePlayerSave(quicksaveRow) {
+						t.Fatal("no earlier save")
+					}
+					good, _ = os.ReadFile(saveRowPath(quicksaveRow))
+					hero.HitPoints = 1
+				}
+				g.combat.spawnMonsterRangedAttack(m)
+			} else if stage == "hero" || stage == "dodged" {
 				m.PerfectDodge = 0
 				if stage == "dodged" {
 					m.PerfectDodge = 100
@@ -383,7 +559,7 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 				g.turnBasedExtraMonsterAction = stage == "extra"
 				runOneMonsterTurn(g, h.loop)
 			}
-			if g.classic == nil {
+			if g.classic == nil != loose || !g.classicUnresolved() {
 				t.Fatal("no pending action")
 			}
 			pressKeys(h.loop.inputHandler, ebiten.KeyF5)
@@ -392,16 +568,20 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 			g.openMainMenu()
 			g.slotSelection = firstManualRow
 			g.saveToSelectedRow()
-			if g.mainMenuOpen || len(g.classicSaveRows) != 2 || GetSaveRowSummary(quicksaveRow).Exists || GetSaveRowSummary(firstManualRow).Exists {
+			if g.mainMenuOpen || len(g.classicSaveRows) != 2 || GetSaveRowSummary(quicksaveRow).Exists != (good != nil) || GetSaveRowSummary(firstManualRow).Exists {
 				t.Fatal("save did not wait for a complete action")
 			}
-			if stage == "abandoned" {
-				g.returnToMainMenu()
-				if g.classic != nil || len(g.classicSaveRows) > 0 {
-					t.Fatal("old timeline left a pending save")
-				}
-				return
+			if stage == "to Fast" {
+				g.combatPreferences.ClassicTurnBased = false
 			}
+			left, saved := leaves[tc.leave].left, leaves[tc.leave].saved
+			if tc.leave != "" {
+				leaves[tc.leave].leave(t, h)
+				if left != nil && left(g) {
+					t.Fatal("left before the action ended")
+				}
+			}
+			healthAsked, heroes := partyHPSum(g), len(g.party.Members)
 			if stage == "victory" {
 				g.questManager = quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{"finale": {Type: quests.QuestTypeKill, TargetCount: 1, Victory: true}}})
 				if err := g.questManager.ActivateQuest("finale"); err != nil {
@@ -413,15 +593,41 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 				}
 			}
 			for range 10 * g.config.GetTPS() {
-				updateInputScreen(h)
-				if len(g.classicSaveRows) == 0 {
+				if err := g.Update(); err != nil && err != ErrExit {
+					t.Fatal(err)
+				}
+				if len(g.classicSaveRows) == 0 && g.pendingLeave == nil {
 					break
 				}
+			}
+			if tc.leave == "unwritable" {
+				if left(g) || g.classic != nil || !GetSaveRowSummary(firstManualRow).Exists || !logged(g, uitext.Text("combat.quicksave_failed")) {
+					t.Fatal("the player left without the save")
+				}
+				if menu("main_menu")(g); !left(g) {
+					t.Fatal("a second leave still waits")
+				}
+				return
+			}
+			if left != nil && (!left(g) || g.classic != nil) {
+				t.Fatal("the player did not leave after the saves")
+			}
+			if g.menuOpen || g.mapOverlayOpen || g.combatLogOpen || g.statPopupOpen || g.healPickerOpen || g.storyScreen != nil {
+				t.Fatal("a window of the game left behind is still open")
+			}
+			if stage == "wiped" {
+				if now, _ := os.ReadFile(saveRowPath(quicksaveRow)); !bytes.Equal(now, good) || GetSaveRowSummary(firstManualRow).Exists {
+					t.Fatal("a wiped party was saved")
+				}
+				return
 			}
 			for _, row := range []int{quicksaveRow, firstManualRow} {
 				save, err := ReadGameSave(saveRowPath(row))
 				if err != nil {
 					t.Fatal(err)
+				}
+				if saved != nil && !saved(save) {
+					t.Fatalf("row %d lost what the player had in hand", row)
 				}
 				switch stage {
 				case "hero", "dodged":
@@ -446,6 +652,15 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 				case "victory":
 					if save.TurnBased {
 						t.Fatal("saved the fight the victory ended")
+					}
+				case "to Fast":
+					early := tc.leave == "repeat" && row == quicksaveRow
+					hp := 0
+					for _, member := range save.Party.Members {
+						hp += member.HitPoints
+					}
+					if len(save.Party.Members) != heroes || hp > healthAsked || (hp == healthAsked) != early {
+						t.Fatalf("row %d saved at the wrong moment, %d of %d heroes, party hp %d of %d", row, len(save.Party.Members), heroes, hp, healthAsked)
 					}
 				}
 			}

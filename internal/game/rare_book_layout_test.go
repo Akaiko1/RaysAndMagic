@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"image"
 	"maps"
 	"reflect"
 	"slices"
@@ -37,7 +38,7 @@ func TestRareBookDisplayedPagesAndSources(t *testing.T) {
 						t.Fatalf("recipe %d selected %d", idx, g.selectedRare)
 					}
 					recipe := &config.GlobalAlchemy.Recipes[idx]
-					a := makeAlchemyMaterialLayout(l, recipe)
+					a := makeAlchemyMaterialLayout(l, recipe, 0)
 					// All and None change only optional materials; the base stays pinned.
 					for _, all := range []bool{true, false} {
 						button := a.none
@@ -110,7 +111,7 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 		return a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0 && a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
 	}
 	forEachUIFont(t, func(t *testing.T) {
-		for _, size := range withInterfaceFrames(t, [][2]int{{1024, 768}, {1920, 1080}}) {
+		for _, size := range withInterfaceFrames(t, [][2]int{{1024, 768}, {1280, 790}, {1920, 1080}}) {
 			content := computeTabbedMenuLayout(size[0], gameplayViewportBottomWithPartyHUD(size[1])).content
 			for _, cell := range [][2]int{{0, 1}, {1, 1}, {0, 2}, {1, 2}} {
 				alchemy, quickRows := cell[0] == 1, cell[1]
@@ -177,8 +178,10 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 					if alchemy {
 						requireAlchemyListWhole(t, where, l)
 						for _, recipe := range config.GlobalAlchemy.Recipes {
-							a := makeAlchemyMaterialLayout(l, &recipe)
-							requireAlchemyPageWhole(t, where, &recipe, a)
+							// Whole for the stocks every page plans for and for a hoard.
+							requireAlchemyPageWhole(t, where, &recipe, makeAlchemyMaterialLayout(l, &recipe, 9999), 9999)
+							a := makeAlchemyMaterialLayout(l, &recipe, 0)
+							requireAlchemyPageWhole(t, where, &recipe, a, 999)
 							// The viewport shows at least one whole row of cells, and a category
 							// heading over it while the base stands above.
 							fixed := a.title.bottom() <= a.toolbar.y && a.toolbar.bottom() <= a.viewport.y
@@ -198,13 +201,11 @@ func TestRareBookLayoutSeparation(t *testing.T) {
 							// batch takes.
 							first := a.cells[0]
 							_, ink := activeUIFont().inkRows(uitext.Text("alchemy.bag", 888))
-							need := first.rect.y + 5 + first.drop + ink
+							need := first.nameY() + first.drop + ink
 							if l.detail.h >= 270 { // Large on a 4K screen
-								need = first.rect.y + 22 + first.drop + ink
-								if a.stockStacked {
-									_, ink = activeUIFont().inkRows(uitext.Text("alchemy.use", 888))
-									need = first.rect.y + 22 + first.drop + rareBookLineH + ink
-								}
+								bagAt, useAt, _ := a.stockAt(first)
+								_, use := activeUIFont().inkRows(uitext.Text("alchemy.use", 888))
+								need = max(bagAt.Y+ink, useAt.Y+use)
 							}
 							if need > a.viewport.bottom() {
 								t.Errorf("%s %s: the first material needs rows down to %d, the view ends at %d", where, recipe.Key, need, a.viewport.bottom())
@@ -336,7 +337,7 @@ func requireAlchemyListWhole(t *testing.T, where string, l rareBookLayout) {
 		name := strings.TrimPrefix(it.Name, uitext.Text("alchemy.brewed_prefix"))
 		p := rareBookRowParts(row).forName(row, name)
 		requireWholeText(t, where, name, p.name.w, p.name.h/rareBookLineH)
-		requireWholeText(t, where, uitext.Text("alchemy.per_batch", 88), p.subtitle.w, 1)
+		requireWholeText(t, where, uitext.Text("alchemy.per_batch", widestUINumber(99)), p.subtitle.w, 1)
 		if p.name.y < row.y || p.name.bottom() > p.subtitle.y || p.subtitle.bottom() > row.bottom() {
 			t.Errorf("%s: %q leaves its row %+v: %+v", where, name, row, p)
 		}
@@ -354,30 +355,36 @@ func requireAlchemyListWhole(t *testing.T, where string, l rareBookLayout) {
 	}
 }
 
-// requireAlchemyPageWhole: recipe r's page shows every text whole at three-digit
-// stocks, and the parts of a row or cell do not run into each other.
-func requireAlchemyPageWhole(t *testing.T, where string, r *config.AlchemyRecipe, a alchemyMaterialLayout) {
+// requireAlchemyPageWhole: recipe r's page shows every text whole at stocks up
+// to most, and the parts of a row or cell do not run into each other.
+func requireAlchemyPageWhole(t *testing.T, where string, r *config.AlchemyRecipe, a alchemyMaterialLayout, most int) {
 	t.Helper()
-	where += " " + r.Key
+	stock, count, batches := widestUINumber(most), widestUINumber(99), widestUINumber(character.MaxAlchemyBatches)
+	perBatch := 0
+	for tier := int(character.MasteryNovice); tier <= int(character.MasteryGrandMaster); tier++ {
+		perBatch = max(perBatch, character.AlchemyYield(tier, r.Family))
+	}
+	made := widestUINumber(perBatch * character.MaxAlchemyBatches)
+	where += fmt.Sprintf(" %s, stocks to %d", r.Key, most)
 	out, _ := items.TryCreateItemFromYAML(r.Output)
 	titleW := a.title.w - a.title.h + 2 - 16
 	requireWholeText(t, where, out.Name, titleW, 1)
-	requireWholeText(t, where, joinEffect(uitext.Text("alchemy.per_batch", 88), uitext.Text("alchemy.carried", 888)), titleW, 1)
-	messages := []string{uitext.Text("alchemy.default_message"), uitext.Text("alchemy.choose_materials"), uitext.Text("alchemy.prepared", 888, out.Name),
+	requireWholeText(t, where, joinEffect(uitext.Text("alchemy.per_batch", count), uitext.Text("alchemy.carried", stock)), titleW, 1)
+	messages := []string{uitext.Text("alchemy.default_message"), uitext.Text("alchemy.choose_materials"), uitext.Text("alchemy.prepared", made, out.Name),
 		uitext.Text("alchemy.needs_alchemist"), uitext.Text("alchemy.alchemist_inactive"), brewActivity().inCombat, brewActivity().enemiesNear}
 	for _, group := range r.Ingredients {
 		messages = append(messages, uitext.Text("alchemy.select_materials", group.Label), uitext.Text("alchemy.not_enough", group.Label))
 		if len(group.Materials()) > 1 {
 			continue
 		}
-		for key := range group.Materials() {
+		for key, cost := range group.Materials() {
 			def, _ := config.GetItemDefinition(key)
-			name, stock := uitext.Text("alchemy.base", def.Name), uitext.Text("alchemy.base_stock", 888, 888)
-			nameAt, stockAt := alchemyBaseLines(a.base, name, stock)
-			if right := a.base.right(); nameAt.X+uiTextWidth(name) > right || stockAt.X+uiTextWidth(stock) > right ||
+			name, have := uitext.Text("alchemy.base", def.Name), uitext.Text("alchemy.base_stock", widestUINumber(cost*character.MaxAlchemyBatches), stock)
+			nameAt, stockAt := alchemyBaseLines(a.base, name, have)
+			if right := a.base.right(); nameAt.X+uiTextWidth(name) > right || stockAt.X+uiTextWidth(have) > right ||
 				nameAt.Y == stockAt.Y && nameAt.X+uiTextWidth(name) > stockAt.X ||
 				nameAt.Y != stockAt.Y && stockAt.Y < nameAt.Y+rareBookLineH || stockAt.Y+rareBookLineH > a.base.bottom() {
-				t.Errorf("%s: base %q at %v and %q at %v do not fit %+v", where, name, nameAt, stock, stockAt, a.base)
+				t.Errorf("%s: base %q at %v and %q at %v do not fit %+v", where, name, nameAt, have, stockAt, a.base)
 			}
 		}
 	}
@@ -385,13 +392,13 @@ func requireAlchemyPageWhole(t *testing.T, where string, r *config.AlchemyRecipe
 		requireWholeText(t, where, message, a.message.w, a.message.h/rareBookLineH)
 	}
 	requireWholeText(t, where, uitext.Text("alchemy.choose_base"), a.base.w, a.base.h/rareBookLineH)
-	requireWholeText(t, where, uitext.Text("alchemy.materials", 88), a.all.x-4-a.toolbar.x, 1)
+	requireWholeText(t, where, uitext.Text("alchemy.materials", count), a.all.x-4-a.toolbar.x, 1)
 	for button, key := range map[layoutRect]string{a.all: "alchemy.select_all", a.none: "alchemy.select_none"} {
 		requireWholeText(t, where, uitext.Text(key), button.w-2*rareBookButtonLook.labelSide, 1)
 	}
-	requireWholeText(t, where, uitext.Text("alchemy.batches", 88, 88), a.batches.w, a.batches.h/rareBookLineH)
+	requireWholeText(t, where, uitext.Text("alchemy.batches", batches, batches), a.batches.w, a.batches.h/rareBookLineH)
 	requireWholeText(t, where, uitext.Text("ui.quantity_max"), a.maximum.w-2*rareBookButtonLook.labelSide, 1)
-	requireWholeText(t, where, uitext.Text("alchemy.brew", 888), a.brew.w-2*rareBookButtonLook.labelSide, 1)
+	requireWholeText(t, where, uitext.Text("alchemy.brew", made), a.brew.w-2*rareBookButtonLook.labelSide, 1)
 	if a.more.x < a.fewer.right() || a.batches.x < a.more.right() || a.maximum.x < a.batches.right() || a.brew.x < a.maximum.right() || a.brew.right() > a.controls.right() {
 		t.Errorf("%s: the controls run into each other: %+v", where, a)
 	}
@@ -401,18 +408,22 @@ func requireAlchemyPageWhole(t *testing.T, where string, r *config.AlchemyRecipe
 	for i, cell := range a.cells {
 		def, _ := config.GetItemDefinition(cell.key)
 		requireWholeText(t, where, def.Name, cell.rect.w-alchemyCellMark, 1+cell.drop/rareBookLineH)
-		bag, use, room := uitext.Text("alchemy.bag", 888), uitext.Text("alchemy.use", 888), cell.rect.w-alchemyCellTextX-alchemyCellPad
-		lines := 2
-		if a.stockStacked {
-			lines = 3
-		} else if uiTextWidth(bag)+3 > room-alchemyUseW(use) {
-			t.Errorf("%s: %q runs into %q in %d px", where, bag, use, room)
+		// The bag, the recipe's use of it and the need of a batch read in this
+		// order, whole, apart from each other and inside the cell.
+		bag, use, batch := uitext.Text("alchemy.bag", stock), uitext.Text("alchemy.use", stock), uitext.Text("alchemy.per_batch", cell.count)
+		bagAt, useAt, batchAt := a.stockAt(cell)
+		if gap := useAt.X - bagAt.X - uiTextWidth(bag); useAt.Y == bagAt.Y && gap < uiTextWidth(" ") {
+			t.Errorf("%s: %q ends %d px before %q", where, bag, gap, use)
+		} else if useAt.Y != bagAt.Y && useAt.Y < bagAt.Y+rareBookLineH {
+			t.Errorf("%s: %q lies on %q", where, use, bag)
 		}
-		for _, line := range []string{bag, use, uitext.Text("alchemy.per_batch", cell.count)} {
-			requireWholeText(t, where, line, room, 1)
+		if bagAt.Y < cell.nameY()+cell.drop+rareBookLineH || batchAt.Y < useAt.Y+rareBookLineH || batchAt.Y+rareBookLineH > cell.rect.bottom() {
+			t.Errorf("%s: stock lines at %v, %v, %v leave cell %+v or lie on its name", where, bagAt, useAt, batchAt, cell.rect)
 		}
-		if bottom := cell.rect.y + 22 + cell.drop + lines*rareBookLineH; bottom > cell.rect.bottom() {
-			t.Errorf("%s: %d stock lines end at %d below their cell %+v", where, lines, bottom, cell.rect)
+		for at, line := range map[image.Point]string{bagAt: bag, useAt: use, batchAt: batch} {
+			if at.X <= cell.icon().right() || at.X+uiTextWidth(line) > cell.rect.right()-alchemyCellPad {
+				t.Errorf("%s: %q at %v leaves its cell %+v or touches the icon", where, line, at, cell.rect)
+			}
 		}
 		if i > 0 && cell.rect.y == a.cells[i-1].rect.y && (cell.drop != a.cells[i-1].drop || cell.rect.x < a.cells[i-1].rect.right()) ||
 			i > 0 && cell.rect.y > a.cells[i-1].rect.y && cell.rect.y < a.cells[i-1].rect.bottom() {
@@ -426,24 +437,26 @@ func TestRareAlchemyCraftEverySource(t *testing.T) {
 	for ri := range config.GlobalAlchemy.Recipes {
 		recipe := &config.GlobalAlchemy.Recipes[ri]
 		key := recipe.Key
-		for ai, alt := range recipe.Ingredients[1].Alternatives {
-			for _, source := range append(append([]string{}, alt.Items...), "mixed") {
-				t.Run(fmt.Sprintf("%s/%d/%s", key, ai, source), func(t *testing.T) {
+		for _, alt := range alchemySources(recipe) {
+			for _, source := range append(append([]string{}, alt.items...), "mixed") {
+				t.Run(fmt.Sprintf("%s/%v/%s", key, alt.choices, source), func(t *testing.T) {
 					g.party.Inventory = nil
-					herb, _ := items.TryCreateItemFromYAML(recipe.Ingredients[0].Alternatives[0].Items[0])
-					herb.Quantity = recipe.Ingredients[0].Alternatives[0].Count * 2
-					g.party.AddItem(herb)
-					for n := 0; n < alt.Count*2; n++ {
+					for _, other := range alt.others {
+						herb, _ := items.TryCreateItemFromYAML(other.Items[0])
+						herb.Quantity = other.Count * 2
+						g.party.AddItem(herb)
+					}
+					for n := 0; n < alt.count*2; n++ {
 						itemKey := source
 						if source == "mixed" {
-							itemKey = alt.Items[n%len(alt.Items)]
+							itemKey = alt.items[n%len(alt.items)]
 						}
 						it, _ := items.TryCreateItemFromYAML(itemKey)
 						it.Quantity = 1
 						g.party.AddItem(it)
 					}
 					// The saved source choice, loaded the way a legacy save restores it.
-					g.alchemy = AlchemyState{Choices: map[string][]int{recipe.Key: {0, ai}}}
+					g.alchemy = AlchemyState{Choices: map[string][]int{recipe.Key: alt.choices}}
 					if got := (&UISystem{game: g}).alchemyPlan(recipe, g.alchemySelection(recipe), 1).max; got != 2 {
 						t.Fatalf("max=%d", got)
 					}

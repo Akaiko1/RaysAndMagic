@@ -1,9 +1,26 @@
 package game
 
+// bookArt is the picture of an open book (1024x512) and the free paper across
+// its two pages, inside whatever frame is painted on them. Measured from the
+// picture, so it stays beside the layout that maps it.
+type bookArt struct {
+	sprite string
+	pageX  [2]int
+	pageW  int
+}
+
+var (
+	spellBookArt = bookArt{"spellbook_open", [2]int{87, 558}, 381}
+	// The printed lines run at 101-103 and 471-472, 552-553 and 921-923; the
+	// outline of a text keeps clear of them.
+	trapBookArt = bookArt{"trap_recipe_book_open", [2]int{106, 556}, 363}
+)
+
 // bookLayout is the shared open-book geometry used by the spellbook and trap
-// book tabs: book placement, source-coordinate mappers for the 1024x512 book
-// art, and the 2x2-per-page card grid metrics.
+// book tabs: book placement, source-coordinate mappers for the book art, and
+// the 2x2-per-page card grid metrics.
 type bookLayout struct {
+	art                            bookArt
 	content                        layoutRect
 	header, quick, pager, controls layoutRect
 	quick2                         layoutRect // the second quick row; zero without it
@@ -15,26 +32,31 @@ type bookLayout struct {
 
 	cols, cardsPerPage int
 	gridY              int
-	cardW, cardH       int
+	cardH, rowGap      int
 	iconSize           int
-	nameW              int // a name's room: the column less a hair of air
-	cardGap, rowGap    int
-	gridW              int
-	pageOriginX        [2]int
-	gridMaxY           int
+	text               bookCardText
 }
 
+// bookCardText is what the cards of a book print in: the player's font, or on
+// a small book its small cut on tighter rows.
+type bookCardText struct {
+	font   *uiGlyphAtlas
+	line   int // a row of the name
+	statsH int // the SP cost, and the AUTO toggle framing its word
+}
+
+// height is the room a card keeps under its icon.
+func (t bookCardText) height() int { return bookCardNameLines*t.line + t.statsH }
+
 const (
-	bookLeftPageInnerX  = 87
-	bookRightPageInnerX = 558
 	bookPageInnerY      = 64
-	bookPageInnerW      = 381
 	bookPageInnerBottom = 460
 	bookSpellGridTopY   = 84
 	bookSpellCardH      = 174
+	bookSpellIconSize   = 100
 	bookCardNameLines   = 2
-	bookCardStatsH      = 20 // the SP cost, and the AUTO toggle framing its word
-	bookCardTextGap     = 6  // icon to name
+	bookCardIconTop     = 6 // over the icon; the name starts at its foot
+	bookCardGap         = 4 // between the hit areas of two cards of a row
 	bookSchoolTabW      = 72
 	bookSchoolTabH      = 112
 	bookSchoolTabGap    = 10
@@ -42,12 +64,18 @@ const (
 	bookSchoolTabLift   = 10
 )
 
-// computeBookLayout lays the book out for quickRows quick-slot bars (the
+// computeTrapBookLayout is the same book bound in the trap book's picture.
+func computeTrapBookLayout(content layoutRect, quickRows int) bookLayout {
+	l := computeBookLayout(content, quickRows)
+	l.art = trapBookArt
+	return l
+}
+
+// computeBookLayout lays the spellbook out for quickRows quick-slot bars (the
 // selected hero's QuickRows). The book is the same for either: a second row
 // stacks in the side column, or sits beside the first in the footer strip.
 func computeBookLayout(content layoutRect, quickRows int) bookLayout {
-	var l bookLayout
-	l.content = content
+	l := bookLayout{art: spellBookArt, content: content}
 	l.header = layoutRect{content.x + 20, content.y + 4, content.w - 40, 20}
 	const (
 		topReserve    = 90
@@ -86,26 +114,18 @@ func computeBookLayout(content layoutRect, quickRows int) bookLayout {
 	l.cols = 2
 	l.cardsPerPage = 4
 	l.gridY = l.srcY(bookSpellGridTopY)
-	l.cardW = l.srcW(162)
 	l.cardH = l.srcH(bookSpellCardH)
-	l.iconSize = l.srcW(100)
-	// Clamp icon size so name + stats rows fit below it without overlap at small scales.
-	if maxIcon := l.cardH - bookCardNameLines*uiTextCharHeight - bookCardStatsH - bookCardTextGap; l.iconSize > maxIcon {
-		l.iconSize = maxIcon
+	// On a small book the text gives way before the picture: once it would
+	// take more than a tenth of the icon, the small cut prints instead. The
+	// icon yields only what is still short.
+	l.text = bookCardText{activeUIFont(), uiTextCharHeight, 20}
+	l.iconSize = l.srcW(bookSpellIconSize)
+	room := l.cardH - bookCardIconTop
+	if 10*(room-l.text.height()) < 9*l.iconSize {
+		l.text = bookCardText{activeUIFont().smallCut(), uiSmallTextHeight, 17}
 	}
-	if l.iconSize < 16 {
-		l.iconSize = 16
-	}
-	l.cardGap = l.srcW(28)
-	l.nameW = l.cardW + l.cardGap - 4
+	l.iconSize = max(16, min(l.iconSize, room-l.text.height()))
 	l.rowGap = l.srcH(8)
-	// Centre the grid inside the measured inner parchment frame on each page.
-	// These bounds are also the clipping contract verified by layout tests.
-	l.gridW = l.cols*l.cardW + (l.cols-1)*l.cardGap
-	leftInner := l.pageInnerRect(0)
-	rightInner := l.pageInnerRect(1)
-	l.pageOriginX = [2]int{leftInner.x + (leftInner.w-l.gridW)/2, rightInner.x + (rightInner.w-l.gridW)/2}
-	l.gridMaxY = l.srcY(bookPageInnerBottom)
 	if side {
 		// Beside the book: the bar level with the book's foot, its label and
 		// the pager stacked above it.
@@ -164,14 +184,10 @@ func (l bookLayout) schoolTabRects(count, selected int) []layoutRect {
 }
 
 func (l bookLayout) pageInnerRect(page int) layoutRect {
-	x := bookLeftPageInnerX
-	if page == 1 {
-		x = bookRightPageInnerX
-	}
 	return layoutRect{
-		x: l.srcX(x),
+		x: l.srcX(l.art.pageX[page]),
 		y: l.srcY(bookPageInnerY),
-		w: l.srcW(bookPageInnerW),
+		w: l.srcW(l.art.pageW),
 		h: l.srcY(bookPageInnerBottom) - l.srcY(bookPageInnerY),
 	}
 }
@@ -182,21 +198,33 @@ func (l bookLayout) srcY(v int) int { return l.bookY + int(float64(v)*l.scaleY) 
 func (l bookLayout) srcW(v int) int { return int(float64(v) * l.scaleX) }
 func (l bookLayout) srcH(v int) int { return int(float64(v) * l.scaleY) }
 
-// cardText is where the card at (x, y) prints its name, first line first, and
-// the stats row right under the name, both as wide as the card's column.
-func (l bookLayout) cardText(x, y int, name string) (first, stats layoutRect) {
-	first = layoutRect{x - (l.nameW-l.cardW)/2, y + l.iconSize + bookCardTextGap, l.nameW, uiTextCharHeight}
-	stats = first
-	stats.y += len(wrapUIText(name, l.nameW)) * uiTextCharHeight
-	stats.h = bookCardStatsH
-	return first, stats
+// bookCard is one card of either book: the icon over the name over the stats
+// row. All of it answers the mouse, so the name is as wide as the hit area.
+type bookCard struct {
+	bounds layoutRect // click, hover and drag
+	name   layoutRect // the name's first line
+	lines  []string   // the name, wrapped
+	stats  layoutRect // right under the name
 }
 
-// cardPos returns the top-left of card i in book order (left page fills first).
-func (l bookLayout) cardPos(i int) (x, y int) {
-	page := i / l.cardsPerPage
-	local := i % l.cardsPerPage
-	x = l.pageOriginX[page] + (local%l.cols)*(l.cardW+l.cardGap)
-	y = l.gridY + (local/l.cols)*(l.cardH+l.rowGap)
-	return x, y
+// card lays out card i in book order (left page fills first) for a name. The
+// cards of a row share the whole width of the page's free paper: on the
+// narrowest book the longest names need all of it.
+func (l bookLayout) card(i int, name string) bookCard {
+	page, local := i/l.cardsPerPage, i%l.cardsPerPage
+	inner := l.pageInnerRect(page)
+	w := (inner.w - (l.cols-1)*bookCardGap) / l.cols
+	c := bookCard{bounds: layoutRect{
+		inner.x + (local%l.cols)*(w+bookCardGap),
+		l.gridY + (local/l.cols)*(l.cardH+l.rowGap),
+		w, l.cardH,
+	}}
+	c.name = layoutRect{c.bounds.x, c.bounds.y + bookCardIconTop + l.iconSize, w, l.text.line}
+	c.lines = l.text.font.wrap(name, w)
+	c.stats = layoutRect{c.name.x, c.name.y + len(c.lines)*l.text.line, w, l.text.statsH}
+	return c
+}
+
+func (c bookCard) hovered(mouseX, mouseY int) bool {
+	return isMouseHoveringBox(mouseX, mouseY, c.bounds.x, c.bounds.y, c.bounds.right(), c.bounds.bottom())
 }

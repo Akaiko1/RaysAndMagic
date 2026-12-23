@@ -140,6 +140,38 @@ func (l *inventoryContentLayout) buildRow() layoutRect {
 	return layoutRect{name.x, name.bottom() + (l.resources[0].y-name.bottom()-name.h)/2, name.w, name.h}
 }
 
+// heroHeading is the paperdoll's heading: the hero's name and the build AUTO
+// follows.
+type heroHeading struct {
+	name, build layoutRect
+	buildScale  int
+	apart       bool // the build has its own row; the name is centred in the heading
+}
+
+// heroHeading places a name and a build label of these native widths. The build
+// stands on the name's baseline, in heading text when the whole line fits, else
+// in native text; a column too narrow for both gives it a row of its own.
+func (l *inventoryContentLayout) heroHeading(nameW, buildW int) heroHeading {
+	const buildGap = 12
+	h := l.headings[0]
+	nameW *= l.textScale
+	for _, scale := range []int{l.textScale, 1} {
+		gap, w := buildGap*scale, buildW*scale
+		if nameW+gap+w > l.headingRoom(h) {
+			continue
+		}
+		name := layoutRect{h.x + (h.w-nameW-gap-w)/2, activeUIFont().scaledRowTextY(h, l.textScale), nameW, uiTextCharHeight * l.textScale}
+		drop := activeUIFont().baseline * (l.textScale - scale)
+		return heroHeading{name: name, build: layoutRect{name.right() + gap, name.y + drop, w, uiTextCharHeight * scale}, buildScale: scale}
+	}
+	row := l.buildRow()
+	return heroHeading{name: h, build: layoutRect{row.x + (row.w-buildW)/2, uiRowTextY(row), buildW, uiTextCharHeight}, buildScale: 1, apart: true}
+}
+
+// headingRoom is the pixel width of heading text in r: its outline keeps a
+// margin.
+func (l *inventoryContentLayout) headingRoom(r layoutRect) int { return r.w - 8 - 4*l.textScale }
+
 // computeInventoryContentLayout lays the tab out for quickRows quick-slot bars
 // (the selected hero's QuickRows). The bags are the same for either; a second
 // row sits beside the first at the foot of the bag column.

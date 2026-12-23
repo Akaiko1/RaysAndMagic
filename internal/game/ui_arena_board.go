@@ -10,6 +10,7 @@ import (
 
 	"ugataima/internal/arena"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 )
 
 // sortedKeys returns a map's keys in stable sorted order (deterministic UI rows).
@@ -236,7 +237,7 @@ func (ui *UISystem) drawArenaBoardContent(screen *ebiten.Image, x, y, maxX, maxY
 		y += lineH
 	}
 	if maxScroll > 0 {
-		drawUIText(screen, fmt.Sprintf("(%d-%d of %d)", start+1, min(start+visible, len(lines)), len(lines)), x, contentMaxY)
+		drawUIText(screen, fmt.Sprintf("(%s of %d)", config.SpanText(start+1, min(start+visible, len(lines))), len(lines)), x, contentMaxY)
 	}
 }
 

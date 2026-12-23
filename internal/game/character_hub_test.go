@@ -79,22 +79,46 @@ func TestCharacterHubWorldActionClosesBeforeDispatchAndRestoresOnFailure(t *test
 	}
 }
 
+// Either book keeps its cards on the free paper of its own pages.
 func TestSpellbookCardsStayInsideInnerPageFrames(t *testing.T) {
-	for _, res := range withInterfaceFrames(t, [][2]int{{1024, 768}, {1280, 720}, {1920, 1080}, {3440, 1440}}) {
-		menu := computeTabbedMenuLayout(res[0], gameplayViewportBottomWithPartyHUD(res[1]))
-		book := computeBookLayout(menu.content, 1)
-		for i := 0; i < book.cardsPerSpread(); i++ {
-			x, y := book.cardPos(i)
-			card := layoutRect{x, y, book.cardW, book.cardH}
-			inner := book.pageInnerRect(i / book.cardsPerPage)
-			if card.x < inner.x || card.y < inner.y || card.right() > inner.right() || card.bottom() > inner.bottom() {
-				t.Fatalf("%dx%d spell card %d %+v leaves inner page %+v", res[0], res[1], i, card, inner)
+	// Each picture's clean paper, page by page; the trap book's lies between
+	// its printed lines.
+	books := []struct {
+		layout func(layoutRect, int) bookLayout
+		sprite string
+		paper  [2][2]int
+	}{
+		{computeBookLayout, "spellbook_open", [2][2]int{{86, 469}, {557, 940}}},
+		{computeTrapBookLayout, "trap_recipe_book_open", [2][2]int{{104, 471}, {554, 921}}},
+	}
+	for _, res := range withInterfaceFrames(t, [][2]int{{800, 680}, {1024, 768}, {1280, 720}, {1920, 1080}, {3440, 1440}}) {
+		content := computeTabbedMenuLayout(res[0], gameplayViewportBottomWithPartyHUD(res[1])).content
+		for _, tc := range books {
+			book := tc.layout(content, 1)
+			where := fmt.Sprintf("%dx%d %s", res[0], res[1], tc.sprite)
+			if book.art.sprite != tc.sprite {
+				t.Fatalf("%s: drawn on %s", where, book.art.sprite)
 			}
-			if i%book.cardsPerPage < book.cols && card.y-inner.y < book.srcH(20) {
-				t.Fatalf("%dx%d top spell card %d starts only %dpx below the inner frame", res[0], res[1], i, card.y-inner.y)
-			}
-			if i%book.cardsPerPage >= book.cols && inner.bottom()-card.bottom() < book.srcH(20) {
-				t.Fatalf("%dx%d bottom spell card %d ends only %dpx above the inner frame", res[0], res[1], i, inner.bottom()-card.bottom())
+			for i := 0; i < book.cardsPerSpread(); i++ {
+				card := book.card(i, "").bounds
+				inner := book.pageInnerRect(i / book.cardsPerPage)
+				if card.x < inner.x || card.y < inner.y || card.right() > inner.right() || card.bottom() > inner.bottom() {
+					t.Fatalf("%s: card %d %+v leaves inner page %+v", where, i, card, inner)
+				}
+				if paper := tc.paper[i/book.cardsPerPage]; card.x < book.srcX(paper[0]) || card.right() > book.srcX(paper[1]) {
+					t.Fatalf("%s: card %d %+v leaves the clean paper", where, i, card)
+				}
+				if i%book.cols > 0 {
+					if left := book.card(i-1, "").bounds; left.right()+4 > card.x {
+						t.Fatalf("%s: card %d %+v touches its neighbour %+v", where, i, card, left)
+					}
+				}
+				if i%book.cardsPerPage < book.cols && card.y-inner.y < book.srcH(20) {
+					t.Fatalf("%s: top card %d starts only %dpx below the inner frame", where, i, card.y-inner.y)
+				}
+				if i%book.cardsPerPage >= book.cols && inner.bottom()-card.bottom() < book.srcH(20) {
+					t.Fatalf("%s: bottom card %d ends only %dpx above the inner frame", where, i, inner.bottom()-card.bottom())
+				}
 			}
 		}
 	}

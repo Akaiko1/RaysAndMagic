@@ -90,7 +90,10 @@ func (gl *GameLoop) Update() error {
 	frameTimer := gl.game.threading.PerformanceMonitor.StartFrame()
 	defer frameTimer.EndFrame()
 
-	// Handle exit request from main menu
+	gl.game.finishLeave()
+	if ebiten.IsWindowBeingClosed() {
+		gl.game.leaveTimeline(func() { gl.game.exitRequested = true })
+	}
 	if gl.game.exitRequested {
 		return ErrExit
 	}
@@ -111,8 +114,14 @@ func (gl *GameLoop) Update() error {
 	}
 
 	// Update per-frame mouse state before input handling and Draw
-	gl.ui.updateMouseState()
-	gl.ui.dispatchDisplayedInput()
+	if gl.game.leaving() {
+		gl.skipInput()
+		// A button held through the wait attacks no one if the leave falls through.
+		gl.inputHandler.blockMouseAttackUntilRelease()
+	} else {
+		gl.ui.updateMouseState()
+		gl.ui.dispatchDisplayedInput()
+	}
 	if gl.loadingBarrier() {
 		gl.tickLoadingPause()
 		return nil
@@ -168,7 +177,9 @@ func (gl *GameLoop) updateExploration() {
 
 	gl.inputHandler.pendingRepeat = rtActNone
 	// Handle all input first (menus/panels may pause gameplay)
-	gl.inputHandler.HandleInput()
+	if !gl.game.leaving() {
+		gl.inputHandler.HandleInput()
+	}
 
 	// Ease the rendered view angle toward the (snapped) camera angle - smooth TB
 	// turns. No-op in real time. Cheap; fine to run before the pause check.
@@ -194,8 +205,10 @@ func (gl *GameLoop) updateExploration() {
 		return
 	}
 
-	// Pause gameplay updates while menus/panels are open.
-	if gl.game.sceneCoveredByOverlay() {
+	// Pause gameplay updates while menus/panels are open. The action a leaving
+	// player waits for ends under any of them.
+	leaving := gl.game.leaving()
+	if !leaving && gl.game.sceneCoveredByOverlay() {
 		// A full-screen overlay ends the current approach. The nudge is the only
 		// thing that says Space does anything here, and it fires once per approach:
 		// without this, opening the inventory in front of a merchant and closing it
@@ -215,7 +228,7 @@ func (gl *GameLoop) updateExploration() {
 
 	// A conversation holds the world still, but its news still lands over the
 	// talk (a quest turn-in).
-	if gl.game.gameplayPausedByOverlay() {
+	if !leaving && gl.game.gameplayPausedByOverlay() {
 		gl.game.tickScreenBanners()
 		return
 	}
@@ -299,13 +312,9 @@ func (gl *GameLoop) runWorldFrame() {
 
 // gameplayPausedByOverlay is the single pause contract for in-game overlays:
 // input still runs so a layer can close or dispatch a world action, but no world
-// clock advances. The answer comes from the modal ladder (modalLayerID.pausesWorld),
-// so a layer cannot be drawn without deciding whether it stops the world - the
-// hand-kept flag list this replaced was missing victory, high scores, game over,
-// the map and the three full-screen panels.
-//
-// The character hub is named separately: it draws under its own screen and is
-// deliberately not part of the modal ladder.
+// clock advances. Every layer of the modal ladder pauses (modalLayerID.pausesWorld);
+// the character hub is named here because it draws under its own screen and is
+// not part of the ladder.
 func (g *MMGame) gameplayPausedByOverlay() bool {
 	return g != nil && (g.menuOpen || g.topModalLayer().pausesWorld())
 }
@@ -427,6 +436,9 @@ func (gl *GameLoop) Draw(screen *ebiten.Image) {
 }
 
 func (gl *GameLoop) drawExplorationFrame(screen *ebiten.Image) {
+	// The party bar drawn below covers the nearest floor.
+	gl.renderer.floorBottom = gl.game.sceneRowsAbovePartyBar(screen)
+	defer func() { gl.renderer.floorBottom = 0 }()
 	gl.drawExplorationScene(screen)
 	// All cosmetic camera swaps have ended before HUD predicates run.
 	gl.ui.Draw(screen)
@@ -482,6 +494,18 @@ func (gl *GameLoop) drawExplorationScene(screen *ebiten.Image) {
 	var op ebiten.DrawImageOptions
 	op.GeoM, op.Filter = sceneToScreen(scene.Bounds(), screen.Bounds())
 	screen.DrawImage(scene, &op)
+}
+
+// sceneRowsAbovePartyBar is how many rows of the 3D scene show on screen above
+// the party bar, one more included: a resampled row blends with the next.
+func (g *MMGame) sceneRowsAbovePartyBar(screen *ebiten.Image) int {
+	scene := image.Rect(0, 0, g.worldWidth(), g.worldHeight())
+	if !g.showPartyStats {
+		return scene.Dy()
+	}
+	_, _, _, top := partyPortraitLayout(g)
+	toScreen, _ := sceneToScreen(scene, screen.Bounds())
+	return min(scene.Dy(), int(math.Ceil(float64(top)*uiScaleOf(screen)/toScreen.Element(1, 1)))+1)
 }
 
 // sceneToScreen stretches the 3D scene over the whole screen with the filter

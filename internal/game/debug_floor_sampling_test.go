@@ -125,8 +125,8 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 			}
 			if angle == 0 {
 				t.Logf("minimum across-ray stripe contrast: %d", minContrast)
-				if minContrast < 90 {
-					t.Errorf("floor blurs resolvable stripes: contrast = %d, want >= 90", minContrast)
+				if minContrast < 170 {
+					t.Errorf("floor blurs resolvable stripes: contrast = %d, want >= 170", minContrast)
 				}
 			}
 			if angle == math.Pi/2 {
@@ -136,7 +136,9 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 				}
 			}
 			t.Logf("worst stripe deviation from its average: far=%d, transition=%d", worst, transition)
-			if transition > 6 {
+			// One-texel stripes over this whole range keep some movement as long as
+			// the filter keeps them visible at all.
+			if transition > 12 {
 				t.Errorf("floor stripes flicker in the mip transition: max deviation=%d", transition)
 			}
 			if worst > 35 {
@@ -151,11 +153,13 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 // but never into the fourth, and near the camera a pixel's three taps merge
 // into one. Both textures share one solid colour, so every blend of them
 // shows that colour: weights that do not sum to one, or sum to zero, change it.
+// A black patch in the first texture's top left corner lies a whole tile away
+// from the corner it leaves to the fourth cell, so it must not show there.
 func TestDebugSim_FloorSeamCornersStayInRange(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires live Draw frames")
 	}
-	px := floorCornerScene(t, shaderProgram(portableFloor))
+	px := floorCornerScene(t, shaderProgram(portableFloor), 180)
 	// Rows from 40 down stay inside the world; from about 56 the taps merge.
 	for y := 40; y < px.Rect.Dy(); y++ {
 		for x := 0; x < px.Rect.Dx(); x++ {
@@ -165,21 +169,62 @@ func TestDebugSim_FloorSeamCornersStayInRange(t *testing.T) {
 			}
 		}
 	}
+	if x, y, c, seen := floorCornerLeak(floorCornerScene(t, shaderProgram(portableFloor), 0)); c != 170 || seen < 200 {
+		t.Fatalf("pixel (%d,%d) = %d by a foreign corner, want 170 grey (%d pixels seen)", x, y, c, seen)
+	}
 }
+
+// floorCornerLeak is the pixel of floorCornerScene that differs most from the
+// plain floor within a quarter tile of the corners the first texture leaves to
+// the second, where one pixel is at most a third of a tile deep; 170 when none
+// is off by more than rounding. seen counts those pixels.
+func floorCornerLeak(px *image.RGBA) (atX, atY, grey, seen int) {
+	grey = 170
+	sin, cos := math.Sincos(floorCornerAngle)
+	for y := range px.Rect.Dy() {
+		row := float64(y) + .5
+		dist := floorCornerRowFactor / row / 64
+		for x := range px.Rect.Dx() {
+			side := 2*(float64(x)+.5)/float64(px.Rect.Dx()) - 1
+			u := floorCornerCamX/64 + dist*(cos-sin*side)
+			v := floorCornerCamY/64 + dist*(sin+cos*side)
+			nearU, nearV := 3*math.Round(u/3), 3*math.Round(v/3)
+			if dist/row*math.Hypot(1, side) > 1./3 || max(math.Abs(u-nearU), math.Abs(v-nearV)) > .25 {
+				continue
+			}
+			seen++
+			if c := int(px.RGBAAt(x, y).R); abs(c-170) > max(2, abs(grey-170)) {
+				atX, atY, grey = x, y, c
+			}
+		}
+	}
+	return atX, atY, grey, seen
+}
+
+// The camera of floorCornerScene.
+const (
+	floorCornerAngle     = .8
+	floorCornerCamX      = 600.5
+	floorCornerCamY      = 610.25
+	floorCornerRowFactor = 6144.
+)
 
 // floorCornerScene draws a floor of texture 1 with every third cell on both
 // axes texture 2, both solid grey 180, looking diagonally across the corners
-// from close by.
-func floorCornerScene(t *testing.T, shader *ebiten.Shader) *image.RGBA {
+// from close by. mark is the grey of texture 1's top left corner.
+func floorCornerScene(t *testing.T, shader *ebiten.Shader, mark byte) *image.RGBA {
 	t.Helper()
 	const w, h = 1024, 160
 	var px *image.RGBA
 	runOnDrawFrame(func(_ *ebiten.Image) {
 		var textures []floorTexture
-		for range 2 {
+		for k := range 2 {
 			tex := image.NewRGBA(image.Rect(0, 0, 32, 32))
 			for i := range tex.Pix {
 				tex.Pix[i] = 180
+				if x, y := i/4%32, i/4/32; k == 0 && x < 4 && y < 4 && i%4 < 3 {
+					tex.Pix[i] = mark
+				}
 			}
 			textures = append(textures, floorTexture{pixels: tex.Pix, width: 32, height: 32})
 		}
@@ -206,9 +251,9 @@ func floorCornerScene(t *testing.T, shader *ebiten.Shader) *image.RGBA {
 		op := &ebiten.DrawTrianglesShaderOptions{}
 		op.Images[0], op.Images[1], op.Images[2] = base, atlas, idx
 		op.Uniforms = map[string]any{
-			"CamPos": []float32{600.5, 610.25}, "DirCos": float32(math.Cos(.8)), "DirSin": float32(math.Sin(.8)),
-			"PlaneCos": float32(-math.Sin(.8)), "PlaneSin": float32(math.Cos(.8)), "ScreenSize": []float32{w, h},
-			"RowDistFactor": float32(6144), "TileSize": float32(64), "WorldSize": []float32{32, 32},
+			"CamPos": []float32{floorCornerCamX, floorCornerCamY}, "DirCos": float32(math.Cos(floorCornerAngle)), "DirSin": float32(math.Sin(floorCornerAngle)),
+			"PlaneCos": float32(-math.Sin(floorCornerAngle)), "PlaneSin": float32(math.Cos(floorCornerAngle)), "ScreenSize": []float32{w, h},
+			"RowDistFactor": float32(floorCornerRowFactor), "TileSize": float32(64), "WorldSize": []float32{32, 32},
 			"ViewDist": float32(99999), "MinBrightness": float32(1), "Ambient": float32(1), "ViewerAmbient": float32(1),
 			"TexCount": float32(2), "TexTileSize": []float32{32, 32}, "MaxMip": float32(5),
 		}

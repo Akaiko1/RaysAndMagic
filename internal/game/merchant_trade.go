@@ -117,13 +117,13 @@ func (q merchantQuote) label(n int) string {
 		return barterPriceLabel(q.entry, n)
 	case priceItem:
 		if q.entry.GoldCost > 0 {
-			return fmt.Sprintf("%d %s + %d g", q.unit*n, q.item, q.entry.GoldCost*n)
+			return fmt.Sprintf("%d %s + %s", q.unit*n, q.item, uitext.Text("dialog.gold_price_short", q.entry.GoldCost*n))
 		}
 		return fmt.Sprintf("%d %s", q.unit*n, q.item)
 	case priceArena:
-		return fmt.Sprintf("%d ap", q.unit*n)
+		return uitext.Text("dialog.arena_price_short", q.unit*n)
 	}
-	return fmt.Sprintf("%d g", q.unit*n)
+	return uitext.Text("dialog.gold_price_short", q.unit*n)
 }
 
 // shelfLabel is the price under a stock cell: haggled gold, an item count
@@ -138,10 +138,8 @@ func (q merchantQuote) shelfLabel() string {
 			return uitext.Text("dialog.stack_additional_cost", q.unit, q.entry.GoldCost)
 		}
 		return fmt.Sprintf("x%d", q.unit)
-	case priceArena:
-		return uitext.Text("dialog.arena_price_short", q.unit)
 	}
-	return uitext.Text("dialog.gold_price_short", q.unit)
+	return q.label(1)
 }
 
 // merchantMaxUnits is how many units of an entry the party could buy right now:

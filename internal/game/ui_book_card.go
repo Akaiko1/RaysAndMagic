@@ -13,8 +13,8 @@ type bookIconState struct {
 	tint                        color.Color
 }
 
-func (ui *UISystem) drawBookIcon(screen *ebiten.Image, key, name string, x, y, w, size int, fallbackBorder color.RGBA, state bookIconState) layoutRect {
-	box := layoutRect{x + (w-size)/2, y + 6, size, size}
+func (ui *UISystem) drawBookIcon(screen *ebiten.Image, key, name string, card layoutRect, size int, fallbackBorder color.RGBA, state bookIconState) layoutRect {
+	box := layoutRect{card.x + (card.w-size)/2, card.y + bookCardIconTop, size, size}
 	state.hovered = state.hovered && !ui.modalLayerOwnsInput()
 	unavailable := state.locked || !state.affordable
 	var icon graphics.IconLayers
@@ -92,6 +92,6 @@ func (ui *UISystem) drawBookCover(screen *ebiten.Image, name string, box layoutR
 	drawImageScaled(screen, ui.game.sprites.GetSprite(name), box.x, box.y, box.w, box.h)
 }
 
-func (ui *UISystem) drawOpenBook(screen *ebiten.Image, l bookLayout, name string) {
-	ui.drawBookCover(screen, name, layoutRect{l.bookX, l.bookY, l.bookW, l.bookH})
+func (ui *UISystem) drawOpenBook(screen *ebiten.Image, l bookLayout) {
+	ui.drawBookCover(screen, l.art.sprite, layoutRect{l.bookX, l.bookY, l.bookW, l.bookH})
 }

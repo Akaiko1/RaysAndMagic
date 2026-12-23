@@ -44,6 +44,14 @@ func (g AlchemyIngredient) Materials() map[string]int {
 	return result
 }
 
+// Fixed is the only material of a group that offers no choice.
+func (g AlchemyIngredient) Fixed() (key string, count int, fixed bool) {
+	if len(g.Alternatives) != 1 || len(g.Alternatives[0].Items) != 1 {
+		return "", 0, false
+	}
+	return g.Alternatives[0].Items[0], g.Alternatives[0].Count, true
+}
+
 // Units gives an exact integer denominator for mixed material contributions.
 func (g AlchemyIngredient) Units() (int, error) {
 	units := 1
@@ -74,6 +82,17 @@ type AlchemyRecipe struct {
 	Family      string              `yaml:"family"`
 	Ingredients []AlchemyIngredient `yaml:"ingredients"`
 }
+
+// Base is the recipe's fixed ingredient, one at most.
+func (r AlchemyRecipe) Base() (key string, count int, ok bool) {
+	for _, g := range r.Ingredients {
+		if key, count, ok = g.Fixed(); ok {
+			return key, count, true
+		}
+	}
+	return "", 0, false
+}
+
 type AlchemyConfig struct {
 	Categories []AlchemyCategory `yaml:"categories"`
 	Recipes    []AlchemyRecipe   `yaml:"recipes"`
@@ -150,7 +169,13 @@ func validateAlchemyConfig(c *AlchemyConfig) error {
 		if len(r.Ingredients) == 0 {
 			return fmt.Errorf("recipe %q: no ingredients", r.Key)
 		}
+		bases := 0
 		for _, g := range r.Ingredients {
+			if _, _, fixed := g.Fixed(); fixed {
+				if bases++; bases > 1 {
+					return fmt.Errorf("recipe %q: ingredient %q: a recipe has one fixed ingredient at most", r.Key, g.Label)
+				}
+			}
 			if g.Label == "" || len(g.Alternatives) == 0 {
 				return fmt.Errorf("recipe %q: empty ingredient group", r.Key)
 			}
@@ -159,8 +184,8 @@ func validateAlchemyConfig(c *AlchemyConfig) error {
 			}
 			groupKeys := map[string]bool{}
 			for _, a := range g.Alternatives {
-				if a.Count < 1 || a.Count > 999 || len(a.Items) == 0 {
-					return fmt.Errorf("recipe %q: invalid ingredient quantity", r.Key)
+				if len(a.Items) == 0 {
+					return fmt.Errorf("recipe %q: ingredient %q: an alternative without items", r.Key, g.Label)
 				}
 				for _, key := range a.Items {
 					d, _ := GetItemDefinition(key)

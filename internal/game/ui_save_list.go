@@ -1,11 +1,11 @@
 package game
 
 import (
-	"strings"
 	"time"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -36,7 +36,7 @@ func makeSaveListLayout(panel layoutRect, inset int, withBack bool) saveListLayo
 	y = l.prev.bottom() + saveListGap
 	if withBack {
 		l.back = layoutRect{c.x, y, menuBackButtonW, menuBackButtonH}
-		l.hintY = y + (menuBackButtonH-uiTextCharHeight)/2
+		l.hintY = uiRowTextY(l.back)
 	} else {
 		l.hintY = y
 	}
@@ -72,7 +72,7 @@ func entryLoadHint() string { return uitext.Text("ui.save_hint_entry") }
 func (ui *UISystem) drawSaveList(screen *ebiten.Image, l saveListLayout, heading string, focused int, saving bool) {
 	g := ui.game
 	live := !g.saveRenameOpen
-	drawScaledMetalCenteredText(screen, heading, l.title.x+l.title.w/2, l.title.y+l.title.h/2, 2, rarityGold)
+	drawRowHeading(screen, heading, l.title, 2, rarityGold)
 	labelW := saveRowLabelWidth() // rows share one width
 	for i, r := range l.rows {
 		row := g.pageSaveRow(i)
@@ -109,10 +109,73 @@ func (ui *UISystem) saveListInput(l saveListLayout, pick, rename func(i int)) {
 	}
 }
 
-// drawSaveListRow is one slot as a two-line entry: slot, save name (or its
-// place) and when; under them the mode, where with the party's levels, and the
-// play time. labelW is the slot column the whole list shares. A save from this
-// playthrough carries a gold edge; the cursor row its frame.
+const (
+	saveRowPad     = 10 // the row's edge to its texts
+	saveRowTextGap = 12 // between the two texts of a line
+)
+
+// saveRowSlotW is the slot column with the air beside it.
+func saveRowSlotW(labelW int) int { return labelW + 14 }
+
+// saveRowTextRoom is what row r leaves for a line of the save's own texts.
+func saveRowTextRoom(r layoutRect, labelW int) int {
+	return r.w - 2*saveRowPad - saveRowSlotW(labelW)
+}
+
+// saveRowText is a written save's two lines, each with a text at its left and
+// its right end. The hover shows the whole of a text that its line cuts.
+type saveRowText struct {
+	title, when                           string
+	details, played                       string
+	wholeTitle, wholeDetails, wholePlayed string // empty while the line shows it all
+}
+
+// saveRowTexts words a save for lines room px wide: its name (or its place)
+// with the time, then the place and the party's levels with the play time. A
+// name too long to share its line has it whole; the time then takes the end of
+// the second line, and what gives way to it stands in the hover. Only a file
+// from elsewhere brings a name, a place or a time too long for its line, which
+// cuts it.
+func saveRowTexts(row int, sum SaveSummary, saving bool, room int) saveRowText {
+	place, levels := mapDisplayName(sum.MapKey), saveLevelLabel(sum.Party)
+	t := saveRowText{title: sum.Name, when: saveTimeLabel(sum.SavedAt), details: levels, played: sum.PlayTime}
+	if t.title == "" || saveRowIsLoadOnly(row) {
+		t.title = place
+	}
+	if saving && saveRowIsLoadOnly(row) {
+		t.when = uitext.Text("ui.save_load_only")
+	}
+	if t.title != place {
+		t.details = place
+		if levels != "" {
+			t.details += " | " + levels
+		}
+	}
+	beside := func(left, right string) bool {
+		return uiTextWidth(left)+saveRowTextGap+uiTextWidth(right) <= room
+	}
+	if !beside(t.title, t.when) {
+		t.when, t.played = "", t.when
+	}
+	if t.title != place && !beside(t.details, t.played) {
+		t.details = place
+	}
+	cut := func(text *string, room int) (whole string) {
+		short := clipUIText(*text, room)
+		if short != *text {
+			whole, *text = *text, short
+		}
+		return whole
+	}
+	t.wholeTitle = cut(&t.title, room)
+	t.wholePlayed = cut(&t.played, room)
+	t.wholeDetails = cut(&t.details, room-saveRowTextGap-uiTextWidth(t.played))
+	return t
+}
+
+// drawSaveListRow is one slot as a two-line entry: the slot over the mode in
+// the column labelW wide that the whole list shares, then the save's texts. A
+// save from this playthrough carries a gold edge; the cursor row its frame.
 func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, labelW int, sum SaveSummary, focused, saving bool) {
 	style := rowTextStyle(focused)
 	if focused {
@@ -121,16 +184,16 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, lab
 	if sum.Exists && sum.RunID != "" && sum.RunID == ui.game.playthroughID {
 		drawFilledRect(screen, r.x, r.y+3, 3, r.h-6, buildsBarTones.accent)
 	}
-	slotW := labelW + 14
 	label := saveRowLabel(row)
-	x, right := r.x+10, r.right()-10
-	line1, line2 := r.y+(r.h-2*uiTextCharHeight-2)/2, r.y+(r.h-2*uiTextCharHeight-2)/2+uiTextCharHeight+2
+	x, right := r.x+saveRowPad, r.right()-saveRowPad
+	line1 := r.y + (r.h-2*uiTextCharHeight-2)/2
+	line2 := line1 + uiTextCharHeight + 2
 	loadOnly := saving && saveRowIsLoadOnly(row)
-	nameX := x + slotW
+	nameX := x + saveRowSlotW(labelW)
 
 	if !sum.Exists {
 		// One line, centred: an empty slot has nothing for the second.
-		y := r.y + (r.h-uiTextCharHeight)/2
+		y := uiRowTextY(r)
 		empty := uitext.Text("ui.save_empty")
 		if saveRowIsLoadOnly(row) {
 			empty = uitext.Text("ui.save_not_written")
@@ -143,32 +206,19 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, lab
 		return
 	}
 	style.draw(screen, label, x, line1, gameplayInk.muted)
-	when := saveTimeLabel(sum.SavedAt)
 	nameInk := gameplayInk.text
 	if focused {
 		nameInk = gameplayInk.heading
 	}
 	if loadOnly {
-		nameInk, when = gameplayInk.muted, uitext.Text("ui.save_load_only")
+		nameInk = gameplayInk.muted
 	}
-	place := mapDisplayName(sum.MapKey)
-	title := sum.Name
-	if title == "" || saveRowIsLoadOnly(row) {
-		title = place
-	}
-	style.right(screen, when, right, line1, gameplayInk.text)
-	style.draw(screen, clipUIText(title, right-uiTextWidth(when)-12-nameX), nameX, line1, nameInk)
-
-	var details []string
-	if title != place {
-		details = append(details, place)
-	}
-	if levels := saveLevelLabel(sum.Party); levels != "" {
-		details = append(details, levels)
-	}
+	text := saveRowTexts(row, sum, saving, saveRowTextRoom(r, labelW))
+	style.draw(screen, text.title, nameX, line1, nameInk)
+	style.right(screen, text.when, right, line1, gameplayInk.text)
 	style.draw(screen, saveModeLabel(sum.TurnBased), x, line2, gameplayInk.muted)
-	style.right(screen, sum.PlayTime, right, line2, gameplayInk.muted)
-	style.draw(screen, clipUIText(strings.Join(details, " | "), right-uiTextWidth(sum.PlayTime)-12-nameX), nameX, line2, gameplayInk.muted)
+	style.draw(screen, text.details, nameX, line2, gameplayInk.muted)
+	style.right(screen, text.played, right, line2, gameplayInk.muted)
 }
 
 func saveModeLabel(turnBased bool) string {
@@ -211,27 +261,35 @@ func saveLevelLabel(party []SavePartyBrief) string {
 	for _, m := range party[1:] {
 		lo, hi = min(lo, m.Level), max(hi, m.Level)
 	}
-	if lo == hi {
-		return uitext.Text("ui.save_level", lo)
-	}
-	return uitext.Text("ui.save_level_span", lo, hi)
+	return uitext.Text("ui.save_level", config.SpanText(lo, hi))
 }
 
-// drawSaveRowHoverTooltip names the saved party under the cursor, and whether
-// the save belongs to this playthrough.
-func (ui *UISystem) drawSaveRowHoverTooltip(screen *ebiten.Image, l saveListLayout) {
+// drawSaveRowHoverTooltip names the saved party under the cursor, its play
+// time, and whether the save belongs to this playthrough. What its row, drawn
+// with the same saving, had to cut leads, whole.
+func (ui *UISystem) drawSaveRowHoverTooltip(screen *ebiten.Image, l saveListLayout, saving bool) {
 	mx, my := uiCursorPosition()
 	i := l.rowAt(mx, my)
 	if i < 0 {
 		return
 	}
-	sum := GetSaveRowSummary(ui.game.pageSaveRow(i))
+	row := ui.game.pageSaveRow(i)
+	sum := GetSaveRowSummary(row)
 	if !sum.Exists {
 		return
 	}
 	var lines []string
+	text := saveRowTexts(row, sum, saving, saveRowTextRoom(l.rows[i], saveRowLabelWidth()))
+	for _, whole := range []string{text.wholeTitle, text.wholeDetails, text.wholePlayed} {
+		if whole != "" {
+			lines = append(lines, whole)
+		}
+	}
 	for _, m := range sum.Party {
 		lines = append(lines, uitext.Text("ui.save_hover_member", m.Name, m.Level, character.CharacterClass(m.Class).String()))
+	}
+	if sum.PlayTime != "" {
+		lines = append(lines, uitext.Text("ui.save_played", sum.PlayTime))
 	}
 	if sum.RunID != "" && sum.RunID == ui.game.playthroughID {
 		lines = append(lines, uitext.Text("ui.save_this_playthrough"))

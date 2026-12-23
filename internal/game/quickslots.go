@@ -145,9 +145,9 @@ func (ui *UISystem) drawQuickSlotBar(screen *ebiten.Image, charIdx, row, barX, b
 		} else {
 			drawFilledRect(screen, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), color.Black)
 		}
-		if ptInRect(mouseX, mouseY, r) {
+		if interactive && ptInRect(mouseX, mouseY, r) {
 			drawItemSlotHighlight(screen, layoutRectOf(r), itemHoverGold, 2)
-			if interactive && item != nil && !ui.game.drag.active {
+			if item != nil && !ui.game.drag.active {
 				ui.hoverQuickSlot(charIdx, i, *item, ch, strip, mouseX+16, mouseY+8)
 			}
 		}
@@ -276,18 +276,14 @@ func (ui *UISystem) quickInvSlotDragSource(invIndex, x, y, w, h int, owner ...*c
 	}
 }
 
-// quickSpellCardDragSource captures a spellbook card as a drag source.
-func (ui *UISystem) quickSpellCardDragSource(spellID spells.SpellID, x, y, w, h int) {
-	if ui.displayedInput.building {
-		ui.onDisplayedInput(uiCommandDrag, layoutRect{x, y, w, h}, func() { ui.quickSpellCardDragSource(spellID, x, y, w, h) })
-		return
-	}
-
+// quickSpellCardDragSource captures a spellbook card as a drag source. The
+// card's drag command runs it, once the autocast control has let the press go.
+func (ui *UISystem) quickSpellCardDragSource(spellID spells.SpellID, card layoutRect) {
 	g := ui.game
 	if !g.menuOpen || ui.modalLayerOwnsInput() || !g.drag.armed || g.dragSrc != dragNone {
 		return
 	}
-	if ptInRect(g.drag.startX, g.drag.startY, image.Rect(x, y, x+w, y+h)) {
+	if ptInRect(g.drag.startX, g.drag.startY, image.Rect(card.x, card.y, card.right(), card.bottom())) {
 		if sp, err := spells.CreateSpellItem(spellID); err == nil {
 			g.dragSrc = dragFromSpell
 			g.dragSpellID = spellID
@@ -298,9 +294,9 @@ func (ui *UISystem) quickSpellCardDragSource(spellID spells.SpellID, x, y, w, h 
 
 // quickTrapCardDragSource captures a trap-book recipe card as a drag source
 // (trapper parity with spells - a trap recipe is book-owned, like a spell).
-func (ui *UISystem) quickTrapCardDragSource(key string, x, y, w, h int) {
+func (ui *UISystem) quickTrapCardDragSource(key string, card layoutRect) {
 	if ui.displayedInput.building {
-		ui.onDisplayedInput(uiCommandDrag, layoutRect{x, y, w, h}, func() { ui.quickTrapCardDragSource(key, x, y, w, h) })
+		ui.onDisplayedInput(uiCommandDrag, card, func() { ui.quickTrapCardDragSource(key, card) })
 		return
 	}
 
@@ -308,7 +304,7 @@ func (ui *UISystem) quickTrapCardDragSource(key string, x, y, w, h int) {
 	if !g.menuOpen || ui.modalLayerOwnsInput() || !g.drag.armed || g.dragSrc != dragNone {
 		return
 	}
-	if ptInRect(g.drag.startX, g.drag.startY, image.Rect(x, y, x+w, y+h)) {
+	if ptInRect(g.drag.startX, g.drag.startY, image.Rect(card.x, card.y, card.right(), card.bottom())) {
 		if it, ok := config.TrapItem(key); ok {
 			g.dragSrc = dragFromTrap
 			g.dragTrapKey = key
@@ -803,7 +799,7 @@ func (ui *UISystem) drawQuickSecondRowCheck(screen *ebiten.Image, ch *character.
 		edge, ink = gameplayInk.focus, gameplayInk.heading
 	}
 	drawBuildCheck(screen, layoutRect{r.x, r.y + (r.h-box)/2, box, box}, ch.QuickSecondRow, edge)
-	drawUITextColored(screen, label, r.x+box+pad, r.y+(r.h-uiTextCharHeight)/2, ink)
+	drawUITextColored(screen, label, r.x+box+pad, uiRowTextY(r), ink)
 	hit := layoutRect{r.x, r.y - 2, r.w, r.h + 4}
 	ui.onGatedClick(hit, func() bool { return !ui.modalLayerOwnsInput() }, func() {
 		ui.game.setQuickSecondRow(ch, !ch.QuickSecondRow)

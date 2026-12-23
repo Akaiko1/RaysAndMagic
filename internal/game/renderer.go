@@ -68,6 +68,7 @@ type Renderer struct {
 	statusGlyphsWarmed bool
 	worldBadgeImages   map[worldBadgeKey]*ebiten.Image
 	floorPreparation   *floorPreparation
+	floorBottom        int // the row the floor and its fields end at; 0 is the whole view
 
 	rangedPoser        rangedPoser
 	rangedSunFlame     rangedSunFlameRenderer
@@ -2107,7 +2108,11 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	x0 := float32(0)
 	x1 := float32(screenWidth)
 	y0 := float32(horizon)
-	y1 := float32(screenHeight)
+	bottom := screenHeight
+	if r.floorBottom > 0 {
+		bottom = r.floorBottom
+	}
+	y1 := float32(bottom)
 	vertices := [4]ebiten.Vertex{
 		{DstX: x0, DstY: y0, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1},
 		{DstX: x1, DstY: y0, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1},
@@ -2121,7 +2126,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	op.Images[2] = r.floorTextureIndexMap
 	op.Images[3] = r.floorShoreMap
 	worldDrawFloorShader(screen, vertices[:], indices[:], shaderProgram(portableFloor), op)
-	view := floorViewport{float64(screenWidth), float64(screenHeight), horizon, rowFactor, worldProjectionOf(screen)}
+	view := floorViewport{float64(screenWidth), float64(bottom), horizon, rowFactor, worldProjectionOf(screen)}
 	r.drawGroundFields(screen, view, vertices[:], indices[:])
 	r.drawTelegraphFloor(screen, view, vertices[:], indices[:])
 }

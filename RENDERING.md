@@ -50,20 +50,28 @@ and compiles Metal or Windows DXBC when the host's native compiler is available.
 
 - macOS: Xcode plus the Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 - Windows: Windows SDK `fxc.exe` on PATH, for example from a Developer Command Prompt.
-- Cross-building Windows on macOS keeps DirectX runtime compilation unless FXC
-  is available. It does not turn Metal libraries into DirectX binaries.
+- Cross-building Windows on macOS leaves DirectX to runtime compilation unless
+  FXC is available or the archive already holds current DirectX binaries from a
+  Windows host. It does not turn Metal libraries into DirectX binaries.
 
 The GitHub release workflow first generates DirectX binaries on a Windows
 runner with FXC, then downloads that artifact to the macOS job. The release
-build adds Metal libraries and embeds both platforms. The merge keeps only
-identical SourceIDs, so changed shaders/engine versions cannot reuse stale
-binaries. The macOS job ensures the Metal Toolchain is available. No generated
-archive is committed and no player-side developer tools are required.
+build adds Metal libraries and embeds both platforms. A binary is kept only
+while the generated source and the compiler command behind it stay the same, so
+changed shaders, options or engine versions cannot reuse stale ones; a host that
+has the compiler also rebuilds when the compiler's files (for Metal, also the
+SDK version) change. Both jobs set `RAM_REQUIRE_SHADERS` to the backends they
+must deliver, and the generator fails when a shader lacks one of them. The macOS
+job ensures the Metal Toolchain is available. No generated archive is committed
+and no player-side developer tools are required.
 
 Ebitengine 2.10 does not expose an API for exporting runtime-compiled GPU
 shaders into an application-owned disk cache. The release therefore ships
-precompiled artifacts; missing entries compile normally at runtime. Do not
-confuse this with the self-populating pixel cache described below.
+precompiled artifacts; missing entries compile normally at runtime. One shader
+is left out on purpose: `floor_loop.kage`, the looped floor that OpenGL and
+some Metal targets draw. FXC cannot compile it, and the startup probe draws
+every archive entry on every backend, so those targets compile it at startup.
+Do not confuse this with the self-populating pixel cache described below.
 
 The generated `internal/shadercache/data/shaders.json.gz` is ignored by Git and
 embedded in built executables. It is not a runtime dependency beside the app.
@@ -73,7 +81,7 @@ engine; SourceIDs intentionally invalidate stale artifacts. Build generation
 publishes only after successful compilation and reports the included backends.
 
 Both executable entry points validate the embedded archive before loading game
-content. A hidden child process draws every original Kage program with the
+content. A hidden child process draws every archived Kage program with the
 archive registered, then forces GPU submission. Only a successful probe allows
 the main process to register the artifacts. Malformed archives, rejected native
 binaries, probe failures and a 30-second timeout leave runtime compilation in

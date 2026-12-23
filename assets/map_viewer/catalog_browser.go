@@ -510,7 +510,7 @@ func (v *viewer) filteredLegend() []legendEntry {
 				end := min(start+24, len(es))
 				label := sub
 				if len(es) > 24 {
-					label += fmt.Sprintf(" [%d-%d]", start+1, end)
+					label += " [" + config.SpanText(start+1, end) + "]"
 				}
 				sid := fmt.Sprintf("%s/%s/%d", id, sub, start)
 				closed := v.legendCollapsed[sid] && !search

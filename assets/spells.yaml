@@ -1063,7 +1063,13 @@ spells:
     aoe_radius_tiles: 5.0
     # The bolt only opens the rain. A star strikes everyone on its tile as it
     # lands, at its own moment in this window after the burst.
-    starfall: {first_land_seconds: 0.6, last_land_seconds: 1.6}
+    starfall:
+      first_land_seconds: 0.6
+      last_land_seconds: 1.6
+      # Share of that moment left to chance; the rest is the tile's distance
+      # from the burst. 0 is a ring that spreads outward, 1 is pure chance.
+      random_share: 0.8
+      aftermath_seconds: 0.83   # how long a landed star still glows, look only
     physics:
       speed_tiles: 16.0
       range_tiles: 9.0

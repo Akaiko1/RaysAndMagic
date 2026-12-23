@@ -60,12 +60,6 @@ type (
 	}
 )
 
-// UI Dimension constants
-const (
-	UIRowHeight  = 20
-	UIRowSpacing = 25
-)
-
 // UISystem handles all user interface rendering and logic
 type UISystem struct {
 	entryScene      entryScenery
@@ -255,10 +249,9 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 	defer func() { ui.renderedModalSnapshot = ui.topModalSnapshot() }()
 	// Draw base game UI elements
 	ui.drawGameplayUI(screen)
-	ui.drawWatcherCard(screen)
-
-	// Draw debug/info elements
 	ui.drawDebugInfo(screen)
+	// A short window has no room beside the debug panel: the story card stays whole.
+	ui.drawWatcherCard(screen)
 
 	// Draw Game Over overlay if active
 	if ui.game.gameOver {

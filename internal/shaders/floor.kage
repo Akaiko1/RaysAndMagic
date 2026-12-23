@@ -4,17 +4,13 @@ package main
 
 //include floor_material.kageinc
 
-// Specialize dry land so the compiler can drop bank, gradient and surf work.
-func floorGroundAt(q,owner vec2,own vec4,lod vec3,taps vec4,mask vec2,waterDistance float,noise vec2,dry bool) vec4 {
-	if dry { return floorGround(q,owner,own,lod,taps,mask,floorShoreReach,noise,true) }
-	return floorGround(q,owner,own,lod,taps,mask,waterDistance,noise,false)
-}
-
 // FXC fails with X3511 when it tries to unroll a loop around this body.
-func floorFiltered(q0,q1,q2 vec2,lod vec3,taps vec4,mask,noise vec2) vec3 {
-	rgb := floorTap(q1,q0,q2,lod,taps,mask,noise)
-	if taps == vec4(0) {
-		rgb = (floorTap(q0,q0,q0,lod,taps,mask,noise)+rgb+floorTap(q2,q2,q2,lod,taps,mask,noise))/floorTaps
-	}
-	return rgb
+func floorFiltered(q0,q1,q2 vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec3 {
+	rgb := floorTap(q1,q0,q2,lod,taps,fine,mask,noise)
+	if taps != vec4(0) && fine.z<=floorFineReads { return rgb }
+	point, row := q0, fine
+	if taps != vec4(0) { point, row = q1, floorRowTurned(fine) }
+	rgb += floorTap(point,q0,q2,lod,taps,row,mask,noise)
+	if taps != vec4(0) { return rgb/2.0 }
+	return (rgb+floorTap(q2,q0,q2,lod,taps,fine,mask,noise))/floorTaps
 }

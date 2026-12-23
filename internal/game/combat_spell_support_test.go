@@ -628,7 +628,7 @@ func TestAutocastDuplicateCasters(t *testing.T) {
 				m.X = g.camera.X + 32
 				m.BeginPlayerEngagement()
 				gl := &GameLoop{game: g}
-				sp1, sp2 := first.SpellPoints, second.SpellPoints
+				sp1, sp2, logged := first.SpellPoints, second.SpellPoints, len(g.combatLogHistory)
 				gl.updateAutomaticTechniques()
 				paid := first.SpellPoints
 				if paid >= sp1 || first.AutocastCD.Frames != g.config.AutocastIntervalRounds*g.combatRoundFrames() {
@@ -640,6 +640,11 @@ func TestAutocastDuplicateCasters(t *testing.T) {
 				}
 				if first.ActionsRemaining != 2 || second.ActionsRemaining != 2 || first.RTCooldown != 0 || second.RTCooldown != 0 {
 					t.Fatal("automatic cast changed actions or recovery")
+				}
+				if d := config.Technique(key); d != nil {
+					if lines := g.combatLogHistory[logged:]; len(lines) != 1 || !strings.Contains(lines[0].Text, first.Name) || !strings.Contains(lines[0].Text, d.Name) {
+						t.Fatalf("the log does not name one automatic technique: %v", lines)
+					}
 				}
 			})
 		}

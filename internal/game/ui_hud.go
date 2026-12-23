@@ -51,12 +51,15 @@ const (
 	partySealGap           = 3
 	partyPanelContentRight = panelPortraitX
 	// The readouts of the narrowest card stand whole on this width: a hero's
-	// name and level and three-digit meters in the widest font. A longer name
-	// or status also takes partyTextReach on both sides.
+	// name and level and three-digit meters in most fonts. A longer name or
+	// status also takes partyTextReach on both sides, a wider meter
+	// partyMeterReach.
 	partyCardMinContentW  = 98
 	partyTextReach        = partySealGap + 1 // a line keeps a clear pixel at its ends
+	partyMeterReach       = partySealGap - 1 // so does a meter's frame
 	partyLevelGap         = 5                // between the name and the level
 	partyTitleReach       = 10               // a title may run this far toward the icons beside it
+	partyPoolRoom         = 999              // every card plans for HP and SP up to this
 	utilityStatusIconSize = 24
 )
 
@@ -107,33 +110,55 @@ type partyCardContentLayout struct {
 	sealReach             int // from the readouts back to the picture's edge
 }
 
-// partyLevelText is the level beside a hero's name, partyTitleW what both take.
-func partyLevelText(m *character.MMCharacter) string { return fmt.Sprintf("L%d", m.Level) }
-
-func partyTitleW(m *character.MMCharacter) int {
-	return uiTextWidth(m.Name) + partyLevelGap + uiTextWidth(partyLevelText(m))
+// partyTitle is a card's top line: the hero's name with the level levelX
+// pixels to the right of its start.
+type partyTitle struct {
+	level     string
+	levelX, w int
 }
 
-// partyMeterW is the meter width that shows every hero's readouts whole, the
-// name above them included. Three digits are the least it plans for, so a card
-// keeps its shape as heroes grow.
-func (g *MMGame) partyMeterW() int {
-	w := uiTextWidth(meterText(uitext.Text("ui.hp"), 888, 888))
-	for _, m := range g.party.Members {
+func partyTitleOf(m *character.MMCharacter) partyTitle {
+	t := partyTitle{level: fmt.Sprintf("L%d", m.Level), levelX: uiTextWidth(m.Name) + partyLevelGap}
+	t.w = t.levelX + uiTextWidth(t.level)
+	return t
+}
+
+// partyReadout is what a hero's card prints: the title and the two meters.
+type partyReadout struct {
+	title  partyTitle
+	hp, sp partyMeter
+}
+
+// partyReadouts measures every hero's readout and gives the meter width that
+// shows them all with their labels, the title above the meters included; the
+// narrowest cards have less and drop the label (partyMeter.text). It plans for any
+// pool up to partyPoolRoom and for a larger one's own maximum, so a card keeps
+// its shape while the numbers change.
+func (g *MMGame) partyReadouts() (cards []partyReadout, meterW int) {
+	hp, sp, n := uitext.Text("ui.hp"), uitext.Text("ui.sp"), widestUINumber(partyPoolRoom)
+	textW, titleW := max(uiTextWidth(meterText(hp, n, n)), uiTextWidth(meterText(sp, n, n))), 0
+	cards = make([]partyReadout, len(g.party.Members))
+	for i, m := range g.party.Members {
 		if m == nil {
 			continue
 		}
-		w = max(w, uiTextWidth(meterText(uitext.Text("ui.hp"), max(m.HitPoints, m.MaxHitPoints), m.MaxHitPoints)),
-			uiTextWidth(meterText(uitext.Text("ui.sp"), max(m.SpellPoints, m.MaxSpellPoints), m.MaxSpellPoints)),
-			partyTitleW(m)-partyTitleReach-2*partyMeterInset)
+		c := partyReadout{partyTitleOf(m), newPartyMeter(hp, m.HitPoints, m.MaxHitPoints), newPartyMeter(sp, m.SpellPoints, m.MaxSpellPoints)}
+		titleW = max(titleW, c.title.w)
+		textW = max(textW, c.hp.textW, c.sp.textW)
+		cards[i] = c
 	}
-	return w + 2*partyMeterInset
+	return cards, max(titleW-partyTitleReach, textW+2*partyMeterInset)
+}
+
+func (g *MMGame) partyMeterW() int {
+	_, meterW := g.partyReadouts()
+	return meterW
 }
 
 // Each icon has a complete square and room for the hover rim. Narrow
 // cards put the three icons below the information instead of squeezing
-// the name, level or meter readouts into a second narrow column. A meter is
-// never narrower than meterW (partyMeterW).
+// the name, level or meter readouts into a second narrow column. meterW is
+// what a labelled meter needs (partyReadouts).
 func makePartyCardContentLayout(panelX, panelY, panelW, meterW int) partyCardContentLayout {
 	const (
 		count   = len(partyEquipmentSlots)
@@ -157,17 +182,22 @@ func makePartyCardContentLayout(panelX, panelY, panelW, meterW int) partyCardCon
 		sp = layoutRect{x, hp.bottom() + 2, statsW, hp.h}
 		equipment = layoutRect{box.right() - equipW, panelY + 42 - side/2, equipW, side}
 	} else {
+		// Meters a little wider than the column reach evenly into the clear
+		// pixels at its ends, as the title and the status do.
+		reach := func(need int) int { return min(partyMeterReach, max(0, (need-w+1)/2)) }
 		// A single row of meters frees height for the icons when both
 		// readouts fit; the smallest cards need the full width for each.
-		if w >= 2*meterW+iconGap {
+		if row := 2*meterW + iconGap; w+2*partyMeterReach >= row {
+			r := reach(row)
 			box.y, box.h = panelY+5, 89
-			hp = layoutRect{x, panelY + 22, (w - iconGap) / 2, partyMeterRowH}
-			sp = layoutRect{box.right() - hp.w, hp.y, hp.w, hp.h}
+			hp = layoutRect{x - r, panelY + 22, (w + 2*r - iconGap) / 2, partyMeterRowH}
+			sp = layoutRect{box.right() + r - hp.w, hp.y, hp.w, hp.h}
 			side = rowIcon
 		} else {
+			r := reach(meterW)
 			box.y, box.h = panelY+4, 91
-			hp = layoutRect{x, box.y + uiTextCharHeight, w, partyMeterStackedH}
-			sp = layoutRect{x, hp.bottom(), w, hp.h}
+			hp = layoutRect{x - r, box.y + uiTextCharHeight, w + 2*r, partyMeterStackedH}
+			sp = layoutRect{hp.x, hp.bottom(), hp.w, hp.h}
 			side = min(23, (w-(count-1)*iconGap)/count)
 			status.x, status.w = x-partyTextReach, w+2*partyTextReach
 		}
@@ -344,15 +374,19 @@ const partyStatusTurnSeconds = 1.5
 // partyStatusTurns splits a status list into lines no wider than room, whole
 // names at a time and a comma only between two names of a line.
 func partyStatusTurns(full string, room int) []string {
+	if uiTextWidth(full) <= room {
+		return []string{full}
+	}
 	return wrapUIItems(strings.Split(full, ","), ", ", room)
 }
 
 // The list stands under the meters or borrows the rest of the row.
 func partyStatusLineLayout(content partyCardContentLayout, full string, rowRight int) partyStatusLine {
 	box := layoutRect{content.stats.x, content.status.y, min(content.stats.w, rowRight-content.stats.x), content.status.h}
-	if uiTextWidth(full) > box.w-2 {
-		box.x, box.w = content.status.x, content.statusRoom(rowRight)+2
+	if uiTextWidth(full) <= box.w-2 {
+		return partyStatusLine{box: box, lines: []string{full}}
 	}
+	box.x, box.w = content.status.x, content.statusRoom(rowRight)+2
 	return partyStatusLine{box: box, lines: partyStatusTurns(full, box.w-2)}
 }
 
@@ -818,15 +852,16 @@ func (ui *UISystem) partyCardEffects(index, w, h int, needed bool) *ebiten.Image
 	return img
 }
 
-func drawPartyMeter(screen *ebiten.Image, x, y, w, h, current, maximum int, label string, fill color.RGBA) {
+func drawPartyMeter(screen *ebiten.Image, box layoutRect, m partyMeter, fill color.RGBA) {
+	x, y, w, h := box.x, box.y, box.w, box.h
 	if w <= 0 || h <= 0 {
 		return
 	}
 	uiFillRect(screen, float32(x), float32(y), float32(w), float32(h), color.RGBA{3, 5, 9, 230}, false)
 	innerW := max(0, w-2)
-	if maximum > 0 && current > 0 {
-		value := min(current, maximum)
-		filled := innerW * value / maximum
+	if m.maximum > 0 && m.current > 0 {
+		value := min(m.current, m.maximum)
+		filled := innerW * value / m.maximum
 		uiFillRect(screen, float32(x+1), float32(y+1), float32(filled), float32(max(0, h-2)), fill, false)
 		if filled > 0 {
 			uiFillRect(screen, float32(x+1), float32(y+1), float32(filled), 2, metalShade(fill, .2), false)
@@ -836,7 +871,7 @@ func drawPartyMeter(screen *ebiten.Image, x, y, w, h, current, maximum int, labe
 	// Keep the pixel font at its native scale. Fractional text scaling becomes
 	// illegible when the logical framebuffer is enlarged to a Retina window.
 	textBox := layoutRect{x: x + partyMeterInset, y: y, w: w - 2*partyMeterInset, h: h}
-	text := meterText(label, current, maximum)
+	text := m.text(textBox.w)
 	tx := textBox.x + (textBox.w-uiTextWidth(text))/2
 	drawUITextColored(screen, text, tx, uiInkCenteredY(textBox, partyMeterLetters), color.White)
 	// Snap the rail last, so even fractional-scale text filtering stays inside.
@@ -851,10 +886,30 @@ const partyMeterLetters = "HPS/0123456789"
 // partyMeterInset keeps a meter's readout clear of its rail.
 const partyMeterInset = 2
 
-// meterText is a meter's readout, "HP 33/33"; the card layout gives every
-// meter the width for it (partyMeterW).
+// meterText is a meter's labelled readout, "HP 33/33".
 func meterText(label string, current, maximum int) string {
 	return fmt.Sprintf("%s %d/%d", label, current, maximum)
+}
+
+// partyMeter is one pool of a hero; textW holds its labelled readout at every
+// value of the pool.
+type partyMeter struct {
+	label                   string
+	current, maximum, textW int
+}
+
+func newPartyMeter(label string, current, maximum int) partyMeter {
+	return partyMeter{label, current, maximum, uiTextWidth(meterText(label, widestUINumber(max(current, maximum)), maximum))}
+}
+
+// text is what the meter prints in room px. The narrowest cards have no room
+// for the label beside four digits: the numbers stand alone, named by the
+// meter's colour and place, at every value of the pool.
+func (m partyMeter) text(room int) string {
+	if m.textW > room {
+		return fmt.Sprintf("%d/%d", m.current, m.maximum)
+	}
+	return meterText(m.label, m.current, m.maximum)
 }
 
 func centeredIconRowX(barX, barW, iconSize, gap, count int) int {
@@ -870,7 +925,8 @@ func (ui *UISystem) partyCardClicksBlocked() bool {
 }
 
 // hudClicksBlocked protects HUD controls covered by either a modal or the
-// character hub. The persistent party-card controls use their narrower gate.
+// character hub: they answer neither clicks nor hover. The persistent
+// party-card controls use their narrower gate.
 func (ui *UISystem) hudClicksBlocked() bool {
 	return ui.modalLayerOwnsInput() || ui.game.menuOpen
 }
@@ -893,7 +949,7 @@ func (ui *UISystem) drawGameplayUI(screen *ebiten.Image) {
 func (ui *UISystem) drawDebugInfo(screen *ebiten.Image) {
 	ui.drawInstructions(screen)
 	if ui.game.showFPS {
-		ui.drawFPSCounter(screen)
+		ui.fpsLabels.draw(screen, ui.fpsPanelLines(), fpsPanelX, fpsPanelY)
 	}
 }
 
@@ -941,7 +997,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 	judges := ui.game.judgmentBosses()
 	mouseX, mouseY := uiCursorPosition()
 	chipsLive := !ui.partyCardClicksBlocked()
-	meterW := ui.game.partyMeterW()
+	readouts, meterW := ui.game.partyReadouts()
 	iconsLive := chipsLive && !ui.game.drag.active && !ui.game.dragPickedUp && !ui.game.stashDragPickedUp
 	for i, member := range ui.game.party.Members {
 		selected := i == ui.game.selectedChar
@@ -1008,21 +1064,18 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		content := makePartyCardContentLayout(panelX, panelY, panelW, meterW)
 		ui.sealBadges = ui.game.heroStackBadges(ui.sealBadges, member, judges)
 		seals := heroSealColumn(panelX, panelY, panelW, len(ui.sealBadges))
-		titleW := partyTitleW(member)
-		title := content.titleBox(seals[0], titleW)
-		nameX := title.x + max(0, (title.w-titleW)/2)
+		label := readouts[i].title
+		title := content.titleBox(seals[0], label.w)
+		nameX := title.x + max(0, (title.w-label.w)/2)
 		nameColor := raritySilver
 		if i == ui.game.selectedChar {
 			nameColor = rarityGold
 		}
 		drawUITextColored(screen, member.Name, nameX, title.y, nameColor)
-		drawUITextColored(screen, partyLevelText(member), nameX+uiTextWidth(member.Name)+partyLevelGap, title.y, color.RGBA{175, 190, 215, 255})
+		drawUITextColored(screen, label.level, nameX+label.levelX, title.y, color.RGBA{175, 190, 215, 255})
 
-		hp, sp := content.hp, content.sp
-		drawPartyMeter(screen, hp.x, hp.y, hp.w, hp.h,
-			member.HitPoints, member.MaxHitPoints, uitext.Text("ui.hp"), color.RGBA{156, 42, 48, 245})
-		drawPartyMeter(screen, sp.x, sp.y, sp.w, sp.h,
-			member.SpellPoints, member.MaxSpellPoints, uitext.Text("ui.sp"), color.RGBA{38, 88, 160, 245})
+		drawPartyMeter(screen, content.hp, readouts[i].hp, color.RGBA{156, 42, 48, 245})
+		drawPartyMeter(screen, content.sp, readouts[i].sp, color.RGBA{38, 88, 160, 245})
 
 		// Add character condition status
 		statusText := ui.game.partyConditionLabel(member)
@@ -1371,7 +1424,7 @@ func (g *MMGame) spellStatusRail() (spellStatusRailLayout, bool) {
 	const iconGap = 5
 	const barPadding = 4
 	iconPitch := iconSize + iconGap
-	barX := 10
+	barX := hudLeftInset
 	rightEdge := g.config.GetScreenWidth() - 10
 	if actions, visible := inGameActionBarLayout(g); visible {
 		rightEdge = actions.bounds.x - 10
@@ -1416,12 +1469,13 @@ func (ui *UISystem) drawSpellStatusBar(screen *ebiten.Image) {
 	uiFillRect(screen, float32(bar.x+2), float32(bar.y+2), float32(bar.w-4), 2, color.RGBA{88, 118, 158, 190}, false)
 	drawThinRail(screen, bar, ui.metal)
 
+	live := !ui.hudClicksBlocked()
+	mouseX, mouseY := uiCursorPosition()
 	for i, status := range rail.statuses {
 		icon := rail.icons[i]
 		x, y, w, h := ui.drawSpellIcon(screen, icon.x, icon.y, icon.w, status.Icon, status.Fallback, status.Duration, status.MaxDuration, ui.game.buffStatusCount(status.ID))
 		ui.handleBuffIconClick(x, y, w, h, status.ID)
-		mouseX, mouseY := uiCursorPosition()
-		if isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
+		if live && isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
 			lines, plate := ui.game.buffStatusCardRows(status)
 			ui.queueCardTooltip(lines, nil, plate, nil, status.Icon, mouseX+12, mouseY+8)
 		}
@@ -1962,11 +2016,29 @@ func (ui *UISystem) drawCombatLogOverlay(screen *ebiten.Image) {
 	drawUITextColored(screen, "Mouse wheel / arrows to scroll", contentX, y+h-24, color.RGBA{180, 180, 190, 255})
 }
 
-// Translucent text-panel geometry for the FPS/perf overlay.
 const (
+	// hudLeftInset is where the HUD's left column starts: the hints, the perf
+	// panel's text and the effect rail.
+	hudLeftInset = 10
+	hudHintsTop  = 10
+
+	// Translucent text-panel geometry for the FPS/perf overlay.
 	textPanelLineHeight = 16
 	textPanelPadding    = 6
+
+	// The perf panel hangs under the two hint rows, clear of the compass and
+	// the combat log. The Focus mode row stays free, so the panel never jumps.
+	fpsPanelX = hudLeftInset - textPanelPadding
+	fpsPanelY = hudHintsTop + 2*textPanelLineHeight + 4
 )
+
+// textPanelSize is the plate that holds lines in the given font.
+func textPanelSize(font *uiGlyphAtlas, lines []string) (w, h int) {
+	for _, line := range lines {
+		w = max(w, font.width(line))
+	}
+	return w + 2*textPanelPadding, len(lines)*textPanelLineHeight + 2*textPanelPadding
+}
 
 // The live counters can produce hundreds of distinct strings per second.
 // Keep two small targets instead of evicting labels from the shared text cache
@@ -1986,12 +2058,9 @@ type fpsLabelRow struct {
 // a transparent texel around each label for filtering at fractional scales.
 func (s *fpsLabelSheet) prepare(font *uiGlyphAtlas, lines []string) (width, height int) {
 	const gutter = 1
-	const stride = uiTextCharHeight + 2*(uiLabelRadius+gutter)
-	widest := 0
-	for _, line := range lines {
-		widest = max(widest, font.width(line))
-	}
-	size := image.Pt(font.labelMaskWidth(widest)+2*(uiLabelRadius+gutter), len(lines)*stride)
+	const stride = uiLabelMaskH + 2*(uiLabelRadius+gutter)
+	width, height = textPanelSize(font, lines)
+	size := image.Pt(font.labelMaskWidth(width-2*textPanelPadding)+2*(uiLabelRadius+gutter), len(lines)*stride)
 	if s.labels == nil || size.X > s.labels.Bounds().Dx() || size.Y > s.labels.Bounds().Dy() {
 		if s.labels != nil {
 			old := s.labels.Bounds().Size()
@@ -2042,15 +2111,17 @@ func (s *fpsLabelSheet) prepare(font *uiGlyphAtlas, lines []string) (width, heig
 		normalText.paintLabel(dst, s.masks, row.bounds.Inset(uiLabelRadius), uiLabelRadius, color.White)
 		dst.Recycle()
 	}
-	return widest + 2*textPanelPadding, len(lines)*textPanelLineHeight + 2*textPanelPadding
+	return width, height
 }
 
+// draw puts the panel's top left corner at x, y, so the text keeps its place
+// while the numbers change width.
 func (s *fpsLabelSheet) draw(screen *ebiten.Image, lines []string, x, y int) {
 	w, h := s.prepare(activeUIFont(), lines)
-	uiFillRect(screen, float32(x-w), float32(y), float32(w), float32(h), color.RGBA{0, 0, 0, 120}, false)
+	uiFillRect(screen, float32(x), float32(y), float32(w), float32(h), color.RGBA{0, 0, 0, 120}, false)
 	for i := range lines {
 		src := s.labels.RecyclableSubImage(s.rows[i].bounds)
-		drawLabelImage(screen, src, s.font, x-w+textPanelPadding, y+textPanelPadding+i*textPanelLineHeight, 1)
+		drawLabelImage(screen, src, s.font, x+textPanelPadding, y+textPanelPadding+i*textPanelLineHeight, 1)
 		src.Recycle()
 	}
 }
@@ -2080,8 +2151,8 @@ func (ui *UISystem) compassRadius() int {
 	return min(max(radius, compassMinRadius), compassMaxRadius)
 }
 
-// drawFPSCounter draws the FPS counter in the top-right corner
-func (ui *UISystem) drawFPSCounter(screen *ebiten.Image) {
+// fpsPanelLines is the text of the perf panel.
+func (ui *UISystem) fpsPanelLines() []string {
 	// Use Ebiten's built-in FPS counter which is more reliable
 	fps := ebiten.ActualFPS()
 	tps := ebiten.ActualTPS()
@@ -2112,9 +2183,7 @@ func (ui *UISystem) drawFPSCounter(screen *ebiten.Image) {
 			lines = append(lines, fmt.Sprintf("frame p50/95/99: %.1f/%.1f/%.1f", p50, p95, p99))
 		}
 	}
-
-	_, compassY := ui.getCompassCenter()
-	ui.fpsLabels.draw(screen, lines, ui.game.config.GetScreenWidth()-10, compassY+ui.compassRadius()+10)
+	return lines
 }
 
 // interactionPromptText is the "Press SPACE to ..." wording for an object in
@@ -2161,8 +2230,8 @@ func (g *MMGame) interactionPromptText(npc *character.NPC) string {
 
 // drawInstructions draws the control instructions
 func (ui *UISystem) drawInstructions(screen *ebiten.Image) {
-	drawUIText(screen, "ESC: Main menu", 10, 10)
+	drawUIText(screen, "ESC: Main menu", hudLeftInset, hudHintsTop)
 	if ui.game.focusModeActive() {
-		drawUITextColored(screen, "Focus mode", 10, 10+textPanelLineHeight, focusModeMetal)
+		drawUITextColored(screen, "Focus mode", hudLeftInset, hudHintsTop+textPanelLineHeight, focusModeMetal)
 	}
 }

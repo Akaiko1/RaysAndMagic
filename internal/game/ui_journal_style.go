@@ -19,10 +19,8 @@ const readingTextScale = 2
 const readingLineHeight = 32
 
 func drawReadingText(dst *ebiten.Image, text string, x, y int, col color.Color) {
-	label := outlinedLabelImage(text, col)
-	b := label.Bounds()
-	// Integer enlargement of the same cached labels used by the top banners.
-	uiDrawImageScaled(dst, label, float64(x), float64(y), float64(b.Dx())*readingTextScale, float64(b.Dy())*readingTextScale, nil)
+	ox, oy := uiLabelOrigin(activeUIFont())
+	drawScaledTextSegments(dst, []coloredTextSegment{{text, col}}, x+ox*readingTextScale, y+oy*readingTextScale, readingTextScale)
 }
 
 func (ui *UISystem) drawDialogTab(dst *ebiten.Image, r layoutRect, active bool) {
@@ -175,7 +173,7 @@ func (ui *UISystem) drawJournalEntry(dst *ebiten.Image, quest *quests.Quest, r l
 			tint = rarityGold
 		}
 		ui.drawButtonFrame(dst, button.x, button.y, button.w, button.h, hover)
-		buttonText.draw(dst, uitext.Text("ui.claim_reward"), button.x+10, button.y+4, tint)
+		buttonText.draw(dst, uitext.Text("ui.claim_reward"), button.x+10, uiRowTextY(button), tint)
 		ui.onGatedClick(button, func() bool { return !ui.modalLayerOwnsInput() }, func() { ui.game.claimQuestReward(quest.ID, nil) })
 	}
 	i := -1

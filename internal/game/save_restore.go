@@ -32,10 +32,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.applyTerrainChanges(g.terrainChanges, true)
 	g.terrainChanges = nil
 	g.cancelDayNightSkip()
-	g.pendingWard = nil
-	g.activeNotice = nil
-	g.cancelCampPresentation()
-	g.closeStoryScreen()
+	g.closeRunScreens()
 	g.profileKilled = nil
 	g.discardFish()
 	wm.RandomizeEnvironmentSprites()
@@ -172,9 +169,6 @@ func guardianHomesLoaded(wm *world.WorldManager, save *GameSave) error {
 }
 
 func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, targetWorld *world.World3D) {
-	// Loading replaces the timeline, including any carried split and picker.
-	g.closeConversation()
-	g.closeMainMenu()
 	g.clearFocusMode()
 	// Update world reference and visuals
 	g.world = targetWorld
@@ -212,7 +206,6 @@ func (g *MMGame) restoreSavedTimeline(wm *world.WorldManager, save *GameSave, ta
 	g.combatLogHistory = g.combatLogHistory[:0]
 	g.combatLogVersion++
 	g.combatLogScroll = 0
-	g.combatLogOpen = false
 
 	g.UpdateSky()
 	g.collisionSystem.UpdateTileChecker(g.world)

@@ -31,8 +31,8 @@ func TestFPSLabelSheetPixels(t *testing.T) {
 	forEachUIFont(t, func(t *testing.T) {
 		for scale := range scales {
 			runOnDrawFrame(func(_ *ebiten.Image) {
-				const right, top = 374, 7
-				bounds := image.Rect(0, 0, uiPixels(right+7, scale), uiPixels(100, scale))
+				const left, top = 7, 7
+				bounds := image.Rect(0, 0, uiPixels(left+374, scale), uiPixels(100, scale))
 				opts := &ebiten.NewImageOptions{Unmanaged: true}
 				dst := ebiten.NewImageWithOptions(bounds, opts)
 				defer dst.Deallocate()
@@ -45,7 +45,7 @@ func TestFPSLabelSheetPixels(t *testing.T) {
 					{"FPS: 9.9", "TPS: 120.0", "frame p50/95/99: 1.2/2.3/3.4", "  sprites: 0.42ms"},
 				} {
 					dst.Clear()
-					sheet.draw(dst, lines, right, top)
+					sheet.draw(dst, lines, left, top)
 					dst.ReadPixels(got)
 					dst.Clear()
 					widest := 0
@@ -53,9 +53,9 @@ func TestFPSLabelSheetPixels(t *testing.T) {
 						widest = max(widest, uiTextWidth(line))
 					}
 					w, h := widest+2*textPanelPadding, len(lines)*textPanelLineHeight+2*textPanelPadding
-					uiFillRect(dst, float32(right-w), top, float32(w), float32(h), color.RGBA{0, 0, 0, 120}, false)
+					uiFillRect(dst, left, top, float32(w), float32(h), color.RGBA{0, 0, 0, 120}, false)
 					for i, line := range lines {
-						drawUIText(dst, line, right-w+textPanelPadding, top+textPanelPadding+i*textPanelLineHeight)
+						drawUIText(dst, line, left+textPanelPadding, top+textPanelPadding+i*textPanelLineHeight)
 					}
 					dst.ReadPixels(want)
 					if !bytes.Equal(got, want) {

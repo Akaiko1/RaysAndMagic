@@ -125,13 +125,13 @@ func (ui *UISystem) drawSettingsCheckbox(screen *ebiten.Image, toggle layoutRect
 		uiStrokeLine(screen, float32(cx+4), float32(cy+9), float32(cx+8), float32(cy+13), 2, ink, true)
 		uiStrokeLine(screen, float32(cx+8), float32(cy+13), float32(cx+15), float32(cy+5), 2, ink, true)
 	}
-	buttonText.draw(screen, label, toggle.x+46, toggle.y+(toggle.h-uiTextCharHeight)/2, ink)
+	buttonText.draw(screen, label, toggle.x+46, uiRowTextY(toggle), ink)
 }
 
 func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, contentInset int) {
 	g := ui.game
 	note := "Interface and world appearance"
-	drawUITextColored(screen, note, px+panelW-28-uiTextWidth(note), py+settingsPageY+(settingsPageH-uiTextCharHeight)/2, gameplayInk.muted)
+	drawUITextColored(screen, note, px+panelW-28-uiTextWidth(note), uiRowTextY(layoutRect{px, py + settingsPageY, panelW, settingsPageH}), gameplayInk.muted)
 	for row := 0; row < displayBoxes; row++ {
 		box := displaySelectionRect(px, py, panelW, contentInset, row)
 		border := color.RGBA{68, 65, 55, 255}
@@ -173,14 +173,14 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 
 	fontBox := displaySelectionRect(px, py, panelW, contentInset, displayRowFont)
 	fr := displaySliderRect(px, py, panelW, displayRowFont)
-	drawUITextColored(screen, "Aa", fontBox.x1+16, fr.y1+4, color.RGBA{209, 174, 93, 255})
+	drawUITextColored(screen, "Aa", fontBox.x1+16, uiRowTextY(fr.layout()), color.RGBA{209, 174, 93, 255})
 	displaySettingsRowText(px, py, panelW, contentInset, displayRowFont).draw(screen)
 	field := displayFontFieldRect(px, py, panelW)
 	fonts := g.config.Display.Fonts
 	chosen := fonts[g.uiFontIndex()]
 	ui.drawButtonFrame(screen, field.x, field.y, field.w, field.h, g.fontListOpen)
-	buttonText.draw(screen, chosen.Label, field.x+12, field.y+(field.h-uiTextCharHeight)/2, color.RGBA{235, 221, 180, 255})
-	buttonText.draw(screen, "v", field.right()-12-uiTextWidth("v"), field.y+(field.h-uiTextCharHeight)/2, color.RGBA{177, 149, 89, 255})
+	buttonText.draw(screen, chosen.Label, field.x+12, uiRowTextY(field), color.RGBA{235, 221, 180, 255})
+	buttonText.draw(screen, "v", field.right()-12-uiTextWidth("v"), uiRowTextY(field), color.RGBA{177, 149, 89, 255})
 	ui.settingsClick(field, func() {
 		g.audioSettingsSelection = displayRowFont
 		g.fontListOpen = !g.fontListOpen
@@ -188,7 +188,7 @@ func (ui *UISystem) drawDisplaySettings(screen *ebiten.Image, px, py, panelW, co
 
 	propBox := displaySelectionRect(px, py, panelW, contentInset, displayRowProps)
 	pr := displaySliderRect(px, py, panelW, displayRowProps)
-	drawUITextColored(screen, "3D", propBox.x1+12, pr.y1+4, gameplayInk.focus)
+	drawUITextColored(screen, "3D", propBox.x1+12, uiRowTextY(pr.layout()), gameplayInk.focus)
 	displaySettingsRowText(px, py, panelW, contentInset, displayRowProps).draw(screen)
 	toggle := displayPropsToggleRect(px, py, panelW)
 	label := "OFF"
@@ -260,7 +260,7 @@ func (ui *UISystem) drawFontList(screen *ebiten.Image, px, py, panelW int) {
 		if font == nil {
 			font = uiGlyphs()
 		}
-		drawUITextColoredIn(screen, font, f.Label, item.x+12, item.y+(item.h-uiTextCharHeight)/2, color.RGBA{235, 221, 180, 255})
+		drawUITextColoredIn(screen, font, f.Label, item.x+12, font.rowTextY(item), color.RGBA{235, 221, 180, 255})
 		key := f.Key
 		ui.settingsClick(item, func() {
 			g.fontListOpen = false

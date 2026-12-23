@@ -175,23 +175,20 @@ func TestAudioSettingsPanelLayoutVariants(t *testing.T) {
 }
 
 // TestMenuRowRectContract pins the Main menu's row geometry: rows step by
-// exactly `pitch`, keep the constant height, share x-bounds inset
-// symmetrically inside the panel, and the text baseline sits inside the box.
-// The draw highlight, hover-select and clicks all consume it.
+// exactly `pitch`, keep the constant height and share x-bounds inset
+// symmetrically inside the panel. Drawing, hover-select and clicks all
+// consume it.
 func TestMenuRowRectContract(t *testing.T) {
 	const px, py, panelW, startY, pitch = 100, 50, mainMenuPanelW, mainMenuListTopY, mainMenuRowPitch
 
 	var prev pagerRect
 	for i := 0; i < len(mainMenuOptions); i++ {
-		box, tx, ty := menuRowRect(px, py, panelW, startY, pitch, i)
+		box := menuRowRect(px, py, panelW, startY, pitch, i)
 		if got := box.y2 - box.y1; got != menuRowHeight {
 			t.Errorf("row %d height = %d, want %d", i, got, menuRowHeight)
 		}
 		if left, right := box.x1-px, px+panelW-box.x2; left <= 0 || left != right {
 			t.Errorf("row %d x-bounds = [%d,%d], want a symmetric inset inside panel [%d,%d]", i, box.x1, box.x2, px, px+panelW)
-		}
-		if ty < box.y1 || ty > box.y2 || tx < box.x1 {
-			t.Errorf("row %d text baseline (%d,%d) outside box %+v", i, tx, ty, box)
 		}
 		if i > 0 {
 			if got := box.y1 - prev.y1; got != pitch {

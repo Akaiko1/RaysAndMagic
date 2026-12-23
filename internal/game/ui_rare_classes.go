@@ -321,11 +321,14 @@ func layoutPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, texts techni
 // scrolledPilgrimDetail keeps the head and the buttons in place and runs the
 // texts between them down a page of its own.
 func scrolledPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, texts techniqueDetailTexts) pilgrimDetailLayout {
-	const strip = 8 // the scrollbar's side of the column
+	const (
+		strip = 8 // the scrollbar's side of the column
+		air   = 3 // between the window and the buttons
+	)
 	p, top := pilgrimDetailHead(detail, s, texts.unlock)
 	x, w := detail.x+s.side, detail.w-2*s.side
 	p.actions = layoutRect{x, detail.bottom() - s.bottom - s.actionsH, w, s.actionsH}
-	p.body = layoutRect{x, top, w, p.actions.y - s.descActions - top}
+	p.body = layoutRect{x, top, w, p.actions.y - air - top}
 	p.track = layoutRect{p.body.right() - 3, top, 3, p.body.h}
 	w -= strip
 	end := p.flow(texts, s, x, top, w)
@@ -334,7 +337,7 @@ func scrolledPilgrimDetail(detail layoutRect, s pilgrimDetailSpacing, texts tech
 		end = p.auto.bottom()
 	}
 	if texts.message != "" {
-		p.message = layoutRect{x, end + s.messageGap, w, rareBookTextH(texts.message, w)}
+		p.message = layoutRect{x, end + s.textGap, w, rareBookTextH(texts.message, w)}
 		end = p.message.bottom()
 	}
 	p.bodyH = end - top
@@ -450,6 +453,11 @@ func (ui *UISystem) drawRareClassBook(screen *ebiten.Image, content layoutRect, 
 	ui.drawTabQuickSlots(screen, true, l.quick, l.quick2)
 	drawCenteredUIText(screen, hint, l.hint.x, l.hint.y, l.hint.w, l.hint.h)
 }
+
+func (l rareBookLayout) drawListTitle(screen *ebiten.Image, title string) {
+	drawUIText(screen, title, l.list.x+12, uiRowTextY(layoutRect{l.list.x, l.list.y, l.list.w, rareBookListTitle}))
+}
+
 func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCharacter, l rareBookLayout) {
 	g := ui.game
 	if config.GlobalAlchemy == nil || len(config.GlobalAlchemy.Recipes) == 0 {
@@ -460,8 +468,8 @@ func (ui *UISystem) drawAlchemyWorkbench(screen *ebiten.Image, c *character.MMCh
 	pos := g.selectVisibleAlchemyRecipe(visible, 0)
 	page := max(0, pos) / l.rows
 	pages := pageCount(len(visible), l.rows)
-	drawUIText(screen, uitext.Text("alchemy.recipes", len(visible)), l.list.x+12, l.list.y+6)
-	row := layoutRect{l.list.x + 8, l.list.y + 24, l.list.w - 16, 20}
+	l.drawListTitle(screen, uitext.Text("alchemy.recipes", len(visible)))
+	row := layoutRect{l.list.x + 8, l.list.y + rareBookListTitle, l.list.w - 16, 20}
 	ui.rareBookButton(screen, row, uitext.Text("alchemy.filter_type", alchemyCategoryLabel(g.alchemyRecipeFilter)), true, func() {
 		g.alchemyRecipeFilter = nextAlchemyFilter(g.alchemyRecipeFilter, alchemyRecipeFilters)
 		g.rareBookMessage = ""
@@ -566,7 +574,7 @@ func (ui *UISystem) drawTechniqueBook(screen *ebiten.Image, c *character.MMChara
 		return
 	}
 	if l.listTitle {
-		drawUIText(screen, uitext.Text("technique.list_title"), l.list.x+12, l.list.y+6)
+		l.drawListTitle(screen, uitext.Text("technique.list_title"))
 	}
 	for i, row := range v.rows {
 		idx := i
@@ -799,16 +807,15 @@ func loreStudyText(d *config.TechniqueDefinition) string {
 // techniqueMagnitude states what a technique does: the hero's own tier, or
 // with no hero (catalog cards) every tier as "Novice/Expert/Master/GM".
 func techniqueMagnitude(c *character.MMCharacter, d *config.TechniqueDefinition, tps int) string {
-	v := func(values [4]int) string {
-		tier := 0
-		if c != nil {
-			tier = c.TechniqueTier()
-		}
-		return tierValueText(c != nil, tier, values)
+	tier := 0
+	if c != nil {
+		tier = c.TechniqueTier()
 	}
+	v := func(values [4]int) string { return tierValueText(c != nil, tier, values) }
 	switch d.Kind {
 	case config.TechniqueFoldStep:
-		return joinEffect(uitext.Text("technique.step_range", d.MinRange, v(d.Range)), uitext.Text("technique.anchor", uitext.Text("technique.seconds", v(d.Duration))))
+		reach := tierText(c != nil, tier, d.Range, func(far int) string { return config.SpanText(d.MinRange, far) })
+		return joinEffect(uitext.Text("technique.step_range", reach), uitext.Text("technique.anchor", uitext.Text("technique.seconds", v(d.Duration))))
 	case config.TechniqueDodge:
 		return joinEffect(uitext.Text("buff.dodge", v(d.Power)), uitext.Text("technique.seconds", v(d.Duration)))
 	case config.TechniqueHaste:
@@ -899,20 +906,23 @@ func strikeMagnitude(rule *config.StrikeRule, opening, power string, v func([4]i
 }
 
 // tierLadder prints a per-mastery value set, or one value when all agree.
-func tierLadder(values [4]int) string {
-	if character.MasteryFlat(values) {
-		return strconv.Itoa(values[0])
-	}
-	return character.MasteryValues(values)
-}
+func tierLadder(values [4]int) string { return tierValueText(false, 0, values) }
 
 // tierValueText is the hero's own tier, or with no hero (catalog cards,
 // editor) every tier.
 func tierValueText(hero bool, tier int, values [4]int) string {
-	if hero {
-		return strconv.Itoa(config.TierValue(values, tier))
+	return tierText(hero, tier, values, strconv.Itoa)
+}
+
+// tierText is tierValueText with each value written by text.
+func tierText(hero bool, tier int, values [4]int, text func(int) string) string {
+	switch {
+	case hero:
+		return text(config.TierValue(values, tier))
+	case character.MasteryFlat(values):
+		return text(values[0])
 	}
-	return tierLadder(values)
+	return character.MasteryLadder(func(t int) string { return text(values[t]) })
 }
 
 // tierLabel names a value line: the hero's "Current" value, a catalog
@@ -943,7 +953,8 @@ func (ih *InputHandler) handleRareBookInput() bool {
 		if ih.keys.Consume(ebiten.KeyDown) {
 			g.selectVisibleAlchemyRecipe(visible, 1)
 		}
-		if ih.keys.Consume(ebiten.KeyEnter) && len(visible) > 0 {
+		// The key spends what the page on screen says, as a click does.
+		if ih.keys.Consume(ebiten.KeyEnter) && len(visible) > 0 && g.gameLoop.ui.displayedInputCurrent() {
 			g.brewSelectedRecipe()
 		}
 		return true

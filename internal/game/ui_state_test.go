@@ -71,7 +71,7 @@ func TestConversationLifetimeEntryPoints(t *testing.T) {
 }
 
 func TestMenuLifetimeEntryPoints(t *testing.T) {
-	for _, entry := range []string{"continue", "escape", "title", "reopen", "rename_escape", "submenu_escape"} {
+	for _, entry := range []string{"continue", "escape", "title", "reopen", "wipe", "rename_escape", "submenu_escape"} {
 		t.Run(entry, func(t *testing.T) {
 			g, _ := summonTileWorld(t)
 			setTestWorldManager(t, nil)
@@ -86,6 +86,11 @@ func TestMenuLifetimeEntryPoints(t *testing.T) {
 			case "reopen":
 				g.openMainMenu()
 				want.mainMenuOpen = true
+			case "wipe":
+				for _, member := range g.party.Members {
+					member.HitPoints = 0
+				}
+				g.checkGameOver()
 			default:
 				if entry == "rename_escape" {
 					g.mainMenuMode, g.saveRenameOpen = MenuLoadSelect, true

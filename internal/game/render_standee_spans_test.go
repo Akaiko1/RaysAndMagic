@@ -351,6 +351,93 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 
 }
 
+// A prop that stands partly inside a wall ends on screen where the two planes
+// meet, not at the nearest column: whole columns make that edge tremble while
+// the party walks past. Where the wall itself ends, its last column stays the
+// edge, because the wall is drawn by whole columns.
+func TestStandeeEndsWhereItEntersTheWall(t *testing.T) {
+	const w, h, wallY = 640, 480, 90.
+	cfg := loadTestConfig(t)
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = w, h
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.combatPreferences.WideView = false
+	g.camera.Y, g.camera.Angle, g.camera.FOV, g.camera.ViewDist = 0, 0, squareProjectionFOV(w, h), 3200
+	g.renderHelper = NewRenderingHelper(g)
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	r := &Renderer{game: g}
+	slope := math.Tan(g.camera.FOV / 2)
+	screenX := func(x, y float64) float64 { return w / 2 * (1 + y/((x-g.camera.X)*slope)) }
+	// The wall runs along the view, wallY to the right; the prop crosses it
+	// diagonally, as the arm of a crossed prop does.
+	const meetX = 400.
+	surface := standeeSurface{p0x: meetX - 60, p0y: wallY - 60, dx: 120, dy: 120}
+	for _, tc := range []struct {
+		name            string
+		wallEnd, wallUp float64
+	}{
+		{"a wall over the whole prop", 2000, 0},
+		{"a wall the prop rises above", 2000, 265},
+		{"a wall that ends before the prop", meetX - 40, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for step := range 80 {
+				g.camera.X = 1.37 * float64(step)
+				wallColumn := w
+				for x := range w {
+					g.depthBuffer[x], g.wallTopBuffer[x] = math.Inf(1), 0
+					side := 2*(float64(x)+0.5)/w - 1
+					if depth := wallY / (side * slope); side > 0 && g.camera.X+depth <= tc.wallEnd {
+						g.depthBuffer[x], g.wallTopBuffer[x] = depth, tc.wallUp
+						wallColumn = min(wallColumn, x)
+					}
+				}
+				slab := standeeSlab{centerDepth: meetX - g.camera.X, centerSize: 60, bottomY: 300}
+				lo, hi := int(screenX(meetX-60, wallY-60))-2, int(screenX(meetX+60, wallY+60))+2
+				vertices, _, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, lo, hi, ebiten.Vertex{}, image.Point{}, false, standeeTrim{})
+				if !ok || len(vertices) == 0 {
+					t.Fatalf("step %d: no strips", step)
+				}
+				want := screenX(meetX, wallY)
+				if tc.wallEnd < meetX {
+					want = float64(wallColumn)
+				}
+				// Vertices come as left top, right top, left bottom, right bottom.
+				if got := float64(vertices[1].DstX); math.Abs(got-want) > 1e-3 {
+					t.Fatalf("step %d: the prop ends at %.3f, want %.3f", step, got, want)
+				}
+				if tc.wallUp > 0 {
+					if got := vertices[4].DstX; got != vertices[1].DstX {
+						t.Fatalf("step %d: the part above the wall starts at %.3f, the rest ends at %.3f", step, got, vertices[1].DstX)
+					}
+					// Two parts of a prop that share the columns right there
+					// must still meet: neither knows how the other ends.
+					for split := int(want) - 1; split <= int(want)+2; split++ {
+						before, _, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, lo, split-1, ebiten.Vertex{}, image.Point{}, false, standeeTrim{})
+						after, _, okAfter := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, split, hi, ebiten.Vertex{}, image.Point{}, false, standeeTrim{})
+						if !ok || !okAfter {
+							t.Fatalf("step %d: no strips either side of column %d", step, split)
+						}
+						if end, start := before[len(before)-1].DstX, after[0].DstX; end != start {
+							t.Fatalf("step %d: parts split at column %d leave %.3f..%.3f open", step, split, end, start)
+						}
+					}
+				}
+				// Narrow props draw column by column and must end there too.
+				right := 0.
+				for x := lo; x <= hi; x++ {
+					side := (2*(float64(x)+0.5)/w - 1) * slope
+					if depth, _, hit := standeeColumnHit(g.camera.X, 0, 1, side, surface.p0x, surface.p0y, surface.dx, surface.dy); hit && depth < g.depthBuffer[x] {
+						_, right = r.standeeColumnEdges(surface, x, lo, hi, depth)
+					}
+				}
+				if math.Abs(right-want) > 1e-3 {
+					t.Fatalf("step %d: its last column ends at %.3f, want %.3f", step, right, want)
+				}
+			}
+		})
+	}
+}
+
 // The wall blends over white sky before the dark token is drawn. No white
 // should remain between them, even where a hard wall meets a filtered one.
 func TestWallTopAgainstScenery(t *testing.T) {

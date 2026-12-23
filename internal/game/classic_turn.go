@@ -100,11 +100,12 @@ func (g *MMGame) cancelClassic() {
 	}
 }
 
-// abandonClassic leaves the timeline: a load, a new game, the title screen or
-// exit drops the saves queued behind the action as well.
+// abandonClassic replaces the timeline: nothing of the old one is left to save.
+// A player's own leave comes through leaveTimeline, after the queued saves.
 func (g *MMGame) abandonClassic() {
 	g.cancelClassic()
-	g.classicSaveRows = nil
+	g.setClassicSaves(nil)
+	g.pendingLeave = nil
 }
 
 // The world scheduler alone resumes a suspended sequence. In particular,

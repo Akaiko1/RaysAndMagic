@@ -100,18 +100,36 @@ func AlchemySourceSelection(recipe *config.AlchemyRecipe, choices []int) Alchemy
 	return out
 }
 
+// MaxAlchemyBatches is the most batches one brewing takes.
+const MaxAlchemyBatches = 99
+
+// AlchemyPlan is what a brewing takes: for each ingredient group, the units
+// from each carried stack.
+type AlchemyPlan []map[int]int
+
+// Total is the plan's units from each carried stack over all groups.
+func (plan AlchemyPlan) Total() map[int]int {
+	total := map[int]int{}
+	for _, group := range plan {
+		for index, n := range group {
+			total[index] += n
+		}
+	}
+	return total
+}
+
 // PlanAlchemySelected reserves groups in recipe order, then finds the cheapest
 // exact mixture of checked materials. Whole items contribute 1/authoredCount of
 // a batch. Integer units preserve the recipe's costs without rounding or waste.
-func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected AlchemySelection, batches int) (map[int]int, error) {
-	if p == nil || recipe == nil || batches < 1 || batches > 99 {
+func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected AlchemySelection, batches int) (AlchemyPlan, error) {
+	if p == nil || recipe == nil || batches < 1 || batches > MaxAlchemyBatches {
 		return nil, errors.New(uitext.Text("alchemy.invalid_batch"))
 	}
 	if len(selected) != len(recipe.Ingredients) {
 		return nil, errors.New(uitext.Text("alchemy.choose_materials"))
 	}
 	inventory := p.CarriedItems()
-	plan := map[int]int{}
+	plan, taken := make(AlchemyPlan, len(recipe.Ingredients)), map[int]int{}
 	order := make([]int, len(inventory))
 	for i := range order {
 		order[i] = i
@@ -156,7 +174,7 @@ func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected Alche
 				continue
 			}
 			weight := units / count
-			available := min(item.Count()-plan[index], target/weight)
+			available := min(item.Count()-taken[index], target/weight)
 			// Binary bundles make bounded allocation proportional to log(stock), while
 			// immutable path nodes keep reconstruction correct after later DP updates.
 			for bundle := 1; available > 0; bundle *= 2 {
@@ -178,8 +196,10 @@ func (p *Party) PlanAlchemySelected(recipe *config.AlchemyRecipe, selected Alche
 		if costs[target] == unreachable {
 			return nil, errors.New(uitext.Text("alchemy.not_enough", group.Label))
 		}
+		plan[gi] = map[int]int{}
 		for node := paths[target]; node != nil; node = node.previous {
-			plan[node.index] += node.count
+			plan[gi][node.index] += node.count
+			taken[node.index] += node.count
 		}
 	}
 	return plan, nil
@@ -208,11 +228,11 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 	}
 	count := caster.BatchYield(recipe) * batches
 	output.Quantity = count
-	inventory := p.CarriedItems()
+	inventory, spent := p.CarriedItems(), plan.Total()
 	var ingredients []items.Item
 	byName := map[string]int{}
 	for i, item := range inventory {
-		if n := plan[i]; n > 0 {
+		if n := spent[i]; n > 0 {
 			if at, exists := byName[item.Name]; exists {
 				ingredients[at].Quantity += n
 			} else {
@@ -227,7 +247,7 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 	}
 	// Descending indices preserve the staged plan as whole stacks disappear.
 	for i := len(inventory) - 1; i >= 0; i-- {
-		if n := plan[i]; n > 0 {
+		if n := spent[i]; n > 0 {
 			p.ConsumeCarriedUnitsAt(i, n)
 		}
 	}
@@ -236,9 +256,9 @@ func (p *Party) BrewSelected(caster *MMCharacter, recipe *config.AlchemyRecipe, 
 }
 
 // MaxAlchemySelected uses the same allocation rules as the commit, including
-// overlapping alternative groups. The UI batch limit is deliberately shared.
+// overlapping alternative groups.
 func (p *Party) MaxAlchemySelected(recipe *config.AlchemyRecipe, selected AlchemySelection) int {
-	low, high := 0, 99
+	low, high := 0, MaxAlchemyBatches
 	for low < high {
 		mid := (low + high + 1) / 2
 		if _, err := p.PlanAlchemySelected(recipe, selected, mid); err == nil {

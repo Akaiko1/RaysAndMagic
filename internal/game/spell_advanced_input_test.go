@@ -310,9 +310,8 @@ func TestAutocastCheckboxOwnsPhysicalGesture(t *testing.T) {
 			c.MagicSchools = map[character.MagicSchoolID]*character.MagicSkill{character.MagicSchoolID(d.School): {KnownSpells: []spells.SpellID{id}}}
 			menu := computeTabbedMenuLayout(g.config.GetScreenWidth(), gameplayViewportBottom(g))
 			bl := computeBookLayout(menu.content, 1)
-			x, y := bl.cardPos(0)
-			_, stats := bl.cardText(x, y, d.Name)
-			box := spellAutocastRect(stats)
+			card := bl.card(0, d.Name)
+			box := makeSpellStatsRow(bl.text.font, card.stats, true).auto
 			fp := installFakePointer(t)
 			fp.moveTo(box.x+box.w/2, box.y+box.h/2)
 			fp.press()
@@ -336,12 +335,13 @@ func TestAutocastCheckboxOwnsPhysicalGesture(t *testing.T) {
 			if c.SpellState.Automatic[string(id)] || g.selectedSpell != -1 {
 				t.Fatal("second checkbox click did not toggle off without selecting the spell")
 			}
-			// Ordinary spell art retains drag ownership as a positive control.
-			fp.moveTo(x+bl.cardW/2, y+bl.iconSize/2)
+			// The rest of the card retains drag ownership as a positive control,
+			// out to the end of the name's line.
+			fp.moveTo(card.name.right()-1, card.name.y)
 			fp.press()
 			h.pointerStep()
 			fp.hold()
-			fp.moveTo(x+bl.cardW/2+dragDeadZone+20, y+bl.iconSize/2)
+			fp.moveTo(card.name.right()+dragDeadZone+20, card.name.y)
 			h.pointerStep()
 			if g.dragSrc != dragFromSpell || !g.drag.active {
 				t.Fatal("excluding checkbox disabled ordinary spell dragging")
@@ -398,57 +398,96 @@ func TestAdvancedModalNavigationWithoutMouseClick(t *testing.T) {
 	}
 }
 
-// Every autocast spell's card shows its whole SP cost beside the whole word
-// AUTO, both inside the card, on every font and frame, with the party panel
-// up or folded; only the sliding seal gives way on a narrow card. The letters
-// with their outline stand inside the toggle's frame, clear of it and of the
-// line under them.
-func TestSpellCardCostFitsBesideAutocast(t *testing.T) {
+// A card of either book prints its name in whole words, on every font and
+// frame, with the party panel up or folded. Every autocast spell's card shows
+// its whole SP cost beside the whole word AUTO, both inside the card; only the
+// sliding seal gives way on a narrow card. The letters with their outline
+// stand inside the toggle's frame, clear of it and of the line under them. On a
+// small book the text turns to the font's small cut, so the picture keeps its
+// share of the page.
+func TestBookCardTextStandsWhole(t *testing.T) {
 	newDisplayedModalHarness(t, 800, 680)
 	var autocast []spells.SpellDefinition
+	var names []string
 	for id := range config.GlobalSpells.Spells {
-		if d, err := spells.GetSpellDefinitionByID(spells.SpellID(id)); err == nil && d.HasAutocast() {
+		d, err := spells.GetSpellDefinitionByID(spells.SpellID(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, d.Name)
+		if d.HasAutocast() {
 			autocast = append(autocast, d)
 		}
 	}
-	if len(autocast) == 0 {
-		t.Fatal("no autocast spell in the content")
+	var traps []*config.TrapDefinitionConfig
+	var letters string
+	for _, key := range config.TrapKeysOrdered() {
+		d, _ := config.GetTrapDefinition(key)
+		traps, letters = append(traps, d), letters+d.Name
 	}
+	if len(autocast) == 0 || len(traps) == 0 {
+		t.Fatalf("the content has %d autocast spells and %d traps", len(autocast), len(traps))
+	}
+	letters += strings.Join(names, "")
 	narrow, wide := false, false
 	forEachUIFont(t, func(t *testing.T) {
-		word := uiTextWidth(uitext.Text("advanced.auto_label"))
-		inkTop, inkBottom := activeUIFont().inkRows(uitext.Text("advanced.auto_label"))
+		small, full := false, false
 		for _, size := range interfaceFrameSizes(t) {
 			for _, bottom := range []int{size[1], gameplayViewportBottomWithPartyHUD(size[1])} {
+				book := computeBookLayout(computeTabbedMenuLayout(size[0], bottom).content, 1)
+				page, font, where := book.card(0, ""), book.text.font, fmt.Sprintf("%v bottom %d", size, bottom)
+				if share := float64(book.iconSize) / float64(book.srcW(bookSpellIconSize)); share < 0.8 {
+					t.Fatalf("%s: the icon keeps %.2f of its share of a %d px book", where, share, book.bookW)
+				}
+				small = small || page.name.h < uiTextCharHeight
+				full = full || page.name.h == uiTextCharHeight && font == activeUIFont()
+				inkTop, inkBottom := font.inkRows(letters)
+				if y := font.rowTextY(page.name); y+inkTop < page.name.y || y+inkBottom > page.name.bottom() {
+					t.Fatalf("%s: letters in rows %d..%d leave their line %+v", where, y+inkTop, y+inkBottom, page.name)
+				}
+				word := font.width(uitext.Text("advanced.auto_label"))
+				inkTop, inkBottom = font.inkRows(uitext.Text("advanced.auto_label"))
+				for _, name := range names {
+					requireWholeLines(t, font, where, name, book.card(0, name).lines, page.name.w, bookCardNameLines)
+				}
+				trapBook := computeTrapBookLayout(computeTabbedMenuLayout(size[0], bottom).content, 1)
+				for _, d := range traps {
+					page := trapBook.card(0, d.Name)
+					requireWholeLines(t, font, where, d.Name, page.lines, page.name.w, bookCardNameLines)
+					line := uitext.Text("trap.book_cost_level", d.SPCost, d.Level)
+					requireWholeLines(t, font, where+" "+d.Name, line, []string{line}, page.stats.w, 1)
+				}
 				for quickRows := 1; quickRows <= 2; quickRows++ {
 					bl := computeBookLayout(computeTabbedMenuLayout(size[0], bottom).content, quickRows)
-					x, y := bl.cardPos(0)
 					for _, d := range autocast {
-						name, card := bl.cardText(x, y, d.Name)
-						box, cost := spellAutocastRect(card), spellCostRect(card, true)
-						where := fmt.Sprintf("%v bottom %d rows %d %s: card %v, toggle %v, cost %v", size, bottom, quickRows, d.Name, card, box, cost)
-						if box.x < card.x || box.right() > card.right() || cost.x < card.x || cost.right()+4 > box.x {
+						card := bl.card(0, d.Name)
+						row := makeSpellStatsRow(font, card.stats, true)
+						box, cost, line, stone := row.auto, row.cost, row.word, row.stone
+						where := fmt.Sprintf("%v bottom %d rows %d %s: card %v, toggle %v, cost %v", size, bottom, quickRows, d.Name, card.bounds, box, cost)
+						if box.x < card.bounds.x || box.right() > card.bounds.right() || cost.x < card.bounds.x || cost.right()+4 > box.x {
 							t.Fatalf("%s: toggle and cost overlap or leave the card", where)
 						}
-						if nameEnd := name.y + len(wrapUIText(d.Name, name.w))*uiTextCharHeight; box.y < nameEnd || box.bottom() > y+bl.cardH {
-							t.Fatalf("%s: toggle on the name ending at %d or below the card's %d", where, nameEnd, y+bl.cardH)
+						if nameEnd := card.name.y + len(card.lines)*card.name.h; box.y < nameEnd || box.bottom() > card.bounds.bottom() {
+							t.Fatalf("%s: toggle on the name ending at %d or below the card", where, nameEnd)
 						}
-						line, stone := spellStatsLine(card), spellAutoLineRect(box)
 						top, bottom := line.y+inkTop-1, line.y+inkBottom+1 // with the outline
 						if side := (box.w - word) / 2; top < box.y+2 || bottom > stone.y-1 || side < 3 {
 							t.Fatalf("%s: AUTO in rows %d..%d and %d px from the sides touches its frame or the line at %d", where, top, bottom, side, stone.y)
 						}
-						if cost.y != line.y || spellCostRect(card, false).y != line.y {
+						if cost.y != line.y || makeSpellStatsRow(font, card.stats, false).cost.y != line.y {
 							t.Fatalf("%s: the SP cost leaves the line of AUTO at %d", where, line.y)
 						}
-						if w := uiTextWidth(spellCostText(d.SpellPointsCost)); w > cost.w {
+						if w := font.width(spellCostText(d.SpellPointsCost)); w > cost.w {
 							t.Fatalf("%s: %q needs %d px", where, spellCostText(d.SpellPointsCost), w)
 						}
-						narrow = narrow || box.w == spellAutoWordW()
-						wide = wide || box.w > spellAutoWordW()
+						narrow = narrow || stone.h > 0
+						wide = wide || stone.h == 0
 					}
 				}
 			}
+		}
+		if !small || !full {
+			t.Fatalf("the frames reached: small text %v, the player's own font %v", small, full)
 		}
 	})
 	if !narrow || !wide {

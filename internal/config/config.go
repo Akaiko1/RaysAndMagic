@@ -629,8 +629,10 @@ type DisplayConfig struct {
 	InterfaceSizes       []InterfaceSize `yaml:"interface_sizes"`
 	DefaultInterfaceSize string          `yaml:"default_interface_size"`
 
-	// Fonts are the Settings > Display font choices.
+	// Fonts are the Settings > Display font choices; SmallFonts are drawn as
+	// their small cuts only.
 	Fonts       []UIFont `yaml:"fonts"`
+	SmallFonts  []UIFont `yaml:"small_fonts"`
 	DefaultFont string   `yaml:"default_font"`
 }
 
@@ -958,18 +960,17 @@ type ClassStats struct {
 // SpellSystemConfig contains the complete unified spell system configuration
 type SpellSystemConfig struct {
 	Spells map[string]*SpellDefinitionConfig `yaml:"spells"`
+	// MaxSpellPointsCost is the highest authored cost, found on load.
+	MaxSpellPointsCost int `yaml:"-"`
 }
 
 // MaxSpellPointsCost is the highest authored spell cost (0 before the spells
 // load); card layouts reserve room for its digits.
 func MaxSpellPointsCost() int {
-	most := 0
-	if GlobalSpells != nil {
-		for _, d := range GlobalSpells.Spells {
-			most = max(most, d.SpellPointsCost)
-		}
+	if GlobalSpells == nil {
+		return 0
 	}
-	return most
+	return GlobalSpells.MaxSpellPointsCost
 }
 
 // Spell categories mark timed or charged beneficial effects in YAML. Both
@@ -2908,6 +2909,9 @@ func LoadSpellConfig(filename string) (*SpellSystemConfig, error) {
 	}
 	if err := validateSpellAuthoring(&spellConfig); err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	for _, d := range spellConfig.Spells {
+		spellConfig.MaxSpellPointsCost = max(spellConfig.MaxSpellPointsCost, d.SpellPointsCost)
 	}
 
 	// Set global spell config for easy access

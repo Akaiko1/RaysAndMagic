@@ -863,7 +863,7 @@ func mapMonsterStatLines(def monster.MonsterDefinition) []string {
 		lines = append(lines, "Disposition: "+def.Disposition)
 	}
 	if def.HasAttackStats() {
-		lines = append(lines, fmt.Sprintf("Damage: %d-%d   %s", def.DamageMin, def.DamageMax,
+		lines = append(lines, fmt.Sprintf("Damage: %s   %s", config.SpanText(def.DamageMin, def.DamageMax),
 			tbRateText("attacks", monster.TurnBasedAttackRate(false, def.AttackCooldownMult, 0, false))))
 	} else {
 		lines = append(lines, "Does not attack")

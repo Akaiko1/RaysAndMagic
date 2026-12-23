@@ -825,6 +825,7 @@ type MMGame struct {
 	monsterTurnState
 	classic         *classicSequence
 	classicSaveRows []int
+	pendingLeave    func() // what leaveTimeline holds until those saves are written
 
 	// cardSummonCooldowns independently silence each physical summon card after
 	// it fires. Keys are the stable per-card owner strings derived from the
@@ -2199,28 +2200,20 @@ func (g *MMGame) Shutdown() {
 	}
 }
 
-// checkGameOver sets gameOver when all party members are unconscious (HP <= 0)
+// partyDown reports that no active member stands (HP <= 0 for all).
+func (g *MMGame) partyDown() bool {
+	return !slices.ContainsFunc(g.party.Members, func(m *character.MMCharacter) bool { return m.HitPoints > 0 })
+}
+
+// checkGameOver latches gameOver once the party is down.
 func (g *MMGame) checkGameOver() {
-	if g.gameOver {
-		return
-	}
-	allDown := true
-	for _, m := range g.party.Members {
-		if m.HitPoints > 0 {
-			allDown = false
-			break
-		}
-	}
-	if !allDown {
+	if g.gameOver || !g.partyDown() {
 		return
 	}
 	g.gameOver = true
-	// A wipe ends the conversation with it. The modal ladder ranks a dialog ABOVE
-	// Game Over (a shop is drawn later than the death screen), so leaving one open
-	// would keep the top layer non-pausing: monsters walking, the clock ticking and
-	// autosaves firing behind a Game Over the player cannot dismiss, with the shop
-	// still taking keys. Nobody trades while the party lies dead.
-	g.closeConversation()
+	// Every window draws over Game Over and takes its keys, and the pause menu
+	// would save the dead party.
+	g.closeWindows()
 }
 
 // checkVictory enters the victory state when the data-authored victory quest

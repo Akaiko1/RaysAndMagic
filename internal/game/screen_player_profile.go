@@ -132,7 +132,7 @@ func (ui *UISystem) drawAchievementsScreen(screen *ebiten.Image, w, h int) {
 			}
 		}
 	}
-	drawScaledMetalCenteredTextAlpha(screen, "ACHIEVEMENTS", r.x+r.w/2, y+10, 2, profileGold, 1)
+	drawScaledMetalCenteredText(screen, "ACHIEVEMENTS", r.x+r.w/2, y+10, 2, profileGold)
 	drawUITextColored(screen, fmt.Sprintf("%d / %d earned across all adventures", unlockedCount, len(defs)), x, y+36, profileMuted)
 	drawFilledRect(screen, x, y+53, l.body.w, 3, color.RGBA{50, 41, 43, 255})
 	drawFilledRect(screen, x, y+53, l.body.w*unlockedCount/max(1, len(defs)), 3, profileGold)
@@ -180,7 +180,7 @@ func (ui *UISystem) drawAchievementsScreen(screen *ebiten.Image, w, h int) {
 		g.achievementsScroll = v
 	})
 	ui.drawBackButton(screen, x, l.footerY, func() { g.entryMenuMode = EntryMenuRoot })
-	drawUITextColored(screen, "Scroll / PgUp / PgDn", x+126, l.footerY+9, profileMuted)
+	drawUITextColored(screen, "Scroll / PgUp / PgDn", x+126, uiRowTextY(layoutRect{x, l.footerY, menuBackButtonW, menuBackButtonH}), profileMuted)
 	ui.drawProfileError(screen, x, l.footerY-16, l.body.w)
 }
 
@@ -369,7 +369,7 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 	ui.drawCornerDecor(screen, r, decorAllCorners)
 	ui.drawTopInlay(screen, r, roundInlay)
 	x, y, iw := r.x+menuFrameInset, r.y+menuFrameInset, r.w-2*menuFrameInset
-	drawScaledMetalCenteredTextAlpha(screen, "PLAYER STATISTICS", r.x+r.w/2, y+10, 2, profileGold, 1)
+	drawScaledMetalCenteredText(screen, "PLAYER STATISTICS", r.x+r.w/2, y+10, 2, profileGold)
 	for i, page := range profilePages {
 		tab := profileTabRect(x, y, iw, i)
 		ui.drawLabelButton(screen, tab, plainButtonLook, profileTabLabel(page.title, tab), true, true, func() { g.setStatisticsTab(i) })
@@ -412,7 +412,7 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 			drawUITextColored(dst, line, tx, cy+14-half+j*uiTextCharHeight, profileMuted)
 		}
 		val := ui.profileCounterValue(c, &d)
-		drawScaledMetalCenteredTextAlpha(dst, val, tx+l.counterTextW/2, cy+52+half, 2, profileGold, 1)
+		drawScaledMetalCenteredText(dst, val, tx+l.counterTextW/2, cy+52+half, 2, profileGold)
 	}
 	for i, rs := range spec.rankings {
 		rr := layoutRect{(i % l.columns) * (l.columnW + 14), offset + l.rankY + (i/l.columns)*(l.rankH+14), l.columnW, l.rankH}
@@ -469,7 +469,7 @@ func (ui *UISystem) drawPlayerStatistics(screen *ebiten.Image, w, h int) {
 	})
 	bottom := l.footerY
 	ui.drawBackButton(screen, x, bottom, func() { g.entryMenuMode = EntryMenuRoot })
-	drawUITextColored(screen, profileText("Scroll over a list to browse it", iw-138), x+126, bottom+9, profileMuted)
+	drawUITextColored(screen, profileText("Scroll over a list to browse it", iw-138), x+126, uiRowTextY(layoutRect{x, bottom, menuBackButtonW, menuBackButtonH}), profileMuted)
 	ui.drawProfileError(screen, x, y-16, iw)
 }
 

@@ -94,6 +94,7 @@ func TestUIFontsValidation(t *testing.T) {
 				{Key: "classic", Label: "Classic"},
 				{Key: "romulus", Label: "Romulus", File: "assets/fonts/romulus/Romulus.ttf", SizePx: 16},
 			},
+			SmallFonts:  []UIFont{{Key: "tiny", File: "assets/fonts/tiny.ttf", SizePx: 12}},
 			DefaultFont: "classic",
 		}
 	}
@@ -109,9 +110,17 @@ func TestUIFontsValidation(t *testing.T) {
 		{"empty label", func(d *DisplayConfig) { d.Fonts[1].Label = "" }, "label is required"},
 		{"non-ASCII label", func(d *DisplayConfig) { d.Fonts[1].Label = "Römulus" }, "must be ASCII"},
 		{"size on built-in", func(d *DisplayConfig) { d.Fonts[0].SizePx = 16 }, "font file only"},
+		{"small cut on built-in", func(d *DisplayConfig) { d.Fonts[0].Small = "romulus" }, "font file only"},
 		{"file without size", func(d *DisplayConfig) { d.Fonts[1].SizePx = 0 }, "must be within 6..16"},
 		{"taller than a line", func(d *DisplayConfig) { d.Fonts[1].SizePx = 18 }, "must be within 6..16"},
 		{"unknown default", func(d *DisplayConfig) { d.DefaultFont = "papyrus" }, `default_font "papyrus"`},
+		{"small-only default", func(d *DisplayConfig) { d.DefaultFont = "tiny" }, `default_font "tiny"`},
+		{"small cut", func(d *DisplayConfig) { d.Fonts[1].Small = "tiny" }, ""},
+		{"unknown small cut", func(d *DisplayConfig) { d.Fonts[1].Small = "papyrus" }, `display.fonts[1]: small "papyrus"`},
+		{"its own small cut", func(d *DisplayConfig) { d.Fonts[1].Small = "romulus" }, `display.fonts[1]: small "romulus"`},
+		{"key in both lists", func(d *DisplayConfig) { d.SmallFonts[0].Key = "classic" }, `duplicate key "classic"`},
+		{"small cut without a file", func(d *DisplayConfig) { d.SmallFonts[0] = UIFont{Key: "tiny"} }, "display.small_fonts[0]: takes key, file and size_px only"},
+		{"small cut with a label", func(d *DisplayConfig) { d.SmallFonts[0].Label = "Tiny" }, "display.small_fonts[0]: takes"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,6 +133,9 @@ func TestUIFontsValidation(t *testing.T) {
 				}
 				if d.Fonts[0].Path != "" || d.Fonts[1].Path != filepath.Join("root", "assets/fonts/romulus/Romulus.ttf") {
 					t.Fatalf("paths %q %q", d.Fonts[0].Path, d.Fonts[1].Path)
+				}
+				if cut := d.Fonts[1].SmallCut; (cut != nil) != (d.Fonts[1].Small != "") || cut != nil && cut.Path != filepath.Join("root", "assets/fonts/tiny.ttf") {
+					t.Fatalf("small cut %+v", cut)
 				}
 				return
 			}

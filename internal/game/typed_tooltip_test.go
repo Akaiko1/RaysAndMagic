@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/items"
 )
@@ -150,7 +151,7 @@ func TestTypedTooltipColorsAndWrappingIgnoreWording(t *testing.T) {
 }
 
 func TestTypedRowsReachStatusHovers(t *testing.T) {
-	for _, entry := range []string{"buff", "camp"} {
+	for _, entry := range []string{"buff", "camp", "mode"} {
 		t.Run(entry, func(t *testing.T) {
 			h := newDisplayedModalHarness(t, 1024, 768)
 			g, ui := h.g, h.ui
@@ -173,6 +174,10 @@ func TestTypedRowsReachStatusHovers(t *testing.T) {
 				want, _ = g.buffStatusCardRows(rail.statuses[0])
 				icon := rail.icons[0]
 				fp.moveTo(icon.x+icon.w/2, icon.y+icon.h/2)
+			} else if entry == "mode" {
+				_, mode := ui.modeDomainIconLayout()
+				fp.moveTo(mode.x+mode.w/2, mode.y+mode.h/2)
+				want = character.PlainCardRows([]string{uitext.Text("hud.real_time")})
 			} else {
 				bar, ok := inGameActionBarLayout(g)
 				if !ok {
@@ -184,6 +189,12 @@ func TestTypedRowsReachStatusHovers(t *testing.T) {
 			ui.Draw(h.screen)
 			if !reflect.DeepEqual(ui.tooltipRows, want) || len(want) == 0 {
 				t.Fatalf("%s status hover discarded authored roles", entry)
+			}
+			// The hub covers the icon: its card must not open over the page.
+			g.menuOpen = true
+			ui.Draw(h.screen)
+			if reflect.DeepEqual(ui.tooltipRows, want) {
+				t.Fatalf("%s icon answered the pointer under the hub", entry)
 			}
 		})
 	}

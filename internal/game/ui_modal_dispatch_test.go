@@ -401,11 +401,11 @@ func TestSpellbookDragAcrossPresentationStalls(t *testing.T) {
 			caster.LearnSpell("firebolt")
 			g.selectedSchool, g.selectedSpell = 0, -1
 			bl := computeBookLayout(computeTabbedMenuLayout(1024, gameplayViewportBottom(g)).content, 1)
-			x, y := bl.cardPos(0)
+			card := bl.card(0, "")
 			_, slots := quickSlotRects(bl.quick.x, bl.quick.y, bl.quick.w)
 			dx, dy := slots[0].Min.X+3, slots[0].Min.Y+3
 			fp := installFakePointer(t)
-			fp.moveTo(x+bl.iconSize/2, y+bl.iconSize/2)
+			fp.moveTo(card.bounds.x+card.bounds.w/2, card.bounds.y+bl.iconSize/2)
 			fp.press()
 			h.pointerStep()
 			if g.dragSrc != dragFromSpell || g.dragSpellID != "firebolt" {
@@ -633,7 +633,7 @@ func TestDisplayedModalUpdateAdapters(t *testing.T) {
 			h.g.mainMenuOpen = true
 			w, height := menuPanelSize(MenuMain, 1024, 768)
 			x, y := (h.g.config.GetScreenWidth()-w)/2, (h.g.config.GetScreenHeight()-height)/2
-			box, _, _ := menuRowRect(x, y, w, mainMenuListTopY, mainMenuRowPitch, 0)
+			box := menuRowRect(x, y, w, mainMenuListTopY, mainMenuRowPitch, 0)
 			h.clicks(false, box.x1+4, box.y1+4, 1)
 			if h.g.mainMenuOpen {
 				h.t.Fatal("Resume click was not delivered")

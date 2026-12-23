@@ -203,7 +203,7 @@ func TestStarRainStrikesTilesAsStarsLand(t *testing.T) {
 			if tc.hostile != (hero.HitPoints < hp && hero.HitPoints > 0) {
 				t.Fatalf("party at %d after a rain with hostile=%v", hero.HitPoints, tc.hostile)
 			}
-			for range g.framesForSeconds(starAftermathSeconds) {
+			for range g.framesForSeconds(starfallOf("starburst").AftermathSeconds) {
 				gl.updateSpecialEffects()
 			}
 			if len(g.starRains) != 0 {

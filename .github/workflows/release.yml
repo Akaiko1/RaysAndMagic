@@ -37,11 +37,12 @@ jobs:
 
       - name: Precompile DirectX shaders
         shell: pwsh
+        env:
+          RAM_REQUIRE_SHADERS: DXBC
         run: |
           $ErrorActionPreference = 'Stop'
-          $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
           ./.github/scripts/test-fxc-discovery.ps1
-          $fxc = & ./.github/scripts/find-fxc.ps1 -SdkBin $sdkBin
+          $fxc = & ./.github/scripts/find-fxc.ps1
           $env:PATH = "$($fxc.Directory.FullName);$env:PATH"
           go run ./tools/shadergen
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -75,7 +76,11 @@ jobs:
           fi
           xcrun -sdk macosx metal --version
 
+      # Every shader of the archive comes precompiled for both platforms or
+      # there is no release. RENDERING.md names the one the archive leaves out.
       - name: Build release bundles
+        env:
+          RAM_REQUIRE_SHADERS: Metal,DXBC
         run: |
           chmod +x ./build_mac_release.sh
           ./build_mac_release.sh

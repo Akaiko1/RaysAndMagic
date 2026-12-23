@@ -24,39 +24,19 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 	paperX, paperY, paperW, paperH := layout.paper.x, layout.paper.y, layout.paper.w, layout.paper.h
 
 	drawLabel := func(label string, r layoutRect, tint color.RGBA) {
-		text := clipUIText(label, (r.w-8)/layout.textScale-4)
-		drawScaledMetalCenteredText(screen, text, r.x+r.w/2, r.y+r.h/2, float64(layout.textScale), tint)
+		text := clipUIText(label, layout.headingRoom(r)/layout.textScale)
+		drawRowHeading(screen, text, r, layout.textScale, tint)
 		ui.offerClippedTextTooltip([]string{label}, text != label, r.x, r.y, r.w, r.h)
 	}
-	// The hero heading carries the build AUTO follows on the name's baseline,
-	// in heading text when the whole line fits, else in native text; a column
-	// too narrow for both gives the build its own row. The room keeps
-	// drawLabel's margin for the outline.
 	build := ui.game.autoBuildFor(currentChar.Class)
-	h, scale := layout.headings[0], layout.textScale
-	const buildGap = 12
-	nameW := uiTextWidth(currentChar.Name) * scale
-	buildLabel, labelScale := autoBuildLabel(build), scale
-	fits := func() bool {
-		return nameW+(buildGap+coloredTextWidth(buildLabel))*labelScale <= h.w-8-4*scale
-	}
-	if !fits() {
-		labelScale = 1
-	}
-	var buildBox layoutRect
-	if fits() {
-		gap, labelW := buildGap*labelScale, coloredTextWidth(buildLabel)*labelScale
-		x, top := h.x+(h.w-nameW-gap-labelW)/2, h.y+(h.h-uiTextCharHeight*scale)/2
-		drawScaledTextSegments(screen, []coloredTextSegment{{currentChar.Name, rarityGold}}, x, top, scale)
-		baseline := activeUIFont().baseline
-		buildBox = layoutRect{x + nameW + gap, top + baseline*(scale-labelScale), labelW, uiTextCharHeight * labelScale}
-		drawScaledTextSegments(screen, buildLabel, buildBox.x, buildBox.y, labelScale)
+	buildLabel := autoBuildLabel(build)
+	heading := layout.heroHeading(uiTextWidth(currentChar.Name), coloredTextWidth(buildLabel))
+	if heading.apart {
+		drawLabel(currentChar.Name, heading.name, rarityGold)
 	} else {
-		drawLabel(currentChar.Name, h, rarityGold)
-		row, labelW := layout.buildRow(), coloredTextWidth(buildLabel)
-		buildBox = layoutRect{row.x + (row.w-labelW)/2, row.y + (row.h-uiTextCharHeight)/2, labelW, uiTextCharHeight}
-		drawColoredTextSegments(screen, buildBox.x, buildBox.y, buildLabel)
+		drawScaledTextSegments(screen, []coloredTextSegment{{currentChar.Name, rarityGold}}, heading.name.x, heading.name.y, layout.textScale)
 	}
+	drawScaledTextSegments(screen, buildLabel, heading.build.x, heading.build.y, heading.buildScale)
 	for i, title := range []string{"Personal bag", "Shared bag"} {
 		drawLabel(title, layout.headings[i+1], rarityGold)
 	}
@@ -122,7 +102,7 @@ func (ui *UISystem) drawInventoryContent(screen *ebiten.Image, content layoutRec
 	if len(tooltip) > 0 && tooltipHasItem {
 		lines := ui.appendCardArtHintRows(tooltip, itemCardKey(tooltipItem))
 		ui.queueItemTooltip(lines, tooltipItem, currentChar, tooltipX, tooltipY)
-	} else if isMouseHoveringBox(mouseX, mouseY, buildBox.x, buildBox.y, buildBox.right(), buildBox.bottom()) {
+	} else if isMouseHoveringBox(mouseX, mouseY, heading.build.x, heading.build.y, heading.build.right(), heading.build.bottom()) {
 		ui.queueCardTooltip(autoBuildTooltipRows(build), nil, nil, nil, "", mouseX+16, mouseY+8)
 	}
 
@@ -151,7 +131,7 @@ func (ui *UISystem) drawPager(screen *ebiten.Image, x, y, w int, page *int, tota
 	drawBtn(prev, "<", *page > 0, -1)
 	drawBtn(next, ">", *page < totalPages-1, 1)
 
-	drawCenteredUIText(screen, uitext.Text("ui.page", *page+1, totalPages), x, y+2, w, pagerBtnH-2)
+	drawCenteredUIText(screen, uitext.Text("ui.page", *page+1, totalPages), x, y, w, pagerBtnH)
 }
 
 // pagerButtonRects are drawPager's Prev and Next buttons for a strip at (x,y)
@@ -334,11 +314,18 @@ func (ui *UISystem) drawItemIcon(screen *ebiten.Image, item items.Item, slot lay
 // drawItemCountBadge is the count every item surface shows: the metal digits
 // at native size, independent of the icon's scale, in the bottom-right corner
 // of the icon's square at (x, y). Their shadow follows the digits; there is
-// no backing rectangle.
+// no backing rectangle. Digits that would leave the icon on its left give way to
+// the small ones of a stack tag; an icon those would leave or hide shows no count.
 func drawItemCountBadge(dst *ebiten.Image, n, x, y, size int) {
 	glyph := outlinedLabelImage(fmt.Sprint(n), itemCountMetal)
 	gw, gh := glyph.Bounds().Dx(), glyph.Bounds().Dy()
-	drawImageScaled(dst, glyph, x+size-gw, y+size-gh, gw, gh)
+	if max(gw-uiLabelRadius, uiTextCharHeight) > size {
+		if max(stackTag(n).Bounds().Dx()-uiLabelRadius, 2*stackTagGlyphH) <= size {
+			drawStackTag(dst, layoutRect{x, y, size, size}, n)
+		}
+		return
+	}
+	drawImageScaled(dst, glyph, x+size-gw, y+size-gh+uiLabelMaskH-uiTextCharHeight, gw, gh)
 }
 
 // itemDiscardable: quest items are undiscardable unless the item itself opts
@@ -434,10 +421,10 @@ func (ui *UISystem) drawSpellbookContent(screen *ebiten.Image, content layoutRec
 		ui.drawSpellbookSchoolTabs(screen, schools, ui.game.selectedSchool, bl)
 	}
 
-	ui.drawOpenBook(screen, bl, "spellbook_open")
+	ui.drawOpenBook(screen, bl)
 
 	if len(schools) == 0 {
-		drawCenteredUIText(screen, "No magic schools available", bl.bookX+24, bl.bookY+bl.bookH/2-8, bl.bookW-48, 20)
+		drawCenteredUIText(screen, "No magic schools available", bl.bookX+24, bl.bookY, bl.bookW-48, bl.bookH)
 		return
 	}
 
@@ -462,50 +449,37 @@ func (ui *UISystem) drawSpellbookContent(screen *ebiten.Image, content layoutRec
 	}
 	clampPage(&ui.spellPage, totalPages)
 
-	if len(schoolSpells) == 0 {
-		drawCenteredUIText(screen, "No learned spells", bl.bookX+24, bl.bookY+bl.bookH/2-8, bl.bookW-48, 20)
-	} else {
-		mouseX, mouseY := uiCursorPosition()
-		pageStart := ui.spellPage * perSpread
-		pageEnd := min(len(schoolSpells), pageStart+perSpread)
-		for spellIndex := pageStart; spellIndex < pageEnd; spellIndex++ {
-			spellID := schoolSpells[spellIndex]
-			def, err := spells.GetSpellDefinitionByID(spellID)
-			if err != nil {
-				continue
-			}
+	mouseX, mouseY := uiCursorPosition()
+	pageStart := ui.spellPage * perSpread
+	pageEnd := min(len(schoolSpells), pageStart+perSpread)
+	for spellIndex := pageStart; spellIndex < pageEnd; spellIndex++ {
+		spellID := schoolSpells[spellIndex]
+		def, err := spells.GetSpellDefinitionByID(spellID)
+		if err != nil {
+			continue
+		}
 
-			cardX, cardY := bl.cardPos(spellIndex - pageStart)
-			if cardY+bl.cardH > bl.gridMaxY {
-				continue
+		card := bl.card(spellIndex-pageStart, def.Name)
+		stats := makeSpellStatsRow(bl.text.font, card.stats, def.HasAutocast())
+		ui.spellAutocastControl(screen, bl.text.font, currentChar, def, stats)
+		ui.handleSpellbookSpellClick(card.bounds, ui.game.selectedSchool, spellIndex)
+		ui.onDisplayedInput(uiCommandDrag, card.bounds, func() {
+			// Checkbox ownership also excludes the press from the drag phase,
+			// which runs before queued click handlers consume the same gesture.
+			if !stats.onAuto(ui.game.drag.startX, ui.game.drag.startY) {
+				ui.quickSpellCardDragSource(spellID, card.bounds)
 			}
+		})
+		isSelected := spellIndex == ui.game.selectedSpell
+		isHovering := card.hovered(mouseX, mouseY) && !stats.onAuto(mouseX, mouseY)
+		ui.drawSpellbookSpellCard(screen, bl, card, stats.cost, spellID, def, currentChar, selectedSchool, isSelected, isHovering)
 
-			_, stats := bl.cardText(cardX, cardY, def.Name)
-			autoBox := spellAutocastRect(stats)
-			ui.spellAutocastControl(screen, currentChar, def, stats)
-			ui.handleSpellbookSpellClick(cardX, cardY, bl.cardW, bl.cardH, ui.game.selectedSchool, spellIndex)
-			ui.onDisplayedInput(uiCommandDrag, layoutRect{cardX, cardY, bl.cardW, bl.cardH}, func() {
-				// Checkbox ownership also excludes the press from the drag phase,
-				// which runs before queued click handlers consume the same gesture.
-				if def.HasAutocast() && isMouseHoveringBox(ui.game.drag.startX, ui.game.drag.startY, autoBox.x, autoBox.y, autoBox.right(), autoBox.bottom()) {
-					return
-				}
-				ui.quickSpellCardDragSource(spellID, cardX, cardY, bl.cardW, bl.cardH)
-			})
-			isSelected := spellIndex == ui.game.selectedSpell
-			isHovering := mouseX >= cardX && mouseX < cardX+bl.cardW && mouseY >= cardY && mouseY < cardY+bl.cardH
-			if def.HasAutocast() {
-				isHovering = isHovering && !isMouseHoveringBox(mouseX, mouseY, autoBox.x, autoBox.y, autoBox.right(), autoBox.bottom())
-			}
-			ui.drawSpellbookSpellCard(screen, bl, cardX, cardY, spellID, def, currentChar, selectedSchool, isSelected, isHovering)
-
-			if isHovering {
-				spellTooltip = GetSpellTooltipRows(spellID, currentChar, ui.game.combat, tooltipDetailHeld())
-				spellCompareTooltip = GetSpellComparisonTooltipRows(spellID, currentChar, ui.game.combat)
-				spellTooltipID = spellID
-				tooltipX = mouseX + 16
-				tooltipY = mouseY + 8
-			}
+		if isHovering {
+			spellTooltip = GetSpellTooltipRows(spellID, currentChar, ui.game.combat, tooltipDetailHeld())
+			spellCompareTooltip = GetSpellComparisonTooltipRows(spellID, currentChar, ui.game.combat)
+			spellTooltipID = spellID
+			tooltipX = mouseX + 16
+			tooltipY = mouseY + 8
 		}
 	}
 
@@ -552,20 +526,18 @@ func (ui *UISystem) drawSpellbookSchoolTabs(screen *ebiten.Image, schools []char
 	}
 }
 
-func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, bl bookLayout, x, y int, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected, hovered bool) {
+func (ui *UISystem) drawSpellbookSpellCard(screen *ebiten.Image, bl bookLayout, card bookCard, costLine layoutRect, spellID spells.SpellID, def spells.SpellDefinition, currentChar *character.MMCharacter, school character.MagicSchoolID, selected, hovered bool) {
 	// Use the same discounted cost as casting for the red availability rim.
 	cost := currentChar.MeditatedSPCost(def.SpellPointsCost)
 	quick, equipped := currentChar.Equipment[items.SlotQuickAction]
-	icon := ui.drawBookIcon(screen, spellTooltipIconName(spellID), def.Name, x, y, bl.cardW, bl.iconSize, color.RGBA{218, 170, 72, 255}, bookIconState{
+	icon := ui.drawBookIcon(screen, spellTooltipIconName(spellID), def.Name, card.bounds, bl.iconSize, color.RGBA{218, 170, 72, 255}, bookIconState{
 		selected: selected, hovered: hovered, tint: SchoolColor(school.String()),
 		equipped:   equipped && string(quick.SpellEffect) == string(spellID),
 		affordable: currentChar.SpellPoints >= cost,
 	})
 	ui.drawPersonalReuse(screen, currentChar, string(spellID), icon.x, icon.y, bl.iconSize)
-	name, stats := bl.cardText(x, y, def.Name)
-	drawCenteredLines(screen, def.Name, name, color.White)
-	c := spellCostRect(stats, def.HasAutocast())
-	drawCenteredUIText(screen, spellCostText(cost), c.x, c.y, c.w, c.h)
+	drawCenteredRows(screen, bl.text.font, card.lines, card.name, color.White)
+	normalText.centeredIn(screen, bl.text.font, spellCostText(cost), costLine, color.White)
 }
 
 // drawIconOrInitials draws atlas sprite icon in the square at (x, y), or when

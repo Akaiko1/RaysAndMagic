@@ -217,7 +217,7 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 		add("Perfect dodge: %d%%", dodge)
 	}
 	if def.HasAttackStats() {
-		dmg := fmt.Sprintf("Damage %d-%d", damageMin, damageMax)
+		dmg := "Damage " + config.SpanText(damageMin, damageMax)
 		if trueDamage > 0 {
 			dmg += fmt.Sprintf(" +%d true", trueDamage)
 		}
@@ -342,7 +342,7 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	// game's gradient).
 	addHeader("DROPS")
 	if gold, ok := config.MonsterGold(key); ok {
-		addc(mobStatGold, "Gold %d-%d", gold.Min, gold.Max)
+		addc(mobStatGold, "Gold %s", config.SpanText(gold.Min, gold.Max))
 	}
 	entries := config.GetLootTable(key, def.Boss)
 	if len(entries) == 0 {
@@ -390,11 +390,8 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 				reach -= chance
 				rolls = ""
 			}
-			switch {
-			case e.Max > e.Min:
-				name += fmt.Sprintf(" x%d-%d", e.Min, e.Max)
-			case e.Max > 1:
-				name += fmt.Sprintf(" x%d", e.Max)
+			if e.Max > 1 {
+				name += " x" + config.SpanText(e.Min, e.Max)
 			}
 			addc(game.RarityColor(rarity), "%s%4.1f%%%s  %s (%s)", indent, chance*100, rolls, name, kind)
 		}

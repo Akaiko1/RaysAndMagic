@@ -39,15 +39,22 @@ func TestAlchemySavedSourcesFollowCurrentRecipe(t *testing.T) {
 				}
 				g.restoreSavedTurnState(&decoded)
 				g.party.Inventory = nil
+				carried, most := map[string]int{}, 0
 				for i, group := range r.Ingredients {
 					a := group.Alternatives[tc.want[i]]
 					it, _ := items.TryCreateItemFromYAML(a.Items[0])
 					it.Quantity = a.Count
 					g.party.AddItem(it)
+					carried[it.Name] += a.Count
+					most = max(most, carried[it.Name])
 				}
 				if entry == "preview" {
-					if (&UISystem{game: g}).alchemyPlan(r, g.alchemySelection(r), 1).max != 1 {
+					plan := (&UISystem{game: g}).alchemyPlan(r, g.alchemySelection(r), 1)
+					if plan.max != 1 {
 						t.Fatal("saved source breaks the displayed batch limit")
+					}
+					if plan.stock != most {
+						t.Fatalf("the page plans for stocks up to %d, the bag holds %d", plan.stock, most)
 					}
 				} else {
 					g.selectedRare, g.alchemyBatches = 0, 1
@@ -70,9 +77,15 @@ func TestAlchemyMaterialProvenance(t *testing.T) {
 	if _, err := config.LoadLootTables("../../assets/loots.yaml"); err != nil {
 		t.Fatal(err)
 	}
+	previous := config.GlobalAlchemySpawns
+	t.Cleanup(func() { config.GlobalAlchemySpawns = previous })
+	spawns, err := config.LoadAlchemySpawns("../../assets/alchemy_spawns.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, recipe := range config.GlobalAlchemy.Recipes {
-		for _, source := range recipe.Ingredients[1].Alternatives {
-			for _, key := range source.Items {
+		for _, group := range recipe.Ingredients {
+			for key := range group.Materials() {
 				t.Run(recipe.Key+"/"+key, func(t *testing.T) {
 					def, _ := config.GetItemDefinition(key)
 					if recipe.Family != "common" {
@@ -81,15 +94,17 @@ func TestAlchemyMaterialProvenance(t *testing.T) {
 					if def.Value > 200 || def.Rarity == "rare" || def.Rarity == "legendary" {
 						t.Errorf("ordinary batch consumes valuable material %s", key)
 					}
-					if def.HarvestSprite != "" && def.Rarity == "common" {
-						return
+					for _, p := range spawns.Populations {
+						if p.Count > 0 && p.Weights[key] > 0 {
+							return
+						}
 					}
 					for mobKey, mob := range monster.MonsterConfig.Monsters {
 						if mob.Boss {
 							continue
 						}
 						for _, drop := range config.GetLootTable(mobKey, false) {
-							if drop.Type == "item" && drop.Key == key && drop.Chance >= .1 {
+							if (drop.Type == "item" || drop.Type == "harvest") && drop.Key == key && drop.Chance >= .1 {
 								return
 							}
 						}
@@ -101,12 +116,42 @@ func TestAlchemyMaterialProvenance(t *testing.T) {
 	}
 }
 
+// alchemySource is one alternative of a group that offers a choice, with the
+// first alternative of every other group of the recipe.
+type alchemySource struct {
+	choices []int // the saved source choice that picks it
+	items   []string
+	count   int
+	others  []config.AlchemyAlternative
+}
+
+func alchemySources(r *config.AlchemyRecipe) []alchemySource {
+	var sources []alchemySource
+	for gi, group := range r.Ingredients {
+		if _, _, fixed := group.Fixed(); fixed {
+			continue
+		}
+		var others []config.AlchemyAlternative
+		for i, other := range r.Ingredients {
+			if i != gi {
+				others = append(others, other.Alternatives[0])
+			}
+		}
+		for ai, a := range group.Alternatives {
+			choices := make([]int, len(r.Ingredients))
+			choices[gi] = ai
+			sources = append(sources, alchemySource{choices, a.Items, a.Count, others})
+		}
+	}
+	return sources
+}
+
 func TestAlchemyEveryMaterialCraftsIndependently(t *testing.T) {
 	g, c := rareClassGame(t, character.ClassAlchemist, false)
 	for recipeIndex, recipe := range config.GlobalAlchemy.Recipes {
-		for choice, source := range recipe.Ingredients[1].Alternatives {
-			for _, key := range source.Items {
-				t.Run(fmt.Sprintf("%s/source%d/%s", recipe.Key, choice, key), func(t *testing.T) {
+		for _, source := range alchemySources(&recipe) {
+			for _, key := range source.items {
+				t.Run(fmt.Sprintf("%s/%v/%s", recipe.Key, source.choices, key), func(t *testing.T) {
 					g.party.Inventory = nil
 					add := func(key string, n int) string {
 						it, err := items.TryCreateItemFromYAML(key)
@@ -121,13 +166,13 @@ func TestAlchemyEveryMaterialCraftsIndependently(t *testing.T) {
 					for _, reserved := range []string{"clock_hand", "black_dragon_scale", "red_dragon_scale", "green_dragon_scale", "gold_dragon_scale"} {
 						want[add(reserved, 3)] = 3
 					}
-					base := recipe.Ingredients[0].Alternatives[0]
-					add(base.Items[0], base.Count)
-					add(key, source.Count)
+					for _, other := range source.others {
+						add(other.Items[0], other.Count)
+					}
+					add(key, source.count)
 					before := append([]items.Item(nil), g.party.Inventory...)
-					choices := []int{0, choice}
 					// The book's preview and commit read the selection a legacy source choice migrates to.
-					g.alchemy.Choices = map[string][]int{recipe.Key: choices}
+					g.alchemy.Choices = map[string][]int{recipe.Key: source.choices}
 					g.alchemy.Selections = nil
 					selected := g.alchemySelection(&recipe)
 					plan := (&UISystem{game: g}).alchemyPlan(&recipe, selected, 2)
@@ -138,7 +183,7 @@ func TestAlchemyEveryMaterialCraftsIndependently(t *testing.T) {
 						t.Fatal("short batch did not fail atomically")
 					}
 					g.selectedRare, g.alchemyBatches, g.brewAnimation = recipeIndex, 1, nil
-					g.alchemy.Choices = map[string][]int{recipe.Key: choices}
+					g.alchemy.Choices = map[string][]int{recipe.Key: source.choices}
 					g.alchemy.Selections = nil // Simulate loading the legacy source choice.
 					if !g.brewSelectedRecipe() {
 						t.Fatal(g.rareBookMessage)

@@ -104,7 +104,7 @@ scenes:
     lines:
       - {by: silvelyn, text: "I split my own arrow today. Third time in my life. The first two were on a bet, and I won both."}
 
-  - id: silvelyn_cliff_arrow
+  - id: silvelyn_cliff_seam
     kind: event
     cast: [silvelyn]
     if: {quest_done: [broodmother_nests]}

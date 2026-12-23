@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -129,7 +130,7 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 				if !strings.HasPrefix(r.Key, "solstice_") {
 					continue
 				}
-				if h := makeAlchemyMaterialLayout(l, r).height; h > depth {
+				if h := makeAlchemyMaterialLayout(l, r, 0).height; h > depth {
 					deepest, depth = ri, h
 				}
 			}
@@ -139,12 +140,18 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 					continue
 				}
 				g.selectedRare, g.alchemyBatches = ri, 1
-				a := makeAlchemyMaterialLayout(l, r)
+				a, hoard := makeAlchemyMaterialLayout(l, r, 0), 0
 				if len(a.cells) < 2 {
 					t.Fatalf("%s: empty selectable stock", r.Key)
 				}
-				if a.title.w >= 254 && a.cells[0].rect.y != a.cells[1].rect.y {
-					t.Fatalf("%v: enough space for two columns, got one", size)
+				if ri == deepest {
+					// The texts of a hoard move the cells of a narrow page, and the
+					// clicks below must still find them.
+					plain := a.cells
+					hoard = 9_999_999
+					if a = makeAlchemyMaterialLayout(l, r, hoard); i == 0 && reflect.DeepEqual(plain, a.cells) {
+						t.Fatalf("%v: a hoard leaves the cells as they were", size)
+					}
 				}
 				baseKey := r.Ingredients[1].Alternatives[0].Items[0]
 				base, _ := items.TryCreateItemFromYAML(baseKey)
@@ -161,7 +168,7 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 					g.brewAnimation = nil
 					g.party.Inventory = nil
 					stock, _ := items.TryCreateItemFromYAML(cell.key)
-					stock.Quantity = cell.count
+					stock.Quantity = max(cell.count, hoard)
 					g.party.AddItem(stock)
 					h.clicks(false, a.all.x+a.all.w/2, a.all.y+10, 1)
 					if g.brewSelectedRecipe() {
@@ -184,7 +191,7 @@ func TestSolsticeAlchemyDisplayedBrewing(t *testing.T) {
 						t.Fatalf("%s/%s: cannot brew: %s", r.Key, cell.key, g.rareBookMessage)
 					}
 					output, _ := items.TryCreateItemFromYAML(r.Output)
-					if g.party.CountItemsByName(output.Name) < 1 || g.party.CountItemsByName(base.Name) != 0 || g.party.CountItemsByName(stock.Name) != 0 {
+					if g.party.CountItemsByName(output.Name) < 1 || g.party.CountItemsByName(base.Name) != 0 || g.party.CountItemsByName(stock.Name) != stock.Quantity-cell.count {
 						t.Fatal("wrong brew transaction")
 					}
 				}

@@ -96,6 +96,50 @@ func (g *MMGame) closeConversation() {
 	g.dialogState = newDialogState()
 }
 
+// closeWindows closes every window a player can open, with the gestures begun
+// in them: nothing of theirs may lie over a loaded game, the title or Game
+// Over. A promotion waits for its hero instead: it is already paid for.
+func (g *MMGame) closeWindows() {
+	// Each cancel returns its own potion to the quick slot.
+	if g.healPickerOpen {
+		g.cancelHealPicker()
+	}
+	if g.revivalPickerOpen {
+		g.cancelRevivalPicker()
+	}
+	g.cancelTownPortalPicker()
+	g.closeLevelUpChoice()
+	g.closeRosterScreen()
+	g.closeStashScreen()
+	g.closeCollectionScreen()
+	g.closeConversation()
+	g.closeMainMenu()
+	g.menuOpen, g.mapOverlayOpen, g.combatLogOpen = false, false, false
+	g.statPopupOpen, g.showHighScores, g.campConfirmOpen = false, false, false
+	g.clearDrag()
+	g.quickClicks.reset()
+	g.buffIconClicks.reset()
+	g.combatLogClicks.reset()
+	if g.gameLoop != nil && g.gameLoop.ui != nil {
+		g.gameLoop.ui.resetHubGestures()
+	}
+}
+
+// closeRunScreens closes what goes with the run when it is left or replaced:
+// the player's windows and the screens the game itself put up.
+func (g *MMGame) closeRunScreens() {
+	g.closeWindows()
+	g.pendingWard, g.activeNotice = nil, nil
+	g.cancelCampPresentation()
+	g.closeStoryScreen()
+	g.promotionPickerOpen, g.promotionPickerItemOwner = false, nil
+	// A key still held becomes a new hold: it strikes no blow at once.
+	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
+		ih := g.gameLoop.inputHandler
+		ih.attackHoldFrames, ih.spaceHoldFrames = 0, 0
+	}
+}
+
 // closeSaveRename dismisses the save-rename modal and clears its scratch state.
 func (m *menuState) closeSaveRename() {
 	m.saveRenameOpen = false

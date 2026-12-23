@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"strconv"
 	"sync"
 
 	"ugataima/internal/config"
@@ -23,6 +24,12 @@ import (
 const (
 	uiTextCharWidth  = 6
 	uiTextCharHeight = 16
+	// uiLabelMaskH is what a line's glyphs cover: the line and the shadow row
+	// under its tails.
+	uiLabelMaskH = uiTextCharHeight + 1
+	// uiSmallTextHeight is the row of a font's small cut: the letters end
+	// inside it, whatever cell they are drawn from.
+	uiSmallTextHeight = 12
 )
 
 // uiGlyphAtlas is one interface font: every accepted rune of each shipped
@@ -44,7 +51,8 @@ type uiGlyphAtlas struct {
 	column   float64     // average advance over English prose
 	image    *ebiten.Image
 	glyphs   map[rune]*ebiten.Image
-	missing  rune // drawn for a rune no script covers
+	missing  rune          // drawn for a rune no script covers
+	small    *uiGlyphAtlas // see smallCut
 }
 
 // uiGlyphs is the built-in classic font.
@@ -79,6 +87,15 @@ func setActiveUIFont(a *uiGlyphAtlas) {
 		uiActiveFont = a
 		uiFontGeneration++
 	}
+}
+
+// smallCut is the font that prints this one's text where a page is too small
+// for it: another drawing of whole pixels, never this one scaled down.
+func (a *uiGlyphAtlas) smallCut() *uiGlyphAtlas {
+	if a.small != nil {
+		return a.small
+	}
+	return a
 }
 
 const uiGlyphSheetCols = 32
@@ -201,8 +218,8 @@ func buildFixedCellAtlas(scripts []uiScript) (*uiGlyphAtlas, error) {
 }
 
 // buildProportionalAtlas gives each glyph its own cell - one line plus its
-// shadow row - with the face's ink centred in the line and a spare column and
-// row between cells, so no glyph or shadow ever reaches a neighbour.
+// shadow row - with the face's capitals midway in the line and a spare column
+// and row between cells, so no glyph or shadow ever reaches a neighbour.
 func buildProportionalAtlas(scripts []uiScript, advance map[rune]int) (*uiGlyphAtlas, error) {
 	const pad, sheetW = 1, 512
 	type glyph struct {
@@ -212,6 +229,8 @@ func buildProportionalAtlas(scripts []uiScript, advance map[rune]int) (*uiGlyphA
 	}
 	var glyphs []glyph
 	placed := map[rune]bool{}
+	h, _, _ := scripts[0].face.GlyphBounds('H')
+	capital := -h.Min.Y.Floor()
 	for _, script := range scripts {
 		top, bottom := 0, 0
 		var runes []rune
@@ -231,7 +250,9 @@ func buildProportionalAtlas(scripts []uiScript, advance map[rune]int) (*uiGlyphA
 		if ink := bottom - top; ink > uiTextCharHeight {
 			return nil, fmt.Errorf("%s: glyphs span %dpx, the line is %dpx", script.name, ink, uiTextCharHeight)
 		}
-		baseline := max(0, (uiTextCharHeight-(bottom-top+1))/2) - top
+		// Capitals stand midway in the line, raised only as far as the letters
+		// with tails need to end inside it.
+		baseline := max(-top, min((uiTextCharHeight+capital)/2, uiTextCharHeight-bottom))
 		for _, r := range runes {
 			glyphs = append(glyphs, glyph{script.face, r, baseline})
 		}
@@ -241,12 +262,12 @@ func buildProportionalAtlas(scripts []uiScript, advance map[rune]int) (*uiGlyphA
 	for _, g := range glyphs {
 		w := pad + advance[g.r] + 1
 		if x+w > sheetW {
-			x, y = 0, y+uiTextCharHeight+2
+			x, y = 0, y+uiLabelMaskH+1
 		}
-		cells[g.r] = image.Rect(x, y, x+w, y+uiTextCharHeight+1)
+		cells[g.r] = image.Rect(x, y, x+w, y+uiLabelMaskH)
 		x += w + 1
 	}
-	sheet := image.NewRGBA(image.Rect(0, 0, sheetW, y+uiTextCharHeight+1))
+	sheet := image.NewRGBA(image.Rect(0, 0, sheetW, y+uiLabelMaskH))
 	for pass, ink := range []color.Color{color.RGBA{0, 0, 0, 0x80}, color.White} {
 		offset := 1 - pass
 		for _, g := range glyphs {
@@ -346,6 +367,44 @@ func (a *uiGlyphAtlas) width(text string) int {
 	return w
 }
 
+// widestUINumber is (*uiGlyphAtlas).widestNumber in the active UI font.
+func widestUINumber(limit int) int { return activeUIFont().widestNumber(limit) }
+
+// widestNumber is the number from 0 to limit that prints widest in this font:
+// room for any number up to that limit. An 8 is not the widest digit of every
+// font, and the limit is not always the widest number.
+func (font *uiGlyphAtlas) widestNumber(limit int) int {
+	digit := func(from, to int) int {
+		widest := from
+		for d := from + 1; d <= to; d++ {
+			if font.advanceOf(rune('0'+d)) > font.advanceOf(rune('0'+widest)) {
+				widest = d
+			}
+		}
+		return widest
+	}
+	number := limit
+	widen := func(n int) {
+		if font.width(strconv.Itoa(n)) > font.width(strconv.Itoa(number)) {
+			number = n
+		}
+	}
+	// At each place of the limit; tail is the widest run of digits below it.
+	for unit, tail := 1, 0; ; unit, tail = unit*10, tail*10+digit(0, 9) {
+		first := min(unit-1, 1) // only zero itself starts with a zero
+		if limit/unit >= 10 {
+			widen(digit(first, 9)*unit + tail) // a shorter number
+			first = 0
+		}
+		if own := limit / unit % 10; own > first { // a lower digit here frees the tail
+			widen((limit/unit-own+digit(first, own-1))*unit + tail)
+		}
+		if unit > limit/10 { // the limit's highest place
+			return number
+		}
+	}
+}
+
 // prefix is the longest start of text no wider than maxW in this font.
 func (a *uiGlyphAtlas) prefix(text string, maxW int) string {
 	w := 0
@@ -398,20 +457,39 @@ func rasterUIText(dst *ebiten.Image, s string, x, y int, colorScale ebiten.Color
 // uiFontAtlases are the configured fonts by key, built once at boot.
 var uiFontAtlases = map[string]*uiGlyphAtlas{}
 
-// loadUIFonts builds every configured font, failing on the first one that
-// cannot be read or drawn cleanly.
+// loadUIFonts builds every configured font with its small cut, failing on the
+// first one that cannot be read or drawn cleanly.
 func loadUIFonts(fonts []config.UIFont) error {
 	for _, f := range fonts {
-		if _, ok := uiFontAtlases[f.Key]; ok {
-			continue
-		}
-		atlas, err := buildConfiguredUIFont(f)
+		atlas, err := loadUIFont(f)
 		if err != nil {
-			return fmt.Errorf("display.fonts %q: %w", f.Key, err)
+			return err
 		}
-		uiFontAtlases[f.Key] = atlas
+		if top, bottom := atlas.smallCut().inkRows(uiNameLetters); bottom-top > uiSmallTextHeight {
+			return fmt.Errorf("display font %q: its letters leave the %d px rows of small pages; name a smaller font in small", f.Key, uiSmallTextHeight)
+		}
 	}
 	return nil
+}
+
+// uiNameLetters are the characters of names and numbers.
+const uiNameLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',.-"
+
+func loadUIFont(f config.UIFont) (*uiGlyphAtlas, error) {
+	if atlas, ok := uiFontAtlases[f.Key]; ok {
+		return atlas, nil
+	}
+	atlas, err := buildConfiguredUIFont(f)
+	if err != nil {
+		return nil, fmt.Errorf("display font %q: %w", f.Key, err)
+	}
+	if f.SmallCut != nil {
+		if atlas.small, err = loadUIFont(*f.SmallCut); err != nil {
+			return nil, err
+		}
+	}
+	uiFontAtlases[f.Key] = atlas
+	return atlas, nil
 }
 
 func buildConfiguredUIFont(f config.UIFont) (*uiGlyphAtlas, error) {

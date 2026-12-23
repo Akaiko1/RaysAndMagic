@@ -85,6 +85,12 @@ func drawScaledTextSegments(screen *ebiten.Image, segments []coloredTextSegment,
 	}
 }
 
+// drawRowHeading draws text at scale midway in row, as uiRowTextY places an
+// ordinary label.
+func drawRowHeading(screen *ebiten.Image, text string, row layoutRect, scale int, ink color.Color) {
+	drawScaledTextSegments(screen, []coloredTextSegment{{text, ink}}, row.x+(row.w-uiTextWidth(text)*scale)/2, activeUIFont().scaledRowTextY(row, scale), scale)
+}
+
 func sameColor(a, b color.Color) bool {
 	ar, ag, ab, aa := a.RGBA()
 	br, bg, bb, ba := b.RGBA()
@@ -147,13 +153,14 @@ func partyCardPanelRect(slotX, slotY, slotW, slotH int) (x, y, w, h int) {
 }
 
 // A shop's price line is a whole text line under its icon, in every priced
-// grid (merchant counters, spell trader).
+// grid. Merchant counters keep two lines and a pitch of their own
+// (merchantRowPitch).
 const (
 	iconPriceGap    = 5 // clears the slot trim, its corner stars and a selection frame
 	iconPriceH      = uiTextCharHeight
-	iconPriceRowGap = 10 // price line to the next row's frame
+	iconPriceRowGap = 10 // a one-line price to the next row's frame
 	iconPriceAir    = 2  // kept free between neighbouring price lines
-	// iconPriceRowH is what the price line adds to a row of icons.
+	// iconPriceRowH is what a one-line price adds to a row of icons.
 	iconPriceRowH = iconPriceGap + iconPriceH + iconPriceRowGap
 )
 
@@ -1009,35 +1016,33 @@ func uiTextWidth(text string) int {
 	return activeUIFont().width(text)
 }
 
-// clipUIText shortens text with a trailing ".." so it fits maxW pixels in the
-// active UI font - for labels that must not overrun their box.
+// uiClipSuffix ends a label cut to its box.
+const uiClipSuffix = ".."
+
+// clipUIText shortens text with a trailing uiClipSuffix so it fits maxW pixels
+// in the active UI font - for labels that must not overrun their box.
 func clipUIText(text string, maxW int) string {
-	return clipUITextSuffix(text, maxW, "..")
+	return clipUITextSuffix(text, maxW, uiClipSuffix)
 }
 
 // clipUITextSuffix is clipUIText with its own suffix. When not even the
 // suffix fits, the text is cut bare.
 func clipUITextSuffix(text string, maxW int, suffix string) string {
+	return activeUIFont().clip(text, maxW, suffix)
+}
+
+func (font *uiGlyphAtlas) clip(text string, maxW int, suffix string) string {
 	if maxW <= 0 {
 		return ""
 	}
-	if uiTextWidth(text) <= maxW {
+	if font.width(text) <= maxW {
 		return text
 	}
-	if uiLabelClipHook != nil {
-		uiLabelClipHook(text, maxW)
-	}
-	budget := maxW - uiTextWidth(suffix)
+	budget := maxW - font.width(suffix)
 	if budget <= 0 {
 		budget, suffix = maxW, ""
 	}
-	return uiTextPrefix(text, budget) + suffix
-}
-
-// uiTextPrefix is the longest start of text no wider than maxW in the active
-// UI font.
-func uiTextPrefix(text string, maxW int) string {
-	return activeUIFont().prefix(text, maxW)
+	return font.prefix(text, budget) + suffix
 }
 
 // humanizeKey turns a snake/kebab content key into a display label:
@@ -1046,28 +1051,30 @@ func humanizeKey(s string) string {
 	return config.TitleWords(strings.NewReplacer("_", " ", "-", " ").Replace(s))
 }
 
-// centeredTextPos is the top-left pixel at which `text` renders centered in the
-// box (x,y,w,h) for the UI font - shared by every centered-text drawer.
-func centeredTextPos(text string, x, y, w, h int) (int, int) {
-	return x + (w-uiTextWidth(text))/2, y + (h-uiTextCharHeight)/2
-}
-
 // uiInkCenteredY is the text row that puts the visible letters of sample midway
 // in box: line boxes leave different empty rows in every font.
 func uiInkCenteredY(box layoutRect, sample string) int {
-	top, bottom := activeUIFont().inkRows(sample)
-	return box.y + (box.h-(bottom-top))/2 - top
+	return activeUIFont().inkCenteredY(box, sample, 1)
+}
+
+func (font *uiGlyphAtlas) inkCenteredY(box layoutRect, sample string, scale int) int {
+	top, bottom := font.inkRows(sample)
+	return box.y + (box.h-(bottom-top)*scale)/2 - top*scale
 }
 
 // uiTailLetters reach below the line in one font or another.
 const uiTailLetters = "Qgjpqy,0123456789"
 
-// uiRowTextY is the one text row of all labels that share the line row,
-// whatever letters they hold: capitals midway, raised only as far as the
-// letters with tails need to end inside.
-func uiRowTextY(row layoutRect) int {
-	_, tails := activeUIFont().inkRows(uiTailLetters)
-	return min(uiInkCenteredY(row, "H"), row.bottom()-tails)
+// uiRowTextY is the one text row of all labels that share row - a button, a
+// tab, a field, a list line - whatever letters they hold: capitals midway,
+// raised only as far as the letters with tails need to end inside.
+func uiRowTextY(row layoutRect) int { return activeUIFont().rowTextY(row) }
+
+func (font *uiGlyphAtlas) rowTextY(row layoutRect) int { return font.scaledRowTextY(row, 1) }
+
+func (font *uiGlyphAtlas) scaledRowTextY(row layoutRect, scale int) int {
+	_, tails := font.inkRows(uiTailLetters)
+	return min(font.inkCenteredY(row, "H", scale), row.bottom()-tails*scale)
 }
 
 func drawCenteredUIText(screen *ebiten.Image, text string, x, y, w, h int) {
@@ -1075,13 +1082,31 @@ func drawCenteredUIText(screen *ebiten.Image, text string, x, y, w, h int) {
 }
 
 // drawCenteredLines centres text in first, its first line; the words that do
-// not fit go on in the lines below. It returns the number of lines.
-func drawCenteredLines(screen *ebiten.Image, text string, first layoutRect, ink color.Color) int {
-	lines := wrapUIText(text, first.w)
-	for i, line := range lines {
-		drawCenteredTextWithShadow(screen, line, first.x, first.y+i*uiTextCharHeight, first.w, uiTextCharHeight, ink)
+// not fit go on in the lines below.
+func drawCenteredLines(screen *ebiten.Image, text string, first layoutRect, ink color.Color) {
+	first.h = uiTextCharHeight
+	drawCenteredRows(screen, activeUIFont(), wrapUIText(text, first.w), first, ink)
+}
+
+// drawCenteredRows centres lines in rows as tall as first, from first down.
+func drawCenteredRows(screen *ebiten.Image, font *uiGlyphAtlas, lines []string, first layoutRect, ink color.Color) {
+	for _, line := range lines {
+		normalText.centeredIn(screen, font, line, first, ink)
+		first.y += first.h
 	}
-	return len(lines)
+}
+
+// drawCenteredBlock centres lines in box as one block: the capitals of the first
+// and the last line stand equally far from its edges. A line without an ink of
+// its own takes the last one.
+func drawCenteredBlock(screen *ebiten.Image, lines []string, box layoutRect, inks ...color.Color) {
+	font := activeUIFont()
+	y := font.rowTextY(layoutRect{y: box.y, h: box.h - (len(lines)-1)*uiTextCharHeight})
+	for i, line := range lines {
+		line = font.fitLabel(line, layoutRect{box.x, y, box.w, uiTextCharHeight})
+		normalText.drawIn(screen, font, line, box.x+(box.w-font.width(line))/2, y, inks[min(i, len(inks)-1)], 1)
+		y += uiTextCharHeight
+	}
 }
 
 // A label wider than its box is cut with ".." and offered in full on hover.
@@ -1090,12 +1115,15 @@ func drawCenteredTextWithShadow(screen *ebiten.Image, text string, x, y, w, h in
 }
 
 func (style uiLabelStyle) centered(screen *ebiten.Image, text string, x, y, w, h int, fg color.Color) {
+	style.centeredIn(screen, activeUIFont(), text, layoutRect{x, y, w, h}, fg)
+}
+
+func (style uiLabelStyle) centeredIn(screen *ebiten.Image, font *uiGlyphAtlas, text string, box layoutRect, fg color.Color) {
 	if text == "" {
 		return
 	}
-	text = fitUILabel(text, x, y, w, h)
-	drawX, drawY := centeredTextPos(text, x, y, w, h)
-	style.draw(screen, text, drawX, drawY, fg)
+	text = font.fitLabel(text, box)
+	style.drawIn(screen, font, text, box.x+(box.w-font.width(text))/2, font.rowTextY(box), fg, 1)
 }
 
 // A label cut to its box, kept for the frame so hovering it shows the whole
@@ -1105,21 +1133,19 @@ type uiClippedLabel struct {
 	full string
 }
 
-var (
-	uiClippedLabels []uiClippedLabel
-	// uiLabelClipHook, when set, hears every label cut to fit (the label fit
-	// survey); nil in the game.
-	uiLabelClipHook func(text string, boxW int)
-)
+var uiClippedLabels []uiClippedLabel
 
 // fitUILabel returns text, or text cut with ".." to the box's width.
 func fitUILabel(text string, x, y, w, h int) string {
-	room := w
-	if uiTextWidth(text) <= room {
+	return activeUIFont().fitLabel(text, layoutRect{x, y, w, h})
+}
+
+func (font *uiGlyphAtlas) fitLabel(text string, box layoutRect) string {
+	if font.width(text) <= box.w {
 		return text
 	}
-	uiClippedLabels = append(uiClippedLabels, uiClippedLabel{layoutRect{x, y, w, h}, text})
-	return clipUIText(text, room)
+	uiClippedLabels = append(uiClippedLabels, uiClippedLabel{box, text})
+	return font.clip(text, box.w, uiClipSuffix)
 }
 
 // offerClippedLabelTooltip shows the whole text of a cut label under the
@@ -1159,14 +1185,9 @@ func ensureUITextScratch(width, height int) {
 // textOutlineOffsets are the 8 neighbour directions for the dark text outline.
 var textOutlineOffsets = [8][2]int{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
 
-// drawScaledCenteredText draws text scaled by `scale`, centered on (cx, cy), with
-// a dark outline that scales with it - for emphasis headings (e.g. GAME OVER).
-func drawScaledCenteredText(screen *ebiten.Image, text string, cx, cy int, scale float64, col color.Color) {
-	drawScaledMetalCenteredTextAlpha(screen, text, cx, cy, scale, col, 1)
-}
-
-// drawScaledMetalCenteredText scales the cached outlined-label renderer so a
-// large heading keeps the same metallic body and contour as ordinary text.
+// drawScaledMetalCenteredText draws a large heading, its capitals centred on
+// (cx, cy): the cached outlined label scaled, so it keeps the metallic body and
+// contour of ordinary text.
 func drawScaledMetalCenteredText(screen *ebiten.Image, text string, cx, cy int, scale float64, base color.RGBA) {
 	drawScaledMetalCenteredTextAlpha(screen, text, cx, cy, scale, base, 1)
 }
@@ -1180,12 +1201,14 @@ func drawScaledMetalCenteredTextAlpha(screen *ebiten.Image, text string, cx, cy 
 	}
 	img := outlinedLabelImage(text, base)
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	_, oy := uiLabelOrigin(activeUIFont())
+	top, bottom := activeUIFont().inkRows("H")
 	op := &ebiten.DrawImageOptions{}
 
 	if alpha < 1 {
 		op.ColorScale.ScaleAlpha(float32(alpha))
 	}
-	uiDrawImageScaled(screen, img, float64(cx)-float64(w)*scale/2, float64(cy)-float64(h)*scale/2, float64(w)*scale, float64(h)*scale, op)
+	uiDrawImageScaled(screen, img, float64(cx)-float64(w)*scale/2, float64(cy)-float64(2*oy+top+bottom)*scale/2, float64(w)*scale, float64(h)*scale, op)
 }
 
 // drawUIText draws left-aligned OUTLINED white text - the game-wide default,
@@ -1258,7 +1281,7 @@ func (font *uiGlyphAtlas) labelMaskWidth(advance int) int {
 // font.pad further right.
 func (style uiLabelStyle) renderOutlinedLabel(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
 	w := font.labelMaskWidth(font.width(text))
-	h := uiTextCharHeight
+	h := uiLabelMaskH
 	ensureUITextScratch(w, h)
 	uiTextScratch.Fill(color.RGBA{0, 0, 0, 0})
 
@@ -1371,6 +1394,7 @@ func metalShade(base color.RGBA, t float64) color.RGBA {
 func drawMetalBody(screen, glyphs *ebiten.Image, x, y int, base color.Color) {
 	bounds := glyphs.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
+	line := min(h, uiTextCharHeight) // the ramp ends with the line, not with the shadow row under it
 	tint := color.NRGBAModel.Convert(base).(color.NRGBA)
 	opaque := color.RGBA{tint.R, tint.G, tint.B, 255}
 	const band = 2
@@ -1379,7 +1403,7 @@ func drawMetalBody(screen, glyphs *ebiten.Image, x, y int, base color.Color) {
 		if sy+sh > h {
 			sh = h - sy
 		}
-		c := metalShade(opaque, (float64(sy)+float64(sh)/2)/float64(h))
+		c := metalShade(opaque, (float64(sy)+float64(sh)/2)/float64(line))
 		strip := glyphs.RecyclableSubImage(image.Rect(0, sy, w, sy+sh).Add(bounds.Min))
 		op := &ebiten.DrawImageOptions{}
 		op.ColorScale = colorScaleRGBA(color.NRGBA{c.R, c.G, c.B, tint.A}.RGBA())

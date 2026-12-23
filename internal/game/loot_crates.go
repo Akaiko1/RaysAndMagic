@@ -255,9 +255,10 @@ func (g *MMGame) rollCrateSource(src config.CrateRollSource) crateRoll {
 		if err != nil {
 			return crateRoll{}
 		}
-		it.Quantity = max(1, src.QuantityMin)
-		if src.QuantityMax > it.Quantity {
-			it.Quantity += rand.Intn(src.QuantityMax - it.Quantity + 1)
+		lo, hi := src.Quantity()
+		it.Quantity = lo
+		if hi > lo {
+			it.Quantity += rand.Intn(hi - lo + 1)
 		}
 		return crateItemRoll(it, true)
 	case "equipment_slot":

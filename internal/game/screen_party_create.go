@@ -515,7 +515,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 			ui.drawHeroCard(screen, hero, r, hero == pc.detail) // card draws its own frame
 		} else {
 			ui.drawPortraitFrame(screen, r.x, r.y, r.w, r.h)
-			drawCenteredUIText(screen, fmt.Sprintf("Slot %d", i+1), r.x, r.y+r.h/2-8, r.w, 16)
+			drawCenteredUIText(screen, fmt.Sprintf("Slot %d", i+1), r.x, r.y, r.w, r.h)
 		}
 		if pc.drag != nil && r.contains(mouseX, mouseY) {
 			drawRectBorder(screen, r.x, r.y, r.w, r.h, 3, color.RGBA{180, 210, 250, 220}) // valid drop target
@@ -616,12 +616,11 @@ func (ui *UISystem) drawHeroCard(screen *ebiten.Image, hero *pcHero, r rect, sel
 	restore()
 	picture := heroCardPortraitRect(r)
 	ui.drawPortraitCover(screen, ui.game.bigPortraitName(hero.char), picture.x, picture.y, picture.w, picture.h)
-	// Name and class sit on whole text lines, centred on the card stock's name
-	// plate: below its divider (source row 371) and above the bottom inset (491).
-	// A line cut to the card shows in full on hover.
-	textY := r.y + (r.h*371/496+r.h*491/496-2*uiTextCharHeight)/2
-	drawCenteredTextWithShadow(screen, hero.char.Name, r.x+4, textY, r.w-8, uiTextCharHeight, color.RGBA{242, 232, 210, 255})
-	drawCenteredTextWithShadow(screen, hero.char.Class.String(), r.x+4, textY+uiTextCharHeight, r.w-8, uiTextCharHeight, color.RGBA{201, 199, 194, 255})
+	// The card stock's name plate: below its divider (source row 371) and above
+	// the bottom inset (491). A line cut to the card shows in full on hover.
+	plateTop, plateBottom := r.y+r.h*371/496, r.y+r.h*491/496
+	drawCenteredBlock(screen, []string{hero.char.Name, hero.char.Class.String()}, layoutRect{r.x + 4, plateTop, r.w - 8, plateBottom - plateTop},
+		color.RGBA{242, 232, 210, 255}, color.RGBA{201, 199, 194, 255})
 	symbol := "theme_rarity_" + rarity
 	if rarity == "legendary" {
 		symbol = "theme_rarity_gem"
@@ -654,7 +653,7 @@ func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, pane
 	ui.drawCornerDecor(screen, layoutRect(panel), decorAllCorners)
 	ui.drawTopInlay(screen, layoutRect(panel), lozengeInlay)
 	if hero == nil {
-		drawCenteredUIText(screen, "Select a hero", panel.x, panel.y+panel.h/2-8, panel.w, 16)
+		drawCenteredUIText(screen, "Select a hero", panel.x, panel.y, panel.w, panel.h)
 		return
 	}
 	c := hero.char
@@ -816,7 +815,7 @@ func (ui *UISystem) drawHeroDetailPanel(screen *ebiten.Image, hero *pcHero, pane
 	pc.detailMaxScroll = max(0, ty+pc.detailScroll-contentBottom)
 	pc.detailScroll = min(pc.detailScroll, pc.detailMaxScroll)
 	if pc.detailMaxScroll > 0 {
-		drawCenteredUIText(screen, uitext.Text("ui.scroll_details"), panel.x+8, panel.y+panel.h-20, panel.w-16, 14)
+		drawCenteredUIText(screen, uitext.Text("ui.scroll_details"), panel.x+8, panel.y+panel.h-22, panel.w-16, 18)
 	}
 
 }

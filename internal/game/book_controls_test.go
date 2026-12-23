@@ -21,6 +21,13 @@ func quickSlotKey(it items.Item) string {
 	return cmp.Or(it.Trap, it.Flask, it.Technique, string(it.SpellEffect))
 }
 
+func shownBook(trap bool, content layoutRect) bookLayout {
+	if trap {
+		return computeTrapBookLayout(content, 1)
+	}
+	return computeBookLayout(content, 1)
+}
+
 func bookControlsHarness(t *testing.T, trap, tb bool) (*displayedModalHarness, *character.MMCharacter, string, layoutRect) {
 	t.Helper()
 	h := newDisplayedModalHarness(t, 1024, 768)
@@ -76,11 +83,11 @@ func bookControlsHarness(t *testing.T, trap, tb bool) (*displayedModalHarness, *
 	// A different existing quick action must survive direct book use.
 	actor.Equipment[items.SlotQuickAction] = items.Item{Name: "Previous quick action", Type: items.ItemUtilitySpell, SpellEffect: "heal"}
 	menu := computeTabbedMenuLayout(g.config.GetScreenWidth(), gameplayViewportBottom(g))
-	book := computeBookLayout(menu.content, 1)
-	x, y := book.cardPos(index % book.cardsPerSpread())
+	book := shownBook(trap, menu.content)
+	card := book.card(index%book.cardsPerSpread(), "").bounds
 	// Real displayed controls must resolve art from the same root as the game.
 	t.Chdir("../..")
-	return h, actor, key, layoutRect{x, y, book.cardW, book.cardH}
+	return h, actor, key, card
 }
 
 func TestBookPhysicalClicksOnlyEquip(t *testing.T) {
@@ -100,7 +107,7 @@ func TestBookPhysicalClicksOnlyEquip(t *testing.T) {
 					}
 					beforeSP, beforeAction := actor.SpellPoints, actor.ActionsRemaining
 					fp := installFakePointer(t)
-					fp.moveTo(card.x+card.w/2, card.y+card.h/2)
+					fp.moveTo(card.x, card.bottom()-1) // where the name and its row end
 					fp.press()
 					h.pointerStep()
 					if quickSlotKey(actor.Equipment[items.SlotQuickAction]) == key {
@@ -312,7 +319,7 @@ func TestBookDifferentEntriesDoNotFormDoubleClick(t *testing.T) {
 				}
 				g.selectedSpell, g.selectedTrap = -1, -1
 				menu := computeTabbedMenuLayout(g.config.GetScreenWidth(), gameplayViewportBottom(g))
-				book := computeBookLayout(menu.content, 1)
+				book := shownBook(trap, menu.content)
 				if book.cardsPerSpread() < 2 {
 					t.Fatal("fixture requires both entries on the displayed page")
 				}
@@ -324,8 +331,8 @@ func TestBookDifferentEntriesDoNotFormDoubleClick(t *testing.T) {
 					index int
 					equip bool
 				}{{0, false}, {1, false}, {1, true}, {0, false}, {0, true}} {
-					x, y := book.cardPos(click.index)
-					fp.moveTo(x+book.cardW/2, y+book.cardH/2)
+					card := book.card(click.index, "").bounds
+					fp.moveTo(card.x+card.w/2, card.y+card.h/2)
 					fp.press()
 					h.pointerStep()
 					fp.release()

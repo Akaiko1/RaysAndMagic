@@ -13,9 +13,14 @@ type UIFont struct {
 	Label  string `yaml:"label"`
 	File   string `yaml:"file"`
 	SizePx int    `yaml:"size_px"`
+	// Small is the key of the font's small cut, which prints where a page is
+	// too small for the font itself; "" if the font is small enough.
+	Small string `yaml:"small"`
 
 	// Path is File resolved at load time ("" for the built-in face).
 	Path string `yaml:"-"`
+	// SmallCut is the font Small names, nil without one.
+	SmallCut *UIFont `yaml:"-"`
 }
 
 const (
@@ -33,26 +38,21 @@ func (d DisplayConfig) UIFont(key string) (UIFont, bool) {
 	return UIFont{}, false
 }
 
-// resolveFonts checks the font list and resolves every file against dir.
+// resolveFonts checks both font lists, resolves every file against dir and
+// every small cut against the lists.
 func (d *DisplayConfig) resolveFonts(dir string) error {
 	if len(d.Fonts) == 0 {
 		return fmt.Errorf("display.fonts is required")
 	}
-	seen := make(map[string]bool, len(d.Fonts))
-	for i := range d.Fonts {
-		f := &d.Fonts[i]
-		where := fmt.Sprintf("display.fonts[%d]", i)
+	byKey := make(map[string]*UIFont, len(d.Fonts)+len(d.SmallFonts))
+	resolve := func(f *UIFont, where string) error {
 		switch {
 		case f.Key == "":
 			return fmt.Errorf("%s: key is required", where)
-		case seen[f.Key]:
+		case byKey[f.Key] != nil:
 			return fmt.Errorf("%s: duplicate key %q", where, f.Key)
-		case f.Label == "":
-			return fmt.Errorf("%s: label is required", where)
-		case !IsASCII(f.Label):
-			return fmt.Errorf("%s: label must be ASCII", where)
-		case f.File == "" && f.SizePx != 0:
-			return fmt.Errorf("%s: size_px applies to a font file only", where)
+		case f.File == "" && (f.SizePx != 0 || f.Small != ""):
+			return fmt.Errorf("%s: size_px and small apply to a font file only", where)
 		case f.File != "" && (f.SizePx < minUIFontPx || f.SizePx > maxUIFontPx):
 			return fmt.Errorf("%s: size_px %d must be within %d..%d", where, f.SizePx, minUIFontPx, maxUIFontPx)
 		}
@@ -61,7 +61,39 @@ func (d *DisplayConfig) resolveFonts(dir string) error {
 			// font at boot.
 			f.Path = filepath.Join(dir, f.File)
 		}
-		seen[f.Key] = true
+		byKey[f.Key] = f
+		return nil
+	}
+	for i := range d.SmallFonts {
+		f, where := &d.SmallFonts[i], fmt.Sprintf("display.small_fonts[%d]", i)
+		if err := resolve(f, where); err != nil {
+			return err
+		}
+		if f.File == "" || f.Label != "" || f.Small != "" {
+			return fmt.Errorf("%s: takes key, file and size_px only", where)
+		}
+	}
+	for i := range d.Fonts {
+		f, where := &d.Fonts[i], fmt.Sprintf("display.fonts[%d]", i)
+		if err := resolve(f, where); err != nil {
+			return err
+		}
+		if f.Label == "" {
+			return fmt.Errorf("%s: label is required", where)
+		}
+		if !IsASCII(f.Label) {
+			return fmt.Errorf("%s: label must be ASCII", where)
+		}
+	}
+	for i := range d.Fonts {
+		f := &d.Fonts[i]
+		if f.Small == "" {
+			continue
+		}
+		f.SmallCut = byKey[f.Small]
+		if f.SmallCut == nil || f.SmallCut.Small != "" {
+			return fmt.Errorf("display.fonts[%d]: small %q must be a font of display.small_fonts, or one of display.fonts without a small cut of its own", i, f.Small)
+		}
 	}
 	if _, ok := d.UIFont(d.DefaultFont); !ok {
 		return fmt.Errorf("display.default_font %q is not one of display.fonts", d.DefaultFont)

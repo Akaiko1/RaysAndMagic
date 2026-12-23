@@ -16,6 +16,7 @@ var ErrExit = errors.New("exit game")
 // slot numbers.
 const (
 	saveRowsPerPage = 7
+	saveNameMaxLen  = 24 // letters of a save's own name
 	savePageCount   = 4
 	saveRowCount    = saveRowsPerPage * savePageCount
 	autosaveRow     = 0
@@ -50,8 +51,8 @@ const (
 	settingsMenuPanelW = 720
 	settingsMenuPanelH = 510
 
-	// menuRowHeight is the highlight/hitbox height of one vertical-menu row,
-	// shared by Main-menu options and save/load slots (see menuRowRect).
+	// menuRowHeight is the highlight/hitbox height of one Main-menu option
+	// (see menuRowRect).
 	menuRowHeight = 28
 )
 
@@ -71,13 +72,12 @@ func menuPanelSize(mode MainMenuMode, screenW, screenH int) (w, h int) {
 	return saveMenuPanelW, saveMenuPanelH
 }
 
-// menuRowRect returns the highlight/click box and the text baseline for row i of
-// the Main-menu option list. ONE geometry so the draw highlight, hover-select
-// and click hit-tests never drift. startY is the first row's baseline offset
-// from py; pitch is the row spacing.
-func menuRowRect(px, py, panelW, startY, pitch, i int) (box pagerRect, textX, textY int) {
+// menuRowRect is the box of row i of the Main-menu option list, for drawing,
+// hover and clicks. The first row's top is startY-4 below py; pitch is the
+// row spacing.
+func menuRowRect(px, py, panelW, startY, pitch, i int) pagerRect {
 	y := py + startY + i*pitch
-	return pagerRect{px + 16, y - 4, px + panelW - 16, y - 4 + menuRowHeight}, px + 28, y
+	return pagerRect{px + 16, y - 4, px + panelW - 16, y - 4 + menuRowHeight}
 }
 
 // saveRowIsLoadOnly reports whether a row is one the game writes itself (the
@@ -140,5 +140,5 @@ var mainMenuOptions = []menuChoice{
 		g.mainMenuMode = MenuControlTips
 		g.controlTipsScroll = 0
 	}},
-	{key: "main_menu", text: func() string { return uitext.Text("ui.menu_main_menu") }, action: func(g *MMGame) { g.returnToMainMenu() }},
+	{key: "main_menu", text: func() string { return uitext.Text("ui.menu_main_menu") }, action: func(g *MMGame) { g.leaveTimeline(g.returnToMainMenu) }},
 }

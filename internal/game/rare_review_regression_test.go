@@ -387,7 +387,7 @@ func TestRareDisplayedWorkbenchMaxAndSafety(t *testing.T) {
 				g.party.AddItem(it)
 			}
 			l := computeRareBookLayout(layout.content, 0, 1)
-			a := makeAlchemyMaterialLayout(l, r)
+			a := makeAlchemyMaterialLayout(l, r, 0)
 			maxButton := a.maximum
 			h.clicks(false, maxButton.x+10, maxButton.y+10, 1)
 			if g.alchemyBatches != 7 {
