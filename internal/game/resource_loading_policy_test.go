@@ -2,7 +2,6 @@ package game
 
 import (
 	"testing"
-	"time"
 	"ugataima/internal/graphics"
 
 	"ugataima/internal/character"
@@ -84,11 +83,7 @@ func TestDeferredHitTestDoesNotCacheUnknownScale(t *testing.T) {
 				g.sprites.SetDeferredResourceHandler(gl.deferGameplayResource)
 				g.findNPCAtScreen(0, 0)
 				g.sprites.SetDeferredResourceHandler(nil)
-				deadline := time.Now().Add(5 * time.Second)
-				for gl.loading.stream.Pending() && time.Now().Before(deadline) {
-					gl.loading.stream.Advance(256 << 10)
-					time.Sleep(time.Millisecond)
-				}
+				pumpUntil(func() bool { return !gl.loading.stream.Pending() }, func() { gl.loading.stream.Advance(256 << 10) })
 				if gl.loading.stream.Pending() {
 					t.Fatal("stream did not finish")
 				}

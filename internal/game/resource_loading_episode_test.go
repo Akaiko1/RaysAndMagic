@@ -40,11 +40,7 @@ func TestLoadingQueuesCombatBeforeFinishingRenderWork(t *testing.T) {
 					t.Fatal("preflight split or completed the active loading episode")
 				}
 				close(worker)
-				deadline := time.Now().Add(8 * time.Second)
-				for gl.loading.stream.Pending() && time.Now().Before(deadline) {
-					gl.advanceResourceLoading()
-					time.Sleep(time.Millisecond)
-				}
+				drainLoadingStream(gl)
 				if gl.loading.stream.Pending() {
 					t.Fatal("combat preflight did not drain")
 				}

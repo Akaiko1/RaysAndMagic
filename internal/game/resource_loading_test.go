@@ -39,6 +39,21 @@ func loadingFixture(t *testing.T) *GameLoop {
 	return gl
 }
 
+// pumpUntil repeats step until done holds. The limit only ends a stall: it stays
+// far above what a slow CI machine needs under the race detector, so a wait never
+// measures speed. The caller checks the outcome.
+func pumpUntil(done func() bool, step func()) {
+	for deadline := time.Now().Add(time.Minute); !done() && time.Now().Before(deadline); {
+		step()
+		time.Sleep(100 * time.Microsecond)
+	}
+}
+
+// drainLoadingStream steps the loading until every queued source has arrived.
+func drainLoadingStream(gl *GameLoop) {
+	pumpUntil(func() bool { return !gl.loading.stream.Pending() }, gl.advanceResourceLoading)
+}
+
 func TestLoadingPreparationDrainsReadySources(t *testing.T) {
 	for _, paused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("paused=%v", paused), func(t *testing.T) {
@@ -453,11 +468,7 @@ func TestFloorLoadingWorkerAndCachedReturn(t *testing.T) {
 				}
 				return
 			}
-			deadline := time.Now().Add(5 * time.Second)
-			for r.floorPreparation != nil && time.Now().Before(deadline) {
-				r.advanceFloorPreparation(32)
-				time.Sleep(time.Millisecond)
-			}
+			pumpUntil(func() bool { return r.floorPreparation == nil }, func() { r.advanceFloorPreparation(32) })
 			if r.floorPreparation != nil || r.floorTexturesKey != "new" {
 				t.Fatal("floor decode never settled")
 			}
@@ -494,11 +505,7 @@ func TestLoadingPreflightsDynamicCombatAnimation(t *testing.T) {
 			t.Fatalf("%s was decoded inside the Update instead of by the loading worker", animation)
 		}
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for gl.loading.stream.Pending() && time.Now().Before(deadline) {
-		gl.advanceResourceLoading()
-		time.Sleep(time.Millisecond)
-	}
+	drainLoadingStream(gl)
 	if gl.loading.stream.Pending() {
 		t.Fatal("actor resources never completed")
 	}
@@ -589,11 +596,7 @@ func TestLoadingRetainsReusedSourcePixelsAcrossRenderMisses(t *testing.T) {
 		if missed != (pass < len(sources)) || r.loadDiagnostics.readbacks != 0 {
 			t.Fatalf("pass %d: missed=%v GPU readbacks=%d", pass, missed, r.loadDiagnostics.readbacks)
 		}
-		deadline := time.Now().Add(5 * time.Second)
-		for gl.loading.stream.Pending() && time.Now().Before(deadline) {
-			gl.advanceResourceLoading()
-			time.Sleep(time.Millisecond)
-		}
+		drainLoadingStream(gl)
 		if gl.loading.stream.Pending() {
 			t.Fatal("CPU request never completed")
 		}

@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -43,12 +42,9 @@ func startRegionWithoutTraps(t *testing.T, r *Renderer, region string) *mapRende
 }
 
 // pumpRegionPrewarm steps the active region until the condition holds, asking
-// it after every step. The deadline only ends a stall; the caller checks.
+// it after every step.
 func pumpRegionPrewarm(r *Renderer, until func() bool) {
-	for deadline := time.Now().Add(30 * time.Second); !until() && time.Now().Before(deadline); {
-		r.prewarmPendingMapRenderResources()
-		runtime.Gosched()
-	}
+	pumpUntil(until, func() { r.prewarmPendingMapRenderResources() })
 }
 
 func TestMapRenderPrewarmPipelinesReadyConsumer(t *testing.T) {
@@ -178,18 +174,15 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 
 	mapKey := currentMapKey()
 	delete(r.mapRenderResourcesByMap, mapKey)
-	r.mapRenderResourcePrewarmMapKeys = []string{mapKey}
 	t.Cleanup(r.resetMapRenderResourceResidency)
-	r.prewarmPendingMapRenderResources()
-	task := r.mapRenderResourcePrewarmActive
-	if task == nil {
-		t.Fatal("the region's prewarm did not start")
-	}
-	// Every trap's trees come with any region, then the props'.
+	// Every trap's trees come with any region, then the props'. Planned is
+	// enough: the piles' trees show how a planned tree is built.
+	plan, _ := r.collectMapRenderPrewarmPlanAndPriorities(r.mapRenderPrewarmScope(mapKey))
 	traps := len(config.GlobalTrapConfig.Traps)
-	if poses := task.plan.propPoses; traps == 0 || len(poses) != traps+1 || poses[traps].model != pose.model {
+	if poses := plan.propPoses; traps == 0 || len(poses) != traps+1 || poses[traps].model != pose.model {
 		t.Fatalf("the plan lists %d prop poses, want %d traps' and the two piles' one", len(poses), traps)
 	}
+	task := startRegionWithoutTraps(t, r, mapKey)
 	others := func() bool {
 		n := 0
 		for _, built := range keys(pose.model) {
