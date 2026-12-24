@@ -603,14 +603,10 @@ func TestLoadingRetainsReusedSourcePixelsAcrossRenderMisses(t *testing.T) {
 	}
 	// Both resident sources now need a new consumer. Discovery must collect
 	// their missing CPU copies before starting one bounded worker batch.
-	r.scheduleMapRenderResourcePrewarm("batch")
-	r.startNextMapRenderPrewarm()
-	task := r.mapRenderResourcePrewarmActive
+	task := startRegionWithoutTraps(t, r, "batch")
 	task.plan = mapRenderPrewarmPlan{wallSprites: []string{"first", "second"}}
 	sawBatch := false
-	deadline := time.Now().Add(5 * time.Second)
-	for r.mapRenderResourcePrewarmActive != nil && time.Now().Before(deadline) {
-		r.prewarmPendingMapRenderResources()
+	pumpRegionPrewarm(r, func() bool {
 		pending := 0
 		for _, complete := range task.prewarmer.cpuRequested {
 			if !complete {
@@ -618,8 +614,8 @@ func TestLoadingRetainsReusedSourcePixelsAcrossRenderMisses(t *testing.T) {
 			}
 		}
 		sawBatch = sawBatch || pending == 2
-		time.Sleep(time.Millisecond)
-	}
+		return r.mapRenderResourcePrewarmActive == nil
+	})
 	if !sawBatch || r.mapRenderResourcePrewarmActive != nil || r.loadDiagnostics.readbacks != 0 {
 		t.Fatal("CPU requests did not finish as a shared batch without GPU readback")
 	}

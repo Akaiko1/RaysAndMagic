@@ -25,6 +25,32 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// startRegionWithoutTraps starts region's preparation. The traps' face trees come
+// with any region and take longer to build under the race detector than all the
+// rest, so a test of something else leaves them out.
+func startRegionWithoutTraps(t *testing.T, r *Renderer, region string) *mapRenderPrewarmTask {
+	t.Helper()
+	traps := config.GlobalTrapConfig
+	config.GlobalTrapConfig = nil
+	defer func() { config.GlobalTrapConfig = traps }()
+	r.scheduleMapRenderResourcePrewarm(region)
+	r.startNextMapRenderPrewarm()
+	task := r.mapRenderResourcePrewarmActive
+	if task == nil {
+		t.Fatal("region did not start")
+	}
+	return task
+}
+
+// pumpRegionPrewarm steps the active region until the condition holds, asking
+// it after every step. The deadline only ends a stall; the caller checks.
+func pumpRegionPrewarm(r *Renderer, until func() bool) {
+	for deadline := time.Now().Add(30 * time.Second); !until() && time.Now().Before(deadline); {
+		r.prewarmPendingMapRenderResources()
+		runtime.Gosched()
+	}
+}
+
 func TestMapRenderPrewarmPipelinesReadyConsumer(t *testing.T) {
 	for _, cancel := range []bool{false, true} {
 		t.Run(map[bool]string{false: "complete", true: "cancel"}[cancel], func(t *testing.T) {
@@ -50,11 +76,7 @@ func TestMapRenderPrewarmPipelinesReadyConsumer(t *testing.T) {
 			}
 			request := graphics.SpriteResourceRequest{Name: "ready"}
 			prepared <- graphics.PreparedSpriteResource{Request: request, CPU: cpu, Image: cpu, Found: true}
-			deadline := time.Now().Add(5 * time.Second)
-			for len(r.standeeCoreCache) == 0 && time.Now().Before(deadline) {
-				r.prewarmPendingMapRenderResources()
-				runtime.Gosched()
-			}
+			pumpRegionPrewarm(r, func() bool { return len(r.standeeCoreCache) != 0 })
 			if len(r.standeeCoreCache) == 0 || len(r.mapRenderUploadQueue) == 0 {
 				t.Fatal("ready consumer waited for the unrelated slow source")
 			}
@@ -71,10 +93,7 @@ func TestMapRenderPrewarmPipelinesReadyConsumer(t *testing.T) {
 			// A missing final source must settle without invalidating the first.
 			prepared <- graphics.PreparedSpriteResource{Request: graphics.SpriteResourceRequest{Name: "slow"}}
 			close(prepared)
-			for r.mapRenderResourcePrewarmActive != nil && time.Now().Before(deadline) {
-				r.prewarmPendingMapRenderResources()
-				runtime.Gosched()
-			}
+			pumpRegionPrewarm(r, func() bool { return r.mapRenderResourcePrewarmActive == nil })
 			if r.mapRenderResourcesByMap[task.mapKey] == nil || len(gl.game.sprites.ResourceImages(request)) != 1 {
 				t.Fatal("completed pipeline failed to retain the ready source")
 			}
@@ -171,12 +190,6 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 	if poses := task.plan.propPoses; traps == 0 || len(poses) != traps+1 || poses[traps].model != pose.model {
 		t.Fatalf("the plan lists %d prop poses, want %d traps' and the two piles' one", len(poses), traps)
 	}
-	pump := func(until func() bool) {
-		for deadline := time.Now().Add(30 * time.Second); !until() && time.Now().Before(deadline); {
-			r.prewarmPendingMapRenderResources()
-			runtime.Gosched()
-		}
-	}
 	others := func() bool {
 		n := 0
 		for _, built := range keys(pose.model) {
@@ -186,7 +199,7 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 		}
 		return n == len(want)-1
 	}
-	pump(others)
+	pumpRegionPrewarm(r, others)
 	if !others() {
 		t.Fatal("the other trees were not built while one was held")
 	}
@@ -198,7 +211,7 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 			task.spritesDone && task.skiesDone && task.spriteCommit == nil && task.skyCommit == nil &&
 			task.preparedStandees == nil && task.standeeCommit == nil
 	}
-	pump(onlyTrees)
+	pumpRegionPrewarm(r, onlyTrees)
 	if !onlyTrees() || task.preparedPropTrees == nil {
 		t.Fatal("setup: the held tree is not the region's last blocker")
 	}
@@ -209,7 +222,7 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 		t.Fatal("the region was published before all its trees were built")
 	}
 	release()
-	pump(func() bool { return r.mapRenderResourcePrewarmActive == nil })
+	pumpRegionPrewarm(r, func() bool { return r.mapRenderResourcePrewarmActive == nil })
 	if task.state != mapRenderTaskPublished || r.mapRenderResourcesByMap[mapKey] == nil {
 		t.Fatal("the region was not published")
 	}
@@ -2549,12 +2562,7 @@ func TestMapRenderPrewarmReusesSourcesForDerivedConsumers(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				r.scheduleMapRenderResourcePrewarm(region)
-				r.startNextMapRenderPrewarm()
-				task := r.mapRenderResourcePrewarmActive
-				if task == nil {
-					t.Fatal("region did not start")
-				}
+				task := startRegionWithoutTraps(t, r, region)
 				switch kind {
 				case "tree":
 					task.plan = mapRenderPrewarmPlan{treeSprites: []string{"shared"}}
@@ -2566,12 +2574,10 @@ func TestMapRenderPrewarmReusesSourcesForDerivedConsumers(t *testing.T) {
 					task.plan = mapRenderPrewarmPlan{wallSprites: []string{"shared"}}
 				}
 				decoded := false
-				deadline := time.Now().Add(5 * time.Second)
-				for r.mapRenderResourcePrewarmActive != nil && time.Now().Before(deadline) {
-					r.prewarmPendingMapRenderResources()
+				pumpRegionPrewarm(r, func() bool {
 					decoded = decoded || len(task.cpuImages) > 0
-					runtime.Gosched()
-				}
+					return r.mapRenderResourcePrewarmActive == nil
+				})
 				if r.mapRenderResourcePrewarmActive != nil {
 					t.Fatal("region preparation stalled")
 				}
