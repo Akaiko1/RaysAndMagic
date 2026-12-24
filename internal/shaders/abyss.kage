@@ -598,6 +598,9 @@ func daylight(p vec2, away float) float {
 	return groundLight(p*Light.w, away/Light.z, Light.y, Light.x)
 }
 
+// firelight is the glow of fires on the ground at p, z tiles down a hole.
+func firelight(p vec2, z float) vec3 { return groundHeat(p*Light.w) * exp(-3.*max(0., z)) }
+
 func columnFade(away float) float { return min(1., (ColumnFade-away)*.25) }
 
 func Fragment(raw vec4, src vec2, color vec4) vec4 {
@@ -656,6 +659,7 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 		if post >= 0. {
 			lit := daylight(Cam.xy+ray*post, post*far)
 			stone := columnStone(on, n, v, Eye-down*post, post*View.w*2./View.x, Wall*lit, Ledge*lit)
+			stone += firelight(Cam.xy+ray*post, down*post-Eye)
 			return vec4(stone, 1.) * columnFade(post*far)
 		}
 		if Look.z == 0. || here.y > 0. {
@@ -732,6 +736,7 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 	} else {
 		col = pitFloor(kind, end, ray, slope, t, a, a*far/down, day0)
 	}
+	col += firelight(end, z)
 	if kind == AbyssGorge {
 		// A gorge is full of haze, thicker with every step down.
 		col = mix(col, Glow*.55*(.42+.75*day0), 1.-exp(-z*1.1*Look.w))

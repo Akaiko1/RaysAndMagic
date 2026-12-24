@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"ugataima/internal/config"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // abyssFixture draws a field of tiles: '.' ground, 'a' and 'b' two looks,
@@ -19,8 +21,8 @@ func abyssFixture(rows string) (w, h int, at func(x, y int) *config.Abyss, spans
 		func(x, y int) bool { return lines[y][x] == '=' }
 }
 
-// Tiles of one look that touch are one hole; it goes on under a bridge only
-// when it lies at both of its ends.
+// Tiles of one look that touch, by a corner too, are one hole; it goes on under
+// a bridge only when it lies at both of its ends.
 func TestFindAbysses(t *testing.T) {
 	for _, tc := range []struct {
 		name, rows, open string // open: O the hole, D a deck over it
@@ -28,7 +30,8 @@ func TestFindAbysses(t *testing.T) {
 	}{
 		{"solid ground", ".... .==. ....", "", 0},
 		{"one hole round a pillar", "aaa a.a aaa", "OOO O.O OOO", 1},
-		{"corners do not join", "a.. .a. ..a", "O.. .O. ..O", 3},
+		{"corners join", "a.. .a. ..a", "O.. .O. ..O", 1},
+		{"corners of two looks", "ab ba", "OO OO", 2},
 		{"two looks side by side", "aabb aabb", "OOOO OOOO", 2},
 		{"one in the notch of another", "aaa a.. a.a", "OOO O.. O.O", 2},
 		{"bridge", "aa=aa aa=aa", "OODOO OODOO", 1},
@@ -73,12 +76,56 @@ func TestFindAbysses(t *testing.T) {
 	}
 }
 
-// A rim is where a hole breaks dry floor: columns, grass and stones stand there.
-func TestAbyssRimKeepsToDryFloor(t *testing.T) {
+// A hole is drawn after every one its columns can hide, however near that one's
+// closest tile lies.
+func TestAbyssesFarToNear(t *testing.T) {
+	stone := ebiten.NewImage(1, 1)
+	t.Cleanup(stone.Deallocate)
+	pits := map[byte]*abyssPit{
+		'l': {rect: [4]int{10, 0, 11, 40}, columns: stone}, // a long gorge
+		'p': {rect: [4]int{5, 8, 6, 9}, columns: stone},    // a pit west of it
+		'q': {rect: [4]int{5, 14, 6, 15}, columns: stone},  // one south of that
+		'n': {rect: [4]int{5, 11, 6, 12}},                  // between them, no columns
+	}
+	for _, tc := range []struct {
+		name, holes, want string
+		x, y              float64
+	}{
+		{"the gorge is nearer, yet behind the pit", "pl", "lp", 4.9, 2},
+		{"in the gorge", "lp", "pl", 10.5, 2},
+		{"north of the pits", "pq", "qp", 5.5, 2},
+		{"south of the pits", "pq", "pq", 5.5, 20},
+		{"three from the north", "lpq", "lqp", 2, 2},
+		{"nothing to hide behind", "np", "np", 5.5, 20},
+		{"no columns, but hidden by some", "pn", "np", 5.5, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var holes []abyssInView
+			names := map[*abyssPit]string{}
+			for i := range len(tc.holes) {
+				pit := pits[tc.holes[i]]
+				names[pit] = tc.holes[i : i+1]
+				holes = append(holes, abyssInView{pit: pit})
+			}
+			abyssesFarToNear(holes, tc.x, tc.y)
+			got := ""
+			for _, hole := range holes {
+				got += names[hole.pit]
+			}
+			if got != tc.want {
+				t.Errorf("drawn as %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// A rim is where a hole breaks dry ground, whatever stands on that: columns,
+// grass and stones go there.
+func TestAbyssRimKeepsToDryGround(t *testing.T) {
 	r, _ := terrainTestRenderer(t, "dragon_cliffs")
 	w := r.game.world
 	w.Tiles[10][10] = terrainTile(t, "dragon_cliffs_chasm_floor")
-	want := map[string]bool{"dragon_cliffs_floor": true, "dragon_cliffs_pinnacle": true,
+	want := map[string]bool{"dragon_cliffs_floor": true, "dragon_cliffs_pinnacle": true, "dragon_cliffs_boulder": true, "dragon_cliffs_heather": true,
 		"dragon_cliffs_stream": false, "water": false, "dragon_cliffs_cliff": false, "dragon_cliffs_chasm_floor_b": false}
 	for key, rim := range want {
 		w.Tiles[10][11] = terrainTile(t, key)

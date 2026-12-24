@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"math"
 
-	"ugataima/internal/config"
 	"ugataima/internal/world"
 )
 
@@ -116,19 +115,12 @@ func columnBlocked(x, y float64, ground func(x, y float64) int) bool {
 func (m *abyssMap) columnGround(w *world.World3D, mark int) func(x, y float64) int {
 	return func(x, y float64) int {
 		tx, ty := int(math.Floor(x)), int(math.Floor(y))
-		if !w.InBounds(tx, ty) {
-			return -1
-		}
-		switch at := m.markAt(tx, ty); {
-		case at == mark && m.marks.RGBAAt(tx, ty).G == 0:
+		switch {
+		case m.markAt(tx, ty) == mark && m.marks.RGBAAt(tx, ty).G == 0:
 			return 1
-		case at != 0:
-			return -1
+		case m.dryGround(w, tx, ty):
+			return 0
 		}
-		tm, tile := world.GlobalTileManager, w.Tiles[ty][tx]
-		if data := tm.GetTileData(tile); data == nil || data.RenderType == config.TileRenderWall || tm.IsWater(tile) {
-			return -1
-		}
-		return 0
+		return -1
 	}
 }

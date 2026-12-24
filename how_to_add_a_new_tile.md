@@ -141,7 +141,7 @@ tiles:
     biomes: ["solstice_vestibule"]
 ```
 
-- Neighbouring tiles of one look join into one hole.
+- Tiles of one look that touch, by a side or a corner, are one hole.
 - `spans_abyss: true` on a walkable `floor` makes it a bridge: a straight row of
   such tiles with the same look at both ends lets the hole pass underneath.
 - `terrain_edge: columns` on the hole tile stands broken stone columns along its

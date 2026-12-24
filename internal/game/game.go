@@ -670,6 +670,7 @@ type MMGame struct {
 	autoBuildPreviewCache map[character.CharacterClass][]autoBuildPreview
 	settingsSaveError     string
 	settingsSaveFailures  map[string]bool
+	savePageKept          int // the savePage the display settings were last written with
 	// interfaceFrames: every interface size preset resolved for the current
 	// window by the last Layout (Settings > Display reads their status).
 	interfaceFrames []interfaceSizeFrame
@@ -2161,6 +2162,7 @@ func (g *MMGame) uiPixelScale() float64 {
 // Shutdown releases threading resources. Safe to call multiple times only via
 // the threading components' own idempotency - call once on game exit.
 func (g *MMGame) Shutdown() {
+	g.keepSavePage() // the window can close over an open save list
 	g.abandonClassic()
 	g.pendingWard = nil
 	g.activeNotice = nil

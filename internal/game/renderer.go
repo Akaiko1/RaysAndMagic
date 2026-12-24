@@ -1900,13 +1900,13 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit *Rayca
 	}
 }
 
-// maxFloorShaderLights is the Lights capacity floor_material.kageinc declares
+// maxFloorShaderLights is the Lights capacity ground_light.kageinc declares
 // under the same name (TestShaderConstantsMatchGo). 16 starved torch-lined maps (distant pools popped in only at point-blank);
 // the shader's squared-distance early-out makes 32 affordable.
 const maxFloorShaderLights = 32
 
-// maxFloorHeatSources bounds the fire cells whose heat tints the floor; the
-// nearest are kept. floor_material.kageinc declares it too.
+// maxFloorHeatSources bounds the fire cells whose heat tints the ground; the
+// nearest are kept. ground_light.kageinc declares it too.
 const maxFloorHeatSources = 8
 
 // Fire zones glow warm on the floor around them instead of drawing flames on
@@ -2081,7 +2081,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	}
 	// Fields and marks lie on the whole floor and place this quad themselves.
 	view := floorViewport{float64(screenWidth), float64(bottom), horizon, rowFactor, worldProjectionOf(screen)}
-	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount)
+	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount, heatCount)
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
 }

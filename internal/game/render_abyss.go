@@ -3,6 +3,7 @@ package game
 import (
 	"image"
 	"math"
+	"slices"
 
 	"ugataima/internal/config"
 	"ugataima/internal/world"
@@ -17,8 +18,8 @@ const abyssSpillTiles = .6
 // fractions.
 const abyssClockWrap = 3600
 
-// abyssPit is one hole: the connected tiles of one look, bridges over it
-// included.
+// abyssPit is one hole: the tiles of one look that touch by a side or a
+// corner, bridges over it included.
 type abyssPit struct {
 	look *config.Abyss
 	mark int    // its own number in the mask, from 1
@@ -37,6 +38,12 @@ type abyssMap struct {
 	mask  *ebiten.Image // read by abyss.kage, which documents the channels
 	marks *image.RGBA   // the same mask on the CPU
 	opts  ebiten.DrawTrianglesShaderOptions
+	view  []abyssInView // this frame's holes, reused
+}
+
+type abyssInView struct {
+	pit  *abyssPit
+	span groundSpan
 }
 
 // markAt is the mark of the hole at x, y, 0 for solid ground.
@@ -45,16 +52,21 @@ func (m *abyssMap) markAt(x, y int) int {
 	return int(c.R) | int(c.B)<<8
 }
 
-// rim reports whether the hole at x, y breaks off against dry floor on the side
-// d: not against a hole, a bridge over it, water or a wall.
-func (m *abyssMap) rim(w *world.World3D, x, y int, d [2]int) bool {
-	nx, ny := x+d[0], y+d[1]
-	if m.marks == nil || m.markAt(x, y) == 0 || !w.InBounds(nx, ny) || m.markAt(nx, ny) != 0 {
+// dryGround reports whether x, y is ground a hole can break off against,
+// whatever stands on it: not a hole, a bridge over it, water or a wall.
+func (m *abyssMap) dryGround(w *world.World3D, x, y int) bool {
+	if !w.InBounds(x, y) || m.markAt(x, y) != 0 {
 		return false
 	}
-	tm, tile := world.GlobalTileManager, w.Tiles[ny][nx]
+	tm, tile := world.GlobalTileManager, w.Tiles[y][x]
 	data := tm.GetTileData(tile)
-	return data != nil && data.RenderType == config.TileRenderFloor && !tm.IsWater(tile)
+	return data != nil && data.RenderType != config.TileRenderWall && !tm.IsWater(tile)
+}
+
+// rim reports whether the hole at x, y breaks off against dry ground on the
+// side d.
+func (m *abyssMap) rim(w *world.World3D, x, y int, d [2]int) bool {
+	return m.marks != nil && m.markAt(x, y) != 0 && m.dryGround(w, x+d[0], y+d[1])
 }
 
 // tileAbyss is the look a tile opens into on a map of biome, nil for ground.
@@ -129,11 +141,13 @@ func findAbysses(w, h int, at func(x, y int) *config.Abyss, spans func(x, y int)
 					mask.Pix[cell*4+1] = 1
 				}
 				pit.rect = [4]int{min(pit.rect[0], c[0]), min(pit.rect[1], c[1]), max(pit.rect[2], c[0]), max(pit.rect[3], c[1])}
-				for _, d := range auraCardinalDirections {
-					nx, ny := c[0]+d[0], c[1]+d[1]
-					if inside(nx, ny) && !seen[ny*w+nx] && looks[ny*w+nx] == look {
-						seen[ny*w+nx] = true
-						stack = append(stack, [2]int{nx, ny})
+				// Across a corner too: columns there stand before both parts.
+				for ny := max(0, c[1]-1); ny <= min(h-1, c[1]+1); ny++ {
+					for nx := max(0, c[0]-1); nx <= min(w-1, c[0]+1); nx++ {
+						if !seen[ny*w+nx] && looks[ny*w+nx] == look {
+							seen[ny*w+nx] = true
+							stack = append(stack, [2]int{nx, ny})
+						}
 					}
 				}
 			}
@@ -168,7 +182,7 @@ func (m *abyssMap) clear() {
 // each lies in.
 func (m *abyssMap) build(ground *world.World3D, w, h int, biome func(x, y int) string) {
 	tile := func(x, y int) *config.TileData {
-		if x >= ground.Width || y >= ground.Height {
+		if !ground.InBounds(x, y) {
 			return nil
 		}
 		return world.GlobalTileManager.GetTileData(ground.Tiles[y][x])
@@ -238,6 +252,8 @@ type abyssView struct {
 	light    [4]float32 // ambient, least brightness, view distance in tiles, tile size
 	lights   []float32
 	lightNum int
+	heat     []float32 // fires near it, as the floor takes them
+	heatNum  int
 	seconds  float64
 	columns  float64 // tiles away at which the columns are gone
 	height   float64 // above the floor, tiles
@@ -253,6 +269,7 @@ func abyssOptions(opts *ebiten.DrawTrianglesShaderOptions, mask, noise *ebiten.I
 	u := opts.Uniforms
 	u["Cam"], u["View"], u["Light"] = v.cam[:], v.view[:], v.light[:]
 	u["Lights"], u["LightCount"] = v.lights, float32(v.lightNum)
+	u["Heat"], u["HeatCount"] = v.heat, float32(v.heatNum)
 	u["Eye"] = float32(v.height)
 	u["Opt"] = []float32{0, float32(math.Mod(v.seconds*look.Speed, abyssClockWrap)), 0, 0}
 	u["Bounds"] = []float32{float32(pit.rect[0]), float32(pit.rect[1]), float32(pit.rect[2] + 1), float32(pit.rect[3] + 1)}
@@ -268,35 +285,75 @@ func abyssOptions(opts *ebiten.DrawTrianglesShaderOptions, mask, noise *ebiten.I
 	return opts
 }
 
-// drawAbysses opens the holes in view. quad is the floor's screen rectangle.
-func (r *Renderer) drawAbysses(dst *ebiten.Image, view floorViewport, quad []ebiten.Vertex, indices []uint16, lightNum int) {
-	m, g := &r.abysses, r.game
-	if len(m.pits) == 0 {
-		return
+// covers reports whether columns of p could stand before q for an eye at x, y,
+// in tiles: no line between the two holes has p beyond it.
+func (p *abyssPit) covers(q *abyssPit, x, y float64) bool {
+	if p == q || p.columns == nil {
+		return false
 	}
+	for axis, eye := range [2]float64{x, y} {
+		from, to := p.rect[axis], p.rect[axis+2]+1
+		if to <= q.rect[axis] && eye >= float64(to) || from > q.rect[axis+2] && eye <= float64(from) {
+			return false
+		}
+	}
+	return true
+}
+
+// abyssesFarToNear orders holes for an eye at x, y, in tiles: a hole's pass
+// knows only its own columns, so whatever they cover is drawn before them.
+// Holes whose rectangles overlap keep their order.
+func abyssesFarToNear(holes []abyssInView, x, y float64) {
+	for i := range holes {
+		rest := holes[i:]
+		far := slices.IndexFunc(rest, func(p abyssInView) bool {
+			return !slices.ContainsFunc(rest, func(q abyssInView) bool { return p.pit.covers(q.pit, x, y) })
+		})
+		if far > 0 {
+			next := rest[far]
+			copy(rest[1:far+1], rest)
+			rest[0] = next
+		}
+	}
+}
+
+// drawAbysses opens the holes in view. quad is the floor's screen rectangle;
+// lights and fires are the first ones of the floor's own buffers.
+func (r *Renderer) drawAbysses(dst *ebiten.Image, view floorViewport, quad []ebiten.Vertex, indices []uint16, lightNum, heatNum int) {
+	m, g := &r.abysses, r.game
 	ts, limit := g.config.GetTileSize(), g.camera.ViewDist
-	var eye *abyssView
+	m.view = m.view[:0]
 	for i := range m.pits {
 		pit := &m.pits[i]
-		span, ok := r.groundSpan(pit.rect, abyssSpillTiles, ts, limit)
-		if pit.columns != nil {
-			// Their tops hide ground further on.
-			span.far *= eyeHeightTiles / (eyeHeightTiles - columnReach)
+		if span, ok := r.groundSpan(pit.rect, abyssSpillTiles, ts, limit); ok {
+			if pit.columns != nil {
+				// Their tops hide ground further on.
+				span.far *= eyeHeightTiles / (eyeHeightTiles - columnReach)
+			}
+			m.view = append(m.view, abyssInView{pit, span})
 		}
-		if !ok || !view.clip(span, limit, quad) {
+	}
+	if len(m.view) == 0 {
+		return
+	}
+	cx, cy := g.cameraTiles()
+	abyssesFarToNear(m.view, cx, cy)
+	var eye *abyssView
+	for _, hole := range m.view {
+		if !view.clip(hole.span, limit, quad) {
 			continue
 		}
 		if eye == nil {
-			cx, cy := g.cameraTiles()
 			b := r.cameraBasis()
 			eye = &abyssView{
 				cam:    [4]float32{float32(cx), float32(cy), float32(b.dirX), float32(b.dirY)},
 				view:   [4]float32{float32(g.worldWidth()), float32(g.viewHorizon()), float32(g.viewFocal()), float32(b.halfFovTan)},
 				light:  [4]float32{float32(r.viewerAmbient()), float32(g.config.Graphics.BrightnessMin), float32(limit / ts), float32(ts)},
-				lights: r.floorLightsBuf[:], lightNum: lightNum, seconds: g.worldSeconds(),
+				lights: r.floorLightsBuf[:], lightNum: lightNum,
+				heat: r.floorHeatBuf[:], heatNum: heatNum, seconds: g.worldSeconds(),
 				columns: float64(g.config.Graphics.AbyssRimTiles), height: eyeHeightTiles,
 			}
 		}
-		worldDrawFloorShader(dst, quad, indices, shaderProgram("abyss.kage"), abyssOptions(&m.opts, m.mask, r.ensureLatticeNoise(), pit, eye))
+		worldDrawFloorShader(dst, quad, indices, shaderProgram("abyss.kage"), abyssOptions(&m.opts, m.mask, r.ensureLatticeNoise(), hole.pit, eye))
 	}
 }

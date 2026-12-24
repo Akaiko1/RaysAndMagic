@@ -12,9 +12,9 @@ const columnReach = 0.125
 const columnStep = 0.004
 const columnClear = 0.01
 
-const columnPitch = 1. / 6.
-const columnRow = .8660254 / 6. // between two rows of the honeycomb
-const columnSide = .5773503 / 6.
+const columnPitch = 1. / columnsPerTile
+const columnRow = .8660254 / columnsPerTile // between two rows of the honeycomb
+const columnSide = .5773503 / columnsPerTile
 
 var Columns vec4      // the honeycomb: its first corner in tiles, its size in columns; 0 = none stand
 var ColumnFade float // tiles away at which the last of them are gone

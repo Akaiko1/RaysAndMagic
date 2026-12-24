@@ -2215,11 +2215,11 @@ tiles:
     letter: "S"
     biomes: ["dragon_cliffs"]
 
-  # Bridge / chasm-edge / chasm-floor each have TWO explicit variant tiles
-  # (0 and 1) instead of one tile randomly picking a variant, so a level
-  # designer places a specific look deliberately. Variant 0 keeps the original
-  # letter (and is what's already on the map); variant 1 is a new letter with a
-  # distinct floor_color so the two read apart in the editor legend.
+  # The bridge, the chasm edge and the chasm floor are two tiles each, v0 and
+  # v1, with a letter of their own, so a level designer picks one deliberately.
+  # The two bridges have their own planks. The edges share one texture and the
+  # floors one abyss: they differ only in floor_color (the map, the editor
+  # legend) and floor_near_color.
   # Quest-spawned bridge planks (applied via quests.yaml on_complete_tiles -
   # never placed by map letter, hence no letter).
   quest_bridge:

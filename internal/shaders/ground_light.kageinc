@@ -1,11 +1,14 @@
 // How bright the ground is: the floor and the holes in it share this.
 //
-// Lights are torches, spells and the party's own: x, y, radius, strength.
-// Their capacity is shared with Go by name.
+// Lights are torches, spells and the party's own, Heat is burning cells, each
+// as x, y, radius, strength. Their capacities are shared with Go by name.
 const maxFloorShaderLights = 32
+const maxFloorHeatSources = 8
 
 var LightCount float
 var Lights [maxFloorShaderLights]vec4
+var HeatCount float
+var Heat [maxFloorHeatSources]vec4
 
 // pointLight is the brightness they add at p, in the units of Lights.
 func pointLight(p vec2) float {
@@ -31,4 +34,23 @@ func pointLight(p vec2) float {
 // ambient fading to least of itself, lifted by the lights.
 func groundLight(p vec2, away, least, ambient float) float {
 	return min(1., ambient*max(least, 1.-away)+pointLight(p))
+}
+
+// groundHeat is the warm glow fire throws on the ground around it. It is added
+// over the lighting, so it reads by day as well as in the dark.
+func groundHeat(p vec2) vec3 {
+	sum := 0.0
+	for i := 0; i < maxFloorHeatSources; i++ {
+		if float(i) >= HeatCount {
+			break
+		}
+		H := Heat[i]
+		d := p - H.xy
+		d2 := dot(d, d)
+		if d2 < H.z*H.z {
+			f := 1.0 - sqrt(d2)/H.z
+			sum += H.w * f * f
+		}
+	}
+	return vec3(1.0, 0.46, 0.12) * min(sum, 0.7)
 }

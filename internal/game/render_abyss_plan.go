@@ -82,7 +82,9 @@ func (p *AbyssPlan) draw(dst *ebiten.Image, m *abyssMap, x, y, size float64) {
 	at := dst.Bounds()
 	wide := float64(at.Dx())
 	left, top := x-float64(at.Min.X), y-float64(at.Min.Y)
-	var none [maxFloorShaderLights * 4]float32
+	// Holes come row by row from the north, which is far to near from here.
+	var lights [maxFloorShaderLights * 4]float32
+	var heat [maxFloorHeatSources * 4]float32
 	for i := range m.pits {
 		pit := &m.pits[i]
 		// The columns lean out over a tile of ground.
@@ -97,7 +99,7 @@ func (p *AbyssPlan) draw(dst *ebiten.Image, m *abyssMap, x, y, size float64) {
 			cam:    [4]float32{float32(midX), float32(midY + abyssPlanEye), 0, -1},
 			view:   [4]float32{float32(wide), float32(top + (midY-abyssPlanEye)*size), float32(abyssPlanEye * size), float32(wide / 2 / size / abyssPlanEye)},
 			light:  [4]float32{1, 1, 1, 1},
-			lights: none[:], columns: 2 * abyssPlanEye, height: abyssPlanEye,
+			lights: lights[:], heat: heat[:], columns: 2 * abyssPlanEye, height: abyssPlanEye,
 		}
 		x0, y0, x1, y1 := float32(cover.Min.X), float32(cover.Min.Y), float32(cover.Max.X), float32(cover.Max.Y)
 		quad := [4]ebiten.Vertex{{DstX: x0, DstY: y0}, {DstX: x1, DstY: y0}, {DstX: x0, DstY: y1}, {DstX: x1, DstY: y1}}

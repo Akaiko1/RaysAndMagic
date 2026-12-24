@@ -96,12 +96,8 @@ var TexTileSize vec2
 var MaxMip float
 var SurfClock float
 var Rain vec2
-// Uniform capacities, shared with Go by name.
-const maxFloorHeatSources = 8
 
 //include ground_light.kageinc
-var HeatCount float
-var Heat [maxFloorHeatSources]vec4 // fire cells: x, y, radius, strength
 
 // floorHasFlag reads one flag bit of a cell's raw profile byte.
 func floorHasFlag(m vec4, bit float) bool {
@@ -882,23 +878,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 		}
 	}
 	brightness := groundLight(vec2(floorX, floorY), dist/ViewDist, MinBrightness, localAmbient)
-	// Fire zones throw a warm glow on the ground around them, added over the
-	// lighting so it reads by day as well as in the dark.
-	heat := 0.0
-	for i := 0; i < maxFloorHeatSources; i++ {
-		if float(i) >= HeatCount {
-			break
-		}
-		H := Heat[i]
-		hdx := floorX - H.x
-		hdy := floorY - H.y
-		h2 := hdx*hdx + hdy*hdy
-		if h2 < H.z*H.z {
-			f := 1.0 - sqrt(h2)/H.z
-			heat += H.w * f * f
-		}
-	}
-	return vec4(min(rgb*brightness+vec3(1.0, 0.46, 0.12)*min(heat, 0.7), vec3(1.0)), 1.0)
+	return vec4(min(rgb*brightness+groundHeat(vec2(floorX, floorY)), vec3(1.0)), 1.0)
 }
 
 //include panini.kageinc

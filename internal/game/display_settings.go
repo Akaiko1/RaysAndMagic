@@ -28,7 +28,7 @@ func (g *MMGame) loadDisplayPreferences() {
 	g.config.PlayerFont = g.config.Display.DefaultFont
 	g.config.PlayerProps3D = nil
 	g.config.PlayerFitTreesToTile, g.config.PlayerFitMonumentsToTile = false, false
-	g.savePage = 0
+	g.savePage, g.savePageKept = 0, 0
 	prefs, ok := loadSettingsJSON(displayPreferencesPath(), "display", displayPreferences{})
 	if !ok {
 		return
@@ -36,7 +36,7 @@ func (g *MMGame) loadDisplayPreferences() {
 	g.config.PlayerProps3D = prefs.Props3D
 	g.config.PlayerFitTreesToTile, g.config.PlayerFitMonumentsToTile = prefs.FitTrees, prefs.FitMonuments
 	if prefs.SavePage > 0 && prefs.SavePage < savePageCount {
-		g.savePage = prefs.SavePage
+		g.savePage, g.savePageKept = prefs.SavePage, prefs.SavePage
 	}
 	if _, ok := g.config.Display.InterfaceSize(prefs.InterfaceSize); ok {
 		g.config.PlayerInterfaceSize = prefs.InterfaceSize
@@ -54,6 +54,7 @@ func (g *MMGame) saveDisplayPreferences() {
 	if !g.displaySettingsDirty || g.config == nil {
 		return
 	}
+	g.savePageKept = g.savePage
 	g.saveSettingsJSON(displayPreferencesPath(), "display", displayPreferences{
 		InterfaceSize: g.interfaceSizeKey(), Font: g.uiFontKey(), Props3D: g.config.PlayerProps3D,
 		FitTrees: g.config.PlayerFitTreesToTile, FitMonuments: g.config.PlayerFitMonumentsToTile,

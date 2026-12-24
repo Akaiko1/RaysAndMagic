@@ -4,9 +4,9 @@
 # A tile opens into one with `abyss: <key>` in tiles.yaml, in place of
 # floor_texture_group; a tile shared by several biomes names a key for each:
 #   abyss: {solstice_fire: forge_shaft, solstice_water: flooded_well}
-# Such a tile needs fly_over: true. Neighbouring tiles of one look join into
-# one hole; a bridge tile with spans_abyss: true lets it pass underneath, and
-# terrain_edge: columns sets broken stone columns along its rim.
+# Such a tile needs fly_over: true. Tiles of one look that touch, by a corner
+# too, are one hole; a bridge tile with spans_abyss: true lets it pass
+# underneath, and terrain_edge: columns sets broken stone columns along its rim.
 # The look never changes the rules: who may walk, fly or shoot over the hole
 # follows from the tile's own flags.
 #

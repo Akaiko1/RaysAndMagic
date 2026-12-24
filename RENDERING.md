@@ -296,10 +296,11 @@ A tile with an `abyss` opens into a pit or gorge drawn in depth. Its look is a
 row of `assets/abysses.yaml` (see
 [Holes in the ground](how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
 `drawAbysses` (`render_abyss.go`) runs after the floor and before walls and
-props, one draw a hole. The floor shader draws only the broken lip.
+props, one draw a hole, far to near (`abyssesFarToNear`): a draw knows only the
+columns of its own hole. The floor shader draws only the broken lip.
 
-- `findAbysses` joins neighbouring tiles of one look, the bridges over them
-  included, and writes a mask that says which hole a tile belongs to. It is
+- `findAbysses` joins tiles of one look that touch by a side or a corner, the
+  bridges over them included, and writes a mask that says which hole a tile belongs to. It is
   rebuilt with the floor maps and never saved.
 - `internal/shaders/abyss.kage` carries the view ray on below the floor plane,
   from tile to tile of the mask, until it meets a wall of the hole, the side of
