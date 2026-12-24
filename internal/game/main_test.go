@@ -49,16 +49,24 @@ func runOnDrawFrame(fn func(screen *ebiten.Image)) {
 	<-done
 }
 
-// AllocsPerRun counts allocations across the process. Drain pending graphics
-// commands and park the live debug loop while measuring, so frame/driver work
-// cannot look like game allocations. The collection first is best effort: it
-// lets the cleanup earlier tests left behind run before the count.
+// gameAllocsPerRun is testing.AllocsPerRun for game code. Other work in the
+// process only adds to that count, so a zero stands; any other count is taken
+// again after a collection, without the cleanup earlier tests left behind.
 // Keep f on the test goroutine, including any fatal assertion and its cleanup.
 func gameAllocsPerRun(runs int, f func()) float64 {
+	if parkedAllocsPerRun(runs, f) == 0 {
+		return 0
+	}
 	collected := make(chan struct{})
 	runtime.SetFinalizer(new([64]int), func(*[64]int) { close(collected) })
 	runtime.GC()
 	<-collected
+	return parkedAllocsPerRun(runs, f)
+}
+
+// parkedAllocsPerRun drains pending graphics commands and parks the live debug
+// loop while measuring, so frame/driver work cannot look like game allocations.
+func parkedAllocsPerRun(runs int, f func()) float64 {
 	if os.Getenv("RAM_DEBUG_SIM") != "" {
 		parked, resume := make(chan struct{}), make(chan struct{})
 		debugSimJobs <- func(*ebiten.Image) {

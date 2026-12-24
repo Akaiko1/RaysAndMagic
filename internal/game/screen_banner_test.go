@@ -1232,7 +1232,7 @@ func TestNoHardcodedTickRateFallbacks(t *testing.T) {
 			return nil
 		}
 		body, readErr := os.ReadFile(path)
-		if readErr != nil {
+		if readErr != nil || !rate.Match(body) {
 			return nil
 		}
 		for i, line := range strings.Split(string(body), "\n") {

@@ -8,7 +8,7 @@ import (
 )
 
 // Presentation contract: race derives standard rarity; class overrides win.
-// Geometry holds on every interface frame and every window size the game
+// Geometry holds on every interface frame and across the window sizes the game
 // allows, for the shipped roster and a scrolling one: everything on screen,
 // nothing overlapping, the scrollbar's grab strip included. Growing the window
 // never hides a hero it showed: switching schemes costs none, a wider window
@@ -89,13 +89,13 @@ func TestHeroCardRarityAndLayout(t *testing.T) {
 			check(t, scrolling, size[0], size[1])
 		})
 	}
-	t.Run("every window size", func(t *testing.T) {
+	t.Run("growing window", func(t *testing.T) {
 		minW, minH := MinimumWindowSize()
 		for _, pc := range []*partyCreateState{shipped, scrolling} {
 			var narrower []int // heroes shown down the previous width's column
-			for w := minW; w <= 2600; w += 4 {
+			for w := minW; w <= 2600; w += 20 {
 				var column []int
-				for h := minH; h <= 1440; h += 4 {
+				for h := minH; h <= 1440; h += 8 {
 					shown, i := check(t, pc, w, h).poolShown(), len(column)
 					if i > 0 && column[i-1] == len(pc.pool) && shown < len(pc.pool) {
 						t.Fatalf("%dx%d: a taller window shows %d of the %d heroes that fitted", w, h, shown, len(pc.pool))

@@ -45,10 +45,10 @@ jobs:
         # Ebitengine 2.10 is pure Go, but still needs desktop runtime
         # libraries and a display/graphics context. xvfb-run supplies
         # the virtual display for graphics-dependent tests.
-        # Split internal/game across runners: its cumulative race-test time
-        # exceeds 15m on CI. Groups are planned by measured test time
-        # (race-shard-plan.py); each keeps the same timeout and detector.
-        # Shard 0 also runs every other package.
+        # Split the tests of internal/game and the other packages across
+        # runners: their cumulative race-test time exceeds 15m on CI. Groups are
+        # planned by measured test time (race-shard-plan.py); each keeps the
+        # same timeout and detector.
         run: xvfb-run --auto-servernum bash .github/scripts/test-race-shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
 
   windows-shaders:

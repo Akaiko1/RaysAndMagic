@@ -27,7 +27,9 @@ func TestApplySpriteColorKeyRejectsUnresolvedNames(t *testing.T) {
 	if len(icons) == 0 {
 		t.Fatal("no framed content icon to alias")
 	}
-	alias := graphics.NewSpriteManager().HUDIconName(icons[0])
+	// One manager for every row: applying a key replaces all it holds of one.
+	sprites := graphics.NewSpriteManager()
+	alias := sprites.HUDIconName(icons[0])
 	for _, tc := range []struct {
 		name  string
 		edit  func(*config.ColorKeyConfig)
@@ -62,7 +64,7 @@ func TestApplySpriteColorKeyRejectsUnresolvedNames(t *testing.T) {
 							msg = fmt.Sprint(r)
 						}
 					}()
-					ApplySpriteColorKey(graphics.NewSpriteManager(), &cfg)
+					ApplySpriteColorKey(sprites, &cfg)
 					return ""
 				}()
 				if tc.panic == "" && got != "" || tc.panic != "" && !strings.Contains(got, tc.panic) {

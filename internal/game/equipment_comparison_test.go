@@ -338,8 +338,14 @@ func TestEquipmentComparisonWeaponCatalog(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	keys := slices.Sorted(maps.Keys(config.GlobalWeapons.Weapons))
 	minW, minH := MinimumWindowSize()
+	// The old and the new weapon are computed apart, so one old weapon of each
+	// category stands for the rest.
+	replaced := map[string]string{}
 	for _, key := range keys {
-		for _, other := range keys {
+		replaced[config.GlobalWeapons.Weapons[key].Category] = key
+	}
+	for _, key := range keys {
+		for _, other := range replaced {
 			t.Run(key+"/"+other, func(t *testing.T) {
 				ch := cs.game.party.Members[0]
 				comparisonTestHero(ch)

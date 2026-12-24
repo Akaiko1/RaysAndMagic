@@ -94,6 +94,17 @@ func unchangedEntry(t *testing.T, before, now []byte, path []string) bool {
 	return same
 }
 
+// withoutEntry is data with the entry at path cut out: every byte a save of
+// that entry must leave alone.
+func withoutEntry(t *testing.T, data []byte, path ...string) []byte {
+	t.Helper()
+	start, end, _, ok, err := overlayEntry(data, path)
+	if err != nil || !ok {
+		t.Fatalf("no entry %v (%v)", path, err)
+	}
+	return slices.Delete(slices.Clone(data), start, end)
+}
+
 func TestOverlayYAMLPatchesPreserveNeighbors(t *testing.T) {
 	for _, eol := range []string{"\n", "\r\n"} {
 		t.Run(strings.ReplaceAll(eol, "\n", "LF"), func(t *testing.T) {
@@ -392,21 +403,12 @@ func TestOverlayAuthorSaveReload(t *testing.T) {
 	}
 	afterNPCs, _ := os.ReadFile(overlayNPCPath)
 	afterConfig, _ := os.ReadFile(overlayConfigPath)
-	var original character.NPCConfig
-	if err := yaml.Unmarshal(beforeNPCs, &original); err != nil {
-		t.Fatal(err)
+	// A new entry comes after a blank line of its own.
+	if !bytes.Equal(withoutEntry(t, afterNPCs, "npcs", key), append(slices.Clone(beforeNPCs), '\n')) {
+		t.Fatal("unrelated NPC text rewritten")
 	}
-	for k := range original.NPCs {
-		if !unchangedEntry(t, beforeNPCs, afterNPCs, []string{"npcs", k}) {
-			t.Fatalf("unrelated NPC %s rewritten", k)
-		}
-	}
-	var originalMaps config.MapConfigs
-	yaml.Unmarshal(beforeConfig, &originalMaps)
-	for k := range originalMaps.Maps {
-		if k != d.key && !unchangedEntry(t, beforeConfig, afterConfig, []string{"maps", k}) {
-			t.Fatalf("unrelated map %s rewritten", k)
-		}
+	if !bytes.Equal(withoutEntry(t, afterConfig, "maps", d.key), withoutEntry(t, beforeConfig, "maps", d.key)) {
+		t.Fatal("unrelated map text rewritten")
 	}
 	// Unrelated disk edits merge; editing our own adventure rejects all writes.
 	current, _ := overlayPatch(afterConfig, []string{"maps", "forest", "name"}, "Concurrent forest name")

@@ -1,22 +1,25 @@
-"""Plan the internal/game race shards by measured test time.
+"""Plan the race shards by measured test time.
 
 Round-robin let a few heavy tests (each booting the world many times under
 -race) pile into one shard past the 15m timeout while others idled. The plan
-is greedy longest-first: each test, heaviest first, goes to the least loaded
-shard. Every shard computes the same plan and prints its own tests.
+is greedy longest-first: each item, heaviest first, goes to the least loaded
+shard. An item is a top-level internal/game test or, as pkg:IMPORT_PATH, any
+other package whole. Every shard computes the same plan and prints its own.
 
-  race-shard-plan.py SHARD SHARDS WEIGHTS < listing      -> this shard's tests
+  race-shard-plan.py SHARD SHARDS WEIGHTS < listing      -> this shard's items
   race-shard-plan.py --weights-from-logs LOG... > WEIGHTS -> refresh weights
 
-Weights are seconds per top-level test from `-test.v` race runs; a test not
-in the file weighs the mean of the listed ones.
+Weights are seconds under -race: a `go test -v` log of internal/game gives its
+tests, a log without -v its packages. An item not in the file weighs the mean
+of the listed ones.
 """
 
 import re
 import sys
 
-NAME = re.compile(r"^(Test|Example|Fuzz)\S*$")
+ITEM = re.compile(r"^(?:(?:Test|Example|Fuzz)\S*|pkg:\S+)$")
 PASSED = re.compile(r"^--- (?:PASS|FAIL|SKIP): (\S+) \((\d+(?:\.\d+)?)s\)$")
+PACKAGE = re.compile(r"^(?:ok|FAIL)\s+(\S+)\s+(\d+(?:\.\d+)?)s$")
 
 
 def read_weights(path):
@@ -46,13 +49,19 @@ def plan(names, shards, weights):
 def weights_from_logs(paths):
     seconds = {}
     for path in paths:
-        with open(path) as f:
+        by_test = False  # the package being read lists its tests
+        with open(path, errors="replace") as f:
             for line in f:
-                m = PASSED.match(line.rstrip("\n"))
-                if m and "/" not in m.group(1):
-                    seconds[m.group(1)] = float(m.group(2))
-    print("# Seconds per internal/game test under -race; refresh with")
-    print("# race-shard-plan.py --weights-from-logs <-test.v race logs>.")
+                if m := PASSED.match(line.rstrip("\n")):
+                    by_test = True
+                    if "/" not in m.group(1):
+                        seconds[m.group(1)] = float(m.group(2))
+                elif m := PACKAGE.match(line.rstrip("\n")):
+                    if not by_test:
+                        seconds["pkg:" + m.group(1)] = float(m.group(2))
+                    by_test = False
+    print("# Seconds under -race per internal/game test and per other package;")
+    print("# refresh with race-shard-plan.py --weights-from-logs (see there).")
     for name in sorted(seconds):
         print(f"{name} {seconds[name]:.2f}")
 
@@ -68,7 +77,7 @@ def main(argv):
     if shard >= shards:
         print("shard index must be smaller than shard count", file=sys.stderr)
         return 2
-    names = [line.strip() for line in sys.stdin if NAME.match(line.strip())]
+    names = [line.strip() for line in sys.stdin if ITEM.match(line.strip())]
     owner = plan(names, shards, read_weights(argv[3]))
     for name in names:
         if owner[name] == shard:
