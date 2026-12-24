@@ -2,7 +2,8 @@
 
 Floor transition profiles control how neighboring ground textures blend. They
 never change tile collision, walkability, flight rules, height, or water gameplay.
-In particular, `void` is a visual blending rule, not a way to create a chasm.
+A hole drawn in depth is no floor texture and has no profile: its tile names an
+`abyss` (see [Holes in the ground](../how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
 Keep the gameplay flags in `assets/tiles.yaml` consistent with the artwork.
 
 ## Terms and abbreviations
@@ -51,54 +52,31 @@ group. Existing shipped groups declare their intended profiles explicitly.
 | Value | Intended use | Behavior |
 | --- | --- | --- |
 | `hard` | Bridges, paving, boards, and painted transition art | Never blends with neighboring tiles, even variants within its own group. |
-| `natural` | Grass, sand, soil, and ordinary rock ground | Blends with natural ground and water; accepts a cliff rim only on its solid side. Receives a narrow wet-darkening band near water. |
+| `natural` | Grass, sand, soil, and ordinary rock ground | Blends with natural ground and water. Receives a narrow wet-darkening band near water. |
 | `water` | Water surfaces and streams | Meets natural ground along a thin waterline that turns tile corners on a small arc; fades into another water group (shallow into deep) in one smooth gradient. Contributes to the distance field that drives shoreline effects. Whether waves break on the bank is set per body of water, not by the profile (see Surf). |
-| `void` | Textures depicting the bottom of a chasm | Blends only with other `void` textures; never with land, water, rims, or bridges. |
-| `cliff_east` | Rim art with its drop on the right (+X) | Blends only with a `natural` tile immediately to its left (-X), on the solid side. |
-| `cliff_west` | Rim art with its drop on the left (-X) | Blends only with a `natural` tile immediately to its right (+X), on the solid side. |
 
 Pair compatibility is symmetric: both tiles must permit the transition.
 
-| Pair | `hard` | `natural` | `water` | `void` | `cliff_east` | `cliff_west` |
-| --- | --- | --- | --- | --- | --- | --- |
-| `hard` | No | No | No | No | No | No |
-| `natural` | No | Yes | Yes | No | Solid side only | Solid side only |
-| `water` | No | Yes | Yes | No | No | No |
-| `void` | No | No | No | Yes | No | No |
-| `cliff_east` | No | Solid side only | No | No | No | No |
-| `cliff_west` | No | Solid side only | No | No | No | No |
+| Pair | `hard` | `natural` | `water` |
+| --- | --- | --- | --- |
+| `hard` | No | No | No |
+| `natural` | No | Yes | Yes |
+| `water` | No | Yes | Yes |
 
 Compatibility also applies to variants of the same group. Sand variants blend
-under `natural`; board variants remain separate under `hard`. Cliff profiles
-do not blend along their north/south edges or diagonally, including with other
-cliff tiles. Profiles do not rotate, mirror, or rewrite the source artwork.
+under `natural`; board variants remain separate under `hard`. Nothing blends
+into a hole: the ground breaks off at its lip. Profiles do not rotate, mirror, or rewrite the source artwork.
 
-## Dragon Cliffs and directional artwork
+## Directional artwork
 
-East and west describe the drop side of the source texture in world coordinates,
-not the side of the screen. Texture UVs remain world-aligned in both separate
+Texture UVs remain world-aligned in both separate
 maps and the stitched open world. Rotating a region's tile grid in
 `assets/open_world.yaml` does not rotate its floor textures.
 
-The shipped Dragon Cliffs assignments are:
-
-```yaml
-floor_transitions:
-  default: natural
-  basalt: natural
-  chasm_edge_0: cliff_east
-  chasm_edge_1: cliff_west
-  chasm_floor_0: void
-  chasm_floor_1: void
-  bridge_0: hard
-  bridge_1: hard
-```
-
-The renderer clamps each neighbor sample to that texture's own border so its
-drop side cannot wrap onto the opposite landward edge. Do not mark a painted
-rim `natural`: that would allow its drop to blend into surrounding ground.
-There are currently no north/south cliff profiles; artwork requiring them needs
-an explicit renderer and validation extension, not a misleading east/west label.
+Art painted with a side of its own, such as a bank or a rim, stays `hard`:
+`natural` would blend that side into the ground around it. The renderer clamps
+each neighbor sample to its texture's own border, so one side of such art cannot
+wrap onto the other.
 
 ## Automatic ground and shorelines
 
@@ -143,7 +121,7 @@ the top of [floor_material.kageinc](../internal/shaders/floor_material.kageinc)
 | Water against natural | A thin waterline, about one texel, no noise. It follows the tile edge and turns a corner, convex or concave, on a circular arc of radius `floorBankRound` tiles; water tiles on past its own tiles, so none of its edge pixels is stretched, and land tiles on toward water but keeps its own border toward land, so the waterline reads alike from both sides. Where three land cells meet one water cell, the land cell opposite the water keeps its border on both axes, and its corner pixels stretch into the tip of the arc. A hard tile among the four cells keeps the corner square. |
 | Two water groups (shallow and deep, a stream and a lake) | One smooth gradient from tile centre to tile centre, no noise, so a deep patch has a soft rim and a stream runs into a lake. Both textures tile on across it; no edge pixel is stretched. |
 | Variants of one water group; ice against open water | Narrow cross-fade; a variant keeps its own art inside its tile and ice keeps a crisp edge. |
-| Void or cliff pairings | Narrow cross-fade. |
+| Ground beside a hole | Narrow cross-fade up to the broken lip. |
 
 ### Surf
 

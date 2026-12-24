@@ -1,0 +1,25 @@
+// Turned brass of the ceilings and the abysses: a moulded rail, the metal by
+// how much light it catches, and a spoked wheel drawn over c.
+func rail(d, w, a float) float {
+	return mask(d, w, a) * (.42 + .3*max(0., 1.-abs(d)/w) + .42*mask(d+.55*w, .115*w, a) + .28*mask(d-.8*w, .08*w, a))
+}
+
+func brass(k float) vec3 { return mix(vec3(.115, .056, .033), vec3(1., .65, .28), sat(k)) }
+
+func cog(p vec2, t, a float, c vec3) vec3 {
+	r := length(p)
+	ang := atan2(p.x, p.y)/tau + t
+	ridges := wave(ang * 26.)
+	d := r - 1. + .094*smoothstep(.14, .32, ridges)
+	ring := max(mask(r-.784, .077, a), mask(r-.22, .087, a))
+	spoke := wave(ang*8.) * r
+	face := smoothstep(-a, a, max(.16-r, max(.091-abs(r-.8), .086-spoke))) * (1. - smoothstep(.84, .85+a, r))
+	rim := 1. - smoothstep(-a, a, d)
+	cov := max(face, max(ring, rim*step(.739, r)))
+	hl := .47 - .3*p.y - .16*p.x + .14*sin(ang*tau*2.+.13)
+	glint := max(mask(d+.02, .018, a), max(mask(r-.725, .016, a), mask(r-.864, .012, a)))
+	glint += max(mask(r-.278, .025, a), mask(r-.113, .026, a)) + .44*mask(spoke-.061, .016, a)
+	k := mix(c*.76, brass(hl*.82+glint*.55), cov)
+	k = mix(k, vec3(.077, .043, .037), mask(r, .068, a))
+	return k
+}

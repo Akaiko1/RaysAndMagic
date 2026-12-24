@@ -1,0 +1,759 @@
+//kage:unit pixels
+package main
+
+// Holes in the ground, drawn in depth: a view ray goes on below the floor
+// until it meets a wall, a bridge deck or the bottom. One draw per pit; its
+// look is a row of assets/abysses.yaml.
+//
+//	Images[0] = R + 256 B: the hole a tile belongs to, from 1 (0 = solid
+//	            ground), G: 1 where a bridge spans it (render_abyss.go)
+//	Images[1] = the noise lattice
+//	Images[2] = the columns along its rim (columns.kageinc)
+
+//include atmosphere.kageinc
+//include brasswork.kageinc
+//include columns.kageinc
+//include elemental_vault.kageinc
+//include ground_light.kageinc
+
+// Materials, config.Abyss* in Go.
+const (
+	AbyssForge     = 1
+	AbyssWell      = 2
+	AbyssSoil      = 3
+	AbyssSky       = 4
+	AbyssClockwork = 5
+	AbyssGorge     = 6
+)
+
+var Bounds vec4 // the pit's tiles: x0, y0, x1, y1
+var Light vec4  // ambient, least brightness, view distance in tiles, tile size
+var Look vec4   // material, depth in tiles, light, mist
+var Motes float
+var Mark float // the pit in Images[0]
+var Wall vec3
+var Ledge vec3
+var Glow vec3
+
+// pitAt is what lies at a tile: x 1 for this pit, y 1 where a bridge
+// spans it.
+func pitAt(c vec2) vec2 {
+	if c.x < Bounds.x || c.y < Bounds.y || c.x >= Bounds.z || c.y >= Bounds.w {
+		return vec2(0)
+	}
+	m := floor(imageSrc0UnsafeAt(imageSrc0Origin()+c+vec2(.5)).rgb*255. + .5)
+	if m.r+256.*m.b != Mark {
+		return vec2(0)
+	}
+	return vec2(1, m.g)
+}
+
+// keep fades a pattern of f cycles a tile out before a pixel of w tiles
+// covers whole cycles: finer detail would crawl as the party walks.
+func keep(w, f float) float { return 1. - smoothstep(.22, .75, w*f) }
+
+// rough is the height of broken stone, about -.5 to .5.
+func rough(p vec2, w float) float {
+	return .46*noise(p*6.3) + .27*noise(p*15.7+3.1) + .17*(noise(p*39.+7.7)-.5)*keep(w, 39.) + .10*(noise(p*94.)-.5)*keep(w, 94.) - .365
+}
+
+// carved is that stone lit from above: x its brightness about 1, y its height.
+func carved(p vec2, w float) vec2 {
+	step := max(.0028, w)
+	h := rough(p, w)
+	return vec2(clamp(1.+.042*(rough(p+vec2(.55, .85)*step, w)-h)/step, .35, 1.9), h)
+}
+
+// stones is the rubble at p: distance to the gap, the stone's own share, and
+// the way from p to the stone's middle.
+func stones(p vec2) vec4 {
+	b := floor(p)
+	f := p - b
+	near, far := 8., 8.
+	var best vec3
+	for i := 0; i < 9; i++ {
+		o := vec2(float(i%3)-1., float(i/3)-1.)
+		h := cellHash(b + o)
+		r := o + vec2(.18) + .64*vec2(h, fract(h*57.31)) - f
+		d := dot(r, r)
+		if d < near {
+			far = near
+			near = d
+			best = vec3(fract(h*91.7), r)
+		} else if d < far {
+			far = d
+		}
+	}
+	return vec4(sqrt(far)-sqrt(near), best)
+}
+
+// masonry is coursed blocks: 0 in the joints, the block's share, the light on
+// its chamfer.
+func masonry(p vec2, size vec2, w float) vec3 {
+	y := p.y / size.y
+	r := floor(y)
+	x := p.x/size.x + .5*mod(r, 2.) + .2*cellHash(vec2(r, 5.))
+	c := floor(x)
+	f := vec2(x-c, y-r) * size
+	g := size - f
+	chip := .008*noise(p*19.) + .004*noise(p*53.)
+	near := min(f, g) - chip
+	edge := smoothstep(vec2(.017), vec2(.004), vec2(f.y, g.y)-chip)
+	side := smoothstep(vec2(.017), vec2(.004), vec2(f.x, g.x)-chip)
+	return vec3(smoothstep(-w, .003+w, min(near.x, near.y)), cellHash(vec2(c, r)), .8*edge.x-.5*edge.y+.35*side.x-.3*side.y)
+}
+
+// ember is the glow at its hottest; heat runs up to it from cold.
+func ember() vec3 { return min(Glow*1.05+vec3(0, .13, .03), vec3(1)) }
+
+func heat(k float) vec3 {
+	c := Glow * vec3(.55, .30, .35) * smoothstep(.0, .35, k)
+	c = mix(c, Glow, smoothstep(.28, .62, k))
+	return mix(c, mix(ember(), vec3(1., .95, .75), .55), smoothstep(.6, 1., k))
+}
+
+// girder is the riveted brass beam the machine halls carry their floor on.
+func girder(c vec3, p vec2, w, day0 float) vec3 {
+	d := p.y - .108
+	wear := noise(p*vec2(9., 60.))*.5 + noise(p*71.)*.5
+	metal := brass(.10+.62*rail(d, .024, w)+.24*wear) * (.35 + .85*day0)
+	metal += Glow * Look.z * .20 * smoothstep(-.01, .024, d)
+	c *= 1. - .55*(1.-smoothstep(.0, .05, abs(p.y-.14)))
+	c = mix(c, metal, mask(d, .024, w))
+	x := (fract(p.x*6.) - .5) / 6.
+	return vaultStud(c, vec3(1., .72, .34)*(.4+.8*day0), vec2(x, -d)/.0125, w/.0125)
+}
+
+// slab is the cut edge of the floor the hole goes through.
+func slab(c vec3, p vec2, w, day0 float) vec3 {
+	low := .066 + .012*noise(vec2(p.x*17., 3.)) + .006*noise(vec2(p.x*61., 9.))
+	if p.y < low+w {
+		s := carved(p*1.3+7., w)
+		joint := wave(p.x*4.+.5)/4. - .003*noise(p*41.)
+		// Chisel strokes slant down the cut, its upper edge is worn bright.
+		stroke := p.x*46. + p.y*21. + 1.3*noise(p*vec2(23., 9.))
+		cut := (wave(stroke) - .25) * keep(w, 46.) * (.4 + .6*noise(vec2(floor(stroke), p.y*31.)))
+		face := Ledge * (.80 + .5*s.y + .75*cut) * s.x * mix(.24, 1., smoothstep(0., .005+w, joint))
+		chip := .006 + .008*noise(vec2(p.x*37., 1.)) + .004*noise(vec2(p.x*113., 5.))
+		face *= (.50 + .85*(1.-smoothstep(chip-w, chip+w, p.y))) * day0
+		face += Ledge * Glow * Look.z * (.10 + .75*smoothstep(.02, low, p.y)) * s.x
+		c = mix(face, c, smoothstep(low-w, low+w, p.y))
+	}
+	return c
+}
+
+// spout is a torn main in the wall and what pours out of it: rgb and cover.
+func spout(p vec2, at, r, t, w, day0 float, stuff, core vec3) vec4 {
+	q := vec2(fract(p.x)-.5, p.y-at)
+	d := length(q)
+	fall := q.y
+	// The stream swings and frays the further it falls.
+	bend := .010 * sin(fall*19.-t*5.) * sat(fall*4.)
+	wide := r*.60 + .07*fall + .008*(noise(vec2(q.x*31., fall*13.-t*7.))-.5)
+	n := (q.x - bend) / wide
+	stream := vec4(0)
+	if fall > -.2*r {
+		run := noise(vec2(n*2.6, fall*7.-t*5.5))
+		strand := noise(vec2(n*7.5+3., fall*13.-t*9.))
+		body := sqrt(max(0., 1.-n*n))
+		k := sat(body*.62 + .55*run*strand + .30*smoothstep(.55, .9, strand)*body)
+		stream = vec4(mix(stuff*.62, core, k*k*1.15), 1.-smoothstep(1.-w/wide*2., 1.+w/wide, abs(n)))
+		stream.a *= smoothstep(-.2*r, .1*r, fall)
+	}
+	// A turned flange with its bolts around a dark throat.
+	ring := mask(d-r*1.10, r*.52, w)
+	wear := noise(q*83.)
+	metal := brass(.16+.62*rail(d-r*.86, r*.20, w)+.40*rail(d-r*1.46, r*.12, w)+.20*wear-.9*q.y) * (.35 + .8*day0)
+	ang := (fract(atan2(q.x, q.y)/tau*8.+.5) - .5) * tau / 8. * d
+	metal = vaultStud(metal, vec3(1., .72, .34)*(.4+.8*day0), vec2(ang, d-r*1.20)/(r*.115), w/(r*.115))
+	throat := stuff * (.10 + .5*smoothstep(-r, r, q.y))
+	c := mix(vec4(0, 0, 0, .55*soft(max(0., d-r*1.6)/.030)), vec4(metal, 1), ring)
+	c = mix(c, vec4(throat, 1), 1.-smoothstep(r*.62-w, r*.62+w, d))
+	return mix(c, vec4(stream.rgb, 1), stream.a)
+}
+
+// The forge: firebrick, red hot where the melt licks it, molten metal running
+// out of a torn main.
+func forgeFace(p vec2, reach, t, w, day0 float) vec3 {
+	b := masonry(p, vec2(.30, .095), w)
+	s := carved(p, w)
+	k := sat((p.y/reach-.36)*1.30 + .55*s.y + .20*(b.y-.5))
+	c := Wall * (.60 + .65*b.y) * s.x * (1. + b.z) * (.85 + .5*s.y) * day0
+	c = mix(Wall*.10*day0, c, b.x)
+	c = c*(1.-.5*k) + heat(k*.86)*(.45+.55*s.x)*(1.+.35*b.z)*mix(.4, 1., b.x)
+	c += heat(.35+.75*k) * (1. - b.x) * smoothstep(.16, .55, k)
+	// Thin cracks let the fire behind the bricks through.
+	crack := abs(noise(p*7.+.35*vec2(noise(p*17.), noise(p*13.+5.)))-.5)
+	c += heat(.4+.6*k) * (1. - smoothstep(.004, .016+w*3., crack)) * smoothstep(.08, .5, k)
+	c += Glow * soft((reach-p.y)/.035) * (.6 + .3*sin(t*2.3+p.x*9.))
+	m := spout(p, reach*.52, .052, t, w, day0, Glow, vec3(1., .96, .74))
+	c = mix(c, m.rgb, m.a)
+	c += ember() * .55 * soft(length(vec2(fract(p.x)-.5, (p.y-reach)*1.4))*7.)
+	return slab(girder(c, p, w, day0), p, w, day0)
+}
+
+// caustic is the net of light water throws on what is near it.
+func caustic(p vec2, t float) float {
+	a := noise(p*2.1 + vec2(t*.21, -t*.13))
+	b := noise(p*3.7 + vec2(-t*.17, t*.24) + a*1.3)
+	d := min(abs(b-.5), abs(a-.47)*1.5)
+	return .75*soft(d*30.) + .3*soft(d*8.)
+}
+
+// The flooded well: wet dressed blocks, light playing over them from the
+// water, the cut main still pouring.
+func wellFace(p vec2, reach, t, w, day0 float) vec3 {
+	b := masonry(p, vec2(.42, .125), w)
+	s := carved(p, w)
+	damp := smoothstep(.15, .95, p.y/reach+.5*s.y)
+	moss := smoothstep(.0, .16, noise(p*vec2(7., 4.))-.52+.4*s.y+.12*damp)
+	c := mix(Wall, Wall*vec3(1.1, .92, .42), moss*.8) * (.70 + .5*b.y) * s.x * (1. + 1.1*b.z) * (.9 + .5*s.y) * mix(1., .62, damp) * day0
+	c = mix(Wall*.14*day0, c, b.x)
+	// Water runs down the face in beads.
+	run := noise(vec2(p.x*37., p.y*2.6-t*.8)) * noise(vec2(p.x*71.+9., p.y*7.-t*1.9))
+	c += mix(Wall, vec3(1), .35) * smoothstep(.34, .62, run) * (.15 + .7*damp) * s.x * day0
+	net := caustic(p*vec2(2., 2.6), t)
+	near := exp(-max(0., reach-p.y) * 6.)
+	c += Glow * (.10 + .30*near + net*(.12+.9*near)) * (.6 + .4*s.x)
+	level := reach - .010 - .008*sin(p.x*23.+t*1.9) - .005*sin(p.x*51.-t*2.7)
+	c = mix(c, Glow*.55+vec3(.02, .10, .14), smoothstep(level-w, level+w, p.y))
+	c += mix(Glow, vec3(1), .75) * soft((p.y-level)/.006)
+	m := spout(p, reach*.56, .048, t, w, day0, Glow*.9, vec3(.93, 1., 1.))
+	c = mix(c, m.rgb, m.a)
+	x := fract(p.x) - .5
+	c += mix(Glow, vec3(1), .6) * soft(length(vec2(x, (p.y-reach)*2.2))*9.) * (.35 + .5*noise(vec2(x*40., t*9.)))
+	return slab(girder(c, p, w, day0), p, w, day0)
+}
+
+// crystals stand at the foot of a wall in n clusters a tile: rgb and cover.
+func crystals(p vec2, reach, n, seed, t, w float) vec4 {
+	x := p.x*n + seed*.37
+	c := floor(x)
+	best := vec4(0)
+	for i := 0; i < 3; i++ {
+		k := float(i)
+		h := cellHash(vec2(c+k*7., seed))
+		q := fract(h * 37.7)
+		lean := (h-.5)*.9 + (k-1.)*.34
+		axis := vec2(sin(lean), -cos(lean))
+		from := p - vec2((c+.5+.42*(q-.5)-seed*.37)/n, reach+.015)
+		long := reach * (.34 + .52*q) * (1. - .22*abs(k-1.))
+		wide := long*.15 + .006
+		l, m := dot(from, axis), dot(from, vec2(-axis.y, axis.x))
+		body := wide * min(1., max(0., long-l)/(long*.26))
+		cover := 1. - smoothstep(body-w, body+w, abs(m))
+		if l < 0. || cover <= 0. {
+			continue
+		}
+		// Three faces of a prism under a cut point, lit from its foot.
+		f := m / max(body, .001)
+		tone := .30
+		if f > .28 {
+			tone = .78
+		} else if f > -.42 {
+			tone = .52
+		}
+		if l > long*.74 {
+			tone += .20
+		}
+		deep := 1. - l/long
+		g := mix(Glow*.10, min(Glow*1.1+.06, vec3(1)), tone*(.62+.6*deep*deep))
+		vein := noise(vec2(m*90., l*22.)+h*40.)
+		g += Glow * .30 * smoothstep(.55, .9, vein) * tone
+		glint := mask(f-.28, .05, w/max(body, .001)) + .7*mask(f+.42, .04, w/max(body, .001)) + .8*mask(l-long*.74, .004, w)
+		g += mix(Glow, vec3(1), .65) * glint * (.42 + .25*sin(t*1.7+h*40.))
+		best = mix(best, vec4(g, 1), cover)
+	}
+	return best
+}
+
+// Under the grove: beds of soil and clay with pebbles, hanging roots, and
+// crystals pushing out of the lowest bed.
+func soilFace(p vec2, reach, t, w, day0 float) vec3 {
+	s := carved(p, w)
+	bed := p.y + .045*(noise(vec2(p.x*2.7, 2.))-.5) + .018*(noise(vec2(p.x*9., 6.))-.5) + .012*s.y
+	k := bed / .088
+	id := floor(k)
+	f := k - id
+	h := cellHash(vec2(id, 11.))
+	soil := Wall * mix(.55, 1.45, h)
+	if h > .72 {
+		soil = mix(Wall, vec3(.34), .7)
+	}
+	lamina := .5 + .5*sin(bed*330.+4.*noise(p*vec2(5., 21.)))
+	c := soil * (.75 + .7*s.y) * s.x * (.85 + .26*lamina*keep(w, 52.)) * (.72 + .42*smoothstep(0., .16, f)) * day0
+	// Pebbles and the odd bone-white shell sit proud of the bank.
+	for i := 0; i < 2; i++ {
+		size := 11. + 12.*float(i)
+		st := stones(p*vec2(size, size*1.25) + float(i)*5.)
+		if st.y > .62 {
+			dome := smoothstep(.04, .30, st.x)
+			tone := mix(vec3(.30, .28, .26), vec3(.66, .58, .46), fract(st.y*13.7))
+			light := .34 + 1.25*sat(.42+.95*st.w+.35*st.z) + .6*soft(length(st.zw-vec2(.12, .26))*7.)
+			c = mix(c*mix(1., .55, smoothstep(0., .06, st.x)), tone*light*(.8+.5*s.y)*day0, dome)
+		}
+	}
+	low := smoothstep(.30, 1., p.y/reach)
+	c += (soil*1.2 + .04) * Glow * low * 1.5 * s.x
+	// Roots hang from the bank and thin out with depth.
+	for i := 0; i < 2; i++ {
+		n := 3.3 + 5.4*float(i)
+		x := p.x*n + float(i)*.3
+		ri := floor(x)
+		q := cellHash(vec2(ri, 7.+float(i)))
+		long := reach * (.38 + .62*fract(q*13.7)) / (1. + .5*float(i))
+		way := .10*sin(p.y*(15.+9.*q)+q*40.) + .05*sin(p.y*47.+q*11.)
+		d := (x - ri - .5 - way - .3*(q-.5)) / n
+		thick := (.021-.011*float(i))*(1.-.86*sat(p.y/long)) + .001
+		cover := (1. - smoothstep(thick-w, thick+w, abs(d))) * (1. - smoothstep(long-.02, long, p.y))
+		if cover > 0. {
+			r := d / thick
+			bark := noise(vec2(r*2.2+q*9., p.y*46.))
+			tone := (.25 + .75*sqrt(max(0., 1.-r*r)) - .32*r) * (.55 + .75*bark)
+			c = mix(c, vec3(.52, .36, .20)*tone*(day0+.35*low), cover)
+		} else {
+			c *= 1. - .45*soft((abs(d)-thick)/.012)*(1.-smoothstep(long-.03, long, p.y))
+		}
+	}
+	back := crystals(p, reach, 4.3, 1., t, w)
+	c = mix(c, back.rgb*.72, back.a)
+	front := crystals(p, reach, 2.6, 2., t, w)
+	c = mix(c, front.rgb, front.a)
+	return slab(c, p, w, day0)
+}
+
+// The hall of air ends in torn foundation stone.
+func torncrustFace(p vec2, w, day0 float) vec3 {
+	s := carved(p, w)
+	q := p + .05*vec2(noise(p*7.), noise(p*8.+4.))
+	st := stones(q * vec2(3.7, 5.6))
+	dome := smoothstep(.02, .26, st.x)
+	c := Wall * (.62 + .5*st.y) * s.x * (.9 + .6*s.y) * mix(.10, 1., dome)
+	c *= .22 + 1.05*sat(.45+.95*st.w+.35*st.z)
+	c += mix(Wall, vec3(1), .3) * .30 * (1. - smoothstep(.02, .07+w, abs(st.x-.09))) * sat(st.w*2.2)
+	c *= exp(-p.y*1.3) * day0
+	// The clouds light its underside.
+	c += Glow * .62 * sat(p.y*1.4) * (.25 + .9*sat(.25-1.3*st.w)) * dome * s.x
+	return slab(c, p, w, day0)
+}
+
+// The survey machine under the vestibule: meshing wheels in a brass frame.
+func clockFace(p vec2, reach, t, w, day0 float) vec3 {
+	s := carved(p, w)
+	low := smoothstep(.25, 1., p.y/reach)
+	c := Wall*.45*s.x*(.8+.5*s.y)*day0 + Glow*(.05+.30*low*low)*(.6+.5*s.y)
+	mid := .5 * (.135 + reach)
+	q := vec2((fract(p.x*2.)-.5)*.5, p.y-mid)
+	lit := .45 + .65*day0
+	// A dim train behind, then the pair in front.
+	c = cog((q-vec2(.05, .02))/.120, -t*.021, w/.120, c/.45) * .45
+	c = cog((q-vec2(-.085, 0.))/.092, t*.043, w/.092, c/lit) * lit
+	c = cog((q-vec2(.093, -.012))/.080, .02-t*.043, w/.080, c/lit) * lit
+	post := .25 - abs(q.x)
+	wear := noise(p * vec2(60., 9.))
+	c = mix(c, brass(.12+.62*rail(post, .020, w)+.22*wear)*lit, 1.-smoothstep(.020-w, .020+w, post))
+	stud := vec2(post, (fract(p.y*11.)-.5)/11.)
+	c = vaultStud(c, vec3(1., .72, .34)*lit, stud/.009, w/.009)
+	c = mix(c, brass(.14+.7*rail(p.y-reach+.014, .014, w))*lit, smoothstep(reach-.028-w, reach-.028+w, p.y))
+	return slab(girder(c, p, w, day0), p, w, day0)
+}
+
+// A gorge is cut through standing basalt columns under turf.
+func basaltFace(p vec2, w, day0 float) vec3 {
+	x := p.x*5. + 1.1*noise(vec2(p.x*1.3, 8.)) + .16*(noise(vec2(p.x*2.2, p.y*1.4))-.5)
+	b := floor(x)
+	f := x - b
+	near, far, r, id := 8., 8., 0., 0.
+	for i := 0; i < 3; i++ {
+		o := float(i) - 1.
+		h := cellHash(vec2(b+o, 3.))
+		d := o + .18 + .64*h - f
+		if abs(d) < near {
+			far = near
+			near = abs(d)
+			r = d
+			id = fract(h * 91.7)
+		} else if abs(d) < far {
+			far = abs(d)
+		}
+	}
+	gap := far - near
+	s := carved(p*vec2(1.3, .8)+id*7., w)
+	// Three faces of a prism: lit, turned to us, in shade; a worn arris between.
+	a := w * 5.
+	face := .60 + .52*smoothstep(.16-a, .19+a, r) - .30*smoothstep(-.16+a, -.20-a, r)
+	arris := mask(r-.175, .012, a) + .5*mask(r+.18, .010, a)
+	// Columns snap at their own heights and stand forward or back.
+	y := p.y*2.1 + id*9. + .05*r
+	part := floor(y)
+	k := cellHash(vec2(part, floor(id*97.)))
+	crack := abs(fract(y) - .5 + .3*(k-.5))
+	c := Wall * face * (.66 + .5*k) * (.85 + .8*s.y) * s.x
+	c += Wall * arris * .42 * (.5 + noise(p*29.))
+	c *= mix(.16, 1., smoothstep(.0, .13, gap)) * (1. - .75*(1.-smoothstep(.006, .022+w*2., crack)))
+	c += Wall * .40 * face * soft((fract(y)-.5+.3*(k-.5)-.034)/.014)
+	lichen := smoothstep(.60, .74, noise(p*9.+id*5.)+.22*noise(p*37.)-.06) * exp(-p.y*1.8)
+	c = mix(c, mix(Ledge*2.1, vec3(.55, .52, .36), noise(p*4.))*(.55+.7*s.y)*s.x, lichen*.55)
+	// Turf hangs over the edge in strands.
+	hang := .030 + .055*noise(vec2(p.x*9., 1.)) + .060*noise(vec2(p.x*47., 4.))*noise(vec2(p.x*13., 2.))
+	c *= 1. - .6*soft(max(0., p.y-hang)/.06)
+	strand := noise(vec2(p.x*120., p.y*7.))*keep(w, 90.) + .5*(1.-keep(w, 90.))
+	turf := mix(vec3(.16, .115, .065), Ledge*1.5, smoothstep(.95, .25, p.y/hang)) * (.45 + 1.0*strand)
+	c = mix(turf, c, smoothstep(hang-.004-w, hang+w, p.y))
+	return c * day0
+}
+
+// pitWall is the cut face below the bank, u along it and z down; w is the
+// width of a pixel along it. Every look is cut through something of its own.
+func pitWall(kind, u, z, reach, t, w, day0 float) vec3 {
+	p := vec2(u, z)
+	c := vec3(0)
+	if kind == AbyssForge {
+		c = forgeFace(p, reach, t, w, day0)
+	} else if kind == AbyssWell {
+		c = wellFace(p, reach, t, w, day0)
+	} else if kind == AbyssSoil {
+		c = soilFace(p, reach, t, w, day0)
+	} else if kind == AbyssSky {
+		c = torncrustFace(p, w, day0)
+	} else if kind == AbyssClockwork {
+		c = clockFace(p, reach, t, w, day0)
+	} else if kind == AbyssGorge {
+		c = basaltFace(p, w, day0)
+	}
+	// A wall seen almost edge on settles into its own colour.
+	plain := Wall*.45*day0 + Glow*Look.z*.25*smoothstep(.3, 1., z/reach)
+	return mix(plain, c, keep(w, 5.))
+}
+
+// pitVeil lays drifting banks of mist over col, the farthest first. z is the
+// depth the ray ends at. Banks of cloud hang under a floating hall, thin wisps
+// in a gorge.
+func pitVeil(col vec3, q, slope vec2, z, t, day0 float, kind float) vec3 {
+	sky := kind == AbyssSky
+	for i := 2; i >= 0; i-- {
+		k := float(i)
+		level := .50 + .24*k
+		size := .85
+		tint := Glow * (1. - .15*k) * (.42 + .75*day0)
+		if sky {
+			level = .62 + .8*k*(1.+.35*k)
+			size = .95 - .17*k
+			tint = mix(mix(vec3(1), Glow, .25), Glow*.55, k*.5)
+		}
+		if z <= level {
+			continue
+		}
+		p := q + slope*level
+		wind := vec2(.085, .034) * t * (1. - .23*k)
+		w := noise(p*size*.9+wind*.5) - .5
+		n := cloud(p*size+wind+vec2(w*.55, k*7.7)) + .10*(noise(p*size*8.3+wind*3.)-.5) + .05*(noise(p*size*19.+wind*5.)-.5)
+		body := smoothstep(.40, .67, n)
+		if !sky {
+			body = smoothstep(.30, .82, n)
+		}
+		light := smoothstep(.36, .74, n+.5*w)
+		shade := tint * (.52 + .66*light)
+		if sky {
+			// Sheet lightning inside the banks.
+			beat := floor(t * 7.)
+			spot := noise(p*.55 + cellHash(vec2(floor(t*.42), k))*31.)
+			shade += vec3(.55, .7, 1.) * step(.80, cellHash(vec2(beat, 3.))) * smoothstep(.55, .85, spot)
+		}
+		// Soft where the bank of mist meets rock.
+		col = mix(col, shade, body*Look.w*smoothstep(0., .30, z-level))
+	}
+	return col
+}
+
+// pitSparks are motes rising on the wind, seen on a plane between eye and wall.
+func pitSparks(u, z, t float) float {
+	p := vec2(u*8.5, z*5.5+t*1.5)
+	c := floor(p)
+	h := cellHash(c)
+	if h < 1.-.3*Motes {
+		return 0.
+	}
+	k := fract(h * 71.3)
+	f := fract(p) - .5 - .3*vec2(sin(t*(1.3+k)+k*40.), cos(t*.9+k*17.))
+	return soft(length(f*vec2(1., .72))*(9.+7.*k)) * (.55 + .45*sin(t*(5.+4.*k)+k*50.))
+}
+
+// bankAt is how far p lies from the foot of the cliffs, up to one tile.
+func bankAt(p vec2) float {
+	c := floor(p)
+	f := p - c
+	d := 1.
+	for i := 0; i < 9; i++ {
+		o := vec2(float(i%3)-1., float(i/3)-1.)
+		if pitAt(c+o).x == 0. {
+			d = min(d, length(max(max(o-f, f-o-1.), vec2(0))))
+		}
+	}
+	return d
+}
+
+// river is the bed of the gorge from far above: scree under the cliffs, wet
+// shingle, then a fast stream with white water around its boulders.
+func river(p vec2, t, w, day0 float) vec3 {
+	along := p - Bounds.xy
+	if Bounds.w-Bounds.y > Bounds.z-Bounds.x {
+		along = along.yx
+	}
+	bank := bankAt(p) + .16*(noise(p*2.3)-.5) + .07*(noise(p*6.7)-.5)
+	st := stones(p * 6.5)
+	s := carved(p*.8, w)
+	light := .40 + 1.05*sat(.45+.9*st.w+.3*st.z)
+	bed := Wall * .80 * s.x * (.9 + .6*s.y) * mix(.62, (.55+.6*st.y)*light*mix(.18, 1., smoothstep(.02, .20, st.x)), keep(w, 7.))
+	bed = mix(bed, vec3(.16, .20, .12)*s.x*(.8+s.y), .5*smoothstep(.45, .8, noise(p*3.1+7.)))
+	edge := bank - .30
+	bed *= mix(1., .5, smoothstep(-.10, 0., edge)) // wet shingle
+	c := bed * day0
+	if edge > 0. {
+		// Sheets of water slide over each other at their own speeds.
+		v := along * vec2(1.15, 5.2)
+		v.y += 1.1*noise(along*vec2(1.7, 2.3)+vec2(-t*.35, 0.)) + .5*noise(along*vec2(4.1, 5.)+vec2(-t*.9, 3.))
+		n := noise(v*1.5 + vec2(-t*2.4, 0.))
+		m := noise(v*vec2(2.7, 2.9) + vec2(-t*4.1, 9.))
+		o := noise(v*vec2(6.1, 5.3) + vec2(-t*6.7, 4.))
+		deep := smoothstep(0., .24, edge)
+		water := mix(vec3(.10, .27, .31), vec3(.016, .080, .145), deep) * (.62 + .45*n + .25*m)
+		c = mix(bed*vec3(.45, .75, .8), water, .5+.45*deep) * (.35 + .8*day0)
+		// White lines where the sheets shear, thick along the shallows and
+		// behind the boulders.
+		rock := smoothstep(.55, .8, noise(along*vec2(1.3, 3.4)+3.))
+		line := (1.-abs(2.*n-1.))*.50 + (1.-abs(2.*m-1.))*.34 + (1.-abs(2.*o-1.))*.16*keep(w, 9.)
+		white := smoothstep(.80, .97, line+.17*rock*(1.-.4*deep)+.10*(1.-deep))
+		c = mix(c, vec3(.76, .86, .92)*(.40+.72*day0)*(.7+.5*o), mix(.16, white*.85, keep(w, 5.)))
+		c += mix(Glow, vec3(1), .4) * smoothstep(.80, .95, o) * smoothstep(.5, .8, m) * .45 * deep * keep(w, 14.)
+		stone := noise(along*vec2(4.7, 6.1)+13.)
+		if rock > .5 {
+			c = mix(c, Wall*.55*s.x*(.8+.9*s.y)*(.35+.8*day0), smoothstep(.69, .71+w*4., stone))
+			c += vec3(.55, .63, .68) * soft((stone-.685)*60.) * (.35 + .6*day0) * .5
+		}
+	}
+	return c * mix(.45, 1., sat(bank*4.5)) // the cliffs shade their foot
+}
+
+// clockwork is two trains of wheels, one under the other.
+func clockwork(p, slope vec2, t, a float) vec3 {
+	c := vec3(.045, .03, .022) + Glow*.3*noise(p*1.7+t*.05)
+	for i := 1; i >= 0; i-- {
+		k := float(i)
+		q := p + slope*.24*k + vec2(.31, .17)*k
+		b := mod(q, 1.7) - .85
+		s := t * (.11 - .05*k)
+		near := c
+		near = cog((b-vec2(.17, 0.))/.445, s*.5, a*2.6, near)
+		near = cog((b-vec2(-.445, -.31))/.245, -s*.91, a*4., near)
+		near = cog((b-vec2(-.41, .305))/.25, -s*.89, a*4., near)
+		c = mix(near, Glow*.27, .55*k)
+	}
+	return c
+}
+
+// relit moves the light of a bottom painted with the glow old to this look's
+// glow; e is how much of c is light.
+func relit(c vec3, e float, old vec3) vec3 { return max(vec3(0), c+max(0., e)*(Glow-old)) }
+
+// pitFloor is the bottom at p; w is the length of a pixel on it.
+func pitFloor(kind float, p, ray, slope vec2, t, a, w, day0 float) vec3 {
+	if kind == AbyssGorge {
+		return river(p, t, w, day0)
+	}
+	o := p - Bounds.xy
+	c, plain := vec3(0), Glow*.4
+	if kind == AbyssForge {
+		c = magmaCrust(o*1.25, t*1.6, a*2.)
+		c = relit(c*1.35, 1.5*(c.r-c.b), vec3(1., .33, .05)) + Glow*.3*(.35+noise(o*2.3-t*.2))
+		plain = Glow * .8
+	} else if kind == AbyssWell {
+		c = tidalWater(o*1.35, ray*.5, t, .3)
+		c = relit(c, c.b-c.r, vec3(.08, .66, .82))
+	} else if kind == AbyssSoil {
+		s := fract(o*1.05+vec2(.2, .5)) - .5
+		c = geode(s*2.15, .5+rough(o*.6, w), a*2.) * 1.1
+		c = relit(c, c.g-c.r, vec3(.14, .92, .46))
+	} else if kind == AbyssSky {
+		st := o * 2.6
+		star := smoothstep(.76, .95, noise(floor(st)*1.7)) * soft(length(fract(st)-.5)*9.)
+		c = Glow*Glow*mix(.4, .1, noise(o*.25)) + mix(Glow, vec3(1), .6)*star*(.6+.4*sin(t*2.+floor(st.x)*3.))
+		plain = Glow * Glow * .3
+	} else if kind == AbyssClockwork {
+		c = clockwork(o, slope, t, a)
+	}
+	return mix(plain, c, keep(w, 4.))
+}
+
+// openSky is what the ray meets past the torn foundation of a floating hall.
+func openSky(q, ray vec2, dist, down, t, day0 float) vec3 {
+	s := Look.y / down
+	a := (dist + s) * View.w * 2. / View.x
+	c := pitFloor(AbyssSky, q+ray*s, ray, ray/down, t, a, a*length(ray)/down, day0)
+	return pitVeil(c, q, ray/down, Look.y, t, day0, AbyssSky)
+}
+
+// daylight is the light at p, tiles away from the eye.
+func daylight(p vec2, away float) float {
+	return groundLight(p*Light.w, away/Light.z, Light.y, Light.x)
+}
+
+func columnFade(away float) float { return min(1., (ColumnFade-away)*.25) }
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	px := paniniSourcePoint(raw.xy - imageDstOrigin())
+	down := (px.y - View.y) / View.z
+	if down < .002 {
+		return vec4(0)
+	}
+	ray := axis(px)
+	dist := Eye / down
+	q := Cam.xy + dist*ray
+	t := Opt.y
+	cell := floor(q)
+	here := pitAt(cell)
+	far := length(ray)
+	local := q - cell
+	solid := here.x == 0. || here.y > 0.
+	s, side, wall, deck := 0., 0., false, false
+	if !solid {
+		// On below the floor, tile by tile, to a wall, a deck or the bottom. Out
+		// of steps it ends at a wall.
+		deep := Look.y / down
+		way := sign(ray)
+		inv := 1. / max(abs(ray), vec2(.0001))
+		next := (max(way, vec2(0)) - local) * way * inv
+		at := cell
+		for i := 0; i < 64; i++ {
+			if next.x < next.y {
+				s = next.x
+				next.x += inv.x
+				at.x += way.x
+				side = 0.
+			} else {
+				s = next.y
+				next.y += inv.y
+				at.y += way.y
+				side = 1.
+			}
+			if s >= deep {
+				break
+			}
+			there := pitAt(at)
+			deck = there.y > 0. && down*s < .075
+			if there.x == 0. || deck {
+				break
+			}
+		}
+		wall = s < deep && !deck
+		s = min(s, deep)
+	}
+	post, on, n, v := -1., vec2(0), vec2(0), vec3(0)
+	if Columns.z > 0. {
+		post, on, n, v = columnHit(ray, down, far, dist+s)
+	}
+	if solid {
+		if post >= 0. {
+			lit := daylight(Cam.xy+ray*post, post*far)
+			stone := columnStone(on, n, v, Eye-down*post, post*View.w*2./View.x, Wall*lit, Ledge*lit)
+			return vec4(stone, 1.) * columnFade(post*far)
+		}
+		if Look.z == 0. || here.y > 0. {
+			return vec4(0)
+		}
+		// Light from the depths on the paving around the hole.
+		var spill vec4
+		for i := 0; i < 4; i++ {
+			n, d := vec2(-1, 0), local.x
+			if i == 1 { n, d = vec2(1, 0), 1.-local.x }
+			if i == 2 { n, d = vec2(0, -1), local.y }
+			if i == 3 { n, d = vec2(0, 1), 1.-local.y }
+			side := pitAt(cell + n)
+			spill.rgb += Glow * (side.x-side.y) * Look.z * .24 * exp(-d*6.5) * (.9 + .1*sin(t*1.7))
+		}
+		return spill
+	}
+	kind := Look.x
+	// Bitten edges: the floor under this pass draws its paving on into the hole
+	// for a finger's width.
+	open := 1.
+	for i := 0; i < 4; i++ {
+		n, d, along := vec2(-1, 0), local.x, q.y
+		if i == 1 { n, d = vec2(1, 0), 1.-local.x }
+		if i == 2 { n, d, along = vec2(0, -1), local.y, q.x }
+		if i == 3 { n, d, along = vec2(0, 1), 1.-local.y, q.x }
+		if d < .05 && pitAt(cell+n).x == 0. {
+			at := vec2(along, float(i)*9.)
+			bite := .004 + .018*noise(at*vec2(6., 1.)) + .009*noise(at*vec2(23., 1.)) + .004*noise(at*vec2(71., 1.))
+			soften := dist * length(ray) * View.w * 2. / View.x
+			open *= smoothstep(bite-soften, bite+soften, d)
+		}
+	}
+	if post >= 0. {
+		s, open = post-dist, 1.
+	} else if open <= 0. {
+		return vec4(0)
+	}
+	end := q + ray*s
+	z := down * s
+	u := end.y
+	if side == 1. {
+		u = end.x + 37.
+	}
+	full := dist + s
+	a := full * View.w * 2. / View.x
+	day0 := daylight(end, full*far)
+	slope := ray / down
+	torn := 0.
+	if wall && post < 0. && kind == AbyssSky {
+		// The hall floats: its foundation ends in broken rock over open sky.
+		rim := .30 + .34*noise(vec2(u*2.3, 5.)) + .16*noise(vec2(u*9., 2.)) + .05*noise(vec2(u*31., 8.)) + .02*noise(vec2(u*83., 3.))
+		torn = smoothstep(rim-a, rim+a, z)
+		if torn == 1. {
+			return vec4(openSky(q, ray, dist, down, t, day0), 1.) * open
+		}
+	}
+	var col vec3
+	if post >= 0. {
+		col = columnStone(on, n, v, -z, a, Wall*day0, Ledge*day0)
+		col = mix(Wall*.45*day0, col, columnFade(full*far))
+		z = max(z, 0.)
+	} else if deck {
+		col = vec3(.30, .20, .115) * (.55 + .6*noise(vec2(u*5., z*90.))) * day0 * (.45 + .55*smoothstep(.0, .03, wave(u*6.)/6.))
+	} else if wall {
+		into := abs(ray.x)
+		if side == 1. {
+			into = abs(ray.y)
+		}
+		col = pitWall(kind, u, z, min(Look.y, 1.4), t, a*far/max(into, .02), day0)
+		if side == 1. {
+			col *= .84
+		}
+	} else {
+		col = pitFloor(kind, end, ray, slope, t, a, a*far/down, day0)
+	}
+	if kind == AbyssGorge {
+		// A gorge is full of haze, thicker with every step down.
+		col = mix(col, Glow*.55*(.42+.75*day0), 1.-exp(-z*1.1*Look.w))
+	}
+	if Look.w > 0. {
+		col = pitVeil(col, q, slope, z, t, day0, kind)
+	}
+	if torn > 0. {
+		col = mix(col, openSky(q, ray, dist, down, t, day0), torn)
+	}
+	// The air glows more the longer the ray runs through it.
+	col += Glow * Look.z * .17 * (1. - exp(-z*1.1)) * sat(z/Look.y)
+	if Motes > 0. {
+		for i := 0; i < 2; i++ {
+			k := .38 + .36*float(i)
+			m := q + ray*s*k
+			v := m.y
+			if side == 1. {
+				v = m.x
+			}
+			col += mix(Glow, vec3(1., .95, .8), .45) * pitSparks(v+float(i)*3.3, z*k, t) * .9
+		}
+	}
+	return vec4(col, 1.) * open
+}

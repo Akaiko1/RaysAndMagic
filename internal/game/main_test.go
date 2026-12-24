@@ -160,6 +160,9 @@ var suiteUIFont string
 func TestMain(m *testing.M) {
 	config.MustLoadStatuses("../../assets/statuses.yaml")
 	config.MustLoadStackBadges("../../assets/stack_badges.yaml")
+	if err := config.LoadAbysses("../../" + config.AbyssesPath); err != nil {
+		panic(err)
+	}
 	// Map configs validate adventure techniques against this catalog.
 	if err := config.LoadTechniques("../../assets/techniques.yaml"); err != nil {
 		panic(err)

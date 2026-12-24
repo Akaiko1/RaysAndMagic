@@ -28,6 +28,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.resetOverwatch()
 	g.turnBasedTurnSuspended = save.TurnBasedTurnSuspended
 	g.currentTurn = save.CurrentTurn
+	g.turnOpener = 0
 	g.partyActionsUsed = save.PartyActionsUsed
 	g.partyPenaltyFreeActionsUsed = max(0, min(save.PartyPenaltyFreeActionsUsed, g.partyActionsUsed))
 	g.turnBasedMoveCooldown = save.TurnBasedMoveCooldown

@@ -93,6 +93,7 @@ type Renderer struct {
 	frozenFloorTiles        [][2]int
 	actorSpell              actorSpellRenderer
 	floorShoreMap           *ebiten.Image
+	abysses                 abyssMap
 	floorTexAtlas           *ebiten.Image
 	floorTexGroups          map[string]floorTextureGroup
 	floorTexCount           int
@@ -2041,11 +2042,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	setVec2("TexTileSize", float32(r.floorTexTileW), float32(r.floorTexTileH))
 	setFloat("ViewDist", float32(r.game.camera.ViewDist))
 	setFloat("MinBrightness", float32(r.game.config.Graphics.BrightnessMin))
-	ambient := r.ambientLight
-	if ambient <= 0 {
-		ambient = 1
-	}
-	setFloat("Ambient", float32(ambient))
+	setFloat("Ambient", float32(r.mapAmbient()))
 	if weather := r.atmosphere.weather; weather.kind == config.WeatherCodeRain {
 		setVec2("Rain", weather.age, weather.strength)
 	} else {
@@ -2084,6 +2081,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	}
 	// Fields and marks lie on the whole floor and place this quad themselves.
 	view := floorViewport{float64(screenWidth), float64(bottom), horizon, rowFactor, worldProjectionOf(screen)}
+	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount)
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
 }

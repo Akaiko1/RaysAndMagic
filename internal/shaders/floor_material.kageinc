@@ -26,10 +26,7 @@ const (
 	floorBlendHard = 0
 	floorBlendNatural = 1
 	floorBlendWater = 2
-	floorBlendCliffEast = 3
-	floorBlendCliffWest = 4
-	floorBlendVoid = 5
-	floorBlendChasm = 6
+	floorBlendChasm = 3
 	floorProfileModulus = 8
 	floorWaterGroupEdge = 8
 	floorSurfWater = 16
@@ -40,7 +37,7 @@ const (
 
 // Boundary bands, in tiles from the shared tile edge to each side.
 const floorBandNatural = 0.24 // grass, sand, soil against each other
-const floorBandNarrow = 0.09 // cliff and void pairings; variants of one water, ice against water
+const floorBandNarrow = 0.09 // beside a chasm; variants of one water, ice against water
 const floorBandShore = 0.02 // the waterline: about one texel
 const floorBandDepth = 0.5 // two water groups (shallow and deep): one gradient from tile centre to tile centre
 const floorBankRound = 0.22 // radius of the arc a bank turns a tile corner on
@@ -100,11 +97,9 @@ var MaxMip float
 var SurfClock float
 var Rain vec2
 // Uniform capacities, shared with Go by name.
-const maxFloorShaderLights = 32
 const maxFloorHeatSources = 8
 
-var LightCount float
-var Lights [maxFloorShaderLights]vec4
+//include ground_light.kageinc
 var HeatCount float
 var Heat [maxFloorHeatSources]vec4 // fire cells: x, y, radius, strength
 
@@ -114,10 +109,10 @@ func floorHasFlag(m vec4, bit float) bool {
 }
 
 // floorLayerMatch is 1 per layer (base, shore) where m's texture continues
-// into n: same texture, profile and frozen state. Directed cliffs and chasms
-// never continue, so their drop edges stay on their own side.
+// into n: same texture, profile and frozen state. A chasm never continues, so
+// its broken lip stays on its own side.
 func floorLayerMatch(m,n vec4) vec2 {
-	if m.b!=n.b || m.b==floorBlendCliffEast || m.b==floorBlendCliffWest || m.b==floorBlendChasm { return vec2(0) }
+	if m.b!=n.b || m.b==floorBlendChasm { return vec2(0) }
 	if floorHasFlag(m,floorFrozenWater)!=floorHasFlag(n,floorFrozenWater) { return vec2(0) }
 	return step(vec2(0.5),m.rg)*(vec2(1)-step(vec2(0.5),abs(m.rg-n.rg)))
 }
@@ -238,21 +233,11 @@ func floorMaterialAt(tile vec2) vec4 {
 	return vec4(raw.rg,mod(raw.b,floorProfileModulus),raw.b)
 }
 
-// Profile IDs match floorProfileByte. A directed cliff accepts only its
-// solid, world-aligned side. Void never mixes with land, water, or bridges.
-func floorCanBlend(a,b vec4, delta vec2) bool {
+// floorCanBlend reports whether two cells mix: natural ground and water do.
+// Profile IDs match floorProfileByte.
+func floorCanBlend(a,b vec4) bool {
 	if a.b==floorBlendHard || b.b==floorBlendHard { return false }
-	if a.b==floorBlendChasm || b.b==floorBlendChasm { return false }
-	if a.b==floorBlendVoid || b.b==floorBlendVoid { return a.b==floorBlendVoid && b.b==floorBlendVoid }
-	if a.b==floorBlendCliffEast || a.b==floorBlendCliffWest {
-		d := delta
-		return b.b==floorBlendNatural && d.y==0 && ((a.b==floorBlendCliffEast && d.x == -1) || (a.b==floorBlendCliffWest && d.x == 1))
-	}
-	if b.b==floorBlendCliffEast || b.b==floorBlendCliffWest {
-		d := -delta
-		return a.b==floorBlendNatural && d.y==0 && ((b.b==floorBlendCliffEast && d.x == -1) || (b.b==floorBlendCliffWest && d.x == 1))
-	}
-	return true
+	return a.b!=floorBlendChasm && b.b!=floorBlendChasm
 }
 
 // floorLandPatch reports whether the four cells of a patch are ground variants
@@ -406,8 +391,8 @@ func floorTileNeighbours(q,tile vec2, material vec4, lod vec3, fine vec4) (vec4,
 }
 
 // floorCellLocal is where q reads a cell's texture, per axis. A clamped axis
-// keeps a neighbour at its OWN border: wrapping would pull a cliff's dark drop
-// edge onto the opposite, landward side of the authored artwork. A tiled axis
+// keeps a neighbour at its OWN border: wrapping would pull the far edge of its
+// artwork over to this side. A tiled axis
 // (1) repeats the texture past its own tile.
 func floorCellLocal(q,tile,tiled vec2) vec2 {
 	return mix(clamp(q-tile,vec2(0),vec2(1)),fract(q-tile),tiled)
@@ -674,7 +659,7 @@ func floorPatchShares(owner vec2,own vec4,base,fraction vec2,c0,c1,c2,c3 vec4, p
 		// band must not half-blend into a tile using the single-material path.
 		// Cells off the map read as hard and never join.
 		tile := base+floorPatchOffset(i)
-		if tile==owner || (boundary && floorCanBlend(own,cells[i],tile-owner)) { joined += floorCellBit(i) }
+		if tile==owner || (boundary && floorCanBlend(own,cells[i])) { joined += floorCellBit(i) }
 	}
 	hasLand := land!=vec4(0)
 	// Water cells blend in one gradient only where two groups meet; variants
@@ -877,16 +862,11 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 	dx := floorX - CamPos.x
 	dy := floorY - CamPos.y
 	dist := sqrt(dx*dx + dy*dy)
-	brightness := 1.0 - dist/ViewDist
-	if brightness < MinBrightness {
-		brightness = MinBrightness
-	}
 	// Map ambient level: dark maps stay dark until point lights lift them.
 	localAmbient := Ambient
 	if ViewerAmbient > 0.0 && ViewerAmbient < localAmbient {
 		localAmbient = ViewerAmbient
 	}
-	brightness *= localAmbient
 	// Rain reaches the floor before walls, actors, decals or the HUD. The
 	// impact centers stay fixed in world space while the rings expand.
 	if Rain.y > 0. && dist < 4.*TileSize {
@@ -901,25 +881,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 			rgb += vec3(.19, .23, .26) * splash * Rain.y
 		}
 	}
-	for i := 0; i < maxFloorShaderLights; i++ {
-		if float(i) >= LightCount {
-			break
-		}
-		L := Lights[i]
-		ldx := floorX - L.x
-		ldy := floorY - L.y
-		// Squared-distance early-out: most pixels are outside most lights, and
-		// an unconditional sqrt per light per pixel was the frame-rate cost of
-		// torch-lined maps.
-		d2 := ldx*ldx + ldy*ldy
-		if d2 < L.z*L.z {
-			falloff := 1.0 - sqrt(d2)/L.z
-			brightness += L.w * falloff
-		}
-	}
-	if brightness > 1.0 {
-		brightness = 1.0
-	}
+	brightness := groundLight(vec2(floorX, floorY), dist/ViewDist, MinBrightness, localAmbient)
 	// Fire zones throw a warm glow on the ground around them, added over the
 	// lighting so it reads by day as well as in the dark.
 	heat := 0.0

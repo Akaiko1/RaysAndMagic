@@ -177,6 +177,9 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	q := max(custom.z, 0.000001)
 	p := (src - imageSrc0Origin()) / (q * worldUVScale)
 	ink, edgeShade, seed := color, custom.x, custom.y
+	// Slopes come before any discard: a pixel thrown away has none to share
+	// with its neighbours.
+	dx, dy := dfdx(p), dfdy(p)
 	if (mat == worldGrass || mat == worldRootShade) && color.r < 0. {
 		// Negative red identifies a curved triangle from appendCoverTriangle.
 		// The affine planes are stored as their values at the view centre
@@ -184,6 +187,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 		plane := custom.xyz + paniniInverseScale(raw.x)*vec3((src-imageSrc0Origin())/worldUVScale, color.b)
 		q = max(plane.z, .000001)
 		p = plane.xy/q
+		dx, dy = dfdx(p), dfdy(p)
 		code := floor(-color.r-.5)
 		id := floor(code/coverIDStep)
 		if plane.z <= 0. || min(p.x, p.y) < 0. || max(p.x, p.y) > 1. || (p.y > p.x) != (mod(id, 2.) > 0.) {
@@ -227,7 +231,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         return trapMaterial(mat,p,color,custom.x,custom.y,detail)
     }
 	if mat >= worldGrass && mat <= worldRootShade {
-		return terrainEdge(mat, p, ink, edgeShade, seed)
+		return terrainEdge(mat, p, dx, dy, ink, edgeShade, seed)
 	}
 	// Opaque scenery bypasses the generic scratched-metal grain.
 	if mat >= worldPlanks && mat <= worldCrateBrace {

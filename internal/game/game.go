@@ -765,6 +765,10 @@ type MMGame struct {
 	// suppressed, so the player can inspect any present ally's inventory. Zero
 	// value (false) is the safe default.
 	parkSelection bool
+	// turnOpener is the hero selected when the next party turn starts: the one
+	// the player last picked by hand, while the turns end by a step or a pass.
+	// A turn the party plays out gives it back to the first hero.
+	turnOpener int
 
 	// Promotion picker: when more than one party member is eligible for a
 	// promotion (Archmage/Lich), this modal lists them. promotionPickerKind is
@@ -2766,7 +2770,7 @@ func (g *MMGame) selectPartyMemberManually(idx int) bool {
 	if idx < 0 || idx >= len(g.party.Members) || g.party.Members[idx] == nil {
 		return false
 	}
-	g.selectedChar = idx
+	g.selectedChar, g.turnOpener = idx, idx
 	g.parkSelection = true
 	return true
 }
@@ -3152,7 +3156,9 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 		m.ActionsRemaining = g.slowedActions(m, m.ActionsRemaining)
 		m.TBRoundActionFloor = min(m.TBRoundActionFloor, m.ActionsRemaining)
 	}
-	if idx := g.firstEligiblePartyIndex(); idx >= 0 {
+	if g.canSelectChar(g.turnOpener) {
+		g.selectedChar = g.turnOpener
+	} else if idx := g.firstEligiblePartyIndex(); idx >= 0 {
 		g.selectedChar = idx
 	}
 	// Pull any stacked mobs onto distinct tiles before the player aims - TB fires
@@ -3559,6 +3565,7 @@ func (g *MMGame) enterTurnBasedMode(automatic bool) {
 		// A first entry into TB starts a normal party turn. A return from RT
 		// deliberately does not: its slots/current turn were left intact.
 		g.resetTurnBasedRound()
+		g.turnOpener = 0
 		g.startPartyTurn(true)
 	}
 	g.turnBasedTurnSuspended = false

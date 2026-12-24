@@ -76,6 +76,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"telegraph_edge.kage":     {"fx": {"fxFlameStrip"}},
 		"telegraph_floor.kage":    {"fx": {"fxFlameStrip"}, "shape": {"castLane"}},
 		"ceiling.kage":            {"roof": {"CeilingGlass"}},
+		"abyss.kage":              {"kind": {"AbyssForge"}},
 		"sunshaft.kage":           {"roof": {"CeilingGlass"}},
 		"weather.kage":            {"weather": {"WeatherCodeRain"}},
 		"ground_edge.kage":        {"style": {"GroundWhirlpool"}},
@@ -125,6 +126,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 	// Fractional constants a shader repeats from Go, one per line (the integer
 	// reader above skips them).
 	floats := map[string]map[string]float64{
+		"abyss.kage": {"columnTop": columnTop, "columnReach": columnReach, "columnStep": columnStep, "columnClear": columnClear},
 		"standee_volume.kage": {"standeeCoreShade": standeeCoreShade, "standeeCoreShadeFar": standeeCoreShadeFar,
 			"standeeVolumeFilterAt": standeeVolumeFilterAt, "standeeVolumeBlendBase": standeeVolumeBlendBase, "standeeVolumeBlendSpan": standeeVolumeBlendSpan},
 		"standee_sheet.kage": {"standeeSheetLayerBase": standeeSheetLayerBase, "standeeSheetLayerStep": standeeSheetLayerStep,
@@ -240,10 +242,10 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Authored ground and warning materials are shared with content
+	// Authored abyss, ground and warning materials are shared with content
 	// validation, the standee layer limit with the config; the telegraph reach
 	// comes from the monster package.
-	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go")}, files...)
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "abyss.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {

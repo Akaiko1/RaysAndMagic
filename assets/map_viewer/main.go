@@ -140,6 +140,9 @@ type viewer struct {
 	// gameSprites renders popup sprites through the game's own load pipeline
 	// (color key / despill), so they look exactly as in-game.
 	gameSprites *graphics.SpriteManager
+	// abysses draws the holes of the map; abyssPictures keeps one still a look.
+	abysses       game.AbyssPlan
+	abyssPictures map[*config.Abyss]*ebiten.Image
 	// story holds the beats read at startup, judged against each save's quests
 	// and maps; the previews never play them.
 	story []game.StoryEventDef
@@ -831,12 +834,12 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 		}
 		lines = append(lines, "", "SPECIAL TILE", "Key: "+special.TileKey)
 		if data := v.tileManager.ListSpecialTiles()[special.TileKey]; data != nil {
-			lines = appendTileTooltipLines(lines, data)
+			lines = appendTileTooltipLines(lines, data, v.currentBiome())
 		} else if data := v.tileDataByKey[special.TileKey]; data != nil {
-			lines = appendTileTooltipLines(lines, data)
+			lines = appendTileTooltipLines(lines, data, v.currentBiome())
 		} else if key := v.tileManager.GetTileKey(special.TileType); key != "" {
 			lines = append(lines, "Resolved key: "+key)
-			lines = appendTileTooltipLines(lines, v.tileDataByKey[key])
+			lines = appendTileTooltipLines(lines, v.tileDataByKey[key], v.currentBiome())
 		}
 		drawTooltipBox(screen, lines, mouseX, mouseY)
 		return
@@ -846,7 +849,7 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 	key := v.tileManager.GetTileKey(tile)
 	lines = append(lines, "", "TERRAIN", "Key: "+key)
 	if data := v.tileDataByKey[key]; data != nil {
-		lines = appendTileTooltipLines(lines, data)
+		lines = appendTileTooltipLines(lines, data, v.currentBiome())
 	}
 	drawTooltipBox(screen, lines, mouseX, mouseY)
 }
@@ -876,7 +879,8 @@ func mapMonsterStatLines(def monster.MonsterDefinition) []string {
 	return lines
 }
 
-func appendTileTooltipLines(lines []string, data *config.TileData) []string {
+// appendTileTooltipLines describes a tile as it is on a map of biome.
+func appendTileTooltipLines(lines []string, data *config.TileData, biome string) []string {
 	if data == nil {
 		return lines
 	}
@@ -893,6 +897,12 @@ func appendTileTooltipLines(lines []string, data *config.TileData) []string {
 	if data.FloorTextureGroup != "" {
 		lines = append(lines, "Floor group: "+data.FloorTextureGroup)
 	}
+	if look := data.AbyssIn(biome); look != nil {
+		lines = append(lines, fmt.Sprintf("Abyss: %s, %g tiles deep", look.Name, look.DepthTiles))
+	}
+	if data.SpansAbyss {
+		lines = append(lines, "Bridge: an abyss on both sides runs on below it")
+	}
 	if data.Sprite != "" {
 		lines = append(lines, "Sprite: "+data.Sprite)
 	}
@@ -903,75 +913,81 @@ func appendTileTooltipLines(lines []string, data *config.TileData) []string {
 }
 
 // hoveredSprite resolves what the cursor points at (legend row or map tile)
-// to a sprite name + caption. Spawn markers win over the tile underneath.
-func (v *viewer) hoveredSprite(m mapInfo, lay layout) (caption, sprite string) {
+// to a sprite name + caption, or to the abyss a tile opens into. Spawn markers
+// win over the tile underneath.
+func (v *viewer) hoveredSprite(m mapInfo, lay layout) (caption, sprite string, hole *config.Abyss) {
 	mouseX, mouseY := ebiten.CursorPosition()
 
 	if entry := v.legendEntryAt(lay, mouseX, mouseY); entry != nil && !entry.IsHeader {
 		switch entry.Kind {
 		case brushTile, brushGeneral, brushSpecialTile:
 			if data := v.tileDataByKey[entry.TileKey]; data != nil {
-				return entry.TileKey, data.Sprite
+				return entry.TileKey, data.Sprite, data.AbyssIn(v.currentBiome())
 			}
 		case brushMonster:
 			if s := monsterSpriteForKey(entry.MonsterKey); s != "" {
-				return entry.MonsterName, s
+				return entry.MonsterName, s, nil
 			}
 		case brushNPC:
 			if s := npcSpriteForKey(entry.NPCKey); s != "" {
-				return entry.NPCName, s
+				return entry.NPCName, s, nil
 			}
 		}
-		return "", ""
+		return "", "", nil
 	}
 
 	if m.Data == nil {
-		return "", ""
+		return "", "", nil
 	}
 	tileX, tileY, ok := hoveredMapTile(lay, mouseX, mouseY)
 	if !ok {
-		return "", ""
+		return "", "", nil
 	}
 	for _, npc := range m.Data.NPCSpawns {
 		if npc.X == tileX && npc.Y == tileY {
 			if s := npcSpriteForKey(npc.NPCKey); s != "" {
-				return npc.NPCKey, s
+				return npc.NPCKey, s, nil
 			}
 		}
 	}
 	for _, spawn := range m.Data.MonsterSpawns {
 		if spawn.X == tileX && spawn.Y == tileY {
 			if s := monsterSpriteForKey(spawn.MonsterKey); s != "" {
-				return spawn.MonsterKey, s
+				return spawn.MonsterKey, s, nil
 			}
 		}
 	}
 	for _, prop := range v.questPropsForMap(m.Key)[[2]int{tileX, tileY}] {
 		if sprite := npcSpriteForKey(prop.NPC); sprite != "" {
-			return prop.NPC, sprite
+			return prop.NPC, sprite, nil
 		}
 	}
 	if key := v.tileManager.GetTileKey(m.Data.Tiles[tileY][tileX]); key != "" {
 		if data := v.tileDataByKey[key]; data != nil {
-			return key, data.Sprite
+			return key, data.Sprite, data.AbyssIn(v.currentBiome())
 		}
 	}
-	return "", ""
+	return "", "", nil
 }
 
-// drawShiftSpritePopup shows the hovered subject's FULL sprite while Shift is
-// held - over a legend row or a map tile.
+// drawShiftSpritePopup shows the hovered subject's FULL sprite, or the abyss a
+// tile opens into, while Shift is held - over a legend row or a map tile.
 func (v *viewer) drawShiftSpritePopup(screen *ebiten.Image, m mapInfo, lay layout) {
 	if !shiftHeld() || v.grab.active() {
 		return // Shift means "copy" mid-drag; the popup would cover the ghost
 	}
-	caption, sprite := v.hoveredSprite(m, lay)
-	if sprite == "" || v.gameSprites == nil || !v.gameSprites.HasSprite(sprite) {
-		return
+	caption, sprite, hole := v.hoveredSprite(m, lay)
+	var img *ebiten.Image
+	if hole != nil {
+		img, caption = v.abyssPicture(hole), caption+": "+hole.Name
+	} else if sprite != "" && v.gameSprites != nil && v.gameSprites.HasSprite(sprite) {
+		img = v.gameSprites.GetSprite(sprite) // game load pipeline: color key/despill applied
 	}
-	img := v.gameSprites.GetSprite(sprite) // game load pipeline: color key/despill applied
 	if img == nil {
 		return
+	}
+	if hole == nil {
+		caption = fmt.Sprintf("%s  (%dx%d)", caption, img.Bounds().Dx(), img.Bounds().Dy())
 	}
 
 	// Native size, scaled down (never up) to fit a window-bounded box.
@@ -999,7 +1015,7 @@ func (v *viewer) drawShiftSpritePopup(screen *ebiten.Image, m mapInfo, lay layou
 	drawFilledRect(screen, boxX, boxY, boxW, boxH, color.RGBA{18, 18, 28, 250})
 	drawRectBorder(screen, boxX, boxY, boxW, boxH, 1, color.RGBA{120, 170, 220, 255})
 	drawImageScaled(screen, img, boxX+8, boxY+8, drawW, drawH)
-	game.DrawPlainText(screen, clipText(fmt.Sprintf("%s  (%dx%d)", caption, iw, ih), boxW-16), boxX+8, boxY+8+drawH)
+	game.DrawPlainText(screen, clipText(caption, boxW-16), boxX+8, boxY+8+drawH)
 }
 
 // drawTooltipBox renders tooltip lines in a bordered box near the cursor,
@@ -1360,6 +1376,7 @@ func (v *viewer) drawMapPanel(screen *ebiten.Image, m mapInfo, lay layout) {
 		}
 	}
 
+	v.abysses.DrawMap(clip, m.Data, m.Config.Biome, lay.originX, lay.originY, tileSize)
 	v.drawQuestPropReservations(clip, m, lay, true)
 	drawOverlays(clip, m, lay.originX, lay.originY, tileSize, thumb)
 }
@@ -1568,7 +1585,7 @@ func legendEntrySprite(entry legendEntry, tileDataByKey map[string]*config.TileD
 	return ""
 }
 
-func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, scroll int, currentBrush brush, tileDataByKey map[string]*config.TileData, floorColor color.RGBA, thumb func(sprite string) *ebiten.Image) {
+func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, scroll int, currentBrush brush, tileDataByKey map[string]*config.TileData, floorColor color.RGBA, thumb func(entry legendEntry) *ebiten.Image) {
 	lineHeight := catalogRowHeight
 	startY := y - scroll
 	for i, entry := range lines {
@@ -1603,15 +1620,13 @@ func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, s
 		} else if !entry.IsHeader {
 			sx, sy := x+8, drawY+4
 			drawn := false
-			// Sprite thumbnail (first frame) for anything that HAS a sprite: tiles
-			// + general decorations (tile sprite), monsters, NPCs. Falls back to a
-			// colour swatch (floor tiles, teleporters, eraser) below.
+			// A picture for anything that has one: tiles + general decorations,
+			// monsters, NPCs. Falls back to a colour swatch (floor tiles,
+			// teleporters, eraser) below.
 			if thumb != nil {
-				if sprite := legendEntrySprite(entry, tileDataByKey); sprite != "" {
-					if img := thumb(sprite); img != nil {
-						drawImageInBox(screen, img, sx, sy, sw, sw)
-						drawn = true
-					}
+				if img := thumb(entry); img != nil {
+					drawImageInBox(screen, img, sx, sy, sw, sw)
+					drawn = true
 				}
 			}
 			if !drawn {

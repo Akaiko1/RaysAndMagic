@@ -217,9 +217,7 @@ func (ih *InputHandler) handleTopModalInput() bool {
 			ih.restartNewGame()
 		} else if ih.keys.Consume(ebiten.KeyL) {
 			g.returnToMainMenu()
-			g.entryMenuMode = EntryMenuLoad
-			g.slotSelection = 0
-			g.savePage = 0
+			g.openEntryLoad()
 		}
 	case modalLayerMainMenu, modalLayerSaveRename:
 		if ih.keys.Consume(ebiten.KeyEscape) {
@@ -365,7 +363,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.closeRunScreens() // while the party that opened them is still here
 	g.party = party
 	g.warmPartyWeaponModels()
-	g.selectedChar = 0
+	g.selectedChar, g.turnOpener = 0, 0
 	g.parkSelection = false
 	g.clearFocusMode()
 

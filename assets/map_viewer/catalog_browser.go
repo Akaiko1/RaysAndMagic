@@ -391,7 +391,7 @@ func (v *viewer) drawLegendHoverTooltip(screen *ebiten.Image, l layout) {
 			data = v.tileManager.ListSpecialTiles()[e.TileKey]
 		}
 		if data != nil {
-			lines = appendTileTooltipLines(lines, data)
+			lines = appendTileTooltipLines(lines, data, v.currentBiome())
 		}
 	case brushMonster:
 		lines = append(lines, "Key: "+e.MonsterKey)
@@ -534,7 +534,7 @@ func (v *viewer) drawCatalogSidebar(screen *ebiten.Image, m mapInfo, l layout) {
 	r := rect{l.legendX, l.legendY, l.legendW, l.legendH}
 	clip := catalogClip(screen, r)
 	if v.sidebarTab == tabLegend {
-		drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey), v.tileSpriteThumbnail)
+		drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey), v.legendThumbnail)
 		if len(v.legendLines) == 0 {
 			game.DrawShadedText(clip, "No matching objects", r.x+12, r.y+12, overlayMuted)
 		}

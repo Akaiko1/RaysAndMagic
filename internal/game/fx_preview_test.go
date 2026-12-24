@@ -197,7 +197,7 @@ func TestFxPreview_PresentationClockAdvancesOncePerStep(t *testing.T) {
 }
 
 func TestFxPreview_AuraExhibitUsesEligibleAuthoredTile(t *testing.T) {
-	for _, mode := range []string{"shipped", "alternate", "none"} {
+	for _, mode := range []string{"both", "alternate", "none"} {
 		t.Run(mode, func(t *testing.T) {
 			cfg := setupPreviewSandboxTest(t)
 			previous := world.GlobalTileManager
@@ -207,6 +207,9 @@ func TestFxPreview_AuraExhibitUsesEligibleAuthoredTile(t *testing.T) {
 			}
 			world.GlobalTileManager = tm
 			t.Cleanup(func() { world.GlobalTileManager = previous })
+			for _, key := range []string{"dragon_cliffs_pinnacle", "deep_water"} {
+				tm.GetTileDataByKey(key).ImpassableAura = true
+			}
 			keys := allTileKeys(tm)
 			sort.Strings(keys)
 			var eligible []string
@@ -218,7 +221,7 @@ func TestFxPreview_AuraExhibitUsesEligibleAuthoredTile(t *testing.T) {
 				}
 			}
 			if len(eligible) < 2 {
-				t.Fatal("fixture needs multiple authored aura tiles")
+				t.Fatal("fixture needs two blocking aura tiles")
 			}
 			if mode == "alternate" {
 				tm.GetTileDataByKey(eligible[0]).ImpassableAura = false

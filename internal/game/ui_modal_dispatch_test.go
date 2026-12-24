@@ -667,6 +667,18 @@ func TestDisplayedModalUpdateAdapters(t *testing.T) {
 			if g.savePage != 1 {
 				h.t.Fatal("Next page click was lost")
 			}
+			// Every list opens on the page left open, after a restart too.
+			g.closeMainMenu()
+			g.openMainMenu()
+			for _, mode := range []MainMenuMode{MenuLoadSelect, MenuSaveSelect} {
+				if g.openSaveLoad(mode); g.savePage != 1 {
+					h.t.Fatalf("menu mode %v reopened on page %d", mode, g.savePage)
+				}
+			}
+			g.savePage = 0
+			if g.loadDisplayPreferences(); g.savePage != 1 {
+				h.t.Fatal("the save page was not kept for the next start")
+			}
 			h.clicks(false, l.prev.x+2, l.prev.y+2, 1)
 			if g.savePage != 0 {
 				h.t.Fatal("Prev page click was lost")

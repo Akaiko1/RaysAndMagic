@@ -2477,6 +2477,10 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 	p.addUpload(r.floorColorMap)
 	p.addUpload(r.floorTextureIndexMap)
 	p.addUpload(r.floorShoreMap)
+	p.addUpload(r.abysses.mask)
+	for i := range r.abysses.pits {
+		p.addUpload(r.abysses.pits[i].columns)
+	}
 	p.addUpload(r.floorTexAtlas)
 	if len(r.tileLightCache) > 0 {
 		p.addUpload(r.ensureSoftGlow())

@@ -152,7 +152,7 @@ YAML behaviors; a new behavior still needs runtime support.
 | Pilgrim techniques | `assets/techniques.yaml` | [Shipped techniques](assets/techniques.yaml) |
 | NPCs and services | `assets/npcs.yaml` | [NPCs](how_to_add_a_new_npc.md) |
 | Quests | `assets/quests.yaml` | [Quests](docs/adding-quests.md) |
-| Terrain and props | `assets/tiles.yaml`, `assets/special_tiles.yaml` | [Tiles](how_to_add_a_new_tile.md), [Floor transitions](docs/floor-transitions.md) |
+| Terrain and props | `assets/tiles.yaml`, `assets/special_tiles.yaml`, `assets/abysses.yaml` | [Tiles](how_to_add_a_new_tile.md), [Holes in the ground](how_to_add_a_new_tile.md#holes-in-the-ground-abysses), [Floor transitions](docs/floor-transitions.md) |
 | Maps and connections | `assets/*.map`, `assets/map_configs.yaml`, `assets/open_world.yaml` | [Maps](docs/adding-maps.md) |
 | Icons and frames | `assets/icon_frames.yaml`, `assets/sprites/interface/` | [Asset conventions](docs/content-authoring.md#assets-and-animation) |
 

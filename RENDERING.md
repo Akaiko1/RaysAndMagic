@@ -2,7 +2,7 @@
 
 Floor texture blending and authoring rules are documented in
 [Floor texture transitions](docs/floor-transitions.md), including profile
-compatibility, shorelines, and Dragon Cliffs orientation.
+compatibility, shorelines, and directional rims.
 
 ## Terms and abbreviations
 
@@ -289,6 +289,29 @@ the wrapper after their last synchronous draw submission. Cached animation
 frames, source images and retained UI patterns keep normal ownership. Never
 recycle those long-lived objects or retain a recyclable wrapper in a cache.
 The common `graphics.DrawImageScaled` filtering rule is unchanged.
+
+## Holes in the ground
+
+A tile with an `abyss` opens into a pit or gorge drawn in depth. Its look is a
+row of `assets/abysses.yaml` (see
+[Holes in the ground](how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
+`drawAbysses` (`render_abyss.go`) runs after the floor and before walls and
+props, one draw a hole. The floor shader draws only the broken lip.
+
+- `findAbysses` joins neighbouring tiles of one look, the bridges over them
+  included, and writes a mask that says which hole a tile belongs to. It is
+  rebuilt with the floor maps and never saved.
+- `internal/shaders/abyss.kage` carries the view ray on below the floor plane,
+  from tile to tile of the mask, until it meets a wall of the hole, the side of
+  a bridge or the bottom. The numbers of the look arrive as uniforms, so holes
+  of different looks do not share a draw command.
+- The columns of `terrain_edge: columns` are walked by the same ray over a
+  small honeycomb texture (`render_abyss_columns.go`): the height of a column's
+  top, its share of chance, and how far the next column is at least. As meshes
+  they added 3 to 4 ms to a frame at 4K, in the shader they take 0.2 to 0.35.
+- The map editor draws the same shader from an eye very far up and equally far
+  off (`AbyssPlan`, `render_abyss_plan.go`), so a hole in its plan shows the
+  far wall and then the bottom.
 
 ## Draw commands, standee sheets and Panini cuts
 

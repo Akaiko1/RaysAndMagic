@@ -21,6 +21,13 @@ type edgeMesh struct {
 	base, detail []worldModelTriangle
 }
 
+// Where a dressing starts, in tiles out from the middle of its tile: grass and
+// stones hide the foot of an obstacle, but keep to the floor beside a hole.
+const (
+	edgeFoot = .39
+	rimFoot  = .57
+)
+
 func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
 	if model, ok := m.terrain[key]; ok {
 		return model
@@ -32,14 +39,20 @@ func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
 	rng := rand.New(rand.NewPCG(43, uint64(key.variant)))
 	switch key.style {
 	case config.EdgeGrass:
-		b.grassBank(&detail, rng, 3)
+		b.grassBank(&detail, rng, 3, edgeFoot)
 	case config.EdgeScree:
-		b.scree(&detail, rng)
+		b.scree(&detail, rng, 3, edgeFoot)
 	case config.EdgeSand:
 		b.sandDrift(rng)
 	case config.EdgeVines:
-		b.grassBank(&detail, rng, 1)
+		b.grassBank(&detail, rng, 1, edgeFoot)
 		detail.climber(rng)
+	case config.EdgeColumns:
+		// The columns themselves stand in the hole (columns.kageinc).
+		detail.grassBank(&detail, rng, 1, rimFoot)
+		if key.variant%3 == 0 {
+			detail.scree(&detail, rng, 1, rimFoot+.12)
+		}
 	}
 	model := edgeMesh{b.triangles, detail.triangles}
 	m.terrain[key] = model
@@ -77,7 +90,13 @@ func (r *Renderer) collectTerrainEdges() {
 				nx, ny := float64(d[0]), float64(d[1])
 				// Surface placement depends on authored terrain, never Fly or Water Walk.
 				facing := (dx*nx + dy*ny) / ts
-				if facing <= 0 || !authoredWalkableTile(w, x+d[0], y+d[1]) {
+				if tile.TerrainEdge == config.EdgeColumns {
+					// A hole hides neither of its sides.
+					if !r.abysses.rim(w, x, y, d) {
+						continue
+					}
+					facing = 1
+				} else if facing <= 0 || !authoredWalkableTile(w, x+d[0], y+d[1]) {
 					continue
 				}
 				if b == nil {
@@ -120,7 +139,7 @@ func (b *worldModelBuilder) rootShade(x, y, w, h float64) {
 
 // A tuft is pitched into its own plane. The outer row has shorter blades
 // and gaps that expose the floor, the roots of the inner one stay in shade.
-func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand, rows int) {
+func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand, rows int, foot float64) {
 	u := rng.Float64
 	for row := range rows {
 		dst := b
@@ -128,7 +147,7 @@ func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand,
 			dst = detail
 		}
 		n := 5 + row%2
-		offset := .39 + float64(row)*.104
+		offset := foot + float64(row)*.104
 		for j := range n {
 			if row == 2 && u() < .29 {
 				continue
@@ -158,12 +177,12 @@ func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand,
 	}
 }
 
-func (b *worldModelBuilder) scree(detail *worldModelBuilder, rng *rand.Rand) {
+func (b *worldModelBuilder) scree(detail *worldModelBuilder, rng *rand.Rand, groups int, from float64) {
 	u := rng.Float64
 	// Neighbouring fragments share a fracture direction and rock colour.
-	for group := range 3 {
-		cy := (float64(group)+.18+.64*u())/3 - .5
-		cx := .39 + .083*u()
+	for group := range groups {
+		cy := (float64(group)+.18+.64*u())/float64(groups) - .5
+		cx := from + .083*u()
 		strike := math.Pi * u()
 		size := .082 + .071*u()
 		tint := int(48 * u())

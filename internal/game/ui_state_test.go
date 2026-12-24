@@ -77,7 +77,7 @@ func TestMenuLifetimeEntryPoints(t *testing.T) {
 			setTestWorldManager(t, nil)
 			g.menuState = menuState{mainMenuOpen: true, mainMenuSelection: 3, slotSelection: 4,
 				savePage: 2, saveRenameSlot: 9, saveRenameInput: "Old slot", audioSliderDrag: 1}
-			want := menuState{saveRenameSlot: -1, audioSliderDrag: -1}
+			want := menuState{savePage: 2, saveRenameSlot: -1, audioSliderDrag: -1} // the save lists keep their page
 			switch entry {
 			case "continue":
 				mainMenuOptions[0].action(g)

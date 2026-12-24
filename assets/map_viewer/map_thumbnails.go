@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"ugataima/internal/config"
 	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -43,7 +44,38 @@ func (v *viewer) tileSpriteThumbnail(sprite string) *ebiten.Image {
 	return thumbnail
 }
 
+// legendThumbnail is the picture of a palette row, nil for one shown as a
+// colour.
+func (v *viewer) legendThumbnail(e legendEntry) *ebiten.Image {
+	if e.Kind == brushTile || e.Kind == brushGeneral {
+		if hole := v.tileDataByKey[e.TileKey].AbyssIn(v.currentBiome()); hole != nil {
+			return v.abyssPicture(hole)
+		}
+	}
+	return v.tileSpriteThumbnail(legendEntrySprite(e, v.tileDataByKey))
+}
+
+const abyssPictureSize = 256
+
+func (v *viewer) abyssPicture(look *config.Abyss) *ebiten.Image {
+	img := v.abyssPictures[look]
+	if img == nil {
+		if v.abyssPictures == nil {
+			v.abyssPictures = make(map[*config.Abyss]*ebiten.Image)
+		}
+		img = ebiten.NewImage(abyssPictureSize, abyssPictureSize)
+		v.abysses.DrawPicture(img, look)
+		v.abyssPictures[look] = img
+	}
+	return img
+}
+
 func (v *viewer) closeEditorArt() {
+	v.abysses.Close()
+	for _, img := range v.abyssPictures {
+		img.Deallocate()
+	}
+	clear(v.abyssPictures)
 	for _, img := range v.mapThumbnails {
 		if img != nil {
 			img.Deallocate()

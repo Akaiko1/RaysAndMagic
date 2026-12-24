@@ -21,9 +21,6 @@ const (
 	floorBlendHard byte = iota
 	floorBlendNatural
 	floorBlendWater
-	floorBlendCliffEast
-	floorBlendCliffWest
-	floorBlendVoid
 	floorBlendChasm
 )
 
@@ -87,14 +84,6 @@ func floorProfileByte(profile config.FloorTransition) byte {
 		return floorBlendNatural
 	case config.FloorTransitionWater:
 		return floorBlendWater
-	case config.FloorTransitionCliffEast:
-		return floorBlendCliffEast
-	case config.FloorTransitionCliffWest:
-		return floorBlendCliffWest
-	case config.FloorTransitionVoid:
-		return floorBlendVoid
-	case config.FloorTransitionChasm:
-		return floorBlendChasm
 	default:
 		return floorBlendHard
 	}
@@ -115,6 +104,10 @@ func (r *Renderer) resolvedFloorMaterial(x, y int, tile world.TileType3D) floorM
 		transitions = wm.Biomes[biomeKey].FloorTransitions
 	}
 	out.profile = floorProfileByte(transitions[group])
+	if tileAbyss(tile, biomeKey) != nil {
+		// The floor draws only the broken lip; drawAbysses owns the rest.
+		out.profile = floorBlendChasm
+	}
 	// Authored directional banks are not reusable beach textures.
 	if group == defaultFloorTextureGroup && transitions["beach"] == config.FloorTransitionNatural {
 		if shore, ok := r.floorTexGroups[floorTextureGroupKey(biomeKey, "beach", unified)]; ok && shore.count > 0 {
@@ -224,6 +217,7 @@ func (r *Renderer) prepareFloorMaps(w, h int) (colors, indices, shore *image.RGB
 }
 
 func (r *Renderer) buildFloorColorMap(w, h int) {
+	r.buildAbysses(w, h)
 	if w <= 0 || h <= 0 {
 		for _, img := range []*ebiten.Image{r.floorColorMap, r.floorTextureIndexMap, r.floorShoreMap} {
 			if img != nil {

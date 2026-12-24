@@ -39,8 +39,10 @@ or a model in `graphics.wall_torches.fixtures` in `config.yaml`. The fixture's
 `frame` and `trim` are RGB finishes; `halo` sets the light colour and glow.
 Maps can share a style, including the three Clock Tower floors.
 
-For terrain blending, beach layers, and directional chasm art, configure biome
+For terrain blending, beach layers, and directional rim art, configure biome
 `floor_transitions` using the [floor transition guide](floor-transitions.md).
+Pits and gorges are tiles with an `abyss`
+(see [Holes in the ground](../how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
 
 A map with water lists every body of water tiles under `water_bodies`, each
 as `{at: [x, y], kind: lake}` with a kind of `river`, `lake`, `sea`, `pool` or

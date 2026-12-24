@@ -115,6 +115,11 @@ func NewWorld3D(cfg *config.Config) *World3D {
 	return world
 }
 
+// InBounds reports whether the map has a tile x, y.
+func (w *World3D) InBounds(x, y int) bool {
+	return x >= 0 && y >= 0 && x < w.Width && y < w.Height
+}
+
 // CanProjectileMoveTo reports clearance at projectile/attack height at (x,y).
 // Combat origin checks share it so flying actors can fight above open floors.
 // Projectiles fly OVER floor-level obstacles - chasms and water (render_type

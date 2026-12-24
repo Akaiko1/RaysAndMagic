@@ -24,6 +24,12 @@
     Metal. Verify Windows FXC compilation and compare even and odd render
     sizes at the horizon, shorelines and screen edges.
 
+- [ ] Stone Blossom: start opening the petals a little later, as the impact
+  flash fades (`blossom`, render_magic_earth.go). Both now share one
+  window (the flash fades over .04-.48, the petals open over .067-.51), so
+  the petals are almost open once they show.
+  Compare in motion before and after, and check the FPS.
+
 - [ ] Unify status RUNTIME the way monster abilities are (one row per kind,
   like `abilityRows`). Names, short names, side texts and mechanic numbers
   already live in assets/statuses.yaml (closed set `statusRules`); still

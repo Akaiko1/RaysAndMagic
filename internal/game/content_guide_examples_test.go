@@ -128,6 +128,7 @@ func TestContentGuideExamples(t *testing.T) {
 			case hasGuideRoot(root, "tiles"):
 				schema = &config.TileConfig{}
 				load = func() error {
+					mergeGuideCatalog(t, path, "../../assets/tiles.yaml") // two tiles may claim one letter
 					return world.NewTileManager(cfg.Graphics.SizeClasses).LoadTileConfig(path)
 				}
 			case hasGuideRoot(root, "special_tiles"):

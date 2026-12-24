@@ -23,9 +23,9 @@ shared_floor_transitions:
 
 # floor_transitions maps texture-group names to visual blending profiles.
 # After shared inheritance, unlisted groups use hard (no neighbor blending).
-# Profiles: hard, natural, water, void, cliff_east, cliff_west, chasm. Surf on
-# lakes and seas comes from each map's water_bodies, not from a profile.
-# Cliff names describe the authored drop side; they do not rotate the artwork.
+# Profiles: hard, natural, water. Holes are not floor textures: see
+# abysses.yaml. Surf on lakes and seas comes from each map's water_bodies, not
+# from a profile.
 # Rules, compatibility, shoreline behavior: docs/floor-transitions.md
 # weather lists the events an open-sky biome rolls (rain, fog), each phase on
 # its own; absent means clear skies. Chance, length and fade are global
@@ -35,14 +35,12 @@ biomes:
     elemental_attack_school: "fire"
     out_of_bounds_tile: "solstice_fire_wall"
     floor_texture_groups:
-      chasm: ["solstice_fire_chasm"]
       default: ["solstice_fire_floor_0"]
       service: ["solstice_fire_floor_1"]
       thermal: ["solstice_fire_floor_1"]
       circulation: ["solstice_water_floor_1"]
       pressure: ["solstice_earth_floor_1"]
     floor_transitions:
-      chasm: "chasm"
       default: "hard"
       service: "hard"
       thermal: "hard"
@@ -53,14 +51,12 @@ biomes:
     elemental_attack_school: "water"
     out_of_bounds_tile: "solstice_water_wall"
     floor_texture_groups:
-      chasm: ["solstice_water_chasm"]
       default: ["solstice_water_floor_0"]
       service: ["solstice_water_floor_1"]
       thermal: ["solstice_fire_floor_1"]
       circulation: ["solstice_water_floor_1"]
       pressure: ["solstice_earth_floor_1"]
     floor_transitions:
-      chasm: "chasm"
       default: "hard"
       service: "hard"
       thermal: "hard"
@@ -71,14 +67,12 @@ biomes:
     elemental_attack_school: "earth"
     out_of_bounds_tile: "solstice_earth_wall"
     floor_texture_groups:
-      chasm: ["solstice_earth_chasm"]
       default: ["solstice_earth_floor_0"]
       service: ["solstice_earth_floor_1"]
       thermal: ["solstice_fire_floor_1"]
       circulation: ["solstice_water_floor_1"]
       pressure: ["solstice_earth_floor_1"]
     floor_transitions:
-      chasm: "chasm"
       default: "hard"
       service: "hard"
       thermal: "hard"
@@ -89,14 +83,12 @@ biomes:
     elemental_attack_school: "air"
     out_of_bounds_tile: "solstice_air_wall"
     floor_texture_groups:
-      chasm: ["solstice_air_chasm"]
       default: ["solstice_air_floor_0"]
       service: ["solstice_air_floor_1"]
       thermal: ["solstice_fire_floor_1"]
       circulation: ["solstice_water_floor_1"]
       pressure: ["solstice_earth_floor_1"]
     floor_transitions:
-      chasm: "chasm"
       default: "hard"
       service: "hard"
       thermal: "hard"
@@ -107,14 +99,12 @@ biomes:
     elemental_attack_school: "earth"
     out_of_bounds_tile: "wall"
     floor_texture_groups:
-      chasm: ["solstice_vestibule_chasm"]
       default: ["solstice_earth_floor_0"]
       service: ["solstice_earth_floor_1"]
       thermal: ["solstice_fire_floor_1"]
       circulation: ["solstice_water_floor_1"]
       pressure: ["solstice_earth_floor_1"]
     floor_transitions:
-      chasm: "chasm"
       default: "hard"
       service: "hard"
       thermal: "hard"
@@ -445,10 +435,6 @@ biomes:
       dragon_cliffs_stream: water
       bridge_0: hard
       bridge_1: hard
-      chasm_edge_0: cliff_east
-      chasm_edge_1: cliff_west
-      chasm_floor_0: void
-      chasm_floor_1: void
     camp_scene: camp_dragon_cliffs
     elemental_attack_school: earth
     floor_texture_groups:
@@ -461,22 +447,13 @@ biomes:
       dragon_cliffs_stream:
         - "dragon_cliffs_stream_0"
         - "dragon_cliffs_stream_1"
-      # Bridge / chasm-edge / chasm-floor are split into explicit per-variant
-      # groups (each one texture) so the matching tile renders a fixed look the
-      # designer chose, rather than a random variant. See the v0/v1 tiles in
-      # tiles.yaml (letters M/N, E/J, C/F).
+      # The bridges are split into explicit per-variant groups (each one
+      # texture) so the matching tile renders a fixed look the designer chose,
+      # rather than a random variant. See tiles.yaml (letters M/N).
       bridge_0:
         - "dragon_cliffs_bridge_0"
       bridge_1:
         - "dragon_cliffs_bridge_1"
-      chasm_edge_0:
-        - "dragon_cliffs_chasm_edge_0"
-      chasm_edge_1:
-        - "dragon_cliffs_chasm_edge_1"
-      chasm_floor_0:
-        - "dragon_cliffs_chasm_floor_0"
-      chasm_floor_1:
-        - "dragon_cliffs_chasm_floor_1"
 
   # Amazon-style jungle: dense leaf-litter floor (own art), the river reuses the
   # universal water tiles for its impassable channel/oxbow, walkable fords reuse

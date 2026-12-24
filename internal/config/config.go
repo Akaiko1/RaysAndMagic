@@ -1249,7 +1249,9 @@ type GraphicsConfig struct {
 	// cursor.
 	ContainerHoverHalo HoverHaloConfig      `yaml:"container_hover_halo"`
 	ImpassableAura     ImpassableAuraConfig `yaml:"impassable_aura"`
-	ColorKey           ColorKeyConfig       `yaml:"color_key"`
+	// AbyssRimTiles is how far away the columns along a hole still show.
+	AbyssRimTiles int            `yaml:"abyss_rim_tiles"`
+	ColorKey      ColorKeyConfig `yaml:"color_key"`
 	// Standee renders monsters, NPCs and scenery objects as flat two-sided
 	// tokens standing in the world (board-game standees) instead of
 	// camera-facing billboards. Monsters turn with their travel direction.
@@ -2116,9 +2118,15 @@ type TileData struct {
 	// axes or neither, lengthwise or crosswise by the world's layout seed.
 	LinkedPanels bool `yaml:"linked_panels,omitempty"`
 	// ImpassableAura opts a blocking tile into the loose-stone curtain along
-	// its walkable-facing edges (graphics.impassable_aura), e.g. a chasm pit
-	// that reads like walkable ground. A blocker without it shows none.
-	ImpassableAura      bool                   `yaml:"impassable_aura,omitempty"`
+	// its walkable-facing edges (graphics.impassable_aura): for ground that is
+	// blocked but reads like walkable. A blocker without it shows none.
+	ImpassableAura bool `yaml:"impassable_aura,omitempty"`
+	// Abyss opens the tile into a hole drawn in depth, a look of
+	// assets/abysses.yaml, in place of a floor texture (see abyss.go).
+	Abyss TileAbyss `yaml:"abyss,omitempty"`
+	// SpansAbyss marks a bridge deck: the abyss on both sides of a row of such
+	// tiles goes on underneath.
+	SpansAbyss          bool                   `yaml:"spans_abyss,omitempty"`
 	Light               *TileLightConfig       `yaml:"light,omitempty"`
 	NightMotes          *TileNightMoteConfig   `yaml:"night_motes,omitempty"`
 	AlphaFromBrightness float64                `yaml:"alpha_from_brightness,omitempty"`
@@ -2880,6 +2888,9 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 	}
 	if err := config.Graphics.NPC.ValveCondensation.Validate("graphics.npc.valve_condensation"); err != nil {
 		return nil, err
+	}
+	if n := config.Graphics.AbyssRimTiles; n < 1 || n > 50 {
+		return nil, fmt.Errorf("graphics.abyss_rim_tiles must be 1 to 50, got %d", n)
 	}
 	if err := config.Graphics.ContainerHoverHalo.Validate("graphics.container_hover_halo"); err != nil {
 		return nil, err

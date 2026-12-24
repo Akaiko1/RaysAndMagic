@@ -6,13 +6,16 @@ Eleven top tabs (F1-F11), selectable by click or hotkey (macOS may keep F11
 for Show Desktop; click the tab there):
 
 1. **Maps** (F1) - preview/edit maps: biome-scoped legend, paint tiles and
-   monsters, save back to the `.map` file.
+   monsters, save back to the `.map` file. Tiles with an `abyss` show the hole
+   they open into, seen from above at a slant: the far wall, then the bottom.
+   The palette, the Shift preview and the hover text show and name the same look.
 2. **Items** (F2) - every weapon and item, grouped by category, full stats on hover.
 3. **Spells** (F3) - every spell grouped by school and level.
 4. **Characters** (F4) - every shipped starting hero, captive and tavern recruit:
    stats, skills, magic schools + known spells, starting equipment.
 5. **Skills** (F5) - all skills with detailed descriptions of what they do.
-6. **FX** (F6) - live previews of combat and environment effects.
+6. **FX** (F6) - live previews of combat and environment effects, the looks of
+   `assets/abysses.yaml` among them under `[abyss]`.
 7. **Mobs** (F7) - effective runtime stats, abilities, drops, and a live
    animation/AI preview. Champion values are mirrored from their real build.
    Wheel over the right panel to scroll long monster stat sheets.
@@ -48,8 +51,8 @@ or route changes.
 
 The legend is biome-aware: it shows only the tiles and monsters valid for the
 current map's biome (universal ones plus that biome's own), rebuilding when you
-switch maps. Each entry shows a color swatch matching how it's drawn on the map
-grid, so the letter isn't the only cue.
+switch maps. Each entry shows a picture or a color swatch matching how it's drawn
+on the map grid, so the letter isn't the only cue.
 
 Run from the repo root:
 

@@ -118,6 +118,43 @@ special_tiles:
 ### Non-teleporter special tiles
 Special tiles like `spike_trap` or `magic_circle` are now placeable by key, but their gameplay effects are still not implemented.
 
+## Holes in the ground (abysses)
+
+A `floor` tile can open into a pit, a shaft or a gorge drawn in depth, with
+walls and a bottom, instead of showing a texture. The looks are rows of
+[assets/abysses.yaml](assets/abysses.yaml); its comments explain every field.
+
+```yaml
+tiles:
+  old_shaft:
+    name: "Old Shaft"
+    type: "floor"
+    solid: false
+    transparent: true
+    walkable: false
+    fly_over: true            # required: open air over the hole
+    render_type: "floor"
+    sprite: ""
+    floor_color: [20, 25, 30] # required: its color on the minimap
+    abyss: clockwork_shaft    # or one per biome: {solstice_fire: forge_shaft, ...}
+    letter: "O"                # free in that biome
+    biomes: ["solstice_vestibule"]
+```
+
+- Neighbouring tiles of one look join into one hole.
+- `spans_abyss: true` on a walkable `floor` makes it a bridge: a straight row of
+  such tiles with the same look at both ends lets the hole pass underneath.
+- `terrain_edge: columns` on the hole tile stands broken stone columns along its
+  rim. `graphics.abyss_rim_tiles` in `config.yaml` sets how far away they show.
+- A hole takes no `floor_texture_group` and gives no ground to objects beside it.
+- The look changes the picture only. Walking, flying, shooting and picking up
+  follow the tile's own flags, as on any other tile.
+- To add a look, copy a row of `abysses.yaml` under a new key. A new `material`
+  needs shader code (`internal/shaders/abyss.kage`).
+
+The map editor draws the holes on the map, in the palette and in the Shift
+preview; its FX page shows each look in motion under `[abyss]`.
+
 ## Floor textures, color, and the biome default
 
 Floor textures are biome-driven. Named groups live in `biomes:` in
@@ -134,7 +171,7 @@ Floor textures are biome-driven. Named groups live in `biomes:` in
 
 Choose a `floor_transitions` profile for each group. See
 [Floor texture transitions](docs/floor-transitions.md) for `hard`, `natural`,
-`water`, `void`, `chasm`, directional cliff rules, inheritance, and YAML
+`water`, inheritance, and YAML
 examples. A `type: water` tile joins the map's water bodies: every map that
 places it lists its bodies under `water_bodies` in `map_configs.yaml` (see
 [Surf](docs/floor-transitions.md#surf)).
@@ -171,6 +208,10 @@ Core fields are fully supported:
 - `sprite`, `render_type`
 - `floor_color`, `floor_near_color`, `wall_color`
 - `floor_texture_group` (selects a biome floor-texture group; see above)
+- `abyss`, `spans_abyss` (a hole in place of a floor texture, a bridge over it;
+  see above)
+- `terrain_edge`: `grass`, `scree`, `sand` or `vines` on a non-walkable
+  `crossed_standee`, `columns` on a tile with an `abyss`
 - `letter`, `biomes`
 - `type` (used for teleporter detection)
 

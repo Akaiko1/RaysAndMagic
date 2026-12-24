@@ -71,6 +71,12 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := world.GlobalTileManager.LoadSpecialTileConfig("assets/special_tiles.yaml"); err != nil {
 		log.Fatalf("Failed to load special tile config: %v", err)
 	}
+	if err := config.LoadAbysses(config.AbyssesPath); err != nil {
+		log.Fatalf("Abysses: %v", err)
+	}
+	if err := config.ValidateTileAbysses(world.GlobalTileManager.ListTiles()); err != nil {
+		log.Fatalf("Abysses: assets/tiles.yaml: %v", err)
+	}
 	if err := world.GlobalTileManager.RequireTile(world.TileSpawn); err != nil {
 		log.Fatalf("Failed to load tile config: assets/tiles.yaml: %v", err)
 	}

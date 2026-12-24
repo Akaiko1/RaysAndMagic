@@ -127,17 +127,13 @@ func TestTerrainResolvedInputs(t *testing.T) {
 	}
 }
 
-// Every authored hard, directional-cliff and void group, in every biome,
-// encodes its shader profile with no beach overlay. The first tile carrying
-// the group (sorted by key) stands for it; "empty" stands for the default.
+// Every authored hard group, in every biome, encodes its shader profile with no
+// beach overlay. The first tile carrying the group (sorted by key) stands for
+// it; "empty" stands for the default.
 func TestTerrainAuthoredProfilesEncode(t *testing.T) {
 	_, wm := terrainTestRenderer(t, "forest")
 	want := map[config.FloorTransition]byte{
-		config.FloorTransitionHard:      floorBlendHard,
-		config.FloorTransitionCliffEast: floorBlendCliffEast,
-		config.FloorTransitionCliffWest: floorBlendCliffWest,
-		config.FloorTransitionVoid:      floorBlendVoid,
-		config.FloorTransitionChasm:     floorBlendChasm,
+		config.FloorTransitionHard: floorBlendHard,
 	}
 	tileKeys := allTileKeys(world.GlobalTileManager)
 	sort.Strings(tileKeys)
@@ -414,7 +410,6 @@ func TestTerrainVariantSelectionAndBoundaries(t *testing.T) {
 		{"three sand", "desert", "empty", "default", 3, true, false},
 		{"four sand", "desert", "empty", "default", 4, true, false},
 		{"water", "forest", "water", "water", 2, true, false},
-		{"void", "dragon_cliffs", "dragon_cliffs_chasm_floor", "chasm_floor_0", 2, true, false},
 		{"hard", "japanese_castle", "japanese_castle_wood", "wood", 2, false, false},
 		{"beach overlay", "forest", "empty", "beach", 2, true, true},
 	} {

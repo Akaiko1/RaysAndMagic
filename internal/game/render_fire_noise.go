@@ -76,9 +76,13 @@ func (r *Renderer) ensureFireNoise() *ebiten.Image {
 // (noise in magic_math.kageinc): each texel carries the random values of its
 // cell's four corners, wrapped, instead of four hashes a pixel per octave.
 func (r *Renderer) ensureLatticeNoise() *ebiten.Image {
-	if r.latticeNoise != nil {
-		return r.latticeNoise
+	if r.latticeNoise == nil {
+		r.latticeNoise = newLatticeNoise()
 	}
+	return r.latticeNoise
+}
+
+func newLatticeNoise() *ebiten.Image {
 	const size = 256
 	corner := func(x, y int) byte {
 		fract := func(v float64) float64 { return v - math.Floor(v) }
@@ -94,7 +98,7 @@ func (r *Renderer) ensureLatticeNoise() *ebiten.Image {
 			pix[i], pix[i+1], pix[i+2], pix[i+3] = corner(x, y), corner(x+1, y), corner(x, y+1), corner(x+1, y+1)
 		}
 	}
-	r.latticeNoise = ebiten.NewImage(size, size)
-	r.latticeNoise.WritePixels(pix)
-	return r.latticeNoise
+	img := ebiten.NewImage(size, size)
+	img.WritePixels(pix)
+	return img
 }

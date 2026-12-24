@@ -16,21 +16,28 @@ type displayPreferences struct {
 	// monuments with the other placed objects.
 	FitTrees     bool `json:"fit_trees_to_tile,omitempty"`
 	FitMonuments bool `json:"fit_monuments_to_tile,omitempty"`
+	// SavePage is the page the save lists were last left on.
+	SavePage int `json:"save_page,omitempty"`
 }
 
-// loadDisplayPreferences restores interface and prop presentation choices. A
-// missing, unreadable or unknown choice falls back to the configured default.
+// loadDisplayPreferences restores interface and prop presentation choices and
+// the page of the save lists. A missing, unreadable or unknown choice falls
+// back to the configured default.
 func (g *MMGame) loadDisplayPreferences() {
 	g.config.PlayerInterfaceSize = g.config.Display.DefaultInterfaceSize
 	g.config.PlayerFont = g.config.Display.DefaultFont
 	g.config.PlayerProps3D = nil
 	g.config.PlayerFitTreesToTile, g.config.PlayerFitMonumentsToTile = false, false
+	g.savePage = 0
 	prefs, ok := loadSettingsJSON(displayPreferencesPath(), "display", displayPreferences{})
 	if !ok {
 		return
 	}
 	g.config.PlayerProps3D = prefs.Props3D
 	g.config.PlayerFitTreesToTile, g.config.PlayerFitMonumentsToTile = prefs.FitTrees, prefs.FitMonuments
+	if prefs.SavePage > 0 && prefs.SavePage < savePageCount {
+		g.savePage = prefs.SavePage
+	}
 	if _, ok := g.config.Display.InterfaceSize(prefs.InterfaceSize); ok {
 		g.config.PlayerInterfaceSize = prefs.InterfaceSize
 	} else {
@@ -50,6 +57,7 @@ func (g *MMGame) saveDisplayPreferences() {
 	g.saveSettingsJSON(displayPreferencesPath(), "display", displayPreferences{
 		InterfaceSize: g.interfaceSizeKey(), Font: g.uiFontKey(), Props3D: g.config.PlayerProps3D,
 		FitTrees: g.config.PlayerFitTreesToTile, FitMonuments: g.config.PlayerFitMonumentsToTile,
+		SavePage: g.savePage,
 	}, &g.displaySettingsDirty)
 }
 

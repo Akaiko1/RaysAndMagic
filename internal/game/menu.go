@@ -96,8 +96,11 @@ func (g *MMGame) pageSaveRow(i int) int { return g.savePage*saveRowsPerPage + i 
 func (g *MMGame) selectedSaveRow() int { return g.pageSaveRow(g.slotSelection) }
 
 // flipSavePage turns the save list one page either way, wrapping at both ends.
+// The page is kept for the next opening, after a restart too.
 func (g *MMGame) flipSavePage(step int) {
 	g.savePage = (g.savePage + step + savePageCount) % savePageCount
+	g.displaySettingsDirty = true
+	g.saveDisplayPreferences()
 }
 
 // saveRowLabel is the slot's display name ("Autosave", "Quicksave" or "Slot N").

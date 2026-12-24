@@ -61,6 +61,9 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if err := data.ValidateTerrainEdge(); err != nil {
 			return fmt.Errorf("tile %q: %w", key, err)
 		}
+		if err := data.ValidateAbyss(); err != nil {
+			return fmt.Errorf("tile %q: %w", key, err)
+		}
 		if err := data.ValidateMarker(tm.keyToType[key] == TileSpawn); err != nil {
 			return fmt.Errorf("tile %q: %w", key, err)
 		}
