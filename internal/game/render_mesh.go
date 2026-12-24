@@ -370,7 +370,7 @@ func (r *Renderer) compositeEquipment(dst, layer *ebiten.Image, bounds image.Rec
 	}
 	r.volumeCompositeOpts.Filter = ebiten.FilterLinear
 	r.volumeCompositeOpts.DisableMipmaps = true
-	dst.DrawTriangles(r.volumeQuad[:], weaponQuadIndices, layer, &r.volumeCompositeOpts)
+	dst.DrawTriangles(r.volumeQuad[:], quadIndices, layer, &r.volumeCompositeOpts)
 }
 
 // Capacity follows the largest observed body footprint in viewport-height
@@ -443,7 +443,7 @@ func (r *Renderer) allocateVolumeLayer(size image.Point) {
 	for i, p := range [4][2]float32{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
 		quad[i] = ebiten.Vertex{DstX: p[0], DstY: p[1], Custom2: -1, Custom3: .25}
 	}
-	r.litVolumeLayer.DrawTrianglesShader(quad[:], weaponQuadIndices, shaderProgram("weapon_body.kage"), nil)
+	r.litVolumeLayer.DrawTrianglesShader(quad[:], quadIndices, shaderProgram("weapon_body.kage"), nil)
 	if r.whiteImg == nil {
 		r.whiteImg = ebiten.NewImage(1, 1)
 		r.whiteImg.Fill(color.White)

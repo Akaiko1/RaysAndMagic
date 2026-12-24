@@ -18,7 +18,7 @@ func (r *Renderer) drawFirefly(dst *ebiten.Image, x, y, radius, alpha, phase flo
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendLighter
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("firefly.kage"), &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("firefly.kage"), &r.weaponMaterialOpts)
 }
 
 const fireflyPulseFloor = .12

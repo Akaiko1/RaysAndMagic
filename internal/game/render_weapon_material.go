@@ -54,7 +54,6 @@ func weaponMaterial(style string) int {
 	return weaponMetal
 }
 
-var weaponQuadIndices = []uint16{0, 1, 2, 1, 3, 2}
 var weaponTriangleIndices = []uint16{0, 1, 2}
 
 func weaponShaderBlend(blend ebiten.Blend) ebiten.Blend {
@@ -87,7 +86,7 @@ func (r *Renderer) weaponFxSegment(dst *ebiten.Image, x1, y1, x2, y2, thick floa
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = weaponShaderBlend(blend)
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("weapon_ribbon.kage"), &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("weapon_ribbon.kage"), &r.weaponMaterialOpts)
 }
 
 // drawWeaponShard keeps one stable face per fragment. Rotation and apparent
@@ -211,7 +210,7 @@ func (r *Renderer) drawWeaponCharge(dst *ebiten.Image, x, y, size, dx, dy float6
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendLighter
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("weapon_orb.kage"), &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("weapon_orb.kage"), &r.weaponMaterialOpts)
 }
 
 func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
@@ -229,20 +228,20 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 		r.weaponMaterialQuad[i].Custom3 = .25
 	}
 	r.prepareRelicMaterial()
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("boss_relic.kage"), &r.relicMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("boss_relic.kage"), &r.relicMaterialOpts)
 	for _, name := range append(castPrograms[:], "firefly.kage", "weapon_ribbon.kage", "impact_material.kage", "weapon_orb.kage", "spell_body.kage", "zone_plume.kage", "weapon_body.kage", "spell_bolt.kage", "actor_spell.kage", "cast_object.kage") {
 		if name == "zone_plume.kage" {
 			r.weaponMaterialOpts.Images[0] = r.ensureFireNoise()
 		}
 		for _, blend := range []ebiten.Blend{ebiten.BlendSourceOver, ebiten.BlendLighter} {
 			r.weaponMaterialOpts.Blend = blend
-			worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram(name), &r.weaponMaterialOpts)
+			worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram(name), &r.weaponMaterialOpts)
 		}
 		r.weaponMaterialOpts.Images[0] = nil
 	}
 	r.drawMagicWarm(dst)
 	r.wardParticles.opts.Blend = ebiten.BlendLighter
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("ward_mote.kage"), &r.wardParticles.opts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("ward_mote.kage"), &r.wardParticles.opts)
 	r.drawCameraVolume(dst, 8, 8, 2, 0, equipmentTransform(-1, .1, 0, -1), shaderProgram("sandglass_khopesh.kage"), &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)
 	for _, body := range []meleeBody{bodySilverSword, bodyGoldSword} {
 		mesh := meleeWeaponMeshes.get(body, buildMeleeWeaponMesh)

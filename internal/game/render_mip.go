@@ -96,6 +96,13 @@ func mipSizesUniform(width, height int) []image.Point {
 	return sizes
 }
 
+// mipTexel is how many texels of the full-size art one texel of a mip level
+// spans along each axis. A level reduced from an odd size spans more than twice
+// the level above.
+func mipTexel(full, level image.Point) (across, down float64) {
+	return float64(full.X) / float64(level.X), float64(full.Y) / float64(level.Y)
+}
+
 // downsampleMip builds one premultiplied-alpha area-filtered mip on the CPU.
 // Besides making transparent edges correct, CPU construction is important for
 // batching: an ebiten.Image drawn into another ebiten.Image becomes a render

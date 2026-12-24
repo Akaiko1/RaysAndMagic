@@ -107,7 +107,7 @@ func TestTileObjectsFitTheirTile(t *testing.T) {
 		if on {
 			want = math.Min(class, math.Sqrt2)
 		}
-		if got := rh.envHeightMultiplier(tree, 1); math.Abs(got-want) > 1e-9 {
+		if got := rh.envHeightMultiplier(tree); math.Abs(got-want) > 1e-9 {
 			t.Fatalf("tree width with the choice %v = %.4f tiles, want %.4f", on, got, want)
 		}
 	}

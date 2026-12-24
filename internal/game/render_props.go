@@ -492,14 +492,18 @@ func (r *Renderer) queueModel(npc *character.NPC, pose propPose, placement model
 	m.propJobs = append(m.propJobs, propProjectionJob{npc: npc, key: key, canCull: canCull})
 }
 
-func (r *Renderer) collectPropModels() {
+// startPropModels queues the frame's props and starts their projection
+// beside what is drawn before them. The lanes read the walls' depths, so
+// those must be final. collectPropModels takes the result; a frame that ends
+// before it must still call joinProps.
+func (r *Renderer) startPropModels() {
 	g := r.game
 	if g.world == nil {
 		return
 	}
 	ts := g.config.GetTileSize()
 	m := &r.worldMesh
-	m.propJobs, m.changedProps = m.propJobs[:0], 0
+	m.propJobs, m.changedProps, m.propsQueued = m.propJobs[:0], 0, true
 	for _, npc := range g.world.NPCs {
 		if !g.usesPropModel(npc) || g.npcAbsent(npc) {
 			continue
@@ -519,8 +523,20 @@ func (r *Renderer) collectPropModels() {
 		brightness := r.calculateBrightnessWithTorchLight(npc.X, npc.Y, dist)
 		r.queueModel(npc, pose, r.placedModel(npc.X, npc.Y, ox, oz, ts).modelPlacement, brightness, npc.ActiveWard() == nil)
 	}
+	m.startProps(g, 0, propLanes(m.changedProps))
+}
+
+func (r *Renderer) collectPropModels() {
+	g := r.game
+	if g.world == nil {
+		return
+	}
+	m := &r.worldMesh
+	if !m.propsQueued {
+		r.startPropModels()
+	}
+	m.joinProps()
 	props := len(m.propJobs)
-	m.projectProps(g, 0, propLanes(m.changedProps))
 	for i, job := range m.propJobs {
 		// Keep the original front for same-tile actors even when walls
 		// hide every fragment. Wards extend beyond their owner.
@@ -672,18 +688,45 @@ func propLanes(changed int) int {
 	return max(1, min(changed, maxPropLanes, runtime.GOMAXPROCS(0)))
 }
 
-// projectProps projects the jobs from first on. All read the same camera and
-// wall buffers. Each lane owns its scratch and each job owns a separate,
-// reusable face buffer.
+// projectProps projects the jobs from first on and returns when all are done.
 func (m *worldMeshRenderer) projectProps(g *MMGame, first, lanes int) {
-	m.laneGame, m.laneFirst, m.laneStride = g, first, max(1, lanes)
+	if lanes > 1 {
+		m.startProps(g, first, lanes)
+	} else {
+		m.projectInline(g, first)
+	}
+	m.joinProps()
+}
+
+func (m *worldMeshRenderer) projectInline(g *MMGame, first int) {
+	m.laneGame, m.laneFirst, m.laneStride = g, first, 1
 	defer func() { m.laneGame = nil }()
-	if g.threading == nil || g.threading.ParallelRenderer == nil || lanes <= 1 {
-		m.laneStride = 1
-		m.RunLane(0)
+	m.RunLane(0)
+}
+
+// startProps starts projecting the jobs from first on. All read the same
+// camera and wall buffers. Each lane owns its scratch and each job owns a
+// separate, reusable face buffer.
+func (m *worldMeshRenderer) startProps(g *MMGame, first, lanes int) {
+	if first >= len(m.propJobs) {
 		return
 	}
-	g.threading.ParallelRenderer.RunLanes(lanes, m)
+	if g.threading == nil || g.threading.ParallelRenderer == nil {
+		m.projectInline(g, first)
+		return
+	}
+	m.laneGame, m.laneFirst, m.laneStride = g, first, lanes
+	g.threading.ParallelRenderer.StartLanes(lanes, m)
+}
+
+// joinProps waits for the lanes in progress, if there are any. The queue is
+// taken with them.
+func (m *worldMeshRenderer) joinProps() {
+	m.propsQueued = false
+	if g := m.laneGame; g != nil {
+		defer func() { m.laneGame = nil }()
+		g.threading.ParallelRenderer.JoinLanes()
+	}
 }
 
 // RunLane projects every laneStride-th job of its lane (rendering.LaneWork).

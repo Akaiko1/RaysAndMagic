@@ -17,13 +17,13 @@ type ParallelRenderer struct {
 	results []RaycastResult
 	jobs    []func()
 	cast    func(int, *RaycastResult)
-	// laneJobs[i] runs lane i of the current RunLanes call.
+	// laneJobs[i] runs lane i of the lanes started last.
 	laneJobs []func()
 	lanes    LaneWork
 }
 
 // LaneWork is per-frame work split into independent lanes. A pointer
-// receiver passes through RunLanes without allocating.
+// receiver passes through StartLanes without allocating.
 type LaneWork interface{ RunLane(lane int) }
 
 // RaycastResult holds the result of a raycast operation
@@ -69,6 +69,14 @@ func (pr *ParallelRenderer) RenderRaycastInto(numRays int, raycastFunc func(int,
 // runJobs runs jobs on the pool and returns when all are done. Call it with
 // mu held.
 func (pr *ParallelRenderer) runJobs(jobs []func()) {
+	pr.submit(jobs)
+	// The pool is this renderer's own and mu admits one caller: Wait covers
+	// these jobs, with any lanes still running, and raises a failed job's
+	// panic here.
+	pr.workerPool.Wait()
+}
+
+func (pr *ParallelRenderer) submit(jobs []func()) {
 	for _, job := range jobs {
 		// Refused (pool stopped, post-shutdown render): run inline, so no
 		// batch is ever dropped.
@@ -76,9 +84,6 @@ func (pr *ParallelRenderer) runJobs(jobs []func()) {
 			job()
 		}
 	}
-	// The pool is this renderer's own and mu admits one caller: Wait covers
-	// exactly these jobs and raises a failed job's panic here.
-	pr.workerPool.Wait()
 }
 
 func (pr *ParallelRenderer) resize(n int) {
@@ -105,16 +110,36 @@ func (pr *ParallelRenderer) resize(n int) {
 }
 
 // RunLanes runs work.RunLane(i) for every lane on the pool and returns when
-// all are done. Like the ray jobs, the lane jobs persist across frames.
+// all are done.
 func (pr *ParallelRenderer) RunLanes(lanes int, work LaneWork) {
+	pr.StartLanes(lanes, work)
+	pr.JoinLanes()
+}
+
+// StartLanes starts work.RunLane(i) for every lane and returns at once. The
+// caller keeps what the lanes read unchanged until JoinLanes returns, and
+// joins them before it starts others. Like the ray jobs, the lane jobs
+// persist across frames.
+func (pr *ParallelRenderer) StartLanes(lanes int, work LaneWork) {
 	pr.mu.Lock()
 	defer pr.mu.Unlock()
+	if pr.lanes != nil {
+		panic("rendering: lanes started before the last ones were joined")
+	}
 	for i := len(pr.laneJobs); i < lanes; i++ {
 		pr.laneJobs = append(pr.laneJobs, func() { pr.lanes.RunLane(i) })
 	}
 	pr.lanes = work
+	pr.submit(pr.laneJobs[:lanes])
+}
+
+// JoinLanes returns when the lanes started last are done, and raises the
+// panic of one that failed.
+func (pr *ParallelRenderer) JoinLanes() {
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
 	defer func() { pr.lanes = nil }()
-	pr.runJobs(pr.laneJobs[:lanes])
+	pr.workerPool.Wait()
 }
 
 // Stop shuts down the parallel renderer

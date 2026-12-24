@@ -170,6 +170,21 @@ func TestSolsticeEntranceRenderedPicking(t *testing.T) {
 						dst := ebiten.NewImage(1280, 720)
 						defer dst.Deallocate()
 						g.gameLoop.renderer.RenderFirstPersonView(dst)
+						// Every slice is painted at the depth of the wall it stands
+						// against: the party faces that wall from 3 half-tiles.
+						slices := 0
+						for _, s := range g.gameLoop.renderer.unifiedSprites {
+							if offset != 0 || s.spriteType != SpriteTypeNPC || s.npc != npc {
+								continue
+							}
+							slices++
+							if want := 1.5 * cfg.GetTileSize(); math.Abs(s.depthPerp-want) > 1e-6 {
+								t.Errorf("%s: slice %+v painted at depth %g, stands at %g", entry.key, *s.facade, s.depthPerp, want)
+							}
+						}
+						if offset == 0 && slices != npc.GridSpanTiles {
+							t.Errorf("%s: %d slices painted, want %d", entry.key, slices, npc.GridSpanTiles)
+						}
 						x, y, size, visible := g.renderHelper.NPCSpriteMetrics(npc, ex, ey, Distance(cx, cy, ex, ey))
 						y = max(1, min(g.worldHeight()/2, y+size-1))
 						got, reachable := g.findNPCAtScreen(x, y)

@@ -55,7 +55,7 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 			v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(phase), float32(seed), look, float32(reach)
 			verts = append(verts, v)
 		}
-		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
+		indices = appendQuadIndices(indices, base)
 	})
 	if len(indices) > 0 {
 		o := &r.firePlumeOpts

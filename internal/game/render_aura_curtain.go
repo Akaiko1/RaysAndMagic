@@ -212,9 +212,7 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 	}, func(a, b int) {
 		lt, lb := vertex(math.Max(float64(a), sx0))
 		rt, rb := vertex(math.Min(float64(b), sx1))
-		base := uint32(len(verts))
-		verts = append(verts, lt, rt, lb, rb)
-		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
+		verts, indices = appendQuad(verts, indices, &[4]ebiten.Vertex{lt, rt, lb, rb})
 	})
 	r.auraCurtainVerts, r.auraCurtainIndices = verts, indices
 }
@@ -249,7 +247,6 @@ func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 		{DstX: 0, DstY: 1, SrcX: 1, SrcY: 1, Custom0: 1, Custom2: 3},
 		{DstX: 1, DstY: 1, SrcX: 1, SrcY: 1, Custom0: 1, Custom2: 3},
 	}
-	indices := []uint32{0, 1, 2, 1, 3, 2}
 	for i := range vertices {
 		vertices[i].Custom3 = 1
 	} // force distance fade to zero
@@ -257,7 +254,7 @@ func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 	for _, blend := range []ebiten.Blend{additiveGlowBlend, auraCoverageBlend} {
 		op.Blend = blend
 		for _, p := range []fieldProgram{classicCurtain, materialCurtain, warningCurtain} {
-			target.DrawTrianglesShader32(vertices, indices, curtainShader(p), op)
+			target.DrawTrianglesShader32(vertices, quadIndices32, curtainShader(p), op)
 		}
 	}
 	// Empty cast mask and offscreen bounds leave the warm-up pixel untouched.
@@ -265,7 +262,7 @@ func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 		"ScreenSize": []float32{1, 1}, "TileSize": float32(1), "Bounds": []float32{2, 2, 3, 3},
 	}}
 	for _, name := range []string{"ground_surface.kage", "telegraph_floor.kage"} {
-		target.DrawTrianglesShader32(vertices, indices, shaderProgram(name), floorOpts)
+		target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram(name), floorOpts)
 	}
 	op.Blend = additiveGlowBlend
 	r.auraCurtainWarmed = true

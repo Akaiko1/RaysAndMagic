@@ -94,6 +94,31 @@ func (p paniniProjection) sourceColumns(left, right float64) (float64, float64) 
 	return l, r
 }
 
+// coveredColumns are the first and last perspective columns drawn under the
+// displayed pixels that the stretch left..right covers any part of, and width
+// is how many of those pixels it takes: a Panini pixel near the sides of the
+// view is wider than a column.
+func (p paniniProjection) coveredColumns(left, right float64) (first, last int, width float64) {
+	if p.distance == 0 {
+		return int(math.Floor(left)), int(math.Ceil(right)) - 1, right - left
+	}
+	// A pixel centre this close to a column's side may fall into the next one.
+	const rounding = 0.01
+	from, to := p.framePoint(left), p.framePoint(right)
+	a, b := p.sourceColumns(math.Floor(from)+0.5, math.Ceil(to)-0.5)
+	return int(math.Floor(a - rounding)), int(math.Floor(b + rounding)), to - from
+}
+
+// framePoint is the displayed X of perspective column x. Past the frame's
+// side Panini stops it a pixel out: its inverse map holds only inside.
+func (p paniniProjection) framePoint(x float64) float64 {
+	if p.distance == 0 {
+		return x
+	}
+	presented, _ := p.presentedPoint(min(max(x, -1), 2*p.center+1), p.horizon)
+	return presented
+}
+
 // sourceEdgeY is the perspective Y that every source column in [left, right]
 // presents at displayY or further inside the frame. Panini moves points away
 // from the horizon, most in the column nearest the centre, so a world overlay

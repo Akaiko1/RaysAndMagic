@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"math"
 	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // The measured rows must hold every sample that can read colour, in the
@@ -151,18 +153,26 @@ func TestStandeeTrimSpan(t *testing.T) {
 		}
 	}
 
-	// reaching follows nearStickerAt: 0.375 of what the footprint exceeds a
-	// texel and a half by, along each axis, since the shader picks the major
-	// one per pixel.
+	// reaching follows standeeTaps: the outermost of sixteen taps sits 15/32 of
+	// what the footprint exceeds a texel and a half by from its sample, along
+	// each axis, since the shader picks the major one per pixel.
 	full, mip := image.Pt(512, 256), image.Pt(128, 64)
-	if got := trim.reaching(40, 5, full, mip); math.Abs(got.reachU-0.375*(40-1.5*4)/512) > 1e-9 || got.reachV != 0 {
+	if got := trim.reaching(40, 5, full, mip); math.Abs(got.reachU-15./32*(40-1.5*4)/512) > 1e-9 || got.reachV != 0 {
 		t.Errorf("horizontal footprint 40: reach %.6f, %.6f", got.reachU, got.reachV)
 	}
-	if got := trim.reaching(5, 40, full, mip); math.Abs(got.reachV-0.375*(40-1.5*4)/255) > 1e-9 || got.reachU != 0 {
+	if got := trim.reaching(5, 40, full, mip); math.Abs(got.reachV-15./32*(40-1.5*4)/255) > 1e-9 || got.reachU != 0 {
 		t.Errorf("vertical footprint 40: reach %.6f, %.6f", got.reachU, got.reachV)
 	}
 	if got := trim.reaching(5, 5, full, mip); got.reachU != 0 || got.reachV != 0 {
 		t.Errorf("a footprint under a texel and a half reaches %.6f, %.6f", got.reachU, got.reachV)
+	}
+	// The taps of spinning art stand two and a half texels of the level apart,
+	// and a level reduced from an odd size has the larger ones: 63 texels in 7.
+	odd := standeeSampling{footprintX: 8, footprintY: 8, level: 3, next: 3}
+	levels := make([]*ebiten.Image, 4)
+	levels[3] = ebiten.NewImage(7, 7)
+	if got := odd.steadyFootprint(image.Pt(63, 63), levels); got != 22.5 {
+		t.Errorf("63 texels read from 7 at a footprint of 8: steady footprint %g, want 22.5", got)
 	}
 	for _, tc := range []struct{ columns, want int }{{standeeTrimMinColumns - 1, 0}, {standeeTrimMinColumns, 1}, {standeeTrimPieceColumns * 3, 3}, {standeeTrimPieceColumns * 100, standeeTrimMaxPieces}} {
 		if got := trim.pieces(tc.columns, standeeClipSample{}, standeeClipSample{}); got != tc.want {

@@ -3,6 +3,8 @@ package game
 import (
 	"math"
 	"testing"
+
+	"ugataima/internal/world"
 )
 
 // Each row is a 3x3 neighbourhood around the tile under test (the centre).
@@ -78,6 +80,35 @@ func TestLinkedPanelLayoutMeetsNeighbours(t *testing.T) {
 		y := math.Sin(plane.yaw) * side * plane.footprint / 2
 		if math.Abs(x-want[0]) > 1e-9 || math.Abs(y-want[1]) > 1e-9 {
 			t.Fatalf("arm %08b ends at (%.3f, %.3f), want (%.3f, %.3f)", arm, x, y, want[0], want[1])
+		}
+	}
+}
+
+// Beside the party a crossed tile is measured where its nearest end stands
+// ahead: a linked panel's own half, however large its art is, and the half
+// width of the art for a cross.
+func TestCrossedTileIsMeasuredAtItsOwnReach(t *testing.T) {
+	g, r, boulder, ts := crossArmScene(t)
+	g.camera.X, g.camera.Y = TileCenterFromTile(20, 20, ts)
+	g.camera.Angle = 0
+	art := ts * world.GlobalTileManager.GetSizeTiles(boulder)
+	if art <= ts*math.Sqrt2 {
+		t.Fatalf("fixture: the art stands %g units wide, want it over a tile's diagonal", art)
+	}
+	for _, tt := range []struct {
+		name string
+		arms panelArms
+		wide float64
+	}{
+		{"side panel", panelArmE | panelArmW, ts},
+		{"diagonal panel", panelArmNE | panelArmSW, ts * math.Sqrt2},
+		{"cross", 0, art},
+	} {
+		td := TransparentSpriteData{tileX: 20, tileY: 21, tileType: boulder, panelArms: tt.arms}
+		td.worldX, td.worldY = TileCenterFromTile(td.tileX, td.tileY, ts)
+		s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, g.cameraBasis(), math.Inf(1))
+		if want := tt.wide/2 + g.standeeHalfThickness(); !ok || math.Abs(s.depthPerp-want) > 1e-9 {
+			t.Errorf("%s: measured %g units ahead (shown: %v), want %g", tt.name, s.depthPerp, ok, want)
 		}
 	}
 }

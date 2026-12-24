@@ -424,28 +424,18 @@ func (rh *RenderingHelper) GetTileColor(tileType world.TileType3D) color.RGBA {
 	return color.RGBA{101, 67, 33, 255}
 }
 
-// billboardMetrics is THE sizing formula for every floor-anchored entity
+// billboardMetricsF is THE sizing formula for every floor-anchored entity
 // billboard (monsters, NPCs, props, loot containers): height in tiles
 // (1.0 == a 1-tile wall), no near-cull - entities remain visible when the
 // party steps into their tile. The only knob that varies by subject is the
 // minimum pixel floor (how small a far sprite is allowed to recede to).
 // Environment TILES (trees etc.) add a tile-type multiplier on top - see
-// calculateEnvironmentSpriteMetrics; both funnel into projectSpriteMetrics.
-func (rh *RenderingHelper) billboardMetrics(entityX, entityY, distance, sizeTiles float64, minSize int) (screenX, screenY, spriteSize int, visible bool) {
-	if sizeTiles <= 0 {
-		sizeTiles = 1
-	}
-	return rh.projectSpriteMetrics(entityX, entityY, distance, 0, sizeTiles, minSize)
-}
-
-// billboardMetricsF is billboardMetrics at float precision (see
-// projectSpriteMetricsF) - the renderer's collection pass uses it so draw
-// paths get subpixel-smooth verticals.
+// CalculateEnvironmentSpriteMetricsF; both funnel into projectSpriteMetricsF.
 func (rh *RenderingHelper) billboardMetricsF(entityX, entityY, distance, sizeTiles float64, minSize int) (screenXf, bottomF, sizeF float64, visible bool) {
 	if sizeTiles <= 0 {
 		sizeTiles = 1
 	}
-	return rh.projectSpriteMetricsF(entityX, entityY, distance, 0, sizeTiles, minSize)
+	return rh.projectSpriteMetricsF(entityX, entityY, distance, 0, sizeTiles, minSize, standSpan{perSize: 1})
 }
 
 // CalculateMonsterSpriteMetricsF sizes a monster billboard (low pixel floor so
@@ -454,7 +444,11 @@ func (rh *RenderingHelper) CalculateMonsterSpriteMetricsF(entityX, entityY, dist
 	return rh.billboardMetricsF(entityX, entityY, distance, sizeTiles, rh.game.config.Graphics.Monster.MinSpriteSize)
 }
 
-// NPCSpriteMetricsF is the float twin of NPCSpriteMetrics (same routing).
+// NPCSpriteMetricsF projects an NPC billboard through the correct path
+// (environment/landmark props vs person NPCs; grid-span facades project the
+// WHOLE span so hover/click rects cover every footprint tile). Single source
+// for both the renderer and click hit-testing so drawing and hit-tests never
+// diverge.
 func (rh *RenderingHelper) NPCSpriteMetricsF(npc *character.NPC, ex, ey, distance float64) (screenXf, bottomF, sizeF float64, visible bool) {
 	if !rh.npcCanProject(ex, ey, distance) {
 		return 0, 0, 0, false
@@ -475,8 +469,7 @@ func (rh *RenderingHelper) npcCanProject(ex, ey, distance float64) bool {
 }
 
 // npcBillboardParams resolves the (height-in-tiles, min-pixel-floor) pair an
-// NPC billboard projects with - the single routing table NPCSpriteMetrics and
-// its float twin share.
+// NPC billboard projects with.
 func (rh *RenderingHelper) npcBillboardParams(npc *character.NPC) (sizeTiles float64, minSize int) {
 	if npc.GridSpanTiles >= 2 {
 		return float64(npc.GridSpanTiles), sceneryMinSpriteSize
@@ -590,48 +583,30 @@ func (rh *RenderingHelper) spriteFamily(spriteName string) []string {
 	return []string{spriteName}
 }
 
-// NPCSpriteMetrics projects an NPC billboard through the correct path
-// (environment/landmark props vs person NPCs; grid-span facades project the
-// WHOLE span so hover/click rects cover every footprint tile). Single source
-// for both the renderer and click hit-testing so drawing and hit-tests never
-// diverge; the routing lives in npcBillboardParams, shared with the float twin.
+// NPCSpriteMetrics is NPCSpriteMetricsF in whole pixels.
 func (rh *RenderingHelper) NPCSpriteMetrics(npc *character.NPC, ex, ey, distance float64) (screenX, screenY, spriteSize int, visible bool) {
-	if !rh.npcCanProject(ex, ey, distance) {
-		return 0, 0, 0, false
-	}
-	sizeTiles, minSize := rh.npcBillboardParams(npc)
-	return rh.billboardMetrics(ex, ey, distance, sizeTiles, minSize)
+	screenXf, bottomF, sizeF, visible := rh.NPCSpriteMetricsF(npc, ex, ey, distance)
+	screenX, screenY, spriteSize = wholeSpritePixels(screenXf, bottomF, sizeF)
+	return screenX, screenY, spriteSize, visible
+}
+
+// wholeSpritePixels truncates a sprite's float metrics to its centre column,
+// top row and size, as hit spans and depth tests read them.
+func wholeSpritePixels(screenXf, bottomF, sizeF float64) (screenX, screenY, spriteSize int) {
+	spriteSize = int(sizeF)
+	return int(screenXf), int(bottomF) - spriteSize, spriteSize
 }
 
 // CalculateEnvironmentSpriteMetricsF sizes an environment TILE sprite (trees,
-// rocks): billboardMetrics' model plus the tile-type height multiplier, and a
+// rocks): billboardMetricsF's model plus the tile-type height multiplier, and a
 // fixed 5.0 near-cull (env tiles keep it even in turn-based mode).
-func (rh *RenderingHelper) CalculateEnvironmentSpriteMetricsF(entityX, entityY, distance float64, tileType world.TileType3D, sizeScale float64) (screenXf, bottomF, sizeF float64, visible bool) {
-	return rh.projectSpriteMetricsF(entityX, entityY, distance, 5.0, rh.envHeightMultiplier(tileType, sizeScale), sceneryMinSpriteSize)
+func (rh *RenderingHelper) CalculateEnvironmentSpriteMetricsF(entityX, entityY, distance float64, tileType world.TileType3D, span standSpan) (screenXf, bottomF, sizeF float64, visible bool) {
+	return rh.projectSpriteMetricsF(entityX, entityY, distance, 5.0, rh.envHeightMultiplier(tileType), sceneryMinSpriteSize, span)
 }
 
 // envHeightMultiplier is the visual size multiplier from the tile definition
-// (trees = 2.0, ferns = 1.0, ...), scaled by the caller's factor.
-func (rh *RenderingHelper) envHeightMultiplier(tileType world.TileType3D, sizeScale float64) float64 {
-	aspectFromWidth := false
-	if world.GlobalTileManager != nil {
-		aspectFromWidth = world.GlobalTileManager.GetRenderType(tileType) == config.TileRenderLandmarkStandee &&
-			rh.game.config.Graphics.Standee.Enabled
-	}
-	return rh.envHeightMultiplierForMode(tileType, sizeScale, aspectFromWidth)
-}
-
-// flatEnvHeightMultiplier resolves the same authored visible-height contract
-// for the legacy raycast fallback. It never uses the crossed-landmark width
-// interpretation because this path draws one flat sprite.
-func (rh *RenderingHelper) flatEnvHeightMultiplier(tileType world.TileType3D, sizeScale float64) float64 {
-	return rh.envHeightMultiplierForMode(tileType, sizeScale, false)
-}
-
-func (rh *RenderingHelper) envHeightMultiplierForMode(tileType world.TileType3D, sizeScale float64, aspectFromWidth bool) float64 {
-	if sizeScale <= 0 {
-		sizeScale = 1
-	}
+// (trees = 2.0, ferns = 1.0, ...).
+func (rh *RenderingHelper) envHeightMultiplier(tileType world.TileType3D) float64 {
 	// 1.0 mirrors TileManager.GetSizeTiles' own defensive default: content
 	// validation guarantees a class in a real load, so this only covers an
 	// ad-hoc test manager with no tile database.
@@ -648,12 +623,12 @@ func (rh *RenderingHelper) envHeightMultiplierForMode(tileType world.TileType3D,
 		if renderType != config.TileRenderCrossedStandee && !isFireflySwarmTile(tileType) {
 			heightMultiplier *= rh.visibleHeightFrameScale(
 				world.GlobalTileManager.GetSprite(tileType),
-				aspectFromWidth,
+				renderType == config.TileRenderLandmarkStandee && rh.game.config.Graphics.Standee.Enabled,
 			)
 		}
 		heightMultiplier *= rh.tileFitScale(tileType, heightMultiplier)
 	}
-	return heightMultiplier * sizeScale
+	return heightMultiplier
 }
 
 // With the Display choices on, an object's visible art stays inside the tile it
@@ -675,9 +650,7 @@ func (rh *RenderingHelper) tileFitScale(tileType world.TileType3D, size float64)
 	}
 	renderType := world.GlobalTileManager.GetRenderType(tileType)
 	monument := renderType == config.TileRenderLandmarkStandee
-	switch renderType {
-	case config.TileRenderCrossedStandee, config.TileRenderCrossedProp, config.TileRenderStandee, config.TileRenderLandmarkStandee:
-	default:
+	if !config.IsStandeeRenderType(renderType) {
 		return 1
 	}
 	if !rh.game.fitToTile(monument) {
@@ -739,7 +712,7 @@ func (rh *RenderingHelper) visibleReach(spriteName string) (visibleReach, bool) 
 	return reach, true
 }
 
-// projectSpriteMetrics is the shared projection core for floor-anchored
+// projectSpriteMetricsF is the shared projection core for floor-anchored
 // billboard sprites: view-distance/near culling, camera-plane projection,
 // height-multiplier sizing with the numeric sanity cap, horizontal culling,
 // and floor anchoring. Callers differ only in the near-cull distance, the
@@ -755,22 +728,14 @@ func (rh *RenderingHelper) visibleReach(spriteName string) (visibleReach, bool) 
 //     dragging the top below the viewport. The GPU clips oversize sprites.
 //   - Screen Y anchors the sprite's BOTTOM edge to the floor at its perpDist,
 //     so sprites appear grounded rather than floating
-func (rh *RenderingHelper) projectSpriteMetrics(entityX, entityY, distance, minDistance, heightMultiplier float64, minSize int) (screenX, screenY, spriteSize int, visible bool) {
-	screenXf, bottomF, sizeF, ok := rh.projectSpriteMetricsF(entityX, entityY, distance, minDistance, heightMultiplier, minSize)
-	if !ok {
-		return 0, 0, 0, false
-	}
-	spriteSize = int(sizeF)
-	return int(screenXf), int(bottomF) - spriteSize, spriteSize, true
-}
-
-// projectSpriteMetricsF is projectSpriteMetrics before pixel truncation:
-// float screen-X center, float floor-anchor BOTTOM, float size. The renderer
-// draws from these so distant sprites move subpixel-smoothly - deriving the
-// top edge from independently truncated ints (int(floor)-int(size)) makes a
-// far object's edges hop +/-1px out of phase while walking, a visible shake
-// once open-world sightlines reach 40+ tiles.
-func (rh *RenderingHelper) projectSpriteMetricsF(entityX, entityY, distance, minDistance, heightMultiplier float64, minSize int) (screenXf, bottomF, sizeF float64, visible bool) {
+//
+// The results are the float screen-X center, floor-anchor BOTTOM and size. The
+// renderer draws from these so distant sprites move subpixel-smoothly -
+// deriving the top edge from independently truncated ints
+// (int(floor)-int(size)) makes a far object's edges hop +/-1px out of phase
+// while walking, a visible shake once open-world sightlines reach 40+ tiles.
+// The art shows while any of its span may be in view (standeeReach).
+func (rh *RenderingHelper) projectSpriteMetricsF(entityX, entityY, distance, minDistance, heightMultiplier float64, minSize int, span standSpan) (screenXf, bottomF, sizeF float64, visible bool) {
 	if distance > rh.game.camera.ViewDist || distance < minDistance {
 		return 0, 0, 0, false
 	}
@@ -790,7 +755,13 @@ func (rh *RenderingHelper) projectSpriteMetricsF(entityX, entityY, distance, min
 
 	screenW := float64(rh.game.worldWidth())
 	if screenXf < -sizeF || screenXf > screenW+sizeF {
-		return 0, 0, 0, false
+		// Turned along the view, a slab shows its far end nearer the middle of
+		// the view than its face-on width would.
+		x := (2*screenXf/screenW - 1) * perpDist
+		reach := rh.game.standeeReach(span.width(rh.game.spriteFootprintWorld(sizeF, perpDist)))
+		if propOutsideView(x, perpDist, reach, rh.game.cameraBasis().halfFovTan) {
+			return 0, 0, 0, false
+		}
 	}
 
 	return screenXf, rh.calculateFloorScreenYF(perpDist), sizeF, true
@@ -892,8 +863,7 @@ func (rh *RenderingHelper) drawSkyLayer(screen *ebiten.Image, panorama *ebiten.I
 		{DstX: 0, DstY: dy1, SrcX: float32(sx0), SrcY: float32(sy1), ColorR: a, ColorG: a, ColorB: a, ColorA: a},
 		{DstX: dx1, DstY: dy1, SrcX: float32(sx1), SrcY: float32(sy1), ColorR: a, ColorG: a, ColorB: a, ColorA: a},
 	}
-	indices := [6]uint16{0, 1, 2, 1, 3, 2}
 	rh.skyOpts.Images[0] = panorama
-	screen.DrawTrianglesShader(vertices[:], indices[:], shaderProgram("sky.kage"), &rh.skyOpts)
+	screen.DrawTrianglesShader(vertices[:], quadIndices, shaderProgram("sky.kage"), &rh.skyOpts)
 	return true
 }

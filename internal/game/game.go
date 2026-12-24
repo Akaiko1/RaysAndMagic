@@ -1512,16 +1512,8 @@ func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) 
 					}
 				}
 			}
-			occluded := standeeColumnOccluded(depth, g.depthBuffer[screenX], occlusion.depthAllowance)
-			if occluded && occlusion.hasBackingWall {
-				b := g.cameraBasis()
-				rayX, rayY := standeeRayAtScreenX(float64(screenX)+0.5, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY)
-				if occlusion.matchesBackingWall(g.camera.X, g.camera.Y, rayX, rayY, g.depthBuffer[screenX]) {
-					occluded = false
-				}
-			}
-			if occluded {
-				return false // behind a wall
+			if g.tokenBehindWall(occlusion, screenX, depth) {
+				return false
 			}
 		}
 	}
@@ -2025,8 +2017,7 @@ func (g *MMGame) beginScreenShakeSwap() func() {
 	}
 	camera := g.camera
 	x, y := camera.X, camera.Y
-	ox := -math.Sin(camera.Angle) * g.screenShake
-	oy := math.Cos(camera.Angle) * g.screenShake
+	ox, oy := camera.GetRightX()*g.screenShake, camera.GetRightY()*g.screenShake
 	side := jitterSign(g.worldSeconds())
 	ox, oy = ox*side, oy*side
 	camera.X, camera.Y = x+ox, y+oy

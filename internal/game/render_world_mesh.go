@@ -68,10 +68,12 @@ func (f *worldMeshFace) paintsBefore(s spritePaintKey) bool {
 }
 
 // treeArmBound is a split tree arm as the world faces see it: its painter
-// key, its screen columns and its centre-to-end segment in camera space.
+// key, its screen columns with and without the slab's thickness (treeArm) and
+// its centre-to-end segment in camera space.
 type treeArmBound struct {
 	key            spritePaintKey
 	lo, hi         int
+	left, right    float32
 	x0, z0, x1, z1 float64
 }
 
@@ -86,7 +88,7 @@ func (r *Renderer) recordTreeArm(key spritePaintKey, centerX, centerY float64, a
 	if !ok0 || !ok1 {
 		return
 	}
-	r.treeArms = append(r.treeArms, treeArmBound{key, arm.lo, arm.hi, x0, z0, x1, z1})
+	r.treeArms = append(r.treeArms, treeArmBound{key, arm.lo, arm.hi, arm.left, arm.right, x0, z0, x1, z1})
 	r.treeArmReach = max(r.treeArmReach, math.Hypot(arm.endX-centerX, arm.endY-centerY))
 }
 
@@ -108,42 +110,74 @@ func (r *Renderer) armsNear(x, y int, ts float64, dst []treeArmBound) []treeArmB
 	return dst
 }
 
-// placeAmongArms keeps a face on its own side of every tree arm it overlaps
-// on screen, whatever its centroid depth says: behind the arm's plane it
-// paints before the arm, in front of it after. (x, z) is the face centroid in
-// camera space. Where the arms disagree, the one it is in front of wins.
-func placeAmongArms(f *worldMeshFace, x, z float64, arms []treeArmBound) {
-	v := &f.vertices
-	lo, hi := min(v[0].DstX, v[1].DstX, v[2].DstX), max(v[0].DstX, v[1].DstX, v[2].DstX)
-	var after *spritePaintKey
-	before := math.Inf(-1)
+// armsAround finds the arms that bound a face spanning screen X lo..hi in the
+// paint order: after is the last of those it lies in front of, before the
+// first of those that hide it. (x, z) is the face centroid in camera space.
+// With centreLines an arm counts only where its centre line passes over the
+// face, not where its thickness alone does.
+func armsAround(lo, hi float32, x, z float64, arms []treeArmBound, centreLines bool) (after, before *treeArmBound) {
 	for i := range arms {
 		a := &arms[i]
-		if float32(a.hi+1) < lo || float32(a.lo) > hi {
+		if centreLines {
+			if min(a.right, hi) <= max(a.left, lo) {
+				continue
+			}
+		} else if float32(a.hi+1) < lo || float32(a.lo) > hi {
 			continue
 		}
 		ux, uz := a.x1-a.x0, a.z1-a.z0
-		face := ux*(z-a.z0) - uz*(x-a.x0)
-		eye := uz*a.x0 - ux*a.z0
+		face := sideOfLine(x, z, a.x0, a.z0, ux, uz)
+		eye := sideOfLine(0, 0, a.x0, a.z0, ux, uz)
 		switch side := face * eye; {
 		case side > 0:
-			if after == nil || compareSpritePaintKeys(a.key, *after) > 0 {
-				after = &a.key
+			if after == nil || compareSpritePaintKeys(a.key, after.key) > 0 {
+				after = a
 			}
 		case side < 0:
-			before = max(before, a.key.paint)
+			if before == nil || compareSpritePaintKeys(a.key, before.key) < 0 {
+				before = a
+			}
+		}
+	}
+	return after, before
+}
+
+// placeAmongArms keeps a face on its own side of every tree arm it overlaps
+// on screen, whatever its centroid depth says: behind the arm's plane it
+// paints before the arm, in front of it after. No depth serves a face in
+// front of one arm and behind another that paints no later. Such a face is
+// left alone and cut, inside it, is where one of the two arms ends: the parts
+// on either side are to be placed on their own. Where the two arms cover the
+// whole face together, the one it is in front of wins.
+func placeAmongArms(f *worldMeshFace, x, z float64, arms []treeArmBound) (cut float32, split bool) {
+	v := &f.vertices
+	lo, hi := min(v[0].DstX, v[1].DstX, v[2].DstX), max(v[0].DstX, v[1].DstX, v[2].DstX)
+	conflict := func(after, before *treeArmBound) bool {
+		return after != nil && before != nil && compareSpritePaintKeys(after.key, before.key) >= 0
+	}
+	after, before := armsAround(lo, hi, x, z, arms, false)
+	if conflict(after, before) {
+		after, before = armsAround(lo, hi, x, z, arms, true)
+	}
+	if conflict(after, before) {
+		if cut = max(after.left, before.left); cut > lo {
+			return cut, true
+		}
+		if cut = min(after.right, before.right); cut < hi {
+			return cut, true
 		}
 	}
 	natural := f.depth
-	if comparePaintDepth(f.depth, before) > 0 {
-		f.depth = before
+	if before != nil && comparePaintDepth(f.depth, before.key.paint) > 0 {
+		f.depth = before.key.paint
 	}
-	if after != nil && comparePaintDepth(f.depth, after.paint) <= 0 {
-		f.depth, f.after, f.pinned = after.paint, *after, true
+	if after != nil && comparePaintDepth(f.depth, after.key.paint) <= 0 {
+		f.depth, f.after, f.pinned = after.key.paint, after.key, true
 	}
 	if f.depth != natural {
 		f.natural = natural
 	}
+	return 0, false
 }
 
 type worldMeshRenderer struct {
@@ -162,8 +196,10 @@ type worldMeshRenderer struct {
 	sortedKeys     []faceSortKey
 	projectedProps []projectedProp
 	propJobs       []propProjectionJob
-	changedProps   int // this frame's jobs whose slot holds another projection
-	// The game, first job and lane count of the projectProps call in progress.
+	changedProps   int  // this frame's jobs whose slot holds another projection
+	propsQueued    bool // startPropModels ran and collectPropModels has not yet
+	// The game, first job and lane count of the lanes in progress; no game
+	// without any.
 	laneGame   *MMGame
 	laneFirst  int
 	laneStride int
@@ -358,6 +394,20 @@ const (
 // The ground cover materials can use projective interpolation in Panini.
 func worldProjectiveCover(mat int) bool { return mat == worldGrass || mat == worldRootShade }
 
+// The fraction beside the material id: a whole face, or a part cut off one
+// (appendAmongArms).
+const (
+	worldWholeFace = .25
+	worldPartFace  = .5
+)
+
+// worldCoverFace reports a face appendCoverTriangle can take: it reads the
+// texture corners of a whole face, which a part has lost.
+func worldCoverFace(custom3 float32) bool {
+	mat := int(custom3)
+	return worldProjectiveCover(mat) && custom3 != float32(mat)+worldPartFace
+}
+
 func worldLampCore(mat int) bool { return mat >= worldLamp && mat <= worldCoil }
 
 // worldVolume reports the materials drawn as a volume seen through their
@@ -486,7 +536,8 @@ func (r *Renderer) prepareWorldMaterial() {
 	}
 	scale := worldWallDepthScale(r.game.camera.ViewDist)
 	m.clock[0] = float32(r.game.worldSeconds())
-	m.forward = [3]float32{float32(math.Cos(r.game.camera.Angle)), float32(math.Sin(r.game.camera.Angle)), float32(r.game.config.GetTileSize())}
+	basis := r.cameraBasis()
+	m.forward = [3]float32{float32(basis.dirX), float32(basis.dirY), float32(r.game.config.GetTileSize())}
 	m.viewport = [3]float32{float32(w), float32(h), float32(scale)}
 	m.nearestWall = math.MaxUint16
 	for x := 0; x < w; x++ {
@@ -508,7 +559,7 @@ func (r *Renderer) prepareWorldMaterial() {
 	// Only the hanging geometry sees through upper recesses. Store its
 	// depth in the two unused blue bytes without changing ground occlusion.
 	if len(r.atmosphere.vault.groups) > 0 {
-		step := r.game.config.Graphics.RaysPerScreenWidth
+		step := r.game.config.Graphics.ColumnsPerRay()
 		for index, ray := range r.rayHitResults {
 			code := wallDepthCode(ray.upperDepth(scale), scale)
 			for x := index * step; x < min(w, (index+1)*step); x++ {
@@ -549,9 +600,7 @@ func (m *worldMeshRenderer) uploadWallDepth(white *ebiten.Image) {
 			bl, br := tl, tr
 			bl.DstY++
 			br.DstY++
-			i := uint32(len(verts))
-			verts = append(verts, tl, tr, bl, br)
-			indices = append(indices, i, i+1, i+2, i+1, i+3, i+2)
+			verts, indices = appendQuad(verts, indices, &[4]ebiten.Vertex{tl, tr, bl, br})
 			x = end
 		}
 	}
@@ -1367,7 +1416,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	// Shade and material are constant across a face, including any vertices
 	// introduced by clipping. Volume height is perspective-correct per vertex.
 	vertex := weaponMaterialVertex(0, 0, 0, 0, face.rgb, face.alpha*b.alpha)
-	vertex.Custom0, vertex.Custom1, vertex.Custom3 = float32(shade), float32(spec), float32(face.material)+.25
+	vertex.Custom0, vertex.Custom1, vertex.Custom3 = float32(shade), float32(spec), float32(face.material)+worldWholeFace
 	if worldLoreFront(face.material) {
 		vertex.Custom0, vertex.Custom1 = float32(b.progress), float32(b.front)
 	}
@@ -1425,8 +1474,9 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			max(v[0].DstY, v[1].DstY, v[2].DstY) < 0 || min(v[0].DstY, v[1].DstY, v[2].DstY) > view.height {
 			continue
 		}
-		if len(b.arms) > 0 {
-			placeAmongArms(&f, (points[0].x+points[k].x+points[k+1].x)/3, f.depth, b.arms)
+		if len(b.arms) > 0 { // ground dressing: a plain opaque or shade material
+			b.appendAmongArms(&f, (points[0].x+points[k].x+points[k+1].x)/3)
+			continue
 		}
 		// Paint the floor wash before any upright geometry, including
 		// its own flames. Wall clipping uses true per-pixel depth.
@@ -1436,6 +1486,31 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			f.depth = b.layerDepth(f.depth)
 		}
 		*b.faces = append(*b.faces, f)
+	}
+}
+
+// appendAmongArms adds a face of the ground dressing, cut where placeAmongArms
+// asks. x is its centroid across the view, f.depth its centroid depth; the
+// parts of a face keep both.
+func (b *worldModelBuilder) appendAmongArms(f *worldMeshFace, x float64) {
+	cut, split := placeAmongArms(f, x, f.depth, b.arms)
+	if !split {
+		*b.faces = append(*b.faces, *f)
+		return
+	}
+	for j := range f.vertices {
+		f.vertices[j].Custom3 = float32(int(f.vertices[j].Custom3)) + worldPartFace
+	}
+	var clipped [4]ebiten.Vertex
+	for _, right := range [2]bool{false, true} {
+		part := clipVertexPolygon(clipped[:0], f.vertices[:], 0, cut, right)
+		for k := 1; k+1 < len(part); k++ {
+			piece := *f
+			piece.vertices = [3]ebiten.Vertex{part[0], part[k], part[k+1]}
+			if v := &piece.vertices; !surfaceFlat(&v[0], &v[1], &v[2]) { // the cut ran through a corner
+				b.appendAmongArms(&piece, x)
+			}
+		}
 	}
 }
 func (b *worldModelBuilder) quad(a, c, d, e worldModelPoint, rgb [3]int, mat int, alpha float64) {

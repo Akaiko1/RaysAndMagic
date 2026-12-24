@@ -224,6 +224,17 @@ func (b *crossSheetBatch) reset() {
 	b.vertices, b.indices = b.vertices[:0], b.indices[:0]
 }
 
+// crosses reports whether an arm that waits reaches into columns left..right.
+func (b *crossSheetBatch) crosses(left, right float64) bool {
+	for i := 0; i+2 < len(b.indices); i += 3 {
+		p, q, s := b.vertices[b.indices[i]].DstX, b.vertices[b.indices[i+1]].DstX, b.vertices[b.indices[i+2]].DstX
+		if float64(max(p, q, s)) > left-1 && float64(min(p, q, s)) < right+1 {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Renderer) flushCrossSheet() {
 	b := &r.crossBatch
 	if len(b.indices) > 0 {

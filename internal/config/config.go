@@ -1279,6 +1279,11 @@ type GraphicsConfig struct {
 	GoldReflection GoldReflectionRenderConfig `yaml:"gold_reflection"`
 }
 
+// ColumnsPerRay is how many screen columns one ray draws, one at least.
+func (c *GraphicsConfig) ColumnsPerRay() int {
+	return max(1, c.RaysPerScreenWidth)
+}
+
 // WallTorchRenderConfig: the light a corner torch throws, how far its model
 // keeps its detail, and its colours. The model's shape stays in code.
 type WallTorchRenderConfig struct {
@@ -1697,11 +1702,15 @@ type StandeeConfig struct {
 	// snapping.
 	TurnSpeedDegPerSec float64 `yaml:"turn_speed_deg_per_sec"`
 	// NPCSpinDegPerSec slowly spins non-person NPC props (scenery and landmarks)
-	// in place, showcase-style; 0 disables. Terrain tile sprites (grass, trees,
-	// rocks) use EnvFaceDegPerSec instead.
+	// and landmark tiles in place, showcase-style; 0 disables and no_spin pins
+	// one of them. Standee tiles turn at EnvFaceDegPerSec instead, crossed tiles
+	// (trees, rocks, crates) stand still.
 	NPCSpinDegPerSec float64 `yaml:"npc_spin_deg_per_sec"`
-	// EnvFaceDegPerSec makes scenery tile tokens (grass, ferns, rocks) slowly
-	// turn to face the camera at this rate; 0 keeps them at a fixed diagonal.
+	// ContainerSpinDegPerSec spins ground loot (bags and chests) in place;
+	// 0 disables.
+	ContainerSpinDegPerSec float64 `yaml:"container_spin_deg_per_sec"`
+	// EnvFaceDegPerSec makes standee tiles (grass, ferns) and people slowly turn
+	// to face the camera at this rate; 0 keeps them at a fixed diagonal.
 	EnvFaceDegPerSec float64 `yaml:"env_face_deg_per_sec"`
 	// MinViewAngleDeg keeps a monster token's plane at least this far from the
 	// camera's sight line, so a monster crossing the view never degenerates
@@ -1725,6 +1734,25 @@ const StandeeCrossFlipBlendMaxDeg = 30
 const StandeeCrossFlipMaxSeconds = 2
 
 func (c StandeeConfig) Validate() error {
+	for _, field := range []struct {
+		key   string
+		value float64
+	}{
+		{"thickness_tiles", c.ThicknessTiles},
+		{"core_tint", c.CoreTint},
+		{"turn_speed_deg_per_sec", c.TurnSpeedDegPerSec},
+		{"npc_spin_deg_per_sec", c.NPCSpinDegPerSec},
+		{"container_spin_deg_per_sec", c.ContainerSpinDegPerSec},
+		{"env_face_deg_per_sec", c.EnvFaceDegPerSec},
+		{"min_view_angle_deg", c.MinViewAngleDeg},
+	} {
+		if !finite(field.value) {
+			return fmt.Errorf("graphics.standee.%s: %v is not a finite number", field.key, field.value)
+		}
+	}
+	if c.ThicknessTiles < 0 {
+		return fmt.Errorf("graphics.standee.thickness_tiles: %v is below 0", c.ThicknessTiles)
+	}
 	if !(c.CrossFlipBlendDeg >= 0 && c.CrossFlipBlendDeg <= StandeeCrossFlipBlendMaxDeg) {
 		return fmt.Errorf("graphics.standee.cross_flip_blend_deg: %v is outside [0, %d]", c.CrossFlipBlendDeg, StandeeCrossFlipBlendMaxDeg)
 	}
@@ -2134,6 +2162,19 @@ var tileRenderTypes = [...]string{
 // shade, earthquake toppling - stay keyed to TileRenderCrossedStandee.
 func IsCrossedRenderType(renderType string) bool {
 	return renderType == TileRenderCrossedStandee || renderType == TileRenderCrossedProp
+}
+
+// IsSpriteStandeeRenderType reports whether a render type is drawn by the
+// environment sprite pass behind its see-through tile: a flat standee, which
+// turns to face the viewer, or a monument, which spins.
+func IsSpriteStandeeRenderType(renderType string) bool {
+	return renderType == TileRenderStandee || renderType == TileRenderLandmarkStandee
+}
+
+// IsStandeeRenderType reports whether a render type stands a picture of a
+// size_class on its tile.
+func IsStandeeRenderType(renderType string) bool {
+	return IsCrossedRenderType(renderType) || IsSpriteStandeeRenderType(renderType)
 }
 
 // TileRenderTypes returns the closed authored render-class set. The copy keeps
@@ -2602,10 +2643,7 @@ func IsTileSizeClass(renderType, class string) bool {
 	if renderType == TileRenderCrossedStandee {
 		return IsCrossedStandeeSizeClass(class)
 	}
-	return (renderType == TileRenderStandee ||
-		renderType == TileRenderCrossedProp ||
-		renderType == TileRenderLandmarkStandee) &&
-		IsPropSizeClass(class)
+	return IsStandeeRenderType(renderType) && IsPropSizeClass(class)
 }
 
 // LoadConfig loads config.yaml and publishes it as GlobalConfig. Every

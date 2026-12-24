@@ -22,6 +22,8 @@ type crossPlane struct {
 type crossLayout struct {
 	planes [maxCrossPlanes]crossPlane
 	count  int
+	spins  bool // standeePose.spins
+	volume bool // standeeSlab.volumeComposite
 }
 
 const (
@@ -146,19 +148,29 @@ func (r *Renderer) crossLayoutOf(s UnifiedSpriteRenderData, artFootprint float64
 	return twoPlaneCross(crossDiagonalYawA, crossDiagonalYawB, artFootprint)
 }
 
-// crossReachWorld is how far a crossed tile's arms reach from its centre: half
-// a panel's longest plane, or half the width a cross draws (crossWidth).
-func (r *Renderer) crossReachWorld(td *TransparentSpriteData) float64 {
-	tileSize := float64(r.game.config.GetTileSize())
-	if td.panelArms != 0 {
-		reach := 0.0
-		layout := linkedPanelLayout(td.panelArms, tileSize)
-		for _, plane := range layout.planes[:layout.count] {
-			reach = math.Max(reach, plane.footprint/2)
-		}
-		return reach
+// standSpan is how wide a sprite stands in the world: panel units at any size
+// where that is set, else perSize times the size it is drawn at.
+type standSpan struct{ perSize, panel float64 }
+
+func (s standSpan) width(size float64) float64 {
+	if s.panel > 0 {
+		return s.panel
 	}
-	return r.crossWidth(td.tileType, td.spriteName, tileSize*r.game.renderHelper.envHeightMultiplier(td.tileType, 1.0)) / 2
+	return s.perSize * size
+}
+
+// crossSpan is the span of a crossed tile: a cross follows its art
+// (crossWidth), a linked panel is as long as its longest plane.
+func (r *Renderer) crossSpan(td *TransparentSpriteData) standSpan {
+	if td.panelArms == 0 {
+		return standSpan{perSize: r.crossWidth(td.tileType, td.spriteName, 1)}
+	}
+	var span standSpan
+	layout := linkedPanelLayout(td.panelArms, float64(r.game.config.GetTileSize()))
+	for _, plane := range layout.planes[:layout.count] {
+		span.panel = max(span.panel, plane.footprint)
+	}
+	return span
 }
 
 // linkPanels aims every linked-panel tile of the crossed-tile cache at its

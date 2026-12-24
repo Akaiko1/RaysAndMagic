@@ -7,9 +7,11 @@ import (
 	"ugataima/internal/storage"
 )
 
-// Read into a temporary value so malformed JSON never partially enables a setting.
-func loadSettingsJSON[T any](path, label string) (T, bool) {
-	var value T
+// loadSettingsJSON reads a settings file over the defaults, which stand for
+// every key it lacks. Read into a temporary value so malformed JSON never
+// partially enables a setting.
+func loadSettingsJSON[T any](path, label string, defaults T) (T, bool) {
+	value := defaults
 	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return value, false
@@ -19,8 +21,7 @@ func loadSettingsJSON[T any](path, label string) (T, bool) {
 	}
 	if err != nil {
 		log.Printf("Could not load %s settings: %v", label, err)
-		var zero T
-		return zero, false
+		return defaults, false
 	}
 	return value, true
 }

@@ -618,10 +618,8 @@ func (ui *UISystem) drawCollectionSurface(dst *ebiten.Image, r layoutRect, s col
 	u["Accent"] = d.accent[:]
 	d.opts.Uniforms = u
 	d.opts.Images[0] = s.icon
-	dst.DrawTrianglesShader(v[:], collectionQuadIndices, shaderProgram("collection_slot.kage"), &d.opts)
+	dst.DrawTrianglesShader(v[:], quadIndices, shaderProgram("collection_slot.kage"), &d.opts)
 }
-
-var collectionQuadIndices = []uint16{0, 1, 2, 1, 3, 2}
 
 func boolFloat32(b bool) float32 {
 	if b {

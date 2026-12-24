@@ -1,16 +1,8 @@
 //include standee_sampling.kageinc
 //include standee_end_wall.kageinc
 //include standee_ground.kageinc
+//include standee_layers.kageinc
 //include gold_reflection.kageinc
-
-// Surfaces by name: the standeeLayer* constants in render_standee.go;
-// TestShaderConstantsMatchGo keeps the values equal.
-const (
-	standeeLayerNearSticker = 0
-	standeeLayerCore = 1
-	standeeLayerFarSticker = 2
-	standeeLayerEndWall = 3
-)
 
 // The strip layout in custom.z: render_standee.go's standeeStrip* constants,
 // kept equal by TestShaderConstantsMatchGo.
@@ -25,27 +17,33 @@ const standeeStripBlendSpan = 0.5
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	dstPos := vec4(paniniSourcePoint(rawDstPos.xy-imageDstOrigin())+imageDstOrigin(),rawDstPos.zw)
 	p := srcPos
-	data := custom
-	if data.z < 0.0 {
-		// Wide strips carry affine reciprocal depth and U/depth, plus the
-		// projected top and height. Reconstruct perspective at the pixel centre.
+	data := vec4(custom.xyz, abs(custom.w))
+	// Wide strips carry affine reciprocal depth and U/depth, plus the
+	// projected top and height. Reconstruct perspective at the pixel centre.
+	// A single column is drawn at its share already.
+	u := 0.5
+	if custom.z < 0.0 {
+		u = custom.y / custom.x
+	}
+	spins := custom.w >= 0.0
+	middle, share := standeeSideCoverage(u, dfdx(u), spins)
+	if custom.z < 0.0 {
 		projection := p - imageSrc0Origin()
-		u := clamp(data.y/data.x, 0.0, 1.0)
 		v := (dstPos.y-imageDstOrigin().y-projection.x)/projection.y
-		p = standeeSourcePosition(u, v)
+		p = standeeSourcePosition(middle, v)
 		packed := -data.z-standeeStripMarker
 		layer := floor(packed/standeeStripLayerStride)
 		filterData := packed-standeeStripLayerStride*layer
 		filtered := floor(filterData/standeeStripFilterStride)
 		blend := clamp((filterData-standeeStripFilterStride*filtered-standeeStripBlendBase)/standeeStripBlendSpan, 0.0, 1.0)
-		data = vec4(blend, layer, filtered, data.w)
+		data = vec4(blend, layer, filtered, data.w*share)
 	}
 	// Art rows per screen pixel, taken before the surface branches return.
 	rowsPerPixel := length(vec2(dfdx(p.y), dfdy(p.y)))
-	color *= standeeGroundCoverage(data.w, p.y-imageSrc0Origin().y, imageSrc0Size().y, rowsPerPixel)
-	// data.y selects the surface. data.w carries the art's horizontal scale,
-	// texels per screen pixel; the rows give the vertical one, and the larger
-	// is the major axis.
+	color *= share * standeeGroundCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rowsPerPixel)
+	// data.y selects the surface. custom.w carries the art's horizontal scale,
+	// texels per screen pixel, negative unless the art spins; the
+	// rows give the vertical one, and the larger is the major axis.
 	surface := floor(data.y + .5) // an exact id, safe from interpolation error
 	if surface == standeeLayerFarSticker {
 		return goldReflection(stickerAt(p, data.x), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y) * color
@@ -58,12 +56,9 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 		g := standeeEndWallGrain(p.y-imageSrc0Origin().y, rowsPerPixel)
 		return vec4(g, g, g, 1) * color
 	}
-	scale := vec2(abs(data.w), rowsPerPixel)
-	footprint := vec2(scale.x, 0)
-	if scale.y > scale.x {
-		footprint = vec2(0, scale.y)
-	}
-	return goldReflection(nearStickerAt(p, data.z > 0.0, data.x, footprint, scale), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y) * color
+	scale := vec2(data.w, rowsPerPixel)
+	footprint := standeeMajorAxis(scale.x, scale.y)
+	return goldReflection(nearStickerAt(p, data.z > 0.0, data.x, footprint, scale, spins), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y) * color
 }
 
 //include panini.kageinc

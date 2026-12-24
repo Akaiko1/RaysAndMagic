@@ -466,7 +466,6 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 	}
 	// Top-left, top-right, bottom-left, bottom-right; the left edge is outside.
 	quad := []ebiten.Vertex{side(-40.5, 60, 0.01), side(500.25, 90, 0.02), side(-40.5, 400, 0.01), side(500.25, 380, 0.02)}
-	indices := []uint32{0, 1, 2, 1, 3, 2}
 
 	var cuts []float64
 	cuts = append(cuts, 0)
@@ -479,7 +478,7 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 	if len(cuts) < 6 {
 		t.Fatalf("fixture crosses only %d knots", len(cuts)-2)
 	}
-	vertices, out := projectWorldTriangles(&p, quad, indices, true)
+	vertices, out := projectWorldTriangles(&p, quad, quadIndices32, true)
 	if len(vertices) != 2*len(cuts) || len(out) != 6*(len(cuts)-1) {
 		t.Fatalf("%d cuts produced %d vertices and %d indices, want %d and %d", len(cuts), len(vertices), len(out), 2*len(cuts), 6*(len(cuts)-1))
 	}
@@ -1019,24 +1018,45 @@ func TestStandeeGroundContact(t *testing.T) {
 				if !packed {
 					delete(r.standeeSheets, key)
 				}
-				for _, step := range []float64{.15, .5, .85} {
+				for _, at := range []struct {
+					step  float64
+					spins bool
+				}{{.15, false}, {.5, false}, {.15, true}, {.5, true}, {.85, true}} {
+					step := at.step
 					slab, ok := r.prepareStandeeSlab(source, key, 400, 0, math.Pi/2, 400, 32, 144.5+step, 1, 1, 1, false, false, 0, nil, -1)
 					if !ok {
 						missing = "missing slab"
 						return
 					}
-					slab.joinEnds = prefix == crossStandeePrefix
+					slab.joinEnds, slab.spins = prefix == crossStandeePrefix, at.spins
 					slab.thin(1)
 					slab.centerDepth = 400 - g.standeeHalfThickness()
 					dst.Clear()
 					r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
 					_, _, _, a := dst.At(w/2, 144).RGBA()
-					want := step
-					if prefix == mobStandeePrefix {
-						want = 1
+					if math.Abs(float64(a)/65535-step) > .025 {
+						t.Errorf("%s packed=%t spins=%t step=%.2f alpha=%.3f want %.3f", prefix, packed, at.spins, step, float64(a)/65535, step)
 					}
-					if math.Abs(float64(a)/65535-want) > .025 {
-						t.Errorf("%s packed=%t step=%.2f alpha=%.3f want %.3f", prefix, packed, step, float64(a)/65535, want)
+					// The sides of spinning art share their pixels the same way:
+					// a row of the face adds up to its projected width. Other
+					// art keeps the columns whose centres it covers, whole.
+					covered := 0.0
+					for x := range w {
+						_, _, _, a := dst.At(x, 135).RGBA()
+						covered += float64(a) / 65535
+					}
+					want := slab.nearExtent.width
+					if !at.spins {
+						half := want / 2
+						want = 0
+						for x := range w {
+							if math.Abs(float64(x)+.5-w/2) < half {
+								want++
+							}
+						}
+					}
+					if covered == 0 || math.Abs(covered-want) > .05 {
+						t.Errorf("%s packed=%t spins=%t step=%.2f: a row covers %.3f pixels, want %.3f", prefix, packed, at.spins, step, covered, want)
 					}
 				}
 				r.standeeSheets[key] = sheet
@@ -1064,23 +1084,25 @@ func TestStandeeCrossJointOwnership(t *testing.T) {
 	for _, f := range []struct {
 		name          string
 		p0x, dx, side float64
-	}{{"wide", 250, -20, 10}, {"narrow", 315, -150, 2}} {
+		spins         bool
+	}{{"wide", 250, -20, 10, false}, {"narrow", 315, -150, 2, false}, {"wide spinning", 250, -20, 10, true}, {"narrow spinning", 315, -150, 2, true}} {
+		nearHalf, farHalf := standeeSlab{half: 1, spins: f.spins}, standeeSlab{half: -1, spins: f.spins}
 		for _, direction := range []float64{-1, 1} {
 			owner := map[float64]float64{}
 			for _, shift := range []float64{.1, .49, .5, .51, .9} {
 				face := standeeSurface{p0x: f.p0x, p0y: shift - direction*f.side, dx: f.dx, dy: direction * 2 * f.side}
-				nearLo, nearHi, nearOK := r.standeeRaisedColumns(standeeSlab{half: 1}, face, 0, 319)
-				farLo, farHi, farOK := r.standeeRaisedColumns(standeeSlab{half: -1}, face, 0, 319)
-				if !nearOK || !farOK || max(nearLo, farLo) != min(nearHi, farHi)+1 {
-					t.Errorf("%s direction %g shift %g: halves %d..%d and %d..%d, want adjacent", f.name, direction, shift, nearLo, nearHi, farLo, farHi)
+				near, nearOK := r.standeeRaisedColumns(paniniProjection{}, nearHalf, face, 0, 319)
+				far, farOK := r.standeeRaisedColumns(paniniProjection{}, farHalf, face, 0, 319)
+				if !nearOK || !farOK || max(near.first, far.first) != min(near.last, far.last)+1 {
+					t.Errorf("%s direction %g shift %g: halves %d..%d and %d..%d, want adjacent", f.name, direction, shift, near.first, near.last, far.first, far.last)
 				}
 				switch {
-				case nearLo <= 160 && 160 <= nearHi:
+				case near.first <= 160 && 160 <= near.last:
 					owner[shift] = 1
-				case farLo <= 160 && 160 <= farHi:
+				case far.first <= 160 && 160 <= far.last:
 					owner[shift] = -1
 				}
-				if lo, _, ok := r.standeeRaisedColumns(standeeSlab{half: 1}, face, 161, 319); ok && lo < 161 {
+				if clipped, ok := r.standeeRaisedColumns(paniniProjection{}, nearHalf, face, 161, 319); ok && clipped.first < 161 {
 					t.Errorf("%s direction %g shift %g: joint escaped the column clip", f.name, direction, shift)
 				}
 			}
@@ -1102,17 +1124,33 @@ func TestStandeeCrossJointOwnership(t *testing.T) {
 	key := makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, "tie"), sprite, true)
 	r.standeeCoreSilhouetteFromCPU(key, sprite, pixels)
 	defer r.resetMapRenderResourceResidency()
-	face := standeeSurface{p0x: 315, p0y: 2.5, dx: -150, dy: -4, img: sprite, mipKey: standeeMipKey{frame: key, layer: standeeMipSticker}, shade: 1}
-	queued := func(half int8) int {
-		slab := standeeSlab{surfaces: []standeeSurface{face}, half: half, maxX: 319, joinEnds: true,
+	queued := func(face standeeSurface, half int8, spins bool) (quads int, share float64) {
+		face.img, face.mipKey, face.shade = sprite, standeeMipKey{frame: key, layer: standeeMipSticker}, 1
+		slab := standeeSlab{surfaces: []standeeSurface{face}, half: half, maxX: 319, joinEnds: true, spins: spins,
 			nearExtent: standeeExtent{4, 4}, farExtent: standeeExtent{4, 4}, centerSize: 4, centerDepth: 240, bottomY: 122, rr: 1, gg: 1, bb: 1}
 		r.crossBatch.reset()
 		r.crossBatch.target = dst
 		r.drawStandeeSlabColumns(dst, slab, 160, 160)
 		defer r.crossBatch.reset()
-		return len(r.crossBatch.vertices)
+		for i := 0; i < len(r.crossBatch.vertices); i += 4 {
+			share += float64(r.crossBatch.vertices[i].ColorA)
+		}
+		return len(r.crossBatch.vertices) / 4, share
 	}
-	if near, far := queued(1), queued(-1); near == 0 || far != 0 {
-		t.Errorf("tie column queued %d vertices from half 1 and %d from half -1, want only half 1", near, far)
+	tie := standeeSurface{p0x: 315, p0y: 2.5, dx: -150, dy: -4}
+	near, _ := queued(tie, 1, false)
+	if far, _ := queued(tie, -1, false); near == 0 || far != 0 {
+		t.Errorf("tie column queued %d quads from half 1 and %d from half -1, want only half 1", near, far)
+	}
+	// A whole spinning face inside that column, the joint in it: one half
+	// queues it, at the share both cover.
+	for _, shift := range []float64{.4, .6} {
+		face := standeeSurface{p0x: 300, p0y: shift - .125, dx: -120, dy: .175}
+		left, right, _ := g.renderHelper.projectSegmentSpanXF(face.p0x, face.p0y, face.p0x+face.dx, face.p0y+face.dy)
+		near, nearShare := queued(face, 1, true)
+		far, farShare := queued(face, -1, true)
+		if right-left >= .5 || near+far != 1 || math.Abs(nearShare+farShare-(right-left)) > 1e-6 {
+			t.Errorf("shift %g: a face %.3f pixels wide draws %d+%d quads at %.3f", shift, right-left, near, far, nearShare+farShare)
+		}
 	}
 }

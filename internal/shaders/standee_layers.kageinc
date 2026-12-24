@@ -1,0 +1,8 @@
+// Surfaces by name: the standeeLayer* constants in render_standee.go;
+// TestShaderConstantsMatchGo keeps the values equal.
+const (
+	standeeLayerNearSticker = 0
+	standeeLayerCore = 1
+	standeeLayerFarSticker = 2
+	standeeLayerEndWall = 3
+)

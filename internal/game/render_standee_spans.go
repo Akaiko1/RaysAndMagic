@@ -58,10 +58,9 @@ func (run *standeeClipRun) extend(x int, next standeeClipSample) bool {
 	offset := float64(x - run.start)
 	topError := next.top - (run.first.top + run.stepTop*offset)
 	invError := next.inverseDepth - (run.first.inverseDepth + run.stepInv*offset)
-	// A hard edge can fall right on a sample. A filtered edge lies
-	// between rows: allow an eighth of a final pixel of curvature to
-	// avoid splitting at every Panini knot. Keep depth exact in both.
-	tolerance := max(1e-7, next.pixel/8)
+	// A hard edge can fall right on a sample. The clip at a soft edge
+	// has slack for the curvature Panini gives it. Keep depth exact in both.
+	tolerance := max(1e-7, next.pixel*wallClipSlack)
 	return topError >= -tolerance && topError <= tolerance && invError >= -1e-12 && invError <= 1e-12
 }
 
@@ -88,8 +87,9 @@ func (run standeeClipRun) emit(end int, emit func(int, int, standeeClipSample, s
 // that edge in uneven steps as the party walks, and Panini widens each step.
 //
 // Reciprocal depth is affine in screen X, so one face shows as three columns
-// in line. Every other edge stays on its column: a wall's own silhouette is
-// drawn by whole columns, and a mounted token's allowance is not affine.
+// in line. Every other edge stays on its column: past a wall's last whole column
+// the wall draws its own end (wallEnd), and a mounted token's allowance is not
+// affine.
 func (r *Renderer) standeeWallCut(x int, inv, next float64) (float64, bool) {
 	depths := r.game.depthBuffer
 	if x < 0 || x+1 >= len(depths) || r.standeeWallOcclusion != (standeeWallOcclusion{}) ||
@@ -140,7 +140,8 @@ func (r *Renderer) standeeColumnEdges(sf standeeSurface, x, lo, hi int, depth fl
 // the fragment shader reconstructs the same pixel-centre sample from them.
 // Near-plane crossings and clips narrower than three columns use the fallback.
 // A strip that ends at a wall ends where the surface meets it (standeeWallCut);
-// the ends of minX..maxX stay whole (standeeColumnEdges).
+// the ends of minX..maxX, the columns the surface covers a part of
+// (standeeRaisedColumns), stay whole (standeeColumnEdges).
 //
 // sheet selects the standee_sheet.kage layout: material already addresses the
 // level block, and the strip carries its projected height and U times height.
@@ -168,8 +169,6 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 	inv0, uq0 := 1/d0, u0/d0
 	invStep, uqStep := (1/d1-inv0)/width, (u1/d1-uq0)/width
 	projection := slab.projection(r.game.viewHorizon())
-	depths := r.game.depthBuffer
-	occlusion := r.standeeWallOcclusion
 
 	// The strip layout (standeeStripMarker): integers encode the layer and
 	// filter flags, the fraction keeps the mip blend, inside each flag interval
@@ -181,38 +180,18 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 	}
 	column := func(x int) standeeClipSample {
 		offset := float64(x-minX) + 0.5
-		inv, uq := inv0+invStep*offset, uq0+uqStep*offset
-		if uq < 0 || uq > inv {
-			return standeeClipSample{}
-		}
+		inv := inv0 + invStep*offset
 		top, bottom, _ := projection.atInverseDepth(inv)
 		if bottom <= 0 || top >= float32(h) {
 			return standeeClipSample{}
 		}
-		if x < len(depths) && standeeColumnOccluded(1/inv, depths[x], occlusion.depthAllowance) {
-			rx, ry := standeeRayAtScreenX(float64(x)+0.5, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
-			if !occlusion.matchesBackingWall(cam.X, cam.Y, rx, ry, depths[x]) {
-				clip := r.standeeWallClip(x)
-				wallTop := float32(clip.top)
-				if wallTop <= top || wallTop <= 0 {
-					return standeeClipSample{}
-				}
-				if wallTop < bottom {
-					return clip
-				}
-			}
-		}
-		return standeeClipSample{state: standeeClipClear}
+		return r.standeeColumnClip(x, 1/inv, top, bottom)
 	}
 	// edge is the boundary between columns x-1 and x inside minX..maxX.
 	edge := func(x int) float64 {
 		before, after := float64(x-minX)-0.5, float64(x-minX)+0.5
-		inv, next := inv0+invStep*before, inv0+invStep*after
-		uq, uqNext := uq0+uqStep*before, uq0+uqStep*after
-		if uq >= 0 && uq <= inv && uqNext >= 0 && uqNext <= next {
-			if cut, ok := r.standeeWallCut(x-1, inv, next); ok {
-				return cut
-			}
+		if cut, ok := r.standeeWallCut(x-1, inv0+invStep*before, inv0+invStep*after); ok {
+			return cut
 		}
 		return float64(x)
 	}
@@ -307,9 +286,7 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 					continue
 				}
 			}
-			base := uint32(len(vertices))
-			vertices = append(vertices, leftTop, rightTop, leftBottom, rightBottom)
-			indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
+			vertices, indices = r.treeCover.appendStrip(vertices, indices, &[4]ebiten.Vertex{leftTop, rightTop, leftBottom, rightBottom})
 		}
 		return true
 	}

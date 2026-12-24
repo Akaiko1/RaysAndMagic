@@ -105,7 +105,7 @@ func TestCrossedTileSizeContractComposesWithRealAssets(t *testing.T) {
 		if !known {
 			t.Fatalf("sprite %q bounds were not resolved from the real asset", data.Sprite)
 		}
-		mult := rh.envHeightMultiplier(tileType, 1.0)
+		mult := rh.envHeightMultiplier(tileType)
 		if !wantVisibleHeight {
 			// Tree class: the authored value IS the frame width, unnormalized.
 			if math.Abs(mult-classTiles) > 1e-9 {
@@ -116,7 +116,7 @@ func TestCrossedTileSizeContractComposesWithRealAssets(t *testing.T) {
 			// sqrt(2)/2 from centre.
 			cfg.PlayerFitTreesToTile = true
 			defer func() { cfg.PlayerFitTreesToTile = false }()
-			mult = rh.envHeightMultiplier(tileType, 1.0)
+			mult = rh.envHeightMultiplier(tileType)
 			variants := sprites.GetSpriteVariants(data.Sprite)
 			if len(variants) == 0 {
 				variants = []string{data.Sprite}

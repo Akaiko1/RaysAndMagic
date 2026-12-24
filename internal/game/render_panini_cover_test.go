@@ -45,6 +45,13 @@ func TestPaniniCoverTracksSourceTriangle(t *testing.T) {
 						t.Fatalf("fan and side = %d", id)
 					}
 					checkCoverSamples(t, pr, v, out)
+					// A part cut off a face has lost the corners this layout reads.
+					for j := range v {
+						v[j].Custom3 = float32(mat) + worldPartFace
+					}
+					if out, _ = projectWorldTrianglesInto(&p, v[:], weaponTriangleIndices, nil, nil); len(out) == 0 || out[0].ColorR < 0 {
+						t.Fatalf("material %d x %g half %d: a part of a face took the whole face's layout", mat, x, half)
+					}
 				}
 			}
 		}

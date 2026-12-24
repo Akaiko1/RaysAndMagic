@@ -34,8 +34,7 @@ func (r *Renderer) crossPlaneReading(x, y float64, plane int, yaw float64) (mirr
 	// Screen shake rattles the camera across a line it stands on; the reading
 	// follows the unshaken view.
 	pose := g.unshakenCameraPose()
-	vx, vy := pose.x-x, pose.y-y
-	off := -math.Sin(yaw)*vx + math.Cos(yaw)*vy
+	off := sideOfLine(pose.x, pose.y, x, y, math.Cos(yaw), math.Sin(yaw))
 	side := int8(1)
 	if off < 0 {
 		side = -1
@@ -57,7 +56,7 @@ func (r *Renderer) crossPlaneReading(x, y float64, plane int, yaw float64) (mirr
 		}
 	}
 	r.crossReadings.put(g, id, state)
-	return state.side < 0, crossTurnShare(now-state.turnedAt, off, math.Hypot(vx, vy), seconds, g.config.Graphics.Standee.CrossFlipBlendDeg)
+	return state.side < 0, crossTurnShare(now-state.turnedAt, off, math.Hypot(pose.x-x, pose.y-y), seconds, g.config.Graphics.Standee.CrossFlipBlendDeg)
 }
 
 // crossTurnShare is the share of the reading a plane had before the camera

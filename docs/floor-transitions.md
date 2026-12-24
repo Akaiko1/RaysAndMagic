@@ -159,12 +159,13 @@ message lists each unlisted body by its first cell.
 
 Crests `floorSurfSpacing` apart move one spacing every
 `floorSurfPeriodSeconds` on the world clock, each a crisp line with flecks of
-foam behind it, broken into runs, cut on the texture's pixel grid. Surf
-covers water a rounded corner places inside a land tile. Nothing outlines the
-bank. Frozen water has no surf. Off the map counts as a bank: a wall is drawn
-there in both world modes. Water an NPC's or monster's `ground_tile` stamps is
-part of the map and needs its entry like any other; water a terrain change
-places after load belongs to no body and stays calm.
+foam behind it, broken into runs, cut on the texture's pixel grid. Far off a
+pixel is deeper than a crest and takes the crest's share of it, or the line
+would flicker. Surf covers water a rounded corner places inside a land tile.
+Nothing outlines the bank. Frozen water has no surf. Off the map counts as a
+bank: a wall is drawn there in both world modes. Water an NPC's or monster's
+`ground_tile` stamps is part of the map and needs its entry like any other;
+water a terrain change places after load belongs to no body and stays calm.
 
 Noise is anchored in world coordinates, with reduced detail at distance.
 Texture interiors retain their source art; compatible boundaries mix

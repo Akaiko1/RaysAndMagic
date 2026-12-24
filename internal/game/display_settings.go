@@ -25,7 +25,7 @@ func (g *MMGame) loadDisplayPreferences() {
 	g.config.PlayerFont = g.config.Display.DefaultFont
 	g.config.PlayerProps3D = nil
 	g.config.PlayerFitTreesToTile, g.config.PlayerFitMonumentsToTile = false, false
-	prefs, ok := loadSettingsJSON[displayPreferences](displayPreferencesPath(), "display")
+	prefs, ok := loadSettingsJSON(displayPreferencesPath(), "display", displayPreferences{})
 	if !ok {
 		return
 	}

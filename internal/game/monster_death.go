@@ -84,7 +84,7 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 	}
 	mirror = mirror != (liveLeft != deathLeft)
 	// Resolve facing from the death sheet itself, including left-only assets.
-	if resolved, decisive := standeeMirrorFor(g.camera.Angle, yaw, m.Direction, deathLeft); decisive {
+	if resolved, decisive := standeeMirrorFor(g.cameraBasis(), yaw, m.Direction, deathLeft); decisive {
 		mirror = resolved
 	}
 	g.monsterCorpses = append(g.monsterCorpses, monsterCorpse{

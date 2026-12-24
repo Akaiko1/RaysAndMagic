@@ -211,7 +211,7 @@ func TestFlaskSpriteTravelAndVisibility(t *testing.T) {
 				in.X += in.VelX * 20
 				g.flasks[len(g.flasks)-1] = in
 				collected := false
-				for _, s := range r.collectProjectiles(nil, g.camera.X, g.camera.Y, math.Cos(g.camera.Angle), math.Sin(g.camera.Angle), g.camera.ViewDist*g.camera.ViewDist) {
+				for _, s := range r.collectProjectiles(nil, g.camera.X, g.camera.Y, g.cameraBasis(), g.camera.ViewDist*g.camera.ViewDist) {
 					collected = collected || s.spriteType == SpriteTypeProjectile && s.tileX == projectileEntryFlask && s.tileY == len(g.flasks)-1
 				}
 				if !collected {

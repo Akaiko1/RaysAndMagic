@@ -98,7 +98,7 @@ func (r *Renderer) collectStalactites() {
 		if oz > reach {
 			mid := half * (1 + ox/oz)
 			span := half * reach * (1/tan + math.Abs(ox/oz)) / (oz - reach)
-			step := g.config.Graphics.RaysPerScreenWidth
+			step := g.config.Graphics.ColumnsPerRay()
 			first, last := max(0, int(mid-span)/step), min(len(r.rayHitResults)-1, int(mid+span)/step)
 			for first <= last && r.rayHitResults[first].upperDepth(g.camera.ViewDist) < oz-reach {
 				first++

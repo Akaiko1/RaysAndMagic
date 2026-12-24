@@ -680,10 +680,7 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 				continue // procedural motes; the legacy PNG is never drawn
 			}
 			renderType := tm.GetRenderType(tileType)
-			switch renderType {
-			case config.TileRenderWall, config.TileRenderCrossedStandee, config.TileRenderCrossedProp,
-				config.TileRenderStandee, config.TileRenderLandmarkStandee:
-			default:
+			if renderType != config.TileRenderWall && !config.IsStandeeRenderType(renderType) {
 				continue
 			}
 			name := normalizedAuthoredSpriteName(tm.GetSprite(tileType))
@@ -1262,7 +1259,7 @@ func prepareMapRenderStandees(ctx context.Context, jobs []mapRenderStandeeJob, t
 				lease:    lease,
 				key:      job.key,
 				source:   job.source,
-				prepared: prepareStandeePixels(job.cpu, tint, true, job.silhouetteEdge),
+				prepared: prepareStandeeToken(job.key.name, job.cpu, tint, true, job.silhouetteEdge),
 			}
 		})
 }
@@ -1579,7 +1576,7 @@ func prioritizeMapRenderKeys(wm *world.WorldManager, keys []string, current stri
 		moveX /= directionLength
 		moveY /= directionLength
 	} else {
-		moveX, moveY = math.Cos(camera.Angle), math.Sin(camera.Angle)
+		moveX, moveY = camera.GetForwardX(), camera.GetForwardY()
 	}
 	predictedX := camera.X + moveX*mapRenderLoadMarginInTiles*tileSize
 	predictedY := camera.Y + moveY*mapRenderLoadMarginInTiles*tileSize
@@ -2335,8 +2332,7 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 		name := name
 		var sprite *ebiten.Image
 		var builder *mapRenderWallRipmapBuilder
-		nextColumn := 0
-		appendTimedStep(func(deadline time.Time) bool {
+		appendTimedStep(func(time.Time) bool {
 			if sprite == nil {
 				sprite = p.sprite(name)
 				if sprite == nil {
@@ -2359,14 +2355,6 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 			if builder != nil && builder.ripmap != nil {
 				for _, level := range builder.ripmap.owned {
 					p.addUpload(level)
-				}
-			}
-			bounds := sprite.Bounds()
-			for nextColumn < bounds.Dx() {
-				r.spriteColumn(sprite, nextColumn, bounds.Dx(), bounds.Dy())
-				nextColumn++
-				if time.Now().After(deadline) {
-					return false
 				}
 			}
 			p.stats.wallTextures++
@@ -2770,7 +2758,6 @@ func (r *Renderer) drawMapRenderStandeeShaderWarm(target *ebiten.Image, task *ma
 	coreLevel := min(1, len(coreMips.levels)-1)
 	origin := stickerMips.levels[0].Bounds().Min
 	srcX, srcY := float32(origin.X)+0.5, float32(origin.Y)+0.5
-	indices := []uint32{0, 1, 2, 1, 3, 2}
 	shaderOpts := func() *ebiten.DrawTrianglesShaderOptions {
 		opts := &ebiten.DrawTrianglesShaderOptions{}
 		opts.Images[0] = stickerMips.levels[0]
@@ -2785,7 +2772,7 @@ func (r *Renderer) drawMapRenderStandeeShaderWarm(target *ebiten.Image, task *ma
 		{DstX: 0, DstY: 1, SrcX: srcX, SrcY: srcY, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom2: 1},
 		{DstX: 1, DstY: 1, SrcX: srcX, SrcY: srcY, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom2: 1},
 	}
-	target.DrawTrianglesShader32(vertices, indices, shaderProgram("standee_trilinear.kage"), shaderOpts())
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("standee_trilinear.kage"), shaderOpts())
 	for i := range vertices {
 		vertices[i].SrcX = srcX + 1
 		vertices[i].ColorG = 1.0 / 100
@@ -2797,11 +2784,11 @@ func (r *Renderer) drawMapRenderStandeeShaderWarm(target *ebiten.Image, task *ma
 	}
 	opts := shaderOpts()
 	opts.Uniforms = map[string]any{"Horizon": float32(target.Bounds().Dy()) / 2}
-	target.DrawTrianglesShader32(vertices, indices, shaderProgram("standee_volume.kage"), opts)
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("standee_volume.kage"), opts)
 	// The pipeline is what warms; any source stands in for a sheet.
 	sheetOpts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{"Horizon": float32(target.Bounds().Dy()) / 2}}
 	sheetOpts.Images[0] = stickerMips.levels[0]
-	target.DrawTrianglesShader32(vertices, indices, shaderProgram("standee_sheet.kage"), sheetOpts)
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("standee_sheet.kage"), sheetOpts)
 }
 
 // Submit without readback fences. A transparent draw makes the image available

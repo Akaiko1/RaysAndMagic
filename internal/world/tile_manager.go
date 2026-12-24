@@ -91,14 +91,17 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if data.ProceduralEffect == config.TileEffectFireflySwarm && data.RenderType != config.TileRenderStandee {
 			return fmt.Errorf("tile %q procedural_effect %q requires render_type %q", key, data.ProceduralEffect, config.TileRenderStandee)
 		}
-		isClassedSprite := data.RenderType == config.TileRenderStandee ||
-			config.IsCrossedRenderType(data.RenderType) ||
-			data.RenderType == config.TileRenderLandmarkStandee
+		isClassedSprite := config.IsStandeeRenderType(data.RenderType)
 		// Movement reads walkable alone, so that - not solid - is the test: a
 		// blocker the party walks around must not be the one sprite class that
 		// swings round to face them.
 		if data.RenderType == config.TileRenderStandee && !data.Walkable && !data.WallMounted {
 			return fmt.Errorf("tile %q is a camera-facing standee that blocks movement - use crossed_prop, mark it wall_mounted, or make it walkable", key)
+		}
+		// The sprite pass draws these behind the see-through tile; an opaque one
+		// would stop the ray and show nothing.
+		if !data.Transparent && config.IsSpriteStandeeRenderType(data.RenderType) {
+			return fmt.Errorf("tile %q: render_type %q needs transparent: true", key, data.RenderType)
 		}
 		// Only the flat standee sticks to a neighbouring wall.
 		if data.WallMounted && data.RenderType != config.TileRenderStandee {
@@ -110,8 +113,7 @@ func (tm *TileManager) validateTileConfiguration() error {
 		}
 		// no_spin pins a pose, so it only means something where there IS a spin;
 		// a cross is static by construction.
-		if data.NoSpin && data.RenderType != config.TileRenderStandee &&
-			data.RenderType != config.TileRenderLandmarkStandee {
+		if data.NoSpin && !config.IsSpriteStandeeRenderType(data.RenderType) {
 			return fmt.Errorf("tile %q uses no_spin but render_type %q never spins", key, data.RenderType)
 		}
 		if data.FlyOver && (data.Walkable || data.Solid || !data.Transparent || data.RenderType != config.TileRenderFloor) {
@@ -504,12 +506,8 @@ func (tm *TileManager) IsOpaque(tileType TileType3D) bool {
 	if data == nil {
 		return false // Default to transparent (not opaque) for unknown tiles
 	}
-	if data.Solid {
-		switch data.RenderType {
-		case config.TileRenderStandee, config.TileRenderCrossedStandee,
-			config.TileRenderCrossedProp, config.TileRenderLandmarkStandee:
-			return true
-		}
+	if data.Solid && config.IsStandeeRenderType(data.RenderType) {
+		return true
 	}
 	// Opaque means NOT transparent
 	return !data.Transparent

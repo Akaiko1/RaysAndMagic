@@ -128,7 +128,8 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"standee_volume.kage": {"standeeCoreShade": standeeCoreShade, "standeeCoreShadeFar": standeeCoreShadeFar,
 			"standeeVolumeFilterAt": standeeVolumeFilterAt, "standeeVolumeBlendBase": standeeVolumeBlendBase, "standeeVolumeBlendSpan": standeeVolumeBlendSpan},
 		"standee_sheet.kage": {"standeeSheetLayerBase": standeeSheetLayerBase, "standeeSheetLayerStep": standeeSheetLayerStep,
-			"standeeSheetBlendBase": standeeSheetBlendBase, "standeeSheetBlendSpan": standeeSheetBlendSpan},
+			"standeeSheetBlendBase": standeeSheetBlendBase, "standeeSheetBlendSpan": standeeSheetBlendSpan, "standeeTapSpan": standeeTapSpan,
+			"standeeGrainDepth": standeeGrainDepth, "standeeGrainRate": standeeGrainRate},
 		"standee_trilinear.kage": {"standeeStripBlendBase": standeeStripBlendBase, "standeeStripBlendSpan": standeeStripBlendSpan},
 		"world_material.kage": {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan,
 			"worldWallDepthSlack": worldWallDepthSlack, "fireBoxBase": fireBoxBase, "fireBoxHalf": fireBoxHalf, "fireBoxTop": fireBoxTop},
@@ -240,8 +241,9 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 		t.Fatal(err)
 	}
 	// Authored ground and warning materials are shared with content
-	// validation; the telegraph reach comes from the monster package.
-	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go")}, files...)
+	// validation, the standee layer limit with the config; the telegraph reach
+	// comes from the monster package.
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {
@@ -380,7 +382,6 @@ func TestSkyShaderWrapKeepsEveryColumnCovered(t *testing.T) {
 	srcSpan := float32(dstW) * srcH / dstH
 	dst := ebiten.NewImage(dstW, dstH)
 	pixels := make([]byte, 4*dstW*dstH)
-	indices := []uint16{0, 1, 2, 1, 3, 2}
 	opts := &ebiten.DrawTrianglesShaderOptions{}
 	opts.Images[0] = panorama
 
@@ -397,7 +398,7 @@ func TestSkyShaderWrapKeepsEveryColumnCovered(t *testing.T) {
 			{DstX: dstW, DstY: dstH, SrcX: sx1, SrcY: srcH, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1},
 		}
 		dst.Clear()
-		dst.DrawTrianglesShader(vertices, indices, shader, opts)
+		dst.DrawTrianglesShader(vertices, quadIndices, shader, opts)
 		dst.ReadPixels(pixels)
 		for x := 0; x < dstW; x++ {
 			var alphaSum, lumaSum int
@@ -436,11 +437,13 @@ func TestStandeeTrilinearShaderFillsOriginalQuad(t *testing.T) {
 	level2.Fill(color.RGBA{B: 0xff, A: 0xff})
 	coreLevel.Fill(color.RGBA{G: 0xff, A: 0xff})
 
+	// The quad ends a row below the image: its last row meets the ground by its
+	// share (TestStandeeGroundContact).
 	vertices := []ebiten.Vertex{
 		{DstX: 0, DstY: 0, SrcX: 0.5, SrcY: 0.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
 		{DstX: 8, DstY: 0, SrcX: 7.5, SrcY: 0.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
-		{DstX: 0, DstY: 8, SrcX: 0.5, SrcY: 7.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
-		{DstX: 8, DstY: 8, SrcX: 7.5, SrcY: 7.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
+		{DstX: 0, DstY: 9, SrcX: 0.5, SrcY: 7.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
+		{DstX: 8, DstY: 9, SrcX: 7.5, SrcY: 7.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
 	}
 	dst := ebiten.NewImage(8, 8)
 	opts := &ebiten.DrawTrianglesShaderOptions{}
@@ -448,7 +451,7 @@ func TestStandeeTrilinearShaderFillsOriginalQuad(t *testing.T) {
 	opts.Images[1] = level1
 	opts.Images[2] = level2
 	opts.Images[3] = coreLevel
-	dst.DrawTrianglesShader(vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, opts)
+	dst.DrawTrianglesShader(vertices, quadIndices, shader, opts)
 
 	for y := 0; y < 8; y++ {
 		for x := 0; x < 8; x++ {
@@ -465,7 +468,7 @@ func TestStandeeTrilinearShaderFillsOriginalQuad(t *testing.T) {
 		vertices[i].Custom1 = 1
 	}
 	dst.Clear()
-	dst.DrawTrianglesShader(vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, opts)
+	dst.DrawTrianglesShader(vertices, quadIndices, shader, opts)
 	for y := 0; y < 8; y++ {
 		for x := 0; x < 8; x++ {
 			got := color.RGBAModel.Convert(dst.At(x, y)).(color.RGBA)
@@ -481,7 +484,7 @@ func TestStandeeTrilinearShaderFillsOriginalQuad(t *testing.T) {
 		vertices[i].Custom1 = 2
 	}
 	dst.Clear()
-	dst.DrawTrianglesShader(vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, opts)
+	dst.DrawTrianglesShader(vertices, quadIndices, shader, opts)
 	for y := 0; y < 8; y++ {
 		for x := 0; x < 8; x++ {
 			got := color.RGBAModel.Convert(dst.At(x, y)).(color.RGBA)
@@ -499,7 +502,7 @@ func TestStandeeTrilinearShaderFillsOriginalQuad(t *testing.T) {
 		vertices[i].Custom2 = 0
 	}
 	dst.Clear()
-	dst.DrawTrianglesShader(vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, opts)
+	dst.DrawTrianglesShader(vertices, quadIndices, shader, opts)
 	for y := 0; y < 8; y++ {
 		for x := 0; x < 8; x++ {
 			got := color.RGBAModel.Convert(dst.At(x, y)).(color.RGBA)
@@ -554,7 +557,6 @@ func TestStandeeVolumeShaderPreservesLayersAndWallClip(t *testing.T) {
 		{DstX: 0, DstY: 8, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6 + standeeVolumeUnfiltered, Custom0: 0.1, Custom1: 0.125, Custom2: 0, Custom3: 0},
 		{DstX: 8, DstY: 8, SrcX: heightScale, SrcY: bottomScale, ColorR: 1, ColorG: 1.0 / 100, ColorB: 0, ColorA: 6 + standeeVolumeUnfiltered, Custom0: 0.1, Custom1: 0.125, Custom2: 0.1, Custom3: 0.125},
 	}
-	indices := []uint16{0, 1, 2, 1, 3, 2}
 	opts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{"Horizon": float32(2)}}
 	opts.Images[0] = sticker
 	opts.Images[1] = stickerMip
@@ -564,7 +566,7 @@ func TestStandeeVolumeShaderPreservesLayersAndWallClip(t *testing.T) {
 
 	draw := func() []byte {
 		dst.Clear()
-		dst.DrawTrianglesShader(vertices, indices, shader, opts)
+		dst.DrawTrianglesShader(vertices, quadIndices, shader, opts)
 		pixels := make([]byte, 8*8*4)
 		dst.ReadPixels(pixels)
 		return pixels
@@ -600,7 +602,8 @@ func TestStandeeVolumeShaderPreservesLayersAndWallClip(t *testing.T) {
 	}
 	pixels = draw()
 	wantAlpha := 255 * (1 - math.Pow(1-16.0/255, config.MaxStandeeCoreLayers))
-	if got := pixel(pixels, 4, 4); math.Abs(float64(got.A)-wantAlpha) > 1 {
+	// Row 3 lies clear of every layer's soft last row.
+	if got := pixel(pixels, 4, 3); math.Abs(float64(got.A)-wantAlpha) > 1 {
 		t.Fatalf("volume shader must composite all %d core layers: alpha=%d, want %.1f", config.MaxStandeeCoreLayers, got.A, wantAlpha)
 	}
 	core.Fill(color.RGBA{G: 0xff, A: 0xff})
@@ -650,7 +653,7 @@ func TestDirectPaniniMaterialCoordinatesMatchPicking(t *testing.T) {
 		previous := activeWorldRaster
 		defer func() { activeWorldRaster = previous }()
 		activeWorldRaster = &raster
-		worldDrawTrianglesShader(dst, vertices, weaponQuadIndices, shader, nil)
+		worldDrawTrianglesShader(dst, vertices, quadIndices, shader, nil)
 		activeWorldRaster = previous
 		px := make([]byte, 1280*720*4)
 		dst.ReadPixels(px)

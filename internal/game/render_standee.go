@@ -35,32 +35,32 @@ const (
 	// Composite every cross stack and fading token in one fragment pass. Even
 	// the minimum two shells otherwise duplicate the column mesh four times.
 	standeeVolumeMinShells = 2
-	standeeMinDepth        = 4.0           // near clip for token columns (world units)
-	standeeStaticYaw       = math.Pi / 4.0 // fixed diagonal for scenery and NPC tokens
-	standeeTurnDefault     = 270.0         // deg/sec token swivel when config omits it
-	containerSpinDegSec    = 60.0          // deg/sec idle spin for loot-bag / chest tokens
+	// A spinning face showing under this many displayed pixels is drawn pixel by
+	// pixel: its art turns too far between two of them for the shader to measure.
+	standeeNarrowFace  = 3.0
+	standeeMinDepth    = 4.0           // near clip for token columns (world units)
+	standeeStaticYaw   = math.Pi / 4.0 // fixed diagonal for scenery and NPC tokens
+	standeeTurnDefault = 270.0         // deg/sec token swivel when config omits it
 )
 
 var standeeWoodTone = [3]float64{0.62, 0.45, 0.27}
 
-// standeeEnvYawState is the eased facing of one scenery token (keyed by tile
-// in Renderer.standeeEnvYaw): current yaw plus the frame it was last advanced,
-// so a token unseen for a while snaps instead of visibly catching up.
-type standeeEnvYawState struct {
-	yaw  float64
-	tick int64
-}
+// The wood's horizontal grain: how much its brightness waves, and the wave's
+// phase per row of the art. standee_end_wall.kageinc repeats them.
+const (
+	standeeGrainDepth = 0.08
+	standeeGrainRate  = 0.9
+)
 
 // standeeCoreKey identifies one sprite frame in the wood-silhouette cache.
-// NPC frames are sheet SubImages recreated every draw - their pointers are
-// unstable but their absolute bounds distinguish frames. Monster animation
-// frames are standalone images built once at load - their bounds are all
-// (0,0,w,h) and would collide (freezing the wood on one pose), but their
-// pointers are stable: include the image pointer for them.
+// The frames of an NPC sheet are SubImages of one image: their bounds tell them
+// apart. Monster animation frames are standalone images built once at load -
+// their bounds are all (0,0,w,h) and would collide (freezing the wood on one
+// pose): include the image pointer for them.
 type standeeCoreKey struct {
 	name   string
 	bounds image.Rectangle
-	img    *ebiten.Image // only set when the caller's frame images are stable
+	img    *ebiten.Image // only set where the bounds do not tell the frames apart
 }
 
 // Standee surfaces: standee_trilinear.kage branches on them by name and
@@ -131,12 +131,29 @@ func makeStandeeCoreKey(name string, img *ebiten.Image, stableImage bool) stande
 
 const standeeRenderSourceMaxPixels = 1024 * 1024
 
+// standeeSourceHalf is one step of reducing a standee's art: both sides halved,
+// an odd one rounded up.
+func standeeSourceHalf(size image.Point) image.Point {
+	return image.Pt(max(1, (size.X+1)/2), max(1, (size.Y+1)/2))
+}
+
 func standeeRenderSourceSize(width, height int) (int, int) {
-	for width > 0 && height > 0 && int64(width)*int64(height) > standeeRenderSourceMaxPixels {
-		width = max(1, (width+1)/2)
-		height = max(1, (height+1)/2)
+	size := image.Pt(width, height)
+	for size.X > 0 && size.Y > 0 && int64(size.X)*int64(size.Y) > standeeRenderSourceMaxPixels {
+		size = standeeSourceHalf(size)
 	}
-	return width, height
+	return size.X, size.Y
+}
+
+// keepSpriteCPU holds img's decoded pixels until the current world pass ends.
+func (r *Renderer) keepSpriteCPU(img *ebiten.Image, cpu *image.RGBA) {
+	if img == nil || cpu == nil {
+		return
+	}
+	if r.lazySpriteCPUPixels == nil {
+		r.lazySpriteCPUPixels = make(map[*ebiten.Image]*image.RGBA)
+	}
+	r.lazySpriteCPUPixels[img] = cpu
 }
 
 // retainedSpriteCPU returns pixels still owned by either the current world-pass
@@ -194,41 +211,30 @@ func (r *Renderer) boundedStandeeRenderSource(key standeeCoreKey, src *ebiten.Im
 	if cached := r.standeeRenderSourceCache[key]; cached != nil {
 		return cached
 	}
-	if cpu := r.retainedSpriteCPU(src); cpu != nil {
-		bounded, cpuLevel := r.boundedStandeeRenderSourceFromCPU(key, src, cpu)
-		if bounded != nil {
-			// The silhouette build that follows receives the BOUNDED image, so
-			// hand the reduced pixels forward under the same lifetime.
-			if bounded != src && cpuLevel != nil {
-				if r.lazySpriteCPUPixels == nil {
-					r.lazySpriteCPUPixels = make(map[*ebiten.Image]*image.RGBA)
-				}
-				r.lazySpriteCPUPixels[bounded] = cpuLevel
-			}
-			return bounded
-		}
+	cpu := r.retainedSpriteCPU(src)
+	retained := cpu != nil
+	if !retained {
+		cpu = image.NewRGBA(image.Rect(0, 0, w, h))
+		r.readRenderPixels(src, cpu.Pix)
 	}
-	pixels := make([]byte, 4*w*h)
-	r.readRenderPixels(src, pixels)
-	cpuLevel := &image.RGBA{
-		Pix:    pixels,
-		Stride: 4 * w,
-		Rect:   image.Rect(0, 0, w, h),
+	bounded, cpuLevel := r.boundedStandeeRenderSourceFromCPU(key, src, cpu)
+	// The silhouette build that follows receives the BOUNDED image, so hand
+	// the reduced pixels forward under the same lifetime.
+	if retained && bounded != src {
+		r.keepSpriteCPU(bounded, cpuLevel)
 	}
-	for cpuLevel.Bounds().Dx() != targetW || cpuLevel.Bounds().Dy() != targetH {
-		nextW := max(targetW, (cpuLevel.Bounds().Dx()+1)/2)
-		nextH := max(targetH, (cpuLevel.Bounds().Dy()+1)/2)
-		cpuLevel = downsampleMip(cpuLevel, image.Pt(nextW, nextH))
-		if cpuLevel == nil {
-			return src
-		}
-	}
-	bounded := newStandeeTextureFromPixels(cpuLevel)
-	if r.standeeRenderSourceCache == nil {
-		r.standeeRenderSourceCache = make(map[standeeCoreKey]*ebiten.Image)
-	}
-	r.standeeRenderSourceCache[key] = bounded
 	return bounded
+}
+
+// boundStandeePixels reduces art to the size a standee samples
+// (standeeRenderSourceSize), halving it as a mip chain does. Art already that
+// size comes back as it is; nil when a step fails.
+func boundStandeePixels(cpu *image.RGBA) *image.RGBA {
+	w, h := standeeRenderSourceSize(cpu.Bounds().Dx(), cpu.Bounds().Dy())
+	for cpu != nil && cpu.Bounds().Size() != image.Pt(w, h) {
+		cpu = downsampleMip(cpu, standeeSourceHalf(cpu.Bounds().Size()))
+	}
+	return cpu
 }
 
 // boundedStandeeRenderSourceFromCPU is the streaming-prewarm variant. The
@@ -246,14 +252,9 @@ func (r *Renderer) boundedStandeeRenderSourceFromCPU(key standeeCoreKey, src *eb
 	if cached := r.standeeRenderSourceCache[key]; cached != nil {
 		return cached, nil
 	}
-	cpuLevel := cpu
-	for cpuLevel.Bounds().Dx() != targetW || cpuLevel.Bounds().Dy() != targetH {
-		nextW := max(targetW, (cpuLevel.Bounds().Dx()+1)/2)
-		nextH := max(targetH, (cpuLevel.Bounds().Dy()+1)/2)
-		cpuLevel = downsampleMip(cpuLevel, image.Pt(nextW, nextH))
-		if cpuLevel == nil {
-			return src, cpu
-		}
+	cpuLevel := boundStandeePixels(cpu)
+	if cpuLevel == nil {
+		return src, cpu
 	}
 	bounded := newStandeeTextureFromPixels(cpuLevel)
 	if r.standeeRenderSourceCache == nil {
@@ -308,7 +309,7 @@ func (r *Renderer) standeeCoreSilhouetteFromCPU(key standeeCoreKey, src *ebiten.
 	if src == nil || cpu == nil {
 		return nil
 	}
-	prepared := prepareStandeePixels(cpu, r.game.config.Graphics.Standee.CoreTint, false, r.standeeCoreFromEdge(key.name))
+	prepared := prepareStandeeToken(key.name, cpu, r.game.config.Graphics.Standee.CoreTint, false, r.standeeCoreFromEdge(key.name))
 	_, core := r.commitPreparedStandeePixels(key, src, prepared)
 	return core
 }
@@ -381,6 +382,16 @@ type standeePreparedPixels struct {
 	rows []standeeLevelRows
 }
 
+// prepareStandeeToken prepares the token key name stands for: a crossed
+// standee is also measured for what it hides (treeCover).
+func prepareStandeeToken(name string, cpu *image.RGBA, tint float64, boundSource, silhouetteEdge bool) standeePreparedPixels {
+	prepared := prepareStandeePixels(cpu, tint, boundSource, silhouetteEdge)
+	if len(prepared.rows) > 0 && standeeKeyIn(name, crossStandeePrefix) {
+		prepared.rows[0].solid = newSolidArt(prepared.sticker)
+	}
+	return prepared
+}
+
 func prepareStandeePixels(cpu *image.RGBA, tint float64, boundSource, silhouetteEdge bool) standeePreparedPixels {
 	if cpu == nil {
 		return standeePreparedPixels{}
@@ -393,14 +404,8 @@ func prepareStandeePixels(cpu *image.RGBA, tint float64, boundSource, silhouette
 	sticker := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(sticker, sticker.Bounds(), cpu, b.Min, draw.Src)
 	if boundSource {
-		targetW, targetH := standeeRenderSourceSize(w, h)
-		for sticker.Bounds().Dx() != targetW || sticker.Bounds().Dy() != targetH {
-			nextW := max(targetW, (sticker.Bounds().Dx()+1)/2)
-			nextH := max(targetH, (sticker.Bounds().Dy()+1)/2)
-			sticker = downsampleMip(sticker, image.Pt(nextW, nextH))
-			if sticker == nil {
-				return standeePreparedPixels{}
-			}
+		if sticker = boundStandeePixels(sticker); sticker == nil {
+			return standeePreparedPixels{}
 		}
 	}
 	buf := sticker.Pix
@@ -410,7 +415,7 @@ func prepareStandeePixels(cpu *image.RGBA, tint float64, boundSource, silhouette
 	out := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
 		// Horizontal grain: a slow brightness wave down the slab edge.
-		grain := 1.0 + 0.08*math.Sin(float64(y)*0.9)
+		grain := 1 + standeeGrainDepth*math.Sin(float64(y)*standeeGrainRate)
 		for x := 0; x < w; x++ {
 			i := (y*w + x) * 4
 			a := buf[i+3]
@@ -532,8 +537,8 @@ func clampByte(v float64) byte {
 
 // standeeColumnIntersection intersects one screen ray (origin cam, direction
 // R, both in world space) with the infinite line P0 + u*(P1-P0). It preserves
-// u outside [0,1] for volume-shell interpolation. Visibility and the material
-// path use finite pixel-centre hits; explicit mip footprints handle filtering.
+// u outside [0,1] for volume-shell interpolation and for a spinning face, whose
+// drawn cells already lie on it (coveredCell).
 //
 // t is the perpendicular depth when R is built as dir + plane*s with |dir|=1.
 func standeeColumnIntersection(camX, camY, rx, ry, p0x, p0y, dx, dy float64) (t, u float64, ok bool) {
@@ -552,8 +557,7 @@ func standeeColumnIntersection(camX, camY, rx, ry, p0x, p0y, dx, dy float64) (t,
 }
 
 // standeeColumnHit is standeeColumnIntersection clipped to the actual finite
-// surface segment. The material draw derives geometry and UV from this same
-// pixel-centre hit, including when a face projects to less than one pixel.
+// surface segment: what the ray meets of the face itself.
 func standeeColumnHit(camX, camY, rx, ry, p0x, p0y, dx, dy float64) (t, u float64, ok bool) {
 	t, u, ok = standeeColumnIntersection(camX, camY, rx, ry, p0x, p0y, dx, dy)
 	if !ok || u < 0 || u > 1 {
@@ -911,33 +915,118 @@ func (r *Renderer) releaseStandeeLayers() {
 	}
 }
 
-// standeeRaisedColumns narrows lo..hi to the columns whose pixel-centre rays
-// meet the raised part of surface sf; false when none can. Both halves of a
-// face project the joint alike, and a centre on it belongs to half 1, as in
-// showsU: every column has exactly one owner.
-func (r *Renderer) standeeRaisedColumns(slab standeeSlab, sf standeeSurface, lo, hi int) (int, int, bool) {
-	if slab.half == 0 {
-		return lo, hi, true
+// standeeRaised is where the raised part of a surface shows: the columns that
+// draw it. narrow marks a part that columns are too coarse for.
+type standeeRaised struct {
+	first, last int
+	narrow      bool
+}
+
+// standeeFaceEnds is the stretch that the columns of surface sf show their
+// share of: the whole face, for the owner of the joint's column shows both
+// halves there, or whole columns where the slab does not spin.
+func (r *Renderer) standeeFaceEnds(spins bool, sf standeeSurface, first, last int) (left, right float64) {
+	if !spins {
+		return float64(first), float64(last + 1)
 	}
-	a, b := slab.raisedSpan()
-	xa, xb, ok := r.game.renderHelper.projectSegmentSpanXF(sf.p0x+sf.dx*a, sf.p0y+sf.dy*a, sf.p0x+sf.dx*b, sf.p0y+sf.dy*b)
+	left, right, _ = r.game.renderHelper.projectSegmentSpanXF(sf.p0x, sf.p0y, sf.p0x+sf.dx, sf.p0y+sf.dy)
+	return left, right
+}
+
+// coveredCell is the part of the cell starting at `cell` that the stretch
+// left..right covers: its middle and its share of the cell.
+func coveredCell(cell, left, right float64) (middle, share float64, ok bool) {
+	from, to := max(cell, left), min(cell+1, right)
+	return (from + to) / 2, to - from, from < to
+}
+
+// faceCells walks the cells in which a standee's face shows, one at a time: its
+// screen columns, or the displayed pixels of a projection where columns are too
+// coarse for it (standeeRaised.narrow).
+type faceCells struct {
+	projection  paniniProjection // the zero one walks columns
+	left, right float64          // the face's ends, as displayed
+	end         float64
+	first, last int // the perspective columns the face may take
+	// The current cell: the perspective column its centre lies in, and the
+	// middle, a perspective X, and share of the part the face covers.
+	cell          float64
+	column        int
+	middle, share float64
+}
+
+// newFaceCells stands before the first cell of a face that spans left..right
+// within perspective columns first..last.
+func newFaceCells(p paniniProjection, left, right float64, first, last int) faceCells {
+	return faceCells{projection: p, left: p.framePoint(left), right: p.framePoint(right), first: first, last: last,
+		cell: math.Floor(p.framePoint(float64(first))) - 1, end: p.framePoint(float64(last + 1))}
+}
+
+// newQuadCells is newFaceCells for one hard-edged quad: it walks only the
+// displayed pixels whose centres the quad covers, each of them whole.
+func newQuadCells(p paniniProjection, left, right float64, first, last int) faceCells {
+	c := newFaceCells(p, left, right, first, last)
+	c.left, c.right = math.Ceil(c.left-0.5), math.Ceil(c.right-0.5)
+	c.cell, c.end = max(c.cell, c.left-1), min(c.end, c.right)
+	return c
+}
+
+// next moves to the next cell the face covers a part of, false past the last.
+func (c *faceCells) next() bool {
+	for c.cell++; c.cell < c.end; c.cell++ {
+		middle, share, covered := coveredCell(c.cell, c.left, c.right)
+		if !covered {
+			continue
+		}
+		centre, _ := c.projection.sourcePoint(c.cell+0.5, 0)
+		if c.column = int(math.Floor(centre)); c.column < c.first || c.column > c.last {
+			continue
+		}
+		c.middle, _ = c.projection.sourcePoint(middle, 0)
+		c.share = share
+		return true
+	}
+	return false
+}
+
+// standeeRaisedColumns finds where the raised part of surface sf shows within
+// columns lo..hi, seen through projection p; false when nothing does. A
+// spinning face takes every column it covers a part of (standeeSideCoverage).
+// At a joint, and on any other slab, a column belongs whole to the side its
+// centre lies on: both halves of a face project the joint alike, and a centre on it
+// belongs to half 1, as in showsU, so every column has exactly one owner.
+func (r *Renderer) standeeRaisedColumns(p paniniProjection, slab standeeSlab, sf standeeSurface, lo, hi int) (raised standeeRaised, ok bool) {
+	from, to := slab.raisedSpan()
+	left, right, ok := r.game.renderHelper.projectSegmentSpanXF(sf.p0x+sf.dx*from, sf.p0y+sf.dy*from, sf.p0x+sf.dx*to, sf.p0y+sf.dy*to)
 	if !ok {
-		return 0, -1, false
+		return raised, false
 	}
-	first, last := int(math.Ceil(xa-0.5)), int(math.Floor(xb-0.5))
+	first, last := int(math.Ceil(left-0.5)), int(math.Floor(right-0.5))
+	jointLeft, jointRight := false, false
+	if slab.half != 0 {
+		// A half right of the joint starts at it.
+		jointLeft = sideOfLine(r.game.camera.X, r.game.camera.Y, sf.p0x, sf.p0y, sf.dx, sf.dy)*float64(slab.half) > 0
+		jointRight = !jointLeft
+	}
 	if slab.half < 0 {
-		mx, my := sf.p0x+sf.dx*.5, sf.p0y+sf.dy*.5
-		dx, dy := r.game.camera.X-mx, r.game.camera.Y-my
-		// The camera's right axis is perpendicular to the line of sight; a
-		// half right of the joint starts at it.
-		if (sf.dx*dy-sf.dy*dx)*float64(slab.half) > 0 {
-			first = int(math.Floor(xa-0.5)) + 1
+		if jointLeft {
+			first = int(math.Floor(left-0.5)) + 1
 		} else {
-			last = int(math.Ceil(xb-0.5)) - 1
+			last = int(math.Ceil(right-0.5)) - 1
 		}
 	}
-	lo, hi = max(lo, first), min(hi, last)
-	return lo, hi, lo <= hi
+	if slab.spins {
+		coveredFirst, coveredLast, width := p.coveredColumns(left, right)
+		if !jointLeft {
+			first = coveredFirst
+		}
+		if !jointRight {
+			last = coveredLast
+		}
+		raised.narrow = width < standeeNarrowFace
+	}
+	raised.first, raised.last = max(lo, first), min(hi, last)
+	return raised, raised.first <= raised.last
 }
 
 // standeeWallOcclusion describes the exceptional wall relationship for the
@@ -958,13 +1047,8 @@ func (o standeeWallOcclusion) matchesBackingWall(camX, camY, rayX, rayY, wallDep
 	if !o.hasBackingWall {
 		return false
 	}
-	normalX, normalY := -math.Sin(o.backingYaw), math.Cos(o.backingYaw)
-	denom := normalX*rayX + normalY*rayY
-	if math.Abs(denom) < 1e-9 {
-		return false
-	}
-	backingDepth := (normalX*(o.backingX-camX) + normalY*(o.backingY-camY)) / denom
-	return backingDepth >= standeeMinDepth && math.Abs(wallDepth-backingDepth) <= 0.01
+	backingDepth, _, ok := standeeColumnIntersection(camX, camY, rayX, rayY, o.backingX, o.backingY, math.Cos(o.backingYaw), math.Sin(o.backingYaw))
+	return ok && math.Abs(wallDepth-backingDepth) <= 0.01
 }
 
 // Reuse the projected endpoints from slab preparation. Each half of a
@@ -988,6 +1072,38 @@ func projectedStandeeExtent(x0, x1, d0, d1, depth, size float64) standeeExtent {
 // any other foreground wall still has to beat only this small allowance.
 func standeeColumnOccluded(tokenDepth, wallDepth, wallAllowance float64) bool {
 	return tokenDepth-wallAllowance >= wallDepth
+}
+
+// tokenBehindWall reports whether the wall seen in screen column x stands
+// before a token drawn under occlusion o, at the token's depth there.
+func (g *MMGame) tokenBehindWall(o standeeWallOcclusion, x int, depth float64) bool {
+	if x < 0 || x >= len(g.depthBuffer) || !standeeColumnOccluded(depth, g.depthBuffer[x], o.depthAllowance) {
+		return false
+	}
+	if !o.hasBackingWall {
+		return true
+	}
+	b := g.cameraBasis()
+	rayX, rayY := standeeRayAtScreenX(float64(x)+0.5, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY)
+	return !o.matchesBackingWall(g.camera.X, g.camera.Y, rayX, rayY, g.depthBuffer[x])
+}
+
+// standeeColumnClip is what the walls leave of a standee's surface that column
+// x shows between rows top and bottom at the given depth. Behind a wall only
+// what rises above the wall's top is visible, so a short wall cannot hide a
+// tall tree's crown.
+func (r *Renderer) standeeColumnClip(x int, depth float64, top, bottom float32) standeeClipSample {
+	if r.game.tokenBehindWall(r.standeeWallOcclusion, x, depth) {
+		clip := r.standeeWallClip(x)
+		wallTop := float32(clip.top)
+		if wallTop <= max(top, 0) {
+			return standeeClipSample{}
+		}
+		if wallTop < bottom {
+			return clip
+		}
+	}
+	return standeeClipSample{state: standeeClipClear}
 }
 
 // standeeSlab is a prepared token slab: the surface stack plus the billboard
@@ -1018,6 +1134,10 @@ type standeeSlab struct {
 	// path, including trilinear minification and wall mounts.
 	volumeComposite bool
 	joinEnds        bool // natural crosses have a stepped outline when seen end-on
+	// spins is standeePose.spins: art that spins gets soft sides, a steady
+	// footprint and more taps. All other art keeps whole columns, its own
+	// footprint and the fewest taps.
+	spins bool
 	// Float billboard metrics: the per-column scaling multiplies them by
 	// centerDepth/t, so any int quantization here would make the whole token
 	// hop a pixel at a time as the camera moves (visible at range).
@@ -1034,6 +1154,9 @@ type standeeSlab struct {
 type treeArm struct {
 	slabIdx int
 	lo, hi  int
+	// left, right is the stretch of screen X under the arm's centre line,
+	// without the slab's thickness; empty when the line is out of view.
+	left, right float32
 	// depth is the arm's painter key: the perpendicular depth of its
 	// midpoint, drawn nearer for an arm that hides a nearer one
 	// (crossArmPaintOrder).
@@ -1141,6 +1264,10 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 	}
 
 	screenW := r.game.worldWidth()
+	var panini paniniProjection
+	if layout.spins { // other arms show no share of a column
+		panini = r.game.widePaniniProjection()
+	}
 	clampCol := func(x int) int {
 		if x < 0 {
 			return 0
@@ -1177,7 +1304,8 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 			// the arm is still on screen. A failed point projection here used to
 			// abort the whole split, dropping the draw to the two-whole-slabs
 			// fallback - the "back arm on top of the front arm" artifact.
-			lo, hi, visible := r.game.renderHelper.projectSegmentSpanX(worldX, worldY, cornerX, cornerY)
+			left, right, visible := r.game.renderHelper.projectSegmentSpanXF(worldX, worldY, cornerX, cornerY)
+			from, to := left, right
 			// The arm is as thick as the slab: seen along the plane, its faces
 			// and end walls lie beside the centre line's projection. Its draw is
 			// cut to its own half in the world, so a wider span only costs
@@ -1186,22 +1314,23 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 				ox, oy := -dy*offset, dx*offset
 				if a, b, ok := r.game.renderHelper.projectSegmentSpanXF(worldX+ox, worldY+oy, cornerX+ox, cornerY+oy); ok {
 					if !visible {
-						lo, hi, visible = int(math.Floor(a)), int(math.Ceil(b)), true
+						from, to, visible = a, b, true
 					}
-					lo, hi = min(lo, int(math.Floor(a))), max(hi, int(math.Ceil(b)))
+					from, to = min(from, a), max(to, b)
 				}
 			}
 			midX := worldX + dx*side*footprint/4
 			midY := worldY + dy*side*footprint/4
 			_, depth := basis.toCamera(midX-cam.X, midY-cam.Y)
-			arm := treeArm{slabIdx: slabIdx, depth: depth, side: int8(side), endX: cornerX, endY: cornerY}
+			arm := treeArm{slabIdx: slabIdx, depth: depth, side: int8(side), endX: cornerX, endY: cornerY, left: float32(left), right: float32(right)}
 			arm.lo, arm.hi = 1, 0 // empty span: behind the camera or beside the view
 			if visible {
 				anyVisible = true
 				// An arm wholly beside the view must not be clamped onto the
 				// edge column: it would draw its plane's other half there, and
 				// a linked panel may not have raised that half.
-				if hi >= 0 && lo < screenW {
+				if to > 0 && from < float64(screenW) {
+					lo, hi, _ := panini.coveredColumns(from, to)
 					arm.lo, arm.hi = clampCol(lo), clampCol(hi)
 				}
 			}
@@ -1218,8 +1347,56 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 	return arms, armIndex, anyVisible
 }
 
-// drawStandeeSprite draws the sprite as a thick wooden token of world yaw `yaw`
-// (the slab's long direction). centerDepth/centerSize/bottomY come from the
+// standeePose is how a token stands: its world yaw, and whether it spins.
+type standeePose struct {
+	yaw   float64
+	spins bool
+}
+
+// showcaseSpin is the pose of a token that turns in place at degPerSec, zero
+// for one at rest. Every idle spin comes from here, so whatever is set to spin
+// is also drawn as spinning art (standeeSlab.spins). The phase is hashed from
+// the token's place x, y, so that neighbours do not rotate in lockstep.
+func (r *Renderer) showcaseSpin(x, y int, degPerSec float64) standeePose {
+	if degPerSec == 0 {
+		return standeePose{yaw: standeeStaticYaw}
+	}
+	phase := auraHash(x, y, 0, 0) * 2 * math.Pi
+	return standeePose{yaw: standeeStaticYaw + phase + degPerSec*math.Pi/180*r.game.worldSeconds(), spins: true}
+}
+
+// scenerySpin is the pose of scenery that spins showcase-style unless its data
+// pins it (no_spin).
+func (r *Renderer) scenerySpin(x, y int, noSpin bool) standeePose {
+	if noSpin {
+		return r.showcaseSpin(x, y, 0)
+	}
+	return r.showcaseSpin(x, y, r.game.config.Graphics.Standee.NPCSpinDegPerSec)
+}
+
+// facingViewer is the pose of a token at x, y that slowly turns to the camera,
+// or keeps the fixed diagonal at env_face_deg_per_sec 0. turns holds the eased
+// yaw of every such token by its key: at its first sighting, or unseen for over
+// a second, a token stands turned to the camera at once.
+func facingViewer[K comparable](r *Renderer, turns *sceneMemory[K, float64], key K, x, y float64) standeePose {
+	speed := r.game.config.Graphics.Standee.EnvFaceDegPerSec
+	if speed <= 0 {
+		return standeePose{yaw: standeeStaticYaw}
+	}
+	target := math.Atan2(r.game.camera.Y-y, r.game.camera.X-x) + math.Pi/2
+	tps := r.game.config.GetTPS()
+	yaw, idle, known := turns.get(r.game, key)
+	if !known || idle > int64(tps) {
+		yaw = target
+	} else if idle > 0 {
+		yaw = approachAngle(yaw, target, speed*math.Pi/180*float64(idle)/float64(tps))
+	}
+	turns.put(r.game, key, yaw)
+	return standeePose{yaw: yaw}
+}
+
+// drawStandeeSprite draws the sprite as a thick wooden token of world yaw
+// pose.yaw (the slab's long direction). centerDepth/centerSize/bottomY come from the
 // entity's billboard metrics so the token matches the billboard's on-screen
 // size at face-on and keeps its feet on the same floor anchor. rr/gg/bb is the
 // pre-computed color scale (brightness + hit flash). coreKey identifies the
@@ -1234,19 +1411,19 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 // Returns false without a sprite or projection, so a caller can fall back to the
 // billboard; a token off-screen this frame draws nothing and returns true.
 // worldLengthOverride (>0) forces the token's world footprint length instead of
-// deriving it from the billboard width. Crossed trees use it for their full-tile
-// footprint so their arms land on the tile edges. fade (0 = opaque) fades the
-// token out as one solid (canUseStandeeVolume, or drawStandeeFadeLayer once
-// its end walls show). gold shades the faces as gold
+// deriving it from the billboard width: a door spans its opening. fade (0 =
+// opaque) fades the token out as one solid (canUseStandeeVolume, or
+// drawStandeeFadeLayer once its end walls show). gold shades the faces as gold
 // metal; the zero value keeps the paint.
-func (r *Renderer) drawStandeeSprite(screen *ebiten.Image, sprite *ebiten.Image, coreKey standeeCoreKey, entX, entY, yaw float64, centerDepth float64, centerSize float64, bottomY float64, rr, gg, bb float32, mirrorBySide, mirroredIn bool, worldLengthOverride float64, fade float32, gold goldMaterial) bool {
+func (r *Renderer) drawStandeeSprite(screen *ebiten.Image, sprite *ebiten.Image, coreKey standeeCoreKey, entX, entY float64, pose standeePose, centerDepth float64, centerSize float64, bottomY float64, rr, gg, bb float32, mirrorBySide, mirroredIn bool, worldLengthOverride float64, fade float32, gold goldMaterial) bool {
 	if sprite == nil || centerDepth <= 0 || centerSize <= 0 {
 		return false
 	}
-	slab, ok := r.prepareStandeeSlab(sprite, coreKey, entX, entY, yaw, centerDepth, centerSize, bottomY, rr, gg, bb, mirrorBySide, mirroredIn, worldLengthOverride, r.standeeSurfaces[:0], -1)
+	slab, ok := r.prepareStandeeSlab(sprite, coreKey, entX, entY, pose.yaw, centerDepth, centerSize, bottomY, rr, gg, bb, mirrorBySide, mirroredIn, worldLengthOverride, r.standeeSurfaces[:0], -1)
 	if ok {
 		slab.fade = fade
 		slab.gold = gold
+		slab.spins = pose.spins
 		r.drawStandeeSlabColumns(screen, slab, math.MinInt, math.MaxInt)
 	}
 	r.standeeSurfaces = slab.surfaces[:0] // reclaim the backing array (cap grows to the max needed)
@@ -1352,7 +1529,7 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 
 	// World length of the token chosen so that, seen face-on at the entity's
 	// current depth, it spans exactly the billboard's pixel width.
-	length := r.spriteFootprintWorld(centerSize, centerDepth)
+	length := r.game.spriteFootprintWorld(centerSize, centerDepth)
 	if worldLengthOverride > 0 {
 		length = worldLengthOverride
 	}
@@ -1364,7 +1541,7 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 
 	// Which side faces the camera?
 	camSide := 1.0
-	if nx*(cam.X-entX)+ny*(cam.Y-entY) < 0 {
+	if sideOfLine(cam.X, cam.Y, entX, entY, sx, sy) < 0 {
 		camSide = -1.0
 	}
 	// All layers share one flag so the silhouettes stay aligned.
@@ -1375,7 +1552,7 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 		// The side is the unshaken camera's: shake rattles the camera across
 		// a plane it stands on, and the art must not flip with it.
 		pose := r.game.unshakenCameraPose()
-		mirrored = nx*(pose.x-entX)+ny*(pose.y-entY) < 0
+		mirrored = sideOfLine(pose.x, pose.y, entX, entY, sx, sy) < 0
 	}
 
 	core := r.standeeCoreSilhouette(coreKey, sprite)
@@ -1422,34 +1599,16 @@ func (r *Renderer) prepareStandeeSlab(sprite *ebiten.Image, coreKey standeeCoreK
 	// screen.
 	far, near := surfaces[0], surfaces[len(surfaces)-1]
 	fx0f, fd0, fok0 := r.game.renderHelper.projectToScreenXF(far.p0x, far.p0y)
-	fx0 := int(fx0f)
 	fx1f, fd1, fok1 := r.game.renderHelper.projectToScreenXF(far.p0x+far.dx, far.p0y+far.dy)
-	fx1 := int(fx1f)
 	nx0f, nd0, nok0 := r.game.renderHelper.projectToScreenXF(near.p0x, near.p0y)
-	nx0 := int(nx0f)
 	nx1f, nd1, nok1 := r.game.renderHelper.projectToScreenXF(near.p0x+near.dx, near.p0y+near.dy)
-	nx1 := int(nx1f)
-	minX, maxX := screenW, -1
-	anyBehind := false
-	for _, e := range [4]struct {
-		x  int
-		ok bool
-	}{{fx0, fok0}, {fx1, fok1}, {nx0, nok0}, {nx1, nok1}} {
-		if !e.ok {
-			anyBehind = true
-			continue
+	minX, maxX := 0, screenW-1
+	if fok0 && fok1 && nok0 && nok1 {
+		left, right := min(fx0f, fx1f, nx0f, nx1f), max(fx0f, fx1f, nx0f, nx1f)
+		if right <= 0 || left >= float64(screenW) {
+			return standeeSlab{surfaces: surfaces}, false // slab entirely off-screen
 		}
-		if e.x < minX {
-			minX = e.x
-		}
-		if e.x > maxX {
-			maxX = e.x
-		}
-	}
-	if anyBehind {
-		minX, maxX = 0, screenW-1
-	} else if maxX < 0 || minX >= screenW {
-		return standeeSlab{surfaces: surfaces}, false // slab entirely off-screen
+		minX, maxX, _ = r.game.widePaniniProjection().coveredColumns(left, right)
 	}
 	if minX < 0 {
 		minX = 0
@@ -1531,13 +1690,8 @@ func standeeSideFade(parallax float64) float32 {
 // compressed axis. A grazing face may be subpixel-wide but hundreds of pixels
 // tall: using its width to reduce both axes smears the wood above the crown.
 // The shared sticker sampler handles the remaining major-axis footprint.
-func standeeProjectedFootprint(projectedWidth, projectedHeight, textureWidth, textureHeight float64) float32 {
-	footprintX, footprintY := standeeAxisFootprints(projectedWidth, projectedHeight, textureWidth, textureHeight)
-	footprint := math.Min(footprintX, footprintY)
-	if footprint < 1 {
-		return 1
-	}
-	return float32(footprint)
+func standeeProjectedFootprint(footprintX, footprintY float64) float32 {
+	return float32(max(1, min(footprintX, footprintY)))
 }
 
 func standeeAxisFootprints(projectedWidth, projectedHeight, textureWidth, textureHeight float64) (float64, float64) {
@@ -1728,12 +1882,9 @@ func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab,
 			topB, bottomB := min(fTopB, nTopB), max(fBottomB, nBottomB)
 			va, vb := vertex(xa, ea), vertex(xb, eb)
 			emitRows := func(a, b float32) {
-				base := uint32(len(vertices))
-				va.DstY, vb.DstY = topA, topB
-				vertices = append(vertices, va, vb)
-				va.DstY, vb.DstY = a, b
-				vertices = append(vertices, va, vb)
-				indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
+				strip := [4]ebiten.Vertex{va, vb, va, vb}
+				strip[0].DstY, strip[1].DstY, strip[2].DstY, strip[3].DstY = topA, topB, a, b
+				vertices, indices = r.treeCover.appendStrip(vertices, indices, &strip)
 			}
 			if trimmed {
 				// Every layer's U lies between the faces', a margin out.
@@ -1823,7 +1974,8 @@ func (r *Renderer) drawStandeeSlabVolume(screen *ebiten.Image, slab standeeSlab,
 func standeeEndVertex(material ebiten.Vertex, sheet bool, texH, x, y, height, v float32) ebiten.Vertex {
 	material.DstX, material.DstY = x, y
 	if sheet {
-		material.Custom0, material.Custom1 = height, 0
+		// An end wall has no U: the middle keeps its sides whole.
+		material.Custom0, material.Custom1 = height, height/2
 	} else {
 		material.SrcX, material.SrcY = .5, .5+(texH-1)*v
 	}
@@ -1910,6 +2062,72 @@ func (r *Renderer) appendStandeeStep(verts []ebiten.Vertex, idx []uint32, slab s
 	return verts, idx
 }
 
+// standeeSampling is how a slab drawn over some columns reads its art: the
+// projected size in presented pixels, the texels of the full-size art per
+// pixel along each axis, and the sticker's mip level with its blend toward
+// the next one.
+type standeeSampling struct {
+	width, height          float64
+	footprintX, footprintY float64
+	filtered               bool
+	level, next            int // next is level itself without a blend
+	blend                  float32
+}
+
+// standeeSamplingOf measures slab over columns minX..maxX for a sticker texW x
+// texH texels large with the given number of mip levels.
+func standeeSamplingOf(screen *ebiten.Image, slab *standeeSlab, minX, maxX int, texW, texH float64, levels int) standeeSampling {
+	// A thinned slab shows just its near sticker. Otherwise take the
+	// smaller footprint of the outer faces for the whole parallel stack.
+	s := standeeSampling{width: slab.nearExtent.width, height: slab.nearExtent.height}
+	if slab.firstSurface == 0 && len(slab.surfaces) > 1 {
+		s.width = math.Min(s.width, slab.farExtent.width)
+		s.height = math.Min(s.height, slab.farExtent.height)
+	}
+	gx, gy := worldPixelScale(screen, float64(minX+maxX)*.5, slab.bottomY-slab.centerSize*.5, true)
+	s.width *= gx
+	s.height *= gy
+	s.footprintX, s.footprintY = standeeAxisFootprints(s.width, s.height, texW, texH)
+	s.filtered = standeeUsesMinificationSampling(s.width, s.height, texW, texH)
+	// Only natural crosses and ground tiles use the scenery filter. Actors,
+	// pickups, props and their hover silhouettes keep the token sampler.
+	scenery := slab.joinEnds || standeeKeyIn(slab.surfaces[len(slab.surfaces)-1].mipKey.frame.name, tileStandeePrefix)
+	if s.filtered {
+		selectLevel := mipLevelBlend
+		if scenery {
+			selectLevel = sceneryMipLevelBlend
+		}
+		s.level, s.blend = selectLevel(standeeProjectedFootprint(s.footprintX, s.footprintY), levels-1)
+	}
+	s.next = s.level
+	if s.blend > 0 {
+		s.next++
+	}
+	return s
+}
+
+// steadyFootprint is the horizontal footprint a minified token's art is read
+// with, wider than its own. A thin line of the art shows bright inside one
+// pixel and dim between two, so it twinkles while the token turns; taps set
+// spread texels of the level apart read it alike at every position. A face
+// turned away squeezes its lines to about a pixel each: from a squeeze of
+// half its width it is averaged over two pixels. Both come in over the first
+// half step of minification, or a token would soften at once as it starts to
+// shrink; art magnified across stays sharp. size is that of the full-size art
+// and levels its mip levels.
+func (s *standeeSampling) steadyFootprint(size image.Point, levels []*ebiten.Image) float64 {
+	const spread = 1 // wider blurs the art
+	if s.footprintX <= 1 {
+		return s.footprintX
+	}
+	shrunk := min(1, 2*(s.footprintX-1))
+	squeezed := min(1, max(0, s.footprintX/s.footprintY-1))
+	texel, _ := mipTexel(size, levels[s.level].Bounds().Size())
+	next, _ := mipTexel(size, levels[s.next].Bounds().Size())
+	texel += (next - texel) * float64(s.blend)
+	return max(s.footprintX*(1+shrunk*squeezed), texel*(standeeTapSpan+spread*shrunk))
+}
+
 // drawStandeeSlabColumns rasterizes a prepared slab over the screen columns
 // [clipMinX,clipMaxX] it covers (math.MinInt, math.MaxInt draw it whole;
 // crossed trees split the draw at the planes' crossover column so each arm
@@ -1923,7 +2141,8 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	if maxX < minX {
 		return
 	}
-	r.hoverHalo.captureSlab(slab, minX, maxX, r.game.viewHorizon(), r.standeeWallOcclusion)
+	presented := worldProjectionOf(screen)
+	r.hoverHalo.captureSlab(slab, minX, maxX, r.game.viewHorizon(), presented, r.standeeWallOcclusion)
 	if slab.flipBlend > 0 && slab.fade == 0 {
 		r.flushCrossSheet()
 		r.drawStandeeFlipBlend(screen, slab, minX, maxX)
@@ -1939,14 +2158,6 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 
 	depthBuf := r.game.depthBuffer
 	occlusion := r.standeeWallOcclusion
-
-	// A thinned slab shows just its near sticker. Otherwise take the
-	// smaller footprint of the outer faces for the whole parallel stack.
-	projectedWidth, projectedHeight := slab.nearExtent.width, slab.nearExtent.height
-	if slab.firstSurface == 0 && len(slab.surfaces) > 1 {
-		projectedWidth = math.Min(projectedWidth, slab.farExtent.width)
-		projectedHeight = math.Min(projectedHeight, slab.farExtent.height)
-	}
 
 	sticker := slab.surfaces[len(slab.surfaces)-1]
 	if sticker.img == nil {
@@ -1973,27 +2184,13 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	if stickerMips == nil || coreMips == nil {
 		return
 	}
-	gx, gy := worldPixelScale(screen, float64(minX+maxX)*.5, slab.bottomY-slab.centerSize*.5, true)
-	projectedWidth *= gx
-	projectedHeight *= gy
-	filtered := standeeUsesMinificationSampling(projectedWidth, projectedHeight, texW, texH)
-	mipLevel, mipBlend := 0, float32(0)
-	// Only natural crosses and ground tiles use the scenery filter. Actors,
-	// pickups, props and their hover silhouettes keep the token sampler.
-	scenery := slab.joinEnds || standeeKeyIn(sticker.mipKey.frame.name, tileStandeePrefix)
-	if filtered {
-		selectLevel := mipLevelBlend
-		if scenery {
-			selectLevel = sceneryMipLevelBlend
-		}
-		mipLevel, mipBlend = selectLevel(standeeProjectedFootprint(projectedWidth, projectedHeight, texW, texH), len(stickerMips.levels)-1)
+	sampling := standeeSamplingOf(screen, &slab, minX, maxX, texW, texH, len(stickerMips.levels))
+	if sampling.filtered && slab.spins {
+		sampling.footprintX = sampling.steadyFootprint(stickerBounds.Size(), stickerMips.levels)
 	}
-	// A grazing plane can need anisotropic taps without mixing levels.
-	// Bind and measure the second level only during an actual crossover.
-	nextMipLevel := mipLevel
-	if mipBlend > 0 {
-		nextMipLevel++
-	}
+	// A grazing plane can need anisotropic taps without mixing levels: the
+	// second level is bound and measured only during an actual crossover.
+	filtered, mipLevel, nextMipLevel, mipBlend := sampling.filtered, sampling.level, sampling.next, sampling.blend
 	coreMipLevel := mipLevel
 	if coreMipLevel >= len(coreMips.levels) {
 		coreMipLevel = len(coreMips.levels) - 1
@@ -2001,11 +2198,11 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	// The vertices carry the horizontal scale; the shader takes the vertical
 	// one from the pixel rows, picks the major axis and keeps every magnified
 	// axis sharp.
-	footprintX, footprintY := standeeAxisFootprints(projectedWidth, projectedHeight, texW, texH)
+	footprintX, footprintY := sampling.footprintX, sampling.footprintY
 	horizontalFootprint := float32(footprintX)
-	// The sign requests subpixel coverage at the art's ground contact.
-	// It travels with the material through both columns and wide strips.
-	if scenery && footprintY > 1 {
+	if !slab.spins {
+		// Negative keeps the sides whole and the taps few (standeeSideCoverage,
+		// standeeTaps).
 		horizontalFootprint = -horizontalFootprint
 	}
 	filteredFlag := float32(0)
@@ -2039,7 +2236,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	// End walls go between the shells and the near sticker, which the
 	// one-pass compositor cannot interleave: a slab showing them takes the
 	// material path. They show only near edge-on, over a few columns.
-	volume := len(endWalls) == 0 && projectedWidth >= 2 && canUseStandeeVolume(slab)
+	volume := len(endWalls) == 0 && sampling.width >= 2 && canUseStandeeVolume(slab)
 	if volume {
 		r.flushCrossSheet()
 	}
@@ -2104,10 +2301,11 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 		return projection.atInverseDepth(1 / t)
 	}
 
-	// drawSurface adds one surface over columns lo..hi. tone scales its colour;
-	// wall, when set, limits it to the rows of that end wall and to the columns
-	// it projects to.
-	drawSurface := func(sf standeeSurface, opacity, layerMode float32, tone [3]float32, wall *standeeEndWall, lo, hi int) {
+	// drawSurface adds one surface over its raised columns. tone scales its
+	// colour; wall, when set, limits it to the rows of that end wall and to the
+	// columns it projects to.
+	drawSurface := func(sf standeeSurface, opacity, layerMode float32, tone [3]float32, wall *standeeEndWall, raised standeeRaised) {
+		lo, hi := raised.first, raised.last
 		cr := slab.rr * sf.shade * opacity * tone[0]
 		cg := slab.gg * sf.shade * opacity * tone[1]
 		cb := slab.bb * sf.shade * opacity * tone[2]
@@ -2134,6 +2332,10 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			}
 		}
 		v0, v1 := float32(0), float32(1)
+		// Without a strip the surface is drawn cell by cell: by columns, or by
+		// displayed pixels where it is too narrow for its columns to hide their
+		// steps.
+		var cells paniniProjection
 		if wall != nil {
 			v0, v1 = wall.v0, wall.v1
 			if wall.isStep() {
@@ -2142,115 +2344,115 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			}
 			xa, ta, okA := r.game.renderHelper.projectToScreenXF(sf.p0x, sf.p0y)
 			xb, tb, okB := r.game.renderHelper.projectToScreenXF(sf.p0x+sf.dx, sf.p0y+sf.dy)
-			if okA && okB {
+			whole := okA && okB
+			if whole {
 				left, right := int(math.Floor(min(xa, xb))), int(math.Ceil(max(xa, xb)))
 				// A wall is planar and a few pixels wide: one quad between its
 				// two edges, unless it leaves the draw's columns (a cross arm)
 				// or a world wall may clip one of them.
-				whole := left >= lo && right <= hi+1
+				whole = left >= lo && right <= hi+1
 				lo, hi = max(lo, left-1), min(hi, right)
 				for x := max(lo, 0); whole && x <= hi && x < len(depthBuf); x++ {
 					whole = !standeeColumnOccluded(max(ta, tb), depthBuf[x], occlusion.depthAllowance)
 				}
-				if whole {
-					base := uint32(len(verts))
-					for _, edge := range [2]struct{ x, t float64 }{{xa, ta}, {xb, tb}} {
-						top, bottom, height := geometryAt(edge.t)
-						runBottom := top + v1*height
-						if v1 >= 1 {
-							runBottom = bottom
-						}
-						verts = append(verts,
-							standeeEndVertex(material, sheet != nil, float32(texH), float32(edge.x), top+v0*height, height, v0),
-							standeeEndVertex(material, sheet != nil, float32(texH), float32(edge.x), runBottom, height, v1))
+			}
+			r.hoverHalo.captureEndWall(sf, whole)
+			if whole {
+				var quad [4]ebiten.Vertex
+				for i, edge := range [2]struct{ x, t float64 }{{xa, ta}, {xb, tb}} {
+					top, bottom, height := geometryAt(edge.t)
+					runBottom := top + v1*height
+					if v1 >= 1 {
+						runBottom = bottom
 					}
-					idx = append(idx, base, base+2, base+1, base+2, base+3, base+1)
+					quad[i] = standeeEndVertex(material, sheet != nil, float32(texH), float32(edge.x), top+v0*height, height, v0)
+					quad[i+2] = standeeEndVertex(material, sheet != nil, float32(texH), float32(edge.x), runBottom, height, v1)
+				}
+				verts, idx = appendQuad(verts, idx, &quad)
+				return
+			}
+		} else {
+			if raised.narrow {
+				cells = presented
+			} else {
+				var spanned bool
+				verts, idx, spanned = r.appendStandeeSurfaceSpans(verts, idx, slab, sf, lo, hi, material, stickerMips.levels[0].Bounds().Min, sheet != nil, trim)
+				if spanned {
 					return
 				}
 			}
-		} else {
-			var spanned bool
-			verts, idx, spanned = r.appendStandeeSurfaceSpans(verts, idx, slab, sf, lo, hi, material, stickerMips.levels[0].Bounds().Min, sheet != nil, trim)
-			if spanned {
-				return
-			}
 		}
-		textureX := func(u float64) float32 {
-			return float32(math.Min(standeeSourceU(u, sf.mirrored)*texW, texW-1)) + 0.5
-		}
-		for x := lo; x <= hi; x++ {
-			rcx, rcy := rayAt(float64(x) + 0.5)
-			t, u, ok := standeeColumnHit(cam.X, cam.Y, rcx, rcy, sf.p0x, sf.p0y, sf.dx, sf.dy)
-			// The half is the span's (standeeRaisedColumns): a ray on the joint
-			// can round to either side of u = .5. A wall's u runs across the
-			// thickness; its rows are cut already.
-			if !ok {
-				continue
-			}
-
+		// column adds the face between the edges x0 and x1 of the cell centred in
+		// column x: the ray there meets it at depth t and source u, and it covers
+		// share of the cell.
+		column := func(x int, x0, x1, t, u, share float64) {
 			top, bottom, height := geometryAt(t)
-			// Geometry and source U describe the same pixel-centre ray. At a
-			// grazing angle, averaging the two boundary intersections can map
-			// this pixel to a different depth (or beyond the finite surface).
-			// Filtering already uses explicit mip levels and a footprint below;
-			// it does not require distorted boundary UVs for automatic mip choice.
-			// Source coordinates name texel centres, matching textureX. This
-			// keeps vertical filtering stable at the texture's top/bottom edges.
-			srcY0 := float32(0.5)
-			srcY1 := float32(texH) - 0.5
-			clipBottom := bottom
-			occluded := x < len(depthBuf) && standeeColumnOccluded(t, depthBuf[x], occlusion.depthAllowance)
-			if occluded && occlusion.matchesBackingWall(cam.X, cam.Y, rcx, rcy, depthBuf[x]) {
-				occluded = false
+			// Geometry and source U describe the same ray. At a grazing angle,
+			// averaging the two boundary intersections can map this pixel to a
+			// different depth (or beyond the finite surface). Filtering already
+			// uses explicit mip levels and a footprint below; it does not require
+			// distorted boundary UVs for automatic mip choice.
+			clip, clipBottom := r.standeeColumnClip(x, t, top, bottom), bottom
+			switch clip.state {
+			case standeeClipHidden:
+				return
+			case standeeClipWall:
+				clipBottom = float32(clip.top)
 			}
-			if occluded {
-				// Behind a wall: only the slice rising ABOVE the wall's top edge is
-				// visible, so a short wall can't occlude a tall tree's canopy. Clip
-				// the column's bottom to the wall top (1D depth alone would cull the
-				// whole column, hiding everything above the wall too).
-				wt := float32(r.sceneryWallTop(x))
-				if wt <= top {
-					continue // wall covers this entire slice
-				}
-				clipBottom = min(bottom, wt)
-			}
-			left, right := r.standeeColumnEdges(sf, x, lo, hi, t)
-			x0, x1 := float32(left), float32(right)
-			srcX := textureX(u)
 			runTop, runBottom := top+v0*height, top+v1*height
 			if v1 >= 1 {
 				runBottom = bottom
 			}
 			drawBottom := min(runBottom, clipBottom)
 			if drawBottom <= runTop {
-				continue
+				return
 			}
-			srcYtop := srcY0 + (srcY1-srcY0)*v0
-			srcYbot := srcY0 + (srcY1-srcY0)*v1
-			if drawBottom < runBottom {
-				srcYbot = srcY0 + (srcY1-srcY0)*((drawBottom-top)/height)
+			part := float32(share)
+			v := material
+			v.ColorR, v.ColorA = v.ColorR*part, v.ColorA*part
+			if v.ColorG >= 0 { // negative: the sheet's level sizes
+				v.ColorG, v.ColorB = v.ColorG*part, v.ColorB*part
 			}
+			v.Custom3 *= part
+			srcYtop, srcYbot := v.SrcY, v.SrcY
 			if sheet != nil {
 				// One column of the span layout: constant height and U.
-				column := material
-				column.Custom0 = height
-				column.Custom1 = float32(projection.heightScale * standeeSourceU(u, sf.mirrored) / t)
-				base := uint32(len(verts))
-				for _, corner := range [4][2]float32{{x0, runTop}, {x1, runTop}, {x0, drawBottom}, {x1, drawBottom}} {
-					column.DstX, column.DstY = corner[0], corner[1]
-					verts = append(verts, column)
+				v.Custom0 = height
+				v.Custom1 = float32(projection.heightScale * standeeSourceU(u, sf.mirrored) / t)
+			} else {
+				// Source coordinates name texel centres, matching standeeSourceX. This
+				// keeps vertical filtering stable at the texture's top/bottom edges.
+				srcY0, srcY1 := float32(0.5), float32(texH)-0.5
+				v.SrcX = standeeSourceX(u, sf.mirrored, texW)
+				srcYtop, srcYbot = srcY0+(srcY1-srcY0)*v0, srcY0+(srcY1-srcY0)*v1
+				if drawBottom < runBottom {
+					srcYbot = srcY0 + (srcY1-srcY0)*((drawBottom-top)/height)
 				}
-				idx = append(idx, base, base+1, base+2, base+1, base+3, base+2)
+			}
+			quad := [4]ebiten.Vertex{v, v, v, v}
+			for i, corner := range [4][3]float32{
+				{float32(x0), runTop, srcYtop}, {float32(x1), runTop, srcYtop},
+				{float32(x0), drawBottom, srcYbot}, {float32(x1), drawBottom, srcYbot},
+			} {
+				quad[i].DstX, quad[i].DstY, quad[i].SrcY = corner[0], corner[1], corner[2]
+			}
+			verts, idx = appendQuad(verts, idx, &quad)
+		}
+		left, right := r.standeeFaceEnds(slab.spins && wall == nil, sf, lo, hi)
+		at := newFaceCells(cells, left, right, lo, hi)
+		for at.next() {
+			x := at.column
+			rcx, rcy := rayAt(at.middle)
+			t, u, ok := standeeColumnIntersection(cam.X, cam.Y, rcx, rcy, sf.p0x, sf.p0y, sf.dx, sf.dy)
+			// A wall's u runs across the thickness; its rows are cut already.
+			if !ok || wall != nil && (u < 0 || u > 1) {
 				continue
 			}
-			base := uint32(len(verts))
-			verts = append(verts,
-				ebiten.Vertex{DstX: x0, DstY: runTop, SrcX: srcX, SrcY: srcYtop, ColorR: cr, ColorG: cg, ColorB: cb, ColorA: opacity, Custom0: mipBlend, Custom1: layerMode, Custom2: filteredFlag, Custom3: horizontalFootprint},
-				ebiten.Vertex{DstX: x1, DstY: runTop, SrcX: srcX, SrcY: srcYtop, ColorR: cr, ColorG: cg, ColorB: cb, ColorA: opacity, Custom0: mipBlend, Custom1: layerMode, Custom2: filteredFlag, Custom3: horizontalFootprint},
-				ebiten.Vertex{DstX: x0, DstY: drawBottom, SrcX: srcX, SrcY: srcYbot, ColorR: cr, ColorG: cg, ColorB: cb, ColorA: opacity, Custom0: mipBlend, Custom1: layerMode, Custom2: filteredFlag, Custom3: horizontalFootprint},
-				ebiten.Vertex{DstX: x1, DstY: drawBottom, SrcX: srcX, SrcY: srcYbot, ColorR: cr, ColorG: cg, ColorB: cb, ColorA: opacity, Custom0: mipBlend, Custom1: layerMode, Custom2: filteredFlag, Custom3: horizontalFootprint},
-			)
-			idx = append(idx, base, base+1, base+2, base+1, base+3, base+2)
+			x0, x1 := cells.sourceColumns(at.cell, at.cell+1)
+			if cells.distance == 0 {
+				x0, x1 = r.standeeColumnEdges(sf, x, lo, hi, t)
+			}
+			column(x, x0, x1, t, u, at.share)
 		}
 	}
 	// The end walls, farthest first, go right before the near sticker: a ray
@@ -2262,10 +2464,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			wall := &endWalls[i]
 			tone := [3]float32{endRows.endTone[0], endRows.endTone[1], endRows.endTone[2]}
 			sf := standeeEndWallSurface(slab, float64(wall.u))
-			if !wall.isStep() {
-				r.hoverHalo.captureEndWall(sf)
-			}
-			drawSurface(sf, endWallOpacity, standeeLayerEndWall, tone, wall, minX, maxX)
+			drawSurface(sf, endWallOpacity, standeeLayerEndWall, tone, wall, standeeRaised{first: minX, last: maxX})
 		}
 	}
 	for surfaceIndex := slab.firstSurface; surfaceIndex < len(slab.surfaces); surfaceIndex++ {
@@ -2287,8 +2486,8 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			layerMode = standeeLayerFarSticker
 		}
 		opacity *= 1 - slab.fade
-		if lo, hi, ok := r.standeeRaisedColumns(slab, sf, minX, maxX); ok {
-			drawSurface(sf, opacity, layerMode, [3]float32{1, 1, 1}, nil, lo, hi)
+		if raised, ok := r.standeeRaisedColumns(presented, slab, sf, minX, maxX); ok {
+			drawSurface(sf, opacity, layerMode, [3]float32{1, 1, 1}, nil, raised)
 		}
 	}
 	if queue {
@@ -2312,6 +2511,12 @@ func standeeSourceU(u float64, mirrored bool) float64 {
 		return 1 - u
 	}
 	return u
+}
+
+// standeeSourceX is the texel centre a surface w texels wide shows at u, as
+// standeeSourcePosition samples it.
+func standeeSourceX(u float64, mirrored bool, w float64) float32 {
+	return float32(math.Min(standeeSourceU(u, mirrored)*w, w-1)) + 0.5
 }
 
 // tileIsNaturalCross reports whether a crossed tile is the natural cross
@@ -2398,8 +2603,9 @@ func spriteWidthForHeight(height float64, textureWidth, textureHeight int) float
 // map load instead of repeatedly growing it as the party approaches a token.
 func (r *Renderer) reserveStandeeBuffers() {
 	screenW := r.game.worldWidth()
-	// Fading and grazing slabs retain the material path regardless of shell
-	// count. Keep its existing warm capacity independent of volume eligibility.
+	// A slab whose sides fade or whose end walls show takes the material path
+	// whatever its shell count (canUseStandeeVolume). Keep its warm capacity
+	// independent of volume eligibility.
 	const maxFallbackSurfaces = 7
 	vertexCapacity := 4 * screenW * maxFallbackSurfaces
 	indexCapacity := 6 * screenW * maxFallbackSurfaces
@@ -2427,13 +2633,54 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 		return
 	}
 	if s.treeArmOnly {
-		if slab, ok, found := r.crossedGeometry.lookup(s); found {
-			if ok {
-				r.drawCrossArm(screen, slab, s)
-			}
-			return
+		if slab, ok := r.crossArmSlab(&s); ok {
+			r.drawCrossArm(screen, slab, s)
 		}
+		return
 	}
+	if p, ok := r.crossPoseOf(&s); ok {
+		r.drawCrossedSlabs(screen, p.sprite, p.key, p.worldX, p.worldY, p.layout, s.depthPerp, p.height, s.bottomF, p.brightness, p.coreLayers)
+	}
+}
+
+// crossArmSlab is the prepared plane a split arm draws its half of. The two
+// arms of a plane share it through the frame's store, whatever is painted
+// between them.
+func (r *Renderer) crossArmSlab(s *UnifiedSpriteRenderData) (standeeSlab, bool) {
+	cache := &r.crossedGeometry
+	if slab, ok, found := cache.lookup(*s); found {
+		return slab, ok
+	}
+	p, ok := r.crossPoseOf(s)
+	if !ok || s.treeArmSlab < 0 || s.treeArmSlab >= p.layout.count {
+		return standeeSlab{}, false
+	}
+	cacheable := cache.active && cache.used < maxFrameCrossSlabs
+	surfaces := r.standeeSurfaces[:0]
+	if cacheable {
+		surfaces = cache.buffer()
+	}
+	slab, ok := r.prepareCrossPlane(p.sprite, p.key, p.worldX, p.worldY, &p.layout, s.treeArmSlab, p.centerDepth, p.height, s.bottomF, p.brightness, surfaces, p.coreLayers)
+	if cacheable {
+		cache.store(*s, slab, ok)
+	} else {
+		r.standeeSurfaces = slab.surfaces[:0]
+	}
+	return slab, ok
+}
+
+// crossPose is what every plane of one crossed tile is prepared from.
+type crossPose struct {
+	sprite              *ebiten.Image
+	key                 standeeCoreKey
+	worldX, worldY      float64
+	centerDepth, height float64
+	layout              crossLayout
+	brightness          float32
+	coreLayers          int
+}
+
+func (r *Renderer) crossPoseOf(s *UnifiedSpriteRenderData) (crossPose, bool) {
 	spriteName := s.spriteName
 	if spriteName == "" {
 		spriteName = treeStandeeSpriteName(s.tileType)
@@ -2446,7 +2693,7 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 	}
 	sprite := r.game.sprites.GetSprite(spriteName)
 	if sprite == nil || s.sizeF <= 0 || centerDepth <= 0 {
-		return
+		return crossPose{}, false
 	}
 	tileSize := float64(r.game.config.GetTileSize())
 	worldX, worldY := TileCenterFromTile(s.tileX, s.tileY, tileSize)
@@ -2477,53 +2724,28 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 	widthF := s.sizeF
 	heightF := standeeHeightForWidth(s.sizeF, sprite.Bounds().Dx(), sprite.Bounds().Dy())
 	if !isTree {
-		widthF = r.crossedProjectedWidth(s)
+		widthF = r.crossedProjectedWidth(*s)
 		heightF = s.sizeF
 	}
-	bottomF := s.bottomF
 	key := makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, spriteName), sprite, true)
 
 	// Footprint = the art's OWN projected width, like landmark monuments - a
 	// tile-diagonal footprint squeezed the art horizontally (square oak drew
 	// ~30% too thin once the square-projection FOV removed the old horizontal
 	// stretch that was masking it). Linked panels span their tile instead.
-	layout := r.crossLayoutOf(s, r.spriteFootprintWorld(widthF, centerDepth))
+	layout := r.crossLayoutOf(*s, r.game.spriteFootprintWorld(widthF, centerDepth))
 	// A cross takes the one-pass volume compositor. A panel ends against the
 	// walls and panels beside it, so it keeps the material path, which carries
 	// the seam allowance.
-	volume := s.panelArms == 0
-
-	// The collector globally sorts all four arms. Cache a prepared plane until
-	// its other arm draws, even when other objects render between the arms.
-	if s.treeArmOnly {
-		if s.treeArmSlab < 0 || s.treeArmSlab >= layout.count {
-			return
-		}
-		plane := layout.planes[s.treeArmSlab]
-		cache := &r.crossedGeometry
-		cacheable := cache.active && cache.used < maxFrameCrossSlabs
-		surfaces := r.standeeSurfaces[:0]
-		if cacheable {
-			surfaces = cache.buffer()
-		}
-		slab, ok := r.prepareCrossPlane(sprite, key, worldX, worldY, s.treeArmSlab, plane, centerDepth, heightF, bottomF, b, surfaces, coreLayers)
-		slab.volumeComposite = volume
-		if cacheable {
-			cache.store(s, slab, ok)
-		}
-		if ok {
-			r.drawCrossArm(screen, slab, s)
-		}
-		if !cacheable {
-			r.standeeSurfaces = slab.surfaces[:0]
-		}
-		return
-	}
-
-	r.drawCrossedSlabs(screen, sprite, key, worldX, worldY, layout, s.depthPerp, heightF, bottomF, b, volume, coreLayers)
+	layout.volume = s.panelArms == 0
+	return crossPose{
+		sprite: sprite, key: key, worldX: worldX, worldY: worldY,
+		centerDepth: centerDepth, height: heightF, layout: layout,
+		brightness: b, coreLayers: coreLayers,
+	}, true
 }
 
-// prepareCrossPlane prepares plane index of the crossed layout centred on
+// prepareCrossPlane prepares plane index of layout, the cross centred on
 // (worldX, worldY). Its art reads unmirrored from either side and turns over
 // after the camera crosses its line (crossPlaneReading); while it turns the
 // reading it had mixes in (standeeSlab.flipBlend). The mix needs shells: a
@@ -2531,15 +2753,18 @@ func (r *Renderer) drawCrossedTreeStandees(screen *ebiten.Image, s UnifiedSprite
 // band, or showing less side than one shell spacing - turns at once, and past
 // the last band it simply reads from the camera's side.
 // The caller sets the half an arm draws (standeeSlab.half).
-func (r *Renderer) prepareCrossPlane(sprite *ebiten.Image, key standeeCoreKey, worldX, worldY float64, index int, plane crossPlane, depthPerp, heightF, bottomF float64, b float32, dst []standeeSurface, coreLayers int) (standeeSlab, bool) {
-	if coreLayers == 0 {
-		return r.prepareStandeeSlab(sprite, key, worldX, worldY, plane.yaw, depthPerp, heightF, bottomF, b, b, b, true, false, plane.footprint, dst, coreLayers)
+func (r *Renderer) prepareCrossPlane(sprite *ebiten.Image, key standeeCoreKey, worldX, worldY float64, layout *crossLayout, index int, depthPerp, heightF, bottomF float64, b float32, dst []standeeSurface, coreLayers int) (standeeSlab, bool) {
+	plane := &layout.planes[index]
+	bySide := coreLayers == 0
+	mirrored, previous := false, float32(0)
+	if !bySide {
+		mirrored, previous = r.crossPlaneReading(worldX, worldY, index, plane.yaw)
 	}
-	mirrored, previous := r.crossPlaneReading(worldX, worldY, index, plane.yaw)
-	slab, ok := r.prepareStandeeSlab(sprite, key, worldX, worldY, plane.yaw, depthPerp, heightF, bottomF, b, b, b, false, mirrored, plane.footprint, dst, coreLayers)
+	slab, ok := r.prepareStandeeSlab(sprite, key, worldX, worldY, plane.yaw, depthPerp, heightF, bottomF, b, b, b, bySide, mirrored, plane.footprint, dst, coreLayers)
 	if len(slab.surfaces) > 2 {
 		slab.flipBlend = previous
 	}
+	slab.volumeComposite, slab.spins = layout.volume, layout.spins
 	return slab, ok
 }
 
@@ -2551,7 +2776,9 @@ func (r *Renderer) drawCrossArm(screen *ebiten.Image, slab standeeSlab, s Unifie
 		r.standeeWallOcclusion = standeeWallOcclusion{depthAllowance: doorDepthAllowanceWorld(float64(r.game.config.GetTileSize()))}
 	}
 	slab.half = s.treeArmSide
-	r.drawStandeeSlabColumns(screen, slab, s.treeArmLo, s.treeArmHi)
+	if !r.armHidden(&slab, max(slab.minX, s.treeArmLo), min(slab.maxX, s.treeArmHi)) {
+		r.drawStandeeSlabColumns(screen, slab, s.treeArmLo, s.treeArmHi)
+	}
 	r.standeeWallOcclusion = standeeWallOcclusion{}
 }
 
@@ -2571,16 +2798,15 @@ func (r *Renderer) drawCrossArm(screen *ebiten.Image, slab standeeSlab, s Unifie
 // the other half seen along the plane. Both arms of a plane share one slab, so each yaw's slab
 // is prepared ONCE and reused; the two slabs stay live together for the
 // interleaved draw, hence one reused buffer per plane.
-func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCoreKey, worldX, worldY float64, layout crossLayout, depthPerp float64, heightF, bottomF float64, b float32, volumeComposite bool, coreLayers int) {
+func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCoreKey, worldX, worldY float64, layout crossLayout, depthPerp float64, heightF, bottomF float64, b float32, coreLayers int) {
 	slabs := [maxCrossPlanes]standeeSlab{}
 	slabOK := [maxCrossPlanes]bool{}
-	for i, plane := range layout.planes[:layout.count] {
+	for i := range layout.count {
 		buffer := r.standeeSurfaces[:0]
 		if i > 0 {
 			buffer = r.standeeSurfacesMore[i-1][:0]
 		}
-		slabs[i], slabOK[i] = r.prepareCrossPlane(sprite, key, worldX, worldY, i, plane, depthPerp, heightF, bottomF, b, buffer, coreLayers)
-		slabs[i].volumeComposite = volumeComposite
+		slabs[i], slabOK[i] = r.prepareCrossPlane(sprite, key, worldX, worldY, &layout, i, depthPerp, heightF, bottomF, b, buffer, coreLayers)
 	}
 
 	arms, count, allOK := r.crossedStandeeArms(worldX, worldY, layout)
@@ -2644,7 +2870,7 @@ func (r *Renderer) drawWallStandee(screen *ebiten.Image, sprite *ebiten.Image, k
 		r.standeeWallOcclusion.backingYaw = wyaw
 		r.standeeWallOcclusion.hasBackingWall = true
 	}
-	drew := r.drawStandeeSprite(screen, sprite, key, wx, wy, wyaw, depthPerp, spriteSize, bottomY, br, br, br, true, false, worldLength, 0, goldMaterial{})
+	drew := r.drawStandeeSprite(screen, sprite, key, wx, wy, standeePose{yaw: wyaw}, depthPerp, spriteSize, bottomY, br, br, br, true, false, worldLength, 0, goldMaterial{})
 	r.standeeWallOcclusion = standeeWallOcclusion{}
 	return drew
 }
@@ -2703,28 +2929,36 @@ func (g *MMGame) wallStickPose(npcX, npcY float64) (x, y, yaw float64, ok bool) 
 // proportions (the texture maps u in [0,1] across it centered on the entity,
 // so a cross's intersection axis lands on the texture centre). Falls back to
 // the tile diagonal when the projection degenerates.
-func (r *Renderer) spriteFootprintWorld(spriteSizePx, depthPerp float64) float64 {
-	footprint := spriteSizePx * 2 * r.cameraBasis().halfFovTan * depthPerp / float64(r.game.worldWidth())
+func (g *MMGame) spriteFootprintWorld(spriteSizePx, depthPerp float64) float64 {
+	footprint := spriteSizePx * 2 * g.cameraBasis().halfFovTan * depthPerp / float64(g.worldWidth())
 	if footprint <= 0 {
-		footprint = float64(r.game.config.GetTileSize()) * math.Sqrt2
+		footprint = float64(g.config.GetTileSize()) * math.Sqrt2
 	}
 	return footprint
+}
+
+// standeeReach is how far from its centre a slab footprint world units wide
+// stands, whichever way it is turned.
+func (g *MMGame) standeeReach(footprint float64) float64 {
+	return footprint/2 + g.standeeHalfThickness()
 }
 
 // drawLandmarkStandee renders a render_type:"landmark_standee" entity (mage tower, church,
 // city gate, lich nexus, fountain) as a TALL crossed standee that slowly spins in
 // place - the static-token showcase spin, but as a perpendicular cross so it reads
-// as a 3D monument from any angle. spinYaw is the showcase yaw the caller already
-// computes (so it matches the single-standee spin); the second plane is spinYaw+90deg.
+// as a 3D monument from any angle. pose is the caller's showcaseSpin (so it matches
+// the single-standee spin); the second plane is pose.yaw+90deg.
 // Height scales by sprite aspect (tall art -> tall monument), feet stay anchored.
-func (r *Renderer) drawLandmarkStandee(screen, sprite *ebiten.Image, keyName string, worldX, worldY, spinYaw, depthPerp float64, sizeF, bottomF float64, b float32) bool {
+func (r *Renderer) drawLandmarkStandee(screen, sprite *ebiten.Image, keyName string, worldX, worldY float64, pose standeePose, depthPerp float64, sizeF, bottomF float64, b float32) bool {
 	if sprite == nil || sizeF <= 0 || depthPerp <= 0 {
 		return false
 	}
 	heightF := standeeHeightForWidth(sizeF, sprite.Bounds().Dx(), sprite.Bounds().Dy())
 	key := makeStandeeCoreKey(keyName, sprite, true)
-	footprint := r.spriteFootprintWorld(sizeF, depthPerp)
-	r.drawCrossedSlabs(screen, sprite, key, worldX, worldY, twoPlaneCross(spinYaw, spinYaw+math.Pi/2, footprint), depthPerp, heightF, bottomF, b, false, -1)
+	footprint := r.game.spriteFootprintWorld(sizeF, depthPerp)
+	layout := twoPlaneCross(pose.yaw, pose.yaw+math.Pi/2, footprint)
+	layout.spins = pose.spins
+	r.drawCrossedSlabs(screen, sprite, key, worldX, worldY, layout, depthPerp, heightF, bottomF, b, -1)
 	return true
 }
 

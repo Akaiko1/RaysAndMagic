@@ -35,31 +35,54 @@ func TestPaniniColumnCacheMatchesAnalyticProjection(t *testing.T) {
 }
 
 // A pair of triangles can take the wall shortcut only if it would emit the
-// very same triangles, including vertex order and material attributes.
+// very same triangles, including vertex order and material attributes; the two
+// may share vertices.
 func TestPaniniWallColumnMatchesSeparateTriangles(t *testing.T) {
 	dst := ebiten.NewImage(640, 480)
 	defer dst.Deallocate()
 	var p paniniRasterizer
+	corners := func() (out []ebiten.Vertex) {
+		for _, i := range p.indices {
+			out = append(out, p.vertices[i])
+		}
+		return out
+	}
 	for _, focal := range []float64{200, 100, 450} {
 		p.configure(dst, newPaniniProjection(320, 250, focal, 1))
 		fast := 0
 		for x := float32(0); x < 640; x++ {
-			quad := []ebiten.Vertex{{DstX: x, DstY: 13.25, ColorR: 1}, {DstX: x + 1, DstY: 13.25, ColorG: 1}, {DstX: x, DstY: 420, Custom0: 3}, {DstX: x + 1, DstY: 420, Custom2: 5}}
+			rise := float32(int(x) % 3) // level and sloped outlines
+			quad := []ebiten.Vertex{{DstX: x, DstY: 13.25, ColorR: 1}, {DstX: x + 1, DstY: 13.25 + rise, ColorG: 1}, {DstX: x, DstY: 420, Custom0: 3}, {DstX: x + 1, DstY: 420 - 2*rise, Custom2: 5}}
 			p.vertices, p.indices = p.vertices[:0], p.indices[:0]
-			if !p.appendWallColumn(&quad[0], &quad[1], &quad[2], &quad[3]) {
+			if !p.appendWallColumn(quad[:], 0) {
 				continue
 			}
 			fast++
-			vertices, indices := slices.Clone(p.vertices), slices.Clone(p.indices)
+			got := corners()
 			p.vertices, p.indices = p.vertices[:0], p.indices[:0]
 			appendProjectedTriangles(&p, quad, []uint32{0, 1, 2}, false)
 			appendProjectedTriangles(&p, quad, []uint32{1, 3, 2}, false)
-			if !slices.Equal(vertices, p.vertices) || !slices.Equal(indices, p.indices) {
+			if !slices.Equal(got, corners()) {
 				t.Fatalf("focal %g column %g diverged", focal, x)
 			}
 		}
 		if fast == 0 {
 			t.Fatalf("no ordinary columns projected at focal %g", focal)
+		}
+		// The rows of a strip are projected once and look the same.
+		strip := []ebiten.Vertex{{DstX: 320, DstY: 40}, {DstX: 321, DstY: 41}, {DstX: 320, DstY: 90, ColorR: 1}, {DstX: 321, DstY: 93, ColorR: 1}, {DstX: 320, DstY: 400}, {DstX: 321, DstY: 396}}
+		mesh := func(quads ...[]uint16) (out []ebiten.Vertex, shared int) {
+			for _, is := range quads {
+				p.vertices, p.indices = p.vertices[:0], p.indices[:0]
+				appendSurfaceMesh(&p, strip, is, paniniSurface)
+				out, shared = append(out, corners()...), len(p.vertices)
+			}
+			return out, shared
+		}
+		upper, lower := quadIndices, appendQuadIndices[uint16](nil, 2)
+		whole, vertices := mesh(slices.Concat(upper, lower))
+		if apart, _ := mesh(upper, lower); vertices != 6 || !slices.Equal(whole, apart) {
+			t.Fatalf("focal %g: a strip of three rows takes %d vertices or moved", focal, vertices)
 		}
 	}
 }
@@ -316,6 +339,7 @@ func TestPropProjectionParallelOrder(t *testing.T) {
 	var counts [3]int
 	toggle := func() {
 		other.X = 2*g.camera.X - other.X
+		r.startPropModels() // ahead of the collection, as a frame does
 		counts[len(collectPropFrame(r).projectedProps)]++
 	}
 	toggle()

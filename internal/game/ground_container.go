@@ -656,9 +656,7 @@ func (g *MMGame) groundContainerRenderInfo(c *GroundContainer, distance float64)
 	ox, oy := g.groundContainerRenderOffset(c)
 	info.ScreenXF, info.BottomF, info.SizeF, info.Visible = g.renderHelper.CalculateGroundContainerSpriteMetricsF(c.X+ox, c.Y+oy, info.Distance, g.containerRenderSizeTiles(c))
 	info.BottomF -= g.lootHopHeight(c) * info.SizeF / g.containerRenderSizeTiles(c)
-	info.ScreenX = int(info.ScreenXF)
-	info.SpriteSize = int(info.SizeF)
-	info.ScreenY = int(info.BottomF) - info.SpriteSize
+	info.ScreenX, info.ScreenY, info.SpriteSize = wholeSpritePixels(info.ScreenXF, info.BottomF, info.SizeF)
 	return info
 }
 

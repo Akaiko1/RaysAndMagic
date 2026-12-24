@@ -74,7 +74,7 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 						"TexCount": float32(1), "TexTileSize": []float32{64, 64}, "MaxMip": float32(6), "LightCount": float32(0), "Lights": make([]float32, 128),
 					}
 					vertices := []ebiten.Vertex{{DstX: 0, DstY: 0}, {DstX: w, DstY: 0}, {DstX: 0, DstY: h}, {DstX: w, DstY: h}}
-					worldDrawFloorShader(dst, vertices, []uint16{0, 1, 2, 1, 3, 2}, shader, op)
+					worldDrawFloorShader(dst, vertices, quadIndices, shader, op)
 					pixels := snapshotUIImage(dst)
 					if angle == 0 {
 						// Rows 50-59 span about eight texels in depth but only
@@ -258,7 +258,7 @@ func floorCornerScene(t *testing.T, shader *ebiten.Shader, mark byte) *image.RGB
 			"TexCount": float32(2), "TexTileSize": []float32{32, 32}, "MaxMip": float32(5),
 		}
 		verts := []ebiten.Vertex{{}, {DstX: w}, {DstY: h}, {DstX: w, DstY: h}}
-		worldDrawFloorShader(dst, verts, []uint16{0, 1, 2, 1, 3, 2}, shader, op)
+		worldDrawFloorShader(dst, verts, quadIndices, shader, op)
 		px = snapshotUIImage(dst)
 	})
 	return px
@@ -339,7 +339,7 @@ func TestDebugSim_FloorBackendParity(t *testing.T) {
 			verts := []ebiten.Vertex{{}, {DstX: w}, {DstY: h}, {DstX: w, DstY: h}}
 			for i, name := range []string{portableFloor, shaders.LoopedFloor} {
 				dst.Clear()
-				dst.DrawTrianglesShader(verts, []uint16{0, 1, 2, 1, 3, 2}, programs[name], op)
+				dst.DrawTrianglesShader(verts, quadIndices, programs[name], op)
 				samples[i] = snapshotUIImage(dst)
 			}
 		})

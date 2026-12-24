@@ -870,8 +870,9 @@ graphics:
         - {distance_tiles: 3, layers: 2}
         - {distance_tiles: 5, layers: 0}
     turn_speed_deg_per_sec: 270 # how fast monster tokens swivel toward their heading
-    npc_spin_deg_per_sec: 12    # showcase spin of non-person NPC props (0 = off); terrain sprites use env_face instead
-    env_face_deg_per_sec: 20    # scenery tokens slowly turn to face the camera (0 = fixed diagonal)
+    npc_spin_deg_per_sec: 12    # showcase spin of non-person NPC props and landmark tiles (0 = off, no_spin pins one)
+    container_spin_deg_per_sec: 60 # the same spin of loot bags and chests on the ground (0 = off)
+    env_face_deg_per_sec: 20    # standee tiles (grass) and people slowly turn to face the camera (0 = fixed diagonal); trees, rocks and crates stand still
     min_view_angle_deg: 22      # monster tokens never come closer than this to edge-on (0 = off)
     # A crossed plane's art turns to the viewer's side after the camera crosses
     # the plane's line: over cross_flip_seconds, done sooner once the camera is

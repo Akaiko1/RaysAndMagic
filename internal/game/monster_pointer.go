@@ -93,7 +93,7 @@ func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, t
 	h.tileX, h.tileY = s.monsterTile(float64(r.game.config.GetTileSize()))
 	if standee {
 		h.flipped = s.monster.StandeeMirror
-		length := r.spriteFootprintWorld(s.sizeF, s.depthPerp)
+		length := r.game.spriteFootprintWorld(s.sizeF, s.depthPerp)
 		h.dx, h.dy = math.Cos(yaw)*length, math.Sin(yaw)*length
 		h.p0x, h.p0y = x-h.dx/2, y-h.dy/2
 	}

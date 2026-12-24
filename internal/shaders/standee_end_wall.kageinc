@@ -1,9 +1,14 @@
+// The wood grain: render_standee.go's constants, kept equal by
+// TestShaderConstantsMatchGo.
+const standeeGrainDepth = 0.08
+const standeeGrainRate = 0.9
+
 // standeeEndWallGrain is the core's horizontal grain (prepareStandeePixels in
 // render_standee.go) at a level-0 row, measured from the art's top edge. It
 // fades where rows shrink below the grain's period, as the core's mips do;
 // rowsPerPixel is the caller's, taken before its surface branches.
 func standeeEndWallGrain(row float, rowsPerPixel float) float {
-	phase := (row - 0.5) * 0.9
-	detail := 1.0 - smoothstep(0.12, 0.5, rowsPerPixel*0.9/6.283185)
-	return 1.0 + 0.08*detail*sin(phase)
+	phase := (row - 0.5) * standeeGrainRate
+	detail := 1.0 - smoothstep(0.12, 0.5, rowsPerPixel*standeeGrainRate/6.283185)
+	return 1.0 + standeeGrainDepth*detail*sin(phase)
 }

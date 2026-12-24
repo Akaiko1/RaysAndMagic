@@ -20,7 +20,7 @@ func (r *Renderer) drawDoorLintel(dst *ebiten.Image, door *character.NPC) {
 		return
 	}
 	ts := g.config.GetTileSize()
-	cx, cy := g.camera.X/ts, g.camera.Y/ts
+	cx, cy := g.cameraTiles()
 	// Work in tiles, with the same plane and texture axes as the wall rays.
 	side, plane, center := 0, x/ts, y/ts
 	normal, along := cx, cy
@@ -32,7 +32,7 @@ func (r *Renderer) drawDoorLintel(dst *ebiten.Image, door *character.NPC) {
 	}
 	// From outside the slab every visible ray enters at the front face.
 	// Underneath it the face may be behind us, even with the soffit in view.
-	step := max(1, g.config.Graphics.RaysPerScreenWidth)
+	step := g.config.Graphics.ColumnsPerRay()
 	screenWidth := g.worldWidth()
 	first, end := 0, len(r.rayDirectionsX)
 	inside := math.Abs(normal-plane) <= lintelHalfDepth
@@ -91,7 +91,7 @@ func (r *Renderer) drawDoorLintel(dst *ebiten.Image, door *character.NPC) {
 		h, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(start*ts, 1)
 		if near >= minDepth {
 			r.drawSpriteTexturedWallSlice(dst, sprite, sx, width, side, wallTextureCoordFromSurface(u, flip),
-				near*ts, foot-h, -h, front, true, true, false)
+				r.wallSliceBrightness(sx, near*ts, side), flatWall(foot-h, -h), front, true, true, false, nil)
 		}
 		farH, farFoot := g.renderHelper.CalculateWallDimensionsWithHeightF(stop*ts, 1)
 		br := float32(.48 * r.wallPointBrightness(sx, start*ts))

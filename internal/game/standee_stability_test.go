@@ -59,7 +59,7 @@ func TestStandeeFootprintBoundsDirectionalSampling(t *testing.T) {
 		{"tall texture moderate angle", 100, 200, 512, 1024, 5.12, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := standeeProjectedFootprint(tc.width, tc.height, tc.texW, tc.texH)
+			got := standeeProjectedFootprint(standeeAxisFootprints(tc.width, tc.height, tc.texW, tc.texH))
 			if math.Abs(float64(got)-tc.wantFootprint) > 1e-5*max(1, tc.wantFootprint) {
 				t.Fatalf("footprint = %g, want %g", got, tc.wantFootprint)
 			}

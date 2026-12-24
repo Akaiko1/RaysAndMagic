@@ -10,6 +10,12 @@ const (
 	WeatherCodeFog   = 2
 )
 
+const mistWallFadeStart = .67
+
+func wallCover(top, y float) float {
+	return smoothstep(top-.035*View.z, top+.035*View.z, y)
+}
+
 func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 	px := raw.xy - imageDstOrigin()
 	p := paniniSourcePoint(px)
@@ -21,10 +27,13 @@ func Fragment(raw vec4, src vec2, c vec4, q vec4) vec4 {
 	weather := Opt.x
 	f := 1. - smoothstep(.45, Anchors.z, -up*z)
 	// A wall hides mist behind it, but the sky above the wall is unbroken.
-	if Anchors.x > 0. {
+	if q.x > 0. {
+		// The end of a wall before this plane: its depth, top and share. A plane
+		// just before an end covers it whole, so this fade ends at the plane.
+		f *= q.z * mix(1., smoothstep(mistWallFadeStart*z, z, q.x), wallCover(q.y, p.y))
+	} else if Anchors.x > 0. {
 		depth, top := wallColumn(p.x, Anchors.x, Anchors.y)
-		cover := smoothstep(top-.035*View.z, top+.035*View.z, p.y)
-		f *= mix(1., smoothstep(.67*z, Opt.w*z, depth), cover)
+		f *= mix(1., smoothstep(mistWallFadeStart*z, Opt.w*z, depth), wallCover(top, p.y))
 	}
 	if f < .002 {
 		return vec4(0)

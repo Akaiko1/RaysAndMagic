@@ -241,7 +241,7 @@ func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, 
 			vertex.Custom2, vertex.Custom3 = float32(style.material), float32(style.headroom)
 			m.vertices = append(m.vertices, vertex)
 		}
-		m.indices = append(m.indices, base, base+1, base+2, base+1, base+3, base+2)
+		m.indices = appendQuadIndices(m.indices, base)
 	}
 	if v.hero != nil {
 		appendRun(cx-rx, cx+rx)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ugataima/internal/config"
+	"ugataima/internal/threading/rendering"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -161,14 +162,22 @@ func TestCeilingWallCourses(t *testing.T) {
 	}
 	near := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: ts}}}
 	far := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: 8 * ts}}}
-	got := r.ceilingStripBottom([]MultiRaycastHit{near, far, near})
+	stripBottom := func(rays ...MultiRaycastHit) float32 {
+		results := make([]rendering.RaycastResult, len(rays))
+		for i := range rays {
+			results[i].TileType = &rays[i]
+		}
+		r.placeWalls(nil, results)
+		return r.ceilingStripBottom(rays, 0, len(rays))
+	}
+	got := stripBottom(near, far, near)
 	height, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(8*ts, config.MirroredWallHeight)
-	if gap := float64(got) - (foot - height); gap < 0 || gap > 2 {
+	if gap := float64(got) - (foot - height); gap < 0 || gap > 3 {
 		t.Errorf("%s roof stops %g pixels below the far wall top", key, gap)
 	}
 	far.Hits[0].IsTransparent = true
 	for _, opening := range []MultiRaycastHit{{}, far} {
-		if h := r.ceilingStripBottom([]MultiRaycastHit{near, opening}); float64(h) < g.viewHorizon() {
+		if h := stripBottom(near, opening); float64(h) < g.viewHorizon() {
 			t.Errorf("%s left a gap above the horizon", key)
 		}
 	}

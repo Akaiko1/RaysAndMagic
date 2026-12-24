@@ -2,6 +2,7 @@ package world
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"ugataima/internal/config"
@@ -477,6 +478,7 @@ func TestTileFieldContractValidation(t *testing.T) {
 	tests := []struct {
 		name    string
 		body    string
+		opaque  bool
 		wantErr string
 	}{
 		{
@@ -529,10 +531,27 @@ func TestTileFieldContractValidation(t *testing.T) {
 			name: "no_spin on a landmark",
 			body: "size_class: small_prop\n    sprite: prop\n    render_type: landmark_standee\n    no_spin: true",
 		},
+		{
+			name:    "opaque landmark",
+			body:    "size_class: small_prop\n    sprite: prop\n    render_type: landmark_standee",
+			opaque:  true,
+			wantErr: "needs transparent: true",
+		},
+		{
+			name:    "opaque standee",
+			body:    "walkable: true\n    size_class: small_prop\n    sprite: prop\n    render_type: standee",
+			opaque:  true,
+			wantErr: "needs transparent: true",
+		},
+		{
+			name:   "opaque tree",
+			body:   "size_class: tree\n    sprite: tree\n    render_type: crossed_standee",
+			opaque: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			contents := "tiles:\n  subject:\n    name: Subject\n    type: prop\n    solid: false\n    transparent: true\n    " + tt.body + "\n"
+			contents := "tiles:\n  subject:\n    name: Subject\n    type: prop\n    solid: false\n    transparent: " + strconv.FormatBool(!tt.opaque) + "\n    " + tt.body + "\n"
 			file, err := os.CreateTemp("", "tile_contract_*.yaml")
 			if err != nil {
 				t.Fatal(err)

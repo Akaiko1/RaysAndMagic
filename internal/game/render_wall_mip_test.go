@@ -372,7 +372,7 @@ func TestWallRipmapPerTextureBudgetRejectsOversizedSource(t *testing.T) {
 // RGB by A a second time. Shipped once as a dark band crawling along every
 // wall at the level-transition zone.
 func TestWallMipVerticesPremultiplyCrossoverAlpha(t *testing.T) {
-	opaque := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 101, 50, 200, 0.25, 0.30, 0.8, 1)
+	opaque := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 101, flatWall(50, 200), 0.25, 0.30, 0.8, 1)
 	if len(opaque) != 4 {
 		t.Fatalf("vertices = %d, want 4", len(opaque))
 	}
@@ -381,7 +381,7 @@ func TestWallMipVerticesPremultiplyCrossoverAlpha(t *testing.T) {
 			t.Fatalf("opaque vertex %d color = (%.3f, a=%.3f), want (0.8, a=1)", i, v.ColorR, v.ColorA)
 		}
 	}
-	faded := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 101, 50, 200, 0.25, 0.30, 0.8, 0.5)
+	faded := appendWallMipSliceVertices(nil, 256, 256, 256, 256, 100, 101, flatWall(50, 200), 0.25, 0.30, 0.8, 0.5)
 	for i, v := range faded {
 		if math.Abs(float64(v.ColorR)-0.4) > 1e-6 || math.Abs(float64(v.ColorA)-0.5) > 1e-6 {
 			t.Fatalf("faded vertex %d color = (%.3f, a=%.3f), want (0.4, a=0.5)", i, v.ColorR, v.ColorA)
@@ -417,7 +417,7 @@ func TestWallMipTriangleOptions(t *testing.T) {
 // bigger at level 6 than at level 0.
 func TestWallMipPatternPositionIsLevelInvariant(t *testing.T) {
 	const fullW, fullH, leftU, rightU = 256.0, 256.0, 0.25, 0.50
-	legacy := appendWallMipSliceVertices(nil, fullW, fullW, fullH, fullH, 0, 1, 0, 100, leftU, rightU, 1, 1)
+	legacy := appendWallMipSliceVertices(nil, fullW, fullW, fullH, fullH, 0, 1, flatWall(0, 100), leftU, rightU, 1, 1)
 	middle := fullW * wallMipSideCopies
 	if math.Abs(float64(legacy[0].SrcX)-(middle+leftU*fullW+0.5)) > 1e-4 {
 		t.Errorf("level 0 SrcX = %.4f, want the legacy %.4f", legacy[0].SrcX, middle+leftU*fullW+0.5)
@@ -433,7 +433,7 @@ func TestWallMipPatternPositionIsLevelInvariant(t *testing.T) {
 		return float64(srcX)/levelW - wallMipSideCopies // strip the middle-copy offset, back to tile units
 	}
 	for _, levelW := range []float64{128, 64, 32, 4, 1} {
-		verts := appendWallMipSliceVertices(nil, levelW, fullW, fullH, fullH, 0, 1, 0, 100, leftU, rightU, 1, 1)
+		verts := appendWallMipSliceVertices(nil, levelW, fullW, fullH, fullH, 0, 1, flatWall(0, 100), leftU, rightU, 1, 1)
 		for i, want := range []float64{leftU, rightU, leftU, rightU} {
 			got := patternU(verts[i].SrcX, levelW)
 			if math.Abs(got-(want+0.5/fullW)) > 1e-6 {
@@ -443,7 +443,7 @@ func TestWallMipPatternPositionIsLevelInvariant(t *testing.T) {
 		}
 	}
 	for _, levelH := range []float64{128, 32, 4} {
-		verts := appendWallMipSliceVertices(nil, fullW, fullW, levelH, fullH, 0, 1, 0, 100, leftU, rightU, 1, 1)
+		verts := appendWallMipSliceVertices(nil, fullW, fullW, levelH, fullH, 0, 1, flatWall(0, 100), leftU, rightU, 1, 1)
 		topSource := float64(verts[0].SrcY)
 		bottomSource := float64(verts[2].SrcY)
 		top := (topSource - gutter) / levelH
@@ -532,23 +532,24 @@ func TestWallMipCoverageAndDiagonal(t *testing.T) {
 	weights := [4]float64{(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y}
 	for _, mirror := range []bool{false, true} {
 		r := &Renderer{}
-		r.drawWallMipLayers(nil, grid, 64, 64, 3, 1, top, height, 0, 1./16, .75, true, mirror)
+		r.drawWallMipLayers(nil, grid, 64, 64, 3, 1, flatWall(top, height), 0, 1./16, .75, true, mirror, nil)
 		for row := 23; row <= 59; row++ {
 			center := float32(row) + .5
 			var got [4]float64
 			for _, batch := range r.wallMipBatches {
-				for i := 0; i < len(batch.verts); i += 4 {
-					v, w := batch.verts[i], batch.verts[i+2]
+				for i := 0; i < len(batch.indices); i += 6 {
+					v, w := batch.verts[batch.indices[i]], batch.verts[batch.indices[i+2]]
 					if center < min(v.DstY, w.DstY) || center >= max(v.DstY, w.DstY) {
 						continue
 					}
-					if v.SrcY == w.SrcY || math.Abs(float64(v.ColorR-.75*v.ColorA)) > 1e-6 {
-						t.Fatalf("invalid row mapping or tint: %+v %+v", v, w)
+					if v.SrcY == w.SrcY {
+						t.Fatalf("no slope down the texture: %+v %+v", v, w)
 					}
+					p := vertexBetween(v, w, (center-v.DstY)/(w.DstY-v.DstY))
 					for slot := range got {
-						got[slot] *= 1 - float64(v.ColorA)
+						got[slot] *= 1 - float64(p.ColorA)
 						if batch.source == grid.levels[s.ly+slot/2][s.lx+slot%2] {
-							got[slot] += float64(v.ColorA)
+							got[slot] += float64(p.ColorR) / .75
 						}
 					}
 				}
@@ -557,7 +558,9 @@ func TestWallMipCoverageAndDiagonal(t *testing.T) {
 			if mirror {
 				start -= height
 			}
-			coverage := max(0., min(float64(row+1), top+height)-max(float64(row), start))
+			// The foot's soft row lies below its edge, half a pixel lower
+			// than a row the wall covers by its share.
+			coverage := max(0., min(float64(row+1), top+height+.5)-max(float64(row), start))
 			for j, weight := range weights {
 				if math.Abs(got[j]-weight*coverage) > 1e-5 {
 					t.Fatalf("mirror=%t row=%d weight[%d]=%.6f want %.6f", mirror, row, j, got[j], weight*coverage)
@@ -581,9 +584,9 @@ func TestWallTopInsetLifetime(t *testing.T) {
 			outer -= height
 		}
 		g.wallTopBuffer[1], g.wallTopBuffer[2] = outer, outer
-		r.drawWallMipLayers(nil, grid, 64, 64, 1, 2, top, height, 0, 1./16, 1, true, mirror)
+		r.drawWallMipLayers(nil, grid, 64, 64, 1, 2, flatWall(top, height), 0, 1./16, 1, true, mirror, nil)
 		for _, x := range []int{1, 2} {
-			if g.wallTopAt(x) != outer || r.sceneryWallTop(x) != math.Ceil(outer) {
+			if g.wallTopAt(x) != outer || r.sceneryWallTop(x) != outer+.5+wallClipSlack {
 				t.Fatalf("mirror=%v x=%d geometry=%g clip=%g", mirror, x, g.wallTopAt(x), r.sceneryWallTop(x))
 			}
 		}
@@ -615,7 +618,7 @@ func TestWallTopMonsterVisibility(t *testing.T) {
 	for x := range w {
 		g.depthBuffer[x], g.wallTopBuffer[x] = d, top
 	}
-	r.drawWallMipLayers(nil, grid, 128, 128, 0, w, top, 80, 0, 1, 1, true, false)
+	r.drawWallMipLayers(nil, grid, 128, 128, 0, w, flatWall(top, 80), 0, 1, 1, true, false, nil)
 	m.Bound, m.StandeeYaw = true, math.Pi/2
 	m.X, m.Y = g.camera.X+d+g.config.GetTileSize(), g.camera.Y
 	sprite := ebiten.NewImage(64, 64)
@@ -675,7 +678,7 @@ func TestWallMipSlicesSampleInsideTheirLevel(t *testing.T) {
 			}
 			r := &Renderer{}
 			const top = 70
-			r.drawWallMipLayers(screen, rm, float64(tt.w), float64(tt.h), tt.screenX, tt.width, top, tt.height, tt.leftU, tt.rightU, 1, true, false)
+			r.drawWallMipLayers(screen, rm, float64(tt.w), float64(tt.h), tt.screenX, tt.width, flatWall(top, tt.height), tt.leftU, tt.rightU, 1, true, false, nil)
 			coarsest := image.Pt(tt.w, tt.h)
 			for _, batch := range r.wallMipBatches {
 				if len(batch.verts) == 0 {
@@ -687,6 +690,10 @@ func TestWallMipSlicesSampleInsideTheirLevel(t *testing.T) {
 				coarsest = image.Pt(min(coarsest.X, levelW), min(coarsest.Y, levelH))
 				var spans [][2]float32
 				quadOff := 0.0
+				first := batch.verts[0].DstY
+				for _, v := range batch.verts {
+					first = min(first, v.DstY)
+				}
 				for i, v := range batch.verts {
 					if v.SrcX < .5 || v.SrcX > float32(bounds.Dx())-.5 || v.SrcY < .5 || v.SrcY > float32(bounds.Dy())-.5 {
 						t.Fatalf("level %d texels wide: vertex %d samples (%.3f, %.3f) outside %v less a half texel", levelW, i, v.SrcX, v.SrcY, bounds.Size())
@@ -697,10 +704,14 @@ func TestWallMipSlicesSampleInsideTheirLevel(t *testing.T) {
 							t.Fatalf("level %d texels wide: quad %d has no slope across", levelW, i/4)
 						}
 					}
-					// The unclipped rows sample the tile's first and last
-					// full-res row centres, in the level's own height.
-					for _, edge := range []struct{ y, v float64 }{{top, .5 / float64(tt.h)}, {top + tt.height, 1 - .5/float64(tt.h)}} {
-						if v.DstY == float32(edge.y) {
+					// The outermost row and the foot's edge sample the tile's
+					// first and last full-res row centres, in the level's own
+					// height.
+					for _, edge := range []struct {
+						y float32
+						v float64
+					}{{first, .5 / float64(tt.h)}, {float32(top + tt.height), 1 - .5/float64(tt.h)}} {
+						if v.DstY == edge.y {
 							if got := (float64(v.SrcY) - wallMipVerticalGutterRows) / float64(levelH); math.Abs(got-edge.v) > 1e-4 {
 								t.Fatalf("level %d rows high: vertex %d at row %g samples tile V %.4f, want %.4f", levelH, i, edge.y, got, edge.v)
 							}

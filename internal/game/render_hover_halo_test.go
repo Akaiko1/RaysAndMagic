@@ -23,6 +23,7 @@ func TestHoverRimDepthIsTheNearestDrawnSurface(t *testing.T) {
 	g.config.Display.ScreenWidth, g.config.Display.ScreenHeight = 640, 480
 	g.camera.FOV = squareProjectionFOV(640, 480)
 	g.camera.X, g.camera.Y, g.camera.Angle = 1000, 1000, 0 // looking along +X
+	g.renderHelper = NewRenderingHelper(g)
 	r := &Renderer{game: g}
 	w := g.worldWidth()
 	bounds := image.Rect(0, 0, w, g.worldHeight())
@@ -47,13 +48,54 @@ func TestHoverRimDepthIsTheNearestDrawnSurface(t *testing.T) {
 		return f
 	}
 	slab := standeeSlab{centerDepth: 100, centerSize: 300, bottomY: 400}
+	// inColumn is a surface over screen X lo..hi, from depth 100 there to far.
+	inColumn := func(lo, hi, far float64) standeeSurface {
+		at := func(x, depth float64) (float64, float64) {
+			rx, ry := standeeRayAtScreenX(x, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
+			return rx * depth, ry * depth
+		}
+		x0, y0 := at(lo, 100)
+		x1, y1 := at(hi, far)
+		return segment(x0, y0, x1, y1)
+	}
+	// A pixel of the Panini view can reach into the column beside its centre's:
+	// centred is that column, and the pixel ends at reach in the next one.
+	panini := newPaniniProjection(float64(w)/2, g.viewHorizon(), g.viewFocal(), 1)
+	centred, reach := 0, 0.
+	for px := 0; px < w && reach-float64(centred+1) < .2; px++ {
+		centre, _ := panini.sourcePoint(float64(px)+.5, 0)
+		centred = int(centre)
+		reach, _ = panini.sourcePoint(float64(px)+1, 0)
+	}
+	if reach-float64(centred+1) < .2 {
+		t.Fatal("fixture: every pixel ends in its centre's column")
+	}
+	// late is the perspective X of a pixel's centre in the last part of its
+	// column: what starts just before it misses the column's own centre.
+	late := 0.
+	for px := w / 2; px < w && late-math.Floor(late) < .7; px++ {
+		late, _ = panini.sourcePoint(float64(px)+.5, 0)
+	}
+	if late-math.Floor(late) < .7 {
+		t.Fatal("fixture: every pixel's centre lies early in its column")
+	}
+	// between is the depth in column x of inColumn(lo, hi, far): reciprocal
+	// depth is a line over the screen.
+	between := func(x int, lo, hi, far float64) float64 {
+		share := (float64(x) + .5 - lo) / (hi - lo)
+		return 1 / ((1-share)/100 + share/far)
+	}
 
 	for _, tc := range []struct {
-		name   string
-		flat   *hoverHaloFlat
-		layers []standeeSurface
-		ends   []standeeSurface
-		want   func(x int) (float64, bool) // expected depth, and whether column x is checked
+		name      string
+		flat      *hoverHaloFlat
+		layers    []standeeSurface
+		spins     bool
+		half      int8
+		presented paniniProjection
+		ends      []standeeSurface
+		quad      bool                        // the ends are drawn as one quad each
+		want      func(x int) (float64, bool) // expected depth, and whether column x is checked
 	}{
 		{
 			name: "billboard: its one plane",
@@ -98,15 +140,58 @@ func TestHoverRimDepthIsTheNearestDrawnSurface(t *testing.T) {
 				return 70 / rx, y > 6.05 && y < 9.95
 			},
 		},
+		{
+			name:   "spinning face inside one column, off its centre: the middle of what it covers",
+			layers: []standeeSurface{inColumn(160.1, 160.4, 130)},
+			spins:  true,
+			want:   func(x int) (float64, bool) { return 2 / (1./100 + 1./130), x == 160 },
+		},
+		{
+			name:      "spinning face beside the column of its Panini pixel's centre",
+			layers:    []standeeSurface{inColumn(float64(centred+1)+.02, reach-.02, 100)},
+			spins:     true,
+			presented: panini,
+			want:      func(x int) (float64, bool) { return 100, x == centred },
+		},
+		{
+			name:   "one half of a spinning cross's face: none of the other half's columns",
+			layers: []standeeSurface{segment(100, -20, 140, 20)},
+			spins:  true,
+			half:   1, // the far one, right of the joint in the middle of the view
+			want: func(x int) (float64, bool) {
+				rx, ry := ray(max(x, w/2))
+				return 120 / (rx - ry), ry < .1
+			},
+		},
+		{
+			name:   "end wall of spinning art between column centres: not drawn",
+			layers: []standeeSurface{inColumn(150, 170, 130)},
+			spins:  true,
+			ends:   []standeeSurface{inColumn(160.6, 160.9, 60)},
+			want:   func(x int) (float64, bool) { return between(x, 150, 170, 130), x >= 150 && x < 170 },
+		},
+		{
+			name:      "end wall in one quad: every Panini pixel whose centre it covers",
+			layers:    []standeeSurface{inColumn(late-20, late+20, 130)},
+			presented: panini,
+			ends:      []standeeSurface{inColumn(late-.05, late+6, 100)},
+			quad:      true,
+			want: func(x int) (float64, bool) {
+				if first := int(late); x >= first {
+					return 100, x == first
+				}
+				return between(x, late-20, late+20, 130), x == int(late)-1
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := &hoverHaloPass{capturing: true}
 			if len(tc.layers) > 0 {
 				s := slab
-				s.surfaces = tc.layers
-				p.captureSlab(s, 0, w-1, g.viewHorizon(), standeeWallOcclusion{})
+				s.surfaces, s.spins, s.half = tc.layers, tc.spins, tc.half
+				p.captureSlab(s, 0, w-1, g.viewHorizon(), tc.presented, standeeWallOcclusion{})
 				for _, e := range tc.ends {
-					p.captureEndWall(e)
+					p.captureEndWall(e, tc.quad)
 				}
 			}
 			p.capturing = false

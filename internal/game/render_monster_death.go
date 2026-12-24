@@ -21,10 +21,10 @@ func (g *MMGame) corpseFrame(c *monsterCorpse, depth, groundBottom, size, screen
 	return a.frame(g, depth, groundBottom, size, screenX, t)
 }
 
-func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX, camY, dirX, dirY, viewDistSq float64) []UnifiedSpriteRenderData {
+func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX, camY float64, basis renderCameraBasis, viewDistSq float64) []UnifiedSpriteRenderData {
 	for i := range r.game.monsterCorpses {
 		c := &r.game.monsterCorpses[i]
-		distance, depth, ok := cullAndProject(c.x, c.y, camX, camY, dirX, dirY, 0, viewDistSq)
+		distance, depth, ok := cullAndProject(c.x, c.y, camX, camY, basis, 0, viewDistSq)
 		if !ok {
 			continue
 		}

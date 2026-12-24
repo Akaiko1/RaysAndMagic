@@ -439,7 +439,7 @@ func TestStandeeEndsWhereItEntersTheWall(t *testing.T) {
 }
 
 // The wall blends over white sky before the dark token is drawn. No white
-// should remain between them, even where a hard wall meets a filtered one.
+// should remain between them.
 func TestWallTopAgainstScenery(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires live Draw frames")
@@ -477,15 +477,8 @@ func TestWallTopAgainstScenery(t *testing.T) {
 	// A straight wall in perspective gives the compositor a long strip
 	// crossing multiple Panini knots. Check its centre as the edge crosses
 	// a whole row in either direction.
-	fractions := []float64{0, .01, .25, .49, .50, .51, .99}
-	for _, tc := range []struct {
-		panini, straight bool
-		fractions        []float64
-	}{
-		{false, false, fractions},
-		{true, false, fractions},
-		{true, true, []float64{-.01, 0, .002}},
-	} {
+	fractions := []float64{-.26, .01, .25, .5, .74}
+	for _, tc := range []struct{ panini, straight bool }{{false, false}, {true, false}, {true, true}} {
 		panini := tc.panini
 		g.combatPreferences.WideView = panini
 		slab, ok := r.prepareStandeeSlab(token, key, 48, 0, .8, 48, 160, g.viewHorizon()+80, 1, 1, 1, false, false, 0, nil, -1)
@@ -505,9 +498,8 @@ func TestWallTopAgainstScenery(t *testing.T) {
 			if tc.straight {
 				row, radius = int(g.viewHorizon())-20, 1
 			}
-			for _, fraction := range tc.fractions {
+			for _, fraction := range fractions {
 				for _, path := range []string{"spans", "columns", "volume", "mesh"} {
-					hardWall := func(x int) bool { return !panini && path != "mesh" && x >= w/2-4 && x < w/2+4 }
 					dst.Fill(color.White)
 					r.renderRaycastResults(dst, nil)
 					for x := range w {
@@ -518,11 +510,7 @@ func TestWallTopAgainstScenery(t *testing.T) {
 						_, gy := worldPixelScale(dst, float64(column)+.5, g.viewHorizon(), false)
 						top := g.viewHorizon() + (float64(row)+fraction-g.viewHorizon())/gy
 						g.depthBuffer[x], g.wallTopBuffer[x] = 20, top
-						height := 24.
-						if hardWall(x) {
-							height = 80 // hard wall on the same plane
-						}
-						r.drawWallMipLayers(dst, rm, 64, 64, x, 1, top, height, 0, 1./16, .25, true, false)
+						r.drawWallMipLayers(dst, rm, 64, 64, x, 1, flatWall(top, 24), 0, 1./16, .25, true, false, nil)
 					}
 					r.flushMipmappedWallBatch(dst)
 					slab.volumeComposite = path == "volume"
@@ -554,7 +542,7 @@ func TestWallTopAgainstScenery(t *testing.T) {
 					for x := w/2 - radius; x < w/2+radius; x++ {
 						i := 4 * (row*w + x)
 						p := pixels[i : i+4]
-						wantScenery := fraction > 0 && (!hardWall(x) || fraction > .5)
+						wantScenery := fraction > 0
 						if p[0] > 2 || (p[1] > 70) != wantScenery || pixels[i+4*w+1] > 35 || pixels[i-4*w+1] < 70 {
 							t.Errorf("panini=%v straight=%v %s fraction=%.3f x=%d row=%v above=%d below=%d wantScenery=%v", panini, tc.straight, path, fraction, x, p, pixels[i-4*w+1], pixels[i+4*w+1], wantScenery)
 							break

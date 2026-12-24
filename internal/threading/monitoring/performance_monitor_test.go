@@ -263,6 +263,47 @@ func TestParallelRendererReusesJobsAcrossFrames(t *testing.T) {
 	}
 }
 
+type laneFunc func(int)
+
+func (f laneFunc) RunLane(lane int) { f(lane) }
+
+// Started lanes run beside the caller and JoinLanes waits for all of them. A
+// lane's panic reaches the caller there and leaves the renderer usable; a
+// second start before the join is refused.
+func TestParallelRendererLanesRunBesideTheCaller(t *testing.T) {
+	renderer := rendering.NewParallelRenderer()
+	defer renderer.Stop()
+	fails := func(f func()) (failed bool) {
+		defer func() { failed = recover() != nil }()
+		f()
+		return
+	}
+	for _, broken := range []bool{true, false} {
+		release := make(chan struct{})
+		var ran atomic.Int32
+		renderer.StartLanes(2, laneFunc(func(lane int) {
+			<-release
+			if broken && lane == 0 {
+				panic("lane")
+			}
+			ran.Add(1 << lane)
+		}))
+		// Release the lanes before any verdict: Stop waits for them.
+		refused := fails(func() { renderer.StartLanes(1, laneFunc(func(int) {})) })
+		close(release)
+		joinFailed := fails(renderer.JoinLanes)
+		if !refused {
+			t.Fatal("lanes started twice")
+		}
+		if joinFailed != broken {
+			t.Fatalf("broken %v: the join did not carry the lane's outcome", broken)
+		}
+		if want := map[bool]int32{true: 2, false: 3}[broken]; ran.Load() != want {
+			t.Fatalf("broken %v: lanes %b done at the join, want %b", broken, ran.Load(), want)
+		}
+	}
+}
+
 func TestParallelRendererConcurrency(t *testing.T) {
 	renderer := rendering.NewParallelRenderer()
 	defer renderer.Stop()

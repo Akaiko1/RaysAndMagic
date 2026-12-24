@@ -1,0 +1,6 @@
+// standeeTexelAt is where u and v, 0..1 across the art, lie in it, in full-size
+// texels from its top left corner: the centres of its first and last ones at
+// either end.
+func standeeTexelAt(u float, v float, size vec2) vec2 {
+	return vec2(min(u*size.x, size.x-1.0)+0.5, v*(size.y-1.0)+0.5)
+}

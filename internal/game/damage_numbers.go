@@ -104,7 +104,7 @@ func (r *Renderer) damageBody(m *monster.Monster3D) (x, y, size float64, ok bool
 		return
 	}
 	cam, b := g.camera, r.cameraBasis()
-	s, visible := r.projectMonsterFrame(m, cam.X, cam.Y, b.dirX, b.dirY, cam.ViewDist*cam.ViewDist)
+	s, visible := r.projectMonsterFrame(m, cam.X, cam.Y, b, cam.ViewDist*cam.ViewDist)
 	if !visible || !r.tokenShowsPastWalls(s) {
 		return
 	}

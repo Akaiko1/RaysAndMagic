@@ -37,7 +37,7 @@ type hoverHaloPass struct {
 	// its extent and wall cuts from them.
 	capturing bool
 	slabs     []hoverHaloSlab
-	surfaces  []standeeSurface
+	surfaces  []hoverHaloSurface
 	// depth and occlusion describe the token's columns (hoverTokenShape);
 	// for a mesh prop, paint is each column's painter depth: that of the face
 	// giving the column its depth.
@@ -55,13 +55,23 @@ type hoverHaloPass struct {
 }
 
 // hoverHaloSlab is a slab the mask pass drew: its drawn surfaces (the pass's
-// surfaces[lo:hi]), projection, drawn columns and the wall rule it was drawn
-// with.
+// surfaces[lo:hi]), projection, drawn columns, the view's projection and the
+// wall rule it was drawn with.
 type hoverHaloSlab struct {
 	lo, hi     int
 	projection standeeProjection
 	minX, maxX int
+	presented  paniniProjection
 	occlusion  standeeWallOcclusion
+	spins      bool // as in standeeSlab, like half
+	half       int8
+}
+
+// hoverHaloSurface is one of a slab's drawn surfaces. An end wall is drawn as
+// one quad between its exact ends, or else by whole columns.
+type hoverHaloSurface struct {
+	standeeSurface
+	endWall, quad bool
 }
 
 // hoverHaloFlat is a token no slab draws, its extent in unprojected view
@@ -112,29 +122,31 @@ func (p *hoverHaloPass) release() {
 
 // captureSlab records a slab the mask pass draws over columns minX..maxX,
 // with the layers it draws.
-func (p *hoverHaloPass) captureSlab(slab standeeSlab, minX, maxX int, horizon float64, occlusion standeeWallOcclusion) {
+func (p *hoverHaloPass) captureSlab(slab standeeSlab, minX, maxX int, horizon float64, presented paniniProjection, occlusion standeeWallOcclusion) {
 	if !p.capturing || len(slab.surfaces) == 0 {
 		return
 	}
 	lo := len(p.surfaces)
 	for _, sf := range slab.surfaces[slab.firstSurface:] {
 		if sf.img != nil {
-			p.surfaces = append(p.surfaces, sf)
+			p.surfaces = append(p.surfaces, hoverHaloSurface{standeeSurface: sf})
 		}
 	}
 	p.slabs = append(p.slabs, hoverHaloSlab{
 		lo: lo, hi: len(p.surfaces),
-		projection: slab.projection(horizon), minX: minX, maxX: maxX, occlusion: occlusion,
+		projection: slab.projection(horizon), minX: minX, maxX: maxX, presented: presented, occlusion: occlusion,
+		spins: slab.spins, half: slab.half,
 	})
 }
 
 // captureEndWall adds an end wall the mask pass draws to the slab captured
 // last: seen past the slab's end, a wall can be nearer than any layer there.
-func (p *hoverHaloPass) captureEndWall(wall standeeSurface) {
+// quad tells a wall drawn as one quad from one drawn by columns.
+func (p *hoverHaloPass) captureEndWall(wall standeeSurface, quad bool) {
 	if !p.capturing || len(p.slabs) == 0 {
 		return
 	}
-	p.surfaces = append(p.surfaces, wall)
+	p.surfaces = append(p.surfaces, hoverHaloSurface{standeeSurface: wall, endWall: true, quad: quad})
 	p.slabs[len(p.slabs)-1].hi = len(p.surfaces)
 }
 
@@ -182,16 +194,22 @@ func (r *Renderer) hoverTokenShape(p *hoverHaloPass, flat *hoverHaloFlat, bounds
 	cam, basis, w := r.game.camera, r.cameraBasis(), r.game.worldWidth()
 	top, bottom = math.Inf(1), math.Inf(-1)
 	for _, s := range p.slabs {
-		for x := max(s.minX, first); x <= min(s.maxX, last); x++ {
-			rx, ry := standeeRayAtScreenX(float64(x)+0.5, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
-			for _, f := range p.surfaces[s.lo:s.hi] {
-				t, _, hit := standeeColumnHit(cam.X, cam.Y, rx, ry, f.p0x, f.p0y, f.dx, f.dy)
-				if !hit || t <= 0 {
+		lo, hi := max(s.minX, first), min(s.maxX, last)
+		for i := range p.surfaces[s.lo:s.hi] {
+			f := &p.surfaces[s.lo+i]
+			at, ok := r.hoverSurfaceCells(s, f, lo, hi)
+			if !ok {
+				continue
+			}
+			for at.next() {
+				rx, ry := standeeRayAtScreenX(at.middle, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
+				t, _, hit := standeeColumnIntersection(cam.X, cam.Y, rx, ry, f.p0x, f.p0y, f.dx, f.dy)
+				if !hit {
 					continue
 				}
 				faceTop, faceBottom, _ := s.projection.atInverseDepth(1 / t)
 				top, bottom = math.Min(top, float64(faceTop)), math.Max(bottom, float64(faceBottom))
-				if i := x - first; t < p.depth[i] {
+				if i := at.column - first; t < p.depth[i] {
 					p.depth[i], p.occlusion[i] = t, s.occlusion
 				}
 			}
@@ -202,6 +220,30 @@ func (r *Renderer) hoverTokenShape(p *hoverHaloPass, flat *hoverHaloFlat, bounds
 	}
 	fillHoverDepthGaps(p)
 	return float64(first), top, float64(last + 1), bottom, first, last, true
+}
+
+// hoverSurfaceCells are the cells of columns lo..hi in which slab s shows
+// surface f, as drawStandeeSlabColumns draws it; false when it shows in none.
+func (r *Renderer) hoverSurfaceCells(s hoverHaloSlab, f *hoverHaloSurface, lo, hi int) (faceCells, bool) {
+	if f.quad {
+		left, right, ok := r.game.renderHelper.projectSegmentSpanXF(f.p0x, f.p0y, f.p0x+f.dx, f.p0y+f.dy)
+		return newQuadCells(s.presented, left, right, lo, hi), ok
+	}
+	// Only the art itself spins or is halved: an end wall takes whole columns.
+	drawn := standeeSlab{spins: s.spins, half: s.half}
+	if f.endWall {
+		drawn = standeeSlab{}
+	}
+	raised, ok := r.standeeRaisedColumns(s.presented, drawn, f.standeeSurface, lo, hi)
+	if !ok {
+		return faceCells{}, false
+	}
+	var cells paniniProjection
+	if raised.narrow {
+		cells = s.presented
+	}
+	left, right := r.standeeFaceEnds(drawn.spins, f.standeeSurface, raised.first, raised.last)
+	return newFaceCells(cells, left, right, raised.first, raised.last), true
 }
 
 // meshFaceColumnDepths lowers depth[x-first] to the nearest point of the
@@ -357,7 +399,7 @@ func (r *Renderer) blurHoverHalo(raster *paniniRasterizer, bounds image.Rectangl
 		x, y := float32(corner.X), float32(corner.Y)
 		quad[i] = ebiten.Vertex{DstX: x, DstY: y, SrcX: x, SrcY: y, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1}
 	}
-	halo.blur.DrawTrianglesShader32(quad[:], []uint32{0, 1, 2, 1, 3, 2}, shaderProgram("hover_halo.kage"), &halo.opts)
+	halo.blur.DrawTrianglesShader32(quad[:], quadIndices32, shaderProgram("hover_halo.kage"), &halo.opts)
 	return verts, idx
 }
 
@@ -367,8 +409,6 @@ func (r *Renderer) blurHoverHalo(raster *paniniRasterizer, bounds image.Rectangl
 // beside the token takes the depth of the token's nearest column. cols keeps
 // the quads to its columns. It returns the quads and their presented bounds.
 func (r *Renderer) hoverRimQuads(halo *hoverHaloPass, raster *paniniRasterizer, bounds image.Rectangle, firstX, lastX int, cols hoverHaloColumns) ([]ebiten.Vertex, []uint32, image.Rectangle) {
-	depths, wallTops := r.game.depthBuffer, r.game.wallTopBuffer
-	cam, basis, w := r.game.camera, r.cameraBasis(), r.game.worldWidth()
 	rimTop := halo.rimTop
 	verts, idx := halo.verts[:0], halo.idx[:0]
 	area := image.Rectangle{}
@@ -384,11 +424,8 @@ func (r *Renderer) hoverRimQuads(halo *hoverHaloPass, raster *paniniRasterizer, 
 			}
 		}
 		depth, occlusion := halo.depth[i], halo.occlusion[i]
-		if x >= 0 && x < len(depths) && x < len(wallTops) && standeeColumnOccluded(depth, depths[x], occlusion.depthAllowance) {
-			rx, ry := standeeRayAtScreenX(float64(x)+0.5, w, basis.dirX, basis.dirY, basis.planeX, basis.planeY)
-			if !occlusion.matchesBackingWall(cam.X, cam.Y, rx, ry, depths[x]) {
-				columnBottom = math.Min(columnBottom, r.sceneryWallTop(x))
-			}
+		if r.game.tokenBehindWall(occlusion, x, depth) {
+			columnBottom = math.Min(columnBottom, r.sceneryWallTop(x))
 		}
 		if columnBottom <= rimTop {
 			continue
@@ -411,7 +448,7 @@ func (r *Renderer) hoverRimQuads(halo *hoverHaloPass, raster *paniniRasterizer, 
 			verts = append(verts, ebiten.Vertex{DstX: float32(px), DstY: float32(py), SrcX: float32(px), SrcY: float32(py), ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1})
 			area = area.Union(image.Rect(int(math.Floor(px)), int(math.Floor(py)), int(math.Ceil(px))+1, int(math.Ceil(py))+1))
 		}
-		idx = append(idx, base, base+1, base+2, base+1, base+3, base+2)
+		idx = appendQuadIndices(idx, base)
 	}
 	halo.verts, halo.idx = verts[:0], idx[:0]
 	return verts, idx, area

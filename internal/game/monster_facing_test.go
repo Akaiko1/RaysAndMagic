@@ -87,10 +87,11 @@ func TestFaceMonstersAlongFrameMotion(t *testing.T) {
 // only a _l sheet (mirrored for rightward motion). Direction-from-displacement
 // is pinned separately above; this pins Direction -> sprite choice.
 func TestMonsterCrowd_BillboardSpriteFacesWalkDirection(t *testing.T) {
+	cfg := loadTestConfig(t)
 	t.Chdir("../..") // real sprite sheets load from assets/
 
 	sm := graphics.NewSpriteManager()
-	g := &MMGame{camera: &FirstPersonCamera{}, sprites: sm}
+	g := &MMGame{config: cfg, camera: &FirstPersonCamera{}, sprites: sm}
 	r := &Renderer{game: g}
 
 	crowd := []string{
@@ -155,7 +156,7 @@ func TestMonsterCrowd_StandeeMirrorFacesWalkDirection(t *testing.T) {
 			for dirStep := 0; dirStep < 12; dirStep++ {
 				dir := 2 * math.Pi * float64(dirStep) / 12
 				for _, artFacesLeft := range []bool{false, true} {
-					mirror, decisive := standeeMirrorFor(camAngle, yaw, dir, artFacesLeft)
+					mirror, decisive := standeeMirrorFor(renderCameraBasis{dirX: math.Cos(camAngle), dirY: math.Sin(camAngle)}, yaw, dir, artFacesLeft)
 					sDot := math.Cos(yaw)*camRightX + math.Sin(yaw)*camRightY
 					dDot := math.Cos(dir)*camRightX + math.Sin(dir)*camRightY
 					if !decisive {

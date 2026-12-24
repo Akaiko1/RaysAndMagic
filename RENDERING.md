@@ -192,12 +192,16 @@ before gameplay resumes. The loading banner and small-UI policy are unchanged.
 
 ## Per-frame worker pools
 
-Two pools fan work out inside a frame and join before it continues. The
+Two pools fan work out inside a frame and join before it ends. The
 render pool (`ParallelRenderer`) runs the raycast in up to two chunks per
 worker, each at least four rays except the last, which takes the remainder
-(eight rays or fewer run in a loop), and,
-when more than one prop model changed, their projection in up to three lanes
-(`RunLanes`); publication and every GPU call stay on the game goroutine. The
+(eight rays or fewer run in a loop), the grid of what near trees hide in up to
+four lanes (`RunLanes`), and the projection of the changed prop models in up
+to three. The props' lanes run beside the floor and the walls
+(`startPropModels`), since the game goroutine only waited for them before;
+`collectPropModels` joins them. They read the walls' depths, so those are
+written once, right after the raycast (`writeWallDepths`). Publication and
+every GPU call stay on the game goroutine. The
 monster update (`EntityUpdater`) has its own pool. Work goes to a pool only
 when it costs more than waking the workers:
 
@@ -521,9 +525,100 @@ the existing per-layer coverage tests in the shader.
 
 Tinted tokens, single-face LOD, grazing faces and invalid volume intersections
 retain the material renderer; a fading token there is drawn as its front face,
-since translucent layers would stack into an opaque body. This change does not
-introduce tree depth occlusion or alter floor blending. Both compass images and
-standee meshes are derived render state and are never serialized.
+since translucent layers would stack into an opaque body. Both compass images
+and standee meshes are derived render state and are never serialized.
+
+## Wall edges
+
+The raycast finds one wall per ray column, but a wall is drawn to its true
+outline. Drawn in whole columns and rows, its edges stepped while the party
+walked, each in a moment of its own, and long walls seemed to shake.
+
+- **Top and bottom.** Reciprocal depth runs straight in screen X along a face,
+  so each slice takes its height at both sides (`placeWalls`, once a frame
+  before anything is drawn), and neighbours on one plane or at a shared corner
+  agree on it (`wallSideDepth`). The edge itself is a ramp one final pixel
+  high, or as high as a steep edge rises across one (`wallEdgeRamps`). The
+  foot's ramp lies wholly below the edge: a pixel of floor there reaches in
+  under the wall and would show the ground hidden beneath it.
+  `wallRamps.apply` draws a slice as one strip of rows. The lowest mip level
+  carries the coverage; the levels blended over it only add their light, so the
+  sum stays even.
+- **Sides.** `addWallEnds` follows the nearer wall from its last whole column
+  to its last corner in sight and draws the rest (`wallEnd`): whole up to half
+  a column past the corner, where the next ray takes over, then a ramp one
+  final pixel wide. The end and the last slice's side stand at the depth the
+  wall has half a column before that corner, so no height jumps when a ray
+  changes hands or a second face turns up. Wall depth stays by whole columns.
+  An end is painted among the sprites at its own depth. The shafts of light and
+  the mist plane behind it were drawn by then, so they are laid on it once more
+  at that depth (`drawAirOverWallEnd`). Two faces that share a corner between
+  two rays go on to it, on the outline of the slice under them, and are drawn
+  with the walls.
+- **Scenery and ceilings** are cut where the ramp has become opaque
+  (`standeeWallClip`, `ceilingStripBottom`).
+
+Transparent walls, vault courses and lintels keep whole columns at their sides.
+
+## Standee edges and spinning art
+
+- **Ground.** Every standee's last row covers its pixel by its share
+  (`standeeGroundCoverage`): a whole row would come and go while the party
+  walks.
+- **What spins.** `showcaseSpin` is the one owner of an idle spin and returns
+  it with `standeePose.spins` set, so scenery, landmarks and ground loot whose
+  data gives them a spin rate and no `no_spin` get the next two rules by
+  themselves. All other art (trees, built crosses, tiles, doors, monsters,
+  people) keeps whole columns, its own footprint and four taps: the same
+  treatment of the river's trees cost 0.6 ms of the frame and showed nothing.
+- **Sides.** The two sides of a spinning face cover their pixels by their share
+  too (`standeeSideCoverage`, `standeeRaisedColumns`), and a face narrower than
+  `standeeNarrowFace` pixels is drawn by displayed pixels. The joint of a cross
+  stays whole.
+- **Fine lines.** A line of the art about as wide as a pixel is bright inside
+  one pixel and dim between two, so it twinkles while the token spins.
+  `steadyFootprint` spreads the taps of a minified token over at least one
+  texel of its mip level beyond the level's own filter, and averages a face
+  squeezed to half its width over two pixels. `standeeTaps` takes 4 to 16 taps
+  over that span: they lie at most a texel of the level apart until the span is
+  longer than 16 texels.
+
+## What near trees hide
+
+In a forest the near trees cover most of the floor, the walls and the trees
+behind them, and blending every layer in turn took more than a frame at 4K.
+`treeCover` (`render_tree_cover.go`) finds what is hidden before anything of
+the world is drawn, and those parts are not submitted. It is an 8x8-pixel grid
+of the presented picture, filled on the CPU from the frame's crossed trees at
+least 64 columns wide, nearest first.
+
+A cell counts as hidden only when the arm's near sticker is opaque in every
+texel its shaders can read for the cell: the filter taps, the coarser mip level
+of a blend, the projection's error in Panini. The art's opaque squares are
+counted once per token (`solidArt`) from its full-size pixels. The arm must
+also stand wholly in front of the camera plane and of every wall in those
+columns, show its own half there, and be neither fading nor turning over. When
+in doubt a cell stays open: that costs time and never a hole in the picture.
+A frame whose trees hide less than a hundredth of the picture is drawn without
+the grid (`treeCoverMinShare`): asking it would cost more than it saves.
+
+| Layer | What is left out | Where |
+| --- | --- | --- |
+| Floor | Hidden cells: it is drawn as runs of open ones | `openFloor` |
+| Walls | A slice wholly in hidden cells | `hides`, `drawWallMipLayers` |
+| Farther tree arms | Their hidden rows, or the whole arm | `appendStrip`, `armHidden` |
+
+Everything drawn before the trees may use any hidden cell. A tree arm may use
+only cells hidden by an arm painted over it, so the grid holds painter places
+from the sort on (`orderBy`). Arms keep their entries in the painter order;
+only their submission is skipped. A strip is cut only inside its hidden rows:
+its attributes run with X alone, so the rest does not move.
+
+At the river in Panini this took the vertices of a frame from about 102,700
+to 54,300, 70,500 of the former being forest walls behind the trees; an
+ordinary Panini wall column also shares its four corners now
+(`appendWallColumn`). Ebitengine copies every vertex twice, so fewer of them
+save time on both the game and the render thread.
 
 ## Verification cases
 
@@ -544,6 +639,9 @@ standee meshes are derived render state and are never serialized.
 | Compass frame | First/repeated draw, RT/TB heading, world replacement, resize, release/rebuild | Same layer order and live contents; reuse by radius only |
 | Compass map | Small/medium/large radius, world interior/edge, near/far/diagonal/outside NPCs | Full in-world disk, circular clipping, more terrain at larger sizes, bounded live markers |
 | Standee spans | Clear/distant/low/high/sloped walls, mirrored cutouts, 2-16 shells, screen edge | Perspective and openings preserved; irrelevant walls do not split spans |
+| Wall edges | Blocks before a wall and before open sky, two headings, a walk in small steps | Every end lies half a column past its block's projected corner; a slice's sides stay between the depths of its own block; past the corner of a near block the drawn edge never jumps |
+| Tree cover | A stand of trees before a wall, four poses, plain and Panini | The frame with the grid is the one without it, within 6/255 |
+| Standee contact | Scenery, crosses and tokens, sheet and level images, three heights | The last row shows its share; a row of spinning art adds up to the face's projected width, any other art keeps whole the columns whose centres it covers |
 | Standee fallback | Side fade, transient opacity, grazing/subpixel face | Existing material path and silhouettes preserved |
 | Standee sheet | Levels 1-6, blend, tint, mirrored, single face, walls, column layout, Panini; eviction, world switch | Same pixels as the level images within 2/255; the sheet leaves with its token |
 | Panini column quad | Several knots, viewport edge, varying side attributes, a column triangle through the clipper | Two triangles per strip on the projected edges; other quads stay with the clipper; every column vertex, between knots too, on the exact projection |

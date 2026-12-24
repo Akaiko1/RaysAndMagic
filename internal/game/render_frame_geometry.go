@@ -27,17 +27,29 @@ func (g *MMGame) cameraBasis() renderCameraBasis {
 		} else {
 			b.halfFovTan = math.Tan(cam.FOV / 2)
 		}
-		b.dirX, b.dirY = math.Cos(cam.Angle), math.Sin(cam.Angle)
-		b.planeX = math.Cos(cam.Angle+math.Pi/2) * b.halfFovTan
-		b.planeY = math.Sin(cam.Angle+math.Pi/2) * b.halfFovTan
+		b.dirX, b.dirY = cam.GetForwardX(), cam.GetForwardY()
+		b.planeX, b.planeY = cam.GetRightX()*b.halfFovTan, cam.GetRightY()*b.halfFovTan
 	}
 	return *b
+}
+
+// cameraTiles is where the camera stands, in tiles: the units of the wall rays.
+func (g *MMGame) cameraTiles() (x, y float64) {
+	tileSize := g.config.GetTileSize()
+	return g.camera.X / tileSize, g.camera.Y / tileSize
 }
 
 // toCamera turns a world offset or direction into camera space: its part to
 // the right of the view and its depth along the view.
 func (b renderCameraBasis) toCamera(dx, dy float64) (right, forward float64) {
 	return b.dirX*dy - b.dirY*dx, b.dirX*dx + b.dirY*dy
+}
+
+// sideOfLine is how far (px, py) stands off the line through (x, y) along
+// (dirX, dirY), in lengths of that direction. A camera above zero sees the
+// direction run from left to right, one below zero from right to left.
+func sideOfLine(px, py, x, y, dirX, dirY float64) float64 {
+	return dirX*(py-y) - dirY*(px-x)
 }
 
 // CPU-only storage for globally interleaved cross arms. The frame boundary,

@@ -62,9 +62,9 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 	}
 	lo, hi := max(slab.minX, clipMin), min(slab.maxX, clipMax)
 	cam, basis := r.game.camera, r.cameraBasis()
-	horizon := r.game.viewHorizon()
+	projection := slab.projection(r.game.viewHorizon())
 	bounds := sf.img.Bounds()
-	tw, th := float32(bounds.Dx()), float32(bounds.Dy())
+	tw, th := float64(bounds.Dx()), float32(bounds.Dy())
 	verts, indices := r.standeeVerts[:0], r.standeeMaterialIdx[:0]
 	for x := lo; x <= hi; x++ {
 		rx, ry := standeeRayAtScreenX(float64(x)+.5, r.game.worldWidth(), basis.dirX, basis.dirY, basis.planeX, basis.planeY)
@@ -72,30 +72,24 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 		if !ok {
 			continue
 		}
-		height := slab.centerSize * slab.centerDepth / depth
-		bottom := horizon + (slab.bottomY-horizon)*slab.centerDepth/depth
-		top := bottom - height
+		top, bottom, height := projection.atInverseDepth(1 / depth)
 		drawBottom := bottom
-		if x < len(r.game.depthBuffer) && standeeColumnOccluded(depth, r.game.depthBuffer[x], 0) {
-			drawBottom = math.Min(drawBottom, r.sceneryWallTop(x))
-		}
-		if drawBottom <= top {
+		switch clip := r.standeeColumnClip(x, depth, top, bottom); clip.state {
+		case standeeClipHidden:
 			continue
+		case standeeClipWall:
+			drawBottom = float32(clip.top)
 		}
-		if sf.mirrored {
-			u = 1 - u
-		}
-		sx := float32(bounds.Min.X) + float32(u)*(tw-1) + .5
+		sx := float32(bounds.Min.X) + standeeSourceX(u, sf.mirrored, tw)
 		sy := float32(bounds.Min.Y) + .5
-		ey := sy + float32((drawBottom-top)/height)*(th-1)
+		ey := sy + (drawBottom-top)/height*(th-1)
 		left, right := r.standeeColumnEdges(sf, x, lo, hi, depth)
-		base := uint32(len(verts))
-		verts = append(verts,
-			ebiten.Vertex{DstX: float32(left), DstY: float32(top), SrcX: sx, SrcY: sy},
-			ebiten.Vertex{DstX: float32(right), DstY: float32(top), SrcX: sx, SrcY: sy},
-			ebiten.Vertex{DstX: float32(left), DstY: float32(drawBottom), SrcX: sx, SrcY: ey},
-			ebiten.Vertex{DstX: float32(right), DstY: float32(drawBottom), SrcX: sx, SrcY: ey})
-		indices = append(indices, base, base+1, base+2, base+1, base+3, base+2)
+		verts, indices = appendQuad(verts, indices, &[4]ebiten.Vertex{
+			{DstX: float32(left), DstY: top, SrcX: sx, SrcY: sy},
+			{DstX: float32(right), DstY: top, SrcX: sx, SrcY: sy},
+			{DstX: float32(left), DstY: drawBottom, SrcX: sx, SrcY: ey},
+			{DstX: float32(right), DstY: drawBottom, SrcX: sx, SrcY: ey},
+		})
 	}
 	if len(indices) > 0 {
 		worldDrawTrianglesShader32(screen, verts, indices, shaderProgram("crystal_shimmer.kage"), opts)
@@ -114,5 +108,5 @@ func (r *Renderer) drawBillboardCrystalShimmer(screen *ebiten.Image, npc *charac
 		{DstX: float32(left + size), DstY: float32(top), SrcX: float32(b.Max.X), SrcY: float32(b.Min.Y)},
 		{DstX: float32(left), DstY: float32(top + size), SrcX: float32(b.Min.X), SrcY: float32(b.Max.Y)},
 		{DstX: float32(left + size), DstY: float32(top + size), SrcX: float32(b.Max.X), SrcY: float32(b.Max.Y)}}
-	worldDrawTrianglesShader(screen, vertices, []uint16{0, 1, 2, 1, 3, 2}, shaderProgram("crystal_shimmer.kage"), opts)
+	worldDrawTrianglesShader(screen, vertices, quadIndices, shaderProgram("crystal_shimmer.kage"), opts)
 }

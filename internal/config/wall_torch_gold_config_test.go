@@ -48,6 +48,31 @@ func TestWallTorchAndGoldSettings(t *testing.T) {
 			t.Fatalf("cross_flip_seconds %v: error %v", seconds, err)
 		}
 	}
+	standee := []struct {
+		key string
+		set func(*StandeeConfig, float64)
+	}{
+		{"thickness_tiles", func(c *StandeeConfig, v float64) { c.ThicknessTiles = v }},
+		{"core_tint", func(c *StandeeConfig, v float64) { c.CoreTint = v }},
+		{"turn_speed_deg_per_sec", func(c *StandeeConfig, v float64) { c.TurnSpeedDegPerSec = v }},
+		{"npc_spin_deg_per_sec", func(c *StandeeConfig, v float64) { c.NPCSpinDegPerSec = v }},
+		{"container_spin_deg_per_sec", func(c *StandeeConfig, v float64) { c.ContainerSpinDegPerSec = v }},
+		{"env_face_deg_per_sec", func(c *StandeeConfig, v float64) { c.EnvFaceDegPerSec = v }},
+		{"min_view_angle_deg", func(c *StandeeConfig, v float64) { c.MinViewAngleDeg = v }},
+	}
+	for i, tt := range standee {
+		var c StandeeConfig
+		tt.set(&c, [2]float64{math.NaN(), math.Inf(1)}[i%2])
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "graphics.standee."+tt.key+":") {
+			t.Fatalf("%s: error %v, want one naming the key", tt.key, err)
+		}
+		// A slab has no thickness below zero; the other values may turn or
+		// switch a thing the other way.
+		tt.set(&c, -12)
+		if err := c.Validate(); (err != nil) != (tt.key == "thickness_tiles") {
+			t.Fatalf("%s: a negative value gives %v", tt.key, err)
+		}
+	}
 	for _, passes := range []float64{0, -1, math.NaN()} {
 		c := GoldReflectionRenderConfig{TilesPerPass: passes}
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "graphics.gold_reflection.tiles_per_pass") {

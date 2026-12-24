@@ -185,8 +185,7 @@ func (r *Renderer) drawDissolveStroke(screen *ebiten.Image, st dissolveStroke, l
 	appendSection(lead)
 	idx := r.standeeIdx[:0]
 	for i := 1; i < len(verts)/2; i++ {
-		b := uint16(i*2 - 2)
-		idx = append(idx, b, b+1, b+2, b+1, b+3, b+2)
+		idx = appendQuadIndices(idx, uint16(i*2-2))
 	}
 	if len(idx) > 0 {
 		r.weaponMaterialOpts.Blend = weaponShaderBlend(st.blend)

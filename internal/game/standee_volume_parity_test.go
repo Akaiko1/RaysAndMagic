@@ -148,7 +148,7 @@ func TestStandeeVolumeMatchesMaterialPath(t *testing.T) {
 		sizeF = tile * float64(w) / (2 * math.Tan(g.camera.FOV/2) * depth)
 		heightF = sizeF * float64(sprite.Bounds().Dy()) / float64(sprite.Bounds().Dx())
 		bottomF = r.game.renderHelper.calculateFloorScreenYF(depth)
-		footprint = r.spriteFootprintWorld(sizeF, depth)
+		footprint = r.game.spriteFootprintWorld(sizeF, depth)
 		probe, ok := r.prepareStandeeSlab(sprite, key, worldX, worldY, yawA, depth,
 			heightF, bottomF, 1, 1, 1, true, false, footprint, r.standeeSurfaces[:0], -1)
 		r.standeeSurfaces = probe.surfaces[:0]
@@ -179,8 +179,9 @@ func TestStandeeVolumeMatchesMaterialPath(t *testing.T) {
 				}
 			}
 			img.Clear()
-			r.drawCrossedSlabs(img, sprite, key, worldX, worldY, twoPlaneCross(yawA, yawB, footprint),
-				depth, heightF, bottomF, 1, volume, -1)
+			layout := twoPlaneCross(yawA, yawB, footprint)
+			layout.volume = volume
+			r.drawCrossedSlabs(img, sprite, key, worldX, worldY, layout, depth, heightF, bottomF, 1, -1)
 		})
 		pix := make([]byte, 4*w*h)
 		img.ReadPixels(pix)

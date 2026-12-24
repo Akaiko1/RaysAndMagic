@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
 	"ugataima/internal/world"
@@ -17,18 +18,16 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// A natural cross spends shells where a plane shows its side: the plane seen
-// along its length carries them, beside the view as well as ahead, the plane
-// seen face-on none, and the distance band of the logical camera caps them.
-// Drives the split and whole-cross paths without GPU readback; pixel parity
-// remains in the live GPU suite.
-func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
-	previousConfig := config.GlobalConfig
-	t.Cleanup(func() { config.GlobalConfig = previousConfig })
+// solidTreeWorld is an empty world in a window of the given size, where the
+// forest tree's art is one opaque square. It seeds CPU-backed textures: normal
+// CI has no live GPU readback.
+func solidTreeWorld(t *testing.T, width, height int) (*MMGame, *Renderer) {
+	t.Helper()
+	previousConfig, previousTiles := config.GlobalConfig, world.GlobalTileManager
+	t.Cleanup(func() { config.GlobalConfig, world.GlobalTileManager = previousConfig, previousTiles })
 	cfg := loadTestConfig(t)
+	cfg.Display.ScreenWidth, cfg.Display.ScreenHeight = width, height
 	t.Chdir("../..")
-	previous := world.GlobalTileManager
-	t.Cleanup(func() { world.GlobalTileManager = previous })
 	tm := world.NewTileManager(cfg.Graphics.SizeClasses)
 	if err := tm.LoadTileConfig("assets/tiles.yaml"); err != nil {
 		t.Fatal(err)
@@ -41,11 +40,31 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 	g.depthBuffer = make([]float64, g.worldWidth())
 	g.wallTopBuffer = make([]float64, g.worldWidth())
 	r := &Renderer{game: g}
-	// Seed CPU-backed geometry textures; normal CI has no live GPU readback.
-	sprite := g.sprites.GetSprite("tree")
+	name := treeStandeeSpriteName(world.TileTree)
+	sprite := g.sprites.GetSprite(name)
 	cpu := image.NewRGBA(sprite.Bounds())
 	draw.Draw(cpu, cpu.Bounds(), image.White, image.Point{}, draw.Src)
-	r.standeeCoreSilhouetteFromCPU(makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, "tree"), sprite, true), sprite, cpu)
+	r.standeeCoreSilhouetteFromCPU(makeStandeeCoreKey(r.prefixedStandeeKeyName(crossStandeePrefix, name), sprite, true), sprite, cpu)
+	return g, r
+}
+
+// solidTreeAt is the frame's entry of a tree two tiles tall on tile (tx, ty).
+func solidTreeAt(g *MMGame, tx, ty int) UnifiedSpriteRenderData {
+	ts := float64(g.config.GetTileSize())
+	x, y := TileCenterFromTile(tx, ty, ts)
+	_, depth := g.cameraBasis().toCamera(x-g.camera.X, y-g.camera.Y)
+	return UnifiedSpriteRenderData{spriteType: SpriteTypeTree, tileType: world.TileTree, tileX: tx, tileY: ty,
+		sizeF: 2 * ts * g.viewFocal() / depth, bottomF: g.renderHelper.calculateFloorScreenYF(depth), depthPerp: depth}
+}
+
+// A natural cross spends shells where a plane shows its side: the plane seen
+// along its length carries them, beside the view as well as ahead, the plane
+// seen face-on none, and the distance band of the logical camera caps them.
+// Drives the split and whole-cross paths without GPU readback; pixel parity
+// remains in the live GPU suite.
+func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
+	g, r := solidTreeWorld(t, 1024, 768)
+	cfg := g.config
 	dst := ebiten.NewImage(g.worldWidth(), g.worldHeight())
 	defer dst.Deallocate()
 	cfg.Graphics.Standee.CrossedStandeeLayers = config.CrossedStandeeLayersConfig{
@@ -55,7 +74,7 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 		},
 	}
 	// Use the same source art for both classifications so only dispatch differs.
-	tile := tm.GetTileData(world.TileTree)
+	tile := world.GlobalTileManager.GetTileData(world.TileTree)
 	if tile == nil || tile.RenderType != config.TileRenderCrossedStandee {
 		t.Fatal("fixture needs a natural tree tile")
 	}
@@ -77,9 +96,7 @@ func TestNaturalCrossBudgetLogicalCamera(t *testing.T) {
 			t.Fatal("missing outer faces")
 			return 0
 		}
-		depth := (x-g.camera.X)*math.Cos(g.camera.Angle) + (y-g.camera.Y)*math.Sin(g.camera.Angle)
-		size := 2 * ts * g.viewFocal() / depth
-		entry := UnifiedSpriteRenderData{spriteType: SpriteTypeTree, tileType: world.TileTree, tileX: 10, tileY: 10, spriteName: "tree", sizeF: size, bottomF: g.renderHelper.calculateFloorScreenYF(depth), depthPerp: depth}
+		entry := solidTreeAt(g, 10, 10)
 		r.crossedGeometry.begin()
 		parts := r.splitCrossedTreesForPainterOrder([]UnifiedSpriteRenderData{entry}, 0, 1)
 		if len(parts) != 4 {
@@ -343,6 +360,52 @@ func TestDressingKeepsItsSideOfTreeArms(t *testing.T) {
 	if g := place(3.325, 12.825, off); g.pinned || g.depth != 12.825 {
 		t.Fatal("an arm elsewhere on screen moved the dressing")
 	}
+
+	// A face over both halves of a cross: behind the nearer arm on the left,
+	// in front of the farther one on the right. Each half of the picture
+	// keeps its own side, wherever the arms end.
+	hides := treeArmBound{key: spritePaintKey{paint: 8, depth: 8, index: 3}, lo: 0, hi: 110, x0: 0, z0: 10, x1: -.5, z1: 6}
+	behind := treeArmBound{key: spritePaintKey{paint: 7.5, depth: 7.5, index: 4}, lo: 100, hi: 200, x0: 0, z0: 10, x1: .3, z1: 5}
+	for _, tc := range []struct {
+		name                        string
+		hidesRight, behindLeft      float32
+		wantCut                     bool
+		wantLeftOver, wantRightOver bool // over the arm that covers that side
+	}{
+		{"one centre", 105, 105, true, false, true},
+		{"a gap between two trees", 103, 107, true, false, true},
+		{"only the thickness overlaps", 95, 95, false, true, true},
+		{"the arms cover it together", 200, 0, false, true, true},
+	} {
+		a, c := hides, behind
+		a.left, a.right, c.left, c.right = 0, tc.hidesRight, tc.behindLeft, 200
+		var faces []worldMeshFace
+		b := worldModelBuilder{faces: &faces, arms: []treeArmBound{a, c}}
+		f := worldMeshFace{depth: 9.3}
+		for i := range f.vertices {
+			f.vertices[i].DstX, f.vertices[i].DstY = 100+float32(i)*5, float32(i%2)*8
+			f.vertices[i].Custom3 = float32(worldGrass) + worldWholeFace
+		}
+		b.appendAmongArms(&f, -.2)
+		area := float32(0)
+		for i := range faces {
+			v := &faces[i].vertices
+			if whole := worldCoverFace(v[0].Custom3); whole == tc.wantCut {
+				t.Errorf("%s: part %d passes for a whole face: %t", tc.name, i, whole)
+			}
+			area += float32(math.Abs(float64((v[1].DstX-v[0].DstX)*(v[2].DstY-v[0].DstY)-(v[2].DstX-v[0].DstX)*(v[1].DstY-v[0].DstY)))) / 2
+			mid := (v[0].DstX + v[1].DstX + v[2].DstX) / 3
+			if mid < tc.hidesRight && !faces[i].paintsBefore(a.key) != tc.wantLeftOver {
+				t.Errorf("%s: the part at %g is on the wrong side of the arm that hides it", tc.name, mid)
+			}
+			if mid > tc.behindLeft && !faces[i].paintsBefore(c.key) != tc.wantRightOver {
+				t.Errorf("%s: the part at %g is on the wrong side of the arm behind it", tc.name, mid)
+			}
+		}
+		if (len(faces) > 1) != tc.wantCut || math.Abs(float64(area-40)) > 1e-3 {
+			t.Errorf("%s: %d parts cover %g of 40", tc.name, len(faces), area)
+		}
+	}
 }
 
 func TestCrossedTreeArmsInterleaveWithAdjacentStandee(t *testing.T) {
@@ -480,11 +543,10 @@ func paintedCrossArms(r *Renderer, tileType world.TileType3D, tiles ...[2]int) [
 	g := r.game
 	ts := float64(g.config.GetTileSize())
 	var sprites []UnifiedSpriteRenderData
-	dirX, dirY := math.Cos(g.camera.Angle), math.Sin(g.camera.Angle)
 	for _, tile := range tiles {
 		td := TransparentSpriteData{tileX: tile[0], tileY: tile[1], tileType: tileType}
 		td.worldX, td.worldY = TileCenterFromTile(tile[0], tile[1], ts)
-		if s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, dirX, dirY, g.camera.ViewDist*g.camera.ViewDist); ok {
+		if s, ok := r.crossedTreeRenderData(&td, g.camera.X, g.camera.Y, g.cameraBasis(), g.camera.ViewDist*g.camera.ViewDist); ok {
 			sprites = append(sprites, s)
 		}
 	}
@@ -984,6 +1046,107 @@ func TestRetainedSpriteCPUAvoidsReadbackForStandeeBuilds(t *testing.T) {
 	}
 }
 
+// Whatever its data sets to spin is drawn as spinning art: landmark tiles,
+// scenery NPCs and ground containers. A zero rate or no_spin draws it at rest.
+func TestWhatIsSetToSpinDrawsAsSpinningArt(t *testing.T) {
+	cfg := setupPreviewSandboxTest(t)
+	game := newTestGame(cfg, newTestWorldSized(cfg, 20, 20))
+	game.camera.FOV = squareProjectionFOV(cfg.GetScreenWidth(), cfg.GetScreenHeight())
+	game.camera.ViewDist = cfg.GetViewDistance()
+	ts := float64(cfg.GetTileSize())
+	game.camera.X, game.camera.Y, game.camera.Angle = 5.5*ts, 5.5*ts, 0
+	game.renderHelper = NewRenderingHelper(game)
+	r := &Renderer{game: game}
+	defer r.resetMapRenderResourceResidency()
+	width := game.worldWidth()
+	game.depthBuffer, game.wallTopBuffer = make([]float64, width), make([]float64, width)
+	for x := range game.depthBuffer {
+		game.depthBuffer[x] = game.camera.ViewDist
+	}
+	pixels := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for i := range pixels.Pix {
+		pixels.Pix[i] = 0xff
+	}
+	sprite, dst := ebiten.NewImage(32, 32), ebiten.NewImage(width, game.worldHeight())
+	defer sprite.Deallocate()
+	defer dst.Deallocate()
+	for _, prefix := range []string{landmarkStandeePrefix, npcStandeePrefix, containerStandeePrefix} {
+		for _, animated := range []bool{false, true} {
+			r.standeeCoreSilhouetteFromCPU(makeStandeeCoreKey(r.prefixedStandeeKeyName(prefix, "sample"), sprite, animated), sprite, pixels)
+		}
+	}
+	size, bottom := game.renderHelper.CalculateWallDimensionsWithHeightF(3*ts, 1)
+	at := UnifiedSpriteRenderData{sprite: sprite, spriteName: "sample", tileX: 8, tileY: 5,
+		screenXF: float64(width) / 2, sizeF: size, bottomF: bottom, depthPerp: 3 * ts, distance: 3 * ts}
+	tile := func(key string) func() {
+		return func() {
+			s := at
+			var ok bool
+			if s.tileType, ok = world.GlobalTileManager.GetTileTypeFromKey(key); !ok {
+				t.Fatalf("no tile %s", key)
+			}
+			r.drawUnifiedEnvironmentSprite(dst, s)
+		}
+	}
+	npc := func(category string, noSpin bool) func() {
+		return func() {
+			s := at
+			s.npc = &character.NPC{X: 8.5 * ts, Y: 5.5 * ts, Sprite: "sample", RenderCategory: category, NoSpin: noSpin}
+			r.drawUnifiedNPCSprite(dst, s)
+		}
+	}
+	chest := func() {
+		s := at
+		s.groundContainer = &GroundContainer{X: 8.5 * ts, Y: 5.5 * ts, Sprite: "sample"}
+		r.drawUnifiedGroundContainerSprite(dst, s)
+	}
+	for _, tt := range []struct {
+		name  string
+		draw  func()
+		rate  *float64
+		fixed bool
+	}{
+		{"landmark tile", tile("city_fountain"), &cfg.Graphics.Standee.NPCSpinDegPerSec, false},
+		{"landmark tile, no_spin", tile("sakura_main_shrine"), &cfg.Graphics.Standee.NPCSpinDegPerSec, true},
+		{"scenery NPC", npc("scenery", false), &cfg.Graphics.Standee.NPCSpinDegPerSec, false},
+		{"scenery NPC, no_spin", npc("scenery", true), &cfg.Graphics.Standee.NPCSpinDegPerSec, true},
+		{"landmark NPC", npc("landmark", false), &cfg.Graphics.Standee.NPCSpinDegPerSec, false},
+		{"landmark NPC, no_spin", npc("landmark", true), &cfg.Graphics.Standee.NPCSpinDegPerSec, true},
+		{"chest", chest, &cfg.Graphics.Standee.ContainerSpinDegPerSec, false},
+	} {
+		shipped := *tt.rate
+		for _, rate := range []float64{12, -12, 0} {
+			*tt.rate = rate
+			want := 0.
+			if !tt.fixed {
+				want = rate
+			}
+			// facing draws the art after so many seconds and returns the way its
+			// face runs, in degrees.
+			facing := func(seconds int64) float64 {
+				game.frameCount = seconds * int64(cfg.GetTPS())
+				r.hoverHalo.capturing, r.hoverHalo.slabs, r.hoverHalo.surfaces = true, r.hoverHalo.slabs[:0], r.hoverHalo.surfaces[:0]
+				tt.draw()
+				if len(r.hoverHalo.slabs) == 0 {
+					t.Fatalf("%s at %g: nothing drawn", tt.name, rate)
+				}
+				for _, slab := range r.hoverHalo.slabs {
+					if slab.spins != (want != 0) {
+						t.Errorf("%s at %g: drawn as spinning art = %v, want %v", tt.name, rate, slab.spins, want != 0)
+					}
+				}
+				face := r.hoverHalo.surfaces[r.hoverHalo.slabs[0].lo]
+				return math.Atan2(face.dy, face.dx) * 180 / math.Pi
+			}
+			// A face looks the same turned half round.
+			if turned := math.Remainder(facing(1)-facing(0), 180); math.Abs(turned-want) > 1e-6 {
+				t.Errorf("%s at %g: turned %g degrees in a second, want %g", tt.name, rate, turned, want)
+			}
+		}
+		*tt.rate = shipped
+	}
+}
+
 // A wall hides what stands behind it and below its top. Under the open sky a
 // standee taller than the wall shows above it, even when every one of its
 // columns is behind that wall; under a roof the wall hides it whole. A flat
@@ -1001,9 +1164,9 @@ func TestWallHidesOnlyWhatItCoversUnderOpenSky(t *testing.T) {
 		t.Fatal("no city_house_4 wall tile")
 	}
 	const wallTiles, behindTiles = 6.0, 10.0
-	// A standee behind the wall, heightTiles tall, centred on column x.
-	standee := func(heightTiles float64, x int) UnifiedSpriteRenderData {
-		depth := behindTiles * ts
+	// A standee at a depth, heightTiles tall, centred on column x.
+	standee := func(depthTiles, heightTiles float64, x int) UnifiedSpriteRenderData {
+		depth := depthTiles * ts
 		height, bottom := game.renderHelper.CalculateWallDimensionsWithHeightF(depth, heightTiles)
 		return UnifiedSpriteRenderData{screenXF: float64(x), sizeF: height, bottomF: bottom, depthPerp: depth}
 	}
@@ -1013,20 +1176,24 @@ func TestWallHidesOnlyWhatItCoversUnderOpenSky(t *testing.T) {
 		name        string
 		outdoor     bool
 		heightTiles float64
-		want        bool
+		want, prop  bool // facing the camera; turned at any angle
 	}{
-		{"open sky, taller than the wall", true, 2, true},
-		{"open sky, as tall as the wall", true, 1, false},
-		{"under a roof, taller than the wall", false, 2, false},
+		{"open sky, taller than the wall", true, 2, true, true},
+		{"open sky, taller at its near end alone", true, 1.3, false, true},
+		{"open sky, as tall as the wall", true, 1, false, false},
+		{"under a roof, taller than the wall", false, 2, false, false},
 	} {
 		game.dayNightOutdoor = tt.outdoor
 		for x := range game.depthBuffer {
 			game.depthBuffer[x], game.wallTopBuffer[x] = game.camera.ViewDist, 0
 		}
 		r.writeWallColumns(0, width, wallTiles*ts, wall) // the wall fills the view
-		s := standee(tt.heightTiles, width/2)
+		s := standee(behindTiles, tt.heightTiles, width/2)
 		if got := r.standeeShowsPastWalls(s); got != tt.want {
 			t.Errorf("%s: standee shows = %v, want %v", tt.name, got, tt.want)
+		}
+		if got := r.propShowsPastWalls(s); got != tt.prop {
+			t.Errorf("%s: prop shows = %v, want %v", tt.name, got, tt.prop)
 		}
 		if r.spriteDepthBufferVisible(s) {
 			t.Errorf("%s: a flat sprite with a wall in every column must stay hidden", tt.name)
@@ -1038,7 +1205,28 @@ func TestWallHidesOnlyWhatItCoversUnderOpenSky(t *testing.T) {
 		game.depthBuffer[x], game.wallTopBuffer[x] = game.camera.ViewDist, 0
 	}
 	r.writeWallColumns(0, width/2, wallTiles*ts, wall)
-	if s := standee(1, width*3/4); !r.standeeShowsPastWalls(s) || !r.spriteDepthBufferVisible(s) {
+	if s := standee(behindTiles, 1, width*3/4); !r.standeeShowsPastWalls(s) || !r.spriteDepthBufferVisible(s) {
 		t.Error("a sprite beside the wall must show")
+	}
+	// A prop at the side of the view, turned 30 degrees: its far end stands
+	// nearer the middle than its face-on span, and shows past the wall's side.
+	const propTiles, turn = 3.0, 30 * math.Pi / 180
+	s := standee(propTiles, 1, width*7/8)
+	basis := r.cameraBasis()
+	half := r.game.spriteFootprintWorld(s.sizeF, s.depthPerp) / 2
+	lateral := (s.screenXF - float64(width)/2) / game.viewFocal() * s.depthPerp
+	along, across := s.depthPerp+half*math.Sin(turn), lateral-half*math.Cos(turn)
+	end, _, _ := game.renderHelper.projectToScreenXF(
+		game.camera.X+basis.dirX*along-basis.dirY*across, game.camera.Y+basis.dirY*along+basis.dirX*across)
+	from := int(math.Ceil(end)) + 1
+	if faceOn := s.screenXF - s.sizeF/2; float64(from) >= faceOn {
+		t.Fatalf("fixture: the wall from column %d leaves the face-on span from %g open", from, faceOn)
+	}
+	for x := range game.depthBuffer {
+		game.depthBuffer[x], game.wallTopBuffer[x] = game.camera.ViewDist, 0
+	}
+	r.writeWallColumns(from, width-from, (propTiles-1)*ts, wall)
+	if r.standeeShowsPastWalls(s) || !r.propShowsPastWalls(s) {
+		t.Errorf("a prop's end in column %g beside a wall from %d: face-on shows %v, turned %v, want only the turned one", end, from, r.standeeShowsPastWalls(s), r.propShowsPastWalls(s))
 	}
 }

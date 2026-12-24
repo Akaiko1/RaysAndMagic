@@ -1,10 +1,22 @@
-// The last source row is clamped by linear sampling. At a minified
-// ground contact, integrate its coverage over the last screen pixel so
-// that a whole row of roots cannot pop in together. Use the full frame,
-// never a strip bound, interior cut or occluding wall.
-func standeeGroundCoverage(width float, row float, height float, rowsPerPixel float) float {
-	if width >= 0.0 {
-		return 1.0
+// standeeGroundCoverage is the share of its pixel that art standing on the
+// ground fills at its last row. Whole rows would step while the ground beside
+// them glides. row is measured from the art's top edge, height rows tall; use
+// the full frame, never a strip bound, an interior cut or an occluding wall.
+func standeeGroundCoverage(row float, height float, rowsPerPixel float) float {
+	return clamp((height-0.5-row)/max(rowsPerPixel, 0.0001), 0.0, 1.0)
+}
+
+// standeeSideCoverage is what a pixel shows of a face at its two sides: the
+// middle of the part of the face inside the pixel, and that part's share of
+// it. u runs 0 to 1 along the face and changes by change over the pixel.
+// Whole columns would come and go while the token spins. Any other art is
+// whole; between walls a share would let the background through.
+func standeeSideCoverage(u float, change float, spins bool) (float, float) {
+	if !spins {
+		return clamp(u, 0.0, 1.0), 1.0
 	}
-	return clamp((height - 0.5 - row) / max(rowsPerPixel, 1.0), 0.0, 1.0)
+	pixel := max(abs(change), 0.0001)
+	from := clamp(u-0.5*pixel, 0.0, 1.0)
+	to := clamp(u+0.5*pixel, 0.0, 1.0)
+	return 0.5 * (from + to), (to - from) / pixel
 }

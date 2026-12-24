@@ -23,6 +23,7 @@ Tiles are loaded by `TileManager` at startup. Read
 
 `solid`, `walkable`, `transparent`, and `render_type` are separate controls.
 Choose collision, standing permission, ray continuation, and drawing explicitly.
+`standee` and `landmark_standee` need `transparent: true` (validated at load).
 `wall_mounted` is valid only on `standee`; `no_spin` only on `standee` or
 `landmark_standee`. A cross already has fixed planes on the diagonals. Its art
 reads unmirrored from either side of a plane: within

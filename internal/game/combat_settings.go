@@ -24,10 +24,8 @@ type combatPreferences struct {
 func combatPreferencesPath() string { return storage.AppSavePath("combat_settings.json") }
 
 func (g *MMGame) loadCombatPreferences() {
-	g.combatPreferences = combatPreferences{}
-	if prefs, ok := loadSettingsJSON[combatPreferences](combatPreferencesPath(), "combat"); ok {
-		g.combatPreferences = prefs
-	}
+	// The aurora shows until the player switches it off.
+	g.combatPreferences, _ = loadSettingsJSON(combatPreferencesPath(), "combat", combatPreferences{TurnBasedOverlay: true})
 }
 
 func (g *MMGame) saveCombatPreferences() {

@@ -26,5 +26,5 @@ func (r *Renderer) drawRangedSunFlame(dst *ebiten.Image, x, y, scale, alpha floa
 			ColorR: 1, ColorG: 1, ColorB: 1, ColorA: float32(alpha),
 		}
 	}
-	dst.DrawTrianglesShader(f.vertices[:], weaponQuadIndices, shaderProgram("ranged_flame.kage"), &f.opts)
+	dst.DrawTrianglesShader(f.vertices[:], quadIndices, shaderProgram("ranged_flame.kage"), &f.opts)
 }

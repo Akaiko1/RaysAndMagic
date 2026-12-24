@@ -50,10 +50,21 @@ func TestFacadeSegmentsDrawTheirOwnColumns(t *testing.T) {
 	const W, H = 1280, 720
 	// Draw runs on Ebiten's goroutine, where t.Fatal would end the process
 	// (runOnDrawFrame): the callback returns its failure instead.
-	posed, failure := false, ""
+	type facadePose struct {
+		x, y, angle float64
+		edgeOn      bool
+	}
+	// From the tile before its end the facade is a line: rounding must not give
+	// both of its ends the same side of the view.
+	poses := []facadePose{{x: bx - dirX*2.5*ts, y: by - dirY*2.5*ts, angle: byaw + math.Pi/4, edgeOn: true}}
 	for _, turn := range []float64{55, 62, 70, -55, -62, -70} {
-		g.setPartyPosition(bx+nx*1.5*ts, by+ny*1.5*ts)
-		g.camera.Angle = math.Atan2(-ny, -nx) + turn*math.Pi/180
+		poses = append(poses, facadePose{x: bx + nx*1.5*ts, y: by + ny*1.5*ts, angle: math.Atan2(-ny, -nx) + turn*math.Pi/180})
+	}
+	posed, failure := false, ""
+	for _, pose := range poses {
+		g.combatPreferences.WideView = pose.edgeOn
+		g.setPartyPosition(pose.x, pose.y)
+		g.camera.Angle = pose.angle
 		g.cameraPresentation.presented, g.cameraPresentation.presentedValid = g.cameraPose(), true
 		runOnDrawFrame(func(_ *ebiten.Image) {
 			g.handleResize(image.Pt(W, H), image.Pt(W, H))
@@ -63,9 +74,9 @@ func TestFacadeSegmentsDrawTheirOwnColumns(t *testing.T) {
 				cx, cy := c[0]+wx, c[1]+wy
 				x1, _, ok1 := g.renderHelper.projectToScreenX(cx-dirX*ts/2, cy-dirY*ts/2)
 				x2, _, ok2 := g.renderHelper.projectToScreenX(cx+dirX*ts/2, cy+dirY*ts/2)
-				posed = posed || ok1 && ok2 && max(x1, x2) < 0
+				posed = posed || !pose.edgeOn && ok1 && ok2 && max(x1, x2) < 0
 			}
-			if !posed {
+			if !posed && !pose.edgeOn {
 				return
 			}
 			r := g.gameLoop.renderer
@@ -110,22 +121,22 @@ func TestFacadeSegmentsDrawTheirOwnColumns(t *testing.T) {
 					}
 					drew = true
 					if owner[x] >= 0 {
-						failure = fmt.Sprintf("turn %v: column %d drawn by segments %d and %d", turn, x, owner[x], s.buildingSegment)
+						failure = fmt.Sprintf("pose %+v: column %d drawn by segments %d and %d", pose, x, owner[x], segments)
 						return
 					}
-					owner[x] = s.buildingSegment
+					owner[x] = segments
 				}
 				if drew {
 					drawing++
 				}
 			}
 			if segments < 2 || drawing == 0 || drawing == segments {
-				failure = fmt.Sprintf("turn %v: %d of %d segments draw; want some, not all (one lies beside the view)", turn, drawing, segments)
+				failure = fmt.Sprintf("pose %+v: %d of %d segments draw; want some, not all (one lies beside the view)", pose, drawing, segments)
 				return
 			}
 			for x, on := range whole {
 				if on != (owner[x] >= 0) {
-					failure = fmt.Sprintf("turn %v: column %d is in the whole facade %v, drawn by a segment %v", turn, x, on, owner[x] >= 0)
+					failure = fmt.Sprintf("pose %+v: column %d is in the whole facade %v, drawn by a segment %v", pose, x, on, owner[x] >= 0)
 					return
 				}
 			}

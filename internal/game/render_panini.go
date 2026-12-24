@@ -59,6 +59,10 @@ type paniniRasterizer struct {
 	// uniform map stores them; they alias the arrays above.
 	uniformValue, centerValue any
 	emptyUniforms             map[string]any
+	// The last row of a wall strip appended: one past the index of its left
+	// vertex in the submission (0: none), and its index here.
+	wallRowOf int
+	wallRow   uint32
 }
 
 func (gl *GameLoop) renderProjectedWorld(dst *ebiten.Image) {
@@ -336,14 +340,14 @@ func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Ver
 		strips = &p.analytic
 	}
 	p.columns = columnMaterial
+	p.wallRowOf = 0
 	minBoundX, maxBoundX := float32(p.bounds.Min.X), float32(p.bounds.Max.X)
 	minBoundY, maxBoundY := float32(p.bounds.Min.Y), float32(p.bounds.Max.Y)
 	for i := 0; i+2 < len(is); i += 3 {
 		if !worldMaterial && i+5 < len(is) {
-			q := int(is[i])
-			if int(is[i+1]) == q+1 && int(is[i+2]) == q+2 && is[i+3] == is[i+1] && int(is[i+4]) == q+3 && is[i+5] == is[i+2] {
-				a, b, c, d := &vs[q], &vs[q+1], &vs[q+2], &vs[q+3]
-				if columnMaterial && p.appendColumnQuad(a, b, c, d) || !columnMaterial && p.appendWallColumn(a, b, c, d) {
+			if [6]I(is[i:i+6]) == quadFrom(is[i]) {
+				q := int(is[i])
+				if columnMaterial && p.appendColumnQuad(&vs[q], &vs[q+1], &vs[q+2], &vs[q+3]) || !columnMaterial && p.appendWallColumn(vs, q) {
 					i += 3
 					continue
 				}
@@ -367,7 +371,7 @@ func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Ver
 		if hi <= lo {
 			continue
 		}
-		if worldMaterial && worldProjectiveCover(int(tri[0].Custom3)) && p.appendCoverTriangle(&tri) {
+		if worldMaterial && worldCoverFace(tri[0].Custom3) && p.appendCoverTriangle(&tri) {
 			continue
 		}
 		start := strips.stripAt(lo)
@@ -412,7 +416,7 @@ func worldDrawImage(dst, src *ebiten.Image, op *ebiten.DrawImageOptions) {
 		v[i] = ebiten.Vertex{DstX: float32(x), DstY: float32(y), SrcX: float32(q[0] + float64(b.Min.X)), SrcY: float32(q[1] + float64(b.Min.Y)), ColorR: o.ColorScale.R(), ColorG: o.ColorScale.G(), ColorB: o.ColorScale.B(), ColorA: o.ColorScale.A()}
 	}
 	opts := ebiten.DrawTrianglesOptions{ColorScaleMode: ebiten.ColorScaleModePremultipliedAlpha, Blend: o.Blend, Filter: o.Filter, DisableMipmaps: o.DisableMipmaps}
-	vertices, indices := projectWorldTriangles(p, v[:], weaponQuadIndices, false)
+	vertices, indices := projectWorldTriangles(p, v[:], quadIndices, false)
 	dst.DrawTriangles32(vertices, indices, src, &opts)
 }
 
@@ -497,26 +501,31 @@ func worldPixelScale(dst *ebiten.Image, x, y float64, column bool) (float64, flo
 	if p == nil {
 		return 1, 1
 	}
-	point := p.presentedPoint
+	var left, mid, right paniniSample
 	if column {
-		point = p.columnPoint
+		left, mid, right = p.columnSample(x-.5), p.columnSample(x), p.columnSample(x+.5)
+	} else {
+		left, mid, right = p.surfaceSample(x-.5), p.surfaceSample(x), p.surfaceSample(x+.5)
 	}
-	ax, ay := point(x-.5, y)
-	bx, by := point(x+.5, y)
-	_, cy := point(x, y+.5)
-	_, dy := point(x, y-.5)
-	return max(.001, math.Hypot(bx-ax, by-ay)), max(.001, cy-dy)
+	// Panini scales a column's rows about the horizon, all alike.
+	rise := (y - p.projection.horizon) * (right.scale - left.scale)
+	return max(.001, math.Hypot(right.x-left.x, rise)), max(.001, mid.scale)
 }
 
-// The horizon remains horizontal in Panini. A single full-width floor quad
-// generates the final pixel rays directly in Kage; tessellating it adds no detail.
-func worldDrawFloorShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
+// The horizon remains horizontal in Panini. The floor's quads generate the final
+// pixel rays directly in Kage; tessellating them adds no detail.
+func worldDrawFloorShader[I uint16 | uint32](dst *ebiten.Image, v []ebiten.Vertex, i []I, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
 	if shader == shaderProgram(portableFloor) {
 		size := dst.Bounds().Size()
 		shader = shaderProgram(floorProgramName(graphicsBackend(), size.X, size.Y))
 	}
 	o := worldShaderOptions(worldRaster(dst), op)
-	dst.DrawTrianglesShader(v, i, shader, &o)
+	switch i := any(i).(type) {
+	case []uint16:
+		dst.DrawTrianglesShader(v, i, shader, &o)
+	case []uint32:
+		dst.DrawTrianglesShader32(v, i, shader, &o)
+	}
 }
 
 // surfaceSplitError is the most, in pixels, a projected edge's midpoint may
@@ -662,39 +671,54 @@ func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, analyticColumn
 	}
 }
 
-// appendWallColumn handles two ordinary triangles spanning one pixel.
-// A rectangular column inside one strip has only three nonvertical
-// edges. Check the same midpoint tolerance as surfaceSplitEdge before
-// emitting both triangles in their original order.
-func (p *paniniRasterizer) appendWallColumn(a, b, c, d *ebiten.Vertex) bool {
-	x, y, z := a.DstX, a.DstY, c.DstY
-	if b.DstX-x != 1 || c.DstX != x || d.DstX != b.DstX || b.DstY != y || d.DstY != z || y == z ||
-		x < float32(p.bounds.Min.X) || b.DstX > float32(p.bounds.Max.X) || min(y, z) < float32(p.bounds.Min.Y) || max(y, z) > float32(p.bounds.Max.Y) {
+// appendWallColumn handles two ordinary triangles spanning one pixel column,
+// the upper and the lower edge each at its own slope. Inside one strip such a
+// column has only three nonvertical edges. Check the same midpoint tolerance
+// as surfaceSplitEdge before emitting both triangles in their original order,
+// on four shared vertices. The quads of one strip share their rows as well.
+func (p *paniniRasterizer) appendWallColumn(vs []ebiten.Vertex, q int) bool {
+	a, b, c, d := &vs[q], &vs[q+1], &vs[q+2], &vs[q+3]
+	x := a.DstX
+	if b.DstX-x != 1 || c.DstX != x || d.DstX != b.DstX || a.DstY == c.DstY || b.DstY == d.DstY || (a.DstY < c.DstY) != (b.DstY < d.DstY) ||
+		x < float32(p.bounds.Min.X) || b.DstX > float32(p.bounds.Max.X) {
 		return false
+	}
+	if max(a.DstY, b.DstY, c.DstY, d.DstY) <= float32(p.bounds.Min.Y) || min(a.DstY, b.DstY, c.DstY, d.DstY) >= float32(p.bounds.Max.Y) {
+		return true // above or below the picture
 	}
 	col := int(x) - p.bounds.Min.X
 	if float32(int(x)) != x || float64(b.DstX) > p.knots[p.columnStrip[col]+1] {
 		return false
 	}
-	l, mid, r := p.surfaceSamples[2*col], p.surfaceSamples[2*col+1], p.surfaceSamples[2*col+2]
-	if !p.multisample && missesPixelCenters(float32(l.x), float32(r.x)) {
+	l, mid, r := &p.surfaceSamples[2*col], &p.surfaceSamples[2*col+1], &p.surfaceSamples[2*col+2]
+	left, right := float32(l.x), float32(r.x)
+	if !p.multisample && missesPixelCenters(left, right) {
 		return true
 	}
-	v0, v1, v2, v3 := *a, *b, *c, *d
-	v0.DstX, v1.DstX = float32(l.x), float32(r.x)
-	v2.DstX, v3.DstX = v0.DstX, v1.DstX
-	row := p.projection.row
-	v0.DstY, v1.DstY = float32(row(float64(y), l.scale)), float32(row(float64(y), r.scale))
-	v2.DstY, v3.DstY = float32(row(float64(z), l.scale)), float32(row(float64(z), r.scale))
-	if max(midpointError(mid.x, v0.DstX, v1.DstX),
-		midpointError(row(float64(y), mid.scale), v0.DstY, v1.DstY),
-		midpointError(row(float64(z), mid.scale), v2.DstY, v3.DstY),
-		midpointError(row((float64(y)+float64(z))*.5, mid.scale), v1.DstY, v2.DstY)) > p.splitLimit() {
+	h := p.projection.horizon
+	ay, by, cy, dy := float64(a.DstY), float64(b.DstY), float64(c.DstY), float64(d.DstY)
+	pa, pb := float32(rowAbout(h, ay, l.scale)), float32(rowAbout(h, by, r.scale))
+	pc, pd := float32(rowAbout(h, cy, l.scale)), float32(rowAbout(h, dy, r.scale))
+	if max(midpointError(mid.x, left, right), midpointError(rowAbout(h, (ay+by)*.5, mid.scale), pa, pb),
+		midpointError(rowAbout(h, (cy+dy)*.5, mid.scale), pc, pd), midpointError(rowAbout(h, (by+cy)*.5, mid.scale), pb, pc)) > p.splitLimit() {
 		return false
 	}
-	base := uint32(len(p.vertices))
-	p.vertices = append(p.vertices, v0, v1, v2, v1, v3, v2)
-	p.indices = append(p.indices, base, base+1, base+2, base+3, base+4, base+5)
+	n := len(p.vertices)
+	top := p.wallRow
+	if p.wallRowOf != q+1 {
+		top = uint32(n)
+		p.vertices = append(p.vertices, *a, *b)
+		v := p.vertices[n:]
+		v[0].DstX, v[0].DstY, v[1].DstX, v[1].DstY = left, pa, right, pb
+		n += 2
+	}
+	p.vertices = append(p.vertices, *c, *d)
+	v := p.vertices[n:]
+	v[0].DstX, v[0].DstY, v[1].DstX, v[1].DstY = left, pc, right, pd
+	bottom := uint32(n)
+	strip := quadCorners(top, top+1, bottom, bottom+1)
+	p.indices = append(p.indices, strip[:]...)
+	p.wallRowOf, p.wallRow = q+3, bottom
 	return true
 }
 
@@ -741,7 +765,8 @@ func (p *paniniRasterizer) appendColumnQuad(tl, tr, bl, br *ebiten.Vertex) bool 
 		top := min(p.vertices[base].DstY, p.vertices[base+2].DstY)
 		bottom := max(p.vertices[base+1].DstY, p.vertices[base+3].DstY)
 		if (p.multisample || !missesPixelCenters(x0, x1)) && bottom >= float32(p.bounds.Min.Y) && top <= float32(p.bounds.Max.Y) {
-			p.indices = append(p.indices, base, base+2, base+1, base+2, base+3, base+1)
+			strip := quadCorners(base, base+2, base+1, base+3)
+			p.indices = append(p.indices, strip[:]...)
 		}
 		base += 2
 	}
@@ -768,6 +793,15 @@ func worldDrawColumnShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32, s
 		v, i = projectWorldDraw(p, v, i, true, o.AntiAlias)
 	}
 	dst.DrawTrianglesShader32(v, i, shader, &o)
+}
+
+// surfaceSample is presentedPoint's column at x, from the table for the sides
+// and centres of whole columns.
+func (p *paniniRasterizer) surfaceSample(x float64) paniniSample {
+	if s := p.tabulated(p.surfaceSamples, x); s != nil {
+		return *s
+	}
+	return p.sampleAt(x, p.columnMagnification(x))
 }
 
 // presentedPoint is where the rasterizer puts perspective point (x, y).
@@ -829,12 +863,20 @@ func (p *paniniRasterizer) sampleAt(x, scale float64) paniniSample {
 	return paniniSample{px, scale}
 }
 
-// A column's projected X and scale are shared by all rows at that X.
-// Only whole and half columns are tabulated. Never snap a clipped edge.
-func (p *paniniRasterizer) columnSample(x float64) paniniSample {
+// tabulated is X in a table of whole and half columns, nil between and beyond
+// them. Never snap a clipped edge.
+func (p *paniniRasterizer) tabulated(samples []paniniSample, x float64) *paniniSample {
 	fx := 2 * (x - float64(p.bounds.Min.X))
-	if i := int(fx); i >= 0 && i < len(p.columnSamples) && fx == float64(i) {
-		return p.columnSamples[i]
+	if i := int(fx); i >= 0 && i < len(samples) && fx == float64(i) {
+		return &samples[i]
+	}
+	return nil
+}
+
+// A column's projected X and scale are shared by all rows at that X.
+func (p *paniniRasterizer) columnSample(x float64) paniniSample {
+	if s := p.tabulated(p.columnSamples, x); s != nil {
+		return *s
 	}
 	return p.sampleAt(x, p.projection.columnMagnification(x))
 }

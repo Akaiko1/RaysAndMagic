@@ -36,10 +36,22 @@ const (
 	standeeTrimMargin       = 2.0
 )
 
-// standeeTapReach is how far the outermost anisotropic tap of a minified
-// sticker sits from its sample, in footprints less a texel and a half
-// (nearStickerAt in standee_sampling.kageinc, sheetNearSticker).
-const standeeTapReach = 0.375
+// The anisotropic taps of a minified sticker (standeeTaps in
+// standee_taps.kageinc) spread over its footprint less standeeTapSpan texels
+// of the level: standeeTapsLeast of them, up to standeeTapsMost on art that
+// spins. None sits further than standeeTapReach of that from its sample.
+const (
+	standeeTapSpan   = 1.5
+	standeeTapsLeast = 4
+	standeeTapsMost  = 16
+	standeeTapReach  = 0.5 - 0.5/standeeTapsMost
+)
+
+// standeeTapsReach is how far from its sample the outermost tap can land, for
+// a footprint and a texel of the level given in the same units.
+func standeeTapsReach(footprint, texel float64) float64 {
+	return standeeTapReach * max(0, footprint-standeeTapSpan*texel)
+}
 
 // standeeLevelRows bounds what one mip level of a token's art can colour: for
 // each column band, the stretch of v (0 at the art's top, 1 at its bottom) in
@@ -54,6 +66,8 @@ type standeeLevelRows struct {
 	// Level 0 can skip interior gaps, including a grazing face that
 	// filters along one axis without blending a second mip level.
 	occupied *[standeeRowBands]uint64
+	// Level 0 of a crossed standee only: where its art is opaque (treeCover).
+	solid    *solidArt
 	endWalls [2][]standeeEndWall
 	endTone  [4]float32
 }
@@ -316,7 +330,7 @@ func newStandeeTrim(stickerMips, coreMips *mipChain, mipLevel, nextMipLevel, cor
 }
 
 // reaching is the trim for the material path, whose minified sticker spreads
-// four taps along its major axis. footprintX and footprintY are the path's
+// its taps along its major axis. footprintX and footprintY are the path's
 // own: texels of the full-size art per screen pixel. The shader picks the
 // major axis per pixel, so both axes keep their reach. The slab carries one
 // footprint per axis, so on a token seen edge-on the taps can land many screen
@@ -326,10 +340,9 @@ func (t standeeTrim) reaching(footprintX, footprintY float64, full, level image.
 	if t.count == 0 || level.X <= 0 || level.Y <= 0 || full.X < 2 || full.Y < 2 {
 		return t
 	}
-	texelX := float64(full.X) / float64(level.X)
-	t.reachU = standeeTapReach * max(footprintX-1.5*texelX, 0) / float64(full.X)
-	texelY := float64(full.Y) / float64(level.Y)
-	t.reachV = standeeTapReach * max(footprintY-1.5*texelY, 0) / float64(full.Y-1)
+	across, down := mipTexel(full, level)
+	t.reachU = standeeTapsReach(footprintX, across) / float64(full.X)
+	t.reachV = standeeTapsReach(footprintY, down) / float64(full.Y-1)
 	return t
 }
 

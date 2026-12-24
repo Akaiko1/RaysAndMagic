@@ -16,7 +16,7 @@ func (g *MMGame) startTechniqueHit(d *config.TechniqueDefinition, m *monster.Mon
 	g.spellWorldVisuals = append(g.spellWorldVisuals, g.actorVisual(d.Visual, m))
 }
 
-func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy, dx, dy, limit float64) []UnifiedSpriteRenderData {
+func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy float64, basis renderCameraBasis, limit float64) []UnifiedSpriteRenderData {
 	g := r.game
 	for i, v := range g.spellWorldVisuals {
 		if v.world != g.world {
@@ -35,7 +35,7 @@ func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy, d
 		if v.followsBody() {
 			x, y = r.monsterVisualPosition(v.target)
 		}
-		dist, z, ok := cullAndProject(x, y, cx, cy, dx, dy, 0, limit)
+		dist, z, ok := cullAndProject(x, y, cx, cy, basis, 0, limit)
 		if !ok {
 			continue
 		}

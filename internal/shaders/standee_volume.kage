@@ -1,6 +1,7 @@
 //include standee_sampling.kageinc
 //include gold_reflection.kageinc
 //include premul_over.kageinc
+//include standee_ground.kageinc
 
 var Horizon float
 // Fade fades the resolved solid once (a fading token); 0, the default, is opaque.
@@ -15,6 +16,9 @@ const (
 )
 
 const standeeVolumeHalfStride = 32
+
+// The most shells a slab carries, matched to Go like the rest.
+const standeeMaxShells = 16
 
 // render_standee.go's shell shades, which TestShaderConstantsMatchGo keeps
 // equal: the core darkens toward the far sticker.
@@ -62,6 +66,11 @@ func tinted(c vec4, brightness float, shade float) vec4 {
 	return vec4(c.rgb*brightness*shade, c.a)
 }
 
+// grounded is a layer's colour c at source position p, faded into the ground.
+func grounded(c vec4, p vec2, rowsPerPixel float) vec4 {
+	return c * standeeGroundCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rowsPerPixel)
+}
+
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	dstPos := vec4(paniniSourcePoint(rawDstPos.xy-imageDstOrigin())+imageDstOrigin(),rawDstPos.zw)
 	farDepth := 1.0/custom.x
@@ -83,24 +92,21 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	// Evaluate the derivatives before any coverage-dependent branch. scale is
 	// the near face's texels per screen pixel along each axis, the rows'
 	// measured on screen so that a Panini view's magnification counts.
-	nearRow := (dstY - Horizon) * nearDepth / projection.x * imageSrc0Size().y
+	nearRow := (dstY - Horizon) * nearDepth / projection.x * (imageSrc0Size().y - 1.0)
 	scale := vec2(abs(dfdx(nearU))*imageSrc0Size().x, length(vec2(dfdx(nearRow), dfdy(nearRow))))
-	footprint := vec2(scale.x, 0)
-	vertical := nearDepth / projection.x * imageSrc0Size().y
-	if vertical > footprint.x {
-		footprint = vec2(0, vertical)
-	}
+	rowsPerDepth := scale.y / nearDepth // a layer's rows per pixel grow with its depth
+	footprint := standeeMajorAxis(scale.x, nearDepth/projection.x*imageSrc0Size().y)
 
 	if nearDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, nearDepth, nearU, half, projection.x, projection.y); ok {
-			acc = overPremul(acc, tinted(goldReflection(nearStickerAt(p, filtered, mipBlend, footprint, scale), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 1.0))
+			acc = overPremul(acc, grounded(tinted(goldReflection(nearStickerAt(p, filtered, mipBlend, footprint, scale, false), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 1.0), p, scale.y))
 		}
 	}
 	if acc.a >= 0.999 {
 		return acc * (1.0 - Fade)
 	}
 
-	for i := 0; i < 16; i++ {
+	for i := 0; i < standeeMaxShells; i++ {
 		if float(i) >= shellCount || acc.a >= 0.999 {
 			break
 		}
@@ -110,7 +116,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 		if depth < wallDepth || dstY < wallTop {
 			if p, ok := sourcePosition(dstY, depth, u, half, projection.x, projection.y); ok {
 				shade := standeeCoreShadeFar + (standeeCoreShade-standeeCoreShadeFar)*f
-				acc = overPremul(acc, tinted(sampleLinear3(p), color.r, shade))
+				acc = overPremul(acc, grounded(tinted(sampleLinear3(p), color.r, shade), p, rowsPerDepth*depth))
 			}
 		}
 	}
@@ -120,7 +126,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	if farDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, farDepth, farU, half, projection.x, projection.y); ok {
-			acc = overPremul(acc, tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, standeeCoreShadeFar))
+			acc = overPremul(acc, grounded(tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, standeeCoreShadeFar), p, rowsPerDepth*farDepth))
 		}
 	}
 	return acc * (1.0 - Fade)

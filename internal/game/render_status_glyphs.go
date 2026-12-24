@@ -127,9 +127,7 @@ func (b *statusGlyphBatch) strip(x0, x1, yMax, x, y, rx, ry, co, si float64, kin
 }
 
 func (b *statusGlyphBatch) quadIndices(base uint32) {
-	for _, i := range weaponQuadIndices {
-		b.indices = append(b.indices, base+uint32(i))
-	}
+	b.indices = appendQuadIndices(b.indices, base)
 }
 
 func (b *statusGlyphBatch) circle(x, y, radius float64, col color.RGBA) {

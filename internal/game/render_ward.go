@@ -133,7 +133,7 @@ func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, 
 			count = 18
 		}
 	}
-	n := 0
+	n, indices := 0, p.indices[:0]
 	for i := 0; i < count; i++ {
 		var m wardMote
 		if drift {
@@ -156,13 +156,11 @@ func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, 
 			vertex.Custom2, vertex.Custom3 = m.coalPixel, m.heat
 			p.vertices[n*4+j] = vertex
 		}
-		for j, k := range weaponQuadIndices {
-			p.indices[n*6+j] = uint16(n*4) + k
-		}
+		indices = appendQuadIndices(indices, uint16(n*4))
 		n++
 	}
 	if n == 0 {
 		return
 	}
-	worldDrawTrianglesShader(dst, p.vertices[:4*n], p.indices[:6*n], shaderProgram("ward_mote.kage"), &p.opts)
+	worldDrawTrianglesShader(dst, p.vertices[:4*n], indices, shaderProgram("ward_mote.kage"), &p.opts)
 }

@@ -54,6 +54,8 @@ const floorSurfSpacing = 0.55 // distance between crests
 // modulo it so the wrap is seamless. Repeats the Go constant.
 const floorSurfWaveCycle = 64
 const floorSurfBend = 0.6 // how far noise bends a crest line, in spacings
+const floorSurfBendScale = 0.7 // how many of its cells that noise has to a tile
+const floorSurfRunScale = 1.3 // the frequency of the noise that breaks a crest into runs
 const floorSurfLine = 0.07 // width of a crest line, in spacings
 const floorSurfFoam = 0.75 // strength of a crest at the bank
 
@@ -267,8 +269,9 @@ func floorRowTurned(fine vec4) vec4 { return vec4(-fine.xy,fine.zw) }
 // by name; farther reads as this.
 const floorShoreReach = 2
 
-// floorShoreDistance is the distance to water (x) and to the bank (y), in tiles.
-func floorShoreDistance(q vec2) vec2 {
+// floorShoreAt is the distance to water (x) and to the bank (y), in tiles,
+// and how each grows along x and along y.
+func floorShoreAt(q vec2) (vec2,vec2,vec2) {
 	p := clamp(q,vec2(0),WorldSize)
 	b := floor(p)
 	f := fract(p)
@@ -276,9 +279,15 @@ func floorShoreDistance(q vec2) vec2 {
 	// CPU samples sit on map vertices. Clamp the last vertex at map edges.
 	ox := min(1.0,WorldSize.x-b.x)
 	oy := min(1.0,WorldSize.y-b.y)
-	lo := mix(imageSrc3UnsafeAt(a).rg,imageSrc3UnsafeAt(a+vec2(ox,0)).rg,f.x)
-	hi := mix(imageSrc3UnsafeAt(a+vec2(0,oy)).rg,imageSrc3UnsafeAt(a+vec2(ox,oy)).rg,f.x)
-	return mix(lo,hi,f.y)*floorShoreReach
+	c00, c10 := imageSrc3UnsafeAt(a).rg, imageSrc3UnsafeAt(a+vec2(ox,0)).rg
+	c01, c11 := imageSrc3UnsafeAt(a+vec2(0,oy)).rg, imageSrc3UnsafeAt(a+vec2(ox,oy)).rg
+	lo, hi := mix(c00,c10,f.x), mix(c01,c11,f.x)
+	return mix(lo,hi,f.y)*floorShoreReach, mix(c10-c00,c11-c01,f.y)*floorShoreReach, (hi-lo)*floorShoreReach
+}
+
+func floorShoreDistance(q vec2) vec2 {
+	distance,_,_ := floorShoreAt(q)
+	return distance
 }
 
 // floorWaterGroupsMeet reports whether two water groups meet at a tile corner
@@ -315,22 +324,38 @@ func floorSurfShare(c vec4) float {
 // water near a bank: crests running in, each a crisp line with flecks of foam
 // trailing behind it. Nothing outlines the bank itself. Everything is cut on
 // the texture's own pixel grid and anchored in world space; only the phase
-// moves.
-func floorSurfCrest(q vec2, footprint float) float {
+// moves. span is the stretch of ground the tap stands for, across its width;
+// footprint the wider of the two, all in tiles. A distant tap is deeper than a
+// crest: it takes the crest's share of its span, since one point would hit
+// the crest or miss it from frame to frame.
+func floorSurfCrest(q,span vec2, across,footprint float) float {
 	cell := floor(q*TexTileSize)
 	texel := (cell+vec2(0.5))/TexTileSize
-	bank := floorShoreDistance(texel).y
+	shore, shoreX, shoreY := floorShoreAt(texel)
+	bank := shore.y
 	if bank>=floorSurfReach { return 0.0 }
 	detail := 1.0-smoothstep(0.05,0.20,footprint)
-	bend := floorNoise(texel*0.7)
+	bend := floorNoise(texel*floorSurfBendScale)
 	phase := bank/floorSurfSpacing+SurfClock+bend*floorSurfBend
-	wave := mod(floor(phase),floorSurfWaveCycle)
-	s := fract(phase)
-	line := 1.0-step(floorSurfLine,s)
-	// Behind the line the foam thins into clumps a few texels across.
-	fleck := step(1.0-(1.0-smoothstep(floorSurfLine,0.5,s))*0.6,floorNoise(cell*0.31+vec2(wave*17.0,wave*29.0)))
+	width := (abs(dot(vec2(shoreX.y,shoreY.y),span))+across)/floorSurfSpacing+length(span)*floorSurfBendScale*floorSurfBend
+	width = max(width,0.0001)
+	// The closest crest and the way past it: the line comes first, then foam.
+	crest := floor(phase+0.5-floorSurfLine*0.5)
+	s := phase-crest
+	wave := mod(crest,floorSurfWaveCycle)
+	line := clamp((min(s+width*0.5,floorSurfLine)-max(s-width*0.5,0.0))/width,0.0,1.0)
+	// Behind the line the foam thins into clumps a few texels across, and
+	// into their mean where a tap spans whole clumps.
+	thin := 1.0-smoothstep(floorSurfLine,0.5,s)
+	fleck := thin*thin*0.65
+	clump := smoothstep(1.0,3.0,footprint*TexTileSize.x)
+	if clump<1.0 {
+		fleck = mix(step(1.0-thin*0.6,floorNoise(cell*0.31+vec2(wave*17.0,wave*29.0))),fleck,clump)
+	}
+	fleck *= clamp(s/width+0.5,0.0,1.0)
 	// Each wave is broken into runs of its own, so the gaps travel with it.
-	run := step(0.42,floorNoise(texel*1.3+vec2(wave*13.1,wave*7.7)))
+	soft := max(footprint*floorSurfRunScale,0.0001)
+	run := smoothstep(0.42-soft,0.42+soft,floorNoise(texel*floorSurfRunScale+vec2(wave*13.1,wave*7.7)))
 	near := 1.0-smoothstep(0.2,floorSurfReach,bank)
 	return max(line,fleck*0.7)*run*mix(0.25,floorSurfFoam,near)*detail
 }
@@ -762,8 +787,9 @@ func floorTap(q,qa,qb vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec3 {
 	surf := ground.a
 	if surf>0 {
 		footprint := min(mask.x,mask.y)
-		crest := floorSurfCrest(q,footprint)
-		if taps != vec4(0) { crest = (floorSurfCrest(qa,footprint)+crest+floorSurfCrest(qb,footprint))/floorTaps }
+		span, across := (qb-qa)*0.5, lod.z/TexTileSize.x
+		crest := floorSurfCrest(q,span,across,footprint)
+		if taps != vec4(0) { crest = (floorSurfCrest(qa,span,across,footprint)+crest+floorSurfCrest(qb,span,across,footprint))/floorTaps }
 		return floorSurfOver(ground,crest)
 	}
 	return ground.rgb

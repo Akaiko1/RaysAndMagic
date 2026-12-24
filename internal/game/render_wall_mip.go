@@ -305,9 +305,14 @@ const (
 	wallMipBatchSlots
 )
 
-const wallMipBatchVertexLimit = 1 << 16
+// The batches of a frame: the levels of the lower and of the reflected course,
+// and the near slices of both, which sample the sprite itself.
+const (
+	wallNearSlot     = 2 * wallMipBatchSlots
+	wallBatchesTotal = wallNearSlot + 1
+)
 
-var wallSliceTriangleIndices = [...]uint16{0, 1, 2, 1, 3, 2}
+const wallMipBatchVertexLimit = 1 << 16
 
 // wallTextureUsesMipmappedSlice leaves close pixel art on the legacy nearest
 // path. Once a slice covers more than one source texel per pixel across, or
@@ -467,6 +472,11 @@ func wallMipSelect(rm *wallRipmap, leftU, rightU, tileWidth float64, width int, 
 	return sel
 }
 
+// nearest is the one level closest to the selection.
+func (s wallMipSelection) nearest() wallMipSelection {
+	return wallMipSelection{lx: s.lx + int(s.ax+.5), ly: s.ly + int(s.ay+.5)}
+}
+
 // wallMipLevelSize is one tile's size at a ripmap level: the image holds
 // wallMipRepeats copies across and a gutter row above and below.
 func wallMipLevelSize(level *ebiten.Image) (width, height float64) {
@@ -522,39 +532,27 @@ func (s wallMipSelection) passes() [wallMipBatchSlots]wallMipPass {
 	}
 }
 
-func (p wallMipPass) alpha(coverage float64) float64 {
-	return coverage * p.weight / (1 - coverage*p.above)
+func (p wallMipPass) alpha() float64 {
+	return p.weight / (1 - p.above)
 }
 
 // Keep the ripmap crossovers of the upper and lower courses in separate
 // slots. They never overlap, but Panini gives them different footprints.
 // Alternating between two levels in one slot would flush on every ray.
-func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileWidth, textureHeight float64, screenX, width int, top, height, leftU, rightU, brightness float64, queued, mirror bool) {
-	layers := 1
-	if mirror {
-		layers = 2
-	}
-	for layer := range layers {
-		gx, gy := worldPixelScale(screen, float64(screenX)+float64(width)*.5, top+height*.5, false)
-		sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, height)
-		spans, terminal := wallMipSpanCount(rm, sel, leftU, rightU)
-		var edges wallSliceEdges
-		// Only opaque walls have a known coverage. Leave transparent
-		// hits and the common seam of two courses intact.
-		if h := math.Abs(height) * gy; queued && h >= 2 && h < textureHeight {
-			horizon := 0.0
-			if p := worldRaster(screen); p != nil {
-				horizon = p.projection.horizon
-			}
-			edges = wallCoverageEdges(top, height, horizon, gy, mirror)
-			// Only the outer top clips scenery, never the mirrored seam.
-			if layer == layers-1 && len(r.wallEdges) != 0 {
-				edge := wallRasterEdge{inset: edges.topInset(), pixel: math.Abs(edges.pixel)}
-				for x := screenX; x < screenX+width; x++ {
-					r.wallEdges[x] = edge
-				}
-			}
+func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileWidth, textureHeight float64, screenX, width int, outline wallOutline, leftU, rightU, brightness float64, queued, mirror bool, end *wallEnd) {
+	courses, count := outline.courses(mirror)
+	for layer, outline := range courses[:count] {
+		ramps, gx, gy, hidden := r.wallCourseRamps(screen, outline, screenX, width, queued, mirror, layer == count-1, end)
+		if hidden {
+			continue
 		}
+		_, height := outline.middle()
+		sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, height)
+		if end != nil {
+			sel = sel.nearest() // one draw is enough for a strip this narrow
+		}
+		spans, terminal := wallMipSpanCount(rm, sel, leftU, rightU)
+		coverage := 1.
 		for slot, pass := range sel.passes() {
 			if pass.weight == 0 {
 				continue
@@ -564,122 +562,49 @@ func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileW
 			batch := &r.wallMipBatches[layer*wallMipBatchSlots+slot]
 			for i := range spans {
 				x0, x1, u0, u1 := wallMipSpan(i, spans, screenX, width, leftU, rightU, terminal)
+				part := outline.part(float64(i)/float64(spans), float64(i+1)/float64(spans))
 				if !queued {
 					// Transparent hits remain in back-to-front order within their ray.
 					v := appendWallMipSliceVertices(r.wallSliceVerts[:0], levelW, tileWidth, levelH, textureHeight,
-						x0, x1, top, height, u0, u1, brightness, pass.alpha(1))
-					r.drawMipmappedWallTriangles(screen, v, wallSliceTriangleIndices[:], source)
+						x0, x1, part, u0, u1, brightness, pass.alpha())
+					r.drawWallTriangles(screen, v, quadIndices, source, false)
 					continue
 				}
-				// Reserve the interior and both partial rows. Flush all
-				// slots together to keep each base below its crossovers.
-				if batch.source != nil && (batch.source != source || len(batch.verts)+3*4 > wallMipBatchVertexLimit) {
-					r.flushMipmappedWallBatch(screen)
-				}
-				batch.source = source
-				base := len(batch.verts)
-				batch.verts = edges.apply(appendWallMipSliceVertices(batch.verts, levelW, tileWidth, levelH, textureHeight,
-					x0, x1, top, height, u0, u1, brightness, pass.alpha(1)), pass, brightness)
-				for j := base; j < len(batch.verts); j += 4 {
-					n := uint16(j)
-					batch.indices = append(batch.indices, n, n+1, n+2, n+1, n+3, n+2)
-				}
+				r.reserveWallBatch(screen, batch, source)
+				verts := appendWallMipSliceVertices(batch.verts, levelW, tileWidth, levelH, textureHeight,
+					x0, x1, part, u0, u1, brightness, pass.alpha())
+				batch.add(ramps.apply(verts, brightness*pass.weight, coverage), end, screenX, width)
+			}
+			coverage = 0
+		}
+	}
+}
+
+// reserveWallBatch readies batch for a slice of source, cut up at a wall's end
+// or not. All batches flush together, which keeps each base level below its
+// crossovers.
+func (r *Renderer) reserveWallBatch(screen *ebiten.Image, batch *wallMipBatch, source *ebiten.Image) {
+	if batch.source != nil && (batch.source != source || len(batch.verts)+wallEndPieces*wallStripVertices > wallMipBatchVertexLimit) {
+		r.flushMipmappedWallBatch(screen)
+	}
+	batch.source = source
+}
+
+// add takes the batch's vertices back with one more strip at their end
+// (wallRamps.apply), that of a wall's end in the column at screenX cut up.
+func (b *wallMipBatch) add(verts []ebiten.Vertex, end *wallEnd, screenX, width int) {
+	first, strips := len(b.verts), 1
+	if end != nil {
+		verts, strips = end.fade(verts, first, float64(screenX+width*(1+end.step)/2))
+	}
+	if strips > 0 {
+		for each := (len(verts) - first) / strips; first < len(verts); first += each {
+			for i := first; i < first+each-2; i += 2 {
+				b.indices = appendQuadIndices(b.indices, uint16(i))
 			}
 		}
-		height = -height
 	}
-}
-
-// A filtered edge's inset and final pixel height in perspective coordinates.
-type wallRasterEdge struct {
-	inset, pixel float64
-}
-
-// Clip background art at the inner edge of the partial row drawn by
-// wallSliceEdges.apply. This leaves half a pixel of clearance on either
-// side, including after encoding the clip in the world mesh depth texture.
-// A zero top means full occlusion, including a later opaque depth write.
-func (r *Renderer) standeeWallClip(x int) standeeClipSample {
-	clip := standeeClipSample{state: standeeClipWall, top: r.game.wallTopAt(x)}
-	if clip.top > 0 && x < len(r.wallEdges) {
-		edge := r.wallEdges[x]
-		clip.top += edge.inset
-		clip.pixel = edge.pixel
-	}
-	return clip
-}
-
-func (r *Renderer) sceneryWallTop(x int) float64 {
-	return r.standeeWallClip(x).top
-}
-
-type wallSliceEdges struct {
-	first, last, pixel float64
-}
-
-func (e wallSliceEdges) topInset() float64 {
-	coverage := e.first
-	if e.pixel < 0 {
-		coverage = e.last
-	}
-	// Projecting an integral row out and back can leave it a few ULPs
-	// above the integer. At vertex precision that row is fully opaque.
-	if float32(coverage) == 1 {
-		return 0
-	}
-	return coverage * math.Abs(e.pixel)
-}
-
-// Measure coverage in final screen pixels. Panini scales Y about its horizon.
-// The sign of pixel follows the texture from the seam to the outer edge.
-func wallCoverageEdges(top, height, horizon, scale float64, mirror bool) wallSliceEdges {
-	first := rowAbout(horizon, top, scale)
-	last := rowAbout(horizon, top+height, scale)
-	pixel := 1 / scale
-	if height < 0 {
-		first, last, pixel = -first, -last, -pixel
-	}
-	e := wallSliceEdges{last: last - math.Floor(last), pixel: pixel}
-	if !mirror && height > 0 {
-		e.first = math.Ceil(first) - first
-	}
-	return e
-}
-
-// Split off the partially covered rows. The interior keeps the original
-// texture transform and the boundary samples the covered part of the row.
-func (e wallSliceEdges) apply(v []ebiten.Vertex, pass wallMipPass, brightness float64) []ebiten.Vertex {
-	if e.first == 0 && e.last == 0 {
-		return v
-	}
-	base := len(v) - 4
-	dv := float32(e.pixel) * (v[base+2].SrcY - v[base].SrcY) / (v[base+2].DstY - v[base].DstY)
-	for i, c := range [2]float64{e.first, e.last} {
-		if c == 0 {
-			continue
-		}
-		j := base + 2*i
-		dir := float32(1 - 2*i)
-		inset := dir * float32(c)
-		alpha := pass.alpha(c)
-		color := float32(brightness * alpha)
-		left, right := v[j], v[j+1]
-		left.ColorR, left.ColorG, left.ColorB, left.ColorA = color, color, color, float32(alpha)
-		right.ColorR, right.ColorG, right.ColorB, right.ColorA = color, color, color, float32(alpha)
-		// Map the covered source span to the full output row. Its centre
-		// samples the coverage midpoint with a nonzero vertical gradient
-		// (FilterPixelated uses that gradient as a divisor).
-		v[j].SrcY += inset * dv
-		v[j+1].SrcY = v[j].SrcY
-		inner := left.DstY + inset*float32(e.pixel)
-		v[j].DstY, v[j+1].DstY = inner, inner
-		left.DstY, right.DstY = inner-dir*float32(e.pixel), inner-dir*float32(e.pixel)
-		v = append(v, left, right)
-		left.DstY, right.DstY = inner, inner
-		left.SrcY, right.SrcY = v[j].SrcY, v[j].SrcY
-		v = append(v, left, right)
-	}
-	return v
+	b.verts = verts
 }
 
 func (r *Renderer) flushMipmappedWallBatch(screen *ebiten.Image) {
@@ -689,7 +614,7 @@ func (r *Renderer) flushMipmappedWallBatch(screen *ebiten.Image) {
 			batch.source = nil
 			continue
 		}
-		r.drawMipmappedWallTriangles(screen, batch.verts, batch.indices, batch.source)
+		r.drawWallTriangles(screen, batch.verts, batch.indices, batch.source, slot == wallNearSlot)
 		batch.source = nil
 		batch.verts = batch.verts[:0]
 		batch.indices = batch.indices[:0]
@@ -721,8 +646,8 @@ func (r *Renderer) wallSliceBrightness(screenX int, distance float64, wallSide i
 	return brightness
 }
 
-// appendWallMipSliceVertices emits the axis-aligned source-mapped rectangle for
-// one span of a slice. levelTileWidth/levelTexHeight are the tile's dimensions
+// appendWallMipSliceVertices emits the source-mapped quad of one span of a
+// slice. levelTileWidth/levelTexHeight are the tile's dimensions
 // AT THE CHOSEN LEVELS; U/V stay in original-tile units. The run is moved by
 // whole tiles to centre on the middle copy, wallMipSideCopies tiles in, so a
 // run reaching past either tile edge still finds real pixels
@@ -740,7 +665,7 @@ func (r *Renderer) wallSliceBrightness(screenX int, distance float64, wallSide i
 // Colors are premultiplied (matching wallMipTriangleOptions' ColorScaleMode),
 // so the crossover alpha scales all four components.
 func appendWallMipSliceVertices(vertices []ebiten.Vertex, levelTileWidth, fullTileWidth, levelTexHeight, fullTexHeight float64,
-	x0, x1, wallTop, wallHeight, leftU, rightU, brightness, alpha float64) []ebiten.Vertex {
+	x0, x1 float64, o wallOutline, leftU, rightU, brightness, alpha float64) []ebiten.Vertex {
 	halfFullTexelU := 0.5 / fullTileWidth
 	halfFullTexelV := 0.5 / fullTexHeight
 	wrap := math.Floor((leftU+rightU)/2 + halfFullTexelU)
@@ -753,10 +678,10 @@ func appendWallMipSliceVertices(vertices []ebiten.Vertex, levelTileWidth, fullTi
 	color := float32(brightness * alpha)
 	a := float32(alpha)
 	return append(vertices,
-		ebiten.Vertex{DstX: float32(x0), DstY: float32(wallTop), SrcX: leftSourceX, SrcY: topSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
-		ebiten.Vertex{DstX: float32(x1), DstY: float32(wallTop), SrcX: rightSourceX, SrcY: topSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
-		ebiten.Vertex{DstX: float32(x0), DstY: float32(wallTop + wallHeight), SrcX: leftSourceX, SrcY: bottomSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
-		ebiten.Vertex{DstX: float32(x1), DstY: float32(wallTop + wallHeight), SrcX: rightSourceX, SrcY: bottomSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
+		ebiten.Vertex{DstX: float32(x0), DstY: float32(o.top[0]), SrcX: leftSourceX, SrcY: topSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
+		ebiten.Vertex{DstX: float32(x1), DstY: float32(o.top[1]), SrcX: rightSourceX, SrcY: topSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
+		ebiten.Vertex{DstX: float32(x0), DstY: float32(o.top[0] + o.height[0]), SrcX: leftSourceX, SrcY: bottomSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
+		ebiten.Vertex{DstX: float32(x1), DstY: float32(o.top[1] + o.height[1]), SrcX: rightSourceX, SrcY: bottomSourceY, ColorR: color, ColorG: color, ColorB: color, ColorA: a},
 	)
 }
 
@@ -780,8 +705,10 @@ func wallMipTriangleOptions() ebiten.DrawTrianglesOptions {
 	}
 }
 
-func (r *Renderer) drawMipmappedWallTriangles(screen *ebiten.Image, vertices []ebiten.Vertex, indices []uint16, source *ebiten.Image) {
-	// Both immediate and queued vertices use coordinates local to the level.
+// drawWallTriangles draws slices of one source; near ones sample its texels
+// unfiltered.
+func (r *Renderer) drawWallTriangles(screen *ebiten.Image, vertices []ebiten.Vertex, indices []uint16, source *ebiten.Image, near bool) {
+	// Both immediate and queued vertices use coordinates local to the source.
 	if origin := source.Bounds().Min; origin != (image.Point{}) {
 		for i := range vertices {
 			vertices[i].SrcX += float32(origin.X)
@@ -789,7 +716,9 @@ func (r *Renderer) drawMipmappedWallTriangles(screen *ebiten.Image, vertices []e
 		}
 	}
 	r.wallSliceTriOpts = wallMipTriangleOptions()
-	if worldRaster(screen) != nil {
+	if near {
+		r.wallSliceTriOpts.Filter = ebiten.FilterNearest
+	} else if worldRaster(screen) != nil {
 		r.wallSliceTriOpts.Filter = ebiten.FilterPixelated
 	}
 	worldDrawTriangles(screen, vertices, indices, source, &r.wallSliceTriOpts)

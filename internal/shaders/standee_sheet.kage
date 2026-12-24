@@ -5,15 +5,9 @@ package main
 //include gold_reflection.kageinc
 //include standee_end_wall.kageinc
 //include standee_ground.kageinc
-
-// Surfaces by name: the standeeLayer* constants in render_standee.go;
-// TestShaderConstantsMatchGo keeps the values equal.
-const (
-	standeeLayerNearSticker = 0
-	standeeLayerCore = 1
-	standeeLayerFarSticker = 2
-	standeeLayerEndWall = 3
-)
+//include standee_layers.kageinc
+//include standee_taps.kageinc
+//include standee_texel.kageinc
 
 // The surface and blend fractions: render_standee.go's standeeSheet* layout,
 // kept equal by TestShaderConstantsMatchGo.
@@ -35,8 +29,9 @@ var Horizon float
 //	custom.x   projected height at this column (height invariant over depth)
 //	custom.y   source U times that height
 //	custom.z   bottom below the horizon, in projected heights
-//	custom.w   horizontal footprint, texels per pixel; the rows give the
-//	           vertical one, and the larger is the major axis
+//	custom.w   horizontal footprint, texels per pixel, negative unless the
+//	           art spins: its sides stay whole; the rows give the vertical one,
+//	           and the larger is the major axis
 //	color      premultiplied tint, or (gray, -full side, level side, alpha)
 //
 // A block is a header row (full size, level size) above the level's sticker
@@ -70,15 +65,20 @@ func sheetSticker(p vec2, origin vec2, size vec2, next vec2, size0 vec2, mipBlen
 	return mix(lo, sheetLinear(p, origin+vec2(0, size.y+1.0), next, size0), mipBlend)
 }
 
-func sheetNearSticker(p vec2, origin vec2, size vec2, next vec2, size0 vec2, mipBlend float, footprint vec2) vec4 {
-	// Four taps extend the isotropic mip along only the compressed axis.
-	texel := mix(size0/size, size0/next, mipBlend)
-	span := max(footprint-1.5*texel, vec2(0))
+func sheetNearSticker(p vec2, origin vec2, size vec2, next vec2, size0 vec2, mipBlend float, footprint vec2, spins bool) vec4 {
+	// The taps extend the isotropic mip along only the compressed axis.
+	span, taps := standeeTaps(footprint, standeeTexel(size0, size, next, mipBlend), spins)
 	if span.x <= 0.0 && span.y <= 0.0 {
 		return sheetSticker(p, origin, size, next, size0, mipBlend)
 	}
-	return (sheetSticker(p-span*0.375, origin, size, next, size0, mipBlend) + sheetSticker(p-span*0.125, origin, size, next, size0, mipBlend) +
-		sheetSticker(p+span*0.125, origin, size, next, size0, mipBlend) + sheetSticker(p+span*0.375, origin, size, next, size0, mipBlend)) * 0.25
+	sum := vec4(0)
+	for i := 0; i < standeeTapsMost; i++ {
+		if float(i) >= taps {
+			break
+		}
+		sum += sheetSticker(p+standeeTapAt(span, i, taps), origin, size, next, size0, mipBlend)
+	}
+	return sum / taps
 }
 
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
@@ -101,13 +101,15 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	// Reconstruct perspective at the pixel centre from the affine height.
 	height := custom.x
-	u := clamp(custom.y/height, 0.0, 1.0)
+	u := custom.y / height
+	spins := custom.w >= 0.0
+	middle, share := standeeSideCoverage(u, dfdx(u), spins)
 	top := Horizon + (custom.z-1.0)*height
 	v := (dstPos.y - imageDstOrigin().y - top) / height
-	p := vec2(min(u*size0.x, size0.x-1.0)+0.5, v*(size0.y-1.0)+0.5)
+	p := standeeTexelAt(middle, v, size0)
 	// Art rows per screen pixel, taken before the surface branches return.
 	rowsPerPixel := length(vec2(dfdx(p.y), dfdy(p.y)))
-	tint *= standeeGroundCoverage(custom.w, p.y, size0.y, rowsPerPixel)
+	tint *= share * standeeGroundCoverage(p.y, size0.y, rowsPerPixel)
 
 	if surface == standeeLayerFarSticker {
 		return goldReflection(sheetSticker(p, sticker, size, next, size0, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * tint
@@ -120,11 +122,8 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 		g := standeeEndWallGrain(p.y, rowsPerPixel)
 		return vec4(g, g, g, 1) * tint
 	}
-	footprint := vec2(abs(custom.w), 0)
-	if rowsPerPixel > footprint.x {
-		footprint = vec2(0, rowsPerPixel)
-	}
-	return goldReflection(sheetNearSticker(p, sticker, size, next, size0, mipBlend, footprint), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * tint
+	footprint := standeeMajorAxis(abs(custom.w)*share, rowsPerPixel)
+	return goldReflection(sheetNearSticker(p, sticker, size, next, size0, mipBlend, footprint, spins), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * tint
 }
 
 //include panini.kageinc

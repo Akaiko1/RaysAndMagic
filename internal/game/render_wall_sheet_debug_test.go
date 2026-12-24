@@ -76,7 +76,7 @@ func TestWallRipmapSheetPixels(t *testing.T) {
 				draw := func(grid *wallRipmap) []byte {
 					dst.Clear()
 					for i := range 16 {
-						r.drawWallMipLayers(dst, grid, float64(size.X), float64(size.Y), 20*i, 20, 91, float64(7+i*3), .82, 1.33, .9, i%2 == 0, true)
+						r.drawWallMipLayers(dst, grid, float64(size.X), float64(size.Y), 20*i, 20, flatWall(91, float64(7+i*3)), .82, 1.33, .9, i%2 == 0, true, nil)
 					}
 					r.flushMipmappedWallBatch(dst)
 					pixels := make([]byte, w*h*4)

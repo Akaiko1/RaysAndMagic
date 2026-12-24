@@ -285,10 +285,8 @@ func (r *Renderer) drawCastOverlayRegion(dst *ebiten.Image, a buffFxAnim, pass f
 	}
 	// dst is the world view, a party card or the UI above the strip. Nothing is
 	// read back, and no intermediate image is made.
-	dst.DrawTrianglesShader(s.vertices[:], castOverlayIndices[:], shaderProgram(castPrograms[style.program]), &s.opts)
+	dst.DrawTrianglesShader(s.vertices[:], quadIndices, shaderProgram(castPrograms[style.program]), &s.opts)
 }
-
-var castOverlayIndices = [6]uint16{0, 1, 2, 1, 3, 2}
 
 // drawCardSpell draws a cast on one recipient: a light in the card's existing
 // effects layer, underneath its text and selection border, and the crest that

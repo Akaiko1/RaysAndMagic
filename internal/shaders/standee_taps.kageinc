@@ -1,0 +1,40 @@
+// The taps of a minified sticker: render_standee_rows.go's standeeTap*
+// constants, kept equal by TestShaderConstantsMatchGo.
+const standeeTapSpan = 1.5
+const standeeTapsLeast = 4
+const standeeTapsMost = 16
+
+// standeeMajorAxis keeps the larger of a footprint's two sides: the taps run
+// along it alone.
+func standeeMajorAxis(across float, down float) vec2 {
+	if down > across {
+		return vec2(0, down)
+	}
+	return vec2(across, 0)
+}
+
+// standeeTexel is a texel of the read level in full-size texels, blended like
+// the level size with the next one. size0 is the full size.
+func standeeTexel(size0 vec2, size vec2, next vec2, mipBlend float) vec2 {
+	return mix(size0/size, size0/next, mipBlend)
+}
+
+// standeeTapAt is tap i's place on the span, from its middle.
+func standeeTapAt(span vec2, i int, taps float) vec2 {
+	return span * ((float(i)+0.5)/taps - 0.5)
+}
+
+// standeeTaps spreads a sticker's taps over what its footprint exceeds the
+// level's own filter by: the least of them unless the art spins, else a
+// texel of the level apart as far as the most taps reach. Texels skipped
+// between two taps would blink as a face seen edge-on turns; such a face has
+// fewer pixels the more taps it takes. The span grows from zero, so entering
+// anisotropic sampling cannot pop.
+func standeeTaps(footprint vec2, texel vec2, spins bool) (span vec2, taps float) {
+	span = max(footprint-standeeTapSpan*texel, vec2(0))
+	if !spins {
+		return span, standeeTapsLeast
+	}
+	texels := span / texel
+	return span, clamp(ceil(max(texels.x, texels.y)), standeeTapsLeast, standeeTapsMost)
+}

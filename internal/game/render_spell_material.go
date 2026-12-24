@@ -57,7 +57,7 @@ func (r *Renderer) drawSpellMaterialFade(dst *ebiten.Image, x, y, size, dx, dy f
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("spell_body.kage"), &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("spell_body.kage"), &r.weaponMaterialOpts)
 }
 
 // Impact cloud encoding, named in impact_material.kage and kept equal by
@@ -84,5 +84,5 @@ func (r *Renderer) drawImpactCloud(dst *ebiten.Image, x, y, rx, ry, age float64,
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], weaponQuadIndices, shaderProgram("impact_material.kage"), &r.weaponMaterialOpts)
+	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("impact_material.kage"), &r.weaponMaterialOpts)
 }

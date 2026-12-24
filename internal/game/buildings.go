@@ -18,8 +18,8 @@ import (
 // rendered as ONE grid-aligned facade slab that genuinely occupies N adjacent
 // tiles - anchored to the tile grid (not centered-and-spinning on the anchor
 // tile like a landmark) - with a solid collision entity per footprint tile.
-// The slab's pixel height comes from the walls' own formula scaled by the
-// art's aspect, so a 2:1 facade on a 2-tile span stands exactly 1 tile tall.
+// The slab is as long as the span and as tall as the NPC's size_class says, by
+// the walls' own height formula.
 
 // buildingPose returns the slab pose for a grid-span NPC: center = midpoint
 // of the footprint, yaw = the span axis (slab runs ALONG it).
@@ -86,6 +86,47 @@ func (g *MMGame) buildingFootprintTiles(npc *character.NPC) [][2]float64 {
 		out = append(out, [2]float64{x, y})
 	}
 	return out
+}
+
+// facadePart is what one painter entry draws of a grid-span facade: the view
+// columns lo..hi of the slab that stands at x, y along yaw (buildingPose).
+type facadePart struct {
+	x, y, yaw float64
+	lo, hi    int
+}
+
+// facadePartAt cuts tile i of n out of a facade standing at x, y along yaw, and
+// tells where the middle of that part stands; false when all of it lies behind
+// the camera. A column belongs to one part: the neighbour owns the one the cut
+// between them falls in. Past the facade's ends the end parts take everything,
+// for the slab sticks out past its centre line by its thickness.
+func (r *Renderer) facadePartAt(x, y, yaw float64, i, n int) (part facadePart, midX, midY float64, ok bool) {
+	ts := float64(r.game.config.GetTileSize())
+	along := func(tiles float64) (float64, float64) {
+		return x + math.Cos(yaw)*tiles*ts, y + math.Sin(yaw)*tiles*ts
+	}
+	start := float64(i) - float64(n)/2
+	x0, y0 := along(start)
+	x1, y1 := along(start + 1)
+	midX, midY = along(start + 0.5)
+	lo, hi, ok := r.game.renderHelper.projectSegmentSpanX(x0, y0, x1, y1)
+	if !ok {
+		return facadePart{}, midX, midY, false
+	}
+	part = facadePart{x: x, y: y, yaw: yaw, lo: lo, hi: hi - 1}
+	first, last := i == 0, i == n-1
+	// Which way the facade runs is asked of the whole of it: seen edge-on, its
+	// parts could each round to another answer.
+	if sideOfLine(r.game.camera.X, r.game.camera.Y, x, y, math.Cos(yaw), math.Sin(yaw)) < 0 {
+		first, last = last, first
+	}
+	if first {
+		part.lo = math.MinInt
+	}
+	if last {
+		part.hi = math.MaxInt
+	}
+	return part, midX, midY, true
 }
 
 // buildingOccupiedTiles shares authored building geometry with spatial travel

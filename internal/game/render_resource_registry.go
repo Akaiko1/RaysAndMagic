@@ -210,7 +210,6 @@ func (r *Renderer) forgetRenderSourceViews(img *ebiten.Image) {
 		delete(r.animFrameOrigins, frame)
 	}
 	delete(r.animFrameCache, img)
-	delete(r.wallSliceColumns, img)
 }
 
 func sourceResourceID(key mapRenderSourceKey) renderResourceID {

@@ -52,8 +52,8 @@ func TestCombatOverlaySettings(t *testing.T) {
 			h, _ := audioGestureHarness(t, entry, 0)
 			g, fp := h.g, installFakePointer(t)
 			g.loadCombatPreferences()
-			if g.combatPreferences.TurnBasedOverlay || g.combatPreferences.PaniniDisabled || g.combatPreferences.AutoTurnBased || g.combatPreferences.ClassicTurnBased {
-				t.Fatal("missing preferences must default to aurora off, Panini on and no automatic turn-based mode")
+			if !g.combatPreferences.TurnBasedOverlay || g.combatPreferences.PaniniDisabled || g.combatPreferences.AutoTurnBased || g.combatPreferences.ClassicTurnBased {
+				t.Fatal("missing preferences must default to aurora on, Panini on and no automatic turn-based mode")
 			}
 			layout := makeAudioSettingsPanelLayout(1024, 768, entry)
 			click := func(r layoutRect) {
@@ -174,20 +174,20 @@ func TestCombatOverlaySettings(t *testing.T) {
 				t.Fatal("keyboard did not select and save Classic")
 			}
 			h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
-			if err := os.WriteFile(combatPreferencesPath(), []byte(`{"wide_view":true,"turn_based_overlay":true}`), 0600); err != nil {
+			if err := os.WriteFile(combatPreferencesPath(), []byte(`{"wide_view":true}`), 0600); err != nil {
 				t.Fatal(err)
 			}
 			g.loadCombatPreferences()
 			if g.combatPreferences.PaniniDisabled || !g.combatPreferences.WideView || !g.combatPreferences.TurnBasedOverlay {
-				t.Fatal("legacy preferences lost their values or disabled default Panini")
+				t.Fatal("a file without the switches must keep its view and leave the aurora and Panini on")
 			}
 			if err := os.WriteFile(combatPreferencesPath(), []byte(`{"turn_based_overlay":`), 0600); err != nil {
 				t.Fatal(err)
 			}
-			g.combatPreferences.TurnBasedOverlay = true
+			g.combatPreferences.TurnBasedOverlay = false
 			g.loadCombatPreferences()
-			if g.combatPreferences.TurnBasedOverlay {
-				t.Fatal("corrupt preference must fall back to off")
+			if !g.combatPreferences.TurnBasedOverlay {
+				t.Fatal("corrupt preference must fall back to on")
 			}
 		})
 	}
@@ -207,7 +207,7 @@ func TestCombatOverlayInformation(t *testing.T) {
 	collect := func() { r.collectTileCurtains(nil) }
 	collect()
 	if len(r.auraCurtainEdges) != 0 {
-		t.Fatal("default-off overlay drew curtains")
+		t.Fatal("a switched-off overlay drew curtains")
 	}
 	g.combatPreferences.TurnBasedOverlay = true
 	collect()
