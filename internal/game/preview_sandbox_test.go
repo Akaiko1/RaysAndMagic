@@ -70,7 +70,13 @@ func TestPreviewSandboxCampaignIsolation(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					t.Cleanup(mobs.g.Shutdown)
+					t.Cleanup(func() {
+						region := mobs.g.gameLoop.renderer.mapRenderResourcePrewarmActive
+						mobs.g.Shutdown()
+						if region == nil || !region.isCancelled() {
+							t.Error("the closed monster preview still prepares its region")
+						}
+					})
 					mobs.Select("goblin")
 					mobs.Step()
 				}

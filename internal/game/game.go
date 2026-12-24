@@ -2185,6 +2185,8 @@ func (g *MMGame) Shutdown() {
 	}
 	if g.gameLoop != nil {
 		g.gameLoop.closeResourceLoading()
+		// The editor's previews prepare a region without a loading screen.
+		g.gameLoop.renderer.cancelBackgroundPreparation()
 	}
 	if g.threading != nil {
 		g.threading.Shutdown()

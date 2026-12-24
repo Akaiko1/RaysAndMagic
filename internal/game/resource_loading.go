@@ -80,6 +80,16 @@ func (gl *GameLoop) ensureResourceLoading() bool {
 	return true
 }
 
+// cancelBackgroundPreparation stops the floor and region work that is still
+// running for this renderer.
+func (r *Renderer) cancelBackgroundPreparation() {
+	if r == nil {
+		return
+	}
+	r.cancelFloorPreparation()
+	r.cancelMapRenderPrewarmOutside(nil)
+}
+
 func (gl *GameLoop) closeResourceLoading() {
 	if gl == nil || gl.loading == nil {
 		return
@@ -88,8 +98,7 @@ func (gl *GameLoop) closeResourceLoading() {
 	l.stream.Close()
 	if gl.renderer != nil {
 		gl.renderer.applyLoadingPace(false)
-		gl.renderer.cancelFloorPreparation()
-		gl.renderer.cancelMapRenderPrewarmOutside(nil)
+		gl.renderer.cancelBackgroundPreparation()
 		clear(gl.renderer.lazySpriteCPUPixels)
 	}
 	uiReleaseLayer(l.front)
