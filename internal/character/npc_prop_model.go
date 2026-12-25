@@ -17,12 +17,74 @@ type NPCPropModel struct {
 	Body             [3]int  `yaml:"body"`
 	Trim             [3]int  `yaml:"trim"`
 	YawDegrees       float64 `yaml:"yaw_degrees"`
-	UseSeconds       float64 `yaml:"use_seconds"`
+	UseSeconds       float64 `yaml:"use_seconds,omitempty"`
+}
+
+const (
+	propShapeReceiver  = "receiver"
+	propShapeWideStand = "wide_stand"
+)
+
+// AlwaysSolid: the shape has no flat form, so it is drawn as its model
+// whatever the 3D props setting, and its NPC needs no sprite.
+func (p *NPCPropModel) AlwaysSolid() bool { return npcPropShapeOf(p.Shape).device }
+
+// UsedUp: using the prop once changes it for good, over UseSeconds.
+func (p *NPCPropModel) UsedUp() bool { return !npcPropShapeOf(p.Shape).device }
+
+// Yaw is how the model is turned about its vertical axis, in radians.
+func (p *NPCPropModel) Yaw() float64 { return p.YawDegrees * math.Pi / 180 }
+
+// npcPropShape is a procedural prop and the NPC type it is for.
+type npcPropShape struct {
+	shape, npcType string
+	device         bool // a quest device: it stands as it is, used or not, and has no flat form
+}
+
+// npcPropShapes: the first of a type is its usual one.
+var npcPropShapes = []npcPropShape{
+	{"crates", NPCTypeLootCrate, false},
+	{"campfire", NPCTypeLootCrate, false},
+	{"thieves_guild", NPCTypeThievesGuild, false},
+	{"stand", NPCTypeEncounter, true},
+	{propShapeWideStand, NPCTypeEncounter, true},
+	{propShapeReceiver, NPCTypeEncounter, true},
+}
+
+func npcPropShapeOf(shape string) npcPropShape {
+	for _, p := range npcPropShapes {
+		if p.shape == shape {
+			return p
+		}
+	}
+	return npcPropShape{}
 }
 
 // IsNPCPropShape is the shared vocabulary for procedural props and their UI.
-func IsNPCPropShape(shape string) bool {
-	return shape == "crates" || shape == "campfire" || shape == "thieves_guild"
+func IsNPCPropShape(shape string) bool { return npcPropShapeOf(shape).npcType != "" }
+
+// NPCPropShapes lists the shapes an NPC of this type can stand as, the usual
+// one first.
+func NPCPropShapes(npcType string) (shapes []string) {
+	for _, p := range npcPropShapes {
+		if p.npcType == npcType {
+			shapes = append(shapes, p.shape)
+		}
+	}
+	return shapes
+}
+
+// OnlyRenderCategory is the one render_category a guild or an NPC with a 3D
+// model can have, or "" for any other. A door's, always door, is
+// ValidateDoorNPCs' to check.
+func (n *NPCData) OnlyRenderCategory() string {
+	switch {
+	case n.Type == NPCTypeThievesGuild:
+		return "landmark"
+	case n.PropModel != nil:
+		return "scenery"
+	}
+	return ""
 }
 
 func validateNPCPropModel(key string, npc *NPCData) error {
@@ -30,15 +92,18 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 		return nil
 	}
 	p := npc.PropModel
-	guild := npc.Type == NPCTypeThievesGuild && npc.RenderCategory == "landmark" && p.Shape == "thieves_guild"
-	crate := npc.Type == NPCTypeLootCrate && npc.RenderCategory == "scenery" && p.Shape != "thieves_guild"
-	if (!guild && !crate) || npc.HideWhenVisited || npc.GridSpanTiles != 0 {
-		return fmt.Errorf("NPC %q: prop_model requires matching loot-crate scenery or a guild landmark, visible in both visit states", key)
-	}
 	if !IsNPCPropShape(p.Shape) {
 		return fmt.Errorf("NPC %q: unknown prop_model.shape %q", key, p.Shape)
 	}
-	if math.IsNaN(p.UseSeconds) || math.IsInf(p.UseSeconds, 0) || p.UseSeconds <= 0 {
+	category := npc.OnlyRenderCategory()
+	if npcPropShapeOf(p.Shape).npcType != npc.Type || npc.RenderCategory != category || npc.HideWhenVisited || npc.GridSpanTiles != 0 {
+		return fmt.Errorf("NPC %q: prop_model.shape %q needs type %q, render_category %q and an NPC visible in both visit states", key, p.Shape, npcPropShapeOf(p.Shape).npcType, category)
+	}
+	if !p.UsedUp() {
+		if p.UseSeconds != 0 {
+			return fmt.Errorf("NPC %q: prop_model.use_seconds does not apply to shape %q", key, p.Shape)
+		}
+	} else if math.IsNaN(p.UseSeconds) || math.IsInf(p.UseSeconds, 0) || p.UseSeconds <= 0 {
 		return fmt.Errorf("NPC %q: prop_model.use_seconds must be finite and positive, got %g", key, p.UseSeconds)
 	}
 	if math.IsNaN(p.YawDegrees) || math.IsInf(p.YawDegrees, 0) {

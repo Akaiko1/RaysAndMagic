@@ -6,13 +6,20 @@ Eleven top tabs (F1-F11), selectable by click or hotkey (macOS may keep F11
 for Show Desktop; click the tab there):
 
 1. **Maps** (F1) - preview/edit maps: biome-scoped legend, paint tiles and
-   monsters, save back to the `.map` file.
+   monsters, save back to the `.map` file. Tiles with an `abyss` show the hole
+   they open into, seen from above at a slant: the far wall below its edge,
+   and the bottom where the hole is wide enough for its depth.
+   The palette, the Shift preview and the hover text show and name the same look.
+   An object with a 3D model and no sprite shows that model, with the shape, the
+   sign or the disc that floats over it. The palette, the Shift preview and the
+   object's own page show the same picture.
 2. **Items** (F2) - every weapon and item, grouped by category, full stats on hover.
 3. **Spells** (F3) - every spell grouped by school and level.
 4. **Characters** (F4) - every shipped starting hero, captive and tavern recruit:
    stats, skills, magic schools + known spells, starting equipment.
 5. **Skills** (F5) - all skills with detailed descriptions of what they do.
-6. **FX** (F6) - live previews of combat and environment effects.
+6. **FX** (F6) - live previews of combat and environment effects, the looks of
+   `assets/abysses.yaml` among them under `[abyss]`.
 7. **Mobs** (F7) - effective runtime stats, abilities, drops, and a live
    animation/AI preview. Champion values are mirrored from their real build.
    Wheel over the right panel to scroll long monster stat sheets.
@@ -48,8 +55,8 @@ or route changes.
 
 The legend is biome-aware: it shows only the tiles and monsters valid for the
 current map's biome (universal ones plus that biome's own), rebuilding when you
-switch maps. Each entry shows a color swatch matching how it's drawn on the map
-grid, so the letter isn't the only cue.
+switch maps. Each entry shows a picture or a color swatch matching how it's drawn
+on the map grid, so the letter isn't the only cue.
 
 Run from the repo root:
 
@@ -215,9 +222,9 @@ Interactive scene editing (Overlay, F10):
   (the file must exist while config.yaml plays the unified world): npcs.yaml
   passes the checks of a game start, every map loads, openings stay clear,
   wards, quest props, caravan routes, reward chest IDs, NPC arrival tiles,
-  NPC art, the world atlas's objects and the story beats' quests check as at
-  game start. Start checks on content the editor does not author (rumors,
-  camp scenes and camp talk, the watcher, story art) are not run; the game
+  NPC art, the world atlas's objects, the story beats' quests and the story
+  art check as at game start. Start checks on content the editor does not author
+  (rumors, camp scenes and camp talk, the watcher) are not run; the game
   reports those when it starts. Files the editor never writes (config.yaml, ecology.yaml,
   world_atlas.yaml, story_events.yaml, the other catalogs and the sprites)
   count as they were when the editor started: restart it after changing one.

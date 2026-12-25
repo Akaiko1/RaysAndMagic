@@ -2,7 +2,7 @@
 
 Floor texture blending and authoring rules are documented in
 [Floor texture transitions](docs/floor-transitions.md), including profile
-compatibility, shorelines, and Dragon Cliffs orientation.
+compatibility, shorelines, and directional rims.
 
 ## Terms and abbreviations
 
@@ -290,6 +290,40 @@ frames, source images and retained UI patterns keep normal ownership. Never
 recycle those long-lived objects or retain a recyclable wrapper in a cache.
 The common `graphics.DrawImageScaled` filtering rule is unchanged.
 
+## Holes in the ground
+
+A tile with an `abyss` opens into a pit or gorge drawn in depth. Its look is a
+row of `assets/abysses.yaml` (see
+[Holes in the ground](how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
+`drawAbysses` (`render_abyss.go`) runs after the floor and before walls and
+props, one draw a hole. Where the columns of one hole can hide another,
+`abyssesFarToNear` draws the hidden one first; the rest keep the order they were
+found in. The floor shader draws only the broken lip.
+
+- `findAbysses` joins tiles of one look that touch by a side or a corner, the
+  bridges over them included, and writes a mask that says which hole a tile belongs to. It is
+  rebuilt with the floor maps and never saved.
+- `internal/shaders/abyss.kage` carries the view ray on below the floor plane,
+  from tile to tile of the mask, until it meets a wall of the hole, the side of
+  a bridge or the bottom. The numbers of the look and of the hole arrive as
+  uniforms, so no two holes share a draw command.
+- The columns of `terrain_edge: columns` are walked by the same ray over a
+  small honeycomb texture (`render_abyss_columns.go`): the height of a column's
+  top, its share of chance, and how far the next column is at least. As meshes
+  they added 3 to 4 ms to a frame at 4K, in the shader they take 0.2 to 0.35.
+- Holes whose rectangles overlap share one such texture (`overlappingPits`),
+  since a column of one can stand before another. Each column carries the number
+  of its hole, and the texture's last row the wall and ledge colours by that
+  number. A hole draws every column that stands before its own opening, and over
+  solid ground only its own; it leaves the open tiles of the others to them. So
+  no pixel gets one column twice, and the draw order within the group matters
+  only behind a column that is fading out at the limit of `abyss_rim_tiles`: the
+  light another hole sheds on the paving there is dimmed by it once or twice.
+- The map editor draws the same shader with a slanted parallel ray for every
+  pixel of the plan (`AbyssPlan`, `render_abyss_plan.go`): an eye very far up and
+  as far to the south. A tile keeps its place on the plan, the far wall lies below
+  the edge, and the bottom shows only where the hole is wide enough for its depth.
+
 ## Draw commands, standee sheets and Panini cuts
 
 The engine merges consecutive shader draws into one GPU command only when the
@@ -331,7 +365,9 @@ halves an edge while the projection of its midpoint lies more than a tenth of
 a pixel (`surfaceSplitError`) from the midpoint of its projected corners, at
 most sixteen times. Inside a strip the edge stays straight, but the GPU
 spreads attributes evenly along it and the map does not: the split bounds
-that drift. Grass tufts and root shadows (`worldProjectiveCover`) skip the
+that drift. A triangle too small to drift that far in its strip (`keepsWhole`,
+a closed bound) skips the midpoint test: nineteen in twenty of a stand's do.
+Grass tufts and root shadows (`worldProjectiveCover`) skip the
 clipper when one slightly enlarged chord triangle holds the curved one
 (`appendCoverTriangle`): the vertices carry the affine u/z, v/z and 1/z planes,
 and `world_material.kage` clips to the original UV half at the exact
@@ -403,6 +439,11 @@ its faces in the order of a BSP tree (`render_face_tree.go`):
   polygons cut, length of level cuts (a level cut draws a wall's width twice,
   and Panini tessellates by width) and balance. Pieces that no face plane splits are laid
   out on their own face planes, uncut.
+- The tree cuts what bites into its neighbour, so build a model out of parts
+  that stand on planes: a claw set on the stand's level top costs its own
+  faces, the same claw sunk into the rounded edge ten times as many. Count
+  the tree's faces against the authored ones after building a model; twice as
+  many is usual for the shipped ones.
 - Cut faces, walls joined from panels and faces covering more ground than a
   strip go out in strips (`appendWorldStrips`): no triangle reaches over
   `worldFaceStripWidth` (0.25 tile) of ground along its face's level
@@ -465,12 +506,21 @@ sun pyres and solar flares keep the centre sort.
 
 Traps are prop models too (`render_trap_models.go`): the same trees, moving
 parts, projection slots and prewarm. Their mechanism draws on the 2x
-supersampled layer (`worldLayered`, `drawTrapSurface`), and every other face
+supersampled layer (`worldLayered`, `drawWorldLayer`), and every other face
 painted between two mechanism faces ends that layer pass. So the mechanism
 paints at two depths only, one beyond the trap's middle and one before it
 (`worldLayerBand`): grass on the tile splits a trap into two passes at most.
 The shadow lies under everything at an infinite depth, which the overlap fit
 leaves alone; the flame and sparks draw straight to the scene.
+
+A whole model can ask for that layer (`propModel.layered`; the quest devices
+`receiver`, `stand` and `wide_stand` do). All its faces paint at the depth of its
+middle, in one pass, so the overlap fit skips it. What floats over it paints just
+after it (`floatingShape.paint`): the elements' shapes (`element_shape.kage`), the
+sun and the moon (`shift_mark.kage`), and the level disc (`hover_disc.kage`),
+which draws on the finer layer too because its lamps stand before its plates. Its shader (`temple_materials.kageinc`) takes a
+pixel's reach along each surface coordinate: every pattern fades to its mean
+before its cells narrow to pixels, and every hard edge is a pixel soft.
 
 A billboard sprite is one plane at its own depth; a crossed tree is four
 arms, each at its own depth (`splitCrossedTreesForPainterOrder`). Each is

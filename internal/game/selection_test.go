@@ -141,6 +141,68 @@ func TestConsumeSelectedCharAction(t *testing.T) {
 	}
 }
 
+// The hero picked by hand opens every next party turn while the turns end by a
+// step, also after their own action handed the selection on. A turn played out
+// and a new fight start from the first hero, as does a turn nobody picked for.
+func TestPartyTurnOpensWithThePickedHero(t *testing.T) {
+	const picked = 2
+	pick := func(g *MMGame) { g.selectPartyMemberManually(picked) }
+	act := func(g *MMGame) { // the hero's last action
+		g.party.Members[g.selectedChar].ActionsRemaining = 1
+		g.commitHeroAction(g.selectedChar, 0)
+	}
+	nextTurn := func(g *MMGame) { g.resetTurnBasedRound(); g.startPartyTurn() } // as after the monsters
+	step := func(g *MMGame) { g.endPartyTurnAfterMovement(); nextTurn(g) }
+	playOut := func(g *MMGame) {
+		for g.currentTurn == 0 {
+			act(g)
+		}
+		nextTurn(g)
+	}
+	stun := func(g *MMGame) { g.party.Members[picked].ApplyCharStun(60, 1) }
+	load := func(g *MMGame) { g.restoreSavedTurnState(&GameSave{TurnBased: true}) }
+	loadRT := func(g *MMGame) { g.restoreSavedTurnState(&GameSave{}) }
+	spend := func(g *MMGame) { g.party.Members[0].ActionsRemaining = 0 }
+	recover := func(heroes ...int) func(*MMGame) {
+		return func(g *MMGame) {
+			for _, i := range heroes {
+				g.party.Members[i].RTCooldown, g.party.Members[i].OffHandRTCooldown = 60, 60
+			}
+		}
+	}
+	fell := func(g *MMGame) { g.party.Members[0].AddCondition(character.ConditionUnconscious) }
+	for _, tc := range []struct {
+		name  string
+		moves []func(*MMGame)
+		want  int
+	}{
+		{"nobody picked", []func(*MMGame){act, step}, 0},
+		{"step", []func(*MMGame){pick, step}, picked},
+		{"act and step, twice", []func(*MMGame){pick, step, act, step, act, step}, picked},
+		{"stunned hero hands over", []func(*MMGame){pick, stun, step}, 0},
+		{"played out", []func(*MMGame){pick, playOut}, 0},
+		{"another game loaded", []func(*MMGame){pick, load}, 0},
+		{"another game loaded, a turn later", []func(*MMGame){pick, load, nextTurn}, 0},
+		{"another game loaded, its first hero spent", []func(*MMGame){pick, spend, load}, 1},
+		{"a real-time game loaded, no turns to spend", []func(*MMGame){pick, spend, loadRT}, 0},
+		{"a real-time game loaded, its first hero recovering", []func(*MMGame){pick, recover(0), loadRT}, 1},
+		{"a real-time game loaded, one down and the rest recovering", []func(*MMGame){pick, fell, recover(1, 2, 3), loadRT}, 1},
+		{"new fight", []func(*MMGame){pick, func(g *MMGame) { g.leaveTurnBasedMode(false); g.enterTurnBasedMode(false) }}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := selectionTestGame(t)
+			for i, move := range tc.moves {
+				if move(g); i == 2 && tc.name == "act and step, twice" && g.selectedChar == picked {
+					t.Fatal("the action did not hand the selection on")
+				}
+			}
+			if g.selectedChar != tc.want {
+				t.Fatalf("the party turn opened with hero %d, want %d", g.selectedChar, tc.want)
+			}
+		})
+	}
+}
+
 func TestTurnBasedActorGateRejectsStunnedAndExhaustedMember(t *testing.T) {
 	def, err := spells.GetSpellDefinitionByID("firebolt")
 	if err != nil {

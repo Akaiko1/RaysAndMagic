@@ -47,6 +47,7 @@ const (
 	FxStatus
 	FxFlask
 	FxTechnique
+	FxAbyss
 )
 
 // FxItem is one selectable effect in the editor's FX tab.
@@ -62,6 +63,7 @@ type FxItem struct {
 	// Charged variants are separate catalog entries; normal attacks stay comparable.
 	charged bool
 	beacon  beaconAction
+	abyss   *config.Abyss
 }
 
 const fxStageMapKey = "fx_stage"
@@ -282,6 +284,10 @@ func (p *FxPreview) Items() []FxItem {
 	}
 
 	out = append(out, p.tileItems...)
+	for _, k := range config.AbyssKeys() {
+		look := config.AbyssByKey(k)
+		out = append(out, FxItem{Kind: FxAbyss, Key: k, Label: look.Name, abyss: look})
+	}
 
 	for _, c := range fxCardExhibits {
 		out = append(out, FxItem{Kind: FxCard, Key: c.key, Label: c.label})
@@ -329,6 +335,11 @@ func (p *FxPreview) Select(item FxItem) {
 	p.sel = item
 	p.tick = 0
 	p.clearTransient()
+	holes := &p.g.gameLoop.renderer.abysses
+	holes.clear()
+	if item.Kind == FxAbyss {
+		holes.open(p.arena, fxAbyssSample(item.abyss), fxAbyssHole(item.abyss))
+	}
 	if item.Kind == FxTile {
 		p.g.camera.X, p.g.camera.Y = item.camX, item.camY
 		p.g.snapFacing(item.camA)
@@ -336,6 +347,24 @@ func (p *FxPreview) Select(item FxItem) {
 		p.resetCamera()
 	}
 	p.spawn()
+}
+
+// fxAbyssSample shows a look at its fullest: with columns on its rim if any
+// tile that opens into it has them.
+func fxAbyssSample(look *config.Abyss) AbyssSample {
+	s := AbyssSample{Look: look}
+	for _, tile := range world.GlobalTileManager.ListTiles() {
+		s.Columned = s.Columned || tile.TerrainEdge == config.EdgeColumns && tile.Abyss.Names(look)
+	}
+	return s
+}
+
+// fxAbyssHole is the hole the default camera stands before: the deeper it is,
+// the longer, two to five tiles. The bottom of a deep one stays out of view.
+func fxAbyssHole(look *config.Abyss) [4]int {
+	long := min(max(int(math.Ceil(look.DepthTiles*4)), 2), 5)
+	side := (long + 1) / 2
+	return [4]int{4, 8 - side, 3 + long, 8 + side}
 }
 
 // clearTransient wipes leftover projectiles/effects so previews don't overlap.
@@ -518,7 +547,7 @@ func (p *FxPreview) spawn() {
 				Owner: m, Life: status.FromFrames(3*g.config.GetTPS(), g.config.GetTPS()),
 			})
 		}
-	case FxTile:
+	case FxTile, FxAbyss:
 		// Static world FX - nothing to spawn; the camera already points at it.
 	case FxCard:
 		for _, c := range fxCardExhibits {
@@ -723,7 +752,6 @@ func (p *FxPreview) Step() {
 	gl := g.gameLoop
 	g.updateInterfacePresentation()
 	g.frameCount++
-	gl.renderer.prewarmPendingMapRenderResources()
 	gl.updateSpecialEffects()
 	gl.updateProjectilesAndImpacts()
 	p.resolveStageImpacts()

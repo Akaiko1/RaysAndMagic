@@ -14,6 +14,8 @@ const (
 	EdgeScree = "scree"
 	EdgeSand  = "sand"
 	EdgeVines = "vines"
+	// EdgeColumns is the broken rim of an abyss: the tops of its basalt columns.
+	EdgeColumns = "columns"
 )
 
 func (d *TileData) ValidateTerrainEdge() error {
@@ -23,6 +25,11 @@ func (d *TileData) ValidateTerrainEdge() error {
 	case EdgeGrass, EdgeSand, EdgeScree, EdgeVines:
 		if d.RenderType != TileRenderCrossedStandee || d.Walkable {
 			return fmt.Errorf("terrain_edge requires a non-walkable %s", TileRenderCrossedStandee)
+		}
+		return nil
+	case EdgeColumns:
+		if len(d.Abyss) == 0 {
+			return fmt.Errorf("terrain_edge %s requires an abyss", EdgeColumns)
 		}
 		return nil
 	default:

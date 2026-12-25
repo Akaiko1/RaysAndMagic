@@ -201,7 +201,8 @@ Conditions (closed set):
 | `night`, `hurt` | The rest is at night; a hero lay down below half health. |
 | `scene` | The camp picture is one of these (camp_forest, camp_dungeon...). |
 | `region` | The party camps in one of these maps. |
-| `quest_done` | One of these quests is done. |
+| `quest_done` | One of these quests is done, its reward taken or not. |
+| `quest_claimed` | The reward of one of these quests is taken, from its giver or in the journal; its lines must hold for both. |
 | `killed` | One of these monsters (or any `boss`) was killed since the last rest. |
 | `fell` | These participants were knocked out since the last rest. |
 | `level_up`, `promoted` | These participants gained a level; were raised to Archmage or made a Lich. |

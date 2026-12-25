@@ -71,6 +71,16 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := world.GlobalTileManager.LoadSpecialTileConfig("assets/special_tiles.yaml"); err != nil {
 		log.Fatalf("Failed to load special tile config: %v", err)
 	}
+	if err := config.LoadAbysses(config.AbyssesPath); err != nil {
+		log.Fatalf("Abysses: %v", err)
+	}
+	// ListTiles holds the special tiles too: their own file answers for them first.
+	if err := config.ValidateTileAbysses(world.GlobalTileManager.ListSpecialTiles()); err != nil {
+		log.Fatalf("Abysses: assets/special_tiles.yaml: %v", err)
+	}
+	if err := config.ValidateTileAbysses(world.GlobalTileManager.ListTiles()); err != nil {
+		log.Fatalf("Abysses: assets/tiles.yaml: %v", err)
+	}
 	if err := world.GlobalTileManager.RequireTile(world.TileSpawn); err != nil {
 		log.Fatalf("Failed to load tile config: assets/tiles.yaml: %v", err)
 	}
@@ -166,7 +176,7 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 
 	if err := game.ValidateNPCCatalog(character.NPCConfigInstance.NPCs, cfg.Graphics.SizeClasses); err != nil {
-		log.Fatalf("NPC catalog: %v", err)
+		log.Fatal(err)
 	}
 
 	return cfg, monsterCfg

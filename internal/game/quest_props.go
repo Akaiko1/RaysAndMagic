@@ -156,6 +156,11 @@ func validateQuestActiveProps(qm *quests.QuestManager) error {
 				if owner != id || words == nil || npc.Type != character.NPCTypeEncounter || npc.RenderCategory != "scenery" || !npc.Transparent || npc.GroundTile != "" || npc.EncounterData != nil {
 					return fmt.Errorf("quest %q active_props NPC %q must be its own activity scenery without ground_tile or encounter", id, prop.NPC)
 				}
+				// It comes and goes with the quest, and no save keeps it: a shelf
+				// would be stocked anew, a receiver would not wait for its shapes.
+				if npcHasMerchant(npc) || staysWithoutErrand(npc.ShopDialogue, npc.QuestPanel) {
+					return fmt.Errorf("quest %q active_props NPC %q cannot be a trader or a receiver, which always stand: place it on the map", id, prop.NPC)
+				}
 				position := fmt.Sprintf("%s:%d:%d", prop.Map, prop.X, prop.Y)
 				// Only one layout per quest exists at a time; other quests may coexist.
 				if old := positions[position]; (old != "" && old != id) || localPositions[position] != "" {
@@ -171,12 +176,8 @@ func validateQuestActiveProps(qm *quests.QuestManager) error {
 				if w == nil {
 					return fmt.Errorf("quest %q active_props: unknown map %q", id, prop.Map)
 				}
-				width, height := w.Width, w.Height
-				if region := wm.OpenWorldRegionByKey(prop.Map); region != nil {
-					width, height = region.LocalWidth, region.LocalHeight
-				}
 				tx, ty := projectTileToCurrentWorld(prop.Map, prop.X, prop.Y)
-				if prop.X < 0 || prop.Y < 0 || prop.X >= width || prop.Y >= height || w.IsTileBlockingTerrainAt(tx, ty) {
+				if !wm.LocalInBounds(prop.Map, prop.X, prop.Y) || w.IsTileBlockingTerrainAt(tx, ty) {
 					return fmt.Errorf("quest %q active_props NPC %q needs an in-bounds walkable tile", id, prop.NPC)
 				}
 				for _, existing := range w.NPCs {

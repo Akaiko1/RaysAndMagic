@@ -1,7 +1,9 @@
 package game
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -76,7 +78,7 @@ func (h *displayedModalHarness) clicksAt(right bool, x, y, count int, now int64)
 			h.g.mouseLeftClicks = append(h.g.mouseLeftClicks, c)
 		}
 	}
-	if err := h.loop.Update(); err != nil {
+	if err := h.g.Update(); err != nil {
 		h.t.Fatal(err)
 	}
 	if len(h.g.mouseLeftClicks)+len(h.g.mouseRightClicks) != 0 {
@@ -661,16 +663,72 @@ func TestDisplayedModalUpdateAdapters(t *testing.T) {
 			if err := g.SaveGameToFile(saveRowPath(firstManualRow)); err != nil {
 				h.t.Fatal(err)
 			}
+			// The page the next start would open on.
+			kept := func() int {
+				prefs, _ := loadSettingsJSON(displayPreferencesPath(), "display", displayPreferences{})
+				return prefs.SavePage
+			}
+			tick := func() {
+				if err := h.loop.Update(); err != nil {
+					h.t.Fatal(err)
+				}
+			}
 			g.mainMenuOpen, g.mainMenuMode = true, MenuSaveSelect
 			l := escSaveListLayout(g.config.GetScreenWidth(), g.config.GetScreenHeight())
 			h.clicks(false, l.next.x+2, l.next.y+2, 1)
 			if g.savePage != 1 {
 				h.t.Fatal("Next page click was lost")
 			}
+			if tick(); kept() != 0 {
+				h.t.Fatal("turning a page wrote the settings while the list is open")
+			}
+			// Every list opens on the page left open, after a restart too.
+			g.closeMainMenu()
+			if tick(); kept() != 1 {
+				h.t.Fatal("the closed list did not keep its page for the next start")
+			}
+			g.openMainMenu()
+			for _, mode := range []MainMenuMode{MenuLoadSelect, MenuSaveSelect} {
+				if g.openSaveLoad(mode); g.savePage != 1 {
+					h.t.Fatalf("menu mode %v reopened on page %d", mode, g.savePage)
+				}
+			}
 			h.clicks(false, l.prev.x+2, l.prev.y+2, 1)
 			if g.savePage != 0 {
 				h.t.Fatal("Prev page click was lost")
 			}
+			g.mainMenuMode = MenuMain // back to the menu, or a written save
+			if tick(); kept() != 0 {
+				h.t.Fatal("leaving the list for the menu did not keep its page")
+			}
+			// A write that fails waits for the next list to close: one try each.
+			path := displayPreferencesPath()
+			if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+				h.t.Fatal(err)
+			}
+			closeOn := func(page int) {
+				g.openSaveLoad(MenuLoadSelect)
+				g.savePage = page
+				tick()
+				g.mainMenuMode = MenuMain
+				tick()
+			}
+			closeOn(1)
+			if g.settingsSaveError == "" {
+				h.t.Fatal("fixture: the page was written over a folder")
+			}
+			if err := os.Remove(path); err != nil {
+				h.t.Fatal(err)
+			}
+			tick()
+			if _, err := os.Stat(path); err == nil {
+				h.t.Fatal("a failed write is tried again every frame")
+			}
+			if closeOn(1); kept() != 1 {
+				h.t.Fatal("the page a failed write missed was given up")
+			}
+			closeOn(0)
+			g.openSaveLoad(MenuLoadSelect)
 			r := l.rows[firstManualRow]
 			box := pagerRect{r.x, r.y, r.right(), r.bottom()}
 			g.mainMenuMode = MenuLoadSelect

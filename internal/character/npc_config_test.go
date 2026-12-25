@@ -11,17 +11,23 @@ import (
 	"ugataima/internal/config"
 )
 
-func TestLoadNPCConfigRejectsRemovedSizeTiles(t *testing.T) {
+func TestLoadNPCConfigRejectsBadEntries(t *testing.T) {
 	previous := NPCConfigInstance
 	t.Cleanup(func() { NPCConfigInstance = previous })
-	path := filepath.Join(t.TempDir(), "npcs.yaml")
-	data := []byte("npcs:\n  legacy:\n    name: Legacy\n    type: quest_giver\n    size_tiles: 0.75\n")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	err := LoadNPCConfig(path)
-	if err == nil || !strings.Contains(err.Error(), "removed size_tiles") {
-		t.Fatalf("LoadNPCConfig error = %v, want removed size_tiles rejection", err)
+	for _, tc := range []struct{ fields, want string }{
+		{"type: quest_giver\n    size_tiles: 0.75", "removed size_tiles"},
+		{"type: encounter\n    render_category: scenery\n    quest_panel: plates", "quest_panel needs a dialogue"},
+		{"type: encounter\n    render_category: scenery\n    quest_panel: plates\n    prop_model: {shape: stand, body: [1, 2, 3], trim: [1, 2, 3]}\n    dialogue:\n      choices: [{text: Leave., action: leave}]", "floats its disc over"},
+		{"type: tavern\n    dialogue:\n      choices: [{text: 'Leave ({cost} gold).', action: leave}]", "on a row with a cost"},
+		{"type: tavern\n    dialogue:\n      choices: [{text: 'Eat ({price} gold).', action: buy_food, cost: 5, amount: 1}]", "only the {cost} placeholder"},
+	} {
+		path := filepath.Join(t.TempDir(), "npcs.yaml")
+		if err := os.WriteFile(path, []byte("npcs:\n  fixture:\n    name: Fixture\n    "+tc.fields+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := LoadNPCConfig(path); err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), path) {
+			t.Errorf("LoadNPCConfig error = %v, want %q", err, tc.want)
+		}
 	}
 }
 

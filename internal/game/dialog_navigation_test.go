@@ -186,6 +186,7 @@ func TestDialogueCloseButtonAndChildModal(t *testing.T) {
 func TestDialogueCloseAllAuthoredNPCs(t *testing.T) {
 	newTestCombatSystemWithConfig(t)
 	h := newDisplayedModalHarness(t, 800, 680)
+	h.g.questManager = loadTestQuestManager(t)
 	if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
 		t.Fatal(err)
 	}

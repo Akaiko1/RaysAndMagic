@@ -1,0 +1,107 @@
+# Abysses: holes in the ground the party looks down into, drawn in depth by a
+# shader (internal/shaders/abyss.kage) instead of a flat floor picture.
+#
+# A tile opens into one with `abyss: <key>` in tiles.yaml, in place of
+# floor_texture_group; a tile shared by several biomes names a key for each:
+#   abyss: {solstice_fire: forge_shaft, solstice_water: flooded_well}
+# Such a tile needs fly_over: true. Tiles of one look that touch, by a corner
+# too, are one hole; a bridge tile with spans_abyss: true lets it pass
+# underneath, and terrain_edge: columns sets broken stone columns along its rim.
+# The look never changes the rules: who may walk, fly or shoot over the hole
+# follows from the tile's own flags.
+#
+# To add a look, copy a row, give it a new key and change what you like; the
+# map editor shows it on the tile, and in motion on the FX page under [abyss].
+#
+#   name         what the map editor calls it
+#   material     what the walls and the bottom are made of:
+#                  forge      firebrick, molten metal from a torn pipe, magma
+#                  well       wet masonry, a pouring main, deep water
+#                  soil       beds of earth, roots, crystals, a geode
+#                  sky        torn foundation stone over clouds and stars
+#                  clockwork  riveted brass plates over turning wheels
+#                  gorge      basalt columns under turf, a river at the bottom
+#   depth_tiles  0.1 to 10. The bottom of a hole one tile wide is only seen
+#                when it is shallow (0.3 to 0.4); a wide gorge can be deeper
+#                than a tile
+#   wall_color   [r, g, b] of the rock, brick or plate
+#   ledge_color  [r, g, b] of the edge of the floor the hole is cut through:
+#                paving, or turf for a gorge
+#   glow_color   [r, g, b] of its own light: melt, water, crystals, clouds, haze
+#   light        0 to 1, how much of that light falls on the paving around it
+#   mist         0 to 1, drifting banks: clouds below a sky, haze in a gorge
+#   motes        0 to 1, how many sparks or bubbles rise out of it
+#   speed        0 to 10, how fast everything in it moves (1 = as painted)
+
+abysses:
+  forge_shaft:
+    name: "Forge Shaft"
+    material: forge
+    depth_tiles: 0.36
+    wall_color: [64, 55, 52]
+    ledge_color: [107, 84, 71]
+    glow_color: [255, 84, 13]
+    light: 1
+    mist: 0
+    motes: 0.87
+    speed: 1
+
+  flooded_well:
+    name: "Flooded Well"
+    material: well
+    depth_tiles: 0.30
+    wall_color: [38, 94, 92]
+    ledge_color: [102, 153, 148]
+    glow_color: [20, 168, 209]
+    light: 1
+    mist: 0
+    motes: 0.6
+    speed: 1
+
+  crystal_hollow:
+    name: "Crystal Hollow"
+    material: soil
+    depth_tiles: 0.42
+    wall_color: [102, 66, 33]
+    ledge_color: [204, 143, 71]
+    glow_color: [36, 235, 117]
+    light: 1
+    mist: 0
+    motes: 0.67
+    speed: 0.5
+
+  open_sky:
+    name: "Open Sky"
+    material: sky
+    depth_tiles: 4.5
+    wall_color: [128, 143, 171]
+    ledge_color: [158, 173, 199]
+    glow_color: [87, 143, 255]
+    light: 0
+    mist: 0.93
+    motes: 0
+    speed: 1
+
+  clockwork_shaft:
+    name: "Clockwork Shaft"
+    material: clockwork
+    depth_tiles: 0.33
+    wall_color: [72, 42, 21]
+    ledge_color: [168, 128, 77]
+    glow_color: [255, 158, 51]
+    light: 1
+    mist: 0
+    motes: 0
+    speed: 1
+
+  river_gorge:
+    name: "River Gorge"
+    material: gorge
+    depth_tiles: 1.25
+    wall_color: [102, 105, 107]
+    ledge_color: [64, 77, 28]
+    glow_color: [107, 138, 214]
+    light: 0
+    mist: 0.3
+    motes: 0
+    speed: 1

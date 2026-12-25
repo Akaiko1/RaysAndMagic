@@ -19,6 +19,11 @@ func (r layoutRect) union(o layoutRect) layoutRect {
 	return layoutRect{x, y, max(r.right(), o.right()) - x, max(r.bottom(), o.bottom()) - y}
 }
 
+// inset is r with n taken off every side.
+func (r layoutRect) inset(n int) layoutRect {
+	return layoutRect{r.x + n, r.y + n, r.w - 2*n, r.h - 2*n}
+}
+
 func layoutRectOf(r image.Rectangle) layoutRect { return layoutRect{r.Min.X, r.Min.Y, r.Dx(), r.Dy()} }
 
 const (

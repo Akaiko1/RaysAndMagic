@@ -1,9 +1,3 @@
-// A trap's mechanism is drawn on the shared supersampled layer: its origin in
-// the view and its inverse scale, zero while drawing straight to the scene.
-// Reconstruct the presented sample before the inverse projection and wall
-// lookup.
-var TrapLayer vec3
-
 // Broad temper colours and a cold sky stripe in polished facets. Fade
 // machining marks before a projected pixel covers a whole mark.
 func trapMetal(p vec2, base vec3, light, shine, detail float, honed bool) vec3 {

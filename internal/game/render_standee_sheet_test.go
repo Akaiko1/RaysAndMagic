@@ -550,7 +550,8 @@ func TestPaniniColumnQuadCutsAtKnots(t *testing.T) {
 // of common frames with the party HUD shown and hidden, and on wide fields of
 // view up to 172 degrees (the config accepts wider ones; RENDERING.md says
 // what they keep). The projection itself bends such
-// an edge: placing every vertex by it left single-pixel holes.
+// an edge: placing every vertex by it left single-pixel holes. The largest
+// triangle a strip keeps whole unasked (keepsWhole) has no edge that splits.
 func TestPaniniStripKeepsEdgesStraight(t *testing.T) {
 	cfg := loadTestConfig(t)
 	view := cfg.Graphics.View
@@ -593,7 +594,7 @@ func TestPaniniStripKeepsEdgesStraight(t *testing.T) {
 		}
 		checkAnalyticStrips(t, &p)
 		bottom := float64(f.h)
-		bent, worst := 0.0, 0.0
+		bent, worst, kept := 0.0, 0.0, 0.0
 		for k := 0; k+1 < len(p.knots); k++ {
 			left, right := p.knots[k], p.knots[k+1]
 			for _, y := range []float64{0, bottom} {
@@ -627,6 +628,29 @@ func TestPaniniStripKeepsEdgesStraight(t *testing.T) {
 				ebx, eby := p.projection.presentedPoint(bx, by)
 				bent = max(bent, off(eax, eay, ebx, eby, ex, ey))
 			}
+			for _, lean := range []float64{0, .3, 1, 6} {
+				w := right - left
+				for w > 1e-3 && !p.keepsWhole(k, w, w*lean) {
+					w *= .97
+				}
+				kept = max(kept, w)
+				for _, x := range []float64{left, right - w} {
+					for _, y := range []float64{0, bottom - w*lean} {
+						a, b := ebiten.Vertex{DstX: float32(x), DstY: float32(y)}, ebiten.Vertex{DstX: float32(x + w), DstY: float32(y + w*lean)}
+						for range 2 {
+							ax, ay := p.presentedPoint(float64(a.DstX), float64(a.DstY))
+							bx, by := p.presentedPoint(float64(b.DstX), float64(b.DstY))
+							if e := p.surfaceEdgeError(&a, &b, float32(ax), float32(ay), float32(bx), float32(by)); e > surfaceSplitError {
+								t.Fatalf("%s: strip %.3f-%.3f keeps an edge %.2f by %.2f whole that drifts %.3f px", f.name, left, right, w, w*lean, e)
+							}
+							a.DstY, b.DstY = b.DstY, a.DstY
+						}
+					}
+				}
+			}
+		}
+		if kept < 4 {
+			t.Errorf("%s: no strip keeps a triangle wider than %.2f px whole", f.name, kept)
 		}
 		t.Logf("%s: %d knots, worst %.4f px between them", f.name, len(p.knots), worst)
 		if worst > paniniKnotError {

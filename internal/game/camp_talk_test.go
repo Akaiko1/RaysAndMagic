@@ -311,6 +311,20 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
     if: {killed: [elder_dragon_red]}
     lines:
       - {by: gareth, text: "The dragon."}
+
+  - id: gareth_work_done
+    kind: event
+    cast: [gareth]
+    if: {quest_done: [solstice_survey]}
+    lines:
+      - {by: gareth, text: "Done."}
+
+  - id: gareth_work_paid
+    kind: event
+    cast: [gareth]
+    if: {quest_claimed: [solstice_survey]}
+    lines:
+      - {by: gareth, text: "Paid."}
 `
 	path := filepath.Join(t.TempDir(), "camp_talk.yaml")
 	if err := os.WriteFile(path, []byte(chained), 0o600); err != nil {
@@ -328,6 +342,19 @@ func TestCampTalkChainsGatesAndRoles(t *testing.T) {
 			if open := g.campTalkOpen(globalCampTalk.scene(id)); open != (!paced || gap == g.config.CampTalk.ChainGapRests) {
 				t.Fatalf("%d rests after the first scene %s is open %v", gap, id, open)
 			}
+		}
+	}
+	// An errand's words wait for it to be done, or for the report as well.
+	if err := g.questManager.ActivateQuest("solstice_survey"); err != nil {
+		t.Fatal(err)
+	}
+	q := g.questManager.GetQuest("solstice_survey")
+	for i, step := range []func(){func() {}, func() { q.Completed = true }, func() { q.RewardsClaimed = true }} {
+		step()
+		holds := func(id string) bool { return g.castCampTalk(globalCampTalk.scene(id), campTalkRest{}) != nil }
+		done, paid := holds("gareth_work_done"), holds("gareth_work_paid")
+		if done != (i > 0) || paid != (i > 1) {
+			t.Fatalf("step %d of the errand: open once done %v, once paid %v", i, done, paid)
 		}
 	}
 	g.clearStoryState()
@@ -550,6 +577,7 @@ func TestCampTalkRejectsBadScenes(t *testing.T) {
 		{"  - id: celestine_counting", "  - id: tower", "scenes.tower"},
 		{"    kind: event\n    cast: [silvelyn]\n    if: {killed: [elder_dragon,", "    kind: solo\n    cast: [silvelyn]\n    if: {killed: [elder_dragon,", "scenes.silvelyn_dragon_arrow.kind"},
 		{"  - id: gareth_post\n    kind: solo\n    cast: [gareth]\n", "  - id: gareth_post\n    kind: solo\n    cast: [gareth]\n    if: {form: {gareth: archmage}}\n", "scenes.gareth_post.if.form"},
+		{"    if: {killed: [elder_dragon,", "    if: {quest_claimed: [towers], killed: [elder_dragon,", "scenes.silvelyn_dragon_arrow.if.quest_claimed"},
 	} {
 		if !strings.Contains(string(shipped), tt.good) {
 			t.Fatalf("the rules fixture no longer has %q", tt.good)

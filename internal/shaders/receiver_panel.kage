@@ -1,0 +1,180 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+
+const (
+	ElementFire = 0
+	ElementEarth = 1
+	ElementWater = 2
+	ElementAir = 3
+)
+
+const bedR = .107     // the jade bed inside a hollow's gilt rim
+const rimMid = (receiverRimR + bedR) / 2
+const rimHalf = (receiverRimR - bedR) / 2
+const tubeAt = .075   // the neon tube outside a pocket's edge, in bed radii
+const tubeHalf = .034
+
+// elementTint is the light of an element's neon outline; the model's stones are
+// painted by elementTints.
+func elementTint(i float) vec3 {
+	if i == ElementFire {
+		return vec3(1, .30, .07)
+	}
+	if i == ElementEarth {
+		return vec3(.20, .98, .34)
+	}
+	if i == ElementWater {
+		return vec3(.12, .48, 1)
+	}
+	return vec3(.55, .88, 1)
+}
+
+// pocketEdge is the distance to the outline of the pocket cut for an element's
+// shape, negative inside: the pyramid's triangle, the cube's square, the
+// ball's circle, the octahedron's rhombus. u is in bed radii, up is up.
+func pocketEdge(i float, u vec2) float {
+	if i == ElementFire {
+		half, k := .72, 1.7320508
+		u.y += .05
+		u.x = abs(u.x) - half
+		u.y += half / k
+		if u.x+k*u.y > 0 {
+			u = vec2(u.x-k*u.y, -k*u.x-u.y) / 2
+		}
+		u.x -= clamp(u.x, -2*half, 0)
+		return -length(u) * sign(u.y)
+	}
+	if i == ElementEarth {
+		q := abs(u) - .53
+		return length(max(q, 0)) + min(max(q.x, q.y), 0) - .03
+	}
+	if i == ElementWater {
+		return length(u) - .66
+	}
+	b := vec2(.50, .80)
+	u = abs(u)
+	h := clamp(((b.x-2*u.x)*b.x-(b.y-2*u.y)*b.y)/dot(b, b), -1, 1)
+	return length(u-.5*b*vec2(1-h, 1+h)) * sign(u.x*b.y+u.y*b.x-b.x*b.y)
+}
+
+// The receiver from straight above, for its panel; p spans it in units of its
+// radius. custom: time, the filled hollows as bits, the element whose shape
+// the pointer has or -1, the hollow under it or -1.
+func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
+	q := vec2(p.x, -p.y) * receiverEdgeR
+	wide := max(length(dfdx(q)), length(dfdy(q)))
+	time := custom.x
+	r := length(q)
+	cover := clamp((receiverEdgeR-r)/wide+.5, 0, 1)
+	turn := atan2(q.y, q.x+.000001)/6.2831853 + .5
+	stone, gold := vec3(.675, .647, .541), vec3(.745, .533, .22)
+	// The panel stands still, so it keeps grain that would crawl on a walk.
+	body := templeDial(q, vec2(wide*.5, 0), vec2(0, wide*.5), stone, .874)
+	if r > .420 {
+		body = templeGold(vec2(turn*56, (receiverEdgeR-r)/.0222), gold, .85, .1, vec2(0))
+	}
+	c := vec2(sign(q.x), sign(q.y)) * receiverBowlAt * .70710678
+	// The hollows go round from the upper right: fire, earth, water, air.
+	k := float(ElementFire)
+	if q.x < 0 {
+		k = ElementEarth
+	}
+	if q.y < 0 {
+		k = ElementWater
+		if q.x > 0 {
+			k = ElementAir
+		}
+	}
+	set := mod(floor(floor(custom.y+.5)/pow(2, k)), 2)
+	asked, over := custom.z, custom.w
+	own := atan2(c.y, c.x) * 2.3 // each hollow keeps its own time
+	tint := elementTint(k)
+	e := q - c
+	d := length(e)
+	u := e / bedR
+	sky := vec2(-.6, .8) // where the light comes from
+	if d < rimMid+rimHalf && d > rimMid-rimHalf {
+		a := atan2(e.y, e.x)/6.2831853 + .5
+		lit := .72 + .28*dot(e/d, sky)*sign(d-rimMid)
+		body = templeGold(vec2(a*20, .2+.75*(1-abs(d-rimMid)/rimHalf)), gold, lit, .1, vec2(0))
+	}
+	edge := pocketEdge(k, u)
+	if d <= bedR {
+		// A bed of polished jade, shaded by the rim round it.
+		cloud := fxNoise(q*46 + 3)
+		vein := abs(fxNoise(q*31+cloud*1.6+17) - .5)
+		body = vec3(.10, .25, .19) * (.62 + .75*cloud + .25*(fxNoise(q*150)-.5))
+		body += vec3(.16, .26, .19) * (1 - smoothstep(0, .05, vein)) * .7
+		body *= .42 + .58*(1-smoothstep(.80, 1, length(u))) + .10*dot(u, -sky)
+		// The pocket: its walls run down from the outline, the pyramid's and
+		// the octahedron's to a point, the cube's to a floor, the ball's round.
+		fall := vec2(pocketEdge(k, u+vec2(.02, 0))-pocketEdge(k, u-vec2(.02, 0)), pocketEdge(k, u+vec2(0, .02))-pocketEdge(k, u-vec2(0, .02))) / .04
+		slope, deep := 1.0, smoothstep(0, .42, -edge)
+		if k == ElementEarth {
+			slope = 1 - smoothstep(.15, .18, -edge)
+			deep = smoothstep(0, .17, -edge)
+		}
+		if k == ElementWater {
+			slope = clamp(length(u)/.66, 0, 1)
+			deep = 1 - slope*slope
+		}
+		grain := fxNoise(q*70)*.6 + fxNoise(q*190+5)*.4
+		cut := mix(vec3(.17, .19, .16), vec3(.40, .39, .31), grain)
+		cut *= .50 + .62*dot(-fall, sky)*slope - .26*deep
+		if k == ElementEarth {
+			// The cube stood here: its worn square is on the floor.
+			floorLine := abs(max(abs(u.x), abs(u.y)) - .22)
+			cut *= 1 - .35*(1-smoothstep(.012, .030, floorLine))
+		}
+		// Gold leaf where the facets meet and along the lip.
+		if k != ElementWater {
+			crease := 1 - smoothstep(.72, .97, length(fall))
+			cut = mix(cut, gold*.62, crease*(1-smoothstep(.0, .5, deep-.5))*.55)
+		}
+		inside := clamp(.5-edge*bedR/wide, 0, 1)
+		body = mix(body, max(cut, vec3(.012)), inside)
+		body = mix(body, gold*(.80+.45*dot(fall, sky)), (1-smoothstep(.018, .034, abs(edge)))*.9)
+	}
+
+	// Neon along the outline. A free hollow smoulders; the one the held shape
+	// belongs to burns, and the others wait.
+	flicker := .95 + .05*fxNoise(vec2(time*11, own))
+	power := (.36 + .10*sin(time*1.5+own)) * flicker
+	run := 0.0
+	if asked > -.5 {
+		power = .11
+		if abs(asked-k) < .5 {
+			power = (1.0 + .14*sin(time*5.2)) * flicker
+			spin := atan2(u.y, u.x+.000001) - time*2.6
+			run = pow(.5+.5*cos(spin), 14) + pow(.5-.5*cos(spin), 14)
+			if abs(over-k) < .5 {
+				power *= 1.3
+			}
+		}
+	}
+	if set > 0 {
+		power = .74 + .06*sin(time*1.7+own)
+		body += tint * inPocket(edge) * .34
+	}
+	far := abs(edge - tubeAt)
+	reach := 1 - smoothstep(1.10, 1.52, length(u))
+	halo := (exp(-far*11)*.62 + exp(-far*3.4)*.34) * reach
+	body += body * tint * halo * power * 2.6
+	body += tint * halo * power * (.52 + .5*run)
+	glass := 1 - smoothstep(tubeHalf*.72, tubeHalf+wide/bedR, far)
+	heat := 1 - smoothstep(0, tubeHalf*.95, far)
+	tube := tint*(.22+.85*power) + vec3(1)*pow(heat, 1.6)*(.10+.72*min(power, 1.2)+run*.5)
+	body = mix(body, tube, glass*reach)
+	if r < .050 {
+		body = templeGold(vec2(turn*12, .5+.42*dot(q/.05, sky)), gold, .95, .25, vec2(0))
+		body *= .55 + .45*(1-smoothstep(.044, .050, r))
+	}
+	return vec4(clamp(body, 0, 1)*cover, cover) * color.a
+}
+
+// inPocket is how deep inside a pocket a point lies, for the glow of a shape
+// laid in it.
+func inPocket(edge float) float { return 1 - smoothstep(-.30, .02, edge) }

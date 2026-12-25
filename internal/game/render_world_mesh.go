@@ -55,6 +55,8 @@ type worldMeshFace struct {
 	// natural is the depth of a face placeAmongArms moved, which keeps the
 	// faces moved onto one arm in their own order; zero for a face in place.
 	natural float64
+	// layered faces draw on the supersampled layer (drawWorldLayer).
+	layered bool
 }
 
 // paintsBefore reports whether the face paints ahead of the sprite with this
@@ -207,7 +209,7 @@ type worldMeshRenderer struct {
 	vertices   []ebiten.Vertex
 	indices    []uint16
 	warmed     bool
-	trapLayer  trapMeshLayer
+	layer      worldMeshLayer
 	terrain    map[edgeVariant]edgeMesh
 	builder    worldModelBuilder
 	// props holds each prop model's face range this frame; hover is the
@@ -223,6 +225,7 @@ type worldMeshRenderer struct {
 		first, last     int
 		painted, rimmed float64
 		pending         bool
+		figures         bool // rimmed by what floats over it alone
 		// Under a view projection the hovered prop's faces are projected
 		// once a frame, for the scene and the rim's mask alike. projected
 		// holds them in painter order: face first+i is the rank[i]-th of
@@ -389,6 +392,10 @@ const (
 	worldCore
 	worldShadow
 	worldStream
+	worldTempleStone // the ruins' limestone, in blocks counted by its coordinates
+	worldTempleJade  // panels between pilasters, gold stepwork at their corners
+	worldTempleGold  // gilt bronze gone green in its creases
+	worldTempleDial  // the receiver's inlaid top
 )
 
 // The ground cover materials can use projective interpolation in Panini.
@@ -433,7 +440,7 @@ func worldTwoSided(material int) bool {
 }
 
 // worldLayered reports the materials of a trap's mechanism, drawn on the
-// supersampled layer (drawTrapSurface): a trap can be a few pixels tall, its
+// supersampled layer (drawWorldLayer): a trap can be a few pixels tall, its
 // teeth and rims thinner than one. Its shadow, flame and sparks have soft
 // edges and go straight to the scene.
 func worldLayered(material int) bool {
@@ -470,7 +477,7 @@ func (b *worldModelBuilder) layerDepth(depth float64) float64 {
 // the model authors (surfaceQuad); every other material gets planar ones.
 func worldFaceUV(material int) bool {
 	switch material {
-	case worldPlanks, worldCrateStrap, worldTimber, worldSlate, worldWindow, worldCrateBrace:
+	case worldPlanks, worldCrateStrap, worldTimber, worldSlate, worldWindow, worldCrateBrace, worldTempleStone, worldTempleJade, worldTempleGold:
 		return true
 	}
 	return false
@@ -508,7 +515,7 @@ func (r *Renderer) bindWorldMaterialUniforms() {
 		return
 	}
 	m.opts.Blend = ebiten.BlendSourceOver
-	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:], "TrapLayer": m.trapLayer.transform[:]}
+	m.opts.Uniforms = map[string]any{"Time": m.clock[:], "Viewport": m.viewport[:], "CameraForward": m.forward[:], "WorldLayer": m.layer.transform[:]}
 }
 
 func worldWallDepthScale(distance float64) float64 { return math.Max(distance, 64) * 2 }
@@ -664,7 +671,8 @@ func (r *Renderer) collectWorldModels() {
 	m := &r.worldMesh
 	m.faces = m.faces[:0]
 	m.nextFace = 0
-	m.props, m.hover.first, m.hover.last, m.hover.pending = m.props[:0], 0, 0, false
+	clear(m.props) // of what they point at
+	m.props, m.hover.first, m.hover.last, m.hover.pending, m.hover.figures = m.props[:0], 0, 0, false, false
 	r.collectPropModels()
 	r.collectWallTorchModels()
 	r.collectLoreFronts()
@@ -785,6 +793,37 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey
 	r.flushWorldFaces(dst)
 }
 
+// hoveredPropRim rims the hovered prop: the faces it drew and what floats over
+// them, in one silhouette. cols limits the rim to a part of it.
+func (r *Renderer) hoveredPropRim(dst *ebiten.Image, cols hoverHaloColumns) {
+	m := &r.worldMesh
+	flat, _, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
+	figures := func(visit func(floatingShape)) {
+		for _, s := range r.floatingShapes {
+			if s.npc == r.hover.npc {
+				visit(s)
+			}
+		}
+	}
+	figures(func(s floatingShape) {
+		left, top, right, bottom := r.game.floatingBounds(&s, false)
+		flat.left, flat.top, flat.right, flat.bottom = min(flat.left, left), min(flat.top, top), max(flat.right, right), max(flat.bottom, bottom)
+		flat.depth = min(flat.depth, s.depth)
+	})
+	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
+		if p := worldRaster(mask); p != nil {
+			m.projectHoveredFaces(p)
+			r.drawProjectedWorldFaces(mask, p, m.hover.projected.vertices, m.hover.projected.indices)
+		} else {
+			for i := m.hover.first; i < m.hover.last; i++ {
+				r.appendWorldFace(mask, i)
+			}
+			r.flushWorldFaces(mask)
+		}
+		figures(func(s floatingShape) { r.drawFloatingShape(mask, s, true) })
+	})
+}
+
 // drawPropModelHoverHalo rims the hovered prop model's columns whose faces
 // are painted, before anything nearer paints: a sprite or another model
 // between its faces covers the far faces' rim and not the near ones'. Its own
@@ -797,18 +836,7 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 	r.flushWorldFaces(dst)
 	cols := hoverHaloColumns{banded: true, after: m.hover.rimmed, upTo: m.hover.painted}
 	m.hover.rimmed, m.hover.pending = m.hover.painted, false
-	flat, _, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
-	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
-		if p := worldRaster(mask); p != nil {
-			m.projectHoveredFaces(p)
-			r.drawProjectedWorldFaces(mask, p, m.hover.projected.vertices, m.hover.projected.indices)
-			return
-		}
-		for i := m.hover.first; i < m.hover.last; i++ {
-			r.appendWorldFace(mask, i)
-		}
-		r.flushWorldFaces(mask)
-	})
+	r.hoveredPropRim(dst, cols)
 }
 
 // worldOverlapScratch is order's reusable storage: the faces'
@@ -1218,16 +1246,16 @@ func (m *worldMeshRenderer) hoveredFaceStart(rank int) [2]int {
 }
 
 // Adjacent faces share one material submission without changing painter
-// order. The hovered prop's faces queue as they were projected for its rim;
-// a run of them and a run of other faces are submitted apart.
+// order. The hovered prop's faces, unless layered, queue as they were projected
+// for its rim; a run of them and a run of other faces are submitted apart.
 func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 	m := &r.worldMesh
 	h := &m.hover
 	p := worldRaster(dst)
-	layered := worldLayered(int(m.faces[index].vertices[0].Custom3))
-	if layered != m.trapLayer.queued {
+	layered := m.faces[index].layered
+	if layered != m.layer.queued {
 		r.flushWorldFaces(dst)
-		m.trapLayer.queued = layered
+		m.layer.queued = layered
 	}
 	if p == nil && !m.opts.AntiAlias && !layered {
 		// Classic and Wide already have final pixel coordinates. Panini
@@ -1240,7 +1268,7 @@ func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 			return
 		}
 	}
-	if p != nil && index >= h.first && index < h.last {
+	if p != nil && !layered && index >= h.first && index < h.last {
 		if len(m.indices) != 0 {
 			r.flushWorldFaces(dst)
 		}
@@ -1276,9 +1304,9 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	if len(m.indices) == 0 {
 		return
 	}
-	if m.trapLayer.queued {
-		r.drawTrapSurface(dst, worldRaster(dst))
-		m.trapLayer.queued = false
+	if m.layer.queued {
+		r.drawWorldLayer(dst)
+		m.layer.queued = false
 	} else if p := worldRaster(dst); p != nil {
 		p.vertices, p.indices = p.vertices[:0], p.indices[:0]
 		appendSurfaceMesh(p, m.vertices, m.indices, paniniWorldMaterial)
@@ -1310,6 +1338,10 @@ type worldModelTriangle struct {
 	rgb            [3]int
 	material       int
 	alpha          float64
+	// socket, counted from 1, is what lights this face when it shines
+	// (propPose); dark is the share of its colour the face keeps without.
+	socket int8
+	dark   float32
 }
 
 // Constant for a model during a draw. The builder is reset at each placement.
@@ -1336,7 +1368,8 @@ type worldModelBuilder struct {
 	fill                          float64 // diffuse light from a fixture's own emitter
 	front                         float64 // a lore front's pace (spellWorldStyles front)
 	// arms are the tree arms the faces keep their side of (placeAmongArms).
-	arms []treeArmBound
+	arms    []treeArmBound
+	layered bool // the model draws as propModel.layered says
 }
 
 type worldClipPoint struct{ x, z, height, u, v float64 }
@@ -1482,8 +1515,10 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		// its own flames. Wall clipping uses true per-pixel depth.
 		if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldShadow {
 			f.depth = math.Inf(1)
+		} else if b.layered {
+			f.depth, f.layered = b.origin[1], true
 		} else if worldLayered(face.material) {
-			f.depth = b.layerDepth(f.depth)
+			f.depth, f.layered = b.layerDepth(f.depth), true
 		}
 		*b.faces = append(*b.faces, f)
 	}

@@ -68,6 +68,7 @@ type GameSave struct {
 	RespawnDayVersion     int                        `json:"respawn_day_version,omitempty"`
 	StackLayoutVersion    int                        `json:"stack_layout_version,omitempty"`
 	TelegraphTileVersion  int                        `json:"telegraph_tile_version,omitempty"`
+	NPCStateVersion       int                        `json:"npc_state_version,omitempty"`
 	ArenaTierFoughtDay    map[string]int             `json:"arena_tier_fought_day,omitempty"`
 	MapRespawnDay         map[string]int             `json:"map_respawn_day,omitempty"` // One-based calendar day; zero means unstamped.
 	ArenaRunID            string                     `json:"arena_run_id,omitempty"`

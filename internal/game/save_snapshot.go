@@ -356,7 +356,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 	if wm != nil {
 		appendNPCStates := func(mapKey string, npcs []*character.NPC, localize bool) {
 			for _, npc := range npcs {
-				if npc.QuestPropOwner != "" || npc.HarvestOwner != "" {
+				if npcStateDerived(npc) {
 					continue // derived from saved activity state, not NPC visited flags
 				}
 				key, x, y := savedSpot(wm, localize, mapKey, npc.X, npc.Y)
@@ -518,6 +518,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		RespawnDayVersion:           respawnDaySaveVersion,
 		StackLayoutVersion:          stackLayoutSaveVersion,
 		TelegraphTileVersion:        telegraphTileSaveVersion,
+		NPCStateVersion:             npcStateSaveVersion,
 		ArenaTierFoughtDay:          g.arenaTierFoughtDay,
 		ArenaRunID:                  g.playthroughID,
 		TotalGoldEarned:             g.totalGoldEarned,

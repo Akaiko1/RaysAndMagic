@@ -510,6 +510,11 @@ func TestOverlayGuildTypeSwitchStaysValid(t *testing.T) {
 			if n.Guild != nil || n.PropModel != nil && n.PropModel.Shape == "thieves_guild" {
 				t.Fatal("guild-only parts survived the switch away")
 			}
+			// A model the presentation cannot carry must stay removable.
+			n.PropModel, n.RenderCategory = &character.NPCPropModel{Shape: "crates", UseSeconds: 1.2}, "npc"
+			if !slices.ContainsFunc(v.overlayFields(d), func(f overlayField) bool { return f.label == "Remove 3D model" }) {
+				t.Fatal("no way to remove a model from an NPC")
+			}
 		})
 	}
 }

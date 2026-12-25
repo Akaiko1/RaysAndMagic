@@ -18,6 +18,7 @@ import (
 	"ugataima/internal/spells"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/colorm"
 )
 
 // coloredTextSegment is a piece of a line drawn in its own color.
@@ -29,14 +30,17 @@ type coloredTextSegment struct {
 var missingTooltipIcons = make(map[string]bool)
 
 // The glyphs, metallic body and one-unit outline are shared by all labels.
-// Only the outline colour changes on a blue button face.
+// Only the outline colour changes on a blue button face. Ink on pale paper has
+// neither outline, shadow nor metal: dark letters would run into them.
 type uiLabelStyle struct {
 	outline color.RGBA
+	ink     bool
 }
 
 var (
 	normalText = uiLabelStyle{outline: color.RGBA{0, 0, 0, 235}}
 	buttonText = uiLabelStyle{outline: color.RGBA{3, 22, 68, 255}}
+	paperText  = uiLabelStyle{ink: true}
 )
 
 // List rows use the button face only while highlighted.
@@ -74,10 +78,14 @@ func coloredTextWidth(segments []coloredTextSegment) int {
 // drawScaledTextSegments is drawColoredTextSegments in heading text at
 // scale, the pen starting at (x, y), the top of the line, on whole pixels.
 func drawScaledTextSegments(screen *ebiten.Image, segments []coloredTextSegment, x, y, scale int) {
+	normalText.scaledSegments(screen, segments, x, y, scale)
+}
+
+func (style uiLabelStyle) scaledSegments(screen *ebiten.Image, segments []coloredTextSegment, x, y, scale int) {
 	ox, oy := uiLabelOrigin(activeUIFont())
 	for _, seg := range segments {
 		if strings.TrimSpace(seg.text) != "" {
-			img := outlinedLabelImage(seg.text, seg.color)
+			img := style.imageIn(activeUIFont(), seg.text, seg.color)
 			b := img.Bounds()
 			uiDrawImageScaled(screen, img, float64(x-ox*scale), float64(y-oy*scale), float64(b.Dx()*scale), float64(b.Dy()*scale), &ebiten.DrawImageOptions{})
 		}
@@ -239,6 +247,7 @@ const (
 	modalLayerDialog
 	modalLayerQuestOffer
 	modalLayerSkillTrainer
+	modalLayerLesson
 	modalLayerMap
 	modalLayerCombatLog
 	modalLayerVictory
@@ -274,7 +283,7 @@ func (id modalLayerID) pausesWorld() bool { return id != modalLayerNone }
 // conversation layers, under which a quest turn-in still banners.
 func (id modalLayerID) coversScene() bool {
 	switch id {
-	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer, modalLayerQuestOffer:
+	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer, modalLayerLesson, modalLayerQuestOffer:
 		return false
 	}
 	return true
@@ -329,6 +338,8 @@ func topModalLayerFor(g *MMGame, stackSplitOpen bool) modalLayerID {
 		return modalLayerMap
 	case g.dialogActive && g.pendingQuestOffer != nil:
 		return modalLayerQuestOffer
+	case g.dialogActive && g.pendingLesson != nil:
+		return modalLayerLesson
 	case g.dialogActive && g.skillTrainerPopup:
 		return modalLayerSkillTrainer
 	case g.dialogActive:
@@ -426,6 +437,9 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 	case modalLayerQuestOffer:
 		s.dialogNPC = g.dialogNPC
 		s.dialogNode = g.pendingQuestOffer.row
+	case modalLayerLesson:
+		s.dialogNPC = g.dialogNPC
+		s.dialogNode = g.pendingLesson
 	case modalLayerMainMenu:
 		s.state[0] = int(g.mainMenuMode)
 		s.state[1] = g.mainMenuSelection
@@ -507,7 +521,7 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 
 func isOverlayModalLayer(layer modalLayerID) bool {
 	switch layer {
-	case modalLayerMainMenu, modalLayerSaveRename, modalLayerDialog, modalLayerSkillTrainer, modalLayerQuestOffer, modalLayerMap:
+	case modalLayerMainMenu, modalLayerSaveRename, modalLayerDialog, modalLayerSkillTrainer, modalLayerLesson, modalLayerQuestOffer, modalLayerMap:
 		return true
 	default:
 		return false
@@ -1217,7 +1231,7 @@ func drawUIText(screen *ebiten.Image, text string, x, y int) {
 	drawUITextColored(screen, text, x, y, color.White)
 }
 
-// Each font, text, colour and outline combination is composed once, so
+// Each font, text, colour and style combination is composed once, so
 // each on-screen label costs one DrawImage per frame instead of 9-10 blits
 // (the party HUD alone emits ~40 labels/frame). Two-generation eviction: when
 // the live map fills it becomes the fallback generation and hits promote back,
@@ -1229,7 +1243,7 @@ type outlinedLabelKey struct {
 	font       *uiGlyphAtlas
 	text       string
 	r, g, b, a uint32
-	outline    color.RGBA
+	style      uiLabelStyle
 }
 
 var (
@@ -1253,7 +1267,7 @@ func uiLabelOrigin(font *uiGlyphAtlas) (int, int) {
 
 func (style uiLabelStyle) imageIn(font *uiGlyphAtlas, text string, col color.Color) *ebiten.Image {
 	r, g, b, a := col.RGBA()
-	key := outlinedLabelKey{font, text, r, g, b, a, style.outline}
+	key := outlinedLabelKey{font, text, r, g, b, a, style}
 	if img, ok := outlinedLabelCache[key]; ok {
 		return img
 	}
@@ -1307,6 +1321,10 @@ func (style uiLabelStyle) paintLabel(img, mask *ebiten.Image, src image.Rectangl
 	glyphs := mask.RecyclableSubImage(src)
 	defer glyphs.Recycle()
 	x, y := img.Bounds().Min.X+radius, img.Bounds().Min.Y+radius
+	if style.ink {
+		drawInkBody(img, glyphs, x, y, col)
+		return
+	}
 	blit := func(dx, dy int, c color.Color) {
 		opts := &ebiten.DrawImageOptions{}
 		r, g, b, a := c.RGBA()
@@ -1365,6 +1383,22 @@ func drawLabelImage(screen, img *ebiten.Image, font *uiGlyphAtlas, x, y int, alp
 		opts.ColorScale.ScaleAlpha(float32(alpha))
 	}
 	uiDrawImage(screen, img, opts)
+}
+
+// drawInkBody prints the glyph mask in one even colour. Its white pixels are the
+// letters, its black ones their shadow, so coverage is the mask's brightness.
+func drawInkBody(img, glyphs *ebiten.Image, x, y int, ink color.Color) {
+	c := color.NRGBAModel.Convert(ink).(color.NRGBA)
+	var cm colorm.ColorM
+	for i, v := range [3]uint8{c.R, c.G, c.B} {
+		cm.SetElement(i, i, 0)
+		cm.SetElement(i, 4, float64(v)/255)
+	}
+	cm.SetElement(3, 0, float64(c.A)/255)
+	cm.SetElement(3, 3, 0)
+	op := &colorm.DrawImageOptions{}
+	op.GeoM.Translate(float64(x), float64(y))
+	colorm.DrawImage(img, glyphs, cm, op)
 }
 
 func lerpByte(a, b uint8, t float64) uint8 {

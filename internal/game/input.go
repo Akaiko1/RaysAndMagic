@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"strconv"
 	"strings"
 	"time"
 	uitext "ugataima/assets/text"
@@ -217,9 +216,7 @@ func (ih *InputHandler) handleTopModalInput() bool {
 			ih.restartNewGame()
 		} else if ih.keys.Consume(ebiten.KeyL) {
 			g.returnToMainMenu()
-			g.entryMenuMode = EntryMenuLoad
-			g.slotSelection = 0
-			g.savePage = 0
+			g.openEntryLoad()
 		}
 	case modalLayerMainMenu, modalLayerSaveRename:
 		if ih.keys.Consume(ebiten.KeyEscape) {
@@ -365,8 +362,6 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.closeRunScreens() // while the party that opened them is still here
 	g.party = party
 	g.warmPartyWeaponModels()
-	g.selectedChar = 0
-	g.parkSelection = false
 	g.clearFocusMode()
 
 	// Reset victory/high score state and session timer
@@ -429,6 +424,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.resetTurnBasedRound()
 	g.turnBasedMoveCooldown = 0
 	g.turnBasedRotCooldown = 0
+	g.resetSelection()
 
 	// Clear pending level-up choices
 	g.levelUpChoiceQueue = nil
@@ -1867,6 +1863,7 @@ func (ih *InputHandler) openNPCInteraction(npc *character.NPC) {
 	}
 	ih.game.beginConversation(npc)
 	ih.buildStatueChoices(npc)
+	ih.game.openDevice(npc)
 	kind := ih.game.npcDialogKindFor(npc)
 	if kind == dialogKindTavern {
 		ih.game.stashInvPage = 0
@@ -2764,9 +2761,13 @@ func (ih *InputHandler) executeEncounterChoice() {
 	// not merely the presentation of it.
 	choice := choices[ih.game.selectedChoice]
 
-	// The action NAME is the dispatch key (dialogActions), and a `prop:` block
-	// travels with the reserved prop action - validated both ways at load, so the
-	// row that draws is the row that runs.
+	ih.runDialogRow(npc, choice)
+}
+
+// runDialogRow does what a dialogue row says. The action NAME is the dispatch key
+// (dialogActions), and a `prop:` block travels with the reserved prop action -
+// validated both ways at load, so the row that draws is the row that runs.
+func (ih *InputHandler) runDialogRow(npc *character.NPC, choice *character.NPCDialogueChoice) {
 	if action, ok := dialogActions[choice.Action]; ok {
 		action.run(ih, npc, choice)
 		return
@@ -2946,14 +2947,8 @@ func (ih *InputHandler) handleQuestPropInteract(questID string, words *character
 	}
 }
 
-// paidServiceResponse substitutes only named cost data. Authored prose is
-// never a printf format string; literal percent signs remain literal.
-func paidServiceResponse(choice *character.NPCDialogueChoice) string {
-	return strings.ReplaceAll(choice.Response, "{cost}", strconv.Itoa(choice.Cost))
-}
-
 // handleTavernRest charges the room price and fully restores the party (the
-// dead stay dead), then closes the dialog - the night passes.
+// dead stay dead), then closes the dialog. The clock does not move.
 func (ih *InputHandler) handleTavernRest(choice *character.NPCDialogueChoice) {
 	g := ih.game
 	if !g.spendGold(choice.Cost) {
@@ -2962,7 +2957,7 @@ func (ih *InputHandler) handleTavernRest(choice *character.NPCDialogueChoice) {
 	}
 	g.restParty()
 	g.closeConversation()
-	g.AddCombatMessage(paidServiceResponse(choice))
+	g.AddCombatMessage(choice.WithCost(choice.Response))
 }
 
 // handlePaidWait waits until the next nightfall or dawn for Cost gold:
@@ -2980,7 +2975,7 @@ func (ih *InputHandler) handlePaidWait(choice *character.NPCDialogueChoice, nigh
 	}
 	g.advanceDayNightToPhase(night)
 	g.closeConversation()
-	g.AddCombatMessage(paidServiceResponse(choice))
+	g.AddCombatMessage(choice.WithCost(choice.Response))
 }
 
 // handleBuyFood sells Amount food for Cost gold; the dialog stays open so the
@@ -3081,7 +3076,7 @@ func (ih *InputHandler) buildStatueChoices(npc *character.NPC) {
 		}
 	}
 	choices = append(choices, &character.NPCDialogueChoice{Text: uitext.Text("dialog.leave"), Action: "leave"})
-	npc.DialogueData.Choices = choices
+	npc.DialogueData = npc.DialogueData.WithChoices(choices) // the definition's own stay as authored
 }
 
 // summonDragonFromStatue consumes the chosen statuette, spawns its dragon next

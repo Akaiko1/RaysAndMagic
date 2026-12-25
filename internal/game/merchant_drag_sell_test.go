@@ -581,11 +581,17 @@ func TestNPCLoaderRejectsNonGoldTraderThatBuys(t *testing.T) {
 		}
 		return path
 	}
-	if err := character.LoadNPCConfig(write("")); err != nil {
+	load := func(extra string) error {
+		if err := character.LoadNPCConfig(write(extra)); err != nil {
+			return err
+		}
+		return ValidateNPCCommerce(character.NPCConfigInstance.NPCs)
+	}
+	if err := load(""); err != nil {
 		t.Fatalf("control: a gold-till buyer was rejected: %v", err)
 	}
-	err := character.LoadNPCConfig(write("    currency: \"" + character.CurrencyArenaPoints + "\"\n"))
-	if err == nil || !strings.Contains(err.Error(), "sell_available needs a gold till") {
+	err := load("    currency: \"" + character.CurrencyArenaPoints + "\"\n")
+	if err == nil || !strings.Contains(err.Error(), "only gold shops buy") {
 		t.Fatalf("a buying arena-points trader loaded: err = %v", err)
 	}
 }

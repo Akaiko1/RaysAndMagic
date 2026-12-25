@@ -35,7 +35,8 @@ placeholder fails the load.
 
 Supported quest types are `kill`, `encounter`, and `interact`. An `interact`
 quest matches a runtime interaction tag through `target_monster` and requires
-`progress_text`; it needs a real producer of that tag. `target_monsters` supports
+`progress_text`; it needs a real producer of that tag, unless it has an `activity`,
+which counts its own objectives. `target_monsters` supports
 mixed target lists. A new quest type needs code, not just a new YAML string.
 
 For example, this objective uses the existing arena victory event. It starts
@@ -60,6 +61,129 @@ For an authored interaction prop instead, pair its `action: prop` choice with a
 `prop` block naming the same tag and the required state-dependent response text.
 Use a shipped valve or lamp as the complete prop example. `target_map` is not
 supported for `interact` quests; the event/prop establishes the objective.
+
+A prop stays where it is after its part of the errand is done, answers with its
+`visited_message` and offers no row for that part. Three differ: a `forage` prop
+is gone once taken, a prop with `hide_when_visited: true` of a quest with no
+`activity` once used, and a step of a `sequence` keeps its row until the last step
+is done. `carried: true` on the
+`prop` block is for a thing the party takes along (the journal pages and the
+measuring wheel of `solstice_expedition`): once credited, it is gone from the
+map, so that is its only `prop` choice. It needs a quest with an `activity`
+that is not a `sequence`, whose props have to stay for a new start. To make a
+found page readable, add a `sheet` event on `quest_objective` to
+`assets/story_events.yaml`; its header lists the fields.
+
+The load refuses these errands, which would leave a run stuck:
+
+- An objective counts on its own `map`: the NPC that does it must stand there and
+  on no other map, or be laid out there by every layout. An NPC with `night_only`
+  cannot do a part with `phase: day`.
+- A prop does an objective with `event: interact`, a step of a `sequence` or a
+  `forage` token. A jump or a crossing counts by itself and takes no prop.
+- The party must be able to come to every quest a placed NPC offers, and to do
+  every part of it. `requires_quest` on a `prop` or `give_quest` choice, and on
+  every `info` choice the party opens to reach it, must name a quest the party can
+  finish first. Only the prop of an `optional` objective may wait for a quest the
+  party might never finish. No choice may wait for a repeatable one. A prop of a
+  quest with no `activity` always counts as needed, even when there are more props
+  than `target_count` asks for.
+- The same holds for a quest that waits on something else: a kill target or a
+  `requires_boss` sealed by `passive_until_quest`, and a map whose only way in is
+  an NPC choice or a schedule behind a `requires_quest`. The load does not judge
+  terrain, spells, tiles laid during play, the controls inside a chamber or what a
+  shop has in stock. Of a hunt it follows only the seal and the `target_map`, not
+  how many targets are left, which quest brings them or where they live. It takes
+  a prop laid out by `active_prop_layouts` for one the party can come to. Check all
+  of these by playing the quest.
+- `quest_step` is for talk. A `prop` or `give_quest` choice with it, or under an
+  `info` choice with it, never counts as the way to a quest: another one must be
+  there without it.
+- An NPC that offers or takes in quests does props of those quests only: it is
+  done after the last of them. A prop of a quest with no `activity` works once and
+  its NPC is done with it: give it to the giver of that very quest, or to an NPC
+  with no `give_quest` and no `turn_in_quest`. A `repeatable` quest needs
+  `activity.objectives` for its props, except the delivery to its own giver, and
+  takes no `on_accept_spawns`, which come once in a run.
+- An NPC with a prop of a quest with an `activity` stands on the map only while
+  the party holds that quest. It cannot offer or take in a quest, or carry a prop
+  of another one. An NPC with `shop_dialogue` always stands, so it can. A receiver
+  always stands too, but its panel takes nothing beside the shapes of one quest.
+- An NPC in `active_props` or `active_prop_layouts` cannot sell, buy or be a
+  receiver: place those on a map.
+- An NPC with `summons` needs a `dialogue`, and takes no choice there besides
+  `leave`: its summons are its choices. The same goes for a locked door and its
+  lock. A loot crate and a spell lectern open no dialog: no choices, no summons.
+- Every tile a quest names (`from`, `to`, `marker_x` and `marker_y`,
+  `on_complete_tiles` and both kinds of spawns) lies inside its own map.
+- `from` and `to` belong to a jump or a crossing; an `interact` objective takes
+  neither.
+- `dormant_sprite` is the sprite of an NPC in the other half of the day than its
+  part counts in: it needs a part with a `phase`, and an NPC that has a sprite and
+  is there day and night.
+- `requires_boss` names the boss of an adventure map (`adventure.boss.monster` in
+  `map_configs.yaml`), and `item` an item in `items.yaml`.
+
+`completed` is the line for the part that finishes the errand. A prop that can
+never be the last needs none: its objective is optional, a counted one requires
+it, or it is not the end of a `sequence`.
+
+### Quest devices
+
+`quest_panel` on an NPC opens it as a panel worked with the pointer instead of a
+list of choices. The panel's text is the NPC's `greeting`, `active_message` while
+the errand is under way and `visited_message` once it is done. The shipped
+examples are in `solstice_anchors` and `solstice_schedule`.
+
+- `quest_panel: receiver` is four hollows for four shapes. Every shape has two
+  props with the same `element` (`fire`, `earth`, `water` or `air`): one on the
+  stand the party takes it from, one among the receiver's own choices. The
+  objective of the second names the first in `requires`, and nothing else; it
+  takes no `optional`, `phase`, `requires_boss` or `item`, and its
+  choice no `requires_quest` or `quest_step`. A stand's shape floats over it from
+  the time the errand comes to its part until it is taken, also while the part's
+  `phase`, `requires_boss` or `item` is still wanting; the receiver shows each one
+  laid in it. A receiver stands on
+  its map before, during and after the errand.
+- `quest_panel: plates` is a board of plates with dead ones among them. It comes
+  and goes with the errand like any other prop, so it needs no `active_message`.
+  Its single prop choice credits the objective that carries a `plates` block.
+  Clearing the board is all that objective asks: it takes no `phase`,
+  `requires`, `requires_boss`, `item` or `optional`.
+
+  | Key | Meaning |
+  | --- | --- |
+  | `size` | Plates along one side, 4 to 8 |
+  | `dead` | Plates that discharge |
+  | `sun_share` | Share of the safe plates the day reading shows; the night reading shows the rest |
+  | `sun_reading`, `moon_reading` | The two objectives that show them: optional `interact` ones with no `requires`, `requires_boss` or `item`, the first with `phase: day`, the second with `phase: night` |
+  | `discharge_share` | Damage of a dead plate, as a share of every hero's full health |
+  | `discharge_type` | Its damage type |
+
+  Every board can be cleared without a guess; sizes and counts that rarely leave
+  such a board are refused at load. With no reading taken the first
+  press is a gamble, and the rest follows from the numbers.
+
+  A level disc floats over the board's NPC, its seven lamps lit in turn as the
+  plates go down. A sun floats over the NPC whose prop token is `sun_reading` and
+  burns by day; a moon floats over the `moon_reading` one and burns by night.
+  Either goes dark once its plates are copied or the board is cleared. One stand
+  shows one shape or mark: a second part with its own needs another stand.
+
+A stand or a board whose choice has a `requires_quest` waits for that errand:
+until then it shows its `greeting`, takes no click, and stays dark.
+
+What floats needs a solid stand under it and grows with it. `prop_model.shape:
+stand` (`small_prop`) is the one for a shape, the sun or the moon; `wide_stand`
+is the low one for the disc, and the only one a solid `plates` NPC can have. The
+party looks down on the disc, so the load refuses a `size_class` that lifts it to
+eye height: `tiny_prop` fits. An NPC with a sprite plays the same part with
+nothing over it.
+
+`optional: true` marks an objective that only helps, such as the two readings:
+it counts neither in `target_count` nor in the journal's tally, no counted
+objective may require it, and no story event can wait for it. Its prop offers nothing more once the errand is finished
+without it.
 
 A delivery prop on the quest's own giver (Tovan's commissions) is the
 quest's turn-in, with or without an activity token: its row shows only while

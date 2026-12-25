@@ -1,0 +1,233 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include float_turn.kageinc
+//include temple_materials.kageinc
+//include schedule_lamps.kageinc
+
+// What floats over the two reading stands of the Schedule: the sun of the day
+// shift, the moon of the night shift. Each is a flat casting held in a gilt
+// ring with seven lamps, as the disc's plates are (hover_disc.kage). The
+// ring's lamps reach to 1; p spans the quad in the same unit, room for the
+// light included. custom: which mark, yaw, pitch, time. color.r is how much of
+// it burns, color.g the daylight that falls on it, color.a fades it.
+
+const (
+	markSun = 0
+	markMoon = 1
+)
+
+const thick = .105 // half the ring, front to back
+const inner = .085 // how deep the figure in it goes from the front
+const ringAt = .865
+const ringHalf = .062
+const lampR = .112
+
+func rayHalf(x float) float { return mix(.088, .034, clamp((x-.32)/.48, 0, 1)) }
+
+func flameHalf(x float) float { return .092 * (1 - clamp((x-.34)/.37, 0, 1)) }
+
+func crescent(q vec2) float {
+	return max(length(q+vec2(.072, 0))-.752, .585-length(q-vec2(.215, -.035)))
+}
+
+// The star hangs from the ring's third lamp, on a rod.
+const starR = .245
+
+func starAt() vec2 { return lampRay(2) * starR }
+
+func star(q vec2) float {
+	s := abs(q - starAt())
+	return (max(s.x, s.y) + min(s.x, s.y)*2.6 - .27) * .36
+}
+
+// outline is how far q lies outside the casting at depth z behind the front,
+// y down.
+func outline(kind float, q vec2, z float) float {
+	r, s := length(q), lampAt(q, 0)
+	d := min(abs(r-ringAt)-ringHalf, length(s.xy-vec2(ringAt, 0))-lampR)
+	if z > inner {
+		return d
+	}
+	if kind == markSun {
+		long := max(abs(s.y)-rayHalf(s.x), .3-s.x)
+		m := lampAt(q, .5)
+		short := max(abs(m.y+sin((m.x-.34)*17)*.020)-flameHalf(m.x), max(.3-m.x, m.x-.71)) * .85
+		return min(min(d, r-.372), min(max(long, r-ringAt), short))
+	}
+	third := lampRay(2)
+	rod := max(abs(dot(q, vec2(-third.y, third.x)))-.020, max(starR-dot(q, third), r-ringAt))
+	return min(min(d, crescent(q)), min(star(q), rod))
+}
+
+func dome(t float) float { return sqrt(max(0, 1-t*t)) }
+
+// height is the relief of the front.
+func height(kind float, q vec2) float {
+	r, s := length(q), lampAt(q, 0)
+	lamp := length(s.xy-vec2(ringAt, 0)) / lampR
+	h := .060 * dome((r-ringAt)/ringHalf)
+	if lamp < 1 {
+		h = mix(.062*dome(lamp/.70), .078*dome((lamp-.85)/.17), step(.70, lamp))
+	}
+	if abs(r-ringAt) < ringHalf || lamp < 1 {
+		return h
+	}
+	if kind == markSun {
+		if r < .372 {
+			return .125*dome(r/.40) - .020*(1-smoothstep(.0, .022, abs(r-.205)))
+		}
+		m := lampAt(q, .5)
+		long := .075 * (1 - abs(s.y)/rayHalf(s.x))
+		short := .055 * (1 - abs(m.y+sin((m.x-.34)*17)*.020)/max(flameHalf(m.x), .001))
+		return max(0, max(long, short))
+	}
+	if star(q) < 0 {
+		return -star(q) * .9
+	}
+	c := crescent(q)
+	if c < 0 {
+		h = .085 * smoothstep(0, .16, -c)
+		for i := 0; i < 5; i++ {
+			k := float(i)
+			a := 2.35 + k*.42
+			at := vec2(cos(a), sin(a))*(.60+.05*sin(k*2.3)) - vec2(.045, 0)
+			size := .040 + .022*fract(k*.62+.2)
+			e := length(q-at) / size
+			h += .024*(1-smoothstep(.10, .30, abs(e-1))) - .020*(1-smoothstep(.55, .95, e))
+		}
+		return h
+	}
+	return .02
+}
+
+func shine(n, ray vec3, tight float) float {
+	return pow(max(0, dot(reflect(ray, n), normalize(vec3(-.45, .72, -.5)))), tight)
+}
+
+func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
+	kind, time, power, day := floor(custom.x+.5), custom.w, color.r, color.g
+	r := length(p)
+	pixel := max(fwidth(p.x), .0001)
+	if r > 1.6 {
+		return vec4(0)
+	}
+	yaw, pitch := vec2(cos(custom.y), sin(custom.y)), vec2(cos(custom.z), sin(custom.z))
+	ray := normalize(vec3(p.x, -p.y, eyeFar))
+	o, d := spin(vec3(0, 0, -eyeFar), yaw, pitch), spin(ray, yaw, pitch)
+
+	// The ray meets the front, then runs over the outline as it sinks through
+	// the casting: where it first touches is the side.
+	slope := d.xy / d.z * vec2(1, -1)
+	front := vec2(o.x, -o.y) + slope*(-thick-o.z)
+	first := outline(kind, front, 0)
+	least, deep, z := first, 0.0, 0.0
+	for i := 0; i < 10; i++ {
+		if least > 0 && z < 2*thick {
+			z = min(2*thick, z+max(first, pixel*.5)/max(length(slope), .02))
+			first = outline(kind, front+slope*z, z)
+			if first < least {
+				least, deep = first, z
+			}
+		}
+	}
+	first = outline(kind, front, 0)
+	cover := clamp(.5-least/pixel, 0, 1)
+
+	sunlight := vec3(1, .70, .24)
+	if kind == markMoon {
+		sunlight = vec3(.50, .74, 1)
+	}
+	light := normalize(vec3(-.55, .75, -.55))
+	gold, silver := vec3(.80, .57, .23), vec3(.70, .76, .86)
+	body := vec3(0)
+	if cover > 0 {
+		wide := vec2(pixel)
+		top := clamp(.5-first/pixel, 0, 1)
+		if deep == 0 {
+			top = 1
+		}
+		if top < 1 {
+			// The side: turned metal with a groove along its middle.
+			q := front + slope*deep
+			e := vec2(.006, 0)
+			g := vec2(outline(kind, q+e.xy, deep)-least, outline(kind, q+e.yx, deep)-least)
+			n := unspin(normalize(vec3(g.x, -g.y, .0001)), yaw, pitch)
+			metal, at := gold, deep/thick*.5
+			if outline(kind, q, 2*thick) > .004 {
+				at = deep / inner
+				if kind == markMoon {
+					metal = silver
+				}
+			}
+			body = metal * templeLight(max(0, dot(n, light))) * (.58 + .16*templeNoise(vec2(at*3, atan2(q.x, -q.y)*5), wide*5))
+			body *= 1 - .45*(1-smoothstep(.03, .10+pixel*4, abs(at-.5)))
+			body *= 1.25 - .55*at
+			body += metal * shine(n, ray, 14) * .5
+			body = body*(.25+.75*day) + sunlight*power*.10
+		}
+		if top > 0 {
+			q := front
+			rq, s := length(q), lampAt(q, 0)
+			e := vec2(max(.004, pixel*.7), 0)
+			h := height(kind, q)
+			g := vec2(height(kind, q+e.xy)-h, height(kind, q+e.yx)-h) / e.x
+			// A step between two parts, or off the casting, is no slope.
+			lamp := length(s.xy-vec2(ringAt, 0)) / lampR
+			seam := min(-first, min(abs(lamp-1)*lampR, abs(abs(rq-ringAt)-ringHalf)))
+			g *= min(1, 1.5/max(length(g), .001)) * clamp(seam/pixel-.4, 0, 1)
+			grain := templeNoise(q*46+3, wide*46) - .5
+			n := unspin(normalize(vec3(-g.x-grain*.10, g.y+grain*.08, -1)), yaw, pitch)
+			lit, spec := max(0, dot(n, light)), shine(n, ray, 18)
+			face, glow := vec3(0), vec3(0)
+			if lamp < 1 {
+				// A lamp in its turned setting.
+				gem := clamp((.72-lamp)*lampR/pixel+.5, 0, 1)
+				core := 1 - smoothstep(0, .62, lamp)
+				face = templeGold(vec2(s.z+lamp*2, .35+.5*lamp), gold*1.1, lit, spec, wide*4)
+				face = mix(face, sunlight*(.10+.22*lit)+vec3(.9)*spec*.6, gem)
+				glow = (sunlight*(.55+.12*sin(time*2.1+s.z*1.7)) + vec3(.55)*core) * power * gem
+			} else if abs(rq-ringAt) < ringHalf {
+				turn := atan2(q.x, -q.y) / 6.2831853 * 98
+				face = templeGold(vec2(turn, .5+.45*(rq-ringAt)/ringHalf), gold, lit, spec, wide*vec2(18, 8))
+				glow = sunlight * power * .06
+			} else if kind == markSun {
+				face = templeGold(vec2(rq*9, .62), gold*1.12, lit, spec, wide*9)
+				fire := templeNoise(q*5+vec2(time*.21, -time*.27), wide*5)*.6 + templeNoise(q*11-vec2(time*.34, time*.19), wide*11)*.4
+				hot := (1 - smoothstep(.12, .205, rq))
+				glow = sunlight * power * (.16 + .20*fire + .42*(1-smoothstep(.20, .78, rq))*(.6+.8*fire))
+				face = mix(face, vec3(.62, .26, .05)*(.5+.7*lit)*(.6+.8*fire), hot)
+				glow += (vec3(1, .62, .18)*(.35+.9*fire) + vec3(1, .95, .75)*(1-smoothstep(0, .15, rq))*.55) * hot * power
+			} else {
+				broad, grit := templeNoise(q*6+5, wide*6), templeNoise(q*29+1, wide*29)
+				metal := silver * (.66 + .46*broad + .30*(grit-.5))
+				face = metal*templeLight(lit) + vec3(.8, .9, 1)*spec*.55
+				glow = sunlight * power * (.14 + .16*broad + .20*(1-smoothstep(-.20, -.02, crescent(q))))
+				if star(q) < .01 {
+					face = mix(face, vec3(.16, .30, .55)*(.4+lit)+vec3(1)*spec*.8, .75)
+					glow = (sunlight*.45 + vec3(.75)*(1-smoothstep(-.09, -.03, star(q)))) * power * (.88 + .12*sin(time*2.3))
+				}
+			}
+			body = mix(body, face*(.25+.75*day)+glow, top)
+		}
+	}
+
+	// The light around: off the casting's own edge, and rays from the sun.
+	near := max(least, 0)
+	halo := exp(-near*12)*.32 + exp(-abs(r-.90)*4.5)*.12
+	if kind == markSun {
+		a := atan2(p.x, .000001-p.y)
+		beam := pow(.5+.5*sin(a*14+sin(a*7-time*.5)*1.4+time*.35), 3)
+		halo += beam * exp(-max(0, r-.80)*4.6) * .20 * smoothstep(.72, .98, r)
+	}
+	if kind == markMoon {
+		a := atan2(p.x, .000001-p.y)
+		mist := .5 + .5*sin(a*3+r*5-time*.45)*sin(a*2-time*.3)
+		halo += mist * exp(-abs(r-1.02)*7) * .16
+	}
+	aura := sunlight * halo * power * (1 - smoothstep(1.15, 1.6, r))
+	out := vec4(clamp(body, 0, 1), 1) * cover
+	out.rgb += (1 - cover) * clamp(aura, 0, 1)
+	return clamp(out, 0, 1) * color.a
+}

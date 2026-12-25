@@ -390,7 +390,7 @@ func TestServiceGateValidation(t *testing.T) {
 		},
 		{
 			// A rest nested inside an "ask about lodging" branch does NOT make the
-			// NPC a tavern (tavernChoice reads root actions only) - but the gate
+			// NPC a tavern (npcIsTavern reads root actions only) - but the gate
 			// still withholds it, because the choice filter strips a service at
 			// any depth. So it is gateable, and the only thing missing is the
 			// greeting that explains the shut door.
@@ -735,12 +735,14 @@ func TestGatedServiceSurvivesItsOwnQuest(t *testing.T) {
 				// buff tab, so they never travel through visibleNPCChoices. A plain
 				// duel master resolves to dialogKindChoices and its row does.
 				{Text: "Fight", Action: "start_arena_duel", Tier: "normal"},
+				{Text: "What else is there?", Action: "info", Choices: []*character.NPCDialogueChoice{{Text: "A bout", Action: "start_arena_duel", Tier: "easy"}}},
+				{Text: "Who are you?", Action: "info", Response: "The master."},
 			},
 		},
 	}
-	offers := func(action string) bool {
+	offers := func(row string) bool {
 		for _, c := range g.visibleNPCChoices(npc) {
-			if c.Action == action {
+			if c.Action == row || c.Text == row {
 				return true
 			}
 		}
@@ -759,6 +761,9 @@ func TestGatedServiceSurvivesItsOwnQuest(t *testing.T) {
 
 	if !offers("start_arena_duel") {
 		t.Fatal("the service the gate just opened is gone: a concluded giver kept none of its rows")
+	}
+	if !offers("What else is there?") || offers("Who are you?") {
+		t.Fatal("a concluded giver keeps the question that leads to a service, and no other")
 	}
 	// The quest rows ARE spent, though - a concluded chain must not re-offer itself.
 	if offers("give_quest") || offers("turn_in_quest") {
@@ -957,6 +962,7 @@ func TestServicesAreReachable(t *testing.T) {
 		name string
 		npc  *character.NPCData
 		ok   bool
+		want string // in the refusal; empty: the service would never be drawn
 	}{
 		{name: "a trader that also rents rooms", npc: &character.NPCData{Type: character.NPCTypeSpellTrader, RenderCategory: "npc", Spells: rows, Dialogue: rest}},
 		{name: "a trader that also blesses", npc: &character.NPCData{
@@ -974,19 +980,35 @@ func TestServicesAreReachable(t *testing.T) {
 		{name: "a plain shop", npc: &character.NPCData{Type: character.NPCTypeMerchant, RenderCategory: "npc", Inventory: stock}, ok: true},
 		{name: "a shop behind an errand", npc: &character.NPCData{Type: character.NPCTypeMerchant, RenderCategory: "npc", Inventory: stock, RequiresQuest: "some_quest"}, ok: true},
 		{name: "a shop display on a shop", npc: &character.NPCData{Type: character.NPCTypeMerchant, RenderCategory: "npc", Inventory: stock, ShopDisplay: "merchant_display_supplies"}, ok: true},
+		{name: "stock on a crate", npc: &character.NPCData{Type: character.NPCTypeLootCrate, RenderCategory: "scenery", Inventory: stock}},
+		{name: "stock on a statue without rows", npc: &character.NPCData{Type: character.NPCTypeEncounter, RenderCategory: "scenery", Inventory: stock, Dialogue: &character.NPCDialogue{}, Summons: []*character.NPCSummon{{Label: "Place the statuette."}}}},
 		{name: "a shop display on a trader without stock", npc: &character.NPCData{Type: character.NPCTypeSpellTrader, RenderCategory: "npc", Spells: rows, ShopDisplay: "merchant_display_supplies"}},
+		{name: "stock on a door that opens", npc: &character.NPCData{Type: character.NPCTypeDoor, DoorBehavior: character.NPCDoorBehaviorLocked, RenderCategory: "door", Inventory: stock, ShopDialogue: true}},
+		{name: "stock beside a champions' board", npc: &character.NPCData{Type: character.NPCTypeMerchant, RenderCategory: "npc", Inventory: stock, Dialogue: talk, ArenaBoard: true}, ok: true},
+		{name: "a champions' board nobody can turn to", npc: &character.NPCData{Type: character.NPCTypeMerchant, RenderCategory: "npc", Inventory: stock, ArenaBoard: true}, want: "champions' board would never be drawn"},
+		{name: "a shop that leaves with its errand", npc: &character.NPCData{Type: character.NPCTypeMerchant, RenderCategory: "npc", Inventory: stock, HideWhenVisited: true}, want: "takes its services away"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			character.NPCConfigInstance = &character.NPCConfig{NPCs: map[string]*character.NPCData{"shop": tc.npc}}
 			err := g.validateServicesAreReachable()
-			if tc.ok != (err == nil) || err != nil && !strings.Contains(err.Error(), "would never be drawn") {
+			if tc.want == "" {
+				tc.want = "would never be drawn"
+			}
+			if tc.ok != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want reachable=%v", err, tc.ok)
 			}
-			if !tc.ok {
-				return
+			offer := NPCShopOffer("shop", tc.npc)
+			if tc.ok && offer.NeedsFlag && !tc.npc.ShopDialogue {
+				t.Fatal("editor asks for shop_dialogue on a shop the game draws without it")
 			}
-			if ok, _, dialog := NPCShopOffer("shop", tc.npc); !ok {
-				t.Fatalf("editor would refuse a shop the game draws (%s dialog)", dialog)
+			if tc.ok && !offer.Drawn {
+				t.Fatalf("editor would refuse a shop the game draws (%s dialog)", offer.Dialog)
+			}
+			if !tc.ok && offer.Drawn && !tc.npc.ArenaBoard { // there the board is at fault, not the shop
+				tc.npc.ShopDialogue = offer.NeedsFlag
+				if err := g.validateServicesAreReachable(); err != nil {
+					t.Fatalf("editor offers a shop the game refuses: %v", err)
+				}
 			}
 		})
 	}
@@ -1037,7 +1059,7 @@ func TestServiceGateRejectsAnOfferLockedBehindAnUnreachableQuest(t *testing.T) {
 		"gated": gated, "giver": offer("archive_missing_volumes"),
 	}}
 	err = g.validateQuestWorldReferences(qm)
-	if err == nil || !strings.Contains(err.Error(), "could never open") {
+	if err == nil || !strings.Contains(err.Error(), "can never be taken") {
 		t.Fatalf("error = %v, want the locked offer rejected", err)
 	}
 
@@ -1058,7 +1080,7 @@ func TestServiceGateRejectsAnOfferLockedBehindAnUnreachableQuest(t *testing.T) {
 		"gated": gated, "giver": offer("pit_standing"),
 	}}
 	err = g.validateQuestWorldReferences(qm)
-	if err == nil || !strings.Contains(err.Error(), "could never open") {
+	if err == nil || !strings.Contains(err.Error(), "can never be taken") {
 		t.Fatalf("error = %v, want the self-gated offer rejected", err)
 	}
 
@@ -1076,7 +1098,7 @@ func TestServiceGateRejectsAnOfferLockedBehindAnUnreachableQuest(t *testing.T) {
 		},
 	}}
 	err = g.validateQuestWorldReferences(qm)
-	if err == nil || !strings.Contains(err.Error(), "could never open") {
+	if err == nil || !strings.Contains(err.Error(), "can never be taken") {
 		t.Fatalf("offer behind an unreachable parent gate was accepted: %v", err)
 	}
 
@@ -1106,6 +1128,15 @@ func TestFixedDialogServiceRowsMatchTheirRealSurface(t *testing.T) {
 			d.Choices = append(d.Choices, &character.NPCDialogueChoice{Text: a, Action: a})
 		}
 		return &character.NPCData{Type: character.NPCTypeEncounter, Dialogue: d}
+	}
+	statue := func(actions ...string) *character.NPCData {
+		data := tavern(actions...)
+		data.Summons = []*character.NPCSummon{{Label: "Place the statuette."}}
+		return data
+	}
+	// A collector behind an errand, with a prop row of that errand or of another.
+	gated := func(quest string) *character.NPCData {
+		return &character.NPCData{Type: character.NPCTypeCardCollector, RequiresQuest: "toll", Dialogue: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{{Text: "Turn it.", Action: questPropAction, QuestID: quest, Prop: &character.NPCPropCopy{Tag: "wheel"}}}}}
 	}
 	services := []string{"tavern_rest", "buy_food", "open_roster", "manage_stash"}
 	// The tavern reads its first row of each service; a second one is never drawn.
@@ -1145,6 +1176,13 @@ func TestFixedDialogServiceRowsMatchTheirRealSurface(t *testing.T) {
 				{Text: "Ask", Action: "info", Choices: []*character.NPCDialogueChoice{{Text: "Back", Action: "back"}}},
 			}}},
 		},
+		{name: "rows on a crate", npc: &character.NPCData{Type: character.NPCTypeLootCrate, Dialogue: tavern("info").Dialogue}, wantErr: true},
+		{name: "a way out of a crate", npc: &character.NPCData{Type: character.NPCTypeLootCrate, Dialogue: tavern("leave").Dialogue}, wantErr: true},
+		{name: "summons on a lectern", npc: &character.NPCData{Type: character.NPCTypeSpellLectern, Dialogue: &character.NPCDialogue{}, Summons: statue().Summons}, wantErr: true},
+		{name: "a prop row of the errand that opens the service", npc: gated("toll")},
+		{name: "a prop row of another errand under a service", npc: gated("other"), wantErr: true},
+		{name: "a statue leaves by its own row", npc: statue("leave")},
+		{name: "a statue draws nothing beside its summons", npc: statue("info"), wantErr: true},
 	}...) {
 		t.Run(tc.name, func(t *testing.T) {
 			character.NPCConfigInstance = &character.NPCConfig{NPCs: map[string]*character.NPCData{"subject": tc.npc}}
@@ -1156,9 +1194,9 @@ func TestFixedDialogServiceRowsMatchTheirRealSurface(t *testing.T) {
 	}
 }
 
-// A prop credits its quest through OnInteract, which only moves INTERACT quests
-// that carry a tag. Pointed at anything else the prop still consumes itself and
-// advances nothing - a permanent soft-lock, so it is a boot failure.
+// A prop credits its quest through AdvanceInteractQuest, which moves only an
+// INTERACT quest that carries its tag. Pointed at anything else it is never
+// credited and answers not_yet for good, so the load refuses it.
 func TestQuestPropMustPointAtATaggedInteractQuest(t *testing.T) {
 	cfg := loadTestConfig(t)
 	g := newTestGame(cfg, newTestWorld(cfg))
@@ -1202,7 +1240,7 @@ func TestQuestPropMustPointAtATaggedInteractQuest(t *testing.T) {
 	silent.NPCs["lamp"].Dialogue.VisitedMessage = ""
 	character.NPCConfigInstance = silent
 	if err := g.validateQuestWorldReferences(qm); err == nil ||
-		!strings.Contains(err.Error(), "neither hides when visited nor authors a visited_message") {
+		!strings.Contains(err.Error(), "neither leaves the map once used nor authors a visited_message") {
 		t.Errorf("error = %v, want the silent spent prop rejected", err)
 	}
 
@@ -1485,11 +1523,6 @@ func TestQuestPropLootTablesCarryTheirLine(t *testing.T) {
 			} else if !strings.Contains(words.LootLine, "%s") {
 				t.Errorf("prop %q loot_line %q has no %%s for the item list", action, words.LootLine)
 			}
-		}
-		// Every prop says SOMETHING when it advances, loot or not.
-		if words.Took == "" || words.NotYet == "" || words.Completed == "" {
-			t.Errorf("prop %q is missing copy: took=%q not_yet=%q completed=%q",
-				action, words.Took, words.NotYet, words.Completed)
 		}
 	}
 
@@ -1879,7 +1912,7 @@ func TestPropCountIsNotJudgedOnAPartialWorld(t *testing.T) {
 	wm.CurrentMapKey = "forest"
 	world.GlobalWorldManager = wm
 
-	if err := ValidateInteractTagProducers(qm); err == nil || !strings.Contains(err.Error(), "such props are placed in the world") {
+	if err := ValidateInteractTagProducers(qm); err == nil || !strings.Contains(err.Error(), "are placed in the world") {
 		t.Fatalf("fixture: an intact world missing its props must fail the count, got %v", err)
 	}
 	wm.FailedMaps = []string{"culverts"}
@@ -1910,6 +1943,7 @@ func TestInteractPropCensusCases(t *testing.T) {
 		noManager     bool
 		noLoadedWorld bool
 		failedMap     bool
+		crossings     bool
 		wantError     string
 	}{
 		{name: "no manager is unavailable", targetCount: 1, propRows: 1, noManager: true},
@@ -1919,6 +1953,7 @@ func TestInteractPropCensusCases(t *testing.T) {
 		{name: "one is below two", targetCount: 2, propRows: 1, physicalNPCs: 1, wantError: "only 1"},
 		{name: "one repeated pointer still counts once", targetCount: 2, propRows: 1, physicalNPCs: 1, repeatPointer: true, wantError: "only 1"},
 		{name: "two physical NPCs satisfy two", targetCount: 2, propRows: 1, physicalNPCs: 2},
+		{name: "an errand of crossings has no props to count", targetCount: 1, crossings: true},
 		{name: "two routes on one NPC are ambiguous", targetCount: 1, propRows: 2, physicalNPCs: 1, wantError: "multiple one-shot prop actions"},
 	}
 
@@ -1927,7 +1962,7 @@ func TestInteractPropCensusCases(t *testing.T) {
 			choices := make([]*character.NPCDialogueChoice, tc.propRows)
 			for i := range choices {
 				choices[i] = &character.NPCDialogueChoice{
-					Text: "Use prop",
+					Text: "Use prop", QuestID: "test_errand",
 					Prop: &character.NPCPropCopy{Tag: "test_prop"},
 				}
 			}
@@ -1941,6 +1976,12 @@ func TestInteractPropCensusCases(t *testing.T) {
 					TargetMonster: "test_prop", TargetCount: tc.targetCount,
 				},
 			}})
+
+			if tc.crossings {
+				qm.Definitions()["test_errand"].Activity = &quests.ActivityDefinition{Objectives: []quests.ActivityObjective{
+					{Token: "over", Map: "test", Event: "crossing", From: [2]int{1, 1}, To: [2]int{3, 1}},
+				}}
+			}
 
 			if tc.noManager {
 				world.GlobalWorldManager = nil

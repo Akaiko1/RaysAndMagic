@@ -76,6 +76,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"telegraph_edge.kage":     {"fx": {"fxFlameStrip"}},
 		"telegraph_floor.kage":    {"fx": {"fxFlameStrip"}, "shape": {"castLane"}},
 		"ceiling.kage":            {"roof": {"CeilingGlass"}},
+		"abyss.kage":              {"kind": {"AbyssForge"}},
 		"sunshaft.kage":           {"roof": {"CeilingGlass"}},
 		"weather.kage":            {"weather": {"WeatherCodeRain"}},
 		"ground_edge.kage":        {"style": {"GroundWhirlpool"}},
@@ -101,6 +102,10 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"standee_sheet.kage":      {"surface": {"standeeLayerNearSticker"}},
 		"cast_object.kage":        {"mat": {"castMatPlain"}},
 		"zone_plume.kage":         {"look": {"firePlumeTongues"}},
+		"element_shape.kage":      {"kind": {"ElementFire"}},
+		"shift_mark.kage":         {"kind": {"markSun"}},
+		"receiver_panel.kage":     {"i": {"ElementFire"}, "k": {"ElementFire"}},
+		"schedule_disc.kage":      {"part": {"discPartRing"}, "state": {"plateShut"}, "mark": {"plateMarkNone"}},
 	}
 	for _, name := range castPrograms {
 		branches[name] = map[string][]string{"Style": {"castStyleTownPortal"}, "Pass": {"castPassBack"}}
@@ -125,6 +130,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 	// Fractional constants a shader repeats from Go, one per line (the integer
 	// reader above skips them).
 	floats := map[string]map[string]float64{
+		"abyss.kage": {"columnTop": columnTop, "columnReach": columnReach, "columnStep": columnStep, "columnClear": columnClear},
 		"standee_volume.kage": {"standeeCoreShade": standeeCoreShade, "standeeCoreShadeFar": standeeCoreShadeFar,
 			"standeeVolumeFilterAt": standeeVolumeFilterAt, "standeeVolumeBlendBase": standeeVolumeBlendBase, "standeeVolumeBlendSpan": standeeVolumeBlendSpan},
 		"standee_sheet.kage": {"standeeSheetLayerBase": standeeSheetLayerBase, "standeeSheetLayerStep": standeeSheetLayerStep,
@@ -133,6 +139,9 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"standee_trilinear.kage": {"standeeStripBlendBase": standeeStripBlendBase, "standeeStripBlendSpan": standeeStripBlendSpan},
 		"world_material.kage": {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan,
 			"worldWallDepthSlack": worldWallDepthSlack, "fireBoxBase": fireBoxBase, "fireBoxHalf": fireBoxHalf, "fireBoxTop": fireBoxTop},
+		"receiver_panel.kage": {"receiverEdgeR": receiverEdgeR, "receiverBowlAt": receiverBowlAt, "receiverRimR": receiverRimR},
+		"schedule_disc.kage":  {"boardHalf": boardHalf},
+		"hover_disc.kage":     {"top": discTop, "foot": discFoot},
 	}
 	for name, consts := range floats {
 		for id, want := range consts {
@@ -240,10 +249,10 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Authored ground and warning materials are shared with content
-	// validation, the standee layer limit with the config; the telegraph reach
-	// comes from the monster package.
-	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go")}, files...)
+	// Authored abyss, ground and warning materials are shared with content
+	// validation, the standee layer limit with the config, the elements with
+	// the NPC props; the telegraph reach comes from the monster package.
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "abyss.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go"), filepath.Join("..", "character", "npc_element.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {
@@ -685,11 +694,7 @@ func TestPaniniDefersBlurWarmupUntilPerspectiveDraw(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	g := p.g
 	runOnDrawFrame(func(_ *ebiten.Image) {
 		g.handleResize(image.Pt(1280, 720), image.Pt(1280, 720))

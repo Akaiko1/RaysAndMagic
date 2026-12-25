@@ -46,6 +46,9 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 			g.dialogActive = true
 			g.skillTrainerPopup = true
 		}, covers: false},
+		{name: "lesson", want: modalLayerLesson, set: func(g *MMGame, _ *UISystem) {
+			g.dialogActive, g.pendingLesson = true, &character.NPCDialogueChoice{}
+		}, covers: false},
 		{name: "map", want: modalLayerMap, set: func(g *MMGame, _ *UISystem) { g.mapOverlayOpen = true }, covers: true},
 		{name: "combat log", want: modalLayerCombatLog, set: func(g *MMGame, _ *UISystem) { g.combatLogOpen = true }, covers: true},
 		{name: "victory", want: modalLayerVictory, set: func(g *MMGame, _ *UISystem) { g.gameVictory = true }, covers: true},
@@ -501,6 +504,7 @@ func TestPickerEscapeIsConsumedInUpdate(t *testing.T) {
 		{"revival", func(g *MMGame) { g.revivalPickerOpen = true }, func(g *MMGame) bool { return !g.revivalPickerOpen }},
 		{"heal", func(g *MMGame) { g.healPickerOpen = true }, func(g *MMGame) bool { return !g.healPickerOpen }},
 		{"town portal", func(g *MMGame) { g.townPortalPickerOpen = true }, func(g *MMGame) bool { return !g.townPortalPickerOpen }},
+		{"lesson", func(g *MMGame) { g.dialogActive, g.pendingLesson = true, &character.NPCDialogueChoice{} }, func(g *MMGame) bool { return g.pendingLesson == nil && g.dialogActive }},
 		{"map notice", func(g *MMGame) { g.activeNotice = &config.MapNotice{} }, func(g *MMGame) bool { return g.activeNotice == nil }},
 		{"ward", func(g *MMGame) { g.pendingWard = &character.NPC{} }, func(g *MMGame) bool { return g.pendingWard == nil }},
 		{"camp", func(g *MMGame) { g.campConfirmOpen = true }, func(g *MMGame) bool { return !g.campConfirmOpen }},
@@ -619,6 +623,9 @@ func TestEveryModalLayerReleasesRedrawBarrier(t *testing.T) {
 		}},
 		{"ward", func(g *MMGame, _ *UISystem) {
 			g.pendingWard = &character.NPC{Ward: &config.ObjectWard{Illustration: "story_pixie_ward", Warning: "Test warning", Title: "Test ward", Confirm: "Proceed"}}
+		}},
+		{"lesson", func(g *MMGame, _ *UISystem) {
+			g.dialogActive, g.pendingLesson = true, &character.NPCDialogueChoice{Spell: "jump", NoLearner: "Test"}
 		}},
 		{"map", func(g *MMGame, _ *UISystem) { g.mapOverlayOpen = true }},
 		{"combat log", func(g *MMGame, _ *UISystem) { g.combatLogOpen = true }},

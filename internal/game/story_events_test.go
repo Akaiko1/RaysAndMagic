@@ -267,6 +267,88 @@ func TestStoryStateSavesAndResyncsLegacySaves(t *testing.T) {
 	}
 }
 
+// A journal page is read where it lies: taking it opens it, removes it from the
+// map and leaves the other pages; a load does not open it again. A save from
+// before the pages counts the ones it holds as seen, and the next one still
+// opens. The page after the last quest comes with its payout.
+func TestJournalPagesOpenWhenFound(t *testing.T) {
+	g, wm := storyGame(t)
+	g.startNewGameWithParty(character.NewParty(g.config))
+	frame := func() { // the journal is read, then a calm frame opens what is due
+		g.syncStoryQuestBeats()
+		g.tickStoryEvents()
+	}
+	frame()
+	g.closeStoryScreen()
+	present := func(key string) bool { return !g.activityNPCAbsent(storyNPC(t, g, key)) }
+	take := func(key string) {
+		t.Helper()
+		npc := storyNPC(t, g, key)
+		ih := NewInputHandler(g)
+		ih.openNPCInteraction(npc)
+		for _, c := range g.visibleNPCChoices(npc) {
+			if c.Action == questPropAction {
+				dialogActions[c.Action].run(ih, npc, c)
+			}
+		}
+		g.dialogActive = false
+		frame()
+	}
+	opens := func(id string) {
+		t.Helper()
+		if g.storyScreen == nil || g.storyScreen.event.ID != id {
+			t.Fatalf("open %+v, queue %v; want %s", g.storyScreen, g.storyQueue, id)
+		}
+		g.closeStoryScreen()
+	}
+
+	door := storyNPC(t, g, "solstice_vestibule_entrance")
+	if got := g.npcDialogueStateText(door); got != door.DialogueData.QuestGreeting {
+		t.Errorf("the shut door says %q", got)
+	}
+	if present("solstice_expedition_page_1") {
+		t.Fatal("the page lies there before its quest")
+	}
+	if err := g.questManager.ActivateQuest("solstice_expedition"); err != nil {
+		t.Fatal(err)
+	}
+	take("solstice_expedition_page_1")
+	opens("pell_page_1")
+	if present("solstice_expedition_page_1") || !present("solstice_expedition_page_2") {
+		t.Error("the page taken should be gone and the others stay")
+	}
+	take("solstice_expedition_page_2")
+	g.closeStoryScreen()
+
+	save := g.buildSave(wm)
+	old := save // a save from before the pages were story beats
+	old.StoryVersion = 1
+	old.StorySeen = slices.DeleteFunc(slices.Clone(save.StorySeen), func(s StorySeenSave) bool { return strings.HasPrefix(s.ID, "pell_") })
+	for name, s := range map[string]*GameSave{"current": &save, "before the pages": &old} {
+		if err := g.applySave(wm, s); err != nil {
+			t.Fatal(err)
+		}
+		frame()
+		if g.storyScreen != nil || !g.storyWasSeen("pell_page_1") || !g.storyWasSeen("pell_page_2") || g.storyWasSeen("pell_page_3") {
+			t.Fatalf("%s save: open %+v, seen %v", name, g.storyScreen, g.storySeen)
+		}
+	}
+	take("solstice_expedition_page_3")
+	opens("pell_page_3")
+
+	if err := g.questManager.ActivateQuest("solstice_records"); err != nil {
+		t.Fatal(err)
+	}
+	g.questManager.MarkCompleted("solstice_records")
+	frame()
+	if g.storyScreen != nil {
+		t.Fatalf("%s opened before Velna was told", g.storyScreen.event.ID)
+	}
+	g.claimQuestReward("solstice_records", nil)
+	frame()
+	opens("pell_page_4")
+}
+
 // A hidden quest finished before its beat is announced once, when the beat
 // reveals it; a save taken before the next frame does not lose the beat; a
 // beat reached in the open journal waits for it to close; over the victory
@@ -502,19 +584,25 @@ func TestStoryEventConfigRejectsBadEvents(t *testing.T) {
 		t.Error("a catalog leaving hidden quests unrevealed loaded")
 	}
 	for name, entry := range map[string]string{
-		"unknown trigger": strings.Replace(good, "new_game", "sunrise", 1),
-		"unknown quest":   strings.Replace(good, "{on: new_game}", "{on: quest_completed, quests: [no_such_quest]}", 1),
-		"no pages":        strings.Replace(good, "[\"P\"]", "[]", 1),
-		"four pages":      strings.Replace(good, "[\"P\"]", "[\"P\", \"P\", \"P\", \"P\"]", 1),
-		"reveals shown":   good + "    reveals_quests: [goblin_hunt]\n",
-		"unknown map":     strings.Replace(good, "{on: new_game}", "{on: region_entered, maps: [city, nowhere]}", 1),
-		"unknown speaker": good + "    speaker: wizard\n",
-		"new game map":    strings.Replace(good, "{on: new_game}", "{on: new_game, maps: [city]}", 1),
-		"victory quests":  strings.Replace(good, "{on: new_game}", "{on: victory, quests: [water_purge]}", 1),
-		"kill with map":   strings.Replace(good, "{on: new_game}", "{on: monster_killed, boss: true, maps: [city]}", 1),
-		"quest monsters":  strings.Replace(good, "{on: new_game}", "{on: quest_completed, quests: [water_purge], monsters: [alien]}", 1),
-		"repeated id":     good + strings.Replace(good, "  - ", "  - ", 1),
-		"starting accept": strings.Replace(good, "{on: new_game}", "{on: quest_accepted, quests: [water_purge]}", 1),
+		"unknown trigger":            strings.Replace(good, "new_game", "sunrise", 1),
+		"unknown quest":              strings.Replace(good, "{on: new_game}", "{on: quest_completed, quests: [no_such_quest]}", 1),
+		"no pages":                   strings.Replace(good, "[\"P\"]", "[]", 1),
+		"four pages":                 strings.Replace(good, "[\"P\"]", "[\"P\", \"P\", \"P\", \"P\"]", 1),
+		"reveals shown":              good + "    reveals_quests: [goblin_hunt]\n",
+		"unknown map":                strings.Replace(good, "{on: new_game}", "{on: region_entered, maps: [city, nowhere]}", 1),
+		"unknown speaker":            good + "    speaker: wizard\n",
+		"new game map":               strings.Replace(good, "{on: new_game}", "{on: new_game, maps: [city]}", 1),
+		"victory quests":             strings.Replace(good, "{on: new_game}", "{on: victory, quests: [water_purge]}", 1),
+		"kill with map":              strings.Replace(good, "{on: new_game}", "{on: monster_killed, boss: true, maps: [city]}", 1),
+		"quest monsters":             strings.Replace(good, "{on: new_game}", "{on: quest_completed, quests: [water_purge], monsters: [alien]}", 1),
+		"repeated id":                good + strings.Replace(good, "  - ", "  - ", 1),
+		"objective of another quest": strings.Replace(good, "{on: new_game}", "{on: quest_objective, quests: [solstice_survey], objective: page_1}", 1),
+		"optional objective":         strings.Replace(good, "{on: new_game}", "{on: quest_objective, quests: [solstice_schedule], objective: day_reading}", 1),
+		"objective unnamed":          strings.Replace(good, "{on: new_game}", "{on: quest_objective, quests: [solstice_survey]}", 1),
+		"objective unread":           strings.Replace(good, "{on: new_game}", "{on: quest_claimed, quests: [solstice_expedition], objective: page_1}", 1),
+		"later story version":        good + "    since: 99\n",
+		"spoken sheet":               good + "    speaker: captain\n    sheet: true\n",
+		"starting accept":            strings.Replace(good, "{on: new_game}", "{on: quest_accepted, quests: [water_purge]}", 1),
 	} {
 		if err := load(entry + reveal); err == nil {
 			t.Errorf("%s: loaded", name)

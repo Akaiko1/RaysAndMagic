@@ -48,6 +48,7 @@ func TestTerrainEdgeValidation(t *testing.T) {
 		{TerrainEdge: "stones", RenderType: TileRenderCrossedStandee},
 		{TerrainEdge: EdgeGrass, RenderType: TileRenderCrossedStandee, Walkable: true},
 		{TerrainEdge: EdgeGrass, RenderType: TileRenderWall},
+		{TerrainEdge: EdgeColumns, RenderType: TileRenderFloor},
 	} {
 		if err := tile.ValidateTerrainEdge(); err == nil {
 			t.Errorf("accepted %+v", tile)

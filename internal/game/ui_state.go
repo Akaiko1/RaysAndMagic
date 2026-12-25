@@ -38,7 +38,9 @@ func (g *MMGame) closeMainMenu() {
 	if g.mainMenuMode == MenuSettings {
 		g.closeAudioSettings()
 	}
+	page := g.savePage
 	g.menuState = newMenuState()
+	g.savePage = page // the save list reopens on the page it was left on
 }
 
 // dialogState owns one conversation and every page, pending service and
@@ -61,6 +63,7 @@ type dialogState struct {
 	dialogTab            int
 	pendingBuffService   *character.NPCDialogueChoice
 	pendingTavernAction  *character.NPCDialogueChoice
+	pendingLesson        *character.NPCDialogueChoice // the teach_spell row whose hero picker is open
 	merchantBuyPage      int
 	merchantSellPage     int
 	merchantBuyCategory  int
@@ -68,6 +71,7 @@ type dialogState struct {
 	merchantStockView    merchantStockView
 	spellTraderPage      int
 	cardCollectorInvPage int
+	device               deviceState
 }
 
 func newDialogState() dialogState {
@@ -147,11 +151,9 @@ func (m *menuState) closeSaveRename() {
 	m.saveRenameInput = ""
 }
 
-// openSaveLoad switches the main menu into a save/load slot list, resetting the
-// cursor to the first row of the first page. Single source for the "open a slot
-// list" state so a new reset field is added in one place.
+// openSaveLoad switches the main menu into a save/load slot list: the page it
+// was last left on, the cursor on its first row.
 func (m *menuState) openSaveLoad(mode MainMenuMode) {
 	m.mainMenuMode = mode
 	m.slotSelection = 0
-	m.savePage = 0
 }

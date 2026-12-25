@@ -1,7 +1,6 @@
 package game
 
 import (
-	"slices"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -37,7 +36,7 @@ func (g *MMGame) handleObjectiveProp(npc *character.NPC, id string, p *character
 			return true
 		}
 	}
-	credited, completed, msg := g.questManager.CreditObjective(id, quests.ObjectiveEvent{Token: p.Token, Step: p.Step, Map: key, Event: "interact", Night: g.dayNightIsNight})
+	credited, completed, msg := g.questManager.CreditObjective(id, quests.ObjectiveEvent{Token: p.Token, Map: key, Event: "interact", Night: g.dayNightIsNight})
 	if msg != "" {
 		g.AddCombatMessage(msg)
 	}
@@ -76,12 +75,8 @@ func (g *MMGame) creditAdventureMovement(method string, oldX, oldY, newX, newY f
 			}
 			_, done, _ := g.questManager.CreditObjective(id, quests.ObjectiveEvent{Token: o.Token, Map: key, Event: o.Event, Night: g.dayNightIsNight, From: from, To: to})
 			if done {
-				g.announceQuestCompletionWithMessage(g.questManager.GetQuest(id), "The crossing is recorded.")
+				g.announceQuestCompletionWithMessage(g.questManager.GetQuest(id), uitext.Text("combat.crossing_recorded"))
 			}
 		}
 	}
-}
-
-func objectiveTokenKnown(a *quests.ActivityDefinition, token string) bool {
-	return a.Objective(token) != nil || slices.Contains(a.Sequence, token) || a.TokenPhase(token) != ""
 }

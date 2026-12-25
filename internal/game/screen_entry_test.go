@@ -42,8 +42,8 @@ func TestConsumeEntryMenuRootRelease(t *testing.T) {
 			}
 		}},
 		{"load at the release point", EntryMenuRoot, true, "", "load", true, func(t *testing.T, g *MMGame) {
-			if g.entryMenuMode != EntryMenuLoad || g.slotSelection != 0 || g.savePage != 0 {
-				t.Fatalf("mode %v slot %d page %d, want Load at slot 0 page 0", g.entryMenuMode, g.slotSelection, g.savePage)
+			if g.entryMenuMode != EntryMenuLoad || g.slotSelection != 0 || g.savePage != 3 {
+				t.Fatalf("mode %v slot %d page %d, want Load at slot 0 of the page left open", g.entryMenuMode, g.slotSelection, g.savePage)
 			}
 			if len(g.mouseLeftClicks) != 0 {
 				t.Fatalf("stale press remained in click queue: %d", len(g.mouseLeftClicks))

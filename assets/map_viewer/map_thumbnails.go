@@ -1,10 +1,15 @@
 package main
 
 import (
+	"maps"
 	"math"
 	"strings"
 
+	"ugataima/internal/character"
+	"ugataima/internal/config"
+	"ugataima/internal/game"
 	"ugataima/internal/graphics"
+	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -43,12 +48,109 @@ func (v *viewer) tileSpriteThumbnail(sprite string) *ebiten.Image {
 	return thumbnail
 }
 
-func (v *viewer) closeEditorArt() {
-	for _, img := range v.mapThumbnails {
+// legendThumbnail is the picture of a palette row, nil for one shown as a
+// colour.
+func (v *viewer) legendThumbnail(e legendEntry) *ebiten.Image {
+	switch e.Kind {
+	case brushTile, brushGeneral, brushSpecialTile:
+		tile := v.tileDataByKey[e.TileKey]
+		if img := v.abyssPicture(tile); img != nil || tile == nil {
+			return img
+		}
+		return v.tileSpriteThumbnail(tile.Sprite)
+	case brushMonster:
+		return v.tileSpriteThumbnail(monsterSpriteForKey(e.MonsterKey))
+	case brushNPC:
+		return v.npcPicture(world.LoadedNPC(e.NPCKey))
+	}
+	return nil
+}
+
+// drawnPictureSize is the side of a picture the editor draws itself: a hole or
+// a 3D model.
+const drawnPictureSize = 256
+
+// maxModelPictures is how many pictures of models are kept before those no longer
+// on screen go: every edit of a model leaves one behind.
+const maxModelPictures = 64
+
+// npcPicture is how an object looks: its 3D model if that shape has no flat form,
+// else its sprite.
+func (v *viewer) npcPicture(n *character.NPCData) *ebiten.Image {
+	if n == nil {
+		return nil
+	}
+	if img := v.modelPicture(n); img != nil {
+		return img
+	}
+	return v.tileSpriteThumbnail(n.Sprite)
+}
+
+// modelPicture is an object whose shape has no flat form (AlwaysSolid), nil for
+// any other. It follows every edit of the model and of the object's quest rows.
+func (v *viewer) modelPicture(n *character.NPCData) *ebiten.Image {
+	model := game.SampleModel(n, v.overlay.questDefs)
+	if model == (game.ModelSample{}) {
+		return nil
+	}
+	now := ebiten.Tick()
+	img := v.modelPictures[model]
+	if img == nil {
+		if len(v.modelPictures) >= maxModelPictures {
+			freePictures(v.modelPictures, func(m game.ModelSample) bool {
+				shown := now-v.modelAsked[m] <= int64(ebiten.TPS()) // within a second
+				if !shown {
+					delete(v.modelAsked, m)
+				}
+				return shown
+			})
+		}
+		if v.modelPictures == nil {
+			v.modelPictures, v.modelAsked = make(map[game.ModelSample]*ebiten.Image), make(map[game.ModelSample]int64)
+		}
+		img = model.Picture(drawnPictureSize)
+		v.modelPictures[model] = img
+	}
+	v.modelAsked[model] = now
+	return img
+}
+
+// freePictures frees the pictures of a cache but those keep holds back; nil
+// holds back none.
+func freePictures[K comparable](pictures map[K]*ebiten.Image, keep func(K) bool) {
+	maps.DeleteFunc(pictures, func(key K, img *ebiten.Image) bool {
+		if keep != nil && keep(key) {
+			return false
+		}
 		if img != nil {
 			img.Deallocate()
 		}
+		return true
+	})
+}
+
+// abyssPicture is the hole a tile opens on this map, nil for solid ground.
+func (v *viewer) abyssPicture(tile *config.TileData) *ebiten.Image {
+	hole := game.SampleAbyss(tile, v.currentBiome())
+	if hole.Look == nil {
+		return nil
 	}
-	clear(v.mapThumbnails)
+	img := v.abyssPictures[hole]
+	if img == nil {
+		if v.abyssPictures == nil {
+			v.abyssPictures = make(map[game.AbyssSample]*ebiten.Image)
+		}
+		img = ebiten.NewImage(drawnPictureSize, drawnPictureSize)
+		v.abysses.DrawPicture(img, hole)
+		v.abyssPictures[hole] = img
+	}
+	return img
+}
+
+func (v *viewer) closeEditorArt() {
+	v.abysses.Close()
+	freePictures(v.abyssPictures, nil)
+	freePictures(v.modelPictures, nil)
+	freePictures(v.mapThumbnails, nil)
 	v.iconImages.Close()
 }

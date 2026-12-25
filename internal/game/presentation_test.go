@@ -14,12 +14,8 @@ func TestPresentationEntryPoints(t *testing.T) {
 	for _, entry := range []string{"game_rt", "game_tb", "overlay", "loading", "focus_loading", "redraw", "after_input", "preview", "entry_menu"} {
 		t.Run(entry, func(t *testing.T) {
 			cfg := setupPreviewSandboxTest(t)
-			p, err := NewFxPreview(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
+			p := fxPreviewForTest(t, cfg)
 			g, gl := p.g, p.g.gameLoop
-			defer g.Shutdown()
 			t.Chdir("../..")
 			g.appScreen = AppScreenInGame
 			g.audioSliderDrag = -1

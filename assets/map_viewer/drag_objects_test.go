@@ -556,6 +556,12 @@ func TestMapsTabKeepsObjectWardsIntact(t *testing.T) {
 	}
 	for key := range atlas.NPCs {
 		catalog[key] = shipped[key]
+		_ = shipped[key].Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+			if c.Action == "enter_map" { // this campaign has one map
+				c.Map, c.ArrivalTile = m.Key, nil
+			}
+			return nil
+		})
 	}
 	ferry, err := yaml.Marshal(character.NPCConfig{NPCs: catalog})
 	if err != nil {

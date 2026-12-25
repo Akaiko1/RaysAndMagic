@@ -107,6 +107,61 @@ func TestSolsticeHarvestDailyPopulation(t *testing.T) {
 			if len(g.alchemy.Populations[id].Nodes) != 8 {
 				t.Fatal("dawn did not refill materials")
 			}
+			// Another run numbers its own plants from one too: none of this
+			// run's may stand under those numbers once its save, made indoors, is
+			// loaded over this run outdoors.
+			move := func(to string) {
+				t.Helper()
+				if err := g.transitionToMap(mapTransition{mapKey: to, arrival: mapArrivalEntrance}); err != nil {
+					t.Fatal(err)
+				}
+				finishRareHarvest(t, g)
+			}
+			move("solstice_vestibule")
+			other := g.buildSave(wm)
+			other.Alchemy = other.Alchemy.Clone()
+			nodes := other.Alchemy.Populations[id].Nodes
+			for i := range nodes {
+				nodes[i].Key = map[bool]string{true: "solstice_sun_resin", false: "solstice_rain_pearl"}[nodes[i].Key == "solstice_rain_pearl"]
+			}
+			move("solstice_approach")
+			outdoors := g.world
+			if err := g.applySave(wm, &other); err != nil {
+				t.Fatal(err)
+			}
+			if g.world == outdoors {
+				t.Fatal("fixture: the save was not made indoors")
+			}
+			for _, npc := range outdoors.NPCs {
+				if npc.HarvestOwner != "" {
+					t.Errorf("the last run's %s still stands outdoors", npc.HarvestItem)
+				}
+			}
+			move("solstice_approach")
+			standing := map[string][]*character.NPC{}
+			for _, npc := range g.world.NPCs {
+				if npc.HarvestOwner == id {
+					standing[npc.Key] = append(standing[npc.Key], npc)
+				}
+			}
+			if len(standing) != len(nodes) {
+				t.Errorf("%d plants stand after the load, want %d", len(standing), len(nodes))
+			}
+			for _, n := range nodes {
+				plants := standing[n.ID]
+				d, _ := config.GetItemDefinition(n.Key)
+				if len(plants) != 1 || plants[0].HarvestItem != n.Key || plants[0].Name != d.Name || plants[0].Sprite != d.HarvestSprite {
+					t.Errorf("plant %s after the load: %+v, want one %s", n.ID, plants, n.Key)
+				}
+			}
+			g.startNewGameWithParty(character.NewParty(cfg))
+			wm.EachWorld(func(key string, w *world.World3D) {
+				for _, npc := range w.NPCs {
+					if npc.HarvestOwner != "" {
+						t.Errorf("%s: a new run starts with the last one's %s", key, npc.HarvestItem)
+					}
+				}
+			})
 		})
 	}
 }

@@ -77,6 +77,7 @@ type World3D struct {
 	Monsters           []*monster.Monster3D
 	InitialMonsterKeys map[string]struct{} // Fixed monster kinds present when the map was created.
 	spawnHomeMap       string              // HomeMap of the authored spawns (respawns reuse it)
+	roster             []rosterMonster     // the monsters as the map load left them (ResetMonsters)
 	// MonsterSpawns is the authored roster (retained verbatim) and
 	// LastRespawnDay is the one-based calendar day when it was last spawned -
 	// respawn_days maps (the clock tower) rebuild the roster from it.
@@ -113,6 +114,11 @@ func NewWorld3D(cfg *config.Config) *World3D {
 		environmentSpriteSeed: rand.Uint64(),
 	}
 	return world
+}
+
+// InBounds reports whether the map has a tile x, y.
+func (w *World3D) InBounds(x, y int) bool {
+	return x >= 0 && y >= 0 && x < w.Width && y < w.Height
 }
 
 // CanProjectileMoveTo reports clearance at projectile/attack height at (x,y).
@@ -586,14 +592,14 @@ func (w *World3D) loadMonstersFromMapData(monsterSpawns []MonsterSpawn, homeMap 
 		w.InitialMonsterKeys = make(map[string]struct{})
 	}
 	maps.Copy(w.InitialMonsterKeys, MonsterKinds(monsterSpawns))
-	for _, spawn := range monsterSpawns {
-		// Convert tile coordinates to world coordinates (spawn at tile center)
-		worldX, worldY := tileCenterFromTile(spawn.X, spawn.Y, w.config.GetTileSize())
+	w.spawnAuthoredMonsters()
+}
 
-		// Create monster from YAML configuration
-		newMonster := monster.NewMonster3DFromConfig(worldX, worldY, spawn.MonsterKey, w.config)
-		newMonster.HomeMap = homeMap
-		w.Monsters = append(w.Monsters, newMonster)
+// spawnAuthoredMonsters puts a monster on every authored spawn tile.
+func (w *World3D) spawnAuthoredMonsters() {
+	for _, spawn := range w.MonsterSpawns {
+		worldX, worldY := tileCenterFromTile(spawn.X, spawn.Y, w.config.GetTileSize())
+		w.spawnAuthored(spawn.MonsterKey, w.spawnHomeMap, worldX, worldY)
 	}
 }
 
@@ -610,12 +616,45 @@ func (w *World3D) RespawnAuthoredMonsters() {
 		}
 	}
 	w.Monsters = preserved
-	for _, spawn := range w.MonsterSpawns {
-		worldX, worldY := tileCenterFromTile(spawn.X, spawn.Y, w.config.GetTileSize())
-		m := monster.NewMonster3DFromConfig(worldX, worldY, spawn.MonsterKey, w.config)
-		m.HomeMap = w.spawnHomeMap
-		w.BindGuardian(m)
-		w.Monsters = append(w.Monsters, m)
+	w.spawnAuthoredMonsters()
+}
+
+func (w *World3D) spawnAuthored(key, homeMap string, x, y float64) *monster.Monster3D {
+	m := monster.NewMonster3DFromConfig(x, y, key, w.config)
+	m.HomeMap = homeMap
+	w.BindGuardian(m)
+	w.Monsters = append(w.Monsters, m)
+	return m
+}
+
+// rosterMonster is one monster of a freshly loaded map: what its spawn, its
+// region and its clear encounter gave it.
+type rosterMonster struct {
+	key, homeMap string
+	x, y         float64
+	rewards      *monster.EncounterRewards
+}
+
+// rememberRoster records the loaded monsters, encounters bound, for
+// ResetMonsters. The map loaders call it last.
+func (w *World3D) rememberRoster() {
+	w.roster = make([]rosterMonster, len(w.Monsters))
+	for i, m := range w.Monsters {
+		w.roster[i] = rosterMonster{key: m.Key, homeMap: m.HomeMap, x: m.X, y: m.Y, rewards: m.EncounterRewards}
+	}
+}
+
+// ResetMonsters puts the world's monsters back as the map load left them,
+// clear encounters included. Unlike RespawnAuthoredMonsters it is no event of
+// the run: nobody survives it. A world no map file made keeps its monsters.
+func (w *World3D) ResetMonsters() {
+	if w.roster == nil {
+		return
+	}
+	w.Monsters = make([]*monster.Monster3D, 0, len(w.roster))
+	for _, r := range w.roster {
+		m := w.spawnAuthored(r.key, r.homeMap, r.x, r.y)
+		m.IsEncounterMonster, m.EncounterRewards = r.rewards != nil, r.rewards
 	}
 }
 

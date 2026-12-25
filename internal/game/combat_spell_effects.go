@@ -127,18 +127,9 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	// The self-splash rides the same boosted packet rule as the monster side
 	// (minus the party's own outgoing buff, which never targets the party).
 	partySplash := parts.Total()
-	cs.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
-		// This is the party's own self-splash, not a hostile spell hit, so Spell
-		// Absorption cannot turn Inferno's drawback into healing.
-		dealt := cs.damagePartyMemberElement(idx, member, partySplash, damageTypeStr, false)
-		cs.game.reportDamage(logToneBad, damageLog{
-			Source: logSchoolWord(damageTypeStr, def.Name),
-			Target: heroLogTarget(member),
-			Amount: dealt,
-			School: damageTypeStr,
-			Kind:   damageLogScorch,
-		})
+	cs.blastParty(damageLog{Source: logSchoolWord(damageTypeStr, def.Name), School: damageTypeStr, Kind: damageLogScorch}, func(idx int, _ *character.MMCharacter) int {
 		cs.game.TriggerPartyFlame(idx) // flame-particle overlay on the burned card
+		return partySplash
 	})
 	return true
 }

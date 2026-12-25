@@ -36,6 +36,18 @@ func (v *viewer) loadOverlayCatalogs() {
 	if c := config.GlobalWeapons; c != nil {
 		catalogs["weapons"] = slices.Sorted(maps.Keys(c.Weapons))
 	}
+	material := map[string]bool{}
+	_ = config.GlobalAlchemy.EachMaterial(func(_, item string) error { material[item] = true; return nil })
+	for _, key := range catalogs["items"] {
+		if config.ValidateOrdinaryItemGrant(key) == nil {
+			catalogs["grants"] = append(catalogs["grants"], key)
+		} else {
+			catalogs["gathered"] = append(catalogs["gathered"], key)
+		}
+		if !material[key] {
+			catalogs["currencies"] = append(catalogs["currencies"], key)
+		}
+	}
 	if c := config.GlobalLoots; c != nil {
 		catalogs["loots"] = slices.Sorted(maps.Keys(c.WeightedLootTables))
 	}
@@ -48,14 +60,38 @@ func (v *viewer) loadOverlayCatalogs() {
 }
 
 // overlayCatalog is the sorted keys of a startup catalog: spells, items,
-// weapons or loots.
+// weapons or loots; or of the items a chest may hold (grants), the ones it may not
+// (gathered) and the ones a shop may take for money (currencies).
 func (v *viewer) overlayCatalog(file string) []string {
 	return v.overlay.catalogs[file]
+}
+
+// overlayWares is what this stock entry may sell (SourceError): gathering
+// ingredients only for goods.
+func (v *viewer) overlayWares(it *character.NPCItem) []string {
+	wares := append(slices.Clone(v.overlayCatalog("weapons")), v.overlayCatalog("grants")...)
+	for _, key := range v.overlayCatalog("gathered") {
+		if (&character.NPCItem{Key: key, Barter: it.Barter}).SourceError() == nil {
+			wares = append(wares, key)
+		}
+	}
+	return wares
 }
 
 // overlayQuestIDs is the sorted quest keys as last loaded.
 func (v *viewer) overlayQuestIDs() []string {
 	return v.overlay.questIDs
+}
+
+// overlayGateQuests is what a prerequisite may name: also, which stays on the
+// list whatever it is, then the quests a gate can wait on.
+func (v *viewer) overlayGateQuests(also ...string) (ids []string) {
+	for _, id := range also {
+		if !slices.Contains(ids, id) && !slices.Contains(v.overlay.gateQuestIDs, id) {
+			ids = append(ids, id)
+		}
+	}
+	return append(ids, v.overlay.gateQuestIDs...)
 }
 func (v *viewer) overlayBossPicker(d *overlayDocument) {
 	var choices []string
@@ -172,7 +208,9 @@ func (v *viewer) overlayContinuePicker(d *overlayDocument) {
 	case "Loot object":
 		v.chooseLootObject(d, -1)
 	case "Spell book", "Existing NPC or object":
-		keys := slices.DeleteFunc(d.npcKeys(), func(key string) bool { return kind == "Spell book" && d.npc(key).Type != character.NPCTypeSpellLectern })
+		keys := slices.DeleteFunc(d.npcKeys(), func(key string) bool {
+			return v.overlay.questLaid[key] || kind == "Spell book" && d.npc(key).Type != character.NPCTypeSpellLectern
+		})
 		v.overlayChoose("Object library", "Places the existing definition. Use Make local copy before changing a shared object's behavior.", keys, func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "object-new"; return nil })
 	case "Special tile":
 		keys := []string{}
@@ -340,8 +378,21 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		return nil
 	}
 	path := slices.Clone(p.choicePath)
-	out := []overlayField{overlayNavigate("Back to object", n.Name, "Edit the object, its conditions and other actions.", func() { v.overlaySelect("object", p.selected) }), overlayInfo("Action", c.Action, "Triggered when the player selects this dialogue option."), overlayString("Choice text", &c.Text, "Clickable text in the game's dialogue."), overlayHeading("Conditions"), overlayString("Requires completed quest", &c.RequiresQuest, "Optional: shown only after this quest is finished and its rewards claimed.", append([]string{""}, v.overlayQuestIDs()...)...), overlayString("Show only during quest", &c.QuestStep, "Optional: shown only while this quest, offered or taken in by this object, is in progress.", overlayOwnQuests(n)...)}
-	questIDs := append([]string{""}, v.overlayQuestIDs()...)
+	out := []overlayField{overlayNavigate("Back to object", n.Name, "Edit the object, its conditions and other actions.", func() { v.overlaySelect("object", p.selected) }), overlayInfo("Action", c.Action, "Triggered when the player selects this dialogue option."), overlayString("Choice text", &c.Text, "Clickable text in the game's dialogue.")}
+	// On the page only to be cleared: a condition a receiver's row may not have,
+	// and a quest_step on a quest row, which never opens the way to a quest.
+	receiverRow := n.QuestPanel == character.QuestPanelReceiver && c.Prop != nil
+	questRow := c.Prop != nil || c.Action == "give_quest" || c.Action == "turn_in_quest"
+	var conditions []overlayField
+	if !receiverRow || c.RequiresQuest != "" {
+		conditions = append(conditions, overlayString("Requires completed quest", &c.RequiresQuest, "Optional: shown only after this quest is finished and its rewards claimed.", v.overlayGateQuests("", c.RequiresQuest)...))
+	}
+	if !questRow || c.QuestStep != "" {
+		conditions = append(conditions, overlayString("Show only during quest", &c.QuestStep, "Optional, for talk: shown while this object is on that quest, the first of its own that is not yet paid out. A quest never starts or moves on by a row shown this way alone.", overlayOwnQuests(n)...))
+	}
+	if len(conditions) > 0 {
+		out = append(append(out, overlayHeading("Conditions")), conditions...)
+	}
 	maps := []string{}
 	for _, m := range v.maps {
 		maps = append(maps, m.Key)
@@ -371,7 +422,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		}
 	case "enter_schedule":
 		c.Map = d.key
-		out = append(out, overlayInfo("Schedule", d.key, "Uses this map's entrance schedule (Map rules). Keep the action on the first level so the greeting shows today's destination."))
+		out = append(out, overlayInfo("Schedule", d.key, "Uses this map's entrance schedule (Map rules). Keep the action on the first level so the greeting shows the current destination."))
 	case "adventure_control", "disarm_environment":
 		targets := []string{}
 		if c.Action == "adventure_control" {
@@ -387,9 +438,10 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		}
 		out = append(out, overlayString("Target", &c.Control, "Choose a mechanism or trap from this map.", targets...))
 	case "give_quest", "turn_in_quest":
-		out = append(out, overlayString("Quest", &c.QuestID, "Existing quest definition. Quest objectives remain owned by quests.yaml.", questIDs...))
+		out = append(out, overlayString("Quest", &c.QuestID, "Existing quest definition. Quest objectives remain owned by quests.yaml.", append([]string{""}, v.overlayQuestIDs()...)...))
 	case "teach_spell":
-		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."))
+		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."),
+			overlayString("Nobody can learn", &c.NoLearner, "Required. Shown when no hero has the spell's magic school: say what to do instead."))
 	case "cast_buff":
 		out = append(out, overlayString("Party buff", &c.Buff, "Choose a supported timed party buff.", game.EditorTimedBuffIDs()...), overlayInt("Gold price", &c.Cost, "Must be positive."), overlayInt("Duration (seconds)", &c.DurationSeconds, "Must be positive."))
 	case "buy_food":
@@ -413,40 +465,87 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		}
 		q := c.Prop
 		defs := v.overlayQuestDefs()
+		// parts are those of a quest this object can do, and the one the row has.
+		parts := func(id string) []string {
+			a := defs[id].Activity
+			if a == nil {
+				return nil
+			}
+			return slices.DeleteFunc(a.PropTokens(), func(token string) bool {
+				return (id != c.QuestID || token != q.Token) &&
+					(game.QuestPanelRefuses(n.QuestPanel, a.Objective(token)) != "" || n.NightOnly && a.CountsByDay(token))
+			})
+		}
 		interact := []string{}
-		for id, def := range defs {
-			if def != nil && def.Type == quests.QuestTypeInteract && def.TargetMonster != "" {
+		for _, id := range v.overlayQuestIDs() {
+			def := defs[id]
+			if def == nil || def.Type != quests.QuestTypeInteract || def.TargetMonster == "" {
+				continue
+			}
+			if plain := def.Activity == nil && n.QuestPanel == ""; id == c.QuestID || plain || len(parts(id)) > 0 {
 				interact = append(interact, id)
 			}
 		}
-		sort.Strings(interact)
-		questField := overlayString("Quest", &c.QuestID, "An interact quest. Using this object counts toward it.", interact...)
-		applyQuest := questField.apply
-		questField.apply = func(s string) error {
-			if err := applyQuest(s); err != nil {
-				return err
-			}
-			if def := defs[s]; def != nil {
-				q.Tag = def.TargetMonster
-				if def.Activity == nil {
-					q.Token, q.Step, q.DormantSprite = "", "", ""
-				} else {
-					q.LootTable, q.LootLine = "", ""
-				}
+		root, rows := len(path) == 1, 0
+		_ = n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+			if c.Prop != nil {
+				rows++
 			}
 			return nil
-		}
-		out = append(out, questField, overlayInfo("Object tag", q.Tag, "Copied from the quest's target; the quest counts this tag."))
-		if def := defs[c.QuestID]; def != nil && def.Activity != nil {
-			out = append(out, overlayString("Activity objective", &q.Token, "Which objective of the quest's activity this object completes.", overlayActivityTokens(def.Activity)...))
-			if o := def.Activity.Objective(q.Token); o != nil && len(o.Sequence) > 0 {
-				out = append(out, overlayString("Alignment step", &q.Step, "This object's step in the objective's sequence.", slices.Compact(slices.Sorted(slices.Values(o.Sequence)))...))
+		})
+		// What the row says of its quest goes when the quest or the part changes
+		// to one it does not fit.
+		settling := func(f overlayField) overlayField {
+			apply := f.apply
+			f.apply = func(s string) error {
+				if err := apply(s); err != nil {
+					return err
+				}
+				def := defs[c.QuestID]
+				if def == nil {
+					return nil
+				}
+				q.Tag = def.TargetMonster
+				if def.Activity == nil {
+					q.Token, q.Element, q.DormantSprite, q.Carried = "", "", "", false
+					return nil
+				}
+				q.LootTable, q.LootLine = "", ""
+				q.Carried = q.Carried && def.Activity.PropsCarriable()
+				if !slices.Contains(def.Activity.PropTokens(), q.Token) {
+					q.Token = ""
+				}
+				if !game.ElementFits(def.Activity, q.Token) {
+					q.Element = ""
+				}
+				if !game.DormantArtShows(n, c, def.Activity) {
+					q.DormantSprite = ""
+				}
+				return nil
 			}
-			out = append(out, overlayString("Sprite while dormant", &q.DormantSprite, "Optional art while the quest does not need this object yet.", append([]string{""}, v.overlaySprites()...)...))
+			return f
+		}
+		out = append(out, settling(overlayString("Quest", &c.QuestID, "An interact quest. Using this object counts toward it.", interact...)),
+			overlayInfo("Object tag", q.Tag, "Copied from the quest's target; the quest counts this tag."))
+		if def := defs[c.QuestID]; def != nil && def.Activity != nil {
+			out = append(out, settling(overlayString("Activity objective", &q.Token, "Which part of the quest's activity this object completes.", parts(c.QuestID)...)))
+			if q.Element != "" || root && n.QuestPanel != character.QuestPanelPlates && game.ElementFits(def.Activity, q.Token) {
+				shape := overlayString("Element shape", &q.Element, "Optional. The shape this stand holds.", append([]string{""}, character.ElementNames[:]...)...)
+				if receiverRow {
+					shape = overlayString("Element shape", &q.Element, "The hollow of the receiver this action fills. Each element takes one action.", character.ElementNames[:]...)
+				}
+				out = append(out, shape)
+			}
+			if q.Carried || rows == 1 && def.Activity.PropsCarriable() {
+				out = append(out, overlayBool("Taken along", &q.Carried, "The party takes the object with it, so it leaves the map once it counts."))
+			}
+			if q.DormantSprite != "" || game.DormantArtShows(n, c, def.Activity) {
+				out = append(out, overlayString("Sprite while dormant", &q.DormantSprite, "Optional art for the other half of the day, while the party has the quest.", append([]string{""}, v.overlaySprites()...)...))
+			}
 		} else if def != nil {
 			out = append(out, overlayString("Loot table", &q.LootTable, "Optional loot rolled on use. Needs the loot message too.", append([]string{""}, v.overlayCatalog("loots")...)...), overlayString("Loot message", &q.LootLine, "Shown with the loot. Required with a loot table."))
 		}
-		out = append(out, overlayString("Before the quest needs it", &q.NotYet, "Shown while the quest does not need this object yet."), overlayString("When it counts", &q.Took, "Shown when using the object is credited."), overlayString("When the quest completes", &q.Completed, "Shown when this completes the quest."), overlayBool("Hide map marker", &q.HideMapMarker, "Do not mark this object on the world map."), overlayNote("A quest object must hide after use or have a Message after use (object settings)."))
+		out = append(out, overlayString("Before the quest needs it", &q.NotYet, "Shown while the quest does not need this object yet."), overlayString("When it counts", &q.Took, "Shown when using the object is credited."), overlayString("When the quest completes", &q.Completed, "Shown when this completes the quest. May stay empty on an object that can never be the last."), overlayBool("Hide map marker", &q.HideMapMarker, "Do not mark this object on the world map."), overlayNote("A quest object must hide after use or have a Message after use (object settings)."))
 	case "back", "leave", "open_roster", "manage_stash", "manage_collections":
 		out = append(out, overlayInfo("Parameters", "No additional parameters", "This action uses the game's shared conversation or party service."))
 	}
@@ -525,41 +624,7 @@ func (v *viewer) overlayRemoveUnusedLocalNPC(d *overlayDocument, key string) {
 // overlayOwnQuests lists the quests this object offers or takes in: the only
 // ones a choice may follow with quest_step.
 func overlayOwnQuests(n *character.NPCData) []string {
-	out := []string{""}
-	if n != nil && n.Dialogue != nil {
-		_ = n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
-			if (c.Action == "give_quest" || c.Action == "turn_in_quest") && c.QuestID != "" && !slices.Contains(out, c.QuestID) {
-				out = append(out, c.QuestID)
-			}
-			return nil
-		})
-	}
-	sort.Strings(out[1:])
-	return out
-}
-
-// overlayActivityTokens lists every token the game accepts for an activity:
-// objectives, sequence steps and forage groups.
-func overlayActivityTokens(a *quests.ActivityDefinition) []string {
-	out := []string{}
-	addToken := func(t string) {
-		if t != "" && !slices.Contains(out, t) {
-			out = append(out, t)
-		}
-	}
-	for _, o := range a.Objectives {
-		addToken(o.Token)
-	}
-	for _, t := range a.Sequence {
-		addToken(t)
-	}
-	for _, g := range a.Forage {
-		for _, t := range g.Tokens {
-			addToken(t)
-		}
-	}
-	sort.Strings(out)
-	return out
+	return append([]string{""}, slices.Sorted(maps.Keys(game.NPCChainQuestIDs(n.Dialogue)))...)
 }
 
 // overlayQuestDefs is the quest definitions as last loaded (loadOverlayCatalogs).

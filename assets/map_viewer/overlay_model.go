@@ -229,10 +229,7 @@ func (d *overlayDocument) npc(key string) *character.NPCData {
 	if authored := d.authored(); d.authoredErr == nil {
 		return authored[key]
 	}
-	if character.NPCConfigInstance != nil {
-		return character.NPCConfigInstance.NPCs[key]
-	}
-	return nil
+	return world.LoadedNPC(key)
 }
 
 // npcKeys are the keys d.npc defines, sorted: the catalog this draft places

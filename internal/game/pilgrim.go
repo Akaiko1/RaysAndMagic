@@ -280,6 +280,7 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 
 func (g *MMGame) finishHeroAction(idx int) {
 	if g.partyAllExhausted() {
+		g.turnOpener = 0
 		g.endPartyTurn()
 		return
 	}

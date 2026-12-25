@@ -239,21 +239,24 @@ func journalRewardText(rewards quests.QuestRewards) string {
 	return uitext.Text("ui.reward", strings.Join(parts, " + "))
 }
 
-// Tile the material uniformly so a wide journal row never turns fibres into
-// stretched horizontal bands. Every tile still uses the shared image filter.
+// drawJournalMaterial covers r with src repeated uniformly, so a wide journal
+// row never turns fibres into stretched bands. It is one draw: separate tiles
+// leave a hairline between them at a fractional interface scale.
 func drawJournalMaterial(dst, src *ebiten.Image, r layoutRect) {
 	if src == nil {
 		return
 	}
 	const tile = 256
 	b := src.Bounds()
-	for y := 0; y < r.h; y += tile {
-		for x := 0; x < r.w; x += tile {
-			w, h := min(tile, r.w-x), min(tile, r.h-y)
-			cut := image.Rect(b.Min.X, b.Min.Y, b.Min.X+w*b.Dx()/tile, b.Min.Y+h*b.Dy()/tile)
-			part := src.RecyclableSubImage(cut)
-			drawImageScaled(dst, part, r.x+x, r.y+y, w, h)
-			part.Recycle()
-		}
+	kx, ky := float32(b.Dx())/tile, float32(b.Dy())/tile
+	corner := func(x, y int) ebiten.Vertex {
+		return ebiten.Vertex{DstX: float32(r.x + x), DstY: float32(r.y + y),
+			SrcX: float32(b.Min.X) + float32(x)*kx, SrcY: float32(b.Min.Y) + float32(y)*ky,
+			ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1}
 	}
+	uiDrawTriangles(dst, []ebiten.Vertex{corner(0, 0), corner(r.w, 0), corner(0, r.h), corner(r.w, r.h)}, quadIndices, src,
+		&ebiten.DrawTrianglesOptions{
+			Address: ebiten.AddressRepeat, DisableMipmaps: true,
+			Filter: uiResampleFilter(ebiten.FilterNearest, uiScaleOf(dst)/float64(kx)),
+		})
 }

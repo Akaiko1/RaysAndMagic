@@ -25,6 +25,18 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
   `tiny_prop`, `small_prop`, `medium_prop`, `full_tile`, `tall_prop`,
   `large_prop`, or `structure`. The target visible heights live once under
   `config.yaml graphics.size_classes`; raw per-object sizes are rejected.
+- A scenery sprite turns slowly in place; `no_spin: true` holds it still.
+- `prop_model.shape` draws a solid model instead of the sprite while 3D props
+  are on (`NPCPropShapes` in `internal/character/npc_prop_model.go` lists the
+  shapes). The sprite is still required: it is what the game draws with them off.
+  The quest devices `stand`, `wide_stand` and `receiver` have no flat form: they
+  are always drawn as their models and take no sprite. A stand's well and cut
+  stones take the colour of what floats over it, see
+  [quest devices](docs/adding-quests.md#quest-devices). The map editor
+  shows a picture of the model with what floats over it; the in-game world map
+  marks it with its symbol from `prop_shapes` in `assets/world_atlas.yaml`.
+- `quest_panel` turns a quest prop into a device with its own panel, see
+  [quest devices](docs/adding-quests.md#quest-devices).
 
 ## Step 1: Define the NPC
 Add an entry under `npcs:` in `assets/npcs.yaml`.

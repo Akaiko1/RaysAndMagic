@@ -298,7 +298,9 @@ an entire event.
 In [tiles.yaml](../assets/tiles.yaml), `terrain_edge` takes `grass`, `scree`,
 `sand` or `vines` on a non-walkable `crossed_standee`. Only outdoor maps show
 these edges, on sides bordering authored walkable ground. Traversal buffs leave the
-dressing in place. Omit the field for a bare edge.
+dressing in place. Omit the field for a bare edge. A tile that opens into an
+`abyss` takes `columns`: broken stone columns, tufts and rubble along its rim
+(see [Holes in the ground](../how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
 
 An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a
 `ceiling` to its `sky_texture`. Set `style` to `rose_window`, `timber`,

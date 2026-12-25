@@ -40,17 +40,25 @@ func TestNPCRenderCategoryValidation(t *testing.T) {
 
 func TestNPCVisualSizeValidation(t *testing.T) {
 	classes := map[string]float64{
-		"person": 0.6, "small_prop": 0.5, "structure": 2,
+		"person": 0.6, "tiny_prop": 0.3, "small_prop": 0.5, "structure": 2,
+	}
+	disc := func(class string) *character.NPCData {
+		return &character.NPCData{RenderCategory: "scenery", SizeClass: class, QuestPanel: character.QuestPanelPlates, PropModel: &character.NPCPropModel{Shape: "wide_stand"}}
 	}
 	tests := []struct {
 		name    string
 		npc     *character.NPCData
 		wantErr bool
 	}{
-		{name: "person", npc: &character.NPCData{RenderCategory: "npc", SizeClass: "person"}},
-		{name: "prop", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop"}},
-		{name: "landmark", npc: &character.NPCData{RenderCategory: "landmark", SizeClass: "structure"}},
-		{name: "wide landmark", npc: &character.NPCData{RenderCategory: "wide_landmark", GridSpanTiles: 4, SizeClass: "structure"}},
+		{name: "disc under the eye", npc: disc("tiny_prop")},
+		{name: "disc over the eye", npc: disc("structure"), wantErr: true},
+		{name: "person", npc: &character.NPCData{RenderCategory: "npc", SizeClass: "person", Sprite: "art"}},
+		{name: "prop", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop", Sprite: "art"}},
+		{name: "prop without art", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop"}, wantErr: true},
+		{name: "model without its flat art", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop", PropModel: &character.NPCPropModel{Shape: "crates"}}, wantErr: true},
+		{name: "model with no flat form", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop", PropModel: &character.NPCPropModel{Shape: "receiver"}}},
+		{name: "landmark", npc: &character.NPCData{RenderCategory: "landmark", SizeClass: "structure", Sprite: "art"}},
+		{name: "wide landmark", npc: &character.NPCData{RenderCategory: "wide_landmark", GridSpanTiles: 4, SizeClass: "structure", Sprite: "art"}},
 		{name: "invisible", npc: &character.NPCData{RenderCategory: "invisible"}},
 		{name: "missing class", npc: &character.NPCData{RenderCategory: "scenery"}, wantErr: true},
 		{name: "unknown class", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "typo"}, wantErr: true},

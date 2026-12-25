@@ -320,6 +320,23 @@ func (g *MMGame) updateAlchemyHarvest() {
 	r.repairDay = day
 	g.syncHarvestProps()
 }
+
+// replaceAlchemy puts another run's alchemy in place. The plants of the last
+// one leave every loaded world with it: each run numbers its own from one.
+func (g *MMGame) replaceAlchemy(state AlchemyState) {
+	g.alchemy = state
+	g.harvestRuntime = harvestRuntime{}
+	drop := func(_ string, w *world.World3D) {
+		w.NPCs = slices.DeleteFunc(w.NPCs, func(n *character.NPC) bool { return n != nil && n.HarvestOwner != "" })
+	}
+	if g.world != nil {
+		drop("", g.world)
+	}
+	if wm := world.GlobalWorldManager; wm != nil {
+		wm.EachWorld(drop)
+	}
+}
+
 func (g *MMGame) syncHarvestProps() {
 	existing := map[string]*character.NPC{}
 	kept := g.world.NPCs[:0]

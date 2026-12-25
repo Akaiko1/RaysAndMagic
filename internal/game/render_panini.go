@@ -40,6 +40,8 @@ type paniniRasterizer struct {
 	// left knot and that reciprocal's slope across the strip. Per pixel
 	// column: the strip its left edge lies in. See columnMagnification.
 	knotInverse, knotSlope []float64
+	// Per strip: what bounds the drift of an edge in it (keepsWhole).
+	knotDrift, knotLean []float64
 
 	// Column materials use the analytic projection, including between knots.
 	// Cache both the half-pixel grid and the shared fractional cuts.
@@ -116,6 +118,8 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 		p.analyticSamples = append(p.analyticSamples, p.sampleAt(x, projection.columnMagnification(x)))
 	}
 	p.knotInverse, p.knotSlope = p.knotInverse[:0], p.knotSlope[:0]
+	p.knotDrift, p.knotLean = p.knotDrift[:0], p.knotLean[:0]
+	away := max(reach, math.Abs(float64(p.bounds.Min.X)-projection.center), math.Abs(float64(p.bounds.Max.X)-projection.center))
 	for k := 0; k+1 < len(p.knots); k++ {
 		a, b := 1/projection.columnMagnification(p.knots[k]), 1/projection.columnMagnification(p.knots[k+1])
 		slope := 0.0
@@ -123,6 +127,8 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 			slope = (b - a) / width
 		}
 		p.knotInverse, p.knotSlope = append(p.knotInverse, a), append(p.knotSlope, slope)
+		lean := math.Abs(slope) / min(a, b)
+		p.knotDrift, p.knotLean = append(p.knotDrift, lean/min(a, b)/4), append(p.knotLean, lean*away)
 	}
 	p.columnSamples = p.columnSamples[:0]
 	p.surfaceSamples = p.surfaceSamples[:0]
@@ -376,8 +382,9 @@ func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Ver
 		}
 		start := strips.stripAt(lo)
 		insideY := min(tri[0].DstY, tri[1].DstY, tri[2].DstY) >= minBoundY && max(tri[0].DstY, tri[1].DstY, tri[2].DstY) <= maxBoundY
+		w, h := hi-lo, float64(max(tri[0].DstY, tri[1].DstY, tri[2].DstY)-min(tri[0].DstY, tri[1].DstY, tri[2].DstY))
 		if hi <= strips.knots[start+1] && minX >= minBoundX && maxX <= maxBoundX && insideY {
-			p.appendSurfaceTriangle(&tri[0], &tri[1], &tri[2], 0, analyticColumn)
+			p.appendSurfaceTriangle(&tri[0], &tri[1], &tri[2], 0, analyticColumn || !columnMaterial && p.keepsWhole(start, w, h))
 			continue
 		}
 		for k := start; k+1 < len(strips.knots) && strips.knots[k] < hi; k++ {
@@ -391,7 +398,7 @@ func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Ver
 			if len(poly) < 3 {
 				continue
 			}
-			p.appendSurfaceFan(poly, analyticColumn)
+			p.appendSurfaceFan(poly, analyticColumn || !columnMaterial && p.keepsWhole(k, min(w, strips.knots[k+1]-strips.knots[k]), h))
 		}
 	}
 	p.columns = false
@@ -572,11 +579,11 @@ func midpointError(mid float64, a, b float32) float64 {
 
 // Split an edge while the projection of its midpoint misses the midpoint of
 // its projected corners by more than surfaceSplitError (surfaceEdgeError),
-// sixteen bisections deep at most. An analytic column (a column material's
-// triangle with a vertical edge whose attributes stay constant) never
-// splits: its shader reads rows back itself. The vertices are read, never
-// kept.
-func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c *ebiten.Vertex, level int, analyticColumn bool) {
+// sixteen bisections deep at most. A whole one is known not to split: too
+// small to (keepsWhole), or an analytic column (a column material's triangle
+// with a vertical edge whose attributes stay constant), whose shader reads
+// rows back itself. The vertices are read, never kept.
+func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c *ebiten.Vertex, level int, whole bool) {
 	if surfaceFlat(a, b, c) {
 		return
 	}
@@ -593,7 +600,7 @@ func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c *ebiten.Vertex, level i
 	}
 	// Inputs are clipped to the viewport. Sixteen bisections bound work even
 	// for degenerate imported geometry without depending on texture resolution.
-	if worst, split := p.surfaceSplitEdge(&raw, &px, &py, analyticColumn); split && level < 16 {
+	if worst, split := p.surfaceSplitEdge(&raw, &px, &py, whole); split && level < 16 {
 		p.splitSurfaceTriangle(raw, worst, level)
 		return
 	}
@@ -608,16 +615,26 @@ func (p *paniniRasterizer) appendSurfaceTriangle(a, b, c *ebiten.Vertex, level i
 // surfaceSplitEdge is the triangle's edge (from corner worst to the next)
 // whose midpoint attributes drift most from where the map puts that point
 // (surfaceEdgeError), and whether the drift passes surfaceSplitError. px, py
-// are the corners projected; an analytic column never splits.
-func (p *paniniRasterizer) surfaceSplitEdge(raw *[3]*ebiten.Vertex, px, py *[3]float32, analyticColumn bool) (worst int, split bool) {
+// are the corners projected; a whole triangle never splits.
+func (p *paniniRasterizer) surfaceSplitEdge(raw *[3]*ebiten.Vertex, px, py *[3]float32, whole bool) (worst int, split bool) {
 	error := 0.0
-	for i := 0; !analyticColumn && i < 3; i++ {
+	for i := 0; !whole && i < 3; i++ {
 		j := (i + 1) % 3
 		if e := p.surfaceEdgeError(raw[i], raw[j], px[i], py[i], px[j], py[j]); e > error {
 			error, worst = e, i
 		}
 	}
 	return worst, error > p.splitLimit()
+}
+
+// keepsWhole reports, without projecting its midpoints, that no edge of an
+// ordinary surface's triangle w by h pixels in strip k drifts past the split
+// limit. A strip's scale is s = 1/(i + mx), so a coordinate d away from the
+// centre lands at ds; along an edge its second derivative is at most
+// 2|m|s^2 w (max(w, h) + |m|s d w), and a midpoint misses its chord by an
+// eighth of that. The hundredth held back covers float32 corners.
+func (p *paniniRasterizer) keepsWhole(k int, w, h float64) bool {
+	return p.knotDrift[k]*w*(max(w, h)+p.knotLean[k]*w) <= .99*p.splitLimit()
 }
 
 func (p *paniniRasterizer) splitLimit() float64 {
@@ -640,7 +657,7 @@ func (p *paniniRasterizer) splitSurfaceTriangle(raw [3]*ebiten.Vertex, worst, le
 // vertex: the triangles appendSurfaceTriangle would append one by one, with
 // the polygon's vertices projected once and shared by the triangles that need
 // no split.
-func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, analyticColumn bool) {
+func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, whole bool) {
 	var px, py [12]float32
 	for i := range poly {
 		x, y := p.presentedPoint(float64(poly[i].DstX), float64(poly[i].DstY))
@@ -656,7 +673,7 @@ func (p *paniniRasterizer) appendSurfaceFan(poly []ebiten.Vertex, analyticColumn
 		if !p.columns && !p.multisample && emptyPixelBounds(&cx, &cy) {
 			continue
 		}
-		if worst, split := p.surfaceSplitEdge(&raw, &cx, &cy, analyticColumn); split {
+		if worst, split := p.surfaceSplitEdge(&raw, &cx, &cy, whole); split {
 			p.splitSurfaceTriangle(raw, worst, 0)
 			continue
 		}

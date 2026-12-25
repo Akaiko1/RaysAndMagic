@@ -113,7 +113,7 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 	previous := g.config.PlayerProps3D
 	g.config.PlayerProps3D = &off
 	t.Cleanup(func() { g.config.PlayerProps3D = previous })
-	// A yaw no other test uses, dropped from the process-wide model cache
+	// A colour no other test uses, dropped from the process-wide model cache
 	// before and after, so every run starts with no tree built.
 	ts := g.config.GetTileSize()
 	var spec character.NPCPropModel
@@ -121,11 +121,12 @@ func TestMapRenderPrewarmBuildsPropTreesBeforePublishing(t *testing.T) {
 	for _, x := range []float64{1.5, 2.5} {
 		npc = spawnCrate(t, g, "pile_of_old_boxes", x*ts, 1.5*ts)
 		spec = *npc.PropModel
-		spec.YawDegrees = 41.234
+		spec.Body = [3]int{41, 23, 4}
 		npc.PropModel = &spec
 	}
-	propModelCache.Delete(spec)
-	t.Cleanup(func() { propModelCache.Delete(spec) })
+	model := propModelKeyOf(spec, [3]int{})
+	propModelCache.Delete(model)
+	t.Cleanup(func() { propModelCache.Delete(model) })
 	keys := func(model *propModel) map[propTreeKey]bool {
 		built := map[propTreeKey]bool{}
 		model.trees.Range(func(key, slot any) bool {

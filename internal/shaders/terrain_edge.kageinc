@@ -47,17 +47,18 @@ func grassTuft(p vec2, ink vec3, seed float, du, dv vec2) vec4 {
 	return vec4(rgb, alpha)
 }
 
-func terrainEdge(mat float, p vec2, color vec4, shade, seed float) vec4 {
+// dx and dy are the slopes of p across a pixel.
+func terrainEdge(mat float, p, dx, dy vec2, color vec4, shade, seed float) vec4 {
 	ink := color.rgb
 	a := color.a
-	aa := clamp(.6*fwidth(p.x), .002, .065)
+	aa := clamp(.6*(abs(dx.x)+abs(dy.x)), .002, .065)
 	if mat == worldRootShade {
 		d := length(p-.5) * 2.
 		a *= .62 * (1. - smoothstep(.16, 1., d))
 	} else if mat == worldGrass {
 		// Recover the exact per-tile fraction before the blade hash.
 		seed = floor(seed*auraHashSteps+.5)/auraHashSteps
-		tuft := grassTuft(p, ink, seed, vec2(dfdx(p.x), dfdy(p.x)), vec2(dfdx(p.y), dfdy(p.y)))
+		tuft := grassTuft(p, ink, seed, vec2(dx.x, dy.x), vec2(dx.y, dy.y))
 		return vec4(tuft.rgb*(.94+.25*shade), tuft.a)*a*smoothstep(0., .055, p.y)
 	} else if mat == worldVineLeaf {
 		// Two curled shoulders at the stem narrow into a long drip tip.

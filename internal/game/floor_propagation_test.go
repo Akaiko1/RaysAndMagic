@@ -22,7 +22,6 @@ func TestFloorPropagationRendering(t *testing.T) {
 	rock := terrainTile(t, "dragon_cliffs_boulder")
 	edge := terrainTile(t, "dragon_cliffs_chasm_edge")
 	basalt := terrainTile(t, "dragon_cliffs_basalt_floor")
-	void := terrainTile(t, "dragon_cliffs_chasm_floor")
 	for _, tc := range []struct {
 		name, group string
 		source      world.TileType3D
@@ -30,8 +29,6 @@ func TestFloorPropagationRendering(t *testing.T) {
 	}{
 		{"connected across four rocks", "basalt", basalt, true},
 		{"edge-only fallback", "default", edge, false},
-		{"chasm bottom", "chasm_floor_0", void, true},
-		{"other chasm bottom", "chasm_floor_1", terrainTile(t, "dragon_cliffs_chasm_floor_b"), true},
 		{"water requires explicit placement", "default", terrainTile(t, "water"), false},
 		{"deep water requires explicit placement", "default", terrainTile(t, "deep_water"), false},
 		{"terrain changed back", "basalt", basalt, true},
@@ -65,14 +62,14 @@ func TestFloorPropagationRendering(t *testing.T) {
 					t.Fatalf("minimap floor color = %v, want %v", got, want)
 				}
 			}
-			if got := r.floorTextureGroupForTile(10, 5, edge); got != "chasm_edge_0" {
+			if got := r.floorTextureGroupForTile(10, 5, edge); got != "basalt" {
 				t.Fatal("authored edge lost its own material")
 			}
 		})
 	}
 }
 
-// A lectern authored on impassable ground (the Pinnacle's chasm bottom) is a
+// A lectern authored on impassable ground (the pinnacle in the gorge) is a
 // Fly-only reward, split and stitched, fresh and after a save restore.
 func TestDragonCliffsChasmLecternWithFly(t *testing.T) {
 	t.Chdir("../..")
@@ -114,14 +111,14 @@ func TestDragonCliffsChasmLecternWithFly(t *testing.T) {
 			}
 			r := g.gameLoop.renderer
 			r.precomputeFloorColorCache()
-			assertChasm := func() {
+			assertGround := func() {
 				t.Helper()
 				want := tm.GetTileData(ground).FloorTextureGroup
 				if got := r.floorTextureGroupForTile(x, y, g.world.Tiles[y][x]); got != want {
 					t.Fatalf("lectern stands on %s, want its authored %s ground %s", got, spawn.GroundTile, want)
 				}
 			}
-			assertChasm()
+			assertGround()
 			for _, member := range g.party.Members {
 				member.MagicSchools = map[character.MagicSchoolID]*character.MagicSkill{}
 			}
@@ -156,13 +153,13 @@ func TestDragonCliffsChasmLecternWithFly(t *testing.T) {
 			if g.world.IsTileBlocking(x-1, y) {
 				t.Fatal("Fly cannot approach the chasm lectern")
 			}
-			// Save and load the flying party before using the book. Its derived
-			// ground must stay chasm, including saves without floor-cache fields.
+			// Save and load the flying party before using the book. Its ground must
+			// stay as authored, including saves without floor-cache fields.
 			save := g.buildSave(wm)
 			if err := g.applySave(wm, &save); err != nil {
 				t.Fatal(err)
 			}
-			assertChasm()
+			assertGround()
 			if !g.flyActive {
 				t.Fatal("save load dropped Fly at the outdoor lectern")
 			}

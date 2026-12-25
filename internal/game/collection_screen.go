@@ -154,8 +154,7 @@ func (L collectionLayout) showcasePlaceRects(i, scroll int) (niche, plaque layou
 // showcaseMarginFrac of the icon past it on every side (drawCollectionPlace).
 // It is also the floor of the niche's well, inside its walls.
 func showcasePiece(r layoutRect) layoutRect {
-	inset := int(math.Round(float64(r.w) * showcaseMarginFrac / (1 + 2*showcaseMarginFrac)))
-	return layoutRect{r.x + inset, r.y + inset, r.w - 2*inset, r.h - 2*inset}
+	return r.inset(int(math.Round(float64(r.w) * showcaseMarginFrac / (1 + 2*showcaseMarginFrac))))
 }
 
 // pocketsPerSpread is how many binder pockets one open spread shows.

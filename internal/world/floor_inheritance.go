@@ -33,12 +33,13 @@ func (floors FloorResolution) At(x, y int) (TileType3D, bool) {
 
 // CanSupplyUnderFloor applies to original floors and to the original floor
 // carried through another object. Never classify the intervening prop as ground.
-// Donors can opt out in tile data. Movement and water restrictions belong to
-// the recipient and are applied during the vote, not to the source globally.
+// Donors can opt out in tile data, and a hole has no ground to give. Movement
+// and water restrictions belong to the recipient and are applied during the
+// vote, not to the source globally.
 func (tm *TileManager) CanSupplyUnderFloor(tile TileType3D) bool {
 	d := tm.GetTileData(tile)
 	return d != nil && d.RenderType == config.TileRenderFloor &&
-		!d.ExcludeAsUnderFloor && !d.InheritsNeighbourFloor()
+		!d.ExcludeAsUnderFloor && len(d.Abyss) == 0 && !d.InheritsNeighbourFloor()
 }
 
 // ResolveFloors propagates authored floors in simultaneous waves. Entities
@@ -92,8 +93,8 @@ func (tm *TileManager) ResolveFloors(tiles [][]TileType3D, entities map[[2]int]F
 				owner = TileEmpty
 			}
 			// An entity's inherited floor also becomes its movement tile. Visual
-			// scenery may inherit chasm color, but automatic spawn ground
-			// must remain walkable. Only monsters may inherit water, and only
+			// scenery may inherit ground that cannot be walked, but never a hole, and
+			// automatic spawn ground must remain walkable. Only monsters may inherit water, and only
 			// walkable water. Explicit ground_tile bypasses this vote.
 			tile, ok := tm.voteUnderFloor(owner, x, y, floors.At, entities[cell])
 			choices[i] = FloorChoice{Tile: tile, OK: ok}

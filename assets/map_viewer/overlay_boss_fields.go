@@ -8,6 +8,8 @@ import (
 
 	"ugataima/internal/config"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func overlayMechanicName(stat string) string {
@@ -86,7 +88,7 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 				name = def.Name
 			}
 		}
-		out := []overlayField{{kind: "token-preview", value: monsterSpriteForKey(b.Monster), help: fmt.Sprintf("%s. %s. %d default lanes, %d HP phases.", name, location, len(b.Lanes), len(b.Phases))}, overlayHeading("Placement"), overlayInfo("Boss", name, "Archetype: "+b.Monster), overlayInfo("Map position", location, "Exactly one placement belongs to this boss encounter."), overlayAction("Change boss", "Keep the placement and change its archetype.", func() { v.overlayBossPicker(d) }), overlayAction("Place or move boss", "Click empty walkable ground.", func() { p.tool = "boss-place" }), overlayHeading("Encounter settings"), nav("Movement area", overlayArenaSummary(b), "arena"), nav("Mechanics", fmt.Sprintf("Regeneration, armor + %d extra", len(d.state.Mechanics)), "mechanics"), nav("Attack patterns", fmt.Sprintf("%d health phases", len(b.Phases)), "attacks")}
+		out := []overlayField{{kind: "token-preview", picture: func() *ebiten.Image { return v.tileSpriteThumbnail(monsterSpriteForKey(b.Monster)) }, help: fmt.Sprintf("%s. %s. %d default lanes, %d HP phases.", name, location, len(b.Lanes), len(b.Phases))}, overlayHeading("Placement"), overlayInfo("Boss", name, "Archetype: "+b.Monster), overlayInfo("Map position", location, "Exactly one placement belongs to this boss encounter."), overlayAction("Change boss", "Keep the placement and change its archetype.", func() { v.overlayBossPicker(d) }), overlayAction("Place or move boss", "Click empty walkable ground.", func() { p.tool = "boss-place" }), overlayHeading("Encounter settings"), nav("Movement area", overlayArenaSummary(b), "arena"), nav("Mechanics", fmt.Sprintf("Regeneration, armor + %d extra", len(d.state.Mechanics)), "mechanics"), nav("Attack patterns", fmt.Sprintf("%d health phases", len(b.Phases)), "attacks")}
 		if v.monsterCfg != nil && world.ValidatePushLanes(&d.state.Adventure, b.Monster, v.monsterCfg.Monsters[b.Monster].Abilities.Push.CooldownSeconds) != nil {
 			out = slices.Insert(out, 1, overlayNote("Push needs a default lane. Draw one now or select existing lanes under Attack patterns."), drawLane)
 		}

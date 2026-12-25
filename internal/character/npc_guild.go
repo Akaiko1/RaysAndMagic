@@ -43,7 +43,7 @@ func validateGuildService(key string, n *NPCData) error {
 			return fmt.Errorf("NPC %q: guild.art requires all six report miniatures", key)
 		}
 	}
-	if n.RenderCategory != "landmark" || n.HideWhenVisited || n.Dialogue == nil || n.Dialogue.Greeting == "" {
+	if n.RenderCategory != n.OnlyRenderCategory() || n.HideWhenVisited || n.Dialogue == nil || n.Dialogue.Greeting == "" {
 		return fmt.Errorf("NPC %q: guild requires a visible landmark and greeting", key)
 	}
 	if n.TownPortal || len(n.Inventory) > 0 || n.StockWeaponsRarity != "" || len(n.Spells) > 0 || len(n.Dialogue.Choices) > 0 {

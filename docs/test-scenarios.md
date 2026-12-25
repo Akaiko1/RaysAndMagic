@@ -144,13 +144,14 @@ does not train mastery. Earned level-up choices remain available through the por
 
 1. Speak to Mira. Defeat the level-20 Bronze Gatekeeper and level-15 Gale Novice
    northeast of her. Claim the headband and handwraps in the journal.
-2. Find the three sluices northeast of the desert's central oasis. Turn Spring,
+2. Find the three sluices in the desert: a new game lays them out along one of
+   three authored routes (`active_prop_layouts` of `unbroken_desert`). Turn Spring,
    Travelers, Monastery. A wrong order resets without damage. Claim sandals
    and sash in the journal.
 3. Search the west-bank jungle clearings east of the oxbow, around the fern
    waystone, and north of the landing tavern. Gather three Sunlotuses by day
-   and two Moonbells by night. Five locations are chosen once from ten authored,
-   reachable candidates; selections and collected tokens survive save/load.
+   and two Moonbells by night. A new game places these five flowers along one of
+   three authored routes; the route and the collected tokens survive save/load.
    Flowers have no map markers; opposite-phase flowers show closed buds. Claim mantle and robe.
 
 All six pieces are restricted to Monk and Cleric. Their base armor totals 60;
@@ -165,14 +166,18 @@ Quest `rewards.items` is a guaranteed list, separate from the existing random
 claimed. `on_accept_spawns` uses stable IDs and the same world/save machinery as
 completion spawns. Acceptance spawns cannot defer to map entry.
 
-An `interact` quest may declare exactly one `activity.sequence` or
-`activity.forage`. A sequence lists ordered prop tokens and a `wrong_message`;
+An `interact` quest may declare one of `activity.objectives`,
+`activity.sequence` or `activity.forage`. A sequence lists ordered prop tokens and a `wrong_message`;
 its objective count is one. Forage groups specify `phase: day|night`, `count`
 and stable candidate `tokens`; total group counts equal the objective count.
-Each token belongs to a top-level NPC `prop` choice carrying the quest ID and
-interaction tag. A flower can author `dormant_sprite`. Activity props are
-repeatable interactions; their quest state owns consumption, not NPC `Visited`.
-Activity quests are nonrepeatable and cannot start automatically.
+`legacy_tokens` name flowers of older saves only and need no NPC.
+Every other token, except that of a `jump` or `crossing` objective, belongs to an
+NPC `prop` choice carrying the quest ID and interaction tag; it must be a
+top-level one for a prop with an `element` or on a `quest_panel`. A flower can
+author `dormant_sprite`. Activity props are repeatable interactions; their quest
+state owns consumption, not NPC `Visited`. Quests with a `sequence` or `forage`
+cannot repeat; one with `objectives` can (Tovan's commissions). None of them can
+be a starting quest; `next_quest` may lead to one.
 
 Use `active_prop_layouts` in `assets/quests.yaml` for alternate temporary
 activity placements; a layout is chosen when a new game starts, before the

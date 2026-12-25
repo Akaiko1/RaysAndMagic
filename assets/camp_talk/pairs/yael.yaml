@@ -1319,7 +1319,7 @@ scenes:
       - {by: yael, text: "I have left the last page for you, in case there is more."}
       - {by: mara, text: "No more surveys. Give me the pencil."}
       - {by: yael, text: "What shall I put at the top?"}
-      - {by: mara, text: "The names of the crew."}
+      - {by: mara, text: "The names of the crew. Leave room for the day."}
 
   # --- elara + yael ---
   - id: yael_elara_blue

@@ -11,6 +11,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -391,7 +392,7 @@ func (v *viewer) drawLegendHoverTooltip(screen *ebiten.Image, l layout) {
 			data = v.tileManager.ListSpecialTiles()[e.TileKey]
 		}
 		if data != nil {
-			lines = appendTileTooltipLines(lines, data)
+			lines = appendTileTooltipLines(lines, data, v.currentBiome())
 		}
 	case brushMonster:
 		lines = append(lines, "Key: "+e.MonsterKey)
@@ -401,13 +402,11 @@ func (v *viewer) drawLegendHoverTooltip(screen *ebiten.Image, l layout) {
 		}
 	case brushNPC:
 		lines = append(lines, "Key: "+e.NPCKey)
-		if character.NPCConfigInstance != nil {
-			if d := character.NPCConfigInstance.NPCs[e.NPCKey]; d != nil {
-				lines = append(lines, "Type: "+d.Type, "Render: "+d.RenderCategory)
-				lines = append(lines, wrapTooltipLines(d.Description, 64)...)
-				lines = append(lines, d.AvailabilityLines()...)
-				lines = append(lines, character.TrainingOfferLines(d.Training)...)
-			}
+		if d := world.LoadedNPC(e.NPCKey); d != nil {
+			lines = append(lines, "Type: "+d.Type, "Render: "+d.RenderCategory)
+			lines = append(lines, wrapTooltipLines(d.Description, 64)...)
+			lines = append(lines, d.AvailabilityLines()...)
+			lines = append(lines, character.TrainingOfferLines(d.Training)...)
 		}
 	}
 	lines = append(lines, "", "Click: select brush   Shift: sprite preview")
@@ -445,8 +444,8 @@ func (v *viewer) legendSubgroup(e legendEntry) string {
 		}
 		return "Creatures"
 	}
-	if e.Kind == brushNPC && character.NPCConfigInstance != nil {
-		if d := character.NPCConfigInstance.NPCs[e.NPCKey]; d != nil {
+	if e.Kind == brushNPC {
+		if d := world.LoadedNPC(e.NPCKey); d != nil {
 			s := d.Type
 			if d.PropModel != nil {
 				s += " / " + d.PropModel.Shape
@@ -460,7 +459,7 @@ func (v *viewer) legendSubgroup(e legendEntry) string {
 // Reuse the canonical palette before applying display-only grouping/search.
 // Wrapped source labels are rejoined; an object has exactly one selectable row.
 func (v *viewer) filteredLegend() []legendEntry {
-	all := buildLegendEntries(v.tileManager, v.monsterCfg, v.currentBiome(), nil)
+	all := buildLegendEntries(v.tileManager, v.monsterCfg, v.overlay.questLaid, v.currentBiome(), nil)
 	var leaves []legendEntry
 	for _, e := range all {
 		if e.Continuation {
@@ -534,7 +533,7 @@ func (v *viewer) drawCatalogSidebar(screen *ebiten.Image, m mapInfo, l layout) {
 	r := rect{l.legendX, l.legendY, l.legendW, l.legendH}
 	clip := catalogClip(screen, r)
 	if v.sidebarTab == tabLegend {
-		drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey), v.tileSpriteThumbnail)
+		drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey), v.legendThumbnail)
 		if len(v.legendLines) == 0 {
 			game.DrawShadedText(clip, "No matching objects", r.x+12, r.y+12, overlayMuted)
 		}

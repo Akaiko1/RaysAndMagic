@@ -16,11 +16,13 @@ import (
 type propPose struct {
 	model                   *propModel
 	scale, co, si, progress float64
-	fired                   bool // the model's effects run with its progress
+	fired                   bool        // the model's effects run with its progress
+	filled                  uint8       // the sockets that shine, a bit each: a receiver's elements, or a stand's well
+	figure                  standFigure // what floats over a stand
 }
 
-// sceneryPropFront is the nearest painter depth of one drawn scenery prop:
-// its sprite's depth, or its model's nearest face.
+// sceneryPropFront is the nearest painter depth of one drawn scenery prop: its
+// sprite's depth, or that of its model's nearest face or of a figure over it.
 type sceneryPropFront struct {
 	npc   *character.NPC
 	depth float64
@@ -72,15 +74,37 @@ func (r *Renderer) paintMonstersOverSceneryProps(sprites []UnifiedSpriteRenderDa
 
 // Rendering, lighting and picking always switch representation together.
 func (g *MMGame) usesPropModel(npc *character.NPC) bool {
-	return npc.PropModel != nil && g.props3DEnabled()
+	return npc.PropModel != nil && (npc.PropModel.AlwaysSolid() || g.props3DEnabled())
 }
 
+// drawsNPC is false for a pure interaction anchor (an invisible portal gate):
+// it has no art, and its tile shows through instead.
+func (g *MMGame) drawsNPC(npc *character.NPC) bool {
+	return g.usesPropModel(npc) || normalizedAuthoredSpriteName(npc.Sprite) != ""
+}
+
+// propPose is the NPC's model as it stands now.
 func (g *MMGame) propPose(npc *character.NPC) propPose {
-	m := cachedPropModel(*npc.PropModel)
+	figure, stands := g.standFigureOf(npc)
+	filled, _ := g.receiverElements(npc)
+	return g.poseWith(npc, figure, stands, filled, cachedGemModel)
+}
+
+// poseWith is the NPC's model with a figure over it, if it stands for one, or
+// with these bowls filled. A stand's stones are cut to the colour of its
+// figure, and its well shines while the figure burns. build gives the model.
+func (g *MMGame) poseWith(npc *character.NPC, figure standFigure, stands bool, filled uint8, build func(character.NPCPropModel, [3]int) *propModel) propPose {
+	var gem [3]int
+	if stands {
+		gem = figure.tint()
+		if figure.there && figure.power > 0 {
+			filled = 1
+		}
+	}
+	m := build(*npc.PropModel, gem)
 	height, _ := config.ResolveSizeClassTiles(g.config.Graphics.SizeClasses, npc.SizeClass)
-	p := g.propUseProgress(npc)
-	angle := npc.PropModel.YawDegrees * math.Pi / 180
-	return propPose{model: m, scale: height / m.height, co: math.Cos(angle), si: math.Sin(angle), progress: p}
+	angle := npc.PropModel.Yaw()
+	return propPose{model: m, scale: height / m.height, co: math.Cos(angle), si: math.Sin(angle), progress: g.propUseProgress(npc), filled: filled, figure: figure}
 }
 
 func (g *MMGame) propUseProgress(npc *character.NPC) float64 {
@@ -503,7 +527,10 @@ func (r *Renderer) startPropModels() {
 	}
 	ts := g.config.GetTileSize()
 	m := &r.worldMesh
+	clear(m.propJobs) // of the props they point at
 	m.propJobs, m.changedProps, m.propsQueued = m.propJobs[:0], 0, true
+	clear(r.floatingShapes)
+	r.floatingShapes = r.floatingShapes[:0]
 	for _, npc := range g.world.NPCs {
 		if !g.usesPropModel(npc) || g.npcAbsent(npc) {
 			continue
@@ -513,6 +540,8 @@ func (r *Renderer) startPropModels() {
 			continue
 		}
 		pose := g.propPose(npc)
+		r.placeFloatingShapes(npc, pose)
+		pose.figure = standFigure{} // the model itself does not change with it
 		// A whole-object extent test retains triangles crossing the near
 		// plane. Wholly beside the view, every face would be dropped after it
 		// was posed, lit and projected (projectTriangle).
@@ -543,6 +572,17 @@ func (r *Renderer) collectPropModels() {
 		if depth := m.projectedProps[i].bounds.depth; npcIsSceneryProp(job.npc) && !math.IsInf(depth, 1) {
 			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: job.npc, depth: depth})
 		}
+	}
+	for _, s := range r.floatingShapes {
+		if !npcIsSceneryProp(s.npc) {
+			continue
+		}
+		own := slices.IndexFunc(r.sceneryPropFronts, func(p sceneryPropFront) bool { return p.npc == s.npc })
+		if own < 0 { // its model shows no face
+			own = len(r.sceneryPropFronts)
+			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: s.npc, depth: s.paint})
+		}
+		r.sceneryPropFronts[own].depth = min(r.sceneryPropFronts[own].depth, s.paint)
 	}
 	// A trap parts where the monster in it finally paints (bodyWithin). Traps
 	// take the slots after the props: one laid or sprung leaves theirs.
@@ -760,7 +800,10 @@ func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull boo
 		return false
 	}
 	if !slot.ready {
-		lane.overlap.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
+		// A layered model's faces share one depth and keep their tree's order.
+		if !key.pose.model.layered {
+			lane.overlap.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
+		}
 		slot.ready = true
 	}
 	return true
@@ -770,6 +813,7 @@ func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull boo
 func (b *worldModelBuilder) placeSeed() float64 { return auraHash(int(b.x), int(b.y), 17, 31) }
 
 func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *worldFaceMerge) {
+	b.layered = pose.model.layered
 	if pose.lit() {
 		b.fireScale, b.fireSeed = pose.scale, b.placeSeed()
 	}
@@ -792,6 +836,9 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 				f.rgb[i] = int(float64(f.rgb[i])*(1-pose.progress) + 32*pose.progress)
 			}
 		}
+		if f.socket > 0 && pose.filled>>(f.socket-1)&1 == 0 {
+			f.rgb = shadeRGB(f.rgb, float64(f.dark))
+		}
 		if f.material == worldEmber {
 			if pose.progress >= 1 {
 				f.material = worldStone
@@ -804,9 +851,7 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 			}
 		}
 		if f.material != worldEmber {
-			for i := range f.rgb {
-				f.rgb[i] = int(math.Min(255, float64(f.rgb[i])*brightness))
-			}
+			f.rgb = shadeRGB(f.rgb, brightness)
 		}
 		b.projectTriangle(&f)
 	})
@@ -864,6 +909,11 @@ func (g *MMGame) propModelHitTest(npc *character.NPC, x, y int) bool {
 	pose := g.propPose(npc)
 	pose.eachFace(testFace)
 	pose.eachFlameFace(testFace)
+	eachFloatingShape(npc, pose, func(s floatingShape) {
+		if t, ok := s.hit(origin, ray, worldModelPoint{b.dirX, b.dirY, 0}); ok && t < nearest {
+			nearest = t
+		}
+	})
 	if math.IsInf(nearest, 1) {
 		return false
 	}

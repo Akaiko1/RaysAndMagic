@@ -6,13 +6,9 @@ import "fmt"
 type FloorTransition string
 
 const (
-	FloorTransitionHard      FloorTransition = "hard"
-	FloorTransitionNatural   FloorTransition = "natural"
-	FloorTransitionWater     FloorTransition = "water"
-	FloorTransitionCliffEast FloorTransition = "cliff_east"
-	FloorTransitionCliffWest FloorTransition = "cliff_west"
-	FloorTransitionVoid      FloorTransition = "void"
-	FloorTransitionChasm     FloorTransition = "chasm"
+	FloorTransitionHard    FloorTransition = "hard"
+	FloorTransitionNatural FloorTransition = "natural"
+	FloorTransitionWater   FloorTransition = "water"
 )
 
 func (b BiomeConfig) ValidateFloorTransitions() error {
@@ -21,8 +17,7 @@ func (b BiomeConfig) ValidateFloorTransitions() error {
 			return fmt.Errorf("floor_transitions group %q has no textures", group)
 		}
 		switch profile {
-		case FloorTransitionHard, FloorTransitionNatural, FloorTransitionWater,
-			FloorTransitionCliffEast, FloorTransitionCliffWest, FloorTransitionVoid, FloorTransitionChasm:
+		case FloorTransitionHard, FloorTransitionNatural, FloorTransitionWater:
 		default:
 			return fmt.Errorf("floor_transitions group %q has unknown profile %q", group, profile)
 		}

@@ -195,10 +195,10 @@ func TestFloorPropagationPolicies(t *testing.T) {
 			}
 		})
 	}
-	// All water and authored exclusions are skipped, regardless of walkability.
+	// All water, holes and authored exclusions are skipped, regardless of walkability.
 	excluded := 0
 	for key, data := range tm.ListTiles() {
-		if data == nil || !(data.ExcludeAsUnderFloor || data.Type == "water") {
+		if data == nil || !(data.ExcludeAsUnderFloor || data.Type == "water" || len(data.Abyss) > 0) {
 			continue
 		}
 		excluded++

@@ -54,20 +54,16 @@ func (d *QuestDefinition) PropsForLayout(id string) []QuestProp {
 }
 
 type ActivityState struct {
-	Attempts      map[string]int `json:"attempts,omitempty"`
-	SequenceIndex int            `json:"sequence_index,omitempty"`
-	Selected      []string       `json:"selected,omitempty"`
-	Collected     []string       `json:"collected,omitempty"`
+	SequenceIndex int        `json:"sequence_index,omitempty"`
+	Selected      []string   `json:"selected,omitempty"`
+	Collected     []string   `json:"collected,omitempty"`
+	Plates        PlateBoard `json:"plates,omitzero"`
 }
 
+// Has reports whether the activity has credited this token.
+func (s ActivityState) Has(token string) bool { return slices.Contains(s.Collected, token) }
+
 func (s ActivityState) Clone() ActivityState {
-	if s.Attempts != nil {
-		copy := make(map[string]int, len(s.Attempts))
-		for key, value := range s.Attempts {
-			copy[key] = value
-		}
-		s.Attempts = copy
-	}
 	s.Selected = slices.Clone(s.Selected)
 	s.Collected = slices.Clone(s.Collected)
 	return s
@@ -77,6 +73,9 @@ func (s ActivityState) Clone() ActivityState {
 // phase, preserving collected credit while keeping every remaining prop usable.
 func RestoreActivityState(d *ActivityDefinition, saved ActivityState) ActivityState {
 	s := saved.Clone()
+	if !s.Plates.fits(d.PlateRules()) {
+		s.Plates = PlateBoard{}
+	}
 	if d == nil {
 		return s
 	}
@@ -120,6 +119,31 @@ func newActivityState(d *ActivityDefinition) (s ActivityState) {
 	}
 	return
 }
+
+// PropTokens lists, in name order, the parts of the activity that using a prop
+// does. An objective of another event (a jump, a crossing) has no prop.
+func (d *ActivityDefinition) PropTokens() []string {
+	out := slices.Clone(d.Sequence)
+	for _, o := range d.Objectives {
+		if o.Event == "interact" {
+			out = append(out, o.Token)
+		}
+	}
+	for _, group := range d.Forage {
+		out = append(out, group.Tokens...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// PropsCarriable reports whether the party may take a prop along. The parts of a
+// sequence stay: a wrong turn starts it over.
+func (d *ActivityDefinition) PropsCarriable() bool { return len(d.Sequence) == 0 }
+
+// CountsByDay reports whether this part counts by day alone.
+func (d *ActivityDefinition) CountsByDay(token string) bool { return d.TokenPhase(token) == "day" }
+
+// TokenPhase is the half of the day this part counts in, "" for any.
 func (d *ActivityDefinition) TokenPhase(token string) string {
 	if o := d.Objective(token); o != nil {
 		return o.Phase
@@ -146,6 +170,9 @@ func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
 			return fmt.Errorf("quest %q: cyclic or unknown next_quest %q", id, next)
 		}
 		seen[next] = true
+	}
+	if d.Repeatable != "" && len(d.OnAcceptSpawns) > 0 {
+		return fmt.Errorf("quest %q: on_accept_spawns come once in a run, so a repeatable quest cannot have them", id)
 	}
 	for _, sp := range d.OnAcceptSpawns {
 		if sp.ID == "" || sp.Map == "" || sp.Monster == "" || seen["spawn:"+sp.ID] || sp.OnEntry {
@@ -275,7 +302,7 @@ func (qm *QuestManager) InteractActivity(id, tag, token string, night bool) (cre
 			return true, false, ""
 		}
 	} else {
-		if !slices.Contains(q.Activity.Selected, token) || slices.Contains(q.Activity.Collected, token) {
+		if !slices.Contains(q.Activity.Selected, token) || q.Activity.Has(token) {
 			return
 		}
 		phase := a.TokenPhase(token)

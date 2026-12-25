@@ -4,11 +4,11 @@
 quests:
   solstice_survey:
     name: "The Surveyor's Contradiction"
-    description: "Read three distinct survey markers on the approach, then report to Velna."
+    description: "Pace out the three survey markers on the Solstice Approach, then report to Velna."
     type: "interact"
     target_monster: "solstice_survey"
     target_count: 3
-    progress_text: "readings recorded"
+    progress_text: "markers paced"
     rewards:
       gold: 600
       experience: 800
@@ -17,11 +17,11 @@ quests:
 
   solstice_expedition:
     name: "The Missing Expedition"
-    description: "Recover the measuring instrument and three separate journal pages from the abandoned camps."
+    description: "Search the two abandoned camps for the measuring wheel and three pages of Pell's journal, then report to Velna."
     type: "interact"
     target_monster: "solstice_expedition"
     target_count: 4
-    progress_text: "readings recorded"
+    progress_text: "finds recovered"
     rewards:
       gold: 800
       experience: 1000
@@ -29,12 +29,12 @@ quests:
       objectives: [{"token": "instrument", "map": "solstice_approach", "event": "interact"}, {"token": "page_1", "map": "solstice_approach", "event": "interact"}, {"token": "page_2", "map": "solstice_approach", "event": "interact"}, {"token": "page_3", "map": "solstice_approach", "event": "interact"}]
 
   solstice_anchors:
-    name: "Four Anchor Points"
-    description: "Recover four calibration bearings and install each in its matching entrance socket."
+    name: "The Empty Receiver"
+    description: "Take the four shapes from their stands on the Solstice Approach, set each in its hollow in the receiver by the door, then report to Velna."
     type: "interact"
     target_monster: "solstice_anchors"
     target_count: 8
-    progress_text: "readings recorded"
+    progress_text: "shapes taken and set"
     rewards:
       gold: 1000
       experience: 1200
@@ -43,24 +43,37 @@ quests:
 
   solstice_schedule:
     name: "The Engineers' Schedule"
-    description: "Read the calibration disc by day and night, then align its seven positions in timetable order."
+    description: "Press every safe plate on the Schedule Disc by the door, then report to Velna. The sun stand and the moon stand beside it show which plates are safe."
     type: "interact"
     target_monster: "solstice_schedule"
-    target_count: 3
-    progress_text: "readings recorded"
+    target_count: 1
+    progress_text: "disc cleared"
     rewards:
       gold: 700
       experience: 1000
     activity:
-      objectives: [{"token": "day_reading", "map": "solstice_approach", "event": "interact", "phase": "day"}, {"token": "night_reading", "map": "solstice_approach", "event": "interact", "phase": "night"}, {"token": "alignment", "map": "solstice_approach", "event": "interact", "requires": ["day_reading", "night_reading"], "sequence": ["1", "2", "3", "4", "5", "6", "7"]}]
+      objectives:
+        - {token: day_reading, map: solstice_approach, event: interact, phase: day, optional: true}
+        - {token: night_reading, map: solstice_approach, event: interact, phase: night, optional: true}
+        - token: alignment
+          map: solstice_approach
+          event: interact
+          plates:                         # a board of plates; every deal clears without a guess
+            size: 6                       # plates along one side, 4 to 8
+            dead: 8                       # plates that discharge
+            sun_share: 0.5                # share of the safe plates the day reading shows; the night reading shows the rest
+            sun_reading: day_reading      # the optional objectives above
+            moon_reading: night_reading
+            discharge_share: 0.2          # of every hero's full health
+            discharge_type: air
 
   solstice_connection:
     name: "The Broken Connection"
-    description: "Cross the broken vestibule connection with Jump or Fold Step, activate the receiving anchor, then report to Velna."
+    description: "Cross the gap in the vestibule from the west with Jump or Fold Step, turn the Receiving Anchor, then report to Velna."
     type: "interact"
     target_monster: "solstice_connection"
     target_count: 2
-    progress_text: "readings recorded"
+    progress_text: "tasks done"
     rewards:
       gold: 1200
       experience: 1500
@@ -70,11 +83,11 @@ quests:
 
   solstice_records:
     name: "The Four Experiment Records"
-    description: "Defeat all four regulators and read each surviving experiment record. Return to Velna."
+    description: "Defeat the four regulators and read Sera's record in each chamber, then report to Velna."
     type: "interact"
     target_monster: "solstice_records"
     target_count: 4
-    progress_text: "readings recorded"
+    progress_text: "records read"
     rewards:
       gold: 3000
       experience: 4000
@@ -182,9 +195,6 @@ quests:
       gold: 75
       experience: 150
 
-  # The bather's nightly errand: the lake spiders come with the dark, so this one
-  # is repeatable - cleared again at every nightfall (see refreshRepeatableQuests)
-  # and paid in whatever draught she has on her.
   toll_of_blades:
     name: "The Toll of Blades"
     description: "Safiya's caravan guards have paid enough unlawful tolls. Kill {target_count} Desert Dervishes in the desert and collect your payment. Their bands travel by day; unfinished work carries over to the next band."
@@ -232,6 +242,9 @@ quests:
     on_accept_spawns:
       - {id: weigher, map: desert, x: 36, y: 8, monster: sekhat_weigher}
 
+  # The bather's nightly errand: the lake spiders come with the dark, so this one
+  # is repeatable - once claimed, on offer again at nightfall (see refreshRepeatableQuests)
+  # and paid in whatever draught she has on her.
   lake_spiders:
     name: "The Lake at Night"
     description: "Ilsa wants a bath without Forest Spiders gathering on the bank. Kill {target_count} at the forest lake and return to her for a reward. More arrive each night; she will pay for another clearing."
@@ -282,7 +295,7 @@ quests:
     name: "Stem the Flow"
     description: "Grist the Sluice-Rat needs all 7 sluice valves shut in the Seabright Culverts. This will drain the Golden Thief Bug's lair and open the way to its hoard. Among the stolen jewels are warm cases that spit sparks. Report back to Grist."
     type: "interact"
-    target_monster: "valve"   # interaction tag matched by OnInteract
+    target_monster: "valve"   # interaction tag of its props (AdvanceInteractQuest)
     target_count: 7
     progress_text: "valves closed"
     is_starting_quest: false
@@ -294,7 +307,7 @@ quests:
     name: "The Warlord's Armoury"
     description: "Shozo the Ronin has a way to wake the Samurai Warlord: take the weapons from all 5 katana racks behind the eastern castle's shoji screens. Return to Shozo afterward. The temple sealed his lord in the keep, but the eastern rot still moves the dead man's hands."
     type: "interact"
-    target_monster: "sword_rack"   # interaction tag matched by OnInteract
+    target_monster: "sword_rack"   # interaction tag of its props (AdvanceInteractQuest)
     target_count: 5
     progress_text: "sword racks stripped"
     is_starting_quest: false
@@ -447,7 +460,7 @@ quests:
     name: "The Shrine's Lamps"
     description: "Yusra lent three shrine lamps to pilgrims who never returned from the Pyramid. Recover all 3, one on each floor, and bring them to her to reopen the shrine's spell shop. The lamps burn without oil."
     type: "interact"
-    target_monster: "shrine_lamp"   # interaction tag matched by OnInteract
+    target_monster: "shrine_lamp"   # interaction tag of its props (AdvanceInteractQuest)
     target_count: 3
     progress_text: "shrine lamps lifted"
     is_starting_quest: false
@@ -459,7 +472,7 @@ quests:
     name: "Standing in the Pit"
     description: "Nadira has heard enough boasts from passing caravans. Win 3 duels in the Grand Arena at any stakes, then return to her in Dunehold. She offers Grandmaster lessons to those who already hold Master rank."
     type: "interact"
-    target_monster: "arena_duel"   # bumped when a challenged champion falls (arenaDuelQuestTag)
+    target_monster: "arena_duel"   # bumped when a challenged champion falls (quests.ArenaDuelTag, OnInteract)
     target_count: 3
     progress_text: "arena duels won"
     is_starting_quest: false

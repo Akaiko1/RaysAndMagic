@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -85,6 +86,10 @@ type NPCData struct {
 	// TalkTag is an interact tag credited whenever the party speaks to this
 	// NPC (the Mage Tower takes the envoy's letter).
 	TalkTag string `yaml:"talk_tag,omitempty"`
+	// QuestPanel opens this quest device as a panel worked with the pointer
+	// instead of a list of choices (QuestPanels). A receiver stands on the map
+	// before and after its errand too.
+	QuestPanel string `yaml:"quest_panel,omitempty"`
 	// Buys is this merchant's flat offer per unit for the listed item keys,
 	// paid instead of the value-based price (Merchant skill does not apply).
 	Buys map[string]int `yaml:"buys,omitempty"`
@@ -170,7 +175,7 @@ type NPCDialogue struct {
 	// QuestGreeting is the offer-state body shown on a spell-trader's QUESTS tab,
 	// so the quest hook there differs from the shop-welcome Greeting on the Spells
 	// tab. Unset -> the Quests tab falls back to Greeting (fine for pure quest NPCs,
-	// which have no tabs).
+	// which have no tabs). A door whose way in waits for a quest shows it while shut.
 	QuestGreeting string               `yaml:"quest_greeting,omitempty"`
 	ChoicePrompt  string               `yaml:"choice_prompt,omitempty"`
 	Choices       []*NPCDialogueChoice `yaml:"choices,omitempty"`
@@ -199,22 +204,25 @@ type NPCQuestMessages struct {
 // NPCDialogueChoice represents a dialogue choice option
 type NPCDialogueChoice struct {
 	ArrivalTile *[2]int `yaml:"arrival_tile,omitempty"`
-	Spell       string  `yaml:"spell,omitempty"`
-	Control     string  `yaml:"control,omitempty"`
-	Text        string  `yaml:"text"`
-	Action      string  `yaml:"action"`
-	Map         string  `yaml:"map,omitempty"`
-	QuestID     string  `yaml:"quest_id,omitempty"` // for give_quest / turn_in_quest actions
-	// Prop marks this choice as a one-shot quest prop (a valve, a rack, a lamp)
-	// and carries its wording. Its presence IS what routes the choice to the
-	// shared prop handler - the action name is only a label.
+	Spell       string  `yaml:"spell,omitempty"` // teach_spell: the spell sold, for Cost gold
+	// NoLearner is a teach_spell row's answer to a party without the spell's
+	// magic school. Required (fail-fast).
+	NoLearner string `yaml:"no_learner,omitempty"`
+	Control   string `yaml:"control,omitempty"`
+	Text      string `yaml:"text"` // {cost} is the row's own price: never type it by hand
+	Action    string `yaml:"action"`
+	Map       string `yaml:"map,omitempty"`
+	QuestID   string `yaml:"quest_id,omitempty"` // for give_quest / turn_in_quest actions
+	// Prop is the wording of a quest prop (a valve, a rack, a lamp) and what it
+	// counts as. The row runs by its action, "prop"; the load refuses the one
+	// without the other.
 	Prop *NPCPropCopy `yaml:"prop,omitempty"`
 	// RequiresQuest gates this choice behind another quest being finished and
 	// paid out. It is what makes a quest CHAIN on one giver: the second offer
 	// stays hidden until the first is turned in.
 	RequiresQuest string `yaml:"requires_quest,omitempty"`
-	// QuestStep keeps an informational choice attached to the current step of a
-	// multi-quest chain. It does not activate or complete the quest.
+	// QuestStep shows a line of talk only while the NPC is on that quest of its
+	// chain. It never counts as a way to an offer or a prop.
 	QuestStep string `yaml:"quest_step,omitempty"`
 	Tier      string `yaml:"tier,omitempty"` // for start_arena_duel: champions.yaml difficulty tier (champion is rolled randomly)
 	// Branching dialogue (action "info"): when this choice is picked the dialog
@@ -222,7 +230,7 @@ type NPCDialogueChoice struct {
 	// follow-up options, so "ask about X" actually answers and can lead deeper
 	// or on to a give_quest. Nest freely; "back" pops one level.
 	// Paid wait and tavern_rest actions require a complete success Response;
-	// {cost} is substituted from the choice's authored price.
+	// {cost} is the price here too.
 	Response string               `yaml:"response,omitempty"`
 	Choices  []*NPCDialogueChoice `yaml:"choices,omitempty"`
 	// Cost/Amount parameterize purchase-style actions: tavern_rest charges Cost
@@ -239,6 +247,16 @@ type NPCDialogueChoice struct {
 	// NPC.Summons or a derived door-unlock list); authored YAML choices must not
 	// depend on it.
 	RuntimeOptionIndex int `yaml:"-"`
+}
+
+// WithCost puts the row's price for {cost} in its authored words. A row without
+// a price keeps the placeholder, and the load rejects it. Prose is never a
+// printf format string: literal percent signs stay.
+func (c *NPCDialogueChoice) WithCost(text string) string {
+	if c.Cost <= 0 {
+		return text
+	}
+	return strings.ReplaceAll(text, "{cost}", strconv.Itoa(c.Cost))
 }
 
 // walkDialogueChoices is the single depth-first traversal for authored choices.
@@ -270,14 +288,50 @@ func (d *NPCDialogue) WalkChoices(visit func(*NPCDialogueChoice) error) error {
 	return visitErr
 }
 
+// WalkOpenRows visits every row a conversation leads to, its gates aside, with
+// the rows on the way: only an info row opens the rows under it. The path is the
+// walk's own.
+func (d *NPCDialogue) WalkOpenRows(visit func(path []*NPCDialogueChoice, row *NPCDialogueChoice)) {
+	if d == nil {
+		return
+	}
+	var walk func(path, rows []*NPCDialogueChoice)
+	walk = func(path, rows []*NPCDialogueChoice) {
+		for _, row := range rows {
+			if row == nil {
+				continue
+			}
+			visit(path, row)
+			if row.Action == "info" {
+				walk(append(path, row), row.Choices)
+			}
+		}
+	}
+	walk(nil, d.Choices)
+}
+
+// WithChoices is this dialogue with other rows; its own are left alone.
+func (d NPCDialogue) WithChoices(rows []*NPCDialogueChoice) *NPCDialogue {
+	d.Choices = rows
+	return &d
+}
+
+// FirstChoice is the first authored choice, at any depth, that match accepts.
+func (d *NPCDialogue) FirstChoice(match func(*NPCDialogueChoice) bool) (found *NPCDialogueChoice) {
+	if d != nil {
+		walkDialogueChoices(d.Choices, func(choice *NPCDialogueChoice) bool {
+			if match(choice) {
+				found = choice
+			}
+			return found != nil
+		})
+	}
+	return found
+}
+
 // HasAction reports whether any authored choice at any depth uses action.
 func (d *NPCDialogue) HasAction(action string) bool {
-	if d == nil || action == "" {
-		return false
-	}
-	return walkDialogueChoices(d.Choices, func(choice *NPCDialogueChoice) bool {
-		return choice.Action == action
-	})
+	return action != "" && d.FirstChoice(func(choice *NPCDialogueChoice) bool { return choice.Action == action }) != nil
 }
 
 // TopLevelChoice returns the ROOT choice with this action, or nil. Distinct from
@@ -335,14 +389,15 @@ func (nc *NPCConfig) EncounterByQuestID(id string) *NPCEncounter {
 // tag it credits and what the player reads. Content, so it lives in npcs.yaml
 // beside the prop's own greeting and choice text.
 type NPCPropCopy struct {
-	Step          string `yaml:"step,omitempty"`
 	HideMapMarker bool   `yaml:"hide_map_marker,omitempty"`
 	Token         string `yaml:"token,omitempty"`
 	DormantSprite string `yaml:"dormant_sprite,omitempty"`
+	Carried       bool   `yaml:"carried,omitempty"`    // the party takes it along: credited, it is gone from the world
+	Element       string `yaml:"element,omitempty"`    // the shape this row takes from its stand or lays in a receiver (ElementNames)
 	Tag           string `yaml:"tag"`                  // interact tag credited; must be the quest's target_monster
 	NotYet        string `yaml:"not_yet"`              // nothing asks for it yet
 	Took          string `yaml:"took"`                 // printed with the quest's counter
-	Completed     string `yaml:"completed"`            // what changes in the world when the errand finishes
+	Completed     string `yaml:"completed,omitempty"`  // what changes in the world when the errand finishes; needed where this can finish it
 	LootTable     string `yaml:"loot_table,omitempty"` // optional loots.yaml table rolled into the party
 	LootLine      string `yaml:"loot_line,omitempty"`  // names what the loot came out of; required with LootTable
 }
@@ -388,7 +443,10 @@ func LoadNPCConfig(filename string) error {
 	if err != nil {
 		return fmt.Errorf("failed to read NPC config file: %w", err)
 	}
-	return ParseNPCConfig(data)
+	if err := ParseNPCConfig(data); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	return nil
 }
 
 // ParseNPCConfig makes npcs.yaml bytes NPCConfigInstance and validates them,
@@ -437,11 +495,6 @@ func validateLoadedNPCConfig(cfg *NPCConfig) error {
 		if npc != nil && npc.StockWeaponsRarity != "" && npc.StockWeaponsCost <= 0 {
 			return fmt.Errorf("NPC %q: stock_weapons_rarity needs a positive stock_weapons_cost", key)
 		}
-		// A trader whose till is arena points or dragon scales has no coin to
-		// pay the party with, so it can never BUY their goods.
-		if npc != nil && npc.SellAvailable && npc.Currency != "" {
-			return fmt.Errorf("NPC %q: sell_available needs a gold till, but the shop trades in %q", key, npc.Currency)
-		}
 	}
 	if err := validateNPCTypes(cfg); err != nil {
 		return err
@@ -457,6 +510,9 @@ func validateLoadedNPCConfig(cfg *NPCConfig) error {
 			return err
 		}
 		if err := validateNPCPropModel(key, npc); err != nil {
+			return err
+		}
+		if err := validateNPCElements(key, npc); err != nil {
 			return err
 		}
 		if npc != nil && npc.RemovedSizeTiles != nil {
@@ -529,10 +585,15 @@ func validatePricedChoices() error {
 			if c.ArrivalTile != nil && (c.Action != "enter_map" || c.Map == "" || c.ArrivalTile[0] < 0 || c.ArrivalTile[1] < 0) {
 				return fmt.Errorf("NPC %q: invalid authored arrival", npcKey)
 			}
+			// A row that names a quest may use its placeholders as well:
+			// validateQuestWorldReferences checks those.
+			if c.QuestID == "" && strings.ContainsAny(c.WithCost(c.Text), "{}") {
+				return fmt.Errorf("npc %q: %s text %q supports only the {cost} placeholder, on a row with a cost", npcKey, c.Action, c.Text)
+			}
 			switch c.Action {
 			case "teach_spell":
-				if c.Cost <= 0 || c.Spell == "" {
-					return fmt.Errorf("NPC %q: teach_spell requires a spell and positive price", npcKey)
+				if c.Cost <= 0 || c.Spell == "" || strings.TrimSpace(c.NoLearner) == "" {
+					return fmt.Errorf("NPC %q: teach_spell requires a spell, positive price and no_learner text", npcKey)
 				}
 				if _, ok := config.GetSpellDefinition(c.Spell); !ok {
 					return fmt.Errorf("NPC %q: unknown teaching spell", npcKey)
@@ -544,7 +605,7 @@ func validatePricedChoices() error {
 				if strings.TrimSpace(c.Response) == "" {
 					return fmt.Errorf("npc %q: %s choice requires response", npcKey, c.Action)
 				}
-				if strings.ContainsAny(strings.ReplaceAll(c.Response, "{cost}", ""), "{}") {
+				if strings.ContainsAny(c.WithCost(c.Response), "{}") {
 					return fmt.Errorf("npc %q: %s response supports only the {cost} placeholder", npcKey, c.Action)
 				}
 			case "buy_food":
@@ -670,6 +731,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		GridSpanDir:      data.GridSpanDir,
 		RejectsLich:      data.RejectsLich,
 		TalkTag:          data.TalkTag,
+		QuestPanel:       data.QuestPanel,
 		TownPortal:       data.TownPortal,
 		RequiresQuest:    data.RequiresQuest,
 		Training:         data.Training,
@@ -687,14 +749,9 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 	// Shop stock is capability-driven, not type-driven: ANY NPC that authors an
 	// inventory (or a rarity weapon rack) trades - the arena gladiators carry a
 	// points shop alongside their dialogue choices.
-	if len(data.Inventory) > 0 || data.StockWeaponsRarity != "" {
-		npc.MerchantStock = buildMerchantStock(data.Inventory)
+	if data.trades() {
+		npc.MerchantStock = authoredStock(data)
 		npc.Currency = data.Currency
-		if data.StockWeaponsRarity != "" {
-			npc.MerchantStock = append(npc.MerchantStock,
-				buildRarityWeaponStock(data.StockWeaponsRarity, data.StockWeaponsCost)...)
-		}
-		groupMerchantWeapons(npc.MerchantStock)
 	}
 
 	// Set up type-specific data. Spell rows are copied for the trader type only,
@@ -708,6 +765,42 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 	}
 
 	return npc
+}
+
+func (data *NPCData) trades() bool {
+	return len(data.Inventory) > 0 || data.StockWeaponsRarity != ""
+}
+
+// authoredStock builds a shop's shelf as npcs.yaml lists it, nothing sold.
+func authoredStock(data *NPCData) []*MerchantStockItem {
+	stock := buildMerchantStock(data.Inventory)
+	if data.StockWeaponsRarity != "" {
+		stock = append(stock, buildRarityWeaponStock(data.StockWeaponsRarity, data.StockWeaponsCost)...)
+	}
+	groupMerchantWeapons(stock)
+	return stock
+}
+
+// Restock puts the authored shelf back. An NPC npcs.yaml gives no shelf keeps
+// what it holds: a caravan's goods are the ecology's.
+func (npc *NPC) Restock() {
+	if NPCConfigInstance == nil {
+		return
+	}
+	if data, ok := NPCConfigInstance.GetNPCData(npc.Key); ok && data.trades() {
+		npc.MerchantStock = authoredStock(data)
+	}
+}
+
+// RestockWeeks is the merchant's restock cadence in calendar weeks, 0 for none.
+func (npc *NPC) RestockWeeks() int {
+	if NPCConfigInstance == nil {
+		return 0
+	}
+	if data, ok := NPCConfigInstance.GetNPCData(npc.Key); ok {
+		return data.StockRefreshWeeks
+	}
+	return 0
 }
 
 func buildMerchantStock(entries []*NPCItem) []*MerchantStockItem {

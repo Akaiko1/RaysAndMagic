@@ -40,7 +40,7 @@ type QuestRewards struct {
 	ArenaPoints int      `yaml:"arena_points,omitempty"`
 	Experience  int      `yaml:"experience"`
 	// ItemPool is a set of items.yaml keys; claiming rolls ONE of them at
-	// random. A repeatable errand pays a different draught each night without
+	// random. A repeatable errand can pay a different draught each time without
 	// needing a full loot table.
 	ItemPool []string `yaml:"item_pool,omitempty"`
 	// Promotion is a promotion key (archmage): the claim raises one eligible
@@ -144,6 +144,10 @@ func NormalizeTarget(target string) string {
 	return strings.ToLower(strings.Join(strings.Fields(target), "_"))
 }
 
+// CanGate reports whether a content gate may wait on this quest: a repeatable one
+// leaves the journal when it refreshes, which would close the gate again.
+func (d *QuestDefinition) CanGate() bool { return d.Repeatable == "" }
+
 // MatchesTarget reports whether a monster name / interaction tag is one of
 // this quest's targets: the single TargetMonster or any TargetMonsters entry.
 // Every target-matching site must go through here.
@@ -229,7 +233,11 @@ func LoadQuestConfig(filepath string) (*QuestConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read quest config: %w", err)
 	}
-	return ParseQuestConfig(data)
+	cfg, err := ParseQuestConfig(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath, err)
+	}
+	return cfg, nil
 }
 
 // ParseQuestConfig is LoadQuestConfig on the bytes the file held.
@@ -313,11 +321,10 @@ func validateQuestConfig(config *QuestConfig) error {
 			if def.ProgressText == "" {
 				return fmt.Errorf("quest %q: an interact quest must author progress_text (e.g. \"valves closed\")", id)
 			}
-			// The props credit through the SINGLE tag (handleQuestPropInteract
-			// passes TargetMonster); a target_monsters list would consume the
-			// prop and advance nothing.
-			if def.TargetMonster == "" {
-				return fmt.Errorf("quest %q: an interact quest must set target_monster (target_monsters alone credits nothing)", id)
+			// An interact quest counts one tag, target_monster: the load matches each
+			// prop's tag, a talk_tag and the arena's tag to it.
+			if def.TargetMonster == "" || len(def.TargetMonsters) > 0 {
+				return fmt.Errorf("quest %q: an interact quest must set target_monster and no target_monsters (it counts one tag)", id)
 			}
 			// The interact hooks credit without a map (a prop is a physical object
 			// on one map, a duel is fought where the pit is), so target_map would
@@ -484,13 +491,14 @@ func (qm *QuestManager) OnMonsterKilledFromSource(monsterType, mapKey, sourceQue
 	return completed
 }
 
-// OnInteract advances active interact-quests whose tag (TargetMonster) matches -
-// e.g. closing a valve calls OnInteract("valve"). Mirrors OnMonsterKilled: bumps
-// CurrentCount and completes at TargetCount.
+// OnInteract advances every active interact quest without an activity whose tag
+// (TargetMonster) matches - e.g. a won arena bout calls OnInteract(ArenaDuelTag).
+// It counts as OnMonsterKilledFromSource does: bumps CurrentCount and completes
+// at TargetCount.
 //
 // It reports BOTH lists - what moved and what finished - because the matching
-// rules (type and tag; interact quests carry neither encounter_only nor
-// target_map) live here. A caller that speaks about progress must be told what
+// rules (type, tag and no activity; interact quests carry neither encounter_only
+// nor target_map) live here. A caller that speaks about progress must be told what
 // advanced, never re-derive it: the two answers drift the moment a rule is added.
 func (qm *QuestManager) OnInteract(tag string) (advanced, completed []*Quest) {
 	return qm.advanceCountedQuests(QuestTypeInteract, tag, "", "", "")
@@ -508,8 +516,9 @@ func (qm *QuestManager) AdvanceInteractQuest(questID, tag string) (advanced bool
 }
 
 // advanceCountedQuests bumps CurrentCount on every active quest of the given type
-// whose TargetMonster tag matches, completing it at TargetCount. Shared by the
-// kill and interact progress hooks (OnMonsterKilled / OnInteract).
+// without an activity whose TargetMonster tag matches, completing it at
+// TargetCount. Shared by the kill and interact progress hooks
+// (OnMonsterKilledFromSource / OnInteract).
 // onlyQuestID, when set, narrows the bump to that one quest: every rule below
 // still applies, the audience is just a single errand (a prop crediting its own).
 func (qm *QuestManager) advanceCountedQuests(qType QuestType, tag, mapKey, sourceQuestID, onlyQuestID string) (advanced, completedQuests []*Quest) {

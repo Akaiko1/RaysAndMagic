@@ -31,25 +31,22 @@ func TestSolsticeObjectiveGraph(t *testing.T) {
 						t.Fatal("wrong phase credited")
 					}
 				}
-				if len(o.Sequence) > 0 {
-					ev.Step = o.Sequence[0]
-					qm.CreditObjective(id, ev)
-					ev.Step = "wrong"
-					qm.CreditObjective(id, ev)
-					if qm.GetQuest(id).CurrentCount != count {
-						t.Fatal("mistake erased prior readings")
+				if o.Plates != nil {
+					if yes, _, _ := qm.CreditObjective(id, ev); yes {
+						t.Fatal("an unplayed board credited")
 					}
-					for i, step := range o.Sequence {
-						ev.Step = step
-						yes, _, _ := qm.CreditObjective(id, ev)
-						if yes != (i == len(o.Sequence)-1) {
-							t.Fatalf("sequence step %d credit=%v", i, yes)
-						}
-					}
-				} else if yes, _, msg := qm.CreditObjective(id, ev); !yes {
+					clearPlates(t, qm, id)
+				}
+				yes, done, msg := qm.CreditObjective(id, ev)
+				if !yes {
 					t.Fatalf("objective %s rejected: %s", o.Token, msg)
 				}
-				count++
+				if done && !d.Activity.CanFinish(o.Token) {
+					t.Fatalf("objective %s finished the errand unexpectedly", o.Token)
+				}
+				if !o.Optional {
+					count++
+				}
 				if yes, _, _ := qm.CreditObjective(id, ev); yes {
 					t.Fatal("duplicate credited")
 				}

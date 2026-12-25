@@ -92,7 +92,7 @@ func (r *Renderer) collectImpassableTileAura() {
 }
 
 // tileShowsImpassableAura reports the authored impassable_aura opt-in. Ground
-// that looks walkable but is blocked (such as a chasm floor) needs this hint;
+// that looks walkable but is blocked needs this hint; a hole shows itself, and
 // solid scenery does not acquire a curtain merely from its render type.
 func tileShowsImpassableAura(data *config.TileData) bool {
 	return data != nil && data.ImpassableAura

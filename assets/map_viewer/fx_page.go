@@ -59,6 +59,8 @@ func fxKindTag(k game.FxKind) string {
 		return "[trap]"
 	case game.FxTile:
 		return "[tile]"
+	case game.FxAbyss:
+		return "[abyss]"
 	case game.FxCard:
 		return "[card]"
 	case game.FxStatus:

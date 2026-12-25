@@ -19,18 +19,12 @@ func ValidateAlchemyTradeMaterials(recipes *config.AlchemyConfig, npcs *NPCConfi
 		return fmt.Errorf("alchemy and NPC catalogs must be loaded")
 	}
 	reserved := ItemCurrencyMerchants(npcs)
-	for _, recipe := range recipes.Recipes {
-		for _, group := range recipe.Ingredients {
-			for _, source := range group.Alternatives {
-				for _, key := range source.Items {
-					if npcKey, ok := reserved[key]; ok {
-						return fmt.Errorf("recipe %q: ingredient %q is reserved for merchant %q", recipe.Key, key, npcKey)
-					}
-				}
-			}
+	return recipes.EachMaterial(func(recipe, key string) error {
+		if npcKey, ok := reserved[key]; ok {
+			return fmt.Errorf("recipe %q: ingredient %q is reserved for merchant %q", recipe, key, npcKey)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // ItemCurrencyMerchants identifies items spent by shops, including per-stock

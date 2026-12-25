@@ -10,6 +10,11 @@
 # art: a plate in sprites/interface/story/. pages: 1-3, MM3-5 register
 # (docs/dialogue-style.md). speaker: captain for Oruun's own words.
 # reveals_quests: hidden quests the journal shows once the event is seen.
+# quest_objective (with quests and objective: an activity token of the quest)
+# fires once the party has done that part of it: a page picked up, a prop used.
+# sheet: true when the text is a page the party reads: ink on paper.
+# since: the story version (storyEventsVersion) that added the event; a save from
+# before it counts what its journal has already passed as seen.
 
 events:
   - id: prologue
@@ -104,3 +109,41 @@ events:
     pages:
       - "The Brood Mother, the Ancient God of Death and the Alien Enforcer are dead. The Tower lights its white fires again."
       - "Far out at sea, a light blinks three times. Then it goes out."
+
+  # Pell's journal (solstice_expedition) and the page that ends the Solstice
+  # chain. Pell bars his sevens; Mara knows the hand (camp_talk).
+  - id: pell_page_1
+    trigger: {on: quest_objective, quests: [solstice_expedition], objective: page_1}
+    since: 2
+    art: story_pell_page_1
+    sheet: true
+    title: "Pell's First Page"
+    pages:
+      - "Opened the door at noon. Fire from wall to wall. Opened it again after dark, to be sure. Water from wall to wall.\nSame doorway, different rooms. I have counted the doors. There is one."
+
+  - id: pell_page_2
+    trigger: {on: quest_objective, quests: [solstice_expedition], objective: page_2}
+    since: 2
+    art: story_pell_page_2
+    sheet: true
+    title: "Pell's Second Page"
+    pages:
+      - "The receiver on the steps takes four shapes, and then the door opens. The pyramid burns the hand. The cube weighs as much as a mule. The ball is wet. The eight-sided one lifts my hat.\nWhen the door shuts they fly home to their stands. The ball went past my ear."
+
+  - id: pell_page_3
+    trigger: {on: quest_objective, quests: [solstice_expedition], objective: page_3}
+    since: 2
+    art: story_pell_page_3
+    sheet: true
+    title: "Pell's Third Page"
+    pages:
+      - "The disc is a board of plates. Press one and it shows how many dead ones touch it. I found a dead one with my thumb. The thumb has not come back yet.\nWe have 3 hours of the 7. Velna wants all 7 before anyone goes in. The flour has gone green. We go in at dusk, with soup."
+
+  - id: pell_page_4
+    trigger: {on: quest_claimed, quests: [solstice_records]}
+    since: 2
+    art: story_pell_page_4
+    sheet: true
+    title: "Pell's Fourth Page"
+    pages:
+      - "Velna. We have been in here an hour and tried 7 rooms. Same doorway every time.\nThe soup is still warm. We will be out before it is cold."

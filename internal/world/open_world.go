@@ -458,18 +458,31 @@ func (wm *WorldManager) LocalizeAngle(mapKey string, a float64) float64 {
 // stitch. Runtime content saved map-local may only claim such cells. A split
 // map is its own source; an unknown key answers true.
 func (wm *WorldManager) SourceTile(mapKey string, lx, ly int) bool {
-	w, h := 0, 0
 	if r := wm.OpenWorldRegionByKey(mapKey); r != nil {
 		if _, rewritten := r.stitched[[2]int{lx, ly}]; rewritten {
 			return false
 		}
-		w, h = r.LocalWidth, r.LocalHeight
-	} else if m := wm.LoadedMaps[mapKey]; m != nil {
-		w, h = m.Width, m.Height
-	} else {
-		return true
 	}
-	return lx >= 1 && ly >= 1 && lx < w-1 && ly < h-1
+	w, h := wm.LocalSize(mapKey)
+	return w == 0 || lx >= 1 && ly >= 1 && lx < w-1 && ly < h-1
+}
+
+// LocalSize is a map's own size in tiles in both world modes, or zeros for an
+// unknown key.
+func (wm *WorldManager) LocalSize(mapKey string) (w, h int) {
+	if r := wm.OpenWorldRegionByKey(mapKey); r != nil {
+		return r.LocalWidth, r.LocalHeight
+	}
+	if w := wm.WorldByKey(mapKey); w != nil {
+		return w.Width, w.Height
+	}
+	return 0, 0
+}
+
+// LocalInBounds reports whether a map-local tile lies on its map.
+func (wm *WorldManager) LocalInBounds(mapKey string, lx, ly int) bool {
+	w, h := wm.LocalSize(mapKey)
+	return lx >= 0 && ly >= 0 && lx < w && ly < h
 }
 
 // LocalizeTile is the inverse of ProjectTile: a unified-world tile back to
@@ -859,6 +872,7 @@ func (wm *WorldManager) buildOpenWorld() error {
 		return regionGrid[tileY][tileX] == openWorldVoidCell
 	}
 
+	merged.rememberRoster()
 	wm.OpenWorld = merged
 	wm.OpenWorldRegions = regions
 	wm.openWorldRegionIdx = regionIdx

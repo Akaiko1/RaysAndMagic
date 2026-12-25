@@ -18,10 +18,10 @@
 GGGGGGGGGGVVVVVRRRRRRVVGGGGGGGGG
 GGGGGGGGGGV@....@....@VGGGG@@@GG  >[npc:approach_calendar_disc], [npc:solstice_vestibule_entrance], [npc:approach_calendar_disc], [npc:approach_resin_growth], [npc:approach_resin_growth], [npc:approach_resin_growth]
 GGGGGGGGGGV...........VGGGGGGGGG
-GGGGGGGGGGV...........VVVVVVVVGG
-GQVVVVVVVVV..@.@.@.@........@VGG  >[npc:solstice_anchors_install_fire], [npc:solstice_anchors_install_water], [npc:solstice_anchors_install_earth], [npc:solstice_anchors_install_air], [npc:approach_resin_growth]
-QQV@............@......qq....VGG  >[npc:approach_resin_growth], [npc:solstice_schedule_alignment]
-QQV.aa.........@.@...........VGG  >[npc:solstice_schedule_day_reading], [npc:solstice_schedule_night_reading]
+GGGGGGGGGGV........@.@VVVVVVVVGG  >[npc:solstice_schedule_day_reading], [npc:solstice_schedule_night_reading]
+GQVVVVVVVVV....@....@.......@VGG  >[npc:solstice_anchors_receiver], [npc:solstice_schedule_alignment], [npc:approach_resin_growth]
+QQV@...................qq....VGG  >[npc:approach_resin_growth]
+QQV.aa.......................VGG
 QQV...@..................@...VGG  >[npc:solstice_anchors_recover_fire], [npc:solstice_anchors_recover_air]
 QQV..........................VGG
 QQV........V..VVVVVVVV...@...VGG  >[npc:solstice_survey_marker_3]

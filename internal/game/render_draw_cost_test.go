@@ -116,8 +116,8 @@ func TestPropOutsideViewNeverHidesAVisiblePoint(t *testing.T) {
 	}
 }
 
-// shippedPropModels maps each prop model spec the shipped NPCs carry to the
-// key of one NPC carrying it.
+// shippedPropModels maps each prop model the shipped NPCs carry to the key of
+// one NPC carrying it. Colours do not tell models apart: they share geometry.
 func shippedPropModels(t *testing.T) map[character.NPCPropModel]string {
 	t.Helper()
 	data, err := os.ReadFile("../../assets/npcs.yaml")
@@ -131,7 +131,9 @@ func shippedPropModels(t *testing.T) map[character.NPCPropModel]string {
 	specs := map[character.NPCPropModel]string{}
 	for key, npc := range catalog.NPCs {
 		if npc != nil && npc.PropModel != nil {
-			specs[*npc.PropModel] = key
+			spec := *npc.PropModel
+			spec.Body, spec.Trim = [3]int{}, [3]int{}
+			specs[spec] = key
 		}
 	}
 	if len(specs) == 0 {
@@ -229,7 +231,7 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 		if len(model.parts) > 0 {
 			uses = append(uses, .3, .6, .9)
 		}
-		painted, wrong, lowered, farther, unexplained := 0, 0, 0, 0, 0
+		painted, wrong, lowered, farther, unexplained, apart := 0, 0, 0, 0, 0, 0
 		for _, use := range uses {
 			// propUseProgress: unused, used up, or this far into its use.
 			npc.Visited, npc.PropUseStarted = use > 0, 0
@@ -246,8 +248,17 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 					if drawn == 0 {
 						t.Fatalf("%s: the eye at %.1f tiles, azimuth %.2f, sees nothing", key, tiles, az)
 					}
-					l, f, u := checkPropFaceKeys(r.worldMesh.faces, float32(w), float32(h))
-					lowered, farther, unexplained = lowered+l, farther+f, unexplained+u
+					if model.layered {
+						// One body: every face at its middle's depth, where the eye looks.
+						for i := range r.worldMesh.faces {
+							if math.Abs(r.worldMesh.faces[i].depth-tiles*ts) > 1e-6 {
+								apart++
+							}
+						}
+					} else {
+						l, f, u := checkPropFaceKeys(r.worldMesh.faces, float32(w), float32(h))
+						lowered, farther, unexplained = lowered+l, farther+f, unexplained+u
+					}
 					pose := g.propPose(npc)
 					n, off := offNearest(nil, func(b *worldModelBuilder) {
 						pose.eachPosedFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
@@ -268,6 +279,9 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 		// than its order needs covers a sprite standing in front of it.
 		if farther > 0 || unexplained > 0 {
 			t.Errorf("%s: %d faces drawn farther than they lie, %d drawn nearer with no earlier face overlapping them in view", key, farther, unexplained)
+		}
+		if apart > 0 {
+			t.Errorf("%s: %d faces painted off the depth of its middle", key, apart)
 		}
 		// A face drawn nearer hands its depth on to the faces over it, so no
 		// triangle may cover much ground: the guild's plinth, one face along

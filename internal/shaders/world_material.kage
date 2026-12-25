@@ -4,6 +4,7 @@ package main
 //include lore_tint.kageinc
 //include weapon_noise.kageinc
 //include scenery_materials.kageinc
+//include temple_materials.kageinc
 //include premul_over.kageinc
 
 // Materials by name: the world* constants in render_world_mesh.go;
@@ -50,6 +51,10 @@ const (
  worldCore = 38
  worldShadow = 39
  worldStream = 40
+ worldTempleStone = 41
+ worldTempleJade = 42
+ worldTempleGold = 43
+ worldTempleDial = 44
 
 	fireNoisePeriod = 8
 )
@@ -72,6 +77,12 @@ const worldWallDepthSlack = 0.07
 var Time float
 var Viewport vec3
 var CameraForward vec3
+
+// The shared supersampled layer the mesh draws on (drawWorldLayer): its origin
+// in the view and its inverse scale, zero while drawing straight to the scene.
+// Reconstruct the presented sample before the inverse projection and wall
+// lookup.
+var WorldLayer vec3
 
 // Smooth slices of the shared noise field form a continuous 3D density.
 // The Z slices are independently offset, rather than projecting Z into XY.
@@ -171,12 +182,15 @@ func lavaTooth(p vec2, shade float) vec3 {
 
 func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 	raw := rawDst.xy - imageDstOrigin()
-	if TrapLayer.z > 0. { raw = TrapLayer.xy + raw*TrapLayer.z }
+	if WorldLayer.z > 0. { raw = WorldLayer.xy + raw*WorldLayer.z }
 	pixel := paniniSourcePoint(raw)
 	mat := floor(custom.w)
 	q := max(custom.z, 0.000001)
 	p := (src - imageSrc0Origin()) / (q * worldUVScale)
 	ink, edgeShade, seed := color, custom.x, custom.y
+	// Slopes come before any discard: a pixel thrown away has none to share
+	// with its neighbours.
+	dx, dy := dfdx(p), dfdy(p)
 	if (mat == worldGrass || mat == worldRootShade) && color.r < 0. {
 		// Negative red identifies a curved triangle from appendCoverTriangle.
 		// The affine planes are stored as their values at the view centre
@@ -184,6 +198,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 		plane := custom.xyz + paniniInverseScale(raw.x)*vec3((src-imageSrc0Origin())/worldUVScale, color.b)
 		q = max(plane.z, .000001)
 		p = plane.xy/q
+		dx, dy = dfdx(p), dfdy(p)
 		code := floor(-color.r-.5)
 		id := floor(code/coverIDStep)
 		if plane.z <= 0. || min(p.x, p.y) < 0. || max(p.x, p.y) > 1. || (p.y > p.x) != (mod(id, 2.) > 0.) {
@@ -222,12 +237,25 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         return campFlame(entry,color.rgb/scale,custom.y,clock+fract(custom.w)*13.0,
             scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
     }
+	if mat >= worldTempleStone && mat <= worldTempleDial {
+		wide := abs(dx) + abs(dy)
+		if mat == worldTempleStone {
+			return vec4(templeStone(p, color.rgb, custom.x, wide)*color.a, color.a)
+		}
+		if mat == worldTempleJade {
+			return vec4(templeJade(p, color.rgb, custom.x, wide)*color.a, color.a)
+		}
+		if mat == worldTempleGold {
+			return vec4(templeGold(p, color.rgb, custom.x, custom.y, wide)*color.a, color.a)
+		}
+		return vec4(templeDial(p, dx, dy, color.rgb, custom.x)*color.a, color.a)
+	}
     if mat == worldGlass || mat == worldGlow || mat == worldSparks || mat >= worldForged {
         detail := smoothstep(72.,240.,q*CameraForward.z*Viewport.y)
         return trapMaterial(mat,p,color,custom.x,custom.y,detail)
     }
 	if mat >= worldGrass && mat <= worldRootShade {
-		return terrainEdge(mat, p, ink, edgeShade, seed)
+		return terrainEdge(mat, p, dx, dy, ink, edgeShade, seed)
 	}
 	// Opaque scenery bypasses the generic scratched-metal grain.
 	if mat >= worldPlanks && mat <= worldCrateBrace {

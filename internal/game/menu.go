@@ -100,6 +100,30 @@ func (g *MMGame) flipSavePage(step int) {
 	g.savePage = (g.savePage + step + savePageCount) % savePageCount
 }
 
+// saveListOpen reports whether a save list is shown, in the game or on the
+// title.
+func (g *MMGame) saveListOpen() bool {
+	return g.mainMenuOpen && (g.mainMenuMode == MenuSaveSelect || g.mainMenuMode == MenuLoadSelect) || g.entryMenuMode == EntryMenuLoad
+}
+
+// followSaveList writes the page when a save list closes, once an Update. A
+// write that fails is tried again when the next one closes, and at Shutdown.
+func (g *MMGame) followSaveList() {
+	open := g.saveListOpen()
+	if g.saveListWasOpen && !open {
+		g.keepSavePage()
+	}
+	g.saveListWasOpen = open
+}
+
+// keepSavePage writes the page the save lists were left on, for the next start.
+func (g *MMGame) keepSavePage() {
+	if g.savePage != g.savePageKept {
+		g.displaySettingsDirty = true
+		g.saveDisplayPreferences()
+	}
+}
+
 // saveRowLabel is the slot's display name ("Autosave", "Quicksave" or "Slot N").
 func saveRowLabel(row int) string {
 	switch row {

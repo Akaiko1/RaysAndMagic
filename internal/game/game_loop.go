@@ -91,6 +91,7 @@ func (gl *GameLoop) Update() error {
 	defer frameTimer.EndFrame()
 
 	gl.game.finishLeave()
+	gl.game.followSaveList()
 	if ebiten.IsWindowBeingClosed() {
 		gl.game.leaveTimeline(func() { gl.game.exitRequested = true })
 	}

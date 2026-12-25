@@ -29,8 +29,10 @@ type overlayPage struct {
 	plates                    []string
 	catalogs                  map[string][]string // loadOverlayCatalogs
 	questIDs                  []string            // sorted keys of questDefs
+	gateQuestIDs              []string            // those a gate can wait on
 	questDefs                 map[string]*quests.QuestDefinition
 	questProps                map[string]map[[2]int][]editorQuestProp
+	questLaid                 map[string]bool // objects of quest layouts: the load refuses them on a map
 	pendingNPC, pendingPicker string
 	choicePath                []int
 	documents                 map[string]*overlayDocument
@@ -919,7 +921,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 		v.overlayGround(d, m.Data)
 	}
 	l := v.overlayLayout(d)
-	v.drawMapPanel(screen, m, l)
+	v.drawMapPanel(screen, m, l, d.npc)
 	drawFilledRect(screen, l.mapAreaX+2, l.mapAreaY+2, l.mapAreaW-4, 36, color.RGBA{20, 20, 35, 255})
 	game.DrawShadedText(screen, clipText(mc.Name, 224), l.mapAreaX+12, l.mapAreaY+12, overlayText)
 	v.drawQuestPropLegend(screen, m.Key, l.mapAreaX+12, l.mapAreaY+26, l.mapAreaW-24)
@@ -972,8 +974,8 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 		}
 	}
 	for i, n := range d.state.Data.NPCSpawns {
-		if def := d.npc(n.NPCKey); def != nil && d.state.NPCs[n.NPCKey] != nil {
-			drawTileThumb(clip, l.originX, l.originY, l.tileSize, n.X, n.Y, def.Sprite, overlayAccent, "@", v.tileSpriteThumbnail)
+		if d.state.NPCs[n.NPCKey] != nil && l.tileSize >= minPictureTile { // edited in this draft
+			drawRectBorder(clip, l.originX+n.X*l.tileSize, l.originY+n.Y*l.tileSize, l.tileSize, l.tileSize, 1, overlayAccent)
 		}
 		if (p.section == "object" || p.section == "choice") && p.selected == i {
 			drawBox([4]int{n.X, n.Y, n.X, n.Y}, overlayAccent, true)
@@ -985,12 +987,9 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 		}
 	}
 	for i, c := range d.state.Adventure.Controls {
-		key, def := d.controlNPC(c.ID)
+		key, _ := d.controlNPC(c.ID)
 		for _, n := range d.state.Data.NPCSpawns {
 			if n.NPCKey == key {
-				if d.state.NPCs[key] != nil && def != nil {
-					drawTileThumb(clip, l.originX, l.originY, l.tileSize, n.X, n.Y, def.Sprite, overlayAccent, "@", v.tileSpriteThumbnail)
-				}
 				selected := p.section == "control" && p.selected == i
 				ink := overlayAccent
 				if p.section == "preview" && p.trial.visit.Controls[c.ID] {
@@ -1056,7 +1055,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 	if p.anchorSet {
 		drawBox([4]int{p.anchor[0], p.anchor[1], p.anchor[0], p.anchor[1]}, overlayAccent, true)
 	}
-	v.drawQuestPropReservations(clip, m, l, false)
+	v.drawQuestPropReservations(clip, m, l, nil)
 	mx, my := ebiten.CursorPosition()
 	help := "Wheel: zoom map or scroll panels. Right-drag: pan. Ctrl+S: save. Ctrl+Z: undo."
 	for _, w := range v.overlayWidgets(d) {

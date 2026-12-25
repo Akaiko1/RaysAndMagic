@@ -1053,6 +1053,28 @@ func TestSaveLoad_SealedBossSnapsToSpawn(t *testing.T) {
 	} else if b.BossDormant {
 		t.Error("a boss whose quest is complete must not be flagged dormant on load")
 	}
+
+	// The throne is the map's, not where the boss of the run being left stands.
+	t.Chdir("../..")
+	g, wm, _ := bootOpenWorldGame(t, true)
+	boss := func() *monster.Monster3D {
+		for _, m := range wm.WorldByKey("japanese_castle").Monsters {
+			if m.Key == "old_samurai" {
+				return m
+			}
+		}
+		t.Fatal("samurai missing in the castle")
+		return nil
+	}
+	throne := [2]float64{boss().X, boss().Y}
+	boss().X += 3 * cfg.GetTileSize()
+	save := g.buildSave(wm)
+	if err := g.applySave(wm, &save); err != nil {
+		t.Fatal(err)
+	}
+	if at := [2]float64{boss().X, boss().Y}; at != throne {
+		t.Errorf("a boss who left the throne in the live world sits at %v after a load, want %v", at, throne)
+	}
 }
 
 // TestSaveLoad_IdolWardSetOnRestore guards the idol-ward immediate-init: a warded

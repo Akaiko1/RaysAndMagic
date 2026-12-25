@@ -125,8 +125,10 @@ func (d MonsterDefinition) BehaviorLines() []EffectLine {
 	}
 	var out []EffectLine
 	addf := func(format string, args ...any) { out = append(out, EffectLine{Text: fmt.Sprintf(format, args...)}) }
-	if d.PassiveUntilQuest != "" {
-		addf("Sealed until quest: %s", d.PassiveUntilQuest)
+	if sealed := d.SealedUntilQuest(); sealed != "" {
+		addf("Sealed until quest: %s", sealed)
+	} else if d.PassiveUntilQuest != "" {
+		addf("Only evades until quest: %s", d.PassiveUntilQuest)
 	}
 	if d.EvadeRadiusTiles > 0 {
 		addf("Evades within %.1f tiles (cd %.0fs)", d.EvadeRadiusTiles, d.BossCooldownSecs)

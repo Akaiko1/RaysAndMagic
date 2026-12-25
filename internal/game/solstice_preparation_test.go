@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -294,33 +293,60 @@ func TestAlchemyFiltersKeepRecipeIdentity(t *testing.T) {
 	}
 }
 
-// A preparation lesson names the spell it teaches, never its catalog key,
-// and charges only for a spell the hero actually learns.
-func TestPreparationLessonNamesTheSpell(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	g := cs.game
-	var hero *character.MMCharacter
-	var lesson spells.SpellID
-	for i, member := range g.party.Members {
-		for _, key := range slices.Sorted(maps.Keys(config.GlobalSpells.Spells)) {
-			if id := spells.SpellID(key); lesson == "" && member.HasSchoolOpenFor(id) && !member.KnowsSpell(id) {
-				hero, lesson, g.selectedChar = member, id, i
+// Tovan's lesson opens a hero picker: only heroes the spell is open to are
+// listed, one click teaches one of them, and nothing is charged otherwise.
+func TestLessonPicker(t *testing.T) {
+	const jump = spells.SpellID("jump")
+	for _, tc := range []struct {
+		name         string
+		air, knowing []int // party indices with Air Magic; of them, with Jump
+		gold, row    int
+		taught       int // party index, -1 for nobody
+	}{
+		{name: "second learner", air: []int{0, 1, 3}, knowing: []int{0}, gold: 1200, row: 1, taught: 3},
+		{name: "short of gold", air: []int{1}, gold: 999, taught: -1},
+		{name: "all who can know it", air: []int{2}, knowing: []int{2}, gold: 1200, taught: -1},
+		{name: "no Air Magic", gold: 1200, taught: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1280, 720)
+			g, _ := tovanShop(t)
+			h.g.party.Gold = tc.gold
+			for i, hero := range h.g.party.Members {
+				hero.MagicSchools = map[character.MagicSchoolID]*character.MagicSkill{}
+				if slices.Contains(tc.air, i) {
+					hero.MagicSchools[character.MagicSchoolAir] = &character.MagicSkill{}
+				}
+				if slices.Contains(tc.knowing, i) {
+					hero.LearnSpell(jump)
+				}
 			}
-		}
-	}
-	if lesson == "" {
-		t.Fatal("fixture: no hero has an open school with an unknown spell")
-	}
-	g.party.Gold = 100
-	ih := NewInputHandler(g)
-	for range 2 { // the second lesson is already known: no charge
-		ih.teachPreparationSpell(&character.NPCDialogueChoice{Spell: string(lesson), Cost: 10})
-	}
-	if !hero.KnowsSpell(lesson) || g.party.Gold != 90 {
-		t.Fatalf("knows=%v gold=%d, want the spell for 10 gold once", hero.KnowsSpell(lesson), g.party.Gold)
-	}
-	name := spellName(lesson)
-	if name == string(lesson) || countCombatLog(g, "learned "+name) != 1 || countCombatLog(g, string(lesson)) != 0 {
-		t.Fatalf("log must name %q, never the key %q: %v", name, lesson, g.combatLogHistory)
+			tovan := g.dialogNPC
+			h.g.beginConversation(tovan)
+			at := slices.IndexFunc(tovan.DialogueData.Choices, func(c *character.NPCDialogueChoice) bool { return c.Action == "teach_spell" })
+			dialogActions["teach_spell"].run(NewInputHandler(h.g), tovan, tovan.DialogueData.Choices[at])
+			rows, lines := len(tc.air)-len(tc.knowing), 1
+			if tc.taught >= 0 {
+				lines = 2 // what to do, and the price
+			}
+			box := memberPickerRect(h.g.config.GetScreenWidth(), h.g.config.GetScreenHeight(), 380, lines, rows)
+			h.clicks(false, box.x+box.w/2, box.y+42+lines*memberPickerLineH+tc.row*memberPickerRowH+memberPickerRowH/2, 1)
+
+			wantGold := tc.gold
+			if tc.taught >= 0 {
+				wantGold -= 1000
+			}
+			for i, hero := range h.g.party.Members {
+				if want := i == tc.taught || slices.Contains(tc.knowing, i); hero.KnowsSpell(jump) != want {
+					t.Errorf("hero %d knows Jump = %v, want %v", i, !want, want)
+				}
+			}
+			if h.g.party.Gold != wantGold || !h.g.dialogActive || (h.g.pendingLesson == nil) != (tc.taught >= 0) {
+				t.Errorf("gold %d want %d, dialog %v, picker open %v", h.g.party.Gold, wantGold, h.g.dialogActive, h.g.pendingLesson != nil)
+			}
+			if got := countCombatLog(h.g, "learned Jump"); (got == 1) != (tc.taught >= 0) {
+				t.Errorf("%d lines name the lesson", got)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -239,7 +240,7 @@ func TestTranslocatorShopSave(t *testing.T) {
 	t.Chdir("../..")
 	storage.SetDataRootForTesting(t.TempDir())
 	t.Cleanup(func() { storage.SetDataRootForTesting("") })
-	g, wm, _ := bootOpenWorldGame(t, false)
+	g, wm, _ := bootOpenWorldGame(t, true)
 	if err := g.transitionToMap(mapTransition{mapKey: "solstice_approach", arrival: mapArrivalEntrance}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,27 +262,7 @@ func TestTranslocatorShopSave(t *testing.T) {
 	if stock.Cost != 25000 || stock.Quantity != 1 || stock.Item.Stackable() {
 		t.Fatal("wrong device price, stock or stacking")
 	}
-	legacy := g.buildSave(wm)
-	for i := range legacy.NPCStates {
-		ns := &legacy.NPCStates[i]
-		if ns.Name != "Tovan" {
-			continue
-		}
-		var oldStock []NPCStockSave
-		for _, line := range ns.Stock {
-			if line.Name != "Translocator" {
-				oldStock = append(oldStock, line)
-			}
-		}
-		ns.Stock = oldStock
-	}
-	if err := g.applySave(wm, &legacy); err != nil {
-		t.Fatal(err)
-	}
 	npc, stock := find()
-	if !stock.InStock() {
-		t.Fatal("old save hid newly authored merchant stock")
-	}
 	g.dialogNPC = npc
 	for _, hero := range g.party.Members {
 		delete(hero.Skills, character.SkillMerchant)
@@ -297,6 +278,90 @@ func TestTranslocatorShopSave(t *testing.T) {
 	_, stock = find()
 	if stock.InStock() || g.party.CountItemsByName("Translocator") != 1 {
 		t.Fatal("reload duplicated or lost purchased device")
+	}
+
+	// Every row is loaded over a run that bought out the shops, used every NPC
+	// and killed everything: what a save is silent about is as authored, never
+	// as that run left it.
+	maps := []string{"solstice_approach", "solstice_fire", "desert"} // merged; split and merged with a clear encounter
+	roster := func(key string) (alive, encounter int) {
+		for _, m := range wm.WorldByKey(key).Monsters {
+			if m.HomeMap == key {
+				alive++
+				if m.IsEncounterMonster && m.EncounterRewards != nil {
+					encounter++
+				}
+			}
+		}
+		return alive, encounter
+	}
+	authored := map[string][2]int{}
+	for _, key := range maps {
+		alive, encounter := roster(key)
+		authored[key] = [2]int{alive, encounter}
+	}
+	device := func(ns *NPCSave) int {
+		return slices.IndexFunc(ns.Stock, func(l NPCStockSave) bool { return l.Key == "translocator" })
+	}
+	for _, tc := range []struct {
+		name                         string
+		older                        func(*GameSave)
+		device, permanent, untouched bool
+	}{
+		{name: "same version", older: func(*GameSave) {}},
+		{name: "older than the maps", device: true, permanent: true, untouched: true, older: func(s *GameSave) {
+			s.NPCStates = nil
+			for _, key := range maps {
+				delete(s.MapMonsters, key)
+			}
+		}},
+		{name: "older than the ware", device: true, older: func(s *GameSave) {
+			for i := range s.NPCStates {
+				if at := device(&s.NPCStates[i]); at >= 0 {
+					s.NPCStates[i].Stock = slices.Delete(slices.Clone(s.NPCStates[i].Stock), at, at+1)
+				}
+			}
+		}},
+		// It may carry another run's sales: a scheduled restock heals them, a
+		// shelf that never restocks keeps its record.
+		{name: "before loads reset the shops", device: true, older: func(s *GameSave) { s.NPCStateVersion = 0 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var smith *character.NPC
+			wm.EachWorld(func(_ string, w *world.World3D) {
+				w.Monsters = nil
+				for _, n := range w.NPCs {
+					n.Visited, n.DoorLockBroken = true, true
+					for _, ware := range n.MerchantStock {
+						ware.Quantity = 0
+					}
+					if n.Key == "city_weapon_shop" {
+						smith = n
+					}
+				}
+			})
+			save := g.buildSave(wm)
+			tc.older(&save)
+			if err := g.applySave(wm, &save); err != nil {
+				t.Fatal(err)
+			}
+			tovan, stock := find()
+			if stock.InStock() != tc.device || smith.MerchantStock[0].InStock() != tc.permanent {
+				t.Errorf("device/smith in stock = %v/%v, want %v/%v", stock.InStock(), smith.MerchantStock[0].InStock(), tc.device, tc.permanent)
+			}
+			if tovan.Visited == tc.untouched || tovan.DoorLockBroken == tc.untouched {
+				t.Errorf("visited %v, lock broken %v, want untouched %v", tovan.Visited, tovan.DoorLockBroken, tc.untouched)
+			}
+			for _, key := range maps {
+				var want [2]int
+				if tc.untouched {
+					want = authored[key]
+				}
+				if alive, encounter := roster(key); alive != want[0] || encounter != want[1] {
+					t.Errorf("%s holds %d monsters, %d of an encounter, want %v", key, alive, encounter, want)
+				}
+			}
+		})
 	}
 }
 

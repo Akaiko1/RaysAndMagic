@@ -1,0 +1,325 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include float_turn.kageinc
+
+// One floating solid of the four anchors: 0 fire pyramid, 1 earth cube,
+// 2 water ball, 3 air octahedron. Its circumradius is 1; p spans the quad in
+// the same unit, room for the flames and drops included. custom: kind, yaw,
+// pitch, time. color.a fades it; color.r is 0 for its silhouette alone.
+
+const (
+	ElementFire = 0
+	ElementEarth = 1
+	ElementWater = 2
+	ElementAir = 3
+)
+
+const ballR = .84
+
+func facePlane(kind, i float) vec4 {
+	if kind == ElementFire {
+		if i == 0 {
+			return vec4(0, -1, 0, .3333)
+		}
+		a := (i*2 - 1) * 1.0471976
+		return vec4(cos(a)*.942809, .3333, sin(a)*.942809, .3333)
+	}
+	if kind == ElementEarth {
+		if i == 0 {
+			return vec4(1, 0, 0, .6)
+		}
+		if i == 1 {
+			return vec4(0, 1, 0, .6)
+		}
+		if i == 2 {
+			return vec4(0, 0, 1, .6)
+		}
+		return vec4(0, 1, 0, .6)
+	}
+	s := vec3(1, 1, 1)
+	if i == 1 {
+		s = vec3(1, 1, -1)
+	}
+	if i == 2 {
+		s = vec3(1, -1, 1)
+	}
+	if i == 3 {
+		s = vec3(-1, 1, 1)
+	}
+	return vec4(s*.57735, .57735)
+}
+
+// edgeRoom is how far a point of the surface lies from the nearest edge: the
+// second closest face.
+func edgeRoom(kind float, q vec3) float {
+	near, next := 9.0, 9.0
+	for i := 0; i < 4; i++ {
+		f := facePlane(kind, float(i))
+		s := dot(f.xyz, q)
+		if kind != ElementFire {
+			s = abs(s)
+		}
+		room := f.w - s
+		if kind == ElementEarth && i == 3 {
+			room = 9
+		}
+		if room < near {
+			next = near
+			near = room
+		} else if room < next {
+			next = room
+		}
+	}
+	return next
+}
+
+// outside is how far q lies beyond the farthest face, negative inside.
+func outside(kind float, q vec3) float {
+	most := -9.0
+	for i := 0; i < 4; i++ {
+		f := facePlane(kind, float(i))
+		s := dot(f.xyz, q)
+		if kind != ElementFire {
+			s = abs(s)
+		}
+		most = max(most, s-f.w)
+	}
+	return most
+}
+
+func fbm2(p vec2) float {
+	return fxNoise(p)*.62 + fxNoise(p*2.13+vec2(7.1, 3.7))*.38
+}
+
+func fireRamp(h float) vec3 {
+	return clamp(vec3(h*2.6, h*1.75-.42, h*1.9-1.15), 0, 1)
+}
+
+func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
+	kind, time := floor(custom.x+.5), custom.w
+	yaw, pitch := vec2(cos(custom.y), sin(custom.y)), vec2(cos(custom.z), sin(custom.z))
+	eye, ray := vec3(0, 0, -eyeFar), normalize(vec3(p.x, -p.y, eyeFar))
+	o, d := spin(eye, yaw, pitch), spin(ray, yaw, pitch)
+
+	// Entry and exit of the ray, with the faces they cross.
+	near, far := -99.0, 99.0
+	nNear := vec3(0, 0, -1)
+	if kind == ElementWater {
+		b := dot(o, d)
+		h := b*b - dot(o, o) + ballR*ballR
+		s := sign(h) * sqrt(abs(h))
+		near, far = -b-s, -b+s
+		nNear = normalize(o + d*near)
+	} else {
+		for i := 0; i < 4; i++ {
+			f := facePlane(kind, float(i))
+			slope := dot(f.xyz, d)
+			if abs(slope) < .0001 {
+				slope = .0001
+			}
+			at := dot(f.xyz, o)
+			if kind == ElementFire {
+				t := (f.w - at) / slope
+				if slope < 0 && t > near {
+					near = t
+					nNear = f.xyz
+				}
+				if slope > 0 && t < far {
+					far = t
+				}
+				continue
+			}
+			s := sign(slope)
+			t0, t1 := (-f.w*s-at)/slope, (f.w*s-at)/slope
+			if t0 > near {
+				near = t0
+				nNear = -f.xyz * s
+			}
+			if t1 < far {
+				far = t1
+			}
+		}
+	}
+	gap := near - far // below zero inside the outline
+	cover := clamp(.5-gap/max(fwidth(gap), .0001), 0, 1)
+	front := edgeRoom(kind, o+d*near)
+	arris := max(.024, fwidth(front)*1.5)
+	if near < 0 {
+		cover = 0
+	}
+
+	// How far a passing ray stays from the solid, for the light around it: the
+	// nearer of its pass by the centre and its pass between entry and exit.
+	c := o - d*dot(o, d)
+	away := length(c) - ballR
+	if kind != ElementWater {
+		mid := (near + far) * .5
+		away = min(outside(kind, c), outside(kind, o+d*mid)+max(0, abs(mid-eyeFar)-1))
+	}
+	away = max(away, 0)
+	if away > .05 {
+		cover = 0
+	}
+	if color.r == 0 {
+		return vec4(cover) * color.a
+	}
+
+	body, alpha := vec3(0), 0.0
+	if cover > 0 {
+		a, b := o+d*near, o+d*far
+		n := unspin(nNear, yaw, pitch)
+		light := max(0, dot(n, normalize(vec3(-.55, .75, -.55))))
+		rim := pow(1-clamp(-dot(nNear, d), 0, 1), 2.5)
+		shine := pow(max(0, dot(reflect(ray, n), normalize(vec3(-.45, .72, -.5)))), 26)
+		if kind == ElementWater {
+			// The ball bends what lies behind it upside down; rings run over it.
+			ripple := sin(a.y*13-time*3.1+fxNoise(a.xz*3)*3)*.5 + sin(a.x*9+a.z*7+time*2.3)*.5
+			w := normalize(n + vec3(ripple*.07, ripple*.09, 0))
+			deep := clamp(.5-w.y*.55+ripple*.06, 0, 1)
+			body = mix(vec3(.01, .10, .34), vec3(.10, .52, .86), deep*deep)
+			q := w.xy*2.6 + vec2(time*.13, time*.09)
+			bend := vec2(fxNoise(q*1.1+4.2), fxNoise(q*1.1+9.1)) * 1.5
+			net := 1 - abs(fxNoise(q*1.5+bend)*2-1)
+			fine := 1 - abs(fxNoise(q*2.9-bend+time*.1)*2-1)
+			body += vec3(.14, .52, .66) * (pow(net, 4)*.6 + pow(fine, 5)*.4) * (.25 + deep*.9)
+			for i := 0; i < 4; i++ {
+				k := float(i)
+				rise := fract(time*(.21+k*.05) + k*.41)
+				at := vec2(sin(k*2.4)*.40+sin(time*1.4+k)*.03, .58-rise*1.12)
+				r := .030 + .014*mod(k, 2)
+				e := length(p - at)
+				body += vec3(.55, .92, 1) * (smoothstep(r*.35, r*.8, e)*(1-smoothstep(r*.8, r*1.15, e))*.5) * smoothstep(0, .15, rise) * (1-smoothstep(.8, 1, rise))
+			}
+			edge := pow(1-clamp(-dot(w, ray), 0, 1), 2.2)
+			body += vec3(.38, .86, 1)*edge*.95 + vec3(1)*pow(max(0, dot(reflect(ray, w), normalize(vec3(-.45, .72, -.5)))), 60)*.95
+			alpha = .80 + .2*edge
+		} else {
+			back := edgeRoom(kind, b)
+			line := 1 - smoothstep(.008, .008+arris, front)
+			inner := 1 - smoothstep(.01, .05, back)
+			if kind == ElementEarth {
+				// Cut stone: beds of sand, seams with live green in them, worn arrises.
+				u := a.zy
+				if abs(nNear.y) > .5 {
+					u = a.xz
+				}
+				if abs(nNear.z) > .5 {
+					u = a.xy
+				}
+				u += nNear.xz*3.7 + nNear.yy*1.9
+				// Two offset samples slope the rough face toward the light.
+				big, big2 := fbm2(u*4.6), fbm2(u*4.6+vec2(.10, -.10))
+				fine, fine2 := fbm2(u*15), fbm2(u*15+vec2(.16, -.16))
+				bump := (big-big2)*2.3 + (fine-fine2)*1.1
+				bed := fxNoise(vec2(u.x*1.1+4, u.y*9))
+				tone := clamp(big*.55+fine*.25+bed*.32-.08, 0, 1)
+				body = mix(vec3(.42, .30, .15), vec3(1, .86, .56), tone) * clamp(.36+1.05*light+bump*.55, .16, 1.5)
+				// Seams branch at two sizes; the light sits deep in the wide ones.
+				v := u*1.35 + vec2(fxNoise(u*2.7), fxNoise(u*2.7+6.3))*.75
+				seam := abs(fxNoise(v)*2-1) + fxNoise(u*11)*.05
+				hair := abs(fxNoise(v*2.6+13)*2-1) + fxNoise(u*17)*.09
+				body *= .30 + .70*smoothstep(.02, .15, seam)
+				body *= .62 + .38*smoothstep(.02, .10, hair)
+				pulse := .62 + .38*sin(time*1.7+a.y*4+fxNoise(u*2)*5)
+				body += (vec3(.10, .72, .24)*(1-smoothstep(.015, .11, seam)) + vec3(.55, 1, .55)*(1-smoothstep(.0, .035, seam))) * pulse
+				// Moss holds to the top and to the upper edges.
+				moss := smoothstep(.50, .66, fbm2(u*3.3+21)+max(0, n.y)*.30+max(0, a.y)*.24-smoothstep(0, .30, front)*.18)
+				body = mix(body, vec3(.16, .34, .10)*(.45+light)*(.6+fine), moss*.72)
+				chip := front - (fbm2(u*9)-.38)*.10
+				body = mix(body, vec3(1, .93, .72)*(.50+.75*light), (1-smoothstep(.0, .045, chip))*.75)
+				alpha = 1
+			} else {
+				inside := vec4(0)
+				for i := 0; i < 6; i++ {
+					q := mix(a, b, (float(i)+.5)/6)
+					den, tint := 0.0, vec3(0)
+					if kind == ElementFire {
+						sway := fxNoise(vec2(q.y*2-time*1.3, 3)) - .5
+						f := fbm2(vec2((q.x+sway*.5)*3.1+q.z*2.3, q.y*2.1-time*1.5+q.z*1.1))
+						heat := clamp(f*1.45-.26-(q.y+.33)*.50, 0, 1)
+						den = heat * .40
+						tint = fireRamp(.16+heat*.86) * 1.1
+					} else {
+						turn := q.y*3.4 - time*1.15
+						tc, ts := cos(turn), sin(turn)
+						r := vec2(q.x*tc-q.z*ts, q.z*tc+q.x*ts)
+						f := fbm2(r*2.7 + vec2(q.y*1.1, 11))
+						den = pow(clamp(f*1.9-.80, 0, 1), 1.4) * .34
+						tint = mix(vec3(.45, .74, .98), vec3(1), clamp(den*2.8, 0, 1))
+					}
+					inside.rgb += (1 - inside.a) * tint * den
+					inside.a += (1 - inside.a) * den
+				}
+				if kind == ElementFire {
+					body = inside.rgb + vec3(.32, .045, .02)*(.4+light) + vec3(1, .56, .16)*line*.95 + vec3(.85, .24, .05)*inner*.42 + vec3(1, .5, .2)*rim*.35 + vec3(1, .9, .7)*shine*.7
+					alpha = clamp(.55+inside.a*.5+line, 0, 1)
+				} else {
+					body = inside.rgb + vec3(.10, .24, .42)*(.30+light*.55) + vec3(.70, .90, 1)*line*.70 + vec3(.42, .70, .95)*inner*.45 + vec3(.40, .68, .95)*rim*.35 + vec3(1)*shine*.45
+					alpha = clamp(.42+inside.a*.7+line*.6+rim*.3+shine*.5, 0, 1)
+				}
+			}
+		}
+	}
+
+	// What the solid sheds: flame tongues, falling drops, bands of wind.
+	glow, veil := vec3(0), 0.0
+	if kind == ElementFire {
+		up := clamp(-p.y*.62+.58, 0, 1)
+		sway := (fxNoise(vec2(p.y*1.7+time*1.5, 5)) - .5) * (.25 + up*.5)
+		f := fxNoise(vec2((p.x+sway)*5.2, p.y*1.7+time*2.3))*.62 + fxNoise(vec2((p.x+sway)*10.5+3, p.y*3.6+time*3.5))*.38
+		// Tongues lean on the two slopes and close over the tip.
+		reach := away + max(0, -p.y-.95)*.55
+		lick := clamp(f*1.9-.62-reach*(2.9-up*1.1), 0, 1) * smoothstep(.05, .5, up)
+		glow = fireRamp(lick*.95) * min(1, lick*2.1)
+		veil = min(1, lick*1.5) * .6
+		glow += vec3(.95, .30, .06) * exp(-away*5.2) * .30
+	}
+	if kind == ElementEarth {
+		glow = vec3(.20, .80, .32) * exp(-away*6.5) * .22
+	}
+	if kind == ElementWater {
+		glow = vec3(.12, .50, .95) * exp(-away*6) * .26
+		for i := 0; i < 3; i++ {
+			k := float(i)
+			fall := fract(time*(.42+k*.07) + k*.37)
+			at := vec2((k-1)*.26+sin(k*5)*.07, .80+fall*fall*.72)
+			e := p - at
+			size := .055 * smoothstep(0, .12, fall) * (1 - smoothstep(.82, 1, fall))
+			tail := e.y
+			if tail < 0 {
+				tail *= .45
+			}
+			drop := 1 - smoothstep(size*.75, size+.018, length(vec2(e.x*(1+max(0, -e.y)*7), tail)))
+			glow += vec3(.30, .74, 1) * drop * (.75 + .6*(1-smoothstep(-.04, .02, e.x+e.y)))
+			veil = max(veil, drop*.8)
+		}
+	}
+	wind := vec4(0)
+	if kind == ElementAir {
+		glow = vec3(.45, .75, 1) * exp(-away*6) * .20
+		for i := 0; i < 3; i++ {
+			k := float(i)
+			at := (k - 1) * .47
+			r := 1.12 - abs(k-1)*.30
+			flat := .20 + .03*k
+			e := vec2(p.x/r, (p.y+at+sin(time*.9+k*2)*.05)/(r*flat))
+			ring := abs(length(e)-1) * r * flat
+			turn := atan2(e.y, e.x)/6.2831853 + .5
+			run := fract(turn - time*(.33+k*.06) - k*.31)
+			thick := .010 + .020*run
+			band := (1 - smoothstep(thick*.4, thick, ring)) * smoothstep(.12, .97, run) * (1 - smoothstep(.97, 1, run))
+			// The far half of a band passes behind the solid.
+			if e.y < 0 {
+				band *= 1 - cover*.85
+			}
+			wind += vec4(vec3(.86, .96, 1), 1) * band * .9
+		}
+	}
+	bodyA := cover * alpha
+	out := vec4(clamp(body, 0, 1)*bodyA, bodyA)
+	out += (1 - out.a) * vec4(clamp(glow, 0, 1), veil)
+	out = out*(1-clamp(wind.a, 0, 1)) + clamp(wind, 0, 1)
+	return clamp(out, 0, 1) * color.a
+}

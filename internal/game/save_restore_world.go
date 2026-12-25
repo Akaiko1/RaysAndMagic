@@ -8,9 +8,38 @@ import (
 	"ugataima/internal/world"
 )
 
+// Saves from npcStateSaveVersion on come from a game that starts every load
+// from the authored NPCs. An older one can hold another party's sales, so its
+// merchants with a scheduled restock get one on load; a shelf that never
+// restocks keeps its record, because there a sale is as likely.
+const npcStateSaveVersion = 1
+
+// npcStateDerived reports an NPC placed by an activity: its state follows the
+// saved activity and is neither saved nor reset on its own.
+func npcStateDerived(npc *character.NPC) bool {
+	return npc.QuestPropOwner != "" || npc.HarvestOwner != ""
+}
+
+// resetNPCStates puts every NPC back as authored. Loading keeps the NPCs of
+// the previous timeline, and a save is silent about content newer than itself.
+func resetNPCStates(wm *world.WorldManager) {
+	wm.EachWorld(func(_ string, w *world.World3D) {
+		for _, npc := range w.NPCs {
+			if npc == nil || npcStateDerived(npc) {
+				continue
+			}
+			npc.Visited = false
+			npc.PropUseStarted = 0 // the settled prop pose, never a replayed consumption
+			npc.DoorAttempts, npc.DoorLockBroken, npc.DoorOpenedBy = 0, false, ""
+			npc.Restock()
+		}
+	})
+}
+
 func (g *MMGame) restoreSavedNPCs(wm *world.WorldManager, save *GameSave) {
 	// Restore NPC state across maps (visited flags + merchant stock)
 	if wm != nil {
+		resetNPCStates(wm)
 		for _, ns := range save.NPCStates {
 			w, ok := wm.LoadedMaps[ns.MapKey]
 			nsX, nsY := ns.X, ns.Y
@@ -24,7 +53,6 @@ func (g *MMGame) restoreSavedNPCs(wm *world.WorldManager, save *GameSave) {
 			}
 			for _, npc := range savedNPCTargets(wm, w.NPCs, ns, nsX, nsY, !ok) {
 				npc.Visited = ns.Visited
-				npc.PropUseStarted = 0 // restore the settled prop pose, never replay consumption
 				npc.DoorAttempts = ns.DoorAttempts
 				npc.DoorLockBroken = ns.DoorLockBroken
 				npc.DoorOpenedBy = ns.DoorOpenedBy
@@ -39,7 +67,7 @@ func (g *MMGame) restoreSavedNPCs(wm *world.WorldManager, save *GameSave) {
 				// Stock restores by ware key (order is presentation-only and can
 				// change between versions); duplicate keys consume sequentially.
 				// A ware missing from the current YAML is simply dropped.
-				if len(ns.Stock) > 0 {
+				if len(ns.Stock) > 0 && (save.NPCStateVersion >= npcStateSaveVersion || npc.RestockWeeks() == 0) {
 					cursor := make(map[string]int, len(ns.Stock))
 					for _, saved := range ns.Stock {
 						key := savedStockKey(saved)
@@ -245,9 +273,7 @@ func (g *MMGame) restoreSavedQuests(save *GameSave) {
 					q.ClaimedAtDay = g.currentQuestDay()
 				}
 			}
-			if q := g.questManager.GetQuest(qs.ID); q != nil {
-				q.Activity = quests.RestoreActivityState(q.Definition.Activity, qs.Activity)
-			}
+			g.questManager.RestoreActivity(qs.ID, qs.Activity)
 			if qs.DynamicTargetSet {
 				g.questManager.SetDynamicTarget(qs.ID, qs.DynamicTarget)
 			}

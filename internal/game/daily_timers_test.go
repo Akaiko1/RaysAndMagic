@@ -62,7 +62,7 @@ func TestDailyRefreshBoundaries(t *testing.T) {
 						t.Fatalf("phase night=%v: date/phase = %d/%v, want %d/%v", tc.night, g.currentCalendarDay(), g.dayNightIsNight, tc.day, tc.night)
 					}
 					for tier := range g.arenaTierFoughtDay {
-						if g.arenaTierSpentToday(tier) {
+						if g.arenaTierSpent(tier) {
 							t.Fatalf("day %d night=%v: tier %s must reopen at every phase change", tc.day, tc.night, tier)
 						}
 						g.arenaTierFoughtDay[tier] = g.dayNightDay
@@ -142,7 +142,7 @@ func TestDailyTimersSaveMigration(t *testing.T) {
 			if g.world.LastRespawnDay != tc.wantSpawn || g.arenaTierFoughtDay["easy"] != tc.wantArena {
 				t.Fatal("second load converted calendar dates twice")
 			}
-			if g.arenaTierSpentToday("easy") != (tc.wantArena == tc.phase) {
+			if g.arenaTierSpent("easy") != (tc.wantArena == tc.phase) {
 				t.Fatal("restored arena lock disagrees with phase")
 			}
 			g.world.Monsters = nil
@@ -172,7 +172,7 @@ func TestDailyTimersSaveDuringWait(t *testing.T) {
 			if err := g.applySave(wm, &saved); err != nil {
 				t.Fatal(err)
 			}
-			if g.arenaTierSpentToday("easy") {
+			if g.arenaTierSpent("easy") {
 				t.Fatal("save during wait failed to release the phase-based arena lock")
 			}
 		})

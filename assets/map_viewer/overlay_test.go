@@ -2271,6 +2271,8 @@ func TestOverlayEveryMapValidatesUntouched(t *testing.T) {
 		if shop == "" || talker == "" || fighter == "" || display == "" || marked == "" || guild == "" || hidden == "" || chest == nil || character.ItemCurrencyMerchants(character.NPCConfigInstance)[ingredient] != "" {
 			t.Fatalf("fixture: shop %q, talker %q, fighter %q, display %q, marked %q, guild %q, hidden %q, chest %v, ingredient %q", shop, talker, fighter, display, marked, guild, hidden, chest, ingredient)
 		}
+		dormant := overlayClone(npcs["pilgrim_moon1"].Dialogue)
+		dormant.Choices[0].Prop.DormantSprite = "missing_dormant_art"
 		typo := overlayClone(npcs[talker].Dialogue)
 		typo.Choices = append(typo.Choices, &character.NPCDialogueChoice{Text: "Rest here", Action: "tavern_resr"})
 		for _, row := range []struct {
@@ -2284,6 +2286,7 @@ func TestOverlayEveryMapValidatesUntouched(t *testing.T) {
 			{overlayNPCPath, []string{"npcs", talker, "dialogue"}, typo, "tavern_resr"},
 			{overlayNPCPath, []string{"npcs", fighter, "encounter", "rewards", "treasure_chest"}, chest, "give each chest its own ID"},
 			{overlayNPCPath, []string{"npcs", display, "shop_display"}, "missing_display_art", "missing shop_display sprite"},
+			{overlayNPCPath, []string{"npcs", "pilgrim_moon1", "dialogue"}, dormant, "missing dormant_sprite"},
 			{overlayNPCPath, []string{"npcs", guild, "guild", "art", "merchant"}, "missing_guild_art", "missing guild miniature"},
 			{overlayNPCPath, []string{"npcs", marked}, (*character.NPCData)(nil), fmt.Sprintf("references unknown NPC %q", marked)},
 			{overlayQuestsPath, []string{"quests", hidden, "hidden"}, false, fmt.Sprintf("reveals %q, which is not a hidden quest", hidden)},
@@ -2330,7 +2333,7 @@ func TestOverlayEveryMapValidatesUntouched(t *testing.T) {
 	{
 		story := v.story
 		v.story = nil // a story_events.yaml with no events
-		if _, err := v.planOverlaySave(draft("forest")); err == nil || !strings.Contains(err.Error(), "story events: hidden quest ") {
+		if _, err := v.planOverlaySave(draft("forest")); err == nil || !strings.Contains(err.Error(), "assets/story_events.yaml: hidden quest ") {
 			t.Errorf("a draft validated over a story with no beats: %v", err)
 		}
 		v.story = story
@@ -2388,7 +2391,7 @@ func TestOverlayEveryMapValidatesUntouched(t *testing.T) {
 			}
 			return bytes.Replace(raw, plate, []byte("illustration: story_missing_plate"), 1)
 		})
-		if _, err := v.planOverlaySave(draft("desert")); err == nil || !strings.Contains(err.Error(), "Campaign validation failed (split maps): map forest: ward ") || !strings.Contains(err.Error(), "story_missing_plate") {
+		if _, err := v.planOverlaySave(draft("desert")); err == nil || !strings.Contains(err.Error(), `Campaign validation failed (split maps): assets/map_configs.yaml: map "forest": ward `) || !strings.Contains(err.Error(), "story_missing_plate") {
 			t.Errorf("a draft validated while another map's ward has no plate: %v", err)
 		}
 		restore()

@@ -330,7 +330,7 @@ func (ui *UISystem) drawMapOverlay(screen *ebiten.Image) {
 	}
 	bounds := ui.atlasBounds()
 	terrain := ui.atlasTerrain(bounds)
-	view := layoutRect{l.body.x + 12, l.body.y + 12, l.body.w - 24, l.body.h - 24}
+	view := l.body.inset(12)
 	p := ui.atlas.projection(view, bounds)
 	canvas := uiClip(screen, image.Rect(view.x, view.y, view.right(), view.bottom()))
 	ui.onDisplayedInput(uiCommandPointer, view, func() { ui.handleAtlasPointer(view, bounds) })

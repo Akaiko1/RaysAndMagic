@@ -3,6 +3,7 @@
 #   . = cliff grass   V = scorched basalt   S = cold stream   H = heather (walk)
 #   M = bridge v0   N = bridge v1   E = chasm edge v0   J = chasm edge v1
 #   C = chasm bottom v0   F = chasm bottom v1 (impassable pits)
+#   Y = chasm pinnacle (columns standing in the pit, reached only by Fly)
 #   % = cliff wall   # = basalt wall   B = ruin wall   = = slate wall
 #   T = wind pine   A = rock outcrop   R = boulder   D = dragon bones (solid)
 #   W = tarn water   Q = deep tarn (impassable without Walk on Water)
@@ -72,7 +73,7 @@
 %....A..S...A...%%...A.........A...........V%
 %.......S.................EEEEEEEEEEEEBNBEEE%
 %.......S.....EEEEEEEEEEEECCCCCCCCCCCCCNCCCC%
-%EEEEEEEEMMEEECCCCCCCCCCCC@CCCCCCCCCCCCNCCCC%  >[npc:spell_lectern@dragon_cliffs_chasm_floor]
+%EEEEEEEEMMEEECCCCCCCCCCCC@CCCCCCCCCCCCNCCCC%  >[npc:spell_lectern@dragon_cliffs_pinnacle]
 %CCCCCCCCMMCCCCCCCCCCCCCCCCJJJJJJJJJJJBNBJJJ%
 %CCCCCCCCMMCCCJJJJJJJJJJJJ..................%
 %JJJJJJJJMMJJJ...A..........................%

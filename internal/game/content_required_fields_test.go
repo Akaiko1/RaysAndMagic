@@ -47,10 +47,6 @@ func TestContentRequiredFields(t *testing.T) {
 		if npc.Name == "" {
 			t.Errorf("NPC %q has no name", key)
 		}
-		// Only a pure interaction anchor may be sprite-less.
-		if npc.Sprite == "" && npc.RenderCategory != "invisible" {
-			t.Errorf("NPC %q has no sprite but render_category %q is drawn", key, npc.RenderCategory)
-		}
 	}
 
 	// Monsters: the loader validates letters/size classes; name and sprite

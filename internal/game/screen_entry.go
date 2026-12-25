@@ -29,9 +29,10 @@ var entryButtonDefs = []menuChoice{
 	{"quit", func() string { return uitext.Text("ui.menu_quit") }, func(g *MMGame) { g.exitRequested = true }},
 }
 
-// openEntryLoad opens the title screen's save list on its first row.
+// openEntryLoad opens the title screen's save list: the page the save lists
+// were last left on, the cursor on its first row.
 func (g *MMGame) openEntryLoad() {
-	g.entryMenuMode, g.slotSelection, g.savePage = EntryMenuLoad, 0, 0
+	g.entryMenuMode, g.slotSelection = EntryMenuLoad, 0
 }
 
 func entryButtons() []menuChoice { return entryButtonDefs }

@@ -239,55 +239,105 @@ func statPopupCloseRect(popup layoutRect) layoutRect {
 	return layoutRect{popup.x + popup.w - 40, popup.y + 12, 28, 28}
 }
 
-func memberPickerRect(screenW, screenH, popupW, rows, rowH int) layoutRect {
-	return centeredRect(screenW, screenH, popupW, 100+rows*rowH)
+const (
+	memberPickerRowH  = 28
+	memberPickerLineH = 20 // the title and every line of the prompt
+)
+
+func memberPickerRect(screenW, screenH, popupW, promptLines, rows int) layoutRect {
+	return centeredRect(screenW, screenH, popupW, 80+promptLines*memberPickerLineH+rows*memberPickerRowH)
 }
 
 func rosterScreenRect(screenW, screenH int) layoutRect {
 	return centeredRect(screenW, screenH, 560, 360)
 }
 
-// drawMemberPickerPopup is the shared centered pick-a-party-member overlay
-// behind the revival/heal/promotion pickers: dim, panel, title+prompt, one
-// hoverable row per target index. rowLabel formats a row; onPick fires on a
-// row click. onCancel==nil means not cancellable (no close X, ESC ignored).
-func (ui *UISystem) drawMemberPickerPopup(screen *ebiten.Image, title, prompt string, popupW int, targets []int, rowLabel func(idx int) string, onPick func(idx int), onCancel func(), interactive bool) {
+// memberPicker is the shared centered pick-a-party-member window: a title, a
+// wrapped prompt and one row per target index of the party.
+type memberPicker struct {
+	title, prompt string
+	w             int
+	targets       []int
+	rowLabel      func(idx int) string
+	onPick        func(idx int)
+	onCancel      func() // nil: not cancellable (no close X, ESC ignored)
+	unaffordable  bool   // the prompt names a price the party cannot pay: no row answers
+	interactive   bool
+}
+
+// heroRow is a picker row that tells heroes apart by class and level.
+func (g *MMGame) heroRow(idx int) string {
+	member := g.party.Members[idx]
+	return uitext.Text("picker.hero_row", idx+1, member.Name, member.Class.String(), member.Level)
+}
+
+func (ui *UISystem) drawMemberPicker(screen *ebiten.Image, p memberPicker) {
 	defer ui.useMetal(frameSilver)()
 	screenW := ui.game.config.GetScreenWidth()
 	screenH := ui.game.config.GetScreenHeight()
-	rowH := 28
-	popup := memberPickerRect(screenW, screenH, popupW, len(targets), rowH)
-	popupX, popupY, popupH := popup.x, popup.y, popup.h
+	prompt := wrapUIText(p.prompt, p.w-32)
+	popup := memberPickerRect(screenW, screenH, p.w, len(prompt), len(p.targets))
 
 	// Dim background
 	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 140})
 
 	// Panel
-	ui.drawPortraitFrame(screen, popupX, popupY, popupW, popupH)
+	ui.drawPortraitFrame(screen, popup.x, popup.y, popup.w, popup.h)
 
-	drawUIText(screen, title, popupX+16, popupY+16)
-	drawUIText(screen, prompt, popupX+16, popupY+36)
-
-	mouseX, mouseY := uiCursorPosition()
-	startY := popupY + 64
-	for row, idx := range targets {
-		r := layoutRect{popupX + 16, startY + row*rowH - 2, popupW - 32, rowH}
-		if isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom()) {
-			drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{60, 120, 180, 200})
-		}
-		drawUIText(screen, rowLabel(idx), r.x+8, uiRowTextY(r))
-		ui.onClick(r, interactive, func() { onPick(idx) })
+	drawUIText(screen, p.title, popup.x+16, popup.y+16)
+	promptInk, rowInk := color.RGBA{255, 255, 255, 255}, color.RGBA{255, 255, 255, 255}
+	if p.unaffordable {
+		promptInk, rowInk = purchasePriceColor(false), gameplayInk.muted
+	}
+	y := popup.y + 16
+	for _, line := range prompt {
+		y += memberPickerLineH
+		drawUITextColored(screen, line, popup.x+16, y, promptInk)
 	}
 
-	if onCancel == nil {
+	mouseX, mouseY := uiCursorPosition()
+	live := p.interactive && !p.unaffordable
+	for row, idx := range p.targets {
+		r := layoutRect{popup.x + 16, y + 26 + row*memberPickerRowH, popup.w - 32, memberPickerRowH}
+		if live && isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom()) {
+			drawFilledRect(screen, r.x, r.y, r.w, r.h, color.RGBA{60, 120, 180, 200})
+		}
+		drawUITextColored(screen, p.rowLabel(idx), r.x+8, uiRowTextY(r), rowInk)
+		ui.onClick(r, live, func() { p.onPick(idx) })
+	}
+
+	if p.onCancel == nil {
 		return
 	}
 	// ESC and a right click are handled in HandleInput (edge-tracked, cannot
 	// miss a press between Draws); here the close button and their hint.
-	ui.drawPopupCloseButton(screen, popupX+popupW-36, popupY+12, 24, interactive, func() {
-		onCancel()
-	})
-	drawUITextColored(screen, uitext.Text("picker.cancel"), popupX+16, popupY+popupH-28, gameplayInk.muted)
+	ui.drawPopupCloseButton(screen, popup.right()-36, popup.y+12, 24, p.interactive, p.onCancel)
+	drawUITextColored(screen, uitext.Text("picker.cancel"), popup.x+16, popup.bottom()-28, gameplayInk.muted)
+}
+
+// drawLessonPicker lists the heroes a teacher's spell is open to. With nobody
+// to teach it says why instead: npcs.yaml's own words when the party lacks the
+// school, or that those who have it know the spell already.
+func (ui *UISystem) drawLessonPicker(screen *ebiten.Image) {
+	g := ui.game
+	lesson := g.pendingLesson
+	name := spellName(spells.SpellID(lesson.Spell))
+	p := memberPicker{
+		title: uitext.Text("picker.lesson_title", name), prompt: uitext.Text("picker.lesson_prompt", lesson.Cost),
+		w: 380, rowLabel: g.heroRow, onPick: g.teachLesson, onCancel: g.cancelLesson,
+		interactive: ui.topModalLayer() == modalLayerLesson,
+	}
+	var known bool
+	p.targets, known = g.lessonLearners(lesson.Spell)
+	switch {
+	case len(p.targets) == 0 && known:
+		p.prompt = uitext.Text("picker.lesson_known", name)
+	case len(p.targets) == 0:
+		p.title, p.prompt = uitext.Text("picker.lesson_nobody", name), lesson.NoLearner
+	case !g.canAfford(lesson.Cost):
+		p.prompt, p.unaffordable = uitext.Text("dialog.service_cannot_afford", lesson.Cost), true
+	}
+	ui.drawMemberPicker(screen, p)
 }
 
 // drawRevivalPickerPopup draws the "Choose who to revive" overlay opened
@@ -305,8 +355,9 @@ func (ui *UISystem) drawRevivalPickerPopup(screen *ebiten.Image) {
 		return
 	}
 
-	ui.drawMemberPickerPopup(screen, uitext.Text("picker.revive_title"), uitext.Text("picker.revive_prompt"), 360, targets,
-		func(idx int) string {
+	ui.drawMemberPicker(screen, memberPicker{
+		title: uitext.Text("picker.revive_title"), prompt: uitext.Text("picker.revive_prompt"), w: 360, targets: targets,
+		rowLabel: func(idx int) string {
 			member := g.party.Members[idx]
 			status := character.ConditionUnconscious
 			if member.HasCondition(character.ConditionDead) {
@@ -314,12 +365,13 @@ func (ui *UISystem) drawRevivalPickerPopup(screen *ebiten.Image) {
 			}
 			return uitext.Text("picker.revive_row", idx+1, member.Name, status.String(), member.HitPoints, member.MaxHitPoints)
 		},
-		func(idx int) {
+		onPick: func(idx int) {
 			ok := g.applyReviveTo(g.revivalPickerItemIdx, idx)
 			g.resolvePickerQuickSource(g.revivalPickerItemIdx, ok)
 			g.revivalPickerOpen = false
 		},
-		g.cancelRevivalPicker, ui.topModalLayer() == modalLayerRevival)
+		onCancel: g.cancelRevivalPicker, interactive: ui.topModalLayer() == modalLayerRevival,
+	})
 }
 
 // drawHealPickerPopup draws the "Heal whom?" overlay opened when a heal potion
@@ -335,17 +387,19 @@ func (ui *UISystem) drawHealPickerPopup(screen *ebiten.Image) {
 		return
 	}
 
-	ui.drawMemberPickerPopup(screen, uitext.Text("picker.heal_title"), uitext.Text("picker.heal_prompt"), 360, targets,
-		func(idx int) string {
+	ui.drawMemberPicker(screen, memberPicker{
+		title: uitext.Text("picker.heal_title"), prompt: uitext.Text("picker.heal_prompt"), w: 360, targets: targets,
+		rowLabel: func(idx int) string {
 			member := g.party.Members[idx]
 			return uitext.Text("picker.heal_row", idx+1, member.Name, member.HitPoints, member.MaxHitPoints)
 		},
-		func(idx int) {
+		onPick: func(idx int) {
 			ok := g.applyHealTo(g.healPickerItemIdx, idx)
 			g.resolvePickerQuickSource(g.healPickerItemIdx, ok)
 			g.healPickerOpen = false
 		},
-		g.cancelHealPicker, ui.topModalLayer() == modalLayerHeal)
+		onCancel: g.cancelHealPicker, interactive: ui.topModalLayer() == modalLayerHeal,
+	})
 }
 
 // drawRosterScreen is the tavern party-management modal: a left column of the 4
@@ -497,17 +551,15 @@ func (ui *UISystem) drawPromotionPickerPopup(screen *ebiten.Image) {
 		return
 	}
 
-	ui.drawMemberPickerPopup(screen, title, uitext.Text("picker.promotion_prompt"), 380, targets,
-		func(idx int) string {
-			member := g.party.Members[idx]
-			return uitext.Text("picker.promotion_row", idx+1, member.Name, member.Class.String(), member.Level)
-		},
-		func(idx int) {
+	ui.drawMemberPicker(screen, memberPicker{
+		title: title, prompt: uitext.Text("picker.promotion_prompt"), w: 380, targets: targets, rowLabel: g.heroRow,
+		onPick: func(idx int) {
 			itemIdx := g.promotionPickerItemIdx
 			g.promotionPickerOpen = false
 			g.applyPromotionKind(kind, idx, itemIdx)
 		},
-		nil, ui.topModalLayer() == modalLayerPromotion)
+		interactive: ui.topModalLayer() == modalLayerPromotion,
+	})
 }
 
 // drawLevelUpChoicePopup is a hero's skill choice: the HUD chip's crown and
@@ -746,6 +798,10 @@ func (ui *UISystem) drawNPCDialog(screen *ebiten.Image) {
 		ui.drawBuffServiceDialog(screen, dialogX, dialogY, dialogWidth, dialogHeight)
 	case dialogKindTavern:
 		ui.drawTavernDialog(screen, dialogX, dialogY, dialogWidth, dialogHeight)
+	case dialogKindReceiver:
+		ui.drawReceiverPanel(screen, dlg)
+	case dialogKindPlates:
+		ui.drawPlatesPanel(screen, dlg)
 	case dialogKindCardCollector:
 		ui.drawCardCollectorDialog(screen, dialogX, dialogY, dialogHeight)
 	default:

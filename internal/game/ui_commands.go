@@ -97,6 +97,7 @@ func (ui *UISystem) cancelWidgetPointerGestures() {
 	g := ui.game
 	ui.atlas.dragging, ui.atlas.pointerReady = false, false
 	g.entryMenuRootPressArmed = false
+	g.device.drag = dragGesture{}
 	if g.partyCreate != nil {
 		g.partyCreate.clearPending()
 		g.partyCreate.clearDrag()
@@ -243,6 +244,10 @@ func (ui *UISystem) displayIdentity() uiDisplayIdentity {
 			add(uint64(q.DynamicTarget))
 			add(uint64(boolInt(q.Completed)))
 			add(uint64(boolInt(q.RewardsClaimed)))
+			add(uint64(len(q.Activity.Collected)))
+			for _, set := range [...]quests.PlateSet{q.Activity.Plates.Dead, q.Activity.Plates.Pressed, q.Activity.Plates.Marked} {
+				add(uint64(set))
+			}
 			// EachQuest walks a map: combine independently hashed entries so
 			// iteration order cannot invalidate an unchanged display.
 			id.questState ^= h

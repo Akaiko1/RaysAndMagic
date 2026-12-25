@@ -257,12 +257,8 @@ func TestHoverKeepsProjectedSpriteInPlace(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := fxPreviewForTest(t, cfg)
 	g := p.g
-	defer g.Shutdown()
 	g.editorPreview = nil // enable gameplay pointer picking on the empty stage
 	g.appScreen = AppScreenInGame
 	g.combatPreferences.WideView = true

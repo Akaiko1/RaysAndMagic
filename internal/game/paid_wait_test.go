@@ -60,6 +60,9 @@ func TestPaidServiceAuthoredResponse(t *testing.T) {
 					if g.selectedChoice < 0 {
 						t.Fatal("wait choice is not selectable")
 					}
+					if label := g.dialogueChoiceLabel(choice); !strings.Contains(label, fmt.Sprintf("(%d gold)", choice.Cost)) {
+						t.Fatalf("row %q does not show its price %d", label, choice.Cost)
+					}
 					(&InputHandler{game: g}).executeEncounterChoice()
 					want := strings.ReplaceAll(choice.Response, "{cost}", fmt.Sprint(choice.Cost))
 					if state == "success" {

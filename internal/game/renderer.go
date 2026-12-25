@@ -92,7 +92,11 @@ type Renderer struct {
 	floorTextureIndexPixels []byte // Retained for event-driven ice material updates.
 	frozenFloorTiles        [][2]int
 	actorSpell              actorSpellRenderer
+	floatingShapes          []floatingShape // the quest shapes of this frame
+	elementOptions          ebiten.DrawTrianglesShaderOptions
+	devicesWarmed           bool
 	floorShoreMap           *ebiten.Image
+	abysses                 abyssMap
 	floorTexAtlas           *ebiten.Image
 	floorTexGroups          map[string]floorTextureGroup
 	floorTexCount           int
@@ -1899,13 +1903,13 @@ func (r *Renderer) renderSingleHit(screen *ebiten.Image, screenX int, hit *Rayca
 	}
 }
 
-// maxFloorShaderLights is the Lights capacity floor_material.kageinc declares
+// maxFloorShaderLights is the Lights capacity ground_light.kageinc declares
 // under the same name (TestShaderConstantsMatchGo). 16 starved torch-lined maps (distant pools popped in only at point-blank);
 // the shader's squared-distance early-out makes 32 affordable.
 const maxFloorShaderLights = 32
 
-// maxFloorHeatSources bounds the fire cells whose heat tints the floor; the
-// nearest are kept. floor_material.kageinc declares it too.
+// maxFloorHeatSources bounds the fire cells whose heat tints the ground; the
+// nearest are kept. ground_light.kageinc declares it too.
 const maxFloorHeatSources = 8
 
 // Fire zones glow warm on the floor around them instead of drawing flames on
@@ -2041,11 +2045,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	setVec2("TexTileSize", float32(r.floorTexTileW), float32(r.floorTexTileH))
 	setFloat("ViewDist", float32(r.game.camera.ViewDist))
 	setFloat("MinBrightness", float32(r.game.config.Graphics.BrightnessMin))
-	ambient := r.ambientLight
-	if ambient <= 0 {
-		ambient = 1
-	}
-	setFloat("Ambient", float32(ambient))
+	setFloat("Ambient", float32(r.mapAmbient()))
 	if weather := r.atmosphere.weather; weather.kind == config.WeatherCodeRain {
 		setVec2("Rain", weather.age, weather.strength)
 	} else {
@@ -2084,6 +2084,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	}
 	// Fields and marks lie on the whole floor and place this quad themselves.
 	view := floorViewport{float64(screenWidth), float64(bottom), horizon, rowFactor, worldProjectionOf(screen)}
+	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount, heatCount)
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
 }
@@ -2811,6 +2812,7 @@ const (
 	SpriteTypeMist
 	SpriteTypeDoorLintel
 	SpriteTypeWallEnd
+	SpriteTypeFloatingShape
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3265,6 +3267,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	r.prepareCrossedTrees()
 	r.beginMonsterPickFrame()
 	sprites := r.unifiedSprites
+	clear(r.sceneryPropFronts) // of the props they point at
 	r.sceneryPropFronts, r.facadeParts = r.sceneryPropFronts[:0], r.facadeParts[:0]
 
 	// Camera properties for frustum culling
@@ -3417,9 +3420,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		if r.game.usesPropModel(npc) {
 			continue // solid props enter the shared world-mesh painter
 		}
-		// Spriteless NPCs (e.g. invisible portal gates) render nothing - they
-		// exist only as an interaction anchor; their tile shows through instead.
-		if npc.Sprite == "" || npc.Sprite == "none" {
+		if !r.game.drawsNPC(npc) {
 			continue
 		}
 		// Spent statues (hide_when_visited) vanish once used; kept in the world
@@ -3582,6 +3583,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// monsters painted over them, and a trap parts at the body standing in it.
 	r.unifiedSprites = sprites
 	r.collectWorldModels()
+	sprites = r.collectFloatingShapes(sprites)
 	r.drawCeilingLight(screen)
 	r.atmosphere.mistLaid = 0
 	if r.atmosphere.weather.kind == config.WeatherCodeFog {
@@ -3692,6 +3694,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.drawTechniqueHit(screen, s)
 		case SpriteTypeZoneEffect:
 			r.drawZoneVisual(screen, r.zoneVisuals[s.tileX])
+		case SpriteTypeFloatingShape:
+			r.drawFloatingShape(screen, r.floatingShapes[s.tileX], false)
 		case SpriteTypeProjectile:
 			switch s.tileX {
 			case projectileEntryArrow:

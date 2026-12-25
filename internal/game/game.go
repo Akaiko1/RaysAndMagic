@@ -670,6 +670,8 @@ type MMGame struct {
 	autoBuildPreviewCache map[character.CharacterClass][]autoBuildPreview
 	settingsSaveError     string
 	settingsSaveFailures  map[string]bool
+	savePageKept          int // the savePage the display settings were last written with
+	saveListWasOpen       bool
 	// interfaceFrames: every interface size preset resolved for the current
 	// window by the last Layout (Settings > Display reads their status).
 	interfaceFrames []interfaceSizeFrame
@@ -765,6 +767,10 @@ type MMGame struct {
 	// suppressed, so the player can inspect any present ally's inventory. Zero
 	// value (false) is the safe default.
 	parkSelection bool
+	// turnOpener is the hero selected when the next party turn starts: the one
+	// the player last picked by hand, while the turns end by a step or a pass.
+	// A turn the party plays out gives it back to the first hero.
+	turnOpener int
 
 	// Promotion picker: when more than one party member is eligible for a
 	// promotion (Archmage/Lich), this modal lists them. promotionPickerKind is
@@ -1444,8 +1450,8 @@ func (g *MMGame) nearestNPCAtScreen(clickX, clickY int, maxDist float64) (npc *c
 	clickX, clickY = g.uiToWorldPoint(clickX, clickY)
 	party := g.logicalCameraPose()
 	for _, n := range currentWorld.NPCs {
-		if n.Sprite == "" || n.Sprite == "none" {
-			continue // invisible portal NPCs aren't clickable
+		if !g.drawsNPC(n) {
+			continue
 		}
 		if !g.npcTakesInteraction(n) {
 			continue
@@ -2157,6 +2163,7 @@ func (g *MMGame) uiPixelScale() float64 {
 // Shutdown releases threading resources. Safe to call multiple times only via
 // the threading components' own idempotency - call once on game exit.
 func (g *MMGame) Shutdown() {
+	g.keepSavePage() // the window can close over an open save list
 	g.abandonClassic()
 	g.pendingWard = nil
 	g.activeNotice = nil
@@ -2620,7 +2627,7 @@ func (g *MMGame) refreshMonsterAIState() {
 		// Sealed boss (passive-until-quest, no evade radius) -> freeze on its spawn
 		// until the quest unseals it. An evasive boss WITH an evade radius still
 		// skitters and blinks, so it is excluded.
-		m.BossDormant = evasive && m.EvadeRadiusTiles == 0
+		m.BossDormant = evasive && m.SealedUntilQuest() != ""
 		// Bind live scope for actors imported directly by world loading too.
 		g.stampMonsterHome(g.world, m)
 		m.RefreshBossAggro()
@@ -2766,9 +2773,26 @@ func (g *MMGame) selectPartyMemberManually(idx int) bool {
 	if idx < 0 || idx >= len(g.party.Members) || g.party.Members[idx] == nil {
 		return false
 	}
-	g.selectedChar = idx
+	g.selectedChar, g.turnOpener = idx, idx
 	g.parkSelection = true
 	return true
+}
+
+// resetSelection starts a run, new or loaded, with nobody picked by hand: the
+// first hero who can act in its mode is selected, or the first one standing
+// while every one of them recovers.
+func (g *MMGame) resetSelection() {
+	g.selectedChar, g.turnOpener, g.parkSelection = 0, 0, false
+	ready := g.rtCharReady
+	if g.turnBasedMode {
+		ready = g.canSelectChar
+	}
+	for _, fits := range []func(int) bool{ready, func(i int) bool { return g.party.Members[i].CanAct() }} {
+		if idx := g.firstPartyIndex(fits); idx >= 0 {
+			g.selectedChar = idx
+			return
+		}
+	}
 }
 
 func (g *MMGame) focusModeActive() bool {
@@ -2828,9 +2852,12 @@ func (g *MMGame) partyAllExhausted() bool {
 
 // firstEligiblePartyIndex returns the lowest party index of a character who
 // can still act this round. Returns -1 if none.
-func (g *MMGame) firstEligiblePartyIndex() int {
+func (g *MMGame) firstEligiblePartyIndex() int { return g.firstPartyIndex(g.canSelectChar) }
+
+// firstPartyIndex returns the lowest party index that fits, or -1.
+func (g *MMGame) firstPartyIndex(fits func(idx int) bool) int {
 	for i := range g.party.Members {
-		if g.canSelectChar(i) {
+		if fits(i) {
 			return i
 		}
 	}
@@ -3152,7 +3179,9 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 		m.ActionsRemaining = g.slowedActions(m, m.ActionsRemaining)
 		m.TBRoundActionFloor = min(m.TBRoundActionFloor, m.ActionsRemaining)
 	}
-	if idx := g.firstEligiblePartyIndex(); idx >= 0 {
+	if g.canSelectChar(g.turnOpener) {
+		g.selectedChar = g.turnOpener
+	} else if idx := g.firstEligiblePartyIndex(); idx >= 0 {
 		g.selectedChar = idx
 	}
 	// Pull any stacked mobs onto distinct tiles before the player aims - TB fires
@@ -3559,6 +3588,7 @@ func (g *MMGame) enterTurnBasedMode(automatic bool) {
 		// A first entry into TB starts a normal party turn. A return from RT
 		// deliberately does not: its slots/current turn were left intact.
 		g.resetTurnBasedRound()
+		g.turnOpener = 0
 		g.startPartyTurn(true)
 	}
 	g.turnBasedTurnSuspended = false

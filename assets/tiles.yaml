@@ -140,8 +140,13 @@ tiles:
     fly_over: true
     render_type: "floor"
     sprite: ""
-    floor_texture_group: "chasm"
     floor_color: [20, 25, 30]
+    abyss:
+      solstice_fire: forge_shaft
+      solstice_water: flooded_well
+      solstice_earth: crystal_hollow
+      solstice_air: open_sky
+      solstice_vestibule: clockwork_shaft
     letter: "~"
     biomes: ["solstice_fire", "solstice_water", "solstice_earth", "solstice_air", "solstice_vestibule"]
 
@@ -2210,11 +2215,11 @@ tiles:
     letter: "S"
     biomes: ["dragon_cliffs"]
 
-  # Bridge / chasm-edge / chasm-floor each have TWO explicit variant tiles
-  # (0 and 1) instead of one tile randomly picking a variant, so a level
-  # designer places a specific look deliberately. Variant 0 keeps the original
-  # letter (and is what's already on the map); variant 1 is a new letter with a
-  # distinct floor_color so the two read apart in the editor legend.
+  # The bridge, the chasm edge and the chasm floor are two tiles each, v0 and
+  # v1, with a letter of their own, so a level designer picks one deliberately.
+  # The two bridges have their own planks. The edges share one texture and the
+  # floors one abyss: they differ only in floor_color (the map, the editor
+  # legend) and floor_near_color.
   # Quest-spawned bridge planks (applied via quests.yaml on_complete_tiles -
   # never placed by map letter, hence no letter).
   quest_bridge:
@@ -2243,6 +2248,7 @@ tiles:
     floor_color: [92, 70, 48]
     floor_near_color: [124, 94, 62]
     floor_texture_group: "bridge_0"
+    spans_abyss: true
     letter: "M"
     biomes: ["dragon_cliffs"]
 
@@ -2258,6 +2264,7 @@ tiles:
     floor_color: [126, 96, 58]
     floor_near_color: [150, 116, 72]
     floor_texture_group: "bridge_1"
+    spans_abyss: true
     letter: "N"
     biomes: ["dragon_cliffs"]
 
@@ -2272,7 +2279,7 @@ tiles:
     exclude_as_under_floor: true
     floor_color: [78, 76, 70]
     floor_near_color: [104, 98, 82]
-    floor_texture_group: "chasm_edge_0"
+    floor_texture_group: "basalt"
     letter: "E"
     biomes: ["dragon_cliffs"]
 
@@ -2287,7 +2294,7 @@ tiles:
     exclude_as_under_floor: true
     floor_color: [112, 104, 88]
     floor_near_color: [136, 126, 104]
-    floor_texture_group: "chasm_edge_1"
+    floor_texture_group: "basalt"
     letter: "J"
     biomes: ["dragon_cliffs"]
 
@@ -2303,9 +2310,9 @@ tiles:
     render_type: "floor"
     floor_color: [28, 38, 48]
     floor_near_color: [42, 54, 62]
-    floor_texture_group: "chasm_floor_0"
+    abyss: river_gorge
+    terrain_edge: columns
     letter: "C"
-    impassable_aura: true   # a pit: glows as impassable though it reads like ground
     biomes: ["dragon_cliffs"]
 
   dragon_cliffs_chasm_floor_b:
@@ -2320,9 +2327,27 @@ tiles:
     render_type: "floor"
     floor_color: [44, 58, 70]
     floor_near_color: [60, 74, 86]
-    floor_texture_group: "chasm_floor_1"
+    abyss: river_gorge
+    terrain_edge: columns
     letter: "F"
-    impassable_aura: true
+    biomes: ["dragon_cliffs"]
+
+  # A stack of columns standing in the gorge: ground for what is out of reach
+  # without Fly.
+  dragon_cliffs_pinnacle:
+    name: "Chasm Pinnacle"
+    type: "floor"
+    solid: false
+    transparent: true
+    walkable: false
+    blocks_pickup: true
+    fly_over: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [70, 66, 60]
+    floor_near_color: [92, 86, 76]
+    floor_texture_group: "basalt"
+    letter: "Y"
     biomes: ["dragon_cliffs"]
 
   dragon_cliffs_cliff:

@@ -202,7 +202,7 @@ func TestAlchemyTradeMaterialsFailAtBoot(t *testing.T) {
 				return
 			}
 			named := slices.ContainsFunc(tc.merchants, func(m string) bool { return strings.Contains(string(out), m) })
-			if err == nil || !strings.Contains(string(out), "NPC catalog: alchemy materials:") || !strings.Contains(string(out), tc.reserved) || !named {
+			if err == nil || !strings.Contains(string(out), "assets/npcs.yaml: alchemy materials:") || !strings.Contains(string(out), tc.reserved) || !named {
 				t.Fatalf("merchant currency %q (%v) was not rejected at boot: %v\n%s", tc.reserved, tc.merchants, err, out)
 			}
 		})

@@ -25,11 +25,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	g, r := p.g, p.g.gameLoop.renderer
 	g.handleResize(image.Pt(640, 480), image.Pt(640, 480))
 	p.clearTransient()
@@ -66,11 +62,10 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 						}
 						startX, startY := g.world.StartX, g.world.StartY
 						defer func() { g.world.Tiles = originalTiles; g.world.StartX, g.world.StartY = startX, startY }()
-						chasm, _ := world.GlobalTileManager.GetTileTypeFromKey("dragon_cliffs_chasm_floor")
-						if effectKind == "impassable" && !tileShowsImpassableAura(world.GlobalTileManager.GetTileData(chasm)) {
-							t.Error("missing chasm fixture")
-							return
-						}
+						chasm, _ := world.GlobalTileManager.GetTileTypeFromKey("dragon_cliffs_pinnacle")
+						aura := world.GlobalTileManager.GetTileData(chasm)
+						defer func(shown bool) { aura.ImpassableAura = shown }(aura.ImpassableAura)
+						aura.ImpassableAura = true
 						g.config.Graphics.ImpassableAura.Enabled = true
 						dst := ebiten.NewImage(g.worldWidth(), g.worldHeight())
 						defer dst.Deallocate()

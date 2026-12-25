@@ -23,7 +23,7 @@ type saveListLayout struct {
 // makeSaveListLayout fills panel inside inset: a heading, the page's rows, the
 // pager, then the key hint (and Back on the title page).
 func makeSaveListLayout(panel layoutRect, inset int, withBack bool) saveListLayout {
-	c := layoutRect{panel.x + inset, panel.y + inset, panel.w - 2*inset, panel.h - 2*inset}
+	c := panel.inset(inset)
 	l := saveListLayout{panel: panel, title: layoutRect{c.x, c.y, c.w, saveListTitleH}}
 	y := l.title.bottom() + saveListGap
 	for i := range l.rows {

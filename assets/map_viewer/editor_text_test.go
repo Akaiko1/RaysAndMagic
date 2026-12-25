@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,7 +107,9 @@ func TestEditorRenderedCatalogText(t *testing.T) {
 	}
 	for _, tiles := range []map[string]*config.TileData{world.GlobalTileManager.ListTiles(), world.GlobalTileManager.ListSpecialTiles()} {
 		for key, def := range tiles {
-			check(key, strings.Join(appendTileTooltipLines(nil, def), "\n"))
+			for _, biome := range append(slices.Clone(def.Biomes), "") {
+				check(key, strings.Join(appendTileTooltipLines(nil, def, biome), "\n"))
+			}
 		}
 	}
 	for key, def := range character.NPCConfigInstance.NPCs {

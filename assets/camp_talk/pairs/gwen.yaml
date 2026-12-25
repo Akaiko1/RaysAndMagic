@@ -874,10 +874,10 @@ scenes:
   - id: grikka_gwen_pit_supper
     kind: event
     cast: [grikka, gwen]
-    if: {quest_done: [pit_standing]}
+    if: {quest_claimed: [pit_standing]}
     lines:
       - {by: gwen, text: "Nadira's three duels. I would have fought them for free."}
-      - {by: grikka, text: "Nadira was tired of boasts. You won three and boasted all the way back to her."}
+      - {by: grikka, text: "Nadira was tired of boasts. You won three, and you have boasted ever since."}
       - {by: gwen, text: "Three wins is not a boast. It is a count."}
 
   - id: grikka_gwen_oruun_purse
