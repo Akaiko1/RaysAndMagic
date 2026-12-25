@@ -63,8 +63,9 @@ type (
 // UISystem handles all user interface rendering and logic
 type UISystem struct {
 	entryScene      entryScenery
-	statusGlyphs    statusGlyphBatch // Reused by condition effects on party cards.
-	sealBadges      []stackBadge     // Reused by each party card's seal column.
+	statusGlyphs    statusGlyphBatch   // Reused by condition effects on party cards.
+	deviceMesh      actorSpellRenderer // Reused by the shader quads of quest devices.
+	sealBadges      []stackBadge       // Reused by each party card's seal column.
 	modeDomainIcons map[string]modeDomainIconCache
 	// The Storage Clerk's collections screen: the surface's reused draw
 	// state, catalog items per key, and the bag's filed indices.

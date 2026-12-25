@@ -33,6 +33,10 @@ type propModel struct {
 	// apart: an upright plane through the origin parts any two moving parts,
 	// their pivots level and equally far from it.
 	apart bool
+	// layered: the whole model draws on the supersampled layer (drawWorldLayer),
+	// painted as one body at its middle's depth. It is solid, so nothing but
+	// what floats over it ever stands among its faces.
+	layered bool
 	// A fired model's effects: waves builds into b.triangles, far to near,
 	// faces that pass among the model's own; plume draws over them.
 	waves, plume func(b *worldModelBuilder)
@@ -77,15 +81,27 @@ func propModelReach(m *propModel) float64 {
 	return reach
 }
 
-var propModelCache sync.Map // immutable geometry keyed by the complete authored specification
+var propModelCache sync.Map // immutable geometry by propModelKey
+
+// propModelKey is all a model is built from: what its NPC authors and, for a
+// stand, the colour of the figure over it.
+type propModelKey struct {
+	spec character.NPCPropModel
+	gem  [3]int
+}
 
 func cachedPropModel(spec character.NPCPropModel) *propModel {
-	if m, ok := propModelCache.Load(spec); ok {
+	return cachedGemModel(spec, [3]int{})
+}
+
+func cachedGemModel(spec character.NPCPropModel, gem [3]int) *propModel {
+	key := propModelKey{spec, gem}
+	if m, ok := propModelCache.Load(key); ok {
 		return m.(*propModel)
 	}
-	m := buildPropModel(spec)
+	m := buildPropModel(key)
 	m.reach = propModelReach(m)
-	actual, _ := propModelCache.LoadOrStore(spec, m)
+	actual, _ := propModelCache.LoadOrStore(key, m)
 	return actual.(*propModel)
 }
 
@@ -184,12 +200,19 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 	}
 }
 
-func buildPropModel(spec character.NPCPropModel) *propModel {
+func buildPropModel(key propModelKey) *propModel {
+	spec := key.spec
 	b := &worldModelBuilder{}
 	m := &propModel{settled: 1}
 	switch spec.Shape {
 	case "thieves_guild":
 		return buildGuildModel(spec)
+	case "receiver":
+		return buildReceiverModel(spec)
+	case "stand":
+		return buildStandModel(spec, key.gem)
+	case "wide_stand":
+		return buildWideStandModel(spec, key.gem)
 	case "crates":
 		m.height = 1
 		for index, box := range [][5]float64{{-.28, 0, 0, .48, -.14}, {.26, .04, 0, .5, .12}, {-.11, .075, .50, .49, -.28}} {
@@ -321,11 +344,16 @@ var unitFaceUV = [4][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
 func (b *worldModelBuilder) surfaceQuad(points [4]worldModelPoint, uv [4][2]float64, color [3]int, material int) {
 	for _, corners := range [2][3]int{{0, 1, 2}, {0, 2, 3}} {
 		a, c, d := corners[0], corners[1], corners[2]
-		before := len(b.triangles)
-		b.triangle(points[a], points[c], points[d], color, material, 1)
-		if len(b.triangles) > before {
-			b.triangles[before].uv = [3][2]float64{uv[a], uv[c], uv[d]}
-		}
+		b.surfaceTriangle([3]worldModelPoint{points[a], points[c], points[d]}, [3][2]float64{uv[a], uv[c], uv[d]}, color, material)
+	}
+}
+
+// surfaceTriangle is an opaque face with its own material coordinates.
+func (b *worldModelBuilder) surfaceTriangle(points [3]worldModelPoint, uv [3][2]float64, color [3]int, material int) {
+	before := len(b.triangles)
+	b.triangle(points[0], points[1], points[2], color, material, 1)
+	if len(b.triangles) > before {
+		b.triangles[before].uv = uv
 	}
 }
 

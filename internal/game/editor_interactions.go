@@ -100,6 +100,15 @@ func (g *MMGame) projectAdventureConfig(key string, a *config.AdventureConfig) *
 	return &result
 }
 
+// EditorNPCPicture is the sprite the editor shows for an NPC: its own art or,
+// for a model without a flat form, its symbol on the world map.
+func EditorNPCPicture(npc *character.NPCData) string {
+	if m := npc.PropModel; m != nil && m.AlwaysSolid() {
+		return loadedAtlasStyle.PropShapes[m.Shape]
+	}
+	return npc.Sprite
+}
+
 func EditorTimedBuffIDs() []string {
 	g := &MMGame{}
 	var ids []string

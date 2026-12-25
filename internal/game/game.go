@@ -1449,8 +1449,8 @@ func (g *MMGame) nearestNPCAtScreen(clickX, clickY int, maxDist float64) (npc *c
 	clickX, clickY = g.uiToWorldPoint(clickX, clickY)
 	party := g.logicalCameraPose()
 	for _, n := range currentWorld.NPCs {
-		if n.Sprite == "" || n.Sprite == "none" {
-			continue // invisible portal NPCs aren't clickable
+		if !g.drawsNPC(n) {
+			continue
 		}
 		if !g.npcTakesInteraction(n) {
 			continue

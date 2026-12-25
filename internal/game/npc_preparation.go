@@ -2,33 +2,36 @@ package game
 
 import (
 	uitext "ugataima/assets/text"
-	"ugataima/internal/character"
 	"ugataima/internal/spells"
 )
 
-// teachPreparationSpell sells one lesson; its lines are the spell trader's.
-func (ih *InputHandler) teachPreparationSpell(c *character.NPCDialogueChoice) {
-	g := ih.game
-	if c.Cost <= 0 || g.selectedChar < 0 || g.selectedChar >= len(g.party.Members) {
-		return
+// lessonLearners lists the party members a teacher's spell is open to; known
+// reports a hero who has the school and the spell already.
+func (g *MMGame) lessonLearners(spell string) (learners []int, known bool) {
+	for i, hero := range g.party.Members {
+		if !canCharacterLearnNPCSpell(hero, spell) {
+			continue
+		}
+		if hero.KnowsSpell(spells.SpellID(spell)) {
+			known = true
+		} else {
+			learners = append(learners, i)
+		}
 	}
-	hero := g.party.Members[g.selectedChar]
-	if hero == nil {
-		return
-	}
-	name := spellName(spells.SpellID(c.Spell))
-	if !canCharacterLearnNPCSpell(hero, c.Spell) {
-		g.AddCombatMessage(uitext.Text("dialog.cannot_learn_matching_magic_school_is_not", hero.Name, name))
-		return
-	}
-	if !g.canAfford(c.Cost) {
-		g.AddCombatMessage(uitext.Text("dialog.service_cannot_afford", c.Cost))
-		return
-	}
-	if !hero.LearnSpell(spells.SpellID(c.Spell)) {
-		g.AddCombatMessage(uitext.Text("dialog.cannot_be_taught_right_now", name))
-		return
-	}
-	g.spendGold(c.Cost)
-	g.AddCombatMessage(uitext.Text("dialog.learned", hero.Name, name))
+	return learners, known
 }
+
+// teachLesson sells the open lesson to one hero. Teach first, charge after:
+// a lesson that does not take costs nothing.
+func (g *MMGame) teachLesson(idx int) {
+	lesson, hero := g.pendingLesson, g.party.Members[idx]
+	if !g.canAfford(lesson.Cost) || !hero.LearnSpell(spells.SpellID(lesson.Spell)) {
+		return
+	}
+	g.spendGold(lesson.Cost)
+	g.AddCombatMessage(uitext.Text("dialog.learned", hero.Name, spellName(spells.SpellID(lesson.Spell))))
+	g.cancelLesson()
+}
+
+// cancelLesson returns to the conversation the hero picker was opened from.
+func (g *MMGame) cancelLesson() { g.pendingLesson = nil }

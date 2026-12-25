@@ -792,7 +792,7 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 			// Whatever the 3D props setting, so turning it on draws at once.
 			// The trees do not depend on how far the prop has been used.
 			pose := r.game.propPose(npc)
-			pose.progress = 0
+			pose.progress, pose.filled = 0, 0
 			if _, seen := propPoses[pose]; !seen {
 				propPoses[pose] = struct{}{}
 				plan.propPoses = append(plan.propPoses, pose)

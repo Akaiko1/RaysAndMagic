@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/game"
 	"ugataima/internal/world"
 )
 
@@ -54,7 +55,11 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 			check("Spells for sale", n.Type == character.NPCTypeSpellTrader)
 			check("Guild membership", n.Type == character.NPCTypeThievesGuild)
 			check("Facade width (tiles)", n.RenderCategory == "wide_landmark")
-			check("Sprite", n.RenderCategory != "invisible")
+			drawn := n.RenderCategory != "invisible"
+			check("Sprite", drawn && (n.PropModel == nil || !n.PropModel.AlwaysSolid()))
+			if (game.EditorNPCPicture(n) != "") != drawn {
+				t.Fatalf("%s / %s is drawn %t, pictured as %q", m.Key, s.NPCKey, drawn, game.EditorNPCPicture(n))
+			}
 			check("Guardian ward", d.wardAt(s.X, s.Y) >= 0)
 			check("+ Guardian ward", walk && d.wardAt(s.X, s.Y) < 0)
 			if walk {

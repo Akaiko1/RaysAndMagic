@@ -4,11 +4,11 @@
 quests:
   solstice_survey:
     name: "The Surveyor's Contradiction"
-    description: "Read three distinct survey markers on the approach, then report to Velna."
+    description: "Pace out the three survey markers on the Solstice Approach, then report to Velna."
     type: "interact"
     target_monster: "solstice_survey"
     target_count: 3
-    progress_text: "readings recorded"
+    progress_text: "markers paced"
     rewards:
       gold: 600
       experience: 800
@@ -17,11 +17,11 @@ quests:
 
   solstice_expedition:
     name: "The Missing Expedition"
-    description: "Recover the measuring instrument and three separate journal pages from the abandoned camps."
+    description: "Search the two abandoned camps for the measuring wheel and three pages of Pell's journal, then report to Velna."
     type: "interact"
     target_monster: "solstice_expedition"
     target_count: 4
-    progress_text: "readings recorded"
+    progress_text: "finds recovered"
     rewards:
       gold: 800
       experience: 1000
@@ -29,12 +29,12 @@ quests:
       objectives: [{"token": "instrument", "map": "solstice_approach", "event": "interact"}, {"token": "page_1", "map": "solstice_approach", "event": "interact"}, {"token": "page_2", "map": "solstice_approach", "event": "interact"}, {"token": "page_3", "map": "solstice_approach", "event": "interact"}]
 
   solstice_anchors:
-    name: "Four Anchor Points"
-    description: "Recover four calibration bearings and install each in its matching entrance socket."
+    name: "The Empty Receiver"
+    description: "Take the four shapes from their stands on the Solstice Approach, set each in its hollow in the receiver by the door, then report to Velna."
     type: "interact"
     target_monster: "solstice_anchors"
     target_count: 8
-    progress_text: "readings recorded"
+    progress_text: "shapes taken and set"
     rewards:
       gold: 1000
       experience: 1200
@@ -43,24 +43,37 @@ quests:
 
   solstice_schedule:
     name: "The Engineers' Schedule"
-    description: "Read the calibration disc by day and night, then align its seven positions in timetable order."
+    description: "Press every safe plate on the Schedule Disc by the door, then report to Velna. The sun stand and the moon stand beside it show which plates are safe."
     type: "interact"
     target_monster: "solstice_schedule"
-    target_count: 3
-    progress_text: "readings recorded"
+    target_count: 1
+    progress_text: "disc cleared"
     rewards:
       gold: 700
       experience: 1000
     activity:
-      objectives: [{"token": "day_reading", "map": "solstice_approach", "event": "interact", "phase": "day"}, {"token": "night_reading", "map": "solstice_approach", "event": "interact", "phase": "night"}, {"token": "alignment", "map": "solstice_approach", "event": "interact", "requires": ["day_reading", "night_reading"], "sequence": ["1", "2", "3", "4", "5", "6", "7"]}]
+      objectives:
+        - {token: day_reading, map: solstice_approach, event: interact, phase: day, optional: true}
+        - {token: night_reading, map: solstice_approach, event: interact, phase: night, optional: true}
+        - token: alignment
+          map: solstice_approach
+          event: interact
+          plates:                         # a board of plates; every deal clears without a guess
+            size: 6                       # plates along one side, 4 to 8
+            dead: 8                       # plates that discharge
+            sun_share: 0.5                # share of the safe plates the day reading shows; the night reading shows the rest
+            sun_reading: day_reading      # the optional objectives above
+            moon_reading: night_reading
+            discharge_share: 0.2          # of every hero's full health
+            discharge_type: air
 
   solstice_connection:
     name: "The Broken Connection"
-    description: "Cross the broken vestibule connection with Jump or Fold Step, activate the receiving anchor, then report to Velna."
+    description: "Cross the gap in the vestibule from the west with Jump or Fold Step, turn the Receiving Anchor, then report to Velna."
     type: "interact"
     target_monster: "solstice_connection"
     target_count: 2
-    progress_text: "readings recorded"
+    progress_text: "tasks done"
     rewards:
       gold: 1200
       experience: 1500
@@ -70,11 +83,11 @@ quests:
 
   solstice_records:
     name: "The Four Experiment Records"
-    description: "Defeat all four regulators and read each surviving experiment record. Return to Velna."
+    description: "Defeat the four regulators and read Sera's record in each chamber, then report to Velna."
     type: "interact"
     target_monster: "solstice_records"
     target_count: 4
-    progress_text: "readings recorded"
+    progress_text: "records read"
     rewards:
       gold: 3000
       experience: 4000

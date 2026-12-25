@@ -35,6 +35,9 @@ func (ui *UISystem) drawOverlayInterfaces(screen *ebiten.Image) {
 		} else {
 			ui.drawOverlay(screen, ui.drawNPCDialog)
 		}
+		if ui.game.pendingLesson != nil {
+			ui.drawOverlay(screen, ui.drawLessonPicker)
+		}
 	}
 
 	if ui.game.mapOverlayOpen {

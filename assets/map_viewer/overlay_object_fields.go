@@ -183,10 +183,16 @@ func overlayBecomeGuild(n *character.NPCData) {
 		n.Dialogue.Greeting = template.Dialogue.Greeting
 	}
 	if n.PropModel != nil {
-		n.PropModel.Shape = "thieves_guild"
+		n.PropModel.Shape = character.NPCPropShapes(character.NPCTypeThievesGuild)[0]
+		if n.PropModel.UseSeconds == 0 {
+			n.PropModel.UseSeconds = overlayPropUseSeconds
+		}
 		n.GridSpanTiles, n.GridSpanDir = 0, ""
 	}
 }
+
+// overlayPropUseSeconds is how long using a freshly added 3D model takes.
+const overlayPropUseSeconds = 1.2
 
 // overlayAuthoredGuild is the first catalog guild by key, or nil.
 func overlayAuthoredGuild() *character.NPCData {
@@ -228,7 +234,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	isCrate := n.Type == character.NPCTypeLootCrate
 	ownQuests := overlayOwnQuests(n)[1:]
 
-	add(overlayField{kind: "token-preview", value: n.Sprite, help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
+	add(overlayField{kind: "token-preview", value: game.EditorNPCPicture(n), help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
 	for i, c := range d.state.Adventure.Controls {
 		if overlayHasAction(n, "adventure_control", c.ID) {
 			add(overlayNavigate("Operates switch", c.ID, "Edit the zones, terrain and boss effects.", func() { v.overlaySelect("control", i) }))
@@ -328,9 +334,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		if s != character.NPCTypeEncounter {
 			n.Summons = nil
 			n.SteamWhenVisited = false
-		}
-		if s != character.NPCTypeLootCrate && s != character.NPCTypeThievesGuild {
-			n.PropModel = nil
+			n.QuestPanel = ""
 		}
 		if s == character.NPCTypeSpellLectern {
 			n.Lectern = &character.NPCLectern{}
@@ -359,9 +363,8 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			overlayBecomeGuild(n)
 		} else {
 			n.Guild = nil
-			// The guild model is guild-only, and other types offer no 3D model
-			// fields to remove it by hand.
-			if was == character.NPCTypeThievesGuild && n.PropModel != nil && n.PropModel.Shape == "thieves_guild" {
+			// The new type cannot carry a model of another type's shape.
+			if n.PropModel != nil && !slices.Contains(character.NPCPropShapes(s), n.PropModel.Shape) {
 				n.PropModel = nil
 			}
 		}
@@ -394,10 +397,13 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 		add(f)
 	}
+	alwaysSolid := n.PropModel != nil && n.PropModel.AlwaysSolid()
 	if n.RenderCategory != "invisible" {
-		sprites := v.overlaySprites()
-		add(overlayString("Sprite", &n.Sprite, "Art shown in the world.", sprites...),
-			overlayString("Sprite after use", &n.VisitedSprite, "Optional art once the object has been used, for example an emptied barrel.", append([]string{""}, sprites...)...))
+		if !alwaysSolid {
+			sprites := v.overlaySprites()
+			add(overlayString("Sprite", &n.Sprite, "Art shown in the world.", sprites...),
+				overlayString("Sprite after use", &n.VisitedSprite, "Optional art once the object has been used, for example an emptied barrel.", append([]string{""}, sprites...)...))
+		}
 		sizes := []string{}
 		for size := range v.cfg.Graphics.SizeClasses {
 			if n.RenderCategory != "npc" && config.IsPropSizeClass(size) {
@@ -449,33 +455,40 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			})), overlayAction("Remove crystal shimmer", "Remove the glint animation.", edit(func(x *character.NPCData) { x.CrystalShimmer = nil })))
 		}
 	}
-	if n.Type == character.NPCTypeLootCrate && n.RenderCategory == "scenery" || n.Type == character.NPCTypeThievesGuild {
+	// A model the chosen presentation cannot carry stays here to be removed.
+	if shapes := character.NPCPropShapes(n.Type); n.PropModel != nil || len(shapes) > 0 && (n.RenderCategory == "scenery" || n.Type == character.NPCTypeThievesGuild) {
 		if m := n.PropModel; m == nil {
-			add(overlayAction("Add 3D model", "Draw the crate as a lit 3D model instead of a flat sprite.", edit(func(x *character.NPCData) {
-				x.PropModel = &character.NPCPropModel{Shape: "crates", Body: [3]int{133, 88, 48}, Trim: [3]int{80, 79, 75}, UseSeconds: 1.2}
-				if x.Type == character.NPCTypeThievesGuild {
-					x.PropModel.Shape = "thieves_guild"
+			add(overlayAction("Add 3D model", "Draw the object as a lit 3D model instead of a flat sprite.", edit(func(x *character.NPCData) {
+				x.PropModel = &character.NPCPropModel{Shape: shapes[0], Body: [3]int{133, 88, 48}, Trim: [3]int{80, 79, 75}}
+				if x.PropModel.UsedUp() {
+					x.PropModel.UseSeconds = overlayPropUseSeconds
+				}
+				if x.PropModel.AlwaysSolid() {
+					x.Sprite, x.VisitedSprite = "", ""
 				}
 				x.HideWhenVisited = false
 			})))
 		} else {
-			shapes := []string{"crates", "campfire"}
-			if n.Type == character.NPCTypeThievesGuild {
-				shapes = []string{"thieves_guild"}
+			afterModel := "Draw the flat sprite again."
+			if alwaysSolid {
+				afterModel = "This shape has no flat form: choose a sprite afterwards."
 			}
 			add(overlayHeading("3D model"),
 				overlayString("Model shape", &m.Shape, "Built-in model.", shapes...),
 				overlaySignedFloat("Rotation (degrees)", &m.YawDegrees, "Turns the model around its vertical axis.", -360, 360),
 				overlayRGB("Body colour (r, g, b)", &m.Body, "Main colour, 0 to 255 per channel."),
-				overlayRGB("Trim colour (r, g, b)", &m.Trim, "Accent colour, 0 to 255 per channel."),
-				overlayFloat("Use time (seconds)", &m.UseSeconds, "How long using the object takes. Must be positive."),
-				overlayFloat("Light radius (tiles)", &m.LightRadiusTiles, "0 for no light. Light radius and strength are set together."),
+				overlayRGB("Trim colour (r, g, b)", &m.Trim, "Accent colour, 0 to 255 per channel."))
+			if m.UsedUp() {
+				add(overlayFloat("Use time (seconds)", &m.UseSeconds, "How long using the object takes. Must be positive."))
+			}
+			add(overlayFloat("Light radius (tiles)", &m.LightRadiusTiles, "0 for no light. Light radius and strength are set together."),
 				overlayFloat("Light strength (0 to 1)", &m.LightIntensity, "0 for no light."),
-				overlayAction("Remove 3D model", "Draw the flat sprite again.", edit(func(x *character.NPCData) { x.PropModel = nil })))
+				overlayAction("Remove 3D model", afterModel, edit(func(x *character.NPCData) { x.PropModel = nil })))
 		}
 	}
 	if n.Type == character.NPCTypeEncounter {
-		add(overlayBool("Steam after use", &n.SteamWhenVisited, "Show a pale steam plume once the object has been used, like a closed valve."),
+		add(overlayString("Quest device panel", &n.QuestPanel, "Optional. Opens a panel worked with the mouse: receiver takes one shape per element and needs the receiver 3D model, plates is the board of the quest's plates objective.", append([]string{""}, character.QuestPanels...)...),
+			overlayBool("Steam after use", &n.SteamWhenVisited, "Show a pale steam plume once the object has been used, like a closed valve."),
 			overlayBool("Transparent (activity prop)", &n.Transparent, "Required for quest activity scenery. No other effect."))
 	}
 

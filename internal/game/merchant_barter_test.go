@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -400,8 +401,8 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 	def.Rewards.ItemPool = []string{"no_such_item"}
 	choose(lampRow.Text)
 	lq := g.questManager.GetQuest(lamps)
-	if !lq.Completed || lq.RewardsClaimed || keeper.Visited || countCombatLog(g, questJournalClaimHint) != 1 {
-		t.Fatalf("refused payout: completed=%v claimed=%v visited=%v journal hint=%d", lq.Completed, lq.RewardsClaimed, keeper.Visited, countCombatLog(g, questJournalClaimHint))
+	if !lq.Completed || lq.RewardsClaimed || keeper.Visited || countCombatLog(g, uitext.Text("combat.claim_in_journal")) != 1 {
+		t.Fatalf("refused payout: completed=%v claimed=%v visited=%v journal hint=%d", lq.Completed, lq.RewardsClaimed, keeper.Visited, countCombatLog(g, uitext.Text("combat.claim_in_journal")))
 	}
 	def.Rewards.ItemPool = pool
 	gold = g.party.Gold

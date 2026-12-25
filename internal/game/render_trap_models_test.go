@@ -182,7 +182,7 @@ func TestDistantTrapCoverage(t *testing.T) {
 				}
 			}
 			r.flushWorldFaces(dst)
-			if m.trapLayer.queued || m.trapLayer.transform != [3]float32{} {
+			if m.layer.queued || m.layer.transform != [3]float32{} {
 				t.Error("trap projection leaked into the next draw")
 			}
 			dst.ReadPixels(pixels)

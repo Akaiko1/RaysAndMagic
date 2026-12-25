@@ -346,6 +346,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 	}
 	world.adventure = mapConfig.Adventure
 	wm.attachMapClearEncounter(world, mapKey, mapConfig)
+	world.rememberRoster()
 
 	// Do NOT add random/procedural monsters on premade (.map) worlds.
 	// Only monsters explicitly placed in the map should be present.

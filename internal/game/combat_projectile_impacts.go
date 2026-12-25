@@ -330,6 +330,19 @@ func (cs *CombatSystem) applyMonsterProjectileDamageAoE(src *monsterPkg.Monster3
 	})
 }
 
+// blastParty deals one elemental blast nobody aimed - a trap, the party's own
+// splash - to every member who can take it. amount is each one's raw share and
+// line the log entry it fills in. No spell hit it is, so Spell Absorption
+// cannot turn it into healing.
+func (cs *CombatSystem) blastParty(line damageLog, amount func(idx int, member *character.MMCharacter) int) {
+	cs.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
+		hit := line
+		hit.Amount = cs.damagePartyMemberElement(idx, member, amount(idx, member), line.School, false)
+		hit.Target = heroLogTarget(member)
+		cs.game.reportDamage(logToneBad, hit)
+	})
+}
+
 // forEachDamageablePartyMember hands fn every member who can still take a
 // hit, asked again before each one: an earlier member's hit can fell a later
 // one (a Sacrifice share), and a fallen member takes no more of this event.

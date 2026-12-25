@@ -213,6 +213,19 @@ func (g *MMGame) npcDialogueStateText(npc *character.NPC) string {
 			return d.Greeting + "\n" + g.adventureScheduleText(c.Map)
 		}
 	}
+	id, prop := activityProp(npc)
+	if npc.QuestPanel != "" {
+		switch q := g.questManager.GetQuest(id); {
+		case q != nil && q.Completed:
+			return d.VisitedMessage
+		case q != nil && d.ActiveMessage != "":
+			return d.ActiveMessage
+		}
+		return d.Greeting
+	}
+	if !npcGivesQuest(npc, id) && g.propCredited(id, prop) {
+		return d.VisitedMessage
+	}
 	state := g.npcDialogueState(npc)
 	if message := g.questStepMessage(npc, state); message != "" {
 		return message
@@ -232,8 +245,9 @@ func (g *MMGame) npcDialogueStateText(npc *character.NPC) string {
 		// Offer state. On a spell-trader's Quests tab, lead with the quest hook
 		// rather than the shop-welcome Greeting (Spells tab keeps the Greeting).
 		// A service-gated trader has no Spells tab yet, so the hook leads there
-		// too - the shop welcome would promise a shop that will not open.
-		if (g.dialogTab == 1 || !g.npcServiceGateOpen(npc)) && d.QuestGreeting != "" {
+		// too - the shop welcome would promise a shop that will not open. A door
+		// still shut says so the same way.
+		if (g.dialogTab == 1 || !g.npcServiceGateOpen(npc) || g.npcPassageShut(npc)) && d.QuestGreeting != "" {
 			return d.QuestGreeting
 		}
 	}
@@ -261,6 +275,10 @@ const (
 	// modal, so it needs enough room for the two working grids.
 	tavernDialogWidth  = 760
 	tavernDialogHeight = 620
+
+	// A quest device's panel: the device, and a column of text beside it.
+	deviceDialogWidth  = 620
+	deviceDialogHeight = 420
 )
 
 type dialogueContentLayout struct {
@@ -349,14 +367,17 @@ func (g *MMGame) dialogueLayout(npc *character.NPC, dialogWidth, dialogHeight in
 // npcDialogLayout is the screen rect of the standard centered NPC dialog.
 func npcDialogLayout(g *MMGame) layoutRect {
 	width, height := npcDialogWidth, npcDialogHeight
-	if g.dialogNPC != nil && g.npcDialogKindFor(g.dialogNPC) == dialogKindThievesGuild {
+	switch kind := g.npcDialogKindFor(g.dialogNPC); {
+	case kind == dialogKindThievesGuild:
 		width, height = min(1000, g.config.GetScreenWidth()-48), min(760, g.config.GetScreenHeight()-64)
 		if !g.party.ThievesGuildMember {
 			height = min(height, 420)
 		}
-	} else if g.dialogNPC != nil && g.npcDialogKindFor(g.dialogNPC) == dialogKindTavern {
+	case kind == dialogKindTavern:
 		width, height = tavernDialogWidth, tavernDialogHeight
-	} else if g.dialogNPC != nil && g.npcDialogKindFor(g.dialogNPC).drawsShop() {
+	case kind.questPanel():
+		width, height = deviceDialogWidth, deviceDialogHeight
+	case kind.drawsShop():
 		height = merchantDialogHeight
 	}
 	return centeredRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), width, height)
@@ -396,6 +417,8 @@ const (
 	dialogKindBuffService
 	dialogKindTavern
 	dialogKindThievesGuild
+	dialogKindReceiver
+	dialogKindPlates
 )
 
 // String names the kind for diagnostics - a boot error that says which
@@ -422,6 +445,10 @@ func (k npcDialogKind) String() string {
 		return "tavern"
 	case dialogKindThievesGuild:
 		return "thieves guild"
+	case dialogKindReceiver:
+		return "receiver"
+	case dialogKindPlates:
+		return "plates"
 	default:
 		return fmt.Sprintf("kind(%d)", int(k))
 	}
@@ -433,7 +460,13 @@ func (k npcDialogKind) String() string {
 // construction and a new tabbed kind is covered the day it is added. A second
 // hand-kept list would let authoring drift from what the runtime withholds.
 func (k npcDialogKind) isGatedService() bool {
-	return k != dialogKindGeneric && k != dialogKindChoices
+	return k != dialogKindGeneric && k != dialogKindChoices && !k.questPanel()
+}
+
+// questPanel reports whether this dialog is a quest device's own panel, which
+// works the NPC's prop rows itself.
+func (k npcDialogKind) questPanel() bool {
+	return k == dialogKindReceiver || k == dialogKindPlates
 }
 
 // drawsShop reports whether this dialog kind shows the NPC's shop grids.
@@ -524,7 +557,7 @@ var dialogActions = map[string]dialogAction{
 		ih.game.disarmEnvironment(c.Control)
 		ih.game.closeConversation()
 	}},
-	"teach_spell": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) { ih.teachPreparationSpell(c) }},
+	"teach_spell": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) { ih.game.pendingLesson = c }},
 	"enter_schedule": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
 		if err := ih.game.enterAdventureSchedule(c.Map); err != nil {
 			ih.game.AddCombatMessage(err.Error())
@@ -627,6 +660,12 @@ func (g *MMGame) npcServiceGateOpen(npc *character.NPC) bool {
 	return npc == nil || npc.RequiresQuest == "" || g.questChainStepDone(npc.RequiresQuest)
 }
 
+// npcPassageShut reports whether this door's way in still waits for a quest.
+func (g *MMGame) npcPassageShut(npc *character.NPC) bool {
+	c := npc.DialogueData.TopLevelChoice("enter_map")
+	return c != nil && !g.choiceAvailable(c)
+}
+
 func (g *MMGame) npcDialogKindFor(npc *character.NPC) npcDialogKind {
 	if npc == nil {
 		return dialogKindGeneric
@@ -651,6 +690,10 @@ func (g *MMGame) npcDialogKindFor(npc *character.NPC) npcDialogKind {
 // skipped by accident.
 func npcDialogKindUngated(npc *character.NPC) npcDialogKind {
 	switch {
+	case npc.QuestPanel == character.QuestPanelReceiver:
+		return dialogKindReceiver
+	case npc.QuestPanel == character.QuestPanelPlates:
+		return dialogKindPlates
 	case npc.Type == character.NPCTypeThievesGuild:
 		return dialogKindThievesGuild
 	case npcIsCardCollector(npc):
@@ -737,11 +780,12 @@ func (g *MMGame) choiceKeepsIn(npc *character.NPC, c *character.NPCDialogueChoic
 	case questPropAction:
 		// A delivery the errand's own giver takes is offered only while the
 		// errand is under way: Accept stands in for it before, the payout ends
-		// it. World props keep answering with their not_yet line.
+		// it. World props keep answering with their not_yet line until the
+		// errand needs no more of them.
 		if npcGivesQuest(npc, c.QuestID) {
 			return g.questManager.Underway(c.QuestID)
 		}
-		return true
+		return !g.propSpent(c.QuestID, c.Prop)
 	default:
 		return true
 	}

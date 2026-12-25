@@ -167,6 +167,8 @@ func (g *MMGame) pickerCancel(layer modalLayerID) func() {
 		return g.cancelHealPicker
 	case modalLayerTownPortal:
 		return g.cancelTownPortalPicker
+	case modalLayerLesson:
+		return g.cancelLesson
 	}
 	return nil
 }

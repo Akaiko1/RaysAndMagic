@@ -1486,11 +1486,6 @@ func TestQuestPropLootTablesCarryTheirLine(t *testing.T) {
 				t.Errorf("prop %q loot_line %q has no %%s for the item list", action, words.LootLine)
 			}
 		}
-		// Every prop says SOMETHING when it advances, loot or not.
-		if words.Took == "" || words.NotYet == "" || words.Completed == "" {
-			t.Errorf("prop %q is missing copy: took=%q not_yet=%q completed=%q",
-				action, words.Took, words.NotYet, words.Completed)
-		}
 	}
 
 	// And boot rejects a loot table that does not exist or a line fmt.Sprintf

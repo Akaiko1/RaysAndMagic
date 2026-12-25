@@ -90,8 +90,9 @@ func ValidateNPCRenderCategories(npcs map[string]*character.NPCData) error {
 }
 
 // ValidateNPCVisualSizes keeps authored NPC/prop scale on the same quantized
-// class table as monsters and tile standees. Grid-span facades own their size,
-// while invisible anchors have no visual size at all.
+// class table as monsters and tile standees, and gives each drawn one its art.
+// Grid-span facades own their size, while invisible anchors have no visual size
+// at all.
 func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[string]float64) error {
 	for key, npc := range npcs {
 		if npc == nil {
@@ -146,6 +147,9 @@ func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[stri
 			}
 		} else if !config.IsPropSizeClass(npc.SizeClass) {
 			return fmt.Errorf("NPC %q render_category %q requires a prop size_class, got %q", key, npc.RenderCategory, npc.SizeClass)
+		}
+		if npc.Sprite == "" && (npc.PropModel == nil || !npc.PropModel.AlwaysSolid()) {
+			return fmt.Errorf("NPC %q render_category %q is drawn and needs a sprite", key, npc.RenderCategory)
 		}
 	}
 	return nil

@@ -221,6 +221,8 @@ have the art, and the Tower raises only a hero who can be.
   - `quest_accepted`, `quest_completed`, `quest_claimed`: read from the
     journal every frame (`syncStoryQuestBeats`): the state, not its change,
     so a load, a talk or a paused journal cannot slip past it;
+  - `quest_objective`: read the same way, once the quest's activity holds the
+    token named in `objective` (a page picked up, a prop used);
   - `monster_killed`: `finishMonsterKill`, by monster key;
   - `region_entered`: `syncOpenWorldRegion` and `finishMapArrival`, first
     arrival only;
@@ -232,7 +234,9 @@ have the art, and the Tower raises only a hero who can be.
   `QuestSpawnsDone`, with the same snapshot, restore and new-game reset. On
   load of a save from before story events, silently mark as seen every
   event whose trigger state has already passed (the same test,
-  `storyQuestReached`), so an old save does not replay the story.
+  `storyQuestReached`), so an old save does not replay the story. An event
+  added later carries `since`, the story version that brought it: a save from
+  before that version is caught up the same way for that event alone.
 - [x] A5. Modal layer `modalLayerStory`: add it to the layer enum,
   `topModalLayerFor`, `pausesWorld` (pauses), `handleTopModalInput` (Space,
   Enter or click: next page; Esc: skip), `registerDisplayedModalMouse` and the
@@ -244,6 +248,8 @@ have the art, and the Tower raises only a hero who can be.
   panel on the journal paper in the lower third: title, page, page marker,
   "Continue". Until a plate exists, show the region's camp scene
   (`camp_scene` in map_configs.yaml).
+  An event marked `sheet` is a page the party reads (Pell's journal in the
+  Solstice chain): its text is brown ink on the paper of the drawn sheet.
 - [x] A7. Chronicle header: each event is dated by the in-game calendar
   (calendar day, week and month already exist).
 - [x] A8. Chronicle page in the Quests tab: every seen event by date and

@@ -9,6 +9,9 @@ prop_shapes:
   thieves_guild: atlas_town
   campfire: atlas_campfire
   crates: atlas_crates
+  receiver: atlas_shrine
+  stand: atlas_shrine
+  wide_stand: atlas_shrine
 npc_types:
   thieves_guild: atlas_town
   loot_crate: atlas_chest

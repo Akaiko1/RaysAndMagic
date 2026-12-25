@@ -1141,14 +1141,14 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 					return fmt.Errorf("NPC %q dialogue action %q: a quest prop must declare action %q and nothing else may (prop block present: %v)",
 						npcKey, choice.Action, questPropAction, isQuestProp)
 				}
-				// Any choice naming a quest shows its text through that quest's
-				// placeholders (choiceText).
+				// Any choice naming a quest shows its text through its own price and
+				// that quest's placeholders (choiceText).
 				if choice.QuestID != "" {
 					def := qm.Definitions()[choice.QuestID]
 					if def == nil {
 						return fmt.Errorf("NPC %q dialogue action %q references unknown quest %q", npcKey, choice.Action, choice.QuestID)
 					}
-					if err := def.CheckText(choice.Text); err != nil {
+					if err := def.CheckText(choice.WithCost(choice.Text)); err != nil {
 						return fmt.Errorf("NPC %q dialogue action %q quest %q text: %w", npcKey, choice.Action, choice.QuestID, err)
 					}
 				}
@@ -1186,7 +1186,7 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 							return fmt.Errorf("NPC %q prop action %q credits tag %q but quest %q counts %q",
 								npcKey, choice.Action, choice.Prop.Tag, choice.QuestID, def.TargetMonster)
 						}
-						if err := validateQuestPropCopy(npcKey, choice.Prop); err != nil {
+						if err := validateQuestPropCopy(npcKey, choice.Prop, def.Activity); err != nil {
 							return err
 						}
 						// A spent prop must either LEAVE the world (hide_when_visited, like

@@ -15,7 +15,8 @@ import (
 // spread: the plate on the left, the dated chronicle entry on the right. A
 // frame too narrow for the column stacks the entry under the plate. The plate
 // arrives through the camp-rest dissolve; the world behind is paused and
-// veiled. The captain's events blink his light before his words appear.
+// veiled. The captain's events blink his light before his words appear; a sheet
+// (a page the party reads) is written in brown ink on the paper it was found on.
 
 type storyPresentation struct {
 	event *StoryEventDef
@@ -31,6 +32,27 @@ type storyPresentation struct {
 // storyCaptainInk is the captain's own accent: the sea-lamp teal of his light.
 var storyCaptainInk = color.RGBA{92, 198, 188, 255}
 
+// storySheetPaper is the blank paper of a sheet's text panel, in the tone of
+// the drawn sheets.
+const storySheetPaper = "theme_letter_paper"
+
+// storyInks is how one entry's words are written.
+type storyInks struct {
+	style                uiLabelStyle
+	heading, text, muted color.RGBA
+}
+
+func (e *StoryEventDef) inks() storyInks {
+	inks := storyInks{normalText, gameplayInk.heading, gameplayInk.text, gameplayInk.muted}
+	switch {
+	case e.Sheet: // iron-gall browns, dark enough for the cream paper
+		inks = storyInks{paperText, color.RGBA{104, 38, 10, 255}, color.RGBA{48, 29, 16, 255}, color.RGBA{98, 68, 38, 255}}
+	case e.Speaker == storySpeakerCaptain:
+		inks.text = storyCaptainInk
+	}
+	return inks
+}
+
 const (
 	storyMargin         = 24
 	storyGap            = 16
@@ -39,7 +61,8 @@ const (
 	storyMinColumnW     = 300
 	storyMaxColumnW     = 460
 	storyStackBodyLines = 5
-	storyFrameInset     = 4 // the thin theme frame's rim
+	storyMinStackW      = 560 // the entry under a small plate is wider than the plate
+	storyFrameInset     = 4   // the thin theme frame's rim
 	storyLightGap       = 18
 )
 
@@ -135,7 +158,7 @@ type storyLayout struct {
 // computeStoryLayout lays the screen out inside the gameplay viewport: the
 // spread when the entry column gets at least storyMinColumnW, else stacked.
 func computeStoryLayout(view layoutRect) storyLayout {
-	in := layoutRect{view.x + storyMargin, view.y + storyMargin, view.w - 2*storyMargin, view.h - 2*storyMargin}
+	in := view.inset(storyMargin)
 	var l storyLayout
 	plateH := in.h
 	plateW := plateH * 3 / 2
@@ -153,7 +176,8 @@ func computeStoryLayout(view layoutRect) storyLayout {
 		}
 		y := in.y + (in.h-plateH-storyGap-bandH)/2
 		l.plate = layoutRect{in.x + (in.w-plateW)/2, y, plateW, plateH}
-		l.panel = layoutRect{l.plate.x, l.plate.bottom() + storyGap, plateW, bandH}
+		panelW := max(plateW, min(storyMinStackW, in.w))
+		l.panel = layoutRect{in.x + (in.w-panelW)/2, l.plate.bottom() + storyGap, panelW, bandH}
 	}
 	p := l.panel
 	l.day = layoutRect{p.x + storyPad, p.y + storyPad, p.w - 2*storyPad, uiTextCharHeight}
@@ -190,9 +214,12 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 
 	ui.drawThemeFrame(screen, l.plate.x, l.plate.y, l.plate.w, l.plate.h)
 	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
+	if s.event.Sheet {
+		drawJournalMaterial(screen, g.sprites.GetSprite(storySheetPaper), l.panel.inset(storyFrameInset))
+	}
 	if img := g.sprites.GetSprite(s.event.Art); img != nil {
 		s.presented = true // display acknowledgement: the clock starts once the art is up
-		inner := layoutRect{l.plate.x + storyFrameInset, l.plate.y + storyFrameInset, l.plate.w - 2*storyFrameInset, l.plate.h - 2*storyFrameInset}
+		inner := l.plate.inset(storyFrameInset)
 		contain := func(w, h, iw, ih int) (float64, float64, float64, float64) {
 			k := math.Min(float64(w)/float64(iw), float64(h)/float64(ih))
 			dw, dh := float64(iw)*k, float64(ih)*k
@@ -203,13 +230,12 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 		s.presented = true // nothing to wait for: the text still shows
 	}
 
-	ink := gameplayInk.text
+	ink := s.event.inks()
 	if s.event.Speaker == storySpeakerCaptain {
-		ink = storyCaptainInk
 		ui.drawStoryLight(screen, l, s, t)
 	}
 	if s.day > 0 {
-		drawUITextColored(screen, uitext.Text("ui.story_day", s.day), l.day.x, l.day.y, gameplayInk.muted)
+		ink.style.draw(screen, uitext.Text("ui.story_day", s.day), l.day.x, l.day.y, ink.muted)
 	}
 	titleX := l.title.x
 	if s.event.Speaker == storySpeakerCaptain {
@@ -217,26 +243,26 @@ func (ui *UISystem) drawStoryScreen(screen *ebiten.Image) {
 	}
 	if storyTitleFitsLarge(s.event.Title, l.title) {
 		ox, _ := uiLabelOrigin(activeUIFont())
-		drawScaledTextSegments(screen, []coloredTextSegment{{s.event.Title, gameplayInk.heading}}, titleX+ox*readingTextScale, activeUIFont().scaledRowTextY(l.title, readingTextScale), readingTextScale)
+		ink.style.scaledSegments(screen, []coloredTextSegment{{s.event.Title, ink.heading}}, titleX+ox*readingTextScale, activeUIFont().scaledRowTextY(l.title, readingTextScale), readingTextScale)
 	} else { // a narrow column: the heading at text size, same ink
-		drawUITextColored(screen, s.event.Title, titleX, uiRowTextY(l.title), gameplayInk.heading)
+		ink.style.draw(screen, s.event.Title, titleX, uiRowTextY(l.title), ink.heading)
 	}
 
 	if a := s.textAlpha(t); a > 0 {
 		lines, _ := storyBodyLines(s.event.Pages[s.page], l.body)
 		for i, line := range lines {
-			drawStoryText(screen, line, l.body.x, l.body.y+i*storyLineH, ink, a)
+			ink.style.drawIn(screen, activeUIFont(), line, l.body.x, l.body.y+i*storyLineH, ink.text, a)
 		}
 	}
 	if n := len(s.event.Pages); n > 1 {
-		drawUITextColored(screen, uitext.Text("ui.page", s.page+1, n), l.foot.x, l.foot.y, gameplayInk.muted)
+		ink.style.draw(screen, uitext.Text("ui.page", s.page+1, n), l.foot.x, l.foot.y, ink.muted)
 	}
 	keys := uitext.Text("ui.story_continue")
 	if s.page+1 >= len(s.event.Pages) {
 		keys = uitext.Text("ui.story_close")
 	}
 	keys += "   " + uitext.Text("ui.story_skip")
-	drawUITextColored(screen, keys, l.foot.right()-uiTextWidth(keys), l.foot.y, gameplayInk.muted)
+	ink.style.draw(screen, keys, l.foot.right()-uiTextWidth(keys), l.foot.y, ink.muted)
 
 	// A click anywhere over the veiled world does what Space does.
 	ui.onGatedClick(view, func() bool { return ui.topModalLayer() == modalLayerStory && g.storyScreen == s }, g.advanceStory)

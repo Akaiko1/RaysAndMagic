@@ -277,11 +277,14 @@ func (g *MMGame) dialogueRowsDrawableFor(npcKey string, data *character.NPCData,
 	if kind.drawsDialogueRows() || data.Dialogue == nil {
 		return nil
 	}
+	drawn := func(c *character.NPCDialogueChoice, atRoot bool) bool {
+		return kind.questPanel() && atRoot && c.Prop != nil // the device is these rows
+	}
 	var offender error
 	var walk func([]*character.NPCDialogueChoice, bool)
 	walk = func(choices []*character.NPCDialogueChoice, atRoot bool) {
 		for _, c := range choices {
-			if offender != nil || c == nil {
+			if offender != nil || c == nil || drawn(c, atRoot) {
 				continue
 			}
 			if dialogActions[c.Action].service {

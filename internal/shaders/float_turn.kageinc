@@ -1,0 +1,20 @@
+// The view of what floats over a stand (element_shape.kage, shift_mark.kage,
+// hover_disc.kage). Its circumradius is 1; yaw and pitch are given as their
+// cosine and sine.
+
+const eyeFar = 4.6 // the eye's distance from the shape's middle
+
+// turnY turns v about the vertical; unturnY turns it back.
+func turnY(v vec3, yaw vec2) vec3 { return vec3(v.x*yaw.x+v.z*yaw.y, v.y, v.z*yaw.x-v.x*yaw.y) }
+
+func unturnY(v vec3, yaw vec2) vec3 { return vec3(v.x*yaw.x-v.z*yaw.y, v.y, v.z*yaw.x+v.x*yaw.y) }
+
+// spin takes a view vector into the shape's own axes; unspin takes it back.
+func spin(v vec3, yaw, pitch vec2) vec3 {
+	return turnY(vec3(v.x, v.y*pitch.x+v.z*pitch.y, v.z*pitch.x-v.y*pitch.y), yaw)
+}
+
+func unspin(v vec3, yaw, pitch vec2) vec3 {
+	v = unturnY(v, yaw)
+	return vec3(v.x, v.y*pitch.x-v.z*pitch.y, v.z*pitch.x+v.y*pitch.y)
+}

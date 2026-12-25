@@ -2210,7 +2210,7 @@ func (g *MMGame) interactionPromptText(npc *character.NPC) string {
 	switch g.npcDialogKindFor(npc) {
 	case dialogKindSpellTrader:
 		return fmt.Sprintf("Press SPACE to talk to %s (Spell Trader)", npc.Name)
-	case dialogKindChoices:
+	case dialogKindChoices, dialogKindReceiver, dialogKindPlates:
 		// A person with a choice dialog is still a conversation; only
 		// props/landmarks (wrecks, bones, valves) are "investigated".
 		if npcIsPerson(npc) {

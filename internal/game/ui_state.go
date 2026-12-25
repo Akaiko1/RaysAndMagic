@@ -63,6 +63,7 @@ type dialogState struct {
 	dialogTab            int
 	pendingBuffService   *character.NPCDialogueChoice
 	pendingTavernAction  *character.NPCDialogueChoice
+	pendingLesson        *character.NPCDialogueChoice // the teach_spell row whose hero picker is open
 	merchantBuyPage      int
 	merchantSellPage     int
 	merchantBuyCategory  int
@@ -70,6 +71,7 @@ type dialogState struct {
 	merchantStockView    merchantStockView
 	spellTraderPage      int
 	cardCollectorInvPage int
+	device               deviceState
 }
 
 func newDialogState() dialogState {

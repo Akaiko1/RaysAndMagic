@@ -61,6 +61,62 @@ For an authored interaction prop instead, pair its `action: prop` choice with a
 Use a shipped valve or lamp as the complete prop example. `target_map` is not
 supported for `interact` quests; the event/prop establishes the objective.
 
+A prop stays where it is after its part of the errand is done: it answers with
+its `visited_message` and offers no row for that part. `carried: true` on the
+`prop` block is for a thing the party takes along (the journal pages and the
+measuring wheel of `solstice_expedition`): once credited, it is gone from the
+map. It needs a quest with an `activity`. To make a found page readable, add a
+`sheet` event on `quest_objective` to `assets/story_events.yaml`; its header
+lists the fields.
+
+`completed` is the line for the part that finishes the errand. A prop that can
+never be the last needs none: its objective is optional, another one requires
+it, or it is not the end of a `sequence`.
+
+### Quest devices
+
+`quest_panel` on an NPC opens it as a panel worked with the pointer instead of a
+list of choices. The panel's text is the NPC's `greeting`, `active_message` while
+the errand is under way and `visited_message` once it is done. The shipped
+examples are in `solstice_anchors` and `solstice_schedule`.
+
+- `quest_panel: receiver` is four hollows for four shapes. Every shape has two
+  props with the same `element` (`fire`, `earth`, `water` or `air`): one on the
+  stand the party takes it from, one among the receiver's own choices. The
+  objective of the second names the first in `requires`. A stand's shape floats
+  over it until the party takes it; the receiver shows each one laid in it. A receiver
+  stands on its map before, during and after the errand.
+- `quest_panel: plates` is a board of plates with dead ones among them. It comes
+  and goes with the errand like any other prop, so it needs no `active_message`.
+  Its single prop choice credits the objective that carries a `plates` block.
+  Clearing the board is all that objective asks: it takes no `phase`,
+  `requires`, `requires_boss`, `item` or `optional`.
+
+  | Key | Meaning |
+  | --- | --- |
+  | `size` | Plates along one side, 4 to 8 |
+  | `dead` | Plates that discharge |
+  | `sun_share` | Share of the safe plates the day reading shows; the night reading shows the rest |
+  | `sun_reading`, `moon_reading` | The two objectives that show them |
+  | `discharge_share` | Damage of a dead plate, as a share of every hero's full health |
+  | `discharge_type` | Its damage type |
+
+  Every board can be cleared without a guess. With no reading taken the first
+  press is a gamble, and the rest follows from the numbers.
+
+  A level disc floats over the board's NPC, its seven lamps lit in turn as the
+  plates go down. A sun floats over the NPC whose prop token is `sun_reading` and
+  burns by day; a moon floats over the `moon_reading` one and burns by night.
+
+What floats goes with any NPC that plays the part. `prop_model.shape: stand`
+(`small_prop`) is the solid stand for one shape, the sun or the moon;
+`wide_stand` (`tiny_prop`) is the low one the disc floats over.
+
+`optional: true` marks an objective that only helps, such as the two readings:
+it counts neither in `target_count` nor in the journal's tally, no counted
+objective may require it, and no story event can wait for it. Its prop offers nothing more once the errand is finished
+without it.
+
 A delivery prop on the quest's own giver (Tovan's commissions) is the
 quest's turn-in, with or without an activity token: its row shows only while
 the quest is active, and the delivery that completes it pays the reward on

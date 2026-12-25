@@ -16,7 +16,8 @@ import (
 type propPose struct {
 	model                   *propModel
 	scale, co, si, progress float64
-	fired                   bool // the model's effects run with its progress
+	fired                   bool  // the model's effects run with its progress
+	filled                  uint8 // the sockets that shine, a bit each (litSockets)
 }
 
 // sceneryPropFront is the nearest painter depth of one drawn scenery prop:
@@ -72,15 +73,31 @@ func (r *Renderer) paintMonstersOverSceneryProps(sprites []UnifiedSpriteRenderDa
 
 // Rendering, lighting and picking always switch representation together.
 func (g *MMGame) usesPropModel(npc *character.NPC) bool {
-	return npc.PropModel != nil && g.props3DEnabled()
+	return npc.PropModel != nil && (npc.PropModel.AlwaysSolid() || g.props3DEnabled())
+}
+
+// drawsNPC is false for a pure interaction anchor (an invisible portal gate):
+// it has no art, and its tile shows through instead.
+func (g *MMGame) drawsNPC(npc *character.NPC) bool {
+	return g.usesPropModel(npc) || npc.Sprite != "" && npc.Sprite != "none"
+}
+
+// npcPropModel is the NPC's model; a stand's stones are cut to the colour of
+// its figure.
+func (g *MMGame) npcPropModel(npc *character.NPC) *propModel {
+	var gem [3]int
+	if f, ok := g.standFigureOf(npc); ok {
+		gem = f.tint()
+	}
+	return cachedGemModel(*npc.PropModel, gem)
 }
 
 func (g *MMGame) propPose(npc *character.NPC) propPose {
-	m := cachedPropModel(*npc.PropModel)
+	m := g.npcPropModel(npc)
 	height, _ := config.ResolveSizeClassTiles(g.config.Graphics.SizeClasses, npc.SizeClass)
 	p := g.propUseProgress(npc)
-	angle := npc.PropModel.YawDegrees * math.Pi / 180
-	return propPose{model: m, scale: height / m.height, co: math.Cos(angle), si: math.Sin(angle), progress: p}
+	angle := npc.PropModel.Yaw()
+	return propPose{model: m, scale: height / m.height, co: math.Cos(angle), si: math.Sin(angle), progress: p, filled: g.litSockets(npc)}
 }
 
 func (g *MMGame) propUseProgress(npc *character.NPC) float64 {
@@ -760,7 +777,10 @@ func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull boo
 		return false
 	}
 	if !slot.ready {
-		lane.overlap.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
+		// A layered model's faces share one depth and keep their tree's order.
+		if !key.pose.model.layered {
+			lane.overlap.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
+		}
 		slot.ready = true
 	}
 	return true
@@ -770,6 +790,7 @@ func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull boo
 func (b *worldModelBuilder) placeSeed() float64 { return auraHash(int(b.x), int(b.y), 17, 31) }
 
 func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *worldFaceMerge) {
+	b.layered = pose.model.layered
 	if pose.lit() {
 		b.fireScale, b.fireSeed = pose.scale, b.placeSeed()
 	}
@@ -792,6 +813,9 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 				f.rgb[i] = int(float64(f.rgb[i])*(1-pose.progress) + 32*pose.progress)
 			}
 		}
+		if f.socket > 0 && pose.filled>>(f.socket-1)&1 == 0 {
+			f.rgb = shadeRGB(f.rgb, float64(f.dark))
+		}
 		if f.material == worldEmber {
 			if pose.progress >= 1 {
 				f.material = worldStone
@@ -804,9 +828,7 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 			}
 		}
 		if f.material != worldEmber {
-			for i := range f.rgb {
-				f.rgb[i] = int(math.Min(255, float64(f.rgb[i])*brightness))
-			}
+			f.rgb = shadeRGB(f.rgb, brightness)
 		}
 		b.projectTriangle(&f)
 	})

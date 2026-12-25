@@ -80,8 +80,7 @@ func (g *MMGame) activeTavernTab(npc *character.NPC) (tavernTab, bool) {
 }
 
 func tavernContentRect(dialogX, dialogY, dialogWidth, dialogHeight int) layoutRect {
-	layout := computeNPCDialogSectionLayout(layoutRect{dialogX, dialogY, dialogWidth, dialogHeight}, true)
-	return layoutRect{layout.body.x + 6, layout.body.y + 6, layout.body.w - 12, layout.body.h - 12}
+	return computeNPCDialogSectionLayout(layoutRect{dialogX, dialogY, dialogWidth, dialogHeight}, true).body.inset(6)
 }
 
 // tavernRosterRect is the Roster tab's manager area inside the tavern content.

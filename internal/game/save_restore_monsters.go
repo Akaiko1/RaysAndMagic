@@ -291,11 +291,23 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 		}
 
 		// A load replaces the timeline. Missing stamps mean unknown age, not a
-		// date inherited from whichever save happened to be loaded before it.
-		for _, w := range wm.LoadedMaps {
-			if w != nil {
-				w.LastRespawnDay = 0
+		// date inherited from whichever save happened to be loaded before it,
+		// and a map the save does not know has the monsters it was loaded with,
+		// without that timeline's kills and allies.
+		for mapKey, w := range wm.LoadedMaps {
+			if w == nil {
+				continue
 			}
+			w.LastRespawnDay = 0
+			if _, saved := save.MapMonsters[mapKey]; !saved {
+				w.ResetMonsters()
+			}
+		}
+		if wm.OpenWorld != nil && slices.ContainsFunc(wm.OpenWorldRegions, func(r world.OpenWorldRegion) bool {
+			_, saved := save.MapMonsters[r.MapKey]
+			return !saved
+		}) {
+			wm.OpenWorld.ResetMonsters()
 		}
 		if len(save.MapMonsters) > 0 {
 			for mapKey, w := range wm.LoadedMaps {

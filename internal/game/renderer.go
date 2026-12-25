@@ -92,6 +92,8 @@ type Renderer struct {
 	floorTextureIndexPixels []byte // Retained for event-driven ice material updates.
 	frozenFloorTiles        [][2]int
 	actorSpell              actorSpellRenderer
+	floatingShapes          []floatingShape // the quest shapes of this frame
+	elementOptions          ebiten.DrawTrianglesShaderOptions
 	floorShoreMap           *ebiten.Image
 	abysses                 abyssMap
 	floorTexAtlas           *ebiten.Image
@@ -2809,6 +2811,7 @@ const (
 	SpriteTypeMist
 	SpriteTypeDoorLintel
 	SpriteTypeWallEnd
+	SpriteTypeFloatingShape
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3415,9 +3418,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		if r.game.usesPropModel(npc) {
 			continue // solid props enter the shared world-mesh painter
 		}
-		// Spriteless NPCs (e.g. invisible portal gates) render nothing - they
-		// exist only as an interaction anchor; their tile shows through instead.
-		if npc.Sprite == "" || npc.Sprite == "none" {
+		if !r.game.drawsNPC(npc) {
 			continue
 		}
 		// Spent statues (hide_when_visited) vanish once used; kept in the world
@@ -3574,6 +3575,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectPersistentDamageZoneEffects(sprites)
 	sprites = r.collectTechniqueHits(sprites, camX, camY, basis, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
+	sprites = r.collectFloatingShapes(sprites)
 
 	// The crosses are split already: the ground dressing and the curtains are
 	// placed by each arm. Models next: their faces are scenery-prop fronts too, for the
@@ -3690,6 +3692,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.drawTechniqueHit(screen, s)
 		case SpriteTypeZoneEffect:
 			r.drawZoneVisual(screen, r.zoneVisuals[s.tileX])
+		case SpriteTypeFloatingShape:
+			r.drawFloatingShape(screen, r.floatingShapes[s.tileX])
 		case SpriteTypeProjectile:
 			switch s.tileX {
 			case projectileEntryArrow:

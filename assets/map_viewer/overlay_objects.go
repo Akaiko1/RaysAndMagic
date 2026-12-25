@@ -389,7 +389,8 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 	case "give_quest", "turn_in_quest":
 		out = append(out, overlayString("Quest", &c.QuestID, "Existing quest definition. Quest objectives remain owned by quests.yaml.", questIDs...))
 	case "teach_spell":
-		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."))
+		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."),
+			overlayString("Nobody can learn", &c.NoLearner, "Required. Shown when no hero has the spell's magic school: say what to do instead."))
 	case "cast_buff":
 		out = append(out, overlayString("Party buff", &c.Buff, "Choose a supported timed party buff.", game.EditorTimedBuffIDs()...), overlayInt("Gold price", &c.Cost, "Must be positive."), overlayInt("Duration (seconds)", &c.DurationSeconds, "Must be positive."))
 	case "buy_food":
@@ -429,7 +430,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 			if def := defs[s]; def != nil {
 				q.Tag = def.TargetMonster
 				if def.Activity == nil {
-					q.Token, q.Step, q.DormantSprite = "", "", ""
+					q.Token, q.Element, q.DormantSprite, q.Carried = "", "", "", false
 				} else {
 					q.LootTable, q.LootLine = "", ""
 				}
@@ -439,14 +440,13 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		out = append(out, questField, overlayInfo("Object tag", q.Tag, "Copied from the quest's target; the quest counts this tag."))
 		if def := defs[c.QuestID]; def != nil && def.Activity != nil {
 			out = append(out, overlayString("Activity objective", &q.Token, "Which objective of the quest's activity this object completes.", overlayActivityTokens(def.Activity)...))
-			if o := def.Activity.Objective(q.Token); o != nil && len(o.Sequence) > 0 {
-				out = append(out, overlayString("Alignment step", &q.Step, "This object's step in the objective's sequence.", slices.Compact(slices.Sorted(slices.Values(o.Sequence)))...))
-			}
-			out = append(out, overlayString("Sprite while dormant", &q.DormantSprite, "Optional art while the quest does not need this object yet.", append([]string{""}, v.overlaySprites()...)...))
+			out = append(out, overlayString("Element shape", &q.Element, "Optional. The shape this stand holds, or the hollow this action fills on a receiver panel.", append([]string{""}, character.ElementNames[:]...)...),
+				overlayBool("Taken along", &q.Carried, "The party takes the object with it, so it leaves the map once it counts."),
+				overlayString("Sprite while dormant", &q.DormantSprite, "Optional art while the quest does not need this object yet.", append([]string{""}, v.overlaySprites()...)...))
 		} else if def != nil {
 			out = append(out, overlayString("Loot table", &q.LootTable, "Optional loot rolled on use. Needs the loot message too.", append([]string{""}, v.overlayCatalog("loots")...)...), overlayString("Loot message", &q.LootLine, "Shown with the loot. Required with a loot table."))
 		}
-		out = append(out, overlayString("Before the quest needs it", &q.NotYet, "Shown while the quest does not need this object yet."), overlayString("When it counts", &q.Took, "Shown when using the object is credited."), overlayString("When the quest completes", &q.Completed, "Shown when this completes the quest."), overlayBool("Hide map marker", &q.HideMapMarker, "Do not mark this object on the world map."), overlayNote("A quest object must hide after use or have a Message after use (object settings)."))
+		out = append(out, overlayString("Before the quest needs it", &q.NotYet, "Shown while the quest does not need this object yet."), overlayString("When it counts", &q.Took, "Shown when using the object is credited."), overlayString("When the quest completes", &q.Completed, "Shown when this completes the quest. May stay empty on an object that can never be the last."), overlayBool("Hide map marker", &q.HideMapMarker, "Do not mark this object on the world map."), overlayNote("A quest object must hide after use or have a Message after use (object settings)."))
 	case "back", "leave", "open_roster", "manage_stash", "manage_collections":
 		out = append(out, overlayInfo("Parameters", "No additional parameters", "This action uses the game's shared conversation or party service."))
 	}

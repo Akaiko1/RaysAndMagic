@@ -86,6 +86,7 @@ func TestInterfaceFrameMenuMetals(t *testing.T) {
 	for kind, want := range map[npcDialogKind]interfaceFrame{
 		dialogKindGeneric: frameGold, dialogKindSpellTrader: frameBronze, dialogKindMerchant: frameBronze, dialogKindArenaGladiator: frameBronze,
 		dialogKindThievesGuild: frameBronze, dialogKindTavern: frameBronze, dialogKindSkillTrainer: frameSilver, dialogKindBuffService: frameSilver,
+		dialogKindReceiver: frameBronze, dialogKindPlates: frameBronze,
 	} {
 		if got := dialogMetal(kind); got != want {
 			t.Errorf("dialog %v: metal %d, want %d", kind, got, want)

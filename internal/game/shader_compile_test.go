@@ -102,6 +102,10 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"standee_sheet.kage":      {"surface": {"standeeLayerNearSticker"}},
 		"cast_object.kage":        {"mat": {"castMatPlain"}},
 		"zone_plume.kage":         {"look": {"firePlumeTongues"}},
+		"element_shape.kage":      {"kind": {"ElementFire"}},
+		"shift_mark.kage":         {"kind": {"markSun"}},
+		"receiver_panel.kage":     {"i": {"ElementFire"}, "k": {"ElementFire"}},
+		"schedule_disc.kage":      {"part": {"discPartRing"}, "state": {"plateShut"}, "mark": {"plateMarkNone"}},
 	}
 	for _, name := range castPrograms {
 		branches[name] = map[string][]string{"Style": {"castStyleTownPortal"}, "Pass": {"castPassBack"}}
@@ -135,6 +139,8 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"standee_trilinear.kage": {"standeeStripBlendBase": standeeStripBlendBase, "standeeStripBlendSpan": standeeStripBlendSpan},
 		"world_material.kage": {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan,
 			"worldWallDepthSlack": worldWallDepthSlack, "fireBoxBase": fireBoxBase, "fireBoxHalf": fireBoxHalf, "fireBoxTop": fireBoxTop},
+		"receiver_panel.kage": {"receiverEdgeR": receiverEdgeR, "receiverBowlAt": receiverBowlAt, "receiverRimR": receiverRimR},
+		"schedule_disc.kage":  {"boardHalf": boardHalf},
 	}
 	for name, consts := range floats {
 		for id, want := range consts {
@@ -243,9 +249,9 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 		t.Fatal(err)
 	}
 	// Authored abyss, ground and warning materials are shared with content
-	// validation, the standee layer limit with the config; the telegraph reach
-	// comes from the monster package.
-	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "abyss.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go")}, files...)
+	// validation, the standee layer limit with the config, the elements with
+	// the NPC props; the telegraph reach comes from the monster package.
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "abyss.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go"), filepath.Join("..", "character", "npc_element.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {

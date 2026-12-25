@@ -117,6 +117,11 @@ func TestSolsticeConnectionPlayable(t *testing.T) {
 					if !q.Completed || q.CurrentCount != 2 {
 						t.Fatalf("receiver did not finish quest: %+v", q.Activity)
 					}
+					// The anchor stays where it is, tells what was done and has nothing
+					// left to do.
+					if g.activityNPCAbsent(receiver) || g.npcDialogueStateText(receiver) != receiver.DialogueData.VisitedMessage || len(g.visibleNPCChoices(receiver)) != 1 {
+						t.Fatalf("turned anchor says %q with %d choices", g.npcDialogueStateText(receiver), len(g.visibleNPCChoices(receiver)))
+					}
 					save = g.buildSave(wm)
 					if err := g.applySave(wm, &save); err != nil {
 						t.Fatal(err)

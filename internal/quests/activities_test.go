@@ -113,6 +113,7 @@ func TestActivityConfigRejectsInvalidRules(t *testing.T) {
 		"activity: {forage: [{phase: twilight, count: 1, tokens: [x]}], dormant_message: wait}",
 		"activity: {forage: [{phase: day, count: 2, tokens: [x]}], dormant_message: wait}",
 		"activity: {forage: [{phase: day, count: 1, tokens: [x,x]}], dormant_message: wait}",
+		"activity: {objectives: [{token: a, map: forest, event: interact, optional: true}, {token: b, map: forest, event: interact, requires: [a]}]}",
 		"next_quest: missing",
 		"next_quest: test",
 		"on_accept_spawns: [{id: one, map: highlands}]",

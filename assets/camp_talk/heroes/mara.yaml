@@ -83,11 +83,11 @@ scenes:
   - id: mara_book_closed
     kind: event
     cast: [mara]
-    after: [mara_journal_hand]
+    after: [mara_journal_hand, pell_page_4]
     if: {quest_done: [solstice_records]}
     lines:
-      - {by: mara, text: "Four chambers, four records, all read. That is the end of the crew's road."}
-      - {by: mara, text: "Last entry made. I have closed the book on it."}
+      - {by: mara, text: "Four chambers, four records, all read. The crew was in none of them."}
+      - {by: mara, text: "An hour, Pell says. I have left the last line of the book open."}
 
   - id: mara_forty_paces
     kind: event

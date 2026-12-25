@@ -859,6 +859,7 @@ func (wm *WorldManager) buildOpenWorld() error {
 		return regionGrid[tileY][tileX] == openWorldVoidCell
 	}
 
+	merged.rememberRoster()
 	wm.OpenWorld = merged
 	wm.OpenWorldRegions = regions
 	wm.openWorldRegionIdx = regionIdx

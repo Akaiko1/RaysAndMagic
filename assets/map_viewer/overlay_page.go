@@ -973,7 +973,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 	}
 	for i, n := range d.state.Data.NPCSpawns {
 		if def := d.npc(n.NPCKey); def != nil && d.state.NPCs[n.NPCKey] != nil {
-			drawTileThumb(clip, l.originX, l.originY, l.tileSize, n.X, n.Y, def.Sprite, overlayAccent, "@", v.tileSpriteThumbnail)
+			drawTileThumb(clip, l.originX, l.originY, l.tileSize, n.X, n.Y, game.EditorNPCPicture(def), overlayAccent, "@", v.tileSpriteThumbnail)
 		}
 		if (p.section == "object" || p.section == "choice") && p.selected == i {
 			drawBox([4]int{n.X, n.Y, n.X, n.Y}, overlayAccent, true)
@@ -989,7 +989,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 		for _, n := range d.state.Data.NPCSpawns {
 			if n.NPCKey == key {
 				if d.state.NPCs[key] != nil && def != nil {
-					drawTileThumb(clip, l.originX, l.originY, l.tileSize, n.X, n.Y, def.Sprite, overlayAccent, "@", v.tileSpriteThumbnail)
+					drawTileThumb(clip, l.originX, l.originY, l.tileSize, n.X, n.Y, game.EditorNPCPicture(def), overlayAccent, "@", v.tileSpriteThumbnail)
 				}
 				selected := p.section == "control" && p.selected == i
 				ink := overlayAccent

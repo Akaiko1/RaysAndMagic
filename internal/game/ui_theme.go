@@ -112,7 +112,7 @@ func (g *MMGame) hubMetal() interfaceFrame {
 }
 
 func dialogMetal(kind npcDialogKind) interfaceFrame {
-	if kind.drawsShop() {
+	if kind.drawsShop() || kind.questPanel() {
 		return frameBronze
 	}
 	switch kind {

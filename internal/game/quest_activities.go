@@ -62,7 +62,8 @@ func activityProp(npc *character.NPC) (string, *character.NPCPropCopy) {
 	return id, prop
 }
 func (g *MMGame) activityNPCAbsent(npc *character.NPC) bool {
-	if npc != nil && npc.ShopDialogue {
+	// A trader stays whatever becomes of the errand, and so does a receiver.
+	if npc != nil && (npc.ShopDialogue || npc.QuestPanel == character.QuestPanelReceiver) {
 		return false
 	}
 	id, prop := activityProp(npc)
@@ -77,8 +78,73 @@ func (g *MMGame) activityNPCAbsent(npc *character.NPC) bool {
 	if q == nil || q.RewardsClaimed {
 		return true
 	}
-	return len(d.Activity.Forage) > 0 && (!slices.Contains(q.Activity.Selected, prop.Token) || slices.Contains(q.Activity.Collected, prop.Token))
+	if q.Activity.Has(prop.Token) {
+		return prop.Carried || len(d.Activity.Forage) > 0
+	}
+	return len(d.Activity.Forage) > 0 && !slices.Contains(q.Activity.Selected, prop.Token)
 }
+
+// propCredited: the party has done this prop's part of an errand it holds.
+func (g *MMGame) propCredited(questID string, p *character.NPCPropCopy) bool {
+	q := g.questManager.GetQuest(questID)
+	return q != nil && p != nil && p.Token != "" && q.Activity.Has(p.Token)
+}
+
+// propSpent: the prop has nothing left to give its errand: its part is done, or
+// the errand was finished without that objective.
+func (g *MMGame) propSpent(questID string, p *character.NPCPropCopy) bool {
+	if g.propCredited(questID, p) {
+		return true
+	}
+	q := g.questManager.GetQuest(questID)
+	return q != nil && p != nil && q.Completed && q.Definition.Activity.Objective(p.Token) != nil
+}
+
+// Where the shape of a prop row is: not to be had yet, on its stand or in the
+// party's hands, given over.
+const (
+	elementAway = iota
+	elementWaiting
+	elementGiven
+)
+
+// choiceElement is the element of the shape a prop row is about.
+func choiceElement(c *character.NPCDialogueChoice) (int, bool) {
+	if c == nil || c.Prop == nil {
+		return 0, false
+	}
+	return character.ElementIndex(c.Prop.Element)
+}
+
+func (g *MMGame) elementState(c *character.NPCDialogueChoice) int {
+	q := g.questManager.GetQuest(c.QuestID)
+	if q == nil {
+		return elementAway
+	}
+	if q.Completed || q.Activity.Has(c.Prop.Token) {
+		return elementGiven
+	}
+	for _, token := range q.Definition.Activity.Objective(c.Prop.Token).Requires {
+		if !q.Activity.Has(token) {
+			return elementAway
+		}
+	}
+	return elementWaiting
+}
+
+// receiverFilled is the elements lying in a receiver's hollows, a bit each.
+func (g *MMGame) receiverFilled(npc *character.NPC) (filled uint8) {
+	if npc.QuestPanel != character.QuestPanelReceiver {
+		return 0
+	}
+	for _, c := range npc.DialogueData.Choices {
+		if element, ok := choiceElement(c); ok && g.elementState(c) == elementGiven {
+			filled |= 1 << element
+		}
+	}
+	return filled
+}
+
 func (g *MMGame) activityNPCSprite(npc *character.NPC) string {
 	id, prop := activityProp(npc)
 	if prop != nil && prop.DormantSprite != "" && g.questManager != nil {
@@ -119,7 +185,7 @@ func (g *MMGame) handleQuestActivity(npc *character.NPC, id string, words *chara
 	}
 	g.AddCombatMessage(words.Took)
 	if completed {
-		g.completePropErrand(npc, q, words.Completed, " "+questJournalClaimHint)
+		g.completePropErrand(npc, q, words.Completed, " "+uitext.Text("combat.claim_in_journal"))
 	}
 	return true
 }
@@ -139,22 +205,68 @@ func (g *MMGame) completePropErrand(npc *character.NPC, q *quests.Quest, complet
 		return
 	}
 	// The delivery row closed with the errand; the journal still pays it.
-	g.AddCombatMessage(questJournalClaimHint)
+	g.AddCombatMessage(uitext.Text("combat.claim_in_journal"))
 }
 
-// questJournalClaimHint points a completed, unpaid errand to the journal.
-const questJournalClaimHint = "Claim its reward in the quest journal (J)."
-
 // validateQuestPropCopy is shared by general and activity-specific validation.
-func validateQuestPropCopy(npcKey string, p *character.NPCPropCopy) error {
-	for _, field := range []struct{ name, text string }{
-		{"not_yet", p.NotYet}, {"took", p.Took}, {"completed", p.Completed},
+// Only a prop that can complete the errand needs the words for it.
+func validateQuestPropCopy(npcKey string, p *character.NPCPropCopy, a *quests.ActivityDefinition) error {
+	for _, field := range []struct {
+		name, text string
+		shown      bool
+	}{
+		{"not_yet", p.NotYet, true}, {"took", p.Took, true}, {"completed", p.Completed, a.CanFinish(p.Token)},
 	} {
-		if strings.TrimSpace(field.text) == "" {
+		if field.shown && strings.TrimSpace(field.text) == "" {
 			return fmt.Errorf("NPC %q: prop.%s must contain nonblank text", npcKey, field.name)
 		}
 	}
 	return nil
+}
+
+// validateQuestPanel ties a quest device to one errand and its own objectives,
+// and every board of plates to the panel that plays it.
+func validateQuestPanel(qm *quests.QuestManager, key string, npc *character.NPCData) error {
+	id, rows := "", 0
+	err := npc.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+		if c.Prop == nil {
+			return nil
+		}
+		rows++
+		d := qm.Definitions()[c.QuestID]
+		if d == nil { // an unknown quest is validateQuestWorldReferences' to report
+			return nil
+		}
+		o := d.Activity.Objective(c.Prop.Token)
+		if npc.QuestPanel != "" && (o == nil || rows > 1 && c.QuestID != id) {
+			return fmt.Errorf("NPC %q: a %s panel needs objectives of one quest, got %q of quest %q", key, npc.QuestPanel, c.Prop.Token, c.QuestID)
+		}
+		if id = c.QuestID; c.Prop.Element != "" && o == nil {
+			return fmt.Errorf("NPC %q: prop.element %q needs a quest objective, got %q of quest %q", key, c.Prop.Element, c.Prop.Token, id)
+		}
+		if plates := npc.QuestPanel == character.QuestPanelPlates; plates != (o != nil && o.Plates != nil) || plates && rows > 1 {
+			return fmt.Errorf("NPC %q: quest_panel %s and an objective with plates go together, one of each (%q of quest %q)", key, character.QuestPanelPlates, c.Prop.Token, id)
+		}
+		return nil
+	})
+	if err == nil && npc.QuestPanel != "" {
+		for _, field := range []struct {
+			name, text string
+			needed     bool
+		}{
+			{"greeting", npc.Dialogue.Greeting, true},
+			{"active_message", npc.Dialogue.ActiveMessage, npc.QuestPanel == character.QuestPanelReceiver},
+			{"visited_message", npc.Dialogue.VisitedMessage, true},
+		} {
+			if field.needed && strings.TrimSpace(field.text) == "" {
+				return fmt.Errorf("NPC %q: a %s panel needs dialogue.%s", key, npc.QuestPanel, field.name)
+			}
+		}
+		if rows == 0 {
+			return fmt.Errorf("NPC %q: a %s panel needs a prop row", key, npc.QuestPanel)
+		}
+	}
+	return err
 }
 
 func validateQuestActivityProps(qm *quests.QuestManager, complete bool) error {
@@ -166,6 +278,9 @@ func validateQuestActivityProps(qm *quests.QuestManager, complete bool) error {
 		if npc.Dialogue == nil {
 			continue
 		}
+		if err := validateQuestPanel(qm, key, npc); err != nil {
+			return err
+		}
 		if err := npc.Dialogue.WalkChoices(func(choice *character.NPCDialogueChoice) error {
 			if choice == nil || choice.Prop == nil {
 				return nil
@@ -176,12 +291,12 @@ func validateQuestActivityProps(qm *quests.QuestManager, complete bool) error {
 				return nil
 			}
 			if d.Activity == nil {
-				if p.Token != "" || p.DormantSprite != "" {
-					return fmt.Errorf("NPC %q: activity token without quest activity", key)
+				if p.Token != "" || p.DormantSprite != "" || p.Carried {
+					return fmt.Errorf("NPC %q: prop.token, dormant_sprite and carried need a quest with an activity, and %q has none", key, choice.QuestID)
 				}
 				return nil
 			}
-			if err := validateQuestPropCopy(key, p); err != nil {
+			if err := validateQuestPropCopy(key, p, d.Activity); err != nil {
 				return err
 			}
 			if p.Token == "" || !objectiveTokenKnown(d.Activity, p.Token) {

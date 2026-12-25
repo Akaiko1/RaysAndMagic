@@ -1552,7 +1552,7 @@ func drawSidebarTabs(screen *ebiten.Image, x, y, w, h int, active int) {
 // monsterSpriteForKey / npcSpriteForKey resolve a spawn key to its raw sprite
 // name from the loaded configs - the single lookup the legend, overlay
 // thumbnails and hover popup all share. Callers strip the ".png" suffix when
-// they need the thumbnail-key form.
+// they need the thumbnail-key form. game.EditorNPCPicture answers for an NPC.
 func monsterSpriteForKey(key string) string {
 	if monster.MonsterConfig != nil {
 		if def, ok := monster.MonsterConfig.Monsters[key]; ok {
@@ -1565,7 +1565,7 @@ func monsterSpriteForKey(key string) string {
 func npcSpriteForKey(key string) string {
 	if character.NPCConfigInstance != nil {
 		if def, ok := character.NPCConfigInstance.NPCs[key]; ok && def != nil {
-			return def.Sprite
+			return game.EditorNPCPicture(def)
 		}
 	}
 	return ""

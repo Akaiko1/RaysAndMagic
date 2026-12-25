@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"strconv"
 	"strings"
 	"time"
 	uitext "ugataima/assets/text"
@@ -1865,6 +1864,7 @@ func (ih *InputHandler) openNPCInteraction(npc *character.NPC) {
 	}
 	ih.game.beginConversation(npc)
 	ih.buildStatueChoices(npc)
+	ih.game.openDevice(npc)
 	kind := ih.game.npcDialogKindFor(npc)
 	if kind == dialogKindTavern {
 		ih.game.stashInvPage = 0
@@ -2944,12 +2944,6 @@ func (ih *InputHandler) handleQuestPropInteract(questID string, words *character
 	}
 }
 
-// paidServiceResponse substitutes only named cost data. Authored prose is
-// never a printf format string; literal percent signs remain literal.
-func paidServiceResponse(choice *character.NPCDialogueChoice) string {
-	return strings.ReplaceAll(choice.Response, "{cost}", strconv.Itoa(choice.Cost))
-}
-
 // handleTavernRest charges the room price and fully restores the party (the
 // dead stay dead), then closes the dialog - the night passes.
 func (ih *InputHandler) handleTavernRest(choice *character.NPCDialogueChoice) {
@@ -2960,7 +2954,7 @@ func (ih *InputHandler) handleTavernRest(choice *character.NPCDialogueChoice) {
 	}
 	g.restParty()
 	g.closeConversation()
-	g.AddCombatMessage(paidServiceResponse(choice))
+	g.AddCombatMessage(choice.WithCost(choice.Response))
 }
 
 // handlePaidWait waits until the next nightfall or dawn for Cost gold:
@@ -2978,7 +2972,7 @@ func (ih *InputHandler) handlePaidWait(choice *character.NPCDialogueChoice, nigh
 	}
 	g.advanceDayNightToPhase(night)
 	g.closeConversation()
-	g.AddCombatMessage(paidServiceResponse(choice))
+	g.AddCombatMessage(choice.WithCost(choice.Response))
 }
 
 // handleBuyFood sells Amount food for Cost gold; the dialog stays open so the

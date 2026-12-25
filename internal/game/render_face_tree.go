@@ -658,7 +658,7 @@ func worldMergeFlat(group worldFacePiece) worldFacePiece {
 // poly's plane with its look and texture mapping and the result stays convex.
 func worldJoinFlat(poly worldFacePolygon, b *worldModelTriangle, k int) (worldFacePolygon, bool) {
 	a := poly.face
-	if a.material != b.material || a.rgb != b.rgb || a.alpha != b.alpha {
+	if a.material != b.material || a.rgb != b.rgb || a.alpha != b.alpha || a.socket != b.socket {
 		return poly, false
 	}
 	n, m := a.normal, b.normal

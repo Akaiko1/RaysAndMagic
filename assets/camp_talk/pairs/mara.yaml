@@ -339,12 +339,13 @@ scenes:
   - id: isolde_mara_survey_closed
     kind: event
     cast: [isolde, mara]
+    after: [pell_page_4]
     if: {quest_done: [solstice_records]}
     lines:
-      - {by: isolde, text: "Your survey book is shut and strapped."}
-      - {by: mara, text: "The survey is done."}
-      - {by: isolde, text: "Then report it. A report should end properly."}
-      - {by: mara, text: "Four rooms, four records, none of my crew inside. Survey closed."}
+      - {by: isolde, text: "Your survey book has one line left blank."}
+      - {by: mara, text: "The survey is not done."}
+      - {by: isolde, text: "Then report it as it stands."}
+      - {by: mara, text: "Four rooms, four records, crew overdue. An hour, by their own clock."}
 
   - id: isolde_mara_covered
     kind: event

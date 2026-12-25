@@ -355,7 +355,9 @@ halves an edge while the projection of its midpoint lies more than a tenth of
 a pixel (`surfaceSplitError`) from the midpoint of its projected corners, at
 most sixteen times. Inside a strip the edge stays straight, but the GPU
 spreads attributes evenly along it and the map does not: the split bounds
-that drift. Grass tufts and root shadows (`worldProjectiveCover`) skip the
+that drift. A triangle too small to drift that far in its strip (`keepsWhole`,
+a closed bound) skips the midpoint test: nineteen in twenty of a stand's do.
+Grass tufts and root shadows (`worldProjectiveCover`) skip the
 clipper when one slightly enlarged chord triangle holds the curved one
 (`appendCoverTriangle`): the vertices carry the affine u/z, v/z and 1/z planes,
 and `world_material.kage` clips to the original UV half at the exact
@@ -427,6 +429,11 @@ its faces in the order of a BSP tree (`render_face_tree.go`):
   polygons cut, length of level cuts (a level cut draws a wall's width twice,
   and Panini tessellates by width) and balance. Pieces that no face plane splits are laid
   out on their own face planes, uncut.
+- The tree cuts what bites into its neighbour, so build a model out of parts
+  that stand on planes: a claw set on the stand's level top costs its own
+  faces, the same claw sunk into the rounded edge ten times as many. Count
+  the tree's faces against the authored ones after building a model; twice as
+  many is usual for the shipped ones.
 - Cut faces, walls joined from panels and faces covering more ground than a
   strip go out in strips (`appendWorldStrips`): no triangle reaches over
   `worldFaceStripWidth` (0.25 tile) of ground along its face's level
@@ -489,12 +496,21 @@ sun pyres and solar flares keep the centre sort.
 
 Traps are prop models too (`render_trap_models.go`): the same trees, moving
 parts, projection slots and prewarm. Their mechanism draws on the 2x
-supersampled layer (`worldLayered`, `drawTrapSurface`), and every other face
+supersampled layer (`worldLayered`, `drawWorldLayer`), and every other face
 painted between two mechanism faces ends that layer pass. So the mechanism
 paints at two depths only, one beyond the trap's middle and one before it
 (`worldLayerBand`): grass on the tile splits a trap into two passes at most.
 The shadow lies under everything at an infinite depth, which the overlap fit
 leaves alone; the flame and sparks draw straight to the scene.
+
+A whole model can ask for that layer (`propModel.layered`; the quest devices
+`receiver`, `stand` and `wide_stand` do). All its faces paint at the depth of its
+middle, in one pass, so the overlap fit skips it. What floats over it paints just
+after it (`floatingShape.paint`): the elements' shapes (`element_shape.kage`), the
+sun and the moon (`shift_mark.kage`), and the level disc (`hover_disc.kage`),
+which draws on the finer layer too because its lamps stand before its plates. Its shader (`temple_materials.kageinc`) takes a
+pixel's reach along each surface coordinate: every pattern fades to its mean
+before its cells narrow to pixels, and every hard edge is a pixel soft.
 
 A billboard sprite is one plane at its own depth; a crossed tree is four
 arms, each at its own depth (`splitCrossedTreesForPainterOrder`). Each is

@@ -443,7 +443,7 @@ func TestClassicSavesAtBoundary(t *testing.T) {
 			if g.frameCount != frame || len(g.classicSaveRows) != 2 {
 				t.Fatal("the world ran on before the promotion was given")
 			}
-			row := memberPickerRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), 380, 2, 28)
+			row := memberPickerRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), 380, 1, 2)
 			h.clicks(false, row.x+row.w/2, row.y+64+28+14, 1)
 			h.ui.Draw(h.screen) // the spell choice takes the picker's place
 		}, func(g *MMGame) bool { return g.exitRequested }, func(save *GameSave) bool {

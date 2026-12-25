@@ -1,0 +1,182 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+//include schedule_lamps.kageinc
+//include float_turn.kageinc
+
+// The disc of the Schedule, lying level over its stand: a limestone wheel with
+// a field of plates in it, held in a gilt ring with seven lamps. The lamps
+// reach to 1. p spans the quad through its middle, y down; y is up in the
+// disc's own space, z away from the party. custom: its turn, and where the eye
+// is from its middle: aside, above, in front. color: how much of it burns, the
+// daylight that falls on it, the time, the plates along a side of its field.
+
+const ringAt = .865
+const ringHalf = .066
+const lampR = .108
+const domeR = .086
+const domeUp = .058
+const wheel = .035 // the wheel's face over its middle
+const board = .56  // half the field of plates
+const top = .16    // nothing of the disc reaches higher
+const foot = -.09
+
+func boxOut(q vec2) float { return length(max(q, 0)) + min(max(q.x, q.y), 0) }
+
+// parts is how far q lies from the ring, a lamp's setting and its dome.
+func parts(q, s vec3) vec3 {
+	r := length(q.xz)
+	lamp := vec2(s.x-ringAt, s.y)
+	return vec3((length(vec2(r-ringAt, q.y*1.1))-ringHalf)*.92,
+		boxOut(vec2(length(lamp)-lampR+.012, abs(q.y)-.050))-.012,
+		length(vec3(lamp.x, q.y-domeUp, lamp.y))-domeR)
+}
+
+func burns(lamp, power float) float { return clamp(power*discLamps-lamp, 0, 1) }
+
+func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
+	power, day, time, plates := color.r, color.g, color.b, floor(color.a+.5)
+	pixel := max(fwidth(p.x), .0001)
+	turn := vec2(cos(custom.x), sin(custom.x)) // unturnY leads into the disc's own axes
+	eye := vec3(custom.y, custom.z, -custom.w)
+	ray := normalize(vec3(p.x, -p.y, 0) - eye)
+	jade := vec3(.20, .88, .74)
+
+	// Over the plates and the lamps the air itself is lit.
+	aura := exp(-max(0, -p.y)*7) * smoothstep(1.05, .2, abs(p.x)) * smoothstep(.10, -.02, p.y) * .22 * power
+
+	near := 9.0
+	hit, t, closest := 0.0, 0.0, 0.0
+	if ray.y < 0 {
+		t = (top - eye.y) / ray.y
+		// The rays all but graze the wheel's face: they meet it by its plane.
+		face := (wheel - eye.y) / ray.y
+		over := length((eye + ray*face).xz) < ringAt
+		last := (foot - eye.y) / ray.y
+		if over {
+			last = face
+		}
+		// Nor does the disc reach farther than its lamps.
+		b := dot(eye.xz, ray.xz) / dot(ray.xz, ray.xz)
+		t = max(t, -b-1.02/length(ray.xz))
+		for i := 0; i < 40; i++ {
+			if hit == 0 && t < last {
+				q := unturnY(eye+ray*t, turn)
+				s := lampAt(q.xz, 0)
+				d := parts(q, s)
+				least := min(d.x, min(d.y, d.z))
+				reach := pixel * t / custom.w
+				if least < reach*.35 {
+					hit, closest = 1, t
+				} else {
+					if least < near*reach {
+						near, closest = least/reach, t
+					}
+					t += least
+				}
+			}
+		}
+		if hit == 0 && over {
+			hit, closest = 2, face
+		}
+	}
+	for i := 0; i < discLamps; i++ {
+		// A burning lamp glows as far as the ray passes from its dome.
+		lamp := lampRay(float(i)) * ringAt
+		at := turnY(vec3(lamp.x, domeUp, lamp.y), turn) - eye
+		aura += exp(-max(length(cross(at, ray))-domeR, 0)*11) * .36 * burns(float(i), power)
+	}
+	cover := max(min(hit, 1), clamp(1-near, 0, 1))
+	body := vec3(0)
+	if cover > 0 {
+		q := unturnY(eye+ray*closest, turn)
+		s := lampAt(q.xz, 0)
+		s.z = lampNumber(s.z)
+		d := parts(q, s)
+		r := length(q.xz)
+		out := q.xz / max(r, .0001)
+		reach := pixel * closest / custom.w
+		// A level face lies nearly along the ray: its pixels are long.
+		long := min(reach/max(-ray.y, .02), .5)
+		side := unturnY(ray, turn).xz / max(length(ray.xz), .001)
+		wide := abs(side)*long + abs(side.yx)*reach
+
+		n := vec3(0, 1, 0)
+		level := 1.0
+		kind := 0.0 // the wheel, the ring, a setting, a dome
+		least := 9.0
+		if hit < 2 {
+			least, kind = d.x, 1.0
+			n = normalize(vec3(out.x*(r-ringAt), q.y*1.21, out.y*(r-ringAt)))
+		}
+		lampMid := lampRay(s.z) * ringAt
+		if hit < 2 && d.y < least {
+			least, kind = d.y, 2.0
+			if q.y < .054 {
+				n = vec3(q.x-lampMid.x, 0, q.z-lampMid.y) / max(length(q.xz-lampMid), .001)
+				level = 0
+			}
+		}
+		if hit < 2 && d.z < least {
+			kind = 3.0
+			n = normalize(vec3(q.x-lampMid.x, q.y-domeUp, q.z-lampMid.y))
+		}
+		if kind == 1 {
+			level = 0
+		}
+		glow := vec3(0)
+		mark := vec3(0)
+		if kind == 0 {
+			broad, grit := templeNoise(q.xz*7.5+2, wide*7.5), templeNoise(templeTurn(q.xz)*37+9, templeReach(wide)*37)
+			edge := max(abs(q.x), abs(q.z))
+			keep := templeFade(max(wide.x, wide.y) * 5)
+			if edge < board {
+				g := (q.xz/board*.5 + .5) * plates
+				c, f := floor(g), fract(g)*2-1
+				down := smoothstep(0, .06, power*1.04-fxHash(c+vec2(2.3, 7.1)))
+				stone := mix(vec3(.50, .47, .38), vec3(.82, .78, .65), clamp(broad*.7+grit*.4, 0, 1)) * (.84 + .30*fxHash(c))
+				mark = mix(stone, vec3(.07, .24, .18)*(.7+.8*grit), down)
+				gap := wide * plates / board
+				joint := min(templeSeam(1-abs(f.x), .05, .16, gap.x), templeSeam(1-abs(f.y), .05, .16, gap.y))
+				mark *= mix(.80, .20+.80*joint, keep)
+				// The plate's near arris catches the light.
+				n = normalize(vec3(-f.x*smoothstep(.70, .95, abs(f.x)), 2.2, f.y*smoothstep(.70, .95, abs(f.y))))
+				glow = jade * down * (.42 + .50*keep*(1-smoothstep(.15, .75, length(f)))) * (.9 + .1*sin(time*1.9+c.x+c.y*2))
+			} else {
+				mark = templeFace(q.xz*.44, vec3(.68, .65, .55), broad, grit, templeFade(max(wide.x, wide.y)*6))
+				frame := templeSeam(abs(edge-board-.026), .018, .026, max(wide.x, wide.y))
+				mark = mix(vec3(.80, .57, .23)*(.75+.5*grit), mark, frame)
+				moss := smoothstep(.60, .82, broad*.6+grit*.4+.14*smoothstep(.62, .80, r)) * .85 * frame
+				mark = templeMoss(mark, moss, grit)
+				mark *= .55 + .45*smoothstep(0, .07, ringAt-ringHalf-r)
+			}
+		}
+		// Back to the party's axes for the light.
+		n = turnY(n, turn)
+		light := max(0, dot(n, normalize(vec3(-.45, .75, -.55))))
+		spec := pow(max(0, dot(reflect(ray, n), normalize(vec3(-.45, .72, -.5)))), 16)
+		gold := vec3(.76, .54, .22)
+		on := burns(s.z, power)
+		if kind == 0 {
+			body = mark * templeLight(light)
+		} else if kind == 1 {
+			ring := atan2(q.x, -q.z) / 6.2831853 * 98
+			body = templeGold(vec2(ring, .52+.42*clamp(q.y/ringHalf, -1, 1)), gold, light, spec, vec2(reach*18, reach*8))
+			glow = jade * power * .05
+		} else if kind == 2 {
+			body = templeGold(vec2(s.z*3+.5, mix(.30+4*(q.y+.05), .72, level)), gold*1.05, light, spec, vec2(reach*9))
+			glow = jade * on * .10 * level
+		} else {
+			// The dome: dark glass, or a lamp with its fire in the middle.
+			core := pow(max(0, -dot(n, ray)), 2)
+			body = jade*(.06+.20*light) + vec3(.9)*spec*.75
+			glow = (jade*(.45+.45*core) + vec3(.65)*core*core) * on * (.92 + .08*sin(time*2.1+s.z*1.7))
+		}
+		body = body*(.25+.75*day) + glow
+	}
+	out := vec4(clamp(body, 0, 1), 1) * cover
+	out.rgb += (1 - cover) * clamp(jade*aura, 0, 1)
+	return clamp(out, 0, 1)
+}

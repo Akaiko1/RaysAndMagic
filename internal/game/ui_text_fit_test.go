@@ -518,6 +518,21 @@ func TestShippedGreetingsStandWhole(t *testing.T) {
 			dialogKindMerchant: shop.greeting, dialogKindSpellTrader: generic.greeting, dialogKindSkillTrainer: generic.greeting,
 			dialogKindCardCollector: generic.greeting, dialogKindBuffService: generic.greeting, dialogKindTavern: generic.greeting,
 		}
+		// A device's own lines, with the gaps between them, stand below its
+		// text: the receiver's answer above the tray, the disc's hints and
+		// counters above the panel's edge.
+		device := newDeviceLayout(layoutRect{0, 0, deviceDialogWidth, deviceDialogHeight}, 0)
+		linesBeside := func(h int, texts ...string) int {
+			for _, text := range texts {
+				h -= len(wrapUIText(text, device.text.w)) * storyLineH
+			}
+			return h / storyLineH
+		}
+		deviceLines := map[npcDialogKind]int{
+			dialogKindReceiver: linesBeside(device.tray[0].y-device.text.y-4, uitext.Text("dialog.receiver_wrong_hollow")),
+			dialogKindPlates: linesBeside(device.text.h-44, uitext.Text("dialog.plates_mark_hint"), uitext.Text("dialog.plates_safe"),
+				uitext.Text("dialog.plates_sun_unread"), uitext.Text("dialog.plates_moon_unread"), uitext.Text("dialog.plates_pressed", 28, 28)),
+		}
 		seen := map[npcDialogKind]bool{}
 		for key, npc := range character.NPCConfigInstance.NPCs {
 			if npc.Dialogue == nil || npc.Dialogue.Greeting == "" {
@@ -532,9 +547,15 @@ func TestShippedGreetingsStandWhole(t *testing.T) {
 				seen[kind] = true
 				requireWholeText(t, key, npc.Dialogue.Greeting, box.w, box.h/dialogueLineHeight)
 			}
+			if rest, ok := deviceLines[kind]; ok {
+				seen[kind] = true
+				for _, text := range []string{npc.Dialogue.Greeting, npc.Dialogue.ActiveMessage, npc.Dialogue.VisitedMessage} {
+					requireWholeText(t, key, text, device.text.w, rest)
+				}
+			}
 		}
-		if len(seen) != len(boxes) {
-			t.Fatalf("greetings of %d dialog kinds measured, want %d", len(seen), len(boxes))
+		if len(seen) != len(boxes)+len(deviceLines) {
+			t.Fatalf("greetings of %d dialog kinds measured, want %d", len(seen), len(boxes)+len(deviceLines))
 		}
 	})
 }

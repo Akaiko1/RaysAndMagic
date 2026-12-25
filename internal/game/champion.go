@@ -625,10 +625,10 @@ func (g *MMGame) arenaTierSpentToday(tierName string) bool {
 	return fought && day == g.dayNightDay
 }
 
-// choiceText is a choice's authored text with its quest's placeholders
-// resolved. Every renderer of choice text reads it through here.
+// choiceText is a choice's authored text with its price and its quest's
+// placeholders resolved. Every renderer of choice text reads it through here.
 func (g *MMGame) choiceText(choice *character.NPCDialogueChoice) string {
-	text := choice.Text
+	text := choice.WithCost(choice.Text)
 	if choice.QuestID != "" && g.questManager != nil && strings.Contains(text, "{") {
 		if q := g.questPreview(choice.QuestID); q != nil {
 			text = q.FormatText(text)

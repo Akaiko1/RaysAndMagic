@@ -1,0 +1,199 @@
+// The ruins' own materials: weathered limestone, jade panels under gold
+// stepwork, old gilt bronze and the receiver's inlaid top. wide is how far one
+// pixel reaches along each surface coordinate, zero for all the detail there
+// is. Every pattern goes to its own mean before its cells narrow to pixels,
+// and every hard edge is a pixel soft, so nothing crawls as the party walks.
+
+// templeFade is what is left of a pattern when a pixel spans this many of its
+// cells.
+func templeFade(cells float) float { return 1 - smoothstep(.12, .35, cells) }
+
+func templeNoise(p, wide vec2) float {
+	keep := templeFade(max(wide.x, wide.y))
+	if keep <= 0 {
+		return .5
+	}
+	return mix(.5, fxNoise(p), keep)
+}
+
+// templeTurn swings p off the axes: noise cut by a threshold on a straight grid
+// shows its squares. templeReach is a pixel's reach over the turned grid.
+func templeTurn(p vec2) vec2 { return vec2(p.x*.80-p.y*.60, p.x*.60+p.y*.80) }
+
+func templeReach(wide vec2) vec2 { return vec2(wide.x*.80+wide.y*.60, wide.x*.60+wide.y*.80) }
+
+// templeVein is a thin line wandering through noise at p.
+func templeVein(p, wide vec2, thick float) float {
+	w := max(wide.x, wide.y)
+	keep := templeFade(w)
+	if keep <= 0 {
+		return 0
+	}
+	return keep * (1 - templeSeam(abs(fxNoise(p)-.5), .12*thick, thick, w))
+}
+
+// templeSeam is 0 in a line along d = 0 and 1 clear of it, turning between
+// from and to. A pixel wider than the line holds that much less of it.
+func templeSeam(d, from, to, wide float) float {
+	return 1 - (1-smoothstep(from-wide, to+wide, d))*to/(to+wide)
+}
+
+// templeBox is how much of a pixel at p lies short of the corner.
+func templeBox(p, corner, wide vec2) float {
+	c := clamp((corner-p)/max(wide, vec2(.0001))+.5, 0, 1)
+	return c.x * c.y
+}
+
+func templeLight(light float) float { return .50 + .66*light }
+
+func templeMoss(rgb vec3, amount, grain float) vec3 {
+	leaf := mix(vec3(.10, .15, .035), vec3(.42, .50, .12), smoothstep(.30, .78, grain))
+	return mix(rgb, leaf, amount)
+}
+
+// Blocks: p.x counts them around, p.y courses upwards.
+func templeStone(p vec2, base vec3, light float, wide vec2) vec3 {
+	cell, f := floor(p), fract(p)
+	seed := mix(.5, fxHash(cell+vec2(3.7, 1.9)), templeFade(max(wide.x, wide.y)))
+	course := templeFade(wide.y)
+	broad := templeNoise(p*vec2(3.1, 2.2)+7, wide*vec2(3.1, 2.2))
+	grit := templeNoise(templeTurn(p*vec2(17, 9))+3, templeReach(wide*vec2(17, 9)))
+	fine := templeNoise(templeTurn(p*vec2(-47, 23))+11, templeReach(wide*vec2(47, 23)))
+	wavy := (broad - .5) * .07
+	side, bed := min(f.x, 1-f.x)*1.7+wavy, min(f.y, 1-f.y)+wavy
+	joint := min(templeSeam(side, .015, .075, wide.x*1.7), templeSeam(bed, .015, .075, wide.y))
+	tone := .80 + .26*seed + .34*(broad-.5) + .30*(grit-.5)
+	tone += .30 * (fine - .5)
+	// The upper arris catches the light, the foot of a block lies in shade.
+	tone += course * (.26*smoothstep(.70, .93, f.y)*joint - .22*(1-smoothstep(.05, .34, f.y)))
+	tone -= .34 * templeVein(p*vec2(2.6, 3.4)+seed*9, wide*vec2(2.6, 3.4), .030) * step(.42, seed)
+	rgb := base * templeLight(light) * tone * mix(vec3(.26, .27, .22), vec3(1), joint)
+	damp := min(templeSeam(side, 0, .24, wide.x*1.7), templeSeam(bed, 0, .24, wide.y))
+	growth := templeNoise(p*vec2(1.4, 1.1)+21, wide*vec2(1.4, 1.1))*.75 + grit*.17 + fine*.08 + .34*(1-damp)
+	return templeMoss(rgb, smoothstep(.70, .86, growth)*.88, mix(grit, fine, .4))
+}
+
+// templeStairs: inside the stepped corner figure of the temple door, p.x from
+// the pilaster, p.y from the nearer edge.
+func templeStairs(p, wide vec2) float {
+	low := max(templeBox(p, vec2(.245, .10), wide), templeBox(p, vec2(.175, .22), wide))
+	return max(low, max(templeBox(p, vec2(.125, .34), wide), templeBox(p, vec2(.075, .46), wide)))
+}
+
+// Drum panels: p.x counts quarters, a pilaster at each whole number; p.y runs
+// from the foot to the hoop.
+func templeJade(p vec2, base vec3, light float, wide vec2) vec3 {
+	f := fract(p.x)
+	at := vec2(min(f, 1-f), min(p.y, 1-p.y))
+	q, w := vec2(p.x*9, p.y*2.2), wide*vec2(9, 2.2)
+	cloud := templeNoise(q*1.1+4, w*1.1)
+	grit := templeNoise(q*7+1, w*7)
+	rgb := base * (.62 + .62*cloud + .30*(grit-.5))
+	rgb += vec3(.20, .30, .22) * templeVein(q*1.6+13+cloud*1.3, w*1.6, .035)
+	rgb *= .52 + .48*smoothstep(0, .20, at.y)
+	stairs := templeStairs(at, wide)
+	gold := stairs - templeStairs(at+vec2(.026, .105), wide)
+	under := templeStairs(at-vec2(.012, .05), wide) * (1 - stairs)
+	rgb *= 1 - .55*under
+	upper := clamp((p.y-.5)/max(wide.y, .0001)+.5, 0, 1)
+	trim := vec3(.72, .52, .22) * (.72 + .55*grit) * (.80 + .45*upper)
+	rgb = mix(rgb, trim, clamp(gold, 0, 1))
+	drip := templeNoise(vec2(p.x*21, p.y*.7+2), wide*vec2(21, .7)) + .30*(p.y-.6)
+	return templeMoss(rgb*templeLight(light), smoothstep(.72, .92, drip)*.75, grit)
+}
+
+// Gilt bronze gone dark in the creases and green where rain stands. p.y runs
+// across the piece; whole numbers of p.x are engraved ticks.
+func templeGold(p vec2, base vec3, light, spec float, wide vec2) vec3 {
+	t := clamp(fract(p.y), 0, 1)
+	f := fract(p.x)
+	wear := templeNoise(p*vec2(1.9, 2.7)+5, wide*vec2(1.9, 2.7))
+	grit := templeNoise(p*vec2(11, 13)+8, wide*vec2(11, 13))
+	tone := .70 + .42*wear + .30*(grit-.5)
+	tone += templeFade(wide.y) * (.42*smoothstep(.62, .92, t) - .34*(1-smoothstep(.04, .30, t)))
+	tick := (1 - templeSeam(min(f, 1-f), .05, .10, wide.x)) * smoothstep(.14, .22, t) * (1 - smoothstep(.66, .74, t))
+	tone *= 1 - .62*tick*templeFade(wide.y)
+	rgb := base*templeLight(light)*tone + vec3(1, .82, .46)*spec*.55
+	stain := templeNoise(p*vec2(1.3, 1.7)+31, wide*vec2(1.3, 1.7))*.8 + grit*.2
+	patina := smoothstep(.60, .84, stain) * (1 - smoothstep(.55, .9, t))
+	return mix(rgb, vec3(.16, .36, .28)*(.6+.7*grit)*templeLight(light), patina*.72)
+}
+
+// keyBit is one square of the running key cut into the top's border.
+func templeKey(g vec2) float {
+	x, y := mod(g.x, 6), g.y
+	if y < 0 || y > 5 {
+		return 0
+	}
+	if y == 0 {
+		return 1
+	}
+	if y == 1 {
+		return step(x, .5)
+	}
+	if y == 2 {
+		return max(step(x, .5), step(1.5, x)*step(x, 4.5))
+	}
+	if y == 3 {
+		return max(step(x, .5), max(step(1.5, x)*step(x, 2.5), step(3.5, x)*step(x, 4.5)))
+	}
+	if y == 4 {
+		return max(step(x, .5), step(3.5, x)*step(x, 4.5))
+	}
+	return step(x, 4.5)
+}
+
+// templeFace is dressed limestone without joints, p in tiles: broad and grit
+// are its noise at 17 and 85 to a tile, veined how much of its veins shows.
+func templeFace(p vec2, base vec3, broad, grit, veined float) vec3 {
+	vein := abs(fxNoise(p*12+40) - .5)
+	return base * (.80 + .42*broad + .26*(grit-.5)) * (1 - .30*(1-smoothstep(.005, .032, vein))*veined)
+}
+
+// The receiver model's own measures, in tiles (render_receiver_model.go): its
+// widest, a bowl's middle from the axis, a bowl with its gilt rim.
+const receiverEdgeR = .442
+const receiverBowlAt = .235
+const receiverRimR = .129
+
+// The receiver's top, p in tiles from its middle, dx and dy a pixel's steps
+// over it: limestone, a jade border with a gold running key, shade gathered
+// round the four gilt rims.
+func templeDial(p, dx, dy vec2, base vec3, light float) vec3 {
+	r := length(p)
+	wide := abs(dx) + abs(dy)
+	w := max(wide.x, wide.y)
+	ray := p / max(r, .0001)
+	radial := abs(dot(dx, ray)) + abs(dot(dy, ray))
+	grit := templeNoise(p*85+9, wide*85)
+	broad := templeNoise(p*17+2, wide*17)
+	rgb := templeFace(p, base, broad, grit, templeFade(w*12))
+	q := abs(p) // the four bowls by symmetry about the channels
+	bowl := q - vec2(receiverBowlAt*.70710678)
+	d := length(bowl)
+	rgb *= .50 + .50*templeSeam(d-receiverRimR, 0, .028, dot(wide, abs(bowl))/max(d, .0001))
+	rgb *= .60 + .40*min(templeSeam(q.x, .008, .026, wide.x), templeSeam(q.y, .008, .026, wide.y))
+	// How much of the pixel the border takes.
+	inlay := clamp((min(r+radial*.5, .410)-max(r-radial*.5, .352))/max(radial, .0001), 0, 1)
+	if inlay > 0 {
+		band := clamp((r-.352)/.058, 0, 1)
+		turn := (atan2(p.y, p.x)/6.2831853 + .5) * 168
+		cell := vec2(floor(turn), floor((1-band)*7.4)-1)
+		jade := vec3(.10, .27, .21) * (.65 + .8*broad)
+		gilt := vec3(.80, .58, .25) * (.75 + .5*grit)
+		rgb = mix(rgb, mix(jade, gilt, mix(.42, templeKey(cell), templeFade(w*70))), inlay)
+	}
+	lip := min(abs(r-.352), abs(r-.410))
+	rgb = mix(vec3(.74, .53, .22)*(.8+.4*grit), rgb, templeSeam(lip, .003, .005, radial))
+	// Finer leaf and grain for close views, on turned grids so no squares show.
+	u := templeTurn(p)
+	v := vec2(p.x*.38+p.y*.92, p.y*.38-p.x*.92)
+	leaf := (templeNoise(u*74+5, vec2(w*74))-.5)*.34 + (templeNoise(v*165+3, vec2(w*165))-.5)*.30
+	rgb *= 1 + (templeNoise(u*230, vec2(w*230))-.5)*.26 + (templeNoise(v*120+6, vec2(w*120))-.5)*.16
+	grit = mix(grit, templeNoise(u*190+12, vec2(w*190)), .6*templeFade(w*190))
+	damp := min(templeSeam(q.x, .01, .05, wide.x), templeSeam(q.y, .01, .05, wide.y))
+	growth := broad*.55 + templeNoise(p*31+17, wide*31)*.45 + leaf + .20*(1-damp) - .10*smoothstep(.35-radial, .35+radial+.0001, r)
+	rgb = templeMoss(rgb*templeLight(light), smoothstep(.66, .80, growth)*.85, grit)
+	// The channels cut between the quarters.
+	return rgb * mix(.16, 1, min(templeSeam(q.x, .004, .007, wide.x), templeSeam(q.y, .004, .007, wide.y)))
+}

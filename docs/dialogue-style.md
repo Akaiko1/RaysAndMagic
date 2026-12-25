@@ -12,8 +12,9 @@ reminders, and rewards.
   (`accepted`, `already_active`, `not_completed`, `ineligible`, `rejected_undead`,
   `level_locked` for a party below the quest's `min_party_level`).
   Missing optional replies use neutral UI feedback; they never change gates.
-- Paid wait and tavern-rest choices require a complete `response`. Use `{cost}`
-  for the choice's price; other placeholders are rejected. Percent signs in
+- Paid wait and tavern-rest choices require a complete `response`. Write
+  `{cost}` for the choice's price there and in the `text` of any choice with a
+  `cost`, never the number; other placeholders are rejected. Percent signs in
   these messages are literal, not printf directives.
 - `assets/text/*.yaml` owns shared UI labels, controls and neutral status
   templates. NPC shop headers use authored greetings, with neutral UI prompts

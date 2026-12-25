@@ -588,7 +588,7 @@ func (v *viewer) controlFields(d *overlayDocument, c *config.EnvironmentControl)
 	key, def := d.controlNPC(c.ID)
 	var out []overlayField
 	if def != nil {
-		out = append(out, overlayField{kind: "token-preview", value: def.Sprite, help: def.Name + ". " + overlayControlSummary(d, *c)},
+		out = append(out, overlayField{kind: "token-preview", value: game.EditorNPCPicture(def), help: def.Name + ". " + overlayControlSummary(d, *c)},
 			overlayAction("Move switch", "Click empty walkable ground to move the linked object.", func() { v.overlay.tool = "switch" }))
 	} else {
 		out = append(out, overlayNote("No placed dialogue operates this switch. Choose a Switch NPC below."))

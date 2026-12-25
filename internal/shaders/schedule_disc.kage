@@ -1,0 +1,330 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+//include schedule_lamps.kageinc
+
+// The Schedule Disc and its plates, seen from above, down is down. custom.x is
+// the part. The disc: p spans it in units of its radius; custom.y is how many
+// of its seven lamps burn, custom.z time, custom.w a dead plate's strike as it
+// fades. A plate: p is -1..1 over its cell; custom.y is its state, custom.z
+// its mark, custom.w a seed, its fraction .5 when the pointer is on it,
+// color.r time.
+
+const (
+	discPartRing = 0
+	discPartPlate = 1
+)
+
+const (
+	plateShut = 0
+	platePressed = 1
+	plateDead = 2
+)
+
+const (
+	plateMarkNone = 0
+	plateMarkSun = 1
+	plateMarkMoon = 2
+	plateMarkChalk = 3
+)
+
+const boardHalf = .607 // the field of plates, in the disc's radius
+const frameHalf = .640 // the gold square round it
+const faceR = .852     // the carved face; jade and bronze outside
+const lampsAt = .938
+const lampR = .056
+
+func lampLight() vec3 { return normalize(vec3(-.55, -.62, .56)) }
+
+func box(p vec2, half float) float {
+	q := abs(p) - half
+	return length(max(q, 0)) + min(max(q.x, q.y), 0)
+}
+
+// raise turns a distance into a soft-shouldered relief: 1 inside, 0 outside.
+func raise(d, soft float) float { return smoothstep(soft, -soft, d) }
+
+// sunFigure and moonFigure are the marks of the two shifts in a unit square.
+func sunFigure(p vec2) float {
+	r, a := length(p), atan2(p.y, p.x)
+	k := abs(fract(a/6.2831853*12+.5)-.5) * 2 // 0 on a ray, 1 between two
+	long := .60
+	if fract(a/6.2831853*6+.25) > .5 {
+		long = .50
+	}
+	ray := max(k-(1-smoothstep(.30, long, r))*.62, max(.33-r, r-long)*6) * .13
+	disc := r - .19
+	ring := abs(r-.265) - .022
+	return min(min(disc, ring), ray)
+}
+
+func moonFigure(p vec2) float {
+	crescent := max(length(p+vec2(.06, 0))-.44, .35-length(p-vec2(.13, -.05)))
+	s := abs(p - vec2(.22, -.06))
+	star := (sqrt(s.x) + sqrt(s.y) - .36) * .30
+	return min(crescent, star)
+}
+
+// carving is the relief of the four segments beside the board: the sun rising
+// over it, the moon and stars under it, stepped frets left and right.
+func carving(p vec2) float {
+	if abs(p.x) > abs(p.y) {
+		s := abs(p.x) - frameHalf - .012
+		saw := abs(fract(p.y/.190+.5)-.5) * 2
+		tall := .030 + floor((1-saw)*4.2)*.030
+		fret := max(s-tall, -s)
+		groove := abs(max(s-tall-.022, -s)) - .004
+		return max(raise(fret, .006)*.9, raise(groove, .005)*.6) * smoothstep(.56, .50, abs(p.y))
+	}
+	if p.y < 0 {
+		q := p + vec2(0, frameHalf+.010)
+		r, a := length(q), atan2(q.x, -q.y)
+		k := fract(a/3.1415927*9+.5) - .5
+		long := .190 - .055*abs(floor(mod(a/3.1415927*9+.5, 2)))
+		bend := sin(r*62) * .010
+		ray := max(abs(k*r*.349+bend*step(.16, long))-.013*smoothstep(long, .09, r), max(.098-r, r-long))
+		dome := raise(r-.066, .006) * (.75 + .5*sqrt(max(0, 1-r*r/.0044)))
+		rim := raise(abs(r-.083)-.005, .005) * .8
+		return max(max(dome, rim), raise(ray, .005)*.85) * step(q.y, 0)
+	}
+	q := p - vec2(0, frameHalf+.108)
+	crescent := max(length(q)-.082, .070-length(q-vec2(.034, -.020)))
+	relief := raise(crescent, .006)
+	s := abs(p) - vec2(.175, frameHalf+.098)
+	t := abs(p) - vec2(.300, frameHalf+.070)
+	u := abs(p) - vec2(.405, frameHalf+.048)
+	relief = max(relief, raise((sqrt(abs(s.x))+sqrt(abs(s.y))-.205)*.12, .003))
+	relief = max(relief, raise((sqrt(abs(t.x))+sqrt(abs(t.y))-.165)*.10, .003))
+	relief = max(relief, raise((sqrt(abs(u.x))+sqrt(abs(u.y))-.130)*.08, .003))
+	return relief
+}
+
+func disc(p vec2, lamps, time, strike float) vec4 {
+	r := length(p)
+	if r > 1.06 {
+		return vec4(0)
+	}
+	wide := fwidth(r)
+	cover := clamp((1-r)/max(wide, .0001)+.5, 0, 1)
+	light := lampLight()
+	gold, stone := vec3(.745, .533, .22), vec3(.66, .63, .53)
+	turn := atan2(p.y, p.x)/6.2831853 + .5
+	away := p / max(r, .001)
+	q := p * .44 // in tiles, as the receiver's top
+	broad, grit := fxNoise(q*17+2), fxNoise(q*85+9)
+	square := max(abs(p.x), abs(p.y))
+	body := vec3(0)
+	if r > faceR+.034 {
+		// Bronze: a beaded outer edge, the engraved band, an inner lip.
+		t := (r - faceR - .034) / (1 - faceR - .034)
+		across, tilt, ticks := .5, 0.0, 84.0
+		if t < .14 {
+			across, tilt = .55+.4*sin(t/.14*3.1415927), t/.14*2-1
+		} else if t > .80 {
+			b := (t - .80) / .20
+			across, tilt = .50+.45*sin(b*3.1415927), b*2-1
+			body = vec3(.02)
+		} else {
+			across, tilt = .30+.45*(t-.14)/.66, -.12
+		}
+		n := normalize(vec3(away*tilt*1.1, 1))
+		lit := clamp(.42+.62*dot(n, light), 0, 1.1)
+		shine := pow(max(0, dot(reflect(vec3(0, 0, -1), n), light)), 12)
+		body = templeGold(vec2(turn*ticks, across), gold, lit, shine, vec2(0))
+		if t > .80 {
+			bead := abs(fract(turn*140)-.5) * 2
+			body *= .62 + .50*(1-bead*bead)
+		}
+		body *= .55 + .45*smoothstep(.0, .035, abs(t-.14)) * smoothstep(.0, .035, abs(t-.80))
+	} else if r > faceR {
+		// A jade ring between two gold lips.
+		t := (r - faceR) / .034
+		body = vec3(.09, .30, .22) * (.7 + .8*fxNoise(vec2(turn*160, t*2)))
+		body += vec3(.2, .3, .22) * (1 - smoothstep(0, .06, abs(fxNoise(vec2(turn*90, t*1.5)+7)-.5))) * .5
+		body *= .75 + .4*dot(away, light.xy)*(1-2*t)
+		body = mix(gold*(.72+.5*grit), body, smoothstep(.10, .20, min(t, 1-t)))
+	} else if square > frameHalf {
+		// The carved face.
+		h := carving(p)
+		dx := vec2(.0045, 0)
+		slope := vec2(carving(p+dx.xy)-h, carving(p+dx.yx)-h)
+		n := normalize(vec3(-slope*1.5, 1))
+		lit := .30 + .92*max(0, dot(n, light))
+		body = templeFace(q, stone, broad, grit, 1) * lit * (.72 + .36*h)
+		body = mix(body, gold*lit*(.8+.4*grit), h*.30)
+		body *= .55 + .45*smoothstep(faceR, faceR-.045, r)
+		body *= .60 + .40*smoothstep(frameHalf, frameHalf+.030, square)
+		growth := broad*.5 + fxNoise(q*31+17)*.5 + .30*smoothstep(faceR-.10, faceR, r) + .16*smoothstep(.2, .7, abs(p.x)) - h*.25
+		body = templeMoss(body, smoothstep(.74, .90, growth)*.85, grit)
+	} else if square > boardHalf {
+		// The gold square, a stud at each corner.
+		t := (square - boardHalf) / (frameHalf - boardHalf)
+		side := vec2(sign(p.x), 0)
+		along := p.y
+		if abs(p.y) > abs(p.x) {
+			side = vec2(0, sign(p.y))
+			along = p.x
+		}
+		n := normalize(vec3(side*(t*2-1)*1.3, 1))
+		shine := pow(max(0, dot(reflect(vec3(0, 0, -1), n), light)), 12)
+		body = templeGold(vec2(along*34, .15+.8*sin(t*3.1415927)), gold, .25+.75*max(0, dot(n, light)), shine, vec2(0))
+	} else {
+		// The bed under the plates, in the frame's own shade.
+		body = mix(vec3(.030, .036, .034), vec3(.085, .092, .080), grit*.6+broad*.4)
+		body *= .45 + .55*smoothstep(0, .05, min(p.x, p.y)+boardHalf)
+		body += vec3(.55, .30, 1) * strike * (.35 + .65*fxNoise(p*9+time*7))
+	}
+	// Seven lamps in turned settings, a small sun and moon beside each: the
+	// seven positions, by day and by night.
+	glow := vec3(0)
+	for i := 0; i < discLamps; i++ {
+		at := lampRay(float(i)) * lampsAt
+		d := length(p - at)
+		on := clamp(lamps-float(i), 0, 1)
+		glow += vec3(.20, .86, .74) * on * (exp(-d*15)*.50 + exp(-d*40)*.35)
+		if d < lampR {
+			e := (p - at) / lampR
+			if d > lampR*.66 {
+				ring := (d/lampR - .83) / .17
+				n := normalize(vec3(e/max(length(e), .01)*ring*1.4, 1))
+				shine := pow(max(0, dot(reflect(vec3(0, 0, -1), n), light)), 10)
+				body = templeGold(vec2(atan2(e.y, e.x)*1.9, .55+.35*(1-ring*ring)), gold*1.1, .3+.75*max(0, dot(n, light)), shine, vec2(0))
+			} else {
+				g := e / .66
+				facet := floor((atan2(g.y, g.x)/6.2831853+.5)*8) + .5
+				fa := facet/8*6.2831853 - 3.1415927
+				n := normalize(vec3(vec2(cos(fa), sin(fa))*smoothstep(.42, .50, length(g))*.9, 1))
+				cut := .35 + .85*max(0, dot(n, light))
+				body = mix(vec3(.03, .10, .09), vec3(.22, .95, .78)*(.92+.10*sin(time*2.1+float(i)*1.7)), on) * cut
+				body += vec3(1) * pow(max(0, 1-length(g-vec2(-.32, -.38))*2.6), 2) * (.45 + .4*on)
+				body += vec3(.6, 1, .9) * on * (1 - smoothstep(0, .55, length(g))) * .55
+			}
+			body *= .45 + .55*smoothstep(lampR, lampR*.93, d)
+		} else {
+			body *= .62 + .38*smoothstep(lampR, lampR*1.28, d)
+		}
+		for j := 0; j < 2; j++ {
+			g := (p - lampRay(float(i)+(float(j)*2-1)*.256)*lampsAt) / .056
+			if dot(g, g) < 1 {
+				figure := sunFigure(g)
+				if j == 1 {
+					figure = moonFigure(g)
+				}
+				body *= 1 - .72*raise(figure, .05)
+			}
+		}
+	}
+	body += glow + vec3(.62, .40, 1)*strike*smoothstep(.55, .85, r)*(1-smoothstep(.0, .5, abs(fxNoise(vec2(turn*26, time*9))*2-1)))
+	return vec4(clamp(body, 0, 1)*cover, cover)
+}
+
+// plateRelief is the carving of a shut plate: a bevelled block, a groove round
+// its field, stepped corners, a lozenge in the middle when no mark lies there.
+func plateRelief(p vec2, plain float) float {
+	d := box(p, .84) - .05
+	h := smoothstep(0, -.15, d)
+	line := abs(box(p, .60)) - .012
+	h -= .26 * raise(line, .022)
+	q := .60 - abs(p)
+	if min(q.x, q.y) > 0 {
+		stair := max(max(step(q.x, .07)*step(q.y, .24), step(q.x, .15)*step(q.y, .15)), step(q.x, .24)*step(q.y, .07))
+		h += .20 * stair
+	}
+	lozenge := abs(abs(p.x)+abs(p.y)-.17) - .010
+	return h - .20*plain*max(raise(lozenge, .022), raise(abs(p.x)+abs(p.y)-.045, .02))
+}
+
+func plate(p vec2, state, mark, seed, hover, time float) vec4 {
+	light := lampLight()
+	d := box(p, .84) - .05
+	aa := max(fwidth(d), .0001)
+	cover := clamp(.5-d/aa, 0, 1)
+	turnedP := p
+	if mod(seed, 2) > .5 {
+		turnedP = vec2(-p.y, p.x)
+	}
+	n := turnedP + vec2(seed*3.17, seed*1.73) // every plate its own cut of the stone
+	broad, grit := fxNoise(n*1.5), fxNoise(n*8.5+3)
+	fine := fxNoise(n*21 + 8)
+	body := vec3(0)
+	shade := 0.0
+	if state == plateShut {
+		plain := 1.0
+		if mark != plateMarkNone {
+			plain = 0
+		}
+		h := plateRelief(p, plain)
+		slope := vec2(plateRelief(p+vec2(.03, 0), plain)-h, plateRelief(p+vec2(0, .03), plain)-h)
+		slope += (vec2(fxNoise(n*9+vec2(.4, 0)), fxNoise(n*9+vec2(0, .4))) - fxNoise(n*9)) * .10
+		normal := normalize(vec3(-slope*3.2, 1))
+		lit := .26 + .98*max(0, dot(normal, light))
+		body = mix(vec3(.50, .47, .38), vec3(.78, .74, .62), clamp(broad*.75+grit*.35, 0, 1)) * (.86 + .26*(fine-.5)) * lit
+		crack := abs(fxNoise(n*1.25+seed)*1.0 - .5)
+		body *= 1 - .42*(1-smoothstep(.004, .022, crack))*step(.45, fxHash(vec2(seed, 3)))
+		// Chips along the arris, moss where water stands.
+		chip := smoothstep(.60, .72, fxNoise(n*4.2+31)) * smoothstep(-.20, -.02, d)
+		body = mix(body, vec3(.30, .27, .20)*lit, chip*.8)
+		growth := broad*.5 + fxNoise(n*3.1+17)*.5 + .30*smoothstep(-.30, -.02, d) + .10*p.y
+		body = templeMoss(body, smoothstep(.78, .94, growth)*.8, grit)
+		body *= 1 + hover*.20
+		body += vec3(1, .76, .34) * hover * (exp(-abs(d+.035)*22)*.75 + .05)
+		// The block's shadow on its neighbours' side.
+		shade = clamp(.5-(box(p-vec2(.09, .11), .82)-.05)/.10, 0, 1) * .75
+	} else {
+		// Sunk: a jade tablet in a gold line, dark under the upper edges.
+		cloud := fxNoise(n*2.1 + grit*.5)
+		vein := abs(fxNoise(n*1.6+cloud*1.4+5) - .5)
+		body = vec3(.055, .125, .100) * (.60 + 1.0*cloud + .3*(fine-.5))
+		body += vec3(.10, .19, .14) * (1 - smoothstep(0, .05, vein)) * .8
+		sunk := smoothstep(0, .34, p.x+.88) * smoothstep(0, .38, p.y+.88)
+		body *= .34 + .66*sunk
+		body += vec3(.20, .30, .25) * pow(max(0, 1-length(p-vec2(.42, .46))*1.1), 2) * .28
+		lip := 1 - smoothstep(.020, .045, abs(d+.045))
+		body = mix(body, vec3(.74, .52, .21)*(.52+.62*smoothstep(-1.2, 1.2, p.x+p.y))*(.8+.4*grit), lip*.85)
+	}
+	if state == plateDead {
+		// Burnt black and split, its charge still crawling over it.
+		body = mix(body, vec3(.028, .020, .036)*(.6+grit), .90)
+		split := abs(fxNoise(n*1.9+2)*2 - 1)
+		body *= .35 + .65*smoothstep(.02, .10, split)
+		walk := vec2(fxNoise(vec2(time*3.1, seed)), fxNoise(vec2(seed, time*2.7))) * 2.4
+		bend := vec2(fxNoise(p*2.7+walk), fxNoise(p*2.7+walk.yx+9)) - .5
+		arc := abs(fxNoise(p*1.7+bend*1.3+walk+seed)*2 - 1)
+		hair := abs(fxNoise(p*3.4-bend*1.9+walk.yx*1.4+seed)*2 - 1)
+		beat := .62 + .38*fxNoise(vec2(time*13, seed*5))
+		fade := smoothstep(1.05, .35, length(p))
+		body += (vec3(.50, .24, 1)*exp(-arc*9) + vec3(.92, .82, 1)*(1-smoothstep(.0, .055, arc))) * beat * fade
+		body += vec3(.46, .30, .95) * (1 - smoothstep(0, .06, hair)) * beat * fade * .6
+	}
+	if mark == plateMarkSun {
+		f := sunFigure(p * .92)
+		pulse := .90 + .10*sin(time*1.9+seed)
+		body += vec3(1, .60, .14) * exp(-max(f, 0)*7) * .34 * pulse
+		body = mix(body, mix(vec3(1, .66, .16), vec3(1, .95, .66), raise(f+.035, .05))*pulse, raise(f, .022))
+	}
+	if mark == plateMarkMoon {
+		f := moonFigure(p * .92)
+		pulse := .90 + .10*sin(time*1.6+seed)
+		body += vec3(.26, .48, 1) * exp(-max(f, 0)*7) * .36 * pulse
+		body = mix(body, mix(vec3(.52, .72, 1), vec3(.94, .98, 1), raise(f+.035, .05))*pulse, raise(f, .022))
+	}
+	if mark == plateMarkChalk {
+		q := p + (vec2(fxNoise(n*2.2), fxNoise(n*2.2+4))-.5)*.10
+		w := .070 + .035*fxNoise(p*9+seed)
+		cross := min(abs(q.x-q.y), abs(q.x+q.y)) * .707
+		m := (1 - smoothstep(w, w+.04, cross)) * (1 - smoothstep(.56, .64, length(q))) * smoothstep(.12, .42, fine*.6+grit*.6)
+		body = mix(body, vec3(.93, .23, .14), m*.95)
+	}
+	alpha := max(cover, shade)
+	return vec4(clamp(body, 0, 1)*cover, alpha)
+}
+
+func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
+	part := floor(custom.x + .5)
+	if part == discPartRing {
+		return disc(p, custom.y, custom.z, custom.w) * color.a
+	}
+	return plate(p, floor(custom.y+.5), floor(custom.z+.5), floor(custom.w), step(.25, fract(custom.w)), color.r) * color.a
+}

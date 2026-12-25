@@ -165,7 +165,7 @@ func (v *viewer) drawWardPreview(dst *ebiten.Image, d *overlayDocument, r rect) 
 	var names [2]string
 	if idx := d.state.Data.WardPlacement(w); idx >= 0 {
 		if n := d.npc(d.state.Data.NPCSpawns[idx].NPCKey); n != nil {
-			names[0] = n.Sprite
+			names[0] = game.EditorNPCPicture(n)
 		}
 	}
 	if len(w.Guardians) > 0 {

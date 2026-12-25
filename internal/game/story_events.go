@@ -25,6 +25,7 @@ const (
 	storyOnQuestAccepted  storyTriggerKind = "quest_accepted"
 	storyOnQuestCompleted storyTriggerKind = "quest_completed"
 	storyOnQuestClaimed   storyTriggerKind = "quest_claimed"
+	storyOnQuestObjective storyTriggerKind = "quest_objective"
 	storyOnMonsterKilled  storyTriggerKind = "monster_killed"
 	storyOnRegionEntered  storyTriggerKind = "region_entered"
 	storyOnVictory        storyTriggerKind = "victory"
@@ -33,15 +34,19 @@ const (
 // storySpeakerCaptain marks an event told by the Pursuers' captain.
 const storySpeakerCaptain = "captain"
 
-// storyEventsVersion stamps saves made with story events; an older save gets
-// its seen set derived from its quest state instead (resyncLegacyStory).
-const storyEventsVersion = 1
+// storyEventsVersion stamps saves with the catalog they were made with. Beats
+// newer than a save (StoryEventDef.Since) take their seen state from its
+// journal instead (resyncLegacyStory). Version 0 is a save from before story
+// events.
+const storyEventsVersion = 2
 
 // StoryTrigger is the moment an event fires.
 type StoryTrigger struct {
 	On storyTriggerKind `yaml:"on"`
 	// Quests: the quest triggers fire on a change of any of these quests.
 	Quests []string `yaml:"quests,omitempty"`
+	// Objective: quest_objective fires once this activity token is credited.
+	Objective string `yaml:"objective,omitempty"`
 	// Monsters (keys) or Boss (any boss) select the monster_killed kills.
 	Monsters []string `yaml:"monsters,omitempty"`
 	Boss     bool     `yaml:"boss,omitempty"`
@@ -57,6 +62,10 @@ type StoryEventDef struct {
 	Art     string `yaml:"art"`
 	Title   string `yaml:"title"`
 	Speaker string `yaml:"speaker,omitempty"`
+	// Sheet: the party reads a written page; the entry is ink on paper.
+	Sheet bool `yaml:"sheet,omitempty"`
+	// Since is the storyEventsVersion that added the beat; 0 stands for 1.
+	Since int `yaml:"since,omitempty"`
 	// Pages are shown one at a time.
 	Pages []string `yaml:"pages"`
 	// RevealsQuests lists hidden quests the journal shows once this is seen.
@@ -125,15 +134,24 @@ func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManag
 		if e.Speaker != "" && e.Speaker != storySpeakerCaptain {
 			return fmt.Errorf("%s has unknown speaker %q", e.ID, e.Speaker)
 		}
+		if e.Speaker != "" && e.Sheet {
+			return fmt.Errorf("%s: a sheet is read, not spoken; drop the speaker or the sheet", e.ID)
+		}
+		if e.Since < 0 || e.Since > storyEventsVersion {
+			return fmt.Errorf("%s: since %d is not a story version (1-%d)", e.ID, e.Since, storyEventsVersion)
+		}
 		t := e.Trigger
 		// A field the trigger kind never reads would be silently ignored.
+		if (t.Objective != "") != (t.On == storyOnQuestObjective) {
+			return fmt.Errorf("%s: objective goes with the %s trigger, and only with it", e.ID, storyOnQuestObjective)
+		}
 		quests, monsters, region := len(t.Quests) > 0, len(t.Monsters) > 0 || t.Boss, len(t.Maps) > 0
 		switch t.On {
 		case storyOnNewGame, storyOnVictory:
 			if quests || monsters || region {
 				return fmt.Errorf("%s: %s takes no quests, monsters or map", e.ID, t.On)
 			}
-		case storyOnQuestAccepted, storyOnQuestCompleted, storyOnQuestClaimed:
+		case storyOnQuestAccepted, storyOnQuestCompleted, storyOnQuestClaimed, storyOnQuestObjective:
 			if monsters || region {
 				return fmt.Errorf("%s: %s takes only quests", e.ID, t.On)
 			}
@@ -148,6 +166,10 @@ func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManag
 				// The party starts with these: their taking is the new game.
 				if t.On == storyOnQuestAccepted && def.IsStartingQuest {
 					return fmt.Errorf("%s: %q is a starting quest; its acceptance is new_game", e.ID, id)
+				}
+				if o := def.Activity.Objective(t.Objective); t.Objective != "" && (o == nil || o.Optional) {
+					// A finished quest has met every objective but the optional ones.
+					return fmt.Errorf("%s: quest %q has no objective %q, or it is optional", e.ID, id, t.Objective)
 				}
 			}
 		case storyOnMonsterKilled:
@@ -211,6 +233,9 @@ func (g *MMGame) validateStoryArt() {
 	for _, e := range globalStoryEvents {
 		if !g.sprites.HasSprite(e.Art) {
 			panic(fmt.Sprintf("story event %q: art %q not found under assets/sprites", e.ID, e.Art))
+		}
+		if e.Sheet && !g.sprites.HasSprite(storySheetPaper) {
+			panic(fmt.Sprintf("story event %q: paper %q not found under assets/sprites", e.ID, storySheetPaper))
 		}
 	}
 	if globalWatcher != nil && !g.sprites.HasSprite(globalWatcher.Portrait) {
@@ -291,14 +316,14 @@ func (g *MMGame) syncStoryQuestBeats() {
 		if !e.Trigger.On.questKind() || g.storyWasSeen(e.ID) || slices.Contains(g.storyQueue, e.ID) {
 			continue
 		}
-		if slices.ContainsFunc(e.Trigger.Quests, func(id string) bool { return g.storyQuestReached(e.Trigger.On, id) }) {
+		if slices.ContainsFunc(e.Trigger.Quests, func(id string) bool { return g.storyQuestReached(e.Trigger, id) }) {
 			g.storyQueue = append(g.storyQueue, e.ID)
 		}
 	}
 }
 
 func (k storyTriggerKind) questKind() bool {
-	return k == storyOnQuestAccepted || k == storyOnQuestCompleted || k == storyOnQuestClaimed
+	return k == storyOnQuestAccepted || k == storyOnQuestCompleted || k == storyOnQuestClaimed || k == storyOnQuestObjective
 }
 
 // noteStoryKill fires the monster_killed events of a kill. A kill is a plot
@@ -473,7 +498,7 @@ func (g *MMGame) storySaveState(save *GameSave) {
 // from its journal once restored (resyncLegacyStory).
 func (g *MMGame) restoreStory(save *GameSave) {
 	g.clearStoryState() // the load's transient clear closed the screen; restoreWatcher resets him
-	if save.StoryVersion < storyEventsVersion {
+	if save.StoryVersion == 0 {
 		if g.questManager != nil {
 			for id, def := range g.questManager.Definitions() {
 				if def.Hidden {
@@ -501,20 +526,23 @@ func (g *MMGame) restoreStory(save *GameSave) {
 	}
 }
 
-// resyncLegacyStory marks as seen what a save from before story events has
-// lived through, read from its restored journal: the prologue, every quest
-// beat it has passed and every beat whose revealed quests it has already
+// resyncLegacyStory marks as seen what a save has lived through of the beats
+// added after it was made, read from its restored journal: the prologue, every
+// quest beat it has passed and every beat whose revealed quests it has already
 // completed (the order is carried out). Other kill and arrival beats stay
 // pending; they play at the next such moment.
 func (g *MMGame) resyncLegacyStory(save *GameSave) {
 	if save.StoryVersion >= storyEventsVersion {
 		return
 	}
-	completed := func(id string) bool { return g.storyQuestReached(storyOnQuestCompleted, id) }
+	completed := func(id string) bool { return g.storyQuestReached(StoryTrigger{On: storyOnQuestCompleted}, id) }
 	for i := range globalStoryEvents {
 		e := &globalStoryEvents[i]
+		if max(1, e.Since) <= save.StoryVersion {
+			continue
+		}
 		passed := e.Trigger.On == storyOnNewGame ||
-			e.Trigger.On.questKind() && slices.ContainsFunc(e.Trigger.Quests, func(id string) bool { return g.storyQuestReached(e.Trigger.On, id) }) ||
+			e.Trigger.On.questKind() && slices.ContainsFunc(e.Trigger.Quests, func(id string) bool { return g.storyQuestReached(e.Trigger, id) }) ||
 			len(e.RevealsQuests) > 0 && !slices.ContainsFunc(e.RevealsQuests, func(id string) bool { return !completed(id) })
 		if passed {
 			g.markStorySeen(e, 0)
@@ -525,7 +553,7 @@ func (g *MMGame) resyncLegacyStory(save *GameSave) {
 // storyQuestReached: the journal has brought a quest to a quest trigger's
 // state - THE test for live beats (syncStoryQuestBeats) and for what a legacy
 // save has lived through.
-func (g *MMGame) storyQuestReached(kind storyTriggerKind, id string) bool {
+func (g *MMGame) storyQuestReached(t StoryTrigger, id string) bool {
 	if g.questManager == nil {
 		return false
 	}
@@ -533,9 +561,11 @@ func (g *MMGame) storyQuestReached(kind storyTriggerKind, id string) bool {
 	switch {
 	case q == nil:
 		return g.questCompleted(id) // gone from the journal: taken and finished
-	case kind == storyOnQuestAccepted:
+	case t.On == storyOnQuestAccepted:
 		return true
-	case kind == storyOnQuestCompleted:
+	case t.On == storyOnQuestObjective:
+		return q.Completed || q.Activity.Has(t.Objective)
+	case t.On == storyOnQuestCompleted:
 		return q.Completed
 	default:
 		return q.RewardsClaimed

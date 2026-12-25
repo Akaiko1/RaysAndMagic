@@ -97,8 +97,7 @@ func buildGuildModel(spec character.NPCPropModel) *propModel {
 	p := worldModelPoint{0, -.39, 1.93}
 	l := worldModelPoint{-.26, -.39, 1.45}
 	r := worldModelPoint{.26, -.39, 1.45}
-	b.triangle(l, r, p, [3]int{151, 131, 96}, worldPlanks, 1)
-	b.triangles[len(b.triangles)-1].uv = [3][2]float64{{0, 0}, {1, 0}, {.5, 1}}
+	b.surfaceTriangle([3]worldModelPoint{l, r, p}, [3][2]float64{{0, 0}, {1, 0}, {.5, 1}}, [3]int{151, 131, 96}, worldPlanks)
 	b.quad(l, p, worldModelPoint{0, 0, 1.93}, worldModelPoint{-.26, 0, 1.45}, roof, worldStone, 1)
 	b.quad(p, r, worldModelPoint{.26, 0, 1.45}, worldModelPoint{0, 0, 1.93}, roof, worldStone, 1)
 	for _, side := range []float64{-1, 1} {
