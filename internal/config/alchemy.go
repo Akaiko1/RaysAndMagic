@@ -100,6 +100,25 @@ type AlchemyConfig struct {
 
 var GlobalAlchemy *AlchemyConfig
 
+// EachMaterial calls fn with every item a recipe can be made of, until it fails.
+func (c *AlchemyConfig) EachMaterial(fn func(recipe, item string) error) error {
+	if c == nil {
+		return nil
+	}
+	for _, recipe := range c.Recipes {
+		for _, group := range recipe.Ingredients {
+			for _, source := range group.Alternatives {
+				for _, item := range source.Items {
+					if err := fn(recipe.Key, item); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 type HarvestPopulation struct {
 	Map     string         `yaml:"map"`
 	Key     string         `yaml:"key"`

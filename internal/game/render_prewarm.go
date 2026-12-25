@@ -792,7 +792,7 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 			// Whatever the 3D props setting, so turning it on draws at once.
 			// The trees do not depend on how far the prop has been used.
 			pose := r.game.propPose(npc)
-			pose.progress, pose.filled = 0, 0
+			pose.progress, pose.filled, pose.figure = 0, 0, standFigure{}
 			if _, seen := propPoses[pose]; !seen {
 				propPoses[pose] = struct{}{}
 				plan.propPoses = append(plan.propPoses, pose)
@@ -2478,8 +2478,8 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 	p.addUpload(r.floorTextureIndexMap)
 	p.addUpload(r.floorShoreMap)
 	p.addUpload(r.abysses.mask)
-	for i := range r.abysses.pits {
-		p.addUpload(r.abysses.pits[i].columns)
+	for _, rim := range r.abysses.rims {
+		p.addUpload(rim.image)
 	}
 	p.addUpload(r.floorTexAtlas)
 	if len(r.tileLightCache) > 0 {
@@ -2489,7 +2489,7 @@ func (r *Renderer) finalizeMapRenderPrewarm(task *mapRenderPrewarmTask) {
 		r.reserveStandeeBuffers()
 	}
 	p.stats.uploadImages = len(p.uploads)
-	if !r.auraCurtainWarmed || !r.weaponMaterialWarmed || !r.statusGlyphsWarmed || !r.worldMesh.warmed || p.shaderStickerMips != nil && p.shaderCoreMips != nil {
+	if !r.auraCurtainWarmed || !r.weaponMaterialWarmed || !r.statusGlyphsWarmed || !r.devicesWarmed || !r.worldMesh.warmed || p.shaderStickerMips != nil && p.shaderCoreMips != nil {
 		r.mapRenderShaderWarmTasks = append(r.mapRenderShaderWarmTasks, task)
 	}
 }
@@ -2695,6 +2695,7 @@ func (r *Renderer) drawMapRenderShaderWarm(screen *ebiten.Image) {
 		r.warmAtmosphere(screen)
 		r.drawWeaponMaterialWarm(screen)
 		r.drawStatusGlyphWarm(screen)
+		r.drawDeviceShaderWarm(screen)
 		r.game.warmPartyWeaponModels()
 		r.drawWorldMaterialWarm(screen)
 		r.drawMapRenderStandeeShaderWarm(screen, task)

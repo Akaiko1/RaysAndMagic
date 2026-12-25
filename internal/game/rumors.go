@@ -14,8 +14,9 @@ import (
 
 // Tavern rumors are objective story guide rails. Every tavern-capable NPC
 // offers a "Listen for rumors" branch showing one actionable rumor. General
-// quest leads share the daily rotation; unlocked boss follow-ups temporarily
-// take over the pool until their named monster objective is complete.
+// quest leads share one deck, which turns at dawn and dusk; unlocked boss
+// follow-ups temporarily take over the pool until their named monster objective
+// is complete.
 
 // RumorDef is one authored rumor (assets/rumors.yaml).
 type RumorDef struct {
@@ -31,7 +32,7 @@ type RumorDef struct {
 	TargetMap    string `yaml:"target_map,omitempty"`
 	Spawn        string `yaml:"spawn,omitempty"`
 	// Priority orders simultaneous boss follow-ups. General quest leads remain
-	// in the same daily deck regardless of priority so none become unreachable.
+	// in the same deck regardless of priority so none become unreachable.
 	Priority int    `yaml:"priority,omitempty"`
 	Text     string `yaml:"text"`
 }
@@ -179,7 +180,7 @@ func (g *MMGame) rumorAvailable(r RumorDef) bool {
 // immediate boss follow-up is active. Boss follow-ups are deliberately
 // exclusive: once a quest has spawned or unlocked its named target, that exact
 // next step is more useful than another destination. If several such steps are
-// active, only the highest-priority tier shares the daily deck.
+// active, only the highest-priority tier shares the deck.
 func (g *MMGame) eligibleRumors() []string {
 	var general []string
 	var followups []string
@@ -229,7 +230,7 @@ func (g *MMGame) tavernRegionKey(npc *character.NPC) string {
 }
 
 // rumorOrder is one tavern's private shuffle of the pool - its deck. Walking it
-// by day visits every rumor once before any repeats.
+// a card at every dawn and dusk visits every rumor once before any repeats.
 func rumorOrder(n int, seed uint64) []int {
 	order := make([]int, n)
 	for i := range order {
@@ -248,10 +249,10 @@ func rumorOrder(n int, seed uint64) []int {
 	return order
 }
 
-// currentRumorText picks this tavern's rumor for today. One shared pool, but
-// each taproom rolls it independently - its own deck order, walked by the
-// day/night clock. Two taverns landing on one hint is fine; they part ways the
-// next flip.
+// currentRumorText picks this tavern's rumor: the same one until the next dawn or
+// dusk, unless a hint joins or leaves the pool before. One shared pool, but each
+// taproom walks its own order of it by the day/night clock. Two taverns may
+// land on one hint, and with a single follow-up to tell every tavern tells it.
 func (g *MMGame) currentRumorText(seed uint64) string {
 	pool := g.eligibleRumors()
 	if len(pool) == 0 {

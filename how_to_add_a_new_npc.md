@@ -32,8 +32,9 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
   The quest devices `stand`, `wide_stand` and `receiver` have no flat form: they
   are always drawn as their models and take no sprite. A stand's well and cut
   stones take the colour of what floats over it, see
-  [quest devices](docs/adding-quests.md#quest-devices). The editor shows it by its symbol from `prop_shapes` in
-  `assets/world_atlas.yaml`.
+  [quest devices](docs/adding-quests.md#quest-devices). The map editor
+  shows a picture of the model with what floats over it; the in-game world map
+  marks it with its symbol from `prop_shapes` in `assets/world_atlas.yaml`.
 - `quest_panel` turns a quest prop into a device with its own panel, see
   [quest devices](docs/adding-quests.md#quest-devices).
 

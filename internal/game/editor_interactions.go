@@ -100,15 +100,6 @@ func (g *MMGame) projectAdventureConfig(key string, a *config.AdventureConfig) *
 	return &result
 }
 
-// EditorNPCPicture is the sprite the editor shows for an NPC: its own art or,
-// for a model without a flat form, its symbol on the world map.
-func EditorNPCPicture(npc *character.NPCData) string {
-	if m := npc.PropModel; m != nil && m.AlwaysSolid() {
-		return loadedAtlasStyle.PropShapes[m.Shape]
-	}
-	return npc.Sprite
-}
-
 func EditorTimedBuffIDs() []string {
 	g := &MMGame{}
 	var ids []string
@@ -125,14 +116,14 @@ func EditorTimedBuffIDs() []string {
 func ValidateNPCCatalog(npcs map[string]*character.NPCData, classes map[string]float64) error {
 	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs, validateDuelChoices} {
 		if err := check(npcs); err != nil {
-			return err
+			return npcFileError(err)
 		}
 	}
 	if err := ValidateNPCVisualSizes(npcs, classes); err != nil {
-		return err
+		return npcFileError(err)
 	}
 	if err := character.ValidateAlchemyTradeMaterials(config.GlobalAlchemy, &character.NPCConfig{NPCs: npcs}); err != nil {
-		return fmt.Errorf("alchemy materials: %w", err)
+		return npcFileError(fmt.Errorf("alchemy materials: %w", err))
 	}
 	return nil
 }
@@ -154,7 +145,7 @@ func validateNPCBoot(npcs map[string]*character.NPCData, classes map[string]floa
 // definitions without replacing the active catalog.
 func ValidateEditorNPCs(defs map[string]*character.NPCData, classes map[string]float64) error {
 	if err := character.ValidateNPCDefinitions(defs); err != nil {
-		return err
+		return npcFileError(err)
 	}
 	return validateNPCBoot(defs, classes)
 }
@@ -212,18 +203,18 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 	previousNPC, previousWM := character.NPCConfigInstance, world.GlobalWorldManager
 	defer func() { character.NPCConfigInstance = previousNPC; world.GlobalWorldManager = previousWM }()
 	if err := character.ParseNPCConfig(npcs); err != nil {
-		return fmt.Errorf("npcs.yaml: %w", err)
+		return npcFileError(err)
 	}
 	catalog := character.NPCConfigInstance.NPCs
 	if err := validateNPCBoot(catalog, cfg.Graphics.SizeClasses); err != nil {
-		return fmt.Errorf("npcs.yaml: %w", err)
+		return err
 	}
 	if err := loadedAtlasStyle.validateNPCs(loadedAtlasPath, catalog); err != nil {
 		return err
 	}
 	if hasSprite != nil {
 		if err := ValidateNPCArt(catalog, hasSprite); err != nil {
-			return fmt.Errorf("npcs.yaml: %w", err)
+			return err
 		}
 	}
 	world.GlobalWorldManager = wm
@@ -241,6 +232,9 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		if err := validateQuestOfferPresentation(qm, cfg.Display.Fonts, hasSprite); err != nil {
 			return err
 		}
+		if err := validateStoryIllustrations(story, hasSprite); err != nil {
+			return err
+		}
 	}
 	if err := ValidateRewardChestIDs(catalog, wm.MapConfigs); err != nil {
 		return err
@@ -250,7 +244,7 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		return err
 	}
 	if err := validateStoryEvents(story, qm, wm); err != nil {
-		return fmt.Errorf("story events: %w", err)
+		return fmt.Errorf("%s: %w", StoryEventsFile, err)
 	}
 	return g.validateCampaignPlacements()
 }
@@ -412,15 +406,14 @@ func EditorServiceGate(key string, data *character.NPCData) bool {
 
 // EditorDialogueRows keeps the candidate rows a draft definition may gain under
 // parent (row indices from the first level; nil adds there): those the game
-// draws, after which the definition still passes editorDialogueError. A
-// walk-up prop or a door opens no authored dialogue.
+// draws, after which the definition still passes editorDialogueError. A door
+// opens no authored dialogue.
 func EditorDialogueRows(key string, data *character.NPCData, parent []int, rows []*character.NPCDialogueChoice) []*character.NPCDialogueChoice {
-	if data == nil || character.IsWalkUpPropType(data.Type) || data.Type == character.NPCTypeDoor {
+	if data == nil || data.Type == character.NPCTypeDoor {
 		return nil
 	}
 	g := &MMGame{}
 	npc := character.NewNPCFromData(key, data, 0, 0)
-	npc.RequiresQuest = ""
 	var out []*character.NPCDialogueChoice
 	for _, row := range rows {
 		dialogue, ok := withDialogueRow(data.Dialogue, parent, row)
@@ -430,11 +423,34 @@ func EditorDialogueRows(key string, data *character.NPCData, parent []int, rows 
 		next := *data
 		next.Dialogue = dialogue
 		npc.DialogueData = dialogue
-		if g.editorDialogueError(key, &next, npc, row) == nil {
+		if g.editorDialogueError(key, &next, openedNPC(npc), row) == nil {
 			out = append(out, row)
 		}
 	}
 	return out
+}
+
+// EditorCanSummon reports whether a draft definition still passes
+// editorDialogueError once it summons.
+func EditorCanSummon(key string, data *character.NPCData) bool {
+	next := *data
+	next.Summons = []*character.NPCSummon{{}}
+	return (&MMGame{}).editorDialogueError(key, &next, openedNPC(character.NewNPCFromData(key, &next, 0, 0)), nil) == nil
+}
+
+// EditorReadsQuestGreeting reports whether the game ever shows a definition's
+// quest_greeting (npcDialogueText): while its services or its way in wait for a
+// quest, or on the second tab of a service that keeps its conversation there.
+func EditorReadsQuestGreeting(key string, data *character.NPCData) bool {
+	if data.RequiresQuest != "" || passageQuest(data.Dialogue) != "" {
+		return true
+	}
+	npc := character.NewNPCFromData(key, data, 0, 0)
+	switch npcDialogKindUngated(npc) {
+	case dialogKindSpellTrader, dialogKindBuffService:
+		return npc.DialogueData != nil && slices.ContainsFunc(npc.DialogueData.Choices, rowInTalk)
+	}
+	return false
 }
 
 // editorDialogueError judges one definition's dialogue structure as the boot

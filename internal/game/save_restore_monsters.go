@@ -60,10 +60,12 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 		// homeFallback is the home of a legacy record with none: the map it was
 		// saved on, which is where the old rule placed it.
 		restoreMonsters := func(w *world.World3D, monsters []MonsterSave, homeFallback string) {
+			// The thrones are the map's own: the monsters standing here are
+			// another run's, and a boss woken in it has left his.
+			w.ResetMonsters()
 			sealedSpawn := make(map[string][2]float64)
 			for _, fresh := range w.Monsters {
-				if fresh != nil && fresh.IsBoss() && fresh.PassiveUntilQuest != "" && fresh.EvadeRadiusTiles == 0 &&
-					!completedQuests[fresh.PassiveUntilQuest] {
+				if fresh != nil && fresh.IsBoss() && fresh.SealedUntilQuest() != "" && !completedQuests[fresh.PassiveUntilQuest] {
 					sealedSpawn[fresh.Key] = [2]float64{fresh.X, fresh.Y}
 				}
 			}
@@ -94,7 +96,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				// boss before the flag is set. Uses the same completed-quest set as the
 				// throne snap-back above.
 				m.BossEvasive = !ms.QuestProgressIgnored && m.IsBoss() && m.PassiveUntilQuest != "" && !completedQuests[m.PassiveUntilQuest]
-				m.BossDormant = m.BossEvasive && m.EvadeRadiusTiles == 0
+				m.BossDormant = m.BossEvasive && m.SealedUntilQuest() != ""
 				m.HomeMap = ms.HomeMap
 				if m.HomeMap == "" {
 					m.HomeMap = homeFallback

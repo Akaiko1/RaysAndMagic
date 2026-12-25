@@ -11,6 +11,8 @@ import (
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/monster"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // The object inspector shows every authored npcs.yaml field, grouped as the
@@ -30,6 +32,7 @@ func overlayPresentationDefaults(n *character.NPCData, category string) {
 		n.SizeClass = config.SizeClassPerson
 	case "invisible":
 		n.SizeClass, n.Sprite = "", ""
+		overlayDropDormantArt(n)
 	default:
 		if n.SizeClass == "" || n.SizeClass == config.SizeClassPerson {
 			n.SizeClass = "full_tile"
@@ -46,18 +49,26 @@ func overlayPresentationDefaults(n *character.NPCData, category string) {
 }
 
 func (v *viewer) overlaySprites() []string {
-	sprites := []string{}
+	sprites := map[string]bool{}
 	for _, def := range character.NPCConfigInstance.NPCs {
 		if def != nil {
-			for _, name := range []string{def.Sprite, def.VisitedSprite} {
-				if name != "" && !slices.Contains(sprites, name) {
-					sprites = append(sprites, name)
+			sprites[def.Sprite], sprites[def.VisitedSprite] = true, true
+			_ = def.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+				if c.Prop != nil {
+					sprites[c.Prop.DormantSprite] = true
 				}
-			}
+				return nil
+			})
 		}
 	}
-	sort.Strings(sprites)
-	return sprites
+	delete(sprites, "")
+	return slices.Sorted(maps.Keys(sprites))
+}
+
+// overlayUnused is what an "+ Add" offers: choosing a key the object already has
+// would reset what is authored for it.
+func overlayUnused[V any](keys []string, has map[string]V) []string {
+	return slices.DeleteFunc(slices.Clone(keys), func(k string) bool { _, ok := has[k]; return ok })
 }
 
 // overlayItemCountFields edits an item-key -> count map: one field per key on
@@ -84,7 +95,7 @@ func (v *viewer) overlayItemCountFields(m map[string]int, label, help, addLabel,
 		out = append(out, f)
 	}
 	return append(out, overlayAction(addLabel, addHelp, func() {
-		v.overlayChoose("Choose an item", addHelp, items, func(k string) error {
+		v.overlayChoose("Choose an item", addHelp, overlayUnused(items, m), func(k string) error {
 			edit(func(x *character.NPCData) {
 				dst := target(x)
 				if *dst == nil {
@@ -161,13 +172,71 @@ func (v *viewer) overlayEncounterMonsters() []string {
 	return keys
 }
 
+// overlayDropShop takes everything the Shop section edits off an object that has
+// none.
+func overlayDropShop(n *character.NPCData) {
+	n.Inventory, n.StockWeaponsRarity, n.StockWeaponsCost, n.StockRefreshWeeks = nil, "", 0, 0
+	n.Currency, n.Buys, n.SellAvailable = "", nil, false
+	n.ShopDialogue, n.ShopDisplay, n.ArenaBoard = false, "", false
+}
+
+// overlayTrades reports whether an object sells something or buys.
+func overlayTrades(n *character.NPCData) bool {
+	return len(n.Inventory) > 0 || n.StockWeaponsRarity != "" || n.SellAvailable
+}
+
+// overlayHasShop reports whether an object has a Shop section: a merchant always,
+// any other object while it trades.
+func overlayHasShop(n *character.NPCData) bool {
+	return n.Type == character.NPCTypeMerchant || overlayTrades(n)
+}
+
+// overlaySettleShop leaves of a shop just edited what the game accepts: the
+// restock interval goes with the last of the stock, buying where the shop cannot
+// buy and the special offers with buying. The display art goes with the last
+// thing traded, and so does all the rest unless the object is a merchant, whose
+// currency waits for the first of the stock.
+func overlaySettleShop(n *character.NPCData) {
+	if len(n.Inventory) == 0 {
+		n.StockRefreshWeeks = 0
+	}
+	n.SellAvailable = n.SellAvailable && game.ShopBuysError("", n) == nil
+	if !n.SellAvailable {
+		n.Buys = nil
+	}
+	if !overlayTrades(n) {
+		n.ShopDisplay = ""
+	}
+	if !overlayHasShop(n) {
+		overlayDropShop(n)
+	}
+}
+
+// overlayDropDormantArt takes the art for the other half of the day off an
+// object that never shows it.
+func overlayDropDormantArt(n *character.NPCData) {
+	_ = n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+		if c.Prop != nil {
+			c.Prop.DormantSprite = ""
+		}
+		return nil
+	})
+}
+
+// overlayDropLock takes a locked door's requirements off an object that is none.
+func overlayDropLock(n *character.NPCData) {
+	n.LockLabel, n.DoorKeyItemKeys, n.DoorStatReqs = "", nil, nil
+}
+
 // overlayBecomeGuild leaves a valid guild after a type switch. The guild owns its
-// ledger and membership-gated portal, so ordinary stock, spells, choices and the
-// Town Portal anchor go; missing terms, art and greeting come from an authored guild.
+// ledger and membership-gated portal, so ordinary stock, spells, the service gate,
+// all dialogue but the greeting and the Town Portal anchor go; missing terms,
+// picture, art and greeting come from an authored guild.
 func overlayBecomeGuild(n *character.NPCData) {
-	n.RenderCategory, n.NoSpin, n.TownPortal, n.HideWhenVisited = "landmark", true, false, false
-	n.Inventory, n.StockWeaponsRarity, n.SellAvailable, n.Spells = nil, "", false, nil
-	n.ShopDialogue, n.ShopDisplay = false, ""
+	n.RenderCategory = "landmark"
+	overlayPresentationDefaults(n, n.RenderCategory)
+	n.NoSpin, n.TownPortal, n.HideWhenVisited, n.Spells = true, false, false, nil
+	overlayDropShop(n)
 	template := overlayAuthoredGuild()
 	if n.Guild == nil {
 		n.Guild = &character.GuildServiceConfig{}
@@ -175,19 +244,23 @@ func overlayBecomeGuild(n *character.NPCData) {
 			*n.Guild = *template.Guild
 		}
 	}
-	if n.Dialogue == nil {
-		n.Dialogue = &character.NPCDialogue{}
+	n.RequiresQuest = ""
+	greeting := ""
+	if n.Dialogue != nil {
+		greeting = n.Dialogue.Greeting
 	}
-	n.Dialogue.Choices = nil
-	if n.Dialogue.Greeting == "" && template != nil && template.Dialogue != nil {
-		n.Dialogue.Greeting = template.Dialogue.Greeting
+	if greeting == "" && template != nil && template.Dialogue != nil {
+		greeting = template.Dialogue.Greeting
+	}
+	n.Dialogue = &character.NPCDialogue{Greeting: greeting}
+	if n.Sprite == "" && template != nil {
+		n.Sprite = template.Sprite
 	}
 	if n.PropModel != nil {
 		n.PropModel.Shape = character.NPCPropShapes(character.NPCTypeThievesGuild)[0]
 		if n.PropModel.UseSeconds == 0 {
 			n.PropModel.UseSeconds = overlayPropUseSeconds
 		}
-		n.GridSpanTiles, n.GridSpanDir = 0, ""
 	}
 }
 
@@ -218,9 +291,20 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	if n == nil {
 		return nil
 	}
+	hadShop := overlayHasShop(n)
+	settleShop := func(x *character.NPCData) {
+		if hadShop {
+			overlaySettleShop(x)
+		}
+	}
 	// Actions edit the draft directly; field edits commit the private copy below.
 	edit := func(fn func(x *character.NPCData)) func() {
-		return func() { d.checkpoint(); fn(d.editNPC(key)) }
+		return func() {
+			d.checkpoint()
+			x := d.editNPC(key)
+			fn(x)
+			settleShop(x)
+		}
 	}
 	var fields []overlayField
 	add := func(fs ...overlayField) { fields = append(fields, fs...) }
@@ -234,7 +318,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	isCrate := n.Type == character.NPCTypeLootCrate
 	ownQuests := overlayOwnQuests(n)[1:]
 
-	add(overlayField{kind: "token-preview", value: game.EditorNPCPicture(n), help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
+	add(overlayField{kind: "token-preview", picture: func() *ebiten.Image { return v.npcPicture(n) }, help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
 	for i, c := range d.state.Adventure.Controls {
 		if overlayHasAction(n, "adventure_control", c.ID) {
 			add(overlayNavigate("Operates switch", c.ID, "Edit the zones, terrain and boss effects.", func() { v.overlaySelect("control", i) }))
@@ -255,16 +339,20 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	} else if !opensDialog {
 		add(overlayAction("+ Guardian ward", "Protect this placement and choose its guardians.", func() { v.overlaySetWard(d, p.selected, -1) }))
 	}
+	questPart := game.ActivityRow(n.Dialogue) != nil
 	if elsewhere > 0 || here > 1 {
 		summary := fmt.Sprintf("Shared definition. Local placements %d. Other maps %d.", here, elsewhere)
 		if isCrate {
 			summary += " Rewards follow the catalog key in loots.yaml."
-		} else {
+		} else if !questPart {
 			summary += " Make a local copy to edit this placement alone."
 		}
 		add(overlayNote(summary))
 	}
-	if !isCrate && (elsewhere > 0 || here > 1 || n.EditorOwnerMap != d.key) {
+	if questPart && locked == nil {
+		add(overlayNote("This object is one part of a quest, so it has one definition. Edit it here."))
+	}
+	if !isCrate && !questPart && (elsewhere > 0 || here > 1 || n.EditorOwnerMap != d.key) {
 		add(overlayAction("Make local copy", "Give this placement a separate definition without altering the other copies.", func() {
 			d.checkpoint()
 			newKey := d.newObjectKey()
@@ -340,7 +428,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			n.Lectern = &character.NPCLectern{}
 		}
 		if s == character.NPCTypeDoor || character.IsWalkUpPropType(s) {
-			n.Inventory, n.SellAvailable, n.StockWeaponsRarity, n.ShopDisplay, n.ShopDialogue = nil, false, "", "", false
+			overlayDropShop(n)
 			n.RequiresQuest = ""
 			n.Dialogue = nil
 		}
@@ -354,7 +442,8 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			}
 		} else if was == character.NPCTypeDoor {
 			n.RenderCategory = "scenery"
-			n.DoorBehavior, n.LockLabel, n.DoorKeyItemKeys, n.DoorStatReqs = "", "", nil, nil
+			n.DoorBehavior = ""
+			overlayDropLock(n)
 		}
 		if s != character.NPCTypeEncounter {
 			n.Encounter = nil
@@ -385,6 +474,15 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	add(overlayHeading("Appearance"))
 	if n.Type == character.NPCTypeDoor {
 		add(overlayInfo("Presentation", "door", "Doors always stand across their doorway."))
+	} else if only := n.OnlyRenderCategory(); only != "" && only == n.RenderCategory {
+		why := "A 3D model is always scenery. Remove the model to choose another presentation."
+		switch {
+		case n.Type == character.NPCTypeThievesGuild:
+			why = "A guild is always a landmark."
+		case n.QuestPanel == character.QuestPanelReceiver:
+			why = "A receiver is always its 3D model. Clear Quest device panel first to choose another presentation."
+		}
+		add(overlayInfo("Presentation", only, why))
 	} else {
 		f := overlayString("Presentation", &n.RenderCategory, overlayPresentationHelp(), overlayPresentations...)
 		apply := f.apply
@@ -404,15 +502,25 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			add(overlayString("Sprite", &n.Sprite, "Art shown in the world.", sprites...),
 				overlayString("Sprite after use", &n.VisitedSprite, "Optional art once the object has been used, for example an emptied barrel.", append([]string{""}, sprites...)...))
 		}
-		sizes := []string{}
-		for size := range v.cfg.Graphics.SizeClasses {
-			if n.RenderCategory != "npc" && config.IsPropSizeClass(size) {
-				sizes = append(sizes, size)
+		sizes, fits := []string{}, []string{}
+		for _, size := range slices.Sorted(maps.Keys(v.cfg.Graphics.SizeClasses)) {
+			if n.RenderCategory == "npc" || !config.IsPropSizeClass(size) {
+				continue
+			}
+			sizes = append(sizes, size)
+			sized := *n
+			sized.SizeClass = size
+			if game.ValidateNPCVisualSizes(map[string]*character.NPCData{key: &sized}, v.cfg.Graphics.SizeClasses) == nil {
+				fits = append(fits, size)
 			}
 		}
-		sort.Strings(sizes)
+		help := "Full tile is exactly one tile high."
+		// Where none fits, the size is not what is wrong.
+		if len(fits) > 0 && len(fits) < len(sizes) {
+			sizes, help = fits, help+" The list holds the sizes this object can have: the party must see the disc over a plates panel from above."
+		}
 		if len(sizes) > 0 {
-			add(overlayString("Size", &n.SizeClass, "Full tile is exactly one tile high.", sizes...))
+			add(overlayString("Size", &n.SizeClass, help, sizes...))
 		}
 	}
 	if !slices.Contains(tiles, n.GroundTile) {
@@ -456,7 +564,11 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 	}
 	// A model the chosen presentation cannot carry stays here to be removed.
-	if shapes := character.NPCPropShapes(n.Type); n.PropModel != nil || len(shapes) > 0 && (n.RenderCategory == "scenery" || n.Type == character.NPCTypeThievesGuild) {
+	shapes, panelShape := character.NPCPropShapes(n.Type), character.QuestPanelShape(n.QuestPanel)
+	if panelShape != "" {
+		shapes = []string{panelShape}
+	}
+	if n.PropModel != nil || len(shapes) > 0 && (n.RenderCategory == "scenery" || n.Type == character.NPCTypeThievesGuild) {
 		if m := n.PropModel; m == nil {
 			add(overlayAction("Add 3D model", "Draw the object as a lit 3D model instead of a flat sprite.", edit(func(x *character.NPCData) {
 				x.PropModel = &character.NPCPropModel{Shape: shapes[0], Body: [3]int{133, 88, 48}, Trim: [3]int{80, 79, 75}}
@@ -465,6 +577,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				}
 				if x.PropModel.AlwaysSolid() {
 					x.Sprite, x.VisitedSprite = "", ""
+					overlayDropDormantArt(x)
 				}
 				x.HideWhenVisited = false
 			})))
@@ -482,25 +595,52 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				add(overlayFloat("Use time (seconds)", &m.UseSeconds, "How long using the object takes. Must be positive."))
 			}
 			add(overlayFloat("Light radius (tiles)", &m.LightRadiusTiles, "0 for no light. Light radius and strength are set together."),
-				overlayFloat("Light strength (0 to 1)", &m.LightIntensity, "0 for no light."),
-				overlayAction("Remove 3D model", afterModel, edit(func(x *character.NPCData) { x.PropModel = nil })))
+				overlayFloat("Light strength (0 to 1)", &m.LightIntensity, "0 for no light."))
+			if n.QuestPanel != character.QuestPanelReceiver {
+				add(overlayAction("Remove 3D model", afterModel, edit(func(x *character.NPCData) { x.PropModel = nil })))
+			}
 		}
 	}
 	if n.Type == character.NPCTypeEncounter {
-		add(overlayString("Quest device panel", &n.QuestPanel, "Optional. Opens a panel worked with the mouse: receiver takes one shape per element and needs the receiver 3D model, plates is the board of the quest's plates objective.", append([]string{""}, character.QuestPanels...)...),
+		panel := overlayString("Quest device panel", &n.QuestPanel, "Optional. Opens a panel worked with the mouse: receiver takes one shape per element and needs the receiver 3D model, plates is the board of the quest's plates objective.", append([]string{""}, character.QuestPanels...)...)
+		setPanel := panel.apply
+		panel.apply = func(s string) error {
+			if err := setPanel(s); err != nil {
+				return err
+			}
+			if shape := character.QuestPanelShape(s); shape != "" && n.PropModel != nil {
+				n.PropModel.Shape = shape
+			}
+			return nil
+		}
+		add(panel,
 			overlayBool("Steam after use", &n.SteamWhenVisited, "Show a pale steam plume once the object has been used, like a closed valve."),
 			overlayBool("Transparent (activity prop)", &n.Transparent, "Required for quest activity scenery. No other effect."))
 	}
 
 	// Availability.
 	add(overlayHeading("Availability"),
-		overlayInt("Minimum party level", &n.MinPartyLevel, "Hidden until the party reaches this level. 0: no requirement."),
-		overlayBool("Night only", &n.NightOnly, "Present only at night."))
-	if n.PropModel == nil {
+		overlayInt("Minimum party level", &n.MinPartyLevel, "Hidden until the party reaches this level. 0: no requirement."))
+	// A condition the game does not take here is on the page only to be cleared.
+	if n.NightOnly || n.Dialogue.FirstChoice(func(c *character.NPCDialogueChoice) bool { return game.PartCountsByDay(c, v.overlayQuestDefs()) }) == nil {
+		night := overlayBool("Night only", &n.NightOnly, "Present only at night.")
+		setNight := night.apply
+		night.apply = func(s string) error {
+			if err := setNight(s); err != nil {
+				return err
+			}
+			if n.NightOnly {
+				overlayDropDormantArt(n)
+			}
+			return nil
+		}
+		add(night)
+	}
+	if n.HideWhenVisited || n.PropModel == nil && n.Type != character.NPCTypeThievesGuild && !canGate {
 		add(overlayBool("Hide after use", &n.HideWhenVisited, "Disappears once used. Use only when its action records a visit."))
 	}
 	if canGate || n.RequiresQuest != "" {
-		add(overlayString("Requires completed quest", &n.RequiresQuest, "Services stay closed until this quest is done.", quests...))
+		add(overlayString("Requires completed quest", &n.RequiresQuest, "Services stay closed until this quest is done.", v.overlayGateQuests("", n.RequiresQuest)...))
 	}
 	add(overlayString("Interaction tag", &n.TalkTag, "Optional quest objective tag credited when the player interacts, even before a refusal."),
 		overlayBool("Refuses a Lich", &n.RejectsLich, "Will not speak to a party that includes a Lich."))
@@ -523,12 +663,14 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		if g.VisitedMessage != "" || (!n.HideWhenVisited && (len(g.Choices) > 0 || n.Encounter != nil)) {
 			add(overlayString("Message after use", &g.VisitedMessage, "Shown once the interaction records a visit."))
 		}
-		if len(ownQuests) > 0 || g.ActiveMessage != "" || g.CompletedMessage != "" {
-			add(overlayString("Message while a quest is active", &g.ActiveMessage, "Shown while a quest from this object is in progress."),
-				overlayString("Message after the quest", &g.CompletedMessage, "Shown once its quest is completed."))
+		if len(ownQuests) > 0 || n.QuestPanel != "" || g.ActiveMessage != "" {
+			add(overlayString("Message while a quest is active", &g.ActiveMessage, "Shown while this object's quest is in progress. A receiver panel needs it."))
 		}
-		if n.RequiresQuest != "" || g.QuestGreeting != "" {
-			add(overlayString("Greeting while services are locked", &g.QuestGreeting, "Shown while Requires completed quest is unmet."))
+		if len(ownQuests) > 0 || g.CompletedMessage != "" {
+			add(overlayString("Message after the quest", &g.CompletedMessage, "Shown once its quest is completed."))
+		}
+		if g.QuestGreeting != "" || game.EditorReadsQuestGreeting(key, n) {
+			add(overlayString("Greeting before the quest", &g.QuestGreeting, "Shown while the services or the way in still wait for a completed quest, and over the quests of a shop with its own Quests or Talk tab."))
 		}
 		if len(v.overlayDialogueRows(d, key, nil)) > 0 {
 			add(overlayAction("+ Add dialogue action", "Choose an action for this object.", func() { v.overlayAddChoice(d, nil) }))
@@ -561,16 +703,19 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 					}
 					return nested(f)
 				}
-				add(set("offer", &msg.Offer, "Shown when the quest is offered."),
-					set("confirmation art", &msg.ConfirmationArt, "Illustration sprite for the decision before accepting. Set all three confirmation fields together."),
-					set("confirmation quote", &msg.ConfirmationQuote, "The giver's line above the objective."),
-					set("confirmation body", &msg.ConfirmationBody, "Objective. Use {target_count}, {item_count} for a single delivery, or {gold} for the reward."),
-					set("accepted", &msg.Accepted, "Shown when the party accepts it."),
+				add(set("offer", &msg.Offer, "Shown when the quest is offered."))
+				if msg.ConfirmationArt+msg.ConfirmationQuote+msg.ConfirmationBody != "" || game.QuestTakesConfirmation(g, id, v.overlayQuestDefs()[id]) {
+					add(set("confirmation art", &msg.ConfirmationArt, "Illustration sprite for the decision before accepting. Set all three confirmation fields together."),
+						set("confirmation quote", &msg.ConfirmationQuote, "The giver's line above the objective."),
+						set("confirmation body", &msg.ConfirmationBody, "Objective. Use {target_count}, {item_count} for a single delivery, or {gold} for the reward."))
+				}
+				add(set("accepted", &msg.Accepted, "Shown when the party accepts it."),
 					set("in progress", &msg.Active, "Shown while it is in progress."),
 					set("not finished", &msg.NotCompleted, "Shown when turning in too early."),
 					set("already active", &msg.AlreadyActive, "Shown when offering it again while active."),
 					set("completed", &msg.Completed, "Shown after it is completed."),
 					set("ineligible", &msg.Ineligible, "Shown when the party cannot take it yet."),
+					set("party too young", &msg.LevelLocked, "Shown when the party is below the quest's minimum level."),
 					set("refuses undead", &msg.RejectedUndead, "Shown when the quest refuses an undead party."),
 					nested(overlayAction("Remove messages for "+id, "Use the default quest texts.", edit(func(x *character.NPCData) { delete(x.Dialogue.QuestMessages, id) }))))
 			}
@@ -604,48 +749,66 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			overlayString("Wildlife miniature", &s.Art.Wildlife, "Guild report art."),
 			overlayString("Caravan miniature", &s.Art.Caravan, "Guild report art."))
 	}
-	stocked := len(n.Inventory) > 0 || n.StockWeaponsRarity != "" || n.SellAvailable
 	// The game's own dialog dispatch decides whether a shop here is ever drawn.
-	shopDrawn, shopTabs, dialog := game.NPCShopOffer(key, n)
-	if opensDialog && (n.Type == character.NPCTypeMerchant || stocked) {
+	shop := game.NPCShopOffer(key, n)
+	if opensDialog && hadShop {
 		add(overlayHeading("Shop"))
-		if !shopDrawn {
-			add(overlayInfo("Shop is hidden", "Opens the "+dialog+" dialog", "That dialog has no shop. Remove the stock, or the service that takes priority."))
-		} else if shopTabs && !n.ShopDialogue {
+		switch {
+		case !shop.Drawn && n.HideWhenVisited:
+			add(overlayInfo("Shop is hidden", "Hide after use is on", "The object would leave for good and take its shop along. Turn off Hide after use."))
+		case !shop.Drawn:
+			add(overlayInfo("Shop is hidden", "Opens the "+shop.Dialog+" dialog", "That dialog has no shop. Remove the stock, or the service that takes priority."))
+		case shop.NeedsFlag && !n.ShopDialogue:
 			add(overlayInfo("Shop is hidden", "Dialogue actions open first", "Turn on Shop together with dialogue."))
 		}
+		moneys := v.overlayCatalog("currencies")
 		add(
-			overlayString("Currency", &n.Currency, "Empty: gold. arena_points: the arena victory currency. item:<key>: prices are counts of that item.", append([]string{"", "arena_points"}, overlayPrefixed("item:", items)...)...),
-			overlayString("Shop display art", &n.ShopDisplay, "Decorative art over the shop's top rail. Empty: none.", v.overlayShopDisplays()...),
-			overlayBool("Buys from the party", &n.SellAvailable, "The party can sell items here. Gold shops only."),
-		)
-		add(v.overlayItemCountFields(n.Buys, "Pays for ", "Flat gold per unit, paid instead of the value price. 0 removes the offer.",
-			"+ Add special offer", "A good this merchant pays a fixed price for; it glows in the bag at this shop.", items,
-			func(k string) int {
-				if def, ok := config.GetItemDefinition(k); ok && def.Value > 0 {
-					return def.Value // start from the ordinary offer
-				}
-				return 1
-			}, edit, func(x *character.NPCData) *map[string]int { return &x.Buys })...)
-		add(
-			overlayInt("Restock every (weeks)", &n.StockRefreshWeeks, "0 keeps stock until sold out."),
-			overlayBool("Shop together with dialogue", &n.ShopDialogue, "Required when the object also has dialogue actions; otherwise the actions hide the shop."),
-			overlayBool("Arena champions board", &n.ArenaBoard, "Adds the champions' leaderboard tab, as the arena gladiators have."),
-			overlayString("Also sell every weapon of rarity", &n.StockWeaponsRarity, "Adds all weapons of this rarity at the price below.", overlayWeaponRarities()...),
-			overlayInt("Price of those weapons", &n.StockWeaponsCost, "Required with a rarity."))
-		wares := append(slices.Clone(v.overlayCatalog("weapons")), items...)
+			overlayString("Currency", &n.Currency, "Empty: gold. arena_points: the arena victory currency. item:<key>: prices are counts of that item. Only a gold shop buys from the party.", append([]string{"", character.CurrencyArenaPoints}, overlayPrefixed(character.CurrencyItemPrefix, moneys)...)...))
+		if overlayTrades(n) || n.ShopDisplay != "" {
+			add(overlayString("Shop display art", &n.ShopDisplay, "Decorative art over the shop's top rail. Empty: none.", v.overlayShopDisplays()...))
+		}
+		if n.SellAvailable || game.ShopBuysError(key, n) == nil {
+			add(overlayBool("Buys from the party", &n.SellAvailable, "The party can sell items here."))
+		}
+		if n.SellAvailable {
+			add(v.overlayItemCountFields(n.Buys, "Pays for ", "Flat gold per unit, paid instead of the value price. 0 removes the offer.",
+				"+ Add special offer", "A good this merchant pays a fixed price for; it glows in the bag at this shop.", items,
+				func(k string) int {
+					if def, ok := config.GetItemDefinition(k); ok && def.Value > 0 {
+						return def.Value // start from the ordinary offer
+					}
+					return 1
+				}, edit, func(x *character.NPCData) *map[string]int { return &x.Buys })...)
+		}
+		if len(n.Inventory) > 0 {
+			add(overlayInt("Restock every (weeks)", &n.StockRefreshWeeks, "0 keeps stock until sold out."))
+		}
+		together := "Gives the shop and the dialogue actions a tab each."
+		if shop.NeedsFlag {
+			together += " Required here: without it the actions hide the shop."
+		}
+		add(overlayBool("Shop together with dialogue", &n.ShopDialogue, together))
+		if n.ArenaBoard || shop.Tabbed {
+			add(overlayBool("Arena champions board", &n.ArenaBoard, "Adds the champions' leaderboard tab, as the arena gladiators have. Shows beside dialogue actions only."))
+		}
+		// The rack is priced and untabbed: it goes with no tab and no barter.
+		apart := slices.ContainsFunc(n.Inventory, func(it *character.NPCItem) bool { return it != nil && (it.Tab != "" || len(it.Barter) > 0) })
+		if n.StockWeaponsRarity != "" || !apart {
+			add(overlayString("Also sell every weapon of rarity", &n.StockWeaponsRarity, "Adds the weapons of this rarity that monsters can drop, at the price below. Not for a shop with tabs or barter.", overlayWeaponRarities()...),
+				overlayInt("Price of those weapons", &n.StockWeaponsCost, "Required with a rarity."))
+		}
 		for i, it := range n.Inventory {
 			if it == nil {
 				continue
 			}
 			label := fmt.Sprintf("Stock %d", i+1)
-			add(nested(overlayString(label+" ware", &it.Key, "weapons.yaml or items.yaml key of the ware.", wares...)),
-				nested(overlayInt(label+" price", &it.Cost, "0 uses the item's own value.")),
+			add(nested(overlayString(label+" ware", &it.Key, "weapons.yaml or items.yaml key of the ware. Gathering ingredients sell only for other ingredients.", v.overlayWares(it)...)),
+				nested(overlayInt(label+" price", &it.Cost, "In the shop's currency, or a count of the item it is paid in. 0 uses the ware's own value; a price paid in an item needs its count.")),
 				nested(overlayInt(label+" quantity", &it.Quantity, "-1 never sells out; 0 means one copy.")),
-				nested(overlayString(label+" tab", &it.Tab, "Optional shop tab. Use tabs for every entry or none; a tab is all barter or all priced.")),
-				nested(overlayString(label+" paid in item", &it.CurrencyItem, "Optional item key used as the price instead of the shop currency.", append([]string{""}, items...)...)),
+				nested(overlayString(label+" tab", &it.Tab, "Optional shop tab. Use tabs for every entry or none, and none beside weapons sold by rarity; a tab is all barter or all priced.")),
+				nested(overlayString(label+" paid in item", &it.CurrencyItem, "Optional item key used as the price instead of the shop currency.", append([]string{""}, moneys...)...)),
 				nested(overlayInt(label+" extra gold", &it.GoldCost, "Gold surcharge on top of an item price.")),
-				nested(overlayString(label+" requires quest", &it.RequiresQuest, "Optional: on the shelf only after this quest is finished and its rewards claimed.", quests...)))
+				nested(overlayString(label+" requires quest", &it.RequiresQuest, "Optional: on the shelf only after this quest is finished and its rewards claimed.", v.overlayGateQuests("", it.RequiresQuest)...)))
 			for _, f := range v.overlayItemCountFields(it.Barter, label+" barter: ", "Goods paid for one unit instead of any price. 0 removes the good.",
 				"+ Add barter good to "+strings.ToLower(label), "Price this entry in goods (at most two); leave price, currency and extra gold empty.", items,
 				func(string) int { return 1 }, edit, func(x *character.NPCData) *map[string]int { return &x.Inventory[i].Barter }) {
@@ -656,10 +819,10 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		add(overlayAction("+ Add stock", "Add an item to the shop.", edit(func(x *character.NPCData) {
 			x.Inventory = append(x.Inventory, &character.NPCItem{Quantity: 1})
 		})))
-	} else if opensDialog && n.Type != character.NPCTypeDoor && shopDrawn {
+	} else if opensDialog && n.Type != character.NPCTypeDoor && shop.Drawn {
 		add(overlayAction("+ Add shop", "Let this object sell items.", edit(func(x *character.NPCData) {
 			x.Inventory = append(x.Inventory, &character.NPCItem{Quantity: 1})
-			x.ShopDialogue = shopTabs
+			x.ShopDialogue = shop.NeedsFlag
 		})))
 	}
 	if n.Type == character.NPCTypeSpellTrader {
@@ -677,17 +840,19 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			add(nested(overlayInt(id+" price", &sp.Cost, "Gold price. Name and description come from spells.yaml.")),
 				nested(overlayAction("Remove "+id, "Stop selling this spell.", edit(func(x *character.NPCData) { delete(x.Spells, id) }))))
 		}
-		add(overlayAction("+ Add spell", "Sell another spell.", func() {
-			v.overlayChoose("Spell for sale", "Choose a spell.", v.overlayCatalog("spells"), func(id string) error {
-				d.checkpoint()
-				x := d.editNPC(key)
-				if x.Spells == nil {
-					x.Spells = map[string]*character.NPCSpell{}
-				}
-				x.Spells[id] = &character.NPCSpell{Cost: 500}
-				return nil
-			})
-		}))
+		if unsold := overlayUnused(v.overlayCatalog("spells"), n.Spells); len(unsold) > 0 { // a chooser with no list takes free text
+			add(overlayAction("+ Add spell", "Sell another spell.", func() {
+				v.overlayChoose("Spell for sale", "Choose a spell.", unsold, func(id string) error {
+					d.checkpoint()
+					x := d.editNPC(key)
+					if x.Spells == nil {
+						x.Spells = map[string]*character.NPCSpell{}
+					}
+					x.Spells[id] = &character.NPCSpell{Cost: 500}
+					return nil
+				})
+			}))
+		}
 		if g := n.Dialogue; g != nil {
 			add(overlayString("Not enough gold", &g.InsufficientGold, "Shown when the party cannot pay."),
 				overlayString("Spell already known", &g.AlreadyKnown, "Shown when the buyer already knows the spell."),
@@ -718,7 +883,18 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 	}
 	if n.Type == character.NPCTypeDoor {
-		add(overlayHeading("Door"), overlayString("Door kind", &n.DoorBehavior, "locked: opens with a key or a stat check. champion_portcullis: opens after the arena duel.", character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis))
+		kind := overlayString("Door kind", &n.DoorBehavior, "locked: opens with a key or a stat check. champion_portcullis: opens after the arena duel.", character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis)
+		set := kind.apply
+		kind.apply = func(value string) error {
+			if err := set(value); err != nil {
+				return err
+			}
+			if value != character.NPCDoorBehaviorLocked {
+				overlayDropLock(n)
+			}
+			return nil
+		}
+		add(overlayHeading("Door"), kind)
 		if n.DoorBehavior == character.NPCDoorBehaviorLocked {
 			add(overlayString("Lock word", &n.LockLabel, "One adjective used in door messages: 'The <word> door will not budge'. Empty uses 'locked'."),
 				overlayList("Opening keys", &n.DoorKeyItemKeys, "Items that unlock the door. Only items marked door_key are offered.", overlayDoorKeys()))
@@ -757,7 +933,11 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	if n.Type == character.NPCTypeEncounter {
 		add(overlayHeading("Combat encounter"))
 		add(v.overlayEncounterFields(d, n, edit)...)
-		add(overlayHeading("Statue summons"))
+		// The game lays the summons over any other dialogue action.
+		canSummon := game.EditorCanSummon(key, n)
+		if canSummon || len(n.Summons) > 0 {
+			add(overlayHeading("Statue summons"))
+		}
 		monsters := v.overlayEncounterMonsters()
 		for i, s := range n.Summons {
 			if s == nil {
@@ -771,9 +951,11 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				nested(overlayString(label+" locked reply", &s.LockedResponse, "Shown while the quest condition is not met.")),
 				nested(overlayAction("Remove "+strings.ToLower(label), "Remove this summon.", edit(func(x *character.NPCData) { x.Summons = slices.Delete(x.Summons, i, i+1) }))))
 		}
-		add(overlayAction("+ Add summon", "Placing a statuette on this object summons a creature.", edit(func(x *character.NPCData) {
-			x.Summons = append(x.Summons, &character.NPCSummon{Label: "Place the statuette."})
-		})))
+		if canSummon {
+			add(overlayAction("+ Add summon", "Placing a statuette on this object summons a creature.", edit(func(x *character.NPCData) {
+				x.Summons = append(x.Summons, &character.NPCSummon{Label: "Place the statuette."})
+			})))
+		}
 	}
 	if locked != nil {
 		for i := placementEnd; i < len(fields); i++ {
@@ -794,6 +976,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				if err := apply(value); err != nil {
 					return err
 				}
+				settleShop(n)
 				v.overlayRedefine(d, func() { d.state.NPCs[key] = n })
 				return nil
 			}
@@ -837,7 +1020,7 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 		chests = append(chests, &r.TreasureChests[i])
 	}
 	tables := append([]string{""}, v.overlayCatalog("loots")...)
-	items := v.overlayCatalog("items")
+	items := v.overlayCatalog("grants")
 	weapons := v.overlayCatalog("weapons")
 	maps := []string{""}
 	for _, m := range v.maps {

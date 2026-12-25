@@ -20,7 +20,10 @@ type NPCPropModel struct {
 	UseSeconds       float64 `yaml:"use_seconds,omitempty"`
 }
 
-const propShapeReceiver = "receiver"
+const (
+	propShapeReceiver  = "receiver"
+	propShapeWideStand = "wide_stand"
+)
 
 // AlwaysSolid: the shape has no flat form, so it is drawn as its model
 // whatever the 3D props setting, and its NPC needs no sprite.
@@ -44,7 +47,7 @@ var npcPropShapes = []npcPropShape{
 	{"campfire", NPCTypeLootCrate, false},
 	{"thieves_guild", NPCTypeThievesGuild, false},
 	{"stand", NPCTypeEncounter, true},
-	{"wide_stand", NPCTypeEncounter, true},
+	{propShapeWideStand, NPCTypeEncounter, true},
 	{propShapeReceiver, NPCTypeEncounter, true},
 }
 
@@ -71,6 +74,19 @@ func NPCPropShapes(npcType string) (shapes []string) {
 	return shapes
 }
 
+// OnlyRenderCategory is the one render_category a guild or an NPC with a 3D
+// model can have, or "" for any other. A door's, always door, is
+// ValidateDoorNPCs' to check.
+func (n *NPCData) OnlyRenderCategory() string {
+	switch {
+	case n.Type == NPCTypeThievesGuild:
+		return "landmark"
+	case n.PropModel != nil:
+		return "scenery"
+	}
+	return ""
+}
+
 func validateNPCPropModel(key string, npc *NPCData) error {
 	if npc == nil || npc.PropModel == nil {
 		return nil
@@ -79,10 +95,7 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 	if !IsNPCPropShape(p.Shape) {
 		return fmt.Errorf("NPC %q: unknown prop_model.shape %q", key, p.Shape)
 	}
-	category := "scenery"
-	if npc.Type == NPCTypeThievesGuild {
-		category = "landmark"
-	}
+	category := npc.OnlyRenderCategory()
 	if npcPropShapeOf(p.Shape).npcType != npc.Type || npc.RenderCategory != category || npc.HideWhenVisited || npc.GridSpanTiles != 0 {
 		return fmt.Errorf("NPC %q: prop_model.shape %q needs type %q, render_category %q and an NPC visible in both visit states", key, p.Shape, npcPropShapeOf(p.Shape).npcType, category)
 	}

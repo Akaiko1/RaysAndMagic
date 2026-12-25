@@ -22,11 +22,7 @@ func TestTreeCoverKeepsThePicture(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	g, r := p.g, p.g.gameLoop.renderer
 	const w, h = 640, 480
 	// Cut lines move a rounding here and there; a gap shows the sky or the

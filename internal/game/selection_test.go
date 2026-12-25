@@ -160,6 +160,17 @@ func TestPartyTurnOpensWithThePickedHero(t *testing.T) {
 		nextTurn(g)
 	}
 	stun := func(g *MMGame) { g.party.Members[picked].ApplyCharStun(60, 1) }
+	load := func(g *MMGame) { g.restoreSavedTurnState(&GameSave{TurnBased: true}) }
+	loadRT := func(g *MMGame) { g.restoreSavedTurnState(&GameSave{}) }
+	spend := func(g *MMGame) { g.party.Members[0].ActionsRemaining = 0 }
+	recover := func(heroes ...int) func(*MMGame) {
+		return func(g *MMGame) {
+			for _, i := range heroes {
+				g.party.Members[i].RTCooldown, g.party.Members[i].OffHandRTCooldown = 60, 60
+			}
+		}
+	}
+	fell := func(g *MMGame) { g.party.Members[0].AddCondition(character.ConditionUnconscious) }
 	for _, tc := range []struct {
 		name  string
 		moves []func(*MMGame)
@@ -170,7 +181,12 @@ func TestPartyTurnOpensWithThePickedHero(t *testing.T) {
 		{"act and step, twice", []func(*MMGame){pick, step, act, step, act, step}, picked},
 		{"stunned hero hands over", []func(*MMGame){pick, stun, step}, 0},
 		{"played out", []func(*MMGame){pick, playOut}, 0},
-		{"another game loaded", []func(*MMGame){pick, func(g *MMGame) { g.restoreSavedTurnState(&GameSave{TurnBased: true}) }, nextTurn}, 0},
+		{"another game loaded", []func(*MMGame){pick, load}, 0},
+		{"another game loaded, a turn later", []func(*MMGame){pick, load, nextTurn}, 0},
+		{"another game loaded, its first hero spent", []func(*MMGame){pick, spend, load}, 1},
+		{"a real-time game loaded, no turns to spend", []func(*MMGame){pick, spend, loadRT}, 0},
+		{"a real-time game loaded, its first hero recovering", []func(*MMGame){pick, recover(0), loadRT}, 1},
+		{"a real-time game loaded, one down and the rest recovering", []func(*MMGame){pick, fell, recover(1, 2, 3), loadRT}, 1},
 		{"new fight", []func(*MMGame){pick, func(g *MMGame) { g.leaveTurnBasedMode(false); g.enterTurnBasedMode(false) }}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

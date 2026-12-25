@@ -15,8 +15,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.partyRoot = save.PartyRoot
 	g.partyHinder = save.PartyHinder
 	g.partyHinder.migrateLegacy(g.config.GetTPS())
-	g.alchemy = save.Alchemy.Clone()
-	g.harvestRuntime = harvestRuntime{}
+	g.replaceAlchemy(save.Alchemy.Clone())
 	g.spatialReuse = restoreClock(save.SpatialReuse, save.SpatialReuseFrames)
 	g.openerCooldown.Restore(save.OpenerCooldown)
 	g.partyMoveClock.Restore(save.PartyMoveClock)
@@ -28,7 +27,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.resetOverwatch()
 	g.turnBasedTurnSuspended = save.TurnBasedTurnSuspended
 	g.currentTurn = save.CurrentTurn
-	g.turnOpener = 0
+	g.resetSelection()
 	g.partyActionsUsed = save.PartyActionsUsed
 	g.partyPenaltyFreeActionsUsed = max(0, min(save.PartyPenaltyFreeActionsUsed, g.partyActionsUsed))
 	g.turnBasedMoveCooldown = save.TurnBasedMoveCooldown

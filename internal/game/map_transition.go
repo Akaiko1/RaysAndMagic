@@ -39,14 +39,8 @@ func (g *MMGame) arrivalTileError(mapKey string, tile [2]int) error {
 	if wm == nil || w == nil {
 		return fmt.Errorf("destination map is not loaded: %s", mapKey)
 	}
-	x, y := tile[0], tile[1]
-	if region := wm.OpenWorldRegionByKey(mapKey); region != nil {
-		if x < 0 || y < 0 || x >= region.LocalWidth || y >= region.LocalHeight {
-			return fmt.Errorf("authored arrival outside region")
-		}
-	}
-	x, y = wm.ProjectTile(mapKey, x, y)
-	if x < 0 || y < 0 || x >= w.Width || y >= w.Height || w.IsTileBlockingTerrainAt(x, y) {
+	x, y := wm.ProjectTile(mapKey, tile[0], tile[1])
+	if !wm.LocalInBounds(mapKey, tile[0], tile[1]) || w.IsTileBlockingTerrainAt(x, y) {
 		return fmt.Errorf("invalid authored arrival tile")
 	}
 	return nil
@@ -81,7 +75,7 @@ func (g *MMGame) validateNPCArrivalTiles() error {
 	}
 	return WalkArrivalRows(character.NPCConfigInstance.NPCs, func(key string, c *character.NPCDialogueChoice) error {
 		if err := g.arrivalTileError(c.Map, *c.ArrivalTile); err != nil {
-			return fmt.Errorf("NPC %q row %q arrival_tile %v on %q: %w", key, c.Text, *c.ArrivalTile, c.Map, err)
+			return npcFileError(fmt.Errorf("NPC %q row %q arrival_tile %v on %q: %w", key, c.Text, *c.ArrivalTile, c.Map, err))
 		}
 		return nil
 	})

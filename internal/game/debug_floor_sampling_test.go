@@ -319,8 +319,9 @@ func TestDebugSim_FloorBackendParity(t *testing.T) {
 				}
 			}
 			op := &ebiten.DrawTrianglesShaderOptions{}
+			// Textures of their own: a place in the shared atlas depends on the tests before this one.
 			for i, src := range []*image.RGBA{cpu, atlas, index, shore} {
-				op.Images[i] = ebiten.NewImageFromImage(src)
+				op.Images[i] = ebiten.NewImageFromImageWithOptions(src, &ebiten.NewImageFromImageOptions{Unmanaged: true})
 				defer op.Images[i].Deallocate()
 			}
 			op.Uniforms = map[string]any{
@@ -334,7 +335,7 @@ func TestDebugSim_FloorBackendParity(t *testing.T) {
 				op.Uniforms["WorldPanini"] = []float32{.5, 1.5, 128, 0}
 				op.Uniforms["WorldCenter"] = float32(w / 2)
 			}
-			dst := ebiten.NewImage(w, h)
+			dst := ebiten.NewImageWithOptions(image.Rect(0, 0, w, h), &ebiten.NewImageOptions{Unmanaged: true})
 			defer dst.Deallocate()
 			verts := []ebiten.Vertex{{}, {DstX: w}, {DstY: h}, {DstX: w, DstY: h}}
 			for i, name := range []string{portableFloor, shaders.LoopedFloor} {

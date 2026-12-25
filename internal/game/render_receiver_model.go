@@ -38,9 +38,9 @@ func receiverBowlAngle(element int) float64 {
 	return mathutil.RingAngle(element, len(elementTints)) + math.Pi/4
 }
 
-func buildReceiverModel(spec character.NPCPropModel) *propModel {
+func buildReceiverModel(key propModelKey) *propModel {
 	b := &worldModelBuilder{}
-	stone, gold := spec.Body, spec.Trim
+	stone, gold := key.body, key.trim
 	receiverBody.build(b, stone, gold)
 	for element := range elementTints {
 		angle := receiverBowlAngle(element)

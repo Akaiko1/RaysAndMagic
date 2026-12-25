@@ -832,7 +832,7 @@ func TestBuffServiceDialogTabsAndGeometry(t *testing.T) {
 	if got := g.npcDialogKindFor(npc); got != dialogKindBuffService {
 		t.Fatalf("Mira resolves to dialog kind %d, want dialogKindBuffService (%d)", got, dialogKindBuffService)
 	}
-	services := buffServiceChoices(npc)
+	services := buffServiceChoicesFromDialogue(npc.DialogueData)
 	if len(services) == 0 {
 		t.Fatal("Mira offers no service rows")
 	}
@@ -940,22 +940,21 @@ func TestValidateNPCCastBuffsRejectsCatalogBeyondDialogCapacity(t *testing.T) {
 }
 
 // Buff-service rows follow the dialog list convention: the first click only
-// selects, the second within the window queues the purchase.
+// selects, the second within the window queues the purchase. A cast behind an
+// errand has no row before it, so a click takes the cast painted there.
 func TestBuffServiceRowNeedsDoubleClick(t *testing.T) {
 	cfg := loadTestConfig(t)
 	g := newTestGame(cfg, newTestWorld(cfg))
 	g.sprites = graphics.NewSpriteManager()
+	g.questManager = loadTestQuestManager(t)
 	ui := NewUISystem(g)
+	const errand = "solstice_survey"
+	gated := &character.NPCDialogueChoice{Text: "Bless us", Action: "cast_buff", Buff: "bless", DurationSeconds: 300, Cost: 100, RequiresQuest: errand}
+	open := &character.NPCDialogueChoice{Text: "Walk us over the water", Action: "cast_buff", Buff: "walk_on_water", DurationSeconds: 300, Cost: 100}
 	g.dialogActive = true
 	g.dialogNPC = &character.NPC{
-		Name: "Apprentice Mira",
-		DialogueData: &character.NPCDialogue{
-			Greeting: "Charms for coin.",
-			Choices: []*character.NPCDialogueChoice{{
-				Text: "Walk us over the water", Action: "cast_buff",
-				Buff: "walk_on_water", DurationSeconds: 300, Cost: 100,
-			}},
-		},
+		Name:         "Apprentice Mira",
+		DialogueData: &character.NPCDialogue{Greeting: "Charms for coin.", Choices: []*character.NPCDialogueChoice{gated, open}},
 	}
 	g.party.Gold = 1000
 
@@ -966,12 +965,24 @@ func TestBuffServiceRowNeedsDoubleClick(t *testing.T) {
 		ui.drawBuffServiceDialog(ebiten.NewImage(cfg.GetScreenWidth(), cfg.GetScreenHeight()), dlg.x, dlg.y, dlg.w, dlg.h)
 	}
 
-	rowClick()
-	if g.pendingBuffService != nil {
-		t.Fatal("a single click queued the paid cast - gold is one misclick away again")
+	buy := func(when string, want *character.NPCDialogueChoice) {
+		t.Helper()
+		g.pendingBuffService = nil
+		g.dialogClicks.reset()
+		rowClick()
+		if g.pendingBuffService != nil {
+			t.Fatalf("%s: a single click queued the paid cast - gold is one misclick away again", when)
+		}
+		rowClick()
+		if g.pendingBuffService != want {
+			t.Fatalf("%s: a double click on the first row queued %+v, want %q", when, g.pendingBuffService, want.Text)
+		}
 	}
-	rowClick()
-	if g.pendingBuffService == nil {
-		t.Fatal("control failed: the double click did not queue the cast")
+	buy("before the errand", open)
+	if err := g.questManager.ActivateQuest(errand); err != nil {
+		t.Fatal(err)
 	}
+	q := g.questManager.GetQuest(errand)
+	q.Completed, q.RewardsClaimed = true, true
+	buy("after the errand", gated)
 }

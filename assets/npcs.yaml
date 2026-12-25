@@ -458,7 +458,7 @@ npcs:
     dialogue:
       greeting: "The plate reads 40 PACES. Under it somebody has scratched a tally: 40, 37, 34. The seven has a bar through it."
       visited_message: "Forty on the plate, thirty-one on foot. You have it written down."
-      choices: [{"text": "Pace it out.", "action": "prop", "quest_id": "solstice_survey", "prop": {"tag": "solstice_survey", "token": "marker_1", "not_yet": "Velna has not asked for this work yet.", "took": "You walk it to the stone post and count thirty-one paces.", "completed": "All three posts are paced. Velna wants the numbers."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Pace it out.", "action": "prop", "quest_id": "solstice_survey", "prop": {"tag": "solstice_survey", "token": "marker_1", "not_yet": &velna_not_yet "Velna has not asked for this work yet.", "took": "You walk it to the stone post and count thirty-one paces.", "completed": &survey_done "All three posts are paced. Velna wants the numbers."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_survey_marker_2:
     biomes: ["jungle"]
@@ -471,7 +471,7 @@ npcs:
     dialogue:
       greeting: "The plate reads 80 PACES. Birds fly around this post. None of them crosses over it."
       visited_message: "Eighty on the plate, sixty-two on foot. The birds still go around."
-      choices: [{"text": "Pace it out.", "action": "prop", "quest_id": "solstice_survey", "prop": {"tag": "solstice_survey", "token": "marker_2", "not_yet": "Velna has not asked for this work yet.", "took": "You count sixty-two paces. You walk it back and count sixty-two again.", "completed": "All three posts are paced. Velna wants the numbers."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Pace it out.", "action": "prop", "quest_id": "solstice_survey", "prop": {"tag": "solstice_survey", "token": "marker_2", "not_yet": *velna_not_yet, "took": "You count sixty-two paces. You walk it back and count sixty-two again.", "completed": *survey_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_survey_marker_3:
     biomes: ["jungle"]
@@ -484,7 +484,7 @@ npcs:
     dialogue:
       greeting: "The plate reads 120 PACES. The surveyors left their cord at its foot, cut to that length."
       visited_message: "A hundred and twenty on the plate, ninety-three on the ground. The cord lies in loops."
-      choices: [{"text": "Stretch the cord.", "action": "prop", "quest_id": "solstice_survey", "prop": {"tag": "solstice_survey", "token": "marker_3", "not_yet": "Velna has not asked for this work yet.", "took": "The cord reaches the next post with twenty-seven paces left over.", "completed": "All three posts are paced. Velna wants the numbers."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Stretch the cord.", "action": "prop", "quest_id": "solstice_survey", "prop": {"tag": "solstice_survey", "token": "marker_3", "not_yet": *velna_not_yet, "took": "The cord reaches the next post with twenty-seven paces left over.", "completed": *survey_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_expedition_instrument:
     biomes: ["jungle"]
@@ -497,7 +497,7 @@ npcs:
     dialogue:
       greeting: "A surveyor's wheel stands among the tents, oiled and upright. Its counter has stopped at six hundred paces."
       visited_message: "The wheel is packed."
-      choices: [{"text": "Take the wheel.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "instrument", "not_yet": "Velna has not asked for this work yet.", "took": "You take the measuring wheel.", "carried": true, "completed": "That is the wheel and all three pages. Velna is waiting for them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Take the wheel.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "instrument", "not_yet": *velna_not_yet, "took": "You take the measuring wheel.", "carried": true, "completed": &expedition_done "That is the wheel and all three pages. Velna is waiting for them."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_expedition_page_1:
     biomes: ["jungle"]
@@ -510,7 +510,7 @@ npcs:
     dialogue:
       greeting: "A survey folder lies open on a flat stone. One sheet in it is written on."
       visited_message: "The sheet is packed."
-      choices: [{"text": "Read the sheet.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "page_1", "not_yet": "Velna has not asked for this work yet.", "took": "You keep Pell's first page. The Chronicle holds a copy.", "carried": true, "completed": "That is the wheel and all three pages. Velna is waiting for them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Read the sheet.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "page_1", "not_yet": *velna_not_yet, "took": "You keep Pell's first page. The Chronicle holds a copy.", "carried": true, "completed": *expedition_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_expedition_page_2:
     biomes: ["jungle"]
@@ -523,7 +523,7 @@ npcs:
     dialogue:
       greeting: "Another folder, damp at the corners. The sheet in it has been folded and sat on."
       visited_message: "The sheet is packed."
-      choices: [{"text": "Read the sheet.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "page_2", "not_yet": "Velna has not asked for this work yet.", "took": "You keep Pell's second page. The Chronicle holds a copy.", "carried": true, "completed": "That is the wheel and all three pages. Velna is waiting for them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Read the sheet.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "page_2", "not_yet": *velna_not_yet, "took": "You keep Pell's second page. The Chronicle holds a copy.", "carried": true, "completed": *expedition_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_expedition_page_3:
     biomes: ["jungle"]
@@ -536,7 +536,7 @@ npcs:
     dialogue:
       greeting: "The last folder. The ink on its sheet was still wet when somebody closed it."
       visited_message: "The sheet is packed."
-      choices: [{"text": "Read the sheet.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "page_3", "not_yet": "Velna has not asked for this work yet.", "took": "You keep Pell's third page. The Chronicle holds a copy.", "carried": true, "completed": "That is the wheel and all three pages. Velna is waiting for them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Read the sheet.", "action": "prop", "quest_id": "solstice_expedition", "prop": {"tag": "solstice_expedition", "token": "page_3", "not_yet": *velna_not_yet, "took": "You keep Pell's third page. The Chronicle holds a copy.", "carried": true, "completed": *expedition_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_anchors_recover_fire:
     biomes: ["jungle"]
@@ -549,7 +549,7 @@ npcs:
     dialogue:
       greeting: "A red pyramid turns above the stand. The grass around it is burnt."
       visited_message: "The stand is empty."
-      choices: [{"text": "Take the pyramid.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_fire", "element": "fire", "not_yet": "Velna has not asked for this work yet.", "took": "You take the pyramid. It burns through one glove."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Take the pyramid.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_fire", "element": "fire", "not_yet": *velna_not_yet, "took": "You take the pyramid. It burns through one glove."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_anchors_recover_water:
     biomes: ["jungle"]
@@ -562,7 +562,7 @@ npcs:
     dialogue:
       greeting: "A blue ball turns above the stand. Water runs off it and never stops."
       visited_message: "The stand is empty."
-      choices: [{"text": "Take the ball.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_water", "element": "water", "not_yet": "Velna has not asked for this work yet.", "took": "You take the ball. Your sleeve is wet to the elbow."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Take the ball.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_water", "element": "water", "not_yet": *velna_not_yet, "took": "You take the ball. Your sleeve is wet to the elbow."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_anchors_recover_earth:
     biomes: ["jungle"]
@@ -575,7 +575,7 @@ npcs:
     dialogue:
       greeting: "A stone cube turns above the stand. The stand has sunk a foot into the ground."
       visited_message: "The stand is empty."
-      choices: [{"text": "Take the cube.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_earth", "element": "earth", "not_yet": "Velna has not asked for this work yet.", "took": "You take the cube. It is two people's work to carry it."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Take the cube.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_earth", "element": "earth", "not_yet": *velna_not_yet, "took": "You take the cube. It is two people's work to carry it."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_anchors_recover_air:
     biomes: ["jungle"]
@@ -588,7 +588,7 @@ npcs:
     dialogue:
       greeting: "An eight-sided stone turns above the stand. The dead leaves around it lie in a ring."
       visited_message: "The stand is empty."
-      choices: [{"text": "Take the eight-sided one.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_air", "element": "air", "not_yet": "Velna has not asked for this work yet.", "took": "You take the eight-sided one. It has to be held down."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Take the eight-sided one.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "recover_air", "element": "air", "not_yet": *velna_not_yet, "took": "You take the eight-sided one. It has to be held down."}}, {"text": "Leave.", "action": "leave"}]
 
   # A quest device: quest_panel opens it as a panel worked with the pointer. The
   # receiver takes one shape per element, a prop row each; active_message is
@@ -611,10 +611,10 @@ npcs:
       active_message: "Drag each shape into the hollow cut for it. A shape you do not see here is still on its stand."
       visited_message: "All four shapes are in their hollows. The door is open."
       choices:
-        - {"text": "Set the pyramid.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_fire", "element": "fire", "not_yet": "Velna has not asked for this work yet.", "took": "The pyramid drops into its hollow and starts to burn.", "completed": "The fourth shape is in, and the door opens. Tell Velna."}}
-        - {"text": "Set the ball.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_water", "element": "water", "not_yet": "Velna has not asked for this work yet.", "took": "The ball drops into its hollow and fills it to the rim.", "completed": "The fourth shape is in, and the door opens. Tell Velna."}}
-        - {"text": "Set the cube.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_earth", "element": "earth", "not_yet": "Velna has not asked for this work yet.", "took": "The cube drops into its hollow. You feel it through your boots.", "completed": "The fourth shape is in, and the door opens. Tell Velna."}}
-        - {"text": "Set the eight-sided one.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_air", "element": "air", "not_yet": "Velna has not asked for this work yet.", "took": "The eight-sided one settles in its hollow and tugs at your sleeves.", "completed": "The fourth shape is in, and the door opens. Tell Velna."}}
+        - {"text": "Set the pyramid.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_fire", "element": "fire", "not_yet": *velna_not_yet, "took": "The pyramid drops into its hollow and starts to burn.", "completed": &anchors_done "The fourth shape is in, and the door opens. Tell Velna."}}
+        - {"text": "Set the ball.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_water", "element": "water", "not_yet": *velna_not_yet, "took": "The ball drops into its hollow and fills it to the rim.", "completed": *anchors_done}}
+        - {"text": "Set the cube.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_earth", "element": "earth", "not_yet": *velna_not_yet, "took": "The cube drops into its hollow. You feel it through your boots.", "completed": *anchors_done}}
+        - {"text": "Set the eight-sided one.", "action": "prop", "quest_id": "solstice_anchors", "prop": {"tag": "solstice_anchors", "token": "install_air", "element": "air", "not_yet": *velna_not_yet, "took": "The eight-sided one settles in its hollow and tugs at your sleeves.", "completed": *anchors_done}}
         - {"text": "Leave.", "action": "leave"}
 
   solstice_schedule_day_reading:
@@ -627,8 +627,8 @@ npcs:
     size_class: "small_prop"
     dialogue:
       greeting: "The dial has a sun on it, and small plates around the sun. By daylight some of them shine."
-      visited_message: "You have the sun plates. The disc shows them."
-      choices: [{"text": "Copy the sun plates.", "action": "prop", "quest_id": "solstice_schedule", "prop": {"tag": "solstice_schedule", "token": "day_reading", "not_yet": "Velna has not asked for this work yet.", "took": "You copy down the plates that shine. The disc now marks the same ones with a sun."}}, {"text": "Leave.", "action": "leave"}]
+      visited_message: &dial_dark "The dial is dark now. The disc needs nothing more from it."
+      choices: [{"text": "Copy the sun plates.", "action": "prop", "quest_id": "solstice_schedule", "prop": {"tag": "solstice_schedule", "token": "day_reading", "not_yet": *velna_not_yet, "took": "You copy down the plates that shine. The disc now marks the same ones with a sun."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_schedule_night_reading:
     biomes: ["jungle"]
@@ -640,8 +640,8 @@ npcs:
     size_class: "small_prop"
     dialogue:
       greeting: "The dial has a moon on it, and small plates around the moon. After dark some of them shine."
-      visited_message: "You have the moon plates. The disc shows them."
-      choices: [{"text": "Copy the moon plates.", "action": "prop", "quest_id": "solstice_schedule", "prop": {"tag": "solstice_schedule", "token": "night_reading", "not_yet": "Velna has not asked for this work yet.", "took": "You copy down the plates that shine. The disc now marks the same ones with a moon."}}, {"text": "Leave.", "action": "leave"}]
+      visited_message: *dial_dark
+      choices: [{"text": "Copy the moon plates.", "action": "prop", "quest_id": "solstice_schedule", "prop": {"tag": "solstice_schedule", "token": "night_reading", "not_yet": *velna_not_yet, "took": "You copy down the plates that shine. The disc now marks the same ones with a moon."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_schedule_alignment:
     biomes: ["jungle"]
@@ -656,7 +656,7 @@ npcs:
       greeting: "Press a plate. It shows how many dead plates touch it. A dead plate strikes the whole party."
       visited_message: "Every safe plate is down. Seven lamps burn on the rim."
       choices:
-        - {"text": "Clear the plates.", "action": "prop", "quest_id": "solstice_schedule", "prop": {"tag": "solstice_schedule", "token": "alignment", "not_yet": "Velna has not asked for this work yet.", "took": "The disc turns on its own and stops.", "completed": "The last plate is down. Seven lamps light on the rim, one after another. Tell Velna."}}
+        - {"text": "Clear the plates.", "action": "prop", "quest_id": "solstice_schedule", "prop": {"tag": "solstice_schedule", "token": "alignment", "not_yet": *velna_not_yet, "took": "The disc turns on its own and stops.", "completed": "The last plate is down. Seven lamps light on the rim, one after another. Tell Velna."}}
         - {"text": "Leave.", "action": "leave"}
 
   solstice_connection_receiver:
@@ -670,7 +670,7 @@ npcs:
     dialogue:
       greeting: "A bronze ball hangs in four still rings. The dust on the top ring is a finger deep."
       visited_message: "The rings are turning. The voice has nothing to add."
-      choices: [{"text": "Turn the rings.", "action": "prop", "quest_id": "solstice_connection", "prop": {"tag": "solstice_connection", "token": "receiver", "not_yet": "Velna has not asked for this work yet.", "took": "The rings turn on by themselves. A voice in the bronze says: 'Receiver holding. Sera, first watch.'", "completed": "A step of stone stands in the gap. Tell Velna about the voice."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Turn the rings.", "action": "prop", "quest_id": "solstice_connection", "prop": {"tag": "solstice_connection", "token": "receiver", "not_yet": *velna_not_yet, "took": "The rings turn on by themselves. A voice in the bronze says: 'Receiver holding. Sera, first watch.'", "completed": "A step of stone stands in the gap. Tell Velna about the voice."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_records_fire_record:
     biomes: ["solstice_fire"]
@@ -683,7 +683,7 @@ npcs:
     dialogue:
       greeting: "A figure of blue light reads from a board and does not look up. 'The empty test chamber reached its second coordinate. Heat rose with every transfer. Cooling review requested.'"
       visited_message: "You have this record. The figure starts it again from the top."
-      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "fire_record", "not_yet": "Velna has not asked for this work yet.", "took": "You write it down word for word.", "completed": "That is the last of the four records. Velna will want to hear them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "fire_record", "not_yet": *velna_not_yet, "took": &record_taken "You write it down word for word.", "completed": &records_done "That is the last of the four records. Velna will want to hear them."}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_records_water_record:
     biomes: ["solstice_water"]
@@ -696,7 +696,7 @@ npcs:
     dialogue:
       greeting: "A figure of blue light reads from a board and does not look up. 'The receiving water clock loses time against the entrance clock. The discrepancy follows a repeating phase. Begin timed re-entry tests.'"
       visited_message: "You have this record. The figure starts it again from the top."
-      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "water_record", "not_yet": "Velna has not asked for this work yet.", "took": "You write it down word for word.", "completed": "That is the last of the four records. Velna will want to hear them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "water_record", "not_yet": *velna_not_yet, "took": *record_taken, "completed": *records_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_records_earth_record:
     biomes: ["solstice_earth"]
@@ -709,7 +709,7 @@ npcs:
     dialogue:
       greeting: "A figure of blue light reads from a board and does not look up. 'The anchors hold the walls. The passage floor is no longer continuous. Work from both sides; do not trust the surveyed distance.'"
       visited_message: "You have this record. The figure starts it again from the top."
-      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "earth_record", "not_yet": "Velna has not asked for this work yet.", "took": "You write it down word for word.", "completed": "That is the last of the four records. Velna will want to hear them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "earth_record", "not_yet": *velna_not_yet, "took": *record_taken, "completed": *records_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_records_air_record:
     biomes: ["solstice_air"]
@@ -722,7 +722,7 @@ npcs:
     dialogue:
       greeting: "A figure of blue light reads from a board and does not look up. 'The return signal arrived before departure. Seal the entrance on the seven-day schedule. Final diagnosis pending.'"
       visited_message: "You have this record. The figure starts it again from the top."
-      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "air_record", "not_yet": "Velna has not asked for this work yet.", "took": "You write it down word for word.", "completed": "That is the last of the four records. Velna will want to hear them."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Write it down.", "action": "prop", "quest_id": "solstice_records", "prop": {"tag": "solstice_records", "token": "air_record", "not_yet": *velna_not_yet, "took": *record_taken, "completed": *records_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_velna:
     biomes: ["jungle"]
@@ -825,7 +825,7 @@ npcs:
           confirmation_art: quest_offer_solstice_air_commission
           confirmation_quote: "\"I tried signing a receipt with one. I can still smell the smoke.\""
           confirmation_body: "Bring Tovan {item_count} Charged Quills from Storm Kites for a Vector Draught and {gold} gold."
-      choices: [{"text": "Teach Jump ({cost} gold).", "action": "teach_spell", "spell": "jump", "cost": 1000, "no_learner": "Jump takes Air Magic, and none of you has it. Buy my Translocator. It carries the whole party the same two tiles.", "requires_quest": "solstice_schedule"}, {"text": "Accept Fire supply commission.", "action": "give_quest", "quest_id": "solstice_fire_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Heat Resistant Fangs.", "action": "prop", "quest_id": "solstice_fire_commission", "prop": {"tag": "solstice_fire_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Water supply commission.", "action": "give_quest", "quest_id": "solstice_water_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Coldwater Glands.", "action": "prop", "quest_id": "solstice_water_commission", "prop": {"tag": "solstice_water_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Earth supply commission.", "action": "give_quest", "quest_id": "solstice_earth_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Mineral Plates.", "action": "prop", "quest_id": "solstice_earth_commission", "prop": {"tag": "solstice_earth_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Accept Air supply commission.", "action": "give_quest", "quest_id": "solstice_air_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Charged Quills.", "action": "prop", "quest_id": "solstice_air_commission", "prop": {"tag": "solstice_air_commission", "token": "delivery", "not_yet": "Take the commission first.", "took": "Tovan checks the consignment.", "completed": "The supplies are in order. Here is your payment."}}, {"text": "Leave.", "action": "leave"}]
+      choices: [{"text": "Teach Jump ({cost} gold).", "action": "teach_spell", "spell": "jump", "cost": 1000, "no_learner": "Jump takes Air Magic, and none of you has it. Buy my Translocator. It takes the whole party, and farther than Jump.", "requires_quest": "solstice_schedule"}, {"text": "Accept Fire supply commission.", "action": "give_quest", "quest_id": "solstice_fire_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Heat Resistant Fangs.", "action": "prop", "quest_id": "solstice_fire_commission", "prop": {"tag": "solstice_fire_commission", "token": "delivery", "not_yet": &commission_not_yet "Take the commission first.", "took": &commission_taken "Tovan checks the consignment.", "completed": &commission_done "The supplies are in order. Here is your payment."}}, {"text": "Accept Water supply commission.", "action": "give_quest", "quest_id": "solstice_water_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Coldwater Glands.", "action": "prop", "quest_id": "solstice_water_commission", "prop": {"tag": "solstice_water_commission", "token": "delivery", "not_yet": *commission_not_yet, "took": *commission_taken, "completed": *commission_done}}, {"text": "Accept Earth supply commission.", "action": "give_quest", "quest_id": "solstice_earth_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Mineral Plates.", "action": "prop", "quest_id": "solstice_earth_commission", "prop": {"tag": "solstice_earth_commission", "token": "delivery", "not_yet": *commission_not_yet, "took": *commission_taken, "completed": *commission_done}}, {"text": "Accept Air supply commission.", "action": "give_quest", "quest_id": "solstice_air_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Charged Quills.", "action": "prop", "quest_id": "solstice_air_commission", "prop": {"tag": "solstice_air_commission", "token": "delivery", "not_yet": *commission_not_yet, "took": *commission_taken, "completed": *commission_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_camp:
     biomes: ["jungle"]
@@ -913,7 +913,7 @@ npcs:
     size_class: "structure"
     dialogue:
       greeting: "The door stands open on a hall of old stone. Velna has wedged a rock under it."
-      quest_greeting: "The door has no handle, and nothing to hold it open. The receiver stands beside it. Velna lets nobody through yet."
+      quest_greeting: "A stone door with no handle. The receiver beside it works it. Velna lets nobody in until she has heard that all four shapes are in their hollows."
       choices: [{"text": "Enter Calibration Vestibule.", "action": "enter_map", "map": "solstice_vestibule", "requires_quest": "solstice_anchors"}, {"text": "Stay here.", "action": "leave"}]
 
   solstice_vestibule_exit:
@@ -3058,7 +3058,7 @@ npcs:
 
   # Arena interior: the duel master (the gatekeeper's twin inside the pit).
   # start_arena_duel picks the difficulty; the champion is rolled randomly from
-  # the registry. Each tier can be challenged once per day (resets at sunrise).
+  # the registry. Each tier takes one bout until the next dawn or dusk.
   arena_duel_master:
     stock_refresh_weeks: 1
     shop_display: merchant_display_armory
@@ -3076,7 +3076,7 @@ npcs:
     stock_weapons_cost: 750
     inventory: *arena_shop
     dialogue:
-      greeting: "'Choose your stakes. You may fight once a day at each wager; the arena chooses your opponent. Once you enter, the gates stay shut until the fight is over. Still interested?' The duel master lifts her pen."
+      greeting: "'Choose your stakes. One fight at each wager until the next dawn or dusk; the arena chooses your opponent. Once you enter, the gates stay shut until the fight is over. Still interested?' The duel master lifts her pen."
       choice_prompt: "What stakes?"
       choices:
         - text: "An easy bout"
@@ -3708,7 +3708,6 @@ npcs:
         - text: "What is the other trouble?"
           action: "info"
           requires_quest: "goblin_hunt"
-          quest_step: "wolf_pack"
           response: "Wolves on the north road. The carters won't go through, and the meadow I need is beyond them. Hunt the Wolves there and return to me for another payment."
           choices:
             - text: "We will hunt the Wolves."

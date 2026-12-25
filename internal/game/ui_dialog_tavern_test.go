@@ -2,6 +2,7 @@ package game
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"ugataima/internal/character"
@@ -32,7 +33,7 @@ func TestTavernDialogUsesWorkingTabs(t *testing.T) {
 		t.Fatalf("dialog kind = %v, want tavern", got)
 	}
 
-	tabs := tavernTabs(npc)
+	tabs, _ := g.tavernTabs(npc)
 	labels := make([]string, len(tabs))
 	actions := make([]string, len(tabs))
 	for i := range tabs {
@@ -45,6 +46,62 @@ func TestTavernDialogUsesWorkingTabs(t *testing.T) {
 	if want := []string{tavernRosterAction, tavernStashAction, tavernServicesAction, tavernRumorsAction}; !reflect.DeepEqual(actions, want) {
 		t.Fatalf("tab actions = %v, want %v", actions, want)
 	}
+}
+
+// A service behind an errand is not there before it: no tab and no card. It
+// stays a tavern all the same.
+func TestServicesWaitForTheirErrand(t *testing.T) {
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.questManager = loadTestQuestManager(t)
+	const errand = "solstice_survey"
+	shut := func(npc *character.NPC, actions ...string) *character.NPC {
+		for _, c := range npc.DialogueData.Choices {
+			if slices.Contains(actions, c.Action) {
+				c.RequiresQuest = errand
+			}
+		}
+		return npc
+	}
+	shown := func(npc *character.NPC) (rows []string) {
+		tabs, services := g.tavernTabs(npc)
+		for _, tab := range tabs {
+			rows = append(rows, tab.label)
+		}
+		for _, c := range services {
+			rows = append(rows, c.Action)
+		}
+		return rows
+	}
+	cases := []struct {
+		name          string
+		npc           *character.NPC
+		before, after []string
+	}{
+		{"food", shut(tavernTestNPC(), "buy_food"), []string{"Roster", "Stash", "Services", "Rumors", "tavern_rest"}, []string{"Roster", "Stash", "Services", "Rumors", "tavern_rest", "buy_food"}},
+		{"both services", shut(tavernTestNPC(), "buy_food", "tavern_rest"), []string{"Roster", "Stash", "Rumors"}, []string{"Roster", "Stash", "Services", "Rumors", "tavern_rest", "buy_food"}},
+		{"the stash", shut(tavernTestNPC(), "manage_stash"), []string{"Roster", "Services", "Rumors", "tavern_rest", "buy_food"}, []string{"Roster", "Stash", "Services", "Rumors", "tavern_rest", "buy_food"}},
+	}
+	check := func(when string, after bool) {
+		t.Helper()
+		for _, tc := range cases {
+			want := tc.before
+			if after {
+				want = tc.after
+			}
+			if got := shown(tc.npc); !slices.Equal(got, want) {
+				t.Errorf("%s, %s the errand: shows %v, want %v", tc.name, when, got, want)
+			}
+		}
+	}
+	check("before", false)
+	if err := g.questManager.ActivateQuest(errand); err != nil {
+		t.Fatal(err)
+	}
+	check("during", false)
+	q := g.questManager.GetQuest(errand)
+	q.Completed, q.RewardsClaimed = true, true
+	check("after", true)
 }
 
 func TestNestedTavernRestRemainsARegularDialogueChoice(t *testing.T) {
@@ -71,7 +128,7 @@ func TestNestedTavernRestRemainsARegularDialogueChoice(t *testing.T) {
 	if got := g.npcDialogKindFor(npc); got != dialogKindChoices {
 		t.Fatalf("nested rest dialog kind = %v, want regular choices", got)
 	}
-	if tavernChoice(npc, "tavern_rest") != nil {
+	if npcIsTavern(npc) {
 		t.Fatal("a nested rest must not read as a tavern service")
 	}
 }
@@ -84,7 +141,8 @@ func TestTavernUsesExpandedDialogAndTabsFit(t *testing.T) {
 	if dlg.w != tavernDialogWidth || dlg.h != tavernDialogHeight {
 		t.Fatalf("tavern dialog = %dx%d, want %dx%d", dlg.w, dlg.h, tavernDialogWidth, tavernDialogHeight)
 	}
-	for i := range tavernTabs(g.dialogNPC) {
+	tabs, _ := g.tavernTabs(g.dialogNPC)
+	for i := range tabs {
 		x, _, w, _ := dialogFolderTabRect(dlg.x, dlg.y, i)
 		if x < dlg.x || x+w > dlg.x+dlg.w {
 			t.Fatalf("tab %d rect [%d,%d) escapes tavern dialog [%d,%d)", i, x, x+w, dlg.x, dlg.x+dlg.w)

@@ -122,23 +122,25 @@ func TestPlatesNeverAskForAGuess(t *testing.T) {
 			t.Errorf("a board with %s beside it: %v", name, err)
 		}
 	}
-	oneShift := *r
-	oneShift.MoonReading = r.SunReading
-	if oneShift.validate(q.Definition.Activity) == nil {
-		t.Error("one reading for both shifts was accepted")
-	}
-	crowded := *r
-	crowded.Size, crowded.Dead = 4, 8 // room round a corner press, none round an inner one
-	if crowded.validate(q.Definition.Activity) == nil {
-		t.Error("rules with no board for an inner first press were accepted")
+	for name, spoil := range map[string]func(*PlateRules, *ActivityObjective){
+		"one reading for both shifts":     func(r *PlateRules, _ *ActivityObjective) { r.MoonReading = r.SunReading },
+		"a moon stand read by day":        func(_ *PlateRules, moon *ActivityObjective) { moon.Phase = "day" },
+		"a moon stand read at any hour":   func(_ *PlateRules, moon *ActivityObjective) { moon.Phase = "" },
+		"a moon stand that waits":         func(r *PlateRules, moon *ActivityObjective) { moon.Requires = []string{r.SunReading} },
+		"no board for an inner press":     func(r *PlateRules, _ *ActivityObjective) { r.Size, r.Dead = 4, 8 },
+		"boards that all but never clear": func(r *PlateRules, _ *ActivityObjective) { r.Size, r.Dead = 8, 24 },
+	} {
+		rules, a := *r, *q.Definition.Activity
+		a.Objectives = slices.Clone(a.Objectives)
+		spoil(&rules, a.Objective(r.MoonReading))
+		if rules.validate(&a) == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 	for seed := range int64(40) {
 		first := int(seed) * 7 % (r.Size * r.Size)
-		pressedFirst, ok := r.deal(first, rand.New(rand.NewSource(seed)))
-		read, ok2 := r.deal(anyPlate, rand.New(rand.NewSource(seed)))
-		if !ok || !ok2 {
-			t.Fatalf("seed %d: no board dealt", seed)
-		}
+		pressedFirst := r.deal(first, rand.New(rand.NewSource(seed)))
+		read := r.deal(anyPlate, rand.New(rand.NewSource(seed)))
 		if read.Sun&read.Moon() != 0 || read.Sun|read.Moon() != read.Live() || read.Sun == 0 || read.Moon() == 0 {
 			t.Fatalf("seed %d: shifts %b and %b do not share out the live plates %b", seed, read.Sun, read.Moon(), read.Live())
 		}
@@ -221,9 +223,15 @@ func TestPlatesPlay(t *testing.T) {
 	if got := RestoreActivityState(q.Definition.Activity, saved); got.Plates != q.Activity.Plates || got.Plates.Pressed == 0 {
 		t.Fatalf("restored %+v, want %+v", got.Plates, q.Activity.Plates)
 	}
-	saved.Plates.Dead &= saved.Plates.Dead - 1
-	if got := RestoreActivityState(q.Definition.Activity, saved); got.Plates != (PlateBoard{}) {
-		t.Fatalf("a board with a dead plate missing was kept: %+v", got.Plates)
+	for name, spoil := range map[string]func(*PlateBoard){
+		"a dead plate missing":     func(b *PlateBoard) { b.Dead &= b.Dead - 1 },
+		"another share of the sun": func(b *PlateBoard) { b.Sun &= b.Sun - 1 },
+	} {
+		other := saved
+		spoil(&other.Plates)
+		if got := RestoreActivityState(q.Definition.Activity, other); got.Plates != (PlateBoard{}) {
+			t.Fatalf("a board with %s was kept: %+v", name, got.Plates)
+		}
 	}
 
 	// A dead plate spends the board: nothing more can be pressed until it is
@@ -263,5 +271,20 @@ func TestPlatesPlay(t *testing.T) {
 		if qm.RestoreActivity(id, saved); !q.Completed || q.CurrentCount != q.Target() {
 			t.Fatalf("restored %v: count %d, completed %v", saved.Collected, q.CurrentCount, q.Completed)
 		}
+	}
+
+	// A cleared board stays shut while the errand still asks for something else.
+	qm = activityFixture(t, id)
+	q = qm.GetQuest(id)
+	q.Definition.Activity.Objectives = append(q.Definition.Activity.Objectives, ActivityObjective{Token: "report", Map: "solstice_approach", Event: "interact"})
+	q.Definition.TargetCount++
+	qm.RestoreActivity(id, done)
+	qm.OpenPlates(id)
+	if _, pressed := qm.PressPlate(id, 0); pressed || q.Completed || q.Activity.Plates != (PlateBoard{}) {
+		t.Fatalf("a cleared board was set again: pressed=%v, completed=%v, board %+v", pressed, q.Completed, q.Activity.Plates)
+	}
+	// Its readings are over with it, and the other part is not.
+	if credited, _, _ := qm.CreditObjective(id, ObjectiveEvent{Token: r.SunReading, Map: "solstice_approach", Event: "interact"}); credited || !q.PartSpent(r.SunReading) || q.PartSpent("report") {
+		t.Fatalf("after the board: reading credited %v, reading spent %v, report spent %v", credited, q.PartSpent(r.SunReading), q.PartSpent("report"))
 	}
 }

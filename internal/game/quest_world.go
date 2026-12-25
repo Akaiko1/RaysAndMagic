@@ -122,9 +122,9 @@ func dialogueGivesQuest(d *character.NPCDialogue, questID string) bool {
 	})
 }
 
-// npcChainQuestIDs is the set of quests one giver actually hands out or takes
+// NPCChainQuestIDs is the set of quests one giver actually hands out or takes
 // in - the only quests activeChainQuestID can ever select for that NPC.
-func npcChainQuestIDs(d *character.NPCDialogue) map[string]bool {
+func NPCChainQuestIDs(d *character.NPCDialogue) map[string]bool {
 	ids := map[string]bool{}
 	for _, c := range dialogueQuestChoices(d) {
 		ids[c.QuestID] = true
@@ -619,23 +619,46 @@ func (g *MMGame) completeClearedKillQuestsForTarget(monsterType string, includeP
 // Nil means no trustworthy world census is available. A non-nil empty map means
 // worlds loaded successfully and contain no NPCs.
 func placedNPCKeys(wm *world.WorldManager) map[string]bool {
+	maps := placedNPCMaps(wm)
+	if maps == nil {
+		return nil
+	}
+	placed := make(map[string]bool, len(maps))
+	for key := range maps {
+		placed[key] = true
+	}
+	return placed
+}
+
+// placedNPCMaps is placedNPCKeys with the source maps each key stands on.
+func placedNPCMaps(wm *world.WorldManager) map[string]map[string]bool {
 	if wm == nil || len(wm.FailedMaps) > 0 {
 		// A map that failed to load takes its NPCs with it (LoadAllMaps only
 		// warns and continues). Judging placement off a partial world turns one
 		// broken map into an unbootable game, and blames the content for it.
 		return nil
 	}
-	placed := make(map[string]bool)
+	placed := make(map[string]map[string]bool)
 	loadedWorld := false
-	wm.EachWorld(func(_ string, w *world.World3D) {
+	wm.EachWorld(func(mapKey string, w *world.World3D) {
 		if w == nil {
 			return
 		}
 		loadedWorld = true
 		for _, npc := range w.NPCs {
-			if npc != nil && npc.Key != "" && npc.QuestPropOwner == "" {
-				placed[npc.Key] = true
+			if npc == nil || npc.Key == "" || npc.QuestPropOwner != "" {
+				continue
 			}
+			on := mapKey
+			if w == wm.OpenWorld {
+				if region, _, _, ok := wm.LocalizeWorldPos(npc.X, npc.Y); ok {
+					on = region
+				}
+			}
+			if placed[npc.Key] == nil {
+				placed[npc.Key] = map[string]bool{}
+			}
+			placed[npc.Key][on] = true
 		}
 	})
 	if !loadedWorld {
@@ -644,76 +667,302 @@ func placedNPCKeys(wm *world.WorldManager) map[string]bool {
 	return placed
 }
 
-// obtainableQuests is every quest the party can ever hold: it starts active,
-// an obtainable quest chains into it, or an NPC that is really out there OFFERS
-// it on a choice the party can reach. A gate on anything else is a permanent lock.
-//
-// Reachability follows the runtime navigation: only an info row opens its
-// children, and every requires_quest on the path must itself be obtainable. The
-// set is the least fixed point of these rules, so a chain that only waits on
-// itself reaches nothing. Each round walks every placed dialogue once, and a
-// round that adds no quest ends the search.
-//
-// placed is the live spawn set. Nil means placement is unavailable and authoring
-// alone counts; an empty non-nil set is a trustworthy world with no givers.
-//
-// Only requires_quest is followed. quest_step scopes a choice to a step of the
-// giver's OWN chain, which is a sequencing detail rather than a lock, and
-// judging it here would abort boots over authoring that works.
-func obtainableQuests(qm *quests.QuestManager, catalog map[string]*character.NPCData, placed map[string]bool) map[string]bool {
-	obtainable := map[string]bool{}
-	for id, def := range qm.Definitions() {
-		if def != nil && def.IsStartingQuest {
-			obtainable[id] = true
+// questReach is what a run can come to, as far as questWays tells: the quests the
+// party can ever hold, those of them it can also finish, and the maps it cannot
+// enter, with the doors into each.
+type questReach struct {
+	held, finished map[string]bool
+	closed         map[string][]questRow
+}
+
+// questWait is a quest that must be finished first. by names the setting that
+// waits, where it is not the row's own requires_quest.
+type questWait struct{ quest, by string }
+
+// questRow is one way to take a quest, to do a part of it or to enter a map,
+// and what stands before it.
+type questRow struct {
+	what  string // as a message names it
+	quest string
+	part  string   // which part of the quest it does
+	maps  []string // where it can be done; none: nothing tells
+	waits []questWait
+	step  string // a quest_step it shows during
+}
+
+// waiting is what the row still waits for, "" when all of it is finished.
+func (r questRow) waiting(finished map[string]bool) string {
+	for _, w := range r.waits {
+		if !finished[w.quest] {
+			return fmt.Sprintf("waits for quest %q%s, which cannot be finished first", w.quest, w.by)
 		}
 	}
-	var walk func([]*character.NPCDialogueChoice) bool
-	walk = func(choices []*character.NPCDialogueChoice) bool {
-		grew := false
-		for _, c := range choices {
-			if c == nil || (c.RequiresQuest != "" && !obtainable[c.RequiresQuest]) {
-				continue
-			}
-			if c.Action == "give_quest" && c.QuestID != "" && !obtainable[c.QuestID] {
-				obtainable[c.QuestID] = true
-				grew = true
-			}
-			if c.Action == "info" && walk(c.Choices) {
-				grew = true
+	return ""
+}
+
+// shut is why the party cannot count on this row in a run that comes only so
+// far, "" when it can. A row shown during a quest_step is talk, never a way to a
+// quest: the step may pass without it, or not come before it.
+func (r questRow) shut(reach questReach) string {
+	if r.step != "" {
+		return fmt.Sprintf("shows only during quest_step %q", r.step)
+	}
+	if why := r.waiting(reach.finished); why != "" {
+		return why
+	}
+	if len(r.maps) == 0 || slices.ContainsFunc(r.maps, func(at string) bool { return reach.closed[at] == nil }) {
+		return ""
+	}
+	for _, door := range reach.closed[r.maps[0]] {
+		if why := door.waiting(reach.finished); why != "" {
+			return fmt.Sprintf("is on map %q, and %s %s", r.maps[0], door.what, why)
+		}
+	}
+	return fmt.Sprintf("is on map %q, which the party cannot enter", r.maps[0])
+}
+
+// questWays is the content that hands quests out, by quest what does a part of
+// it, and by map the rows that lead into it. The load judges the quests all of
+// these wait for: every gate of that kind belongs here, on the row it holds up.
+type questWays struct {
+	offers       []questRow
+	parts, doors map[string][]questRow
+}
+
+// questWaysOf collects them from the catalogs. An optional objective never holds
+// a quest up, while every plain prop is taken for needed, a surplus one too. An
+// NPC that stands nowhere offers nothing; nil placed judges no placement.
+func questWaysOf(qm *quests.QuestManager, catalog map[string]*character.NPCData, placed map[string]map[string]bool) questWays {
+	ways := questWays{parts: map[string][]questRow{}, doors: map[string][]questRow{}}
+	// A way to credit every errand that counts this tag. An activity counts its own
+	// objectives instead.
+	counted := func(tag string, row questRow) {
+		for id, def := range qm.Definitions() {
+			if def != nil && def.Type == quests.QuestTypeInteract && def.Activity == nil && def.MatchesTarget(tag) {
+				ways.parts[id] = append(ways.parts[id], row)
 			}
 		}
-		return grew
+	}
+	for _, key := range sortedMapKeys(catalog) {
+		npc := catalog[key]
+		if npc == nil {
+			continue
+		}
+		stands := sortedMapKeys(placed[key])
+		absent := placed != nil && len(stands) == 0
+		if npc.TalkTag != "" && !absent {
+			counted(npc.TalkTag, questRow{what: fmt.Sprintf("its talk with NPC %q", key), part: npc.TalkTag, maps: stands})
+		}
+		npc.Dialogue.WalkOpenRows(func(path []*character.NPCDialogueChoice, c *character.NPCDialogueChoice) {
+			row := questRow{quest: c.QuestID, maps: stands}
+			for _, on := range append(slices.Clone(path), c) {
+				if on.RequiresQuest != "" {
+					row.waits = append(row.waits, questWait{quest: on.RequiresQuest})
+				}
+				if on.QuestStep != "" {
+					row.step = on.QuestStep
+				}
+			}
+			if npc.RequiresQuest != "" && dialogActions[c.Action].service {
+				row.waits = append(row.waits, questWait{npc.RequiresQuest, " (requires_quest of the NPC)"})
+			}
+			switch {
+			case c.Prop != nil:
+				row.what, row.part = fmt.Sprintf("its prop row on NPC %q", key), key
+				if def := qm.Definitions()[c.QuestID]; def != nil && c.Prop.Token != "" {
+					if o := def.Activity.Objective(c.Prop.Token); o != nil && o.Optional {
+						return
+					}
+					row.part = c.Prop.Token
+				}
+				ways.parts[c.QuestID] = append(ways.parts[c.QuestID], row)
+			case absent:
+			case c.Action == "give_quest" && c.QuestID != "":
+				row.what = fmt.Sprintf("its offer on NPC %q", key)
+				ways.offers = append(ways.offers, row)
+			case c.Action == "start_arena_duel":
+				row.what, row.part = fmt.Sprintf("its bout with NPC %q", key), quests.ArenaDuelTag
+				counted(quests.ArenaDuelTag, row)
+			case c.Action == "enter_map" && placed != nil:
+				row.what, row.step = fmt.Sprintf("the way in on NPC %q", key), "" // the party can use it while it shows
+				ways.doors[c.Map] = append(ways.doors[c.Map], row)
+			case c.Action == "enter_schedule" && placed != nil:
+				ways.addScheduleDoors(c.Map, row, key)
+			}
+		})
+	}
+	for _, id := range sortedMapKeys(qm.Definitions()) {
+		def := qm.Definitions()[id]
+		if def == nil {
+			continue
+		}
+		if def.Activity != nil {
+			for _, o := range def.Activity.Objectives {
+				if !o.Optional {
+					ways.parts[id] = append(ways.parts[id], questRow{what: fmt.Sprintf("its objective %q", o.Token),
+						part: "objective " + o.Token, maps: []string{o.Map}})
+					if o.RequiresBoss != "" {
+						boss := questRow{what: fmt.Sprintf("the boss %q of its objective %q", o.RequiresBoss, o.Token),
+							part: "boss of " + o.Token, waits: sealWaits(o.RequiresBoss)}
+						if at := adventureBossMap(world.GlobalWorldManager, o.RequiresBoss); at != "" {
+							boss.maps = []string{at}
+						}
+						ways.parts[id] = append(ways.parts[id], boss)
+					}
+				}
+			}
+		}
+		if def.Type == quests.QuestTypeKill && monster.MonsterConfig != nil {
+			for _, key := range sortedMapKeys(monster.MonsterConfig.Monsters) {
+				if !def.MatchesTarget(monster.MonsterConfig.Monsters[key].Name) {
+					continue
+				}
+				row := questRow{what: fmt.Sprintf("its target %q", key), part: "target", waits: sealWaits(key)}
+				if def.TargetMap != "" {
+					row.maps = []string{def.TargetMap}
+				}
+				ways.parts[id] = append(ways.parts[id], row)
+			}
+		}
+	}
+	return ways
+}
+
+// addScheduleDoors opens the maps a schedule leads to with the row that starts it.
+func (w questWays) addScheduleDoors(mapKey string, row questRow, npc string) {
+	wm := world.GlobalWorldManager
+	mc := wm.MapConfigs[mapKey]
+	if mc == nil || mc.Adventure == nil || mc.Adventure.Schedule == nil {
+		return
+	}
+	schedule := mc.Adventure.Schedule
+	row.what, row.step = fmt.Sprintf("the way in on NPC %q", npc), ""
+	row.waits = append(row.waits, questWait{schedule.RequiresQuest,
+		fmt.Sprintf(" (schedule requires_quest of map %q in assets/map_configs.yaml)", mapKey)})
+	for _, day := range schedule.Days {
+		for _, to := range day {
+			w.doors[to] = append(w.doors[to], row)
+		}
+	}
+}
+
+// sealWaits is the quest a monster takes no damage before.
+func sealWaits(key string) []questWait {
+	if monster.MonsterConfig == nil {
+		return nil
+	}
+	quest := monster.MonsterConfig.Monsters[key].SealedUntilQuest()
+	if quest == "" {
+		return nil
+	}
+	return []questWait{{quest, fmt.Sprintf(" (passive_until_quest of monster %q in assets/monsters.yaml)", key)}}
+}
+
+// enteredWithoutARow: the party comes to this map by itself - it starts there,
+// walks in, dives, or takes a teleporter.
+func enteredWithoutARow(wm *world.WorldManager, key string) bool {
+	if key == wm.CurrentMapKey || key == underwaterMapKey || wm.IsOpenWorldRegion(key) {
+		return true
+	}
+	return wm.GlobalTeleporterRegistry != nil && slices.ContainsFunc(wm.GlobalTeleporterRegistry.Teleporters,
+		func(t world.TeleporterLocation) bool { return t.MapKey == key })
+}
+
+// shutPart finds a part of a quest that none of its rows can do in a run that
+// comes only so far: one of the rows, and why it is shut.
+func shutPart(rows []questRow, reach questReach) (row questRow, why string) {
+	open := map[string]bool{}
+	for _, row := range rows {
+		open[row.part] = open[row.part] || row.shut(reach) == ""
+	}
+	for _, row := range rows {
+		if !open[row.part] {
+			return row, row.shut(reach)
+		}
+	}
+	return questRow{}, ""
+}
+
+// reachableQuests follows the ways a quest of quests.yaml starts: it starts
+// active, a finished quest chains into it, or an NPC that is really out there
+// OFFERS it on a row the party can come to. A quest can be finished once every
+// part of it has an open row, and a map can be entered once a door into it is
+// open. A gate on a quest left out is a permanent lock.
+//
+// Only waits for a quest are followed. Terrain, spells, supplies and the controls
+// inside a chamber are not judged, and of a hunt only its seal and its
+// target_map: one open target will do, whatever the count, and neither the quest
+// that brings a target nor the map it lives on is looked up. A prop laid out by a
+// layout, and a way in whose NPC may be done with its talk, are taken for open.
+//
+// The sets are the least fixed point of these rules, so a chain that only waits
+// on itself reaches nothing.
+func reachableQuests(qm *quests.QuestManager, ways questWays) questReach {
+	reach := questReach{held: map[string]bool{}, finished: map[string]bool{}, closed: map[string][]questRow{}}
+	for id, def := range qm.Definitions() {
+		if def != nil && def.IsStartingQuest {
+			reach.held[id] = true
+		}
+	}
+	// A run starts with every map closed that has a door waiting for a quest, or
+	// one that stands behind such a door.
+	for grew := true; grew; {
+		grew = false
+		for at, doors := range ways.doors {
+			if reach.closed[at] == nil && !enteredWithoutARow(world.GlobalWorldManager, at) &&
+				slices.ContainsFunc(doors, func(door questRow) bool { return door.shut(reach) != "" }) {
+				reach.closed[at], grew = doors, true
+			}
+		}
 	}
 	for grew := true; grew; {
 		grew = false
-		for id, def := range qm.Definitions() {
-			if def != nil && obtainable[id] && def.NextQuest != "" && !obtainable[def.NextQuest] {
-				obtainable[def.NextQuest] = true
+		for at, doors := range reach.closed {
+			if slices.ContainsFunc(doors, func(door questRow) bool { return door.shut(reach) == "" }) {
+				delete(reach.closed, at)
 				grew = true
 			}
 		}
-		for npcKey, npc := range catalog {
-			if npc == nil || npc.Dialogue == nil || (placed != nil && !placed[npcKey]) {
+		for id, def := range qm.Definitions() {
+			if def == nil || !reach.held[id] || reach.finished[id] {
 				continue
 			}
-			if walk(npc.Dialogue.Choices) {
-				grew = true
+			if _, why := shutPart(ways.parts[id], reach); why != "" {
+				continue
+			}
+			reach.finished[id], grew = true, true
+			if def.NextQuest != "" {
+				reach.held[def.NextQuest] = true
+			}
+		}
+		for _, row := range ways.offers {
+			if !reach.held[row.quest] && row.shut(reach) == "" {
+				reach.held[row.quest], grew = true, true
 			}
 		}
 	}
-	return obtainable
+	return reach
+}
+
+// questFilesError names the catalogs a cross-check of quests and NPCs read, for
+// the author who has to open them.
+func questFilesError(err *error) {
+	if *err != nil {
+		*err = fmt.Errorf("assets/quests.yaml and assets/npcs.yaml: %w", *err)
+	}
 }
 
 // ValidateInteractTagProducers fails when an interact quest cannot be finished:
-// its tag is credited by nothing, or fewer props carrying that tag are PLACED in
-// the world than the errand asks for. Both lock any service gated behind it, and
+// its tag is credited by nothing, or fewer props that name the errand are PLACED
+// in the world than it asks for. Both lock any service gated behind it, and
 // the shipped errands run with zero slack - 3 lamps for 3, 7 valves for 7, 5
 // racks for 5 - so one prop lost off a map is a dead run.
 //
 // Called from BOOT (after the maps load), not from validateQuestWorldReferences:
 // it needs both real catalogs plus the live spawn set, and that validator is also
 // run by fixtures that install a handful of NPCs.
-func ValidateInteractTagProducers(qm *quests.QuestManager) error {
+func ValidateInteractTagProducers(qm *quests.QuestManager) (err error) {
+	defer questFilesError(&err)
 	if qm == nil || character.NPCConfigInstance == nil {
 		return nil
 	}
@@ -731,7 +980,9 @@ func ValidateInteractTagProducers(qm *quests.QuestManager) error {
 	ids := sortedMapKeys(qm.Definitions()) // one error first, the same one every run
 	for _, id := range ids {
 		def := qm.Definitions()[id]
-		if def == nil || def.Type != quests.QuestTypeInteract {
+		// An activity is judged part by part below: a movement has no prop, and
+		// not every laid-out candidate stands in the live roster.
+		if def == nil || def.Type != quests.QuestTypeInteract || def.Activity != nil {
 			continue
 		}
 		source, credited := producers[def.TargetMonster]
@@ -762,28 +1013,24 @@ func ValidateInteractTagProducers(qm *quests.QuestManager) error {
 		if census == nil {
 			// Nothing to judge: no loaded world, or a map failed to load. An empty
 			// non-nil census is trustworthy and must reject an impossible quest.
-			fmt.Printf("[WARN] quest %q needs %d props tagged %q; the prop census was unavailable and was skipped (failed maps: %v)\n",
+			fmt.Printf("[WARN] quest %q needs %d props of its own (tag %q); the prop census was unavailable and was skipped (failed maps: %v)\n",
 				id, def.TargetCount, def.TargetMonster, failedMapsOf(world.GlobalWorldManager))
 			continue
 		}
-		// Activities validate every token's authored static or active placement
-		// below; random candidates are not all present in the live roster.
-		if def.Activity != nil {
-			continue
-		}
-		if placed := census.props[def.TargetMonster]; placed < def.TargetCount {
-			return fmt.Errorf("quest %q asks for %d of tag %q but only %d such props are placed in the world - it could never be finished",
+		if placed := census.props[id]; placed < def.TargetCount {
+			return fmt.Errorf("quest %q asks for %d of tag %q but only %d props that count for it are placed in the world - it could never be finished",
 				id, def.TargetCount, def.TargetMonster, placed)
 		}
 	}
 	return validateQuestActivityProps(qm, true)
 }
 
-// placedTagCensus is what the NPCs standing in loaded worlds credit: one-shot
-// prop tags, counted per physical NPC, and talk tags.
+// placedTagCensus is what the NPCs standing in loaded worlds credit: the
+// one-shot props of each quest, counted per physical NPC (a prop counts for the
+// quest it names, never for another of the same tag), and talk tags.
 type placedTagCensus struct {
-	props   map[string]int
-	talkers map[string]bool
+	props   map[string]int  // by quest
+	talkers map[string]bool // by tag
 }
 
 // placedInteractTagCensus takes the census in one walk. A physical NPC counts
@@ -820,7 +1067,7 @@ func placedInteractTagCensus(wm *world.WorldManager) (*placedTagCensus, error) {
 			if npc.DialogueData == nil {
 				continue
 			}
-			propTag := ""
+			propQuest := ""
 			propChoices := 0
 			if err := npc.DialogueData.WalkChoices(func(c *character.NPCDialogueChoice) error {
 				if c.Prop == nil || c.Prop.Token != "" {
@@ -831,14 +1078,14 @@ func placedInteractTagCensus(wm *world.WorldManager) (*placedTagCensus, error) {
 				if propChoices > 1 {
 					return fmt.Errorf("NPC %q declares multiple one-shot prop actions; one physical NPC can credit only one prop", npc.Key)
 				}
-				propTag = c.Prop.Tag
+				propQuest = c.QuestID
 				return nil
 			}); err != nil {
 				censusErr = err
 				return
 			}
-			if propTag != "" {
-				census.props[propTag]++
+			if propQuest != "" {
+				census.props[propQuest]++
 			}
 		}
 	})
@@ -943,19 +1190,36 @@ func interactTagProducers(catalog map[string]*character.NPCData) (map[string]int
 	return tags, nil
 }
 
-// questGateError is the rule for a quest a content gate waits on: a known
-// quest, never a repeatable one - a repeatable quest leaves the journal when
-// it refreshes, which would close the gate again. Only a gate that latches
-// (the caravan unlock) may wait on one.
+// QuestTakesConfirmation reports whether this dialogue may ask the party before
+// it takes the quest: a side quest it offers.
+func QuestTakesConfirmation(d *character.NPCDialogue, id string, def *quests.QuestDefinition) bool {
+	return def != nil && !def.Main && !def.IsStartingQuest && dialogueGivesQuest(d, id)
+}
+
+// questGateError is the rule for a quest a content gate waits on: a known one
+// that can gate. Only a gate that latches (the caravan unlock) may wait on any.
 func questGateError(qm *quests.QuestManager, id string) error {
 	def := qm.Definitions()[id]
 	switch {
 	case def == nil:
 		return fmt.Errorf("unknown quest %q", id)
-	case def.Repeatable != "":
+	case !def.CanGate():
 		return fmt.Errorf("quest %q is repeatable and cannot gate", id)
 	}
 	return nil
+}
+
+// adventureBossMap is the adventure map that keeps a record of this monster's
+// fall, "" for none.
+func adventureBossMap(wm *world.WorldManager, monsterKey string) string {
+	if wm != nil {
+		for _, key := range sortedMapKeys(wm.MapConfigs) {
+			if mc := wm.MapConfigs[key]; mc != nil && mc.Adventure != nil && mc.Adventure.Boss != nil && mc.Adventure.Boss.Monster == monsterKey {
+				return key
+			}
+		}
+	}
+	return ""
 }
 
 // validateQuestWorldReferences fails fast on every cross-catalog reference
@@ -964,7 +1228,100 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 	if qm == nil {
 		return nil
 	}
+	if err := g.validateQuestCatalogs(qm); err != nil {
+		return err
+	}
+	return validateQuestGatesElsewhere(qm)
+}
+
+// shutService is the first service row that opens only after a quest the party can
+// never finish, its own gate or one on the way to it, with that quest.
+func shutService(d *character.NPCDialogue, reach questReach) (shut *character.NPCDialogueChoice, quest string) {
+	d.WalkOpenRows(func(path []*character.NPCDialogueChoice, row *character.NPCDialogueChoice) {
+		if shut != nil || !dialogActions[row.Action].service {
+			return
+		}
+		for _, on := range append(slices.Clone(path), row) {
+			if on.RequiresQuest != "" && !reach.finished[on.RequiresQuest] {
+				shut, quest = row, on.RequiresQuest
+				return
+			}
+		}
+	})
+	return shut, quest
+}
+
+// placedBossesWake fails on a boss of the loaded maps that waits for a quest the
+// party can never finish.
+func placedBossesWake(wm *world.WorldManager, reach questReach) error {
+	asleep := map[string]string{} // monster key -> the quest
+	wm.EachWorld(func(_ string, w *world.World3D) {
+		if w == nil {
+			return
+		}
+		for _, m := range w.Monsters {
+			if m != nil && m.PassiveUntilQuest != "" && !reach.finished[m.PassiveUntilQuest] {
+				asleep[m.Key] = m.PassiveUntilQuest
+			}
+		}
+	})
+	if keys := sortedMapKeys(asleep); len(keys) > 0 {
+		return fmt.Errorf("assets/monsters.yaml: monster %q waits for quest %q (passive_until_quest), which the party can never finish", keys[0], asleep[keys[0]])
+	}
+	return nil
+}
+
+// travelRowError is why a row that takes the party to another map can never do
+// it: no such map, or a schedule that is not kept where its NPC stands.
+func travelRowError(wm *world.WorldManager, stands map[string]bool, c *character.NPCDialogueChoice) error {
+	mc := wm.MapConfigs[c.Map]
+	switch {
+	case c.Action != "enter_map" && c.Action != "enter_schedule":
+	case mc == nil:
+		return fmt.Errorf("%s row names unknown map %q", c.Action, c.Map)
+	case c.Action == "enter_map":
+	case mc.Adventure == nil || mc.Adventure.Schedule == nil:
+		return fmt.Errorf("enter_schedule row names map %q, which has no adventure schedule", c.Map)
+	case len(stands) > 0 && !(len(stands) == 1 && stands[c.Map]):
+		return fmt.Errorf("enter_schedule row names map %q, and a schedule opens only from its own map: place the NPC there alone, not on %v", c.Map, sortedMapKeys(stands))
+	}
+	return nil
+}
+
+// validateQuestGatesElsewhere checks that the quests monsters and maps wait on
+// exist and do not repeat. Whether the party can finish them first shows on the
+// quests they hold up (questWaysOf).
+func validateQuestGatesElsewhere(qm *quests.QuestManager) error {
+	if monster.MonsterConfig != nil {
+		for _, key := range sortedMapKeys(monster.MonsterConfig.Monsters) {
+			if id := monster.MonsterConfig.Monsters[key].PassiveUntilQuest; id != "" {
+				if err := questGateError(qm, id); err != nil {
+					return fmt.Errorf("assets/monsters.yaml: monster %q passive_until_quest: %w", key, err)
+				}
+			}
+		}
+	}
+	if wm := world.GlobalWorldManager; wm != nil {
+		for _, key := range sortedMapKeys(wm.MapConfigs) {
+			if mc := wm.MapConfigs[key]; mc != nil && mc.Adventure != nil && mc.Adventure.Schedule != nil {
+				if err := questGateError(qm, mc.Adventure.Schedule.RequiresQuest); err != nil {
+					return mapConfigError(key, fmt.Errorf("adventure schedule requires_quest: %w", err))
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// validateQuestCatalogs cross-checks quests and NPCs, and what both name.
+func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
+	defer questFilesError(&err)
 	wm := world.GlobalWorldManager
+	mapCatalog := wm != nil && len(wm.MapConfigs) > 0 // a fixture may hold bare worlds
+	// A tile outside its own map lies on a neighbour's ground in the stitched world.
+	outside := func(mapKey string, x, y int) bool {
+		return mapCatalog && wm.WorldByKey(mapKey) != nil && !wm.LocalInBounds(mapKey, x, y)
+	}
 	// Kill progress matches a monster by its normalized display name
 	// (questMonsterTag), so a target must name at least one monster that way.
 	monsterTags := map[string]bool{}
@@ -973,7 +1330,8 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 			monsterTags[quests.NormalizeTarget(def.Name)] = true
 		}
 	}
-	for id, def := range qm.Definitions() {
+	for _, id := range sortedMapKeys(qm.Definitions()) {
+		def := qm.Definitions()[id]
 		if def == nil {
 			return fmt.Errorf("quest %q has empty definition", id)
 		}
@@ -990,12 +1348,36 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 		if wm != nil && def.MarkerMap != "" && wm.WorldByKey(def.MarkerMap) == nil {
 			return fmt.Errorf("quest %q references unknown marker_map %q", id, def.MarkerMap)
 		}
+		if def.MarkerMap != "" && outside(def.MarkerMap, def.MarkerX, def.MarkerY) {
+			return fmt.Errorf("quest %q marker: tile [%d %d] lies outside map %q", id, def.MarkerX, def.MarkerY, def.MarkerMap)
+		}
 		for _, tc := range def.OnCompleteTiles {
 			if world.GlobalTileManager != nil && !world.GlobalTileManager.HasTileKey(tc.Tile) {
 				return fmt.Errorf("quest %q on_complete_tiles: unknown tile key %q", id, tc.Tile)
 			}
 			if wm != nil && wm.WorldByKey(tc.Map) == nil {
 				return fmt.Errorf("quest %q on_complete_tiles: unknown map %q", id, tc.Map)
+			}
+			if outside(tc.Map, tc.X, tc.Y) {
+				return fmt.Errorf("quest %q on_complete_tiles: tile [%d %d] lies outside map %q", id, tc.X, tc.Y, tc.Map)
+			}
+		}
+		if def.Activity != nil {
+			for _, o := range def.Activity.Objectives {
+				if mapCatalog && wm.MapConfigs[o.Map] == nil {
+					return fmt.Errorf("quest %q objective %q: unknown map %q", id, o.Token, o.Map)
+				}
+				for _, at := range [][2]int{o.From, o.To} { // zeros but for a movement (validateObjectives)
+					if outside(o.Map, at[0], at[1]) {
+						return fmt.Errorf("quest %q objective %q: tile %v lies outside map %q", id, o.Token, at, o.Map)
+					}
+				}
+				if _, ok := config.GetItemDefinition(o.Item); o.Item != "" && !ok {
+					return fmt.Errorf("quest %q objective %q: unknown item %q", id, o.Token, o.Item)
+				}
+				if o.RequiresBoss != "" && mapCatalog && adventureBossMap(wm, o.RequiresBoss) == "" {
+					return fmt.Errorf("quest %q objective %q: requires_boss %q is no adventure map's boss (map_configs.yaml adventure.boss.monster)", id, o.Token, o.RequiresBoss)
+				}
 			}
 		}
 		for _, source := range []struct {
@@ -1010,6 +1392,9 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 				}
 				if wm != nil && wm.WorldByKey(sp.Map) == nil {
 					return fmt.Errorf("quest %q %s[%d]: unknown map %q", id, source.field, i, sp.Map)
+				}
+				if outside(sp.Map, sp.X, sp.Y) {
+					return fmt.Errorf("quest %q %s[%d]: tile [%d %d] lies outside map %q", id, source.field, i, sp.X, sp.Y, sp.Map)
 				}
 			}
 		}
@@ -1037,8 +1422,24 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 	}
 	if character.NPCConfigInstance != nil {
 		catalog := character.NPCConfigInstance.NPCs
-		placed := placedNPCKeys(wm)
-		var obtainable map[string]bool // computed once, on the first service gate
+		placed := placedNPCMaps(wm)
+		ways := questWaysOf(qm, catalog, placed)
+		reach := reachableQuests(qm, ways)
+		if placed != nil {
+			if err := placedBossesWake(wm, reach); err != nil {
+				return err
+			}
+		}
+		for _, id := range sortedMapKeys(ways.parts) {
+			if row, why := shutPart(ways.parts[id], reach); why != "" && reach.held[id] {
+				return fmt.Errorf("quest %q can never be finished: %s %s", id, row.what, why)
+			}
+		}
+		for _, row := range ways.offers {
+			if !reach.held[row.quest] {
+				return fmt.Errorf("quest %q can never be taken: %s %s", row.quest, row.what, row.shut(reach))
+			}
+		}
 		for _, npcKey := range sortedMapKeys(catalog) {
 			npc := catalog[npcKey]
 			if npc == nil {
@@ -1049,7 +1450,7 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 			// out or takes in. A globally valid id from another giver would load
 			// fine and then never appear, so both fields are checked against the
 			// giver's own chain.
-			chainQuests := npcChainQuestIDs(npc.Dialogue)
+			chainQuests := NPCChainQuestIDs(npc.Dialogue)
 			// A giver that takes its own errand's delivery pays on delivery, so
 			// a turn-in row for that errand would never be offered.
 			delivered, turnedIn := map[string]bool{}, map[string]bool{}
@@ -1065,6 +1466,23 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 			for _, c := range dialogueQuestChoices(npc.Dialogue) {
 				if c.Action == "give_quest" && delivered[c.QuestID] && turnedIn[c.QuestID] {
 					return fmt.Errorf("NPC %q takes the delivery for its own quest %q, which pays it; drop the turn_in_quest row", npcKey, c.QuestID)
+				}
+				if def := qm.Definitions()[c.QuestID]; c.Action == "turn_in_quest" && def != nil && def.AutoClaim {
+					return fmt.Errorf("NPC %q takes in quest %q, which is auto_claim and closes itself, so the row would never show; drop the turn_in_quest row", npcKey, c.QuestID)
+				}
+			}
+			// Its conversation closes with the last quest it gives or takes in, and at
+			// once when a plain prop is spent, unless that is its own errand's delivery
+			// (handleQuestPropInteract).
+			for _, id := range sortedMapKeys(delivered) {
+				def := qm.Definitions()[id]
+				switch spent := def != nil && def.Activity == nil && !dialogueGivesQuest(npc.Dialogue, id); {
+				case spent && def.Repeatable != "":
+					return fmt.Errorf("NPC %q: its %s row for quest %q works once and never again, but that quest is repeatable: give the quest activity objectives and each prop its token", npcKey, questPropAction, id)
+				case spent && len(chainQuests) > 0:
+					return fmt.Errorf("NPC %q is done once its %s row for quest %q is used, so a quest it gives or takes in can be missed for good: give that row to another NPC, or let this one offer quest %q itself", npcKey, questPropAction, id, id)
+				case len(chainQuests) > 0 && !chainQuests[id]:
+					return fmt.Errorf("NPC %q gives or takes in other quests and is done after the last of them, so its %s row for quest %q can be missed for good: give that row to another NPC", npcKey, questPropAction, id)
 				}
 			}
 			// A service gate has to be OPENABLE, not merely well-spelled. Three
@@ -1083,10 +1501,7 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 				// The gate quest must be reachable at all: a typo that lands on
 				// another real quest id - or a giver that no map spawns any more -
 				// passes the existence check above and then shuts the shop forever.
-				if obtainable == nil {
-					obtainable = obtainableQuests(qm, catalog, placed)
-				}
-				if !obtainable[npc.RequiresQuest] {
+				if !reach.finished[npc.RequiresQuest] {
 					return fmt.Errorf("NPC %q gates on quest %q that no PLACED NPC gives and that does not start active - the service could never open",
 						npcKey, npc.RequiresQuest)
 				}
@@ -1105,10 +1520,7 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 				if err := questGateError(qm, it.RequiresQuest); err != nil {
 					return fmt.Errorf("NPC %q stock %q requires_quest: %w", npcKey, it.Key, err)
 				}
-				if obtainable == nil {
-					obtainable = obtainableQuests(qm, catalog, placed)
-				}
-				if !obtainable[it.RequiresQuest] {
+				if !reach.finished[it.RequiresQuest] {
 					return fmt.Errorf("NPC %q stock %q gates on quest %q that no PLACED NPC gives and that does not start active - the entry could never appear",
 						npcKey, it.Key, it.RequiresQuest)
 				}
@@ -1123,7 +1535,7 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 						return fmt.Errorf("NPC %q dialogue quest_messages references quest %q that this NPC never gives or takes in", npcKey, questID)
 					}
 					if words.ConfirmationArt != "" {
-						if def.Main || def.IsStartingQuest || !dialogueGivesQuest(npc.Dialogue, questID) {
+						if !QuestTakesConfirmation(npc.Dialogue, questID, def) {
 							return fmt.Errorf("NPC %q: confirmation requires an offered side quest, got %q", npcKey, questID)
 						}
 						if err := validateQuestOffer(def, words); err != nil {
@@ -1134,12 +1546,17 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 			}
 			if err := npc.Dialogue.WalkChoices(func(choice *character.NPCDialogueChoice) error {
 				isQuestProp := choice.Prop != nil
-				// The reserved action and the prop block travel together: a block on
-				// any other action would be silently overridden by the prop route, and
-				// the action alone would fall through the switch and do nothing.
+				// The action "prop" and the prop block travel together: the action alone
+				// would close the talk and do nothing, and a block on another action would
+				// be ignored.
 				if isQuestProp != (choice.Action == questPropAction) {
 					return fmt.Errorf("NPC %q dialogue action %q: a quest prop must declare action %q and nothing else may (prop block present: %v)",
 						npcKey, choice.Action, questPropAction, isQuestProp)
+				}
+				if mapCatalog {
+					if err := travelRowError(wm, placed[npcKey], choice); err != nil {
+						return fmt.Errorf("NPC %q: %w", npcKey, err)
+					}
 				}
 				// Any choice naming a quest shows its text through its own price and
 				// that quest's placeholders (choiceText).
@@ -1154,17 +1571,16 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 				}
 				switch {
 				case choice.Action == "give_quest", choice.Action == "turn_in_quest", isQuestProp:
-					// Prop actions carry the quest they count toward: without it the
-					// prop would consume itself and advance nothing.
+					// Each of these rows works on the quest it names. Without one an offer
+					// or a turn-in does nothing, and a prop only ever answers not_yet.
 					if choice.QuestID == "" {
 						return fmt.Errorf("NPC %q dialogue action %q has empty quest_id", npcKey, choice.Action)
 					}
 					def := qm.Definitions()[choice.QuestID]
-					// A prop credits its quest through OnInteract, which only advances
-					// INTERACT quests carrying a tag. Point one at a kill quest (a
-					// plausible copy-paste) and the prop still consumes itself, prints
-					// "(0/3)" and can never be undone - the soft-lock this branch
-					// exists to prevent.
+					// A prop counts only for an interact quest (AdvanceInteractQuest, or the
+					// quest's activity when it has a token). Pointed at a kill quest (a
+					// plausible copy-paste) it would never be credited: it would stay in
+					// place and answer not_yet for good.
 					if isQuestProp {
 						if def.Type != quests.QuestTypeInteract {
 							return fmt.Errorf("NPC %q prop action %q counts toward quest %q of type %q, want %q",
@@ -1191,9 +1607,14 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 						}
 						// A spent prop must either LEAVE the world (hide_when_visited, like
 						// a lifted lamp) or be able to say it is spent - otherwise the
-						// dialog closes in silence when the player tries it again.
-						if !npc.HideWhenVisited && (npc.Dialogue == nil || npc.Dialogue.VisitedMessage == "") {
-							return fmt.Errorf("NPC %q carries prop action %q but neither hides when visited nor authors a visited_message",
+						// dialog closes in silence when the player tries it again. A part of
+						// an activity is never Visited: it leaves by goneOnceTaken.
+						leaves := npc.HideWhenVisited
+						if choice.Prop.Token != "" && def.Activity != nil {
+							leaves = goneOnceTaken(def.Activity, choice.Prop)
+						}
+						if !leaves && (npc.Dialogue == nil || npc.Dialogue.VisitedMessage == "") {
+							return fmt.Errorf("NPC %q carries prop action %q but neither leaves the map once used nor authors a visited_message",
 								npcKey, choice.Action)
 						}
 						if (choice.Prop.LootTable == "") != (choice.Prop.LootLine == "") {
@@ -1230,6 +1651,13 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 			}); err != nil {
 				return err
 			}
+			// A service is as shut as the rows that lead to it.
+			if row, quest := shutService(npc.Dialogue, reach); row != nil {
+				return fmt.Errorf("NPC %q %s row waits for quest %q, which the party can never finish", npcKey, row.Action, quest)
+			}
+			if npc.HideWhenVisited && npc.TalkTag != "" {
+				return fmt.Errorf("NPC %q leaves for good once it is done (hide_when_visited), so its talk_tag %q can be missed: give it to another NPC", npcKey, npc.TalkTag)
+			}
 			for i, summon := range npc.Summons {
 				if summon == nil {
 					return fmt.Errorf("NPC %q summons[%d] has empty definition", npcKey, i)
@@ -1247,24 +1675,6 @@ func (g *MMGame) validateQuestWorldReferences(qm *quests.QuestManager) error {
 				}
 				if summon.QuestID != "" && summon.LockedResponse == "" {
 					return fmt.Errorf("NPC %q summons[%d] with quest_id requires locked_response", npcKey, i)
-				}
-			}
-		}
-	}
-	if monster.MonsterConfig != nil {
-		for monsterKey, def := range monster.MonsterConfig.Monsters {
-			if def.PassiveUntilQuest != "" {
-				if err := questGateError(qm, def.PassiveUntilQuest); err != nil {
-					return fmt.Errorf("monster %q passive_until_quest: %w", monsterKey, err)
-				}
-			}
-		}
-	}
-	if wm != nil {
-		for _, key := range sortedMapKeys(wm.MapConfigs) {
-			if mc := wm.MapConfigs[key]; mc != nil && mc.Adventure != nil && mc.Adventure.Schedule != nil {
-				if err := questGateError(qm, mc.Adventure.Schedule.RequiresQuest); err != nil {
-					return fmt.Errorf("map %q adventure schedule requires_quest: %w", key, err)
 				}
 			}
 		}

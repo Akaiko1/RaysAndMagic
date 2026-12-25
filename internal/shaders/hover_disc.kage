@@ -45,7 +45,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	jade := vec3(.20, .88, .74)
 
 	// Over the plates and the lamps the air itself is lit.
-	aura := exp(-max(0, -p.y)*7) * smoothstep(1.05, .2, abs(p.x)) * smoothstep(.10, -.02, p.y) * .22 * power
+	aura := exp(-max(0, -p.y)*7) * (1 - smoothstep(.2, 1.05, abs(p.x))) * (1 - smoothstep(-.02, .10, p.y)) * .22 * power
 
 	near := 9.0
 	hit, t, closest := 0.0, 0.0, 0.0

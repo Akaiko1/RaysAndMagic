@@ -93,6 +93,9 @@ func TestQuestWorldReferencesRejectBrokenQuestLinks(t *testing.T) {
 	chain := func() map[string]*quests.QuestDefinition {
 		return map[string]*quests.QuestDefinition{"own_quest": {Name: "Own"}, "foreign_quest": {Name: "Foreign"}}
 	}
+	plain := func(id string) *character.NPCDialogueChoice { // a prop row with no token: it works once
+		return &character.NPCDialogueChoice{Text: "Deliver", Action: questPropAction, QuestID: id, Prop: &character.NPCPropCopy{Tag: id}}
+	}
 	ownChain := func(extra ...*character.NPCDialogueChoice) []*character.NPCDialogueChoice {
 		return append(extra, &character.NPCDialogueChoice{Text: "Take it", Action: "give_quest", QuestID: "own_quest"})
 	}
@@ -132,11 +135,26 @@ func TestQuestWorldReferencesRejectBrokenQuestLinks(t *testing.T) {
 		{
 			name: "turn-in beside the giver's own delivery",
 			npcs: giver(&character.NPCDialogue{Choices: ownChain(
-				&character.NPCDialogueChoice{Text: "Deliver", Action: questPropAction, QuestID: "own_quest", Prop: &character.NPCPropCopy{Tag: "own_quest"}},
+				plain("own_quest"),
 				&character.NPCDialogueChoice{Text: "Claim", Action: "turn_in_quest", QuestID: "own_quest"},
 			)}),
 			quests: chain(),
 			want:   []string{`takes the delivery for its own quest "own_quest"`},
+		},
+		{
+			name: "a delivery that ends another conversation",
+			npcs: giver(&character.NPCDialogue{Choices: ownChain(
+				plain("foreign_quest"),
+				&character.NPCDialogueChoice{Text: "Claim", Action: "turn_in_quest", QuestID: "foreign_quest"},
+			)}),
+			quests: chain(),
+			want:   []string{`can be missed for good`, `offer quest "foreign_quest" itself`},
+		},
+		{
+			name:   "a one-time prop of a repeatable quest",
+			npcs:   giver(&character.NPCDialogue{Choices: []*character.NPCDialogueChoice{plain("nightly")}}),
+			quests: map[string]*quests.QuestDefinition{"nightly": {Name: "Nightly", Repeatable: quests.RepeatNightly}},
+			want:   []string{`works once and never again`},
 		},
 		{
 			name:   "unknown stock requirement",

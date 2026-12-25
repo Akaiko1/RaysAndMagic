@@ -81,15 +81,18 @@ var globalStoryEvents []StoryEventDef
 
 const storyMaxPages = 3
 
-// LoadStoryConfig loads assets/story_events.yaml and validates every
-// reference against the loaded quests, monsters and maps.
+// StoryEventsFile is the story catalog the game and the map editor load.
+const StoryEventsFile = "assets/story_events.yaml"
+
+// LoadStoryConfig loads a story catalog and validates every reference against
+// the loaded quests, monsters and maps.
 func LoadStoryConfig(path string, questManager *quests.QuestManager, wm *world.WorldManager) error {
 	events, err := ReadStoryEvents(path)
 	if err != nil {
 		return err
 	}
 	if err := validateStoryEvents(events, questManager, wm); err != nil {
-		return fmt.Errorf("story events: %w", err)
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	globalStoryEvents = events
 	return nil
@@ -105,7 +108,7 @@ func ReadStoryEvents(path string) ([]StoryEventDef, error) {
 	}
 	var cfg storyEventConfig
 	if err := strictyaml.Decode(data, &cfg); err != nil {
-		return nil, fmt.Errorf("story events: %w", err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return cfg.Events, nil
 }
@@ -230,17 +233,26 @@ func (g *MMGame) validateStoryArt() {
 			panic(err.Error())
 		}
 	}
-	for _, e := range globalStoryEvents {
-		if !g.sprites.HasSprite(e.Art) {
-			panic(fmt.Sprintf("story event %q: art %q not found under assets/sprites", e.ID, e.Art))
-		}
-		if e.Sheet && !g.sprites.HasSprite(storySheetPaper) {
-			panic(fmt.Sprintf("story event %q: paper %q not found under assets/sprites", e.ID, storySheetPaper))
-		}
+	if err := validateStoryIllustrations(globalStoryEvents, g.sprites.HasSprite); err != nil {
+		panic(err.Error())
 	}
 	if globalWatcher != nil && !g.sprites.HasSprite(globalWatcher.Portrait) {
 		panic(fmt.Sprintf("watcher: portrait %q not found under assets/sprites", globalWatcher.Portrait))
 	}
+}
+
+// validateStoryIllustrations checks the art of the story beats, for the game and
+// the editor's campaign check alike.
+func validateStoryIllustrations(events []StoryEventDef, hasSprite func(string) bool) error {
+	for _, e := range events {
+		if !hasSprite(e.Art) {
+			return fmt.Errorf("%s: %s: art %q not found under assets/sprites", StoryEventsFile, e.ID, e.Art)
+		}
+		if e.Sheet && !hasSprite(storySheetPaper) {
+			return fmt.Errorf("%s: %s: paper %q not found under assets/sprites", StoryEventsFile, e.ID, storySheetPaper)
+		}
+	}
+	return nil
 }
 
 // validateCampaignIllustrations checks the windows authored in the Overlay editor.
@@ -249,11 +261,11 @@ func validateCampaignIllustrations(maps map[string]*config.MapConfig, fonts []co
 		if mc := maps[key]; mc != nil && mc.Adventure != nil {
 			for i := range mc.Adventure.Notices {
 				if err := ValidateNoticePresentation(&mc.Adventure.Notices[i], fonts, hasSprite); err != nil {
-					return fmt.Errorf("map %s: %w", key, err)
+					return mapConfigError(key, err)
 				}
 			}
 			if err := ValidateWardPresentation(mc.Adventure.Wards, fonts, hasSprite); err != nil {
-				return fmt.Errorf("map %s: %w", key, err)
+				return mapConfigError(key, err)
 			}
 		}
 	}

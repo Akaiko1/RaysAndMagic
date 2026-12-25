@@ -83,11 +83,15 @@ func propModelReach(m *propModel) float64 {
 
 var propModelCache sync.Map // immutable geometry by propModelKey
 
-// propModelKey is all a model is built from: what its NPC authors and, for a
-// stand, the colour of the figure over it.
+// propModelKey is all a model is built from: what its NPC authors of its shape
+// and, for a stand, the colour of the figure over it.
 type propModelKey struct {
-	spec character.NPCPropModel
-	gem  [3]int
+	shape           string
+	body, trim, gem [3]int
+}
+
+func propModelKeyOf(spec character.NPCPropModel, gem [3]int) propModelKey {
+	return propModelKey{spec.Shape, spec.Body, spec.Trim, gem}
 }
 
 func cachedPropModel(spec character.NPCPropModel) *propModel {
@@ -95,14 +99,19 @@ func cachedPropModel(spec character.NPCPropModel) *propModel {
 }
 
 func cachedGemModel(spec character.NPCPropModel, gem [3]int) *propModel {
-	key := propModelKey{spec, gem}
+	key := propModelKeyOf(spec, gem)
 	if m, ok := propModelCache.Load(key); ok {
 		return m.(*propModel)
 	}
-	m := buildPropModel(key)
-	m.reach = propModelReach(m)
-	actual, _ := propModelCache.LoadOrStore(key, m)
+	actual, _ := propModelCache.LoadOrStore(key, newGemModel(spec, gem))
 	return actual.(*propModel)
+}
+
+// newGemModel builds the model for one use: nothing keeps it, or its face trees.
+func newGemModel(spec character.NPCPropModel, gem [3]int) *propModel {
+	m := buildPropModel(propModelKeyOf(spec, gem))
+	m.reach = propModelReach(m)
+	return m
 }
 
 func (b *worldModelBuilder) cylinder(a, c worldModelPoint, radius float64, col [3]int, mat int, sides int) {
@@ -201,28 +210,27 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 }
 
 func buildPropModel(key propModelKey) *propModel {
-	spec := key.spec
 	b := &worldModelBuilder{}
 	m := &propModel{settled: 1}
-	switch spec.Shape {
+	switch key.shape {
 	case "thieves_guild":
-		return buildGuildModel(spec)
+		return buildGuildModel(key)
 	case "receiver":
-		return buildReceiverModel(spec)
+		return buildReceiverModel(key)
 	case "stand":
-		return buildStandModel(spec, key.gem)
+		return buildStandModel(key)
 	case "wide_stand":
-		return buildWideStandModel(spec, key.gem)
+		return buildWideStandModel(key)
 	case "crates":
 		m.height = 1
 		for index, box := range [][5]float64{{-.28, 0, 0, .48, -.14}, {.26, .04, 0, .5, .12}, {-.11, .075, .50, .49, -.28}} {
 			x, y, z, size, yaw := box[0], box[1], box[2], box[3], box[4]
 			body := &worldModelBuilder{}
-			body.crateShell(x, y, z, size, spec.Body, spec.Trim)
+			body.crateShell(x, y, z, size, key.body, key.trim)
 			lid := &worldModelBuilder{}
-			lid.propBox(x, y, z+size-.035, size*.5, size*.43, .035, 0, spec.Body, worldPlanks)
+			lid.propBox(x, y, z+size-.035, size*.5, size*.43, .035, 0, key.body, worldPlanks)
 			for _, side := range []float64{-1, 1} {
-				lid.propBox(x+side*size*.40, y, z+size, size*.04, size*.43, .026, 0, spec.Trim, worldCrateStrap)
+				lid.propBox(x+side*size*.40, y, z+size, size*.04, size*.43, .026, 0, key.trim, worldCrateStrap)
 			}
 			if index == 2 {
 				faces := append(body.triangles, lid.triangles...)
@@ -246,14 +254,14 @@ func buildPropModel(key propModelKey) *propModel {
 		for i := 0; i < 13; i++ {
 			a := mathutil.RingAngle(i, 13)
 			r := .41 + .018*math.Sin(float64(i)*2.7)
-			b.propRock(r*math.Cos(a), r*math.Sin(a), .085+.015*math.Sin(float64(i)), .11+.02*math.Cos(a*3), float64(i), spec.Trim)
+			b.propRock(r*math.Cos(a), r*math.Sin(a), .085+.015*math.Sin(float64(i)), .11+.02*math.Cos(a*3), float64(i), key.trim)
 		}
 		b.disc(0, 0, .27, .024, .016, [3]int{210, 53, 12}, worldEmber)
 		for i := 0; i < 5; i++ {
 			a := .24 + mathutil.RingAngle(i, 5)
 			co, si := math.Cos(a), math.Sin(a)
 			z := .09 + float64(i%2)*.08
-			b.cylinder(worldModelPoint{-.29 * co, -.29 * si, z}, worldModelPoint{.29 * co, .29 * si, z + .035}, .070, spec.Body, worldWood, 10)
+			b.cylinder(worldModelPoint{-.29 * co, -.29 * si, z}, worldModelPoint{.29 * co, .29 * si, z + .035}, .070, key.body, worldWood, 10)
 			b.cylinder(worldModelPoint{-.295 * co, -.295 * si, z}, worldModelPoint{-.303 * co, -.303 * si, z}, .064, [3]int{165, 102, 43}, worldWood, 10)
 		}
 		m.base = b.triangles

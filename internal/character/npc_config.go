@@ -213,16 +213,16 @@ type NPCDialogueChoice struct {
 	Action    string `yaml:"action"`
 	Map       string `yaml:"map,omitempty"`
 	QuestID   string `yaml:"quest_id,omitempty"` // for give_quest / turn_in_quest actions
-	// Prop marks this choice as a one-shot quest prop (a valve, a rack, a lamp)
-	// and carries its wording. Its presence IS what routes the choice to the
-	// shared prop handler - the action name is only a label.
+	// Prop is the wording of a quest prop (a valve, a rack, a lamp) and what it
+	// counts as. The row runs by its action, "prop"; the load refuses the one
+	// without the other.
 	Prop *NPCPropCopy `yaml:"prop,omitempty"`
 	// RequiresQuest gates this choice behind another quest being finished and
 	// paid out. It is what makes a quest CHAIN on one giver: the second offer
 	// stays hidden until the first is turned in.
 	RequiresQuest string `yaml:"requires_quest,omitempty"`
-	// QuestStep keeps an informational choice attached to the current step of a
-	// multi-quest chain. It does not activate or complete the quest.
+	// QuestStep shows a line of talk only while the NPC is on that quest of its
+	// chain. It never counts as a way to an offer or a prop.
 	QuestStep string `yaml:"quest_step,omitempty"`
 	Tier      string `yaml:"tier,omitempty"` // for start_arena_duel: champions.yaml difficulty tier (champion is rolled randomly)
 	// Branching dialogue (action "info"): when this choice is picked the dialog
@@ -288,14 +288,50 @@ func (d *NPCDialogue) WalkChoices(visit func(*NPCDialogueChoice) error) error {
 	return visitErr
 }
 
+// WalkOpenRows visits every row a conversation leads to, its gates aside, with
+// the rows on the way: only an info row opens the rows under it. The path is the
+// walk's own.
+func (d *NPCDialogue) WalkOpenRows(visit func(path []*NPCDialogueChoice, row *NPCDialogueChoice)) {
+	if d == nil {
+		return
+	}
+	var walk func(path, rows []*NPCDialogueChoice)
+	walk = func(path, rows []*NPCDialogueChoice) {
+		for _, row := range rows {
+			if row == nil {
+				continue
+			}
+			visit(path, row)
+			if row.Action == "info" {
+				walk(append(path, row), row.Choices)
+			}
+		}
+	}
+	walk(nil, d.Choices)
+}
+
+// WithChoices is this dialogue with other rows; its own are left alone.
+func (d NPCDialogue) WithChoices(rows []*NPCDialogueChoice) *NPCDialogue {
+	d.Choices = rows
+	return &d
+}
+
+// FirstChoice is the first authored choice, at any depth, that match accepts.
+func (d *NPCDialogue) FirstChoice(match func(*NPCDialogueChoice) bool) (found *NPCDialogueChoice) {
+	if d != nil {
+		walkDialogueChoices(d.Choices, func(choice *NPCDialogueChoice) bool {
+			if match(choice) {
+				found = choice
+			}
+			return found != nil
+		})
+	}
+	return found
+}
+
 // HasAction reports whether any authored choice at any depth uses action.
 func (d *NPCDialogue) HasAction(action string) bool {
-	if d == nil || action == "" {
-		return false
-	}
-	return walkDialogueChoices(d.Choices, func(choice *NPCDialogueChoice) bool {
-		return choice.Action == action
-	})
+	return action != "" && d.FirstChoice(func(choice *NPCDialogueChoice) bool { return choice.Action == action }) != nil
 }
 
 // TopLevelChoice returns the ROOT choice with this action, or nil. Distinct from
@@ -407,7 +443,10 @@ func LoadNPCConfig(filename string) error {
 	if err != nil {
 		return fmt.Errorf("failed to read NPC config file: %w", err)
 	}
-	return ParseNPCConfig(data)
+	if err := ParseNPCConfig(data); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	return nil
 }
 
 // ParseNPCConfig makes npcs.yaml bytes NPCConfigInstance and validates them,
@@ -455,11 +494,6 @@ func validateLoadedNPCConfig(cfg *NPCConfig) error {
 		}
 		if npc != nil && npc.StockWeaponsRarity != "" && npc.StockWeaponsCost <= 0 {
 			return fmt.Errorf("NPC %q: stock_weapons_rarity needs a positive stock_weapons_cost", key)
-		}
-		// A trader whose till is arena points or dragon scales has no coin to
-		// pay the party with, so it can never BUY their goods.
-		if npc != nil && npc.SellAvailable && npc.Currency != "" {
-			return fmt.Errorf("NPC %q: sell_available needs a gold till, but the shop trades in %q", key, npc.Currency)
 		}
 	}
 	if err := validateNPCTypes(cfg); err != nil {
@@ -558,7 +592,7 @@ func validatePricedChoices() error {
 			}
 			switch c.Action {
 			case "teach_spell":
-				if c.Cost <= 0 || c.Spell == "" || c.NoLearner == "" {
+				if c.Cost <= 0 || c.Spell == "" || strings.TrimSpace(c.NoLearner) == "" {
 					return fmt.Errorf("NPC %q: teach_spell requires a spell, positive price and no_learner text", npcKey)
 				}
 				if _, ok := config.GetSpellDefinition(c.Spell); !ok {

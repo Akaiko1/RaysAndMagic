@@ -1,7 +1,9 @@
 package game
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -76,7 +78,7 @@ func (h *displayedModalHarness) clicksAt(right bool, x, y, count int, now int64)
 			h.g.mouseLeftClicks = append(h.g.mouseLeftClicks, c)
 		}
 	}
-	if err := h.loop.Update(); err != nil {
+	if err := h.g.Update(); err != nil {
 		h.t.Fatal(err)
 	}
 	if len(h.g.mouseLeftClicks)+len(h.g.mouseRightClicks) != 0 {
@@ -699,6 +701,34 @@ func TestDisplayedModalUpdateAdapters(t *testing.T) {
 			if tick(); kept() != 0 {
 				h.t.Fatal("leaving the list for the menu did not keep its page")
 			}
+			// A write that fails waits for the next list to close: one try each.
+			path := displayPreferencesPath()
+			if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+				h.t.Fatal(err)
+			}
+			closeOn := func(page int) {
+				g.openSaveLoad(MenuLoadSelect)
+				g.savePage = page
+				tick()
+				g.mainMenuMode = MenuMain
+				tick()
+			}
+			closeOn(1)
+			if g.settingsSaveError == "" {
+				h.t.Fatal("fixture: the page was written over a folder")
+			}
+			if err := os.Remove(path); err != nil {
+				h.t.Fatal(err)
+			}
+			tick()
+			if _, err := os.Stat(path); err == nil {
+				h.t.Fatal("a failed write is tried again every frame")
+			}
+			if closeOn(1); kept() != 1 {
+				h.t.Fatal("the page a failed write missed was given up")
+			}
+			closeOn(0)
+			g.openSaveLoad(MenuLoadSelect)
 			r := l.rows[firstManualRow]
 			box := pagerRect{r.x, r.y, r.right(), r.bottom()}
 			g.mainMenuMode = MenuLoadSelect

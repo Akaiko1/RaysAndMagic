@@ -24,20 +24,37 @@ type abyssPit struct {
 	look *config.Abyss
 	mark int    // its own number in the mask, from 1
 	rect [4]int // first and last tile
+	rim  *abyssColumns
+	own  int // its number among the holes whose columns rim holds, 0 if it has none
 
-	columns *ebiten.Image // the honeycomb of its rim, nil without one
+	uniforms map[string]any // of abyss.kage, made at the first draw
+	clock    [4]float32     // its Opt
+}
+
+// abyssColumns are the broken columns on the rims of the holes whose
+// rectangles overlap. Any of these may stand before another, so each is drawn
+// with the columns of all.
+type abyssColumns struct {
+	rect  [4]int
+	cells image.Point   // the honeycomb over rect
+	image *ebiten.Image // its cells, and the colours of the holes under them (columns.kageinc)
 }
 
 // abyssRim is a side of a hole tile that borders on something else.
-type abyssRim struct{ x, y, side int } // side in auraCardinalDirections
+type abyssRim struct {
+	x, y, side int // side in auraCardinalDirections
+	own        int // its hole's
+}
 
 // abyssMap is what the current world's tiles open into. It is derived with
 // the floor maps and never serialized.
 type abyssMap struct {
 	pits  []abyssPit
+	rims  []*abyssColumns
 	mask  *ebiten.Image // read by abyss.kage, which documents the channels
 	marks *image.RGBA   // the same mask on the CPU
 	opts  ebiten.DrawTrianglesShaderOptions
+	eye   abyssView
 	view  []abyssInView // this frame's holes, reused
 }
 
@@ -170,12 +187,11 @@ func (m *abyssMap) clear() {
 	if m.mask != nil {
 		m.mask.Deallocate()
 	}
-	for i := range m.pits {
-		if columns := m.pits[i].columns; columns != nil {
-			columns.Deallocate()
-		}
+	for _, rim := range m.rims {
+		rim.image.Deallocate()
 	}
-	m.mask, m.marks, m.pits = nil, nil, nil
+	m.mask, m.marks, m.pits, m.rims, m.view = nil, nil, nil, nil, nil
+	m.opts.Uniforms, m.opts.Images = nil, [4]*ebiten.Image{}
 }
 
 // build finds what the tiles of ground open into, w x h of them, on the biome
@@ -193,22 +209,30 @@ func (m *abyssMap) build(ground *world.World3D, w, h int, biome func(x, y int) s
 		func(x, y int) bool { return tile(x, y).TerrainEdge == config.EdgeColumns })
 }
 
-// open cuts one hole of look into ground, with columns on its rim if any tile
-// that opens into it has them.
-func (m *abyssMap) open(ground *world.World3D, look *config.Abyss, hole [4]int) {
-	columned := false
-	for _, data := range world.GlobalTileManager.ListTiles() {
-		columned = columned || data.TerrainEdge == config.EdgeColumns && data.Abyss.Names(look)
-	}
+// AbyssSample is a hole as one tile makes it, away from its map: the look, nil
+// for solid ground, and whether broken columns stand on the rim.
+type AbyssSample struct {
+	Look     *config.Abyss
+	Columned bool
+}
+
+// SampleAbyss is the hole a tile opens on a map of biome.
+func SampleAbyss(tile *config.TileData, biome string) AbyssSample {
+	look := tile.AbyssIn(biome)
+	return AbyssSample{look, look != nil && tile.TerrainEdge == config.EdgeColumns}
+}
+
+// open cuts one hole into ground.
+func (m *abyssMap) open(ground *world.World3D, s AbyssSample, hole [4]int) {
 	m.lay(ground, ground.Width, ground.Height,
 		func(x, y int) *config.Abyss {
 			if x < hole[0] || y < hole[1] || x > hole[2] || y > hole[3] {
 				return nil
 			}
-			return look
+			return s.Look
 		},
 		func(int, int) bool { return false },
-		func(int, int) bool { return columned })
+		func(int, int) bool { return s.Columned })
 }
 
 // lay opens the holes the look at names into ground. spans tells the bridge
@@ -222,77 +246,139 @@ func (m *abyssMap) lay(ground *world.World3D, w, h int, at func(x, y int) *confi
 	m.pits, m.marks = pits, mask
 	m.mask = ebiten.NewImage(w, h)
 	m.mask.WritePixels(mask.Pix)
-	for i := range m.pits {
-		pit := &m.pits[i]
-		var rims []abyssRim
-		for y := pit.rect[1]; y <= pit.rect[3]; y++ {
-			for x := pit.rect[0]; x <= pit.rect[2]; x++ {
-				if m.markAt(x, y) != pit.mark || !columned(x, y) {
-					continue
-				}
-				for side, d := range auraCardinalDirections {
-					if m.rim(ground, x, y, d) {
-						rims = append(rims, abyssRim{x, y, side})
-					}
-				}
-			}
-		}
-		if len(rims) > 0 {
-			field := columnField(pit.rect, rims, m.columnGround(ground, pit.mark))
-			pit.columns = ebiten.NewImageWithOptions(field.Rect, nil)
-			pit.columns.WritePixels(field.Pix)
+	if !m.anyColumned(w, h, columned) {
+		return
+	}
+	for _, near := range overlappingPits(m.pits) {
+		if sheet := m.columnSheet(ground, near, columned); sheet != nil {
+			shared := near.pits[0].rim
+			shared.image = ebiten.NewImageFromImage(sheet)
+			m.rims = append(m.rims, shared)
 		}
 	}
 }
 
-// abyssView is the eye a hole is drawn for.
+// anyColumned reports whether any hole tile carries columns; most maps have none.
+func (m *abyssMap) anyColumned(w, h int, columned func(x, y int) bool) bool {
+	for y := range h {
+		for x := range w {
+			if m.markAt(x, y) != 0 && columned(x, y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// columnRims is the sides of a hole its columns stand along.
+func (m *abyssMap) columnRims(ground *world.World3D, pit *abyssPit, columned func(x, y int) bool) (rims []abyssRim) {
+	for y := pit.rect[1]; y <= pit.rect[3]; y++ {
+		for x := pit.rect[0]; x <= pit.rect[2]; x++ {
+			if m.markAt(x, y) != pit.mark || !columned(x, y) {
+				continue
+			}
+			for side, d := range auraCardinalDirections {
+				if m.rim(ground, x, y, d) {
+					rims = append(rims, abyssRim{x: x, y: y, side: side})
+				}
+			}
+		}
+	}
+	return rims
+}
+
+// pitGroup is a set of holes within one rectangle no other group's overlaps.
+type pitGroup struct {
+	rect [4]int
+	pits []*abyssPit
+}
+
+// overlappingPits puts the holes whose rectangles overlap together.
+func overlappingPits(pits []abyssPit) []pitGroup {
+	var groups []pitGroup
+	for i := range pits {
+		g := pitGroup{pits[i].rect, []*abyssPit{&pits[i]}}
+		for j := 0; j < len(groups); j++ {
+			o := groups[j]
+			if o.rect[0] > g.rect[2] || g.rect[0] > o.rect[2] || o.rect[1] > g.rect[3] || g.rect[1] > o.rect[3] {
+				continue
+			}
+			g.rect = [4]int{min(g.rect[0], o.rect[0]), min(g.rect[1], o.rect[1]), max(g.rect[2], o.rect[2]), max(g.rect[3], o.rect[3])}
+			g.pits = append(o.pits, g.pits...)
+			groups = slices.Delete(groups, j, j+1)
+			j = -1 // it reaches further now
+		}
+		groups = append(groups, g)
+	}
+	return groups
+}
+
+// abyssView is the eye the holes are drawn for, as abyss.kage reads it.
 type abyssView struct {
 	cam      [4]float32 // position in tiles, forward vector
 	view     [4]float32 // width, horizon, focal length, half-FOV tangent
 	light    [4]float32 // ambient, least brightness, view distance in tiles, tile size
-	lights   []float32
-	lightNum int
+	lights   []float32  // none and no heat: nil
+	lightNum [1]float32
 	heat     []float32 // fires near it, as the floor takes them
-	heatNum  int
+	heatNum  [1]float32
+	columns  [1]float32 // tiles away at which the columns are gone
+	height   [1]float32 // above the floor, tiles
 	seconds  float64
-	columns  float64 // tiles away at which the columns are gone
-	height   float64 // above the floor, tiles
 }
 
-// abyssOptions sets abyss.kage up for one hole. The uniform map is reused.
-func abyssOptions(opts *ebiten.DrawTrianglesShaderOptions, mask, noise *ebiten.Image, pit *abyssPit, v *abyssView) *ebiten.DrawTrianglesShaderOptions {
-	if opts.Uniforms == nil {
-		opts.Uniforms = make(map[string]any)
-	}
-	look := pit.look
+// uniformsOf is what abyss.kage reads of a hole: its look, which stays, its
+// clock and the eye, which change in place.
+func (m *abyssMap) uniformsOf(pit *abyssPit) map[string]any {
+	v, look := &m.eye, pit.look
 	wall, ledge, glow := look.RGB(look.WallColor), look.RGB(look.LedgeColor), look.RGB(look.GlowColor)
-	u := opts.Uniforms
-	u["Cam"], u["View"], u["Light"] = v.cam[:], v.view[:], v.light[:]
-	u["Lights"], u["LightCount"] = v.lights, float32(v.lightNum)
-	u["Heat"], u["HeatCount"] = v.heat, float32(v.heatNum)
-	u["Eye"] = float32(v.height)
-	u["Opt"] = []float32{0, float32(math.Mod(v.seconds*look.Speed, abyssClockWrap)), 0, 0}
-	u["Bounds"] = []float32{float32(pit.rect[0]), float32(pit.rect[1]), float32(pit.rect[2] + 1), float32(pit.rect[3] + 1)}
-	u["Look"] = []float32{float32(look.MaterialID()), float32(look.DepthTiles), float32(look.Light), float32(look.Mist)}
-	u["Motes"], u["Mark"] = float32(look.Motes), float32(pit.mark)
-	u["Wall"], u["Ledge"], u["Glow"] = wall[:], ledge[:], glow[:]
-	u["Columns"], u["ColumnFade"] = []float32{0, 0, 0, 0}, float32(v.columns)
-	if pit.columns != nil {
-		size := pit.columns.Bounds().Size()
-		u["Columns"] = []float32{float32(pit.rect[0] - columnPadTiles), float32(pit.rect[1] - columnPadTiles), float32(size.X), float32(size.Y)}
+	tiles := func(rect [4]int) []float32 {
+		return []float32{float32(rect[0]), float32(rect[1]), float32(rect[2] + 1), float32(rect[3] + 1)}
 	}
-	opts.Images[0], opts.Images[1], opts.Images[2] = mask, noise, pit.columns
-	return opts
+	columns, shared := make([]float32, 4), make([]float32, 4)
+	if rim := pit.rim; rim != nil {
+		columns = []float32{float32(rim.rect[0] - columnPadTiles), float32(rim.rect[1] - columnPadTiles), float32(rim.cells.X), float32(rim.cells.Y)}
+		shared = tiles(rim.rect)
+	}
+	u := map[string]any{
+		"Cam": v.cam[:], "View": v.view[:], "Light": v.light[:], "Eye": v.height[:],
+		"LightCount": v.lightNum[:], "HeatCount": v.heatNum[:],
+		"Opt":    pit.clock[:],
+		"Bounds": tiles(pit.rect),
+		"Look":   []float32{float32(look.MaterialID()), float32(look.DepthTiles), float32(look.Light), float32(look.Mist)},
+		"Motes":  float32(look.Motes), "Mark": float32(pit.mark),
+		"Wall": wall[:], "Ledge": ledge[:], "Glow": glow[:],
+		"Columns": columns, "ColumnFade": v.columns[:], "Shared": shared, "Own": float32(pit.own),
+	}
+	if v.lights != nil {
+		u["Lights"], u["Heat"] = v.lights, v.heat
+	}
+	return u
 }
 
-// covers reports whether columns of p could stand before q for an eye at x, y,
-// in tiles: no line between the two holes has p beyond it.
+// options sets abyss.kage up for one hole.
+func (m *abyssMap) options(pit *abyssPit, noise *ebiten.Image) *ebiten.DrawTrianglesShaderOptions {
+	if pit.uniforms == nil {
+		pit.uniforms = m.uniformsOf(pit)
+	}
+	pit.clock[1] = float32(math.Mod(m.eye.seconds*pit.look.Speed, abyssClockWrap))
+	m.opts.Uniforms = pit.uniforms
+	m.opts.Images = [4]*ebiten.Image{m.mask, noise}
+	if pit.rim != nil {
+		m.opts.Images[2] = pit.rim.image
+	}
+	return &m.opts
+}
+
+// covers reports whether columns drawn with p could stand before q for an eye
+// at x, y, in tiles: no line between them and q has them beyond it. Holes that
+// share their columns take any order: each draws those before its own opening.
 func (p *abyssPit) covers(q *abyssPit, x, y float64) bool {
-	if p == q || p.columns == nil {
+	if p.rim == nil || p.rim == q.rim {
 		return false
 	}
 	for axis, eye := range [2]float64{x, y} {
-		from, to := p.rect[axis], p.rect[axis+2]+1
+		from, to := p.rim.rect[axis], p.rim.rect[axis+2]+1
 		if to <= q.rect[axis] && eye >= float64(to) || from > q.rect[axis+2] && eye <= float64(from) {
 			return false
 		}
@@ -300,9 +386,8 @@ func (p *abyssPit) covers(q *abyssPit, x, y float64) bool {
 	return true
 }
 
-// abyssesFarToNear orders holes for an eye at x, y, in tiles: a hole's pass
-// knows only its own columns, so whatever they cover is drawn before them.
-// Holes whose rectangles overlap keep their order.
+// abyssesFarToNear orders holes for an eye at x, y, in tiles: whatever the
+// columns drawn with a hole cover is drawn before it.
 func abyssesFarToNear(holes []abyssInView, x, y float64) {
 	for i := range holes {
 		rest := holes[i:]
@@ -323,12 +408,14 @@ func (r *Renderer) drawAbysses(dst *ebiten.Image, view floorViewport, quad []ebi
 	m, g := &r.abysses, r.game
 	ts, limit := g.config.GetTileSize(), g.camera.ViewDist
 	m.view = m.view[:0]
+	columned := false
 	for i := range m.pits {
 		pit := &m.pits[i]
 		if span, ok := r.groundSpan(pit.rect, abyssSpillTiles, ts, limit); ok {
-			if pit.columns != nil {
+			if pit.rim != nil {
 				// Their tops hide ground further on.
 				span.far *= eyeHeightTiles / (eyeHeightTiles - columnReach)
+				columned = true
 			}
 			m.view = append(m.view, abyssInView{pit, span})
 		}
@@ -337,23 +424,22 @@ func (r *Renderer) drawAbysses(dst *ebiten.Image, view floorViewport, quad []ebi
 		return
 	}
 	cx, cy := g.cameraTiles()
-	abyssesFarToNear(m.view, cx, cy)
-	var eye *abyssView
+	if columned {
+		abyssesFarToNear(m.view, cx, cy)
+	}
+	b := r.cameraBasis()
+	m.eye = abyssView{
+		cam:    [4]float32{float32(cx), float32(cy), float32(b.dirX), float32(b.dirY)},
+		view:   [4]float32{float32(g.worldWidth()), float32(g.viewHorizon()), float32(g.viewFocal()), float32(b.halfFovTan)},
+		light:  [4]float32{float32(r.viewerAmbient()), float32(g.config.Graphics.BrightnessMin), float32(limit / ts), float32(ts)},
+		lights: r.floorLightsBuf[:], lightNum: [1]float32{float32(lightNum)},
+		heat: r.floorHeatBuf[:], heatNum: [1]float32{float32(heatNum)},
+		columns: [1]float32{float32(g.config.Graphics.AbyssRimTiles)}, height: [1]float32{eyeHeightTiles},
+		seconds: g.worldSeconds(),
+	}
 	for _, hole := range m.view {
-		if !view.clip(hole.span, limit, quad) {
-			continue
+		if view.clip(hole.span, limit, quad) {
+			worldDrawFloorShader(dst, quad, indices, shaderProgram("abyss.kage"), m.options(hole.pit, r.ensureLatticeNoise()))
 		}
-		if eye == nil {
-			b := r.cameraBasis()
-			eye = &abyssView{
-				cam:    [4]float32{float32(cx), float32(cy), float32(b.dirX), float32(b.dirY)},
-				view:   [4]float32{float32(g.worldWidth()), float32(g.viewHorizon()), float32(g.viewFocal()), float32(b.halfFovTan)},
-				light:  [4]float32{float32(r.viewerAmbient()), float32(g.config.Graphics.BrightnessMin), float32(limit / ts), float32(ts)},
-				lights: r.floorLightsBuf[:], lightNum: lightNum,
-				heat: r.floorHeatBuf[:], heatNum: heatNum, seconds: g.worldSeconds(),
-				columns: float64(g.config.Graphics.AbyssRimTiles), height: eyeHeightTiles,
-			}
-		}
-		worldDrawFloorShader(dst, quad, indices, shaderProgram("abyss.kage"), abyssOptions(&m.opts, m.mask, r.ensureLatticeNoise(), hole.pit, eye))
 	}
 }

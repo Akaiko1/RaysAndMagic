@@ -3,7 +3,6 @@ package game
 import (
 	"math"
 
-	"ugataima/internal/character"
 	"ugataima/internal/mathutil"
 )
 
@@ -218,19 +217,19 @@ const (
 
 var wideStandBody = templeBody{drum: .285, hi: .194}
 
-// gem is the colour of what floats over the stand: its well and its cut
+// key.gem is the colour of what floats over the stand: its well and its cut
 // stones are of it.
-func buildStandModel(spec character.NPCPropModel, gem [3]int) *propModel {
+func buildStandModel(key propModelKey) *propModel {
 	b := &worldModelBuilder{}
-	t, gold := standBody, spec.Trim
-	t.build(b, spec.Body, gold)
+	t, gold := standBody, key.trim
+	t.build(b, key.body, gold)
 	z := t.top()
 	// The top is one level gilt collar: its plane parts what stands on it.
 	b.band(0, 0, [2]float64{t.topR(), z}, [2]float64{standWellR + templeRim, z}, 32, .2, .8, gold, worldTempleGold, templeSides)
-	b.well(0, 0, z, standWellR, z-.075, 0, gem, gold, 4, 16)
+	b.well(0, 0, z, standWellR, z-.075, 0, key.gem, gold, 4, 16)
 	for i := range 4 {
 		angle := mathutil.RingAngle(i, 4)
-		t.medallion(b, angle, .058, .090, 0, gem, gold)
+		t.medallion(b, angle, .058, .090, 0, key.gem, gold)
 		t.pilaster(b, angle+math.Pi/4, .030, gold)
 		b.standClaw(angle+math.Pi/4, t, standHeight, gold)
 	}
@@ -273,23 +272,23 @@ func (b *worldModelBuilder) standClaw(angle float64, t templeBody, tip float64, 
 	}
 }
 
-func buildWideStandModel(spec character.NPCPropModel, gem [3]int) *propModel {
+func buildWideStandModel(key propModelKey) *propModel {
 	b := &worldModelBuilder{}
-	t, stone, gold := wideStandBody, spec.Body, spec.Trim
+	t, stone, gold := wideStandBody, key.body, key.trim
 	t.build(b, stone, gold)
 	z := t.top()
 	const inlay = .268 // the gilt ring let into the top
 	b.band(0, 0, [2]float64{t.topR(), z}, [2]float64{inlay, z}, 14, 5, 5.999, shadeRGB(stone, 1.06), worldTempleStone, templeSides)
 	b.band(0, 0, [2]float64{inlay, z}, [2]float64{wideStandWellR + templeRim, z}, 49, .1, .8, gold, worldTempleGold, templeSides)
-	b.well(0, 0, z, wideStandWellR, z-.036, 0, gem, gold, 7, templeSides)
+	b.well(0, 0, z, wideStandWellR, z-.036, 0, key.gem, gold, 7, templeSides)
 	// The boss the disc hovers over stands in the basin.
 	b.band(0, 0, [2]float64{.052, z - .036}, [2]float64{.036, z - .004}, 12, .2, .8, gold, worldTempleGold, 12)
 	from := len(b.triangles)
-	b.band(0, 0, [2]float64{.036, z - .004}, [2]float64{0, z + .004}, 0, 0, 0, gem, worldSand, 12)
+	b.band(0, 0, [2]float64{.036, z - .004}, [2]float64{0, z + .004}, 0, 0, 0, key.gem, worldSand, 12)
 	b.socketFaces(from, 0, .30)
 	for i := range 4 {
 		angle := mathutil.RingAngle(i, 4)
-		t.medallion(b, angle, .052, .044, 0, gem, gold)
+		t.medallion(b, angle, .052, .044, 0, key.gem, gold)
 		t.pilaster(b, angle+math.Pi/4, .034, gold)
 		b.standClaw(angle+math.Pi/4, t, wideStandHeight, gold)
 	}

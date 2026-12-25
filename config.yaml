@@ -980,8 +980,9 @@ graphics:
     alpha: 0.5             # loose stone and classic curtain strength (0..1]
 
   # How far away, in tiles (1-50), the broken columns along an abyss still show
-  # (terrain_edge: columns in tiles.yaml). The grass and stones among them end
-  # with the other ground dressings, at impassable_aura.radius_tiles.
+  # (terrain_edge: columns in tiles.yaml). The grass and stones among them are
+  # smaller and end sooner than the other ground dressings: at about two thirds
+  # of impassable_aura.radius_tiles.
   abyss_rim_tiles: 26
 
   # Load-time color key: stray magenta left by imperfect sprite background

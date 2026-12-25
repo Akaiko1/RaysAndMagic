@@ -84,12 +84,7 @@ func (g *MMGame) profileExplorationStats() profileExplorationSummary {
 		keys[region.MapKey] = true
 	}
 	for key := range keys {
-		w, h := 0, 0
-		if region := wm.OpenWorldRegionByKey(key); region != nil {
-			w, h = region.LocalWidth, region.LocalHeight
-		} else if mapped := wm.WorldByKey(key); mapped != nil {
-			w, h = mapped.Width, mapped.Height
-		}
+		w, h := wm.LocalSize(key)
 		area := int64(w) * int64(h)
 		visited := g.playerProfile.Data.VisitedTileCount(key, w, h)
 		if area <= 0 {

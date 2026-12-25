@@ -123,6 +123,7 @@ type campTalkIf struct {
 	Scene      []string          `yaml:"scene,omitempty"`
 	Region     []string          `yaml:"region,omitempty"`
 	QuestDone  []string          `yaml:"quest_done,omitempty"`
+	QuestPaid  []string          `yaml:"quest_claimed,omitempty"`
 	Killed     []string          `yaml:"killed,omitempty"`
 	Fell       []string          `yaml:"fell,omitempty"`
 	LevelUp    []string          `yaml:"level_up,omitempty"`
@@ -141,9 +142,9 @@ func (f campTalkIf) answersEvent() bool {
 	return len(f.Killed) > 0 || len(f.Fell) > 0 || len(f.LevelUp) > 0 || len(f.Promoted) > 0
 }
 
-// storyBeat: a story event in after or a quest done gates the scene.
+// storyBeat: a story event in after, or a quest done or claimed, gates the scene.
 func (s *campTalkScene) storyBeat() bool {
-	return len(s.If.QuestDone) > 0 || slices.ContainsFunc(s.After, func(id string) bool { return storyEvent(id) != nil })
+	return len(s.If.QuestDone) > 0 || len(s.If.QuestPaid) > 0 || slices.ContainsFunc(s.After, func(id string) bool { return storyEvent(id) != nil })
 }
 
 type campTalkLine struct {
@@ -443,7 +444,7 @@ func (cat *campTalkCatalog) validate(source string, cfg *config.Config, qm *ques
 			}
 		case campTalkEvent:
 			if oruun || !event && !storyGate {
-				return bad(at+".kind", "an event scene needs killed, fell, level_up, promoted, quest_done, region or a story event in after, and no oruun condition")
+				return bad(at+".kind", "an event scene needs killed, fell, level_up, promoted, quest_done, quest_claimed, region or a story event in after, and no oruun condition")
 			}
 		case campTalkSolo, campTalkPair, campTalkGroup:
 			if oruun || event {
@@ -465,9 +466,11 @@ func (cat *campTalkCatalog) validate(source string, cfg *config.Config, qm *ques
 				return bad(at+".if.region", "unknown map %q", key)
 			}
 		}
-		for _, id := range f.QuestDone {
-			if qm == nil || qm.Definitions()[id] == nil {
-				return bad(at+".if.quest_done", "unknown quest %q", id)
+		for key, ids := range map[string][]string{"quest_done": f.QuestDone, "quest_claimed": f.QuestPaid} {
+			for _, id := range ids {
+				if qm == nil || qm.Definitions()[id] == nil {
+					return bad(at+".if."+key, "unknown quest %q", id)
+				}
 			}
 		}
 		for _, key := range f.Killed {
@@ -905,7 +908,7 @@ func (g *MMGame) campTalkWeight(s *campTalkScene, rest campTalkRest) int {
 			specific++
 		}
 	}
-	for _, set := range []bool{f.Night, f.Hurt, len(f.Scene) > 0, len(f.Region) > 0, len(f.QuestDone) > 0, len(f.Killed) > 0,
+	for _, set := range []bool{f.Night, f.Hurt, len(f.Scene) > 0, len(f.Region) > 0, len(f.QuestDone) > 0, len(f.QuestPaid) > 0, len(f.Killed) > 0,
 		len(f.Fell) > 0, len(f.LevelUp) > 0, len(f.Promoted) > 0, len(f.Form) > 0, len(f.WasCaptive) > 0, f.RestsMin > 0} {
 		if set {
 			specific++
@@ -981,7 +984,8 @@ func (g *MMGame) campTalkHolds(s *campTalkScene, rest campTalkRest) bool {
 		len(f.Region) > 0 && !slices.Contains(f.Region, rest.region),
 		g.campTalk.Rests < f.RestsMin:
 		return false
-	case len(f.QuestDone) > 0 && !slices.ContainsFunc(f.QuestDone, g.questManager.ObjectiveMet):
+	case len(f.QuestDone) > 0 && !slices.ContainsFunc(f.QuestDone, g.questManager.ObjectiveMet),
+		len(f.QuestPaid) > 0 && !slices.ContainsFunc(f.QuestPaid, g.questManager.Concluded):
 		return false
 	case len(f.Killed) > 0 && !slices.ContainsFunc(f.Killed, func(key string) bool { return g.campTalkEvent(campFactKilled, key) }):
 		return false

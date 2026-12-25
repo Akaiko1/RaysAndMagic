@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -326,6 +327,9 @@ func TestDragonStatueRequiresTheSwornHunt(t *testing.T) {
 	}
 	if len(npc.DialogueData.Choices) < 2 {
 		t.Error("a refusing statue must still say why - the runes line is the hint")
+	}
+	if rows := character.NPCConfigInstance.NPCs[npc.Key].Dialogue.Choices; slices.ContainsFunc(rows, func(c *character.NPCDialogueChoice) bool { return c.Action != "leave" }) {
+		t.Error("the rows of an open statue were written into its definition")
 	}
 	if npc.Summons[0].LockedResponse == "" {
 		t.Fatal("quest-gated statue has no authored locked_response")

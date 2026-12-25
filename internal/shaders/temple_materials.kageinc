@@ -177,7 +177,7 @@ func templeDial(p, dx, dy vec2, base vec3, light float) vec3 {
 	inlay := clamp((min(r+radial*.5, .410)-max(r-radial*.5, .352))/max(radial, .0001), 0, 1)
 	if inlay > 0 {
 		band := clamp((r-.352)/.058, 0, 1)
-		turn := (atan2(p.y, p.x)/6.2831853 + .5) * 168
+		turn := (atan2(p.y, p.x+.000001)/6.2831853 + .5) * 168
 		cell := vec2(floor(turn), floor((1-band)*7.4)-1)
 		jade := vec3(.10, .27, .21) * (.65 + .8*broad)
 		gilt := vec3(.80, .58, .25) * (.75 + .5*grit)

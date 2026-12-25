@@ -94,6 +94,7 @@ type Renderer struct {
 	actorSpell              actorSpellRenderer
 	floatingShapes          []floatingShape // the quest shapes of this frame
 	elementOptions          ebiten.DrawTrianglesShaderOptions
+	devicesWarmed           bool
 	floorShoreMap           *ebiten.Image
 	abysses                 abyssMap
 	floorTexAtlas           *ebiten.Image
@@ -3266,6 +3267,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	r.prepareCrossedTrees()
 	r.beginMonsterPickFrame()
 	sprites := r.unifiedSprites
+	clear(r.sceneryPropFronts) // of the props they point at
 	r.sceneryPropFronts, r.facadeParts = r.sceneryPropFronts[:0], r.facadeParts[:0]
 
 	// Camera properties for frustum culling
@@ -3575,13 +3577,13 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectPersistentDamageZoneEffects(sprites)
 	sprites = r.collectTechniqueHits(sprites, camX, camY, basis, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
-	sprites = r.collectFloatingShapes(sprites)
 
 	// The crosses are split already: the ground dressing and the curtains are
 	// placed by each arm. Models next: their faces are scenery-prop fronts too, for the
 	// monsters painted over them, and a trap parts at the body standing in it.
 	r.unifiedSprites = sprites
 	r.collectWorldModels()
+	sprites = r.collectFloatingShapes(sprites)
 	r.drawCeilingLight(screen)
 	r.atmosphere.mistLaid = 0
 	if r.atmosphere.weather.kind == config.WeatherCodeFog {
@@ -3693,7 +3695,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		case SpriteTypeZoneEffect:
 			r.drawZoneVisual(screen, r.zoneVisuals[s.tileX])
 		case SpriteTypeFloatingShape:
-			r.drawFloatingShape(screen, r.floatingShapes[s.tileX])
+			r.drawFloatingShape(screen, r.floatingShapes[s.tileX], false)
 		case SpriteTypeProjectile:
 			switch s.tileX {
 			case projectileEntryArrow:

@@ -24,8 +24,9 @@ const (
 	buffServiceTopGap   = 30 // below the greeting/balance block
 )
 
-// buffServiceChoicesFromDialogue lists paid casts in authored order. Top level
-// only: a service is a shop shelf, not something buried in a conversation.
+// buffServiceChoicesFromDialogue lists paid casts in authored order, open or not;
+// the dialog draws the ones filterNPCChoices leaves. Top level only: a service is
+// a shop shelf, not something buried in a conversation.
 func buffServiceChoicesFromDialogue(dialogue *character.NPCDialogue) []*character.NPCDialogueChoice {
 	if dialogue == nil {
 		return nil
@@ -41,17 +42,10 @@ func buffServiceChoicesFromDialogue(dialogue *character.NPCDialogue) []*characte
 	return out
 }
 
-func buffServiceChoices(npc *character.NPC) []*character.NPCDialogueChoice {
-	if npc == nil {
-		return nil
-	}
-	return buffServiceChoicesFromDialogue(npc.DialogueData)
-}
-
 // npcHasBuffService reports whether the NPC sells timed party buffs as a
 // service - the capability behind dialogKindBuffService.
 func npcHasBuffService(npc *character.NPC) bool {
-	return len(buffServiceChoices(npc)) > 0
+	return npc != nil && npc.DialogueData.TopLevelChoice("cast_buff") != nil
 }
 
 // buffServiceRowRect is the clickable row for service entry i. Shared by the
@@ -112,7 +106,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 		layout.balance.x, layout.balance.y)
 
 	mouseX, mouseY := uiCursorPosition()
-	services := buffServiceChoices(npc)
+	services := ui.game.filterNPCChoices(npc, buffServiceChoicesFromDialogue(npc.DialogueData))
 	if maxRows := buffServiceMaxRows(dialogX, dialogY, dialogWidth, dialogHeight); len(services) > maxRows {
 		services = services[:maxRows] // never draw over the footer
 	}

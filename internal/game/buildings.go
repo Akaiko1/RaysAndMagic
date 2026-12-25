@@ -231,13 +231,41 @@ func (g *MMGame) clearBuildingEntities() {
 	g.buildingEntityIDs = nil
 }
 
+// ShopBuysError is why this shop cannot buy from the party, nil when it could.
+// Buying is a gold-shop service: another till has no coin to pay with, an
+// item-priced shop's bag shows every carried stack (hero quick slots too) as
+// payment, so its cells do not index party.Inventory and could not be sold from,
+// and an exchange shelf buys nothing.
+func ShopBuysError(key string, npc *character.NPCData) error {
+	if npc.Currency != "" {
+		return fmt.Errorf("NPC %q has sell_available but trades in %q; only gold shops buy from the party", key, npc.Currency)
+	}
+	barter, priced := false, npc.StockWeaponsRarity != "" // the generated weapon rack is coin stock
+	for _, it := range npc.Inventory {
+		switch {
+		case it == nil:
+		case it.CurrencyItem != "":
+			return fmt.Errorf("NPC %q has sell_available but prices %q in an item; only gold-priced shops buy from the party", key, it.Key)
+		case len(it.Barter) > 0:
+			barter = true
+		default:
+			priced = true
+		}
+	}
+	if barter && !priced {
+		return fmt.Errorf("NPC %q buys from the party but every shelf is barter, where nothing is sold - add a priced tab or drop sell_available", key)
+	}
+	return nil
+}
+
 // ValidateNPCCommerce fails fast on a bad merchant currency or grid-span
 // authoring: currency must be gold (""), arena_points, or item:<known item
 // key>; a grid span needs 2..4 tiles and an e|s direction. A grid-span facade
 // is fixed in its grid pose, so it cannot also author spin settings. Visual
 // size ownership is validated by ValidateNPCVisualSizes.
 func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
-	for key, npc := range npcs {
+	for _, key := range sortedMapKeys(npcs) {
+		npc := npcs[key]
 		if npc == nil {
 			continue
 		}
@@ -268,17 +296,9 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 				return fmt.Errorf("NPC %q stock: %w", key, err)
 			}
 		}
-		// Buying from the party is a gold-shop service. An item-priced shop's bag
-		// shows every carried stack (hero quick slots too) as payment, so its
-		// cells do not index party.Inventory and could not be sold from.
 		if npc.SellAvailable {
-			if npc.Currency != "" {
-				return fmt.Errorf("NPC %q has sell_available but trades in %q; only gold shops buy from the party", key, npc.Currency)
-			}
-			for _, it := range npc.Inventory {
-				if it != nil && it.CurrencyItem != "" {
-					return fmt.Errorf("NPC %q has sell_available but prices %q in an item; only gold-priced shops buy from the party", key, it.Key)
-				}
+			if err := ShopBuysError(key, npc); err != nil {
+				return err
 			}
 		}
 		// Per-entry item currency (Scalewright): the key must exist, the count
@@ -327,9 +347,7 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 				}
 			}
 		}
-		// A stock tab trades one way: wholly for goods (an exchange shelf, which
-		// buys nothing from the party) or wholly for its price. A shop that buys
-		// from the party therefore needs a priced shelf to sell at.
+		// A stock tab trades one way: wholly for goods or wholly for its price.
 		barterTabs, pricedTabs := map[string]bool{}, map[string]bool{}
 		for _, it := range npc.Inventory {
 			if it != nil && len(it.Barter) > 0 {
@@ -339,6 +357,9 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 			}
 		}
 		if npc.StockWeaponsRarity != "" {
+			if len(config.WeaponKeysByRarity(npc.StockWeaponsRarity)) == 0 {
+				return fmt.Errorf("NPC %q stock_weapons_rarity %q names no weapon a monster can drop", key, npc.StockWeaponsRarity)
+			}
 			pricedTabs[""] = true // the generated weapon rack is untabbed coin stock
 		}
 		for _, tab := range sortedMapKeys(barterTabs) {
@@ -346,11 +367,11 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 				return fmt.Errorf("NPC %q tab %q mixes barter and priced stock - an exchange tab trades for goods only", key, tab)
 			}
 		}
-		if npc.SellAvailable && len(barterTabs) > 0 && len(pricedTabs) == 0 {
-			return fmt.Errorf("NPC %q buys from the party but every shelf is barter, where nothing is sold - add a priced tab or drop sell_available", key)
-		}
 		if len(npc.Inventory) > 0 {
 			tabbed, untabbed := 0, 0
+			if npc.StockWeaponsRarity != "" {
+				untabbed++
+			}
 			for _, it := range npc.Inventory {
 				if it == nil {
 					continue
@@ -362,7 +383,7 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 				}
 			}
 			if tabbed > 0 && untabbed > 0 {
-				return fmt.Errorf("NPC %q mixes tabbed and untabbed shop stock (%d/%d) - tag every entry or none", key, tabbed, untabbed)
+				return fmt.Errorf("NPC %q mixes tabbed and untabbed shop stock (%d/%d) - tag every entry or none; stock_weapons_rarity is untabbed", key, tabbed, untabbed)
 			}
 		}
 		if npc.GridSpanTiles != 0 {
@@ -387,7 +408,8 @@ func (g *MMGame) validateNPCCastBuffs() error {
 	if character.NPCConfigInstance == nil {
 		return nil
 	}
-	for key, npc := range character.NPCConfigInstance.NPCs {
+	for _, key := range sortedMapKeys(character.NPCConfigInstance.NPCs) {
+		npc := character.NPCConfigInstance.NPCs[key]
 		if npc == nil || npc.Dialogue == nil {
 			continue
 		}

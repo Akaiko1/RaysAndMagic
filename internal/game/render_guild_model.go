@@ -2,15 +2,14 @@ package game
 
 import (
 	"math"
-	"ugataima/internal/character"
 	"ugataima/internal/mathutil"
 )
 
 // The same static model is used for scene triangles and picking. Dimensions
 // are relative to the authored size class, like the other procedural props.
-func buildGuildModel(spec character.NPCPropModel) *propModel {
+func buildGuildModel(key propModelKey) *propModel {
 	b := &worldModelBuilder{}
-	stone, wood := spec.Body, spec.Trim
+	stone, wood := key.body, key.trim
 	roof := [3]int{43, 53, 70}
 	black := [3]int{25, 25, 26}
 	gold := [3]int{192, 136, 52}

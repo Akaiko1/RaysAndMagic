@@ -98,7 +98,11 @@ func (v *viewer) sharedKeys(d *overlayDocument, keys []string) error {
 	elsewhere := v.placedElsewhere(d)
 	for _, key := range keys {
 		if others := elsewhere[key]; key != "" && others > 0 {
-			return fmt.Errorf("%s is shared with %d other maps. Make a local copy before editing", key, others)
+			way := "Make a local copy before editing"
+			if n := d.npc(key); n != nil && game.ActivityRow(n.Dialogue) != nil {
+				way = "It is one part of a quest, so leave it on one map to edit it"
+			}
+			return fmt.Errorf("%s is shared with %d other maps. %s", key, others, way)
 		}
 	}
 	return nil

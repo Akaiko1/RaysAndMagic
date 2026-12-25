@@ -362,8 +362,6 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.closeRunScreens() // while the party that opened them is still here
 	g.party = party
 	g.warmPartyWeaponModels()
-	g.selectedChar, g.turnOpener = 0, 0
-	g.parkSelection = false
 	g.clearFocusMode()
 
 	// Reset victory/high score state and session timer
@@ -426,6 +424,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.resetTurnBasedRound()
 	g.turnBasedMoveCooldown = 0
 	g.turnBasedRotCooldown = 0
+	g.resetSelection()
 
 	// Clear pending level-up choices
 	g.levelUpChoiceQueue = nil
@@ -2762,9 +2761,13 @@ func (ih *InputHandler) executeEncounterChoice() {
 	// not merely the presentation of it.
 	choice := choices[ih.game.selectedChoice]
 
-	// The action NAME is the dispatch key (dialogActions), and a `prop:` block
-	// travels with the reserved prop action - validated both ways at load, so the
-	// row that draws is the row that runs.
+	ih.runDialogRow(npc, choice)
+}
+
+// runDialogRow does what a dialogue row says. The action NAME is the dispatch key
+// (dialogActions), and a `prop:` block travels with the reserved prop action -
+// validated both ways at load, so the row that draws is the row that runs.
+func (ih *InputHandler) runDialogRow(npc *character.NPC, choice *character.NPCDialogueChoice) {
 	if action, ok := dialogActions[choice.Action]; ok {
 		action.run(ih, npc, choice)
 		return
@@ -2945,7 +2948,7 @@ func (ih *InputHandler) handleQuestPropInteract(questID string, words *character
 }
 
 // handleTavernRest charges the room price and fully restores the party (the
-// dead stay dead), then closes the dialog - the night passes.
+// dead stay dead), then closes the dialog. The clock does not move.
 func (ih *InputHandler) handleTavernRest(choice *character.NPCDialogueChoice) {
 	g := ih.game
 	if !g.spendGold(choice.Cost) {
@@ -3073,7 +3076,7 @@ func (ih *InputHandler) buildStatueChoices(npc *character.NPC) {
 		}
 	}
 	choices = append(choices, &character.NPCDialogueChoice{Text: uitext.Text("dialog.leave"), Action: "leave"})
-	npc.DialogueData.Choices = choices
+	npc.DialogueData = npc.DialogueData.WithChoices(choices) // the definition's own stay as authored
 }
 
 // summonDragonFromStatue consumes the chosen statuette, spawns its dragon next

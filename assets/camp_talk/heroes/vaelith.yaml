@@ -122,7 +122,7 @@ scenes:
   - id: vaelith_archive
     kind: event
     cast: [vaelith]
-    if: {quest_done: [archive_missing_volumes]}
+    if: {quest_claimed: [archive_missing_volumes]}
     lines:
       - {by: vaelith, text: "Keeper Ilthaea will sell us the Archive's spells now. I asked for her catalogue first; she charged me for that too."}
 

@@ -2,6 +2,7 @@ package game
 
 import (
 	"image/color"
+	"slices"
 	uitext "ugataima/assets/text"
 
 	"ugataima/internal/character"
@@ -21,55 +22,62 @@ type tavernTab struct {
 	action string
 }
 
-// tavernDrawsAction is the authored-action contract of the fixed tavern
-// surface. Both the tabs and boot validation ask this predicate, so adding a new
-// tavern service cannot make the validator accept a row the UI ignores.
+// tavernSections is the tabs of a tavern in their order, each with the dialogue
+// rows it draws. The tabs and the load both read it, so a row the load takes is
+// one the screen shows. Rumors needs no row.
+var tavernSections = [...]struct {
+	tavernTab
+	rows []string
+}{
+	{tavernTab{"Roster", tavernRosterAction}, []string{"open_roster"}},
+	{tavernTab{"Stash", tavernStashAction}, []string{"manage_stash"}},
+	{tavernTab{"Services", tavernServicesAction}, []string{"tavern_rest", "buy_food"}},
+	{tavernTab{"Rumors", tavernRumorsAction}, nil},
+}
+
+// tavernDrawsAction reports whether a tavern draws a dialogue row of this action.
 func tavernDrawsAction(action string) bool {
-	switch action {
-	case "tavern_rest", "buy_food", "open_roster", "manage_stash":
-		return true
-	default:
-		return false
-	}
-}
-
-func tavernChoice(npc *character.NPC, action string) *character.NPCDialogueChoice {
-	if npc == nil || !tavernDrawsAction(action) {
-		return nil
-	}
-	return npc.DialogueData.TopLevelChoice(action)
-}
-
-func tavernServiceChoices(npc *character.NPC) []*character.NPCDialogueChoice {
-	choices := make([]*character.NPCDialogueChoice, 0, 2)
-	for _, action := range []string{"tavern_rest", "buy_food"} {
-		if choice := tavernChoice(npc, action); choice != nil {
-			choices = append(choices, choice)
+	for _, section := range tavernSections {
+		if slices.Contains(section.rows, action) {
+			return true
 		}
 	}
-	return choices
+	return false
 }
 
-func tavernTabs(npc *character.NPC) []tavernTab {
+// npcIsTavern: its dialogue has a root tavern_rest row, open or not. The screen
+// shows what tavernTabs finds open.
+func npcIsTavern(npc *character.NPC) bool {
+	return npc != nil && npc.DialogueData.TopLevelChoice("tavern_rest") != nil
+}
+
+// tavernTabs is the tavern's sections, each while its dialogue offers one of its
+// rows, and the cards of the Services one. Both come from one filtered view of
+// the dialogue, so a caller that needs both asks once.
+func (g *MMGame) tavernTabs(npc *character.NPC) (tabs []tavernTab, services []*character.NPCDialogueChoice) {
 	if npc == nil || npc.DialogueData == nil {
-		return nil
+		return nil, nil
 	}
-	tabs := make([]tavernTab, 0, 4)
-	if tavernChoice(npc, "open_roster") != nil {
-		tabs = append(tabs, tavernTab{label: "Roster", action: tavernRosterAction})
+	open := npc.DialogueData.WithChoices(g.filterNPCChoices(npc, npc.DialogueData.Choices))
+	tabs = make([]tavernTab, 0, len(tavernSections))
+	for _, section := range tavernSections {
+		offered := len(section.rows) == 0
+		for _, action := range section.rows {
+			row := open.TopLevelChoice(action)
+			offered = offered || row != nil
+			if row != nil && section.action == tavernServicesAction {
+				services = append(services, row)
+			}
+		}
+		if offered {
+			tabs = append(tabs, section.tavernTab)
+		}
 	}
-	if tavernChoice(npc, "manage_stash") != nil {
-		tabs = append(tabs, tavernTab{label: "Stash", action: tavernStashAction})
-	}
-	if len(tavernServiceChoices(npc)) > 0 {
-		tabs = append(tabs, tavernTab{label: "Services", action: tavernServicesAction})
-	}
-	tabs = append(tabs, tavernTab{label: "Rumors", action: tavernRumorsAction})
-	return tabs
+	return tabs, services
 }
 
 func (g *MMGame) activeTavernTab(npc *character.NPC) (tavernTab, bool) {
-	tabs := tavernTabs(npc)
+	tabs, _ := g.tavernTabs(npc)
 	if len(tabs) == 0 {
 		return tavernTab{}, false
 	}
@@ -105,7 +113,7 @@ func tavernServiceConfirmRect(area layoutRect) layoutRect {
 func (ui *UISystem) drawTavernDialog(screen *ebiten.Image, dialogX, dialogY, dialogWidth, dialogHeight int) {
 	g := ui.game
 	npc := g.dialogNPC
-	tabs := tavernTabs(npc)
+	tabs, services := g.tavernTabs(npc)
 	if len(tabs) == 0 {
 		ui.drawEncounterDialog(screen, dialogX, dialogY, dialogWidth, dialogHeight)
 		return
@@ -141,7 +149,7 @@ func (ui *UISystem) drawTavernDialog(screen *ebiten.Image, dialogX, dialogY, dia
 	case tavernStashAction:
 		ui.drawTavernStash(screen, area)
 	case tavernServicesAction:
-		ui.drawTavernServices(screen, npc, area)
+		ui.drawTavernServices(screen, services, area)
 	case tavernRumorsAction:
 		ui.drawTavernRumor(screen, npc, area)
 	}
@@ -169,9 +177,8 @@ func (ui *UISystem) drawTavernStash(screen *ebiten.Image, area layoutRect) {
 	ui.drawStashManager(screen, computeStashLayoutForArea(area), ui.topModalLayer() == modalLayerDialog)
 }
 
-func (ui *UISystem) drawTavernServices(screen *ebiten.Image, npc *character.NPC, area layoutRect) {
+func (ui *UISystem) drawTavernServices(screen *ebiten.Image, choices []*character.NPCDialogueChoice, area layoutRect) {
 	g := ui.game
-	choices := tavernServiceChoices(npc)
 	if g.selectedChoice < 0 || g.selectedChoice >= len(choices) {
 		g.selectedChoice = 0
 	}
@@ -243,7 +250,7 @@ func (ui *UISystem) drawTavernRumor(screen *ebiten.Image, npc *character.NPC, ar
 
 func (ih *InputHandler) handleTavernInput() {
 	g := ih.game
-	tabs := tavernTabs(g.dialogNPC)
+	tabs, choices := g.tavernTabs(g.dialogNPC)
 	if len(tabs) == 0 {
 		return
 	}
@@ -253,7 +260,7 @@ func (ih *InputHandler) handleTavernInput() {
 
 	if choice := g.pendingTavernAction; choice != nil {
 		g.pendingTavernAction = nil
-		ih.executeTavernAction(choice)
+		ih.runDialogRow(g.dialogNPC, choice)
 		return
 	}
 	if g.stashDrag.active || g.stashDragPickedUp || ih.game.stackSplitInteractionActive() {
@@ -270,12 +277,7 @@ func (ih *InputHandler) handleTavernInput() {
 		}
 	}
 
-	tab, ok := g.activeTavernTab(g.dialogNPC)
-	if !ok || tab.action != tavernServicesAction {
-		return
-	}
-	choices := tavernServiceChoices(g.dialogNPC)
-	if len(choices) == 0 {
+	if tabs[g.dialogTab].action != tavernServicesAction {
 		return
 	}
 	if g.selectedChoice < 0 || g.selectedChoice >= len(choices) {
@@ -290,19 +292,7 @@ func (ih *InputHandler) handleTavernInput() {
 		return
 	}
 	if ih.keys.Consume(ebiten.KeyEnter) {
-		ih.executeTavernAction(choices[g.selectedChoice])
-	}
-}
-
-func (ih *InputHandler) executeTavernAction(choice *character.NPCDialogueChoice) {
-	if choice == nil {
-		return
-	}
-	switch choice.Action {
-	case "tavern_rest":
-		ih.handleTavernRest(choice)
-	case "buy_food":
-		ih.handleBuyFood(choice)
+		ih.runDialogRow(g.dialogNPC, choices[g.selectedChoice])
 	}
 }
 

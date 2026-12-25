@@ -467,8 +467,12 @@ func TestQuestPropCopyValidation(t *testing.T) {
 							if nested {
 								choice = &character.NPCDialogueChoice{Action: "info", Choices: []*character.NPCDialogueChoice{choice}}
 							}
+							dialogue := &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{choice}}
+							if kind == "sequence" { // its prop stays once used
+								dialogue.VisitedMessage = "The wheel is set."
+							}
 							character.NPCConfigInstance = &character.NPCConfig{NPCs: map[string]*character.NPCData{
-								"trial_prop": {HideWhenVisited: true, Dialogue: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{choice}}},
+								"trial_prop": {HideWhenVisited: true, Dialogue: dialogue},
 							}}
 							qm := quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{"trial": def}})
 							if kind != "plain" {

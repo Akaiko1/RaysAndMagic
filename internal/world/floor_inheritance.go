@@ -93,8 +93,8 @@ func (tm *TileManager) ResolveFloors(tiles [][]TileType3D, entities map[[2]int]F
 				owner = TileEmpty
 			}
 			// An entity's inherited floor also becomes its movement tile. Visual
-			// scenery may inherit chasm color, but automatic spawn ground
-			// must remain walkable. Only monsters may inherit water, and only
+			// scenery may inherit ground that cannot be walked, but never a hole, and
+			// automatic spawn ground must remain walkable. Only monsters may inherit water, and only
 			// walkable water. Explicit ground_tile bypasses this vote.
 			tile, ok := tm.voteUnderFloor(owner, x, y, floors.At, entities[cell])
 			choices[i] = FloorChoice{Tile: tile, OK: ok}

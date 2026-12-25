@@ -11,6 +11,8 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 type overlayField struct {
@@ -22,6 +24,7 @@ type overlayField struct {
 	multi              bool
 	apply              func(string) error
 	action             func()
+	picture            func() *ebiten.Image // of a "token-preview"
 }
 
 func overlayString(label string, p *string, help string, choices ...string) overlayField {
@@ -374,7 +377,7 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			if fold := config.TechniqueOfKind(config.TechniqueFoldStep); fold != nil {
 				techniques = append(techniques, fold.Key)
 			}
-			fields = append(fields, overlayString("Required quest", &s.RequiresQuest, "The entrance opens once this quest is done.", v.overlayQuestIDs()...), overlayString("Required spell", &s.RequiresSpell, "A party member must know this spell. A Jump device also works.", v.overlayCatalog("spells")...), overlayString("Alternative technique", &s.AlternativeTechnique, "Optional technique accepted instead of the spell.", techniques...))
+			fields = append(fields, overlayString("Required quest", &s.RequiresQuest, "The entrance opens once this quest is done.", v.overlayGateQuests(s.RequiresQuest)...), overlayString("Required spell", &s.RequiresSpell, "A party member must know this spell. A Jump device also works.", v.overlayCatalog("spells")...), overlayString("Alternative technique", &s.AlternativeTechnique, "Optional technique accepted instead of the spell.", techniques...))
 			maps := []string{}
 			for _, m := range v.maps {
 				if m.Key != d.key && m.Config != nil && m.Config.Adventure != nil && m.Config.Adventure.OpeningOwned {

@@ -3,8 +3,10 @@
 //
 //	Images[2] = a texel a column (render_abyss_columns.go). R: 0 where none
 //	            stands, else its top from -columnTop up in steps of
-//	            columnStep, G: its share of chance, B: free way around an
-//	            empty cell in steps of columnClear
+//	            columnStep, G: its share of chance, B: the hole it stands at,
+//	            from 1; around an empty cell the free way in steps of
+//	            columnClear. The row under them: the wall and the ledge colour
+//	            of each hole in turn
 
 const columnsPerTile = 6
 const columnTop = 0.5
@@ -29,14 +31,20 @@ func columnAt(c vec2) vec3 {
 	return floor(imageSrc2UnsafeAt(imageSrc0Origin()+cell+.5).rgb*255. + .5)
 }
 
+// columnInks is the wall and the ledge colour of the hole a column stands at.
+func columnInks(own float) (vec3, vec3) {
+	at := imageSrc0Origin() + vec2(2.*own-1.5, Columns.w+.5)
+	return imageSrc2UnsafeAt(at).rgb, imageSrc2UnsafeAt(at+vec2(1, 0)).rgb
+}
+
 func columnHeight(v vec3) float { return v.r*columnStep - columnTop }
 
-// columnHit walks the ray, in its own lengths, down to hi. s is where it meets
-// a column, below 0 for none; at runs there from the column's middle, n points
+// columnHit walks the ray from eye, in its own lengths, down to hi. s is where
+// it meets a column, below 0 for none; at runs there from the column's middle, n points
 // out of the side it meets, 0 on the top. v: the top, the column's chance, the
-// top of what stands before that side.
-func columnHit(ray vec2, down, far, hi float) (float, vec2, vec2, vec3) {
-	from := Cam.xy - Columns.xy
+// top of what stands before that side, the hole the column stands at.
+func columnHit(eye, ray vec2, down, far, hi float) (float, vec2, vec2, vec4) {
+	from := eye - Columns.xy
 	size := Columns.zw * vec2(columnPitch, columnRow)
 	inv := 1. / (ray + (1.-abs(sign(ray)))*.00001)
 	a, b := -from*inv, (size-from)*inv
@@ -67,12 +75,12 @@ func columnHit(ray vec2, down, far, hi float) (float, vec2, vec2, vec3) {
 			lean := (fract(v.g*vec2(.137, .291)) - .5) * .10
 			top := columnHeight(v)
 			if Eye-down*lo <= top+dot(lean, g) {
-				return lo, g, n, vec3(top, v.g/255., before)
+				return lo, g, n, vec4(top, v.g/255., before, v.b)
 			}
 			fall := down + dot(lean, ray)
 			s := (Eye - top - dot(lean, g) + dot(lean, ray)*lo) / max(fall, .00001)
 			if fall > 0. && s < min(lo+next, hi) {
-				return s, g + ray*(s-lo), vec2(0), vec3(top, v.g/255., before)
+				return s, g + ray*(s-lo), vec2(0), vec4(top, v.g/255., before, v.b)
 			}
 			before = top
 		} else {
@@ -88,12 +96,12 @@ func columnHit(ray vec2, down, far, hi float) (float, vec2, vec2, vec3) {
 		}
 		lo += next
 	}
-	return -1., vec2(0), vec2(0), vec3(0)
+	return -1., vec2(0), vec2(0), vec4(0)
 }
 
 // columnStone is the column at a point columnHit found, z above the floor; w
 // is the width of a pixel there.
-func columnStone(at, n vec2, v vec3, z, w float, stone, turf vec3) vec3 {
+func columnStone(at, n vec2, v vec4, z, w float, stone, turf vec3) vec3 {
 	id := fract(v.y*57.31) * 40.
 	fine := keep(w, 26.)
 	shade := .3 + .7*max(0., dot(vec3(n, 1.-abs(sign(n.x+n.y*3.))), vec3(-.35, -.45, .82)))

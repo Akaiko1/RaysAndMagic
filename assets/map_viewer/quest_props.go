@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"ugataima/internal/character"
 	"ugataima/internal/game"
 	"ugataima/internal/quests"
 
@@ -13,7 +14,8 @@ import (
 )
 
 // Reservations are derived editor annotations, never permanent map spawns.
-// Show every possible layout: runtime selects one only when accepting a quest.
+// Show every possible layout: a new game picks one of each quest's, and its
+// objects stand on the map while the party has the quest.
 type editorQuestProp struct {
 	NPC, Quest, Name, Layout string
 }
@@ -24,7 +26,9 @@ var questPropColor = color.RGBA{201, 157, 255, 255}
 func (v *viewer) setEditorQuestDefs(defs map[string]*quests.QuestDefinition) {
 	v.overlay.questDefs = defs
 	v.overlay.questIDs = slices.Sorted(maps.Keys(defs))
+	v.overlay.gateQuestIDs = slices.DeleteFunc(slices.Clone(v.overlay.questIDs), func(id string) bool { return defs[id] == nil || !defs[id].CanGate() })
 	v.overlay.questProps = map[string]map[[2]int][]editorQuestProp{}
+	v.overlay.questLaid = map[string]bool{}
 	for _, id := range v.overlay.questIDs {
 		def := defs[id]
 		if def == nil {
@@ -37,6 +41,7 @@ func (v *viewer) setEditorQuestDefs(defs map[string]*quests.QuestDefinition) {
 					cells = make(map[[2]int][]editorQuestProp)
 					v.overlay.questProps[prop.Map] = cells
 				}
+				v.overlay.questLaid[prop.NPC] = true
 				xy := [2]int{prop.X, prop.Y}
 				cells[xy] = append(cells[xy], editorQuestProp{prop.NPC, id, def.Name, layout.ID})
 			}
@@ -68,9 +73,10 @@ func (v *viewer) questPropHoverLines(key string, x, y int) []string {
 	return lines
 }
 
-// Sprites go beneath authored entities; reservation borders stay above them so
-// an overlapping permanent NPC cannot conceal the reserved cell.
-func (v *viewer) drawQuestPropReservations(screen *ebiten.Image, m mapInfo, l layout, sprites bool) {
+// Pictures go beneath authored entities, from the definitions npc finds;
+// reservation borders (npc nil) stay above them so an overlapping permanent NPC
+// cannot conceal the reserved cell.
+func (v *viewer) drawQuestPropReservations(screen *ebiten.Image, m mapInfo, l layout, npc func(key string) *character.NPCData) {
 	bounds := image.Rect(l.mapAreaX+2, l.mapAreaY+2, l.mapAreaX+l.mapAreaW-2, l.mapAreaY+l.mapAreaH-2).Intersect(screen.Bounds())
 	if bounds.Empty() {
 		return
@@ -81,8 +87,8 @@ func (v *viewer) drawQuestPropReservations(screen *ebiten.Image, m mapInfo, l la
 		if !image.Rect(x, y, x+l.tileSize, y+l.tileSize).Overlaps(screen.Bounds()) {
 			continue
 		}
-		if sprites {
-			if img := v.tileSpriteThumbnail(npcSpriteForKey(props[0].NPC)); img != nil {
+		if npc != nil {
+			if img := v.npcPicture(npc(props[0].NPC)); img != nil {
 				drawImageInBox(screen, img, x, y, l.tileSize, l.tileSize)
 			} else {
 				drawTileMarkerCircle(screen, l.originX, l.originY, l.tileSize, xy[0], xy[1], questPropColor, false)

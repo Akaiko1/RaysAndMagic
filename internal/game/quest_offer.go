@@ -41,17 +41,19 @@ func validateQuestOfferPresentation(qm *quests.QuestManager, fonts []config.UIFo
 	if qm == nil || character.NPCConfigInstance == nil {
 		return nil
 	}
-	for key, npc := range character.NPCConfigInstance.NPCs {
+	for _, key := range sortedMapKeys(character.NPCConfigInstance.NPCs) {
+		npc := character.NPCConfigInstance.NPCs[key]
 		if npc == nil || npc.Dialogue == nil {
 			continue
 		}
-		for id, words := range npc.Dialogue.QuestMessages {
+		for _, id := range sortedMapKeys(npc.Dialogue.QuestMessages) {
+			words := npc.Dialogue.QuestMessages[id]
 			if words.ConfirmationArt == "" {
 				continue
 			}
 			def := qm.Definitions()[id]
 			if def == nil {
-				return fmt.Errorf("NPC %q: unknown quest %q", key, id)
+				return npcFileError(fmt.Errorf("NPC %q: unknown quest %q", key, id))
 			}
 			// The authored body at the nominal quota must fit and, for a census
 			// quota, the body shown once no targets remain. An exterminate quota
@@ -66,7 +68,7 @@ func validateQuestOfferPresentation(qm *quests.QuestManager, fonts []config.UIFo
 					owner += " (no targets left)"
 				}
 				if err := questOfferChoice(q, words).validatePresentation(owner, fonts, hasSprite); err != nil {
-					return err
+					return npcFileError(err)
 				}
 			}
 		}

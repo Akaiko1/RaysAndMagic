@@ -338,7 +338,7 @@ func (p *FxPreview) Select(item FxItem) {
 	holes := &p.g.gameLoop.renderer.abysses
 	holes.clear()
 	if item.Kind == FxAbyss {
-		holes.open(p.arena, item.abyss, fxAbyssHole(item.abyss))
+		holes.open(p.arena, fxAbyssSample(item.abyss), fxAbyssHole(item.abyss))
 	}
 	if item.Kind == FxTile {
 		p.g.camera.X, p.g.camera.Y = item.camX, item.camY
@@ -349,8 +349,18 @@ func (p *FxPreview) Select(item FxItem) {
 	p.spawn()
 }
 
+// fxAbyssSample shows a look at its fullest: with columns on its rim if any
+// tile that opens into it has them.
+func fxAbyssSample(look *config.Abyss) AbyssSample {
+	s := AbyssSample{Look: look}
+	for _, tile := range world.GlobalTileManager.ListTiles() {
+		s.Columned = s.Columned || tile.TerrainEdge == config.EdgeColumns && tile.Abyss.Names(look)
+	}
+	return s
+}
+
 // fxAbyssHole is the hole the default camera stands before: the deeper it is,
-// the longer, so that its bottom comes into view.
+// the longer, two to five tiles. The bottom of a deep one stays out of view.
 func fxAbyssHole(look *config.Abyss) [4]int {
 	long := min(max(int(math.Ceil(look.DepthTiles*4)), 2), 5)
 	side := (long + 1) / 2
@@ -742,7 +752,6 @@ func (p *FxPreview) Step() {
 	gl := g.gameLoop
 	g.updateInterfacePresentation()
 	g.frameCount++
-	gl.renderer.prewarmPendingMapRenderResources()
 	gl.updateSpecialEffects()
 	gl.updateProjectilesAndImpacts()
 	p.resolveStageImpacts()

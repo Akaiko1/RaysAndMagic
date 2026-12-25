@@ -180,8 +180,9 @@ func (g *MMGame) validateInterfaceArt() {
 	}
 }
 
-// ValidateNPCArt checks the art NPC services draw: guild miniatures and shop
-// display sprites; the game and the editor run the same check.
+// ValidateNPCArt checks the art NPC services draw, guild miniatures and shop
+// display sprites, and the art of a quest prop for the other half of the day; the
+// game and the editor run the same check.
 func ValidateNPCArt(npcs map[string]*character.NPCData, hasSprite func(string) bool) error {
 	for _, key := range sortedMapKeys(npcs) {
 		npc := npcs[key]
@@ -191,12 +192,20 @@ func ValidateNPCArt(npcs map[string]*character.NPCData, hasSprite func(string) b
 		if npc.Guild != nil {
 			for _, name := range npc.Guild.Art.Sprites() {
 				if !hasSprite(name) {
-					return fmt.Errorf("NPC %q: missing guild miniature %q", key, name)
+					return npcFileError(fmt.Errorf("NPC %q: missing guild miniature %q", key, name))
 				}
 			}
 		}
 		if npc.ShopDisplay != "" && !hasSprite(npc.ShopDisplay) {
-			return fmt.Errorf("NPC %q: missing shop_display sprite %q", key, npc.ShopDisplay)
+			return npcFileError(fmt.Errorf("NPC %q: missing shop_display sprite %q", key, npc.ShopDisplay))
+		}
+		if err := npc.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+			if c.Prop != nil && c.Prop.DormantSprite != "" && !hasSprite(c.Prop.DormantSprite) {
+				return fmt.Errorf("NPC %q: missing dormant_sprite %q", key, c.Prop.DormantSprite)
+			}
+			return nil
+		}); err != nil {
+			return npcFileError(err)
 		}
 	}
 	return nil

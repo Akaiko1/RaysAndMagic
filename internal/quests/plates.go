@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/bits"
 	"math/rand"
+	"slices"
 
 	"ugataima/internal/damage"
 )
@@ -23,10 +24,11 @@ type PlateRules struct {
 	DischargeType  string  `yaml:"discharge_type"`  // its damage type
 }
 
-// The sizes a board may have: a PlateSet holds 64 plates.
+// The sizes a board may have: a PlateSet holds MaxPlates plates.
 const (
 	minPlateSize = 4
 	maxPlateSize = 8
+	MaxPlates    = maxPlateSize * maxPlateSize
 )
 
 // PlateSet is a set of plates, a bit each, row by row.
@@ -63,8 +65,11 @@ func (b PlateBoard) every() PlateSet { return ^PlateSet(0) >> (64 - b.Size*b.Siz
 // fits reports whether the rules could have dealt this board; a saved one of
 // other rules is dropped.
 func (b PlateBoard) fits(r *PlateRules) bool {
-	return r != nil && b.Size == r.Size && (!b.Dealt() || b.Dead.Count() == r.Dead)
+	return r != nil && b.Size == r.Size && (!b.Dealt() || b.Dead.Count() == r.Dead && b.Sun.Count() == r.sunCount(b.Live().Count()))
 }
+
+// sunCount is how many of the live plates belong to the day shift.
+func (r *PlateRules) sunCount(live int) int { return int(math.Round(float64(live) * r.SunShare)) }
 
 // Dealt reports whether the plates are fixed.
 func (b PlateBoard) Dealt() bool { return b.Dead != 0 }
@@ -168,16 +173,40 @@ func (b PlateBoard) solvable(known PlateSet) bool {
 	return true
 }
 
-// plateDeals is how many boards a deal may throw away. Nearly every deal takes
-// a handful; rules that need more are refused at load.
-const plateDeals = 4000
+// plateTrials is how many boards the load lays to find one that clears without
+// a guess from a given start. Rules that find none in so many are refused; the
+// shipped ones need a handful, and a deal in play lays as many as it takes.
+const plateTrials = 200
 
 // anyPlate deals for readings instead of a first press.
 const anyPlate = -1
 
-// deal lays a board that clears without a guess: from the first press, or,
-// without one, from either shift's plates alone.
-func (r *PlateRules) deal(first int, rng *rand.Rand) (PlateBoard, bool) {
+// deal lays boards until one clears without a guess: from the first press, or,
+// without one, from either shift's plates alone. validate has found such a board
+// for every start.
+func (r *PlateRules) deal(first int, rng *rand.Rand) PlateBoard {
+	for {
+		if b, ok := r.tryDeal(first, rng); ok {
+			return b
+		}
+	}
+}
+
+// tryDeal lays one board and reports whether it clears without a guess.
+func (r *PlateRules) tryDeal(first int, rng *rand.Rand) (PlateBoard, bool) {
+	switch b := r.lay(first, rng); {
+	case !b.Dealt():
+		return b, false
+	case first != anyPlate:
+		return b, b.solvable(plateBit(first))
+	default:
+		return b, b.solvable(b.Sun) && b.solvable(b.Moon())
+	}
+}
+
+// lay places the dead plates and shares the live ones between the shifts, with
+// no regard to whether the board clears. Too many dead plates leave it undealt.
+func (r *PlateRules) lay(first int, rng *rand.Rand) PlateBoard {
 	b := PlateBoard{Size: r.Size}
 	plates := make([]int, 0, r.Size*r.Size)
 	var clear PlateSet // no dead plate here: the first press shows no number
@@ -188,27 +217,31 @@ func (r *PlateRules) deal(first int, rng *rand.Rand) (PlateBoard, bool) {
 		plates = append(plates, i)
 	}
 	if len(plates) < r.Dead {
-		return b, false
+		return b
 	}
-	for range plateDeals {
-		b.Dead, b.Sun = 0, 0
-		rng.Shuffle(len(plates), func(i, j int) { plates[i], plates[j] = plates[j], plates[i] })
-		for _, i := range plates[:r.Dead] {
-			b.Dead |= plateBit(i)
-		}
-		live := make([]int, 0, r.Size*r.Size)
-		for i := range b.Live().all() {
-			live = append(live, i)
-		}
-		rng.Shuffle(len(live), func(i, j int) { live[i], live[j] = live[j], live[i] })
-		for _, i := range live[:int(math.Round(float64(len(live))*r.SunShare))] {
-			b.Sun |= plateBit(i)
-		}
-		if first != anyPlate && b.solvable(plateBit(first)) || first == anyPlate && b.solvable(b.Sun) && b.solvable(b.Moon()) {
-			return b, true
+	rng.Shuffle(len(plates), func(i, j int) { plates[i], plates[j] = plates[j], plates[i] })
+	for _, i := range plates[:r.Dead] {
+		b.Dead |= plateBit(i)
+	}
+	live := make([]int, 0, r.Size*r.Size)
+	for i := range b.Live().all() {
+		live = append(live, i)
+	}
+	rng.Shuffle(len(live), func(i, j int) { live[i], live[j] = live[j], live[i] })
+	for _, i := range live[:r.sunCount(len(live))] {
+		b.Sun |= plateBit(i)
+	}
+	return b
+}
+
+// canDeal lays boards for one start until one clears, a bounded number of them.
+func (r *PlateRules) canDeal(first int, rng *rand.Rand) bool {
+	for range plateTrials {
+		if _, ok := r.tryDeal(first, rng); ok {
+			return true
 		}
 	}
-	return b, false
+	return false
 }
 
 func (r *PlateRules) validate(a *ActivityDefinition) error {
@@ -231,21 +264,35 @@ func (r *PlateRules) validate(a *ActivityDefinition) error {
 			return fmt.Errorf("plates.%s must lie between 0 and 1, got %g", share.key, share.value)
 		}
 	}
-	for _, reading := range []struct{ key, token string }{{"sun_reading", r.SunReading}, {"moon_reading", r.MoonReading}} {
-		if o := a.Objective(reading.token); o == nil || !o.Optional {
-			return fmt.Errorf("plates.%s must name an optional objective, got %q", reading.key, reading.token)
+	// The stand that reads a shift shines in that phase, so it is read then.
+	for _, reading := range []struct{ key, token, phase string }{{"sun_reading", r.SunReading, "day"}, {"moon_reading", r.MoonReading, "night"}} {
+		if o := a.Objective(reading.token); o == nil || !o.Optional || o.Event != "interact" || o.Phase != reading.phase || len(o.Requires) > 0 || o.RequiresBoss != "" || o.Item != "" {
+			return fmt.Errorf("plates.%s must name an optional interact objective with phase %q and no requires, requires_boss or item, got %q", reading.key, reading.phase, reading.token)
 		}
 	}
-	if r.SunReading == r.MoonReading {
-		return fmt.Errorf("plates.sun_reading and moon_reading both name %q", r.SunReading)
+	// Every start there is: the readings, and a first press on each plate of one
+	// eighth of the board, which the other seven mirror.
+	rng, starts := rand.New(rand.NewSource(1)), []int{anyPlate}
+	for y := range (r.Size + 1) / 2 {
+		for x := y; x < (r.Size+1)/2; x++ {
+			starts = append(starts, y*r.Size+x)
+		}
 	}
-	rng := rand.New(rand.NewSource(1))
-	// A first press inside the board clears the most plates around it, so it
-	// leaves the fewest for the dead ones.
-	inside := r.Size + 1
-	for _, first := range []int{anyPlate, 0, inside} {
-		if _, ok := r.deal(first, rng); !ok {
-			return fmt.Errorf("plates: no board of size %d with %d dead plates clears without a guess", r.Size, r.Dead)
+	for _, first := range starts {
+		if !r.canDeal(first, rng) {
+			return fmt.Errorf("plates: a board of size %d with %d dead plates rarely or never clears without a guess", r.Size, r.Dead)
+		}
+	}
+	return nil
+}
+
+// plateObjective is the objective credited by clearing a board, if there is one.
+func (a *ActivityDefinition) plateObjective() *ActivityObjective {
+	if a != nil {
+		for i := range a.Objectives {
+			if a.Objectives[i].Plates != nil {
+				return &a.Objectives[i]
+			}
 		}
 	}
 	return nil
@@ -253,22 +300,41 @@ func (r *PlateRules) validate(a *ActivityDefinition) error {
 
 // PlateRules is the rules of the activity's board of plates, if it has one.
 func (a *ActivityDefinition) PlateRules() *PlateRules {
-	if a != nil {
-		for i := range a.Objectives {
-			if r := a.Objectives[i].Plates; r != nil {
-				return r
-			}
-		}
+	if o := a.plateObjective(); o != nil {
+		return o.Plates
 	}
 	return nil
 }
 
-// plates is the rules of the board a quest under way still plays.
+// plates is the rules of the board a quest still plays: cleared once, it is
+// dead metal, whatever else the quest asks.
 func (q *Quest) plates() *PlateRules {
 	if q == nil || q.Completed {
 		return nil
 	}
-	return q.Definition.Activity.PlateRules()
+	if o := q.Definition.Activity.plateObjective(); o != nil && !q.Activity.Has(o.Token) {
+		return o.Plates
+	}
+	return nil
+}
+
+// PartSpent reports whether the errand has nothing left for this part: it is
+// done, it is an objective or a step the errand was finished without, or it reads
+// the plates of a board that is cleared. A sequence keeps all its parts until it
+// is through: a wrong turn starts it over.
+func (q *Quest) PartSpent(token string) bool {
+	if q == nil || token == "" {
+		return false
+	}
+	a := q.Definition.Activity
+	r := a.PlateRules()
+	return q.Activity.Has(token) || q.Completed && a != nil && (a.Objective(token) != nil || slices.Contains(a.Sequence, token)) ||
+		r.Reading(token) && q.plates() == nil
+}
+
+// Reading reports whether this objective shows a shift of the plates.
+func (r *PlateRules) Reading(token string) bool {
+	return r != nil && token != "" && (token == r.SunReading || token == r.MoonReading)
 }
 
 // ShownPlates is the plates a reading shows, by shift.
@@ -300,7 +366,7 @@ func (qm *QuestManager) OpenPlates(id string) {
 	}
 	if !b.Dealt() && (q.Activity.Has(r.SunReading) || q.Activity.Has(r.MoonReading)) {
 		marked := b.Marked
-		*b, _ = r.deal(anyPlate, newPlateRand())
+		*b = r.deal(anyPlate, newPlateRand())
 		b.Marked = marked
 	}
 }
@@ -324,10 +390,10 @@ func (qm *QuestManager) PressPlate(id string, at int) (board PlateBoard, pressed
 	if !b.Dealt() {
 		rng, marked := newPlateRand(), b.Marked
 		if rng.Intn(b.Size*b.Size) < r.Dead {
-			*b, _ = r.deal(anyPlate, rng)
+			*b = r.lay(anyPlate, rng) // spent by this press, so nobody has to clear it
 			b.killAt(at)
 		} else {
-			*b, _ = r.deal(at, rng)
+			*b = r.deal(at, rng)
 		}
 		b.Marked = marked
 	}

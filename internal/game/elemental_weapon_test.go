@@ -242,11 +242,7 @@ func TestBackwashChainThroughProjectileCollisions(t *testing.T) {
 
 func TestSolsticeWeaponsReachEditorPreview(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	for _, key := range []string{"solstice_thermal_lance", "solstice_anchor_hammer", "solstice_transfer_blade", "solstice_flowstaff"} {
 		found := false
 		for _, entry := range p.Items() {

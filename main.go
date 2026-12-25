@@ -88,7 +88,7 @@ func main() {
 		log.Fatalf("Failed to load maps: %v", err)
 	}
 	// Story events: the main storyline's full-screen beats.
-	if err := game.LoadStoryConfig("assets/story_events.yaml", quests.GlobalQuestManager, world.GlobalWorldManager); err != nil {
+	if err := game.LoadStoryConfig(game.StoryEventsFile, quests.GlobalQuestManager, world.GlobalWorldManager); err != nil {
 		log.Fatalf("Failed to load story events: %v", err)
 	}
 	if err := game.LoadWatcherConfig("assets/watcher.yaml"); err != nil {

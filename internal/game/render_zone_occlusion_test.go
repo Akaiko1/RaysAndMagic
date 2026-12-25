@@ -25,11 +25,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	g, r := p.g, p.g.gameLoop.renderer
 	g.handleResize(image.Pt(640, 480), image.Pt(640, 480))
 	p.clearTransient()

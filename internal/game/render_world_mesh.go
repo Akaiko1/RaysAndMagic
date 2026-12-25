@@ -225,6 +225,7 @@ type worldMeshRenderer struct {
 		first, last     int
 		painted, rimmed float64
 		pending         bool
+		figures         bool // rimmed by what floats over it alone
 		// Under a view projection the hovered prop's faces are projected
 		// once a frame, for the scene and the rim's mask alike. projected
 		// holds them in painter order: face first+i is the rank[i]-th of
@@ -670,7 +671,8 @@ func (r *Renderer) collectWorldModels() {
 	m := &r.worldMesh
 	m.faces = m.faces[:0]
 	m.nextFace = 0
-	m.props, m.hover.first, m.hover.last, m.hover.pending = m.props[:0], 0, 0, false
+	clear(m.props) // of what they point at
+	m.props, m.hover.first, m.hover.last, m.hover.pending, m.hover.figures = m.props[:0], 0, 0, false, false
 	r.collectPropModels()
 	r.collectWallTorchModels()
 	r.collectLoreFronts()
@@ -791,6 +793,37 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey
 	r.flushWorldFaces(dst)
 }
 
+// hoveredPropRim rims the hovered prop: the faces it drew and what floats over
+// them, in one silhouette. cols limits the rim to a part of it.
+func (r *Renderer) hoveredPropRim(dst *ebiten.Image, cols hoverHaloColumns) {
+	m := &r.worldMesh
+	flat, _, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
+	figures := func(visit func(floatingShape)) {
+		for _, s := range r.floatingShapes {
+			if s.npc == r.hover.npc {
+				visit(s)
+			}
+		}
+	}
+	figures(func(s floatingShape) {
+		left, top, right, bottom := r.game.floatingBounds(&s, false)
+		flat.left, flat.top, flat.right, flat.bottom = min(flat.left, left), min(flat.top, top), max(flat.right, right), max(flat.bottom, bottom)
+		flat.depth = min(flat.depth, s.depth)
+	})
+	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
+		if p := worldRaster(mask); p != nil {
+			m.projectHoveredFaces(p)
+			r.drawProjectedWorldFaces(mask, p, m.hover.projected.vertices, m.hover.projected.indices)
+		} else {
+			for i := m.hover.first; i < m.hover.last; i++ {
+				r.appendWorldFace(mask, i)
+			}
+			r.flushWorldFaces(mask)
+		}
+		figures(func(s floatingShape) { r.drawFloatingShape(mask, s, true) })
+	})
+}
+
 // drawPropModelHoverHalo rims the hovered prop model's columns whose faces
 // are painted, before anything nearer paints: a sprite or another model
 // between its faces covers the far faces' rim and not the near ones'. Its own
@@ -803,18 +836,7 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 	r.flushWorldFaces(dst)
 	cols := hoverHaloColumns{banded: true, after: m.hover.rimmed, upTo: m.hover.painted}
 	m.hover.rimmed, m.hover.pending = m.hover.painted, false
-	flat, _, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
-	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
-		if p := worldRaster(mask); p != nil {
-			m.projectHoveredFaces(p)
-			r.drawProjectedWorldFaces(mask, p, m.hover.projected.vertices, m.hover.projected.indices)
-			return
-		}
-		for i := m.hover.first; i < m.hover.last; i++ {
-			r.appendWorldFace(mask, i)
-		}
-		r.flushWorldFaces(mask)
-	})
+	r.hoveredPropRim(dst, cols)
 }
 
 // worldOverlapScratch is order's reusable storage: the faces'
@@ -1317,7 +1339,7 @@ type worldModelTriangle struct {
 	material       int
 	alpha          float64
 	// socket, counted from 1, is what lights this face when it shines
-	// (litSockets); dark is the share of its colour the face keeps without.
+	// (propPose); dark is the share of its colour the face keeps without.
 	socket int8
 	dark   float32
 }

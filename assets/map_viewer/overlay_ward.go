@@ -162,22 +162,18 @@ func (v *viewer) drawWardPreview(dst *ebiten.Image, d *overlayDocument, r rect) 
 	}
 	clip := dst.SubImage(area).(*ebiten.Image)
 	drawFilledRect(clip, r.x, r.y, r.w, r.h-6, overlayInput)
-	var names [2]string
+	var pictures [2]*ebiten.Image
 	if idx := d.state.Data.WardPlacement(w); idx >= 0 {
-		if n := d.npc(d.state.Data.NPCSpawns[idx].NPCKey); n != nil {
-			names[0] = game.EditorNPCPicture(n)
-		}
+		pictures[0] = v.npcPicture(d.npc(d.state.Data.NPCSpawns[idx].NPCKey))
 	}
 	if len(w.Guardians) > 0 {
-		names[1] = monsterSpriteForKey(w.Guardians[0])
+		pictures[1] = v.tileSpriteThumbnail(monsterSpriteForKey(w.Guardians[0]))
 	}
 	seconds := v.overlaySeconds()
-	for i, name := range names {
-		x := r.x + r.w*(2*i+1)/4
-		if name == "" || v.gameSprites == nil || !v.gameSprites.HasSprite(name) {
-			continue
+	for i, img := range pictures {
+		if img != nil {
+			v.overlay.particles.Preview(clip, img, w.Effect, float64(r.x+r.w*(2*i+1)/4), float64(r.y+94), 76, seconds+float64(i))
 		}
-		v.overlay.particles.Preview(clip, v.tileSpriteThumbnail(name), w.Effect, float64(x), float64(r.y+94), 76, seconds+float64(i))
 	}
 	for i, label := range []string{"OBJECT", "GUARDIANS"} {
 		ink := overlaySourceColor

@@ -54,12 +54,14 @@ func (g *MMGame) saveDisplayPreferences() {
 	if !g.displaySettingsDirty || g.config == nil {
 		return
 	}
-	g.savePageKept = g.savePage
 	g.saveSettingsJSON(displayPreferencesPath(), "display", displayPreferences{
 		InterfaceSize: g.interfaceSizeKey(), Font: g.uiFontKey(), Props3D: g.config.PlayerProps3D,
 		FitTrees: g.config.PlayerFitTreesToTile, FitMonuments: g.config.PlayerFitMonumentsToTile,
 		SavePage: g.savePage,
 	}, &g.displaySettingsDirty)
+	if !g.displaySettingsDirty {
+		g.savePageKept = g.savePage
+	}
 }
 
 // fitToTile reports a Display choice: trees and small props (monuments

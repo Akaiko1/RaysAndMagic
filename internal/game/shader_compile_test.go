@@ -141,6 +141,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			"worldWallDepthSlack": worldWallDepthSlack, "fireBoxBase": fireBoxBase, "fireBoxHalf": fireBoxHalf, "fireBoxTop": fireBoxTop},
 		"receiver_panel.kage": {"receiverEdgeR": receiverEdgeR, "receiverBowlAt": receiverBowlAt, "receiverRimR": receiverRimR},
 		"schedule_disc.kage":  {"boardHalf": boardHalf},
+		"hover_disc.kage":     {"top": discTop, "foot": discFoot},
 	}
 	for name, consts := range floats {
 		for id, want := range consts {
@@ -693,11 +694,7 @@ func TestPaniniDefersBlurWarmupUntilPerspectiveDraw(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	g := p.g
 	runOnDrawFrame(func(_ *ebiten.Image) {
 		g.handleResize(image.Pt(1280, 720), image.Pt(1280, 720))

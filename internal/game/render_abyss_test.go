@@ -1,20 +1,24 @@
 package game
 
 import (
+	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
 	"ugataima/internal/config"
-
-	"github.com/hajimehoshi/ebiten/v2"
+	"ugataima/internal/world"
 )
 
-// abyssFixture draws a field of tiles: '.' ground, 'a' and 'b' two looks,
+// abyssFixture draws a field of tiles: '.' ground, 'a', 'b' and 'c' three looks,
 // '=' bridge decks.
 func abyssFixture(rows string) (w, h int, at func(x, y int) *config.Abyss, spans func(x, y int) bool) {
-	looks := map[byte]*config.Abyss{'a': {Key: "a"}, 'b': {Key: "b"}}
+	looks := map[byte]*config.Abyss{}
+	for i, key := range "abc" {
+		looks[byte(key)] = &config.Abyss{Key: string(key), WallColor: []int{90 + i, 80, 70}, LedgeColor: []int{120, 110 + i, 100}}
+	}
 	lines := strings.Fields(rows)
 	return len(lines[0]), len(lines),
 		func(x, y int) *config.Abyss { return looks[lines[y][x]] },
@@ -33,7 +37,6 @@ func TestFindAbysses(t *testing.T) {
 		{"corners join", "a.. .a. ..a", "O.. .O. ..O", 1},
 		{"corners of two looks", "ab ba", "OO OO", 2},
 		{"two looks side by side", "aabb aabb", "OOOO OOOO", 2},
-		{"one in the notch of another", "aaa a.. a.a", "OOO O.. O.O", 2},
 		{"bridge", "aa=aa aa=aa", "OODOO OODOO", 1},
 		{"wide bridge, other way", "aaa === === aaa", "OOO DDD DDD OOO", 1},
 		{"ramp at one end", "aa=.. aa=..", "OO... OO...", 1},
@@ -76,16 +79,114 @@ func TestFindAbysses(t *testing.T) {
 	}
 }
 
+// Holes whose rectangles overlap share one field of columns, each under a number
+// of its own; one without columns shares the field and owns none of it. A column
+// stands by the hole of its number, and that hole's colours lie under the field.
+func TestAbyssesShareTheirColumns(t *testing.T) {
+	r, _ := terrainTestRenderer(t, "dragon_cliffs")
+	const side = 36
+	ground := &world.World3D{Width: side, Height: side, Tiles: make([][]world.TileType3D, side)}
+	for y := range side {
+		ground.Tiles[y] = slices.Repeat([]world.TileType3D{terrainTile(t, "dragon_cliffs_floor")}, side)
+	}
+	// An angle with 256 single holes in it: one more than a texel tells apart.
+	crowd := ""
+	for y := range side {
+		for x := range side {
+			switch {
+			case min(x, y) == 1 && max(x, y) < side-2:
+				crowd += "a"
+			case min(x, y) > 2 && max(x, y) < side-2 && x&y&1 == 1:
+				crowd += "b"
+			default:
+				crowd += "."
+			}
+		}
+		crowd += " "
+	}
+	for _, tc := range []struct{ name, rows, want string }{ // want: field and number of every hole, - for no field, empty: not told
+		{"apart", "a.b", "0:1 1:1"},
+		{"one in the notch of another", "aaa a.b a..", "0:1 0:2"},
+		{"corners of two looks", "ab ba", "0:1 0:2"},
+		{"a third within the reach of two", "a...a ..ba. .ba.. b....", "0:1 0:2 0:3"},
+		{"beside one without columns", "aaa a.c a..", "0:1 0:0"},
+		{"no columns anywhere", "c.c", "- -"},
+		{"more than a texel tells apart", crowd, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, h, at, spans := abyssFixture(tc.rows)
+			m := &r.abysses
+			columned := func(x, y int) bool { return at(x, y).Key != "c" }
+			m.lay(ground, w, h, at, spans, columned)
+			var got []string
+			for _, pit := range m.pits {
+				field := slices.Index(m.rims, pit.rim)
+				if field < 0 {
+					got = append(got, "-")
+					continue
+				}
+				got = append(got, fmt.Sprintf("%d:%d", field, pit.own))
+				if all, own := pit.rim.rect, pit.rect; own[0] < all[0] || own[1] < all[1] || own[2] > all[2] || own[3] > all[3] {
+					t.Errorf("the hole %v reaches out of its columns %v", own, all)
+				}
+			}
+			if got := strings.Join(got, " "); got != tc.want && tc.want != "" {
+				t.Errorf("columns %q, want %q", got, tc.want)
+			}
+			for _, near := range overlappingPits(m.pits) {
+				sheet := m.columnSheet(ground, near, columned)
+				if sheet == nil {
+					continue
+				}
+				last, owners := sheet.Rect.Max.Y-1, map[int]*abyssPit{}
+				for _, pit := range near.pits {
+					if pit.own == 0 || owners[pit.own] != nil {
+						continue
+					}
+					owners[pit.own] = pit
+					wall, ledge := sheet.RGBAAt(2*pit.own-2, last), sheet.RGBAAt(2*pit.own-1, last)
+					if !slices.Equal(pit.look.WallColor, []int{int(wall.R), int(wall.G), int(wall.B)}) || !slices.Equal(pit.look.LedgeColor, []int{int(ledge.R), int(ledge.G), int(ledge.B)}) {
+						t.Errorf("hole %d of look %s lies under the colours %v and %v", pit.own, pit.look.Key, wall, ledge)
+					}
+				}
+				standing := map[int]bool{}
+				for j := range last {
+					for i := range sheet.Rect.Max.X {
+						c := sheet.RGBAAt(i, j)
+						if c.R == 0 {
+							continue
+						}
+						own := int(c.B)
+						standing[own] = true
+						x := near.rect[0] - 1 + int((float64(i)+.5*float64(j%2))/6)
+						y := near.rect[1] - 1 + int(float64(j)*math.Sqrt(3)/12)
+						by := false
+						for at := range 9 {
+							mark := m.markAt(x+at%3-1, y+at/3-1)
+							by = by || mark != 0 && m.pits[mark-1].own == own
+						}
+						if !by {
+							t.Fatalf("a column of hole %d stands on tile %d, %d, away from it", own, x, y)
+						}
+					}
+				}
+				if len(standing) != len(owners) {
+					t.Errorf("columns of %d holes stand, want those of %d", len(standing), len(owners))
+				}
+			}
+		})
+	}
+}
+
 // A hole is drawn after every one its columns can hide, however near that one's
 // closest tile lies.
 func TestAbyssesFarToNear(t *testing.T) {
-	stone := ebiten.NewImage(1, 1)
-	t.Cleanup(stone.Deallocate)
+	columned := func(rect [4]int) *abyssPit { return &abyssPit{rect: rect, rim: &abyssColumns{rect: rect}} }
 	pits := map[byte]*abyssPit{
-		'l': {rect: [4]int{10, 0, 11, 40}, columns: stone}, // a long gorge
-		'p': {rect: [4]int{5, 8, 6, 9}, columns: stone},    // a pit west of it
-		'q': {rect: [4]int{5, 14, 6, 15}, columns: stone},  // one south of that
-		'n': {rect: [4]int{5, 11, 6, 12}},                  // between them, no columns
+		'l': columned([4]int{10, 0, 11, 40}), // a long gorge
+		'p': columned([4]int{5, 8, 6, 9}),    // a pit west of it
+		'q': columned([4]int{5, 14, 6, 15}),  // one south of that
+		'n': {rect: [4]int{5, 11, 6, 12}},    // between them, no columns
 	}
 	for _, tc := range []struct {
 		name, holes, want string
@@ -140,7 +241,7 @@ func TestAbyssRimKeepsToDryGround(t *testing.T) {
 // distance an empty cell holds never carries a view ray past one.
 func TestColumnFieldKeepsToTheRim(t *testing.T) {
 	// A hole of 6 x 3 tiles at (2,2): plain ground above, a wall on its left,
-	// a deck across column 5.
+	// a deck across column 5. Its two rims count as those of two holes.
 	rect := [4]int{2, 2, 7, 4}
 	ground := func(x, y float64) int {
 		switch {
@@ -154,7 +255,7 @@ func TestColumnFieldKeepsToTheRim(t *testing.T) {
 	var rims []abyssRim
 	for x := 2; x <= 7; x++ {
 		if x != 5 {
-			rims = append(rims, abyssRim{x, 2, 3}, abyssRim{x, 4, 2})
+			rims = append(rims, abyssRim{x: x, y: 2, side: 3, own: 1}, abyssRim{x: x, y: 4, side: 2, own: 2})
 		}
 	}
 	for _, r := range rims {
@@ -184,6 +285,9 @@ func TestColumnFieldKeepsToTheRim(t *testing.T) {
 		}
 		if edge := min(math.Abs(y-2), math.Abs(y-5)); edge > .6 {
 			t.Errorf("a column stands %.2f tiles from the rim", edge)
+		}
+		if own := field.RGBAAt(at.X, at.Y).B; (own == 1) != (y < 3.5) || (own == 2) != (y > 3.5) {
+			t.Errorf("the column at %.2f, %.2f belongs to hole %d", x, y, own)
 		}
 	})
 	if len(standing) < 5*6*2 {

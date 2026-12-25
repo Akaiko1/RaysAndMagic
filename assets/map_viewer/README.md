@@ -7,8 +7,12 @@ for Show Desktop; click the tab there):
 
 1. **Maps** (F1) - preview/edit maps: biome-scoped legend, paint tiles and
    monsters, save back to the `.map` file. Tiles with an `abyss` show the hole
-   they open into, seen from above at a slant: the far wall, then the bottom.
+   they open into, seen from above at a slant: the far wall below its edge,
+   and the bottom where the hole is wide enough for its depth.
    The palette, the Shift preview and the hover text show and name the same look.
+   An object with a 3D model and no sprite shows that model, with the shape, the
+   sign or the disc that floats over it. The palette, the Shift preview and the
+   object's own page show the same picture.
 2. **Items** (F2) - every weapon and item, grouped by category, full stats on hover.
 3. **Spells** (F3) - every spell grouped by school and level.
 4. **Characters** (F4) - every shipped starting hero, captive and tavern recruit:
@@ -218,9 +222,9 @@ Interactive scene editing (Overlay, F10):
   (the file must exist while config.yaml plays the unified world): npcs.yaml
   passes the checks of a game start, every map loads, openings stay clear,
   wards, quest props, caravan routes, reward chest IDs, NPC arrival tiles,
-  NPC art, the world atlas's objects and the story beats' quests check as at
-  game start. Start checks on content the editor does not author (rumors,
-  camp scenes and camp talk, the watcher, story art) are not run; the game
+  NPC art, the world atlas's objects, the story beats' quests and the story
+  art check as at game start. Start checks on content the editor does not author
+  (rumors, camp scenes and camp talk, the watcher) are not run; the game
   reports those when it starts. Files the editor never writes (config.yaml, ecology.yaml,
   world_atlas.yaml, story_events.yaml, the other catalogs and the sprites)
   count as they were when the editor started: restart it after changing one.

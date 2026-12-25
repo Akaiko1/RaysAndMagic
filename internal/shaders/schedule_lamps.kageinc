@@ -2,19 +2,16 @@
 // marks: clockwise from the top, y pointing down or at the viewer.
 
 const discLamps = 7
-const lampStep = .8975979 // the angle from one lamp to the next
+const lampStep = 6.2831853 / discLamps // the angle from one lamp to the next
 
 // lampRay points at lamp k; a fraction points between two.
 func lampRay(k float) vec2 { return vec2(sin(k*lampStep), -cos(k*lampStep)) }
-
-const thirdLampX = .9749 // lampRay(2), worked out
-const thirdLampY = .2225
 
 // lampAt folds q to the nearest of seven rays, turned by shift of a step: along
 // it, across it, and which lamp's it is, counted to both sides of the top.
 // lampNumber counts them from 0 to 6.
 func lampAt(q vec2, shift float) vec3 {
-	turn := atan2(q.x, -q.y)/6.2831853*discLamps + shift
+	turn := atan2(q.x, .000001-q.y)/6.2831853*discLamps + shift
 	k := floor(turn + .5)
 	a := (turn - k) * lampStep
 	return vec3(length(q)*vec2(cos(a), sin(a)), k)

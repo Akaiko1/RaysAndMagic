@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/storage"
+	"ugataima/internal/world"
 )
 
 // Case table: sequence/forage x split/stitched. Each cell traverses offered,
@@ -253,6 +256,7 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 		{"wrong owner", func() { d.ActiveProps[0].NPC = "pilgrim_sun1" }, "its own activity"},
 		{"ground painting", func() { npcData.GroundTile = "desert_sand" }, "without ground_tile"},
 		{"blocking render type", func() { npcData.RenderCategory = "landmark" }, "activity scenery"},
+		{"a trader", func() { npcData.SellAvailable = true }, "cannot be a trader"},
 		{"missing candidate", func() { d.ActiveProps = d.ActiveProps[1:] }, "has no placed NPC"},
 		{"also map authored", func() {
 			x, y := projectTileToCurrentWorld("desert", 31, 18)
@@ -274,11 +278,182 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 				d.ActiveProps = append([]quests.QuestProp(nil), original...)
 				npcData.GroundTile = ground
 				npcData.RenderCategory = category
+				npcData.SellAvailable = false
 				w.NPCs = npcs
 			})
 			tc.change()
 			err := ValidateInteractTagProducers(g.questManager)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+
+	// The shipped devices with one thing wrong, through both load-time checks.
+	check := func() error {
+		if err := g.validateQuestWorldReferences(g.questManager); err != nil {
+			return err
+		}
+		return ValidateInteractTagProducers(g.questManager)
+	}
+	if err := check(); err != nil {
+		t.Fatalf("shipped content: %v", err)
+	}
+	objective := func(quest, token string) *quests.ActivityObjective {
+		return g.questManager.Definitions()[quest].Activity.Objective(token)
+	}
+	dialogue := func(key string) *character.NPCDialogue { return character.NPCConfigInstance.NPCs[key].Dialogue }
+	wheel, page, valve := dialogue("solstice_expedition_instrument"), dialogue("solstice_expedition_page_1"), dialogue("culvert_valve_1")
+	hollows := dialogue("solstice_anchors_receiver").Choices
+	disc, sluice := dialogue("solstice_schedule_alignment").Choices[0], dialogue("pilgrim_sluice_spring").Choices[0].Prop
+	toggle := func(s *string, other string) { // sets it, or empties it when called again
+		*s = strings.Repeat(other, 1-len(*s)/len(other))
+	}
+	velna, reading := dialogue("solstice_velna").Choices[0], dialogue("solstice_schedule_day_reading").Choices[0]
+	other := func(at *string, value string) func() { // each call puts the other of two values there
+		return func() { *at, value = value, *at }
+	}
+	asleep := func(key, quest string) func() {
+		return func() {
+			d := monster.MonsterConfig.Monsters[key]
+			d.PassiveUntilQuest, quest = quest, d.PassiveUntilQuest
+			monster.MonsterConfig.Monsters[key] = d
+		}
+	}
+	sun, moon := dialogue("solstice_schedule_day_reading"), dialogue("solstice_schedule_night_reading")
+	readings := func(onSun, onMoon []*character.NPCDialogueChoice) func() {
+		return func() { sun.Choices, moon.Choices, onSun, onMoon = onSun, onMoon, sun.Choices, moon.Choices }
+	}
+	fire := objective("solstice_anchors", "install_fire")
+	two := []string{fire.Requires[0], "recover_air"}
+	duels := character.NPCConfigInstance.NPCs["arena_duel_master"]
+	behind := &character.NPCDialogueChoice{Action: "info", RequiresQuest: "solstice_records", Choices: slices.Clone(page.Choices[:1])}
+	errand := &character.NPCDialogueChoice{Action: "give_quest", QuestID: "solstice_survey"}
+	closed := &character.NPCDialogueChoice{Action: "turn_in_quest", QuestID: "main_tower_letter"} // auto_claim
+	lesson := &character.NPCDialogueChoice{Action: "info", RequiresQuest: "nobody_gives", Choices: []*character.NPCDialogueChoice{{Action: "wait_until_night", Cost: 1, Response: "Night."}}}
+	lamp, stand := character.NPCConfigInstance.NPCs["shrine_lamp_1"], character.NPCConfigInstance.NPCs["solstice_expedition_instrument"]
+	nowhere := &character.NPCDialogueChoice{Action: "enter_map", Map: "no_such_map"}
+	var samurai *monster.Monster3D // the one who stands in his castle
+	wm.EachWorld(func(_ string, w *world.World3D) {
+		for _, m := range w.Monsters {
+			if m.Key == "old_samurai" {
+				samurai = m
+			}
+		}
+	})
+	crossing := objective("solstice_connection", "crossing")
+	orphan := func(swap func()) func() { // with a quest nobody gives
+		return func() {
+			defs := g.questManager.Definitions()
+			if defs["nobody_gives"] != nil {
+				delete(defs, "nobody_gives")
+			} else {
+				defs["nobody_gives"] = &quests.QuestDefinition{Name: "Nobody's", Type: quests.QuestTypeKill, TargetMonster: "wolf", TargetCount: 1}
+			}
+			swap()
+		}
+	}
+	laid, own := &hollows[0].Prop.Token, [2]string{hollows[1].Prop.Token, hollows[0].Prop.Token}
+	bank := crossing.To
+	laying := func(has func(*quests.QuestDefinition) bool) *quests.QuestDefinition {
+		for _, id := range sortedMapKeys(g.questManager.Definitions()) {
+			if d := g.questManager.Definitions()[id]; has(d) {
+				return d
+			}
+		}
+		t.Fatal("fixture: no quest lays a tile")
+		return nil
+	}
+	paved := laying(func(d *quests.QuestDefinition) bool { return len(d.OnCompleteTiles) > 0 })
+	hunted := laying(func(d *quests.QuestDefinition) bool { return len(d.OnAcceptSpawns) > 0 })
+	throwOff := func(x *int) { *x = -1 - *x } // off the map, or back when called again
+	for _, tc := range []struct {
+		name string
+		swap func() // changes one thing, and puts it back when called again
+		want string // empty: it stays legal
+	}{
+		{"a carried thing with two parts", func() {
+			wheel.Choices[1], page.Choices[0] = page.Choices[0], wheel.Choices[1]
+		}, "so it has one prop row"},
+		{"a carried thing with a part in another errand", func() {
+			page.Choices[1], valve.Choices[0] = valve.Choices[0], page.Choices[1]
+		}, "can be missed for good"},
+		{"a carried part of a sequence", func() { sluice.Carried = !sluice.Carried }, "cannot be carried"},
+		{"two hollows for one part", func() {
+			*laid = own[0]
+			own[0], own[1] = own[1], own[0]
+		}, "name one part"},
+		{"a hollow filled by a jump", func() {
+			o := objective("solstice_anchors", "install_fire")
+			o.Event = map[string]string{"interact": "jump", "jump": "interact"}[o.Event]
+		}, "that using a prop does"},
+		{"a sun stand that comes at night", func() {
+			stand := character.NPCConfigInstance.NPCs["solstice_schedule_day_reading"]
+			stand.NightOnly = !stand.NightOnly
+		}, "not there by day"},
+		{"a crossing on a map nobody has", func() {
+			crossing.Map = strings.TrimPrefix("no_such_"+crossing.Map, "no_such_no_such_")
+		}, "unknown map"},
+		{"a crossing that lands off its map", func() {
+			if crossing.To == bank {
+				crossing.To[0] = -1
+			} else {
+				crossing.To = bank
+			}
+		}, "lies outside map"},
+		{"a device that waits for its own errand", func() { toggle(&disc.RequiresQuest, "solstice_schedule") }, "can never be finished"},
+		{"a device that waits for a later errand", func() { toggle(&disc.RequiresQuest, "solstice_records") }, "can never be finished"},
+		{"a page behind a question for a later errand", func() {
+			page.Choices[0], behind = behind, page.Choices[0]
+		}, "can never be finished"},
+		{"a hollow that waits for an errand", func() { toggle(&hollows[0].RequiresQuest, "solstice_survey") }, "take no requires_quest"},
+		{"a marker off its map", func() { toggle(&paved.MarkerMap, "forest"); throwOff(&paved.MarkerX) }, "marker: tile"},
+		{"a laid tile off its map", func() { throwOff(&paved.OnCompleteTiles[0].Y) }, "on_complete_tiles: tile"},
+		{"a foe placed off its map", func() { throwOff(&hunted.OnAcceptSpawns[0].X) }, "on_accept_spawns[0]: tile"},
+		{"an optional reading that waits for a later errand", func() { toggle(&reading.RequiresQuest, "solstice_records") }, ""},
+		{"an errand offered during another's step", func() { toggle(&velna.QuestStep, "solstice_anchors") }, "can never be taken"},
+		{"an errand offered by a page that is carried off", func() { page.Choices[1], errand = errand, page.Choices[1] }, "can be missed for good"},
+		{"a hollow that waits for the night", func() { toggle(&objective("solstice_anchors", "install_fire").Phase, "night") }, "needs objectives with no optional, phase"},
+		{"hollows cut for each other's shapes", func() {
+			hollows[0].Prop.Element, hollows[1].Prop.Element = hollows[1].Prop.Element, hollows[0].Prop.Element
+		}, "the one stand with that element"},
+		{"an objective on another map", func() {
+			o := objective("solstice_expedition", "instrument")
+			o.Map = map[string]string{"solstice_approach": "forest", "forest": "solstice_approach"}[o.Map]
+		}, "counts on map"},
+		{"an unknown item", func() {
+			o := objective("solstice_fire_commission", "delivery")
+			o.Item = strings.TrimPrefix("no_such_"+o.Item, "no_such_no_such_")
+		}, "unknown item"},
+		{"a boss that sleeps until its own errand", asleep("solstice_aureth", "solstice_records"), "passive_until_quest of monster"},
+		{"a boss that sleeps until an earlier errand", asleep("solstice_aureth", "solstice_connection"), ""},
+		{"a hunt for a foe that sleeps until it is over", asleep("sakura_jorogumo", "fivefold_web"), "its target"},
+		{"a schedule that waits for what lies behind it", other(&wm.MapConfigs["solstice_vestibule"].Adventure.Schedule.RequiresQuest, "solstice_records"), "schedule requires_quest of map"},
+		{"a door that waits for what lies behind it", other(&dialogue("solstice_vestibule_entrance").Choices[0].RequiresQuest, "solstice_connection"), "the way in on NPC"},
+		{"bouts that wait for won bouts", other(&duels.RequiresQuest, "pit_standing"), "its bout with NPC"},
+		{"one bout that waits for won bouts", other(&duels.Dialogue.Choices[0].RequiresQuest, "pit_standing"), ""},
+		{"two readings on one stand", readings(slices.Concat(sun.Choices[:1], moon.Choices), moon.Choices[1:]), "one stand shows one shape or mark"},
+		{"one reading asked for in two ways", readings(slices.Concat(sun.Choices[:1], sun.Choices), moon.Choices), ""},
+		{"other art on a stand that is always a model", other(&reading.Prop.DormantSprite, "pilgrim_flower_bud"), "in the other half of the day"},
+		{"a hollow that needs another shape too", func() { fire.Requires, two = two, fire.Requires }, "and nothing else"},
+		{"a shape over a stand that shows plates", other(&reading.Prop.Element, "fire"), "that shows no plates"},
+		{"a talk with somebody who leaves with the errand", other(&npcData.TalkTag, "probe"), "its talk_tag"},
+		{"a turn-in for an errand that closes itself", func() { page.Choices[1], closed = closed, page.Choices[1] }, "closes itself"},
+		{"a way to a map nobody has", func() { page.Choices[1], nowhere = nowhere, page.Choices[1] }, "unknown map"},
+		{"a boss that sleeps until a quest nobody gives", orphan(other(&samurai.PassiveUntilQuest, "nobody_gives")), "waits for quest"},
+		{"a service that waits for a quest nobody gives", orphan(other(&duels.Dialogue.Choices[0].RequiresQuest, "nobody_gives")), "waits for quest"},
+		{"a service behind a question that waits for a quest nobody gives", orphan(func() { page.Choices[1], lesson = lesson, page.Choices[1] }), "waits for quest"},
+		{"a talk with somebody who hides when done", other(&lamp.TalkTag, "probe"), "hide_when_visited"},
+		{"a wheel taken along from a stand that stays", func() { stand.ShopDialogue = !stand.ShopDialogue }, "cannot be carried or foraged"},
+		{"a boss of no adventure map", func() {
+			o := objective("solstice_records", "fire_record")
+			o.RequiresBoss = strings.TrimPrefix("no_such_"+o.RequiresBoss, "no_such_no_such_")
+		}, "no adventure map's boss"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.swap()
+			t.Cleanup(tc.swap)
+			if err := check(); (err == nil) != (tc.want == "") || err != nil && !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}
 		})

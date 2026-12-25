@@ -35,7 +35,8 @@ var doorStatGetters = map[string]func(*character.MMCharacter) int{
 // requiring both directions prevents a new editor prop from silently behaving
 // as a lock or an arena gate.
 func ValidateDoorNPCs(npcs map[string]*character.NPCData) error {
-	for key, npc := range npcs {
+	for _, key := range sortedMapKeys(npcs) {
+		npc := npcs[key]
 		if npc == nil {
 			continue
 		}

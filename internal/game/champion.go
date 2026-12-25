@@ -608,7 +608,7 @@ func (cs *CombatSystem) recordChampionVictory(m *monster.Monster3D) {
 		}
 	}
 	if !arena.RecordVictory(cs.game.playthroughID, members, m.Name, tierName, tier.ArenaPoints, cs.game.dayNightDay) {
-		cs.game.AddCombatMessage(uitext.Text("combat.the_board_already_honors_this_day"))
+		cs.game.AddCombatMessage(uitext.Text("combat.the_board_does_not_record_this_win"))
 	}
 	cs.game.arenaBoardStale = true
 	// A bout on the record is a bout for the quest: credited HERE, beside the
@@ -618,9 +618,9 @@ func (cs *CombatSystem) recordChampionVictory(m *monster.Monster3D) {
 	cs.game.creditArenaDuelWin(m)
 }
 
-// arenaTierSpentToday reports whether the difficulty was already challenged
-// this arena day (the lockout expires at sunrise).
-func (g *MMGame) arenaTierSpentToday(tierName string) bool {
+// arenaTierSpent reports whether this difficulty was already challenged since
+// the last dawn or dusk (dayNightDay counts both).
+func (g *MMGame) arenaTierSpent(tierName string) bool {
 	day, fought := g.arenaTierFoughtDay[tierName]
 	return fought && day == g.dayNightDay
 }
@@ -638,8 +638,8 @@ func (g *MMGame) choiceText(choice *character.NPCDialogueChoice) string {
 }
 
 // dialogueChoiceLabel decorates a list row's text with live state: a buff's
-// price, and a duel tier on its daily cooldown so the player sees it before
-// picking. The Service tab prints the price on its own line and reads
+// price, and a duel tier already fought since the last dawn or dusk, so the player
+// sees it before picking. The Service tab prints the price on its own line and reads
 // choiceText instead.
 func (g *MMGame) dialogueChoiceLabel(choice *character.NPCDialogueChoice) string {
 	if choice == nil {
@@ -649,7 +649,7 @@ func (g *MMGame) dialogueChoiceLabel(choice *character.NPCDialogueChoice) string
 	if choice.Action == "cast_buff" && choice.Cost > 0 {
 		return fmt.Sprintf("%s (%d gold)", text, choice.Cost)
 	}
-	if choice.Action == "start_arena_duel" && g.arenaTierSpentToday(choice.Tier) {
+	if choice.Action == "start_arena_duel" && g.arenaTierSpent(choice.Tier) {
 		if g.dayNightIsNight {
 			return text + " - spent, returns at dawn"
 		}
@@ -726,8 +726,7 @@ func rollChampionMonsterKey() string {
 // tier comes from the choice, the champion is rolled randomly from the
 // registry, the party is placed on the map's duel ground (map_configs `duel`
 // block) and the door reconciler bars the gates on the next frame. Each tier
-// can be challenged once per day - starting the duel spends the attempt; the
-// lockout expires at the next sunrise.
+// takes one bout until the next dawn or dusk; starting the duel spends it.
 func (ih *InputHandler) startArenaDuel(choice *character.NPCDialogueChoice) {
 	g := ih.game
 	g.closeConversation()
@@ -741,7 +740,7 @@ func (ih *InputHandler) startArenaDuel(choice *character.NPCDialogueChoice) {
 		g.AddCombatMessage(uitext.Text("combat.there_is_no_duelling_ground_here"))
 		return
 	}
-	if g.arenaTierSpentToday(choice.Tier) {
+	if g.arenaTierSpent(choice.Tier) {
 		g.AddCombatMessage(uitext.Text("combat.that_challenge_is_spent_for_now"))
 		return
 	}
@@ -754,8 +753,8 @@ func (ih *InputHandler) startArenaDuel(choice *character.NPCDialogueChoice) {
 	mc := wm.MapConfigs[wm.CurrentMapKey]
 	monsterKey := rollChampionMonsterKey()
 	if mc == nil || mc.Duel == nil || monsterKey == "" {
-		// Content bug (champion builds are validated at boot; the duel block is
-		// per-map and only checkable here) - surface it instead of a silent no-op.
+		// The load checks champion builds and duel grounds (ValidateDuelGrounds);
+		// should one be missing all the same, say so instead of doing nothing.
 		g.AddCombatMessage(uitext.Text("combat.there_is_no_duelling_ground_here"))
 		return
 	}

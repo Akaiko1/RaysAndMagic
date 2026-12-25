@@ -44,11 +44,11 @@ func box(p vec2, half float) float {
 }
 
 // raise turns a distance into a soft-shouldered relief: 1 inside, 0 outside.
-func raise(d, soft float) float { return smoothstep(soft, -soft, d) }
+func raise(d, soft float) float { return 1 - smoothstep(-soft, soft, d) }
 
 // sunFigure and moonFigure are the marks of the two shifts in a unit square.
 func sunFigure(p vec2) float {
-	r, a := length(p), atan2(p.y, p.x)
+	r, a := length(p), atan2(p.y, p.x+.000001)
 	k := abs(fract(a/6.2831853*12+.5)-.5) * 2 // 0 on a ray, 1 between two
 	long := .60
 	if fract(a/6.2831853*6+.25) > .5 {
@@ -76,15 +76,15 @@ func carving(p vec2) float {
 		tall := .030 + floor((1-saw)*4.2)*.030
 		fret := max(s-tall, -s)
 		groove := abs(max(s-tall-.022, -s)) - .004
-		return max(raise(fret, .006)*.9, raise(groove, .005)*.6) * smoothstep(.56, .50, abs(p.y))
+		return max(raise(fret, .006)*.9, raise(groove, .005)*.6) * (1 - smoothstep(.50, .56, abs(p.y)))
 	}
 	if p.y < 0 {
 		q := p + vec2(0, frameHalf+.010)
-		r, a := length(q), atan2(q.x, -q.y)
+		r, a := length(q), atan2(q.x, .000001-q.y)
 		k := fract(a/3.1415927*9+.5) - .5
 		long := .190 - .055*abs(floor(mod(a/3.1415927*9+.5, 2)))
 		bend := sin(r*62) * .010
-		ray := max(abs(k*r*.349+bend*step(.16, long))-.013*smoothstep(long, .09, r), max(.098-r, r-long))
+		ray := max(abs(k*r*.349+bend*step(.16, long))-.013*(1-smoothstep(.09, long, r)), max(.098-r, r-long))
 		dome := raise(r-.066, .006) * (.75 + .5*sqrt(max(0, 1-r*r/.0044)))
 		rim := raise(abs(r-.083)-.005, .005) * .8
 		return max(max(dome, rim), raise(ray, .005)*.85) * step(q.y, 0)
@@ -103,14 +103,14 @@ func carving(p vec2) float {
 
 func disc(p vec2, lamps, time, strike float) vec4 {
 	r := length(p)
+	wide := fwidth(r)
 	if r > 1.06 {
 		return vec4(0)
 	}
-	wide := fwidth(r)
 	cover := clamp((1-r)/max(wide, .0001)+.5, 0, 1)
 	light := lampLight()
 	gold, stone := vec3(.745, .533, .22), vec3(.66, .63, .53)
-	turn := atan2(p.y, p.x)/6.2831853 + .5
+	turn := atan2(p.y, p.x+.000001)/6.2831853 + .5
 	away := p / max(r, .001)
 	q := p * .44 // in tiles, as the receiver's top
 	broad, grit := fxNoise(q*17+2), fxNoise(q*85+9)
@@ -154,7 +154,7 @@ func disc(p vec2, lamps, time, strike float) vec4 {
 		lit := .30 + .92*max(0, dot(n, light))
 		body = templeFace(q, stone, broad, grit, 1) * lit * (.72 + .36*h)
 		body = mix(body, gold*lit*(.8+.4*grit), h*.30)
-		body *= .55 + .45*smoothstep(faceR, faceR-.045, r)
+		body *= .55 + .45*(1-smoothstep(faceR-.045, faceR, r))
 		body *= .60 + .40*smoothstep(frameHalf, frameHalf+.030, square)
 		growth := broad*.5 + fxNoise(q*31+17)*.5 + .30*smoothstep(faceR-.10, faceR, r) + .16*smoothstep(.2, .7, abs(p.x)) - h*.25
 		body = templeMoss(body, smoothstep(.74, .90, growth)*.85, grit)
@@ -193,7 +193,7 @@ func disc(p vec2, lamps, time, strike float) vec4 {
 				body = templeGold(vec2(atan2(e.y, e.x)*1.9, .55+.35*(1-ring*ring)), gold*1.1, .3+.75*max(0, dot(n, light)), shine, vec2(0))
 			} else {
 				g := e / .66
-				facet := floor((atan2(g.y, g.x)/6.2831853+.5)*8) + .5
+				facet := floor((atan2(g.y, g.x+.000001)/6.2831853+.5)*8) + .5
 				fa := facet/8*6.2831853 - 3.1415927
 				n := normalize(vec3(vec2(cos(fa), sin(fa))*smoothstep(.42, .50, length(g))*.9, 1))
 				cut := .35 + .85*max(0, dot(n, light))
@@ -201,7 +201,7 @@ func disc(p vec2, lamps, time, strike float) vec4 {
 				body += vec3(1) * pow(max(0, 1-length(g-vec2(-.32, -.38))*2.6), 2) * (.45 + .4*on)
 				body += vec3(.6, 1, .9) * on * (1 - smoothstep(0, .55, length(g))) * .55
 			}
-			body *= .45 + .55*smoothstep(lampR, lampR*.93, d)
+			body *= .45 + .55*(1-smoothstep(lampR*.93, lampR, d))
 		} else {
 			body *= .62 + .38*smoothstep(lampR, lampR*1.28, d)
 		}
@@ -224,7 +224,7 @@ func disc(p vec2, lamps, time, strike float) vec4 {
 // its field, stepped corners, a lozenge in the middle when no mark lies there.
 func plateRelief(p vec2, plain float) float {
 	d := box(p, .84) - .05
-	h := smoothstep(0, -.15, d)
+	h := 1 - smoothstep(-.15, 0, d)
 	line := abs(box(p, .60)) - .012
 	h -= .26 * raise(line, .022)
 	q := .60 - abs(p)
@@ -294,7 +294,7 @@ func plate(p vec2, state, mark, seed, hover, time float) vec4 {
 		arc := abs(fxNoise(p*1.7+bend*1.3+walk+seed)*2 - 1)
 		hair := abs(fxNoise(p*3.4-bend*1.9+walk.yx*1.4+seed)*2 - 1)
 		beat := .62 + .38*fxNoise(vec2(time*13, seed*5))
-		fade := smoothstep(1.05, .35, length(p))
+		fade := 1 - smoothstep(.35, 1.05, length(p))
 		body += (vec3(.50, .24, 1)*exp(-arc*9) + vec3(.92, .82, 1)*(1-smoothstep(.0, .055, arc))) * beat * fade
 		body += vec3(.46, .30, .95) * (1 - smoothstep(0, .06, hair)) * beat * fade * .6
 	}

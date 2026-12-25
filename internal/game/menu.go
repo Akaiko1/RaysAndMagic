@@ -106,6 +106,16 @@ func (g *MMGame) saveListOpen() bool {
 	return g.mainMenuOpen && (g.mainMenuMode == MenuSaveSelect || g.mainMenuMode == MenuLoadSelect) || g.entryMenuMode == EntryMenuLoad
 }
 
+// followSaveList writes the page when a save list closes, once an Update. A
+// write that fails is tried again when the next one closes, and at Shutdown.
+func (g *MMGame) followSaveList() {
+	open := g.saveListOpen()
+	if g.saveListWasOpen && !open {
+		g.keepSavePage()
+	}
+	g.saveListWasOpen = open
+}
+
 // keepSavePage writes the page the save lists were left on, for the next start.
 func (g *MMGame) keepSavePage() {
 	if g.savePage != g.savePageKept {

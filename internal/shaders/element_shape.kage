@@ -7,7 +7,7 @@ package main
 // One floating solid of the four anchors: 0 fire pyramid, 1 earth cube,
 // 2 water ball, 3 air octahedron. Its circumradius is 1; p spans the quad in
 // the same unit, room for the flames and drops included. custom: kind, yaw,
-// pitch, time. color.a fades it.
+// pitch, time. color.a fades it; color.r is 0 for its silhouette alone.
 
 const (
 	ElementFire = 0
@@ -144,6 +144,8 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	}
 	gap := near - far // below zero inside the outline
 	cover := clamp(.5-gap/max(fwidth(gap), .0001), 0, 1)
+	front := edgeRoom(kind, o+d*near)
+	arris := max(.024, fwidth(front)*1.5)
 	if near < 0 {
 		cover = 0
 	}
@@ -159,6 +161,9 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	away = max(away, 0)
 	if away > .05 {
 		cover = 0
+	}
+	if color.r == 0 {
+		return vec4(cover) * color.a
 	}
 
 	body, alpha := vec3(0), 0.0
@@ -191,8 +196,8 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 			body += vec3(.38, .86, 1)*edge*.95 + vec3(1)*pow(max(0, dot(reflect(ray, w), normalize(vec3(-.45, .72, -.5)))), 60)*.95
 			alpha = .80 + .2*edge
 		} else {
-			front, back := edgeRoom(kind, a), edgeRoom(kind, b)
-			line := 1 - smoothstep(.008, .008+max(.024, fwidth(front)*1.5), front)
+			back := edgeRoom(kind, b)
+			line := 1 - smoothstep(.008, .008+arris, front)
 			inner := 1 - smoothstep(.01, .05, back)
 			if kind == ElementEarth {
 				// Cut stone: beds of sand, seams with live green in them, worn arrises.
@@ -287,7 +292,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 				tail *= .45
 			}
 			drop := 1 - smoothstep(size*.75, size+.018, length(vec2(e.x*(1+max(0, -e.y)*7), tail)))
-			glow += vec3(.30, .74, 1) * drop * (.75 + .6*smoothstep(.02, -.04, e.x+e.y))
+			glow += vec3(.30, .74, 1) * drop * (.75 + .6*(1-smoothstep(-.04, .02, e.x+e.y)))
 			veil = max(veil, drop*.8)
 		}
 	}

@@ -40,13 +40,18 @@ func TestNPCRenderCategoryValidation(t *testing.T) {
 
 func TestNPCVisualSizeValidation(t *testing.T) {
 	classes := map[string]float64{
-		"person": 0.6, "small_prop": 0.5, "structure": 2,
+		"person": 0.6, "tiny_prop": 0.3, "small_prop": 0.5, "structure": 2,
+	}
+	disc := func(class string) *character.NPCData {
+		return &character.NPCData{RenderCategory: "scenery", SizeClass: class, QuestPanel: character.QuestPanelPlates, PropModel: &character.NPCPropModel{Shape: "wide_stand"}}
 	}
 	tests := []struct {
 		name    string
 		npc     *character.NPCData
 		wantErr bool
 	}{
+		{name: "disc under the eye", npc: disc("tiny_prop")},
+		{name: "disc over the eye", npc: disc("structure"), wantErr: true},
 		{name: "person", npc: &character.NPCData{RenderCategory: "npc", SizeClass: "person", Sprite: "art"}},
 		{name: "prop", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop", Sprite: "art"}},
 		{name: "prop without art", npc: &character.NPCData{RenderCategory: "scenery", SizeClass: "small_prop"}, wantErr: true},

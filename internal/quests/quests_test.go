@@ -250,6 +250,18 @@ func TestInteractQuestProgressIsAuthored(t *testing.T) {
 			wants: "must set target_monster",
 		},
 		{
+			name: "target_monsters beside the tag",
+			def: &QuestDefinition{Type: QuestTypeInteract, TargetMonster: "valve", TargetMonsters: []string{"shrine_lamp"},
+				TargetCount: 3, ProgressText: "valves closed"},
+			wants: "no target_monsters",
+		},
+		{
+			name: "a prop objective that goes somewhere",
+			def: &QuestDefinition{Type: QuestTypeInteract, TargetMonster: "valve", TargetCount: 1, ProgressText: "valves closed",
+				Activity: &ActivityDefinition{Objectives: []ActivityObjective{{Token: "a", Map: "culverts", Event: "interact", To: [2]int{1, 1}}}}},
+			wants: "from and to belong to a jump",
+		},
+		{
 			// A hidden quest taken from a giver would vanish from the journal.
 			name:  "hidden but not starting",
 			def:   &QuestDefinition{Type: QuestTypeKill, TargetMonster: "alien", TargetCount: 3, Hidden: true},

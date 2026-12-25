@@ -25,7 +25,9 @@
 #           one does; a list of participants needs every one):
 #             night, hurt (the party lay down below half health)
 #             scene: camp pictures   region: maps the party camps in
-#             quest_done: quests     killed: monsters since the last rest, or boss
+#             quest_done: quests done, their reward taken or not
+#             quest_claimed: quests whose reward is taken, from the giver or in the journal
+#             killed: monsters since the last rest, or boss
 #             fell, level_up, promoted: participants, since the last rest
 #             form: {participant: archmage | lich | none} (a named hero
 #               needs promoted art: only some heroes can ever be raised)

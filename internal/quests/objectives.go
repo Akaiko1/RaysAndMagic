@@ -70,8 +70,11 @@ func validateObjectives(id string, d *QuestDefinition) error {
 		if o.Token == "" || o.Map == "" || seen[o.Token] || (o.Event != "interact" && o.Event != "jump" && o.Event != "crossing") || (o.Phase != "" && o.Phase != "day" && o.Phase != "night") {
 			return fmt.Errorf("quest %q: invalid objective %q", id, o.Token)
 		}
-		if (o.Event == "jump" || o.Event == "crossing") && (o.From == o.To || o.Plates != nil || o.Item != "") {
-			return fmt.Errorf("quest %q: invalid jump objective", id)
+		if (o.Event == "jump" || o.Event == "crossing") && (o.From == o.To || o.Plates != nil || o.Item != "" || o.RequiresBoss != "") {
+			return fmt.Errorf("quest %q: objective %q: a %s goes from one tile to another, with no plates, item or requires_boss", id, o.Token, o.Event)
+		}
+		if o.Event == "interact" && (o.From != [2]int{} || o.To != [2]int{}) {
+			return fmt.Errorf("quest %q: objective %q: from and to belong to a jump or a crossing", id, o.Token)
 		}
 		if (o.Item == "") != (o.Count == 0) || o.Count < 0 {
 			return fmt.Errorf("quest %q: invalid objective item quota", id)
@@ -135,13 +138,11 @@ func (qm *QuestManager) CreditObjective(id string, event ObjectiveEvent) (credit
 	}
 	a := q.Definition.Activity
 	o := a.Objective(event.Token)
-	if o == nil || o.Map != event.Map || o.Event != event.Event || q.Activity.Has(o.Token) {
+	if o == nil || o.Map != event.Map || o.Event != event.Event || q.PartSpent(o.Token) {
 		return
 	}
-	for _, r := range o.Requires {
-		if !q.Activity.Has(r) {
-			return false, false, uitext.Text("combat.objective_out_of_order")
-		}
+	if !q.PartReady(o.Token) {
+		return false, false, uitext.Text("combat.objective_out_of_order")
 	}
 	if o.Phase != "" && (o.Phase == "night") != event.Night {
 		return false, false, uitext.Text("combat.objective_wrong_hour", o.Phase)
@@ -158,6 +159,17 @@ func (qm *QuestManager) CreditObjective(id string, event ObjectiveEvent) (credit
 	q.Activity.Collected = append(q.Activity.Collected, o.Token)
 	q.countObjectives()
 	return true, q.Completed, ""
+}
+
+// PartReady reports whether the errand has come to this objective: it is under
+// way, the part is not spent and the ones it requires are done. The hour, the
+// boss, the item and the board of plates are checked apart.
+func (q *Quest) PartReady(token string) bool {
+	if q == nil || q.Completed || q.PartSpent(token) {
+		return false
+	}
+	o := q.Definition.Activity.Objective(token)
+	return o != nil && !slices.ContainsFunc(o.Requires, func(r string) bool { return !q.Activity.Has(r) })
 }
 
 // countObjectives brings an objective quest to what its activity has credited,

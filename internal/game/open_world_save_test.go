@@ -416,14 +416,14 @@ func TestOpenWorldTavernRegionScoping(t *testing.T) {
 		want := 0
 		for _, spawn := range md.NPCSpawns {
 			npc, err := character.CreateNPCFromConfig(spawn.NPCKey, 0, 0)
-			if err == nil && tavernChoice(npc, "tavern_rest") != nil {
+			if err == nil && npcIsTavern(npc) {
 				want++
 			}
 		}
 		authored += want
 		count := 0
 		for _, npc := range wm.OpenWorld.NPCs {
-			if tavernChoice(npc, "tavern_rest") != nil && g.npcOnMapRegion(npc, r.MapKey) {
+			if npcIsTavern(npc) && g.npcOnMapRegion(npc, r.MapKey) {
 				count++
 			}
 		}

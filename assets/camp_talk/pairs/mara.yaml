@@ -963,9 +963,9 @@ scenes:
   - id: nyra_mara_instrument
     kind: event
     cast: [nyra, mara]
-    if: {quest_done: [solstice_expedition]}
+    if: {quest_claimed: [solstice_expedition]}
     lines:
-      - {by: nyra, text: "I had a buyer in mind for that instrument from the camps. Then you handed it to Velna."}
+      - {by: nyra, text: "That instrument from the camps. My buyer would have paid twice what Velna did."}
       - {by: mara, text: "I know. That is why I carried it."}
 
   - id: nyra_mara_picked_up

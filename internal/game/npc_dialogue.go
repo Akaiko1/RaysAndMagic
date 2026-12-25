@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -213,17 +214,16 @@ func (g *MMGame) npcDialogueStateText(npc *character.NPC) string {
 			return d.Greeting + "\n" + g.adventureScheduleText(c.Map)
 		}
 	}
-	id, prop := activityProp(npc)
 	if npc.QuestPanel != "" {
-		switch q := g.questManager.GetQuest(id); {
-		case q != nil && q.Completed:
+		switch s := g.deviceErrandOf(npc); {
+		case s.done:
 			return d.VisitedMessage
-		case q != nil && d.ActiveMessage != "":
+		case d.ActiveMessage != "" && s.inPlay:
 			return d.ActiveMessage
 		}
 		return d.Greeting
 	}
-	if !npcGivesQuest(npc, id) && g.propCredited(id, prop) {
+	if row := activityChoice(npc); row != nil && !npcGivesQuest(npc, row.QuestID) && g.activityPartsSpent(d) {
 		return d.VisitedMessage
 	}
 	state := g.npcDialogueState(npc)
@@ -489,10 +489,10 @@ func (k npcDialogKind) drawsDialogueRows() bool {
 
 // npcShopHeaderLine is the line a TABBED shop prints above its rows: the NPC's
 // visited_message once its errand is spent and it authored one, else its
-// greeting, else the dialog's own stock phrase. A concluded giver keeps no
-// dialogue rows, so its conversation tab is gone (npcDialogHasTalkTab) and this
-// header is the ONLY surface left that can deliver the authored payoff line -
-// without it "The tower keeps no books of mine now" is content nobody sees.
+// greeting, else the dialog's own stock phrase. A concluded giver left with no
+// dialogue rows has no conversation tab (npcDialogHasTalkTab), and this header is
+// then the ONLY surface that can deliver the authored payoff line - without it
+// "The tower keeps no books of mine now" is content nobody sees.
 func (g *MMGame) npcShopHeaderLine(npc *character.NPC, stock string) string {
 	if npc == nil || npc.DialogueData == nil {
 		return stock
@@ -522,12 +522,11 @@ func npcIsCardCollector(npc *character.NPC) bool {
 	return npc != nil && npc.Type == character.NPCTypeCardCollector
 }
 
-// questPropAction is the action a quest-prop row declares. executeEncounterChoice
-// routes on the `prop:` block BEFORE the action switch, so a prop that borrowed a
-// dispatched name (tavern_rest, cast_buff, ...) would read as that action to every
-// rule that classifies rows - the service flag, choiceSurvivesConclusion - and
-// still run the prop handler. One reserved name, checked both ways at load, closes
-// the whole class instead of listing the names it must not collide with.
+// questPropAction is the action every quest-prop row declares, and no other row
+// may. The dispatch (executeEncounterChoice) and the rules that sort rows (the
+// service flag, choiceSurvivesConclusion) all read the action, so a prop under
+// another name (tavern_rest, cast_buff) would run as that action and its block
+// would be ignored.
 const questPropAction = "prop"
 
 // dialogAction is one row of the dialogue dispatch: what pressing the row does,
@@ -639,9 +638,10 @@ var dialogActions = map[string]dialogAction{
 
 // choiceSurvivesConclusion reports whether a row outlives the NPC's errand. A
 // SERVICE does - a house that handed out its last quest still rents rooms - and
-// anything that ADVANCES something is spent with it.
+// so does the question that leads to one. Anything that ADVANCES something is
+// spent with the errand.
 func choiceSurvivesConclusion(c *character.NPCDialogueChoice) bool {
-	return c != nil && dialogActions[c.Action].service
+	return c != nil && (dialogActions[c.Action].service || c.Action == "info" && slices.ContainsFunc(c.Choices, choiceSurvivesConclusion))
 }
 
 // npcChoiceWithheldByGate reports whether this choice is a service the NPC's
@@ -662,8 +662,16 @@ func (g *MMGame) npcServiceGateOpen(npc *character.NPC) bool {
 
 // npcPassageShut reports whether this door's way in still waits for a quest.
 func (g *MMGame) npcPassageShut(npc *character.NPC) bool {
-	c := npc.DialogueData.TopLevelChoice("enter_map")
-	return c != nil && !g.choiceAvailable(c)
+	return !g.questChainStepDone(passageQuest(npc.DialogueData))
+}
+
+// passageQuest is the quest a dialogue's way in waits for, "" when it opens at
+// once or leads nowhere.
+func passageQuest(d *character.NPCDialogue) string {
+	if c := d.TopLevelChoice("enter_map"); c != nil {
+		return c.RequiresQuest
+	}
+	return ""
 }
 
 func (g *MMGame) npcDialogKindFor(npc *character.NPC) npcDialogKind {
@@ -690,15 +698,19 @@ func (g *MMGame) npcDialogKindFor(npc *character.NPC) npcDialogKind {
 // skipped by accident.
 func npcDialogKindUngated(npc *character.NPC) npcDialogKind {
 	switch {
+	case character.IsWalkUpPropType(npc.Type):
+		return dialogKindGeneric // using it is all it does (useWalkUpProp): it opens no dialog
 	case npc.QuestPanel == character.QuestPanelReceiver:
 		return dialogKindReceiver
 	case npc.QuestPanel == character.QuestPanelPlates:
 		return dialogKindPlates
 	case npc.Type == character.NPCTypeThievesGuild:
 		return dialogKindThievesGuild
+	case lockedDoorClosed(npc):
+		return dialogKindChoices // its lock; an opened door is gone, and any service with it
 	case npcIsCardCollector(npc):
 		return dialogKindCardCollector
-	case tavernChoice(npc, "tavern_rest") != nil:
+	case npcIsTavern(npc):
 		return dialogKindTavern
 	case npcHasBuffService(npc):
 		// A paid-cast service is its own tabbed dialog (service rows + Talk),
@@ -740,13 +752,19 @@ func (g *MMGame) dialogueChoiceRect(npc *character.NPC, i, dialogX, dialogY, dia
 // either list without touching the live dialog position.
 func (g *MMGame) filterNPCChoices(npc *character.NPC, source []*character.NPCDialogueChoice) []*character.NPCDialogueChoice {
 	var out []*character.NPCDialogueChoice
-	state, questStep := g.npcDialogueState(npc), g.activeChainQuestID(npc)
+	state := g.npcDialogueState(npc)
 	for _, c := range source {
-		if g.choiceKeepsIn(npc, c, state, questStep) {
+		if g.choiceKeepsIn(npc, c, state) {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// choiceOpen reports whether a row's own gates are open: the quest it waits for,
+// and the step of the NPC's chain it belongs to.
+func (g *MMGame) choiceOpen(npc *character.NPC, c *character.NPCDialogueChoice) bool {
+	return g.choiceAvailable(c) && (c.QuestStep == "" || c.QuestStep == g.activeChainQuestID(npc))
 }
 
 // choiceKeepsIn is THE row rule: whether this choice is offered in the NPC's
@@ -758,8 +776,8 @@ func (g *MMGame) filterNPCChoices(npc *character.NPC, source []*character.NPCDia
 // quest rows and used-up props go, so a shut valve stops offering to be shut. Its
 // SERVICE does not: a house that handed out its last errand still rents rooms,
 // and a gate exists to open a service, not to spend it once.
-func (g *MMGame) choiceKeepsIn(npc *character.NPC, c *character.NPCDialogueChoice, state npcDialogState, questStep string) bool {
-	if c == nil || !g.choiceAvailable(c) || (c.QuestStep != "" && c.QuestStep != questStep) {
+func (g *MMGame) choiceKeepsIn(npc *character.NPC, c *character.NPCDialogueChoice, state npcDialogState) bool {
+	if !g.choiceOpen(npc, c) {
 		return false
 	}
 	if g.npcChoiceWithheldByGate(npc, c) {
@@ -778,14 +796,11 @@ func (g *MMGame) choiceKeepsIn(npc *character.NPC, c *character.NPCDialogueChoic
 	case "turn_in_quest":
 		return g.questManager.AwaitingClaim(c.QuestID)
 	case questPropAction:
-		// A delivery the errand's own giver takes is offered only while the
-		// errand is under way: Accept stands in for it before, the payout ends
-		// it. World props keep answering with their not_yet line until the
-		// errand needs no more of them.
-		if npcGivesQuest(npc, c.QuestID) {
-			return g.questManager.Underway(c.QuestID)
-		}
-		return !g.propSpent(c.QuestID, c.Prop)
+		// A world prop keeps its row and answers with not_yet before its errand: one
+		// with a token until the errand needs no more of it, a plain one until it is
+		// used. A delivery the errand's own giver takes is offered only while the
+		// errand is under way: Accept stands in for it before, the payout ends it.
+		return !g.propSpent(c.QuestID, c.Prop) && (!npcGivesQuest(npc, c.QuestID) || g.questManager.Underway(c.QuestID))
 	default:
 		return true
 	}
@@ -823,18 +838,16 @@ func (g *MMGame) npcChoiceRows(npc *character.NPC, source []*character.NPCDialog
 		return g.lockedDoorChoices(npc)
 	}
 	out := g.filterNPCChoices(npc, source)
-	// A buff-service NPC shows its paid casts as ICON ROWS on its own tab, so
-	// they must not also appear as text choices in the Talk tab list. Filtered
-	// at the top level only - a cast authored deeper in a conversation stays a
-	// normal choice and reachable.
-	if atRoot && npcHasBuffService(npc) {
-		kept := out[:0]
-		for _, c := range out {
-			if c.Action != "cast_buff" {
-				kept = append(kept, c)
-			}
-		}
-		out = kept
+	if atRoot {
+		out = slices.DeleteFunc(out, func(c *character.NPCDialogueChoice) bool { return !rowInTalk(c) })
 	}
 	return out
+}
+
+// rowInTalk reports whether a ROOT row belongs in the NPC's conversation. A
+// paid cast at the root makes its NPC a buff service (npcHasBuffService) and is an
+// ICON ROW on that service's own tab, so it does not also appear as text here. A
+// cast authored deeper in a conversation stays a normal choice and reachable.
+func rowInTalk(c *character.NPCDialogueChoice) bool {
+	return c != nil && c.Action != "cast_buff"
 }

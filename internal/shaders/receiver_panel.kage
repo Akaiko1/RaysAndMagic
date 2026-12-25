@@ -69,7 +69,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	time := custom.x
 	r := length(q)
 	cover := clamp((receiverEdgeR-r)/wide+.5, 0, 1)
-	turn := atan2(q.y, q.x)/6.2831853 + .5
+	turn := atan2(q.y, q.x+.000001)/6.2831853 + .5
 	stone, gold := vec3(.675, .647, .541), vec3(.745, .533, .22)
 	// The panel stands still, so it keeps grain that would crawl on a walk.
 	body := templeDial(q, vec2(wide*.5, 0), vec2(0, wide*.5), stone, .874)
@@ -108,7 +108,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 		vein := abs(fxNoise(q*31+cloud*1.6+17) - .5)
 		body = vec3(.10, .25, .19) * (.62 + .75*cloud + .25*(fxNoise(q*150)-.5))
 		body += vec3(.16, .26, .19) * (1 - smoothstep(0, .05, vein)) * .7
-		body *= .42 + .58*smoothstep(1, .80, length(u)) + .10*dot(u, -sky)
+		body *= .42 + .58*(1-smoothstep(.80, 1, length(u))) + .10*dot(u, -sky)
 		// The pocket: its walls run down from the outline, the pyramid's and
 		// the octahedron's to a point, the cube's to a floor, the ball's round.
 		fall := vec2(pocketEdge(k, u+vec2(.02, 0))-pocketEdge(k, u-vec2(.02, 0)), pocketEdge(k, u+vec2(0, .02))-pocketEdge(k, u-vec2(0, .02))) / .04
@@ -148,7 +148,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 		power = .11
 		if abs(asked-k) < .5 {
 			power = (1.0 + .14*sin(time*5.2)) * flicker
-			spin := atan2(u.y, u.x) - time*2.6
+			spin := atan2(u.y, u.x+.000001) - time*2.6
 			run = pow(.5+.5*cos(spin), 14) + pow(.5-.5*cos(spin), 14)
 			if abs(over-k) < .5 {
 				power *= 1.3
@@ -160,7 +160,7 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 		body += tint * inPocket(edge) * .34
 	}
 	far := abs(edge - tubeAt)
-	reach := smoothstep(1.52, 1.10, length(u))
+	reach := 1 - smoothstep(1.10, 1.52, length(u))
 	halo := (exp(-far*11)*.62 + exp(-far*3.4)*.34) * reach
 	body += body * tint * halo * power * 2.6
 	body += tint * halo * power * (.52 + .5*run)
@@ -170,11 +170,11 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	body = mix(body, tube, glass*reach)
 	if r < .050 {
 		body = templeGold(vec2(turn*12, .5+.42*dot(q/.05, sky)), gold, .95, .25, vec2(0))
-		body *= .55 + .45*smoothstep(.050, .044, r)
+		body *= .55 + .45*(1-smoothstep(.044, .050, r))
 	}
 	return vec4(clamp(body, 0, 1)*cover, cover) * color.a
 }
 
 // inPocket is how deep inside a pocket a point lies, for the glow of a shape
 // laid in it.
-func inPocket(edge float) float { return smoothstep(.02, -.30, edge) }
+func inPocket(edge float) float { return 1 - smoothstep(-.30, .02, edge) }

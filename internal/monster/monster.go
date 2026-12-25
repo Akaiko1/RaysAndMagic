@@ -562,7 +562,7 @@ type Monster3D struct {
 	// Trap volley (Abilities.TrapVolley) cadence state: the fresh volley
 	// replaces the old field.
 	TrapVolleyCD      status.DualClock // until the next volley
-	PassiveUntilQuest string           // while this quest is incomplete: only evades (blinks away when the party is near), never attacks
+	PassiveUntilQuest string           // while this quest is incomplete: never attacks; only evades with an EvadeRadiusTiles, sleeps sealed without (SealedUntilQuest)
 	EvadeRadiusTiles  float64          // evasive phase: blink when the party is within this many tiles
 	BossCooldownSecs  float64          // RT cooldown between evasive blinks (seconds)
 	BossCD            status.DualClock // between evasive blinks
@@ -769,6 +769,24 @@ func (d MonsterDefinition) IsPermanentSetPiece() bool {
 }
 
 func isPermanentSetPiece(idol, inert bool) bool { return idol || inert }
+
+// SealedUntilQuest is the quest this boss sleeps before, taking no damage; ""
+// for a boss that evades until its quest, which can be hurt all along.
+func (m *Monster3D) SealedUntilQuest() string {
+	return sealedUntilQuest(m.PassiveUntilQuest, m.EvadeRadiusTiles)
+}
+
+// SealedUntilQuest is the same for a definition.
+func (d MonsterDefinition) SealedUntilQuest() string {
+	return sealedUntilQuest(d.PassiveUntilQuest, d.EvadeRadiusTiles)
+}
+
+func sealedUntilQuest(quest string, evadeRadiusTiles float64) string {
+	if evadeRadiusTiles > 0 {
+		return ""
+	}
+	return quest
+}
 
 func (m *Monster3D) ActiveWard() *config.ObjectWard {
 	if m == nil || m.WardSource == nil {

@@ -176,7 +176,7 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 
 	if err := game.ValidateNPCCatalog(character.NPCConfigInstance.NPCs, cfg.Graphics.SizeClasses); err != nil {
-		log.Fatalf("NPC catalog: %v", err)
+		log.Fatal(err)
 	}
 
 	return cfg, monsterCfg

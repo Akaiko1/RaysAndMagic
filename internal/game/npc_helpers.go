@@ -50,8 +50,18 @@ func probeUngatedNPC(npcKey string) (*character.NPC, error) {
 	if npc == nil {
 		return nil, fmt.Errorf("NPC %q could not be built", npcKey)
 	}
+	return openedNPC(npc), nil
+}
+
+// openedNPC is a freshly built NPC as the party finds it once its service is
+// open: with no gate, and a summoner with the rows buildStatueChoices lays, of
+// which it always has the Leave.
+func openedNPC(npc *character.NPC) *character.NPC {
 	npc.RequiresQuest = ""
-	return npc, nil
+	if len(npc.Summons) > 0 && npc.DialogueData != nil {
+		npc.DialogueData = npc.DialogueData.WithChoices([]*character.NPCDialogueChoice{{Action: "leave"}})
+	}
+	return npc
 }
 
 // npcDataHasGatedService reports whether an authored NPC owns a service
@@ -113,10 +123,24 @@ func (g *MMGame) npcDialogHasTalkTab(npc *character.NPC) bool {
 func (g *MMGame) validateNPCDispatch() error {
 	for _, check := range []func() error{g.validateNPCCastBuffs, g.validateServicesAreReachable, g.validateDialogueRowsAreDrawable, g.validateDialogueActionsAreDispatched} {
 		if err := check(); err != nil {
-			return err
+			return npcFileError(err)
 		}
 	}
 	return nil
+}
+
+// npcFileError names the file of an NPC catalog check, for the author who has to
+// open it.
+func npcFileError(err error) error {
+	if err != nil {
+		return fmt.Errorf("assets/npcs.yaml: %w", err)
+	}
+	return nil
+}
+
+// mapConfigError is the same for a check of one map's configuration.
+func mapConfigError(mapKey string, err error) error {
+	return fmt.Errorf("assets/map_configs.yaml: map %q: %w", mapKey, err)
 }
 
 // validateServicesAreReachable fails the boot when an NPC carries a service
@@ -144,8 +168,8 @@ func (g *MMGame) validateServicesAreReachable() error {
 	return nil
 }
 
-// servicesReachableFor is the rule above for one definition; npc is its
-// ungated build.
+// servicesReachableFor is the rule above for one definition; npc is its build,
+// opened (openedNPC).
 func (g *MMGame) servicesReachableFor(npcKey string, data *character.NPCData, npc *character.NPC) error {
 	kind := g.npcDialogKindFor(npc)
 	switch {
@@ -156,28 +180,42 @@ func (g *MMGame) servicesReachableFor(npcKey string, data *character.NPCData, np
 		return fmt.Errorf("NPC %q offers training but resolves to the %s dialog - its training would never be drawn", npcKey, kind)
 	case npcHasMerchant(npc) && !kind.drawsShop():
 		hint := ""
-		if kind == dialogKindChoices {
+		if character.IsLockedDoor(npc) {
+			hint = "; an opened door is gone, so give the shop to another NPC"
+		} else if kind == dialogKindChoices {
 			hint = "; set shop_dialogue to give the shop its own tab"
 		}
 		return fmt.Errorf("NPC %q has shop stock but resolves to the %s dialog - its shop would never be drawn%s", npcKey, kind, hint)
 	case data.ShopDisplay != "" && !kind.drawsShop():
 		return fmt.Errorf("NPC %q has shop_display but resolves to the %s dialog - its shop display would never be drawn", npcKey, kind)
+	case data.ArenaBoard && kind != dialogKindArenaGladiator:
+		return fmt.Errorf("NPC %q has arena_board but resolves to the %s dialog - its champions' board would never be drawn; it needs a shop and a dialogue row", npcKey, kind)
+	case data.HideWhenVisited && npcOwnsGatedService(npc, kind):
+		return fmt.Errorf("NPC %q has hide_when_visited, which takes its services away for good once it is done: drop hide_when_visited", npcKey)
 	}
 	return nil
 }
 
-// NPCShopOffer answers, for the editor, whether shop stock added to this
-// authored NPC would be drawn, and whether it needs shop_dialogue to share the
-// dialog with the NPC's conversation. dialog names the dialog it would open.
-func NPCShopOffer(key string, data *character.NPCData) (ok, shopDialogue bool, dialog string) {
+// ShopOffer tells the editor how a shop of an authored NPC would show.
+type ShopOffer struct {
+	Drawn     bool   // stock on it would be on the screen
+	Tabbed    bool   // the shop shares its dialog with the conversation, a champions' board too
+	NeedsFlag bool   // sharing takes shop_dialogue, which nothing else on the NPC stands in for
+	Dialog    string // the dialog it would open
+}
+
+// NPCShopOffer answers it for this definition.
+func NPCShopOffer(key string, data *character.NPCData) ShopOffer {
 	if data == nil {
-		return false, false, ""
+		return ShopOffer{}
 	}
-	npc := character.NewNPCFromData(key, data, 0, 0)
-	npc.RequiresQuest = ""
-	npc.SellAvailable, npc.ShopDialogue = true, true
+	npc := openedNPC(character.NewNPCFromData(key, data, 0, 0))
+	npc.SellAvailable, npc.ShopDialogue = true, false
+	alone := npcDialogKindUngated(npc).drawsShop()
+	npc.ShopDialogue = true
 	kind := npcDialogKindUngated(npc)
-	return kind.drawsShop(), kind == dialogKindArenaGladiator, kind.String()
+	tabbed := kind == dialogKindArenaGladiator
+	return ShopOffer{kind.drawsShop() && !data.HideWhenVisited, tabbed, tabbed && !alone, kind.String()}
 }
 
 // sortedMapKeys orders any keyed catalog for VALIDATION: a boot check that
@@ -255,12 +293,12 @@ func (g *MMGame) validateDialogueRowsAreDrawable() error {
 	}
 	for _, npcKey := range sortedMapKeys(character.NPCConfigInstance.NPCs) {
 		data := character.NPCConfigInstance.NPCs[npcKey]
-		if data == nil || data.Dialogue == nil || len(data.Dialogue.Choices) == 0 {
+		if data == nil || len(data.Summons) == 0 && (data.Dialogue == nil || len(data.Dialogue.Choices) == 0) {
 			continue
 		}
 		npc, err := probeUngatedNPC(npcKey)
 		if err != nil {
-			return fmt.Errorf("NPC %q authors dialogue rows but cannot be built: %w", npcKey, err)
+			return fmt.Errorf("NPC %q authors dialogue rows or summons but cannot be built: %w", npcKey, err)
 		}
 		if err := g.dialogueRowsDrawableFor(npcKey, data, npc, nil); err != nil {
 			return err
@@ -270,10 +308,28 @@ func (g *MMGame) validateDialogueRowsAreDrawable() error {
 }
 
 // dialogueRowsDrawableFor is the rule above for one definition; npc is its
-// ungated build. A leave row passes anywhere, since a fixed dialog closes
-// itself, except mustDraw: a row being added must actually be drawn.
+// build, opened (openedNPC). A leave row passes in any dialog, since a fixed one
+// closes itself, except mustDraw: a row being added must actually be drawn.
 func (g *MMGame) dialogueRowsDrawableFor(npcKey string, data *character.NPCData, npc *character.NPC, mustDraw *character.NPCDialogueChoice) error {
-	kind := g.npcDialogKindFor(npc)
+	kind, locked := g.npcDialogKindFor(npc), character.IsLockedDoor(npc)
+	if len(data.Summons) > 0 {
+		if data.Dialogue == nil {
+			return fmt.Errorf("NPC %q summons, which needs a dialogue to choose the summons in", npcKey)
+		}
+		if locked || !kind.drawsDialogueRows() {
+			return fmt.Errorf("NPC %q summons, but opens no dialog that would draw the summons", npcKey)
+		}
+	}
+	// Summons (buildStatueChoices) and a lock (lockedDoorChoices) lay their own
+	// rows, a Leave included, over the authored ones.
+	if len(data.Summons) > 0 || locked {
+		return data.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
+			if c.Action == "leave" && c != mustDraw {
+				return nil
+			}
+			return fmt.Errorf("NPC %q: its dialog shows nothing but its summons or its lock, so its %q row %q is never drawn", npcKey, c.Action, c.Text)
+		})
+	}
 	if kind.drawsDialogueRows() || data.Dialogue == nil {
 		return nil
 	}
@@ -298,13 +354,13 @@ func (g *MMGame) dialogueRowsDrawableFor(npcKey string, data *character.NPCData,
 					offender = fmt.Errorf("NPC %q resolves to the tavern dialog, which draws only its first %q row %q, never %q",
 						npcKey, c.Action, first.Text, c.Text)
 				}
-			} else if c.Action != "leave" || c == mustDraw {
+			} else if c.Action != "leave" || c == mustDraw || character.IsWalkUpPropType(npc.Type) {
 				// Everything else needs a gate to be reachable at all: while
 				// requires_quest is unpaid the dispatch downgrades to choices.
 				if data.RequiresQuest == "" {
 					offender = fmt.Errorf("NPC %q resolves to the %s dialog, which draws no authored rows, so its %q row %q is never drawn anywhere",
 						npcKey, kind, c.Action, c.Text)
-				} else if (c.Action == "give_quest" || c.Action == "turn_in_quest") && c.QuestID != data.RequiresQuest {
+				} else if (c.Action == "give_quest" || c.Action == "turn_in_quest" || c.Prop != nil) && c.QuestID != data.RequiresQuest {
 					offender = fmt.Errorf("NPC %q resolves to the %s dialog, which draws no authored rows, so its %q row for quest %q could only ever be reached while requires_quest %q is unpaid - it would be unreachable for the rest of the run",
 						npcKey, kind, c.Action, c.QuestID, data.RequiresQuest)
 				}

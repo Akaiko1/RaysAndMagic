@@ -44,6 +44,17 @@ func setupPreviewSandboxTest(t *testing.T) *config.Config {
 	return cfg
 }
 
+// fxPreviewForTest opens the effect sandbox and shuts it down with the test.
+func fxPreviewForTest(t *testing.T, cfg *config.Config) *FxPreview {
+	t.Helper()
+	p, err := NewFxPreview(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.g.Shutdown)
+	return p
+}
+
 // Invariant: preview stages need content, not campaign maps or a journal;
 // ordinary game startup still rejects missing campaign maps. Case table:
 // Mobs/FX first, either tab after the other, with/without a global journal.
@@ -81,12 +92,7 @@ func TestPreviewSandboxCampaignIsolation(t *testing.T) {
 					mobs.Step()
 				}
 				openFX := func() {
-					var err error
-					fx, err = NewFxPreview(cfg)
-					if err != nil {
-						t.Fatal(err)
-					}
-					t.Cleanup(fx.g.Shutdown)
+					fx = fxPreviewForTest(t, cfg)
 					if len(fx.Items()) == 0 {
 						t.Fatal("empty FX catalog")
 					}

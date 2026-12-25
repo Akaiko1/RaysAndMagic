@@ -1,9 +1,12 @@
 package game
 
 import (
+	"math"
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/items"
+	"ugataima/internal/quests"
 	"ugataima/internal/world"
 )
 
@@ -43,20 +46,124 @@ func onMap(t *testing.T, g *MMGame, npc *character.NPC, when string, want bool) 
 	}
 }
 
-// underPointer checks that a click on the screen's middle column finds the NPC
-// standing in front of the party.
-func underPointer(t *testing.T, g *MMGame, npc *character.NPC) {
+// figureAt stands the party before a device, off the middle of its view, and
+// tells where a frame paints its first figure: the point so many radii right of
+// and below the middle.
+func figureAt(t *testing.T, g *MMGame, npc *character.NPC) func(right, down float64) (x, y int) {
 	t.Helper()
 	ts := g.config.GetTileSize()
+	npc.X, npc.Y = 10.5*ts, 10.5*ts
 	g.world.NPCs, g.renderHelper = []*character.NPC{npc}, NewRenderingHelper(g)
-	g.camera.X, g.camera.Y, g.camera.Angle = npc.X-1.5*ts, npc.Y, 0
+	g.camera.X, g.camera.Y, g.camera.Angle = npc.X-1.5*ts, npc.Y, .45
 	g.camera.FOV, g.camera.ViewDist = squareProjectionFOV(g.worldWidth(), g.worldHeight()), 20*ts
-	for y := range g.config.GetScreenHeight() {
-		if hit, _ := g.findNPCAtScreen(g.config.GetScreenWidth()/2, y); hit == npc {
-			return
+	g.gameLoop.worldProjection = g.widePaniniProjection()
+	r := &Renderer{game: g}
+	r.startPropModels()
+	r.worldMesh.joinProps()
+	if len(r.floatingShapes) == 0 {
+		t.Fatalf("%s shows no figure", npc.Key)
+	}
+	s := r.floatingShapes[0]
+	return func(right, down float64) (x, y int) {
+		px, py := g.gameLoop.worldProjection.presentedPoint(s.screenX+right*s.radius, s.midY+down*s.radius)
+		return int(px), int(py)
+	}
+}
+
+// A device is picked by its figure where that is painted, in every view, and no
+// more once the figure is taken or a wall hides it.
+func TestPointerFindsADeviceByItsFigure(t *testing.T) {
+	h, _, npc := deviceHarness(t)
+	g := h.g
+	for _, id := range []string{"solstice_anchors", "solstice_schedule"} {
+		if err := g.questManager.ActivateQuest(id); err != nil {
+			t.Fatal(err)
 		}
 	}
-	t.Fatalf("no click finds %s", npc.Key)
+	stand, receiver := npc("solstice_anchors_recover_fire"), npc("solstice_anchors_receiver")
+	useStand(g, npc("solstice_anchors_recover_water"))
+	if !g.layElement(receiver, character.ElementWater, character.ElementWater) {
+		t.Fatal("fixture: the receiver refused the ball")
+	}
+	picked := func(x, y int, by *character.NPC) bool {
+		hit, _ := g.findNPCAtScreen(x, y)
+		return hit == by
+	}
+	// Points of the room a figure turns in and points beside it, in its radii: a
+	// circle that faces the party. The disc lies level: its far rim shows from
+	// -.08 up to -.21, its near one from .13 down to .24.
+	type points [][2]float64
+	round, over := points{{0, -.95}, {0, 0}, {.95, 0}, {-.95, 0}}, points{{0, -1.1}}
+	disc := npc("solstice_schedule_alignment")
+	devices := []struct {
+		*character.NPC
+		painted, beside points
+	}{
+		{stand, round, over},
+		{receiver, round, over},
+		{npc("solstice_schedule_day_reading"), round, over},
+		{npc("solstice_schedule_night_reading"), round, over},
+		{disc, points{{0, 0}, {0, -.15}, {0, .18}, {.93, 0}, {-.93, 0}}, points{{0, -.3}, {1.4, 0}, {-1.4, 0}}},
+	}
+	for _, view := range []struct {
+		name         string
+		wide, panini bool
+	}{{"Classic", false, false}, {"Wide", true, false}, {"Panini", true, true}} {
+		g.combatPreferences.WideView, g.combatPreferences.PaniniDisabled = view.wide, !view.panini
+		for _, figure := range devices {
+			device := figure.NPC
+			g.depthBuffer, g.wallTopBuffer = nil, nil
+			at := figureAt(t, g, device)
+			for _, p := range figure.painted {
+				if x, y := at(p[0], p[1]); !picked(x, y, device) {
+					t.Errorf("%s: %s is not found by its figure at %v", view.name, device.Key, p)
+				}
+			}
+			for _, p := range figure.beside {
+				if x, y := at(p[0], p[1]); picked(x, y, device) {
+					t.Errorf("%s: %s answers beside its figure, at %v", view.name, device.Key, p)
+				}
+			}
+			x, y := at(figure.painted[0][0], figure.painted[0][1])
+			foot := y
+			for at := y; at < g.config.GetScreenHeight(); at++ {
+				if picked(x, at, device) {
+					foot = at
+				}
+			}
+			// A wall before it, first over the whole view, then up to the figure.
+			_, row := g.uiToWorldPoint(x, y)
+			g.depthBuffer, g.wallTopBuffer = make([]float64, g.worldWidth()), make([]float64, g.worldWidth())
+			if picked(x, y, device) {
+				t.Errorf("%s: %s is found through a wall", view.name, device.Key)
+			}
+			for i := range g.wallTopBuffer {
+				g.wallTopBuffer[i] = float64(row + 2)
+			}
+			if !picked(x, y, device) || foot == y || picked(x, foot, device) {
+				t.Errorf("%s: %s over a low wall: figure found %v, foot at %d (figure at %d) found %v", view.name, device.Key, picked(x, y, device), foot, y, picked(x, foot, device))
+			}
+			if device != disc {
+				continue
+			}
+			// The party looks past the disc's right: a wall as far as its middle
+			// hides that side and leaves the nearer one.
+			for i := range g.depthBuffer {
+				g.depthBuffer[i], g.wallTopBuffer[i] = 1.5*math.Cos(g.camera.Angle)*g.config.GetTileSize(), 0
+			}
+			far, _ := at(.93, 0)
+			near, _ := at(-.93, 0)
+			if picked(far, y, device) || !picked(near, y, device) {
+				t.Errorf("%s: a wall through the disc's middle: far side found %v, near side %v", view.name, picked(far, y, device), picked(near, y, device))
+			}
+		}
+	}
+	g.depthBuffer, g.wallTopBuffer = nil, nil
+	x, y := figureAt(t, g, stand)(0, 0)
+	useStand(g, stand)
+	if picked(x, y, stand) {
+		t.Error("a taken shape still answers the pointer")
+	}
 }
 
 // A shape leaves the tray only once it is carried, and stays only in the hollow
@@ -90,11 +197,11 @@ func TestReceiverTakesEachShapeInItsOwnHollow(t *testing.T) {
 	} {
 		if tc.take != "" {
 			stand := npc("solstice_anchors_recover_" + tc.take)
-			if g.litSockets(stand) == 0 {
+			if g.propPose(stand).filled == 0 {
 				t.Fatalf("%s: the stand is dark under its shape", tc.name)
 			}
 			useStand(g, stand)
-			if g.litSockets(stand) != 0 {
+			if g.propPose(stand).filled != 0 {
 				t.Fatalf("%s: the stand still shines without its shape", tc.name)
 			}
 		}
@@ -116,7 +223,7 @@ func TestReceiverTakesEachShapeInItsOwnHollow(t *testing.T) {
 		fp.idle()
 		h.pointerStep()
 		q := g.questManager.GetQuest(id)
-		if got := g.receiverFilled(receiver); got != tc.filled || q.CurrentCount != tc.count || q.Completed != tc.ready || (g.device.note != "") != tc.refused {
+		if got, _ := g.receiverElements(receiver); got != tc.filled || q.CurrentCount != tc.count || q.Completed != tc.ready || (g.device.note != "") != tc.refused {
 			t.Fatalf("%s: filled %04b, count %d, completed %v, note %q", tc.name, got, q.CurrentCount, q.Completed, g.device.note)
 		}
 		g.closeConversation()
@@ -126,13 +233,48 @@ func TestReceiverTakesEachShapeInItsOwnHollow(t *testing.T) {
 	off, chosen := false, g.config.PlayerProps3D
 	t.Cleanup(func() { g.config.PlayerProps3D = chosen })
 	g.config.PlayerProps3D = &off
-	underPointer(t, g, receiver)
+	x, y := figureAt(t, g, receiver)(0, 0)
+	if hit, _ := g.findNPCAtScreen(x, y); hit != receiver {
+		t.Fatalf("a click on a laid shape finds %v", hit)
+	}
+}
+
+// The plates of a board of any size take all of it between them: a press lands
+// on the plate painted there, up to the last pixel.
+func TestPlatesShareTheWholeBoard(t *testing.T) {
+	for size := 4; size <= 8; size++ {
+		l := newDeviceLayout(layoutRect{0, 0, deviceDialogWidth, deviceDialogHeight}, size)
+		for y := l.board.y; y < l.board.bottom(); y++ {
+			for x := l.board.x; x < l.board.right(); x++ {
+				at := l.plateAt(x, y)
+				if at < 0 || at >= size*size {
+					t.Fatalf("board of %d: nothing at %d, %d", size, x, y)
+				}
+				px, py, side := l.plate(at)
+				if off := max(math.Abs(float64(x)+.5-px), math.Abs(float64(y)+.5-py)); off > side/2+1e-9 {
+					t.Fatalf("board of %d: a press at %d, %d takes plate %d, %.1f away", size, x, y, at, off)
+				}
+			}
+		}
+		if l.plateAt(l.board.right(), l.board.y) >= 0 || l.plateAt(l.board.x-1, l.board.y) >= 0 {
+			t.Errorf("board of %d answers beside itself", size)
+		}
+	}
+}
+
+// wallPlates gives the disc's errand rules of the test's own, and a board they
+// can deal: its dead plates wall off the first two rows.
+func wallPlates(g *MMGame) quests.PlateBoard {
+	r := g.questManager.Definitions()["solstice_schedule"].Activity.PlateRules()
+	r.Size, r.Dead, r.SunShare, r.DischargeShare = 6, 8, .5, .2
+	return quests.PlateBoard{Size: 6, Dead: 0xff << 12, Sun: 0xfff | 0b11<<20}
 }
 
 // The disc through its panel, with every set of readings: a marked plate takes
 // no press, a dead one costs every hero a fifth of full health and spends the
 // board, the next click sets it anew, the last live plate finishes the errand.
-// The disc is there from the errand to its reward.
+// The disc is there from the errand to its reward, and dead metal while its row
+// waits for another errand.
 func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 	h, _, npc := deviceHarness(t)
 	g := h.g
@@ -141,9 +283,10 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		day, night bool
-	}{{"no reading", false, false}, {"sun stand", true, false}, {"both stands", true, true}} {
+	}{{"no reading", false, false}, {"sun stand", true, false}, {"moon stand", false, true}, {"both stands", true, true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			g.questManager = loadTestQuestManager(t)
+			g.questManager, g.party = loadTestQuestManager(t), character.NewParty(g.config)
+			wall := wallPlates(g)
 			onMap(t, g, disc, "before the errand", false)
 			if err := g.questManager.ActivateQuest(id); err != nil {
 				t.Fatal(err)
@@ -158,7 +301,7 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 			for _, reading := range readings {
 				for _, night := range []bool{false, true} {
 					g.dayNightIsNight = night
-					if shines := g.litSockets(npc(reading.key)) != 0; shines != (night == reading.night) {
+					if shines := g.propPose(npc(reading.key)).filled != 0; shines != (night == reading.night) {
 						t.Fatalf("%s shines %v, night %v", reading.key, shines, night)
 					}
 				}
@@ -166,19 +309,23 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 					g.dayNightIsNight = reading.night
 					useStand(g, npc(reading.key))
 				}
-				if offers(reading.key) == reading.use {
-					t.Fatalf("%s: plates copied %v, still offered %v", reading.key, reading.use, !reading.use)
+				g.dayNightIsNight = reading.night
+				if shines := g.propPose(npc(reading.key)).filled != 0; offers(reading.key) == reading.use || shines == reading.use {
+					t.Fatalf("%s: plates copied %v, offered %v, shines %v", reading.key, reading.use, offers(reading.key), shines)
 				}
 			}
-			for _, m := range g.party.Members {
-				m.HitPoints, m.MaxHitPoints = 100, 100
+			// Nothing on these heroes turns a shock: full health alone sets it.
+			full, left := []int{100, 250, 40, 3}, []int{100, 90, 30, 3}
+			for i, m := range g.party.Members {
+				m.Equipment, m.Skills, m.Endurance = map[items.EquipSlot]items.Item{}, nil, 0
+				m.HitPoints, m.MaxHitPoints = left[i], full[i]
 			}
 			h.loop.inputHandler.openNPCInteraction(disc)
 			q := g.questManager.GetQuest(id)
 			click := func(at int, right bool) {
 				t.Helper()
-				r := newDeviceLayout(npcDialogLayout(g), g.platesOf(disc).Size).plate(at)
-				h.clicks(right, r.x+r.w/2, r.y+r.h/2, 1)
+				x, y, _ := newDeviceLayout(npcDialogLayout(g), g.platesOf(disc).Size).plate(at)
+				h.clicks(right, int(x), int(y), 1)
 			}
 			first := func(match func(at int) bool) int {
 				t.Helper()
@@ -195,6 +342,16 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 				t.Fatalf("shown sun %b, moon %b, count %d", v.sun, v.moon, q.CurrentCount)
 			}
 
+			row := activityChoice(disc)
+			row.RequiresQuest = "solstice_survey"
+			before := q.Activity.Plates
+			click(7, true)
+			click(7, false)
+			if q.Activity.Plates != before || g.npcDialogueStateText(disc) != disc.DialogueData.Greeting {
+				t.Fatalf("a disc waiting for another errand took a click: %+v", q.Activity.Plates)
+			}
+			row.RequiresQuest = ""
+
 			click(7, true)
 			click(7, false)
 			if q.Activity.Plates.Pressed != 0 || !q.Activity.Plates.Marked.Has(7) {
@@ -202,20 +359,19 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 			}
 			click(7, true)
 
-			// The strike. A board nobody has read is fixed by its first press,
-			// which may be the strike itself.
-			if !q.Activity.Plates.Dealt() {
-				click(0, false)
+			// The strike, on a board one press cannot clear.
+			q.Activity.Plates = wall
+			click(0, false)
+			if b := q.Activity.Plates; b.Pressed == 0 || b.Burnt() || q.Completed {
+				t.Fatalf("after a live plate: %+v, completed %v", b, q.Completed)
 			}
-			if !q.Activity.Plates.Burnt() {
-				click(first(q.Activity.Plates.Dead.Has), false)
-			}
+			click(first(wall.Dead.Has), false)
 			if !q.Activity.Plates.Burnt() || q.Completed || !g.dialogActive {
 				t.Fatalf("after a dead plate: %+v, completed %v, open %v", q.Activity.Plates, q.Completed, g.dialogActive)
 			}
-			for _, m := range g.party.Members {
-				if lost := 100 - m.HitPoints; lost < 1 || lost > 20 {
-					t.Fatalf("%s lost %d of 100", m.Name, lost)
+			for i, want := range []int{80, 40, 22, 2} {
+				if m := g.party.Members[i]; m.HitPoints != want {
+					t.Fatalf("%s: health %d of %d, want %d", m.Name, m.HitPoints, m.MaxHitPoints, want)
 				}
 			}
 
@@ -224,15 +380,14 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 			if b := q.Activity.Plates; b.Pressed != 0 || g.party.Members[0].HitPoints != hurt {
 				t.Fatalf("the click after a strike did not just set the board: %+v", b)
 			}
-			for tries := 0; !q.Completed; tries++ {
-				if tries > 400 {
-					t.Fatalf("the board never cleared: %+v", q.Activity.Plates)
+			q.Activity.Plates = wall
+			for range wall.Live().Count() {
+				if b := q.Activity.Plates; !b.Cleared() {
+					click(first(func(at int) bool { return b.Live().Has(at) && !b.Pressed.Has(at) }), false)
 				}
-				b := q.Activity.Plates
-				click(first(func(at int) bool { return !b.Dealt() || b.Burnt() || b.Live().Has(at) && !b.Pressed.Has(at) }), false)
 			}
-			if q.CurrentCount != 1 || g.party.Members[0].HitPoints <= 0 {
-				t.Fatalf("count %d, health %d", q.CurrentCount, g.party.Members[0].HitPoints)
+			if !q.Completed || q.CurrentCount != 1 || g.party.Members[0].HitPoints != hurt {
+				t.Fatalf("completed %v, count %d, health %d", q.Completed, q.CurrentCount, g.party.Members[0].HitPoints)
 			}
 			g.closeConversation()
 			onMap(t, g, disc, "cleared", true)
@@ -244,5 +399,27 @@ func TestScheduleDiscPlaysThroughItsPanel(t *testing.T) {
 			q.RewardsClaimed = true
 			onMap(t, g, disc, "after the reward", false)
 		})
+	}
+
+	// The shock that fells the last hero ends the game from the open panel, in
+	// the frame of the click.
+	g.questManager, g.party = loadTestQuestManager(t), character.NewParty(g.config)
+	wall := wallPlates(g)
+	if err := g.questManager.ActivateQuest(id); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range g.party.Members {
+		m.HitPoints, m.MaxHitPoints = 10, 100
+	}
+	g.questManager.GetQuest(id).Activity.Plates = wall
+	h.loop.inputHandler.openNPCInteraction(disc)
+	l, dead := newDeviceLayout(npcDialogLayout(g), wall.Size), 2*wall.Size
+	x, y, _ := l.plate(dead)
+	if at := l.plateAt(int(x), int(y)); at != dead || !wall.Dead.Has(dead) {
+		t.Fatalf("fixture: the click lands on plate %d, want the dead %d", at, dead)
+	}
+	h.clicks(false, int(x), int(y), 1)
+	if !g.gameOver || g.dialogActive {
+		t.Fatalf("after a fatal shock: game over %v, panel open %v, health %d", g.gameOver, g.dialogActive, g.party.Members[0].HitPoints)
 	}
 }

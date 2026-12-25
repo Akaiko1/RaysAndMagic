@@ -7,6 +7,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/quests"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -105,29 +106,38 @@ func (l deviceLayout) shapeAt(px, py int, waiting elementFlags) int {
 
 type elementFlags [len(character.ElementNames)]bool
 
-func (l deviceLayout) plate(at int) layoutRect {
-	side := l.board.w / l.size
-	return layoutRect{l.board.x + at%l.size*side, l.board.y + at/l.size*side, side, side}
+// plate is the middle of a plate and its side; the plates share out the whole
+// board, to a fraction of a pixel.
+func (l deviceLayout) plate(at int) (x, y, side float64) {
+	side = float64(l.board.w) / float64(l.size)
+	return float64(l.board.x) + (float64(at%l.size)+.5)*side, float64(l.board.y) + (float64(at/l.size)+.5)*side, side
 }
 
-// plateAt is the plate under a point, or -1.
+// plateAt is the plate that covers the middle of a pixel, or -1.
 func (l deviceLayout) plateAt(px, py int) int {
-	side := l.board.w / l.size
 	x, y := px-l.board.x, py-l.board.y
-	if x < 0 || y < 0 || x >= side*l.size || y >= side*l.size {
+	if x < 0 || y < 0 || x >= l.board.w || y >= l.board.h {
 		return -1
 	}
-	return y/side*l.size + x/side
+	return (2*y+1)*l.size/(2*l.board.h)*l.size + (2*x+1)*l.size/(2*l.board.w)
 }
 
 // deviceQuad paints one square of a device's shader, in units of radius around
 // a middle on the panel.
 func (ui *UISystem) deviceQuad(dst *ebiten.Image, shader string, x, y, radius, half float64, look ebiten.Vertex) {
-	m, s := &ui.deviceMesh, uiScaleOf(dst)
-	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
-	x, y, radius = x*s, y*s, radius*s
-	m.quad(x-half*radius, y-half*radius, x+half*radius, y+half*radius, x, y, radius, look)
+	ui.addDeviceQuad(uiScaleOf(dst), x, y, radius, half, look)
+	ui.drawDeviceQuads(dst, shader)
+}
+
+func (ui *UISystem) addDeviceQuad(scale, x, y, radius, half float64, look ebiten.Vertex) {
+	x, y, radius = x*scale, y*scale, radius*scale
+	ui.deviceMesh.quad(x-half*radius, y-half*radius, x+half*radius, y+half*radius, x, y, radius, look)
+}
+
+func (ui *UISystem) drawDeviceQuads(dst *ebiten.Image, shader string) {
+	m := &ui.deviceMesh
 	dst.DrawTrianglesShader(m.vertices, m.indices, shaderProgram(shader), &m.options)
+	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 }
 
 // deviceLook is the four numbers a device's shader reads.
@@ -167,16 +177,8 @@ func (ui *UISystem) drawReceiverPanel(dst *ebiten.Image, dlg layoutRect) {
 	if d.note != "" {
 		ui.deviceText(dst, l, y+4, gameplayInk.heading, d.note)
 	}
-	filled := g.receiverFilled(npc)
-	var waiting elementFlags
-	inPlay := false
-	for _, c := range npc.DialogueData.Choices {
-		if element, ok := choiceElement(c); ok {
-			waiting[element] = g.elementState(c) == elementWaiting
-			q := g.questManager.GetQuest(c.QuestID)
-			inPlay = inPlay || q != nil && !q.Completed
-		}
-	}
+	filled, waiting := g.receiverElements(npc)
+	inPlay := g.deviceErrandOf(npc).inPlay
 
 	// The hollow a shape belongs to answers the pointer on that shape.
 	px, py := pointerPosition()
@@ -326,17 +328,24 @@ func (ui *UISystem) drawPlatesPanel(dst *ebiten.Image, dlg layoutRect) {
 	if inPlay {
 		at = l.plateAt(pointerPosition())
 	}
-	side := float64(l.board.w / l.size)
+	scale := uiScaleOf(dst)
+	var numbers [quests.MaxPlates]int
 	for i := range l.size * l.size {
 		state, mark, number := v.look(i)
+		numbers[i] = number
 		look := deviceLook(discPartPlate, float64(state), float64(mark), float64(i))
 		if i == at && state == plateShut && !v.Burnt() {
 			look.Custom3 += .5
 		}
 		look.ColorR = float32(math.Mod(now, 600)) // a plate reads the time here
-		cell := l.plate(i)
-		ui.deviceQuad(dst, "schedule_disc.kage", float64(cell.x)+side/2, float64(cell.y)+side/2, side/2, 1, look)
+		x, y, side := l.plate(i)
+		ui.addDeviceQuad(scale, x, y, side/2, 1, look)
+	}
+	ui.drawDeviceQuads(dst, "schedule_disc.kage")
+	for i, number := range numbers[:l.size*l.size] {
 		if number > 0 {
+			midX, midY, side := l.plate(i)
+			cell := layoutRect{int(midX - side/2), int(midY - side/2), int(side), int(side)}
 			text := strconv.Itoa(number)
 			x := cell.x + (cell.w-uiTextWidth(text)*readingTextScale)/2
 			drawScaledTextSegments(dst, []coloredTextSegment{{text, plateInks[min(number, len(plateInks)-1)]}}, x, activeUIFont().scaledRowTextY(cell, readingTextScale), readingTextScale)

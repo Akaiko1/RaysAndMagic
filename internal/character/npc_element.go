@@ -26,14 +26,26 @@ const (
 // QuestPanels is the closed set of NPCData.QuestPanel.
 var QuestPanels = []string{QuestPanelReceiver, QuestPanelPlates}
 
+// QuestPanelShape is the one 3D shape a device with this panel can stand as, ""
+// where the panel asks for none.
+func QuestPanelShape(panel string) string {
+	switch panel {
+	case QuestPanelReceiver:
+		return propShapeReceiver
+	case QuestPanelPlates:
+		return propShapeWideStand
+	}
+	return ""
+}
+
 // ElementIndex is the element an authored name stands for.
 func ElementIndex(name string) (int, bool) {
 	k := slices.Index(ElementNames[:], name)
 	return k, k >= 0
 }
 
-// validateNPCElements closes quest_panel and prop.element, and gives a
-// receiver one row for each element.
+// validateNPCElements closes quest_panel and prop.element, and gives a receiver
+// one row for each element.
 func validateNPCElements(key string, npc *NPCData) error {
 	if npc == nil {
 		return nil
@@ -52,7 +64,16 @@ func validateNPCElements(key string, npc *NPCData) error {
 	}
 	rows := map[string]int{}
 	if err := npc.Dialogue.WalkChoices(func(c *NPCDialogueChoice) error {
-		if c.Prop == nil || c.Prop.Element == "" {
+		if c.Prop == nil {
+			return nil
+		}
+		if npc.QuestPanel != "" && !slices.Contains(npc.Dialogue.Choices, c) {
+			return fmt.Errorf("NPC %q: a %s panel has no branches, so prop %q must be a root row", key, npc.QuestPanel, c.Prop.Token)
+		}
+		if c.Prop.Element == "" {
+			if npc.QuestPanel == QuestPanelReceiver {
+				return fmt.Errorf("NPC %q: a %s panel shows only prop rows with an element, and %q has none", key, QuestPanelReceiver, c.Prop.Token)
+			}
 			return nil
 		}
 		if _, ok := ElementIndex(c.Prop.Element); !ok {
@@ -66,14 +87,18 @@ func validateNPCElements(key string, npc *NPCData) error {
 	}); err != nil {
 		return err
 	}
+	shape := QuestPanelShape(npc.QuestPanel)
+	if npc.QuestPanel == QuestPanelPlates && npc.PropModel != nil && npc.PropModel.Shape != shape {
+		return fmt.Errorf("NPC %q: a %s panel floats its disc over prop_model.shape %q, got %q", key, QuestPanelPlates, shape, npc.PropModel.Shape)
+	}
 	if npc.QuestPanel != QuestPanelReceiver {
 		if npc.QuestPanel == "" && len(rows) <= 1 || len(rows) == 0 {
 			return nil
 		}
 		return fmt.Errorf("NPC %q: prop.element belongs on a stand with one element or on a %s panel", key, QuestPanelReceiver)
 	}
-	if npc.PropModel == nil || npc.PropModel.Shape != propShapeReceiver {
-		return fmt.Errorf("NPC %q: a %s panel needs prop_model.shape %q, whose hollows it fills", key, QuestPanelReceiver, propShapeReceiver)
+	if npc.PropModel == nil || npc.PropModel.Shape != shape {
+		return fmt.Errorf("NPC %q: a %s panel needs prop_model.shape %q, whose hollows it fills", key, QuestPanelReceiver, shape)
 	}
 	for _, name := range ElementNames {
 		if rows[name] != 1 {

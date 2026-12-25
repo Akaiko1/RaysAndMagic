@@ -150,12 +150,8 @@ func TestDistantTrapCoverage(t *testing.T) {
 	}
 	cfg := setupPreviewSandboxTest(t)
 	t.Chdir("../..")
-	stage, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	stage := fxPreviewForTest(t, cfg)
 	g := stage.g
-	defer g.Shutdown()
 	g.handleResize(image.Pt(640, 480), image.Pt(640, 480))
 	stage.clearTransient()
 	r := g.gameLoop.renderer

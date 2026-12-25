@@ -131,8 +131,7 @@ func (g *MMGame) tickPartyBuffsFrame() {
 func (g *MMGame) resetTimedEffects() {
 	g.partyRoot = status.DualClock{}
 	g.partyHinder = PartyHinderState{}
-	g.alchemy = AlchemyState{}
-	g.harvestRuntime = harvestRuntime{}
+	g.replaceAlchemy(AlchemyState{})
 	g.spatialReuse = status.DualClock{}
 	// Clock Tower: a fresh run starts out of any fight, standing, no clocks.
 	g.partyWasInFight, g.knockoutDebtsUsed = false, 0

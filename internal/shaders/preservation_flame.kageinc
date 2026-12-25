@@ -40,7 +40,7 @@ func preservationFlame(p vec2,t,fade float) vec4 {
 	// Tongues of light flow up through the translucent body.
 	tongue:=veilNoise(vec2(x*6.5,p.y*3.6-t*4.2)).g
 	core:=exp(-length(vec2(x/(R*.55),(dy+R*.25)/(R*.9)))*1.6)*(1-smoothstep(.55,1,h))
-	halo:=exp(-max(0,abs(x)-r)*38)*smoothstep(1.25,.2,h)*(1-smoothstep(0,.06,dy-R))
+	halo:=exp(-max(0,abs(x)-r)*38)*(1-smoothstep(.2,1.25,h))*(1-smoothstep(0,.06,dy-R))
 	col:=mix(vec3(1,.52,.12),vec3(1,.82,.36),smoothstep(.25,.75,tongue))
 	col=mix(col,vec3(1,.97,.84),core)
 	a:=body*(.58+.26*tongue+.40*core)+halo*.38

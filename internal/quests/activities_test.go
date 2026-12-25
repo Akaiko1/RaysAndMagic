@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -107,24 +108,27 @@ func TestActivityForagePersistenceAndPhase(t *testing.T) {
 	}
 }
 func TestActivityConfigRejectsInvalidRules(t *testing.T) {
-	for _, extra := range []string{
-		"activity: {sequence: [a], forage: [{phase: day, count: 1, tokens: [x]}]}",
-		"activity: {sequence: [a]}",
-		"activity: {forage: [{phase: twilight, count: 1, tokens: [x]}], dormant_message: wait}",
-		"activity: {forage: [{phase: day, count: 2, tokens: [x]}], dormant_message: wait}",
-		"activity: {forage: [{phase: day, count: 1, tokens: [x,x]}], dormant_message: wait}",
-		"activity: {objectives: [{token: a, map: forest, event: interact, optional: true}, {token: b, map: forest, event: interact, requires: [a]}]}",
-		"next_quest: missing",
-		"next_quest: test",
-		"on_accept_spawns: [{id: one, map: highlands}]",
-		"description: 'Bring {item_count} things'",
-		"rewards: {gold: -1}",
+	for _, tc := range [][2]string{ // the rule, the reason
+		{"activity: {sequence: [a], forage: [{phase: day, count: 1, tokens: [x]}]}", "needs exactly one of sequence or forage"},
+		{"activity: {sequence: [a]}", "needs target_count 1 and wrong_message"},
+		{"activity: {forage: [{phase: twilight, count: 1, tokens: [x]}], dormant_message: wait}", "invalid forage group"},
+		{"activity: {forage: [{phase: day, count: 2, tokens: [x]}], dormant_message: wait}", "invalid forage group"},
+		{"activity: {forage: [{phase: day, count: 1, tokens: [x,x]}], dormant_message: wait}", "duplicate forage token"},
+		{"activity: {objectives: [{token: a, map: forest, event: interact, optional: true}, {token: b, map: forest, event: interact, requires: [a]}]}", "which is optional"},
+		{"activity: {objectives: [{token: a, map: forest, event: jump, from: [1, 1], to: [3, 1], requires_boss: alien}]}", "a jump goes from one tile to another"},
+		{"next_quest: missing", "unknown next_quest"},
+		{"next_quest: test", "unknown next_quest"},
+		{"on_accept_spawns: [{id: one, map: highlands}]", "invalid on_accept_spawns entry"},
+		{"repeatable: day\n    on_accept_spawns: [{id: one, monster: wolf, map: highlands, x: 1, y: 1}]", "on_accept_spawns come once in a run"},
+		{"description: 'Bring {item_count} things'", "placeholder"},
+		{"rewards: {gold: -1}", "rewards cannot be negative"},
 	} {
+		extra, want := tc[0], tc[1]
 		t.Run(extra, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "quests.yaml")
 			os.WriteFile(path, []byte("quests:\n  test:\n    name: Test\n    type: interact\n    target_monster: thing\n    target_count: 1\n    progress_text: done\n    "+extra+"\n"), 0600)
-			if _, err := LoadQuestConfig(path); err == nil {
-				t.Fatal("invalid activity accepted")
+			if _, err := LoadQuestConfig(path); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("want an error naming %s and %q, got %v", path, want, err)
 			}
 		})
 	}

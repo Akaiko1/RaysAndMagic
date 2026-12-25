@@ -77,7 +77,8 @@ func resolveNPCRenderCat(renderCategory string) npcRenderCat {
 // ValidateNPCRenderCategories fails on the first NPC whose render_category is
 // missing or unknown. Every npcs.yaml consumer (game boot, map editor) runs it.
 func ValidateNPCRenderCategories(npcs map[string]*character.NPCData) error {
-	for key, npc := range npcs {
+	for _, key := range sortedMapKeys(npcs) {
+		npc := npcs[key]
 		if npc == nil || !ValidNPCRenderCategories[npc.RenderCategory] {
 			got := ""
 			if npc != nil {
@@ -94,7 +95,8 @@ func ValidateNPCRenderCategories(npcs map[string]*character.NPCData) error {
 // Grid-span facades own their size, while invisible anchors have no visual size
 // at all.
 func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[string]float64) error {
-	for key, npc := range npcs {
+	for _, key := range sortedMapKeys(npcs) {
+		npc := npcs[key]
 		if npc == nil {
 			continue
 		}
@@ -138,8 +140,14 @@ func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[stri
 		if npc.SizeClass == "" {
 			return fmt.Errorf("NPC %q render_category %q requires size_class", key, npc.RenderCategory)
 		}
-		if _, found := config.ResolveSizeClassTiles(classes, npc.SizeClass); !found {
+		tiles, found := config.ResolveSizeClassTiles(classes, npc.SizeClass)
+		if !found {
 			return fmt.Errorf("NPC %q has unknown size_class %q", key, npc.SizeClass)
+		}
+		if npc.QuestPanel == character.QuestPanelPlates && npc.PropModel != nil {
+			if top := discTopTiles(tiles); top >= eyeHeightTiles {
+				return fmt.Errorf("NPC %q: at size_class %q its disc floats %.2f tiles up, and the party looks down on it from %.2f: use a smaller class", key, npc.SizeClass, top, eyeHeightTiles)
+			}
 		}
 		if category == catNPC {
 			if npc.SizeClass != config.SizeClassPerson {

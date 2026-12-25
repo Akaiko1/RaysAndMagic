@@ -35,7 +35,7 @@ func crescent(q vec2) float {
 // The star hangs from the ring's third lamp, on a rod.
 const starR = .245
 
-func starAt() vec2 { return vec2(thirdLampX, thirdLampY) * starR }
+func starAt() vec2 { return lampRay(2) * starR }
 
 func star(q vec2) float {
 	s := abs(q - starAt())
@@ -56,7 +56,8 @@ func outline(kind float, q vec2, z float) float {
 		short := max(abs(m.y+sin((m.x-.34)*17)*.020)-flameHalf(m.x), max(.3-m.x, m.x-.71)) * .85
 		return min(min(d, r-.372), min(max(long, r-ringAt), short))
 	}
-	rod := max(abs(dot(q, vec2(-thirdLampY, thirdLampX)))-.020, max(starR-dot(q, vec2(thirdLampX, thirdLampY)), r-ringAt))
+	third := lampRay(2)
+	rod := max(abs(dot(q, vec2(-third.y, third.x)))-.020, max(starR-dot(q, third), r-ringAt))
 	return min(min(d, crescent(q)), min(star(q), rod))
 }
 
@@ -108,10 +109,10 @@ func shine(n, ray vec3, tight float) float {
 func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	kind, time, power, day := floor(custom.x+.5), custom.w, color.r, color.g
 	r := length(p)
+	pixel := max(fwidth(p.x), .0001)
 	if r > 1.6 {
 		return vec4(0)
 	}
-	pixel := max(fwidth(p.x), .0001)
 	yaw, pitch := vec2(cos(custom.y), sin(custom.y)), vec2(cos(custom.z), sin(custom.z))
 	ray := normalize(vec3(p.x, -p.y, eyeFar))
 	o, d := spin(vec3(0, 0, -eyeFar), yaw, pitch), spin(ray, yaw, pitch)
@@ -202,10 +203,10 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 				broad, grit := templeNoise(q*6+5, wide*6), templeNoise(q*29+1, wide*29)
 				metal := silver * (.66 + .46*broad + .30*(grit-.5))
 				face = metal*templeLight(lit) + vec3(.8, .9, 1)*spec*.55
-				glow = sunlight * power * (.14 + .16*broad + .20*smoothstep(-.02, -.20, crescent(q)))
+				glow = sunlight * power * (.14 + .16*broad + .20*(1-smoothstep(-.20, -.02, crescent(q))))
 				if star(q) < .01 {
 					face = mix(face, vec3(.16, .30, .55)*(.4+lit)+vec3(1)*spec*.8, .75)
-					glow = (sunlight*.45 + vec3(.75)*smoothstep(-.03, -.09, star(q))) * power * (.88 + .12*sin(time*2.3))
+					glow = (sunlight*.45 + vec3(.75)*(1-smoothstep(-.09, -.03, star(q)))) * power * (.88 + .12*sin(time*2.3))
 				}
 			}
 			body = mix(body, face*(.25+.75*day)+glow, top)
@@ -216,16 +217,16 @@ func Fragment(dst vec4, p vec2, color vec4, custom vec4) vec4 {
 	near := max(least, 0)
 	halo := exp(-near*12)*.32 + exp(-abs(r-.90)*4.5)*.12
 	if kind == markSun {
-		a := atan2(p.x, -p.y)
+		a := atan2(p.x, .000001-p.y)
 		beam := pow(.5+.5*sin(a*14+sin(a*7-time*.5)*1.4+time*.35), 3)
 		halo += beam * exp(-max(0, r-.80)*4.6) * .20 * smoothstep(.72, .98, r)
 	}
 	if kind == markMoon {
-		a := atan2(p.x, -p.y)
+		a := atan2(p.x, .000001-p.y)
 		mist := .5 + .5*sin(a*3+r*5-time*.45)*sin(a*2-time*.3)
 		halo += mist * exp(-abs(r-1.02)*7) * .16
 	}
-	aura := sunlight * halo * power * smoothstep(1.6, 1.15, r)
+	aura := sunlight * halo * power * (1 - smoothstep(1.15, 1.6, r))
 	out := vec4(clamp(body, 0, 1), 1) * cover
 	out.rgb += (1 - cover) * clamp(aura, 0, 1)
 	return clamp(out, 0, 1) * color.a

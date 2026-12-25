@@ -179,17 +179,16 @@ func TestStartArenaDuel(t *testing.T) {
 		t.Fatal("second duel started while a champion lives")
 	}
 
-	// Daily lockout: the tier stays spent for the rest of the day even after
-	// the champion dies, and unlocks when the day advances (sunrise).
+	// The tier stays spent after the champion dies, until the next dawn or dusk.
 	champ.HitPoints = 0
 	ih.startArenaDuel(choice)
 	if len(g.world.Monsters) != before {
-		t.Fatal("tier re-fought on the same day")
+		t.Fatal("tier re-fought before the next dawn or dusk")
 	}
 	g.dayNightDay++
 	ih.startArenaDuel(choice)
 	if len(g.world.Monsters) != before+1 {
-		t.Fatal("tier did not unlock on the next morning")
+		t.Fatal("tier did not unlock at the next dawn or dusk")
 	}
 
 	// A typo'd tier must refuse the duel, not silently fall back to a default.

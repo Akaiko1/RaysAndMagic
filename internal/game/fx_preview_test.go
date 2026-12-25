@@ -1,8 +1,11 @@
 package game
 
 import (
+	"slices"
 	"sort"
 	"testing"
+
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 )
@@ -13,10 +16,7 @@ import (
 func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
 
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatalf("NewFxPreview: %v", err)
-	}
+	p := fxPreviewForTest(t, cfg)
 
 	items := p.Items()
 	if len(items) == 0 {
@@ -26,7 +26,7 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 	for _, it := range items {
 		kinds[it.Kind]++
 	}
-	for _, k := range []FxKind{FxSpell, FxWeapon, FxTechnique, FxTrap, FxCard, FxStatus, FxFlask} {
+	for _, k := range []FxKind{FxSpell, FxWeapon, FxTechnique, FxTrap, FxCard, FxStatus, FxFlask, FxAbyss} {
 		if kinds[k] == 0 {
 			t.Errorf("FX catalog has no entries of kind %d", k)
 		}
@@ -52,6 +52,32 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 		}
 	}
 
+	// Every look of a chasm is shown in the ground, and the next exhibit fills it.
+	holes := &p.g.gameLoop.renderer.abysses
+	var chasms []string
+	for _, it := range items {
+		if it.Kind != FxAbyss {
+			continue
+		}
+		chasms = append(chasms, it.Key)
+		p.Select(it)
+		if len(holes.pits) != 1 || holes.pits[0].look != config.AbyssByKey(it.Key) {
+			t.Errorf("chasm %q opens %d holes", it.Key, len(holes.pits))
+		}
+	}
+	sort.Strings(chasms)
+	if want := config.AbyssKeys(); !slices.Equal(chasms, want) {
+		t.Errorf("the catalog shows the chasms %v, want %v", chasms, want)
+	}
+	next := slices.IndexFunc(items, func(it FxItem) bool { return it.Kind == FxTrap })
+	if next < 0 {
+		t.Fatal("the catalog has no trap")
+	}
+	p.Select(items[next])
+	if len(holes.pits) != 0 {
+		t.Errorf("a chasm stays open under exhibit %q", items[next].Key)
+	}
+
 	// A projectile spell must actually put a projectile or a hit burst in play.
 	for _, it := range items {
 		if it.Kind == FxSpell && it.Key == "fireball" {
@@ -65,10 +91,7 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 }
 
 func TestFxPreview_SupportSpellsOnReplay(t *testing.T) {
-	p, err := NewFxPreview(setupPreviewSandboxTest(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := fxPreviewForTest(t, setupPreviewSandboxTest(t))
 	g := p.g
 	if len(g.party.Members) < 2 {
 		t.Fatal("need multiple heroes to check portrait targets")
@@ -123,10 +146,7 @@ func TestFxPreview_SupportSpellsOnReplay(t *testing.T) {
 // Stun paints the targets the actual cast reaches. An empty stage can
 // look like a missing shader even though live combat renders correctly.
 func TestFxPreview_StunReachesStageTargets(t *testing.T) {
-	p, err := NewFxPreview(setupPreviewSandboxTest(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := fxPreviewForTest(t, setupPreviewSandboxTest(t))
 	for _, item := range p.Items() {
 		if item.Kind == FxSpell && item.Key == "stun" {
 			p.Select(item)
@@ -145,10 +165,7 @@ func TestFxPreview_StunReachesStageTargets(t *testing.T) {
 // the preview must fall back to playing the effect directly.
 func TestFxPreview_NovaSpellPreviews(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatalf("NewFxPreview: %v", err)
-	}
+	p := fxPreviewForTest(t, cfg)
 
 	var quake FxItem
 	for _, it := range p.Items() {
@@ -170,11 +187,7 @@ func TestFxPreview_NovaSpellPreviews(t *testing.T) {
 // one presentation clock across all effects and panels.
 func TestFxPreview_PresentationClockAdvancesOncePerStep(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	seen := map[FxKind]bool{}
 	for _, it := range p.Items() {
 		if it.Kind != FxCard && seen[it.Kind] {
@@ -233,11 +246,7 @@ func TestFxPreview_AuraExhibitUsesEligibleAuthoredTile(t *testing.T) {
 				}
 				eligible = nil
 			}
-			p, err := NewFxPreview(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer p.g.Shutdown()
+			p := fxPreviewForTest(t, cfg)
 			found := false
 			for _, it := range p.Items() {
 				if it.Kind != FxTile || it.Label != "Impassable aura" {
@@ -267,11 +276,7 @@ func TestFxPreview_AuraExhibitUsesEligibleAuthoredTile(t *testing.T) {
 // piling up actors, and leaves nothing behind for the next exhibit.
 func TestFxPreview_StatusExhibitsStageRealState(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	var spell FxItem
 	listed := map[string]FxItem{}
 	for _, it := range p.Items() {
@@ -344,11 +349,7 @@ func TestFxPreview_StatusExhibitsStageRealState(t *testing.T) {
 // Replaying while contact debris is alive hides the real attack's timing.
 func TestFxPreview_AttackCompletesBeforeReplay(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	for _, tc := range []FxItem{
 		{Kind: FxSpell, Key: "fireball"},
 		{Kind: FxWeapon, Key: "iron_sword"},
@@ -396,11 +397,7 @@ func TestFxPreview_AttackCompletesBeforeReplay(t *testing.T) {
 // a returning dagger must reach its return leg without a staged visible actor.
 func TestFxPreview_RewardAttackCycles(t *testing.T) {
 	cfg := setupPreviewSandboxTest(t)
-	p, err := NewFxPreview(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.g.Shutdown()
+	p := fxPreviewForTest(t, cfg)
 	for _, tc := range []struct {
 		key                       string
 		kind                      FxKind

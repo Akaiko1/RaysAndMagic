@@ -296,23 +296,33 @@ A tile with an `abyss` opens into a pit or gorge drawn in depth. Its look is a
 row of `assets/abysses.yaml` (see
 [Holes in the ground](how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
 `drawAbysses` (`render_abyss.go`) runs after the floor and before walls and
-props, one draw a hole, far to near (`abyssesFarToNear`): a draw knows only the
-columns of its own hole. The floor shader draws only the broken lip.
+props, one draw a hole. Where the columns of one hole can hide another,
+`abyssesFarToNear` draws the hidden one first; the rest keep the order they were
+found in. The floor shader draws only the broken lip.
 
 - `findAbysses` joins tiles of one look that touch by a side or a corner, the
   bridges over them included, and writes a mask that says which hole a tile belongs to. It is
   rebuilt with the floor maps and never saved.
 - `internal/shaders/abyss.kage` carries the view ray on below the floor plane,
   from tile to tile of the mask, until it meets a wall of the hole, the side of
-  a bridge or the bottom. The numbers of the look arrive as uniforms, so holes
-  of different looks do not share a draw command.
+  a bridge or the bottom. The numbers of the look and of the hole arrive as
+  uniforms, so no two holes share a draw command.
 - The columns of `terrain_edge: columns` are walked by the same ray over a
   small honeycomb texture (`render_abyss_columns.go`): the height of a column's
   top, its share of chance, and how far the next column is at least. As meshes
   they added 3 to 4 ms to a frame at 4K, in the shader they take 0.2 to 0.35.
-- The map editor draws the same shader from an eye very far up and equally far
-  off (`AbyssPlan`, `render_abyss_plan.go`), so a hole in its plan shows the
-  far wall and then the bottom.
+- Holes whose rectangles overlap share one such texture (`overlappingPits`),
+  since a column of one can stand before another. Each column carries the number
+  of its hole, and the texture's last row the wall and ledge colours by that
+  number. A hole draws every column that stands before its own opening, and over
+  solid ground only its own; it leaves the open tiles of the others to them. So
+  no pixel gets one column twice, and the draw order within the group matters
+  only behind a column that is fading out at the limit of `abyss_rim_tiles`: the
+  light another hole sheds on the paving there is dimmed by it once or twice.
+- The map editor draws the same shader with a slanted parallel ray for every
+  pixel of the plan (`AbyssPlan`, `render_abyss_plan.go`): an eye very far up and
+  as far to the south. A tile keeps its place on the plan, the far wall lies below
+  the edge, and the bottom shows only where the hole is wide enough for its depth.
 
 ## Draw commands, standee sheets and Panini cuts
 

@@ -1,7 +1,6 @@
 package game
 
 import (
-	"slices"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -80,8 +79,4 @@ func (g *MMGame) creditAdventureMovement(method string, oldX, oldY, newX, newY f
 			}
 		}
 	}
-}
-
-func objectiveTokenKnown(a *quests.ActivityDefinition, token string) bool {
-	return a.Objective(token) != nil || slices.Contains(a.Sequence, token) || a.TokenPhase(token) != ""
 }

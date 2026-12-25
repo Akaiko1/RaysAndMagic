@@ -451,11 +451,8 @@ func (v *viewer) drawSceneSample(dst *ebiten.Image, d *overlayDocument, f overla
 		game.DrawShadedText(dst, clipText(timing, r.w-24), r.x+12, r.y+65, overlayMuted)
 		return
 	}
-	if f.value != "" && v.gameSprites != nil {
-		img := v.tileSpriteThumbnail(f.value)
-		if img != nil {
-			p.particles.Preview(dst, img, f.label, float64(r.x+57), float64(r.y+94), 80, secs)
-		}
+	if img := f.picture(); img != nil {
+		p.particles.Preview(dst, img, f.label, float64(r.x+57), float64(r.y+94), 80, secs)
 	}
 	for i, line := range wrapTooltipLines(f.help, game.ShadedTextColumns(r.w-125)) {
 		if i >= 5 {
@@ -588,7 +585,7 @@ func (v *viewer) controlFields(d *overlayDocument, c *config.EnvironmentControl)
 	key, def := d.controlNPC(c.ID)
 	var out []overlayField
 	if def != nil {
-		out = append(out, overlayField{kind: "token-preview", value: game.EditorNPCPicture(def), help: def.Name + ". " + overlayControlSummary(d, *c)},
+		out = append(out, overlayField{kind: "token-preview", picture: func() *ebiten.Image { return v.npcPicture(def) }, help: def.Name + ". " + overlayControlSummary(d, *c)},
 			overlayAction("Move switch", "Click empty walkable ground to move the linked object.", func() { v.overlay.tool = "switch" }))
 	} else {
 		out = append(out, overlayNote("No placed dialogue operates this switch. Choose a Switch NPC below."))
