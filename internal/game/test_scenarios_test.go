@@ -48,6 +48,7 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		"scenarios: {test: {random_party: 4, level: 50, auto_stats: true}}",
 		"scenarios: {test: {school_mastery: legendary}}",
 		"scenarios: {test: {food: -1}}",
+		"scenarios: {test: {switches: [bridge_shield]}}",
 		"scenarios: {test: {watcher: {camp_chance: 2, kill_chance: 1, card_seconds: 6}}}",
 		"scenarios: {test: {camp_talk: {idle_chance: 1, event_wait_rests: 0, chain_gap_rests: 1}}}",
 	} {
