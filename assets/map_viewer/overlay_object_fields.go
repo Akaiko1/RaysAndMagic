@@ -442,7 +442,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			}
 		} else if was == character.NPCTypeDoor {
 			n.RenderCategory = "scenery"
-			n.DoorBehavior = ""
+			n.DoorBehavior, n.DoorControl = "", ""
 			overlayDropLock(n)
 		}
 		if s != character.NPCTypeEncounter {
@@ -883,18 +883,34 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 	}
 	if n.Type == character.NPCTypeDoor {
-		kind := overlayString("Door kind", &n.DoorBehavior, "locked: opens with a key or a stat check. champion_portcullis: opens after the arena duel.", character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis)
+		var controls []string
+		for _, c := range d.state.Adventure.Controls {
+			controls = append(controls, c.ID)
+		}
+		kind := overlayString("Door kind", &n.DoorBehavior, "locked: opens with a key or a stat check. champion_portcullis: opens after the arena duel. control_shield: opens for good once a switch on this map is used.", character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield)
 		set := kind.apply
 		kind.apply = func(value string) error {
+			shield := value == character.NPCDoorBehaviorControlShield
+			if shield && len(controls) == 0 {
+				return fmt.Errorf("Use + Switch above the map to place this door's switch first")
+			}
 			if err := set(value); err != nil {
 				return err
 			}
 			if value != character.NPCDoorBehaviorLocked {
 				overlayDropLock(n)
 			}
+			if !shield {
+				n.DoorControl = ""
+			} else if n.DoorControl == "" {
+				n.DoorControl = controls[0]
+			}
 			return nil
 		}
 		add(overlayHeading("Door"), kind)
+		if n.DoorBehavior == character.NPCDoorBehaviorControlShield {
+			add(overlayString("Opened by switch", &n.DoorControl, "The switch on this map that takes the door down.", controls...))
+		}
 		if n.DoorBehavior == character.NPCDoorBehaviorLocked {
 			add(overlayString("Lock word", &n.LockLabel, "One adjective used in door messages: 'The <word> door will not budge'. Empty uses 'locked'."),
 				overlayList("Opening keys", &n.DoorKeyItemKeys, "Items that unlock the door. Only items marked door_key are offered.", overlayDoorKeys()))

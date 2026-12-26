@@ -180,8 +180,12 @@ dialogue lists its stock tabs after Talk (Tovan: Talk, Shop, Exchange).
 
 A `loot_crate` NPC gets its loot from `loots.yaml crates`, keyed by NPC ID.
 A `spell_lectern` uses its `lectern` block. A `door` uses explicit `door_behavior`;
-a champion portcullis is different from a key/stat-unlocked door. Copy a matching
-shipped definition and validate its complete behavior block.
+a champion portcullis is different from a key/stat-unlocked door. A
+`control_shield` takes no key: `door_control` names the switch
+(`map_configs.yaml adventure.controls`, by id) that drops it for the rest of the
+run. The map must carry that switch, thrown by an NPC choice with
+`action: adventure_control`; see `ship_shield` and `ship_shield_switch`. Copy a
+matching shipped definition and validate its complete behavior block.
 
 For pre-placed monster groups and reward chests, use map `clear_encounter` or
 `clear_encounters`; see [maps](docs/adding-maps.md#encounters-and-respawning).

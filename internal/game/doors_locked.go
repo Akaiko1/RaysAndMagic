@@ -78,12 +78,15 @@ func ValidateDoorNPCs(npcs map[string]*character.NPCData) error {
 					return fmt.Errorf("locked door NPC %q key item %q lacks door_key", key, itemKey)
 				}
 			}
-		case character.NPCDoorBehaviorChampionPortcullis:
+		case character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield:
 			if npc.LockLabel != "" || len(npc.DoorKeyItemKeys) > 0 || len(npc.DoorStatReqs) > 0 {
-				return fmt.Errorf("champion portcullis NPC %q cannot define lock requirements", key)
+				return fmt.Errorf("%s NPC %q cannot define lock requirements", npc.DoorBehavior, key)
 			}
 		default:
-			return fmt.Errorf("door NPC %q has unknown door_behavior %q (valid: %s, %s)", key, npc.DoorBehavior, character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis)
+			return fmt.Errorf("door NPC %q has unknown door_behavior %q (valid: %s, %s, %s)", key, npc.DoorBehavior, character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield)
+		}
+		if (npc.DoorBehavior == character.NPCDoorBehaviorControlShield) != (npc.DoorControl != "") {
+			return fmt.Errorf("door NPC %q: door_control names the switch of a %s door, and only of one", key, character.NPCDoorBehaviorControlShield)
 		}
 	}
 	return nil
@@ -105,9 +108,10 @@ func (g *MMGame) registerMapStaticCollision() {
 	g.registerLockedDoors()
 }
 
-// registerLockedDoors makes every still-closed locked door on the current map
-// solid: one static entity per door tile. Runs on map arrival AFTER the door
-// NPCs' Visited state is restored, so an already-opened door never re-bars.
+// registerLockedDoors makes every still-closed locked door and energy shield on
+// the current map solid: one static entity per door tile. Runs on map arrival
+// AFTER the door NPCs' Visited state and the map's switches are restored, so an
+// already-opened door never re-bars.
 func (g *MMGame) registerLockedDoors() {
 	if g.collisionSystem == nil || g.world == nil {
 		return
@@ -117,7 +121,7 @@ func (g *MMGame) registerLockedDoors() {
 	}
 	ts := float64(g.config.GetTileSize())
 	for _, npc := range g.world.NPCs {
-		if !lockedDoorClosed(npc) {
+		if !lockedDoorClosed(npc) && (!character.IsControlShieldDoor(npc) || g.npcDoorOpen(npc)) {
 			continue
 		}
 		id := lockedDoorEntityID(npc)
@@ -127,6 +131,14 @@ func (g *MMGame) registerLockedDoors() {
 		g.lockedDoorEntityIDs[id] = true
 		g.collisionSystem.RegisterEntity(collision.NewSightBlockingEntity(id, npc.X, npc.Y, ts*0.9, ts*0.9, collision.CollisionTypeNPC, true))
 	}
+}
+
+// unbarDoor takes an opened door's block away.
+func (g *MMGame) unbarDoor(npc *character.NPC) {
+	if g.collisionSystem != nil {
+		g.collisionSystem.UnregisterEntity(lockedDoorEntityID(npc))
+	}
+	delete(g.lockedDoorEntityIDs, lockedDoorEntityID(npc))
 }
 
 func lockedDoorEntityID(npc *character.NPC) string {
@@ -329,10 +341,7 @@ func (g *MMGame) resolveDoorUnlock(npc *character.NPC, optIdx, roll int) {
 		g.party.NonKeyDoorsOpened++
 	}
 	npc.Visited = true
-	if g.collisionSystem != nil {
-		g.collisionSystem.UnregisterEntity(lockedDoorEntityID(npc))
-	}
-	delete(g.lockedDoorEntityIDs, lockedDoorEntityID(npc))
+	g.unbarDoor(npc)
 	g.closeConversation()
 }
 

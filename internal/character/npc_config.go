@@ -136,6 +136,9 @@ type NPCData struct {
 	LockLabel       string           `yaml:"lock_label,omitempty"`
 	DoorKeyItemKeys []string         `yaml:"door_key_items,omitempty"`
 	DoorStatReqs    []NPCDoorStatReq `yaml:"door_stat_reqs,omitempty"`
+	// DoorControl is the adventure switch (map_configs.yaml adventure.controls,
+	// by id) that drops a control_shield door on its map.
+	DoorControl string `yaml:"door_control,omitempty"`
 }
 
 // NPCDoorStatReq is one "force it open" option: a single member whose effective
@@ -739,6 +742,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		Summons:          data.Summons,
 		Lectern:          data.Lectern,
 		DoorBehavior:     data.DoorBehavior,
+		DoorControl:      data.DoorControl,
 		LockLabel:        data.LockLabel,
 		DoorKeyItemKeys:  data.DoorKeyItemKeys,
 		DoorStatReqs:     data.DoorStatReqs,

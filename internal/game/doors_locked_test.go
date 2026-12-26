@@ -229,6 +229,8 @@ func TestValidateDoorNPCs(t *testing.T) {
 		{"badkey": {Type: character.NPCTypeDoor, RenderCategory: "door", DoorBehavior: character.NPCDoorBehaviorLocked, DoorKeyItemKeys: []string{"no_such_key"}, Dialogue: &character.NPCDialogue{}}},
 		{"notakey": {Type: character.NPCTypeDoor, RenderCategory: "door", DoorBehavior: character.NPCDoorBehaviorLocked, DoorKeyItemKeys: []string{"ruby"}, Dialogue: &character.NPCDialogue{}}},
 		{"badbehavior": {Type: character.NPCTypeDoor, RenderCategory: "door", DoorBehavior: "mystery"}},
+		{"shieldnoswitch": {Type: character.NPCTypeDoor, RenderCategory: "door", DoorBehavior: character.NPCDoorBehaviorControlShield, Dialogue: &character.NPCDialogue{}}},
+		{"switchnoshield": {Type: character.NPCTypeDoor, RenderCategory: "door", DoorBehavior: character.NPCDoorBehaviorLocked, DoorControl: "lever", DoorKeyItemKeys: []string{"ordinary_key"}, Dialogue: &character.NPCDialogue{}}},
 	}
 	for _, m := range bad {
 		if err := ValidateDoorNPCs(m); err == nil {

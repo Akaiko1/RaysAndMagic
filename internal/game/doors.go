@@ -25,9 +25,10 @@ func (g *MMGame) npcIsDoor(npc *character.NPC) bool {
 
 // npcDoorOpen: an open door is invisible and non-interactive. The render
 // collector skips it through this test, interaction through
-// npcTakesInteraction. Two
+// npcTakesInteraction. Three
 // explicit door behaviors share the render class: a lockable door is open once
-// unlocked (Visited); the champion portcullis is open while no champion lives.
+// unlocked (Visited); the champion portcullis is open while no champion lives;
+// a control shield is open once its switch was thrown this visit.
 func (g *MMGame) npcDoorOpen(npc *character.NPC) bool {
 	if !g.npcIsDoor(npc) {
 		return false
@@ -37,6 +38,9 @@ func (g *MMGame) npcDoorOpen(npc *character.NPC) bool {
 	}
 	if character.IsChampionPortcullisDoor(npc) {
 		return !g.doorsClosed
+	}
+	if character.IsControlShieldDoor(npc) {
+		return g.adventureVisit(currentMapKey()).Controls[npc.DoorControl]
 	}
 	return false
 }
@@ -62,6 +66,14 @@ func (g *MMGame) doorPose(npcX, npcY float64) (x, y, yaw float64, ok bool) {
 		return cx, cy, 0, true
 	}
 	return 0, 0, 0, false
+}
+
+// doorwayOf is doorPose for an NPC, not ok for anything but a door.
+func (g *MMGame) doorwayOf(npc *character.NPC) (x, y, yaw float64, ok bool) {
+	if !g.npcIsDoor(npc) {
+		return 0, 0, 0, false
+	}
+	return g.doorPose(npc.X, npc.Y)
 }
 
 // refreshDoors recomputes the shared closed state each frame and reconciles

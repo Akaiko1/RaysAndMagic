@@ -82,3 +82,18 @@ func TestPushNeedsItsChamberLanes(t *testing.T) {
 		})
 	}
 }
+
+// A door that waits for a switch needs that switch on its own map.
+func TestControlledDoorNeedsItsSwitch(t *testing.T) {
+	shield := func(string) *character.NPCData { return &character.NPCData{DoorControl: "lever"} }
+	md := &MapData{NPCSpawns: []NPCSpawn{{X: 1, Y: 1, NPCKey: "shield"}}}
+	for _, a := range []*config.AdventureConfig{nil, {Controls: []config.EnvironmentControl{{ID: "other"}}}} {
+		if md.ValidateAdventure(a, GlobalTileManager, nil, shield) == nil {
+			t.Errorf("accepted a door with no switch among %+v", a)
+		}
+	}
+	ok := &config.AdventureConfig{Controls: []config.EnvironmentControl{{ID: "lever"}}}
+	if err := md.ValidateAdventure(ok, GlobalTileManager, nil, shield); err != nil {
+		t.Error(err)
+	}
+}

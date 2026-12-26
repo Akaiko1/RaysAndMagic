@@ -90,6 +90,13 @@ func (md *MapData) ValidateAdventure(a *config.AdventureConfig, tm *TileManager,
 			return err
 		}
 	}
+	if npc != nil {
+		for _, s := range md.NPCSpawns {
+			if d := npc(s.NPCKey); d != nil && d.DoorControl != "" && a.Control(d.DoorControl) == nil {
+				return fmt.Errorf("door %s: no switch %q in this map's adventure.controls", s.NPCKey, d.DoorControl)
+			}
+		}
+	}
 	if a == nil {
 		return nil
 	}

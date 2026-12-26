@@ -358,6 +358,17 @@ func (d *overlayDocument) actionOwners(action, id string) []string {
 	return keys
 }
 
+// doorsOfControl lists the placed shield doors a switch takes down.
+func (d *overlayDocument) doorsOfControl(id string) []string {
+	var keys []string
+	for _, spawn := range d.state.Data.NPCSpawns {
+		if n := d.npc(spawn.NPCKey); n != nil && n.DoorControl == id && !slices.Contains(keys, spawn.NPCKey) {
+			keys = append(keys, spawn.NPCKey)
+		}
+	}
+	return keys
+}
+
 // renameID renames an effect or a control and every link to it on this map,
 // the action rows of its objects included; shared refuses objects another map
 // places before anything changes.
@@ -383,8 +394,15 @@ func (d *overlayDocument) renameID(kind string, index int, id string, shared fun
 		action = "disarm_environment"
 	}
 	owners := d.actionOwners(action, old)
-	if err := shared(owners...); err != nil {
+	var doors []string
+	if kind == "control" {
+		doors = d.doorsOfControl(old)
+	}
+	if err := shared(slices.Concat(owners, doors)...); err != nil {
 		return err
+	}
+	for _, key := range doors {
+		d.editNPC(key).DoorControl = id
 	}
 	if kind == "effect" {
 		a.Effects[index].ID = id
@@ -491,6 +509,9 @@ func (d *overlayDocument) deleteControl(i int, shared func(keys ...string) error
 		if e.RequiresControl == id {
 			return fmt.Errorf("Required by %s; unlink it first", e.Name)
 		}
+	}
+	if doors := d.doorsOfControl(id); len(doors) > 0 {
+		return fmt.Errorf("Used by %s; unlink it first", d.npc(doors[0]).Name)
 	}
 	owners := d.actionOwners("adventure_control", id)
 	if err := shared(owners...); err != nil {

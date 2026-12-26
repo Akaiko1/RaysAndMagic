@@ -492,6 +492,14 @@ func (g *MMGame) useAdventureControl(id string) {
 		g.recordTerrainChange(t.X, t.Y, before, tile)
 		g.world.Tiles[t.Y][t.X] = tile
 	}
+	if g.world != nil {
+		for _, npc := range g.world.NPCs {
+			if character.IsControlShieldDoor(npc) && npc.DoorControl == id {
+				g.unbarDoor(npc)
+				g.playSound(soundDoorOpen)
+			}
+		}
+	}
 	if m := g.adventureBoss(a); m != nil {
 		g.applyAdventureBossArmor(m, a, v)
 	}
