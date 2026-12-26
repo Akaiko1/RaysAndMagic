@@ -1169,6 +1169,7 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	validateAutoBuildGear(game.config)
 	validateFlaskFxStyles()
 	validateProjectileFxStyles()
+	validateMonsterArt()
 	validateTrapFxStyles()
 
 	if wm := world.GlobalWorldManager; wm != nil {
@@ -2263,13 +2264,12 @@ func (g *MMGame) appendCombatLog(entry combatLogEntry) {
 	}
 }
 
-// summonableMonsterKeys is the roster random summons draw from: every
-// encounter monster, bosses included, never an ambient actor (fish, wildlife,
-// caravan). Sorted so a seeded roll is reproducible.
+// summonableMonsterKeys is the roster random summons draw from
+// (MonsterDefinition.Summonable). Sorted so a seeded roll is reproducible.
 func summonableMonsterKeys() []string {
 	var keys []string
 	for key, def := range monster.MonsterConfig.Monsters {
-		if !def.IsAmbient() && def.Champion == "" {
+		if def.Summonable() {
 			keys = append(keys, key)
 		}
 	}

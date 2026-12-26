@@ -38,7 +38,7 @@ const (
 	monsterWalkKind   = "walking"
 	monsterAttackKind = "attacking"
 	monsterDeathKind  = "dying"
-	// monsterIdleKind is the turn-based rest strip of a tb_idle monster.
+	// monsterIdleKind is the rest strip of a tb_idle or idle_loop monster.
 	monsterIdleKind = "idle"
 	// monsterLeapKind is a fish's leap out of the water.
 	monsterLeapKind = "leaping"

@@ -214,7 +214,7 @@ const (
 	soulFlightSeconds      = 2.5
 )
 
-// soulWisps fly back from each drained monster.
+// soulWisps fly back from each drained monster, or out to the one that drains.
 const soulWisps = 4
 
 // Parts of a target flight, each sorted at its own depth.
@@ -235,6 +235,7 @@ type targetFlight struct {
 	wx, wy      float64 // the recipient as drawn at the cast
 	x, y, depth float64 // and its body on screen
 	shown       bool
+	outward     bool    // wisps out to the recipient: a monster draining the party
 	cx, h       float64 // the middle of the view; screen pixels per unit beside the eye
 	scale       float64 // and at the recipient
 }
@@ -252,8 +253,11 @@ func (r *Renderer) targetFlight(shot MagicProjectile) (f targetFlight, ok bool) 
 	switch f.kind {
 	case spellPrismaticRay:
 	case spellSoulWisp:
-		seconds, anchor = soulFlightSeconds, l.startAnchor
-		f.wx, f.wy = l.x+l.startX, l.y+l.startY
+		seconds = soulFlightSeconds
+		if f.outward = l.passed; !f.outward {
+			anchor = l.startAnchor
+			f.wx, f.wy = l.x+l.startX, l.y+l.startY
+		}
 	default:
 		return f, false
 	}
@@ -288,13 +292,22 @@ func (f targetFlight) parts(g *MMGame, add func(part int, depth float64)) {
 // soulWispFade is the progress at which a wisp that has arrived is gone.
 const soulWispFade = 1.15
 
-// wisp is the progress of wisp j back to the party. Later recipients send
-// theirs later, all within the flight.
+// wisp is the progress of wisp j on its way. Later recipients send theirs
+// later, all within the flight.
 func (f targetFlight) wisp(j int) float64 {
 	return (f.t - .36 - float64(j)*.16 - .88*f.index/(f.index+6)) / 1.39
 }
 
-func (f targetFlight) wispDepth(q float64) float64 { return f.depth * (1 - fxSaturate(q)) }
+// toParty is where progress q stands on the way from the recipient, 0, to the
+// party, 1.
+func (f targetFlight) toParty(q float64) float64 {
+	if q = fxSaturate(q); f.outward {
+		return 1 - q
+	}
+	return q
+}
+
+func (f targetFlight) wispDepth(q float64) float64 { return f.depth * (1 - f.toParty(q)) }
 
 func (r *Renderer) drawTargetFlight(dst *ebiten.Image, f targetFlight, part int) {
 	b := r.magicBatch(dst, f.t, 0)
@@ -340,7 +353,8 @@ func (b *magicBatch) prismaticRay(f targetFlight) {
 	b.spark(x, y, 57*reach, f.c, v, spellAngle(f.index)+t)
 }
 
-// soulWisp draws wisp n with its trail, curving up to the party's side.
+// soulWisp draws wisp n with its trail, curving between the recipient and the
+// party's side.
 func (b *magicBatch) soulWisp(f targetFlight, n int) {
 	q, j := f.wisp(n), float64(n)
 	offset := 217.
@@ -355,13 +369,13 @@ func (b *magicBatch) soulWisp(f targetFlight, n int) {
 		curve := f.h * math.Sin(math.Pi*q)
 		return f.x + (dest-f.x)*q + curve*math.Sin(3.8*q+j+f.index*13)*111, f.y + (627*f.h-f.y)*q*q - curve*(127+j*24)
 	}
-	x, y := point(fxSaturate(q))
-	a, reach := spellFade(q/soulWispFade, .19), f.scale+(f.h-f.scale)*min(q, 1.)
+	x, y := point(f.toParty(q))
+	a, reach := spellFade(q/soulWispFade, .19), f.scale+(f.h-f.scale)*f.toParty(q)
 	reach *= f.width
 	prevX, prevY := x, y
 	for k := 1.; k <= 20; k++ {
 		back := fxSaturate(q - k*.016)
-		ax, ay := point(back)
+		ax, ay := point(f.toParty(back))
 		s := k / 21
 		b.depth = f.wispDepth(back)
 		b.line(fxThread, prevX, prevY, ax, ay, 10.7*reach*(1-s*.64), f.c, a*(1-s*.78), f.t, f.index+j+k*.7)

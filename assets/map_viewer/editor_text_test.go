@@ -143,6 +143,7 @@ func TestEditorMonsterAttackText(t *testing.T) {
 		{"idol", monster.MonsterDefinition{WarlordIdol: true}, false, false, false},
 		{"champion", monster.MonsterDefinition{Champion: "weapon_master"}, true, false, true},
 		{"idle animation", monster.MonsterDefinition{AnimateWhenIdle: true}, true, true, false},
+		{"idle loop", monster.MonsterDefinition{IdleLoop: &monster.IdleAnimation{FrameMS: []int{100}}}, true, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.def.Name = "Fixture"
@@ -163,7 +164,7 @@ func TestEditorMonsterAttackText(t *testing.T) {
 			if !tc.attacks && (strings.Contains(text, "Melee:") || strings.Contains(text, "Melee reach")) {
 				t.Errorf("noncombatant advertises melee:\n%s", text)
 			}
-			if strings.Contains(text, "animated idle") != tc.def.AnimateWhenIdle {
+			if strings.Contains(text, "animated idle") != (tc.def.AnimateWhenIdle || tc.def.IdleLoop != nil) {
 				t.Error("idle animation flag not described")
 			}
 			mapText := strings.Join(mapMonsterStatLines(tc.def), "\n")

@@ -3665,7 +3665,13 @@ func (d *WeaponDefinitionConfig) StrikeCount() int {
 // one authored with melee reach would swing and do nothing.
 func projectileCategory(def *WeaponDefinitionConfig) bool {
 	category := strings.ToLower(strings.TrimSpace(def.Category))
-	return strings.Contains(category, "bow") || strings.Contains(category, "throwing") || strings.Contains(category, "blaster")
+	return strings.Contains(category, "bow") || strings.Contains(category, "throwing") || def.IsFirearm()
+}
+
+// IsFirearm: every blaster category - a hand gun or a ship's chain_blaster -
+// fires bullets with a tracer.
+func (d *WeaponDefinitionConfig) IsFirearm() bool {
+	return d != nil && strings.Contains(strings.ToLower(d.Category), "blaster")
 }
 
 // IsMagicRangedWeapon is the shared staff/book rule for validation, rendering,

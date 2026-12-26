@@ -89,14 +89,28 @@ func (cs *CombatSystem) landPartyAttack(m *monsterPkg.Monster3D, a *monsterPkg.P
 	school := a.School.String()
 	source := uitext.Text("combat.party_attack.source", m.Name, a.Name)
 	flame := a.Spell() && a.School == damagecalc.Fire
+	if a.Overlay != "" {
+		cs.game.playCastOverlay(buffFxAnim{overlay: a.Overlay})
+	}
+	taken := 0
 	for _, member := range targets {
-		hit := cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
+		hit := monsterCharacterHit{DamageType: school, Spell: a.Spell()} // an entry without damage only stuns
+		if a.DamagePercent > 0 {
+			hit = cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
+		}
 		hit.Projectile = !a.Spell()
 		hit.NoRiders = !a.Riders.Carried()
+		hit.StunRounds = config.CombatRounds(a.StunSeconds)
 		if flame {
 			hit.Flame, hit.LogKind = true, damageLogScorch
 		}
+		before := member.HitPoints
 		cs.monsterHitCharacter(m, member, source, hit)
+		taken += max(0, before-max(0, member.HitPoints)) // a card may have healed the member meanwhile
+	}
+	if a.DrainPercent > 0 && taken > 0 && m.IsAlive() {
+		cs.spawnPartyDrainFlight(a.SpellKey, m)
+		cs.mendMonster(m, m, taken*a.DrainPercent/100)
 	}
 }
 

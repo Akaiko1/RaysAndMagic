@@ -251,6 +251,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				LaneCD:                  mon.LaneCD.Saved(),
 				Toll:                    mon.Toll,
 				Judgment:                mon.Judgment.Clone(),
+				Waves:                   mon.Waves,
 				SummonedBy:              mon.SummonedBy,
 				SummonerName:            mon.SummonerName,
 			}

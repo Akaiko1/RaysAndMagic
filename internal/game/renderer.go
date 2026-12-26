@@ -2686,6 +2686,11 @@ func (r *Renderer) monsterAnimFrameImage(anim *graphics.SpriteAnimation, mon *mo
 			}
 		}
 	}
+	if mon.IdleLoop != nil {
+		if idle := r.monsterIdleLoopFrame(mon, anim); idle != nil {
+			return idle
+		}
+	}
 	// An attack without its own sheet still holds the first walking frame.
 	// Fish and scripted set pieces retain their separate presentation rules;
 	// an authored inert prop keeps its idle loop.

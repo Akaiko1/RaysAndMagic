@@ -2089,10 +2089,10 @@ func (cs *CombatSystem) monsterUsesMeleeAgainstParty(monster *monsterPkg.Monster
 // melee resolves its shared profile, while the ranged path keeps the projectile
 // spell or weapon's own school.
 func (cs *CombatSystem) monsterUsesMeleeAgainstPoint(monster *monsterPkg.Monster3D, targetX, targetY float64) bool {
-	if monster == nil || !monster.HasRangedAttack() {
-		return monster != nil
+	if !monster.MeleesAdjacent() {
+		return false
 	}
-	return monster.MeleesAdjacent() && cs.monsterMeleeAdjacentToPoint(monster, targetX, targetY)
+	return !monster.HasRangedAttack() || cs.monsterMeleeAdjacentToPoint(monster, targetX, targetY)
 }
 
 func (cs *CombatSystem) performMonsterAttackAgainstParty(monster *monsterPkg.Monster3D) {
@@ -2190,6 +2190,9 @@ type monsterCharacterHit struct {
 	// NoRiders: an area ability authored riders: false - the monster's
 	// on-hit riders stay off this hit.
 	NoRiders bool
+	// StunRounds stuns the member the hit lands on; a hit without damage only
+	// stuns.
+	StunRounds int
 	// Flame burns the member's card when the hit lands (a fire nova); LogKind
 	// tags its damage line.
 	Flame   bool
@@ -2276,7 +2279,11 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		dealt := mitigated.Total()
 		cs.stormReversal(monster, target, hit, dealt, pierce)
 		if dealt <= 0 {
-			cs.game.logCombatLine(logToneNone, uitext.Text("combat.perfect_dodge_evades_s_attack", logSlot, logSlot), logHeroName(target), logMonsterAs(monster, sourceName))
+			line := uitext.Text("combat.perfect_dodge_evades_s_attack", logSlot, logSlot)
+			if monster != nil && sourceName != monster.Name { // the source already names the attack
+				line = uitext.Text("combat.perfect_dodge_evades", logSlot, logSlot)
+			}
+			cs.game.logCombatLine(logToneNone, line, logHeroName(target), logMonsterAs(monster, sourceName))
 			return
 		}
 		school := "" // only true damage got through
@@ -2309,6 +2316,10 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		return
 	}
 
+	if hit.Parts == (damagecalc.Parts{}) && hit.StunRounds > 0 {
+		heroHitTarget{cs: cs, hero: target}.stun(hit.StunRounds)
+		return
+	}
 	mitigated := cs.mitigateCharacterDamagePartsWithArmorPierce(
 		hit.Parts,
 		hit.DamageType,
@@ -2345,6 +2356,9 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		if hit.Flame {
 			cs.game.TriggerPartyFlame(targetIndex)
 		}
+	}
+	if struck && hit.StunRounds > 0 {
+		heroHitTarget{cs: cs, hero: target}.stun(hit.StunRounds)
 	}
 	if struck && monster != nil && !hit.NoRiders {
 		cs.applyMonsterHitRiders(monster, hit.SpellID, heroHitTarget{cs: cs, hero: target, direct: cs.directHeroHit(hit)}, hit.Melee || hit.Projectile)
@@ -3062,18 +3076,17 @@ func (cs *CombatSystem) tryMonsterAllyHeal(monster *monsterPkg.Monster3D) bool {
 		return false
 	}
 	target := cs.pickMonsterAllyHealTarget(monster)
-	if target == nil {
-		return false
-	}
-	before := target.HitPoints
-	target.HitPoints += monster.Abilities.AllyHeal.Amount
-	if target.HitPoints > target.MaxHitPoints {
-		target.HitPoints = target.MaxHitPoints
-	}
-	actual := target.HitPoints - before
+	return target != nil && cs.mendMonster(monster, target, monster.Abilities.AllyHeal.Amount)
+}
+
+// mendMonster gives target up to amount HP from monster and says so; false
+// when it was whole.
+func (cs *CombatSystem) mendMonster(monster, target *monsterPkg.Monster3D, amount int) bool {
+	actual := min(amount, target.MaxHitPoints-target.HitPoints)
 	if actual <= 0 {
 		return false
 	}
+	target.HitPoints += actual
 	if target == monster {
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.mends_itself_for_hp", logSlot, logSlot, logSlot), logMonsterName(monster), logHealed(actual), logHP(target.HitPoints, target.MaxHitPoints))
 	} else {
@@ -3890,7 +3903,7 @@ func monsterImmuneToDisintegrate(m *monsterPkg.Monster3D) bool {
 }
 
 // absorbIfSealed reports whether the monster is invulnerable (an object ward's
-// guardian, a dormant or warded boss) and, if so, plays the muted "blow
+// guardian, a dormant, warded or wave-shielded boss) and, if so, plays the muted "blow
 // absorbed" beat (impact spark + one message). Player damage
 // hubs call this and return early; the monster packet sink remains the backstop
 // for paths that don't pre-check (AoE splash, mastery, monster-vs-monster).
@@ -3911,6 +3924,10 @@ func (cs *CombatSystem) absorbIfSealed(m *monsterPkg.Monster3D) bool {
 	case m.BossWarded:
 		cs.spawnHitSparks(m)
 		cs.game.logCombatLine(logToneNone, uitext.Text("combat.the_idols_ward_holds_is_impervious", logSlot), logMonsterName(m))
+		return true
+	case m.WavesPending():
+		cs.spawnHitSparks(m)
+		cs.game.logCombatLine(logToneNone, uitext.Text("combat.waves_shield_holds", logSlot), logMonsterName(m))
 		return true
 	}
 	return false

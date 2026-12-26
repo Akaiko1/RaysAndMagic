@@ -24,10 +24,13 @@ func TestElementalEditorCatalogUsesConfiguredProfile(t *testing.T) {
 				texts = append(texts, row.text)
 			}
 			text := strings.Join(strings.Fields(strings.Join(texts, " ")), " ")
-			excluded := def.Champion != "" || def.WarlordIdol || def.Inert || def.Disposition != ""
+			excluded := def.Champion != "" || def.WarlordIdol || def.Inert || def.Disposition != "" || def.PointBlank || def.Emplacement
 			if excluded {
 				if strings.Contains(text, "Elemental Attack:") {
 					t.Fatal("excluded monster acquired elemental row")
+				}
+				if (def.PointBlank || def.Emplacement) && strings.Contains(text, "Melee") {
+					t.Fatalf("a shooter that never strikes by hand shows melee: %s", text)
 				}
 			} else {
 				for _, want := range []string{"Melee: Physical", "Elemental Attack: 37%, x3 raw melee damage (biome-dependent)"} {

@@ -233,7 +233,7 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 		case def.Champion != "" && runtime == nil:
 			add("Attack reach: tier/loadout-dependent")
 		case ranged:
-			if def.Champion == "" {
+			if effectDef.MeleesAdjacent() {
 				add("Melee: adjacent tiles")
 			}
 			if rangedTiles > 0 {
@@ -278,7 +278,7 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	if def.Banding {
 		flags = append(flags, "banding")
 	}
-	if def.AnimateWhenIdle {
+	if def.AnimateWhenIdle || def.IdleLoop != nil {
 		flags = append(flags, "animated idle")
 	}
 	if def.Flying {

@@ -139,7 +139,8 @@ func (g *MMGame) combatAuraAttacks(c *combatAuraScratch, m *monster.Monster3D, t
 			add(tx+dx, ty+dy)
 		}
 	}
-	if m.HasRangedAttack() {
+	radial := m.StrikesRadially()
+	if !radial {
 		// Cardinal firing lanes, not a misleading filled ranged-attack disk.
 		reach := min(max(g.world.Width, g.world.Height), max(1, int(m.GetAttackRangePixels()/ts)))
 		for _, d := range auraCardinalDirections {
@@ -149,7 +150,7 @@ func (g *MMGame) combatAuraAttacks(c *combatAuraScratch, m *monster.Monster3D, t
 		}
 	}
 	areaReach := 0
-	if !m.HasRangedAttack() {
+	if radial {
 		areaReach = int(math.Ceil(m.GetAttackRangePixels() / ts))
 	}
 	if m.CanPounce() && g.combatAuraTurnCooldown(m.PounceCD.Turns) <= 0 {

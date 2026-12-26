@@ -86,6 +86,11 @@ one optional resting animation in the monster definition.
   The neutral pause varies by monster ID within the minimum and maximum in
   `graphics.monster.tb_idle_pause_seconds`. Ambient creatures, inert props
   and ward idols do not use this option.
+- For a monster that stands and breathes, add the same four-cell idle sheet
+  and set `idle_loop: {frame_ms: [620, 420, 620, 420]}`. It plays without a
+  pause in both play modes and replaces the first walking frame whenever the
+  monster stands still; a stunned one holds the first step. `order` works as
+  above.
 - For a continuous loop of the walking sheet in both play modes and the
   editor's Mobs preview, set `animate_when_idle: true`. This uses
   `graphics.monster.walk_frame_seconds` and works independently of `speed`.
@@ -105,6 +110,13 @@ Plain flags stay top-level keys:
 - `perfect_dodge`
 - `flying`
 - `passive_until_attacked` (won't aggro until struck)
+- `point_blank`: a ranged monster that shoots at a neighbour tile too instead
+  of striking by hand, like the crew of Oruun's ship. Silenced, it strikes by
+  hand.
+- `emplacement`: a gun fixed to the floor. It needs a projectile and
+  `speed: 0`, never walks, runs away or strikes by hand, fires in any
+  direction within `ranged_attack_range`, a neighbour tile included, and no
+  random summon calls it. See `ship_turret`.
 - `attack_cooldown_multiplier`: the one attack speed (default 1; 0.5 attacks
   twice as often). Real time scales the attack cooldown by it. Turn-based
   combat turns it into swings per attack action, `1 / multiplier`, which can
@@ -211,7 +223,11 @@ monsters:
 |---|---|
 | `key` | The attack's identity (tests, the balance sweep). |
 | `name` | What the monster card and the log call it: "Ash Drake unleashes Dragon Breath!" (`combat.party_attack.cast`). |
-| `trigger` | `attack`: replaces the monster's attack on the party on a roll. `nova`: a boss nova; it rolls at the boss's action while the party is within `range_tiles`, and between attacks every `boss.nova_ranged_roll_seconds` (`assets/balance.yaml`). A nova needs `boss: true` and `range_tiles`. `toll` and `judgment`: fired only by the boss ability of that name (`chance: 0`, no `range_tiles`); a judgment attack strikes the judged hero and takes no `targets`; a toll ring strikes the whole party and needs `targets: all`. |
+| `trigger` | `attack`: replaces the monster's attack on the party on a roll. `nova`: a boss nova; it rolls at the boss's action while the party is within `range_tiles`, and between attacks every `boss.nova_ranged_roll_seconds` (`assets/balance.yaml`). A nova needs `boss: true` and `range_tiles`. `toll`, `judgment` and `spellbook`: fired only by the boss ability of that name (`chance: 0`, no `range_tiles`); a judgment attack strikes the judged hero and takes no `targets`; a toll ring strikes the whole party and needs `targets: all`. |
+| `spell` | A `spells.yaml` key: the attack takes that spell's name, damage school and cast overlay, so leave `name` and `school` out. |
+| `drain_percent` | Heals the monster by this share of the HP the attack took. |
+| `stun_seconds` | Stuns every struck member, whole 3 s rounds. Only such an attack may have `damage_percent: 0`. |
+| `overlay` | The cast overlay the party sees it by, when the spell names none or another fits better. |
 | `delivery` | `spell`: a spell channel (magic wards absorb it; a fire spell burns the cards). `shot`: a weapon shot (the ranged ward stops it). |
 | `school` | Any damage school. |
 | `damage_percent` | A percent of the monster's attack band (1-200), rolled per member: at 100 it hits like the monster's attack. It follows the attack through auto-level. |
@@ -234,8 +250,8 @@ attack.
 - `passive_until_quest` + `evade_radius_tiles` + `boss_cooldown_seconds` -
   evades (blinks away, never attacks) until the named quest completes
 
-Seven ability kinds need `boss: true`, and so do `party_attacks` entries
-triggered by `nova`, `toll` or `judgment`:
+Nine ability kinds need `boss: true`, and so do `party_attacks` entries
+triggered by `nova`, `toll`, `judgment` or `spellbook`:
 
 | Kind | Fields | Effect |
 |---|---|---|
@@ -246,6 +262,8 @@ triggered by `nova`, `toll` or `judgment`:
 | `enrage` | `at_hp`, `damage_mult` and/or `cooldown_mult` | At or below `at_hp` it hits harder and/or faster. |
 | `toll` | `cooldown_seconds` (whole rounds), `chime` (an `inert: true` monster key), `max_chimes`, `ring_attack` (a party attack with `trigger: toll`) | Once every `cooldown_seconds` the boss's first blow on the party (the attack, a pounce or a shot; in turn-based play a swing) is a toll instead of a hit: a new chime hangs on a free tile beside the boss and in its sight while fewer than `max_chimes` hang, then every live chime, the new one too, lands the ring attack on the living party once (one ward decision per chime). Its other blows land as usual; with no chime to ring and no tile to hang one, the toll's blow lands too. Chimes stay and ring at each toll until broken. A boss killed mid-ring (a reflected chime) rings no further chime; the boss's death voids them all. See old_tally. |
 | `judgment` | `feather_percent`, `low_hp_percent`, `low_hp_feather_percent` (at most `feather_percent`), `decay_percent`, `attack` (a party attack with `trigger: judgment`) | The HP each hero's damage takes off the boss is added to that hero's weight: blows, shots, spells with their blasts and fields, flasks, traps and weapon riders alike. It falls by `decay_percent` each round (in turn-based play at the start of the party turn, so the monster turn judges what the party turn dealt). With each of its blows the boss also judges the heaviest living hero whose weight reached the feather (`feather_percent` of max HP, `low_hp_feather_percent` under `low_hp_percent` HP) with `attack`; that hero's weight resets and the blow lands as usual. Poison and burn ticks weigh on the hero whose hit laid the running DoT (a longer refresh hands it over) as they tick, before the boss's next blow. Damage no hero dealt weighs nobody: card bursts, thorns, allies and DoTs an ally or a monster laid (a card's poison weighs the hero whose hit procced it). The portrait badge shows each hero's share of the feather. See sekhat_weigher. |
+| `waves` | `groups` (each `monster`, `count`, `total`, `distance_tiles`), optional `lines` | The boss opens the fight behind waves of adds. Group by group it calls `count` monsters, and the next `count` only when none of its adds stands, until `total` were called. Until the last group falls the boss takes no damage and does not act; then it fights by itself. An add the party binds for good counts as fallen. `lines` are `watcher.yaml` lines with `when: fight`: one for each wave and one for the boss taking the field. The wave count is saved. See captain_oruun. |
+| `spellbook` | `chance`, `range_tiles`, `spells` | With `chance` per action the boss casts one random spell of `spells` instead of attacking; each names a `party_attacks` entry with `trigger: spellbook`. In turn-based play one roll covers the whole action, however many shots it holds; real time keeps the same share between spells and shots. See captain_oruun. |
 
 `at_hp` values are absolute HP; scale them with `max_hit_points`. An evasive
 phase without its tuning fails startup like an ability without its magnitude.

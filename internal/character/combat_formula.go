@@ -117,7 +117,7 @@ func WeaponStrikeDamage(def *config.WeaponDefinitionConfig, normal int) int {
 }
 
 func BallisticsWeapon(def *config.WeaponDefinitionConfig) bool {
-	return def.IsRanged() && (def.Category == "bow" || def.Category == "blaster")
+	return def.IsRanged() && (def.Category == "bow" || def.IsFirearm())
 }
 
 // EffectiveWeaponFlight is shared by launch, target eligibility and tooltips.

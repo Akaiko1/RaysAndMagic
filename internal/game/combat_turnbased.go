@@ -474,9 +474,8 @@ func (cs *CombatSystem) monsterAttackPointInReachTB(m *monster.Monster3D, x, y f
 	if cs.monsterMeleeAdjacentToPoint(m, x, y) && cs.monsterUsesMeleeAgainstPoint(m, x, y) {
 		return true
 	}
-	if !m.HasRangedAttack() {
-		// Authored long melee reach (for example, a dragon's bite) remains
-		// radial. Only projectile delivery requires a cardinal firing lane.
+	if m.StrikesRadially() {
+		// Every other projectile needs a cardinal firing lane.
 		return Distance(m.X, m.Y, x, y) <= m.GetAttackRangePixels() && cs.attackLineClear(m.X, m.Y, x, y)
 	}
 	dx, dy := TileIndex(x, ts)-TileIndex(m.X, ts), TileIndex(y, ts)-TileIndex(m.Y, ts)

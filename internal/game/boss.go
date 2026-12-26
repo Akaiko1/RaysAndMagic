@@ -143,7 +143,8 @@ func (cs *CombatSystem) updateBoss(m *monsterPkg.Monster3D, attackTick bool) boo
 		cs.armBossNovaRoll(m)
 		return true
 	}
-	return false // proceed to the normal attack (it may melt armor: abilities.melt_armor)
+	// A spell of its book, or the normal attack (it may melt armor: abilities.melt_armor).
+	return cs.tryBossSpellbook(m)
 }
 
 // rollsSummon reports a boss whose summon rolls (chance, first_guaranteed)
@@ -247,25 +248,25 @@ func (cs *CombatSystem) summonBossAdds(m *monsterPkg.Monster3D) bool {
 	if m.Abilities.Summon.Max > 0 && liveSummons+n > m.Abilities.Summon.Max {
 		n = m.Abilities.Summon.Max - liveSummons
 	}
-	spawned := 0
-	maxAttempts := n * 12
-	if maxAttempts < 12 {
-		maxAttempts = 12
-	}
-	for attempts := 0; spawned < n && attempts < maxAttempts; attempts++ {
-		key := m.Abilities.Summon.Monsters[rand.Intn(len(m.Abilities.Summon.Monsters))]
-		sx, sy, ok := cs.bossAddSpot(m, 2)
-		if !ok {
-			continue
-		}
-		cs.spawnBossAdd(m, key, sx, sy)
-		spawned++
-	}
-	if spawned == 0 {
+	roster := m.Abilities.Summon.Monsters
+	if cs.spawnBossAdds(m, n, 2, func() string { return roster[rand.Intn(len(roster))] }) == 0 {
 		return false
 	}
 	cs.game.logCombatLine(logToneBad, uitext.Text("combat.raises_the_retainers_rush_to_its", logSlot, logSlot), logMonsterName(m), logAbility("war-banner"))
 	return true
+}
+
+// spawnBossAdds brings up to n adds, each the monster pick names, tiles out
+// from the boss, and returns how many found room.
+func (cs *CombatSystem) spawnBossAdds(m *monsterPkg.Monster3D, n int, tiles float64, pick func() string) int {
+	spawned := 0
+	for attempts := 0; spawned < n && attempts < max(12, n*12); attempts++ {
+		if x, y, ok := cs.bossAddSpot(m, tiles); ok {
+			cs.spawnBossAdd(m, pick(), x, y)
+			spawned++
+		}
+	}
+	return spawned
 }
 
 // bossAddSpot picks a free walkable tile about tiles out from the boss in a

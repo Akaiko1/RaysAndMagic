@@ -14,6 +14,8 @@ import (
 	"ugataima/internal/monster"
 	"ugataima/internal/spritecatalog"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // A waiting combatant may gesture, but never walks in place. Both render
@@ -157,6 +159,31 @@ func TestMonsterTurnBasedIdlePlayback(t *testing.T) {
 			check(late, 1, walk, 0)
 			check(late, 49, walk, 0)
 			check(late, 1, idle, 0)
+			// An idle_loop monster breathes in both modes with no pause, each
+			// step for its own time, and holds the first step while stunned.
+			breathing := spawn(7.5, 2.5)
+			breathing.TBIdle, breathing.IdleLoop = nil, &monster.IdleAnimation{FrameMS: []int{100, 200, 300, 200}, Order: []int{1, 2, 3, 4}}
+			g.world.Monsters = append(g.world.Monsters, breathing)
+			for _, tb := range []bool{true, false} {
+				g.turnBasedMode = tb
+				shown := map[*ebiten.Image]int{}
+				for range 80 {
+					g.frameCount++
+					frame, _ := r.getMonsterSprite(breathing)
+					if token, _ := r.getMonsterStandeeSprite(breathing); token != frame {
+						t.Fatal("the two sprite paths breathe apart")
+					}
+					shown[frame]++
+				}
+				for i, want := range []int{10, 20, 30, 20} {
+					if got := shown[idle.Frames[i]]; got != want {
+						t.Errorf("TB=%v: idle step %d shows for %d ticks, want %d", tb, i, got, want)
+					}
+				}
+				breathing.Stun.Frames, breathing.Stun.Turns = 100, 2
+				check(breathing, 25, idle, 0)
+				breathing.Stun.Frames, breathing.Stun.Turns = 0, 0
+			}
 		})
 	}
 }

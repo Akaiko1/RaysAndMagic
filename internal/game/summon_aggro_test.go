@@ -244,11 +244,7 @@ func TestEveryActiveBossFightsCardSummonsTB(t *testing.T) {
 	for _, key := range activeBossKeys(t) {
 		t.Run(key, func(t *testing.T) {
 			game, gl, enemy, ally := cardSummonDuelTB(t, key)
-			// Golden Thief Bug and Samurai Warlord are deliberately inert before
-			// their quests complete. This verifies their active combat behavior.
-			enemy.PassiveUntilQuest = ""
-			// The Brood Mother fights only when provoked; the duel provokes her.
-			enemy.PassiveUntilAttacked = false
+			takesTheField(enemy)
 			// A ranged boss holds at firing range and answers with crossfire; a
 			// nest-rooted boss (speed 0) never moves at all. Both must still fight.
 			ranged := enemy.RangedAttackRange > 0
@@ -264,6 +260,14 @@ func TestEveryActiveBossFightsCardSummonsTB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// takesTheField ends whatever holds a boss back, so the duel sees it fight:
+// the Golden Thief Bug and the Samurai Warlord wait for a quest, the Brood
+// Mother for a blow, Captain Oruun for the end of his waves.
+func takesTheField(boss *monsterPkg.Monster3D) {
+	boss.PassiveUntilQuest, boss.PassiveUntilAttacked = "", false
+	boss.Abilities.Waves = monsterPkg.WavesAbility{}
 }
 
 // activeBossKeys derives the boss roster from the explicit YAML classification
@@ -445,8 +449,7 @@ func TestEveryActiveBossFightsCardSummonsRT(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			game, _, enemy, ally := cardSummonDuelTB(t, key)
 			game.turnBasedMode = false
-			enemy.PassiveUntilQuest = ""
-			enemy.PassiveUntilAttacked = false
+			takesTheField(enemy)
 			// Same archetype split as the TB matrix: ranged bosses answer with
 			// crossfire from firing range, a speed-0 boss holds its nest.
 			ranged := enemy.RangedAttackRange > 0

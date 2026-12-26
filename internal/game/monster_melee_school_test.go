@@ -125,8 +125,8 @@ func TestElementalMeleeResistanceAndRangedExclusion(t *testing.T) {
 }
 
 // Every authored monster gets the shared melee profile except champions,
-// warlord idols and inert monsters (a toll's chime never attacks), which get
-// none.
+// warlord idols, inert monsters (a toll's chime never attacks) and the ones
+// that shoot at arm's length too, which get none.
 func TestMonstersYAML_MeleeProfilesLoad(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	monsterPkg.MustLoadMonsterConfig("../../assets/monsters.yaml")
@@ -137,7 +137,7 @@ func TestMonstersYAML_MeleeProfilesLoad(t *testing.T) {
 	excludedSeen, ordinarySeen := 0, 0
 	for key, def := range monsterPkg.MonsterConfig.Monsters {
 		profile := def.MeleeProfile(rules, "earth")
-		if def.Champion != "" || def.WarlordIdol || def.Inert {
+		if def.Champion != "" || def.WarlordIdol || def.Inert || def.PointBlank || def.Emplacement {
 			excludedSeen++
 			if profile != (monsterPkg.MeleeProfile{}) {
 				t.Fatalf("%s must be excluded, got %+v", key, profile)

@@ -140,6 +140,8 @@ stats.
 | Starter (levels 1-4) | 0.5x-1.2x | mostly 0.25x-0.6x | `goblin`, `spider`, `wolf` |
 | Boss escort | curve at its boss's level | below the curve (open decision) | `deathbound_mummy`, `enforcer_alien` |
 | Boss | boss curve | about 0.85x | `orc_hero_boss`, `dragon_brood_mother` |
+| Fixed gun | about 0.4x: it comes in pairs and cannot take cover | about 0.5x of the ranged curve, four shots an action | `ship_turret` |
+| Wave add | about 0.8x | about 0.9x of the ranged curve | `alien_engineer` |
 
 Boss escorts carry their boss's level;
 `TestEndgameBossesSummonDedicatedLevelMatchedAdds` holds that rule.

@@ -191,7 +191,20 @@ func (cs *CombatSystem) spawnAreaTargetFlight(def spells.SpellDefinition, target
 	if !ok || authored.Graphics == nil || authored.Graphics.TargetFlights == nil {
 		return
 	}
-	rays := authored.Graphics.TargetFlights
+	cs.spawnTargetFlight(authored.Graphics.TargetFlights, target, index, authored.Graphics.TargetFlights.ReturnToParty)
+}
+
+// spawnPartyDrainFlight shows a monster draining the party with the spell key:
+// the spell's own flight, from the party to the monster.
+func (cs *CombatSystem) spawnPartyDrainFlight(key string, m *monster.Monster3D) {
+	if authored, ok := config.GetSpellDefinition(key); ok && authored.Graphics != nil && authored.Graphics.TargetFlights != nil {
+		cs.spawnTargetFlight(authored.Graphics.TargetFlights, m, 0, false)
+	}
+}
+
+// spawnTargetFlight flies rays between the party and target, to the party or
+// from it.
+func (cs *CombatSystem) spawnTargetFlight(rays *config.SpellTargetFlightsConfig, target *monster.Monster3D, index int, toParty bool) {
 	x, y := cs.game.partyPos()
 	tx, ty := cs.monsterVisualPos(target)
 	distance := math.Hypot(target.X-x, target.Y-y)
@@ -214,7 +227,7 @@ func (cs *CombatSystem) spawnAreaTargetFlight(def spells.SpellDefinition, target
 		passed: true, passedX: tx - target.X, passedY: ty - target.Y,
 		passedAnchor: visualAnchorFor(target)}
 	vx, vy := (target.X-x)/float64(frames), (target.Y-y)/float64(frames)
-	if rays.ReturnToParty {
+	if toParty {
 		// Return from the actual sprite to the party's cast-time position.
 		vx, vy = (x-target.X)/float64(frames), (y-target.Y)/float64(frames)
 		x, y = target.X, target.Y

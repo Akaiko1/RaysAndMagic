@@ -14,6 +14,7 @@ const (
 )
 
 var sealedAuraColor = [3]int{172, 176, 190} // cool spectral grey (sealed/dormant boss)
+var waveAuraColor = [3]int{232, 64, 52}     // red force shield (a boss behind its waves)
 var wardAuraColor = [3]int{214, 168, 72}    // amber ritual glow (idol-warded boss + its idols)
 
 // Protective auroras follow the boss's actual position. Segments join the same
@@ -36,6 +37,8 @@ func (r *Renderer) collectSealedBossAuroras() {
 			auraColor = sealedAuraColor
 		case m.BossWarded || m.WarlordIdol:
 			auraColor = wardAuraColor
+		case m.WavesPending():
+			auraColor = waveAuraColor
 		default:
 			continue
 		}

@@ -432,6 +432,7 @@ type MonsterSave struct {
 	LaneCD              *status.DualClock                      `json:"lane_cd,omitempty"`
 	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's cooldown
 	Judgment            monster.JudgmentState                  `json:"judgment,omitzero"` // a judgment boss's hero weights
+	Waves               monster.WaveState                      `json:"waves,omitzero"`    // a wave boss's adds so far
 	SummonedBy          string                                 `json:"summoned_by,omitempty"`
 	SummonerName        string                                 `json:"summoner_name,omitempty"`
 	IsEncounterMonster  bool                                   `json:"is_encounter_monster,omitempty"`

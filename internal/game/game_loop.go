@@ -287,8 +287,9 @@ func (gl *GameLoop) updateExploration() {
 }
 
 // runWorldFrame is the world's step of a frame: monsters, then shots and
-// impacts, then the bosses' answers to every hero blow of the frame (adds
-// join after this frame's combat, as attack summons do), then the bodies.
+// impacts, then the bosses' answers to every hero blow of the frame and the
+// next waves (adds join after this frame's combat, as attack summons do),
+// then the bodies.
 func (gl *GameLoop) runWorldFrame() {
 	// Require a fresh target pass after the last action. An enemy whose
 	// cached foe just died can still be fighting the party next frame.
@@ -299,6 +300,7 @@ func (gl *GameLoop) runWorldFrame() {
 	gl.game.advanceRemoteEcologyProjectiles()
 
 	gl.game.combat.answerBossHurt()
+	gl.game.combat.advanceBossWaves()
 
 	// Remove dead monsters - only if there are any to remove
 	if len(gl.game.deadMonsterIDs) > 0 {

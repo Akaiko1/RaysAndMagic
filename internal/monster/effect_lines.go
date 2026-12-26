@@ -91,6 +91,12 @@ func (d MonsterDefinition) AttackLines(contexts ...CombatEffectContext) []Effect
 			add(fmt.Sprintf("Ranged weapon: %s", d.ProjectileWeapon))
 		}
 	}
+	switch {
+	case d.Emplacement:
+		add(uitext.Text("monster.attack.emplacement"))
+	case d.PointBlank:
+		add(uitext.Text("monster.attack.point_blank"))
+	}
 	profile := d.MeleeProfile(ctx.ElementalAttack, ctx.ElementalSchool)
 	if profile.School != "" {
 		addSchool(profile.School, "Melee: Physical")

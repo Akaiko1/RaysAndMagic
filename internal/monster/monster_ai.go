@@ -276,12 +276,31 @@ func (m *Monster3D) meleeTileAdjacent(targetX, targetY float64, checker Collisio
 		collision.AttackLineClear(checker, m.X, m.Y, targetX, targetY)
 }
 
-// MeleesAdjacent: this monster strikes hand-to-hand from a neighbour tile. A
-// ranged profile adds the long-distance option, it does not ban contact; only
-// an arena champion's ranged build owns its delivery and has no melee profile.
-// The AI's attack entry and the strike delivery both read it.
+// strikesByHand is THE rule of a hand-to-hand strike. A ranged profile adds
+// the long-distance option, it does not ban contact; only an arena champion's
+// ranged build and a point-blank shooter own their delivery, and only while
+// they can shoot. A fixed gun has no hands.
+func strikesByHand(shoots, champion, pointBlank, emplacement bool) bool {
+	return !emplacement && (!shoots || !champion && !pointBlank)
+}
+
+// MeleesAdjacent: this monster strikes hand-to-hand from a neighbour tile now;
+// a silenced shooter cannot shoot. The AI's attack entry, the strike delivery
+// and the melee profile read it.
 func (m *Monster3D) MeleesAdjacent() bool {
-	return m != nil && (!m.HasRangedAttack() || !m.IsChampion())
+	return m != nil && strikesByHand(m.HasRangedAttack(), m.IsChampion(), m.PointBlank, m.Emplacement)
+}
+
+// StrikesRadially: a turn-based attack reaches every tile in range, not only
+// the cardinal firing lanes. Long melee reach (a dragon's bite) does, and so
+// does a fixed gun, which cannot walk to a lane.
+func (m *Monster3D) StrikesRadially() bool {
+	return !m.HasRangedAttack() || m.Emplacement
+}
+
+// MeleesAdjacent is the same rule for a definition.
+func (d *MonsterDefinition) MeleesAdjacent() bool {
+	return strikesByHand(d.ProjectileSpell != "" || d.ProjectileWeapon != "", d.Champion != "", d.PointBlank, d.Emplacement)
 }
 
 // TileNeighbour is the melee contact geometry: the target stands on one of
@@ -321,11 +340,12 @@ func (m *Monster3D) HoldsEscortFormation(checker CollisionChecker, partyX, party
 // attack_enter_range_fraction, never below the orthogonal neighbour tile the
 // full reach covers (a one-tile reach still starts from contact). The
 // pursuit goal ring uses it too, so a pursuer never parks where it may not
-// start.
+// start. A monster that never walks starts at its full reach: it cannot come
+// closer.
 func (m *Monster3D) attackEnterReach() float64 {
 	reach := m.PursuitReachPixels()
 	enter := reach
-	if f := m.ai().AttackEnterRangeFraction; f > 0 { // validated at load; hand-built configs have no band
+	if f := m.ai().AttackEnterRangeFraction; f > 0 && !m.IsStationary() { // validated at load; hand-built configs have no band
 		enter *= f
 	}
 	return max(enter, min(reach, m.tileSize()))
@@ -1987,7 +2007,7 @@ func (m *Monster3D) updateAttacking(collisionChecker CollisionChecker, playerX, 
 		ai := m.ai()
 		fleeAfter := ai.FleeAfterAttacks
 		fleeChance := ai.FleeAfterAttacksChance
-		if !m.IsBoss() && m.AttackCount >= fleeAfter && rand.Float64() < fleeChance {
+		if !m.IsBoss() && !m.Emplacement && m.AttackCount >= fleeAfter && rand.Float64() < fleeChance {
 			// Start fleeing
 			m.State = StateFleeing
 			m.StateTimer = 0

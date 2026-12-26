@@ -119,8 +119,8 @@ func TestAncientCalendarUse(t *testing.T) {
 			}
 		})
 	}
-	// An ordinary mob and a boss may answer; a fish, wildlife, the caravan and
-	// a champion never do.
+	// An ordinary mob and a boss may answer; a fish, wildlife, the caravan, a
+	// champion, a fixed gun and a boss behind its waves never do.
 	pool := summonableMonsterKeys()
 	if !monster.MonsterConfig.Monsters["old_samurai"].Boss {
 		t.Fatal("fixture: old_samurai is no longer an authored boss")

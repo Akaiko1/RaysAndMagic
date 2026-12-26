@@ -41,12 +41,16 @@ type Abilities struct {
 	Summon       SummonAbility      `yaml:"summon,omitempty"`
 	Push         PushAbility        `yaml:"push,omitempty"`
 	Enrage       EnrageAbility      `yaml:"enrage,omitempty"`
+	Waves        WavesAbility       `yaml:"waves,omitempty"`
+	Spellbook    SpellbookAbility   `yaml:"spellbook,omitempty"`
 }
 
 // Clone is a copy that shares no slice or pointer with a.
 func (a Abilities) Clone() Abilities {
 	a.Summon.Monsters = slices.Clone(a.Summon.Monsters)
 	a.PartyAttacks = slices.Clone(a.PartyAttacks)
+	a.Waves.Groups, a.Waves.Lines = slices.Clone(a.Waves.Groups), slices.Clone(a.Waves.Lines)
+	a.Spellbook.Spells = slices.Clone(a.Spellbook.Spells)
 	if a.Telegraph != nil {
 		t := *a.Telegraph
 		a.Telegraph = &t
@@ -65,9 +69,12 @@ func (a *Abilities) PartyAttackByKey(key string) *PartyAttack {
 }
 
 // SpawnedMonsters lists every monster key the abilities bring into the world:
-// the summon roster and the toll's chime.
+// the summon roster, the waves and the toll's chime.
 func (a Abilities) SpawnedMonsters() []string {
 	keys := slices.Clone(a.Summon.Monsters)
+	for _, g := range a.Waves.Groups {
+		keys = append(keys, g.Monster)
+	}
 	if a.Toll.Chime != "" {
 		keys = append(keys, a.Toll.Chime)
 	}
@@ -395,7 +402,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 					}
 					seen[attack.Key] = true
 					out = append(out, attack.problems(d.Boss)...)
-					if owner := a.attackOwner(attack.Trigger); attack.FiredByAbility() && owner != attack.Key {
+					if attack.FiredByAbility() && !slices.Contains(a.attackOwners(attack.Trigger), attack.Key) {
 						out = append(out, fmt.Sprintf("party_attacks %q: a %s attack fires only as abilities.%s names it", attack.Key, attack.Trigger, attack.Trigger))
 					}
 				}
@@ -428,7 +435,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 					return nil
 				}
 				return append(line(uitext.Text("monster.ability.toll", config.DurationText(t.CooldownSeconds), MonsterNameOf(t.Chime), t.MaxChimes)),
-					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), ring.damageText()))...)
+					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), strings.Join(ring.effects(), ", ")))...)
 			},
 		},
 		{
@@ -448,13 +455,9 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				if attack == nil {
 					return nil
 				}
-				armor := ""
-				if attack.IgnoreArmor {
-					armor = uitext.Text("monster.party_attack.ignores_armor")
-				}
 				return append(line(uitext.Text("monster.ability.judgment", j.DecayPercent)),
 					schoolLine(attack.School.String(), uitext.Text("monster.ability.judgment_strike",
-						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, attack.damageText(), armor))...)
+						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, strings.Join(attack.effects(), ", ")))...)
 			},
 		},
 		{
@@ -511,19 +514,47 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				return line(uitext.Text("monster.ability.enrage", a.Enrage.AtHP, effectiveMultiplier(a.Enrage.DamageMult), effectiveMultiplier(a.Enrage.CooldownMult)))
 			},
 		},
+		{
+			kind: "waves", bossOnly: true, present: set(a.Waves),
+			problems: a.Waves.problems, lines: a.Waves.lines,
+		},
+		{
+			kind: "spellbook", bossOnly: true, present: set(a.Spellbook),
+			problems: func() []string {
+				b := a.Spellbook
+				problems := append(chance("spellbook", b.Chance), need(b.RangeTiles > 0 && len(b.Spells) > 0, "spellbook needs range_tiles and spells")...)
+				for _, key := range b.Spells {
+					attack := a.PartyAttackByKey(key)
+					problems = append(problems, need(attack != nil && attack.Trigger == PartyAttackSpellbook,
+						fmt.Sprintf("spellbook spell %q must name a party_attacks entry with trigger spellbook", key))...)
+				}
+				return problems
+			},
+			lines: func() []EffectLine {
+				out := line(uitext.Text("monster.ability.spellbook", a.Spellbook.Chance*100, a.Spellbook.RangeTiles))
+				for _, key := range a.Spellbook.Spells {
+					if attack := a.PartyAttackByKey(key); attack != nil {
+						out = append(out, attack.spellLine())
+					}
+				}
+				return out
+			},
+		},
 	}
 }
 
-// attackOwner is the key of the party attack the ability of trigger fires
-// ("" for a trigger no ability owns).
-func (a Abilities) attackOwner(trigger PartyAttackTrigger) string {
+// attackOwners lists the party attacks the ability of trigger fires (none for
+// a trigger no ability owns).
+func (a Abilities) attackOwners(trigger PartyAttackTrigger) []string {
 	switch trigger {
 	case PartyAttackToll:
-		return a.Toll.RingAttack
+		return []string{a.Toll.RingAttack}
 	case PartyAttackJudgment:
-		return a.Judgment.Attack
+		return []string{a.Judgment.Attack}
+	case PartyAttackSpellbook:
+		return a.Spellbook.Spells
 	}
-	return ""
+	return nil
 }
 
 // PerSummon is how many adds one summon calls: count, one when unset. The

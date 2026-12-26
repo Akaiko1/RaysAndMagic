@@ -32,6 +32,7 @@ func TestMonsterIdleConfiguration(t *testing.T) {
 	// an actor that is inert for its whole life.
 	for name, def := range map[string]MonsterDefinition{
 		"continuous idle": {AnimateWhenIdle: true},
+		"idle loop":       {IdleLoop: &IdleAnimation{FrameMS: []int{100, 100, 100, 100}}},
 		"ambient":         {Disposition: DispositionWildlife, Biomes: []string{"forest"}},
 		"arboreal":        {Arboreal: &ArborealConfig{}},
 		"inert":           {Inert: true},
@@ -39,7 +40,7 @@ func TestMonsterIdleConfiguration(t *testing.T) {
 	} {
 		def.SizeClass, def.TBIdle = "person", &IdleAnimation{FrameMS: []int{100, 100, 100, 100}}
 		err := validateMonsterConfiguration(&MonsterYAMLConfig{Monsters: map[string]MonsterDefinition{"actor": def}})
-		if err == nil || !strings.Contains(err.Error(), "tb_idle conflicts") {
+		if err == nil || !strings.Contains(err.Error(), "conflicts with another resting animation") {
 			t.Errorf("%s: tb_idle accepted: %v", name, err)
 		}
 	}

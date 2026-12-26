@@ -337,7 +337,7 @@ func TestMonsterAnimationAssets(t *testing.T) {
 			// Special kinds come from the definition, independently of the
 			// prewarm helper under test.
 			def := monster.MonsterConfig.Monsters[key]
-			if def.TBIdle != nil {
+			if def.TBIdle != nil || def.IdleLoop != nil {
 				kinds = append(kinds, "idle")
 			}
 			if fish {
