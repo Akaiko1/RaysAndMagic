@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -150,6 +151,11 @@ type QuestSave struct {
 	DynamicTargetSet bool                 `json:"dynamic_target_set,omitempty"`
 	RewardsClaimed   bool                 `json:"rewards_claimed"`
 	ClaimedAtDay     float64              `json:"claimed_at_day,omitempty"`
+}
+
+// holdsQuest: the journal held this quest when the save was made.
+func (s *GameSave) holdsQuest(id string) bool {
+	return slices.ContainsFunc(s.Quests, func(q QuestSave) bool { return q.ID == id })
 }
 
 type PartySave struct {

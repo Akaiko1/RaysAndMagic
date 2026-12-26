@@ -1,6 +1,6 @@
 # Story art prompt (ChatGPT image generation)
 
-Paste the prompt below into ChatGPT to generate the 24 images in the
+Paste the prompt below into ChatGPT to generate the 25 images in the
 [story art brief](story-plan.md#art-brief). Save each PNG under its listed
 name in a working folder outside the repository.
 
@@ -14,11 +14,11 @@ name in a working folder outside the repository.
 | UI | User interface. |
 
 ```
-Generate 24 images for my retro first-person fantasy RPG, one image per reply, in the order below. After each image write only its file name, then continue with the next one without asking me. Never put text, letters, legible runes, UI, frames, borders, watermarks or signatures inside an image.
+Generate 25 images for my retro first-person fantasy RPG, one image per reply, in the order below. After each image write only its file name, then continue with the next one without asking me. Never put text, letters, legible runes, UI, frames, borders, watermarks or signatures inside an image.
 
 STYLE FOR ALL IMAGES: detailed anime-fantasy pixel-art painting, crisp deliberate pixel clusters, dark contours, controlled colour blocks, mature proportions, warm lantern or firelight against cool night shadows.
 
-STORY PLATES (images 1-11): landscape 1536x1024. The focal subject sits in the upper two-thirds and inside the central 80 percent of the width; the lower third is calm and darker; nothing important in the top 8 percent; moderate brightness, never washed out. When the player's party appears, show four adventurers only from behind, hooded or helmeted, small in the foreground, their faces never visible.
+STORY PLATES (images 1-11 and 25): landscape 1536x1024. The focal subject sits in the upper two-thirds and inside the central 80 percent of the width; the lower third is calm and darker; nothing important in the top 8 percent; moderate brightness, never washed out. When the player's party appears, show four adventurers only from behind, hooded or helmeted, small in the foreground, their faces never visible.
 
 1. story_prologue.png - Inside the round hall at the top of a pale stone mage tower, a tall white stone high seat stands empty on a raised dais, lit by one column of pale white light from a ring of small steady lamps set in the ceiling. Three robed attendants in white and gold kneel at a distance, heads bowed. Through a tall arched window behind the seat: misty highland hills at dusk where grey figures of the walking dead cross the fields, and far on the horizon a dark dragon shape against a desert glow. Palette: ivory, pale gold, cool white light, slate-blue dusk, grey-green mist.
 
@@ -40,7 +40,7 @@ STORY PLATES (images 1-11): landscape 1536x1024. The focal subject sits in the u
 
 10. story_reckoning.png - Dawn on the parapet of the pale mage tower above misty highlands. A robed magister in white and gold spreads an old parchment map on the stone; three places on it are marked with red wax: a crater on cliffs, a pyramid in a desert, and the open sea. The four adventurers, seen from behind, look out over the land toward a red sunrise. Palette: pale stone, dawn rose and gold, parchment, red wax.
 
-11. story_ending.png - A high hill at sunrise. The misty highlands, a forest and a desert spread below in gold light; the pale tower stands in the distance; on the far horizon the sea lies calm and dark with no lights in it. The four adventurers, seen from behind, stand small on the hilltop. Palette: gold sunrise, soft blue mist, forest green, pale stone.
+11. story_ending.png - The morning after the victory. Far out on a calm sea a warship lies broken-backed and half sunk, a very wide flat faceted wedge of pale worn steel plates, clusters of black slanted windows on its sloping foredeck, a low black-glass bridge, a dark chassis, two short pale tail fins canted outwards, all its lamps dark, a thin line of smoke above it, a few gulls. On the right the pale mage tower stands with scorched stones and scaffolding at the upper balcony, all its window strips burning white again. The four adventurers stand in the lower left on a heather cliff, seen from behind, looking out to sea at sunrise. Palette: gold sunrise, calm sea blue, pale stone, heather.
 
 PORTRAIT (image 12): square 1024x1024, head and shoulders filling about 80 percent of the height, centred, nothing cropped, on a flat plain very dark teal-black background with no gradient.
 
@@ -62,4 +62,6 @@ NPC IDLE FRAMES (images 13-24): square 1024x1024. One full-body character standi
 22. harbor_watch_2.png - Edit of image 21: a small inhale, the chest and shoulders rise very slightly and the head lifts a little.
 23. harbor_watch_3.png - Edit of image 21: the lantern swings slightly to one side on its handle and the coat hem moves a little.
 24. harbor_watch_4.png - Edit of image 21: he settles back and lowers the lantern a little.
+
+25. story_tower_attack.png - Night over the misty highlands. The warship of image 11, whole, as long as the pale mage tower is tall, hangs in the cloudy sky beside the tower's top, sea water still streaming from its hull, round teal engines and small lamps under it, a gun on each side. Thin red beams strike the upper balcony, stones and sparks fly, two window strips are dark. From the middle of its underside a wide teal column of light falls straight down to the grass. The four adventurers stand small in the lower left on a heather slope, seen from behind, cloaks blown back, looking up. Palette: night blue, teal, red, small warm fires.
 ```

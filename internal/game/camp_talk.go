@@ -939,7 +939,7 @@ func (g *MMGame) campTalkHeard(f campTalkIf, rest campTalkRest) int {
 	} else if topic {
 		return 3
 	}
-	if rest.captain != nil {
+	if rest.captain != nil || g.watcherGone() {
 		return 0
 	}
 	heard := 0

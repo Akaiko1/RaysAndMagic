@@ -68,6 +68,7 @@ scenes:
     kind: event
     cast: [auralis]
     after: [auralis_magisters_know, captain_first]
+    until: [tower_attack]
     lines:
       - {by: auralis, text: "I know when the Lamp-Captain is watching. I feel it a moment before his light blinks. He is watching now."}
 

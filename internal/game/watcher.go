@@ -20,6 +20,7 @@ import (
 // A story boss's line always plays; the rest are rare random remarks under a
 // per-run budget. Camp lines play over the camp scene and hold it until read;
 // kill lines wait for the fight to end and show as a card that never pauses.
+// All of these end when he comes himself (outro_event).
 // Fight lines are his own words in his own fight (a monster's
 // abilities.waves.lines): spoken at once, again in every try.
 
@@ -59,6 +60,9 @@ type watcherConfig struct {
 	Portrait string `yaml:"portrait"`
 	// IntroEvent is the story beat that introduces him; no line plays before it.
 	IntroEvent string `yaml:"intro_event"`
+	// OutroEvent, when set, is the story beat that brings him: his remarks from
+	// afar end with it, and only his fight lines still play.
+	OutroEvent string `yaml:"outro_event,omitempty"`
 	// Topics is the closed set a line's topics come from.
 	Topics []string      `yaml:"topics"`
 	Lines  []WatcherLine `yaml:"lines"`
@@ -132,6 +136,9 @@ func validateWatcher(cfg *watcherConfig) error {
 	}
 	if cfg.IntroEvent == "" || storyEvent(cfg.IntroEvent) == nil {
 		return fmt.Errorf("intro_event %q is not a loaded story event", cfg.IntroEvent)
+	}
+	if cfg.OutroEvent != "" && storyEvent(cfg.OutroEvent) == nil {
+		return fmt.Errorf("outro_event %q is not a loaded story event", cfg.OutroEvent)
 	}
 	ids := map[string]bool{}
 	for _, l := range cfg.Lines {
@@ -216,6 +223,11 @@ func (g *MMGame) watcherIntroduced(story bool) bool {
 	return g.storyWasSeen(intro) || story && slices.Contains(g.storyQueue, intro)
 }
 
+// watcherGone: he has come himself (outro_event) and watches no more.
+func (g *MMGame) watcherGone() bool {
+	return globalWatcher != nil && globalWatcher.OutroEvent != "" && g.storyWasSeen(globalWatcher.OutroEvent)
+}
+
 // sayFightLine speaks a line of his own fight over whatever card shows; "" is
 // silence.
 func (g *MMGame) sayFightLine(id string) {
@@ -227,7 +239,7 @@ func (g *MMGame) sayFightLine(id string) {
 
 // watcherLineOpen: the line is unspoken and its gates hold now.
 func (g *MMGame) watcherLineOpen(l *WatcherLine) bool {
-	if g.watcherSeen[l.ID] || !g.watcherIntroduced(l.Story) {
+	if g.watcherSeen[l.ID] || !g.watcherIntroduced(l.Story) || g.watcherGone() {
 		return false
 	}
 	if l.After != "" && !g.watcherHasSeen(l.After) {
@@ -402,7 +414,7 @@ func (g *MMGame) tickWatcher() {
 	}
 	l := watcherLine(g.watcherQueue[0])
 	g.watcherQueue = g.watcherQueue[1:]
-	if l == nil || g.watcherSeen[l.ID] {
+	if l == nil || !g.watcherLineOpen(l) {
 		return
 	}
 	g.speakWatcherLine(l)

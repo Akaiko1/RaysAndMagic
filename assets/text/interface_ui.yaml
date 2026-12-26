@@ -233,6 +233,10 @@ ui.pause_menu_title: "Main Menu"
 ui.back_esc: "Back (Esc)"
 ui.game_over_title: "GAME OVER"
 ui.game_over_subtitle: "Your party has fallen."
+# The victory screen, once the victory quest (quests.yaml victory) is done.
+ui.victory_subtitle: "THE LAMP-CAPTAIN IS DEAD"
+ui.victory_deed: "Captain Oruun fell on the bridge of his own warship."
+ui.victory_outcome: "The Mage Tower stands. The realm is saved."
 
 # Character hub tabs (ui_screen_layouts.go tabbedMenuTabs): label (key).
 ui.tab_inventory: "Inventory"

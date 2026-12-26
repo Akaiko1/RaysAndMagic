@@ -290,5 +290,7 @@ func (g *MMGame) restoreSavedQuests(save *GameSave) {
 		g.spawnQuestCompletionMonsters(false) // self-heal: a completed-but-unspawned quest fires now
 		// Reconcile active quotas against the restored roster and future spawns.
 		g.reconcileKillQuests()
+		// A run won under an older victory quest has the present one ahead of it.
+		g.victoryAcknowledged = g.victoryAcknowledged && g.questManager.VictoryCompleted()
 	}
 }
