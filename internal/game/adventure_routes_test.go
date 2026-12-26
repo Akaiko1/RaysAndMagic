@@ -71,7 +71,7 @@ func TestSolsticeAuthoredRoutesAndRewards(t *testing.T) {
 			t.Fatalf("%s Jump links", key)
 		}
 		startX, startY := g.GetPlayerTilePosition()
-		job := &harvestSearch{region: key, start: [2]int{startX, startY}, queue: [][2]int{{startX, startY}}, seen: map[[2]int]bool{{startX, startY}: true}, occupied: g.harvestOccupied(), buildings: g.buildingOccupiedTiles()}
+		job := &harvestSearch{region: key, start: [2]int{startX, startY}, queue: [][2]int{{startX, startY}}, seen: map[[2]int]bool{{startX, startY}: true}, occupied: g.harvestOccupied(), buildings: g.buildingOccupiedTiles(nil)}
 		for !g.advanceHarvestSearch(job) {
 		}
 		boss := g.adventureBoss(a)

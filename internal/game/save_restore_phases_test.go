@@ -18,8 +18,22 @@ func TestFileRestoreReplacesTimelineInDependencyOrder(t *testing.T) {
 			mob := monster.NewMonster3DFromConfig(20.5*ts, 20.5*ts, "goblin", g.config)
 			mob.ID = "restored_actor"
 			g.world.Monsters = []*monster.Monster3D{mob}
-			g.turnBasedMonsterStatusTick = true
-			g.turnBasedMonsterStunned = map[*monster.Monster3D]bool{mob: true}
+			remote := monster.NewMonster3DFromConfig(20.5*ts, 20.5*ts, "goblin", g.config)
+			remote.ID = "restored_remote_actor"
+			wm.LoadedMaps["other"].Monsters = []*monster.Monster3D{remote}
+			g.turnBasedMode, g.turnBasedMonsterStatusTick = true, true
+			g.turnBasedMonsterLost = map[*monster.Monster3D]lostTurn{mob: turnLostToSlow, remote: turnLostToStun}
+			// The clocks have run out, the turn they took has not: both stay
+			// held for its later passes, and only the stun shows its stars.
+			lostTurnHolds := func() {
+				t.Helper()
+				slowed, stunned := g.world.Monsters[0], wm.LoadedMaps["other"].Monsters[0]
+				if !g.monsterActionHeld(slowed, true) || !g.monsterActionHeld(stunned, true) || g.monsterShowsStun(slowed) || !g.monsterShowsStun(stunned) {
+					t.Fatalf("lost turns: slowed held %v with stars %v, stunned on another map held %v with stars %v",
+						g.monsterActionHeld(slowed, true), g.monsterShowsStun(slowed), g.monsterActionHeld(stunned, true), g.monsterShowsStun(stunned))
+				}
+			}
+			lostTurnHolds()
 			g.waterBreathingActive, g.waterBreathingClock = true, framesClock(123)
 			g.questSpawnsDone = map[string]bool{"saved_spawn": true}
 			g.addStatBuff(TimedStatBuff{SpellID: "bless", Clock: framesClock(91), Bonuses: character.UniformStatBonuses(2)})
@@ -43,7 +57,7 @@ func TestFileRestoreReplacesTimelineInDependencyOrder(t *testing.T) {
 				g.waterBreathingActive, g.waterBreathingClock = false, framesClock(0)
 				g.statBuffs = nil
 				g.buffStatuses = nil
-				g.turnBasedMonsterStunned = nil
+				g.turnBasedMonsterLost = nil
 				g.camera.X = 2.5 * ts
 				g.arrows = []Arrow{{ID: "previous_projectile", Active: true}}
 				if err := g.LoadGameFromFile(path); err != nil {
@@ -55,9 +69,10 @@ func TestFileRestoreReplacesTimelineInDependencyOrder(t *testing.T) {
 				if !g.waterBreathingActive || g.waterBreathingClock.Frames != 123 || len(g.statBuffs) != 1 || g.statBuffs[0].Clock.Frames != 91 || g.buffStatuses["bless"] == nil {
 					t.Fatal("restored effects and their presentation disagree before the first tick")
 				}
-				if len(g.world.Monsters) != 1 || len(g.turnBasedMonsterStunned) != 1 || !g.turnBasedMonsterStunned[g.world.Monsters[0]] || g.world.Monsters[0].ID != mob.ID {
+				if len(g.world.Monsters) != 1 || len(g.turnBasedMonsterLost) != 2 || g.world.Monsters[0].ID != mob.ID {
 					t.Fatal("scheduler did not bind to the restored actor roster")
 				}
+				lostTurnHolds()
 				if !reflect.DeepEqual(g.questSpawnsDone, map[string]bool{"saved_spawn": true}) || len(g.arrows) != 0 || g.camera.X != save.PlayerX {
 					t.Fatal("file load leaked the previous timeline or lost saved state")
 				}

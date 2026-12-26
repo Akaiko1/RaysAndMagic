@@ -185,14 +185,14 @@ func TestArmorShredAndPierce(t *testing.T) {
 
 // TestStunnedBonusMultiplier: the Gladius hits stunned targets harder.
 func TestStunnedBonusMultiplier(t *testing.T) {
-	newTestCombatSystemWithConfig(t)
+	cs := newTestCombatSystemWithConfig(t)
 	gladius, _ := config.GetWeaponDefinition("gladius")
 	m := &monster.Monster3D{}
-	if got := weaponStunnedBonusMultiplier(gladius, m); got != 1.0 {
+	if got := cs.weaponVictimMultiplier(gladius, m, false); got != 1.0 {
 		t.Fatalf("unstunned mult = %v, want 1.0", got)
 	}
 	m.Stun.Frames = 10
-	if got := weaponStunnedBonusMultiplier(gladius, m); got != gladius.BonusVsStunned {
+	if got := cs.weaponVictimMultiplier(gladius, m, false); got != gladius.BonusVsStunned {
 		t.Fatalf("stunned mult = %v, want %v", got, gladius.BonusVsStunned)
 	}
 }

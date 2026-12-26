@@ -603,7 +603,7 @@ func (gl *GameLoop) updateProjectiles() {
 	if len(allProjectiles) > 0 {
 		// Doors and terrain as they stand before any shot of this tick moves.
 		airspace := gl.game.collisionSystem.SightSnapshot()
-		entities.UpdateProjectiles(allProjectiles, airspace.CanAttackFrom)
+		entities.UpdateProjectiles(allProjectiles, airspace.AttackLineClear)
 	}
 
 	gl.game.combat.turnSpentBlades()

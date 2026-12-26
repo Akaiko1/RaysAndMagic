@@ -130,13 +130,22 @@ func TestConfigChancesRejectOutOfRange(t *testing.T) {
 	}
 }
 
-func TestClassicPhaseTiming(t *testing.T) {
+// The two holds of a turn-based fight are short, positive spans.
+func TestTurnBasedHoldTiming(t *testing.T) {
 	previous := GlobalConfig
 	t.Cleanup(func() { GlobalConfig = previous })
-	for _, bad := range []string{"-1", "0", "1.1", ".nan"} {
-		path := configVariant(t, "classic_phase_seconds: 0.12", "classic_phase_seconds: "+bad)
-		if _, err := LoadConfig(path); err == nil || !strings.HasPrefix(err.Error(), path+": ui.classic_phase_seconds") {
-			t.Fatalf("classic phase %s: %v", bad, err)
+	for _, tt := range []struct {
+		key, line string
+		bad       []string
+	}{
+		{"classic_phase_seconds", "classic_phase_seconds: 0.12", []string{"-1", "0", "1.1", ".nan"}},
+		{"lost_turn_seconds", "lost_turn_seconds: 1.0", []string{"0", "3.1", ".nan"}},
+	} {
+		for _, bad := range tt.bad {
+			path := configVariant(t, tt.line, tt.key+": "+bad)
+			if _, err := LoadConfig(path); err == nil || !strings.HasPrefix(err.Error(), path+": ui."+tt.key) {
+				t.Fatalf("%s %s: %v", tt.key, bad, err)
+			}
 		}
 	}
 }

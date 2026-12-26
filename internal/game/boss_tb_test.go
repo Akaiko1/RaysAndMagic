@@ -70,7 +70,7 @@ func TestEvasiveBossTB_BlinksWhenHurtMidPartyRound(t *testing.T) {
 		{name: "zone", blow: func(g *MMGame, b *monsterPkg.Monster3D) { strikeBoss(g.combat, b, false) }, blinks: true},
 		{name: "poison", blow: func(g *MMGame, b *monsterPkg.Monster3D) {
 			b.ApplyPoison(10*g.config.GetTPS(), 0)
-			g.tickMonsterTurnStatuses(b, true)
+			g.tickMonsterTurnStatuses(b)
 		}, blinks: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,18 +101,26 @@ func TestEvasiveBossTB_CrowdControlSuppressesBlink(t *testing.T) {
 
 	cases := []struct {
 		name string
-		cc   func(m *monsterPkg.Monster3D)
+		cc   func(g *MMGame, m *monsterPkg.Monster3D)
 	}{
-		{"stun_turns", func(m *monsterPkg.Monster3D) { m.Stun.Turns = 1 }},
-		{"stun_frames", func(m *monsterPkg.Monster3D) { m.Stun.Frames = 10 }},
-		{"charm", func(m *monsterPkg.Monster3D) { m.Pacified = true }},
-		{"bind", func(m *monsterPkg.Monster3D) { m.Bound = true }},
+		{"stun_turns", func(_ *MMGame, m *monsterPkg.Monster3D) { m.Stun.Turns = 1 }},
+		{"stun_frames", func(_ *MMGame, m *monsterPkg.Monster3D) { m.Stun.Frames = 10 }},
+		{"stun_last_turn", func(g *MMGame, m *monsterPkg.Monster3D) {
+			g.turnBasedMode = true
+			g.startPasses()
+			m.Stun.Turns = 1
+			if g.beginMonsterTurn(m); m.Stun.Active() {
+				t.Fatal("fixture: the stun outlived the turn it takes")
+			}
+		}},
+		{"charm", func(_ *MMGame, m *monsterPkg.Monster3D) { m.Pacified = true }},
+		{"bind", func(_ *MMGame, m *monsterPkg.Monster3D) { m.Bound = true }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g, boss := newBossTestGame(t, cfg)
 			g.combat = NewCombatSystem(g)
-			tc.cc(boss)
+			tc.cc(g, boss)
 			strikeBoss(g.combat, boss, true)
 			g.combat.tickEvasiveBossesTB()
 			if boss.BossCD.Active() {
@@ -139,7 +147,7 @@ func TestEvasiveBossTB_BlinkReadyEachPartyRound(t *testing.T) {
 		t.Fatal("fixture: the first blow did not blink")
 	}
 	// The monster turn spends the ability clocks, not the blink's.
-	g.tickMonsterTurnStatuses(boss, true)
+	g.tickMonsterTurnStatuses(boss)
 	if blink() {
 		t.Fatal("blinked twice in one round")
 	}
@@ -149,7 +157,7 @@ func TestEvasiveBossTB_BlinkReadyEachPartyRound(t *testing.T) {
 	}
 	// A round with no blow, then a blink on the monster turn.
 	g.startPartyTurn()
-	g.tickMonsterTurnStatuses(boss, true)
+	g.tickMonsterTurnStatuses(boss)
 	if !blink() {
 		t.Fatal("fixture: no blink on the monster turn")
 	}
@@ -314,7 +322,7 @@ func TestBossSummonRollsOnPartyBlows(t *testing.T) {
 		}}}},
 		{name: "poison", steps: []step{{act: func(f fixture) {
 			f.m.ApplyPoison(10*f.g.config.GetTPS(), 0)
-			f.g.tickMonsterTurnStatuses(f.m, true)
+			f.g.tickMonsterTurnStatuses(f.m)
 		}}}},
 		{name: "trap", steps: []step{{act: func(f fixture) { f.g.combat.applyTrapDamage(f.m, nil, 50, "fire", "Trap") }}}},
 		{name: "ally", steps: []step{{act: func(f fixture) {

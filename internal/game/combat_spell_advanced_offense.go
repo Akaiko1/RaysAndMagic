@@ -315,7 +315,6 @@ func (cs *CombatSystem) castShrapmetal(id spells.SpellID, def spells.SpellDefini
 			return castRejected
 		}
 	}
-	cs.game.playCastOverlay(buffFxAnim{overlay: "shrapmetal"})
 	return castCommitted
 }
 

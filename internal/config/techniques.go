@@ -866,3 +866,43 @@ func TechniqueItem(key string) (items.Item, bool) {
 }
 
 func TierValue(values [4]int, tier int) int { return values[max(0, min(3, tier))] }
+
+// masteryTiers are the mastery steps, as YAML and the player read them.
+var masteryTiers = [4]struct{ key, name string }{
+	{"novice", "Novice"}, {"expert", "Expert"}, {"master", "Master"}, {"grandmaster", "Grandmaster"},
+}
+
+// MasteryTier is the tier (0..3) a YAML mastery key names.
+func MasteryTier(key string) (int, bool) {
+	for tier, m := range masteryTiers {
+		if m.key == key {
+			return tier, true
+		}
+	}
+	return 0, false
+}
+
+// MasteryKey is the tier's YAML key, empty for a number that is no tier.
+func MasteryKey(tier int) string {
+	if tier < 0 || tier >= len(masteryTiers) {
+		return ""
+	}
+	return masteryTiers[tier].key
+}
+
+// MasteryKeys lists every YAML mastery key, for an error message.
+func MasteryKeys() string {
+	keys := make([]string, len(masteryTiers))
+	for tier := range masteryTiers {
+		keys[tier] = MasteryKey(tier)
+	}
+	return strings.Join(keys, ", ")
+}
+
+// MasteryName is the tier's display name.
+func MasteryName(tier int) string {
+	if tier < 0 || tier >= len(masteryTiers) {
+		return "Unknown"
+	}
+	return masteryTiers[tier].name
+}

@@ -195,7 +195,7 @@ func TestBackwashChainThroughProjectileCollisions(t *testing.T) {
 						t.Fatal("chain did not terminate")
 					}
 					cs.CheckProjectileMonsterCollisions()
-					entities.UpdateProjectiles(g.ConvertProjectilesToWrappers(), func(float64, float64) bool { return true })
+					entities.UpdateProjectiles(g.ConvertProjectilesToWrappers(), func(_, _, _, _ float64) bool { return true })
 				}
 				legs := len(g.arrows) - 1
 				for _, target := range g.world.Monsters {

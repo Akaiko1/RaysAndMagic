@@ -196,20 +196,7 @@ const (
 )
 
 // String returns the display name of the mastery level (Stringer interface).
-func (m SkillMastery) String() string {
-	switch m {
-	case MasteryNovice:
-		return "Novice"
-	case MasteryExpert:
-		return "Expert"
-	case MasteryMaster:
-		return "Master"
-	case MasteryGrandMaster:
-		return "Grandmaster"
-	default:
-		return "Unknown"
-	}
-}
+func (m SkillMastery) String() string { return config.MasteryName(int(m)) }
 
 // MasteryFromKey is the EXPORTED hook over masteryFromKey so other packages'
 // tests (champion tiers) can parse a YAML mastery key; production parsing stays
@@ -219,18 +206,8 @@ func MasteryFromKey(key string) (SkillMastery, bool) { return masteryFromKey(key
 // masteryFromKey resolves a lowercase config.yaml mastery key (class kit
 // skill_start_mastery) to its SkillMastery. Returns false for an unknown key.
 func masteryFromKey(key string) (SkillMastery, bool) {
-	switch key {
-	case "novice":
-		return MasteryNovice, true
-	case "expert":
-		return MasteryExpert, true
-	case "master":
-		return MasteryMaster, true
-	case "grandmaster":
-		return MasteryGrandMaster, true
-	default:
-		return 0, false
-	}
+	tier, ok := config.MasteryTier(key)
+	return SkillMastery(tier), ok
 }
 
 type Skill struct {

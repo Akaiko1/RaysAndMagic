@@ -61,7 +61,7 @@ func mobCatalogGroup(d monster.MonsterDefinition, mode string) []string {
 		if d.Abilities.Telegraph != nil {
 			return []string{"Telegraphed attacks"}
 		}
-		if d.ProjectileSpell != "" || d.ProjectileWeapon != "" {
+		if d.HasProjectile() {
 			return []string{"Ranged"}
 		}
 		return []string{"Melee"}
@@ -112,12 +112,12 @@ func (v *viewer) mobCatalogControls() []catalogControl {
 		order = "Level"
 	}
 	out := []catalogControl{
-		{rect{16, 80, l.list.w - 104, 30}, "Search name, key, biome", "mob", nil},
+		{r: rect{16, 80, l.list.w - 104, 30}, label: "Search name, key, biome", field: "mob"},
 		v.catalogFoldControl(rect{l.list.x + l.list.w - 96, 80, 96, 30}, v.mobCatalogRows),
-		{rect{l.stage.x, 80, 150, 30}, "Group: " + group, "", func() {
+		{r: rect{l.stage.x, 80, 150, 30}, label: "Group: " + group, action: func() {
 			v.catalogChoose("Group monsters", []string{"Role", "Biome", "Type", "Ability"}, func(s string) { v.browser.mobGroup = s; mobsPage.scroll = 0 })
 		}},
-		{rect{l.stage.x + 158, 80, 160, 30}, order, "", func() {
+		{r: rect{l.stage.x + 158, 80, 160, 30}, label: order, action: func() {
 			v.catalogChoose("Sort monsters", []string{"Level", "Level descending", "Name"}, func(s string) { v.browser.mobSort = s; mobsPage.scroll = 0 })
 		}},
 	}
@@ -125,7 +125,7 @@ func (v *viewer) mobCatalogControls() []catalogControl {
 	for _, tab := range []string{"Overview", "Abilities", "Drops", "Source"} {
 		tab := tab
 		tw := (l.details.w - 18) / 4
-		out = append(out, catalogControl{rect{x, 80, tw, 30}, tab, "", func() { v.browser.mobTab = tab; mobsPage.infoOffset = 0 }})
+		out = append(out, catalogControl{r: rect{x, 80, tw, 30}, label: tab, action: func() { v.browser.mobTab = tab; mobsPage.infoOffset = 0 }})
 		x += tw + 6
 	}
 	return out

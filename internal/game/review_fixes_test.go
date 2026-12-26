@@ -500,6 +500,26 @@ func TestShippedMonsterCatalogReferencesResolve(t *testing.T) {
 		bell.Abilities.Toll.Chime = chime
 		return withMonster("old_tally", bell)
 	}
+	withPage := func(spell string) func(*testing.T) *monsterPkg.MonsterYAMLConfig {
+		return func(*testing.T) *monsterPkg.MonsterYAMLConfig {
+			captain := shipped.Monsters["captain_oruun"]
+			captain.Abilities.Spellbook.Spells = []monsterPkg.BookSpell{{Spell: "darkness"}, {Spell: spell}}
+			return withMonster("captain_oruun", captain)
+		}
+	}
+	// withWaves gives each boss one wave of one add.
+	withWaves := func(calls ...[2]string) func(*testing.T) *monsterPkg.MonsterYAMLConfig {
+		return func(*testing.T) *monsterPkg.MonsterYAMLConfig {
+			bad := &monsterPkg.MonsterYAMLConfig{Monsters: maps.Clone(shipped.Monsters)}
+			for _, call := range calls {
+				boss := bad.Monsters[call[0]]
+				boss.Abilities.Waves = monsterPkg.WavesAbility{Groups: []monsterPkg.WaveGroup{{Monster: call[1], Count: 1, Total: 1, DistanceTiles: 2}}}
+				bad.Monsters[call[0]] = boss
+			}
+			return bad
+		}
+	}
+	const page = "abilities.spellbook.spells[1]"
 	for _, tc := range []struct {
 		name, want string
 		ref        string // the key the error must name; "missing" when empty
@@ -510,6 +530,14 @@ func TestShippedMonsterCatalogReferencesResolve(t *testing.T) {
 		}},
 		{"toll chime", "abilities.toll.chime", "", func(t *testing.T) *monsterPkg.MonsterYAMLConfig { return withChime("missing") }},
 		{"toll chime that fights", "must name an inert monster", "goblin", func(t *testing.T) *monsterPkg.MonsterYAMLConfig { return withChime("goblin") }},
+		{"boss in its own wave", "the fight never ends", "captain_oruun -> captain_oruun", withWaves([2]string{"captain_oruun", "captain_oruun"})},
+		{"bosses in each other's waves", "the fight never ends", "old_tally", withWaves([2]string{"captain_oruun", "old_tally"}, [2]string{"old_tally", "captain_oruun"})},
+		{"wave of a caravan", "abilities.waves.groups[0]", "desert_caravan", withWaves([2]string{"captain_oruun", "desert_caravan"})},
+		{"book page", page, "", withPage("missing")},
+		{"book page for monsters only", page, "bind_undead", withPage("bind_undead")},
+		{"book page for the caster's side", page, "bless", withPage("bless")},
+		{"book page that leaves a field", page, "firewall", withPage("firewall")},
+		{"book page with a chance to stun", "its chance to stun", "lightning", withPage("lightning")},
 		{"summon spell", "summon_monster", "", func(t *testing.T) *monsterPkg.MonsterYAMLConfig {
 			spell := config.GlobalSpells.Spells["summon_ice_elemental"]
 			prev := spell.SummonMonster

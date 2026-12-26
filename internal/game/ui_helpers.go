@@ -468,6 +468,7 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 		s.state[12] = g.merchantSellCategory
 	case modalLayerVictory:
 		s.state[0] = boolInt(g.victoryScoreSaved)
+		s.state[1] = boolInt(g.victoryPanelUp())
 	case modalLayerStat:
 		s.state[0] = g.statPopupCharIdx
 	case modalLayerTownPortal:

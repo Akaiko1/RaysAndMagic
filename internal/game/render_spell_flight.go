@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -232,6 +233,7 @@ type targetFlight struct {
 	c           int
 	t, index    float64 // gallery seconds; the recipient's order in the cast
 	width       float64 // the authored size_scale
+	on          *monster.Monster3D
 	wx, wy      float64 // the recipient as drawn at the cast
 	x, y, depth float64 // and its body on screen
 	shown       bool
@@ -261,6 +263,7 @@ func (r *Renderer) targetFlight(shot MagicProjectile) (f targetFlight, ok bool) 
 	default:
 		return f, false
 	}
+	f.on = r.flashOn(anchor.actor, f.wx, f.wy)
 	f.t = seconds*float64(shot.VisualFrames-shot.LifeTime)/float64(shot.VisualFrames) + spellReleasePhase
 	f.index, f.width, f.c = float64(shot.VisualIndex), shot.VisualScale, fxRGB(graphics.Color)
 	f.cx, f.h = float64(g.worldWidth())*.5, float64(g.worldHeight())/768
@@ -273,18 +276,18 @@ func (r *Renderer) targetFlight(shot MagicProjectile) (f targetFlight, ok bool) 
 	return f, ok
 }
 
-// parts names the pieces to draw and the painter depth of each.
-func (f targetFlight) parts(g *MMGame, add func(part int, depth float64)) {
+// parts names the pieces to draw, where each stands in depth and on whom.
+func (f targetFlight) parts(add func(part int, depth float64, on *monster.Monster3D)) {
 	if f.kind == spellPrismaticRay {
-		add(flightPartHand, 0)
+		add(flightPartHand, 0, nil)
 	}
 	if !f.shown {
 		return
 	}
-	add(flightPartTarget, g.overStruckActor(f.depth))
+	add(flightPartTarget, f.depth, f.on)
 	for j := 0; f.kind == spellSoulWisp && j < soulWisps; j++ {
 		if q := f.wisp(j); q > 0 && q < soulWispFade {
-			add(flightPartOfWisps+j, g.overStruckActor(f.wispDepth(q)))
+			add(flightPartOfWisps+j, f.wispDepth(q), f.on)
 		}
 	}
 }

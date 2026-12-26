@@ -62,6 +62,7 @@ func TestMonsterAbilitiesRequireTheirNumbers(t *testing.T) {
 		{"attack-trigger entry with a reach", partyAttackYAML("range_tiles: 3"), "range_tiles is a nova's reach"},
 		{"nova on a common monster", partyAttackYAML("trigger: nova; range_tiles: 3"), "a nova needs boss: true"},
 		{"boss nova", "boss: true\n    " + partyAttackYAML("trigger: nova; range_tiles: 3"), ""},
+		{"nova of shots", "boss: true\n    " + partyAttackYAML("trigger: nova; range_tiles: 3; delivery: shot"), "must be delivered as a spell"},
 		{"the same party attack twice", "abilities:\n      party_attacks:\n        - " + partyAttackEntry("") + "\n        - " + partyAttackEntry(""), "lists \"fireburst\" twice"},
 		{"kind from before party_attacks", "abilities:\n      fireburst: {chance: 0.2, damage_min: 6, damage_max: 9}", "fireburst"},
 		{"complete ally heal", "abilities:\n      ally_heal: {chance: 0.2, amount: 10, radius_tiles: 2}", ""},
@@ -92,6 +93,11 @@ func TestMonsterAbilitiesRequireTheirNumbers(t *testing.T) {
 		{"judgment without decay", judgmentYAML("decay_percent: 0", ""), "decay_percent in 1..100"},
 		{"judgment attack with targets", judgmentYAML("", "targets: all"), "it takes no targets"},
 		{"judgment attack under another trigger", judgmentYAML("", "trigger: attack; chance: 0.2; targets: all"), `judgment attack "verdict" must name`},
+		{"complete spellbook", spellbookYAML(""), ""},
+		{"spellbook on a common monster", strings.Replace(spellbookYAML(""), "boss: true\n    ", "", 1), "spellbook is a boss ability"},
+		{"spellbook without its reader's mastery", spellbookYAML("mastery: great"), "spellbook mastery must be"},
+		{"spellbook without its reader's intellect", spellbookYAML("intellect: 0"), "spellbook needs"},
+		{"the same page twice", spellbookYAML("spells: [{spell: darkness}, {spell: darkness}]"), "needs a spell of its own"},
 		{"unknown ability kind", "abilities:\n      posion: {chance: 0.2, duration_seconds: 4}", "posion"},
 		{"unknown ability field", "abilities:\n      poison: {chanse: 0.2, duration_seconds: 4}", "chanse"},
 		{"key from before the abilities map", "poison_chance: 0.2", "poison_chance"},
@@ -157,6 +163,19 @@ func judgmentYAML(judgment, attack string) string {
 // ("key: x; targets: 2").
 func partyAttackEntry(override string) string {
 	return overrideFields([]string{"key: fireburst", `name: "Fireburst"`, "trigger: attack", "delivery: spell", "school: fire", "chance: 0.2", "damage_percent: 80", "targets: all", "riders: true"}, override)
+}
+
+// spellbookYAML is a boss with a complete spellbook, one field overridden.
+func spellbookYAML(override string) string {
+	key, _, _ := strings.Cut(override, ":")
+	fields := []string{}
+	for _, field := range []string{"chance: 0.4", "intellect: 99", "mastery: grandmaster", "spells: [{spell: darkness}, {spell: darkbolt}]"} {
+		if name, _, _ := strings.Cut(field, ":"); name == key {
+			field = override
+		}
+		fields = append(fields, field)
+	}
+	return "boss: true\n    abilities:\n      spellbook: {" + strings.Join(fields, ", ") + "}"
 }
 
 func partyAttackYAML(override string) string {

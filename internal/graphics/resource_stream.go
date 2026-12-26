@@ -26,14 +26,26 @@ func (sm *SpriteManager) ResourcePixelBytesWithin(request SpriteResourceRequest,
 	return size.X * size.Y * 4
 }
 
-// SourceSize reads only the named sprite's PNG header: its size before any
+// SourceSize reads only the named sprite's PNG headers: its size before any
 // decode or upload. False when the sprite is absent or unreadable.
 func (sm *SpriteManager) SourceSize(name string) (image.Point, bool) {
 	if sm == nil {
 		return image.Point{}, false
 	}
-	sm.ensureIndex()
-	f, err := os.Open(sm.spritePaths[name])
+	var size image.Point
+	for _, path := range sm.sourcePaths(name) {
+		part, ok := pngSize(path)
+		if !ok || (size.X != 0 && size.X != part.X) {
+			return image.Point{}, false
+		}
+		size = image.Pt(part.X, size.Y+part.Y)
+	}
+	return size, size.X > 0
+}
+
+// pngSize reads a picture's size from its header.
+func pngSize(path string) (image.Point, bool) {
+	f, err := os.Open(path)
 	if err != nil {
 		return image.Point{}, false
 	}
@@ -56,12 +68,11 @@ func (sm *SpriteManager) deferMissingResource(request SpriteResourceRequest) boo
 	if sm.deferResource == nil || sm.failedResources[request] {
 		return false
 	}
-	sm.ensureIndex()
 	name := request.Name
 	if request.AnimationType != "" {
 		name += "_" + request.AnimationType
 	}
-	if sm.spritePaths[name] == "" {
+	if !sm.spriteExists(name) {
 		return false
 	}
 	return sm.deferResource(request)

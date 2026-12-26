@@ -126,7 +126,7 @@ func MustLoadOpenWorldConfig(path string) *OpenWorldConfig {
 
 func (c *OpenWorldConfig) validate() error {
 	if c.VoidTile == "" {
-		c.VoidTile = "oob_cliff"
+		c.VoidTile = DefaultBackdropTile
 	}
 	if c.Corridor.Length <= 0 {
 		c.Corridor.Length = 2

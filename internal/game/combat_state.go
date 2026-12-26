@@ -15,14 +15,10 @@ func (g *MMGame) clearTransientCombatState() {
 	for i := range g.groundContainers {
 		g.groundContainers[i].hop = lootHop{}
 	}
-	// Door state is per-map: entities unregister and closed-ness resets, so the
-	// "portcullises rise" transition can't fire on the destination map.
 	// NOTE: per-card summon cooldowns deliberately survive here - they are
 	// persisted balance timers, and clearing them would let a map switch or a
 	// quick reload bypass the authored delay.
-	g.clearDoorState()
-	g.clearBuildingEntities()
-	g.clearLockedDoorEntities()
+	g.clearNPCBlocks()
 	g.projectileMutex.Lock()
 	g.clearProjectiles()
 	g.projectileMutex.Unlock()

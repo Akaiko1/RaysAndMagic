@@ -105,6 +105,9 @@ func (g *MMGame) syncQuestProps() {
 				if err != nil {
 					panic(fmt.Errorf("quest %q active_props: %w", entry.owner, err))
 				}
+				if wm := world.GlobalWorldManager; wm != nil {
+					wm.ProjectNPC(entry.prop.Map, npc)
+				}
 			}
 			npc.X, npc.Y, npc.QuestPropOwner, npc.Visited = x, y, entry.owner, false
 			if !g.activityNPCAbsent(npc) {
@@ -176,9 +179,17 @@ func validateQuestActiveProps(qm *quests.QuestManager) error {
 				if w == nil {
 					return fmt.Errorf("quest %q active_props: unknown map %q", id, prop.Map)
 				}
+				if mc := wm.MapConfigs[prop.Map]; mc != nil {
+					if err := world.ValidateDevice(mc.Adventure, prop.NPC, world.LoadedNPC(prop.NPC)); err != nil {
+						return fmt.Errorf("quest %q active_props on map %q: %w", id, prop.Map, err)
+					}
+				}
 				tx, ty := projectTileToCurrentWorld(prop.Map, prop.X, prop.Y)
 				if !wm.LocalInBounds(prop.Map, prop.X, prop.Y) || w.IsTileBlockingTerrainAt(tx, ty) {
 					return fmt.Errorf("quest %q active_props NPC %q needs an in-bounds walkable tile", id, prop.NPC)
+				}
+				if why := tileClaim(prop.Map, prop.X, prop.Y); why != "" {
+					return fmt.Errorf("quest %q active_props NPC %q needs another tile: %s", id, prop.NPC, why)
 				}
 				for _, existing := range w.NPCs {
 					if existing != nil && existing.QuestPropOwner == "" && TileIndex(existing.X, config.GlobalConfig.GetTileSize()) == tx && TileIndex(existing.Y, config.GlobalConfig.GetTileSize()) == ty {

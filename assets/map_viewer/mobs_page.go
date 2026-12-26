@@ -228,7 +228,7 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 		}
 		// AttackRadius is not a ranged monster's melee reach. Combat selects
 		// adjacent melee for ordinary ranged actors, but not ranged champions.
-		ranged := effectDef.ProjectileSpell != "" || effectDef.ProjectileWeapon != ""
+		ranged := effectDef.HasProjectile()
 		switch {
 		case def.Champion != "" && runtime == nil:
 			add("Attack reach: tier/loadout-dependent")

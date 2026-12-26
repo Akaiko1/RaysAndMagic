@@ -121,11 +121,11 @@ func (g *MMGame) poseWith(npc *character.NPC, figure standFigure, stands bool, f
 // deviceSwitched reports a device in its second state: an open gate, or the
 // switch of a mechanism that has been thrown.
 func (g *MMGame) deviceSwitched(npc *character.NPC) bool {
-	if g.npcIsDoor(npc) {
-		return g.npcDoorOpen(npc)
+	if character.IsDoor(npc) {
+		return g.npcDoorOpen(g.world, npc)
 	}
 	control := npc.AdventureControl()
-	return control != "" && g.adventureVisit(currentMapKey()).Controls[control]
+	return control != "" && g.switchThrown(g.world, npc, control)
 }
 
 func (g *MMGame) propUseProgress(npc *character.NPC) float64 {
@@ -267,10 +267,15 @@ type propTreeSlot struct {
 	tree atomic.Pointer[worldFaceTree]
 }
 
+// aims reports a gun: its parts, all of them aimed, never come to rest.
+func (m *propModel) aims() bool { return len(m.parts) > 0 && m.parts[0].aimed != nil }
+
 // restFaces is the tree a still pose draws from: every pose of a model
 // without moving parts, and the unopened and spent poses of one with them.
 func (pose propPose) restFaces() (int, bool) {
 	switch {
+	case pose.model.aims():
+		return 0, false
 	case len(pose.model.parts) == 0 || pose.progress == 0:
 		return propTreeUnopened, true
 	case pose.model.settled > 0 && pose.progress >= pose.model.settled:
@@ -281,7 +286,10 @@ func (pose propPose) restFaces() (int, bool) {
 
 // faceTrees lists every tree the pose can draw from.
 func (pose propPose) faceTrees() []int {
-	trees := []int{propTreeUnopened}
+	var trees []int
+	if !pose.model.aims() {
+		trees = append(trees, propTreeUnopened)
+	}
 	if len(pose.model.flame) > 0 {
 		trees = append(trees, propTreeLit)
 	}
@@ -557,12 +565,19 @@ type propProjectionJob struct {
 	visible bool
 }
 
+// shownBuild is the build of a model standing at x, y that the camera sees:
+// its far one beyond farModelTiles. Drawing and picking both ask it.
+func (g *MMGame) shownBuild(m *propModel, x, y float64) *propModel {
+	if m.far != nil && math.Hypot(x-g.camera.X, y-g.camera.Y) > farModelTiles*g.config.GetTileSize() {
+		return m.far
+	}
+	return m
+}
+
 // queueModel adds a placed model to the frame's projection jobs.
 func (r *Renderer) queueModel(owner modelOwner, pose propPose, placement modelPlacement, brightness float64, canCull bool) {
 	m := &r.worldMesh
-	if far := pose.model.far; far != nil && math.Hypot(placement.x-r.game.camera.X, placement.y-r.game.camera.Y) > farModelTiles*placement.ts {
-		pose.model = far
-	}
+	pose.model = r.game.shownBuild(pose.model, placement.x, placement.y)
 	if npc := owner.npc; npc != nil && npc.PropModel != nil && npc.PropModel.Screens() {
 		m.monitors.sprite = normalizedAuthoredSpriteName(npc.Sprite)
 	}
@@ -635,9 +650,9 @@ func (r *Renderer) collectPropModels() {
 	m.joinProps()
 	props := len(m.propJobs)
 	for i, job := range m.propJobs {
-		// Keep the original front for same-tile actors even when walls
-		// hide every fragment. Wards extend beyond their owner.
-		if depth := m.projectedProps[i].bounds.depth; npcIsSceneryProp(job.npc) && !math.IsInf(depth, 1) {
+		// A model that walls hide covers nobody, and one never projected has
+		// no depth yet. A warded one is not culled: its motes reach past it.
+		if depth := m.projectedProps[i].bounds.depth; job.visible && npcIsSceneryProp(job.npc) && !math.IsInf(depth, 1) {
 			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: job.npc, depth: depth})
 		}
 	}
@@ -675,11 +690,7 @@ func (r *Renderer) collectPropModels() {
 			return
 		}
 		firstFace, slot := len(m.faces), &m.projectedProps[i]
-		if job.key.pose.model.layered && len(slot.faces) > 0 {
-			m.faces = append(m.faces, worldMeshFace{depth: slot.depth, layered: true, body: &slot.body})
-		} else {
-			m.faces = append(m.faces, slot.faces...)
-		}
+		m.paintFaces(slot)
 		// The face range feeds the hover rim, which outlines what the pointer
 		// picks (the body and its flame), and a ward's motes.
 		if last := len(m.faces); last > firstFace && job.modelOwner != (modelOwner{}) {
@@ -695,6 +706,16 @@ func (r *Renderer) collectPropModels() {
 	// Do not retain their owners after a map change.
 	clear(jobs)
 	m.propJobs = jobs[:0]
+}
+
+// paintFaces adds a projected model to the faces the painter sorts: a layered
+// one as one body, any other face by face.
+func (m *worldMeshRenderer) paintFaces(slot *projectedProp) {
+	if slot.key.pose.model.layered && len(slot.faces) > 0 {
+		m.faces = append(m.faces, worldMeshFace{depth: slot.depth, layered: true, body: &slot.body})
+		return
+	}
+	m.faces = append(m.faces, slot.faces...)
 }
 
 // queueTraps adds the armed traps and the ones still bursting.
@@ -1058,6 +1079,7 @@ func (g *MMGame) propModelHitTest(npc *character.NPC, x, y int) bool {
 	}
 	ray := g.modelRayTo(npc.X, npc.Y, x, y)
 	pose := g.propPose(npc)
+	pose.model = g.shownBuild(pose.model, npc.X, npc.Y)
 	pose.eachFace(ray.meet)
 	pose.eachFlameFace(ray.meet)
 	eachFloatingShape(npc, pose, func(s floatingShape) {

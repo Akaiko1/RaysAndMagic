@@ -612,8 +612,12 @@ func TestCaravanEligibleGoods(t *testing.T) {
 }
 
 func TestCaravanRangedAttackAndPassiveHostiles(t *testing.T) {
-	for _, remote := range []bool{false, true} {
-		t.Run(map[bool]string{false: "visible", true: "offscreen"}[remote], func(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		remote, door bool // door: a shut one stands between them
+	}{{"visible", false, false}, {"offscreen", true, false}, {"offscreen behind a door", true, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			remote := tc.remote
 			g, wm, tile := ecologyTestGame(t)
 			g.ecology.Unlocked = true
 			g.spawnCaravan()
@@ -625,6 +629,12 @@ func TestCaravanRangedAttackAndPassiveHostiles(t *testing.T) {
 			enemy.PassiveUntilAttacked = true
 			w.Monsters = append(w.Monsters, enemy)
 			w.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+			if tc.door {
+				door := woodenDoorNPC()
+				door.X, door.Y = caravan.X+tile, caravan.Y
+				w.NPCs = append(w.NPCs, door)
+				enemy.Speed = 0
+			}
 			placePlayerAtTile(g, 1, 1, tile)
 			g.threading = &threading.ThreadingComponents{EntityUpdater: entities.NewEntityUpdaterWithWorkers(1)}
 			t.Cleanup(g.threading.Shutdown)
@@ -646,8 +656,8 @@ func TestCaravanRangedAttackAndPassiveHostiles(t *testing.T) {
 					gl.updateProjectilesAndImpacts()
 				}
 			}
-			if caravan.HitPoints >= hp {
-				t.Fatalf("caravan took no ranged damage (HP %d); foe=%v", caravan.HitPoints, enemy.AIFoe)
+			if hit := caravan.HitPoints < hp; hit == tc.door {
+				t.Fatalf("caravan HP %d -> %d, door between=%v; foe=%v", hp, caravan.HitPoints, tc.door, enemy.AIFoe)
 			}
 		})
 	}
@@ -809,11 +819,24 @@ func TestCaravanOffscreenProjectilesAdvanceBetweenTurns(t *testing.T) {
 	g.threading = &threading.ThreadingComponents{EntityUpdater: entities.NewEntityUpdaterWithWorkers(1)}
 	t.Cleanup(g.threading.Shutdown)
 	g.turnBasedMode = true
+	// Its last stunned turn holds it in every pass, by the record that is saved.
+	enemy.Stun.Refresh(g.config.GetTPS(), 1)
+	g.startPasses()
 	g.simulateRemoteEcology(true, true)
+	g.simulateRemoteEcology(true, false)
 	v := g.ecologyViews[w]
+	if enemy.Stun.Active() || g.turnBasedMonsterLost[enemy] != turnLostToStun || len(v.arrows) != 0 {
+		t.Fatalf("a stunned off-screen shooter: stun left %v, record %v, %d arrows", enemy.Stun, g.turnBasedMonsterLost[enemy], len(v.arrows))
+	}
+	g.startPasses()
+	g.simulateRemoteEcology(true, true)
 	if len(v.arrows) == 0 {
 		t.Fatal("TB ranged actor did not fire")
 	}
+	// A door that comes in the party's turn stops the arrow in flight.
+	door, hp := woodenDoorNPC(), caravan.HitPoints
+	door.X, door.Y = caravan.X+tile, caravan.Y
+	w.NPCs = append(w.NPCs, door)
 	x, y := v.arrows[0].X, v.arrows[0].Y
 	g.frameCount++
 	g.advanceRemoteEcologyProjectiles()
@@ -826,6 +849,9 @@ func TestCaravanOffscreenProjectilesAdvanceBetweenTurns(t *testing.T) {
 	}
 	if v.gameLoop.hasActiveProjectiles() {
 		t.Fatal("off-screen TB arrow never resolved")
+	}
+	if caravan.HitPoints < hp {
+		t.Fatal("the arrow flew through a door that came after the shot")
 	}
 }
 

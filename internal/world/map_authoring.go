@@ -4,7 +4,7 @@ package world
 // spawn floor. Serializing a derived floor as authored would change how nearby
 // entities inherit their ground on the next load.
 func (md *MapData) AuthoredEntityGround(x, y int) (TileType3D, bool) {
-	if md == nil || !md.hasCell(x, y) {
+	if md == nil || !md.HasCell(x, y) {
 		return TileEmpty, false
 	}
 	tile := md.Tiles[y][x]

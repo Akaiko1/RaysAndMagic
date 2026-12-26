@@ -94,17 +94,22 @@ func (m *Monster3D) NextWave() (WaveGroup, int, bool) {
 	return WaveGroup{}, 0, false
 }
 
+// EndWaves puts the boss past its waves: its own fight, without the shield.
+func (m *Monster3D) EndWaves() { m.Waves.Group = len(m.Abilities.Waves.Groups) }
+
 // WaveArrived books a wave of n adds and returns the line the boss says over
 // it, "" for none.
 func (m *Monster3D) WaveArrived(n int) string {
+	waves, group := m.Abilities.Waves, m.Waves.Group
+	// The line follows the adds its group called before: a wave that makes up
+	// for one without room for all its adds repeats a line of the group.
+	line := WavesAbility{Groups: waves.Groups[:group]}.WaveCount() + m.Waves.Called/waves.Groups[group].Count
 	m.Waves.Called += n
 	m.Waves.Waves++
-	// A wave that found no room for all its adds makes one more than authored:
-	// it repeats the last wave's line.
-	if lines := m.Abilities.Waves.Lines; len(lines) > 0 {
-		return lines[min(m.Waves.Waves, len(lines)-1)-1]
+	if len(waves.Lines) == 0 {
+		return ""
 	}
-	return ""
+	return waves.Lines[line]
 }
 
 // WavesEndLine is what the boss says as it takes the field, "" for nothing.
@@ -113,22 +118,4 @@ func (m *Monster3D) WavesEndLine() string {
 		return lines[len(lines)-1]
 	}
 	return ""
-}
-
-// SpellbookAbility: at its action, while the party is within RangeTiles, the
-// boss casts one of Spells in place of its whole attack. Chance is the share
-// of its actions; a real-time boss rolls before each shot instead
-// (SpellbookRoll), so both modes cast the same share.
-type SpellbookAbility struct {
-	Chance     float64  `yaml:"chance"`
-	RangeTiles float64  `yaml:"range_tiles"`
-	Spells     []string `yaml:"spells"` // party_attacks entries with trigger spellbook
-}
-
-// SpellbookRoll is the chance to cast before one attack that is one of
-// attacks an action holds, when a cast takes the time of them all: casts then
-// come up in the same share as one roll of Chance per action. One attack an
-// action rolls Chance itself.
-func (s SpellbookAbility) SpellbookRoll(attacks float64) float64 {
-	return s.Chance / (s.Chance + (1-s.Chance)*attacks)
 }

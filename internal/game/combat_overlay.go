@@ -121,7 +121,7 @@ func (g *MMGame) combatAuraMovement(c *combatAuraScratch, m *monster.Monster3D, 
 
 func (g *MMGame) combatAuraAttacks(c *combatAuraScratch, m *monster.Monster3D, ts float64) {
 	clear(c.tiles)
-	if !m.CurrentAIBehavior().Caps().MayAttack || g.monsterStunHeld(m, true) {
+	if !m.CurrentAIBehavior().Caps().MayAttack || g.monsterActionHeld(m, true) {
 		return
 	}
 	tx, ty := TileIndex(m.X, ts), TileIndex(m.Y, ts)
@@ -267,7 +267,7 @@ func (g *MMGame) combatAuraStateKey(px, py, radius, ts float64) uint64 {
 		}
 		_, tx, ty, target := g.monsterAttackTarget(m)
 		state := combatAuraActorKey{id: m.ID, x: m.X, y: m.Y, rangePixels: m.GetAttackRangePixels(), pounce: m.PounceRangePixels(), targetX: tx, targetY: ty,
-			behavior: m.CurrentAIBehavior(), steps: g.combatAuraMoveSteps(m), cooldown: g.combatAuraTurnCooldown(m.PounceCD.Turns), phaseCooldown: g.combatAuraTurnCooldown(m.PhaseShiftCD.Turns), alive: m.IsAlive(), hostile: g.battlefieldCombatant(m), hasTarget: target, ranged: m.HasRangedAttack(), champion: m.IsChampion(), flying: m.Flying, pounceReady: m.CanPounce(), stunned: g.monsterStunHeld(m, true)}
+			behavior: m.CurrentAIBehavior(), steps: g.combatAuraMoveSteps(m), cooldown: g.combatAuraTurnCooldown(m.PounceCD.Turns), phaseCooldown: g.combatAuraTurnCooldown(m.PhaseShiftCD.Turns), alive: m.IsAlive(), hostile: g.battlefieldCombatant(m), hasTarget: target, ranged: m.HasRangedAttack(), champion: m.IsChampion(), flying: m.Flying, pounceReady: m.CanPounce(), stunned: g.monsterActionHeld(m, true)}
 		if m.AmbientBounds != nil {
 			state.bounds = *m.AmbientBounds
 			state.hasBounds = true

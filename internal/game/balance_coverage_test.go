@@ -280,6 +280,19 @@ func (c *balanceCoverage) report() {
 		}
 		fmt.Println(line)
 	}
+	fmt.Printf("\nABILITIES ONLY MONSTERS OUTSIDE THIS SWEEP HAVE\n")
+	for _, ab := range balanceAbilities {
+		var keys []string
+		fought := false
+		for _, key := range sortedKeys(monster.MonsterConfig.Monsters) {
+			if ab.authors(monster.MonsterConfig.Monsters[key]) {
+				keys, fought = append(keys, key), fought || c.fights[key] > 0
+			}
+		}
+		if len(keys) > 0 && !fought {
+			fmt.Printf("  %-24s %s\n", ab.name, strings.Join(keys, ", "))
+		}
+	}
 	fmt.Printf("\nELEMENTAL ATTACK seen in fights of: ")
 	var elem []string
 	for _, key := range sortedKeys(c.elemAtk) {

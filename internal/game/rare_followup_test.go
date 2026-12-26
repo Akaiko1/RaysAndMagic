@@ -92,7 +92,7 @@ func assertFlaskTileFootprint(t *testing.T, g *MMGame, x, y, radius float64) {
 		}
 	}
 	for _, effect := range g.spellHitEffects {
-		if len(effect.Particles) == 0 || !effect.Particles[0].DepthTest {
+		if len(effect.Particles) == 0 || !effect.Particles[0].Solid {
 			continue // A struck victim can also emit its ordinary hit sparks.
 		}
 		first := effect.Particles[0]
@@ -103,7 +103,7 @@ func assertFlaskTileFootprint(t *testing.T, g *MMGame, x, y, radius float64) {
 		delete(want, cell)
 		for _, p := range effect.Particles {
 			if p.X != first.X || p.Y != first.Y || !p.Active || p.LifeTime <= 0 || p.LifeTime != p.MaxLife ||
-				!p.DepthTest || p.OffsetY > g.groundOffsetY() || p.OffsetY < g.groundOffsetY()-.1*g.offsetYPerTileHeight() {
+				p.OffsetY > g.groundOffsetY() || p.OffsetY < g.groundOffsetY()-.1*g.offsetYPerTileHeight() {
 				t.Fatal("scatter did not emit live native particles anchored to the tile floor")
 			}
 		}
@@ -183,7 +183,9 @@ func TestRareFlaskGroundVisibility(t *testing.T) {
 				}
 				runOnDrawFrame(func(_ *ebiten.Image) {
 					screen.Clear()
-					r.drawHitEffects(screen)
+					for _, s := range r.collectPersistentDamageZoneEffects(nil) {
+						r.drawZoneVisual(screen, s)
+					}
 					pixels := make([]byte, 4*screen.Bounds().Dx()*screen.Bounds().Dy())
 					screen.ReadPixels(pixels)
 					visible := 0

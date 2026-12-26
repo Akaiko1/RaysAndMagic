@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/storage"
@@ -256,6 +257,7 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 		{"wrong owner", func() { d.ActiveProps[0].NPC = "pilgrim_sun1" }, "its own activity"},
 		{"ground painting", func() { npcData.GroundTile = "desert_sand" }, "without ground_tile"},
 		{"blocking render type", func() { npcData.RenderCategory = "landmark" }, "activity scenery"},
+		{"in a building's wall", func() { d.ActiveProps[0].X, d.ActiveProps[0].Y = 27, 1 }, "stands inside \"pyramid_entrance\""},
 		{"a trader", func() { npcData.SellAvailable = true }, "cannot be a trader"},
 		{"missing candidate", func() { d.ActiveProps = d.ActiveProps[1:] }, "has no placed NPC"},
 		{"also map authored", func() {
@@ -333,6 +335,7 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 	lesson := &character.NPCDialogueChoice{Action: "info", RequiresQuest: "nobody_gives", Choices: []*character.NPCDialogueChoice{{Action: "wait_until_night", Cost: 1, Response: "Night."}}}
 	lamp, stand := character.NPCConfigInstance.NPCs["shrine_lamp_1"], character.NPCConfigInstance.NPCs["solstice_expedition_instrument"]
 	nowhere := &character.NPCDialogueChoice{Action: "enter_map", Map: "no_such_map"}
+	lever := append(slices.Clone(dialogue("pilgrim_sluice_spring").Choices), &character.NPCDialogueChoice{Action: "adventure_control", Control: "no_such_switch"})
 	var samurai *monster.Monster3D // the one who stands in his castle
 	wm.EachWorld(func(_ string, w *world.World3D) {
 		for _, m := range w.Monsters {
@@ -367,6 +370,21 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 	paved := laying(func(d *quests.QuestDefinition) bool { return len(d.OnCompleteTiles) > 0 })
 	hunted := laying(func(d *quests.QuestDefinition) bool { return len(d.OnAcceptSpawns) > 0 })
 	throwOff := func(x *int) { *x = -1 - *x } // off the map, or back when called again
+	seals := g.questManager.Definitions()["dragon_statuettes"].OnCompleteTiles
+	triad, registry, noTiles := g.questManager.Definitions()["endgame_triad"], wm.GlobalTeleporterRegistry, []quests.QuestTileChange(nil)
+	onBeam := quests.QuestTileChange{Map: "oruun_ship", Tile: paved.OnCompleteTiles[0].Tile}
+	for _, t := range registry.Teleporters {
+		if t.MapKey == onBeam.Map {
+			onBeam.X, onBeam.Y = t.X, t.Y
+		}
+	}
+	twoEnds := append(slices.Clone(registry.Teleporters), world.TeleporterLocation{MapKey: onBeam.Map, X: onBeam.X + 1, Y: onBeam.Y, Group: "oruun_ship", TileKey: "ship_beam", AutoActivate: true, ExcludeSelf: true, CrossMap: true})
+	overBeam := []config.EnvironmentTile{{X: onBeam.X, Y: onBeam.Y, Tile: onBeam.Tile}}
+	noShipBeam := slices.DeleteFunc(slices.Clone(registry.Teleporters), func(t world.TeleporterLocation) bool { return t.MapKey == "oruun_ship" })
+	beam, twice, kept := world.GlobalTileManager.GetTileDataByKey("reliquary_beam").Properties, seals[0], new(bool)
+	boarding, still, markX, markY := world.GlobalTileManager.GetTileDataByKey("ship_beam").Properties, new(bool), new(-1), new(0)
+	walled := quests.QuestSpawn{ID: "walled", Map: "desert", X: 27, Y: 1, Monster: hunted.OnAcceptSpawns[0].Monster}
+	fresh := quests.QuestSpawn{ID: "fresh", Map: "solstice_fire", X: 5, Y: 14, Monster: walled.Monster}
 	for _, tc := range []struct {
 		name string
 		swap func() // changes one thing, and puts it back when called again
@@ -378,6 +396,10 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 		{"a carried thing with a part in another errand", func() {
 			page.Choices[1], valve.Choices[0] = valve.Choices[0], page.Choices[1]
 		}, "can be missed for good"},
+		{"a quest's device for a switch its map lacks", func() {
+			spring := dialogue("pilgrim_sluice_spring")
+			spring.Choices, lever = lever, spring.Choices
+		}, "which is no switch or trap"},
 		{"a carried part of a sequence", func() { sluice.Carried = !sluice.Carried }, "cannot be carried"},
 		{"two hollows for one part", func() {
 			*laid = own[0]
@@ -407,8 +429,33 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 			page.Choices[0], behind = behind, page.Choices[0]
 		}, "can never be finished"},
 		{"a hollow that waits for an errand", func() { toggle(&hollows[0].RequiresQuest, "solstice_survey") }, "take no requires_quest"},
-		{"a marker off its map", func() { toggle(&paved.MarkerMap, "forest"); throwOff(&paved.MarkerX) }, "marker: tile"},
+		{"a marker off its map", func() {
+			toggle(&paved.MarkerMap, "forest")
+			paved.MarkerX, paved.MarkerY, markX, markY = markX, markY, paved.MarkerX, paved.MarkerY
+		}, "marker: tile"},
 		{"a laid beam with no other end", other(&g.questManager.Definitions()["water_purge"].OnCompleteTiles[1].Tile, "reliquary_beam"), "no other end"},
+		{"a laid beam that keeps to one map", func() { beam.CrossMap, kept = kept, beam.CrossMap }, "no other end"},
+		{"a laid beam with both ends on one tile", func() { seals[1], twice = twice, seals[1] }, "is changed by quest"},
+		{"a beam on a map whose other end no quest lays", func() { triad.OnCompleteTiles, noTiles = noTiles, triad.OnCompleteTiles }, "no other end"},
+		{"a tile laid over a beam of the maps", func() { paved.OnCompleteTiles[0], onBeam = onBeam, paved.OnCompleteTiles[0] }, "would replace teleporter"},
+		{"a laid beam in the pyramid's wall", func() { seals[1].Y = 3 - seals[1].Y }, "stands inside \"pyramid_entrance\""},
+		{"a beam on a cell a switch changes", func() {
+			shield := &wm.MapConfigs[onBeam.Map].Adventure.Controls[0]
+			shield.Tiles, overBeam = overBeam, shield.Tiles
+		}, "changes that cell"},
+		{"a beam to one place with two to choose from", func() { registry.Teleporters, twoEnds = twoEnds, registry.Teleporters }, "has 2 other ends"},
+		{"a hunt behind a beam that only receives", func() { boarding.AutoActivate, still = still, boarding.AutoActivate }, "which the party cannot enter"},
+		{"a foe in the pyramid's wall", func() { hunted.OnAcceptSpawns[0], walled = walled, hunted.OnAcceptSpawns[0] }, "stands inside \"pyramid_entrance\""},
+		{"a foe in a chamber every opening lays afresh", func() { hunted.OnAcceptSpawns[0], fresh = fresh, hunted.OnAcceptSpawns[0] }, "puts back its own monsters alone"},
+		{"hunts on floors that lead only to each other", other(&dialogue("clock_tower_entrance").Choices[0].Map, "highlands"), "which the party cannot enter"},
+		{"an island no ship sails to", other(&dialogue("seabright_gate").Choices[1].Map, "city"), "waits for quest \"castle_armory\""},
+		{"a hunt on a map no way leads to", func() {
+			triad.OnCompleteTiles, noTiles = noTiles, triad.OnCompleteTiles
+			registry.Teleporters, noShipBeam = noShipBeam, registry.Teleporters
+		}, "which the party cannot enter"},
+		{"an NPC that comes after a quest nobody gives", orphan(other(&character.NPCConfigInstance.NPCs["oruun_warship"].AppearsAfter, "nobody_gives")), "appears after quest"},
+		{"a giver that comes after her own errand", other(&character.NPCConfigInstance.NPCs["solstice_velna"].AppearsAfter, "solstice_survey"), "can never be taken"},
+		{"a hunt behind the beam it lays", other(&g.questManager.Definitions()["endgame_triad"].TargetMap, "oruun_ship"), "the beam of quest"},
 		{"a laid tile off its map", func() { throwOff(&paved.OnCompleteTiles[0].Y) }, "on_complete_tiles: tile"},
 		{"a foe placed off its map", func() { throwOff(&hunted.OnAcceptSpawns[0].X) }, "on_accept_spawns[0]: tile"},
 		{"an optional reading that waits for a later errand", func() { toggle(&reading.RequiresQuest, "solstice_records") }, ""},

@@ -150,6 +150,7 @@ func TestModeSwitchRegenPeriodCarriesOver(t *testing.T) {
 // HP regen (Troll card) keeps its cadence, and the party out of a fight keeps
 // both. Every member regenerates 2 SP and 5% of 1000 HP per tick.
 func TestSPRegenSlowsWhileFighting(t *testing.T) {
+	loadTestConfig(t) // the table reads its tick rate
 	tps := config.GetTargetTPS()
 	for _, tc := range []struct {
 		name                  string

@@ -15,7 +15,6 @@ import (
 // it was left stuck nonzero after the TB stun wore off. The stun-star overlay
 // and bossDisabled both read "StunFramesRemaining > 0 OR StunTurnsRemaining > 0",
 // so the stars kept floating over a monster that could already act again.
-// Mirrors character.TickStunTurn, which already zeroes its RT counterpart.
 func TestMonsterTBStunExpiry_ClearsRTCounterpartToo(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	game := cs.game

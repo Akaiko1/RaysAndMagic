@@ -124,6 +124,7 @@ func (p *MobPreview) Select(key string) {
 			g.mirrorChampionStats(m)
 		}
 		m.PassiveUntilAttacked = true
+		m.EndWaves()
 		m.SpawnX = patrolX
 		m.TetherRadius = mobStageClearingTiles / 2 * ts
 		if m.Speed > 0 {

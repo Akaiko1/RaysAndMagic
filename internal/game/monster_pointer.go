@@ -262,7 +262,8 @@ func (g *MMGame) monsterHitDepth(f *monsterPickFrame, h *monsterPickHit, x, y in
 	if h.monster.Model != "" {
 		defer g.beginDrawnCameraSwap()()
 		ray := g.modelRayTo(h.p0x, h.p0y, x, y)
-		if pose := g.gameLoop.renderer.posedMonster(h.monster); ray.passes(pose.model.reach * pose.scale) {
+		pose := g.gameLoop.renderer.posedMonster(h.monster)
+		if pose.model = g.shownBuild(pose.model, h.p0x, h.p0y); ray.passes(pose.model.reach * pose.scale) {
 			pose.eachFace(ray.meet)
 		}
 		return g.modelRayDepth(ray)

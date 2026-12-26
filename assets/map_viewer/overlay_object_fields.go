@@ -159,12 +159,11 @@ func overlayWeaponRarities() []string {
 	return out
 }
 
-// overlayEncounterMonsters matches the Maps palette: fish never fight and
-// champion carriers only work through the arena duel flow.
+// overlayEncounterMonsters are the monsters a fight group may name.
 func (v *viewer) overlayEncounterMonsters() []string {
 	keys := []string{}
 	for k, m := range v.monsterCfg.Monsters {
-		if m.Disposition != monster.DispositionFish && m.Champion == "" {
+		if m.JoinsFights() {
 			keys = append(keys, k)
 		}
 	}
@@ -180,15 +179,10 @@ func overlayDropShop(n *character.NPCData) {
 	n.ShopDialogue, n.ShopDisplay, n.ArenaBoard = false, "", false
 }
 
-// overlayTrades reports whether an object sells something or buys.
-func overlayTrades(n *character.NPCData) bool {
-	return len(n.Inventory) > 0 || n.StockWeaponsRarity != "" || n.SellAvailable
-}
-
 // overlayHasShop reports whether an object has a Shop section: a merchant always,
 // any other object while it trades.
 func overlayHasShop(n *character.NPCData) bool {
-	return n.Type == character.NPCTypeMerchant || overlayTrades(n)
+	return n.Type == character.NPCTypeMerchant || n.Trades()
 }
 
 // overlaySettleShop leaves of a shop just edited what the game accepts: the
@@ -204,7 +198,7 @@ func overlaySettleShop(n *character.NPCData) {
 	if !n.SellAvailable {
 		n.Buys = nil
 	}
-	if !overlayTrades(n) {
+	if !n.Trades() {
 		n.ShopDisplay = ""
 	}
 	if !overlayHasShop(n) {
@@ -234,10 +228,10 @@ func (d *overlayDocument) screenPanel() *character.NPCData {
 	return nil
 }
 
-// propShapes lists the shapes an object of this type can take here: screens need
-// a sheet of the catalog to show.
-func (d *overlayDocument) propShapes(npcType string) []string {
-	return slices.DeleteFunc(character.NPCPropShapes(npcType), func(shape string) bool {
+// propShapes lists the shapes an object can take here: screens need a sheet of the
+// catalog to show.
+func (d *overlayDocument) propShapes(n *character.NPCData) []string {
+	return slices.DeleteFunc(n.PropShapes(), func(shape string) bool {
 		return (&character.NPCPropModel{Shape: shape}).Screens() && d.screenPanel() == nil
 	})
 }
@@ -403,7 +397,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	// A tile override belongs to the placement even for a shared definition.
 	tiles := []string{""}
 	for name, t := range v.tileDataByKey {
-		if t != nil && t.RenderType == config.TileRenderFloor {
+		if t != nil && t.RenderType == config.TileRenderFloor && !t.IsTeleporter() {
 			tiles = append(tiles, name)
 		}
 	}
@@ -601,7 +595,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 	}
 	// A model the chosen presentation cannot carry stays here to be removed.
-	shapes, panelShape := d.propShapes(n.Type), character.QuestPanelShape(n.QuestPanel)
+	shapes, panelShape := d.propShapes(n), character.QuestPanelShape(n.QuestPanel)
 	if panelShape != "" {
 		shapes = []string{panelShape}
 	}
@@ -623,7 +617,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			shape := overlayString("Model shape", &m.Shape, "Built-in model.", shapes...)
 			shape.apply = func(s string) error { d.takePropShape(n, s); return nil }
 			add(overlayHeading("3D model"), shape,
-				overlaySignedFloat("Rotation (degrees)", &m.YawDegrees, "Turns the model around its vertical axis.", -360, 360),
+				overlaySignedFloat("Rotation (degrees)", &m.YawDegrees, "Turns the model around its vertical axis as this map lies; the open world turns it with the map. A door counts from its doorway.", -360, 360),
 				overlayRGB("Body colour (r, g, b)", &m.Body, "Main colour, 0 to 255 per channel."),
 				overlayRGB("Trim colour (r, g, b)", &m.Trim, "Accent colour, 0 to 255 per channel."))
 			if m.UsedUp() {
@@ -697,7 +691,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			add(overlayString("Question before actions", &g.ChoicePrompt, "Optional line above the action list."))
 		}
 		if g.VisitedMessage != "" || (!n.HideWhenVisited && (len(g.Choices) > 0 || n.Encounter != nil)) {
-			add(overlayString("Message after use", &g.VisitedMessage, "Shown once the interaction records a visit."))
+			add(overlayString("Message after use", &g.VisitedMessage, "Shown once the object has been used."))
 		}
 		if len(ownQuests) > 0 || n.QuestPanel != "" || g.ActiveMessage != "" {
 			add(overlayString("Message while a quest is active", &g.ActiveMessage, "Shown while this object's quest is in progress. A receiver panel needs it."))
@@ -800,7 +794,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		moneys := v.overlayCatalog("currencies")
 		add(
 			overlayString("Currency", &n.Currency, "Empty: gold. arena_points: the arena victory currency. item:<key>: prices are counts of that item. Only a gold shop buys from the party.", append([]string{"", character.CurrencyArenaPoints}, overlayPrefixed(character.CurrencyItemPrefix, moneys)...)...))
-		if overlayTrades(n) || n.ShopDisplay != "" {
+		if n.Trades() || n.ShopDisplay != "" {
 			add(overlayString("Shop display art", &n.ShopDisplay, "Decorative art over the shop's top rail. Empty: none.", v.overlayShopDisplays()...))
 		}
 		if n.SellAvailable || game.ShopBuysError(key, n) == nil {
@@ -897,9 +891,10 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	}
 	if n.Type == character.NPCTypeSkillTrainer {
 		add(overlayHeading("Training"))
-		for _, tier := range []string{"expert", "master", "grandmaster"} {
+		for next := character.MasteryExpert; next <= character.MasteryGrandMaster; next++ {
+			tier := config.MasteryKey(int(next))
 			cost := n.Training[tier]
-			f := overlayInt(titleCase(tier)+" training price", &cost, "Gold price to reach this mastery. 0: not offered.")
+			f := overlayInt(next.String()+" training price", &cost, "Gold price to reach this mastery. 0: not offered.")
 			apply := f.apply
 			f.apply = func(s string) error {
 				if err := apply(s); err != nil {
@@ -923,7 +918,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		for _, c := range d.state.Adventure.Controls {
 			controls = append(controls, c.ID)
 		}
-		kind := overlayString("Door kind", &n.DoorBehavior, "locked: opens with a key or a stat check. champion_portcullis: opens after the arena duel. control_shield: opens for good once a switch on this map is used.", character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield)
+		kind := overlayString("Door kind", &n.DoorBehavior, "locked: opens with a key or a stat check. champion_portcullis: opens after the arena duel. control_shield: a switch on this map opens it for the rest of the run; a map that opens on a schedule closes it again at each fresh visit.", character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield)
 		set := kind.apply
 		kind.apply = func(value string) error {
 			shield := value == character.NPCDoorBehaviorControlShield

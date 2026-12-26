@@ -59,9 +59,9 @@ func (gl *GameLoop) prepareMonsterFrame() {
 	// tile into their calm walk (RT per tick, TB per action).
 	gl.prepareLootPropGuards()
 
-	// Reconcile door state (closed iff a living champion is on this map) and the
-	// solid collision entities behind it, before either monster update runs.
-	gl.game.refreshDoors()
+	// Bring the doors and buildings in line with quests, duels and switches
+	// before either monster update runs.
+	gl.game.refreshNPCBlocks()
 
 }
 
@@ -71,7 +71,9 @@ func (gl *GameLoop) simulateMonsterFrame() {
 		// A stun can remove the final party actor after slots were assigned. Do
 		// this in the scheduler, rather than input, so keyboard, spellbook, trap,
 		// and delayed-projectile paths all hand the empty turn to monsters alike.
-		gl.game.skipTurnBasedPartyTurnWithoutActor()
+		if !gl.game.holdLostPartyTurn() {
+			gl.game.skipTurnBasedPartyTurnWithoutActor()
+		}
 		// Evasive bosses react in real time even in TB - see tickEvasiveBossesTB.
 		gl.game.combat.tickEvasiveBossesTB()
 		gl.updateMonstersTurnBased()

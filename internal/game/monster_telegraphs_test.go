@@ -646,10 +646,11 @@ func TestSolsticeTelegraphSaveRestore(t *testing.T) {
 	t.Fatal("saved caster missing")
 }
 
-// Support casts need a fight even when a friendly target is already in range.
+// Support casts need a fight, and an ally that can be hurt, even when a
+// friendly target is already in range.
 func TestFlowShieldRequiresCombat(t *testing.T) {
 	for _, tb := range []bool{false, true} {
-		for _, engagement := range []string{"idle", "party", "foe"} {
+		for _, engagement := range []string{"idle", "party", "foe", "sealed ally"} {
 			t.Run(fmt.Sprintf("TB=%v/%s", tb, engagement), func(t *testing.T) {
 				g, gl := newSpecialsTestGame(t)
 				g.gameLoop, g.turnBasedMode = gl, tb
@@ -662,9 +663,12 @@ func TestFlowShieldRequiresCombat(t *testing.T) {
 				ally.Speed, ally.AttackCDFrames = 0, 100000
 				g.refreshMonsterAIState()
 				switch engagement {
-				case "party":
+				case "party", "sealed ally":
 					m.WasAttacked = true
 					m.BeginPlayerEngagement()
+					if engagement == "sealed ally" { // nothing hurts it behind its waves
+						ally.Abilities.Waves.Groups = []monster.WaveGroup{{Monster: "goblin", Count: 1, Total: 1, DistanceTiles: 1}}
+					}
 				case "foe":
 					foe := spawnSpecialsMonster(g, "goblin", 8, 9)
 					foe.Bound, foe.BoundClock, foe.Speed = true, framesClock(100000), 0
@@ -677,9 +681,9 @@ func TestFlowShieldRequiresCombat(t *testing.T) {
 				} else {
 					g.combat.HandleMonsterInteractions()
 				}
-				if engagement == "idle" {
+				if engagement == "idle" || engagement == "sealed ally" {
 					if m.Telegraph.Warning.Active() || ally.SoakDamage != 0 || countCombatLog(g, "prepares") != before {
-						t.Fatal("idle shield started combat or logged a cast")
+						t.Fatal("a shield was cast without a fight or an ally it can help")
 					}
 				} else {
 					if !m.Telegraph.Warning.Active() || m.Telegraph.TargetID != ally.ID {

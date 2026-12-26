@@ -321,10 +321,7 @@ func (g *MMGame) applyEnvironmentArrival() { g.resolveEnvironmentArrival(true) }
 func (g *MMGame) forcedArrivalOpen(x, y int) bool {
 	ts := g.config.GetTileSize()
 	wx, wy := TileCenterFromTile(x, y, float64(ts))
-	if g.collisionSystem == nil || !g.collisionSystem.CanMoveTo("player", wx, wy) {
-		return false
-	}
-	return livingMonsterOnTile(g.world, x, y, float64(ts), nil) == nil
+	return g.canMovePartyTo(wx, wy) && livingMonsterOnTile(g.world, x, y, float64(ts), nil) == nil
 }
 
 // forcePartyStep moves the party onto an open tile and lands it there
@@ -441,7 +438,6 @@ func (g *MMGame) disarmEnvironment(id string) {
 	v := g.adventureVisit(currentMapKey())
 	s := v.effectState(id)
 	if s.Disarmed {
-		g.AddCombatMessage(uitext.Text("combat.the_plate_is_already_safe"))
 		return
 	}
 	chance, hand := g.partyTrapAvoidChancePct()
@@ -464,6 +460,35 @@ func (g *MMGame) disarmEnvironment(id string) {
 		hand.ArmRecovery(g.combat.CalculateActionCooldownFrames(hand))
 	}
 }
+
+// mechanismRow reports a dialogue row that works a mechanism of the NPC's map,
+// and whether that is done for this visit: its switch thrown, its trap disarmed.
+func (g *MMGame) mechanismRow(npc *character.NPC, c *character.NPCDialogueChoice) (works, done bool) {
+	if c.Action != "adventure_control" && c.Action != "disarm_environment" {
+		return false, false
+	}
+	if c.Action == "adventure_control" {
+		return true, g.switchThrown(g.world, npc, c.Control)
+	}
+	v := g.deviceVisit(g.world, npc)
+	if v == nil {
+		return true, false
+	}
+	s := v.Effects[c.Control]
+	return true, s != nil && s.Disarmed
+}
+
+// mechanismsDone reports a device with nothing left to work this visit.
+func (g *MMGame) mechanismsDone(npc *character.NPC) bool {
+	device := false
+	left := npc.DialogueData.FirstChoice(func(c *character.NPCDialogueChoice) bool {
+		works, done := g.mechanismRow(npc, c)
+		device = device || works
+		return works && !done
+	})
+	return device && left == nil
+}
+
 func (g *MMGame) useAdventureControl(id string) {
 	key := currentMapKey()
 	a := g.adventureConfig(key)
@@ -473,7 +498,6 @@ func (g *MMGame) useAdventureControl(id string) {
 	}
 	v := g.adventureVisit(key)
 	if v.Controls[id] {
-		g.AddCombatMessage(uitext.Text("combat.the_mechanism_is_already_secured"))
 		return
 	}
 	// Validate the complete edit before committing any control or tile.
@@ -492,13 +516,8 @@ func (g *MMGame) useAdventureControl(id string) {
 		g.recordTerrainChange(t.X, t.Y, before, tile)
 		g.world.Tiles[t.Y][t.X] = tile
 	}
-	if g.world != nil {
-		for _, npc := range g.world.NPCs {
-			if character.IsControlShieldDoor(npc) && npc.DoorControl == id {
-				g.unbarDoor(npc)
-				g.playSound(soundDoorOpen)
-			}
-		}
+	if g.refreshNPCBlocks() {
+		g.playSound(soundDoorOpen)
 	}
 	if m := g.adventureBoss(a); m != nil {
 		g.applyAdventureBossArmor(m, a, v)

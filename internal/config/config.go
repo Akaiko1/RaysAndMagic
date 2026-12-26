@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -770,6 +771,7 @@ type CameraConfig struct {
 
 type UIConfig struct {
 	ClassicPhaseSeconds float64               `yaml:"classic_phase_seconds"`
+	LostTurnSeconds     float64               `yaml:"lost_turn_seconds"`
 	InputStaggerSeconds float64               `yaml:"input_stagger_seconds"` // gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
 	DamageBlinkSeconds  float64               `yaml:"damage_blink_seconds"`  // a hit party card's red blink
 	TurnBasedMouseHold  MouseHoldTimingConfig `yaml:"turn_based_mouse_hold"`
@@ -790,12 +792,15 @@ func (c MouseHoldTimingConfig) validate() error {
 }
 
 type CharacterConfig struct {
-	AutoDrink    AutoDrinkConfig       `yaml:"auto_drink"`
-	StartingGold int                   `yaml:"starting_gold"`
-	StartingFood int                   `yaml:"starting_food"`
-	HitPoints    HitPointsConfig       `yaml:"hit_points"`
-	SpellPoints  SpellPointsConfig     `yaml:"spell_points"`
-	Classes      map[string]ClassStats `yaml:"classes"`
+	AutoDrink    AutoDrinkConfig `yaml:"auto_drink"`
+	StartingGold int             `yaml:"starting_gold"`
+	StartingFood int             `yaml:"starting_food"`
+	// StartingWeapons and StartingItems are in the bag of every new party.
+	StartingWeapons []string              `yaml:"starting_weapons"`
+	StartingItems   []string              `yaml:"starting_items"`
+	HitPoints       HitPointsConfig       `yaml:"hit_points"`
+	SpellPoints     SpellPointsConfig     `yaml:"spell_points"`
+	Classes         map[string]ClassStats `yaml:"classes"`
 	// ProvidencePool is the party buff spells Celestial Providence draws from
 	// at each dawn and dusk, cast at Master.
 	ProvidencePool []string `yaml:"providence_pool"`
@@ -2054,7 +2059,10 @@ type TileData struct {
 	WallHeightMultiplier float64 `yaml:"wall_height_multiplier,omitempty"`
 	// WallUpperMirrorY draws a two-tile wall as an unchanged lower tile and
 	// the same texture flipped vertically above it, sharing their top edge.
-	WallUpperMirrorY bool    `yaml:"wall_upper_mirror_y,omitempty"`
+	WallUpperMirrorY bool `yaml:"wall_upper_mirror_y,omitempty"`
+	// WallUpperSprite is the picture of a wall's second tile, over Sprite on
+	// the first. It makes the wall two tiles high by itself.
+	WallUpperSprite  string  `yaml:"wall_upper_sprite,omitempty"`
 	HeightMultiplier float64 `yaml:"height_multiplier,omitempty"`
 	SizeClass        string  `yaml:"size_class,omitempty"`
 	// RemovedSizeTiles catches the retired raw YAML key so a stale or mistyped
@@ -2293,6 +2301,13 @@ type MapConfig struct {
 	WaterBodies []MapWaterBody `yaml:"water_bodies,omitempty"`
 }
 
+// RebuildsRoster reports a map whose monsters are all put back as the map file has
+// them, every respawn_days days or for every opening: one that comes only once in
+// a run would be lost there.
+func (m *MapConfig) RebuildsRoster() bool {
+	return m != nil && (m.RespawnDays > 0 || m.Adventure != nil && m.Adventure.OpeningOwned)
+}
+
 // Path is where the game reads the map's grid: under assets/, as authored and
 // never cleaned, so ".." after a linked folder leaves that folder's target.
 func (c *MapConfig) Path() string { return "assets/" + c.File }
@@ -2322,13 +2337,19 @@ type BiomeConfig struct {
 	// Unlisted groups keep hard edges. Cliff profiles name the drop side.
 	FloorTransitions map[string]FloorTransition `yaml:"floor_transitions,omitempty"`
 	// OutOfBoundsTile is the tile key painted beyond the map edges for maps of
-	// this biome (the off-map backdrop wall). Empty -> the global "seaview"
-	// default. Lets each biome frame itself (jungle = dense foliage wall, etc.).
+	// this biome (Backdrop). Lets each biome frame itself (jungle = dense
+	// foliage wall, etc.).
 	OutOfBoundsTile string `yaml:"out_of_bounds_tile,omitempty"`
 	// Weather lists the events this open-sky biome rolls, each phase on its
 	// own; absent means clear skies. Chance and timing: day_night.weather.
 	Weather []WeatherKind `yaml:"weather,omitempty"`
 }
+
+// DefaultBackdropTile is the off-map backdrop of a biome that names none.
+const DefaultBackdropTile = "oob_cliff"
+
+// Backdrop is the key of the tile painted past the edges of the biome's maps.
+func (b BiomeConfig) Backdrop() string { return cmp.Or(b.OutOfBoundsTile, DefaultBackdropTile) }
 
 type MapClearEncounterConfig struct {
 	Rewards *MapEncounterRewardsConfig `yaml:"rewards,omitempty"`
@@ -2448,8 +2469,11 @@ type WeaponDefinitionConfig struct {
 	// KitOnly marks a class's own body weapon (the Monk's fists): it exists only
 	// pre-equipped, so nothing gives it (ValidateOrdinaryItemGrant) and the
 	// legendary showcase keeps no place for it.
-	KitOnly bool               `yaml:"kit_only,omitempty"`
-	BonusVs map[string]float64 `yaml:"bonus_vs,omitempty"`
+	KitOnly bool `yaml:"kit_only,omitempty"`
+	// MonsterOnly marks a weapon only monsters fire (projectile_weapon): nothing
+	// gives it to the party (ValidateOrdinaryItemGrant).
+	MonsterOnly bool               `yaml:"monster_only,omitempty"`
+	BonusVs     map[string]float64 `yaml:"bonus_vs,omitempty"`
 	// CooldownMultiplier overrides the weapon's category attack-cooldown
 	// multiplier in real time (the per-skill defaults live in weapons.yaml
 	// `weapon_cooldown_multipliers`, read via WeaponCooldownMultiplierForSkill).
@@ -2706,6 +2730,9 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 	}
 	if !(config.UI.ClassicPhaseSeconds > 0 && config.UI.ClassicPhaseSeconds <= 1) {
 		return nil, fmt.Errorf("ui.classic_phase_seconds must be in (0, 1]")
+	}
+	if !(config.UI.LostTurnSeconds > 0 && config.UI.LostTurnSeconds <= 3) {
+		return nil, fmt.Errorf("ui.lost_turn_seconds must be in (0, 3]")
 	}
 	if !(config.UI.InputStaggerSeconds > 0) || !(config.UI.DamageBlinkSeconds > 0) {
 		return nil, fmt.Errorf("ui.input_stagger_seconds and ui.damage_blink_seconds must be positive")
@@ -3408,6 +3435,9 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 				return fmt.Errorf("weapon '%s' has unsupported projectile_school %q", key, def.ProjectileSchool)
 			}
 			def.ProjectileSchool = school
+		}
+		if def.MonsterOnly && (def.KitOnly || def.NoLoot) {
+			return fmt.Errorf("weapon %q: monster_only already keeps it from every source; drop kit_only and no_loot", key)
 		}
 		if err := def.ElementalAbility.validate(def); err != nil {
 			return fmt.Errorf("weapon %q: %w", key, err)

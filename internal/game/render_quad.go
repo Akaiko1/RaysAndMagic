@@ -29,3 +29,16 @@ func appendQuad(vertices []ebiten.Vertex, indices []uint32, quad *[4]ebiten.Vert
 	base := uint32(len(vertices))
 	return append(vertices, quad[:]...), appendQuadIndices(indices, base)
 }
+
+// appendConvex adds one more convex piece to a mesh, corners in order; a cut
+// that left nothing adds nothing.
+func appendConvex(vertices []ebiten.Vertex, indices []uint32, piece []ebiten.Vertex) ([]ebiten.Vertex, []uint32) {
+	if len(piece) < 3 {
+		return vertices, indices
+	}
+	base := uint32(len(vertices))
+	for j := 2; j < len(piece); j++ {
+		indices = append(indices, base, base+uint32(j-1), base+uint32(j))
+	}
+	return append(vertices, piece...), indices
+}

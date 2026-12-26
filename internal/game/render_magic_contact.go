@@ -86,7 +86,7 @@ func (g *MMGame) spawnContact(x, y float64, kind int, fromHand bool, anchor mons
 		g.addSpellImpactLight(x, y, light)
 	}
 	g.spellHitEffects = append(g.spellHitEffects, SpellHitEffect{Anchor: anchor, contact: kind, fromHand: fromHand, spellRadius: radius, Active: true,
-		Particles: []SpellHitParticle{{X: x, Y: y, Color: rgb, MaxLife: life, LifeTime: life, Active: true, DepthTest: true}}})
+		Particles: []SpellHitParticle{{X: x, Y: y, Color: rgb, MaxLife: life, LifeTime: life, Active: true}}})
 }
 
 func (b *magicBatch) acid(x, y, s, floor, t float64, c int) {

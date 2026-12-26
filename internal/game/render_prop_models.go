@@ -67,17 +67,25 @@ const (
 // opens, in model units.
 const propCrateFall = .82
 
+// facesExtent is how far from the model's origin fixed faces reach over the
+// ground, and how high.
+func facesExtent(faces []worldModelTriangle) (reach, top float64) {
+	for _, f := range faces {
+		for _, p := range f.points {
+			reach, top = max(reach, math.Hypot(p.x, p.y)), max(top, p.z)
+		}
+	}
+	return reach, top
+}
+
 // propModelReach measures a model's horizontal reach and its top. Fixed
 // geometry reaches as far as its points. A moving part turns about its pivot and slides at most
 // its own size or propCrateFall (eachPosedFace), so it stays within its
 // pivot's distance plus its radius about the pivot plus that slide.
 func propModelReach(m *propModel) (reach, top float64) {
 	for _, faces := range [][]worldModelTriangle{m.base, m.flame} {
-		for _, f := range faces {
-			for _, p := range f.points {
-				reach, top = max(reach, math.Hypot(p.x, p.y)), max(top, p.z)
-			}
-		}
+		r, z := facesExtent(faces)
+		reach, top = max(reach, r), max(top, z)
 	}
 	for _, part := range m.parts {
 		radius := 0.0

@@ -11,8 +11,9 @@ import (
 )
 
 // tryMonsterPartyAttack rolls the monster's party attacks of one trigger in
-// authored order (abilities.party_attacks); the first that fires replaces
-// the monster's action. A nova rolls only while the party is in its reach.
+// authored order (abilities.party_attacks); the first that fires replaces what
+// rolled it: one swing or shot for an attack entry, the boss's action for a
+// nova. A nova rolls only while the party is in its reach.
 func (cs *CombatSystem) tryMonsterPartyAttack(m *monsterPkg.Monster3D, trigger monsterPkg.PartyAttackTrigger) bool {
 	for i := range m.Abilities.PartyAttacks {
 		a := &m.Abilities.PartyAttacks[i]
@@ -48,16 +49,22 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 	if len(targets) == 0 {
 		return false
 	}
+	cs.monsterPartyAction(m, func() logPart { return cs.soundPartyAttack(m, a) }, func() { cs.landPartyAttack(m, a, targets) })
+	return true
+}
+
+// monsterPartyAction is one monster action on several heroes at once: its
+// announcement (sound and styled name), then land.
+func (cs *CombatSystem) monsterPartyAction(m *monsterPkg.Monster3D, announce func() logPart, land func()) {
 	cs.monsterActionScope(m, nil, func() bool {
-		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), cs.soundPartyAttack(m, a))
+		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), announce())
 		if cs.game.classicBeat() && !cs.game.monsterPresent(m) {
 			return false
 		}
-		cs.landPartyAttack(m, a, targets)
+		land()
 		cs.game.classicBeat()
 		return true
 	})
-	return true
 }
 
 // livingPartyMembers lists the members a whole-party attack strikes.
@@ -89,28 +96,14 @@ func (cs *CombatSystem) landPartyAttack(m *monsterPkg.Monster3D, a *monsterPkg.P
 	school := a.School.String()
 	source := uitext.Text("combat.party_attack.source", m.Name, a.Name)
 	flame := a.Spell() && a.School == damagecalc.Fire
-	if a.Overlay != "" {
-		cs.game.playCastOverlay(buffFxAnim{overlay: a.Overlay})
-	}
-	taken := 0
 	for _, member := range targets {
-		hit := monsterCharacterHit{DamageType: school, Spell: a.Spell()} // an entry without damage only stuns
-		if a.DamagePercent > 0 {
-			hit = cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
-		}
+		hit := cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
 		hit.Projectile = !a.Spell()
 		hit.NoRiders = !a.Riders.Carried()
-		hit.StunRounds = config.CombatRounds(a.StunSeconds)
 		if flame {
 			hit.Flame, hit.LogKind = true, damageLogScorch
 		}
-		before := member.HitPoints
 		cs.monsterHitCharacter(m, member, source, hit)
-		taken += max(0, before-max(0, member.HitPoints)) // a card may have healed the member meanwhile
-	}
-	if a.DrainPercent > 0 && taken > 0 && m.IsAlive() {
-		cs.spawnPartyDrainFlight(a.SpellKey, m)
-		cs.mendMonster(m, m, taken*a.DrainPercent/100)
 	}
 }
 

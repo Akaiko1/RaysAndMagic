@@ -15,16 +15,7 @@ import (
 )
 
 func overlayHasAction(n *character.NPCData, action, id string) bool {
-	found := false
-	if n != nil && n.Dialogue != nil {
-		_ = n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
-			if c.Action == action && c.Control == id {
-				found = true
-			}
-			return nil
-		})
-	}
-	return found
+	return n != nil && n.Dialogue.HasActionOn(action, id)
 }
 func overlayRemoveActions(list []*character.NPCDialogueChoice, action, id string) []*character.NPCDialogueChoice {
 	list = slices.DeleteFunc(list, func(c *character.NPCDialogueChoice) bool { return c != nil && c.Action == action && c.Control == id })
@@ -52,23 +43,6 @@ func (v *viewer) validateOverlayObjects(d *overlayDocument) error {
 		return err
 	}
 	for key, n := range defs {
-		if n.Encounter != nil {
-			e := n.Encounter
-			if len(e.Monsters) == 0 {
-				return fmt.Errorf("%s: encounter needs a monster group", key)
-			}
-			for _, group := range e.Monsters {
-				if group == nil {
-					return fmt.Errorf("%s: empty monster group", key)
-				}
-				if !slices.Contains(v.overlayEncounterMonsters(), group.Type) || group.CountMin < 1 || group.CountMax < group.CountMin {
-					return fmt.Errorf("%s: invalid encounter monster or count (fish and arena champions cannot be fight groups)", key)
-				}
-			}
-			if e.Rewards != nil && (e.Rewards.Gold < 0 || e.Rewards.Experience < 0) {
-				return fmt.Errorf("%s: rewards cannot be negative", key)
-			}
-		}
 		if n.Dialogue == nil {
 			continue
 		}
@@ -82,28 +56,19 @@ func (v *viewer) validateOverlayObjects(d *overlayDocument) error {
 			if c.Text == "" {
 				return fail("choice text is required")
 			}
-			a := &d.state.Adventure
 			switch c.Action {
-			case "adventure_control":
-				if a.Control(c.Control) == nil {
-					return fail("select an existing control")
-				}
-			case "disarm_environment":
-				if e := a.Effect(c.Control); e == nil || e.Kind != config.EffectTrap {
-					return fail("select an existing pressure trap")
-				}
 			case "enter_map", "enter_schedule":
 				if v.loadedMap(c.Map) == nil {
 					return fail("select an existing destination map")
 				}
-				if c.Action == "enter_schedule" && (c.Map != d.key || a.Schedule == nil) {
+				if c.Action == "enter_schedule" && (c.Map != d.key || d.state.Adventure.Schedule == nil) {
 					return fail("schedule must belong to this map")
 				}
 			case "combat":
 				if n.Type != character.NPCTypeEncounter {
 					return fail("only objects of type encounter can start a fight")
 				}
-				if n.Encounter == nil || len(n.Encounter.Monsters) == 0 {
+				if n.Encounter == nil {
 					return fail("configure this object's encounter monster groups")
 				}
 			case "give_quest", "turn_in_quest", "prop":
@@ -135,8 +100,8 @@ func (v *viewer) validateOverlayObjects(d *overlayDocument) error {
 
 // validateMapSettings judges map key's grounded grid against its settings as
 // the game loads the map: every placed object defined (npc resolves the
-// definitions), its clear rewards filled by its monsters, its water listed,
-// its adventure rule, and every switch operated by an object placed on it;
+// definitions), its clear rewards filled by its monsters, its water listed and
+// its adventure rule;
 // stitched as well when the open world merges it (validateMerged). A save
 // renaming the boss from -> to carries its rewards along. Other maps are read
 // as the caller's refreshSavedGrids left them.
@@ -174,31 +139,15 @@ func (v *viewer) validateMapSettings(key string, mc *config.MapConfig, a *config
 	if err := data.ValidateAdventure(a, v.tileManager, defs, npc); err != nil {
 		return fmt.Errorf("Adventure: %w", err)
 	}
-	if err := switchesOperated(a, data, npc); err != nil {
-		return err
-	}
-	return v.validateMerged(key, mc, a, data, npc)
-}
-
-// switchesOperated fails when a switch of a has no object on data operating it.
-func switchesOperated(a *config.AdventureConfig, data *world.MapData, npc world.NPCLookup) error {
-	if a == nil {
-		return nil
-	}
-	for _, c := range a.Controls {
-		if !slices.ContainsFunc(data.NPCSpawns, func(s world.NPCSpawn) bool { return overlayHasAction(npc(s.NPCKey), "adventure_control", c.ID) }) {
-			return fmt.Errorf("Switch %s: no object on this map operates it", c.ID)
-		}
-	}
-	return nil
+	return v.validateMerged(key, mc, a, data, defs, npc)
 }
 
 // validateMerged judges map key as the unified world stitches it when
 // open_world.yaml places it: every object and tile its removals list is on
-// it, its switches keep an operating object without them, and no other
+// it, its adventure rule holds without them, and no other
 // merged region shares its boss archetype, either way round. The boot judges
 // its wards on the stitched world.
-func (v *viewer) validateMerged(key string, mc *config.MapConfig, a *config.AdventureConfig, data *world.MapData, npc world.NPCLookup) error {
+func (v *viewer) validateMerged(key string, mc *config.MapConfig, a *config.AdventureConfig, data *world.MapData, defs map[string]monster.MonsterDefinition, npc world.NPCLookup) error {
 	if !v.overlayInOpenWorld(key) {
 		return nil
 	}
@@ -210,10 +159,7 @@ func (v *viewer) validateMerged(key string, mc *config.MapConfig, a *config.Adve
 	if err != nil {
 		return fmt.Errorf("%w; keep it here or edit %s", err, openWorldConfigPath)
 	}
-	if err := stitched.ValidateNoticePlacements(a, v.tileManager, npc); err != nil {
-		return fmt.Errorf("Open world removals: %w", err)
-	}
-	if err := switchesOperated(a, stitched, npc); err != nil {
+	if err := stitched.ValidateAdventure(a, v.tileManager, defs, npc); err != nil {
 		return fmt.Errorf("Open world removals: %w", err)
 	}
 	for _, other := range slices.Sorted(maps.Keys(v.diskGrids)) {

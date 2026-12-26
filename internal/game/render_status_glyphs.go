@@ -119,11 +119,7 @@ func (b *statusGlyphBatch) strip(x0, x1, yMax, x, y, rx, ry, co, si float64, kin
 	if !math.IsInf(yMax, 1) {
 		poly = clipVertexPolygon(piece[:0], poly, 1, float32(yMax), false)
 	}
-	base := uint32(len(b.vertices))
-	b.vertices = append(b.vertices, poly...)
-	for i := 2; i < len(poly); i++ {
-		b.indices = append(b.indices, base, base+uint32(i-1), base+uint32(i))
-	}
+	b.vertices, b.indices = appendConvex(b.vertices, b.indices, poly)
 }
 
 func (b *statusGlyphBatch) quadIndices(base uint32) {

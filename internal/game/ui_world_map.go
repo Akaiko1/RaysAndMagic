@@ -404,7 +404,8 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 		// none, so the numbers hold still frame to frame.
 		wm := world.GlobalWorldManager
 		active := slices.DeleteFunc(g.questManager.GetActiveQuests(), func(q *quests.Quest) bool {
-			return !g.questVisible(q) || q.Definition.MarkerX == 0 && q.Definition.MarkerY == 0
+			_, _, marked := q.Definition.Marker()
+			return !marked || !g.questVisible(q)
 		})
 		sortQuestJournal(active)
 		slot := 0
@@ -413,7 +414,7 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 				break
 			}
 			d := q.Definition
-			x, y := d.MarkerX, d.MarkerY
+			x, y, _ := d.Marker()
 			if wm != nil {
 				key := d.MarkerMap
 				if key == "" {

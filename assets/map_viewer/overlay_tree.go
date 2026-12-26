@@ -38,6 +38,16 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 		y += 36
 		return !closed
 	}
+	// A row of something that stands on one cell.
+	place := func(name, key, kind string, i, x, y int, more string) {
+		before := len(rows)
+		add(name, kind, i, 1)
+		if len(rows) > before {
+			row := &rows[before]
+			row.detail = fmt.Sprintf("%d,%d", x, y)
+			row.help = fmt.Sprintf("%s (%s) at %s. Select to edit this placement.%s", name, key, row.detail, more)
+		}
+	}
 	add("Scene overview", "overview", 0, 0)
 	add("Map rules", "settings", 0, 0)
 	if b := d.state.Adventure.Boss; b != nil {
@@ -97,18 +107,17 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 			if def := d.npc(n.NPCKey); def != nil {
 				name = def.Name
 			}
-			before := len(rows)
-			add(name, "object", i, 1)
-			if len(rows) > before {
-				row := &rows[before]
-				row.detail = fmt.Sprintf("%d,%d", n.X, n.Y)
-				row.help = fmt.Sprintf("%s (%s) at %s. Select to edit this placement.", name, n.NPCKey, row.detail)
-			}
+			place(name, n.NPCKey, "object", i, n.X, n.Y, "")
 		}
 	}
 	if len(d.state.Data.SpecialTileSpawns) > 0 && group("tiles", "Special tiles", len(d.state.Data.SpecialTileSpawns)) {
 		for i, tile := range d.state.Data.SpecialTileSpawns {
-			add(tile.TileKey, "special", i, 1)
+			place(v.tileName(tile.TileKey), tile.TileKey, "special", i, tile.X, tile.Y, "")
+		}
+	}
+	if len(d.state.Laid) > 0 && group("laid", "Put here by quests", len(d.state.Laid)) {
+		for i, p := range d.state.Laid {
+			place(v.placementName(p, d.npc), p.Key, "laid", i, p.X, p.Y, " Quest: "+v.questTitle(p.Quest)+". "+v.placementWhen(p))
 		}
 	}
 	if len(d.state.Adventure.JumpLinks) > 0 && group("links", "Jump links", len(d.state.Adventure.JumpLinks)) {

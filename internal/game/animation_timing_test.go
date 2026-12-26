@@ -143,7 +143,7 @@ func TestMonsterTurnBasedIdlePlayback(t *testing.T) {
 				{"hit tint", func() { m.HitTintFrames = 1000 }, func() { m.HitTintFrames = 0 }},
 				{"warning", func() { m.Telegraph.Warning.Frames = 1000 }, func() { m.Telegraph.Warning.Frames = 0 }},
 				{"stun", func() { m.Stun.Turns = 1 }, func() { m.Stun.Turns = 0 }},
-				{"stun latch", func() { g.turnBasedMonsterStunned = map[*monster.Monster3D]bool{m: true} }, func() { clear(g.turnBasedMonsterStunned) }},
+				{"slowed turn", func() { g.turnBasedMonsterLost = map[*monster.Monster3D]lostTurn{m: turnLostToSlow} }, func() { clear(g.turnBasedMonsterLost) }},
 			} {
 				interrupt.set()
 				check(m, 1, walk, 0)

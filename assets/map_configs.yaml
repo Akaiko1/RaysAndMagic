@@ -489,7 +489,7 @@ biomes:
       jungle_ford: water
     camp_scene: camp_jungle
     elemental_attack_school: body
-    # Off-map backdrop: dense jungle foliage wall instead of the global seaview.
+    # Off-map backdrop: dense jungle foliage wall instead of the default oob_cliff.
     out_of_bounds_tile: "jungle_wall_foliage"
     floor_texture_groups:
       # Terra-firme upland: earthy leaf-litter + vine-mat, mixed for organic variety.
@@ -912,7 +912,7 @@ maps:
 
   # The last dungeon. The boarding beam (special_tiles.yaml ship_beam) links its
   # aft bay to the ground by the Mage Tower. No respawn_days: the crew that died
-  # stays dead, and the shield switch stays thrown.
+  # stays dead.
   oruun_ship:
     ceiling: {style: deckhead, center: [18, 21.5]}
     name: "Oruun's Warship"

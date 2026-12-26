@@ -550,12 +550,12 @@ The fittings are built from a kit (`render_fittings.go`), one file a model
 - A face that stands on something is `buried`: the tree uses its plane and
   drops the face. What stands there must cover it whole, or the hole shows.
 - `propModel.far` is the same model built with `worldModelBuilder.coarse`
-  set, drawn beyond `farModelTiles`. It leaves out bevels, studs and sides
+  set, drawn and picked beyond `farModelTiles` (`shownBuild`). It leaves out bevels, studs and sides
   narrower than about two pixels there and counts its parts as the near one
   does (`upClose`, `partsTo`), so the paint wears alike and the change does not show.
 - `propModel.backdrop` is a model hung on a wall (the bridge's `monitors`): it
   paints before everything that stands in front of that wall. Its screens
-  read one sheet of pictures, the fourth image of the mesh shader
+  read one sheet of pictures, the third image of the mesh shader
   (`Renderer.monitorSheet`).
 
 A billboard sprite is one plane at its own depth; a crossed tree is four

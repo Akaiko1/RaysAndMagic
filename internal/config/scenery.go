@@ -111,6 +111,15 @@ type CeilingConfig struct {
 	Light       *[2]float64 `yaml:"light,omitempty"`
 }
 
+// SceneCeiling is the ceiling a map is drawn with: nil under an open sky and
+// while graphics.dungeon_ceilings is off.
+func (c *Config) SceneCeiling(mc *MapConfig) *CeilingConfig {
+	if mc == nil || !c.Graphics.DungeonCeilings {
+		return nil
+	}
+	return mc.Ceiling
+}
+
 const (
 	CeilingGlass = iota + 1
 	CeilingTimber

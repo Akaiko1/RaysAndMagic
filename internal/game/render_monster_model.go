@@ -49,7 +49,7 @@ func validateMonsterModels() {
 // monsterModelPose stands a monster's model, tiles high.
 func monsterModelPose(name string, tiles float64) propPose {
 	model := monsterModels[name].get()
-	return propPose{model: model, scale: tiles / model.height, co: 1, progress: 1}
+	return propPose{model: model, scale: tiles / model.height, co: 1}
 }
 
 // posedMonster is a living monster's model as it stands now.

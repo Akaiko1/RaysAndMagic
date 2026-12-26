@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
 )
@@ -292,10 +293,36 @@ func owXformSpanDir(orient, dir string) string {
 	return dir
 }
 
+// owXformNPC turns what an NPC's definition authors along its map's axes into
+// placed space: a facade's run beside its wall and a 3D model's heading. A
+// door's heading counts from its doorway, which the map has turned already.
+func owXformNPC(orient string, npc *character.NPC) {
+	if orient == "" || orient == "none" {
+		return
+	}
+	if npc.GridSpanTiles >= 2 {
+		npc.GridSpanDir = owXformSpanDir(orient, npc.GridSpanDir)
+	}
+	if npc.PropModel != nil && !character.IsDoor(npc) {
+		turned := *npc.PropModel // the definition's own serves every map
+		turned.YawDegrees = owXformAngle(orient, turned.Yaw()) * 180 / math.Pi
+		npc.PropModel = &turned
+	}
+}
+
 // SetOpenWorldConfig arms the manager to build the unified world during
 // LoadAllMaps. Must be called before LoadAllMaps/Reset.
 func (wm *WorldManager) SetOpenWorldConfig(owc *config.OpenWorldConfig) {
 	wm.openWorldConfig = owc
+}
+
+// OpenWorldConnections are the passages carved between the regions of the unified
+// world, none when it is off.
+func (wm *WorldManager) OpenWorldConnections() []config.OpenWorldConnection {
+	if wm.OpenWorld == nil || wm.openWorldConfig == nil {
+		return nil
+	}
+	return wm.openWorldConfig.Connections
 }
 
 // IsOpenWorldRegion reports whether mapKey is merged into the unified world.
@@ -445,6 +472,14 @@ func (wm *WorldManager) ProjectAngle(mapKey string, a float64) float64 {
 		return owXformAngle(r.Orient, a)
 	}
 	return a
+}
+
+// ProjectNPC turns an NPC fresh from its map-local definition the way its
+// region is placed. Identity for non-merged maps.
+func (wm *WorldManager) ProjectNPC(mapKey string, npc *character.NPC) {
+	if r := wm.OpenWorldRegionByKey(mapKey); r != nil {
+		owXformNPC(r.Orient, npc)
+	}
 }
 
 // LocalizeAngle converts a unified-world heading back to a region's local one.
@@ -677,8 +712,8 @@ func (wm *WorldManager) buildOpenWorld() error {
 		if err != nil {
 			return err
 		}
-		if err := p.data.ValidateNoticePlacements(mc.Adventure, GlobalTileManager, loadedAdventureNPCs()); err != nil {
-			return fmt.Errorf("open world: map %q: %w", key, err)
+		if err := p.data.ValidateAdventure(mc.Adventure, GlobalTileManager, loadedMonsterDefs(), loadedAdventureNPCs()); err != nil {
+			return fmt.Errorf("open world: map %q adventure: %w", key, err)
 		}
 		p.stitched = make(map[[2]int]struct{}, len(removed))
 		for _, cell := range removed {
@@ -830,14 +865,8 @@ func (wm *WorldManager) buildOpenWorld() error {
 		if err := merged.bindWards(p.key, p.mc.Adventure, p.data, merged.NPCs[npcCountBefore:], staging.Monsters); err != nil {
 			return err
 		}
-		// Multi-tile facades (grid_span_dir) must keep hugging the same wall
-		// when the map is placed rotated/mirrored.
-		if p.off.Orient != "" && p.off.Orient != "none" {
-			for _, npc := range merged.NPCs[npcCountBefore:] {
-				if npc.GridSpanTiles >= 2 {
-					npc.GridSpanDir = owXformSpanDir(p.off.Orient, npc.GridSpanDir)
-				}
-			}
+		for _, npc := range merged.NPCs[npcCountBefore:] {
+			owXformNPC(p.off.Orient, npc)
 		}
 	}
 

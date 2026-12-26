@@ -154,6 +154,7 @@ camera:
 # UI settings
 ui:
   classic_phase_seconds: 0.12  # beat between Classic turn-based combat phases
+  lost_turn_seconds: 1.0       # a party turn lost by every hero (all stunned) stays on screen this long
   input_stagger_seconds: 0.08  # gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
   damage_blink_seconds: 0.025  # a hit party card blinks red this long
   turn_based_mouse_hold:
@@ -165,6 +166,10 @@ characters:
   # Starting party gold and food
   starting_gold: 500
   starting_food: 5
+  # In the bag of every new party, beside what each class brings (classes.*.items):
+  # keys of assets/weapons.yaml and of assets/items.yaml.
+  starting_weapons: [iron_spear]
+  starting_items: [leather_armor, health_potion, revival_potion, magic_ring, world_map]
 
   # --- Level progression pacing (documentation; knobs live in
   # internal/game/balance.go: XPRequiredPerLevel=100, XPQuadPerLevel=8) ---

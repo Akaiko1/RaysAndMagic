@@ -3046,16 +3046,18 @@ tiles:
     letter: "3"
     biomes: ["alien_ship"]
 
-  # The deck under a machine: seen over and shot over, never walked on. A
-  # machine NPC names it as its ground_tile.
+  # The deck under a machine. Solid: the machine on it stops steps, sight and
+  # shots. Transparent: the raycaster draws the deck as floor, not as a wall.
+  # A machine NPC names it as its ground_tile.
   ship_machine_deck:
     name: "Machine Mounting"
     type: "floor"
-    solid: false
+    solid: true
     transparent: true
     walkable: false
     sprite: ""
     render_type: "floor"
+    map_color: [96, 108, 120]
     floor_color: [52, 58, 64]
     floor_texture_group: "ship_grating"
     letter: "O"

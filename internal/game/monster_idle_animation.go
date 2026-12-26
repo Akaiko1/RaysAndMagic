@@ -46,7 +46,7 @@ func ValidateMonsterIdleSheets(catalog *monster.MonsterYAMLConfig, paths map[str
 // Movement is sampled separately. Pursuing or waiting for an attack does
 // not prevent a gesture while the monster stands still between turns.
 func (g *MMGame) monsterAtRest(m *monster.Monster3D) bool {
-	return m.IsAlive() && !m.IsInertSetPiece() && !g.monsterStunHeld(m, true) &&
+	return m.IsAlive() && !m.IsInertSetPiece() && !g.monsterActionHeld(m, true) &&
 		m.AttackAnimFrames == 0 && m.HitTintFrames == 0 && !m.Telegraph.Warning.Active()
 }
 
@@ -71,7 +71,7 @@ func (r *Renderer) monsterIdleFrame(m *monster.Monster3D, walk *graphics.SpriteA
 // while stunned, breathing otherwise.
 func (r *Renderer) monsterIdleLoopFrame(m *monster.Monster3D, walk *graphics.SpriteAnimation) *ebiten.Image {
 	t := int64(0)
-	if m.IsAlive() && !r.game.monsterStunHeld(m, r.game.turnBasedMode) {
+	if m.IsAlive() && !r.game.monsterActionHeld(m, r.game.turnBasedMode) {
 		t = (r.game.frameCount + int64(monsterFXSalt(m.ID))) % r.idleCycle(m.IdleLoop)
 	}
 	return r.idleSheetFrame(m.IdleLoop, walk, t)

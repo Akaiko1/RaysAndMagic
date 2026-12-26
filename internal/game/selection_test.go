@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"testing"
 	"ugataima/internal/bridge"
 	"ugataima/internal/character"
@@ -325,24 +326,138 @@ func TestSkipTurnBasedPartyTurnWithoutActor(t *testing.T) {
 	}
 }
 
-func TestTurnBasedStunConsumesPartyTurnBeforeAutoPass(t *testing.T) {
-	g := selectionTestGame(t)
-	g.currentTurn = 0
-	for _, member := range g.party.Members {
-		member.ApplyCharStun(60, 1)
+// A stun of N turns costs the hero N party turns wherever in the round it
+// lands, and the mark stays from the blow to the end of the last one.
+func TestHeroStunCostsWholeTurns(t *testing.T) {
+	const enemyTurn, ownTurn, lostTurn = "enemy turn", "own turn", "lost turn"
+	for _, tc := range []struct {
+		land   string
+		rounds int
+		during string // what happens inside the first lost turn
+		lost   int
+	}{
+		{enemyTurn, 1, "", 1},
+		{enemyTurn, 3, "", 3},
+		{enemyTurn, 1, "reload", 1},
+		{enemyTurn, 2, "opener", 2},
+		{enemyTurn, 1, "real time and back", 1},
+		{enemyTurn, 1, "stunned again in real time", 2},
+		{enemyTurn, 3, "stunned again", 3}, // for less than is left
+		{ownTurn, 1, "", 1},
+		{lostTurn, 1, "", 2},
+	} {
+		t.Run(fmt.Sprintf("%s/%d/%s", tc.land, tc.rounds, tc.during), func(t *testing.T) {
+			g, gl, wm := clockSaveFixture(t)
+			g.turnBasedMode = true
+			c := g.party.Members[0]
+			stun := func(rounds int) {
+				if !g.combat.applyScaledCharStun(c, rounds) {
+					t.Fatal("setup: the stun was resisted")
+				}
+			}
+			g.currentTurn = 1
+			if tc.land == ownTurn {
+				gl.endMonsterTurn()
+			}
+			stun(tc.rounds)
+			if tc.land == ownTurn {
+				g.endPartyTurn()
+			}
+			lost := 0
+			for {
+				if g.currentTurn != 1 {
+					t.Fatal("the turn did not pass to the monsters")
+				}
+				if gl.endMonsterTurn(); c.CanUseCombatAction() {
+					break
+				}
+				if lost++; lost > 5 {
+					t.Fatal("the stun never ends")
+				}
+				if lost == 1 {
+					switch {
+					case tc.land == lostTurn:
+						stun(1)
+					case tc.during == "reload":
+						reloadStatusFixture(t, g, wm)
+						c = g.party.Members[0]
+					case tc.during == "opener":
+						wear(c, "cogleather_helm", "cogleather_jacket", "cogleather_pauldrons", "cogleather_gloves", "cogleather_boots")
+						t.Chdir("internal/game") // the save fixture runs from the repository root
+						startFight(t, g)
+					case tc.during == "stunned again":
+						stun(1)
+					case tc.during != "":
+						g.ToggleTurnBasedMode()
+						g.updatePartyClocks()
+						if tc.during != "real time and back" {
+							stun(1)
+							if round := g.combatRoundFrames(); c.Stun.Frames > round {
+								t.Fatalf("a stun of one round runs %d frames, want at most %d", c.Stun.Frames, round)
+							}
+						}
+						g.ToggleTurnBasedMode()
+					}
+				}
+				if c.ActionsRemaining != 0 || !c.HasCondition(character.ConditionStunned) {
+					t.Fatalf("lost turn %d: %d actions, marked %v", lost, c.ActionsRemaining, c.HasCondition(character.ConditionStunned))
+				}
+				if tc.during == "opener" && !c.Clockwork.QuickDraw {
+					t.Fatalf("lost turn %d took the opener with it", lost)
+				}
+				g.endPartyTurn()
+			}
+			if lost != tc.lost || c.HasCondition(character.ConditionStunned) || c.ActionsRemaining == 0 {
+				t.Fatalf("lost %d turns (marked after: %v, actions after: %d), want %d",
+					lost, c.HasCondition(character.ConditionStunned), c.ActionsRemaining, tc.lost)
+			}
+			if tc.during == "opener" {
+				first := c.ActionsRemaining
+				g.endPartyTurn()
+				if gl.endMonsterTurn(); first != c.ActionsRemaining+c.SetFightOpenerActions() {
+					t.Fatalf("%d actions in the first free turn and %d in the next, want the opener's %d more", first, c.ActionsRemaining, c.SetFightOpenerActions())
+				}
+			}
+		})
 	}
+}
 
-	g.startPartyTurn()
-	for i, member := range g.party.Members {
-		if member.ActionsRemaining != 0 {
-			t.Fatalf("stunned member %d received %d action slots", i, member.ActionsRemaining)
-		}
-	}
-	if !g.skipTurnBasedPartyTurnWithoutActor() {
-		t.Fatal("stunned party turn was not handed to monsters")
-	}
-	if g.currentTurn != 1 {
-		t.Fatalf("currentTurn=%d, want monster turn after stunned party pass", g.currentTurn)
+// A turn the whole party loses stays on screen, marks and all, for the time
+// config.yaml gives it before the monsters take theirs, a reload in the middle
+// included.
+func TestTurnBasedStunConsumesPartyTurnBeforeAutoPass(t *testing.T) {
+	for _, tc := range []struct {
+		seconds float64
+		reload  bool
+	}{{.5, false}, {2, false}, {2, true}} {
+		t.Run(fmt.Sprintf("%v/%v", tc.seconds, tc.reload), func(t *testing.T) {
+			g, gl, wm := clockSaveFixture(t)
+			g.config.UI.LostTurnSeconds = tc.seconds
+			g.turnBasedMode, g.currentTurn = true, 1
+			for _, member := range g.party.Members {
+				member.ApplyCharStun(60, 1)
+			}
+			gl.endMonsterTurn()
+			want := int(tc.seconds * float64(g.config.GetTPS()))
+			for frame := range want {
+				if tc.reload && frame == want/2 {
+					save := auditSaveJSON(t, g.buildSave(wm))
+					g.lostTurnFrames = 0 // another turn's count, which the save replaces
+					if err := g.applySave(wm, &save); err != nil {
+						t.Fatal(err)
+					}
+				}
+				gl.simulateMonsterFrame()
+				for i, member := range g.party.Members {
+					if g.currentTurn != 0 || member.ActionsRemaining != 0 || !member.IsStunned() {
+						t.Fatalf("frame %d of %d: turn %d, member %d has %d actions, stunned %v", frame, want, g.currentTurn, i, member.ActionsRemaining, member.IsStunned())
+					}
+				}
+			}
+			if gl.simulateMonsterFrame(); g.party.Members[0].IsStunned() {
+				t.Fatalf("the lost turn stays past its %d frames", want)
+			}
+		})
 	}
 }
 

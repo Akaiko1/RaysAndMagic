@@ -1124,7 +1124,15 @@ func TestAttackEntryUsesTheEnterFractionEverywhere(t *testing.T) {
 	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) { b.AI.AttackEnterRangeFraction = 0.9 }))
 	cfg := &config.Config{}
 	for _, entry := range []string{"alert", "pursuing", "relentless"} {
-		for _, tc := range []struct{ share, speed float64 }{{0.85, 1}, {0.95, 1}, {0.95, 0}, {1.05, 0}} {
+		for _, tc := range []struct {
+			share, speed float64
+			starts       bool
+		}{
+			// A walker.
+			{0.89, 1, true}, {0.9, 1, true}, {0.91, 1, false},
+			// One that never walks.
+			{0.91, 0, true}, {1, 0, true}, {1.01, 0, false},
+		} {
 			share := tc.share
 			m := &Monster3D{ID: "archer", X: 4.5 * defaultTileSize, Y: 4.5 * defaultTileSize, RangedAttackRange: 5 * defaultTileSize, Speed: tc.speed,
 				ProjectileSpell: "darkbolt", IsEngagingPlayer: true, config: cfg}
@@ -1138,7 +1146,7 @@ func TestAttackEntryUsesTheEnterFractionEverywhere(t *testing.T) {
 			case "relentless":
 				m.pursueRelentlessly(checker, targetX, targetY)
 			}
-			if attacking := m.State == StateAttacking; attacking != (share < 0.9 || tc.speed == 0 && share < 1) {
+			if attacking := m.State == StateAttacking; attacking != tc.starts {
 				t.Errorf("%s at %.2f of reach, speed %v: attacking=%v", entry, share, tc.speed, attacking)
 			}
 		}
@@ -1173,7 +1181,7 @@ func TestPursuitGoalsLieWhereAnAttackMayStart(t *testing.T) {
 	}
 	// A one-tile reach keeps its contact goals: the band never cuts below the
 	// neighbour tile, and the attack starts from there.
-	short := &Monster3D{ID: "spitter", X: 2.5 * defaultTileSize, Y: 10.5 * defaultTileSize, RangedAttackRange: defaultTileSize,
+	short := &Monster3D{ID: "spitter", PointBlank: true, X: 2.5 * defaultTileSize, Y: 10.5 * defaultTileSize, RangedAttackRange: defaultTileSize,
 		ProjectileSpell: "darkbolt", IsEngagingPlayer: true, config: cfg}
 	contact := short.collectGoalTiles(checker, px, py)
 	if len(contact) == 0 {

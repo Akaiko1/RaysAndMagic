@@ -217,18 +217,6 @@ func tavernRumorSeed(npc *character.NPC, mapKey string) uint64 {
 	return h.Sum64()
 }
 
-// tavernRegionKey is the region the TAVERN stands in, not the party's. A
-// corridor lands tight at some taverns, so the party can be inside the
-// neighbouring region while talking - keying on CurrentMapKey there would hand
-// one taproom two different decks.
-func (g *MMGame) tavernRegionKey(npc *character.NPC) string {
-	ts := float64(g.config.GetTileSize())
-	if ts <= 0 {
-		return currentMapKey()
-	}
-	return g.mapKeyAtTile(TileIndex(npc.X, ts), TileIndex(npc.Y, ts))
-}
-
 // rumorOrder is one tavern's private shuffle of the pool - its deck. Walking it
 // a card at every dawn and dusk visits every rumor once before any repeats.
 func rumorOrder(n int, seed uint64) []int {

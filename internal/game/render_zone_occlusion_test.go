@@ -9,6 +9,7 @@ import (
 	"os"
 	"testing"
 
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
@@ -38,8 +39,11 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 		if panini {
 			g.camera.Y += 24
 		}
-		for _, effectKind := range []string{"firewall", "trap-flames", "thief-trap", "telegraph-warning", "telegraph-styled", "telegraph-active", "impassable", "spawn"} {
+		for _, effectKind := range []string{"firewall", "trap-flames", "thief-trap", "telegraph-warning", "telegraph-styled", "telegraph-active", "impassable", "spawn", "hit-burst", "elemental-hit"} {
 			for _, key := range []string{"fern_patch", "tree"} {
+				if effectKind == "elemental-hit" && key == "fern_patch" {
+					continue // the glyph hangs at eye level, above the fern
+				}
 				t.Run(fmt.Sprintf("panini=%v/%s/%s", panini, effectKind, key), func(t *testing.T) {
 					// The low telegraph sits entirely behind the trunk at the
 					// centerline. Show both trunk and openings in either projection.
@@ -55,7 +59,10 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 					data := world.GlobalTileManager.GetTileData(tile)
 					prop := TransparentSpriteData{tileX: 6, tileY: 8, worldX: 6.5 * 64, worldY: 8.5 * 64, tileType: tile, spriteName: data.Sprite}
 					runOnDrawFrame(func(_ *ebiten.Image) {
-						defer func() { g.persistentDamageZones = nil; g.bossFireTraps = nil; g.traps = nil; g.world.Monsters = nil }()
+						defer func() {
+							g.persistentDamageZones, g.bossFireTraps, g.traps, g.world.Monsters, g.spellHitEffects = nil, nil, nil, nil, nil
+							g.elementalAttackEffects = nil
+						}()
 						originalTiles := make([][]world.TileType3D, len(g.world.Tiles))
 						for y, row := range g.world.Tiles {
 							originalTiles[y] = append([]world.TileType3D(nil), row...)
@@ -75,7 +82,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 							g.gameLoop.paniniRaster.configure(dst, g.widePaniniProjection())
 							activeWorldRaster = &g.gameLoop.paniniRaster
 						}
-						wallDepth := math.Inf(1)
+						wallEnd := 0 // a wall one tile off stands in the columns before it
 						render := func(scenery bool, depth int, floor bool) []byte {
 							r.groundFX.prepared = false // each render is its own scene
 							r.transparentSpritesCache, r.treeTilesCache, r.treeHits = nil, nil, nil
@@ -92,6 +99,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 							g.bossFireTraps = nil
 							g.traps = nil
 							g.world.Monsters = nil
+							g.spellHitEffects, g.elementalAttackEffects = nil, nil
 							g.world.StartX, g.world.StartY = -1, -1
 							for y, row := range originalTiles {
 								copy(g.world.Tiles[y], row)
@@ -123,12 +131,29 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 								case "impassable":
 									g.world.Tiles[ty][tx] = chasm
 									r.floorColorCache[ty*r.floorColorWidth+tx] = color.RGBA{100, 100, 100, 255}
+								case "hit-burst":
+									// A burst on no actor keeps its place, however near the prop.
+									x := float64(depth)
+									if depth == 5 {
+										x = 3.4
+									}
+									g.CreateSpellHitEffect(p.homeX+x*64, p.homeY, "fire", 24, 12, nil)
+									for range g.framesForSeconds(.1) {
+										g.UpdateHitEffects()
+									}
+								case "elemental-hit":
+									if fx := g.addElementalAttackFX(p.homeX+float64(depth)*64, p.homeY, nil, map[bool]string{false: "fire", true: "dark"}[panini]); fx != nil {
+										fx.Age, fx.RadiusTiles = fx.Frames/3, 2 // its star still burns
+									}
 								case "spawn":
 									g.world.StartX, g.world.StartY = tx, ty
 								}
 							}
 							for x := range g.depthBuffer {
-								g.depthBuffer[x] = wallDepth
+								g.depthBuffer[x] = math.Inf(1)
+								if x < wallEnd {
+									g.depthBuffer[x] = 64
+								}
 								g.actorDepthBuffer[x] = math.Inf(1)
 							}
 							dst.Clear()
@@ -160,7 +185,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 						}
 						behind := render(true, 5, false)
 						front := render(true, 2, false)
-						wallDepth = 64
+						wallEnd = g.worldWidth()
 						behindWall := render(false, 5, false)
 						if !bytes.Equal(behindWall, make([]byte, len(behindWall))) {
 							t.Error("field drew through a nearer wall")
@@ -170,6 +195,23 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 						// in the alpha channel alone.
 						visible := func(p []byte, i int) bool {
 							return max(p[i], p[i+1], p[i+2], p[i+3]) > 2
+						}
+						// Half a wall hides its half, not the whole and not nothing.
+						centre, _, _ := g.renderHelper.projectToScreenXF(p.homeX+5*64, p.homeY)
+						wallEnd = int(centre)
+						edge, _ := worldProjectionOf(dst).presentedPoint(centre, float64(g.worldHeight())/2)
+						hidden, shown := 0, 0
+						for i, half := 0, render(false, 5, false); i < len(half); i += 4 {
+							if visible(half, i) {
+								if x := float64((i / 4) % g.worldWidth()); x < edge-2 {
+									hidden++
+								} else if x > edge {
+									shown++
+								}
+							}
+						}
+						if hidden > 0 || shown < 10 {
+							t.Errorf("behind half a wall: %d pixels drew over it, %d beside it", hidden, shown)
 						}
 						opaque, covered, leaks, frontChanges, openings := 0, 0, 0, 0, 0
 						loX, hiX, loY, hiY := g.worldWidth(), 0, g.worldHeight(), 0
@@ -207,9 +249,9 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 								}
 							}
 						}
-						// The small device fits wholly behind this trunk; unlike the
-						// wide fields, it must be fully hidden rather than peek through.
-						wantOpenings := key == "tree" && effectKind != "thief-trap"
+						// The small device and the glyph fit wholly behind this trunk; unlike
+						// the wide fields, they must be fully hidden rather than peek through.
+						wantOpenings := key == "tree" && effectKind != "thief-trap" && effectKind != "elemental-hit"
 						if opaque < 10 || covered < 10 || frontChanges < 10 || (wantOpenings && openings == 0) {
 							t.Errorf("fixture lacks coverage: opaque=%d covered=%d front=%d openings=%d", opaque, covered, frontChanges, openings)
 						}
@@ -221,5 +263,103 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// A flash on an actor paints right after the whole of its body and before
+// whatever stands in front of it. Seen at an angle, the cargo on the next tile
+// is nearer by less than the body is deep.
+func TestStruckActorFlashStaysUnderNearerCargo(t *testing.T) {
+	if os.Getenv("RAM_DEBUG_SIM") == "" {
+		t.Skip("requires the live Ebitengine test loop")
+	}
+	cfg := setupPreviewSandboxTest(t)
+	t.Chdir("../..")
+	p := fxPreviewForTest(t, cfg)
+	g, r := p.g, p.g.gameLoop.renderer
+	g.handleResize(image.Pt(640, 480), image.Pt(640, 480))
+	p.clearTransient()
+	g.camera.X, g.camera.Y, g.camera.Angle = p.homeX, p.homeY, .6
+	cargo, ok := world.GlobalTileManager.GetTileTypeFromKey("fern_patch")
+	if !ok {
+		t.Fatal("missing scenery fixture")
+	}
+	for _, key := range []string{"goblin", "ship_turret"} {
+		t.Run(key, func(t *testing.T) {
+			m := monster.NewMonster3DFromConfig(p.homeX+4*64, p.homeY+64, key, g.config)
+			g.world.Monsters = []*monster.Monster3D{m}
+			box, err := character.CreateNPCFromConfig("ship_cargo_west", p.homeX+2*64, p.homeY+64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.world.NPCs = append(g.world.NPCs, box)
+			runOnDrawFrame(func(_ *ebiten.Image) {
+				defer func() {
+					g.world.Monsters, g.spellHitEffects, g.elementalAttackEffects = nil, nil, nil
+					g.world.NPCs = g.world.NPCs[:len(g.world.NPCs)-1]
+				}()
+				r.transparentSpritesCache = []TransparentSpriteData{{tileX: 6, tileY: 10, worldX: p.homeX + 3*64, worldY: p.homeY + 2*64, tileType: cargo, spriteName: world.GlobalTileManager.GetTileData(cargo).Sprite}}
+				r.treeTilesCache, r.treeHits = nil, nil
+				r.propSpatial.rebuild(r.transparentSpritesCache, 64)
+				r.treeSpatial.rebuild(nil, 64)
+				for x := range g.depthBuffer {
+					g.depthBuffer[x], g.actorDepthBuffer[x] = math.Inf(1), math.Inf(1)
+				}
+				g.CreateSpellHitEffect(m.X, m.Y, "fire", 24, 12, m)
+				g.CreateSpellHitEffectFromSpell(m.X, m.Y, &MagicProjectile{SpellType: "alien_dark_bolt"}, visualAnchorFor(m))
+				g.addElementalAttackFX(m.X, m.Y, nil, "fire").MonsterTarget = m
+				dst := ebiten.NewImage(g.worldWidth(), g.worldHeight())
+				defer dst.Deallocate()
+				// frame draws the scene: where its actor, the cargo sprite and the
+				// flashes paint, those on the actor and those on their own.
+				frame := func() (body, crate int, bodyFront, boxBack float64, on, alone []int) {
+					body, crate, bodyFront = -1, -1, math.Inf(1)
+					r.drawAllSpritesSorted(dst)
+					for i := range r.unifiedSprites {
+						switch s := &r.unifiedSprites[i]; {
+						case s.spriteType == SpriteTypeMonster:
+							body, bodyFront = i, min(bodyFront, s.paintDepth())
+						case s.spriteType == SpriteTypeZoneEffect && s.monster == m:
+							on = append(on, i)
+						case s.spriteType == SpriteTypeZoneEffect && r.zoneVisuals[s.tileX].kind != zoneVisualFloor:
+							alone = append(alone, i)
+						case s.tileType == cargo && s.tileY == 10:
+							crate = i
+						}
+					}
+					for _, model := range r.worldMesh.props {
+						for _, f := range r.worldMesh.faces[model.first:model.last] {
+							if model.monster == m {
+								bodyFront = min(bodyFront, f.depth)
+							} else if model.npc == box {
+								boxBack = max(boxBack, f.depth)
+							}
+						}
+					}
+					return
+				}
+				body, crate, bodyFront, boxBack, on, alone := frame()
+				if body < 0 || crate < 0 || boxBack == 0 || len(on) != 3 || len(alone) != 0 {
+					t.Fatalf("fixture: actor at %d, cargo at %d and %.1f, flashes %v and %v", body, crate, boxBack, on, alone)
+				}
+				for _, i := range on {
+					if depth := r.unifiedSprites[i].paintDepth(); i < body || i > crate || depth >= bodyFront || depth <= boxBack {
+						t.Errorf("a flash paints at %d (depth %.1f), its actor at %d (nearest part %.1f), the cargo before it at %d and %.1f",
+							i, depth, body, bodyFront, crate, boxBack)
+					}
+				}
+				// The actor steps out before all the cargo: the bursts stay behind it.
+				m.X, m.Y = p.homeX+1.2*64, p.homeY+.4*64
+				body, crate, bodyFront, boxBack, on, alone = frame()
+				if body < crate || bodyFront >= boxBack || len(on) != 1 || len(alone) != 2 {
+					t.Fatalf("fixture: the actor out at %d (%.1f), cargo at %d and %.1f, flashes %v and %v", body, bodyFront, crate, boxBack, on, alone)
+				}
+				for _, i := range alone {
+					if depth := r.unifiedSprites[i].paintDepth(); i > crate || depth <= boxBack {
+						t.Errorf("a burst followed its actor over the cargo: %d (%.1f) after %d and %.1f", i, depth, crate, boxBack)
+					}
+				}
+			})
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand"
+	"slices"
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
@@ -42,7 +43,7 @@ func (reg *TeleporterRegistry) TickGroups(turn bool) {
 
 func (reg *TeleporterRegistry) FindTeleporter(mapKey string, x, y int) (TeleporterLocation, bool) {
 	for _, t := range reg.Teleporters {
-		if t.MapKey == mapKey && t.X == x && t.Y == y {
+		if t.at(mapKey, x, y) {
 			return t, true
 		}
 	}
@@ -63,6 +64,19 @@ type TeleporterLocation struct {
 	ExcludeSelf       bool
 	CrossMap          bool
 	PortalBuff        string // timed party buff kept on whoever arrives here
+	Quest             string // at the checks of a load, the quest that would lay it (withLaid); "" for a tile that lies
+}
+
+// at reports a teleporter standing on that tile.
+func (t TeleporterLocation) at(mapKey string, x, y int) bool {
+	return t.MapKey == mapKey && t.X == x && t.Y == y
+}
+
+// LeadsTo reports an end that whoever steps on t may come out at. One that does
+// not act by itself only receives.
+func (t TeleporterLocation) LeadsTo(end TeleporterLocation) bool {
+	return t.AutoActivate && end.Group == t.Group && (t.CrossMap || end.MapKey == t.MapKey) &&
+		!(t.ExcludeSelf && end.at(t.MapKey, t.X, t.Y))
 }
 
 type World3D struct {
@@ -110,7 +124,7 @@ func NewWorld3D(cfg *config.Config) *World3D {
 		InitialMonsterKeys:    make(map[string]struct{}),
 		NPCs:                  make([]*character.NPC, 0),
 		config:                cfg,
-		OutOfBoundsKey:        "oob_cliff",
+		OutOfBoundsKey:        config.DefaultBackdropTile,
 		environmentSpriteSeed: rand.Uint64(),
 	}
 	return world
@@ -123,9 +137,9 @@ func (w *World3D) InBounds(x, y int) bool {
 
 // CanProjectileMoveTo reports clearance at projectile/attack height at (x,y).
 // Combat origin checks share it so flying actors can fight above open floors.
-// Projectiles fly OVER floor-level obstacles - chasms and water (render_type
-// "floor") are ground-level, so a bolt sails across them; only solid
-// wall/billboard tiles stop it. Player/monster movement still uses CanMoveTo.
+// What stops sight stops a shot (IsOpaque): walls, scenery and ground with
+// something solid on it. Chasms and water are open air to both.
+// Player/monster movement still uses CanMoveTo.
 func (w *World3D) CanProjectileMoveTo(x, y float64) bool {
 	tileSize := w.config.GetTileSize()
 	tileX := int(x / tileSize)
@@ -133,15 +147,10 @@ func (w *World3D) CanProjectileMoveTo(x, y float64) bool {
 	if tileX < 0 || tileX >= w.Width || tileY < 0 || tileY >= w.Height {
 		return false // out of bounds blocks
 	}
-	if !w.isTileBlockingTerrain(tileX, tileY) {
-		return true // walkable ground
+	if GlobalTileManager == nil {
+		return !w.isTileBlockingTerrain(tileX, tileY)
 	}
-	// Blocking tile: a floor-only blocker (pit/water) is ground-level - fly over
-	// it; a wall/billboard blocker stops the projectile.
-	if GlobalTileManager != nil && GlobalTileManager.GetRenderType(w.Tiles[tileY][tileX]) == config.TileRenderFloor {
-		return true
-	}
-	return false
+	return !GlobalTileManager.IsOpaque(w.Tiles[tileY][tileX])
 }
 
 // CanMoveTo checks if the player can move to the specified position
@@ -194,7 +203,7 @@ func (w *World3D) GetTileAtGrid(tileX, tileY int) TileType3D {
 			if t, ok := GlobalTileManager.GetTileTypeFromKey(w.OutOfBoundsKey); ok {
 				return t
 			}
-			if t, ok := GlobalTileManager.GetTileTypeFromKey("oob_cliff"); ok {
+			if t, ok := GlobalTileManager.GetTileTypeFromKey(config.DefaultBackdropTile); ok {
 				return t
 			}
 		}
@@ -242,6 +251,29 @@ func valueOr[T any](p *T, fallback T) T {
 	return *p
 }
 
+// TeleporterAt is the registry entry of a teleporter tile on that place.
+func TeleporterAt(tile TileType3D, mapKey string, x, y int) TeleporterLocation {
+	tileData := GlobalTileManager.GetTileData(tile)
+	tileKey := GlobalTileManager.GetTileKey(tile)
+	props := teleporterProperties(tileData)
+	group := teleporterGroup(tileKey, tileData)
+	return TeleporterLocation{
+		X:                 x,
+		Y:                 y,
+		TileType:          tile,
+		TileKey:           tileKey,
+		Label:             fmt.Sprintf("%s_%s_%d_%d", mapKey, group, x, y),
+		MapKey:            mapKey,
+		Group:             group,
+		CooldownSeconds:   valueOr(props.CooldownSeconds, defaultTeleporterCooldown),
+		AutoActivate:      valueOr(props.AutoActivate, true),
+		RandomDestination: valueOr(props.RandomDestination, true),
+		ExcludeSelf:       valueOr(props.ExcludeSelf, true),
+		CrossMap:          valueOr(props.CrossMap, true),
+		PortalBuff:        props.PortalBuff,
+	}
+}
+
 // Registers all teleporter tiles in the map into the global registry with unique labels and type
 // This should be called by WorldManager, passing the global registry
 func RegisterTeleportersFromMapData(specialTileSpawns []SpecialTileSpawn, mapKey string, registry *TeleporterRegistry, tiles [][]TileType3D) {
@@ -254,27 +286,7 @@ func RegisterTeleportersFromMapData(specialTileSpawns []SpecialTileSpawn, mapKey
 			if !IsTeleporterTile(tile) {
 				continue
 			}
-			tileData := GlobalTileManager.GetTileData(tile)
-			tileKey := GlobalTileManager.GetTileKey(tile)
-			props := teleporterProperties(tileData)
-			group := teleporterGroup(tileKey, tileData)
-
-			label := fmt.Sprintf("%s_%s_%d_%d", mapKey, group, x, y)
-			teleporter := TeleporterLocation{
-				X:                 x,
-				Y:                 y,
-				TileType:          tile,
-				TileKey:           tileKey,
-				Label:             label,
-				MapKey:            mapKey,
-				Group:             group,
-				CooldownSeconds:   valueOr(props.CooldownSeconds, defaultTeleporterCooldown),
-				AutoActivate:      valueOr(props.AutoActivate, true),
-				RandomDestination: valueOr(props.RandomDestination, true),
-				ExcludeSelf:       valueOr(props.ExcludeSelf, true),
-				CrossMap:          valueOr(props.CrossMap, true),
-				PortalBuff:        props.PortalBuff,
-			}
+			teleporter := TeleporterAt(tile, mapKey, x, y)
 			// Ensure uniqueness by label
 			found := false
 			for _, t := range registry.Teleporters {
@@ -621,52 +633,111 @@ func (w *World3D) ResetMonsters() {
 
 // --- Teleporter System Refactored Functions ---
 
-// GetRandomDestinationTeleporter selects a random teleporter of the same type, not the source, from the global registry
-// CheckLaidTeleporters refuses a teleporter among tiles laid at run time (a
-// completed quest's) that would lead nowhere: its group has no other end, on
-// the maps or among the laid ones.
-func (reg *TeleporterRegistry) CheckLaidTeleporters(tileKeys []string) error {
-	ends := map[string]int{}
-	for _, t := range reg.Teleporters {
-		ends[t.Group]++
-	}
-	var laid []string
-	for _, key := range tileKeys {
-		if data := GlobalTileManager.GetTileDataByKey(key); data.IsTeleporter() {
-			laid = append(laid, key)
-			ends[teleporterGroup(key, data)]++
+// LaidTile is a tile a completed quest lays on a map, at registry coordinates.
+type LaidTile struct {
+	Quest, MapKey, Tile string
+	X, Y                int
+}
+
+// withLaid is every teleporter once those tiles lie, and the laid ones among
+// them.
+func (reg *TeleporterRegistry) withLaid(laid []LaidTile) (all, ends []TeleporterLocation) {
+	for _, l := range laid {
+		if tile, ok := GlobalTileManager.GetTileTypeFromKey(l.Tile); ok && IsTeleporterTile(tile) {
+			end := TeleporterAt(tile, l.MapKey, l.X, l.Y)
+			end.Quest = l.Quest
+			ends = append(ends, end)
 		}
 	}
-	for _, key := range laid {
-		if group := teleporterGroup(key, GlobalTileManager.GetTileDataByKey(key)); ends[group] < 2 {
-			return fmt.Errorf("teleporter %q has no other end in group %q", key, group)
+	return slices.Concat(reg.Teleporters, ends), ends
+}
+
+// CheckLaidTeleporters refuses a teleporter among laid tiles that leads to no
+// other end, on the maps or laid with it, and a tile laid over a teleporter of
+// the maps: what led there would lead nowhere.
+func (reg *TeleporterRegistry) CheckLaidTeleporters(laid []LaidTile) error {
+	for _, l := range laid {
+		if i := slices.IndexFunc(reg.Teleporters, func(t TeleporterLocation) bool { return t.at(l.MapKey, l.X, l.Y) }); i >= 0 {
+			return fmt.Errorf("tile %q would replace teleporter %q of map %q; lay it on another cell", l.Tile, reg.Teleporters[i].TileKey, l.MapKey)
+		}
+	}
+	all, ends := reg.withLaid(laid)
+	return checkOtherEnds(ends, all)
+}
+
+// CheckStandingTeleporters refuses a teleporter of the maps themselves that
+// leads nowhere, even once every quest has laid its tiles.
+func (reg *TeleporterRegistry) CheckStandingTeleporters(laid []LaidTile) error {
+	all, _ := reg.withLaid(laid)
+	return checkOtherEnds(reg.Teleporters, all)
+}
+
+// CheckTeleporters judges every teleporter, standing or laid. Its cell is its
+// own: claim says what else has one, "" for nothing. Without a random destination
+// it leads to one place, so one end may answer it.
+func (reg *TeleporterRegistry) CheckTeleporters(laid []LaidTile, claim func(mapKey string, x, y int) string) error {
+	all, _ := reg.withLaid(laid)
+	for _, t := range all {
+		if why := claim(t.MapKey, t.X, t.Y); why != "" {
+			return fmt.Errorf("teleporter %q of map %q: %s; put it on another cell", t.TileKey, t.MapKey, why)
+		}
+		if n := len(t.destinations(all)); n > 1 && !t.RandomDestination {
+			return fmt.Errorf("teleporter %q of map %q has %d other ends: leave one, or set random_destination: true in assets/special_tiles.yaml", t.TileKey, t.MapKey, n)
 		}
 	}
 	return nil
 }
 
-func (reg *TeleporterRegistry) GetRandomDestinationTeleporter(source TeleporterLocation) (TeleporterLocation, bool) {
-	var candidates []TeleporterLocation
-	for _, t := range reg.Teleporters {
-		if t.Group != source.Group {
-			continue
+// destinations are the ends among all that t leads to.
+func (t TeleporterLocation) destinations(all []TeleporterLocation) (ends []TeleporterLocation) {
+	for _, end := range all {
+		if t.LeadsTo(end) {
+			ends = append(ends, end)
 		}
-		if !source.CrossMap && t.MapKey != source.MapKey {
-			continue
-		}
-		if source.ExcludeSelf && t.MapKey == source.MapKey && t.X == source.X && t.Y == source.Y {
-			continue
-		}
-		candidates = append(candidates, t)
 	}
-	if len(candidates) == 0 {
+	return ends
+}
+
+func checkOtherEnds(ends, all []TeleporterLocation) error {
+	for _, end := range ends {
+		end.ExcludeSelf = true // coming out where it starts leads nowhere
+		arrival := !end.AutoActivate && slices.ContainsFunc(all, func(t TeleporterLocation) bool { return t.LeadsTo(end) })
+		if !arrival && len(end.destinations(all)) == 0 {
+			return fmt.Errorf("teleporter %q on map %q has no other end: lay a tile of group %q in another place, and in assets/special_tiles.yaml set cross_map: true when that end is on another map and auto_activate: true on the one the party steps on", end.TileKey, end.MapKey, end.Group)
+		}
+	}
+	return nil
+}
+
+// GetRandomDestinationTeleporter picks one of the ends source leads to; without
+// a random destination there is only one (CheckTeleporters).
+func (reg *TeleporterRegistry) GetRandomDestinationTeleporter(source TeleporterLocation) (TeleporterLocation, bool) {
+	ends := source.destinations(reg.Teleporters)
+	if len(ends) == 0 {
 		return TeleporterLocation{}, false
 	}
-	if source.RandomDestination {
-		idx := rand.Intn(len(candidates))
-		return candidates[idx], true
+	return ends[rand.Intn(len(ends))], true
+}
+
+// TeleporterWay is a way from one map to another. Quests lay its two ends, ""
+// for an end the map holds from the start.
+type TeleporterWay struct {
+	From, To string
+	Quests   [2]string
+}
+
+// Ways are the ways between maps once every laid tile lies.
+func (reg *TeleporterRegistry) Ways(laid []LaidTile) (ways []TeleporterWay) {
+	all, _ := reg.withLaid(laid)
+	for _, from := range all {
+		for _, to := range from.destinations(all) {
+			way := TeleporterWay{From: from.MapKey, To: to.MapKey, Quests: [2]string{from.Quest, to.Quest}}
+			if from.MapKey != to.MapKey && !slices.Contains(ways, way) {
+				ways = append(ways, way)
+			}
+		}
 	}
-	return candidates[0], true
+	return ways
 }
 
 // TraversalModeKey identifies transient capabilities that change floor blocking.

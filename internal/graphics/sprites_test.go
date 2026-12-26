@@ -1,6 +1,7 @@
 package graphics
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -9,11 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"ugataima/internal/config"
+	"ugataima/internal/spritecatalog"
 )
 
 func TestPrepareResourcesDecodesOffLoopAndCommitsOnLoop(t *testing.T) {
@@ -491,6 +494,50 @@ func TestSpriteOpaqueAtUsesColorKeyedCPUMask(t *testing.T) {
 	}
 	if opaque, known := sm.SpriteOpaqueAt("hit_mask", 2, 0); !known || opaque {
 		t.Fatalf("out-of-bounds pixel = opaque:%v known:%v, want false,true", opaque, known)
+	}
+}
+
+// A wall of two pictures is one sprite with the second tile's picture on top.
+func TestStackedWallPictures(t *testing.T) {
+	dir, paths := t.TempDir(), map[string]string{}
+	for name, size := range map[string]image.Point{"wall": {2, 2}, "lattice": {2, 2}, "small": {1, 1}, "tall": {2, 4}} {
+		img := image.NewNRGBA(image.Rectangle{Max: size})
+		for i := range img.Pix {
+			img.Pix[i] = 200
+		}
+		if name == "lattice" {
+			img.SetNRGBA(0, 0, color.NRGBA{255, 0, 255, 255}) // the colour key: a hole
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		paths[name] = filepath.Join(dir, name+".png")
+		if err := os.WriteFile(paths[name], buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sm := NewSpriteManager()
+	sm.spritePaths = paths
+	sm.spriteDirType = map[string]string{"wall": "environment", "lattice": "environment"}
+	sm.SetColorKey(true, 255, 0, 255, 0, false)
+	pair := spritecatalog.Stacked("lattice", "wall")
+	if size, ok := sm.SourceSize(pair); !ok || size != image.Pt(2, 4) {
+		t.Errorf("the pair is %v (%v), want one picture on the other", size, ok)
+	}
+	for y, want := range []bool{false, true, true, true} { // the hole is the upper picture's
+		if opaque, known := sm.SpriteOpaqueAt(pair, 0, y); !known || opaque != want {
+			t.Errorf("row %d of the pair: opaque %v, known %v, want %v", y, opaque, known, want)
+		}
+	}
+	if sm.HasSprite(spritecatalog.Stacked("gone", "wall")) {
+		t.Error("a pair with a missing picture counts as there")
+	}
+	for upper, want := range map[string]string{"lattice": "", "gone": "no picture gone.png", "tall": "needs square ones", "small": "both must be the same"} {
+		err := ValidateWallPictures(map[string]*config.TileData{"w": {RenderType: config.TileRenderWall, Sprite: "wall", WallUpperSprite: upper}}, paths)
+		if (want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("wall with %s on top: %v, want %q", upper, err, want)
+		}
 	}
 }
 

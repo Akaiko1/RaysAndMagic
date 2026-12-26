@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -11,7 +12,8 @@ import (
 )
 
 // Drag-to-move for map content: hold the left button on a monster, NPC, special
-// tile or a non-floor terrain tile and drop it on another cell. Painting is
+// tile, something a quest puts there or a non-floor terrain tile and drop it on
+// another cell. Painting is
 // untouched - a press on EMPTY ground still paints with the current brush, so
 // the two gestures never compete for the same cell.
 
@@ -23,6 +25,7 @@ const (
 	dragMonster
 	dragNPC
 	dragSpecial
+	dragQuest
 	dragTile
 )
 
@@ -37,6 +40,7 @@ type dragState struct {
 	monster world.MonsterSpawn
 	npc     world.NPCSpawn
 	special world.SpecialTileSpawn
+	placed  questPlacement
 	tile    world.TileType3D
 }
 
@@ -64,6 +68,11 @@ func grabAt(m *mapInfo, tx, ty int) dragState {
 			return dragState{kind: dragSpecial, fromX: tx, fromY: ty, label: s.TileKey, special: s}
 		}
 	}
+	for _, p := range m.Placed {
+		if p.at(tx, ty) {
+			return dragState{kind: dragQuest, fromX: tx, fromY: ty, label: p.Key, placed: p}
+		}
+	}
 	if ty < 0 || ty >= len(m.Data.Tiles) || tx < 0 || tx >= len(m.Data.Tiles[ty]) {
 		return dragState{}
 	}
@@ -88,6 +97,9 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 	if tx == d.fromX && ty == d.fromY {
 		return false
 	}
+	if d.kind == dragQuest {
+		return v.dropPlacement(m, d.placed, [2]int{tx, ty}, copy)
+	}
 	if err := startCellTaken(m, tx, ty); err != nil {
 		v.lastErr = err.Error()
 		return false
@@ -108,18 +120,30 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 	if !v.mapEditAllowed(m, removed, monster) {
 		return false
 	}
+	biome := ""
+	if m.Config != nil {
+		biome = m.Config.Biome
+	}
+	floor, _ := v.tileManager.BiomeFloor(biome)
+	placed, at, ground := m.Placed, cellThings{npc: d.npc.NPCKey, monster: d.kind == dragMonster, special: d.kind == dragSpecial}, floor
+	if d.kind == dragNPC && !copy {
+		placed = carryBeam(placed, world.LoadedNPC(d.npc.NPCKey), [2]int{d.fromX, d.fromY}, [2]int{tx, ty})
+	}
+	if d.kind == dragTile {
+		ground = d.tile
+	}
+	if err := v.cellKept(m.Data, placed, tx, ty, at, ground); err != nil {
+		v.lastErr = err.Error()
+		return false
+	}
 
 	defer rebuildMapFloors(m, v.tileManager)
+	m.Placed = placed
 
 	// Clear the source, then the destination. Order matters when a drag lands on
 	// a cell that holds another entity: clearing the source first keeps the
 	// moved object out of the removal sweep.
 	if !copy {
-		biome := ""
-		if m.Config != nil {
-			biome = m.Config.Biome
-		}
-		floor, _ := v.tileManager.BiomeFloor(biome)
 		switch d.kind {
 		case dragMonster:
 			m.Data.ClearMonsterGround(v.tileManager, d.monster, floor)
@@ -152,6 +176,27 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 	case dragTile:
 		m.Data.Tiles[ty][tx] = d.tile
 	}
+	return true
+}
+
+// dropPlacement moves what a quest puts on m to another cell; Save map writes it
+// to quests.yaml.
+func (v *viewer) dropPlacement(m *mapInfo, p questPlacement, tile [2]int, copy bool) bool {
+	i := slices.Index(m.Placed, p)
+	if i < 0 {
+		return false
+	}
+	err := v.placementFits(m.Data, m.Placed, i, tile, world.LoadedNPC)
+	if copy {
+		err = fmt.Errorf("a quest puts this on one cell; drag it without Shift to move it")
+	}
+	if err != nil {
+		v.lastErr = "Refused: " + err.Error()
+		return false
+	}
+	m.Placed = slices.Clone(m.Placed) // PlacedDisk may share its rows
+	m.Placed[i].X, m.Placed[i].Y = tile[0], tile[1]
+	v.lastErr = ""
 	return true
 }
 
@@ -203,7 +248,7 @@ func dragStatus(d dragState, tx, ty int, over, copying bool) string {
 	if !d.active() {
 		return ""
 	}
-	what := map[dragKind]string{dragMonster: "monster", dragNPC: "NPC", dragSpecial: "special", dragTile: "tile"}[d.kind]
+	what := map[dragKind]string{dragMonster: "monster", dragNPC: "NPC", dragSpecial: "special", dragQuest: "quest's", dragTile: "tile"}[d.kind]
 	verb := "moving"
 	if copying {
 		verb = "copying"

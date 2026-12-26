@@ -18,7 +18,7 @@ import (
 
 const (
 	fileName = "highscores.json"
-	maxKeep  = 10
+	MaxKeep  = 10 // runs the board keeps
 )
 
 // Entry is a single high-score record. Party and PlaySeconds arrived later;
@@ -203,17 +203,17 @@ func LoadCached() (*Board, error) {
 }
 
 // Add files entry by score (below equal scores already kept), trims the board
-// to the top maxKeep records and returns entry's rank, -1 when it fell off.
+// to the top MaxKeep records and returns entry's rank, -1 when it fell off.
 func Add(b *Board, entry Entry) int {
 	sort.SliceStable(b.Entries, func(i, j int) bool {
 		return b.Entries[i].Score > b.Entries[j].Score
 	})
 	rank := sort.Search(len(b.Entries), func(i int) bool { return b.Entries[i].Score < entry.Score })
 	b.Entries = slices.Insert(b.Entries, rank, entry)
-	if len(b.Entries) > maxKeep {
-		b.Entries = b.Entries[:maxKeep]
+	if len(b.Entries) > MaxKeep {
+		b.Entries = b.Entries[:MaxKeep]
 	}
-	if rank >= maxKeep {
+	if rank >= MaxKeep {
 		return -1
 	}
 	return rank

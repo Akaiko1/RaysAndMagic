@@ -9,14 +9,19 @@ import (
 
 const RenderLandmark = "landmark"
 
+// IsBuilding reports what the party walks around, never through: a tower, a
+// church, a gate, a monument.
+func IsBuilding(category string, span int) bool { return category == RenderLandmark || span >= 2 }
+
 // BuildingTiles is the permanent footprint shared by placement checks and
 // collision. A stitched region can turn an authored east/south span west/north.
 func BuildingTiles(x, y int, category string, span int, dir string) iter.Seq[[2]int] {
 	return func(yield func([2]int) bool) {
+		if !IsBuilding(category, span) {
+			return
+		}
 		if span < 2 {
-			if category == RenderLandmark {
-				yield([2]int{x, y})
-			}
+			yield([2]int{x, y})
 			return
 		}
 		dx, dy := 0, 0
@@ -150,7 +155,9 @@ const (
 	// NPCDoorBehaviorLocked is a persisted door opened by a matching key or a
 	// stat check. NPCDoorBehaviorChampionPortcullis opens while no arena champion
 	// remains alive on its map. NPCDoorBehaviorControlShield is an energy shield
-	// that drops for good once its map's switch (door_control) is thrown.
+	// that is down while its map's switch (door_control) is thrown: for the rest
+	// of the run, or on a scheduled map (adventure.opening_owned) until its next
+	// fresh visit.
 	NPCDoorBehaviorLocked             = "locked"
 	NPCDoorBehaviorChampionPortcullis = "champion_portcullis"
 	NPCDoorBehaviorControlShield      = "control_shield"

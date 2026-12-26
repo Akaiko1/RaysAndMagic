@@ -156,7 +156,8 @@ up in 1-(1-w)^n of the chests. The catalog never rolls the unique tier, quest
 items or goods marked `no_loot`; a named `loot_table` may still list them, and a
 `catalog` source with `no_loot_too: true` draws the `no_loot` goods as well (the
 Captain's Strongbox holds any legendary this way). A weapon marked `kit_only`,
-such as the Monk's fists, is never given by anything.
+such as the Monk's fists, or `monster_only`, such as the ship turrets' Chain
+Gun, is never given by anything.
 
 `consumable_packs` on a crate sets how many units a consumable drawn from the
 catalog gives: `{default: 10, health_potion: 20}` is ten of anything and twenty

@@ -263,7 +263,8 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 	}
 }
 
-// meleeTileAdjacent reports whether a MELEE attacker stands on one of the 8 tiles
+// meleeTileAdjacent reports whether an attacker that strikes its neighbours
+// (StrikesNeighbours) stands on one of the 8 tiles
 // around the target WITH a clear line of sight to it. A diagonal neighbour is
 // ~1.41 tiles away - just past the 1-tile pixel attack range - so the pixel
 // checks alone leave a melee monster pursuing forever at a diagonal (walk
@@ -272,7 +273,7 @@ func (m *Monster3D) UpdateWithTarget(collisionChecker CollisionChecker, partyX, 
 // pursuing (routes around) instead of freezing in an attack stance it can never
 // land.
 func (m *Monster3D) meleeTileAdjacent(targetX, targetY float64, checker CollisionChecker) bool {
-	return m.MeleesAdjacent() && m.TileNeighbour(targetX, targetY) &&
+	return m.StrikesNeighbours() && m.TileNeighbour(targetX, targetY) &&
 		collision.AttackLineClear(checker, m.X, m.Y, targetX, targetY)
 }
 
@@ -285,10 +286,16 @@ func strikesByHand(shoots, champion, pointBlank, emplacement bool) bool {
 }
 
 // MeleesAdjacent: this monster strikes hand-to-hand from a neighbour tile now;
-// a silenced shooter cannot shoot. The AI's attack entry, the strike delivery
+// a silenced shooter cannot shoot. StrikesNeighbours, the choice of delivery
 // and the melee profile read it.
 func (m *Monster3D) MeleesAdjacent() bool {
 	return m != nil && strikesByHand(m.HasRangedAttack(), m.IsChampion(), m.PointBlank, m.Emplacement)
+}
+
+// StrikesNeighbours: its attack reaches all eight neighbour tiles now, by hand
+// or shot point-blank.
+func (m *Monster3D) StrikesNeighbours() bool {
+	return m != nil && (m.MeleesAdjacent() || m.PointBlank && m.HasRangedAttack())
 }
 
 // StrikesRadially: a turn-based attack reaches every tile in range, not only
@@ -300,7 +307,7 @@ func (m *Monster3D) StrikesRadially() bool {
 
 // MeleesAdjacent is the same rule for a definition.
 func (d *MonsterDefinition) MeleesAdjacent() bool {
-	return strikesByHand(d.ProjectileSpell != "" || d.ProjectileWeapon != "", d.Champion != "", d.PointBlank, d.Emplacement)
+	return strikesByHand(d.HasProjectile(), d.Champion != "", d.PointBlank, d.Emplacement)
 }
 
 // TileNeighbour is the melee contact geometry: the target stands on one of

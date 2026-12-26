@@ -18,19 +18,19 @@ func (r *Renderer) drawCombatOverlay(dst *ebiten.Image, a buffFxAnim) {
 	defer b.flush()
 	switch a.overlay {
 	case "shrapmetal":
+		if a.hostile {
+			b.incomingShrapnel(a, age+.16, top, height)
+			return
+		}
 		hx, hy := r.spellFanOrigin()
 		b.local(hx, hy, height/768)
 		t := age + .16
 		b.haze(0, 0, 146, 0xca421d, spellFade((t-.067)/.374, .32)*.61)
-		for j := 0.; j < 76; j++ {
-			f := (t - .106 - spellRand(j+5)*.087) / (.41 + .33*spellRand(j+11))
-			if f <= 0 || f >= 1 {
-				continue
-			}
-			angle := (spellRand(j*3+65) - .5) * 3.33
-			d := (105 + spellRand(53+j)*299) * f
-			b.quad(fxMetal, math.Sin(angle)*d, -math.Cos(angle)*d+61*f*f, (5+spellRand(16+j)*11)*(1-f*.6), 10+spellRand(j)*14, f*10+j, 0xadbbce, fxFade(f), f, j, 0)
-		}
+		b.shrapnel(t, func(f, turn, reach float64) (x, y, across, along, glow float64) {
+			angle := (turn - .5) * 3.33
+			d := (105 + reach*299) * f
+			return math.Sin(angle) * d, -math.Cos(angle)*d + 61*f*f, 1 - f*.6, 1, fxFade(f)
+		})
 	case "alien_contact":
 		// Small enough to see who shot, and several at once spread out.
 		cx, cy := x+13*height/768, top+423*height/768
@@ -110,6 +110,42 @@ func (r *Renderer) drawCastWave(dst *ebiten.Image, a buffFxAnim) {
 		q := age / w.travel
 		b.patch(a.x, a.y, a.radius*w.reach*mathutil.SmoothStep(q), w.ink, w.color, w.alpha*spellFade(age/w.fade, w.fadeEdge), q, i, w.jag)
 	}
+}
+
+// shrapnelFragments is how many pieces of metal fly in the Shrapmetal fan.
+const shrapnelFragments = 76
+
+// shrapnel draws the fan's fragments in flight at time t. place puts one that
+// has flown the share f of its way, by its own turn and reach (0 to 1): where
+// it is, its size across and along, and its glow.
+func (b *magicBatch) shrapnel(t float64, place func(f, turn, reach float64) (x, y, across, along, glow float64)) {
+	for j := 0.; j < shrapnelFragments; j++ {
+		f := (t - .106 - spellRand(j+5)*.087) / (.41 + .33*spellRand(j+11))
+		if f <= 0 || f >= 1 {
+			continue
+		}
+		x, y, across, along, glow := place(f, spellRand(j*3+65), spellRand(53+j))
+		b.quad(fxMetal, x, y, (5+spellRand(16+j)*11)*across, (10+spellRand(j)*14)*along, f*10+j, 0xadbbce, glow, f, j, 0)
+	}
+}
+
+// incomingShrapnel is the fan cast at the party: it leaves the caster's body,
+// or the top of the view when the caster is out of it, and every fragment
+// grows and spreads as it nears the eye.
+func (b *magicBatch) incomingShrapnel(a buffFxAnim, t, top, height float64) {
+	g := b.game
+	x, y := float64(g.worldWidth())*.5, top
+	if sx, depth, ok := g.renderHelper.projectToScreenXF(a.x, a.y); ok && depth >= auraMinDepth && sx >= 0 && sx < float64(g.worldWidth()) {
+		x, y = sx, g.viewHorizon()
+	}
+	b.local(x, y, height/768)
+	b.haze(0, 0, 74, 0xca421d, spellFade((t-.067)/.374, .32)*.61)
+	b.shrapnel(t, func(f, turn, reach float64) (x, y, across, along, glow float64) {
+		near := 1 / (1 - .92*f) // from the caster's distance to a twelfth of it
+		sn, cs := math.Sincos(magicTau * turn)
+		d := 7 + (10+reach*34)*(near-1)
+		return cs * d, sn * d * .8, .24 * near, .24 * near, spellFade(f, .14)
+	})
 }
 
 func (r *Renderer) drawMagicActor(dst *ebiten.Image, v spellWorldVisual, s UnifiedSpriteRenderData, top float64) {

@@ -46,6 +46,7 @@ func TestValidateWeaponConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		{"jam off the round", func(w *WeaponDefinitionConfig) { w.JamSeconds = 2 }},
 		{"jam of a whole round", func(w *WeaponDefinitionConfig) { w.JamSeconds = CombatRoundSeconds }},
 		{"ricochet without range", func(w *WeaponDefinitionConfig) { w.RicochetTargets = 1 }},
+		{"a monster's weapon in a class's kit", func(w *WeaponDefinitionConfig) { w.MonsterOnly, w.KitOnly = true, true }},
 		{"ricochet on melee", func(w *WeaponDefinitionConfig) {
 			w.RicochetTargets, w.RicochetRangeTiles = 1, 6
 		}},

@@ -200,6 +200,7 @@ func TestLootGuardDoesNotClaimMobsAlreadyInAnotherBand(t *testing.T) {
 	bandA := addLootGuardTestMonster(t, game, "band-a", "goblin", 6, 10, tile)
 	bandB := addLootGuardTestMonster(t, game, "band-b", "goblin", 6, 11, tile)
 	free := addLootGuardTestMonster(t, game, "free", "rat", 6, 9, tile)
+	gun := addLootGuardTestMonster(t, game, "a-gun", "ship_turret", 10, 7, tile) // never walks a post
 	for _, m := range []*monster.Monster3D{bandA, bandB} {
 		m.BandID, m.BandLeaderID, m.BandStackCount = 71, "band-a", 2
 	}
@@ -212,6 +213,9 @@ func TestLootGuardDoesNotClaimMobsAlreadyInAnotherBand(t *testing.T) {
 	}
 	if !free.LootGuarding {
 		t.Fatal("a nearby solo mob should still be able to guard the crate")
+	}
+	if gun.LootGuarding {
+		t.Fatal("a fixed gun was recruited to walk a guard post")
 	}
 }
 

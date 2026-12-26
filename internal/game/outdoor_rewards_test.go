@@ -120,7 +120,7 @@ func TestAncientCalendarUse(t *testing.T) {
 		})
 	}
 	// An ordinary mob and a boss may answer; a fish, wildlife, the caravan, a
-	// champion, a fixed gun and a boss behind its waves never do.
+	// champion, a fixed gun, a boss behind its waves and what never fights do not.
 	pool := summonableMonsterKeys()
 	if !monster.MonsterConfig.Monsters["old_samurai"].Boss {
 		t.Fatal("fixture: old_samurai is no longer an authored boss")
@@ -128,7 +128,7 @@ func TestAncientCalendarUse(t *testing.T) {
 	for key, want := range map[string]bool{
 		"goblin": true, "old_samurai": true,
 		"common_carp": false, "desert_rabbit": false, "desert_caravan": false, "hobbit_archer": false,
-		"ship_turret": false, "captain_oruun": false,
+		"ship_turret": false, "captain_oruun": false, "jungle_idol": false, "owed_chime": false,
 	} {
 		if _, ok := monster.MonsterConfig.Monsters[key]; !ok {
 			t.Fatalf("fixture: %s missing from monsters.yaml", key)

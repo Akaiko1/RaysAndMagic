@@ -163,7 +163,7 @@ func TestHalflingRangedWeightAppliesAfterTankBias(t *testing.T) {
 
 func newRacialTarget(name, monsterType string) *monster.Monster3D {
 	return &monster.Monster3D{
-		Name: name, MonsterType: monsterType,
+		Name: name, MonsterType: monsterType, Speed: 1,
 		HitPoints: 1000, MaxHitPoints: 1000,
 	}
 }
@@ -184,13 +184,15 @@ func TestDarkElfBindingEligibilityThroughMeleeEntry(t *testing.T) {
 		monsterType  string
 		boss         bool
 		invulnerable bool
+		speed        float64
 		wantBound    bool
 	}{
-		{"ordinary living mob", "beast", false, false, true},
-		{"undead immunity", "undead", false, false, false},
-		{"formless immunity", "formless", false, false, false},
-		{"boss immunity", "beast", true, false, false},
-		{"encounter invulnerability", "beast", false, true, false},
+		{"ordinary living mob", "beast", false, false, 1, true},
+		{"undead immunity", "undead", false, false, 1, false},
+		{"formless immunity", "formless", false, false, 1, false},
+		{"boss immunity", "beast", true, false, 1, false},
+		{"encounter invulnerability", "beast", false, true, 1, false},
+		{"never walks", "construct", false, false, 0, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -200,7 +202,7 @@ func TestDarkElfBindingEligibilityThroughMeleeEntry(t *testing.T) {
 			attacker.Race = "dark_elf"
 			attacker.EnsureRacialTraits(nil)
 			target := newRacialTarget(tt.name, tt.monsterType)
-			target.Boss = tt.boss
+			target.Boss, target.Speed = tt.boss, tt.speed
 			target.BossWarded = tt.invulnerable
 			before := target.HitPoints
 			weapon := attacker.Equipment[items.SlotMainHand]

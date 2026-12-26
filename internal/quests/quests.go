@@ -142,9 +142,12 @@ type QuestDefinition struct {
 	// re-applied; see QuestSpawn).
 	OnCompleteSpawns []QuestSpawn `yaml:"on_complete_spawns,omitempty"`
 	// Optional location marker for quest objectives (tile coordinates)
-	MarkerX   int    `yaml:"marker_x,omitempty"`   // X tile coordinate for quest marker
-	MarkerY   int    `yaml:"marker_y,omitempty"`   // Y tile coordinate for quest marker
+	MarkerX   *int   `yaml:"marker_x,omitempty"`   // X tile coordinate for quest marker
+	MarkerY   *int   `yaml:"marker_y,omitempty"`   // Y tile coordinate for quest marker
 	MarkerMap string `yaml:"marker_map,omitempty"` // Map key where marker should appear (empty = current map)
+	// MarkerTileOf names the quest whose one tile on marker_map (on any map without
+	// it) the marker stands on, in place of marker_x and marker_y.
+	MarkerTileOf string `yaml:"marker_tile_of,omitempty"`
 }
 
 // NormalizeTarget converts a display name or interaction tag to the canonical
@@ -356,6 +359,9 @@ func validateQuestConfig(config *QuestConfig) error {
 				return fmt.Errorf("quest %q: an interact quest must set target_monster and no target_monsters (it counts one tag)", id)
 			}
 		}
+		if len(def.OnCompleteTiles) > 0 && !def.CanGate() {
+			return fmt.Errorf("quest %q is repeatable, so its on_complete_tiles would come and go: let a quest done once lay them", id)
+		}
 		for i, change := range def.OnCompleteTiles {
 			change.Map = strings.TrimSpace(change.Map)
 			change.Tile = strings.TrimSpace(change.Tile)
@@ -401,6 +407,48 @@ func validateQuestConfig(config *QuestConfig) error {
 		}
 		victoryQuest = id
 	}
+	for id, def := range config.Quests {
+		if err := def.placeMarker(config); err != nil {
+			return fmt.Errorf("quest %q marker: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// Marker is the tile of the quest on the world map; not ok when it has none.
+func (d *QuestDefinition) Marker() (x, y int, ok bool) {
+	if d.MarkerX == nil || d.MarkerY == nil {
+		return 0, 0, false
+	}
+	return *d.MarkerX, *d.MarkerY, true
+}
+
+// placeMarker resolves marker_tile_of to the tile it stands for.
+func (d *QuestDefinition) placeMarker(config *QuestConfig) error {
+	if (d.MarkerX == nil) != (d.MarkerY == nil) {
+		return fmt.Errorf("marker_x and marker_y go together")
+	}
+	if d.MarkerTileOf == "" {
+		return nil
+	}
+	if d.MarkerX != nil {
+		return fmt.Errorf("the tile gives the place; take marker_x and marker_y out")
+	}
+	of := config.Quests[d.MarkerTileOf]
+	if of == nil {
+		return fmt.Errorf("unknown quest %q", d.MarkerTileOf)
+	}
+	var tiles []QuestTileChange
+	for _, t := range of.OnCompleteTiles {
+		if d.MarkerMap == "" || t.Map == d.MarkerMap {
+			tiles = append(tiles, t)
+		}
+	}
+	if len(tiles) != 1 {
+		return fmt.Errorf("quest %q lays %d tiles there, and the marker needs exactly one (marker_map names the map)", d.MarkerTileOf, len(tiles))
+	}
+	at := tiles[0]
+	d.MarkerX, d.MarkerY, d.MarkerMap = new(at.X), new(at.Y), at.Map
 	return nil
 }
 

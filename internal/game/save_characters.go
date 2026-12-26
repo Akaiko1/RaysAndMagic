@@ -218,6 +218,7 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 		m.RestoreLegacyRegen(cs.SpellRegenTimer, cs.HPRegenTimer, 0, 0)
 	}
 	m.Stun = savedClock(cs.Stun, status.DualClock{Frames: cs.StunFramesRemaining, Turns: cs.StunTurnsRemaining, Rate: cs.StunRate})
+	m.StunTookTurn = cs.StunTookTurn && m.IsStunned()
 	m.StunDRStacks = cs.StunDRStacks
 	m.StunDRMemory = savedClock(cs.StunDRMemory, status.StunDRMemory(cs.StunDRMemoryFrames, cs.StunDRMemoryTurns, config.GetTargetTPS()))
 	m.ArmorMelt.Restore(cs.ArmorMelt)
@@ -314,7 +315,7 @@ func buildCharacterSave(m *character.MMCharacter) CharacterSave {
 	cs.BurnFramesRemaining = m.BurnFramesRemaining
 	cs.PoisonTickTimer, cs.BurnTickTimer = m.DoTTickTimers()
 	cs.SPRegen, cs.HPRegen, cs.SPRegenFight = m.SPRegen.Saved(), m.HPRegen.Saved(), m.SPRegenFight
-	cs.Stun = m.Stun.Saved()
+	cs.Stun, cs.StunTookTurn = m.Stun.Saved(), m.StunTookTurn
 	cs.StunDRStacks, cs.StunDRMemory = m.StunDRStacks, m.StunDRMemory.Saved()
 	cs.ArmorMelt = m.ArmorMelt.Saved()
 	cs.ActionsRemaining = m.ActionsRemaining

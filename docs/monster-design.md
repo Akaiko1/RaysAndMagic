@@ -189,7 +189,9 @@ from the party!". Enrage is the exception: the sweep reads it from the
 monster's state.
 
 The sweep's coverage report matches these lines. If a monster fights but one
-of its abilities never fires, the report lists that ability under NEVER. A new
+of its abilities never fires, the report lists that ability under NEVER. An
+ability that only monsters outside the sweep's levels have (Captain Oruun's
+`waves` and `spellbook`) is listed apart: the sweep says nothing about it. A new
 ability needs both a log line and a row in `balanceAbilities`
 (`internal/game/balance_coverage_test.go`).
 

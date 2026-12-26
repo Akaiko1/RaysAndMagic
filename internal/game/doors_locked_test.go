@@ -16,10 +16,9 @@ import (
 func makeDoorGame(t *testing.T, npc *character.NPC) *MMGame {
 	t.Helper()
 	g := crateTestGame(t)
-	g.lockedDoorEntityIDs = map[string]bool{}
 	npc.X, npc.Y = g.camera.X+64, g.camera.Y
 	g.world.NPCs = append(g.world.NPCs, npc)
-	g.registerLockedDoors()
+	g.refreshNPCBlocks()
 	return g
 }
 
@@ -141,7 +140,7 @@ func TestOpenLockedDoor_ConsumesKeyButNotSkeleton(t *testing.T) {
 		if g.party.CountItemsByName("Ordinary Key") != 0 {
 			t.Error("ordinary key must be consumed opening a door")
 		}
-		if g.lockedDoorEntityIDs[lockedDoorEntityID(npc)] {
+		if _, stands := g.npcBlocks[npc]; stands {
 			t.Error("opened door must drop its collision block")
 		}
 		if !g.collisionSystem.CheckLineOfSight(g.camera.X, g.camera.Y, g.camera.X+2*64, g.camera.Y) {

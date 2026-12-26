@@ -47,14 +47,21 @@ func TestLastingBeamsOpenAndCarryTheParty(t *testing.T) {
 	}
 	ride := func(fromMap string, x, y int, toMap string, tx, ty int) {
 		t.Helper()
-		clear(wm.GlobalTeleporterRegistry.GroupCooldowns)
 		stand(fromMap, x, y)
 		gl.inputHandler.applyLandingTileEffects(true)
 		if !at(toMap, tx, ty) {
 			t.Fatalf("the beam at %s (%d,%d) left the party on %s", fromMap, x, y, currentMapKey())
 		}
+		// It rests 5 s and takes nobody meanwhile.
+		gl.inputHandler.applyLandingTileEffects(true)
+		if !at(toMap, tx, ty) {
+			t.Fatalf("the beam at %s (%d,%d) took the party back while it rests", toMap, tx, ty)
+		}
+		for range 6 { // one over: a story beat may hold a frame
+			g.world.Monsters = nil
+			second()
+		}
 		// Rested, it still lets go of a party that steps about on its tile.
-		clear(wm.GlobalTeleporterRegistry.GroupCooldowns)
 		gl.inputHandler.finishStep(g.camera.X+1, g.camera.Y)
 		if !at(toMap, tx, ty) {
 			t.Fatalf("the beam at %s (%d,%d) took the party back on its first step", toMap, tx, ty)

@@ -13,6 +13,8 @@ import (
 	"ugataima/internal/monster"
 	"ugataima/internal/storage"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // oruunGame boots the shipped open world with the story, the captain's lines
@@ -82,8 +84,11 @@ func TestCaptainOruunFromTheBeamToHisOwnFight(t *testing.T) {
 	if currentMapKey() != "oruun_ship" {
 		t.Fatalf("the beam left the party on %s", currentMapKey())
 	}
-	clear(wm.GlobalTeleporterRegistry.GroupCooldowns)
 	placePlayerAtTile(g, 18, 34, ts)
+	if gl.inputHandler.checkTeleporter(); currentMapKey() != "oruun_ship" {
+		t.Fatal("the beam took the party back while it rests")
+	}
+	passFrames(g, 5*g.config.GetTPS())
 	gl.inputHandler.checkTeleporter()
 	if currentMapKey() != "highlands" {
 		t.Fatalf("the beam in the bay left the party on %s", currentMapKey())
@@ -232,13 +237,41 @@ func TestCaptainOruunFromTheBeamToHisOwnFight(t *testing.T) {
 	if len(g.world.Monsters) != 1 || captain().WavesPending() {
 		t.Fatal("a reload in his own fight called the waves again")
 	}
+	// The three great bosses fell before this run: the quests that call them
+	// bring none back.
+	for _, id := range []string{"broodmother_nests", "water_purge", "dragon_slayer"} {
+		if g.questManager.GetQuest(id) == nil {
+			if err := g.questManager.ActivateQuest(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		g.questManager.MarkCompleted(id)
+	}
+	g.applyCompletedQuestTiles()
+	g.flushPendingQuestSpawns()
+	wm.EachWorld(func(_ string, w *world.World3D) {
+		for _, m := range w.Monsters {
+			if slices.Contains([]string{"dragon_brood_mother", "alien_enforcer", "ancient_god_of_death"}, m.Key) {
+				t.Errorf("%s is back after the three great bosses fell", m.Key)
+			}
+		}
+	})
 	strike(captain())
 	g.world.Monsters = nil
-	if !g.questManager.VictoryCompleted() {
+	if g.checkVictory(); !g.gameVictory {
 		t.Fatal("the captain is dead and the game is not won")
 	}
-	g.victoryAcknowledged = true
-	if reload(); !g.victoryAcknowledged {
+	if pressKeys(gl.inputHandler, ebiten.KeyEscape); !g.gameVictory {
+		t.Fatal("Escape closed the victory screen before the ending was told")
+	}
+	for g.tickStoryEvents(); g.storyScreen != nil; g.tickStoryEvents() {
+		g.closeStoryScreen()
+	}
+	if pressKeys(gl.inputHandler, ebiten.KeyEscape); g.gameVictory {
+		t.Fatal("Escape left the victory screen up")
+	}
+	reload()
+	if g.checkVictory(); g.gameVictory {
 		t.Fatal("a reload shows the victory again")
 	}
 }
@@ -283,7 +316,7 @@ func TestCaptainOruunSpellsAndShots(t *testing.T) {
 		t.Errorf("a gun fighting an ally to its south aims at %.2f", got)
 	}
 	boss := monstersOf(g, "captain_oruun", nil)[0]
-	boss.Waves.Group = len(boss.Abilities.Waves.Groups)
+	boss.EndWaves()
 	boss.MaxHitPoints, boss.HitPoints = 1<<30, 1<<30
 	boss.WasAttacked = true
 	boss.BeginPlayerEngagement()
@@ -349,5 +382,215 @@ func TestCaptainOruunSpellsAndShots(t *testing.T) {
 	bolt, cast := framesPerAct(0), framesPerAct(1)
 	if math.Abs(float64(cast)-2*float64(bolt)) > 2 {
 		t.Errorf("a cast takes %d frames and a bolt %d, want the time of two bolts", cast, bolt)
+	}
+	// The same share in real time, where he rolls before each bolt.
+	boss.Abilities.Spellbook.Chance = 0.40
+	bolts, casts := 0, 0
+	for range 2 * turns * cast {
+		if bolts+casts >= turns {
+			break
+		}
+		gl.runMonsterFrame()
+		b, c := act()
+		bolts, casts = bolts+b, casts+c
+	}
+	if bolts+casts < turns {
+		t.Fatalf("in real time he took %d of %d actions", bolts+casts, turns)
+	}
+	if share := float64(casts) / (float64(casts) + float64(bolts)/2); math.Abs(share-0.40) > 0.11 { // five standard deviations
+		t.Errorf("in real time he cast in %.0f%% of his actions, want 40%%", share*100)
+	}
+
+	// A cast keeps to the reach and the line of the attack it replaces, and
+	// spends that attack: a jam (Cogfang Blade) ends with it.
+	machine, ok := world.GlobalTileManager.GetTileTypeFromKey("ship_machine_deck")
+	if !ok {
+		t.Fatal("fixture: no machine tile")
+	}
+	for _, mode := range []struct {
+		cadence monsterAttackCadence
+		tb      bool
+	}{{monsterAttackTurn, true}, {monsterAttackRealtime, false}} {
+		g.turnBasedMode = mode.tb
+		attack := func(chance float64) (bolts, casts int) {
+			boss.X, boss.Y = TileCenterFromTile(18, 5, ts)
+			g.collisionSystem.UpdateEntity(boss.ID, boss.X, boss.Y)
+			boss.AttackCDFrames, boss.StateTimer = 0, 1
+			boss.Abilities.Spellbook.Chance = chance
+			g.combat.commitMonsterAttack(boss, monsterAttackDestination{}, mode.cadence)
+			return act()
+		}
+		for _, tc := range []struct {
+			name  string
+			y     int
+			block bool
+			want  int
+		}{{"at nine tiles", 14, false, 1}, {"at ten tiles", 15, false, 0}, {"past a machine", 14, true, 0}} {
+			placePlayerAtTile(g, 18, tc.y, ts)
+			open := g.world.Tiles[9][18]
+			if tc.block {
+				g.world.Tiles[9][18] = machine
+			}
+			if bolts, casts := attack(1); casts != tc.want || bolts != 0 {
+				t.Errorf("turn-based %v, %s: %d casts and %d bolts, want %d and 0", mode.tb, tc.name, casts, bolts, tc.want)
+			}
+			g.world.Tiles[9][18] = open
+		}
+		placePlayerAtTile(g, 18, 9, ts)
+		boss.TurnBasedSwingCarry, boss.AttackCDFrames, boss.Jammed = 0, 0, false
+		g.combat.ApplyDamageToMonster(boss, 10, testWeapon("Cogfang Blade"), false)
+		if !boss.Jammed {
+			t.Fatal("fixture: he is not jammed")
+		}
+		if !mode.tb {
+			boss.Abilities.Spellbook.Chance = 1
+			waited, casts, tps := 0, 0, g.config.GetTPS()
+			for ; casts == 0 && waited < 10*tps; waited++ {
+				gl.runMonsterFrame()
+				_, casts = act()
+			}
+			if late := lookupWeaponConfig(testWeapon("Cogfang Blade")).JamSeconds * tps; casts != 1 || boss.Jammed || waited < late {
+				t.Errorf("jammed in real time: %d casts after %d frames, still jammed %v, want one cast at least %d frames late", casts, waited, boss.Jammed, late)
+			}
+			continue
+		}
+		if _, casts := attack(1); casts != 1 || boss.Jammed {
+			t.Errorf("%d casts, still jammed %v, want a cast that spends the jam", casts, boss.Jammed)
+		}
+		if bolts, _ := attack(0); bolts != 2 {
+			t.Errorf("%d bolts in the turn after the jammed one, want 2", bolts)
+		}
+		boss.LoseTurnBasedAttackTime(config.CombatRoundSeconds)
+		if bolts, casts := attack(1); bolts+casts != 0 {
+			t.Errorf("a turn jammed whole still gave %d bolts and %d casts", bolts, casts)
+		}
+		if _, casts := attack(1); casts != 1 {
+			t.Error("no cast in the turn after the one jammed whole")
+		}
+	}
+}
+
+// Each page of the captain's book does to the whole party what the spell does
+// for a Grandmaster of Dark with 99 Intellect, and his card says the same.
+// The numbers are worked out by hand from spells.yaml: base + 99/3 + 15.
+func TestCaptainOruunBook(t *testing.T) {
+	g, _, _ := oruunGame(t)
+	if err := g.ApplyTestScenario("assets/test_scenarios.yaml", "oruun_bridge"); err != nil {
+		t.Fatal(err)
+	}
+	boss := monstersOf(g, "captain_oruun", nil)[0]
+	boss.EndWaves()
+	boss.MaxHitPoints = 1 << 30
+	g.world.Monsters = []*monster.Monster3D{boss}
+	clear(g.cardSlots[:]) // no armor or thorns from cards
+	party := g.party.Members
+	for _, hero := range party {
+		isolateTrueDamageMember(hero, 0)
+	}
+	noPartyDodge(t, g.combat)
+	card := ""
+	for _, line := range monster.MonsterConfig.Monsters["captain_oruun"].AbilityLines() {
+		card += line.Text + "\n"
+	}
+	// cast reads one page to a whole party and returns what each hero lost.
+	cast := func(page monster.BookSpell) (lost []int, healed int) {
+		for _, hero := range party {
+			hero.MaxHitPoints, hero.HitPoints, hero.Conditions = 1000, 1000, nil
+			hero.CureRestConditions()
+		}
+		boss.HitPoints = 1000
+		if !g.combat.castBookSpell(boss, page) {
+			t.Fatalf("%s was not cast", page.Spell)
+		}
+		for _, hero := range party {
+			lost = append(lost, 1000-hero.HitPoints)
+		}
+		return lost, boss.HitPoints - 1000
+	}
+	pages := map[string]struct {
+		card  string
+		check func(t *testing.T, page monster.BookSpell)
+	}{
+		"souldrinker": {"Souldrinker: 68 dark damage to each hero, heals itself for 50% of the HP taken", func(t *testing.T, page monster.BookSpell) {
+			if lost, healed := cast(page); !slices.Equal(lost, []int{68, 68, 68, 68}) || healed != 136 {
+				t.Errorf("took %v and healed %d, want 68 each and 136", lost, healed)
+			}
+			// What a protector takes for another hero is HP taken as well.
+			party[0].Skills[character.SkillSacrifice] = &character.Skill{Mastery: character.MasteryGrandMaster}
+			defer delete(party[0].Skills, character.SkillSacrifice)
+			if lost, healed := cast(page); lost[0] <= 68 || lost[0]+lost[1]+lost[2]+lost[3] != 272 || healed != 136 {
+				t.Errorf("with a protector: took %v and healed %d, want 272 in all and 136", lost, healed)
+			}
+		}},
+		"shrapmetal": {"Shrapmetal: 7 fragments of 60 physical damage, at most 3 on one hero", func(t *testing.T, page monster.BookSpell) {
+			lost, _ := cast(page)
+			if slices.Sort(lost); !slices.Equal(lost, []int{60, 120, 120, 120}) {
+				t.Errorf("took %v, want seven fragments of 60 dealt round four heroes", lost)
+			}
+			for _, hero := range party[1:] {
+				hero.AddCondition(character.ConditionUnconscious)
+			}
+			book, err := boss.Abilities.Spellbook.Cast(page)
+			if alone := bookTargets(book, g.combat.livingPartyMembers()); err != nil || len(alone) != 3 || alone[0] != party[0] {
+				t.Errorf("a lone hero takes %d fragments, want 3 (%v)", len(alone), err)
+			}
+		}},
+		"darkbolt": {"Dark Bolt: 57 dark damage to each hero", func(t *testing.T, page monster.BookSpell) {
+			if lost, _ := cast(page); !slices.Equal(lost, []int{57, 57, 57, 57}) {
+				t.Errorf("took %v, want 57 each", lost)
+			}
+		}},
+		"darkness": {"Darkness: stuns each hero for 9s / 3 TB turns", func(t *testing.T, page monster.BookSpell) {
+			lost, _ := cast(page)
+			for i, hero := range party {
+				if lost[i] != 0 || hero.Stun.Turns != 3 || !hero.HasCondition(character.ConditionStunned) {
+					t.Errorf("%s: lost %d HP, stunned for %d turns, want none and 3", hero.Name, lost[i], hero.Stun.Turns)
+				}
+			}
+			wave := g.buffFxAnims[len(g.buffFxAnims)-1]
+			if wave.overlay != "darkness" || wave.x != boss.X || wave.y != boss.Y || wave.radius != 9 {
+				t.Errorf("the dark leaves %v,%v over %v tiles, want him and his reach", wave.x, wave.y, wave.radius)
+			}
+		}},
+		"disintegrate": {"Disintegrate: 15% chance to eradicate each hero", func(t *testing.T, page monster.BookSpell) {
+			const casts = 500
+			gone, split := 0, 0
+			for range casts {
+				lost, _ := cast(page)
+				before := gone
+				for i, hero := range party {
+					if hero.HasCondition(character.ConditionEradicated) {
+						gone++
+					} else if lost[i] != 0 {
+						t.Fatalf("%s withstood it and lost %d HP", hero.Name, lost[i])
+					}
+				}
+				if gone > before && gone < before+len(party) {
+					split++
+				}
+			}
+			if split == 0 {
+				t.Error("every cast took all or none: the heroes share one roll")
+			}
+			if share := float64(gone) / float64(casts*len(party)); math.Abs(share-.15) > .04 { // five standard deviations
+				t.Errorf("eradicated %.1f%% of the heroes it reached, want 15%%", share*100)
+			}
+		}},
+	}
+	if book := boss.Abilities.Spellbook.Spells; len(book) != len(pages) {
+		t.Errorf("the book holds %d spells, want %d", len(book), len(pages))
+	}
+	for _, page := range boss.Abilities.Spellbook.Spells {
+		want, ok := pages[page.Spell]
+		if !ok {
+			t.Errorf("%s does not belong in the book", page.Spell)
+			continue
+		}
+		t.Run(page.Spell, func(t *testing.T) {
+			if !strings.Contains(card, want.card+"\n") {
+				t.Errorf("his card lacks %q:\n%s", want.card, card)
+			}
+			want.check(t, page)
+		})
 	}
 }

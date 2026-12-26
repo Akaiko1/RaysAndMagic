@@ -37,17 +37,24 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.turnBasedMonsterPassesLeft = save.TurnBasedMonsterPassesLeft
 	g.turnBasedMonsterPassDelay = save.TurnBasedMonsterPassDelay
 	g.turnBasedMonsterStatusTick = save.TurnBasedMonsterStatusTick
-	g.turnBasedMonsterStunned = nil
-	if save.TurnBasedMonsterStatusTick || len(save.TurnBasedMonsterStunned) > 0 {
-		g.turnBasedMonsterStunned = make(map[*monster.Monster3D]bool)
-		stunnedByID := make(map[string]bool, len(save.TurnBasedMonsterStunned))
+	g.lostTurnFrames = save.LostTurnFrames
+	g.turnBasedMonsterLost = nil
+	if save.TurnBasedMonsterStatusTick || len(save.TurnBasedMonsterStunned)+len(save.TurnBasedMonsterSlowed) > 0 {
+		g.turnBasedMonsterLost = make(map[*monster.Monster3D]lostTurn)
+		lostByID := map[string]lostTurn{}
 		for _, id := range save.TurnBasedMonsterStunned {
-			stunnedByID[id] = true
+			lostByID[id] = turnLostToStun
 		}
-		if g.world != nil {
-			for _, mon := range g.world.Monsters {
-				if mon != nil && stunnedByID[mon.ID] {
-					g.turnBasedMonsterStunned[mon] = true
+		for _, id := range save.TurnBasedMonsterSlowed {
+			lostByID[id] = turnLostToSlow
+		}
+		for _, w := range append(ecologyWorlds(), g.world) {
+			if w == nil {
+				continue
+			}
+			for _, mon := range w.Monsters {
+				if mon != nil && lostByID[mon.ID] != turnKept {
+					g.turnBasedMonsterLost[mon] = lostByID[mon.ID]
 				}
 			}
 		}

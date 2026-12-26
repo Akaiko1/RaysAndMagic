@@ -2615,7 +2615,7 @@ monsters:
 
   # The captain (docs/story-plan.md E5). He opens behind his guns and his crew
   # and fights only when both are spent: abilities.waves, then his book of dark
-  # spells or two red bolts an action.
+  # spells, read at the top of the school, or two red bolts an action.
   captain_oruun:
     type: "formless"
     name: "Captain Oruun"
@@ -2640,12 +2640,16 @@ monsters:
           - {monster: ship_turret, count: 2, total: 8, distance_tiles: 3}
           - {monster: alien_engineer, count: 4, total: 8, distance_tiles: 3}
         lines: [fight_guns_1, fight_guns_2, fight_guns_3, fight_guns_4, fight_crew_1, fight_crew_2, fight_himself]
-      spellbook: {chance: 0.40, range_tiles: 10, spells: [oruun_souldrinker, oruun_shrapmetal, oruun_dark_bolt, oruun_darkness]}
-      party_attacks:
-        - {key: oruun_souldrinker, spell: souldrinker, trigger: spellbook, targets: all, delivery: spell, damage_percent: 55, drain_percent: 40, riders: false}
-        - {key: oruun_shrapmetal, spell: shrapmetal, trigger: spellbook, targets: all, delivery: spell, damage_percent: 65, overlay: shrapmetal, riders: false}
-        - {key: oruun_dark_bolt, spell: darkbolt, trigger: spellbook, targets: all, delivery: spell, damage_percent: 65, overlay: alien_contact, riders: false}
-        - {key: oruun_darkness, spell: darkness, trigger: spellbook, targets: all, delivery: spell, damage_percent: 0, stun_seconds: 3, riders: false}
+      spellbook:
+        chance: 0.40
+        intellect: 99
+        mastery: grandmaster
+        spells:
+          - {spell: souldrinker}
+          - {spell: shrapmetal}
+          - {spell: darkbolt, overlay: alien_contact}
+          - {spell: darkness}
+          - {spell: disintegrate, overlay: alien_contact}
     sprite: "captain_oruun"
     idle_loop: {frame_ms: [620, 380, 620, 380]}
     size_class: large

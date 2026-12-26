@@ -3,6 +3,7 @@ package character
 import (
 	"fmt"
 	"math"
+	"slices"
 	"ugataima/internal/strictyaml"
 
 	"gopkg.in/yaml.v3"
@@ -114,6 +115,18 @@ func (n *NPCData) OnlyRenderCategory() string {
 	return ""
 }
 
+// actedOn reports an NPC the party talks to, trades with or fights.
+func (n *NPCData) actedOn() bool {
+	return n.Dialogue != nil || n.TalkTag != "" || n.Encounter != nil || n.Trades() || len(n.Spells)+len(n.Training)+len(n.Summons) > 0
+}
+
+// PropShapes lists the shapes this NPC can stand as, the usual one first.
+func (n *NPCData) PropShapes() []string {
+	return slices.DeleteFunc(NPCPropShapes(n.Type), func(shape string) bool {
+		return n.actedOn() && (&NPCPropModel{Shape: shape}).Overhead()
+	})
+}
+
 func validateNPCPropModel(key string, npc *NPCData) error {
 	if npc == nil || npc.PropModel == nil {
 		return nil
@@ -125,6 +138,9 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 	category := npc.OnlyRenderCategory()
 	if npcPropShapeOf(p.Shape).npcType != npc.Type || npc.RenderCategory != category || npc.HideWhenVisited || npc.GridSpanTiles != 0 {
 		return fmt.Errorf("NPC %q: prop_model.shape %q needs type %q, render_category %q and an NPC visible in both visit states", key, p.Shape, npcPropShapeOf(p.Shape).npcType, category)
+	}
+	if p.Overhead() && npc.actedOn() {
+		return fmt.Errorf("NPC %q: prop_model.shape %q hangs over the party's head, out of its reach: it takes no dialogue, trade, spells, training or fight", key, p.Shape)
 	}
 	if !p.UsedUp() {
 		if p.UseSeconds != 0 {

@@ -46,7 +46,7 @@ func (cs *CombatSystem) openStarRain(spellID string, x, y, radiusTiles float64, 
 	}
 	rain := &starRain{StarfallConfig: def, strike: strike}
 	ts := g.config.GetTileSize()
-	for _, t := range g.tilesWithin(x, y, radiusTiles, func(wx, wy float64) bool { return cs.attackLineClear(x, y, wx, wy) }) {
+	for _, t := range g.tilesWithin(x, y, radiusTiles, g.clearFrom(x, y)) {
 		tx, ty := TileIndex(t.wx, ts), TileIndex(t.wy, ts)
 		if tx < 0 || ty < 0 || tx >= g.world.Width || ty >= g.world.Height {
 			continue

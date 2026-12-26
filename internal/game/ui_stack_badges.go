@@ -183,7 +183,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		detail = uitext.Text("ui.overwatch_chances", config.NumberText(approach), config.NumberText(attack))
 	case badgeFlowingStaff:
 		detail = uitext.Text("advanced.flowing_staff_effect", b.value)
-		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgeWeaponCharge:
 		switch {
 		case b.weapon.HasSignature(config.SignatureSolarFlare):
@@ -193,26 +193,26 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		case b.weapon.HasSignature(config.SignatureWindUp):
 			detail = uitext.Text("weapon.wind_up_ready")
 		}
-		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgePersonalSpell:
 		detail = b.spell.Mechanic.SummaryText(b.effect.Tier, b.spell.DurationByMastery)
 		if b.effect.Clock.Active() {
 			detail += " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.effect.Clock.Frames))
 		}
 		if b.count > 0 {
-			count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+			count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 		}
 	case badgeDodgeCharge:
 		detail = uitext.Text("badge.dodge_charge", b.value)
-		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+		count = PluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
 	case badgeHitShell:
 		detail = uitext.Text("badge.shell", b.value)
 	case badgeScales:
 		detail = uitext.Text("badge.scales", b.value)
-		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+		count = PluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
 	case badgeRepeatedHit:
 		detail = uitext.Text("badge.repeated_hit", b.value)
-		count = pluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+		count = PluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
 	case badgeNotes:
 		switch {
 		case b.value <= 0:
@@ -222,7 +222,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		default:
 			detail = uitext.Text("badge.notes", b.value)
 		}
-		count = pluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgeWard:
 		detail = uitext.Text("technique.ward_power", strconv.Itoa(b.value))
 	}

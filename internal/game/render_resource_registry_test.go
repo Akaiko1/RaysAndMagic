@@ -224,8 +224,9 @@ func TestReleasedAllocationsAreDisposedInBoundedSteps(t *testing.T) {
 	if len(r.mapRenderReleases) != 3 {
 		t.Fatal("an empty budget disposed allocations")
 	}
+	r.worldMesh.monitors.sheet = ebiten.NewImage(1, 1)
 	r.resetMapRenderResourceResidency()
-	if len(r.mapRenderReleases) != 0 {
-		t.Fatalf("a world switch left %d allocations queued", len(r.mapRenderReleases))
+	if len(r.mapRenderReleases) != 0 || r.worldMesh.monitors.sheet != nil {
+		t.Fatalf("a world switch left %d allocations queued, monitor sheet %v", len(r.mapRenderReleases), r.worldMesh.monitors.sheet)
 	}
 }

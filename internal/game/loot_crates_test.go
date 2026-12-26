@@ -77,9 +77,9 @@ func TestBoxPileSceneryMovement(t *testing.T) {
 					if state.visited {
 						g.useLootCrate(boxes)
 					}
-					g.registerMapStaticCollision()
+					g.refreshNPCBlocks()
 				}
-				g.refreshLandmarkCollision()
+				g.refreshNPCBlocks()
 				if boxes.Visited != state.visited {
 					t.Fatalf("visited = %v, want %v", boxes.Visited, state.visited)
 				}
@@ -343,6 +343,10 @@ func TestCrateCatalogRollFilters(t *testing.T) {
 	anyRarity, _ := config.ParseRarityRange("")
 	legendary := func(it items.Item) bool {
 		return it.Rarity == "legendary" && it.Type != items.ItemQuest && it.Key != "monk_fists"
+	}
+	gun := monster.MonsterConfig.Monsters["ship_turret"].ProjectileWeapon
+	if gun == "" || (config.CatalogFilter{ItemType: "weapon", Tiers: anyRarity, NoLoot: true}).MatchesWeapon(gun) {
+		t.Fatalf("a crate that also gives no_loot goods may draw the turret's %q", gun)
 	}
 	noLoot := func(it items.Item) bool {
 		if it.Type == items.ItemWeapon {

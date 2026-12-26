@@ -462,18 +462,7 @@ func TestStoryLoadReconciliationReadsTheSavesReveals(t *testing.T) {
 			}
 		}
 	}
-	for id, def := range g.questManager.Definitions() {
-		for _, sp := range def.OnAcceptSpawns {
-			if target(sp.Monster) {
-				g.questSpawnsDone[id+"#accept:"+sp.ID] = true
-			}
-		}
-		for _, sp := range def.OnCompleteSpawns {
-			if target(sp.Monster) {
-				g.questSpawnsDone[id+"#"+sp.ID] = true
-			}
-		}
-	}
+	g.eachUnfiredQuarry(q.Definition, g.markQuestSpawnFired)
 	if q.Completed {
 		t.Fatal("fixture: the hunt finished before the save")
 	}

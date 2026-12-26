@@ -312,7 +312,8 @@ openings. The indoor panorama remains the region illustration.
 With `graphics.dungeon_ceilings: true` in [config.yaml](../config.yaml),
 maps with a ceiling automatically extend solid, opaque, textured one-tile
 walls with a mirrored upper course. A wall that is two tiles high of its own
-(`wall_height_multiplier: 2.0`) keeps its picture as it is authored. A lintel half a tile deep spans each
+(`wall_height_multiplier: 2.0`, or `wall_upper_sprite` with a second picture)
+keeps its pictures as they are authored. A lintel half a tile deep spans each
 doorway, centered over the door even after it opens. Set the option to
 `false` and restart to use the original panoramas and wall heights.
 

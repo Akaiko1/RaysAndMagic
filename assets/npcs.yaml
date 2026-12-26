@@ -4142,14 +4142,15 @@ npcs:
   # Captain Oruun's warship (oruun_ship.map). The hull hangs by the Mage Tower
   # once the last of the three great bosses is dead, over the tile its boarding
   # beam stands on (quests.yaml endgame_triad on_complete_tiles); the beam's
-  # light is part of the model.
+  # light is part of the model. Like every yaw_degrees, the ship's is the map's
+  # own: the open world turns it with the region.
   oruun_warship:
     biomes: ["highlands"]
     name: "Oruun's Warship"
     type: "encounter"
     description: "A broad pale hull with black windows, hanging nose down beside the Mage Tower"
     appears_after_quest: endgame_triad
-    prop_model: {shape: ship, body: [170, 178, 182], trim: [96, 236, 226], yaw_degrees: -90, light_radius_tiles: 3, light_intensity: 0.6}
+    prop_model: {shape: ship, body: [170, 178, 182], trim: [96, 236, 226], yaw_degrees: 0, light_radius_tiles: 3, light_intensity: 0.6}
     render_category: scenery
     transparent: true
     size_class: structure

@@ -18,6 +18,7 @@ func TestLoadNPCConfigRejectsBadEntries(t *testing.T) {
 		{"type: quest_giver\n    size_tiles: 0.75", "removed size_tiles"},
 		{"type: encounter\n    render_category: scenery\n    quest_panel: plates", "quest_panel needs a dialogue"},
 		{"type: encounter\n    render_category: scenery\n    quest_panel: plates\n    prop_model: {shape: stand, body: [1, 2, 3], trim: [1, 2, 3]}\n    dialogue:\n      choices: [{text: Leave., action: leave}]", "floats its disc over"},
+		{"type: encounter\n    render_category: scenery\n    prop_model: {shape: ship, body: [1, 2, 3], trim: [1, 2, 3]}\n    dialogue:\n      choices: [{text: Leave., action: leave}]", "over the party's head"},
 		{"type: tavern\n    dialogue:\n      choices: [{text: 'Leave ({cost} gold).', action: leave}]", "on a row with a cost"},
 		{"type: tavern\n    dialogue:\n      choices: [{text: 'Eat ({price} gold).', action: buy_food, cost: 5, amount: 1}]", "only the {cost} placeholder"},
 	} {

@@ -979,11 +979,10 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 	launch := cs.partyProjectileLaunch(angle, arrowSpeed*float64(arrowLifetime), explicitAim)
 	angle = launch.angle
 	dirX, dirY := math.Cos(angle), math.Sin(angle)
-	spacing := volleySpacingFrac * float64(tileSize)
 	heldCharged := false
 	sureCrit := !bonusBolt && spendSkirmishCharge(attacker, slot, equippedDef)
 	for i := 0; i < volley; i++ {
-		back := spacing * float64(i) // trail later darts behind the first
+		startX, startY, flight := cs.volleyDart(cs.game.camera.X, cs.game.camera.Y, dirX, dirY, arrowSpeed, i, arrowLifetime)
 		isCrit, critChance := false, 0
 		if sureCrit {
 			isCrit, critChance = true, 100
@@ -999,14 +998,14 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 			Attacker:               cs.activeAttacker(),
 			HeroBlow:               !bonusBolt,
 			claim:                  cs.claim,
-			X:                      cs.game.camera.X - dirX*back,
-			Y:                      cs.game.camera.Y - dirY*back,
+			X:                      startX,
+			Y:                      startY,
 			VelX:                   dirX * arrowSpeed,
 			VelY:                   dirY * arrowSpeed,
 			Damage:                 dmg,
 			TrueDamage:             trueDamage,
 			GrazesDodge:            grazesDodge,
-			LifeTime:               volleyDartLifetime(arrowLifetime, back, arrowSpeed),
+			LifeTime:               flight,
 			Active:                 true,
 			BowKey:                 bowKey,
 			Label:                  label,
@@ -1873,7 +1872,7 @@ func (cs *CombatSystem) handleMonsterInteraction(monster *monsterPkg.Monster3D) 
 	// real-time path must too, or a stun frozen at StateTimer==1 would let a
 	// monster pounce/strike every frame for the whole stun). Update() decrements
 	// the stun counter; here we just suppress the action.
-	if cs.game.monsterStunHeld(monster, false) {
+	if cs.game.monsterActionHeld(monster, false) {
 		return
 	}
 
@@ -1963,15 +1962,20 @@ func (cs *CombatSystem) handleMonsterInteraction(monster *monsterPkg.Monster3D) 
 	}
 }
 
-// armMonsterRTAttackCooldowns marks a spent attack action on every real-time
-// hand stream. TB uses it when carrying an action back across a mode switch;
-// RT specials use it when replacing a normal strike. Taking the max preserves
-// a longer cooldown already in flight.
+// armMonsterRTAttackCooldowns marks one spent attack on every real-time hand
+// stream. TB uses it when carrying an action back across a mode switch; RT
+// specials use it when replacing a normal strike.
 func (cs *CombatSystem) armMonsterRTAttackCooldowns(attacker *monsterPkg.Monster3D) {
+	cs.armMonsterRTAttacks(attacker, 1)
+}
+
+// armMonsterRTAttacks marks this many attacks spent on every hand stream.
+// Taking the max preserves a longer cooldown already in flight.
+func (cs *CombatSystem) armMonsterRTAttacks(attacker *monsterPkg.Monster3D, attacks float64) {
 	if cs == nil || cs.game == nil || attacker == nil {
 		return
 	}
-	attacker.ArmAttackCooldown(attacker.AttackCooldownFrames(), cs.game.turnBasedMode)
+	attacker.ArmAttackCooldown(int(attacks*float64(attacker.AttackCooldownFrames())), cs.game.turnBasedMode)
 	if !attacker.IsChampion() || attacker.HasRangedAttack() {
 		return
 	}
@@ -1982,7 +1986,7 @@ func (cs *CombatSystem) armMonsterRTAttackCooldowns(attacker *monsterPkg.Monster
 	if _, dual := championOffHandWeapon(champion); !dual {
 		return
 	}
-	if cooldown := cs.championOffHandCooldownFrames(attacker, champion); cooldown > attacker.OffHandCDFrames {
+	if cooldown := int(attacks * float64(cs.championOffHandCooldownFrames(attacker, champion))); cooldown > attacker.OffHandCDFrames {
 		attacker.OffHandCDFrames = cooldown
 	}
 }
@@ -2056,7 +2060,7 @@ func (cs *CombatSystem) monsterCanStrikePoint(m *monsterPkg.Monster3D, x, y floa
 	if Distance(m.X, m.Y, x, y) <= m.GetAttackRangePixels() {
 		return true
 	}
-	return m.MeleesAdjacent() && cs.monsterMeleeAdjacentToPoint(m, x, y)
+	return m.StrikesNeighbours() && cs.monsterMeleeAdjacentToPoint(m, x, y)
 }
 
 // monsterMeleeAdjacentToParty is melee contact with the party at the logical
@@ -2078,8 +2082,9 @@ func (cs *CombatSystem) partyInStrikeReach(m *monsterPkg.Monster3D, turnBased bo
 }
 
 // monsterUsesMeleeAgainstParty is the single party-target selector for normal
-// monster attacks. A projectile-capable monster strikes in melee on any clear
-// adjacent tile; otherwise it keeps its authored ranged attack.
+// monster attacks. A projectile-capable monster that strikes what stands beside
+// it (MeleesAdjacent) does so on any clear adjacent tile; otherwise it keeps its
+// authored ranged attack.
 func (cs *CombatSystem) monsterUsesMeleeAgainstParty(monster *monsterPkg.Monster3D) bool {
 	camX, camY := cs.game.partyPos()
 	return cs.monsterUsesMeleeAgainstPoint(monster, camX, camY)
@@ -2316,9 +2321,15 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		return
 	}
 
-	if hit.Parts == (damagecalc.Parts{}) && hit.StunRounds > 0 {
-		heroHitTarget{cs: cs, hero: target}.stun(hit.StunRounds)
-		return
+	if hit.Parts == (damagecalc.Parts{}) {
+		switch {
+		case hit.StunRounds > 0:
+			heroHitTarget{cs: cs, hero: target}.stun(hit.StunRounds)
+			return
+		case hit.DisintegrateChance > 0:
+			cs.game.logCombatLine(logToneNone, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logHeroName(target), uitext.Text("combat.instakill.disintegration"))
+			return
+		}
 	}
 	mitigated := cs.mitigateCharacterDamagePartsWithArmorPierce(
 		hit.Parts,
@@ -2979,6 +2990,9 @@ func hostileName(m *monsterPkg.Monster3D, sourceName string) string {
 // It returns that HP; the caller flashes the card and answers with reflection.
 func (cs *CombatSystem) heroLosesHP(hero *character.MMCharacter, damage int, hostile string, line *damageLog) int {
 	lost := cs.takeHeroHP(hero, damage, hostile)
+	if cs.monsterAction != nil {
+		cs.monsterAction.partyHPTaken += lost
+	}
 	if line != nil {
 		cs.game.reportDamage(logToneBad, *line)
 	}
@@ -3216,23 +3230,21 @@ func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster
 	// Volley: same rule as the party's bows - the weapon looses several darts
 	// per shot, trailed back along the aim line so they read as a quick stream.
 	// Each dart rolls its own damage (champions crit per dart).
-	volley := weaponDef.VolleyCount()
-	spacing := volleySpacingFrac * float64(tileSize)
-	for i := 0; i < volley; i++ {
-		back := spacing * float64(i)
+	for i := range weaponDef.VolleyCount() {
+		startX, startY, flight := cs.volleyDart(monster.X, monster.Y, dirX, dirY, arrowSpeed, i, arrowLifetime)
 		damage, crit := cs.monsterAttackDamage(monster)
 		parts, bossCrit := cs.monsterOutgoingDamage(monster, weaponTrueShare(weaponDef, damagecalc.Parts{Normal: damage, True: monster.TrueDamage}))
 		arrow := Arrow{
 			ID:                 cs.game.GenerateProjectileID("monster_arrow"),
 			SuppressAoE:        i > 0, // an AoE-rider weapon engulfs the party once per VOLLEY, not per dart
-			X:                  monster.X - dirX*back,
-			Y:                  monster.Y - dirY*back,
+			X:                  startX,
+			Y:                  startY,
 			VelX:               dirX * arrowSpeed,
 			VelY:               dirY * arrowSpeed,
 			Damage:             parts.Normal,
 			TrueDamage:         parts.True,
 			GrazesDodge:        monster.GrazesDodge,
-			LifeTime:           volleyDartLifetime(arrowLifetime, back, arrowSpeed),
+			LifeTime:           flight,
 			Active:             true,
 			BowKey:             weaponKey,
 			DamageType:         damageType,
@@ -3250,13 +3262,19 @@ func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster
 	cs.game.playMonsterRangedWeaponAttackSound(weaponDef, monster)
 }
 
-// volleyDartLifetime lets a dart trailed back behind the lead still end on
-// the lead's range plane, so every dart of a volley reaches the authored range.
-func volleyDartLifetime(lifetime int, back, speed float64) int {
-	if speed <= 0 {
-		return lifetime
+// volleyDart is where dart i of a volley loosed at (x, y) starts and how many
+// frames it flies. Each trails back behind the one before, but not into a wall
+// at the shooter's back, and still ends on the lead's range plane.
+func (cs *CombatSystem) volleyDart(x, y, dirX, dirY, speed float64, i, lifetime int) (startX, startY float64, frames int) {
+	if i == 0 {
+		return x, y, lifetime
 	}
-	return lifetime + int(math.Round(back/speed))
+	back := volleySpacingFrac * cs.game.config.GetTileSize() * float64(i)
+	startX, startY = cs.airReach(x, y, -dirX*back, -dirY*back)
+	if speed <= 0 {
+		return startX, startY, lifetime
+	}
+	return startX, startY, lifetime + int(math.Round(math.Hypot(startX-x, startY-y)/speed))
 }
 
 // slayerMultiplier is the bonus_vs rule weapons and cards share: every selector
@@ -3363,11 +3381,11 @@ func (cs *CombatSystem) jamMonster(m *monsterPkg.Monster3D, seconds int) {
 // stunned (Gladius), still fresh (Mainspring Pike), its remaining HP share
 // (Sandglass Khopesh), or, on the landed primary hit whose rider counts the
 // marks, the hour struck (Minute Hand).
-func weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Monster3D, primaryHit bool) float64 {
-	mult := weaponStunnedBonusMultiplier(def, m)
+func (cs *CombatSystem) weaponVictimMultiplier(def *config.WeaponDefinitionConfig, m *monsterPkg.Monster3D, primaryHit bool) float64 {
 	if def == nil || m == nil {
-		return mult
+		return 1
 	}
+	mult := cs.game.stunnedBonusMultiplier(def.BonusVsStunned, m)
 	if def.FreshTargetMinHPPct > 0 && m.MaxHitPoints > 0 && mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, def.FreshTargetMinHPPct) >= 0 {
 		mult *= def.FreshTargetMultiplier
 	}
@@ -3418,21 +3436,11 @@ func hourStrikes(def *config.WeaponDefinitionConfig, m *monsterPkg.Monster3D) bo
 	return def.HourStrikeMarks > 0 && m.HourMarks >= def.HourStrikeMarks-1
 }
 
-// weaponStunnedBonusMultiplier returns the Gladius-style damage multiplier
-// against a currently-stunned target (1.0 when not applicable).
-func weaponStunnedBonusMultiplier(weaponDef *config.WeaponDefinitionConfig, monster *monsterPkg.Monster3D) float64 {
-	if weaponDef == nil {
-		return 1.0
-	}
-	return stunnedBonusMultiplier(weaponDef.BonusVsStunned, monster)
-}
-
 // stunnedBonusMultiplier is a bonus_vs_stunned multiplier (a weapon's or a
-// card's) against monster: mult while it is stunned, 1.0 otherwise or when
-// none is authored. Like bossDisabled it reads the live stun clock: the hit
-// is judged when it lands.
-func stunnedBonusMultiplier(mult float64, monster *monsterPkg.Monster3D) float64 {
-	if mult <= 0 || mult == 1.0 || monster == nil || !monster.Stun.Active() {
+// card's) against monster: mult while the stun shows on it (monsterShowsStun),
+// 1.0 otherwise or when none is authored. The hit is judged when it lands.
+func (g *MMGame) stunnedBonusMultiplier(mult float64, monster *monsterPkg.Monster3D) float64 {
+	if mult <= 0 || mult == 1.0 || monster == nil || !g.monsterShowsStun(monster) {
 		return 1.0
 	}
 	return mult
@@ -3979,12 +3987,25 @@ func (cs *CombatSystem) applyMonsterRoot(m *monsterPkg.Monster3D, rounds int) {
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.is_in_place", logSlot, logSlot, logSlot), logMonsterName(m), logKeyword("control", "pinned"), cs.game.logStatusLength(m.Root.Turns, m.Root.Frames))
 }
 
+// refusesHold: a monster that never walks (a fixed gun, an idol) is never taken
+// under the party's will; the log names the spell that failed.
+func (cs *CombatSystem) refusesHold(m *monsterPkg.Monster3D, spellName string) bool {
+	if !m.IsStationary() {
+		return false
+	}
+	cs.game.logCombatLine(logToneNone, uitext.Text("combat.has_no_hold_over_the_unmoving", logSlot, logSlot), logKeyword("control", spellName), logMonsterName(m))
+	return true
+}
+
 // applyBindUndead (Bind Undead) takes control of an UNDEAD target - it hunts
 // other monsters for you and ignores the party. No effect on the living. No
 // damage is dealt. A separate, mutually exclusive effect from Pacify (Charm).
 func (cs *CombatSystem) applyBindUndead(m *monsterPkg.Monster3D, seconds int, spellName string) {
 	if m.MonsterType != monsterPkg.TypeUndead {
 		cs.game.logCombatLine(logToneNone, uitext.Text("combat.washes_over_only_the_undead_can", logSlot, logSlot), logKeyword("control", spellName), logMonsterName(m))
+		return
+	}
+	if cs.refusesHold(m, spellName) {
 		return
 	}
 	m.BindToParty()
@@ -3996,7 +4017,7 @@ func (cs *CombatSystem) applyBindUndead(m *monsterPkg.Monster3D, seconds int, sp
 
 func darkElfBindingEligible(attacker *character.MMCharacter, target *monsterPkg.Monster3D) bool {
 	if attacker == nil || !attacker.HasSkill(character.SkillDarkElfBinding) || target == nil || !target.IsAlive() ||
-		monsterIsPartyAlly(target) || target.IsBoss() || target.IsDamageInvulnerable() {
+		monsterIsPartyAlly(target) || target.IsBoss() || target.IsDamageInvulnerable() || target.IsStationary() {
 		return false
 	}
 	return target.MonsterType != monsterPkg.TypeUndead && target.MonsterType != monsterPkg.TypeFormless
@@ -4018,9 +4039,12 @@ func (cs *CombatSystem) tryDarkElfBindInstead(attacker *character.MMCharacter, t
 
 // applyPacify (Charm) pacifies a LIVING target - it stops attacking and breaks
 // free on any hit it takes (see breakPacifyOnHit). No effect on undead or
-// formless targets, no damage. A separate,
+// formless targets or what never walks, no damage. A separate,
 // mutually exclusive effect from Bind Undead.
 func (cs *CombatSystem) applyPacify(m *monsterPkg.Monster3D, seconds int, spellName string) {
+	if cs.refusesHold(m, spellName) {
+		return
+	}
 	if m.MonsterType == monsterPkg.TypeUndead || m.MonsterType == monsterPkg.TypeFormless {
 		cs.game.logCombatLine(logToneNone, uitext.Text("combat.has_no_hold_over_the", logSlot, m.MonsterType, logSlot), logKeyword("control", spellName), logMonsterName(m))
 		return

@@ -13,7 +13,7 @@ import (
 
 // The Storage Clerk keeps two cross-save collections inside the shared stash:
 // a showcase with a place per legendary (weapons and gear; never quest items,
-// cards or a class's own kit_only weapon) that holds up to stash.ShowcaseCopies of
+// cards or a weapon nothing gives) that holds up to stash.ShowcaseCopies of
 // it, and a card binder with a pocket per monster card that holds up to
 // stash.AlbumCopies of it. Both live in the same stash file, journal and
 // lineage claims as the chest.
@@ -46,7 +46,7 @@ func collectionLists() collectionCatalog {
 	var stamps []entry
 	if config.GlobalWeapons != nil {
 		for key, d := range config.GlobalWeapons.Weapons {
-			if d.Rarity == "legendary" && !d.KitOnly {
+			if d.Rarity == "legendary" && config.ValidateOrdinaryItemGrant(key) == nil {
 				stamps = append(stamps, entry{key, d.Name, -1})
 			}
 		}

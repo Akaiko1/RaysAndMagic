@@ -31,8 +31,7 @@ type overlayPage struct {
 	questIDs                  []string            // sorted keys of questDefs
 	gateQuestIDs              []string            // those a gate can wait on
 	questDefs                 map[string]*quests.QuestDefinition
-	questProps                map[string]map[[2]int][]editorQuestProp
-	questLaid                 map[string]bool // objects of quest layouts: the load refuses them on a map
+	questObjects              map[string]bool // objects of quest layouts: the load refuses them on a map
 	pendingNPC, pendingPicker string
 	choicePath                []int
 	documents                 map[string]*overlayDocument
@@ -58,6 +57,8 @@ type overlayPage struct {
 }
 type overlayModal struct {
 	preview               func(*ebiten.Image)
+	picture               func(screen *ebiten.Image, choice string, r rect) // shows the focused choice beside the list
+	mouse                 image.Point                                       // where the pointer last moved the focus
 	title, help, text     string
 	choices               []string
 	selected              []string
@@ -77,28 +78,42 @@ type overlayWidget struct {
 var overlayBG = color.RGBA{24, 29, 40, 255}
 var overlayAccent = color.RGBA{114, 211, 182, 255}
 
-func (v *viewer) overlayDirty() bool {
-	for _, d := range v.overlay.documents {
-		if d.dirty() {
-			return true
+// unsavedWork names what closing the editor would lose.
+func (v *viewer) unsavedWork() []string {
+	var out []string
+	for i := range v.maps {
+		if v.mapChanged(&v.maps[i]) {
+			out = append(out, "maps")
+			break
 		}
 	}
-	return false
+	for _, d := range v.overlay.documents {
+		if d.dirty() {
+			out = append(out, "overlays")
+			break
+		}
+	}
+	if v.wallChanged() {
+		out = append(out, "wall")
+	}
+	if owPage.unsaved {
+		out = append(out, "open world layout")
+	}
+	return out
 }
 func (v *viewer) overlayConfirm(title, help string, fn func()) {
 	v.overlay.modal = &overlayModal{title: title, help: help, confirm: true, apply: func(string) error { fn(); return nil }}
 }
-func (v *viewer) overlayRequestQuit() bool {
-	if v.overlay.dragging {
-		if d := v.overlayDraft(); d != nil {
-			v.overlayCancelGesture(d)
-		}
-	}
-	if v.overlay.quit || !v.overlayDirty() {
+
+// requestQuit reports that the editor may close, asking first about unsaved work.
+func (v *viewer) requestQuit() bool {
+	v.dropGesture()
+	unsaved := strings.Join(v.unsavedWork(), " and ")
+	if v.overlay.quit || unsaved == "" {
 		return true
 	}
 	if v.overlay.modal == nil {
-		v.overlayConfirm("Discard unsaved overlays?", "Changes in every unsaved overlay will be lost. Cancel to return and save.", func() { v.overlay.quit = true })
+		v.overlayConfirm("Discard unsaved "+unsaved+"?", "Every change in the unsaved "+unsaved+" will be lost. Cancel to return and save.", func() { v.overlay.quit = true })
 	}
 	return false
 }
@@ -328,7 +343,7 @@ func (v *viewer) overlayWidgets(d *overlayDocument) []overlayWidget {
 			w.active = false
 			w.help = "End the test to edit the scene."
 		}
-		if (w.text == "Undo" && len(d.undo) == 0) || (w.text == "Redo" && len(d.redo) == 0) || (w.text == "Duplicate" && v.overlay.section != "effect") || (w.text == "Delete" && !slices.Contains([]string{"boss", "object", "special", "effect", "control", "phase", "link", "ward", "notice"}, v.overlay.section)) || (w.text == "+ Jump link" && !d.state.Adventure.OpeningOwned) {
+		if (w.text == "Undo" && len(d.undo) == 0) || (w.text == "Redo" && len(d.redo) == 0) || (w.text == "Duplicate" && v.overlay.section != "effect") || (w.text == "Delete" && !slices.Contains([]string{"boss", "object", "special", "effect", "control", "phase", "link", "ward", "notice"}, v.overlay.section) && !v.laidTileSelected(d)) || (w.text == "+ Jump link" && !d.state.Adventure.OpeningOwned) {
 			w.action = nil
 		}
 	}
@@ -405,10 +420,12 @@ func (v *viewer) overlayDelete(d *overlayDocument) {
 	case "special":
 		if p.selected >= 0 && p.selected < len(d.state.Data.SpecialTileSpawns) {
 			d.checkpoint()
-			t := d.state.Data.SpecialTileSpawns[p.selected]
-			floor, _ := v.tileManager.BiomeFloor(v.currentBiome())
-			d.state.Data.Tiles[t.Y][t.X] = floor
-			d.state.Data.SpecialTileSpawns = slices.Delete(d.state.Data.SpecialTileSpawns, p.selected, p.selected+1)
+			v.overlayTakeSpecial(d, p.selected)
+		}
+	case "laid":
+		if v.laidTileSelected(d) {
+			d.checkpoint()
+			d.state.Laid = slices.Delete(d.state.Laid, p.selected, p.selected+1)
 		}
 	case "effect":
 		if p.selected >= 0 && p.selected < len(a.Effects) {
@@ -541,12 +558,7 @@ func (v *viewer) updateOverlayPage() {
 			v.overlaySelect("overview", 0)
 			return
 		}
-		p.tool = ""
-		p.anchorSet = false
-		if p.dragging {
-			d.state = p.beforeDrag
-			p.dragging = false
-		}
+		v.dropGesture()
 		return
 	}
 	ctrl := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
@@ -670,12 +682,10 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 		if p.selected < 0 || p.selected >= len(d.state.Data.NPCSpawns) {
 			return
 		}
-		if !d.freeTile(tile[0], tile[1], v.tileManager) {
-			d.err = "Choose empty walkable ground."
+		if err := v.overlayMoveObject(d, p.selected, tile); err != nil {
+			d.err = err.Error()
 			return
 		}
-		d.checkpoint()
-		v.overlayMovePlacement(d, false, p.selected, tile)
 		p.tool = ""
 		return
 	case "special-new":
@@ -683,14 +693,21 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 			d.err = "Choose empty walkable ground."
 			return
 		}
-		t, ok := v.tileManager.GetTileTypeFromKey(p.pendingNPC)
-		if !ok {
+		d.checkpoint()
+		if err := v.overlayPutSpecial(d, p.pendingNPC, tile); err != nil {
+			d.err = err.Error()
+		}
+		return
+	case "special-move", "laid-move":
+		move := v.overlayMoveSpecial
+		if p.tool == "laid-move" {
+			move = v.overlayMoveLaid
+		}
+		if err := move(d, p.selected, tile); err != nil {
+			d.err = "Not moved: " + err.Error() + "."
 			return
 		}
-		d.checkpoint()
-		d.state.Data.SpecialTileSpawns = append(d.state.Data.SpecialTileSpawns, world.SpecialTileSpawn{X: tile[0], Y: tile[1], TileKey: p.pendingNPC, TileType: t})
-		d.state.Data.Tiles[tile[1]][tile[0]] = t
-		v.overlaySelect("special", len(d.state.Data.SpecialTileSpawns)-1)
+		p.tool = ""
 		return
 	case "new-control", "healing-control":
 		healing := p.tool == "healing-control"
@@ -733,15 +750,10 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 			return
 		}
 		key, _ := d.controlNPC(a.Controls[p.selected].ID)
-		if !d.freeTile(tile[0], tile[1], v.tileManager) {
-			d.err = "Choose empty walkable ground."
-			return
-		}
-		for i, n := range d.state.Data.NPCSpawns {
-			if n.NPCKey == key {
-				d.checkpoint()
-				v.overlayMovePlacement(d, false, i, tile)
-				break
+		if i := slices.IndexFunc(d.state.Data.NPCSpawns, func(s world.NPCSpawn) bool { return s.NPCKey == key }); i >= 0 {
+			if err := v.overlayMoveObject(d, i, tile); err != nil {
+				d.err = err.Error()
+				return
 			}
 		}
 		p.tool = ""
@@ -782,6 +794,10 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 		p.anchor, p.end = tile, tile
 		p.dragging = true
 	default:
+		if i := v.nextLaid(d, tile); i >= 0 {
+			v.overlaySelect("laid", i)
+			return
+		}
 		for i, n := range d.state.Data.NPCSpawns {
 			if n.X == tile[0] && n.Y == tile[1] {
 				for j, c := range a.Controls {
@@ -808,6 +824,10 @@ func (v *viewer) overlayMapPress(d *overlayDocument, tile [2]int) {
 				v.overlaySelect("special", i)
 				return
 			}
+		}
+		if i := slices.IndexFunc(d.state.Laid, func(p questPlacement) bool { return p.at(tile[0], tile[1]) }); i >= 0 {
+			v.overlaySelect("laid", i)
+			return
 		}
 		// Repeated clicks cycle through overlapping zones; the tree is always exact.
 		hits := []int{}
@@ -913,7 +933,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 	mc := *m.Config
 	mc.Adventure = nil
 	m.Config = &mc
-	m.Data = d.state.Data
+	m.Data, m.Placed = d.state.Data, d.state.Laid
 	if m.Data.Floors == nil {
 		// Every draft edit rebuilds from the draft; never let the panel rebuild
 		// the draft itself from the published catalog.
@@ -924,7 +944,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 	v.drawMapPanel(screen, m, l, d.npc)
 	drawFilledRect(screen, l.mapAreaX+2, l.mapAreaY+2, l.mapAreaW-4, 36, color.RGBA{20, 20, 35, 255})
 	game.DrawShadedText(screen, clipText(mc.Name, 224), l.mapAreaX+12, l.mapAreaY+12, overlayText)
-	v.drawQuestPropLegend(screen, m.Key, l.mapAreaX+12, l.mapAreaY+26, l.mapAreaW-24)
+	v.drawPlacementLegend(screen, m, l.mapAreaX+12, l.mapAreaY+26, l.mapAreaW-24)
 	if d.state.Adventure.Boss == nil || d.state.Adventure.Boss.Arena == nil {
 		summary := fmt.Sprintf("%d x %d   |   %d px / tile", l.worldW, l.worldH, l.tileSize)
 		if p.section == "ward" {
@@ -1055,7 +1075,17 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 	if p.anchorSet {
 		drawBox([4]int{p.anchor[0], p.anchor[1], p.anchor[0], p.anchor[1]}, overlayAccent, true)
 	}
-	v.drawQuestPropReservations(clip, m, l, nil)
+	v.drawPlacements(clip, m, l, nil)
+	if key, _, x, y, ok := d.selectedTile(p.section, p.selected); ok {
+		drawBox([4]int{x, y, x, y}, overlayAccent, true)
+		if at, beam := v.beamAt(key, d.key, x, y); beam {
+			for _, end := range v.beamsFrom(at) {
+				if end.MapKey == d.key {
+					overlayArrow(clip, l, [2]int{x, y}, [2]int{end.X, end.Y}, overlayAccent)
+				}
+			}
+		}
+	}
 	mx, my := ebiten.CursorPosition()
 	help := "Wheel: zoom map or scroll panels. Right-drag: pan. Ctrl+S: save. Ctrl+Z: undo."
 	for _, w := range v.overlayWidgets(d) {
@@ -1139,7 +1169,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 		status = "ERROR: " + d.err
 	}
 	if p.tool != "" {
-		instruction := map[string]string{"boss-lane": "Draw an attack lane to add it to the default boss rotation.", "boss-place": "Click empty ground to place or move this boss.", "object-new": "Click empty ground to place this object.", "object-move": "Click empty ground to move the selected object.", "special-new": "Click empty ground to place this special tile.", "healing-control": "Click empty ground to place a regeneration switch.", "receiver": "Click a safe receiving tile outside all traps, hazards and transfer zones.", "new-control": "Click empty walkable ground to place a new switch.", "switch": "Click empty walkable ground to move this switch.", "tile-change": "Click the terrain cell this switch will change.", "link-new": "Click the launch tile, then a landing tile two cells away.", "link-redraw": "Click the launch tile, then a landing tile two cells away."}[p.tool]
+		instruction := map[string]string{"boss-lane": "Draw an attack lane to add it to the default boss rotation.", "boss-place": "Click empty ground to place or move this boss.", "object-new": "Click empty ground to place this object.", "object-move": "Click empty ground to move the selected object.", "special-new": "Click empty ground to place this special tile.", "special-move": "Click empty ground to move the selected tile.", "laid-move": "Click an empty cell to move what the quest puts here.", "healing-control": "Click empty ground to place a regeneration switch.", "receiver": "Click a safe receiving tile outside all traps, hazards and transfer zones.", "new-control": "Click empty walkable ground to place a new switch.", "switch": "Click empty walkable ground to move this switch.", "tile-change": "Click the terrain cell this switch will change.", "link-new": "Click the launch tile, then a landing tile two cells away.", "link-redraw": "Click the launch tile, then a landing tile two cells away."}[p.tool]
 		if instruction == "" {
 			instruction = "Drag a rectangle on the map."
 		}
@@ -1166,7 +1196,17 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			}
 		}
 		game.DrawPlainText(screen, clipText(hoverTile, g.mapArea.w), g.mapArea.x, g.height-82)
-		if lines := v.questPropHoverLines(m.Key, tile[0], tile[1]); len(lines) > 0 && !p.dragging && p.modal == nil {
+		doing := "Click it to edit it."
+		if d.state.Data.ObjectPlacement(tile) >= 0 {
+			doing = "The first click takes the object above it, the next one this."
+		}
+		lines := v.placementHoverLines(m, tile[0], tile[1], d.npc, doing)
+		for _, s := range m.Data.SpecialTileSpawns {
+			if s.X == tile[0] && s.Y == tile[1] {
+				lines = append([]string{v.tileName(s.TileKey)}, v.beamHoverLines(s.TileKey, d.key, s.X, s.Y, "")...)
+			}
+		}
+		if len(lines) > 0 && !p.dragging && p.modal == nil {
 			drawTooltipBox(screen, append([]string{fmt.Sprintf("Tile %d, %d", tile[0], tile[1])}, lines...), mx, my)
 		}
 	}

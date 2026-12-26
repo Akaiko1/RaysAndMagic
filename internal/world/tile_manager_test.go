@@ -59,6 +59,27 @@ func TestTileManager(t *testing.T) {
     render_type: "floor"
     letter: "G"
     biomes: ["universal"]
+  test_machine_deck:
+    name: "Test Machine Deck"
+    type: "floor"
+    solid: true
+    transparent: true
+    walkable: false
+    sprite: ""
+    render_type: "floor"
+    letter: "M"
+    biomes: ["universal"]
+  test_tree:
+    name: "Test Tree"
+    type: "nature"
+    solid: true
+    transparent: true
+    walkable: false
+    sprite: "tree"
+    render_type: "crossed_standee"
+    size_class: tree
+    letter: "T"
+    biomes: ["universal"]
 `
 
 	// Write test config to temporary file
@@ -110,13 +131,10 @@ func TestTileManager(t *testing.T) {
 		t.Errorf("Expected floor color %v, got %v", expectedColor, streamData.FloorColor)
 	}
 
-	gapType, ok := tm.GetTileTypeFromKey("test_gap")
-	if !ok || !tm.CanFlyOver(gapType) {
-		t.Fatal("explicit fly_over gap must be traversable by flying monsters")
-	}
-	wallType, ok := tm.GetTileTypeFromKey("test_wall")
-	if !ok || tm.CanFlyOver(wallType) {
-		t.Fatal("opaque wall must not be traversable by flying monsters")
+	for key, flies := range map[string]bool{"test_gap": true, "test_tree": true, "test_wall": false, "test_machine_deck": false} {
+		if tile, ok := tm.GetTileTypeFromKey(key); !ok || tm.CanFlyOver(tile) != flies {
+			t.Errorf("a flying monster passes %s: %v, want %v", key, !flies, flies)
+		}
 	}
 }
 
@@ -359,6 +377,25 @@ func TestTileVisualSizeValidation(t *testing.T) {
 			body:    "size_class: tree\n    sprite: tree\n    render_type: crossed_standee\n    procedural_effect: firefly_swarm",
 			wantErr: "requires render_type",
 		},
+		{
+			name: "wall of two pictures",
+			body: "sprite: wall\n    render_type: wall\n    wall_upper_sprite: lattice",
+		},
+		{
+			name:    "two pictures and a height",
+			body:    "sprite: wall\n    render_type: wall\n    wall_upper_sprite: lattice\n    wall_height_multiplier: 2",
+			wantErr: "wall_upper_sprite needs",
+		},
+		{
+			name:    "two pictures on a prop",
+			body:    "size_class: small_prop\n    sprite: prop\n    render_type: standee\n    wall_upper_sprite: lattice",
+			wantErr: "wall_upper_sprite needs",
+		},
+		{
+			name:    "second picture by its path",
+			body:    "sprite: wall\n    render_type: wall\n    wall_upper_sprite: walls/lattice.png",
+			wantErr: "not the name of a picture",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -408,9 +445,13 @@ func TestTileOpaqueTreatsSolidSpritesAsSightBlockers(t *testing.T) {
 		},
 		"ground_hazard": {
 			Name:        "Ground Hazard",
+			Transparent: true,
+			RenderType:  "floor",
+		},
+		"machine_deck": {
+			Name:        "Machine Deck",
 			Solid:       true,
 			Transparent: true,
-			Walkable:    false,
 			RenderType:  "floor",
 		},
 		"stone_wall": {
@@ -435,6 +476,10 @@ func TestTileOpaqueTreatsSolidSpritesAsSightBlockers(t *testing.T) {
 	if !ok {
 		t.Fatal("ground_hazard type missing")
 	}
+	machineDeck, ok := tm.GetTileTypeFromKey("machine_deck")
+	if !ok {
+		t.Fatal("machine_deck type missing")
+	}
 	stoneWall, ok := tm.GetTileTypeFromKey("stone_wall")
 	if !ok {
 		t.Fatal("stone_wall type missing")
@@ -448,6 +493,9 @@ func TestTileOpaqueTreatsSolidSpritesAsSightBlockers(t *testing.T) {
 	}
 	if tm.IsOpaque(groundHazard) {
 		t.Fatalf("expected floor-only blockers to stay see-through for line of sight")
+	}
+	if !tm.IsOpaque(machineDeck) {
+		t.Fatalf("expected ground with something solid on it to block line of sight")
 	}
 	if !tm.IsOpaque(stoneWall) {
 		t.Fatalf("expected non-transparent walls to block line of sight")

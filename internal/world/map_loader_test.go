@@ -529,6 +529,14 @@ func TestMapLoader_NPCGroundOverride(t *testing.T) {
 	if s := mapData.NPCSpawns[1]; s.NPCKey != "campfire" || s.GroundTile != "" {
 		t.Fatalf("plain spawn = %+v, want campfire with no override", s)
 	}
+	for ground, want := range map[string]string{"no_such_tile": "unknown ground tile", "ship_beam": "is a teleporter"} {
+		if err := os.WriteFile(mapPath, []byte("@..  >[npc:chest_iron@"+ground+"]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewMapLoaderWithBiome(nil, "forest").LoadMap(mapPath); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ground %s: want %q, got %v", ground, want, err)
+		}
+	}
 }
 
 // The placement's [npc:key@tile] override outranks the NPC definition's own

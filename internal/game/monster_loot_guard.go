@@ -99,9 +99,10 @@ func lootGuardTargetOf(m *monster.Monster3D) lootGuardTargetID {
 // lootGuardEligible is deliberately stricter than generic calm wandering:
 // scripted fights, bosses, champions, and party-controlled/dynamic creatures
 // keep their authored behaviour instead of being pulled into ambient prop AI.
+// What never walks cannot patrol a post.
 func (gl *GameLoop) lootGuardEligible(m *monster.Monster3D) bool {
 	if m == nil || m.SummonedBy != "" || m.IsEncounterMonster || m.IsChampion() ||
-		m.PassiveUntilAttacked || m.IsBoss() || m.BandGroup != "" {
+		m.PassiveUntilAttacked || m.IsBoss() || m.BandGroup != "" || m.IsStationary() {
 		return false
 	}
 	return m.IsCalmForSocialBehavior()

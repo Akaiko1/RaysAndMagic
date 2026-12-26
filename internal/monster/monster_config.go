@@ -301,9 +301,6 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		if err := monster.emplacementProblem(); err != "" {
 			conflicts = append(conflicts, fmt.Sprintf("Monster '%s' %s", key, err))
 		}
-		for i := range monster.Abilities.PartyAttacks {
-			monster.Abilities.PartyAttacks[i].adoptSpell()
-		}
 		// Abilities name their own numbers: combat has no hidden fallbacks, so
 		// the monster card always shows what the ability does.
 		for _, problem := range monster.abilityProblems() {
@@ -402,7 +399,7 @@ func (m MonsterDefinition) requiresBossClassification() bool {
 
 // emplacementProblem is what an authored emplacement lacks, "" when nothing.
 func (m MonsterDefinition) emplacementProblem() string {
-	ranged := m.ProjectileWeapon != "" || m.ProjectileSpell != ""
+	ranged := m.HasProjectile()
 	switch {
 	case m.PointBlank && !ranged:
 		return "point_blank needs a projectile_spell or projectile_weapon"
@@ -412,11 +409,41 @@ func (m MonsterDefinition) emplacementProblem() string {
 	return ""
 }
 
+// JoinsFights reports a monster an encounter may bring, bosses included: no
+// ambient actor, no arena champion and nothing that never fights (an idol, a
+// chime).
+func (m MonsterDefinition) JoinsFights() bool {
+	return !m.IsAmbient() && m.Champion == "" && !m.IsPermanentSetPiece()
+}
+
 // Summonable reports a monster a random summon may call: any encounter
 // monster, bosses included, but no ambient actor, champion, fixed gun or boss
 // that fights behind its waves.
 func (m MonsterDefinition) Summonable() bool {
-	return !m.IsAmbient() && m.Champion == "" && !m.Emplacement && len(m.Abilities.Waves.Groups) == 0
+	return m.JoinsFights() && !m.Emplacement && len(m.Abilities.Waves.Groups) == 0
+}
+
+// waveCycle is the chain of waves that calls the monster of key again as an add,
+// nil when none does. Each of them waits for its adds to fall.
+func (c *MonsterYAMLConfig) waveCycle(key string) []string {
+	seen := map[string]bool{}
+	var walk func(at string) []string
+	walk = func(at string) []string {
+		for _, g := range c.Monsters[at].Abilities.Waves.Groups {
+			if g.Monster == key {
+				return []string{at, key}
+			}
+			if seen[g.Monster] {
+				continue
+			}
+			seen[g.Monster] = true
+			if rest := walk(g.Monster); rest != nil {
+				return append([]string{at}, rest...)
+			}
+		}
+		return nil
+	}
+	return walk(key)
 }
 
 // ValidateCatalogReferences checks monster links that can only resolve after
@@ -504,16 +531,20 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			}
 		}
 		for i, g := range def.Abilities.Waves.Groups {
-			if _, ok := monsters.Monsters[g.Monster]; !ok {
+			add, ok := monsters.Monsters[g.Monster]
+			if !ok {
 				return fmt.Errorf("monster %q abilities.waves.groups[%d] references unknown monster %q", key, i, g.Monster)
 			}
-		}
-		for _, attack := range def.Abilities.PartyAttacks {
-			if attack.SpellKey == "" {
-				continue
+			if !add.JoinsFights() {
+				return fmt.Errorf("assets/monsters.yaml: monster %q abilities.waves.groups[%d]: %q is wildlife, a fish, a caravan, an arena champion or a thing that never fights; name a monster that fights the party", key, i, g.Monster)
 			}
-			if _, ok := config.GetSpellDefinition(attack.SpellKey); !ok {
-				return fmt.Errorf("monster %q party_attacks %q references unknown spell %q", key, attack.Key, attack.SpellKey)
+		}
+		if cycle := monsters.waveCycle(key); cycle != nil {
+			return fmt.Errorf("assets/monsters.yaml: monster %q abilities.waves.groups: its waves call it again (%s), so the fight never ends; take one of these calls out", key, strings.Join(cycle, " -> "))
+		}
+		for i, page := range def.Abilities.Spellbook.Spells {
+			if _, err := def.Abilities.Spellbook.Cast(page); err != nil {
+				return fmt.Errorf("monster %q abilities.spellbook.spells[%d]: %w", key, i, err)
 			}
 		}
 		if chime := def.Abilities.Toll.Chime; chime != "" {

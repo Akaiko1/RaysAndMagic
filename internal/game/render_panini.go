@@ -418,28 +418,40 @@ func worldDrawImage(dst, src *ebiten.Image, op *ebiten.DrawImageOptions) {
 		dst.DrawImage(src, op)
 		return
 	}
+	v, opts := imageCorners(src, op)
+	v[2], v[3] = v[3], v[2] // quadIndices goes row by row
+	vertices, indices := projectWorldTriangles(p, v[:], quadIndices, false)
+	dst.DrawTriangles32(vertices, indices, src, &opts)
+}
+
+// imageCorners is what DrawImage draws as a convex piece, corners in order, and
+// the options that draw it alike.
+func imageCorners(src *ebiten.Image, op *ebiten.DrawImageOptions) (v [4]ebiten.Vertex, opts ebiten.DrawTrianglesOptions) {
 	var o ebiten.DrawImageOptions
 	if op != nil {
 		o = *op
 	}
 	b := src.Bounds()
-	var v [4]ebiten.Vertex
-	for i, q := range [4][2]float64{{0, 0}, {float64(b.Dx()), 0}, {0, float64(b.Dy())}, {float64(b.Dx()), float64(b.Dy())}} {
+	w, h := float64(b.Dx()), float64(b.Dy())
+	for i, q := range [4][2]float64{{0, 0}, {w, 0}, {w, h}, {0, h}} {
 		x, y := o.GeoM.Apply(q[0], q[1])
 		v[i] = ebiten.Vertex{DstX: float32(x), DstY: float32(y), SrcX: float32(q[0] + float64(b.Min.X)), SrcY: float32(q[1] + float64(b.Min.Y)), ColorR: o.ColorScale.R(), ColorG: o.ColorScale.G(), ColorB: o.ColorScale.B(), ColorA: o.ColorScale.A()}
 	}
-	opts := ebiten.DrawTrianglesOptions{ColorScaleMode: ebiten.ColorScaleModePremultipliedAlpha, Blend: o.Blend, Filter: o.Filter, DisableMipmaps: o.DisableMipmaps}
-	vertices, indices := projectWorldTriangles(p, v[:], quadIndices, false)
-	dst.DrawTriangles32(vertices, indices, src, &opts)
+	return v, ebiten.DrawTrianglesOptions{ColorScaleMode: ebiten.ColorScaleModePremultipliedAlpha, Blend: o.Blend, Filter: o.Filter, DisableMipmaps: o.DisableMipmaps}
 }
 
-func worldDrawTriangles(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, src *ebiten.Image, op *ebiten.DrawTrianglesOptions) {
+func worldDrawTriangles[I uint16 | uint32](dst *ebiten.Image, v []ebiten.Vertex, i []I, src *ebiten.Image, op *ebiten.DrawTrianglesOptions) {
 	if p := worldRaster(dst); p != nil {
 		v, j := projectWorldDraw(p, v, i, false, op != nil && op.AntiAlias)
 		dst.DrawTriangles32(v, j, src, op)
 		return
 	}
-	dst.DrawTriangles(v, i, src, op)
+	switch i := any(i).(type) {
+	case []uint16:
+		dst.DrawTriangles(v, i, src, op)
+	case []uint32:
+		dst.DrawTriangles32(v, i, src, op)
+	}
 }
 func worldShaderOptions(p *paniniRasterizer, op *ebiten.DrawTrianglesShaderOptions) ebiten.DrawTrianglesShaderOptions {
 	var o ebiten.DrawTrianglesShaderOptions
@@ -488,12 +500,12 @@ const softSurfaceDrift = 1.5
 
 // worldDrawSoftShader draws smoke, flame and light: the Panini raster splits
 // their quads only past softSurfaceDrift.
-func worldDrawSoftShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint16, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
+func worldDrawSoftShader(dst *ebiten.Image, v []ebiten.Vertex, i []uint32, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
 	if p := worldRaster(dst); p != nil {
 		p.attributeDrift = softSurfaceDrift
 		defer func() { p.attributeDrift = 0 }()
 	}
-	worldDrawTrianglesShader(dst, v, i, shader, op)
+	worldDrawTrianglesShader32(dst, v, i, shader, op)
 }
 
 func worldDrawTrianglesShader32(dst *ebiten.Image, v []ebiten.Vertex, i []uint32, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {

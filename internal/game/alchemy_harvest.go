@@ -60,7 +60,7 @@ type harvestRuntime struct {
 
 func (g *MMGame) harvestOccupied() map[[2]int]bool {
 	ts := float64(g.config.GetTileSize())
-	occupied := g.buildingOccupiedTiles()
+	occupied := g.buildingOccupiedTiles(nil)
 	occupied[[2]int{TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)}] = true
 	for _, n := range g.world.NPCs {
 		if n != nil {
@@ -244,7 +244,7 @@ func (g *MMGame) updateAlchemyHarvest() {
 	if r.search == nil || r.search.day != day {
 		ts := float64(g.config.GetTileSize())
 		start := [2]int{TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)}
-		r.search = &harvestSearch{region: region, day: day, start: start, queue: [][2]int{start}, seen: map[[2]int]bool{start: true}, occupied: g.harvestOccupied(), buildings: g.buildingOccupiedTiles()}
+		r.search = &harvestSearch{region: region, day: day, start: start, queue: [][2]int{start}, seen: map[[2]int]bool{start: true}, occupied: g.harvestOccupied(), buildings: g.buildingOccupiedTiles(nil)}
 	}
 	if !g.advanceHarvestSearch(r.search) {
 		return
@@ -349,7 +349,7 @@ func (g *MMGame) syncHarvestProps() {
 	}
 	g.world.NPCs = kept
 	ts := float64(g.config.GetTileSize())
-	buildings := g.buildingOccupiedTiles()
+	buildings := g.buildingOccupiedTiles(nil)
 	npcTiles := map[[2]int]bool{}
 	for _, n := range g.world.NPCs {
 		if n != nil {

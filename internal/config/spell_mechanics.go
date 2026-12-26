@@ -9,8 +9,6 @@ import (
 	damagecalc "ugataima/internal/damage"
 )
 
-// SpellMechanicConfig is the shared authored contract for advanced spell effects.
-// Mastery ladders run from Novice to Grandmaster; durations are gameplay seconds.
 // SpellDamageType is THE element of a spell's hit: its mechanic may deal
 // another than the school it is learned from.
 func SpellDamageType(school string, mechanic *SpellMechanicConfig) (damagecalc.Type, error) {
@@ -20,6 +18,8 @@ func SpellDamageType(school string, mechanic *SpellMechanicConfig) (damagecalc.T
 	return damagecalc.ParseType(school)
 }
 
+// SpellMechanicConfig is the shared authored contract for advanced spell effects.
+// Mastery ladders run from Novice to Grandmaster; durations are gameplay seconds.
 type SpellMechanicConfig struct {
 	ReapplyImmunitySeconds int          `yaml:"reapply_immunity_seconds,omitempty"`
 	Kind                   MechanicKind `yaml:"kind"`

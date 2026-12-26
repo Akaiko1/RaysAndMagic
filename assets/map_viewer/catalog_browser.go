@@ -74,7 +74,8 @@ func (v *viewer) catalogMapReady() bool {
 type catalogControl struct {
 	r            rect
 	label, field string
-	action       func()
+	action       func()                    // nil without a field: nothing to do now, drawn muted
+	draw         func(*ebiten.Image, rect) // instead of the plain button
 }
 
 // canvasSize is the logical canvas every page lays out in: the window size,
@@ -203,7 +204,7 @@ func (v *viewer) catalogControls() []catalogControl {
 	x, y := l.mapAreaX, pageBarHeight+12
 	var out []catalogControl
 	add := func(w int, label, field string, action func()) {
-		out = append(out, catalogControl{rect{x, y, w, 30}, label, field, action})
+		out = append(out, catalogControl{r: rect{x, y, w, 30}, label: label, field: field, action: action})
 		x += w + 8
 	}
 	add(180, "Search maps", "map", nil)
@@ -252,6 +253,9 @@ func (v *viewer) catalogControls() []catalogControl {
 			v.catalogChoose("Choose map", choices, func(s string) { v.selectCatalogMap(indices[s]) })
 		}
 	})
+	if v.wallPageOpen() && v.catalogMapReady() {
+		return append(out, v.wallControls(l)...)
+	}
 	if v.sidebarTab == tabLegend && v.catalogMapReady() {
 		x, y = l.legendX+8, l.mapAreaY+32
 		add(l.legendW-16, "Search palette", "legend", nil)
@@ -341,7 +345,14 @@ func (v *viewer) updateCatalogControls() bool {
 
 func (v *viewer) drawCatalogControls(screen *ebiten.Image) {
 	for _, c := range v.catalogControls() {
+		if c.draw != nil {
+			c.draw(screen, c.r)
+			continue
+		}
 		bg, fg := overlayButton, overlayText
+		if c.action == nil {
+			bg, fg = overlayBG, overlayMuted
+		}
 		label := c.label
 		if text := v.catalogText(c.field); text != nil {
 			bg = overlayInput
@@ -459,7 +470,7 @@ func (v *viewer) legendSubgroup(e legendEntry) string {
 // Reuse the canonical palette before applying display-only grouping/search.
 // Wrapped source labels are rejoined; an object has exactly one selectable row.
 func (v *viewer) filteredLegend() []legendEntry {
-	all := buildLegendEntries(v.tileManager, v.monsterCfg, v.overlay.questLaid, v.currentBiome(), nil)
+	all := buildLegendEntries(v.tileManager, v.monsterCfg, v.overlay.questObjects, v.currentBiome(), nil)
 	var leaves []legendEntry
 	for _, e := range all {
 		if e.Continuation {

@@ -207,18 +207,18 @@ func TestSpellControlsShareStunDiminishingAndRecovery(t *testing.T) {
 	beforeFrames, beforeTurns := m.StunDRMemory.Frames, m.StunDRMemory.Turns
 	CreateMonsterWrapper(m, g.collisionSystem, g.collisionSystem.Snapshot(), g).Update()
 	g.turnBasedMode = true
-	g.tickMonsterTurnStatuses(m, true)
+	g.tickMonsterTurnStatuses(m)
 	if m.StunDRMemory.Frames != beforeFrames || m.StunDRMemory.Turns != beforeTurns {
 		t.Fatal("mode switch recovered DR under active control")
 	}
 	m.Fear, m.Silence = status.DualClock{}, framesClock(0)
 	for range 3 {
-		g.tickMonsterTurnStatuses(m, true)
+		g.tickMonsterTurnStatuses(m)
 	}
 	if m.StunDRStacks != 3 {
 		t.Fatal("DR expired before four free turns")
 	}
-	g.tickMonsterTurnStatuses(m, true)
+	g.tickMonsterTurnStatuses(m)
 	if m.StunDRStacks != 0 {
 		t.Fatal("DR did not recover after four free turns")
 	}

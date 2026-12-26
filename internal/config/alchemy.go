@@ -322,6 +322,9 @@ func ValidateOrdinaryItemGrant(key string) error {
 	if d, _ := GetWeaponDefinition(key); d != nil && d.KitOnly {
 		return fmt.Errorf("kit-only weapon %q cannot be granted by this source", key)
 	}
+	if d, _ := GetWeaponDefinition(key); d != nil && d.MonsterOnly {
+		return fmt.Errorf("monster-only weapon %q cannot be granted by this source", key)
+	}
 	if d, _ := GetItemDefinition(key); d != nil && d.CraftedOnly {
 		return fmt.Errorf("crafted-only item %q cannot be granted by this source", key)
 	}

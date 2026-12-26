@@ -39,7 +39,8 @@ func (g *MMGame) viewFOV() float64 {
 
 // Snapshot visual proportions so an impact retains its anchor after a kill.
 type monsterVisualAnchor struct {
-	spriteName, key        string // key is the monster's key in monsters.yaml
+	actor                  *monster.Monster3D // whose body it is; nil for a fallen or bodiless one
+	spriteName, key        string             // key is the monster's key in monsters.yaml
 	sizeTiles, heightTiles float64
 	flying                 bool
 	bodyCenter             float64 // visible body centre as a share of frame height; 0 = frame centre
@@ -69,7 +70,7 @@ func visualAnchorFor(mon *monster.Monster3D) monsterVisualAnchor {
 	if mon == nil {
 		return monsterVisualAnchor{}
 	}
-	return monsterVisualAnchor{spriteName: mon.GetSpriteType(), key: mon.Key, sizeTiles: mon.GetSizeGameMultiplier(), heightTiles: mon.VisualHeightTiles(),
+	return monsterVisualAnchor{actor: mon, spriteName: mon.GetSpriteType(), key: mon.Key, sizeTiles: mon.GetSizeGameMultiplier(), heightTiles: mon.VisualHeightTiles(),
 		flying: mon.Flying, bodyCenter: mon.BodyCenterFrac, yaw: mon.StandeeYaw, hasYaw: mon.StandeeYawTick != 0}
 }
 

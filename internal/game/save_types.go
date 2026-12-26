@@ -100,7 +100,9 @@ type GameSave struct {
 	TurnBasedMonsterPassesLeft int      `json:"turn_based_monster_passes_left,omitempty"`
 	TurnBasedMonsterPassDelay  int      `json:"turn_based_monster_pass_delay,omitempty" ticks:"frames"`
 	TurnBasedMonsterStatusTick bool     `json:"turn_based_monster_status_tick,omitempty"`
-	TurnBasedMonsterStunned    []string `json:"turn_based_monster_stunned,omitempty"`
+	TurnBasedMonsterStunned    []string `json:"turn_based_monster_stunned,omitempty"` // older saves: every lost turn
+	TurnBasedMonsterSlowed     []string `json:"turn_based_monster_slowed,omitempty"`
+	LostTurnFrames             int      `json:"lost_turn_frames,omitempty" ticks:"frames"`
 
 	// Utility/buff state
 	// CardSummonCDFrames is the legacy shared timer (load-only migration).
@@ -226,6 +228,7 @@ type CharacterSave struct {
 	SpellRegenTimer       int                `json:"spell_regen_timer,omitempty" ticks:"frames"` // legacy RT frames since the last payout
 	HPRegenTimer          int                `json:"hp_regen_timer,omitempty" ticks:"frames"`    // legacy, as SpellRegenTimer
 	Stun                  *status.DualClock  `json:"stun_clock,omitempty"`
+	StunTookTurn          bool               `json:"stun_took_turn,omitempty"`
 	StunDRStacks          int                `json:"stun_dr_stacks,omitempty"`
 	StunDRMemory          *status.DualClock  `json:"stun_dr_memory_clock,omitempty"`
 	ArmorMelt             *status.DualClock  `json:"armor_melt,omitempty"`

@@ -605,7 +605,7 @@ func (a *balanceArena) nearestFoe() *monster.Monster3D {
 	var best *monster.Monster3D
 	bestD := math.MaxFloat64
 	for _, m := range a.g.world.Monsters {
-		if !balanceFoe(m) || !pointerAttackable(m) {
+		if !balanceFoe(m) || !pointerAttackable(m) || m.IsDamageInvulnerable() {
 			continue
 		}
 		if d := math.Hypot(m.X-a.g.camera.X, m.Y-a.g.camera.Y); d < bestD {

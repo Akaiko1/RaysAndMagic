@@ -146,8 +146,6 @@ func (v *viewer) overlayDraft() *overlayDocument {
 	return v.overlay.documents[v.maps[v.mapIndex].Key]
 }
 
-// overlayDoc is the current map's draft, opened from the files when there is
-// none. It reads catalogs and files: never call it from Draw.
 // regroundMaps grounds every Maps grid's objects from the loaded catalog, as
 // loading its file would: a stamp an earlier or draft catalog gave never stays
 // as authored ground. Call it whenever that catalog changes.
@@ -159,6 +157,8 @@ func (v *viewer) regroundMaps() {
 	}
 }
 
+// overlayDoc is the current map's draft, opened from the files when there is
+// none. It reads catalogs and files: never call it from Draw.
 func (v *viewer) overlayDoc() *overlayDocument {
 	if d := v.overlayDraft(); d != nil || len(v.maps) == 0 {
 		return d
@@ -166,9 +166,11 @@ func (v *viewer) overlayDoc() *overlayDocument {
 	if v.overlay.documents == nil {
 		v.overlay.documents = map[string]*overlayDocument{}
 	}
-	m := v.maps[v.mapIndex]
+	questsBase, _ := os.ReadFile(overlayQuestsPath)
 	v.loadOverlayCatalogs()
-	d := &overlayDocument{key: m.Key, state: overlayState{Data: m.Data.Clone(), NPCs: map[string]*character.NPCData{}}}
+	m := v.maps[v.mapIndex]
+	d := &overlayDocument{key: m.Key, state: overlayState{Data: m.Data.Clone(), NPCs: map[string]*character.NPCData{}, Laid: slices.Clone(m.Placed)}}
+	d.questsBase = questsBase
 	// Each baseline is the bytes its part of the draft was read from: Data
 	// and Config at load, the rest now.
 	d.configBase, d.mapBase = m.ConfigBase, m.DiskBase
@@ -192,7 +194,6 @@ func (v *viewer) overlayDoc() *overlayDocument {
 	if d.authored(); d.authoredErr != nil && d.err == "" {
 		d.err = fmt.Sprintf("npcs.yaml: %v; objects show the loaded definitions and cannot be saved", d.authoredErr)
 	}
-	d.questsBase, _ = os.ReadFile(overlayQuestsPath)
 	d.originalNPCs = map[string]*character.NPCData{}
 	if d.state.Data != nil {
 		for _, spawn := range d.state.Data.NPCSpawns {
@@ -302,6 +303,9 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 	if !bytes.Equal(inMaps, opened) {
 		return nil, fmt.Errorf("Map geometry changed in Maps; reload this overlay first")
 	}
+	if !samePlacements(m.Placed, d.saved.Laid) {
+		return nil, fmt.Errorf("What quests put here changed in Maps or on disk; reload this overlay first")
+	}
 	mapPath := m.Config.Path()
 	mapNow, err := os.ReadFile(mapPath)
 	if err != nil {
@@ -351,18 +355,21 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 			return nil, err
 		}
 	}
-	// A changed boss archetype takes this map's clear reward and the quest
-	// objectives waiting for it along.
 	var questsNow, questsNext []byte
-	if oldBoss, newBoss := d.bossRename(); oldBoss != "" {
-		anyMonster := func(map[string]any) bool { return true }
-		if next, _, err = overlayRenameBoss(next, []string{"maps", d.key, "clear_encounters"}, anyMonster, "type", oldBoss, newBoss); err != nil {
-			return nil, err
-		}
+	oldBoss, newBoss := d.bossRename()
+	if oldBoss != "" || !samePlacements(d.state.Laid, m.PlacedDisk) {
 		if questsNow, err = os.ReadFile(overlayQuestsPath); err != nil {
 			return nil, err
 		}
 		questsNext = questsNow
+	}
+	// A changed boss archetype takes this map's clear reward and the quest
+	// objectives waiting for it along.
+	if oldBoss != "" {
+		anyMonster := func(map[string]any) bool { return true }
+		if next, _, err = overlayRenameBoss(next, []string{"maps", d.key, "clear_encounters"}, anyMonster, "type", oldBoss, newBoss); err != nil {
+			return nil, err
+		}
 		var catalog struct {
 			Quests map[string]any `yaml:"quests"`
 		}
@@ -384,9 +391,12 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 				return nil, fmt.Errorf("Quest %s changed on disk; reload before saving", id)
 			}
 		}
-		if bytes.Equal(questsNext, questsNow) {
-			questsNow, questsNext = nil, nil
-		}
+	}
+	if questsNext, err = layPlacements(questsNext, d.key, m.PlacedDisk, d.state.Laid); err != nil {
+		return nil, err
+	}
+	if bytes.Equal(questsNext, questsNow) {
+		questsNow, questsNext = nil, nil
 	}
 	// Validate the actual merged document, including references from other maps.
 	var cfg config.MapConfigs
@@ -484,9 +494,11 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 				config.GlobalBossMechanics = rules
 			}
 		}
+		m.Placed = slices.Clone(d.state.Laid)
+		m.PlacedDisk = m.Placed
 		if questsNext != nil {
 			d.questsBase = questsNext
-			v.loadOverlayCatalogs()
+			v.adoptQuests(questsNow, questsNext)
 		}
 		m.Config.RespawnDays = d.state.RespawnDays
 		m.Config.Adventure = overlayClone(&d.state.Adventure)

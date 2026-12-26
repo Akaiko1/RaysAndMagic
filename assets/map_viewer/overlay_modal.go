@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"slices"
 	"strings"
@@ -131,7 +132,7 @@ func (v *viewer) updateOverlayModal() {
 	}
 	opts := m.options()
 	if len(opts) > 0 {
-		if wheel != 0 {
+		if wheel != 0 && m.picture == nil {
 			m.focus = 0
 		}
 		m.scroll = clampInt(m.scroll-int(wheel*3), 0, max(0, len(opts)-overlayChoiceRows))
@@ -148,6 +149,15 @@ func (v *viewer) updateOverlayModal() {
 		if m.multi && m.focus > 0 && m.focus <= len(opts) && inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 			m.toggle(opts[m.focus-1])
 		}
+		if at := image.Pt(mx, my); m.picture != nil {
+			// The sample shows what Enter applies: pointer and keys move one focus,
+			// and it stays on a row in view.
+			if i := m.optionAt(mx, my); i >= 0 && (at != m.mouse || wheel != 0) {
+				m.focus = i + 1
+			}
+			m.focus = clampInt(m.focus, m.scroll+1, min(len(opts), m.scroll+overlayChoiceRows))
+			m.mouse = at
+		}
 	}
 	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		return
@@ -160,11 +170,7 @@ func (v *viewer) updateOverlayModal() {
 		submit()
 		return
 	}
-	if len(m.choices) > 0 && pointInRect(mx, my, 340, 272, 520, 360) {
-		i := (my-272)/30 + m.scroll
-		if i >= len(opts) {
-			return
-		}
+	if i := m.optionAt(mx, my); i >= 0 {
 		value := opts[i]
 		if !m.multi {
 			apply(value)
@@ -176,6 +182,21 @@ func (v *viewer) updateOverlayModal() {
 }
 
 const overlayChoiceRows = 12
+
+// optionAt is the option of the list at a point, -1 for none.
+func (m *overlayModal) optionAt(x, y int) int {
+	i := (y-272)/30 + m.scroll
+	if !pointInRect(x, y, 340, 272, 520, 360) || i >= len(m.options()) {
+		return -1
+	}
+	return i
+}
+
+// focusOn puts the focus on a choice and in view, on the first without it.
+func (m *overlayModal) focusOn(choice string) {
+	i := max(0, slices.Index(m.choices, choice))
+	m.focus, m.scroll = i+1, max(0, i+1-overlayChoiceRows)
+}
 
 // One submission path for the button and keyboard. An unfiltered list
 // must not silently choose the first match on Enter.
@@ -290,6 +311,18 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 				hint = fmt.Sprintf("%d selected   Up/Down: focus   Tab: toggle   Enter: apply", len(m.selected))
 			}
 			game.DrawShadedText(screen, hint, ox+340, oy+634, overlayMuted)
+			if m.picture != nil && len(opts) > 0 {
+				choice := opts[max(0, m.focus-1)]
+				// The room beside the modal at the smallest canvas.
+				caption := wrapTooltipLines(choice, game.ShadedTextColumns(256))
+				box := rect{ox + 896, oy + 140, 288, 296 + len(caption)*wallPageLine}
+				drawFilledRect(screen, box.x, box.y, box.w, box.h, overlayBG)
+				drawRectBorder(screen, box.x, box.y, box.w, box.h, 1, overlayBorder)
+				m.picture(screen, choice, rect{box.x + 16, box.y + 16, 256, 256})
+				for i, row := range caption {
+					game.DrawShadedText(screen, row, box.x+16, box.y+284+i*wallPageLine, overlayText)
+				}
+			}
 			if len(opts) == 0 {
 				game.DrawPlainText(screen, "No matching options.", ox+348, oy+285)
 			}
@@ -372,7 +405,7 @@ func (v *viewer) reloadOverlay(key string) {
 		}
 		v.setEditorQuestDefs(questConfig.Quests)
 		v.overlay.catalogs = staged.overlay.catalogs
-		v.maps[v.mapIndex] = m
+		v.maps[v.mapIndex] = staged.maps[0]
 		v.regroundMaps()
 		v.overlay.documents[key] = next
 		v.overlaySelect("settings", 0)

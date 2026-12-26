@@ -47,7 +47,7 @@ func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy fl
 		_, size = anchor.frame(g, z, ground, size, sx, 0)
 		out = append(out, UnifiedSpriteRenderData{
 			spriteType: SpriteTypeTechniqueHit, tileX: i, screenXF: sx, sizeF: size,
-			depthPerp: z, paintAhead: 2 * paintDepthTie,
+			depthPerp: z, monster: r.flashOn(v.target, x, y),
 		})
 	}
 	return out

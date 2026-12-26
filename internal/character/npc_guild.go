@@ -46,7 +46,7 @@ func validateGuildService(key string, n *NPCData) error {
 	if n.RenderCategory != n.OnlyRenderCategory() || n.HideWhenVisited || n.Dialogue == nil || n.Dialogue.Greeting == "" {
 		return fmt.Errorf("NPC %q: guild requires a visible landmark and greeting", key)
 	}
-	if n.TownPortal || len(n.Inventory) > 0 || n.StockWeaponsRarity != "" || len(n.Spells) > 0 || len(n.Dialogue.Choices) > 0 {
+	if n.TownPortal || n.hasStock() || len(n.Spells) > 0 || len(n.Dialogue.Choices) > 0 {
 		return fmt.Errorf("NPC %q: guild owns its ledger and membership-gated portal; ordinary portal, stock, spells and choices are not supported", key)
 	}
 	return nil

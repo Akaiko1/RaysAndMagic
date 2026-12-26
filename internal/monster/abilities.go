@@ -308,7 +308,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			kind: "rear_blink", present: set(a.RearBlink),
 			problems: func() []string {
 				return append(chance("rear_blink", a.RearBlink.Chance),
-					need(a.RearBlink.RangeTiles >= 2 && a.RearBlink.RangeTiles <= d.RangedAttackRange && (d.ProjectileSpell != "" || d.ProjectileWeapon != ""),
+					need(a.RearBlink.RangeTiles >= 2 && a.RearBlink.RangeTiles <= d.RangedAttackRange && d.HasProjectile(),
 						"rear_blink needs a ranged attack and range_tiles from 2 up to its range")...)
 			},
 			lines: func() []EffectLine {
@@ -402,7 +402,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 					}
 					seen[attack.Key] = true
 					out = append(out, attack.problems(d.Boss)...)
-					if attack.FiredByAbility() && !slices.Contains(a.attackOwners(attack.Trigger), attack.Key) {
+					if owner := a.attackOwner(attack.Trigger); attack.FiredByAbility() && owner != attack.Key {
 						out = append(out, fmt.Sprintf("party_attacks %q: a %s attack fires only as abilities.%s names it", attack.Key, attack.Trigger, attack.Trigger))
 					}
 				}
@@ -435,7 +435,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 					return nil
 				}
 				return append(line(uitext.Text("monster.ability.toll", config.DurationText(t.CooldownSeconds), MonsterNameOf(t.Chime), t.MaxChimes)),
-					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), strings.Join(ring.effects(), ", ")))...)
+					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), ring.damageText()+ring.armorText()))...)
 			},
 		},
 		{
@@ -457,7 +457,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				}
 				return append(line(uitext.Text("monster.ability.judgment", j.DecayPercent)),
 					schoolLine(attack.School.String(), uitext.Text("monster.ability.judgment_strike",
-						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, strings.Join(attack.effects(), ", ")))...)
+						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, attack.damageText()+attack.armorText()))...)
 			},
 		},
 		{
@@ -516,45 +516,29 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 		},
 		{
 			kind: "waves", bossOnly: true, present: set(a.Waves),
-			problems: a.Waves.problems, lines: a.Waves.lines,
+			problems: func() []string {
+				return append(a.Waves.problems(), need(!d.PassiveUntilHit && d.EvadeRadiusTiles == 0,
+					"waves begin when the boss sees the party: drop passive_until_attacked and evade_radius_tiles (passive_until_quest alone holds the waves back until its quest)")...)
+			},
+			lines: a.Waves.lines,
 		},
 		{
 			kind: "spellbook", bossOnly: true, present: set(a.Spellbook),
-			problems: func() []string {
-				b := a.Spellbook
-				problems := append(chance("spellbook", b.Chance), need(b.RangeTiles > 0 && len(b.Spells) > 0, "spellbook needs range_tiles and spells")...)
-				for _, key := range b.Spells {
-					attack := a.PartyAttackByKey(key)
-					problems = append(problems, need(attack != nil && attack.Trigger == PartyAttackSpellbook,
-						fmt.Sprintf("spellbook spell %q must name a party_attacks entry with trigger spellbook", key))...)
-				}
-				return problems
-			},
-			lines: func() []EffectLine {
-				out := line(uitext.Text("monster.ability.spellbook", a.Spellbook.Chance*100, a.Spellbook.RangeTiles))
-				for _, key := range a.Spellbook.Spells {
-					if attack := a.PartyAttackByKey(key); attack != nil {
-						out = append(out, attack.spellLine())
-					}
-				}
-				return out
-			},
+			problems: a.Spellbook.problems, lines: a.Spellbook.lines,
 		},
 	}
 }
 
-// attackOwners lists the party attacks the ability of trigger fires (none for
-// a trigger no ability owns).
-func (a Abilities) attackOwners(trigger PartyAttackTrigger) []string {
+// attackOwner is the key of the party attack the ability of trigger fires
+// ("" for a trigger no ability owns).
+func (a Abilities) attackOwner(trigger PartyAttackTrigger) string {
 	switch trigger {
 	case PartyAttackToll:
-		return []string{a.Toll.RingAttack}
+		return a.Toll.RingAttack
 	case PartyAttackJudgment:
-		return []string{a.Judgment.Attack}
-	case PartyAttackSpellbook:
-		return a.Spellbook.Spells
+		return a.Judgment.Attack
 	}
-	return nil
+	return ""
 }
 
 // PerSummon is how many adds one summon calls: count, one when unset. The

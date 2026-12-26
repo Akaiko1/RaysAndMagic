@@ -1,6 +1,7 @@
 package world
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -38,6 +39,18 @@ func (spawn NPCSpawn) GroundTileKey(npc NPCLookup) string {
 	return ""
 }
 
+// checkEntityGround refuses the ground of an object or a monster when no tile has
+// that key, or when it is a teleporter: one lies on a map as a tile of its own.
+func checkEntityGround(key string) error {
+	switch tile, ok := GlobalTileManager.GetTileTypeFromKey(key); {
+	case !ok:
+		return fmt.Errorf("unknown ground tile %q", key)
+	case IsTeleporterTile(tile):
+		return fmt.Errorf("ground tile %q is a teleporter; lay it as a special tile", key)
+	}
+	return nil
+}
+
 // RebuildFloors is shared by the map loader and editor mutations. Overlay the
 // authored objects and explicit entity ground before resolving any automatic cell.
 func (md *MapData) RebuildFloors(tm *TileManager, biome string, npc NPCLookup) {
@@ -48,7 +61,7 @@ func (md *MapData) RebuildFloors(tm *TileManager, biome string, npc NPCLookup) {
 	previous := md.entityFloors
 	md.entityFloors = make(map[[2]int]entityFloor)
 	add := func(x, y int, recipient FloorRecipient) {
-		if md.hasCell(x, y) {
+		if md.HasCell(x, y) {
 			cell, tile := [2]int{x, y}, md.Tiles[y][x]
 			old, derived := previous[cell]
 			// Only parser placeholders and previously derived ground inherit.
@@ -59,7 +72,7 @@ func (md *MapData) RebuildFloors(tm *TileManager, biome string, npc NPCLookup) {
 		}
 	}
 	for _, spawn := range md.MonsterSpawns {
-		if !md.hasCell(spawn.X, spawn.Y) {
+		if !md.HasCell(spawn.X, spawn.Y) {
 			continue
 		}
 		if tile, ok := tm.GetTileTypeFromKey(spawn.GroundTile); ok {
@@ -70,7 +83,7 @@ func (md *MapData) RebuildFloors(tm *TileManager, biome string, npc NPCLookup) {
 		}
 	}
 	for _, spawn := range md.NPCSpawns {
-		if !md.hasCell(spawn.X, spawn.Y) {
+		if !md.HasCell(spawn.X, spawn.Y) {
 			continue
 		}
 		if tile, ok := tm.GetTileTypeFromKey(spawn.GroundTileKey(npc)); ok {
@@ -81,7 +94,7 @@ func (md *MapData) RebuildFloors(tm *TileManager, biome string, npc NPCLookup) {
 		}
 	}
 	for _, spawn := range md.SpecialTileSpawns {
-		if md.hasCell(spawn.X, spawn.Y) {
+		if md.HasCell(spawn.X, spawn.Y) {
 			md.Tiles[spawn.Y][spawn.X] = spawn.TileType
 			delete(md.entityFloors, [2]int{spawn.X, spawn.Y})
 		}
@@ -99,7 +112,7 @@ func (md *MapData) ReloadGround(tm *TileManager, biome string, npc NPCLookup) {
 	}
 	fallback, _ := tm.BiomeFloor(biome)
 	for _, n := range md.NPCSpawns {
-		if md.hasCell(n.X, n.Y) {
+		if md.HasCell(n.X, n.Y) {
 			md.Tiles[n.Y][n.X] = fallback
 		}
 	}
@@ -119,7 +132,7 @@ func (md *MapData) ClearMonsterGround(tm *TileManager, spawn MonsterSpawn, fallb
 }
 
 func (md *MapData) clearGround(tm *TileManager, x, y int, ground string, fallback TileType3D) bool {
-	if tm == nil || !md.hasCell(x, y) {
+	if tm == nil || !md.HasCell(x, y) {
 		return false
 	}
 	cleared := false
@@ -151,7 +164,7 @@ func (md *MapData) Clone() *MapData {
 	return &out
 }
 
-func (md *MapData) hasCell(x, y int) bool {
+func (md *MapData) HasCell(x, y int) bool {
 	return y >= 0 && y < len(md.Tiles) && x >= 0 && x < len(md.Tiles[y])
 }
 

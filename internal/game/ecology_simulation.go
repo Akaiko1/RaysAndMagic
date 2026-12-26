@@ -38,16 +38,8 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 			v.questManager = g.questManager
 			g.ecologyViews[w] = v
 		}
-		v.party = g.party
-		if tickStatuses {
-			v.turnBasedMonsterStunned = map[*monster.Monster3D]bool{}
-		}
-		v.ecology = g.ecology
-		v.frameCount = g.frameCount
 		v.turnBasedMode = turn
-		v.calendarDay = g.calendarDay
-		v.calendarWeek = g.calendarWeek
-		v.calendarMonth = g.calendarMonth
+		v.followCampaign(g)
 		// Refresh changed spawn rosters and positions without a separate entity list.
 		v.syncEcologyCollisionRoster()
 		v.refreshMonsterAIState()
@@ -65,9 +57,7 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 				if !remoteEcologyActor(m) {
 					continue
 				}
-				if v.tickMonsterTurnStatuses(m, true) {
-					v.turnBasedMonsterStunned[m] = true
-				}
+				v.beginMonsterTurn(m)
 				if !m.IsAlive() {
 					v.combat.finishMonsterKill(m)
 				}
@@ -98,6 +88,17 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 		}
 		g.flushRemoteEcologyDeaths(v)
 	}
+}
+
+// followCampaign brings a detached view up to the party's campaign: the party,
+// the clocks, and the doors and buildings that stand on this map now.
+func (v *MMGame) followCampaign(g *MMGame) {
+	v.party = g.party
+	v.turnBasedMonsterLost = g.turnBasedMonsterLost // one roll of lost turns, saved with the scheduler
+	v.ecology, v.frameCount = g.ecology, g.frameCount
+	v.calendarDay, v.calendarWeek, v.calendarMonth = g.calendarDay, g.calendarWeek, g.calendarMonth
+	v.dayNightIsNight, v.maxPartyLevel, v.adventure = g.dayNightIsNight, g.maxPartyLevel, g.adventure
+	v.refreshNPCBlocks()
 }
 
 func (g *MMGame) syncEcologyCollisionRoster() {
@@ -167,6 +168,9 @@ func (g *MMGame) advanceRemoteEcologyProjectiles() {
 		}
 		v.frameCount = g.frameCount
 		v.ecology = g.ecology
+		if v.gameLoop.hasActiveProjectiles() {
+			v.followCampaign(g) // a door may come between two turns
+		}
 		v.gameLoop.updateProjectilesAndImpacts()
 		g.flushRemoteEcologyDeaths(v)
 	}

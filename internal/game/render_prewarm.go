@@ -1287,6 +1287,10 @@ func (r *Renderer) resetMapRenderResourceResidency() {
 	// private until publication and are cancelled separately on this owner.
 	r.refreshRenderResourceRegistry()
 	r.worldMesh.projectedProps = nil
+	if sheet := r.worldMesh.monitors.sheet; sheet != nil {
+		r.queueRenderRelease(sheet)
+	}
+	r.worldMesh.monitors, r.worldMesh.opts.Images[2] = monitorPictures{}, nil
 	r.mapRenderGeneration++
 	if task := r.mapRenderResourcePrewarmActive; task != nil {
 		r.cancelMapRenderPrewarmTask(task)
@@ -1975,7 +1979,7 @@ func prepareMapRenderSkies(ctx context.Context, names []string, budgets ...*grap
 			if len(budgets) > 0 {
 				budget = budgets[0]
 			}
-			lease, ok := graphics.ReservePNGPreparation(ctx, job.path, budget)
+			lease, ok := graphics.ReservePNGPreparation(ctx, budget, job.path)
 			if !ok {
 				return
 			}

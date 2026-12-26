@@ -441,7 +441,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	oldX, oldY := g.camera.X, g.camera.Y
 	region, lx, ly := g.canonicalPosition(oldX, oldY)
 	maxTiles := config.TierValue(d.Range, tier)
-	terrain := spatialTerrain{World3D: g.world, g: g, region: region, buildings: g.buildingOccupiedTiles()}
+	terrain := spatialTerrain{World3D: g.world, g: g, region: region, buildings: g.buildingOccupiedTiles(g.npcAbsent)}
 	pathTerrain := terrain
 	pathTerrain.passOpenAir = true
 	legalLanding := func(x, y float64) bool {

@@ -241,17 +241,34 @@ func TestOpenWorldStitchGeometry(t *testing.T) {
 		}
 	}
 
-	// An unlisted body fails the boot on a split map as on a stitched one.
-	// Runs last: it leaves the manager half loaded.
+	// Settings that break a load rule fail the boot on a split map as on a
+	// stitched one. Runs last: it leaves the manager half loaded.
 	for _, key := range []string{"culverts", "forest"} {
-		shipped := wm.MapConfigs[key]
-		trimmed := *shipped
-		trimmed.WaterBodies = shipped.WaterBodies[1:]
-		wm.MapConfigs[key] = &trimmed
-		err := wm.LoadAllMaps()
-		wm.MapConfigs[key] = shipped
-		if err == nil || !strings.Contains(err.Error(), "maps."+key+".water_bodies: unlisted water bodies") {
-			t.Errorf("%s without its first water body: LoadAllMaps error = %v", key, err)
+		for _, row := range []struct {
+			name, want string
+			change     func(mc *config.MapConfig)
+		}{
+			{"an unlisted water body", "maps." + key + ".water_bodies: unlisted water bodies", func(mc *config.MapConfig) {
+				mc.WaterBodies = mc.WaterBodies[1:]
+			}},
+			{"a switch nothing throws", "Switch lever: no object on this map operates it", func(mc *config.MapConfig) {
+				var a config.AdventureConfig
+				if mc.Adventure != nil {
+					a = *mc.Adventure
+				}
+				a.Controls = append(slices.Clone(a.Controls), config.EnvironmentControl{ID: "lever"})
+				mc.Adventure = &a
+			}},
+		} {
+			shipped := wm.MapConfigs[key]
+			broken := *shipped
+			row.change(&broken)
+			wm.MapConfigs[key] = &broken
+			err := wm.LoadAllMaps()
+			wm.MapConfigs[key] = shipped
+			if err == nil || !strings.Contains(err.Error(), row.want) {
+				t.Errorf("%s with %s: LoadAllMaps error = %v", key, row.name, err)
+			}
 		}
 	}
 }

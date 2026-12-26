@@ -12,13 +12,15 @@ import (
 
 // attackOriginCases is one tile of each class the attack-origin rule
 // (World3D.CanProjectileMoveTo) tells apart: walkable floor, non-walkable
-// water and chasm floors, a wall, an opaque and a transparent solid standee.
+// water and chasm floors, a wall, an opaque and a transparent solid standee,
+// the ground under a machine.
 var attackOriginCases = []struct {
 	tile    string
 	allowed bool
 }{
 	{"empty", true}, {"water", true}, {"dragon_cliffs_chasm_floor", true},
 	{"wall", false}, {"tree", false}, {"moss_rock", false},
+	{"ship_machine_deck", false},
 }
 
 func TestFlyingPartyAttackOrigins(t *testing.T) {

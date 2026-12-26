@@ -359,3 +359,21 @@ func TestProjectileContactStopsAtCover(t *testing.T) {
 		}
 	}
 }
+
+// A step that starts and ends on open ground still stops at the corner of a
+// wall it would cut between two ticks.
+func TestFreeShotStopsAtWallCorner(t *testing.T) {
+	for _, walled := range []bool{false, true} {
+		g, ts := summonTileWorld(t)
+		if walled {
+			g.world.Tiles[10][11] = world.TileWall
+		}
+		start := 10.95 * ts
+		g.magicProjectiles = []MagicProjectile{{ID: "corner", X: start, Y: start, VelX: .1 * ts, VelY: .1 * ts, LifeTime: 30, Active: true, SpellType: "fireball", Owner: ProjectileOwnerPlayer}}
+		g.collisionSystem.RegisterEntity(collision.NewEntity("corner", start, start, 4, 4, collision.CollisionTypeProjectile, false))
+		(&GameLoop{game: g}).updateProjectiles()
+		if flies := len(g.magicProjectiles) == 1 && g.magicProjectiles[0].X > 11*ts; flies == walled {
+			t.Errorf("wall beside the path=%v: past the corner=%v", walled, flies)
+		}
+	}
+}

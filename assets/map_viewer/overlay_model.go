@@ -23,6 +23,7 @@ type overlayState struct {
 	Adventure   config.AdventureConfig
 	Data        *world.MapData
 	NPCs        map[string]*character.NPCData
+	Laid        []questPlacement // what quests put on this map
 }
 type overlayDocument struct {
 	originalNPCs                 map[string]*character.NPCData
@@ -47,7 +48,7 @@ func overlayClone[T any](in T) T {
 	return out
 }
 func (s overlayState) clone() overlayState {
-	return overlayState{Mechanics: overlayClone(s.Mechanics), RespawnDays: s.RespawnDays, Adventure: overlayClone(s.Adventure), Data: s.Data.Clone(), NPCs: overlayClone(s.NPCs)}
+	return overlayState{Mechanics: overlayClone(s.Mechanics), RespawnDays: s.RespawnDays, Adventure: overlayClone(s.Adventure), Data: s.Data.Clone(), NPCs: overlayClone(s.NPCs), Laid: slices.Clone(s.Laid)}
 }
 func overlaySame(a, b any) bool {
 	x, _ := json.Marshal(a)
@@ -58,7 +59,7 @@ func overlaySame(a, b any) bool {
 // Compare authored state directly; drawing must not serialize whole maps.
 func (d *overlayDocument) dirty() bool {
 	a, b := &d.state, &d.saved
-	return a.RespawnDays != b.RespawnDays || !reflect.DeepEqual(a.Mechanics, b.Mechanics) ||
+	return a.RespawnDays != b.RespawnDays || !samePlacements(a.Laid, b.Laid) || !reflect.DeepEqual(a.Mechanics, b.Mechanics) ||
 		!reflect.DeepEqual(a.Adventure, b.Adventure) || !reflect.DeepEqual(a.NPCs, b.NPCs) || !overlayMapSame(a.Data, b.Data)
 }
 func overlayMapSame(a, b *world.MapData) bool {
@@ -300,26 +301,15 @@ func (d *overlayDocument) lastOperator(i int) string {
 	return ""
 }
 func (d *overlayDocument) freeTile(x, y int, tm *world.TileManager) bool {
+	return d.freeTileFor(-1, x, y, tm)
+}
+
+// freeTileFor is freeTile for object i on the move, whose own building is no
+// obstacle.
+func (d *overlayDocument) freeTileFor(i, x, y int, tm *world.TileManager) bool {
 	data := d.state.Data
-	if x < 0 || y < 0 || x >= data.Width || y >= data.Height || !tm.IsWalkable(data.Tiles[y][x]) || data.StartX == x && data.StartY == y {
-		return false
-	}
-	for _, n := range data.NPCSpawns {
-		if n.X == x && n.Y == y {
-			return false
-		}
-	}
-	for _, n := range data.MonsterSpawns {
-		if n.X == x && n.Y == y {
-			return false
-		}
-	}
-	for _, n := range data.SpecialTileSpawns {
-		if n.X == x && n.Y == y {
-			return false
-		}
-	}
-	return true
+	return data.HasCell(x, y) && thingsAt(data, x, y, d.npc, i) == cellThings{} && tm.IsWalkable(data.Tiles[y][x]) &&
+		!slices.ContainsFunc(d.state.Laid, func(p questPlacement) bool { return p.at(x, y) })
 }
 
 // overlaySwitchGreeting greets on an object that holds a switch row and had

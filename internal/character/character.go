@@ -170,6 +170,9 @@ type MMCharacter struct {
 	burnTickTimer       int
 	// Stun: skips the character's actions.
 	Stun status.DualClock
+	// StunTookTurn: the stun has taken this hero's running party turn, whose end
+	// spends one turn of the clock. Persisted through CharacterSave.
+	StunTookTurn bool
 	// ArmorMelt: a melting monster's hit leaves the hero's armor blunting a
 	// physical hit only as far as an elemental one (ArmorMelted).
 	ArmorMelt status.DualClock
@@ -799,6 +802,7 @@ func (c *MMCharacter) tickStunFrames() {
 		return
 	}
 	if c.Stun.TickFrame() {
+		c.StunTookTurn = false
 		c.RemoveCondition(ConditionStunned)
 	}
 }
@@ -808,8 +812,20 @@ func (c *MMCharacter) StunDR() status.StunDRChain {
 	return status.StunDRChain{Stacks: &c.StunDRStacks, Memory: &c.StunDRMemory}
 }
 
-// TickStunTurn counts down a turn-based stun at the start of the party's turn.
-func (c *MMCharacter) TickStunTurn() {
+// HoldStunTurn starts a party turn: a stunned hero loses it and carries the
+// mark until it ends. Reports whether the turn is lost.
+func (c *MMCharacter) HoldStunTurn() bool {
+	c.StunTookTurn = c.IsStunned()
+	return c.StunTookTurn
+}
+
+// SpendStunTurn ends a party turn: a stun that took it is one turn shorter. One
+// that landed during the turn has cost none yet and keeps its length.
+func (c *MMCharacter) SpendStunTurn() {
+	if !c.StunTookTurn {
+		return
+	}
+	c.StunTookTurn = false
 	if c.Stun.TickTurn() {
 		c.RemoveCondition(ConditionStunned)
 	}
@@ -1029,7 +1045,7 @@ func (c *MMCharacter) CureDamageOverTime() {
 func (c *MMCharacter) clearAfflictionClocks() {
 	status.Clear(&c.PoisonFramesRemaining, &c.poisonTickTimer)
 	status.Clear(&c.BurnFramesRemaining, &c.burnTickTimer)
-	c.Stun = status.DualClock{}
+	c.Stun, c.StunTookTurn = status.DualClock{}, false
 	c.ArmorMelt = status.DualClock{}
 }
 
@@ -1089,7 +1105,12 @@ func (c *MMCharacter) dotTickDamage(key string, ticks int) int {
 
 // ApplyCharStun stuns the character for the given RT frames / TB turns (max with
 // any existing stun). A stunned character takes no action until it wears off.
+// A stun at least as long as what is left takes over the clock, and the running
+// turn, lost already, no longer comes off it: the new one counts from the next.
 func (c *MMCharacter) ApplyCharStun(frames, turns int) {
+	if turns > 0 && turns >= c.Stun.Turns {
+		c.StunTookTurn = false
+	}
 	if c.Stun.Refresh(frames, turns) {
 		c.AddCondition(ConditionStunned)
 	}
@@ -1282,9 +1303,9 @@ func (c *MMCharacter) CanEquipWeapon(weapon items.Item) bool {
 // canWieldWeapon is the weapon gate. statGates false skips stat thresholds
 // (equip_personality_min), which are checked when a weapon is put on only.
 func (c *MMCharacter) canWieldWeapon(weapon items.Item, statGates bool) bool {
-	_, weaponKey, ok := config.WeaponDefOf(weapon)
-	if !ok {
-		return false // Unknown weapon cannot be equipped
+	authored, weaponKey, ok := config.WeaponDefOf(weapon)
+	if !ok || authored.MonsterOnly {
+		return false // unknown, or a monster's own
 	}
 	weaponDef, exists := getWeaponDefinitionFromGlobal(weaponKey)
 	if !exists {

@@ -210,16 +210,12 @@ func (ml *MapLoader) ParseMap(mapPath string, raw []byte, npc NPCLookup) (*MapDa
 		}
 	}
 
-	// A ground override is authored content: a typo must fail the load, not
-	// degrade to ordinary floor with a console warning nobody reads.
 	if GlobalTileManager != nil {
 		for _, spawn := range npcSpawns {
-			if spawn.GroundTile == "" {
-				continue
-			}
-			if _, ok := GlobalTileManager.GetTileTypeFromKey(spawn.GroundTile); !ok {
-				return nil, fmt.Errorf("map %s: NPC %q at (%d,%d) requests unknown ground tile %q",
-					mapPath, spawn.NPCKey, spawn.X, spawn.Y, spawn.GroundTile)
+			if ground := spawn.GroundTileKey(npc); ground != "" {
+				if err := checkEntityGround(ground); err != nil {
+					return nil, fmt.Errorf("map %s: NPC %q at (%d,%d): %w", mapPath, spawn.NPCKey, spawn.X, spawn.Y, err)
+				}
 			}
 		}
 	}
@@ -417,9 +413,8 @@ func (ml *MapLoader) parseTileTokens(line string, lineY int) (string, []NPCSpawn
 				if GlobalTileManager == nil {
 					return "", nil, nil, nil, nil, fmt.Errorf("line %d: tile catalog unavailable", lineY+1)
 				}
-				_, ok := GlobalTileManager.GetTileTypeFromKey(ground)
-				if !ok {
-					return "", nil, nil, nil, nil, fmt.Errorf("line %d: unknown monster ground %q", lineY+1, ground)
+				if err := checkEntityGround(ground); err != nil {
+					return "", nil, nil, nil, nil, fmt.Errorf("line %d: monster %q: %w", lineY+1, key, err)
 				}
 			}
 

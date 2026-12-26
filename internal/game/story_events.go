@@ -369,9 +369,10 @@ func (g *MMGame) storyCalm() bool {
 }
 
 // nextStoryEvent is the queue index of the event that may take the screen
-// now, or -1. The victory screen freezes the world, so over it the queue plays
-// at once and in order, whatever still fights - the ending, queued at victory,
-// last; anywhere else the head waits for a calm frame.
+// now, or -1. The victory freezes the world, so the queue then plays at once and
+// in order, whatever still fights - the ending, queued at the victory, last - and
+// the victory panel waits for it (victoryPanelUp); anywhere else the head waits
+// for a calm frame.
 func (g *MMGame) nextStoryEvent() int {
 	if len(g.storyQueue) == 0 || g.storyScreen != nil || g.appScreen != AppScreenInGame {
 		return -1

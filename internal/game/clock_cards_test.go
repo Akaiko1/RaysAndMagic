@@ -147,6 +147,7 @@ func TestHeavyPendulumStunnedBonus(t *testing.T) {
 		{"stunned, weapon", 1, true, false, 125},
 		{"stunned, spell", 1, true, true, 125},
 		{"two copies", 2, true, false, 156},
+		{"last stunned turn", 1, true, false, 125},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g.cardSlots = [MaxCardSlots]cardSlot{}
@@ -157,6 +158,10 @@ func TestHeavyPendulumStunnedBonus(t *testing.T) {
 			m, other := partyDamageTargets(g, tile)
 			if tc.stunned {
 				m.Stun, other.Stun = status.DualClock{Frames: 300, Turns: 2}, status.DualClock{Frames: 300, Turns: 2}
+			}
+			if tc.name == "last stunned turn" { // its clock is spent, the turn is still lost
+				g.turnBasedMode, m.Stun = true, status.DualClock{}
+				g.turnBasedMonsterLost = map[*monsterPkg.Monster3D]lostTurn{m: turnLostToStun}
 			}
 			before := m.HitPoints
 			cs.applyPartyMonsterAttack(m, cs.newPartyMonsterAttack(100, 0, "physical", 0, nil, "Test", false, tc.spell, false))

@@ -7,6 +7,7 @@ import (
 	"ugataima/internal/config"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
+	"ugataima/internal/world"
 )
 
 // PortalBuff is the registry buff a teleporter keeps on the party
@@ -22,6 +23,49 @@ func (g *MMGame) validatePortalBuffs(tiles map[string]*config.TileData) error {
 	for _, key := range sortedMapKeys(tiles) {
 		if p := tiles[key].Properties; p != nil && p.PortalBuff != "" && !g.isTimedBuffID(p.PortalBuff) {
 			return fmt.Errorf("special_tiles.yaml: tile %q portal_buff: %q is not a timed party buff", key, p.PortalBuff)
+		}
+	}
+	return nil
+}
+
+// validatePortalBuffMaps refuses a portal end whose map cannot hold its buff:
+// the spell needs the open sky and the map has none (skyRefuses). It reads the
+// portals that stand on the maps and those a completed quest lays.
+func (g *MMGame) validatePortalBuffMaps() error {
+	wm := world.GlobalWorldManager
+	if wm == nil || world.GlobalTileManager == nil {
+		return nil
+	}
+	check := func(tileKey, mapKey string) error {
+		tile := world.GlobalTileManager.GetTileDataByKey(tileKey)
+		if !tile.IsTeleporter() || tile.Properties == nil || tile.Properties.PortalBuff == "" {
+			return nil
+		}
+		def, err := spells.GetSpellDefinitionByID(spells.SpellID(tile.Properties.PortalBuff))
+		if err != nil || !skyRefuses(def, mapKey) {
+			return nil // an unknown buff is validatePortalBuffs' error
+		}
+		return fmt.Errorf("special_tiles.yaml: portal %q brings the party to map %q with portal_buff: %s, which needs the open sky, and that map has none; use another buff or lay the portal on an outdoor map", tileKey, mapKey, def.ID)
+	}
+	if reg := wm.GlobalTeleporterRegistry; reg != nil {
+		for _, t := range reg.Teleporters {
+			if err := check(t.TileKey, t.MapKey); err != nil {
+				return err
+			}
+		}
+	}
+	if g.questManager == nil {
+		return nil
+	}
+	defs := g.questManager.Definitions()
+	for _, id := range sortedMapKeys(defs) {
+		if defs[id] == nil {
+			continue
+		}
+		for _, tc := range defs[id].OnCompleteTiles {
+			if err := check(tc.Tile, tc.Map); err != nil {
+				return fmt.Errorf("quest %q on_complete_tiles: %w", id, err)
+			}
 		}
 	}
 	return nil

@@ -62,7 +62,8 @@ func TestRestCuresLivingConditions(t *testing.T) {
 					}
 					m.TickPoison(240, 120)
 					m.TickBurn(240, 120)
-					m.TickStunTurn()
+					m.HoldStunTurn()
+					m.SpendStunTurn()
 					if m.HitPoints != m.MaxHitPoints || m.SpellPoints != m.MaxSpellPoints {
 						t.Fatal("a cured effect resumed after rest or a mode switch")
 					}

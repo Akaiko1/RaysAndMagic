@@ -100,6 +100,34 @@ func TestBeaconRejectsPreviousDungeonGeneration(t *testing.T) {
 	}
 }
 
+// A mark holds while its place is free: a gate a champion shut on that map, or a
+// building that has come there since, refuses the recall.
+func TestBeaconRefusesABarredPlace(t *testing.T) {
+	g, wm, ts := travelFixture(t)
+	there := wm.LoadedMaps["other"]
+	gate := doorNPC(TileCenterFromTile(10, 10, ts))
+	tower := &character.NPC{Name: "Tower", RenderCategory: character.RenderLandmark, GridSpanTiles: 2, GridSpanDir: "e"}
+	tower.X, tower.Y = TileCenterFromTile(12, 12, ts)
+	champion := &monster.Monster3D{X: 2.5 * ts, Y: 2.5 * ts, HitPoints: 10, ChampionKey: "duelist"}
+	for _, tc := range []struct {
+		name     string
+		tile     [2]int
+		npcs     []*character.NPC
+		monsters []*monster.Monster3D
+		barred   bool
+	}{
+		{"an open gate", [2]int{10, 10}, []*character.NPC{gate}, nil, false},
+		{"the gate a champion shut", [2]int{10, 10}, []*character.NPC{gate}, []*monster.Monster3D{champion}, true},
+		{"the far tile of a building", [2]int{13, 12}, []*character.NPC{tower}, nil, true},
+	} {
+		there.NPCs, there.Monsters = tc.npcs, tc.monsters
+		x, y := TileCenterFromTile(tc.tile[0], tc.tile[1], ts)
+		if _, err := g.beaconRequest(character.SpellBeacon{MapKey: "other", X: x, Y: y}); (err != nil) != tc.barred {
+			t.Errorf("%s: recall refused with %v, want barred=%v", tc.name, err, tc.barred)
+		}
+	}
+}
+
 func TestBeaconDepthsRequiresBreathingAndReturnsToCastPoint(t *testing.T) {
 	for _, tb := range []bool{false, true} {
 		g, wm, ts := travelFixture(t)

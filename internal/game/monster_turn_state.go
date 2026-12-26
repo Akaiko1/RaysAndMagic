@@ -2,6 +2,15 @@ package game
 
 import "ugataima/internal/monster"
 
+// lostTurn is what took a monster's turn before it could act.
+type lostTurn int
+
+const (
+	turnKept lostTurn = iota
+	turnLostToStun
+	turnLostToSlow
+)
+
 // monsterTurnState is the persisted TB scheduler state. The embedded field
 // names preserve the save adapter and existing fixtures, while all normal
 // pass transitions go through beginPass/finishPass/resetPasses.
@@ -11,7 +20,7 @@ type monsterTurnState struct {
 	turnBasedMonsterPassesLeft  int
 	turnBasedMonsterPassDelay   int
 	turnBasedMonsterStatusTick  bool
-	turnBasedMonsterStunned     map[*monster.Monster3D]bool
+	turnBasedMonsterLost        map[*monster.Monster3D]lostTurn // of this monster turn, for all its passes
 }
 
 // monsterPasses is a monster turn's pass count: one, and the anti-kiting
@@ -31,7 +40,7 @@ func (s *monsterTurnState) startPasses() {
 	s.turnBasedMonsterPassesLeft = s.plannedPasses()
 	s.turnBasedExtraMonsterAction = false
 	s.turnBasedMonsterStatusTick = false
-	s.turnBasedMonsterStunned = make(map[*monster.Monster3D]bool)
+	s.turnBasedMonsterLost = make(map[*monster.Monster3D]lostTurn)
 }
 
 // beginPass advances the frame delay independently of turn-status cadence.
@@ -64,6 +73,7 @@ func (s *monsterTurnState) finishPass(delay int) bool {
 func (g *MMGame) resetTurnBasedRound() {
 	g.currentTurn = 0
 	g.partyTurnSerial++
+	g.lostTurnFrames = 0
 	g.partyActionsUsed = 0
 	g.partyPenaltyFreeActionsUsed = 0
 	g.monsterTurnResolved = false
@@ -75,5 +85,5 @@ func (s *monsterTurnState) resetPasses() {
 	s.turnBasedMonsterPassesLeft = 0
 	s.turnBasedMonsterPassDelay = 0
 	s.turnBasedMonsterStatusTick = false
-	s.turnBasedMonsterStunned = nil
+	s.turnBasedMonsterLost = nil
 }

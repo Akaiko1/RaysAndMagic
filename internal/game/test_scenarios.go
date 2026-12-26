@@ -33,7 +33,8 @@ type TestScenario struct {
 	Items      []string         `yaml:"items"`
 	Weapons    []string         `yaml:"weapons"`
 	Quests     []string         `yaml:"quests"`
-	// CompletedQuests are done before the start: their map changes stand.
+	// CompletedQuests are done before the start: their map changes stand, and no
+	// quest calls what a completed hunt was for.
 	CompletedQuests []string `yaml:"completed_quests"`
 	// Switches are the start map's adventure.controls thrown before the start.
 	Switches []string `yaml:"switches"`
@@ -200,6 +201,9 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	}
 	var loot []items.Item
 	for _, key := range s.Weapons {
+		if err := config.ValidateOrdinaryItemGrant(key); err != nil {
+			return fmt.Errorf("scenario: %w", err)
+		}
 		it, err := items.TryCreateWeaponFromYAML(key)
 		if err != nil {
 			return err
@@ -374,6 +378,9 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	}
 	for _, id := range s.StorySeen {
 		g.markStorySeen(storyEvent(id), g.currentCalendarDay())
+	}
+	for _, id := range s.CompletedQuests {
+		g.eachUnfiredQuarry(g.questManager.Definitions()[id], g.markQuestSpawnFired)
 	}
 	for _, id := range s.CompletedQuests {
 		if g.questManager.GetQuest(id) == nil {

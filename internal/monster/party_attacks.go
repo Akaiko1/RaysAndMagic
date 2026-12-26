@@ -30,33 +30,6 @@ type PartyAttack struct {
 	Riders        Riders              `yaml:"riders"`
 	IgnoreArmor   bool                `yaml:"ignore_armor,omitempty"`
 	RangeTiles    float64             `yaml:"range_tiles,omitempty"` // a nova's reach
-	// SpellKey names the spells.yaml spell this attack is: its name and damage
-	// school come from there.
-	SpellKey string `yaml:"spell,omitempty"`
-	// DrainPercent heals the monster by this share of the HP it takes.
-	DrainPercent int `yaml:"drain_percent,omitempty"`
-	// StunSeconds stuns each struck member, whole rounds in both modes.
-	StunSeconds int `yaml:"stun_seconds,omitempty"`
-	// Overlay is the cast overlay the party sees it by (cast_overlay styles).
-	Overlay string `yaml:"overlay,omitempty"`
-}
-
-// adoptSpell takes the name, the school and, when the entry names none, the
-// cast overlay of the spell it names; without the spell catalog (monster-only
-// tools) it stays as authored, and ValidateCatalogReferences reports a key the
-// catalog lacks.
-func (a *PartyAttack) adoptSpell() {
-	spell, ok := config.GetSpellDefinition(a.SpellKey)
-	if a.SpellKey == "" || !ok {
-		return
-	}
-	a.Name = spell.Name
-	if t, err := config.SpellDamageType(spell.School, spell.Mechanic); err == nil {
-		a.School = t
-	}
-	if a.Overlay == "" && spell.Graphics != nil {
-		a.Overlay = spell.Graphics.CastOverlay
-	}
 }
 
 // DamageBand is the band each struck member rolls in: the monster's attack
@@ -80,14 +53,11 @@ const (
 	// PartyAttackJudgment strikes the hero a judgment weighs
 	// (abilities.judgment.attack).
 	PartyAttackJudgment PartyAttackTrigger = "judgment"
-	// PartyAttackSpellbook is a spell of the boss's book: one of them is cast
-	// in place of its attack (abilities.spellbook).
-	PartyAttackSpellbook PartyAttackTrigger = "spellbook"
 )
 
 // FiredByAbility reports an entry that never rolls: its ability lands it.
 func (a PartyAttack) FiredByAbility() bool {
-	return a.Trigger == PartyAttackToll || a.Trigger == PartyAttackJudgment || a.Trigger == PartyAttackSpellbook
+	return a.Trigger == PartyAttackToll || a.Trigger == PartyAttackJudgment
 }
 
 // PartyAttackDelivery is the channel a party attack arrives on.
@@ -96,7 +66,8 @@ type PartyAttackDelivery string
 const (
 	// PartyAttackSpell is a spell channel: magic wards absorb it.
 	PartyAttackSpell PartyAttackDelivery = "spell"
-	// PartyAttackShot is a weapon shot: the ranged ward stops it.
+	// PartyAttackShot is a weapon shot, for an attack-trigger entry only: the
+	// ranged ward cuts its damage.
 	PartyAttackShot PartyAttackDelivery = "shot"
 )
 
@@ -135,37 +106,31 @@ func (a PartyAttack) problems(boss bool) []string {
 		}
 	}
 	add(a.Key != "", "needs a key")
-	// A spell's name and school wait for the spell catalog (adoptSpell).
-	named := a.SpellKey == "" || a.Name != ""
-	add(!named || strings.TrimSpace(a.Name) != "", "needs a name")
+	add(strings.TrimSpace(a.Name) != "", "needs a name")
 	switch a.Trigger {
 	case PartyAttackOnAttack:
 		add(a.RangeTiles == 0, "range_tiles is a nova's reach; an attack-trigger entry reaches as far as the attack")
 	case PartyAttackNova:
 		add(boss, "a nova needs boss: true")
 		add(a.RangeTiles > 0, "a nova needs range_tiles")
-	case PartyAttackToll, PartyAttackJudgment, PartyAttackSpellbook:
+	case PartyAttackToll, PartyAttackJudgment:
 		add(boss, "a %s attack needs boss: true", a.Trigger)
 		add(a.RangeTiles == 0, "range_tiles is a nova's reach; a %s attack reaches the party wherever it is", a.Trigger)
 	default:
-		add(false, "trigger must be %q, %q, %q, %q or %q, got %q", PartyAttackOnAttack, PartyAttackNova, PartyAttackToll, PartyAttackJudgment, PartyAttackSpellbook, a.Trigger)
+		add(false, "trigger must be %q, %q, %q or %q, got %q", PartyAttackOnAttack, PartyAttackNova, PartyAttackToll, PartyAttackJudgment, a.Trigger)
 	}
 	add(a.Delivery == PartyAttackSpell || a.Delivery == PartyAttackShot,
 		"delivery must be %q or %q, got %q", PartyAttackSpell, PartyAttackShot, a.Delivery)
+	add(a.Spell() || a.Trigger == PartyAttackOnAttack,
+		"a %s attack must be delivered as a %s: only an attack-trigger entry has the attack's line to shoot along", a.Trigger, PartyAttackSpell)
 	_, err := damagecalc.ParseType(a.School.String())
-	add(!named || err == nil, "needs a known school, got %q", a.School)
+	add(err == nil, "needs a known school, got %q", a.School)
 	if a.FiredByAbility() {
 		add(a.Chance == 0, "a %s attack lands when its ability fires it; it takes no chance", a.Trigger)
 	} else {
 		add(a.Chance > 0 && config.IsProbability(a.Chance), "needs a chance in (0,1]")
 	}
-	add(a.DamagePercent >= 0 && a.DamagePercent <= MaxAttackPercent && (a.DamagePercent > 0 || a.StunSeconds > 0),
-		"needs damage_percent in 1..%d; only an attack that stuns may deal none", MaxAttackPercent)
-	add(a.DrainPercent >= 0 && a.DrainPercent <= 100 && (a.DrainPercent == 0 || a.DamagePercent > 0), "drain_percent is a share (1..100) of its damage")
-	if a.StunSeconds != 0 {
-		err := config.ValidateEffectSeconds("stun_seconds", a.StunSeconds)
-		add(err == nil, "%v", err)
-	}
+	add(a.DamagePercent > 0 && a.DamagePercent <= MaxAttackPercent, "needs damage_percent in 1..%d", MaxAttackPercent)
 	add(a.Riders.Authored(), "needs riders: true or false (whether the monster's on-hit riders ride it)")
 	switch a.Trigger {
 	case PartyAttackJudgment:
@@ -178,9 +143,17 @@ func (a PartyAttack) problems(boss bool) []string {
 	return out
 }
 
-// damageText is the card's "P% of attack as <school>".
+// damageText is the card's "P% of attack as <school>", armorText its note on
+// armor: every line that describes the attack ends with it.
 func (a PartyAttack) damageText() string {
 	return uitext.Text("monster.party_attack.damage", a.DamagePercent, a.School.String())
+}
+
+func (a PartyAttack) armorText() string {
+	if !a.IgnoreArmor {
+		return ""
+	}
+	return uitext.Text("monster.party_attack.ignores_armor")
 }
 
 // targetsText is the card's wording of whom the attack strikes.
@@ -191,46 +164,16 @@ func (a PartyAttack) targetsText() string {
 	return uitext.Text("monster.party_attack.targets_count", a.Targets.Count)
 }
 
-// effects is what the attack does to each it strikes, the damage first.
-func (a PartyAttack) effects() []string {
-	var effects []string
-	if a.DamagePercent > 0 {
-		effects = append(effects, a.damageText())
-	}
-	if a.IgnoreArmor {
-		effects = append(effects, uitext.Text("monster.party_attack.ignores_armor"))
-	}
-	if a.DrainPercent > 0 {
-		effects = append(effects, uitext.Text("monster.party_attack.drain", a.DrainPercent))
-	}
-	if a.StunSeconds > 0 {
-		effects = append(effects, uitext.Text("monster.party_attack.stun", config.DurationText(a.StunSeconds)))
-	}
-	return effects
-}
-
-// strikeText words a strike on targets: what it does first, whom, and the rest.
-func (a PartyAttack) strikeText(targets string) string {
-	effects := a.effects()
-	if len(effects) == 0 {
-		return targets // an unfinished entry in the editor
-	}
-	return strings.Join(append([]string{uitext.Text("monster.party_attack.strike", effects[0], targets)}, effects[1:]...), ", ")
-}
-
-// spellLine describes a spell of the boss's book on the monster card.
-func (a PartyAttack) spellLine() EffectLine {
-	return EffectLine{Text: uitext.Text("monster.ability.spellbook_spell", a.Name, a.targetsText(), strings.Join(a.effects(), ", ")), School: a.School.String()}
-}
-
 // line describes the entry on the monster card.
 func (a PartyAttack) line() EffectLine {
-	targets := a.targetsText()
+	school := a.School.String()
+	damage, targets := a.damageText(), a.targetsText()
+	extras := ""
 	if a.RangeTiles > 0 {
-		targets += uitext.Text("monster.party_attack.reach", a.RangeTiles)
+		extras += uitext.Text("monster.party_attack.reach", a.RangeTiles)
 	}
 	return EffectLine{
-		Text:   uitext.Text("monster.ability.party_attack", a.Name, a.Chance*100, a.strikeText(targets)),
-		School: a.School.String(),
+		Text:   uitext.Text("monster.ability.party_attack", a.Name, a.Chance*100, damage, targets, extras+a.armorText()),
+		School: school,
 	}
 }

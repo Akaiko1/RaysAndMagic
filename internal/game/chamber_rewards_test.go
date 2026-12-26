@@ -635,6 +635,7 @@ func TestChamberReturningGaleLegsShareHitRules(t *testing.T) {
 				switch rule {
 				case "binding":
 					ch.Skills[character.SkillDarkElfBinding] = &character.Skill{Mastery: character.MasteryNovice}
+					m.Speed = 1 // what never walks is not bound
 				default:
 					m.Pacified, m.PacifiedClock, m.PerfectDodge = true, framesClock(1000), 100
 				}
@@ -835,7 +836,7 @@ func TestChamberWildfireLastBurnTick(t *testing.T) {
 			m.ApplyBurn(1, 0)
 			m.RestoreDoTTickTimers(0, g.config.GetTPS()-1)
 			if tb {
-				g.tickMonsterTurnStatuses(m, true)
+				g.tickMonsterTurnStatuses(m)
 			} else {
 				m.TickBurn()
 			}

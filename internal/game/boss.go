@@ -16,13 +16,11 @@ import (
 // this file owns only their shared RT/TB sequencing.
 
 // bossDisabled reports whether crowd control should suppress a boss action:
-// stun (either mode), charm, or bind. The RT/TB monster loops already skip
-// disabled monsters before reaching updateBoss; this guards the few paths that
-// don't (and documents intent). It reads the live stun clock, so a blow is
-// judged when it lands; monsterStunHeld answers whether the monster's own
-// action this frame or turn is skipped.
+// a stun, through the last turn it takes (monsterShowsStun), charm, or bind.
+// The RT/TB monster loops already skip disabled monsters before reaching
+// updateBoss; this guards the paths beside them, a dodge or an answer to a blow.
 func (cs *CombatSystem) bossDisabled(m *monsterPkg.Monster3D) bool {
-	return m.Stun.Active() || m.IsPartyControlled()
+	return cs.game.monsterShowsStun(m) || m.IsPartyControlled()
 }
 
 // bossMayAct reports a boss free to use its kit: not disabled, silenced or
@@ -143,8 +141,9 @@ func (cs *CombatSystem) updateBoss(m *monsterPkg.Monster3D, attackTick bool) boo
 		cs.armBossNovaRoll(m)
 		return true
 	}
-	// A spell of its book, or the normal attack (it may melt armor: abilities.melt_armor).
-	return cs.tryBossSpellbook(m)
+	// The normal attack: a spell of its book may take its place
+	// (deliverCommittedAttack), and it may melt armor (abilities.melt_armor).
+	return false
 }
 
 // rollsSummon reports a boss whose summon rolls (chance, first_guaranteed)
@@ -345,7 +344,7 @@ func (cs *CombatSystem) summonSpawnOccupied(x, y float64) bool {
 			return true
 		}
 	}
-	return false
+	return cs.game.npcBarsMonsterAt(w, x, y)
 }
 
 // countLiveSummons counts living monsters this boss has summoned (for SummonMax).

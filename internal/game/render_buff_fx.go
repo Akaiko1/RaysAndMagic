@@ -27,6 +27,7 @@ type buffFxAnim struct {
 	tint         int                      // alien_contact: the bolt's colour, 0 for violet
 	crowd        int                      // alien_contact: how many were still burning when it landed
 	recipients   []*character.MMCharacter // identities at resolution, including delayed autocasts
+	hostile      bool                     // cast at the party by the foe at x, y
 	binding      bool                     // the confirmed waypoint action, independent of the picker lifetime
 	lifetime     int
 	age          int
@@ -67,17 +68,23 @@ func (g *MMGame) partyCardCast(hero *character.MMCharacter) (buffFxAnim, bool) {
 
 func (g *MMGame) playSpellCastFx(def *config.SpellDefinitionConfig, recipients ...*character.MMCharacter) {
 	g.playBuffFx(def.BuffFxSprite)
-	if def.Graphics != nil && def.Graphics.CastOverlay != "" {
-		radius := def.StunRadiusTiles
-		if def.Mechanic != nil {
-			radius = def.Mechanic.RadiusTiles
-		}
-		g.playCastOverlay(buffFxAnim{
-			x: g.camera.X, y: g.camera.Y, radius: radius,
-			overlay: def.Graphics.CastOverlay, weapon: def.Graphics.CastOverlayWeapon, scale: def.Graphics.CastOverlayScale,
-			binding: g.beaconConfirming == beaconMark, recipients: recipients,
-		})
+	if a := spellCastOverlay(def, g.camera.X, g.camera.Y); a.overlay != "" {
+		a.binding, a.recipients = g.beaconConfirming == beaconMark, recipients
+		g.playCastOverlay(a)
 	}
+}
+
+// spellCastOverlay is the overlay a spell cast at x, y plays, with no overlay
+// name when the spell has none.
+func spellCastOverlay(def *config.SpellDefinitionConfig, x, y float64) buffFxAnim {
+	a := buffFxAnim{x: x, y: y, radius: def.StunRadiusTiles}
+	if def.Mechanic != nil {
+		a.radius = def.Mechanic.RadiusTiles
+	}
+	if g := def.Graphics; g != nil {
+		a.overlay, a.weapon, a.scale = g.CastOverlay, g.CastOverlayWeapon, g.CastOverlayScale
+	}
+	return a
 }
 
 // playCastOverlay queues a cast overlay for as long as its style plays.

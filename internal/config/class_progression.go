@@ -79,10 +79,24 @@ func validateClassProgression(key string, c ClassStats) error {
 	return nil
 }
 
-// ValidateClassItems runs once after loading item definitions, before any hero
-// is created. Class supply errors belong to content loading, not recruitment.
-func ValidateClassItems(cfg *Config) error {
+// ValidateStartingSupplies runs once after loading item definitions, before any
+// hero is created. Errors in what a new party or a class starts with belong to
+// content loading, not recruitment.
+func ValidateStartingSupplies(cfg *Config) error {
+	for _, bag := range []struct {
+		field, kind string
+		keys        []string
+	}{{"starting_weapons", "weapon", cfg.Characters.StartingWeapons}, {"starting_items", "item", cfg.Characters.StartingItems}} {
+		for _, key := range bag.keys {
+			if err := validateLootCatalogReference("config.yaml: characters."+bag.field, bag.kind, key); err != nil {
+				return err
+			}
+		}
+	}
 	for key, c := range cfg.Characters.Classes {
+		if d, _ := GetWeaponDefinition(c.MainHand); d != nil && d.MonsterOnly {
+			return fmt.Errorf("config.yaml: class %q: main_hand %q is monster_only; name a weapon a hero can hold", key, c.MainHand)
+		}
 		for _, entry := range c.Items {
 			d, ok := GetItemDefinition(entry.Key)
 			if !ok || d == nil || d.Type != "consumable" || entry.Count < 1 || entry.Count > 999 {

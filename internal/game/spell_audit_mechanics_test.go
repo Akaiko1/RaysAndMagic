@@ -64,7 +64,7 @@ func TestSpellBlastBurstsWhereverTheShotEnds(t *testing.T) {
 					g.combat.CheckProjectileMonsterCollisions()
 				default:
 					open := end == "range"
-					entities.UpdateProjectiles(g.ConvertProjectilesToWrappers(), func(float64, float64) bool { return open })
+					entities.UpdateProjectiles(g.ConvertProjectilesToWrappers(), func(_, _, _, _ float64) bool { return open })
 				}
 				blast := def.AoeRadiusTiles > 0
 				if def.Starfall != nil {

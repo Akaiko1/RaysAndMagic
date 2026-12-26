@@ -398,7 +398,7 @@ spells:
     is_special: false
     status_icon: shrapmetal
     physics: {speed_tiles: 14, range_tiles: *forward_spell_range, hitbox: standard}
-    graphics: {body_tiles: 0.129, color: [191, 219, 255], projectile_fx: shrapmetal}
+    graphics: {body_tiles: 0.129, color: [191, 219, 255], projectile_fx: shrapmetal, cast_overlay: shrapmetal}
     damage_base: 12
     mechanic:
       kind: "shrapmetal"
@@ -1050,7 +1050,7 @@ spells:
     cooldown_seconds: 2.0
     is_special: false
     deals_no_damage: true        # the pacify, not damage, is the effect
-    pacify: true                 # living, not formless: target stops attacking; breaks on any hit
+    pacify: true                 # living, not formless, able to walk: target stops attacking; breaks on any hit
     pacify_duration_seconds: 120 # 2 minutes
     physics:
       speed_tiles: 16.0

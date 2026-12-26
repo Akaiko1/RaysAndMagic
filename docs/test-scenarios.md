@@ -47,7 +47,7 @@ Supported fields:
 | `random_party` | Draw this many (1-4) heroes at random from the roster, each built at `level` in the bench build of its class and race (its own when the bench has one) at the highest bench level not above `level`. Excludes `party`, `bench_party`, the stat targets and `auto_stats`. |
 | `school_mastery` | Raise every open magic school to this mastery. |
 | `story_seen` | Story event ids marked as already shown, without their plates. |
-| `completed_quests` | Quests finished before the start, with the world changes they make (tiles, NPCs that appear after them) and without their rewards. |
+| `completed_quests` | Quests finished before the start, with the world changes they make (tiles, NPCs that appear after them) and without their rewards. No quest calls what a finished hunt was for: with `endgame_triad` done, the three great bosses stay dead. |
 | `cards` | Monster cards already slotted in the album. |
 | `switches` | Adventure switches already thrown on the starting map, by control id. |
 | `food` | The party's food. |

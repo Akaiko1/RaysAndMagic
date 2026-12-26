@@ -58,7 +58,7 @@ func (r *Renderer) prepareAtmosphere() {
 	a.ceiling = nil
 	a.weather = g.outdoorWeather()
 	if !g.dayNightOutdoor && world.GlobalWorldManager != nil {
-		a.ceiling = g.sceneCeiling(world.GlobalWorldManager.GetCurrentMapConfig())
+		a.ceiling = g.config.SceneCeiling(world.GlobalWorldManager.GetCurrentMapConfig())
 	}
 	a.vault.prepare(a.ceiling)
 	if a.ceiling == nil && a.weather.kind == config.WeatherCodeClear {

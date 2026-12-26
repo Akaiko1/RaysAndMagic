@@ -160,9 +160,13 @@ func TestPropProjectionWallVisibility(t *testing.T) {
 	g.renderHelper = NewRenderingHelper(g)
 	g.camera.Angle, g.camera.ViewDist = 0, 1024
 	ts := g.config.GetTileSize()
-	g.world.NPCs = nil
-	npc := spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+3*ts, g.camera.Y)
-	for _, wide := range []bool{false, true} {
+	for _, tc := range []struct {
+		key  string // a pile sorted face by face, or cargo painted as one body
+		wide bool
+	}{{"pile_of_old_boxes", false}, {"pile_of_old_boxes", true}, {"ship_cargo_west", false}} {
+		wide := tc.wide
+		g.world.NPCs = nil
+		npc := spawnCrate(t, g, tc.key, g.camera.X+3*ts, g.camera.Y)
 		g.combatPreferences.WideView = wide
 		g.combatPreferences.PaniniDisabled = false
 		if wide && g.widePaniniProjection().distance == 0 {
@@ -176,23 +180,22 @@ func TestPropProjectionWallVisibility(t *testing.T) {
 			t.Helper()
 			collectPropFrame(r)
 			m.hoverProp(modelOwner{npc: npc})
-			if (len(m.faces) > 0) != visible || (len(m.props) == 1) != visible || (m.hover.last > m.hover.first) != visible || len(r.sceneryPropFronts) != 1 {
-				t.Fatalf("wide=%v visible=%v: faces=%d props=%d hover=%d fronts=%v", wide, visible, len(m.faces), len(m.props), m.hover.last, r.sceneryPropFronts)
+			if (len(m.faces) > 0) != visible || (len(m.props) == 1) != visible || (m.hover.last > m.hover.first) != visible || len(r.sceneryPropFronts) != len(m.props) {
+				t.Fatalf("%s wide=%v visible=%v: faces=%d props=%d hover=%d fronts=%v", tc.key, wide, visible, len(m.faces), len(m.props), m.hover.last, r.sceneryPropFronts)
+			}
+			if !visible {
+				return 0 // no monster on its tile is painted against it
 			}
 			return r.sceneryPropFronts[0].depth
 		}
 		for i := range g.depthBuffer {
 			g.depthBuffer[i] = ts
 		}
-		front := collect(false)
-		if collect(false) != front {
-			t.Fatal("stable hidden model lost its painter depth")
-		}
+		collect(false)
+		collect(false)
 		mid := w / 2
 		g.depthBuffer[mid] = g.camera.ViewDist
-		if collect(true) != front {
-			t.Fatal("wall changed same-tile actor order")
-		}
+		front := collect(true)
 		want := slices.Clone(m.faces)
 		if !m.projectedProps[0].ready {
 			t.Fatal("expected cached faces on reveal")
@@ -445,7 +448,16 @@ func TestModelMonsterPickFollowsItsFaces(t *testing.T) {
 	}
 	r := &Renderer{game: g}
 	g.gameLoop = &GameLoop{game: g, renderer: r}
-	for _, at := range [][2]float64{{4, .8}, {1.2, .1}} {
+	// Beyond farModelTiles another build is drawn. Here that one stands on its
+	// head, so a pointer that tries the near build goes astray.
+	model, stood := monsterModels["ship_turret"].get(), monsterModelPose("ship_turret", 1)
+	stood.aim.yaw = 2.4
+	tip := turnAbout([3]worldModelPoint{{1, 0, 0}, {0, -1, 0}, {0, 0, -1}}, worldModelPoint{0, 0, .5})
+	far := &propModel{height: 1, layered: true, reach: model.reach, top: model.top}
+	stood.eachPosedFace(func(f worldModelTriangle) { far.base = append(far.base, tip.face(f)) })
+	defer func(was *propModel) { model.far = was }(model.far)
+	model.far = far
+	for _, at := range [][2]float64{{4, .8}, {1.2, .1}, {4.5, .8}} {
 		gun := monster.NewMonster3DFromConfig(g.camera.X+at[0]*ts, g.camera.Y+at[1]*ts, "ship_turret", g.config)
 		gun.ModelYaw = 2.4
 		s, visible := r.projectMonsterFrame(gun, g.camera.X, g.camera.Y, r.cameraBasis(), g.camera.ViewDist*g.camera.ViewDist)

@@ -125,7 +125,7 @@ func (r *Renderer) drawWeaponShardBlended(dst *ebiten.Image, x, y, size float64,
 		r.weaponShardVertices[i] = v
 	}
 	r.weaponMaterialOpts.Blend = weaponShaderBlend(blend)
-	worldDrawTrianglesShader(dst, r.weaponShardVertices[:], weaponTriangleIndices, shaderProgram("impact_material.kage"), &r.weaponMaterialOpts)
+	r.drawFlash(dst, r.weaponShardVertices[:], "impact_material.kage")
 }
 
 // weaponFxAccent gives fixed motif details a bevel. These are NOT debris:

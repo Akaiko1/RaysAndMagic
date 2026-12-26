@@ -237,7 +237,7 @@ func (ui *UISystem) drawTavernServices(screen *ebiten.Image, choices []*characte
 
 func (ui *UISystem) drawTavernRumor(screen *ebiten.Image, npc *character.NPC, area layoutRect) {
 	drawUITextColored(screen, uitext.Text("dialog.latest_rumor"), area.x+18, area.y+18, color.RGBA{220, 180, 90, 255})
-	rumor := ui.game.currentRumorText(tavernRumorSeed(npc, ui.game.tavernRegionKey(npc)))
+	rumor := ui.game.currentRumorText(tavernRumorSeed(npc, ui.game.npcMapKey(ui.game.world, npc)))
 	lines := wrapUIText(rumor, area.w-36)
 	for i, line := range lines {
 		y := area.y + 56 + i*dialogueLineHeight

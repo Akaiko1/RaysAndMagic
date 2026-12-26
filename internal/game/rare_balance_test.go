@@ -42,7 +42,7 @@ func TestRareFoldNearestLegalLanding(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			want int
-		}{{"clear", maxR}, {"endpoint", maxR - 1}, {"wall", minR + 1}, {"door", minR + 1}, {"teleporter", minR}, {"edge", minR}, {"region", minR}, {"all_occupied", 0}, {"too_close", 0}, {"first_wall", 0}} {
+		}{{"clear", maxR}, {"endpoint", maxR - 1}, {"wall", minR + 1}, {"door", minR + 1}, {"building", minR + 1}, {"building of the night", maxR}, {"teleporter", minR}, {"edge", minR}, {"region", minR}, {"all_occupied", 0}, {"too_close", 0}, {"first_wall", 0}} {
 			t.Run(fmt.Sprintf("TB=%v/%s", tb, tc.name), func(t *testing.T) {
 				g, c := rareClassGame(t, character.ClassWayfarer, tb)
 				c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: character.MasteryGrandMaster}
@@ -77,7 +77,11 @@ func TestRareFoldNearestLegalLanding(t *testing.T) {
 					g.world.NPCs = append(g.world.NPCs, n)
 					g.world.Tiles[sy-1][sx+minR+2] = world.TileWall
 					g.world.Tiles[sy+1][sx+minR+2] = world.TileWall
-					g.registerLockedDoors()
+					g.refreshNPCBlocks()
+				case "building", "building of the night": // by day the second is not there
+					n := &character.NPC{Name: "Tower", RenderCategory: character.RenderLandmark, NightOnly: tc.want == maxR}
+					n.X, n.Y = x+float64(minR+2)*ts, y
+					g.world.NPCs = append(g.world.NPCs, n)
 				case "teleporter":
 					wm := world.NewWorldManager(g.config)
 					wm.CurrentMapKey = "forest"

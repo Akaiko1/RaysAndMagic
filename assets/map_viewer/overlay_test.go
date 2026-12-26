@@ -49,10 +49,10 @@ func overlayTestViewer(t *testing.T) *viewer {
 	t.Fatal("missing chamber fixture")
 	return nil
 }
-func overlaySandbox(t *testing.T, v *viewer) {
+func overlaySandbox(t *testing.T, v *viewer, more ...string) {
 	t.Helper()
 	dir := t.TempDir()
-	paths := []string{"assets/quests.yaml", overlayConfigPath, overlayNPCPath, openWorldConfigPath, config.BossMechanicsPath}
+	paths := append(more, "assets/quests.yaml", tilesConfigPath, overlayConfigPath, overlayNPCPath, openWorldConfigPath, config.BossMechanicsPath)
 	for _, m := range v.maps {
 		paths = append(paths, m.Config.Path()) // saves judge every map as on disk
 	}
@@ -1207,31 +1207,35 @@ func TestOverlayReloadStagesBeforeDiscard(t *testing.T) {
 	if err := os.WriteFile(config.BossMechanicsPath, mechanics, 0600); err != nil {
 		t.Fatal(err)
 	}
-	oldProps := slices.Clone(v.questPropsForMap("deep_jungle")[[2]int{3, 9}])
-	defs := overlayClone(v.overlayQuestDefs())
-	for i := range defs["unbroken_jungle"].ActivePropLayouts {
-		route := &defs["unbroken_jungle"].ActivePropLayouts[i]
-		if route.ID == "route_2" {
-			for j := range route.Props {
-				if route.Props[j].NPC == "pilgrim_sun2" {
-					route.Props[j].X = 4
-				}
+	laidAt := func(x, y int) (out []questPlacement) {
+		for _, p := range v.loadedMap("deep_jungle").Placed {
+			if p.at(x, y) {
+				out = append(out, p)
 			}
 		}
+		return out
+	}
+	oldProps := laidAt(3, 9)
+	was := v.loadedMap("deep_jungle").Placed
+	now := slices.Clone(was)
+	now[slices.IndexFunc(now, func(p questPlacement) bool { return p.Layout == "route_2" && p.Key == "pilgrim_sun2" })].X = 4
+	shipped, err := os.ReadFile(overlayQuestsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := layPlacements(shipped, "deep_jungle", was, now)
+	if err != nil {
+		t.Fatal(err)
 	}
 	// A malformed quest file must preserve both the draft and cached markers.
 	if err := os.WriteFile(overlayQuestsPath, []byte("quests: [broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	v.reloadOverlay(d.key)
-	if v.overlay.documents[d.key] != d || !overlaySame(d.state, before) || !slices.Equal(v.questPropsForMap("deep_jungle")[[2]int{3, 9}], oldProps) {
+	if v.overlay.documents[d.key] != d || !overlaySame(d.state, before) || len(oldProps) == 0 || !slices.Equal(laidAt(3, 9), oldProps) {
 		t.Fatal("failed quest reload changed draft or reservations")
 	}
-	raw, err := yaml.Marshal(map[string]any{"quests": defs})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(overlayQuestsPath, raw, 0600); err != nil {
+	if err := os.WriteFile(overlayQuestsPath, moved, 0600); err != nil {
 		t.Fatal(err)
 	}
 	// The reloaded catalog grounds every Maps grid, not only this map's: the
@@ -1254,11 +1258,11 @@ func TestOverlayReloadStagesBeforeDiscard(t *testing.T) {
 	if forest.Data.Tiles[gate.Y][gate.X] != highland {
 		t.Fatal("reload kept the forest gate's old ground")
 	}
-	if len(v.questPropsForMap("deep_jungle")[[2]int{3, 9}]) != 0 {
+	if len(laidAt(3, 9)) != 0 {
 		t.Fatal("successful reload retained old quest reservation")
 	}
-	props := v.questPropsForMap("deep_jungle")[[2]int{4, 9}]
-	if len(props) != 1 || props[0].NPC != "pilgrim_sun2" {
+	props := laidAt(4, 9)
+	if len(props) != 1 || props[0].Key != "pilgrim_sun2" {
 		t.Fatalf("successful reload missed moved quest reservation: %v", props)
 	}
 

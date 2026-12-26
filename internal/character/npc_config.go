@@ -334,6 +334,12 @@ func (d *NPCDialogue) FirstChoice(match func(*NPCDialogueChoice) bool) (found *N
 	return found
 }
 
+// HasActionOn reports whether any authored choice at any depth uses action on
+// that adventure control or effect.
+func (d *NPCDialogue) HasActionOn(action, control string) bool {
+	return d.FirstChoice(func(choice *NPCDialogueChoice) bool { return choice.Action == action && choice.Control == control }) != nil
+}
+
 // HasAction reports whether any authored choice at any depth uses action.
 func (d *NPCDialogue) HasAction(action string) bool {
 	return action != "" && d.FirstChoice(func(choice *NPCDialogueChoice) bool { return choice.Action == action }) != nil
@@ -756,7 +762,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 	// Shop stock is capability-driven, not type-driven: ANY NPC that authors an
 	// inventory (or a rarity weapon rack) trades - the arena gladiators carry a
 	// points shop alongside their dialogue choices.
-	if data.trades() {
+	if data.hasStock() {
 		npc.MerchantStock = authoredStock(data)
 		npc.Currency = data.Currency
 	}
@@ -774,9 +780,12 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 	return npc
 }
 
-func (data *NPCData) trades() bool {
+func (data *NPCData) hasStock() bool {
 	return len(data.Inventory) > 0 || data.StockWeaponsRarity != ""
 }
+
+// Trades reports an NPC that sells something or buys from the party.
+func (data *NPCData) Trades() bool { return data.hasStock() || data.SellAvailable }
 
 // authoredStock builds a shop's shelf as npcs.yaml lists it, nothing sold.
 func authoredStock(data *NPCData) []*MerchantStockItem {
@@ -794,7 +803,7 @@ func (npc *NPC) Restock() {
 	if NPCConfigInstance == nil {
 		return
 	}
-	if data, ok := NPCConfigInstance.GetNPCData(npc.Key); ok && data.trades() {
+	if data, ok := NPCConfigInstance.GetNPCData(npc.Key); ok && data.hasStock() {
 		npc.MerchantStock = authoredStock(data)
 	}
 }

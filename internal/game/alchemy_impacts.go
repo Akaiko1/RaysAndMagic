@@ -9,13 +9,13 @@ func (g *MMGame) createFlaskImpact(p *FlaskProjectile, x, y float64, tint [3]int
 }
 
 // createSplashImpact paints a splash footprint of radius (px) at (x, y) with
-// the same tile scatter as Earthquake and Starburst: burning flecks, poison
+// the same tile scatter as Earthquake: burning flecks, poison
 // drops or a harm spray, and a flash at (lightX, lightY). Damage already
 // resolved once; every particle here is visual only.
 func (g *MMGame) createSplashImpact(x, y, lightX, lightY, radius float64, burning, poisoned bool, tint [3]int) {
 	tile := float64(g.config.GetTileSize())
 	ground, height := g.groundOffsetY(), g.offsetYPerTileHeight()
-	g.spawnTileScatterFx(x, y, radius/tile, nil, func(wx, wy float64) []SpellHitParticle {
+	g.spawnTileScatterFx(x, y, radius/tile, func(wx, wy float64) []SpellHitParticle {
 		parts := make([]SpellHitParticle, 0, 12)
 		for i := 0; i < 12; i++ {
 			// Each patch throws a small asymmetric spray off its own floor.
@@ -30,7 +30,7 @@ func (g *MMGame) createSplashImpact(x, y, lightX, lightY, radius float64, burnin
 				Gravity: 2016,
 				Color:   mixColor(tint, [3]int{245, 228, 255}, rand.Float64()*.22),
 				Size:    3 + rand.Intn(3),
-				Solid:   true, DepthTest: true, Active: true,
+				Solid:   true, Active: true,
 			}
 			switch {
 			case burning:

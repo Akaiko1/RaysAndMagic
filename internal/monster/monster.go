@@ -1059,9 +1059,17 @@ func (m *Monster3D) IsEnraged() bool {
 	return m.Abilities.Enrage.AtHP > 0 && m.HitPoints > 0 && m.HitPoints <= m.Abilities.Enrage.AtHP
 }
 
+// HasRangedAttack: this monster can shoot now; a silenced one cannot.
 func (m *Monster3D) HasRangedAttack() bool {
-	return (m.ProjectileSpell != "" || m.ProjectileWeapon != "") && !m.IsSilenced()
+	return hasProjectile(m.ProjectileSpell, m.ProjectileWeapon) && !m.IsSilenced()
 }
+
+// HasProjectile reports a definition whose monsters shoot.
+func (d MonsterDefinition) HasProjectile() bool {
+	return hasProjectile(d.ProjectileSpell, d.ProjectileWeapon)
+}
+
+func hasProjectile(spell, weapon string) bool { return spell != "" || weapon != "" }
 
 // TickRootTurn consumes one TB turn of a root effect; the monster stays
 // pinned for the WHOLE turn it started rooted (RootHeld), so an adjacent
@@ -1570,7 +1578,7 @@ func (m *Monster3D) CanMoveWithinTether(newX, newY float64) bool {
 
 // StunHeld: a stun denies this monster its action now. RT keeps the frame the
 // stun ran out on - the AI skipped that frame too, so nothing else may act on
-// it. The TB scheduler adds its own start-of-turn latch (monsterStunHeld).
+// it. The TB scheduler adds its own start-of-turn latch (monsterActionHeld).
 func (m *Monster3D) StunHeld(turnBased bool) bool {
 	if turnBased {
 		return m.Stun.Turns > 0

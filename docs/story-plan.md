@@ -286,10 +286,10 @@ have the art, and the Tower raises only a hero who can be.
   candidate exists (the existing `ineligible` reply covers the rest).
 - [x] B5. Level gate on Sylwen's `dragon_slayer` offer (value to decide,
   around 24) with a reply that sends the party to train and to the Tower.
-- [x] B6. Ending: the `lamp_out` story event plays over the victory screen,
-  after any beat still queued ahead of it (the screen freezes the world, so
-  the queue plays in order there). The victory screen keeps its own heading
-  and layout; its lines name the captain (text keys `ui.victory_*`).
+- [x] B6. Ending: the victory freezes the world, the beats still queued play in
+  order, the `lamp_out` event last, and only then the victory screen with the
+  score and the name opens. It keeps its own heading and layout; its lines name
+  the captain (text keys `ui.victory_*`).
 - [x] B7. Write every event's pages (MM register, lore rules above).
 - [x] B8. Update the main-story rumors in rumors.yaml to the new chain.
 

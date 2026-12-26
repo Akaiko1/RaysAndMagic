@@ -118,13 +118,18 @@ func TestVictoryScoreRecordsThePartyAndItsGear(t *testing.T) {
 	blade := items.Item{Name: "Vibroblade", Type: items.ItemWeapon}
 	hero.Equipment[items.SlotMainHand] = blade
 	hero.Equipment[items.SlotQuickAction] = items.Item{Name: "Health Potion", Type: items.ItemConsumable}
+	ih := &InputHandler{game: g}
+	g.victoryNameInput = "  "
+	if ih.saveVictoryScore(); g.victoryScoreSaved {
+		t.Fatal("a score recorded without a name")
+	}
 	g.victoryNameInput = "Company"
 	if err := highscore.Save(&highscore.Board{Entries: []highscore.Entry{{PlayerName: "Champions", Score: 1 << 30}}}); err != nil {
 		t.Fatal(err)
 	}
 	g.highScoreSelection = 7
 
-	(&InputHandler{game: g}).saveVictoryScore()
+	ih.saveVictoryScore()
 	board, err := highscore.LoadCached()
 	if err != nil || !g.victoryScoreSaved || len(board.Entries) != 2 {
 		t.Fatalf("victory not recorded: %+v, %v", board, err)

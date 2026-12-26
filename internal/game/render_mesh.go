@@ -327,6 +327,10 @@ func (r *Renderer) drawCameraVolume(dst *ebiten.Image, x, y, size, alpha float64
 	}
 	opts.Blend = ebiten.BlendSourceOver
 	if !equipment {
+		if r.flash.depth > 0 {
+			r.drawFlashFaces(dst, verts, shader, opts)
+			return
+		}
 		worldDrawTrianglesShader(dst, verts, indices, shader, opts)
 		return
 	}

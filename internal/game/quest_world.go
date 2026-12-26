@@ -298,6 +298,21 @@ func (g *MMGame) creditQuestIfCleared(questID string) bool {
 	return g.completeKillQuestIfCleared(g.questManager.GetQuest(questID), false)
 }
 
+// rosterRebuilt is why a monster of a quest has no place on a map that
+// RebuildsRoster.
+const rosterRebuilt = "puts back its own monsters alone (respawn_days or adventure.opening_owned), and one that comes once in a run would be lost: choose another map"
+
+// laidTiles are the tiles quest id lays when done, where the loaded worlds hold
+// them.
+func laidTiles(id string, def *quests.QuestDefinition) []world.LaidTile {
+	laid := make([]world.LaidTile, 0, len(def.OnCompleteTiles))
+	for _, tc := range def.OnCompleteTiles {
+		x, y := projectTileToCurrentWorld(tc.Map, tc.X, tc.Y)
+		laid = append(laid, world.LaidTile{Quest: id, MapKey: tc.Map, Tile: tc.Tile, X: x, Y: y})
+	}
+	return laid
+}
+
 // questTileKey identifies one quest-changed tile position across maps.
 func questTileKey(tc quests.QuestTileChange) string {
 	return fmt.Sprintf("%s:%d:%d", tc.Map, tc.X, tc.Y)
@@ -331,12 +346,13 @@ func (g *MMGame) ensureQuestTileOriginals() {
 
 // syncQuestTiles makes the loaded maps MATCH quest state, both ways: a
 // completed quest's on_complete_tiles are applied, and a NOT-completed quest's
-// positions revert to their pristine originals. The revert half is what keeps
+// positions revert to their pristine originals, each with what the run has done
+// to that very tile since (changedTerrain). The revert half is what keeps
 // world changes save-safe - loading a save where the quest isn't done (or
 // resetting quests for a new run) must take the bridge back out of the shared
 // loaded-map instances, which persist across loads. Idempotent; called
-// whenever a quest may have just completed and after a save restores quest
-// state.
+// whenever a quest may have just completed, after a save restores quest state
+// and when a map is laid afresh.
 func (g *MMGame) syncQuestTiles() {
 	if g.questManager == nil || world.GlobalTileManager == nil {
 		return
@@ -367,6 +383,7 @@ func (g *MMGame) syncQuestTiles() {
 				}
 				target = t
 			}
+			target = g.changedTerrain(tc.Map, tc.X, tc.Y, target)
 			w := g.worldByKey(tc.Map)
 			tx, ty := projectTileToCurrentWorld(tc.Map, tc.X, tc.Y)
 			if w == nil || ty < 0 || ty >= len(w.Tiles) || tx < 0 || tx >= len(w.Tiles[ty]) {
@@ -499,9 +516,6 @@ func (g *MMGame) spawnQuestCompletionMonsters(arrival bool) {
 	if g.questManager == nil {
 		return
 	}
-	if g.questSpawnsDone == nil {
-		g.questSpawnsDone = make(map[string]bool)
-	}
 	ts := float64(g.config.GetTileSize())
 	for id, def := range g.questManager.Definitions() {
 		q := g.questManager.GetQuest(id)
@@ -513,10 +527,7 @@ func (g *MMGame) spawnQuestCompletionMonsters(arrival bool) {
 			spawns = append(spawns, def.OnCompleteSpawns...)
 		}
 		for i, sp := range spawns {
-			key := fmt.Sprintf("%s#%s", id, sp.ID)
-			if i < len(def.OnAcceptSpawns) {
-				key = fmt.Sprintf("%s#accept:%s", id, sp.ID)
-			}
+			key := questSpawnRef(id, sp.ID, i < len(def.OnAcceptSpawns))
 			if g.questSpawnFired(key) {
 				continue
 			}
@@ -548,7 +559,7 @@ func (g *MMGame) spawnQuestCompletionMonsters(arrival bool) {
 				// re-registers the destination world's monsters).
 				g.addMonsterToWorld(w, m)
 			}
-			g.questSpawnsDone[key] = true
+			g.markQuestSpawnFired(key)
 		}
 	}
 }
@@ -697,8 +708,13 @@ type questRow struct {
 	step  string // a quest_step it shows during
 }
 
-// waiting is what the row still waits for, "" when all of it is finished.
+// waiting is what keeps the row itself shut in a run that comes only so far, ""
+// for nothing. A row shown during a quest_step is talk, never a way anywhere: the
+// step may pass without it, or not come before it.
 func (r questRow) waiting(finished map[string]bool) string {
+	if r.step != "" {
+		return fmt.Sprintf("shows only during quest_step %q", r.step)
+	}
 	for _, w := range r.waits {
 		if !finished[w.quest] {
 			return fmt.Sprintf("waits for quest %q%s, which cannot be finished first", w.quest, w.by)
@@ -708,12 +724,8 @@ func (r questRow) waiting(finished map[string]bool) string {
 }
 
 // shut is why the party cannot count on this row in a run that comes only so
-// far, "" when it can. A row shown during a quest_step is talk, never a way to a
-// quest: the step may pass without it, or not come before it.
+// far, "" when it can: the row waits, or the maps it is on do.
 func (r questRow) shut(reach questReach) string {
-	if r.step != "" {
-		return fmt.Sprintf("shows only during quest_step %q", r.step)
-	}
 	if why := r.waiting(reach.finished); why != "" {
 		return why
 	}
@@ -729,8 +741,9 @@ func (r questRow) shut(reach questReach) string {
 }
 
 // questWays is the content that hands quests out, by quest what does a part of
-// it, and by map the rows that lead into it. The load judges the quests all of
-// these wait for: every gate of that kind belongs here, on the row it holds up.
+// it, and by map the rows and the teleporters that lead into it. The load judges
+// the quests all of these wait for: every gate of that kind belongs here, on the
+// row it holds up.
 type questWays struct {
 	offers       []questRow
 	parts, doors map[string][]questRow
@@ -757,11 +770,15 @@ func questWaysOf(qm *quests.QuestManager, catalog map[string]*character.NPCData,
 		}
 		stands := sortedMapKeys(placed[key])
 		absent := placed != nil && len(stands) == 0
+		var gates []questWait // what keeps the whole NPC away
+		if npc.AppearsAfter != "" {
+			gates = []questWait{{npc.AppearsAfter, " (appears_after_quest of the NPC)"}}
+		}
 		if npc.TalkTag != "" && !absent {
-			counted(npc.TalkTag, questRow{what: fmt.Sprintf("its talk with NPC %q", key), part: npc.TalkTag, maps: stands})
+			counted(npc.TalkTag, questRow{what: fmt.Sprintf("its talk with NPC %q", key), part: npc.TalkTag, maps: stands, waits: gates})
 		}
 		npc.Dialogue.WalkOpenRows(func(path []*character.NPCDialogueChoice, c *character.NPCDialogueChoice) {
-			row := questRow{quest: c.QuestID, maps: stands}
+			row := questRow{quest: c.QuestID, maps: stands, waits: slices.Clone(gates)}
 			for _, on := range append(slices.Clone(path), c) {
 				if on.RequiresQuest != "" {
 					row.waits = append(row.waits, questWait{quest: on.RequiresQuest})
@@ -791,17 +808,21 @@ func questWaysOf(qm *quests.QuestManager, catalog map[string]*character.NPCData,
 				row.what, row.part = fmt.Sprintf("its bout with NPC %q", key), quests.ArenaDuelTag
 				counted(quests.ArenaDuelTag, row)
 			case c.Action == "enter_map" && placed != nil:
-				row.what, row.step = fmt.Sprintf("the way in on NPC %q", key), "" // the party can use it while it shows
+				row.what = fmt.Sprintf("the way in on NPC %q", key)
 				ways.doors[c.Map] = append(ways.doors[c.Map], row)
 			case c.Action == "enter_schedule" && placed != nil:
 				ways.addScheduleDoors(c.Map, row, key)
 			}
 		})
 	}
+	var laid []world.LaidTile
 	for _, id := range sortedMapKeys(qm.Definitions()) {
 		def := qm.Definitions()[id]
 		if def == nil {
 			continue
+		}
+		if len(def.OnCompleteTiles) > 0 {
+			laid = append(laid, laidTiles(id, def)...)
 		}
 		if def.Activity != nil {
 			for _, o := range def.Activity.Objectives {
@@ -832,7 +853,37 @@ func questWaysOf(qm *quests.QuestManager, catalog map[string]*character.NPCData,
 			}
 		}
 	}
+	if placed != nil {
+		ways.addMapWays(world.GlobalWorldManager, laid)
+	}
 	return ways
+}
+
+// addMapWays opens maps to each other with the teleporters, those quests lay
+// included, and with the passages of the unified world.
+func (w questWays) addMapWays(wm *world.WorldManager, laid []world.LaidTile) {
+	open := func(to string, row questRow) { w.doors[to] = append(w.doors[to], row) }
+	if registry := wm.GlobalTeleporterRegistry; registry != nil && world.GlobalTileManager != nil {
+		for _, way := range registry.Ways(laid) {
+			row := questRow{what: "the teleporter there", maps: []string{way.From}}
+			for _, quest := range way.Quests {
+				if quest != "" {
+					row.what = fmt.Sprintf("the beam of quest %q", quest)
+					row.waits = append(row.waits, questWait{quest, " (on_complete_tiles)"})
+				}
+			}
+			open(way.To, row)
+		}
+	}
+	for _, c := range wm.OpenWorldConnections() {
+		open(c.To.Map, questRow{what: "the passage there", maps: []string{c.From.Map}})
+		open(c.From.Map, questRow{what: "the passage there", maps: []string{c.To.Map}})
+	}
+	for _, key := range sortedMapKeys(wm.MapConfigs) {
+		if w.doors[key] == nil {
+			w.doors[key] = []questRow{} // no row leads there
+		}
+	}
 }
 
 // addScheduleDoors opens the maps a schedule leads to with the row that starts it.
@@ -843,7 +894,7 @@ func (w questWays) addScheduleDoors(mapKey string, row questRow, npc string) {
 		return
 	}
 	schedule := mc.Adventure.Schedule
-	row.what, row.step = fmt.Sprintf("the way in on NPC %q", npc), ""
+	row.what = fmt.Sprintf("the way in on NPC %q", npc)
 	row.waits = append(row.waits, questWait{schedule.RequiresQuest,
 		fmt.Sprintf(" (schedule requires_quest of map %q in assets/map_configs.yaml)", mapKey)})
 	for _, day := range schedule.Days {
@@ -865,14 +916,10 @@ func sealWaits(key string) []questWait {
 	return []questWait{{quest, fmt.Sprintf(" (passive_until_quest of monster %q in assets/monsters.yaml)", key)}}
 }
 
-// enteredWithoutARow: the party comes to this map by itself - it starts there,
-// walks in, dives, or takes a teleporter.
+// enteredWithoutARow: the party comes to this map by itself - it starts there or
+// dives.
 func enteredWithoutARow(wm *world.WorldManager, key string) bool {
-	if key == wm.CurrentMapKey || key == underwaterMapKey || wm.IsOpenWorldRegion(key) {
-		return true
-	}
-	return wm.GlobalTeleporterRegistry != nil && slices.ContainsFunc(wm.GlobalTeleporterRegistry.Teleporters,
-		func(t world.TeleporterLocation) bool { return t.MapKey == key })
+	return key == wm.CurrentMapKey || key == underwaterMapKey
 }
 
 // shutPart finds a part of a quest that none of its rows can do in a run that
@@ -911,15 +958,11 @@ func reachableQuests(qm *quests.QuestManager, ways questWays) questReach {
 			reach.held[id] = true
 		}
 	}
-	// A run starts with every map closed that has a door waiting for a quest, or
-	// one that stands behind such a door.
-	for grew := true; grew; {
-		grew = false
-		for at, doors := range ways.doors {
-			if reach.closed[at] == nil && !enteredWithoutARow(world.GlobalWorldManager, at) &&
-				slices.ContainsFunc(doors, func(door questRow) bool { return door.shut(reach) != "" }) {
-				reach.closed[at], grew = doors, true
-			}
+	// Every other map is closed until a door on an open one leads into it: two
+	// maps that lead only to each other stay closed.
+	for at, doors := range ways.doors {
+		if !enteredWithoutARow(world.GlobalWorldManager, at) {
+			reach.closed[at] = doors
 		}
 	}
 	for grew := true; grew; {
@@ -1337,6 +1380,12 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 			monsterTags[quests.NormalizeTarget(def.Name)] = true
 		}
 	}
+	var beams *world.TeleporterRegistry // nil: a fixture without tiles or teleporters
+	if world.GlobalTileManager != nil && wm != nil {
+		beams = wm.GlobalTeleporterRegistry
+	}
+	var laid []world.LaidTile        // by every quest
+	tileOwner := map[string]string{} // a cell two quests change would hold either tile
 	for _, id := range sortedMapKeys(qm.Definitions()) {
 		def := qm.Definitions()[id]
 		if def == nil {
@@ -1360,24 +1409,32 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 		if wm != nil && def.MarkerMap != "" && wm.WorldByKey(def.MarkerMap) == nil {
 			return fmt.Errorf("quest %q references unknown marker_map %q", id, def.MarkerMap)
 		}
-		if def.MarkerMap != "" && outside(def.MarkerMap, def.MarkerX, def.MarkerY) {
-			return fmt.Errorf("quest %q marker: tile [%d %d] lies outside map %q", id, def.MarkerX, def.MarkerY, def.MarkerMap)
+		if x, y, ok := def.Marker(); ok && def.MarkerMap != "" && outside(def.MarkerMap, x, y) {
+			return fmt.Errorf("quest %q marker: tile [%d %d] lies outside map %q", id, x, y, def.MarkerMap)
 		}
-		var laid []string
 		for _, tc := range def.OnCompleteTiles {
 			if world.GlobalTileManager != nil && !world.GlobalTileManager.HasTileKey(tc.Tile) {
 				return fmt.Errorf("quest %q on_complete_tiles: unknown tile key %q", id, tc.Tile)
 			}
-			laid = append(laid, tc.Tile)
 			if wm != nil && wm.WorldByKey(tc.Map) == nil {
 				return fmt.Errorf("quest %q on_complete_tiles: unknown map %q", id, tc.Map)
 			}
 			if outside(tc.Map, tc.X, tc.Y) {
 				return fmt.Errorf("quest %q on_complete_tiles: tile [%d %d] lies outside map %q", id, tc.X, tc.Y, tc.Map)
 			}
+			if owner := tileOwner[questTileKey(tc)]; owner != "" {
+				return fmt.Errorf("quest %q on_complete_tiles: tile [%d %d] of map %q is changed by quest %q already", id, tc.X, tc.Y, tc.Map, owner)
+			}
+			tileOwner[questTileKey(tc)] = id
+			if mapCatalog {
+				if why := tileClaim(tc.Map, tc.X, tc.Y); why != "" {
+					return fmt.Errorf("quest %q on_complete_tiles: tile [%d %d] of map %q: %s", id, tc.X, tc.Y, tc.Map, why)
+				}
+			}
 		}
-		if world.GlobalTileManager != nil && wm != nil && wm.GlobalTeleporterRegistry != nil {
-			if err := wm.GlobalTeleporterRegistry.CheckLaidTeleporters(laid); err != nil {
+		laid = append(laid, laidTiles(id, def)...)
+		if beams != nil {
+			if err := beams.CheckLaidTeleporters(laidTiles(id, def)); err != nil {
 				return fmt.Errorf("quest %q on_complete_tiles: %w", id, err)
 			}
 		}
@@ -1415,6 +1472,14 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 				if outside(sp.Map, sp.X, sp.Y) {
 					return fmt.Errorf("quest %q %s[%d]: tile [%d %d] lies outside map %q", id, source.field, i, sp.X, sp.Y, sp.Map)
 				}
+				if mapCatalog {
+					if why := tileClaim(sp.Map, sp.X, sp.Y); why != "" {
+						return fmt.Errorf("quest %q %s[%d]: tile [%d %d] of map %q: %s", id, source.field, i, sp.X, sp.Y, sp.Map, why)
+					}
+					if wm.MapConfigs[sp.Map].RebuildsRoster() {
+						return fmt.Errorf("quest %q %s[%d]: map %q %s", id, source.field, i, sp.Map, rosterRebuilt)
+					}
+				}
 			}
 		}
 		if key := def.Rewards.Promotion; key != "" {
@@ -1439,6 +1504,14 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 			}
 		}
 	}
+	if beams != nil {
+		if err := beams.CheckStandingTeleporters(laid); err != nil {
+			return err
+		}
+		if err := beams.CheckTeleporters(laid, cellClaim); err != nil {
+			return err
+		}
+	}
 	if character.NPCConfigInstance != nil {
 		catalog := character.NPCConfigInstance.NPCs
 		placed := placedNPCMaps(wm)
@@ -1459,10 +1532,26 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 				return fmt.Errorf("quest %q can never be taken: %s %s", row.quest, row.what, row.shut(reach))
 			}
 		}
+		if beams != nil && placed != nil {
+			within := slices.DeleteFunc(slices.Clone(laid), func(l world.LaidTile) bool { return !reach.finished[l.Quest] })
+			if err := beams.CheckStandingTeleporters(within); err != nil {
+				return fmt.Errorf("a quest the party can never finish lays the only other end: %w", err)
+			}
+		}
+		fights := map[string]string{} // a fight's quest id to its NPC
 		for _, npcKey := range sortedMapKeys(catalog) {
 			npc := catalog[npcKey]
 			if npc == nil {
 				continue
+			}
+			if e := npc.Encounter; e != nil && e.QuestID != "" {
+				if qm.Definitions()[e.QuestID] != nil {
+					return fmt.Errorf("NPC %q: its fight has the quest_id %q of a quest in the catalog; give the fight an id of its own", npcKey, e.QuestID)
+				}
+				if other := fights[e.QuestID]; other != "" {
+					return fmt.Errorf("NPC %q: its fight has the quest_id %q of the fight of NPC %q; give each an id of its own", npcKey, e.QuestID, other)
+				}
+				fights[e.QuestID] = npcKey
 			}
 			// Per-step copy and per-step choices are selected by
 			// activeChainQuestID, which only ever returns a quest THIS NPC hands
@@ -1504,13 +1593,16 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 					return fmt.Errorf("NPC %q gives or takes in other quests and is done after the last of them, so its %s row for quest %q can be missed for good: give that row to another NPC", npcKey, questPropAction, id)
 				}
 			}
-			// A service gate has to be OPENABLE, not merely well-spelled. Three
-			// ways it can be authored into a permanent lock, all rejected here.
 			if npc.AppearsAfter != "" {
 				if err := questGateError(qm, npc.AppearsAfter); err != nil {
 					return fmt.Errorf("NPC %q appears_after_quest: %w", npcKey, err)
 				}
+				if !reach.finished[npc.AppearsAfter] {
+					return fmt.Errorf("NPC %q appears after quest %q (appears_after_quest), which the party can never finish; name one a placed NPC gives or one that starts active", npcKey, npc.AppearsAfter)
+				}
 			}
+			// A service gate has to be OPENABLE, not merely well-spelled. Three
+			// ways it can be authored into a permanent lock, all rejected here.
 			if npc.RequiresQuest != "" {
 				if err := questGateError(qm, npc.RequiresQuest); err != nil {
 					return fmt.Errorf("NPC %q requires_quest: %w", npcKey, err)
@@ -1547,6 +1639,13 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 				if !reach.finished[it.RequiresQuest] {
 					return fmt.Errorf("NPC %q stock %q gates on quest %q that no PLACED NPC gives and that does not start active - the entry could never appear",
 						npcKey, it.Key, it.RequiresQuest)
+				}
+			}
+			if e := npc.Encounter; len(npc.Summons) > 0 || e != nil && (e.FirstVisitOnly || e.QuestID != "" || npc.HideWhenVisited) {
+				for _, key := range sortedMapKeys(placed[npcKey]) {
+					if wm.MapConfigs[key].RebuildsRoster() {
+						return fmt.Errorf("NPC %q starts a fight that comes once, but map %q %s", npcKey, key, rosterRebuilt)
+					}
 				}
 			}
 			if npc.Dialogue != nil {

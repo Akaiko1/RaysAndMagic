@@ -152,7 +152,10 @@ func (g *MMGame) announceAdventureArenaBarrier() {
 }
 
 // Collision owns movement legality. Searches and sliding probes have no UI effects.
+// Every move of the party asks here, so a door or a building that has just come
+// bars a jump and a push as it bars a step.
 func (g *MMGame) canMovePartyTo(x, y float64) bool {
+	g.refreshNPCBlocks()
 	return g.collisionSystem != nil && g.collisionSystem.CanMoveTo("player", x, y)
 }
 

@@ -582,8 +582,7 @@ quests:
     victory: true
     main: true
     hidden: true   # shown once the tower_attack story beat reveals it
-    marker_x: 20
-    marker_y: 15
+    marker_tile_of: endgame_triad   # the beam it lays
     marker_map: highlands
     rewards:
       gold: 0

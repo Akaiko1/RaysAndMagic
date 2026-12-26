@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"slices"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -17,7 +18,7 @@ func ValidatePushLanes(a *config.AdventureConfig, kind string, cooldown int) err
 }
 
 func (md *MapData) walkableCell(tm *TileManager, x, y int) bool {
-	return md.hasCell(x, y) && tm.IsWalkable(md.Tiles[y][x])
+	return md.HasCell(x, y) && tm.IsWalkable(md.Tiles[y][x])
 }
 
 // Geometry-only map loads have placements but no NPC catalog. A loaded
@@ -29,27 +30,51 @@ func loadedAdventureNPCs() NPCLookup {
 	return LoadedNPC
 }
 
+// loadedMonsterDefs is the loaded monster catalog, nil without one.
+func loadedMonsterDefs() map[string]monster.MonsterDefinition {
+	if monster.MonsterConfig == nil {
+		return nil
+	}
+	return monster.MonsterConfig.Monsters
+}
+
 // NoticeTileError checks permanent obstacles. Movable monsters, doors that
 // open and walk-up objects do not permanently occupy their ground.
 func (md *MapData) NoticeTileError(tile [2]int, tm *TileManager, npc NPCLookup) error {
 	if !md.walkableCell(tm, tile[0], tile[1]) {
 		return fmt.Errorf("trigger tile %v must be on walkable ground", tile)
 	}
-	if npc == nil {
-		return nil
+	if i := md.BuildingAt(tile, npc, -1); i >= 0 {
+		return fmt.Errorf("trigger tile %v is occupied by %s", tile, md.NPCSpawns[i].NPCKey)
 	}
-	for _, s := range md.NPCSpawns {
+	return nil
+}
+
+// HasTeleporter reports a teleporter of the map file on a cell.
+func (md *MapData) HasTeleporter(x, y int, tm *TileManager) bool {
+	return slices.ContainsFunc(md.SpecialTileSpawns, func(s SpecialTileSpawn) bool {
+		return s.X == x && s.Y == y && tm.GetTileDataByKey(s.TileKey).IsTeleporter()
+	})
+}
+
+// BuildingAt is the placement whose building takes a cell, -1 when none does.
+// Placement except is not asked: an object on the move leaves its cells.
+func (md *MapData) BuildingAt(tile [2]int, npc NPCLookup, except int) int {
+	if npc == nil {
+		return -1
+	}
+	for i, s := range md.NPCSpawns {
 		n := npc(s.NPCKey)
-		if n == nil {
+		if n == nil || i == except {
 			continue
 		}
-		for occupied := range character.BuildingTiles(s.X, s.Y, n.RenderCategory, n.GridSpanTiles, n.GridSpanDir) {
-			if occupied == tile {
-				return fmt.Errorf("trigger tile %v is occupied by %s", tile, s.NPCKey)
+		for taken := range character.BuildingTiles(s.X, s.Y, n.RenderCategory, n.GridSpanTiles, n.GridSpanDir) {
+			if taken == tile {
+				return i
 			}
 		}
 	}
-	return nil
+	return -1
 }
 
 func (md *MapData) ValidateNoticePlacement(n *config.MapNotice, tm *TileManager, npc NPCLookup) error {
@@ -77,10 +102,39 @@ func (md *MapData) ValidateNoticePlacements(a *config.AdventureConfig, tm *TileM
 	return nil
 }
 
+// operated reports a switch that an object on the grid throws.
+func (md *MapData) operated(control string, npc NPCLookup) bool {
+	return slices.ContainsFunc(md.NPCSpawns, func(s NPCSpawn) bool {
+		n := npc(s.NPCKey)
+		return n != nil && n.Dialogue.HasActionOn("adventure_control", control)
+	})
+}
+
+// ValidateDevice refuses an object of a map with adventure a that waits for a
+// switch or works a switch or a trap the map does not have.
+func ValidateDevice(a *config.AdventureConfig, key string, d *character.NPCData) error {
+	if d == nil {
+		return nil
+	}
+	if d.DoorControl != "" && a.Control(d.DoorControl) == nil {
+		return fmt.Errorf("door %s: no switch %q in this map's adventure.controls", key, d.DoorControl)
+	}
+	if c := d.Dialogue.FirstChoice(func(c *character.NPCDialogueChoice) bool {
+		e := a.Effect(c.Control)
+		return c.Action == "adventure_control" && a.Control(c.Control) == nil ||
+			c.Action == "disarm_environment" && (e == nil || e.Kind != config.EffectTrap)
+	}); c != nil {
+		return fmt.Errorf("%s / %s: %s names %q, which is no switch or trap of this map's adventure", key, c.Text, c.Action, c.Control)
+	}
+	return nil
+}
+
 // ValidateAdventure is the load rule of a map's monsters and adventure on its
-// grid; the game judges the grid it loads, the editor the grid it saves. A
-// monster with push is the boss of a chamber with lanes. Effects, controlled
-// tiles and the boss arena lie inside the map. Transfer receivers and Jump
+// grid; the game judges the grid it loads, the editor the grid it saves. Its
+// objects pass ValidateDevice, and one of them throws every control. A monster
+// with push is the boss of a chamber with lanes. Effects, controlled
+// tiles and the boss arena lie inside the map, and no control lays or takes away
+// a teleporter. Transfer receivers and Jump
 // endpoints are walkable, with no monster on a Jump endpoint. The boss is one
 // adventure-boss spawn inside its arena, with a level and an attack when an
 // effect deals percent damage.
@@ -92,8 +146,8 @@ func (md *MapData) ValidateAdventure(a *config.AdventureConfig, tm *TileManager,
 	}
 	if npc != nil {
 		for _, s := range md.NPCSpawns {
-			if d := npc(s.NPCKey); d != nil && d.DoorControl != "" && a.Control(d.DoorControl) == nil {
-				return fmt.Errorf("door %s: no switch %q in this map's adventure.controls", s.NPCKey, d.DoorControl)
+			if err := ValidateDevice(a, s.NPCKey, npc(s.NPCKey)); err != nil {
+				return err
 			}
 		}
 	}
@@ -105,7 +159,7 @@ func (md *MapData) ValidateAdventure(a *config.AdventureConfig, tm *TileManager,
 	}
 	percent := false
 	for _, e := range a.Effects {
-		if !md.hasCell(e.Rect[0], e.Rect[1]) || !md.hasCell(e.Rect[2], e.Rect[3]) {
+		if !md.HasCell(e.Rect[0], e.Rect[1]) || !md.HasCell(e.Rect[2], e.Rect[3]) {
 			return fmt.Errorf("effect %s extends outside the map", e.ID)
 		}
 		if e.Kind == config.EffectTransfer && !md.walkableCell(tm, e.Destination[0], e.Destination[1]) {
@@ -114,12 +168,19 @@ func (md *MapData) ValidateAdventure(a *config.AdventureConfig, tm *TileManager,
 		percent = percent || e.DamagePercent > 0 || e.SustainPercent > 0
 	}
 	for _, c := range a.Controls {
+		if npc != nil && !md.operated(c.ID, npc) {
+			return fmt.Errorf("Switch %s: no object on this map operates it; give one a dialogue row with action adventure_control and control %s in assets/npcs.yaml", c.ID, c.ID)
+		}
 		for _, t := range c.Tiles {
-			if !md.hasCell(t.X, t.Y) {
+			if !md.HasCell(t.X, t.Y) {
 				return fmt.Errorf("control %s changes a tile outside the map", c.ID)
 			}
 			if !tm.HasTileKey(t.Tile) {
 				return fmt.Errorf("control %s: unknown tile %q", c.ID, t.Tile)
+			}
+			// Only the map file and a finished quest tell the registry of one.
+			if tm.GetTileDataByKey(t.Tile).IsTeleporter() || md.HasTeleporter(t.X, t.Y, tm) {
+				return fmt.Errorf("control %s: a switch cannot lay a teleporter or take one away (tile (%d,%d)); a quest's on_complete_tiles can lay one", c.ID, t.X, t.Y)
 			}
 		}
 	}
@@ -139,7 +200,7 @@ func (md *MapData) ValidateAdventure(a *config.AdventureConfig, tm *TileManager,
 	if b == nil {
 		return nil
 	}
-	if r := b.Arena; r != nil && (!md.hasCell(r[0], r[1]) || !md.hasCell(r[2], r[3])) {
+	if r := b.Arena; r != nil && (!md.HasCell(r[0], r[1]) || !md.HasCell(r[2], r[3])) {
 		return fmt.Errorf("boss arena is outside the map")
 	}
 	def, ok := defs[b.Monster]

@@ -88,7 +88,7 @@ func (g *MMGame) restoreSavedNPCs(wm *world.WorldManager, save *GameSave) {
 	// open door should not register a collision entity for one frame (or until a
 	// later map switch) while its sprite is already invisible.
 	if g.world != nil {
-		g.registerMapStaticCollision()
+		g.refreshNPCBlocks()
 	}
 }
 
@@ -287,6 +287,7 @@ func (g *MMGame) restoreSavedQuests(save *GameSave) {
 		// earlier this session must be actively taken back out here.
 		g.syncQuestTiles()
 		g.syncQuestProps()
+		g.refreshNPCBlocks()                  // the loaded journal shows and hides doors
 		g.spawnQuestCompletionMonsters(false) // self-heal: a completed-but-unspawned quest fires now
 		// Reconcile active quotas against the restored roster and future spawns.
 		g.reconcileKillQuests()

@@ -185,6 +185,14 @@ func (g *MMGame) floorColorForTile(tx, ty int, fallback [3]int) [3]int {
 	return fallback
 }
 
+// npcMapKey is the map an NPC of world w stands on, not the party's: a corridor
+// can put the party in the neighbouring region beside it. A tavern's rumors, a
+// switch and its shield go by it.
+func (g *MMGame) npcMapKey(w *world.World3D, npc *character.NPC) string {
+	ts := g.config.GetTileSize()
+	return g.mapKeyAtWorldTile(w, TileIndex(npc.X, ts), TileIndex(npc.Y, ts))
+}
+
 // npcOnMapRegion reports whether an NPC stands on the given map key's
 // territory: inside that region's rect on the unified world, anywhere on a
 // split map. Keeps "this map's tavern" logic (Town Portal, destination

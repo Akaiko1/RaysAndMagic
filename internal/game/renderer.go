@@ -164,6 +164,7 @@ type Renderer struct {
 	// Reusable vertex/index buffers for batched standee surface draws.
 	standeeVerts []ebiten.Vertex
 	standeeIdx   []uint16
+	softIdx      []uint32 // drawFirePlume
 	// Thick standee slabs can exceed uint16 when a close full-screen face has
 	// many core shells. The material shader batches the whole slab with 32-bit
 	// indices instead of splitting every surface into a separate draw command.
@@ -356,6 +357,7 @@ type Renderer struct {
 	// reusing the geometry and options avoids transient GC churn.
 	weaponMaterialOpts  ebiten.DrawTrianglesShaderOptions
 	weaponMaterialQuad  [4]ebiten.Vertex
+	flash               flashCut
 	spellBoltOpts       ebiten.DrawTrianglesShaderOptions
 	spellBoltTime       [1]float32
 	litVolumeFaces      []litVolumeFace
@@ -1466,10 +1468,6 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 		r.drawSlashEffects(screen)
 		r.drawRangedHeld(screen)
 
-		// Draw hit effects (spell particles, arrow bursts)
-		r.drawHitEffects(screen)
-		r.drawElementalAttackFX(screen)
-
 		// Buff-cast overlay animation, centred in the party's view.
 		r.drawBuffFx(screen)
 	})
@@ -2267,9 +2265,7 @@ func (r *Renderer) mirroredWall(tile world.TileType3D) bool {
 		return false
 	}
 	d := tm.GetTileData(tile)
-	return d != nil && (d.WallUpperMirrorY || (r.atmosphere.ceiling != nil &&
-		d.RenderType == config.TileRenderWall && d.Solid && !d.Transparent &&
-		d.Sprite != "" && tm.GetHeightMultiplier(tile) == 1))
+	return d != nil && d.MirrorsUp(r.atmosphere.ceiling != nil)
 }
 
 // drawTexturedWallSlice renders a single vertical wall slice with texturing and proper shading.
@@ -2585,7 +2581,7 @@ func (r *Renderer) drawGlowSprite(screen *ebiten.Image, x, y, size float64, rgb 
 	)
 	opts.Blend = blend
 	opts.Filter = ebiten.FilterLinear
-	worldDrawImage(screen, src, opts)
+	r.drawFlashImage(screen, src, opts)
 }
 
 func (r *Renderer) drawGlowRect(screen *ebiten.Image, x, y, size float64, rgb [3]int, alpha float64, blend ebiten.Blend) {
@@ -3428,7 +3424,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	for _, npc := range r.game.GetCurrentWorld().NPCs {
 		// The masonry belongs to the opening, including when the door
 		// itself has disappeared. Never add it to collision or picking.
-		if r.atmosphere.ceiling != nil && r.game.npcIsDoor(npc) {
+		if r.atmosphere.ceiling != nil && character.IsDoor(npc) {
 			_, depth := r.cameraBasis().toCamera(npc.X-camX, npc.Y-camY)
 			if depth > -tileSize && depth < r.game.camera.ViewDist+tileSize {
 				sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeDoorLintel, npc: npc, depthPerp: depth})
@@ -3447,7 +3443,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		// An open door is invisible (portcullis raised) - and non-interactive,
 		// the focus/click resolvers share this same test.
-		if r.game.npcDoorOpen(npc) {
+		if r.game.npcDoorOpen(r.game.world, npc) {
 			continue
 		}
 		// A grid-span facade (clock tower, pyramid) enters the painter sort PER
@@ -3600,6 +3596,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// monsters painted over them, and a trap parts at the body standing in it.
 	r.unifiedSprites = sprites
 	r.collectWorldModels()
+	r.paintFlashesOverActors(sprites)
 	sprites = r.collectFloatingShapes(sprites)
 	r.drawCeilingLight(screen)
 	r.atmosphere.mistLaid = 0
@@ -3710,7 +3707,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		case SpriteTypeTechniqueHit:
 			r.drawTechniqueHit(screen, s)
 		case SpriteTypeZoneEffect:
-			r.drawZoneVisual(screen, r.zoneVisuals[s.tileX])
+			r.drawZoneVisual(screen, s)
 		case SpriteTypeFloatingShape:
 			r.drawFloatingShape(screen, r.floatingShapes[s.tileX], false)
 		case SpriteTypeProjectile:
@@ -4263,7 +4260,7 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 	}
 	r.drawMonsterSpellVisuals(screen, s, int(h.top))
 	// Glyphs hide behind terrain like the head badges.
-	if shown && s.monster.Stun.Active() {
+	if shown && r.game.monsterShowsStun(s.monster) {
 		r.drawMonsterStunStars(screen, s, body, clock)
 	}
 	if shown && s.monster.PoisonedFramesRemaining > 0 {
@@ -5314,85 +5311,42 @@ func (r *Renderer) drawSlashEffects(screen *ebiten.Image) {
 	}
 }
 
-// drawHitEffects draws spell impact particles.
-func (r *Renderer) drawHitEffects(screen *ebiten.Image) {
-	screenWidth := r.game.worldWidth()
-	centerY := r.game.viewHorizon()
+// drawHitBurst draws the cloud and the particles of one impact, which share its
+// origin and the walls in front of it.
+func (r *Renderer) drawHitBurst(screen *ebiten.Image, effect *SpellHitEffect) {
+	g, origin := r.game, effect.Particles[0]
+	x, depth, ok := g.renderHelper.projectToScreenXF(origin.X, origin.Y)
+	if !ok {
+		return
+	}
+	// Particle size, spread and cloud radius are authored in the same
+	// impact-plane units. Project all of them at the actual hit depth;
+	// projectile sprite base sizes use a different unit convention.
+	scale := g.viewFocal() / (depth * g.camera.FOV)
+	y := g.viewHorizon() + effect.Anchor.centerOffset(g, depth, x)
+	r.standFlash(x, depth)
+	defer r.leaveFlash()
 
-	// Draw spell hit particles
-	for i := range r.game.spellHitEffects {
-		effect := &r.game.spellHitEffects[i]
-		if !effect.Active || effect.contact != spellNone {
+	if effect.BurstLife > 0 && effect.BurstAge < effect.BurstLife {
+		radius := effect.BurstRadius * scale
+		r.drawImpactCloud(screen, x, y, radius, radius*.85, float64(effect.BurstAge)/float64(effect.BurstLife), effect.BurstColor, .85, int(origin.X*31+origin.Y*19), effect.BurstDust)
+	}
+	for j := range effect.Particles {
+		particle := &effect.Particles[j]
+		if !particle.Active || particle.MaxLife <= 0 {
 			continue
 		}
-
-		if effect.BurstLife > 0 && effect.BurstAge < effect.BurstLife && len(effect.Particles) > 0 {
-			anchor := effect.Particles[0]
-			x, depth, ok := r.game.renderHelper.projectToScreenX(anchor.X, anchor.Y)
-			if ok && depth >= 10 && depth <= r.game.camera.ViewDist {
-				scale := r.game.viewFocal() / (depth * r.game.camera.FOV)
-				radius := effect.BurstRadius * scale
-				r.drawImpactCloud(screen, float64(x), centerY+effect.Anchor.centerOffset(r.game, depth, float64(x)), radius, radius*.85, float64(effect.BurstAge)/float64(effect.BurstLife), effect.BurstColor, .85, int(anchor.X*31+anchor.Y*19), effect.BurstDust)
-			}
+		px, py := x+particle.OffsetX*scale, y+particle.OffsetY*scale
+		if px < -20 || px > float64(g.worldWidth())+20 {
+			continue
 		}
-
-		// A burst's particles share an origin: frame its body once per origin.
-		var origin struct {
-			x, y, depth, body float64
-			screenX           int
-			ok, set           bool
-		}
-		for j := range effect.Particles {
-			particle := &effect.Particles[j]
-			if !particle.Active {
-				continue
-			}
-
-			// Anchor the burst on the SAME horizontal projection the sprite uses
-			// (camera-plane, via projectToScreenX) - the old centerX+relX*scale
-			// used a screenHeight/fov lateral coefficient that disagreed with the
-			// sprite's screenW/(2*tan(fov/2)), so off-axis impacts (e.g. an AoE
-			// splash on a mob to the side) drew pulled toward screen center.
-			if !origin.set || particle.X != origin.x || particle.Y != origin.y {
-				origin.x, origin.y, origin.set = particle.X, particle.Y, true
-				origin.screenX, origin.depth, origin.ok = r.game.renderHelper.projectToScreenX(particle.X, particle.Y)
-				origin.ok = origin.ok && origin.depth >= 10 && origin.depth <= r.game.camera.ViewDist
-				if origin.ok {
-					origin.body = effect.Anchor.centerOffset(r.game, origin.depth, float64(origin.screenX))
-				}
-			}
-			if !origin.ok {
-				continue
-			}
-			anchorX, depth := origin.screenX, origin.depth
-
-			fov := r.game.camera.FOV
-			// Particle size, spread and cloud radius are authored in the same
-			// impact-plane units. Project all of them at the actual hit depth;
-			// projectile sprite base sizes use a different unit convention.
-			scale := r.game.viewFocal() / (depth * fov)
-			screenX := float64(anchorX) + particle.OffsetX*scale
-			screenY := centerY + origin.body + particle.OffsetY*scale
-
-			if particle.DepthTest && r.game.wallHides(int(screenX), depth, 2, screenY) {
-				continue
-			}
-
-			if screenX < -20 || screenX > float64(screenWidth)+20 {
-				continue
-			}
-
-			if particle.MaxLife <= 0 {
-				continue
-			}
-			lifeRatio := math.Max(0, math.Min(1, float64(particle.LifeTime)/float64(particle.MaxLife)))
-			// Convert the projected full-face diameter to the shard mesh scale.
-			// drawWeaponShard expands by this same factor; it is not an extra
-			// distance reduction. Erosion keeps the face readable during fade.
-			size := spellParticleScreenSize(particle.Size, .72+.28*lifeRatio, scale) / weaponShardDiameter
-			seed := int(particle.X*31+particle.Y*19) + j*47 + particle.MaxLife*13
-			r.drawWeaponShard(screen, screenX, screenY, size, particle.Color, math.Sqrt(lifeRatio), 1-lifeRatio, seed, particle.Solid)
-		}
+		lifeRatio := math.Max(0, math.Min(1, float64(particle.LifeTime)/float64(particle.MaxLife)))
+		// Convert the projected full-face diameter to the shard mesh scale.
+		// drawWeaponShard expands by this same factor; it is not an extra
+		// distance reduction. Erosion keeps the face readable during fade.
+		size := spellParticleScreenSize(particle.Size, .72+.28*lifeRatio, scale) / weaponShardDiameter
+		seed := int(particle.X*31+particle.Y*19) + j*47 + particle.MaxLife*13
+		r.drawWeaponShard(screen, px, py, size, particle.Color, math.Sqrt(lifeRatio), 1-lifeRatio, seed, particle.Solid)
 	}
 }
 

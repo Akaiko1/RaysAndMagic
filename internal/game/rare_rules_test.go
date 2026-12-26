@@ -352,7 +352,7 @@ func TestRareRulesBuildingFoldAndHarvest(t *testing.T) {
 					}
 					n.X, n.Y = TileCenterFromTile(tx, ty, ts)
 					g.world.NPCs = append(g.world.NPCs, n)
-					g.registerBuildingFootprints()
+					g.refreshNPCBlocks()
 					if entry == "fold" {
 						c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: character.MasteryGrandMaster}
 						x, y := g.camera.X, g.camera.Y

@@ -661,6 +661,37 @@ func TestValidateQuestConfigRequiresStableUniqueSpawnIDs(t *testing.T) {
 	}
 }
 
+func TestMarkerStandsOnTheTileOfAQuest(t *testing.T) {
+	beam, bridge := QuestTileChange{Map: "hills", X: 4, Y: 7, Tile: "beam"}, QuestTileChange{Map: "forest", X: 2, Y: 3, Tile: "bridge"}
+	for _, tc := range []struct {
+		name  string
+		lays  []QuestTileChange
+		mark  QuestDefinition
+		wants string // part of the refusal; empty: the marker stands on the beam
+	}{
+		{"its only tile", []QuestTileChange{beam}, QuestDefinition{MarkerTileOf: "laying"}, ""},
+		{"its tile on marker_map", []QuestTileChange{bridge, beam}, QuestDefinition{MarkerTileOf: "laying", MarkerMap: "hills"}, ""},
+		{"two tiles to choose from", []QuestTileChange{bridge, beam}, QuestDefinition{MarkerTileOf: "laying"}, "lays 2 tiles"},
+		{"no tile there", []QuestTileChange{bridge}, QuestDefinition{MarkerTileOf: "laying", MarkerMap: "hills"}, "lays 0 tiles"},
+		{"nobody's tile", nil, QuestDefinition{MarkerTileOf: "layin"}, "unknown quest"},
+		{"a second place", []QuestTileChange{beam}, QuestDefinition{MarkerTileOf: "laying", MarkerX: new(0), MarkerY: new(0)}, "take marker_x and marker_y out"},
+		{"half a place", nil, QuestDefinition{MarkerX: new(0)}, "go together"},
+	} {
+		def := tc.mark
+		def.Type, def.TargetMonster, def.TargetCount = QuestTypeKill, "rat", 1
+		err := validateQuestConfig(&QuestConfig{Quests: map[string]*QuestDefinition{
+			"marked": &def, "laying": {Type: QuestTypeKill, TargetMonster: "rat", TargetCount: 1, OnCompleteTiles: tc.lays},
+		}})
+		if tc.wants != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wants) {
+				t.Errorf("%s: want %q, got %v", tc.name, tc.wants, err)
+			}
+		} else if x, y, ok := def.Marker(); err != nil || !ok || def.MarkerMap != beam.Map || x != beam.X || y != beam.Y {
+			t.Errorf("%s: marker %s (%d,%d) %v, %v", tc.name, def.MarkerMap, x, y, ok, err)
+		}
+	}
+}
+
 func TestEncounterOnlyQuestRequiresMatchingSource(t *testing.T) {
 	cfg := &QuestConfig{Quests: map[string]*QuestDefinition{
 		"hunt": {

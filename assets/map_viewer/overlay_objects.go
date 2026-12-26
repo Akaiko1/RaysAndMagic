@@ -171,6 +171,7 @@ func (v *viewer) overlayMovePlacement(d *overlayDocument, monster bool, i int, t
 				*at = tile
 			}
 		}
+		d.state.Laid = carryBeam(d.state.Laid, d.npc(s.NPCKey), [2]int{s.X, s.Y}, tile)
 		data.ClearNPCGround(v.tileManager, data.NPCSpawns[i], floor, d.npc)
 		data.NPCSpawns[i].X, data.NPCSpawns[i].Y = tile[0], tile[1]
 	}
@@ -209,18 +210,11 @@ func (v *viewer) overlayContinuePicker(d *overlayDocument) {
 		v.chooseLootObject(d, -1)
 	case "Spell book", "Existing NPC or object":
 		keys := slices.DeleteFunc(d.npcKeys(), func(key string) bool {
-			return v.overlay.questLaid[key] || kind == "Spell book" && d.npc(key).Type != character.NPCTypeSpellLectern
+			return v.overlay.questObjects[key] || kind == "Spell book" && d.npc(key).Type != character.NPCTypeSpellLectern
 		})
 		v.overlayChoose("Object library", "Places the existing definition. Use Make local copy before changing a shared object's behavior.", keys, func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "object-new"; return nil })
 	case "Special tile":
-		keys := []string{}
-		for key, t := range v.tileDataByKey {
-			if t.IsTeleporter() {
-				keys = append(keys, key)
-			}
-		}
-		sort.Strings(keys)
-		v.overlayChoose("Special tile", "Existing teleporter behavior. Use "+zoneToolLabel(config.EffectTrap)+" for working pressure traps.", keys, func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "special-new"; return nil })
+		v.overlayChoose("Special tile", "Existing teleporter behavior. Use "+zoneToolLabel(config.EffectTrap)+" for working pressure traps.", v.beamKeys(""), func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "special-new"; return nil })
 	}
 }
 func (d *overlayDocument) newObjectKey() string {
@@ -232,12 +226,12 @@ func (d *overlayDocument) newObjectKey() string {
 	}
 }
 func (v *viewer) overlayPlaceObject(d *overlayDocument, tile [2]int) error {
-	if !d.freeTile(tile[0], tile[1], v.tileManager) {
-		return fmt.Errorf("Place the object on empty walkable ground")
-	}
 	key := v.overlay.pendingNPC
 	if key != "" && d.npc(key) == nil {
 		return fmt.Errorf("Object %s has no definition in this draft's npcs.yaml", key)
+	}
+	if err := v.objectFits(d, key, -1, tile); err != nil {
+		return err
 	}
 	d.checkpoint()
 	if key == "" {
@@ -253,6 +247,25 @@ func (v *viewer) overlayPlaceObject(d *overlayDocument, tile [2]int) error {
 	d.state.Data.NPCSpawns = append(d.state.Data.NPCSpawns, world.NPCSpawn{X: tile[0], Y: tile[1], NPCKey: key, GroundTile: ground})
 	v.overlayGround(d, d.state.Data)
 	v.overlaySelect("object", len(d.state.Data.NPCSpawns)-1)
+	return nil
+}
+
+// objectFits refuses a cell object key cannot stand on; i is its placement when
+// it moves, -1 when it is new.
+func (v *viewer) objectFits(d *overlayDocument, key string, i int, tile [2]int) error {
+	if !d.freeTileFor(i, tile[0], tile[1], v.tileManager) {
+		return fmt.Errorf("Choose empty walkable ground")
+	}
+	return v.footprintFree(d.state.Data, d.state.Laid, key, tile[0], tile[1], d.npc)
+}
+
+// overlayMoveObject moves object i to another cell it can stand on.
+func (v *viewer) overlayMoveObject(d *overlayDocument, i int, tile [2]int) error {
+	if err := v.objectFits(d, d.state.Data.NPCSpawns[i].NPCKey, i, tile); err != nil {
+		return err
+	}
+	d.checkpoint()
+	v.overlayMovePlacement(d, false, i, tile)
 	return nil
 }
 
