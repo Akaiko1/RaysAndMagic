@@ -224,6 +224,7 @@ func TestValidateCrateRollSourceRejectsAmbiguousFields(t *testing.T) {
 		{"rarity on a loot table", CrateRollSource{Pool: "loot_table", LootTable: "gear", Rarity: "rare", Weight: 50}},
 		{"amount on a loot table", CrateRollSource{Pool: "loot_table", LootTable: "gear", Amount: 5, Weight: 50}},
 		{"loot table on a map pool", CrateRollSource{Pool: "map", LootTable: "gear", Weight: 50}},
+		{"no_loot_too on a map pool", CrateRollSource{Pool: "map", NoLootToo: true, Weight: 50}},
 		{"loot table on gold", CrateRollSource{Pool: "gold", Amount: 10, LootTable: "gear", Weight: 50}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -294,6 +295,42 @@ func TestValidateCratesRequiresReadablePercentageWeights(t *testing.T) {
 	cfg.Crates["bad_total"].RollSources[1].Weight = 40
 	if err := validateCrates(cfg); err != nil {
 		t.Fatalf("percentage crate weights rejected: %v", err)
+	}
+}
+
+// Packs need a catalog source, whole units and the keys of consumables.
+func TestValidateCratesConsumablePacks(t *testing.T) {
+	old := GlobalItems
+	t.Cleanup(func() { GlobalItems = old })
+	GlobalItems = &ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{
+		"potion": {Type: "consumable"}, "elixir": {Type: "consumable", Rarity: "rare"}, "helm": {Type: "armor"}}}
+	catalog := CrateRollSource{Pool: "catalog", ItemType: "consumable", Weight: 100}
+	rare := catalog
+	rare.Rarity = "rare"
+	for _, tt := range []struct {
+		name   string
+		packs  ConsumablePacks
+		source CrateRollSource
+		ok     bool
+	}{
+		{"default and a key", ConsumablePacks{"default": 10, "potion": 20}, catalog, true},
+		{"no packs", nil, CrateRollSource{Pool: "nothing", Weight: 100}, true},
+		{"no catalog source", ConsumablePacks{"default": 10}, CrateRollSource{Pool: "nothing", Weight: 100}, false},
+		{"zero units", ConsumablePacks{"potion": 0}, catalog, false},
+		{"not a consumable", ConsumablePacks{"helm": 2}, catalog, false},
+		{"unknown item", ConsumablePacks{"tonic": 2}, catalog, false},
+		{"a key outside the source's rarity", ConsumablePacks{"potion": 20}, rare, false},
+		{"nothing left for the default", ConsumablePacks{"default": 10, "elixir": 20}, rare, false},
+		{"a loot_table crate", ConsumablePacks{"default": 10}, CrateRollSource{}, false},
+	} {
+		crate := &CrateConfig{Rolls: 1, ConsumablePacks: tt.packs, RollSources: []CrateRollSource{tt.source}}
+		if tt.source.Pool == "" {
+			crate = &CrateConfig{LootTable: "hoard", ConsumablePacks: tt.packs}
+		}
+		err := validateCrates(&LootTablesConfig{WeightedLootTables: map[string]*WeightedLootTable{"hoard": {}}, Crates: map[string]*CrateConfig{"chest": crate}})
+		if (err == nil) != tt.ok || err != nil && !strings.Contains(err.Error(), "consumable_packs") {
+			t.Errorf("%s: error %v", tt.name, err)
+		}
 	}
 }
 

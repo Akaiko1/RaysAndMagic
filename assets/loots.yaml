@@ -1082,7 +1082,10 @@ boss_loot:
 # rarity gates map and catalog: "rare" exactly, "common-uncommon" a span,
 # "uncommon+" that tier and up. A map source with nothing in its span on this
 # map sits the chest out and its share falls to the others. Quest items and
-# arena uniques never roll from a catalog; cards are ordinary loot.
+# arena uniques never roll from a catalog; cards are ordinary loot. Goods marked
+# no_loot roll only from a catalog source with no_loot_too: true.
+# consumable_packs sizes the stack a catalog source gives of a consumable: by
+# item key, "default" for the rest, one unit without it.
 # Traps: trap_damage blasts every hero (element from trap_damage_types),
 # trap_ignite burns them for trap_ignite_seconds (required with it); Disarm
 # Trap mastery may avoid either (disarm_trap in assets/skills.yaml).

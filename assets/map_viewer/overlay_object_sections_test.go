@@ -125,6 +125,7 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 		sources []config.CrateRollSource
 		want    string
 	}{
+		{"goods other chests never hold", mob, []config.CrateRollSource{{Pool: "catalog", ItemType: "any", Rarity: "legendary", NoLootToo: true, Weight: 100}}, "100% catalog any legendary (no_loot too)."},
 		{"all available", mob, []config.CrateRollSource{{Pool: "map", Weight: 25}, {Pool: "catalog", ItemType: "consumable", Weight: 75}}, "25% map, 75% catalog consumable."},
 		{"a span with nothing here", mob, []config.CrateRollSource{{Pool: "map", Weight: 50}, {Pool: "map", Rarity: "legendary", Weight: 30}, {Pool: "catalog", ItemType: "consumable", Weight: 20}}, "71.4% map, map legendary (none on this map), 28.6% catalog consumable."},
 		{"no monsters", nil, []config.CrateRollSource{{Pool: "map", Weight: 60}, {Pool: "map", Rarity: "rare", Weight: 40}}, "No source has loot on this map: map (none on this map), map rare (none on this map)."},

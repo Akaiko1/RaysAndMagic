@@ -34,7 +34,7 @@ func (v *viewer) loadOverlayCatalogs() {
 		catalogs["items"] = slices.Sorted(maps.Keys(c.Items))
 	}
 	if c := config.GlobalWeapons; c != nil {
-		catalogs["weapons"] = slices.Sorted(maps.Keys(c.Weapons))
+		catalogs["weapons"] = slices.DeleteFunc(slices.Sorted(maps.Keys(c.Weapons)), func(key string) bool { return config.ValidateOrdinaryItemGrant(key) != nil })
 	}
 	material := map[string]bool{}
 	_ = config.GlobalAlchemy.EachMaterial(func(_, item string) error { material[item] = true; return nil })
@@ -59,9 +59,9 @@ func (v *viewer) loadOverlayCatalogs() {
 	v.setEditorQuestDefs(defs)
 }
 
-// overlayCatalog is the sorted keys of a startup catalog: spells, items,
-// weapons or loots; or of the items a chest may hold (grants), the ones it may not
-// (gathered) and the ones a shop may take for money (currencies).
+// overlayCatalog is the sorted keys of a startup catalog: spells, items or
+// loots; or of the weapons and the items (grants) a chest may hold, the items it
+// may not (gathered) and the ones a shop may take for money (currencies).
 func (v *viewer) overlayCatalog(file string) []string {
 	return v.overlay.catalogs[file]
 }

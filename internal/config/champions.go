@@ -76,7 +76,7 @@ func GetChampionTier(name string) *ChampionTier {
 }
 
 // ChampionKeys returns every champion key (the duel registry to roll from),
-// sorted - the accessor owns determinism, like WeaponKeysByRarity.
+// sorted - the accessor owns determinism, like CatalogFilter.Keys.
 func ChampionKeys() []string {
 	if GlobalChampionConfig == nil {
 		return nil

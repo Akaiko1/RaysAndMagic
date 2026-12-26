@@ -341,19 +341,37 @@ func exactRarity(r string) config.RarityRange {
 func TestCrateCatalogRollFilters(t *testing.T) {
 	crateTestGame(t)
 	anyRarity, _ := config.ParseRarityRange("")
+	legendary := func(it items.Item) bool {
+		return it.Rarity == "legendary" && it.Type != items.ItemQuest && it.Key != "monk_fists"
+	}
+	noLoot := func(it items.Item) bool {
+		if it.Type == items.ItemWeapon {
+			def, _ := config.GetWeaponDefinition(it.Key)
+			return def.NoLoot
+		}
+		def, _ := config.GetItemDefinition(it.Key)
+		return def.NoLoot
+	}
 	for _, tc := range []struct {
 		itemType string
 		tiers    config.RarityRange
+		noLoot   bool
 		ok       func(it items.Item) bool
 	}{
-		{"consumable", anyRarity, func(it items.Item) bool { return it.Type == items.ItemConsumable }},
-		{"armor", exactRarity("common"), func(it items.Item) bool { return it.Type == items.ItemArmor && it.Rarity == "common" }},
-		{"accessory", exactRarity("uncommon"), func(it items.Item) bool { return it.Type == items.ItemAccessory && it.Rarity == "uncommon" }},
-		{"weapon", exactRarity("rare"), func(it items.Item) bool { return it.Type == items.ItemWeapon && it.Rarity == "rare" }},
-		{"any", exactRarity("legendary"), func(it items.Item) bool { return it.Rarity == "legendary" && it.Type != items.ItemQuest }},
+		{"consumable", anyRarity, false, func(it items.Item) bool { return it.Type == items.ItemConsumable }},
+		{"armor", exactRarity("common"), false, func(it items.Item) bool { return it.Type == items.ItemArmor && it.Rarity == "common" }},
+		{"accessory", exactRarity("uncommon"), false, func(it items.Item) bool { return it.Type == items.ItemAccessory && it.Rarity == "uncommon" }},
+		{"weapon", exactRarity("rare"), false, func(it items.Item) bool { return it.Type == items.ItemWeapon && it.Rarity == "rare" }},
+		{"any", exactRarity("legendary"), false, func(it items.Item) bool { return legendary(it) && !noLoot(it) }},
+		{"any", exactRarity("legendary"), true, legendary},
 	} {
-		for i := 0; i < 50; i++ {
-			it, ok := rollCatalogItem(tc.itemType, tc.tiers)
+		filter := config.CatalogFilter{ItemType: tc.itemType, Tiers: tc.tiers, NoLoot: tc.noLoot}
+		// A boss relic and its card stand for what only their own source gives.
+		if tc.itemType == "any" && (filter.MatchesWeapon("solstice_sun_crucible") != tc.noLoot || filter.MatchesItem("solstice_aureth_card") != tc.noLoot) {
+			t.Fatalf("no_loot legendaries and noLoot=%v disagree", tc.noLoot)
+		}
+		for i := 0; i < 200; i++ {
+			it, ok := rollCatalogItem(filter)
 			if !ok || !tc.ok(it) {
 				t.Fatalf("%s %+v catalog roll returned %s (%s/%s) ok=%v", tc.itemType, tc.tiers, it.Name, it.Type, it.Rarity, ok)
 			}

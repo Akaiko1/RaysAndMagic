@@ -200,7 +200,15 @@ func TestRarePendingRepeatHonorsRunningWeapon(t *testing.T) {
 func TestRareChestCatalogAndEncounterGuards(t *testing.T) {
 	rareClassGame(t, character.ClassAlchemist, false)
 	for _, source := range []string{"rarity", "consumable", "encounter_runtime", "encounter_single", "encounter_list"} {
-		for _, key := range []string{"health_potion", "brewed_health_potion", "harm_flask", "brewed_revival_potion"} {
+		for _, tc := range []struct{ key, field, refused string }{
+			{"health_potion", "items", ""}, {"brewed_health_potion", "items", "crafted-only"},
+			{"harm_flask", "items", "crafted-only"}, {"brewed_revival_potion", "items", "crafted-only"},
+			{"iron_sword", "weapons", ""}, {"monk_fists", "weapons", "kit-only"},
+		} {
+			key := tc.key
+			if tc.field == "weapons" && !strings.HasPrefix(source, "encounter") {
+				continue // TestCrateCatalogRollFilters rolls the weapons
+			}
 			t.Run(source+"/"+key, func(t *testing.T) {
 				oldItems, oldWeapons, oldNPC := config.GlobalItems, config.GlobalWeapons, character.NPCConfigInstance
 				t.Cleanup(func() {
@@ -214,20 +222,23 @@ func TestRareChestCatalogAndEncounterGuards(t *testing.T) {
 					config.GlobalWeapons = nil
 					var ok bool
 					if source == "rarity" {
-						_, ok = rollCatalogItem("any", exactRarity(d.Rarity))
+						_, ok = rollCatalogItem(config.CatalogFilter{ItemType: "any", Tiers: exactRarity(d.Rarity)})
 					} else {
-						_, ok = rollCatalogItem("consumable", config.RarityRange{Min: 0, Max: config.RarityTier("unique")})
+						_, ok = rollCatalogItem(config.CrateRollSource{ItemType: "consumable"}.Catalog())
 					}
 					if ok == d.CraftedOnly {
 						t.Fatalf("catalog eligibility=%v crafted=%v", ok, d.CraftedOnly)
 					}
 				} else if source == "encounter_runtime" {
-					got := fixedItemRewards([]string{key})
-					if (len(got) > 0) == d.CraftedOnly {
-						t.Fatal("encounter reward crossed crafted-only boundary")
+					give := fixedItemRewards
+					if tc.field == "weapons" {
+						give = fixedWeaponRewards
+					}
+					if got := give([]string{key}); (len(got) > 0) == (tc.refused != "") {
+						t.Fatalf("encounter reward gave %v, refused %q", got, tc.refused)
 					}
 				} else {
-					name, shape := "treasure_chest", "{items: ["+key+"]}"
+					name, shape := "treasure_chest", "{"+tc.field+": ["+key+"]}"
 					if source == "encounter_list" {
 						name = "treasure_chests"
 						shape = "[" + shape + "]"
@@ -238,8 +249,8 @@ func TestRareChestCatalogAndEncounterGuards(t *testing.T) {
 						t.Fatal(err)
 					}
 					err := character.LoadNPCConfig(p)
-					if d.CraftedOnly {
-						if err == nil || !strings.Contains(err.Error(), "crafted-only") {
+					if tc.refused != "" {
+						if err == nil || !strings.Contains(err.Error(), tc.refused) {
 							t.Fatalf("missing encounter guard: %v", err)
 						}
 					} else if err != nil {

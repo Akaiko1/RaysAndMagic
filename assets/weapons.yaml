@@ -1406,7 +1406,7 @@ weapons:
     crit_chance: 5
     rarity: "legendary"
     value: 0
-    no_loot: true  # class-kit weapon: never rolls from chests or rarity racks
+    kit_only: true  # the Monk's own hands: nothing gives them
 
     melee:
       arc_type: 2
@@ -1571,8 +1571,9 @@ weapons:
   # ================= DRAKEFORGED TIER =================
   # Endgame smith-tier traded by the Scalewright at Coldbrook. Exact scale
   # counts and gold surcharges live only in npcs.yaml. Legendary, no_loot:
-  # never rolls as loot or joins rarity racks. Every piece carries a signature
-  # rider no arena or clock-tower weapon has.
+  # never joins rarity racks, and only a no_loot_too source (the Captain's
+  # Strongbox) rolls it. Every piece carries a signature rider no arena or
+  # clock-tower weapon has.
 
   drakefang_blade:
     name: "Drakefang, the Broodmother's Tooth"

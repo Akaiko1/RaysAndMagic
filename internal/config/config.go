@@ -2421,11 +2421,14 @@ type WeaponDefinitionConfig struct {
 	Rarity         string  `yaml:"rarity"`
 	Value          int     `yaml:"value,omitempty"`
 	Set            string  `yaml:"set,omitempty"` // equipment-set key from items.yaml
-	// NoLoot excludes the weapon from every GENERATED rarity pool (chest
-	// catalog rolls, rarity-rack merchant stock) - for class-kit weapons like
-	// the Monk's fists that exist only pre-equipped. Authored loot tables and
-	// explicit merchant entries can still name the key directly.
-	NoLoot  bool               `yaml:"no_loot,omitempty"`
+	// NoLoot excludes the weapon from every GENERATED pool (CatalogFilter).
+	// Authored loot tables, explicit merchant entries and a crate source with
+	// no_loot_too still give it.
+	NoLoot bool `yaml:"no_loot,omitempty"`
+	// KitOnly marks a class's own body weapon (the Monk's fists): it exists only
+	// pre-equipped, so nothing gives it (ValidateOrdinaryItemGrant) and the
+	// legendary showcase keeps no place for it.
+	KitOnly bool               `yaml:"kit_only,omitempty"`
 	BonusVs map[string]float64 `yaml:"bonus_vs,omitempty"`
 	// CooldownMultiplier overrides the weapon's category attack-cooldown
 	// multiplier in real time (the per-skill defaults live in weapons.yaml
@@ -4528,6 +4531,7 @@ type CrateConfig struct {
 	Rolls            int               `yaml:"rolls"`
 	LootTable        string            `yaml:"loot_table,omitempty"`
 	RollSources      []CrateRollSource `yaml:"roll_sources,omitempty"`
+	ConsumablePacks  ConsumablePacks   `yaml:"consumable_packs,omitempty"`
 	InteractionSound string            `yaml:"interaction_sound,omitempty"`
 	// FreeRest: opening the crate also rests the party for free (a campfire) -
 	// full HP/SP, no food cost. One-time like any crate.
@@ -4561,12 +4565,13 @@ type CrateRollSource struct {
 	QuantityMin int    `yaml:"quantity_min,omitempty"`
 	QuantityMax int    `yaml:"quantity_max,omitempty"`
 
-	Pool      string  `yaml:"pool"`                 // "map" | "catalog" | "item" | "equipment_slot" | "loot_table" | "gold" | "arena_points" | "nothing"
-	Weight    float64 `yaml:"weight"`               // percent of every slot, in 0.1 steps; a crate's weights total 100
-	ItemType  string  `yaml:"item_type,omitempty"`  // catalog: armor|accessory|consumable|trinket|weapon|any
-	Rarity    string  `yaml:"rarity,omitempty"`     // map/catalog/equipment_slot rarity gate (see above)
-	Amount    int     `yaml:"amount,omitempty"`     // gold/arena_points: currency awarded instead of an item
-	LootTable string  `yaml:"loot_table,omitempty"` // loot_table: key in loot_tables
+	Pool      string  `yaml:"pool"`                  // "map" | "catalog" | "item" | "equipment_slot" | "loot_table" | "gold" | "arena_points" | "nothing"
+	Weight    float64 `yaml:"weight"`                // percent of every slot, in 0.1 steps; a crate's weights total 100
+	ItemType  string  `yaml:"item_type,omitempty"`   // catalog: armor|accessory|consumable|trinket|weapon|any
+	Rarity    string  `yaml:"rarity,omitempty"`      // map/catalog/equipment_slot rarity gate (see above)
+	NoLootToo bool    `yaml:"no_loot_too,omitempty"` // catalog: also the goods other chests never hold (no_loot)
+	Amount    int     `yaml:"amount,omitempty"`      // gold/arena_points: currency awarded instead of an item
+	LootTable string  `yaml:"loot_table,omitempty"`  // loot_table: key in loot_tables
 }
 
 // PerMille is the source's weight on the integer scale slots roll on.
@@ -4828,6 +4833,9 @@ func validateLootCatalogReference(scope, entryType, key string) error {
 		if _, ok := GlobalWeapons.Weapons[key]; !ok {
 			return fmt.Errorf("%s: unknown weapon key %q", scope, key)
 		}
+		if err := ValidateOrdinaryItemGrant(key); err != nil {
+			return fmt.Errorf("%s: %w", scope, err)
+		}
 	case "item":
 		if GlobalItems == nil {
 			return fmt.Errorf("%s %q: items not loaded", scope, key)
@@ -4937,7 +4945,7 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
-			if err := validateCatalogFilter(where, "type", e.Type, e.Rarity, tiers); err != nil {
+			if err := validateCatalogFilter(where, "type", e.Rarity, CatalogFilter{ItemType: e.Type, Tiers: tiers}); err != nil {
 				return err
 			}
 		}
@@ -4989,6 +4997,9 @@ func validateCrates(lt *LootTablesConfig) error {
 			if _, ok := lt.WeightedLootTables[c.LootTable]; !ok {
 				return fmt.Errorf("crate %q: unknown loot_table %q", key, c.LootTable)
 			}
+			if len(c.ConsumablePacks) > 0 {
+				return fmt.Errorf("crate %q: consumable_packs sizes roll_sources draws, not a loot_table", key)
+			}
 			continue
 		}
 		hasOtherEffect := c.FreeRest || c.BonusStat != "" || c.Buff != nil
@@ -5008,6 +5019,9 @@ func validateCrates(lt *LootTablesConfig) error {
 		if len(c.RollSources) > 0 && total != 1000 {
 			return fmt.Errorf("crate %q: roll_sources weights must total 100, got %.1f", key, float64(total)/10)
 		}
+		if err := c.ConsumablePacks.validate(c.RollSources); err != nil {
+			return fmt.Errorf("crate %q: %w", key, err)
+		}
 	}
 	return nil
 }
@@ -5024,6 +5038,9 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 
 	if (src.LootTable != "") != (src.Pool == "loot_table") {
 		return fmt.Errorf("%s: loot_table names the pool of a loot_table source, and only of one", where)
+	}
+	if src.NoLootToo && src.Pool != "catalog" {
+		return fmt.Errorf("%s: no_loot_too belongs to a catalog source", where)
 	}
 	if tenths := src.Weight * 10; src.Weight < 0.1 || src.Weight > 100 || math.Abs(tenths-math.Round(tenths)) > 1e-6 {
 		return fmt.Errorf("%s: weight must be a percent from 0.1 to 100 in 0.1 steps", where)
@@ -5049,7 +5066,7 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 		if src.Amount != 0 {
 			return fmt.Errorf("%s: catalog takes no amount", where)
 		}
-		return validateCatalogFilter(where, "item_type", src.ItemType, src.Rarity, tiers)
+		return validateCatalogFilter(where, "item_type", src.Rarity, src.Catalog())
 	case "loot_table":
 		if _, ok := tables[src.LootTable]; !ok {
 			return fmt.Errorf("%s: unknown loot_table %q", where, src.LootTable)
@@ -5066,64 +5083,6 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 	default:
 		return fmt.Errorf("%s: pool must be nothing, map, catalog, item, equipment_slot, loot_table, gold, or arena_points", where)
 	}
-}
-
-// CatalogItemMatchesFilter is shared by crate validation and runtime rolls:
-// one non-weapon item key against a catalog source's item_type and gate.
-// Quest, crafted-only and harvest items never roll; arena uniques neither.
-func CatalogItemMatchesFilter(key, itemType string, tiers RarityRange) bool {
-	if itemType == "weapon" {
-		return false
-	}
-	def, ok := GetItemDefinition(key)
-	if !ok || def == nil || def.Type == "quest" || def.NoLoot || ValidateOrdinaryItemGrant(key) != nil {
-		return false
-	}
-	if itemType != "any" && def.Type != itemType {
-		return false
-	}
-	return catalogRarityAllowed(def.Rarity, tiers)
-}
-
-// CatalogWeaponMatchesFilter is the weapon half of a "weapon" or "any"
-// catalog source; no_loot kit weapons and arena uniques never roll.
-func CatalogWeaponMatchesFilter(key, itemType string, tiers RarityRange) bool {
-	if itemType != "weapon" && itemType != "any" {
-		return false
-	}
-	def, ok := GetWeaponDefinition(key)
-	if !ok || def == nil || def.NoLoot {
-		return false
-	}
-	return catalogRarityAllowed(def.Rarity, tiers)
-}
-
-func catalogRarityAllowed(rarity string, tiers RarityRange) bool {
-	tier := RarityTier(rarity)
-	return tier != RarityTier("unique") && tiers.Contains(tier)
-}
-
-// validateCatalogFilter checks a catalog draw; field is the YAML key its item
-// type was written under.
-func validateCatalogFilter(where, field, itemType, rarity string, tiers RarityRange) error {
-	if !catalogItemTypes[itemType] {
-		return fmt.Errorf("%s: catalog %s must be armor, accessory, consumable, trinket, device, weapon or any, got %q", where, field, itemType)
-	}
-	if GlobalItems != nil {
-		for key := range GlobalItems.Items {
-			if CatalogItemMatchesFilter(key, itemType, tiers) {
-				return nil
-			}
-		}
-	}
-	if GlobalWeapons != nil {
-		for key := range GlobalWeapons.Weapons {
-			if CatalogWeaponMatchesFilter(key, itemType, tiers) {
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("%s: no catalog items match %s=%q rarity=%q", where, field, itemType, rarity)
 }
 
 // RarityTier maps a rarity name to its ordinal (common/unset=0, uncommon=1,
@@ -5276,23 +5235,6 @@ func GetSpellsBySchool(schoolKey string) []string {
 
 func (c *Config) GetViewDistance() float64 {
 	return c.Camera.ViewDistance
-}
-
-// WeaponKeysByRarity returns every weapons.yaml key of the given rarity
-// except no_loot kit weapons, sorted for stable presentation (merchant
-// racks, tooltips).
-func WeaponKeysByRarity(rarity string) []string {
-	if GlobalWeapons == nil {
-		return nil
-	}
-	keys := make([]string, 0, 16)
-	for key, def := range GlobalWeapons.Weapons {
-		if def != nil && def.Rarity == rarity && !def.NoLoot {
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func GetWeaponDefinition(weaponKey string) (*WeaponDefinitionConfig, bool) {

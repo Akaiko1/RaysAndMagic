@@ -535,7 +535,7 @@ func checkArenaShop(t *testing.T, npc *character.NPC, data *character.NPCData) {
 		t.Fatalf("%s authors no weapon rack", npc.Name)
 	}
 	rack := map[string]bool{}
-	for _, key := range config.WeaponKeysByRarity(data.StockWeaponsRarity) {
+	for _, key := range config.GeneratedWeaponKeys(data.StockWeaponsRarity) {
 		rack[config.GlobalWeapons.Weapons[key].Name] = true
 	}
 	authored := map[string]*character.NPCItem{}
@@ -587,7 +587,7 @@ func checkArenaShop(t *testing.T, npc *character.NPC, data *character.NPCData) {
 		t.Fatalf("weapon rack = %d, want every %s weapon (%d)", rackSeen, data.StockWeaponsRarity, len(rack))
 	}
 	// The arena is the unique tier's shop: every unique weapon is sold here.
-	for _, key := range config.WeaponKeysByRarity("unique") {
+	for _, key := range config.GeneratedWeaponKeys("unique") {
 		if name := config.GlobalWeapons.Weapons[key].Name; !soldUniques[name] {
 			t.Fatalf("unique weapon %s is not sold by %s", name, npc.Name)
 		}

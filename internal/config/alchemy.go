@@ -315,9 +315,13 @@ func validateCraftedItem(key string, d *ItemDefinitionConfig) error {
 	return nil
 }
 
-// ValidateOrdinaryItemGrant guards every authored source other than recipes and
-// class supplies. Transfer/sale of already-owned products is deliberately legal.
+// ValidateOrdinaryItemGrant guards every authored source of an item or a weapon
+// other than recipes and class kits. Transfer/sale of already-owned products is
+// deliberately legal.
 func ValidateOrdinaryItemGrant(key string) error {
+	if d, _ := GetWeaponDefinition(key); d != nil && d.KitOnly {
+		return fmt.Errorf("kit-only weapon %q cannot be granted by this source", key)
+	}
 	if d, _ := GetItemDefinition(key); d != nil && d.CraftedOnly {
 		return fmt.Errorf("crafted-only item %q cannot be granted by this source", key)
 	}

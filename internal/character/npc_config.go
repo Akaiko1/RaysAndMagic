@@ -893,7 +893,7 @@ func groupMerchantWeapons(stock []*MerchantStockItem) {
 // as UNLIMITED stock (quantity -1) at one flat price, sorted by name so the
 // rack renders stably.
 func buildRarityWeaponStock(rarity string, cost int) []*MerchantStockItem {
-	keys := config.WeaponKeysByRarity(rarity)
+	keys := config.GeneratedWeaponKeys(rarity)
 	stock := make([]*MerchantStockItem, 0, len(keys))
 	for _, key := range keys {
 		weapon, err := items.TryCreateWeaponFromYAML(key)
@@ -910,7 +910,7 @@ func buildRarityWeaponStock(rarity string, cost int) []*MerchantStockItem {
 // ingredients) or an ordinary grant.
 func (e *NPCItem) SourceError() error {
 	if _, ok := config.GetWeaponDefinition(e.Key); ok {
-		return nil
+		return config.ValidateOrdinaryItemGrant(e.Key)
 	}
 	if _, ok := config.GetItemDefinition(e.Key); !ok {
 		return fmt.Errorf("unknown ware %q", e.Key)
@@ -933,7 +933,7 @@ func validateNPCItemSources(c *NPCConfig) error {
 				chests = append(chests, *r.TreasureChest)
 			}
 			for _, chest := range chests {
-				for _, itemKey := range chest.Items {
+				for _, itemKey := range slices.Concat(chest.Items, chest.Weapons) {
 					if err := config.ValidateOrdinaryItemGrant(itemKey); err != nil {
 						return fmt.Errorf("NPC %q encounter chest: %w", key, err)
 					}

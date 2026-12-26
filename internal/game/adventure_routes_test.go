@@ -154,7 +154,7 @@ func checkChamberCache(t *testing.T, g *MMGame, key string, boss *monster.Monste
 			if gear.Key != relic || gear.Rarity != "legendary" {
 				t.Fatalf("wrong boss trophy: %s", gear.Key)
 			}
-		} else if gear.Type != items.ItemWeapon || !config.CatalogWeaponMatchesFilter(gear.Key, "weapon", exactRarity("uncommon")) {
+		} else if gear.Type != items.ItemWeapon || !(config.CatalogFilter{ItemType: "weapon", Tiers: exactRarity("uncommon")}).MatchesWeapon(gear.Key) {
 			t.Fatalf("ineligible weapon: %s", gear.Key)
 		}
 		for _, pack := range loot.Items[1:] {

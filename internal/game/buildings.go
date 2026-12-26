@@ -357,7 +357,7 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 			}
 		}
 		if npc.StockWeaponsRarity != "" {
-			if len(config.WeaponKeysByRarity(npc.StockWeaponsRarity)) == 0 {
+			if len(config.GeneratedWeaponKeys(npc.StockWeaponsRarity)) == 0 {
 				return fmt.Errorf("NPC %q stock_weapons_rarity %q names no weapon a monster can drop", key, npc.StockWeaponsRarity)
 			}
 			pricedTabs[""] = true // the generated weapon rack is untabbed coin stock
