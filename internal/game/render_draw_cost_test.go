@@ -147,7 +147,7 @@ func shippedPropModels(t *testing.T) map[character.NPCPropModel]string {
 func TestPropModelReachHoldsEveryPose(t *testing.T) {
 	for spec, key := range shippedPropModels(t) {
 		model := cachedPropModel(spec)
-		if model.reach <= 0 {
+		if !(model.reach > 0) { // NaN as well
 			t.Fatalf("%s: reach %.3f", key, model.reach)
 		}
 		for step := 0; step <= 40; step++ {
@@ -157,7 +157,7 @@ func TestPropModelReachHoldsEveryPose(t *testing.T) {
 					t.Fatalf("%s: material %d draws in layered models alone", key, f.material)
 				}
 				for _, p := range f.points {
-					if d := math.Hypot(p.x, p.y); d > model.reach*pose.scale+1e-9 {
+					if d := math.Hypot(p.x, p.y); !(d <= model.reach*pose.scale+1e-9) {
 						t.Fatalf("%s at progress %.3f: a point lies %.4f out, reach is %.4f", key, pose.progress, d, model.reach*pose.scale)
 					}
 				}
@@ -296,9 +296,10 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 		return painted, wrong
 	}
 	wideAuthored := 0
+	x, y := g.camera.X, g.camera.Y // the camera moves round each model
 	for _, key := range shippedPropModels(t) {
 		g.world.NPCs = nil
-		npc := spawnCrate(t, g, key, g.camera.X, g.camera.Y)
+		npc := spawnCrate(t, g, key, x, y)
 		npc.AppearsAfter = "" // here before its quest too
 		// Use moves parts and burns a flame down; a model with neither draws
 		// the same at every stage, so it is seen at rest only.

@@ -213,7 +213,8 @@ type oval struct {
 	fore, aft, side, keel float64
 }
 
-// rim is the oval's edge at an angle from its front, which turns ahead.
+// rim is the oval's edge at an angle from its front, which turns ahead: a way
+// across the part, never along it.
 func (o oval) rim(ahead worldModelPoint, angle float64) worldModelPoint {
 	u := ahead.along(o.out, -ahead.dot(o.out)).unit()
 	si, co := math.Sincos(angle)
@@ -911,9 +912,9 @@ func (b *worldModelBuilder) oakRoots(clod []mount) {
 	}
 	worm := grown(path, at.out, thick...)
 	worm = append(worm, oval{at: worm[9].at, out: worm[9].out})
-	b.hammered(worm[:4], at.out, 6, oakWorm, fitMatte)
-	b.hammered(worm[3:5], at.out, 6, shadeRGB(oakWorm, 1.25), fitMatte)
-	b.hammered(worm[4:], at.out, 6, oakWorm, fitMatte)
+	b.hammered(worm[:4], at.v, 6, oakWorm, fitMatte)
+	b.hammered(worm[3:5], at.v, 6, shadeRGB(oakWorm, 1.25), fitMatte)
+	b.hammered(worm[4:], at.v, 6, oakWorm, fitMatte)
 }
 
 // oakWire is one of the wires the oak hangs by, shackled to the earth at turn.
