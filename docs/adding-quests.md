@@ -33,11 +33,17 @@ objective, `{gold}` the gold reward. They resolve in the journal description,
 the NPC's `confirmation_body` and the quest's own choice labels; any other
 placeholder fails the load.
 
-Supported quest types are `kill`, `encounter`, and `interact`. An `interact`
+Supported quest types are `kill`, `encounter`, `interact` and `collect`. An `interact`
 quest matches a runtime interaction tag through `target_monster` and requires
 `progress_text`; it needs a real producer of that tag, unless it has an `activity`,
 which counts its own objectives. `target_monsters` supports
 mixed target lists. A new quest type needs code, not just a new YAML string.
+
+A `collect` quest completes once the party has each of its `target_items`
+(`items.yaml` keys, one of each; `target_count` is their number), carried or
+already set in the seal that takes it. The items stay where they are. It cannot
+repeat. `dragon_statuettes` opens the beam between the pyramid and the desert
+this way.
 
 For example, this objective uses the existing arena victory event. It starts
 active, so it does not need a new giver:
@@ -241,7 +247,9 @@ Coordinate quest targets with the actual spawn source and its `quest_progress`
 policy; spawning a monster does not automatically opt every source into quests.
 
 `on_complete_tiles` applies tile-key changes on completion and reapplies them
-on save load. `on_complete_spawns` fires once; each entry requires a stable `id`,
+on save load. `on_complete_message` is a log line for that moment, told
+whether or not the journal shows the quest. A `hidden` quest needs a story
+event that reveals it, unless it is `auto_claim` and has this line. `on_complete_spawns` fires once; each entry requires a stable `id`,
 `map`, `x`, `y`, and `monster`. Optional `on_entry` defers it until arrival.
 Coordinates and quest markers stay map-local. Never change a spawn ID just to
 reorder a list: that ID records whether the event has already happened.

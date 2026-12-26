@@ -115,6 +115,13 @@ special_tiles:
       exclude_self: true
 ```
 
+`portal_buff: <spell id>` on a teleporter keeps that timed party buff (the
+Water Breathing of `depths_beam`) on a party that arrives by this end. It has no
+running time and ends when the party leaves the map, whichever way it leaves; the
+party's own cast of the same spell waits and keeps its time. An end without
+the field gives nothing. A portal that opens with a quest is laid by the
+quest's [`on_complete_tiles`](docs/adding-quests.md).
+
 ### Non-teleporter special tiles
 Special tiles like `spike_trap` or `magic_circle` are now placeable by key, but their gameplay effects are still not implemented.
 

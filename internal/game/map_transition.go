@@ -23,6 +23,9 @@ const (
 // surfacing point; Water Breathing lapsing there surfaces the party.
 const underwaterMapKey = "water"
 
+// underwaterBuffID is the party buff that opens the depths.
+const underwaterBuffID = "water_breathing"
+
 type mapTransition struct {
 	arrivalTile    *[2]int
 	adventureWorld *world.World3D
@@ -30,6 +33,7 @@ type mapTransition struct {
 	mapKey         string
 	arrival        mapArrivalKind
 	pose           MapPose
+	portalBuff     string // the buff the portal keeps on the party over there
 }
 
 // arrivalTileError checks a map-local arrival tile against its region and
@@ -114,7 +118,7 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	if g.worldByKey(request.mapKey) == nil {
 		return fmt.Errorf("destination map is not loaded: %s", request.mapKey)
 	}
-	if request.mapKey == underwaterMapKey && !g.waterBreathingActive {
+	if request.mapKey == underwaterMapKey && !g.waterBreathingActive && request.portalBuff != underwaterBuffID {
 		return fmt.Errorf("%s", uitext.Text("advanced.beacon_requires_water_breathing"))
 	}
 	if request.arrivalTile != nil {
@@ -137,6 +141,7 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	if err := g.switchToMap(request.mapKey); err != nil {
 		return err
 	}
+	g.holdPortalBuff(request.portalBuff, request.mapKey)
 	if request.adventureVisit != nil {
 		g.commitAdventureVisit(request.mapKey, request.adventureVisit)
 	}

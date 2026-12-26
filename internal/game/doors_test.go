@@ -14,10 +14,7 @@ import (
 func newDoorTestGame(t *testing.T) *MMGame {
 	t.Helper()
 	cfg := loadTestConfig(t)
-	world.GlobalTileManager = world.NewTileManager(testTileSizeClasses())
-	if err := world.GlobalTileManager.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
-		t.Fatalf("load tiles: %v", err)
-	}
+	useShippedTiles(t)
 	w := newTestWorld(cfg)
 	w.Width, w.Height = 20, 20
 	w.Tiles = make([][]world.TileType3D, w.Height)

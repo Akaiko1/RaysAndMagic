@@ -9,6 +9,8 @@
 # Spawns / markers:
 # n = bandit   @ = NPC / special-tile placeholder
 # @ in the open desert = pyramid_entrance
+# (28,2) by the pyramid: the yellow beam to its reliquary hall, laid by
+# quests.yaml dragon_statuettes.
 # Dragon STATUES (4 corners): each is an NPC placeholder bound to a
 # dragon_statue_* entry in npcs.yaml. Approaching one lets you spend a matching
 # dragon statuette (looted from the pyramid) to SUMMON an ELITE Elder Dragon;

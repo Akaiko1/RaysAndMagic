@@ -521,11 +521,36 @@ quests:
     rewards:
       gold: 3000
       experience: 1800
+    # The aliens' own way out: a beam between the depths and Seabright.
+    on_complete_tiles:
+      - { map: water, x: 25, y: 22, tile: depths_beam }
+      - { map: city, x: 19, y: 21, tile: harbor_beam }
+    on_complete_message: "The last alien lamp goes out. A dark blue beam rises from the sea floor."
     on_complete_spawns:
       - { id: enforcer_depths, map: water, x: 28, y: 43, monster: alien_enforcer, on_entry: true }
 
-  # THE endgame quest - the VICTORY CONDITION (checkVictory watches it).
-  # Its only reward is the victory itself (user decree): no gold, no xp.
+  # Never shown in the journal: gathering the four statuettes opens a lasting
+  # beam from the reliquary hall to the desert seals they belong to.
+  dragon_statuettes:
+    name: "Four Statuettes"
+    description: "Gather the four dragon statuettes from the reliquaries of the Pyramid Sanctum."
+    type: "collect"
+    target_items: ["black_dragon_statuette", "red_dragon_statuette", "green_dragon_statuette", "gold_dragon_statuette"]
+    target_count: 4
+    progress_text: "statuettes gathered"
+    is_starting_quest: true
+    auto_claim: true
+    hidden: true
+    rewards:
+      gold: 0
+      experience: 0
+    on_complete_tiles:
+      - { map: pyramid_3, x: 7, y: 5, tile: reliquary_beam }
+      - { map: desert, x: 28, y: 2, tile: reliquary_beam }
+    on_complete_message: "All four dragon statuettes are found. A yellow beam comes down at the west end of the reliquary hall."
+
+  # The three bosses of the endgame. Their deaths bring Oruun's ship over the
+  # Mage Tower (story beat tower_attack) and lay its beam beside it.
   endgame_triad:
     name: "The Last Reckoning"
     description: "Three enemies remain between the realm and safety: the Brood Mother in the Ember Crater, the Ancient God of Death beneath the pyramid, and the Alien Enforcer in the Ocean Depths. Find and slay all three."

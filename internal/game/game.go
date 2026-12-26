@@ -560,6 +560,7 @@ type MMGame struct {
 	underwaterReturnX    float64          // X position to return to when spell expires
 	underwaterReturnY    float64          // Y position to return to when spell expires
 	underwaterReturnMap  string           // Map to return to when spell expires
+	portalBuff           PortalBuff       // the buff the portal behind us keeps on the party
 
 	// Per-map last-known player pose so two-way map transitions (e.g. enter /
 	// leave a church) drop the player back where they left, not at the map's
@@ -1122,6 +1123,11 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	game.gameLoop = NewGameLoop(game)
 	if err := game.validateTraversalBuffs(); err != nil {
 		panic(err)
+	}
+	if world.GlobalTileManager != nil {
+		if err := game.validatePortalBuffs(world.GlobalTileManager.ListSpecialTiles()); err != nil {
+			panic(err)
+		}
 	}
 
 	// Connect global quest manager

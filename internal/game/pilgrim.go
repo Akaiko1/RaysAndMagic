@@ -426,7 +426,7 @@ func (t spatialTerrain) IsTileBlocking(x, y int) bool {
 	}
 	if tm := world.GlobalTileManager; tm != nil {
 		if def := tm.GetTileData(g.world.Tiles[y][x]); def != nil {
-			if _, ok := def.Properties["teleporter_group"]; ok || def.Type == "teleporter" {
+			if def.IsTeleporter() {
 				return true
 			}
 		}
@@ -509,7 +509,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	g.spatialReuse = status.DualClock{}
 	g.spatialReuse.Arm(d.ReuseSeconds, g.config.GetTPS())
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects()
+		g.gameLoop.inputHandler.applyLandingTileEffects(true)
 	}
 	return true
 }

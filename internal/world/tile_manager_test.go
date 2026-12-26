@@ -120,7 +120,7 @@ func TestTileManager(t *testing.T) {
 	}
 }
 
-func TestSpawnMarkerValidation(t *testing.T) {
+func TestTileFieldValidation(t *testing.T) {
 	for _, tc := range []struct {
 		key, extra, wantErr string
 	}{
@@ -131,6 +131,8 @@ func TestSpawnMarkerValidation(t *testing.T) {
 		{"spawn", "marker_opacity: 1.1", "marker_opacity"},
 		{"spawn", "marker_opacity: .nan", "marker_opacity"},
 		{"other", "marker_opacity: 0.5", "marker_opacity"},
+		{"spawn", "marker_opacity: 0\n    properties: {teleporter_group: red}", "belong to a teleporter"},
+		{"spawn", "marker_opacity: 0\n    properties: {portal_buf: water_breathing}", "portal_buf"},
 	} {
 		input := "tiles:\n  " + tc.key + ":\n    type: marker\n    render_type: floor\n    walkable: true\n    letter: '+'\n    floor_color: [42, 170, 90]\n    " + tc.extra + "\n"
 		path := t.TempDir() + "/tiles.yaml"

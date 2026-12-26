@@ -67,6 +67,9 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if err := data.ValidateMarker(tm.keyToType[key] == TileSpawn); err != nil {
 			return fmt.Errorf("tile %q: %w", key, err)
 		}
+		if data.Properties != nil && !data.IsTeleporter() {
+			return fmt.Errorf("tile %q: properties belong to a teleporter", key)
+		}
 		if data.ExcludeAsUnderFloor && data.RenderType != config.TileRenderFloor {
 			return fmt.Errorf("tile %q exclude_as_under_floor requires render_type floor", key)
 		}

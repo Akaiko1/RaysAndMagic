@@ -262,6 +262,26 @@ func TestInteractQuestProgressIsAuthored(t *testing.T) {
 			wants: "from and to belong to a jump",
 		},
 		{
+			name:  "a collect quest short of its count",
+			def:   &QuestDefinition{Type: QuestTypeCollect, TargetItems: []string{"a", "b"}, TargetCount: 3, ProgressText: "found"},
+			wants: "number of target_items",
+		},
+		{
+			name:  "a collect quest that wants one item twice",
+			def:   &QuestDefinition{Type: QuestTypeCollect, TargetItems: []string{"a", "a"}, TargetCount: 2, ProgressText: "found"},
+			wants: "empty or repeated",
+		},
+		{
+			name:  "a collect quest without wording",
+			def:   &QuestDefinition{Type: QuestTypeCollect, TargetItems: []string{"a"}, TargetCount: 1},
+			wants: "must author progress_text",
+		},
+		{
+			name:  "items on a kill quest",
+			def:   &QuestDefinition{Type: QuestTypeKill, TargetMonster: "alien", TargetCount: 1, TargetItems: []string{"a"}},
+			wants: "target_items requires type collect",
+		},
+		{
 			// A hidden quest taken from a giver would vanish from the journal.
 			name:  "hidden but not starting",
 			def:   &QuestDefinition{Type: QuestTypeKill, TargetMonster: "alien", TargetCount: 3, Hidden: true},

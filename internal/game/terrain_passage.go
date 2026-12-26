@@ -61,13 +61,18 @@ func (g *MMGame) syncWorldPassage() {
 }
 
 // advanceUtilityBuffs spends one tick of every utility buff: a frame or a turn.
-// The party settles only when the last terrain-passage provider expires;
+func (g *MMGame) advanceUtilityBuffs(turn bool) { g.tickUtilityBuffs(turn, g.timedBuffs()...) }
+
+// tickUtilityBuffs spends one tick of these utility buffs; one a portal keeps
+// waits. The party settles only when the last terrain-passage provider expires;
 // expiry order cannot revoke another active provider.
-func (g *MMGame) advanceUtilityBuffs(turn bool) {
+func (g *MMGame) tickUtilityBuffs(turn bool, buffs ...timedBuff) {
 	hadPassage := g.partyHasTerrainPassage()
-	for _, buff := range g.timedBuffs() {
-		tickBuff(buff.active, buff.clock, turn, buff.onExpire)
-		g.updateBuffStatus(string(buff.id), buff.clock.Frames, *buff.active)
+	for _, buff := range buffs {
+		if !g.portalHolds(buff.id) {
+			tickBuff(buff.active, buff.clock, turn, buff.onExpire)
+		}
+		g.showTimedBuff(buff)
 	}
 	if hadPassage && !g.partyHasTerrainPassage() {
 		g.settleAfterTerrainPassage()

@@ -201,8 +201,8 @@ func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManag
 			return fmt.Errorf("%s: unknown trigger %q", e.ID, t.On)
 		}
 		for _, id := range e.RevealsQuests {
-			if def := quest(id); def == nil || !def.Hidden {
-				return fmt.Errorf("%s reveals %q, which is not a hidden quest", e.ID, id)
+			if def := quest(id); def == nil || !def.Hidden || def.Unlisted() {
+				return fmt.Errorf("%s reveals %q, which is not a hidden quest that can be shown", e.ID, id)
 			}
 			revealed[id] = true
 		}
@@ -210,8 +210,8 @@ func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManag
 	// A hidden quest no beat reveals would stay out of the journal all run.
 	if questManager != nil {
 		for id, def := range questManager.Definitions() {
-			if def.Hidden && !revealed[id] {
-				return fmt.Errorf("hidden quest %q is revealed by no story event", id)
+			if def.Hidden && !revealed[id] && !def.Unlisted() {
+				return fmt.Errorf("hidden quest %q is revealed by no story event (one with auto_claim and on_complete_message needs none)", id)
 			}
 		}
 	}

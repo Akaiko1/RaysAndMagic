@@ -129,6 +129,7 @@ type GameSave struct {
 	Traps                  []TrapSave                  `json:"traps,omitempty"`
 	WaterBreathingActive   bool                        `json:"water_breathing_active,omitempty"`
 	WaterBreathingDuration int                         `json:"water_breathing_duration,omitempty" ticks:"frames"`
+	PortalBuff             PortalBuff                  `json:"portal_buff,omitzero"`
 	UnderwaterReturnX      float64                     `json:"underwater_return_x,omitempty"`
 	UnderwaterReturnY      float64                     `json:"underwater_return_y,omitempty"`
 	UnderwaterReturnMap    string                      `json:"underwater_return_map,omitempty"`

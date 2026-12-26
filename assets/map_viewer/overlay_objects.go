@@ -215,7 +215,7 @@ func (v *viewer) overlayContinuePicker(d *overlayDocument) {
 	case "Special tile":
 		keys := []string{}
 		for key, t := range v.tileDataByKey {
-			if t.Type == "teleporter" {
+			if t.IsTeleporter() {
 				keys = append(keys, key)
 			}
 		}

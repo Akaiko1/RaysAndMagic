@@ -1293,11 +1293,13 @@ func (ih *InputHandler) movePlayer(dx, dy float64) {
 // applyLandingTileEffects runs whatever the tile under the party does on arrival:
 // loot bags on and next to it are picked up, an auto-teleporter fires, deep
 // water drops them to the underwater map. Every arrival (a step, a TB move, a
-// Jump) must go through it, or the party can stand on a live teleporter doing
-// nothing.
-func (ih *InputHandler) applyLandingTileEffects() {
+// Jump) must go through it. A teleporter takes only a party that has entered its
+// tile: one that stands there, as after riding it, moves off freely.
+func (ih *InputHandler) applyLandingTileEffects(entered bool) {
 	ih.game.arriveOnTile()
-	ih.checkTeleporter()
+	if entered {
+		ih.checkTeleporter()
+	}
 	ih.checkDeepWater()
 }
 
@@ -1311,13 +1313,15 @@ func (ih *InputHandler) finishStep(x, y float64) {
 	fromX, fromY := g.GetPlayerTilePosition()
 	g.movePartyPosition(x, y)
 	g.partyMoved(oldX, oldY)
-	if tx, ty := g.GetPlayerTilePosition(); tx != fromX || ty != fromY {
+	tx, ty := g.GetPlayerTilePosition()
+	entered := tx != fromX || ty != fromY
+	if entered {
 		g.recordProfileStep()
 		if g.combat != nil {
 			g.combat.tryCardMoveBurst()
 		}
 	}
-	ih.applyLandingTileEffects()
+	ih.applyLandingTileEffects(entered)
 }
 
 func (ih *InputHandler) moveForward() {
@@ -1374,56 +1378,49 @@ func (ih *InputHandler) isRunning() bool {
 		(ih.keyHeld(ebiten.KeyShiftLeft) || ih.keyHeld(ebiten.KeyShiftRight))
 }
 
-// checkTeleporter checks if player is on a teleporter and handles teleportation
+// checkTeleporter sends a party on a ready teleporter to its other end.
 func (ih *InputHandler) checkTeleporter() {
-	targetMapKey, newX, newY, source, teleported := ih.tryTeleportation()
-	if !teleported {
-		return // No teleportation occurred
+	source, dest, ok := ih.readyTeleport()
+	if !ok {
+		return
 	}
+	x, y := TileCenterFromTile(dest.X, dest.Y, float64(ih.game.config.GetTileSize()))
 
 	// Cross-map teleport: switch, then land north-facing + autosave (same arrival
 	// path as enter_map portals). Two merged regions share one world - that's a
 	// same-world jump, not a map switch.
-	if targetMapKey != "" && world.GlobalWorldManager != nil && !world.GlobalWorldManager.SameWorldKey(targetMapKey, world.GlobalWorldManager.CurrentMapKey) {
-		if err := ih.game.transitionToMap(mapTransition{mapKey: targetMapKey, pose: MapPose{X: newX, Y: newY, Angle: AngleNorth}}); err != nil {
+	if dest.MapKey != "" && !world.GlobalWorldManager.SameWorldKey(dest.MapKey, world.GlobalWorldManager.CurrentMapKey) {
+		if err := ih.game.transitionToMap(mapTransition{mapKey: dest.MapKey, portalBuff: dest.PortalBuff, pose: MapPose{X: x, Y: y, Angle: AngleNorth}}); err != nil {
 			ih.game.AddCombatMessage(uitext.Text("combat.teleport_failed", err.Error()))
 			return
 		}
 	} else {
 		// A same-map teleport needs only a tile the party can stand on.
-		if !ih.game.canMovePartyTo(newX, newY) {
-			ih.game.announceBlockedPartyMove(newX, newY)
+		if !ih.game.canMovePartyTo(x, y) {
+			ih.game.announceBlockedPartyMove(x, y)
 			return
 		}
 		oldX, oldY := ih.game.camera.X, ih.game.camera.Y
-		ih.game.setPartyPosition(newX, newY)
+		ih.game.setPartyPosition(x, y)
 		ih.game.partyMoved(oldX, oldY)
 		if ih.game.turnBasedMode {
 			ih.game.snapToCardinalDirection()
 		}
+		ih.game.holdPortalBuff(dest.PortalBuff, dest.MapKey)
 	}
 	world.GlobalWorldManager.GlobalTeleporterRegistry.ArmGroup(source.Group, source.CooldownSeconds, ih.game.config.GetTPS())
 }
 
-// tryTeleportation selects a destination without moving or consuming cooldown.
-func (ih *InputHandler) tryTeleportation() (string, float64, float64, world.TeleporterLocation, bool) {
-	x, y := ih.game.camera.X, ih.game.camera.Y
+// readyTeleport is the teleporter under the party and the end it leads to; not
+// ok when there is none, it rests, or it needs a hand. Nothing moves yet.
+func (ih *InputHandler) readyTeleport() (source, dest world.TeleporterLocation, ok bool) {
 	worldInst := ih.game.GetCurrentWorld()
-	if worldInst == nil || world.GlobalWorldManager == nil {
-		return "", x, y, world.TeleporterLocation{}, false
+	if worldInst == nil || world.GlobalWorldManager == nil || world.GlobalTileManager == nil {
+		return source, dest, false
 	}
-	tileSize := float64(ih.game.config.GetTileSize())
-	tx, ty := TileIndex(x, tileSize), TileIndex(y, tileSize)
-	if tx < 0 || tx >= worldInst.Width || ty < 0 || ty >= worldInst.Height {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-	tile := worldInst.Tiles[ty][tx]
-	if world.GlobalTileManager == nil {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-	tileData := world.GlobalTileManager.GetTileData(tile)
-	if tileData == nil || strings.ToLower(tileData.Type) != "teleporter" {
-		return "", x, y, world.TeleporterLocation{}, false
+	tx, ty := ih.game.GetPlayerTilePosition()
+	if !worldInst.InBounds(tx, ty) || !world.IsTeleporterTile(worldInst.Tiles[ty][tx]) {
+		return source, dest, false
 	}
 	reg := world.GlobalWorldManager.GlobalTeleporterRegistry
 	// Unified world: teleporters register under their REGION key at unified
@@ -1435,20 +1432,12 @@ func (ih *InputHandler) tryTeleportation() (string, float64, float64, world.Tele
 			lookupKey = r.MapKey
 		}
 	}
-	source, ok := reg.FindTeleporter(lookupKey, tx, ty)
-	if !ok || !source.AutoActivate {
-		return "", x, y, world.TeleporterLocation{}, false
+	source, ok = reg.FindTeleporter(lookupKey, tx, ty)
+	if !ok || !source.AutoActivate || !reg.GroupReady(source.Group) {
+		return source, dest, false
 	}
-	if !reg.GroupReady(source.Group) {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-
-	dest, ok := reg.GetRandomDestinationTeleporter(source)
-	if !ok {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-	nx, ny := TileCenterFromTile(dest.X, dest.Y, tileSize)
-	return dest.MapKey, nx, ny, source, true
+	dest, ok = reg.GetRandomDestinationTeleporter(source)
+	return source, dest, ok
 }
 
 // checkDeepWater checks if player stepped on deep water and handles Water Breathing teleportation

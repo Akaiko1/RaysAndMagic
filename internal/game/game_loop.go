@@ -260,6 +260,7 @@ func (gl *GameLoop) updateExploration() {
 	// Track the party's region on the unified open world BEFORE anything below
 	// reads the current map key (sky, packs, quest scoping).
 	gl.game.syncOpenWorldRegion()
+	gl.game.leavePortalBuff()
 	if gl.renderer != nil {
 		gl.renderer.syncVisibleMapRenderResidency()
 	}
@@ -269,6 +270,7 @@ func (gl *GameLoop) updateExploration() {
 	// independent cadences back-to-back.
 	gl.game.updatePartyClocks()
 	gl.game.combat.knockOutLethalDoTVictims()
+	gl.game.updateCollectQuests()
 	gl.game.flushPendingQuestSpawns() // deferred boss arrivals land between frames
 	gl.game.checkBossFireTraps()      // Brood Mother field: detonate under the party, both modes
 
@@ -910,7 +912,7 @@ func (g *MMGame) buildTimedBuffs() []timedBuff {
 		{
 			// The dive itself records where to surface (mapArrivalUnderwater), so a
 			// recast in the depths keeps that point.
-			id:     "water_breathing",
+			id:     underwaterBuffID,
 			active: &g.waterBreathingActive,
 			clock:  &g.waterBreathingClock,
 			onExpire: func() {
@@ -968,9 +970,9 @@ func (g *MMGame) activateTimedBuffFrames(id spells.SpellID, frames int, preserve
 		buff.onActivate()
 	}
 	if preserveLonger {
-		g.updateBuffStatus(string(buff.id), buff.clock.Frames, true)
+		g.showTimedBuff(buff)
 	} else {
-		g.setBuffStatus(string(buff.id), buff.clock.Frames)
+		g.setBuffStatus(string(buff.id), g.timedBuffSpan(buff))
 	}
 	return timedBuffApplied
 }

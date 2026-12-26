@@ -16,11 +16,7 @@ func TestBanditSpawning(t *testing.T) {
 		t.Fatalf("Failed to load config: %v", err)
 	}
 
-	// Initialize the global tile manager for the test
-	world.GlobalTileManager = world.NewTileManager(testTileSizeClasses())
-	if err := world.GlobalTileManager.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
-		t.Logf("Warning: Failed to load tile config: %v", err)
-	}
+	useShippedTiles(t)
 
 	// Create a test world
 	testWorld := world.NewWorld3D(cfg)

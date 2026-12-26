@@ -12,7 +12,7 @@ import (
 	"strings"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/mathutil"
-	"ugataima/internal/status"
+	"ugataima/internal/spells"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -1496,8 +1496,9 @@ func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fa
 		drawUIText(screen, fallback, x+size/2-4, y+size/2-4)
 	}
 
-	// Draw duration bar at bottom of icon
-	if maxDuration > 0 {
+	// Duration bar at the bottom of the icon; a buff without a clock has none.
+	timed := currentDuration > 0 && maxDuration > 0
+	if timed {
 		barWidth := size
 		barHeight := 3
 
@@ -1505,28 +1506,26 @@ func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fa
 		uiFillRect(screen, float32(x), float32(y+size-barHeight), float32(barWidth), float32(barHeight), color.RGBA{60, 60, 60, 200}, false)
 
 		// Duration bar (colored based on remaining time)
-		if currentDuration > 0 {
-			fillWidth := int(float64(barWidth) * float64(currentDuration) / float64(maxDuration))
-			if fillWidth > 0 {
-				// Color changes from green to yellow to red as time runs out
-				progress := float64(currentDuration) / float64(maxDuration)
-				var barColor color.RGBA
-				if progress > 0.6 {
-					barColor = color.RGBA{0, 200, 0, 255} // Green
-				} else if progress > 0.3 {
-					barColor = color.RGBA{200, 200, 0, 255} // Yellow
-				} else {
-					barColor = color.RGBA{200, 100, 0, 255} // Orange-red
-				}
-
-				uiFillRect(screen, float32(x), float32(y+size-barHeight), float32(fillWidth), float32(barHeight), barColor, false)
+		fillWidth := int(float64(barWidth) * float64(currentDuration) / float64(maxDuration))
+		if fillWidth > 0 {
+			// Color changes from green to yellow to red as time runs out
+			progress := float64(currentDuration) / float64(maxDuration)
+			var barColor color.RGBA
+			if progress > 0.6 {
+				barColor = color.RGBA{0, 200, 0, 255} // Green
+			} else if progress > 0.3 {
+				barColor = color.RGBA{200, 200, 0, 255} // Yellow
+			} else {
+				barColor = color.RGBA{200, 100, 0, 255} // Orange-red
 			}
+
+			uiFillRect(screen, float32(x), float32(y+size-barHeight), float32(fillWidth), float32(barHeight), barColor, false)
 		}
 	}
 	if count > 0 {
 		// The count stands on the duration bar, never over it.
 		face := layoutRect{x, y, size, size}
-		if maxDuration > 0 {
+		if timed {
 			face.h -= 3
 		}
 		drawStackTag(screen, face, count)
@@ -1547,15 +1546,11 @@ func (ui *UISystem) handleBuffIconClick(x, y, width, height int, id string) {
 
 // dispelBuff ends an active party buff the way it would expire naturally.
 func (ui *UISystem) dispelBuff(id string) {
-	// Flag effects (torch / wizard eye / water): zero the duration and let the
-	// next tick expire it naturally - onExpire side effects (e.g. the
-	// underwater return teleport) fire exactly as on a normal timeout.
-	for _, b := range ui.game.timedBuffs() {
-		if string(b.id) != id {
-			continue
-		}
+	// Flag effects (torch / wizard eye / water): side effects of the end (e.g.
+	// the underwater return teleport) fire exactly as on a normal timeout.
+	if b, ok := ui.game.timedBuffByID(spells.SpellID(id)); ok {
 		if *b.active {
-			*b.clock = status.DualClock{}
+			ui.game.dispelTimedBuff(b)
 			ui.game.AddCombatMessage(uitext.Text("combat.dispelled", buffSourceName(id)))
 		}
 		return
@@ -1798,6 +1793,10 @@ func (ui *UISystem) compassTileAppearance(tileX, tileY int, regionFloor color.RG
 		return visual
 	case "rteleporter":
 		visual.fallback = color.RGBA{218, 68, 68, 245}
+		return visual
+	}
+	if data.IsTeleporter() {
+		visual.fallback = compassRGB(data.FloorColor, 245) // the colour it glows with
 		return visual
 	}
 

@@ -173,6 +173,23 @@ func tbBehaviorGame(t *testing.T, width, height int) (*MMGame, *GameLoop, float6
 	return game, &GameLoop{game: game}, float64(cfg.GetTileSize())
 }
 
+// useShippedTiles gives the test both shipped tile catalogs, as the game boots
+// them, and puts back what stood before. Safe before and after a t.Chdir.
+func useShippedTiles(t *testing.T) *world.TileManager {
+	t.Helper()
+	previous := world.GlobalTileManager
+	t.Cleanup(func() { world.GlobalTileManager = previous })
+	tm := world.NewTileManager(testTileSizeClasses())
+	if err := tm.LoadTileConfig(testRepoPath("assets/tiles.yaml")); err != nil {
+		t.Fatalf("load tiles: %v", err)
+	}
+	if err := tm.LoadSpecialTileConfig(testRepoPath("assets/special_tiles.yaml")); err != nil {
+		t.Fatalf("load special tiles: %v", err)
+	}
+	world.GlobalTileManager = tm
+	return tm
+}
+
 // summonTileWorld is the harness for anything that SPAWNS or MOVES allies: it
 // primes the tile manager the free-tile search needs, and the world is roomy
 // enough to park an ally a dozen tiles out and still be INSIDE the map (out of
@@ -180,12 +197,7 @@ func tbBehaviorGame(t *testing.T, width, height int) (*MMGame, *GameLoop, float6
 // ally close in for the wrong reason - it hid a broken follow rule once).
 func summonTileWorld(t *testing.T) (*MMGame, float64) {
 	t.Helper()
-	prev := world.GlobalTileManager
-	t.Cleanup(func() { world.GlobalTileManager = prev })
-	world.GlobalTileManager = world.NewTileManager(testTileSizeClasses())
-	if err := world.GlobalTileManager.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
-		t.Fatalf("load tiles: %v", err)
-	}
+	useShippedTiles(t)
 	game, _, ts := tbBehaviorGame(t, 40, 40)
 	placePlayerAtTile(game, 8, 10, ts)
 	return game, ts

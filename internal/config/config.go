@@ -2126,11 +2126,25 @@ type TileData struct {
 	Abyss TileAbyss `yaml:"abyss,omitempty"`
 	// SpansAbyss marks a bridge deck: the abyss on both sides of a row of such
 	// tiles goes on underneath.
-	SpansAbyss          bool                   `yaml:"spans_abyss,omitempty"`
-	Light               *TileLightConfig       `yaml:"light,omitempty"`
-	NightMotes          *TileNightMoteConfig   `yaml:"night_motes,omitempty"`
-	AlphaFromBrightness float64                `yaml:"alpha_from_brightness,omitempty"`
-	Properties          map[string]interface{} `yaml:"properties,omitempty"`
+	SpansAbyss          bool                  `yaml:"spans_abyss,omitempty"`
+	Light               *TileLightConfig      `yaml:"light,omitempty"`
+	NightMotes          *TileNightMoteConfig  `yaml:"night_motes,omitempty"`
+	AlphaFromBrightness float64               `yaml:"alpha_from_brightness,omitempty"`
+	Properties          *TeleporterProperties `yaml:"properties,omitempty"`
+}
+
+// TeleporterProperties is the properties block of a teleporter tile
+// (special_tiles.yaml). A switch left out is on.
+type TeleporterProperties struct {
+	TeleporterGroup   string   `yaml:"teleporter_group,omitempty"` // tiles of one group lead to each other; default the tile's own key
+	CooldownSeconds   *float64 `yaml:"cooldown_seconds,omitempty"` // default 5
+	AutoActivate      *bool    `yaml:"auto_activate,omitempty"`
+	RandomDestination *bool    `yaml:"random_destination,omitempty"`
+	ExcludeSelf       *bool    `yaml:"exclude_self,omitempty"`
+	CrossMap          *bool    `yaml:"cross_map,omitempty"`
+	// PortalBuff is the timed party buff kept on whoever arrives here, for as
+	// long as the party stays on this map.
+	PortalBuff string `yaml:"portal_buff,omitempty"`
 }
 
 // Tile render classes describe HOW a tile is drawn, never WHAT the content is.
@@ -2219,6 +2233,11 @@ func (td *TileData) HasExplicitFloor() bool {
 // usually an effect tint rather than a real ground surface.
 func (td *TileData) InheritsNeighbourFloor() bool {
 	return td != nil && (td.InheritFloor || (td.RenderType != TileRenderFloor && !td.HasExplicitFloor()))
+}
+
+// IsTeleporter reports a tile that carries the party to its group.
+func (td *TileData) IsTeleporter() bool {
+	return td != nil && strings.EqualFold(td.Type, "teleporter")
 }
 
 type SpecialTileConfig struct {

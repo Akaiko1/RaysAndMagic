@@ -298,7 +298,7 @@ func (cs *CombatSystem) activateUtilityTimedBuff(
 		activate(spellID)
 	}
 	if result.WaterBreathing {
-		activate("water_breathing")
+		activate(underwaterBuffID)
 	}
 	if result.Vision {
 		// Torch Light and Wizard Eye have distinct runtime state, so their

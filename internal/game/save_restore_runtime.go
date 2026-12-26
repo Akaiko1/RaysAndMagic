@@ -110,6 +110,7 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	g.traps = restoreTraps(save.Traps, g.party)
 	g.waterBreathingActive = save.WaterBreathingActive
 	g.waterBreathingClock = status.FromFrames(save.WaterBreathingDuration, g.config.GetTPS())
+	g.portalBuff = save.PortalBuff
 	g.underwaterReturnX = save.UnderwaterReturnX
 	g.underwaterReturnY = save.UnderwaterReturnY
 	g.underwaterReturnMap = save.UnderwaterReturnMap
@@ -165,7 +166,7 @@ func (g *MMGame) restoreSavedEffectPresentation(wm *world.WorldManager, save *Ga
 	// per-frame update uses), so a restored buff shows its timer immediately.
 	g.buffStatuses = make(map[string]*BuffStatus)
 	for _, b := range g.timedBuffs() {
-		g.updateBuffStatus(string(b.id), b.clock.Frames, *b.active)
+		g.showTimedBuff(b)
 	}
 	// Registry buffs (stat + combat) show their timers immediately too, not
 	// only after the first tick refreshes them.

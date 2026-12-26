@@ -18,10 +18,8 @@ func loadRealQuestTileData(t *testing.T) (*MMGame, *world.World3D) {
 	t.Helper()
 	cfg := loadTestConfig(t)
 
-	prevTM, prevWM, prevQM := world.GlobalTileManager, world.GlobalWorldManager, quests.GlobalQuestManager
-	t.Cleanup(func() {
-		world.GlobalTileManager, world.GlobalWorldManager, quests.GlobalQuestManager = prevTM, prevWM, prevQM
-	})
+	prevWM, prevQM := world.GlobalWorldManager, quests.GlobalQuestManager
+	t.Cleanup(func() { world.GlobalWorldManager, quests.GlobalQuestManager = prevWM, prevQM })
 
 	// The prop validator checks every prop's loot table against the shipped pools,
 	// so this fixture owns that catalog too - relying on whichever earlier test
@@ -30,11 +28,7 @@ func loadRealQuestTileData(t *testing.T) (*MMGame, *world.World3D) {
 		t.Fatalf("loots: %v", err)
 	}
 
-	tm := world.NewTileManager(testTileSizeClasses())
-	if err := tm.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
-		t.Fatalf("tiles: %v", err)
-	}
-	world.GlobalTileManager = tm
+	useShippedTiles(t)
 
 	questCfg, err := quests.LoadQuestConfig("../../assets/quests.yaml")
 	if err != nil {
@@ -494,9 +488,9 @@ func TestEveryCompletionPathChangesTheWorld(t *testing.T) {
 func TestKillQuestTargetsMatchMonsterNames(t *testing.T) {
 	cfg := loadTestConfig(t)
 	monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
-	prevWM := world.GlobalWorldManager
-	world.GlobalWorldManager = nil // map references are another validator's job
-	t.Cleanup(func() { world.GlobalWorldManager = prevWM })
+	prevWM, prevTM := world.GlobalWorldManager, world.GlobalTileManager
+	world.GlobalWorldManager, world.GlobalTileManager = nil, nil // map and tile references are another validator's job
+	t.Cleanup(func() { world.GlobalWorldManager, world.GlobalTileManager = prevWM, prevTM })
 	g := &MMGame{config: cfg}
 	shipped, err := quests.LoadQuestConfig("../../assets/quests.yaml")
 	if err != nil {

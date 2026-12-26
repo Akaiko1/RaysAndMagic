@@ -974,7 +974,7 @@ func (r *Renderer) precomputeFloorColorCache() {
 					baseColor = color.RGBA{uint8(inherited[0]), uint8(inherited[1]), uint8(inherited[2]), 255}
 				}
 			}
-			if tileData != nil && strings.EqualFold(tileData.Type, "teleporter") {
+			if tileData.IsTeleporter() {
 				teleporterTiles = append(teleporterTiles, teleporterTileFx{tx: tileX, ty: tileY, color: tileData.FloorColor})
 			}
 			// Only use tile-specific floor colors for non-empty, non-inheriting tiles.

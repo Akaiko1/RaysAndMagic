@@ -1,11 +1,10 @@
 package world
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math/rand"
-	"strconv"
-	"strings"
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
@@ -63,6 +62,7 @@ type TeleporterLocation struct {
 	RandomDestination bool
 	ExcludeSelf       bool
 	CrossMap          bool
+	PortalBuff        string // timed party buff kept on whoever arrives here
 }
 
 type World3D struct {
@@ -216,6 +216,32 @@ func (w *World3D) GetStartingPosition() (float64, float64) {
 	return float64(w.StartX)*tileSize + tileSize/2, float64(w.StartY)*tileSize + tileSize/2
 }
 
+// IsTeleporterTile reports a tile that carries the party to its group.
+func IsTeleporterTile(tile TileType3D) bool {
+	return GlobalTileManager.GetTileData(tile).IsTeleporter()
+}
+
+// defaultTeleporterCooldown is the rest of a group whose tile names none, seconds.
+const defaultTeleporterCooldown = 5
+
+func teleporterProperties(data *config.TileData) config.TeleporterProperties {
+	if data == nil || data.Properties == nil {
+		return config.TeleporterProperties{}
+	}
+	return *data.Properties
+}
+
+func teleporterGroup(tileKey string, data *config.TileData) string {
+	return cmp.Or(teleporterProperties(data).TeleporterGroup, tileKey)
+}
+
+func valueOr[T any](p *T, fallback T) T {
+	if p == nil {
+		return fallback
+	}
+	return *p
+}
+
 // Registers all teleporter tiles in the map into the global registry with unique labels and type
 // This should be called by WorldManager, passing the global registry
 func RegisterTeleportersFromMapData(specialTileSpawns []SpecialTileSpawn, mapKey string, registry *TeleporterRegistry, tiles [][]TileType3D) {
@@ -225,17 +251,13 @@ func RegisterTeleportersFromMapData(specialTileSpawns []SpecialTileSpawn, mapKey
 	}
 	for y, row := range tiles {
 		for x, tile := range row {
-			tileData := GlobalTileManager.GetTileData(tile)
-			if tileData == nil || strings.ToLower(tileData.Type) != "teleporter" {
+			if !IsTeleporterTile(tile) {
 				continue
 			}
+			tileData := GlobalTileManager.GetTileData(tile)
 			tileKey := GlobalTileManager.GetTileKey(tile)
-			group := getTeleporterString(tileData.Properties, "teleporter_group", tileKey)
-			cooldownSeconds := getTeleporterFloat(tileData.Properties, "cooldown_seconds", 5)
-			autoActivate := getTeleporterBool(tileData.Properties, "auto_activate")
-			randomDestination := getTeleporterBool(tileData.Properties, "random_destination")
-			excludeSelf := getTeleporterBool(tileData.Properties, "exclude_self")
-			crossMap := getTeleporterBool(tileData.Properties, "cross_map")
+			props := teleporterProperties(tileData)
+			group := teleporterGroup(tileKey, tileData)
 
 			label := fmt.Sprintf("%s_%s_%d_%d", mapKey, group, x, y)
 			teleporter := TeleporterLocation{
@@ -246,11 +268,12 @@ func RegisterTeleportersFromMapData(specialTileSpawns []SpecialTileSpawn, mapKey
 				Label:             label,
 				MapKey:            mapKey,
 				Group:             group,
-				CooldownSeconds:   cooldownSeconds,
-				AutoActivate:      autoActivate,
-				RandomDestination: randomDestination,
-				ExcludeSelf:       excludeSelf,
-				CrossMap:          crossMap,
+				CooldownSeconds:   valueOr(props.CooldownSeconds, defaultTeleporterCooldown),
+				AutoActivate:      valueOr(props.AutoActivate, true),
+				RandomDestination: valueOr(props.RandomDestination, true),
+				ExcludeSelf:       valueOr(props.ExcludeSelf, true),
+				CrossMap:          valueOr(props.CrossMap, true),
+				PortalBuff:        props.PortalBuff,
 			}
 			// Ensure uniqueness by label
 			found := false
@@ -266,71 +289,9 @@ func RegisterTeleportersFromMapData(specialTileSpawns []SpecialTileSpawn, mapKey
 			}
 		}
 	}
-	fmt.Printf("Registered %d teleporters in world '%s' (global registry)\n", count, mapKey)
-}
-
-func getTeleporterString(props map[string]interface{}, key, fallback string) string {
-	if props == nil {
-		return fallback
+	if count > 0 {
+		fmt.Printf("Registered %d teleporters in world '%s' (global registry)\n", count, mapKey)
 	}
-	if val, ok := props[key]; ok {
-		if s, ok := val.(string); ok && s != "" {
-			return s
-		}
-	}
-	return fallback
-}
-
-func getTeleporterBool(props map[string]interface{}, key string) bool {
-	if props == nil {
-		return true
-	}
-	val, ok := props[key]
-	if !ok {
-		return true
-	}
-	switch v := val.(type) {
-	case bool:
-		return v
-	case int:
-		return v != 0
-	case int64:
-		return v != 0
-	case float64:
-		return v != 0
-	case string:
-		lower := strings.ToLower(v)
-		if lower == "true" || lower == "yes" || lower == "1" {
-			return true
-		}
-		if lower == "false" || lower == "no" || lower == "0" {
-			return false
-		}
-	}
-	return true
-}
-
-func getTeleporterFloat(props map[string]interface{}, key string, fallback float64) float64 {
-	if props == nil {
-		return fallback
-	}
-	val, ok := props[key]
-	if !ok {
-		return fallback
-	}
-	switch v := val.(type) {
-	case int:
-		return float64(v)
-	case int64:
-		return float64(v)
-	case float64:
-		return v
-	case string:
-		if parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
-			return parsed
-		}
-	}
-	return fallback
 }
 
 // RegisterMonstersWithCollisionSystem registers all monsters with the collision system
@@ -661,6 +622,29 @@ func (w *World3D) ResetMonsters() {
 // --- Teleporter System Refactored Functions ---
 
 // GetRandomDestinationTeleporter selects a random teleporter of the same type, not the source, from the global registry
+// CheckLaidTeleporters refuses a teleporter among tiles laid at run time (a
+// completed quest's) that would lead nowhere: its group has no other end, on
+// the maps or among the laid ones.
+func (reg *TeleporterRegistry) CheckLaidTeleporters(tileKeys []string) error {
+	ends := map[string]int{}
+	for _, t := range reg.Teleporters {
+		ends[t.Group]++
+	}
+	var laid []string
+	for _, key := range tileKeys {
+		if data := GlobalTileManager.GetTileDataByKey(key); data.IsTeleporter() {
+			laid = append(laid, key)
+			ends[teleporterGroup(key, data)]++
+		}
+	}
+	for _, key := range laid {
+		if group := teleporterGroup(key, GlobalTileManager.GetTileDataByKey(key)); ends[group] < 2 {
+			return fmt.Errorf("teleporter %q has no other end in group %q", key, group)
+		}
+	}
+	return nil
+}
+
 func (reg *TeleporterRegistry) GetRandomDestinationTeleporter(source TeleporterLocation) (TeleporterLocation, bool) {
 	var candidates []TeleporterLocation
 	for _, t := range reg.Teleporters {

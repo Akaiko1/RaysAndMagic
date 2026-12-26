@@ -317,6 +317,7 @@ func installPlacedNPCs(t *testing.T, cfg *config.Config, qm *quests.QuestManager
 	}
 	wm := world.NewWorldManager(cfg)
 	wm.LoadedMaps = map[string]*world.World3D{"forest": w}
+	wm.GlobalTeleporterRegistry = nil // these bare maps hold no other end for a quest's beam
 	for _, def := range qm.Definitions() {
 		mapKeys := []string{def.TargetMap, def.MarkerMap}
 		for _, tc := range def.OnCompleteTiles {

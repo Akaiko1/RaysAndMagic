@@ -3,6 +3,7 @@ package quests
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,8 +20,10 @@ const (
 	// valves). The interaction tag is matched against the quest's TargetMonster
 	// field; CurrentCount increments via OnInteract until TargetCount.
 	QuestTypeInteract QuestType = "interact"
+	// Collect quests complete once the party has gathered every TargetItems item;
+	// the items stay with the party.
+	QuestTypeCollect QuestType = "collect"
 	// Future quest types can be added here:
-	// QuestTypeCollect QuestType = "collect"
 	// QuestTypeDeliver QuestType = "deliver"
 	// QuestTypeExplore QuestType = "explore"
 )
@@ -93,8 +96,11 @@ type QuestDefinition struct {
 	// quest hunts a mixed roster (the cliff nests hold green AND gold dragons).
 	TargetMonsters []string `yaml:"target_monsters,omitempty"`
 	TargetCount    int      `yaml:"target_count"`
+	// TargetItems are the items.yaml keys a collect quest gathers, one of each;
+	// target_count is their number.
+	TargetItems []string `yaml:"target_items,omitempty"`
 	// ProgressText is the tail of the progress line after "N/M" ("valves
-	// closed", "arena duels won"). REQUIRED for interact quests: the derived
+	// closed", "arena duels won"). REQUIRED for interact and collect quests: the derived
 	// wording is kill-quest phrasing, and "interact" spans shutting valves,
 	// lifting lamps and winning bouts - there is no verb that fits them all.
 	ProgressText    string `yaml:"progress_text,omitempty"`
@@ -129,6 +135,9 @@ type QuestDefinition struct {
 	// OnCompleteTiles are applied to the world the moment the quest completes
 	// (and re-applied on save load), independent of turn-in.
 	OnCompleteTiles []QuestTileChange `yaml:"on_complete_tiles,omitempty"`
+	// OnCompleteMessage is a log line told the moment the quest completes,
+	// whether or not the journal shows it (a portal opening).
+	OnCompleteMessage string `yaml:"on_complete_message,omitempty"`
 	// OnCompleteSpawns place monsters once at the completion event (never
 	// re-applied; see QuestSpawn).
 	OnCompleteSpawns []QuestSpawn `yaml:"on_complete_spawns,omitempty"`
@@ -147,6 +156,12 @@ func NormalizeTarget(target string) string {
 // CanGate reports whether a content gate may wait on this quest: a repeatable one
 // leaves the journal when it refreshes, which would close the gate again.
 func (d *QuestDefinition) CanGate() bool { return d.Repeatable == "" }
+
+// Unlisted reports a quest the player never sees: no journal, no profile. It
+// asks nothing of them and speaks only through its on_complete_message.
+func (d *QuestDefinition) Unlisted() bool {
+	return d.Hidden && d.AutoClaim && d.OnCompleteMessage != ""
+}
 
 // MatchesTarget reports whether a monster name / interaction tag is one of
 // this quest's targets: the single TargetMonster or any TargetMonsters entry.
@@ -280,6 +295,10 @@ func validateQuestConfig(config *QuestConfig) error {
 		}
 		switch def.Type {
 		case QuestTypeKill, QuestTypeEncounter, QuestTypeInteract:
+		case QuestTypeCollect:
+			if err := def.validateCollect(); err != nil {
+				return fmt.Errorf("quest %q: %w", id, err)
+			}
 		default:
 			return fmt.Errorf("quest %q has unknown type %q", id, def.Type)
 		}
@@ -299,8 +318,11 @@ func validateQuestConfig(config *QuestConfig) error {
 			seenTargets[target] = true
 			def.TargetMonsters[i] = target
 		}
+		if len(def.TargetItems) > 0 && def.Type != QuestTypeCollect {
+			return fmt.Errorf("quest %q: target_items requires type %s", id, QuestTypeCollect)
+		}
 		if def.Type != QuestTypeEncounter {
-			if len(seenTargets) == 0 {
+			if len(seenTargets) == 0 && len(def.TargetItems) == 0 {
 				return fmt.Errorf("quest %q has no target", id)
 			}
 			if def.TargetCount <= 0 {
@@ -315,22 +337,23 @@ func validateQuestConfig(config *QuestConfig) error {
 			return fmt.Errorf("quest %q: encounter_only requires type kill", id)
 		}
 		def.ProgressText = strings.TrimSpace(def.ProgressText)
-		if def.Type == QuestTypeInteract {
-			// No default: an interact quest that inherits a verb reads as
-			// nonsense ("3/3 arena duels closed" shipped for a week).
+		if def.Type == QuestTypeInteract || def.Type == QuestTypeCollect {
+			// No default: a borrowed verb reads as nonsense ("3/3 arena duels
+			// closed" shipped for a week).
 			if def.ProgressText == "" {
-				return fmt.Errorf("quest %q: an interact quest must author progress_text (e.g. \"valves closed\")", id)
+				return fmt.Errorf("quest %q: type %s must author progress_text (e.g. \"valves closed\")", id, def.Type)
 			}
+			// A prop stands on one map, a duel is fought where the pit is, an item
+			// counts wherever it was found: target_map would be read by nothing.
+			if def.TargetMap != "" {
+				return fmt.Errorf("quest %q: target_map does not apply to type %s", id, def.Type)
+			}
+		}
+		if def.Type == QuestTypeInteract {
 			// An interact quest counts one tag, target_monster: the load matches each
 			// prop's tag, a talk_tag and the arena's tag to it.
 			if def.TargetMonster == "" || len(def.TargetMonsters) > 0 {
 				return fmt.Errorf("quest %q: an interact quest must set target_monster and no target_monsters (it counts one tag)", id)
-			}
-			// The interact hooks credit without a map (a prop is a physical object
-			// on one map, a duel is fought where the pit is), so target_map would
-			// be read by nothing.
-			if def.TargetMap != "" {
-				return fmt.Errorf("quest %q: target_map does not apply to an interact quest", id)
 			}
 		}
 		for i, change := range def.OnCompleteTiles {
@@ -377,6 +400,27 @@ func validateQuestConfig(config *QuestConfig) error {
 			return fmt.Errorf("victory quest %q must be auto_claim", id)
 		}
 		victoryQuest = id
+	}
+	return nil
+}
+
+// validateCollect checks the shape of a collect quest. The game counts what the
+// party has gathered by itself, so a repeat would complete at once.
+func (d *QuestDefinition) validateCollect() error {
+	switch {
+	case len(d.TargetItems) == 0:
+		return fmt.Errorf("a collect quest needs target_items")
+	case d.TargetCount != len(d.TargetItems):
+		return fmt.Errorf("target_count %d must be the number of target_items (%d)", d.TargetCount, len(d.TargetItems))
+	case d.TargetMonster != "" || len(d.TargetMonsters) > 0:
+		return fmt.Errorf("a collect quest takes no target_monster or target_monsters")
+	case d.Repeatable != "":
+		return fmt.Errorf("a collect quest cannot be repeatable")
+	}
+	for i, key := range d.TargetItems {
+		if key == "" || slices.Contains(d.TargetItems[:i], key) {
+			return fmt.Errorf("target_items[%d] %q is empty or repeated", i, key)
+		}
 	}
 	return nil
 }

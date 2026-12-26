@@ -3,6 +3,7 @@
 # shows the authoritative, data-driven legend with previews. Tiles used here:
 # . = ocean floor   T = coral reef   A = large coral   W = water
 # Monster spawns: m=jellyfish o=octopus x=alien
+# (25,22): the dark blue beam to Seabright, laid by quests.yaml water_purge.
 TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
 T.......m...............o................m.......T
 T...............m.................o..............T

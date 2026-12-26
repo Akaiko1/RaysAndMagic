@@ -350,7 +350,7 @@ func (g *MMGame) syncQuestTiles() {
 		}
 	}
 
-	changedCurrent := false
+	changedCurrent, travelChanged := false, false
 	for id, def := range g.questManager.Definitions() {
 		for _, tc := range def.OnCompleteTiles {
 			var target world.TileType3D
@@ -373,12 +373,16 @@ func (g *MMGame) syncQuestTiles() {
 				continue
 			}
 			if w.Tiles[ty][tx] != target {
+				travelChanged = travelChanged || world.IsTeleporterTile(w.Tiles[ty][tx]) || world.IsTeleporterTile(target)
 				w.Tiles[ty][tx] = target
 				if w == g.world {
 					changedCurrent = true
 				}
 			}
 		}
+	}
+	if travelChanged && world.GlobalWorldManager != nil {
+		world.GlobalWorldManager.RebuildTeleporters()
 	}
 	if changedCurrent {
 		g.refreshWorldTileRenderCaches()
@@ -453,10 +457,13 @@ func (g *MMGame) announceQuestCompletionWithMessage(q *quests.Quest, message str
 	// THE completion hook: every path that completes a quest passes here, so
 	// its world changes land on all of them.
 	g.applyCompletedQuestTiles()
+	if note := q.Definition.OnCompleteMessage; note != "" {
+		g.logCombat(logToneReward, "%s", note)
+	}
 	// This hook runs only on completion transitions, not journal rendering
 	// or restoration of completed quests. Automatic objectives and payouts resolve
 	// here; ordinary quests are counted later at their committed turn-in.
-	if q.RewardsClaimed {
+	if q.RewardsClaimed && !q.Definition.Unlisted() {
 		g.recordProfileQuestResolution(q)
 	}
 	if !g.questVisible(q) {
@@ -1342,6 +1349,11 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 				}
 			}
 		}
+		for _, key := range def.TargetItems {
+			if _, ok := config.GetItemDefinition(key); !ok {
+				return fmt.Errorf("quest %q target_items: unknown item %q", id, key)
+			}
+		}
 		if wm != nil && def.TargetMap != "" && wm.WorldByKey(def.TargetMap) == nil {
 			return fmt.Errorf("quest %q references unknown target_map %q", id, def.TargetMap)
 		}
@@ -1351,15 +1363,22 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 		if def.MarkerMap != "" && outside(def.MarkerMap, def.MarkerX, def.MarkerY) {
 			return fmt.Errorf("quest %q marker: tile [%d %d] lies outside map %q", id, def.MarkerX, def.MarkerY, def.MarkerMap)
 		}
+		var laid []string
 		for _, tc := range def.OnCompleteTiles {
 			if world.GlobalTileManager != nil && !world.GlobalTileManager.HasTileKey(tc.Tile) {
 				return fmt.Errorf("quest %q on_complete_tiles: unknown tile key %q", id, tc.Tile)
 			}
+			laid = append(laid, tc.Tile)
 			if wm != nil && wm.WorldByKey(tc.Map) == nil {
 				return fmt.Errorf("quest %q on_complete_tiles: unknown map %q", id, tc.Map)
 			}
 			if outside(tc.Map, tc.X, tc.Y) {
 				return fmt.Errorf("quest %q on_complete_tiles: tile [%d %d] lies outside map %q", id, tc.X, tc.Y, tc.Map)
+			}
+		}
+		if world.GlobalTileManager != nil && wm != nil && wm.GlobalTeleporterRegistry != nil {
+			if err := wm.GlobalTeleporterRegistry.CheckLaidTeleporters(laid); err != nil {
+				return fmt.Errorf("quest %q on_complete_tiles: %w", id, err)
 			}
 		}
 		if def.Activity != nil {

@@ -22,13 +22,10 @@ func newSpecialsTestGame(t *testing.T) (*MMGame, *GameLoop) {
 	t.Helper()
 	cfg := loadTestConfig(t)
 
-	prevTM, prevWM := world.GlobalTileManager, world.GlobalWorldManager
-	t.Cleanup(func() { world.GlobalTileManager, world.GlobalWorldManager = prevTM, prevWM })
+	prevWM := world.GlobalWorldManager
+	t.Cleanup(func() { world.GlobalWorldManager = prevWM })
 	world.GlobalWorldManager = nil // GetCurrentWorld falls back to g.world
-	world.GlobalTileManager = world.NewTileManager(testTileSizeClasses())
-	if err := world.GlobalTileManager.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
-		t.Fatalf("load tiles: %v", err)
-	}
+	useShippedTiles(t)
 
 	w := world.NewWorld3D(cfg)
 	w.Width, w.Height = 12, 12

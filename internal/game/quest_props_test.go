@@ -408,6 +408,7 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 		}, "can never be finished"},
 		{"a hollow that waits for an errand", func() { toggle(&hollows[0].RequiresQuest, "solstice_survey") }, "take no requires_quest"},
 		{"a marker off its map", func() { toggle(&paved.MarkerMap, "forest"); throwOff(&paved.MarkerX) }, "marker: tile"},
+		{"a laid beam with no other end", other(&g.questManager.Definitions()["water_purge"].OnCompleteTiles[1].Tile, "reliquary_beam"), "no other end"},
 		{"a laid tile off its map", func() { throwOff(&paved.OnCompleteTiles[0].Y) }, "on_complete_tiles: tile"},
 		{"a foe placed off its map", func() { throwOff(&hunted.OnAcceptSpawns[0].X) }, "on_accept_spawns[0]: tile"},
 		{"an optional reading that waits for a later errand", func() { toggle(&reading.RequiresQuest, "solstice_records") }, ""},

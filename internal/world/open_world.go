@@ -3,7 +3,9 @@ package world
 import (
 	"fmt"
 	"image"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
@@ -789,7 +791,6 @@ func (wm *WorldManager) buildOpenWorld() error {
 	ts := wm.config.GetTileSize()
 	for i := range placed {
 		p := &placed[i]
-		pw, ph := owPlacedDims(p.off.Orient, p.data.Width, p.data.Height)
 		localW, localH := float64(p.data.Width)*ts, float64(p.data.Height)*ts
 		dx, dy := float64(p.off.X)*ts, float64(p.off.Y)*ts
 		staging := NewWorld3D(wm.config)
@@ -838,11 +839,6 @@ func (wm *WorldManager) buildOpenWorld() error {
 				}
 			}
 		}
-
-		// Teleporters register under the REGION key at unified coordinates, so
-		// the step-on lookup (region key + global tile) finds them.
-		registerTeleportersInRect(wm.GlobalTeleporterRegistry, p.key, merged.Tiles,
-			p.off.X, p.off.Y, pw, ph)
 	}
 
 	// Spawn: the default starting map's '+' anchors the unified world.
@@ -877,6 +873,7 @@ func (wm *WorldManager) buildOpenWorld() error {
 	wm.OpenWorldRegions = regions
 	wm.openWorldRegionIdx = regionIdx
 	wm.openWorldRegionGrid = regionGrid
+	wm.RebuildTeleporters()
 	fmt.Printf("Open world built: %dx%d tiles, %d regions, %d monsters, %d NPCs\n",
 		totalW, totalH, len(regions), len(merged.Monsters), len(merged.NPCs))
 	return nil
@@ -1188,6 +1185,24 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// RebuildTeleporters registers the teleporter tiles standing on the maps now,
+// after the stitch and after a quest lays or takes back one. Merged maps
+// register under the REGION key at unified coordinates, so the step-on lookup
+// (region key + global tile) finds them. Group cooldowns keep running.
+func (wm *WorldManager) RebuildTeleporters() {
+	reg := wm.GlobalTeleporterRegistry
+	reg.Teleporters = nil
+	for _, key := range slices.Sorted(maps.Keys(wm.LoadedMaps)) {
+		RegisterTeleportersFromMapData(nil, key, reg, wm.LoadedMaps[key].Tiles)
+	}
+	if wm.OpenWorld == nil {
+		return
+	}
+	for _, r := range wm.OpenWorldRegions {
+		registerTeleportersInRect(reg, r.MapKey, wm.OpenWorld.Tiles, r.OffsetX, r.OffsetY, r.Width, r.Height)
+	}
 }
 
 // registerTeleportersInRect scans one region's rect of the unified grid and

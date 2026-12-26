@@ -570,6 +570,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		Traps:                  trapSaves,
 		WaterBreathingActive:   g.waterBreathingActive,
 		WaterBreathingDuration: g.waterBreathingClock.Frames,
+		PortalBuff:             g.portalBuff,
 		UnderwaterReturnX:      uwX,
 		UnderwaterReturnY:      uwY,
 		UnderwaterReturnMap:    g.underwaterReturnMap,

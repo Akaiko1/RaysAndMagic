@@ -173,7 +173,11 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			return nil
 		}
 		x := d.state.Data.SpecialTileSpawns[p.selected]
-		return []overlayField{overlayInfo("Special tile", x.TileKey, "Behavior is provided by the shared tile catalog."), overlayInfo("Trigger", "Party steps on tile", "Teleporters use the portal rules. Legacy trap tiles are visual only; use "+zoneToolLabel(config.EffectTrap)+" for damage."), overlayInfo("Position", fmt.Sprintf("Column %d, row %d", x.X, x.Y), "Remove and place again to change its position.")}
+		fields = []overlayField{overlayInfo("Special tile", x.TileKey, "Behavior is provided by the shared tile catalog."), overlayInfo("Trigger", "Party steps on tile", "Teleporters use the portal rules. Legacy trap tiles are visual only; use "+zoneToolLabel(config.EffectTrap)+" for damage."), overlayInfo("Position", fmt.Sprintf("Column %d, row %d", x.X, x.Y), "Remove and place again to change its position.")}
+		if tile := v.tileManager.ListSpecialTiles()[x.TileKey]; tile != nil && tile.Properties != nil && tile.Properties.PortalBuff != "" {
+			fields = append(fields, overlayInfo("Party buff", tile.Properties.PortalBuff, "The portal keeps this buff on a party that arrives here until it leaves the map (portal_buff in special_tiles.yaml)."))
+		}
+		return fields
 
 	case "effect":
 		if p.selected < 0 || p.selected >= len(a.Effects) {
